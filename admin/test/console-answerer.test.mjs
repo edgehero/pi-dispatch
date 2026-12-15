@@ -163,7 +163,7 @@ test("the answer rules' page is the card's: what each rule drafts, how its draft
   const order = at("Draft answers for web and api from what is already decided.", "Last 30 days", "How much it may do", "Never", "Don&#39;t draft questions like this", "Sent from a draft today", "The rule as its file holds it", "Change the rule", "Only a person changes this rule, here", "Add a rule");
   assert.deepEqual(order, [...order].sort((a, b) => a - b), "in the card's order");
   assert.match(rule, /<dt>May draft<\/dt><dd>conventions, how-to and what is already decided, each at 0\.80 or more<\/dd>/);
-  assert.match(rule, /sent by ops as drafted<\/span><span class="muted">\d\d:\d\d<\/span>/);
+  assert.match(rule, /sent by ops as drafted<\/span><span class="muted"><time [^>]*>\d+[mh] ago<\/time><\/span>/);
   const value = (form, name) => JSON.parse(new RegExp(`name="${name}" value="([^"]*)"`).exec(form)[1].replace(/&quot;/g, '"'));
   const forms = [...rule.matchAll(/<form[^]*?data-action="answer-rule-set"[^]*?<\/form>/g)].map((m) => m[0]);
   // The other level, one a kind to stop, the whole rule as JSON, its delete, and one to add: none asks to send alone.

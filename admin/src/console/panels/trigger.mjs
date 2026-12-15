@@ -19,7 +19,7 @@ import { html as escapedHtml } from "../html.mjs";
 // Keep indented source readable without emitting whitespace-only lines when an optional fragment is absent.
 const html = (strings, ...values) => escapedHtml(strings.map(s => s.replace(/[ \t]*\n[ \t]*/g, "\n")), ...values);
 import * as ui from "../kit.mjs";
-import { noChangeText, canAct, changesOffered, shownPath, runLink, moneyHtml, timeHtml, schedulesShort, waitingFloor, utcText } from "./common.mjs";
+import { noChangeText, canAct, changesOffered, shownPath, runLink, moneyHtml, exactTimeHtml, schedulesShort, waitingFloor } from "./common.mjs";
 import { actForm, field, area, table, facts, editor } from "./config-ui.mjs";
 import { TRIGGER_RUN_PERSON_KEYS } from "../../file-form-fields.mjs";
 const card = (title, body) => ui.card({ title, body });
@@ -172,8 +172,8 @@ function tLocalEventState(v, d) {
   const state = d.localEvent.status;
   if (!state) return html`<p>No local command generation is pending or active.</p>`;
   return html`${facts([
-    ["Current generation", state.current ? html`${runLink(state.current.jobId)}: ${isAgent(v) ? AGENT_UNREAD : state.current.blocked === "queue-job-missing" ? "Queue job missing; reconcile runtime before clearing signal state" : state.current.cancelled ? "cancelled" : state.current.phase}, ${state.current.count} matching events; due ${timeHtml(state.current.dueAt)}` : "none"],
-    ["Pending follow-up", state.next ? html`${runLink(state.next.jobId)}: ${state.next.count} matching events; due ${timeHtml(state.next.dueAt)}` : "none"],
+    ["Current generation", state.current ? html`${runLink(state.current.jobId)}: ${isAgent(v) ? AGENT_UNREAD : state.current.blocked === "queue-job-missing" ? "Queue job missing; reconcile runtime before clearing signal state" : state.current.cancelled ? "cancelled" : state.current.phase}, ${state.current.count} matching events; due ${exactTimeHtml(state.current.dueAt)}` : "none"],
+    ["Pending follow-up", state.next ? html`${runLink(state.next.jobId)}: ${state.next.count} matching events; due ${exactTimeHtml(state.next.dueAt)}` : "none"],
   ])}`;
 }
 
@@ -479,7 +479,7 @@ function mergeStopHtml(v) {
   const act = canAct(v) && changesOffered(v);
   if (s.unreadable) return html`<p class="muted">Whether merging is stopped is not known: Valkey did not answer. Reload to try again.</p>`;
   if (s.row) {
-    return html`${ui.banner({ status: "attention", sm: true, icon: "pause", title: "All merging is stopped, on every worker", body: `Stopped by ${s.row.by}${Number.isFinite(s.row.at) ? ` at ${utcText(s.row.at)}` : ""}. The gate merges nothing and asks for no review until a person resumes it.` })}${act ? ui.actForm({ action: "merge-gate-resume", hidden: [], label: "Resume merging", kind: ["sm"] }) : null}`;
+    return html`${ui.banner({ status: "attention", sm: true, icon: "pause", title: "All merging is stopped, on every worker", body: html`Stopped by ${s.row.by}${Number.isFinite(s.row.at) ? html` at ${exactTimeHtml(s.row.at)}` : ""}. The gate merges nothing and asks for no review until a person resumes it.` })}${act ? ui.actForm({ action: "merge-gate-resume", hidden: [], label: "Resume merging", kind: ["sm"] }) : null}`;
   }
   return act ? ui.actForm({ action: "merge-gate-stop", hidden: [], label: "Stop all merging", kind: ["sm", "ghost"] }) : null;
 }
@@ -552,7 +552,7 @@ export function triggerKinds(v) {
       ? html`<p>Switched off, so Fire now refuses it. Its schedule: ${!v.data?.snapshot ? SCHEDULE_UNREAD : schedulePartUnread(v, d) ? SCHEDULE_PART_UNREAD : "not installed"}.</p>`
       : t.type === "cron"
       ? html`<p>
-            ${t.off === true ? `${scheduleOffInstalledText(v.data?.snapshot?.hostBudgets)} ` : null}Next fire: ${schedulePartUnread(v, d) ? "not known" : timeHtml(d.cron?.next ?? t.next)}. Health:
+            ${t.off === true ? `${scheduleOffInstalledText(v.data?.snapshot?.hostBudgets)} ` : null}Next fire: ${schedulePartUnread(v, d) ? "not known" : exactTimeHtml(d.cron?.next ?? t.next)}. Health:
             ${d.cron?.next == null ? (v.data?.snapshot ? (schedulePartUnread(v, d) ? SCHEDULE_PART_UNREAD : "not known (schedule not published)") : SCHEDULE_UNREAD) : d.cron.overdueMs > 0 ? "overdue" : "on time"}; stalls
             ${t.stalls ?? d.cron?.stalls ?? "not known"} of ${stallCapOf(v, d)}.
           </p>

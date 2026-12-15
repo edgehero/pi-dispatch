@@ -16,7 +16,7 @@ import { hrefOf } from "../addresses.mjs";
 import { councilHref, councilViewerText, councilWhy } from "../council-part.mjs";
 import { councilFlagged, councilStands } from "../../council-view.mjs";
 import { NEED_FLAGGED, itemMark } from "../needs-you.mjs";
-import { residentQuestionHref, snapshotMissingText, utcText } from "./common.mjs";
+import { residentQuestionHref, snapshotMissingText, clockHtml, dayText, exactTimeHtml, timeHtml } from "./common.mjs";
 import { roadmapUpdateText } from "./run.mjs";
 import { ROADMAP_DONE_DAYS, ROADMAP_DONE_MAX, ROADMAP_ESTIMATE_DAYS, doneItems, itemStatuses, scheduleRoadmap, shortRefOf, statusWordOf } from "../roadmap-status.mjs";
 import { automationName } from "@edgehero/pi-dispatch/automation-name";
@@ -162,7 +162,7 @@ export function roadmapState(view) {
   } else if (!m.unreadable && m.stored === null && m.last === null) {
     say("idle", "clock", "The first update has not run yet", "The roadmap appears here after its trigger's first update; until then there is nothing to keep.");
   }
-  if (m.last?.outcome === "refused") say("attention", "info", "The last update was refused", `${utcText(Date.parse(m.last.at ?? ""))}: ${roadmapUpdateText({ project: m.id, outcome: m.last.outcome, reason: m.last.reason })}. The roadmap stays as it was.`);
+  if (m.last?.outcome === "refused") say("attention", "info", "The last update was refused", html`${clockHtml(Date.parse(m.last.at ?? ""))}: ${roadmapUpdateText({ project: m.id, outcome: m.last.outcome, reason: m.last.reason })}. The roadmap stays as it was.`);
   if (m.last?.mirror?.outcome === "failed") say("attention", "info", "The forge mirror was not written", "The flow could not write the roadmap's pinned issue on the forge. pi-dispatch's store is the roadmap's truth, so nothing here changed; the next update tries again.");
   const clamped = m.log.find((row) => row?.writer?.kind === "roadmap-job");
   if (Number.isSafeInteger(clamped?.clamped) && clamped.clamped > 0 || clamped?.clamped === true) say("idle", "info", "The last update was clamped", `It moved as many items between Next and Later as one update may (${m.settings?.movesPerUpdate ?? 3}); the rest stayed where they were, and the next update may move them.`);
@@ -187,20 +187,20 @@ const placerMark = (item) => (item.placer && item.placer !== "person" && (item.p
 const residentParkedText = (p) => `parked: ${(p.cueWords ?? "Awaiting input").toLowerCase()}`;
 
 /** What waits on an item, as its chip says it: a run's question or approval, a resident's question, the flow's wait. */
-function parkedText(p, operator) {
+function parkedText(p, operator, now = null) {
   if (p.by === "approval") return `parked: waiting for approval${p.action ? ` of ${p.action}` : ""}`;
   if (p.by === "resident") return residentParkedText(p);
-  if (p.by === "wait") return `waits for ${waitWho(p, operator)} since ${isoDay(p.since)}`;
+  if (p.by === "wait") return `waits for ${waitWho(p, operator)} since ${dayText(p.since, now)}`;
   return p.todo === true ? "parked: waiting for a person to do it" : "parked: waiting for an answer";
 }
 
 /** The chips that say what an item is doing now: parked (and on what), held (and until when), being worked. */
-function statusChips(item, operator = false) {
+function statusChips(item, operator = false, now = null) {
   const st = item.status;
   if (!st) return [];
   return [
-    ...st.parked.map((p) => ui.chip(parkedText(p, operator), { status: "parked" })),
-    ...st.held.slice(0, 1).map((h) => ui.chip(Number.isFinite(h.until) ? `held until ${isoDay(h.until)}` : "held: waiting for its condition", { status: "idle", icon: "hourglass" })),
+    ...st.parked.map((p) => ui.chip(parkedText(p, operator, now), { status: "parked" })),
+    ...st.held.slice(0, 1).map((h) => ui.chip(Number.isFinite(h.until) ? html`held until ${exactTimeHtml(h.until)}` : "held: waiting for its condition", { status: "idle", icon: "hourglass" })),
     ...(st.running.length > 0 ? [ui.chip(st.running.length > 1 ? `being worked: ${st.running.length} runs` : "being worked", { status: "running" })] : []),
   ];
 }
@@ -242,7 +242,7 @@ function dependencyHtml(m, item) {
 export function markChips(m, item) {
   const blockers = item.blockers.slice(0, 2).map(m.short).join(", ");
   return [
-    ...statusChips(item, m.operator),
+    ...statusChips(item, m.operator, m.now),
     item.kind === "pr" ? ui.chip("pull request") : null,
     item.draft ? ui.chip("draft") : null,
     item.pull ? ui.chip(`pull request ${m.short(item.pull)} open`, { status: "ok", icon: "pr", title: item.pull }) : null,
@@ -355,7 +355,7 @@ export function roadmapLanes(view) {
   const now = m.act && m.trigger && m.trigger.off !== true && m.settings && m.settings.mode !== "off" ? ui.actForm({ action: "roadmap-update-now", hidden: [["project", m.id]], label: "Update now", kind: ["sm"] }) : null;
   if (m.roadmap === null) return ui.card({ title: "Lanes", end: now, body: ui.empty({ status: "idle", icon: "folder", title: "No roadmap kept yet", body: "The lanes appear after the first update is kept." }) });
   const filter = repoFilter(m);
-  const at = typeof m.stored?.at === "string" ? `kept ${utcText(Date.parse(m.stored.at))}` : null;
+  const at = typeof m.stored?.at === "string" ? html`kept ${timeHtml(Date.parse(m.stored.at))}` : null;
   // Issue #1294: an operator's board names its project, so the page loads the board's drag for it (script.mjs).
   return ui.card({ title: "Lanes", sub: at, end: now, body: html`${viewSwitch(m)}${filter}<div class="rm-lanes"${m.act ? html` data-roadmap-board="${m.id}"` : null}>${ROADMAP_LANE_ORDER.map((lane) => laneHtml(m, lane))}${doneLaneHtml(m)}</div>${m.act ? addHtml(m) : null}` });
 }
@@ -592,8 +592,8 @@ export function roadmapTimeline(view) {
   const chart = rows.length + done.length === 0 ? null : chartHtml(seed, m.act ? m.id : null);
   const estimated = rows.filter((r) => r.estimated).length;
   const update = m.act && m.trigger && m.trigger.off !== true && m.settings && m.settings.mode !== "off" ? ui.actForm({ action: "roadmap-update-now", hidden: [["project", m.id]], label: "Update now", kind: ["sm"] }) : null;
-  const kept = typeof m.stored?.at === "string" ? `kept ${utcText(Date.parse(m.stored.at))}, ` : "";
-  return ui.card({ title: "Timeline", sub: `${kept}${rows.length - estimated} forecast${rows.length - estimated === 1 ? "" : "s"}, ${estimated} estimated, ${done.length} done in ${ROADMAP_DONE_DAYS} days`, end: update, body: html`<div class="rm-toolbar">${viewSwitch(m)}${repoFilter(m)}</div>${chart}${estimateNote(rows, m)}${doneNote(done.length, m.facts?.doneCut === true, doneUnreadOf(m.facts))}${table}<p class="muted">A forecast is the flow's estimate, and an estimate is the roadmap's order drawn in time: neither is a promise.</p>` });
+  const kept = typeof m.stored?.at === "string" ? html`kept ${timeHtml(Date.parse(m.stored.at), m.now)}, ` : "";
+  return ui.card({ title: "Timeline", sub: html`${kept}${rows.length - estimated} forecast${rows.length - estimated === 1 ? "" : "s"}, ${estimated} estimated, ${done.length} done in ${ROADMAP_DONE_DAYS} days`, end: update, body: html`<div class="rm-toolbar">${viewSwitch(m)}${repoFilter(m)}</div>${chart}${estimateNote(rows, m)}${doneNote(done.length, m.facts?.doneCut === true, doneUnreadOf(m.facts))}${table}<p class="muted">A forecast is the flow's estimate, and an estimate is the roadmap's order drawn in time: neither is a promise.</p>` });
 }
 
 /** The fleet's timeline's Done group: its id (no project id holds a colon), and how many done bars it draws at most. */
@@ -782,7 +782,7 @@ export function roadmapWaiting(view) {
   if (m.project === null || m.unreadable) return null;
   const p = m.proposal;
   if (!p) return ui.card({ title: "Waiting for you", body: html`<p class="muted">Nothing waits for you on this roadmap.</p>` });
-  const sub = typeof p.at === "string" ? `from the update of ${utcText(Date.parse(p.at))}` : null;
+  const sub = typeof p.at === "string" ? html`from the update of ${clockHtml(Date.parse(p.at))}` : null;
   const parts = [];
   if (p.roadmap) {
     const changes = (Array.isArray(p.changes) ? p.changes : []).filter((c) => c.outcome === "proposed" || c.outcome === "applied");
@@ -919,7 +919,7 @@ export function roadmapChanges(view) {
   const m = roadmapModel(view);
   if (m.project === null || m.unreadable) return null;
   if (m.log.length === 0) return ui.card({ title: "What changed", body: html`<p class="muted">No change is logged yet.</p>` });
-  return ui.card({ title: "What changed", sub: `the newest ${m.log.length}`, body: html`<ol class="rm-log">${m.log.map((row) => html`<li><span class="muted">${utcText(Date.parse(row.at ?? ""))}</span> ${writerText(row)}: ${rowText(m, row)}</li>`)}</ol>` });
+  return ui.card({ title: "What changed", sub: `the newest ${m.log.length}`, body: html`<ol class="rm-log">${m.log.map((row) => html`<li><span class="muted">${exactTimeHtml(Date.parse(row.at ?? ""))}</span> ${writerText(row)}: ${rowText(m, row)}</li>`)}</ol>` });
 }
 
 /**

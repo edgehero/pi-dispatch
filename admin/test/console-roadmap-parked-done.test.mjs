@@ -85,12 +85,12 @@ test("the mark goes when the question does, and needs the operator's read of its
 test("what the flow says an item waits for: drawn as a parked one from that day, whom for in the reader's words, and what is after it says so", async () => {
   const roadmap = { ...ROADMAP, waitsFor: { [R(2)]: { who: "owner", since: "2026-10-03", why: "secret wait reason" }, [R(5)]: { who: "the billing team", since: "2026-10-06" }, [R(4)]: { who: "owner", since: "2026-10-01" } } };
   const op = await page("id=web", data({ roadmap }));
-  assert.match(op, /waits for you since 2026-10-03/);
-  assert.match(op, /waits for the billing team since 2026-10-06/, "an operator reads the flow's own label");
+  assert.match(op, /waits for you since 3 Oct/);
+  assert.match(op, /waits for the billing team since 6 Oct/, "an operator reads the flow's own label");
   assert.match(op, /waits for you: secret wait reason/, "and its why");
   const viewer = await page("id=web", data({ roadmap }), "viewer");
-  assert.match(viewer, /waits for a person since 2026-10-03/);
-  assert.match(viewer, /waits for a person since 2026-10-06/);
+  assert.match(viewer, /waits for a person since 3 Oct/);
+  assert.match(viewer, /waits for a person since 6 Oct/);
   for (const secret of ["secret wait reason", "billing team"]) assert.ok(!viewer.includes(secret), `a viewer never reads ${secret}`);
   const html = await page("id=web&view=timeline", data({ roadmap }));
   const seed = seedOf(html);

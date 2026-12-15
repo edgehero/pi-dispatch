@@ -4,8 +4,8 @@ import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { canaryTriggersFor } from "../../updates-view.mjs";
 import { actForm } from "./config-ui.mjs";
-import { ageText, hostAskOf, hostOperation, hostSettingForm, settingHosts, timeHtml } from "./common.mjs";
-import { lastRunText, sizeText } from "../backup-words.mjs";
+import { ageText, hostAskOf, hostOperation, hostSettingForm, settingHosts, exactTimeHtml, timeHtml } from "./common.mjs";
+import { lastRunHtml, sizeText } from "../backup-words.mjs";
 
 const data = (view) => view.data?.updates ?? null;
 const operator = (view) => view.role === "operator" && !view.readOnly;
@@ -196,7 +196,7 @@ const PI_UPDATE_WORDS = Object.freeze({
 
 function hostSentence(h, view) {
 	const notes = [];
-	if (h.update && PI_UPDATE_WORDS[h.update.state]) notes.push(`${PI_UPDATE_WORDS[h.update.state](h.update)}, ${ageText(Math.max(0, nowOf(view) - h.update.at))} ago.`);
+	if (h.update && PI_UPDATE_WORDS[h.update.state]) notes.push(html`${PI_UPDATE_WORDS[h.update.state](h.update)}, ${timeHtml(h.update.at, nowOf(view))}.`);
 	if (h.needles === "drift") notes.push("This pi has changed in a way this pi-dispatch has not been checked against, so copying its packages and settings may miss some. Use the version it is tested with, or a newer pi-dispatch.");
 	if (h.extension === "drift") notes.push("This pi may not load the /dispatch extension. Use the version pi-dispatch is tested with.");
 	if (h.stale) notes.push(`Its last look is ${ageText(nowOf(view) - h.at)} old.`);
@@ -216,7 +216,7 @@ export function updatesHosts(view) {
 export function updatesHow(view) {
 	const v = data(view);
 	if (!v) return ui.card({ title: "How it keeps up", body: unreadable() });
-	const looks = v.state === "not-looking" ? "off: no host looks" : v.state === "unknown" ? "unknown" : v.state === "stale" ? `late: the last was ${ageText(nowOf(view) - v.at)} ago` : "daily";
+	const looks = v.state === "not-looking" ? "off: no host looks" : v.state === "unknown" ? "unknown" : v.state === "stale" ? html`late: the last was ${timeHtml(v.at, nowOf(view))}` : "daily";
 	const first = v.triggers[0];
 	// This row is of the page and not of a package, and a trigger that leaves a package out is no choice for that one (`canaryTriggersFor`), so it says that, and each package's row says which.
 	const runs = first ? `${first.name ?? `trigger ${first.index + 1}`}${first.id ? `, ${first.id}` : ""}${first.capUsd !== null ? `, up to its $${first.capUsd.toFixed(2)} cap` : `, ${NO_OWN_CAP}`}${v.triggers.length > 1 ? `, or ${v.triggers.length - 1} more` : ""}${v.triggers.some((trigger) => trigger.excludes) ? ", unless it leaves that package out" : ""}` : v.triggersTrouble ? CANARY_TRIGGERS_UNREAD[v.triggersTrouble] : "no cron trigger can";
@@ -267,11 +267,8 @@ function restoreOne(view, host, b, id) {
 }
 
 const SCOPE_WORDS = Object.freeze({ full: "Files and Valkey", "files-only": "This host's files" });
-/** When a backup was taken: the date and the time each kept whole, so a narrow column breaks only between them. */
-const takenHtml = (b) => {
-	const [day, time] = new Date(b.at).toISOString().slice(0, 16).split("T");
-	return html`<span class="when">${day}</span> <span class="when">${time} UTC</span>`;
-};
+/** When a backup was taken, as every page says it (issue #1325); its name beside it holds the whole instant in UTC. */
+const takenHtml = (b, now) => timeHtml(b.at, now, { cls: "when" });
 /** What a backup holds, in one cell: its scope, its size, the release that wrote it and where. */
 const holdsText = (b, host) => html`${SCOPE_WORDS[b.scope]}${b.withSessions ? " with the sessions" : ""}, ${String(b.entries)} entries (${sizeText(b.bytes)}), by ${b.release ? html`<span class="id">pi-dispatch ${b.release}</span>` : "a release not known"}${b.from && b.from !== host ? ` on ${b.from}` : ""}`;
 
@@ -305,8 +302,8 @@ export function updatesBackup(view) {
 	const rows = hosts.map((host, i) => {
 		const rec = published?.[host];
 		const ask = hostAskOf(view, host, "backup") ?? hostAskOf(view, host, "restore");
-		const asked = ask && !(Number.isFinite(rec?.last?.at) && rec.last.at >= ask.at - 60_000) ? html`<p class="note up-note" role="status">${ui.icon("hourglass", { size: "sm" })} A ${ask.op} was asked at ${timeHtml(ask.at)}; how it ended shows here once its worker is back.</p>` : null;
-		const last = rec?.last ? lastRunText(rec.last, now) : published === null ? "not known" : "None asked from the console yet.";
+		const asked = ask && !(Number.isFinite(rec?.last?.at) && rec.last.at >= ask.at - 60_000) ? html`<p class="note up-note" role="status">${ui.icon("hourglass", { size: "sm" })} A ${ask.op} was asked at ${exactTimeHtml(ask.at)}; how it ended shows here once its worker is back.</p>` : null;
+		const last = rec?.last ? lastRunHtml(rec.last, now) : published === null ? "not known" : "None asked from the console yet.";
 		return { cells: [what(host, host === own ? "this console's host" : "worker host"), lineCell(html`${published === null ? "not known" : backupsSentence(rec, view)}`), lineCell(html`${last}${asked}`), actCell(backupNow(view, host, rec, i))] };
 	});
 	const hostsTable = ui.tbl({ label: "Backup on each host", heads: ["Host", "Backups", "Last backup or restore", { label: "" }], rows, stack: true, empty: html`<p class="note up-note">No host is known here.</p>` });
@@ -314,7 +311,7 @@ export function updatesBackup(view) {
 	const listed = hosts.filter((host) => (published?.[host]?.backups ?? []).length > 0);
 	const brows = listed.flatMap((host, i) => {
 		const rec = published[host];
-		return [{ group: rec.more > 0 ? `${host}'s backups, the newest ${rec.backups.length} of ${rec.backups.length + rec.more}` : `${host}'s backups` }, ...rec.backups.map((b, j) => ({ cells: [html`<b class="code">${b.id}</b>`, takenHtml(b), lineCell(holdsText(b, host)), restoreCell(restoreOne(view, host, b, `up-rs-${i}-${j}`))] }))];
+		return [{ group: rec.more > 0 ? `${host}'s backups, the newest ${rec.backups.length} of ${rec.backups.length + rec.more}` : `${host}'s backups` }, ...rec.backups.map((b, j) => ({ cells: [html`<b class="code">${b.id}</b>`, takenHtml(b, now), lineCell(holdsText(b, host)), restoreCell(restoreOne(view, host, b, `up-rs-${i}-${j}`))] }))];
 	});
 	const lists = listed.length > 0 ? ui.tbl({ caption: "Backups on each host", heads: ["Backup", "Taken", "Holds", { label: "" }], rows: brows, stack: true }) : null;
 	const restoreFold = view.role === "operator" && listed.length > 0 ? ui.fallback([["pi-dispatch", "restore", "<folder>", "--check"], ["pi-dispatch", "restore", "<folder>"]]) : null;

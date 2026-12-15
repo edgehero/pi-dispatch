@@ -175,7 +175,7 @@ test("console pages: every screen, both roles, byte-identical to the fixtures an
   // crumb and the document's title keep the page's name.
   assert.match(overview, /<h1>Good afternoon, ops<\/h1>/);
   assert.match(overview, /<span aria-current="page">Home<\/span>/);
-  assert.match(overview, /<body data-page="overview" data-live="overview" data-query="">/);
+  assert.match(overview, /<body data-page="overview" data-now="\d{13}" data-live="overview" data-query="">/);
   // Issue #1356: the one shell's sidebar, Home current.
   assert.match(overview, /<a href="\/" aria-current="page"><svg class="ic" aria-hidden="true"><use href="#i-home"><\/use><\/svg><span>Home<\/span><\/a>/);
   assert.match(first["overview.viewer"].html, /<nav class="wf-side" aria-label="Console">/);
@@ -192,7 +192,7 @@ test("console pages: every screen, both roles, byte-identical to the fixtures an
     for (const id of ["p-waiting", "p-active", "p-caps", "p-waitlists", "p-hosts"]) assert.ok(!first[key].html.includes(`id="${id}"`), `${key}: no ${id}`);
   }
   for (const key of ["system.operator", "system.viewer"]) {
-    assert.match(first[key].html, /<body data-page="system" data-live="system" data-query="">/, key);
+    assert.match(first[key].html, /<body data-page="system" data-now="\d{13}" data-live="system" data-query="">/, key);
     assert.match(first[key].html, /<div class="wf-navh"><a href="\/system" aria-current="page">System<\/a><\/div>/, `${key}: the System heading current`);
     for (const id of ["p-waiting", "p-active", "p-caps", "p-waitlists", "p-hosts"]) assert.ok(first[key].html.includes(`<section id="${id}" data-panel>`), `${key}: ${id}`);
     // Issue #1298: seven, a model pool's wait and a repository limit's among them; each row with jobs says what they wait
@@ -203,15 +203,15 @@ test("console pages: every screen, both roles, byte-identical to the fixtures an
   }
   assert.ok(system.includes('<span class="code">gh-c9e1</span></a><span class="wl__t">build3 has no free job slot. <span class="code">gh-4a7e</span> still holds one of its slots. What you can do: <span class="wl__do"><a class="link" href="/settings#cf-settings">Change the slots</a></span></span><a class="btn btn--sm btn--ghost" href="/fleet/host?name=build3">Open build3</a>'), "the slot gh-4a7e still holds, its host detail link, and what a person can do");
   assert.ok(system.includes('<span class="code">gh-d4f0</span></a><span class="wl__t">Chained after gh-b3d7; starts when its folder is free</span><a class="btn btn--sm btn--ghost" href="/run?id=gh-b3d7">Chain</a>'), "the chained job");
-  assert.ok(system.includes('<span class="code">gh-71b2</span></a><span class="wl__t">Attempt 2 of 3 at <time datetime="2026-10-08T15:43:08.000Z">'), "the retry, its backoff from the worker's record");
+  assert.ok(system.includes('<span class="code">gh-71b2</span></a><span class="wl__t">Attempt 2 of 3 at <time datetime="2026-10-08T15:43:08.000Z" data-time="exact">'), "the retry, its backoff from the worker's record");
   // Issue #1298: the model pool's wait names each model, what holds it and until when; the limit's names its row.
-  assert.ok(system.includes('Its pool: <span class="code">openai/gpt-5.5</span> subscription used up until <time datetime="2026-10-08T18:00:00.000Z">2026-10-08 18:00 UTC</time>; <span class="code">openrouter/anthropic/claude-sonnet-5.5</span> cooling down until <time datetime="2026-10-08T15:52:00.000Z">2026-10-08 15:52 UTC</time>. The first frees up at <time datetime="2026-10-08T15:52:00.000Z">'), "the pool's models");
+  assert.ok(system.includes('Its pool: <span class="code">openai/gpt-5.5</span> subscription used up until <time datetime="2026-10-08T18:00:00.000Z" data-time="exact">2026-10-08 18:00 UTC</time>; <span class="code">openrouter/anthropic/claude-sonnet-5.5</span> cooling down until <time datetime="2026-10-08T15:52:00.000Z" data-time="exact">2026-10-08 15:52 UTC</time>. The first frees up at <time datetime="2026-10-08T15:52:00.000Z" data-time="exact">'), "the pool's models");
   assert.ok(system.includes('The limit <span class="code">github:acme/web</span>, 6 at once. What you can do: <span class="wl__do"><a class="link" href="/settings#cf-scoped-limits">Change the limit</a></span>'), "the limit row, by name, for an operator");
   assert.ok(first["system.viewer"].html.includes("A limit on its repository or folder, 6 at once.") && !first["system.viewer"].html.includes("github:acme/web</span>, 6 at once"), "a viewer reads the kind of limit, never its scope");
   assert.ok(!first["system.viewer"].html.includes('btn--ghost" href="/fleet">Open Fleet</a>') && !first["system.viewer"].html.includes(">Edit</a>"), "a viewer is offered no action");
   // Issue #1356: the timeline on its own page, its other grouping through its query.
   assert.match(first["timeline-host.operator"].html, /<a href="\/timeline">Project<\/a><a href="\/timeline\?rows=host" aria-current="page">Machine<\/a>/, "the other grouping, through the query (24h, the default, left out)");
-  assert.match(first["timeline-host.operator"].html, /<body data-page="timeline" data-live="timeline" data-query="rows=host&amp;zoom=24h">/);
+  assert.match(first["timeline-host.operator"].html, /<body data-page="timeline" data-now="\d{13}" data-live="timeline" data-query="rows=host&amp;zoom=24h">/);
   // Issue #737: the shell's Parked count, the same on every page, from the snapshot or the reader's own count; since
   // #1356 it is Tasks' badge in the sidebar.
   const parkedPill = /<a href="\/tasks"(?: aria-current="page")?><svg class="ic" aria-hidden="true"><use href="#i-issue"><\/use><\/svg><span>Tasks<\/span><span id="p-nav-parked" data-panel><span class="wf-badge"><span aria-hidden="true">4<\/span><span class="sr">4 need you<\/span><\/span><\/span><\/a>/;
@@ -926,7 +926,7 @@ test("renderPage answers 503 for a run no place shows while the other places wer
   const html = String(page.html);
   assert.ok(html.includes(runUntoldText([RUN_PLACES.queues, RUN_PLACES.transcript, RUN_PLACES.progress]).replace(/'/g, "&#39;")), "the banner names what it did not read");
   assert.match(html, /Read-only console<\/span>/);
-  assert.match(html, /<body data-page="run" data-live="run" data-query="id=gh-404">/, "the run detail is live (issue #644: its progress panel moves)");
+  assert.match(html, /<body data-page="run"(?: data-now="\d+")? data-live="run" data-query="id=gh-404">/, "the run detail is live (issue #644: its progress panel moves)");
   for (const { id, html: inner } of await pagePanels("run", ctx)) {
     const tag = SHELL_PANEL_IDS.includes(id) ? "span" : "section";
     assert.ok(html.includes(`<${tag} id="${id}" data-panel>${inner}</${tag}>`), id);

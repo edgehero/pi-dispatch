@@ -417,7 +417,7 @@ function showStale(page, since) {
   const iso = new Date(since).toISOString();
   // The script adds the class with classList, so it joins the one shell's own (`wf-main`, issue #1356).
   let out = once(page, '<main id="main" class="wf-main" tabindex="-1">', '<main id="main" class="wf-main stale" tabindex="-1">', "main");
-  out = once(out, "<time data-since></time>", String(html`<time data-since datetime="${iso}">${iso.slice(0, 16).replace("T", " ")} UTC</time>`), "the stale note's time");
+  out = once(out, "<time data-since data-time=\"exact\"></time>", String(html`<time data-since data-time="exact" datetime="${iso}">${iso.slice(0, 16).replace("T", " ")} UTC</time>`), "the stale note's time");
   return showNote(out, "stale");
 }
 

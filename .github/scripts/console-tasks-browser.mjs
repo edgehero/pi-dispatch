@@ -313,7 +313,8 @@ export async function checkTasksBrowser({ chrome, sandbox = process.env.GITHUB_A
 		await open("/parked");
 		const inList = await evaluate("(() => { const w = document.querySelector('#p-wrq-needs .wt-wrap'); w.scrollLeft = 200; scrollTo(0, 420); return { left: Math.round(w.scrollLeft), top: Math.round(scrollY) }; })()");
 		assert.ok(inList.left > 0 && inList.top > 0, "there is something to lose in the list");
-		server.push("p-wrq-needs", (await evaluate("document.getElementById('p-wrq-needs').innerHTML")).replaceAll("26m", "27m"));
+		// An update here moves the instant and not its words: the page says those again from the <time> (#1325).
+		server.push("p-wrq-needs", (await evaluate("document.getElementById('p-wrq-needs').innerHTML")).replaceAll("15:13:08.000Z", "15:12:08.000Z"));
 		await until("document.getElementById('p-wrq-needs').textContent.includes('27m')", "the list's update");
 		await new Promise((resolve) => setTimeout(resolve, 100));
 		assert.deepEqual(await evaluate("(() => { const w = document.querySelector('#p-wrq-needs .wt-wrap'); return { left: Math.round(w.scrollLeft), top: Math.round(scrollY) }; })()"), inList, "the list's update leaves the reader where they were");
@@ -376,7 +377,7 @@ export async function checkTasksBrowser({ chrome, sandbox = process.env.GITHUB_A
 		await size(1280, 800);
 		server.serving.preview = ASKS[0].html;
 		await open(ASKS[0].path);
-		const next = (await evaluate("document.getElementById('p-wb-board').innerHTML")).replaceAll("26m ago", "27m ago");
+		const next = (await evaluate("document.getElementById('p-wb-board').innerHTML")).replaceAll("15:13:08.000Z", "15:12:08.000Z");
 		await click(await press("#lane-you", ASKS[0].button));
 		await previewed("the answer's preview");
 		server.push("p-wb-board", next);
@@ -443,7 +444,7 @@ export async function checkTasksBrowser({ chrome, sandbox = process.env.GITHUB_A
 		await task(TASK.question);
 		await evaluate("[...document.querySelectorAll('#p-wt-ask details.wf-fold, #p-wt-props details.wf-fold')].forEach((d, i) => { d.open = i % 2 === 1; })");
 		const left = await folds();
-		for (const id of ["p-wt-ask", "p-wt-props"]) server.push(id, (await evaluate(`fetch(location.href).then((r) => r.text()).then((t) => new DOMParser().parseFromString(t, "text/html").getElementById("${id}").innerHTML)`)).replaceAll("26m", "31m"));
+		for (const id of ["p-wt-ask", "p-wt-props"]) server.push(id, (await evaluate(`fetch(location.href).then((r) => r.text()).then((t) => new DOMParser().parseFromString(t, "text/html").getElementById("${id}").innerHTML)`)).replaceAll("15:13:08.000Z", "15:08:08.000Z").replaceAll("26m", "31m"));
 		await until("document.getElementById('p-wt-ask').textContent.includes('31m ago') && document.getElementById('p-wt-props').textContent.includes('31m')", "the task's update");
 		assert.ok(left.includes(true) && left.includes(false));
 		assert.deepEqual(await folds(), left, "each fold as the reader left it");

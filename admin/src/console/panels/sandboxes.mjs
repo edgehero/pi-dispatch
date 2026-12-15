@@ -3,7 +3,7 @@ import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { isForgeKind } from "@edgehero/pi-dispatch/forges";
 import { sandboxLinks, sandboxBrowserLink, sandboxDriverLine } from "../sandbox-links.mjs";
-import { timeHtml, ageText, hostLoadsOf, noticesShort, SHELLS_SHOWN } from "./common.mjs";
+import { exactTimeHtml, ageText, hostLoadsOf, noticesShort, SHELLS_SHOWN } from "./common.mjs";
 import { LOADED_WORDS, hostLoadsRow, hostPiFor, sandboxPreparedLine, sandboxRunLine } from "../../loaded-words.mjs";
 import { wordsHtml } from "./loaded-parts.mjs";
 import { sandboxFreshRows } from "../../trigger-gets-view.mjs";
@@ -23,7 +23,7 @@ const allowed = (v) => v.role === "operator";
 const acts = (v) => allowed(v) && !v.readOnly;
 const rows = (v) => (report(v)?.hosts ?? []).flatMap((h) => (h.rows ?? []).map((r) => ({ ...r, host: h.name, hostStale: h.stale, retentionHours: h.retentionHours })));
 const card = (title, body, sub = null, end = null) => ui.card({ title, sub, body, end });
-const stamp = (ms) => Number.isFinite(ms) ? timeHtml(ms) : "not published";
+const stamp = (ms) => Number.isFinite(ms) ? exactTimeHtml(ms) : "not published";
 const rowId = (r) => r.id ?? r.jobId;
 const canOpen = (r) => !String(rowId(r)).startsWith("sha256:") && r.canOpen !== false && ["local", "podman"].includes(r.v ?? r.backend);
 const selected = (v) => report(v)?.selected ?? {};
@@ -61,7 +61,7 @@ export function sandboxFromRun(v) {
   // Issue #800: one column, because this row is a sentence and three narrow columns would split it mid-word.
   const piVersion = hostPiFor(hostLoadsRow(hostLoadsOf(v.data), picked.host), picked.image);
   const loads = picked.prepared ? sandboxPreparedLine(piVersion) : sandboxRunLine(v.data?.sandboxRun ?? null, rowId(picked), { pi: piVersion, unread: v.data?.sandboxRunUnread === true });
-  const what = ui.facts([["Image", picked.image ?? "As recorded in its kept manifest"], ["/workspace", workspace], ["/job", "Read only, with the retained job inputs"], ["pi and what it loads", wordsHtml(loads)], ["Processes", "None until you start them"], ["Credentials", "None, on purpose"], ["Network", "The host's current job egress policy"]], { cols: 1 });
+  const what = ui.facts([["Image", picked.image ?? "As recorded in its kept manifest"], ["/workspace", workspace], ["/job", "Read only, with the retained job inputs"], ["pi and what it loads", wordsHtml(loads, { now: v.now ?? v.data?.now ?? null })], ["Processes", "None until you start them"], ["Credentials", "None, on purpose"], ["Network", "The host's current job egress policy"]], { cols: 1 });
   return card("From a run", html`${state(v)}${v.data?.sandboxHostsProblem ? html`<p role="status">${v.data.sandboxHostsProblem}</p>` : null}${picker}<div class="sx-run">${ui.tile("ok", { icon: "box" })}<div><p class="sx-run__t"><span class="code">${rowId(picked)}</span>${picked.project ? ui.ptag(picked.project) : null}${picked.prepared ? ui.chip("Without a run") : null}</p><p class="sx-run__s">${picked.host} ${ui.vtag(picked.v ?? picked.backend)}. ${retention(picked, v.now)}</p></div></div><h3 class="sx-h3">What opens</h3>${what}<p class="sx-small">${ui.icon("info", { size: "sm" })}<span>${LOADED_WORDS.sandboxFoot}</span></p><h3 class="sx-h3">How it opens</h3>${canOpen(picked) ? html`<div class="sx-ch sx-ch--on"><div class="sx-ch__h">${ui.icon("terminal", { size: "sm" })}<b>In your terminal</b><span class="sx-rec sandbox-opener">recommended</span></div><p class="sx-ch__s">Your terminal opens with the command typed in and waits for Enter. The link holds no secret. On a phone, copy the command.</p>${links(v, picked)}</div><div class="sx-foot"><p>${ui.icon("info", { size: "sm" })}<span>The shell uses a job's isolation and network. A published host port is refused while egress is on. Pinning uses this host's configured pin window.</span></p>${pinForm(v, picked)}</div>` : html`<p>This venue has no sandbox shell. Its workspace cannot be reopened here.</p>`}`, "the same image, workspace and isolation as the run");
 }
 

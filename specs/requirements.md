@@ -3398,7 +3398,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
   terminal alternatives, themes, responsive layouts, no-script reads and exceptional-state acceptance are
   required before it is called built. Existing shipped screens and their test matrices remain unchanged here.
 
-- **Models (#773)** (`/spend/models`, viewer, not live). The page reads only its declared sources, shows its drawn time and Reload, and puts actionable Radius/capped-model and role-resolution warnings before Model roles, Cooling down, Models in use and Proposals. Roles retain their default/project scope, ordered fallbacks, linked trigger row numbers and flows; repository-agent usage is explicitly unavailable. Effective trigger-owned fallbacks remain distinct from role-owned fallbacks. Forecasts name their observed pricing/cooldown basis and the admission gates still to come; a job with no effective fallback starts on its primary. Configured cooldown keys only are read, with a worded cause and UTC end; no provider text, start time or progress fraction is inferred. Model windows retain unknown spend. Published proposals retain host/age/coverage; canary comparisons show retained source/candidate execution results and denominators, never a reconstructed experiment or quality claim. Operators may preview a role edit, prefill one from a canary, or copy a host canary command. Viewers, agents and read-only consoles receive no edit/adopt/command controls. Both themes, phone/intermediate/desktop layouts, native read navigation, keyboard interaction, production CSP, exceptional states and the complete ModelsScreen component ledger are verified behaviorally and in rendered captures.
+- **Models (#773)** (`/spend/models`, viewer, not live). The page reads only its declared sources, shows its drawn time and Reload, and puts actionable Radius/capped-model and role-resolution warnings before Model roles, Cooling down, Models in use and Proposals. Roles retain their default/project scope, ordered fallbacks, linked trigger row numbers and flows; repository-agent usage is explicitly unavailable. Effective trigger-owned fallbacks remain distinct from role-owned fallbacks. Forecasts name their observed pricing/cooldown basis and the admission gates still to come; a job with no effective fallback starts on its primary. Configured cooldown keys only are read, with a worded cause and when it ends (#1325: whole, as any instant to come); no provider text, start time or progress fraction is inferred. Model windows retain unknown spend. Published proposals retain host/age/coverage; canary comparisons show retained source/candidate execution results and denominators, never a reconstructed experiment or quality claim. Operators may preview a role edit, prefill one from a canary, or copy a host canary command. Viewers, agents and read-only consoles receive no edit/adopt/command controls. Both themes, phone/intermediate/desktop layouts, native read navigation, keyboard interaction, production CSP, exceptional states and the complete ModelsScreen component ledger are verified behaviorally and in rendered captures.
   **AMENDED 2026-11-30 (#1145)**: a role edit's preview, in the slot after Model roles, names the jobs in line the edit makes
   the worker refuse at pickup, by the worker's reason (`REQ-OPERATOR-CONSOLE-ACTIONS`, "The jobs in line a role edit
   refuses"). A trigger page's Before you change it names none: a trigger edit does not move the role map. Golden:
@@ -3753,18 +3753,23 @@ writes retain their existing interactive confirmation. This adds no unattended p
       fixed form (`usd2`: `$1,234.56`, two decimals and thousands commas; half up, but DOWN for an amount spent against
       a cap, so a window short of its cap never reads as the cap) with the exact amount (`formatMicros`) in its `title`.
       Every instant a console panel writes as text, the Spend page's split and capacity instants included, is a
-      `<time datetime>` whose text is the UTC instant, the same bytes for every reader (the charts' tips, day labels and
-      buckets, the split's short outside-edit notice, the live transcript's entry times, the overview timeline's axis,
-      titles and pill times, and Spend today's hour axis, plain `HH:00` text under its dots, stay UTC,
-      `DES-OPERATOR-CONSOLE`); the browser script shows it in the reader's zone with its offset and keeps the UTC text
-      in the `title`, on load, after each live swap and, since #737 PR 3a, in each bar it writes into the confirm slot
-      (a preview's or an answer's lines, a waiting job's time among them), and a page without the script reads UTC.
-      AMENDED 2026-10-26 (#737 PR 4a): the script writes the reader's date before every time, so no time is read
-      against the wrong day, but for one the server marks `data-day`, whose row names its UTC day (the runs table's
-      Ended cell under its day's row, `endedHtml`, (b5)): that one stays alone where the reader's day is that UTC day
-      ("17:39 UTC+2") and carries the reader's date where it is not. The form is the mark's and the `datetime`'s, never
-      the text's, so a second run keeps the first's; every other time the server draws alone (the "Drawn at" of a page
-      drawn once) carries the reader's date, as it did before.
+      `<time datetime>` whose text is the UTC instant, or an age in UTC (the charts' tips, day labels and
+      buckets, the receiver's counts an hour, the split's short outside-edit notice, the overview timeline's axis, titles
+      and pill times, and Spend today's hour axis, plain `HH:00` text under its dots, stay UTC text,
+      `DES-OPERATOR-CONSOLE`); the browser script says it again in the reader's zone by the same rule, on load, after each
+      live swap and in each bar it writes into the confirm slot, and a page without the script reads UTC, its zone named.
+      AMENDED 2026-12-15 (#1325, the owner's decision of 9 Dec): **when something happened is an age**, on every page:
+      "now", "2m ago", "3h ago", "yesterday 17:39", a weekday and a clock ("Tue 17:39") for the last 7 days, then the date
+      and the time ("1 Oct 17:39"), with the whole instant in UTC on hover and in `datetime`. An instant to come (a
+      schedule, a deadline, "held until"), a log's line, an audit row's and a window's two ends are written whole, with
+      the reader's date and offset ("2026-10-08 17:39 UTC+2"); after "at" or "since" in a sentence, in a task's story,
+      and for a run's Queued, Started and Ended, the clock alone on the reader's own day; a wait is a duration; a day the flow gave
+      without a time is the day ("6 Oct"). A region that is read aloud holds whole instants alone, since its words are not said
+      again. No age and no clock breaks over two lines but in Home's narrow column; a whole instant may, between its date and its time. An age goes on being true on a page left open, with no
+      reload, and neither the focus, an open fold nor the panel moves for it. A time is never read against the wrong day:
+      any but today's names its day. Two kinds of age are no part of the rule: a heartbeat's and the page's own read's, which
+      stay counted from the second ("beat 18s ago, missed after 2m") because they are held against a limit, and one inside a
+      sentence that an action's preview or a command prints too, which is words.
     Tests: `admin/test/console-overview.test.mjs` (every panel, both roles: "no snapshot: the eight say the one fixed
     sentence ...", "the headline counts what needs the person ...", "the headline and Needs you say All clear by one
     rule: ...", "with any read behind Needs you failed, neither the headline nor the card says All clear or 0: ...", "no
@@ -3814,10 +3819,9 @@ writes retain their existing interactive confirmation. This adds no unattended p
     that fills it", "first run: a step is its id, state, title, sentence and commands; ...", "first run: the forge step
     is optional ...", "first run's commands are the CLIs' own ..."), `admin/test/console-panels.test.mjs` ("the
     overview: the first run's three, then what needs a person ...", "the day's failed and refused runs are Needs you's
-    foot line ...", "no worker online: the hosts panel warns first ...", "clock skew: ...", "readable numbers: ...",
-    "times: ...", "the script shows each <time> in the reader's zone ...", "only a time whose row names its day
-    (data-day) stays alone, on the reader's day when it is the UTC day, gaining the reader's date when it is not; every
-    other time carries the reader's date"), `admin/test/console-pages.test.mjs`
+    foot line ...", "no worker online: the hosts panel warns first ...", "clock skew: ...", "readable numbers: ..."),
+    `admin/test/console-when.test.mjs` (every form and its edges, three zones, a page left open),
+    `admin/test/console-pages.test.mjs`
     ("parsePageQuery: each screen takes only its own parameters ...", an inherited name as a `zoom` among its refusals,
     "the overview's query draws, never reads ...", the fixtures), `admin/test/console-panel-goldens.test.mjs` ("the
     overview's states: all clear, the first run for each role, each kind of wait alone, and the hosts' registry notes"),
@@ -3959,10 +3963,8 @@ writes retain their existing interactive confirmation. This adds no unattended p
       since a column whose phone label is "" writes no `data-l`), a group row before each UTC day's first run
       ("2026-10-08 UTC", `<tr class="tbl-group">` with `scope="rowgroup"`, each group a `<tbody>` of its own;
       `RUNS_DAY_UNKNOWN` for runs whose record names no instant the page can draw, a year past 9999 or before 1970
-      included). The columns: Ended (the UTC time alone, "15:13 UTC", under the row of its day, as the card writes it,
-      `endedHtml`: the whole instant is its `<time>`'s `datetime`, which the script shows in the reader's time, and its
-      `data-day` mark says the row names its day, so the script keeps it alone on the reader's day, (a12); the date and
-      the zone on every row made the cell 179 px wide for the card's 69); Job (the id, a link to its run
+      included). The columns: Ended (AMENDED 2026-12-15, #1325: when it
+      ended as every page says it, "26m ago", `endedHtml`, (a12)); Job (the id, a link to its run
       page where `/run?id=` takes it, else text; on a desktop a box as wide as the id and at most `RUNS_TABLE.idMaxCh`
       (22) characters of the code face, inside which a longer id breaks, at a hyphen first, so one scheduler's
       `repeat:<trigger>:<slot>` no longer widens the column for every row, and a forge delivery's id (`gh-` and a GUID,
@@ -4917,7 +4919,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
     card flat, with no ground of its own and a hairline ring, its ink as it was, and each control drawn with the
     secondary fill (a kit button with no act, the legacy layer's buttons, editor toggles and pager and range links)
     ringed in `--line-strong`, 3:1 on the canvas in both themes, so it keeps its shape there; never dimmed by opacity)
-    under "Shown as last seen at <time>" (the time in the reader's zone, UTC in its title), the note's sentence the
+    under "Shown as last seen at <time>" (the clock in the reader's zone, UTC in its title), the note's sentence the
     server's for the deployment's data and, for the tokens file, the script's own (`STALE_TOKENS_BODY`, naming the
     tokens file and `pi-dispatch doctor`, the command in the code face). A load whose primary read failed sends a stream
     that holds panels `stale` and no panel; a first stream that holds none (no `Last-Event-ID`, nothing good drawn for
@@ -14824,3 +14826,4 @@ since every value in it is the console's and the person's.
 | 2026-12-15 (#1456, no limit) | **`REQ-RUNNER-TURN-BUDGET` AMENDED**, NEW bullet "No limit": the word `"none"` and where it is taken, what ends such a run, the number its container is handed, what always keeps a number (a resident, a review, a follow-up, a chained child, and an agent's own start), who may set it, and doctor's three lines with what is left to end each. **`REQ-MODEL-POLICY` AMENDED**, the #968 bullet: a mixed pool runs under the explicit `"none"`, and refuses as before with the field left out. **`REQ-TOKEN-ACCOUNTING-AND-CAPS` AMENDED**: a trigger's own cap may be lifted, the deployment's never by a trigger, and an uncapped job's refusal under a window names both ways out. **`REQ-JOB-ACTIVITY-LIMITS` AMENDED**: what a run with neither bound is left with; none of its limits moves. **`REQ-FOLLOW-UPS`, `REQ-DELEGATED-MERGE` and `REQ-STARTERS` AMENDED**: each keeps a number of its own. **`REQ-SUBSCRIPTION-AUTHENTICATION` AMENDED** in one clause, the pool's cap. **`REQ-ADMIN-VIA-PI-EXTENSION` AMENDED** in one clause, `dispatch_trigger_edit`'s `maxTurns`. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, (e): a folder run's re-run keeps its own turns and cap and says them. UNCHANGED, checked: `REQ-SPEND-CAPS-MULTI-WINDOW` (a window reserves and refuses as it did), `REQ-RUN-RECOVERY` (a durable run's holds multiply only where there is a cap to hold), `REQ-RESIDENT-SERVICES` (a segment keeps its hold and gets 30 turns where the deployment's are lifted), `REQ-SCOPED-LIMITS`, `REQ-OPERATOR-CONSOLE-SCREENS` (no page gains a control here; what shows the word shows it in words), `REQ-CONSOLE-SECURITY`, `REQ-FLEET-CHAT` (a proposal of the word waits for its card as every edit does). |
 | 2026-12-15 (#1470, a To do) | **`REQ-QUESTION-LIFECYCLE` AMENDED**: NEW bullet "A To do", what only a person can do outside pi-dispatch, asked with cue `action` and options `todo`, ticked, held until a day, and reported by a person instead of answered; a forge comment never settles one; the writers' list says that a report is its only answer. NEW bullets for every question: an answer is used only by a run that started, and one whose conversation could not be saved is asked all the same, so "Resume parks never depend on the store" holds no longer for it nor for a To do. "The continuation" finds its trigger by identity and runs under its fields as they are then. **`REQ-RUNNER-TURN-BUDGET` AMENDED**, "No limit": that run takes the trigger's `"none"`, since a person started it, and a follow-up's never does. **`REQ-AWAIT-INPUT` AMENDED**: the extension that offers it under `PI_REQUEST_TODO` and what a park on one leaves out. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: `todo-report`, `todo-tick`, `todo-hold`, `todo-release`. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: drawn as words with no answer box, and where a held one stands. **`REQ-TERMINAL-CHAT` AMENDED**: its commands, and what an item's address opens. **`REQ-FOLLOW-UPS` AMENDED**: a follow-up waits while one is held. **`REQ-CONSOLE-SECURITY` AMENDED** in (l): what of one is an operator's. **`REQ-PARKED-ANSWERER` AMENDED**: it takes no draft. **`REQ-ANSWER-WITHDRAW` AMENDED**: a report of either mode is taken back as a fresh-mode answer is. `REQ-APPROVAL-GATES`, `REQ-PROJECT-COUNCIL` and `REQ-RESIDENT-SERVICES` UNCHANGED, checked: a To do is no approval, no council is asked about one, and an always-on automation asks for none yet. |
 | 2026-12-15 (#1325, what applies to an automation's jobs) | **`REQ-WHAT-APPLIES` NEW**: every bound a job meets before its container in the worker's order, with its use, where it is set and whether it would hold or refuse a job now; the same for the rule an event matches; and what the files prove can never take effect, also in `pi-dispatch triggers check`. **`REQ-OPERATOR-CONSOLE-SCREENS` (g4) AMENDED**: the event check's answer carries both, and says the limits are asked when a run starts, where it said at delivery. **`REQ-FLEET-CHAT` AMENDED**: `dispatch_automation` reads both, one trigger's by its row. `REQ-CONSOLE-SECURITY`, `REQ-TRIGGER-AUTHOR-GATE`, `REQ-WAIT-FOR`, `REQ-NAMED-LOCKS`, `REQ-SCOPED-PAUSE-WINDOWS` and the spend requirements are UNCHANGED, checked: the check stays a viewer's read with no write, ticket or audit row, and no decision of the worker or of a filter moves. |
+| 2026-12-15 (#1325, one rule for a time) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, as the owner accepted on 9 Dec. (a12): when something happened is an age in the reader's own zone, the whole instant in UTC on hover; a time to come, a log's, an audit row's and a window's ends stay whole; a heartbeat's age stays in seconds; ages go on being true on a page left open. A model cooldown's end and a subscription's resets are in the reader's zone too. (b5): the Ended cell is an age. UNCHANGED, checked: `REQ-CONSOLE-SECURITY` (every role reads the instants it read), `REQ-FLEET-CHAT` and `INT-CONSOLE-STATE-API` (no key and no tool answer changes). Acceptance: `admin/test/console-when.test.mjs`, `admin/test/console-live.test.mjs`. |

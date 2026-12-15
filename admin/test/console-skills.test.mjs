@@ -156,7 +156,7 @@ test("where nothing is listed the reason comes first, with the red mark and what
 
 test("an answer kept past a read that failed says both, and an over-full repository's too", async () => {
   const at = (over) => drawSkills({ kept: keptOf({ repositories: { [REPO]: answer(REPO, { ...over, lastTry: { at: new Date(NOW - 60_000).toISOString(), why: "refused" } }) }, hosts: { mini1: [], mini2: [] } }) });
-  const said = /acme\/web: the last try, 1m ago, brought nothing: GitHub refused the credential\. Renew it, or let it read this repository \(Settings, Connections\)\./;
+  const said = /acme\/web: the last try, 1m ago ?, brought nothing: GitHub refused the credential\. Renew it, or let it read this repository \(Settings, Connections\)\./;
   assert.match(textOf(await at(listOf(WEB_FILES))), said);
   assert.match(textOf(await at({ state: "over", reason: "pi-too-large" })), said);
 });

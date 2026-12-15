@@ -15,7 +15,7 @@ import { fmtCost } from "../../panel.mjs";
 import { listed, outcomeWord, recordReason, reasonWords } from "../../words.mjs";
 import { html as escapedHtml } from "../html.mjs";
 import * as ui from "../kit.mjs";
-import { timeHtml, ageText, plural, shownPath, runLink, unreadAfter, unreadCauseOf, unreadLead, unreadText } from "./common.mjs";
+import { exactTimeHtml, timeHtml, ageText, plural, shownPath, runLink, unreadAfter, unreadCauseOf, unreadLead, unreadText } from "./common.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { automationTabs } from "./section-tabs.mjs";
 const html = (strings, ...values) =>
@@ -151,7 +151,7 @@ export function triggersNext(v) {
     n
       ? html`${ui.kpi(ageText(n.at - m.now), `until ${n.id}`)}
           <p class="tr-kp">
-            ${timeHtml(n.at)} ·
+            ${exactTimeHtml(n.at)} ·
             <a href="${ruleHref(v, n.index)}">row ${n.index + 1}</a>
           </p>${m?.schedulesReadInPart ? html`<p class="tr-empty">${SCHEDULES_NEXT_PART_TEXT}</p>` : null}`
       : m?.schedulesReadInPart
@@ -178,7 +178,7 @@ export function triggersSpend(v) {
         ${countText(m?.stats?.weekRuns, m?.stats, "run record")} since
         ${m?.weekStart == null
           ? "the start of this UTC week"
-          : timeHtml(m.weekStart)}.
+          : exactTimeHtml(m.weekStart)}.
         ${m?.stats?.incomplete || m?.stats?.costIncomplete
           ? "Coverage is retained or partially metered history. "
           : ""}Shared
@@ -343,7 +343,7 @@ function ruleRow(v, r) {
                 ? "Switched off: no schedule is installed"
                 : next.part
                 ? html`Next fire not known: not every queue's schedules could be read · stalls ${next.stalls ?? "unknown"} of ${next.stallLimit}`
-                : html`Next: ${next.at === null ? "unknown" : timeHtml(next.at)} ·
+                : html`Next: ${next.at === null ? "unknown" : exactTimeHtml(next.at)} ·
               ${next.health === "on-time" ? "on time" : next.health} · stalls
               ${next.stalls ?? "unknown"} of ${next.stallLimit}`}
             </p>
@@ -581,7 +581,7 @@ export function triggersWeek(v) {
           ${future.map(
             (r) =>
               html`<li>
-                <b>${timeHtml(r.nextFire.at)}</b
+                <b>${exactTimeHtml(r.nextFire.at)}</b
                 ><a href="${ruleHref(v, r.index)}"
                   >${r.trigger.name ?? r.trigger.id} · row ${r.index + 1}</a
                 ><span
@@ -598,8 +598,8 @@ export function triggersWeek(v) {
           (q) =>
             html`<p>
               <b>Quiet: ${shownPath(q.scope)}</b> ${q.intervals[0]
-                ? html`${timeHtml(q.intervals[0].start)} to
-                  ${timeHtml(q.intervals[0].end)}`
+                ? html`${exactTimeHtml(q.intervals[0].start)} to
+                  ${exactTimeHtml(q.intervals[0].end)}`
                 : "no interval in view"};
               ${q.affects === "forge"
                 ? "forge jobs only"
@@ -797,7 +797,7 @@ const setInLink = ({ label, page, query, anchor }) => (page === null || page ===
 function meetsSays(view) {
   if (view.off) return "It is switched off, so this event starts nothing and nothing below is asked.";
   const first = view.rows.find((r) => r.key === view.first) ?? null;
-  if (first !== null) return html`<b>${first.name}</b> would ${first.state === "holds" ? "make it wait" : "refuse it"}${first.until !== undefined ? html` until ${timeHtml(first.until)}` : null}.`;
+  if (first !== null) return html`<b>${first.name}</b> would ${first.state === "holds" ? "make it wait" : "refuse it"}${first.until !== undefined ? html` until ${exactTimeHtml(first.until)}` : null}.`;
   if (view.verdict === "clear") return `Nothing read here would hold it or refuse it.${view.later.length > 0 ? ` ${view.later.length} more ${view.later.length === 1 ? "is" : "are"} asked only when its run starts.` : ""}`;
   const names = (keys) => listed(keys.map((key) => view.rows.find((r) => r.key === key).name));
   return `${view.unread.length > 0 ? `Not known: ${names(view.unread)}. ` : ""}${view.depends.length > 0 ? `${names(view.depends.map((d) => d.key))} ${view.depends.length === 1 ? "depends" : "depend"} on ${listed([...new Set(view.depends.flatMap((d) => d.on))].map((on) => APPLIES_ON_WORDS[on].short))}. ` : ""}So nothing here says it would start.`;

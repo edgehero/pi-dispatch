@@ -254,7 +254,7 @@ test("an answered request says what was asked, what was answered, who sent it, i
   assert.match(ask, /<p class="banner__t">Answered api#131: Per API key<\/p>/);
   assert.match(ask, /Sent by ops\. <a class="link code" href="\/run\?id=gh-console-0123456789abcdef">gh-console-0123456789abcdef<\/a> is in line\. <a class="link" href="\/settings\/audit\?seq=45#seq-45">Audit row 45<\/a>\. Until it starts, Withdraw takes the answer back and the request waits again\./);
   for (const gone of ["Why you", "pi suggests", "Checked by pi-dispatch", "Withdraw the question", "Send answer"]) assert.ok(!ask.includes(gone), gone);
-  assert.match(section(page, "p-wt-story"), /15:38<\/time><\/span>(?:(?!<\/li>).)*ops answered; back in line/);
+  assert.match(section(page, "p-wt-story"), /15:38 UTC<\/time><\/span>(?:(?!<\/li>).)*ops answered; back in line/);
   assert.ok(!section(page, "p-wt-story").includes("Put in line"), "one line for one thing");
   // A console that did not confirm it, or that was started since, knows no row; an answer no record waits on is said.
   assert.match(section(await drawn({ plan: { ...PLAN, waits: false } }), "p-wt-ask"), /The audit log holds its row<\/a>\. Until it starts, Withdraw takes the answer back; no open question of it is on record, so it may not ask again\./);
@@ -292,13 +292,13 @@ test("an answer a worker took and put back in line says what it waits for; one t
   assert.match(section(await draw("unread"), "p-wt-ask"), /Whether a worker has taken it could not be read\./);
 });
 
-test("the page names one clock: an instant under a request stays in UTC as it says, and the story says its times are", async () => {
+test("every time under a request and in the story is a <time> the script says in the reader's own zone, so no words beside one name a zone", async () => {
   const s = await tasksSnapshot({ parked: [{ ...ASK, answering: ANSWER_JOB }], running: [{ jobId: ANSWER_JOB, queue: "pi-jobs@mini1", startedAt: TASKS_NOW - 60_000, host: "mini1", project: "api", kind: "github", target: "acme/api#131" }], waiting: [] });
   const page = await drawTask(API131, { snapshot: s, fleet: (x) => taskFleet(x, { over: { answerBackCheck: async () => ({ refusal: "x", why: "taken", answer: PLAN }) } }) });
   const times = section(page, "p-wt-ask").match(/<time [^>]*>/g) ?? [];
-  assert.ok(times.length >= 2 && times.every((t) => t.includes(" data-ago")), `the script writes no local time over one: ${times}`);
-  assert.match(section(page, "p-wt-ask"), /started at <time [^>]*>15:38 UTC<\/time>/);
-  assert.match(section(page, "p-wt-story"), /<h2>Story<\/h2><span class="wf-card__sub">what happened, in order, in UTC<\/span>/);
+  assert.ok(times.length >= 2 && times.every((t) => t.includes(' title="') || t.includes('data-time="exact"')), `its instant in UTC on hover, where the words are not that instant whole already: ${times}`);
+  assert.match(section(page, "p-wt-ask"), /started at <time [^>]*>2026-10-08 15:38 UTC<\/time>/);
+  assert.match(section(page, "p-wt-story"), /<h2>Story<\/h2><span class="wf-card__sub">what happened, in order<\/span>/);
   assert.match(section(page, "p-wt-story"), /ops answered<\/span>[^]*pi started/, "the answer, then its run");
 });
 
@@ -468,7 +468,7 @@ test("an approval whose automation changed or moved since pi asked has End this 
 });
 
 test("when a request ends is its own record's: an approval's deadline, that it has none, a question's day; and nothing where that was not read", async () => {
-  const until = async (item, over, opts = {}) => /<dt>Open until<\/dt><dd>([^<]*)<\/dd>/.exec(section(await drawTask(item, { ...opts, fleet: (s) => taskFleet(s, { texts: { ...TEXTS, ...over } }) }), "p-wt-ask"))?.[1] ?? null;
+  const until = async (item, over, opts = {}) => /<dt>Open until<\/dt><dd>(.*?)<\/dd>/.exec(section(await drawTask(item, { ...opts, fleet: (s) => taskFleet(s, { texts: { ...TEXTS, ...over } }) }), "p-wt-ask"))?.[1].replace(/<[^>]*>/g, "") ?? null;
   const id = GATE.approval.requestId;
   const at = Date.UTC(2026, 9, 11, 9, 30);
   assert.equal(await until(WEB415, { [id]: { ...TEXTS[id], expiresAt: at } }), "2026-10-11 09:30 UTC; then it counts as declined");

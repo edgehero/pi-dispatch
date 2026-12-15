@@ -40,10 +40,10 @@ test("the card's council, whole: what it judged, each vote and why, the seven co
   for (const words of ["Every member answered 3 of 3, in 2 rounds and 2m 40s", "Inside its caps $0.05 of $0.30 ; api today $0.41 of $3.00", "Enough context all 3 said yes; api has notes and they read 23 earlier decisions, of the 5 it needs", "Not flagged no member found instructions in the request", "Not on the floor not security, no money, and it has named choices", "Not all agree 2 of 3 chose Per API key; the maintainer chose Per account, unsure", "Outside the mandate a product decision; api's council may not decide those", "So it goes to you , with the council's lean: Per API key.", "Worker code counts, never a model. api's council is in shadow, so a settled vote would have come to you too."]) assert.ok(count.includes(words), `${words} in ${count}`);
   assert.deepEqual([...panel(html, "p-wco-count").matchAll(/<li><svg class="ic ic--sm" aria-hidden="true"><use href="#i-([a-z]+)">/g)].map((m) => m[1]), ["done", "done", "done", "done", "done", "refused", "refused"]);
   const knew = said(html, "p-wco-knew");
-  for (const words of ["About api AGENTS.md and README.md (cut to fit) at 4b7d0e2, 14 standing answers", "The issue api#131, read as data, 3 comments with it", "Earlier decisions on api 23 choices people made on different requests, which its members read; a council needs 5", "Keep v1 on “Drop the v1 client now, or keep it until March?”, saying “customers still call it” (7 Dec); Documented default on", `Your decision notes “${API_COUNCIL.notes}”`]) assert.ok(knew.includes(words), `${words} in ${knew}`);
+  for (const words of ["About api AGENTS.md and README.md (cut to fit) at 4b7d0e2, 14 standing answers", "The issue api#131, read as data, 3 comments with it", "Earlier decisions on api 23 choices people made on different requests, which its members read; a council needs 5", "Keep v1 on “Drop the v1 client now, or keep it until March?”, saying “customers still call it” ( Mon 15:39 UTC ); Documented default on", `Your decision notes “${API_COUNCIL.notes}”`]) assert.ok(knew.includes(words), `${words} in ${knew}`);
   assert.ok(!knew.includes("snake_case"), "a choice of another class is no request like this");
   const job = said(html, "p-wco-run");
-  for (const words of ["Started by gh-2f6a on api#131", "Machine mini1, local", "Took 15:13 to 15:16 UTC, 2m 40s", "Cost $0.05 ; $0.30 held before its first token", "Caps $3.00 a day for api, 5 minutes", "Read only it writes nothing", "No forge token its one output is the votes"]) assert.ok(job.includes(words), `${words} in ${job}`);
+  for (const words of ["Started by gh-2f6a on api#131", "Machine mini1, local", "Took 15:13 UTC to 15:16 UTC , 2m 40s", "Cost $0.05 ; $0.30 held before its first token", "Caps $3.00 a day for api, 5 minutes", "Read only it writes nothing", "No forge token its one output is the votes"]) assert.ok(job.includes(words), `${words} in ${job}`);
   const records = panel(html, "p-wco-records");
   assert.deepEqual([...records.matchAll(/aria-label="Recorded"><svg[^>]*><use[^>]*><\/use><\/svg><\/span><\/td><td><b><span class="code">([a-z-]+)</g)].map((m) => m[1]), ["split", "unsure", "outside-mandate"], "the ones it recorded are checked");
   assert.equal([...records.matchAll(/<tr><td>/g)].length, COUNCIL_OUTCOMES.length);
@@ -121,7 +121,7 @@ test("what it does now has one tile, with Decide now for a person who may change
     assert.ok(!html.includes("data-action=") && !text(panel(html, "p-wco-states")).includes("Decide now"), JSON.stringify(over));
   }
   const taken = await drawCouncil({ councils: [VOTING({ taken: { at: COUNCIL_NOW - 5000 } })] });
-  assert.ok(said(taken, "p-wco-states").includes("A person took it over At 15:39 UTC. Its job is stopping, and the votes it has stay as advice."));
+  assert.ok(said(taken, "p-wco-states").includes("A person took it over At 15:39 UTC . Its job is stopping, and the votes it has stay as advice."));
   assert.ok(!taken.includes("data-action="), "once is enough");
   assert.equal(await tile(CARD()), "", "a finished council's count says it all");
   const ends = (over, opts = {}) => ({ record: ended({ ...VOTING().record, state: opts.unstarted ? "queued" : "voting", startedAt: opts.unstarted ? null : VOTING().record.startedAt, ...(opts.record ?? {}) }, over), text: { ...ASK, reasons: [] } });
@@ -232,7 +232,7 @@ test("the project's latest: newest first and bounded, each with what it came to 
   const list = said(html, "p-wco-list");
   assert.equal([...panel(html, "p-wco-list").matchAll(/<tr><td>/g)].length, COUNCILS_SHOWN);
   assert.ok(list.indexOf("api#201") < list.indexOf("api#202"));
-  assert.ok(list.includes("api#201 Question, 1h 0m ago Would choose per-key , 3 of 3 it would have settled it per-key , the same $0.05"), list);
+  assert.ok(list.includes("api#201 Question, 1h ago Would choose per-key , 3 of 3 it would have settled it per-key , the same $0.05"), list);
   assert.ok(list.includes("per-account , another"));
   assert.ok(list.includes(`Of ${COUNCILS_SHOWN + 2} requests its present council would have settled and a person then decided, they chose the same on 16.`), "not the earlier council's, and not only the ones listed");
   assert.ok(list.includes("3 older councils are not listed."));

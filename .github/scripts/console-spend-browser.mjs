@@ -97,6 +97,8 @@ export async function checkSpendBrowser({ browser, docs, origin, openPage, clock
 		await evaluate(`document.querySelector('.gnode[data-trigger-index]').focus()`);
 		await key(t, "Enter", "Enter", 13);
 		ensure(await evaluate(`(() => {const e=document.activeElement;return e.getAttribute("aria-pressed")==="true" && new URL(location.href).searchParams.get("select")===e.getAttribute("data-trigger-index") && !document.querySelector("[data-selected-details]").hidden && document.querySelector("[data-selected-details]").textContent.trim().length>0;})()`), "Enter did not select a trigger, update its side card and keep its source index in the URL");
+		// The side card is cut from a template, whose times the script's walk of the page never met (#1325): said as it opens, not half a minute later.
+		ensure(await evaluate(`(() => {const times=[...document.querySelectorAll("[data-selected-details] time:not([data-time=exact])")];return times.length>0 && times.every((time)=>!time.textContent.includes("UTC"));})()`), "The side card opened with its times as the server wrote them");
 		await key(t, "Escape", "Escape", 27);
 		ensure(await evaluate(`!document.querySelector('.gnode[aria-pressed="true"]') && document.querySelector('[data-selected-details]').hidden && !new URL(location.href).searchParams.has('select')`), "Escape did not clear selection, details and URL together");
 	});

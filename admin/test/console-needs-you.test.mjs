@@ -58,7 +58,7 @@ const ITEM = Object.freeze({
 test("one item in three sizes: a row, a lane card and in full, each with the parts the card gives that size", () => {
   const row = String(needItemHtml(ITEM, { now: NOW }));
   assert.ok(row.startsWith('<li class="ny" data-slot-here><div class="ny__top"><span class="mk mk--ask" role="img" aria-label="Asks you" title="Asks you">?</span><span class="wf-ptag">api</span><span class="ny__ref" title="acme/api#131">acme/api#131</span><span class="ny__kind">Question</span><span class="ny__prio" title="Priority: blocking">'), row);
-  assert.match(row, /<time class="ny__when" datetime="2026-10-08T15:13:08\.000Z" title="Asked 8 Oct, 15:13 UTC" data-ago>26m ago<\/time>/, "an age the script's local-time pass leaves as it is, what began it on hover");
+  assert.match(row, /<time class="ny__when" datetime="2026-10-08T15:13:08\.000Z" title="Asked 2026-10-08 15:13 UTC">26m ago<\/time>/, "an age, what began it and when on hover");
   assert.match(row, /<blockquote class="ny__q"><p>“Per API key, or per account\?”<\/p><footer><span class="wf-pi wf-pi--sm">pi<\/span>pi asked in <span class="code">gh-2f6a<\/span><\/footer><\/blockquote>/);
   assert.match(row, /<dt>Why you<\/dt><dd>pi asked a person, and its run waits for the answer<\/dd><\/div><div><dt>pi suggests<\/dt>[^]*<dt>Blocks<\/dt>/);
   assert.match(row, /<div class="ny__more"><details class="wf-fold"><summary>[^]*<b>More from pi<\/b><span>In short, 1 detail, 1 link<\/span><\/summary>/, "folded under a row");

@@ -18599,39 +18599,38 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     `<1¢`) is built for one tight TUI cell and printed one column in three shapes, and it rounds half up, so a window
     a micro-dollar short of its cap read as the cap. CPUs read as cores through the worker's `formatCpus` and
     `coresText`.
-  - **The time rule: UTC bytes, local by script.** Every instant a console panel writes as text is `timeHtml`: a
-    `<time datetime="<ISO, UTC>">` whose text is `utcText`'s, so a page is the same bytes for every reader and every
-    golden fixture keeps its UTC text. Since #737 PR 3a `utcText` draws only an instant from 0 to the defer leaf's
-    `DEFER_TIME_MAX_MS` (the year 9999's last) and says "unknown" outside it, before 1970 too, which `timeHtml` then
-    writes with no `<time>`: past the year 9999 an ISO string's year is six digits with a sign, and its first sixteen
-    characters would be a date that is not the instant's. The Spend page's text instants are `<time>` too, built
-    inside `insights-html.mjs` (which may import neither `panels.mjs` nor the worker): the budget split's applied and
-    until instants and its history (`splitAtHtml`), and the capacity section's window and truncation instants
-    (`capWhenHtml`). What stays UTC, and says so where it is an instant: the charts' hover tips (strings shown through
-    `textContent`, where no `<time>` can live; each ends its instant with "UTC"), the charts' day labels and daily
-    buckets (the budget's UTC days), the split's short `MM-DD HH:MM` outside-edit notice (the panel's own words, held
-    equal to `render.mjs` by a test), the live transcript's `HH:MM:SS UTC` entry times (appended by the stream, never
-    swapped, and to the second), the count and dollar windows, which say under them that they are UTC days, weeks
-    and months, and since #737 PR 3b the overview timeline's axis, now cap, pill titles and pill times (SVG `<text>`
-    and `<title>`, where no `<time>` can live; the axis says "UTC") and Spend today's hour axis (`spendDots`' plain
-    `HH:00` text under the dots, a chart of UTC hours). `/static/console.js` rewrites each `time[datetime]`
-    to the reader's zone with its UTC offset (`2026-10-08 17:39 UTC+2`) and sets its `title` to the UTC text rebuilt
-    from the `datetime`, never read back from the text, so running it twice changes nothing; it runs on load, inside
-    every panel a live update swaps in, and since #737 PR 3a over every markup the script writes into the confirm slot
-    (`fillSlot`: a preview's or an answer's bar, whose lines can carry a time, a waiting job's among them), so a bar's
-    times read as the page's do. An element whose `datetime` is not an ISO instant is left as drawn. Without the script
-    a page reads UTC. No inline script or style: the CSP is unchanged. REJECTED: formatting a zone on the server (it
-    does not know the reader's, and a cookie or header carrying it would make a page differ per reader); `Intl` zone
-    names (long, and not on every engine the same). AMENDED 2026-10-26 (#737 PR 4a): the script writes the reader's
-    date before every time, so no time is read against the wrong day, but for one the server marks `data-day`
-    (`localTime`): a time whose row names its UTC day, the runs table's Ended cell under its day's row (`endedHtml`),
-    which stays alone where the reader's date of the instant is its UTC date ("17:39 UTC+2") and carries the reader's
-    date where it is not: the Ended cell under "2026-10-08 UTC" at 23:30 UTC reads "2026-10-09 01:30 UTC+2" two hours
-    east. Every other time, drawn with its date or alone (a page drawn once's "Drawn at"), carries the reader's date,
-    as before. The form is the mark's and the `datetime`'s, never the
-    text's, so a second run keeps the first's. REJECTED: keeping alone every time the server drew alone, judged by its
-    text: a time no row dates is a time of no day, which a reader takes for today's (a page drawn once and left open
-    past midnight would still say "Drawn at 17:30 UTC+2" the next day).
+  - **The time rule: one function, the server's in UTC and the script's in the reader's zone** (AMENDED 2026-12-15,
+    #1325). Every instant a console panel writes is a `<time datetime="<ISO, UTC>">` of `admin/src/console/when.mjs`,
+    whose `timeWords(form, ms, now, utc)` writes the text of both: the server's with the zone named, and `/static/console.js`,
+    which is served the function's own source, the reader's. Four forms, a call site's choice by what its time is for:
+    an age (`timeHtml`), an instant whole (`exactTimeHtml`: schedules, deadlines, logs, audit rows, a window's ends), the
+    clock with its day where that is not today (`clockHtml`: after "at" and "since", a story, a lane's card, a run's own three
+    times, which as ages all read "4h ago") and a wait as a
+    duration (`waitHtml`); `data-time` names each but the first. WHY AN AGE: `2026-10-08 17:39 UTC+2` on every row is
+    read before it is understood, and whoever scans a list asks how long ago (the owner's decision of 9 Dec).
+    WHY A WEEKDAY AND A CLOCK within the last 7 days, where the sample cards once drew "3 days ago": ten runs of one day
+    would all have read the same. WHY HOURS UP TO TWELVE past midnight: at 00:50 a run of 23:50 was an hour ago.
+    The text is rebuilt from `datetime` and the form, never read back, so running it twice changes nothing. It runs on load,
+    inside every panel a live update swaps in, over every markup the script writes into the confirm slot and each half
+    minute (`TIMES_EVERY_MS`), where it writes a `<time>`'s text alone and only where that changed, and leaves a live region
+    as it was read, which is why a banner and a status line hold whole instants and no other form: an age there froze at what it
+    first said. It also says the times of what it cuts from a `<template>`, which its walk of the page does not enter. The hub digests a panel without its times' words (`live.mjs` `panelDigest`), so an age that moved
+    sends no panel: each one that held an age was drawn again every minute under its reader. `title` is the instant in UTC,
+    after what it began where the server says so ("Asked 2026-10-08 15:13 UTC"). An instant outside 0 to
+    `DEFER_TIME_MAX_MS` is "unknown", with no `<time>`: past the year 9999 an ISO string's first sixteen characters are a
+    date that is not the instant's. The Spend page's text instants are built inside `insights-html.mjs`, which may import
+    neither this module nor the worker, as whole ones. A heartbeat's age and the page's own
+    read's stay counted from the second ("beat 18s ago, missed after 2m"), since they are held against a limit and an age
+    that says "now" for a minute would hide one that is late. What stays UTC text, and says so: the charts' hover tips (strings
+    shown through `textContent`, where no `<time>` can live), day labels and daily buckets, the receiver's counts an hour,
+    the split's short `MM-DD HH:MM` outside-edit notice (the panel's own words, held equal to `render.mjs` by a test), the
+    count and dollar windows, the runs table's day rows, and the timeline's axis, now cap, pill titles and pill times (SVG
+    `<text>` and `<title>`). No inline script or style: the CSP is unchanged. REJECTED: formatting a zone on the server (it
+    does not know the reader's, and a cookie carrying it would make a page differ per reader); `Intl.RelativeTimeFormat` and
+    `Intl` zone names (no unit is "a weekday and a clock", and engines differ); a second function in the script, which is
+    what each of eight files had for its own ages, each with its own words (`data-ago`, gone with `data-day`); leaving an
+    age as the server wrote it (a page left open would go on saying "2m ago"). An age is read on the console's clock, which the
+    page carries (`data-now` on `<body>`), so a computer whose own is wrong says the same ages as any other.
 - **Doctor results** (AMENDED 2026-10-21, #712 PR C, `DES-DOCTOR-RESULTS-PUBLISHED`, `INT-DOCTOR-RESULTS-KEY`): the
   fleet reader's snapshot carries `doctor`, each host's last published doctor run, read for the index's hosts and the
   live ones at most every 15 s (a host publishes daily, so a per-tick MGET would be load for nothing), never pruning
@@ -19490,7 +19489,7 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     (`shell.mjs` `shellHtml`; the two bullets above describe the pill bar as it was): a sidebar (`sections.mjs`
     `SIDEBAR`: Work, then System, each item a section of #1259 lighting where the page stands, Tasks carrying the Parked
     count's panel), its foot Ask pi and the person menu (`details.wf-menu`: the name, the role and "remembered", when the
-    session signed in as a `<time data-ago>` the script leaves as written, the theme button and `#logout`); in `<main>`
+    session signed in, as every page says when something happened, the theme button and `#logout`); in `<main>`
     a top line (crumbs, a search, the live pill, the read-only chip, Ask pi) over the head (`.wf-head`, the `h1`, the
     headline panel, a page drawn once's when and Reload); a section's other pages as views under the head (`kit.mjs`
     `tabs`, `nav.wf-views`); and on a phone a tab bar. The live pill's states and phone slot, the theme button's
@@ -20917,10 +20916,9 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     39 to 42 characters, `-r2` for a replica) in two lines, where 12 broke it into four or five and made its row about
     103 px high for 66. A host, a flow or a model is a `.val` box (`panels/runs.mjs` `valueCell`) of at most
     `RUNS_TABLE.valueMaxCh` (20) characters, which holds the card's values (`build3`, `claude-sonnet-5-5`) on their
-    line. The Ended cell is the time alone (`endedHtml`, "15:13 UTC") under its day's row, as the card writes it, the
-    whole instant in its `<time>`'s `datetime` and the element marked `data-day`, the one mark the script keeps a time
-    alone by ("A truthful overview, readable numbers and local times"): the date and the zone repeated on every row made
-    the cell 179 px for the card's 69, and it, not the id, made the rows high; with it, the fixture's runs at 1,440 px
+    line. The Ended cell was the time alone under its day's row, since the date and the zone repeated on every row made
+    the cell 179 px for the card's 69, and it, not the id, made the rows high; AMENDED 2026-12-15 (#1325) it is an age
+    ("26m ago", `endedHtml`), by the one time rule. With it, the fixture's runs at 1,440 px
     stand in one-line rows but a few (45 of a page's 50 at 22 characters, 46 at 12), a median of 47 px. With every
     column the fixture's runs need a table of about 1,365 px in the macOS font and 1,404 px in DejaVu Sans, which
     scrolled sideways by 136 px in a
@@ -21067,7 +21065,7 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     `recordReason`, `NO_REASON_FAILED`, `RECORD_REASON_RE`, `capitalised`), admin/src/run-filter.mjs
     (`RUN_FILTER_FIELDS`, `RUN_OUTCOME_VALUES`, `runMatches`, `runVenueOf`, `triggerValueOf`),
     admin/src/console/panels/runs.mjs (`runsFilters`, `runsSummary`, `runsTable`, their models and sentences,
-    `endedHtml` and its `data-day`, `valueCell`),
+    `endedHtml`, `valueCell`),
     admin/src/console/panels/parked.mjs (`requestWays`, `parkedCheckRows`, `PARKED_CHECKS_MAX` and the sentences),
     admin/src/console/panels/common.mjs (`outcomeCell`, `NO_REASON_SHORT`), admin/src/render.mjs (`RUN_COLUMNS`'
     REASON), admin/src/console/live.mjs and admin/src/console/run-api.mjs (the leaf's pattern),
@@ -21078,7 +21076,7 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     admin/src/console/page-css.mjs (`PAGE_CSS`, `TOP_BAR.searchRoom`, `ERROR_CSS`), admin/src/console/shell.mjs
     (`SEARCH_HREF`, the Search button, `frameHtml`'s `here`, the held note's template on every live page),
     admin/src/console/script.mjs (the search focus, `foldBars`, `inUse` and `picked`, `keepFocus`'s toggle, a filter
-    bar's submit, `localTime`'s `data-day` rule), admin/src/console/error-pages.mjs (`no-run`),
+    bar's submit), admin/src/console/error-pages.mjs (`no-run`),
     admin/src/console/pages.mjs (`PAGE_PANELS`, `LEGACY_PAGES`, `PAGE_READS`, `loadPageData`'s `runsWindow`,
     `parkedChecks`, one lookup question and its reads run together, `formsDrawn`, `runPlacesOf`, `renderPage`),
     admin/src/console/panels/run.mjs (`runUnreadText`, `runUntoldText`), admin/src/console/live.mjs (`LIVE_DEFAULTS`'
@@ -27520,3 +27518,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-15 (#1456, no limit) | **`DES-DOLLAR-RESERVE-AND-SETTLE` AMENDED**: NEW opening paragraph, a lifted cap reserves what an absent one does, with what was rejected; and the turn warning is not watched at the number that stands for no limit. **`DES-MODEL-FAILOVER` AMENDED**: NEW bullet, `"none"` stands in for a mixed pool's cap. **`DES-STORE-VERSION-WHEN-NEEDED` AMENDED**: three value rules, the settings file's first row, and the `.env` that can have none. **`DES-FOLLOW-UPS` AMENDED**: NEW bullet, a follow-up beside a lifted cap names its own. **`DES-RUNTIME-SETTINGS-FILE-OVERLAY` AMENDED** in its key list. **Rejected for the container**: handing it the word behind a new image capability (every derived image would refuse such a job until it is rebuilt, for a value a number carries as well), and leaving `PI_MAX_TURNS` out (a runner reads that as its own default of 30). **Residuals**: a runner from before this writes `turnsWarned: 0` for such a run; a question or an approval parked by such a job and answered while only an older worker runs is refused as malformed, never run under another limit. UNCHANGED, checked: `DES-JOB-ACTIVITY-WATCH`, `DES-RUN-BUDGET-LEDGER`, `DES-RESIDENT-SUPERVISOR` ("Settlement" and the day hold), `DES-ONE-SHOT-DISARM-IN-THE-FILE`, `DES-OPERATOR-CONSOLE` (no page's layout moves; its turn fields read a number or the word). |
 | 2026-12-15 (#1470, a To do) | **`DES-QUESTION-RECORD-IS-THE-TRUTH` AMENDED**: an operator's ticks and hold among what changes a record, and NEW bullets "A To do is a question that is reported" and "An answer belongs to the run that uses it, and a question to its trigger", with their rejected alternatives and residuals, and "Resume parks never depend on the store" no longer said of a To do and of a question whose conversation could not be saved. **`DES-STORE-VERSION-WHEN-NEEDED` AMENDED**: the record's version 3, with a table for cues and for a kept job with a limit at `"none"`, job data 26, shared with #1456, and what takes no version. **`DES-WORK-LANES` AMENDED**: a held To do's task is in line with its day. `DES-AWAIT-INPUT-ENDS-THE-JOB`, `DES-TERMINAL-CHAT` and `DES-FOLLOW-UPS` UNCHANGED, checked: nothing waits in a container, the terminal sends the console's own actions, and a follow-up waits on one more word. |
 | 2026-12-15 (#1325, what applies to an automation's jobs) | **`DES-PICKUP-ORDER-AS-DATA` NEW**: the bounds a job meets at pickup are one list in the worker's order, held to the running worker by a test that puts each in the way alone, in pairs and all at once; the proofs of what never takes effect; the model and money answers as the worker's own functions over facts, held to the running pickup on one state; what was rejected (driving the pickup from the list, an order beside the gates, those rules written again in the console, a dry run of a reservation, listing label subsets). `DES-OPERATOR-CONSOLE`: the event check's answer gains What it would meet now and Never takes effect; its projection rule (row identity, flow, fixed reasons, never the constructed job) is UNCHANGED, checked: the matched job's repository and item are read inside the server and never sent. `DES-DOLLAR-RESERVE-AND-SETTLE`, `DES-SCOPED-LIMITS-AND-FOLDER-MUTEX`, `DES-HOST-BUDGET`, `DES-STORE-VERSION-WHEN-NEEDED`, `DES-AUTOMATION-OFF-BESIDE-AS-WRITTEN`: UNCHANGED, checked; pure parts of eight decisions got names of their own, the worker decides as it did, and nothing stored changes. `DES-HOST-OWNED-SUBSCRIPTION-AUTH` AMENDED: the published status answers a connection check for a reader. `DES-MODEL-ROLES`: UNCHANGED, checked; whether a role's candidate is limited is a function of its own (`makeRoleLimited`), asked by the pickup as before. |
+| 2026-12-15 (#1325, one rule for a time) | **`DES-OPERATOR-CONSOLE` AMENDED**: the time rule is one function that the server draws with in UTC and the browser script is served (`when.mjs`), in four forms, read on the console's clock, and the hub's digest leaves a time's words out, so a minute passing redraws no panel (`data-ago` and `data-day` are gone). A story's time takes two lines of its column where it needs them. UNCHANGED, checked: "Stream lifecycle" (what is sent and when, but for the digest), `DES-WORK-LANES`. |

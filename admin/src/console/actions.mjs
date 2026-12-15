@@ -92,7 +92,7 @@ import { ASKED_BY_HEADER, CHAT_PERSON_REFUSAL, PAGE_ASK_AGENT_REFUSAL, PAGE_ASK_
 import { triggerWhoMayFire } from "../trigger-policy.mjs";
 import { fallback } from "./kit.mjs";
 import { WATCH_ID_RE, WATCH_RULE_ID_RE } from "./watch.mjs";
-import { PAUSED_UNKNOWN_TEXT, timeHtml, utcText } from "./panels/common.mjs";
+import { PAUSED_UNKNOWN_TEXT, exactTimeHtml, utcText } from "./panels/common.mjs";
 import { FLASH_MAX_BYTES } from "./sessions.mjs";
 import { actionAgentPolicy, authorizeTransition, evaluateActionPolicy, PERSON_MODES } from "../action-policy.mjs";
 import { answerCardDigest } from "../chat-card.mjs";
@@ -2037,7 +2037,7 @@ const jobActions = [
       const p = res?.plan;
       if (!p || !Number.isSafeInteger(p.until)) return { refusal: "the change could not be planned" };
       const waiting = await cooldownWaitingLine(ctx, p.model);
-      const ends = { text: `Its cooldown would end at ${utcText(p.until)}.`, bar: html`Its cooldown would end at ${timeHtml(p.until)}.` };
+      const ends = { text: `Its cooldown would end at ${utcText(p.until)}.`, bar: html`Its cooldown would end at ${exactTimeHtml(p.until)}.` };
       return {
         target: p.model,
         payload: { model: p.model },

@@ -396,12 +396,12 @@ test("Settled lists what the councils would have settled in the last seven days,
   const world = await councilWorld();
   const { html, data } = await drawWith("parked", "", { world });
   const own = said(html, "p-wrq-settled");
-  for (const words of ["Settled by the council, 7 days 5", "web#415 “Raise this task's limit from $5.00 to $8.00 to finish 14 flaky tests?” Approval, 9m ago would choose Approve, 3 of 3, in shadow Its votes waits for you", "web#430 “Raise the limit to $2.00?” Approval, 4h 57m ago would choose Approve, 3 of 3, in shadow Its votes a person agreed: web 1 of 2", "web#402 “Raise the limit to $2.00?” Approval, 1d 5h ago would choose Approve, 3 of 3, in shadow Its votes a person chose Decline: web 1 of 2", "Its votes it expired", "api#122", "Per API key, 3 of 3, in shadow Its votes a person agreed: api 1 of 1"]) assert.ok(own.includes(words), `${words}\n${own}`);
+  for (const words of ["Settled by the council, 7 days 5", "web#415 “Raise this task's limit from $5.00 to $8.00 to finish 14 flaky tests?” Approval, 9m ago would choose Approve, 3 of 3, in shadow Its votes waits for you", "web#430 “Raise the limit to $2.00?” Approval, 4h ago would choose Approve, 3 of 3, in shadow Its votes a person agreed: web 1 of 2", "web#402 “Raise the limit to $2.00?” Approval, yesterday 09:42 UTC would choose Approve, 3 of 3, in shadow Its votes a person chose Decline: web 1 of 2", "Its votes it expired", "api#122", "Per API key, 3 of 3, in shadow Its votes a person agreed: api 1 of 1"]) assert.ok(own.includes(words), `${words}\n${own}`);
   assert.deepEqual(data.councilsSettled.rows.map((r) => r.request.item.split("/")[1]), ["web#415", "web#430", "web#402", "web#399", "api#122"]);
   assert.ok(!own.includes("api#131"), "a council that split settled nothing");
   // A viewer reads keys, an agent when and the outcome's words, and neither a word of what was asked.
   const viewer = said((await drawWith("parked", "", { world, role: "viewer" })).html, "p-wrq-settled");
-  assert.ok(viewer.includes("web#402 Approval, 1d 5h ago would choose approve, 3 of 3, in shadow Its votes a person chose decline: web 1 of 2") && viewer.includes("web#415 Approval, 9m ago would choose approve, 3 of 3, in shadow Its votes waits for a person"), viewer);
+  assert.ok(viewer.includes("web#402 Approval, yesterday 09:42 UTC would choose approve, 3 of 3, in shadow Its votes a person chose decline: web 1 of 2") && viewer.includes("web#415 Approval, 9m ago would choose approve, 3 of 3, in shadow Its votes waits for a person"), viewer);
   const agent = await drawWith("parked", "", { world, role: "agent" });
   assert.ok(!JSON.stringify(agent.data.councilsSettled).includes("approve") && !JSON.stringify(agent.data.councilsSettled).includes("web"));
   assert.ok(said(agent.html, "p-wrq-settled").includes("Asked What it came to") && said(agent.html, "p-wrq-settled").includes("it would have settled it, so it went to a person"));

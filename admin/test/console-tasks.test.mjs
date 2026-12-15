@@ -274,7 +274,7 @@ test("the operator's board is the card's: what pi does, its step bar and limit; 
   const line = lane(page, "line");
   assert.match(line, /Waits for a free machine/, "the card's words for the plainest wait");
   assert.match(line, /Starts after web#415, which needs you/);
-  assert.match(line, /Dated: starts <time [^>]*>9 Oct, 03:00 UTC<\/time>/);
+  assert.match(line, /Dated: starts <time [^>]*>9 Oct 03:00 UTC<\/time>/);
   assert.match(line, /<form class="act" data-action="start-now"[^>]*><input type="hidden" name="jobId" value="gh-77c3"><input type="hidden" name="queue" value="pi-jobs">/);
   assert.match(line, /skips the date, not the limits<\/span><\/div><div class="tk__meta"><span>scheduled<\/span>/);
   assert.match(lane(page, "review"), /PR #529 · checks running, 4 of 9 done/);
@@ -640,7 +640,7 @@ test("two jobs of one task run: the panel says, messages and cancels the one it 
 test("an open task in line leads with its card's own line, then what a person can do", async () => {
   const lead = (side) => /<p class="wf-now tone-idle">(.*?)<\/p>/s.exec(side)[1];
   const dated = lead(await sideOf({ query: openOf("github:acme/ops#12") }));
-  assert.match(dated, /<b>Dated: starts <time [^>]*>9 Oct, 03:00 UTC<\/time><\/b> · scheduled/);
+  assert.match(dated, /<b>Dated: starts <time [^>]*>9 Oct 03:00 UTC<\/time><\/b> · scheduled/);
   assert.doesNotMatch(dated, /starts after|UTC\+/, "one wait, told one way");
   assert.match(lead(await sideOf({ query: openOf("github:acme/web#433") })), /^<svg[^]*<b>Starts after web#415, which needs you<\/b> · 1h 0m in line<\/span>$/, "what holds it is named once, by its task and not its run id too");
   assert.match(lead(await sideOf({ query: openOf("github:acme/api#163") })), /<b>Waits for a free machine<\/b> · 4m in line\. What you can do: .*Open Fleet/);

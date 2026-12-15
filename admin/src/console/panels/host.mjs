@@ -39,6 +39,8 @@ import {
   PAUSED_UNKNOWN_TEXT, hostActiveGap, hostPartCase, hostQueueErrorsOf, hostQueueOf, registryPartText, unaskedQueuesText, unreadHostText, waitingFloor, waitingPausedUnread,
   registryReadInPart,
   runLink as recordLink,
+  clockHtml,
+  exactTimeHtml,
   timeHtml,
 } from "./common.mjs";
 
@@ -86,7 +88,7 @@ const card = (title, fn) => (v) =>
     body: fn(hostOf(v), v),
   });
 const digestOrphanObservation = (job) =>
-  html`Orphaned hold observed${job.s ? html` at ${timeHtml(job.s)}` : " at an unpublished time"}; its origin is not known from the published digest`;
+  html`Orphaned hold observed${job.s ? html` at ${clockHtml(job.s)}` : " at an unpublished time"}; its origin is not known from the published digest`;
 const gone = html`<p class="note"> This host has no live registry row. Its last run records, queued jobs and retained doctor result can still be shown. </p>`;
 // Issue #844: no row because nothing was read about the hosts is not a host that has gone, so no card says "gone",
 // "no record" or "no result" of it. Only a read that showed no row does.
@@ -254,7 +256,7 @@ export const hostJobs = card("Jobs on the host", (h, v) => {
         html`${j.p ? ui.ptag(j.p) : "No project recorded"} ${runLink(j.id)}`,
         sizeText({ memMiB: j.m, cpuCenti: j.c }),
         j.at ? ageText(Math.max(0, v.now - j.at)) : "not recorded",
-        html`${ui.badge("attention", "Orphaned")}<span class="reason">${String(j.id).startsWith("sha256:") ? html`${digestOrphanObservation(j)}; it still holds ${sizeText({ memMiB: j.m, cpuCenti: j.c })}.` : String(j.id).startsWith("container:") ? html`Found left from before the worker started${j.s ? html` at ${timeHtml(j.s)}` : "; observation time was not published"}; it still holds ${sizeText({ memMiB: j.m, cpuCenti: j.c })}.` : html`Cancelled${j.s ? html` at ${timeHtml(j.s)}` : ""}; its container's stop did not take, so it still holds ${sizeText({ memMiB: j.m, cpuCenti: j.c })}.`}</span>`,
+        html`${ui.badge("attention", "Orphaned")}<span class="reason">${String(j.id).startsWith("sha256:") ? html`${digestOrphanObservation(j)}; it still holds ${sizeText({ memMiB: j.m, cpuCenti: j.c })}.` : String(j.id).startsWith("container:") ? html`Found left from before the worker started${j.s ? html` at ${clockHtml(j.s)}` : "; observation time was not published"}; it still holds ${sizeText({ memMiB: j.m, cpuCenti: j.c })}.` : html`Cancelled${j.s ? html` at ${clockHtml(j.s)}` : ""}; its container's stop did not take, so it still holds ${sizeText({ memMiB: j.m, cpuCenti: j.c })}.`}</span>`,
         v.role === "operator"
           ? ui.btn({
               label: "Free the slot",
@@ -327,7 +329,7 @@ export const hostSandboxes = card("Sandboxes left on the host", (h, v) => {
   return html`${orphans.map((j) => {
     const argv = orphanCommand(j);
     const named = orphanContainer(j);
-    return html`<div class="card card--tint tone-attention"> <h3>Orphaned hold ${j.id}</h3> <p> ${String(j.id).startsWith("sha256:") ? digestOrphanObservation(j) : String(j.id).startsWith("container:") ? html`Found left from before the worker started${j.s ? html` at ${timeHtml(j.s)}` : "; observation time was not published"}` : html`Its stop did not take ${j.s ? html`at ${timeHtml(j.s)}` : "at an unpublished time"}`}; it still holds ${j.m ?? "unknown"} MiB and ${j.c === undefined || j.c === null ? "unknown" : Number(j.c) / 100} cores. </p> ${
+    return html`<div class="card card--tint tone-attention"> <h3>Orphaned hold ${j.id}</h3> <p> ${String(j.id).startsWith("sha256:") ? digestOrphanObservation(j) : String(j.id).startsWith("container:") ? html`Found left from before the worker started${j.s ? html` at ${clockHtml(j.s)}` : "; observation time was not published"}` : html`Its stop did not take ${j.s ? html`at ${clockHtml(j.s)}` : "at an unpublished time"}`}; it still holds ${j.m ?? "unknown"} MiB and ${j.c === undefined || j.c === null ? "unknown" : Number(j.c) / 100} cores. </p> ${
       !argv
         ? html`<p> The venue was not published, so the console cannot name its container or runtime. Remove all below removes every leftover ${label(v)}'s runtime lists. </p>`
         : named
@@ -352,7 +354,7 @@ export const hostSandboxes = card("Sandboxes left on the host", (h, v) => {
       return [
         runLink(id),
         venue,
-        until ? timeHtml(until) : "not published",
+        until ? exactTimeHtml(until) : "not published",
         (x.pin ?? x.pinned) ? "Pinned" : "Not pinned",
         !shell
           ? "This venue has no sandbox shell: pi-dispatch sandbox cannot reopen its runs."
@@ -760,7 +762,7 @@ export const hostDoctor = (v) => {
     ? html`<p>No doctor result published by this host. Run doctor on this host to publish its result.</p>`
     : d.unreadable
       ? html`<p>Its published result cannot be read (a worker of another version may have written it).</p>`
-      : html`<p class="hd-docline tinted ${d.counts?.fail ? "tone-failed" : d.counts?.warn ? "tone-attention" : "tone-ok"}">${ui.icon(d.counts?.fail ? "failed" : d.counts?.warn ? "attention" : "done", { size: "sm" })}<span>Doctor ran ${ageText(d.ageMs)} ago${d.version ? ` (version ${d.version})` : ""}, ${doctorByText(d)}: ${doctorCountsText(d)}.${d.openshell ? " The openshell venue was judged." : ""}</span></p>${doctorStale(d) ? ui.banner({ status: "attention", icon: "clock", sm: true, title: `Stale: older than two of this host's doctor runs (every ${d.every}h)`, body: `So it may no longer describe the host. Run doctor on ${label(v)} to publish a fresh result.` }) : null}${d.workerRun && !d.by?.worker ? html`<p>It replaced the worker's own run${d.workerRun.uid !== undefined ? ` (uid ${d.workerRun.uid})` : ""}, so it shows another account's view of the host.</p>` : null}`;
+      : html`<p class="hd-docline tinted ${d.counts?.fail ? "tone-failed" : d.counts?.warn ? "tone-attention" : "tone-ok"}">${ui.icon(d.counts?.fail ? "failed" : d.counts?.warn ? "attention" : "done", { size: "sm" })}<span>Doctor ran ${timeHtml(d.at, v.now)}${d.version ? ` (version ${d.version})` : ""}, ${doctorByText(d)}: ${doctorCountsText(d)}.${d.openshell ? " The openshell venue was judged." : ""}</span></p>${doctorStale(d) ? ui.banner({ status: "attention", icon: "clock", sm: true, title: `Stale: older than two of this host's doctor runs (every ${d.every}h)`, body: `So it may no longer describe the host. Run doctor on ${label(v)} to publish a fresh result.` }) : null}${d.workerRun && !d.by?.worker ? html`<p>It replaced the worker's own run${d.workerRun.uid !== undefined ? ` (uid ${d.workerRun.uid})` : ""}, so it shows another account's view of the host.</p>` : null}`;
   const problemsHtml =
     d && !d.unreadable
       ? html`<p class="sect-h">Failing first, then warnings</p>${problems.length ? html`<ul class="fl-chks">${problems.slice(0, DOCTOR_CHECKS_SHOWN).map((c) => html`<li class="fl-chk"><span class="badge tone-${c.level === "fail" ? "failed" : "attention"}">${ui.icon(c.level === "fail" ? "failed" : "attention", { size: "sm" })}${c.level === "fail" ? "Failing" : "Warning"}</span><span class="code">${c.id}</span><span class="fl-chk__said">${c.label}</span><span class="fl-chk__fix"><b>Fix:</b> ${c.fix}</span></li>`)}</ul>` : html`<p>Every check passed.</p>`}${hidden ? html`<p>${hidden} more not shown here; doctor on this host prints them all.</p>` : null}`
@@ -788,7 +790,7 @@ export const hostOperations = (v) => {
   const older = names.length > 0 ? html`<p class="hd-p tinted tone-attention">${ui.icon("attention", { size: "sm" })}<span>Runs with older settings: ${names.join(", ")}. The worker reads them when it starts, so a restart applies the file's values.</span></p>` : null;
   const asked = hostAskOf(v, name, "worker-restart");
   const back = asked && Number.isSafeInteger(asked.startedAt) && Number(h.startedAt) !== asked.startedAt;
-  const restarting = asked && !back ? html`<p class="hd-p" role="status">${ui.icon("hourglass", { size: "sm" })} A restart was asked at ${timeHtml(asked.at)}; the worker has not come back yet.</p>` : null;
+  const restarting = asked && !back ? html`<p class="hd-p" role="status">${ui.icon("hourglass", { size: "sm" })} A restart was asked at ${exactTimeHtml(asked.at)}; the worker has not come back yet.</p>` : null;
   if (v.role !== "operator") return older ? ui.card({ title: "Host operations", sub: "what a person can ask this host's worker to do", body: older }) : null;
   const fields = html`${ui.field({ label: "When", id: "host-restart-mode", control: ui.select({ id: "host-restart-mode", name: "mode", options: [{ value: "drained", label: "Once its jobs finish" }, { value: "now", label: "Now, interrupting its jobs" }], value: "drained" }) })}${ui.field({ label: "Wait at most (minutes)", id: "host-restart-deadline", hint: "1 to 240. Past it the worker restarts anyway. Ignored for Now.", control: ui.input({ id: "host-restart-deadline", name: "deadlineMin", type: "number", value: String(RESTART_DEADLINE_DEFAULT_MIN), describedBy: "host-restart-deadline-hint" }) })}`;
   const restart = hostOperation(v, { action: "host-restart", host: name, label: "Preview the restart", icon: "rerun", argv: ["pi-dispatch", "service", "restart"], fields, cls: "hd-p" });

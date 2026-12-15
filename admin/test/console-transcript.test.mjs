@@ -79,7 +79,7 @@ test("entry html: Pulse kinds, UTC time, folded arguments, open failed results a
   const assistant = String(transcriptEntryHtml({ id: "1-0", kind: "assistant", ts, text: "line one\nline\ttwo" }));
   assert.match(assistant, /class="tx__e tx__entry tx__e--assistant" data-kind="assistant" data-entry-id="1-0"/);
   assert.match(assistant, /<pre>line one\nline\ttwo<\/pre>/);
-  assert.match(assistant, /<time class="tx__t" datetime="2026-10-14T12:34:56.000Z">12:34:56 UTC<\/time>/);
+  assert.match(assistant, /<time class="tx__t" datetime="2026-10-14T12:34:56.000Z" data-time="exact" title="2026-10-14 12:34:56 UTC">12:34:56 UTC<\/time>/);
   const call = String(transcriptEntryHtml({ id: "2-0", kind: "tool-call", ts, tool: "bash", text: '{"cmd":"ls"}', truncated: true }));
   assert.match(call, /<details data-tool-args><summary>arguments<\/summary>/);
   assert.match(call, /class="tx__trunc">truncated/);

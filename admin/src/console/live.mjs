@@ -138,6 +138,14 @@ export const LIVE_DEFAULTS = Object.freeze({ intervalMs: 1000, pingMs: 15_000, m
 
 const digestOf = (text) => createHash("sha256").update(text).digest("hex");
 
+/**
+ * A panel's digest, its times left out: what a `<time datetime>` SAYS is its instant read on a clock ("2m ago",
+ * `when.mjs`), and the page's own script says it again each half minute. With the words in, every panel that holds an age
+ * was drawn again each minute, under the reader's focus and over a fold they had just opened, to say what the page
+ * already said. The instant itself is in the element's `datetime`, which stays, so a time that moved is a change.
+ */
+const panelDigest = (html) => digestOf(html.replace(/(<time\b[^>]*\bdatetime="[^"]*"[^>]*>)[^<]*(?=<\/time>)/g, "$1"));
+
 /** A canonical text for a parsed page query (keys sorted), so equal queries share one data key. */
 export function queryKey(query) {
   if (query === null || query === undefined || typeof query !== "object") return "";
@@ -407,7 +415,7 @@ export function makeLiveHub({
     for (const p of Array.isArray(rendered) ? rendered : []) {
       if (typeof p?.id !== "string") continue;
       const html = String(p.html ?? "");
-      const digest = digestOf(html);
+      const digest = panelDigest(html);
       drawn.set(p.id, digest);
       if (was.get(p.id) === digest) continue;
       seq ??= nextSeq();
@@ -595,7 +603,7 @@ export function makeLiveHub({
         for (const p of Array.isArray(rendered) ? rendered : []) {
           if (typeof p?.id !== "string") continue;
           const html = String(p.html ?? "");
-          const digest = digestOf(html);
+          const digest = panelDigest(html);
           if (view.panels.get(p.id)?.digest !== digest) changed.push(p.id);
           view.panels.set(p.id, { digest, html });
         }

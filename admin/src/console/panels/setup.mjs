@@ -2,7 +2,7 @@
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { actForm, field } from "./config-ui.mjs";
-import { ageText, canAct, hostOperation, hostSealBlocked, settingHosts } from "./common.mjs";
+import { ageText, canAct, hostOperation, hostSealBlocked, settingHosts, timeHtml } from "./common.mjs";
 import { setupState, SETUP_STATES, SETUP_PROGRESS_STATES, SETUP_PROGRESS_STAGES, SETUP_REASON_TEXT } from "../../setup-view.mjs";
 import { FIRST_RUN_COMMANDS, firstRunCommandHint, stepSentenceText } from "../../doctor-view.mjs";
 import { githubAppReasonWords } from "../github-app-words.mjs";
@@ -80,7 +80,7 @@ export function setupMain(view) {
   const otherProgress = state.facts.progress.filter(item => item.step === "doctor" || state.steps.some(step => step.id === item.step && step.state === "ready"));
   const operationNotes = otherProgress.length ? html`<ol class="su-prog2" aria-label="Setup operation results" aria-live="polite">${otherProgress.map(item => html`<li>${ui.icon(item.state === "starting" ? "hourglass" : item.state === "applied" ? "done" : "attention", { size: "sm" })}<span>${item.step === "doctor" ? "Doctor" : "Host operation"}: ${SETUP_PROGRESS_STATES[item.state][1]}. ${item.stage ? SETUP_PROGRESS_STAGES[item.stage] : null}${item.reason ? ` ${SETUP_REASON_TEXT[item.reason]}` : null}</span></li>`)}</ol>` : null;
   const doctorUnread = !view.data?.snapshot || Boolean(view.data.snapshot.doctor?.unreachable);
-  const from = state.doctor ? `from doctor on ${state.doctor.host}, ${ageText(state.doctor.ageMs)} ago` : doctorUnread ? "the doctor results could not be read" : "waiting for a published doctor result";
+  const from = state.doctor ? html`from doctor on ${state.doctor.host}${state.doctor.at === null ? null : html`, ${timeHtml(state.doctor.at, view.now)}`}` : doctorUnread ? "the doctor results could not be read" : "waiting for a published doctor result";
   return ui.card({ title: "Getting ready", sub: from, body: html`<div class="su-prog"><p><b class="su-big">${state.ready}</b> of ${state.total} ready${starting ? ` · ${starting} starting` : null}${state.unknown > 0 ? ` · ${state.unknown} not known` : null}</p>${bar}<p class="muted">This page updates from published facts. Starting a process alone never makes a step Ready.</p></div>${view.role === "operator" && !view.readOnly && !state.facts.enabled ? ui.banner({ status: "attention", title: "Use the terminal on the deployment host", body: state.facts.reason, sm: true }) : null}${view.readOnly ? html`<p class="su-small">This console is read-only. Use the terminal alternatives to change the deployment.</p>` : null}<ol class="su-steps">${state.steps.map((step, index) => step.state === "ready" ? null : stepHtml(view, state, step, index))}</ol>${operationNotes}<div class="su-act">${doctorAction(view, state)}</div>` });
 }
 export function setupReady(view) {
@@ -186,7 +186,7 @@ export function setupGithubApp(view) {
     return ui.card({ title: "GitHub App", sub: `on ${host}`, body: html`${ended}<p class="su-small">${SETUP_GITHUB_NOTICE}</p>${jobs}${merge}${fold}` });
   }
   const id = [["id", flow.id]];
-  const who = html`<p class="su-small">${flow.person} started it${Number.isSafeInteger(flow.startedAt) && Number.isFinite(view.now) ? ` ${ageText(Math.max(0, view.now - flow.startedAt))} ago` : ""}: ${flow.name}, ${SHAPE_WORDS[flow.shape]}${flow.org ? `, for ${flow.org}` : ""}. Only that sign-in takes its next step.</p>`;
+  const who = html`<p class="su-small">${flow.person} started it${Number.isSafeInteger(flow.startedAt) ? html` ${timeHtml(flow.startedAt, view.now)}` : null}: ${flow.name}, ${SHAPE_WORDS[flow.shape]}${flow.org ? `, for ${flow.org}` : ""}. Only that sign-in takes its next step.</p>`;
   const refused = flow.refusals.length > 0 ? html`<p class="su-small" role="status">${flow.refusals.length === 1 ? "A way back was refused" : `${flow.refusals.length} ways back were refused`}: ${githubAppReasonWords(flow.refusals.at(-1), { host })}</p>` : null;
   const stop = actForm("github-app-end", { label: flow.step === "installed" ? "Preview finishing the setup" : "Preview stopping the setup", hidden: id });
   const app = flow.app ? html`<p class="su-small">The App is ${ui.outLink({ href: `https://github.com/apps/${flow.app.slug}`, label: flow.app.slug })}, id ${flow.app.id}${flow.app.owner ? `, owned by ${flow.app.owner}` : ""}.</p>` : null;

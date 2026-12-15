@@ -208,7 +208,7 @@ test("the live states: the pill and exactly one note each, the page dimmed when 
   }
   assert.deepEqual(Object.values(want).flatMap(([, , notes]) => notes).sort(), Object.keys(LIVE_NOTES).sort(), "every live note is some state's, once");
   const stale = pages["live-stale.operator"];
-  assert.ok(stale.includes('<main id="main" class="wf-main stale" tabindex="-1">') && stale.includes('<time data-since datetime="2026-10-08T15:37:08.000Z">2026-10-08 15:37 UTC</time>'), "dimmed, with when it was last seen");
+  assert.ok(stale.includes('<main id="main" class="wf-main stale" tabindex="-1">') && stale.includes('<time data-since data-time="exact" datetime="2026-10-08T15:37:08.000Z">2026-10-08 15:37 UTC</time>'), "dimmed, with when it was last seen");
   assert.ok(pages["live-not-live.operator"].includes("One token may hold 4 live tabs"), "the token's limit, as serve passes it");
   const held = pages["live-kept-still.operator"];
   assert.ok(held.includes('<section id="p-failed" data-panel><div class="held"><p class="wf-say" role="status">'), "the note leads the held panel, its sentence the live region");
@@ -285,7 +285,7 @@ test("the overview's states: all clear, the first run for each role, each kind o
     assert.match(headlineOf(page), /^The console is up\. /, state);
   }
   assert.match(panelOf(pages["setup-partial.operator"], "p-setup"), /<b class="su-big">3<\/b> of 8 ready/);
-  assert.match(panelOf(pages["setup-partial.operator"], "p-setup"), /from doctor on build3, 2 minutes ago/);
+  assert.match(panelOf(pages["setup-partial.operator"], "p-setup"), /from doctor on build3, <time datetime="[^"]+" title="[^"]+">2m ago<\/time>/);
   assert.match(panelOf(pages["setup-partial.operator"], "p-setup"), /Add a trigger/);
   for (const absent of ['class="cmd"', "Add a trigger"]) assert.ok(!pages["setup-partial.viewer"].includes(absent), `a viewer: no ${absent}`);
   // Each waitlist state holds its kind of wait alone, under the bucket's title, with the row's one action.

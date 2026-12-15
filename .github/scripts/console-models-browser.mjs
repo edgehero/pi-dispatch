@@ -204,13 +204,15 @@ export async function checkModelsBrowser({ chrome, shots = null, sandbox = proce
         await tab.send("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: width <= 760 });
         await tab.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: width === 390 ? "dark" : "light" }] });
         await navigate("/spend/models");
-        const observed = await evaluate("(()=>{const e=document.querySelector('#p-subscription-quota');return{text:e.textContent,rows:[...e.querySelectorAll('.sa-window')].map(row=>row.textContent),width:document.scrollingElement.scrollWidth}})()");
+        const observed = await evaluate("(()=>{const e=document.querySelector('#p-subscription-quota');return{text:e.textContent,until:[...e.querySelectorAll('time[data-time=exact]')].map(time=>time.dateTime),rows:[...e.querySelectorAll('.sa-window')].map(row=>row.textContent),width:document.scrollingElement.scrollWidth}})()");
         assert.ok(observed.width <= width && observed.text.includes("Five-hour account window") && observed.text.includes("12% used"));
         if (weeklyUsed < 100) { assert.equal(observed.rows.length, 1); assert.ok(!observed.text.includes("42% used") && !observed.text.includes("Seven-day account window")); }
         else {
           assert.equal(observed.rows.length, 2); assert.ok(observed.text.includes("Seven-day account window") && observed.text.includes("100% used"));
           assert.ok(observed.text.includes("Required exhaustion evidence outside the monitoring focus"));
-          assert.ok(observed.text.includes(`Waiting until ${new Date(admitted.until).toISOString().replace("T", " ").slice(0, 19)} UTC`));
+          // Its words are the reader's own zone (#1325), which is this machine's, so the instant is read from the element.
+          assert.match(observed.text, /Waiting until \d{4}-\d\d-\d\d \d\d:\d\d UTC/);
+          assert.ok(observed.until.includes(new Date(admitted.until).toISOString()));
         }
         await capture(`subscription-models-focus-${weeklyUsed < 100 ? "five-hour" : "mandatory-week"}-${width}`);
         await capture(`subscription-models-focus-${weeklyUsed < 100 ? "five-hour" : "mandatory-week"}-card-${width}`, "#p-subscription-quota .card"); paints++;

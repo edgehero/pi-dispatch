@@ -74,7 +74,7 @@ test("a re-asked resident question sorts by its first time in Needs you, before 
   const s = { parked, failed: { rows: [{ jobId: "gh-f1", queue: "pi-jobs", endedAt: ago(DAY), target: "acme/web#7" }], more: 0 }, doctor: { hosts: [] }, hostBudgets: [], queue: {}, residents: { state: "none", rows: [] } };
   const items = needsItemsOf(needsOf(s, { now: NOW }), view(s), projectsByJob(s));
   assert.deepEqual(items.map((it) => [it.kind, it.at]), [["resident-question", ago(2 * DAY)], ["failed", ago(DAY)]], "the oldest first: the question waited longer");
-  assert.match(String(items[0].checked[0][1]), /^2026-10-06 15:39 UTC on its page$/, "its Asked time is when it opened");
+  assert.match(String(items[0].checked[0][1]), /^<time [^>]*title="2026-10-06 15:39 UTC">6 Oct 15:39 UTC<\/time> on its page$/, "its Asked time is when it opened");
 });
 
 // ---- 2. a resident's question that names an item puts the item in Needs you --------------------------------------------------
@@ -305,12 +305,12 @@ test("a flow's question asked again under its key sorts by when it opened in Nee
   const s = { parked, failed: failedDayAgo, doctor: { hosts: [] }, hostBudgets: [], queue: {}, residents: { state: "none", rows: [] } };
   const items = needsItemsOf(needsOf(s, { now: NOW }), view(s), projectsByJob(s));
   assert.deepEqual(items.map((it) => [it.kind, it.at]), [["question", ago(2 * DAY)], ["failed", ago(DAY)]], "the oldest first: the question waited longer");
-  assert.match(String(items[0].checked[0][1]), /^2026-10-06 15:39 UTC, again 2026-10-08 15:29 UTC by <span class="code">gh-ask4<\/span>$/, "asked when it opened, and again by the run that asked it last, at that run's own time");
+  assert.match(String(items[0].checked[0][1]), /^<time [^>]*>6 Oct 15:39 UTC<\/time>, again <time [^>]*>15:29 UTC<\/time> by <span class="code">gh-ask4<\/span>$/, "asked when it opened, and again by the run that asked it last, at that run's own time");
   assert.deepEqual(needsYouRequestIds(s, NOW).questions, [ASKED_AGAIN], "the words a load reads are of the rows it draws");
   for (const role of ["operator", "viewer", "agent"]) assert.equal(stateOf(s, role, { now: NOW }).parked[0].ageMs, 2 * DAY, `/api/state for ${role}`);
   // Its task's own page says the same.
   const full = String(requestFull({ ...parked[0], answering: false, pendingScan: { jobId: null } }, view(s), { id: "rq", at: () => "/tasks" }));
-  assert.match(full, /2026-10-06 15:39 UTC, again 2026-10-08 15:29 UTC by <span class="code">gh-ask4<\/span>/, "when it opened first, then the run that asked it last with that run's time");
+  assert.match(full, /6 Oct 15:39 UTC<\/time>, again <time [^>]*>15:29 UTC<\/time> by <span class="code">gh-ask4<\/span>/, "when it opened first, then the run that asked it last with that run's time");
 });
 
 
@@ -343,7 +343,7 @@ test("the Asked line says again only of a question asked more than once since it
   const fresh = { ...flowRaw(id("7"), { generation: 1, askCount: 1, askedRunId: "gh-once", askedAt: ago(10 * MIN + 2000), firstAskedAt: ago(10 * MIN + 2000), openedAt: ago(10 * MIN + 2000), runs: ["gh-once"] }), text: undefined };
   const page = (question) => String(requestFull({ ...requestOfRun({ run: { record }, question: { question } }), answering: false, pendingScan: { jobId: null } }, view(s), { id: "rq", at: () => "/run" }));
   assert.equal(page(fresh).includes(", again"), false, "the run page: one time for a question asked once");
-  assert.match(page({ ...fresh, askCount: 4, generation: 4, askedAt: ago(10 * MIN + 20_000), openedAt: ago(2 * DAY), firstAskedAt: ago(2 * DAY) }), /2026-10-06 15:39 UTC, again 2026-10-08 15:28 UTC by/, "asked again: when the run asked, not when it ended");
+  assert.match(page({ ...fresh, askCount: 4, generation: 4, askedAt: ago(10 * MIN + 20_000), openedAt: ago(2 * DAY), firstAskedAt: ago(2 * DAY) }), /6 Oct 15:39 UTC<\/time>, again <time [^>]*>15:28 UTC<\/time> by/, "asked again: when the run asked, not when it ended");
 });
 test("a resume park's row waits since its question opened, never after its own run parked; a question opened again since, one with no opening and one whose record was not read fall back as the record says", () => {
   // Run B asked what run A's question already had open; A's row is no longer waiting, B's is.

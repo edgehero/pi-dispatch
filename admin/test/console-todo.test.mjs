@@ -20,7 +20,7 @@ import { runChat, runQuestion } from "../src/console/panels/run.mjs";
 import { itemStatuses } from "../src/console/roadmap-status.mjs";
 import { getRun, resolveRunChat } from "../src/console/run-api.mjs";
 import { timelineHtml, timelineModel } from "../src/console/timeline.mjs";
-import { returnedText, todoStandsText } from "../src/console/todo-part.mjs";
+import { returnedHtml, todoStandsText } from "../src/console/todo-part.mjs";
 import { changeTodo, enqueueQuestionAnswer, planQuestionAnswer, planQuestionWithdraw, planTodoChange, planTodoReport, TODO_NO_ANSWER } from "../src/job-actions.mjs";
 import { createFleetReader, questionViewOf, readParkedRuns } from "../src/read-model.mjs";
 import { agentWorkLanes } from "../src/work-view.mjs";
@@ -305,14 +305,15 @@ test("a report whose run did not start asks again: every role reads that and why
   const s = await tasksSnapshot({ parked: [row] });
   assert.equal(s.work.byItem[OPS16], "you");
   const page = await drawTask(OPS16, { snapshot: s, fleet: fleetWith(r) });
-  for (const said of ["The last report was put back on Thu 8 Oct, since its run did not start.", "rob-token reported it done", "reference EVIL&lt;img", "/again"]) assert.ok(page.includes(said), said);
+  for (const said of ["rob-token reported it done", "reference EVIL&lt;img", "/again"]) assert.ok(page.includes(said), said);
+  assert.match(page, /The last report was put back <time datetime="2026-10-08T[^"]+" title="[^"]+">[^<]+<\/time>, since its run did not start\./);
   const viewer = await drawTask(OPS16, { snapshot: s, role: "viewer", fleet: fleetWith(r) });
   assert.match(viewer, /[Rr]eported, but the run of that report did not start/);
   for (const secret of SECRETS) assert.ok(!viewer.includes(secret), secret);
   assert.deepEqual(agentReadProjection(s).parked.find((p) => p.jobId === "gh-ups1").question.returned, { at: returned.at, reason: "over-budget" });
   // An ordinary question says the same of its answer.
   const plain = { ...record({ cue: "input", options: "free-text", todo: undefined, ticks: undefined }), returned: { at: TASKS_NOW - MIN, reason: "over-budget" } };
-  assert.match(returnedText(questionViewOf(publicQuestion(plain))), /^The last answer was put back on /);
+  assert.match(String(returnedHtml(questionViewOf(publicQuestion(plain)))), /^The last answer was put back <time /);
 });
 
 test("an agent reads what came of a To do, done or not, and nothing else of the report", async () => {

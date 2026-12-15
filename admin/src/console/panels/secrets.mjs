@@ -2,7 +2,7 @@
 import { PROFILE_SOURCE_TEXT, PROFILE_ROOTS_TEXT, profileHostsText, bundleDeclaredText, bundleEndpointsText } from "../../read-model.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
-import { RELOAD_TEXT, canAct, runLink, timeHtml, triggerNameAt, unreadText } from "./common.mjs";
+import { RELOAD_TEXT, canAct, runLink, timeHtml, triggerNameAt, unreadText, exactTimeHtml } from "./common.mjs";
 import { actForm, field } from "./config-ui.mjs";
 import { hrefOf } from "../addresses.mjs";
 
@@ -138,7 +138,7 @@ export function secretsProfiles(ctx) {
     { html: state(p.roots === null ? p.source === "undeclared" ? "no declared resolver in view" : "not bounded (an env resolver)" : PROFILE_ROOTS_TEXT[p.roots] ?? "Roots judgement unknown", ["outside", "empty"].includes(p.roots), p.roots === "inside"), wide: true },
     p.triggers.length === 0 && !v.triggersKnown ? SECRETS_CELL_UNREAD : triggerLinks(ctx, p.triggers, p.triggersMore),
     cell(html`${p.projects.map((id, n) => html`${n ? ", " : ""}<a class="link" href="${hrefOf("project", { id: id })}">${id}</a>`)}${p.projectsMore ? ` and ${p.projectsMore} more` : null}${p.anyRepo ? html`<small>any (a webhook trigger)</small>` : p.projects.length ? null : !v.triggersKnown ? SECRETS_CELL_UNREAD : v.projectsKnown === false ? `not known: projects.json ${v.unread?.projects ?? "could not be read"}` : "none in view"}`),
-    { html: cell(html`${p.last ? html`${state(p.last.outcome === "refused" ? `refused (${p.last.reason ?? "reason unknown"}${p.last.bundled ? "; profile or bundle" : ""})` : p.last.outcome === "resolved" ? "resolved" : "not reached, the run ended before a container", p.last.outcome === "refused", p.last.outcome === "resolved")}<small>${runLink(p.last.jobId, { pulse: true })} · ${timeHtml(Date.parse(p.last.at ?? ""))}</small>` : lastRun(v)}${p.refused ? p.cron.map((c) => html`<small class="secret-refusal">${triggerNameAt(ctx, c.index, `Trigger ${c.index + 1}`)}${c.id ? ` (${c.id})` : ""}: ${c.at === null ? "next fire unknown" : html`next ${timeHtml(c.at)}`}; its run will be refused.</small>`) : null}`), wide: true },
+    { html: cell(html`${p.last ? html`${state(p.last.outcome === "refused" ? `refused (${p.last.reason ?? "reason unknown"}${p.last.bundled ? "; profile or bundle" : ""})` : p.last.outcome === "resolved" ? "resolved" : "not reached, the run ended before a container", p.last.outcome === "refused", p.last.outcome === "resolved")}<small>${runLink(p.last.jobId, { pulse: true })} · ${timeHtml(Date.parse(p.last.at ?? ""))}</small>` : lastRun(v)}${p.refused ? p.cron.map((c) => html`<small class="secret-refusal">${triggerNameAt(ctx, c.index, `Trigger ${c.index + 1}`)}${c.id ? ` (${c.id})` : ""}: ${c.at === null ? "next fire unknown" : html`next ${exactTimeHtml(c.at)}`}; its run will be refused.</small>`) : null}`), wide: true },
     { html: cell(profileHostsText(p, v.profileState).replace(/^served by: /, "")), wide: true },
     { html: p.inOverlay ? remove("profile", p.name, ctx) : p.source === "env" ? envChange("PI_SECRET_PROFILES") : html`<span class="faint">${p.source === "undeclared" ? "no declaration in view" : "source unknown"}</span>`, act: true },
   ] }));

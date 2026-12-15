@@ -19,7 +19,7 @@ import { NEEDS_YOU_HOME_MAX, needItemHtml } from "../needs-you.mjs";
 import { shortRefOf } from "../roadmap-status.mjs";
 import { needsOffTask, waitsForCouncil, withCouncilText } from "../task-board.mjs";
 import { explainWait, waitContextOf } from "../wait-words.mjs";
-import { ageText, canAct, count, moneyHtml, plural, progressText, snapshotMissingText } from "./common.mjs";
+import { ageText, canAct, count, moneyHtml, plural, progressText, snapshotMissingText, timeHtml } from "./common.mjs";
 import { NEEDS_READS, activeUnreadText, hrefTo, needsCountOf, needsItemsOf, needsNotes, needsOf, projectSlot, projectsByJob, slotsOf, spendTodayFacts, waitingOf } from "./overview.mjs";
 import { WORK_LANE_REFS, workItemOfRun } from "../../work-view.mjs";
 import { PINS_UNREAD_TEXT, pinnedBy, subjectOf } from "./pins.mjs";
@@ -62,7 +62,7 @@ export const HOME_WORDS = Object.freeze({
   suggestText: "Suggestions come from what runs keep asking, what you start yourself and what models cost. They show here once those land.",
   pinsTitle: "Pinned",
   activityTitle: "What pi did",
-  activitySub: "today, newest first",
+  activitySub: "newest first",
   activityEmpty: "No run ended today.",
   activityUnread: "Today's runs could not be read.",
   activityPartial: "Part of today's runs could not be read, so this may leave some out.",
@@ -118,14 +118,6 @@ function homePanel(title, render) {
     if (!s) return wfCard({ title, body: html`<p class="wf-sys__l">${snapshotMissingText(view)}</p>` });
     return render(s, view);
   };
-}
-
-/** How long ago, in one unit, as the card's activity column holds it ("6m ago", "2h ago"). */
-function agoText(ms) {
-  if (!Number.isFinite(ms) || ms < 0) return "just now";
-  if (ms < 60_000) return "just now";
-  if (ms < 3_600_000) return `${Math.floor(ms / 60_000)}m ago`;
-  return `${Math.floor(ms / 3_600_000)}h ago`;
 }
 
 /** A project's tag in the card's colour (`projectSlot`). */
@@ -358,7 +350,7 @@ function activityHtml(r, view) {
   const glyph = council && key === "completed" ? "fleet" : ACTIVITY_ICONS[key] ?? "info";
   // A council's run is no work on the item (#1240): it looked at what another run asked there, and the question may still wait.
   const sentence = council ? html`${key === "completed" ? "A council looked at" : key === "refused" ? "A council did not run on" : key === "cancelled" ? "A council was stopped on" : "A council failed on"} ${ref}` : key === "completed" ? html`pi finished ${ref}` : key === "awaiting-input" ? html`pi asked about ${ref}` : key === "awaiting-approval" ? html`pi asked for approval on ${ref}` : key === "refused" ? html`Refused: ${ref}${on}` : key === "failed" ? html`${ref} failed${on}` : key === "cancelled" ? html`${ref} was cancelled` : html`${ref} ended`;
-  return html`<li><span class="wf-act__t">${agoText(view.now - r.endedAt)}</span>${ui.icon(glyph, { size: "sm" })}<span>${sentence}</span></li>`;
+  return html`<li>${timeHtml(r.endedAt, view.now, { cls: "wf-act__t" })}${ui.icon(glyph, { size: "sm" })}<span>${sentence}</span></li>`;
 }
 
 /**

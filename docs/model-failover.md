@@ -107,7 +107,7 @@ A job image from before this release refuses a paid check (`job-image-model-pool
 
 ## Models in the console
 
-**More → Models** shows configured cooldowns with their fixed cause and UTC end, model-window usage and
+**More → Models** shows configured cooldowns with their fixed cause and when each ends, model-window usage and
 recent fallback runs in sentences. It reads the configured failover keys, never scans arbitrary model keys.
 A missing observation is unknown, not proof that a model is ready or a window is empty.
 

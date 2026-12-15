@@ -110,7 +110,7 @@ test("no list yet: what a list is and how to declare one, in words for who reads
 test("a project that left a list: noted on its row and over its lanes, with the day it went", async () => {
   const page = ruleOf(await drawLists());
   assert.match(page, /<span class="chip tone-attention">docs left<\/span>/);
-  assert.match(page, /<p class="banner__t">docs left on 2026-10-07<\/p><p class="banner__s">projects\.json no longer names docs/);
+  assert.match(page, /<p class="banner__t">docs left on <time datetime="2026-10-07T[^"]+" data-time="exact">2026-10-07 \d\d:\d\d UTC<\/time><\/p><p class="banner__s">projects\.json no longer names docs/);
   const kept = ruleOf(await drawLists({ data: listsData({ lists: [{ id: "launch", list: { ...LAUNCH, dropped: undefined } }], board: { ...listsContext().data.listBoard.read, list: { ...LAUNCH, dropped: undefined } } }) }));
   assert.doesNotMatch(kept, /left on|docs left/, "no note where no project went");
 });

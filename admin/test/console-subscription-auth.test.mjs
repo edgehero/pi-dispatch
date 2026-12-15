@@ -12,11 +12,11 @@ import { withoutShellSearch } from "./helpers/shell-search.mjs";
 
 const NOW = Date.UTC(2026, 9, 31, 12);
 const draw = (page, value, options = {}) => String((page === "connections" ? connectionsSubscriptionAuth : modelsSubscriptionQuota)({ role: "operator", readOnly: false, now: NOW, data: { now: NOW, [page]: { subscriptionAuth: value } }, ...options }));
-const text = value => value.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+const text = value => value.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").replace(/ ([.,;])/g, "$1");
 
 test("Connections separates exact adapter compatibility from credential health, and offers its owner host's buttons with the commands folded below (#1293 PR 6b)", () => {
   const value = consoleSubscriptionFixture(NOW), doc = draw("connections", value);
-  for (const fact of ["pi-anthropic-oauth@0.3.6", "mini1", "Pinned artifact verified; job checks remain", "Connected", "2026-10-31 13:00:00 UTC", "Disabled"]) assert.ok(text(doc).includes(fact), fact);
+  for (const fact of ["pi-anthropic-oauth@0.3.6", "mini1", "Pinned artifact verified; job checks remain", "Connected", "2026-10-31 13:00 UTC", "Disabled"]) assert.ok(text(doc).includes(fact), fact);
   // Sign in, Sign out and Read usage, each a person's form naming the owner host and the connection, never a token.
   for (const action of ["host-auth-login", "host-auth-logout", "host-auth-usage"]) assert.ok(doc.includes(`<form class="act" data-action="${action}" autocomplete="off"><input type="hidden" name="host" value="mini1"><input type="hidden" name="connection" value="claude-work">`), action);
   assert.match(doc, /data-host-login-box data-host="mini1" data-connection="claude-work"/, "the box the page's script follows the session in");
@@ -41,7 +41,7 @@ test("all adapter and credential exceptional states have truthful text and a gly
 
 test("Models shows observed percentages and resets, preserves exhaustion on stale status, and never substitutes zero for unknown", () => {
   const doc = draw("models", consoleSubscriptionFixture(NOW));
-  for (const fact of ["100% used", "42% used", "Quota exhausted", "Fresh, observed", "Waiting until 2026-10-31 12:30:00 UTC", "deployment dollar windows still apply"]) assert.ok(text(doc).includes(fact), fact);
+  for (const fact of ["100% used", "42% used", "Quota exhausted", "Fresh, observed", "Waiting until 2026-10-31 12:30 UTC", "deployment dollar windows still apply"]) assert.ok(text(doc).includes(fact), fact);
   const stale = draw("models", consoleSubscriptionFixture(NOW, v => { v.connections[0].quota.observedAt = NOW - 600_000; }));
   assert.match(stale, /Exhaustion retained/); assert.match(stale, /Stale or freshness unknown/); assert.doesNotMatch(stale, /Quota observed available/);
   const unknown = draw("models", consoleSubscriptionFixture(NOW, v => { v.connections[0].quota = null; }));
@@ -51,17 +51,17 @@ test("Models shows observed percentages and resets, preserves exhaustion on stal
   assert.match(trial, /does not clear account exhaustion or start a job here/);
   assert.match(text(trial), /A fresh observation or explicit host trial is needed/, "no retest published: the words of before issue #960");
   const retest = draw("models", consoleSubscriptionFixture(NOW, v => { Object.assign(v.connections[0].quota, { blockedUnknownReset: true, until: null, trialAvailable: false, retestAt: NOW + 6 * 3_600_000, trialClaimedAt: null }); }));
-  assert.match(text(retest), /One job retests the connection from 2026-10-31 18:00:00 UTC; a retest the provider answers clears it; an explicit host trial can come sooner\./);
+  assert.match(text(retest), /One job retests the connection from 2026-10-31 18:00 UTC; a retest the provider answers clears it; an explicit host trial can come sooner\./);
   // A refusal the provider wrote is cleared by a trial job it answers, so the trial note says so; usage-read windows keep the old words.
   assert.match(text(retest), /Trial authorizes one fresh, normally budgeted pickup check\. It starts no job here; a trial job the provider answers clears the refusal\./);
   assert.doesNotMatch(retest, /does not clear account exhaustion/);
   // A claimed retest not yet settled says so, rather than its claim plus six hours as the next time.
   const running = draw("models", consoleSubscriptionFixture(NOW, v => { Object.assign(v.connections[0].quota, { blockedUnknownReset: true, until: null, trialAvailable: false, trialClaimedAt: NOW - 60_000, retestAt: NOW - 60_000 + 6 * 3_600_000 }); }));
-  assert.match(text(running), /One job is retesting the connection since 2026-10-31 11:59:00 UTC; a retest the provider answers clears it\./);
+  assert.match(text(running), /One job is retesting the connection since 11:59 UTC; a retest the provider answers clears it\./);
   assert.doesNotMatch(text(running), /retests the connection from/);
   // Six hours on, a claimed trial that never settled has its retest due again.
   const due = draw("models", consoleSubscriptionFixture(NOW, v => { Object.assign(v.connections[0].quota, { blockedUnknownReset: true, until: null, trialAvailable: false, trialClaimedAt: NOW - 7 * 3_600_000, retestAt: NOW - 3_600_000 }); }));
-  assert.match(text(due), /One job retests the connection from 2026-10-31 11:00:00 UTC/);
+  assert.match(text(due), /One job retests the connection from 2026-10-31 11:00 UTC/);
   for (const bad of ["soon", -1, 1e20]) assert.match(text(draw("models", consoleSubscriptionFixture(NOW, v => { Object.assign(v.connections[0].quota, { blockedUnknownReset: true, trialAvailable: false, retestAt: bad }); }))), /explicit host trial is needed/, String(bad));
 });
 
@@ -166,7 +166,7 @@ test("monitoring focus changes observed account rows but never hides excluded ex
     const doc = text(draw("models", role === "agent" ? subscriptionAuthForAgent(exhausted) : exhausted, { role }));
     assert.ok(doc.includes("Seven-day account window") && doc.includes("100% used"));
     assert.ok(doc.includes("Required exhaustion evidence outside the monitoring focus"));
-    assert.ok(doc.includes("Waiting until 2026-11-07 12:00:00 UTC"), "the aggregate pickup remains blocked through the weekly reset");
+    assert.ok(doc.includes("Waiting until 2026-11-07 12:00 UTC"), "the aggregate pickup remains blocked through the weekly reset");
   }
   const extra = consoleSubscriptionFixture(NOW, v => {
     v.connections[0].quotaWindows = [];
@@ -229,12 +229,12 @@ test("issue #1397: a Google AI Ultra connection shows the plan's monthly allowan
   assert.deepEqual(waiting.connections[0].quota.windows.map(w => [w.window, w.state, w.resetAt]), [["monthly", "exhausted", reset]]);
   for (const role of ["operator", "viewer", "agent"]) {
     const doc = words(draw("models", role === "agent" ? subscriptionAuthForAgent(waiting) : waiting, { role }));
-    assert.ok(doc.includes("The plan's monthly allowance") && doc.includes("Resets 2026-11-12 12:00:00 UTC") && doc.includes("Observed exhausted."), role);
-    assert.ok(doc.includes("Waiting until 2026-11-12 12:00:00 UTC"), role);
+    assert.ok(doc.includes("The plan's monthly allowance") && doc.includes("Resets 2026-11-12 12:00 UTC") && doc.includes("Observed exhausted."), role);
+    assert.ok(doc.includes("Waiting until 2026-11-12 12:00 UTC"), role);
     assert.ok(!doc.includes("Five-hour") && !doc.includes("Seven-day") && !doc.includes("Other account window"), role);
   }
   // With no reset: the six-hour retest, in the words every provider refusal has.
   const retest = words(draw("models", google({ version: 2, observedAt: NOW - 10_000, fresh: true, state: "exhausted", until: null, blockedUnknownReset: true, trialAvailable: false, retestAt: NOW + 6 * 3_600_000, trialClaimedAt: null, windows: [monthly(null)], extraUsage: { enabled: null } })));
   assert.match(retest, /The plan's monthly allowance Usage unknown\. Reset unknown\. Observed exhausted\./);
-  assert.match(retest, /One job retests the connection from 2026-10-31 18:00:00 UTC/);
+  assert.match(retest, /One job retests the connection from 2026-10-31 18:00 UTC/);
 });

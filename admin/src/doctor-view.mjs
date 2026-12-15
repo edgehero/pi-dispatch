@@ -204,12 +204,12 @@ function worstCheck(rows, test) {
   return best;
 }
 
-/** The newest readable doctor row as `{ host, ageMs }`, or null when no host has published one. */
+/** The newest readable doctor row as `{ host, ageMs, at }`, `at` when it ran (null where its record does not say), or null when no host has published one. */
 function newestDoctor(rows) {
   let best = null;
   for (const row of rows) {
     const ageMs = Number.isSafeInteger(row.ageMs) ? row.ageMs : null;
-    if (best === null || (ageMs !== null && (best.ageMs === null || ageMs < best.ageMs))) best = { host: row.name, ageMs };
+    if (best === null || (ageMs !== null && (best.ageMs === null || ageMs < best.ageMs))) best = { host: row.name, ageMs, at: Number.isSafeInteger(row.at) ? row.at : null };
   }
   return best;
 }
@@ -260,7 +260,7 @@ export function beatAgeOf(h) {
  * hours'), and there is no host row or no trigger: a Valkey blink (no snapshot) or every worker down on a deployment
  * that has run jobs never turns the overview into this checklist. `ready` counts the steps that are ready, `total` is
  * 8, `lead` is the headline (how many steps are not yet ready: those stand before the first job), `sub` the sentence
- * under the progress (what jobs wait for), `doctor` the newest published doctor run `{ host, ageMs }` or null.
+ * under the progress (what jobs wait for), `doctor` the newest published doctor run `{ host, ageMs, at }` or null.
  *
  * Each step is `{ id, state, title, sentence, commands }`, in `FIRST_RUN_STEPS`' order: `state` a key of
  * `FIRST_RUN_STATES`; `sentence` a list of parts (text, `{ code }`, `{ b }`), so each surface draws a name in its own

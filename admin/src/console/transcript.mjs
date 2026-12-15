@@ -43,7 +43,7 @@ const KIND_LABEL = Object.freeze({
 function timeOf(ts) {
   if (!Number.isSafeInteger(ts) || ts < 0 || ts > 8.64e15) return null;
   const iso = new Date(ts).toISOString();
-  return { iso, text: `${iso.slice(11, 19)} UTC` };
+  return { iso, text: `${iso.slice(11, 19)} UTC`, title: `${iso.slice(0, 19).replace("T", " ")} UTC` };
 }
 
 /**
@@ -91,7 +91,7 @@ export function transcriptEntryHtml(entry, options = {}) {
   else if (typeof e.text !== "string") body = null;
   else if (Object.hasOwn(FOLDED, kind)) body = html`${line !== null ? html`<p class="tx__line">${line}</p>` : null}${kind === "tool-call" && call !== null ? html`<p class="tx__outcome" data-call-outcome></p>` : null}<details${e.error ? html` open` : null}${kind === "tool-result" ? html` data-tool-result` : html` data-tool-args`}><summary>${FOLDED[kind]}</summary><pre>${preText(e.text)}</pre></details>${kind === "tool-call" && call !== null ? html`<div data-call-result></div>` : null}`;
   else body = html`<pre>${preText(e.text)}</pre>`;
-  return html`<article class="tx__e tx__entry tx__e--${kind === "reset" ? "restart" : kind}${e.error ? " tx__e--error" : ""}" data-kind="${kind}" data-entry-id="${typeof e.id === "string" && TRANSCRIPT_ID_RE.test(e.id) ? e.id : ""}"${typeof e.tool === "string" ? html` data-tool="${e.tool}"` : null}${call !== null ? html` data-call="${call}"` : null}${kind === "tool-result" && e.error ? html` data-error="1"` : null}${ms !== null ? html` data-ms="${ms}"` : null}${time ? html` data-ts="${e.ts}"` : null}>${header}<div class="tx__b tx__body">${body}${e.truncated ? html`<span class="tx__trunc">truncated</span>` : null}${kind === "tool-call" ? html`<span data-tool-timer></span>` : null}</div>${time ? html`<time class="tx__t" datetime="${time.iso}">${time.text}</time>` : null}</article>`;
+  return html`<article class="tx__e tx__entry tx__e--${kind === "reset" ? "restart" : kind}${e.error ? " tx__e--error" : ""}" data-kind="${kind}" data-entry-id="${typeof e.id === "string" && TRANSCRIPT_ID_RE.test(e.id) ? e.id : ""}"${typeof e.tool === "string" ? html` data-tool="${e.tool}"` : null}${call !== null ? html` data-call="${call}"` : null}${kind === "tool-result" && e.error ? html` data-error="1"` : null}${ms !== null ? html` data-ms="${ms}"` : null}${time ? html` data-ts="${e.ts}"` : null}>${header}<div class="tx__b tx__body">${body}${e.truncated ? html`<span class="tx__trunc">truncated</span>` : null}${kind === "tool-call" ? html`<span data-tool-timer></span>` : null}</div>${time ? html`<time class="tx__t" datetime="${time.iso}" data-time="exact" title="${time.title}">${time.text}</time>` : null}</article>`;
 }
 
 /** The formats `/api/transcript` writes an entry in: the run page's HTML, or the structured entry (issue #647). */

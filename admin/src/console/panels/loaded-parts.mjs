@@ -5,10 +5,10 @@
  */
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
-import { runLink, timeHtml } from "./common.mjs";
+import { clockHtml, runLink } from "./common.mjs";
 
 /** A line's parts: text, `{ code }`, `{ b }`, `{ muted }`, `{ run }`, `{ time }`, and `{ repository }`, a link where the forge gives one. */
-export function wordsHtml(parts, { repositoryHref = null } = {}) {
+export function wordsHtml(parts, { repositoryHref = null, now = null } = {}) {
   return html`${(Array.isArray(parts) ? parts : [parts]).map((part) => {
     if (part === null || part === undefined) return null;
     if (typeof part !== "object") return String(part);
@@ -16,7 +16,8 @@ export function wordsHtml(parts, { repositoryHref = null } = {}) {
     if (typeof part.b === "string") return html`<b>${part.b}</b>`;
     if (typeof part.muted === "string") return html`<span class="muted">${part.muted}</span>`;
     if (typeof part.run === "string") return runLink(part.run, { pulse: true });
-    if (Number.isFinite(part.time)) return timeHtml(part.time);
+    // After "at", in a sentence (issue #1325): the clock, and the day with it on another day.
+    if (Number.isFinite(part.time)) return clockHtml(part.time, now);
     if (typeof part.repository === "string") return repositoryHref === null ? part.repository : ui.outLink({ href: repositoryHref, label: part.repository });
     return null;
   })}`;

@@ -4,7 +4,7 @@ import { SETUP_ACTIONS } from "../../src/setup-view.mjs";
 import { noSnapshotFleet } from "./no-snapshot.mjs";
 export const SETUP_AT = Date.UTC(2026, 10, 1, 12);
 export function setupFixture() {
-  return { readAt: SETUP_AT, runs: [], runsDay: { runs: [], partial: false }, hostBudgets: [], queue: { workers: 0 }, triggers: { triggers: [] }, doctor: { hosts: [{ name: "build3", ageMs: 60_000, every: 24, checks: [{ id: "egress.proxy", level: "fail" }, { id: "provider.key", level: "fail" }] }] } };
+  return { readAt: SETUP_AT, runs: [], runsDay: { runs: [], partial: false }, hostBudgets: [], queue: { workers: 0 }, triggers: { triggers: [] }, doctor: { hosts: [{ name: "build3", at: SETUP_AT - 60_000, ageMs: 60_000, every: 24, checks: [{ id: "egress.proxy", level: "fail" }, { id: "provider.key", level: "fail" }] }] } };
 }
 export function setupAvailable() {
   return { enabled: true, actions: [...SETUP_ACTIONS], providerKey: "ANTHROPIC_API_KEY", allowlistCount: 12, progress: [] };

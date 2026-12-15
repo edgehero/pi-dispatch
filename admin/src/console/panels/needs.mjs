@@ -23,12 +23,12 @@ import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { councilKindWord } from "../../council-view.mjs";
 import { DECIDE_NOW_TEXT, ENDED, FLAGGED_VIEWER_TEXT, councilFactHtml, councilHref, councilOutcomeText, councilRefText, decideNowForm, keyWords, lastVotes, standsText, unshownText } from "../council-part.mjs";
-import { NEED_CHECK_UNREAD, NEED_FLAGGED, NEED_KINDS, NEED_READ_ONLY_TEXT, approvalEndForm, endWords, endsOf, heldImagesText, itemMark, itemWordOf, markHtml, needsYouOrder, shortUtc } from "../needs-you.mjs";
+import { NEED_CHECK_UNREAD, NEED_FLAGGED, NEED_KINDS, NEED_READ_ONLY_TEXT, approvalEndForm, endWords, endsOf, heldImagesText, itemMark, itemWordOf, markHtml, needsYouOrder } from "../needs-you.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { workItemOfRun } from "../../work-view.mjs";
 import { forgeLinkOf } from "../../read-model.mjs";
 import { FORGE_LABELS, docsHref, shortRef } from "../../words.mjs";
-import { RUN_ID_RE, ageText, canAct, count, moneyHtml, plural, snapshotMissingText, waitingFloor } from "./common.mjs";
+import { RUN_ID_RE, canAct, count, moneyHtml, plural, snapshotMissingText, waitingFloor, clockHtml, exactTimeHtml, timeHtml, waitHtml } from "./common.mjs";
 import { usd2 } from "../../panel.mjs";
 import { answererNotes, draftHref, draftLine } from "./answerer.mjs";
 import { fileTrouble } from "./config.mjs";
@@ -135,13 +135,12 @@ const firstRequest = (page) => page.items.find((it) => it.kind === "question" ||
 
 // ---- one row -----------------------------------------------------------------------------------------------------------------
 
-/** How long a row has waited, with what began it and when on hover; a dash where that is not known. A failing doctor's time is
- * its last check, not since when it fails, so it says so (Home's "3d ago", under its own word). */
+/** How long a row has waited, as the column's duration, with what began it and when on hover; a dash where that is not known. A
+ * failing doctor's time is its last check, not since when it fails, so it says so, as an age. */
 function waitedHtml(it, now) {
   if (!Number.isFinite(it.at)) return html`<span title="Since when is not known">-</span>`;
-  const iso = new Date(it.at).toISOString();
-  // `data-ago` keeps the script's local-time pass off it, which would write a whole date over the age.
-  return html`<time datetime="${iso}" title="${NEED_KINDS[it.kind]?.since ?? "Since"} ${shortUtc(it.at)}" data-ago>${!(Number.isFinite(now) && now >= it.at) ? shortUtc(it.at) : it.kind === "doctor" ? `checked ${ageText(now - it.at)} ago` : ageText(now - it.at)}</time>`;
+  const since = NEED_KINDS[it.kind]?.since ?? "Since";
+  return it.kind === "doctor" ? html`checked ${timeHtml(it.at, now, { since })}` : waitHtml(it.at, now, { since });
 }
 
 /** What a row says: `{ says, notes }`, the notes a smaller line each, its kind among them. */
@@ -383,7 +382,7 @@ export function needsSettled(view) {
   // An agent's copy holds when each was asked and what it came to, and no choice, project or run.
   const named = got.rows.every((record) => Array.isArray(record.members));
   const rows = got.rows.map((record) => {
-    if (!named) return html`<tr><td><time datetime="${new Date(record.at).toISOString()}" data-ago>${shortUtc(record.at)}</time></td><td>${councilOutcomeText(record, view.now)}</td></tr>`;
+    if (!named) return html`<tr><td>${timeHtml(record.at, view.now)}</td><td>${councilOutcomeText(record, view.now)}</td></tr>`;
     const text = operatorOf(view) ? got.texts?.[record.id] ?? null : null;
     const labelOf = (key) => text?.choices.find((c) => c.key === key)?.label ?? null;
     const ref = councilRefText(record.request);
@@ -391,7 +390,7 @@ export function needsSettled(view) {
     // One a later release settled may say its choice as what was chosen, not as what it would have: never a word that is not there.
     const key = record.would ?? record.person?.choice ?? record.lean ?? null;
     const votes = lastVotes(record).filter((v) => v.choice === key).length;
-    return html`<tr><td><span class="wt__t">${href === null ? html`<b>${ref}</b>` : html`<a class="link" href="${href}" title="${record.request.item.replace(/^[a-z]+:/, "")}">${ref}</a>`}${text?.words ? ` “${cutWords(text.words)}”` : null}<small>${councilKindWord(record.request.kind)}, ${ageText(Math.max(0, view.now - record.endedAt))} ago</small></span></td><td><span class="wt__t">${key === null ? "not known" : html`${record.outcomes.includes("settled") ? null : "would choose "}${keyWords(key, labelOf)}, ${count(votes)} of ${count(record.members.length)}${record.mode === "shadow" ? ", in shadow" : null}`}</span></td><td><a class="link" href="${councilHref(record.project, record.id)}">Its votes</a></td><td><span class="wt__t">${choseHtml(record, got.tallies?.[record.id], labelOf, view)}</span></td></tr>`;
+    return html`<tr><td><span class="wt__t">${href === null ? html`<b>${ref}</b>` : html`<a class="link" href="${href}" title="${record.request.item.replace(/^[a-z]+:/, "")}">${ref}</a>`}${text?.words ? ` “${cutWords(text.words)}”` : null}<small>${councilKindWord(record.request.kind)}, ${timeHtml(record.endedAt, view.now)}</small></span></td><td><span class="wt__t">${key === null ? "not known" : html`${record.outcomes.includes("settled") ? null : "would choose "}${keyWords(key, labelOf)}, ${count(votes)} of ${count(record.members.length)}${record.mode === "shadow" ? ", in shadow" : null}`}</span></td><td><a class="link" href="${councilHref(record.project, record.id)}">Its votes</a></td><td><span class="wt__t">${choseHtml(record, got.tallies?.[record.id], labelOf, view)}</span></td></tr>`;
   });
   const heads = named ? [["Request"], ["Choice"], ["Council run"], ["A person"]] : [["Asked"], ["What it came to"]];
   return cardHtml(title, got.more > 0 ? `${count(got.rows.length)} of ${count(got.rows.length + got.more)}` : count(got.rows.length), html`${tableOf("What the councils settled", heads, rows)}${moreSettled(got)}${unshown}${under}`);
@@ -438,12 +437,12 @@ function behindHtml(view, it, ref) {
  */
 function expiresText(view, it, ref) {
   const at = it.request.question?.expiresAt;
-  if (it.kind === "question") return Number.isFinite(at) ? `${shortUtc(at)}${expiryFromText(it.request.question, "it was asked")}, or when ${ref} closes` : null;
+  if (it.kind === "question") return Number.isFinite(at) ? html`${exactTimeHtml(at)}${expiryFromText(it.request.question, "it was asked")}, or when ${ref} closes` : null;
   const ends = view.data?.approvalEnds?.ends;
   const id = it.request.approval?.requestId;
   if (checkOf(it, view)?.lost === true) return "never by itself: the job that could end it is gone";
   if (ends === null || typeof ends !== "object" || typeof id !== "string" || !Object.hasOwn(ends, id)) return "not known: its request was not read here";
-  return Number.isSafeInteger(ends[id]) ? `${shortUtc(ends[id])}, when it ${endsOf(checkOf(it, view)) === null ? "is declined" : "ends"} by itself` : "never by itself: it was asked with no deadline";
+  return Number.isSafeInteger(ends[id]) ? html`${clockHtml(ends[id], view.now)}, when it ${endsOf(checkOf(it, view)) === null ? "is declined" : "ends"} by itself` : "never by itself: it was asked with no deadline";
 }
 
 /** What the worker replaced or left out of a request's words (`request.held`), an operator's, whose load reads them. */
@@ -473,7 +472,7 @@ export function needsChecked(view) {
   const held = operatorOf(view) ? heldText(view, it) : null;
   const expires = expiresText(view, it, ref);
   const facts = [
-    ["Asked", html`${Number.isFinite(it.at) ? `${shortUtc(it.at)} ` : null}by <span class="code">${p.jobId}</span>${who === "" ? null : `, ${who}`}`],
+    ["Asked", html`${Number.isFinite(it.at) ? html`${clockHtml(it.at, view.now)} ` : null}by <span class="code">${p.jobId}</span>${who === "" ? null : `, ${who}`}`],
     ...(it.council !== null ? [["Council", councilFact(view, it.council)]] : s.councilsUnreachable === true ? [["Council", "not known: the councils could not be read"]] : []),
     ["Waiting behind it", behindHtml(view, it, ref)],
     // What an answer holds is for the person who may give one.

@@ -36,7 +36,7 @@ import { todoHeld, todoPriority } from "@edgehero/pi-dispatch/question-todo";
 import { waitingSinceOf } from "../work-view.mjs";
 import { html } from "./html.mjs";
 import * as ui from "./kit.mjs";
-import { ageText } from "./panels/common.mjs";
+import { timeHtml } from "./panels/common.mjs";
 
 /** How many items Home's Needs you draws; past it the panel says how many of how many, and All on Tasks. */
 export const NEEDS_YOU_HOME_MAX = 5;
@@ -181,15 +181,6 @@ export const NEED_LINKS_NOTE = "Each opens in a new tab. The console never fetch
 /** The marks' words, as their `aria-label` and `title` say them. */
 const MARK_WORDS = Object.freeze({ ask: "Asks you", decide: "Yours to decide", fix: "Needs a fix" });
 
-const MONTHS = Object.freeze(["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]);
-
-/** An instant as the card's hover says it, "8 Oct, 15:13 UTC". */
-export function shortUtc(at) {
-  const d = new Date(at);
-  const pad = (n) => String(n).padStart(2, "0");
-  return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}, ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())} UTC`;
-}
-
 /** How urgent parked row `p` is at `now`: as its run called it, but a To do's nears High with the day it is needed by (issue #1470). */
 export const requestPriority = (p, now) => todoPriority(p?.question, p?.request?.priority ?? null, now);
 
@@ -304,21 +295,10 @@ function refOf(item) {
   }
 }
 
-/**
- * How long it has waited, relative, and on hover what began it and when in UTC ("Asked 8 Oct, 15:13 UTC"). `data-ago`
- * keeps the script's local-time pass off it (`script.mjs` `localTimes`), which would write the reader's clock time over
- * the age; each live swap draws it anew.
- */
-function whenHtml(at, now, since) {
-  if (!Number.isFinite(at)) return null;
-  const iso = new Date(at).toISOString();
-  if (!(Number.isFinite(now) && now >= at)) return html`<time class="ny__when" datetime="${iso}">${shortUtc(at)}</time>`;
-  return html`<time class="ny__when" datetime="${iso}" title="${since} ${shortUtc(at)}" data-ago>${ageText(now - at)} ago</time>`;
-}
 
 /** The item's top line: mark, project, reference, kind (not in a narrow card), priority, waited. */
 function topHtml(item, now, { kind = true, viewer = false } = {}) {
-  return html`<div class="ny__top">${item.answered === true ? null : itemMark(item)}${item.project ? html`<span class="wf-ptag${Number.isSafeInteger(item.slot) ? ` wf-ptag--${item.slot}` : ""}">${item.project}</span>` : null}${refOf(item)}${kind ? html`<span class="ny__kind">${itemWordOf(item, viewer)}</span>` : null}${item.flagged === true && !viewer && item.answered !== true ? html`<span class="ny__prio">${ui.icon("attention", { size: "sm" })}${NEED_FLAGGED}</span>` : null}${prioHtml(item.prio)}${whenHtml(item.at, now, item.since ?? NEED_KINDS[item.kind]?.since ?? "Since")}</div>`;
+  return html`<div class="ny__top">${item.answered === true ? null : itemMark(item)}${item.project ? html`<span class="wf-ptag${Number.isSafeInteger(item.slot) ? ` wf-ptag--${item.slot}` : ""}">${item.project}</span>` : null}${refOf(item)}${kind ? html`<span class="ny__kind">${itemWordOf(item, viewer)}</span>` : null}${item.flagged === true && !viewer && item.answered !== true ? html`<span class="ny__prio">${ui.icon("attention", { size: "sm" })}${NEED_FLAGGED}</span>` : null}${prioHtml(item.prio)}${Number.isFinite(item.at) ? timeHtml(item.at, now, { since: item.since ?? NEED_KINDS[item.kind]?.since ?? "Since", cls: "ny__when" }) : null}</div>`;
 }
 
 /**

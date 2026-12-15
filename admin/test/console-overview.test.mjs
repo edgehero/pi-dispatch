@@ -846,7 +846,7 @@ test("Waitlists: every reason's jobs in the worker's order, each with its projec
   assert.match(later, /href="\/automation\/triggers\/3">Edit</);
   assert.match(later, /<a class="btn btn--sm btn--ghost" href="\/fleet\/host\?name=build3">Open build3<\/a>/, "the host's page by its name, once it exists");
   // Held: how long, and an operator reads the profiles' last answers.
-  assert.match(out, /Held until <time datetime="2026-10-09T07:00:00\.000Z">2026-10-09 07:00 UTC<\/time>\. Held 2h 14m; last answers: <span class="code">ci-green<\/span> not yet/);
+  assert.match(out, /Held until <time datetime="2026-10-09T07:00:00\.000Z" data-time="exact">2026-10-09 07:00 UTC<\/time>\. Held 2h 14m; last answers: <span class="code">ci-green<\/span> not yet/);
   // A retry has made attempts: no Cancel. A job that never started: Cancel, a destructive write.
   assert.match(out, /Attempt 2 of 3 at <time[^>]*>2026-10-08 15:43 UTC<\/time><\/span><\/li>/);
   assert.match(out, /<span class="code">local-aa01<\/span>.*?<form class="act" data-action="cancel-queued" autocomplete="off"><input type="hidden" name="jobId" value="local-aa01"><input type="hidden" name="queue" value="pi-jobs"><button class="btn btn--sm btn--danger" type="submit">Cancel<\/button><\/form>/);
@@ -858,9 +858,9 @@ test("Waitlists: every reason's jobs in the worker's order, each with its projec
   // configuration page until the trigger page exists.
   // The scheduler's run reads as its trigger and its run time, the raw id in its title.
   const sched = `repeat:nightly-tidy:${at(15, 30)}`;
-  const schedId = `<span class="code" title="${sched}">nightly-tidy, <time datetime="2026-10-08T15:30:00.000Z">2026-10-08 15:30 UTC</time> run</span>`;
-  assert.match(out, /<span class="code">gh-ff06<\/span><\/a><span class="wl__t">Due since <time datetime="2026-10-08T15:36:08\.000Z">2026-10-08 15:36 UTC<\/time>; no worker has taken it\. What you can do: <span class="wl__do"><a class="link" href="\/fleet">Open Fleet<\/a><\/span><\/span><form class="act" data-action="cancel-queued"/);
-  assert.ok(out.includes(`${schedId}</a><span class="wl__t">Due since <time datetime="2026-10-08T15:30:00.000Z">2026-10-08 15:30 UTC</time>; no worker has taken it. What you can do: <span class="wl__do"><a class="link" href="/fleet">Open Fleet</a></span></span><a class="btn btn--sm btn--ghost" href="/settings">Edit</a></li>`));
+  const schedId = `<span class="code" title="${sched}">nightly-tidy, <time datetime="2026-10-08T15:30:00.000Z" data-time="exact">2026-10-08 15:30 UTC</time> run</span>`;
+  assert.match(out, /<span class="code">gh-ff06<\/span><\/a><span class="wl__t">Due since <time datetime="2026-10-08T15:36:08\.000Z" data-time="exact">2026-10-08 15:36 UTC<\/time>; no worker has taken it\. What you can do: <span class="wl__do"><a class="link" href="\/fleet">Open Fleet<\/a><\/span><\/span><form class="act" data-action="cancel-queued"/);
+  assert.ok(out.includes(`${schedId}</a><span class="wl__t">Due since <time datetime="2026-10-08T15:30:00.000Z" data-time="exact">2026-10-08 15:30 UTC</time>; no worker has taken it. What you can do: <span class="wl__do"><a class="link" href="/fleet">Open Fleet</a></span></span><a class="btn btn--sm btn--ghost" href="/settings">Edit</a></li>`));
   assert.ok(!out.includes(`value="${sched}"`), "no Cancel for a scheduler's next run");
   assert.ok(later.includes(schedId) && later.includes('href="/automation/triggers/1">Edit<'), "its trigger by index, once the page exists");
   assert.match(out, /<div class="qrow"><span class="card__sub">Queues<\/span><span class="qp"><b class="code">pi-jobs<\/b>1 waiting, 8 delayed<\/span>/);
@@ -1000,7 +1000,7 @@ test("a scheduler's run is named by its trigger and its run time wherever a row 
   assert.deepEqual(schedulerRunOf(id), { scheduler: "hourly-sync", at: at(15, 0) });
   for (const other of ["gh-1", "repeat:x", `repeat::${at(15, 0)}`, `repeat:a b:${at(15, 0)}`, "repeat:x:01", null]) assert.equal(schedulerRunOf(other), null, String(other));
   assert.deepEqual(schedulerRunOf("repeat:x:9999999999999999"), { scheduler: "x", at: null }, "a slot no date can show");
-  const shown = `<span class="code" title="${id}">hourly-sync, <time datetime="2026-10-08T15:00:00.000Z">2026-10-08 15:00 UTC</time> run</span>`;
+  const shown = `<span class="code" title="${id}">hourly-sync, <time datetime="2026-10-08T15:00:00.000Z" data-time="exact">2026-10-08 15:00 UTC</time> run</span>`;
   const triggers = { triggers: [{ type: "cron", id: "hourly-sync", index: 3 }] };
   assert.ok(draw(overviewWaitlists, snapshot({ triggers, waiting: waitingOf([row({ jobId: id, bucket: "due", schedulerNext: true, dueAt: at(15, 0) })]) })).includes(shown));
   // In Needs you the reference is the item's one cut element, so its time is words, never an element inside it.
@@ -1038,7 +1038,7 @@ test("waitingSentence fills the worker's own sentence; a hole, an instant past t
   assert.equal(String(waitingSentence(row({ bucket: "slot", why: "<b>new</b>", known: false }))), DEFER_BUCKET_WORDS.slot.title, "a token outside the charset is not one");
   assert.equal(String(waitingSentence(row({ bucket: "none", why: null, known: false }))), DEFER_BUCKET_WORDS.none.title, "no record: no reason was recorded");
   assert.equal(String(waitingSentence(row({ bucket: "unknown", why: "newer-reason", known: false }))), `Recorded reason: <span class="code">newer-reason</span>, ${NO_EXPLANATION}`, "a reason recorded is said so");
-  assert.equal(String(waitingSentence(row({ bucket: "due", why: "host-slot", known: true, host: "build3", dueAt: at(15, 30) }))), 'Due since <time datetime="2026-10-08T15:30:00.000Z">2026-10-08 15:30 UTC</time>; no worker has taken it', "past its due: the reader's own sentence, whatever was recorded");
+  assert.equal(String(waitingSentence(row({ bucket: "due", why: "host-slot", known: true, host: "build3", dueAt: at(15, 30) }))), 'Due since <time datetime="2026-10-08T15:30:00.000Z" data-time="exact">2026-10-08 15:30 UTC</time>; no worker has taken it', "past its due: the reader's own sentence, whatever was recorded");
   assert.equal(String(waitingSentence(row({ bucket: "due", dueAt: null }))), DEFER_BUCKET_WORDS.due.title, "no due instant: the title");
   // The reader's `known` decides: a reason it did not mark either way is no token, and one it marked unknown is.
   assert.equal(String(waitingSentence(row({ bucket: "slot", why: "host-slot", known: null, host: "build3" }))), DEFER_BUCKET_WORDS.slot.title);
@@ -1190,7 +1190,7 @@ test("a hostile value from another host is text: a doctor label, a host name and
 
 // ---- the first run ---------------------------------------------------------------------------------------------------
 
-const fresh = (over = {}) => snapshot({ hostBudgets: [], active: [], runs: [], runsDay: { runs: [], floor: false, partial: false }, triggers: { triggers: [] }, queue: { pausedState: false, pausedPartial: false, counts: {}, workers: 0, queues: 1, fleetDegraded: null }, doctor: { hosts: [{ name: "build3", ageMs: 2 * M, counts: { ok: 2, warn: 1, fail: 1 }, checks: [{ id: "egress.proxy", level: "fail", label: "Egress proxy is not on this host (pi-egress-proxy)" }, { id: "provider.key", level: "warn", label: "Provider key not set" }], more: 0 }], more: 0 }, ...over });
+const fresh = (over = {}) => snapshot({ hostBudgets: [], active: [], runs: [], runsDay: { runs: [], floor: false, partial: false }, triggers: { triggers: [] }, queue: { pausedState: false, pausedPartial: false, counts: {}, workers: 0, queues: 1, fleetDegraded: null }, doctor: { hosts: [{ name: "build3", at: NOW - 2 * M, ageMs: 2 * M, counts: { ok: 2, warn: 1, fail: 1 }, checks: [{ id: "egress.proxy", level: "fail", label: "Egress proxy is not on this host (pi-egress-proxy)" }, { id: "provider.key", level: "warn", label: "Provider key not set" }], more: 0 }], more: 0 }, ...over });
 
 test("first run: the checklist leads Home, its panels under it, and gives way as soon as a run is on record", () => {
   // Issue #1356: the System page's six wait on the overview while the checklist stands; Home's panels are drawn under it
@@ -1205,7 +1205,7 @@ test("first run: the checklist leads Home, its panels under it, and gives way as
 
 test("first run: the progress, each step's tile, word and sentence, and an operator's commands and the one primary", () => {
   const out = draw(overviewSetup, fresh());
-  assert.match(out, /<h2>Getting ready<\/h2><span class="card__sub">from doctor on build3, 2 minutes ago<\/span>/);
+  assert.match(out, /<h2>Getting ready<\/h2><span class="card__sub">from doctor on build3, <time datetime="[^"]+" title="[^"]+">2m ago<\/time><\/span>/);
   assert.match(out, /<p><b class="su-big">3<\/b> of 8 ready<\/p><svg class="su-bar" height="10" role="img" aria-label="3 of 8 ready: 2 not yet, 1 to check, 2 to do">/);
   assert.equal((out.match(/<rect class="su-seg /g) ?? []).length, 8);
   assert.match(out, /<rect class="su-seg tone-ok" x="0\.00%" y="0" width="11\.80%" height="10" rx="5"\/><rect class="su-seg tone-ok" x="12\.60%"/);

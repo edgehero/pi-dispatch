@@ -301,10 +301,8 @@ test("the runs table: its columns, flow, venue, model, tokens and job cap off a 
   const shown = tds.slice(0, heads.length).filter((a) => !/hide-phone/.test(a));
   assert.deepEqual(shown.map((a) => / data-l="([^"]*)"/.exec(a)?.[1] ?? null), [null, null, null, "Host", null, "Cost"]);
   assert.ok(!drawn.includes('data-l=""'), "an empty label is never written");
-  // When it ended is the UTC time alone, as the card writes it under its day's row (the next test: every run stands under
-  // the row naming the UTC day it ended); the whole instant is the element's datetime, which the script shows locally,
-  // and data-day tells the script the row names its day, so it stays alone on the reader's day.
-  assert.match(drawn, /<td class="when"><time datetime="2026-10-08T15:00:00.000Z" data-day>15:00 UTC<\/time><\/td>/);
+  // When it ended is an age, as everywhere (when.mjs); the whole instant is the element's datetime, and its UTC text on hover.
+  assert.match(drawn, /<td class="when"><time datetime="2026-10-08T15:00:00.000Z" title="2026-10-08 15:00 UTC">39m ago<\/time><\/td>/);
   assert.match(drawn, /<td class="id"><span class="code"><a href="\/run\?id=gh-1">gh-1<\/a><\/span><\/td>/);
   // A host, a flow and a model are each a box of their own (`.val`, bounded on a desktop by RUNS_TABLE.valueMaxCh), so
   // a long one breaks inside it; a record naming none reads "-", with no box.
@@ -344,11 +342,11 @@ test("the runs are grouped by the UTC day they ended, a group row before each da
   for (const r of rows) {
     if (r.group) { day = r.group; continue; }
     const t = String(r.cells[0].html);
-    const at = /^<time datetime="([^"]+)" data-day>(\d{2}:\d{2} UTC)<\/time>$/.exec(t);
+    const at = /^<time datetime="([^"]+)"[^>]*>([^<]+)<\/time>$/.exec(t);
     if (at) assert.equal(`${at[1].slice(0, 10)} UTC`, day, `${t} stands under its own day`);
     ended.push(at ? at[2] : t);
   }
-  assert.deepEqual(ended, ["00:00 UTC", "23:59 UTC", "00:00 UTC", "12:00 UTC", "unknown"]);
+  assert.deepEqual(ended, ["15h ago", "yesterday 23:59 UTC", "yesterday 00:00 UTC", "Tue 12:00 UTC", "unknown"]);
 });
 
 test("a run dated past the year 9999 or before 1970 is grouped under the undated words, never a garbled or negative day", () => {

@@ -377,15 +377,15 @@ test("Checked by pi-dispatch is of the most urgent question or approval: who ask
   const approvals = { ...s, parked: s.parked.filter((p) => p.reason === "awaiting-approval") };
   const [asking] = approvals.parked;
   const ends = async (over = {}, snapshot = approvals) => { const got = await needsData({ snapshot, fleet: needsFleet(snapshot, { over }) }); return /Expires (.*?)(?: Held back| Each part)/.exec(text(needsChecked({ ...viewOf(snapshot), data: got.data })))[1]; };
-  assert.equal(await ends(), "15 Oct, 15:27 UTC, when it is declined by itself");
-  assert.equal(await ends({}, { ...approvals, triggers: { triggers: [] } }), "15 Oct, 15:27 UTC, when it is declined by itself", "a trigger gone or changed since moves nothing");
+  assert.equal(await ends(), "15 Oct 15:27 UTC , when it is declined by itself");
+  assert.equal(await ends({}, { ...approvals, triggers: { triggers: [] } }), "15 Oct 15:27 UTC , when it is declined by itself", "a trigger gone or changed since moves nothing");
   let asked = null;
   assert.equal(await ends({ approvalEnds: async (ids) => ((asked = ids), { ends: { [asking.approval.requestId]: null } }) }), "never by itself: it was asked with no deadline");
   assert.deepEqual(asked, [asking.approval.requestId], "read for the one request the panel is about");
   for (const lost of [{ approvalEnds: async () => ({ unreachable: true }) }, { approvalEnds: async () => ({ ends: {} }) }, { approvalEnds: undefined }]) assert.equal(await ends(lost), "not known: its request was not read here");
   // Every role reads when it ends: a time and no word.
   const viewer = await needsData({ snapshot: approvals, role: "viewer" });
-  assert.match(text(needsChecked({ ...viewOf(approvals, { role: "viewer" }), data: viewer.data })), /Expires 15 Oct, 15:27 UTC/);
+  assert.match(text(needsChecked({ ...viewOf(approvals, { role: "viewer" }), data: viewer.data })), /Expires 15 Oct 15:27 UTC/);
   // A waiting read that was cut says at least, and one that failed says so.
   assert.match(text(needsChecked({ ...view(), data: { ...data, snapshot: { ...s, waiting: { unreachable: "x" } } } })), /not known: the waiting jobs could not be read/);
 });
@@ -422,14 +422,16 @@ test("an agent's copy of the waiting jobs names no item, so what waits behind a 
 
 test("a machine whose doctor fails says when it was checked, and stands in the list by that time", async () => {
   const s = await raisedSnapshot();
-  const checked = (ageMs) => ({ ...s, doctor: { ...s.doctor, hosts: s.doctor.hosts.map((h) => ({ ...h, ageMs })) } });
+  const checked = (ageMs) => ({ ...s, doctor: { ...s.doctor, hosts: s.doctor.hosts.map((h) => ({ ...h, at: NEEDS_NOW - ageMs, ageMs })) } });
   const at = (snapshot) => needsPageOf(viewOf(snapshot)).items.findIndex((it) => it.kind === "doctor");
   const row = rowsOf(await drawNeeds({ snapshot: checked(3 * 24 * 60 * MIN) })).find((r) => r.includes("Docker"));
-  const [time] = /<time [^]*?<\/time>/.exec(row);
-  assert.equal(text(time), "checked 3d 0h ago".replace(" 0h", /3d 0h/.test(time) ? " 0h" : ""));
-  assert.match(time, /title="Checked 5 Oct/);
+  assert.match(row, /checked <time datetime="2026-10-05T[^"]*" title="Checked 2026-10-05 15:39 UTC">Mon 15:39 UTC<\/time>/);
   assert.equal(at(checked(3 * 24 * 60 * MIN)), 0, "the longest ago is first of its rank");
   assert.equal(at(checked(0)), needsPageOf(viewOf(s)).items.length - 1);
+  // The instant is the one its doctor recorded (#1325). The reader measures an age on a clock it reads some milliseconds after the
+  // page's, so one taken back from that age would move at each read, and a live page would draw the card again for nothing.
+  const readAgain = (later) => ({ ...s, doctor: { ...s.doctor, hosts: s.doctor.hosts.map((h) => ({ ...h, at: NEEDS_NOW - 60 * MIN, ageMs: 60 * MIN + later })) } });
+  assert.equal(await drawNeeds({ snapshot: readAgain(7) }), await drawNeeds({ snapshot: readAgain(3) }));
 });
 
 test("a request with images is a row of its words: the list draws no image and asks no machine for one, and Checked says what was held back (#1405)", async () => {

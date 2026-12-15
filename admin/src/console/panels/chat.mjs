@@ -17,7 +17,7 @@ import * as ui from "../kit.mjs";
 import { CHAT_ANSWER_DECISIONS, CHAT_ANSWER_KINDS, CHAT_ANSWER_LINE, CHAT_ANSWER_SENT_WORDS, CHAT_ANSWER_WHY, CHAT_ASKED_LINE, CHAT_ASK_CLOSED_WORDS, CHAT_ASK_ROLES_QUESTION, CHAT_CONFIRMED_WORDS, CHAT_OUTSIDE_LABEL, CHAT_READ_ONLY_CARD, CHAT_UNDONE_WORDS, answerAskedBy, answerChoiceWords, askStates, cardKey, chatStateLine, confirmedKeys, messageView, proposalLine } from "../chat-parts.mjs";
 import { consolePath, parseChatMarkdown } from "../chat-markdown.mjs";
 import { scrubDeep } from "../../chat-scrub.mjs";
-import { timeHtml } from "./common.mjs";
+import { clockHtml, timeHtml } from "./common.mjs";
 import { hrefOf } from "../addresses.mjs";
 
 /** The states the page draws for the fleet chat (docs/fleet-chat.md's table), `fleetChatState`'s words. */
@@ -201,7 +201,7 @@ export function chatAbout(view) {
   const views = (conv.messages ?? []).map(messageView).filter(Boolean);
   const tools = views.flatMap((m) => m.parts.filter((p) => p.kind === "tool"));
   const alone = tools.filter((p) => p.done).map((p) => p.done.action);
-  const waits = Number.isFinite(conv.outsideSince) ? html`<p data-chat-waits>${CHAT_WAITS_WORDS} Since ${timeHtml(conv.outsideSince, view?.data?.now)}.</p>` : html`<p data-chat-clean>${CHAT_CLEAN_WORDS}</p>`;
+  const waits = Number.isFinite(conv.outsideSince) ? html`<p data-chat-waits>${CHAT_WAITS_WORDS} Since ${clockHtml(conv.outsideSince, view?.data?.now)}.</p>` : html`<p data-chat-clean>${CHAT_CLEAN_WORDS}</p>`;
   return ui.card({ title: "This conversation", body: html`${waits}<p class="muted">${tools.length} tool ${tools.length === 1 ? "call" : "calls"}; ${alone.length === 0 ? "no change made alone" : html`made alone: ${alone.join(", ")}`}.</p>` });
 }
 

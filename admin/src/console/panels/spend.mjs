@@ -35,7 +35,7 @@ import {
 } from "./insights.mjs";
 import { OUTCOME_WORD_OF, capitalised } from "../../words.mjs";
 import { newerSkippedSentence } from "../../newer-release.mjs";
-import { canAct, changesOffered, noChangeText, timeHtml, RUN_ID_RE, shownPath } from "./common.mjs";
+import { canAct, changesOffered, noChangeText, exactTimeHtml, timeHtml, RUN_ID_RE, shownPath } from "./common.mjs";
 import { FILE_WORDS } from "../../file-case.mjs";
 import { hrefOf } from "../addresses.mjs";
 
@@ -67,8 +67,10 @@ const pct = (used, cap) =>
   number(used) !== null && number(cap) > 0
     ? `${Math.round((100 * used) / cap)}%`
     : "unknown";
-const when = (value) =>
-  timeHtml(typeof value === "string" ? Date.parse(value) : value);
+const msOfValue = (value) => typeof value === "string" ? Date.parse(value) : value;
+const when = (value) => timeHtml(msOfValue(value));
+/** An instant to come, whole: a split's end, a schedule's next run. */
+const wholeTime = (value) => exactTimeHtml(msOfValue(value));
 const note = (text) => html`<p class="sp-note note">${text}</p>`;
 const card = (title, body, end = null, sub = null, bodyClass = "") =>
   ui.card({
@@ -912,7 +914,7 @@ export function splitPlanKpi(v) {
         : `${hours} hours`;
   return card(
     "Plan in force",
-    html`${ui.kpi(a?.state ? duration : "No split yet", a?.state ? "left" : null)}<p class="sx-k">Applied ${when(a?.state?.appliedAt)} by <span class="code">${payload(v).allocation?.state?.triggerId ?? a?.state?.writer ?? "unknown"}</span>, until ${when(a?.state?.validUntil)}.</p>${hours === null ? note("No plan expiry recorded.") : null}`,
+    html`${ui.kpi(a?.state ? duration : "No split yet", a?.state ? "left" : null)}<p class="sx-k">Applied ${when(a?.state?.appliedAt)} by <span class="code">${payload(v).allocation?.state?.triggerId ?? a?.state?.writer ?? "unknown"}</span>, until ${wholeTime(a?.state?.validUntil)}.</p>${hours === null ? note("No plan expiry recorded.") : null}`,
     a?.state
       ? statusBadge(
           hours === 0 ? "attention" : "ok",
@@ -944,7 +946,7 @@ export function splitRows(v) {
           html`<span class="code">${a.state?.writer ?? "unknown"}</span>${p.state?.triggerId ? html`, the ${p.state.triggerId} run` : null}`,
         ],
         ["Applied", when(a.state?.appliedAt)],
-        ["Valid until", when(a.state?.validUntil)],
+        ["Valid until", wholeTime(a.state?.validUntil)],
         [
           "Step",
           a.state?.clamped
@@ -1894,7 +1896,7 @@ function selectedDetails(v, sc, n) {
         "Next fire",
         n.next === null || n.next === undefined
           ? "not scheduled"
-          : when(n.next),
+          : wholeTime(n.next),
       ],
       ["Spend", moneyCost(n.cost)],
       [

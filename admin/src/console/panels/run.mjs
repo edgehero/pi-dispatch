@@ -20,7 +20,7 @@ export function roleChoiceText(record) {
 import { questionStateForRun } from "@edgehero/pi-dispatch/question-record";
 import { isTodo, todoHeld } from "@edgehero/pi-dispatch/question-todo";
 import { QUESTION_TODO_CUE } from "@edgehero/pi-dispatch/question-contract";
-import { returnedText, todoReportedHtml, todoStandsText } from "../todo-part.mjs";
+import { returnedHtml, todoReportedHtml, todoStandsText } from "../todo-part.mjs";
 import { FORGE_JOB_RETENTION_DAYS } from "@edgehero/pi-dispatch/retention";
 import { modelChoiceSentence, providerFailureSentence } from "../../model-words.mjs";
 import { LOADED_WORDS, loadedFold, loadedOf, loadedRows, loadedVerdict, outcomeBanner, outcomeNote, runningVerdict } from "../../loaded-words.mjs";
@@ -72,7 +72,7 @@ import * as ui from "../kit.mjs";
 import { preText } from "../transcript.mjs";
 import { STEER_MAX_MESSAGES, STEER_TOTAL_MAX_BYTES } from "@edgehero/pi-dispatch/steer-inbox";
 import { isNoLimit } from "../../no-limit-words.mjs";
-import { lineUnread, plural, SEC, MIN, cell, ageText, timeHtml, msOf, usdText, utcText, moneyHtml, count, RUN_ID_RE, runLink, targetLink, canAct, actForm, area, table, runCost, costText, capMicrosOf, staleText, outcomeText, bannerCut, HOSTS_UNREAD, hostsUnread, registryReadInPart, hostPartCase, rowLastSeen, SHELLS_SHOWN, shellsShort, hostOperation, upgradeLeverCtx } from "./common.mjs";
+import { lineUnread, plural, SEC, MIN, cell, ageText, exactTimeHtml, clockHtml, timeHtml, msOf, usdText, moneyHtml, count, RUN_ID_RE, runLink, targetLink, canAct, actForm, area, table, runCost, costText, capMicrosOf, staleText, outcomeText, bannerCut, HOSTS_UNREAD, hostsUnread, registryReadInPart, hostPartCase, rowLastSeen, SHELLS_SHOWN, shellsShort, hostOperation, upgradeLeverCtx } from "./common.mjs";
 import { windowFloor } from "./runs.mjs";
 import { PAGE_PATHS, hrefOf } from "../addresses.mjs";
 import { explainWait, leversHtml, partsHtml as waitPartsHtml, waitActionsOf, waitContextOf, waitLinksOf } from "../wait-words.mjs";
@@ -349,7 +349,7 @@ function newerOutcome(r) {
 }
 
 /** The "Run" card for a record a newer pi-dispatch wrote (issue #761): its stable core alone, each field by name. */
-function newerSummary(r, source) {
+function newerSummary(r, source, now) {
   const started = msOf(r.startedAt), ended = msOf(r.endedAt);
   return titled("Run", facts([
     ["Job", html`<span class="mono">${cell(r.jobId)}</span>`],
@@ -358,8 +358,8 @@ function newerSummary(r, source) {
     [kindLabel(r.kind), cell(r.kind)],
     ["Project", cell(r.project)],
     ["Host", cell(r.host)],
-    ["Started", timeHtml(started)],
-    ["Ended", timeHtml(ended)],
+    ["Started", clockHtml(started, now)],
+    ["Ended", clockHtml(ended, now)],
     ["Took", Number.isFinite(started) && Number.isFinite(ended) ? ageText(ended - started) : "-"],
     ["Read from", source === "host" ? "the worker holding this run" : source === "mirror" ? "the fleet's run mirror" : "this host's run history"],
   ]));
@@ -505,7 +505,7 @@ function liveProgressBody(g, view) {
     // The resume prior: what the session's earlier runs did before this run resumed it, not this job's retries.
     ["Earlier runs of this session", g.prior ? `${count(g.prior.turns)} turns, ${count(g.prior.steps)} ${words.count} before this run resumed the session` : null],
   ].filter(([, value]) => value !== null);
-  return html`${stale !== null ? html`<p class="warn">Stale: ${staleText(stale)}${view.data?.activeRun?.host ? ` on ${view.data.activeRun.host}` : ""}. <a href="/fleet">Open Fleet</a>.</p>` : null}<div class="run-prog"${!g.ended && Number.isSafeInteger(g.updatedAt) ? html` data-progress-at="${String(g.updatedAt)}"` : null}><div class="run-big"><p class="kpi"><b class="run-tc">${Number.isFinite(now) && now >= g.startedAt ? timecode(now - g.startedAt) : "-"}</b><span>elapsed since ${timeHtml(g.startedAt)}</span></p></div><dl class="run-stats"><div><dt>Turn</dt><dd><span><b>${count(g.turn)}</b>${Number.isSafeInteger(max) ? ` of ${max}` : ""}</span></dd></div><div><dt>${words.many}</dt><dd><span><b>${count(g.steps)}</b>${g.failed > 0 ? `, ${count(g.failed)} failed` : ""}</span></dd></div><div class="tone-running"><dt>Running now</dt><dd>${running}</dd></div></dl></div>${rare.length ? facts(rare) : null}${phaseBody(g, operator, { running: !g.ended && stale === null })}<h3 class="run-sub">${words.recent}</h3>${recent.length ? html`<ul class="rows">${recent.map(stepRow)}</ul>` : html`<p class="note">${words.none}</p>`}<p class="run-at">Updated ${timeHtml(g.updatedAt)}</p>`;
+  return html`${stale !== null ? html`<p class="warn">Stale: ${staleText(stale)}${view.data?.activeRun?.host ? ` on ${view.data.activeRun.host}` : ""}. <a href="/fleet">Open Fleet</a>.</p>` : null}<div class="run-prog"${!g.ended && Number.isSafeInteger(g.updatedAt) ? html` data-progress-at="${String(g.updatedAt)}"` : null}><div class="run-big"><p class="kpi"><b class="run-tc">${Number.isFinite(now) && now >= g.startedAt ? timecode(now - g.startedAt) : "-"}</b><span>elapsed since ${clockHtml(g.startedAt)}</span></p></div><dl class="run-stats"><div><dt>Turn</dt><dd><span><b>${count(g.turn)}</b>${Number.isSafeInteger(max) ? ` of ${max}` : ""}</span></dd></div><div><dt>${words.many}</dt><dd><span><b>${count(g.steps)}</b>${g.failed > 0 ? `, ${count(g.failed)} failed` : ""}</span></dd></div><div class="tone-running"><dt>Running now</dt><dd>${running}</dd></div></dl></div>${rare.length ? facts(rare) : null}${phaseBody(g, operator, { running: !g.ended && stale === null })}<h3 class="run-sub">${words.recent}</h3>${recent.length ? html`<ul class="rows">${recent.map(stepRow)}</ul>` : html`<p class="note">${words.none}</p>`}<p class="run-at">Updated ${timeHtml(g.updatedAt)}</p>`;
 }
 
 /**
@@ -682,7 +682,7 @@ function chatAnsweredLine(view, given, which) {
   if (view?.role !== "operator") return null;
   if (given === null || typeof given !== "object" || typeof given.by !== "string" || !Number.isFinite(given.at)) return null;
   if (!chatAnsweredNow(given, which === "question" ? { question: view.data?.question?.question ?? null } : { chat: view.data?.chat ?? null })) return null;
-  return html`<p class="note">Answered by <b>${given.by}</b> ${CHAT_ANSWERED_WORDS}, ${timeHtml(given.at)}: the fleet chat drafted it, and ${given.by} confirmed it on its card.</p>`;
+  return html`<p class="note">Answered by <b>${given.by}</b> ${CHAT_ANSWERED_WORDS}, ${clockHtml(given.at)}: the fleet chat drafted it, and ${given.by} confirmed it on its card.</p>`;
 }
 
 /** The Chat panel's line for a run that cannot chat because another job holds it: a link to that job, or null. */
@@ -848,7 +848,7 @@ export function runQuestion(view) {
   if (!asked || typeof asked !== "object" || !/^[a-f0-9]{64}$/.test(asked.id ?? "")) {
     // An agent's copy of a record names no question, and its copy of a To do says where that stands and no more (`agentTodo`).
     const stood = isTodo(q) ? (Object.hasOwn(TODO_STATE_WORDS, q.state) ? TODO_STATE_WORDS[q.state](q.answer?.outcome) : QUESTION_STATE_WORDS[q.state]) : undefined;
-    return stood === undefined ? html`` : titled("Question", html`<p><b>${q.cueWords}</b>: ${stood}.</p>${[todoStandsText(q, view.now), returnedText(q)].filter((s) => s !== null).map((s) => html`<p class="card__sub">${s}</p>`)}`);
+    return stood === undefined ? html`` : titled("Question", html`<p><b>${q.cueWords}</b>: ${stood}.</p>${[todoStandsText(q, view.now), returnedHtml(q, view.now)].filter((s) => s !== null).map((s) => html`<p class="card__sub">${s}</p>`)}`);
   }
   // The state THIS run reads (`questionStateForRun`): asked again by a later run, its ask is no longer the one waiting.
   const read = got?.unreachable ? "unreachable" : got?.newer ? "newer" : q === null ? "unknown" : questionStateForRun(q, asked);
@@ -869,11 +869,11 @@ export function runQuestion(view) {
   // operator's view only, as the question's copy is. A viewer reads the cue's words above and nothing of the choices.
   const choices = view.role === "operator" && Array.isArray(q?.choices) && q.choices.length > 0 ? html`<p class="card__sub">The choices it offered (an operator's view only):</p><ul class="plain">${q.choices.map((c) => html`<li><span class="mono">${c.key}</span> ${c.label}${q.answer?.choice === c.key ? html`, <b>chosen</b>` : null}</li>`)}</ul>` : null;
   // Issue #1470: what was asked and what a person reported of it, an operator's: the reference and the note are in no other place.
-  const told = view.role === "operator" && todo && q?.todoWords ? todoReportedHtml(q.todoWords) : null;
+  const told = view.role === "operator" && todo && q?.todoWords ? todoReportedHtml(q.todoWords, view.now) : null;
   // Answered and not yet claimed: Withdraw stops the new run its answer queued, as a cancel of that run does (issue #1436).
   // One whose new run's job is gone (issue #1357) is withdrawn too: nothing else ends it.
   const stop = (state === "answered" || state === "lost") && canAct(view) && typeof q?.id === "string" && Number.isSafeInteger(q?.generation) ? html`<p class="card__sub">${state === "lost" ? QUESTION_LOST_STOP : QUESTION_ANSWERED_STOP}</p>${ui.questionWithdrawForm({ questionId: q.id, generation: q.generation })}` : null;
-  const returned = state === "open" ? returnedText(q) : null;
+  const returned = state === "open" ? returnedHtml(q, view.now) : null;
   return titled("Question", html`${stateLine}${chatAnsweredLine(view, view.data?.chatAnswered?.question, "question")}${returned === null ? null : html`<p class="card__sub">${returned}</p>`}${asks}${role}${where}${text}${choices}${told}${stop}`);
 }
 
@@ -990,7 +990,7 @@ export function runWorkspace(view) {
   }
   // Who is in it comes first, and what opening it would do depends on who is reading: a watcher never joins, they only see.
   const driver = state.shell ? view.data?.browserGateways?.drivers?.find((s) => s.host === state.shell.host && s.id === state.shell.id && s.containerId === state.shell.containerId && s.nonce === state.shell.nonce) : null;
-  const since = Number.isFinite(state.shell?.since) ? html`, since ${timeHtml(state.shell.since)}` : null;
+  const since = Number.isFinite(state.shell?.since) ? html`, since ${clockHtml(state.shell.since)}` : null;
   const opener = html`<b>${state.shell?.by ?? "The native terminal operator"}</b> opened the shell${since}.`;
   const shared = driver?.watching && driver.by !== view.name;
   const line = !state.shell ? html`<b>${state.title}</b> ${state.text}`
@@ -1004,7 +1004,7 @@ export function runWorkspace(view) {
   const canFork = points?.ok && points.entries?.some((entry) => entry.positions?.length);
   const found = r && !view.readOnly && !["nothing", "running"].includes(state.kind) ? html`<p class="ws-found"><b>Found something?</b><a class="link" href="${hrefOf("triggers")}">Add it to a trigger’s instructions</a>${canFork ? html`<a class="link" href="#run-fork">Fork it with a message</a>` : html`<span>Fork unavailable: ${(r.forkSource?.saved === false ? forkRefusalWords(forkArchiveFact(r.forkSource).reason) : forkRefusalWords(points?.refusal)) ?? "no exact retained point is available"}.</span>`}</p>` : null;
   // A gone workspace has no "kept until", and "not verified" would contradict the row beneath it.
-  const sub = !state.host ? null : state.kind === "prepare" ? html`on ${state.host}` : state.until && Number.isFinite(state.until) ? html`kept on ${state.host} until ${timeHtml(state.until)}` : html`on ${state.host}, retention not verified`;
+  const sub = !state.host ? null : state.kind === "prepare" ? html`on ${state.host}` : state.until && Number.isFinite(state.until) ? html`kept on ${state.host} until ${exactTimeHtml(state.until)}` : html`on ${state.host}, retention not verified`;
   return ui.card({ title: "Workspace", sub, body: html`<div class="ws-row"><p class="ws-row__t"><span class="dot ${state.kind === "open" ? "tone-running" : "tone-idle"}"></span><span>${line}</span></p><div class="ws-row__a">${actions}</div></div>${below}${shellsNote(view.data)}${more}${found}` });
 }
 
@@ -1061,9 +1061,9 @@ function egressProxyText(r) {
   const back = e.reattached > 0 ? `Put back on this job's network, or granted again, ${times}.` : null;
   const stayed = { blocked: "the detach gate refused to take it off", failed: "its disconnect failed" };
   const lost = !e.lost ? null : e.lost.detach
-    ? html`At ${timeHtml(msOf(e.lost.at))} its grant on this job's network did not hold: ${EGRESS_PROXY_LOST_TEXT[e.lost.why]}, and the proxy stayed on the network (${stayed[e.lost.detach]}), ${e.lost.why === "stale-grant-unremovable" ? "so the job may have reached what that grant names" : "so the job kept the allowlist's reach without its private endpoints"}.`
-    : html`Left this job's network at ${timeHtml(msOf(e.lost.at))} and could not be put back: ${EGRESS_PROXY_LOST_TEXT[e.lost.why]}. The run's network errors from then on are not the agent's own.`;
-  const unread = e.unread ? html`The egress check could not read the proxy from ${timeHtml(msOf(e.unread.at))} (removed, or not answering), so it could not confirm or restore this job's network; network errors from then on may be the proxy's.` : null;
+    ? html`At ${clockHtml(msOf(e.lost.at))} its grant on this job's network did not hold: ${EGRESS_PROXY_LOST_TEXT[e.lost.why]}, and the proxy stayed on the network (${stayed[e.lost.detach]}), ${e.lost.why === "stale-grant-unremovable" ? "so the job may have reached what that grant names" : "so the job kept the allowlist's reach without its private endpoints"}.`
+    : html`Left this job's network at ${clockHtml(msOf(e.lost.at))} and could not be put back: ${EGRESS_PROXY_LOST_TEXT[e.lost.why]}. The run's network errors from then on are not the agent's own.`;
+  const unread = e.unread ? html`The egress check could not read the proxy from ${clockHtml(msOf(e.unread.at))} (removed, or not answering), so it could not confirm or restore this job's network; network errors from then on may be the proxy's.` : null;
   const parts = [back, lost, unread].filter((part) => part !== null);
   return html`${parts.map((part, i) => html`${i > 0 ? " " : ""}${part}`)}`;
 }
@@ -1176,18 +1176,19 @@ const recordSummary = withRun("Run", (r, view, source) => {
     ["Agent refusals", modelRolesTelemetryOf(r.modelRoles)?.refusals.length || null],
     ["Model choice", modelChoiceSentence(r)],
     ["Provider failure", providerFailureSentence(r.providerFailure)],
-    ["Provider reset", providerFailureOf(r.providerFailure)?.resetAt !== undefined ? timeHtml(r.providerFailure.resetAt) : null],
+    ["Provider reset", providerFailureOf(r.providerFailure)?.resetAt !== undefined ? exactTimeHtml(r.providerFailure.resetAt) : null],
     ["Turns", `${cell(r.turns)}${Number.isSafeInteger(r.maxTurns) ? ` of ${r.maxTurns}` : ""}`],
     // Not for a run with no turn limit (issue #1456): a job image from before it watched the number that stands for none.
     ["Turn warning", isNoLimit(r.maxTurns) ? null : limitWarningText(r.tokens?.turnsWarned, "turn limit")],
     ["Trigger", r.triggerIndex !== null && r.triggerIndex !== undefined ? html`<a href="${hrefOf("config")}">row ${r.triggerIndex + 1}</a> (${cell(r.triggerType)})${triggerMatchWords(view)}` : "-"],
     ["MCP", triggerServersRow(view, r)],
     ["Replica", Number.isInteger(r.replica) ? html`${r.replica} of ${cell(r.replicas)}${view.data?.siblings?.length ? html` · ${view.data.siblings.map((s) => html`${runLink(s.jobId)} ${ui.outcomeBadge(s.outcome, recordReason(s))} `)}` : null}` : null],
-    ["Queued", Number.isFinite(msOf(r.queuedAt)) ? timeHtml(msOf(r.queuedAt)) : null],
+    // The clock and not an age (issue #1325): three ages of one run all read "4h ago", and a phone has no hover to tell them apart.
+    ["Queued", Number.isFinite(msOf(r.queuedAt)) ? clockHtml(msOf(r.queuedAt), view.now) : null],
     ["Wait for a slot", Number.isFinite(msOf(r.queuedAt)) && Number.isFinite(started) ? ageText(started - msOf(r.queuedAt)) : null],
     ["Stalled re-pick", r.stalledRepick ? "This job was re-picked after its worker stopped reporting." : null],
-    ["Started", timeHtml(started)],
-    ["Ended", timeHtml(ended)],
+    ["Started", clockHtml(started, view.now)],
+    ["Ended", clockHtml(ended, view.now)],
     ["Took", Number.isFinite(started) && Number.isFinite(ended) ? ageText(ended - started) : "-"],
     ["Read from", source === "host" ? "the worker holding this run" : source === "mirror" ? "the fleet's run mirror" : "this host's run history"],
   ])}`;
@@ -1430,13 +1431,13 @@ const councilLink = (r) => (councilHrefOf(r) === null ? null : html`<a class="li
 
 export function runSummary(view) {
   if (recordOf(view)) {
-    if (fromNewerRelease(recordOf(view))) return newerSummary(recordOf(view), view.data?.run?.source);
+    if (fromNewerRelease(recordOf(view))) return newerSummary(recordOf(view), view.data?.run?.source, view.now);
     if (refusedBeforeStart(recordOf(view))) return titled("Run", facts([["Job", recordOf(view).jobId], ["Target", targetLink(recordOf(view), view.env)], ["Project", recordOf(view).project], ["Council", councilLink(recordOf(view))], ["Host", recordOf(view).host], [VENUE_LABEL, recordOf(view).backend]]));
     return recordSummary(view);
   }
   const a = view.data?.activeRun;
   if (!a) return html``;
-  return titled("Run", facts([["Target", targetLink(a, view.env)], ["Project", a.project], ["Flow", a.flow], ["Host", a.host], [VENUE_LABEL, a.backend], ["Provider and model", [a.provider, a.model].filter(Boolean).join(" / ")], ["Queue", a.queue], ["Queued", timeHtml(msOf(a.queuedAt))], ["Started", timeHtml(msOf(a.startedAt))]]));
+  return titled("Run", facts([["Target", targetLink(a, view.env)], ["Project", a.project], ["Flow", a.flow], ["Host", a.host], [VENUE_LABEL, a.backend], ["Provider and model", [a.provider, a.model].filter(Boolean).join(" / ")], ["Queue", a.queue], ["Queued", clockHtml(msOf(a.queuedAt), view.now)], ["Started", clockHtml(msOf(a.startedAt), view.now)]]));
 }
 
 /** Where a used skill came from, as the Used line says it. */
@@ -1520,7 +1521,7 @@ function failedCallsKept(view) {
   if (log?.unreachable) return html`<p class="muted">Its failed tool calls could not be read.</p>`;
   if (!Array.isArray(log?.calls) || log.calls.length === 0) return null;
   const more = log.failed > log.calls.length ? ` of ${log.failed}` : "";
-  return html`<p><b>Failed tool calls.</b> Kept with the run after its transcript: the last ${log.calls.length}${more}.</p><ol class="tx run-failed-calls">${log.calls.map((c) => html`<li class="tx__e tx__e--error"><span class="tx__k">${ui.icon("failed", { size: "sm" })}tool call <span class="code">${c.tool}</span></span><div class="tx__b">${c.line ? html`<p class="tx__line">${c.line}</p>` : null}${c.error ? html`<pre>${preText(c.error)}</pre>` : html`<p class="muted">Its error was not kept.</p>`}</div>${Number.isSafeInteger(c.at) ? html`<span class="tx__t">${timeHtml(c.at)}</span>` : null}</li>`)}</ol>`;
+  return html`<p><b>Failed tool calls.</b> Kept with the run after its transcript: the last ${log.calls.length}${more}.</p><ol class="tx run-failed-calls">${log.calls.map((c) => html`<li class="tx__e tx__e--error"><span class="tx__k">${ui.icon("failed", { size: "sm" })}tool call <span class="code">${c.tool}</span></span><div class="tx__b">${c.line ? html`<p class="tx__line">${c.line}</p>` : null}${c.error ? html`<pre>${preText(c.error)}</pre>` : html`<p class="muted">Its error was not kept.</p>`}</div>${Number.isSafeInteger(c.at) ? html`<span class="tx__t">${exactTimeHtml(c.at)}</span>` : null}</li>`)}</ol>`;
 }
 
 export function runTerminal(view) {
@@ -1548,7 +1549,7 @@ export function runSandbox(view) {
   const serves = servesOf(venue), custody = venueCustody(venue);
   const check = view.data?.sandboxCheck;
   const o = recordOpenshell(r);
-  const workspace = refusedBeforeStart(r) ? "No workspace was made: the run was refused before it started." : sandboxShellRefusal(venue) ? `Its workspace is ${sandboxShellRefusal(venue)}.` : check?.retained === true && Number.isFinite(check.until) ? html`Kept on ${r.host} until ${timeHtml(check.until)}. PI_SANDBOX_RETENTION_HOURS controls this window (24 hours by default; 0 keeps none).` : check?.retained === false ? check.why === "past-window" ? "Past its retention window: the sandbox command needs --pin." : SANDBOX_KEPT_TEXT[check.why] ?? check.reason ?? "Its workspace cannot be reopened." : "Its host keeps a run's workspace for PI_SANDBOX_RETENTION_HOURS after the run (24 hours by default), unless retention is off there or the run's trigger keeps no sandbox. This console cannot read another host's workspaces; the CLI on that host decides.";
+  const workspace = refusedBeforeStart(r) ? "No workspace was made: the run was refused before it started." : sandboxShellRefusal(venue) ? `Its workspace is ${sandboxShellRefusal(venue)}.` : check?.retained === true && Number.isFinite(check.until) ? html`Kept on ${r.host} until ${exactTimeHtml(check.until)}. PI_SANDBOX_RETENTION_HOURS controls this window (24 hours by default; 0 keeps none).` : check?.retained === false ? check.why === "past-window" ? "Past its retention window: the sandbox command needs --pin." : SANDBOX_KEPT_TEXT[check.why] ?? check.reason ?? "Its workspace cannot be reopened." : "Its host keeps a run's workspace for PI_SANDBOX_RETENTION_HOURS after the run (24 hours by default), unless retention is off there or the run's trigger keeps no sandbox. This console cannot read another host's workspaces; the CLI on that host decides.";
   const siblings = Array.isArray(view.data?.siblings) ? view.data.siblings : [];
   return titled(`Sandbox: ${venue}${r.host ? ` on ${r.host}` : ""}`, html`${r.backend ? null : html`<p>A local run from before venues were recorded.</p>`}${factsOne([...(serves ? SERVES.map((key) => [key === "liveTranscript" ? "Live transcript" : key === "sandboxShell" ? "Sandbox shell" : capitalised(key), SERVES_TEXT[key]?.[serves[key]]]) : [[VENUE_LABEL, "This console does not know this venue yet."]]), [VENUE_LABEL, BACKENDS[venue]?.describe ?? "This console does not know this venue yet."], ["Who holds the credentials", custody ? CUSTODY_TEXT[custody] : "unknown"], ["Sandbox policy", o ? openshellCountsText(o) : null], ["Rule hosts", o ? o.ruleHostCount === 0 ? openshellHostsText(o) : html`${o.ruleHostCount} rule hosts: ${o.ruleHosts.map((name) => ui.chip(name))}${o.ruleHostCount > o.ruleHosts.length ? ` and ${o.ruleHostCount - o.ruleHosts.length} more` : ""}` : null], ["Private endpoints", (() => { const p = recordPrivateEndpoints(r); return p ? privateEndpointsText(p) : null; })()], ["Workspace", workspace], ["Replica", Number.isInteger(r.replica) ? `replica ${r.replica} of ${r.replicas}: each replica is its own sandbox, racing the others on the same event` : null]])}${siblings.length ? html`<p>Sibling replicas: ${siblings.map((s) => html`${runLink(s.jobId)} ${ui.outcomeBadge(s.outcome, recordReason(s))} `)}</p>` : null}`);
 }
@@ -1614,7 +1615,7 @@ export function runRecovery(view) {
   const recovered = rec?.recovered ?? [...(view.data?.recoveryRuns ?? [])].reverse().map((record) => recordRecovery(record)?.recovered).find(Boolean);
   const earlier = recordedEarlier(r.earlier) ?? [];
   const queuedAt = msOf(view.data?.recoveryLive?.queuedAt), startedAt = msOf(view.data?.recoveryLive?.startedAt);
-  return titled(`Recovery${Number.isInteger(r.triggerIndex) ? `: run.recover is armed on ${view.data?.trigger?.name ?? `trigger row ${r.triggerIndex + 1}`}` : ""}`, html`${continuation || rec?.checkpoints ? recoveryTrack(r, continuation, view) : null}${facts(recoveryRows(r))}${!rec && !continuation ? html`<p>None needed: this run finished on its first attempt.</p>` : null}${continuation ? html`<p>${ui.badge(view.data.chat.activeJobId === continuation ? "running" : "idle", view.data.chat.activeJobId === continuation ? "Recovery running" : "Recovery queued")} ${runLink(continuation)}.</p>` : null}${recovered ? facts([["Restored from", `${recovered.from} checkpoint ${recovered.checkpointSeq ?? "(sequence not recorded)"}`], ["Recovery", `${recovered.n} of at most ${RECOVERY_CAP}`], ["Calls replayed", recovered.replayed], ["Calls interrupted (may or may not have happened)", recovered.interrupted], ["Calls not started", recovered.notStarted]]) : null}${recovered?.checkpointSeq ? html`<p>The agent was told it restarts from checkpoint ${recovered.checkpointSeq}. Its workspace was restored, with .pi/, .agents/ and the root context files reset to the base commit. It checks before repeating anything with outside effects.</p>` : null}${Number.isFinite(queuedAt) ? html`<p>Wait for a slot: ${ageText((Number.isFinite(startedAt) ? startedAt : view.now) - queuedAt)} on ${view.data.recoveryLive.host ?? r.host}.</p>` : null}${earlier.map((a) => html`<p>Retried: an earlier attempt ran on ${a.host}, ${timeHtml(msOf(a.startedAt))} to ${timeHtml(msOf(a.endedAt))}.</p>`)}${r.stalledRepick ? html`<p>Re-picked: its worker stopped answering and this pickup ran it again.</p>` : null}${view.role === "operator" ? html`<div data-recovery-tools></div>` : null}<p class="card__sub">Recovery queued waits for the checkpoint's host: ${RECOVERY_TTL_MS / 3_600_000} hours, longer while that host is alive, at most ${RECOVERY_MAX_WAIT_MS / 86_400_000} days.</p>`);
+  return titled(`Recovery${Number.isInteger(r.triggerIndex) ? `: run.recover is armed on ${view.data?.trigger?.name ?? `trigger row ${r.triggerIndex + 1}`}` : ""}`, html`${continuation || rec?.checkpoints ? recoveryTrack(r, continuation, view) : null}${facts(recoveryRows(r))}${!rec && !continuation ? html`<p>None needed: this run finished on its first attempt.</p>` : null}${continuation ? html`<p>${ui.badge(view.data.chat.activeJobId === continuation ? "running" : "idle", view.data.chat.activeJobId === continuation ? "Recovery running" : "Recovery queued")} ${runLink(continuation)}.</p>` : null}${recovered ? facts([["Restored from", `${recovered.from} checkpoint ${recovered.checkpointSeq ?? "(sequence not recorded)"}`], ["Recovery", `${recovered.n} of at most ${RECOVERY_CAP}`], ["Calls replayed", recovered.replayed], ["Calls interrupted (may or may not have happened)", recovered.interrupted], ["Calls not started", recovered.notStarted]]) : null}${recovered?.checkpointSeq ? html`<p>The agent was told it restarts from checkpoint ${recovered.checkpointSeq}. Its workspace was restored, with .pi/, .agents/ and the root context files reset to the base commit. It checks before repeating anything with outside effects.</p>` : null}${Number.isFinite(queuedAt) ? html`<p>Wait for a slot: ${ageText((Number.isFinite(startedAt) ? startedAt : view.now) - queuedAt)} on ${view.data.recoveryLive.host ?? r.host}.</p>` : null}${earlier.map((a) => html`<p>Retried: an earlier attempt ran on ${a.host}, ${exactTimeHtml(msOf(a.startedAt))} to ${exactTimeHtml(msOf(a.endedAt))}.</p>`)}${r.stalledRepick ? html`<p>Re-picked: its worker stopped answering and this pickup ran it again.</p>` : null}${view.role === "operator" ? html`<div data-recovery-tools></div>` : null}<p class="card__sub">Recovery queued waits for the checkpoint's host: ${RECOVERY_TTL_MS / 3_600_000} hours, longer while that host is alive, at most ${RECOVERY_MAX_WAIT_MS / 86_400_000} days.</p>`);
 }
 
 /**
@@ -1680,7 +1681,7 @@ export function runWhy(view) {
   const floor = host?.backends?.floor;
   const properties = floor && typeof floor === "object" ? Object.entries(floor) : [];
   const said = token ? explainReason(token, { why: r.why }) : null;
-  return titled("Why it was refused", html`${facts([["Rule", said?.known ? ui.withCode(said.sentence) : "No explanation is recorded for this rule yet."], ["Venue floor (PI_BACKEND_FLOOR)", properties.length ? properties.map(([name, want]) => html`<span>${PROPERTY_LABEL[name] ?? name}: ${want}; ${r.backend ?? UNATTRIBUTED_BACKEND} declares ${DECLARATION_TEXT[declarationOf(r.backend ?? UNATTRIBUTED_BACKEND, name)?.word] ?? "unknown"}. </span>`) : floorGap ?? "This host has not published a floor."], ["Same reason in the last 24 hours", Number.isFinite(n) ? html`${least}${n > 0 ? html`<a href="/runs?reason=${encodeURIComponent(token)}">${count(n)}</a>` : count(n)}${window.partial === true ? REFUSED_WORDS.partWindow : null}` : REFUSED_WORDS.unread], ["Newest doctor result", doctorGap === null ? `${doctorCountsText(doctor)}, ${ageText(doctor.ageMs)} ago` : doctorGap]])}${said?.known && docsHref(said.anchor) ? ui.outLink({ href: docsHref(said.anchor), label: "Read the rule in the reasons docs" }) : null}${view.role === "operator" ? hostOperation(view, { action: "host-doctor", host: r.host ?? null, label: `Run doctor on ${r.host ?? "its host"}`, icon: "rerun", argv: ["pi-dispatch", "doctor"], cls: "card__sub" }) : html`<p>Ask an operator to run the host's doctor checks.</p>`}`);
+  return titled("Why it was refused", html`${facts([["Rule", said?.known ? ui.withCode(said.sentence) : "No explanation is recorded for this rule yet."], ["Venue floor (PI_BACKEND_FLOOR)", properties.length ? properties.map(([name, want]) => html`<span>${PROPERTY_LABEL[name] ?? name}: ${want}; ${r.backend ?? UNATTRIBUTED_BACKEND} declares ${DECLARATION_TEXT[declarationOf(r.backend ?? UNATTRIBUTED_BACKEND, name)?.word] ?? "unknown"}. </span>`) : floorGap ?? "This host has not published a floor."], ["Same reason in the last 24 hours", Number.isFinite(n) ? html`${least}${n > 0 ? html`<a href="/runs?reason=${encodeURIComponent(token)}">${count(n)}</a>` : count(n)}${window.partial === true ? REFUSED_WORDS.partWindow : null}` : REFUSED_WORDS.unread], ["Newest doctor result", doctorGap === null ? html`${doctorCountsText(doctor)}, ${timeHtml(doctor.at, view.now)}` : doctorGap]])}${said?.known && docsHref(said.anchor) ? ui.outLink({ href: docsHref(said.anchor), label: "Read the rule in the reasons docs" }) : null}${view.role === "operator" ? hostOperation(view, { action: "host-doctor", host: r.host ?? null, label: `Run doctor on ${r.host ?? "its host"}`, icon: "rerun", argv: ["pi-dispatch", "doctor"], cls: "card__sub" }) : html`<p>Ask an operator to run the host's doctor checks.</p>`}`);
 }
 
 export function runHost(view) {
@@ -1763,11 +1764,10 @@ export function runWork(view) {
 /**
  * What This work says of a task's record: its facts, every run on it, and when it was last looked at. The run page's card
  * and the task's own page (issue #1357) draw the same; `heading` stands over the runs where the caller gives one, `now`
- * makes its times relative, and `asked` says that a task with no pull request yet is one whose run asked first.
+ * is the page's clock, and `asked` says that a task with no pull request yet is one whose run asked first.
  */
 export function workBody(r, view, { runId = null, heading = null, now = null, asked = false } = {}) {
-  // On a task's own page times are as old as they are (the WorkTask card), the instant on hover; the run page says the instant.
-  const when = (ms) => (Number.isFinite(now) && Number.isSafeInteger(ms) && now >= ms ? html`<time datetime="${new Date(ms).toISOString()}" title="${utcText(ms)}" data-ago>${ageText(now - ms)} ago</time>` : timeHtml(ms));
+  const when = (ms) => timeHtml(ms, now);
   const item = typeof r.item === "string" ? /^([a-z]+):(.+)([#!])([0-9]+)$/.exec(r.item) : null;
   const sep = item !== null && (item[1] === "gitlab" || item[1] === "azure") ? "!" : "#";
   // A record on a pull request is its own pull request, also before the first look says where it stands.
@@ -1879,7 +1879,7 @@ function artifactsBody(r, a, view = null) {
   });
   const where = host === null ? "" : html` on ${host}`;
   const request = ownMore > 0 && a.requestUnread === true ? html`<p class="note">${count(ownMore)} ${ownMore === 1 ? "file is" : "files are"} for an operator only: this run's request could not be read, so which of them it shows is not known.</p>` : ownMore > 0 ? html`<p class="note">${count(ownMore)}${rows.length > 0 ? " more" : ""} ${ownMore === 1 ? "file is" : "files are"} part of this run's request, which only an operator sees.</p>` : null;
-  return html`${rows.length > 0 || request === null ? ui.tbl({ label: "Files this run kept", heads: ["File", "Size", "Kind"], rows, stack: true }) : null}${request}${droppedLines(a.dropped)}${a.keepUntil ? html`<p class="note">Kept${where} until ${timeHtml(msOf(a.keepUntil))}.</p>` : html`<p class="note">Kept${where} until ${host === null ? "this host" : host}'s retention removes them.</p>`}`;
+  return html`${rows.length > 0 || request === null ? ui.tbl({ label: "Files this run kept", heads: ["File", "Size", "Kind"], rows, stack: true }) : null}${request}${droppedLines(a.dropped)}${a.keepUntil ? html`<p class="note">Kept${where} until ${exactTimeHtml(msOf(a.keepUntil))}.</p>` : html`<p class="note">Kept${where} until ${host === null ? "this host" : host}'s retention removes them.</p>`}`;
 }
 
 /** Only exact retained points are selectable; ids carry no transcript text into the page. */

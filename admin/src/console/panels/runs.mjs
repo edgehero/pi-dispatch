@@ -33,7 +33,7 @@ import { RUN_FILTER_FIELDS, localEventFilterValue, runVenueOf, triggerIdentityOf
 import { OUTCOME_KEYS, OUTCOME_KEY_WORDS, VENUE_LABEL, rowNumber } from "../../words.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
-import { RUN_ID_RE, capMicrosOf, costText, count, mirrorUnread as mirrorWordUnread, moneyHtml, msOf, outcomeCell, runCost, utcText, ownTaskLink } from "./common.mjs";
+import { RUN_ID_RE, capMicrosOf, costText, count, mirrorUnread as mirrorWordUnread, moneyHtml, msOf, outcomeCell, runCost, ownTaskLink, timeHtml } from "./common.mjs";
 import { mirrorStateOf } from "../../mirror-words.mjs";
 
 // ---- the sentences ---------------------------------------------------------------------------------------------------
@@ -334,19 +334,10 @@ function dayLabel(ms) {
 }
 
 /**
- * When a run ended, as its Ended cell says it under its day's row (the RunsScreen card's "15:30"): the UTC time alone
- * ("15:30 UTC"), since the row above names the UTC day, in a `<time>` whose `datetime` is the whole instant, which the
- * browser script shows in the reader's own time with the UTC text in `title` (`panels/common.mjs` `timeHtml`'s rule).
- * The day is the row's: every run is drawn under the group row of the day it ended (`dayLabel`), and one with no instant
- * to draw ("unknown") under the undated group's. `data-day` tells the script the row names this time's day, so it keeps
- * the time alone where the reader's day is that UTC day and gives it the reader's date where it is not (any `<time>`
- * without the mark it gives the reader's date always).
+ * When a run ended, as its Ended cell says it (the WorkRuns card's "14m ago"): the console's one rule for a time (`when.mjs`),
+ * an age for the last 7 days and the date and time before them, so a row reads the same under its day's row and without it.
  */
-export function endedHtml(ms) {
-  const text = utcText(ms);
-  if (text === "unknown") return text;
-  return html`<time datetime="${new Date(ms).toISOString()}" data-day>${text.slice("YYYY-MM-DD ".length)}</time>`;
-}
+export const endedHtml = (ms, now) => timeHtml(ms, now);
 
 /**
  * A run's own value (its host, flow or model) as its cell holds it: a box (`val`) that keeps it on one line up to
@@ -378,9 +369,9 @@ export const RUNS_TABLE_HEADS = Object.freeze([
 ]);
 
 /** One run as a row of cells, in `RUNS_TABLE_HEADS`' order. */
-function runCells(r, env, subscriptions) {
+function runCells(r, env, subscriptions, now) {
   return [
-    { when: true, html: endedHtml(atOf(r)) },
+    { when: true, html: endedHtml(atOf(r), now) },
     jobCell(r?.jobId),
     targetCell(r, env),
     valueCell(r?.flow),
@@ -447,7 +438,7 @@ export function runsTableModel(view) {
     const label = dayLabel(atOf(r));
     if (label !== day) rows.push({ group: label });
     day = label;
-    rows.push({ cells: runCells(r, view.env, subs) });
+    rows.push({ cells: runCells(r, view.env, subs, view.now) });
   }
   const next = Number.isSafeInteger(page.next) && page.next >= 0 ? page.next : null;
   return {

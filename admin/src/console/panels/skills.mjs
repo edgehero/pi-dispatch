@@ -17,7 +17,7 @@ import { chosenSkill } from "../../skills-view.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
-import { NEXT_REFRESH_TEXT, REGISTRY_PART_TEXT, RELOAD_TEXT, ageText, plural, registryPartText, snapshotMissingText } from "./common.mjs";
+import { NEXT_REFRESH_TEXT, REGISTRY_PART_TEXT, RELOAD_TEXT, plural, registryPartText, snapshotMissingText, timeHtml } from "./common.mjs";
 import { fileTrouble } from "./config.mjs";
 import { preText } from "../transcript.mjs";
 import { projectSlot } from "./overview.mjs";
@@ -76,12 +76,6 @@ const card = ({ title, sub = null, body }) => html`<div class="wf-card"><div cla
 const line = (text) => html`<p class="wf-sys__l">${text}</p>`;
 const FIX_MARK = html`<span class="mk mk--fix" role="img" aria-label="Needs a fix" title="Needs a fix">${ui.icon("attention", { size: "sm" })}</span>`;
 const list = (words) => (words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`);
-/** "12m ago", "3 days ago": how long since, as the card says a time that moves. */
-function sinceText(ms) {
-  if (!Number.isFinite(ms) || ms < 60_000) return "just now";
-  if (ms < 86_400_000) return ms < 3_600_000 ? `${ageText(ms)} ago` : `${plural(Math.floor(ms / 3_600_000), "hour")} ago`;
-  return `${plural(Math.floor(ms / 86_400_000), "day")} ago`;
-}
 
 const viewOf = (view) => view?.data?.projectSkills ?? null;
 const projectOf = (view) => view?.query?.id ?? "";
@@ -203,7 +197,7 @@ function notes(view, v, { members = false, again = NEXT_REFRESH_TEXT } = {}) {
     else if (p.state === "absent") add(`${name} is not listed: this console's machine holds no git folder there.`);
     if (p.lastTry) {
       const last = WHY[p.lastTry.why];
-      add(`${name}: the last try, ${sinceText(now - Date.parse(p.lastTry.at))}, brought nothing: ${last.said(forge)}${last.todo ? ` ${last.todo(forge)}` : ""} What is ${p.state === "over" ? "said" : "listed"} was read ${sinceText(now - Date.parse(p.at))}.`, last.todo !== undefined);
+      add(html`${name}: the last try, ${timeHtml(Date.parse(p.lastTry.at), now)}, brought nothing: ${last.said(forge)}${last.todo ? ` ${last.todo(forge)}` : ""} What is ${p.state === "over" ? "said" : "listed"} was read ${timeHtml(Date.parse(p.at), now)}.`, last.todo !== undefined);
     }
     if (p.list?.unknown === "busy") add(`${name}: ${SKILLS_WORDS.busy}`);
     else if (p.list?.unknown) add(`${name} may hold more than is listed: ${MAY_HOLD_MORE[p.list.unknown] ?? "a part of it did not open"}.`);
@@ -234,7 +228,7 @@ export function skillsList(view) {
   const chosen = chosenSkill(v, view.query);
   const read = v.places.filter((p) => p.state === "read");
   const oldest = Math.min(...read.map((p) => Date.parse(p.at ?? "")).filter(Number.isFinite));
-  const sub = read.length === 0 ? null : `${read.slice(0, 2).map(tipText).join(", ")}${read.length > 2 ? ` and ${read.length - 2} more` : ""}${Number.isFinite(oldest) ? ` · read ${sinceText(view.now - oldest)}` : ""}`;
+  const sub = read.length === 0 ? null : html`${read.slice(0, 2).map(tipText).join(", ")}${read.length > 2 ? ` and ${read.length - 2} more` : ""}${Number.isFinite(oldest) ? html` · read ${timeHtml(oldest, view.now)}` : ""}`;
   const rows = v.rows.map((row) => html`<tr${row === chosen ? html` class="sk-sel" aria-current="true"` : null}><td>${needsFix(row.skill) ? FIX_MARK : html`<span class="mk" aria-hidden="true"></span>`}</td><td><a class="sk-name" href="${rowHref(view, row, v.rows)}"><b class="wf-mono">${row.skill.name}</b></a></td><td>${stepsCell(row.skill)}</td><td>${row.calls.join(", ")}</td><td>${row.skill.state === "taken" ? "" : startersText(view, row)}</td><td>${placeText(row)}${row.behind.length > 0 ? `, after ${list(row.behind)}'s own` : ""}</td></tr>`);
   const heads = ["", "Skill", "Steps", "Calls", "Started by", "Where it lives"];
   const table = rows.length === 0 ? (v.whole ? line(SKILLS_WORDS.none) : null) : html`<div class="wt-wrap"><table class="wt"><thead><tr>${heads.map((h) => html`<th scope="col">${h}</th>`)}</tr></thead><tbody>${rows}</tbody></table></div>`;
@@ -342,7 +336,7 @@ export function skillOpened(view) {
   const operator = view.role === "operator";
   const href = fileLink(row, view);
   const made = Date.parse(place.committedAt ?? "");
-  const commit = place.kind === "folder" ? `${(place.commit ?? "").slice(0, 7)} at its HEAD` : `${(place.commit ?? "").slice(0, 7)}${place.branch ? ` on ${place.branch}` : ""}${operator && place.author ? `, by ${place.author}` : ""}${Number.isFinite(made) ? `, ${sinceText(view.now - made)}` : ""}`;
+  const commit = place.kind === "folder" ? `${(place.commit ?? "").slice(0, 7)} at its HEAD` : html`${(place.commit ?? "").slice(0, 7)}${place.branch ? ` on ${place.branch}` : ""}${operator && place.author ? `, by ${place.author}` : ""}${Number.isFinite(made) ? html`, ${timeHtml(made, view.now)}` : ""}`;
   const committed = place.kind === "repository" || place.kind === "folder";
   const starters = row.startedBy.slice(0, OPENED_STARTERS).map((s) => {
     const called = s.kind === "step" ? v.rows.find((r) => r.skill.name === s.skill) : null;

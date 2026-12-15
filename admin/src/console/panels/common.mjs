@@ -7,7 +7,7 @@
  * this module are shared between the screens' modules only; `../panels.mjs` does not re-export them.
  */
 import { CHAT_REFUSALS, parkedVerdictOf } from "@edgehero/pi-dispatch/chat-mode";
-import { DEFER_BUCKETS, DEFER_BUCKET_WORDS, DEFER_TIME_MAX_MS } from "@edgehero/pi-dispatch/defer-reasons";
+import { DEFER_BUCKETS, DEFER_BUCKET_WORDS } from "@edgehero/pi-dispatch/defer-reasons";
 import { automationName } from "@edgehero/pi-dispatch/automation-name";
 import { hostKey } from "@edgehero/pi-dispatch/host-registry";
 import { hostQueueName } from "@edgehero/pi-dispatch/queue";
@@ -63,27 +63,10 @@ export function durText(ms) {
   return ageText(ms);
 }
 
-/**
- * An instant as `YYYY-MM-DD HH:MM UTC` (never the reader's zone, so a page is the same bytes everywhere). Only from 0 to
- * the defer leaf's `DEFER_TIME_MAX_MS`, the year 9999's last instant: outside it the ISO string's year is not four
- * digits, and its first sixteen characters are a date that is not the instant's, so it is "unknown".
- */
-export function utcText(ms) {
-  if (!Number.isFinite(ms) || ms < 0 || ms > DEFER_TIME_MAX_MS) return "unknown";
-  return `${new Date(ms).toISOString().slice(0, 16).replace("T", " ")} UTC`;
-}
-
-/**
- * An instant as a `<time>` element (issue #710): `utcText`'s bytes as its text, so a page without the script reads UTC
- * exactly as before, and the instant in `datetime` (ISO 8601, UTC), which the browser script (`script.mjs`) rewrites to
- * the reader's local time, keeping the UTC text in `title`. The server never formats a zone it does not know: a page is
- * the same bytes for every reader, and only the reader's own browser knows the reader's zone. "unknown" stays plain text.
- */
-export function timeHtml(ms) {
-  const text = utcText(ms);
-  if (text === "unknown") return text;
-  return html`<time datetime="${new Date(ms).toISOString()}">${text}</time>`;
-}
+// The console's one rule for a time (issue #1325), in its own module since the browser script is served the same function;
+// given on here, where every panel takes its other words from.
+import { clockHtml, exactTimeHtml, utcText } from "../when.mjs";
+export { clockHtml, dayText, exactTimeHtml, timeHtml, utcText, waitHtml } from "../when.mjs";
 
 /** A record's ISO instant as millis, or NaN. */
 const msOf = (iso) => (typeof iso === "string" ? Date.parse(iso) : Number.NaN);
@@ -1217,7 +1200,7 @@ export function hostAskOf(view, host, op) {
 export function doctorAskedLine(view, host, resultAt) {
   const ask = hostAskOf(view, host, "doctor");
   if (!ask || (Number.isSafeInteger(resultAt) && resultAt >= ask.at)) return null;
-  return html`<p class="fl-doc__p" role="status">${ui.icon("hourglass", { size: "sm" })} Doctor was asked to run at ${timeHtml(ask.at)}; its result shows here when it publishes.</p>`;
+  return html`<p class="fl-doc__p" role="status">${ui.icon("hourglass", { size: "sm" })} Doctor was asked to run at ${exactTimeHtml(ask.at)}; its result shows here when it publishes.</p>`;
 }
 
 /**
@@ -1252,7 +1235,7 @@ export function upgradeButton(view, host, to, { cls = "fl-doc__p", label = null 
 export function upgradeAskedLine(view, host, row, cls = "fl-doc__p") {
   const ask = hostAskOf(view, host, "upgrade");
   if (!ask || typeof ask.to !== "string" || row?.version === ask.to) return null;
-  return html`<p class="${cls}" role="status">${ui.icon("hourglass", { size: "sm" })} An upgrade to ${ask.to} was asked at ${timeHtml(ask.at)}; the worker has not come back on it yet. Preview it again to see how it ended if it does not.</p>`;
+  return html`<p class="${cls}" role="status">${ui.icon("hourglass", { size: "sm" })} An upgrade to ${ask.to} was asked at ${exactTimeHtml(ask.at)}; the worker has not come back on it yet. Preview it again to see how it ended if it does not.</p>`;
 }
 
 /** The names of the `.env` keys a host's worker reads differently from its file now (`restartNeeded`), or []. */

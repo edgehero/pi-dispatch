@@ -9,7 +9,8 @@ import { automationName } from "@edgehero/pi-dispatch/automation-name";
 import { BACKUP_ENDING_REASONS, BACKUP_LIMITS, BACKUP_RUN_STATES } from "@edgehero/pi-dispatch/setup-contract";
 import { formatMicros } from "@edgehero/pi-dispatch/money";
 import { FORGE_LABELS } from "../words.mjs";
-import { ageText } from "./panels/common.mjs";
+import { html } from "./html.mjs";
+import { ageText, timeHtml } from "./panels/common.mjs";
 import { plural } from "./confirm-view.mjs";
 
 /** What each writer is, as a person reads it. */
@@ -88,18 +89,34 @@ const listText = (items) => (items.length <= 1 ? items.join("") : `${items.slice
 const jobsText = (jobs, more) => `${jobs.map((j) => `${j.id} (${ageText(j.ageSec * 1000)})`).join(", ")}${more > 0 ? ` and ${more} more` : ""}`;
 const dateText = (ms) => (Number.isFinite(ms) ? `${new Date(ms).toISOString().slice(0, 16).replace("T", " ")} UTC` : "an unknown time");
 
-/** How a host's last backup or restore is or ended, in a sentence: what, which backup, how, when, and for how long. */
-export function lastRunText(last, now) {
-  if (!last) return null;
+/**
+ * How a host's last backup or restore is or ended, in a sentence: what, which backup, how, when, and for how long. `{ before, at,
+ * after }`, the instant apart, since a page draws it as a time and a preview says it in words.
+ */
+function lastRunParts(last) {
   const what = last.op === "restore" ? `The last restore${last.backup ? `, of ${last.backup},` : ""}` : `The last backup${last.backup ? `, ${last.backup},` : ""}`;
   const how = STATE_WORDS[last.state] ?? "ended";
   // An interruption the command itself recorded started everything it had stopped again; one judged from outside did not say.
   const why = last.reason === "interrupted" && last.state !== "unknown" ? ": it was stopped (a signal or its deadline) and started everything it had stopped again" : last.reason ? `: ${BACKUP_ENDING_WORDS[last.reason] ?? "for a reason not known here"}` : "";
-  const when = Number.isFinite(last.endedAt) ? ` ${ageText(Math.max(0, now - last.endedAt))} ago` : Number.isFinite(last.at) ? `, asked ${ageText(Math.max(0, now - last.at))} ago` : "";
+  const ended = Number.isFinite(last.endedAt);
+  const at = ended ? last.endedAt : Number.isFinite(last.at) ? last.at : null;
   const stopped = Number.isSafeInteger(last.stoppedSec) ? ` The services were stopped for ${plural(last.stoppedSec, "second")}.` : "";
   const count = last.op === "backup" && last.state === "completed" && Number.isSafeInteger(last.entries) ? ` It holds ${plural(last.entries, "entry", "entries")}.` : "";
   const nothing = last.state === "refused" ? " Nothing changed." : "";
-  return `${what} ${how}${when}${why}.${nothing}${stopped}${count}`;
+  return { before: `${what} ${how}${at === null ? "" : ended ? " " : ", asked "}`, at, after: `${why}.${nothing}${stopped}${count}` };
+}
+
+/** The sentence in words, for a preview: it is read once, with the bar it stands in. */
+export function lastRunText(last, now) {
+  if (!last) return null;
+  const { before, at, after } = lastRunParts(last);
+  return `${before}${at === null ? "" : `${ageText(Math.max(0, now - at))} ago`}${after}`;
+}
+
+/** The sentence on the Backup card, its instant as every page says one (issue #1325). */
+export function lastRunHtml(last, now) {
+  const { before, at, after } = lastRunParts(last);
+  return html`${before}${at === null ? null : timeHtml(at, now)}${after}`;
 }
 
 /** What stops, and the console's own line where this console is one of them. */

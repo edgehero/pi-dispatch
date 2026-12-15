@@ -14,7 +14,7 @@ import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { foldHtml } from "../needs-you.mjs";
 import { ANSWERER_FILE_REFUSED, ANSWERER_VIEWER_UNREAD, ANSWERER_STANDING_REFUSED, ANSWERER_STANDING_UNREAD, ANSWER_RULE_PERSON_TEXT, RULE_PLACEHOLDER, keyFacts, standingAnswerEditor } from "./answerer.mjs";
-import { RUN_ID_RE, canAct, changesOffered, noChangeText, plural, utcText } from "./common.mjs";
+import { RUN_ID_RE, canAct, changesOffered, noChangeText, plural, timeHtml } from "./common.mjs";
 import { hrefTo } from "./overview.mjs";
 import { ptagOf } from "./tasks.mjs";
 
@@ -74,7 +74,7 @@ function sentHtml(rule, view) {
   if (!resultsRead(state)) return null;
   const day = new Date(new Date(view.now).toISOString().slice(0, 10)).getTime();
   const rows = (Array.isArray(state.rows) ? state.rows : []).filter((row) => row?.ruleId === rule.id && Number.isFinite(row.sentAt) && row.sentAt >= day);
-  return html`<h3 class="wf-h4">Sent from a draft today</h3>${rows.length === 0 ? html`<p class="wf-sys__l">${state.partial ? RULES_WORDS.nonePartial : RULES_WORDS.noneToday}</p>` : html`<ul class="wf-att">${rows.map((row) => html`<li>${RUN_ID_RE.test(row.runId ?? "") ? html`<a class="code" href="${hrefTo(view, "run", { id: row.runId })}">${row.runId}</a>` : html`<span class="code">${row.runId}</span>`}<span>sent by ${row.sentBy ?? "an operator"} ${row.disposition === "edited" ? "after an edit" : "as drafted"}</span><span class="muted">${utcText(row.sentAt).slice(11, 16)}</span></li>`)}</ul>`}`;
+  return html`<h3 class="wf-h4">Sent from a draft today</h3>${rows.length === 0 ? html`<p class="wf-sys__l">${state.partial ? RULES_WORDS.nonePartial : RULES_WORDS.noneToday}</p>` : html`<ul class="wf-att">${rows.map((row) => html`<li>${RUN_ID_RE.test(row.runId ?? "") ? html`<a class="code" href="${hrefTo(view, "run", { id: row.runId })}">${row.runId}</a>` : html`<span class="code">${row.runId}</span>`}<span>sent by ${row.sentBy ?? "an operator"} ${row.disposition === "edited" ? "after an edit" : "as drafted"}</span><span class="muted">${timeHtml(row.sentAt, view.now)}</span></li>`)}</ul>`}`;
 }
 
 /** The kinds of question it drafts, each with a person's one press to stop it; the address of one is Don't draft these'. */
