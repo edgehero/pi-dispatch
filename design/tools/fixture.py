@@ -149,24 +149,32 @@ PARKED_QUESTION = "Should the export rate limit apply per API key or per account
 # Residents (#1136): long-running services an operator reviewed, supervised by their worker outside the job slots.
 # The resident cards draw them, and so do the built cards residents touch (Overview's needs you, Fleet, Host detail and
 # Spend capacity). Both run on mini2, venue local, and share one exchange: triage writes actions that labeler reads, and
-# labeler writes receipts that triage reads. triage is the model side (a decision model and a chat model, under a day
-# hold it spent at 14:52); labeler is the writer (the operator's own GitHub App, renewed through the credential drop),
-# stopped in a crash loop at 15:21, so it reserves nothing on mini2 until a person resumes it. Times are UTC, today.
+# labeler writes receipts that triage reads. triage is the model side (a decision model and a chat model, with a $3.00 day
+# of which $0.84 is settled; ops restarted it at 14:52); labeler is the writer (the operator's own GitHub App, renewed
+# through the credential drop), and runs; the one in a crash loop is ops-desk, on mini1 (gen_work ALWAYS). Times are UTC,
+# today. WorkResident and WorkResidentEdit read every value here; Home's rows say the same numbers.
 RESIDENTS = {
     "triage": dict(
-        purpose="Sort new acme/api issues and finished fix jobs into the labels they need next, for labeler to apply.",
+        purpose="Sort new api and web issues into the labels they need next, for labeler to apply.",
         side="model", host="mini2", venue="local", project="api", worker="mini2",
         image="ghcr.io/acme/triage-resident@sha256:dfcff2d7a5e153f1f09731e9ba113ba28f67bac21cf0d6d284959303bb18c0c5",
         command="/triage-loop", folder="/srv/pi/state/triage", memory="1g", cpus="0.5",
         heartbeat=120, restart=(5, 10),
         models=[("openrouter/nace-ai/drex-max", "decisions"), ("openai/gpt-5", "chat")],
+        rates={"openrouter/nace-ai/drex-max": "$0.06", "openai/gpt-5": "$1.25"},   # per million input tokens, pi's catalog
         keys={"OPENROUTER_API_KEY": "op://ci/openrouter/key", "OPENAI_API_KEY": "op://ci/openai/key"},
-        day_hold="4.00", spent="4.00", hold_spent_at="14:52",
+        day_hold="3.00", spent="0.84", hold_spent_at=None, week="4.10",
         egress=["openrouter.ai", "api.openai.com"],
-        reads={"triggers": [3], "repos": ["github:acme/api", "github:acme/api-docs"]},
+        reads={"triggers": [], "repos": ["github:acme/api", "github:acme/api-docs", "github:acme/web"]},
         exchange=dict(partner="labeler", out="/srv/pi/exchange/actions", into="/srv/pi/exchange/receipts"),
         state="running", segment=42, since="14:52", uptime="47m", beat="18s", restarts_window=0, restarts_today=1,
-        lease=7, entry_digest="89ba6b85e1f0",
+        lease=7, entry_digest="89ba6b85e1f0", asks=1,
+        # its closed segments, newest first: number, started, lasted, why it ended and its code, what it settled, a note
+        segments=[(41, "today 00:00", "14h 52m", "Restart asked", "restart-asked", "$0.84", ""),
+                  (40, "8 Dec 18:48", "5h 12m", "The day ended", "segment-end", "$0.00", "it ran without its keys: the day was spent"),
+                  (39, "8 Dec 11:16", "7h 32m", "No verified exit line", "crashed", "$2.52", "at its reservation: its holder was gone"),
+                  (38, "8 Dec 00:00", "10h 2m", "Paused", "paused", "$0.48", ""),
+                  (37, "7 Dec 00:00", "24h", "The day ended", "segment-end", "$0.26", "")],
     ),
     "labeler": dict(
         purpose="Apply the labels triage asks for on acme/api, as the operator's own GitHub App.",
@@ -177,7 +185,8 @@ RESIDENTS = {
         forge=dict(profile="acme-labeler-app", host="github.com", renewed="14:21", expires="15:21", renewals=20),
         egress=["api.github.com"],
         exchange=dict(partner="triage", out="/srv/pi/exchange/receipts", into="/srv/pi/exchange/actions"),
-        state="crash-loop", segment=None, stopped_at="15:21", restarts_window=5, restarts_today=5,
+        state="running", segment=None, restarts_window=0, restarts_today=0,
+        stopped_at="15:21",   # the old layout's cards alone: they tell the day it stopped in a crash loop
         lease=3, entry_digest="f594012e7c3d",
     ),
 }

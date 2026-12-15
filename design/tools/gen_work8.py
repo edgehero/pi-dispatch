@@ -54,14 +54,16 @@ def merging_page():
     floor = wcard("The floor", props([("pi-dispatch&#39;s own", "lockfiles, CI workflows, .pi/, package manifests"), ("This deployment&#39;s", code("auth/**") + " " + code("infra/**") + " " + code("migrations/**") + " <small class='muted'>3 of 64</small>")]) +
                 acts(btn("Add to the floor", "", "plus")) + note("Every grant leaves these to a person. The floor only adds: no class takes a path off it, and adding one never resets a record."), id_="p-wmg-floor")
     review = wcard("The reviewer", props([("Skill", "review, from the default branch&#39;s .pi/, so a pull request cannot edit its own judge"), ("Cap", "$0.30 a review"),
+                                         ("Runs on", "the automation&#39;s own model or pool, here strong, with no packages"),
                                          ("It answers", "approve, reject, or person: worth a person&#39;s eye, with a reason")]) +
                  note("A person verdict leaves the pull request as review-person; its reason shows to operators only, escaped. Approve stays one condition among the others."), id_="p-wmg-review")
     dec = wcard("Decisions", wt([("Pull request", False), ("Class", False), ("The gate", False), ("You", False), ("Counts", False)], [
-        ['<a class="link" href="#">#523</a>', "normal, src/export/format.ts", "would merge, in shadow", "merged it: agreed", "yes"],
+        ['<a class="link" href="#">#523</a>', "normal, src/export/format.ts", "would merge, in shadow", "not merged yet", "once you decide"],
+        ['<a class="link" href="#">#510</a>', "normal, src/export/csv.ts", "would merge, in shadow", "merged it: agreed", "yes"],
         ['<a class="link" href="#">#519</a>', "low, docs/exports.md", "merged", "", "when #1308 lands"],
         ['<a class="link" href="#">#517</a>', "person, src/billing/refund.ts", "left: class-person, no review bought", "", "no"],
         ['<a class="link" href="#">#515</a>', "normal", "left: review-person, &#34;changes the public CSV header&#34;", "", "no"],
-        ['<a class="link" href="#">#512</a>', "normal", "would merge, in shadow", "closed it: disagreed", "yes"]]) +
+        ['<a class="link" href="#">#508</a>', "normal", "would merge, in shadow", "closed it: disagreed", "yes"]]) +
         note("Agreement is read back at a day and at a week. Left decisions never count toward the bar."), id_="p-wmg-decisions")
     change = wcard("The grant", yaml_block("""triggers.json, Fix frontend issues, mergeGrant
   "paths": ["docs/**", "src/**"],
@@ -79,8 +81,8 @@ def merging_page():
         state_tile("fix", "Stopped", "ops stopped all merging at 14:20. Every grant records, none merges.", btn("Resume merging", "", "play")),
         state_tile(None, "Record started again", "The classes changed on 9 Dec, so each class counts from 0. The floor never resets it.", ""),
         state_tile("fix", "A merge went wrong", "Later, with #1308: #498, merged as low, was reverted. Back to shadow for low.", btn("Back to shadow", "ghost", "pause"))), id_="p-wmg-states")
-    inner = (head("Fix frontend issues", f'{ptag("web")} When an issue gets the label <code class="wf-mono">pi:frontend</code>, pi fixes it and opens a pull request.',
-                  end='<span class="wf-sw wf-sw--on" role="switch" aria-checked="true" aria-label="On"></span>') +
+    inner = (head("Fix frontend issues", f'When an issue gets the label <code class="wf-mono">pi:frontend</code>, pi fixes it and opens a pull request. Has run in {ptag("web")}',
+                  end=onoff("Fix frontend issues")) +
              views(AUTO_TABS, "Merging", "Automation views") + classes +
              f'<div class="wf-cols"><div class="wf-stack">{dec}{change}</div><div class="wf-stack">{floor}{review}{who}</div></div>' + states)
     return wshell("Automations", ["Automations", "Fix frontend issues", "Merging"], inner)

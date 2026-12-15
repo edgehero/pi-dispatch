@@ -1,4 +1,4 @@
-<!-- @dsCard group="Automations" height=1420 width=1440 subtitle="Always-on automations as forms" -->
+<!-- @dsCard group="Automations" height=6150 width=1440 subtitle="An always-on automation&#x27;s entry, only what changes open; adding one, and all of them" -->
 <!doctype html>
 <html lang="en">
 <head>
@@ -6,345 +6,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Change triage</title>
 <style>
-.live--sm { height: 26px; padding: 0 10px; font-size: 12px; background: var(--ok-tint); }
-
-.wf-q { font-size: 20px; line-height: 28px; font-weight: 750; letter-spacing: -.01em; }
-.wf-blocks, .wf-council { display: flex; gap: 8px; align-items: flex-start; flex-wrap: wrap; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); font-size: 13.5px; line-height: 19px; }
-.wf-blocks .ic, .wf-council .ic { flex: none; margin-top: 2px; color: var(--ink-muted); }
-.wf-blocks > span, .wf-council > span { flex: 1 1 260px; }
-.wf-rec { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border-radius: 12px; background: var(--parked-tint); color: var(--ink); font-size: 13.5px; line-height: 20px; }
-.wf-rec b { color: var(--parked-ink); }
-.wf-choices { display: grid; gap: 8px; }
-.wf-choice { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border-radius: 12px; box-shadow: inset 0 0 0 1.5px var(--line-strong); cursor: pointer; }
-.wf-choice input { margin-top: 4px; accent-color: var(--parked); }
-.wf-choice > span { display: grid; gap: 2px; font-size: 14px; }
-.wf-choice em { justify-self: start; padding: 1px 8px; border-radius: var(--radius-pill); background: var(--parked-tint); color: var(--parked-ink); font-size: 11px; font-style: normal; font-weight: 750; }
-.wf-choice small { color: var(--ink-muted); font-size: 12.5px; line-height: 17px; }
-.wf-choice--rec { box-shadow: inset 0 0 0 2px var(--parked); }
-.wf-send { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; font-size: 13px; }
-
-
-.as { display: grid; gap: 14px; align-content: start; align-self: stretch; min-width: 0; padding: 18px 20px 24px; border-left: 1px solid var(--line); background: var(--surface); }
-.as-h { display: flex; gap: 10px; align-items: center; }
-.as-h > div { display: grid; }
-.as-h small { display: inline-flex; gap: 4px; align-items: center; color: var(--ok-ink); font-size: 12px; }
-.as-h .wf-x { margin-left: auto; }
-.as-msgs { display: grid; gap: 14px; margin: 0; padding: 0; list-style: none; }
-.as-me { display: grid; justify-items: end; gap: 4px; }
-.as-me p { max-width: 88%; padding: 10px 14px; border-radius: 16px 16px 4px 16px; background: var(--surface-2); font-size: 14px; line-height: 20px; }
-.as-pi { display: grid; gap: 6px; }
-.as-time { display: inline-flex; align-items: center; gap: 6px; color: var(--ink-faint); font-size: 12px; font-weight: 650; }
-.as-me .as-time { justify-self: end; }
-.as-b { display: grid; gap: 10px; font-size: 14px; line-height: 21px; }
-.as-pi small { color: var(--ink-faint); font-size: 11.5px; }
-.as-mini { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
-.as-mini li { display: flex; gap: 8px; align-items: flex-start; padding: 8px 10px; border-radius: 10px; background: var(--surface-2); }
-.as-mini li > span:last-child { display: grid; font-size: 13px; line-height: 18px; }
-.as-mini small { color: var(--ink-muted); font-size: 12px; }
-.as-acts, .as-card__a { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-.as-card { display: grid; gap: 12px; padding: 14px; border-radius: 14px; box-shadow: inset 0 0 0 1.5px var(--line-strong); }
-.as-card__h { display: flex; gap: 8px; align-items: center; }
-.as-card__h .badge { margin-left: auto; }
-.as-card .wf-props { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 14px; }
-.as-card__a .muted { font-size: 12px; }
-
-.wf-sysbig { display: flex; gap: 12px; align-items: flex-start; padding: 16px 18px; border-radius: var(--radius-lg); background: var(--tone-tint); color: var(--ink); font-size: 16px; line-height: 23px; }
-.wf-sysbig .dot { flex: none; width: 11px; height: 11px; margin-top: 6px; border-radius: 50%; background: var(--tone); box-shadow: 0 0 0 4px color-mix(in srgb, var(--tone) 25%, transparent); }
-.wf-row--prob { background: var(--surface); box-shadow: inset 3px 0 0 var(--attention), 0 0 0 1px var(--line); }
-.wf-grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; align-items: start; }
-.wf-machs { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
-.wf-mach { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; align-items: center; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); font-size: 12.5px; }
-.wf-mach > .muted { grid-column: 1 / -1; }
-.wf-mach__n { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; min-width: 0; font-size: 14px; }
-.wf-mach__n small { color: var(--ink-muted); font-size: 12px; }
-.wf-mach .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--tone); }
-.wf-slots { display: flex; gap: 4px; }
-.wf-slot { width: 12px; height: 12px; border-radius: 50%; box-shadow: inset 0 0 0 2px var(--line-strong); }
-.wf-slot--busy { background: var(--running); box-shadow: none; }
-.wf-slot--held { box-shadow: inset 0 0 0 2px var(--attention); }
-.wf-tpls--4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-@media (max-width: 1180px) { .wf-grid3, .wf-tpls--4 { grid-template-columns: minmax(0, 1fr); } }
-
-.wf-setup { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
-.wf-setup__s { display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 12px; padding: 14px; border-radius: 14px; background: var(--surface-2); }
-.wf-setup__s > div { display: grid; gap: 6px; min-width: 0; }
-.wf-setup__s p { color: var(--ink-muted); font-size: 13.5px; line-height: 19px; }
-.wf-setup__n { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--surface); color: var(--ink-muted); font-weight: 800; }
-.wf-setup__s--done { opacity: .75; }
-.wf-setup__s--done .wf-setup__n { background: var(--ok); color: var(--on-ok); }
-.wf-setup__s--now { background: var(--surface); box-shadow: 0 0 0 2px var(--ink); }
-.wf-setup__s--now .wf-setup__n { background: var(--ink); color: var(--surface); }
-.wf-opts { display: grid; gap: 8px; margin-top: 4px; }
-.wf-opt { display: grid; grid-template-columns: auto auto minmax(0, 1fr); gap: 12px; align-items: center; padding: 10px 12px; border-radius: 12px; box-shadow: inset 0 0 0 1.5px var(--line-strong); cursor: pointer; }
-.wf-opt input { accent-color: var(--ink); }
-.wf-opt > span:last-child { display: grid; gap: 2px; font-size: 14px; }
-.wf-opt small { color: var(--ink-muted); font-size: 12.5px; line-height: 17px; }
-.wf-opt--on { box-shadow: inset 0 0 0 2px var(--ink); }
-.wf-opt .wf-tpl__i { margin: 0; background: var(--surface-2); }
-.wf-setup__a { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-top: 6px; font-size: 12.5px; }
-.wf-lanes-mini { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
-.wf-lanes-mini li { display: flex; gap: 10px; align-items: flex-start; }
-.wf-lanes-mini .ic { margin-top: 2px; color: var(--tone); }
-.wf-lanes-mini li > span { display: grid; font-size: 13.5px; }
-.wf-lanes-mini small { color: var(--ink-muted); font-size: 12px; }
-
-.wf-cols--map { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); }
-.wm-why, .wm-rules { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
-.wm-why li { display: grid; gap: 2px; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); font-size: 13.5px; line-height: 19px; }
-.wm-why span, .wm-rules small { color: var(--ink-muted); font-size: 13px; }
-.wm-rules li { display: flex; gap: 10px; align-items: flex-start; }
-.wm-rules li > span:last-child { display: grid; gap: 1px; font-size: 14px; }
-.wm-loop { display: grid; grid-template-columns: minmax(0, 220px) auto minmax(0, 1fr); gap: 12px; align-items: center; }
-.wm-ins, .wm-flow { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
-.wm-ins li { display: flex; gap: 8px; align-items: flex-start; padding: 8px 10px; border-radius: 10px; background: var(--surface-2); }
-.wm-ins li > span { display: grid; font-size: 13px; }
-.wm-ins small { color: var(--ink-muted); font-size: 11.5px; }
-.wm-arrow { color: var(--ink-faint); }
-.wm-flow { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.wm-lane { display: grid; gap: 2px; padding: 10px 12px; border-radius: 12px; background: var(--tone-tint); }
-.wm-lane .ic { color: var(--tone); }
-.wm-lane b { font-size: 14px; }
-.wm-lane small { color: var(--ink-muted); font-size: 12px; line-height: 16px; }
-.wm-tbl { width: 100%; border-collapse: collapse; font-size: 13px; line-height: 18px; }
-.wm-tbl th, .wm-tbl td { padding: 8px 10px; border-top: 1px solid var(--line); text-align: left; vertical-align: top; }
-.wm-tbl thead th { border-top: 0; color: var(--ink-faint); font-size: 11px; font-weight: 750; letter-spacing: .05em; text-transform: uppercase; }
-.wm-tbl tbody th { width: 120px; font-weight: 750; }
-.wm-navs { display: grid; grid-template-columns: 170px minmax(0, 1fr); gap: 16px; align-items: start; }
-.wm-side { display: grid; gap: 4px; padding: 12px; border-radius: 14px; background: var(--surface-2); font-size: 13px; font-weight: 650; }
-.wm-side > span { display: flex; gap: 8px; align-items: center; }
-.wm-side__h { margin-top: 6px; color: var(--ink-faint); font-size: 10.5px; letter-spacing: .06em; text-transform: uppercase; }
-.wm-scroll { min-width: 0; overflow-x: auto; }
-.wm-pages, .wm-words { min-width: 720px; }
-.wm-pages tbody th, .wm-words tbody th { width: 180px; }
-.wm-pages code { font: 600 13px/18px var(--font-mono); white-space: nowrap; }
-.wm-h { margin: 6px 0 0; font-size: 14px; line-height: 20px; font-weight: 750; }
-.wm-tbl--plain thead th { font-size: 12px; line-height: 16px; letter-spacing: 0; text-transform: none; }
-.wm-pages td code + code { margin-left: 6px; }
-.wm-grp th { padding-top: 16px; background: var(--surface-2); color: var(--ink); font-size: 12px; font-weight: 750; }
-.wm-st { display: flex; gap: 4px; align-items: center; margin-top: 2px; color: var(--tone-ink); font-size: 12px; font-weight: 700; }
-.wm-words td:nth-of-type(2), .wm-words td:nth-of-type(3) { width: 24%; }
-.wm-none { color: var(--ink-muted); }
-@media (max-width: 1180px) { .wf-cols--map { grid-template-columns: minmax(0, 1fr); } }
-@media (max-width: 760px) {
-  .wm-loop, .wm-navs { grid-template-columns: minmax(0, 1fr); }
-  .wm-arrow { transform: rotate(90deg); justify-self: center; }
-  .wm-flow { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .wm-tbl--3 thead { display: none; }
-  .wm-tbl--3 tr { display: grid; gap: 2px; padding: 8px 0; border-top: 1px solid var(--line); }
-  .wm-tbl--3 td, .wm-tbl--3 th { padding: 0; border: 0; }
-  .wm-tbl tbody th { width: auto; }
-}
-
-.cr__s { display: inline-flex; gap: 5px; align-items: center; margin-left: 6px; color: var(--ink-muted); font-size: 12px; }
-.wf-cols--even { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-#p-wm2-roles .wf-props { grid-template-columns: minmax(0, 1fr); }
-.pcs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
-.pc { display: grid; gap: 12px; align-content: start; padding: 18px; border-radius: var(--radius-lg); background: var(--surface); color: var(--ink); text-decoration: none; }
-.pc--new { place-items: center; align-content: center; text-align: center; gap: 6px; box-shadow: inset 0 0 0 1.5px var(--line-strong); background: transparent; color: var(--ink-muted); min-height: 200px; }
-.pc--new small { max-width: 240px; font-size: 12.5px; line-height: 17px; }
-.pc__top { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.pc__top .wf-ptag { height: 26px; padding: 0 10px 0 8px; font-size: 14px; }
-.pc__r { color: var(--ink-muted); font-size: 12.5px; min-width: 0; }
-.pc__goal { display: flex; gap: 8px; align-items: flex-start; font-size: 13.5px; line-height: 19px; }
-.pc__goal .ic { flex: none; margin-top: 2px; color: var(--attention-ink); }
-.pc__goal--none { color: var(--ink-faint); }
-.pc__n { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0; }
-.pc__n div { display: grid; gap: 1px; }
-.pc__n dt { color: var(--ink-faint); font-size: 11.5px; font-weight: 650; }
-.pc__n dd { margin: 0; font-size: 18px; font-weight: 800; }
-.pc__f { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: 12.5px; }
-.pc__h { display: inline-flex; gap: 6px; align-items: center; color: var(--tone-ink); font-weight: 650; }
-.pc__h .dot, .hl .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--tone); flex: none; }
-.pc__h--none { color: var(--ink-faint); font-weight: 500; }
-.pc__c { display: inline-flex; gap: 5px; align-items: center; color: var(--ink-muted); }
-.lb { display: grid; gap: 6px; }
-.lb__bar { display: flex; gap: 3px; height: 8px; }
-.lb__s { flex: 1 1 0; border-radius: 4px; background: var(--tone); }
-.lb__k { display: flex; gap: 10px; flex-wrap: wrap; color: var(--ink-muted); font-size: 11.5px; font-weight: 600; }
-.lb__k span { display: inline-flex; gap: 4px; align-items: center; }
-.lb__k i { width: 7px; height: 7px; border-radius: 2px; background: var(--tone); }
-.hl { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
-.hl li { display: flex; gap: 10px; align-items: flex-start; }
-.hl li .dot { margin-top: 6px; }
-.hl li > span:last-child { display: grid; gap: 1px; font-size: 14px; }
-.hl small { color: var(--ink-muted); font-size: 12.5px; }
-.kn { display: grid; gap: 8px; padding: 12px 14px; border-radius: 14px; box-shadow: inset 0 0 0 1.5px var(--line-strong); font-size: 13.5px; line-height: 19px; }
-.kn__h { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-.kn__h small, .kn__s { color: var(--ink-faint); font-size: 12px; }
-.vw { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
-.vw li { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); }
-.vw li > span { display: grid; font-size: 13.5px; }
-.vw small { color: var(--ink-muted); font-size: 12px; }
-.cr { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
-.cr li { display: grid; grid-template-columns: 190px minmax(0, 1fr); gap: 12px; align-items: center; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); }
-.cr__n { display: grid; font-size: 13.5px; }
-.cr__n small { color: var(--ink-muted); font-size: 12px; }
-.cr__p { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
-.cr__p span { padding: 4px 10px; border-radius: var(--radius-pill); background: var(--surface); font-size: 12.5px; }
-.cr__a { color: var(--ink-faint); font-style: normal; }
-.mcs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
-.mc { display: grid; gap: 10px; align-content: start; padding: 18px; border-radius: var(--radius-lg); background: var(--surface); }
-.mc__h { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 17px; }
-.mc__d, .mc__v { color: var(--ink-muted); font-size: 12.5px; }
-.mc__s { display: flex; gap: 10px; align-items: center; font-size: 12.5px; }
-.mc__l { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; font-size: 12.5px; }
-.lbl { padding: 2px 8px; border-radius: 6px; background: var(--surface-2); font: 600 11.5px var(--font-mono); }
-.wl2s { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
-.wl2 { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 12px 14px; border-radius: 14px; background: var(--surface-2); }
-.wl2 > .ic { align-self: start; margin-top: 2px; color: var(--ink-muted); }
-.wl2 > span:nth-child(2) { display: grid; gap: 2px; font-size: 14px; }
-.wl2 > span:nth-child(2) .wf-ptag { justify-self: start; }
-.wl2 small { color: var(--ink-muted); font-size: 12.5px; line-height: 17px; }
-.sb { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 10px; align-items: end; margin: 0; padding: 0; list-style: none; }
-.sb li { display: grid; justify-items: center; gap: 4px; }
-.sb__v { color: var(--ink-muted); font-size: 11.5px; font-weight: 650; }
-.sb__b { width: 100%; max-width: 46px; border-radius: 8px 8px 3px 3px; background: var(--running); }
-.sb small { color: var(--ink-muted); font-size: 12px; font-weight: 650; }
-.sb__m { color: var(--ok-ink); font-size: 11.5px; font-weight: 650; }
-.st { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 18px; align-items: start; }
-.st__nav { display: grid; gap: 2px; padding: 8px; border-radius: var(--radius-lg); background: var(--surface); }
-.st__nav a { padding: 8px 12px; border-radius: 10px; color: var(--ink-muted); font-size: 14px; font-weight: 600; text-decoration: none; }
-.st__nav a[aria-current="page"] { background: var(--surface-2); color: var(--ink); font-weight: 750; }
-@media (max-width: 1180px) {
-  .wf-cols--even, .pcs, .mcs { grid-template-columns: minmax(0, 1fr); }
-}
-@media (max-width: 760px) {
-  .cr li { grid-template-columns: minmax(0, 1fr); }
-  .st { grid-template-columns: minmax(0, 1fr); }
-  .st__nav { display: flex; overflow-x: auto; }
-  .wl2 { grid-template-columns: 18px minmax(0, 1fr); }
-  .wl2 > span:last-child { grid-column: 2; }
-}
-
-.gt-wrap { overflow-x: auto; margin: 4px 0 10px; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface); }
-.gt-wrap:focus-visible { outline: 2px solid var(--focus, var(--running)); outline-offset: 2px; }
-.gt { display: block; font-size: 12px; }
-.gt-band { fill: var(--surface-2); }
-.gt-band--list { fill: var(--running-tint); }
-.gt-kind { fill: var(--ink-muted); font-size: 11px; font-weight: 600; }
-.gt-grp { fill: var(--ink); font-size: 12.5px; font-weight: 700; }
-.gt-grid { stroke: var(--line); stroke-width: 1; }
-.gt-wk { fill: var(--ink-muted); font-size: 11.5px; font-weight: 600; }
-.gt-today { stroke: var(--failed); stroke-width: 1.5; stroke-dasharray: 3 3; }
-.gt-today-l { fill: var(--failed-ink); font-size: 11px; font-weight: 700; }
-.gt-ref { fill: var(--link, var(--running-ink)); font-family: var(--font-mono); font-size: 11.5px; font-weight: 700; }
-.gt-ttl { fill: var(--ink); font-size: 12px; }
-.gt-note { fill: var(--ink-muted); font-size: 11px; font-weight: 600; paint-order: stroke; stroke: var(--surface); stroke-width: 4px; stroke-linejoin: round; }
-.gt-ttl--ms { font-weight: 700; }
-.gt-note--parked { fill: var(--parked-ink); }
-.gt-note--blocked { fill: var(--attention-ink); }
-.gt-note--now { fill: var(--running-ink); }
-.gt-note--ms { fill: var(--ink); font-weight: 700; }
-.gt-b { stroke-width: 1.5; }
-.gt-b--done { fill: var(--ok); stroke: var(--ok); }
-.gt-b--now { fill: var(--running); stroke: var(--running); }
-.gt-b--plan { fill: var(--running-tint); stroke: var(--running); stroke-dasharray: 4 3; }
-.gt-b--later { fill: var(--surface-2); stroke: var(--ink-faint); stroke-dasharray: 4 3; }
-.gt-b--ghost { fill: none; stroke: var(--ink-muted); stroke-dasharray: 2 3; }
-.gt-b--parked { fill: var(--parked); stroke: var(--parked); }
-.gt-b--stall { fill: var(--parked-tint); stroke: var(--parked); stroke-dasharray: 3 3; }
-.gt-b--blocked { stroke: var(--attention); }
-.gt-b--fin { fill: var(--ok); stroke: var(--ok); }
-.gt-b--np { fill: var(--surface-2); stroke: var(--ink-faint); stroke-dasharray: 1.5 2.5; }
-.gt-note--fin { fill: var(--ok-ink); }
-.gt-hatch-bg { fill: var(--attention-tint); }
-.gt-hatch { stroke: var(--attention); stroke-width: 2; }
-.gt-b--crit { stroke: var(--ink); stroke-width: 2; stroke-dasharray: none; }
-.gt-ms { fill: var(--ink); }
-.gt-dep { fill: none; stroke: var(--ink-muted); stroke-width: 1.5; stroke-linejoin: round; }
-.gt-dep--flow { stroke-dasharray: 4 3; }
-.gt-dep--stuck { stroke: var(--attention); stroke-width: 2; }
-.gt-dep--crit { stroke: var(--ink); stroke-width: 2; }
-.gt-arr { fill: var(--ink-muted); }
-.gt-arr--stuck { fill: var(--attention); }
-.gt-legend { margin: 6px 0 4px; }
-.gt-k { display: inline-block; width: 18px; height: 10px; border-radius: 3px; border: 1.5px solid transparent; vertical-align: -1px; }
-.gt-k--done { background: var(--ok); }
-.gt-k--now { background: var(--running); }
-.gt-k--parked { background: var(--parked); }
-.gt-k--stall { background: var(--parked-tint); border: 1.5px dashed var(--parked); }
-.gt-k--blocked { background: repeating-linear-gradient(45deg, var(--attention) 0 2px, var(--attention-tint) 2px 5px); border-color: var(--attention); }
-.gt-k--plan { background: var(--running-tint); border: 1.5px dashed var(--running); }
-.gt-k--crit { background: var(--surface); border: 2.5px solid var(--ink); }
-.gt-k--dep { height: 0; border-radius: 0; border: 0; border-top: 2px solid var(--ink-muted); width: 20px; vertical-align: 3px; }
-.gt-k--flow { height: 0; border-radius: 0; border: 0; border-top: 2px dashed var(--ink-muted); width: 20px; vertical-align: 3px; }
-.gt-k--ms { width: 10px; height: 10px; background: var(--ink); transform: rotate(45deg); border-radius: 1px; }
-.gt-k--np { background: var(--surface-2); border: 1.5px dotted var(--ink-faint); }
-.gt-row3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-4); align-items: start; margin-top: var(--space-4); }
-.gt-path { display: grid; gap: 6px; margin-bottom: 12px; counter-reset: none; list-style: none; }
-.gt-path li { display: flex; align-items: center; gap: 8px; justify-content: space-between; padding: 8px 12px; border-radius: var(--radius-md); background: var(--surface-2); font-size: 13px; }
-.gt-path li span { color: var(--ink-muted); }
-.gt-only { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; }
-@media (max-width: 1100px) { .gt-row3 { grid-template-columns: minmax(0, 1fr); } }
-
-.rm-legend { display: flex; gap: 6px 14px; flex-wrap: wrap; font-size: 12px; color: var(--ink-muted); }
-.lvs { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
-.lv { display: grid; grid-template-columns: 44px 18px minmax(0, 1fr); gap: 8px; align-items: start; padding: 7px 8px; border-radius: 10px; font-size: 13.5px; line-height: 19px; }
-.lv__t { color: var(--ink-faint); font-size: 12px; font-variant-numeric: tabular-nums; }
-.lv .ic { margin-top: 2px; color: var(--ink-muted); }
-.lv--now { background: var(--running-tint); }
-.oc-ctl { display: flex; gap: 10px; flex-wrap: wrap; }
-.oc-ctl .seg, .wf-side2 .seg { flex-wrap: wrap; height: auto; }
-.oc-cover { margin: -6px 0 0; }
-.sh-lanes li .ic { color: var(--tone-ink); }
-.sh-tasks { display: grid; gap: 10px; }
-.sh-h { margin: 0; font-size: 14px; line-height: 20px; font-weight: 750; }
-.sh-person { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; align-items: start; }
-.sh-top { flex-wrap: wrap; }
-.sh-foot { padding-top: 10px; border-top: 1px solid var(--line); }
-.sh-canvas { min-width: 0; padding: 12px; border-radius: var(--radius-md); background: var(--canvas); }  /* the row as a page draws it: on the canvas, under the head */
-@media (max-width: 760px) { .sh-person { grid-template-columns: minmax(0, 1fr); } .sh-top { display: flex; } }
-.sh-rules { display: grid; gap: 8px; margin: 0; padding-left: 20px; font-size: 13.5px; line-height: 19px; }
-.rms { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
-.rm { display: grid; gap: 8px; align-content: start; padding: 12px; border-radius: 12px; background: var(--surface-2); }
-.rm ul { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
-.rm li { display: grid; gap: 4px; justify-items: start; padding: 10px; border-radius: 10px; background: var(--surface); font-size: 13px; }
-.si { display: grid; grid-template-columns: minmax(0, 420px) minmax(0, 1fr); gap: 32px; align-items: start; max-width: 1240px; margin: 0 auto; padding: 48px 32px; box-sizing: border-box; min-height: 100vh; background: var(--canvas); }
-.si__card { display: grid; gap: 14px; padding: 28px; border-radius: 22px; background: var(--surface); box-shadow: 0 0 0 1px var(--line); }
-.si__card h1 { margin: 0; font-size: 22px; font-weight: 800; }
-.si__card > .btn { justify-content: center; }
-.si__logo { display: flex; gap: 10px; align-items: center; font-size: 16px; }
-.si__or { display: flex; align-items: center; gap: 8px; color: var(--ink-faint); font-size: 12.5px; }
-.si__or::before, .si__or::after { content: ""; flex: 1; height: 1px; background: var(--line); }
-.si__code { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
-.si__d { height: 44px; border-radius: 10px; box-shadow: inset 0 0 0 1.5px var(--line-strong); }
-.si__in { width: 100%; box-sizing: border-box; border: 0; background: transparent; color: var(--ink); font: inherit; }
-.vw-frame { display: grid; grid-template-columns: 70px repeat(3, minmax(0, 1fr)); gap: 6px; align-items: center; padding: 12px; border-radius: 12px; box-shadow: inset 0 0 0 1px var(--line-strong); font-size: 12.5px; color: var(--ink-muted); }
-.vw-c { height: 18px; border-radius: 4px; background: var(--surface-2); }
-.vw-c--1 { background: var(--running-tint); } .vw-c--2 { background: var(--running); opacity: .55; } .vw-c--3 { background: var(--running); }
-@media (max-width: 1180px) { .stts { grid-template-columns: repeat(2, minmax(0, 1fr)); } .rms { grid-template-columns: minmax(0, 1fr); } }
-@media (max-width: 760px) { .stts, .stts--2 { grid-template-columns: minmax(0, 1fr); } .si { grid-template-columns: minmax(0, 1fr); padding: 24px 16px; } }
-
-.tl-row3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; align-items: start; }
-@media (max-width: 1180px) { .tl-row3 { grid-template-columns: minmax(0, 1fr); } }
-.kp { gap: 10px; }
-.kp__strip { display: flex; gap: 8px; align-items: flex-start; margin: 0; color: var(--ink-muted); font-size: 13px; line-height: 18px; }
-.kp__frame { display: grid; gap: 12px; padding: 16px; border-radius: 12px; box-shadow: inset 0 0 0 2px var(--line-strong); background: var(--canvas); }
-.kp__h { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
-.kp__tabs { display: flex; gap: 6px; font-size: 12.5px; }
-.kp__tabs i { font-style: normal; padding: 3px 10px; border-radius: 999px; background: var(--surface-2); }
-.kp__tabs i.on { background: var(--ink); color: var(--surface); }
-.kp__bars { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; align-items: end; height: 90px; }
-.kp__b { border-radius: 4px 4px 0 0; background: var(--running); }
-.kp--0 { height: 40%; } .kp--1 { height: 20%; } .kp--2 { height: 55%; } .kp--3 { height: 70%; } .kp--4 { height: 90%; } .kp--5 { height: 60%; } .kp--6 { height: 75%; }
-.kp__rows { display: grid; gap: 4px; font-size: 13px; }
-.kp__rows span { padding: 6px 8px; border-radius: 8px; background: var(--surface-2); }
-.kp__btns { display: flex; gap: 8px; flex-wrap: wrap; }
-.kp__btn { padding: 6px 12px; border-radius: 8px; box-shadow: inset 0 0 0 1px var(--line-strong); font-size: 13px; }
-.kp__btn--on { box-shadow: inset 0 0 0 2px var(--attention); }
-.rms--4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-.rm li .wl-move { margin-left: auto; width: 26px; height: 26px; }
-.rms--4 .rm li { display: flex; gap: 6px; align-items: center; justify-items: initial; }
-@media (max-width: 1180px) { .rms--4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 760px) { .rms--4 { grid-template-columns: minmax(0, 1fr); } }
-
-
-.rta-box { min-height: 64px; padding: 10px 12px; }
-.su-list { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
-.su-s { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); }
-.su-s:last-child { border-bottom: 0; }
-.su-s small { display: block; color: var(--ink-muted); font-size: 12.5px; }
-@media (max-width: 760px) { .su-s { grid-template-columns: 22px minmax(0, 1fr); } .su-s > span:last-child { grid-column: 2; } }
+.cd-part { margin-top: 18px; padding-top: 22px; border-top: 1.5px dashed var(--line-strong); }  /* the card's own: another tab, or its explanation, drawn under the first page */
+.cd-part > .wf-stats .wf-stat { background: var(--surface); }
+.cd-part__h { display: flex; align-items: baseline; gap: 6px 12px; flex-wrap: wrap; }
+.cd-part__h h2 { font-size: 20px; line-height: 26px; font-weight: 800; }
+.cd-part__h .code { background: none; padding: 0; color: var(--ink-muted); }
+.cd-part__h > span:not(.code) { color: var(--ink-muted); font-size: 13px; }
+.cd-part__h > .cd-part__own { margin-left: auto; padding: 2px 10px; border-radius: var(--radius-pill); box-shadow: inset 0 0 0 1.5px var(--line-strong); color: var(--ink-muted); font-size: 12px; font-weight: 650; }
 </style>
 <style data-ds-status>
 .ds-status { display: flex; align-items: center; gap: 6px 12px; flex-wrap: wrap; margin: var(--space-4) var(--space-6) 0; padding: 8px 14px; border-radius: var(--radius-md); border: 1.5px dashed var(--tone); background: var(--tone-tint); font-size: 13px; line-height: 18px; color: var(--ink); }
@@ -373,29 +41,73 @@
 </nav>
 <main id="main" class="wf-main">
 <div class="wf-top">
-  <nav class="wf-crumbs" aria-label="Where you are"><a href="#">Automations</a> <span aria-hidden="true">/</span> <a href="#">Always on</a> <span aria-hidden="true">/</span> <span aria-current="page">Change triage</span></nav>
+  <nav class="wf-crumbs" aria-label="Where you are"><a href="#">Automations</a> <span aria-hidden="true">/</span> <a href="#">triage</a> <span aria-hidden="true">/</span> <span aria-current="page">Edit</span></nav>
   <label class="wf-search"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-search"/></svg><input type="search" placeholder="Search tasks, projects, runs" aria-label="Search"></label>
   <span class="live" role="status"><span class="dot"></span>Live</span>
   <a class="btn btn--sm wf-askbtn" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-comment"/></svg>Ask pi</a>
 </div>
 <div class="wf-head">
-  <div><h1>Automations</h1><p class="wf-sub">Always on: the automations that keep running, and their entries as forms.</p></div>
-  <div class="wf-head__end"><a class="btn btn--primary" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-plus"/></svg>Add an always-on automation</a></div>
-</div><nav class="wf-views" aria-label="Automation views"><a href="#" aria-current="page">All</a><a href="#">Map</a><a href="#">Check an event</a></nav><div class="wf-stats" id="p-wre-summary" data-panel><div class="wf-stat"><span>Always on</span><b>3</b><small>on mini1 and mini2</small></div><div class="wf-stat"><span>Running</span><b>1</b><small>triage</small></div><div class="wf-stat"><span>Settled today</span><b>$4.00</b><small>of $6.00 in day holds</small></div><div class="wf-stat"><span>Reserved on mini2</span><b>1 GiB</b><small>0.5 cores, outside the job slots</small></div></div><div class="wf-cols"><div class="wf-stack"><section class="wf-card" id="p-wre-form" data-panel>
-  <div class="wf-card__h"><h2>Change triage</h2></div>
-  <dl class="wf-props"><div><dt>Does</dt><dd><span class="wf-box wf-box--sm">Sorts new api and web issues into labels</span></dd></div><div><dt>Runs on</dt><dd><span class="wf-box wf-box--sm">mini2</span></dd></div><div><dt>Venue</dt><dd><span class="wf-box wf-box--sm">local</span></dd></div><div><dt>Image</dt><dd><span class="code">pi-job 5.6.1</span>, pinned</dd></div><div><dt>Model and day hold</dt><dd><span class="wf-box wf-box--sm">claude-haiku-5-5, $4.00 a day</span></dd></div><div><dt>Forge</dt><dd>acme/api and acme/web: read, label, comment</dd></div><div><dt>Secrets</dt><dd>none</dd></div><div><dt>May reach</dt><dd>api.github.com</dd></div><div><dt>Its page</dt><dd><span class="wf-sw wf-sw--on" role="switch" aria-checked="true" aria-label="Page on"></span> on</dd></div></dl><pre class="sk-yaml" aria-label="The change"><code>triggers.json, residents, triage
-<span class="ae-del">- "dayHoldUsd": "3.00"</span>
-<span class="ae-add">+ "dayHoldUsd": "4.00"</span></code></pre><div class="tk__acts"><a class="btn btn--sm btn--primary" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-done"/></svg>Confirm</a><a class="btn btn--sm btn--danger" href="#">Delete triage</a></div><p class="wf-sys__l">A person only. Widening what it may reach or write shows on its own line. It restarts from the entry as it reads after Confirm.</p>
-</section><section class="wf-card" id="p-wre-states" data-panel>
-  <div class="wf-card__h"><h2>Every state</h2></div>
-  <div class="wt-wrap"><table class="wt"><thead><tr><th scope="col">State</th><th scope="col">What it means</th><th scope="col">Its one action</th></tr></thead><tbody><tr><td>Starting</td><td>its lease is held; its container is not up yet</td><td>Pause</td></tr><tr><td>Running</td><td>up, and beating where it declares a heartbeat</td><td>Pause</td></tr><tr><td>Restarting</td><td>inside its backoff after a crash or a missed beat</td><td>Pause</td></tr><tr><td>Paused</td><td>by a person, an exit 2, or the kill switch</td><td>Resume</td></tr><tr><td>Crash loop</td><td>one restart more than its window allows</td><td>Resume</td></tr><tr><td>Refused</td><td>its entry or host cannot serve it now; it names why</td><td>fix what it names</td></tr><tr><td>Stopped</td><td>its worker is stopping, or its entry was removed</td><td>none</td></tr><tr><td>Not known</td><td>no word from its worker in the last day</td><td>Open its machine</td></tr></tbody></table></div>
+  <div><h1>triage</h1><p class="wf-sub">Always on: sorts new issues in api and web, and asks when it is unsure.</p></div>
+  <div class="wf-head__end"><a class="btn btn--sm" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-pause"/></svg>Pause</a><a class="btn btn--sm btn--ghost" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-rerun"/></svg>Restart</a></div>
+</div><nav class="wf-views" aria-label="Always-on views"><a href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-home"/></svg>Overview</a><a href="#">Messages</a><a href="#" aria-current="page">Edit</a><a href="#">History</a></nav><div class="wf-cols"><div class="wf-stack"><section class="wf-card" id="p-wre-form" data-panel>
+  <div class="wf-card__h"><h2>Change triage</h2><details class="wf-tip" name="wf-tip"><summary class="wf-help" aria-label="What Its entry means" title="What Its entry means">?</summary><div class="wf-tip__b" role="note"><b>Its entry</b><p>Every field of triage in the triggers file. A person changes each here, after a preview; the Assistant may propose those without the shield. A wrong value is refused before anything is written.</p><a class="link" href="#">docs/residents.md</a></div></details><span class="wf-card__sub">only what you change is open</span></div>
+  <div class="ae-parts"><details class="ae-part"><summary><svg class="ic ic--sm" aria-hidden="true"><use href="#i-edit"/></svg><b>What it is</b><span>triage, /triage-loop, in api</span><span class="link">Change</span></summary><div class="ae-part__b"><div class="field"><span class="field__l">What it does</span><textarea class="wf-box wf-box--sm ae-w" rows="2" aria-label="What it does">Sort new api and web issues into the labels they need next, for labeler to apply.</textarea></div><dl class="wf-props"><div><dt>Name</dt><dd><span class="code">triage</span><small class="ae-why">fixed: it names its folder and its record</small></dd></div><div><dt>Command</dt><dd><input class="wf-box wf-box--sm" type="text" aria-label="Command" value="/triage-loop"></dd></div><div><dt>Project</dt><dd><input class="wf-box wf-box--sm" type="text" aria-label="Project" value="api"></dd></div></dl></div></details><details class="ae-part" open><summary><svg class="ic ic--sm" aria-hidden="true"><use href="#i-spend"/></svg><b>Models, money</b><span>2 models, $4.00 a day</span><span class="badge tone-attention"><svg class="ic" aria-hidden="true"><use href="#i-attention"/></svg>Changed</span><span class="link">Close</span></summary><div class="ae-part__b"><div class="field"><span class="field__l">Models, each with its provider</span><input class="wf-box wf-box--sm ae-w" type="text" aria-label="Models, each with its provider" value="openrouter/nace-ai/drex-max, openai/gpt-5"></div><dl class="wf-props"><div><dt>A day at most</dt><dd><input class="wf-box wf-box--sm ae-n" type="text" aria-label="Day hold" value="$4.00"><small class="ae-why">was $3.00</small></dd></div><div><dt>Once it is spent</dt><dd>it runs without its keys until 00:00 UTC</dd></div></dl></div></details><details class="ae-part"><summary><svg class="ic ic--sm" aria-hidden="true"><use href="#i-box"/></svg><b>Where it runs</b><span>mini2, local, by its image's digest <span class="ae-who"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-shield"/></svg>a person only</span></span><span class="link">Change</span></summary><div class="ae-part__b"><div class="field"><span class="field__l">Image</span><textarea class="wf-box wf-box--sm ae-w" rows="3" aria-label="Image">ghcr.io/acme/triage-resident@sha256:dfcff2d7a5e153f1f09731e9ba113ba28f67bac21cf0d6d284959303bb18c0c5</textarea></div><dl class="wf-props"><div><dt>Machine</dt><dd><input class="wf-box wf-box--sm" type="text" aria-label="Worker" value="mini2"></dd></div><div><dt>Venue</dt><dd><div class="seg" role="group" aria-label="Venue"><button type="button" aria-pressed="true">local</button><button type="button" aria-pressed="false">podman</button></div></dd></div><div><dt>Folder</dt><dd><input class="wf-box wf-box--sm" type="text" aria-label="Folder" value="/srv/pi/state/triage"></dd></div></dl><p class="wf-sys__l">An image by its digest only. Its folder keeps its memory across restarts.</p></div></details><details class="ae-part"><summary><svg class="ic ic--sm" aria-hidden="true"><use href="#i-fit"/></svg><b>Size, restarts</b><span>1 GiB, 0.5 cores; stops past 5 restarts in 10m</span><span class="link">Change</span></summary><div class="ae-part__b"><dl class="wf-props"><div><dt>Memory</dt><dd><input class="wf-box wf-box--sm" type="text" aria-label="Memory" value="1 GiB"></dd></div><div><dt>CPUs</dt><dd><input class="wf-box wf-box--sm" type="text" aria-label="CPUs" value="0.5"></dd></div><div><dt>No beat for</dt><dd><input class="wf-box wf-box--sm ae-n" type="text" aria-label="Heartbeat" value="2m"> counts as missed</dd></div><div><dt>Restarts at most</dt><dd><input class="wf-box wf-box--sm ae-n" type="text" aria-label="Restarts" value="5"></dd></div><div><dt>Within</dt><dd><input class="wf-box wf-box--sm ae-n" type="text" aria-label="Window" value="10m"> or it stops</dd></div></dl></div></details><details class="ae-part" open><summary><svg class="ic ic--sm" aria-hidden="true"><use href="#i-globe"/></svg><b>May reach</b><span>3 hosts, 2 keys by name <span class="ae-who"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-shield"/></svg>a person only</span></span><span class="badge tone-attention"><svg class="ic" aria-hidden="true"><use href="#i-attention"/></svg>Changed</span><span class="link">Close</span></summary><div class="ae-part__b"><div class="field"><span class="field__l">Hosts</span><textarea class="wf-box wf-box--sm ae-w" rows="1" aria-label="Hosts">openrouter.ai, api.openai.com, api.github.com</textarea></div><div class="field"><span class="field__l">Secrets, by name</span><input class="wf-box wf-box--sm ae-w" type="text" aria-label="Secrets, by name" value="OPENROUTER_API_KEY, OPENAI_API_KEY"></div><dl class="wf-props"><div><dt>Read with</dt><dd><input class="wf-box wf-box--sm" type="text" aria-label="Secrets profile" value="op"></dd></div><div><dt>Private endpoints</dt><dd><input class="wf-box wf-box--sm" type="text" aria-label="Private endpoints" value="" placeholder="none"></dd></div></dl><p class="wf-sys__l">A secret is never shown back: write it again to change it. An entry with models takes no forge token and no file secrets.</p></div></details><details class="ae-part"><summary><svg class="ic ic--sm" aria-hidden="true"><use href="#i-eye"/></svg><b>Reads, hears</b><span>3 repositories, their issues, people and labeler <span class="ae-who"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-shield"/></svg>a person only</span></span><span class="link">Change</span></summary><div class="ae-part__b"><div class="field"><span class="field__l">Repositories</span><textarea class="wf-box wf-box--sm ae-w" rows="1" aria-label="Repositories">github:acme/api, github:acme/api-docs, github:acme/web</textarea></div><dl class="wf-props"><div><dt>Schedules and watch rules</dt><dd><input class="wf-box wf-box--sm" type="text" aria-label="Triggers" value="" placeholder="none, by name"><small class="ae-why">a forge automation's jobs are followed by their repository</small></dd></div><div><dt>Folders</dt><dd><input class="wf-box wf-box--sm" type="text" aria-label="Folders" value="" placeholder="none"></dd></div><div><dt>Issue text</dt><dd><button type="button" class="wf-sw wf-sw--on" role="switch" aria-checked="true" aria-label="Forge read"></button><small class="ae-why">its worker reads it for it, marked as from outside</small></dd></div><div><dt>Messages</dt><dd><div class="ae-tools" role="group" aria-label="Messages from people"><label class="ae-tool"><input type="checkbox" checked>from people</label></div></dd></div><div><dt>May message</dt><dd><input class="wf-box wf-box--sm" type="text" aria-label="Messages to" value="labeler, ops-desk"></dd></div><div><dt>May be messaged by</dt><dd><input class="wf-box wf-box--sm" type="text" aria-label="Messages from" value="labeler"></dd></div></dl></div></details><details class="ae-part"><summary><svg class="ic ic--sm" aria-hidden="true"><use href="#i-chain"/></svg><b>Exchange</b><span>with labeler, a folder each way <span class="ae-who"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-shield"/></svg>a person only</span></span><span class="link">Change</span></summary><div class="ae-part__b"><dl class="wf-props"><div><dt>With</dt><dd><input class="wf-box wf-box--sm" type="text" aria-label="Exchange with" value="labeler"></dd></div><div><dt>It writes</dt><dd><input class="wf-box wf-box--sm" type="text" aria-label="Exchange out" value="/srv/pi/exchange/actions"></dd></div><div><dt>It reads</dt><dd><input class="wf-box wf-box--sm" type="text" aria-label="Exchange in" value="/srv/pi/exchange/receipts"></dd></div></dl><p class="wf-sys__l">labeler's entry must name it back with the two folders swapped, so a change here to one side alone is refused.</p></div></details><details class="ae-part"><summary><svg class="ic ic--sm" aria-hidden="true"><use href="#i-issue"/></svg><b>Its page</b><span>on, with questions; 20 files of 5 MiB</span><span class="link">Change</span></summary><div class="ae-part__b"><dl class="wf-props"><div><dt>Keeps a page</dt><dd><button type="button" class="wf-sw wf-sw--on" role="switch" aria-checked="true" aria-label="Keeps a page"></button><small class="ae-why">and files in /pages</small></dd></div><div><dt>May ask questions</dt><dd><button type="button" class="wf-sw wf-sw--on" role="switch" aria-checked="true" aria-label="May ask questions"></button><small class="ae-why">off withdraws the open ones</small></dd></div><div><dt>Files at most</dt><dd><input class="wf-box wf-box--sm" type="number" aria-label="Files at most" value="20"></dd></div><div><dt>One file at most</dt><dd><input class="wf-box wf-box--sm ae-n" type="text" aria-label="One file at most" value="5"> MiB</dd></div></dl></div></details></div><div class="ae-bar"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-edit"/></svg><span><b>2 changes, not written yet:</b> a day at most, and a host it may reach.</span><a class="btn btn--sm btn--primary" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-eye"/></svg>Preview the change</a><a class="btn btn--sm btn--ghost" href="#">Discard</a></div>
+</section></div><div class="wf-stack"><section class="wf-card" id="p-wre-change" data-panel>
+  <div class="wf-card__h"><h2>The change</h2><span class="wf-card__sub">2 changes, one Confirm</span></div>
+  <div class="confirm confirm--paid" role="region" aria-live="polite" aria-label="Preview">
+  <p class="confirm__h"><svg class="ic" aria-hidden="true"><use href="#i-spend"/></svg>Change triage</p>
+  <ul class="confirm__list"><li>A day at most: $3.00 to $4.00</li><li><b>This widens what it may do.</b> Egress: it may reach api.github.com</li><li>Its worker restarts it in a new segment, which may spend from its day</li><li>Audited as resident-edit, with your name</li></ul>
+  <details class="wf-fold"><summary><svg class="ic ic--sm" aria-hidden="true"><use href="#i-chev-r"/></svg><b>Its lines in the file</b><span>2 out, 2 in</span></summary><div class="wf-fold__b"><pre class="sk-yaml" aria-label="The change to the file"><code>triggers.json on mini1, residents, triage
+<span class="ae-del">- "dayHoldUsd": "3.00",
+- "egress": [ "openrouter.ai", "api.openai.com" ],</span>
+<span class="ae-add">+ "dayHoldUsd": "4.00",
++ "egress": [ "openrouter.ai", "api.openai.com", "api.github.com" ],</span></code></pre></div></details>
+  <p class="confirm__undo"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-rerun"/></svg><span>Undo: <b>Put triage's entry back as it was</b></span></p>
+  <div class="confirm__act"><button class="btn btn--confirm-paid" type="button">Change triage</button><button class="btn btn--ghost" type="button">Cancel</button><span class="ticket">Preview expires in <b>4:52</b></span></div>
+</div>
+</section></div></div><section class="wf-stack cd-part" aria-label="Adding one from nothing"><div class="cd-part__h"><h2>Adding one from nothing</h2><span class="code">/automation/residents/new</span><span>?from=starter for a desk</span></div><section class="wf-card" id="p-wre-add" data-panel>
+  <div class="wf-card__h"><h2>Add an always-on automation</h2><details class="wf-tip" name="wf-tip"><summary class="wf-help" aria-label="What Always on means" title="What Always on means">?</summary><div class="wf-tip__b" role="note"><b>Always on</b><p>A service that runs all the time beside the jobs, with an image, a folder and a day's money of its own. Most people add a desk from a starter.</p><a class="link" href="#">docs/residents.md</a></div></details></div>
+  <nav class="seg ae-kinds" aria-label="From"><a href="#" aria-current="page">From nothing</a><a href="#">A desk, from a starter</a></nav><div class="ae-forms"><section class="ae-form"><h3><svg class="ic ic--sm" aria-hidden="true"><use href="#i-edit"/></svg>You say</h3><div class="field"><span class="field__l">What it does</span><input class="wf-box wf-box--sm ae-w" type="text" aria-label="What it does" value="Keep the release notes up to date"></div><div class="field"><span class="field__l">Model, its provider first</span><input class="wf-box wf-box--sm ae-w" type="text" aria-label="Model, its provider first" value="openrouter/deepseek/deepseek-v3.2"></div><dl class="wf-props"><div><dt>Name</dt><dd><input class="wf-box wf-box--sm" type="text" aria-label="Name" value="release-notes"><small class="ae-why">2 to 24 of a to z, 0 to 9 and -, but not new: this page has that address</small></dd></div><div><dt>Command</dt><dd><input class="wf-box wf-box--sm" type="text" aria-label="Command" value="/release-notes"><small class="ae-why">one its image holds</small></dd></div><div><dt>A day at most</dt><dd><input class="wf-box wf-box--sm ae-n" type="text" aria-label="Day hold" value="$2.00"></dd></div><div><dt>Its page</dt><dd><button type="button" class="wf-sw wf-sw--on" role="switch" aria-checked="true" aria-label="Keeps a page"></button><span>and may ask you</span></dd></div></dl></section><section class="ae-form"><h3><svg class="ic ic--sm" aria-hidden="true"><use href="#i-box"/></svg>Filled in for you</h3><dl class="wf-props"><div><dt>Image</dt><dd>this release's job image on mini1, by its digest</dd></div><div><dt>Machine</dt><dd>mini1, the console's own</dd></div><div><dt>Venue</dt><dd>local</dd></div><div><dt>Folder</dt><dd>a new one beside the deployment, only its owner reads</dd></div><div><dt>Hosts</dt><dd>openrouter.ai, where its model is</dd></div><div><dt>Size</dt><dd>1 GiB, 0.5 cores</dd></div></dl></section></div><div class="tk__acts"><a class="btn btn--sm btn--primary" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-eye"/></svg>Preview it</a><a class="btn btn--sm btn--ghost" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-edit"/></svg>Change what is filled in</a></div>
+</section></section><section class="wf-stack cd-part" aria-label="All always-on automations"><div class="cd-part__h"><h2>All always-on automations</h2><span class="code">/automation/residents</span><span>the Always on part of Automations, opened whole</span></div><nav class="wf-views" aria-label="Automation views"><a href="#" aria-current="page">All</a><a href="#">Map</a><a href="#">Check an event</a></nav><div class="wf-stats" id="p-wre-summary" data-panel><div class="wf-stat"><span>Always on</span><b>7</b><small>on mini1, mini2 and build3</small></div><div class="wf-stat"><span>Running</span><b>5</b><small>1 in a crash loop, 1 paused</small></div><div class="wf-stat"><span>Settled today</span><b>$1.79</b><small>of $8.00 in day holds</small></div><div class="wf-stat"><span>Reserved on mini2</span><b>2 GiB</b><small>1 core, outside the job slots</small></div></div><div class="wf-cols"><div class="wf-stack"><section class="wf-card" id="p-wre-list" data-panel>
+  <div class="wf-card__h"><h2>All of them</h2><details class="wf-tip" name="wf-tip"><summary class="wf-help" aria-label="What All of them means" title="What All of them means">?</summary><div class="wf-tip__b" role="note"><b>All of them</b><p>Two that share an exchange stand together. The Assistant is one of these to its worker, and in no list: it has its own line in Settings.</p><a class="link" href="#">docs/residents.md</a></div></details><span class="wf-card__sub">7, what needs you first</span></div>
+  <div class="wt-wrap"><table class="wt"><thead><tr><th scope="col">Name</th><th scope="col">Now</th><th scope="col">Machine</th><th scope="col" class=num>Today</th><th scope="col"></th></tr></thead><tbody><tr><td><a class="link" href="#">ops-desk</a><span class="wt__s">stopped at 15:18 after 5 failures in 10 minutes</span></td><td><span class="badge tone-failed"><svg class="ic" aria-hidden="true"><use href="#i-failed"/></svg>Crash loop</span></td><td>mini1</td><td class=num>$0.40 of $2.00</td><td><a class="btn btn--sm" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-play"/></svg>Resume</a></td></tr><tr><td><a class="link" href="#">triage</a><span class="wt__s">a pair with labeler: sorts new issues in api and web</span></td><td><span class="badge tone-running"><svg class="ic" aria-hidden="true"><use href="#i-running"/></svg>Running</span></td><td>mini2</td><td class=num>$0.84 of $3.00</td><td><a class="btn btn--sm btn--ghost" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-pause"/></svg>Pause</a></td></tr><tr><td><a class="link" href="#">labeler</a><span class="wt__s">a pair with triage: applies the labels it asks for</span></td><td><span class="badge tone-running"><svg class="ic" aria-hidden="true"><use href="#i-running"/></svg>Running</span></td><td>mini2</td><td class=num>no model</td><td><a class="btn btn--sm btn--ghost" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-pause"/></svg>Pause</a></td></tr><tr><td><a class="link" href="#">release-desk</a><span class="wt__s">paused by ops at 14:02</span></td><td><span class="badge tone-attention"><svg class="ic" aria-hidden="true"><use href="#i-attention"/></svg>Paused</span></td><td>mini1</td><td class=num>$0.12 of $1.00</td><td><a class="btn btn--sm" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-play"/></svg>Resume</a></td></tr><tr><td><a class="link" href="#">docs-bot</a><span class="wt__s">writing the changelog</span></td><td><span class="badge tone-running"><svg class="ic" aria-hidden="true"><use href="#i-running"/></svg>Running</span></td><td>build3</td><td class=num>$0.21 of $1.00</td><td><a class="btn btn--sm btn--ghost" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-pause"/></svg>Pause</a></td></tr><tr><td><a class="link" href="#">inbox-desk</a><span class="wt__s">sorting new support issues</span></td><td><span class="badge tone-running"><svg class="ic" aria-hidden="true"><use href="#i-running"/></svg>Running</span></td><td>mini1</td><td class=num>$0.22 of $1.00</td><td><a class="btn btn--sm btn--ghost" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-pause"/></svg>Pause</a></td></tr><tr><td><a class="link" href="#">lint-desk</a><span class="wt__s">watching web's pull requests</span></td><td><span class="badge tone-running"><svg class="ic" aria-hidden="true"><use href="#i-running"/></svg>Running</span></td><td>mini2</td><td class=num>on ChatGPT Pro</td><td><a class="btn btn--sm btn--ghost" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-pause"/></svg>Pause</a></td></tr></tbody></table></div>
 </section></div><div class="wf-stack"><section class="wf-card" id="p-wre-look" data-panel>
-  <div class="wf-card__h"><h2>Needs a look</h2></div>
-  <ul class="wf-next"><li><svg class="ic ic--sm" aria-hidden="true"><use href="#i-attention"/></svg><span><b>labeler: crash loop</b><small>6 failures in 10 minutes, stopped at 15:21</small></span></li><li><svg class="ic ic--sm" aria-hidden="true"><use href="#i-parked"/></svg><span><b>triage asks 2 questions</b><small>on its page</small></span></li><li><svg class="ic ic--sm" aria-hidden="true"><use href="#i-attention"/></svg><span><b>triage spent its $4.00 day hold</b><small>it runs without its model key until 00:00 UTC</small></span></li><li><svg class="ic ic--sm" aria-hidden="true"><use href="#i-attention"/></svg><span><b>release-notes: its egress grant does not hold</b><small>mini2&#39;s proxy refused api.github.com</small></span></li></ul><div class="tk__acts"><a class="btn btn--sm btn--primary" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-play"/></svg>Resume labeler</a><a class="btn btn--sm btn--ghost" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-chev-r"/></svg>Open triage</a></div>
-</section><section class="wf-card" id="p-wre-resume" data-panel>
-  <div class="wf-card__h"><h2>Resume labeler</h2></div>
-  <ul class="wf-next"><li><svg class="ic ic--sm" aria-hidden="true"><use href="#i-pause"/></svg><span><b>Stopped by a crash loop</b><small>stored by mini2 at 15:21</small></span></li><li><svg class="ic ic--sm" aria-hidden="true"><use href="#i-rerun"/></svg><span><b>Starts from its entry as it reads now</b><small>a narrowed entry comes back narrow; restarts count from 0</small></span></li><li><svg class="ic ic--sm" aria-hidden="true"><use href="#i-key"/></svg><span><b>Gets its forge token again</b><small>and calls no model</small></span></li><li><svg class="ic ic--sm" aria-hidden="true"><use href="#i-info"/></svg><span><b>Clears only this pause</b><small>the fleet and the other automations are unchanged</small></span></li></ul><div class="tk__acts"><a class="btn btn--sm btn--primary" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-play"/></svg>Resume labeler</a><a class="btn btn--sm btn--ghost" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-rerun"/></svg>Restart</a></div><p class="wf-sys__l">Restart does not count toward a crash loop. Audited as resident-resume; Undo pauses it again.</p>
-</section></div></div>
+  <div class="wf-card__h"><h2>Needs a look</h2><details class="wf-tip" name="wf-tip"><summary class="wf-help" aria-label="What Needs a look means" title="What Needs a look means">?</summary><div class="wf-tip__b" role="note"><b>Needs a look</b><p>Crash loops first, then refusals, an exit 2, an egress grant that does not hold, a shared worker name, questions, and a day that is spent.</p><a class="link" href="#">docs/residents.md</a></div></details><span class="wf-card__sub">3</span></div>
+  <ul class="wf-next"><li><svg class="ic ic--sm" aria-hidden="true"><use href="#i-failed"/></svg><span><b>ops-desk: crash loop, at 15:18</b><small>5 failures in 10 minutes, on mini1</small></span></li><li><svg class="ic ic--sm" aria-hidden="true"><use href="#i-parked"/></svg><span><b>triage asks 1 question</b><small>on its page, and on Home</small></span></li><li><svg class="ic ic--sm" aria-hidden="true"><use href="#i-pause"/></svg><span><b>release-desk: paused</b><small>by ops at 14:02</small></span></li></ul><div class="tk__acts"><a class="btn btn--sm btn--primary" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-play"/></svg>Resume ops-desk</a><a class="btn btn--sm btn--ghost" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-chev-r"/></svg>Open triage</a></div>
+</section></div></div></section><section class="wf-stack cd-part" aria-label="The form, opened and on another entry"><div class="cd-part__h"><h2>The form, opened and on another entry</h2><span class="cd-part__own">For whoever builds it, not on the page</span></div><section class="wf-card" id="p-wre-groups" data-panel>
+  <div class="wf-card__h"><h2>The other groups, opened</h2></div>
+  <div class="ae-forms"><section class="ae-form"><h3><svg class="ic ic--sm" aria-hidden="true"><use href="#i-edit"/></svg>What it is</h3><div class="field"><span class="field__l">What it does</span><textarea class="wf-box wf-box--sm ae-w" rows="2" aria-label="What it does">Sort new api and web issues into the labels they need next, for labeler to apply.</textarea></div><dl class="wf-props"><div><dt>Name</dt><dd><span class="code">triage</span><small class="ae-why">fixed: it names its folder and its record</small></dd></div><div><dt>Command</dt><dd><input class="wf-box wf-box--sm" type="text" aria-label="Command" value="/triage-loop"></dd></div><div><dt>Project</dt><dd><input class="wf-box wf-box--sm" type="text" aria-label="Project" value="api"></dd></div></dl></section><section class="ae-form"><h3><svg class="ic ic--sm" aria-hidden="true"><use href="#i-box"/></svg>Where it runs <span class="ae-who"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-shield"/></svg>a person only</span></h3><div class="field"><span class="field__l">Image</span><textarea class="wf-box wf-box--sm ae-w" rows="3" aria-label="Image">ghcr.io/acme/triage-resident@sha256:dfcff2d7a5e153f1f09731e9ba113ba28f67bac21cf0d6d284959303bb18c0c5</textarea></div><dl class="wf-props"><div><dt>Machine</dt><dd><input class="wf-box wf-box--sm" type="text" aria-label="Worker" value="mini2"></dd></div><div><dt>Venue</dt><dd><div class="seg" role="group" aria-label="Venue"><button type="button" aria-pressed="true">local</button><button type="button" aria-pressed="false">podman</button></div></dd></div><div><dt>Folder</dt><dd><input class="wf-box wf-box--sm" type="text" aria-label="Folder" value="/srv/pi/state/triage"></dd></div></dl><p class="wf-sys__l">An image by its digest only. Its folder keeps its memory across restarts.</p></section><section class="ae-form"><h3><svg class="ic ic--sm" aria-hidden="true"><use href="#i-fit"/></svg>Size, restarts</h3><dl class="wf-props"><div><dt>Memory</dt><dd><input class="wf-box wf-box--sm" type="text" aria-label="Memory" value="1 GiB"></dd></div><div><dt>CPUs</dt><dd><input class="wf-box wf-box--sm" type="text" aria-label="CPUs" value="0.5"></dd></div><div><dt>No beat for</dt><dd><input class="wf-box wf-box--sm ae-n" type="text" aria-label="Heartbeat" value="2m"> counts as missed</dd></div><div><dt>Restarts at most</dt><dd><input class="wf-box wf-box--sm ae-n" type="text" aria-label="Restarts" value="5"></dd></div><div><dt>Within</dt><dd><input class="wf-box wf-box--sm ae-n" type="text" aria-label="Window" value="10m"> or it stops</dd></div></dl></section><section class="ae-form"><h3><svg class="ic ic--sm" aria-hidden="true"><use href="#i-eye"/></svg>Reads, hears <span class="ae-who"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-shield"/></svg>a person only</span></h3><div class="field"><span class="field__l">Repositories</span><textarea class="wf-box wf-box--sm ae-w" rows="1" aria-label="Repositories">github:acme/api, github:acme/api-docs, github:acme/web</textarea></div><dl class="wf-props"><div><dt>Schedules and watch rules</dt><dd><input class="wf-box wf-box--sm" type="text" aria-label="Triggers" value="" placeholder="none, by name"><small class="ae-why">a forge automation's jobs are followed by their repository</small></dd></div><div><dt>Folders</dt><dd><input class="wf-box wf-box--sm" type="text" aria-label="Folders" value="" placeholder="none"></dd></div><div><dt>Issue text</dt><dd><button type="button" class="wf-sw wf-sw--on" role="switch" aria-checked="true" aria-label="Forge read"></button><small class="ae-why">its worker reads it for it, marked as from outside</small></dd></div><div><dt>Messages</dt><dd><div class="ae-tools" role="group" aria-label="Messages from people"><label class="ae-tool"><input type="checkbox" checked>from people</label></div></dd></div><div><dt>May message</dt><dd><input class="wf-box wf-box--sm" type="text" aria-label="Messages to" value="labeler, ops-desk"></dd></div><div><dt>May be messaged by</dt><dd><input class="wf-box wf-box--sm" type="text" aria-label="Messages from" value="labeler"></dd></div></dl></section><section class="ae-form"><h3><svg class="ic ic--sm" aria-hidden="true"><use href="#i-chain"/></svg>Exchange <span class="ae-who"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-shield"/></svg>a person only</span></h3><dl class="wf-props"><div><dt>With</dt><dd><input class="wf-box wf-box--sm" type="text" aria-label="Exchange with" value="labeler"></dd></div><div><dt>It writes</dt><dd><input class="wf-box wf-box--sm" type="text" aria-label="Exchange out" value="/srv/pi/exchange/actions"></dd></div><div><dt>It reads</dt><dd><input class="wf-box wf-box--sm" type="text" aria-label="Exchange in" value="/srv/pi/exchange/receipts"></dd></div></dl><p class="wf-sys__l">labeler's entry must name it back with the two folders swapped, so a change here to one side alone is refused.</p></section><section class="ae-form"><h3><svg class="ic ic--sm" aria-hidden="true"><use href="#i-issue"/></svg>Its page</h3><dl class="wf-props"><div><dt>Keeps a page</dt><dd><button type="button" class="wf-sw wf-sw--on" role="switch" aria-checked="true" aria-label="Keeps a page"></button><small class="ae-why">and files in /pages</small></dd></div><div><dt>May ask questions</dt><dd><button type="button" class="wf-sw wf-sw--on" role="switch" aria-checked="true" aria-label="May ask questions"></button><small class="ae-why">off withdraws the open ones</small></dd></div><div><dt>Files at most</dt><dd><input class="wf-box wf-box--sm" type="number" aria-label="Files at most" value="20"></dd></div><div><dt>One file at most</dt><dd><input class="wf-box wf-box--sm ae-n" type="text" aria-label="One file at most" value="5"> MiB</dd></div></dl></section></div>
+</section><section class="wf-card" id="p-wre-writer" data-panel>
+  <div class="wf-card__h"><h2>On an entry with a forge and no models</h2></div>
+  <div class="ae-forms"><section class="ae-form"><h3><svg class="ic ic--sm" aria-hidden="true"><use href="#i-key"/></svg>Writes to a forge</h3><dl class="wf-props"><div><dt>Forge token</dt><dd><input class="wf-box wf-box--sm" type="text" aria-label="Forge profile" value="acme-labeler-app"><small class="ae-why">a renewable secret profile, by name</small></dd></div><div><dt>On</dt><dd><span class="code">github.com</span></dd></div><div><dt>File secrets</dt><dd><input class="wf-box wf-box--sm" type="text" aria-label="File secrets" value="" placeholder="none"></dd></div></dl><p class="wf-sys__l">labeler's kind. A token and a model key never stand in one entry, so Models and money is not drawn.</p></section><section class="ae-form"><h3><svg class="ic ic--sm" aria-hidden="true"><use href="#i-config"/></svg>Set elsewhere</h3><dl class="wf-props"><div><dt>starter</dt><dd>a desk names its own, and its command is /desk and a skill</dd></div><div><dt>console</dt><dd>only the Assistant's entry has it, switched on in Settings</dd></div></dl><p class="wf-sys__l">triage has neither.</p></section></div>
+</section></section><section class="wf-stack cd-part" aria-label="After a press, and what is refused"><div class="cd-part__h"><h2>After a press, and what is refused</h2><span class="cd-part__own">For whoever builds it, not on the page</span></div><div class="wf-cols"><div class="wf-stack"><section class="wf-card" id="p-wre-refuse" data-panel>
+  <div class="wf-card__h"><h2>What it refuses</h2><span class="wf-card__sub">said under the field, in the planner's own words</span></div>
+  <div class="wt-wrap"><table class="wt"><thead><tr><th scope="col">You</th><th scope="col">What happens</th></tr></thead><tbody><tr><td>change a page that is out of date</td><td>triage's entry changed after you looked; reload its page and edit it again.</td></tr><tr><td>name one that exists</td><td>A resident is named triage already; choose another name, or edit it.</td></tr><tr><td>name one new</td><td>new is this page's own address, so no automation can have it; choose another name.</td></tr><tr><td>leave the image out, with none published</td><td>The job image on mini1 has no registry digest yet: run pi-dispatch up (it pulls the release) or name the image by its digest on the resident's form.</td></tr><tr><td>write 0 CPUs</td><td>The triggers file would not load with this change (resident "triage": cpus: a CPU size must be at least 0.25 (got "0")); nothing was written.</td></tr><tr><td>change one side of a pair</td><td>The triggers file would not load with this change (resident "labeler": exchange is not symmetric: "triage" must name this resident back, with out and in swapped); nothing was written.</td></tr><tr><td>let the Assistant set a shielded field</td><td>The fleet chat cannot set egress on a resident: only a person can, on its page.</td></tr></tbody></table></div>
+</section></div><div class="wf-stack"><section class="wf-card" id="p-wre-add-confirm" data-panel>
+  <div class="wf-card__h"><h2>Add release-notes: its preview</h2></div>
+  <div class="confirm confirm--paid" role="region" aria-live="polite" aria-label="Preview">
+  <p class="confirm__h"><svg class="ic" aria-hidden="true"><use href="#i-spend"/></svg>Add release-notes</p>
+  <ul class="confirm__list"><li>Its worker, mini1, starts it on its next tick, holding up to $2.00 of the day</li><li>It reaches openrouter.ai only, with the key mini1's worker holds for it, and reads no repository</li><li>Its folder is made now</li><li>Audited as resident-add, with your name</li></ul>
+  <p class="confirm__note">Each day it holds $2.00 before its first call. It settles at what its calls cost.</p>
+  <p class="confirm__undo"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-rerun"/></svg><span>Undo: <b>Delete release-notes; its folder stays</b></span></p>
+  <div class="confirm__act"><button class="btn btn--confirm-paid" type="button">Add release-notes</button><button class="btn btn--ghost" type="button">Cancel</button><span class="ticket">Preview expires in <b>4:52</b></span></div>
+</div>
+</section></div></div><div class="cards-2"><section class="wf-card" id="p-wre-resume" data-panel>
+  <div class="wf-card__h"><h2>Resume ops-desk: its preview</h2></div>
+  <ul class="wf-next"><li><svg class="ic ic--sm" aria-hidden="true"><use href="#i-pause"/></svg><span><b>Stopped by a crash loop</b><small>stored by mini1 at 15:18</small></span></li><li><svg class="ic ic--sm" aria-hidden="true"><use href="#i-rerun"/></svg><span><b>Starts from its entry as it reads now</b><small>a narrowed entry comes back narrow; restarts count from 0</small></span></li><li><svg class="ic ic--sm" aria-hidden="true"><use href="#i-spend"/></svg><span><b>May spend</b><small>what is left of its day: $1.60</small></span></li><li><svg class="ic ic--sm" aria-hidden="true"><use href="#i-info"/></svg><span><b>Clears only this pause</b><small>the fleet and the others are unchanged</small></span></li></ul><div class="tk__acts"><a class="btn btn--sm btn--primary" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-play"/></svg>Resume ops-desk</a></div><p class="wf-sys__l">Audited as resident-resume; Undo pauses it again. Refused while the fleet's pause holds it, or the pause changed since.</p>
+</section><section class="wf-card" id="p-wre-restart" data-panel>
+  <div class="wf-card__h"><h2>Restart triage: its preview</h2></div>
+  <ul class="wf-next"><li><svg class="ic ic--sm" aria-hidden="true"><use href="#i-rerun"/></svg><span><b>Stops it and starts it again at once</b><small>in a new segment, from its entry as it reads then</small></span></li><li><svg class="ic ic--sm" aria-hidden="true"><use href="#i-spend"/></svg><span><b>May spend</b><small>what is left of today: $2.16</small></span></li><li><svg class="ic ic--sm" aria-hidden="true"><use href="#i-info"/></svg><span><b>Counts toward no crash loop</b><small>a question stays open</small></span></li></ul><div class="tk__acts"><a class="btn btn--sm" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-rerun"/></svg>Restart triage</a></div><p class="wf-sys__l">Audited as resident-restart. Refused over a stored pause: Resume starts that one.</p>
+</section></div><div class="cards-2"><section class="wf-card" id="p-wre-model" data-panel>
+  <div class="wf-card__h"><h2>A model its sign-in does not offer</h2><span class="wf-card__sub">said in the preview</span></div>
+  <p class="wf-say tone-attention"><span class="mk mk--fix" role="img" aria-label="Needs a fix" title="Needs a fix"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-attention"/></svg></span> <span>lint-desk runs on the sign-in chatgpt-main. <b>openai/gpt-5-nano</b> is not offered by it on mini2, so lint-desk would be refused there as <span class="code">auth-model-not-offered</span>.</span></p><p class="wf-sys__l">It offers gpt-6.2-sol and gpt-6-luna. The preview says this, and Confirm still works: another machine may use a key for it.</p>
+</section><section class="wf-card" id="p-wre-who" data-panel>
+  <div class="wf-card__h"><h2>Who may</h2></div>
+  <dl class="wf-props"><div><dt>A person</dt><dd>every field, with a preview and an Undo</dd></div><div><dt>The Assistant</dt><dd>may propose an add, a change or a delete of a desk; never a shielded field, never its own entry</dd></div><div><dt>An agent token</dt><dd>reads state and counts, may pause, may ask to resume or restart; changes no entry</dd></div><div><dt>A viewer</dt><dd>no Edit tab</dd></div></dl>
+</section></div></section><section class="wf-stack cd-part" aria-label="Every state an always-on automation can be in"><div class="cd-part__h"><h2>Every state an always-on automation can be in</h2><span class="cd-part__own">For whoever builds it, not on the page</span></div><section class="wf-card" id="p-wre-states" data-panel>
+  <div class="wf-card__h"><h2>Every state</h2></div>
+  <div class="wt-wrap"><table class="wt"><thead><tr><th scope="col">State</th><th scope="col">What it means</th><th scope="col">Its one action</th></tr></thead><tbody><tr><td><span class="badge tone-idle"><svg class="ic" aria-hidden="true"><use href="#i-clock"/></svg>Starting</span></td><td>its lease is held; its container is not up yet</td><td>Pause</td></tr><tr><td><span class="badge tone-running"><svg class="ic" aria-hidden="true"><use href="#i-running"/></svg>Running</span></td><td>up, and beating where it declares a heartbeat</td><td>Pause</td></tr><tr><td><span class="badge tone-attention"><svg class="ic" aria-hidden="true"><use href="#i-attention"/></svg>Restarting</span></td><td>inside its backoff after a crash or a missed beat</td><td>Pause</td></tr><tr><td><span class="badge tone-attention"><svg class="ic" aria-hidden="true"><use href="#i-attention"/></svg>Paused</span></td><td>by a person, the Assistant, an exit 2, or the fleet's pause</td><td>Resume, or Resume everything</td></tr><tr><td><span class="badge tone-failed"><svg class="ic" aria-hidden="true"><use href="#i-failed"/></svg>Crash loop</span></td><td>one restart more than its window allows</td><td>Resume</td></tr><tr><td><span class="badge tone-refused"><svg class="ic" aria-hidden="true"><use href="#i-refused"/></svg>Refused</span></td><td>its entry or machine cannot serve it now; it names why</td><td>fix what it names: the next try starts it</td></tr><tr><td><span class="badge tone-idle"><svg class="ic" aria-hidden="true"><use href="#i-clock"/></svg>Stopped</span></td><td>its worker is stopping, or its entry was removed</td><td>none</td></tr><tr><td><span class="badge tone-idle"><svg class="ic" aria-hidden="true"><use href="#i-clock"/></svg>Runs elsewhere</span></td><td>another worker holds its lease</td><td>give each machine its own name</td></tr><tr><td><span class="badge tone-idle"><svg class="ic" aria-hidden="true"><use href="#i-clock"/></svg>Not started yet</span></td><td>added, and its worker has not taken it</td><td>none</td></tr><tr><td><span class="badge tone-attention"><svg class="ic" aria-hidden="true"><use href="#i-attention"/></svg>No word in a day</span></td><td>its worker said nothing of it in the last day</td><td>Open its machine</td></tr><tr><td><span class="badge tone-attention"><svg class="ic" aria-hidden="true"><use href="#i-attention"/></svg>Not known</span></td><td>Valkey did not answer</td><td>none: the next refresh tries again</td></tr></tbody></table></div>
+</section></section>
 </main>
 
 <nav class="wf-tabbar" aria-label="Console, on a phone"><a href="#" aria-current="page"><svg class="ic" aria-hidden="true"><use href="#i-home"/></svg><span>Home</span></a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-issue"/></svg><span>Tasks</span></a><a href="#" class="wf-tab-new"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg><span>New</span></a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-comment"/></svg><span>Ask pi</span></a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-fleet"/></svg><span>System</span></a></nav>

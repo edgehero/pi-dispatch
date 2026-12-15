@@ -15,8 +15,7 @@ Cards:
   change and delete (ConfigScreen, config.mjs).
 - WorkModelsEdit: editing a model role, random pools and their checks, subscription quota, proposals and canaries
   (ModelsScreen, ModelPoolChecks, models.mjs).
-- WorkResidentEdit: always-on automations: the summary, Needs a look, the entry as a form, Resume and Restart, and
-  every state (ResidentsScreen, ResidentDetail, residents.mjs).
+- WorkResidentEdit moved to gen_work13.py on 15 Dec, with the page it edits.
 - WorkSetup: setup as a live checklist with its buttons, model sign-in, a viewer's link and first automations
   (SetupScreen, SetupLogin, setup.mjs)."""
 from gen_work5 import *
@@ -194,30 +193,31 @@ def runactions_page():
 
 # ---------------------------------------------------------------- WorkSettingsEdit
 def settingsedit_page():
-    rows = [["provider", "anthropic", "default", ""], ["model", "claude-sonnet-5-5", "settings", ""], ["maxTurns", "40, or No limit (waits for #1456)", "settings", ""],
+    rows = [["provider", "anthropic", "default", ""], ["model", "claude-sonnet-5-5", "settings", ""], ["maxTurns", "30, or No limit (waits for #1456)", "settings", ""],
             ["maxTokens", "not set", "", ""], ["concurrency", "3 on mini1; build3 has 4", ".env", ""], ["Dollars a day", "$25.00", "settings", ""],
-            ["Dollars a week", "$120.00", "settings", ""], ["Jobs a day", "not set", "", ""], ["Tokens a day", "not set", "", ""], ["softHoldPct", "80%", "default", ""], ["Lock wait at most", "2h", "default", ""]]
+            ["Dollars a week", "$120.00", "settings", ""], ["Jobs a day", "200", "settings", ""], ["Tokens a day", "40M", "settings", ""], ["softHoldPct", "80%", "default", ""], ["Lock wait at most", "2h", "default", ""]]
     machine = '<div class="seg" role="group" aria-label="Machine"><button aria-pressed="true">mini1</button><button aria-pressed="false">build3</button><button aria-pressed="false">mini2</button></div>'
     table = wcard("Every setting", machine + wt([("Setting", False), ("Value", False), ("From", False), ("", False)],
                                       [[code(k), v, s, btn("Change", "ghost", "edit") if v != "not set" else btn("Set", "ghost", "plus")] for k, v, s, _ in rows]) +
                   note("No limit as this deployment&#39;s maxTurns (PI_MAX_TURNS=none) holds for a run whose automation sets no number of its own. Always-on automations, reviews and follow-ups then use 30 turns, since nobody presses for those.") +
                   note("Each machine reads its own .env and settings, so values can differ: a row says so. Dollar caps are per machine. From says where a value comes from. A change goes to the chosen machine&#39;s worker, or to every machine with Apply to all."),
                   id_="p-wse2-settings")
-    change = wcard("Change maxTurns", props([("Now", "40"), ("New", '<span class="wf-box wf-box--sm">50</span>'), ("Machine", "mini1; build3 and mini2 keep their own"), ("Applies to", "jobs that start after Confirm; running jobs keep 40")]) +
-                   yaml_block('settings.json\n<span class="ae-del">- "maxTurns": 40</span>\n<span class="ae-add">+ "maxTurns": 50</span>', "The change") +
+    change = wcard("Change maxTurns", props([("Now", "30"), ("New", '<span class="wf-box wf-box--sm">50</span>'), ("Machine", "mini1; build3 and mini2 keep their own"), ("Applies to", "jobs that start after Confirm; running jobs keep 30")]) +
+                   yaml_block('settings.json\n<span class="ae-del">- "maxTurns": 30</span>\n<span class="ae-add">+ "maxTurns": 50</span>', "The change") +
                    acts(btn("Confirm", "primary", "done"), btn("Apply to every machine", "", "fleet"), btn("Unset", "ghost", "minus"), btn("Cancel", "ghost")) +
                    say("A key outside the list is refused by name: <b>Unknown key colour.</b> The valid keys are listed under it.", "", None), id_="p-wse2-change")
     windows = wcard("Pause windows", wt([("Window", False), ("When", False), ("Applies to", False), ("", False)], [
         ["Quiet hours", "20:00 to 04:00 UTC, weekdays", "acme/web", btn("Change", "ghost", "edit") + btn("Delete", "ghost")],
+        ["Weekend nights", "00:00 to 06:00 UTC, Saturday and Sunday", "everything", btn("Change", "ghost", "edit") + btn("Delete", "ghost")],
         ["Release freeze", "15 Jan, all day", "every project", btn("Change", "ghost", "edit") + btn("Delete", "ghost")]]) + acts(btn("Add a window", "", "plus")), id_="p-wse2-windows")
     limits = wcard("Scoped limits", wt([("Scope", False), ("Limit", False), ("", False)], [
         ["project api", "8 GiB, 4 CPUs a job; $6.00 a day", btn("Change", "ghost", "edit") + btn("Delete", "ghost")],
-        ["repository acme/web", "3 at once", btn("Change", "ghost", "edit") + btn("Delete", "ghost")],
+        ["repository acme/web", "2 at once", btn("Change", "ghost", "edit") + btn("Delete", "ghost")],
         ["folder …/site", "1 at once, always", ""]]) + acts(btn("Add a limit", "", "plus")), id_="p-wse2-limits")
-    unset = wcard("Not set, and where settings live", nexts([("info", "maxTokens, Jobs a day, Tokens a day", "not set: no limit of that kind applies. Unset on a value lets the default or .env apply again"),
+    unset = wcard("Not set, and where settings live", nexts([("info", "maxTokens", "not set: no limit of that kind applies. Unset on a value lets the default or .env apply again"),
                                                           ("folder", "Settings the console writes", "on mini1, next to the triggers file"),
                                                           ("folder", "The deployment&#39;s .env", "read at start; a change there needs a restart, which the page offers (#1293)")]), id_="p-wse2-unset")
-    done = wcard("After a change", say("<b>maxTurns is 50.</b> Audit row 112.", "ok") + acts(btn("Undo: back to 40", "ghost", "cancel")), id_="p-wse2-done")
+    done = wcard("After a change", say("<b>maxTurns is 50.</b> Audit row 112.", "ok") + acts(btn("Undo: back to 30", "ghost", "cancel")), id_="p-wse2-done")
     inner = (head("Settings", "Every setting is a control. A change shows its diff, then one Confirm, with Undo after.") +
              f'<div class="st">{setnav("General")}<div class="wf-cols"><div class="wf-stack">{table}{windows}{limits}</div><div class="wf-stack">{change}{done}{unset}</div></div></div>')
     return wshell("Settings", ["System", "Settings", "General"], inner)
@@ -249,36 +249,6 @@ def modelsedit_page():
     inner = (head("Models", "Which model does what, edited here: a role, a pool, and what a change would refuse.") + subtabs(SYSTEM_TABS["Spend"], "Models", "Spend views") +
              f'<div class="wf-cols"><div class="wf-stack">{role}{pools}</div><div class="wf-stack">{quota}{canary}</div></div>')
     return wshell("Spend", ["System", "Spend", "Models", "Change fix"], inner)
-
-
-# ---------------------------------------------------------------- WorkResidentEdit
-def residentedit_page():
-    summary = stats([("Always on", "3", "on mini1 and mini2"), ("Running", "1", "triage"), ("Settled today", "$4.00", "of $6.00 in day holds"),
-                     ("Reserved on mini2", "1 GiB", "0.5 cores, outside the job slots")], id_="p-wre-summary")
-    look = wcard("Needs a look", nexts([("attention", "labeler: crash loop", "6 failures in 10 minutes, stopped at 15:21"), ("parked", "triage asks 2 questions", "on its page"),
-                                        ("attention", "triage spent its $4.00 day hold", "it runs without its model key until 00:00 UTC"),
-                                        ("attention", "release-notes: its egress grant does not hold", "mini2&#39;s proxy refused api.github.com")]) +
-               acts(btn("Resume labeler", "primary", "play"), btn("Open triage", "ghost", "chev-r")), id_="p-wre-look")
-    form = wcard("Change triage", props([("Does", '<span class="wf-box wf-box--sm">Sorts new api and web issues into labels</span>'), ("Runs on", '<span class="wf-box wf-box--sm">mini2</span>'),
-                                         ("Venue", '<span class="wf-box wf-box--sm">local</span>'), ("Image", code("pi-job 5.6.1") + ", pinned"),
-                                         ("Model and day hold", '<span class="wf-box wf-box--sm">claude-haiku-5-5, $4.00 a day</span>'),
-                                         ("Forge", "acme/api and acme/web: read, label, comment"), ("Secrets", "none"), ("May reach", "api.github.com"),
-                                         ("Its page", '<span class="wf-sw wf-sw--on" role="switch" aria-checked="true" aria-label="Page on"></span> on')]) +
-                 yaml_block('triggers.json, residents, triage\n<span class="ae-del">- "dayHoldUsd": "3.00"</span>\n<span class="ae-add">+ "dayHoldUsd": "4.00"</span>', "The change") +
-                 acts(btn("Confirm", "primary", "done"), btn("Delete triage", "danger", "")) +
-                 note("A person only. Widening what it may reach or write shows on its own line. It restarts from the entry as it reads after Confirm."), id_="p-wre-form")
-    resume = wcard("Resume labeler", nexts([("pause", "Stopped by a crash loop", "stored by mini2 at 15:21"), ("rerun", "Starts from its entry as it reads now", "a narrowed entry comes back narrow; restarts count from 0"),
-                                           ("key", "Gets its forge token again", "and calls no model"), ("info", "Clears only this pause", "the fleet and the other automations are unchanged")]) +
-                   acts(btn("Resume labeler", "primary", "play"), btn("Restart", "ghost", "rerun")) + note("Restart does not count toward a crash loop. Audited as resident-resume; Undo pauses it again."), id_="p-wre-resume")
-    every = wcard("Every state", wt([("State", False), ("What it means", False), ("Its one action", False)], [
-        ["Starting", "its lease is held; its container is not up yet", "Pause"], ["Running", "up, and beating where it declares a heartbeat", "Pause"],
-        ["Restarting", "inside its backoff after a crash or a missed beat", "Pause"], ["Paused", "by a person, an exit 2, or the kill switch", "Resume"],
-        ["Crash loop", "one restart more than its window allows", "Resume"], ["Refused", "its entry or host cannot serve it now; it names why", "fix what it names"],
-        ["Stopped", "its worker is stopping, or its entry was removed", "none"], ["Not known", "no word from its worker in the last day", "Open its machine"]]), id_="p-wre-states")
-    inner = (head("Automations", "Always on: the automations that keep running, and their entries as forms.", end=btn("Add an always-on automation", "primary", "plus", sm=False)) +
-             views(AUTO_VIEWS, "All", "Automation views") + summary +
-             f'<div class="wf-cols"><div class="wf-stack">{form}{every}</div><div class="wf-stack">{look}{resume}</div></div>')
-    return wshell("Automations", ["Automations", "Always on", "Change triage"], inner)
 
 
 # ---------------------------------------------------------------- WorkSetup
@@ -353,11 +323,6 @@ README6 = {
                          ["p-wme-role", "p-wme-pools", "p-wme-quota", "p-wme-canary"],
                          "Roles and pools in the triggers file (`models.mjs`), doctor's key reads, paid checks, quota reads, canaries.",
                          "It keeps ModelsScreen and ModelPoolChecks whole as Models' editors.", P6),
-    "WorkResidentEdit": rd("Always-on automations as forms: the summary, Needs a look with one action each, the entry as a form with its diff, Resume and Restart, and every state.",
-                           "- **Summary**: how many, where, money against day holds, what they reserve.\n- **Needs a look**: crash loop, questions, a spent hold, an egress grant that does not hold.\n- **The entry as a form**: every field, its page switched on; the diff; Delete. A person only.\n- **Resume** with what it does, and **Restart**.\n- **Every state** with its one action.",
-                           ["p-wre-summary", "p-wre-form", "p-wre-states", "p-wre-look", "p-wre-resume"],
-                           "Resident entries and their states (`residents.mjs`), leases, day holds, the audit.",
-                           "It keeps ResidentsScreen and ResidentDetail whole, with the entry editable as the owner decided on 9 Dec.", P6),
     "WorkSetup": rd("Setup as a live checklist with a button on every step, the services, model sign-in, a first automation and a viewer's link.",
                     "- **Getting ready**: eight steps judged live from heartbeat and doctor, each with its button.\n- **Services**: worker, receiver, egress proxy: install, start, stop, restart, each previewed; Run doctor.\n- **Sign in to a model**: a write-only key with a check under a cent, ChatGPT, a Claude subscription.\n- **A first automation** from a recipe, with its diff.\n- **Add a viewer**: a private link for 60 seconds.",
                     ["p-wsu-list", "p-wsu-services", "p-wsu-model", "p-wsu-first", "p-wsu-viewer"],
@@ -372,7 +337,6 @@ CARDS6 = [
     ("WorkRunActions", 1200, 1440, "Steer, follow up, inbox, Run again, Fork", "Attempt gh-5e7a", runactions_page),
     ("WorkSettingsEdit", 1200, 1440, "Every setting as a control, pause windows, scoped limits", "Settings, General", settingsedit_page),
     ("WorkModelsEdit", 1000, 1440, "A model role, random pools, quota, canaries", "Change fix", modelsedit_page),
-    ("WorkResidentEdit", 1200, 1440, "Always-on automations as forms", "Change triage", residentedit_page),
     ("WorkSetup", 1000, 1440, "Setup as a live checklist with buttons", "Set up pi-dispatch", setup_page),
 ]
 
