@@ -19,10 +19,10 @@ import { PULSE_TOKENS_SHA256, tokenCss } from "../src/console/pulse-tokens.mjs";
 
 /**
  * The design's bundle.css waiting to be pasted, or null when the paste is current. Waiting: the rules of a To do (#1470), of a
- * goal's tasks and of a review's findings (#1310), moved from the Work cards' page style or drawn there first. The console
- * pastes it with the first page that draws one of them.
+ * goal's tasks and of a review's findings (#1310), and of the Automations pages (#1359), moved from the Work cards' page style or
+ * drawn there first. The console pastes it with the first page that draws one of them.
  */
-const DESIGN_CSS_WAITING_SHA256 = "89948cbb89111995c911f2aed3374398985540827fc70367ecd6404235abad20";
+const DESIGN_CSS_WAITING_SHA256 = "a7a17bf75fbc5d4cb39aca69ec4c12e9601821a0479797a8d25bf83a6a167d31";
 
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const designFile = (path) => readFileSync(new URL(`../../design/system/${path}`, import.meta.url));

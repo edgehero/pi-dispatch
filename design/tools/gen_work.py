@@ -782,14 +782,8 @@ def task_panel():
 # ---------------------------------------------------------------- style
 # The shell's rules (the sidebar, the top line and head, cards, marks, lanes and the task card, facts, steps and folds,
 # the columns and the state tiles) live in components/bundle.css since #1356, and so do the Needs you item's, Home's and,
-# since #1357, the task pages' (the side panel, tables, step strips, setting rows) and the New task dialog's, so the
-# console can paste them; what stays here is each page's own.
-CSS = """
-.wf-applied { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 12px 14px; border-radius: 14px; background: var(--running-tint); color: var(--ink); font-size: 13.5px; line-height: 19px; }
-.wf-applied > span { flex: 1 1 220px; }
-.wf-applied .ic { color: var(--running-ink); }
-
-"""
+# since #1357, the task pages' (the side panel, tables, step strips, setting rows) and the New task dialog's, and since
+# #1359 the Automations list's, so the console can paste them; what stays here is each page's own.
 
 
 # ---------------------------------------------------------------- shared pieces of Home
@@ -1721,9 +1715,6 @@ AS_CSS = """
 .as-card__h .badge { margin-left: auto; }
 .as-card .wf-props { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 14px; }
 .as-card__a .muted { font-size: 12px; }
-.as-in { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: end; padding: 10px; border-radius: 16px; box-shadow: inset 0 0 0 1.5px var(--line-strong); }
-.as-in textarea { border: 0; background: transparent; color: var(--ink); font: inherit; font-size: 14px; resize: none; outline: none; }
-.as-foot { color: var(--ink-faint); font-size: 12px; line-height: 16px; }
 """
 
 
@@ -1784,30 +1775,6 @@ def automations_page():
     inner = (head("Automations", "What makes pi start on its own, each in one sentence", end=btn("New automation", "primary", "plus", sm=False)) + views(["All", "Map", "Check an event"], "All", "Automation views") +
              f'<div class="wf-cols"><div class="wf-stack">{lst}</div><div class="wf-stack">{ask}{templates}</div></div>')
     return wshell("Automations", ["Automations"], inner, tab="Home")
-
-
-AUTO_CSS = """
-.wf-autog { display: grid; gap: 8px; }
-.wf-autog + .wf-autog { margin-top: 10px; }
-.wf-autos { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
-.wf-auto { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto auto; gap: 14px; align-items: center; padding: 12px 14px; border-radius: 14px; background: var(--surface-2); }
-.wf-auto__i { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; background: var(--surface); color: var(--ink-muted); }
-.wf-auto__m { display: grid; gap: 3px; min-width: 0; }
-.wf-auto__m p { color: var(--ink-muted); font-size: 13.5px; line-height: 19px; }
-.wf-auto__m p b { color: var(--ink); }
-.wf-auto__s { color: var(--ink-muted); font-size: 12.5px; font-weight: 600; white-space: nowrap; }
-.wf-tpls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-.wf-tpl { display: grid; gap: 4px; align-content: start; padding: 14px; border-radius: 14px; background: var(--surface-2); color: var(--ink); text-decoration: none; }
-.wf-tpl__i { display: grid; place-items: center; width: 32px; height: 32px; margin-bottom: 4px; border-radius: 10px; background: var(--surface); }
-.wf-tpl b { font-size: 14px; }
-.wf-tpl small { color: var(--ink-muted); font-size: 12.5px; line-height: 17px; }
-.wf-tpl__c { margin-top: 4px; color: var(--ink-faint); font-size: 12px; font-weight: 650; }
-@media (max-width: 760px) {
-  .wf-auto { grid-template-columns: 36px minmax(0, 1fr); }
-  .wf-auto__s, .wf-auto > :last-child { grid-column: 2; justify-self: start; }
-  .wf-tpls { grid-template-columns: minmax(0, 1fr); }
-}
-"""
 
 
 # ---------------------------------------------------------------- WorkSystem
@@ -2381,7 +2348,7 @@ README = {
 """,
 }
 
-PAGE_CSS = CSS + HOME_CSS + TASK_CSS + NEW_CSS + AS_CSS + AUTO_CSS + SYS_CSS + FIRST_CSS + MAP_CSS
+PAGE_CSS = HOME_CSS + TASK_CSS + NEW_CSS + AS_CSS + SYS_CSS + FIRST_CSS + MAP_CSS
 
 CARDS = [
     ("WorkMap", 1900, 1440, "The redesign on one page: why, the loop, the lanes, where pages go, fewer words", "Work first", map_page),
