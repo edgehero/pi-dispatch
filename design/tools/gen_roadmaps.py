@@ -464,8 +464,10 @@ def gantt(rows, gid, caption, label_w=270, day_w=16, row_h=30, grp_h=28, head_h=
         if r["kind"] == "milestone":
             out.append(f'<text class="gt-ttl gt-ttl--ms" x="10" y="{yy + 19}">{E(r["title"])}</text>')
         else:
+            at = 10 + 7.6 * len(r["ref"]) + 8
+            fits = min(title_len, int((label_w - at - 6) / 6.8))   # beside a long reference a title ends before the chart
             out.append(f'<text class="gt-ref" x="10" y="{yy + 19}">{E(r["ref"])}</text>'
-                       f'<text class="gt-ttl" x="{10 + 7.6 * len(r["ref"]) + 8:.0f}" y="{yy + 19}">{E(short(r["title"], title_len))}</text>')
+                       f'<text class="gt-ttl" x="{at:.0f}" y="{yy + 19}">{E(short(r["title"], fits))}</text>')
         k = r["kind"]
         crit = " gt-b--crit" if r["crit"] else ""
         if k == "milestone":

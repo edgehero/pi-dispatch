@@ -1,4 +1,4 @@
-<!-- @dsCard group="Automations" height=1960 width=1440 subtitle="An automation&#x27;s Merging tab: classes, floor, bar" -->
+<!-- @dsCard group="Automations" height=1970 width=1440 subtitle="An automation&#x27;s Merging tab: classes, floor, bar" -->
 <!doctype html>
 <html lang="en">
 <head>
@@ -314,7 +314,6 @@
 .lv__t { color: var(--ink-faint); font-size: 12px; font-variant-numeric: tabular-nums; }
 .lv .ic { margin-top: 2px; color: var(--ink-muted); }
 .lv--now { background: var(--running-tint); }
-.pb19 { width: 19%; } .pb62 { width: 62%; }
 .oc-ctl { display: flex; gap: 10px; flex-wrap: wrap; }
 .oc-ctl .seg, .wf-side2 .seg { flex-wrap: wrap; height: auto; }
 .oc-cover { margin: -6px 0 0; }
@@ -351,10 +350,6 @@
 .vw-frame { display: grid; grid-template-columns: 70px repeat(3, minmax(0, 1fr)); gap: 6px; align-items: center; padding: 12px; border-radius: 12px; box-shadow: inset 0 0 0 1px var(--line-strong); font-size: 12.5px; color: var(--ink-muted); }
 .vw-c { height: 18px; border-radius: 4px; background: var(--surface-2); }
 .vw-c--1 { background: var(--running-tint); } .vw-c--2 { background: var(--running); opacity: .55; } .vw-c--3 { background: var(--running); }
-.gps { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
-.gp { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 10px; border-radius: 12px; background: var(--surface); }
-.gp__m { display: grid; gap: 2px; min-width: 0; font-size: 13.5px; }
-.gp__m small { color: var(--ink-muted); font-size: 12px; }
 @media (max-width: 1180px) { .stts { grid-template-columns: repeat(2, minmax(0, 1fr)); } .rms { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 760px) { .stts, .stts--2 { grid-template-columns: minmax(0, 1fr); } .si { grid-template-columns: minmax(0, 1fr); padding: 24px 16px; } }
 
@@ -438,7 +433,7 @@
   <a class="btn btn--sm wf-askbtn" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-comment"/></svg>Ask pi</a>
 </div>
 <div class="wf-head">
-  <div><h1>Fix frontend issues</h1><p class="wf-sub">When an issue in <b>web</b> gets the label <code class="wf-mono">pi:frontend</code>, pi fixes it and opens a pull request.</p></div>
+  <div><h1>Fix frontend issues</h1><p class="wf-sub"><span class="wf-ptag wf-ptag--2">web</span> When an issue gets the label <code class="wf-mono">pi:frontend</code>, pi fixes it and opens a pull request.</p></div>
   <div class="wf-head__end"><span class="wf-sw wf-sw--on" role="switch" aria-checked="true" aria-label="On"></span></div>
 </div><nav class="wf-views" aria-label="Automation views"><a href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-home"/></svg>Overview</a><a href="#">Tasks</a><a href="#">Edit</a><a href="#" aria-current="page">Merging</a><a href="#">History</a></nav><section class="wf-card" id="p-wmg-classes" data-panel>
   <div class="wf-card__h"><h2>Classes, by what a change touches</h2><span class="wf-card__sub">Fix frontend issues, on acme/web</span></div>

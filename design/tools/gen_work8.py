@@ -79,7 +79,7 @@ def merging_page():
         state_tile("fix", "Stopped", "ops stopped all merging at 14:20. Every grant records, none merges.", btn("Resume merging", "", "play")),
         state_tile(None, "Record started again", "The classes changed on 9 Dec, so each class counts from 0. The floor never resets it.", ""),
         state_tile("fix", "A merge went wrong", "Later, with #1308: #498, merged as low, was reverted. Back to shadow for low.", btn("Back to shadow", "ghost", "pause"))), id_="p-wmg-states")
-    inner = (head("Fix frontend issues", f'When an issue in <b>web</b> gets the label <code class="wf-mono">pi:frontend</code>, pi fixes it and opens a pull request.',
+    inner = (head("Fix frontend issues", f'{ptag("web")} When an issue gets the label <code class="wf-mono">pi:frontend</code>, pi fixes it and opens a pull request.',
                   end='<span class="wf-sw wf-sw--on" role="switch" aria-checked="true" aria-label="On"></span>') +
              views(AUTO_TABS, "Merging", "Automation views") + classes +
              f'<div class="wf-cols"><div class="wf-stack">{dec}{change}</div><div class="wf-stack">{floor}{review}{who}</div></div>' + states)

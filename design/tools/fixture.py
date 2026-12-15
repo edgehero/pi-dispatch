@@ -98,9 +98,14 @@ OTHER_RUNS = {
     "gh-03b7": (None, "acme/api#126", "triage", None, None, "completed"),        # planned: WorkTask, answered from an edited draft
     "gh-c41e": (None, "acme/api#131", "council", "mini1", "local", "completed"),  # planned: WorkCouncil, api#131's council
     "gh-c52a": (None, "acme/web#415", "council", None, None, "completed"),       # planned: WorkTask, web#415's council, in shadow
+    "gh-5e7a": ("running", "acme/api#165", "fix", "mini2", "local", "running"),  # planned: WorkRunActions, WorkJobs, WorkRuns
+    "gh-91c3": ("11:10", "acme/api#157", "fix", "mini1", "local", "completed"),  # planned: WorkRuns, WorkSandboxes
+    "gh-9c15": ("14:53", "acme/web#516", "review", None, None, "completed"),     # planned: WorkRun, a second agent's review (#1310)
+    "gh-b2c7": (None, "acme/web#521", "fix", "mini2", "local", "running"),       # planned: WorkRun, a follow-up on what it found (#1310)
+    "gh-6c3d": (None, "acme/web#521", "review", None, None, "completed"),        # planned: WorkBoard, the same findings twice (#1310)
     "gh-0c4e": (None, None, None, None, None, None),     # first drawn on an old card, gone with #1357; fill in when a second card draws it
     "gh-38aa": (None, None, None, None, None, None),     # first drawn on the old overview; fill in when a second card draws it
-    "gh-3c90": ("running", "acme/billing#261", "fix", "build3", "podman", "running"),  # Home: pi is working on, and its run timeline (#1476)
+    "gh-3c90": ("running", "acme/billing#261", "fix", "build3", "podman", "running"),  # WorkBoard, WorkJobs, WorkHost, Home and its run timeline (#1476)
     "gh-3e71": (None, None, None, None, None, None),     # first drawn on RunChatStates; fill in when a second card draws it
     "gh-40a1": (None, None, None, None, None, None),     # first drawn on TriggersScreen; fill in when a second card draws it
     "gh-55d2": (None, None, None, None, None, None),     # first drawn on an old card, gone with #1357; fill in when a second card draws it

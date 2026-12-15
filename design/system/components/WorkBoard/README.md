@@ -10,17 +10,18 @@ Tasks: one board of every task across the projects, in #1309's lanes, with one t
 - **What a council advises** stands on its card beside what pi suggests, and is its solid button.
 - **A To do** (#1470), what only a person can do outside pi-dispatch (here ops-16, buy and swap the UPS battery): its parcel mark, its steps done, the day it is needed by and its cost outside, with Done… and Remind me. Once ordered it leaves Needs you and waits in In line with the day it arrives, holding no slot.
 - **A question from an automation that is always on** that names an issue or a pull request on a forge is that item's card in Needs you (#1461), with a work record or none, and one task however many ask on it. One that names no item sits under the lane's tasks, in its own words, with Answer and its page: it is no task, so the lane's count leaves it out and a line says so. Either way its answer starts no run and spends nothing.
+- **What a second agent found** (`p-wb-review`, #1310): on an automation with a review, a card in In review says that its review is next once its checks passed. A rejected one goes back to pi: its card is in Working, says how many findings it fixes and which follow-up it is, and folds them, a key and a line each, 10 at most. The same findings twice come to the person in Needs you, with Try once more and Stop following. An approved one folds what it found beside the merge. A job image from before findings gives the word alone, so nothing is sent back and the card says why. Operators alone read a finding; a viewer reads the word and the count. These six cards are drawn alone, not on the board above.
 - **The panel** opens a task beside the board: what pi does now, its facts, the steps its skill declares in its SKILL.md (#1355) with the one pi is on, Message pi and Cancel, its story, and Under the hood (run, machine, model, session) folded.
 - **New task** is at the head of the page and at the foot of In line.
 - **Start now** on a dated task in line (#1336): it skips the date, not the limits.
 - **A change in two repositories** is one card with its parts (#1319), merged together in order.
 - **Status marks** (#1325) start every card: ? asks you, ! yours to decide, a triangle needs a fix, a check is ready.
 
-**What a viewer sees** (`p-wb-viewer`). The same lanes and counts, and on each card the project, the reference, pi-dispatch's own facts (what it waits for, the declared step, the checks' counts, approved or not), its time and its numbers. No title, no words of pi's or a request's, no check names and no buttons. A request says that a person decides it.
+**What a viewer sees** (`p-wb-viewer`). The same lanes and counts, and on each card the project, the reference, pi-dispatch's own facts (what it waits for, the declared step, the checks' counts, approved or not, the reviewer's word and how many findings), its time and its numbers. No title, no words of pi's or a request's, no check names and no buttons. A request says that a person decides it.
 
-**Panels.** `p-wb-board`, `p-wb-panel`, `p-wb-viewer`.
+**Panels.** `p-wb-board`, `p-wb-panel`, `p-wb-review`, `p-wb-viewer`.
 
-**The server provides.** #1309's work records, one card each, and the titles, which operators alone read. The panel reads the latest run's progress and the item's story from its runs. An always-on automation's questions come from the question records (#1166).
+**The server provides.** #1309's work records, one card each, and the titles, which operators alone read. The panel reads the latest run's progress and the item's story from its runs. An always-on automation's questions come from the question records (#1166). The reviewer's verdict and findings are on the work record (#1310).
 
 **Why it works this way.** The board says where each piece of work stands without a word of machinery. The panel keeps the details a click away instead of a page away.
 

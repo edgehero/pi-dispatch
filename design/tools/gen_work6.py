@@ -161,24 +161,24 @@ def runtimeline_page():
 def runactions_page():
     msg = wcard("Message pi", f"""<div class="seg" role="group" aria-label="Kind"><button aria-pressed="true">Steer</button><button aria-pressed="false">Follow up</button></div>
   <p class="wf-hint">Steer is read after pi&#39;s current tool calls. Follow up is read once pi would otherwise stop. Both spend from this run&#39;s reservation.</p>
-  <div class="wf-box rta-box">Use the cursor helper in src/export/page.ts, not a new one.</div>
-  {acts(btn("Preview the steer", "primary", "steer"))}{cmd("pi-dispatch chat gh-91c3", "Or reply from your own pi")}""", id_="p-wra-chat")
+  <div class="wf-box rta-box">Use the KeyExpired error in src/auth/errors.ts, not a new one.</div>
+  {acts(btn("Preview the steer", "primary", "steer"))}{cmd("pi-dispatch chat gh-5e7a", "Or reply from your own pi")}""", id_="p-wra-chat")
     inbox = wcard("Inbox", wt([("", False), ("Message", False), ("From", False), ("Size", True), ("State", False), ("", False)], [
-        [mark(None), "Use the cursor helper in src/export/page.ts", "ops", "64 B", "queued", btn("Withdraw", "ghost")],
-        [mark(None), "Keep the old page size as the default", "sam", "41 B", "written", btn("Withdraw", "ghost")],
-        [mark(None), "Run the export tests before you push", "ops", "37 B", "read 14:12", ""]]) +
-        meterrow("Messages", "of 16", 3 / 16, "3", "16") + meterrow("Size", "of 64 KiB", 0.002, "142 B", "64 KiB") +
+        [mark(None), "Use the KeyExpired error in src/auth/errors.ts, not a new one.", "ops", "62 B", "queued", btn("Withdraw", "ghost")],
+        [mark(None), "Keep status 401 for an expired key", "sam", "34 B", "written", btn("Withdraw", "ghost")],
+        [mark(None), "Run the auth tests before you push", "ops", "34 B", "read 15:38", ""]]) +
+        meterrow("Messages", "of 16", 3 / 16, "3", "16") + meterrow("Size", "of 64 KiB", 0.002, "130 B", "64 KiB") +
         note("Withdraw is sure while a message is queued, and best effort once written: pi may already have read it. A message over 8 KiB is refused with its size."), id_="p-wra-inbox")
-    question = wcard("Its question", props([("Asked", "&#34;Keep page size 100, or make it a setting?&#34;, twice, at 14:02 and 14:20"), ("State", "answered by sam: a setting, default 100; run re-queued as gh-91c3-r1")]) +
-                     acts(btn("Withdraw", "ghost", "cancel")) + note("Withdraw, until gh-91c3-r1 starts: sam&#39;s answer is taken back, and the request waits for you again. Once it has started there is no undo."), id_="p-wra-question")
-    rerun = wcard("Run again", props([("Starts", "a new attempt on api#147 with the automation as it reads now"), ("Run after", '<span class="wf-box wf-box--sm">now</span>'),
+    question = wcard("Its question", props([("Asked", "&#34;Name the key&#39;s last 4 characters in the error?&#34;, twice, at 15:37 and 15:38"), ("State", "answered by sam: yes, the last 4; run re-queued as gh-5e7a-r1")]) +
+                     acts(btn("Withdraw", "ghost", "cancel")) + note("Withdraw, until gh-5e7a-r1 starts: sam&#39;s answer is taken back, and the request waits for you again. Once it has started there is no undo."), id_="p-wra-question")
+    rerun = wcard("Run again", props([("Starts", "a new attempt on api#165 with the automation as it reads now"), ("Run after", '<span class="wf-box wf-box--sm">now</span>'),
                                       ("Model", "drawn again from strong when it starts; the last attempt drew gemini-4-neon on Google AI Ultra"),
                                       ("Reserves", "on OpenRouter up to $2.00, against today&#39;s $25.00 ($15.04 paid); on a plan, no dollars, up to $20.00 at list price"), ("Undo", "cancels the new run")]) +
                    acts(btn("Run again", "primary", "rerun")), id_="p-wra-rerun")
-    fork = wcard("Fork", props([("From", '<span class="wf-box wf-box--sm">after turn 14, workspace saved</span>'), ("Model", '<span class="wf-box wf-box--sm">claude-opus-5-5</span>'),
-                                ("Thinking", '<span class="wf-box wf-box--sm">high</span>'), ("Message", '<span class="wf-box wf-box--sm">Try the cursor helper instead</span>'),
+    fork = wcard("Fork", props([("From", '<span class="wf-box wf-box--sm">after turn 3, workspace saved</span>'), ("Model", '<span class="wf-box wf-box--sm">claude-opus-5-5</span>'),
+                                ("Thinking", '<span class="wf-box wf-box--sm">high</span>'), ("Message", '<span class="wf-box wf-box--sm">Say in the error how to renew a key</span>'),
                                 ("Kept apart", "a new branch and pull request; the original attempt stays as it is"), ("Reserves", "on Claude Max: no dollars, up to $20.00 at list price")]) +
-                 acts(btn("Preview the fork", "primary", "")) + cmd("pi-dispatch chat gh-91c3 --fork-as-job --entry e5f6a7b8"), id_="p-wra-fork")
+                 acts(btn("Preview the fork", "primary", "")) + cmd("pi-dispatch chat gh-5e7a --fork-as-job --entry e5f6a7b8"), id_="p-wra-fork")
     states = wcard("When these are not offered", tile_row(
         state_tile(None, "Not steer-armed", "Its automation takes no messages: watch it instead.", ""),
         state_tile(None, "No session to fork", "Its automation keeps no session, so there is nothing to fork.", ""),
@@ -186,9 +186,9 @@ def runactions_page():
         state_tile(None, "Fork not on this venue", "openshell keeps no session store.", ""),
         state_tile(None, "Not offered for a re-run", "trigger-skew: the automation changed since this run started.", ""),
         state_tile(None, "Read-only or a viewer", "The console takes no changes, or the run is shown without chat.", "")), id_="p-wra-states")
-    inner = (head("Cursor pagination", f'{mark(None)} Attempt gh-91c3 on build3 · working 22m · turn 12 of 30', end=btn("Cancel", "ghost", "cancel")) +
+    inner = (head("Clear error for expired keys", f'{mark(None)} Attempt gh-5e7a on mini2 · follow-up 1 of 3 · working 3m · turn 4 of 30', end=btn("Cancel", "ghost", "cancel")) +
              f'<div class="wf-cols"><div class="wf-stack"><h3 class="wf-h3">While it runs</h3>{msg}{inbox}{question}</div><div class="wf-stack"><h3 class="wf-h3">After it ends</h3>{rerun}{fork}</div></div>' + states)
-    return wshell("Tasks", ["Tasks", "api#147", "Attempt gh-91c3"], inner)
+    return wshell("Tasks", ["Tasks", "api#165", "Attempt gh-5e7a"], inner)
 
 
 # ---------------------------------------------------------------- WorkSettingsEdit
@@ -367,7 +367,7 @@ CARDS6 = [
     ("WorkConfirm", 1100, 1440, "The preview-and-confirm bar and its states", "Retry gh-5d10", confirm_page),
     ("WorkLive", 1000, 1440, "Live, reconnecting, not live; failed reads; the person menu", "Live and outage states", live_page),
     ("WorkRunTimeline", 1000, 1440, "Home's run timeline, expanded", "Timeline", runtimeline_page),
-    ("WorkRunActions", 1200, 1440, "Steer, follow up, inbox, Run again, Fork", "Attempt gh-91c3", runactions_page),
+    ("WorkRunActions", 1200, 1440, "Steer, follow up, inbox, Run again, Fork", "Attempt gh-5e7a", runactions_page),
     ("WorkSettingsEdit", 1200, 1440, "Every setting as a control, pause windows, scoped limits", "Settings, General", settingsedit_page),
     ("WorkModelsEdit", 1000, 1440, "A model role, random pools, quota, canaries", "Change fix", modelsedit_page),
     ("WorkResidentEdit", 1200, 1440, "Always-on automations as forms", "Change triage", residentedit_page),

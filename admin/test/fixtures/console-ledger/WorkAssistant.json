@@ -1,7 +1,7 @@
 {
   "card": "WorkAssistant",
   "pr": 1242,
-  "words": "560de326082234b42d1ddd70e8b86ad15493a032dcc7e391bceb91edb1009518",
+  "words": "0d3060376094e69910da8ce486a1e785b7f407df4296ffa78811be63072ac36c",
   "elements": [
     {"el":"p-wa-mandate","kind":"panel","status":"new","as":"p-chat","source":"admin/src/council-chat.mjs#councilProposal","golden":["panels/chat-council.operator","panels/chat-council-read-only.operator"],"reason":"built in today's fleet chat (#1242), whose one panel holds every card; #1364 draws the chat beside the board"},
     {"el":"p-wa-board","kind":"panel","status":"illustrative","reason":"the assistant beside the board is #1364's"},

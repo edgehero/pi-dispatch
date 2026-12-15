@@ -314,7 +314,6 @@
 .lv__t { color: var(--ink-faint); font-size: 12px; font-variant-numeric: tabular-nums; }
 .lv .ic { margin-top: 2px; color: var(--ink-muted); }
 .lv--now { background: var(--running-tint); }
-.pb19 { width: 19%; } .pb62 { width: 62%; }
 .oc-ctl { display: flex; gap: 10px; flex-wrap: wrap; }
 .oc-ctl .seg, .wf-side2 .seg { flex-wrap: wrap; height: auto; }
 .oc-cover { margin: -6px 0 0; }
@@ -351,10 +350,6 @@
 .vw-frame { display: grid; grid-template-columns: 70px repeat(3, minmax(0, 1fr)); gap: 6px; align-items: center; padding: 12px; border-radius: 12px; box-shadow: inset 0 0 0 1px var(--line-strong); font-size: 12.5px; color: var(--ink-muted); }
 .vw-c { height: 18px; border-radius: 4px; background: var(--surface-2); }
 .vw-c--1 { background: var(--running-tint); } .vw-c--2 { background: var(--running); opacity: .55; } .vw-c--3 { background: var(--running); }
-.gps { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
-.gp { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 10px; border-radius: 12px; background: var(--surface); }
-.gp__m { display: grid; gap: 2px; min-width: 0; font-size: 13.5px; }
-.gp__m small { color: var(--ink-muted); font-size: 12px; }
 @media (max-width: 1180px) { .stts { grid-template-columns: repeat(2, minmax(0, 1fr)); } .rms { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 760px) { .stts, .stts--2 { grid-template-columns: minmax(0, 1fr); } .si { grid-template-columns: minmax(0, 1fr); padding: 24px 16px; } }
 
@@ -434,14 +429,14 @@
   
 </div><nav class="wf-views" aria-label="Runs views"><a href="#">Runs</a><a href="#">Outcomes</a><a href="#">Zero touch</a><a href="#">Kept pages</a><a href="#" aria-current="page">Sandboxes</a></nav><div class="wf-cols"><div class="wf-stack"><section class="wf-card" id="p-wsb-kept" data-panel>
   <div class="wf-card__h"><h2>Kept workspaces</h2></div>
-  <div class="wt-wrap"><table class="wt"><thead><tr><th scope="col">Attempt</th><th scope="col">Task</th><th scope="col">Machine</th><th scope="col">Kept until</th><th scope="col"></th></tr></thead><tbody><tr><td><span class="code">gh-4c2e</span></td><td>web#516 Sort exports by date</td><td>mini1, local</td><td>18:00</td><td><a class="btn btn--sm" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-terminal"/></svg>Open in Terminal</a></td></tr><tr><td><span class="code">gh-91c3</span></td><td>api#147 Cursor pagination</td><td>build3, podman</td><td>tomorrow 09:00 · pinned</td><td><a class="btn btn--sm" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-terminal"/></svg>Open in Terminal</a></td></tr><tr><td><span class="code">gh-e9a0</span></td><td>billing#260 Round refunds</td><td>build3, podman</td><td>never started</td><td></td></tr></tbody></table></div><p class="wf-sys__l">Each shows its image, read-only inputs, machine and deadline when opened. Pin keeps it; End removes it, both after a preview.</p>
+  <div class="wt-wrap"><table class="wt"><thead><tr><th scope="col">Attempt</th><th scope="col">Task</th><th scope="col">Machine</th><th scope="col">Kept until</th><th scope="col"></th></tr></thead><tbody><tr><td><span class="code">gh-4c2e</span></td><td>web#516 Sort exports by date</td><td>mini1, local</td><td>18:00</td><td><a class="btn btn--sm" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-terminal"/></svg>Open in Terminal</a></td></tr><tr><td><span class="code">gh-91c3</span></td><td>api#157 Bump the SDK pin</td><td>mini1, local</td><td>tomorrow 09:00 · pinned</td><td><a class="btn btn--sm" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-terminal"/></svg>Open in Terminal</a></td></tr><tr><td><span class="code">gh-e9a0</span></td><td>billing#260 Round refunds</td><td>build3, podman</td><td>never started</td><td></td></tr></tbody></table></div><p class="wf-sys__l">Each shows its image, read-only inputs, machine and deadline when opened. Pin keeps it; End removes it, both after a preview.</p>
 </section><section class="wf-card" id="p-wsb-fresh" data-panel>
   <div class="wf-card__h"><h2>A fresh one, without an attempt</h2></div>
   <dl class="wf-props"><div><dt>Repository</dt><dd>acme/web at main</dd></div><div><dt>Machine</dt><dd>mini1, local</dd></div><div><dt>Image</dt><dd><span class="code">pi-job 5.6.1</span></dd></div></dl>
   <div class="tk__acts"><a class="btn btn--sm btn--primary" href="#">Prepare</a><span class="muted">Starts nothing until you open it.</span></div>
 </section></div><div class="wf-stack"><section class="wf-card" id="p-wsb-open" data-panel>
   <div class="wf-card__h"><h2>Open now</h2></div>
-  <ul class="wf-next"><li><svg class="ic ic--sm" aria-hidden="true"><use href="#i-terminal"/></svg><span><b>gh-91c3 on build3</b><small>ops, driving, 12m · sam watching</small></span></li></ul>
+  <ul class="wf-next"><li><svg class="ic ic--sm" aria-hidden="true"><use href="#i-terminal"/></svg><span><b>gh-91c3 on mini1</b><small>ops, driving, 12m · sam watching</small></span></li></ul>
 </section><section class="wf-card" id="p-wsb-how" data-panel>
   <div class="wf-card__h"><h2>How it opens</h2></div>
   <ul class="wf-next"><li><svg class="ic ic--sm" aria-hidden="true"><use href="#i-terminal"/></svg><span><b>In your own terminal</b><small>the opener types the command and waits for Enter; the link carries no command or secret</small></span></li><li><svg class="ic ic--sm" aria-hidden="true"><use href="#i-globe"/></svg><span><b>In the browser, through the gateway</b><small>after a fresh sign-in; one driver, up to 3 people watching (#754)</small></span></li></ul>

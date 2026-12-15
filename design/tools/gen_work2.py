@@ -82,8 +82,8 @@ def projects_page():
 # ---------------------------------------------------------------- WorkProject (api, Overview)
 def project_page():
     goal = wcard("Goal", f"""<p class="wf-q">Stable exports for the billing launch on 15 Jan.</p>
-  <div class="tk__prog">{pbar(6 / 11, "ok", "6 of 11 done", h=8)}<small>6 of 11 done</small></div>
-  <p class="wf-goal">{sm("flag")}<span><b>7 days of slack.</b> On its path: api#131 (waits for you), then Retry exports on HTTP 429 and Cursor pagination.</span></p>""",
+  <div class="tk__prog">{pbar(14 / 22, "ok", "14 of 22 tasks merged", h=8)}<small>14 of 22 merged</small></div>
+  <p class="wf-goal">{sm("flag")}<span><b>7 days of slack.</b> On its path: api#131 (waits for you), then api#140 and billing#270.</span></p>""",
                  id_="p-wp-goal", end='<a class="link" href="#">Roadmap</a>')
     lanes = [("line", "In line", ["Retry exports on HTTP 429"]), ("work", "Working", ["Clear error for expired keys"]),
              ("you", "Needs you", ["Export limit: per API key or per account?"]), ("review", "In review", ["Rotate the staging key", "Export filters (2 parts)"]),
@@ -229,18 +229,35 @@ def runs_page():
 # ---------------------------------------------------------------- WorkRun (one attempt)
 def run_page():
     outcome = wcard("Outcome", f"""{props([("Change", "pushed, 3 files · head 3f2a1c9"), ("Pull request", '<a class="link" href="#">#523</a> open, not a draft'),
-                                              ("Checks", mark("ready") + " 9 of 9 passed at the head"), ("Review", "approved by sam"),
+                                              ("Checks", mark("ready") + " 9 of 9 passed at the head"), ("Review", "the reviewer approved it, then sam did"),
                                               ("Delivery", "waits for a person to merge"), ("First pass", "yes, so far")])}
-  <div class="tk__acts">{btn("Merge #523 on GitHub", "primary", "pr")}<span class="tk__note">merging is yours, on the forge: this automation holds no merge grant</span></div>""", id_="p-wr-outcome")
+  <div class="tk__acts">{btn("Merge #523 on GitHub", "primary", "pr")}<span class="tk__note">merging is yours, on the forge: this automation&#39;s merge grant is in shadow for this change, so it merges nothing</span></div>""", id_="p-wr-outcome")
     # #1309's This work: the task's pull request, its checks, review and whether it merges, and every run on the task with
     # why it started, how it ended and what it cost. A cause is drawn in the words the README lists for the record's word.
-    work_runs = [("gh-4c2e", "the first run", "completed", "Claude Max", "52m ago", True), ("gh-77d0", "a comment", "completed", "$0.18 on OpenRouter", "31m ago", False)]
+    work_runs = [("gh-4c2e", "the first run", "completed", "Claude Max", "52m ago", True), ("gh-9c15", "a review", "approved, 2 findings", "$0.09 on OpenRouter", "46m ago", False),
+                 ("gh-77d0", "a comment", "completed", "$0.18 on OpenRouter", "31m ago", False)]
     wr = "".join(f'<li>{code(r)}<span>{c}: {o}{" (this attempt)" if me else ""}</span><span class="muted">{d} · {w}</span></li>' for r, c, o, d, w, me in work_runs)
     work = wcard("This work", f"""{props([("Pull request", '<a class="link" href="#">#523</a> open, the job&#39;s own'), ("Checks", mark("ready") + " 9 of 9 passed at the head"),
-                                          ("Review", "approved"), ("Merges", "cleanly"), ("Spent on it", "$0.18 paid on OpenRouter; 1 run on Claude Max, $0.71 at list price")])}
+                                          ("Review", "approved"), ("Merges", "cleanly"), ("Spent on it", "$0.27 paid on OpenRouter; 1 run on Claude Max, $0.71 at list price")])}
   <h3 class="wf-h3">Every run on this task</h3>
   <ul class="wf-att">{wr}</ul>
   <p class="wf-sys__l">Looked at 4m ago.</p>""", id_="p-wr-work", sub="the task, every run on it")
+    # A second agent's review (#1310): after the head's checks passed, once a head, its word and what it found, for operators.
+    review = wcard("The review", f"""{props([("Verdict", mark("ready") + " approved, at the head 3f2a1c9"), ("When", "46m ago, once the 9 checks had passed"),
+                                              ("By", '<span>review, in <a class="link" href="#">' + code("gh-9c15") + "</a></span>"), ("Cost", "$0.09 of its $0.30, on OpenRouter")])}
+  <h3 class="wf-h3">What it found · 2</h3>
+  {findings(FINDINGS_OK)}""" + note("A second agent read the change, with no token and nothing it can write to. Its words are plain, scrubbed for secrets, and only operators read them. Nothing of it is on the pull request. One review serves this and the automation&#39;s <a class=\"link\" href=\"#\">merge grant</a>, which is in shadow for this change: it only records that it would merge."),
+                   id_="p-wr-review", sub="by a second agent, after the checks passed")
+    review_states = wcard("The review in its other states", f"""<div class="stts">{"".join([
+        state_tile("fix", "Rejected: back to pi", "The reviewer rejected web#521&#39;s PR #529 at 6c1d0e2. Its 3 findings went back to the job in the same session, as a follow-up with the cause " + code("review") + ": try 1 of 3, in gh-b2c7.", more=findings(FINDINGS_NO)),
+        state_tile("fix", "The same findings twice: to you", "The next head was rejected with the same 3 keys. The same ones are never sent again, so the task came to you on Needs you, as it does when the same checks fail twice.", btn("Try once more", "", "rerun") + btn("Stop following", "ghost")),
+        state_tile(None, "From an older job image", "Rejected, and it named no finding: the job image on mini2 is from before them. Nothing says what to fix, so nothing is sent back and the pull request waits for you.", btn("Open mini2", "ghost", "chev-r")),
+        state_tile(None, "Its checks first", "The review waits until every check of the head has passed. A head whose checks fail is not reviewed: the checks go back to pi, and no review is paid for."),
+        state_tile(None, "No checks on this repository", "It starts once the head has stayed the same for two looks."),
+        state_tile("fix", "Not reviewed", "The review stopped at its $0.30 before it gave a verdict. That is no rejection: the pull request waits for a person, as with no review."),
+        state_tile(None, "Follow-ups are off", "A rejection and its findings stand here, and the pull request waits for a person."),
+        state_tile(None, "As a viewer", "Rejected, 3 findings, follow-up 1 of 3. Never a key or a line of it."),
+        state_tile(None, "No review", "Its automation has none, so this panel is not drawn. <a class='link' href='#'>Add one on the automation</a>.")])}</div>""", id_="p-wr-review-states", sub="other tasks, drawn here")
     notes = ["the exports table and its query", "exports came back in insertion order", "sorted by created date, newest first",
              "214 passed", "#523, with 2 screenshots"]
     calls = [f'<small class="wf-stepnote">calls <code class="wf-mono">{u}</code></small>' if u else "" for _, _, u in STEPS_WEB_DECL]
@@ -264,7 +281,7 @@ def run_page():
 </aside>"""
     inner = (head("Sort exports by date", f'{mark("ready")} Attempt 1 · completed in 18m · its pull request waits for a merge',
                   end=btn("Open the task", "", "issue") + btn("Run again", "", "rerun")) +
-             f'<div class="wf-cols wf-cols--task"><div class="wf-stack">{outcome}{work}{what}{could}</div>{side}</div>')
+             f'<div class="wf-cols wf-cols--task"><div class="wf-stack">{outcome}{review}{work}{what}{could}</div>{side}</div>' + review_states)
     return wshell("Tasks", ["Tasks", "web#516", "Attempt gh-4c2e"], inner)
 
 
@@ -376,7 +393,7 @@ def spend_page():
   {meterrow("Google AI Ultra, month", "resets 1 Nov", 0.44, "44%", "100%")}
   <p class="wf-sys__l">ChatGPT Pro reports no window; a limit shows here when one is met, none today. Each plan in its own unit, never added to what was paid.</p>""",
                   id_="p-wsp-plans", end='<a class="link" href="#">Models</a>')
-    rows = [[ptag("api"), "$18.20", "$40.00", "23", "$1.40", "3 now, 5 next", "$0.61 median, $1.40 p80"], [ptag("web"), "$24.10", "$35.00", "31", "$1.12", "2 now, 4 next", "$0.52 median, $0.98 p80"],
+    rows = [[ptag("api"), "$18.20", "$40.00", "23", "$1.40", "5 now, 6 next", "$0.61 median, $1.40 p80"], [ptag("web"), "$24.10", "$35.00", "31", "$1.12", "2 now, 4 next", "$0.52 median, $0.98 p80"],
             [ptag("billing"), "$21.40", "$25.00", "9", "$2.05", "2 now, 2 next", "$1.90 median, $3.10 p80, partial"], [ptag("docs"), "$2.19", "$5.00", "6", "$0.48", "1 now, 1 next", "not known: 3 items"],
             [ptag("ops"), "$0.75", "$5.00", "not known", "not known", "no roadmap", "not known"]]
     proj = wcard("By project", wt([("Project", 0), ("Paid this week", 1), ("Allocation", 1), ("Merged, 30 days", 1), ("Paid per merged change", 1), ("On the roadmap", 0), ("Its cost, measured", 0)], rows),
@@ -488,7 +505,7 @@ ISSUES = [
     (1301, "Roadmap: a GitLab task's parent", "WorkRoadmapItem (Its parent and parts)"),
     (1308, "Run outcomes: pull request, checks, merge, after", "WorkOutcomes, WorkRun (Outcome), WorkRuns, WorkSpend, WorkProject"),
     (1309, "Work items: a board of work in flight, follow-ups", "WorkBoard, WorkHome, WorkTask, WorkShell (lanes), WorkAutomation and WorkAutomationEdit (Follow-ups)"),
-    (1310, "Delivery chain: a goal into issues, a review, the chain", "WorkGoal, WorkAutomation and WorkAutomationEdit (The chain)"),
+    (1310, "Delivery chain: a goal into issues, a review, the chain", "WorkGoal, WorkRoadmap (from a plan), WorkRun and WorkBoard (what a second agent found), WorkAutomation and WorkAutomationEdit (The chain)"),
     (1311, "Credentials: a model relay, tokens that end with the job", "WorkCredentials, WorkRun (What the agent could read), WorkAutomation"),
     (1312, "Metrics for outside dashboards", "WorkSpend (For your dashboards)"),
     (1313, "Models compared by delivered work, with advice", "WorkModels"),
@@ -703,16 +720,20 @@ README2 = {
 
 **How a person uses it.**
 - **Outcome** (#1308): the change, the pull request, checks at the head, review, delivery and first pass, each with "not read yet" where that is the truth. Merge is a person's.
-- **This work** (#1309): the task's pull request (open, a draft, merged or closed, and whether it is the job's own), its head's checks, its review (approved, changes requested, none, or not known), whether it merges cleanly (clean, a conflict, or not known yet), what every run on the task cost, and each run with why it started and how it ended. A run's cause reads: the first run, an answer, an approval's deadline, a comment, a follow-up, a merge review, the roadmap's drive. Under it, when the task was last looked at, or what stands instead, each saying what brings it back: not looked at yet, its forge refused the last look, not followed (as many tasks are followed as the bounds allow), or no longer followed (nothing moved on it for 7 days). Review and merging read not known on this forge yet where a forge's reads were not measured. A work record the console could not read, or one a newer release wrote, says so and marks the page. A viewer sees it as an operator does; the checks' names are never shown. When the attempt's own pull request is the task's, Outcome says the same of it; This work is the task's across every run and pull request.
+- **The review** (`p-wr-review`, #1310), on an automation that has one: a second agent read the change once its checks had passed, once for each head, so a red build costs no review. Its verdict and the head it was given for; when; its run and its cost against its own cap; and what it found, 10 at most, a key and one line each, which can stand under an approval too. Nothing of it is posted on the forge, and an approval merges nothing. Where the automation holds a merge grant, the grant's review and this one are the same review, once a head: here the skill `review`, at most $0.30, on the Merging tab as WorkMerging draws it.
+- **The review in its other states** (`p-wr-review-states`): rejected, where the findings go back to the job as a follow-up with the cause review, counting toward the same 3 tries; the same keys twice, which come to a person; a job image from before findings, whose verdict stands alone and sends nothing back; waiting for its checks, or for two looks at the same head where a repository has none; not reviewed, which is no rejection; follow-ups off; a viewer, who reads the word and how many; no review, with the way to add one.
+- **This work** (#1309): the task's pull request (open, a draft, merged or closed, and whether it is the job's own), its head's checks, its review (approved, changes requested, none, or not known), whether it merges cleanly (clean, a conflict, or not known yet), what every run on the task cost, and each run with why it started and how it ended. A run's cause reads: the first run, an answer, an approval's deadline, a comment, a follow-up, a review (#1310 takes it past the merge grant; today it reads a merge review), the roadmap's drive. Under it, when the task was last looked at, or what stands instead, each saying what brings it back: not looked at yet, its forge refused the last look, not followed (as many tasks are followed as the bounds allow), or no longer followed (nothing moved on it for 7 days). Review and merging read not known on this forge yet where a forge's reads were not measured. A work record the console could not read, or one a newer release wrote, says so and marks the page. A viewer sees it as an operator does; the checks' names are never shown. When the attempt's own pull request is the task's, Outcome says the same of it; This work is the task's across every run and pull request.
 - **What pi did**: the steps the skill declares at the commit this run pinned (#1355), each with the skill it calls, which everyone reads, and with pi's own note, which only operators read, and the transcript folded. A skill that declares no steps shows the phases pi names instead, to operators only, and the calls guessed from its text, marked possible.
 - **What the agent could read** (#1311): the model key's custody, the forge token's scope and end, other secrets.
 - **The side**: the task, the attempt, what started it, time and cost, and follow-ups (#1309). Under the hood folds the machine, model, what it loaded and its session.
 
-**Panels.** `p-wr-outcome`, `p-wr-work`, `p-wr-did`, `p-wr-could`, `p-wr-props`.
+**Panels.** `p-wr-outcome`, `p-wr-review`, `p-wr-work`, `p-wr-did`, `p-wr-could`, `p-wr-props`, `p-wr-review-states`.
 
-**The server provides.** The run record, its outcome record (#1308), its credentials key (#1311), the work record (#1309): its runs, pull request, checks, review, whether it merges and its follow-ups.
+**The server provides.** The run record, its outcome record (#1308), its credentials key (#1311), the work record (#1309): its runs, pull request, checks, review, whether it merges and its follow-ups; a review's verdict and findings (#1310), which the job image has to declare.
 
 **Why it works this way.** "Did it deliver?" comes before "how did it run?".
+
+**Added for #1310.** The review, from the carry-over list. It comes after the checks, also under a merge grant, as the owner accepted on 9 Dec and said again on 15 Dec; until then the grant's review runs before them. A rejection with no finding sends nothing back, since nothing in it says what to fix.
 
 {FIX} The run gh-4c2e is sample data.
 """,

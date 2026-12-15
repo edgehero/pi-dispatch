@@ -87,7 +87,7 @@ def needsyou_page():
         [mark("todo"), "To do (#1470)", "what only a person can do outside pi-dispatch, quoted, then its steps, its day and its cost outside", "Done…, which asks what to tell pi"],
         [mark("ask") + mark("decide"), "Either, its run gone", "The run that asked has left the run history while its request still holds the task: no answer can be sent from here", "End this request, or Withdraw a question; a reply on its issue still decides it while pi&#39;s saved conversation is kept"],
         [mark("fix"), "Setup problem", "Refused: what is wrong, on which machine", "the fix: Start the proxy"],
-        [mark("fix"), "Follow-ups stopped", "Stopped: its tries are used, the same checks failed again, the task&#39;s limit, or someone else pushed; each with its own reason", "Try once more where one can help, or Stop following"],
+        [mark("fix"), "Follow-ups stopped", "Stopped: its tries are used, the same checks failed again, a second agent&#39;s review found the same again (#1310), the task&#39;s limit, or someone else pushed; each with its own reason", "Try once more where one can help, or Stop following"],
         [mark("decide"), "Merge left to you", "why the merge gate left it: the class, or the reviewer&#39;s person", "Merge on GitHub"]]) +
         f'<ul class="nys">{"".join(need(t, "row") for t in MORE)}</ul>' +
         '<h3 class="wf-h3">What pi-dispatch raises</h3>' +

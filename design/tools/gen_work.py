@@ -201,7 +201,7 @@ LANES = [
 # lane: list of tasks. Each: ref, project, title, sentence, extra dict
 T = {
     "line": [
-        dict(ref="api#163", p="api", title="Retry exports on HTTP 429", say="Waits for a free machine", meta=["4m in line"], crit=True),
+        dict(ref="api#163", p="api", title="Retry exports on HTTP 429", say="Waits for a free machine", meta=["4m in line"]),
         dict(ref="web#433", p="web", title="New checkout tests", say="Starts after web#415, which needs you", meta=["1h in line"], icon="chain"),
         dict(ref="local:site", p="ops", title="Tidy the site folder", say="Dated: starts at 03:00 UTC", meta=["scheduled"], icon="clock", act="Start now"),
     ],
@@ -829,17 +829,22 @@ def activity(id_="p-wh-activity", n=7, home=False):
                  end=f'<span class="live live--sm" role="status"><span class="dot"></span>Live</span>')
 
 
+# The words of the plan of #1310, which WorkGoal, WorkRoadmap and this page draw (gen_work3 `PLAN` has its tasks; its last bar on
+# api's timeline ends on 21 Dec, 25 days before its date, 15 Jan). The billing launch is the project's own goal, not this.
+PLAN_WORDS = "A customer can schedule an export, and gets it by mail."
+
+
 def coming_up(id_="p-wh-next"):
     rows = [("api#163", "api", "Retry exports on HTTP 429", "in line: waits for a free machine"),
             ("api#147", "api", "Cursor pagination for /exports", "next on api&#39;s roadmap"),
             ("web#441", "web", "Empty states for exports", "next on web&#39;s roadmap")]
     li = "".join(f'<li>{ptag(p)}<span><b>{t}</b><small>{r} · {w}</small></span></li>' for r, p, t, w in rows)
-    now = [("api", "api#131 waits for you, api#165 being worked", "and 1 more"), ("web", "web#415 waits for you, web#520 being worked", ""),
+    now = [("api", "api#131 waits for you, api#165 being worked", "and 3 more"), ("web", "web#415 waits for you, web#520 being worked", ""),
            ("billing", "billing#261 being worked", "")]
     nl = "".join(f'<li>{ptag(p)}<span><b>Now</b><small>{r}{" " + more if more else ""} · <a class="link" href="#">Its roadmap</a></small></span></li>' for p, r, more in now)
     return wcard("Coming up", f"""<ul class="wf-next">{li}</ul>
   <h3 class="wf-h3">Now on each roadmap</h3><ul class="wf-next">{nl}</ul>
-  <p class="wf-goal">{sm("flag")}<span><b>Billing launch, 15 Jan.</b> 7 days of slack; api#131 is on its path.</span></p>""",
+  <p class="wf-goal">{sm("flag")}<span><b>api&#39;s plan, by 15 Jan:</b> {PLAN_WORDS} 0 of 4 done, 25 days of slack. First: api#176, not started.</span></p>""",
                  sub="from your roadmaps", id_=id_, end=f'<a class="link" href="#">Timeline</a>')
 
 
@@ -944,7 +949,7 @@ def home_runs(id_="p-wh-runs"):
 
 def flow_strip(id_="p-wh-flow"):
     """The six lanes as one connected strip, left to right: where every task is now, and one line of health under it."""
-    data = [("line", "3", "the longest waits 1h"), ("work", "3", "one fixes its own checks"), ("you", "5", "5 tasks; the first blocks the launch"),
+    data = [("line", "3", "the longest waits 1h"), ("work", "3", "one fixes its own checks"), ("you", "5", "5 tasks; the first blocks 2 others"),
             ("review", "3", "checks or a review pending"), ("merge", "1", "merging is yours"), ("done", str(DONE_TODAY), "today; $0.86 paid, 4 ran on plans")]
     lane = {k: (n, t, g) for k, n, t, g, _ in LANES}
     cells = []
@@ -1051,14 +1056,14 @@ def home_page():
     right = suggests() + pinned() + activity(n=5, home=True) + week_chart() + coming_up()
     # What a viewer sees, panel by panel (design README, the viewer rule; REQ-CONSOLE-SECURITY (l)).
     viewer = wcard("As a viewer", f'<ul class="nys">{as_viewer(T["you"][0])}{as_viewer(T["you"][1])}</ul>' + props([
-        ("The greeting", "10 things need you, 3 tasks are moving. No goal named."),
+        ("The greeting", "10 things need you, 3 tasks are moving. Nothing of what the first blocks."),
         ("Where the work is", "each lane&#39;s count and references, and the health line&#39;s counts"),
         ("Needs you", "each item as above: its kind, project, reference, priority, how long it has waited and how the council decided"),
         ("pi is working on", "each task&#39;s reference, step, time and limit; no title and no sentence"),
         ("Pinned", "each pin with its frame or image and Open; no Unpin"),
         ("What pi did", "what happened to which reference, and Always on with each state, count and the state&#39;s sentence; no titles, no page words and no agent writes"),
         ("Last 7 days", "as an operator sees it"),
-        ("Coming up", "references and their states; no goal")]) +
+        ("Coming up", "references and their states; a plan as how many of its tasks are done, without its words or its date")]) +
         '<p class="wf-sys__l">The composer, pi suggests and every write are an operator&#39;s.</p>', id_="p-wh-viewer")
     clear = wcard("Needs you", state_tile("ready", "All clear", "No questions, failures or refusals in the last 24 hours."), sub="0, nothing needs you", id_="p-wh-clear")
     waiting = waiting_panel("pi suggests", "#1314, #1268 and #1313", "Suggestions come from what runs keep asking, what you start by hand and what models cost. They show here once those land.", id_="p-wh-waiting")
@@ -1075,8 +1080,9 @@ def home_page():
         state_tile(None, "pi suggests", "Waits for #1314, #1268 and #1313, as drawn beside."),
         state_tile(None, "Last 7 days, merged", "Waits for #1308: the bars count merged pull requests, and on pi&#39;s first push, once outcomes land; the spend by day shows now."),
         state_tile(None, "Kept pages", "Waits for #1271: until then Pinned has no Kept pages link."),
-        state_tile(None, "Coming up&#39;s goal date", "Waits for #1310: a goal and its slack show once goals land.")])}</div>""", id_="p-wh-states")
-    inner = (head("Good afternoon, ops", "pi is working on 3 tasks. 10 things need you; the first blocks the billing launch.") + flow_strip() + home_runs() +
+        state_tile(None, "Coming up&#39;s plan", "Waits for #1310: of the open plans (WorkGoal) the one with the nearest date: its words, its date, how many of its tasks are done, its slack from the roadmap&#39;s forecasts, and its first task that is not done. No open plan with a date, no line: one that closed before its date is no longer named."),
+        state_tile(None, "What the first one blocks", "The greeting names what the first request says it blocks. Where that is a task of an open plan it names the plan, once #1310 lands.")])}</div>""", id_="p-wh-states")
+    inner = (head("Good afternoon, ops", "pi is working on 3 tasks. 10 things need you; the first blocks api#140 and billing#270.") + flow_strip() + home_runs() +
              f'<div class="wf-cols"><div class="wf-stack">{left}</div><div class="wf-stack">{right}</div></div>' +
              f'<div class="wf-cols"><div class="wf-stack">{viewer}</div><div class="wf-stack">{clear}{waiting}</div></div>' + states)
     return wshell("Home", ["Home"], inner)
@@ -1091,6 +1097,50 @@ def minutes(since):
 HOME_CSS = """
 .live--sm { height: 26px; padding: 0 10px; font-size: 12px; background: var(--ok-tint); }
 """
+
+
+# ---------------------------------------------------------------- what a second agent found (#1310)
+# An automation with `run.review` has a second agent read each head, after that head's checks passed. Its verdict is one word
+# and up to 10 findings, a key and one line each: operators read them on the run and on the task's card, a viewer how many.
+FINDINGS_OK = [("sort-not-stable", "Two exports of the same second can swap places between two pages. Sort by id after the date."),
+               ("no-aria-sort", "The sorted column has no aria-sort, so a screen reader does not say it is sorted.")]
+FINDINGS_NO = [("no-test-for-empty", "No test covers an export with no rows: the tests pass with the new text taken out."),
+               ("wrong-text-with-filter", "With a filter set it says You have no exports, though there are some."),
+               ("button-stays-on", "Download stays on for an empty export and gives a file of 0 bytes.")]
+
+
+def findings(rows):
+    return '<ul class="fnd">' + "".join(f"<li><code>{k}</code><span>{w}</span></li>" for k, w in rows) + "</ul>"
+
+
+def board_review(id_="p-wb-review"):
+    """The review on a task's card, one state a card, each drawn alone: none of these is on the board above."""
+    top = lambda p, ref, m=None, prio="": f'<div class="tk__top">{mark(m)}{ptag(p)}<span class="tk__ref">{ref}</span></div>'
+    empty = "Empty state when an export is empty"
+
+    def tk(top_, title, tone, glyph, says, body="", meta=()):
+        m = f'<div class="tk__meta">{"".join(f"<span>{x}</span>" for x in meta)}</div>' if meta else ""
+        return f'<article class="tk">{top_}<b class="tk__t">{title}</b><p class="tk__say tone-{tone}">{sm(glyph)}<span>{says}</span></p>{body}{m}</article>'
+    next_ = tk(top("web", "web#521"), empty, "attention", "pr", "PR #529 · 9 of 9 checks passed · its review is next", meta=["26m"])
+    back = tk(top("web", "web#521"), empty, "running", "running", "Fixing 3 findings on PR #529",
+              f'<div class="tk__prog">{pbar(1 / 3, "running", label="follow-up 1 of 3", h=6)}<small>follow-up 1 of 3</small></div>' +
+              fold("The reviewer rejected it", findings(FINDINGS_NO), open_=True, sub="3 findings"), ["4m", "on ChatGPT Pro"])
+    again = need(dict(ref="web#521", p="web", title=empty, mk="fix", kind="Follow-ups stopped", quote=False, verb="Stopped",
+                      ask="Stopped: the reviewer found the same 3 things again on PR #529.", run="gh-6c3d", at="15:36", since="3m",
+                      fix="try once more, or stop following", blocks_short="nothing", spent_short="$1.02 of $6.00", btns=[("Try once more", "rerun"), ("Stop following", "")]), "card")
+    again = again.replace('<div class="ny__acts">', fold("What it found, twice", findings(FINDINGS_NO), sub="3 findings") + '<div class="ny__acts">')
+    ok = tk(top("web", "web#516", "ready"), "Sort exports by date", "ok", "done", "PR #523 · approved by sam · checks passed",
+            fold("The reviewer approved it", findings(FINDINGS_OK), sub="2 findings"), ["52m", "on Claude Max"])
+    old = tk(top("web", "web#521"), empty, "attention", "pr", "PR #529 · the reviewer rejected it and named no finding: its job image is from before them", meta=["31m"])
+    viewer = f'<article class="tk">{top("web", "web#521")}<p class="tk__say tone-running">{sm("running")}<span>the reviewer rejected it: 3 findings; follow-up 1 of 3</span></p><div class="tk__meta"><span>4m</span></div></article>'
+    cells = [("First its checks, then its review", next_), ("Rejected: back to pi", back), ("The same findings twice: to you", again),
+             ("Approved, with findings", ok), ("From an older job image", old), ("As a viewer", viewer)]
+    out = "".join(f'<section class="ln" aria-label="{t}"><h3 class="wf-h3">{t}</h3><div class="ln__cards">{c}</div></section>' for t, c in cells)
+    return f"""<section class="wf-stack" id="{id_}" data-panel aria-label="What a second agent found, on a card">
+  <div class="wf-card__h"><h2>What a second agent found</h2><span class="wf-card__sub">on a card, a state each (#1310)</span></div>
+  <div class="stts">{out}</div>
+  {note("A review runs once a head&#39;s checks have passed, on an automation that has one. Only operators read what it found: a viewer reads the word and how many. Nothing of it is posted on the forge, and an approval merges nothing.")}
+</section>"""
 
 
 # ---------------------------------------------------------------- WorkBoard
@@ -1146,7 +1196,7 @@ def board_page():
     also = f'<p class="ln__hint">And 1 question from an automation that is always on</p><div class="ln__cards">{need(resident_ask(), "card")}</div>'
     inner = (head("Tasks", "Everything pi works on, across 5 projects, by where it stands",
                   end=btn("Filter", "", "eye") + btn("New task", "primary", "plus", sm=False)) + views(["Board", "Needs you"], "Board", "Tasks views") + toolbar() +
-             board(open_ref="web#520", also_you=also) + board_viewer())
+             board(open_ref="web#520", also_you=also) + board_review() + board_viewer())
     return wshell("Tasks", ["Tasks", "Board"], inner, aside=task_panel(), tab="Tasks")
 
 
@@ -1371,8 +1421,8 @@ def task_journey(id_="p-wt-journey"):
     return wcard("How an answer travels", f'<ol class="chs chs--plain">{li_}</ol>', id_=id_, sub="and who moves each step on")
 
 
-def state_tile(m, title, text, act=""):
-    return f"""<article class="stt">{mark(m)}<div><b>{title}</b><p>{text}</p>{f'<div class="tk__acts">{act}</div>' if act else ''}</div></article>"""
+def state_tile(m, title, text, act="", more=""):
+    return f"""<article class="stt">{mark(m)}<div><b>{title}</b><p>{text}</p>{more}{f'<div class="tk__acts">{act}</div>' if act else ''}</div></article>"""
 
 
 def task_states(id_="p-wt-states"):
@@ -1391,6 +1441,8 @@ def task_states(id_="p-wt-states"):
         state_tile("fix", "Follow-ups stopped: 3 tries", "web#502&#39;s pull request #538 is still red after 3 tries, each time on other checks. pi stops and hands it to you.",
                    btn("Try once more", "", "rerun") + btn("Stop following", "ghost")),
         state_tile("fix", "Follow-ups stopped: the same failures", "api#144&#39;s pull request #151 failed the same 2 checks again after the first try. The same failures are never sent twice, so it came to you.",
+                   btn("Try once more", "", "rerun") + btn("Stop following", "ghost")),
+        state_tile("fix", "Follow-ups stopped: the same findings", "The second agent that reviews web#521&#39;s pull request #529 rejected it twice for the same 3 things, so it came to you (#1310). What it found is on its run.",
                    btn("Try once more", "", "rerun") + btn("Stop following", "ghost")),
         state_tile(None, "Follow-ups in shadow", "billing-ui!406 is on GitLab, where follow-ups stay in shadow until its checks are measured (#1250). It would have asked the job to fix 2 failed checks.", ""),
         state_tile("ask", "A conflict while it waits", "Its pull request no longer merges into main. Answer the question first; then pi resolves it.", ""),
@@ -1549,7 +1601,7 @@ def newtask_states(id_="p-wn-states"):
         state_tile(None, "No automation takes it", "No automation of web starts on a label. Open the issue alone, or add an automation first.", btn("New automation", "ghost", "plus")),
         state_tile("fix", "Not a git folder", "The folder billing-jobs is not a git folder, so there is nothing to copy or to compare. Run git init there and commit, or keep the task on a forge.", ""),
         state_tile(None, "A viewer, or a read-only console", "New task is not drawn: only an operator adds one, on a console that takes changes.", ""),
-        state_tile(None, "A goal, as several tasks", "Waits for #1310: pi plans the goal as ordered tasks, and you confirm each issue (WorkGoal).", "")])
+        state_tile(None, "A goal, as several tasks", "Waits for #1310: a goal for one project, as up to 8 tasks in order, written by hand or with the Assistant. One Confirm makes their issues and places them; you start each, or the project&#39;s drive does where its real starts are on (WorkGoal).", "")])
     return wcard("New task in its other states", f'<div class="stts">{tiles}</div>', id_=id_)
 
 
@@ -1849,7 +1901,7 @@ MAP_PAGES = [
     ("Set up pi-dispatch", "/setup", [], "Home, before the first task", "WorkSetup"),
     ("Timeline", "/timeline", [], "Home &gt; Timeline", "WorkRunTimeline"),
     ("Tasks", "/tasks", [], "Tasks &gt; Board", "WorkBoard"),
-    ("New task", "/tasks/new", [], "Tasks &gt; New task", "WorkNewTask"),
+    ("New task", "/tasks/new", [], "Tasks &gt; New task", "WorkNewTask, WorkGoal"),
     ("Task", "/tasks/:item", [], "Tasks &gt; a task", "WorkTask"),
     ("Needs you", "/parked", [], "Tasks &gt; Needs you", "WorkRequests"),
     ("Answer rules", "/parked/rules", [], "Tasks &gt; a task&#39;s answer rule", "WorkTask"),
@@ -2070,7 +2122,7 @@ README = {
 {P}
 
 **How a person uses it.**
-- **The greeting** says the state in one sentence: 3 tasks moving, 10 things need you, the first blocks the launch.
+- **The greeting** says the state in one sentence: 3 tasks moving, 10 things need you, and what the first of them blocks, in the references its request names. Where that is a task of an open plan (#1310), it names the plan.
 - **What should pi do next?** Write a task in a sentence and press Write the task. New task opens with it (WorkNewTask), where a person writes the rest or lets pi draft it. The chips start from a common kind of task.
 - **Where the work is**: the six lanes as one strip, joined left to right, each with its count, a line on it and up to three references (#1309). Needs you is shaded: it is the one a person moves. Each opens the board filtered to it. Under it, one line of health: the problem, if any, how busy the machines are and today's spend.
 - **What ran, and what is next** (#1476): the run timeline, compact, under the strip. One row per project; left of now each run as a bar (completed, running, waiting for you, failed, refused), right of now what is in line, dashed, with what it waits on. 1h, 3h and 24h in its head; Timeline opens the full page at the same window. A bar opens its run; hover or focus says what it was. On a narrow screen it scrolls sideways and opens at now.
@@ -2080,12 +2132,12 @@ README = {
 - **Pinned**: kept pages and files a person, an agent or an always-on automation pinned, 8 at most. A page or text shows in a 150 px sealed frame, an image small, any other file as a download; a resident's page follows its latest copy; a pin whose file is gone says No longer kept. Open goes to the page (WorkKeptPage); Unpin is an operator's, with its preview.
 - **What pi did**: today's latest activity in sentences, live, always-on automations' among it. Under it, **Always on**: each automation that runs all the time with its state, its questions, one line and its machine; waiting first, then problems, then by name; 6 at most, then +N in Residents; not drawn when none is declared, Not known when Valkey does not answer. Then the agent writes today on this console's host, from its local audit, with that host's agent audit history; one that could not be verified says so, which is not a zero.
 - **Last 7 days**: pull requests merged by day, with what each day paid under it, the same days Spend draws; Today shows what was paid by UTC hour against its cap. Runs on plans bill nothing, so they are not in these dollars: each plan's use is on Spend, in its own unit. By project, window and machine on the Timeline.
-- **Coming up**: what is in line and what is next on the roadmaps, each project's Now with its state and its roadmap, the next goal date, and the timeline.
+- **Coming up**: what is in line and what is next on the roadmaps, each project's Now with its state and its roadmap, the next date a person gave a plan, and the timeline. A plan is what a person makes in New task, A goal (WorkGoal, #1310), for one project: the line has the plan's own facts, its words, its date, how many of its tasks are done, its slack (its last task's forecast against its date) and its first task that is not done. Only open plans with a date count, and the nearest is named; one that closed, by a person or after 30 days, is not, even when its date lies ahead. It says nothing of the project's own goals, such as the billing launch, which are its roadmap's setting and stand on its Roadmap and in Projects.
 - **Shown less until needed** (#1325): one status mark per row, times as "8m ago", Needs you's definition behind its ?.
 
-**What a viewer sees.** References, counts and states, panel by panel (`p-wh-viewer`): each Needs you item's kind, project, reference, priority, wait and how the council decided; each task's reference, step, time and limit; each pin with its frame or image and Open; Always on with each state and count; roadmap references and their states. Titles, a request's or a page's words, the goal, agent writes, the composer, pi suggests and every write are an operator's.
+**What a viewer sees.** References, counts and states, panel by panel (`p-wh-viewer`): each Needs you item's kind, project, reference, priority, wait and how the council decided; each task's reference, step, time and limit; each pin with its frame or image and Open; Always on with each state and count; roadmap references and their states. Titles, a request's or a page's words, a plan's words and date, agent writes, the composer, pi suggests and every write are an operator's.
 
-**Before its sources land.** Every panel is drawn. One whose source is not built yet keeps its title and shows one tile naming the issue that fills it, with no button: pi suggests waits for #1314, #1268 and #1313, the merged bars for #1308 (the spend by day shows now), the Kept pages link for #1271 and the goal date for #1310 (`p-wh-waiting`, `p-wh-states`).
+**Before its sources land.** Every panel is drawn. One whose source is not built yet keeps its title and shows one tile naming the issue that fills it, with no button: pi suggests waits for #1314, #1268 and #1313, the merged bars for #1308 (the spend by day shows now), the Kept pages link for #1271 and a plan's line for #1310 (`p-wh-waiting`, `p-wh-states`).
 
 **All clear.** The headline says what still waits ("All clear. 4 jobs running, nothing needs you; 8 wait on a time or a check, the longest 8h 24m."), Needs you says No questions, failures or refusals in the last 24 hours, and every panel keeps its place (`p-wh-clear`).
 
@@ -2114,17 +2166,18 @@ README = {
 - **What a council advises** stands on its card beside what pi suggests, and is its solid button.
 - **A To do** (#1470), what only a person can do outside pi-dispatch (here ops-16, buy and swap the UPS battery): its parcel mark, its steps done, the day it is needed by and its cost outside, with Done… and Remind me. Once ordered it leaves Needs you and waits in In line with the day it arrives, holding no slot.
 - **A question from an automation that is always on** that names an issue or a pull request on a forge is that item's card in Needs you (#1461), with a work record or none, and one task however many ask on it. One that names no item sits under the lane's tasks, in its own words, with Answer and its page: it is no task, so the lane's count leaves it out and a line says so. Either way its answer starts no run and spends nothing.
+- **What a second agent found** (`p-wb-review`, #1310): on an automation with a review, a card in In review says that its review is next once its checks passed. A rejected one goes back to pi: its card is in Working, says how many findings it fixes and which follow-up it is, and folds them, a key and a line each, 10 at most. The same findings twice come to the person in Needs you, with Try once more and Stop following. An approved one folds what it found beside the merge. A job image from before findings gives the word alone, so nothing is sent back and the card says why. Operators alone read a finding; a viewer reads the word and the count. These six cards are drawn alone, not on the board above.
 - **The panel** opens a task beside the board: what pi does now, its facts, the steps its skill declares in its SKILL.md (#1355) with the one pi is on, Message pi and Cancel, its story, and Under the hood (run, machine, model, session) folded.
 - **New task** is at the head of the page and at the foot of In line.
 - **Start now** on a dated task in line (#1336): it skips the date, not the limits.
 - **A change in two repositories** is one card with its parts (#1319), merged together in order.
 - **Status marks** (#1325) start every card: ? asks you, ! yours to decide, a triangle needs a fix, a check is ready.
 
-**What a viewer sees** (`p-wb-viewer`). The same lanes and counts, and on each card the project, the reference, pi-dispatch's own facts (what it waits for, the declared step, the checks' counts, approved or not), its time and its numbers. No title, no words of pi's or a request's, no check names and no buttons. A request says that a person decides it.
+**What a viewer sees** (`p-wb-viewer`). The same lanes and counts, and on each card the project, the reference, pi-dispatch's own facts (what it waits for, the declared step, the checks' counts, approved or not, the reviewer's word and how many findings), its time and its numbers. No title, no words of pi's or a request's, no check names and no buttons. A request says that a person decides it.
 
-**Panels.** `p-wb-board`, `p-wb-panel`, `p-wb-viewer`.
+**Panels.** `p-wb-board`, `p-wb-panel`, `p-wb-review`, `p-wb-viewer`.
 
-**The server provides.** #1309's work records, one card each, and the titles, which operators alone read. The panel reads the latest run's progress and the item's story from its runs. An always-on automation's questions come from the question records (#1166).
+**The server provides.** #1309's work records, one card each, and the titles, which operators alone read. The panel reads the latest run's progress and the item's story from its runs. An always-on automation's questions come from the question records (#1166). The reviewer's verdict and findings are on the work record (#1310).
 
 **Why it works this way.** The board says where each piece of work stands without a word of machinery. The panel keeps the details a click away instead of a page away.
 
@@ -2161,7 +2214,7 @@ README = {
 - **The preview**, the one part WorkNeedsYou and the run's page draw too: which question it answers, quoted; where the answer is posted, that the session goes on, what the run holds (its own limit, or the approved one), the audit name, and Withdraw, which takes the answer back while its run has not started, so the request waits for you again. After Confirm the page says the answer, who sent it and its audit row, and offers Withdraw; once the run has started there is no undo, since pi has the answer. The terminal route is folded.
 - **pi drafted an answer** (#753, #772): the draft with the sources it cites, why it may draft (the class and whether its sources answer it, each against the rule's 0.80), Open the draft, which fills the answer box, Answer myself, Drop the draft, and Don't draft these, which proposes a narrower rule. Keep it as a standing answer is a tick beside the answer. What Jev decided folds the nine classes.
 - **This question cannot be answered here**: why, and where to answer it instead; where to read it, how often it was resumed, the end of its transcript, and the other reasons it can say this. An approval whose automation changed or moved since pi asked takes no answer here or on the forge: End this request stands in place of every one, as in Needs you (WorkRequests).
-- **The table of states**: with the council, with Decide now; flagged by the council, with no choice picked; a draft on its way; not answered for you; being answered; answered through the fleet chat, which only operators read; on a read-only console, with no choice, effect, suggestion or vote; settled by the council; and #1309 parts 3 and 4: following up, follow-ups stopped after 3 tries, or sooner because the same failures came back, in shadow on GitLab, a conflict while it waits, its issue closed while pi works or before it started.
+- **The table of states**: with the council, with Decide now; flagged by the council, with no choice picked; a draft on its way; not answered for you; being answered; answered through the fleet chat, which only operators read; on a read-only console, with no choice, effect, suggestion or vote; settled by the council; and #1309 parts 3 and 4: following up, follow-ups stopped after 3 tries, or sooner because the same failures came back or the reviewer found the same again (#1310), in shadow on GitLab, a conflict while it waits, its issue closed while pi works or before it started.
 
 **The answer rule's page.** What starts a draft, the job and its $0.05, 30 days of sent, edited, dropped and passed on with their cost, how much it may do in each project (Send without me is locked, OQ-051), what it may draft and never drafts, today's answers sent from a draft, and the rule as its file holds it, read only. A person changes or adds a rule here, after a preview; no tool can. Standing answers are beside it.
 
@@ -2182,7 +2235,7 @@ README = {
 **Built (#1358)**, at `/tasks/new`: the dialog written by hand or from pi's draft, for a project on a forge, from the sidebar (N), the board and Home's composer, with the issue made by a worker and its run started; and the same for a folder of a project, whose task pi-dispatch keeps itself, with its change on the task's own page. Not yet in the console: a goal (#1310). The page is drawn over the board at an address of its own, so a reload and a link keep it.
 
 **How a person uses it.**
-- **One task, or a goal** (#1310): a goal becomes several ordered issues, each read and confirmed before any is made. Until #1310 lands its button says so.
+- **One task, or a goal** (#1310): a goal for one project becomes up to 8 issues in order, each read before one Confirm makes and places them (WorkGoal, at `/tasks/new?goal=1`). It adds no label: a person starts each, or the project's drive does where its real starts are on. Until #1310 lands its button says so.
 - **In your words.** Write what should happen and pick the project. **Draft it** lets pi write the task, a small job with a cap of its own, $0.05, after a preview that says which model the words go to; where that model can write none inside the cap, the page says what it needs instead of the button; writing it yourself is free. Words that hold a key are refused before they leave.
 - **Where the task is kept** follows the project: an issue on its forge (GitHub, GitLab, Forgejo or Azure DevOps) with the automation's label; with no forge, pi-dispatch keeps the task itself (ops-15). Azure DevOps is marked as not tested yet.
 - **Written by hand.** The right side of the dialog has a field for the title and for Done when, and an empty field for each option; the text is what stands on the left. Creating it is the same. With **Let pi start right away** taken off, What happens says at once that nothing starts, and no cost is named.
