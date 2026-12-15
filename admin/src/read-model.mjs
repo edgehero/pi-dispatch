@@ -159,6 +159,7 @@ import { recordTypeMatches } from "@edgehero/pi-dispatch/trigger-identity";
 // supplies them bytes, never the other way around -- the dependency points read-model -> graph-model.
 import { parseSkillMeta, findSiblingMentions, findLoopHints, triggerMatchLabel } from "./graph-model.mjs";
 import { meteredRunMicros, repoOfTarget } from "./costs.mjs";
+import { readAppliesNow } from "./applies-view.mjs";
 import { deploymentDollarCaps, dollarWindowRows, dollarWindowSpecs, dollarWindowsSinceMs } from "./dollar-windows.mjs";
 // Issue #471: the ONE resolver of a deployment's service keys, shared with `doctor` (the package boundary allows it: the
 // admin already takes its config helpers from the worker the same way).
@@ -5408,6 +5409,12 @@ function hostRowOf(h) {
     // Issue #1293 (PR 5, INT-HOST-SEAL-KEY): the id of the host's seal key (the reader checked it is the key's own), null
     // for none, so a page can say a host takes no sealed secret before anything is asked.
     sealKeyId: typeof h?.sealKeyId === "string" && /^[a-f0-9]{16}$/.test(h.sealKeyId) ? h.sealKeyId : null,
+    // Issue #1325: what its release reads of each versioned store (issue #761's registry fields, "" or null where it says
+    // none), so what applies to a job can name a machine that would hold it for an upgrade.
+    ...Object.fromEntries(["triggersVersion", "jobDataVersion", "settingsVersion", "pauseWindowsVersion"].map((field) => [field, typeof h?.[field] === "string" && /^\d{1,6}$/.test(h[field]) ? h[field] : null])),
+    // Issue #1325: the providers it holds a key or a plan for (null where it does not say), so what applies to an
+    // automation's jobs can name a machine that would refuse one. Names alone, through the worker's own grammar again.
+    credProviders: Array.isArray(h?.credProviders) ? parseHostNames(JSON.stringify(h.credProviders), "provider") : null,
     restartNeeded: Array.isArray(h?.restartNeeded) ? parseHostNames(JSON.stringify(h.restartNeeded), "envKey") : parseHostNames(h?.restartNeeded, "envKey"),
     sandboxes: parseSandboxes(h?.sandboxes),
     sandboxesMore: parseJobsMore(h?.sandboxesMore),
@@ -6566,6 +6573,9 @@ export function createFleetReader(
     watch,
     // Issue #1394: the named locks the triggers file names, who holds each and who waits (`readLocks`).
     locks: ({ timeoutMs = LOCKS_READ_MS } = {}) => readLocks(redis, { triggersPath: paths.triggersPath, fs, timeoutMs }),
+    // Issue #1325: what no snapshot holds of the bounds a job meets (the canary's lease, its models' cooldowns, its locks, an
+    // event's ten-minute window), in one round trip of reads (`readAppliesNow`). Null where Valkey did not answer.
+    appliesNow: (needs, { timeoutMs = FLEET_READ_TIMEOUT_MS } = {}) => readAppliesNow(redis, needs, { timeoutMs }),
     dispatchers: makeDispatchersService({ redis, triggersPath: paths.triggersPath, now: nowFn }),
     mergeGate: makeMergeGateService({ redis }),
     // Issue #1309: an item's work record, for the run page's This work and the agent tools' dispatch_work.

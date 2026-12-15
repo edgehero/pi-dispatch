@@ -160,6 +160,15 @@ export const SCHEDULES_PART_TEXT = "Not every queue's schedules could be read, s
 /** A cron rule's chip where its schedule is not in such a list: its next fire is not known, never "unavailable". */
 export const SCHEDULE_PART_UNKNOWN_TEXT = "Next fire not known: not every queue's schedules could be read";
 
+/** The live hosts whose triggers files hold other schedules than each other's, by name, or null where all that say agree. */
+export function scheduleFilesDiffer(hosts) {
+  const read = (Array.isArray(hosts) ? hosts : []).filter((h) => typeof h?.name === "string" && typeof h.fpCron === "string" && h.fpCron !== "");
+  return new Set(read.map((h) => h.fpCron)).size > 1 ? [...new Set(read.map((h) => h.name))].sort() : null;
+}
+
+/** What that means for a schedule one of those files may have switched off: the one sentence of it (issue #1359). */
+export const scheduleFilesDifferText = (names) => `A machine whose file has it off refuses its runs, and one whose file has it on still starts them. The triggers files of ${names.slice(0, -1).join(", ")} and ${names.at(-1)} do not hold the same schedules`;
+
 /**
  * What is true of a schedule this file has off that is installed all the same (issue #1359). `hosts` are the live hosts'
  * published rows (`snapshot.hostBudgets`), each with the fingerprint of the schedules its own file holds: where two differ, no
@@ -168,11 +177,9 @@ export const SCHEDULE_PART_UNKNOWN_TEXT = "Next fire not known: not every queue'
  * file has the schedule off (the worker's `makeCheckSwitchedOff`), and starts on a machine whose file has it on.
  */
 export function scheduleOffInstalledText(hosts) {
-  const read = (Array.isArray(hosts) ? hosts : []).filter((h) => typeof h?.name === "string" && typeof h.fpCron === "string" && h.fpCron !== "");
-  const names = [...new Set(read.map((h) => h.name))].sort();
-  const differ = new Set(read.map((h) => h.fpCron)).size > 1;
-  return `Switched off in this file, and its schedule is still installed. ${differ
-    ? `A machine whose file has it off refuses its runs, and one whose file has it on still starts them. The triggers files of ${names.slice(0, -1).join(", ")} and ${names.at(-1)} do not hold the same schedules, and none is taken away until they do: switch it off in each.`
+  const names = scheduleFilesDiffer(hosts);
+  return `Switched off in this file, and its schedule is still installed. ${names !== null
+    ? `${scheduleFilesDifferText(names)}, and none is taken away until they do: switch it off in each.`
     : "The worker takes it away as it reads the file, which is a moment after a change, and refuses a run that comes due before that. If it stays, the worker's log says why."}`;
 }
 

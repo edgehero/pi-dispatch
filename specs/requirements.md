@@ -4504,7 +4504,12 @@ writes retain their existing interactive confirmation. This adds no unattended p
     named. The actual receiver grouping and four forge filters decide matches, first-wins precedence, flow
     overrides, disarmed rules and special steering/parked routes. Each other rule gets its reason. The result
     describes a hypothesis, never a verified delivery or permission: signature, real identity, deduplication,
-    image and spend admission remain separately unverified unless a read proves a narrower fact. No check
+    image and spend admission remain separately unverified unless a read proves a narrower fact. **AMENDED
+    2026-12-15 (#1325, `REQ-WHAT-APPLIES`)**: beside the match the answer says What it would meet now, the rule's bounds in
+    the event's repository with the first that would stop it, whether the same task and skill were asked in the last ten
+    minutes, and what never takes effect. Quiet hours, the queue pause, the image, branch protection and every limit are
+    said to be asked when the run starts, where the answer once said at delivery; only whether a run is at work or waits
+    for an answer is asked then. No check
     enqueues, mints a token, calls a forge, reserves money, persists input, issues a ticket or appends an audit row.
     No input comment, stored task/instructions, job payload or raw parser error enters the response or logs.
     Loading, invalid input, unreadable configuration, session/network failure and no match have actionable
@@ -8598,6 +8603,56 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
   (`worker/test/new-task-follow-up.test.mjs`). Given the fixture deployment, every state of the page is a golden (`task-new*`).
 - **Traces to**: `CONST-TRIGGER-AUTHOR-GATE`, `DES-NEW-TASK`, `INT-NEW-TASK-ASKS`, `INT-WORK-RECORD`, `INT-RUN-HISTORY-FILE-CONTRACT`,
   `REQ-FOLLOW-UPS`, `REQ-WORK-ITEMS`, `REQ-OPERATOR-CONSOLE-ACTIONS`, `REQ-ROADMAPS`, `CONST-BUDGET-BEFORE-TOKENS`
+
+## REQ-WHAT-APPLIES
+
+- **Status**: **PARTIAL** (2026-12-15, issue #1325, part 3 as logic): the readers, the event check's plain list, the fleet
+  chat's and `pi-dispatch triggers check`'s lines. An automation's own page, the Automations list and the event check's card
+  are #1359's.
+- **Statement**: The console shall say what applies to an automation's jobs: every bound one meets before its container, in
+  the worker's order, each with its value, today's use where the console reads one, where it is set, and whether it would
+  hold or refuse a job now, with the first that would marked. For a described event it shall say the same of the rule the
+  event matches, in the event's repository. It shall name what can never take effect, and only where the files prove it.
+- **What it promises**: where a bound the console reads would stop a job, it never says that nothing it read would. The bounds
+  only a starting run asks are listed as asked then, and a fact that changes before a run starts may end it otherwise. Its
+  model and money answers are the worker's own functions over what it read (`DES-PICKUP-ORDER-AS-DATA`), held to the running
+  pickup on one state by a test.
+- **The rows**: when it may run (the queue's pause, quiet hours, its date and its checks), slots (its named locks, its
+  folder or its repository's and its project's jobs at once, a schedule's own last run), models (the allowed list; its
+  model, its list, its pool or its role's, with a plan's sign-in, its quota and what is kept back of it, cooldowns and a
+  model's dollar window), room on a machine (which have it for the job's size), who must agree (gates, questions), where
+  (venue, job image, the way out, private endpoints, secrets by count, branch protection) and money (the day's tokens; jobs
+  for its folder or repository, its project and everyone, per day, week and month; dollars the same way and for one
+  model; what one run may cost and its turns). A limit nobody set is named as unset. A merge grant is no row: it acts after
+  a run.
+- **Read, never free**: a row that could not be read says so, and one whose answer is not settled says on what it depends (the
+  repository an event names, the machine that takes the job, the model a pool draws, a model server's slot). Neither counts
+  as free, and the two are counted apart. Every bound of the worker's list is a row, a limit named as unset, or set aside
+  with why. What only a starting run asks (a wait check, the forge's branch protection, a machine's own
+  answer) is said to be asked then.
+- **Switched off (#1359)**: an automation that is off says so first, in What applies and for an event it would have taken, and
+  nothing else is judged, since it starts nothing. It takes no event from another rule and is in no note of what never takes
+  effect. Each rule goes by the name a person gave it, beside its number counted from 1.
+- **The machines**: one machine must pass every check, so room on one and the plan or the key on another is no start. A
+  machine on a release that cannot read what the job needs is named, with its release, as holding it; one that does not
+  say is not known. The queue is the one the job will stand in, a machine's own where the receiver sends it there. A
+  lock that is free with other jobs in its line holds the job, and a plan's use read over five minutes ago is said to be
+  read again, never taken as it stood.
+- **A dated request** (`pi:after:<date>`, or `after <date>` in a comment) is said to wait until its date, and a rule of several
+  copies looks at each copy's own ten-minute window.
+- **A read alone**: nothing is reserved, queued, claimed or written, no wait script runs and no token is minted. The worker
+  asks every bound again when a job starts, and the answer says the live check may differ. Beside the page's snapshot it is
+  one round trip to Valkey (`DES-PICKUP-ORDER-AS-DATA`).
+- **What never takes effect**: an earlier rule, or several together, takes every event the rule names; its labels rule each
+  other out; its schedule has no next run; its job cap is above a dollar window that applies, where every model a job can
+  draw holds dollars; or the undated pause windows of a place leave no open hour in the coming year. One pause window only
+  makes a task wait. A file the proof needs and cannot read is named as not judged. `pi-dispatch triggers check` prints each
+  as a `never takes effect:` line, and it moves no exit code.
+- **Who sees what**: every role reads the rows, on a read-only console too, since nothing here changes anything. No role
+  reads a folder's path (it goes by its last name, and to an agent token as a folder) or a secret's name. The names of a
+  named lock and of a wait check are an operator's; a viewer and an agent token read that there is one.
+- **Traces to**: #1325, `DES-PICKUP-ORDER-AS-DATA`, `REQ-OPERATOR-CONSOLE-SCREENS`, `REQ-CONSOLE-SECURITY`,
+  `REQ-FLEET-CHAT`, `REQ-WAIT-FOR`, `REQ-NAMED-LOCKS`, `CONST-BUDGET-BEFORE-TOKENS`, `CONST-TRIGGER-AUTHOR-GATE`
 
 ## REQ-TASK-DRAFT
 
@@ -13631,8 +13686,9 @@ says so in its own words.
   project (every roadmap and every central list at once, with its projects, its Now limit, a project that went and its
   lanes; with `list`, one list whole; one read and not a `dispatch_lists`, since a list is a roadmap across projects and
   "what is next across the fleet" needs both), `dispatch_automation` with a `section` (triggers with their schedules'
-  stalls, merge grants with their decisions and the shadow's, and the stop, watch rules, dispatchers and one's journal,
-  held requests, starters; all of them when none is named), `dispatch_spend` (today's use against the budget and each
+  stalls, what the files prove can never take effect, and for one `trigger` named by its row what applies to its jobs
+  (#1325, `REQ-WHAT-APPLIES`), merge grants with their decisions and the shadow's, and the stop, watch rules, dispatchers and
+  one's journal, held requests, starters; all of them when none is named), `dispatch_spend` (today's use against the budget and each
   cap, the budget split, capacity, the range's breakdown by flow, model and project) and `dispatch_fleet` (hosts, venues,
   each host's doctor problems by id, the queues, and for an operator the audit log's 20 newest rows). Each answer picks
   its facts by name (ids, counts, closed words, times, amounts) and passes those that have a model-facing copy through it
@@ -14767,3 +14823,4 @@ since every value in it is the console's and the person's.
 | 2026-12-15 (#1359, an automation's name and off switch) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: NEW top bullet "one automation is switched off in one press, and has a name": `trigger-off` (at once with its Undo, an agent's alone too), `trigger-on` and `trigger-name` (previewed, a person's Confirm), what each says and refuses (an older live worker, and a receiver or poller that does not read the switch), and what every page says of an automation that is off and of one with a name; **CORRECTED**, the same entry's sentence on how the console names a row: from 1, as it has since its row buttons. **`REQ-OPERATOR-CONSOLE-SCREENS`**, **`REQ-TOPOLOGY-GRAPH`** (the `[off]` chip, and a name that spells an attribute) and **`REQ-STEER-RUNNING-JOB`** (a comment reaches a live run while its trigger is off) **AMENDED**: a top bullet each. **`REQ-ADMIN-VIA-PI-EXTENSION` AMENDED**: the tools `dispatch_trigger_off`, `dispatch_trigger_on` and `dispatch_trigger_name`. **`REQ-FLEET-CHAT` AMENDED**: the same three. **`REQ-NEW-TASK` AMENDED**: it does not offer one that is off, and an ask taken after the switch says so. **`REQ-BACKUP-RESTORE` AMENDED**: a restore leaves off what is off here now, how it finds each, and what it could not tell for certain. **`REQ-RUNNER-TURN-BUDGET` AMENDED**, one sentence: doctor's lines on lifted limits leave out one that is off. **`REQ-QUESTION-LIFECYCLE` AMENDED**, one clause: a question and a To do of one that is off stay. `REQ-FOLLOW-UPS`, `REQ-DELEGATED-MERGE`, `REQ-APPROVAL-GATES`, `REQ-MANAGED-RUN-FORK` (a fork of one that is off is refused as a re-run is), `REQ-NAMED-LOCKS`, `REQ-TRIGGER-AUTHOR-GATE` and `REQ-MULTI-HOST-COORDINATION` UNCHANGED, checked: each reads the entry as written, or the events of one that is on. |
 | 2026-12-15 (#1456, no limit) | **`REQ-RUNNER-TURN-BUDGET` AMENDED**, NEW bullet "No limit": the word `"none"` and where it is taken, what ends such a run, the number its container is handed, what always keeps a number (a resident, a review, a follow-up, a chained child, and an agent's own start), who may set it, and doctor's three lines with what is left to end each. **`REQ-MODEL-POLICY` AMENDED**, the #968 bullet: a mixed pool runs under the explicit `"none"`, and refuses as before with the field left out. **`REQ-TOKEN-ACCOUNTING-AND-CAPS` AMENDED**: a trigger's own cap may be lifted, the deployment's never by a trigger, and an uncapped job's refusal under a window names both ways out. **`REQ-JOB-ACTIVITY-LIMITS` AMENDED**: what a run with neither bound is left with; none of its limits moves. **`REQ-FOLLOW-UPS`, `REQ-DELEGATED-MERGE` and `REQ-STARTERS` AMENDED**: each keeps a number of its own. **`REQ-SUBSCRIPTION-AUTHENTICATION` AMENDED** in one clause, the pool's cap. **`REQ-ADMIN-VIA-PI-EXTENSION` AMENDED** in one clause, `dispatch_trigger_edit`'s `maxTurns`. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, (e): a folder run's re-run keeps its own turns and cap and says them. UNCHANGED, checked: `REQ-SPEND-CAPS-MULTI-WINDOW` (a window reserves and refuses as it did), `REQ-RUN-RECOVERY` (a durable run's holds multiply only where there is a cap to hold), `REQ-RESIDENT-SERVICES` (a segment keeps its hold and gets 30 turns where the deployment's are lifted), `REQ-SCOPED-LIMITS`, `REQ-OPERATOR-CONSOLE-SCREENS` (no page gains a control here; what shows the word shows it in words), `REQ-CONSOLE-SECURITY`, `REQ-FLEET-CHAT` (a proposal of the word waits for its card as every edit does). |
 | 2026-12-15 (#1470, a To do) | **`REQ-QUESTION-LIFECYCLE` AMENDED**: NEW bullet "A To do", what only a person can do outside pi-dispatch, asked with cue `action` and options `todo`, ticked, held until a day, and reported by a person instead of answered; a forge comment never settles one; the writers' list says that a report is its only answer. NEW bullets for every question: an answer is used only by a run that started, and one whose conversation could not be saved is asked all the same, so "Resume parks never depend on the store" holds no longer for it nor for a To do. "The continuation" finds its trigger by identity and runs under its fields as they are then. **`REQ-RUNNER-TURN-BUDGET` AMENDED**, "No limit": that run takes the trigger's `"none"`, since a person started it, and a follow-up's never does. **`REQ-AWAIT-INPUT` AMENDED**: the extension that offers it under `PI_REQUEST_TODO` and what a park on one leaves out. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: `todo-report`, `todo-tick`, `todo-hold`, `todo-release`. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: drawn as words with no answer box, and where a held one stands. **`REQ-TERMINAL-CHAT` AMENDED**: its commands, and what an item's address opens. **`REQ-FOLLOW-UPS` AMENDED**: a follow-up waits while one is held. **`REQ-CONSOLE-SECURITY` AMENDED** in (l): what of one is an operator's. **`REQ-PARKED-ANSWERER` AMENDED**: it takes no draft. **`REQ-ANSWER-WITHDRAW` AMENDED**: a report of either mode is taken back as a fresh-mode answer is. `REQ-APPROVAL-GATES`, `REQ-PROJECT-COUNCIL` and `REQ-RESIDENT-SERVICES` UNCHANGED, checked: a To do is no approval, no council is asked about one, and an always-on automation asks for none yet. |
+| 2026-12-15 (#1325, what applies to an automation's jobs) | **`REQ-WHAT-APPLIES` NEW**: every bound a job meets before its container in the worker's order, with its use, where it is set and whether it would hold or refuse a job now; the same for the rule an event matches; and what the files prove can never take effect, also in `pi-dispatch triggers check`. **`REQ-OPERATOR-CONSOLE-SCREENS` (g4) AMENDED**: the event check's answer carries both, and says the limits are asked when a run starts, where it said at delivery. **`REQ-FLEET-CHAT` AMENDED**: `dispatch_automation` reads both, one trigger's by its row. `REQ-CONSOLE-SECURITY`, `REQ-TRIGGER-AUTHOR-GATE`, `REQ-WAIT-FOR`, `REQ-NAMED-LOCKS`, `REQ-SCOPED-PAUSE-WINDOWS` and the spend requirements are UNCHANGED, checked: the check stays a viewer's read with no write, ticket or audit row, and no decision of the worker or of a filter moves. |

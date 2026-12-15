@@ -4319,8 +4319,23 @@ can hold them too. On a phone, a readable next-fire list replaces the chart.
 **Which rule would run?** describes an event and applies the same grouping and filters as the receiver.
 The result identifies a match, special steering or parked routing, first-wins precedence and why the other
 rules do not match. A comment can borrow another allowed flow while retaining the comment rule's settings.
-The actor and author permissions are the assumptions you enter, not a live permission lookup. Real signature,
-identity, deduplication, job-image and spend checks still happen when a delivery arrives. Nothing is sent or spent.
+The actor and author permissions are the assumptions you enter, not a live permission lookup. A real delivery's signature,
+identity and repository are checked when it arrives, and so is whether a run is at work on the item or waits there for an
+answer. Quiet hours, the queue pause, the job image, branch protection and every limit are asked later, when its run
+starts. Nothing is sent or spent.
+
+Under the match the answer says **What it would meet now**: each of those limits in the order the worker asks, in the
+event's repository, with how it stands, where it is set, and the first that would make the task wait or refuse it. A
+limit that could not be read says so and never counts as free. One whose answer is not settled yet says what it depends
+on: the repository, which machine takes the task (one without the key, or on an older release), which model a pool
+draws, or a free slot on a model server. Some are asked only when a run starts (a wait check, the forge's branch
+protection, a machine's own answer), and the row says that. An event that asks for a date (the label
+`pi:after:2026-12-25`, or `after 2026-12-25` in a comment) is said to wait until then. Type the item's number to also
+see whether the same task and skill were asked in the last ten minutes: such an event joins that job and starts none. It
+is a read: nothing is held for you, so the live check may differ. Where a rule that is switched off would have taken the
+event, the answer says that first: it starts nothing until a person switches it on. **Never takes effect** then names
+the rules the files prove can never start or run ([below](triggers.md#rules-that-never-take-effect)). Everyone who may
+open the page reads both; the names of a lock and of a wait check are an operator's.
 
 The checker is a viewer read, usable on a read-only console. On a phone, **Check an event** opens
 `/automation/check`. Its JSON POST keeps comment text out of URLs; input is neither saved nor logged, and

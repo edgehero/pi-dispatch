@@ -4,7 +4,7 @@
  */
 import { automationName } from "@edgehero/pi-dispatch/automation-name";
 import * as nodeFs from "node:fs";
-import { FORGE_KINDS, PR_ACTIONS, REVIEW_STATES, REVIEW_AUTHOR_LOGIN_RE, sourceForgeOf, parseTriggersDocument } from "@edgehero/pi-dispatch/triggers";
+import { FORGE_KINDS, PR_ACTIONS, REVIEW_STATES, REVIEW_AUTHOR_LOGIN_RE, entriesAsWritten, isOff, sourceForgeOf, parseTriggersDocument } from "@edgehero/pi-dispatch/triggers";
 import { localEventVerdicts } from "../../receiver/src/local-event-listeners.mjs";
 import { groupTriggers } from "../../receiver/src/trigger-groups.mjs";
 import { filter } from "../../receiver/src/filter.mjs";
@@ -84,7 +84,7 @@ function readDocument(triggersPath, fs) {
     const raw = JSON.parse(source);
     if (!Array.isArray(raw?.triggers) || raw.triggers.length > CHECK_LIMITS.rules) return refusal("trigger-limit", "The event checker supports at most 256 rules and requires the whole triggers list.");
     const document = parseTriggersDocument(source, "triggers file");
-    return { raw: raw.triggers, groups: groupTriggers(document.triggers) };
+    return { raw: raw.triggers, groups: groupTriggers(document.triggers), switchedOn: document.triggers.some(isOff) ? groupTriggers(entriesAsWritten(document.triggers)) : null };
   } catch { return refusal("triggers-unavailable", "The triggers file cannot be checked. Run pi-dispatch doctor and fix its named check."); }
   finally { if (fd !== undefined) { try { fs.closeSync(fd); } catch {} } }
 }
@@ -164,12 +164,28 @@ function onlyRule(groups, index) {
   }));
 }
 
+/**
+ * What the matched rule's job is found by (issue #1325, applies-view.mjs): its index, its repository as the filter built it (an
+ * Azure work item's is the rule's), the item the person named, for the ten-minute window, and the date its label or comment
+ * asks for (`deferredStart`), which holds the job until then. Never sent to a page.
+ */
+function eventOf(input, result) {
+  const job = result.enqueue ? result.job : result.heldCandidate;
+  if (!job || typeof job.repo !== "string") return null;
+  return { kind: input.forge, repo: job.repo, type: job.target?.type, ...(input.number !== undefined ? { number: input.number } : {}), matched: job.trigger.matched, ...(typeof job.flow === "string" ? { flow: job.flow } : {}), ...(typeof job.command === "string" ? { command: job.command } : {}), ...(job.deferredStart !== undefined ? { deferredStart: job.deferredStart } : {}) };
+}
+
 /** Public result is an allowlist: no constructed job, instructions, task, input text or secret references. */
-export function checkTriggerEvent({ input, triggersPath, fs = nodeFs } = {}) {
+export function checkTriggerEvent(asked = {}) {
+  return matchTriggerEvent(asked).result;
+}
+
+/** The same check with what its caller reads next: `{ result, event }`, `event` null where no forge rule would start a job. */
+export function matchTriggerEvent({ input, triggersPath, fs = nodeFs } = {}) {
   const parsed = parseTriggerCheckInput(input);
-  if (parsed.refusal) return parsed;
+  if (parsed.refusal) return { result: parsed, event: null };
   const document = readDocument(triggersPath, fs);
-  if (document.refusal) return document;
+  if (document.refusal) return { result: document, event: null };
   const event = parsed.input;
   const decision = triggerCheckFilterResult(event, document.groups);
   // Issue #1359: what a person calls it, beside its row: a name is no instruction, input or secret, so the result may hold it.
@@ -181,6 +197,10 @@ export function checkTriggerEvent({ input, triggersPath, fs = nodeFs } = {}) {
   });
   const won = ordinaryMatched ?? localMatched[0] ?? null;
   const matched = won === null ? null : { ...won, ...named(won.index) };
+  // Issue #1325: the one that would take this event were it on, judged by the same filters over the rules as written. Said first,
+  // since a person who described the event meant it for that one.
+  const asOn = document.switchedOn === null ? null : matchedOf(triggerCheckFilterResult(event, document.switchedOn));
+  const off = asOn !== null && document.raw[asOn.index].off === true && asOn.index !== ordinaryMatched?.index ? { index: asOn.index, row: asOn.row, ...named(asOn.index) } : null;
   const rules = document.raw.map((raw, index) => {
     const base = { index, row: index + 1, ...named(index) };
     if (raw.on.disarmed !== undefined) return { ...base, status: "spent", reason: "spent", sentence: "This one-shot is spent and matches nothing until an operator re-arms it." };
@@ -206,11 +226,13 @@ export function checkTriggerEvent({ input, triggersPath, fs = nodeFs } = {}) {
     const reason = Object.hasOwn(CHECK_REASON_SENTENCES, isolated.reason) ? isolated.reason : "receiver-refused";
     return { ...base, status: "not-matched", reason, sentence: CHECK_REASON_SENTENCES[reason] ?? "The receiver does not select this rule for the described event." };
   });
-  return { matched, ...(decision.localEvents.length ? { localMatched } : {}), rules, gates: [
+  const result = { matched, ...(off === null ? {} : { off }), ...(decision.localEvents.length ? { localMatched } : {}), rules, gates: [
     { id: "signature", state: "not-checked", sentence: "A genuine forge delivery still needs its signature or configured endpoint authentication verified." },
     { id: "authority", state: "not-checked", sentence: "The sender, service identity, reviewer, author and closer permissions here are described assumptions, not remote permission checks." },
     { id: "repository", state: "not-checked", sentence: "Repository admission and ownership still need the receiver's configured allowlist and forge checks; Azure work items select their repository from the matched rule." },
     { id: "duplicates", state: "not-checked", sentence: "Delivery and target/flow duplicate checks have not been queried or reserved." },
-    { id: "runtime", state: "not-checked", sentence: "Quiet hours, the queue pause, live or parked state, job image, branch protection and spend caps are enforced when a genuine delivery arrives." },
+    { id: "runtime", state: "not-checked", sentence: "Whether a run is at work on the item, or waits there for an answer, is asked when a genuine delivery arrives. Quiet hours, the queue pause, the job image, branch protection and every limit are asked later, when its run starts." },
   ], notice: CHECK_NOTICE };
+  // `input.number` as the person gave it: the form's default names no item.
+  return { result, event: ordinaryMatched === null ? null : eventOf({ forge: event.forge, number: input.number }, decision) };
 }

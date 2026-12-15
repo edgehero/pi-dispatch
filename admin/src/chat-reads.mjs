@@ -37,8 +37,9 @@ import { refOfTarget } from "./console/roadmap-status.mjs";
 import { sourceSummaries } from "./console/watch.mjs";
 import { mergeGateKeyOf } from "./merge-gate-view.mjs";
 import { projectViewForAgent, sharedProjectReads } from "./project-view.mjs";
+import { APPLIES_NOTICE } from "./applies-view.mjs";
 import { heldForAgent, hostsForAgent } from "./tool-reads.mjs";
-import { timelineAddressOf } from "./console/addresses.mjs";
+import { hrefOf, timelineAddressOf } from "./console/addresses.mjs";
 import { waitingSinceOf } from "./work-view.mjs";
 
 /**
@@ -617,6 +618,23 @@ function watchFacts(w) {
 }
 
 /**
+ * What the files prove can never take effect, and, for the one trigger the call names by its row, what applies to its jobs
+ * (issue #1325, applies-view.mjs): the console's own reader over the snapshot this call already read, in the person's role.
+ * Each row's words and state, and where it is changed; a read, so nothing is held for anyone.
+ */
+async function appliesSection(input, s, d, who, dl) {
+  if (typeof d.applies?.never !== "function") return {};
+  const role = who?.role ?? "viewer";
+  const { notes, untold } = d.applies.never(s, role);
+  const never = { neverTakesEffect: notes.map((n) => ({ rows: n.rows, reason: n.reason, says: n.sentence, page: hrefOf(n.setIn.page, n.setIn.query ?? null) })), ...(untold.length > 0 ? { neverNotJudged: untold } : {}) };
+  if (!Number.isSafeInteger(input?.trigger)) return never;
+  const view = await settled(dl, () => d.applies.of(input.trigger - 1, s, { role }));
+  if (unreadOf(view)) return { ...never, applies: { unread: unreadOf(view) } };
+  if (view === null) return { ...never, applies: { refusal: `no trigger at row ${input.trigger} that starts jobs` } };
+  return { ...never, applies: { row: input.trigger, ...(view.name === null ? {} : { name: view.name }), ...(view.off ? { off: true } : {}), verdict: view.verdict, first: view.first, askedWhenItStarts: view.later, notRead: view.unread, dependsOn: view.depends, noLimitSet: view.without, ...(view.repository === null ? {} : { repository: view.repository.repo }), groups: view.groups.map((g) => `${g.name}: ${g.word}`), rows: view.rows.map((r) => ({ key: r.key, name: r.name, says: r.says, state: r.state, ...(r.on !== undefined ? { dependsOn: r.on } : {}), ...(r.own !== undefined ? { names: r.own.locks ?? r.own.checks } : {}), ...(r.until !== undefined ? { until: ms(r.until) } : {}), changedIn: r.setIn.label })), says: APPLIES_NOTICE } };
+}
+
+/**
  * One section of Automation for the person, under the call's deadline. `load` is the call's page reader, which reads a
  * page once however many sections ask for it (triggers, merge grants and held requests all read Triggers' snapshot).
  */
@@ -655,7 +673,7 @@ async function automationSection(section, input, d, who, load) {
   const unread = triggersUnread(s);
   if (unread !== null) return { unread, page };
   const triggers = list(s.triggers.triggers).map((t, i) => triggerRow(t, i, s));
-  if (section === "triggers") return { triggers, schedulersReadInPart: s.schedulersReadInPart === true, page };
+  if (section === "triggers") return { triggers, schedulersReadInPart: s.schedulersReadInPart === true, ...(await appliesSection(input, s, d, who, dl)), page };
   // Merge grants: each trigger with one, its mode, and its decisions (the shadow's would-merge among them), and the stop,
   // every journal and the stop read together under the call's deadline.
   const grants = list(s.triggers.triggers).map((t, i) => ({ t, row: triggerRow(t, i, s) })).filter(({ row }) => row.mergeGrant);
@@ -683,6 +701,7 @@ async function automationSection(section, input, d, who, load) {
 export async function automationForChat(input, d, who) {
   const section = input?.section ?? null;
   if (section !== null && !CHAT_AUTOMATION_SECTIONS.includes(section)) return { refusal: `section is one of ${CHAT_AUTOMATION_SECTIONS.join(", ")}` };
+  if (input?.trigger !== undefined && (!Number.isSafeInteger(input.trigger) || input.trigger < 1)) return { refusal: "trigger is a row number, 1 for the first" };
   const pages = new Map();
   const load = (name, query) => {
     const key = `${name}?${JSON.stringify(query)}`;
