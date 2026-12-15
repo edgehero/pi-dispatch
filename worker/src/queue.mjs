@@ -1122,6 +1122,17 @@ function forgeJobOf(kind, { repo, projectId, azure, target, flow, command, trigg
 		...(replica !== undefined && { replica }),
 		...(replicas !== undefined && { replicas }),
 	}), dataVersion, dataVersions);
+	const dedupId = semanticWindowIdOf(kind, { repo, target, flow, command, trigger, startedBy, newTask: tasked, fork, deferredStart, replica });
+	return { jobId, data, dedupId };
+}
+
+/**
+ * The id of the 10-minute window a forge job holds (`SEMANTIC_WINDOW_MS`): the same item and the same skill asked again
+ * inside it joins the job that holds it. Pure, and the one spelling: `enqueueForgeJob` adds under it, and the console reads
+ * whether it is held when a person asks what an event would meet (issue #1325). `newTask` is the validated form
+ * (`newTaskOfJob`), or null.
+ */
+export function semanticWindowIdOf(kind, { repo, target, flow, command, trigger, startedBy, newTask = null, fork, deferredStart, replica }) {
 	// A close-triggered job (issue #231) leads the semantic key's flow slot with `closed:`. Without it,
 	// a label/comment/PR job on the same target and flow inside the 10-minute window silently swallows
 	// the close job -- and because a swallowed close job writes no run record, the once trigger it was
@@ -1138,7 +1149,7 @@ function forgeJobOf(kind, { repo, projectId, azure, target, flow, command, trigg
 	const isCloseJob = matched?.type === "issue" || (matched?.type === "pull_request" && PR_CLOSE_WORDS.has(matched?.action));
 	// A task run with another skill than its automation's (issue #1358) keeps the automation's own window: the window is the
 	// label's, and the label's own event, were it to start a job, would name the automation's flow.
-	const flowSlot = `${isCloseJob ? "closed:" : ""}${command !== undefined ? `cmd:${command}` : laneFlowOf({ startedBy, newTask: tasked, flow })}`;
+	const flowSlot = `${isCloseJob ? "closed:" : ""}${command !== undefined ? `cmd:${command}` : laneFlowOf({ startedBy, newTask, flow })}`;
 	// A command job (issue #189) fills the semantic key's flow slot with `cmd:<command>`: a command
 	// trigger carries no flow, so the slot would otherwise read `undefined` for every command and one
 	// command's 10-minute window would swallow a different command's delivery on the same target. The
@@ -1148,8 +1159,7 @@ function forgeJobOf(kind, { repo, projectId, azure, target, flow, command, trigg
 	// A dated request (issue #1126) adds `:after:<ms>` (or `:after:x`) before the replica part, so it never joins an
 	// undated job, a changed date passes the window under a new key, and two deliveries of one date still join. Nothing
 	// for an undated request, whose id stays the string it has always been; `semanticItemOfId` reads the item either way.
-	const dedupId = `${semanticItemOf(kind, repo, target)}:${flowSlot}${fork !== undefined ? `:fork:${fork.id}` : ""}${deferredStartKeyPart(deferredStart)}${replica !== undefined ? `:r${replica}` : ""}`;
-	return { jobId, data, dedupId };
+	return `${semanticItemOf(kind, repo, target)}:${flowSlot}${fork !== undefined ? `:fork:${fork.id}` : ""}${deferredStartKeyPart(deferredStart)}${replica !== undefined ? `:r${replica}` : ""}`;
 }
 
 /**

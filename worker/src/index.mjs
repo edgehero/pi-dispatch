@@ -1,6 +1,6 @@
 import { modelPickedLater, pickupModelPrecheck, pickupModelRoles } from "./model-roles.mjs";
 import { folderTaskOfJob } from "./local-item.mjs";
-import { makeRoleHolds } from "./role-holds.mjs";
+import { makeRoleHolds, makeRoleLimited } from "./role-holds.mjs";
 import { effectiveJobOf } from "./effective-job.mjs";
 import { SubscriptionWait } from "./subscription-wait.mjs";
 import { MODEL_SELECTION_FINISH } from "./model-selection-record.mjs";
@@ -8,7 +8,7 @@ import { selectRandomModelJob } from "./model-selection.mjs";
 import { identityForModelSelection, readModelSelection, armModelSelection, allowModelSelectionQuotaReselection, markModelSelectionNeverStarted } from "./model-selection-state.mjs";
 import { candidateWindowReservation } from "./reserve-estimate.mjs";
 import { isTransientOverlayRead } from "./model-catalog.mjs";
-import { checkFailoverCandidate, markModelCooldown, modelWindowHasRoom, readModelAttempt, readModelCooldown, selectFailoverJob, writeModelAttempt } from "./model-failover.mjs";
+import { checkFailoverCandidate, markModelCooldown, readModelAttempt, selectFailoverJob, writeModelAttempt } from "./model-failover.mjs";
 import { isModelPoolCheck } from "./model-pool-check-runtime.mjs";
 import { isDispatcherDecision } from "./dispatcher-runtime.mjs";
 import { isWorkflowStep } from "./dispatcher-workflow-runtime.mjs";
@@ -31,11 +31,12 @@ import { earlierFrom, recordOfThisJob, recordReadable, targetFor } from "./run-h
 import { isPerMachineHost } from "./backends.mjs";
 import { hash16 } from "./fleet-lease.mjs";
 import { LOCK_WAIT_MAX_DEFAULT_MS, makeLockKeeper } from "./named-locks.mjs";
-import { endpointsForModel } from "./model-endpoints.mjs";
+import { mainModelEndpoints } from "./model-endpoints.mjs";
 import { splitModelEntry } from "./model-ref.mjs";
 import { dollarWindowCaps, valkeyEndpointTag } from "./dollar-budget.mjs";
 import { concurrencyFor, dollarCapsFor, makeInFlight, modelDollarRows, projectDollarCapsFor, projectRowFor, rowScopeFor, scopedLedgers } from "./scoped-limits.mjs";
 import { memberScopeOf, projectOf } from "./projects.mjs";
+import { pauseHolds } from "./pause-windows.mjs";
 import { resolveJobSize } from "./job-size.mjs";
 import { BUDGET_RECHECK_MS, HOST_BUDGET_TICK_MS, NEVER_FITS_RECHECK_MS, makeHostBudget, misfitOf } from "./host-budget.mjs";
 import { governedDollars } from "./allocation.mjs";
@@ -338,23 +339,8 @@ function boundAfterAbort(run, signal, job, log, graceMs = ABORT_GRACE_MS, onStop
  * processor's head (issue #761) and asks only whether a newer pi-dispatch wrote the file; every value a job runs with
  * still comes from the pickup's read.
  */
-/**
- * A job's endpoint set (issues #503, #502): the endpoints its main model AND every model on its effective allowed
- * list are served by, so a job that may switch to a listed model on another local server holds that server's slot
- * too. The caller deduplicates by endpoint id. With no list it is the main model's alone, and the residual stays
- * as #503 named it: an unrestricted job's mid-run switch to an undeclared model takes no slot. The keyless verdict
- * is a different question ("every model of the provider", `keylessVerdict`) and does not read this set.
- *
- * `models` here is the parsed overlay models.json (the endpoint module's name for it); the list is `job.models`.
- */
-export function mainModelEndpoints({ models, job, endpoints }) {
-	const set = endpointsForModel({ models, provider: job.provider, modelId: job.model, endpoints });
-	for (const entry of Array.isArray(job.models) ? job.models : []) {
-		const ref = splitModelEntry(entry);
-		if (ref !== null) set.push(...endpointsForModel({ models, provider: ref.provider, modelId: ref.model, endpoints }));
-	}
-	return set;
-}
+/** A job's endpoint set, in a module of its own kind since issue #1325 so a reader asks the same one; still exported here. */
+export { mainModelEndpoints };
 
 /** The effective job, in its own module since issue #1145 so the console can ask the model role step it feeds; still exported here. */
 export { effectiveJobOf };
@@ -836,7 +822,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 		}
 		const held = pauseHoldNow(judged, nowMs);
 		// Issue #1298: the record names the window, and a change of the file wakes the job (`releasePausedJobs`, start.mjs).
-		if (held && held.until > nowMs + 1000) await deferTo(job, token, held.until, "pause-window", { project, window: held.window });
+		if (pauseHolds(held, nowMs)) await deferTo(job, token, held.until, "pause-window", { project, window: held.window });
 
 		// The limits snapshot and the size, read here, right after the pause gate and ABOVE the wait gate, so the
 		// never-fits check below can refuse a size before a job waits (issue #596, gate round 1 of phase 2).
@@ -1748,25 +1734,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 					subscriptionCheck: deps?.subscriptionRuntime ? (candidate) => deps.subscriptionRuntime.check(candidate) : null,
 					lookup: deps?.builtinModel,
 				});
-				// Issue #1298: a role candidate's own limit, a cooldown or a full dollar window, so the role takes the next one of its
-				// class (`resolveRoleCandidates`); a used-up subscription is the holds' own mark. A read that fails says nothing is
-				// limited, so the role takes the candidate it always took.
-				const roleLimited = async (ref, base = job.data) => {
-					try {
-						const cooldown = await readModelCooldown(redis, ref, { now });
-						if (cooldown) return { why: "cooldown", freeAt: cooldown.until };
-						if (modelDollarRows(limits, [ref]).length === 0) return null;
-						const split = splitModelEntry(ref);
-						if (!split) return null;
-						// The effective job (pickupModelRoles hands it): its `maxCostMicros` is what the window is judged against.
-						const candidate = { ...base, provider: split.provider, model: split.model, models: [ref] };
-						const reservation = candidateWindowReservation(candidate, null, { modelEndpoints: { endpoints: modelEndpoints?.() ?? [], models: overlayModels(), set: [] }, builtinModel: deps?.builtinModel });
-						if (!Number.isSafeInteger(reservation)) return null;
-						return (await modelWindowHasRoom(redis, ref, { ...candidate, maxCostMicros: reservation }, limits, now())) ? null : { why: "window", freeAt: null };
-					} catch {
-						return null;
-					}
-				};
+				const roleLimited = makeRoleLimited({ redis, limits, now, endpoints: modelEndpoints?.() ?? [], overlay: overlayModels, builtinModel: deps?.builtinModel });
 				const roleStep = await pickupModelRoles(job.data, { settings, allowedModels: deps?.allowedModels ?? null, readRoles: readModelRoles, project, holds: roleHolds, limited: roleLimited, log: (event, fields) => deps?.log?.(event, { jobId: job.id, ...fields }) });
 				if (roleStep.refused) { const error = new Error("the model role step refused the job"); error.modelSelectionReason = roleStep.refused; throw error; }
 				if (roleStep.moved?.length) deps?.log?.("model_roles_moved", { jobId: job.id, moved: roleStep.moved });

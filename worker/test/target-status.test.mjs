@@ -28,7 +28,8 @@ test("an item as typed is the item the queue's dedup id begins with, and nothing
 
 test("the dedup id's item has one spelling: the queue, the console and the CLI ask forges.mjs", () => {
 	const queue = readFileSync(new URL("../src/queue.mjs", import.meta.url), "utf8");
-	assert.match(queue, /const dedupId = `\$\{semanticItemOf\(kind, repo, target\)\}:/);
+	assert.match(queue, /const dedupId = semanticWindowIdOf\(kind, \{ repo, target,/);
+	assert.match(queue, /return `\$\{semanticItemOf\(kind, repo, target\)\}:\$\{flowSlot\}/);
 	const console = readFileSync(new URL("../../admin/src/read-model.mjs", import.meta.url), "utf8");
 	assert.doesNotMatch(console, /\[#!\]\\d\{1,30\}\):/, "no second copy of the item's grammar in the console");
 	assert.match(console, /semanticItemOfId\(/);

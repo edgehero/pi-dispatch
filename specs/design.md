@@ -23871,6 +23871,12 @@ read the row as invalid).
 
 ## DES-HOST-OWNED-SUBSCRIPTION-AUTH
 
+- **The published status answers a connection check (2026-12-15, #1325)**: what applies to an automation's jobs asks the
+  subscription runtime's own `check` over what the hosts publish, so the console has no second rule for a plan and still
+  opens no credential file. `publishedConnection` (`worker/src/subscription-status.mjs`) reads a row as its host's `check`
+  would answer it, and `publishedAdmission` (`subscription-quota.mjs`) judges a published reading by `quotaAdmission`, the
+  decision taken out of the store's `admit`. Tests hold both to the real service and store over every state they publish.
+  Admission, the compare-and-swap, the trial and what is published are UNCHANGED, checked.
 - **One route table (2026-12-10, #1397)**: subscription connections exist for two providers, ChatGPT (`openai`, pi's
   own openai-responses route) and Claude (`anthropic`, reviewed community adapters). About fifteen places chose between
   them with a two-way test (`provider === "openai" ? x : y`), which gave every provider that was not `openai` Claude's
@@ -26576,6 +26582,93 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 - **Traces to**: `REQ-BACKUP-RESTORE`, `INT-BACKUP-MANIFEST`, `REQ-DURABLE-RUN-HISTORY`, `INT-RUN-HISTORY-FILE-CONTRACT`,
   `INT-RUN-BUDGET-LEDGER`, `CONST-BUDGET-BEFORE-TOKENS`, `INT-HOST-REQUESTS`, `INT-ENV-REGISTRY`
 
+## DES-PICKUP-ORDER-AS-DATA
+
+- **Status**: **LANDED 2026-12-15 (#1325, part 3 as logic)**: `worker/src/pickup-bounds.mjs` (the list and
+  `firstPickupBound`), `worker/src/pickup-read.mjs` (the model step over facts), `worker/src/never-takes-effect.mjs` (the
+  proofs), `admin/src/applies-view.mjs` (the rows). The event check shows both plainly; their own pages are #1359's.
+- **The decision**: the bounds a job meets between the queue and its container are one list in the order the worker asks,
+  each with a closed key, a group, where it is set, the waits it records and the reasons it refuses with. A page that says
+  what applies to an automation's jobs, the event check, the fleet chat and a test read that one list. A page shows the rows
+  under seven headings; which row would stop a job first is the list's order, never the headings'.
+- **Data beside the gates, never the gates**: each check stays where it is in `index.mjs` and `processor.mjs`. REJECTED:
+  driving the pickup from the list, which would turn a page's table into the money path and lose each gate's own reasons
+  for where it stands; a number or a comment beside each gate, which nothing holds to the code; and a second hand-written
+  order in the console, which is what the cards had drawn, and had wrong.
+- **What holds it to the worker**: a job with every bound of its case in the way is put through the real processor
+  (`makeProcessor` with `runJob`), which must be stopped by the row the list names; that one is opened and the job comes
+  back, until it runs. Then every two bounds of a case alone, because a chain hides a pair whose order shows only with
+  nothing else in the way. Four cases between them make every row speak but two: a paused queue hands out no job at all,
+  and the ledger outside an envelope's projects is held by the reservation's own ledger order. A gate moved in the code
+  fails there and names both. Every wait the worker can record, every refusal the two files name by a literal before a
+  container, and every reason of nine families they hand on from other modules (`auth-`, `subscription-`, `mcp-`,
+  `merge-policy-`, `job-image-`, `deferred-start-`, `openshell-`, `secret-`, `local-folder-`) is a row or named as none with
+  why (`PICKUP_NOT_BOUNDS`). **What the scan cannot see**: a reason of no such family that another module answers with and
+  that reaches the result through a variable. Whoever adds such a gate writes its line.
+- **The model and money answers are the worker's own, run over facts**: which model a job runs on and what it then holds
+  turn on plans, keys, lists, pools, roles and windows together, so `readModelStep` calls the pickup's functions in the
+  pickup's order (`pickupModelPrecheck`, `pickupModelRoles`, `selectRandomModelJob` or `selectFailoverJob`, the subscription
+  runtime's `check`, `pickupModelGates`, the key rule, `reserveVerdict`) over what the console read: a store that answers
+  GETs from those facts and is told yes when a draw records its choice, and the published sign-ins and quotas in place of
+  the credential store. REJECTED, after it was built: the same rules written again in the console. That copy said "nothing
+  would hold it or refuse it" in twelve states the worker stops a job in. `admin/test/applies-worker.test.mjs` gives one
+  state to the running pickup and to the console, a pool in every order it can draw, and the two must agree on whether the
+  job runs, why not, until when and on which model.
+- **What is still open is said as open**: a pool draws at random, a fleet's machines differ, a rule's repository comes with its
+  event, and a model server's slots are taken as a run starts. The step is asked once for each way those fall, and where
+  the answers differ the row `depends` and names on what. Such a row, and one whose fact was not read, keep the verdict
+  from being `clear`; the two are listed apart, since "depends on the repository" is no failed read.
+- **One machine must pass every check**: room on one machine and the plan on another start nothing. Each machine that may be
+  handed the job is asked all of it in the worker's order (its release, its check and secrets, the model step, the key, the
+  venue, the proxy, its room), and room counts only where the job can run. Off the shared queue a machine that holds a job
+  hands it back, so one that passes is enough, and one that refuses ends it. A job on a machine's own queue is that
+  machine's alone. Where the machines answer apart, the rows say it depends on which takes it. REJECTED, after it was
+  built: each row asking whether any machine passes it, which called a job clear that no one machine could start.
+- **One that is switched off is said first and judged no further (#1359)**: it starts nothing, so its one row is
+  `automation-off`, every other row is set aside, and Valkey is asked nothing. The bound stands in the list where the pickup
+  asks it, for the job a receiver that does not read the switch queued. The proofs pass over such a rule, whose sentinel
+  holds no selector, and the event check names the one that would have taken the event were it on. A schedule runs by the
+  file of the machine it runs on, so where the machines' published fingerprints differ (`fpCron`) this console's own file
+  settles nothing, and the row says so in the list page's sentence (`scheduleFilesDifferText`).
+- **The machines are judged as the worker and the receiver treat them**: a label job is on the queue `routeForgeJob` sends it
+  to, so a rule one machine can serve stands in that machine's own queue and is held by that queue's pause. A machine whose
+  release reads less than the job needs (issue #761's four published versions) holds it, and leaves the other rows to those
+  that read it. A size that never fits is refused on a machine's own queue and by a machine with no name, and handed back
+  from the shared queue by one that has a name. A plan whose use was last read over five minutes ago is read again before
+  a container starts, so what it allows is not known here.
+- **A refusal decided early and said late**: the model step refuses a job it cannot choose a model for, and the worker
+  takes the job's private endpoint slots and its room on the machine before it ends it. So such a job waits for a full
+  machine and is refused after. The list says it (`refusalAfter`) and `firstPickupBound` follows it; the test found it.
+  Whether a refusal should wait at all is a question about the worker, left as it is: this change moves no decision.
+- **One rule, read without its effects**: where a decision stood inside a write, its pure part is taken out and the worker
+  uses it too: whether a total fits a dollar window (`dollarWindowFits`), what a ledger's windows answer one job
+  (`jobCountVerdict`), what the day's tokens answer (`tokenCapVerdict`), whether a pause puts a job back (`pauseHolds`), what
+  a plan's quota answers (`quotaAdmission`), which model a sign-in cannot carry (`connectionRouteProblem`), whether a role's
+  candidate is limited (`makeRoleLimited`), and the id of the ten-minute window (`semanticWindowIdOf`). The label predicate moves to the worker's package
+  (`label-rule.mjs`), where the receiver's filters take it from: `pi-dispatch triggers check` runs where no receiver is
+  installed, and the approval gate may have no second copy. REJECTED: a dry run of `reserveDollars` or of the queue add
+  against a copy of the keys, which writes to answer a read.
+- **Proofs, never hints**: what never takes effect is said only where the files prove it. An earlier rule hides a later one
+  when no set of labels the later one matches escapes every earlier one: the search starts at the smallest sets the rule
+  matches and adds only labels an earlier rule forbids, which are the only ones that can change who takes the event, so it
+  is complete with no limit on how many labels a rule names; past 20,000 sets it says nothing. REJECTED: listing every
+  subset of the named labels, which needs a limit of about a dozen labels to load in a page. A scope with no open hour is
+  followed as the pickup follows it, hold to hold, over the coming year, and each minute around a clock's change is asked
+  by itself: a window that ends inside a skipped hour leaves an open one, and a repeated hour can be covered by no window.
+- **What the proofs leave out, on purpose**: a one-shot takes one event; a label rule a roadmap's drive starts; rules for
+  each known review verdict against one that names none; a forge rule's own repository and project; a model named by a
+  role; a watch rule's cap; a job without a cap under a dollar window, which What applies shows as refused. Two windows
+  that meet count as covering the minute they meet in, where the pickup lets a job through in its last second.
+- **Cost**: beside the snapshot a page already holds, What applies asks Valkey one round trip of reads: the canary's lease,
+  one a model the step may look up a cooldown for, three a named lock (its claim, its line and when each waiter last
+  asked) with Valkey's own time, by which the worker stamps and ages that line, and for an event two a window (one window, or one a
+  copy of a rule with `run.replicas`). The step itself takes a few milliseconds for eight machines that differ. The proofs ask it nothing;
+  the console keeps one for the files it was made from and the hour (a closed scope takes about 30 ms, any other well
+  under one).
+- **Traces to**: `REQ-WHAT-APPLIES`, `REQ-OPERATOR-CONSOLE-SCREENS`, `DES-SCOPED-LIMITS-AND-FOLDER-MUTEX`,
+  `DES-DOLLAR-RESERVE-AND-SETTLE`, `INT-DEFER-REASON-KEY`, `INT-REASON-CATALOG`, `CONST-BUDGET-BEFORE-TOKENS`,
+  `CONST-RETRY-INFRA-ONLY`, `CONST-TRIGGER-AUTHOR-GATE`
+
 ## Revision History
 
 | Date | Change |
@@ -27426,3 +27519,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-15 (#1359, an automation's name and off switch) | **`DES-AUTOMATION-OFF-BESIDE-AS-WRITTEN` NEW**: an entry that is off answers nothing to match and keeps the entry as written beside it, who reads which, why off is one press and on a confirm, what it asked staying its own (a question, a To do) and no replacement's, a comment that goes on with what was begun while its rule is off, why the switch is refused where an older live host would hold every job or an older receiver go on, what becomes of such a receiver's late jobs, the two clocks that rest with an automation (a watch issue's quiet spell, a roadmap's dues), a schedule that is off on one machine or beside one that does not load, one function for a name, and what was rejected (the `disarmed` sentinel, a flag on the real entry, two lists, moving the entry, Valkey, `enabled`). **`DES-STORE-VERSION-WHEN-NEEDED` AMENDED**: a value rule for `off`, triggers file version 21, and none for `name`. **`DES-ADMIN-VIA-PI-EXTENSION` AMENDED**: the tools `dispatch_trigger_off`, `dispatch_trigger_on` and `dispatch_trigger_name`. `DES-ONE-SHOT-DISARM-IN-THE-FILE` UNCHANGED, checked: the disarm matches and writes the raw entry, on or off, and a one-shot that is off is neither spent nor re-armed by the switch. `DES-TRIGGER-MERGE-POLICY`, `DES-DELEGATED-MERGE` and `DES-MANAGED-FORK-IS-A-NEW-LINEAGE` UNCHANGED, checked: their digests cover `on` and `run` as written and no name. `DES-WATCH-DETERMINISTIC-PRODUCER`, `DES-STEER-TARGET-POINTER-IS-LIVENESS-NOT-INDEX` and `DES-STEER-LATE-MESSAGE-RESUME-OR-REPLY` UNCHANGED, checked: a finding, a steer and a late comment take the paths they had, and only what a comment may start moved. `DES-HOST-REGISTRY` and `DES-CRON-VIA-BULLMQ-SCHEDULER` UNCHANGED, checked: hosts that differ in what is off differ in their cron fingerprint, and the reconcile refuses as it did. |
 | 2026-12-15 (#1456, no limit) | **`DES-DOLLAR-RESERVE-AND-SETTLE` AMENDED**: NEW opening paragraph, a lifted cap reserves what an absent one does, with what was rejected; and the turn warning is not watched at the number that stands for no limit. **`DES-MODEL-FAILOVER` AMENDED**: NEW bullet, `"none"` stands in for a mixed pool's cap. **`DES-STORE-VERSION-WHEN-NEEDED` AMENDED**: three value rules, the settings file's first row, and the `.env` that can have none. **`DES-FOLLOW-UPS` AMENDED**: NEW bullet, a follow-up beside a lifted cap names its own. **`DES-RUNTIME-SETTINGS-FILE-OVERLAY` AMENDED** in its key list. **Rejected for the container**: handing it the word behind a new image capability (every derived image would refuse such a job until it is rebuilt, for a value a number carries as well), and leaving `PI_MAX_TURNS` out (a runner reads that as its own default of 30). **Residuals**: a runner from before this writes `turnsWarned: 0` for such a run; a question or an approval parked by such a job and answered while only an older worker runs is refused as malformed, never run under another limit. UNCHANGED, checked: `DES-JOB-ACTIVITY-WATCH`, `DES-RUN-BUDGET-LEDGER`, `DES-RESIDENT-SUPERVISOR` ("Settlement" and the day hold), `DES-ONE-SHOT-DISARM-IN-THE-FILE`, `DES-OPERATOR-CONSOLE` (no page's layout moves; its turn fields read a number or the word). |
 | 2026-12-15 (#1470, a To do) | **`DES-QUESTION-RECORD-IS-THE-TRUTH` AMENDED**: an operator's ticks and hold among what changes a record, and NEW bullets "A To do is a question that is reported" and "An answer belongs to the run that uses it, and a question to its trigger", with their rejected alternatives and residuals, and "Resume parks never depend on the store" no longer said of a To do and of a question whose conversation could not be saved. **`DES-STORE-VERSION-WHEN-NEEDED` AMENDED**: the record's version 3, with a table for cues and for a kept job with a limit at `"none"`, job data 26, shared with #1456, and what takes no version. **`DES-WORK-LANES` AMENDED**: a held To do's task is in line with its day. `DES-AWAIT-INPUT-ENDS-THE-JOB`, `DES-TERMINAL-CHAT` and `DES-FOLLOW-UPS` UNCHANGED, checked: nothing waits in a container, the terminal sends the console's own actions, and a follow-up waits on one more word. |
+| 2026-12-15 (#1325, what applies to an automation's jobs) | **`DES-PICKUP-ORDER-AS-DATA` NEW**: the bounds a job meets at pickup are one list in the worker's order, held to the running worker by a test that puts each in the way alone, in pairs and all at once; the proofs of what never takes effect; the model and money answers as the worker's own functions over facts, held to the running pickup on one state; what was rejected (driving the pickup from the list, an order beside the gates, those rules written again in the console, a dry run of a reservation, listing label subsets). `DES-OPERATOR-CONSOLE`: the event check's answer gains What it would meet now and Never takes effect; its projection rule (row identity, flow, fixed reasons, never the constructed job) is UNCHANGED, checked: the matched job's repository and item are read inside the server and never sent. `DES-DOLLAR-RESERVE-AND-SETTLE`, `DES-SCOPED-LIMITS-AND-FOLDER-MUTEX`, `DES-HOST-BUDGET`, `DES-STORE-VERSION-WHEN-NEEDED`, `DES-AUTOMATION-OFF-BESIDE-AS-WRITTEN`: UNCHANGED, checked; pure parts of eight decisions got names of their own, the worker decides as it did, and nothing stored changes. `DES-HOST-OWNED-SUBSCRIPTION-AUTH` AMENDED: the published status answers a connection check for a reader. `DES-MODEL-ROLES`: UNCHANGED, checked; whether a role's candidate is limited is a function of its own (`makeRoleLimited`), asked by the pickup as before. |

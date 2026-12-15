@@ -25,9 +25,12 @@
  * asked once and only when a candidate needs it; `lookup` the builtin catalog. The answer for each ref is kept, so one
  * pickup asks each candidate once.
  */
-import { checkFailoverCandidate } from "./model-failover.mjs";
+import { readModelCooldown } from "./model-cooldowns.mjs";
+import { checkFailoverCandidate, modelWindowHasRoom } from "./model-failover.mjs";
 import { zeroRatedVerdict } from "./model-endpoints.mjs";
 import { splitModelEntry } from "./model-ref.mjs";
+import { candidateWindowReservation } from "./reserve-estimate.mjs";
+import { modelDollarRows } from "./scoped-limits.mjs";
 import { SUBSCRIPTION_MODEL_NOT_OFFERED } from "./subscription-catalog.mjs";
 
 /** The billing classes a held candidate is in (model-roles.mjs holds them, for the run record's role choice too). */
@@ -76,5 +79,29 @@ export function makeRoleHolds({ job, models = null, endpoints = [], credential =
 	return async (ref) => {
 		if (!kept.has(ref)) kept.set(ref, judge(ref));
 		return kept.get(ref);
+	};
+}
+
+/**
+ * Issue #1298: a role candidate's own limit, a cooldown or a full dollar window (`{ why, freeAt }`, null for none), so the
+ * role takes the next one of its class (`resolveRoleCandidates`); a used-up subscription is the holds' own mark. A read that
+ * fails says nothing is limited, so the role takes the candidate it always took. `overlay` reads the overlay models.json.
+ */
+export function makeRoleLimited({ redis, limits, now, endpoints = [], overlay = () => null, builtinModel = undefined }) {
+	return async (ref, base) => {
+		try {
+			const cooldown = await readModelCooldown(redis, ref, { now });
+			if (cooldown) return { why: "cooldown", freeAt: cooldown.until };
+			if (modelDollarRows(limits, [ref]).length === 0) return null;
+			const split = splitModelEntry(ref);
+			if (!split) return null;
+			// The effective job (pickupModelRoles hands it): its `maxCostMicros` is what the window is judged against.
+			const candidate = { ...base, provider: split.provider, model: split.model, models: [ref] };
+			const reservation = candidateWindowReservation(candidate, null, { modelEndpoints: { endpoints, models: overlay(), set: [] }, builtinModel });
+			if (!Number.isSafeInteger(reservation)) return null;
+			return (await modelWindowHasRoom(redis, ref, { ...candidate, maxCostMicros: reservation }, limits, now())) ? null : { why: "window", freeAt: null };
+		} catch {
+			return null;
+		}
 	};
 }

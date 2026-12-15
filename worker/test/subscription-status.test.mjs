@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { publishSubscriptionStatus, readSubscriptionStatus, subscriptionStatusKey } from "../src/subscription-status.mjs";
+import { createAuthService } from "../src/auth-connections.mjs";
+import { makeSubscriptionQuotaStore, normalizeClaudeQuota, publishedAdmission } from "../src/subscription-quota.mjs";
+import { publishSubscriptionStatus, publishedConnection, readSubscriptionStatus, subscriptionStatusKey } from "../src/subscription-status.mjs";
 
 test("published status excludes private binding digests at every quota nesting", async () => {
 	let published;
@@ -60,4 +62,77 @@ test("the bounded host read explicitly reports omitted hosts", async () => {
 	const view = await readSubscriptionStatus({ get: async () => (reads++, JSON.stringify({ state: "ready", partial: false, connections: [] })) }, Array.from({ length: 65 }, (_, i) => `host${i}`));
 	assert.equal(reads, 64);
 	assert.equal(view.partial, true);
+});
+
+// ── The published row, read as a check (issue #1325) ───────────────────────────────────────────────────────────────
+
+const AT = Date.UTC(2026, 11, 15, 12, 0);
+const HOUR = 3_600_000;
+const GROUP = "12345678-1234-4234-8234-123456789abc";
+const CLAUDE = { id: "max", provider: "anthropic", adapter: "pi-anthropic-oauth@0.3.11", ownerHost: "mini1", root: "/opt/pi/adapter", digest: "a".repeat(64) };
+const CHATGPT = { id: "codex", provider: "openai", adapter: "openai-chatgpt", ownerHost: "mini1" };
+
+/** The real sign-in service of one host over a saved state, and what it publishes, read back. */
+async function published(row, { host = "mini1", state = "connected", saved = {}, broken = false } = {}) {
+	const kept = { version: 1, id: row.id, provider: row.provider, adapter: row.adapter, generation: 3, accountGroup: GROUP, state, credential: state === "connected" ? { access: "a", refresh: "r", expires: AT + 8 * HOUR } : null, registration: { hostId: GROUP }, lastRefreshAt: AT, ...saved };
+	const adapter = { validate: async () => { if (broken) throw Object.assign(new Error("x"), { code: "auth-adapter-unavailable" }); } };
+	const service = createAuthService({ policy: { version: 1, connections: [row], bindings: { [row.provider]: row.id } }, host, now: () => AT, adapters: { [row.adapter]: adapter }, store: { read: () => kept, transaction: async (_id, fn) => fn(kept, async () => {}) } });
+	let payload;
+	const store = { set: async (_key, value) => { payload = value; }, get: async () => payload };
+	await publishSubscriptionStatus(store, host, { status: async () => ({ state: "ready", partial: false, connections: (await service.status()).map((r) => ({ ...r, quota: { state: "unknown", windows: [] } })) }) });
+	return { service, status: await readSubscriptionStatus(store, [host]) };
+}
+
+test("what a host publishes answers as its own check does, for every state and every route", async () => {
+	const models = { anthropic: { model: "claude-sonnet-5-5" }, openai: { model: "gpt-5.5" } };
+	const cases = [
+		[CLAUDE, {}], [CLAUDE, { state: "reauth-required" }], [CLAUDE, { state: "disconnected" }], [CLAUDE, { state: "refresh-uncertain" }], [CLAUDE, { broken: true }], [CLAUDE, { host: "mini2" }],
+		[CLAUDE, {}, { model: "claude-sonnet-5-5", api: "openai-responses" }], [CLAUDE, {}, { model: "claude-sonnet-5-5", baseUrl: "https://proxy.example.com" }],
+		[CHATGPT, {}], [CHATGPT, {}, { model: "gpt-5.4-mini" }], [CHATGPT, { host: "mini2" }],
+	];
+	const reasons = new Set();
+	for (const [row, shape, requested = models[row.provider]] of cases) {
+		const { service, status } = await published(row, shape);
+		const real = await service.check(row.provider, requested);
+		const read = publishedConnection(status, shape.host ?? "mini1", row.provider, requested);
+		assert.deepEqual([read.ok, read.managed, read.reason ?? null], [real.ok, real.managed, real.reason ?? null], JSON.stringify([row.id, shape, requested]));
+		if (real.ok) assert.deepEqual([read.connectionId, read.extraUsageCreditMicros, read.ownerHost], [real.connectionId, real.extraUsageCreditMicros, real.ownerHost]);
+		reasons.add(real.reason ?? "ok");
+	}
+	assert.deepEqual([...reasons].sort(), ["auth-adapter-unavailable", "auth-capability-unsupported", "auth-endpoint-unsupported", "auth-model-not-offered", "auth-owner-host", "auth-reauth-required", "auth-refresh-uncertain", "ok"]);
+});
+
+test("which plan carries a provider is each host's own word, and a status nobody read is none", async () => {
+	const row = { id: "max", provider: "anthropic", adapter: CLAUDE.adapter, ownerHost: "mini1", active: true, state: "connected" };
+	const values = { mini1: { connections: [row] }, mini2: { connections: [] } };
+	const status = await readSubscriptionStatus({ get: async (key) => { const name = key.split(":").at(-1); return name === "mini3" ? null : name === "mini4" ? "{" : JSON.stringify({ state: "ready", partial: false, ...values[name] }); } }, ["mini1", "mini2", "mini3", "mini4"]);
+	assert.deepEqual(status.hosts, { mini1: { bound: { anthropic: { id: "max", ownerHost: "mini1" } } }, mini2: { bound: {} }, mini3: { bound: {} }, mini4: null });
+	assert.equal(publishedConnection(status, "mini1", "anthropic").managed, true);
+	assert.equal(publishedConnection(status, "mini2", "anthropic").managed, false, "a host that binds none runs the provider on a key");
+	assert.equal(publishedConnection(status, "mini3", "anthropic").managed, false, "as does one with no connections file, which publishes nothing");
+	assert.equal(publishedConnection(status, "mini4", "anthropic"), null, "and one whose status is broken says neither");
+	assert.equal(publishedConnection(status, "mini4", "openrouter").managed, false, "no plan carries such a provider anywhere");
+	assert.equal(publishedConnection({ state: "unavailable", connections: [] }, "mini1", "anthropic"), null);
+	assert.equal(publishedConnection({ state: "ready", connections: [] }, "mini1", "anthropic").managed, false);
+});
+
+test("a published quota admits as the stored one does, and never claims a trial", async () => {
+	const identity = { connectionId: "max", owner: "mini1", accountDigest: GROUP, bucket: "anthropic:subscription", generation: 3 };
+	const iso = (at) => new Date(at).toISOString();
+	const reading = (used, extra) => ({ five_hour: { utilization: used, resets_at: iso(AT + HOUR) }, seven_day: { utilization: 5, resets_at: iso(AT + 40 * HOUR) }, extra_usage: { is_enabled: extra } });
+	for (const [used, extra, later] of [[20, false, 0], [100, false, 0], [100, false, 2 * HOUR], [20, true, 0], [20, false, 10 * 60_000]]) {
+		const kept = new Map();
+		let at = AT;
+		const quota = makeSubscriptionQuotaStore({ redis: { get: async (key) => kept.get(key) ?? null, eval: async (_s, _n, key, _old, next) => { kept.set(key, next); return 1; } }, now: () => at });
+		await quota.record(identity, normalizeClaudeQuota(reading(used, extra), { observedAt: AT }));
+		const said = JSON.parse(JSON.stringify(await quota.read(identity)));
+		at = AT + later;
+		const before = JSON.stringify([...kept]);
+		const options = { modelRef: "anthropic/claude-sonnet-5-5", requireExtraUsageKnownDisabled: true };
+		const real = await quota.admit(identity, { ...options, consumeTrial: false });
+		const read = publishedAdmission(said, { provider: "anthropic", at, ...options });
+		assert.deepEqual([read.ok, read.reason, read.until ?? null, read.status.state, read.status.fresh], [real.ok, real.reason, real.until ?? null, real.status.state, real.status.fresh], JSON.stringify([used, extra, later]));
+		assert.equal(JSON.stringify([...kept]), before);
+	}
+	assert.equal(publishedAdmission({ state: "exhausted", until: AT + HOUR, extraUsage: { enabled: false } }, { provider: "anthropic", at: AT }).until, AT + HOUR, "a status that names no window is taken at its word");
 });
