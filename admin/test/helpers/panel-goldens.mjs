@@ -597,6 +597,10 @@ const questionRow = (over = {}) => ({ jobId: "gh-pulse", kind: "github", target:
  * project, its resident named. A choice question; its words and labels are what an operator's load reads.
  */
 const RESIDENT_QUESTION_ID = "e".repeat(64);
+/** Issue #1462: what triage asks on its page (the WorkNeedsYou card's sample), as the operator-only read of its words returns it. */
+const RESIDENT_QUESTION_WORDS = "New issues about the export page: should I label them for api, or for web?";
+/** A fleet over `snapshot` whose question read answers triage's words for the ids it is asked, and nothing else. */
+const residentAsksFleet = (snapshot) => ({ snapshot: async () => snapshot, questionChoices: async (ids) => ({ choices: {}, words: ids.includes(RESIDENT_QUESTION_ID) ? { [RESIDENT_QUESTION_ID]: { text: RESIDENT_QUESTION_WORDS, item: null } } : {} }) });
 const residentQuestionRow = (over = {}) => ({ target: null, kind: null, jobId: null, resident: "triage", project: null, parkedAt: NOW - 12 * MIN, ageMs: 12 * MIN, answered: false, chainCount: null, question: { id: RESIDENT_QUESTION_ID, state: "open", resident: "triage", runs: [], mode: "page", cue: "decision", cueWords: "Awaiting decision", options: "choice", choiceKeys: ["fix", "review", "skip"], askCount: 1, generation: 1, askedRunId: "d".repeat(64), askedAt: NOW - 12 * MIN, firstAskedAt: NOW - 12 * MIN, expiresAt: NOW + 30 * 24 * HOUR, ...over } });
 
 /** A run id in no history, no queue, no transcript and no progress: the run-not-found page. */
@@ -1713,9 +1717,10 @@ const DRAW = {
   "overview-question.operator": async () => overviewLive(overviewSnapshot({ parked: [...overviewSnapshot().parked, { ...questionRow(), jobId: "gh-91aa", parkedAt: at(15, 20), ageMs: NOW - at(15, 20), question: { ...QUESTION_VIEW, askedRunId: "gh-91aa", askedAt: at(15, 20) } }] })),
   "overview-question.viewer": async () => overviewLive(overviewSnapshot({ parked: [...overviewSnapshot().parked, { ...questionRow(), jobId: "gh-91aa", parkedAt: at(15, 20), ageMs: NOW - at(15, 20), question: { ...QUESTION_VIEW, askedRunId: "gh-91aa", askedAt: at(15, 20) } }] }), { session: VIEWER }),
   // Issue #1166: Needs you with a resident's question: one more question, its row naming the resident, linked to its page,
-  // answered on the Parked page by an operator; a viewer opens the resident's page.
-  "overview-question-resident.operator": async () => overviewLive(overviewSnapshot({ parked: [residentQuestionRow({ askedAt: at(15, 32) }), ...overviewSnapshot().parked] })),
-  "overview-question-resident.viewer": async () => overviewLive(overviewSnapshot({ parked: [residentQuestionRow({ askedAt: at(15, 32) }), ...overviewSnapshot().parked] }), { session: VIEWER }),
+  // answered on its page by an operator; a viewer opens the resident's page. Issue #1462: an operator's row quotes its words,
+  // which the load reads for the rows Home draws (`residentAsksFleet`); a viewer's load reads none, and its row says none.
+  "overview-question-resident.operator": async () => { const s = overviewSnapshot({ parked: [residentQuestionRow({ askedAt: at(15, 32) }), ...overviewSnapshot().parked] }); return overviewLive(s, { fleet: residentAsksFleet(s) }); },
+  "overview-question-resident.viewer": async () => { const s = overviewSnapshot({ parked: [residentQuestionRow({ askedAt: at(15, 32) }), ...overviewSnapshot().parked] }); return overviewLive(s, { session: VIEWER, fleet: residentAsksFleet(s) }); },
   "setup-nothing-ready.operator": async () => overviewLive(firstRun()),
   "setup-partial.operator": async () => overviewLive(firstRun(SETUP_PARTIAL_DOCTOR)),
   "setup-partial.viewer": async () => overviewLive(firstRun(SETUP_PARTIAL_DOCTOR), { session: VIEWER }),

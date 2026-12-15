@@ -551,8 +551,9 @@ question expires 30 days after it was asked; an answer not delivered within 30 d
 and a delivered one whose block stays on the page, are kept 32 days; after that, if the block is still on the page, it
 asks again as a new question within the hour, while the resident runs.
 
-**Answered in the console.** The question waits in [Needs you](console.md#needs-you), on Home and in Tasks, and the Residents
-tab's Needs a look names the resident. An operator answers it on its page with the same action as a skill's question,
+**Answered in the console.** The question waits in [Needs you](console.md#needs-you), on Home and in Tasks, in its words
+for an operator (on Home too since issue #1462, where a question in words said its cue alone), and the Residents tab's Needs a look
+names the resident. An operator answers it on its page with the same action as a skill's question,
 `question-answer`: a person only, never a tool, audited (the [fleet chat](fleet-chat.md#answering-for-you) may draft
 one as a card, which the person confirms). It starts no run and spends nothing, so its confirm is not a
 paid one. On its page, an operator reads each question's words whole while they fit the panel's

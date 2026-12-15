@@ -1,0 +1,209 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { needsYouRequestIds } from "../src/console/needs-you.mjs";
+import { loadPageData, renderPage } from "../src/console/pages.mjs";
+import { homeResidentIds } from "../src/console/panels/home.mjs";
+import { drawTasks, tasksFleet, tasksSnapshot } from "./helpers/task-goldens.mjs";
+
+// Issue #1462, the owner's decision of 15 Dec: Home's Needs you drew an always-on automation's question as its cue alone
+// ("triage resident asks", "Awaiting input."), since Home's load did not read its words, so five questions of one automation
+// were five rows alike. Home now reads them as the board and Needs you read theirs: in the one question read, for the rows it
+// draws, an operator's alone (on a read-only console too, without the choices), never a viewer's. Every instant is the test's
+// own: each load and page is handed `now`, and nothing reads the wall clock.
+
+const MIN = 60_000;
+const HOUR = 60 * MIN;
+const DAY = 24 * HOUR;
+const NOW = Date.parse("2026-10-08T15:39:08Z");
+const QUERY = { rows: null, zoom: null, project: null };
+const id = (c) => c.repeat(64);
+
+/** An always-on automation's open question as a parked row holds it (`readParkedRuns`' resident rows): no words, its cue's. */
+const residentRow = (qid, { resident = "triage", agoMs = 12 * MIN, options = "free-text" } = {}) => ({
+  target: null, kind: null, jobId: null, resident, questionId: qid, project: null, parkedAt: NOW - agoMs, ageMs: agoMs, answered: false, chainCount: null, answering: false,
+  question: { id: qid, state: "open", mode: "page", resident, cue: "input", cueWords: "Awaiting input", options, ...(options === "choice" ? { choiceKeys: ["api", "web"] } : {}), askCount: 1, generation: 1 },
+});
+/** A run's open choice question on api#131. */
+const runChoiceRow = (qid, agoMs) => ({ target: "acme/api#131", kind: "github", jobId: "gh-2f6a", project: "api", parkedAt: NOW - agoMs, ageMs: agoMs, answered: false, chainCount: null, pendingScan: { jobId: null }, question: { id: qid, state: "open", mode: "resume", cue: "decision", cueWords: "Needs a decision", options: "choice", choiceKeys: ["per-key", "per-account"], generation: 1 } });
+const snapshotOf = (parked, failed = []) => ({ parked, failed: { rows: failed, more: 0 }, doctor: { hosts: [], more: 0 }, hostBudgets: [], queue: { workers: 1, counts: {} } });
+
+/** What each question asks, by id, as the operator-only read returns it (`questionChoices`' `words`). */
+const WORDS = Object.freeze({
+  [id("1")]: "New issues about the export page: should I label them for api, or for web?",
+  [id("2")]: "Support issue 88 names two products. Which team owns it?",
+  [id("3")]: "Should the nightly tidy keep last week's exports?",
+  [id("4")]: "Which release does the export rewrite go in?",
+  [id("5")]: "May I close web#509 as a duplicate of web#502?",
+  [id("6")]: "Should billing's invoices round to the cent?",
+  [id("7")]: "Is the changelog on docs or on the web site?",
+});
+
+/** A fleet over `snapshot` that records each question read: the words of the ids asked, and a choice's label it may never show. */
+function fleetOf(snapshot, { read = null } = {}) {
+  const asked = [];
+  const fleet = {
+    snapshot: async () => snapshot,
+    questionChoices: async (ids) => {
+      asked.push(ids);
+      if (read !== null) return read;
+      const words = Object.fromEntries(ids.filter((q) => Object.hasOwn(WORDS, q)).map((q) => [q, { text: WORDS[q], item: null }]));
+      return { choices: Object.fromEntries(ids.map((q) => [q, [{ key: "api", label: "CANARY LABEL" }, { key: "web", label: "Web" }]])), words };
+    },
+  };
+  return { fleet, asked };
+}
+
+const load = (fleet, who) => loadPageData("overview", QUERY, { fleet, now: () => NOW, deployment: { folder: "pi-dispatch" } }, who);
+async function draw(data, role, { readOnly = false } = {}) {
+  const page = await renderPage("overview", { query: QUERY, session: { name: role === "viewer" ? "sam" : "ops", role }, data, readOnly, theme: null, flash: null, maxStreams: 4 });
+  return String(page.html);
+}
+/** Home's Needs you rows, each as its text, from a page. */
+function homeRows(page) {
+  const at = page.indexOf('id="p-wh-you"');
+  assert.ok(at > 0, "Home draws Needs you");
+  const panel = page.slice(at, page.indexOf("</section>", at));
+  return [...panel.matchAll(/<li class="ny"[^>]*>([^]*?)<\/li>/g)].map(([, row]) => row);
+}
+const text = (h) => h.replace(/<[^>]+>/g, " ").replace(/&#39;/g, "'").replace(/\s+/g, " ").trim();
+
+test("an operator's Home quotes an always-on automation's question in its words, with who asked on its page and Answer there", async () => {
+  const s = snapshotOf([residentRow(id("1"))]);
+  const { fleet, asked } = fleetOf(s);
+  const data = await load(fleet, { role: "operator" });
+  assert.deepEqual(asked, [[id("1")]], "one read, of the one question Home draws");
+  const [row] = homeRows(await draw(data, "operator"));
+  assert.match(row, /<b class="ny__t">triage resident asks<\/b><blockquote class="ny__q"><p>“New issues about the export page: should I label them for api, or for web\?”<\/p><footer><span class="wf-pi wf-pi--sm">pi<\/span>triage asked on its page<\/footer><\/blockquote>/);
+  assert.equal(text(row).includes("Awaiting input"), false, "its words, not its cue");
+  assert.match(row, /href="\/automation\/residents\/triage\?question=1{64}#lp-q-1{12}"[^>]*>[^]*Answer<\/a>/, "Answer opens it on its page");
+  assert.equal(row.includes("CANARY"), false, "no choice's label is drawn: a choice is made on its page");
+});
+
+test("five questions of one automation are five rows in their own words, not five alike (the owner's case)", async () => {
+  const s = snapshotOf([1, 2, 3, 4, 5].map((n) => residentRow(id(String(n)), { agoMs: n * MIN })));
+  const { fleet } = fleetOf(s);
+  const rows = homeRows(await draw(await load(fleet, { role: "operator" }), "operator"));
+  assert.equal(rows.length, 5);
+  const said = rows.map((r) => /<blockquote class="ny__q"><p>“([^”]*)”/.exec(r)?.[1]?.replace(/&#39;/g, "'"));
+  assert.deepEqual(said, [5, 4, 3, 2, 1].map((n) => WORDS[id(String(n))]), "the oldest first, each in its words");
+  assert.equal(new Set(rows.map(text)).size, 5);
+});
+
+test("a viewer's and an agent's Home read none of an always-on automation's words and draw none, even from an operator's shared load", async () => {
+  const s = snapshotOf([residentRow(id("1")), residentRow(id("2"), { resident: "inbox-desk", agoMs: 30 * MIN })]);
+  const { fleet, asked } = fleetOf(s);
+  for (const who of [{ role: "viewer" }, { live: true, role: "viewer" }]) {
+    asked.length = 0;
+    const data = await load(fleet, who);
+    assert.deepEqual(asked, [], `${JSON.stringify(who)}: no read`);
+    assert.equal(data.questionChoices, undefined);
+  }
+  // The fleet chat's read of Home is its operator's, as its read of Needs you is (`REQ-FLEET-CHAT`); a viewer's chat reads none.
+  asked.length = 0;
+  await load(fleet, { role: "operator", chat: true });
+  assert.deepEqual(asked, [[id("2"), id("1")]], "the fleet chat's read for an operator");
+  asked.length = 0;
+  await load(fleet, { role: "viewer", chat: true });
+  assert.deepEqual(asked, [], "and none for a viewer's");
+  // An agent's load, plain, live, on a read-only console or for the fleet chat, reads none, and its page draws none of them.
+  for (const who of [{ role: "agent" }, { live: true, role: "agent" }, { role: "agent", readOnly: true }, { role: "agent", chat: true }]) {
+    asked.length = 0;
+    const data = await load(fleet, who);
+    assert.deepEqual(asked, [], `${JSON.stringify(who)}: no read`);
+    assert.equal(data.questionChoices, undefined, JSON.stringify(who));
+  }
+  const viewerPage = await draw(await load(fleet, { role: "viewer" }), "viewer");
+  // A live load names no role: it reads for every tab, and the hub draws a viewer's tab from it by its role.
+  asked.length = 0;
+  const shared = await load(fleet, { live: true });
+  assert.deepEqual(asked, [[id("2"), id("1")]], "a live load an operator watches reads them once");
+  for (const page of [viewerPage, await draw(shared, "viewer"), await draw(shared, "agent")]) {
+    const rows = homeRows(page);
+    assert.equal(rows.length, 2, "both rows, each its automation, kind and wait");
+    for (const row of rows) assert.match(text(row), /Always on asks .* A person decides this\. Only an operator sees the rest\.$/);
+    for (const words of Object.values(WORDS)) assert.equal(page.includes(words) || page.includes(words.replace(/'/g, "&#39;")), false, `a viewer never reads: ${words}`);
+    assert.equal(page.includes("asked on its page"), false);
+  }
+});
+
+test("a read-only console's Home keeps the question in its words and drops the choices from its load, as the board and Needs you do", async () => {
+  // A choice question, so the store's record holds choices whose labels a read-only console's load may never hold.
+  const s = snapshotOf([residentRow(id("1"), { options: "choice" })]);
+  const { fleet, asked } = fleetOf(s);
+  for (const who of [{ role: "operator", readOnly: true }, { live: true, readOnly: true }]) {
+    asked.length = 0;
+    const data = await load(fleet, who);
+    assert.deepEqual(asked, [[id("1")]], `${JSON.stringify(who)}: the always-on automation's question alone`);
+    assert.deepEqual(data.questionChoices.choices, {}, "no choice is kept");
+    assert.equal(JSON.stringify(data).includes("CANARY"), false, "and no label anywhere in the load");
+    const [row] = homeRows(await draw(data, "operator", { readOnly: true }));
+    assert.ok(row.includes(`“${WORDS[id("1")]}”`), "the ask stays");
+    assert.ok(text(row).endsWith("This console is read-only: the choices are made on one that takes changes."));
+    assert.equal(row.includes("Answer"), false, "no Answer on a console that takes no change");
+  }
+  // A read-only console's viewer reads none either.
+  asked.length = 0;
+  await load(fleet, { role: "viewer", readOnly: true });
+  assert.deepEqual(asked, []);
+});
+
+test("Home's read asks for exactly the always-on automations' questions among the rows it draws, at most five, and none where there are none", async () => {
+  const ids = (who, s) => { const { fleet, asked } = fleetOf(s); return load(fleet, who).then(() => asked); };
+  // Seven questions of one automation: the five Home draws, the oldest first, and the two past them never.
+  const seven = snapshotOf([1, 2, 3, 4, 5, 6, 7].map((n) => residentRow(id(String(n)), { agoMs: n * HOUR })));
+  const drawn = [7, 6, 5, 4, 3].map((n) => id(String(n)));
+  assert.deepEqual(homeResidentIds(seven, NOW), drawn);
+  for (const who of [{ role: "operator" }, { live: true }, { role: "operator", readOnly: true }, { live: true, readOnly: true }]) {
+    const asked = await ids(who, seven);
+    assert.equal(asked.length, 1, `${JSON.stringify(who)}: one read`);
+    assert.deepEqual(asked[0], drawn, `${JSON.stringify(who)}: the five drawn, so a live tick reads no more than five`);
+  }
+  // Failed jobs older than the question take Home's five rows: its row is not drawn, so nothing is read, though it is
+  // among the 5 most urgent questions (the read REJECTED in `homeResidentIds`). A question with choices too: the choice
+  // labels Home reads with their words are a run's alone, as Home draws no button for an always-on automation's question.
+  const failed = [1, 2, 3, 4, 5].map((n) => ({ jobId: `gh-f${n}`, queue: "pi-jobs", endedAt: NOW - n * DAY, target: `acme/web#${n}` }));
+  for (const options of ["free-text", "choice"]) {
+    const pushed = snapshotOf([residentRow(id("1"), { agoMs: 10 * MIN, options })], failed);
+    assert.deepEqual(needsYouRequestIds(pushed, NOW).questions, [id("1")], options);
+    assert.deepEqual(homeResidentIds(pushed, NOW), [], options);
+    for (const who of [{ role: "operator" }, { live: true }, { role: "operator", readOnly: true }]) assert.deepEqual(await ids(who, pushed), [], `${options}, ${JSON.stringify(who)}: no read for a row Home does not draw`);
+    // With one failed job fewer it is drawn, fifth, and read once.
+    assert.deepEqual(await ids({ role: "operator" }, snapshotOf([residentRow(id("1"), { agoMs: 10 * MIN, options })], failed.slice(1))), [[id("1")]], options);
+  }
+  // No always-on automation asks: no read where nothing else needs one either, and a run's choice question alone where it does.
+  assert.deepEqual(await ids({ role: "operator" }, snapshotOf([])), []);
+  assert.deepEqual(await ids({ role: "operator" }, snapshotOf([{ ...runChoiceRow(id("a"), HOUR), question: { ...runChoiceRow(id("a"), HOUR).question, options: "free-text", choiceKeys: undefined } }])), []);
+  assert.deepEqual(await ids({ role: "operator" }, snapshotOf([runChoiceRow(id("a"), HOUR)])), [[id("a")]]);
+  // Both kinds in one read, still within the five Home draws.
+  const both = await ids({ role: "operator" }, snapshotOf([runChoiceRow(id("a"), 2 * DAY), ...[1, 2, 3, 4, 5, 6].map((n) => residentRow(id(String(n)), { agoMs: n * HOUR }))]));
+  assert.deepEqual(both, [[id("a"), id("6"), id("5"), id("4"), id("3")]]);
+  // A question being answered now, or answered, is no row of Home's, so it is not read.
+  const answering = snapshotOf([{ ...residentRow(id("1")), answering: "gh-console-1" }, { ...residentRow(id("2")), answered: true }]);
+  assert.deepEqual(homeResidentIds(answering, NOW), []);
+  assert.deepEqual(homeResidentIds(null, NOW), []);
+});
+
+test("a read that fails says so on Home's row, beside the cue, and on the board's card by the same part; a viewer reads neither", async () => {
+  const s = snapshotOf([residentRow(id("1"))]);
+  const { fleet } = fleetOf(s, { read: { unreachable: true } });
+  for (const readOnly of [false, true]) {
+    const data = await load(fleet, { role: "operator", readOnly });
+    const [row] = homeRows(await draw(data, "operator", { readOnly }));
+    assert.match(row, /<b class="ny__t">triage resident asks<\/b><p class="ny__lead">Awaiting input\.<\/p><p class="ny__s">Its words could not be read just now\.<\/p>/, `read-only ${readOnly}`);
+  }
+  // A read that answered without this question's words (its record gone) is no failure: its cue, and nothing said.
+  const gone = fleetOf(s, { read: { choices: {}, words: {} } }).fleet;
+  const [row] = homeRows(await draw(await load(gone, { role: "operator" }), "operator"));
+  assert.match(row, /<p class="ny__lead">Awaiting input\.<\/p>/);
+  assert.equal(row.includes("could not be read"), false);
+  // A viewer's row draws neither the cue's words nor the read.
+  const viewer = homeRows(await draw(await load(fleet, { live: true }), "viewer"))[0];
+  assert.equal(viewer.includes("could not be read") || viewer.includes("Awaiting input"), false);
+  // The board's lane card, drawn by the same part (`needItemHtml`), says the same of its always-on automation's question.
+  const board = await tasksSnapshot();
+  const unread = { ...tasksFleet(board), questionChoices: async () => ({ unreachable: true }) };
+  const lane = await drawTasks({ snapshot: board, fleet: unread });
+  const hint = lane.indexOf("from an automation that is always on");
+  assert.ok(hint > 0);
+  assert.match(lane.slice(hint, lane.indexOf("</article>", hint)), /<p class="ny__lead">[^<]+<\/p><p class="ny__s">Its words could not be read just now\.<\/p>/);
+});

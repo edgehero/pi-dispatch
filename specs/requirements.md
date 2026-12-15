@@ -1943,6 +1943,21 @@ writes retain their existing interactive confirmation. This adds no unattended p
 
 ## REQ-CONSOLE-SECURITY
 
+- **AMENDED 2026-12-15 (#1462), clause (l), Home's rows of an always-on automation's question.** Home's Needs you shall draw an
+  operator what an always-on automation asks on its page, scrubbed, escaped and quoted, as the board and Tasks' Needs you do
+  since #1357. Until now it drew a question in words as its cue's fixed words alone, and read a question with choices, words
+  and labels together, wherever it was among the 5 most urgent questions, its row drawn or not. Its words are read in the one
+  question read those pages make (`questionChoices`' `words`), for the always-on automations' questions among the rows Home
+  draws (at most 5) and no others: Home's read of choice labels leaves every always-on automation's question out, since Home
+  draws no button for one (it is answered on its page). They are read into an operator's load alone, or a live load no role
+  is named for, whose every view draws what its role may see. A load
+  made for the fleet chat reads them as it reads Needs you's (`REQ-FLEET-CHAT`). A read-only console's operator reads them
+  too, and its load drops the choices the same record holds; its row offers no Answer. A viewer's load, a live load only
+  viewers watch, an agent's page, the snapshot and `/api/state` hold none of them, and a viewer's row says its automation, its
+  kind and how long it has waited. Where the read fails the row says its cue and that its words could not be read, never the
+  cue alone as if it were all that was asked. Tests: `admin/test/console-home-resident-words.test.mjs` (each role, a shared
+  live load, a read-only console and its live load, an agent's plain, live, read-only and fleet chat loads, the fleet chat, the
+  ids read, a question with choices past Home's rows, and a read that fails).
 - **AMENDED 2026-12-13 (#1355), what a Skills page asks for.** An operator's load of a project's Skills page, of a trigger's or
   of an ended run's may write one thing: the names of the project's repositories whose last read is old, into
   `skills:asks` (`INT-SKILLS-KEYS`), for a worker to read again. It is display only, the same in
@@ -2915,7 +2930,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
   UTC hour; the merged bars' tile of #1308) and Coming up (`p-wh-next`: the jobs in line, each roadmap's first Next and
   each project's Now with each item's lane). Home's panels are drawn on a first run too, under the steps. Needs you
   keeps the overview's reads, items, notes and All clear rule, without its two numbers (the line under the heading
-  counts both); Spend today is Last 7 days' Today and the health line; Residents, Pinned, each project's Now and the
+  counts both; AMENDED 2026-12-15, #1462: and reads the words of the always-on automations' questions among its rows); Spend today is Last 7 days' Today and the health line; Residents, Pinned, each project's Now and the
   agent's writes are in What pi did, Pinned and Coming up. What the clauses of (a) pin of the overview's panels holds
   of the panel of Home that took each over. A read behind a panel that failed is said there and marks the pill; a
   panel whose source is not built yet keeps its title and shows one tile naming the issue, with no button. AMENDED
@@ -3108,8 +3123,14 @@ writes retain their existing interactive confirmation. This adds no unattended p
   controls, the 5 most urgent of them (Blocking, then High, then the oldest), the rest counted as "5 of 8" with All on
   Tasks. Only the first item's suggested answer is solid. A resident's Resume in Needs you is the `resident-resume`
   action itself through its preview, as Needs a look offers it, where it was a link to the resident's page. A request's words are an operator's (`REQ-CONSOLE-SECURITY`
-  (l)). A Needs you item with More from pi open holds its panel still, and Show it now folds it. Tests:
-  `admin/test/console-needs-you.test.mjs`, `admin/test/console-overview.test.mjs`.
+  (l)). A Needs you item with More from pi open holds its panel still, and Show it now folds it. AMENDED 2026-12-15 (#1462,
+  the owner's decision that day): an always-on automation's question is drawn in its own words, quoted, with the automation
+  that asked on its page and Answer, which opens it there, as the board and Tasks' Needs you draw it, where the row of a
+  question in words said its cue alone ("triage resident asks", "Awaiting input."), so five questions of one automation were
+  five rows alike (one with choices was drawn in its words already, read with its labels). Where its
+  words could not be read its row says its cue and "Its words could not be read just now.", as the board's card and Needs
+  you's row do. Tests: `admin/test/console-needs-you.test.mjs`, `admin/test/console-overview.test.mjs`,
+  `admin/test/console-home-resident-words.test.mjs`, the panel golden `overview-question-resident.operator`.
 - **Starters (2026-12-05, #1193)**: `/automation/starters` (the StarterGallery card: applied here with Undo, the nine, a starter from a
   folder or GitHub at one commit) and `/automation/starters/<name>` (the StarterApply card: its README drawn as text with no
   link followed, its parts, its apply form and its files), both viewer pages under Configuration, their forms an
@@ -14515,3 +14536,4 @@ since every value in it is the console's and the person's.
 | 2026-12-14 (#1461, Needs you counts what a resident asks) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: Home's strip counts in Needs you an item an always-on automation's question names, and its line says how many of the list's stand on no task ("and 2 more without a task"); on Tasks such a question is its item's card, and Beside the lanes keeps those that name no item; a resident's question waits since it opened under its key. **`REQ-RESIDENT-SERVICES` AMENDED**, "Its questions": that item is a task for every role, its words an operator's. **`REQ-WORK-ITEMS` AMENDED**, Status. UNCHANGED, checked: `REQ-CONSOLE-SECURITY` (no word of a question reaches a viewer, an agent, `/api/state` or a tool), `REQ-QUESTION-LIFECYCLE` (no record changes), `REQ-ROADMAPS` (the roadmap's mark stays an operator's). RESIDUAL: a skill's question asked again keeps its newest ask's time, which is also its asking run's. Acceptance: `admin/test/console-resident-asks.test.mjs`. |
 | 2026-12-14 (#1465, a stop signal always gets its drain) | **`REQ-DEPLOYMENT-BOOTSTRAP` AMENDED**: NEW Acceptance clause, a worker that has loaded proper-lockfile after arming its stop drains on `TERM`, logs `worker_stopping` and `worker_stopped` with code 0 and exits 0, so launchd leaves it stopped, and a second `TERM` during the drain changes nothing. Until now such a worker died by a second SIGTERM that signal-exit sent, at the start of its drain, exit 143, and launchd started it again (`DES-STOP-HANDLERS-STAY-ARMED`). `REQ-BACKUP-RESTORE` UNCHANGED, checked: its refusal when a writer still runs 60 s after its stop is right, and it now meets a worker that stops. Tests: `worker/test/stop-signals.test.mjs`. |
 | 2026-12-14 (#1461, a flow's question asked again) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, Needs you's "What is listed": a flow's question that a later run asks again under its key has waited since it opened, in Needs you's order, its Asked time and its age, as a resident's has, and the run that asked it last is still the one its row names and its checks read; where it was asked again since it opened, its Asked line says both times, when it opened and when that run asked; the RESIDUAL of the row above is done. UNCHANGED, checked: `REQ-QUESTION-LIFECYCLE` (no record changes), `REQ-CONSOLE-SECURITY` (the rows gain a time, no word of a question), `REQ-FLEET-CHAT` (`dispatch_parked` keeps Needs you's order and says how long each has waited, now from when a question opened), `REQ-RESIDENT-SERVICES` and `REQ-WORK-ITEMS` (a resident's question and its task as they were). Acceptance: `admin/test/console-resident-asks.test.mjs`, `admin/test/chat-reads.test.mjs`, `worker/test/question-record.test.mjs`. |
+| 2026-12-15 (#1462, Home's always-on questions in their words) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, "Home" and "Needs you's items": Home's row of an always-on automation's question quotes its words, with the automation that asked on its page, where a question in words said its cue alone, so five questions of one automation were five rows alike (the owner's decision of 15 Dec; one with choices was read with its labels and drawn in its words already); a read that fails says so beside the cue, on Home and on the board's card, by the one part that draws both. **`REQ-CONSOLE-SECURITY` AMENDED**, a dated bullet on clause (l): the words are read in the one question read, for the always-on automations' questions among the rows Home draws (at most 5) and no others, Home's choice-label read leaving them out where it read one with choices past its rows, an operator's (a read-only console's too, without the choices), the fleet chat's as Needs you's are, never a viewer's, an agent's, the snapshot's or `/api/state`'s. UNCHANGED, checked: `REQ-RESIDENT-SERVICES` "Its questions" (a viewer reads a question's state, time and cue words, never its words, as before; no record, block or answer changes), `REQ-QUESTION-LIFECYCLE` (no record changes), `INT-QUESTION-STATE-CONTRACT` and `INT-REQUEST-FIELDS-CONTRACT` (the operator's read `residentQuestionWordsOf` and the record as they were; a resident's question carries no request fields), `REQ-FLEET-CHAT` (`dispatch_parked` and the chat's read of Needs you already held every resident's words; `dispatch_page` of Home now holds those of its rows, scrubbed as every page's text), the board's and Needs you's reads (`REQ-OPERATOR-CONSOLE-SCREENS` "Tasks" and "Needs you", as they were). Acceptance: `admin/test/console-home-resident-words.test.mjs`, the panel golden `overview-question-resident.operator`, the WorkNeedsYou ledger. |

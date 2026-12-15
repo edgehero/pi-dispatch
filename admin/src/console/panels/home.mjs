@@ -25,6 +25,7 @@ import { WORK_LANE_REFS, workItemOfRun } from "../../work-view.mjs";
 import { PINS_UNREAD_TEXT, pinnedBy, subjectOf } from "./pins.mjs";
 import { agentWritesLine } from "./agent-writes.mjs";
 import { OVERVIEW_RESIDENTS_UNASKED_TEXT, OVERVIEW_RESIDENTS_UNKNOWN_TEXT, overviewResidentsView } from "./residents.mjs";
+import { parkedResidentIds } from "./parked.mjs";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -214,13 +215,36 @@ function healthLine(s, view, need = needsOf(s, { now: view.now }), listed = need
 }
 
 /**
+ * Home's Needs you rows: what `needsOf` found as items, in their order, and the most urgent `NEEDS_YOU_HOME_MAX` of them,
+ * the ones the card draws. ONE place, so the load reads words for exactly the rows `homeYou` draws (`homeResidentIds`).
+ */
+function homeNeedRows(s, view) {
+  const need = needsOf(s, { now: view.now });
+  const items = needsItemsOf(need, view, projectsByJob(s));
+  return { need, items, shown: items.slice(0, NEEDS_YOU_HOME_MAX) };
+}
+
+/**
+ * Issue #1462: the open always-on automations' questions among the rows Home's Needs you draws, by record id, whose own
+ * words an operator's load reads (`questionChoices`' `words`, the read the board and Needs you make for theirs): at most
+ * `NEEDS_YOU_HOME_MAX`, none where no such question is among them. The rows and their order rest on what every role reads,
+ * so they are found over a viewer's view, as Needs you finds its own (`needsReads`), and are the rows an operator's page
+ * draws. REJECTED: the 5 most urgent questions (`needsYouRequestIds`), which reads the words of a question that failed jobs
+ * or a machine push past the five, on every tick of a live page; the load's choice-label read leaves these questions out
+ * for the same reason, as Home draws no button for one. Where no always-on automation asks anything, no item is built.
+ */
+export function homeResidentIds(snapshot, now) {
+  if (snapshot === null || typeof snapshot !== "object" || parkedResidentIds(snapshot).length === 0) return [];
+  const { shown } = homeNeedRows(snapshot, { role: "viewer", now, data: { snapshot } });
+  return parkedResidentIds({ parked: shown.filter((it) => it.kind === "resident-question").map((it) => it.request) });
+}
+
+/**
  * Needs you: the Needs you items (WorkNeedsYou), the most urgent first, at most five, with All on Tasks (Tasks' Needs
  * you, which lists them all); All clear where every read was made and nothing needs you.
  */
 export const homeYou = homePanel(HOME_WORDS.youTitle, (s, view) => {
-  const need = needsOf(s, { now: view.now });
-  const items = needsItemsOf(need, view, projectsByJob(s));
-  const shown = items.slice(0, NEEDS_YOU_HOME_MAX);
+  const { need, items, shown } = homeNeedRows(s, view);
   // The one number (`needsCountOf`), with "at least" where a part of what it stands on was not read; none without the questions.
   const { count: total, atLeast } = needsCountOf(need) ?? { count: 0, atLeast: true };
   const end = html`<a class="link" href="${hrefTo(view, "parked") ?? "/parked"}">${HOME_WORDS.allTasks}</a>`;

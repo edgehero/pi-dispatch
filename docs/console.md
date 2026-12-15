@@ -1097,7 +1097,9 @@ card). Its heading greets you by the console's clock, which is UTC on every page
   spend against its cap, with a link to System. Lanes that could not be read say so, never 0.
 - **What should pi do next?**: a sentence, its project and **Write the task**, which opens [New task](#new-task) with both
   filled in; nothing is made here. The buttons under it start the sentence for you. An operator's alone.
-- **Needs you**: each Needs you item, the most urgent first, five at most, with **All on Tasks** ([Tasks' Needs you](#needs-you), which lists them all); then
+- **Needs you**: each Needs you item, the most urgent first, five at most (a question an automation that is always on
+  asked is in its own words, as on the board, issue #1462), with **All on Tasks** ([Tasks' Needs you](#needs-you), which
+  lists them all); then
   what is to fix on Fleet past those five, the questions not shown or being answered now, the failures a later run
   superseded, each read that failed by name, and the last 24 hours' failed and refused runs. All clear only when the
   line under the heading says so.
@@ -1941,6 +1943,13 @@ keeps its caption and name and says why ([images in a request](questions.md#imag
 says how many it shows and how many were held back. Nothing has checked what an image shows, and the same line says that
 it was not scrubbed. All of the agent's text is scrubbed of the job's secrets and cut to its bounds by the worker,
 and drawn as plain text, never as instructions. Where its words could not be read the item says so under who asked.
+
+A question an [automation that is always on](residents.md#its-questions) asked on its page is drawn the same way on Home,
+the board and Needs you (issue #1462): for an operator its words, quoted, with the automation that asked on its page, and
+**Answer**, which opens it there and starts no run. On a read-only console the operator reads its words and gets no
+**Answer**: the item says the choices are made on a console that takes changes. Home reads them for the rows it draws,
+five at most. Where they could not be read the item says its cue ("Awaiting input.") and "Its words could not be read just
+now.", never the cue alone.
 
 Where the console can take the answer, the item's choices are one row of small buttons, pi's suggestion first, each
 opening its preview; only the first item's suggestion is solid. An approval offers Approve (with the new limit, for a

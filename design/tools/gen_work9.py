@@ -42,7 +42,7 @@ SETUP_KINDS = [
     [mark("fix"), "Always on: egress not confirmed", "docs-bot resident whose egress grant no check can confirm: its proxy could not be inspected", "Open its page"],
     [mark("fix"), "Always on: a shared name", "triage-desk resident on a worker name two workers carry: give each host its own PI_WORKER_NAME", "Open its page"],
     [mark("decide"), "Roadmap", "api&#39;s roadmap asks to move api#170 into Now", "Decide, on the roadmap"],
-    [mark("ask"), "Always on asks", "its cue words, or Awaiting input", "Answer, on Parked"],
+    [mark("ask"), "Always on asks", "its question in its words, quoted; its cue and that its words could not be read, where they could not", "Answer, on its page"],
     [mark("fix"), "Used up", "claude-max used up six hours or more, no reset known; 2 jobs wait", "Open Connections"],
     [mark("fix"), "Waits for you", "claude-team needs signing in again; 3 jobs wait", "Open Connections"],
     [mark("fix"), "A wait check unread", "Trigger #4 answers its wait check unreadably; 1 job waits", "Open the trigger"]]
@@ -209,7 +209,7 @@ README9 = {
                        "- **The rules it keeps**: one mark; a glyph and a word on every tag; the type scale; rows on surface-2; one solid button a card; relative times; the agent's words quoted; shared prefixes; a button names its act and cost.",
                        ["p-wny-item", "p-wny-kinds", "p-wny-todo", "p-wny-preview", "p-wny-card", "p-wny-where", "p-wny-order", "p-wny-roles", "p-wny-rules", "p-wny-more", "p-wny-states"],
                        "Each request's fields (#1238, shown by #1239): kind, priority, the ask, choices with their effects, the recommendation, the summary, details and links, who asked; images in details, from the attempt's kept files (#1405); the council's run (#1240, #1241); the work records and the roadmap for what it blocks (#1309, #1254); the run's spend and limit; the preview tickets.",
-                       "A person decides fastest with the question, why it is theirs, pi's view and the cost in one place. One part, `need()`, draws it on every page, so Home, the board and the shell cannot drift apart.\n\n**Added for #1462.** Where it shows, with the automation pages, as the owner asked on 14 Dec. Those rows wait for #1462 and the Automations pages (#1359).\n\n**Added for #1470.** To do, as the owner asked on 15 Dec: a request for what only a person can do outside pi-dispatch. ops-16 is the sample, so 10 things need you. It waits for #1470: today a request can only be a question or an approval.", P9),
+                       "A person decides fastest with the question, why it is theirs, pi's view and the cost in one place. One part, `need()`, draws it on every page, so Home, the board and the shell cannot drift apart.\n\n**Added for #1462.** Where it shows, with the automation pages, as the owner asked on 14 Dec. Those rows wait for #1462 and the Automations pages (#1359). Home's row of an always-on automation's question quotes its words, as the board and Tasks > Needs you do, as the owner decided on 15 Dec: with its cue alone, five questions of one automation were five rows alike.\n\n**Added for #1470.** To do, as the owner asked on 15 Dec: a request for what only a person can do outside pi-dispatch. ops-16 is the sample, so 10 things need you. It waits for #1470: today a request can only be a question or an approval.", P9),
 }
 
 CARDS9 = [

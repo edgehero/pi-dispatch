@@ -859,10 +859,15 @@ def system_card(id_="p-wh-system"):
 
 
 # ---------------------------------------------------------------- WorkHome
+# What triage, always on, asks on its page: its own words, which Home's row, the board's card, Tasks > Needs you and its
+# page quote for an operator (the owner's decision of 15 Dec, #1462: Home drew a question in words as its cue alone, so
+# five questions of one automation were five rows alike).
+TRIAGE_ASKS = "New issues about the export page: should I label them for api, or for web?"
+
 # Rows Home's Needs you draws beside the tasks' four (#1356's carry-over), in the console's words (panels/overview.mjs):
 # a failed job with Retry, an always-on automation in a crash loop, a wait only a person can clear and an always-on
-# automation's question. Then a project's roadmap that waits for a person (#1254, #1357). With the four tasks that is NEEDS;
-# Home shows the 5 most urgent (Blocking, then High, then the oldest).
+# automation's question, in its words. Then a project's roadmap that waits for a person (#1254, #1357). With the four tasks
+# that is NEEDS; Home shows the 5 most urgent (Blocking, then High, then the oldest).
 HOME_MORE = [
     dict(ref="api&#39;s roadmap", p="api", title="One move waits for you", mk="decide", kind="Roadmap", quote=False, verb="Asked",
          ask="api&#39;s roadmap asks to move api#170 into Now.", run="gh-06a1", host="mini1", at="06:02", since="9h 37m",
@@ -889,12 +894,12 @@ HOME_MORE = [
          fix="<b>Sign in again</b> on Connections; the 3 jobs start once it answers", blocks="3 scheduled jobs, none of them a task", blocks_short="3 jobs",
          spent="nothing: they wait before spend", spent_short="nothing spent",
          btns=[("Open Connections", "chev-r")], after="Signing in happens on Connections.", prio="normal", setup=True),
-    dict(ref="triage", p="", title="triage resident asks", mk="ask", kind="Always on asks", quote=False, verb="Asked",
-         ask="Awaiting input.", run="res-triage", host="mini2", at="15:19", since="20m",
+    dict(ref="triage", p="", title="triage resident asks", mk="ask", kind="Always on asks", quote=True, verb="Asked",
+         ask=TRIAGE_ASKS, by=f'{sm("bolt")} triage asked on its page', run="res-triage", host="mini2", at="15:19", since="20m",
          came="an always-on automation asked a person on its page",
          reason="an always-on automation&#39;s question carries no suggestion", blocks="nothing", blocks_short="nothing",
          spent="$0.84 of its $3.00 day", spent_short="$0.84 of $3.00",
-         btns=[("Answer", "comment"), ("Open its page", "chev-r")], after="Answer opens it on Parked, where its question is answered.", prio="normal"),
+         btns=[("Answer", "comment"), ("Open its page", "chev-r")], after="Answer opens it on its page. Its answer starts no run and spends nothing.", prio="normal"),
 ]
 
 # Always on (#1356's carry-over), as the console draws it (panels/residents.mjs RESIDENT_STATE_WORDS, its chip): each
@@ -1078,8 +1083,7 @@ def resident_ask():
     """An always-on automation's question as an operator reads it (panels/parked.mjs, #1166): its own words, quoted, its
     answer and its page. This one names no issue or pull request, so it is no task: the lane counts tasks, and draws it under
     them. One that names an item on a forge is that item's card in the lane (#1461)."""
-    t = dict(next(x for x in HOME_MORE if x["ref"] == "triage"), always=True, quote=True, by=f'{sm("bolt")} triage asked on its page',
-             title="triage asks", ask="New issues about the export page: should I label them for api, or for web?")
+    t = dict(next(x for x in HOME_MORE if x["ref"] == "triage"), always=True, title="triage asks")
     t["btns"] = [("Answer", "comment"), ("Open its page", "chev-r")]
     t["after"] = "Starts no run and spends nothing: the answer reaches its inbox."
     return t
