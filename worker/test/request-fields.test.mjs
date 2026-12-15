@@ -232,6 +232,16 @@ test("the longest question request the contract lets through fits the question f
 	assert.ok(Buffer.byteLength(file) <= QUESTION_FILE_MAX_BYTES, `the question file: ${Buffer.byteLength(file)} bytes`);
 	const kept = { ...scrubRequest(wire, { redact, forge: GITHUB, kind: "question" }), askedRunId: "gh-" + "a".repeat(197) };
 	assert.ok(Buffer.byteLength(JSON.stringify(kept)) <= QUESTION_REQUEST_MAX_BYTES, `the record's private request: ${Buffer.byteLength(JSON.stringify(kept))} bytes`);
+	// Issue #1470: and a To do's, which takes a choice question's place, with every step, reason and name at its bound.
+	const { REQUEST_TODO_STEPS_MAX, REQUEST_TODO_STEP_MAX, REQUEST_TODO_FOR_MAX, REQUEST_TODO_COST_NOTE_MAX, REQUEST_TODO_REPORT_NAME_MAX } = await import("../src/request-contract.mjs");
+	const { choices: _choices, recommendation: _recommendation, ...shared } = args;
+	const asked = { ...shared, todo: { steps: Array.from({ length: REQUEST_TODO_STEPS_MAX }, () => wide(REQUEST_TODO_STEP_MAX)), neededBy: { date: "2026-12-20", why: wide(REQUEST_WHY_MAX) }, outsideCost: { amount: "999999999.99", currency: "EUR", note: wide(REQUEST_TODO_COST_NOTE_MAX) }, report: { reference: wide(REQUEST_TODO_REPORT_NAME_MAX), date: wide(REQUEST_TODO_REPORT_NAME_MAX), note: true }, effects: { done: wide(REQUEST_EFFECT_MAX), cannot: wide(REQUEST_EFFECT_MAX) }, for: wide(REQUEST_TODO_FOR_MAX) } };
+	assert.deepEqual(requestFieldProblems(asked, { kind: "question", options: "todo", forge: GITHUB }), []);
+	const todoWire = pickRequestFields(asked, { kind: "question" });
+	const todoFile = questionFileText({ ask: { key: "ups", cue: "action", options: "todo", question: wide(4000), request: todoWire } });
+	assert.ok(Buffer.byteLength(todoFile) <= QUESTION_FILE_MAX_BYTES, `a To do's question file: ${Buffer.byteLength(todoFile)} bytes`);
+	const todoKept = Buffer.byteLength(JSON.stringify({ ...scrubRequest(todoWire, { redact, forge: GITHUB, kind: "question" }), askedRunId: "gh-" + "a".repeat(197) }));
+	assert.ok(todoKept <= QUESTION_REQUEST_MAX_BYTES, `a To do's private request: ${todoKept} bytes`);
 });
 
 test("/choose names one of an approval's own choices and resumes it as a question, with the choice's words and no authority", () => {
@@ -455,4 +465,16 @@ test("a parked question's request reaches its record scrubbed, and the result ca
 	assert.equal(handed[0].ask.request.blocks[0].why, "Waits on [redacted].");
 	assert.deepEqual(out.request, { priority: "blocking", blocks: 1, choices: 3, details: 0, links: 1 });
 	assert.deepEqual(out.question.id, "a".repeat(64));
+});
+
+test("issue #1470: every text of a To do is scrubbed as a request's is, and its day, cost and what it wants back are kept as judged", () => {
+	const secret = "sk-live-000111222333";
+	const clean = (text) => text.replaceAll(secret, "[redacted]");
+	const got = scrubRequest({ todo: { steps: [`Sign in with ${secret}`, "Swap them"], neededBy: { date: "2026-12-20", why: `before ${secret}` }, outsideCost: { amount: "38", currency: "EUR", note: `from ${secret}`, basis: "estimate" }, report: { reference: `its ${secret}`, note: true }, for: `Ada ${secret}`, effects: { done: `It signs in with ${secret}.` } } }, { redact: clean, forge: GITHUB, kind: "question" });
+	assert.equal(JSON.stringify(got).includes(secret), false);
+	assert.deepEqual(got.todo.steps[1], "Swap them");
+	const emptied = scrubRequest({ todo: { steps: ["gone", "Swap them"], for: "gone" } }, { redact: (text) => (text === "gone" ? "" : text), forge: GITHUB, kind: "question" });
+	assert.deepEqual(emptied.todo, { steps: ["Swap them"] }, "the record takes no empty step, so one left empty is out");
+	assert.deepEqual([got.todo.neededBy.date, got.todo.outsideCost, got.todo.report, got.todo.effects], ["2026-12-20", { amount: "38", currency: "EUR", note: "from [redacted]", basis: "estimate" }, { reference: "its [redacted]", note: true }, { done: "It signs in with [redacted]." }]);
+	assert.equal("todo" in (scrubRequest({ todo: { steps: ["x"] } }, { forge: GITHUB, kind: "approval" }) ?? {}), false);
 });

@@ -20,6 +20,7 @@ import { chainedJobId, localJobId, deliveryJobId, gitlabDeliveryJobId, forgeDeli
 import { semanticItemOf } from "./forges.mjs";
 import { PR_CLOSE_ACTIONS } from "./triggers.mjs";
 import { consoleAnswerBy, consoleDraftOf, consoleQuestionOf } from "./console-answer.mjs";
+import { normalizeTodoReport } from "./question-todo.mjs";
 import { JOB_DATA_VERSION_FIELD, withJobDataVersion } from "./job-data-version.mjs";
 import { FORGE_JOB_RETENTION_S, LOCAL_JOB_KEPT_COMPLETED_S, LOCAL_JOB_KEPT_FAILED_S } from "./retention.mjs";
 import { isTaskDraftId, taskDraftJobId } from "./task-draft-ref.mjs";
@@ -926,7 +927,7 @@ export async function enqueueLateForgeJob(queue, kind, fields, { dataVersions } 
  * semantic dedup id. Throws on a bad delivery id or console name, and on input a newer release stored with a
  * `dataVersion` above this build's (issue #761; every caller that rebuilds stored input answers with a reply then).
  */
-function forgeJobOf(kind, { repo, projectId, azure, target, flow, command, trigger, provider, model, maxTurns, models, fallbackModels, auxiliaryModels, modelSelection, maxCostUsd, maxSubscriptionUsd, idleTimeoutMinutes, stallTimeoutMinutes, maxMinutes, packages, image, backend, excludeTools, excludeExtensions, excludeExtensionTools, mcp, privateEndpoints, locks, skillsDir, instructions, mayMerge, mayMergePolicy, resume, awaitInput, questionAnswer, questionContinuation, gates, approvalRequestId, gateTimeout, gateBudgetRaiseUsd, progress, statusComment, recover, steer, fork, forkPolicy, forkReserveMicros, thinkingLevel, parkedReply, replyReceivedAt, console: consoleMeta, secrets, secretFiles, secretsProfile, waitFor, deferredStart, replica, replicas, startedBy, roadmapDrive, newTask, followUp, dataVersion }, { dataVersions } = {}) {
+function forgeJobOf(kind, { repo, projectId, azure, target, flow, command, trigger, provider, model, maxTurns, models, fallbackModels, auxiliaryModels, modelSelection, maxCostUsd, maxSubscriptionUsd, idleTimeoutMinutes, stallTimeoutMinutes, maxMinutes, packages, image, backend, excludeTools, excludeExtensions, excludeExtensionTools, mcp, privateEndpoints, locks, skillsDir, instructions, mayMerge, mayMergePolicy, resume, awaitInput, questionAnswer, questionContinuation, todoReport, gates, approvalRequestId, gateTimeout, gateBudgetRaiseUsd, progress, statusComment, recover, steer, fork, forkPolicy, forkReserveMicros, thinkingLevel, parkedReply, replyReceivedAt, console: consoleMeta, secrets, secretFiles, secretsProfile, waitFor, deferredStart, replica, replicas, startedBy, roadmapDrive, newTask, followUp, dataVersion }, { dataVersions } = {}) {
 	const jobId = forgeDeliveryJobId(kind, trigger?.deliveryId, replica);
 	// Issue #1254: a job drive's real starts queued, and the roadmap it started from. Both or neither, closed shapes,
 	// never beside a fan-out (the triggers file refuses replicas beside `run.roadmapDrive`). It may carry the drive
@@ -951,6 +952,9 @@ function forgeJobOf(kind, { repo, projectId, azure, target, flow, command, trigg
 	const questionRef = (value) => value !== null && typeof value === "object" && !Array.isArray(value) && /^[a-f0-9]{64}$/.test(value.id ?? "") && Number.isSafeInteger(value.generation) && value.generation > 0;
 	if (questionAnswer !== undefined && !questionRef(questionAnswer)) throw new TypeError("question-answer-invalid");
 	if (questionContinuation !== undefined && !questionRef(questionContinuation)) throw new TypeError("question-continuation-invalid");
+	// Issue #1470: what a person reported of a To do, rebuilt within its bounds, and only beside the answer it belongs to.
+	const reported = todoReport === undefined ? null : normalizeTodoReport(todoReport);
+	if (todoReport !== undefined && (reported === null || questionAnswer === undefined)) throw new TypeError("todo-report-invalid");
 	if (replyReceivedAt !== undefined && (!Number.isSafeInteger(replyReceivedAt) || replyReceivedAt < 0 || resume !== true || typeof trigger?.comment?.body !== "string")) throw new TypeError("reply-receipt-invalid");
 	// Issue #642: an answer typed into the operator console carries WHO typed it, `{ by: <token name> }`, and nothing
 	// else. Rebuilt from the one field rather than copied, `parkedReply`'s rule for durable job data, and refused when the
@@ -1046,6 +1050,9 @@ function forgeJobOf(kind, { repo, projectId, azure, target, flow, command, trigg
 		// is copied verbatim into /job/event.json, and which record a job answers is the worker's business.
 		...(questionAnswer !== undefined && { questionAnswer: { id: questionAnswer.id, generation: questionAnswer.generation } }),
 		...(questionContinuation !== undefined && { questionContinuation: { id: questionContinuation.id, generation: questionContinuation.generation } }),
+		// Issue #1470: a To do's report, at JOB level and NAMED here. The worker hands it to pi with the record's own words and
+		// never quotes it on the item, so it asks for version 26: an older worker would post it as the answer's words.
+		...(reported !== null && { todoReport: reported }),
 		...(gates !== undefined && { gates }),
 		...(approvalRequestId !== undefined && { approvalRequestId }),
 		...(gateTimeout !== undefined && { gateTimeout }),

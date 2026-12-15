@@ -4,9 +4,9 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { InfraRetry, runJob } from "../src/processor.mjs";
-import { PARKED_COMMENT, QUESTION_COMMENTS, QUESTION_OPEN_CHOICE_COMMENT, QUESTION_OPEN_COMMENT, QUESTION_OPEN_DECISION_COMMENT, questionOpenComment } from "../src/comment-tables.mjs";
+import { PARKED_COMMENT, QUESTION_COMMENTS, QUESTION_GIVEN_BACK_COMMENT, QUESTION_OPEN_CHOICE_COMMENT, QUESTION_OPEN_COMMENT, QUESTION_OPEN_DECISION_COMMENT, QUESTION_OPEN_TODO_COMMENT, QUESTION_UNSAVED_COMMENT, questionOpenComment, TODO_GIVEN_BACK_COMMENT } from "../src/comment-tables.mjs";
 import { askDigestOf, questionFileText } from "../src/question-contract.mjs";
-import { makeQuestionStore, questionId } from "../src/question-record.mjs";
+import { exposedQuestion, makeQuestionStore, questionId } from "../src/question-record.mjs";
 import { continuationFields, makeQuestionRuntime, questionContinuationJobId } from "../src/question-runtime.mjs";
 import { approvalActor } from "../src/approval-policy.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
@@ -58,9 +58,12 @@ async function deployment({ policy = () => ({ ok: true }) } = {}) {
 	const clock = { now: () => at, set: (v) => { at = v; } };
 	const store = makeQuestionStore({ redis: valkey, now: clock.now, prefix: `${PREFIX}${randomBytes(4).toString("hex")}:` });
 	const enqueued = [];
+	// What the runtime itself says on an item: the sweep's and the final failure's words.
+	const swept = [];
 	const runtime = makeQuestionRuntime({
 		store, now: clock.now, host: "host-1", checkPolicy: policy,
-		enqueueContinuation: async (record) => { enqueued.push({ jobId: questionContinuationJobId(record), fields: continuationFields(record) }); return { jobId: questionContinuationJobId(record) }; },
+		enqueueContinuation: async (record, fields) => { enqueued.push({ jobId: questionContinuationJobId(record), fields }); return { jobId: questionContinuationJobId(record) }; },
+		comment: async (_job, text) => swept.push(text),
 	});
 	const repo = `org/processor-question-${randomBytes(6).toString("hex")}`;
 	const calls = [];
@@ -107,7 +110,7 @@ async function deployment({ policy = () => ({ ok: true }) } = {}) {
 		now: new Date(clock.now()),
 		...over,
 	});
-	return { store, runtime, clock, repo, calls, enqueued, deps, setExit: (value) => { exit = { code: 0, reason: null, signed: true, file: null, ...value }; }, seen: () => seen };
+	return { store, runtime, swept, clock, repo, calls, enqueued, deps, setExit: (value) => { exit = { code: 0, reason: null, signed: true, file: null, ...value }; }, seen: () => seen };
 }
 
 const review = (repo, over = {}) => ({ kind: "github", repo, target: { type: "pull_request", number: 1360, title: "t", body: "b" }, flow: "review", provider: "anthropic", model: "m", maxTurns: 20, awaitInput: true, trigger: { event: "pull_request", action: "synchronize", deliveryId: `pr-${randomBytes(3).toString("hex")}`, sender: { id: 7 }, matched: { index: 0, type: "pull_request" } }, ...over });
@@ -466,4 +469,287 @@ test("issue #1240: a reply that answers nothing, and a run that asks nothing, te
 	d.setExit({ reason: null, file: null });
 	assert.equal((await runJob(review(d.repo), d.deps({ councilRuntime }))).outcome, "completed");
 	assert.deepEqual(seen, []);
+});
+
+// Issue #1470: a To do through the processor, in both modes.
+const TODO_ASK = { ask: { key: "ups-battery", cue: "action", options: "todo", question: "Can someone buy two batteries and swap them?", request: { priority: "normal", todo: { steps: ["Buy 2 batteries", "Swap them"], report: { reference: true } } } }, withdraw: [] };
+const GITHUB = { kind: "github", base: "https://github.com", repo: "acme/ops" };
+
+test("issue #1470: a To do parks in either mode with its one comment: no label, no held reply, no draft, no council, and a mark no reply continues", { skip }, async () => {
+	for (const resume of [true, false]) {
+		const d = await deployment();
+		const asked = [];
+		const promoted = [];
+		const seams = {
+			answerDraftRuntime: { afterPark: async (args) => asked.push(["draft", args.options]) }, councilRuntime: { afterPark: async () => (asked.push(["council"]), null), decided: async () => {} },
+			questionCaptureEnabled: () => true, questionGroupStore: { capture: async () => (asked.push(["capture"]), { ok: true, status: "unassigned" }) },
+			promoteSession: (_session, options) => (promoted.push([options.parked, options.parkedSource]), { promoted: true }),
+		};
+		const container = async ({ prepared }) => { const text = questionFileText(TODO_ASK); writeFileSync(join((prepared.session ?? prepared.live).hostDir, "question.json"), text); return { code: 0, aborted: false, exitAuth: "verified", exitReason: "awaiting-input", askDigest: askDigestOf(text) }; };
+		const prepare = async () => { const jobDir = tempDir("processor-todo-"); mkdirSync(join(jobDir, "session"), { recursive: true }); const at = { key: "sess-1", hostDir: join(jobDir, "session"), resume: false }; return { workspace: join(jobDir, "workspace"), jobDir, requestForge: GITHUB, ...(resume ? { session: at } : { live: at }) }; };
+		const out = await runJob(review(d.repo, resume ? { resume: true } : {}), d.deps({ queueJobId: "gh-asked", ...seams, prepareWorkspace: prepare, runContainer: container }));
+		assert.deepEqual([out.outcome, out.reason, out.question.cue, out.question.mode], ["completed", resume ? "awaiting-input" : undefined, "action", resume ? "resume" : "fresh"]);
+		assert.deepEqual(out.request, { priority: "normal", blocks: 0, choices: 0, details: 0, links: 0 }, "closed words and counts, none of a To do's parts");
+		assert.equal(d.calls.some(([name, on]) => name === "label" && on === true), false, "no label routes a plain reply to it");
+		assert.equal(d.calls.some(([name]) => name === "take-held"), false, "and no held one is taken as its answer");
+		assert.ok(d.calls.some(([name]) => name === "release-window"));
+		assert.deepEqual(asked, [], "no draft, no council, no grouping");
+		if (resume) assert.deepEqual(promoted, [[true, { runId: "gh-asked", todo: true }]]);
+		assert.deepEqual(comments(d.calls), [QUESTION_OPEN_TODO_COMMENT]);
+		// Asked for the same again: the record holds it, and the item gets no second comment.
+		d.calls.length = 0;
+		await runJob(review(d.repo, resume ? { resume: true } : {}), d.deps({ queueJobId: "gh-again", ...seams, prepareWorkspace: prepare, runContainer: container }));
+		assert.deepEqual(comments(d.calls), []);
+	}
+	assert.match(QUESTION_OPEN_TODO_COMMENT, /A reply here does not report it/);
+	assert.equal(questionOpenComment("todo"), QUESTION_OPEN_TODO_COMMENT);
+});
+
+test("issue #1470: a To do whose record cannot be saved is said in resume mode too, since nothing on the forge reports one", { skip }, async () => {
+	const d = await deployment();
+	const broken = makeQuestionRuntime({ store: { ...d.store, publish: async () => ({ error: "ECONNRESET" }) }, now: d.clock.now, host: "host-1", checkPolicy: () => ({ ok: true }), enqueueContinuation: async () => ({}) });
+	const out = await runJob(review(d.repo, { resume: true }), d.deps({ questionRuntime: broken, prepareWorkspace: resumePrepare(), runContainer: resumeContainer({ file: { ask: { ...TODO_ASK.ask, request: undefined }, withdraw: [] } }) }));
+	assert.deepEqual([out.outcome, out.reason, comments(d.calls)], ["policy", "question-state-unavailable", [QUESTION_COMMENTS["question-state-unavailable"]]]);
+});
+
+test("issue #1470: a report is taken with no spend, the item reads who reported it and none of what they wrote, and the run goes on with all of it", { skip }, async () => {
+	const d = await deployment();
+	const asked = await runJob(review(d.repo, { resume: true }), d.deps({ queueJobId: "gh-todo-1", prepareWorkspace: resumePrepare(), runContainer: resumeContainer({ file: { ask: { ...TODO_ASK.ask, request: undefined }, withdraw: [] } }) }));
+	// A comment with the phrase goes on with the saved conversation, as it would have: it reports nothing and answers nothing.
+	d.calls.length = 0;
+	const comment = review(d.repo, { resume: true, trigger: { event: "issue_comment", action: "created", deliveryId: "c-9", sender: { id: 42 }, matched: { index: 2, type: "comment", phrase: "@pi" }, comment: { body: "@pi they are in" } } });
+	const told = [];
+	await runJob(comment, d.deps({ queueJobId: "gh-comment", councilRuntime: { decided: async (args) => told.push(args) }, prepareWorkspace: resumePrepare({ runId: "gh-todo-1", at: AT, todo: true }), runContainer: resumeContainer({ file: null, reason: null, resumed: true }) }));
+	assert.equal((await d.store.read(asked.question.id)).record.state, "open");
+	assert.equal(d.calls.some(([name]) => name === "touch"), false, "and is counted as no answer");
+	assert.deepEqual(told, []);
+	// The report, from the console.
+	d.calls.length = 0;
+	const answer = { kind: "github", repo: d.repo, target: { type: "pull_request", number: 1360, title: "", body: "" }, flow: "review", questionAnswer: { id: asked.question.id, generation: 1 }, todoReport: { outcome: "done", reference: "AB-1234", note: "Left at the back door." }, console: { by: "rob" }, trigger: { event: "issue_comment", action: "created", deliveryId: "console-7", sender: { id: null }, comment: { body: "Done." } } };
+	const done = await runJob(answer, d.deps({ queueJobId: "gh-console-7" }));
+	assert.deepEqual([done.outcome, done.reason, done.budgetReserved], ["completed", "question-answered", false]);
+	assert.equal(d.calls.some(([name]) => ["mint", "prepare", "container"].includes(name)), false, "no container and no spend");
+	assert.deepEqual(d.calls.filter(([name]) => name === "touch"), [["touch", "question-answer", "gh-todo-1"]], "counted once, on the run that asked");
+	const said = comments(d.calls);
+	assert.deepEqual(said, ["Reported done by rob, from the operator console. What they reported with it goes to pi and is not shown here."]);
+	assert.equal(JSON.stringify([said, done]).includes("AB-1234") || JSON.stringify([said, done]).includes("back door"), false, "nor does the run record hold it");
+	const { jobId, fields } = d.enqueued[0];
+	assert.equal(fields.resume, true, "the asking trigger's run, on its saved conversation");
+	d.calls.length = 0;
+	await runJob(fields, d.deps({ queueJobId: jobId, prepareWorkspace: resumePrepare({ runId: "gh-todo-1", at: AT, todo: true }), runContainer: async ({ job }) => { d.ran = job; return { code: 0, aborted: false, exitAuth: "verified", exitReason: null, session: { resumed: true } }; } }));
+	assert.equal(d.ran.trigger.comment.body, "Done.\nReference: AB-1234\nNote: Left at the back door.");
+	assert.deepEqual(d.ran.questionInput.report, { outcome: "done", reference: "AB-1234", note: "Left at the back door." });
+	assert.equal(d.calls.some(([name]) => name === "touch"), false);
+	assert.equal((await d.store.read(asked.question.id)).record.state, "claimed");
+});
+
+// ---- between an answer and its container (issue #1470, the review's 1, 2, 3 and 10), for a To do and for an ordinary question ----
+const TODO_FILE = { ask: { ...TODO_ASK.ask, request: undefined }, withdraw: [] };
+const textAsk = { ask: { key: "bucket", cue: "input", options: "free-text", question: "Which bucket should the export use?" }, withdraw: [] };
+const reportOf = (d, id, over = {}) => ({ kind: "github", repo: d.repo, target: { type: "pull_request", number: 1360, title: "", body: "" }, flow: "review", questionAnswer: { id, generation: 1 }, todoReport: { outcome: "done", reference: "AB-1234" }, console: { by: "rob" }, trigger: { event: "issue_comment", action: "created", deliveryId: "console-7", sender: { id: null }, comment: { body: "Done." } }, ...over });
+const commentOf = (d, body) => ({ kind: "github", repo: d.repo, target: { type: "pull_request", number: 1360, title: "", body: "" }, flow: "review", trigger: { event: "issue_comment", action: "created", deliveryId: "c-9", sender: { id: 42 }, matched: { index: 2, type: "comment", phrase: "@pi" }, comment: { body } } });
+/** Ask in `kind`'s way, then answer it, with the next run in line: `{ d, id, jobId, fields }`. */
+async function answeredAsk(kind) {
+	const d = await deployment();
+	const resume = kind === "todo in a saved conversation";
+	const file = kind === "a question" ? textAsk : TODO_FILE;
+	if (!resume) d.setExit({ reason: "awaiting-input", file });
+	const asked = await runJob(review(d.repo, resume ? { resume: true } : {}), d.deps({ queueJobId: "gh-asked-1", ...(resume ? { prepareWorkspace: resumePrepare(), runContainer: resumeContainer({ file }) } : {}) }));
+	const id = asked.question.id;
+	d.clock.set(AT + 1000);
+	const answered = await runJob(kind === "a question" ? commentOf(d, "@pi the staging one") : reportOf(d, id), d.deps({ queueJobId: "gh-answer-1" }));
+	assert.equal(answered.reason, "question-answered", kind);
+	const { jobId, fields } = d.enqueued.at(-1);
+	d.calls.length = 0;
+	return { d, id, jobId, fields, resume };
+}
+const KINDS = ["a question", "a todo", "todo in a saved conversation"];
+const SETTINGS = { provider: "anthropic", model: "m", maxTurns: 30, dailyCap: 10, weeklyCap: null, monthlyCap: null, concurrency: 3, softHoldPct: null };
+/** The job as the worker picks it up, `index.mjs` around the processor: the one place that gives an answer back. */
+async function pickUp({ d, jobId, fields, resume }, { options = {}, data = {}, attemptsMade = 0, signal = new AbortController().signal, ...over } = {}) {
+	const { makeProcessor } = await import("../src/index.mjs");
+	const records = [];
+	const deps = d.deps({ queueJobId: jobId, log: () => {}, ...(resume ? { prepareWorkspace: resumePrepare() } : {}), ...over });
+	const processor = makeProcessor({ redis: deps.redis, now: d.clock.now, cancelJob: () => {}, stopContainer: async () => {}, getSettings: () => SETTINGS, recordRun: (_job, result) => records.push(result), timeoutMs: 100_000, ...options, deps });
+	const job = { id: jobId, name: "github", attemptsMade, opts: { attempts: 2 }, timestamp: d.clock.now(), data: { ...fields, ...data }, moveToDelayed: async () => {} };
+	return processor(job, "lock", signal);
+}
+const noContainer = async () => { throw new Error("no container"); };
+
+test("issue #1470: a run refused before its container gives the answer back, whatever refused it and wherever, and the item hears that too", { skip }, async () => {
+	const full = { async incr() { return 5; }, async incrby() { return 5; } };
+	const gates = {
+		// Above the processor, where no refusal gave it back: the sweep then queued the same finished job again, for ever.
+		"settings that do not load": () => ({ options: { getSettings: () => ({ ...SETTINGS, invalid: true }) } }),
+		"a model pool that changed": () => ({ data: { modelSelection: { strategy: "random", candidates: ["anthropic/a", "openai/b"] } }, checkModelSelectionPolicy: async () => ({ refused: "model-selection-policy-changed" }) }),
+		// And in it.
+		"the day's run cap": ({ d }) => ({ options: { getSettings: () => ({ ...SETTINGS, dailyCap: 1 }) }, caps: { day: 1, week: null, month: null }, redis: { ...d.deps().redis, ...full } }),
+		"a pending approval": () => ({ data: { gates: ["deploy"], resume: true }, approvalRuntime: { before: async () => ({ refused: "approval-pending" }), finish: async () => ({ ok: true }) } }),
+		"an image that is gone": () => ({ imagePreflight: async () => ({ missing: "job:2" }) }),
+	};
+	for (const kind of KINDS) {
+		for (const [what, over] of Object.entries(gates)) {
+			const w = await answeredAsk(kind);
+			const { d, id, jobId } = w;
+			const out = await pickUp(w, { runContainer: noContainer, ...over(w) });
+			assert.equal(out.outcome, "policy", `${kind}, ${what}`);
+			const { record } = await d.store.read(id);
+			assert.deepEqual([record.state, record.returned?.reason, record.generation], ["open", out.reason, 1], `${kind}, ${what}`);
+			if (kind !== "a question") assert.deepEqual(record.returned.report, { outcome: "done", reference: "AB-1234" });
+			// An older build would queue the next answer under the refused run's id, which the queue still holds: to it the record is newer.
+			assert.equal(record.version, 3, "an ordinary question's too");
+			assert.deepEqual(exposedQuestion(JSON.stringify(record), 2), { newer: true, id }, "and a build that reads version 2 changes nothing in it");
+			const said = comments(d.calls);
+			assert.equal(said.filter((text) => [QUESTION_GIVEN_BACK_COMMENT, TODO_GIVEN_BACK_COMMENT].includes(text)).length, 1, `${kind}, ${what}`);
+			assert.equal(said.at(-1), kind === "a question" ? QUESTION_GIVEN_BACK_COMMENT : TODO_GIVEN_BACK_COMMENT, `${kind}, ${what}`);
+			assert.ok(said.length >= 2, "after the refusal's own words");
+			// The sweep has nothing of it to queue again, and it can be answered again, by a run of its own.
+			const queued = d.enqueued.length;
+			d.clock.set(AT + 31 * 60_000);
+			await d.runtime.sweep();
+			assert.equal(d.enqueued.length, queued, `${kind}, ${what}`);
+			const again = await runJob(kind === "a question" ? commentOf(d, "@pi the other one") : reportOf(d, id, { trigger: { ...reportOf(d, id).trigger, deliveryId: "console-8" } }), d.deps({ queueJobId: "gh-answer-2", queuedAt: d.clock.now() }));
+			assert.equal(again.reason, "question-answered", `${kind}, ${what}`);
+			assert.equal(d.enqueued.at(-1).jobId, `${jobId}-1`);
+		}
+	}
+	// Cancelled after a worker took it and before its container: nobody's answer is lost for it.
+	const cancelled = await answeredAsk("a todo");
+	const stop = new AbortController();
+	const stopped = await pickUp(cancelled, { signal: stop.signal, runContainer: async () => ({ code: 137, aborted: true, started: false }), imagePreflight: async () => { stop.abort("operator-cancel"); return { ok: true, piVersion: "1.7.0", capabilities: ["exitAuth", "awaitInput", "questions"] }; } });
+	assert.deepEqual([stopped.outcome, stopped.reason, (await cancelled.d.store.read(cancelled.id)).record.state], ["policy", "operator-cancel", "open"]);
+	// One stopped once its container was asked for may have run, so its answer was used.
+	const late = await answeredAsk("a todo");
+	const during = new AbortController();
+	await pickUp(late, { signal: during.signal, runContainer: async () => { during.abort("operator-cancel"); return { code: 137, aborted: true, clientKilled: true, started: false }; } });
+	assert.equal((await late.d.store.read(late.id)).record.state, "claimed");
+});
+
+test("issue #1470: a store that fails at the give-back changes nothing of a run that is over: its result stands, nothing starts again, and the sweep gives back what no container used", { skip }, async () => {
+	const { JOB_FIELD, queueKey } = await import("../src/bullmq-internals.mjs");
+	const stop = new AbortController();
+	const started = { imagePreflight: async () => { stop.abort("operator-cancel"); return { ok: true, piVersion: "1.7.0", capabilities: ["exitAuth", "awaitInput", "questions"] }; } };
+	for (const kind of KINDS) {
+		for (const [what, over, reason, used] of [
+			["a paid run that stopped at its cap", { runContainer: async () => ({ code: 2, aborted: false, exitAuth: "verified", exitReason: "cost-cap" }) }, "cost-cap", true],
+			["a cancel before its container", { signal: stop.signal, ...started, runContainer: async () => ({ code: 137, aborted: true, started: false }) }, "operator-cancel", false],
+			["a free refusal", { runContainer: noContainer, imagePreflight: async () => ({ missing: "job:2" }) }, "job-image-missing", false],
+		]) {
+			for (const fault of [async () => ({ error: "OOM" }), async () => { throw new Error("BUSY"); }]) {
+				const w = await answeredAsk(kind);
+				const { d, id, jobId } = w;
+				const lines = [];
+				const out = await pickUp(w, { ...over, questionRuntime: { ...d.runtime, giveBack: fault }, log: (event, fields) => lines.push([event, fields]) });
+				assert.deepEqual([out.outcome, out.reason], ["policy", reason], `${kind}, ${what}: the result as it was, so no second attempt`);
+				assert.ok(lines.some(([event, fields]) => event === "question_give_back_failed" && fields.jobId === jobId));
+				const state = async () => (await d.store.read(id)).record;
+				assert.equal((await state()).state, "claimed");
+				// The queue then holds the job as over, with what this returned.
+				const key = queueKey("pi-jobs", jobId);
+				await redis.hset(key, JOB_FIELD.data, "{}", JOB_FIELD.result, JSON.stringify(out), JOB_FIELD.finished, String(AT));
+				const said = comments(d.calls).length;
+				d.clock.set(AT + 32 * 60_000);
+				const swept = await d.runtime.sweep();
+				assert.deepEqual([swept.returned, (await state()).state, (await state()).returned?.reason], used ? [0, "claimed", undefined] : [1, "open", reason], `${kind}, ${what}`);
+				assert.deepEqual(d.swept.slice(), used ? [] : [kind === "a question" ? QUESTION_GIVEN_BACK_COMMENT : TODO_GIVEN_BACK_COMMENT], "and its item hears it");
+				assert.equal(comments(d.calls).length, said);
+				await redis.del(key);
+			}
+		}
+	}
+});
+
+test("issue #1470: a container that never started uses no answer: both attempts, or one and then a free refusal; one that ran before does", { skip }, async () => {
+	const never = { "exit 125": { neverStartedExits: () => [125, 126, 127], runContainer: async () => ({ code: 125, aborted: false }) }, "a runtime that is gone": { runContainer: async () => { throw new InfraRetry("docker: daemon gone", { reason: "container-never-started" }); } } };
+	const gone = { imagePreflight: async () => ({ missing: "job:2" }) };
+	for (const kind of KINDS) {
+		for (const [what, over] of Object.entries(never)) {
+			const w = await answeredAsk(kind);
+			const { d, id, jobId, fields } = w;
+			const state = async () => (await d.store.read(id)).record;
+			for (const attemptsMade of [0, 1]) {
+				await assert.rejects(pickUp(w, { ...over, attemptsMade }), (error) => error.reason === "container-never-started", `${kind}, ${what}`);
+				assert.deepEqual([(await state()).state, (await state()).answer.startedAt], ["claimed", undefined], `${kind}, ${what}: the start that was none is gone`);
+			}
+			// Out of attempts: the worker's final-failure listener.
+			await d.runtime.failed(fields, jobId);
+			assert.deepEqual([(await state()).state, (await state()).returned.reason], ["open", "container-never-started"], `${kind}, ${what}`);
+		}
+		const once = await answeredAsk(kind);
+		await assert.rejects(pickUp(once, never["exit 125"]));
+		await pickUp(once, { ...gone, attemptsMade: 1 });
+		assert.equal((await once.d.store.read(once.id)).record.state, "open", `${kind}: refused for free on the second`);
+		// The first attempt's container ran and failed, so the answer was used, whatever the second one met.
+		const ran = await answeredAsk(kind);
+		await assert.rejects(pickUp(ran, { runContainer: async () => ({ code: 1, aborted: false, exitAuth: "verified" }) }));
+		await assert.rejects(pickUp(ran, { ...never["exit 125"], attemptsMade: 1 }));
+		await ran.d.runtime.failed(ran.fields, ran.jobId);
+		const { record } = await ran.d.store.read(ran.id);
+		assert.deepEqual([record.state, Number.isSafeInteger(record.answer.startedAt)], ["claimed", true], kind);
+	}
+});
+
+test("issue #1470: an answer's run that started keeps the answer, whatever came of it, and one whose start cannot be written down does not start", { skip }, async () => {
+	for (const kind of KINDS) {
+		const { d, id, jobId, fields, resume } = await answeredAsk(kind);
+		const stopped = async ({ prepared }) => { assert.ok(prepared); assert.ok((await d.store.read(id)).record.answer.startedAt, "written before it starts"); return { code: 2, aborted: false, exitAuth: "verified", exitReason: "cost-cap" }; };
+		const out = await runJob(fields, d.deps({ queueJobId: jobId, ...(resume ? { prepareWorkspace: resumePrepare() } : {}), runContainer: stopped }));
+		assert.deepEqual([out.outcome, (await d.store.read(id)).record.state], ["policy", "claimed"], kind);
+		assert.equal(comments(d.calls).some((text) => [QUESTION_GIVEN_BACK_COMMENT, TODO_GIVEN_BACK_COMMENT].includes(text)), false);
+		const other = await answeredAsk(kind);
+		const deaf = { ...other.d.runtime, started: async () => ({ ok: false }) };
+		await assert.rejects(runJob(other.fields, other.d.deps({ queueJobId: other.jobId, questionRuntime: deaf, ...(other.resume ? { prepareWorkspace: resumePrepare() } : {}), runContainer: async () => { throw new Error("it started"); } })), (error) => error instanceof InfraRetry && error.reason === "container-never-started" && /could not be written down/.test(error.message));
+	}
+});
+
+test("issue #1470: the recovery of an answer's run goes on with the answer", { skip }, async () => {
+	for (const kind of KINDS) {
+		const { d, id, jobId, fields } = await answeredAsk(kind);
+		// The first attempt claims and starts, then its worker dies.
+		const first = (await d.runtime.before({ ...fields, id: jobId }, {})).continuation;
+		await d.runtime.started({ record: first.record, jobId: first.jobId });
+		const before = await d.runtime.before({ ...fields, recoveryOf: jobId, recovery: 1, id: `${jobId}.r1` }, {});
+		assert.equal(before.continuation?.jobId, jobId, kind);
+		assert.equal(before.continuation.question.key, (await d.store.read(id)).record.key);
+	}
+});
+
+test("issue #1470: a conversation that could not be saved is said, and its question is asked as one without a conversation", { skip }, async () => {
+	for (const [kind, file, open] of [["a question", textAsk, QUESTION_OPEN_COMMENT], ["a todo", TODO_FILE, QUESTION_OPEN_TODO_COMMENT]]) {
+		for (const reason of ["too-large", "locked", "promote-failed"]) {
+			const d = await deployment();
+			const out = await runJob(review(d.repo, { resume: true }), d.deps({ queueJobId: "gh-asked-1", promoteSession: () => ({ promoted: false, reason }), prepareWorkspace: resumePrepare(), runContainer: resumeContainer({ file }) }));
+			assert.deepEqual([out.outcome, out.reason, out.question?.mode], ["completed", undefined, "fresh"], `${kind}, ${reason}`);
+			assert.deepEqual(comments(d.calls), [`${open} ${QUESTION_UNSAVED_COMMENT}`], kind);
+			assert.equal(d.calls.some(([name, on]) => name === "label" && on === true) || d.calls.some(([name]) => name === "take-held"), false, "no reply is routed to a conversation that is not there");
+			const { record } = await d.store.read(out.question.id);
+			assert.deepEqual([record.state, record.mode, record.asker.unsaved, record.sessionUntil, record.continueJob.resume], ["open", "fresh", true, undefined, true]);
+			// Its answer starts the trigger's next run, with the question and the answer as its input.
+			d.clock.set(AT + 1000);
+			await runJob(kind === "a question" ? commentOf(d, "@pi the staging one") : reportOf(d, out.question.id), d.deps({ queueJobId: "gh-answer-1" }));
+			const went = await d.runtime.before({ ...d.enqueued[0].fields, id: d.enqueued[0].jobId }, {});
+			assert.equal(went.continuation.question.text, file.ask.question, kind);
+		}
+	}
+	// One whose runner handed over no text has nothing to go on from: it parks as it did.
+	const d = await deployment();
+	const out = await runJob(review(d.repo, { resume: true }), d.deps({ promoteSession: () => ({ promoted: false, reason: "locked" }), prepareWorkspace: resumePrepare(), runContainer: resumeContainer({ file: { ask: { ...textAsk.ask, question: undefined }, withdraw: [] } }) }));
+	assert.deepEqual([out.reason, out.question], ["awaiting-input", undefined]);
+});
+
+test("issue #1470: two people report: the second's run says so and the item hears nothing, where nobody replied", { skip }, async () => {
+	const { d, id } = await answeredAsk("a todo");
+	const second = await runJob(reportOf(d, id, { console: { by: "ada" } }), d.deps({ queueJobId: "gh-console-8" }));
+	assert.deepEqual([second.reason, comments(d.calls)], ["question-already-answered", []]);
+	// A report that waits for another job of the item is put back: no attempt, no comment, no record.
+	const w = await deployment();
+	const busy = { before: async () => ({ busy: true }) };
+	await assert.rejects(runJob(reportOf(w, id), w.deps({ questionRuntime: busy })), (error) => error.itemBusyHold === true && error.budgetReserved === false);
+	assert.deepEqual(w.calls, []);
+});
+
+test("issue #1470: how long the conversation is kept reaches the To do, as the session store says it", { skip }, async () => {
+	const d = await deployment();
+	const out = await runJob(review(d.repo, { resume: true }), d.deps({ promoteSession: () => ({ promoted: true, keptUntil: AT + 3 * 86_400_000 }), prepareWorkspace: resumePrepare(), runContainer: resumeContainer({ file: TODO_FILE }) }));
+	assert.equal((await d.store.read(out.question.id)).record.sessionUntil, AT + 3 * 86_400_000);
 });

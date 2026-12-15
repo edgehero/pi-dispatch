@@ -288,7 +288,7 @@ export function makeRunContainer({
 				counted.started();
 			} catch {}
 		};
-		if (signal?.aborted) return { code: 137, aborted: true, turns: null, tokens: null, session: null, usage: null, context: null, exitReason: null }; // killed before it could start
+		if (signal?.aborted) return { code: 137, aborted: true, started: false, turns: null, tokens: null, session: null, usage: null, context: null, exitReason: null }; // killed before it could start
 		// A host source may have moved after preparation. Check even an ungranted job, which must not see another attempt's files.
 		// Bare callers also keep the exact sibling private. Only the wired worker knows the configured jobs root,
 		// so its callback additionally protects every other attempt without inferring a store from a fixture's parent.
@@ -889,7 +889,7 @@ export function makeRunContainer({
 				removeCredentials();
 				dropGrant();
 				if (network) await removeJobNetwork(spawnFn, { network, proxy: egressProxy, bin });
-				return { code: 137, aborted: true, turns: null, tokens: null, session: null, usage: null, context: null, exitReason: null };
+				return { code: 137, aborted: true, started: false, turns: null, tokens: null, session: null, usage: null, context: null, exitReason: null };
 			}
 		}
 		// Clone, network setup or venue preparation can consume the initial lease. The last check is on

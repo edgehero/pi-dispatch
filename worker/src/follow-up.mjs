@@ -41,7 +41,7 @@ export const FOLLOW_UP_STOP_WORDS = Object.freeze({
 	"follow-up-head-taken": Object.freeze({ lead: () => "Someone else pushed", rest: " to its branch: a person took over.", came: "after someone else pushed" }),
 });
 /** What a follow-up waits for (`held`), and what one cannot be sent for (`unable`): the words docs/follow-ups.md explains. */
-export const FOLLOW_UP_HELD = Object.freeze(["in-flight", "checks-pending", "asked", "busy", "paused", "unread", "moved", "pull-request-changed", "item-closed"]);
+export const FOLLOW_UP_HELD = Object.freeze(["in-flight", "checks-pending", "asked", "on-hold", "busy", "paused", "unread", "moved", "pull-request-changed", "item-closed"]);
 export const FOLLOW_UP_UNABLE = Object.freeze(["draft", "push-unread", "author-not-writer", "author-unread", "labels-changed", "too-many-checks"]);
 /** The reasons a queued follow-up ends with at pickup, beside the four: its mode is off now, or nothing is left to fix. */
 export const FOLLOW_UP_OFF_REASON = "follow-up-off";

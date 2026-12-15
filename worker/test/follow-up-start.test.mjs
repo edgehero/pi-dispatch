@@ -227,7 +227,7 @@ test("who pushed is not known: nothing starts, and after a quarter of an hour a 
 
 test("held while a person is asked, while a job of the item waits or runs, and while dispatch is paused; then it goes", async () => {
 	const w = await redWorld();
-	for (const [why, set, clear] of [["asked", () => w.asks.add("q"), () => w.asks.clear()], ["busy", () => w.others.push(ITEM), () => w.others.pop()], ["busy", () => w.others.push("forgejo:acme/web#40"), () => w.others.pop()], ["paused", () => { w.paused = true; }, () => { w.paused = false; }]]) {
+	for (const [why, set, clear] of [["asked", () => w.asks.add("q"), () => w.asks.clear()], ["on-hold", () => w.asks.add("on-hold"), () => w.asks.clear()], ["busy", () => w.others.push(ITEM), () => w.others.pop()], ["busy", () => w.others.push("forgejo:acme/web#40"), () => w.others.pop()], ["paused", () => { w.paused = true; }, () => { w.paused = false; }]]) {
 		set();
 		const record = await w.look();
 		assert.deepEqual([w.queued.length, w.state()], [0, `held ${why}`], why);
@@ -338,6 +338,15 @@ test("a conflict is sent once for the commit it met, with one comment; main movi
 	w.wait(30 * MIN);
 	await w.look();
 	assert.deepEqual([w.queued.length, w.comments.length], [2, 2]);
+
+	// Issue #1470: what waits is a To do somebody holds until a day, which no reply on the item answers.
+	const onHold = followUpWorld();
+	await onHold.endRun();
+	onHold.openPr({ mergeable: "conflict" });
+	onHold.asks.add("on-hold");
+	for (let i = 0; i < 3; i++) { onHold.push(PERSON, "main"); onHold.wait(5 * MIN); await onHold.look(); }
+	assert.deepEqual([onHold.queued.length, onHold.comments.length, onHold.state()], [0, 1, "held on-hold"]);
+	assert.match(onHold.comments[0].text, /once the To do on this work is reported\.$/);
 
 	const asked = followUpWorld();
 	await asked.endRun();
@@ -1201,11 +1210,20 @@ test("GitHub, the first seconds after a push: the old head and its red checks ar
 
 test("whether a person is asked: either store, on the issue or its pull request, a record this build cannot read, and never a guess", async () => {
 	const none = { openOnItem: async () => ({ ok: true, records: [], unreadable: 0 }), find: async () => ({ ok: true, request: null }) };
-	const asked = (questions, approvals) => makeItemAsked({ questions: { ...none, ...questions }, approvals: { ...none, ...approvals } })({ kind: "forgejo", repo: "Acme/Web", number: 12, pullRequest: 40 });
+	const asked = (questions, approvals = {}) => makeItemAsked({ questions: { ...none, ...questions }, approvals: { ...none, ...approvals } })({ kind: "forgejo", repo: "Acme/Web", number: 12, pullRequest: 40 });
 	assert.equal(await asked({}, {}), false);
-	assert.equal(await asked({ openOnItem: async (s) => ({ ok: true, records: s.target.type === "pull_request" && s.target.number === 40 ? [{}] : [], unreadable: 0 }) }, {}), true);
-	assert.equal(await asked({ openOnItem: async () => ({ ok: true, records: [], unreadable: 1 }) }, {}), true);
-	assert.equal(await asked({}, { find: async (s) => ({ ok: true, request: { state: s.target.number === 12 ? "pending" : "finished" } }) }), true);
+	assert.equal(await asked({ openOnItem: async (s) => ({ ok: true, records: s.target.type === "pull_request" && s.target.number === 40 ? [{}] : [], unreadable: 0 }) }, {}), "asked");
+	assert.equal(await asked({ openOnItem: async () => ({ ok: true, records: [], unreadable: 1 }) }, {}), "asked");
+	assert.equal(await asked({}, { find: async (s) => ({ ok: true, request: { state: s.target.number === 12 ? "pending" : "finished" } }) }), "asked");
+	// Issue #1470: where all that is open is a To do, a person's report is what is waited for, whether they hold it until a day or not.
+	const todo = { options: "todo", state: "open" };
+	const held = { ...todo, hold: { kind: "ordered", until: 2, at: 1 } };
+	const onIssue = (...records) => ({ openOnItem: async (s) => ({ ok: true, records: s.target.type === "issue" ? records : [], unreadable: 0 }) });
+	for (const one of [todo, held]) {
+		assert.equal(await asked(onIssue(one)), "on-hold");
+		assert.equal(await asked(onIssue(one, { options: "free-text", state: "open" })), "asked");
+		assert.equal(await asked(onIssue(one), { find: async (s) => ({ ok: true, request: { state: s.target.number === 40 ? "pending" : "finished" } }) }), "asked");
+	}
 	assert.equal(await asked({}, { find: async () => ({ ok: true, request: { state: "finished" } }) }), false);
 	await assert.rejects(asked({ openOnItem: async () => ({ error: "ECONNRESET" }) }, {}));
 	await assert.rejects(asked({}, { find: async () => ({ refused: "state-invalid" }) }));

@@ -9,6 +9,7 @@ import { formatMicros, parseUsdMicros } from "./money.mjs";
 import { REQUEST_APPROVAL_OWN } from "./request-contract.mjs";
 import { QUESTION_PAGE_MODE, questionItemOf, questionRequestOf } from "./question-record.mjs";
 import { approvalChoicesOf } from "./approval-state.mjs";
+import { isTodo } from "./question-todo.mjs";
 import { COUNCIL_PERSON } from "./council-count.mjs";
 import { councilRoadmapOutcome, councilRoadmapRequestOf } from "./council-roadmap.mjs";
 
@@ -20,8 +21,8 @@ function itemOf(record) {
 }
 
 /**
- * A stored request as a council sees it, or null for one no council is asked about: a question without named choices, a
- * resident's question, or one whose choices could not be voted on by key. `generation` is an approval's 0.
+ * A stored request as a council sees it, or null for one no council is asked about: a question without named choices, a To do
+ * (issue #1470: only a person can do it, so there is nothing to vote on), a resident's question, or one whose choices could not be voted on by key. `generation` is an approval's 0.
  *
  *   `{ kind, id, generation, runId, item, source, gate, raiseMicros, choices: [{ key, label, effect }], ask, fields, at, images, pointersHeld,
  *      oddChoices? }`
@@ -49,7 +50,7 @@ export function councilRequestOf(kind, record) {
 		choices = [...own(raiseMicros), ...(approvalChoicesOf(record) ?? []).map((c) => ({ key: c.key, label: c.label, effect: c.effect ?? null }))];
 		ask = record.summary ?? "";
 	} else {
-		if (record.mode === QUESTION_PAGE_MODE) return null;
+		if (record.mode === QUESTION_PAGE_MODE || isTodo(record)) return null;
 		if (record.options === "approve-decline") choices = own(null);
 		else if (record.options === "choice") choices = (record.choices ?? []).map((c) => ({ key: c.key, label: c.label, effect: given.effects?.[c.key] ?? null }));
 		else return null;

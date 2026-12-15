@@ -90,9 +90,11 @@ export const jobKeyOf = (q, jobId) => queueKeyOf(q, jobId);
 /**
  * The fields of a job's own hash this project reads, as job.js `fromJSON` reads them: its kind (`name`), its data, its
  * enqueue instant, its dedup id (`deid`), its scheduler (`rjk`), its attempts (`atm`, and the older `attemptsMade`,
- * which `fromJSON` reads first), its stall count (`stc`), and its completed result (`returnvalue`).
+ * which `fromJSON` reads first), its stall count (`stc`), its completed result (`returnvalue`), and when it finished
+ * (`finishedOn`, issue #1470): moveToFinished-14.lua writes it for a job that completed or failed for good, never for one that is
+ * tried again, and reprocessJob-8.lua and moveJobsToWait-8.lua take it off a finished job that is put back in line.
  */
-export const JOB_FIELD = Object.freeze({ name: "name", data: "data", timestamp: "timestamp", dedupId: "deid", schedulerKey: "rjk", attempts: "atm", attemptsOld: "attemptsMade", stalls: "stc", result: "returnvalue" });
+export const JOB_FIELD = Object.freeze({ name: "name", data: "data", timestamp: "timestamp", dedupId: "deid", schedulerKey: "rjk", attempts: "atm", attemptsOld: "attemptsMade", stalls: "stc", result: "returnvalue", finished: "finishedOn" });
 
 /** The stored semantic key (scripts.js removeDeduplicationKey, removeDeduplicationKey-1.lua). */
 export const semanticWindowKeyOf = (queue, id) => queueKeyOf(queue, `de:${id}`);

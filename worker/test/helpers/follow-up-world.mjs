@@ -76,7 +76,7 @@ export function followUpWorld({ run = {}, kind = "forgejo", acts = undefined, pr
 		forges: { [kind]: forge },
 		authorCanWrite: async () => { guard(); return f.issue.authorWrites; },
 		readItem: async () => { guard(); return { state: f.issue.state, title: f.issue.title, body: f.issue.body, labels: f.issue.labels }; },
-		asked: async () => { if (w.asks instanceof Error) throw w.asks; return w.asks.size > 0; },
+		asked: async () => { if (w.asks instanceof Error) throw w.asks; return w.asks.has("on-hold") ? "on-hold" : w.asks.size > 0; },
 		busy: async (items, { except = null } = {}) => { if (w.others instanceof Error) throw w.others; return w.others.some((i) => items.has(i)) || [...w.queue].some(([id, j]) => id !== except && ["waiting", "active", "delayed"].includes(j.state) && j.data.target.number === 12); },
 		queuePaused: async () => w.paused,
 		jobState: async (id) => (w.queue.has(id) ? { state: w.queue.get(id).state, finishedOn: w.queue.get(id).finishedOn } : null),

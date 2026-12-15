@@ -205,6 +205,7 @@ while one waits, and why none goes once a person has it. A stopped one counts in
 | `in-flight` | the follow-up that was sent waits in line or runs |
 | `checks-pending` | a check beside the failed one still runs |
 | `asked` | a question or an approval on the issue or the pull request is not answered yet |
+| `on-hold` | a [To do](questions.md#a-to-do) on the issue or the pull request is not reported yet, held until a day or not |
 | `busy` | another job of the issue or the pull request waits or runs |
 | `paused` | dispatch is paused |
 | `unread` | something could not be read, or the forge does not show the last push yet |

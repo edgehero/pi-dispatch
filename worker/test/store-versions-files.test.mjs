@@ -17,6 +17,7 @@ import { SANDBOX_MANIFEST, SANDBOX_MANIFEST_FIELD_VERSIONS, SANDBOX_MANIFEST_VER
 import { BUNDLE_FORMATS } from "../src/secret-profiles.mjs";
 import { QUESTION_CHOICE_KEY_RE, QUESTION_CHOICE_LABEL_MAX, QUESTION_CHOICES_MAX, QUESTION_CHOICES_MIN, QUESTION_CUES, QUESTION_FILE_VERSION, QUESTION_OPTIONS } from "../src/question-contract.mjs";
 import { QUESTION_CUE_VERSIONS, QUESTION_OPTION_VERSIONS, QUESTION_RECORD_VERSION, QUESTION_SUBJECT_VERSIONS, questionRecordVersionFor } from "../src/question-record.mjs";
+import { TODO_HOLD_KINDS, TODO_OUTCOMES } from "../src/question-todo.mjs";
 import { REQUEST_TODO_STEPS_MAX } from "../src/request-contract.mjs";
 import { valueNeededVersion, valueTableProblems, versionTableProblems } from "../src/store-version.mjs";
 import { AUTHORED_NARROWING_FIELDS, disarmTrigger, makeCheckOnceSpent, makeCheckWaitSkew, readDisarmState, writeTriggers } from "../src/triggers-file.mjs";
@@ -358,8 +359,10 @@ test("closed domains: a question cue added after issue #917 needs a record versi
 	assert.deepEqual(questionCueProblems([...QUESTION_CUES, "urgent"]), ['the question cue "urgent" is newer than issue #917\'s list: an older build refuses a question record holding it, and a console\'s whole read of the store with it, so QUESTION_CUE_VERSIONS needs a version of 2 or more for it']);
 	for (const cue of QUESTION_CUES_BASELINE) assert.equal(questionRecordVersionFor({ options: "free-text", cue }), 1, cue);
 	assert.equal(questionRecordVersionFor({ options: "todo", cue: "action" }), 3);
-	// How many steps one may have: a version 3 reader takes a record with a ninth for a broken one and draws nothing of it, so more
-	// steps need a record version of their own.
+	// What a version 3 record may hold that a reader of 3 refuses when it is wider: a new kind of hold or outcome needs a 4.
+	assert.deepEqual([[...TODO_HOLD_KINDS], [...TODO_OUTCOMES]], [["ordered", "remind"], ["done", "cannot"]]);
+	// So is how many steps one may have: a version 3 reader takes a record with a ninth for a broken one and draws nothing of it, so
+	// more steps need a record version of their own.
 	assert.equal(REQUEST_TODO_STEPS_MAX, 8);
 });
 

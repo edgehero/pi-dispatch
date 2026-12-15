@@ -24,6 +24,7 @@
 
 import { OPENSHELL_BIND_LINGERING } from "./backends.mjs";
 import { EXIT_OOM_KILLED } from "./run-history.mjs";
+import { QUESTION_TODO_OPTIONS } from "./question-contract.mjs";
 
 // ── The processor's (worker/src/processor.mjs re-exports every name) ────────────────────────────────────────────────────
 
@@ -128,13 +129,31 @@ export const QUESTION_OPEN_COMMENT = "This run asked the question above and ende
 export const QUESTION_OPEN_DECISION_COMMENT = "This run asked for the decision above and ended. Reply with this repository's pi-dispatch comment phrase followed by /approve, or /decline and an optional reason, or decide from the operator console. A new run of the same flow then starts with the decision. Any other comment runs as usual.";
 export const QUESTION_OPEN_CHOICE_COMMENT = "This run asked the question above and ended. Reply with this repository's pi-dispatch comment phrase followed by /choose and one of the keys the question names, or choose from the operator console. A new run of the same flow then starts with the choice. Any other comment runs as usual.";
 /**
+ * Issue #1470: the one comment a To do posts when its record opens, in either mode. It says first that a reply here reports
+ * nothing: a forge comment never settles a To do, so a person who answers on the item as they would a question would wait for
+ * ever. Fixed and model-free as the others are: what is asked stands in the agent's own comment above.
+ */
+export const QUESTION_OPEN_TODO_COMMENT = "This run ended and left the To do above for a person. A reply here does not report it: an operator ticks its steps, says when an ordered thing arrives, and reports it as done or as something that cannot be done, in the operator console or with `pi-dispatch chat` and the address of this page. A new run then goes on with the report. Any other comment runs as usual.";
+/**
+ * Issue #1470: what stands behind the opening comment of a question whose run should have kept its conversation and could not (too
+ * large, locked, a full disk): the run its answer starts knows the question and the answer, and none of what came before.
+ */
+export const QUESTION_UNSAVED_COMMENT = "This run's conversation could not be saved, so the new run starts without it.";
+/**
+ * Issue #1470: what the item hears where the run that took its answer, or a person's report, was refused before it started. The
+ * refusal says why in its own comment; this says that nothing was lost and what to do, since the item read that an answer came.
+ */
+export const QUESTION_GIVEN_BACK_COMMENT = "The run that was to go on with this answer did not start, so the question is open again and can be answered again.";
+export const TODO_GIVEN_BACK_COMMENT = "The run that was to go on with this report did not start, so the To do is open again. An operator can send the same report again, in the operator console or with `pi-dispatch chat` and the address of this page.";
+/**
  * Issue #1238: the park comment of an approval whose request offers named choices beside Approve and Decline. Like the
  * question's, it names no key and no label (model text): the request's own summary on the forge says them.
  */
 export const APPROVAL_CHOICE_COMMENT = "Approval requested. Reply /approve, /decline followed by an optional reason, /choose and one of the keys the request names, or ask a question. A named choice continues the run with that choice and approves nothing. Only an authorized reply can continue the saved run.";
-/** The opening comment for an answer option (`free-text`, `approve-decline` or `choice`). */
-export function questionOpenComment(options) {
-	return options === "approve-decline" ? QUESTION_OPEN_DECISION_COMMENT : options === "choice" ? QUESTION_OPEN_CHOICE_COMMENT : QUESTION_OPEN_COMMENT;
+/** The opening comment for an answer option (`free-text`, `approve-decline`, `choice` or `todo`); `unsaved` for a run whose conversation could not be kept. */
+export function questionOpenComment(options, { unsaved = false } = {}) {
+	const text = options === QUESTION_TODO_OPTIONS ? QUESTION_OPEN_TODO_COMMENT : options === "approve-decline" ? QUESTION_OPEN_DECISION_COMMENT : options === "choice" ? QUESTION_OPEN_CHOICE_COMMENT : QUESTION_OPEN_COMMENT;
+	return unsaved ? `${text} ${QUESTION_UNSAVED_COMMENT}` : text;
 }
 
 /**
@@ -142,7 +161,7 @@ export function questionOpenComment(options) {
  * text, no answer text, no name: the reader may be anyone on the item.
  */
 export const QUESTION_COMMENTS = Object.freeze({
-	"question-answered": "Answer received. A new run of the flow that asked the question starts with it. This reply started no other work and spent nothing.",
+	"question-answered": "Answer received. A new run of the flow that asked the question is in line to start with it. This reply started no other work and spent nothing.",
 	"question-already-answered": "Refused: the question this reply answers was already answered, so it was not taken and nothing was started. Nothing was spent. Not run.",
 	"question-superseded": "Refused: the question this belongs to was asked again, replaced, withdrawn or closed since, so this answer was not used and nothing was started. Nothing was spent. Not run.",
 	"question-policy-changed": "Refused: the trigger that asked this question changed or is gone, so the question was withdrawn and nothing was started. Nothing was spent. Not run.",

@@ -18,7 +18,7 @@ import { join } from "node:path";
 import { scrubAnswerText } from "./console-answer.mjs";
 import { askDigestOf, questionChoiceLabel } from "./question-contract.mjs";
 import { REDACTED } from "./redact-secrets.mjs";
-import { APPROVAL_FILE, APPROVAL_FILE_MAX_BYTES, forgeRefKind, parseApprovalFile, REQUEST_CHOICE_LABEL_MAX, REQUEST_DETAIL_BODY_MAX, REQUEST_DETAIL_TITLE_MAX, REQUEST_EFFECT_MAX, REQUEST_IMAGE_CAPTION_MAX, REQUEST_LINK_LABEL_MAX, REQUEST_RECOMMENDATION_CHANGE_MAX, REQUEST_RECOMMENDATION_WHY_MAX, REQUEST_SUMMARY_MAX, REQUEST_WHY_MAX, requestForge } from "./request-contract.mjs";
+import { APPROVAL_FILE, APPROVAL_FILE_MAX_BYTES, REQUEST_CHOICE_LABEL_MAX, REQUEST_DETAIL_BODY_MAX, REQUEST_DETAIL_TITLE_MAX, REQUEST_EFFECT_MAX, REQUEST_IMAGE_CAPTION_MAX, REQUEST_LINK_LABEL_MAX, REQUEST_RECOMMENDATION_CHANGE_MAX, REQUEST_RECOMMENDATION_WHY_MAX, REQUEST_SUMMARY_MAX, REQUEST_TODO_COST_NOTE_MAX, REQUEST_TODO_FOR_MAX, REQUEST_TODO_REPORT_NAME_MAX, REQUEST_TODO_STEP_MAX, REQUEST_WHY_MAX, forgeRefKind, parseApprovalFile, requestForge } from "./request-contract.mjs";
 import { redactAsRead, withoutIdle, withoutUnseen } from "./unseen.mjs";
 
 /** The web base of each forge's own pages: GitHub's is fixed, the others are the instance the operator configured. */
@@ -87,6 +87,26 @@ export function scrubRequest(request, { redact = (text) => text, forge = null, k
 	if (kind !== "approval" && typeof request.summary === "string") {
 		const summary = clean(request.summary, REQUEST_SUMMARY_MAX);
 		if (summary.trim() !== "") out.summary = summary;
+	}
+	// Issue #1470: a To do's texts as every text, one the scrub leaves empty left out, since the record keeps no empty step; its
+	// day, its cost and what pi wants back are closed shapes the contract judged.
+	if (kind !== "approval" && request.todo !== null && typeof request.todo === "object") {
+		const t = request.todo;
+		const steps = (Array.isArray(t.steps) ? t.steps : []).map((step) => clean(step, REQUEST_TODO_STEP_MAX)).filter((step) => step.trim() !== "");
+		const person = t.for === undefined ? "" : clean(t.for, REQUEST_TODO_FOR_MAX);
+		const costNote = t.outsideCost?.note === undefined ? "" : clean(t.outsideCost.note, REQUEST_TODO_COST_NOTE_MAX).trim();
+		// A part whose name the scrub leaves empty is still one pi needs, by its plain word.
+		const report = Object.entries(t.report ?? {}).map(([part, wants]) => [part, wants === true ? true : clean(wants, REQUEST_TODO_REPORT_NAME_MAX).trim() || true]);
+		const effects = Object.entries(t.effects ?? {}).map(([outcome, effect]) => [outcome, clean(effect, REQUEST_EFFECT_MAX).trim()]).filter(([, effect]) => effect !== "");
+		const todo = {
+			...(steps.length > 0 ? { steps } : {}),
+			...(t.neededBy ? { neededBy: { date: t.neededBy.date, why: clean(t.neededBy.why, REQUEST_WHY_MAX) } } : {}),
+			...(t.outsideCost ? { outsideCost: { amount: t.outsideCost.amount, currency: t.outsideCost.currency, ...(costNote !== "" ? { note: costNote } : {}), basis: t.outsideCost.basis } } : {}),
+			...(report.length > 0 ? { report: Object.fromEntries(report) } : {}),
+			...(person.trim() !== "" ? { for: person } : {}),
+			...(effects.length > 0 ? { effects: Object.fromEntries(effects) } : {}),
+		};
+		if (Object.keys(todo).length > 0) out.todo = todo;
 	}
 	if (request.priority !== undefined) out.priority = request.priority;
 	if (Array.isArray(request.blocks)) {

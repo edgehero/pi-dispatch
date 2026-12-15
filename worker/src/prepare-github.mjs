@@ -240,8 +240,9 @@ export async function prepareGithubWorkspace(
 			// Issue #917: a continuation's question, `{ key, cue, options, text, decision?, choice?, askedRunId }`, set at pickup
 			// from the question record (never from the queue). Written as an explicit literal like `comment` above, and
 			// conditional, so every other job's event.json is byte-identical. The answer is `comment.body` above; on a choice
-			// question (issue #1165) `choice` is the one taken, `{ key, label }`, the label model text like `text`.
-			...(job.questionInput ? { question: { key: job.questionInput.key, cue: job.questionInput.cue, options: job.questionInput.options, text: job.questionInput.text, ...(job.questionInput.decision ? { decision: job.questionInput.decision } : {}), ...(job.questionInput.choice ? { choice: { key: job.questionInput.choice.key, label: job.questionInput.choice.label } } : {}), askedRunId: job.questionInput.askedRunId } } : {}),
+			// question (issue #1165) `choice` is the one taken, `{ key, label }`, the label model text like `text`. Issue #1470: a
+			// To do's `todo` is what was asked with each step's tick, and `report` what the person said came of it.
+			...(job.questionInput ? { question: { key: job.questionInput.key, cue: job.questionInput.cue, options: job.questionInput.options, text: job.questionInput.text, ...(job.questionInput.decision ? { decision: job.questionInput.decision } : {}), ...(job.questionInput.choice ? { choice: { key: job.questionInput.choice.key, label: job.questionInput.choice.label } } : {}), ...(job.questionInput.todo ? { todo: job.questionInput.todo } : {}), ...(job.questionInput.report ? { report: job.questionInput.report } : {}), askedRunId: job.questionInput.askedRunId } } : {}),
 			// Issue #1309 part 3: `{ cause, try, of, pullRequest, head, base?, checks: [{ name, conclusion, url?, summary? }] }`, the
 			// worker's own record of why this run goes back to its pull request. The second addition that is no webhook field,
 			// after `matched`.

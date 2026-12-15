@@ -1,4 +1,5 @@
 import { isFinalOutcome } from "./inbox-settle.mjs";
+import { QUESTION_TODO_CUE } from "./question-contract.mjs";
 import { enqueueForgeJob, QUEUE } from "./queue.mjs";
 import { runIdOf } from "./recovery-queue.mjs";
 import { sanitizeJobId } from "./run-history.mjs";
@@ -53,9 +54,13 @@ export const HELD_RESUME_FAILED_REPLY = "This run was waiting for an answer and 
 const codeOf = (e) => (typeof e?.code === "string" && e.code !== "" ? e.code : typeof e?.error === "string" ? e.error : "error");
 const targetNumber = (t) => (typeof t?.number === "number" ? t.number : typeof t?.number === "string" && /^[1-9][0-9]{0,15}$/.test(t.number) ? Number(t.number) : null);
 
-/** Whether a processor result is a run that PARKED: the completed branch's `reason: "awaiting-input"` (processor.mjs). */
+/**
+ * Whether a processor result is a run that PARKED on a question a reply answers: the completed branch's `reason:
+ * "awaiting-input"` (processor.mjs). Issue #1470: not one that asked for a To do, which no reply reports, so what was held for
+ * it is dropped as for a run that did not park; its own comment, posted after, says where it is reported.
+ */
 export function isParkedOutcome(result) {
-	return result !== null && typeof result === "object" && result.outcome === "completed" && result.reason === "awaiting-input";
+	return result !== null && typeof result === "object" && result.outcome === "completed" && result.reason === "awaiting-input" && result.question?.cue !== QUESTION_TODO_CUE;
 }
 
 /**

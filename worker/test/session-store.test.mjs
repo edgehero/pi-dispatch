@@ -3085,3 +3085,42 @@ test("a parked random continuation retains its billing route and exact opaque ac
 		assert.deepEqual(store.readModelSelectionBinding(reply), { refused: "model-selection-continuation-unavailable" });
 	}
 });
+
+test("issue #1470: a run parked on a To do keeps its model and its source, and no reply continues it", () => {
+	const { store, jobDir, sessionsDir, root } = fixture();
+	const key = sessionKeyFor(ghIssue);
+	const s = store.resolveSession(ghIssue, { jobDir, piVersion: PI });
+	writeFileSync(join(s.hostDir, SESSION_FILE_NAME), HEADER);
+	assert.equal(store.promoteSession(s, { piVersion: PI, parked: true, parkedSource: { runId: "asked", todo: true }, modelSelectionRef: "openai/gpt-5.4" }).promoted, true);
+	assert.equal(JSON.parse(readFileSync(join(sessionsDir, key, PARKED_FILE), "utf8")).todo, true);
+	assert.equal(store.isParked(ghIssue), false, "a phrase-free reply is refused not-parked, whoever put the label on");
+	assert.equal(store.readParkedInfo(ghIssue), null);
+	assert.equal(store.readModelSelectionBinding({ ...ghIssue, resume: true }).ref, "openai/gpt-5.4", "the report's run goes on with the model it drew");
+	const next = store.resolveSession(ghIssue, { jobDir: mkdtempSync(join(root, "job-")), piVersion: PI });
+	assert.deepEqual([next.resume, next.parkedSource], [true, { runId: "asked", at: NOW, todo: true }]);
+	// With no run to name, a plain mark would read as a question's: none is written.
+	writeFileSync(join(next.hostDir, SESSION_FILE_NAME), HEADER);
+	store.promoteSession(next, { piVersion: PI, parked: true, parkedSource: { runId: "not a run id", todo: true } });
+	assert.equal(existsSync(join(sessionsDir, key, PARKED_FILE)), false);
+});
+
+test("issue #1470: a saved conversation says until when it can be resumed, the sooner of its time to live and its age, and nothing where neither bounds it", () => {
+	const DAY = 86_400_000;
+	const keptUntil = ({ began = 0, ...bounds } = {}, body = headerAt(daysAgo(began)), parked = true) => {
+		const { store, jobDir } = fixture(bounds);
+		const s = store.resolveSession(ghIssue, { jobDir, piVersion: PI });
+		writeFileSync(join(s.hostDir, SESSION_FILE_NAME), body);
+		const got = store.promoteSession(s, { piVersion: PI, parked });
+		assert.equal(got.promoted, true);
+		return got.keptUntil;
+	};
+	assert.equal(keptUntil({ ttlDays: 14 }), NOW + 14 * DAY);
+	assert.equal(keptUntil({ ttlDays: 14, maxAgeDays: 30, began: 5 }), NOW + 14 * DAY, "25 days are left of its age");
+	assert.equal(keptUntil({ ttlDays: 14, maxAgeDays: 30, began: 25 }), NOW + 5 * DAY, "its age ends it sooner");
+	assert.equal(keptUntil({ ttlDays: 0, maxAgeDays: 30, began: 10 }), NOW + 20 * DAY);
+	assert.equal(keptUntil({ ttlDays: 0 }), undefined, "kept for ever");
+	// The next job starts without it whenever it comes, so it bounds no wait.
+	assert.equal(keptUntil({ ttlDays: 14, maxAgeDays: 30, began: 31 }), undefined);
+	assert.equal(keptUntil({ ttlDays: 14, maxAgeDays: 30 }, HEADER.includes("timestamp") ? "{}\n" : HEADER), undefined);
+	assert.equal(keptUntil({ ttlDays: 14 }, undefined, false), undefined, "a run that asked nothing has nothing to wait for");
+});

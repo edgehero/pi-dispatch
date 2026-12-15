@@ -92,7 +92,10 @@ test("the installed BullMQ's text says what the module says (a bump that moves o
 	for (const line of ["const data = JSON.parse(json.data || '{}');", "const job = new this(queue, json.name, data, opts, json.id || jobId);", "job.timestamp = parseInt(json.timestamp);", "job.repeatJobKey = json.rjk;", "job.deduplicationId = json.deid;", "job.attemptsMade = parseInt(json.attemptsMade || json.atm || '0');", "job.stalledCounter = parseInt(json.stc || '0');"]) {
 		assert.ok(job.includes(line), `job.js fromJSON: ${line}`);
 	}
-	assert.deepEqual(Object.values(JOB_FIELD).sort(), ["atm", "attemptsMade", "data", "deid", "name", "returnvalue", "rjk", "stc", "timestamp"]);
+	assert.deepEqual(Object.values(JOB_FIELD).sort(), ["atm", "attemptsMade", "data", "deid", "finishedOn", "name", "returnvalue", "rjk", "stc", "timestamp"]);
+	// Issue #1470: a job has a finish time only once it is over, and loses it when it is put back in line.
+	for (const script of ["reprocessJob-8.lua", "moveJobsToWait-8.lua"]) assert.match(bullmqFile(`commands/${script}`), /rcall\("HDEL", [^)]*"finishedOn"/, script);
+	for (const script of ["retryJob-11.lua", "moveToDelayed-12.lua"]) assert.ok(!bullmqFile(`commands/${script}`).includes("finishedOn"), `${script}: one that is tried again has none`);
 	// The keys: `${prefix}:${name}:${type}`, prefix `bull`, and every key type the module names is one getKeys lists.
 	const keys = bullmqFile("classes/queue-keys.js");
 	assert.ok(keys.includes("constructor(prefix = 'bull') {"), "queue-keys.js: the default prefix");
@@ -354,7 +357,7 @@ const OWNER_PATTERNS = Object.freeze({
 	"a cron run parser": /\^\(?(?:\?:)?(?:repeat|manual)\b/,
 	"a quoted :meta suffix": /:meta["'`]/,
 	"a quoted semantic-key prefix": /["'`]de:/,
-	"a quoted job hash field": /["'`](?:rjk|deid|atm|stc|attemptsMade|returnvalue)["'`]/,
+	"a quoted job hash field": /["'`](?:rjk|deid|atm|stc|attemptsMade|returnvalue|finishedOn)["'`]/,
 	"a queue key built from a literal type": /\b(?:toKey|queueKeyOf|queueKey|jobKeyOf)\((?:[^,()]*,\s*)?["'`]/,
 	"the delayed score's shift": /\bDELAYED_SCORE_SHIFT\s*=|[*/]\s*(?:4096|0x1000)\b/,
 	"BullMQ's three-part custom id rule": /split\(\s*["'`]:["'`]\s*\)\.length\s*[!=]==?\s*3/,
@@ -419,7 +422,7 @@ test("the one-owner scan is not vacuous: each pattern catches a spelling the sou
 		"a cron run parser": ["const m = /^(?:repeat|manual):(.+):\\d+$/.exec(jobId);", "const RE = /^repeat:([A-Za-z0-9._-]{1,200}):(0|[1-9][0-9]{0,15})$/;", "const re = new RegExp(`^(?:repeat|manual):${id}:(\\\\d+)$`);", "const RE = /^(repeat|manual):(x):(1)$/;"],
 		"a quoted :meta suffix": ['redis.scan(cursor, "MATCH", "bull:pi-jobs*:meta");', 'const name = key.slice(prefix.length, -":meta".length);'],
 		"a quoted semantic-key prefix": ['const key = q.toKey(`de:${id}`);'],
-		"a quoted job hash field": ['const FIELDS = ["name", "deid", "rjk", "atm", "attemptsMade", "stc"];', "pipe.hmget(key, 'rjk');", 'redis.hget(key, "returnvalue");'],
+		"a quoted job hash field": ['const FIELDS = ["name", "deid", "rjk", "atm", "attemptsMade", "stc"];', "pipe.hmget(key, 'rjk');", 'redis.hget(key, "returnvalue");', "redis.hget(key, 'finishedOn');"],
 		"a queue key built from a literal type": ['q.toKey("repeat")', 'queueKeyOf(q, "delayed")', "queueKey(name, 'meta')", 'jobKeyOf(q, "x")'],
 		"the delayed score's shift": ["export const DELAYED_SCORE_SHIFT = 4096;", "const due = Math.floor(n / 4096);", "const score = due * 0x1000;"],
 		"BullMQ's three-part custom id rule": ['if (id.includes(":") && id.split(":").length !== 3) return null;', "return id.split(':').length === 3;"],

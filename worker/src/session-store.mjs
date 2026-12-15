@@ -749,11 +749,40 @@ export function makeSessionStore({
 				}
 			}
 			log("session_promoted", { key: session.key, bytes: check.bytes });
-			return { promoted: true, reason: "promoted", bytes: check.bytes };
+			return { promoted: true, reason: "promoted", bytes: check.bytes, ...(parked ? conversationEnd(staged) : {}) };
 		} catch (err) {
 			log("session_store_failed", { phase: "promote", reason: err?.message });
 			return { promoted: false, reason: "promote-failed" };
 		}
+	}
+
+	/**
+	 * Issue #1470: until when a conversation saved just now can be resumed, `{ keptUntil }`, by the two clocks a later job asks:
+	 * the time to live since it was saved, and the age since it began (`conversation-too-old`), whichever comes first. `{}` where
+	 * neither bounds it, and where it is past one already or says no time, since the next job then starts without it whenever it
+	 * comes. A To do that waits for a person is held no longer than this.
+	 */
+	function conversationEnd(file) {
+		const at = now();
+		const ends = ttlDays > 0 ? [at + ttlDays * 86400000] : [];
+		if (maxAgeDays > 0) {
+			let started = Number.NaN;
+			let fd;
+			try {
+				// The header is the first line, and short; a transcript can be many megabytes.
+				fd = fs.openSync(file, "r");
+				const head = Buffer.alloc(8192);
+				const read = fs.readSync(fd, head, 0, head.length, 0);
+				started = Date.parse(JSON.parse(head.subarray(0, read).toString("utf8").split("\n", 1)[0]).timestamp);
+			} catch {
+				// no header to read: the next job starts without it
+			} finally {
+				if (fd !== undefined) fs.closeSync(fd);
+			}
+			ends.push(Number.isFinite(started) ? started + maxAgeDays * 86400000 : at);
+		}
+		const end = Math.floor(Math.min(...ends));
+		return ends.length > 0 && end > at ? { keptUntil: end } : {};
 	}
 
 	/**
@@ -874,11 +903,15 @@ export function makeSessionStore({
 
 	// Issue #625: `parked` is set by a run that ended awaiting-input, and cleared by every other promotion, so the
 	// marker always describes the transcript beside it. Caught like its siblings: the promotion already happened.
+	// Issue #1470: a run that parked on a To do is marked as one (`todo: true`): its conversation waits for a person's report,
+	// so it is bound to its model as any park's is, and no reply on the forge continues it (`isParked`).
 	function writeParkedSidecar(dir, session, parked, parkedSource = null) {
 		if (parked === true) {
 			const at = now();
 			const transcriptIdentity = readIdentity(canonicalFile(session.key));
-			const source = transcriptIdentity && typeof parkedSource?.runId === "string" && /^[A-Za-z0-9._:-]{1,200}$/.test(parkedSource.runId) ? { v: 2, runId: parkedSource.runId, at, transcriptIdentity } : null;
+			const source = transcriptIdentity && typeof parkedSource?.runId === "string" && /^[A-Za-z0-9._:-]{1,200}$/.test(parkedSource.runId) ? { v: 2, runId: parkedSource.runId, at, transcriptIdentity, ...(parkedSource.todo === true ? { todo: true } : {}) } : null;
+			// With no source to name there is nothing to say it of, and a plain mark would let a reply take the To do for a question.
+			if (source === null && parkedSource?.todo === true) return void removeSidecar(dir, PARKED_FILE, session.key);
 			writeSidecar(dir, PARKED_FILE, session.key, source ? JSON.stringify(source) : String(at));
 			return;
 		}
@@ -1432,7 +1465,7 @@ export function makeSessionStore({
 		const raw = readSidecar(key, PARKED_FILE);
 		try {
 			const value = JSON.parse(raw);
-			if ([1, 2].includes(value?.v) && /^[A-Za-z0-9._:-]{1,200}$/.test(value.runId ?? "") && Number.isSafeInteger(value.at) && value.at >= 0) return { runId: value.runId, at: value.at };
+			if ([1, 2].includes(value?.v) && /^[A-Za-z0-9._:-]{1,200}$/.test(value.runId ?? "") && Number.isSafeInteger(value.at) && value.at >= 0) return value.todo === true ? null : { runId: value.runId, at: value.at };
 		} catch {}
 		// An older timestamp still proves a park, but cannot name a source run or manufacture answer lineage.
 		return null;
@@ -1441,9 +1474,18 @@ export function makeSessionStore({
 	function readBoundParkedSource(key, transcriptIdentity) {
 		try {
 			const value = JSON.parse(readSidecar(key, PARKED_FILE));
-			if (transcriptIdentity && value?.v === 2 && value.transcriptIdentity === transcriptIdentity && /^[A-Za-z0-9._:-]{1,200}$/.test(value.runId ?? "") && Number.isSafeInteger(value.at) && value.at >= 0) return { runId: value.runId, at: value.at };
+			if (transcriptIdentity && value?.v === 2 && value.transcriptIdentity === transcriptIdentity && /^[A-Za-z0-9._:-]{1,200}$/.test(value.runId ?? "") && Number.isSafeInteger(value.at) && value.at >= 0) return { runId: value.runId, at: value.at, ...(value.todo === true ? { todo: true } : {}) };
 		} catch {}
 		return null;
+	}
+
+	/** Whether a mark says its run parked on a To do (issue #1470), which a person's report continues and a reply does not. */
+	function parkedOnTodo(raw) {
+		try {
+			return JSON.parse(raw)?.todo === true;
+		} catch {
+			return false;
+		}
 	}
 
 	function isParked(job) {
@@ -1455,7 +1497,8 @@ export function makeSessionStore({
 		} catch {
 			return false;
 		}
-		return readSidecar(key, PARKED_FILE) !== null;
+		const raw = readSidecar(key, PARKED_FILE);
+		return raw !== null && !parkedOnTodo(raw);
 	}
 
 	/**

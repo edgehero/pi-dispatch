@@ -16,6 +16,10 @@
  *     a job that already answered (the record's `answer.decisionId` is its id, found by `answeredBy` on the forge path,
  *     since the record left the open index) queues the same continuation again and ends answered, never a paid run.
  *   - `resumed`: in resume mode, the run that resumed the asking run's transcript closes its record.
+ *   - A TO DO (issue #1470) is settled by a console answer that carries a person's report (`todoReport`) and by nothing else:
+ *     no forge comment binds to one, and no run that merely goes on with the conversation closes one. Its continuation is a
+ *     job of the asking trigger in both modes, which in resume mode resumes the saved conversation. While a person holds it
+ *     until a day the sweep neither expires nor withdraws it; its item closing still ends it.
  *   - `sweep`: expiry, the item's state (merged, closed, gone) at most once per 30 minutes per question and 20 reads a
  *     tick, claimed across the fleet, and a trigger that changed. An answered record its continuation has not claimed
  *     is on the same schedule: its continuation is queued again under its own id (a no-op while that job exists; one a
@@ -30,13 +34,20 @@ import * as nodeFs from "node:fs";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { approvalActor } from "./approval-policy.mjs";
-import { QUESTION_COMMENTS } from "./comment-tables.mjs";
-import { ANSWER_TEXT_MAX_BYTES, scrubAnswerText } from "./console-answer.mjs";
+import { QUESTION_COMMENTS, QUESTION_GIVEN_BACK_COMMENT, TODO_GIVEN_BACK_COMMENT } from "./comment-tables.mjs";
+import { ANSWER_TEXT_MAX_BYTES, consoleAnswerBy, scrubAnswerText } from "./console-answer.mjs";
 import { forgeDeliveryJobId } from "./job-id.mjs";
 import { askDigestOf, parseQuestionFile, QUESTION_DEFAULT_CUE, QUESTION_DEFAULT_KEY, QUESTION_DEFAULT_OPTIONS, QUESTION_FILE, QUESTION_FILE_MAX_BYTES, questionChoiceLabel } from "./question-contract.mjs";
-import { QUESTION_CHECKS_PER_TICK, QUESTION_PAGE_MODE, questionId, questionItemOf } from "./question-record.mjs";
+import { followUpPolicyOf } from "./follow-up.mjs";
+import { ITEM_CLOSED_REASON } from "./item-closed.mjs";
+import { laneFlowOf } from "./new-task-job.mjs";
+import { isNoLimit } from "./no-limit.mjs";
+import { askStands, QUESTION_CHECKS_PER_TICK, QUESTION_PAGE_MODE, questionAskerOf, questionId, questionItemOf } from "./question-record.mjs";
+import { isTodo, normalizeTodoReport, todoDayOf, todoRecordHeld, todoReportText } from "./question-todo.mjs";
+import { RECORD_REASON_RE } from "./record-reason.mjs";
 import { scrubModelText, scrubRequest } from "./request-fields.mjs";
-import { matchedEventType } from "./trigger-identity.mjs";
+import { DRIVE_RUN_FIELDS, driveRunFields } from "./roadmap-drive-start.mjs";
+import { isForgeTriggerOf, matchedEventType } from "./trigger-identity.mjs";
 import { isFreshAskRun } from "./triggers.mjs";
 
 const hash = (value) => createHash("sha256").update(value).digest("hex");
@@ -58,26 +69,56 @@ export function questionConfigDigest({ type, kind, flow, mode }) {
 	return hash(JSON.stringify([type ?? null, kind ?? null, flow ?? null, mode ?? null]));
 }
 
+/** How a live trigger entry asks: `fresh` or `resume`, or null when it arms no question at all. */
+const entryAskMode = (entry) => (entry?.run?.awaitInput === true ? (isFreshAskRun(entry.run) ? "fresh" : "resume") : null);
+
 /** The digest of a live trigger entry, or null when it arms no question at all. */
 export function entryQuestionDigest(entry) {
-	const run = entry?.run;
-	if (!run || run.awaitInput !== true) return null;
-	return questionConfigDigest({ type: entry.on?.type, kind: run.kind, flow: run.flow, mode: isFreshAskRun(run) ? "fresh" : "resume" });
+	const mode = entryAskMode(entry);
+	return mode === null ? null : questionConfigDigest({ type: entry.on?.type, kind: entry.run.kind, flow: entry.run.flow, mode });
 }
 
 /**
- * The live-file policy check (`makeCheckApprovalPolicy`'s shape): `{ ok }` when entry `triggerIndex` of the live file is
- * still the asker the record was written under, `{ refused: "question-policy-changed" }` when it is not, `{ newer: true }`
+ * The trigger that asked `record`'s question, in the file as it is now: `{ entry, index }`, or null where it changed or is gone.
+ * By what makes it that trigger and not by its place, as every check that goes back to the file for a job it holds
+ * (`trigger-identity.mjs`): a rule added above it, or a file put in another order, moves it and changes nothing of it. The entry at
+ * its own place first; then the one other entry that is it (two that cannot be told apart are no answer).
+ *
+ * ITS PLACE ALONE ONLY FOR A RECORD THAT DOES NOT SAY WHO ASKED (no `asker`: an earlier release's), by the digest, the rule it
+ * was asked under. For any other that would hand the question to whatever stands there now: with the asking rule gone, its
+ * neighbour with the same skill took the answer, under its own cap, secrets and leave to merge. So a rule whose label or phrase
+ * was taken off where it stands asks no more, and its questions are withdrawn.
+ */
+export function askerEntryOf(record, entries) {
+	const asker = questionAskerOf(record);
+	const job = record?.continueJob;
+	const matched = asker?.matched ?? job?.trigger?.matched;
+	const at = Number.isSafeInteger(record?.triggerIndex) ? record.triggerIndex : null;
+	if (matched !== null && typeof matched === "object" && record.target) {
+		const asked = { kind: record.kind, flow: asker?.flow ?? laneFlowOf(job), target: record.target, trigger: { matched } };
+		// The trigger's own way of asking, which a question whose conversation could not be saved no longer shows in its mode.
+		const mode = job ? askModeOf(job) : record.mode;
+		const is = (entry) => entryAskMode(entry) === mode && isForgeTriggerOf(entries, entry, asked);
+		if (at !== null && is(entries[at])) return { entry: entries[at], index: at };
+		const others = entries.flatMap((entry, index) => (is(entry) ? [{ entry, index }] : []));
+		if (others.length === 1) return others[0];
+	}
+	if (asker !== null) return null;
+	const digest = at === null ? null : entryQuestionDigest(entries[at]);
+	return digest !== null && digest === record.configDigest ? { entry: entries[at], index: at } : null;
+}
+
+/**
+ * The live-file policy check (`makeCheckApprovalPolicy`'s shape): `{ ok, entry, index }` when the live file still holds the
+ * trigger that asked `record` (`askerEntryOf`), `{ refused: "question-policy-changed" }` when it does not, `{ newer: true }`
  * for a file a newer pi-dispatch wrote (passed through: neither changed nor kept), `{ unavailable: true }` when the file
  * cannot be read.
  */
 export function makeCheckQuestionPolicy({ triggersPath, parseTriggers, fs = nodeFs }) {
-	return ({ triggerIndex, configDigest } = {}) => {
+	return (record = {}) => {
 		try {
-			const entries = parseTriggers(fs.readFileSync(triggersPath, "utf8"), triggersPath);
-			const entry = Number.isSafeInteger(triggerIndex) ? entries[triggerIndex] : undefined;
-			const digest = entryQuestionDigest(entry);
-			return digest !== null && digest === configDigest ? { ok: true } : { refused: "question-policy-changed" };
+			const found = askerEntryOf(record, parseTriggers(fs.readFileSync(triggersPath, "utf8"), triggersPath));
+			return found !== null ? { ok: true, ...found } : { refused: "question-policy-changed" };
 		} catch (error) {
 			if (error?.newer === true) return { newer: true };
 			return { unavailable: true };
@@ -111,27 +152,63 @@ export function makeCheckResidentQuestionPolicy({ entries, workerName }) {
 	};
 }
 
-/** The continuation's delivery id: the record and its generation, so BullMQ makes the job once whoever enqueues it. */
-export function questionContinuationDeliveryId(id, generation) {
-	return `question-${String(id).slice(0, 12)}-${generation}`;
+/**
+ * The continuation's delivery id: the record and its generation, so BullMQ makes the job once whoever enqueues it. `sends`
+ * (issue #1470) counts the answers whose run did not start: the queue keeps a refused run's job, so the next answer's is another.
+ */
+export function questionContinuationDeliveryId(id, generation, sends = undefined) {
+	return `question-${String(id).slice(0, 12)}-${generation}${sends === undefined ? "" : `-${sends}`}`;
 }
 
 /** The continuation's queue id, which the record keeps beside the answer and the continuation claims with. */
 export function questionContinuationJobId(record) {
-	return forgeDeliveryJobId(record.kind, questionContinuationDeliveryId(record.id, record.generation));
+	return forgeDeliveryJobId(record.kind, questionContinuationDeliveryId(record.id, record.generation, record.sends));
+}
+
+/** What a person chose for this one task (`NEW_TASK_OPTIONS`), and the fields of a job each choice is. */
+const OWN_OPTION_FIELDS = Object.freeze({ flow: ["flow"], model: ["provider", "model", "models", "fallbackModels", "modelSelection"], maxTurns: ["maxTurns"], image: ["image"] });
+
+/**
+ * `job` with its trigger's run fields as `entry`, the trigger in the file now, has them (issue #1470): the model, the cap, the
+ * turns, the image, the secrets and the rest, whatever they were when the run asked. A question can wait for weeks, and an operator
+ * who lowered a cap or changed a model meanwhile changed it for the run that goes on too. What is not the trigger's stays the
+ * job's: the flow of a comment that named one, what a person chose for this one task, and that a follow-up may not land its change
+ * and has the cap of follow-ups.
+ *
+ * A LIMIT THE TRIGGER LIFTED ("none", issue #1456) HOLDS for the run that goes on, as it does for any run a person starts: somebody
+ * answered or reported. `turnLimitOf` then keeps the word, since a continuation is on none of its lists but one: a follow-up's,
+ * which keeps a number in both limits as `followUpJobFields` gave it, its own cap where the trigger names none for one now.
+ */
+export function withTriggerNow(job, entry) {
+	const { mayMerge, mayMergePolicy, ...run } = driveRunFields(entry.run, entry.on);
+	const own = Array.isArray(job.newTask?.options) ? job.newTask.options : [];
+	const kept = new Set(["flow", ...own.flatMap((name) => OWN_OPTION_FIELDS[name] ?? [])]);
+	const out = { ...job };
+	for (const key of [...DRIVE_RUN_FIELDS, "mayMerge", "mayMergePolicy"]) if (!kept.has(key)) delete out[key];
+	for (const [key, value] of Object.entries(run)) if (!kept.has(key)) out[key] = value;
+	if (mayMerge === true && own.length === 0 && job.followUp === undefined) Object.assign(out, { mayMerge, mayMergePolicy });
+	if (job.followUp !== undefined) {
+		const cap = followUpPolicyOf(entry)?.cap ?? (isNoLimit(out.maxCostUsd) ? job.maxCostUsd : undefined);
+		if (cap !== undefined) out.maxCostUsd = cap;
+		for (const key of ["maxTurns", "maxCostUsd"]) if (isNoLimit(out[key])) delete out[key];
+	}
+	return out;
 }
 
 /**
- * The continuation's job data, from the asking job's (`continueJob`): the fields a queue builder or a pickup owns are
- * taken out (its id, a cap the pickup derives, any earlier answer or decision, a date it was held to), the earlier
- * comment too, since the answer takes its place at pickup, and the record and generation it continues are named.
+ * The continuation's job data, from the asking job's (`continueJob`) under its trigger as it is now (`found`, `askerEntryOf`'s
+ * answer): the fields a queue builder or a pickup owns are taken out (its id, a cap the pickup derives, any earlier answer or
+ * decision, a date it was held to, that an agent started the one that asked), the earlier comment too, since the answer takes its place at pickup, and the record and
+ * generation it continues are named.
  */
-export function continuationFields(record) {
-	const base = { ...(record.continueJob ?? {}) };
-	for (const field of ["id", "maxCostMicros", "questionAnswer", "questionContinuation", "dataVersion", "approvalDecision", "approvalRequestId", "replyReceivedAt", "parkedReply", "console", "deferredStart", "deferredStartWake"]) delete base[field];
+export function continuationFields(record, found = null) {
+	let base = { ...(record.continueJob ?? {}) };
+	for (const field of ["id", "maxCostMicros", "questionAnswer", "questionContinuation", "todoReport", "dataVersion", "approvalDecision", "approvalRequestId", "replyReceivedAt", "parkedReply", "console", "deferredStart", "deferredStartWake", "agentStart"]) delete base[field];
+	if (found !== null) base = withTriggerNow(base, found.entry);
 	const trigger = { ...(base.trigger ?? {}) };
 	delete trigger.comment;
-	return { ...base, kind: record.kind, trigger: { ...trigger, deliveryId: questionContinuationDeliveryId(record.id, record.generation) }, questionContinuation: { id: record.id, generation: record.generation } };
+	if (found !== null && trigger.matched) trigger.matched = { ...trigger.matched, index: found.index };
+	return { ...base, kind: record.kind, trigger: { ...trigger, deliveryId: questionContinuationDeliveryId(record.id, record.generation, record.sends) }, questionContinuation: { id: record.id, generation: record.generation } };
 }
 
 /** The choice a record's answer names, `{ key, label }`, or null (issue #1165): a key its choices list, never another. */
@@ -146,11 +223,28 @@ const listedChoice = (record, key) => record?.options === "choice" && typeof key
 
 /**
  * The `question` block of a continuation's event.json: the closed words, the private question, the decision, and on a
- * choice question the choice taken with its label (issue #1165).
+ * choice question the choice taken with its label (issue #1165). Issue #1470: on a To do what was asked, each step with
+ * whether a person ticked it, the day an ordered thing was due, and the report. Never who ticked or reported: the comment on
+ * the item says who reported, and a name is of no use to pi.
  */
 export function questionEventBlock(record) {
 	const chosen = chosenOf(record);
-	return { key: record.key, cue: record.cue, options: record.options, text: record.text ?? "", ...(record.answer?.decision ? { decision: record.answer.decision } : {}), ...(chosen ? { choice: chosen } : {}), askedRunId: record.askedRunId };
+	return { key: record.key, cue: record.cue, options: record.options, text: record.text ?? "", ...(record.answer?.decision ? { decision: record.answer.decision } : {}), ...(chosen ? { choice: chosen } : {}), ...(isTodo(record) ? todoEventFields(record) : {}), askedRunId: record.askedRunId };
+}
+
+/** What a To do's continuation reads of it (issue #1470): `{ todo, report? }`. */
+function todoEventFields(record) {
+	const { steps = [], ...asked } = record.todo ?? {};
+	const ticked = new Set((record.ticks ?? []).map((tick) => tick.step));
+	const hold = record.hold?.kind === "ordered" ? { ordered: { until: todoDayOf(record.hold.until), ...(record.hold.note ? { note: record.hold.note } : {}) } } : {};
+	const report = record.answer?.report ? { report: { ...record.answer.report, ...(record.answer.text ? { note: record.answer.text } : {}) } } : {};
+	return { todo: { ...(steps.length > 0 ? { steps: steps.map((text, i) => ({ text, done: ticked.has(i + 1) })) } : {}), ...asked, ...hold }, ...report };
+}
+
+/** The words a continuation reads as the comment that answered its question: the answer's, or a To do's report in words (issue #1470). */
+function answerWords(record) {
+	if (!record.answer?.report) return record.answer?.text ?? "";
+	return todoReportText({ ...record.answer.report, ...(record.answer.text ? { note: record.answer.text } : {}) }, { steps: record.todo?.steps, ticks: record.ticks });
 }
 
 /**
@@ -225,7 +319,7 @@ export function readQuestionHandoff({ dir, digest, redact = (text) => text, forg
 /** The live-file policy check's answer for one record: a throw or no answer is `{ unavailable: true }`, retried. */
 async function policyOf(checkPolicy, record) {
 	try {
-		return (await checkPolicy({ triggerIndex: record.triggerIndex, configDigest: record.configDigest })) ?? { unavailable: true };
+		return (await checkPolicy(record)) ?? { unavailable: true };
 	} catch {
 		return { unavailable: true };
 	}
@@ -238,15 +332,25 @@ async function policyOf(checkPolicy, record) {
  * holds only those three reads, so a write there is a TypeError and never a change. One of:
  *
  *   - `{ pass: true }`: the job answers nothing and runs as it would have;
- *   - `{ bind: record, answer: { jobId, text, decision, actor } }`: the job answers `record`, the first answer by
- *     compare-and-set, which then queues the continuation;
- *   - `{ rebind: record }`: a retry of the job that already answered `record`;
- *   - `{ withdraw: record, refused: "question-policy-changed" }`: a continuation whose asker the live file changed, which
- *     withdraws the record and is refused;
- *   - `{ claim: record, generation }`: a continuation that claims its record and then meets every later gate;
+ *   - `{ bind: record, answer: { jobId, text, decision, actor }, found }`: the job answers `record`, the first answer by
+ *     compare-and-set, which then queues the continuation under the trigger as it is now (`found`, `askerEntryOf`'s);
+ *   - `{ rebind: record, found }`: a retry of the job that already answered `record`;
+ *   - `{ withdraw: record, refused: "question-policy-changed" }`: an answer to a question whose asker the live file changed, or
+ *     a continuation of one, which withdraws the record and is refused;
+ *   - `{ claim: record, generation, jobId }`: a continuation that claims its record and then meets every later gate;
  *   - `{ refused, record? }`, `{ newer: true }` or `{ error }`, as `before` answers them.
+ *
+ * THE TRIGGER BEFORE THE ANSWER (issue #1470): an answer to a question its trigger no longer asks binds nothing. It was bound
+ * first and its run then refused, so the item read that the answer was received and a new run starts, and then that it was not.
  */
 export async function decideQuestionPickup(job, { queuedAt = null, store, checkPolicy, now = () => Date.now(), log = () => {} } = {}) {
+	/** `then(found)` under the trigger that asked `record` as the file has it now, or what its policy leads to instead. */
+	const underPolicy = async (record, then) => {
+		const policy = await policyOf(checkPolicy, record);
+		if (policy.newer) return { newer: true };
+		if (policy.unavailable) return { error: "question-policy-unavailable" };
+		return policy.ok ? then(policy.entry ? { entry: policy.entry, index: policy.index } : null) : { withdraw: record, refused: "question-policy-changed" };
+	};
 	if (job?.questionContinuation !== undefined) {
 		const { id, generation } = job.questionContinuation ?? {};
 		const got = await store.read(id);
@@ -254,17 +358,15 @@ export async function decideQuestionPickup(job, { queuedAt = null, store, checkP
 		if (got.newer) return { newer: true };
 		if (!got.ok || !got.record) return { refused: "question-state-unavailable" };
 		const record = got.record;
-		const mine = typeof job.id === "string" && record.answer?.continuation === job.id;
+		// The run the answer started, under its own id or, for one a crash cut short, under its recovery's, which names it.
+		const runId = typeof job.recoveryOf === "string" && job.recoveryOf !== "" ? job.recoveryOf : job.id;
+		const mine = typeof runId === "string" && record.answer?.continuation === runId;
 		if (record.generation !== generation || !mine) return { refused: "question-superseded", record };
 		if (record.state === "withdrawn" && record.closed?.cause === "policy") return { refused: "question-policy-changed", record };
 		if (record.state !== "answered" && record.state !== "claimed") return { refused: "question-superseded", record };
 		// The live trigger, again, before anything is spent: the answer cannot keep a question whose asker the operator
 		// changed or removed. A changed policy withdraws the record (its one comment), an unreadable file retries.
-		const policy = await policyOf(checkPolicy, record);
-		if (policy.newer) return { newer: true };
-		if (policy.unavailable) return { error: "question-policy-unavailable" };
-		if (!policy.ok) return { withdraw: record, refused: "question-policy-changed" };
-		return { claim: record, generation };
+		return underPolicy(record, () => ({ claim: record, generation, jobId: runId }));
 	}
 	if (job?.questionAnswer !== undefined) {
 		const { id, generation } = job.questionAnswer ?? {};
@@ -273,9 +375,16 @@ export async function decideQuestionPickup(job, { queuedAt = null, store, checkP
 		if (got.newer) return { newer: true };
 		if (!got.ok || !got.record) return { refused: "question-state-unavailable" };
 		const record = got.record;
-		if ((record.state === "answered" || record.state === "claimed") && typeof job.id === "string" && record.answer?.decisionId === job.id) return { rebind: record };
+		if ((record.state === "answered" || record.state === "claimed") && typeof job.id === "string" && record.answer?.decisionId === job.id) return record.state === "claimed" ? { rebind: record, found: null } : underPolicy(record, (found) => ({ rebind: record, found }));
 		if (record.state === "answered" || record.state === "claimed") return { refused: "question-already-answered", record };
-		if (record.state !== "open" || record.generation !== generation || record.mode !== "fresh") return { refused: "question-superseded", record };
+		// Issue #1470: the ask this answer was given to, or one since that asks exactly the same.
+		// Issue #1470: a To do is answered on its record in either mode, by a report alone, and a report answers nothing else.
+		if (record.state !== "open" || !askStands(record, generation) || (record.mode !== "fresh" && !isTodo(record)) || isTodo(record) !== (job.todoReport !== undefined)) return { refused: "question-superseded", record };
+		if (isTodo(record)) {
+			const [actor, by, report] = [approvalActor(job), consoleAnswerBy(job.console), normalizeTodoReport(job.todoReport)];
+			if (actor?.kind !== "operator" || by === null || report === null) return { refused: "question-state-unavailable", record };
+			return underPolicy(record, (found) => ({ bind: record, answer: { jobId: job.id, report, by, actor }, found }));
+		}
 		const reply = readReply(job.trigger?.comment?.body);
 		const decision = record.options === "approve-decline" ? reply.decision : null;
 		if (record.options === "approve-decline" && decision === null) return { refused: "question-superseded", record };
@@ -284,14 +393,15 @@ export async function decideQuestionPickup(job, { queuedAt = null, store, checkP
 		if (record.options === "choice" && !listedChoice(record, choice)) return { refused: "question-superseded", record };
 		const actor = approvalActor(job);
 		if (!actor || reply.text.trim() === "" || Buffer.byteLength(scrubAnswerText(reply.text)) > ANSWER_TEXT_MAX_BYTES) return { refused: "question-state-unavailable", record };
-		return { bind: record, answer: { jobId: job.id, text: reply.text, decision, choice, actor } };
+		return underPolicy(record, (found) => ({ bind: record, answer: { jobId: job.id, text: reply.text, decision, choice, actor }, found }));
 	}
 	if (!isAnswerCandidate(job)) return { pass: true };
 	if (typeof job.id === "string") {
 		const mine = await store.answeredBy(job.id);
 		if (mine.error) return { error: mine.error };
 		if (mine.refused === "question-newer") return { newer: true };
-		if (mine.ok && mine.record && (mine.record.state === "answered" || mine.record.state === "claimed")) return { rebind: mine.record };
+		if (mine.ok && mine.record && mine.record.state === "claimed") return { rebind: mine.record, found: null };
+		if (mine.ok && mine.record?.state === "answered") return underPolicy(mine.record, (found) => ({ rebind: mine.record, found }));
 		// Issue #1436: the question it answered has ended since (a cancel of this very job, a withdraw): it answers nothing now,
 		// and must not run as the ordinary comment it no longer is.
 		if (mine.ok && mine.record) return { refused: "question-superseded", record: mine.record };
@@ -302,7 +412,8 @@ export async function decideQuestionPickup(job, { queuedAt = null, store, checkP
 	const before = Number.isSafeInteger(queuedAt) ? queuedAt : now();
 	// Bound by when the question last OPENED, never its latest ask: a reply written while it was open still answers it
 	// after a re-ask (a push that runs the review again) lands before the reply's pickup.
-	const candidates = open.records.filter((record) => record.mode === "fresh" && (Number.isSafeInteger(record.openedAt) ? record.openedAt : record.askedAt) < before);
+	// Issue #1470: never a To do. Whatever is written on the item, its comment runs as the ordinary request it is.
+	const candidates = open.records.filter((record) => record.mode === "fresh" && !isTodo(record) && (Number.isSafeInteger(record.openedAt) ? record.openedAt : record.askedAt) < before);
 	if (candidates.length === 0) return { pass: true };
 	const reply = readReply(job.trigger.comment.body, { phrase: job.trigger?.matched?.phrase });
 	const actor = approvalActor(job);
@@ -321,14 +432,15 @@ export async function decideQuestionPickup(job, { queuedAt = null, store, checkP
 			log("question_answer_skipped", { reason: "too-long" });
 			return { pass: true };
 		}
-		return { bind: record, answer: { jobId: job.id, text: reply.text, decision: record.options === "approve-decline" ? reply.decision : null, choice: record.options === "choice" ? reply.choice : null, actor } };
+		return underPolicy(record, (found) => ({ bind: record, answer: { jobId: job.id, text: reply.text, decision: record.options === "approve-decline" ? reply.decision : null, choice: record.options === "choice" ? reply.choice : null, actor }, found }));
 	}
 	return { pass: true };
 }
 
 /**
- * `store` is makeQuestionStore's; `checkPolicy` is makeCheckQuestionPolicy's; `enqueueContinuation(record)` queues
- * `continuationFields(record)` on the record's queue and returns `{ jobId }` (or throws: infrastructure); `readItem(record)`
+ * `store` is makeQuestionStore's; `checkPolicy` is makeCheckQuestionPolicy's; `enqueueContinuation(record, fields)` queues
+ * `fields` (`continuationFields`) on the record's queue (or throws: infrastructure), and answers `{ busy: true }`, with nothing
+ * queued, where a To do's run has to wait for another job that holds its item's window; `readItem(record)`
  * answers the item as the forge has it now (`{ state }`) or throws with the forge's `status`; `comment(job, text)` posts a
  * fixed sentence on the record's item and never throws.
  */
@@ -337,9 +449,9 @@ export function makeQuestionRuntime({ store, checkPolicy, checkResidentPolicy = 
 	const itemJob = (record) => ({ kind: record.kind, repo: record.repo, target: { ...record.target }, ...(record.projectId !== undefined ? { projectId: record.projectId } : {}), ...(record.azure !== undefined ? { azure: record.azure } : {}) });
 
 	/** Bind an answer to one open fresh record. `{ answered }`, `{ refused }`, `{ newer }` or `{ error }`. */
-	const bind = async (record, { jobId, text, decision, choice = null, actor }) => {
+	const bind = async (record, { jobId, text, decision, choice = null, report = null, by = null, actor }, found) => {
 		const continuation = questionContinuationJobId(record);
-		const answered = await store.answer({ id: record.id, generation: record.generation, decisionId: jobId, actor, decision, choice, text, continuation });
+		const answered = await store.answer({ id: record.id, generation: record.generation, decisionId: jobId, actor, continuation, ...(report !== null ? { report, by } : { decision, choice, text }) });
 		if (answered.error) return { error: answered.error };
 		if (!answered.ok) {
 			if (answered.refused === "question-newer") return { newer: true };
@@ -348,10 +460,17 @@ export function makeQuestionRuntime({ store, checkPolicy, checkResidentPolicy = 
 			if (["question-stale", "question-closed", "question-choice-invalid"].includes(answered.refused)) return { refused: "question-superseded", record };
 			return { refused: "question-state-unavailable", record };
 		}
-		// Queued under the record's own id, which BullMQ keeps once. A throw here is infrastructure: the queue retries this
-		// job, and its retry finds its own answer (`rebind`) and queues the same id again.
-		await enqueueContinuation(answered.record);
-		return { answered: { record: answered.record, continuation } };
+		return goOn(answered.record, found);
+	};
+
+	/**
+	 * Queue the run of an answered `record` under its own id, which BullMQ keeps once. A throw here is infrastructure: the queue
+	 * retries this job, and its retry finds its own answer (`rebind`) and queues the same id again. `busy` where the run has to
+	 * wait for another of its item (a To do's takes the item's window, `enqueueContinuation`): this job waits and asks again.
+	 */
+	const goOn = async (record, found, over = {}) => {
+		const queued = await enqueueContinuation(record, continuationFields(record, found));
+		return queued?.busy === true ? { busy: true } : { answered: { record, continuation: record.answer.continuation, ...over } };
 	};
 
 	/**
@@ -359,60 +478,115 @@ export function makeQuestionRuntime({ store, checkPolicy, checkResidentPolicy = 
 	 * under the same id (BullMQ keeps one); claimed, the continuation already took it, so nothing is queued. Either way
 	 * the job ends answered, as its first attempt meant to.
 	 */
-	const rebind = async (record) => {
-		if (record.state === "answered") await enqueueContinuation(record);
-		return { answered: { record, continuation: questionContinuationJobId(record), retried: true } };
+	const rebind = async (record, found) => (record.state === "answered" ? goOn(record, found, { retried: true }) : { answered: { record, continuation: record.answer.continuation, retried: true } });
+
+	/** The give-back's one step, for the pickup, the final failure and the sweep (`settled`): `giveBack` says what it answers, with `why` where it kept the answer. */
+	const putBack = async (args) => {
+		const given = await store.giveBack(args);
+		if (given.error) return { error: given.error };
+		if (!given.ok) return { kept: true, why: given.refused };
+		const reason = given.record.returned.reason;
+		if (given.already !== true) log("question_given_back", { reason });
+		const closed = reason === ITEM_CLOSED_REASON ? await store.close({ id: args.id, cause: "closed" }) : null;
+		return { ok: true, record: closed?.record ?? given.record, say: closed?.ok === true || given.already === true ? null : isTodo(given.record) ? TODO_GIVEN_BACK_COMMENT : QUESTION_GIVEN_BACK_COMMENT };
 	};
 
 	return {
 		store,
 		/**
 		 * At pickup. `{ pass: true }` for a job that answers nothing (it runs as it would have), `{ answered }`, `{ continuation }`,
-		 * `{ refused, record? }`, `{ newer: true }` or `{ error }`. `queuedAt` is when the job was queued, the bound on which
+		 * `{ refused, record?, kept? }`, `{ busy: true }`, `{ newer: true }` or `{ error }`. `queuedAt` is when the job was queued, the bound on which
 		 * questions a forge comment can answer: one asked after it was written was not what it answered.
 		 */
 		async before(job, { queuedAt = null } = {}) {
 			// The reads and the answer are `decideQuestionPickup`'s (issue #1140), shared with the trigger edit preview; the
 			// writes they lead to are made here, and only here.
 			const decided = await decideQuestionPickup(job, { queuedAt, store, checkPolicy, now, log });
-			if (decided.bind) return bind(decided.bind, decided.answer);
-			if (decided.rebind) return rebind(decided.rebind);
+			if (decided.bind) return bind(decided.bind, decided.answer, decided.found);
+			if (decided.rebind) return rebind(decided.rebind, decided.found);
 			if (decided.withdraw) {
-				const withdrawn = await store.withdraw({ id: decided.withdraw.id, cause: "policy" });
+				const withdrawn = await store.withdraw({ id: decided.withdraw.id, cause: "policy", generation: decided.withdraw.generation });
 				if (withdrawn.error) return { error: withdrawn.error };
-				return { refused: "question-policy-changed", record: withdrawn.record ?? decided.withdraw };
+				// Issue #1470: a To do somebody holds stays (`question-held`), and so does a question asked again since: refused, not ended.
+				return { refused: "question-policy-changed", record: withdrawn.record ?? decided.withdraw, ...(withdrawn.ok ? {} : { kept: true }) };
 			}
 			if (decided.claim) {
 				const record = decided.claim;
-				const claimed = await store.claim({ id: record.id, generation: decided.generation, jobId: job.id });
+				const claimed = await store.claim({ id: record.id, generation: decided.generation, jobId: decided.jobId });
 				if (claimed.error) return { error: claimed.error };
 				if (!claimed.ok) return claimed.refused === "question-newer" ? { newer: true } : { refused: "question-superseded", record };
-				return { continuation: { record: claimed.record, question: questionEventBlock(claimed.record), commentBody: claimed.record.answer?.text ?? "" } };
+				return { continuation: { record: claimed.record, jobId: decided.jobId, question: questionEventBlock(claimed.record), commentBody: answerWords(claimed.record) } };
 			}
 			return decided;
+		},
+
+		/**
+		 * Issue #1470: the container of the continuation `jobId` starts now, the last thing before it: `{ ok: true, at }` once the
+		 * record says so, `at` when, where this attempt wrote it (an earlier one's start is not this one's to take back), else null;
+		 * `{ ok: false }` where it could not be written or the record is no longer this run's, and then nothing starts.
+		 */
+		async started({ record, jobId }) {
+			const told = await store.claim({ id: record.id, generation: record.generation, jobId, started: true });
+			return told.ok === true ? { ok: true, at: told.wrote === true ? told.record.answer.startedAt : null } : { ok: false };
+		},
+
+		/**
+		 * No container came of the start this attempt wrote at `at` (`started`): the runtime refused it, or could not be reached. The
+		 * record says so again, so that a run that never starts gives the answer back. One that could not be told is in the log,
+		 * and keeps the answer, the side on which nothing is asked twice of a run that may have gone on.
+		 */
+		async notStarted({ record, jobId, at }) {
+			const told = await store.claim({ id: record.id, generation: record.generation, jobId, unstarted: at });
+			if (told.ok !== true) log("question_start_kept", { jobId });
+		},
+
+		/**
+		 * Issue #1470: the queue job `jobId` of a continuation, whose data is `data`, ended for `reason`: where no container of it
+		 * started, the question is open again as it was (`store.giveBack`): `{ ok, record, say }`, `say` what its item hears, null where
+		 * it was given back before and where the item itself had ended, which ends the question too; `{ kept: true }` where a container did run or another move came
+		 * first; or `{ error }`. Never a guess: the record knows whether a container started.
+		 */
+		async giveBack(data, jobId, reason) {
+			const token = typeof reason === "string" && RECORD_REASON_RE.test(reason) ? reason : "runner-policy";
+			return putBack({ id: data.questionContinuation?.id, jobId: typeof data.recoveryOf === "string" && data.recoveryOf !== "" ? data.recoveryOf : jobId, reason: token });
+		},
+
+		/** Issue #1470: the queue job `jobId` of a continuation failed for good: an answer none of its attempts used is given back, and its item hears it. */
+		async failed(data, jobId) {
+			const given = await this.giveBack(data, jobId, "container-never-started");
+			if (given.error) log("question_give_back_failed", { jobId });
+			if (given.ok && given.say !== null) await comment(itemJob(given.record), given.say);
 		},
 
 		/**
 		 * A completed run's ask and withdrawals. `handoff` is `readQuestionHandoff`'s answer (or null), `parked` whether the run
 		 * ended on the tool, `verified` whether its exit line was signed. Returns `{ question, opened, superseded, withdrawn,
 		 * failed }`: `question` the run record's field, `opened` the record when it opened (the caller posts the opening
-		 * comment), `failed` a reason when an ask could not be saved.
+		 * comment), `failed` a reason when an ask could not be saved. `saved` false (issue #1470): the conversation of a resume-mode
+		 * run could not be kept, so its question is asked as one without a conversation, whose answer starts the trigger's next run
+		 * with the question and the answer as its input, and the record says so (`asker.unsaved`). `sessionUntil` is when a kept one
+		 * goes (the session store's), which a To do's hold may not pass.
 		 */
-		async afterRun({ job, rawJob = job, runId, startedAt, handoff = null, parked = false, verified = false, sessionKey = null, queue = null } = {}) {
+		async afterRun({ job, rawJob = job, runId, startedAt, handoff = null, parked = false, verified = false, sessionKey = null, saved = true, sessionUntil = null, queue = null } = {}) {
 			const out = { question: null, opened: null, superseded: [], withdrawn: [], failed: null };
-			const mode = askModeOf(job);
+			const asks = askModeOf(job);
+			const unsaved = asks === "resume" && saved === false;
+			const mode = unsaved ? "fresh" : asks;
 			const item = questionItemOf(job);
 			if (!item || typeof job.flow !== "string") return out;
 			let ask = handoff?.ask ?? null;
 			// A resume-mode park from a runner that predates the question file still opens a record, with the contract's
 			// defaults, when its line was signed: the console reads every park from the store, never from a later run.
 			if (!ask && parked && mode === "resume" && verified) ask = { key: QUESTION_DEFAULT_KEY, cue: QUESTION_DEFAULT_CUE, options: QUESTION_DEFAULT_OPTIONS };
-			if (parked && mode === "fresh" && (!ask || typeof ask.question !== "string")) {
+			// Issue #1470: a To do's record is its only trace in either mode, since no comment reports it, so one without words is
+			// said as a fresh question's is.
+			const todo = isTodo(ask);
+			if (parked && (mode === "fresh" || todo) && (!ask || typeof ask.question !== "string")) {
 				log("question_unpublished", { reason: handoff?.refused ?? (ask ? "no-question" : "no-handoff") });
 				out.failed = "question-state-unavailable";
 			} else if (parked && ask) {
 				const matched = job.trigger?.matched;
-				const continueJob = mode === "fresh" ? (() => { const data = { ...rawJob }; delete data.id; delete data.maxCostMicros; return data; })() : undefined;
+				const continueJob = mode === "fresh" || todo ? (() => { const data = { ...rawJob }; delete data.id; delete data.maxCostMicros; return data; })() : undefined;
 				const published = await store.publish({
 					...item,
 					...(job.projectId !== undefined ? { projectId: job.projectId } : {}),
@@ -423,8 +597,11 @@ export function makeQuestionRuntime({ store, checkPolicy, checkResidentPolicy = 
 					// Issue #1238: the ask's request fields, scrubbed by readQuestionHandoff; absent clears an earlier ask's.
 					...(ask.request ? { request: ask.request } : {}),
 					...(ask.questionCommentId !== undefined ? { commentId: ask.questionCommentId } : {}),
-					...(Number.isSafeInteger(matched?.index) ? { triggerIndex: matched.index, configDigest: questionConfigDigest({ type: matchedEventType(job), kind: job.kind, flow: job.flow, mode }) } : {}),
-					...(mode === "resume" ? { sessionKey, host } : { continueJob, ...(queue ? { queue } : {}) }),
+					...(Number.isSafeInteger(matched?.index) ? { triggerIndex: matched.index, configDigest: questionConfigDigest({ type: matchedEventType(job), kind: job.kind, flow: job.flow, mode: asks }) } : {}),
+					...(Number.isSafeInteger(matched?.index) || unsaved ? { asker: { flow: laneFlowOf(job), ...(Number.isSafeInteger(matched?.index) ? { matched } : {}), ...(unsaved ? { unsaved } : {}) } } : {}),
+					...(mode === "resume" ? { sessionKey, host } : {}),
+					...(continueJob !== undefined ? { continueJob, ...(queue ? { queue } : {}) } : {}),
+					...(todo && mode === "resume" && Number.isSafeInteger(sessionUntil) ? { sessionUntil } : {}),
 				});
 				if (!published.ok) {
 					log("question_publish_failed", { code: published.error ?? published.refused ?? "unknown" });
@@ -452,7 +629,8 @@ export function makeQuestionRuntime({ store, checkPolicy, checkResidentPolicy = 
 			const open = await store.openOnItem(job);
 			if (!open.ok) return { ok: false, closed: [] };
 			const closed = [];
-			for (const record of open.records.filter((r) => r.mode === "resume" && r.askedRunId === askedRunId)) {
+			// Issue #1470: never a To do, which only a report settles: this run took a comment, and nobody reported anything.
+			for (const record of open.records.filter((r) => r.mode === "resume" && !isTodo(r) && r.askedRunId === askedRunId)) {
 				const done = await store.resumed({ id: record.id, askedRunId, runId });
 				if (done.ok) closed.push(done.record.id);
 			}
@@ -471,9 +649,13 @@ export function makeQuestionRuntime({ store, checkPolicy, checkResidentPolicy = 
 		 * runs at most once: it must claim the record, and only an answered record can be claimed. At `answer.claimBy`
 		 * (QUESTION_EXPIRY_MS after the answer) `expire` ends it `unclaimed` with the finished TTL, and a later ask under its
 		 * key opens a new question.
+		 *
+		 * A TO DO A PERSON HOLDS (issue #1470) is open and waits for its day: its expiry lies past that day, and a trigger that
+		 * changed meanwhile does not withdraw it, since the thing was ordered all the same; that is judged again once the day
+		 * came. Its item closing, merging or going away ends it as any question.
 		 */
 		async sweep() {
-			const counts = { expired: 0, unclaimed: 0, closed: 0, withdrawn: 0, checked: 0, requeued: 0, failures: 0 };
+			const counts = { expired: 0, unclaimed: 0, closed: 0, withdrawn: 0, checked: 0, requeued: 0, returned: 0, failures: 0 };
 			const due = await store.due(100);
 			if (due.ok) {
 				for (const id of due.ids) {
@@ -482,6 +664,7 @@ export function makeQuestionRuntime({ store, checkPolicy, checkResidentPolicy = 
 						if (done.record?.closed?.cause === "unclaimed") counts.unclaimed++;
 						else counts.expired++;
 					} else if (done.error) counts.failures++;
+					else if (done.refused === "question-missing") await store.forget(id);
 				}
 			} else counts.failures++;
 			// Issue #1166: the residents' open index loses what an earlier release ended there, so no dead entry holds a place.
@@ -508,20 +691,39 @@ export function makeQuestionRuntime({ store, checkPolicy, checkResidentPolicy = 
 					} else if (policy.ok && record.state === "open") await store.checked(id);
 					continue;
 				}
-				if (got.ok && got.record?.state === "answered") {
+				if (got.ok && !got.record && got.newer !== true) await store.forget(id);
+				if (!got.ok || !got.record) continue;
+				const record = got.record;
+				// Issue #1470: an answer taken by a run that ended and never gave it back, since the store did not answer then, or nobody
+				// was there to say it: judged by its job, in the store's own step, and never while that job waits or runs.
+				if (record.state === "answered" || record.state === "claimed") {
+					const given = await putBack({ id, jobId: record.answer.continuation, reason: "container-never-started", settled: true });
+					if (given.error) counts.failures++;
+					if (given.ok) {
+						counts.returned++;
+						if (given.say !== null) await Promise.resolve(comment(itemJob(given.record), given.say)).catch(() => {});
+					}
+					// A container of it did start, so there is nothing left to look at.
+					if (given.why === "question-started") await store.checked(id);
+					if (given.ok || given.error || record.state === "claimed") continue;
+				}
+				if (record.state !== "open" && record.state !== "answered") continue;
+				const policy = await policyOf(checkPolicy, record);
+				if (record.state === "answered") {
+					// A file that cannot be read now, or one a newer release wrote, says nothing of the trigger: the next check asks again.
+					// Under a trigger that changed the job is queued too: its own pickup withdraws the question and says so, once.
+					if (policy.ok !== true && policy.refused !== "question-policy-changed") continue;
 					try {
-						await enqueueContinuation(got.record);
-						counts.requeued++;
+						const queued = await goOn(record, policy.ok && policy.entry ? { entry: policy.entry, index: policy.index } : null);
+						if (queued.busy !== true) counts.requeued++;
 					} catch {
 						counts.failures++;
 					}
 					continue;
 				}
-				if (!got.ok || !got.record || got.record.state !== "open") continue;
-				const record = got.record;
-				const policy = await policyOf(checkPolicy, record);
-				if (policy.refused === "question-policy-changed") {
-					const withdrawn = await store.withdraw({ id, cause: "policy" });
+				if (policy.refused === "question-policy-changed" && todoRecordHeld(record, now()) === null) {
+					// Of the ask that was judged, and never of a To do a hold landed on meanwhile: the store's own step refuses either.
+					const withdrawn = await store.withdraw({ id, cause: "policy", generation: record.generation });
 					if (withdrawn.ok) {
 						counts.withdrawn++;
 						try {

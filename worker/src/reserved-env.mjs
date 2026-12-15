@@ -91,6 +91,8 @@ export const CONTAINER_ENV_NAMES = new Set([
 	"PI_REQUEST_SUMMARY",
 	// Issue #1405: a trigger binding it through run.secrets would offer its runner images the worker did not choose to read.
 	"PI_REQUEST_IMAGES",
+	// Issue #1470: a trigger binding it through run.secrets would offer its runner a To do the worker did not choose to read.
+	"PI_REQUEST_TODO",
 	// Issue #644: a trigger binding it through run.secrets would offer itself a tool the operator did not arm.
 	"PI_REPORT_PROGRESS",
 	"PI_ROADMAP_EDIT",

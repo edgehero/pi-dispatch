@@ -253,3 +253,15 @@ test("collector requires the runner's authenticated receipt and refuses swapped 
 	const parsed = await sink.close(); assert.equal(parsed.answerDraftDigest, receipt);
 	const keyless = makeLogSink({ logsDir, enabled: false })("keyless"); keyless.write(unsigned); assert.equal((await keyless.close()).answerDraftDigest, undefined);
 });
+
+test("issue #1470: a To do's park starts no draft and keeps nothing of one, in either mode of a rule", { skip }, async t => {
+	const f = await fixture(t);
+	const waiting = await f.queue.getJobCountByTypes("waiting");
+	for (const mode of ["draft", "classify"]) {
+		f.doc.answerRules[0] = { ...rule, mode }; writeFileSync(f.triggersPath, JSON.stringify(f.doc));
+		const runtime = makeAnswerDraftRuntime({ resolveClassifier: PRICED_CLASSIFIER, store: f.store, triggersPath: f.triggersPath, now: () => CLOCK, readParkedInfo: () => ({ runId: `todo-${mode}`, at: CLOCK }), readApproval: () => f.current.approval, identity: async () => { throw new Error("must not read"); }, enqueue: fields => enqueueAnswerDraftJob(f.queue, fields) });
+		assert.equal(await runtime.afterPark({ job: f.parent, prepared: { session: { hostDir: f.parentSession }, questionRefDigest: answerConfigDigest({ version: 1, commentId: "123" }) }, runId: `todo-${mode}`, project: "web", startedAt: CLOCK - 60000, options: "todo" }), null, mode);
+		assert.equal(await f.store.readMeta(`todo-${mode}`), null, mode);
+	}
+	assert.equal(await f.queue.getJobCountByTypes("waiting"), waiting);
+});

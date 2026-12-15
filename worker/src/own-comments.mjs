@@ -10,6 +10,7 @@
  * lock or a file is known by the sentence around the names (`OWN_SHAPES`).
  *
  * WHAT IS LEFT OUT ON PURPOSE: the trail of an answer given on the console (`answerTrailComment`), which holds a person's words.
+ * The trail of a To do's report (`todoTrailComment`) holds none, so it is known here.
  * `worker/test/own-comments.test.mjs` lists every place in worker/src that posts a comment, so a new one fails there until it
  * is known here or named as one that is not.
  */
@@ -34,7 +35,7 @@ const stringsOf = (value) => (typeof value === "string" ? [value] : value !== nu
 let fixed = null;
 /** Every whole sentence the tables hold, and the reason catalog's, which a refusal nobody else explained is told in (refusal-net.mjs). Made once, on the first ask. */
 const fixedWords = () => (fixed ??= new Set([
-	...stringsOf({ ...tables }), ...Object.values(REASONS).map((reason) => reason.sentence),
+	...stringsOf({ ...tables }), ...["free-text", "approve-decline", "choice", "todo"].map((options) => tables.questionOpenComment(options, { unsaved: true })), ...Object.values(REASONS).map((reason) => reason.sentence),
 	APPROVAL_EXPIRED_COMMENT, APPROVAL_REVOKED_COMMENT, DEFERRED_START_INVALID_COMMENT, DEFERRED_START_UNREADABLE_COMMENT, HELD_EXTRA_REPLY, HELD_RESUME_FAILED_REPLY, STEER_LATE_REPLY, ENDED_RECEIPT_SENTENCE, ...WAIT_SENTENCES,
 ].map(wordsOf).filter((text) => text.includes(" "))));
 
@@ -108,7 +109,9 @@ const PATTERNS = Object.freeze([
 	// What a run kept for its reviewer (artifacts-comment.mjs `artifactsCommentText`).
 	new RegExp(`^pi-dispatch (?:kept \\d+ files? from job \`[^\`]{1,200}\` for its reviewer:|kept no file from job \`[^\`]{1,200}\`\\.|on the files of job \`[^\`]{1,200}\`:)(?: - \`[A-Za-z0-9._-]{1,64}\` \\([^()]{1,20}\\))*(?: - \\d+ files?, [0-9.]+ (?:B|KB|MB) in all| - \\d+ files?, unknown size in all)?(?: \\d+ (?:file was|files were) not kept: (?:${Object.values(ARTIFACT_DROP_TEXT).map(literal).join("|")})\\.)*(?: Open them on the run page: \\S{1,2048}| Open them on the console's page for job \`[^\`]{1,200}\`\\.)?$`),
 	// A pull request that no longer merges (follow-up-start.mjs `conflictComment`).
-	/^This pull request no longer merges into the default branch at [0-9a-f]{1,12}\. pi-dispatch (?:sends it back to its job once the open question on this work is answered\.|sends it back to the job that made the change \((?:try \d+ of \d+|once more, as a person asked)\)\.|does not send it back to its job(?: again)?: it needs a person\.)$/,
+	/^This pull request no longer merges into the default branch at [0-9a-f]{1,12}\. pi-dispatch (?:sends it back to its job once (?:the open question on this work is answered|the To do on this work is reported)\.|sends it back to the job that made the change \((?:try \d+ of \d+|once more, as a person asked)\)\.|does not send it back to its job(?: again)?: it needs a person\.)$/,
+	// What came of a To do (question-todo.mjs `todoTrailComment`): a console token's name and fixed words, and nothing the person wrote.
+	/^Reported (?:done by [a-z0-9][a-z0-9._-]{0,31}|by [a-z0-9][a-z0-9._-]{0,31} as something that cannot be done), from the operator console\. What they reported with it goes to pi and is not shown here\.$/,
 	// A request a job that just ended took (duplicate-notice.mjs).
 	/^pi-dispatch did not start a job for this request\. Job `[^`]{1,200}` took the same request on this item less than 10 minutes ago and has already ended, and requests for one flow on one item are joined for 10 minutes from the first\. Ask again (?:after \d\d:\d\d UTC|later), or re-run job `[^`]{1,200}` from the console\.$/,
 ]);

@@ -80,7 +80,7 @@ const GATES = ["deploy:staging"];
 const LIVE = () => [
 	{ on: { type: "pull_request", action: ["opened", "synchronize"] }, run: { kind: "github", flow: "review", awaitInput: true } },
 	{ on: { type: "comment", phrase: "@pi" }, run: { kind: "github", flow: "fix" } },
-	{ on: { type: "comment", phrase: "@pi" }, run: { kind: "gitlab", flow: "fix", models: [...POOL], modelSelection: structuredClone(RANDOM) } },
+	{ on: { type: "comment", phrase: "@pi" }, run: { kind: "gitlab", flow: "fix", awaitInput: true, models: [...POOL], modelSelection: structuredClone(RANDOM) } },
 	{ on: { type: "cron", id: "nightly", pattern: "0 0 * * *" }, run: { kind: "local", folder: "/p", flow: "tidy", task: "tidy up", models: [...POOL], modelSelection: structuredClone(RANDOM) } },
 	{ on: { type: "pull_request", action: ["reopened"] }, run: { kind: "github", flow: "plan", awaitInput: true, models: [...POOL], modelSelection: structuredClone(RANDOM) } },
 	{ on: { type: "label", any: ["pi:gate"] }, run: { kind: "forgejo", flow: "deploy", resume: true, gates: [...GATES], maxCostUsd: 1 } },
@@ -321,7 +321,8 @@ const MATRIX = {
 	forgeAnswer: { none: "settled:question", flow: "settled:question", maxCostUsd: "settled:question", pool: "settled:question", models: "settled:question" },
 	forgeNonAnswer: { none: "run", flow: "run", maxCostUsd: "trigger-skew", pool: "trigger-skew", models: "trigger-skew" },
 	plainComment: { none: "run", flow: "run", maxCostUsd: "trigger-skew", pool: "trigger-skew", models: "trigger-skew" },
-	// A comment rule's job may name another forge trigger's flow, so a flow edit leaves its pool's authority whole.
+	// A comment rule's job may name another forge trigger's flow, so a flow edit leaves its pool's authority whole, and the rule
+	// is still the one that asked: its questions are found by what it matched, as its jobs are.
 	pooledAnswer: { none: "settled:question", flow: "settled:question", maxCostUsd: "settled:question", pool: "model-selection-policy-changed" },
 	cli: { none: "run", flow: "run", maxCostUsd: "run", pool: "run" },
 	schedule: { none: "run", flow: "model-selection-policy-changed", maxCostUsd: "run", pool: "model-selection-policy-changed" },
