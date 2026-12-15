@@ -77,7 +77,8 @@ The extension registers the command the entry names and is expected to run until
 
 - `PI_RESIDENT_NAME`: the entry's name.
 - `PI_MAX_TURNS`: the deployment's turn budget, for the agent turns its command asks for in one container. A segment
-  that spends it ends (`resident-turns-spent`, exit 1) and counts as a restart.
+  that spends it ends (`resident-turns-spent`, exit 1) and counts as a restart. Where the deployment's is `none`, a resident
+  gets 30: nobody presses for its turns, so it always keeps a number.
 - `PI_RESIDENT_HEARTBEAT`: the beat file's path. Touch it at least every `heartbeat.missedAfterSeconds`; without a
   beat in that window (counted from the container's start for the first one) the container is restarted. Only the
   file's time is read, never its content, and a link in its place counts as no beat.

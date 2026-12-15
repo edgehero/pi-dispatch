@@ -198,7 +198,9 @@ Things to know before you add a model row:
   run's cost limit (not "no room left"), and `pi-dispatch doctor` warns about such a row. A trigger with a
   smaller `run.maxCostUsd` still fits.
 - **A dollar row needs a per-job cap.** With no `maxCostUsd` set (env or overlay), every job a dollar row applies
-  to is refused `config-refused`, unless its trigger sets `run.maxCostUsd`. The worker logs
+  to is refused `config-refused`, unless its trigger sets `run.maxCostUsd` to an amount. A trigger that says
+  `"maxCostUsd": "none"` ([no limit](triggers.md#no-limit)) is refused there too, with a comment that names both ways out:
+  a window cannot hold "no limit". The worker logs `dollar_window_uncapped` for each such job, and
   `scoped_limits_dollar_rows_without_cap` at boot and on each reload, and doctor warns.
 - **A floor charges every model row it held.** When a run's cost is not fully known (for example a 401 before
   any answer, or a run the worker stopped), each model window it held keeps at least the whole cap, whether the

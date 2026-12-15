@@ -277,7 +277,8 @@ Jobs are a **trigger × target** matrix, and the triggers do not share a threat 
   accepted by the forge. A default branch receiving an authorized agent's merge still supplies trusted context
   and executable extensions to later jobs; opting in deliberately accepts that consequence.
 - **Spend.** A daily cap checked *before* tokens are spent, a per-job turn budget enforced by our runner
-  (pi has no turn limit of its own), and a job that stops doing anything is stopped: idle after 15 minutes by
+  (pi has no turn limit of its own; 30 turns unless a person writes another number, or the word `none`, which lifts it:
+  [no limit](docs/triggers.md#no-limit)), and a job that stops doing anything is stopped: idle after 15 minutes by
   default, or at an explicit stall or maximum-time limit the operator sets ([job limits](docs/job-limits.md)). An agent that concluded
   "I can't fix this" is a success and is never blind-retried.
 - **A policy refusal is never restarted into a second bill.** `pi-dispatch service` installs the worker as a

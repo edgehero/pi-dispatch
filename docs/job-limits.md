@@ -8,6 +8,10 @@ Money is bounded separately, as before: the turn limit (`PI_MAX_TURNS`, `run.max
 (`PI_MAX_COST_USD`, `run.maxCostUsd`) end a job that spends too much, whatever its limits below say. A job is warned
 before the turn limit, the cost cap and a time ceiling stop it ([warnings before the limits](#warnings-before-the-limits)).
 
+A person may lift the turn limit and a trigger's own cost cap with the word `none` ([no limit](triggers.md#no-limit)). The
+limits on this page are then most of what is left to end the job, so they are worth setting on purpose: the idle limit always
+applies, and `run.maxMinutes` is the one that ends a job that keeps busy without getting anywhere.
+
 ## The three limits
 
 | Limit | Stops a job when | Default | Deployment setting | Trigger field |
@@ -171,10 +175,12 @@ of it, the same advice, under the same rules. What counts is the run record's `t
 finished; a subscription call whose cost could not be read warns nothing, since the next subscription call is refused
 anyway. The record's `costWarned` stays the cap's ([a subscription allowance](triggers.md#a-subscription-allowance-per-job)).
 
-**The turn limit** (`PI_MAX_TURNS`, `run.maxTurns`): every job has one, so every job is told when it has used 70% of
+**The turn limit** (`PI_MAX_TURNS`, `run.maxTurns`): every job with one is told when it has used 70% of
 its turns, counted as the limit counts them (pi's own retries of a step that made no progress do not count). The
 default of 30 warns at the end of step 21 and leaves nine. A limit of 1 or 2 warns at the end of the last step it allows,
-so the AI may never read it. The record's `tokens.turnsWarned` is 1 or 0.
+so the AI may never read it. The record's `tokens.turnsWarned` is 1 or 0. A job whose turns were lifted (`none`) has no
+limit to be warned about and its record says nothing of a warning; with a job image from before `none` existed the record says
+0, since that image counts toward a number no job reaches.
 
 **The time limit** (`max-minutes`: `PI_JOB_MAX_MINUTES`, `run.maxMinutes`): a job with a ceiling is told when 70% of it
 has passed, counted from the moment the job took its slot, as the ceiling is. The worker tells the job's runner the

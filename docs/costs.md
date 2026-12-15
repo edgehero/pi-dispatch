@@ -208,14 +208,16 @@ every job:
 - a window in the overlay with no `maxCostUsd` anywhere: every job is refused `settings-overlay-invalid`;
 - a window in the env with no `PI_MAX_COST_USD`: the worker refuses to start;
 - a scoped-limits dollar row with no per-job cap: each job it applies to is refused `config-refused`, unless its
-  trigger sets `run.maxCostUsd`.
+  trigger sets `run.maxCostUsd` to an amount. The refusal's comment says so, and names `PI_MAX_COST_USD`.
 
 `dispatch_set` warns before the first two; `pi-dispatch doctor` names all three.
 
 A trigger may narrow the per-job cap with `run.maxCostUsd`, and limit its models with `run.models`
 ([triggers](triggers.md#a-dollar-cap-per-job)). No `dispatch_*` tool sets either: a person writes them in the triggers file, or
 changes them on the [trigger's page](console.md#what-a-triggers-jobs-get). The trigger tools refuse a call that carries
-them, and an edit keeps the values the entry has.
+them, and an edit keeps the values the entry has. `"maxCostUsd": "none"` lifts a trigger's own cap and leaves the
+deployment's in force ([no limit](triggers.md#no-limit)); the settings in the table above take no such word, and leaving one
+out is how a deployment sets none.
 
 `scoped-limits.json` version 2 adds the same windows per repo or folder (`dayUsd`, `weekUsd`, `monthUsd`) and per
 model (`model:<provider>/<model>` rows) ([scoped limits](scoped-limits.md#dollar-windows-and-model-rows-version-2)).
@@ -228,7 +230,9 @@ parser the worker uses before they ask, and write version 1 until a row needs ve
 would read as allowing more than it does. On a [trigger's page](console.md#what-a-triggers-jobs-get), the preview refuses one: "A
 trigger's job cap can only lower the deployment's: $7.00 is above its $5.00." It offers this trigger's cap or none as the way
 out, and no way to move the deployment's cap, which belongs to its settings. When the deployment sets no cap, the trigger's applies
-on its own. Removing a trigger's cap, or raising it, is said as a widening when it lets a job spend more.
+on its own. Removing a trigger's cap, or raising it, is said as a widening when it lets a job spend more. Setting it to
+`none` is always said as one, also where the deployment's cap stays the same, since it lets a pool that mixes subscriptions and
+API keys spend a key with no cap of the trigger's.
 
 **What one call needs.** The runner refuses a call when the most it could cost would pass the cap, and that bound holds the
 model's whole output limit, so a cap can be too small for any call at all. The preview works out two amounts for each model the

@@ -40,7 +40,8 @@ A person writes watch sources and rules on the console's Watch page, where each 
 }
 ```
 
-An investigation requires a dollar cap. Its workspace is read-only, its container is fresh and its tools are read, grep, find and ls plus the trusted watch tools. Shells, edits, writes, codemode, discovered extensions, staged executable packages, resumed transcripts and child chains are unavailable. A watch never gets to select a model, image, secret bundle or folder from finding data. The normal admission limits, model guards and thirty-minute container cap still apply. Initially the supported investigation venues are local Docker and Podman, whose bind mounts enforce the read-only workspace.
+An investigation requires a dollar cap, an amount: `"none"` is refused there. Its turns may be lifted with `"maxTurns": "none"` or
+by `PI_MAX_TURNS=none` ([no limit](triggers.md#no-limit)), and it still ends at thirty minutes. Its workspace is read-only, its container is fresh and its tools are read, grep, find and ls plus the trusted watch tools. Shells, edits, writes, codemode, discovered extensions, staged executable packages, resumed transcripts and child chains are unavailable. A watch never gets to select a model, image, secret bundle or folder from finding data. The normal admission limits, model guards and thirty-minute container cap still apply. Initially the supported investigation venues are local Docker and Podman, whose bind mounts enforce the read-only workspace.
 
 To file issues without an agent, use `"run": {"kind":"local","mode":"issue","issue":{"kind":"github","repo":"acme/shop"}}`. Supported issue targets are GitHub, GitLab and Forgejo. Azure watch issue targets refuse at load. The issue target is reviewed configuration. The worker files or updates an issue for the fingerprint; the finding cannot change the repository. Direct `fix` mode is refused.
 

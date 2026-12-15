@@ -38,7 +38,7 @@ Every field may be left out, and so may `followUp` itself.
 | `mode` | `on`: send them. `shadow`: record what would be sent, and start and post nothing. `off` | `on` |
 | `on` | `checks`, `conflict`, or both | both |
 | `maxTries` | 1 to 3 for one pull request, both causes together | 3 |
-| `maxCostUsd` | the cap of each follow-up job, at most the trigger's own `maxCostUsd` | the trigger's ([and where it has none](#what-caps-one)) |
+| `maxCostUsd` | the cap of each follow-up job, at most the trigger's own `maxCostUsd` | the trigger's ([and where it has none](#what-caps-one)). Required where the trigger's is `"none"` |
 | `maxItemUsd` | no follow-up starts once what the item cost so far and the next job's whole cap would pass this | no limit |
 
 It is accepted on label triggers alone, needs `"resume": true`, and is refused beside `command` and `replicas`. An issue
@@ -55,6 +55,10 @@ dollar budgets are not in force either, since they need `PI_MAX_COST_USD`. What 
 start (the day, week and month counts, the repository's and the project's) and the daily token cap, and each of those only
 says whether the next job starts: none of them ends one that runs. That is left to its turn limit and its
 [time limits](job-limits.md). So set a cap before you leave follow-ups on.
+
+**A follow-up never runs without a limit because its trigger does** ([no limit](triggers.md#no-limit)). Where the trigger says
+`"maxCostUsd": "none"`, the file loads only with a `followUp.maxCostUsd` of its own, or with follow-ups `off` or in `shadow`.
+Where it says `"maxTurns": "none"`, a follow-up takes the deployment's turns, or 30 where `PI_MAX_TURNS` is `none` too.
 
 `maxItemUsd` is judged with the trigger's cap and, once a job waits in line, with the cap that job was queued with where
 that is the larger: lowering a trigger's cap lets no queued job past the limit. It bounds what follow-ups add and not what

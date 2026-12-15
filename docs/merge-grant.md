@@ -109,7 +109,8 @@ A grant may ask a second agent to read the change before the gate decides:
 - **What it runs with.** The trigger's model, image and time limits, on the worker's own provider credential. The
   trigger's secrets, MCP servers, private endpoints and injected skills never reach it.
 - **What it costs.** It runs under `maxCostUsd` when given, else the trigger's cap, and under the trigger's subscription
-  allowance. A review cap above the trigger's is refused. The worker's day, week and month budgets apply; a repository's
+  allowance. A review cap above the trigger's is refused. Where the trigger's is `"none"`, the review must name one, and where
+  its turns are `"none"`, the review takes the deployment's, or 30 ([no limit](triggers.md#no-limit)). The worker's day, week and month budgets apply; a repository's
   own limits and pause windows do not, since the review is a step of a run they already admitted.
 - **When it never comes back.** The gate waits 6 hours. A review that has not settled by then (its worker was lost, for
   example) is left as `review-missing`, and a review that starts after that is not run.

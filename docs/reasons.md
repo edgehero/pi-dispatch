@@ -1114,7 +1114,8 @@ run the job again.
 
 The deployment is configured in a way the worker cannot start this job with: for example a dollar row in
 `scoped-limits.json` with no per job cap, or a provider credential that turned out unusable at the last step. Any job
-count it reserved was given back.
+count it reserved was given back. For the first of those the comment says what would give the job a cap: `PI_MAX_COST_USD`
+for the deployment, or an amount in the trigger's `run.maxCostUsd` (`"none"` is no amount).
 
 What to do: run `pi-dispatch doctor` on the worker. It names the setting or file to fix. See
 [scoped-limits.md](scoped-limits.md).
@@ -2693,9 +2694,9 @@ What to do: Run `pi-dispatch auth status` on the connection owner host, check it
 
 ### auth-route-unbounded
 
-Stopped before starting: a route this job may take has no bound. A subscription route needs a finite model allowlist; explicit `run.auxiliaryModels` also need exact entries in it and a positive `run.maxCostUsd`; and a random pool whose candidates mix subscription and API-key billing on the worker's host needs a positive `run.maxCostUsd` on its own trigger, since its draw may spend an API key. That cap bounds the calls that can be billed: an API-key draw, and a draw on a connection with paid extra usage; a draw on a subscription without paid extra usage is not counted against it ([what the cap counts](costs.md#what-the-cap-counts)). No container was started and nothing was spent.
+Stopped before starting: a route this job may take has no bound. A subscription route needs a finite model allowlist; explicit `run.auxiliaryModels` also need exact entries in it and a positive `run.maxCostUsd`; and a random pool whose candidates mix subscription and API-key billing on the worker's host needs a positive `run.maxCostUsd` on its own trigger, or `"none"` there, since its draw may spend an API key. That cap bounds the calls that can be billed: an API-key draw, and a draw on a connection with paid extra usage; a draw on a subscription without paid extra usage is not counted against it ([what the cap counts](costs.md#what-the-cap-counts)). No container was started and nothing was spent.
 
-What to do: For a random pool, set a positive `run.maxCostUsd` on the trigger (the deployment's `maxCostUsd` alone does not count), or keep the pool in one billing class; `pi-dispatch doctor` on the worker names the trigger. See [random pools](triggers.md#choosing-randomly-from-a-reviewed-pool). Otherwise run `pi-dispatch auth status` on the connection owner host and check its adapter, quota and finite model policy.
+What to do: For a random pool, set a positive `run.maxCostUsd` on the trigger (the deployment's `maxCostUsd` alone does not count), or [`"none"`](triggers.md#no-limit) to let the pool spend with no cap of its own, or keep the pool in one billing class; `pi-dispatch doctor` on the worker names the trigger. See [random pools](triggers.md#choosing-randomly-from-a-reviewed-pool). Otherwise run `pi-dispatch auth status` on the connection owner host and check its adapter, quota and finite model policy.
 
 ### auth-venue-unsupported
 
@@ -2769,7 +2770,7 @@ What to do: Refresh usage on the connection's owning host before retrying. A pro
 
 Stopped before starting: this job's finite model routes mix a bound subscription connection with an unbound API billing route. No container was started and nothing was spent.
 
-What to do: Keep a fixed model, its fallback routes and its decision roles within one billing class, or use a separate job with only unbound API routes. A subscription fallback cannot spend an API key. A random pool may mix the two classes under a positive `run.maxCostUsd` on its trigger, each draw billing its own candidate's class ([random pools](triggers.md#choosing-randomly-from-a-reviewed-pool)); a worker from before that refuses such a pool with this reason, so upgrade it.
+What to do: Keep a fixed model, its fallback routes and its decision roles within one billing class, or use a separate job with only unbound API routes. A subscription fallback cannot spend an API key. A random pool may mix the two classes under a positive `run.maxCostUsd` on its trigger, or [`"none"`](triggers.md#no-limit) there, each draw billing its own candidate's class ([random pools](triggers.md#choosing-randomly-from-a-reviewed-pool)); a worker from before that refuses such a pool with this reason, so upgrade it.
 
 ### auth-adapter-conflicting
 
