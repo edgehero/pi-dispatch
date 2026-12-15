@@ -37,6 +37,8 @@ const CHIP = Object.freeze({
   asks: ["parked", "parked", "Asks"],
   narrows: ["running", "fit", "Narrows"],
   spent: ["idle", "done", "Spent"],
+  // Issue #1359: the first word of the chip, so a rule that starts nothing is not read as one that does.
+  off: ["attention", "pause", "Off"],
   // Issue #1409: a setting that neither costs more nor narrows (a thinking level at pi's default), the unknown kind's words.
   option: [null, "info", "Option"],
 });
@@ -117,7 +119,7 @@ export function triggersCount(v) {
       <p class="tr-kp">
         ${c?.schedule ?? "?"} on a schedule,
         ${c?.all == null || c?.schedule == null ? "?" : c.all - c.schedule} from
-        forges; ${c?.spent ?? "?"} spent one-shots.
+        forges; ${c?.spent ?? "?"} spent one-shots${c?.off > 0 ? `; ${c.off} switched off` : ""}.
       </p>
       ${(m?.problems ?? []).map(
         (p) =>
@@ -230,6 +232,8 @@ function whenOf(t) {
       : null}`;
 }
 function goodToKnow(t) {
+  if (t.off === true)
+    return "Nothing starts this one until it is switched on, from its page. Jobs it queued before, and their questions, approvals and follow-ups, go on.";
   if (t.disarmed)
     return "This one-shot matches nothing now. Arm it again from its page; it keeps its row, so its history keeps its number.";
   if (t.type === "comment")
@@ -255,7 +259,7 @@ function ruleRow(v, r) {
     <div class="tr-when">
       <span class="tile tile--sm tr-kind">${ui.icon(glyph)}</span>
       <div>
-        <p class="tr-k">${word}</p>
+        <p class="tr-k">${t.name === undefined ? word : `${t.name} · ${word}`}</p>
         <p class="tr-s"><a href="${ruleHref(v, r.index)}">${whenOf(t)}</a></p>
         <p class="tr-sub">
           ${t.type === "cron"
@@ -263,7 +267,9 @@ function ruleRow(v, r) {
                 <span class="code"
                   >${shownPath(t.folder) ?? "an unpublished folder"}</span
                 >;
-                ${hostNames.length
+                ${t.off === true && hostNames.length === 0
+                  ? "not scheduled on any host"
+                  : hostNames.length
                   ? html`on ${hostNames.join(", ")}`
                   : next?.unread || next?.part
                     ? "owning host not known"
@@ -332,6 +338,8 @@ function ruleRow(v, r) {
         ? html`<p class="tr-next">
               ${next.unread
                 ? unreadText(v, { prefix: "Next fire and stall count not known: " })
+                : next.off
+                ? "Switched off: no schedule is installed"
                 : next.part
                 ? html`Next fire not known: not every queue's schedules could be read · stalls ${next.stalls ?? "unknown"} of ${next.stallLimit}`
                 : html`Next: ${next.at === null ? "unknown" : timeHtml(next.at)} ·
@@ -436,9 +444,9 @@ export function triggersWeek(v) {
   const lanes = [
     ...w.lanes.map((l) => ({
       kind: "schedule",
-      name: `${l.index + 1} · ${l.id}`,
-      sub: l.zone ?? "zone unknown",
       ...l,
+      name: `${l.index + 1} · ${l.name ?? l.id}`,
+      sub: l.zone ?? "zone unknown",
     })),
     ...w.quiet.map((q) => ({
       kind: "quiet",
@@ -574,7 +582,7 @@ export function triggersWeek(v) {
               html`<li>
                 <b>${timeHtml(r.nextFire.at)}</b
                 ><a href="${ruleHref(v, r.index)}"
-                  >${r.trigger.id} · row ${r.index + 1}</a
+                  >${r.trigger.name ?? r.trigger.id} · row ${r.index + 1}</a
                 ><span
                   >${r.nextFire.health === "on-time"
                     ? "on time"
@@ -801,7 +809,7 @@ export function renderTriggerCheckResult(result) {
   return html`<div class="tr-result">
     <h3 class="tr-res__h">
       ${ui.icon(match ? "done" : "info", { size: "sm" })}${match
-        ? html`Rule ${match.row ?? match.index + 1} would
+        ? html`${match.name ? `${match.name} (rule ${match.row ?? match.index + 1})` : `Rule ${match.row ?? match.index + 1}`} would
           match${match.flow
             ? html` with flow <b>${match.flow}</b>`
             : match.command
@@ -827,7 +835,7 @@ export function renderTriggerCheckResult(result) {
           html`<li>
             <span class="tr-n tr-n--sm">${r.row ?? r.index + 1}</span
             ><span
-              ><b>${r.status ?? "unknown"}</b>:
+              >${r.name ? html`${r.name}, ` : null}<b>${r.status ?? "unknown"}</b>:
               ${r.sentence ?? "No explanation was provided."}</span
             >
           </li>`,

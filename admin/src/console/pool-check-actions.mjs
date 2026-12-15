@@ -11,6 +11,7 @@
  * each dollar window that applies, until the call settles. The row's digest rides the ticket and each job, so a row that
  * changes after the preview queues nothing (`enqueueModelPoolChecks`) or is refused at pickup as stale.
  */
+import { automationName } from "@edgehero/pi-dispatch/automation-name";
 import * as nodeFs from "node:fs";
 import { WORKER_NAME_RE } from "@edgehero/pi-dispatch/config";
 import { boundModelOf, checkCallBoundMicros } from "@edgehero/pi-dispatch/model-catalog";
@@ -33,7 +34,8 @@ function rowOf(body, ctx) {
   catch { return { refusal: "The triggers file could not be read here. Nothing was queued.", status: 503 }; }
   if (!row?.run || modelSelectionProblem(row.run.modelSelection) !== null) return { refusal: `Row ${index + 1} has no random model pool. Nothing was queued.`, status: 404 };
   const worker = typeof row.run.worker === "string" && WORKER_NAME_RE.test(row.run.worker) ? row.run.worker : null;
-  return { index, row, where: worker ? `on ${worker}, the one host row ${index + 1}'s jobs run on` : `on whichever host picks it up, as a job of row ${index + 1} would be` };
+  const called = automationName(row, index, () => `row ${index + 1}`);
+  return { index, row, called, where: worker ? `on ${worker}, the one host ${called}'s jobs run on` : `on whichever host picks it up, as a job of ${called} would be` };
 }
 
 function capOf(body) {
@@ -77,14 +79,14 @@ export const POOL_CHECK_ACTIONS = [
       if (plan.refusal) return { refusal: `${plan.refusal[0].toUpperCase()}${plan.refusal.slice(1)}. Nothing was queued.` };
       const { capMicros, left } = plan;
       const admitted = plan.calls;
-      if (admitted.length === 0) return { refusal: `No candidate of row ${r.index + 1} needs or can take a check now. ${left.join(". ")}. Nothing was queued.` };
+      if (admitted.length === 0) return { refusal: `No candidate of ${r.called} needs or can take a check now. ${left.join(". ")}. Nothing was queued.` };
       const n = admitted.length;
       return {
         target: `row ${r.index + 1} pool`,
-        payload: { index: r.index, rowDigest: poolRowDigest(r.row), capMicros, candidates: admitted.map((c) => c.ref) },
+        payload: { index: r.index, ...(r.called !== `row ${r.index + 1}` ? { called: r.called } : {}), rowDigest: poolRowDigest(r.row), capMicros, candidates: admitted.map((c) => c.ref) },
         reserve: { dollarsMicros: capMicros * n },
         summary: [
-          `Check row ${r.index + 1}'s pool: ${n === 1 ? "1 call, to" : `${n} calls, one to each of`} ${admitted.map((c) => `${c.ref} (at most ${usd(c.bound)})`).join(", ")}`,
+          `Check ${r.called}'s pool: ${n === 1 ? "1 call, to" : `${n} calls, one to each of`} ${admitted.map((c) => `${c.ref} (at most ${usd(c.bound)})`).join(", ")}`,
           ...left,
           `Each runs ${r.where}, and reaches its model the way that job does: the job image, the job's egress, and the key resolved as a job resolves it, run.secrets first, then the worker's own`,
           "Each waits for a free job slot, like a run, and holds it for the seconds the call takes",
@@ -110,6 +112,6 @@ export const POOL_CHECK_WRITE_RULES = {
     undo: () => "A check that started cannot be withdrawn; cancel a queued one from Runs",
     inverse: () => null,
     confirmLabel: (out) => `Check for up to ${usd(out.reserve?.dollarsMicros ?? 0)}`,
-    done: (out) => `Queued ${out.payload.candidates.length} model pool check${out.payload.candidates.length === 1 ? "" : "s"} of row ${out.payload.index + 1}`,
+    done: (out) => `Queued ${out.payload.candidates.length} model pool check${out.payload.candidates.length === 1 ? "" : "s"} of ${out.payload.called ?? `row ${out.payload.index + 1}`}`,
   },
 };

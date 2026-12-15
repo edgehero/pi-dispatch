@@ -1,4 +1,5 @@
 /** Console-only human writes. This module is deliberately absent from the extension's model tool registrations. */
+import { automationName } from "@edgehero/pi-dispatch/automation-name";
 import * as nodeFs from "node:fs";
 import { createHash } from "node:crypto";
 import { parseTriggersDocument } from "@edgehero/pi-dispatch/triggers";
@@ -64,6 +65,7 @@ export function planZeroTouchInstruction({ params, paths, sourceRecord, group = 
   if (!binding?.ok || binding.runId !== params.runId || binding.index !== params.index || binding.triggerDigest !== digest(JSON.stringify(entry))) return refusal("The source trigger identity is unavailable or changed. Open the current trigger configuration and review it first.");
   if (sourceRecord.kind !== entry.run?.kind) return refusal("The trigger changed since this run; open its configuration and review it first.");
   const before = entry.run?.instructions;
+  const called = automationName(entry, params.index, () => `trigger ${params.index + 1}`);
   const sentence = params.sentence.trim();
   const after = `${before ? `${before}\n` : ""}${sentence}`;
   if (after.length > 2000) return refusal("The existing instructions plus this sentence exceed 2,000 characters. Shorten the sentence first.");
@@ -71,7 +73,7 @@ export function planZeroTouchInstruction({ params, paths, sourceRecord, group = 
   const next = mutate(doc.raw.triggers);
   const afterText = triggersFileText(next, doc.raw, versions);
   try { parseTriggersDocument(afterText, paths.triggersPath, versions); } catch { return refusal("The amended trigger would not pass the loader's validation."); }
-  return { plan: { kind: "instructions", ...cause, index: params.index, triggerIndex: params.index, before, after, sentence, sourceDigest: digest(JSON.stringify(entry)), target: paths.triggersPath, expect: doc.expect, beforeText: doc.text, afterText, mutate, title: `Add instructions to trigger ${params.index + 1}?`, summary: [`Append the sentence to trigger ${params.index + 1}'s instructions.`, "The exact file diff is below. Undo removes this change only while the instructions still match."], privateUndo: { index: params.index, before: before ?? null, after, triggerDigest: digest(JSON.stringify(next[params.index])) } } };
+  return { plan: { kind: "instructions", ...cause, index: params.index, triggerIndex: params.index, before, after, sentence, sourceDigest: digest(JSON.stringify(entry)), target: paths.triggersPath, expect: doc.expect, beforeText: doc.text, afterText, mutate, title: `Add instructions to ${called}?`, summary: [`Append the sentence to ${called}'s instructions.`, "The exact file diff is below. Undo removes this change only while the instructions still match."], privateUndo: { index: params.index, before: before ?? null, after, triggerDigest: digest(JSON.stringify(next[params.index])) } } };
 }
 /** What an Undo says of a fix whose instruction is no longer in its trigger: there is nothing left for it to put back. */
 export const UNDO_ALREADY_WRITTEN = "This trigger's instructions are already what Undo would write: the instruction of this fix is not in them. Nothing was changed.";
@@ -86,7 +88,7 @@ export function planZeroTouchInstructionUndo({ params, paths, fix, fs = nodeFs, 
   if (entry && (entry.run?.instructions ?? null) === fix.undo.before) return refusal(UNDO_ALREADY_WRITTEN);
   if (!entry || entry.run?.instructions !== fix.undo.after || digest(JSON.stringify(entry)) !== fix.undo.triggerDigest) return refusal("The instructions changed after this fix. Review the current trigger; Undo will not overwrite that change.");
   const mutate = entries => { const next = structuredClone(entries); if (next[index]?.run?.instructions !== fix.undo.after) throw new Error("instructions changed"); if (fix.undo.before === null) delete next[index].run.instructions; else next[index].run.instructions = fix.undo.before; return next; };
-  return { plan: { kind: "instruction-undo", fixId: fix.id, index, target: paths.triggersPath, expect: doc.expect, beforeText: doc.text, afterText: triggersFileText(mutate(doc.raw.triggers), doc.raw, versions), mutate, title: "Remove the instruction sentence?", summary: [`Restore trigger ${index + 1}'s instructions to their value before this fix.`] } };
+  return { plan: { kind: "instruction-undo", fixId: fix.id, index, target: paths.triggersPath, expect: doc.expect, beforeText: doc.text, afterText: triggersFileText(mutate(doc.raw.triggers), doc.raw, versions), mutate, title: "Remove the instruction sentence?", summary: [`Restore ${automationName(entry, index, () => `trigger ${index + 1}`)}'s instructions to their value before this fix.`] } };
 }
 export function applyZeroTouchFilePlan({ plan, paths, fs = nodeFs, versions = {} } = {}) {
   if (!plan || !["question-group-name", "instructions", "instruction-undo"].includes(plan.kind)) return { invalid: "not a Zero touch file plan" };

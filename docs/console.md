@@ -592,7 +592,7 @@ says which queues were paused is not known; when the preview could not read ever
 finish, or the fleet has more than the 200 a preview reads), it says which ones were paused is not fully known; and past
 20 paused queues it asks you to pause them again by hand, naming the first 20); for a setting whose old value the form
 cannot send back (an empty one, say), set it back by hand. The Confirm button says what it does ("Pause the fleet",
-"Delete trigger at index 1", "Retry for up to $2.00", "Retry (zero-rated)" for a job that cannot spend), yellow for an
+"Delete trigger row 2", "Retry for up to $2.00", "Retry (zero-rated)" for a job that cannot spend), yellow for an
 action that spends and red for one the console counts as destructive: a pause of the fleet or a queue (which Resume
 undoes, but which stops work), a cancel, a removal and a delete. The bar counts down the preview's 5 minutes, and at
 0:00 Confirm stops working: preview again.
@@ -3053,6 +3053,8 @@ preview with what it may cost.
 | A project's Settings | Preview changes, Undo | Its [council](council.md#change-it-in-the-console): the mode, the members and their models, the caps, the decision model, what it may decide and your decision notes, in one form with one preview (`council-settings`). Turning the council off applies at once, with an Undo, and so does what only narrows, unless it also starts its record again or ends a vote; that and anything else waits for your Confirm. A person's action, which no tool reaches. |
 | The fleet chat | Review and confirm, Undo, on a council's card | What a project's council may decide, or your decision notes as the chat drafted them (`council-mandate`, `council-notes`), confirmed in your session; and the Undo (`council-undo`) of a narrowing the chat made at once (`council-narrow`) ([fleet chat](fleet-chat.md#what-it-changes)). |
 | A trigger's page | Preview the change | What its jobs get ([below](#what-a-triggers-jobs-get)): its flow, its provider and model, its job cap, its subscription allowance, its allowed models and fallbacks, its random pool, its servers, its tools, whether it loads the staged packages, each extension it leaves out and each extension's tool it removes. A person's action, which no tool reaches. |
+| A trigger's page | Switch off, Switch on | One automation off or on ([triggers](triggers.md#a-name-and-switching-one-off); `trigger-off`, `trigger-on`). Off applies at once with an Undo, since it only stops new starts: what it began goes on. On shows a preview, with what each run may hold, and waits for your Confirm. An agent may switch one off alone and never on. Refused, and the machine named, where one of your machines runs a release that would hold every job for it, or a receiver or poller that takes its events in does not read the switch and would go on starting it. |
+| A trigger's page | Preview the name | What every page and message calls the automation (`trigger-name`), at most 60 characters; empty takes it away. |
 | A trigger's page | When it asks | Whether the project's council looks at this automation's requests first (`trigger-run-set`, `run.council`): off applies at once, on opens a preview ([councils](council.md#leave-it-out-of-one-automation)). |
 | A project's Roadmap | Add, Undo | The Add box under the lanes takes an item's reference (`#1589`, `repo#1589`, `owner/repo#1589`, `github:owner/repo#1589`) or its address on the forge, a lane and where in it, and Not on the roadmap has Add to Now, Next and Later for each open item no lane holds: each applies at once, as a move does, and its Undo takes the item off the lanes again. An item the last read does not hold is read by the host that keeps the roadmap, which then places it; its line under the board says it is being added, then where it went, with its Undo ([roadmaps](roadmaps.md#adding-and-making-items)). |
 | A project's Roadmap | Make a new item | A title, an optional description, the repository and the lane: the preview shows exactly what is written on the forge and where, and on Confirm the host that keeps the roadmap opens the issue with pi-dispatch's own identity, recorded as yours, then places it. Its Undo takes it off the lanes; the issue stays open on the forge. On Azure DevOps it is not tested yet, and the preview says so. The fleet chat proposes one as a card. |
@@ -4063,7 +4065,8 @@ not be read every form is offered, since the page still shows the hosts, what ru
 than that no runs were found.
 A row is found by its place in the file, as a change finds it, so an entry the file holds but no trigger can use reads "The file's
 entry at this row is not a usable trigger" with no other row's facts or Delete in its place, and the lists link past it.
-A spent one-shot explains how to re-arm it. Cron health uses the configured stall threshold.
+A spent one-shot explains how to re-arm it. Cron health uses the configured stall threshold. An automation that is switched
+off says so first, under What starts it, and the rest of its page stays what its jobs would get.
 
 Add a trigger opens a structured editor for cron, label, comment, pull request and issue triggers. Only blessed
 venues and the forges whose events reach this deployment are offered: a forge whose webhook secret is set, and GitHub
@@ -4296,7 +4299,8 @@ ten are the operator's to write, and a person at the console is the operator whi
 
 ### The rules page and event checker
 
-Triggers (`/automation/triggers`) groups schedules and forge rules. Each row says when it matches, who may start it,
+Triggers (`/automation/triggers`) groups schedules and forge rules. One that is switched off stays in its place with the chip
+"switched off", and its schedule has no next fire. Where the schedule is still there the row says why: the machines whose files differ, by name, or its own worker, which takes it away a moment after the file changed. Each row says when it matches, who may start it,
 which flow it runs and what its options add. Kind filters work as ordinary links. A row opens its trigger
 page; an operator can add a trigger. Viewers see the same rule facts, history and checker without write controls.
 The Watch tab opens the existing Watch page. Dispatchers is marked proposed and has no route.

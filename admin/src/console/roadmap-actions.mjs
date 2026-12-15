@@ -183,7 +183,10 @@ function keptRefusal(ctx, project, settings, what) {
   } catch {
     return `the triggers file could not be read, so which host keeps ${project}'s roadmap is not known. Nothing was asked`;
   }
-  if (!(Array.isArray(triggers) ? triggers : []).some((t) => t?.on?.type === "cron" && t?.run?.roadmap?.project === project)) return `no cron trigger keeps ${project}'s roadmap (run.roadmap with this project), so no host would ${what}; add one, as examples/roadmap does. Nothing was asked`;
+  const keepers = (Array.isArray(triggers) ? triggers : []).filter((t) => t?.on?.type === "cron" && t?.run?.roadmap?.project === project);
+  // Issue #1359: switched off, it is no host's to act for, and what to do is the switch, never another trigger.
+  if (keepers.length > 0 && keepers.every((t) => t.off === true)) return `the schedule that keeps ${project}'s roadmap is switched off, so no host would ${what}; switch it on first. Nothing was asked`;
+  if (keepers.length === 0) return `no cron trigger keeps ${project}'s roadmap (run.roadmap with this project), so no host would ${what}; add one, as examples/roadmap does. Nothing was asked`;
   return null;
 }
 

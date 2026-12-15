@@ -547,7 +547,7 @@ test("a forge re-run takes its authority from the trigger NOW: deleted, replaced
     const plan = () => planRerun({ url: URL12, logsDir, jobId: "gh-auth-1", triggersPath, env: {} });
     // Deleted: the file has nothing at index 1 any more.
     forgeTriggers(triggersPath, [cron]);
-    assert.match((await plan()).refusal, /^the trigger that started this run changed or is gone; start it again from the forge \(no trigger at index 1 any more\)/);
+    assert.match((await plan()).refusal, /^the trigger that started this run changed or is gone; start it again from the forge \(no trigger row 2 any more\)/);
     // Replaced: the label trigger above it was deleted, so index 1 is now a comment trigger (another kind of authority).
     forgeTriggers(triggersPath, [cron, { on: { type: "comment", phrase: "@pi" }, run: { kind: "github", flow: "fix" } }]);
     assert.match((await plan()).refusal, /changed or is gone; .*is a comment trigger now, not label/);

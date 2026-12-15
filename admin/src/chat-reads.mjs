@@ -586,6 +586,9 @@ function triggerRow(t, position, s) {
     ...(project(t?.roadmap) ? { roadmap: t.roadmap } : {}),
     ...(typeof t?.mergeGrant?.mode === "string" ? { mergeGrant: id(t.mergeGrant.mode) } : {}),
     ...(t?.disarmed ? { disarmed: true } : {}),
+    // Issue #1359: what a person calls it, and that it is switched off and starts nothing.
+    ...(typeof t?.name === "string" ? { name: line(t.name) } : {}),
+    ...(t?.off === true ? { off: true } : {}),
     page: `/automation/triggers/${index + 1}`,
   };
 }

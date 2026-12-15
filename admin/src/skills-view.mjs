@@ -167,14 +167,17 @@ export function projectSkillsView({ project, triggers = null, kept = null, folde
       r.startedBy.push(entry);
     }
   };
+  // One that is switched off (issue #1359) still names the skill, which is what a person looks for here, and starts nothing: the
+  // page says so beside it. A merge grant's review goes on for work already begun, so it says nothing of its trigger's switch.
+  const offOf = (t) => (t.off === true ? { off: true } : {});
   for (const [t, where] of reach) {
     for (const member of members.filter((p) => where.includes(p.id))) {
       if (typeof t.flow === "string") {
         const found = resolve(member, t, t.flow);
         starts.push({ index: t.index, place: member.id, found: found === null ? null : found.length > 0 });
-        begin(found, { kind: "trigger", index: t.index }, t.flow);
+        begin(found, { kind: "trigger", index: t.index, ...offOf(t) }, t.flow);
         // The place's own file of that name, where pi does not load it: what names it is who misses it.
-        begin((everyOf.get(t.flow) ?? []).filter((r) => r.place === member && r.skill.state !== "loads" && r.skill.state !== "taken"), { kind: "trigger", index: t.index }, t.flow);
+        begin((everyOf.get(t.flow) ?? []).filter((r) => r.place === member && r.skill.state !== "loads" && r.skill.state !== "taken"), { kind: "trigger", index: t.index, ...offOf(t) }, t.flow);
       }
       // A merge grant's review loads no staged package and no skills folder (merge-review.mjs), whatever its trigger's jobs load.
       if (typeof t.mergeGrant?.review?.flow === "string") begin(resolve(member, { packages: false }, t.mergeGrant.review.flow), { kind: "review", index: t.index }, t.mergeGrant.review.flow);

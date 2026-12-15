@@ -18,6 +18,7 @@ import { FOLLOW_UP_CAUSES, FOLLOW_UP_MODES } from "@edgehero/pi-dispatch/follow-
 import { questionCueWords } from "@edgehero/pi-dispatch/question-contract";
 import { QUESTION_STATES } from "@edgehero/pi-dispatch/question-record";
 import { isTodo, TODO_HOLD_KINDS, TODO_OUTCOMES } from "@edgehero/pi-dispatch/question-todo";
+import { automationNameProblem } from "@edgehero/pi-dispatch/automation-name";
 import { agentCouncil, councilStateOf } from "./council-view.mjs";
 // These are source enums, not a grammar claiming that arbitrary single-word prose is safe.
 // Issue #1136: a job lifecycle feed line's drop reasons, the receiver's closed list and its word for any other.
@@ -343,6 +344,12 @@ export function agentReadProjection(value, key = "", depth = 0) {
   const out = {};
   for (const [field, v] of Object.entries(value)) {
     if (field === "name" && ["project", "projects"].includes(key)) continue;
+    // Issue #1359: an automation's name is what every page calls it and no private word (docs/triggers.md says who reads it),
+    // so an agent's copy keeps it whole. Held to the loader's rule; by the id rule below, one with a space came out null.
+    if (field === "name" && ["trigger", "triggers"].includes(key)) {
+      if (automationNameProblem(v) === null) out.name = v.trim();
+      continue;
+    }
     if (["variables", "placeholderNames", "shadowed"].includes(field)) {
       if (Array.isArray(v)) out[`${field}Count`] = v.length;
       else if (Number.isSafeInteger(v) && v >= 0) out[field] = v;

@@ -23,6 +23,7 @@
  * Authority: a person in the operator console, for both. The fleet chat may propose a built-in starter for the person
  * to confirm; a folder or a pinned repository is a person's alone (`starterProposalRefusal`).
  */
+import { automationName } from "@edgehero/pi-dispatch/automation-name";
 import * as nodeFs from "node:fs";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
@@ -218,6 +219,8 @@ export function createStarterActions({ paths, env = {}, fs = nodeFs, now = Date.
     const existingTriggers = Array.isArray(raw.triggers) ? raw.triggers : [];
     const existingResidents = plain(raw.residents) ? raw.residents : {};
     const cronIds = new Set(existingTriggers.filter((t) => t?.on?.type === "cron").map((t) => t.on.id));
+    // An automation the file holds, or one this preview adds, as a person knows it (issue #1359).
+    const triggerCalled = (i) => automationName(existingTriggers[i], i, () => `trigger ${i + 1}`);
     const commentOn = new Map(existingTriggers.map((t, i) => [t, i]).filter(([t]) => t?.on?.type === "comment").map(([t, i]) => [t.run?.kind === "local" ? t.on?.forge : t.run?.kind, i]));
     const labelsOn = new Map();
     existingTriggers.forEach((t, i) => {
@@ -265,13 +268,13 @@ export function createStarterActions({ paths, env = {}, fs = nodeFs, now = Date.
       for (const t of r.triggers) {
         if (t.on.type === "cron" && cronIds.has(t.on.id)) return refuse(`A schedule named ${t.on.id} is in the triggers file already.`, 409);
         if (t.on.type === "comment") {
-          if (commentOn.has(t.run.kind)) return refuse(`This deployment answers ${t.run.kind} comments already (trigger ${commentOn.get(t.run.kind) + 1}): leave ${doc.label}'s comment part out.`, 409);
+          if (commentOn.has(t.run.kind)) return refuse(`This deployment answers ${t.run.kind} comments already (${triggerCalled(commentOn.get(t.run.kind))}): leave ${doc.label}'s comment part out.`, 409);
           commentOn.set(t.run.kind, existingTriggers.length + addedTriggers.length);
         }
         if (t.on.type === "label") {
           for (const label of t.on.any ?? []) {
             const key = `${t.run.kind}:${label}`;
-            if (labelsOn.has(key)) return refuse(`The label ${label} starts trigger ${labelsOn.get(key) + 1} already: leave ${doc.label}'s part that uses it out.`, 409);
+            if (labelsOn.has(key)) return refuse(`The label ${label} starts ${triggerCalled(labelsOn.get(key))} already: leave ${doc.label}'s part that uses it out.`, 409);
             labelsOn.set(key, existingTriggers.length + addedTriggers.length);
           }
         }
@@ -406,7 +409,7 @@ export function createStarterActions({ paths, env = {}, fs = nodeFs, now = Date.
       triggers.forEach((t, i) => {
         if (t?.starter !== name) return;
         if (digests.has(starterEntryDigestOf(t))) removeTriggers.add(i);
-        else kept.push(`trigger ${i + 1} (changed since ${name} added it)`);
+        else kept.push(`${automationName(t, i, () => `trigger ${i + 1}`)} (changed since ${name} added it)`);
       });
       for (const [rname, entry] of Object.entries(residents)) {
         if (entry?.starter !== name) continue;

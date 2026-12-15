@@ -9,6 +9,7 @@
  *
  * PI-FREE, `write-plans.mjs`' rule, and held by the same walk: the console is a separate process that never loads pi.
  */
+import { automationName } from "@edgehero/pi-dispatch/automation-name";
 import * as nodeFs from "node:fs";
 import { createHash } from "node:crypto";
 import { parseBackendList } from "@edgehero/pi-dispatch/backends";
@@ -54,6 +55,14 @@ export function confirmOf(title, message) {
 /** Human console rows count from one; tool indexes remain zero-based machine values. */
 export function rowName(what, index, surface = "tool") {
   return surface === "console" ? `${what} row ${index + 1}` : `${what} #${index + 1}`;
+}
+
+/**
+ * A trigger in a sentence of a preview, a refusal or a tool's answer: its own name where the file gives one, with its row in
+ * brackets (issue #1359), else its row alone, as every one of them said it before. `entry` is the file's, or a display row.
+ */
+export function triggerRowName(entry, index, surface = "tool") {
+  return automationName(entry, index, () => null) === null ? rowName("trigger", index, surface) : `${automationName(entry, index)} (${rowName("trigger", index, surface)})`;
 }
 
 /**
@@ -189,7 +198,7 @@ export function planTriggerEditCore({ params, paths, env, surface, fs = nodeFs, 
   const expect = writeInputs({ paths: [paths.triggersPath], fs });
   const { cur, refusal: unlisted } = triggerAt(paths, params.index, surface, fs);
   if (unlisted) return { refusal: unlisted };
-  const row = rowName("trigger", params.index, surface);
+  const row = triggerRowName(cur, params.index, surface);
   const flow = params.flow === undefined ? undefined : String(params.flow).trim();
   if (flow === "") return { refusal: "flow must be non-empty" };
   // #227, the same allowlist the add applies and for the same reason: the picker bounds what an operator

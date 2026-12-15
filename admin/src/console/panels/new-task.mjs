@@ -77,6 +77,7 @@ export const NEW_TASK_WORDS = Object.freeze({
 
 /** Why New task leaves out an automation that starts on a label here, as the rest of a sentence after its name. */
 const NOT_OFFERED = Object.freeze({
+  off: "is switched off",
   command: "runs a command of pi's, which takes no task's words",
   replicas: "starts several runs at once",
   dated: "starts on a date",
@@ -273,11 +274,12 @@ function afterHtml(asked, view) {
     made: () => tile(html`${madeHtml} is open`, "Its run is being put in line."),
     started: () => tile(html`${madeHtml} is open and its run is in line`, a.theirs ? "Someone put its label on first, so the run they started is the one." : a.why === "label-failed" ? html`${forge} did not take ${named}${http}, so there it looks as if nothing picked it up. The run is in line all the same.` : whenHtml(view), { fix: a.why === "label-failed", acts: html`${onBoard}${another}` }),
     opened: () => tile(html`${madeHtml} is open`, "Nothing started, and no label is on it.", { acts: html`${at === null ? null : ui.outLink({ href: at, label: html`Open on ${forge}`, btn: ["sm", "primary"] })}${another}` }),
-    unstarted: () => tile(html`${madeHtml} is open, and its run was not started`, html`${a.why === "automation-changed" ? "Its automation changed after you confirmed it." : "No machine put its run in line in time."} Put ${named} on it on ${forge} to start it.`, { fix: true, acts: at === null ? another : html`${ui.outLink({ href: at, label: html`Open on ${forge}`, btn: ["sm", "primary"] })}${another}` }),
+    unstarted: () => tile(html`${madeHtml} is open, and its run was not started`, html`${a.why === "automation-changed" ? "Its automation changed after you confirmed it." : a.why === "automation-off" ? html`${automationName(a.automation)} was switched off after you confirmed it, so nothing starts it. Switch it on first.` : "No machine put its run in line in time."} Put ${named} on it on ${forge} to start it.`, { fix: true, acts: at === null ? another : html`${ui.outLink({ href: at, label: html`Open on ${forge}`, btn: ["sm", "primary"] })}${another}` }),
     refused: () => tile(a.why === "forge-refused" ? "The forge refused it" : a.why === "no-credential" ? `No way to ${forge}` : "Not made", html`${{
       "forge-refused": `${forge} did not open the issue${http}: the account on ${a.host ?? "the machine that asked"} may not write issues in ${m.repo}, or ${forge} does not take one like this.`,
       "no-credential": `${a.host ?? "The machine that took it"} could not sign in on ${forge} for ${m.repo}.`,
       "automation-changed": "The automation you picked changed after you confirmed it.",
+      "automation-off": html`${a.automation === undefined ? "The automation you picked" : automationName(a.automation)} was switched off after you confirmed it, so nothing starts it.`,
       "member-gone": `${m.repo} is no longer in ${a.project}.`,
     }[a.why] ?? "It was refused."} Nothing was made and nothing started. Your words are kept in this tab.`, { fix: true, acts: html`${again}${["forge-refused", "no-credential"].includes(a.why) ? ui.btn({ kind: ["sm", "ghost"], icon: "chev-r", label: "Open Connections", href: hrefTo(view, "connections") ?? "/settings/connections" }) : null}` }),
     unknown: () => tile(`Not known whether ${forge} made it`, html`${a.why === "host-stopped" ? `${a.host ?? "The machine that took it"} stopped before it said.` : `${forge} gave no answer that says so${http}.`} Look there before you ask again: it is never asked twice by itself, and nothing started.`, { fix: true, acts: html`${lookAt}${again}` }),

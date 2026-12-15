@@ -2,7 +2,8 @@ import { makeSandboxPrepareQueue, enqueueSandboxPreparation, readSandboxPreparat
 /** Private operator reads and zero-spend control requests. The console never clones or invokes a runtime (#771). */
 import * as nodeFs from "node:fs";
 import { createHash, randomBytes } from "node:crypto";
-import { parseTriggersDocument } from "@edgehero/pi-dispatch/triggers";
+import { asWritten, entriesAsWritten, parseTriggersDocument } from "@edgehero/pi-dispatch/triggers";
+import { automationName } from "@edgehero/pi-dispatch/automation-name";
 import { isForgeKind } from "@edgehero/pi-dispatch/forges";
 import { flowBasisOf } from "@edgehero/pi-dispatch/host-loads";
 import { planSandboxPreparation } from "@edgehero/pi-dispatch/sandbox-prepare";
@@ -79,9 +80,10 @@ export function makeSandboxService({ paths, env = {}, deploymentDir, fleet, fs =
     return { triggersText, triggers: parsed.triggers, projects, limits };
   }
   function optionsOf(cfg) {
-    return cfg.triggers.flatMap((trigger, index) => {
+    // As the file has them, on or off (issue #1359): the worker prepares one that is off too, since it starts nothing.
+    return entriesAsWritten(cfg.triggers).flatMap((trigger, index) => {
       const run = trigger.run ?? {};
-      return isForgeKind(run.kind) ? [{ index, repository: run.repository ?? null, label: `trigger ${index + 1}, ${trigger.on.type}, ${run.kind}, flow ${run.flow ?? "not named"}` }] : [];
+      return isForgeKind(run.kind) ? [{ index, repository: run.repository ?? null, called: automationName(trigger, index, () => `trigger ${index + 1}`), label: `${automationName(trigger, index, () => `trigger ${index + 1}`)}, ${trigger.on.type}, ${run.kind}, flow ${run.flow ?? "not named"}` }] : [];
     });
   }
   function preparation(params, inv, cfg) {
@@ -134,10 +136,11 @@ export function makeSandboxService({ paths, env = {}, deploymentDir, fleet, fs =
       if (selected.index === null || selected.index === undefined) selected.index = query.fromRun ? null : options[0]?.index ?? null;
       // A disarmed one-shot's run is the file's entry, as the worker prepares it (`sandbox-prepare.mjs`): the parser hands
       // back no run for it, so its flow, MCP servers and packages read from the raw entry (issue #847).
-      const rawTrigger = cfg.triggers[selected.index]?.on?.type === "disarmed" ? (() => { try { return JSON.parse(cfg.triggersText).triggers?.[selected.index]?.run; } catch { return undefined; } })() : cfg.triggers[selected.index]?.run;
+      const written = asWritten(cfg.triggers[selected.index]);
+      const rawTrigger = written?.on?.type === "disarmed" ? (() => { try { return JSON.parse(cfg.triggersText).triggers?.[selected.index]?.run; } catch { return undefined; } })() : written?.run;
       // Issue #869: the basis a doctor's flow row must carry to answer for this trigger, from the loader's own entry as doctor reads it, so
       // a disarmed one-shot's is its sentinel's, for which doctor publishes no row: a row from before it was spent is for the file as it was.
-      const flowBasis = cfg.triggers[selected.index] === undefined ? null : flowBasisOf(cfg.triggers[selected.index]);
+      const flowBasis = written === undefined ? null : flowBasisOf(written);
       const eligibleHosts = inv.hosts.filter((h) => {
         const backend = rawTrigger?.backend ?? h.settings?.defaultBackend;
         return !h.stale && !h.unreadable && h.settings && ["local", "podman"].includes(backend) && h.settings.backends.includes(backend);
@@ -156,10 +159,11 @@ export function makeSandboxService({ paths, env = {}, deploymentDir, fleet, fs =
       if (name === "sandbox-prepare") {
         let cfg;
         try { cfg = configuration(); } catch (error) { return { refusal: configRefusal(error) }; }
-        if (!optionsOf(cfg).some((o) => o.index === params.index)) return { refusal: "The repository and trigger do not match. Review the settings again." };
+        const option = optionsOf(cfg).find((o) => o.index === params.index);
+        if (option === undefined) return { refusal: "The repository and trigger do not match. Review the settings again." };
         const out = preparation(params, inv, cfg);
         if (!out.plan) return out;
-        return { target: params.host, payload: { params, request: { ...out.request, id: `sb-${random(16).toString("hex")}` } }, beforeDigest: sha(out.plan), afterDigest: sha(out.request), summary: [`Prepare a sandbox for ${params.repo} at ${params.ref}`, `On ${params.host}, as trigger ${params.index + 1}: ${out.plan.image}, ${out.plan.backend}, ${out.plan.size.memMiB} MiB and ${out.plan.size.cpuCenti / 100} CPU.`, "The worker clones with a repository credential, then drops it. No container or model starts, no dollars are spent and no run slot is taken.", `${params.pin ? `Pin for ${out.plan.pinDays} days` : `Keep for ${out.plan.retentionHours} hours`}. The worker refuses if these settings change before it prepares the clone.`] };
+        return { target: params.host, payload: { params, request: { ...out.request, id: `sb-${random(16).toString("hex")}` } }, beforeDigest: sha(out.plan), afterDigest: sha(out.request), summary: [`Prepare a sandbox for ${params.repo} at ${params.ref}`, `On ${params.host}, as ${option.called}: ${out.plan.image}, ${out.plan.backend}, ${out.plan.size.memMiB} MiB and ${out.plan.size.cpuCenti / 100} CPU.`, "The worker clones with a repository credential, then drops it. No container or model starts, no dollars are spent and no run slot is taken.", `${params.pin ? `Pin for ${out.plan.pinDays} days` : `Keep for ${out.plan.retentionHours} hours`}. The worker refuses if these settings change before it prepares the clone.`] };
       }
       if (name === "sandbox-pin") {
         const host = inv.hosts.find((h) => h.name === params.host), row = host?.rows?.find((r) => r.id === params.id);

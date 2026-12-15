@@ -98,6 +98,10 @@ answer rules, phase names/notes and raw failure messages stay outside model tool
 - `dispatch_remove_failed`: remove one failed job, or `all` matching a queue/repository. Run history remains.
 - `dispatch_trigger_edit`: unattended only when turning existing `recover`, `steer`, `progress` or `statusComment` off.
   Omitted flow and flags are preserved. Changes to a trigger's `maxTurns` still require a person.
+- `dispatch_trigger_off`: switch one trigger off by its index. Nothing starts it until a person switches it on; jobs it
+  queued before go on, with their questions, approvals and follow-ups, so it is no way to stop a run. Use it for one
+  automation that should rest, and `dispatch_pause` for everything. Refused while a live host runs a release that cannot
+  read it, since that host would hold every job: then pause instead and say so.
 - `dispatch_priorities_set`: weights inside the current envelope, floors, writers, step and interval, never dollars.
   `plan-too-soon` means wait; `plan-stale` means read again, not replay; `plan-incomplete` means name every project.
 - `dispatch_run`, `dispatch_trigger_fire` and `dispatch_rerun`: paid starts under the admission rules below.
@@ -125,6 +129,8 @@ not read by the committed repository opt-in. Every worker start still passes its
 - `dispatch_trigger_add`, `dispatch_trigger_delete`, and every `dispatch_trigger_edit` outside the flag-off subset.
   Adding a trigger authorizes later work outside per-call local admission, so it cannot be unattended. A tool-added
   trigger always has `run.secretBundle: false`; an edit preserves reviewed fields.
+- `dispatch_trigger_on`: one trigger that is off; a person may have switched it off on purpose, so ask why before you
+  propose it. `dispatch_trigger_name`: what every page calls one trigger, one line of at most 60 characters.
 - `dispatch_retry_failed`: one job or `all` by queue/repository; the preview names each job's reserve. A retry replays
   saved execution fields, so a human must decide even when the current trigger is narrower.
 - `dispatch_resume`: fleet or declared queue; an agent cannot know who paused it.

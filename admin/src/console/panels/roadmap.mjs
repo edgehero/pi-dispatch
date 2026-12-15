@@ -19,6 +19,7 @@ import { NEED_FLAGGED, itemMark } from "../needs-you.mjs";
 import { residentQuestionHref, snapshotMissingText, utcText } from "./common.mjs";
 import { roadmapUpdateText } from "./run.mjs";
 import { ROADMAP_DONE_DAYS, ROADMAP_DONE_MAX, ROADMAP_ESTIMATE_DAYS, doneItems, itemStatuses, scheduleRoadmap, shortRefOf, statusWordOf } from "../roadmap-status.mjs";
+import { automationName } from "@edgehero/pi-dispatch/automation-name";
 import { ROADMAP_ASK_TITLE_MAX, ROADMAP_MAKE_FORGES, tidied } from "@edgehero/pi-dispatch/roadmap-asks";
 
 export const ROADMAP_LANE_ORDER = Object.freeze(["now", "next", "later", "notPlanned"]);
@@ -156,6 +157,8 @@ export function roadmapState(view) {
     say("idle", "info", "No roadmap yet", m.act ? "Choose a mode in Settings below, then add a cron trigger that keeps it (run.roadmap with this project; examples/roadmap has one)." : "An operator turns a project's roadmap on, and adds the trigger that keeps it.");
   } else if (m.triggers !== null && m.trigger === null) {
     say("attention", "info", "No trigger keeps this roadmap", html`The mode is ${m.settings.mode}, but no cron trigger names this project in <span class="code">run.roadmap</span>, so no update runs. examples/roadmap has one to copy.`);
+  } else if (m.trigger?.off === true) {
+    say("idle", "info", "This roadmap is not kept now", html`Its automation, <a class="link" href="${hrefOf("trigger", { index: m.trigger.index })}">${automationName(m.trigger, m.trigger.index)}</a>, is switched off, so no update runs until it is on again.`);
   } else if (!m.unreadable && m.stored === null && m.last === null) {
     say("idle", "clock", "The first update has not run yet", "The roadmap appears here after its trigger's first update; until then there is nothing to keep.");
   }
@@ -349,7 +352,7 @@ export function roadmapLanes(view) {
   const m = roadmapModel(view);
   if (m.project === null || m.unreadable || m.timeline) return null;
   // Update now: a person starts the project's roadmap trigger once (a paid run, with its own preview), where one keeps it.
-  const now = m.act && m.trigger && m.settings && m.settings.mode !== "off" ? ui.actForm({ action: "roadmap-update-now", hidden: [["project", m.id]], label: "Update now", kind: ["sm"] }) : null;
+  const now = m.act && m.trigger && m.trigger.off !== true && m.settings && m.settings.mode !== "off" ? ui.actForm({ action: "roadmap-update-now", hidden: [["project", m.id]], label: "Update now", kind: ["sm"] }) : null;
   if (m.roadmap === null) return ui.card({ title: "Lanes", end: now, body: ui.empty({ status: "idle", icon: "folder", title: "No roadmap kept yet", body: "The lanes appear after the first update is kept." }) });
   const filter = repoFilter(m);
   const at = typeof m.stored?.at === "string" ? `kept ${utcText(Date.parse(m.stored.at))}` : null;
@@ -588,7 +591,7 @@ export function roadmapTimeline(view) {
   });
   const chart = rows.length + done.length === 0 ? null : chartHtml(seed, m.act ? m.id : null);
   const estimated = rows.filter((r) => r.estimated).length;
-  const update = m.act && m.trigger && m.settings && m.settings.mode !== "off" ? ui.actForm({ action: "roadmap-update-now", hidden: [["project", m.id]], label: "Update now", kind: ["sm"] }) : null;
+  const update = m.act && m.trigger && m.trigger.off !== true && m.settings && m.settings.mode !== "off" ? ui.actForm({ action: "roadmap-update-now", hidden: [["project", m.id]], label: "Update now", kind: ["sm"] }) : null;
   const kept = typeof m.stored?.at === "string" ? `kept ${utcText(Date.parse(m.stored.at))}, ` : "";
   return ui.card({ title: "Timeline", sub: `${kept}${rows.length - estimated} forecast${rows.length - estimated === 1 ? "" : "s"}, ${estimated} estimated, ${done.length} done in ${ROADMAP_DONE_DAYS} days`, end: update, body: html`<div class="rm-toolbar">${viewSwitch(m)}${repoFilter(m)}</div>${chart}${estimateNote(rows, m)}${doneNote(done.length, m.facts?.doneCut === true, doneUnreadOf(m.facts))}${table}<p class="muted">A forecast is the flow's estimate, and an estimate is the roadmap's order drawn in time: neither is a promise.</p>` });
 }
@@ -815,7 +818,7 @@ export function roadmapSettings(view) {
     ["Now limit", r ? String(r.nowLimit) : "-"],
     ["Moves an update may make", r ? String(r.movesPerUpdate) : "-"],
     ["The flow may alone", r ? (alone.length === 0 ? "nothing: every change waits for you" : alone.map((k) => ALONE_WORDS[k] ?? k).join(", ")) : "-"],
-    ["Kept by", m.trigger ? html`<a class="link" href="${hrefOf("trigger", { index: m.trigger.index })}">${m.trigger.id ?? `trigger row ${m.trigger.index + 1}`}</a>` : "no trigger"],
+    ["Kept by", m.trigger ? html`<a class="link" href="${hrefOf("trigger", { index: m.trigger.index })}">${automationName(m.trigger, m.trigger.index, (t, index) => t.id ?? `trigger row ${index + 1}`)}</a>${m.trigger.off === true ? " (switched off)" : null}` : "no trigger"],
   ], { cols: 1 });
   if (!m.act) return ui.card({ title: "Settings", body: facts });
   const mode = r?.mode === "drive" ? "drive" : (r?.mode ?? "off");
@@ -831,7 +834,7 @@ const DRIVE_WORDS = Object.freeze({
   "now-full": "nothing: Now already holds as many items being worked as its limit",
   "nothing-to-start": "nothing: every item in Now is being worked, is a pull request, or was not read",
   "not-placed-by-a-person": "nothing in Now that a person, an agent, a job or a resident put there: an item only the flow's update put there starts once it is pinned to Now",
-  "no-trigger": "nothing: no label trigger opts in to this project's drive (run.roadmapDrive)",
+  "no-trigger": "nothing: no label trigger that is switched on opts in to this project's drive (run.roadmapDrive)",
   "queue-unread": "not known: the queues could not be read",
 });
 /** What became of drive's real start after the last update (roadmap-drive-start.mjs's closed words). */
@@ -840,7 +843,7 @@ const DRIVE_START_WORDS = Object.freeze({
   off: "not started: real starts are off",
   stopped: "not started: every project's drive is stopped",
   paused: "not started: the queues are paused",
-  "no-trigger": "not started: no drive trigger serves its repository",
+  "no-trigger": "not started: no drive trigger that is switched on serves its repository",
   "not-open": "not started: the item is not open",
   "not-in-now": "not started: the item left Now",
   "not-a-persons": "not started: no person put it in Now",

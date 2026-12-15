@@ -77,7 +77,7 @@ test("a tool never changes a trigger that holds a merge grant, whatever field it
 	const triggersPath = join(tempDir("merge-grant-edit-"), "triggers.json");
 	writeFileSync(triggersPath, JSON.stringify({ version: 17, triggers: [label] }));
 	const got = planTriggerEdit({ params: { index: 0, flow: "other" }, paths: { triggersPath }, env: {} });
-	assert.equal(got.refusal, "dispatch_trigger_edit cannot change trigger 0: it holds a merge grant, so it is changed by hand in the reviewed triggers file, never by a tool");
+	assert.equal(got.refusal, "dispatch_trigger_edit cannot change trigger #1: it holds a merge grant, so it is changed by hand in the reviewed triggers file, never by a tool");
 	const person = planTriggerEdit({ params: { index: 0, flow: "other" }, paths: { triggersPath }, env: {}, surface: "console" });
 	assert.equal(person.refusal?.includes("merge grant") ?? false, false, "the console's person is not refused for the grant");
 });

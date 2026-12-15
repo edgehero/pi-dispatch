@@ -16,7 +16,7 @@
  */
 import * as nodeFs from "node:fs";
 import { FORGE_MCP_KINDS, FORGE_MCP_SERVER_NAME } from "@edgehero/pi-dispatch/mcp-config";
-import { EXCLUDABLE_TOOL_NAMES, MCP_EXCLUDABLE_TOOL_NAMES, mcpServerToolPattern, triggersFileVersionProblem, validateExcludeExtensionTools } from "@edgehero/pi-dispatch/triggers";
+import { EXCLUDABLE_TOOL_NAMES, MCP_EXCLUDABLE_TOOL_NAMES, asWritten, mcpServerToolPattern, triggersFileVersionProblem, validateExcludeExtensionTools } from "@edgehero/pi-dispatch/triggers";
 import { flowBasisOf, hostsAgree } from "@edgehero/pi-dispatch/host-loads";
 import { overlayEntryNamed } from "@edgehero/pi-dispatch/loaded-record";
 import { modelSelectionProblem, modelSelectionShares, modelShareText } from "@edgehero/pi-dispatch/model-ref";
@@ -120,7 +120,7 @@ export function readTriggerGetsEntry({ triggersPath, index, withDigest = false, 
     const trigger = entry === undefined ? null : normalizeTriggerForDisplay(entry);
     if (trigger === null) return null;
     const loaded = loaderTriggers(text, triggersPath);
-    return { trigger: { ...trigger, index, flowBasis: loaded === null ? null : flowBasisOf(loaded[index]) }, fileVersion: Number.isSafeInteger(doc?.version) ? doc.version : 1, ...(withDigest ? { pageDigest: triggerEntryDigest(entry) } : {}), ...(loaded === null ? { fileRefused: true } : {}) };
+    return { trigger: { ...trigger, index, flowBasis: loaded === null ? null : flowBasisOf(asWritten(loaded[index])) }, fileVersion: Number.isSafeInteger(doc?.version) ? doc.version : 1, ...(withDigest ? { pageDigest: triggerEntryDigest(entry) } : {}), ...(loaded === null ? { fileRefused: true } : {}) };
   } catch {
     return null;
   }
@@ -686,7 +686,7 @@ const freshListsWhole = (row, part) => !(row.unread ?? []).includes(part) && !((
  */
 function freshFlowWords(row, trigger) {
   if (trigger.flow === null) return SANDBOX_FRESH_WORDS.noFlow;
-  const who = `a job of trigger ${trigger.index + 1} on this host`;
+  const who = `a job of ${trigger.called} on this host`;
   const at = flowRowFor(row, trigger);
   // Issue #869: judged before a change to what the flow is found by. It says no more: a later run need not answer either, as for a
   // spent one-shot, a file the loaders refuse or a host whose own triggers file differs.
@@ -738,20 +738,20 @@ function freshMcpWords(row, named) {
  * `sandboxFreshLine`'s. Where the host published a doctor run, a Flow row and, when the trigger names any, an MCP servers
  * row follow; where it did not, the first row alone, as before, since the rest would only repeat that it is unknown.
  */
-export function sandboxFreshRows({ hostLoads, host, triggerIndex, flow = null, flowBasis = null, mcp = [], withholdsPackages = false, excludes = [], image = null }) {
-  const rows = [[`On ${host}`, sandboxFreshLine({ hostLoads, host, triggerIndex, withholdsPackages, excludes, image, mcp })]];
+export function sandboxFreshRows({ hostLoads, host, triggerIndex, called = `trigger ${triggerIndex + 1}`, flow = null, flowBasis = null, mcp = [], withholdsPackages = false, excludes = [], image = null }) {
+  const rows = [[`On ${host}`, sandboxFreshLine({ hostLoads, host, triggerIndex, called, withholdsPackages, excludes, image, mcp })]];
   const row = hostLoadsRow(hostLoads, host);
   if (row.state === "unknown") return rows;
   const named = typeof flow === "string" && flow !== "" ? flow : null;
   // An old publication is no answer for these two, as the trigger page reads it ("has no answer to read"): the first row
   // still says what that run published, and that it is old.
   if (row.state !== "current") {
-    rows.push([SANDBOX_FRESH_WORDS.flowLabel, [named === null ? SANDBOX_FRESH_WORDS.noFlow : `Whether a job of trigger ${triggerIndex + 1} on this host would find ${named} is unknown: its last doctor run is old.`]]);
+    rows.push([SANDBOX_FRESH_WORDS.flowLabel, [named === null ? SANDBOX_FRESH_WORDS.noFlow : `Whether a job of ${called} on this host would find ${named} is unknown: its last doctor run is old.`]]);
     const listedNames = (mcp ?? []).filter((name) => typeof name === "string");
     if (listedNames.length > 0) rows.push([SANDBOX_FRESH_WORDS.mcpLabel, [`${listed(listedNames)} unknown here: its last doctor run is old.`]]);
     return rows;
   }
-  rows.push([SANDBOX_FRESH_WORDS.flowLabel, [freshFlowWords(row, { index: triggerIndex, flow: named, excludeExtensions: excludes, packages: withholdsPackages ? false : undefined, flowBasis })]]);
+  rows.push([SANDBOX_FRESH_WORDS.flowLabel, [freshFlowWords(row, { index: triggerIndex, called, flow: named, excludeExtensions: excludes, packages: withholdsPackages ? false : undefined, flowBasis })]]);
   const mcpWords = freshMcpWords(row, mcp);
   if (mcpWords !== null) rows.push([SANDBOX_FRESH_WORDS.mcpLabel, [mcpWords]]);
   return rows;

@@ -44,7 +44,8 @@ import { questionRecordOf } from "@edgehero/pi-dispatch/run-history";
 import { QUEUE, makeQueue, closeWithin, consoleQueueConnection, enqueueForgeJob, enqueueLateForgeJob, enqueueLocalJobReporting, enqueueTriggerRunReporting, forgeDeliveryJobId, hostQueueName, swallowedRunSentence } from "@edgehero/pi-dispatch/queue";
 import { jobNeeds, routeForgeJob } from "@edgehero/pi-dispatch/capabilities";
 import { loadSchedules } from "@edgehero/pi-dispatch/schedules";
-import { parseTriggers } from "@edgehero/pi-dispatch/triggers";
+import { asWritten, entriesAsWritten, isOff, parseTriggers } from "@edgehero/pi-dispatch/triggers";
+import { automationName } from "@edgehero/pi-dispatch/automation-name";
 import { makeCheckQuestionPolicy, withTriggerNow } from "@edgehero/pi-dispatch/pickup-file-gates";
 import { entryTypeMatches, forgeTriggerMismatch } from "@edgehero/pi-dispatch/trigger-identity";
 import { laneFlowOf } from "@edgehero/pi-dispatch/new-task-job";
@@ -721,6 +722,14 @@ function loadTriggerEntries(triggersPath, fs) {
   }
 }
 
+/**
+ * Why nothing starts an automation that a person switched off (issue #1359): what Fire now, a re-run and a tool say. One
+ * sentence, so every place that could start it names the same switch.
+ */
+export function automationOffText(entry, index) {
+  return `${automationName(entry, index)} is switched off, so nothing starts it: switch it on first. Nothing was queued.`;
+}
+
 /** The words for a forge re-run whose trigger no longer says what it said when the run started. */
 const TRIGGER_CHANGED = "the trigger that started this run changed or is gone; start it again from the forge";
 
@@ -740,19 +749,19 @@ function currentTriggerFor(entries, kind, data) {
   const index = matched?.index;
   if (!Number.isInteger(index) || index < 0) return { refusal: `${TRIGGER_CHANGED} (the run names no trigger index)` };
   const entry = entries[index];
-  if (!entry) return { refusal: `${TRIGGER_CHANGED} (no trigger at index ${index} any more)` };
+  if (!entry) return { refusal: `${TRIGGER_CHANGED} (no trigger row ${index + 1} any more)` };
   const { on, run } = entry;
   const reason = forgeTriggerMismatch(entries, entry, { ...data, kind });
   const refuse = (why) => ({ refusal: `${TRIGGER_CHANGED} (${why})`, reason });
-  if (reason === "kind") return refuse(`the trigger at index ${index} is a ${String(run.kind)} trigger now, not ${kind}`);
-  if (reason === "type") return refuse(`the trigger at index ${index} is a ${String(on.type)} trigger now, not ${String(matched.type)}`);
-  if (reason === "action") return refuse(`the trigger at index ${index} no longer fires on ${matched.action}`);
-  if (reason === "label") return refuse(`the trigger at index ${index} no longer selects the label ${matched.label}`);
+  if (reason === "kind") return refuse(`trigger row ${index + 1} is a ${String(run.kind)} trigger now, not ${kind}`);
+  if (reason === "type") return refuse(`trigger row ${index + 1} is a ${String(on.type)} trigger now, not ${String(matched.type)}`);
+  if (reason === "action") return refuse(`trigger row ${index + 1} no longer fires on ${matched.action}`);
+  if (reason === "label") return refuse(`trigger row ${index + 1} no longer selects the label ${matched.label}`);
   // The phrase too (issue #918's review): the worker's merge and private endpoint checks hold a comment job to it, so a
   // re-run planned past a changed phrase would only be refused there, under a reason that names the wrong change.
-  if (reason === "phrase") return refuse(`the trigger at index ${index} no longer answers the phrase it matched`);
-  if (run.command !== undefined) return { refusal: `${TRIGGER_CHANGED} (the trigger at index ${index} runs a command now)`, reason: "lane" };
-  if (reason !== null) return refuse(`the trigger at index ${index} runs ${JSON.stringify(run.flow)} now, not ${JSON.stringify(laneFlowOf(data))}`);
+  if (reason === "phrase") return refuse(`trigger row ${index + 1} no longer answers the phrase it matched`);
+  if (run.command !== undefined) return { refusal: `${TRIGGER_CHANGED} (trigger row ${index + 1} runs a command now)`, reason: "lane" };
+  if (reason !== null) return refuse(`trigger row ${index + 1} runs ${JSON.stringify(run.flow)} now, not ${JSON.stringify(laneFlowOf(data))}`);
   return { run, entry };
 }
 
@@ -772,7 +781,7 @@ export async function checkTriggerFixSource({ url, jobId, index, triggersPath, f
   let fleet;
   try {
     const text = fs.readFileSync(triggersPath, "utf8");
-    const entries = parseTriggers(text, triggersPath);
+    const entries = entriesAsWritten(parseTriggers(text, triggersPath));
     const raw = JSON.parse(text);
     const unchecked = Symbol("not checked");
     const lookup = (async () => {
@@ -1933,6 +1942,8 @@ export function rerunRefusalOf(record, now, data) {
   if (data === undefined || data === null || typeof data !== "object") return null;
   if (data.command !== undefined) return `${jobId} ran the command /${data.command}, and a /command run is not re-run from the console; it runs from its reviewed trigger`;
   if (kind === "local") return null;
+  // Issue #1359: a comment that came while its automation was off is a reply and nothing waited for it, so it holds no start.
+  if (forge && data.parkedReply === true && record.reason === "automation-off") return `${jobId} is a comment that came while its automation was switched off, and nothing waited for it; comment again once the automation is on`;
   if (forge) return data.parkedReply === true ? `${jobId} answered a parked run; answer the parked run again from the parked inbox instead of re-running the answer` : null;
   return `${jobId} is a ${String(kind)} run, which the console cannot re-run`;
 }
@@ -2061,6 +2072,11 @@ export async function planRerun({
       } catch (e) {
         return { refusal: `${e?.message ?? e}. Nothing was queued` };
       }
+      if (!schedule) {
+        const loaded = loadTriggerEntries(triggersPath, fs);
+        const at = (loaded.entries ?? []).findIndex((t) => isOff(t) && t.written.on.type === "cron" && t.written.on.id === triggerId);
+        if (at >= 0) return { refusal: automationOffText(loaded.entries[at].written, at) };
+      }
       if (!schedule) return { refusal: `no cron trigger with id "${triggerId}" in ${triggersPath} any more, so there is nothing to re-run` };
       if (schedule.unserved) return { refusal: `cron trigger "${triggerId}" runs on another host: its folder is not on this machine. Re-run it from that host's console` };
       if (schedule.data?.command !== undefined) return { refusal: `cron trigger "${triggerId}" runs the command /${schedule.data.command}, and a /command run is not re-run from the console; it runs from its reviewed trigger` };
@@ -2095,8 +2111,11 @@ export async function planRerun({
       if (typeof triggersPath !== "string" || triggersPath === "") return { refusal: "the triggers file is not known here (PI_TRIGGERS_FILE), so a forge run cannot be rebuilt from its trigger" };
       const loaded = loadTriggerEntries(triggersPath, fs);
       if (loaded.refusal) return { refusal: loaded.refusal };
-      const current = currentTriggerFor(loaded.entries, kind, data);
+      const current = currentTriggerFor(entriesAsWritten(loaded.entries), kind, data);
       if (current.refusal) return { refusal: current.refusal };
+      // Issue #1359: a re-run is a new start, so one of an automation that is off is refused as Fire now is. Judged after the
+      // line above, so it is said of this run's own automation and never of whatever stands at its row.
+      if (isOff(loaded.entries[data.trigger.matched.index])) return { refusal: automationOffText(current.entry, data.trigger.matched.index) };
       // A replica re-runs as itself (its id and semantic slot keep their `:r<n>`), and only while the trigger still races
       // that many: a replica the trigger no longer makes is a run the file no longer asks for.
       if (data.replica !== undefined && !(Number.isInteger(current.run.replicas) && current.run.replicas >= data.replica)) return { refusal: `${TRIGGER_CHANGED} (it no longer runs replica ${String(data.replica)})` };
@@ -2260,7 +2279,8 @@ function runAt(r) {
 function commentTriggerFor(triggersPath, kind, fs) {
   const loaded = loadTriggerEntries(triggersPath, fs);
   if (loaded.refusal) return loaded;
-  for (const [index, { on, run }] of loaded.entries.entries()) {
+  // As the file has it, on or off (issue #1359): an answer goes on with a run, and the receiver takes one through it too.
+  for (const [index, { on, run }] of entriesAsWritten(loaded.entries).entries()) {
     if (on.type !== "comment" || run.kind !== kind) continue;
     return { index, phrase: on.phrase, run, entry: { on, run } };
   }
@@ -2300,7 +2320,7 @@ export function parkedAnswerRefusalOf({ jobId, data, triggersPath, approval = fa
     const loaded = loadTriggerEntries(triggersPath, fs);
     if (loaded.refusal) return loaded;
     const index = data.trigger?.matched?.index;
-    const entry = loaded.entries[index];
+    const entry = asWritten(loaded.entries[index]);
     // Issue #1357: the worker's own rule (`makeCheckApprovalPolicy`). It binds a request to the gates, the deadline, the
     // raise and the job cap it was asked under, and refuses every decision once the trigger says others, or another trigger
     // stands at its place: what a person would approve is no longer what was asked.

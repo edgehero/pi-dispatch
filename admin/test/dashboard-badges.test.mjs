@@ -248,8 +248,8 @@ test("the panel's triggers head claims no count and offers no add where the file
   }
 });
 
-async function openDetail(trigger, triggerInstructions, theme) {
-  const snap = { ...BASE, triggers: { triggers: [{ ...trigger, index: 0 }] }, triggerInstructions };
+async function openDetail(trigger, triggerInstructions, theme, more = {}) {
+  const snap = { ...BASE, triggers: { triggers: [{ ...trigger, index: 0 }] }, triggerInstructions, ...more };
   const comp = makeDashboard({
     paths: {}, done() {}, tui: { requestRender() {} }, intervalMs: 100000, ...(theme ? { theme } : {}),
     deps: { fetchSnapshot: async () => snap, pause: async () => {}, resume: async () => {}, dispose: async () => {}, now: () => AT },
@@ -640,4 +640,25 @@ test("the trigger list and detail show reviewed fallback order (#716)", async ()
   const trigger = { type: "label", any: ["bug"], flow: "fix", forge: "github", fallbackModels: ["anthropic/claude-x", "openai/gpt-x"] };
   assert.match((await renderList([trigger], 200)).map(stripAnsi).join("\n"), /\[fallbacks anthropic\/claude-x, openai\/gpt-x\]/);
   assert.equal(kvValues(await openDetail(trigger, {}), "fallbacks").join(""), "anthropic/claude-x, openai/gpt-x");
+});
+
+// Issue #1359: an automation's name and its switch, on the panel's row and in its detail.
+test("the panel names an automation and marks one that is off, and calls no schedule healthy that a person switched off", async () => {
+  const cron = { type: "cron", id: "nightly", pattern: "0 3 * * *", folder: "/r/repo", flow: "sweep", packages: false };
+  const named = { ...cron, name: "Nightly tidy", off: true };
+  const row = async (trigger) => stripAnsi((await renderList([trigger], 120)).join("\n")).split("\n").find((l) => l.includes("0 3 * * *"));
+  assert.match(await row(named), /\[Nightly tidy\] \[off\]/);
+  assert.doesNotMatch(await row(cron), /\[off\]/);
+  assert.match(stripAnsi((await renderList([named], 60)).join("\n")), /\[off\]/, "the mark that says nothing starts it stays on the narrowest row");
+  const detail = async (trigger, schedulers) => stripAnsi((await openDetail(trigger, {}, undefined, { schedulers })).join("\n"));
+  const installed = [{ key: "nightly", pattern: "0 3 * * *", next: AT + 3_600_000, overdueMs: null }];
+  assert.match(await detail(cron, installed), /✔ healthy/);
+  const still = await detail(named, installed);
+  assert.doesNotMatch(still, /healthy|nothing starts it/);
+  assert.match(still, /off, still installed/);
+  assert.match(still, /switched off +runs only where a machine's file has it on/);
+  const gone = await detail(named, []);
+  assert.match(gone, /name +Nightly tidy/);
+  assert.match(gone, /switched off +nothing starts it; jobs it queued before go on/);
+  assert.match(await detail({ type: "comment", phrase: "@pi", flow: "fix", forge: "github", packages: false, off: true }, []), /switched off +starts nothing; comments still reach what it began/);
 });

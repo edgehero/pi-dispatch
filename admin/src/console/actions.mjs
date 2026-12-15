@@ -71,7 +71,7 @@ import { formatMicros } from "@edgehero/pi-dispatch/money";
 import { isNoLimit, turnsText } from "../no-limit-words.mjs";
 import { hostQueueName } from "@edgehero/pi-dispatch/queue";
 import { deferredStartMaxOf, requestedAfter } from "@edgehero/pi-dispatch/deferred-start";
-import { parseTriggersDocument } from "@edgehero/pi-dispatch/triggers";
+import { parseTriggersDocument, sourceForgeOf } from "@edgehero/pi-dispatch/triggers";
 import { PAUSE_WINDOW_FIELDS, heldPauseWindows, parsePauseWindows, pauseWindowsText } from "@edgehero/pi-dispatch/pause-windows";
 import { AGENT_REFUSED, AGENT_UNCONFIRMED, auditedWrite } from "../audited-write.mjs";
 import { pauseWindowsNewerRefusal } from "../newer-release.mjs";
@@ -120,6 +120,7 @@ import { TASK_DRAFT_ACTIONS, taskDraftWriteRules } from "./task-draft-actions.mj
 import { FOLDER_TASK_ACTIONS, folderTaskWriteRules } from "./folder-task-actions.mjs";
 import { residentsSwitchLines } from "../residents-view.mjs";
 import { agentReadProjection } from "../agent-read.mjs";
+import { blindToSwitch, takesIn } from "@edgehero/pi-dispatch/receiver-status";
 import { notionalBoundProviders } from "../subscription-auth-view.mjs";
 import { SETUP_HTTP_ACTIONS, SETUP_WRITE_RULES } from "./setup-actions.mjs";
 // Issue #1293: the host operations the console asks of a host's worker (host-actions.mjs).
@@ -137,7 +138,7 @@ import { RESIDENT_ENTRY_ACTIONS, RESIDENT_ENTRY_FIELDS } from "../resident-plans
 import { STARTER_ACTIONS, STARTER_APPLY_FIELDS, STARTER_UNDO_FIELDS } from "../starter-apply.mjs";
 // The names only. `trigger-environment-plans.mjs` must stay out of this module's imports, which every tool reaches: the planner
 // arrives through `ctx.a`, which a tool's context does not carry (`trigger-environment-boundary.test.mjs`).
-import { TRIGGER_ENVIRONMENT_EDIT_FIELDS } from "../trigger-edit-core.mjs";
+import { TRIGGER_ENVIRONMENT_EDIT_FIELDS, triggerEntryDigest, triggerRowName } from "../trigger-edit-core.mjs";
 import { PAGE_DEADLINE_MS, PAGE_VIEW_GRACE_MS } from "./page-deadline.mjs";
 
 /** The diff moved to the confirm view with the rest of the bar's markup (issue #737); re-exported where it always was. */
@@ -1017,6 +1018,93 @@ function membersOf(body, required) {
   throw new BadRequest("members must be a list of repositories or folders");
 }
 
+/** How long a switch waits to hear which machines read this file, before it goes on without: an off must work while Valkey does not. */
+const SWITCH_HOSTS_READ_MS = 1_500;
+
+/**
+ * Whether each machine of the deployment reads an automation switched off (issue #1359): `{ refusal, status }`, or `{ notes, unread }`,
+ * what the person who pressed has to know beside it, and of that what could not be read. A worker of an earlier release reads no file at the version the switch
+ * needs and holds EVERY job until it is upgraded, which matters where this write is the one that raises it. A receiver or a
+ * poller of one refuses the file, keeps the rules it had and goes on starting this very automation, where it is one it starts at
+ * all (`takesIn`: a schedule is the worker's, and a receiver that serves another forge takes none of it in). Either refuses the
+ * switch, named; a receiver or poller the automation is nothing to is named after the press, since it follows the file no more.
+ * What cannot be read refuses nothing and is said: the switch is a way to stop, and doctor names such a machine too.
+ */
+async function switchReaders(out, ctx) {
+  const { rm, paths } = ctx.a;
+  const at = { url: paths.valkeyUrl, timeoutMs: SWITCH_HOSTS_READ_MS };
+  const asked = (fn) => Promise.resolve().then(fn).catch(() => null);
+  const [registry, intake] = await Promise.all([asked(() => rm.readHosts({ ...at, prune: false })), asked(() => rm.readIntake(at))]);
+  const need = out.policyEvidence.after?.version ?? 1;
+  const raises = need > (out.policyEvidence.before?.version ?? 1);
+  const workers = (Array.isArray(registry?.hosts) ? registry.hosts : []).filter((host) => typeof host?.name === "string");
+  const older = raises ? workers.filter((host) => !(Number(host.triggersVersion) >= need)).map((host) => host.name).sort() : [];
+  const entry = out.plan.entry;
+  const event = { type: entry.on?.type, forge: sourceForgeOf(entry) };
+  const blindTo = (starts) => [["receiver", intake?.receivers], ["poller", intake?.pollers]].flatMap(([what, read]) => blindToSwitch(read?.hosts, (host) => starts(what, host)).map((name) => `the ${what} on ${name}`));
+  const blind = blindTo((what, host) => takesIn(what, host, event));
+  if (older.length > 0 || blind.length > 0) {
+    const parts = [
+      older.length > 0 ? `${older.join(", ")} ${older.length === 1 ? "does" : "do"} not read the triggers file at version ${need}, so every job there would wait and not this automation's alone` : null,
+      blind.length > 0 ? `${blind.join(", ")} ${blind.length === 1 ? "does" : "do"} not read the switch, so ${blind.length === 1 ? "it" : "they"} would go on starting this automation` : null,
+    ].filter(Boolean);
+    const one = older.length + blind.length === 1;
+    return { refusal: `this automation cannot be switched off yet: ${parts.join("; ")}. Upgrade and restart ${one ? "it" : "them"} first, or pause what you need to stop. Nothing was changed`, status: 409 };
+  }
+  const whole = Array.isArray(registry?.hosts) && !registry.incomplete && intake?.receivers?.complete === true && intake?.pollers?.complete === true;
+  const machines = new Set([...workers, ...(intake?.receivers?.hosts ?? []), ...(intake?.pollers?.hosts ?? [])].map((host) => host?.name));
+  const unread = whole ? [] : ["Which release each machine runs could not be read: one of an earlier release does not read the switch"];
+  const left = raises ? blindTo((what, host) => !takesIn(what, host, event)) : [];
+  const behind = left.length === 0 ? [] : [`T${left.join(", ").slice(1)} ${left.length === 1 ? "does" : "do"} not read a file at version ${need}, so ${left.length === 1 ? "it keeps" : "they keep"} the triggers of before until upgraded and restarted`];
+  return { unread: [...behind, ...unread], notes: [...(machines.size === 1 && whole ? [] : ["Each machine with its own copy of the triggers file needs the same switch"]), ...behind, ...unread] };
+}
+
+/**
+ * An automation's switch (issue #1359): `off` and nothing else of its entry. Off only stops new starts, so a press applies it
+ * at once, with its Undo (`atOnce`); on starts paid runs again, so its preview says what each may cost and waits.
+ */
+function triggerSwitch(name, off) {
+  const action = fileAction({
+    name,
+    kind: name,
+    build: (body, ctx) => {
+      const result = ctx.a.plans.planTriggerSwitch({ index: index(body), off, pageDigest: str(body, "pageDigest", { max: 64 }), paths: ctx.a.paths, surface: "console", fs: ctx.fs });
+      if (!result.plan || off || result.plan.entry.on?.disarmed !== undefined) return result;
+      let reserve;
+      try { reserve = ctx.a.rm.estimateReserve(result.plan.entry.run, reserveInputs(ctx)); } catch { reserve = { unknown: true }; }
+      return { plan: { ...result.plan, summary: [...result.plan.summary, `Each run is paid. ${reserveText(reserve) ?? "What one may hold could not be estimated here."}`] } };
+    },
+    target: (ctx) => ctx.a.paths.triggersPath,
+    write: writeTriggersOf,
+  });
+  if (!off) return action;
+  return {
+    ...action,
+    // The fleet chat made it alone, so its line names the automation and not the action: a person sees which one rests.
+    tells: (plan) => ({ said: [`${plan.row} is switched off: nothing new starts it until a person switches it on, and jobs it queued before go on`, ...(plan.notes ?? [])] }),
+    async preview(body, ctx) {
+      const out = await action.preview(body, ctx);
+      if (out.policyEvidence === undefined) return out;
+      const read = await switchReaders(out, ctx);
+      if (read.refusal) return read;
+      // The plan's own words name the other machines already. A press that applies at once opens no preview, so the banner after
+      // it (`done`) says both again from the plan.
+      return { ...out, summary: [...out.summary, ...read.unread], plan: { ...out.plan, notes: read.notes }, extra: { ...out.extra, atOnce: true } };
+    },
+  };
+}
+
+/** The name a form or a tool sends: text, kept as sent so a blank one takes the name away, where `str` reads a blank as not sent. */
+function nameField(body) {
+  if (body.name === undefined || body.name === null) return null;
+  if (typeof body.name !== "string" || body.name.length > 512) throw new BadRequest("name must be text");
+  return body.name;
+}
+
+/** The entry at the plan's row as this write leaves it, for the digest its Undo is held to. */
+const entryAfter = (out) => out.policyEvidence?.after?.triggers?.[out.plan?.index];
+const switchBack = (action, more = () => ({})) => (out) => ({ action, body: { index: out.plan.index, pageDigest: triggerEntryDigest(entryAfter(out)), ...more(out) } });
+
 const configActions = [
   pauseWindowsWhole,
   fileAction({
@@ -1050,6 +1138,16 @@ const configActions = [
     name: "trigger-delete",
     kind: "trigger-delete",
     build: (body, ctx) => ctx.a.plans.planTriggerDelete({ index: index(body), paths: ctx.a.paths, surface: "console", fs: ctx.fs }),
+    target: (ctx) => ctx.a.paths.triggersPath,
+    write: writeTriggersOf,
+  }),
+  triggerSwitch("trigger-off", true),
+  triggerSwitch("trigger-on", false),
+  // Issue #1359: what a person calls the automation. A blank one takes the name away.
+  fileAction({
+    name: "trigger-name",
+    kind: "trigger-name",
+    build: (body, ctx) => ctx.a.plans.planTriggerName({ index: index(body), name: nameField(body), pageDigest: str(body, "pageDigest", { max: 64 }), paths: ctx.a.paths, surface: "console", fs: ctx.fs }),
     target: (ctx) => ctx.a.paths.triggersPath,
     write: writeTriggersOf,
   }),
@@ -3155,10 +3253,13 @@ function pauseListGoesBack(out) {
   }
 }
 
+/** The trigger an act names, by its name and its row (issue #1359), from the file as the act found it. */
+const triggerAt = (out) => (Number.isSafeInteger(out.plan?.index) ? triggerRowName(listBefore(out, "triggers")[out.plan.index], out.plan.index, "console") : atIndex("trigger", null));
+
 /** A trigger edit's way back: the old flow, and the old value of each of backend, provider and model it set. */
 function triggerEditBack(out) {
   const p = out.plan ?? {};
-  const n = atIndex("trigger", p.index);
+  const n = triggerAt(out);
   const old = listBefore(out, "triggers")[p.index]?.run ?? {};
   const set = ["flow", ...(p.backend !== undefined ? ["backend"] : []), ...["provider", "model", "maxTurns"].filter((k) => p.ref?.[k] !== undefined), ...Object.keys(p.flags ?? {})];
   const missing = set.find((k) => old[k] === undefined || old[k] === null || old[k] === "" || !["string", "number", "boolean"].includes(typeof old[k]));
@@ -3405,7 +3506,7 @@ const WRITE_RULES = {
     undo: (out, body, result) => (result === undefined ? UNDO_SENTENCES.rerunBefore : rerunCancel(result) ? `Cancel ${result.jobId} before it starts` : UNDO_SENTENCES.rerunUnnamed),
     inverse: (out, body, result) => (rerunCancel(result) ? { action: "cancel-queued", body: { jobId: result.jobId, queue: result.queue } } : null),
     confirmLabel: (out) => paidLabel("Fire now", out.reserve),
-    done: (out) => `Fired cron trigger ${out.target} once`,
+    done: (out) => `Fired ${out.payload?.plan?.name ?? `cron trigger ${out.target}`} once`,
   },
   "roadmap-update-now": {
     fields: ["project"], danger: false, atConfirm: true,
@@ -3467,8 +3568,11 @@ const WRITE_RULES = {
   "queue-resume": { fields: ["queue"], danger: false, undo: (out) => `Pause queue ${out.payload.queue} again`, inverse: (out) => ({ action: "queue-pause", body: { queue: out.payload.queue } }), confirmLabel: () => "Resume", done: (out) => `Resumed queue ${out.payload.queue}` },
   "pause-windows": { fields: ["windows"], danger: false, undo: (out) => pauseListBack(out).undo, inverse: (out) => pauseListBack(out).inverse, confirmLabel: confirmWord, done: say("Replaced the pause windows") },
   "trigger-add": { fields: ["trigger"], danger: false, undo: (out) => `Delete ${atIndex("trigger", listBefore(out, "triggers").length)}`, inverse: (out) => ({ action: "trigger-delete", body: { index: listBefore(out, "triggers").length } }), confirmLabel: confirmWord, done: (out) => `Added ${atIndex("trigger", listBefore(out, "triggers").length)} (${out.plan?.entry?.on?.type ?? "a trigger"})` },
-  "trigger-edit": { fields: ["index", "flow", "backend", "provider", "model", "maxTurns", "progress", "statusComment", "recover", "steer"], danger: false, undo: (out) => triggerEditBack(out).undo, inverse: (out) => triggerEditBack(out).inverse, confirmLabel: confirmWord, done: (out) => `Changed ${atIndex("trigger", out.plan.index)}: ${(out.plan.changes ?? []).map(([k, a, b]) => `${k} from ${a} to ${b}`).join(", ")}` },
-  "trigger-delete": { fields: ["index"], danger: true, undo: triggerDeleteBack, inverse: none, confirmLabel: (out) => `Delete ${atIndex("trigger", out.plan?.index)}`, done: (out) => `Deleted ${atIndex("trigger", out.plan.index)}` },
+  "trigger-edit": { fields: ["index", "flow", "backend", "provider", "model", "maxTurns", "progress", "statusComment", "recover", "steer"], danger: false, undo: (out) => triggerEditBack(out).undo, inverse: (out) => triggerEditBack(out).inverse, confirmLabel: confirmWord, done: (out) => `Changed ${triggerAt(out)}: ${(out.plan.changes ?? []).map(([k, a, b]) => `${k} from ${a} to ${b}`).join(", ")}` },
+  "trigger-delete": { fields: ["index"], danger: true, undo: triggerDeleteBack, inverse: none, confirmLabel: (out) => `Delete ${triggerAt(out)}`, done: (out) => `Deleted ${triggerAt(out)}` },
+  "trigger-off": { fields: ["index", "pageDigest"], danger: false, undo: (out) => `Switch ${out.plan.row} on again`, inverse: switchBack("trigger-on"), confirmLabel: () => "Switch off", done: (out) => [`Switched off ${out.plan.row}; jobs it queued before go on`, ...(out.plan.notes ?? [])].join(". ") },
+  "trigger-on": { fields: ["index", "pageDigest"], danger: false, undo: (out) => `Switch ${out.plan.row} off again`, inverse: switchBack("trigger-off"), confirmLabel: () => "Switch on", done: (out) => `Switched on ${out.plan.row}; no run was started` },
+  "trigger-name": { fields: ["index", "name", "pageDigest"], danger: false, undo: (out) => (out.plan.before === null ? `Take the name off ${out.plan.row} again` : `Call ${out.plan.row} ${out.plan.before} again`), inverse: switchBack("trigger-name", (out) => ({ name: out.plan.before ?? "" })), confirmLabel: (out) => (out.plan?.after === null ? "Take the name off" : "Name it"), done: (out) => (out.plan.after === null ? `Took the name off ${out.plan.row}` : `${out.plan.row.charAt(0).toUpperCase()}${out.plan.row.slice(1)} is called ${out.plan.after}`) },
   "setting-set": { fields: ["key", "value"], danger: false, undo: (out) => settingBack(out, out.plan.key).undo, inverse: (out) => settingBack(out, out.plan.key).inverse, confirmLabel: confirmWord, done: settingDone },
   "setting-unset": { fields: ["key"], danger: false, undo: (out) => settingBack(out, out.plan.key).undo, inverse: (out) => settingBack(out, out.plan.key).inverse, confirmLabel: confirmWord, done: (out) => `Unset ${out.plan.key}` },
   "secret-profile-add": { fields: ["name", "path"], danger: false, undo: (out) => resolverAddBack(out, { key: "secretProfiles", remove: "secret-profile-remove", what: "profile" }).undo, inverse: (out) => resolverAddBack(out, { key: "secretProfiles", remove: "secret-profile-remove", what: "profile" }).inverse, confirmLabel: confirmWord, done: (out) => (replacedOne(out, "secretProfiles") ? `Replaced the resolver of profile ${out.plan.name}` : `Declared profile ${out.plan.name}`) },
@@ -3831,7 +3935,7 @@ const packageActions = [
       if (p.schedule.data?.excludeExtensions?.includes(canary.name)) return { refusal: `This trigger leaves ${canary.name} out in run.excludeExtensions, so a run of it would say nothing about the jobs this package goes into. Choose a trigger that loads it. Nothing was queued.` };
       if (p.schedule.data?.resume === true) return { refusal: "This trigger resumes its transcript, so its next run would continue the candidate's work, and a canary is for one job. Choose a trigger that does not resume. Nothing was queued." };
       return { target: `${canary.name}@${canary.version}`, payload: { plan: p, canary }, reserve: p.reserve, beforeDigest: p.fileDigest,
-        summary: [`Runs one paid job of cron trigger ${p.schedulerId} with ${canary.name} ${canary.version} in place of ${row.version}, for that job only`, "No other job loads it, and nothing stays staged", "This is third-party code in a job that holds that trigger's credentials, and what it does to that trigger's own folder or repository stays done", "Its result reads completed or failed. A job that completed does not prove the extension is good: read the run", ...(alreadyLine(ctx, "a hand-fired run of this cron trigger", result.already, true) ? [alreadyLine(ctx, "a hand-fired run of this cron trigger", result.already, true)] : [])] };
+        summary: [`Runs one paid job of ${p.name ?? `cron trigger ${p.schedulerId}`} with ${canary.name} ${canary.version} in place of ${row.version}, for that job only`, "No other job loads it, and nothing stays staged", "This is third-party code in a job that holds that trigger's credentials, and what it does to that trigger's own folder or repository stays done", "Its result reads completed or failed. A job that completed does not prove the extension is good: read the run", ...(alreadyLine(ctx, "a hand-fired run of this cron trigger", result.already, true) ? [alreadyLine(ctx, "a hand-fired run of this cron trigger", result.already, true)] : [])] };
     },
     async apply(entry, ctx) {
       const res = await ctx.a.rm.enqueueTriggerFire(entry.payload.plan, { triggersPath: ctx.a.paths.triggersPath, url: ctx.a.paths.valkeyUrl, ...reserveInputs(ctx), grantsEnv: ctx.a.grantsEnv ?? process.env, fs: ctx.fs, now: ctx.now, packageCanary: entry.payload.canary });
@@ -4063,7 +4167,7 @@ function refuse(ctx, where, status, error, state = null, sentenceHtml = null, po
     extra = null;
   }
   // Loader and tool diagnostics name machine indexes; the browser names the row its table displays.
-  error = String(error).replace(/\b(trigger|pause window|scoped limit) at index (\d+)\b/g, (_m, what, n) => `${what} row ${Number(n) + 1}`).replace(/\b(trigger row \d+) \(index \d+\)/g, "$1");
+  error = String(error).replace(/\b(pause window|scoped limit) at index (\d+)\b/g, (_m, what, n) => `${what} row ${Number(n) + 1}`).replace(/\b(trigger row \d+) \(index \d+\)/g, "$1");
   return ctx.json(status, { error, html: String(refusalHtml({ where, sentence: error, status, state, sentenceHtml })), ...(extra ?? {}) });
 }
 

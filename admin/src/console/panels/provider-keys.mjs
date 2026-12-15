@@ -6,7 +6,7 @@ import { providerHelp, PRIMARY_PROVIDER_HELP } from "../../provider-help.mjs";
 import { DECLARED_KEY_NOTES, declaredKeysView, providerInventoryView, providerKeyReasonParts } from "../../provider-inventory.mjs";
 import { setupFacts } from "../../setup-view.mjs";
 import { hrefOf } from "../addresses.mjs";
-import { hostSecretForm, settingHosts } from "./common.mjs";
+import { hostSecretForm, settingHosts, triggerNameAt } from "./common.mjs";
 
 const GUIDED = PRIMARY_PROVIDER_HELP;
 const STATUS = Object.freeze({ configured: ["ok", "Set in deployment"], missing: ["idle", "Not set"], managed: ["idle", "Managed subscription"], shadowed: ["attention", "Other credential takes precedence"], unknown: ["attention", "Source unknown"], unsupported: ["idle", "Provider setup required"] });
@@ -23,7 +23,7 @@ const guideId = provider => `provider-help-${provider}`;
 // and unbroken, so it wraps as the slot's own key does (`pk-key`). Issue #1029: a trigger that reaches the slot only
 // through a role model says which, since its jobs run on another provider.
 const VIA = Object.freeze({ decide: " (for its decide model)", auxiliary: " (for its auxiliary model)" });
-const triggerLink = t => html`<a class="link" href="${hrefOf("trigger", { index: t.index })}">${t.cron ? html`cron <span class="code pk-key">${t.cron}</span>` : `trigger ${t.index + 1}`}</a>${Object.hasOwn(VIA, t.via ?? "") ? VIA[t.via] : null}`;
+const triggerLink = (view, t) => html`<a class="link" href="${hrefOf("trigger", { index: t.index })}">${triggerNameAt(view, t.index, null) ?? (t.cron ? html`cron <span class="code pk-key">${t.cron}</span>` : `trigger ${t.index + 1}`)}</a>${Object.hasOwn(VIA, t.via ?? "") ? VIA[t.via] : null}`;
 // Issue #1013: an answer rule by its id, the zeroTouch block by name, each with the role model it reaches the slot by alone.
 const HOLDER_VIA = Object.freeze({ decision: " (for its decision model)", grouping: " (for its grouping model)" });
 const holderName = h => html`${h.zeroTouch ? "the zeroTouch block" : html`answer rule <span class="code pk-key">${h.rule}</span>`}${Object.hasOwn(HOLDER_VIA, h.via ?? "") ? HOLDER_VIA[h.via] : null}`;
@@ -43,12 +43,12 @@ const listedHtml = parts => parts.map((part, n) => html`${n === 0 ? null : n ===
  * Issue #1013: the answer rules and the zeroTouch block that declare the variable in their own `secrets` follow the
  * triggers, the same way and on the same terms; a slot no trigger binds reads as before for them alone.
  */
-function declaredLine(item, own) {
+function declaredLine(view, item, own) {
   if (!own) return null;
   const holders = own.holders ?? [];
   const bound = own.triggers.length + own.more;
   const one = bound + holders.length === 1;
-  const binds = bound > 0 ? html`${listedHtml([...own.triggers.map(triggerLink), ...(own.more ? [`${own.more} more`] : [])])} ${bound === 1 ? "binds" : "bind"} <span class="code pk-key">${item.key}</span> in run.secrets` : null;
+  const binds = bound > 0 ? html`${listedHtml([...own.triggers.map((t) => triggerLink(view, t)), ...(own.more ? [`${own.more} more`] : [])])} ${bound === 1 ? "binds" : "bind"} <span class="code pk-key">${item.key}</span> in run.secrets` : null;
   const declares = holders.length > 0 ? html`${listedHtml(holders.map(holderName))} ${holders.length === 1 ? "declares" : "declare"} ${binds ? "it" : html`<span class="code pk-key">${item.key}</span>`} in ${holders.length === 1 ? "its" : "their"} secrets` : null;
   const who = binds && declares ? html`${binds}, and ${declares}` : binds ?? declares;
   const theirs = one ? "its" : "their";
@@ -74,7 +74,7 @@ function guide(provider) {
 function row(view, item, declared, elsewhere = false) {
   // Another host's card has no editor these shortcuts fill: its rows are this console's host's.
   const shortcut = !elsewhere && item.mode && can(view, actionFor(item.mode));
-  return html`<li class="pk-row" data-provider="${item.provider}"><div class="pk-row__title">${ui.icon("key", { size: "sm" })}<b>${name(item.provider)}</b>${item.usage.includes("default") ? ui.chip("Default") : null}${ui.badge(...(item.status === "configured" && item.source === "fallback-key" ? FALLBACK_BADGE : STATUS[item.status]))}</div>${item.key ? html`<span class="code pk-key">${item.key}</span>` : null}<p class="pk-note">${SOURCE[item.source]}${item.providers.length > 1 ? ` Shared by ${item.providers.join(", ")}; a change affects all of them.` : null}</p>${declaredLine(item, item.key ? declared.slots.get(item.key) : undefined)}${providerKeyReasonParts(item) ? html`<p class="pk-note">${providerKeyReasonParts(item, keyName)}</p>` : null}${shortcut ? html`<fieldset data-config-controls disabled><button class="btn btn--ghost btn--sm" type="button" data-provider-pick="${item.provider}" data-provider-mode="${item.mode}" aria-label="${`${item.mode === "replace" ? "Replace" : "Add"} key for ${name(item.provider)}`}">${item.mode === "replace" ? "Replace key" : "Add key"}</button></fieldset>` : null}</li>`;
+  return html`<li class="pk-row" data-provider="${item.provider}"><div class="pk-row__title">${ui.icon("key", { size: "sm" })}<b>${name(item.provider)}</b>${item.usage.includes("default") ? ui.chip("Default") : null}${ui.badge(...(item.status === "configured" && item.source === "fallback-key" ? FALLBACK_BADGE : STATUS[item.status]))}</div>${item.key ? html`<span class="code pk-key">${item.key}</span>` : null}<p class="pk-note">${SOURCE[item.source]}${item.providers.length > 1 ? ` Shared by ${item.providers.join(", ")}; a change affects all of them.` : null}</p>${declaredLine(view, item, item.key ? declared.slots.get(item.key) : undefined)}${providerKeyReasonParts(item) ? html`<p class="pk-note">${providerKeyReasonParts(item, keyName)}</p>` : null}${shortcut ? html`<fieldset data-config-controls disabled><button class="btn btn--ghost btn--sm" type="button" data-provider-pick="${item.provider}" data-provider-mode="${item.mode}" aria-label="${`${item.mode === "replace" ? "Replace" : "Add"} key for ${name(item.provider)}`}">${item.mode === "replace" ? "Replace key" : "Add key"}</button></fieldset>` : null}</li>`;
 }
 
 function editor(view, inventory) {

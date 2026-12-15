@@ -27,7 +27,7 @@ const copyStrings = (value) => Array.isArray(value) ? value.filter((v) => typeof
 const recordOf = (r) => Object.fromEntries(["jobId", "target", "project", "kind", "triggerIndex", "triggerType", "flow", "startedAt", "endedAt", "outcome"].filter((k) => typeof r?.[k] === "string" || Number.isSafeInteger(r?.[k])).map((k) => [k, r[k]]).concat([["reason", recordReason(r)]]));
 
 function ruleOf(t) {
-  const scalar = ["index", "type", "forge", "runKind", "localEventDigest", "worker", "debounceSeconds", "id", "pattern", "phrase", "folder", "flow", "command", "provider", "model", "maxTurns", "backend", "image", "repository", "number", "once", "packages", "resume", "portfolio", "replicas", "maxCostUsd", "maxSubscriptionUsd", "secretsProfile", "secretBundle", "awaitInput", "github", "progress", "statusComment", "recover", "steer", "mayMerge", "skillsDir", "gateTimeout", "gateBudgetRaiseUsd", "thinkingLevel"];
+  const scalar = ["index", "name", "off", "type", "forge", "runKind", "localEventDigest", "worker", "debounceSeconds", "id", "pattern", "phrase", "folder", "flow", "command", "provider", "model", "maxTurns", "backend", "image", "repository", "number", "once", "packages", "resume", "portfolio", "replicas", "maxCostUsd", "maxSubscriptionUsd", "secretsProfile", "secretBundle", "awaitInput", "github", "progress", "statusComment", "recover", "steer", "mayMerge", "skillsDir", "gateTimeout", "gateBudgetRaiseUsd", "thinkingLevel"];
   const out = Object.fromEntries(scalar.filter((k) => typeof t[k] === "string" || typeof t[k] === "boolean" || Number.isSafeInteger(t[k])).map((k) => [k, t[k]]));
   for (const key of ["maxCostUsd", "maxSubscriptionUsd", "gateBudgetRaiseUsd"]) {
     if (typeof t[key] === "number" && Number.isFinite(t[key]) && t[key] >= 0 || key === "maxCostUsd" && isNoLimit(t[key])) out[key] = t[key];
@@ -85,6 +85,8 @@ function chipsOf(t, packagesAvailable) {
   if (t.models?.length || (t.maxCostUsd !== undefined && !isNoLimit(t.maxCostUsd)) || t.maxSubscriptionUsd !== undefined || t.waitFor?.length || t.reviewState?.length || t.all?.length || t.none?.length || t.number) add("narrows", "reviewed constraints");
   if (t.secretBundle === false) add("narrows", "no project secret bundle");
   if (t.disarmed) add("spent", "spent one-shot");
+  // Issue #1359: its row says it starts nothing, beside everything it would do once it is switched on.
+  if (t.off === true) add("off", "switched off");
   return chips;
 }
 
@@ -157,6 +159,22 @@ export const TRIGGERS_FILE_ABSENT_TEXT = "The triggers file does not exist, so t
 export const SCHEDULES_PART_TEXT = "Not every queue's schedules could be read, so more may be registered.";
 /** A cron rule's chip where its schedule is not in such a list: its next fire is not known, never "unavailable". */
 export const SCHEDULE_PART_UNKNOWN_TEXT = "Next fire not known: not every queue's schedules could be read";
+
+/**
+ * What is true of a schedule this file has off that is installed all the same (issue #1359). `hosts` are the live hosts'
+ * published rows (`snapshot.hostBudgets`), each with the fingerprint of the schedules its own file holds: where two differ, no
+ * host installs or takes away a schedule (`reconcileGated`), and they are named. Where they say the same (or one machine is all
+ * there is) it is the worker's to take away, within a second of the file's change, so the page names no other machine for it. A run that comes due meanwhile is refused where the
+ * file has the schedule off (the worker's `makeCheckSwitchedOff`), and starts on a machine whose file has it on.
+ */
+export function scheduleOffInstalledText(hosts) {
+  const read = (Array.isArray(hosts) ? hosts : []).filter((h) => typeof h?.name === "string" && typeof h.fpCron === "string" && h.fpCron !== "");
+  const names = [...new Set(read.map((h) => h.name))].sort();
+  const differ = new Set(read.map((h) => h.fpCron)).size > 1;
+  return `Switched off in this file, and its schedule is still installed. ${differ
+    ? `A machine whose file has it off refuses its runs, and one whose file has it on still starts them. The triggers files of ${names.slice(0, -1).join(", ")} and ${names.at(-1)} do not hold the same schedules, and none is taken away until they do: switch it off in each.`
+    : "The worker takes it away as it reads the file, which is a moment after a change, and refuses a run that comes due before that. If it stays, the worker's log says why."}`;
+}
 
 export const SCHEDULERS_UNREAD_NO_RULES_TEXT = "Valkey could not be read: next fires, owning hosts and stall counts are not known.";
 
@@ -242,10 +260,12 @@ export function triggerListOf({ snapshot = null, records = null, coverage = {}, 
     const zone = typeof spec === "string" ? spec : typeof spec?.zone === "string" ? spec.zone : null;
     const hosts = Array.isArray(spec?.hosts) ? spec.hosts.filter(h => typeof h === "string" && /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(h)).slice(0, 64) : [];
     return { trigger, index: trigger.index, group: trigger.type === "cron" ? "schedule" : trigger.forge ?? "unknown", stats: statsOf(own, weekStart, now, short, subscriptions, pricing), lastRun: own?.[0] ? recordOf(own[0]) : null,
-      nextFire: trigger.type === "cron" && schedulersUnread ? { at: null, health: "unknown", stalls: null, stallLimit, hosts: [], zone: null, problem: null, unread: true } : trigger.type === "cron" ? { at, health: stalls !== null && stalls >= stallLimit ? "stalled" : at === null ? "unknown" : at < now ? "overdue" : "on-time", stalls, stallLimit, hosts: scheduleConflict || schedulers.length === 0 ? [] : hosts, zone: scheduleConflict || schedulers.length === 0 ? null : zone, problem: schedulerProblem, ...(schedulesPart && schedulers.length === 0 ? { part: true } : {}) } : null,
-      chips: chipsOf(trigger, (snapshot?.stagedPackages?.packages?.length ?? 0) > 0), unknown: [...(trigger.displayCut ? ["Some selector or option names are omitted from this bounded display."] : []), ...(own === null ? ["History unavailable"] : []), ...(trigger.type === "cron" && at === null && !schedulersUnread ? [schedulerProblem ?? (schedulesPart && schedulers.length === 0 ? SCHEDULE_PART_UNKNOWN_TEXT : "Scheduler next fire unavailable")] : [])] };
+      // Issue #1359: a schedule that is off has no next fire to publish, which is its own word and no fault. One that IS
+      // published all the same is said as that (`scheduleOffInstalledText`).
+      nextFire: trigger.type === "cron" && trigger.off === true && !schedulersUnread && schedulers.length === 0 ? { at: null, health: "off", off: true, stalls, stallLimit, hosts: [], zone: null, problem: null } : trigger.type === "cron" && schedulersUnread ? { at: null, health: "unknown", stalls: null, stallLimit, hosts: [], zone: null, problem: null, unread: true } : trigger.type === "cron" ? { at, health: stalls !== null && stalls >= stallLimit ? "stalled" : at === null ? "unknown" : at < now ? "overdue" : "on-time", stalls, stallLimit, hosts: scheduleConflict || schedulers.length === 0 ? [] : hosts, zone: scheduleConflict || schedulers.length === 0 ? null : zone, problem: schedulerProblem, ...(schedulesPart && schedulers.length === 0 ? { part: true } : {}) } : null,
+      chips: chipsOf(trigger, (snapshot?.stagedPackages?.packages?.length ?? 0) > 0), unknown: [...(trigger.displayCut ? ["Some selector or option names are omitted from this bounded display."] : []), ...(own === null ? ["History unavailable"] : []), ...(trigger.off === true && schedulers.length > 0 ? [scheduleOffInstalledText(snapshot?.hostBudgets)] : []), ...(trigger.type === "cron" && at === null && !schedulersUnread && !(trigger.off === true && schedulers.length === 0) ? [schedulerProblem ?? (schedulesPart && schedulers.length === 0 ? SCHEDULE_PART_UNKNOWN_TEXT : "Scheduler next fire unavailable")] : [])] };
   });
-  const counts = { all: rows.length, schedule: rows.filter((r) => r.trigger.type === "cron").length, label: 0, comment: 0, pull_request: 0, issue: 0, watch: (fileRules ?? []).filter((t) => t.type === "watch").length, spent: rows.filter((r) => r.trigger.disarmed).length };
+  const counts = { all: rows.length, schedule: rows.filter((r) => r.trigger.type === "cron").length, label: 0, comment: 0, pull_request: 0, issue: 0, watch: (fileRules ?? []).filter((t) => t.type === "watch").length, spent: rows.filter((r) => r.trigger.disarmed).length, off: (fileRules ?? []).filter((t) => t.off === true).length };
   for (const type of ["label", "comment", "pull_request", "issue"]) counts[type] = rows.filter((r) => r.trigger.type === type).length;
   if (fileRules === null) for (const key of Object.keys(counts)) counts[key] = null;
   const groups = [...new Set(rows.map((r) => r.group))].sort((a, b) => a === "schedule" ? -1 : b === "schedule" ? 1 : a.localeCompare(b)).map((key) => ({ key, rows: rows.filter((r) => r.group === key) }));
@@ -253,7 +273,8 @@ export function triggerListOf({ snapshot = null, records = null, coverage = {}, 
   const next = future[0] ? { index: future[0].index, id: future[0].trigger.id, at: future[0].nextFire.at } : null;
   const scheduled = rows.filter((r) => r.trigger.type === "cron");
   const lanes = scheduled.slice(0, TRIGGER_LIST_LIMITS.lanes).map((r) => {
-    const projected = scheduledOccurrences({ pattern: r.trigger.pattern, zone: r.nextFire.zone, start: dayStart, end, now });
+    // Nothing is projected for one that is off (issue #1359): its pattern says when it would run, and it does not.
+    const projected = r.nextFire.off === true ? { occurrences: [], incomplete: false, problem: null } : scheduledOccurrences({ pattern: r.trigger.pattern, zone: r.nextFire.zone, start: dayStart, end, now });
     const observed = (kept ?? []).filter((record) => recordMatchesTrigger(record, r.trigger) && atOf(record) >= dayStart && atOf(record) <= now).map((record) => ({ at: atOf(record), kind: "ran", jobId: record.jobId, outcome: record.outcome }));
     // A published next is real scheduler evidence even when its owning host's timezone is unknown.
     if (r.nextFire.at !== null && r.nextFire.at >= now && r.nextFire.at < end && !projected.occurrences.some((p) => p.at === r.nextFire.at)) projected.occurrences.unshift({ at: r.nextFire.at, kind: "scheduled", published: true });
@@ -261,7 +282,7 @@ export function triggerListOf({ snapshot = null, records = null, coverage = {}, 
     const shownProjected = projected.occurrences.slice(0, TRIGGER_LIST_LIMITS.occurrences - shownObserved.length);
     const cut = observed.length > shownObserved.length || projected.occurrences.length > shownProjected.length;
     // An unread zone is not an unpublished one: the lane says why it projects nothing.
-    return { index: r.index, id: r.trigger.id, zone: r.nextFire.zone, occurrences: [...shownObserved, ...shownProjected], incomplete: projected.incomplete || incomplete || cut, problem: (r.nextFire.unread && r.nextFire.zone === null ? "The owning host's timezone could not be read; further schedule times are unknown." : r.nextFire.part && r.nextFire.zone === null ? "The owning host's timezone is not known, since not every queue's schedules could be read; further schedule times are unknown." : projected.problem) ?? (cut ? "Only a bounded selection of recorded runs and projected ticks is shown." : null) };
+    return { index: r.index, id: r.trigger.id, ...(typeof r.trigger.name === "string" ? { name: r.trigger.name } : {}), zone: r.nextFire.zone, occurrences: [...shownObserved, ...shownProjected], incomplete: projected.incomplete || incomplete || cut, problem: (r.nextFire.off === true ? "Switched off: nothing is scheduled." : r.nextFire.unread && r.nextFire.zone === null ? "The owning host's timezone could not be read; further schedule times are unknown." : r.nextFire.part && r.nextFire.zone === null ? "The owning host's timezone is not known, since not every queue's schedules could be read; further schedule times are unknown." : projected.problem) ?? (cut ? "Only a bounded selection of recorded runs and projected ticks is shown." : null) };
   });
   // A pause-windows file that does not exist holds no window (issue #962): that is a read's answer, and "could not be
   // read" is said only of a file that was not read, cannot be read or does not load.

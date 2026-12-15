@@ -59,7 +59,8 @@ import {
 import { escapeInterpreted } from "./panel.mjs";
 import { sizeBits } from "./render.mjs";
 import { fieldNamed } from "./words.mjs";
-import { backendRefusal, blessedBackends, changeText, confirmOf, optStr, planTriggerEditCore, progressRefusal, progressRun, recoverVenueRefusal, refusalOf, rowName, triggerAt } from "./trigger-edit-core.mjs";
+import { automationNameProblem } from "@edgehero/pi-dispatch/automation-name";
+import { backendRefusal, blessedBackends, changeText, confirmOf, optStr, planTriggerEditCore, progressRefusal, progressRun, recoverVenueRefusal, refusalOf, rowName, triggerAt, triggerEntryDigest, triggerRowName } from "./trigger-edit-core.mjs";
 
 // Every planner here and every caller of this module reads these where they always were. `planTriggerEditCore` is not among
 // them: `tool-actions.mjs` hands a tool this module's every export.
@@ -555,7 +556,7 @@ export function planTriggerEdit({ params, paths, env, tool = "dispatch_trigger_e
   // for the trigger as it stands, and a new flow, model or venue under it is a person's to choose, in the file.
   if (surface === "tool") {
     const { cur } = triggerAt(paths, params?.index, surface, fs);
-    if (cur?.mergeGrant) return { refusal: `${tool} cannot change trigger ${params.index}: it holds a merge grant, so it is changed by hand in the reviewed triggers file, never by a tool` };
+    if (cur?.mergeGrant) return { refusal: `${tool} cannot change ${triggerRowName(cur, params.index, surface)}: it holds a merge grant, so it is changed by hand in the reviewed triggers file, never by a tool` };
   }
   return planTriggerEditCore({ params, paths, env, surface, fs });
 }
@@ -568,7 +569,7 @@ export function planTriggerDelete({ index, paths, surface = "tool", fs = nodeFs 
   const expect = writeInputs({ paths: [paths.triggersPath], fs });
   const { cur, refusal: unlisted } = triggerAt(paths, index, surface, fs);
   if (unlisted) return { refusal: unlisted };
-  const row = rowName("trigger", index, surface);
+  const row = triggerRowName(cur, index, surface);
   return {
     plan: {
       index,
@@ -578,6 +579,96 @@ export function planTriggerDelete({ index, paths, surface = "tool", fs = nodeFs 
       // The row as the edit's confirm names it, "trigger #1 (label) flow: fix", in words (issue #737: a confirm
       // says what it does in words and never an arrow, the pi panel's and the console's alike).
       ...confirmOf(`Delete ${row}`, `Remove ${row} (${cur.type}) flow: ${cur.flow ?? "-"}`),
+    },
+  };
+}
+
+/**
+ * The trigger a switch or a name is for (issue #1359): `{ entry, row, expect }`, from one read, or `{ refusal }`.
+ * `pageDigest`, which a page's form and an Undo send, is the digest of the entry the person looked at: another entry at that
+ * row now is refused, as the other forms of a trigger's page refuse it. A tool names a row and sends none.
+ */
+function triggerToMark({ index, pageDigest, paths, surface, fs }) {
+  const expect = writeInputs({ paths: [paths.triggersPath], fs });
+  const { refusal } = triggerAt(paths, index, surface, fs);
+  if (refusal) return { refusal };
+  const entry = JSON.parse(String(expect[0].text))?.triggers?.[index];
+  const row = triggerRowName(entry, index, surface);
+  // No entry there is a file rewritten between the two reads, which is the same answer.
+  if (entry === undefined || (pageDigest !== undefined && triggerEntryDigest(entry) !== pageDigest)) return { refusal: `${row} changed since its page was drawn, or the file was reordered; reload the trigger's page and look again. Nothing was changed`, status: 409 };
+  return { entry, row, expect };
+}
+
+/** What starts an automation of each kind, and so what stops: the words of its switch, off and on. */
+const SWITCH_WORDS = Object.freeze({
+  cron: ["Its schedule is taken away with the run it had next, and Fire now refuses it", "Its schedule is back, and Fire now takes it"],
+  watch: ["No finding of its starts anything", "A finding that meets its rule starts a run again"],
+  label: ["No label starts it, and New task does not offer it", "Its labels start a run again, and New task offers it"],
+  comment: ["Its phrase starts nothing new. A comment still reaches a run that takes comments and still answers what pi asked, on issues and pull requests, as it did while it was on", "Its phrase starts a run again"],
+  pull_request: ["No pull request starts it", "A pull request it matches starts a run again"],
+  issue: ["No issue starts it", "An issue it matches starts a run again"],
+});
+
+/**
+ * Plan an automation's switch (`trigger-off` and `trigger-on`, issue #1359): `off` at its own place in the entry and nothing
+ * else of it, so a switch on writes back the bytes the switch off took. `{ plan }`, `{ unchanged }` or `{ refusal }`; `plan.off`
+ * is what it becomes, and `plan.entry` the entry as it will be.
+ */
+export function planTriggerSwitch({ index, off, pageDigest, paths, surface = "tool", fs = nodeFs }) {
+  const found = triggerToMark({ index, pageDigest, paths, surface, fs });
+  if (found.refusal) return found;
+  const { entry, row, expect } = found;
+  if ((entry.off === true) === off) return { unchanged: `${row} is switched ${off ? "off" : "on"} already; nothing was changed` };
+  const marked = (t) => {
+    const { off: _was, ...rest } = t;
+    return off ? { ...t, off: true } : rest;
+  };
+  const [stops, starts] = SWITCH_WORDS[entry.on?.type] ?? ["Nothing starts it", "What it matches starts a run again"];
+  const lines = off
+    ? [stops, "Jobs it queued before go on, and so do their questions, approvals and follow-ups"]
+    : [starts, "What happened while it was off starts nothing", ...(entry.on?.disarmed !== undefined ? ["It is a spent one-shot, so it starts nothing until a person arms it again too"] : entry.on?.once === true ? ["It is a one-shot and still armed: its next matching event starts one run"] : []), ...(isNoLimit(entry.run?.maxTurns) ? ["It has no turn limit, so a run of it goes on until it is done or something else stops it"] : [])];
+  return {
+    plan: {
+      index,
+      off,
+      row,
+      entry: marked(entry),
+      mutate: (raw) => raw.map((t, i) => (i === index ? marked(t) : t)),
+      target: paths.triggersPath,
+      expect,
+      ...confirmOf(`Switch ${off ? "off" : "on"} ${row}`, [...lines, "Machines that keep their own copy of this file need it switched there too, and while the copies differ no schedule is installed or taken away on any of them"].join("\n")),
+    },
+  };
+}
+
+/**
+ * Plan an automation's name (`trigger-name`, issue #1359): `name` as a person calls it, or blank to take it away. Judged by
+ * the loader's own rule before anyone is asked. `plan.before` is the name it had, or null.
+ */
+export function planTriggerName({ index, name, pageDigest, paths, surface = "tool", fs = nodeFs }) {
+  const found = triggerToMark({ index, pageDigest, paths, surface, fs });
+  if (found.refusal) return found;
+  const { entry, expect } = found;
+  const row = rowName("trigger", index, surface);
+  const next = name === null || name === undefined || (typeof name === "string" && name.trim() === "") ? null : name;
+  if (next !== null && automationNameProblem(next) !== null) return { refusal: `name ${automationNameProblem(next)}; nothing was changed` };
+  const before = typeof entry.name === "string" ? entry.name : null;
+  const after = next === null ? null : next.trim();
+  if (before === after) return { unchanged: `${row} ${after === null ? "has no name" : `is called ${after}`} already; nothing was changed` };
+  const named = (t) => {
+    const { name: _was, ...rest } = t;
+    return after === null ? rest : Object.hasOwn(t, "name") ? { ...t, name: after } : { name: after, ...t };
+  };
+  return {
+    plan: {
+      index,
+      row,
+      before,
+      after,
+      mutate: (raw) => raw.map((t, i) => (i === index ? named(t) : t)),
+      target: paths.triggersPath,
+      expect,
+      ...confirmOf(after === null ? `Take the name off ${row}` : `Call ${row} ${after}`, [before === null ? `${row} has no name now: pages name it by its skill and its row` : `It is called ${before} now`, "What starts it and what it runs stay as they are"].join("\n")),
     },
   };
 }
@@ -1529,7 +1620,7 @@ export function planSecretProfileRemove({ name, profiles, envProfiles = {}, trig
   const others = Object.keys(next).filter((n) => Object.hasOwn(envProfiles, n)).sort();
   const still = others.length > 0 ? ` Still ambiguous after this: ${others.join(", ")} also ${others.length === 1 ? "collides" : "collide"} with PI_SECRET_PROFILES, and the worker refuses every secrets job until no name is in both.` : "";
   const users = Array.isArray(triggers?.triggers) ? triggers.triggers.filter((t) => t?.secrets > 0 && (t.secretsProfile || "default") === name) : null;
-  const namedUsers = users?.map((t) => `trigger ${t.index + 1}${t.id ? ` (${escapeInterpreted(t.id)})` : ""}`).join(", ");
+  const namedUsers = users?.map((t) => `trigger ${t.index + 1}${t.name ?? t.id ? ` (${escapeInterpreted(t.name ?? t.id)})` : ""}`).join(", ");
   const effect = Object.hasOwn(envProfiles, name)
     ? others.length > 0
       ? `PI_SECRET_PROFILES also declares ${name}, so this removes one collision.${still}`

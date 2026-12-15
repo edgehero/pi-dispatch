@@ -264,7 +264,7 @@ One command puts a live terminal view over the whole deployment:
   Interactive sessions confirm every change, including pause, priorities and paid starts. Headless sessions
   need `PI_DISPATCH_AGENT_WRITES=1` in the actual pi process before it starts, and can use only unattended
   actions. That includes explicit cap decreases, adding ordinary restrictive limit rows and pauses,
-  turning existing run flags off, cancellation, failed-job removal and bounded priorities. Scope, size,
+  switching one automation off (never on again), turning existing run flags off, cancellation, failed-job removal and bounded priorities. Scope, size,
   minimums, inherited limits and mixed widening requests stay confirmed. The deployment file and pointer
   cannot grant this authority. Answers, draft decisions, standing-answer adoption and forge reruns remain person actions, and no
   `dispatch_*` tool can set a trigger's job cap, subscription allowance, allowed models, fallbacks, random model pools, MCP servers, tool exclusions, staged packages, extension exclusions or extension tool exclusions, while `dispatch_trigger_edit` can still move its flow, provider and model behind a confirm. A pi process's own `bash`, `write` and

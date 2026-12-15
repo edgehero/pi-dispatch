@@ -148,6 +148,18 @@ test("deleteTrigger: removes on confirm, no-ops on decline", async () => {
   assert.deepEqual(read(path).triggers.map((t) => t.on.type), ["comment"]);
 });
 
+test("the panel's flow edit and delete name the trigger by its name and its row (#1359)", async () => {
+  const path = tmpTriggers({ triggers: [{ name: "Nightly triage", on: { type: "label", any: ["a"] }, run: { kind: "github", flow: "f1" } }, { on: { type: "comment", phrase: "@pi" }, run: { kind: "github", flow: "f2" } }] });
+  const asked = [];
+  const ui = { ...mockUi(), input: async (words) => (asked.push(words), "f3"), confirm: async (_title, words) => (asked.push(words), true) };
+  await handleDashboardAction({ action: "editTrigger", index: 0 }, { triggersPath: path }, { ui });
+  assert.equal(read(path).triggers[0].name, "Nightly triage", "an edit keeps it");
+  await handleDashboardAction({ action: "deleteTrigger", index: 0 }, { triggersPath: path }, { ui });
+  await handleDashboardAction({ action: "deleteTrigger", index: 0 }, { triggersPath: path }, { ui });
+  assert.match(asked[0], /^new flow for Nightly triage \(trigger #1\)/);
+  assert.deepEqual(asked.slice(1), ["Remove Nightly triage (trigger #1) from triggers.json?", "Remove trigger #1 from triggers.json?"]);
+});
+
 test("deleteTrigger: an overlay-confirmed delete skips the dialog and still writes through the validator", async () => {
   const two = { triggers: [{ on: { type: "label", any: ["a"] }, run: { kind: "github", flow: "f1" } }, { on: { type: "comment", phrase: "@pi" }, run: { kind: "github", flow: "f2" } }] };
   const path = tmpTriggers(two);

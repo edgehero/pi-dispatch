@@ -145,6 +145,8 @@ import { valkeyDownHint } from "@edgehero/pi-dispatch/valkey-auth";
 // capability lost with no error anywhere. A narrowed one means the model proposes an entry, the operator
 // approves a confirm dialog, and writeTriggers rejects it: a wasted human approval. `blessedBackends`
 // below is the precedent, and its header is a post-mortem of the same mistake.
+import { AUTOMATION_NAME_MAX } from "@edgehero/pi-dispatch/automation-name";
+import { triggerRowName } from "./trigger-edit-core.mjs";
 import { FORGE_KINDS, ON_TYPES, PR_ACTIONS, PR_CLOSE_ACTIONS, REVIEW_STATES } from "@edgehero/pi-dispatch/triggers";
 import { formatMicros, parseUsdMicros } from "@edgehero/pi-dispatch/money";
 import { formatCpus, formatMemory } from "@edgehero/pi-dispatch/job-size";
@@ -867,7 +869,8 @@ function registerTools(pi: ExtensionAPI): void {
       "a specific trigger with dispatch_trigger_edit or dispatch_trigger_delete. A close-capable entry (kind " +
       "issue, or a pull_request on the forge's close word) may carry `on.number` (narrowed to one item), " +
       "`on.once` (a one-shot), and `on.disarmed` { at, jobId? } — the worker's mark that the one-shot fired; " +
-      "a disarmed entry still lists here but matches nothing until an operator deletes the key to re-arm it.",
+      "a disarmed entry still lists here but matches nothing until an operator deletes the key to re-arm it. " +
+      "`name` is what its operator calls it, and `off: true` says it is switched off: it still lists, and nothing starts it.",
     parameters: Type.Object({}),
     async execute() {
       const paths = resolvePaths(deploymentEnv());
@@ -1326,6 +1329,41 @@ function registerTools(pi: ExtensionAPI): void {
     executionMode: "sequential",
     parameters: Type.Object({ index: Type.Integer({ minimum: 0 }) }),
   });
+
+  // Issue #1359: one automation's switch and its name, the console's own actions.
+  registerTool({
+    name: "dispatch_trigger_off",
+    label: "pi-dispatch switch trigger off",
+    description:
+      "Switches one trigger off in triggers.json (by array index from dispatch_triggers), live: no event, schedule, " +
+      "watch finding or fire starts it, until a person switches it on. It keeps its row, and jobs it queued before " +
+      "go on, with their questions, approvals and follow-ups. It only prevents starts, so a granted headless session may " +
+      "make it alone; an interactive operator confirms. Refused where a live host runs a release that cannot read it.",
+    executionMode: "sequential",
+    parameters: Type.Object({ index: Type.Integer({ minimum: 0 }) }),
+  });
+
+  registerTool({
+    name: "dispatch_trigger_on",
+    label: "pi-dispatch switch trigger on",
+    description:
+      "Switches one trigger that is off on again (by array index from dispatch_triggers), live. Its events start paid " +
+      "runs again and a person may have switched it off, so the operator must confirm in UI; refused headless.",
+    executionMode: "sequential",
+    parameters: Type.Object({ index: Type.Integer({ minimum: 0 }) }),
+  });
+
+  registerTool({
+    name: "dispatch_trigger_name",
+    label: "pi-dispatch name trigger",
+    description:
+      `Gives one trigger (by array index from dispatch_triggers) the name every page, message and command calls it by: ` +
+      `one line of 1 to ${AUTOMATION_NAME_MAX} characters; an empty \`name\` takes it away. What starts it and what it runs do not ` +
+      "change. The operator must confirm in UI; refused headless.",
+    executionMode: "sequential",
+    parameters: Type.Object({ index: Type.Integer({ minimum: 0 }), name: Type.String() }),
+  });
+
   // Issue #504 part C: delegated allocation (REQ-DELEGATED-ALLOCATION, DES-DELEGATED-ALLOCATION-INSIDE-ENVELOPE). One
   // read, the bounded delegated write (confirmed in UI, granted headless), and the confirmed envelope write. Every rule is the worker's:
   // the envelope through `parseEnvelope`, a plan through `applyPlan`. No result of any of the three carries a plan's
@@ -2667,10 +2705,14 @@ async function addTriggerViaDialogs(paths: any, ui: any, notify: Notify): Promis
   notify?.(res.ok ? `trigger added (live) — ${kind} → ${entry.run.flow}` : `add rejected: ${res.invalid}`, res.ok ? "info" : "error");
 }
 
+/** The trigger a dialog asks about, as the file has it now: its own name where it has one, with its row (issue #1359). */
+const rowInFile = (paths: any, index: number): string =>
+  triggerRowName((readTriggers(paths).triggers ?? []).find((t: any) => t.index === index), index);
+
 /** Edit a trigger's flow in place (the common "change what a trigger runs" edit). */
 async function editTriggerFlow(paths: any, ui: any, notify: Notify, index: number): Promise<void> {
   if (typeof index !== "number") return;
-  const flow = await ui.input(`new flow for trigger #${index + 1} — the .pi/skills/<name> skill it runs`, "");
+  const flow = await ui.input(`new flow for ${rowInFile(paths, index)} — the .pi/skills/<name> skill it runs`, "");
   if (flow === undefined || flow.trim() === "") return;
   const res: any = panelWrite(auditDir(), { kind: "trigger-edit", target: paths.triggersPath }, () => writeTriggers({
     triggersPath: paths.triggersPath,
@@ -2687,12 +2729,13 @@ async function editTriggerFlow(paths: any, ui: any, notify: Notify, index: numbe
  */
 async function deleteTriggerEntry(paths: any, ui: any, notify: Notify, index: number, confirmed = false): Promise<void> {
   if (typeof index !== "number") return;
+  const row = rowInFile(paths, index);
   if (!confirmed) {
-    const ok = await ui.confirm("Delete trigger", `Remove trigger #${index + 1} from triggers.json?`);
+    const ok = await ui.confirm("Delete trigger", `Remove ${row} from triggers.json?`);
     if (!ok) return;
   }
   const res: any = panelWrite(auditDir(), { kind: "trigger-delete", target: paths.triggersPath }, () => writeTriggers({ triggersPath: paths.triggersPath, mutate: (list: any[]) => list.filter((_, i) => i !== index) }));
-  notify?.(res.ok ? `trigger #${index + 1} deleted (live)` : `delete rejected: ${res.invalid}`, res.ok ? "info" : "error");
+  notify?.(res.ok ? `${row} deleted (live)` : `delete rejected: ${res.invalid}`, res.ok ? "info" : "error");
 }
 
 /** Edit a limit / runtime setting: pick a key, then a value (blank unsets). Reuses the operator-typed

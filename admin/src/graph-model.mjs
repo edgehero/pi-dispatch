@@ -439,6 +439,10 @@ export function buildGraphModel({ triggers, schedulers, folderSkills, injectedSk
       cronId: isCron ? (t.id ?? null) : null,
       pattern: isCron ? (t.pattern ?? null) : null,
       label: triggerMatchLabel(t),
+      // Issue #1359: switched off, a fact like the two below, and only where it is. Its edges stay: they are what switching it
+      // on brings back.
+      ...(t.off === true && { off: true }),
+      ...(typeof t.name === "string" && { name: t.name }),
       flow: t.flow ?? null,
       // A command trigger's dispatched extension command (issue #189), flow's mutually-exclusive
       // sibling. Carried on the node so the display half (issue #188) has the fact to render; nothing
@@ -669,10 +673,16 @@ export function buildGraphModel({ triggers, schedulers, folderSkills, injectedSk
   return model;
 }
 
-/** The display label for a trigger's match side, mirroring render.mjs's triggerLine vocabulary.
+/** What a trigger is called on the map and in the cost tables: its own name (issue #1359), else the display label for its
+ * match side, mirroring render.mjs's triggerLine vocabulary, and either way whether it is spent or switched off.
  * Exported for the read-model's cost attribution (issue #175): one vocabulary for what a trigger is
  * called, however many tables call it. */
 export function triggerMatchLabel(t) {
+  const label = typeof t?.name === "string" ? `${t.name}${t.disarmed ? " (spent)" : ""}` : matchSideLabel(t);
+  return t?.off === true ? `${label} (off)` : label;
+}
+
+function matchSideLabel(t) {
   switch (t?.type) {
     case "cron":
       return `${t.id ?? "-"} ${t.pattern ?? "-"}`;

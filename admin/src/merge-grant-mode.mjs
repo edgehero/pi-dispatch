@@ -15,7 +15,7 @@ import * as nodeFs from "node:fs";
 import { writeTriggers } from "@edgehero/pi-dispatch/triggers-file";
 import { dryRunFs } from "./console/actions.mjs";
 import { writeInputs } from "./read-model.mjs";
-import { rowName, triggerEntryDigest } from "./trigger-edit-core.mjs";
+import { rowName, triggerEntryDigest, triggerRowName } from "./trigger-edit-core.mjs";
 
 export const MERGE_GRANT_MODE_ACTIONS = Object.freeze({ "merge-grant-on": "merge", "merge-grant-shadow": "shadow" });
 
@@ -40,8 +40,8 @@ export function createMergeGrantModeActions({ paths, fs = nodeFs, now = Date.now
 		try { doc = JSON.parse(String(beforeText)); }
 		catch { return refuse("the triggers file could not be read, so this could not be previewed; nothing was changed", 503); }
 		const entry = Array.isArray(doc?.triggers) ? doc.triggers[index] : undefined;
-		const row = rowName("trigger", index, "console");
-		if (entry === undefined) return refuse(`there is no ${row}; nothing was changed`, 404);
+		if (entry === undefined) return refuse(`there is no ${rowName("trigger", index, "console")}; nothing was changed`, 404);
+		const row = triggerRowName(entry, index, "console");
 		if (triggerEntryDigest(entry) !== params.pageDigest) return refuse(`${row} changed since its page was drawn, or the file was reordered; reload the trigger's page and look again. Nothing was changed`, 409);
 		const grant = entry?.run?.mergeGrant;
 		if (grant === null || typeof grant !== "object" || Array.isArray(grant)) return refuse(`${row} holds no merge grant: a grant is written by hand in the reviewed triggers file; nothing was changed`, 404);

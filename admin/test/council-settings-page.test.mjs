@@ -262,7 +262,7 @@ test("the switch off applies at once and comes back by a preview that says who r
   const off = await action.preview({ index: 0, pageDigest: triggerEntryDigest(entry), key: "council", value: false }, ctx);
   assert.equal(off.refusal, undefined, off.refusal);
   assert.equal(off.extra?.atOnce, true);
-  assert.deepEqual([off.summary[0], action.done(off), action.confirmLabel(off)], ["Take the council off label pi, trigger row 1", "label pi, trigger row 1: its requests come to you without the council", "Confirm: take the council off label pi, trigger row 1"], "it says what it does, of which automation");
+  assert.deepEqual([off.summary[0], action.done(off), action.confirmLabel(off)], ["Take the council off fix (Trigger 1)", "fix (Trigger 1): its requests come to you without the council", "Confirm: take the council off fix (Trigger 1)"], "it says what it does, of which automation");
   assert.ok(off.summary.includes("Its requests come to you without the council, and so do those of runs they start"), off.summary.join("\n"));
   assert.equal((await action.apply(off, ctx)).ok, true);
   assert.equal(now().run.council, false);
@@ -270,17 +270,17 @@ test("the switch off applies at once and comes back by a preview that says who r
   const on = await action.preview(back.body, ctx);
   assert.equal(on.refusal, undefined, on.refusal);
   assert.notEqual(on.extra?.atOnce, true, "on is never at once");
-  assert.deepEqual([on.summary[0], action.done(on)], ["Let the council look first at label pi, trigger row 1", "label pi, trigger row 1: the council looks first"]);
+  assert.deepEqual([on.summary[0], action.done(on)], ["Let the council look first at fix (Trigger 1)", "fix (Trigger 1): the council looks first"]);
   assert.ok(on.summary.includes("Each member's provider reads the request, and each council may cost up to its cap"), on.summary.join("\n"));
-  assert.match(String(action.undo(off)), /^Let the council look first at label pi, trigger row 1 again/);
-  assert.match(String(action.undo(on)), /^Take the council off label pi, trigger row 1 again/);
+  assert.match(String(action.undo(off)), /^Let the council look first at fix \(Trigger 1\) again/);
+  assert.match(String(action.undo(on)), /^Take the council off fix \(Trigger 1\) again/);
   for (const line of [...off.summary, ...on.summary]) assert.doesNotMatch(line, /widens what its jobs may do|run\.council/, "the switch is no right of its jobs, and no field of a file");
   assert.equal((await action.apply(on, ctx)).ok, true);
   assert.deepEqual(now(), entry, "the Undo leaves the entry as it was");
-  // An automation is named by what a person knows it by: its id, its phrase, its label, else its flow.
-  for (const [on, run, name] of [[{ type: "cron", id: "docs-nightly", pattern: "0 3 * * *" }, { kind: "local", folder: "/srv/docs", flow: "docs", task: "x" }, "docs-nightly, trigger row 1"], [{ type: "comment", phrase: "@pi" }, { kind: "github", flow: "fix" }, "@pi, trigger row 1"], [{ type: "pull_request", action: ["opened"] }, { kind: "github", flow: "review" }, "review, trigger row 1"]]) {
-    writeFileSync(triggersPath, `${JSON.stringify({ triggers: [{ on, run }] }, null, 2)}\n`);
-    const got = await action.preview({ index: 0, pageDigest: triggerEntryDigest({ on, run }), key: "council", value: false }, ctx);
+  // An automation is named as everywhere (issue #1359): its own name, else its skill and its row.
+  for (const [named, on, run, name] of [[{ name: "Nightly docs" }, { type: "cron", id: "docs-nightly", pattern: "0 3 * * *" }, { kind: "local", folder: "/srv/docs", flow: "docs", task: "x" }, "Nightly docs"], [{}, { type: "comment", phrase: "@pi" }, { kind: "github", flow: "fix" }, "fix (Trigger 1)"], [{}, { type: "pull_request", action: ["opened"] }, { kind: "github", flow: "review" }, "review (Trigger 1)"]]) {
+    writeFileSync(triggersPath, `${JSON.stringify({ triggers: [{ ...named, on, run }] }, null, 2)}\n`);
+    const got = await action.preview({ index: 0, pageDigest: triggerEntryDigest({ ...named, on, run }), key: "council", value: false }, ctx);
     assert.equal(got.summary?.[0], `Take the council off ${name}`, got.refusal);
   }
   writeFileSync(triggersPath, `${JSON.stringify({ triggers: [entry] }, null, 2)}\n`);

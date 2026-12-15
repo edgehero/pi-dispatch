@@ -11,6 +11,7 @@
  * previews then say the same, paid, and are a person's alone (`optOutEndAction`; the funnel refuses any writer that says nothing,
  * `writeProjects`).
  */
+import { automationName } from "@edgehero/pi-dispatch/automation-name";
 import { OPT_OUT_END_REASON } from "../action-policy.mjs";
 import { isForgeKind } from "@edgehero/pi-dispatch/forges";
 import { formatMicros } from "@edgehero/pi-dispatch/money";
@@ -30,7 +31,7 @@ export function followUpTriggersOf(view, members, deployment) {
   if (!Array.isArray(view?.triggers) || view.doesNotLoad) return null;
   const forges = new Set((Array.isArray(members) ? members : []).map((m) => String(m).split(":")[0]).filter(isForgeKind));
   const cost = (s) => s.each.micros ?? Number.POSITIVE_INFINITY;
-  return view.triggers.filter((t) => forges.has(t.forge)).map((t) => ({ index: t.index, settings: followUpSettingsOf(t, { deployment }) })).filter(({ settings }) => followUpsStart(settings)).sort((a, b) => cost(b.settings) - cost(a.settings) || a.index - b.index);
+  return view.triggers.filter((t) => forges.has(t.forge)).map((t) => ({ index: t.index, ...(typeof t.name === "string" && { name: t.name }), settings: followUpSettingsOf(t, { deployment }) })).filter(({ settings }) => followUpsStart(settings)).sort((a, b) => cost(b.settings) - cost(a.settings) || a.index - b.index);
 }
 
 const SHOWN = 5;
@@ -38,7 +39,7 @@ const SHOWN = 5;
 function triggerLines(found) {
   if (found === null) return ["Which automations send them is not known: the triggers file could not be read"];
   if (found.length === 0) return ["No automation sends follow-ups on its forges now, so none starts until one does"];
-  const said = found.slice(0, SHOWN).map(({ index, settings: s }) => `row ${index + 1} (${followUpTriesText(s.maxTries)}, ${s.each.unread ? "at a cost not known" : s.each.micros === null ? "no limit" : `up to $${formatMicros(s.each.micros)} each`})`);
+  const said = found.slice(0, SHOWN).map(({ index, name, settings: s }) => `${automationName({ name }, index, () => `row ${index + 1}`)} (${followUpTriesText(s.maxTries)}, ${s.each.unread ? "at a cost not known" : s.each.micros === null ? "no limit" : `up to $${formatMicros(s.each.micros)} each`})`);
   return [`${found.length === 1 ? "1 automation sends" : `${found.length} automations send`} them: ${said.join("; ")}${found.length > SHOWN ? `; and ${found.length - SHOWN} more` : ""}`];
 }
 

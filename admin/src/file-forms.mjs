@@ -45,7 +45,8 @@ import { TRIGGER_RUN_PERSON_KEYS, fileFormValueDigest } from "./file-form-fields
 import { FOLLOW_UP_GOES_ON_TEXT, FOLLOW_UP_NONE_WORDS, followUpCausesText, followUpEachText, followUpItemText, followUpNoneFitsText, followUpTriesText } from "./follow-up-words.mjs";
 import { followUpSettingsOf, followUpsStart } from "./follow-up-view.mjs";
 import { normalizeTriggerForDisplay, writeInputs } from "./read-model.mjs";
-import { rowName, triggerEntryDigest } from "./trigger-edit-core.mjs";
+import { rowName, triggerEntryDigest, triggerRowName } from "./trigger-edit-core.mjs";
+import { automationName } from "@edgehero/pi-dispatch/automation-name";
 
 /** The six triggers-file actions this module plans. `envelope-rebase` is the other of issue #1293's forms, a Valkey write. */
 export { TRIGGER_RUN_PERSON_KEYS, fileFormValueDigest };
@@ -120,20 +121,13 @@ function changeLine(key, before, after) {
   return `run.${key}: ${said(key, before)} to ${said(key, after)}.`;
 }
 
-/** What `row` is, as a person knows it: what starts it, and its place in the file. */
-function automationName(entry, row) {
-  const on = plain(entry?.on) ? entry.on : {};
-  const starts = typeof on.id === "string" ? on.id : typeof on.phrase === "string" ? on.phrase : on.type === "label" && Array.isArray(on.any) && on.any.length > 0 ? `label ${on.any.map(String).join(", ")}` : typeof entry?.run?.flow === "string" ? entry.run.flow : null;
-  return starts === null ? row : `${short(starts)}, ${row}`;
-}
-
 /**
  * The words of the automation's own switch (`run.council`, issue #1242), which is no field of a form but one question: does its
  * project's council look at its requests before they reach a person. Null for any value but on and off, which the general words say.
  */
-function councilWords(entry, row, before, after) {
+function councilWords(entry, index, before, after) {
   if (after !== undefined && typeof after !== "boolean") return null;
-  const [name, on] = [automationName(entry, row), after !== false];
+  const [name, on] = [automationName(entry, index), after !== false];
   const said = on ? "the council looks first" : "its requests come to you without the council";
   return {
     title: on ? `Let the council look first at ${name}` : `Take the council off ${name}`,
@@ -239,8 +233,8 @@ const PLANNERS = {
     if (keyOrder !== undefined && (!Array.isArray(keyOrder) || keyOrder.some((k) => typeof k !== "string"))) return refuse("keyOrder must be a list of the run's keys");
     const triggers = Array.isArray(doc.triggers) ? doc.triggers : [];
     const entry = triggers[index];
-    const row = rowName("trigger", index, "console");
-    if (!plain(entry)) return refuse(`there is no ${row}; nothing was changed`, 404);
+    if (!plain(entry)) return refuse(`there is no ${rowName("trigger", index, "console")}; nothing was changed`, 404);
+    const row = triggerRowName(entry, index, "console");
     if (triggerEntryDigest(entry) !== pageDigest) return refuse(`${row} changed since its page was drawn, or the file was reordered; reload the trigger's page and look again. Nothing was changed`, 409);
     const run = plain(entry.run) ? entry.run : {};
     const before = run[key];
@@ -268,7 +262,7 @@ const PLANNERS = {
     const follows = followUpsStart(has) && !followUpsStart(had);
     const starts = follows ? `Starts: follow-ups are on. A pull request its jobs open that goes red or stops merging goes back to its job by itself, at most ${followUpTriesText(has.maxTries)}, each a paid run. They are turned off under Follow-ups.` : null;
     // An Undo writes the old value back where it was: a key this change removes comes back in its place (`keyOrder`).
-    const words = key === "council" ? councilWords(entry, row, before, after) : null;
+    const words = key === "council" ? councilWords(entry, index, before, after) : null;
     const back = SECRET_KEYS.includes(key) ? null : (afterEntry) => ({ index, pageDigest: triggerEntryDigest(afterEntry), key, ...(before === undefined ? {} : { value: before }), ...(before !== undefined && after === undefined ? { keyOrder: Object.keys(run) } : {}) });
     return {
       row,
@@ -292,8 +286,8 @@ const PLANNERS = {
     if (typeof pageDigest !== "string" || !DIGEST_RE.test(pageDigest)) return refuse("this form carries no digest of the trigger its page drew; reload the trigger's page and try again");
     if (keyOrder !== undefined && (!Array.isArray(keyOrder) || keyOrder.some((k) => typeof k !== "string"))) return refuse("keyOrder must be a list of the run's keys");
     const entry = (Array.isArray(doc.triggers) ? doc.triggers : [])[index];
-    const row = rowName("trigger", index, "console");
-    if (!plain(entry)) return refuse(`there is no ${row}; nothing was changed`, 404);
+    if (!plain(entry)) return refuse(`there is no ${rowName("trigger", index, "console")}; nothing was changed`, 404);
+    const row = triggerRowName(entry, index, "console");
     if (triggerEntryDigest(entry) !== pageDigest) return refuse(`${row} changed since its page was drawn, or the file was reordered; reload the trigger's page and look again. Nothing was changed`, 409);
     const run = plain(entry.run) ? entry.run : {};
     const now = followUpsOfEntry(entry);
@@ -342,8 +336,8 @@ const PLANNERS = {
     if (disarmed !== undefined && !(plain(disarmed) && typeof disarmed.at === "string" && Object.keys(disarmed).every((k) => ["at", "jobId"].includes(k)) && (disarmed.jobId === undefined || typeof disarmed.jobId === "string"))) return refuse("disarmed must be a spent mark, { at, jobId }");
     const triggers = Array.isArray(doc.triggers) ? doc.triggers : [];
     const entry = triggers[index];
-    const row = rowName("trigger", index, "console");
-    if (!plain(entry)) return refuse(`there is no ${row}; nothing was changed`, 404);
+    if (!plain(entry)) return refuse(`there is no ${rowName("trigger", index, "console")}; nothing was changed`, 404);
+    const row = triggerRowName(entry, index, "console");
     if (triggerEntryDigest(entry) !== pageDigest) return refuse(`${row} changed since its page was drawn, or the file was reordered; reload the trigger's page and look again. Nothing was changed`, 409);
     if (entry.on?.once !== true) return refuse(`${row} is not a one-shot, so it is never spent and has nothing to arm; nothing was changed`, 409);
     const mark = entry.on.disarmed;
@@ -404,16 +398,22 @@ const PLANNERS = {
     const queries = plain(next?.run?.queryLogs) ? Object.values(next.run.queryLogs).map((q) => q?.endpoint).filter((e) => typeof e === "string") : [];
     const before = plain(current?.run?.queryLogs) ? Object.values(current.run.queryLogs).map((q) => q?.endpoint).filter((e) => typeof e === "string") : [];
     const newQueries = queries.filter((q) => !before.includes(q));
+    // Issue #1359: the form takes the whole entry, so a rule whose `off` it leaves out is switched on by it, which starts runs as the
+    // rule's own Switch on does. One it keeps off starts nothing, whatever it may do once it is on.
+    const isOff = next?.off === true;
+    const switchedOn = next !== undefined && current?.off === true && !isOff;
+    const again = mode === "issue" ? `may open or reopen an issue in ${next?.run?.issue?.repo ?? "its repository"}` : `may start a paid job, up to $${cap ?? "?"} each`;
     return {
       row,
       title: next === undefined ? `Delete watch rule ${id}` : current === undefined ? `Add watch rule ${id}` : `Change watch rule ${id}`,
       edit,
       lines: next === undefined
         ? [`Watch rule ${id} (${row}) is removed: its findings are kept, and no new finding of its starts anything`, "The rows after it move up by one, as a deleted trigger's do"]
-        : [current === undefined ? `Watch rule ${id} is added as ${row}, on source ${next.on.source ?? "?"}` : `Watch rule ${id} (${row}) is replaced by the rule as written here`],
+        : [current === undefined ? `Watch rule ${id} is added as ${row}, on source ${next.on.source ?? "?"}` : `Watch rule ${id} (${row}) is replaced by the rule as written here`, ...(isOff && current?.off !== true ? ["It is switched off: no finding of its starts anything until it is switched on. Switch off on its trigger page does the same and checks first that every machine reads the switch"] : [])],
       widenings: [
-        ...(next !== undefined && mode === "investigate" && (current === undefined || current.run?.mode !== "investigate" || !same(current.run?.maxCostUsd, cap)) ? [`Starts: each finding it admits may start a paid investigation, up to $${cap ?? "?"} a job.`] : []),
-        ...(next !== undefined && mode === "issue" && current?.run?.mode !== "issue" ? [`A forge write: each finding it admits may open an issue in ${next.run?.issue?.repo ?? "its repository"}.`] : []),
+        ...(switchedOn ? [`Starts: it is switched on. Each finding that meets it ${again}.`] : []),
+        ...(next !== undefined && !isOff && !switchedOn && mode === "investigate" && (current === undefined || current.run?.mode !== "investigate" || !same(current.run?.maxCostUsd, cap)) ? [`Starts: each finding it admits may start a paid investigation, up to $${cap ?? "?"} a job.`] : []),
+        ...(next !== undefined && !isOff && !switchedOn && mode === "issue" && current?.run?.mode !== "issue" ? [`A forge write: each finding it admits may open an issue in ${next.run?.issue?.repo ?? "its repository"}.`] : []),
         ...(newQueries.length ? [`Egress: its jobs may query ${listed(newQueries)}.`] : []),
       ],
       inverseOf: (afterDoc) => {

@@ -46,7 +46,7 @@ import { approvalConfigDigest, entryQuestionDigest } from "@edgehero/pi-dispatch
 import { parseProjects } from "@edgehero/pi-dispatch/projects";
 import { explainReason } from "@edgehero/pi-dispatch/reason-catalog";
 import { readOverlay } from "@edgehero/pi-dispatch/runtime-settings";
-import { DEFAULT_ON_TOOL_NAMES, EXCLUDABLE_TOOL_NAMES, isFreshAskRun, parseTriggers, parseTriggersDocument, triggersFileVersionProblem } from "@edgehero/pi-dispatch/triggers";
+import { DEFAULT_ON_TOOL_NAMES, EXCLUDABLE_TOOL_NAMES, asWritten, entriesAsWritten, isFreshAskRun, parseTriggers, parseTriggersDocument, triggersFileVersionProblem } from "@edgehero/pi-dispatch/triggers";
 import { triggersFileText, writeTriggers } from "@edgehero/pi-dispatch/triggers-file";
 import { isSubscriptionAdapter } from "@edgehero/pi-dispatch/updates-subscription-adapters";
 import { notionalBoundProviders } from "./subscription-auth-view.mjs";
@@ -57,7 +57,7 @@ import { PROVIDER_KEY_NAMES, providerKeyNames } from "./provider-key-names.mjs";
 import { followUpSettingsOf } from "./follow-up-view.mjs";
 import { followUpCapStarts, followUpCapText } from "./follow-up-words.mjs";
 import { erroredReadWords, normalizeTriggerForDisplay, writeInputs } from "./read-model.mjs";
-import { CARD_FIELDS, TRIGGER_ENVIRONMENT_EDIT_FIELDS, planTriggerEditCore, rowName, triggerEntryDigest } from "./trigger-edit-core.mjs";
+import { CARD_FIELDS, TRIGGER_ENVIRONMENT_EDIT_FIELDS, planTriggerEditCore, triggerEntryDigest, triggerRowName } from "./trigger-edit-core.mjs";
 import { alsoNaming } from "./trigger-gets-view.mjs";
 import { fieldNamed, listed, refusedJobWords } from "./words.mjs";
 
@@ -900,8 +900,8 @@ export function createTriggerEnvironmentActions({ paths, env = {}, fs = nodeFs, 
     }
     const newer = triggersFileVersionProblem(doc, { supported: triggersTables.supported });
     if (newer?.newer) return refuse(`${newer.message}, so nothing was written and nothing in it was lost; change it with that release.`, 409);
-    const row = rowName("trigger", body.index, "console");
     const entry = Array.isArray(doc?.triggers) ? doc.triggers[body.index] : undefined;
+    const row = triggerRowName(entry, body.index, "console");
     if (!plain(entry) || !plain(entry.run)) return refuse(`There is no usable trigger at row ${body.index + 1}. Reload the page; if it stays, correct that row in the file.`, 409, "changed");
     // What the Confirm's `expect` cannot cover: the minutes on the page before this preview. The entry, not the file, so another
     // trigger's edit does not send this person back (`triggerEntryDigest`).
@@ -964,7 +964,8 @@ export function createTriggerEnvironmentActions({ paths, env = {}, fs = nodeFs, 
     // can come here to fix it: then what the file held is all there is to compare with, and it has no way back.
     const loadedRun = (text) => {
       try {
-        return parseTriggers(text, paths.triggersPath, triggersTables)[body.index]?.run ?? null;
+        // As the file has it: one that is off is changed like any other (issue #1359), and stays off.
+        return asWritten(parseTriggers(text, paths.triggersPath, triggersTables)[body.index])?.run ?? null;
       } catch {
         return undefined;
       }
@@ -1039,7 +1040,7 @@ export function createTriggerEnvironmentActions({ paths, env = {}, fs = nodeFs, 
     const need = {
       triggersVersion: Number.isSafeInteger(afterDoc.version) ? afterDoc.version : 1,
       // Over what the loader keeps of each trigger, doctor's count: a `run` key it drops reaches no job, so it needs nothing.
-      jobDataVersion: parseTriggers(afterText, paths.triggersPath, triggersTables).reduce((most, trigger) => Math.max(most, triggerJobDataVersion(trigger?.run, jobDataTables)), 1),
+      jobDataVersion: entriesAsWritten(parseTriggers(afterText, paths.triggersPath, triggersTables)).reduce((most, trigger) => Math.max(most, triggerJobDataVersion(trigger?.run, jobDataTables)), 1),
     };
     const fileVersion = Number.isSafeInteger(doc.version) ? doc.version : 1;
     return { body, expect, row, type: entry.on?.type, once: entry.on?.once === true, beforeText, afterText, mutate, dry, changes, unjudged, thin, warnings, keepsLayout, undo, inverse, need, fileVersion, stamped: Object.hasOwn(doc, "version"), wasRun, nextRun: nowRun };
@@ -1133,7 +1134,7 @@ export function createTriggerEnvironmentActions({ paths, env = {}, fs = nodeFs, 
    * or the store could not say. A slow read costs the sentence, never the preview.
    */
   async function questionsWithdrawn(judged) {
-    const digestOf = (text) => entryQuestionDigest(parseTriggers(text, paths.triggersPath, triggersTables)[judged.body.index]);
+    const digestOf = (text) => entryQuestionDigest(asWritten(parseTriggers(text, paths.triggersPath, triggersTables)[judged.body.index]));
     let live;
     let next;
     try {

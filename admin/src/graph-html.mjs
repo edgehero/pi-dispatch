@@ -465,6 +465,9 @@ function normalizeModel(model) {
       disarmed: n.disarmed !== null && n.disarmed !== undefined && typeof n.disarmed === "object" && !Array.isArray(n.disarmed)
         ? { at: typeof n.disarmed.at === "string" ? clip(n.disarmed.at, 40) : Number.isFinite(n.disarmed.at) ? n.disarmed.at : null, jobId: typeof n.disarmed.jobId === "string" && /^[a-zA-Z0-9._:-]{1,200}$/.test(n.disarmed.jobId) ? n.disarmed.jobId : null }
         : null,
+      // Issue #1359: a strict boolean, and only where it is true, so every other node keeps its keys.
+      ...(n.off === true && { off: true }),
+      ...(typeof n.name === "string" && { name: n.name }),
       // The portfolio flag (issue #507): a strict boolean, rendered as one tip line and nothing else on the scene.
       portfolio: n.portfolio === true,
       folderKey: typeof n.folderKey === "string" ? n.folderKey : null,
@@ -1451,6 +1454,7 @@ function buildTip(n, flags, groupLabel, nowMs, outcomeWords) {
     // relTime -- it is provenance the worker wrote down, not a freshness for the page to re-derive.
     if (n.disarmed !== null) lines.push(`one-shot, spent${n.disarmed.at !== null ? ` ${n.disarmed.at}` : ""}`);
     else if (n.once) lines.push("one-shot (armed)");
+    if (n.off === true) lines.push("switched off");
     // The panel row's [portfolio] in words (issue #507): the chip stays a plain cron chip, the tip says what it writes.
     if (n.portfolio) lines.push("portfolio: its jobs write the budget split");
   }
@@ -1513,7 +1517,9 @@ function nodeState(n, flagNames) {
   // file keeps the entry, and "why did nothing fire" needs the chip visible -- but faded and dashed,
   // because a full-strength chip claims the trigger can still fire and this one never will. Below
   // the red arm on purpose: a dangling flow is a defect worth seeing even on a rule that is done.
-  if (n.kind === "trigger" && n.disarmed !== null) return { stroke: CHIP_STROKE, dash: "8,3", faded: true };
+  // An automation that is switched off (issue #1359) is drawn the same way, and for the same question: it is in the file, and
+  // it starts nothing until a person switches it on.
+  if (n.kind === "trigger" && (n.disarmed !== null || n.off === true)) return { stroke: CHIP_STROKE, dash: "8,3", faded: true };
   if (flagNames.has("orphan")) return { stroke: CHIP_STROKE, dash: "8,3", faded: true };
   return { stroke: CHIP_STROKE, dash: null, faded: false };
 }
@@ -1563,7 +1569,7 @@ function nodeSvg(p, flags, hasIn, hasOut) {
     // A one-shot says so on the chip, in the panel's words and colours (issue #492): `[once]` in the accent while
     // armed, `[spent]` dim once it fired. Before, only the tooltip said it, and an armed one-shot read as a
     // standing rule; the spent chip's fade alone asked the eye to know the palette.
-    const shot = n.disarmed !== null ? `<tspan fill="${PAGE_DIM}"> [spent]</tspan>` : n.once ? `<tspan fill="${PAGE_ACCENT}"> [once]</tspan>` : "";
+    const shot = `${n.disarmed !== null ? `<tspan fill="${PAGE_DIM}"> [spent]</tspan>` : n.once ? `<tspan fill="${PAGE_ACCENT}"> [once]</tspan>` : ""}${n.off === true ? `<tspan fill="${PAGE_DIM}"> [off]</tspan>` : ""}`;
     parts.push(`<text x="16" y="${fmt(STATUS_DY)}" font-size="10" fill="${PAGE_DIM}">${n.runs > 0 ? `${fmt(n.runs)} runs` : "no runs"}${shot}</text>`);
   }
   const orange = [...flagNames].some((f) => ORANGE_FLAGS.has(f));

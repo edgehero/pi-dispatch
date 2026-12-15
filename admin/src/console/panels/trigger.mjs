@@ -12,6 +12,8 @@ import { BACKENDS } from "@edgehero/pi-dispatch/backends";
 import { triggerSandboxHosts } from "../trigger-sandbox.mjs";
 import { reserveText } from "../actions.mjs";
 import { PR_ACTIONS } from "@edgehero/pi-dispatch/triggers";
+import { AUTOMATION_NAME_MAX } from "@edgehero/pi-dispatch/automation-name";
+import { scheduleOffInstalledText } from "../../trigger-list.mjs";
 import { fileRefused, fileTrouble } from "./config.mjs";
 import { html as escapedHtml } from "../html.mjs";
 // Keep indented source readable without emitting whitespace-only lines when an optional fragment is absent.
@@ -105,10 +107,33 @@ const gateText = triggerWhoMayFire;
 const whoMayFire = (v, t) => (isAgent(v) && t.type !== "cron" ? null : gateText(t));
 export function triggerTitle(v) {
   const t = trigger(v);
+  // Its own name is the title (issue #1359), with its row, which every other page links it by.
+  if (typeof t?.name === "string") return `${t.name} · row ${v.query.index + 1}`;
   return t
     ? `${t.type} ${t.phrase ?? t.id ?? t.action?.join(", ") ?? ""} → ${t.flow ?? t.command ?? (isAgent(v) ? AGENT_UNREAD : "deployment default")}${t.forge ? ` · ${t.forge}` : ""} · row ${v.query.index + 1}`
     : "Trigger unavailable";
 }
+/** What an automation that is off does and does not (issue #1359), on its own page. */
+export const SWITCHED_OFF_TEXT = "Nothing starts this automation until it is switched on. Jobs it queued before go on, and so do their questions, approvals and follow-ups.";
+/** A forge's comment automation that is off: a comment goes on with what was begun (the receiver's off-comment.mjs). */
+export const COMMENTS_OFF_TEXT = "A comment still reaches a run that takes comments and still answers what pi asked. It starts nothing.";
+/** The same of a schedule that is off and installed all the same, which fires on: why is said where its next fire is. */
+export const SCHEDULE_STILL_TEXT = "Its schedule is still installed, so a machine whose file has it on can still start a run: see Other kinds. Jobs it queued before go on, and so do their questions, approvals and follow-ups.";
+
+/**
+ * An automation's switch and its name (issue #1359), an operator's: off applies at once with its Undo, since it only stops
+ * starts, and on and a name are previewed. Held to the entry this page drew (`pageDigest`), as Arm again is.
+ */
+function switchAndName(v, t) {
+  if (!changesOffered(v) || typeof v.data?.triggerGets?.pageDigest !== "string" || !Number.isSafeInteger(v.query?.index)) return null;
+  const hidden = [["index", v.query.index, "int"], ["pageDigest", v.data.triggerGets.pageDigest]];
+  return html`${t.off === true ? ui.actForm({ action: "trigger-on", hidden, label: "Switch on" }) : ui.actForm({ action: "trigger-off", hidden, label: "Switch off", atOnce: true })}${actForm("trigger-name", {
+    hidden,
+    fields: field("name", "Name", { value: t.name ?? "", max: 2 * AUTOMATION_NAME_MAX, hint: `What every page and message calls it, at most ${AUTOMATION_NAME_MAX} characters. Empty takes the name away.` }),
+    label: "Preview the name",
+  })}`;
+}
+
 export function triggerOn(v) {
   const t = trigger(v);
   if (!t)
@@ -120,7 +145,7 @@ export function triggerOn(v) {
     );
   return card(
     "What starts it",
-    html`${facts([
+    html`${t.off === true ? html`<p role="status"><b>Switched off.</b> ${t.type === "cron" && detail(v).cron?.next != null ? SCHEDULE_STILL_TEXT : SWITCHED_OFF_TEXT}</p>` : null}${facts([
       ["Kind", t.type],
       ["Phrase or schedule", t.phrase ?? t.pattern ?? (isAgent(v) && t.action === undefined ? AGENT_UNREAD : show(t.action))],
       ["Forge", isAgent(v) ? AGENT_UNREAD : t.forge ?? "local"],
@@ -137,7 +162,7 @@ export function triggerOn(v) {
         "Who may fire it",
         whoMayFire(v, t) ?? AGENT_UNREAD,
       ],
-    ])}${t.type === "comment" && t.runKind !== "local" ? html`<p>Write ${t.phrase ? html`<code>${`${t.phrase} <flow>`}</code>` : "its phrase and a flow"} to choose another flow named by a trigger in this file. Otherwise this trigger's default flow runs.</p>` : null}`,
+    ])}${t.type === "comment" && t.runKind !== "local" ? t.off === true ? html`<p>${COMMENTS_OFF_TEXT}</p>` : html`<p>Write ${t.phrase ? html`<code>${`${t.phrase} <flow>`}</code>` : "its phrase and a flow"} to choose another flow named by a trigger in this file. Otherwise this trigger's default flow runs.</p>` : null}${switchAndName(v, t)}`,
   );
 }
 function tLocalEventState(v, d) {
@@ -523,9 +548,11 @@ export function triggerKinds(v) {
   const d = detail(v);
   return card(
     "Other kinds",
-    html`${t.type === "cron"
+    html`${t.type === "cron" && t.off === true && d.cron?.next == null
+      ? html`<p>Switched off, so Fire now refuses it. Its schedule: ${!v.data?.snapshot ? SCHEDULE_UNREAD : schedulePartUnread(v, d) ? SCHEDULE_PART_UNREAD : "not installed"}.</p>`
+      : t.type === "cron"
       ? html`<p>
-            Next fire: ${schedulePartUnread(v, d) ? "not known" : timeHtml(d.cron?.next ?? t.next)}. Health:
+            ${t.off === true ? `${scheduleOffInstalledText(v.data?.snapshot?.hostBudgets)} ` : null}Next fire: ${schedulePartUnread(v, d) ? "not known" : timeHtml(d.cron?.next ?? t.next)}. Health:
             ${d.cron?.next == null ? (v.data?.snapshot ? (schedulePartUnread(v, d) ? SCHEDULE_PART_UNREAD : "not known (schedule not published)") : SCHEDULE_UNREAD) : d.cron.overdueMs > 0 ? "overdue" : "on time"}; stalls
             ${t.stalls ?? d.cron?.stalls ?? "not known"} of ${stallCapOf(v, d)}.
           </p>

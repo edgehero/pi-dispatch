@@ -10,6 +10,8 @@
  * export), the same injectable shape `costs.mjs`'s pure folds take. The deployment's environment is a parameter too
  * (`envFn`): the extension reads it through the deployment pointer, which is its own process state.
  */
+import { automationName } from "@edgehero/pi-dispatch/automation-name";
+import { recordTypeMatches } from "@edgehero/pi-dispatch/trigger-identity";
 import { basename } from "node:path";
 import {
   readSchedulers,
@@ -947,7 +949,9 @@ export async function assembleInsightsView(paths, window, { view = "spend", proj
   out.triggersByModel = {};
   for (const r of recent) {
     const key = `${r.provider}/${r.model}`;
-    const trigger = Number.isInteger(r.triggerIndex) ? `row ${r.triggerIndex + 1}` : r.triggerId ?? null;
+    // By its name (issue #1359) where today's file has that very trigger there: the same row, forge and event.
+    const here = (triggerView?.triggers ?? []).find((t) => t.index === r.triggerIndex && recordTypeMatches(r, t.type) && (t.forge ?? "local") === r.kind);
+    const trigger = Number.isInteger(r.triggerIndex) ? automationName(here, r.triggerIndex, () => `row ${r.triggerIndex + 1}`) : r.triggerId ?? null;
     if (trigger && !(out.triggersByModel[key] ?? []).includes(trigger)) (out.triggersByModel[key] ??= []).push(trigger);
   }
   out.allocation = allocation;

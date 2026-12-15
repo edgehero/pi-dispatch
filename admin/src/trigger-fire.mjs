@@ -12,8 +12,9 @@ import { estimateReserve } from "@edgehero/pi-dispatch/reserve-estimate";
 import { withJobDataVersion } from "@edgehero/pi-dispatch/job-data-version";
 import { DEFERRED_START_SOURCES } from "@edgehero/pi-dispatch/deferred-start";
 import { ALLOWANCE_UNREAD, checkDispatchRun, QUEUE_CLOSE_TIMEOUT_MS } from "./read-model.mjs";
-import { ADD_NOT_SENT_WHY, addNeverLeft, ALREADY_MATCH, dropDeadQueue, boundedClient, connectedQueue, CONFIRM_READ_TIMEOUT_MS, LOOK_FIRST, PAID_PLAN_TIMEOUT_MS, queuedAlready, within } from "./job-actions.mjs";
+import { automationOffText, ADD_NOT_SENT_WHY, addNeverLeft, ALREADY_MATCH, dropDeadQueue, boundedClient, connectedQueue, CONFIRM_READ_TIMEOUT_MS, LOOK_FIRST, PAID_PLAN_TIMEOUT_MS, queuedAlready, within } from "./job-actions.mjs";
 import { FILE_WORDS, fileCaseOfError } from "./file-case.mjs";
+import { automationNameProblem } from "@edgehero/pi-dispatch/automation-name";
 
 const digest = (s) => createHash("sha256").update(s).digest("hex");
 const changed = "The triggers file changed since the preview. Preview Fire now again. Nothing was queued.";
@@ -65,6 +66,7 @@ export async function planTriggerFire({
     const schedules = loadSchedulesFn({ triggersFile: triggersPath, maxCostUsd: env.PI_MAX_COST_USD || null }, { readFileSync: () => source, existsSync: (p) => fs.existsSync(p), fleet: Boolean(env.PI_WORKER_NAME) });
     if (!raw) return { refusal: `There is no trigger at row ${index + 1}. Nothing was queued.` };
     if (raw.on?.type !== "cron") return { refusal: "Only a cron trigger can be fired now. Nothing was queued." };
+    if (raw.off === true) return { refusal: automationOffText(raw, index) };
     schedule = schedules.find((s) => s.schedulerId === raw.on.id);
   } catch (error) {
     // The loader's raw message includes absolute paths. Doctor carries the named diagnosis; this
@@ -127,10 +129,12 @@ export async function planTriggerFire({
   // Issue #1126: "Run after", a date the caller already judged (`requestedAfter`): the run is held until then, and at that
   // moment the worker reads the trigger from the file again, as `pi-dispatch run --trigger --after` does.
   const dated = Number.isSafeInteger(after) ? { at: after, source: "console" } : null;
+  // Issue #1359: by its own name where it has one, beside the id its runs carry.
+  const named = automationNameProblem(raw.name) === null ? `${raw.name.trim()} (cron trigger row ${index + 1}, ${schedule.schedulerId})` : `cron trigger row ${index + 1} (${schedule.schedulerId})`;
   const summary = dated
-    ? [`Fire cron trigger row ${index + 1} (${schedule.schedulerId}) once, held until ${new Date(after).toISOString()}`, `Flow ${schedule.data.flow}, on queue ${queueName}; its schedule stays unchanged`, "At that moment the worker reads the trigger again and runs it as the triggers file says then; another dated fire of it moves this one"]
-    : [`Fire cron trigger row ${index + 1} (${schedule.schedulerId}) now, once`, `Flow ${schedule.data.flow}, on queue ${queueName}; its schedule stays unchanged`];
-  return { plan: { index, schedulerId: schedule.schedulerId, queue: queueName, schedule, reserve, fileDigest: digest(source), ...(allowRoadmap && typeof schedule.data?.roadmap?.project === "string" ? { roadmap: schedule.data.roadmap.project } : {}), title: dated ? "Fire cron trigger later" : "Fire cron trigger now", summary, message: summary.join("\n"), ...(dated ? { deferredStart: dated } : {}) }, already };
+    ? [`Fire ${named} once, held until ${new Date(after).toISOString()}`, `Flow ${schedule.data.flow}, on queue ${queueName}; its schedule stays unchanged`, "At that moment the worker reads the trigger again and runs it as the triggers file says then; another dated fire of it moves this one"]
+    : [`Fire ${named} now, once`, `Flow ${schedule.data.flow}, on queue ${queueName}; its schedule stays unchanged`];
+  return { plan: { index, ...(automationNameProblem(raw.name) === null ? { name: raw.name.trim() } : {}), schedulerId: schedule.schedulerId, queue: queueName, schedule, reserve, fileDigest: digest(source), ...(allowRoadmap && typeof schedule.data?.roadmap?.project === "string" ? { roadmap: schedule.data.roadmap.project } : {}), title: dated ? "Fire cron trigger later" : "Fire cron trigger now", summary, message: summary.join("\n"), ...(dated ? { deferredStart: dated } : {}) }, already };
 }
 
 /**

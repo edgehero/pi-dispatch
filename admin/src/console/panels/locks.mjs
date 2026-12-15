@@ -8,13 +8,13 @@
 import { hrefOf } from "../addresses.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
-import { ageText, timeHtml } from "./common.mjs";
+import { ageText, timeHtml, triggerNameAt } from "./common.mjs";
 import { fleetSectionTabs } from "./section-tabs.mjs";
 
 /** The page's lock read, or null where it was not read. */
 const locksOf = (view) => (view.data?.locks && typeof view.data.locks === "object" ? view.data.locks : null);
 const runLink = (id) => html`<a class="link code" href="${`/run?id=${encodeURIComponent(id)}`}">${id}</a>`;
-const triggerLink = (t) => html`<a class="link" href="${hrefOf("trigger", { index: t.index })}">row ${String(t.index + 1)}</a> (${t.type ?? "trigger"})`;
+const triggerLink = (view, t) => html`<a class="link" href="${hrefOf("trigger", { index: t.index })}">${triggerNameAt(view, t.index, `row ${t.index + 1}`)}</a> (${t.type ?? "trigger"})`;
 /** The hosts with a live row, or null where the registry was not read (a single host publishes none either). */
 function liveHosts(view) {
   const rows = view.data?.snapshot?.hostBudgets;
@@ -72,7 +72,7 @@ export function locksList(view) {
   const rows = (read?.locks ?? []).map((lock) => {
     const state = lockState(lock, { live, orphans, unreachable });
     const holder = lock.holder ? html`${runLink(lock.holder.jobId)} on ${lock.holder.host}${lock.claimLeftMs !== null ? html`<span class="muted">, claim ${ageText(lock.claimLeftMs)} left</span>` : null}` : html`<span class="muted">none</span>`;
-    return { id: `lock-${lock.name}`, cells: [html`<span class="code">${lock.name}</span>`, { html: html`${lock.triggers.map((t, i) => html`${i ? ", " : null}${triggerLink(t)}`)}`, wide: true }, stateBadge(state), { html: holder, wide: true }, lock.waiting === null ? "not known" : String(lock.waiting)] };
+    return { id: `lock-${lock.name}`, cells: [html`<span class="code">${lock.name}</span>`, { html: html`${lock.triggers.map((t, i) => html`${i ? ", " : null}${triggerLink(view, t)}`)}`, wide: true }, stateBadge(state), { html: holder, wide: true }, lock.waiting === null ? "not known" : String(lock.waiting)] };
   });
   const body = missing ?? html`${unreachable ? ui.banner({ status: "attention", title: "Valkey did not answer", body: "Who holds each lock is not known. A job that names a lock waits until Valkey answers; none starts on a guess." }) : null}${ui.tbl({ label: "Named locks", stack: true, heads: [{ label: "Lock", l: "" }, "Named by", { label: "State", l: "" }, "Held by", { label: "Waiting", num: true }], rows, empty: "No trigger names a lock. One at a time with, on a trigger's page, makes the jobs of every trigger that names the same lock run one at a time." })}`;
   return ui.card({ title: "Locks", sub: "every lock the triggers file names", flush: !missing && rows.length > 0, body });

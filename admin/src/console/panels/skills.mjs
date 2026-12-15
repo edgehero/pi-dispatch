@@ -114,6 +114,8 @@ function fileLink(row, view, at = null) {
 export function triggerWords(view, index) {
   const t = (Array.isArray(view?.data?.snapshot?.triggers?.triggers) ? view.data.snapshot.triggers.triggers : []).find((row) => row?.index === index) ?? null;
   const said = (...lists) => lists.flatMap((v) => (Array.isArray(v) ? v : [])).filter((v) => typeof v === "string").join(", ");
+  // Its own name first (issue #1359), as everywhere a person reads of it.
+  if (typeof t?.name === "string") return t.name;
   if (t?.type === "cron" && typeof t.id === "string") return `${t.id}, on a schedule`;
   if (t?.type === "label" && said(t.any, t.all) !== "") return `label ${said(t.any, t.all)}`;
   if (t?.type === "comment" && typeof t.phrase === "string") return `comment ${t.phrase}`;
@@ -123,7 +125,7 @@ export function triggerWords(view, index) {
 }
 
 /** What starts a skill, as words: an automation, a merge grant's review, or another skill's step. */
-const starterText = (view, s) => (s.kind === "step" ? `${s.skill}, step ${s.step}` : `${s.kind === "review" ? "review on " : ""}${triggerWords(view, s.index)}`);
+const starterText = (view, s) => (s.kind === "step" ? `${s.skill}, step ${s.step}` : `${s.kind === "review" ? "review on " : ""}${triggerWords(view, s.index)}${s.off === true ? " (switched off)" : ""}`);
 
 function startersText(view, row) {
   if (row.startedBy.length === 0) return row.startsKnown ? SKILLS_WORDS.nothing : "not known";
@@ -253,7 +255,7 @@ function fixCard(view, row) {
   const where = place.kind === "repository" ? `in ${place.label}` : `in ${placeText(row)}`;
   const at = skill.unreadable?.line;
   const path = html`<code class="wf-mono">${pathText(row)}</code>`;
-  const runs = row.startedBy.filter((s) => s.kind === "trigger").map((s) => triggerWords(view, s.index));
+  const runs = row.startedBy.filter((s) => s.kind === "trigger").map((s) => starterText(view, s));
   const said = {
     loads: ["steps unreadable", html`Line ${at} of ${path}: ${faultHtml(skill.unreadable?.fault)}.`, `Until it is fixed ${where}, runs ${runs.length > 0 ? `started by ${list(runs)}` : `of ${skill.name}`} show the phases pi names, as a skill with no steps does. pi still loads the skill, so nothing else changes.`],
     skipped: ["pi skips this file", at === undefined ? html`${path}: ${SKILLS_WORDS.skippedWhy}.` : html`${path}: ${SKILLS_WORDS.skippedWhy}. Line ${at} of it: ${faultHtml(skill.unreadable.fault)}.`, `${runs.length > 0 ? `Runs started by ${list(runs)} work` : `A run that names ${skill.name} works`} without it, or with the next skill of that name in the order under the list. ${SKILLS_WORDS.skippedCost}`],

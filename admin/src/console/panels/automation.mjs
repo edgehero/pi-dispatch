@@ -13,6 +13,7 @@ import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { snapshotMissingText } from "./common.mjs";
+import { automationName } from "@edgehero/pi-dispatch/automation-name";
 import { triggerOn } from "./config.mjs";
 import { RESIDENT_STATE_WORDS, listedResidentsOf } from "./residents.mjs";
 
@@ -48,7 +49,9 @@ export function automationRows(view) {
     const merge = typeof t?.mergeGrant?.mode === "string" ? t.mergeGrant.mode : null;
     const kind = t?.type === "watch" ? "watch" : merge !== null ? "merge" : "trigger";
     const what = t?.command ? `command ${t.command}` : typeof t?.flow === "string" ? `flow ${t.flow}` : "its flow";
-    rows.push({ kind, name: `Trigger ${index + 1}`, href: hrefOf("trigger", { index }), starts: html`${startsOf(t)}, runs ${what}`, state: t?.disarmed ? "spent" : merge !== null ? `merges in ${merge} mode` : "on" });
+    // Issue #1359: off and spent before what it would do, since neither starts anything. A one-shot that has run said "on" here.
+    const state = t?.off === true ? "off" : t?.disarmed ? "spent" : merge !== null ? `merges in ${merge} mode` : "on";
+    rows.push({ kind, name: automationName(t, index, () => `Trigger ${index + 1}`), href: hrefOf("trigger", { index }), starts: html`${startsOf(t)}, runs ${what}`, state });
   });
   // Issue #1292: the fleet chat is the console's own helper, not work that starts on its own: it answers a person.
   const rs = listedResidentsOf(view);
@@ -105,5 +108,6 @@ export function automationHeld(view) {
   const { rows } = got;
   const shadow = rows.filter((r) => /shadow/.test(r.state)).length;
   const paused = rows.filter((r) => /paused/i.test(r.state)).length;
-  return ui.card({ title: "In shadow or paused", body: html`<p><b>${shadow} in shadow</b>: ${shadow === 1 ? "it records" : "they record"} what ${shadow === 1 ? "it" : "they"} would start and ${shadow === 1 ? "starts" : "start"} nothing. ${paused === 0 ? "None paused." : `${paused} paused.`}</p><p class="muted">The kill switch, on <a class="link" href="${hrefOf("fleet")}">Fleet</a>, stops them all.</p>` });
+  const off = rows.filter((r) => r.state === "off").length;
+  return ui.card({ title: "In shadow or paused", body: html`<p><b>${shadow} in shadow</b>: ${shadow === 1 ? "it records" : "they record"} what ${shadow === 1 ? "it" : "they"} would start and ${shadow === 1 ? "starts" : "start"} nothing. ${paused === 0 ? "None paused." : `${paused} paused.`}${off === 0 ? "" : ` ${off} switched off.`}</p><p class="muted">The kill switch, on <a class="link" href="${hrefOf("fleet")}">Fleet</a>, stops them all.</p>` });
 }

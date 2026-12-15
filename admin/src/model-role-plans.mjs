@@ -1,4 +1,5 @@
 /** A person's role-map edit, using pickup's policy and the triggers file's locked writer (#773). */
+import { automationName } from "@edgehero/pi-dispatch/automation-name";
 import * as nodeFs from "node:fs";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
@@ -141,7 +142,7 @@ function checkPolicy({ loaded, raw, projects, deployment, envList, models, fs, c
   const collected = collectModelPolicies({ entries: raw.triggers, modelRoles: roles, projects, deployment, envList, resolveFolder: path => fs.realpathSync(path) });
   if (collected.checks.length) {
     const check = collected.checks[0];
-    const row = Number.isSafeInteger(check.sourceIndex) ? `Trigger row ${check.sourceIndex + 1}` : "A configured trigger";
+    const row = Number.isSafeInteger(check.sourceIndex) ? automationName(raw.triggers[check.sourceIndex], check.sourceIndex, (_t, i) => `Trigger row ${i + 1}`) : "A configured trigger";
     const descriptions = { "model-role-unknown": "names a role that would no longer be declared", "model-role-provider-conflict": "has a provider that clashes with its role", "model-roles-invalid": "has conflicting role and trigger fallbacks or an expanded list above 16 models" };
     return `${row} ${descriptions[check.reason] ?? "cannot resolve under the proposed role policy"}; correct it before confirming.`;
   }
@@ -397,7 +398,7 @@ export function createModelRoleActions({ paths, env = {}, fs = nodeFs, now = Dat
     const previous = raw.modelRoles?.[body.scope]?.[body.role];
     const inverseBody = { ...(previous === undefined ? { scope: body.scope, role: body.role, remove: true, pruneScope: !Object.hasOwn(raw.modelRoles ?? {}, body.scope), pruneMap: !Object.hasOwn(raw, "modelRoles") } : { scope: body.scope, role: body.role, entry: structuredClone(previous) }), expectedEntry: structuredClone(next.modelRoles?.[body.scope]?.[body.role] ?? null) };
     const beforeText = roleText(raw), afterText = roleText(next);
-    const summary = [`${body.remove ? "Remove" : "Set"} model role ${body.scope}/${body.role}`, impact.selected.length ? `Trigger ${impact.selected.length === 1 ? "row" : "rows"} ${impact.selected.map(index => index + 1).join(", ")} ${impact.selected.length === 1 ? "uses" : "use"} the reviewed mapping on ${impact.selected.length === 1 ? "its" : "their"} next delivery.` : "No current trigger changes its selected model or fallback order.", ...(impact.permissions.length ? [`Trigger ${impact.permissions.length === 1 ? "row" : "rows"} ${impact.permissions.map(index => index + 1).join(", ")} ${impact.permissions.length === 1 ? "keeps its" : "keep their"} selected model and fallback order, but the allowed-model list or role aliases change on ${impact.permissions.length === 1 ? "its" : "their"} next delivery.`] : []), ...refusedInLine, "Nothing runs now. Recovery keeps its checkpoint's physical model and still validates the reviewed policy.", ...(sample ? canaryComparisonLines(sample) : [])];
+    const summary = [`${body.remove ? "Remove" : "Set"} model role ${body.scope}/${body.role}`, impact.selected.length ? `Trigger ${impact.selected.length === 1 ? "row" : "rows"} ${impact.selected.map(index => automationName(raw.triggers[index], index, () => null) === null ? index + 1 : `${index + 1} (${automationName(raw.triggers[index], index)})`).join(", ")} ${impact.selected.length === 1 ? "uses" : "use"} the reviewed mapping on ${impact.selected.length === 1 ? "its" : "their"} next delivery.` : "No current trigger changes its selected model or fallback order.", ...(impact.permissions.length ? [`Trigger ${impact.permissions.length === 1 ? "row" : "rows"} ${impact.permissions.map(index => index + 1).join(", ")} ${impact.permissions.length === 1 ? "keeps its" : "keep their"} selected model and fallback order, but the allowed-model list or role aliases change on ${impact.permissions.length === 1 ? "its" : "their"} next delivery.`] : []), ...refusedInLine, "Nothing runs now. Recovery keeps its checkpoint's physical model and still validates the reviewed policy.", ...(sample ? canaryComparisonLines(sample) : [])];
     return { target: paths.triggersPath, expect: captured.expect, beforeText, afterText, beforeDigest: sha(captured.expect.find(input => input.path === paths.triggersPath).text), afterDigest: sha(nextText), summary, inverseBody,
       plan: { scope: body.scope, role: body.role, remove: body.remove === true, affected, inverseBody },
       payload: { body: structuredClone(body), envDigest: envDigest(env), effectDigest: policyEffectDigest(before, checked.collected), ...(sample ? { canary: { ...body.canary } } : {}) } };

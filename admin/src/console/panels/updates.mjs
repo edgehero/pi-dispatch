@@ -56,7 +56,7 @@ function canaryCost(row, view) {
 	if (view.role === "agent" && triggers.some((trigger) => trigger.excludes)) return "one job of a cron trigger that loads this package";
 	if (triggers.length > 1) return "one paid job of the trigger you choose";
 	const [only] = triggers;
-	return `one job of trigger ${only.index + 1}${only.capUsd !== null ? `, up to $${only.capUsd.toFixed(2)}` : `, ${NO_OWN_CAP}`}`;
+	return `one job of ${only.name ?? `trigger ${only.index + 1}`}${only.capUsd !== null ? `, up to $${only.capUsd.toFixed(2)}` : `, ${NO_OWN_CAP}`}`;
 }
 
 function canaryForm(row, view, label = "Run a canary") {
@@ -65,7 +65,7 @@ function canaryForm(row, view, label = "Run a canary") {
 	const hidden = [["name", row.name], ["version", row.newest]];
 	const choose = triggers.length === 1
 		? null
-		: html`<label class="field">Run as<select class="select" name="index" data-type="int">${triggers.map((t) => html`<option value="${String(t.index)}">trigger ${t.index + 1}${t.id ? ` (${t.id})` : ""}</option>`)}</select></label>`;
+		: html`<label class="field">Run as<select class="select" name="index" data-type="int">${triggers.map((t) => html`<option value="${String(t.index)}">${t.name ?? `trigger ${t.index + 1}`}${t.id ? ` (${t.id})` : ""}</option>`)}</select></label>`;
 	return actForm("package-canary", { hidden: triggers.length === 1 ? [...hidden, ["index", triggers[0].index, "int"]] : hidden, fields: choose, label, icon: "rerun" });
 }
 
@@ -219,7 +219,7 @@ export function updatesHow(view) {
 	const looks = v.state === "not-looking" ? "off: no host looks" : v.state === "unknown" ? "unknown" : v.state === "stale" ? `late: the last was ${ageText(nowOf(view) - v.at)} ago` : "daily";
 	const first = v.triggers[0];
 	// This row is of the page and not of a package, and a trigger that leaves a package out is no choice for that one (`canaryTriggersFor`), so it says that, and each package's row says which.
-	const runs = first ? `trigger ${first.index + 1}${first.id ? `, ${first.id}` : ""}${first.capUsd !== null ? `, up to its $${first.capUsd.toFixed(2)} cap` : `, ${NO_OWN_CAP}`}${v.triggers.length > 1 ? `, or ${v.triggers.length - 1} more` : ""}${v.triggers.some((trigger) => trigger.excludes) ? ", unless it leaves that package out" : ""}` : v.triggersTrouble ? CANARY_TRIGGERS_UNREAD[v.triggersTrouble] : "no cron trigger can";
+	const runs = first ? `${first.name ?? `trigger ${first.index + 1}`}${first.id ? `, ${first.id}` : ""}${first.capUsd !== null ? `, up to its $${first.capUsd.toFixed(2)} cap` : `, ${NO_OWN_CAP}`}${v.triggers.length > 1 ? `, or ${v.triggers.length - 1} more` : ""}${v.triggers.some((trigger) => trigger.excludes) ? ", unless it leaves that package out" : ""}` : v.triggersTrouble ? CANARY_TRIGGERS_UNREAD[v.triggersTrouble] : "no cron trigger can";
 	// Issue #1293 (PR 4): which hosts look (those whose look this page read), and the switch that turns a host's look on or off.
 	const lookers = v.hosts.filter((h) => !h.stale).map((h) => h.name);
 	const which = lookers.length > 0 ? lookers.join(", ") : v.state === "unknown" ? "unknown" : "none";

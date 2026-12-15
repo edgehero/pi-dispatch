@@ -31,7 +31,7 @@ import { recordedProgress } from "@edgehero/pi-dispatch/run-history";
 import { ranBefore } from "@edgehero/pi-dispatch/cancel-state";
 import { windowEndAt } from "@edgehero/pi-dispatch/pause-windows";
 import { fromNewerRelease, NEWER_RECORD_SENTENCE, newerSkippedSentence } from "./newer-release.mjs";
-import { BUNDLE_SKIPPED_TEXT, CUSTODY_TEXT, DECLARATION_TEXT, GATEWAY_TEXT, OPENSHELL_UNPUBLISHED_TEXT, venuesView, LIVE_SKIPPED_TEXT, STEER_SKIPPED_TEXT, liveAbsentCause, recordSkips, venueCustody, VENUE_MAY_NOT_STREAM, bundleCountsText, bundleReceivedText, recordBundle, renderSecretBundles, triggerBundleOf, cancelHeldJob, checkpointsText, createFleetReader, enqueueSteer, listRuns, planSteer, steerAuditTarget, progressStaleFor, recordRecovery, recoveryCountsText, FORGE_MCP_SERVER_NAME, TRANSCRIPT_PAGE_MAX, openshellCountsText, openshellHostsText, recordOpenshell, recordSecretsProfile, secretProfileFacts } from "./read-model.mjs";
+import { triggersCalled, BUNDLE_SKIPPED_TEXT, CUSTODY_TEXT, DECLARATION_TEXT, GATEWAY_TEXT, OPENSHELL_UNPUBLISHED_TEXT, venuesView, LIVE_SKIPPED_TEXT, STEER_SKIPPED_TEXT, liveAbsentCause, recordSkips, venueCustody, VENUE_MAY_NOT_STREAM, bundleCountsText, bundleReceivedText, recordBundle, renderSecretBundles, triggerBundleOf, cancelHeldJob, checkpointsText, createFleetReader, enqueueSteer, listRuns, planSteer, steerAuditTarget, progressStaleFor, recordRecovery, recoveryCountsText, FORGE_MCP_SERVER_NAME, TRANSCRIPT_PAGE_MAX, openshellCountsText, openshellHostsText, recordOpenshell, recordSecretsProfile, secretProfileFacts } from "./read-model.mjs";
 import { dollarWindowRows, renderDollarWindows } from "./dollar-windows.mjs";
 import { formatMicros, optionalUsdMicros } from "@edgehero/pi-dispatch/money";
 import { isNoLimit, turnLimitText } from "./no-limit-words.mjs";
@@ -2176,8 +2176,8 @@ function bundlesSection(view: any, inner: number, styler: any): any[] {
   for (const b of rows) {
     const ok = b.declared === "env" || b.declared === "overlay";
     const ends = Array.isArray(b.endpoints) ? b.endpoints.length : 0;
-    // The triggers that opt out, by the number a person calls them (`#1` is the first), never the raw 0-based index.
-    const opted = Array.isArray(b.optedOut) && b.optedOut.length > 0 ? b.optedOut.map((i: number) => `#${rowNumber(i)}`).join(" ") : "none";
+    // The triggers that opt out, by the name or the number a person calls them (`#1` is the first), never the raw 0-based index.
+    const opted = Array.isArray(b.optedOut) && b.optedOut.length > 0 ? triggersCalled(b.optedOut, b).join(b.triggerNames ? ", " : " ") : "none";
     const facts = [
       `project ${b.project ?? "-"}${b.projectKnown === false ? " (not in projects.json)" : ""}`,
       `profile ${b.profile ?? "-"} (${DECLARED[b.declared] ?? "NOT DECLARED"}${b.format ? `, ${b.format}` : ""})`,
@@ -2745,6 +2745,10 @@ function triggerRow(raw: any, sel: boolean, inner: number, styler: any, sched: a
   // keeps the entry, and it dims so it cannot be misread as armed. Mutually exclusive by construction
   // (the worker only disarms once rules); absent otherwise, so every existing row is byte-identical.
   const shot = t?.disarmed ? rowBadge("dim", false, "[spent]") : t?.once === true ? rowBadge("accent", false, "[once]") : null;
+  // Issue #1359: the name the operator gave it, the first badge since it is what they look for, and [off] in `warning`, kept
+  // on the narrowest row as a risk is: a row that reads as one that starts runs when nothing does is the mistake that costs.
+  const nam = typeof t?.name === "string" ? rowBadge("accent", false, "[", cellOf(t.name), "]") : null;
+  const off = t?.off === true ? rowBadge("warning", true, "[off]") : null;
   // Health is a LIST-level fact, not only a drill-in one: an overdue scheduler or a stall counter at the
   // backstop max is exactly the row an operator must notice without opening it. Amber, appended last like
   // the other risk badges; a healthy or non-cron row renders byte-identically to before.
@@ -2770,7 +2774,7 @@ function triggerRow(raw: any, sel: boolean, inner: number, styler: any, sched: a
   // in `accent` on a trigger that opts out (`run.secretBundle: false`), a narrowing like [once]. Absent when the
   // deployment binds no bundle, so every row is byte-identical then.
   const bnd = bundle === null ? null : bundle.optedOut ? rowBadge("accent", false, "[no bundle]") : rowBadge("warning", true, "[bundle ", cellOf(bundle.id), "]");
-  const badges = [pkgs, img, skl, ins, res, rep, sec, bnd, mcp, shot, mdl, cap, fallbacks, randomPool, pfo, health].filter((b): b is RowBadge => b !== null);
+  const badges = [nam, off, pkgs, img, skl, ins, res, rep, sec, bnd, mcp, shot, mdl, cap, fallbacks, randomPool, pfo, health].filter((b): b is RowBadge => b !== null);
   const match = matchColored(t, styler);
   return fitTriggerRow(`${cursor} ${badge} `, match, targetColored(t, styler), badges, inner, styler, rowFloorMatch(t, match, styler));
 }
@@ -3849,9 +3853,14 @@ function renderTriggerDetail(raw: any, inner: number, styler: any, sched: any = 
   let header = styler.fg(KIND_COLOR[t.type] ?? "muted", t.type ?? "?") + "  " + styler.bold(styler.fg("text", `→ ${t.flow ?? commandSlashLabel(t) ?? "-"}`));
   if (t.type === "cron" && sched) {
     const healthy = !sched.overdueMs;
-    header += "   " + (healthy ? styler.fg("success", "✔ healthy") : styler.fg("warning", `⚠ overdue ${formatDuration(sched.overdueMs)}`));
+    // One that is off and installed all the same (issue #1359) is neither: it can still start what a person switched off.
+    header += "   " + (t.off === true ? styler.fg("warning", "⚠ off, still installed") : healthy ? styler.fg("success", "✔ healthy") : styler.fg("warning", `⚠ overdue ${formatDuration(sched.overdueMs)}`));
   }
   out.push(fitLine(header, inner, styler));
+
+  // Issue #1359: the name the operator gave it, and that it is switched off, before anything it would do.
+  if (typeof t.name === "string") out.push(kv("name", t.name, "accent"));
+  if (t.off === true) out.push(kv("switched off", t.type === "cron" && sched ? "runs only where a machine's file has it on" : t.type === "comment" ? "starts nothing; comments still reach what it began" : "nothing starts it; jobs it queued before go on", "warning"));
 
   // MATCHES — the condition that fires this trigger.
   blank();

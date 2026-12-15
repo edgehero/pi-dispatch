@@ -130,6 +130,7 @@ function triggerBundleNote(t, bundles) {
 /** What a trigger's jobs carry beyond the flow: each a short word or count, never a value. */
 function triggerNotes(t, bundles = null) {
   return [
+    t.off ? "switched off" : null,
     t.resume ? "keeps a session" : null,
     t.replicas ? `${t.replicas} replicas` : null,
     t.secrets > 0
@@ -197,7 +198,7 @@ export const configTriggers = fromSnapshot("Triggers", (s, view) => {
         <td class="num">${i + 1}</td>
         <td>
           <a href="${ui.pageHref(view.pages, "trigger", { index: i })}"
-            >${triggerOn(t)}</a
+            >${t.name === undefined ? triggerOn(t) : `${t.name}: ${triggerOn(t)}`}</a
           >
         </td>
         <td>${what}${where}</td>

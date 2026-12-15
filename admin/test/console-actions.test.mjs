@@ -439,6 +439,8 @@ test("the action table: unique names, the audit kind charset, two generated rout
     "trigger-add": "trigger-add",
     "trigger-edit": "trigger-edit",
     "trigger-delete": "trigger-delete",
+    // Issue #1359: an automation's switch and its name, the direction of a switch in its audit row.
+    "trigger-off": "trigger-off", "trigger-on": "trigger-on", "trigger-name": "trigger-name",
     "setting-set": "setting-set",
     "setting-unset": "setting-unset",
     "secret-profile-add": "secret-profile-add",
@@ -511,7 +513,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "council-settings": ["project", "drawn", "whole", "mode", "members", "rounds", "maxCostUsd", "dayUsd", "maxMinutes", "classes", "gates", "notes", "decisionModel", "add", "remove", "put", "drop", "order", ...[1, 2, 3, 4, 5].flatMap((n) => [`role-${n}`, `model-${n}`, `looks-${n}`, `leave-${n}`]), ...COUNCIL_KINDS.map((kind) => `may-${kind.word}`)],
     "council-mandate": ["project", "add", "remove"], "council-notes": ["project", "notes"], "council-narrow": ["project", "remove", "mode", "dayUsd", "maxMinutes"], "council-undo": ["project", "add", "mode", "dayUsd", "maxMinutes"],
     "list-add": ["id", "name", "projects", "goals", "nowLimit", "projectEdits"], "list-edit": ["id", "name", "projects", "goals", "nowLimit", "projectEdits"], "list-delete": ["id"], "list-move": ["list", "ref", "refs", "lane", "position", "above", "below", "places"], "list-pin": ["list", "ref"], "list-unpin": ["list", "ref"],
-    "pause-windows": ["windows"], "trigger-add": ["trigger"], "trigger-edit": ["index", "flow", "backend", "provider", "model", "maxTurns", "progress", "statusComment", "recover", "steer"], "trigger-delete": ["index"],
+    "pause-windows": ["windows"], "trigger-add": ["trigger"], "trigger-edit": ["index", "flow", "backend", "provider", "model", "maxTurns", "progress", "statusComment", "recover", "steer"], "trigger-delete": ["index"], "trigger-off": ["index", "pageDigest"], "trigger-on": ["index", "pageDigest"], "trigger-name": ["index", "name", "pageDigest"],
     "setting-set": ["key", "value"], "setting-unset": ["key"],
     "secret-profile-add": ["name", "path"], "secret-profile-remove": ["name"], "secret-bundle-add": ["name", "path", "format"], "secret-bundle-remove": ["name"],
     "pause-window-add": pause, "pause-window-edit": ["index", ...pause], "pause-window-delete": ["index"],
@@ -527,8 +529,8 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
   // issue #1358: Create task, and pi's draft of one, asked for and stopped; and a task on a folder: made, run again, applied, put back and dropped.
   // Issue #1309: a trigger's follow-ups and a project's opt-out of them; and one more of them, no more, or again, for one task.
   // Issue #1242: a council's settings, mandate, notes, the fleet chat's narrowing and its Undo.
-  // Issue #1470: a To do reported, ticked, held until a day, and released.
-  assert.equal(ACTIONS.length, 174 + SETUP_ACTION_NAMES.length);
+  // Issue #1470: a To do reported, ticked, held until a day, and released. Issue #1359: an automation switched off, on, and named.
+  assert.equal(ACTIONS.length, 177 + SETUP_ACTION_NAMES.length);
   for (const name of CONFIG_FIX_ACTIONS) FIELDS[name].push("becauseRun");
   assert.deepEqual(Object.keys(FIELDS).sort(), ACTIONS.map((a) => a.name).sort());
   for (const a of ACTIONS) {
@@ -548,6 +550,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
 // Issue #737: every action's rules over the preview's own shapes, each sentence and label as a
 // literal, so a reworded Undo, a dropped inverse or a label that says "$0.00" fails here by name. `undo` is `[bar,
 // banner]` (one sentence twice where the bar's does not point at the preview); `done` is the banner's title.
+const OFF_ENTRY = Object.freeze({ on: { type: "label", any: ["pi"] }, run: { kind: "github", flow: "fix" }, off: true });
 /** A project's council as the worker reads it (issue #1242). */
 const COUNCIL_SAID = parseCouncilSettings({ mode: "shadow", members: [{ role: "risk", model: "anthropic/claude-opus-5-5", looksFor: "what cannot be undone" }, { role: "cost", model: "openai/gpt-5.2" }], mandate: { classes: ["scope"], gates: ["budget-raise"] } }, "council", "x");
 
@@ -830,7 +833,15 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["trigger-add", { beforeText: json({ triggers: [{}, {}] }), plan: { entry: { on: { type: "label" } } } }, twice("Delete trigger row 3"), { action: "trigger-delete", body: { index: 2 } }, "Confirm", "Added trigger row 3 (label)"],
     ["trigger-edit", { beforeText: json({ triggers: [{ run: { flow: "triage" } }] }), plan: { index: 0, ref: {}, changes: [["flow", "triage", "review"]] } }, twice("Edit trigger row 1 back to what it said"), { action: "trigger-edit", body: { index: 0, flow: "triage" } }, "Confirm", "Changed trigger row 1: flow from triage to review"],
     ["trigger-edit", { beforeText: json({ triggers: [{ run: { flow: "triage" } }] }), plan: { index: 0, ref: { model: "m1" }, changes: [["flow", "triage", "triage"], ["model", "-", "m1"]] } }, twice("Edit trigger row 1 back by hand: model had no value before, and an edit cannot remove one."), null, "Confirm", "Changed trigger row 1: flow from triage to triage, model from - to m1"],
+    // Issue #1359: each way back names the entry as the write left it, so it is refused once someone else changed it.
+    ["trigger-off", { policyEvidence: { after: { triggers: [{}, OFF_ENTRY] } }, plan: { index: 1, row: "trigger row 2" } }, twice("Switch trigger row 2 on again"), { action: "trigger-on", body: { index: 1, pageDigest: triggerEntryDigest(OFF_ENTRY) } }, "Switch off", "Switched off trigger row 2; jobs it queued before go on"],
+    ["trigger-on", { policyEvidence: { after: { triggers: [OFF_ENTRY] } }, plan: { index: 0, row: "Nightly triage (trigger row 1)" } }, twice("Switch Nightly triage (trigger row 1) off again"), { action: "trigger-off", body: { index: 0, pageDigest: triggerEntryDigest(OFF_ENTRY) } }, "Switch on", "Switched on Nightly triage (trigger row 1); no run was started"],
+    ["trigger-name", { policyEvidence: { after: { triggers: [OFF_ENTRY] } }, plan: { index: 0, row: "trigger row 1", before: null, after: "Nightly triage" } }, twice("Take the name off trigger row 1 again"), { action: "trigger-name", body: { index: 0, pageDigest: triggerEntryDigest(OFF_ENTRY), name: "" } }, "Name it", "Trigger row 1 is called Nightly triage"],
+    ["trigger-name", { policyEvidence: { after: { triggers: [OFF_ENTRY] } }, plan: { index: 0, row: "trigger row 1", before: "Nightly triage", after: null } }, twice("Call trigger row 1 Nightly triage again"), { action: "trigger-name", body: { index: 0, pageDigest: triggerEntryDigest(OFF_ENTRY), name: "Nightly triage" } }, "Take the name off", "Took the name off trigger row 1"],
     ["trigger-delete", { beforeText: json({ triggers: [{ run: { flow: "triage" } }] }), plan: { index: 0 } }, DEL, null, "Delete trigger row 1", "Deleted trigger row 1"],
+    // Issue #1359: by its name where it has one, from the file as the act found it.
+    ["trigger-delete", { beforeText: json({ triggers: [{ name: "Triage desk", run: { flow: "triage" } }] }), plan: { index: 0 } }, DEL, null, "Delete Triage desk (trigger row 1)", "Deleted Triage desk (trigger row 1)"],
+    ["trigger-fire", { target: "daily", reserve: r(2_000_000), payload: { plan: { name: "Daily docs" } } }, twice(U.rerunBefore), null, "Fire now for up to $2.00", "Fired Daily docs once"],
     // A trigger that names secret references, which the preview's diff hides, is put back from the operator's copy.
     ["trigger-delete", { beforeText: json({ triggers: [{ run: { flow: "triage" } }, { run: { flow: "fix", secrets: { T: "op://v/r" } } }] }), plan: { index: 1 } }, [U.deleteSecrets, U.deleteSecretsAfter], null, "Delete trigger row 2", "Deleted trigger row 2"],
     // An empty `run.secrets {}` names no reference, so the diff hides nothing and the plain delete sentence holds.
@@ -1025,6 +1036,9 @@ const FILE_CASES = [
   ["trigger-add", { trigger: { kind: "comment", phrase: "@pi", flow: "fix" } }, "triggersPath", (j) => j.triggers.length === 2 && j.triggers[1].on.phrase === "@pi"],
   ["trigger-edit", { index: 0, flow: "review" }, "triggersPath", (j) => j.triggers[0].run.flow === "review" && j.triggers[0].run.secrets.TOKEN.startsWith("op://")],
   ["trigger-delete", { index: 0 }, "triggersPath", (j) => j.triggers.length === 0],
+  // Issue #1359: the switch is one key beside an entry kept whole, and needs the file's version 21; a name needs none.
+  ["trigger-off", { index: 0 }, "triggersPath", (j) => j.version === 21 && j.triggers[0].off === true && j.triggers[0].run.secrets.TOKEN.startsWith("op://")],
+  ["trigger-name", { index: 0, name: " Nightly triage " }, "triggersPath", (j) => j.version === undefined && j.triggers[0].name === "Nightly triage"],
   ["setting-set", { key: "maxTurns", value: "40" }, "settingsFile", (j) => j.maxTurns === 40],
   ["setting-unset", { key: "maxTurns" }, "settingsFile", (j) => !("maxTurns" in j)],
   // Issue #1456: the word that lifts the turn limit is written as it is, under the version an older build waits at, and its
@@ -6926,7 +6940,7 @@ test("the configuration actions that write Valkey take no becauseRun: the split'
   }
   assert.equal(asked, 0, "refused before the refusal's record is read");
   // Every other configuration action changes a file alone, and takes it.
-  assert.equal(CONFIG_FIX_ACTIONS.length, 26);
+  assert.equal(CONFIG_FIX_ACTIONS.length, 29);
   for (const name of CONFIG_FIX_ACTIONS) assert.ok(ACTIONS.find((a) => a.name === name).fields.includes("becauseRun"), name);
   const linked = await c.act("setting-set", { key: "maxTurns", value: "35", becauseRun: "gh-refusal" });
   assert.equal(linked.status, 200, linked.text);
@@ -7291,6 +7305,122 @@ test("a role edit uses the actual ticket/audit/CAS pipeline, exact Undo and pers
   const before = previews;
   assert.equal((await readOnly.act("model-role-edit", params)).status, 403);
   assert.equal(previews, before);
+});
+
+test("an automation's switch: off applies at once with its way back, on says what it costs and is a person's, and neither takes an entry that changed since its page (#1359)", async () => {
+  const { paths } = deployment();
+  const entry = { on: { type: "issue", action: ["closed"], number: 40, once: true }, run: { kind: "github", flow: "fix" } };
+  writeFileSync(paths.triggersPath, JSON.stringify({ triggers: [{ on: { type: "label", any: ["pi"] }, run: { kind: "github", flow: "triage" } }, { name: "Close the books", ...entry }] }));
+  const before = read(paths.triggersPath);
+  const c = await start({ paths });
+  const agent = await c.cookieFor(AGENT_TOKEN);
+  const digest = triggerEntryDigest(JSON.parse(before).triggers[1]);
+
+  const off = (await c.act("trigger-off", { index: 1, pageDigest: digest })).json();
+  assert.equal(off.atOnce, true, "the page confirms it by itself");
+  assert.deepEqual(off.summary.slice(0, 3), ["Switch off Close the books (trigger row 2)", "No issue starts it", "Jobs it queued before go on, and so do their questions, approvals and follow-ups"]);
+  assert.match(off.summary.join("\n"), /while the copies differ no schedule is installed or taken away/);
+  assert.equal(read(paths.triggersPath), before, "and a preview writes nothing");
+  assert.equal((await c.confirm("trigger-off", off.ticket)).status, 200);
+  const written = JSON.parse(read(paths.triggersPath));
+  assert.deepEqual([written.version, written.triggers[1]], [21, { name: "Close the books", ...entry, off: true }], "the entry is whole, at its own row, with one key more");
+  assert.deepEqual([lastWrite(c).kind, lastWrite(c).actor.name], ["trigger-off", "alice"]);
+  assert.match((await c.act("trigger-off", { index: 1 })).json().summary.join(" "), /is switched off already/);
+
+  // The entry the page drew is not the one there now.
+  const stale = await c.act("trigger-on", { index: 1, pageDigest: digest });
+  assert.deepEqual([stale.status, stale.json().error], [409, "Close the books (trigger row 2) changed since its page was drawn, or the file was reordered; reload the trigger's page and look again. Nothing was changed"]);
+
+  // On starts paid runs again: never at once, never an agent's, and it says a one-shot is still armed.
+  assert.equal((await c.act("trigger-on", { index: 1 }, agent)).status, 403, "an agent token does not switch one on");
+  const on = (await c.act("trigger-on", { index: 1 })).json();
+  assert.equal(on.atOnce, undefined);
+  assert.match(on.summary.join("\n"), /An issue it matches starts a run again\nWhat happened while it was off starts nothing\nIt is a one-shot and still armed: its next matching event starts one run\n[^]*Each run is paid\. /);
+  assert.equal((await c.confirm("trigger-on", on.ticket)).status, 200);
+  assert.deepEqual(JSON.parse(read(paths.triggersPath)), JSON.parse(before), "what the file said, with no version left behind");
+
+  // Off only stops starts, so a token of an agent makes it alone, as it pauses the fleet alone.
+  const alone = (await c.act("trigger-off", { index: 0 }, agent)).json();
+  assert.equal((await c.confirm("trigger-off", alone.ticket, agent)).status, 200);
+  assert.equal(JSON.parse(read(paths.triggersPath)).triggers[0].off, true);
+  assert.equal((await c.act("trigger-name", { index: 0, name: "Mine" }, agent)).status, 403, "and names none");
+  assert.equal((await c.act("trigger-off", { index: 1 }, await c.cookieFor(VIEW_TOKEN))).status, 403, "a viewer switches nothing");
+});
+
+test("an automation is not switched off where a live worker would hold every job for it, or a live receiver or poller would go on starting it, and is where they cannot be read, which is said after the press (#1359)", async () => {
+  const READS = ["dated-start", "automation-off"];
+  const whole = (hosts) => ({ hosts, complete: true });
+  const off = async ({ workers = [{ name: "mini1", triggersVersion: "21" }], receivers = [{ name: "mini1", version: "5.8.0", forges: ["github"], reads: READS }], pollers = [] }, change = () => {}) => {
+    const { paths } = deployment();
+    change(paths);
+    const before = read(paths.triggersPath);
+    const down = async () => { throw new Error("down"); };
+    const c = await start({ paths, a: { rm: { ...RM, readHosts: workers === null ? down : async () => ({ hosts: workers }), readIntake: receivers === null ? down : async () => ({ receivers: whole(receivers), pollers: whole(pollers) }) } } });
+    const res = await c.act("trigger-off", { index: 0 });
+    assert.equal(read(paths.triggersPath), before);
+    if (res.status !== 200) return { status: res.status, error: res.json().error };
+    const done = (await c.confirm("trigger-off", res.json().ticket)).json().change;
+    return { status: 200, atOnce: res.json().atOnce, summary: res.json().summary, title: done.title ?? done.summary };
+  };
+  const refuses = (why) => ({ status: 409, error: `this automation cannot be switched off yet: ${why} first, or pause what you need to stop. Nothing was changed` });
+  assert.deepEqual(await off({ workers: [{ name: "mini2", triggersVersion: "20" }, { name: "build3" }, { name: "mini1", triggersVersion: "21" }] }), refuses("build3, mini2 do not read the triggers file at version 21, so every job there would wait and not this automation's alone. Upgrade and restart them"));
+  assert.deepEqual(await off({ receivers: [{ name: "mini1", version: "5.7.1", forges: ["github"], reads: ["dated-start"] }] }), refuses("the receiver on mini1 (5.7.1) does not read the switch, so it would go on starting this automation. Upgrade and restart it"));
+  assert.deepEqual(await off({ workers: [{ name: "mini2", triggersVersion: "20" }], pollers: [{ name: "mini1", version: "5.7.1" }] }), refuses("mini2 does not read the triggers file at version 21, so every job there would wait and not this automation's alone; the poller on mini1 (5.7.1) does not read the switch, so it would go on starting this automation. Upgrade and restart them"));
+  // A file at that version already is one such a worker holds its jobs for, so one more entry changes nothing there; a receiver's rules go on all the same.
+  const there = (paths) => writeFileSync(paths.triggersPath, JSON.stringify({ version: 21, triggers: [{ on: { type: "label", any: ["pi"] }, run: { kind: "github", flow: "triage" } }, { on: { type: "label", any: ["docs"] }, run: { kind: "github", flow: "docs" }, off: true }] }));
+  assert.equal((await off({ workers: [{ name: "mini2", triggersVersion: "20" }] }, there)).status, 200);
+  assert.equal((await off({ receivers: [{ name: "mini1", version: "5.7.1", forges: ["github"] }] }, there)).status, 409);
+  // Only one that could start this very automation refuses it (the trigger here is a GitHub label). Any other is said after the
+  // press, since it follows the file no more until it is upgraded.
+  const gitlab = { name: "mini2", version: "5.7.1", forges: ["gitlab"], reads: ["dated-start"] };
+  const behind = "The receiver on mini2 (5.7.1) does not read a file at version 21, so it keeps the triggers of before until upgraded and restarted";
+  const other = await off({ receivers: [gitlab] });
+  assert.equal(other.status, 200, other.error);
+  assert.ok(other.title.includes(behind), other.title);
+  const holds = (entry) => (paths) => writeFileSync(paths.triggersPath, JSON.stringify({ ...(entry.on.type === "watch" && { watchSources: { prod: { verify: "hmac-sha256", secretEnv: "WATCH_SECRET" } } }), triggers: [entry] }));
+  const old = { receivers: [{ ...gitlab, forges: ["github", "gitlab"] }], pollers: [{ name: "mini1", version: "5.7.1" }] };
+  const kinds = {
+    cron: { on: { type: "cron", id: "nightly", pattern: "0 3 * * *" }, run: { kind: "local", folder: "/srv/docs", flow: "docs", task: "t" } },
+    watch: { on: { type: "watch", id: "disk", source: "prod", fingerprint: ["service"], minCount: 1, window: "10m", cooldown: "1h", maxPerDay: 10 }, run: { kind: "local", folder: "/srv/ops", flow: "triage", task: "Look", maxCostUsd: "0.40" } },
+    gitlab: { on: { type: "label", any: ["pi"] }, run: { kind: "gitlab", flow: "triage" } },
+    local: { on: { type: "issue", forge: "github", id: "maintenance", action: ["closed"], debounceSeconds: 10 }, run: { kind: "local", folder: "/srv/ops", command: "tidy", worker: "mini1" } },
+  };
+  const named = {};
+  for (const [kind, entry] of Object.entries(kinds)) { const res = await off(old, holds(entry)); named[kind] = res.status === 200 ? "goes on" : res.error.match(/: (.*?) do(?:es)? not read the switch/)[1]; }
+  assert.deepEqual(named, { cron: "goes on", watch: "the receiver on mini2 (5.7.1)", gitlab: "the receiver on mini2 (5.7.1)", local: "the receiver on mini2 (5.7.1), the poller on mini1 (5.7.1)" });
+  // One machine and all of it read: nothing more to say. More than one, or one that could not be read: said after the press, which opened no preview.
+  const copy = "Each machine with its own copy of the triggers file needs the same switch";
+  const unread = "Which release each machine runs could not be read: one of an earlier release does not read the switch";
+  const said = "Switched off trigger row 1; jobs it queued before go on";
+  assert.deepEqual([(await off({})).title], [said]);
+  assert.equal((await off({ workers: [{ name: "mini1", triggersVersion: "21" }, { name: "mini2", triggersVersion: "21" }] })).title, `${said}. ${copy}`);
+  for (const down of [{ workers: null }, { receivers: null }]) {
+    const res = await off(down);
+    assert.equal(res.atOnce, true, "a switch to stop does not wait for Valkey");
+    assert.equal(res.title, `${said}. ${copy}. ${unread}`);
+    assert.equal(res.summary.at(-1), unread);
+  }
+});
+
+test("an automation's name: previewed, held to the loader's rule with nothing of a bad one repeated, and a blank one takes it away (#1359)", async () => {
+  const { paths } = deployment();
+  const before = read(paths.triggersPath);
+  const c = await start({ paths });
+  for (const [name, why] of [["n".repeat(61), /must be text of 1 to 60 characters, and this one has 61/], ["two\nlines", /must be on one line/], ["Nightly\u200btriage", /holds /]]) {
+    const res = await c.act("trigger-name", { index: 0, name });
+    assert.equal(res.status, 400, res.text);
+    assert.match(res.json().error, why);
+    assert.ok(!/nnnn|two|triage/.test(res.json().error), res.json().error);
+  }
+  assert.match((await c.act("trigger-name", { index: 0, name: "  " })).json().summary.join(" "), /trigger row 1 has no name already/);
+  const named = await c.both("trigger-name", { index: 0, name: "Nightly triage" });
+  assert.deepEqual(named.preview.summary, ["Call trigger row 1 Nightly triage", "trigger row 1 has no name now: pages name it by its skill and its row", "What starts it and what it runs stay as they are"]);
+  assert.equal(named.preview.atOnce, undefined, "a name is confirmed");
+  assert.equal(JSON.parse(read(paths.triggersPath)).triggers[0].name, "Nightly triage");
+  // Every later preview of it says its name.
+  assert.deepEqual((await c.act("trigger-delete", { index: 0 })).json().summary, ["Delete Nightly triage (trigger row 1)", "Remove Nightly triage (trigger row 1) (label) flow: triage"]);
+  assert.equal((await c.both("trigger-name", { index: 0, name: "" })).confirm.status, 200);
+  assert.equal(read(paths.triggersPath), before);
 });
 
 // Only a missing file may start from nothing. One read fails, at the Confirm, and every read after it succeeds: the re-check
@@ -7796,6 +7926,11 @@ test("issue #1294: a new item is made only through a preview that shows what is 
     assert.ok(r.status === 400 || r.status === 409, `${JSON.stringify(b).slice(0, 80)}: ${r.text}`);
     assert.match(r.json().error, said, JSON.stringify(b).slice(0, 80));
   }
+  // The schedule that keeps it is switched off (issue #1359): the switch is what to turn, and no other trigger is asked for.
+  const keeping = readFileSync(paths.triggersPath, "utf8");
+  const doc = JSON.parse(keeping);
+  writeFileSync(paths.triggersPath, JSON.stringify({ ...doc, version: 21, triggers: doc.triggers.map((t) => ({ ...t, off: true })) }));
+  assert.match((await c.act("roadmap-make", body)).json().error, /the schedule that keeps web's roadmap is switched off, so no host would make it; switch it on first\. Nothing was asked/);
   // No trigger keeps the roadmap: no host would make it.
   writeFileSync(paths.triggersPath, JSON.stringify({ triggers: [] }));
   assert.match((await c.act("roadmap-make", body)).json().error, /no cron trigger keeps web's roadmap \(run.roadmap with this project\), so no host would make it/);

@@ -77,6 +77,17 @@ function deployment() {
   return { env, paths: resolvePaths(env) };
 }
 
+test("the models on Spend name the triggers that ran them by what a person calls them, where today's file has that trigger at that row (#1359)", async () => {
+  const { env, paths } = deployment();
+  const nowMs = Date.now();
+  const record = JSON.parse(readFileSync(join(env.PI_LOGS_DIR, "cost-1.json"), "utf8"));
+  const label = (over) => ({ on: { type: "label", any: ["pi:fix"] }, run: { kind: "github", flow: "fix" }, ...over });
+  writeFileSync(env.PI_TRIGGERS_FILE, JSON.stringify({ triggers: [label({ name: "Frontend fixes" }), label()] }));
+  for (const [i, over] of [{ triggerIndex: 0, triggerType: "label" }, { triggerIndex: 1, triggerType: "label" }, { triggerIndex: 0, triggerType: "comment" }].entries()) writeFileSync(join(env.PI_LOGS_DIR, `named-${i}.json`), JSON.stringify({ ...record, jobId: `named-${i}`, kind: "github", target: "acme/web#7", model: `m-${i}`, ...over }));
+  const { triggersByModel } = await assembleInsightsView(paths, "7d", { view: "spend", role: "operator", nowMs, pricing: PRICING, envFn: () => env, reads: { graph: async () => null } });
+  assert.deepEqual([0, 1, 2].map((i) => triggersByModel[`anthropic/m-${i}`]), [["Frontend fixes"], ["row 2"], ["row 1"]]);
+});
+
 test("a triggers file that could not be read leaves the spend by trigger not computed, and files no run under no trigger", async () => {
   const { env, paths } = deployment();
   const nowMs = Date.now();

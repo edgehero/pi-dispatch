@@ -2,6 +2,7 @@
  * A hypothetical event through the receiver's real pure filters. No token, identity lookup, queue or model
  * exists in this module. The filter may construct private job data; only its rule index and entrypoint leave here.
  */
+import { automationName } from "@edgehero/pi-dispatch/automation-name";
 import * as nodeFs from "node:fs";
 import { FORGE_KINDS, PR_ACTIONS, REVIEW_STATES, REVIEW_AUTHOR_LOGIN_RE, sourceForgeOf, parseTriggersDocument } from "@edgehero/pi-dispatch/triggers";
 import { localEventVerdicts } from "../../receiver/src/local-event-listeners.mjs";
@@ -171,15 +172,22 @@ export function checkTriggerEvent({ input, triggersPath, fs = nodeFs } = {}) {
   if (document.refusal) return document;
   const event = parsed.input;
   const decision = triggerCheckFilterResult(event, document.groups);
+  // Issue #1359: what a person calls it, beside its row: a name is no instruction, input or secret, so the result may hold it.
+  const named = (index) => { const name = automationName(document.raw[index], index, () => null); return name === null ? {} : { name }; };
   const ordinaryMatched = matchedOf(decision);
   const localMatched = decision.localEvents.filter((v) => v.enqueue).map(({ trigger }) => {
     const index = document.raw.findIndex((raw) => raw.run?.kind === "local" && raw.on?.id === trigger.on.id && sourceForgeOf(raw) === trigger.on.forge);
     return { index, row: index + 1, route: "local-event", command: trigger.run.command.split(" ", 1)[0] };
   });
-  const matched = ordinaryMatched ?? localMatched[0] ?? null;
+  const won = ordinaryMatched ?? localMatched[0] ?? null;
+  const matched = won === null ? null : { ...won, ...named(won.index) };
   const rules = document.raw.map((raw, index) => {
-    const base = { index, row: index + 1 };
+    const base = { index, row: index + 1, ...named(index) };
     if (raw.on.disarmed !== undefined) return { ...base, status: "spent", reason: "spent", sentence: "This one-shot is spent and matches nothing until an operator re-arms it." };
+    // Issue #1359: one that is off is said so, with the one thing its comment rule still takes where the receiver took it for this.
+    if (raw.off === true) return { ...base, status: "off", reason: "switched-off", sentence: ordinaryMatched?.index === index
+      ? "This automation is switched off, so this comment starts nothing. The receiver still brings it to a run that takes comments, and to what pi asked on the item."
+      : "This automation is switched off, so no event starts it until a person switches it on." };
     if (raw.on.type === "cron" || raw.on.type === "watch") return { ...base, status: "not-applicable", reason: "different-source", sentence: "This rule is started by its own schedule or watch source, not a forge event." };
     if (sourceForgeOf(raw) !== event.forge) return { ...base, status: "not-applicable", reason: "different-forge", sentence: "This rule listens to a different forge." };
     if (raw.run.kind === "local") {

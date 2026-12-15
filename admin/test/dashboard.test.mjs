@@ -2609,6 +2609,10 @@ test("the secret bundles section names the opted-out triggers by their row numbe
   await comp.dispose();
   assert.match(text, /opt-out #1 #3/, "triggers 0 and 2 are the first and the third");
   assert.doesNotMatch(text, /opt-out #0/);
+  const named = makeDashboard({ paths: {}, done() {}, tui: fakeTui(), intervalMs: 100000, deps: cannedDeps({ fetchSnapshot: async () => ({ ...SNAPSHOT, secretBundles: { bundles: [{ ...secretBundles.bundles[0], triggerNames: { 2: "Nightly docs" } }] } }) }) });
+  await flush();
+  assert.match(stripAnsi(named.render(120).join("\n")), /opt-out #1, Nightly docs \(#3\)/, "by its name where it has one (issue #1359)");
+  await named.dispose();
   const none = makeDashboard({ paths: {}, done() {}, tui: fakeTui(), intervalMs: 100000, deps: cannedDeps({ fetchSnapshot: async () => ({ ...SNAPSHOT, secretBundles: { bundles: [{ ...secretBundles.bundles[0], optedOut: [] }] } }) }) });
   await flush();
   assert.match(stripAnsi(none.render(120).join("\n")), /opt-out none/);
