@@ -53,21 +53,26 @@ import { WORKER_NAME_RE } from "./worker-name.mjs";
  * The highest record version this build reads (DES-STORE-VERSION-WHEN-NEEDED). A record is written at the LOWEST version
  * its content needs (`questionRecordVersionFor`), so a record of today's content stays at 1 and an older build reads it.
  */
-export const QUESTION_RECORD_VERSION = 2;
+export const QUESTION_RECORD_VERSION = 3;
 /**
  * The record version each answer option needs, beside 1 for the rest (issue #1165): an older build refuses an option it
  * does not know, and one unreadable record fails a console's whole read of the store, where a newer one is skipped.
  */
-export const QUESTION_OPTION_VERSIONS = Object.freeze({ choice: 2 });
+export const QUESTION_OPTION_VERSIONS = Object.freeze({ choice: 2, todo: 3 });
+/**
+ * The record version each cue needs, beside 1 for issue #917's four (issue #1470): a cue an older build does not know fails
+ * its whole read of the store exactly as an option does, so a new one needs a rule here even where its options are old.
+ */
+export const QUESTION_CUE_VERSIONS = Object.freeze({ action: 3 });
 /**
  * The record version each subject beside an item needs (issue #1166): a resident's question, whose fields and mode an
  * older build refuses, so it reads such a record as newer (shown, never changed) rather than as a broken store.
  */
 export const QUESTION_SUBJECT_VERSIONS = Object.freeze({ resident: 2 });
-/** The version a record of these fields needs: the highest its options and its subject need, else 1. */
-export function questionRecordVersionFor({ options, resident } = {}) {
-	const forOptions = typeof options === "string" && Object.hasOwn(QUESTION_OPTION_VERSIONS, options) ? QUESTION_OPTION_VERSIONS[options] : 1;
-	return resident !== undefined && resident !== null ? Math.max(forOptions, QUESTION_SUBJECT_VERSIONS.resident) : forOptions;
+/** The version a record of these fields needs: the highest its options, its cue and its subject need, else 1. */
+export function questionRecordVersionFor({ options, cue, resident } = {}) {
+	const of = (table, value) => (typeof value === "string" && Object.hasOwn(table, value) ? table[value] : 1);
+	return Math.max(of(QUESTION_OPTION_VERSIONS, options), of(QUESTION_CUE_VERSIONS, cue), resident !== undefined && resident !== null ? QUESTION_SUBJECT_VERSIONS.resident : 1);
 }
 /**
  * The record-only ask mode of a resident's question (issue #1166): no run parks and no continuation runs, so it is none

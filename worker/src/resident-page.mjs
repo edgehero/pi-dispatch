@@ -35,7 +35,7 @@
  */
 import { createHash } from "node:crypto";
 import { FORGE_KINDS } from "./forges.mjs";
-import { normalizeChoices, QUESTION_CUES, QUESTION_KEY_RE, QUESTION_OPTIONS, questionTextValid } from "./question-contract.mjs";
+import { normalizeChoices, QUESTION_CUES, QUESTION_KEY_RE, QUESTION_OPTIONS, QUESTION_TODO_CUE, QUESTION_TODO_OPTIONS, questionTextValid } from "./question-contract.mjs";
 import { makeRedactor } from "./redact-secrets.mjs";
 import { redactAsRead } from "./unseen.mjs";
 
@@ -142,6 +142,14 @@ function cellOk(c) {
 }
 
 /**
+ * The cues and options a page's question may name: a skill's, but for a To do's (issue #1470), refused here ON PURPOSE though
+ * the vocabulary is shared. A page that asked for one would be refused whole by an older worker, so the format needs a flag
+ * first, and a resident has no run that would go on with the report.
+ */
+const PAGE_CUES = Object.freeze(QUESTION_CUES.filter((cue) => cue !== QUESTION_TODO_CUE));
+const PAGE_OPTIONS = Object.freeze(QUESTION_OPTIONS.filter((options) => options !== QUESTION_TODO_OPTIONS));
+
+/**
  * Whether `b` is a `question` block this release takes (issue #1166): exactly its fields, a key and the cue and options of
  * a skill's question, `choices` with `choice` and only with it, the text by the question store's own rule (and no control
  * character but a line break) and an item of a cell's shape.
@@ -149,7 +157,7 @@ function cellOk(c) {
 function questionBlockOk(b) {
 	if (!keysOk(b, ["type", "key", "cue", "options", "question", "item", "choices"], ["type", "key", "cue", "options", "question"])) return false;
 	// The text by the page's own rule too: no control character but a line break, as a text block's.
-	if (typeof b.key !== "string" || !QUESTION_KEY_RE.test(b.key) || !QUESTION_CUES.includes(b.cue) || !QUESTION_OPTIONS.includes(b.options) || !questionTextValid(b.question) || TEXT_CONTROL.test(b.question)) return false;
+	if (typeof b.key !== "string" || !QUESTION_KEY_RE.test(b.key) || !PAGE_CUES.includes(b.cue) || !PAGE_OPTIONS.includes(b.options) || !questionTextValid(b.question) || TEXT_CONTROL.test(b.question)) return false;
 	if (b.item !== undefined && residentPageItemOf(b.item) === null) return false;
 	const choices = b.options === "choice" ? normalizeChoices(b.choices) : null;
 	return (b.options === "choice") === (choices !== null) && (b.options === "choice" || b.choices === undefined);

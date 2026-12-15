@@ -9,9 +9,12 @@
  * both trees can carry it as it is, and the console reads the cue words from it.
  *
  * WHY CLOSED WORDS. What the console shows for a question (its cue, "Awaiting owner decision") is fixed per cue here, so
- * no model text ever reaches a console surface: a skill picks one of four cues, never a sentence. The question itself is
+ * no model text ever reaches a console surface: a skill picks one of these cues, never a sentence. The question itself is
  * model text, kept private (a scrubbed copy in the worker's store, shown escaped to an operator on the run page only),
  * and so is a choice's label (issue #1165: an operator's buttons and run page show it escaped, a viewer never).
+ *
+ * A TO DO (issue #1470) is the question whose cue is `action` and whose options are `todo`, the two together and never one
+ * alone: something only a person can do outside pi-dispatch. It is settled by a person's report, never by a forge comment.
  */
 import { createHash } from "node:crypto";
 import { requestWireProblems } from "./request-contract.mjs";
@@ -20,23 +23,30 @@ import { requestWireProblems } from "./request-contract.mjs";
 export const QUESTION_KEY_RE = /^[a-z][a-z0-9-]{0,47}$/;
 export const QUESTION_DEFAULT_KEY = "default";
 
-/** The closed cue list, and the fixed words each one shows. The first is the default. */
-export const QUESTION_CUES = Object.freeze(["input", "decision", "owner-decision", "information"]);
+/**
+ * The closed cue list, and the fixed words each one shows. The first is the default. A member added here is a value an older
+ * build refuses in the question record, as a new option is, so it needs a record version rule (`QUESTION_CUE_VERSIONS`).
+ */
+export const QUESTION_CUES = Object.freeze(["input", "decision", "owner-decision", "information", "action"]);
 export const QUESTION_CUE_WORDS = Object.freeze({
 	input: "Awaiting input",
 	decision: "Awaiting decision",
 	"owner-decision": "Awaiting owner decision",
 	information: "Awaiting information",
+	action: "To do",
 });
 export const QUESTION_DEFAULT_CUE = "input";
 
 /**
- * How a person answers: any text, only `/approve` and `/decline [reason]`, or one of the question's named choices
- * (`/choose <key>`, issue #1165). The first is the default. A member added here is a value an older build refuses in the
+ * How a person answers: any text, only `/approve` and `/decline [reason]`, one of the question's named choices
+ * (`/choose <key>`, issue #1165), or the report of a To do (issue #1470). The first is the default. A member added here is a value an older build refuses in the
  * question record, so it needs a record version rule (`questionRecordVersionFor`, DES-STORE-VERSION-WHEN-NEEDED).
  */
-export const QUESTION_OPTIONS = Object.freeze(["free-text", "approve-decline", "choice"]);
+export const QUESTION_OPTIONS = Object.freeze(["free-text", "approve-decline", "choice", "todo"]);
 export const QUESTION_DEFAULT_OPTIONS = "free-text";
+/** Issue #1470: the cue and the options of a To do. Each comes with the other and only with it. */
+export const QUESTION_TODO_CUE = "action";
+export const QUESTION_TODO_OPTIONS = "todo";
 
 /**
  * A `choice` question's named choices (issue #1165): 2 to 4, each a key a person answers with (`/choose <key>`, or the
@@ -112,6 +122,9 @@ export function normalizeChoices(list) {
  * in, or null when any field is outside the contract or an unknown field is present. `question` is required when
  * `requireQuestion`. `choices` comes with `options: "choice"` and only with it (issue #1165).
  *
+ * Issue #1470: cue `action` and options `todo` name a To do together, so an ask with one of them alone is refused; and its
+ * question is required in either mode, since its text is all a To do must have.
+ *
  * Issue #1238: `request` is the ask's request fields in the request contract's wire form (priority, blocks, each
  * choice's effect, a recommendation, details and links), offered only to a runner whose worker wrote
  * `PI_REQUEST_FIELDS`, so no older worker meets it. It is judged against the forge the job serves, `forge`
@@ -124,10 +137,11 @@ export function normalizeAsk(ask, { requireQuestion = false, forge = null } = {}
 	const cue = ask.cue ?? QUESTION_DEFAULT_CUE;
 	const options = ask.options ?? QUESTION_DEFAULT_OPTIONS;
 	if (typeof key !== "string" || !QUESTION_KEY_RE.test(key) || !has(QUESTION_CUES, cue) || !has(QUESTION_OPTIONS, options)) return null;
+	if ((cue === QUESTION_TODO_CUE) !== (options === QUESTION_TODO_OPTIONS)) return null;
 	const choices = options === "choice" ? normalizeChoices(ask.choices) : null;
 	if ((options === "choice") !== (choices !== null) || (options !== "choice" && ask.choices !== undefined)) return null;
 	if (ask.question !== undefined && !questionTextValid(ask.question)) return null;
-	if (requireQuestion && ask.question === undefined) return null;
+	if ((requireQuestion || options === QUESTION_TODO_OPTIONS) && ask.question === undefined) return null;
 	if (ask.questionCommentId !== undefined && (typeof ask.questionCommentId !== "string" || !COMMENT_ID_RE.test(ask.questionCommentId))) return null;
 	if (ask.request !== undefined && (forge === null || requestWireProblems(ask.request, { kind: "question", options, choices: choices ?? [], forge }).length > 0)) return null;
 	return { key, cue, options, ...(choices !== null ? { choices } : {}), ...(ask.question !== undefined ? { question: ask.question } : {}), ...(ask.questionCommentId !== undefined ? { questionCommentId: ask.questionCommentId } : {}), ...(ask.request !== undefined ? { request: ask.request } : {}) };

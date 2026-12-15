@@ -238,7 +238,7 @@ test("a wire form read back is judged again, and a question's effects must name 
 	const choices = [{ key: "a", label: "A" }, { key: "b", label: "B" }];
 	assert.deepEqual(requestWireProblems({ priority: "low", effects: { a: "Does A." } }, { kind: "question", options: "choice", choices, forge: GITHUB }), []);
 	assert.deepEqual(requestWireProblems({ effects: { c: "Does C." } }, { kind: "question", options: "choice", choices, forge: GITHUB }), ["request.effects names a choice the question does not offer."]);
-	assert.deepEqual(requestWireProblems({ choices }, { kind: "question", options: "choice", choices, forge: GITHUB }), ["request is { summary, priority, blocks, effects, recommendation, details, links }."]);
+	assert.deepEqual(requestWireProblems({ choices }, { kind: "question", options: "choice", choices, forge: GITHUB }), ["request is { summary, todo, priority, blocks, effects, recommendation, details, links }."]);
 	// Issue #1356: a question's summary rides its wire form, judged as the tool judged it; an approval's is its tool's own
 	// argument, so its wire form refuses one. A worker of an earlier release refused this key, which is why only a worker
 	// that writes PI_REQUEST_SUMMARY is ever sent it (the runner's request-fields test holds that gate).
@@ -269,4 +269,32 @@ test("an ask carries its request fields only with a forge to judge them by, and 
 	// An ask without a request reads exactly as before, with or without a forge.
 	const plain = { key: "scope", cue: "decision", options: "free-text", question: "Which scope?" };
 	assert.deepEqual(parseQuestionFile(questionFileText({ ask: plain })).ask, plain);
+});
+
+test("issue #1470: a To do's object: every broken bound at once, and only beside options todo", () => {
+	const ctx = { kind: "question", options: "todo", forge: GITHUB };
+	const todo = { steps: ["Buy 2 batteries"], neededBy: { date: "2026-12-20", why: "4 minutes on battery" }, outsideCost: { amount: "12.50", currency: "EUR", note: "a month, from batteries.example" }, report: { reference: "the order number", date: true, note: true }, for: "Ada", effects: { done: "It marks the UPS as renewed.", cannot: "It plans a way around it." } };
+	assert.deepEqual(requestFieldProblems({ todo }, ctx), []);
+	assert.deepEqual(requestFieldProblems({ todo: {} }, ctx), [], "every part is optional");
+	assert.deepEqual(requestFieldProblems({ todo: { steps: [...Array(8).fill("x"), "y"], neededBy: { date: "2026-02-30", why: "a\nb" }, outsideCost: { amount: "€ 12", currency: "euro", note: "n".repeat(61) }, report: { reference: "r".repeat(41), date: 3, note: "why" }, for: "x".repeat(61), effects: { done: "e".repeat(141), cannot: "" } }, priority: "now" }, ctx), [
+		"todo.steps holds at most 8.", "todo.neededBy.date is a day, written YYYY-MM-DD.", "todo.neededBy.why is one line, with no control characters.",
+		"todo.outsideCost.amount is digits with at most two decimals after a dot, such as 38 or 12.50.", "todo.outsideCost.currency is a currency's three letter code, such as EUR.", "todo.outsideCost.note is longer than 60 characters.",
+		"todo.report.reference is longer than 40 characters.", "todo.report.date is true, or what it is called.", "todo.report.note is true.", "todo.for is longer than 60 characters.",
+		"todo.effects.done is longer than 140 characters.", "todo.effects.cannot is empty.", "priority is one of blocking, high, normal, low.",
+	]);
+	for (const [bad, sentence] of [[{ steps: "x" }, "todo.steps is a list."], [{ steps: [""] }, "todo.steps[0] is empty."], [{ steps: ["x".repeat(201)] }, "todo.steps[0] is longer than 200 characters."], [{ neededBy: { date: "2026-12-20" } }, "todo.neededBy.why is missing."], [{ card: "4111" }, "todo is { steps, neededBy, outsideCost, report, for, effects }."], [{ outsideCost: { amount: 12, currency: "EUR" } }, "todo.outsideCost.amount is digits with at most two decimals after a dot, such as 38 or 12.50."], [{ report: ["note"] }, "todo.report is { reference, date, note }."], [{ report: { photo: true } }, "todo.report is { reference, date, note }."], [{ effects: { ordered: "x" } }, "todo.effects is { done, cannot }."], [{ outsideCost: { amount: "1", currency: "EUR", basis: "paid" } }, "todo.outsideCost.basis is estimate."]]) assert.deepEqual(requestFieldProblems({ todo: bad }, ctx), [sentence], JSON.stringify(bad));
+	for (const options of ["free-text", "approve-decline"]) assert.deepEqual(requestFieldProblems({ todo }, { ...ctx, options }), ["todo comes with options todo, and only with it."], options);
+	assert.deepEqual(requestFieldProblems({ todo }, { kind: "approval", forge: GITHUB }), ["todo comes with options todo, and only with it."]);
+	assert.deepEqual(requestFieldProblems({ choices: [{ key: "a", label: "A" }, { key: "b", label: "B" }], recommendation: { choice: "a", sure: "sure", why: "x" } }, ctx), ["choices comes with options choice, and only with it.", "recommendation.choice names no choice: a To do has none."]);
+	// Handed over, a cost says that it is an estimate; a wire form without the word, or with an empty part, is refused.
+	const wire = pickRequestFields({ todo: { ...todo, report: { reference: "the order number", date: false }, effects: {}, extra: 1 } }, { kind: "question" });
+	assert.deepEqual(wire, { todo: { steps: ["Buy 2 batteries"], neededBy: todo.neededBy, outsideCost: { amount: "12.50", currency: "EUR", note: "a month, from batteries.example", basis: "estimate" }, report: { reference: "the order number" }, for: "Ada" } }, "what it does not want back, and an empty part, are not sent");
+	assert.deepEqual(pickRequestFields({ todo }, { kind: "question" }).todo.effects, todo.effects);
+	assert.deepEqual(requestWireProblems(wire, ctx), []);
+	assert.equal(pickRequestFields({ todo: {} }, { kind: "question" }), null);
+	assert.deepEqual(requestWireProblems({ todo: { outsideCost: { amount: "1", currency: "EUR" } } }, ctx), ["todo.outsideCost.basis is estimate."]);
+	assert.deepEqual(requestWireProblems({ todo: { steps: [], report: {}, effects: {} } }, ctx), ["request.todo.steps is empty.", "request.todo.report is empty.", "request.todo.effects is empty."]);
+	assert.deepEqual(requestWireProblems({ todo: { report: { date: false } } }, ctx), ["todo.report.date is true, or what it is called."]);
+	assert.deepEqual(requestWireProblems({ todo: {} }, ctx), ["request.todo is empty."]);
+	assert.deepEqual(requestWireProblems({ todo }, { kind: "approval", forge: GITHUB }), ["request is { priority, blocks, choices, recommendation, details, links }."]);
 });
