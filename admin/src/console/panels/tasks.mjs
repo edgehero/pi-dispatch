@@ -141,9 +141,9 @@ export function ptagOf(project, s) {
 }
 
 /** The blank mark of a card nothing is asked of, the check of one that is ready, the triangle of one that needs a fix. */
-export const NO_MARK = html`<span class="mk" aria-hidden="true"></span>`;
-const READY_MARK = html`<span class="mk mk--ready" role="img" aria-label="Ready" title="Ready">${ui.icon("done", { size: "sm" })}</span>`;
-export const FIX_MARK = html`<span class="mk mk--fix" role="img" aria-label="Needs a fix" title="Needs a fix">${ui.icon("attention", { size: "sm" })}</span>`;
+export const NO_MARK = ui.mark();
+const READY_MARK = ui.mark("ready");
+export const FIX_MARK = ui.mark("fix");
 
 // ---- a task's pull request and checks ------------------------------------------------------------------------------------
 
@@ -572,11 +572,6 @@ function laneHtml(lane, board, view, items) {
   return html`<section class="ln${lane === "you" ? " ln--you" : ""}" id="lane-${lane}" aria-label="${w.name}, ${count(own)}${council === null ? "" : `, ${council}`}"><div class="ln__h tone-${w.tone}">${ui.icon(w.icon, { size: "sm" })}<h3>${w.name}</h3><span class="ln__n">${count(own)}</span></div><p class="ln__hint">${hint}</p>${cards.length === 0 ? null : html`<div class="ln__cards">${cards}</div>`}${moreHtml(lane, l, view)}${fold}${add}${lane === "you" ? besideNeeds(view, items, board) : null}</section>`;
 }
 
-/** A mark as the list draws it: the shape and words the Needs you card gives the same thing. */
-const listMark = (kind) => {
-  const [mark, words, inner] = { ask: ["ask", "Asks you", "?"], decide: ["decide", "Yours to decide", "!"] }[kind];
-  return html`<span class="mk mk--${mark}" role="img" aria-label="${words}" title="${words}">${inner}</span>`;
-};
 
 /** What each lane says of a task, for the list: the same words as its card, a request by its kind and its ask. */
 function listSay(card, view, items) {
@@ -588,14 +583,14 @@ function listSay(card, view, items) {
   if (need.said !== undefined) return { text: need.said, mark: NO_MARK, acts: null };
   const { item } = need;
   if (item.withCouncil === true) return { text: html`${TASK_WORDS.withCouncil}<small>${standsText(item.council, view.now)}</small>`, mark: NO_MARK, acts: null };
-  if (!cardAsks(card)) return { text: html`${item.lead}${item.detail === null ? null : html`<small>${item.detail}</small>`}`, mark: item.kind === "merge-left" ? listMark("decide") : FIX_MARK, acts: item.acts === null ? null : html`<div class="tk__acts">${item.acts}</div>` };
+  if (!cardAsks(card)) return { text: html`${item.lead}${item.detail === null ? null : html`<small>${item.detail}</small>`}`, mark: item.kind === "merge-left" ? ui.mark("decide", { you: operatorOf(view) }) : FIX_MARK, acts: item.acts === null ? null : html`<div class="tk__acts">${item.acts}</div>` };
   const approval = item.kind === "approval";
   const todo = isTodo(item.request?.question);
   const word = approval ? "Approval" : todo ? "To do" : "Question";
   const lead = operatorOf(view) && typeof item.lead === "string" && item.lead !== "" ? `“${item.lead}”` : null;
   // A row has no room for the choices: its button opens the task beside the list, where they stand under the question.
   const acts = canAct(view) ? html`<div class="tk__acts">${ui.btn({ href: openHref(view, card.item), kind: ["sm"], icon: approval ? "done" : "comment", label: approval ? "Decide" : todo ? "Open" : "Answer" })}</div>` : null;
-  return { text: html`${lead ?? `${word}: a person ${todo ? "does" : "decides"} this`}${lead === null ? null : html`<small>${word}${item.flagged === true ? `. ${NEED_FLAGGED}` : null}</small>`}`, mark: item.flagged === true ? itemMark(item) : listMark(approval ? "decide" : "ask"), acts };
+  return { text: html`${lead ?? `${word}: a person ${todo ? "does" : "decides"} this`}${lead === null ? null : html`<small>${word}${item.flagged === true ? `. ${NEED_FLAGGED}` : null}</small>`}`, mark: itemMark(item, { viewer: !operatorOf(view) }), acts };
 }
 
 /** The list: the board's cards as rows, lane by lane, the same cards in the same order. */

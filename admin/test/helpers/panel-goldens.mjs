@@ -32,6 +32,7 @@ import { TASKS_DRAW, drawTasks, followedSnapshot } from "./task-goldens.mjs";
 import { HEAD, SIG, memoryAsks, stopped } from "./follow-up-asks-fixture.mjs";
 import { FOLLOW_DRAW, FOLLOW_ENTRY, SHADOW_TOTALS, followEntry, followPage } from "./follow-up-goldens.mjs";
 import { NEEDS_DRAW, drawNeeds } from "./needs-goldens.mjs";
+import { TODO_DRAW } from "./todo-goldens.mjs";
 import { ASK, ASK_TEXT, TASK_DRAW, meanwhileSnapshot } from "./task-page-goldens.mjs";
 import { NEW_TASK_DRAW } from "./new-task-goldens.mjs";
 import { FOLDER_TASK_DRAW } from "./folder-task-goldens.mjs";
@@ -1498,6 +1499,7 @@ const DRAW = {
   "task-question-preview.operator": async () => openSlotAfter(String(await TASK_DRAW["task-question.operator"]()), "p-wt-ask", { inner: ANSWER_PREVIEWS.choice, here: ["form", "Send answer"] }),
   "task-approval-preview.operator": async () => openSlotAfter(String(await TASK_DRAW["task-approval.operator"]()), "p-wt-ask", { inner: ANSWER_PREVIEWS.approval, here: ["form", "Decide"] }),
   ...NEEDS_DRAW,
+  ...TODO_DRAW,
   ...FOLLOW_HOME,
   ...COUNCIL_SETTINGS_DRAW,
   // Issue #1242: the form's one preview, under the form that asked: a wider mandate, a day's cap that narrows, and what each does.

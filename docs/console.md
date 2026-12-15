@@ -913,7 +913,7 @@ opens the page it pointed at.
 | `/timeline` | The run timeline ([The run timeline](#the-run-timeline)), live: what ran and runs left of now and what is in line right of it, by project or machine, with its zoom, window, history and a run's preview. Spend today's "Timeline" link opens it. `?rows=`, `?zoom=`, `?project=` and `?anchor=` choose how it is drawn. |
 | `/system` | The System page, live: the machinery the overview drew until #1356, as it was, until this page is rebuilt (#1360): In line, how many jobs wait to start and why; Running, the jobs in each host's slots; the caps; waiting jobs by reason ([Waitlists](#waitlists)); and the hosts, with the kill switch. The sidebar's System heading opens it, and on a phone the System tab. |
 | `/setup` | The live first-run checklist, bounded person-only host setup when explicitly granted, and terminal alternatives ([First run](#first-run)). |
-| `/runs` | Every run this host and the fleet's run mirror know of, newest first, grouped by the day they ended (UTC), each run with how long ago it ended, with paging. Above them the filters (one search for a repository, a target or a job id, a chip per project, a list per field, and the filters you applied as chips you can remove) and the last 24 hours counted by outcome, each count a link to those runs, with the spend they settled and an **Only problems** switch ([Finding runs](#finding-runs)). The Outcome column says completed, refused, failed, awaiting input or cancelled on a badge with its icon; every outcome but completed and the two words that say why (awaiting input, cancelled) is followed by its reason as a short sentence ([Outcomes and reasons](#outcomes-and-reasons)), and a completed run that lacked its flow or an extension says so on its badge ([What a run loaded](#what-a-run-loaded)). On a phone each run is a block of its own, and the filters fold behind a Filters button. In a window narrower than 1696 pixels (where the page has less room than the RunsScreen card's 1440 without the sidebar), as on a phone, the table leaves out the flow, venue, model, tokens and job cap (the run's own page shows them), so it fits without scrolling sideways; a long job id (past 22 characters, so a forge delivery's id takes two lines), host, flow or model (past 20) breaks inside its own box rather than widen its column. |
+| `/runs` | Every run this host and the fleet's run mirror know of, newest first, grouped by the day they ended (UTC), each run with [its mark](#marks-and-the-help-button) and how long ago it ended, with paging. Above them the filters (one search for a repository, a target or a job id, a chip per project, a list per field, and the filters you applied as chips you can remove) and the last 24 hours counted by outcome, each count a link to those runs, with the spend they settled and an **Only problems** switch ([Finding runs](#finding-runs)). The Outcome column says completed, refused, failed, awaiting input or cancelled on a badge with its icon; every outcome but completed and the two words that say why (awaiting input, cancelled) is followed by its reason as a short sentence ([Outcomes and reasons](#outcomes-and-reasons)), and a completed run that lacked its flow or an extension says so on its badge ([What a run loaded](#what-a-run-loaded)). On a phone each run is a block of its own, and the filters fold behind a Filters button. In a window narrower than 1696 pixels (where the page has less room than the RunsScreen card's 1440 without the sidebar), as on a phone, the table leaves out the flow, venue, model, tokens and job cap (the run's own page shows them), so it fits without scrolling sideways; a long job id (past 22 characters, so a forge delivery's id takes two lines), host, flow or model (past 20) breaks inside its own box rather than widen its column. |
 | `/runs/sandboxes` | Operators only: kept workspaces and registered shells across hosts, terminal handoff and copy commands, confirmed preparation/pin/End requests. See [Opening a sandbox](#opening-a-sandbox). |
 | `/runs/zero-touch` | How often workload runs needed a person over 7, 30 or 90 days, by project and by cause ([Zero touch](#zero-touch)). |
 | `/run?id=<job id>` | One run in the Pulse main/side grid: a job id, with the run's short link beside it for an issue, pull request or merge request ([A run's short link](#a-runs-short-link)), status, project/target/host headline and state panels for live, ended, refused, parked or recovering runs. Progress and the transcript update on one connection, attaching without reload. A **Loaded** card says what the run had ([What a run loaded](#what-a-run-loaded)), and an **Artifacts** card lists the files a forge job kept ([A run's artifacts](#a-runs-artifacts)). Chat, Inbox, Sandbox, Secrets, cost/model usage, resources, sessions and chain appear where relevant. Operators get eligible Cancel, answer, re-run and terminal actions through previews; viewers see status, numbers, the Loaded card's names, versions, image and tool names and the files a run kept, with a banner explaining what is hidden. |
@@ -2405,6 +2405,26 @@ says so on its own line and is confirmed as a danger. A change to one of this co
 restarted: where a service manager runs it, it restarts itself once the change is written, and the restart banner has
 Restart the console; where none does, the banner says to restart it on its host, with the command folded below.
 
+### Marks and the help button
+
+A row of a list, and the head of a card whose state is known, starts with one fixed place that holds at most one mark. Its
+shape says the state; hover it, or let a screen reader read it, for the word:
+
+| Mark | Says |
+|---|---|
+| **?** on a round ground | Asks you: pi or an always-on automation asked a question |
+| **!** on a round ground | Yours to decide: an approval, or a merge left to you |
+| A box on a round ground | Yours to do: a To do, which only a person can do and outside pi-dispatch. One held until a day has no mark before it |
+| A triangle | Needs a fix: it failed, or it could not start |
+| A check | Ready: it completed and nothing is left for a person |
+| Nothing | Nothing there is yours: it runs, it is in line, or what it waits for is not known |
+
+What waits for a person is marked as [Needs you](#needs-you) counts it, so a run whose question was answered since has no
+mark. A task that waits without a question, for its failed checks or the merge it left, is marked on its last run, which then is
+not ready. Where what waits could not be read, every slot is empty, and no run is ready while such a task names no last run. A viewer sees the same marks, in words that name a person ("Asks a person").
+The other lists get theirs as their pages move to the one layout.
+
+
 ### Money and times
 
 Money in lists and on Home is shown in one form, to the cent with thousands commas
@@ -2421,7 +2441,7 @@ Some times are written whole, because you compare them or act on them:
 
 | Where | How it reads |
 |---|---|
-| A time to come: a schedule's next run, a deadline, "Held until" | the date, the time and the offset, `2026-10-08 17:39 UTC+2` |
+| A time to come: a schedule's next run, a deadline, "Held until" | the date, the time and the offset, `2026-10-08 17:39 UTC+2`; in a request's facts, whose column is narrow, `8 Nov 15:29` |
 | A log: the audit log, an always-on automation's log, what changed on a roadmap, a live transcript | the same; a transcript's entry has its seconds on hover |
 | A window's two ends, a budget split's dates | the same |
 | In a sentence, after "at" or "since", in a task's story, and a run's Queued, Started and Ended | the time, `17:39`; the day with it on another day, `6 Oct 15:01` |

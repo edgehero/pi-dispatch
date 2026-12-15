@@ -13,6 +13,7 @@ import { fixButton, loadedFoot, loadedList, stateLine, wordsHtml } from "./loade
 import { actForm, area, editor, field } from "./config-ui.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { automationName } from "@edgehero/pi-dispatch/automation-name";
+import { pageMarks, runMark, slotOf } from "./overview.mjs";
 
 const DAY = 86_400_000;
 const data = (v) => v?.data?.projectView ?? null;
@@ -187,14 +188,16 @@ export function projectSizing(v) {
 export function projectRecent(v) {
   if (!ready(v)) return null;
   const p = data(v);
+  const marks = pageMarks(v);
   const rows = p.recent.map((r) => [
+    slotOf(v, runMark(r, marks)),
     { html: runLink(r.jobId, { pulse: true }), id: true },
     { html: r.target ?? "unknown", wide: true, tgt: true },
     runBadge(r),
     { html: timeHtml(r.at), when: true },
     { html: html`${r.costFloor && r.micros !== null ? "at least " : null}${money(r.micros)}`, num: true },
   ]);
-  return card("Recent runs", html`${ui.tbl({ label: "Recent runs of this project", stack: true, heads: [{ label: "Run", l: "" }, { label: "Target", l: "" }, { label: "Outcome", l: "" }, "Ended", { label: "Cost", num: true }], rows, empty: p.historyIncomplete ? PROJECT_RUNS_UNREAD : "No retained run recorded this project." })}<p class="tbl-foot"><a class="link" href="${linkRuns(p.id)}">${p.historyIncomplete ? "At least" : "All"} ${p.totalRuns} in Runs, filtered to ${p.id}</a></p>${note("The last five runs recorded with this project, within the retained view (30 days or this month, whichever reaches further).")}`);
+  return card("Recent runs", html`${ui.tbl({ label: "Recent runs of this project", stack: true, heads: [ui.MARK_HEAD, { label: "Run", l: "" }, { label: "Target", l: "" }, { label: "Outcome", l: "" }, "Ended", { label: "Cost", num: true }], rows, empty: p.historyIncomplete ? PROJECT_RUNS_UNREAD : "No retained run recorded this project." })}<p class="tbl-foot"><a class="link" href="${linkRuns(p.id)}">${p.historyIncomplete ? "At least" : "All"} ${p.totalRuns} in Runs, filtered to ${p.id}</a></p>${note("The last five runs recorded with this project, within the retained view (30 days or this month, whichever reaches further).")}`);
 }
 
 /** The card's words for the one default that is built: the others join it with the issues that build them. */

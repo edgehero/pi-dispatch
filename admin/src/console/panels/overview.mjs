@@ -59,7 +59,7 @@ import { askedAgainAt, waitingSinceOf, workItemOfRun } from "../../work-view.mjs
 import { forgeLinkOf, OPEN_QUESTIONS_MAX, OPEN_RESIDENT_QUESTIONS_MAX } from "../../read-model.mjs";
 import { residentsNeedingAPerson } from "../../residents-view.mjs";
 import { OVERVIEW_RESIDENTS_UNASKED_TEXT, OVERVIEW_RESIDENTS_UNKNOWN_TEXT, overviewResidentsView } from "./residents.mjs";
-import { docsHref, queueErrorsOf } from "../../words.mjs";
+import { docsHref, outcomeKey, queueErrorsOf, recordReason } from "../../words.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { TIMELINE_DEFAULTS, TIMELINE_ROWS, TIMELINE_WAIT_WORDS, TIMELINE_ZOOMS, timelineHtml, timelineLegend, timelineModel } from "../timeline.mjs";
@@ -71,7 +71,7 @@ import { meanwhileText } from "../../follow-up-words.mjs";
 import { raisedNeedItem } from "./tasks.mjs";
 import { isTodo, todoHeld } from "@edgehero/pi-dispatch/question-todo";
 import { todoStandsText, todoStepsText } from "../todo-part.mjs";
-import { NEED_CHECK_UNREAD, NEED_KINDS, NEED_WHY, NEEDS_YOU_HOME_MAX, approvalEndForm, endWords, endsOf, heldImagesText, heldUnnamedOf, needItemHtml, needsYouOrder, requestDetailsOf, requestPriority } from "../needs-you.mjs";
+import { NEED_CHECK_UNREAD, NEED_KINDS, NEED_WHY, NEEDS_YOU_HOME_MAX, approvalEndForm, endWords, endsOf, heldImagesText, heldUnnamedOf, needsYouOrder, requestDetailsOf, requestPriority, markOfItem } from "../needs-you.mjs";
 
 // ---- the sentences -----------------------------------------------------------------------------------------------------
 
@@ -607,6 +607,68 @@ export function needsCountOf(need) {
   if (need === null || !need.questionsKnown) return null;
   return { count: need.questions.length + need.questionsMore + need.roadmaps.length + need.merges + need.fix, atLeast: need.unread.length > 0 };
 }
+
+/**
+ * Which runs a person has to act on, by run id, as the status slot marks each where a list draws it (issue #1325): `ask` a question,
+ * `decide` an approval or a merge left, `todo` what only a person can do, `fix` a failed job the queue keeps. By the one rule the number
+ * stands on (`needsOf`), so a run that was answered, that its council has, or whose work a later run has since done is in no list as one
+ * to act on. A task of Needs you that nobody asked about (`raisedCardsOf`: a merge left, failed checks) is marked on its last run, the row a person looks for it by.
+ */
+function runMarksOf(need) {
+  const marks = {};
+  for (const card of need.raised) if (typeof card?.last?.runId === "string") marks[card.last.runId] = markOfItem({ kind: raisedKindOf(card) });
+  for (const r of need.failedRows) if (typeof r?.jobId === "string") marks[r.jobId] = "fix";
+  for (const p of need.questions) if (typeof p.jobId === "string") marks[p.jobId] = markOfItem({ kind: p.reason === "awaiting-approval" ? "approval" : "question", request: p, flagged: p.council?.outcomes?.includes("flagged") === true });
+  return marks;
+}
+
+/** Each project's status mark, by project id: of the most urgent thing that waits for a person in it, in Needs you's own order. */
+function projectMarksOf(need, s, now) {
+  const marks = {};
+  const view = { role: "viewer", now, data: { snapshot: s } };
+  for (const it of needsItemsOf(need, view, projectsByJob(s))) if (typeof it.project === "string" && !Object.hasOwn(marks, it.project)) marks[it.project] = markOfItem(it);
+  return marks;
+}
+
+/**
+ * What a list may mark its rows with (issue #1325), from a snapshot that holds what Needs you stands on: `{ runs, projects, ready }`,
+ * two maps of id to mark, and whether a completed run in neither is ready: only where the lanes were read whole, since what a person
+ * has left to do on a task is read there, and only while every task raised there names its last run. One kept by an older worker names
+ * none, so which completed run it waits on is not known and any of them could be it. Null where the questions were not read: a slot is then empty, never a guess from a run's
+ * own outcome, which an answer does not change.
+ */
+export function marksOf(s, now) {
+  const need = s === null || s === undefined ? null : needsOf(s, { now });
+  if (need === null || !need.questionsKnown) return null;
+  return { runs: runMarksOf(need), projects: projectMarksOf(need, s, now), ready: Array.isArray(s.work?.cards?.you) && !need.unread.includes("lanes") && need.raised.every((card) => typeof card?.last?.runId === "string") };
+}
+
+/**
+ * The marks of this page's rows, or null where nothing read whole stands behind any: the page's own snapshot where it holds the lanes'
+ * cards, else what the fleet reader keeps beside the sidebar's number (`countNeeds`). REJECTED: the page's own snapshot where it reads
+ * less. It knew a question and no failed check, so a project's slot stood empty in the list whose own page said Needs a fix, and a run
+ * whose merge waits for a person read Ready.
+ */
+export function pageMarks(view) {
+  const s = view?.data?.snapshot ?? null;
+  if (Array.isArray(s?.work?.cards?.you)) return marksOf(s, view.now);
+  const kept = view?.data?.parkedCount;
+  return kept !== null && typeof kept === "object" && kept.runs !== null && typeof kept.runs === "object" ? { runs: kept.runs, projects: kept.projects ?? {}, ready: kept.ready === true } : null;
+}
+
+/**
+ * A run's status mark in a list: what waits for a person is Needs you's to say (`pageMarks`), and a run that completed with nothing
+ * left for one is ready. Any other says nothing: a question since answered, a refusal nobody has to act on, running, or not known.
+ */
+export function runMark(r, marks) {
+  if (marks === null) return null;
+  const id = r?.jobId;
+  if (typeof id === "string" && Object.hasOwn(marks.runs, id)) return marks.runs[id];
+  return marks.ready && outcomeKey(r?.outcome, recordReason(r)) === "completed" ? "ready" : null;
+}
+
+/** A row's mark as its slot, in the words of who reads the page. */
+export const slotOf = (view, kind) => ui.mark(kind, { you: view?.role === "operator" });
 
 /**
  * The headline (`#p-headline`): on a first run the checklist's lead; else, by `needsOf`'s one rule, "All clear. 4 jobs

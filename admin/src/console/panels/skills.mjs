@@ -74,7 +74,7 @@ const MAY_HOLD_MORE = Object.freeze({
 /** The card's own frame (`wf-card`), as Home draws it. */
 const card = ({ title, sub = null, body }) => html`<div class="wf-card"><div class="wf-card__h"><h2>${title}</h2>${sub === null ? null : html`<span class="wf-card__sub">${sub}</span>`}</div>${body}</div>`;
 const line = (text) => html`<p class="wf-sys__l">${text}</p>`;
-const FIX_MARK = html`<span class="mk mk--fix" role="img" aria-label="Needs a fix" title="Needs a fix">${ui.icon("attention", { size: "sm" })}</span>`;
+const FIX_MARK = ui.mark("fix");
 const list = (words) => (words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`);
 
 const viewOf = (view) => view?.data?.projectSkills ?? null;
@@ -229,7 +229,7 @@ export function skillsList(view) {
   const read = v.places.filter((p) => p.state === "read");
   const oldest = Math.min(...read.map((p) => Date.parse(p.at ?? "")).filter(Number.isFinite));
   const sub = read.length === 0 ? null : html`${read.slice(0, 2).map(tipText).join(", ")}${read.length > 2 ? ` and ${read.length - 2} more` : ""}${Number.isFinite(oldest) ? html` · read ${timeHtml(oldest, view.now)}` : ""}`;
-  const rows = v.rows.map((row) => html`<tr${row === chosen ? html` class="sk-sel" aria-current="true"` : null}><td>${needsFix(row.skill) ? FIX_MARK : html`<span class="mk" aria-hidden="true"></span>`}</td><td><a class="sk-name" href="${rowHref(view, row, v.rows)}"><b class="wf-mono">${row.skill.name}</b></a></td><td>${stepsCell(row.skill)}</td><td>${row.calls.join(", ")}</td><td>${row.skill.state === "taken" ? "" : startersText(view, row)}</td><td>${placeText(row)}${row.behind.length > 0 ? `, after ${list(row.behind)}'s own` : ""}</td></tr>`);
+  const rows = v.rows.map((row) => html`<tr${row === chosen ? html` class="sk-sel" aria-current="true"` : null}><td>${needsFix(row.skill) ? FIX_MARK : ui.mark()}</td><td><a class="sk-name" href="${rowHref(view, row, v.rows)}"><b class="wf-mono">${row.skill.name}</b></a></td><td>${stepsCell(row.skill)}</td><td>${row.calls.join(", ")}</td><td>${row.skill.state === "taken" ? "" : startersText(view, row)}</td><td>${placeText(row)}${row.behind.length > 0 ? `, after ${list(row.behind)}'s own` : ""}</td></tr>`);
   const heads = ["", "Skill", "Steps", "Calls", "Started by", "Where it lives"];
   const table = rows.length === 0 ? (v.whole ? line(SKILLS_WORDS.none) : null) : html`<div class="wt-wrap"><table class="wt"><thead><tr>${heads.map((h) => html`<th scope="col">${h}</th>`)}</tr></thead><tbody>${rows}</tbody></table></div>`;
   const said = notes(view, v).map(noteLine);

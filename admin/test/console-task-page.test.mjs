@@ -471,10 +471,10 @@ test("when a request ends is its own record's: an approval's deadline, that it h
   const until = async (item, over, opts = {}) => /<dt>Open until<\/dt><dd>(.*?)<\/dd>/.exec(section(await drawTask(item, { ...opts, fleet: (s) => taskFleet(s, { texts: { ...TEXTS, ...over } }) }), "p-wt-ask"))?.[1].replace(/<[^>]*>/g, "") ?? null;
   const id = GATE.approval.requestId;
   const at = Date.UTC(2026, 9, 11, 9, 30);
-  assert.equal(await until(WEB415, { [id]: { ...TEXTS[id], expiresAt: at } }), "2026-10-11 09:30 UTC; then it counts as declined");
+  assert.equal(await until(WEB415, { [id]: { ...TEXTS[id], expiresAt: at } }), "11 Oct 09:30 UTC; then it counts as declined");
   assert.equal(await until(WEB415, { [id]: { ...TEXTS[id], expiresAt: null } }), "a person decides: it has no deadline");
   assert.equal(await until(WEB415, { [id]: { ...TEXTS[id], expiresAt: undefined } }), null, "not read is not none");
-  assert.match(await until(API131, {}, only(ASK, { question: { ...ASK.question, expiresAt: at } })), /^2026-10-11 09:30 UTC, 30 days after it was last asked/);
+  assert.match(await until(API131, {}, only(ASK, { question: { ...ASK.question, expiresAt: at } })), /^11 Oct 09:30 UTC, 30 days after it was last asked/);
   assert.equal(await until(API131, {}, only(ASK, { question: { ...ASK.question, expiresAt: undefined } })), null);
 });
 

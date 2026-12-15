@@ -255,7 +255,7 @@ function elsewhereHtml(p, refusal, view) {
   // re-run, which is what is left.
   const button = kind === "trigger" || kind === "terms" ? (RUN_ID_RE.test(p.jobId) ? ui.btn({ href: hrefTo(view, "run", { id: p.jobId }), kind: ["sm"], icon: "chev-r", label: "Open its run" }) : null) : forgeButton(p, view, "Answer", ["sm", "primary"]);
   const facts = [["Read it", html`on ${shortItem(p.target)}`], ...(resumed === null ? [] : [["Resumed", resumed]])];
-  return html`<h3 class="wf-h4">${p.reason === "awaiting-approval" ? REQUEST_WORDS.elsewhereApproval : REQUEST_WORDS.elsewhere}</h3><p class="wf-say"><span class="mk mk--fix" role="img" aria-label="Needs a fix" title="Needs a fix">${ui.icon("attention", { size: "sm" })}</span> <span>${capitalised(said)}${/[.!?]$/.test(said) ? "" : "."}</span></p>${button === null ? null : html`<div class="tk__acts">${button}</div>`}<dl class="wf-props">${facts.map(([k, v]) => html`<div><dt>${k}</dt><dd>${v}</dd></div>`)}</dl>${transcriptTailHtml(p, view)}${foldHtml("Other reasons it says this", html`<ul class="ny__list">${others.map(([, title, text]) => html`<li><b>${title}</b> ${text}</li>`)}</ul>`, { sub: String(others.length) })}`;
+  return html`<h3 class="wf-h4">${p.reason === "awaiting-approval" ? REQUEST_WORDS.elsewhereApproval : REQUEST_WORDS.elsewhere}</h3><p class="wf-say">${ui.mark("fix")} <span>${capitalised(said)}${/[.!?]$/.test(said) ? "" : "."}</span></p>${button === null ? null : html`<div class="tk__acts">${button}</div>`}<dl class="wf-props">${facts.map(([k, v]) => html`<div><dt>${k}</dt><dd>${v}</dd></div>`)}</dl>${transcriptTailHtml(p, view)}${foldHtml("Other reasons it says this", html`<ul class="ny__list">${others.map(([, title, text]) => html`<li><b>${title}</b> ${text}</li>`)}</ul>`, { sub: String(others.length) })}`;
 }
 
 const TAIL_ICONS = Object.freeze({ assistant: "comment", "tool-call": "terminal" });
@@ -335,7 +335,7 @@ export function answeredHtml(p, view) {
     return ui.banner({ status: "ok", sm: true, title, body: html`${by}${where}${row} ${REQUEST_WORDS.noUndo}` });
   }
   const sent = sentDraftOf(p.jobId, view);
-  return html`<article class="stt"><span class="mk" aria-hidden="true"></span><div><b>${sent === null ? "Being answered" : `Answered by ${sent.by}, from a draft`}</b><p>${sent === null ? null : html`${clockHtml(sent.at, view.now)}. `}${active === null ? "The run queued or running" : "The run working"} on ${item} takes the answer: ${runLinkOf(view, id)}.</p></div></article>`;
+  return html`<article class="stt">${ui.mark()}<div><b>${sent === null ? "Being answered" : `Answered by ${sent.by}, from a draft`}</b><p>${sent === null ? null : html`${clockHtml(sent.at, view.now)}. `}${active === null ? "The run queued or running" : "The run working"} on ${item} takes the answer: ${runLinkOf(view, id)}.</p></div></article>`;
 }
 
 /** What a job that is back in line waits for, in the words every page gives a wait, and until when where that is known. */
@@ -403,8 +403,8 @@ function checkedOf(p, view, facts) {
   const behind = Array.isArray(facts.behind) ? facts.behind : null;
   const until = p.reason === "awaiting-approval" ? own(view.data?.requestTexts?.texts, p.approval?.requestId)?.expiresAt : p.question?.expiresAt;
   const open = p.reason === "awaiting-approval"
-    ? (Number.isSafeInteger(until) ? [["Open until", html`${exactTimeHtml(until)}; then it counts as declined`]] : until === null ? [["Open until", "a person decides: it has no deadline"]] : [])
-    : Number.isSafeInteger(until) ? [["Open until", html`${exactTimeHtml(until)}${expiryFromText(p.question)}; then it expires, and the flow may ask again`]] : [];
+    ? (Number.isSafeInteger(until) ? [["Open until", html`${clockHtml(until, view.now)}; then it counts as declined`]] : until === null ? [["Open until", "a person decides: it has no deadline"]] : [])
+    : Number.isSafeInteger(until) ? [["Open until", html`${clockHtml(until, view.now)}${expiryFromText(p.question)}; then it expires, and the flow may ask again`]] : [];
   const holds = limits?.ok !== true ? [] : p.reason === "awaiting-approval"
     ? [["Approving holds", slot(limits.raiseMicros ?? limits.limitMicros, true)], ["Declining holds", html`${slot(limits.limitMicros, true)}${Number.isSafeInteger(limits.limitMicros) ? ", its usual limit" : null}`]]
     : [["Answering holds", html`${slot(limits.limitMicros, false)}${Number.isSafeInteger(limits.limitMicros) ? ", its limit" : null}`]];

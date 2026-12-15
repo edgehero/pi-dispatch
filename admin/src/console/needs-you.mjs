@@ -32,7 +32,7 @@
 import { ARTIFACT_IMAGE_TYPES, artifactSizeText } from "@edgehero/pi-dispatch/artifacts-record";
 import { artifactFileHref } from "../artifact-links.mjs";
 import { councilHas } from "../council-view.mjs";
-import { todoHeld, todoPriority } from "@edgehero/pi-dispatch/question-todo";
+import { isTodo, todoHeld, todoPriority } from "@edgehero/pi-dispatch/question-todo";
 import { waitingSinceOf } from "../work-view.mjs";
 import { html } from "./html.mjs";
 import * as ui from "./kit.mjs";
@@ -178,9 +178,6 @@ export const NEED_IMAGE_GONE = Object.freeze({
 /** Under a request's links (the WorkTask card): where they open, and why the host stands beside each. */
 export const NEED_LINKS_NOTE = "Each opens in a new tab. The console never fetches a link, and always shows its host, so a label cannot hide where it goes.";
 
-/** The marks' words, as their `aria-label` and `title` say them. */
-const MARK_WORDS = Object.freeze({ ask: "Asks you", decide: "Yours to decide", fix: "Needs a fix" });
-
 /** How urgent parked row `p` is at `now`: as its run called it, but a To do's nears High with the day it is needed by (issue #1470). */
 export const requestPriority = (p, now) => todoPriority(p?.question, p?.request?.priority ?? null, now);
 
@@ -267,17 +264,20 @@ export function heldImagesText(request) {
 export const heldUnnamedOf = (request) => (Number.isSafeInteger(request?.held?.images?.secret) ? request.held.images.secret : 0);
 
 /** An item's mark: its shape says the kind, its colour repeats it (the WorkShell card's marks). */
-export function markHtml(kind) {
-  const mark = NEED_KINDS[kind]?.mark ?? "fix";
-  const words = MARK_WORDS[mark];
-  const inner = mark === "ask" ? "?" : mark === "decide" ? "!" : ui.icon("attention", { size: "sm" });
-  return html`<span class="mk mk--${mark}" role="img" aria-label="${words}" title="${words}">${inner}</span>`;
+export function markHtml(kind, { viewer = false } = {}) {
+  return ui.mark(NEED_KINDS[kind]?.mark ?? "fix", { you: !viewer });
 }
 
 /** What a request a member of its council flagged is marked with (#1240): an operator's row, card and task say it, and anyone else's row says the same in its sentence. */
 export const NEED_FLAGGED = "Flagged by the council";
-/** An item's mark, or the triangle of a flagged request, whose words stand beside it wherever it is drawn. */
-export const itemMark = (item) => (item.flagged === true ? html`<span class="mk mk--fix" aria-hidden="true">${ui.icon("attention", { size: "sm" })}</span>` : markHtml(item.kind));
+/**
+ * An item's mark, as a word of `kit.mjs` `MARKS` or null for an empty slot: the one rule, which a row of another list that stands for the
+ * item follows too (`pageMarks`, panels/overview.mjs). A request a council flagged is a fault first. A To do (issue #1470) is a question's
+ * record and no question: nothing here answers it, a person does it outside. One held until a day asks nobody before it.
+ */
+export const markOfItem = (item) => (item.flagged === true ? "fix" : item.onHold === true ? null : isTodo(item.request?.question) ? "todo" : NEED_KINDS[item.kind]?.mark ?? "fix");
+/** That mark drawn, or the triangle of a flagged request, whose words stand beside it wherever it is drawn. */
+export const itemMark = (item, { viewer = false } = {}) => (item.flagged === true ? ui.mark("fix", { beside: true }) : ui.mark(markOfItem(item), { you: !viewer }));
 
 /** Priority as a glyph and a word on a neutral ground; only Blocking and High show. */
 function prioHtml(prio) {
@@ -298,7 +298,7 @@ function refOf(item) {
 
 /** The item's top line: mark, project, reference, kind (not in a narrow card), priority, waited. */
 function topHtml(item, now, { kind = true, viewer = false } = {}) {
-  return html`<div class="ny__top">${item.answered === true ? null : itemMark(item)}${item.project ? html`<span class="wf-ptag${Number.isSafeInteger(item.slot) ? ` wf-ptag--${item.slot}` : ""}">${item.project}</span>` : null}${refOf(item)}${kind ? html`<span class="ny__kind">${itemWordOf(item, viewer)}</span>` : null}${item.flagged === true && !viewer && item.answered !== true ? html`<span class="ny__prio">${ui.icon("attention", { size: "sm" })}${NEED_FLAGGED}</span>` : null}${prioHtml(item.prio)}${Number.isFinite(item.at) ? timeHtml(item.at, now, { since: item.since ?? NEED_KINDS[item.kind]?.since ?? "Since", cls: "ny__when" }) : null}</div>`;
+  return html`<div class="ny__top">${item.answered === true ? null : itemMark(item, { viewer })}${item.project ? html`<span class="wf-ptag${Number.isSafeInteger(item.slot) ? ` wf-ptag--${item.slot}` : ""}">${item.project}</span>` : null}${refOf(item)}${kind ? html`<span class="ny__kind">${itemWordOf(item, viewer)}</span>` : null}${item.flagged === true && !viewer && item.answered !== true ? html`<span class="ny__prio">${ui.icon("attention", { size: "sm" })}${NEED_FLAGGED}</span>` : null}${prioHtml(item.prio)}${Number.isFinite(item.at) ? timeHtml(item.at, now, { since: item.since ?? NEED_KINDS[item.kind]?.since ?? "Since", cls: "ny__when" }) : null}</div>`;
 }
 
 /**
@@ -473,7 +473,7 @@ export function needItemHtml(item, { size = "row", now = null, viewer = false, s
     const cardActs = answer || answerLink || item.acts ? html`<div class="ny__acts">${answer ?? answerLink ?? item.acts}${said}</div>` : null;
     const meta = item.meta ? html`<p class="tk__meta">${item.meta}</p>` : null;
     // `data-slot-here`: the card a choice's preview is for, marked while that stands above the lanes (`script.mjs` `openSlot`).
-    return html`<article class="${cardCls}" data-slot-here>${topHtml(item, now, { kind: false })}${title}${leadHtml(item)}${detail}${beside}${advice}${suggest}${blocks}${more}${ro}${cardActs}${meta}</article>`;
+    return html`<article class="${cardCls}" data-slot-here>${topHtml(item, now, { kind: false, viewer })}${title}${leadHtml(item)}${detail}${beside}${advice}${suggest}${blocks}${more}${ro}${cardActs}${meta}</article>`;
   }
   if (size === "full") {
     const parts = moreParts(item.more, item.checked, item.folds ?? null);

@@ -28,7 +28,7 @@ import { hrefOf } from "../addresses.mjs";
 import { workItemOfRun } from "../../work-view.mjs";
 import { forgeLinkOf } from "../../read-model.mjs";
 import { FORGE_LABELS, docsHref, shortRef } from "../../words.mjs";
-import { RUN_ID_RE, canAct, count, moneyHtml, plural, snapshotMissingText, waitingFloor, clockHtml, exactTimeHtml, timeHtml, waitHtml } from "./common.mjs";
+import { RUN_ID_RE, canAct, count, moneyHtml, plural, snapshotMissingText, waitingFloor, clockHtml, timeHtml, waitHtml } from "./common.mjs";
 import { usd2 } from "../../panel.mjs";
 import { answererNotes, draftHref, draftLine } from "./answerer.mjs";
 import { fileTrouble } from "./config.mjs";
@@ -261,7 +261,7 @@ function rowHtml(it, view, solid, shared) {
   const says = said.says;
   const notes = [...said.notes, forgeNote(it, view, shared)];
   const acts = actsOf(it, view, solid);
-  return html`<tr data-slot-here><td>${itemMark(it)}</td><td><span class="wt__t">${refOf(it, view)}${says === null ? null : html` ${says}`}${notes.filter((n) => n !== null && n !== undefined).map((n) => html`<small>${n}</small>`)}</span></td><td>${prioOf(it)}</td><td><span class="wt__r">${blocksOf(it, view)}</span></td><td>${waitedHtml(it, view.now)}</td><td>${acts === null ? null : html`<div class="tk__acts">${acts}</div>`}</td></tr>`;
+  return html`<tr data-slot-here><td>${itemMark(it, { viewer: !operatorOf(view) })}</td><td><span class="wt__t">${refOf(it, view)}${says === null ? null : html` ${says}`}${notes.filter((n) => n !== null && n !== undefined).map((n) => html`<small>${n}</small>`)}</span></td><td>${prioOf(it)}</td><td><span class="wt__r">${blocksOf(it, view)}</span></td><td>${waitedHtml(it, view.now)}</td><td>${acts === null ? null : html`<div class="tk__acts">${acts}</div>`}</td></tr>`;
 }
 
 // ---- the panels ---------------------------------------------------------------------------------------------------------------
@@ -269,8 +269,8 @@ function rowHtml(it, view, solid, shared) {
 const cardHtml = (title, sub, body) => html`<div class="wf-card"><div class="wf-card__h"><h2>${title}</h2>${sub === null ? null : html`<span class="wf-card__sub">${sub}</span>`}</div>${body}</div>`;
 const note = (body) => html`<p class="wf-sys__l">${body}</p>`;
 const tile = (mark, title, text) => html`<article class="stt">${mark}<div><b>${title}</b><p>${text}</p></div></article>`;
-const NO_MARK = html`<span class="mk" aria-hidden="true"></span>`;
-const READY_MARK = html`<span class="mk mk--ready" role="img" aria-label="Ready" title="Ready">${ui.icon("done", { size: "sm" })}</span>`;
+const NO_MARK = ui.mark();
+const READY_MARK = ui.mark("ready");
 
 /** The questions a run is answering now: off the list, since nobody waits for a person, and named with the run that has them. */
 function answeringNote(view) {
@@ -437,7 +437,7 @@ function behindHtml(view, it, ref) {
  */
 function expiresText(view, it, ref) {
   const at = it.request.question?.expiresAt;
-  if (it.kind === "question") return Number.isFinite(at) ? html`${exactTimeHtml(at)}${expiryFromText(it.request.question, "it was asked")}, or when ${ref} closes` : null;
+  if (it.kind === "question") return Number.isFinite(at) ? html`${clockHtml(at, view.now)}${expiryFromText(it.request.question, "it was asked")}, or when ${ref} closes` : null;
   const ends = view.data?.approvalEnds?.ends;
   const id = it.request.approval?.requestId;
   if (checkOf(it, view)?.lost === true) return "never by itself: the job that could end it is gone";
@@ -493,12 +493,13 @@ export function needsHow(view) {
 }
 
 /**
- * `p-wrq-states`, the card's fifteen, in its order and words: `[mark's kind or null, title, text, to a viewer]`, the last where
+ * `p-wrq-states`, the card's sixteen, in its order and words: `[mark's kind or null, title, text, to a viewer]`, the last where
  * the card's words speak to the person who decides.
  */
 export const NEED_STATES = Object.freeze([
   ["ask", "Awaiting a decision", "Its choices, the agent's recommendation, and your own answer.", "Its choices, the agent's recommendation, and a person's own answer."],
   ["decide", "Awaiting approval", "A raise inside the automation's declared cap, or an approval gate."],
+  ["todo", "A To do", "Only a person can do it, outside pi-dispatch. One held until a day waits in line."],
   [null, "With the council", "Votes so far and Decide now."],
   ["ready", "Settled by the council", "Its choice and the vote. In shadow the choice stays yours; a council that decides by itself waits for #1241.", "Its choice and the vote. In shadow the choice stays a person's; a council that decides by itself waits for #1241."],
   [null, "Advised", "The council's vote marks the recommended choice; you decide.", "The council's vote marks the recommended choice; a person decides."],
@@ -515,6 +516,7 @@ export const NEED_STATES = Object.freeze([
 ]);
 
 export function needsStates(view) {
-  const mark = { ask: markHtml("question"), decide: markHtml("approval"), fix: markHtml("failed"), ready: READY_MARK };
+  const viewer = !operatorOf(view);
+  const mark = { ask: markHtml("question", { viewer }), decide: markHtml("approval", { viewer }), todo: ui.mark("todo", { you: !viewer }), fix: markHtml("failed"), ready: READY_MARK };
   return cardHtml(NEEDS_WORDS_OF_PAGE.states, null, html`<div class="stts">${NEED_STATES.map(([kind, title, text, toViewer = text]) => tile(kind === null ? NO_MARK : mark[kind], title, operatorOf(view) ? text : toViewer))}</div>`);
 }

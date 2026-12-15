@@ -108,7 +108,7 @@ function wfCard({ title, sub = null, end = null, body, cls = "", label = null })
 
 /** One state tile: a word and a sentence, no button (a part whose source is not built yet, or All clear). */
 function stateTile(title, text, mark = null) {
-  return html`<article class="stt">${mark ?? html`<span class="mk" aria-hidden="true"></span>`}<div><b>${title}</b><p>${text}</p></div></article>`;
+  return html`<article class="stt">${mark ?? ui.mark()}<div><b>${title}</b><p>${text}</p></div></article>`;
 }
 
 /** A panel that draws from the snapshot: where it was not read, its frame says so (never a 0). */
@@ -242,7 +242,7 @@ export const homeYou = homePanel(HOME_WORDS.youTitle, (s, view) => {
   const end = html`<a class="link" href="${hrefTo(view, "parked") ?? "/parked"}">${HOME_WORDS.allTasks}</a>`;
   // All clear by Needs you's one rule (`need.clear`, the headline's too): every read made, nothing to answer or fix, and
   // the last 24 hours read whole with no failure or refusal. Nothing to show but a day that is not clear says 0 and why.
-  if (need.clear) return wfCard({ title: HOME_WORDS.youTitle, sub: HOME_WORDS.clearSub, end, body: html`${stateTile(HOME_WORDS.clearTitle, HOME_WORDS.clearText, html`<span class="mk mk--ready" role="img" aria-label="Ready" title="Ready">${ui.icon("done")}</span>`)}${needsNotes(s, view, need, items, NEEDS_YOU_HOME_MAX)}` });
+  if (need.clear) return wfCard({ title: HOME_WORDS.youTitle, sub: HOME_WORDS.clearSub, end, body: html`${stateTile(HOME_WORDS.clearTitle, HOME_WORDS.clearText, ui.mark("ready"))}${needsNotes(s, view, need, items, NEEDS_YOU_HOME_MAX)}` });
   const zero = need.read && !need.noWorker && items.length === 0 && need.questionsMore === 0 && need.fix === 0 && need.merges === 0;
   const sub = zero ? HOME_WORDS.clearSub : total > shown.length ? `${count(shown.length)} of ${atLeast ? "at least " : ""}${count(total)}, ${HOME_WORDS.youSub}` : HOME_WORDS.youSub;
   return wfCard({ title: HOME_WORDS.youTitle, sub, end, body: html`${shown.length > 0 ? html`<ul class="nys">${shown.map((it, i) => needItemHtml(it, { now: view.now, viewer: view?.role !== "operator", solid: i === 0 }))}</ul>` : null}${needsNotes(s, view, need, items, NEEDS_YOU_HOME_MAX)}` });
@@ -282,7 +282,7 @@ export const homeWork = homePanel(HOME_WORDS.workTitle, (s, view) => {
     const say = operator ? html`<p class="tk__say tone-running">${ui.icon("running", { size: "sm" })}<span>${council ? "Votes on what a run asked" : tool === null ? "Working" : `${tool} running`}</span></p>` : null;
     const limit = Number.isSafeInteger(holds[row.jobId]) ? html`<span>limit ${moneyHtml(holds[row.jobId])}</span>` : null;
     const age = Number.isSafeInteger(row.startedAt) && Number.isFinite(view.now) ? html`<span>${ageText(view.now - row.startedAt)}</span>` : null;
-    return html`<li class="wf-row"><div class="wf-row__m"><div class="tk__top">${ptagHtml(row.project, s)}<a class="link" href="${(workItemOfRun(row) === null ? null : hrefTo(view, "task", { item: workItemOfRun(row) })) ?? hrefTo(view, "run", { id: row.jobId }) ?? "#"}"><span class="tk__ref"${!council && shortRef(ref) === ref ? null : html` title="${ref}"`}>${council ? "A council" : shortRef(ref)}</span></a></div>${say}${stepHtml(p, view.now, operator)}</div><div class="wf-row__n">${age}${limit}<span>${HOME_WORDS.spentLater}</span></div></li>`;
+    return html`<li class="wf-row"><div class="wf-row__m"><div class="tk__top">${ui.mark()}${ptagHtml(row.project, s)}<a class="link" href="${(workItemOfRun(row) === null ? null : hrefTo(view, "task", { item: workItemOfRun(row) })) ?? hrefTo(view, "run", { id: row.jobId }) ?? "#"}"><span class="tk__ref"${!council && shortRef(ref) === ref ? null : html` title="${ref}"`}>${council ? "A council" : shortRef(ref)}</span></a></div>${say}${stepHtml(p, view.now, operator)}</div><div class="wf-row__n">${age}${limit}<span>${HOME_WORDS.spentLater}</span></div></li>`;
   });
   const more = active.length > HOME_WORK_MAX ? html`<p class="wf-sys__l">And ${count(active.length - HOME_WORK_MAX)} more on <a class="link" href="${hrefTo(view, "system") ?? "/system"}#p-active">System</a>.</p>` : null;
   // A list of running jobs not read whole (issue #962): no "Nothing is running" and no whole count, but what was read.

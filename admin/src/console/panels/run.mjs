@@ -1784,7 +1784,7 @@ export function workBody(r, view, { runId = null, heading = null, now = null, as
   const rows = [
     // Its own page on its forge opens apart (`outLink`): the forge gets no handle on this window and no Referer.
     ["Pull request", own ? null : pr === null ? (asked ? "none yet: pi asked before it pushed" : "none yet") : html`${prHref ? ui.outLink({ href: prHref, label }) : label} ${pr.state === null ? WORK_LOOK_WORDS.never.replace(/\.$/, "").toLowerCase() : workPullRequestText(pr)}`],
-    ["Checks", checks === null ? null : html`${checks.mark ? workMark(checks.mark) : null} ${checks.text}`],
+    ["Checks", checks === null ? null : html`${checks.mark ? ui.mark(checks.mark) : null} ${checks.text}`],
     ["Review", pr === null || pr.state === null ? null : workReviewText(r)],
     ["Merges", merges],
     ["Spent on it", html`<span>${moneyHtml(r.spentMicros)}${workSpentTail(r)}</span>`],
@@ -1793,12 +1793,6 @@ export function workBody(r, view, { runId = null, heading = null, now = null, as
       ${heading === null ? null : html`<h3 class="wf-h3">${heading}</h3>`}
       <ul class="wf-att">${runs.map((run) => html`<li><span class="code">${run.runId}</span><span>${workRunText(run, runId, runs)}</span><span class="muted">${moneyHtml(run.settledMicros)}${run.final === true && Number.isSafeInteger(run.endedAt) ? html` · ${when(run.endedAt)}` : null}</span></li>`)}</ul>
       ${own ? null : html`<p class="wf-sys__l">${look ?? html`Looked at ${when(r.lookedAt)}.`}</p>`}`;
-}
-
-/** The checks' mark, the WorkShell card's: its shape says the state, its word is its name and tooltip. */
-function workMark(kind) {
-  const word = kind === "ready" ? "Ready" : "Needs a fix";
-  return html`<span class="mk mk--${kind}" role="img" aria-label="${word}" title="${word}">${ui.icon(kind === "ready" ? "done" : "attention", { size: "sm" })}</span>`;
 }
 
 // ---- artifacts (issue #920) ------------------------------------------------------------------------------------------

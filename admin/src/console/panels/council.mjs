@@ -79,10 +79,10 @@ const code = (text) => html`<span class="code">${text}</span>`;
 const table = (heads, rows, label) => html`<div class="wt-wrap" role="region" aria-label="${label}" tabindex="0"><table class="wt"><thead><tr>${heads.map(([h, num]) => (h === "" ? html`<th scope="col" aria-label="Recorded"></th>` : html`<th scope="col"${num ? html` class="num"` : null}>${h}</th>`))}</tr></thead><tbody>${rows}</tbody></table></div>`;
 /** The way to the project's council settings, where a person changes what this page says of them (#1242). */
 const setButton = (project, label, icon) => { const href = councilSettingsHref(project); return href === null ? null : html`<div class="tk__acts">${ui.btn({ href, kind: ["sm", "ghost"], icon, label })}</div>`; };
-const NO_MARK = html`<span class="mk" aria-hidden="true"></span>`;
-const FIX_MARK = html`<span class="mk mk--fix" role="img" aria-label="Needs a fix" title="Needs a fix">${ui.icon("attention", { size: "sm" })}</span>`;
-const ASK_MARK = (view) => html`<span class="mk mk--ask" role="img" aria-label="${to(view, "Asks you", "Asks a person")}" title="${to(view, "Asks you", "Asks a person")}">?</span>`;
-const DONE_MARK = html`<span class="mk mk--ready" role="img" aria-label="Decided" title="Decided">${ui.icon("done", { size: "sm" })}</span>`;
+const NO_MARK = ui.mark();
+const FIX_MARK = ui.mark("fix");
+const ASK_MARK = (view) => ui.mark("ask", { you: operatorOf(view) });
+const DONE_MARK = ui.mark("ready", { word: "Decided" });
 
 const refText = (record) => councilRefText(record.request);
 const isRoadmap = (record) => record.request.kind === "roadmap";

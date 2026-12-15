@@ -385,7 +385,7 @@ No report found a gap on WorkNewTask.
 
 - [ ] **What applies, complete.** WorkAutomation: add rows for week and month windows, repository and folder caps, job counts per window, model dollar windows, the subscription allowance, `run.waitFor`, gates and questions, venue and egress, and the state with the first holding row marked. Source: #1325.
 - [ ] **The ? popover.** WorkShell, WorkHome, WorkAutomation: the open popover (definition and docs link) is never drawn. Move paragraphs over 160 characters behind ? (WorkAutomation's chain note, WorkSkills, WorkOutcomes). Source: #1325.
-- [ ] **Status slot everywhere.** WorkHome, WorkFleet, WorkAutomations, WorkProjects, WorkShell: the slot on Home's "pi is working on" rows, Fleet's In line rows (in place of reason icons), Automations rows, project cards and card heads. Source: #1325.
+- [ ] **Status slot everywhere.** WorkHome, WorkFleet, WorkAutomations, WorkProjects, WorkShell: the slot on Home's "pi is working on" rows, Fleet's In line rows (in place of reason icons), Automations rows, project cards and card heads. Source: #1325. Built: WorkShell's part and WorkHome's rows, and on today's pages Fleet's In line, held and failed jobs, the runs, the projects, a project's recent runs and the triggers lists and a project's What waits for you. Left, with the pages that draw their cards: WorkFleet's In line rows, whose card still draws the reason's icon where the slot goes (#1361); WorkRuns (#1360), WorkAutomations (#1359) and WorkProjects (#1363).
 
 ### #1328: project views
 

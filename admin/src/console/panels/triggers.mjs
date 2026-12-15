@@ -17,6 +17,7 @@ import { html as escapedHtml } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { exactTimeHtml, timeHtml, ageText, plural, shownPath, runLink, unreadAfter, unreadCauseOf, unreadLead, unreadText } from "./common.mjs";
 import { hrefOf } from "../addresses.mjs";
+import { pageMarks, slotOf } from "./overview.mjs";
 import { automationTabs } from "./section-tabs.mjs";
 const html = (strings, ...values) =>
   escapedHtml(
@@ -247,7 +248,16 @@ function goodToKnow(t) {
     return "Azure pull request actions use created or updated. Pull request labels and close-only actions are not available.";
   return null;
 }
-function ruleRow(v, r) {
+/**
+ * A rule's status mark (issue #1325): what its last run waits for a person with, as Needs you counts it, else a schedule that cannot
+ * fire as its file says (its hosts disagree, or it stalled). Nothing where neither is known. `marks` is `pageMarks`'.
+ */
+function ruleMark(r, marks) {
+  const id = r.lastRun?.jobId;
+  if (marks !== null && typeof id === "string" && Object.hasOwn(marks.runs, id)) return marks.runs[id];
+  return r.nextFire && (r.nextFire.problem || r.nextFire.health === "stalled") ? "fix" : null;
+}
+function ruleRow(v, r, marks) {
   const t = r.trigger,
     [glyph, word] = KIND[t.type] ?? ["info", "Rule"],
     last = r.lastRun;
@@ -256,7 +266,10 @@ function ruleRow(v, r) {
     next = r.nextFire;
   const hostNames = r.nextFire?.hosts ?? [];
   return html`<li class="tr${t.disarmed ? " tr--spent" : ""}">
-    <span class="tr-n" aria-label="Row ${r.index + 1}">${r.index + 1}</span>
+    <div class="tr-lead">
+      <span class="tr-n" aria-label="Row ${r.index + 1}">${r.index + 1}</span>
+      ${slotOf(v, ruleMark(r, marks))}
+    </div>
     <div class="tr-when">
       <span class="tile tile--sm tr-kind">${ui.icon(glyph)}</span>
       <div>
@@ -379,10 +392,11 @@ function groupPanel(v, key) {
       r.group === key || (key === "unknown" && !Object.hasOwn(GROUP, r.group)),
   );
   if (!rows.length) return html``;
+  const marks = pageMarks(v);
   return card(
     GROUP[key],
     html`<ol class="tr-list">
-      ${rows.map((r) => ruleRow(v, r))}
+      ${rows.map((r) => ruleRow(v, r, marks))}
     </ol>`,
     {
       flush: true,

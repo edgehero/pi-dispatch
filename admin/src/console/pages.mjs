@@ -87,7 +87,7 @@ import { html, page } from "./html.mjs";
 import { PAGE_DEADLINE_MS, PageDeadlinePassed, pageDeadline } from "./page-deadline.mjs";
 import { icon, seg } from "./kit.mjs";
 import { HEADLINE_ID, NAV_PARKED_ID, navParkedHtml, shellHtml } from "./shell.mjs";
-import { needsCountOf, needsForAgent, needsOf } from "./panels/overview.mjs";
+import { marksOf, needsCountOf, needsForAgent, needsOf } from "./panels/overview.mjs";
 import { TIMELINE_ROWS, TIMELINE_ZOOMS } from "./timeline.mjs";
 import { auditAbout, auditChain, auditFilter } from "./panels/audit.mjs";
 import { AUDIT_PARAMS, auditQueryString, parseAuditQuery, readAuditView } from "./audit-view.mjs";
@@ -1257,9 +1257,15 @@ async function subscriptionsOf(deps) {
 
 /**
  * The one number of what needs a person, from a snapshot that read its waiting jobs and its lanes' cards (`needsCountOf`, issue
- * #1309): what the fleet reader keeps for every page that reads less, handed to it where the console is wired.
+ * #1309): what the fleet reader keeps for every page that reads less, handed to it where the console is wired. With it the marks of
+ * what it counts, by run and by project (`marksOf`, issue #1325): a list marks its rows from the same read its badge stands on.
  */
-export const countNeeds = (snapshot, now) => (snapshot ? needsCountOf(needsOf(snapshot, { now })) : null);
+export const countNeeds = (snapshot, now) => {
+  if (!snapshot) return null;
+  const need = needsOf(snapshot, { now });
+  const got = needsCountOf(need);
+  return got === null ? null : { ...got, ...marksOf(snapshot, now) };
+};
 
 /**
  * The navigation's Parked count for a screen that reads no snapshot (issue #737): the fleet reader's `parkedCount`, a
@@ -1271,7 +1277,7 @@ async function parkedCountOf(deps) {
   try {
     const got = await deps.fleet.parkedCount();
     if (Number.isSafeInteger(got)) return got >= 0 ? got : null;
-    return Number.isSafeInteger(got?.count) && got.count >= 0 ? { count: got.count, atLeast: got.atLeast === true } : null;
+    return Number.isSafeInteger(got?.count) && got.count >= 0 ? { count: got.count, atLeast: got.atLeast === true, ...(got.runs !== null && typeof got.runs === "object" ? { runs: got.runs, projects: got.projects ?? {}, ready: got.ready === true } : {}) } : null;
   } catch {
     return null;
   }

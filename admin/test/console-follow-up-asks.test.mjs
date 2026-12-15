@@ -560,7 +560,7 @@ async function fourOf(snapshot, role = "operator") {
     sum: [textOf(board.slice(board.indexOf('id="lane-you"'))).match(/Needs you (\d+) Only/)?.[1], textOf(panelOf(board, "p-wb-board")).match(/And (\d+) questions? from/)?.[1], textOf(panelOf(board, "p-wb-board")).match(/And (?:at least )?(\d+) more things? needs? you/)?.[1]].reduce((sum, x) => sum + Number(x ?? 0), 0),
     why: textOf(panelOf(board, "p-wb-board")).match(/(?:Not read: |An approval that an older machine)[^.]*\./)?.[0] ?? null,
     badges: [badge(needs), badge(board)],
-    kept: await readable.fleet.parkedCount(),
+    kept: ((got) => (got === null ? null : { count: got.count, atLeast: got.atLeast }))(await readable.fleet.parkedCount()),
   };
 }
 

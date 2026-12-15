@@ -33,9 +33,12 @@ import {
   killSwitchUnreadForms, pausedStateUnknown,
   NO_BEAT_READ, registryPartText, registryReadInPart, rowLastSeen,
   SCHEDULES_PART_TEXT, WAIT_BUCKETS, WAIT_BUCKET_WORDS, hostQueuesUnasked, schedulesCount, schedulesShort, unaskedQueuesText, waitBucketOf, waitingFloor, waitingPausedUnread } from "./common.mjs";
-import { waitActionsOf, waitContextOf, waitLinksOf, waitMoreHtml } from "../wait-words.mjs";
+import { waitActionsOf, waitContextOf, waitLinksOf, waitMoreHtml, waitNeedsPerson } from "../wait-words.mjs";
 import { PAGE_PATHS } from "../addresses.mjs";
 import {
+  pageMarks,
+  runMark,
+  slotOf,
   waitingSentence,
   NO_WORKER_TEXT,
   STALE_BEATS_TEXT,
@@ -388,6 +391,9 @@ const answerView = (answer) =>
         : answer === "fault"
           ? { text: "Fault", status: "attention", icon: "attention" }
           : { text: "Unclear", status: "attention", icon: "attention" };
+/** A held job's slot: its own row in line says why it waits, so a check that answers unreadably is marked here as it is there. */
+const heldSlot = (v, s, held) => waitSlot(v, s, list(s.waiting?.rows).find((row) => row?.jobId === held.jobId) ?? null);
+
 export const fleetHeld = wrap(
   "Held",
   (s, v) => {
@@ -398,7 +404,7 @@ export const fleetHeld = wrap(
     );
     return html`${rows.map(
       (r) =>
-        html`<div class="fl-held"><div class="fl-held__h">${runLink(r.jobId)}${project(r.project)}<span>${r.target ?? "no target recorded"}</span><span class="muted">held ${ageText(r.waitedMs)}</span><span class="muted">${r.checks ?? 0} of ${s.waitMaxChecks ?? 96} checks</span><span class="end">${jobAct(v, "cancel-held", "Cancel", r)}</span></div><p class="card__sub">${r.label ?? (typeof r.from === "string" ? "A dated request" : "Conditions not published")}${typeof r.from === "string" ? html`, dated by the <span class="code">${r.from}</span>` : null}</p><p class="card__sub">It starts when every condition is met. ${r.after ? "After a time" : "Without a time condition"}${
+        html`<div class="fl-held"><div class="fl-held__h">${heldSlot(v, s, r)}${runLink(r.jobId)}${project(r.project)}<span>${r.target ?? "no target recorded"}</span><span class="muted">held ${ageText(r.waitedMs)}</span><span class="muted">${r.checks ?? 0} of ${s.waitMaxChecks ?? 96} checks</span><span class="end">${jobAct(v, "cancel-held", "Cancel", r)}</span></div><p class="card__sub">${r.label ?? (typeof r.from === "string" ? "A dated request" : "Conditions not published")}${typeof r.from === "string" ? html`, dated by the <span class="code">${r.from}</span>` : null}</p><p class="card__sub">It starts when every condition is met. ${r.after ? "After a time" : "Without a time condition"}${
           list(r.answers).length
             ? `, then ${list(r.answers).length} ${list(r.answers).length === 1 ? "check" : "checks"}${v.role === "operator" ? ` named ${list(r.answers).map((a) => a.profile).join(", ")}` : ""}`
             : ", with no profile answer published yet"
@@ -422,6 +428,10 @@ export const fleetHeld = wrap(
 
 /** Every page's address, for a wait's levers where the view carries no page table. */
 const FLEET_WAIT_LINKS = waitLinksOf(PAGE_PATHS);
+
+/** A waiting job's status slot (issue #1325): one only a person can clear needs a fix, as Needs you counts it; the rest ask nothing. */
+const waitSlot = (v, s, row) => slotOf(v, waitNeedsPerson(row, waitContextOf(s, v.role === "operator" ? "operator" : "viewer", v.now)) === null ? null : "fix");
+
 
 /** Whether a lever link says what the row's own button does (Start now's run page, Clear cooldown's Models panel). */
 const leverLinked = (r, l, ctx = {}) => waitActionsOf(r, ctx).some((a) => (a.action === "start-now" && l.page === "run" && l.query?.id === r.jobId) || (a.action === "cooldown-clear" && l.page === "models" && l.anchor === "p-cooldowns"));
@@ -448,12 +458,14 @@ export const fleetDelayed = wrap("Delayed", (s, v) => {
             label: WAIT_BUCKET_WORDS[bucket].title,
             stack: true,
             heads: [
+              ui.MARK_HEAD,
               "Project",
               "Job",
               "Why it waits",
               ...(canAct(v) ? ["Action"] : []),
             ],
             rows: rows.map((r) => [
+              waitSlot(v, s, r),
               project(r.project),
               runLink(r.jobId),
               // Issue #1298: what holds it and what a person can do, the overview's words (wait-words.mjs).
@@ -698,6 +710,7 @@ export const fleetFailed = wrap(
     if (!f || f.unreachable)
       return html`<p>The failed jobs could not be read.</p>`;
     const rows = list(f.rows);
+    const marks = pageMarks(v);
     const filters = (action) =>
       html`${[
         ["queue", "Only queue", null],
@@ -718,6 +731,7 @@ export const fleetFailed = wrap(
       label: "Failed jobs",
       stack: true,
       heads: [
+        ui.MARK_HEAD,
         "Job",
         "Queue",
         "Target",
@@ -726,6 +740,7 @@ export const fleetFailed = wrap(
         ...(canAct(v) ? ["Action"] : []),
       ],
       rows: rows.map((r) => [
+        slotOf(v, runMark(r, marks)),
         {
           html: html`${runLink(r.jobId)}<span class="reason fl-why">${failedWhy(r)}</span>${supersededRow(r) ? html`<span class="reason fl-why">${SUPERSEDED_ROW_TEXT} ${runLink(r.supersededBy)}</span>` : null}`,
           wide: true,

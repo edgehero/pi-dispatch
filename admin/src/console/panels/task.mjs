@@ -119,7 +119,7 @@ export function taskHeadEnd(view) {
 
 /** One state as its tile: its mark, its title, its sentence and at most one action. */
 const tile = ({ mark = NO_MARK, title, text, acts = null }) => html`<article class="stt">${mark}<div><b>${title}</b><p>${text}</p>${acts === null ? null : html`<div class="tk__acts">${acts}</div>`}</div></article>`;
-const ASK_MARK = html`<span class="mk mk--ask" role="img" aria-label="Asks you" title="Asks you">?</span>`;
+const ASK_MARK = (view) => ui.mark("ask", { you: view?.role === "operator" });
 
 /**
  * What stands over the page beside what it needs, each a line: a pull request that went wrong while a person is asked, its
@@ -136,7 +136,7 @@ export function taskStates(view) {
     // Issue #1240: its project's council has it now. A person may decide it all the same, and Decide now gives them the votes so far.
     if (councilHas(p.council, view.now)) said.push(tile({ title: TASK_WORDS.withCouncil, text: `${standsText(p.council, view.now)}. ${canAct(view) ? DECIDE_NOW_TEXT : "A person may decide it at any time."}`, acts: canAct(view) && typeof p.council.id === "string" ? decideNowForm(p.council) : null }));
     const d = draftStateOf(p, view);
-    if (d !== null) said.push(tile({ mark: d.mark === "ask" ? ASK_MARK : NO_MARK, title: d.title, text: d.text, acts: d.href ? html`<a class="link" href="${d.href}">${d.label}</a>` : null }));
+    if (d !== null) said.push(tile({ mark: d.mark === "ask" ? ASK_MARK(view) : NO_MARK, title: d.title, text: d.text, acts: d.href ? html`<a class="link" href="${d.href}">${d.label}</a>` : null }));
   }
   const pr = card?.pr ?? record?.pr ?? null;
   // Issue #1309: what went wrong on its pull request while a person is asked. The request holds any follow-up, so the answer is first.
@@ -144,7 +144,7 @@ export function taskStates(view) {
   if (meanwhile !== null) {
     const conflict = (card?.mergeable ?? record?.mergeable) === "conflict";
     const red = (card?.checks ?? record?.checks)?.state === "failed";
-    said.push(tile({ mark: ASK_MARK, title: `${conflict && red ? "Failed checks and a conflict" : conflict ? "A conflict" : "Failed checks"} while it waits`, text: `${meanwhile.replace(/^Meanwhile (.)/, (_, c) => c.toUpperCase())} ${operator ? "Answer the question first; then pi goes on." : "A person answers the question first."}` }));
+    said.push(tile({ mark: ASK_MARK(view), title: `${conflict && red ? "Failed checks and a conflict" : conflict ? "A conflict" : "Failed checks"} while it waits`, text: `${meanwhile.replace(/^Meanwhile (.)/, (_, c) => c.toUpperCase())} ${operator ? "Answer the question first; then pi goes on." : "A person answers the question first."}` }));
   }
   const closed = closedWhileWorking(card);
   if (closed !== null) {

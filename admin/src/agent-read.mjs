@@ -108,6 +108,11 @@ const count = (n) => (Number.isSafeInteger(n) && n >= 0 ? n : null);
 const word = (set, w) => (set.has(w) ? w : null);
 const QUESTION_STATE_WORDS = new Set(QUESTION_STATES);
 
+/** The status marks a list's row may hold for a person (`markOfItem`'s own, console/needs-you.mjs; a test holds the two together). */
+export const AGENT_MARKS = new Set(["ask", "decide", "todo", "fix"]);
+const agentMarks = (map) => Object.fromEntries(Object.entries(map !== null && typeof map === "object" ? map : {}).filter(([id, mark]) => ID.test(id) && AGENT_MARKS.has(mark)).slice(0, 5000));
+const agentParkedCount = (value) => ({ count: count(value.count), atLeast: value.atLeast === true, ...("runs" in value ? { runs: agentMarks(value.runs), projects: agentMarks(value.projects), ready: value.ready === true } : {}) });
+
 /**
  * A roadmap's lanes, forecasts, dependencies and waits, by reference: never the flow's reasons. A wait is whom for as a
  * closed word (`owner`, `person`, or `other` for the flow's own label) and since when, never its label or its why.
@@ -271,6 +276,9 @@ export function agentReadProjection(value, key = "", depth = 0) {
   // Issue #1192: the pins, rebuilt from what the worker's reader held to its rules: each pin's id, kind, host, run or
   // resident, file name, kind of file and who pinned it by role. Never the person's name, and never a byte of the file.
   if (key === "pins") return agentPins(value);
+  // Issue #1325: the one number of what waits for a person, with the mark of each run and project it counts, as closed words:
+  // without them an agent's list of runs had an empty slot on every row, also where a person is being asked.
+  if (key === "parkedCount" && value !== null && typeof value === "object" && !Array.isArray(value)) return agentParkedCount(value);
   // Issue #1309: a run page's work read, rebuilt field by field from closed words and numbers (`agentWork`), never by the
   // rules below, which would drop its closed words as strings they do not know and leave an agent's page saying less.
   if (key === "work") return agentWork(value);

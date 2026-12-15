@@ -8,7 +8,7 @@
     {"el":"p-wsh-actions","kind":"panel","status":"illustrative","reason":"the card's demo of the kit's actions, which every page already draws (the Actions ledger)"},
     {"el":"p-wsh-filters","kind":"panel","status":"illustrative","reason":"the card's demo of the filter row; the kit has it (bundle.css's `.wf-tools__f`) and the runs page draws it when Runs is redrawn in the one layout"},
     {"el":"p-wsh-facts","kind":"panel","status":"illustrative","reason":"a task's facts, steps and folds, which the board's side panel draws (the WorkBoard ledger); the card's Model fact (gpt-6.2-sol on ChatGPT Pro, drawn from strong) is #1457's"},
-    {"el":"p-wsh-marks","kind":"panel","status":"illustrative","reason":"the status marks, which #1325 builds"},
+    {"el":"p-wsh-marks","kind":"panel","status":"illustrative","reason":"the card's demo of the marks; the kit draws them (`ui.mark`, #1325) and the element below says where"},
     {"el":"p-wsh-help","kind":"panel","status":"illustrative","reason":"the ? of a card head with its popover open, and its rules, which #1325 builds; no page draws one yet"},
     {"el":"p-wsh-lanes","kind":"panel","status":"illustrative","reason":"the six lanes, which the board draws (the WorkBoard ledger)"},
     {"el":"p-wsh-task","kind":"panel","status":"illustrative","reason":"a task card, which the board draws (the WorkBoard ledger)"},
@@ -34,7 +34,7 @@
     {"el":"The filter row: a search, the projects with their runs, the outcome and Apply, kept in the address; on a phone the rest folds behind Filters","kind":"readme","status":"real","panel":"p-filters","source":"admin/src/console/panels/runs.mjs#runsFilters","golden":["runs.operator","runs.viewer"],"reason":"the runs page's filter bar as it is; it takes the card's row when Runs is redrawn in the one layout"},
     {"el":"Facts, steps and folds","kind":"readme","status":"illustrative","reason":"a task's parts, which the board's side panel draws (the WorkBoard ledger)"},
     {"el":"The ? of a card head: a definition and one docs link behind it, a text over 160 characters never on the page","kind":"readme","status":"illustrative","reason":"#1325's, with the test that holds the 160 characters; the cards' own long paragraphs are behind one already"},
-    {"el":"Status marks, lanes and a task card","kind":"readme","status":"illustrative","reason":"the board draws all three (the WorkBoard ledger); every other page's marks are #1325's"},
+    {"el":"Status marks, lanes and a task card","kind":"readme","status":"new","panel":"p-wb-board","source":"admin/src/console/kit.mjs#mark","golden":["panels/tasks-needs.operator"],"shows":["class=\"mk mk--"],"reason":"the board draws all three (the WorkBoard ledger); the WorkMap ledger names the other lists with a mark"},
     {"el":"Rules for building a page","kind":"readme","status":"illustrative","reason":"held by design/system/README.md and these ledgers"},
     {"el":"Projects api, web, billing, docs and ops, their counts, the 1 problem and the December story's titles","kind":"sample","status":"illustrative","reason":"sample data"}
   ]

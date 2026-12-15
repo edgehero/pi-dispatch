@@ -35,6 +35,7 @@ import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { RUN_ID_RE, capMicrosOf, costText, count, mirrorUnread as mirrorWordUnread, moneyHtml, msOf, outcomeCell, runCost, ownTaskLink, timeHtml } from "./common.mjs";
 import { mirrorStateOf } from "../../mirror-words.mjs";
+import { pageMarks, runMark, slotOf } from "./overview.mjs";
 
 // ---- the sentences ---------------------------------------------------------------------------------------------------
 
@@ -355,6 +356,7 @@ function valueCell(v) {
  * job, the target and the outcome stand with no label (`l: ""`, which writes none).
  */
 export const RUNS_TABLE_HEADS = Object.freeze([
+  ui.MARK_HEAD,
   Object.freeze({ label: "Ended", l: "" }),
   Object.freeze({ label: "Job", l: "" }),
   Object.freeze({ label: "Target", l: "" }),
@@ -369,8 +371,10 @@ export const RUNS_TABLE_HEADS = Object.freeze([
 ]);
 
 /** One run as a row of cells, in `RUNS_TABLE_HEADS`' order. */
-function runCells(r, env, subscriptions, now) {
+function runCells(r, view, subscriptions, marks) {
+  const { env, now } = view;
   return [
+    slotOf(view, runMark(r, marks)),
     { when: true, html: endedHtml(atOf(r), now) },
     jobCell(r?.jobId),
     targetCell(r, env),
@@ -433,12 +437,13 @@ export function runsTableModel(view) {
   if (triggerRowOnly(filter.trigger)) foot.push(RUNS_TRIGGER_ROW_ONLY);
   // A group row before each UTC day's first run: the history is newest first, so a day's runs stand together.
   const rows = [];
+  const marks = pageMarks(view);
   let day = null;
   for (const r of runs) {
     const label = dayLabel(atOf(r));
     if (label !== day) rows.push({ group: label });
     day = label;
-    rows.push({ cells: runCells(r, view.env, subs, view.now) });
+    rows.push({ cells: runCells(r, view, subs, marks) });
   }
   const next = Number.isSafeInteger(page.next) && page.next >= 0 ? page.next : null;
   return {

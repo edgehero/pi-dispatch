@@ -38,9 +38,9 @@ export const TASK_DRAFT_WORDS = Object.freeze({
   putBack: "Put mine back",
 });
 
-const FIX = html`<span class="mk mk--fix" role="img" aria-label="Needs a fix" title="Needs a fix">${ui.icon("attention", { size: "sm" })}</span>`;
-const PLAIN = html`<span class="mk" aria-hidden="true"></span>`;
-const RUN = html`<span class="mk mk--run" role="img" aria-label="Working" title="Working">${ui.icon("running", { size: "sm" })}</span>`;
+const FIX = ui.mark("fix");
+const PLAIN = ui.mark();
+const RUN = ui.mark("run");
 /** The card's tile for a state: what it is, what that means, and the one thing to do next. */
 export const tile = (title, text, { fix = false, run = false, acts = null } = {}) => html`<article class="stt">${fix ? FIX : run ? RUN : PLAIN}<div><b>${title}</b><p>${text}</p>${acts === null ? null : html`<div class="tk__acts">${acts}</div>`}</div></article>`;
 

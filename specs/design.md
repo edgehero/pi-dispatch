@@ -19398,7 +19398,8 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     #737 PR 3b; the overview's hosts panel draws one per host, labelled "beating" or "beat late", beside the host's
     name and its last beat's age, which turns amber once late), and `count` is a number (given a `label`, with that
     sentence visually hidden beside it), so no state the kit draws is told by colour alone; the live pill on a phone
-    is a mark without its word, one whose shape says the state (the shell, below). A level is SVG geometry through one
+    is a mark without its word, one whose shape says the state (the shell, below), and so is the status slot's
+    ("The status slot", below). A level is SVG geometry through one
     clamping formatter (`svgNum`), never a `style=`. A link is a console path or an in-page `#id`, else it throws (a
     bare `?query` and an `https:` URL included); a link out of the console is `outLink`'s alone, an `http:` or `https:`
     URL that `new URL` parses, with no user name or password, written exactly as the browser writes it back (`u.href ===
@@ -19485,6 +19486,19 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     end): a desktop mouse has no sideways scroll there, so pills were out of its reach; a scroll box clipped focus
     rings; re-centring the current pill on every resize fought a reader's own scrolling; and the bar jumped 60 px
     whenever the live word or the revealed theme button crossed a wrap that depended on what the bar held.
+  - **The status slot (2026-12-15, #1325).** One kit helper (`kit.mjs` `mark`, `MARKS`), since a dozen files had written their
+    own spans and no two lists put a state in the same place; in a table it is a column of its own, the first (`MARK_HEAD`), so on
+    a phone it starts the row's block, which a mark inside another cell did not. What waits for a person is Needs you's to say
+    (`needsOf`), never a run's own outcome, which an answer does not change: a question since answered would ask for ever. `marksOf`
+    gives the marks by run and by project from a snapshot that holds the lanes: a question, an approval, a To do (#1470; none while one is
+    held until a day, which asks nobody), a failed job, and a task
+    nobody asked about (a merge left, failed checks) on its last run. A page whose snapshot reads less takes the ones kept beside the
+    sidebar's number (`countNeeds`, `pageMarks`). REJECTED: its own smaller snapshot, by which a project's slot stood empty in the
+    list whose own page said Needs a fix, and a run whose merge waited read Ready. Ready is a completed run in neither, and only where
+    the lanes were read whole and every task nobody asked about names its last run: one an older worker kept names none, and any
+    completed run could be the one it waits on. An earlier run of such a task stays Ready; its last one has the mark. Where the questions were not read every slot is empty. A project's mark is its most urgent item's, in
+    Needs you's order, and its own page's card names what that is. REJECTED: a mark for running (the empty slot says that nothing
+    there is the reader's, and six marks are no longer told apart at a glance).
   - **The one shell (AMENDED 2026-12-11, #1356, part of #1352).** Every page is drawn in the WorkShell card's frame
     (`shell.mjs` `shellHtml`; the two bullets above describe the pill bar as it was): a sidebar (`sections.mjs`
     `SIDEBAR`: Work, then System, each item a section of #1259 lighting where the page stands, Tasks carrying the Parked
@@ -20918,7 +20932,7 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     `RUNS_TABLE.valueMaxCh` (20) characters, which holds the card's values (`build3`, `claude-sonnet-5-5`) on their
     line. The Ended cell was the time alone under its day's row, since the date and the zone repeated on every row made
     the cell 179 px for the card's 69, and it, not the id, made the rows high; AMENDED 2026-12-15 (#1325) it is an age
-    ("26m ago", `endedHtml`), by the one time rule. With it, the fixture's runs at 1,440 px
+    ("26m ago", `endedHtml`), by the one time rule, after the status slot's own narrow column. With it, the fixture's runs at 1,440 px
     stand in one-line rows but a few (45 of a page's 50 at 22 characters, 46 at 12), a median of 47 px. With every
     column the fixture's runs need a table of about 1,365 px in the macOS font and 1,404 px in DejaVu Sans, which
     scrolled sideways by 136 px in a
@@ -27519,3 +27533,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-15 (#1470, a To do) | **`DES-QUESTION-RECORD-IS-THE-TRUTH` AMENDED**: an operator's ticks and hold among what changes a record, and NEW bullets "A To do is a question that is reported" and "An answer belongs to the run that uses it, and a question to its trigger", with their rejected alternatives and residuals, and "Resume parks never depend on the store" no longer said of a To do and of a question whose conversation could not be saved. **`DES-STORE-VERSION-WHEN-NEEDED` AMENDED**: the record's version 3, with a table for cues and for a kept job with a limit at `"none"`, job data 26, shared with #1456, and what takes no version. **`DES-WORK-LANES` AMENDED**: a held To do's task is in line with its day. `DES-AWAIT-INPUT-ENDS-THE-JOB`, `DES-TERMINAL-CHAT` and `DES-FOLLOW-UPS` UNCHANGED, checked: nothing waits in a container, the terminal sends the console's own actions, and a follow-up waits on one more word. |
 | 2026-12-15 (#1325, what applies to an automation's jobs) | **`DES-PICKUP-ORDER-AS-DATA` NEW**: the bounds a job meets at pickup are one list in the worker's order, held to the running worker by a test that puts each in the way alone, in pairs and all at once; the proofs of what never takes effect; the model and money answers as the worker's own functions over facts, held to the running pickup on one state; what was rejected (driving the pickup from the list, an order beside the gates, those rules written again in the console, a dry run of a reservation, listing label subsets). `DES-OPERATOR-CONSOLE`: the event check's answer gains What it would meet now and Never takes effect; its projection rule (row identity, flow, fixed reasons, never the constructed job) is UNCHANGED, checked: the matched job's repository and item are read inside the server and never sent. `DES-DOLLAR-RESERVE-AND-SETTLE`, `DES-SCOPED-LIMITS-AND-FOLDER-MUTEX`, `DES-HOST-BUDGET`, `DES-STORE-VERSION-WHEN-NEEDED`, `DES-AUTOMATION-OFF-BESIDE-AS-WRITTEN`: UNCHANGED, checked; pure parts of eight decisions got names of their own, the worker decides as it did, and nothing stored changes. `DES-HOST-OWNED-SUBSCRIPTION-AUTH` AMENDED: the published status answers a connection check for a reader. `DES-MODEL-ROLES`: UNCHANGED, checked; whether a role's candidate is limited is a function of its own (`makeRoleLimited`), asked by the pickup as before. |
 | 2026-12-15 (#1325, one rule for a time) | **`DES-OPERATOR-CONSOLE` AMENDED**: the time rule is one function that the server draws with in UTC and the browser script is served (`when.mjs`), in four forms, read on the console's clock, and the hub's digest leaves a time's words out, so a minute passing redraws no panel (`data-ago` and `data-day` are gone). A story's time takes two lines of its column where it needs them. UNCHANGED, checked: "Stream lifecycle" (what is sent and when, but for the digest), `DES-WORK-LANES`. |
+| 2026-12-15 (#1325, one status mark) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet "The status slot": one kit helper in place of a dozen files' own spans; what waits for a person is read where the sidebar's count is, never from a run's own outcome; and what was rejected. UNCHANGED, checked: "The visual system" (`NO_PAIR` still holds: the marks are held to 3:1 by a test of their own), `DES-WORK-LANES`, `DES-PROJECT-COUNCIL`. |
