@@ -1465,7 +1465,7 @@ input.cst-n { width: 76px; }
 .rsum__r a:hover rect, .rsum__r a:focus-visible rect, .rsum__r a:hover circle, .rsum__r a:focus-visible circle { stroke: var(--ink); stroke-width: 1.5; }
 .rsum-ref { fill: var(--refused); }
 .rsum__sum { margin: var(--space-3) 0 0; }
-@media (max-width: 600px) {
+@media (max-width: 760px) {
   .rsum { grid-template-columns: 64px minmax(0, 1fr); column-gap: 8px; }
   .rsum .tax--wide { display: none; }
 }

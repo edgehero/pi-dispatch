@@ -11,7 +11,7 @@
  */
 
 /** The sha256 of `PULSE_CSS` as UTF-8, which is the sha256 of `components/bundle.css` itself. */
-export const PULSE_CSS_SHA256 = "ab7a8956314c5a2b6af824ff86c62d64ca638df785ee4284117a66e4138f7d42";
+export const PULSE_CSS_SHA256 = "37d77719fba5a9a7c09331476768e57f03017ef97764891334906ab51308c71a";
 
 /** `components/bundle.css`, every byte. */
 export const PULSE_CSS = `/* pi-dispatch console, Pulse. One stylesheet for every page.
@@ -575,6 +575,15 @@ kbd { padding: 1px 7px; border-radius: 6px; background: var(--surface-2); font: 
 .mk--ready { color: var(--ok); }
 .mk--run { color: var(--running); }
 .wf-help { display: inline-grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 50%; background: var(--surface-2); color: var(--ink-muted); font-size: 12px; font-weight: 800; cursor: help; }
+/* the ? of a card head, open (#1325): a layer under the head, inside the card, so no page grows when one opens */
+.wf-card__h { position: relative; }
+.wf-tip { display: inline-grid; }
+.wf-tip > summary { list-style: none; }
+.wf-tip > summary::-webkit-details-marker { display: none; }
+.wf-tip[open] > summary { background: var(--ink); color: var(--surface); }
+.wf-tip__b { position: absolute; z-index: 6; top: calc(100% + 8px); left: 0; box-sizing: border-box; display: grid; gap: 6px; width: min(100%, 400px); padding: 12px 14px; border-radius: var(--radius-md); background: var(--surface); box-shadow: 0 0 0 1.5px var(--line-strong); font-size: 13.5px; line-height: 19px; }
+.wf-tip__b p { margin: 0; color: var(--ink-muted); overflow-wrap: anywhere; }
+.wf-tip__b .link { justify-self: start; }
 .tk__parts { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
 .tk__parts li { display: flex; gap: 8px; align-items: baseline; padding: 5px 8px; border-radius: 8px; background: var(--surface-2); font-size: 12.5px; }
 
@@ -678,6 +687,9 @@ a.tk__ref:hover, .tk__t a:hover, .ny--card a.ny__ref:hover, .ny--card .ny__t a:h
 .wf-fold summary > .code + span { flex: none; max-width: 45%; text-align: right; }
 .stt .code { white-space: normal; overflow-wrap: anywhere; }  /* a path in a tile wraps in it too */
 .wf-fold[open] > summary .ic { transform: rotate(90deg); }
+.wf-fold[open] > summary :is(.mk, .badge) .ic { transform: none; }  /* only its arrow turns, not a mark or a badge in its title */
+.wf-fold summary > b > .mk { vertical-align: -4px; }
+.wf-fold summary > b > .badge { vertical-align: middle; }
 .wf-fold__b { padding: 2px 12px 12px; display: grid; gap: 8px; font-size: 14px; line-height: 20px; }
 .wf-fold__b > p .code, .wf-say .code, .wf-sys__l .code { white-space: normal; overflow-wrap: anywhere; }  /* a folded command and a file's name in a sentence wrap in their card */
 .wf-fold summary > b, .wf-fold__b > p, .wf-say { min-width: 0; overflow-wrap: anywhere; }  /* a choice of 40 letters and a reason of 600 with nowhere to break wrap in their card */
@@ -980,7 +992,7 @@ tr.tk--asked { outline-offset: 2px; }
 .ch { position: relative; display: grid; gap: 4px; align-content: start; padding: 12px; border-radius: 14px; background: var(--surface-2); font-size: 12.5px; line-height: 17px; }
 .ch .ic { color: var(--running-ink); }
 .ch b { font-size: 14px; }
-.ch small { color: var(--ink-muted); }
+.ch small { color: var(--ink-muted); font-size: 12px; line-height: 16px; }
 .ch > span { margin-top: 4px; color: var(--ink); font-weight: 650; }
 .ch--off { background: transparent; border: 1.5px dashed var(--line-strong); }
 .ch--off .ic { color: var(--ink-faint); }
@@ -1084,7 +1096,7 @@ input.wf-box.wf-box--field::placeholder { color: var(--ink-faint); font-weight: 
 .ins__h .link { margin-left: auto; }
 .ins__s { display: grid; grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
 .ins__s li { display: flex; gap: 8px; align-items: flex-start; padding: 10px; border-radius: 12px; background: var(--running-tint); font-size: 13px; line-height: 18px; }
-.ins__t { display: grid; gap: 3px; min-width: 0; }
+.ins__t { display: grid; gap: 3px; min-width: 0; overflow-wrap: anywhere; }
 .ins__t code { color: var(--running-ink); font-size: 11.5px; }
 .ins__t small { display: block; color: var(--ink-muted); font-size: 12px; line-height: 16px; }
 .ins__t small code { color: var(--ink); font-size: 11.5px; }
@@ -1112,6 +1124,81 @@ button.wf-sw[disabled] { cursor: default; }
 .mini > small { color: var(--ink-muted); font-size: 12px; }
 @media (max-width: 760px) { .minis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
+/* ============ an automation's pages and an always-on automation's (WorkAutomation, WorkAutomationHistory, WorkAutomationEdit, WorkResident, WorkResidentEdit, #1359) ============ */
+/* Moved from the Work cards' page style (#1352), so the console can paste them, with what the five pages needed beside it. */
+/* what applies to its jobs: the rows in groups, in the order the worker checks them, and the first row that holds one now */
+.wt--groups :is(td, th) { padding: 5px 10px 5px 0; border-top: 0; vertical-align: top; }  /* lines only between groups (#1325) */
+.wt--groups .wt__g th { padding: 12px 0 4px; border-top: 1px solid var(--line); color: var(--ink-muted); font-size: 12px; letter-spacing: 0; text-transform: none; }
+.wt--groups tr:first-child.wt__g th { padding-top: 0; border-top: 0; }
+.wt tr.wt__hold > * { padding-block: 10px; background: var(--tone-tint); }
+.wt tr.wt__hold > :first-child { padding-left: 10px; border-radius: 10px 0 0 10px; }
+.wt tr.wt__hold > :last-child { border-radius: 0 10px 10px 0; }
+.wt tr.wt__after > * { color: var(--ink-faint); font-weight: 500; }
+.wt__s { display: block; margin-top: 2px; color: var(--ink-muted); font-size: 12px; line-height: 16px; }  /* under a cell's value: the last run's, or what it means */
+.wt__v { display: block; min-width: 130px; overflow-wrap: anywhere; }  /* a machine's own answer, with how it differs under it */
+.wt .badge { white-space: nowrap; }
+.wt th .code { letter-spacing: 0; text-transform: none; }  /* a run's id in a column's head keeps its letters */
+.wt--top td, .wt--top th[scope="row"] { vertical-align: top; }
+.wt--top th[scope="row"] { padding: 10px 10px 10px 0; border-top: 1px solid var(--line); color: var(--ink); font-size: 13.5px; letter-spacing: 0; text-transform: none; }
+.wf-card > .ny__q { background: var(--surface-2); }  /* words quoted right in a card: an automation's instructions, an issue's text */
+.wf-card > .ny__q p { display: block; font-size: 14px; line-height: 20px; }
+.wf-onoff { gap: 8px; padding-left: 6px; }  /* an automation's state in its head: the switch with its word, one button a keyboard reaches */
+.wf-onoff .wf-sw { width: 34px; height: 20px; }
+.wf-onoff .wf-sw::after { width: 14px; height: 14px; }
+.wf-onoff .wf-sw--on::after { left: 17px; }
+/* a form's parts, each a line until it is opened: what it is, what it holds, Change */
+.ae-parts { display: grid; }
+.ae-part { border-top: 1px solid var(--line); }
+.ae-part:first-child { border-top: 0; }
+.ae-part > summary { display: grid; grid-template-columns: 18px 112px minmax(0, 1fr) auto auto; gap: 4px 12px; align-items: baseline; padding: 11px 0; font-size: 14px; line-height: 20px; list-style: none; cursor: pointer; }
+.ae-part > summary::-webkit-details-marker { display: none; }
+.ae-part > summary > .ic { align-self: start; margin-top: 2px; color: var(--ink-muted); }
+.ae-part > summary > span:not(.badge, .link) { min-width: 0; color: var(--ink-muted); overflow-wrap: anywhere; }
+.ae-part > summary > .link { grid-column: 5; }
+.ae-part__b { display: grid; gap: 14px; padding: 4px 0 16px 30px; min-width: 0; }
+.ae-parts + .ae-bar { margin-top: 2px; }
+/* a form: a switch or a limit with its reason under it, each stage, each kind's own fields, each tool as a chip */
+.ae-lim { display: inline-flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.ae-why { display: block; flex-basis: 100%; margin-top: 2px; color: var(--ink-muted); font-size: 12px; line-height: 16px; font-weight: 500; }
+.ae-sts { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.ae-st { display: flex; gap: 10px; align-items: center; padding: 8px 10px; border-radius: 10px; background: var(--surface-2); }
+.ae-st > .ic { width: 38px; flex: none; color: var(--ink-muted); }  /* a stage with nothing to switch */
+.ae-st > span:last-child { display: grid; gap: 1px; min-width: 0; font-size: 13.5px; }
+.ae-st small { color: var(--ink-muted); font-size: 12px; }
+.ae-st--off b { color: var(--ink-muted); }
+.ae-kinds { flex-wrap: wrap; height: auto; }
+.ae-forms { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; align-items: start; }
+.ae-form { display: grid; gap: 10px; align-content: start; min-width: 0; padding: 14px; border-radius: 14px; background: var(--surface-2); }
+.ae-form > h3 { display: flex; gap: 8px; align-items: center; margin: 0; font-size: 14px; line-height: 20px; font-weight: 750; }
+.ae-form .wf-props, .ae-form .seg { max-width: 100%; }
+.ae-form .seg { background: var(--surface); flex-wrap: wrap; }
+.ae-form .seg label:has(input:checked), .ae-form .seg [aria-pressed="true"] { background: var(--surface-3); }
+.wf-fold__b .ae-form { background: var(--surface); }
+.wf-fold__b .ae-form .seg { background: var(--surface-2); }
+input.wf-box.ae-n { width: 92px; min-width: 0; }  /* a number, or a short time, with its unit beside it */
+input.wf-box.ae-w, textarea.wf-box.ae-w { width: 100%; box-sizing: border-box; }  /* a list of hosts or names, read whole */
+textarea.wf-box.ae-w { height: auto; padding: 6px 10px; border: 0; background: var(--surface); color: var(--ink); font-size: 13.5px; line-height: 19px; font-weight: 600; overflow-wrap: anywhere; resize: vertical; field-sizing: content; }  /* as high as what it holds, where the browser can */
+.ae-set > .setr:first-child { padding-top: 0; }  /* switches right under their own heading */
+.ae-tools { display: flex; gap: 6px; flex-wrap: wrap; }
+.ae-tool { position: relative; display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 11px; white-space: nowrap; border-radius: var(--radius-pill); box-shadow: inset 0 0 0 1.5px var(--line-strong); color: var(--ink-muted); font: 600 12px/1 var(--font-mono); text-decoration: line-through; cursor: pointer; }
+.ae-tool input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.ae-tool:has(input:checked) { background: var(--surface-3); box-shadow: none; color: var(--ink); text-decoration: none; }
+.ae-tool:has(input:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
+.ae-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 14px; border-radius: var(--radius-md); background: var(--attention-tint); font-size: 13.5px; line-height: 19px; }  /* changes made on the page and not written yet */
+.ae-bar > span { flex: 1 1 220px; min-width: 0; }
+.ae-add { color: var(--ok-ink); }
+.ae-del { color: var(--failed-ink); }
+.ae-who { display: inline-flex; align-items: center; gap: 4px; color: var(--ink-muted); font-size: 12px; font-weight: 600; white-space: nowrap; }  /* a field only a person sets */
+/* an always-on automation's messages and its log */
+.rs-q { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 8px; }
+.rs-q small { display: block; color: var(--ink-muted); font-size: 12px; }
+.rs-thread { margin-top: 10px; }
+.rs-t { margin: 2px 0; }
+.rs-re { margin: 6px 0 2px; padding: 6px 10px; border-radius: 8px; background: var(--surface-2); font-size: 13px; }
+.rs-list { display: grid; gap: 4px; margin: 0; padding-left: 18px; list-style: disc; font-size: 14px; line-height: 20px; }  /* a list block of the page it writes */
+.rs-log { max-height: 260px; margin: 0; padding: 12px 14px; overflow: auto; border-radius: 12px; background: var(--surface-2); color: var(--ink-muted); font: 500 12px/18px var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (max-width: 760px) { .ae-forms { grid-template-columns: minmax(0, 1fr); } .ae-part > summary { grid-template-columns: 18px minmax(0, 1fr) auto; } .ae-part > summary > span:not(.badge, .link) { grid-column: 2 / -1; grid-row: 2; } .ae-part > summary > .badge { grid-column: 2; grid-row: 3; justify-self: start; } .ae-part > summary > .link { grid-column: 3; grid-row: 1; } .ae-part__b { padding-left: 0; } .wt--groups th[scope="row"] { white-space: normal; } }
+
 /* ============ a project's council in its Settings (WorkProjectSettings, #1242) ============ */
 label.wf-sw { cursor: pointer; }  /* a switch in a form that is sent as a whole */
 label.wf-sw input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
@@ -1133,4 +1220,269 @@ input.cst-n { width: 76px; }
 .cst-rm:has(input:checked) span + span { display: inline; }
 .cst-m:has(.cst-rm input:checked) .wf-box { color: var(--ink-faint); text-decoration: line-through; }
 @media (max-width: 760px) { .cst-m__f { grid-template-columns: minmax(0, 1fr); } }  /* on a phone a model's whole name is read, so it has its own line */
+
+/* ============ a To do, a goal as several tasks, and what a review found (WorkNeedsYou, WorkGoal, WorkRoadmap, WorkRun, WorkBoard, #1470, #1310) ============ */
+/* Moved from the Work cards' page style, so the console can paste them: a To do's mark, steps and what Done asks, and a goal's
+   tasks. With them, what those cards draw since: a tag that is no state, a task of a goal as a form, and a review's findings. */
+/* a To do (#1470): the parcel, the steps a person ticks, and the fields of the choice that is picked */
+.mk--todo { background: var(--parked); color: var(--on-parked); }
+.mk--todo .ic { width: 12px; height: 12px; }
+.ny__steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.ny__steps label { display: flex; gap: 8px; align-items: baseline; cursor: pointer; }
+.ny__steps label > span { min-width: 0; overflow-wrap: anywhere; }  /* a step is the agent's line: a part's number has no space to break at */
+.ny__steps input { flex: none; margin: 0; accent-color: var(--parked); transform: translateY(2px); }
+.ny__steps .is-done span { color: var(--ink-muted); text-decoration: line-through; }
+.ny__opts:not(:has([value="_wait"]:checked)) ~ .field[data-with="_wait"], .ny__opts:not(:has([value="_done"]:checked)) ~ .field[data-with="_done"] { display: none; }  /* as a box for words: the day it arrives, and what Done tells pi, show while their row is picked */
+.field-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr)); gap: 10px; }
+.field-row > div { display: grid; gap: 6px; align-content: start; min-width: 0; }
+.field-row label { color: var(--ink-muted); font-size: 12px; font-weight: 650; }
+/* a tag that is no state: which lane a task goes to, that an item is from a plan, the one person a To do is for */
+.wf-tag { display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 8px; border-radius: var(--radius-pill); background: var(--surface-3); color: var(--ink); font-size: 12px; line-height: 16px; font-weight: 700; white-space: nowrap; }
+/* a goal's words, and its tasks in order (#1310): a row a task, as a form before they are made */
+.gps__goal { margin: 0; font-size: 16px; line-height: 24px; font-weight: 600; overflow-wrap: anywhere; }
+.gps { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin: 0; padding: 0; list-style: none; }
+.gp { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; min-width: 0; padding: 12px; border-radius: var(--radius-md); background: var(--surface); }
+.gp__h { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; }
+.gp__h > .wf-tag { margin-right: auto; }
+.gp__h .btn { padding: 0 8px; }  /* Up, Down and Take out, at the row's end */
+.gp__f { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 8px 12px; align-items: start; }
+.gp__f > div { display: grid; gap: 4px; min-width: 0; }
+.gp__f > div > :first-child { color: var(--ink-muted); font-size: 12px; line-height: 16px; font-weight: 650; }
+.gp__f .select { height: 36px; }
+.gp__n { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; min-height: 36px; font-size: 13.5px; }
+.gp .wf-fold { background: var(--surface-2); }
+.gp .wf-fold .wf-box { background: var(--surface); }
+/* what a second agent found (#1310): a key and one line each, its words plain */
+.fnd { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; margin: 0; padding: 0; list-style: none; }
+.fnd li { display: grid; gap: 1px; padding: 8px 10px; border-radius: 10px; background: var(--surface-2); font-size: 13px; line-height: 18px; overflow-wrap: anywhere; }
+.fnd code { color: var(--ink-muted); font: 600 12px/16px var(--font-mono); }
+.wf-fold__b .fnd li, .stt .fnd li { background: var(--surface); }
+.stt .fnd { margin-top: 8px; }
+.tk .wf-fold summary > span { min-width: min-content; overflow-wrap: break-word; }  /* on a lane's card a fold's count keeps its words whole beside a long title */
+@media (max-width: 760px) { .gp__f { grid-template-columns: minmax(0, 1fr); } }
+
+/* ============ the Automations pages (WorkAutomations, WorkEventCheck, WorkFlowsMap, WorkWatchLearn, #1359) ============ */
+/* Moved from the Work cards' page style (#1352), so the console can paste them, and grown by what those pages carry over:
+   the list, the week and the day as lanes, the starters, a form's fields, the map of skills and a watch's board. */
+.wf-autog { display: grid; gap: 8px; }
+.wf-autog + .wf-autog { margin-top: 12px; }
+.wf-autog__h { display: flex; align-items: baseline; gap: 10px; }
+.wf-autog__h > span { margin-left: auto; font-size: 12.5px; }
+.wf-autos { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+/* a row: what waits, its name and sentence, its last start, its state, and the arrow that opens the rest under them */
+.wf-auto { position: relative; display: grid; grid-template-columns: 18px minmax(0, 1fr) auto 68px 24px; gap: 0 12px; align-items: start; padding: 10px 12px; border-radius: 14px; background: var(--surface-2); }
+.wf-fold .wf-auto { background: var(--surface); }
+.wf-fold .wf-auto__b { background: var(--surface-2); }
+.wf-auto > .mk { margin-top: 1px; }
+.wf-auto__m { display: grid; gap: 1px; min-width: 0; }
+.wf-auto__m p { color: var(--ink-muted); font-size: 13.5px; line-height: 19px; }
+.wf-auto__m p b { color: var(--ink); }
+.wf-auto__n { min-width: 0; overflow-wrap: anywhere; color: var(--ink); font-size: 14.5px; line-height: 20px; font-weight: 700; text-decoration: none; }
+.wf-auto__n:hover { text-decoration: underline; }
+.wf-auto__m .badge { height: 20px; text-decoration: none; }
+.wf-auto__s { color: var(--ink-muted); font-size: 12.5px; line-height: 20px; font-weight: 600; white-space: nowrap; }
+.wf-auto__x { display: grid; justify-items: center; gap: 2px; color: var(--tone-ink, var(--ink-muted)); text-align: center; }
+.wf-auto__x small { color: var(--ink-muted); font-size: 11.5px; line-height: 14px; font-weight: 650; }
+.wf-auto__d { grid-column: 1 / -1; min-width: 0; }
+.wf-auto__d > summary { position: absolute; top: 10px; right: 8px; display: grid; place-items: center; width: 32px; height: 38px; border-radius: 10px; color: var(--ink-muted); list-style: none; cursor: pointer; }
+.wf-auto__d > summary::-webkit-details-marker { display: none; }
+.wf-auto__d > summary:hover { color: var(--ink); background: var(--surface-3); }
+.wf-auto__d[open] > summary .ic { transform: rotate(90deg); }
+.wf-auto__b { display: grid; gap: 12px; margin: 10px 0 2px; padding: 14px; border-radius: 12px; background: var(--surface); }
+.wf-auto__a { display: grid; gap: 5px; margin: 0; padding: 0; list-style: none; color: var(--ink-muted); font-size: 13px; line-height: 18px; }
+.wf-auto__a li { display: flex; gap: 8px; align-items: flex-start; }
+.wf-auto__a li .ic { flex: none; margin-top: 1px; }
+.wf-auto__a b { color: var(--ink); }
+.wf-auto__b > .wf-sys__l .ic { margin-right: 4px; vertical-align: -3px; }
+.wf-auto--off .wf-auto__n, .wf-auto--spent .wf-auto__n, .wf-auto--off .wf-auto__m p b { color: var(--ink-muted); }
+.wf-auto--spent .wf-auto__m p { text-decoration: line-through; }
+.wf-autos__more { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; font-size: 13px; line-height: 18px; }
+.wf-autos__more li { display: flex; gap: 4px 10px; align-items: baseline; flex-wrap: wrap; min-width: 0; }
+.wf-autos__more li > .muted { margin-left: auto; font-size: 12px; }
+.wf-autos__more .wf-auto__n { font-size: 13px; line-height: 18px; }
+.wf-autos__more .code { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+.wf-tools__f > .seg b { font-weight: 650; }
+
+/* a starter as a tile, or as a row in a narrow column: the same list, as many beside each other as fit */
+.wf-tpls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 0; padding: 0; list-style: none; }
+.wf-tpls--rows { grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); }
+.wf-tpls--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.wf-tpl { display: grid; gap: 4px; align-content: start; min-width: 0; padding: 14px; border-radius: 14px; background: var(--surface-2); color: var(--ink); text-decoration: none; }
+.wf-tpl--row { grid-template-columns: 32px minmax(0, 1fr); gap: 10px; }
+.wf-tpl--row > div { display: grid; gap: 3px; min-width: 0; }
+.wf-tpl__i { display: grid; place-items: center; width: 32px; height: 32px; margin-bottom: 4px; border-radius: 10px; background: var(--surface); }
+.wf-tpl b { font-size: 14px; }
+.wf-tpl__t { display: flex; gap: 4px 8px; align-items: center; flex-wrap: wrap; font-size: 14px; line-height: 20px; font-weight: 700; }
+.wf-tpl__t a { color: inherit; text-decoration: none; }
+.wf-tpl__t a:hover { text-decoration: underline; }
+.wf-tpl__t .chip { height: 20px; }
+.wf-tpl small { color: var(--ink-muted); font-size: 12.5px; line-height: 17px; }
+.wf-tpl__c { margin-top: 4px; color: var(--ink-faint); font-size: 12px; font-weight: 650; }
+.wf-tpl--row .wf-tpl__c { margin-top: 2px; color: var(--ink); }
+.wf-tpl .wf-props { margin: 8px 0 4px; }
+.wf-tpl .tk__acts { margin-top: 6px; }
+.wf-applied { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 12px 14px; border-radius: 14px; background: var(--running-tint); color: var(--ink); font-size: 13.5px; line-height: 19px; }
+.wf-applied > span { flex: 1 1 200px; }
+.wf-applied > .ic { flex: none; color: var(--running-ink); }
+.as-in { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: end; padding: 10px; border-radius: 16px; box-shadow: inset 0 0 0 1.5px var(--line-strong); }
+.as-in textarea { border: 0; background: transparent; color: var(--ink); font: inherit; font-size: 14px; resize: none; outline: none; }
+.as-foot { color: var(--ink-faint); font-size: 12px; line-height: 16px; }
+
+/* a form's fields, two beside each other; a pair of columns; what a person ticks in one */
+.wf-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; align-items: start; }
+.wf-fields--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.wf-fields__w { grid-column: 1 / -1; }
+.wf-fields .textarea { min-height: 0; }
+.wf-fields__set { display: flex; gap: 8px 18px; flex-wrap: wrap; min-width: 0; margin: 0; padding: 0; border: 0; font-size: 13.5px; }
+.wf-fields__set legend { padding: 0; }
+.wf-check .muted { font-weight: 500; }
+.wf-list { display: grid; gap: 4px; margin: 0; padding-left: 18px; list-style: disc; font-size: 13.5px; line-height: 19px; }
+.wf-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; align-items: start; }
+.wf-two > * { min-width: 0; }
+.wf-two--wide { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); }
+.wt--slot th:first-child { width: 18px; }  /* the status slot's column is as wide as its mark */
+.wt .wf-check { white-space: nowrap; }
+.wt--slot td > .tk__acts { flex-wrap: nowrap; }
+.wt--why td { vertical-align: top; }
+.wt--why td:first-child, .wt--why th:first-child { width: 34px; color: var(--ink-muted); text-align: left; }
+.wf-card > .diff + .diff, .confirm > .diff + .diff { margin-top: -4px; }
+.wf-meters > .meterrow { grid-template-columns: minmax(0, 1fr) auto; gap: 6px var(--space-3); }  /* meters under each other: the bar has a line of its own, so all are as long */
+.wf-meters > .meterrow > .pbar { grid-column: 1 / -1; grid-row: 2; }
+.wf-card--fold { padding: 8px; }
+.wf-card--fold > .wf-fold { background: transparent; }
+
+/* what a task meets: a fold a group in the worker's order, a row a bound, and what comes after the one that stops it fainter */
+.wf-meet { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.wf-meet li { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; gap: 2px 10px; align-items: start; }
+.wf-meet li > span:not(.mk) { display: grid; grid-template-columns: 148px minmax(0, 1fr); gap: 0 12px; min-width: 0; font-size: 13.5px; line-height: 19px; overflow-wrap: anywhere; }
+.wf-meet li > .mk { margin-top: 1px; }
+.wf-meet .link { font-size: 12.5px; line-height: 19px; }
+.wf-meet .is-after > span, .wf-meet__g.is-after > summary { color: var(--ink-muted); }
+.wf-meet .is-after b, .wf-meet__g.is-after > summary b { font-weight: 600; }
+.wf-meet__g > summary > .mk { margin-left: 0; }
+.wf-meet__g > summary > .mk--fix { color: var(--failed); }
+.wf-meet__g > summary .ic { flex: none; }
+.wf-meet__g[open] > summary .mk .ic { transform: none; }
+.wf-meet__all { display: grid; gap: 16px 28px; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+.wf-meet__o { display: grid; gap: 8px; min-width: 0; }
+
+/* lanes of time: a week of schedules and pause windows, a day of dispatchers. Every place in them is an attribute of the SVG. */
+.aw { display: grid; grid-template-columns: 188px minmax(0, 1fr); gap: 14px; }
+.aw-l { display: grid; grid-auto-rows: 34px; margin: 0; padding: 0; list-style: none; }
+.aw-l li { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 0 8px; align-content: center; color: var(--ink-muted); font-size: 12px; line-height: 14px; }
+.aw-l li > :first-child { grid-row: 1 / 3; align-self: center; justify-self: center; }
+.aw-l b { overflow: hidden; color: var(--ink); font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+.aw-l small { grid-column: 2; font-size: 11.5px; }
+.aw-svg { display: block; width: 100%; overflow: visible; }
+.aw-bed { fill: var(--surface-2); }
+.aw-day { stroke: var(--line-strong); stroke-width: 1; stroke-dasharray: 2 4; }
+.aw-quiet { fill: var(--surface-3); stroke: var(--line-strong); stroke-width: 1; }
+.aw-ran { fill: var(--ink-muted); }
+.aw-next { fill: var(--surface); stroke: var(--running); stroke-width: 2.5; }
+.aw-no { overflow: visible; fill: none; stroke: var(--refused); stroke-width: 2.5; stroke-linecap: round; }
+.aw-tick { stroke: var(--ink-faint); stroke-width: 2; stroke-linecap: round; }
+.aw-step { fill: var(--running); }
+.aw-now { stroke: var(--ink); stroke-width: 2; }
+.aw-t { fill: var(--ink); font-family: var(--font-sans); font-size: 12px; font-weight: 700; }
+.aw-ax { fill: var(--ink-muted); font-weight: 500; font-family: var(--font-sans); font-size: 11px; font-variant-numeric: tabular-nums; }
+.aw-key { display: flex; gap: 6px 16px; flex-wrap: wrap; color: var(--ink-muted); font-size: 12px; line-height: 16px; }
+.aw-key > span { display: inline-flex; gap: 6px; align-items: center; }
+.aw-k { width: 10px; height: 10px; border-radius: 50%; }
+.aw-k--ran { background: var(--ink-muted); }
+.aw-k--next { box-shadow: inset 0 0 0 2.5px var(--running); }
+.aw-k--no { border-radius: 0; overflow: visible; fill: none; stroke: var(--refused); stroke-width: 2.5; stroke-linecap: round; }
+.aw-k--quiet { width: 18px; border-radius: 5px; background: var(--surface-3); box-shadow: inset 0 0 0 1px var(--line-strong); }
+.aw-k--tick { width: 2px; border-radius: 1px; background: var(--ink-faint); }
+.aw-k--step { width: 14px; border-radius: 4px; background: var(--running); }
+
+/* the map of skills: its positions are attributes, its size stays, and it scrolls inside its card */
+.fmap { min-width: 0; overflow-x: auto; border-radius: var(--radius-md); }
+.fmap:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.fmap__svg { display: block; max-width: none; }
+.fmap text { fill: var(--ink); font-family: var(--font-sans); font-size: 12.5px; }
+.fmap .b { font-weight: 700; }
+.fmap .g { font-size: 13px; font-weight: 750; }
+.fmap .s { fill: var(--ink-muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.fmap .l, .fmap-key .l { fill: var(--ink-muted); font-family: var(--font-sans); font-size: 11px; font-weight: 650; }
+.fmap__g { fill: none; stroke: var(--line); stroke-width: 1.5; }
+.fmap__n { text-decoration: none; }
+.fmap__n rect { fill: var(--surface-2); stroke: var(--line-strong); stroke-width: 1.5; }
+.fmap__n--s rect, .fmap__n--s-on rect { fill: var(--surface); stroke: var(--ink-muted); }
+.fmap__n--s-on rect { stroke: var(--running); stroke-width: 2.5; }
+.fmap__n--t-on rect { fill: var(--primary); stroke: var(--primary); }
+.fmap__n--t-on text.b, .fmap__n--t-on text.s { fill: var(--on-primary); }
+.fmap__n--t-spent rect, .fmap__n--spent rect, .fmap__n--orphan rect { fill: none; stroke: var(--line-strong); stroke-dasharray: 2 4; }
+.fmap__n--t-spent .b, .fmap__n--spent .b, .fmap__n--orphan .b { fill: var(--ink-muted); }
+.fmap__n--unv rect { fill: var(--surface); stroke: var(--ink-faint); stroke-dasharray: 6 4; }
+.fmap__n--own rect { fill: var(--surface-2); stroke: var(--ink-muted); }
+.fmap__sp { fill: none; stroke: var(--ink-muted); stroke-width: 1.5; }
+.fmap__n .fmap__in { fill: var(--surface); stroke: var(--ink-faint); }  /* a skill that holds others: a second box behind it */
+.fmap__n--far rect { fill: var(--attention-tint); stroke: var(--attention); stroke-dasharray: 6 4; }
+.fmap__n--bad rect { fill: var(--failed-tint); stroke: var(--failed); stroke-dasharray: 6 4; }
+.fmap__n:focus-visible { outline: none; }
+.fmap__n:focus-visible rect { stroke: var(--focus); stroke-width: 3; }
+.fmap__w { fill: none; stroke: var(--line-strong); stroke-width: 1.5; }
+.fmap__w--uses { stroke: var(--ink-muted); stroke-dasharray: 9 3 2 3; }
+.fmap__w--seen { stroke: var(--ink-muted); stroke-width: 4; }
+.fmap__w--maybe { stroke: var(--running); stroke-dasharray: 5 4; }
+.fmap__w--arm { stroke-dasharray: 2 4; }
+.fmap__w--config.is-on, .fmap__w--seen.is-on { stroke: var(--running); }
+.fmap__dot { fill: var(--attention); stroke: var(--surface); stroke-width: 2; }
+.fmap__ring { fill: none; stroke: var(--ok); stroke-width: 2.5; }
+.fmap-tools { display: flex; gap: 8px 14px; align-items: center; flex-wrap: wrap; font-size: 13px; }
+.fmap-tools > .select { width: auto; height: 36px; }
+.fmap-zoom { display: inline-flex; gap: 6px; }
+.fmap-zoom .roundbtn { width: 36px; height: 36px; background: var(--surface-2); }
+.fmap-tools > .muted { margin-left: auto; }
+.fmap-key { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 20px; }
+.fmap-key > div { display: grid; gap: 8px; align-content: start; }
+.fmap-key ul { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.fmap-key li { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 10px; align-items: start; font-size: 13px; line-height: 17px; }
+.fmap-key li > span { display: grid; gap: 1px; }
+.fmap-key small { color: var(--ink-muted); font-size: 12px; line-height: 16px; }
+
+/* a watch's board: six kinds of block, drawn from data */
+.wwb { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.wwb__b { display: grid; gap: 6px; align-content: start; min-width: 0; padding: 14px; border-radius: 14px; background: var(--surface-2); font-size: 13px; line-height: 19px; overflow-wrap: anywhere; }
+.wwb__b--wide { grid-column: span 2; }
+.wwb__b h3 { font-size: 13px; line-height: 18px; font-weight: 750; }
+.wwb__b ul, .wwb__b ol { display: grid; gap: 2px; margin: 0; padding-left: 18px; list-style: disc; }
+.wwb__b ol { list-style: decimal; }
+.wwb__b > small { color: var(--ink-muted); font-size: 11.5px; }
+.wwb__n { font-size: 26px; line-height: 32px; font-weight: 800; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.wwb__n span { color: var(--ink-muted); font-size: 13px; font-weight: 600; letter-spacing: 0; }
+.wwb-line { display: block; width: 100%; height: 96px; }
+.wwb-line polyline, .wwb-line line { vector-effect: non-scaling-stroke; }
+.wwb-line polyline { fill: none; stroke: var(--running); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+.wwb-line line { stroke: var(--line-strong); stroke-width: 1; }
+.wwb__ax { display: flex; justify-content: space-between; color: var(--ink-muted); font-size: 11px; line-height: 14px; font-variant-numeric: tabular-nums; }
+@media (max-width: 1180px) { .wf-fields--3 { grid-template-columns: repeat(2, minmax(0, 1fr)); } .wf-two, .wf-two--wide, .wf-tpls--3 { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 760px) {
+  .wf-auto { grid-template-columns: 18px minmax(0, 1fr) 52px 24px; gap: 0 8px; }
+  .wf-auto__s { display: none; }  /* on a phone its last start waits with the rest, and its sentence has the whole width */
+  .wf-auto__m { display: contents; }
+  .wf-auto > .mk, .wf-auto__m > .tk__top, .wf-auto__x { grid-row: 1; }
+  .wf-auto__m > p { grid-column: 2 / -1; grid-row: 2; }
+  .wf-auto__d > summary { height: 28px; }
+  .wf-tpls, .wf-fields, .wwb, .fmap-key, .wf-meet__all, .wf-meet li > span:not(.mk) { grid-template-columns: minmax(0, 1fr); }
+  .wf-meet li { grid-template-columns: 18px minmax(0, 1fr); }
+  .wf-meet li > .link { grid-column: 2; }
+  .wwb__b--wide { grid-column: auto; }
+  .aw { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+}
+
+/* ============ Home's runs in short (WorkHome, #1476) ============ */
+/* The run timeline as a summary: one row per project, each run a thin bar on its lane, drawn with the timeline's own marks
+   (tp--*, tail, tl-future, tnow, tax, tnowcap). A narrow card keeps the whole hours that stand clear of now. */
+.rsum { display: grid; grid-template-columns: 72px minmax(0, 1fr); column-gap: 12px; align-items: center; }
+.rsum__lbl { align-self: stretch; display: flex; align-items: center; border-top: 1px solid var(--line); }
+.rsum__r { display: block; width: 100%; border-top: 1px solid var(--line); }
+.rsum__r--axis { border-top: 1px solid var(--line); }
+.rsum__r a:hover rect, .rsum__r a:focus-visible rect, .rsum__r a:hover circle, .rsum__r a:focus-visible circle { stroke: var(--ink); stroke-width: 1.5; }
+.rsum-ref { fill: var(--refused); }
+.rsum__sum { margin: var(--space-3) 0 0; }
+@media (max-width: 760px) {
+  .rsum { grid-template-columns: 64px minmax(0, 1fr); column-gap: 8px; }
+  .rsum .tax--wide { display: none; }
+}
 `;
