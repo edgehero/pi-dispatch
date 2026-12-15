@@ -354,6 +354,9 @@ of the same things as then (its model, turns, cap, secrets, image, instructions,
 otherwise the question is withdrawn, so a replacement never answers for the trigger it replaced. Its place alone counts only
 for a question asked under a release before this one.
 
+One case looks the same as an edit and cannot be told apart: the trigger that asked is deleted, and another with the same label
+or phrase and the same flow is then the only one and stands on its row. That one answers, with its own cap and secrets.
+
 [Switching the trigger off](triggers.md#a-name-and-switching-one-off) changes none of it. The question stays open and takes its
 answer, a To do is held, comes back on its day and is reported, and the run that goes on with it has the model, the cap and the
 secrets the trigger has in the file. What is switched off only starts nothing new.

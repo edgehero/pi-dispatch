@@ -99,7 +99,7 @@ and nothing about the box itself (`INT-CONTAINER-RUNTIME-CONTRACT`).
     decrease, and it is audited as the write it is.
   - **Doctor names them**, for the triggers its host serves: those that run with no turn limit, those with no dollar cap (by
     effect, so a trigger that names none on a deployment with none is among them), and as a warning those with neither and no
-    time limit. Every line says what is left to end such a run, each run's own limits over the deployment's, and where a schedule
+    time limit. One that is switched off (#1359) is in none of them. Every line says what is left to end such a run, each run's own limits over the deployment's, and where a schedule
     is in it that a run which stalls is paid for again. The warning adds, where no stall or token limit stands, that a busy run on an
     API key ends only by Stop.
   - **Said as a widening** wherever a change is planned: each plan's data carries why (`widens`), judged by what applies on either
@@ -1367,7 +1367,14 @@ and nothing about the box itself (`INT-CONTAINER-RUNTIME-CONTRACT`).
   path the backup's or this deployment's `.env` names, refusing any other path a manifest names before anything stops
   (`key-path-refused`); and keep the console tokens revoked or rotated since the backup out, with the newer sign-out
   generation, `--check` naming them by name and role as "stays revoked" (a tokens file that cannot be read refuses,
-  `tokens-unreadable`). A backup shall make its folder itself, exclusively and 0700, refusing one that exists even empty
+  `tokens-unreadable`); and (AMENDED 2026-12-15, #1359) put an automation back switched off where this host has it off now
+  and the backup has it on, wherever it stands in either file, `--check` naming each by its row, its flow and its name, and one that
+  is off in the backup back as it was: a restore starts no automation a person stopped. An automation is found by what the file
+  holds once (a schedule's, a watch rule's and a local event's id, a forge's one comment rule), else by its event whole, its labels
+  included, with what it runs, and last by its name; two that differ in nothing never take each other's place, and one deleted
+  here since that would start the same on the same event stays off too. `--check` names every one that is off here and was not
+  told for certain (found nowhere, or by its name alone), since the backup may hold it changed past knowing and on. The switches are read from the current file as JSON, so one that does not load still says them. Where it is missing or is no
+  JSON, there is nothing to judge by and the backup's goes back as it is; one that cannot be read is said. A backup shall make its folder itself, exclusively and 0700, refusing one that exists even empty
   (`folder-exists`). A folder under the deployment's `PI_BACKUP_DIR`, and any folder of a run the console starts, shall
   be this account's alone by the deployment folder's rule, with every folder above it (`folder-unsafe`). A SIGTERM, a
   SIGINT or the run's own `--deadline-ms <n>` (5 h 45 min for a run the console starts) shall stop the copy, remove the
@@ -2785,6 +2792,11 @@ writes retain their existing interactive confirmation. This adds no unattended p
   `admin/test/helpers/script-dom.mjs`. This supersedes the older run-markup exception in clause (l).
 
 ## REQ-OPERATOR-CONSOLE-SCREENS
+
+- **AMENDED 2026-12-15 (#1359), an automation that is switched off, and one with a name.** Every page that shows an automation shall
+  call it by its name where the file gives one, and no page shall say of one that is off that it starts, will start or is healthy:
+  what each page says is in `REQ-OPERATOR-CONSOLE-ACTIONS`, first bullet. The trigger page of a comment automation that is off
+  shall say what its comments still do.
 
 - **AMENDED 2026-12-15 (#1470), a To do is drawn as words, with no answer box.** Wherever a question is drawn (Home, Needs you, the
   board, its task, the run that asked, the pi panel) a To do shall say what it is, its steps with who ticked each, its day, its
@@ -5251,6 +5263,40 @@ writes retain their existing interactive confirmation. This adds no unattended p
 
 ## REQ-OPERATOR-CONSOLE-ACTIONS
 
+- **AMENDED 2026-12-15 (#1359), one automation is switched off in one press, and has a name.** Three actions on the triggers file,
+  each changing one key of one entry and held to the entry the page drew (`pageDigest`, 409 for another), which a tool leaves out:
+  - `trigger-off` (fields `index`, `pageDigest`) writes `off: true`. It only stops new starts, so the page applies it at once, with
+    its Undo (`atOnce`), and an agent token or a granted headless session may make it alone (`unattended`), which the two files prove:
+    that one entry's `off` and the file's `version` moved and nothing else. Its preview says what stops for that kind of automation,
+    that jobs it queued before go on with their questions, approvals and follow-ups, and that a machine with its own copy of the file
+    needs the same. It is refused, 409 with the host named, where it raises the file's version and a live host reads less, since that
+    host would hold every job, and where a live receiver or poller that takes this automation's events in does not say it reads the
+    switch (`reads`), since it would go on queuing its jobs; one that takes others in is named after the press. Where either cannot be read it goes on; that, and that each machine with its own copy needs the
+    same switch, is on the banner after the press and in what the chat tells the person (`tells`), since nobody sees a preview of it.
+  - `trigger-on` (the same fields) takes the key off. It is previewed and waits for a person's Confirm (`confirm`, never an agent
+    token's): what starts it again, that nothing which happened meanwhile starts anything, whether a one-shot is still armed or
+    spent, what a run of it may hold, and that it has no turn limit where it has none.
+  - `trigger-name` (fields `index`, `name`, `pageDigest`) sets the name every page calls it by, or takes it away where `name` is
+    blank, previewed and confirmed by a person. A name the loader would refuse is refused first, without repeating it.
+  - Each is audited under its own kind, so a row says which way the switch went. Undo of each is one of the three, held to the entry
+    as the write left it. The operator extension has `dispatch_trigger_off`, `dispatch_trigger_on` and `dispatch_trigger_name`, and the
+    fleet chat the same three: off made at once on a clean, watched conversation, the other two proposed on a card.
+  - Every page says the truth of one that is off: the list and Automation's All say so and count it, its schedule has no next fire and
+    no fault, and one that is still installed says what still starts it and why: the machines whose files differ, by name, of which one
+    that has it off refuses its runs and one that has it on starts them, or its own worker, which takes it away as it reads the
+    file and refuses a run that comes due before; Fire now, a re-run, a fork and New task refuse it by its name; the
+    trigger check, the map, `/dispatch` and the fleet chat's read mark it; a skill's Started by, a roadmap's state and a
+    dispatcher's inputs say it of the automation, the keeper and the watch rule they name. A watch rule's JSON form whose rule
+    leaves `off` out says that it starts runs, as `trigger-on` does. A spent one-shot reads as spent on Automation's All, where it
+    read as on.
+  - Its name is what a page, a preview, a banner and a command say of it, with its row where that matters, an agent's copy
+    included; the Runs filter and a run's page only of the trigger of the same row, forge and kind. What one run loaded is said by
+    the row its record kept.
+  - Acceptance: `admin/test/console-actions.test.mjs` ("an automation's switch: ...", "an automation is not switched off where a live
+    worker would hold every job for it, or a live receiver or poller would go on starting it ...", "an automation's name: ..."), `admin/test/automation-off.test.mjs`,
+    `admin/test/agent-policy.test.mjs`, `admin/test/chat-service.test.mjs`, the panel goldens `trigger-off.operator` and
+    `trigger-off.viewer`.
+
 - **AMENDED 2026-12-15 (#1470), what a person does about a To do.** Four actions, each a person's alone, with a preview and a
   Confirm, audited with the record's id and no word of the To do: `todo-report` (fields `questionId`, `generation`, `outcome`, `reference`,
   `date`, `note`), paid, since it starts the asking trigger's run, whose reserve the preview says with what pi asked to have
@@ -6150,13 +6196,13 @@ writes retain their existing interactive confirmation. This adds no unattended p
     names the project is refused at the preview with the same sentence. Tests: `admin/test/write-plans.test.mjs`, `admin/test/write-expect.test.mjs`,
     `worker/test/file-expect.test.mjs`, `admin/test/console-actions.test.mjs`. AMENDED 2026-10-24 (#737 PR 2): a
     sentence the console says about a row of a Configuration list names it as that page's tables and forms do, by the
-    0-based index they show ("trigger at index 2", `atIndex` in `admin/src/console/actions.mjs` and `rowName(what,
-    index, "console")` in `admin/src/write-plans.mjs`): the trigger, pause window and scoped limit edits' and deletes'
-    titles and lines, the whole-list pause-windows refusals ("pause window at index 1 is not an object"), the
-    allocation revert ("history row at index 0"), the loader's sentences an edit passes on, the Undo lines, the
-    confirm labels ("Delete trigger at index 1") and the banner after the write, so the page never says two numbers
-    for one row; this holds until the Configuration page converts to row buttons (PR 7a of #737), and the index a form
-    or a body sends is the same value either way. The pi tools and the `/dispatch` panel name the same rows by the
+    row they show, counted from 1 (CORRECTED 2026-12-15, #1359: this said the 0-based index, which the page dropped when it
+    got row buttons) ("trigger row 3", `atIndex` in `admin/src/console/actions.mjs` and `rowName(what, index, "console")` in
+    `admin/src/trigger-edit-core.mjs`), with a trigger's name before it where it has one: the trigger, pause window and scoped
+    limit edits' and deletes' titles and lines, the whole-list pause-windows refusals, the allocation revert, the loader's
+    sentences an edit passes on ("trigger row 2 (index 1)" without its index), the Undo lines, the confirm labels ("Delete
+    trigger row 2") and the banner after the write, so the page never says two numbers for one row. The index a form or a body
+    sends stays 0-based. The pi tools and the `/dispatch` panel name the same rows by the
     1-based number a person counts by ("Delete trigger #2" for index 1), as they always have. Tests:
     `admin/test/console-actions.test.mjs` ("the console's Configuration sentences name a row by its index ...; the pi
     tools still count from 1", "the whole-list pause-windows refusals name a window by the index the Configuration
@@ -6243,7 +6289,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
     fill follow (paid, danger or plain). `confirmLabel` says what the button does: a paid act's most ("Retry for up to
     $2.00", "Re-run (reserve
     unknown)", "<verb>, 1 job slot" with no dollar cap, and "Answer (zero-rated)" for an act that cannot spend, since
-    "$0.00" on a button reads as a price), a destructive act's words ("Pause the fleet", "Delete trigger at index 1",
+    "$0.00" on a button reads as a price), a destructive act's words ("Pause the fleet", "Delete trigger row 2",
     (i)), else "Confirm". `undo` is the bar's Undo line, decided at the preview where the file as it was is known: the
     write that puts the change back where one exists (`inverse`, `{action, body}` with a body that action's `fields`
     take, checked at the preview; a trigger, pause window, scoped limit or project add's delete of the new entry, a
@@ -7961,6 +8007,13 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
 
 ## REQ-TOPOLOGY-GRAPH
 
+- **AMENDED 2026-12-15 (#1359), an automation that is switched off.** The map shall draw its trigger as it draws a spent one-shot,
+  faded and dashed, with the chip `[off]`, its tip and the list saying that it is switched off, and keep its edges: they are what
+  switching it on brings back. A trigger with a name is called by it, on its node and in the details a selection shows. A name
+  is a value inside the renderer's quoted attributes and never markup: the console's check of a renderer's output reads a tag
+  attribute by attribute, so "Check style = web" draws and a real handler, style or `javascript:` link is refused
+  (`admin/test/console-html.test.mjs`). Tests: `admin/test/automation-off.test.mjs`, `admin/test/graph-html.test.mjs`.
+
 - **AMENDED 2026-10-29 (#749)**: Flows map lives at `/spend/flows`, with `view=map` or script-free `view=list`, source-index `select`, server-selected details, keyboard selection and zoom/fit controls. A spent one-shot retains its validated job id for its run link. The whole trigger file is judged by the worker loader against the same byte snapshot the graph displays; one invalid entry draws no partial graph. Viewer allocation history retains current and duplicate facts, including the current neutral split.
 
 - **Statement**: The harness shall make the trigger/flow **topology** visible: the topology pane of the
@@ -8483,7 +8536,9 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
   and starts one of that repository's automations on it, once, with no label put on by hand.
 - **Scope**: A repository of a project in projects.json and a label trigger of the reviewed triggers file for its forge. No
   roadmap is needed. Not a trigger that runs a command (it takes no task's words), starts several runs (`run.replicas`),
-  starts on a date, or whose label another trigger takes first: the page names each with why.
+  starts on a date, is switched off (AMENDED 2026-12-15, #1359), or whose label another trigger takes first: the page names each with
+  why. One switched off after the confirm and before a worker took the ask starts nothing: the ask ends `refused`, or `unstarted` where its
+  issue was made, and says that its automation was switched off (`automation-off`). One that is off takes no label from the next trigger.
 - **What a person gives**: a title (one line, 256 characters, 255 on Azure DevOps), the text, Done when (20 lines at most, written under the text as
   a list), the project, its repository, the automation, and for this one task a skill, a model with a known price, the turns
   at most and an image by a pinned name. Each option left empty is the automation's own. All of it can be changed until the
@@ -10044,7 +10099,7 @@ phrase-free reply.
   `REQ-FLEET-CHAT`); no tool applies one.
 - **The continuation**: at its pickup the worker checks the record's state, generation and continuation id (a recovered run's under
   the id it recovers, `recoveryOf`), checks the live trigger (the same trigger by its identity, what started the run that asked among it, wherever
-  it stands in the file, with the same flow, type, forge and mode, else `question-policy-changed`, the record withdrawn and one fixed comment), claims the record, and
+  it stands in the file, with the same flow, type, forge and mode, else `question-policy-changed`, the record withdrawn and one fixed comment; an automation that is only switched off, #1359, still asks, and one that merely looks like the asker, its replacement say, does not), claims the record, and
   only then passes every normal gate. AMENDED 2026-12-15 (#1470): its model, cap, turns, secrets, image and the rest of its trigger's
   fields are that trigger's as the file has it then, and an answer is checked against the trigger before it binds, in the console's
   preview and at its pickup.
@@ -10403,6 +10458,12 @@ phrase-free reply.
   `CONST-BUDGET-BEFORE-TOKENS`, `CONST-TRIGGER-AUTHOR-GATE`
 
 ## REQ-STEER-RUNNING-JOB
+
+- **AMENDED 2026-12-15 (#1359), while the comment trigger is switched off.** A comment with its phrase shall still reach a live run
+  that takes comments, whichever trigger started it, under the comment trigger's own `run.steer` and author gate, and start
+  nothing: where no run takes it, and for one that came late, the job kept behind it is a reply (`parkedReply`), which the worker
+  gives to a run that waits for an answer there or refuses (`automation-off`). Tests: `receiver/test/automation-off.test.mjs`,
+  `worker/test/processor.test.mjs` ("a reply with the phrase starts nothing where no run waits ...").
 
 - **AMENDED 2026-10-31 (#766, #772)**: Delegated cancellation stops late continuation just as a human cancellation does, without manufacturing a human touch. A rejected draft answer with changed/unread source identity still settles held/inbox state but must not carry private text through a late fallback onto another forge. The refusal is recorded with its pickup project and named fixed diagnosis; ordinary delivery receipts are UNCHANGED, checked.
 
@@ -13542,9 +13603,9 @@ says so in its own words.
   breaks; a choice with its label; the decision), and the console's preview shows it again. The writes the console
   already has, with the operator extension's names and shapes, each judged by its action's policy (a proposal the
   person confirms, or made at once where an agent may make it alone on a clean, watched conversation):
-  `dispatch_trigger_add`, `_edit` and `_delete` (the tool's own refusals first, as the extension's), `dispatch_pause_add`,
-  `_edit` and `_delete` (pause windows; the fleet's, a queue's and a resident's pauses were already the chat's; no
-  trigger has a pause of its own), `dispatch_limit_add`, `_edit` and `_delete`, `dispatch_project_add`, `_edit` and
+  `dispatch_trigger_add`, `_edit` and `_delete` (the tool's own refusals first, as the extension's), since #1359 (AMENDED
+  2026-12-15) `dispatch_trigger_off` (made at once, as a pause is), `_on` and `_name` (proposed), `dispatch_pause_add`,
+  `_edit` and `_delete` (pause windows; the fleet's, a queue's and a resident's pauses were already the chat's), `dispatch_limit_add`, `_edit` and `_delete`, `dispatch_project_add`, `_edit` and
   `_delete`, `dispatch_artifact_pin` and `_unpin`, and a central list's items, `dispatch_list_move`, `_pin` and `_unpin`
   (the agent tools `list-move`, `list-pin` and `list-unpin` already named, unattended). A list's declaration
   (`list-add`, `list-edit`, `list-delete`) stays a person's: the chat describes it and links Projects > Lists. 57 tools,
@@ -14703,5 +14764,6 @@ since every value in it is the console's and the person's.
 | 2026-12-14 (#1461, a flow's question asked again) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, Needs you's "What is listed": a flow's question that a later run asks again under its key has waited since it opened, in Needs you's order, its Asked time and its age, as a resident's has, and the run that asked it last is still the one its row names and its checks read; where it was asked again since it opened, its Asked line says both times, when it opened and when that run asked; the RESIDUAL of the row above is done. UNCHANGED, checked: `REQ-QUESTION-LIFECYCLE` (no record changes), `REQ-CONSOLE-SECURITY` (the rows gain a time, no word of a question), `REQ-FLEET-CHAT` (`dispatch_parked` keeps Needs you's order and says how long each has waited, now from when a question opened), `REQ-RESIDENT-SERVICES` and `REQ-WORK-ITEMS` (a resident's question and its task as they were). Acceptance: `admin/test/console-resident-asks.test.mjs`, `admin/test/chat-reads.test.mjs`, `worker/test/question-record.test.mjs`. |
 | 2026-12-15 (#1462, Home's always-on questions in their words) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, "Home" and "Needs you's items": Home's row of an always-on automation's question quotes its words, with the automation that asked on its page, where a question in words said its cue alone, so five questions of one automation were five rows alike (the owner's decision of 15 Dec; one with choices was read with its labels and drawn in its words already); a read that fails says so beside the cue, on Home and on the board's card, by the one part that draws both. **`REQ-CONSOLE-SECURITY` AMENDED**, a dated bullet on clause (l): the words are read in the one question read, for the always-on automations' questions among the rows Home draws (at most 5) and no others, Home's choice-label read leaving them out where it read one with choices past its rows, an operator's (a read-only console's too, without the choices), the fleet chat's as Needs you's are, never a viewer's, an agent's, the snapshot's or `/api/state`'s. UNCHANGED, checked: `REQ-RESIDENT-SERVICES` "Its questions" (a viewer reads a question's state, time and cue words, never its words, as before; no record, block or answer changes), `REQ-QUESTION-LIFECYCLE` (no record changes), `INT-QUESTION-STATE-CONTRACT` and `INT-REQUEST-FIELDS-CONTRACT` (the operator's read `residentQuestionWordsOf` and the record as they were; a resident's question carries no request fields), `REQ-FLEET-CHAT` (`dispatch_parked` and the chat's read of Needs you already held every resident's words; `dispatch_page` of Home now holds those of its rows, scrubbed as every page's text), the board's and Needs you's reads (`REQ-OPERATOR-CONSOLE-SCREENS` "Tasks" and "Needs you", as they were). Acceptance: `admin/test/console-home-resident-words.test.mjs`, the panel golden `overview-question-resident.operator`, the WorkNeedsYou ledger. |
 | 2026-12-15 (sample names) | Wording only. The examples in `REQ-NAMED-LOCKS`, `REQ-PRIVATE-ENDPOINTS` and `REQ-MULTI-HOST-COORDINATION` use the repository's sample names (an endpoint `dev-board`, a lock `web-test-stack`, a project `webshop`, hosts `host-a1`, `host-a` and `Host-A.local`, labels `pi:deploy-check` and `pi:hw-check`, addresses in `192.168.1.0/24`). No entry's meaning moves; every requirement and acceptance clause is UNCHANGED, checked. |
+| 2026-12-15 (#1359, an automation's name and off switch) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: NEW top bullet "one automation is switched off in one press, and has a name": `trigger-off` (at once with its Undo, an agent's alone too), `trigger-on` and `trigger-name` (previewed, a person's Confirm), what each says and refuses (an older live worker, and a receiver or poller that does not read the switch), and what every page says of an automation that is off and of one with a name; **CORRECTED**, the same entry's sentence on how the console names a row: from 1, as it has since its row buttons. **`REQ-OPERATOR-CONSOLE-SCREENS`**, **`REQ-TOPOLOGY-GRAPH`** (the `[off]` chip, and a name that spells an attribute) and **`REQ-STEER-RUNNING-JOB`** (a comment reaches a live run while its trigger is off) **AMENDED**: a top bullet each. **`REQ-ADMIN-VIA-PI-EXTENSION` AMENDED**: the tools `dispatch_trigger_off`, `dispatch_trigger_on` and `dispatch_trigger_name`. **`REQ-FLEET-CHAT` AMENDED**: the same three. **`REQ-NEW-TASK` AMENDED**: it does not offer one that is off, and an ask taken after the switch says so. **`REQ-BACKUP-RESTORE` AMENDED**: a restore leaves off what is off here now, how it finds each, and what it could not tell for certain. **`REQ-RUNNER-TURN-BUDGET` AMENDED**, one sentence: doctor's lines on lifted limits leave out one that is off. **`REQ-QUESTION-LIFECYCLE` AMENDED**, one clause: a question and a To do of one that is off stay. `REQ-FOLLOW-UPS`, `REQ-DELEGATED-MERGE`, `REQ-APPROVAL-GATES`, `REQ-MANAGED-RUN-FORK` (a fork of one that is off is refused as a re-run is), `REQ-NAMED-LOCKS`, `REQ-TRIGGER-AUTHOR-GATE` and `REQ-MULTI-HOST-COORDINATION` UNCHANGED, checked: each reads the entry as written, or the events of one that is on. |
 | 2026-12-15 (#1456, no limit) | **`REQ-RUNNER-TURN-BUDGET` AMENDED**, NEW bullet "No limit": the word `"none"` and where it is taken, what ends such a run, the number its container is handed, what always keeps a number (a resident, a review, a follow-up, a chained child, and an agent's own start), who may set it, and doctor's three lines with what is left to end each. **`REQ-MODEL-POLICY` AMENDED**, the #968 bullet: a mixed pool runs under the explicit `"none"`, and refuses as before with the field left out. **`REQ-TOKEN-ACCOUNTING-AND-CAPS` AMENDED**: a trigger's own cap may be lifted, the deployment's never by a trigger, and an uncapped job's refusal under a window names both ways out. **`REQ-JOB-ACTIVITY-LIMITS` AMENDED**: what a run with neither bound is left with; none of its limits moves. **`REQ-FOLLOW-UPS`, `REQ-DELEGATED-MERGE` and `REQ-STARTERS` AMENDED**: each keeps a number of its own. **`REQ-SUBSCRIPTION-AUTHENTICATION` AMENDED** in one clause, the pool's cap. **`REQ-ADMIN-VIA-PI-EXTENSION` AMENDED** in one clause, `dispatch_trigger_edit`'s `maxTurns`. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, (e): a folder run's re-run keeps its own turns and cap and says them. UNCHANGED, checked: `REQ-SPEND-CAPS-MULTI-WINDOW` (a window reserves and refuses as it did), `REQ-RUN-RECOVERY` (a durable run's holds multiply only where there is a cap to hold), `REQ-RESIDENT-SERVICES` (a segment keeps its hold and gets 30 turns where the deployment's are lifted), `REQ-SCOPED-LIMITS`, `REQ-OPERATOR-CONSOLE-SCREENS` (no page gains a control here; what shows the word shows it in words), `REQ-CONSOLE-SECURITY`, `REQ-FLEET-CHAT` (a proposal of the word waits for its card as every edit does). |
 | 2026-12-15 (#1470, a To do) | **`REQ-QUESTION-LIFECYCLE` AMENDED**: NEW bullet "A To do", what only a person can do outside pi-dispatch, asked with cue `action` and options `todo`, ticked, held until a day, and reported by a person instead of answered; a forge comment never settles one; the writers' list says that a report is its only answer. NEW bullets for every question: an answer is used only by a run that started, and one whose conversation could not be saved is asked all the same, so "Resume parks never depend on the store" holds no longer for it nor for a To do. "The continuation" finds its trigger by identity and runs under its fields as they are then. **`REQ-RUNNER-TURN-BUDGET` AMENDED**, "No limit": that run takes the trigger's `"none"`, since a person started it, and a follow-up's never does. **`REQ-AWAIT-INPUT` AMENDED**: the extension that offers it under `PI_REQUEST_TODO` and what a park on one leaves out. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: `todo-report`, `todo-tick`, `todo-hold`, `todo-release`. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: drawn as words with no answer box, and where a held one stands. **`REQ-TERMINAL-CHAT` AMENDED**: its commands, and what an item's address opens. **`REQ-FOLLOW-UPS` AMENDED**: a follow-up waits while one is held. **`REQ-CONSOLE-SECURITY` AMENDED** in (l): what of one is an operator's. **`REQ-PARKED-ANSWERER` AMENDED**: it takes no draft. **`REQ-ANSWER-WITHDRAW` AMENDED**: a report of either mode is taken back as a fresh-mode answer is. `REQ-APPROVAL-GATES`, `REQ-PROJECT-COUNCIL` and `REQ-RESIDENT-SERVICES` UNCHANGED, checked: a To do is no approval, no council is asked about one, and an always-on automation asks for none yet. |
