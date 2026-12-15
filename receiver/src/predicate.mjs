@@ -14,6 +14,11 @@
 // Issue #1126. Also the boot's version check: a receiver installed beside an older @edgehero/pi-dispatch, whose job builder
 // would drop `deferredStart` and run a dated job now, fails at start here, since that release has no `./deferred-start`.
 import { isDateLabel } from "@edgehero/pi-dispatch/deferred-start";
+// The label predicate itself is the worker package's leaf since issue #1325: `pi-dispatch triggers check` and the console
+// prove with it that an earlier rule always takes a later one's events, and neither may hold a copy of the approval gate.
+import { matchesRule } from "@edgehero/pi-dispatch/label-rule";
+
+export { matchesRule };
 
 /** The set of label names present on an issue/PR; non-string names are dropped. */
 export function labelSet(labels) {
@@ -39,25 +44,6 @@ export function matchedLabel(L, predicate) {
 	const anyHit = (predicate?.any ?? []).find((x) => L.has(x));
 	if (anyHit !== undefined) return anyHit;
 	return predicate?.all?.[0] ?? null;
-}
-
-/**
- * Per-rule label predicate over the label set `L`:
- *   (any empty OR L∩any ≠ ∅) AND (all ⊆ L) AND (L∩none = ∅).
- * An empty `any` is vacuously true, so the `all`/`none` clauses carry the requirement; the loader
- * guarantees at least one positive selector where the predicate is the approval gate (label triggers and
- * `labeled` PR triggers), so a validated approval rule can never match every event. Reads only its
- * arguments and never throws -- the gate's purity extends here, and the defensive `?? []` covers a rule
- * the loader has already validated.
- */
-export function matchesRule(L, rule) {
-	const any = rule?.any ?? [];
-	const all = rule?.all ?? [];
-	const none = rule?.none ?? [];
-	if (any.length > 0 && !any.some((x) => L.has(x))) return false;
-	if (!all.every((x) => L.has(x))) return false;
-	if (none.some((x) => L.has(x))) return false;
-	return true;
 }
 
 /**
