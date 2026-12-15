@@ -821,6 +821,59 @@ as `subscription_auth_hold`. See [subscription renewal](subscription-auth.md#adm
 
 Release numbers come from the git tags.
 
+### Unreleased: a To do (#1470)
+
+An agent can ask for something only a person can do outside pi-dispatch, such as buying a part, and its work goes on once a
+person reports it ([a To do](questions.md#a-to-do)). Nothing asks for one by itself: the agent does, where a trigger lets
+it ask questions. **Order: the job image, then every worker, then every console.** The receiver has no change.
+
+| Stored state | What changes and how to move it |
+|---|---|
+| `run:question:*` | A To do's record is version 3: cue `action` and options `todo`, with `todo`, `ticks`, `hold` and `sessionUntil`, and a report in its answer. An ordinary question moves to version 3 only where its answer came back because the run it started never did (`returned`, `sends`): an earlier worker would queue the next answer under the refused run's id, which starts nothing; and where the run that asked had no turn limit or no cap of its own ([no limit](triggers.md#no-limit)): an earlier worker would start the answer's run with a word it cannot read. Every other question stays version 1 or 2, with new fields an earlier release leaves alone (`asker`, `same`, `answer.startedAt`). A worker or console of an earlier release skips a version 3 record as a newer release's and changes nothing in it, also not at its expiry or its item's close: a worker of this release does that. |
+| Job data | A report's job carries `todoReport` and is version 26, so a worker of an earlier release defers it (`newer-release`): it would have quoted the reference and the note on the issue. It is the same version a limit at `"none"` needs (the next part). No other job moves. |
+| Job environment | New `PI_REQUEST_TODO`, `1`, wherever `PI_REQUEST_FIELDS` is written. A runner of an earlier image ignores it and offers the tool as it was; a worker of an earlier release writes none, and a new image then offers no To do. |
+| Session store | The `parked` file of a conversation that waits on a To do holds `"todo": true`, and this release never takes a comment as its answer. |
+| Questions and their triggers | A question is matched to its trigger by what makes it that trigger, the label or phrase that started the run among it, where an earlier release asked for the same place in the file. So a rule added above no longer withdraws a question, and taking that label or phrase off the trigger now does. A question asked before the upgrade is matched by its place, as before. The run an answer starts takes its model, cap, turns, secrets and image from the trigger as it is then. An earlier worker that takes the answer uses the ones of the run that asked. |
+| Run records | A question's `cue` can be `action`. A worker or console of an earlier release leaves the question out of such a record when it reads it. Its shape is unchanged. A resume-mode run whose conversation could not be saved now names its question with mode `fresh` and has no reason, where it was recorded as `awaiting-input`. |
+| Audit log | NEW kinds `todo-report`, `todo-tick`, `todo-hold` and `todo-release`. None holds a word of the To do. |
+| Follow-ups | A follow-up that waits for a To do says `on-hold`, a new word in a work record. A console of an earlier release says that the follow-up goes back to pi and not when. |
+| Mixed versions | A worker of an earlier release on the same item can open questions beside a To do and cannot end it. A console of an earlier release does not draw a To do asked in fresh mode. One asked in resume mode it draws as a plain question with an answer box: an answer sent there is refused by the worker as `not-parked` and changes nothing. Beside an earlier worker an ordinary question of version 3 is blocked too, as the next row says of a rollback. Upgrade every worker, then the consoles, in one window. |
+| Rolling back | An earlier worker or console changes nothing in a version 3 record and shows none, and while the record is there its key is taken: a reply to it runs as an ordinary comment job and costs money, and a run that asks under the same key is paid for and ends with `question-state-unavailable`. Reporting or withdrawing it does not free the key, since an ended record is kept 32 days, and an open one stays for good with no worker of this release to end it. So report, answer or withdraw what you still need while this release runs, stop the workers, **delete the version 3 records, their ids in the indexes and the jobs their answers queued, as below**, and start the earlier release. Its runs can then ask under those keys again. |
+
+The rollback's delete, with every worker stopped. An id left in an index without its record would be counted as an open
+question and looked up every minute by the earlier release, for good, so the record goes last. Its answers' jobs go too,
+from every queue and every list that names them: the earlier release numbers a question's asks from 1 again, and the queue
+keeps a job for 31 days, so an answer to one would take the id of a job that already ran, and start nothing. It prints each id it
+removed, and leaves every question of version 1 and 2 alone. Here for the `pi-dispatch-valkey` container, with
+`VALKEY_PASSWORD` set in this shell as [costs.md](costs.md) shows; with a `valkey-cli` on the host, give that its `-h`
+and `-p` in place of the `docker exec` part:
+
+```bash
+vk() { REDISCLI_AUTH="$VALKEY_PASSWORD" docker exec -e REDISCLI_AUTH pi-dispatch-valkey valkey-cli "$@"; }
+vk --scan --pattern 'run:question:q:*' | while read -r key; do
+  vk GET "$key" | grep -q '"version":3[,}]' || continue
+  id=${key##*:}
+  for index in open due check; do vk ZREM "run:question:$index" "$id" > /dev/null; done
+  vk --scan --pattern "bull:*question-${id:0:12}-*" | while read -r job; do
+    for list in completed failed delayed prioritized; do vk ZREM "${job%:*}:$list" "${job##*:}" > /dev/null; done
+    for list in wait paused active; do vk LREM "${job%:*}:$list" 0 "${job##*:}" > /dev/null; done
+    vk DEL "$job" > /dev/null
+  done
+  vk DEL "$key" > /dev/null && echo "$id"
+done
+```
+
+`vk ZCARD run:question:open` then says how many questions are open for the earlier release.
+
+**Rolling back both parts of this release, in this order:**
+
+1. While this release still runs, put a number in place of every `"none"`: in the triggers, in the settings file and in each
+   host's `.env` (the next part's *Rolling back* row). An earlier worker refuses to start on `PI_MAX_TURNS=none`.
+2. Report, answer or withdraw every question you still need, and let the line run empty. A job queued at version 26, for either
+   reason, waits on an earlier worker as `newer-release` until you cancel it.
+3. Stop every worker, and run the lines above. They take the questions of a run with no limit too.
+4. Start the earlier release.
+
 ### Unreleased: no limit on turns or dollars (#1456)
 
 A trigger may say `"maxTurns": "none"` and `"maxCostUsd": "none"`, and the deployment `PI_MAX_TURNS=none` or `maxTurns: "none"` in

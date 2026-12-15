@@ -340,6 +340,10 @@ Two consequences worth internalising before you design anything:
   - The comments pi-dispatch writes on an item by itself, `isOwnComment` (`own-comments.mjs`), against every place in
     `worker/src` that posts one, read out of the source (`worker/test/own-comments.test.mjs`): a new writer, a new wording or a
     third way to a forge fails there until its words are known, or it is named as one that holds a person's.
+  And the To do's fields and bounds in `docs/questions.md` against `REQUEST_TODO_*`, and its commands in `docs/chat.md` and on
+  the terminal's screen against `parseTodoInput` (`worker/test/questions-doc.test.mjs`), and the rollback step of
+  `docs/upgrading.md` against `questionKeys()` and the continuation's job id (there too); and `recoveredKeys`
+  (`worker/src/question-record.mjs`) against `RECOVERY_CAP`, `recoveryClaimKey` and `recoveryJobId` (`question-enqueue.test.mjs`).
   And the film's words against the README's rules and its real screens against "Sample data." (`admin/test/video.test.mjs`).
   Add a table, add its bolt. Where the relation is NOT real, say so in the test
   rather than manufacturing one: `PR_ACTION_VOCAB.dflt` is deliberately unpinned, with a line explaining

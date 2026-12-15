@@ -1693,6 +1693,11 @@ console says this only where it read the run's own record, on this machine and i
 the newest the list shows is answered as any other, one asked in the last ten minutes or whose record could not be read is never
 called gone.
 
+**A [To do](questions.md#a-to-do)** is something a person does outside pi-dispatch, so its row has no answer. An operator
+reads its steps and where it stands, and **Open** leads to its task, which says in full what to do and how to report it
+(`pi-dispatch chat`, until its buttons are here). One somebody holds until a day is not on the list before that day: its
+task is In line, with the day.
+
 **A row** says what it is (its mark), what it says, its priority, what it blocks and how long it has waited, and has its
 one action. A question's **Answer** opens [its task's page](#a-tasks-page), with the request whole and every way to answer it;
 where a rule drafted an answer it says **Open the draft**. An approval has **Approve**, with the amount where it raises a
@@ -3036,6 +3041,7 @@ preview with what it may cost.
 | A task's page, after an answer | Withdraw | `answer-withdraw`: takes back an answer, a decline, a question back or an approval whose run has not started ([below](#answering-a-parked-run)). Free. A person's action, which no tool reaches. |
 | The fleet chat | Review and confirm, on an answer card | The fleet chat's draft of an answer to a parked question, or a decision on an approval (`parked-answer`, `question-answer`): the same preview as on the question's task, of exactly the answer the card shows, which only you confirm, in your session; recorded as yours, given through the fleet chat ([fleet chat](fleet-chat.md#answering-for-you)). A card sends one answer. |
 | A task | Answer a question, Withdraw the question | Answers a question a skill asked without a saved conversation, or withdraws any open question ([below](#answering-a-question-a-skill-asked)), and on the run page one whose new run never went on. An answer costs money: it starts the asking flow's new run. An answer to a question a resident asked is given on its page, costs nothing and starts no run, and that question has no Withdraw. |
+| `pi-dispatch chat` for now, no page yet | Report a To do, tick its steps, hold it until a day | What a person does about [a To do](questions.md#a-to-do): `todo-report` costs money, since it starts the asking flow's new run, and says its limit first; `todo-tick`, `todo-hold` and `todo-release` are free and apply after a Confirm. A person's actions, which no tool reaches and no card of the fleet chat sends. |
 | Run | Re-run | Runs the same thing again ([below](#re-running-a-run)). Costs money. Its banner's Undo cancels the new run before it starts. |
 | After a re-run | Cancel a queued job | Takes the job the re-run queued out of its queue before it starts ([below](#cancelling-a-queued-job)). |
 | Run | Steer, Follow-up, Withdraw | Sends a message to a running, steer-armed job, or takes one back ([below](#steering-a-running-job)). Spends from the run's own reservation. |
@@ -3803,8 +3809,12 @@ scheduler's `name` in `schedulers` is its cron trigger's id, or null for a sched
 Each failed job in `failed.rows` carries `supersededBy`: the id of a later run of the same work that completed after
 it failed, or null (both roles; a job with one is not counted as to fix).
 Whether a park is being answered is not in `/api/state`; `/api/run` says it per run (`pendingRunOnTarget`).
+The question of a [To do](questions.md#a-to-do) (`options: "todo"`) carries `todo`: how many `steps` it has and how many
+are `ticked`, the day it is `neededBy`, and its `hold` (`{kind, until}`), for every role. The task of one that is held
+counts in `work` as In line until that day.
 
-`GET /api/run?id=<job id>` (or `?url=<issue or pull request link>`, which finds the newest run on that target) returns
+`GET /api/run?id=<job id>` (or `?url=<issue or pull request link>`, which finds the run whose [To
+do](questions.md#a-to-do) is open on that target, and else the newest run on it) returns
 one run and the chat it can have now: its state, `mode` (`live`, `reply`, `fork`, or null with a fixed `says`
 sentence), the running job it goes on as, whether it takes messages, whether a live transcript exists, its progress
 numbers, its forge link, whether a newer run on its target exists, and for a parked run the job queued or running on
@@ -3817,7 +3827,11 @@ a completed run that lacked its flow or an extension ([What a run loaded](#what-
 operator's copy alone adds `toolLog`: the run's last failed tool calls and the skills it used (`{ failed, calls: [{
 tool, line, error, at }], skills: [{ name, tier, count }], skillsReported, continues }`), the lists empty when none is
 kept, `continues` true for a run that went on as a recovery (its recovery's page has them), or null when it could not
-be read; a viewer's and an agent's copy have no such key. This is what
+be read; a viewer's and an agent's copy have no such key. It also adds `todo`, the words of an open [To
+do](questions.md#a-to-do) the run asked, which is answered for as long as the To do is open, also once the run has left
+the history. A `question` whose answer came back because its run did not start carries `returned`, when and the reason's
+word, for every role. Once a person reported a To do, the `question` of the run that asked carries `answer` (`{outcome, at}`),
+`outcome` `done` or `cannot`, for every role too. This is what
 `pi-dispatch chat` asks. The fields are `INT-CONSOLE-STATE-API`'s. A run id is a `404` only when everywhere a run is
 kept was read and holds none of it, the run page's run-not-found rule; when one of those could not be read, the answer
 is a `503` whose sentence names what the console could not read ("whether a run with that id exists could not be
@@ -4027,8 +4041,8 @@ allows the random pool it was queued with, as `question-policy-changed (the trig
 an answer queued, whose question this trigger no longer asks as it did, or by the reason of another check the worker makes
 of the file before it starts a job: `approval-policy-changed (its approval policy)`, `once-already-spent (a one-shot already
 spent)`, `merge-policy-changed (its merge permission)` or `private-endpoint-withdrawn (its private endpoints)`. A trigger
-that asks in fresh mode also says that a change of its event, forge, flow or ask mode withdraws its questions, and a gated
-one that a change of its gates, their deadline or raise, or its job cap cancels its parked approvals. A viewer sees these
+that asks in fresh mode also says that a change of its event, forge, flow or ask mode, or taking off the label or phrase that
+started the run that asked, withdraws its questions, and a gated one that a change of its gates, their deadline or raise, or its job cap cancels its parked approvals. A viewer sees these
 facts but no write controls or private task/instruction text.
 Instructions are escaped for operators.
 Runs are matched by what the row says, so where the triggers file could not be read, or has no such row, the page says nothing of

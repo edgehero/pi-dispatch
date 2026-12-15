@@ -9214,6 +9214,12 @@ decision model is still refused under a cap as `unboundable`.
 
 ## DES-WORK-LANES
 
+- **AMENDED 2026-12-15 (#1470): a task whose To do somebody holds is in line, with its day.** What it waits for is a day, and nothing a
+  person could do now. `laneOf` gets that as a live fact beside what runs, waits and asks, and it comes before everything the
+  pull request may need: the person decided that the task waits. On the day it asks again by the reader's clock alone.
+  REJECTED: leaving it in Needs you with a note, where a person would look past it every day until it counts for nothing; and a
+  lane of its own, since in line already means that the next step comes by itself.
+
 - **Decision** (#1309 part 2, owner decisions of 2026-12-09 and 2026-12-12): an item's lane is worked out on every read,
   by one pure function the worker and the console share (`worker/src/work-lanes.mjs` `laneOf`), from the item's lane
   facts and what the fleet's own rows say runs, waits and asks now. REJECTED: storing the lane, which goes stale the
@@ -11159,7 +11165,8 @@ signed exit line, so its ask could not be trusted, `DES-MCP-OPERATOR-ONLY`); *sa
   has no parked run), and only seven named writers change it, each one compare-and-set: a bound answer, the run that resumed
   the asking run's own transcript, `withdraw_question` from a later completed run of the same item and flow, an
   operator's audited withdraw, the sweep (expiry, the item merged, closed or gone, a trigger change), the cap and, since
-  2026-12-13 (#1436), the cancel of a waiting job that carries its answer.
+  2026-12-13 (#1436), the cancel of a waiting job that carries its answer. Since 2026-12-15 (#1470) an operator also ticks,
+  holds and releases an open To do, which stays open, and a run whose container never started puts the answer it took back.
 - **Why**: the signal #917 lost was lost twice. A credential flow could not ask at all (`run.resume` is refused beside a
   secret), and the console derived "answered" from "a later run on the same item", so a label run or a push cleared a
   question nobody had answered. A record keyed by item, flow and key gives a question an identity of its own: asking
@@ -11180,7 +11187,9 @@ signed exit line, so its ask could not be trusted, `DES-MCP-OPERATOR-ONLY`); *sa
   OPENED (`openedAt`), so a re-ask that lands before a reply's pickup does not lose the reply.
 - **Resume parks never depend on the store**: the park worked before #917, so a record that cannot be written in resume
   mode is logged and the park completes as before, its run record naming no question (the later-run rule then judges
-  it). Only a fresh ask, whose record is its only trace, ends `question-state-unavailable`.
+  it). Only a fresh ask, whose record is its only trace, ends `question-state-unavailable`. AMENDED 2026-12-15 (#1470): so do a
+  To do and a question whose conversation could not be saved, asked by a resume-mode run: no reply could ever reach either, so
+  their record is their only trace too.
 - **A reader that judges a pickup (2026-11-29, #1140)**: the trigger edit preview asks what a queued question job meets at
   pickup under a proposed file through `decideQuestionPickup` (`worker/src/question-runtime.mjs`), the read-only half of the
   runtime's `before`: its reads (the record, the decision key and the item's open records, and the live-file policy check)
@@ -11211,6 +11220,63 @@ signed exit line, so its ask could not be trusted, `DES-MCP-OPERATOR-ONLY`); *sa
   cancelled (a second truth beside the record, kept as long as the record is); ending the question only after the removal (a
   console whose bound fires in between leaves it answered, and the run comes back); leaving an answer no worker took to ask
   again (what a cancel does would hang on the moment a worker looked; Withdraw is that act, and says so).
+- **A To do is a question that is reported (2026-12-15, #1470)**: what only a person can do is asked, shown, counted, expired and
+  continued as a question is, so it is one of them, with a cue and options of its own, rather than a store of its own.
+  - *One way to settle it, in both modes.* A resume-mode question is answered by a job on its comment trigger, which finds the parked
+    mark, needs the queue to still hold the asking job and cannot name a pull request. A To do may wait 60 days, longer than any of
+    these last, and no comment may settle it. So its record keeps the asking job's data in both modes, and its report starts that
+    trigger's run itself, in the saved conversation where there is one. REJECTED: settling resume mode through `parked-answer`, for
+    those reasons; and taking a comment that says "done" as a report, since anyone who may comment could then say that a person
+    bought something, and a reply meant as a question would end it.
+  - *A hold is a fact on the open record, never a state or a job.* REJECTED: a `held` state, which every reader of `open` would have
+    to learn or lose the question; and a delayed job for the day, which holds a place in the queue for two months, is lost with
+    it, and starts something where only a person can go on. The record's expiry and due index move with the hold, and each reader
+    compares the day with its own clock.
+  - *The horizon is what the run needs to go on.* 60 days for a run that starts afresh, and for a saved conversation its own end.
+    REJECTED: keeping a transcript longer because somebody waits for a parcel: the folder's one retention would have a second owner.
+  - *No cap takes a held one.* The cap drops the question nobody looked at; this one a person looked at and is acting on.
+  - *The cost is two strings.* A number invites a sum, and a sum of money pi-dispatch never spent, in several currencies, beside the
+    dollars it did, says something false. `outsideCost` never reaches a micros field.
+  - *The thread says who, not what.* A forge item may be public, so the order number and the note go to pi and to the record alone.
+  - RESIDUAL: an operator's word is all there is. Nothing checks it, and the tool's words, the docs and the preview say so.
+- **An answer belongs to the run that uses it, and a question to its trigger (2026-12-15, #1470)**, for a To do and an ordinary question.
+  - *Given back, not claimed late.* The claim at the pickup stays, since it is what makes one answer start one run. What changed is its end:
+    the container's start is written on the record, and a run that ends without one puts the answer back. REJECTED: claiming only at
+    the start, where every gate between would run on an answer a second job could still take; and starting the same run again when
+    the cap rolls over, which spends later on a word a person gave for now.
+  - *The person sends it again.* A report is kept beside the question and nothing sends it by itself: what refused it is a person's to
+    settle, and they may know more by then.
+  - *Another id for another try.* The queue keeps a refused job under the continuation's id for a month, so the same id would start
+    nothing. The count of tries is in the id, and raises the record's version, since an older build would leave it out.
+  - *By identity, not by place.* `triggerIndex` alone withdrew a question for an unrelated rule added above its own. The rest of the
+    worker finds a job's trigger by what it matched, so a question keeps that too. Where two entries cannot be told apart there is
+    no answer, and the place decides only for a record that does not say. REJECTED: the place and the digest as a second chance for
+    a rule whose label was edited where it stands. With the asking rule gone, its neighbour with the same skill took the question
+    that way, under its own cap, secrets and leave to merge, and nothing in the file tells the two apart.
+  - *A start is written before it and taken back.* Written after, a crash between the two would give back an answer a container
+    used. The runtime says where none started, and only the attempt that wrote the start takes it back, so a second attempt that
+    never started leaves the first one's.
+  - *One place gives it back.* The worker's pickup wraps every check, so the give-back stands there, once, for each result that is a
+    refusal. In the processor alone it missed every check before it, and the sweep then queued a finished job again every half hour.
+    REJECTED: failing the job where the give-back could not be written, so that the queue tries again: the run is settled, its
+    container may have been paid for and a person may have cancelled it, and the second attempt spent again or undid the cancel.
+    The sweep does it instead, and asks the job rather than the clock, since a run may wait for days. In a mixed fleet an earlier
+    release's worker may have run it and written no start, so whatever says that a container ran keeps the answer: a result that
+    is no refusal, money reserved or an exit code on one that is, and a recovery, which only a container's checkpoint can start. A run
+    cancelled after its money was reserved and before its container looks the same, so this release's worker says in its result that
+    its starts are on the record (`startOnRecord`), and the record decides.
+  - *The same To do is its steps.* pi writes its sentence anew on each ask, so two spellings of one thing dropped a person's tick and
+    hold. What they ticked are the steps, with the day and the links; the sentence decides only where there are none.
+  - *The trigger's fields as they are now.* The asking job's data is the item's, the flow's and the person's; the model, cap, secrets and
+    image are the operator's, who may have lowered a cap since for a reason. REJECTED: keeping the ones it was asked under, which the
+    docs never said and a month's wait makes stale. A limit the trigger says `"none"` for (#1456) is one of them: a person's answer or
+    report starts this run, so the word holds, and only a follow-up keeps its numbers. The preview says the run's cap and turns, since
+    a reserve alone cannot say that there is none.
+  - *One conversation, one run.* A report comes from the console, so no comment of its own holds its item's window. It takes the window,
+    and since the window lasts ten minutes and a run may last hours, it also waits for a run that works in the conversation.
+  - *A conversation that is not there has no parked question.* The alternative to asking as fresh mode asks was to fail the run, whose work
+    is done and paid, or to say "reply here" to a person whose reply would meet a run that knows nothing of the question, as before.
+  - RESIDUAL: an answer bound by a worker of an earlier release runs under the fields of the run that asked, and is not given back.
 - **One read after its own write (2026-12-01, #1175)**: the console's fleet reader keeps its read of the record store
   (`readOpenQuestions`) and the parked rows' pending-answer scan for `DOLLAR_RECORDS_TTL_MS`, and the live hub keeps a
   Parked, run or resident page's load for its `pageMinMs`, so a surface that reads the record by id (a resident's page,
@@ -25549,6 +25615,19 @@ read the row as invalid).
 
 ## DES-STORE-VERSION-WHEN-NEEDED
 
+- **AMENDED 2026-12-15 (#1470), a To do's rows.** The question record takes version 3 for options `todo` and, in a table of its own, for cue
+  `action` (`QUESTION_CUE_VERSIONS`): an older build refuses a record of a cue it does not know as broken, and one refused record
+  fails its whole read, exactly as an option does (#1165). Until now a new cue would have passed without a rule; a test now holds
+  both lists to their tables. Queued job data takes version 26 for `todoReport`, since an older worker would take the report for an
+  answer and quote a reference and a note on the issue: the version #1456's value rules need too, one number for one release. No version: the runner's `question.json` (`PI_REQUEST_TODO` keeps an older
+  worker from ever being sent one), the run record (a cue outside an older reader's list drops the record's `question` alone, which
+  it can do without), the session store's `parked` mark (`todo: true`; an older worker of the same host takes a reply as before and
+  goes on in the conversation, and the To do stays open) and the work record's word `on-hold`. An ordinary question's record takes
+  version 3 once an answer of it came back (`QUESTION_RETURNED_VERSION`), since an older build would queue the next one under the id
+  the refused run still holds, and once its kept job has a limit at `"none"` (`QUESTION_LIFTED_VERSION`, #1456), since an older build
+  queues that job again with its version taken off; `asker`, `same` and `answer.startedAt` take none, as an older build keeps what it does not know and
+  decides what it decided before.
+
 - **AMENDED 2026-12-13 (#1405), a request's images.** The kept files' manifest takes version 2 for one field, `request` on a
   file's entry (`ARTIFACTS_MANIFEST_FIELD_VERSIONS`, held by `versionTableProblems`), since its absence would be misread in
   the one way that matters: an older reader would serve an operator's file to a viewer. Its readers checked the version
@@ -27230,3 +27309,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-15 (#1462, Home's always-on questions in their words) | **`DES-OPERATOR-CONSOLE` AMENDED**, "The Needs you item": Home reads an always-on automation's words in the board's and Needs you's question read, for the questions among the rows it draws (`homeResidentIds`, over the items and order `homeYou` draws, none built where nothing such is asked), at most 5 a tick, and its choice-label read leaves such questions out (it read one with choices among the 5 most urgent questions, its row drawn or not); a read-only console's load keeps no choice; a read that fails is said under the cue by the one renderer, so the board's card says it too. REJECTED: the 5 most urgent questions (a live tick would read words of rows past the five), `requestTexts` (no request), an automation's own title on a row. UNCHANGED, checked: `DES-WORK-LANES` (no lane or count changes), the bullet "A question waits since it opened" (the order Home's rows are found in is that order), `DES-QUESTION-RECORD-IS-THE-TRUTH` (the words are the record's, read as before; nothing is kept beside it), the board's and Needs you's bullets (their reads as they were). |
 | 2026-12-15 (sample names) | Wording only. The examples in `DES-HOST-REGISTRY` and `DES-DOCTOR-RESULTS-PUBLISHED`, and one older revision row, use the repository's sample names for host names, a network address and a home folder. No decision, rejection or residual moves; every entry is UNCHANGED, checked. |
 | 2026-12-15 (#1456, no limit) | **`DES-DOLLAR-RESERVE-AND-SETTLE` AMENDED**: NEW opening paragraph, a lifted cap reserves what an absent one does, with what was rejected; and the turn warning is not watched at the number that stands for no limit. **`DES-MODEL-FAILOVER` AMENDED**: NEW bullet, `"none"` stands in for a mixed pool's cap. **`DES-STORE-VERSION-WHEN-NEEDED` AMENDED**: three value rules, the settings file's first row, and the `.env` that can have none. **`DES-FOLLOW-UPS` AMENDED**: NEW bullet, a follow-up beside a lifted cap names its own. **`DES-RUNTIME-SETTINGS-FILE-OVERLAY` AMENDED** in its key list. **Rejected for the container**: handing it the word behind a new image capability (every derived image would refuse such a job until it is rebuilt, for a value a number carries as well), and leaving `PI_MAX_TURNS` out (a runner reads that as its own default of 30). **Residuals**: a runner from before this writes `turnsWarned: 0` for such a run; a question or an approval parked by such a job and answered while only an older worker runs is refused as malformed, never run under another limit. UNCHANGED, checked: `DES-JOB-ACTIVITY-WATCH`, `DES-RUN-BUDGET-LEDGER`, `DES-RESIDENT-SUPERVISOR` ("Settlement" and the day hold), `DES-ONE-SHOT-DISARM-IN-THE-FILE`, `DES-OPERATOR-CONSOLE` (no page's layout moves; its turn fields read a number or the word). |
+| 2026-12-15 (#1470, a To do) | **`DES-QUESTION-RECORD-IS-THE-TRUTH` AMENDED**: an operator's ticks and hold among what changes a record, and NEW bullets "A To do is a question that is reported" and "An answer belongs to the run that uses it, and a question to its trigger", with their rejected alternatives and residuals, and "Resume parks never depend on the store" no longer said of a To do and of a question whose conversation could not be saved. **`DES-STORE-VERSION-WHEN-NEEDED` AMENDED**: the record's version 3, with a table for cues and for a kept job with a limit at `"none"`, job data 26, shared with #1456, and what takes no version. **`DES-WORK-LANES` AMENDED**: a held To do's task is in line with its day. `DES-AWAIT-INPUT-ENDS-THE-JOB`, `DES-TERMINAL-CHAT` and `DES-FOLLOW-UPS` UNCHANGED, checked: nothing waits in a container, the terminal sends the console's own actions, and a follow-up waits on one more word. |

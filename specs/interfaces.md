@@ -673,7 +673,7 @@ Evidence convention as in `constitution.md`.
   "Settlement"). One key per container, written to stdin once, as today: a segment is one container, so nothing is
   re-keyed.
 - **Questions (#917)**: `await_human_input` also takes `key` (`^[a-z][a-z0-9-]{0,47}$`, default `default`), `cue`
-  (`input`, `decision`, `owner-decision`, `information`), `options` (`free-text`, `approve-decline`) and `question` (1 to
+  (`input`, `decision`, `owner-decision`, `information`, and, AMENDED 2026-12-15 (#1470), `action` under `PI_REQUEST_TODO`), `options` (`free-text`, `approve-decline`, and the later ones of `INT-QUESTION-STATE-CONTRACT`) and `question` (1 to
   4,000 characters, required under `PI_AWAIT_INPUT=fresh`), each held to `question-contract.mjs` (the runner's copy, held
   byte-identical to the worker's); a call outside them is refused without ending the run. `withdraw_question({ key })`
   is non-terminal and records at most 8 distinct keys. Both names are reserved: another extension's tool of either name
@@ -1931,6 +1931,15 @@ refactor apart.
   A flag of its own for `PI_REQUEST_SUMMARY`'s reason, refused by the runner, reserved and non-secret on the same terms. An
   older runner ignores it, so no image capability gates it.
 
+- **AMENDED 2026-12-15 (#1470)**: `PI_REQUEST_TODO`, `1`, written exactly where `PI_REQUEST_FIELDS` is; absent otherwise. It
+  offers a To do on `await_human_input`: cue `action`, options `todo` and the `todo` object (`INT-REQUEST-FIELDS-CONTRACT`).
+  A flag of its own for `PI_REQUEST_SUMMARY`'s reason, refused by the runner and by a resident, reserved and non-secret on the
+  same terms. An older runner ignores it, so no image capability gates it. In event.json, the continuation of a reported To
+  do has `question.todo` (`{ steps?, neededBy?, outsideCost?, report?, for?, effects?, ordered? }`, each step `{ text, done }`, `ordered` the
+  day and note of a hold of that kind) and `question.report` (`{ outcome, reference?, date?, note? }`). Its comment's body is the
+  same report in lines (`todoReportText`), data below the delimiter as an answer is, and the prompt's question block says
+  under "### Report" only `done` or `cannot`, and that nothing checked it.
+
 - **AMENDED 2026-12-04 (#1108)**: `/job/model-pool-check.json`, `{ version: 1, model: { provider, id } }` and nothing else,
   at most 1 KiB, a regular file: a model pool check's one call (`INT-MODEL-POOL-CHECK-JOB`). Its own mode, refused beside
   any other restricted mode or without a cost cap.
@@ -2659,7 +2668,8 @@ refactor apart.
   (`RESIDENT_PAGE_QUESTIONS_MAX`; three until AMENDED 2026-12-05, since then a bound one resident at which always fits
   the console's residents' read, `OPEN_RESIDENT_QUESTIONS_MAX`, a test holding the pair), beside its 20 other blocks and
   each bringing 8 KiB to the page's bytes, each exactly `type`, `key` (`QUESTION_KEY_RE`, one block per key), `cue`
-  (`QUESTION_CUES`), `options` (`QUESTION_OPTIONS`, `choices` with `choice` and only with it, `normalizeChoices`),
+  (`QUESTION_CUES` but `action`), `options` (`QUESTION_OPTIONS` but `todo`, `choices` with `choice` and only with it, `normalizeChoices`;
+  AMENDED 2026-12-15, #1470: a resident's page asks for no To do, refused by its parser and by the store),
   `question` (1 to 4,000 characters, no control character but a line break) and an optional `item` (an item cell's
   shape); `head.counts` gains `questions`. Each is a question record (`INT-QUESTION-STATE-CONTRACT`, "A resident's
   question"), its `askedRunId` the block's digest (`residentPageQuestions`: sha256 of its key, cue, options, normalized
@@ -3041,7 +3051,9 @@ refactor apart.
   characters), or `{ refusal }` for an address the console does not know, a page the role does not open, or a run,
   project or resident the console does not have; its `path` field marks it as outside text always. AMENDED 2026-12-13
   (#1405), and 2026-12-14 (#1240: an item of `dispatch_parked` whose project's council was asked about it carries `council`,
-  `{ state, outcomes, hasIt }`, closed words and whether the council has it now, and `councilsUnread` says that none could be read; #1242: each of its `roadmaps` carries `flagged` where a member of the council flagged any of its requests, how many):
+  `{ state, outcomes, hasIt }`, closed words and whether the council has it now, and `councilsUnread` says that none could be read; 2026-12-15, #1470:
+  an item that is a To do carries `todo`, `{ steps, ticked, neededBy, hold }`, counts, a day and a hold, and `dispatch_answer` refuses to draft for it, since
+  a person reports it themselves; #1242: each of its `roadmaps` carries `flagged` where a member of the council flagged any of its requests, how many):
   of the images a request shows, and of the kept files it names, every one of these reads holds how many and never
   a name, a caption or an address, for an `operator` too (`loadPageData`'s `chat`): an agent reads counts. Every read's answer
   goes through the worker's token redactor (`makeRedactor`); each of these new reads (`bounded`) also through the page
@@ -4434,7 +4446,8 @@ a sandbox not confirmed gone marks the run's result `lingering`, its exit code u
     ends the attempt as any close does, and the aborted result gains `clientKilled: true` and `started`: `true` on any
     stdout byte (only the container's own output reaches the CLI's stdout), any record that verified under the attempt's
     key or any activity reading; `false` when the activity watch was armed and none came back; `null` without the watch.
-    Every other result has neither key. After a kill, each runtime step of the teardown (the job network's detach and
+    Every other result has neither key, but `started: false` alone on one stopped before the runtime was asked for a container (AMENDED
+    2026-12-15, #1470: an answer's run needs to know it). After a kill, each runtime step of the teardown (the job network's detach and
     removal, its runtime read) is killed at 2.5 s (`TEARDOWN_STEP_AFTER_KILL_MS`), leaving the network for the boot
     reaper. Killing the client does not stop the container, so the processor keeps its host budget hold as an orphan
     marked `killedClient`, which the sweep removes by its exact name in any state once the runtime answers, asking the
@@ -6776,7 +6789,8 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   13 since #996, 14 since #1126 and, AMENDED 2026-12-13, 21 since #1309, for `followUp`, a job the worker queued by itself
   that an older one would run as a person's label job and never ask again, and 23 since #1358, for `newTask` and for the value
   `new-task` of `startedBy`, a task an older one would judge by the skill the person chose and not by its automation's, and 24 since its second part, for `taskDraft` and the
-  kind `task-draft`, which an older one would run as a local job with none of a draft's bounds; `JOB_DATA_FIELD_VERSIONS` names `packageCanary` at 2,
+  kind `task-draft`, which an older one would run as a local job with none of a draft's bounds, 25 since its third, for `folderTask`, a task with no forge,
+  which an older one would run in the person's own folder, and, AMENDED 2026-12-15, 26 since #1470, for `todoReport`, a person's report of a To do, which an older one would quote on the issue as an answer, and since #1456 for a limit at `"none"` (the value table below), one version for both; `JOB_DATA_FIELD_VERSIONS` names `packageCanary` at 2,
   `excludeExtensions` and `excludeExtensionTools` at 3, `idleTimeoutMinutes`, `stallTimeoutMinutes` and
   `maxMinutes` at 4, `mayMerge` and `mayMergePolicy` at 5, `localEvent` and `worker` at 6, `modelSelection` and
   `modelSelectionGeneration` at 7, `privateEndpoints` at 8, `secretFiles` at 9, `duplicateOf` and `windowEndsAt` at
@@ -8927,7 +8941,7 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   - `stopped`: `{ why, pr, at }`, the last of the four stops, which outlives `state`.
   - `state`: what the last look decided, `{ word, why, cause, sig, try, of, at }` or null, `at` when it began to say so; `word`
     `held` (it waits: `FOLLOW_UP_HELD`, `checks-pending`, `in-flight`, `asked`, `busy`, `paused`, `unread`, `moved`,
-    `pull-request-changed`, `item-closed`), `would` and `would-stop` (shadow, `forge-not-measured` or the stop as the why), `stopped` (one of
+    `pull-request-changed`, `item-closed`, and, AMENDED 2026-12-15 (#1470), `on-hold`: its To do is not reported yet, held until a day or not), `would` and `would-stop` (shadow, `forge-not-measured` or the stop as the why), `stopped` (one of
     `FOLLOW_UP_STOPS`, or `person`) or `unable` (`FOLLOW_UP_UNABLE`: `draft`, `push-unread`, `author-unread`,
     `author-not-writer`, `labels-changed`, `too-many-checks`).
   - `again`: `{ pr, head, at }`, a person's Try once more not used yet. `off`: `{ at }`, a person's Stop following. The lane facts'
@@ -8988,6 +9002,10 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   which an agent's copy keeps, and nothing else of a question; one with no facts is drawn from those alone: its reference,
   that project, that time. A parked row of an always-on automation's question carries `questionId`, the id its view holds,
   which an agent's copy of a page keeps where it drops the view, so the board finds the task the question asks on.
+  **AMENDED 2026-12-15 (#1470)**: a To do a person holds until a day puts its item in `line` and not in `you` (`laneOf`'s live facts
+  `held`, `heldSince` and `heldUntil`, checked after a question, a running job and a waiting one and before everything its pull
+  request or its last run may need), and its answer carries that day, `until`; the readers drop the row from what asks while
+  `todoHeld` holds at the instant they were handed. A card gains `holds`, at most 10 `{ jobId, kind, until }`, the first day first, for every role.
   **AMENDED 2026-12-14 (#1461, a flow's question)**: a parked question puts its item in `you` since it opened under its key
   (its row's `waitingSince`, `waitingSinceOf`), however often a later run asked it again since, and a card's `asks` are the
   oldest first by that time; an approval, and a question whose record was not read, since the run parked.
@@ -9662,7 +9680,7 @@ either, with reason `rate`.
 
 **Questions (#917).** Two conditional keys, after `approval`, and absent on every run that touched no question:
 `question: { id, generation, role, mode, cue }` (the record's 64-hex id, never its model-chosen key; `role` `ask`,
-`answer` or `continue`; `mode` `resume` or `fresh`; `cue` the closed list) and `questionsWithdrawn`, the ids (at most 8)
+`answer` or `continue`; `mode` `resume` or `fresh`; `cue` the closed list, with `action` since #1470, AMENDED 2026-12-15: a reader whose list is without it leaves the whole `question` out, so an older one reads a park with no question and the record keeps its shape and its version) and `questionsWithdrawn`, the ids (at most 8)
 a completed run withdrew. A fresh-mode ask is `completed` with no reason. The `reason` enum gains `question-answered`
 (a completed answer job that started no container), `question-already-answered`, `question-superseded`,
 `question-policy-changed`, `question-state-unavailable` and `job-image-questions-unsupported`. The question's state is the
@@ -11825,7 +11843,10 @@ reader (`readOutboxFile`: a regular file, never a link, at most its bound) on th
   <PI_SESSIONS_DIR>/<key>/resume-chain    consecutive resumed completions on this key; maintained unconditionally
   <PI_SESSIONS_DIR>/<key>/context         `<tokens> <window> <model>` as last measured; cleared by a cold start
   <PI_SESSIONS_DIR>/<key>/parked          the promotion's now() in ms when the run beside it ended awaiting-input (#625); removed by every other promotion;
-                                          read by isParked (issue keys only, the key dir lstat'd as a real directory) to gate a phrase-free reply
+                                          read by isParked (issue keys only, the key dir lstat'd as a real directory) to gate a phrase-free reply;
+                                          with `todo: true` since #1470 (AMENDED 2026-12-15) where it parked on a To do: isParked and readParkedInfo then read none,
+                                          since no comment answers one. A parked promotion answers `keptUntil`, the last instant a later job can resume
+                                          this conversation (the sooner of the two age bounds), which bounds a To do's hold
   <PI_SESSIONS_DIR>/<key>/lock            exclusive-create promotion lock; absent when free; taken over when stale
   <PI_SESSIONS_DIR>/<key>/current.jsonl.<pid>.<n>.<rand>.incoming  a promotion's in-flight copy; PER WRITER
   <PI_SESSIONS_DIR>/<key>/<sidecar>.incoming                 a sidecar's in-flight write; SHARED, deliberately
@@ -14021,7 +14042,8 @@ handed to a job: a job reads issue text with its own token (`CONST-ISSUE-TEXT-IS
   it is not held, and its `done` item carries the entry) (`roadmapFactsOf`). Every facts write reads the facts it replaces and the roadmap in force
   (`keepRoadmapFacts`; one that fails is taken as none, so the facts are still kept). The facts are rewritten at each
   read, so an older shape does not stay; a worker of an earlier release writes them without `entered` or `done`.
-- **What the console draws of them** (AMENDED 2026-12-07): an item is parked while a run of it is parked, a resident's
+- **What the console draws of them** (AMENDED 2026-12-07, and 2026-12-15, #1470: a To do a person holds until a day leaves its item held until
+  that day and not parked, and one that asks now says that it waits for a person to do it): an item is parked while a run of it is parked, a resident's
   open question names it (an operator's load alone, `INT-RESIDENT-RUNTIME-CONTRACT`), or the roadmap says it waits;
   with no forecast, such an item takes no Now slot and is drawn from the day it began waiting (`since`: AMENDED 2026-12-14,
   #1461, when its question opened under its key, however often it was asked again since, else when its run parked;
@@ -15532,7 +15554,7 @@ refuses on it.
 **`settingsVersion`, `pauseWindowsVersion`, `triggersVersion` and `jobDataVersion` are integers** (AMENDED 2026-11-02,
 #761, `DES-STORE-VERSION-WHEN-NEEDED`): the build's `SETTINGS_VERSION`, `PAUSE_WINDOWS_VERSION`, `TRIGGERS_FILE_VERSION`
 and `JOB_DATA_VERSION`, all 1 at #761; job data is 2 since #796, 3 since #800, 4 since #888, 5 since #908,
-6 since #911, 21 since #1309 and 26 since #1456 (the steps between in `worker/src/job-data-version.mjs`), settings are 2 since #1456, while triggers are 2 since #800, 3 since #888, 4 since #908 and 5 since #911, on
+6 since #911, 21 since #1309 and 26 since #1456 and #1470 (the steps between in `worker/src/job-data-version.mjs`), settings are 2 since #1456, while triggers are 2 since #800, 3 since #888, 4 since #908 and 5 since #911, on
 `limitsVersion`'s model, so a row without them is a worker from before #761.
 Beside the console's `trigger-environment-edit` (AMENDED 2026-11-04, #800), whose preview and Confirm read each live host's
 `triggersVersion` and `jobDataVersion` when the proposed file needs a version above 1, and REFUSE on a lower one, none, or a
@@ -17279,7 +17301,8 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
     `queue-resume`, `failed-retry`, `failed-remove`, `failed-retry-all`, `failed-remove-all`, `held-cancel-all`,
     `run-rerun`, `trigger-fire`, `parked-answer`, (issue #646) `steer-withdraw` and (issue #737, PR 3a) `cancel-queued`, a job that
     never started taken out of its queue, `target` its job id; (issue #1240, AMENDED 2026-12-14) `council-take-over`,
-    Decide now, `target` the council's job id; (issue #1357, AMENDED 2026-12-13) `answer-withdraw`, an
+    Decide now, `target` the council's job id; (issue #1470, AMENDED 2026-12-15) `todo-report`, `todo-tick`, `todo-hold` and
+    `todo-release`, what a person did about a To do, `target` its question record's id and never a word of it; (issue #1357, AMENDED 2026-12-13) `answer-withdraw`, an
     answer given at a console taken back before its run started, `target` the answer's job id; (issues #1336, #1337, AMENDED 2026-12-09) `start-now`, a
     held or dated job started now, `target` its job id, and `cooldown-clear`, `target` the model's reference; (issue #1309, AMENDED
     2026-12-14) `follow-up-again`, `follow-up-stop` and `follow-up-resume`, `target` the item; (issue #1358, AMENDED
@@ -18625,6 +18648,10 @@ script reads the console without scraping a page (issue #641, `DES-OPERATOR-CONS
   AMENDED 2026-12-01 (#1168): an agent's row keeps `resident` too, a name its `residents` rows already carry, so its
   Overview and its Needs a look count the questions a resident asks (they counted none, as no such row named its
   resident); its `question` stays out of an agent's projection, as for every row.
+  AMENDED 2026-12-15 (#1470; an added key within `version: 1`): the `question` of a To do carries `options`, `todo`, and `todo`, `{ steps, ticked,
+  neededBy, hold: { kind, until } | null }`, two counts, a day and a hold, the same for every role and never a word of it. An
+  agent's copy of such a row keeps, alone among questions, `question` with `state`, `options`, `cue`, its fixed words and
+  `todo`, so its counts leave a held one out as a person's do, with `answer` (`{ outcome, at }`) and `returned` where its view has them.
   A `parked` row may carry `request` (since 2026-12-13, #1405; an added key within `version: 1`), the run record's counts of
   the request the run parked with (`requestRecordOf`: `priority`, `blocks`, `choices`, `details`, `links`, and `images` where
   it shows any), the same for every role: never a word, a file's name or an address of it.
@@ -18841,6 +18868,15 @@ script reads the console without scraping a page (issue #641, `DES-OPERATOR-CONS
   project's council was asked about that request (`councilStateOf`: the record's state and its known outcome words, for every role):
   no choice, vote, member, reason or amount. `councilsUnknown` is true where the councils could not be read; a row without `council`
   then says nothing of one. `counts` and `parked` still hold every request that waits, one a council has among them. Within `version` 1.
+- **A To do on `/api/run` (AMENDED 2026-12-15, #1470)**: `question` carries `todo` as a `parked` row's does (its `hold` with `at`, when
+  it was put on), and once it is reported `answer`, `{ outcome, at }`, `done` or `cannot`, for every role and an agent's copy too. Any
+  question whose answer came back carries `returned`, `{ at, reason }`. An operator's document adds a top-level `todo` while the To do is open:
+  `{ text, steps: [{ text, done, by?, at? }], neededBy?, outsideCost?, report, for?, effects?, hold?, sessionUntil?, returned? }`
+  (`questionTodoOf`; `returned` the report whose run did not start, with its reason). `?url=` answers the run whose To do is open on that item, one
+  that asks now before one held, then the one asked last, before the newest run on it. A park on one is judged by its record alone, so
+  `pendingRunOnTarget` is null and the run is `parked` until a person reports it. Where no place holds the run any more and an open
+  To do names it as the run that asked (`todoOfRun`, off the store's newest 200 open questions), the answer is 200 with `state`
+  `unknown`, `mode` null, every record field null and the question's facts, in place of the 404. Within `version` 1.
 - **Acceptance**: `REQ-OPERATOR-CONSOLE-SCREENS` (k), `REQ-CONSOLE-SECURITY` (l), and for `/api/run`
   `REQ-TERMINAL-CHAT` (f) (`admin/test/console-run-api.test.mjs`).
 
@@ -20106,7 +20142,7 @@ reader cannot drift on the key, a field, a reason or a bucket. The writer is `wo
   | `host-budget` | slot | the host budget; `budgetWhy` is its verdict |
   | `bundle-profile` | slot | a host that serves the job's secret bundle profile |
   | `private-endpoint-host` | slot | a host that declares a private endpoint the job's trigger grants (issue #918), on a fleet's shared queue; `endpoint` is its id |
-  | `item-busy` | run | a follow-up (issue #1309 part 3) whose issue, or the pull request it goes back to, has another job waiting or running; asked again every 60 s (`FOLLOW_UP_HOLD_RECHECK_MS`), with no attempt spent and nothing recorded |
+  | `item-busy` | run | a follow-up (issue #1309 part 3) whose issue, or the pull request it goes back to, has another job waiting or running; and, AMENDED 2026-12-15 (#1470), a person's report of a To do whose run has to wait for another job of its item (`INT-QUESTION-STATE-CONTRACT`, "The window"); asked again every 60 s (`FOLLOW_UP_HOLD_RECHECK_MS`), with no attempt spent and nothing recorded |
   | `recovery-wait` | run | a recovery whose run's attempt still runs; `holder` is that run |
   | `recovery-retry` | retry | a recovery whose own start failed before anything ran (#1298: a pointer read, a ledger write, a restore that met a lock); asks again without spending its one attempt; `holder` is the run it recovers |
   | `workspace-orphan` | run | a surviving container still holds the local folder |
@@ -20514,6 +20550,83 @@ reader cannot drift on the key, a field, a reason or a bucket. The writer is `wo
   only under `PI_REQUEST_IMAGES`, and the record takes none: an older worker's script re-encodes the whole record and keeps
   what it does not know (so no list in it is ever empty, which the script would write as an object), an older console draws
   the details' words, and neither can serve an image, whose file the store's own version guards.
+- **A To do (AMENDED 2026-12-15, issue #1470)**: cue `action` (`To do`) and options `todo`, in `QUESTION_CUES` and
+  `QUESTION_OPTIONS`, one only with the other (`normalizeAsk` and the store refuse a half), the `question` required in both modes. What
+  a To do's values mean is `@edgehero/pi-dispatch/question-todo` (`worker/src/question-todo.mjs`), a leaf every reader imports.
+  - **Record, `version: 3`** (`QUESTION_OPTION_VERSIONS.todo`, `QUESTION_CUE_VERSIONS.action`; `QUESTION_RECORD_VERSION` is 3): the ask's
+    `request.todo` is stored beside `request` as the PRIVATE `todo`, and the record adds `ticks`, `[{ step, at, by }]` by step
+    number from 1, `hold`, `{ kind, until, at, by, note? }`, and in resume mode `sessionUntil`, the last instant the saved
+    conversation can be resumed, the sooner of `PI_SESSIONS_TTL_DAYS` and `PI_SESSION_MAX_AGE_DAYS` (the session store's
+    `keptUntil`, absent where neither bounds it). It keeps `continueJobJson` and `queue` in both modes. Its answer has `by`, the console
+    token's name, `report: { outcome, reference?, date? }`, the note as its `text`, and always a `continuation`. A record with any of
+    these under other options is refused whole. What a reader of version 3 refuses when it is wider is pinned at it: the kinds of hold,
+    the outcomes, and the 8 steps.
+  - **Moves**: `tick` (`steps`, `done`, `by`; it answers `changed`, the steps it changed), `hold` (`kind` `ordered` or `remind`, `until`
+    a day's 00:00 UTC, `note`, `by`) and `release`, each on an open To do at the generation named, else `question-options`,
+    `question-already-answered`, `question-closed` or `question-stale`; a step it does not have is `question-step-invalid`; a hold is
+    `question-hold-invalid`, `question-hold-past`, `question-hold-beyond` (60 days, `ARGV[16]`) or `question-hold-session`. A hold sets
+    `expiresAt` to its day plus `QUESTION_EXPIRY_MS` and moves the id in `run:question:due`; a release sets it to now plus the same.
+    `answer` takes an operator's `report` in either mode and nothing else (`question-actor`, `answer-invalid`); `resumed` is
+    `question-not-reported`. `publish` keeps `ticks` and `hold` on a re-ask of the same (below) and drops them otherwise; the
+    cap scans skip a record with a hold. A `withdraw` for a changed trigger is `question-held` while a hold's day has not come, and
+    takes the exact generation alone. Every move is the one script's, so a report and a tick at the same moment have one winner.
+  - **Public shape**: `todo`, `{ steps, ticked, neededBy?, hold?: { kind, until, at } }` (`todoFactsOf`), and `answer.outcome`; `hold`
+    leaves it where a report came after the hold and its run did not start, so every reader asks now, while the record keeps it for pi.
+    `questionTodoOf` alone hands out the words, for an operator's read. `todoHeld`, `todoCameBack` and `todoPriority` take the
+    reader's `now`; nothing is stored or queued when a day comes.
+  - **What a person writes** (a report's reference and note, a hold's note) is refused where it holds a character nobody sees
+    (`outOfSight`, `worker/src/unseen.mjs`), judged before the scrub that would take some of them out without a word.
+  - **An older build** reads the record as newer: it changes nothing in it, skips it in every list, and its `publish` on the same
+    item takes the id out of the item's set, which this build's next `checked` puts back; its own `publish` no longer takes a
+    newer record's id out.
+  - **Job data**: `todoReport` beside `questionAnswer`, at version 26. The comment on the item is `todoTrailComment`'s fixed words
+    with the token's name and whether it was done; `QUESTION_OPEN_TODO_COMMENT` is posted when one opens, in both modes.
+- **The trigger that asked, by its identity (AMENDED 2026-12-15, #1470)**: the PRIVATE `asker`, `{ flow, matched?: { index, type?, action?,
+  label?, phrase? }, unsaved?, askedRunId }`, says what the asking job matched, in the words `isForgeTriggerOf` reads
+  (`worker/src/trigger-identity.mjs`), and counts only where its `askedRunId` is the record's. Every check of an open, an answered and a
+  claimed record finds its entry with `askerEntryOf`: the one at `triggerIndex` if it is that trigger, else the one other entry
+  that is, else none. Only a record with no `asker` (an earlier release's) is found by the entry at `triggerIndex` and
+  `configDigest` alone, where its job's data does not name one; a label or phrase taken off its trigger therefore withdraws the
+  question. `question-policy-changed` is judged before an answer binds, so one its trigger no longer asks
+  binds nothing. The continuation's data is the asking job's with that entry's run fields as they are then (`withTriggerNow`:
+  `DRIVE_RUN_FIELDS`, the cap, model, turns, secrets and image among them; a person's own choice for a task and a follow-up's cap
+  and no merge stay), and the console's planners read the same entry for the reserve they preview, and for the run's own model, cap and
+  turns, which the preview says (`runFields`). A limit that entry says `"none"` for (#1456) goes into the data as the word, and
+  `turnLimitOf` keeps it, since a person started this run, also where an agent started the one that asked (`agentStart` is taken
+  out); a follow-up's continuation never holds it, and has the follow-up's own cap. A record whose `continueJob` holds the word is
+  version 3 (`QUESTION_LIFTED_VERSION`): an older build would start the run with it, under no job data version.
+- **The same ask (AMENDED 2026-12-15, #1470)**: a re-ask of the same cue, options, text and choices, and of a To do the same steps,
+  day and links with its text left out (it decides only where there are no steps), sets `same: { from, to }`, the generations that asked it. An `answer`, `tick`, `hold`, `release`, an operator's
+  `withdraw` and a `cancel` that name one of them stand (`askStands`); one that names any other is `question-stale`.
+- **An answer whose run never started comes back (AMENDED 2026-12-15, #1470)**: `claim` with `started` writes `answer.startedAt` as the
+  container is about to start, and answers `wrote` where this call did; `claim` with `unstarted`, that instant, takes it back where
+  the runtime started none. `giveBack` (`op` `return`, `{ id, jobId, reason }`) puts an answered or claimed record of either kind back to
+  `open` where that job is its continuation and no start is written (`question-started` otherwise, `question-closed` for any other;
+  a second one for the same job answers `already`):
+  its ticks and hold stay, `answer` goes, `expiresAt` is now plus `QUESTION_EXPIRY_MS` (or the hold's, if later), and it holds `returned`,
+  `{ at, reason, continuation }`, with a To do's `report`, `by`, `text` and `reportedAt`, PRIVATE but for `at` and `reason`. `sends` counts
+  them, and from then on the continuation's delivery id is `question-<id 12>-<generation>-<sends>`, since the queue keeps the
+  refused job under the first. Such a record is version 3 (`QUESTION_RETURNED_VERSION`): an older build would reuse that id and start
+  nothing. Its callers are three. Two go by the queue job's own data: the pickup's one exit (`makeProcessor`), for every `policy` result of a job
+  with `questionContinuation`, where an error of the store is logged (`question_give_back_failed`) and the result stands, and the final
+  failure of one. The third is the sweep, for what neither could write: a claimed record keeps its place in `run:question:check` until
+  `startedAt` is written, and each check (every 30 minutes, 20 a tick, as every item check) calls `giveBack` with `settled`, which asks
+  the continuation's job in the same step (its hash on the record's queue or the shared one). `question-run-waits` while it has no
+  `finishedOn` (in line, running or to be tried again); `question-started`, and the record leaves the schedule, where it ran in an
+  earlier release's worker, which writes no start: it completed as anything but `policy`, or as a `policy` with
+  `budgetReserved: true` or an `exitCode` (its cost cap ended it) and no `startOnRecord: true`, which this build's worker adds to a
+  result whose give-back failed, since its record holds every start; or the run crashed and goes on as a recovery (`recoveredKeys`: the
+  claim of `.r1` or `.r2`, whichever host's queue that is on, or its hash on the same two queues). `taken` and a `withdraw` with
+  `lost` ask for the recoveries as well, so a person cannot end as lost one that goes on; `question-run-missing` for an answered record
+  whose job is gone, which is queued again as before; else the question is open again, with the job's own `reason` where it has one.
+  An id whose record is gone leaves `open`, `due` and `check` at its next look (`forget`). RESIDUAL: a run of an earlier release's
+  worker that started and then failed cannot be told from one that never started.
+- **A conversation that could not be saved (AMENDED 2026-12-15, #1470)**: a resume-mode run that asked and whose promotion was refused
+  publishes its ask with `mode: "fresh"` and `asker.unsaved`, an ordinary question and a To do alike; its run record has no `reason`, and
+  the opening comment adds `QUESTION_UNSAVED_COMMENT`. A run whose hand-over held no text stays as it was.
+- **The window (AMENDED 2026-12-15, #1470)**: `makeEnqueueContinuation` (`worker/src/question-enqueue.mjs`) queues an ordinary question's
+  continuation past its item's semantic window, which the answering comment holds, and a To do's under it. Where another job holds it,
+  or in resume mode a job that resumes works on the item, nothing is queued and the answer's job waits 60 seconds (`item-busy`).
 - **Traces to**: `REQ-QUESTION-LIFECYCLE`, `DES-QUESTION-RECORD-IS-THE-TRUTH`, `INT-RUNNER-EXIT-CODE-PROTOCOL`,
   `INT-CONTAINER-JOB-INPUTS`, `INT-RUN-HISTORY-FILE-CONTRACT`, `INT-REQUEST-FIELDS-CONTRACT`.
 
@@ -20804,6 +20917,19 @@ project's council was asked about.
   asking takes, waits at most 1.5 seconds. Tests: `worker/test/request-contract.test.mjs`,
   `worker/test/request-fields.test.mjs`, `worker/test/request-images.test.mjs`, `image/runner/test/request-fields.test.mjs`,
   `admin/test/console-needs-you.test.mjs`, `admin/test/console-artifacts.test.mjs`.
+- **A question's `todo` (AMENDED 2026-12-15, #1470)**: with options `todo` and only with it ("todo comes with options todo, and only
+  with it."), `{ steps, neededBy, outsideCost, report, for, effects }`, every part optional and an unknown key refused: `steps`, up to
+  `REQUEST_TODO_STEPS_MAX` (8) lines of at most 200 characters; `neededBy`, `{ date, why }`, a real day written `YYYY-MM-DD` and a line of at
+  most 140; `outsideCost`, `{ amount, currency, note }`, an amount of digits with at most two decimals, a three letter code and a line of at
+  most 60 that says what the amount is, to which the wire form adds `basis: "estimate"` and a reader refuses one without it; `report`,
+  `{ reference, date, note }`, each true where pi wants it back, `reference` and `date` also one line of at most 40 that names the thing
+  ("the order number"), a false from the tool dropped and refused on the wire; `for`, one line of at most 60; `effects`, `{ done, cannot }`,
+  what pi does after each report, each a line held to a choice's effect (140). The bounds are judged with the rest and named in the one refusal, which also names a cue without
+  its options, the options without the cue and a missing question. A To do takes no `choices`, and its `recommendation` names
+  none. The runner offers it only where its worker wrote `PI_REQUEST_TODO` (`INT-CONTAINER-JOB-INPUTS`) and otherwise refuses it
+  ("a To do is not offered here: ask a question."). `scrubRequest` cleans every text of it and leaves out a step the scrub emptied;
+  the longest To do beside the longest other fields stays within the question record's 196,608 bytes. Tests:
+  `image/runner/test/request-fields.test.mjs`, `worker/test/request-contract.test.mjs`, `worker/test/request-fields.test.mjs`.
 - **Traces to**: `REQ-AWAIT-INPUT`, `REQ-APPROVAL-GATES`, `INT-QUESTION-STATE-CONTRACT`, `INT-APPROVAL-STATE-CONTRACT`,
   `INT-RUNNER-EXIT-CODE-PROTOCOL`, `INT-CONTAINER-JOB-INPUTS`, `INT-RUN-HISTORY-FILE-CONTRACT`,
   `INT-ARTIFACTS-STORE-CONTRACT`, `CONST-ISSUE-TEXT-IS-DATA`.
@@ -22875,3 +23001,4 @@ is said before a run draws it.
 | 2026-12-14 (#1461, Needs you counts what a resident asks) | **`INT-WORK-RECORD` AMENDED**, "Lane facts and lanes": a resident's open question naming a forge item asks on it as a park does (`readOpenQuestions`' `residentItems`, `residentAsksOf`, `readWorkLanes`' `questions`), with a card's `questions` and a resident row's `questionId`, both kept in an agent's copy. **`INT-CONSOLE-STATE-API` AMENDED**, "The lanes": `you` counts it for every role; such a row's `ageMs` runs from when it opened. **`INT-QUESTION-STATE-CONTRACT` AMENDED**: the public shape carries `openedAt`, never the item. UNCHANGED, checked: the record and its writers, `INT-STEER-INBOX-CONTRACT`, `INT-ROADMAP-STATE`, `/api/state`'s `parked` rows (rebuilt field by field). **Code evidence**: admin/src/read-model.mjs, admin/src/work-view.mjs, worker/src/question-record.mjs -> publicQuestion. |
 | 2026-12-14 (#1461, a flow's question asked again) | **`INT-CONSOLE-STATE-API` AMENDED**, "The lanes": a `parked` row of a flow's question that a later run asked again under its key has `ageMs` since it opened, its `jobId` still the run that asked it last; the rows' fields are unchanged. **`INT-QUESTION-STATE-CONTRACT` AMENDED**, "Record": `publicQuestion` carries `openedAt` for a flow's question too, a time and never a word. **`INT-WORK-RECORD` AMENDED**, "Lane facts and lanes": a parked question is in `you` since it opened, and a card's `asks` are the oldest first by that time. **`INT-ROADMAP-STATE` AMENDED**, "What the console draws of them": a wait's `since` is when its question opened, else when its run parked. UNCHANGED, checked: the question record, its version and its writers; `INT-CONSOLE-CHAT-API` (`dispatch_parked` keeps Needs you's order and its fields, `parkedAt` still the run's, `waitedMs` now from when a question opened); `INT-RUN-HISTORY-FILE-CONTRACT` (the run record is not read for this). **Code evidence**: admin/src/read-model.mjs -> readParkedRuns; admin/src/work-view.mjs -> waitingSinceOf; worker/src/question-record.mjs -> publicQuestion. |
 | 2026-12-15 (#1456, no limit) | **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: NEW paragraph "Version 21", `run.maxTurns` and `run.maxCostUsd` at `"none"`, what the loader then asks for and refuses, and job data version 26; the auxiliary, pool, merge grant and follow-up passages say what each makes of the word. **`INT-CONFIG-OVERLAY-CONTRACT` AMENDED**: `maxTurns` takes it, under version 2, the settings file's first. **`INT-SCOPED-LIMITS-FILE-CONTRACT` AMENDED**: its refusal of an uncapped job under a dollar row has a comment and a log line of its own. **`INT-CONTAINER-RUNTIME-CONTRACT` AMENDED**: `PI_MAX_TURNS` is always a number, the largest whole one for no limit. **`INT-RUNNER-EXIT-CODE-PROTOCOL` AMENDED**: no `turnsWarned` for such a run. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: `maxTurns` may be the word, and why `v` stays 1. **`INT-HOST-REGISTRY-CONTRACT` AMENDED** in the versions it lists. **`INT-ENV-REGISTRY` AMENDED**: `PI_MAX_TURNS`' values, control and widening. **`INT-HOST-REQUESTS` AMENDED**: an overlay plan says what applies where an unset lifts the turn limit. **`INT-OUTBOX-CONTRACT` AMENDED**: a child takes its parent's turns where they are a number, never the word, and its cap as before. **`INT-NEW-TASK-ASKS` AMENDED** in `options`, at version 1, which an earlier reader already refuses with the word in it. **`INT-FOLDER-TASKS` AMENDED**: version 2 for a task with no turn limit, which an earlier reader would have read as one with no options. **`INT-AUTH-CONNECTIONS-FILE-CONTRACT` AMENDED** in one clause, the pool's cap. UNCHANGED, checked: `INT-RUN-PROGRESS-KEY`, `INT-JOB-ACTIVITY-FILE`, `INT-DOCTOR-RESULTS-KEY` (the three lines have no id, so its named list stands), `INT-CONSOLE-AUDIT-LOG` (no kind is added), `INT-PAUSE-WINDOWS-FILE-CONTRACT`, `INT-TASK-DRAFTS` (a draft keeps no turns and no cap of a trigger's). |
+| 2026-12-15 (#1470, a To do) | **`INT-QUESTION-STATE-CONTRACT` AMENDED**: NEW bullet "A To do": cue `action` with options `todo`, the record's version 3 with `todo`, `ticks`, `hold`, `sessionUntil` and a report in its answer, the moves `tick`, `hold` and `release`, the public counts and days, and what an older build does beside one. NEW bullets for every question: the trigger that asked found by its identity (`asker`) and its run fields taken as they are then, the same ask (`same`), an answer whose run never started put back (`giveBack`, `returned`, `sends`, version 3; version 3 too where the kept job has a limit at `"none"`), a conversation that could not be saved asked as fresh mode asks, and the window a report's run takes. **`INT-REQUEST-FIELDS-CONTRACT` AMENDED**: a question's `todo` and its bounds. **`INT-CONTAINER-JOB-INPUTS` AMENDED**: `PI_REQUEST_TODO`, and event.json's `question.todo` and `question.report`. **`INT-RUNNER-EXIT-CODE-PROTOCOL` AMENDED** in the cue and options it names; the line, its digests and its reasons UNCHANGED, checked. **`INT-TRIGGERS-FILE-CONTRACT` AMENDED** in the list of job data versions (26, `todoReport`, the same version #1456's value rules need, and 25, `folderTask`, which it lacked); no trigger field is new. **`INT-SESSION-STORE-CONTRACT` AMENDED**: the `parked` mark's `todo`, and `keptUntil` in what a parked promotion answers. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: the cue's new member, the record's shape unchanged. **`INT-CONTAINER-RUNTIME-CONTRACT` AMENDED**: `started: false` on an attempt stopped before its container was asked for. **`INT-WORK-RECORD` AMENDED**: a held To do's lane and a card's `holds`, and the follow-up word `on-hold`. **`INT-DEFER-REASON-KEY` AMENDED**: `item-busy` is also a report that waits for its item. **`INT-CONSOLE-STATE-API` AMENDED**: a row's and `/api/run`'s `todo`, `answer` and `returned`, and what `?url=` opens. **`INT-CONSOLE-CHAT-API` AMENDED**: a To do among `dispatch_parked`'s items, and that `dispatch_answer` drafts for none. **`INT-ROADMAP-STATE` AMENDED**: a held To do's item is held, not parked. **`INT-RESIDENT-RUNTIME-CONTRACT` AMENDED**: a page's question takes neither the cue nor the options. **`INT-CONSOLE-AUDIT-LOG` AMENDED**: four kinds. `INT-APPROVAL-STATE-CONTRACT`, `INT-COUNCIL-JOB` and `INT-ARTIFACTS-STORE-CONTRACT` UNCHANGED, checked: none of them takes a To do. |

@@ -145,6 +145,27 @@ question that takes a decision only `/approve` or `/decline [reason]` is sent. A
 of the keys the view names, in either mode: in resume mode it answers the parked run with the key and its label. The new
 run of the flow that asked is on the question's run page once it starts.
 
+### A To do
+
+A run that asked for something only a person can do ([a To do](questions.md#a-to-do)) opens the reply view too, in either
+mode, for as long as the To do is open, also once the run itself has left the history. It shows what is asked, the steps
+by number with who ticked each, the day, the cost, who it is for, what pi wants back and does next, a hold, and a report
+whose run did not start. Given the address of an issue or a pull request, `chat` opens the To do that is open there, before
+any newer run on it. It takes commands, each with its preview and your `y`:
+
+| Type | What it does |
+|---|---|
+| `/tick 1 3` | ticks steps 1 and 3; `/untick 1` takes a tick back |
+| `/ordered 2026-12-20 two parcels` | says that it arrives on that day: the To do waits until then. The note may be left out. Operators read it, and pi reads it with the day once the To do is reported |
+| `/remind 2026-12-20` | asks you again on that day, with a note if you want one, which only operators read |
+| `/now` | takes a hold off, so that it asks again now |
+| `/done Left at the back door.` | reports it done, with a note if you want one. On lines of their own (Shift+Enter), `reference: AB-1234` and `date: 2026-12-19` are sent as those |
+| `/cannot The shop stopped selling them` | reports that it cannot be done, with why |
+| `/again` | sends the last report once more, where its run did not start |
+
+A tick and a hold leave the To do open, and the view shows it as it then is. A report ends the chat and prints the job that
+carries it; the run it starts is on the run page. Anything else you type is refused and reports nothing.
+
 ## Fork: continue a finished run in your own pi
 
 A finished run's conversation is in the deployment's session store (`PI_SESSIONS_DIR`, see
