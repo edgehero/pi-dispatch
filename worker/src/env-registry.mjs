@@ -22,7 +22,7 @@
 import {
 	allowedModelsFrom, backendFloorOf, backendSet, boundedInt, consolePublicUrlOf, egressEnabled, forwardEnvList,
 	githubIngestFrom, globalExtensionsEnabled, hostBudgetFrom, jobImageFrom, jobSizeFrom, lifecycleFeedEnabled,
-	liveTranscriptsEnabled, mergeGateSwitch, modelFrom, nonNegativeInt, optionalBoundedInt, parseOnFailure, positiveInt,
+	liveTranscriptsEnabled, maxTurnsFrom, mergeGateSwitch, modelFrom, nonNegativeInt, optionalBoundedInt, parseOnFailure, positiveInt,
 	providerFrom, residentMaxFrom, runProgressEnabled, usdSetting,
 } from "./config.mjs";
 import { parseRenewableProfiles, parseSecretBundleProfiles, parseSecretProfiles } from "./secret-profiles.mjs";
@@ -37,6 +37,7 @@ import { LOCK_WAIT_MAX_DEFAULT_MS } from "./named-locks.mjs";
 import { HOST_LIMITS } from "./setup-contract.mjs";
 import { PROVIDER_KEY_NAMES } from "./provider-key-names.mjs";
 import { apiKeyVariable, needsHostAuthentication } from "./provider-key.mjs";
+import { DEFAULT_MAX_TURNS, NO_LIMIT, isNoLimit } from "./no-limit.mjs";
 import { TASK_DRAFT_CAP_MICROS, taskDraftCap } from "./task-draft-cap.mjs";
 
 export const ENV_CLASSES = Object.freeze(["remote", "local", "never"]);
@@ -69,11 +70,20 @@ const read = (entry, key, value) => { try { return { ok: true, v: value === null
 const turnedOff = (reason, isOn) => ({ reason, when: (before, after, key) => isOn(before, key) !== false && isOn(after, key) === false });
 /** A switch whose ON widens. */
 const turnedOn = (reason, isOn) => ({ reason, when: (before, after, key) => isOn(before, key) !== true && isOn(after, key) !== false });
-/** A bound that is raised, or lifted (`unbounded`: unset means no bound at all). */
+/**
+ * A bound that is raised, or lifted (`unbounded`: unset means no bound at all; or the word `none`, issue #1456). A value that
+ * is no number at all counts as no bound, the safe side: a comparison with NaN is false both ways, and "none" compared as a
+ * number read as no widening.
+ */
 const raised = (reason, parse, { unbounded = false, fallback } = {}) => ({
 	reason,
 	when: (before, after, key) => {
-		const n = (value) => (value === null ? (unbounded ? Infinity : fallback) : Number(read(parse, key, value).ok ? parse(value, key) : Infinity));
+		const n = (value) => {
+			if (value === null) return unbounded ? Infinity : fallback;
+			const got = read(parse, key, value);
+			const bound = !got.ok || isNoLimit(got.v) ? Infinity : Number(got.v);
+			return Number.isNaN(bound) ? Infinity : bound;
+		};
 		return n(after) > n(before);
 	},
 });
@@ -108,7 +118,9 @@ function inputOf(parse, name) {
 	if (takes("1") && takes("0") && !takes("2") && !takes("x")) return "switch";
 	if (takes("on") && takes("off") && !takes("x")) return Object.freeze({ choices: Object.freeze(["on", "off"]) });
 	if (name === "GITHUB_INGEST") return Object.freeze({ choices: Object.freeze(["webhook", "poll", "both"]) });
-	// A decimal (dollars, CPUs) stays text: a number field's whole-number step would refuse 2.50 in the browser.
+	// A decimal (dollars, CPUs) stays text: a number field's whole-number step would refuse 2.50 in the browser. So does a key
+	// that takes the word for no limit (issue #1456), which a number field can neither take nor show.
+	if (takes(NO_LIMIT)) return "text";
 	if ((takes("7") || takes("30") || takes("1000") || takes("10000")) && !takes("x") && !takes("1.5")) return "number";
 	return "text";
 }
@@ -136,7 +148,7 @@ const ENTRIES = {
 	PI_PROVIDER: key(W, "The provider a job runs on when its trigger names none.", { parse: on(providerFrom), exact: true }),
 	PI_MODEL: key(W, "The exact model a job runs when its trigger names none.", { parse: on(modelFrom), exact: true }),
 	PI_ALLOWED_MODELS: key(W, "The only models a job may call, as provider/model pairs; unset allows any.", { parse: on(allowedModelsFrom), exact: true, widens: listGrows("jobs may call models the list kept out", (value, k) => allowedModelsFrom({ [k]: value })) }),
-	PI_MAX_TURNS: key(W, "The most turns one job may take.", { parse: on((env) => positiveInt(env, "PI_MAX_TURNS", 30)), exact: true, widens: raised("more turns let one job spend more", (v, k) => positiveInt({ [k]: v }, k, 30), { fallback: 30 }) }),
+	PI_MAX_TURNS: key(W, "The most turns one job may take, or none for no turn limit.", { parse: on(maxTurnsFrom), exact: true, widens: raised("more turns let one job spend more", (v, k) => maxTurnsFrom({ [k]: v }), { fallback: DEFAULT_MAX_TURNS }) }),
 	PI_JOB_IDLE_MINUTES: key(W, "How many minutes a job may do nothing before it is stopped.", { parse: on((env) => boundedInt(env, "PI_JOB_IDLE_MINUTES", JOB_IDLE_MINUTES_DEFAULT, 1, "", JOB_IDLE_MINUTES_MAX)), exact: true }),
 	PI_JOB_STALL_MINUTES: key(W, "How many minutes a job may take no AI step before it is stopped; 0 turns it off.", { parse: on((env) => nonNegativeInt(env, "PI_JOB_STALL_MINUTES", JOB_STALL_MINUTES_DEFAULT, JOB_MINUTES_MAX)), exact: true }),
 	PI_JOB_MAX_MINUTES: key(W, "A wall clock ceiling in minutes for every job; unset is none.", { parse: on((env) => optionalBoundedInt(env, "PI_JOB_MAX_MINUTES", 1, JOB_MINUTES_MAX)), exact: true, widens: raised("a job may run longer", (v, k) => optionalBoundedInt({ [k]: v }, k, 1, JOB_MINUTES_MAX), { unbounded: true }) }),

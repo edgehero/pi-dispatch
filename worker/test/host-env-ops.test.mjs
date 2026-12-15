@@ -23,11 +23,11 @@ function deployment(text = "PI_CONCURRENCY=3\nPI_EGRESS=1\n# PI_UPDATES_LOOK=\n"
 	return { dir, settingsPath, envPath: join(dir, ".env") };
 }
 
-function harness({ text, settings, managed = true, processEnv = {}, receiver = null, jobs = [] } = {}) {
+function harness({ text, settings, managed = true, processEnv = {}, receiver = null, jobs = [], settingsUnder = null } = {}) {
 	const d = deployment(text, { settings });
 	const scheduled = [];
 	const restart = { underWay: () => false, schedule: (asked) => { scheduled.push(asked); return true; } };
-	const ops = makeHostOperations({ host: "worker-a", managed, platform: "linux", restart, receiver, runningJobs: () => jobs, now: () => instant, bootId: "b".repeat(32), envFile: { dir: d.dir, fs, uid: process.getuid(), platform: "linux", processEnv, bootCheck: (env) => loadConfig(env, { fileExists: () => true }) }, settingsPath: () => d.settingsPath });
+	const ops = makeHostOperations({ host: "worker-a", managed, platform: "linux", restart, receiver, runningJobs: () => jobs, now: () => instant, bootId: "b".repeat(32), envFile: { dir: d.dir, fs, uid: process.getuid(), platform: "linux", processEnv, bootCheck: (env) => loadConfig(env, { fileExists: () => true }) }, settingsPath: () => d.settingsPath, ...(settingsUnder ? { settingsUnder } : {}) });
 	return { ...d, ops, scheduled, read: () => fs.readFileSync(d.envPath, "utf8") };
 }
 
@@ -178,6 +178,19 @@ test("overlay-set and overlay-unset write this host's settings.json through its 
 	const broken = harness({ settings: "{ not json" });
 	assert.deepEqual(await broken.ops.plan("overlay-set", { key: "concurrency", value: "4" }), { state: "refused", reason: "settings-invalid" });
 	assert.equal(fs.readFileSync(broken.settingsPath, "utf8"), "{ not json", "a file the reader refuses is never written over");
+});
+
+test("overlay-unset says what applies after it where that lifts the turn limit, and no other plan carries more than its three fields (#1456)", async () => {
+	const under = { maxTurns: "none", dailyCap: 25, weeklyCap: null, concurrency: 3 };
+	const h = harness({ settings: JSON.stringify({ maxTurns: 20, dailyCap: 5, weeklyCap: 40, concurrency: 4 }), settingsUnder: () => under });
+	const plan = async (op, input) => { const got = await h.ops.plan(op, input); assert.equal(valid(op, "plan", got), true, JSON.stringify(got)); return got.plan; };
+	assert.deepEqual((await plan("overlay-unset", { key: "maxTurns" })).applies, { before: "20", after: "none" }, "the .env lifts it, which the file's two sides do not show");
+	// An older console reads exactly three fields and answers any more as a host that did not answer, so an ordinary change never
+	// has them: a cap that rises, one that goes, one set over a lower .env, the word itself, which the sides show.
+	for (const [op, input] of [["overlay-unset", { key: "dailyCap" }], ["overlay-unset", { key: "weeklyCap" }], ["overlay-set", { key: "dailyCap", value: "50" }], ["overlay-unset", { key: "concurrency" }], ["overlay-set", { key: "maxTurns", value: "none" }], ["overlay-set", { key: "maxTokens", value: "9" }]]) assert.deepEqual(Object.keys(await plan(op, input)), ["key", "before", "after"], JSON.stringify(input));
+	const limited = harness({ settings: JSON.stringify({ maxTurns: 20 }), settingsUnder: () => ({ maxTurns: 60 }) });
+	assert.deepEqual(Object.keys((await limited.ops.plan("overlay-unset", { key: "maxTurns" })).plan), ["key", "before", "after"], "a higher number is still a limit");
+	for (const applies of [{ before: "20" }, { before: 20, after: null }, { before: "20", after: null, more: 1 }]) assert.equal(valid("overlay-unset", "plan", { state: "planned", reason: "ready", digest: "c".repeat(64), plan: { key: "maxTurns", before: { set: true, value: "20" }, after: { set: false, value: null }, applies } }), false, JSON.stringify(applies));
 });
 
 test("the setup child changes a local key on the console's own host, and still refuses never and secret keys", async () => {

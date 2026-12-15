@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { DOLLAR_WINDOW_UNCAPPED_COMMENT } from "../src/comment-tables.mjs";
 import { configError } from "../src/config.mjs";
+import { effectiveJobOf } from "../src/effective-job.mjs";
 import { ABORT_RECORD_REASONS, InfraRetry, NEVER_STARTED_STOP_REASONS, isNeverStartedExit, runJob, TERMINAL_COMMENTS } from "../src/processor.mjs";
 import { buildRecord } from "../src/run-history.mjs";
 import { scopeKeyPrefix } from "../src/scoped-limits.mjs";
@@ -308,6 +310,39 @@ test("a dollar window with no per-job cap on the job is refused as configuration
 	assert.equal(redis.store.get("budget:2026-10-07"), 0);
 	assert.deepEqual(usdKeys(redis), []);
 	assert.ok(!calls.some((c) => c[0] === "run-container"));
+	// Issue #1456: the refusal says what would give the job a cap, in fixed words.
+	assert.deepEqual(calls.filter((c) => c[0] === "comment").map((c) => c[1]), [DOLLAR_WINDOW_UNCAPPED_COMMENT]);
+	assert.match(DOLLAR_WINDOW_UNCAPPED_COMMENT, /PI_MAX_COST_USD.*run\.maxCostUsd in dollars/);
+});
+
+// Issue #1456: a trigger's "none" lifts its own cap alone.
+test("under none a job reserves the deployment's cap in every window, and with no cap anywhere it runs where no window is set and reserves nothing", async () => {
+	const settings = (maxCostUsd) => ({ provider: "anthropic", model: "m", maxTurns: "none", maxCostUsd });
+	const lifted = { kind: "github", repo: "org/repo", maxCostUsd: "none" };
+	{
+		const { deps: d, calls, redis } = deps();
+		const r = await runJob(effectiveJobOf(lifted, settings("2.00")), d);
+		assert.equal(r.outcome, "completed");
+		assert.deepEqual(calls.find((c) => c[0] === "run-container"), ["run-container", 2 * USD], "the container runs under the deployment's cap");
+		assert.ok(redis.ops.some((o) => o[0] === "incrby" && o[1] === DAY && o[2] === 2 * USD), "and the window holds it");
+		assert.equal(r.dollars.reservedMicros, 2 * USD);
+	}
+	{
+		const { deps: d, calls, redis } = deps({ dollarCaps: null });
+		const r = await runJob(effectiveJobOf(lifted, settings(null)), d);
+		assert.equal(r.outcome, "completed");
+		assert.deepEqual(calls.find((c) => c[0] === "run-container"), ["run-container", null]);
+		assert.deepEqual(usdKeys(redis), []);
+		assert.equal(redis.store.get("budget:2026-10-07"), 1, "the day's job count still holds it");
+	}
+	{
+		const { deps: d, calls, logs } = deps();
+		const r = await runJob(effectiveJobOf(lifted, settings(null)), d);
+		assert.deepEqual([r.outcome, r.reason, r.budgetReserved], ["policy", "config-refused", false]);
+		assert.ok(!calls.some((c) => c[0] === "run-container"), "a window cannot hold no limit");
+		assert.deepEqual(calls.filter((c) => c[0] === "comment").map((c) => c[1]), [DOLLAR_WINDOW_UNCAPPED_COMMENT]);
+		assert.equal(logs.find((l) => l[0] === "dollar_window_uncapped")[1].lifted, true);
+	}
 });
 
 // ---- PR #542's review: zero-call runs, the floor's lower bound, and the paths no test held ----

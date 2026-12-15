@@ -19,6 +19,7 @@ import { isForgeKind, targetSeparator } from "./forges.mjs";
 import { folderTaskOfJob, localFolderTarget } from "./local-item.mjs";
 import { MODEL_REF_PATTERN as USAGE_ID_PATTERN } from "./model-ref.mjs";
 import { modelListProblem } from "./model-ref.mjs";
+import { isTurnLimit } from "./no-limit.mjs";
 import { MODEL_ROLE_RE, ROLE_CHOICE_ROLES_MAX, ROLE_CLASSES } from "./model-roles.mjs";
 import { isProjectId } from "./project-id.mjs";
 import { HOST_CPUS_MAX, HOST_MEMORY_MAX_MIB, HOST_SLOTS_MAX, recordedJobSize } from "./job-size.mjs";
@@ -1763,8 +1764,9 @@ export function buildRecord({ job, result, error, startedAt, endedAt, host = nul
 		//   - `secretsProfile`: the profile NAME `run.secrets` resolved through (`recordedSecretsProfile`).
 		...(openshell !== null ? { openshell } : {}),
 		...(secretsProfile !== null ? { secretsProfile } : {}),
-		// Effective turn budget captured at pickup, not the settings as they stand when the run ends (#747).
-		...(Number.isSafeInteger(maxTurns) && maxTurns > 0 ? { maxTurns } : {}),
+		// Effective turn budget captured at pickup, not the settings as they stand when the run ends (#747): a whole number,
+		// or the word for a run that had no turn limit (issue #1456).
+		...(isTurnLimit(maxTurns) ? { maxTurns } : {}),
 		// Both an unresolved internal reference's refusal and its resolved classifier run stay out of workload
 		// rates. Keep their ordinary history and spend: analysis must not improve the rate by adding idle runs.
 		...(kind === "question-grouping" || data.purpose === "zero-touch-grouping" && data.questionGrouping ? { purpose: "zero-touch-grouping" } : {}),

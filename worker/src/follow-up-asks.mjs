@@ -20,6 +20,7 @@
  */
 import { followUpsOf, lastFollowUpEnded, mayTryAgain, stateFollowedAgain } from "./follow-up.mjs";
 import { parseUsdMicros } from "./money.mjs";
+import { isNoLimit } from "./no-limit.mjs";
 import { RECOVERY_CAP, recoveryJobId } from "./recovery-queue.mjs";
 import { WORK_FORGE_ITEM_RE } from "./work-record.mjs";
 
@@ -106,7 +107,7 @@ export async function lastFollowUpNow({ record, queues, whole = true }) {
 			const state = JOB_NOW[await job.getState()] ?? "done";
 			if (state === "done" && !whole && recover === true && n < RECOVERY_CAP) return { state: null };
 			const other = made === null || flow !== made.flow || trigger?.matched?.index !== made.matched?.index;
-			return { state, other, capMicros: maxCostUsd === undefined ? null : parseUsdMicros(maxCostUsd, "maxCostUsd") };
+			return { state, other, capMicros: maxCostUsd === undefined || isNoLimit(maxCostUsd) ? null : parseUsdMicros(maxCostUsd, "maxCostUsd") };
 		}
 	}
 	return { state: whole ? "gone" : null };

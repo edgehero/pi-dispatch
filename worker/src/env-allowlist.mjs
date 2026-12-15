@@ -38,6 +38,7 @@ import { isDeterminateFsCode } from "./transient.mjs";
 import { KEYLESS_HOW, keylessVerdict, providerRenameHint, readOverlayModels, RENAMED_PROVIDERS } from "./model-endpoints.mjs";
 import { KEYLESS_ENV_NAME, isPrivateEndpointEnvName, privateEndpointEnvNames } from "./reserved-env.mjs";
 import { AWAIT_INPUT_ENV_VALUES } from "./question-contract.mjs";
+import { turnsForContainer } from "./no-limit.mjs";
 
 function configError(message) {
 	const error = new Error(message);
@@ -611,7 +612,8 @@ export function buildContainerEnvAndSource({ mainCredential = null, secondaryCre
 		// `clampThinkingLevel`), where PI_THINKING_LEVEL above is a fork's choice it refuses a model for. Never both: a fork's
 		// own level wins (run-container.mjs hands this one only to a job without a fork). Absent, never an empty string.
 		PI_RUN_THINKING_LEVEL: thinkingLevel === null || thinkingLevel === undefined ? runThinkingLevel ?? undefined : undefined,
-		PI_MAX_TURNS: String(maxTurns),
+		// Issue #1456: a job with no turn limit is told a number no run reaches, never the word (no-limit.mjs says why).
+		PI_MAX_TURNS: String(turnsForContainer(maxTurns)),
 		// Issue #888: the activity watch's limits in milliseconds (image/runner/src/activity.mjs), only for an attempt the
 		// worker armed it for (an image declaring `idleWatch` and a channel for its counters, run-container.mjs). Absent
 		// means no watch, never an empty string or a 0: the runner reads either as a broken value and refuses the job.

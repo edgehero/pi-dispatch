@@ -22,6 +22,7 @@ import { FOLLOW_UPS_KEPT, FOLLOW_UP_AGAIN_MS, FOLLOW_UP_CHECKS_WAIT_MS, FOLLOW_U
 import { ITEM_CLOSED_REASON } from "./item-closed.mjs";
 import { forgeDeliveryJobId } from "./job-id.mjs";
 import { parseUsdMicros } from "./money.mjs";
+import { isNoLimit } from "./no-limit.mjs";
 import { openedForOf } from "./new-task-job.mjs";
 import { parseWorkItem } from "./pr-look.mjs";
 import { driveRunFields } from "./roadmap-drive-start.mjs";
@@ -48,9 +49,13 @@ const SHA = /^[0-9a-f]{40,64}$/;
  *
  * NEVER `mayMerge`, though the trigger holds it: nobody asked for this run, so it is not one that may land its change. The
  * merge gate still judges it as it judges any run of its trigger.
+ *
+ * NOR A LIMIT THE TRIGGER LIFTED (issue #1456), for the same reason: the trigger's "none" is left out, so the job takes the
+ * deployment's turns, or 30 where those are lifted too (effective-job.mjs), and its cap is the policy's number alone.
  */
 export function followUpJobFields({ found, made, number, item, policy, followUp, deliveryId }) {
 	const { mayMerge: _mayMerge, mayMergePolicy: _policy, ...run } = driveRunFields(found.entry.run, found.entry.on);
+	for (const key of ["maxTurns", "maxCostUsd"]) if (isNoLimit(run[key])) delete run[key];
 	return {
 		repo: made.repo,
 		target: { type: "issue", number, title: item.title, body: item.body },
@@ -500,7 +505,7 @@ export function makeFollowUps({ store, entries, optedOut = () => false, forges, 
 		if (followUpsOf(record).off !== null) return refuse(FOLLOW_UP_OFF_REASON);
 		const at = now();
 		const under = attemptsMade > 0 && entry.passed === true;
-		const jobCapMicros = data.maxCostUsd === undefined ? null : parseUsdMicros(data.maxCostUsd, "maxCostUsd");
+		const jobCapMicros = data.maxCostUsd === undefined || isNoLimit(data.maxCostUsd) ? null : parseUsdMicros(data.maxCostUsd, "maxCostUsd");
 		if (under) {
 			if (pastItemLimit(record, policy, jobCapMicros)) return refuse("follow-up-item-spend");
 		} else {

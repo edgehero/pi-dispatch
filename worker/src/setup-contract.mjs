@@ -308,7 +308,7 @@ function hostPlanOk(op, plan) {
 			&& [...HOST_ENV_RESTART_MODES, "live"].includes(r.mode) && (r.mode === "live") === (r.services.length === 0) && (r.deadlineMin === null || count(r.deadlineMin, HOST_LIMITS.deadlineMaxMinutes)) && bool(r.managed) && (r.manager === null || HOST_MANAGERS.includes(r.manager))
 			&& Array.isArray(plan.jobs) && plan.jobs.length <= HOST_LIMITS.jobsListed && plan.jobs.every((j) => keys(j, ["id", "ageSec"]) && typeof j.id === "string" && /^[A-Za-z0-9._:-]{1,128}$/.test(j.id) && count(j.ageSec)) && count(plan.jobsMore);
 	}
-	if (HOST_OVERLAY_OPERATIONS.includes(op)) return keys(plan, ["key", "before", "after"]) && overlayKeyName(plan.key) && envSide(plan.before, HOST_LIMITS.overlayValueMax) && envSide(plan.after, HOST_LIMITS.overlayValueMax);
+	if (HOST_OVERLAY_OPERATIONS.includes(op)) return keys(plan, ["key", "before", "after", "applies"]) && overlayKeyName(plan.key) && envSide(plan.before, HOST_LIMITS.overlayValueMax) && envSide(plan.after, HOST_LIMITS.overlayValueMax) && (plan.applies === undefined || (keys(plan.applies, ["before", "after"]) && [plan.applies.before, plan.applies.after].every((v) => v === null || envValueShape(v, HOST_LIMITS.overlayValueMax))));
 	if (op === "leftover-remove") {
 		return keys(plan, ["scope", "leftovers", "more", "held", "unread"]) && ["one", "all"].includes(plan.scope) && Array.isArray(plan.leftovers) && plan.leftovers.length <= HOST_LIMITS.leftoversMax && new Set(plan.leftovers.map((l) => l?.name)).size === plan.leftovers.length
 			&& plan.leftovers.every((l) => keys(l, ["name", "venue", "outcome"]) && leftoverName(l.name) && venueName(l.venue) && (l.outcome === undefined || LEFTOVER_OUTCOMES.includes(l.outcome)))

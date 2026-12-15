@@ -15,6 +15,7 @@
  */
 import { createHash } from "node:crypto";
 import { parseUsdMicros } from "./money.mjs";
+import { isNoLimit, noLimitRefusal } from "./no-limit.mjs";
 
 export const FOLLOW_UP_MODES = Object.freeze(["off", "shadow", "on"]);
 /** What a follow-up may be about, in the order they are looked for: checks seldom run on a branch that does not merge. */
@@ -77,13 +78,23 @@ const KEYS = Object.freeze(["mode", "on", "maxTries", "maxCostUsd", "maxItemUsd"
  * A NEAR MISS IS REFUSED BY NAME, `run.waitFor`'s rule and for its reason turned round: follow-ups are on when the field is
  * absent, so a `run.followup` with `mode: "off"` the loader dropped would go on starting paid jobs under a file that
  * reads as though it stopped them.
+ *
+ * A FOLLOW-UP KEEPS A NUMBER (issue #1456). Under `run.maxCostUsd: "none"` the trigger has no cap for a follow-up to take,
+ * and nobody presses for one, so a trigger whose follow-ups are on must name `run.followUp.maxCostUsd`: a trigger moved
+ * from a number to "none" would otherwise lift its follow-ups' cap too, without a word. Asked on every forge, also one
+ * where none is sent yet (`FOLLOW_UP_ACTS`), so switching a forge on never refuses a file that loaded the day before.
  */
 export function validateFollowUp(run, onType) {
 	for (const key of Object.keys(run ?? {})) {
 		if (key !== "followUp" && ["followup", "followups"].includes(key.replace(/[^a-z0-9]/gi, "").toLowerCase())) throw new Error(`run.${key} is not a field: did you mean run.followUp? Follow-ups are on when that field is absent, so a near miss is refused rather than dropped`);
 	}
 	const raw = run?.followUp;
-	if (raw === undefined) return undefined;
+	const uncapped = isNoLimit(run?.maxCostUsd);
+	const needsCap = 'run.followUp.maxCostUsd is required beside run.maxCostUsd "none": a follow-up starts with nobody asking, so it keeps a dollar cap of its own (or set run.followUp.mode to "off")';
+	if (raw === undefined) {
+		if (uncapped && mayFollowUp(onType, run)) throw new Error(needsCap);
+		return undefined;
+	}
 	if (raw === null || typeof raw !== "object" || Array.isArray(raw)) throw new Error("run.followUp must be an object");
 	for (const key of Object.keys(raw)) if (!KEYS.includes(key)) throw new Error(`run.followUp.${key} is not a field (known: ${KEYS.join(", ")})`);
 	if (onType === "issue") throw new Error("run.followUp is not accepted on an issue trigger: it fires when an issue closes, and a closed issue gets no follow-up, so the field could never act");
@@ -97,18 +108,24 @@ export function validateFollowUp(run, onType) {
 	if (!Array.isArray(on) || on.length === 0 || on.some((c) => !FOLLOW_UP_CAUSES.includes(c)) || new Set(on).size !== on.length) throw new Error("run.followUp.on must list checks, conflict or both, each once");
 	const maxTries = raw.maxTries ?? FOLLOW_UP_TRIES_MAX;
 	if (!Number.isSafeInteger(maxTries) || maxTries < 1 || maxTries > FOLLOW_UP_TRIES_MAX) throw new Error(`run.followUp.maxTries must be an integer from 1 to ${FOLLOW_UP_TRIES_MAX}`);
+	const lifted = noLimitRefusal(raw.maxCostUsd, "run.followUp.maxCostUsd", "a follow-up starts with nobody asking, so it keeps a dollar cap");
+	if (lifted !== null) throw new Error(lifted);
+	if (uncapped && mode === "on" && raw.maxCostUsd === undefined) throw new Error(needsCap);
 	if (raw.maxCostUsd !== undefined) {
 		const cap = parseUsdMicros(raw.maxCostUsd, "run.followUp.maxCostUsd");
-		if (run.maxCostUsd !== undefined && cap > parseUsdMicros(run.maxCostUsd, "run.maxCostUsd")) throw new Error("run.followUp.maxCostUsd must be at most run.maxCostUsd");
+		if (run.maxCostUsd !== undefined && !uncapped && cap > parseUsdMicros(run.maxCostUsd, "run.maxCostUsd")) throw new Error("run.followUp.maxCostUsd must be at most run.maxCostUsd");
 	}
 	if (raw.maxItemUsd !== undefined) {
 		parseUsdMicros(raw.maxItemUsd, "run.followUp.maxItemUsd");
 		// Without a cap on the next job nothing says whether it would pass the item's limit, and a limit that can never be
 		// judged would either stop every follow-up or none.
-		if (raw.maxCostUsd === undefined && run.maxCostUsd === undefined) throw new Error("run.followUp.maxItemUsd needs run.followUp.maxCostUsd or run.maxCostUsd: the next job's cap is what is added to the spend so far");
+		if (raw.maxCostUsd === undefined && (run.maxCostUsd === undefined || uncapped)) throw new Error("run.followUp.maxItemUsd needs run.followUp.maxCostUsd or run.maxCostUsd: the next job's cap is what is added to the spend so far");
 	}
 	return { mode, on: FOLLOW_UP_CAUSES.filter((c) => on.includes(c)), maxTries, ...(raw.maxCostUsd !== undefined && { maxCostUsd: String(raw.maxCostUsd) }), ...(raw.maxItemUsd !== undefined && { maxItemUsd: String(raw.maxItemUsd) }) };
 }
+
+/** Whether a trigger of this type and `run` can have follow-ups at all: the one test the loader and the policy ask. */
+const mayFollowUp = (onType, run) => FOLLOW_UP_RUN_TYPES.includes(onType) && run?.resume === true && run.command === undefined && typeof run.flow === "string" && (run.replicas === undefined || run.replicas === 1);
 
 /**
  * What follow-ups a loaded trigger entry gives its runs now, or null for an entry that can have none (another type, no
@@ -119,9 +136,10 @@ export function validateFollowUp(run, onType) {
  */
 export function followUpPolicyOf(entry, { optedOut = false, acts = FOLLOW_UP_ACTS } = {}) {
 	const run = entry?.run;
-	if (!FOLLOW_UP_RUN_TYPES.includes(entry?.on?.type) || run?.resume !== true || run.command !== undefined || typeof run.flow !== "string" || (run.replicas !== undefined && run.replicas !== 1)) return null;
+	if (!mayFollowUp(entry?.on?.type, run)) return null;
 	const said = run.followUp ?? { mode: "on", on: FOLLOW_UP_CAUSES, maxTries: FOLLOW_UP_TRIES_MAX };
-	const cap = said.maxCostUsd ?? run.maxCostUsd;
+	// "none" is the trigger's own cap lifted, never a follow-up's (issue #1456): with no number of its own it names none.
+	const cap = said.maxCostUsd ?? (isNoLimit(run.maxCostUsd) ? undefined : run.maxCostUsd);
 	const policy = { mode: said.mode, why: null, on: said.on, maxTries: said.maxTries, ...(cap !== undefined && { cap: String(cap) }), capMicros: cap === undefined ? null : parseUsdMicros(cap, "maxCostUsd"), maxItemMicros: said.maxItemUsd === undefined ? null : parseUsdMicros(said.maxItemUsd, "maxItemUsd") };
 	if (optedOut) return { ...policy, mode: "off", why: "project" };
 	if (policy.mode === "on" && acts[run.kind] !== true) return { ...policy, mode: "shadow", why: "forge-not-measured" };

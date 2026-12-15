@@ -2,6 +2,7 @@ import * as nodeFs from "node:fs";
 import { join } from "node:path";
 import { readFlowGate as realReadFlowGate } from "./flow-gate.mjs";
 import { chainedJobId } from "./job-id.mjs";
+import { isNoLimit } from "./no-limit.mjs";
 import { enqueueLocalJob } from "./queue.mjs";
 import { withoutMcpExclusions } from "./triggers.mjs";
 
@@ -192,8 +193,14 @@ export function makeCollectChain({ queue, enqueue = enqueueLocalJob, readFlowGat
 					...(job.data?.modelSelection !== undefined && { modelSelection: job.data.modelSelection }),
 					...(job.data?.auxiliaryModels !== undefined && { auxiliaryModels: job.data.auxiliaryModels }),
 					// Issue #501's per-job dollar cap, by the same narrowing rule: a child that dropped it would run
-					// uncapped. Passed through whenever the parent's data carries it; absent stays absent.
+					// uncapped. Passed through whenever the parent's data carries it; absent stays absent. The lifted cap too
+					// (issue #1456): it is the parent's grant to its pool, which the child draws from, and the deployment's cap still holds.
 					maxCostUsd: job.data?.maxCostUsd,
+					// Issue #1456: the parent's own turn limit, by the same rule, where it is a number: a trigger of 5 turns chained a
+					// child of the deployment's, and with the deployment's lifted, one with no limit. Never the word: a person said it
+					// of the trigger's run, and this task is an agent's. A child of a lifted parent carries none, and takes the
+					// deployment's number, or 30 where that is lifted too (`turnLimitOf`).
+					maxTurns: isNoLimit(job.data?.maxTurns) ? undefined : job.data?.maxTurns,
 					// Issue #1008: the parent's list-price allowance for subscription calls, by the same rule: a child that
 					// dropped it would run its subscription calls with no dollar limit. Absent stays absent.
 					maxSubscriptionUsd: job.data?.maxSubscriptionUsd,

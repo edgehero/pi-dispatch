@@ -80,6 +80,8 @@ const VARIANTS = {
 	// Issue #645: run.recover is refused beside run.command, so it rides the flow variant. Only `true` rides the job.
 	// Issue #646: run.steer likewise.
 	"flow+replicas": { flow: "work", instructions: "Keep it short.", replicas: 2, recover: true, steer: true, mayMerge: true },
+	// Issue #1456: the word for no limit in both fields, which a route that reads a number would drop.
+	"no limit": { flow: "work", maxTurns: "none", maxCostUsd: "none" },
 	"command+waitFor": { command: "wf run", waitFor: [{ profile: "jira" }], locks: ["billing", "test-stack"] },
 };
 
@@ -168,8 +170,8 @@ function drive(forge, route, triggers) {
 // One triggers file holding ONE entry, so the only rule a delivery can match is the maximal one.
 function load(forge, entry, variant) {
 	const raw = { on: entry.on, run: { kind: forge, ...MAX_RUN, ...variant, ...(entry.extra ?? {}) } };
-	// The maximal fixture declares the newest trigger field it uses (thinkingLevel, issue #1409, at 20).
-	const json = JSON.stringify({ version: 20, triggers: [raw] });
+	// The maximal fixture declares the newest trigger content it uses (no limit, issue #1456, at 21).
+	const json = JSON.stringify({ version: 21, triggers: [raw] });
 	const [normalized] = parseTriggers(json, "/t.json");
 	const cfg = {};
 	const res = reloadTriggers({ PI_TRIGGERS_FILE: "/t.json" }, cfg, { fileExists: () => true, readFile: () => json });

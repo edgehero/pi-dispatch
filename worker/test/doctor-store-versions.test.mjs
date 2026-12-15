@@ -75,14 +75,16 @@ test("this host's needs come from its own files, and a store whose file does not
 	assert.deepEqual(storeVersionNeeds({ ...facts, settingsFile }), { settingsVersion: 1, pauseWindowsVersion: 1, triggersVersion: 1, jobDataVersion: 1 }, "an absent overlay is the empty one");
 	writeFileSync(settingsFile, '{"version": 1, "maxTurns": 5}');
 	assert.equal(storeVersionNeeds({ ...facts, settingsFile }).settingsVersion, 1);
-	writeFileSync(settingsFile, '{"version": 2}');
+	writeFileSync(settingsFile, '{"version": 2, "maxTurns": "none"}');
+	assert.equal(storeVersionNeeds({ ...facts, settingsFile }).settingsVersion, 2, "issue #1456: no turn limit needs a worker that reads 2");
+	writeFileSync(settingsFile, '{"version": 3}');
 	assert.equal(Object.hasOwn(storeVersionNeeds({ ...facts, settingsFile }), "settingsVersion"), false, "a newer overlay has its own failing line");
-	// A build that reads version 2: the declared version is the need, and a key its table puts at 3 raises it.
-	assert.equal(storeVersionNeeds({ ...facts, settingsFile, settingsVersions: { supported: 2 } }).settingsVersion, 2, "the declared version");
-	writeFileSync(settingsFile, '{"version": 3, "maxTurns": 5}');
-	assert.equal(storeVersionNeeds({ ...facts, settingsFile, settingsVersions: { supported: 3, table: { maxTurns: 3 } } }).settingsVersion, 3);
+	// A build that reads version 3: the declared version is the need, and a key its table puts at 4 raises it.
+	assert.equal(storeVersionNeeds({ ...facts, settingsFile, settingsVersions: { supported: 3 } }).settingsVersion, 3, "the declared version");
+	writeFileSync(settingsFile, '{"version": 4, "maxTurns": 5}');
+	assert.equal(storeVersionNeeds({ ...facts, settingsFile, settingsVersions: { supported: 4, table: { maxTurns: 4 } } }).settingsVersion, 4);
 	writeFileSync(settingsFile, '{"version": 2, "maxTurns": 5}');
-	assert.equal(storeVersionNeeds({ ...facts, settingsFile, settingsVersions: { supported: 3, table: { maxTurns: 3 } } }).settingsVersion, undefined, "an under-declared file does not load, so it has no need");
+	assert.equal(storeVersionNeeds({ ...facts, settingsFile, settingsVersions: { supported: 4, table: { maxTurns: 4 } } }).settingsVersion, undefined, "an under-declared file does not load, so it has no need");
 	writeFileSync(settingsFile, '{"version": 1, "maxTurns": 5}');
 	assert.deepEqual(storeVersionNeeds({ ...facts, settingsFile: join(dir, "absent.json"), pauseWindowFacts: { versionNeed: 1, parseError: "bad" }, triggersParsed: false }), { settingsVersion: 1 });
 });
@@ -156,10 +158,10 @@ test("the overlay keys this build does not know are named, sorted and capped, as
 });
 
 test("an overlay a newer pi-dispatch wrote fails with the upgrade as its fix, never an edit; a broken one keeps its own fix", async () => {
-	const { checks, settingsFile } = await doctorWith('{"version": 2, "maxTurns": 5}');
+	const { checks, settingsFile } = await doctorWith('{"version": 3, "maxTurns": 5}');
 	const line = checks.find((c) => c.id === "settings.overlay");
 	assert.equal(line.ok, false);
-	assert.equal(line.label, `settings overlay ${settingsFile} cannot be read here (settings file written by a newer pi-dispatch (version 2; this build understands 1)) -- the worker defers every job (newer-release) until it is upgraded, and the panel refuses to write over it`);
+	assert.equal(line.label, `settings overlay ${settingsFile} cannot be read here (settings file written by a newer pi-dispatch (version 3; this build understands 2)) -- the worker defers every job (newer-release) until it is upgraded, and the panel refuses to write over it`);
 	assert.equal(line.fix, "upgrade this worker, and every panel and console that writes this file, to the release that wrote it; do not edit or delete the file, which would lose what that release wrote, unless you added `version` to it yourself: then remove that key");
 	assert.equal(line.fix, newerFileFix("this worker"), "the one sentence every newer file's fix uses");
 	const broken = (await doctorWith('{"maxTurns": "five"}')).checks.find((c) => c.id === "settings.overlay");

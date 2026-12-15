@@ -8,6 +8,7 @@ import { stageModelRoleInputs } from "./agent-snapshot.mjs";
 import { OBJECT_ALTERED } from "./git-hardening.mjs";
 import { REPOSITORY_ALTERED } from "./materialize.mjs";
 import { effectiveCostCapMicros } from "./money.mjs";
+import { isNoLimit } from "./no-limit.mjs";
 import { validateFork, forkBranch, forkArchiveFact, FORK_THINKING_LEVELS, THINKING_SKIPPED_REASONS } from "./fork-job.mjs";
 import { sessionKeyFor } from "./session-key.mjs";
 import { join } from "node:path";
@@ -62,7 +63,7 @@ import { readApprovalHandoff } from "./request-fields.mjs";
 import { requestCounts } from "./request-contract.mjs";
 import { requestHandoffDir, settleRequestImages } from "./request-images.mjs";
 import { lifecycleJobFields } from "./lifecycle-feed.mjs";
-import { MODEL_AGENTS_INVALID_COMMENT, APPROVAL_CHOICE_COMMENT, APPROVAL_COMMENTS, APPROVAL_PARK_NEWER_COMMENT, BRANCH_PROTECTION_UNREADABLE, BUNDLE_COMMENTS, ENVELOPE_MISMATCH_COMMENTS, HELD_TAKEN_COMMENT, JOB_USER_COMMENTS, MODEL_NOT_ALLOWED_COMMENTS, MODEL_UNKNOWN_COMMENT, modelUnknownComment, NETNS_KEEPER_CRASH_LOOP, NETNS_KEEPER_NOT_HOLDING, OVERLAY_REFUSED_COMMENT, PARKED_COMMENT, PARKED_COMMENT_PR, PODMAN_CONF_COMMENTS, RECOVERY_COMMENTS, REFUSAL_COMMENTS, TERMINAL_COMMENTS, VENUE_BUNDLE_REFUSED_COMMENT, VENUE_REFUSED_COMMENT, parkedComment } from "./comment-tables.mjs";
+import { MODEL_AGENTS_INVALID_COMMENT, APPROVAL_CHOICE_COMMENT, APPROVAL_COMMENTS, APPROVAL_PARK_NEWER_COMMENT, BRANCH_PROTECTION_UNREADABLE, BUNDLE_COMMENTS, DOLLAR_WINDOW_UNCAPPED_COMMENT, ENVELOPE_MISMATCH_COMMENTS, HELD_TAKEN_COMMENT, JOB_USER_COMMENTS, MODEL_NOT_ALLOWED_COMMENTS, MODEL_UNKNOWN_COMMENT, modelUnknownComment, NETNS_KEEPER_CRASH_LOOP, NETNS_KEEPER_NOT_HOLDING, OVERLAY_REFUSED_COMMENT, PARKED_COMMENT, PARKED_COMMENT_PR, PODMAN_CONF_COMMENTS, RECOVERY_COMMENTS, REFUSAL_COMMENTS, TERMINAL_COMMENTS, VENUE_BUNDLE_REFUSED_COMMENT, VENUE_REFUSED_COMMENT, parkedComment } from "./comment-tables.mjs";
 import { ROADMAP_LANES_FILE, editMovesOf, ownPrefixOf } from "./roadmap-edit.mjs";
 
 /**
@@ -3062,7 +3063,13 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 			// same rule), so a job with none here is a defect, a hand-built queue entry, or a dollar row in
 			// scoped-limits.json on a deployment with no `maxCostUsd`: refused as configuration, before anything is
 			// reserved, and the config arm below refunds every job-count slot.
-			if (job.maxCostMicros === null || job.maxCostMicros === undefined) throw configError("a dollar window is set but this job has no per-job cost cap to reserve");
+			// Issue #1456: a trigger's "none" lands here too where the deployment sets no cap, so the refusal says what would give
+			// the job one, in its comment and its log line. A window cannot hold "no limit", and letting the job past it would let
+			// one trigger spend what the window says nobody may.
+			if (job.maxCostMicros === null || job.maxCostMicros === undefined) {
+				log("dollar_window_uncapped", { lifted: isNoLimit(job.maxCostUsd), fix: "set PI_MAX_COST_USD, or give the trigger a run.maxCostUsd in dollars" });
+				throw Object.assign(configError("a dollar window is set but this job has no per-job cost cap to reserve"), { refusalComment: DOLLAR_WINDOW_UNCAPPED_COMMENT });
+			}
 			// Issue #503 part 7: a job that CANNOT spend reserves nothing. Every model it may call is served by a declared
 			// endpoint and zero-rated, so its container runs under a per-job cap of 0, which the runner's cost guard holds
 			// before every call: a call whose bound is above 0 is refused, so the job's spend is 0 by construction, not
@@ -3973,7 +3980,8 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 			// classification that has ALREADY released the budget, and the job would escape as whatever the
 			// comment threw, with the ledger refunded and the record saying something else entirely. The
 			// shipped adapter never throws; this makes that a property of the arm rather than of the wiring.
-			await comment(job, REFUSAL_COMMENTS["config-refused"]).catch(() => {});
+			// One throw of this module's own carries a fixed sentence in place of it (issue #1456); nothing else sets the field.
+			await comment(job, e.refusalComment ?? REFUSAL_COMMENTS["config-refused"]).catch(() => {});
 			log("refused_config", { kind: job.kind ?? null, refunded });
 			// budgetReserved reflects the LEDGER: whether the GLOBAL slot is still held after the refund (`globalHeld`).
 			return { outcome: "policy", reason: "config-refused", exitCode: null, turns: null, tokens: null, provider: job.provider ?? null, model: job.model ?? null, budgetReserved: globalHeld(), ...(dollars ? { dollars } : {}) }; // return => not retried

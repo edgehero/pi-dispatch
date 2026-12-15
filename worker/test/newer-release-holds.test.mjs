@@ -24,7 +24,7 @@ const skip = mod ? false : `bullmq not installed (node ${process.version} < 22.1
 
 const NOW = Date.UTC(2026, 10, 2, 9, 0);
 const SETTINGS = { provider: "anthropic", model: "m", maxTurns: 30, dailyCap: 10, weeklyCap: null, monthlyCap: null, concurrency: 3, softHoldPct: null };
-const NEWER_SETTINGS = { invalid: "settings file written by a newer pi-dispatch (version 2; this build understands 1)", newer: true };
+const NEWER_SETTINGS = { invalid: "settings file written by a newer pi-dispatch (version 3; this build understands 2)", newer: true };
 
 /**
  * A processor whose every paid or observable seam is a spy: `calls` names each seam that ran, `records` counts run

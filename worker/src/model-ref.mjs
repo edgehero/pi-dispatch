@@ -1,9 +1,11 @@
+import { isNoLimit, isTurnLimit } from "./no-limit.mjs";
+
 /**
  * The one spelling of "what a model or provider id may look like" in a record (issues #501, #502).
  *
- * PURE and import-free, on purpose: `triggers.mjs` is the shared validator the receiver loads and the admin
- * bundle inlines, and the model-reference checks that land on top of this (a trigger's `run.provider` and
- * `run.model`, an allowed-model list) must be importable there without dragging anything in.
+ * PURE, with no import but the leaf that spells "no limit", on purpose: `triggers.mjs` is the shared validator the
+ * receiver loads and the admin bundle inlines, and the model-reference checks that land on top of this (a trigger's
+ * `run.provider` and `run.model`, an allowed-model list) must be importable there without dragging anything in.
  *
  * Applied AFTER lowercasing, as the run record's ledger always has (`parseExitUsage`), so the pattern never
  * has to admit uppercase.
@@ -76,7 +78,7 @@ export function providerIdProblem(value) {
  */
 export function validateModelRef(run, at, path) {
 	// `configError`'s exact shape (config.mjs), built here rather than imported so this module stays
-	// import-free: run-history.mjs imports it too, and must not drag config.mjs's fs and os in with it.
+	// a leaf: run-history.mjs imports it too, and must not drag config.mjs's fs and os in with it.
 	const configError = (message) => Object.assign(new Error(message), { piDispatchConfig: true });
 	const out = {};
 	if (run?.modelSelection !== undefined) {
@@ -110,8 +112,9 @@ export function validateModelRef(run, at, path) {
 		out.model = model;
 	}
 	if (run?.maxTurns != null) {
-		if (!Number.isSafeInteger(run.maxTurns) || run.maxTurns < 1) {
-			throw configError(`${at}: run.maxTurns must be a positive integer: ${path}`);
+		// Issue #1456: or the word that lifts it. 0, an empty string and every other spelling stay refused.
+		if (!isTurnLimit(run.maxTurns)) {
+			throw configError(`${at}: run.maxTurns must be a positive integer, or "none" for no turn limit: ${path}`);
 		}
 		out.maxTurns = run.maxTurns;
 	}
@@ -150,6 +153,7 @@ export function validateModelRef(run, at, path) {
 		const problem = auxiliaryModelsProblem(run.auxiliaryModels, out.models);
 		if (problem !== null) throw configError(`${at}: run.auxiliaryModels ${problem}: ${path}`);
 		if (run.maxCostUsd === undefined || run.maxCostUsd === null) throw configError(`${at}: run.auxiliaryModels requires an explicit positive run.maxCostUsd: ${path}`);
+		if (isNoLimit(run.maxCostUsd)) throw configError(`${at}: run.auxiliaryModels requires an explicit positive run.maxCostUsd, and "none" is no cap: ${path}`);
 		out.auxiliaryModels = [...run.auxiliaryModels];
 	}
 	return out;

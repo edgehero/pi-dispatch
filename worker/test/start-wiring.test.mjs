@@ -6357,11 +6357,11 @@ test("issue #596 (gate round 1): a size flag the daemon drops rides beside the u
 test("issue #761: a newer settings overlay reaches the processor as { invalid, newer } with its own log line, and a broken one as before", { skip }, async () => {
 	const dir = tempDir("pi-761-settings-");
 	const settingsFile = join(dir, "settings.json");
-	writeFileSync(settingsFile, `${JSON.stringify({ version: 2, maxTurns: 5 }, null, 2)}\n`);
+	writeFileSync(settingsFile, `${JSON.stringify({ version: 3, maxTurns: 5 }, null, 2)}\n`);
 	const { captured, logs } = await runStart({ env: { PI_SETTINGS_FILE: settingsFile }, makeAuth: async () => ({ mintToken: async () => "tok", selfId: 1, source: "gh" }), makeHost: () => fakeHost() });
 	const read = captured.getSettings();
 	assert.equal(read.newer, true, "the processor defers on this (newer-release), never refuses");
-	assert.match(read.invalid, /written by a newer pi-dispatch \(version 2; this build understands 1\)/);
+	assert.match(read.invalid, /written by a newer pi-dispatch \(version 3; this build understands 2\)/);
 	assert.ok(logs.some((l) => l.event === "settings_overlay_newer"), "its own line, not settings_overlay_invalid");
 	writeFileSync(settingsFile, '{"maxTurns": "five"}');
 	const broken = captured.getSettings();
@@ -8994,6 +8994,15 @@ test("issue #1136: a resident's folder is refused inside the stores a local job'
 	const args = handed[0];
 	assert.deepEqual(await args.preStart(args.entries().kept), { reason: "folder-overlap", field: "folder", with: "sandboxes" });
 	assert.deepEqual(await args.preStart(args.entries().skill), { reason: "folder-overlap", field: "folder", with: "skills" });
+});
+
+test("issue #1456: a worker whose turns are lifted boots, and its residents keep a number of turns", { skip }, async () => {
+	for (const [PI_MAX_TURNS, want] of [["none", 30], ["45", 45]]) {
+		const handed = [];
+		const { captured } = await runStart({ env: { PI_MAX_TURNS }, makeResidentSupervisor: (args) => (handed.push(args), { reservations: () => ({ memMiB: 0, cpuCenti: 0, count: 0 }), boot: async () => {}, close: async () => {} }) });
+		assert.equal(handed[0].maxTurns, want, PI_MAX_TURNS);
+		assert.equal(captured.getSettings().maxTurns, PI_MAX_TURNS === "none" ? "none" : 45, "and a job of this host takes what the operator wrote");
+	}
 });
 
 test("issue #1309: the closed item check asks this worker's own work records first, then the job's forge through a status comment's credential", { skip }, async () => {

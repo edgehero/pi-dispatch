@@ -23,12 +23,13 @@ import { ENV_VALUE_UNWRITABLE, ENV_WRITER_FS, planEnvEdit, updateEnvFile } from 
 import { deploymentServiceEnv } from "./service-env.mjs";
 import { envChangeWidens, envKeyOf, envKeyOrSlotOf, envValueProblem } from "./env-registry.mjs";
 import { privateEnv } from "./setup-host.mjs";
-import { KNOWN_KEYS, readOverlayDocument, validateOverlay, writeOverlay } from "./runtime-settings.mjs";
+import { KNOWN_KEYS, readOverlayDocument, settingsVersionFor, validateOverlay, writeOverlay } from "./runtime-settings.mjs";
+import { isNoLimit } from "./no-limit.mjs";
 
 const hash = (value) => createHash("sha256").update(typeof value === "string" || Buffer.isBuffer(value) ? value : JSON.stringify(value)).digest("hex");
 const refused = (reason) => ({ refusal: reason });
 
-/** The overlay keys whose value is a whole number; the rest are kept as the string a person typed. */
+/** The overlay keys whose value is a whole number (`maxTurns` or the word that lifts it); the rest are kept as the string a person typed. */
 const OVERLAY_INT_KEYS = Object.freeze(["maxTurns", "dailyCap", "weeklyCap", "monthlyCap", "maxTokens", "dailyTokenCap", "concurrency", "softHoldPct"]);
 /** What an overlay value shown back may be: a short line, nothing else. */
 const shown = (value) => (value === null ? null : String(value));
@@ -139,7 +140,8 @@ export function planOverlayChange({ op, key, value, path, fs = nodeFs }) {
 	let typed = null;
 	if (!unset) {
 		if (typeof value !== "string" || value === "" || value.trim() !== value || value.length > 128 || /[\u0000-\u001f\u007f]/.test(value)) return refused("invalid-value");
-		if (OVERLAY_INT_KEYS.includes(key)) {
+		if (key === "maxTurns" && isNoLimit(value)) typed = value;
+		else if (OVERLAY_INT_KEYS.includes(key)) {
 			if (!/^[0-9]{1,12}$/.test(value)) return refused("invalid-value");
 			typed = Number(value);
 		} else typed = value;
@@ -149,7 +151,8 @@ export function planOverlayChange({ op, key, value, path, fs = nodeFs }) {
 	const candidate = { ...read.overlay };
 	if (unset) delete candidate[key];
 	else candidate[key] = typed;
-	if (validateOverlay(candidate).invalid) return refused("invalid-value");
+	// Judged with the version the writer will stamp (issue #1456): a value that needs one is no fault of the value.
+	if (validateOverlay({ ...candidate, version: settingsVersionFor(candidate) }).invalid) return refused("invalid-value");
 	const before = Object.hasOwn(read.overlay, key) ? shown(read.overlay[key]) : null;
 	const after = unset ? null : shown(typed);
 	return { key, before, after, unchanged: before === after, path, read, candidate };

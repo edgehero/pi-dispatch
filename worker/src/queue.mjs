@@ -485,14 +485,15 @@ export async function enqueueLocalJobReporting(queue, fields, { dataVersions } =
  * `trigger: { id, pattern }` and a job-level `portfolio`. Field by field through `addLocalJob` was the other way, and
  * it is the one that drops a field the next issue adds to the schedule. The options are the schedule's too, so the
  * job is not retried, as a scheduled tick is not (a scheduler job carries no `attempts`). The id is
- * `manualTriggerJobId`'s, so `localEventContext` reports `source: "cron"` with `scheduledFor: null`.
+ * `manualTriggerJobId`'s, so `localEventContext` reports `source: "cron"` with `scheduledFor: null`. `agentStart` is the
+ * one mark added beside the nonce: an agent fired it by itself, with no person's confirm (issue #1456, `addLocalJob`'s).
  */
-export async function enqueueTriggerRunReporting(queue, schedule, { now = new Date(), jobId = manualTriggerJobId({ triggerId: schedule.schedulerId, now }), deferredStart } = {}) {
+export async function enqueueTriggerRunReporting(queue, schedule, { now = new Date(), jobId = manualTriggerJobId({ triggerId: schedule.schedulerId, now }), deferredStart, agentStart } = {}) {
 	return addReporting(queue, async (enqueueNonce) => {
 		// `--after` (issue #1126): the fire's date, at job level, stamped so an older worker defers the job rather than run
 		// it now. Absent, the data is the schedule's exactly as before, with only the nonce added.
 		const data = deferredStart === undefined ? withModelSelectionGeneration(schedule.data) : stampJobData({ ...withModelSelectionGeneration(schedule.data), deferredStart });
-		await queue.add(schedule.name, { ...data, enqueueNonce }, { ...schedule.opts, jobId });
+		await queue.add(schedule.name, { ...data, ...(agentStart === true && { agentStart: true }), enqueueNonce }, { ...schedule.opts, jobId });
 		return { id: jobId };
 	});
 }
@@ -530,7 +531,7 @@ export function swallowedRunSentence(jobId, existing) {
 	return `an identical run was queued${hhmm} as ${jobId} (${existing?.state ?? "already queued or done"}); nothing new was queued.`;
 }
 
-async function addLocalJob(queue, { folder, flow, task, command, provider, model, maxTurns, models, fallbackModels, auxiliaryModels, modelSelection, thinkingLevel, maxCostUsd, maxSubscriptionUsd, idleTimeoutMinutes, stallTimeoutMinutes, maxMinutes, packages, image, backend, excludeTools, excludeExtensions, excludeExtensionTools, mcp, skillsDir, secrets, secretFiles, secretsProfile, recover, steer, chainDepth, parentJobId, jobId, enqueueNonce, dataVersion, now = new Date() }, { dataVersions } = {}) {
+async function addLocalJob(queue, { folder, flow, task, command, provider, model, maxTurns, models, fallbackModels, auxiliaryModels, modelSelection, thinkingLevel, maxCostUsd, maxSubscriptionUsd, idleTimeoutMinutes, stallTimeoutMinutes, maxMinutes, packages, image, backend, excludeTools, excludeExtensions, excludeExtensionTools, mcp, skillsDir, secrets, secretFiles, secretsProfile, recover, steer, chainDepth, parentJobId, agentStart, jobId, enqueueNonce, dataVersion, now = new Date() }, { dataVersions } = {}) {
 	const minute = now.toISOString().slice(0, 16); // YYYY-MM-DDTHH:MM -- the dedup window
 	// A caller-supplied jobId (the outbox collector's retry-idempotent chainedJobId) wins; otherwise the
 	// minute-windowed localJobId is the dedup key. A command job (issue #189) fills the flow slot with
@@ -614,6 +615,10 @@ async function addLocalJob(queue, { folder, flow, task, command, provider, model
 		...(steer === true && { steer: true }),
 		...(chainDepth !== undefined && { chainDepth }),
 		...(parentJobId !== undefined && { parentJobId }),
+		// Issue #1456: an agent started this run by itself, with no person's confirm, so it keeps a number of turns whatever its
+		// trigger or the deployment lifted (`turnLimitOf`, no-limit.mjs). Only when so, and it asks for no `dataVersion`: a worker
+		// that does not know the mark knows no lifted limit either, and a job that carries the word is stamped for that.
+		...(agentStart === true && { agentStart: true }),
 		// Issue #524: `enqueueLocalJobReporting`'s own mark, so it can tell whether ITS add is the one stored.
 		...(enqueueNonce !== undefined && { enqueueNonce }),
 	}), dataVersion, dataVersions);

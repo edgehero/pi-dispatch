@@ -67,11 +67,11 @@ test("writeSettings keeps every overlay key it does not know (a key from a later
 
 test("writeSettings refuses a file a newer pi-dispatch wrote, names the upgrade, and leaves it untouched (#761)", () => {
   const { settingsFile } = seeded();
-  const newer = text({ version: 2, ...FILE });
+  const newer = text({ version: 3, ...FILE });
   writeFileSync(settingsFile, newer);
   let mutated = 0;
   const res = writeSettings({ settingsFile, mutate: (o) => (mutated++, { ...o, maxTurns: 40 }) });
-  assert.deepEqual(res, { invalid: "the settings file was written by a newer pi-dispatch (version 2; this build understands 1), so nothing was written and no key in it was lost. Upgrade this panel or console to the release that wrote it" });
+  assert.deepEqual(res, { invalid: "the settings file was written by a newer pi-dispatch (version 3; this build understands 2), so nothing was written and no key in it was lost. Upgrade this panel or console to the release that wrote it" });
   assert.equal(mutated, 0, "the newer file is never handed to mutate");
   assert.equal(readFileSync(settingsFile, "utf8"), newer);
   // The view carries `newer`, so the tool's pre-confirm refusal says the same; a broken file keeps the fix-it words.
@@ -127,9 +127,9 @@ test("/dispatch set and unset keep a later release's key and the secretBundles b
   assert.match((await run("unset maxTurns")).at(-1).m, /^unset maxTurns/);
   assert.equal(readFileSync(settingsFile, "utf8"), fileWith({ maxTurns: undefined }));
   // A newer file: refused in the upgrade's words, nothing written.
-  const newer = text({ version: 2, ...FILE });
+  const newer = text({ version: 3, ...FILE });
   writeFileSync(settingsFile, newer);
-  assert.deepEqual((await run("set maxTurns 42")).at(-1), { m: "set: the settings file was written by a newer pi-dispatch (version 2; this build understands 1), so nothing was written and no key in it was lost. Upgrade this panel or console to the release that wrote it", t: "error" });
+  assert.deepEqual((await run("set maxTurns 42")).at(-1), { m: "set: the settings file was written by a newer pi-dispatch (version 3; this build understands 2), so nothing was written and no key in it was lost. Upgrade this panel or console to the release that wrote it", t: "error" });
   assert.equal(readFileSync(settingsFile, "utf8"), newer);
 });
 
@@ -161,13 +161,13 @@ test("/dispatch secrets add and remove keep a later release's key and the secret
   await runSecretsCommand({ settingsFile }, ctx({}), () => {}, ["remove", "--bundle", "ops"], { env: {}, audit });
   assert.equal(readFileSync(settingsFile, "utf8"), fileWith({ secretProfiles: {} }));
   // A newer file is not "unreadable, fix it": the command names the upgrade and asks nothing.
-  const newer = text({ version: 2, ...FILE });
+  const newer = text({ version: 3, ...FILE });
   writeFileSync(settingsFile, newer);
   const notes = [];
   let asked = 0;
   await runSecretsCommand({ settingsFile }, { ui: { input: async () => (asked++, "x"), confirm: async () => (asked++, true), notify: () => {} } }, (m) => notes.push(m), ["add"], { env: {}, audit });
   assert.equal(asked, 0);
-  assert.deepEqual(notes, ["the settings file was written by a newer pi-dispatch (version 2; this build understands 1), so nothing was written and no key in it was lost. Upgrade this panel or console to the release that wrote it"]);
+  assert.deepEqual(notes, ["the settings file was written by a newer pi-dispatch (version 3; this build understands 2), so nothing was written and no key in it was lost. Upgrade this panel or console to the release that wrote it"]);
   assert.equal(readFileSync(settingsFile, "utf8"), newer);
 });
 
@@ -201,9 +201,9 @@ test("the console's setting and secret actions keep a later release's key and th
     assert.equal(preview.afterDigest, sha256(after), `${name}: the preview's after digest is the digest of what was written`);
   }
   // A newer file is refused at the preview, in the upgrade's words.
-  writeFileSync(settingsFile, text({ version: 2, ...FILE }));
+  writeFileSync(settingsFile, text({ version: 3, ...FILE }));
   const refused = await ACTIONS.find((a) => a.name === "setting-set").preview({ key: "maxTurns", value: "45" }, { a: { rm: RM, plans: WP, paths, env: {} }, fs: nodeFs, config: {}, session: { role: "operator" }, deps: {} });
-  assert.equal(refused.refusal, "rejected: the settings file was written by a newer pi-dispatch (version 2; this build understands 1), so nothing was written and no key in it was lost. Upgrade this panel or console to the release that wrote it");
+  assert.equal(refused.refusal, "rejected: the settings file was written by a newer pi-dispatch (version 3; this build understands 2), so nothing was written and no key in it was lost. Upgrade this panel or console to the release that wrote it");
 });
 
 test("dispatch_set keeps a later release's key and the secretBundles block in place (#761)", async () => {

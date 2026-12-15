@@ -210,6 +210,22 @@ test("a pool mixing billing classes with no cap of its trigger's own is refused 
 	assert.equal(await readModelSelection(f.redis, f.id), null);
 });
 
+test("a mixed pool whose trigger says none draws an API-key model and starts it, with the deployment's cap or with none, and the record keeps its turns' word (issue #1456)", async () => {
+	for (const [maxCostUsd, micros] of [[null, null], ["5", 5_000_000]]) {
+		const f = fixture({
+			data: { maxCostUsd: "none" },
+			runtime: runtime({ inspectPolicy: mixedPolicy({ [pool[0]]: "api", [pool[1]]: "subscription" }), check: async (job) => mixedCheck(job) }),
+			deps: capped,
+			options: { getSettings: () => ({ provider: "openai", model: "default", maxTurns: "none", dailyCap: 10, concurrency: 3, maxCostUsd, softHoldPct: null }) },
+		});
+		const result = await f.run();
+		assert.equal(result.outcome, "completed", JSON.stringify(result));
+		const run = f.seen.find((value) => value?.model);
+		assert.deepEqual([run.model, run.maxCostMicros, run.maxTurns], ["a", micros, "none"]);
+		assert.equal(f.records.at(-1).maxTurns, "none");
+	}
+});
+
 test("with the trigger's cap, an API-key draw from a mixed pool reaches the subscription check, preparation and the container as api (issue #968)", async () => {
 	const stages = [];
 	const f = fixture({

@@ -94,7 +94,7 @@ import { assertSteerReady, createInbox } from "./src/inbox.mjs";
 import { createCostWarnings, readTimeLimit, steersQueued, TIME_LIMIT, TURN_LIMIT } from "./src/cost-warning.mjs";
 import { FRAME_FD, frameFdOpen, isolateStdin, openFrameReader } from "./src/steer-frames.mjs";
 import { RECOVERY_PROMPT, recoverSession } from "./src/recover.mjs";
-import { attachTurnBudget } from "./src/turn-budget.mjs";
+import { NO_TURN_LIMIT, attachTurnBudget } from "./src/turn-budget.mjs";
 import { activityFileWriter, activitySettleMs, createActivityWatch, readActivityLimits } from "./src/activity.mjs";
 import { createCredentialRefresher, readCredentialRefreshWanted } from "./src/credential-refresh.mjs";
 import { createToolStartLatch, installProviderFailureObserver, providerReplaySafe } from "./src/provider-failure.mjs";
@@ -512,7 +512,7 @@ async function main() {
 	let budget = null;
 	// Issue #1055: whether the turn and time warnings were queued, on the exit line's tokens after `costWarned`, the
 	// worker's TOKEN_KEYS order: each only when its limit was watched (the turn limit on every job that loads the
-	// warnings, the time limit when the worker handed one), so a classifier, watch or answer-draft run's line has neither.
+	// warnings and has one, the time limit when the worker handed one), so a classifier, watch or answer-draft run's line has neither.
 	const limitWarnedFields = () => ({
 		...(costWarnings?.watched(TURN_LIMIT) ? { turnsWarned: costWarnings.warned(TURN_LIMIT) ? 1 : 0 } : {}),
 		...(costWarnings?.watched(TIME_LIMIT) ? { timeWarned: costWarnings.warned(TIME_LIMIT) ? 1 : 0 } : {}),
@@ -743,12 +743,12 @@ async function main() {
 	// allowance would refuse and never on a call still in flight. A total that cannot be read (Infinity) warns nothing:
 	// the next subscription call is refused anyway.
 	if (policyGuard?.allowance && cfg.subscriptionAllowanceMicros > 0) costWarnings.watch({ name: SUBSCRIPTION_ALLOWANCE, limit: cfg.subscriptionAllowanceMicros, settled: () => meter.notionalMicros() });
-	// Issue #1055: the same warning at 70% of the turn limit, for every job (each has one), by the turn budget's own count,
+	// Issue #1055: the same warning at 70% of the turn limit, for every job that has one, by the turn budget's own count,
 	// read lazily because the budget is attached once the session exists; it reads N at the end of turn N. Not watched in
 	// a read-only watch or answer-draft run, whose loader takes none of these factories (below), so its exit line says
-	// nothing of a warning it could never send.
+	// nothing of a warning it could never send; nor for a job with no turn limit (issue #1456), for the same reason.
 	const warnsTurnsAndTime = !(watchReadOnly || Boolean(answerDraftInput));
-	if (warnsTurnsAndTime) costWarnings.watch({ name: TURN_LIMIT, limit: cfg.maxTurns, settled: () => budget?.state.turns ?? null });
+	if (warnsTurnsAndTime && cfg.maxTurns !== NO_TURN_LIMIT) costWarnings.watch({ name: TURN_LIMIT, limit: cfg.maxTurns, settled: () => budget?.state.turns ?? null });
 	// And at 70% of the time limit, only when the worker handed one: what had passed when it built the environment
 	// (`maxMs - leftMs`) plus this process's monotonic clock, which counts from the process's own start.
 	if (warnsTurnsAndTime && timeLimit !== null) costWarnings.watch({ name: TIME_LIMIT, limit: timeLimit.maxMs, settled: () => timeLimit.maxMs - timeLimit.leftMs + performance.now() });

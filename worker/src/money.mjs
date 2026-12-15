@@ -3,10 +3,11 @@
  * of micro-dollars (1 USD = 1,000,000). Integers add exactly, in JavaScript and in Valkey's INCRBY alike; a
  * float total drifts, and a cap compared against a drifted total is a cap that admits one call too many.
  *
- * PURE and import-free, on `model-ref.mjs`'s rule: `triggers.mjs` (which the receiver loads and the admin
- * bundle inlines) and `runtime-settings.mjs` (which the admin imports) both validate with it, and neither may
- * drag config.mjs's fs and os in with it.
+ * PURE, with no import but the leaf that spells "no limit", on `model-ref.mjs`'s rule: `triggers.mjs` (which the
+ * receiver loads and the admin bundle inlines) and `runtime-settings.mjs` (which the admin imports) both validate with
+ * it, and neither may drag config.mjs's fs and os in with it.
  */
+import { isNoLimit } from "./no-limit.mjs";
 
 /** Micro-dollars in one dollar. */
 export const MICROS_PER_USD = 1_000_000;
@@ -108,6 +109,10 @@ export function checkDollarInvariant(settings) {
  * deployment's cap (and a value above the env cap refuses the worker's load of the file too, `loadSchedules`). Where only the trigger sets one, it
  * applies: a deployment that set no cap asked for none, and a trigger that asks for one is still a narrowing.
  *
+ * `"none"` (issue #1456) is no cap of the TRIGGER's, what an absent field is here: it lifts that one cap and never the
+ * deployment's, so a job under it still reserves and runs under `PI_MAX_COST_USD` where that is set, and every dollar
+ * window keeps working. Only the trigger's value may say it: a deployment's own "none" does not parse, and throws.
+ *
  * The deployment value is validated before it gets here (config.mjs at boot, `validateOverlay` per job). The
  * trigger value is validated by the loader in both services, so a malformed one reaches this only from a
  * hand-built queue entry. That one does not throw (this runs at pickup, where a throw is a retry) and does not
@@ -118,7 +123,7 @@ export function checkDollarInvariant(settings) {
 export function effectiveCostCapMicros(triggerValue, deploymentValue, onMalformed = () => {}) {
 	let trigger;
 	try {
-		trigger = optionalUsdMicros(triggerValue, "run.maxCostUsd");
+		trigger = isNoLimit(triggerValue) ? null : optionalUsdMicros(triggerValue, "run.maxCostUsd");
 	} catch {
 		// Fail closed, and say so: `onMalformed` is told the KEY (never the value), so the caller can log it.
 		trigger = 0;
@@ -152,10 +157,11 @@ export function effectiveAllowanceMicros(value, onMalformed = () => {}) {
  * `triggers`, or -1 (issue #501). A trigger may only narrow the per-job cap, so a value above it can only be a
  * mistake: the job would run under the deployment's cap anyway, while the file reads as allowing more. Pure,
  * so `triggers.mjs` stays env-free and the worker's trigger load and doctor ask the same question. An unset
- * deployment cap has nothing to be above.
+ * deployment cap has nothing to be above, and neither has `"none"` (issue #1456): it lifts the trigger's own cap alone,
+ * and the job runs under the deployment's.
  */
 export function triggerCapAboveDeployment(triggers, deploymentValue) {
 	const deployment = optionalUsdMicros(deploymentValue, "maxCostUsd");
 	if (deployment === null) return -1;
-	return triggers.findIndex((t) => t?.run?.maxCostUsd !== undefined && t.run.maxCostUsd !== null && parseUsdMicros(t.run.maxCostUsd, "run.maxCostUsd") > deployment);
+	return triggers.findIndex((t) => t?.run?.maxCostUsd !== undefined && t.run.maxCostUsd !== null && !isNoLimit(t.run.maxCostUsd) && parseUsdMicros(t.run.maxCostUsd, "run.maxCostUsd") > deployment);
 }

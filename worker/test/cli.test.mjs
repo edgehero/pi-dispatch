@@ -322,6 +322,48 @@ test("run --model and --provider refuse, before anything is queued, an id outsid
 	}
 });
 
+// Issue #1456: the flag takes the trigger's two shapes. It was handed on as a number before: a 0 was queued and ended its job
+// in the container, and a word was dropped on the way, so the job ran under the deployment's limit without a sound.
+test("run --max-turns refuses, before anything is queued, whatever is neither a whole number of 1 or more nor none (#1456)", async () => {
+	const dir = gitRepo({ dirty: false });
+	for (const bad of ["0", "-1", "", " ", "abc", "None", "1.5", "1e3", "9".repeat(16)]) {
+		const err = [];
+		const realErr = process.stderr.write;
+		process.stderr.write = (chunk) => (err.push(String(chunk)), true);
+		let code;
+		try {
+			code = await main(["run", dir, "--task", "t", `--max-turns=${bad}`, "--force"], { VALKEY_URL: "redis://127.0.0.1:1" }, { valkeyRefusal: async () => assert.fail("reached Valkey") });
+		} finally {
+			process.stderr.write = realErr;
+		}
+		assert.equal(code, 1, JSON.stringify(bad));
+		assert.equal(err.join(""), "error: --max-turns must be a whole number of 1 or more, or none for no turn limit. Nothing was queued.\n", JSON.stringify(bad));
+	}
+});
+
+test("run --max-turns none queues the word, stamped so an older worker holds the job; a number stays a number (#1456)", { skip: process.env.VALKEY_TEST_URL ? false : "needs VALKEY_TEST_URL" }, async () => {
+	const { makeQueue } = await import("../src/queue.mjs");
+	const { parseConnection } = await import("../src/connection.mjs");
+	const env2 = { VALKEY_URL: process.env.VALKEY_TEST_URL, PI_LOGS_DIR: tempDir("cli-logs-") };
+	const queue = makeQueue(parseConnection(process.env.VALKEY_TEST_URL, { failFast: true }));
+	try {
+		for (const [typed, maxTurns, dataVersion] of [["none", "none", 26], ["40", 40, undefined]]) {
+			let out = "";
+			assert.equal(await main(["run", gitRepo({ dirty: false }), "--task", "tidy", `--max-turns=${typed}`, "--force"], env2, { write: (chunk) => ((out += chunk), true) }), 0);
+			const jobId = /^queued (\S+) for folder /m.exec(out)?.[1];
+			assert.ok(jobId, out);
+			try {
+				const { data } = await queue.getJob(jobId);
+				assert.deepEqual([data.maxTurns, data.dataVersion], [maxTurns, dataVersion], typed);
+			} finally {
+				await main(["cancel", jobId], env2, { write: () => true });
+			}
+		}
+	} finally {
+		await queue.close();
+	}
+});
+
 test("run --image enqueues against a real Valkey (the operator-at-the-terminal path for a per-trigger image)", { skip: process.env.VALKEY_TEST_URL ? false : "needs VALKEY_TEST_URL" }, async () => {
 	// The CLI is the operator-trusted path -- same class as the existing free-form --provider/--model -- and
 	// it is what lets an operator see the preflight refusal once, deliberately, instead of discovering it at

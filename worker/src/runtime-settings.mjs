@@ -6,14 +6,15 @@ import { expectRefusal } from "./file-expect.mjs";
 import { findDuplicateKey } from "./json-duplicates.mjs";
 import { modelIdProblem, providerIdProblem } from "./model-ref.mjs";
 import { checkDollarInvariant, parseUsdMicros } from "./money.mjs";
+import { isNoLimit, isTurnLimit } from "./no-limit.mjs";
 import { BUNDLE_FORMATS } from "./secret-profiles.mjs";
 import { neededVersion, underDeclared, valueNeededVersion, valueUnderDeclared, versionProblem } from "./store-version.mjs";
 
 /**
  * Runtime-settings overlay: the shared, durable truth between the admin extension and the worker
  * (INT-CONFIG-OVERLAY-CONTRACT, DES-RUNTIME-SETTINGS-FILE-OVERLAY). A flat `settings.json` of optional keys:
- * the fourteen settings in `KNOWN_KEYS` -- `model`, `provider` (non-empty strings), `maxTurns`, `dailyCap`,
- * `weeklyCap`, `monthlyCap`, `maxTokens`, `dailyTokenCap` (int >= 1), `concurrency` (int 1-10), `softHoldPct`
+ * the fourteen settings in `KNOWN_KEYS` -- `model`, `provider` (non-empty strings), `maxTurns` (int >= 1, or `"none"`
+ * for no turn limit, issue #1456), `dailyCap`, `weeklyCap`, `monthlyCap`, `maxTokens`, `dailyTokenCap` (int >= 1), `concurrency` (int 1-10), `softHoldPct`
  * (int 1-99), and the dollar keys `maxCostUsd`, `dailyCostUsd`, `weeklyCostUsd`, `monthlyCostUsd`
  * (a decimal string or number, `parseUsdMicros`) -- the two operator-only resolver tables in
  * `OPERATOR_ONLY_KEYS` (`secretProfiles`, `secretBundles`), and an optional `version` that describes the file
@@ -71,7 +72,7 @@ export const OPERATOR_ONLY_KEYS = ["secretProfiles", "secretBundles"];
  * `version` is deliberately NOT in `KNOWN_KEYS`: it describes the file, never a setting, so no tool, command or dialog
  * can set it, and it never reaches the overlay a reader hands out. The writer computes it from what it writes.
  */
-export const SETTINGS_VERSION = 1;
+export const SETTINGS_VERSION = 2;
 
 /**
  * Each overlay key whose ABSENCE an older build would misread (one that narrows: a cap, a refusal, a list a job is
@@ -85,9 +86,15 @@ export const SETTINGS_KEY_VERSIONS = Object.freeze({});
  * A key-name table cannot say this, and an older build meeting the wider value refuses the whole overlay (every job
  * refused `settings-overlay-invalid`) with no stamp to say an upgrade is the fix. So a rule here makes the writer stamp
  * the version for exactly the values that need it. The same holds for a new field inside a closed nested shape
- * (a `secretBundles` entry refuses an unknown field). Empty until a value needs one.
+ * (a `secretBundles` entry refuses an unknown field).
+ *
+ * `maxTurns` (issue #1456), the first row, at 2 when it is `"none"`: an older worker reads the word as a broken number and
+ * refuses every job of the host `settings-overlay-invalid`, with a comment and a record each. Stamped, a worker from issue
+ * #761 on lets them wait for its upgrade instead, and an older console or panel writes nothing over the file.
  */
-export const SETTINGS_VALUE_VERSIONS = Object.freeze({});
+export const SETTINGS_VALUE_VERSIONS = Object.freeze({
+	maxTurns: (turns) => isNoLimit(turns) ? 2 : 1,
+});
 
 /** The lowest version a VALIDATED overlay needs, from its keys and the value rules: 1 while nothing needs more. */
 export function settingsVersionFor(overlay, { table = SETTINGS_KEY_VERSIONS, valueTable = SETTINGS_VALUE_VERSIONS } = {}) {
@@ -206,6 +213,10 @@ function validateKeys(candidate, log) {
 				break;
 			}
 			case "maxTurns":
+				// Issue #1456: the one cap a person may lift by its word. Every other spelling, 0 included, fails the file.
+				if (!isTurnLimit(value)) return { invalid: 'maxTurns must be an integer >= 1, or "none" for no turn limit' };
+				overlay[key] = value;
+				break;
 			case "dailyCap":
 			case "weeklyCap":
 			case "monthlyCap":

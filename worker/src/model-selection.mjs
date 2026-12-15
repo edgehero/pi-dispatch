@@ -5,6 +5,7 @@ import { modelDollarRows } from "./scoped-limits.mjs";
 import { MODEL_RECHECK_MS, readModelCooldown } from "./model-cooldowns.mjs";
 import { LOCAL_FOLDER_HOLDS_SUBSCRIPTION_AUTH } from "./private-store-boundary.mjs";
 import { effectiveCostCapMicros } from "./money.mjs";
+import { isNoLimit, keepsDollarCap } from "./no-limit.mjs";
 import { readModelSelection, commitModelSelection, redrawModelSelection, reuseModelSelection, allowModelSelectionQuotaReselection, modelSelectionPolicyDigest } from "./model-selection-state.mjs";
 
 /** An unbiased permutation makes the first eligible entry uniform without giving authored order a priority. */
@@ -58,8 +59,14 @@ const candidateJob = (job, ref) => {
  * default only would spend an API key nobody chose a bound for. `maxCostUsd` is the trigger's value as queued (a
  * malformed one reads as 0, `effectiveCostCapMicros`, so it fails closed), and `maxCostMicros` the cap the job runs
  * under, which must be a positive integer too.
+ *
+ * `"none"` (issue #1456) stands in for it: a person wrote that this trigger's pool may spend an API key with no cap of the
+ * trigger's, which is the decision #968 asks for, and the field left out is not one. The job then runs under the
+ * deployment's cap where that is set (`maxCostMicros`), and under none where it is not. Never for a job that keeps its
+ * limits: such a job is never built with the word, so one that carries it is not one this build made.
  */
 function triggerCapped(job) {
+	if (isNoLimit(job.maxCostUsd)) return !keepsDollarCap(job) && (job.maxCostMicros === null || (Number.isSafeInteger(job.maxCostMicros) && job.maxCostMicros > 0));
 	return effectiveCostCapMicros(job.maxCostUsd, null) > 0 && Number.isSafeInteger(job.maxCostMicros) && job.maxCostMicros > 0;
 }
 

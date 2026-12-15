@@ -186,6 +186,7 @@ import { envelopeDigest, envelopeInsideJobPaths, loadEnvelopeChecked } from "./e
 import { NO_ENVELOPE_FINGERPRINT, makeAllocationAudit, makeAllocationLogReaper, makeAllocationState } from "./allocation.mjs";
 import { makeConsoleAuditReaper } from "./console-audit.mjs";
 import { optionalUsdMicros } from "./money.mjs";
+import { turnsAsNumber } from "./no-limit.mjs";
 import { makeOnFailure } from "./on-failure.mjs";
 import { makeHookRunsPublisher } from "./hook-runs.mjs";
 import { makeWaitChecker } from "./wait-check.mjs";
@@ -4498,7 +4499,8 @@ export async function startWorker(
 		pins: makeResidentPinsSync({ redis, now, log }),
 		roadmap: makeResidentRoadmapSync({ applyRoadmapEdit, redis, readLanes: (project) => roadmapEditOf({ project, own: null }), now, log }),
 		residentsDir: config.residentsDir,
-		maxTurns: config.maxTurns,
+		// Issue #1456: nobody presses for a resident's turns, so it keeps a number where the deployment lifted its own.
+		maxTurns: turnsAsNumber(config.maxTurns),
 		now,
 		log,
 	});
@@ -5185,6 +5187,7 @@ export async function startWorker(
 				// boot check is this worker's own loadConfig, asked of the environment it would start with.
 				envFile: { dir: deployDir, fs: nodeFs, uid, platform: process.platform, processEnv: env, bootCheck: (next) => loadConfigFn(next) },
 				settingsPath: () => resolvePath(deployDir, config.settingsFile),
+				settingsUnder: () => config,
 				// Issue #1293 (PR 5, INT-HOST-SEAL-KEY): the seal opener, and this host's GitHub App for its webhook secret.
 				seal: hostSeal,
 				githubApp: config.github?.source === "app" ? makeGithubAppHook({ appId: config.github.appId, privateKey: config.github.privateKey, privateKeyPath: config.github.privateKeyPath, now }) : null,

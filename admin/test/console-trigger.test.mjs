@@ -112,7 +112,7 @@ test("editor refusal examples are the shared planner's exact sentences and the r
  const { TRIGGER_DRAW }=await import("./helpers/trigger-goldens.mjs");
  const examples=triggerRefusalExamples();assert.equal(examples.length,4);assert.ok(examples.every(e=>typeof e.sentence==="string"&&e.sentence.includes(e.field)));
  const page=String(await TRIGGER_DRAW["trigger-editor-refusals.operator"]());
- assert.match(page,/aria-invalid="true" aria-describedby="trigger-turns-error"/);assert.match(page,/id="trigger-turns-error"/);assert.ok(page.includes(examples.find(e=>e.field==="maxTurns").sentence));
+ assert.match(page,/aria-invalid="true" aria-describedby="trigger-turns-error"/);assert.match(page,/id="trigger-turns-error"/);assert.ok(page.replaceAll("&quot;",'"').includes(examples.find(e=>e.field==="maxTurns").sentence));
 });
 
 test("comment detail explains the actual phrase-and-flow override syntax, escaped for either role", async () => {

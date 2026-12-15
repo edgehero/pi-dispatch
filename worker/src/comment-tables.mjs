@@ -249,6 +249,13 @@ export function lockWaitExpiredComment({ lock, holder = null, maxMs }) {
 }
 
 /**
+ * Issue #1456: the comment of a job a dollar window applies to that has no per-job cap to hold against it, refused
+ * `config-refused`. Its own words and not that reason's sentence, because the way out is one of two named settings: a
+ * trigger that says `"none"`, or leaves the field out, on a deployment with no `PI_MAX_COST_USD`.
+ */
+export const DOLLAR_WINDOW_UNCAPPED_COMMENT = "Refused: a dollar budget applies to this job, and the job has no cost limit to hold against it, so no container was started and nothing was spent. The operator can set PI_MAX_COST_USD for the deployment, or give this trigger a run.maxCostUsd in dollars (\"none\" is no amount). Not run.";
+
+/**
  * The reason a forge job is refused with when its token cannot read whether the default branch is protected (issue
  * #876): a determinate 403 on GitHub's read of the repository or its default branch. The host's error carries it (github-host.mjs) and the processor's
  * protection step returns it, so both read this one spelling.
@@ -265,7 +272,7 @@ export const BRANCH_PROTECTION_UNREADABLE = "branch-protection-unreadable";
  * and a fixed sentence keeps the catalog's copy identical to what the issue was told.
  */
 export const REFUSAL_COMMENTS = Object.freeze({
-	"auth-route-unbounded": "Refused: subscription routes require a finite model allowlist; auxiliary models also require an explicit positive cost cap and exact entries in that allowlist, and a random model pool that mixes subscription and API-key candidates requires the trigger's own positive cost cap. No container was started and nothing was spent.",
+	"auth-route-unbounded": "Refused: subscription routes require a finite model allowlist; auxiliary models also require an explicit positive cost cap and exact entries in that allowlist, and a random model pool that mixes subscription and API-key candidates requires the trigger's own positive cost cap, or its explicit \"none\". No container was started and nothing was spent.",
 	"secret-files-placement-unsafe": "Refused: the jobs directory overlaps a local workspace, skills source or global pi overlay. Keep PI_JOBS_DIR disjoint from every job-visible source. Nothing was spent.",
 	"secret-file-name-invalid": "Refused: a file secret has an unsafe or unsupported file name. Use a portable environment name of at most 128 characters, excluding reserved device names. Not run.",
 	"secret-file-endpoint-conflict": "Refused: a secret cannot be delivered both as a file and as a bundle endpoint credential. Give them separate variable names in the triggers file. Not run.",

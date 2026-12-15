@@ -21,6 +21,15 @@
  */
 
 /**
+ * What `PI_MAX_TURNS` holds for a job with no turn limit (issue #1456): the largest whole number this runner reads exactly,
+ * written by the worker (`NO_TURN_LIMIT_IN_CONTAINER`, worker/src/no-limit.mjs, held equal by a test). A NUMBER, not the
+ * word the operator wrote, so a runner from before it runs such a job as it runs any other: the count goes on, no count
+ * reaches it, and nothing here needs a second path. It is named only so that this runner says nothing of a limit that is
+ * not one (the warning at 70% and its fact on the exit line, run-job.mjs).
+ */
+export const NO_TURN_LIMIT = Number.MAX_SAFE_INTEGER;
+
+/**
  * Attach a turn counter that aborts at `maxTurns`.
  *
  * Two things here are not stylistic:

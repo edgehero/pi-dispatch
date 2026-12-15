@@ -17,6 +17,7 @@ import * as nodeFs from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { residentNameProblem } from "./container-names.mjs";
+import { noLimitRefusal } from "./no-limit.mjs";
 
 export const STARTER_FORMAT_VERSION = 1;
 export const STARTER_NAME_RE = /^[a-z][a-z0-9-]{1,23}$/;
@@ -131,6 +132,12 @@ export function validateStarter(doc) {
 		// An action word is the forge's own (`PR_ACTIONS`), so a part that names one names the one forge it is written for.
 		if (part.forges !== undefined && (!Array.isArray(part.forges) || part.forges.length === 0 || part.forges.some((f) => !STARTER_FORGES.includes(f)))) fail(`${part.key}: forges are ${STARTER_FORGES.join(", ")}`);
 		if ((t.on.action !== undefined || t.on.reviewState !== undefined) && part.forges?.length !== 1) fail(`${part.key}: an action word is one forge's own, so the part names that forge alone in forges`);
+		// Issue #1456: a starter is applied by name, so no limit is never something it brings along: a person sets that word.
+		for (const field of ["maxTurns", "maxCostUsd"]) {
+			const lifted = noLimitRefusal(t.run[field], `${part.key}: run.${field}`, "only a person lifts a limit, on the automation itself");
+			if (lifted !== null) fail(lifted);
+		}
+		if (t.run.maxTurns !== undefined && (!Number.isSafeInteger(t.run.maxTurns) || t.run.maxTurns < 1)) fail(`${part.key}: run.maxTurns is a whole number of 1 or more`);
 		if (t.run.maxCostUsd !== undefined && (typeof t.run.maxCostUsd !== "string" || !USD_RE.test(t.run.maxCostUsd))) fail(`${part.key}: run.maxCostUsd is dollars as a string`);
 		placeholdersIn(t);
 	}
