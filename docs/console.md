@@ -1849,7 +1849,8 @@ phone and Home's composer. An operator's alone, on a console that takes changes.
   you write the task yourself, which is free.
 - **The task**: its title, where it is kept (an issue on the project's forge), the automation that picks it up with its
   label, its skill and its limit, what today has left, and Done when, one line for each thing that is then true.
-- **Options for this one task**: the model (`provider/model`), the turns at most, the skill and the image. An empty one is
+- **Options for this one task**: the model (`provider/model`), the turns at most (a number, or `none` for
+  [no limit](triggers.md#no-limit)), the skill and the image. An empty one is
   the automation's own. A model needs a known price and an image a pinned name. A task with one of its own leaves its pull
   request to you, with no follow-ups.
 - **What happens when you create it**, step by step: when it starts, as the machines are now, and who merges its pull request,

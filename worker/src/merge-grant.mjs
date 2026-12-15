@@ -21,6 +21,7 @@ import { createHash } from "node:crypto";
 import { AGENTS_DIR, CONTEXT_FILE_NAMES, PI_CONFIG_DIR } from "./trust-paths.mjs";
 import { SKILL_NAME_RE } from "./flow-gate.mjs";
 import { parseUsdMicros } from "./money.mjs";
+import { isNoLimit, noLimitRefusal } from "./no-limit.mjs";
 
 /** The run types a grant may cover. Comment and pull_request runs never qualify: their text is a stranger's or a human's branch. */
 export const GRANT_RUN_TYPES = Object.freeze(["cron", "label", "issue"]);
@@ -80,8 +81,11 @@ export function validateMergeGrant(run, onType) {
 	if (!Number.isSafeInteger(maxLines) || maxLines < 1 || maxLines > GRANT_LIMITS.maxLines) throw new Error(`run.mergeGrant.maxLines must be an integer from 1 to ${GRANT_LIMITS.maxLines}`);
 	if (grant.allowManifests !== undefined && typeof grant.allowManifests !== "boolean") throw new Error("run.mergeGrant.allowManifests must be true or false");
 	const review = reviewOf(grant.review);
+	// Issue #1456: nobody presses for a review, so it keeps a cap of its own where the trigger lifted its own. Without this a
+	// trigger that went from a number to "none" would take its review's only cap away with it.
+	if (review !== undefined && review.maxCostUsd === undefined && isNoLimit(run.maxCostUsd)) throw new Error('run.mergeGrant.review.maxCostUsd is required beside run.maxCostUsd "none": a review starts with nobody asking, so it keeps a dollar cap of its own');
 	// The review is a stage of the granted run, inside its caps: a review cap above the trigger's own is a typo, not a raise.
-	if (review?.maxCostUsd !== undefined && run.maxCostUsd !== undefined && parseUsdMicros(review.maxCostUsd, "run.mergeGrant.review.maxCostUsd") > parseUsdMicros(run.maxCostUsd, "run.maxCostUsd")) throw new Error("run.mergeGrant.review.maxCostUsd must be at most run.maxCostUsd");
+	if (review?.maxCostUsd !== undefined && run.maxCostUsd !== undefined && !isNoLimit(run.maxCostUsd) && parseUsdMicros(review.maxCostUsd, "run.mergeGrant.review.maxCostUsd") > parseUsdMicros(run.maxCostUsd, "run.maxCostUsd")) throw new Error("run.mergeGrant.review.maxCostUsd must be at most run.maxCostUsd");
 	if (grant.method !== undefined && !GRANT_METHODS.includes(grant.method)) throw new Error(`run.mergeGrant.method must be ${GRANT_METHODS.join(", ")}`);
 	const wait = grant.checksWaitMinutes ?? GRANT_LIMITS.checksWaitDefault;
 	if (!Number.isSafeInteger(wait) || wait < GRANT_LIMITS.checksWaitMin || wait > GRANT_LIMITS.checksWaitMax) {
@@ -103,6 +107,8 @@ function reviewOf(review) {
 	if (review === null || typeof review !== "object" || Array.isArray(review)) throw new Error("run.mergeGrant.review must be an object");
 	for (const key of Object.keys(review)) if (!["flow", "maxCostUsd"].includes(key)) throw new Error(`run.mergeGrant.review.${key} is not a field (known: flow, maxCostUsd)`);
 	if (typeof review.flow !== "string" || !SKILL_NAME_RE.test(review.flow)) throw new Error("run.mergeGrant.review.flow must name a skill (lowercase letters, digits, dash and underscore, 1 to 64 characters)");
+	const lifted = noLimitRefusal(review.maxCostUsd, "run.mergeGrant.review.maxCostUsd", "a review starts with nobody asking, so it keeps a dollar cap");
+	if (lifted !== null) throw new Error(lifted);
 	if (review.maxCostUsd !== undefined) {
 		let micros;
 		try { micros = parseUsdMicros(review.maxCostUsd, "run.mergeGrant.review.maxCostUsd"); } catch (error) { throw new Error(error.message); }

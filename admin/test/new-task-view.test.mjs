@@ -88,6 +88,9 @@ test("the options are this one task's: the model in one box, split at its first 
   const p = plan({ maxTurns: 20 });
   assert.deepEqual([p.entry.run.maxTurns, p.entry.run.flow], [20, "frontend-fix"], "the reserve is read of the run as it will be");
   assert.equal(p.automation.entry.run.maxTurns, 60, "and the file's own automation is as it was");
+  // Issue #1456: whether its own turns let this one task do more than its automation, for the page to say.
+  assert.deepEqual([plan({ maxTurns: 20 }).widens, plan({ maxTurns: 90 }).widens, plan({}).widens], [null, "a higher cap lets jobs spend more", null]);
+  assert.match(plan({ maxTurns: "none" }).widens, /^with no turn limit a job goes on until it is done/);
 });
 
 test("two tabs with the same words are one task, and another word, repository or start is another", () => {

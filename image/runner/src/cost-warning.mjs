@@ -18,7 +18,8 @@
  *     notional total, when a job has an allowance above 0;
  *   - the turn limit (issue #1055, `run.maxTurns`), in turns, on the turn budget's own count (turn-budget.mjs: root
  *     turns, pi's retries of a turn that made no progress left out), which reads N at the end of turn N. It is armed for
- *     every job, since every job has a turn limit, and the budget stops the job at the start of the turn past it;
+ *     every job with a turn limit, which is every one but a job whose operator lifted it (issue #1456, `NO_TURN_LIMIT`),
+ *     and the budget stops the job at the start of the turn past it;
  *   - the time limit (issue #1055, `run.maxMinutes` and PI_JOB_MAX_MINUTES), in milliseconds, only when the worker
  *     handed one (`readTimeLimit`). The worker's own timer stops the job, from the moment it took its slot, so the
  *     runner is told the limit and what was left of it when the container's environment was built, both durations,

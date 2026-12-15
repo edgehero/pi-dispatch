@@ -9,6 +9,7 @@ import { isEntryModule } from "./entry.mjs";
 import { CHANGES_NOT_KNOWN, gitDirty, localRepoProblem } from "./git-dirty.mjs";
 import { imageRefProblem } from "./image-ref.mjs";
 import { modelIdProblem, providerIdProblem } from "./model-ref.mjs";
+import { isNoLimit, isTurnLimit } from "./no-limit.mjs";
 import { refusedBeforeScript } from "./bullmq-internals.mjs";
 import { REPLY_ERROR_CLASSES, replyErrorClass, replyErrorWords } from "./reply-error-class.mjs";
 import { cliDeploymentEnv, deploymentServiceEnv } from "./service-env.mjs";
@@ -75,7 +76,7 @@ const USAGE = `pi-dispatch — run pi coding-agent flows on your own folders
                            [--packages-file <path>] [--from <agentDir>] [--to <overlayDir>]
 
   pi-dispatch run <folder> --task "<what to do>" [--flow <name>]
-                           [--provider <p>] [--model <m>] [--max-turns <n>] [--image <ref>] [--force]
+                           [--provider <p>] [--model <m>] [--max-turns <n|none>] [--image <ref>] [--force]
   pi-dispatch run --trigger <cron id> [--after <date>]
                            fire one cron trigger now, once, exactly as its schedule would: its folder, flow,
                            task and every other field come from the triggers file (PI_TRIGGERS_FILE, else
@@ -369,6 +370,15 @@ export async function main(argv = process.argv.slice(2), env = process.env, { wr
 			const problem = judge(values[flag]);
 			if (problem) return fail(`--${flag} ${problem}. Nothing was queued.`);
 		}
+		// Issue #1456: the trigger's own rule for `run.maxTurns`, before anything is queued. The flag used to be handed on as
+		// `Number(...)`: a 0 reached the container and ended there, and a word that is no number was dropped on its way
+		// through the queue, so the job ran under the deployment's limit as though nobody had asked.
+		let maxTurns;
+		if (values["max-turns"] !== undefined) {
+			const typed = values["max-turns"].trim();
+			maxTurns = isNoLimit(typed) ? typed : /^[0-9]{1,15}$/.test(typed) ? Number(typed) : null;
+			if (!isTurnLimit(maxTurns)) return fail("--max-turns must be a whole number of 1 or more, or none for no turn limit. Nothing was queued.");
+		}
 
 		// The worker's folder rule, before anything is queued (issue #524): `.git` at the folder itself and a commit at
 		// HEAD. A folder that fails it used to be queued anyway and refused at pickup as a generic `config-refused`.
@@ -415,7 +425,7 @@ export async function main(argv = process.argv.slice(2), env = process.env, { wr
 				flow: values.flow,
 				provider: values.provider,
 				model: values.model,
-				maxTurns: values["max-turns"] ? Number(values["max-turns"]) : undefined,
+				maxTurns,
 				// || not the raw value: `--image ""` must collapse to absent rather than becoming a falsy string that
 				// throws inside buildDockerRunArgs after a budget slot is reserved.
 				image: values.image || undefined,

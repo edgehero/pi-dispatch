@@ -43,7 +43,7 @@ function fakeQueue(request = null) {
 const FORGE = { repo: "acme/web", target: { type: "issue", number: 7 }, flow: "fix", trigger: { deliveryId: "d-761", sender: { id: 1 } } };
 const LOCAL = { folder: "/srv/site", flow: "tidy", task: "t", now: new Date("2026-11-02T09:00:00Z") };
 
-test("the shipped table names what an older worker would misread, and this build reads version 25", () => {
+test("the shipped table names what an older worker would misread, and this build reads version 26", () => {
 	// Issue #796: an older worker would run a plain paid job in a canary's place. Issue #800: it would run the job with what its trigger takes away.
 	// Issue #888: it would run the job under its own fixed 30 minutes, past a ceiling the trigger set or short of a long run it allowed.
 	assert.deepEqual(JOB_DATA_FIELD_VERSIONS, { packageCanary: 2, excludeExtensions: 3, excludeExtensionTools: 3, idleTimeoutMinutes: 4, stallTimeoutMinutes: 4, maxMinutes: 4, mayMerge: 5, mayMergePolicy: 5, localEvent: 6, worker: 6, modelSelection: 7, modelSelectionGeneration: 7, privateEndpoints: 8, secretFiles: 9, duplicateOf: 10, windowEndsAt: 10, auxiliaryModels: 11, maxSubscriptionUsd: 12, deferredStart: 14, deferredStartWake: 14, questionAnswer: 15, questionContinuation: 15, cron: 16, mergeReview: 17, startedBy: 18, roadmapDrive: 18, locks: 19, thinkingLevel: 20, followUp: 21, council: 22, newTask: 23, taskDraft: 24, folderTask: 25 });
@@ -71,7 +71,7 @@ test("the shipped table names what an older worker would misread, and this build
 	// Issue #1358 part 2: a draft of a task needs 24: an older worker would read its kind as a forge, and run the job it resolves to
 	// as a local job of no folder, with none of a draft's bounds.
 	// Issue #1358: the run of a task with no forge needs 25: an older worker would run it in the person's own folder, with no task to read.
-	assert.equal(JOB_DATA_VERSION, 25);
+	assert.equal(JOB_DATA_VERSION, 26);
 	assert.equal(JOB_DATA_VERSION_FIELD, "dataVersion");
 });
 

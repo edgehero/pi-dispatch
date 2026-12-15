@@ -35,7 +35,7 @@ const DIGEST = "b".repeat(64);
 // The env side of the settings (start.mjs's `config`); the overlay file on disk is merged over it by the real reader.
 const ENV = { provider: "test", model: "chat", maxTurns: 1, dailyCap: 100, weeklyCap: null, monthlyCap: null, maxTokens: null, dailyTokenCap: null, concurrency: 1, softHoldPct: null, maxCostUsd: "0.05", dailyCostUsd: null, weeklyCostUsd: null, monthlyCostUsd: null };
 const SETTINGS_TODAY = "{\n  \"maxTurns\": 1\n}\n";
-const SETTINGS_NEWER = "{\n  \"version\": 2,\n  \"maxTurns\": 1\n}\n";
+const SETTINGS_NEWER = "{\n  \"version\": 3,\n  \"maxTurns\": 1\n}\n";
 const ZERO_TOUCH = { capture: true, model: "test/classifier", maxCostUsd: "0.05", confidence: 0.9, names: {} };
 const RULE = { id: "help", projects: ["web"], categories: ["how-to"], confidence: 0.9, mode: "draft", flow: "answer", model: "test/chat", decisionModel: "test/classifier", maxCostUsd: "0.10" };
 

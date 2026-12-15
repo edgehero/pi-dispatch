@@ -28,6 +28,7 @@ import { MODEL_WHY, providerFailureOf } from "@edgehero/pi-dispatch/model-failov
 import { LIVE_OUTCOMES } from "@edgehero/pi-dispatch/live-transcript";
 import { FORGE_KINDS, RUN_KINDS, isForgeKind } from "@edgehero/pi-dispatch/forges";
 import { SKILL_NAME_RE } from "@edgehero/pi-dispatch/flow-gate";
+import { isNoLimit } from "@edgehero/pi-dispatch/no-limit";
 import { PROJECT_ID_RE } from "@edgehero/pi-dispatch/projects";
 import { WORKER_NAME_RE } from "@edgehero/pi-dispatch/config";
 import { SESSION_NOT_SAVED } from "@edgehero/pi-dispatch/record-reason";
@@ -169,7 +170,8 @@ function safeRunFields(id, record) {
     attempt: count(r.attempt),
     exitCode: int(r.exitCode),
     turns: count(r.turns),
-    maxTurns: count(r.maxTurns),
+    // A whole number, or the word for a run that had no turn limit (issue #1456).
+    maxTurns: isNoLimit(r.maxTurns) ? r.maxTurns : count(r.maxTurns),
     parentJobId: str(r.parentJobId, RUN_ID_RE),
     recoveryOf: rec?.recoveryOf ?? null,
     // Whether the run kept a session (its trigger armed run.resume), and whether this run resumed one: two booleans, so

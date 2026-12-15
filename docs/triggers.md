@@ -584,7 +584,8 @@ a resident entry that lists more than four models, or has `pages`, needs version
 a model role that lists `candidates` ([model roles](model-roles.md#candidates-what-each-host-has)), or a resident entry
 with `starter` ([starters](starters.md)), needs version 17; a resident entry with `messages` or `forgeRead`
 ([its messages](residents.md#its-messages)) needs version 18; `locks` (named locks) needs version 19; `thinkingLevel`
-([thinking level](#thinking-level)) needs version 20. A trigger's own `"starter"` tag, which a starter's Confirm
+([thinking level](#thinking-level)) needs version 20; `maxTurns` or `maxCostUsd` at `"none"` ([no limit](#no-limit)) needs
+version 21. A trigger's own `"starter"` tag, which a starter's Confirm
 writes, needs no version: every loader ignores a trigger's keys other than `on` and `run`, so the tag changes nothing it runs.
 A file without a field or value
 needing a newer version still needs only version 1. A
@@ -1083,7 +1084,7 @@ Any trigger type can name the model its jobs run on, and how many turns a job ma
   54 models changed price, most of them on `openrouter` (42); on `anthropic`, `claude-sonnet-5-5`'s cache read
   halved. `anthropic/claude-sonnet-4-5` (and its dated id) now has a context window of 200k tokens, down from 1M.
 - `"model"` is that provider's model id. Case is kept as you wrote it.
-- `"maxTurns"` is a whole number of 1 or more. The job is warned once at 70% of it
+- `"maxTurns"` is a whole number of 1 or more, or `"none"` for [no limit](#no-limit). The job is warned once at 70% of it
   ([the warnings before the limits](job-limits.md#warnings-before-the-limits)).
 
 Each one is optional. A field you leave out is not written into the job. The job then takes the value
@@ -1222,7 +1223,7 @@ An exhausted subscription excludes all candidates sharing that account/applicati
 
 A pool may hold subscription models and API-key models together. Which class a candidate is in depends on the worker's host: a model whose provider is bound to a [subscription connection](subscription-auth.md) there is a subscription candidate, also while that connection cannot sign in, and every other model spends an API key. Each draw bills its own candidate's class: a job that draws the subscription model runs on the subscription, and one that draws the API-key model runs on the key. The first draw passes over a subscription model that cannot take the job now (its allowance exhausted or at or above the [quota reserve](#using-the-subscription-quota-reserve), its connection signed out, or its paid extra usage below the cap) and may land on an API-key model. After that the class never changes: a retry, a parked answer, an approval or a recovery stays on it, and a replacement after a subscription limit picks only another subscription model, or waits when all of them are blocked.
 
-A pool that mixes the two classes on a host needs a positive `run.maxCostUsd` on its own trigger; the deployment's `maxCostUsd` alone does not count. Without one, every job of the trigger is refused as `auth-route-unbounded` when a worker picks it up, before anything is drawn or spent, and `pi-dispatch doctor` names the trigger on that host. The cap bounds the API-key draws, and a draw on a subscription connection that allows paid extra usage: the runner prices each such call from pi's model catalog and the overlay `models.json` as they were when the job started, so a long run there can stop as `cost-cap`. A model priced at zero there is not bounded by the cap; pi's own Claude and OpenAI models are all priced. A draw on a subscription without paid extra usage bills nothing, so its calls do not count against the cap or any dollar window: the subscription's quota, the job's turn and time limits and, when the trigger sets one, its [subscription allowance](#a-subscription-allowance-per-job) bound it (see [what the cap counts](costs.md#what-the-cap-counts)). An image from before this release still counts those calls against the cap. A pool of API-key models alone, or of subscription models alone, needs no cap. That is judged on each host at each pickup: if a host later binds one candidate's provider to a connection, the pool becomes mixed there, and its jobs, retries and continuations included, are refused as `auth-route-unbounded` until the trigger sets a cap.
+A pool that mixes the two classes on a host needs a positive `run.maxCostUsd` on its own trigger, or [`"none"`](#no-limit) there, which lets the pool spend an API key with no cap of the trigger's; the deployment's `maxCostUsd` alone does not count. With the field left out, every job of the trigger is refused as `auth-route-unbounded` when a worker picks it up, before anything is drawn or spent, and `pi-dispatch doctor` names the trigger on that host. The cap bounds the API-key draws, and a draw on a subscription connection that allows paid extra usage: the runner prices each such call from pi's model catalog and the overlay `models.json` as they were when the job started, so a long run there can stop as `cost-cap`. A model priced at zero there is not bounded by the cap; pi's own Claude and OpenAI models are all priced. A draw on a subscription without paid extra usage bills nothing, so its calls do not count against the cap or any dollar window: the subscription's quota, the job's turn and time limits and, when the trigger sets one, its [subscription allowance](#a-subscription-allowance-per-job) bound it (see [what the cap counts](costs.md#what-the-cap-counts)). An image from before this release still counts those calls against the cap. A pool of API-key models alone, or of subscription models alone, needs no cap. That is judged on each host at each pickup: if a host later binds one candidate's provider to a connection, the pool becomes mixed there, and its jobs, retries and continuations included, are refused as `auth-route-unbounded` until the trigger sets a cap.
 
 An API-key draw takes its key from the worker's environment or from the trigger's own `run.secrets` ([the provider key as a run secret](secrets.md#the-provider-key-as-a-run-secret)). Either way the key reaches only the draws whose model, or a model in the trigger's `run.auxiliaryModels`, is on a provider that reads it (a variable named in `PI_FORWARD_ENV` reaches every job), and then pi spends it under the cap. A subscription draw does not get it, so no tool or script the job runs can spend it outside the cost meter; the worker logs `run_secret_withheld` naming the run secret it kept out. A project bundle's variable of that name is kept out the same way. Run secrets that are no candidate's API key reach every draw. Upgrade every worker before a pool mixes the classes: an older worker refuses such a job as `auth-mixed-billing`, spending nothing.
 
@@ -1431,7 +1432,7 @@ trigger sets is refused as `trigger-skew`, and no AI tool sets them: the console
 
 `run.auxiliaryModels` is a hand-authored list of 1–16 exact physical `provider/model` references, without
 wildcards, roles or duplicates. Each must also appear in an explicit finite `run.models` allowlist, and the run
-must set a positive `maxCostUsd`. For example, an ordinary flow can keep two subscription root candidates in
+must set a positive `maxCostUsd` (`"none"` is refused here). For example, an ordinary flow can keep two subscription root candidates in
 `modelSelection.candidates` and list its subscription and paid API panel members in `auxiliaryModels`.
 Selection retains the chosen root plus these members under the same model and cost guards; the auxiliary list
 does not add root candidates or paid fallback authority. All declared auxiliary authentication and quota routes
@@ -1461,6 +1462,7 @@ Any trigger type can set the most one of its jobs may spend, in US dollars:
 - It can only lower the cap. The job runs under the smaller of this value and the deployment's
   `PI_MAX_COST_USD` (or the panel's `maxCostUsd`). When the deployment sets no cap, the trigger's applies on
   its own.
+- `"none"` lifts this trigger's own cap and never the deployment's ([no limit](#no-limit)).
 - A value above `PI_MAX_COST_USD` is a mistake. When the worker reads the triggers file (`PI_TRIGGERS_FILE`
   is set for it), it refuses to load such a file: at startup it will not start, and on a live edit it keeps
   the cron triggers it had. The receiver reloads webhook triggers on its own and does not know the worker's
@@ -1469,7 +1471,7 @@ Any trigger type can set the most one of its jobs may spend, in US dollars:
 - A job with a cap needs a job image that declares the `costCap` capability. The shipped image does. On an
   older image the job is refused before it costs anything, with reason `job-image-cost-cap-unsupported`.
   That image's runner would ignore the cap. A deployment that sets no dollar cap anywhere needs no new image.
-- A chained job (job chaining) keeps its parent's cap.
+- A chained job (job chaining) keeps its parent's cap, and its parent's `"none"` as well ([no limit](#no-limit)).
 - No AI tool can set or change it. `dispatch_trigger_add` and `dispatch_trigger_edit` refuse a call that
   carries it, and an edit leaves it as it is. `dispatch_triggers` and the panel show it. A person can change it in the file
   or on the [trigger's page](console.md#what-a-triggers-jobs-get), which refuses a cap above the deployment's and one too
@@ -1502,6 +1504,67 @@ of this once when a trigger sets `maxCostUsd`, as it does for `models`.
   list (or `PI_ALLOWED_MODELS`) decides which model windows its jobs hold their cap in: the listed models only.
   A job with no list holds its cap in every model window, since it may switch to any model. See
   [scoped limits](scoped-limits.md#dollar-windows-and-model-rows-version-2).
+
+## No limit
+
+Some work should go on until it is done. `"none"` says so, for the turns or for the trigger's own dollar cap, or both:
+
+```json
+{ "on": { "type": "label", "any": ["pi:migrate"] },
+  "run": { "kind": "github", "flow": "migrate", "maxTurns": "none", "maxCostUsd": "none" } }
+```
+
+- **It is a word, never 0.** `0`, an empty string, `"None"` and anything else that is not a number are refused when the
+  file loads, as before. A field left out is not `"none"` either: turns left out take the deployment's, and a mixed
+  [random pool](#choosing-randomly-from-a-reviewed-pool) with the cap left out stays refused as `auth-route-unbounded`.
+- **`"maxTurns": "none"`** is accepted on every trigger type, schedules, watch rules and local commands included. `PI_MAX_TURNS=none`,
+  or `maxTurns` set to `none` in the settings, does the same for every job whose trigger names no turns.
+- **`"maxCostUsd": "none"`** lifts this trigger's cap alone. Where the deployment sets `PI_MAX_COST_USD`, each job still
+  runs under it and holds it in every dollar window. Where it sets none, the job has no dollar cap and holds nothing, as a
+  job with no cap does today. Such a job is refused before it starts wherever a dollar row or the budget split applies to
+  it, since a window cannot hold "no limit": set `PI_MAX_COST_USD`, or give the trigger an amount.
+
+**What still stops such a run:**
+
+- the idle limit, 15 minutes by default, and the stall and time limits where you set them ([job limits](job-limits.md));
+- `PI_MAX_TOKENS` where you set it, and the deployment's dollar cap;
+- on a subscription, its own window, and the trigger's [subscription allowance](#a-subscription-allowance-per-job);
+- Stop, on the run's page.
+
+**The worst case:** on an API key, with neither limit and no stall, time or token limit set, a run that stays busy ends only
+when a person presses Stop. Nothing else bounds what it spends.
+
+The day's job count (`PI_DAILY_CAP`) and [the quota reserve](#using-the-subscription-quota-reserve) decide whether the
+next job starts; neither ends one that runs. `pi-dispatch doctor` lists the triggers of its host that run with no turn
+limit and those with no dollar cap, with what is left to end each, and warns about a trigger with neither that has no time limit.
+
+**A schedule with no limit can be paid for twice.** When a worker loses a scheduled run (it dies, or Valkey is gone for
+too long), the queue runs that tick again from the start, and with no turn limit and no cap nothing bounds what the second
+run costs. Give such a schedule a `maxMinutes`, or a cap.
+
+**What keeps a turn limit**, since no person asked for it. Each gets the deployment's number, or 30 where `PI_MAX_TURNS` is
+`none`:
+
+- an always-on automation, a merge grant's review and a follow-up;
+- a chained job: it keeps its parent's turns where they are a number, and never its parent's `"none"`, since an agent wrote its task;
+- a run an agent starts by itself: `dispatch_run`, or a Fire now or a re-run that no person confirmed, also where the trigger
+  itself says `"none"`. One you confirm, on a page or on the fleet chat's card, is yours and has no turn limit where you said so.
+
+A run that a [roadmap's drive](roadmaps.md) starts is no exception. A drive runs only in a project you set to drive, though an agent
+may switch its real starts on once its shadow record is good enough, and what it starts runs as its trigger and your deployment say,
+as a scheduled run does.
+
+**Dollars are another matter.** A chained job keeps its parent's cap as it is, so a job chained by a trigger with no cap has none
+but the deployment's. A review and a follow-up need an amount of their own: beside `"maxCostUsd": "none"` the loader asks for
+`run.followUp.maxCostUsd` on a trigger whose [follow-ups](follow-ups.md) are on (or `"mode": "off"`), and for
+`run.mergeGrant.review.maxCostUsd` where the grant names a review. Watch rules, answer rules, starters, `run.auxiliaryModels` and the
+`budget-raise` gate refuse `"maxCostUsd": "none"` by name, and a starter refuses `"maxTurns": "none"` too.
+
+**Who sets it.** A person, in the file or on the trigger's page. An AI tool can propose `maxTurns: "none"`, and the proposal
+waits for a person's Confirm whatever else the tool may do alone. No AI tool can set a dollar cap or lift one.
+
+`"none"` needs triggers file version 21, which the writers stamp, and a job with it is queued at job data version 26. Upgrade
+every host before you use it ([upgrading](upgrading.md#unreleased-no-limit-on-turns-or-dollars-1456)).
 
 ## A subscription allowance per job
 

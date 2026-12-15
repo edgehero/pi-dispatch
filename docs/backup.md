@@ -348,7 +348,8 @@ Since issue #761 none of them deletes what it cannot read:
   [upgrading.md](upgrading.md#the-order)). `pi-dispatch doctor` names such keys (names only, never a value) in one warning,
   so a typo stands out too: a misspelt key is kept the same way, so remove it if it is one.
 - **A file written by a newer pi-dispatch is not a broken file.** It says so in a `version` key, which a release writes
-  only when the file uses something an older release would misread (no release does yet). A worker that meets one waits
+  only when the file uses something an older release would misread: `maxTurns` set to `none`, no turn limit, needs version 2
+  (issue #1456), and nothing else needs more than 1. A worker that meets one waits
   instead of refusing: when the file is newer as a job starts, that job, of whatever kind, is deferred with the reason
   "Queued or configured by a newer pi-dispatch: waits for this host's upgrade" (`newer-release`) before any check that
   could refuse it, and looked at again every ten minutes. A file that turns newer while a job is already past that

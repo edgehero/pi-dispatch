@@ -364,7 +364,7 @@ export function editFields(v, t = {}, group = null) {
       required: k === "flow",
       type:
         k === "maxTurns"
-          ? "int"
+          ? "turns"
           : ["progress", "statusComment", "steer", "recover"].includes(k)
             ? "json"
             : null,

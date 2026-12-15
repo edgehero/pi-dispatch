@@ -127,9 +127,10 @@ test("triggerCapAboveDeployment: the first trigger whose cap is above the deploy
 	assert.equal(triggerCapAboveDeployment([], "1"), -1);
 });
 
-test("money.mjs is import-free and exported, so the receiver and the console can use it without dragging fs in", () => {
+test("money.mjs imports only the import-free leaf that spells no limit and is exported, so the receiver and the console can use it without dragging fs in", () => {
 	const src = readFileSync(new URL("../src/money.mjs", import.meta.url), "utf8");
-	assert.equal(/^\s*import\s/m.test(src), false, "no import statement");
+	assert.deepEqual([...src.matchAll(/^import .* from "([^"]+)";$/gm)].map((m) => m[1]), ["./no-limit.mjs"]);
+	assert.equal(/^\s*import\s/m.test(readFileSync(new URL("../src/no-limit.mjs", import.meta.url), "utf8")), false, "no import statement");
 	const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
 	assert.equal(pkg.exports["./money"], "./src/money.mjs");
 });

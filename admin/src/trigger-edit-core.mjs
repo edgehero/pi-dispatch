@@ -13,6 +13,7 @@ import * as nodeFs from "node:fs";
 import { createHash } from "node:crypto";
 import { parseBackendList } from "@edgehero/pi-dispatch/backends";
 import { recoverVenueProblem, validateModelRef, validateProgressFlags, validateRecoverFlag, validateSteerFlag } from "@edgehero/pi-dispatch/triggers";
+import { capWidens } from "@edgehero/pi-dispatch/cap-widens";
 import { readTriggers, triggerVenue, writeInputs } from "./read-model.mjs";
 
 /**
@@ -181,7 +182,7 @@ export function triggerAt(paths, index, surface, fs = nodeFs) {
  * the same way, and so does `recover` (issue #645), judged against the entry's own `run.command` as well as its type.
  * `surface` names the row (`rowName`). `baseRun`, when given, is what the rest of the same edit makes of the entry's `run`, so
  * the merged judgement sees the list or the key that edit replaces, not the one it leaves behind. `{ plan: { index, flow,
- * backend, ref, flags, row, type, changes, mutate, target, expect, title, message, summary } }` or `{ refusal }`, where
+ * backend, ref, flags, row, type, changes, widens, mutate, target, expect, title, message, summary } }` or `{ refusal }`, where
  * `changes` is the message's `[key, before, after]` pairs (`changeText`).
  */
 export function planTriggerEditCore({ params, paths, env, surface, fs = nodeFs, baseRun = null }) {
@@ -254,6 +255,9 @@ export function planTriggerEditCore({ params, paths, env, surface, fs = nodeFs, 
       row,
       type: cur.type,
       changes,
+      // Why its new turn limit lets its jobs do more, or null (issue #1456). An entry with none runs under the deployment's,
+      // which this file does not say.
+      widens: ref.maxTurns === undefined ? null : capWidens("maxTurns", rawRun.maxTurns ?? undefined, ref.maxTurns),
       mutate: (raw) => raw.map((tr, i) => (i === index ? { ...tr, run: { ...tr.run, ...(flow !== undefined && { flow }), ...(backend !== undefined && { backend }), ...ref, ...flags } } : tr)),
       target: paths.triggersPath,
       expect,

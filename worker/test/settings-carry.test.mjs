@@ -133,9 +133,9 @@ test("a newer settings file is invalid with newer:true, judged before any key, a
 	const path = join(dir, "settings.json");
 	// concurrency 50 is outside this build's range: a later release may have widened it, and the true answer is
 	// "upgrade", never "concurrency must be an integer 1-10".
-	const text = lines("{", '  "version": 2,', '  "concurrency": 50,', '  "laterKey": true', "}");
+	const text = lines("{", '  "version": 3,', '  "concurrency": 50,', '  "laterKey": true', "}");
 	writeFileSync(path, text);
-	const newer = { invalid: "settings file written by a newer pi-dispatch (version 2; this build understands 1)", newer: true };
+	const newer = { invalid: "settings file written by a newer pi-dispatch (version 3; this build understands 2)", newer: true };
 	assert.deepEqual(readOverlay(path), newer);
 	assert.deepEqual(readOverlayDocument(path), newer);
 	assert.deepEqual(edit(path, (overlay) => ({ ...overlay, dailyCap: 1 })), newer);
@@ -174,7 +174,7 @@ test("a missing file reads as the empty overlay with no carry and a null snapsho
 });
 
 test("resolveSettings keeps newer:true on a newer file's refusal, and every other invalid read is exactly { invalid }", () => {
-	assert.deepEqual(resolveSettings({}, { invalid: "settings file written by a newer pi-dispatch (version 2; this build understands 1)", newer: true }), { invalid: "settings file written by a newer pi-dispatch (version 2; this build understands 1)", newer: true });
+	assert.deepEqual(resolveSettings({}, { invalid: "settings file written by a newer pi-dispatch (version 3; this build understands 2)", newer: true }), { invalid: "settings file written by a newer pi-dispatch (version 3; this build understands 2)", newer: true });
 	assert.deepEqual(resolveSettings({}, { invalid: "dailyCap must be an integer >= 1" }), { invalid: "dailyCap must be an integer >= 1" });
 	assert.deepEqual(resolveSettings({}, { invalid: "x", newer: false }), { invalid: "x" });
 });

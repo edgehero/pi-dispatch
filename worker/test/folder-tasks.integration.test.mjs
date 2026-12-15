@@ -50,6 +50,20 @@ test("a reference is a project's and its number, and no folder's run or forge it
 	assert.deepEqual([folderTaskOfJob({ kind: "local", folderTask: { item: "local:ops#15", n: 2 } }), folderTaskOfJob({ kind: "github", folderTask: { item: "local:ops#15", n: 2 } }), folderTaskOfJob({ kind: "local", folderTask: { item: "x", n: 2 } }), folderTaskOfJob({ kind: "local" })], [{ item: "local:ops#15", n: 2 }, null, null, null]);
 });
 
+test("a task with no turn limit is a record of version 2, so an older release leaves it alone instead of dropping its options (#1456)", { skip }, async (t) => {
+	const w = await world(t);
+	const options = { provider: "anthropic", model: "claude-haiku-5-5", image: "pi-job:5.6.0" };
+	const stored = async (item) => JSON.parse(await w.redis.hget(w.key, item));
+	const { item } = await w.tasks.add({ ...FIELDS, options: { ...options, maxTurns: "none" } });
+	assert.equal((await stored(item)).v, 2, "a reader of 1 takes the word for an option it cannot read, and the task for one with no options at all");
+	assert.deepEqual((await w.tasks.read(item)).options, { ...options, maxTurns: "none" });
+	await w.tasks.step(item, (task, at) => queuedStep(task, { host: "mini1", jobId: folderTaskJobId(item, 1), at }));
+	assert.deepEqual([(await stored(item)).v, (await stored(item)).options], [2, { ...options, maxTurns: "none" }], "and every later write keeps both");
+	const { item: number } = await w.tasks.add({ ...FIELDS, title: "Another", options: { ...options, maxTurns: 40 } });
+	assert.equal((await stored(number)).v, 1, "a number stays what every release reads");
+	assert.equal(folderTaskOf(JSON.stringify({ ...(await stored(number)), v: 3 })), null, "a later release's is nobody's here");
+});
+
 test("what a person asks for is judged: words, a skill's name, and options of this task alone", () => {
 	const of = (over) => folderTaskFields({ ...FIELDS, doneWhen: "It is smaller", ...over });
 	assert.deepEqual(of({}).fields, { project: "ops", folder: "/srv/site", by: "ops", title: "Shrink the images", body: "On the home page.\n\n## Done when\n\n- It is smaller", flow: "tidy", uncommitted: true });
@@ -267,7 +281,7 @@ test("a stored task is rebuilt from its own fields, and one out of shape is acte
 	const raw = JSON.parse(await w.redis.hget(w.key, item));
 	const back = (over) => folderTaskOf(JSON.stringify({ ...raw, ...over }));
 	assert.deepEqual(back({ extra: 1 }), folderTaskOf(JSON.stringify(raw)));
-	for (const over of [{ v: 2 }, { item: "github:acme/web#1" }, { project: "web" }, { folder: "srv" }, { folder: "/a\nb" }, { title: "" }, { flow: "a b" }, { run: null }, { run: { ...raw.run, state: "done" } }, { change: { ...CHANGE, digest: "x" } }, { change: { ...CHANGE, host: "a b" } }, { closed: { how: "sold", at: raw.at } }]) assert.equal(back(over), null, JSON.stringify(over).slice(0, 80));
+	for (const over of [{ v: 3 }, { item: "github:acme/web#1" }, { project: "web" }, { folder: "srv" }, { folder: "/a\nb" }, { title: "" }, { flow: "a b" }, { run: null }, { run: { ...raw.run, state: "done" } }, { change: { ...CHANGE, digest: "x" } }, { change: { ...CHANGE, host: "a b" } }, { closed: { how: "sold", at: raw.at } }]) assert.equal(back(over), null, JSON.stringify(over).slice(0, 80));
 	// Words taken by a release that let a hidden character in are still a task, with its words and its run's.
 	const old = back({ title: "Shrink\u200b", body: "a\u2060b", run: { ...raw.run, note: "still\u200b" } });
 	assert.deepEqual([old.title, old.body, old.run.note], ["Shrink\u200b", "a\u2060b", "still\u200b"]);

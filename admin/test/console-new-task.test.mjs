@@ -324,6 +324,14 @@ test("a number that is none is named as the form names it", async () => {
   const said = world.document.querySelector("#confirm-slot").textContent;
   assert.match(said, /Turns at most must be a number/);
   assert.ok(!/maxTurns/.test(said));
+  // Issue #1456: the one word that field takes goes as it is.
+  const sent = [];
+  const none = open(await drawNewTask({ query: "project=web" }), undefined, { fetch: async (url, init) => { sent.push(JSON.parse(init.body)); return { ok: false, status: 400, headers: { get: () => "application/json" }, json: async () => ({ error: "no" }), text: async () => "" }; } });
+  typed(none, "title", "x");
+  typed(none, "maxTurns", " none ");
+  none.submit(none.document.querySelector("form[data-new-task]"));
+  await settle();
+  assert.equal(sent[0]?.maxTurns, "none", JSON.stringify(sent));
 });
 
 test("an automation has one name on the form, the steps and the result: its skill and its row", async () => {

@@ -623,6 +623,19 @@ test("TRIGGER_DETAIL says what a portfolio trigger's jobs write, and only on tha
   assert.ok(!rows.some((r) => r.includes(" portfolio ")), "no row for a trigger without the flag");
 });
 
+test("a lifted limit: an amber badge on the row and words in the drill-in, never a dollar sign beside the word (issue #1456)", async () => {
+  const trigger = { type: "cron", id: "nightly", pattern: "0 6 * * *", folder: "/srv/ops", flow: "tidy", forge: "local", maxTurns: "none", maxCostUsd: "none" };
+  const row = (await renderList([trigger], 140, THEME)).join("\n");
+  assert.ok(row.includes(painted("warning", "[no dollar limit]")), "what raises the bill is amber on this row");
+  assert.doesNotMatch(stripAnsi(row), /\$none|max \$/);
+  const detail = await openDetail(trigger, {}, THEME);
+  assert.deepEqual(kvValues(detail, "maxTurns"), ["no limit"]);
+  assert.deepEqual(kvValues(detail, "max cost"), ["no limit of its own"]);
+  assert.doesNotMatch(detail.map((l) => stripAnsi(l)).join("\n"), /\$none/);
+  const number = await openDetail({ ...trigger, maxTurns: 40, maxCostUsd: "2" }, {}, THEME);
+  assert.deepEqual([kvValues(number, "maxTurns"), kvValues(number, "max cost")], [["40"], ["$2 per job"]], "a number as it always was");
+});
+
 test("the trigger list and detail show reviewed fallback order (#716)", async () => {
   const trigger = { type: "label", any: ["bug"], flow: "fix", forge: "github", fallbackModels: ["anthropic/claude-x", "openai/gpt-x"] };
   assert.match((await renderList([trigger], 200)).map(stripAnsi).join("\n"), /\[fallbacks anthropic\/claude-x, openai\/gpt-x\]/);

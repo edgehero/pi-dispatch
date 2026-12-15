@@ -76,6 +76,8 @@ import { HOST_AUTH_OPERATIONS, HOST_ENV_OPERATIONS, HOST_LIMITS, HOST_OPERATIONS
 import { envDigestInputs, envFacts, planEnvChange, planOverlayChange, writeEnvChange, writeOverlayChange } from "./host-env-ops.mjs";
 import { EXIT_WORKER_RESTART } from "./exit-code.mjs";
 import { publishedJobId } from "./live-jobs.mjs";
+import { isNoLimit } from "./no-limit.mjs";
+import { effectiveSettings } from "./runtime-settings.mjs";
 
 const hash = (value) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
 const refused = (reason, extra = {}) => ({ state: "refused", reason, ...extra });
@@ -110,9 +112,11 @@ export function makeHostOperations({
 	// refused `plan-stale` by the fresh worker rather than restarting it again (security review of #1293).
 	bootId = randomBytes(16).toString("hex"),
 	// Issue #1293 (PR 4): this host's `.env` and settings overlay, `{ dir, fs, uid, platform, processEnv, bootCheck }` and
-	// `() => path`; null where this worker changes neither (the env operations then answer `unsupported`).
+	// `() => path`; null where this worker changes neither (the env operations then answer `unsupported`). `settingsUnder`,
+	// `() => config`, is what the settings file stands over, this process's own configuration (issue #1456).
 	envFile = null,
 	settingsPath = null,
+	settingsUnder = null,
 	// Issue #1293 (PR 5, INT-HOST-SEAL-KEY): this host's seal key, `{ keyId, open(sealed, binding) }` (`host-seal.mjs`), null
 	// where it has none (a secret's set then answers `no-seal-key`); and its GitHub App's webhook secret, `{ held(),
 	// setHookSecret(value) }`, null where this host holds no App.
@@ -265,11 +269,24 @@ export function makeHostOperations({
 		return { planned, buffer: opened.value };
 	}
 
+	/**
+	 * `{ applies: { before, after } }` where taking a number of turns out of the file lifts the limit (issue #1456): this
+	 * process's own `none` applies again, the file's two sides do not say so, and only this host knows it. Only there: a console
+	 * from before it reads a plan of exactly three fields and answers this one as a host that did not answer, which is right for
+	 * a lifted limit it could not name, and would stop ordinary changes if any cap that rises sent it.
+	 */
+	function appliesLifted(planned) {
+		if (planned.key !== "maxTurns" || planned.after !== null || typeof settingsUnder !== "function") return {};
+		const applied = (overlay) => String(effectiveSettings(settingsUnder(), overlay).maxTurns);
+		const applies = { before: applied(planned.read.overlay), after: applied(planned.candidate) };
+		return isNoLimit(applies.after) && !isNoLimit(applies.before) ? { applies } : {};
+	}
+
 	async function overlayPlan(op, input) {
 		if (typeof settingsPath !== "function") return refused("unsupported");
 		const planned = planOverlayChange({ op, key: input.key, value: input.value, path: settingsPath(), fs: envFile?.fs });
 		if (planned.refusal) return refused(planned.refusal);
-		const plan = { key: planned.key, before: { set: planned.before !== null, value: planned.before }, after: { set: planned.after !== null, value: planned.after } };
+		const plan = { key: planned.key, before: { set: planned.before !== null, value: planned.before }, after: { set: planned.after !== null, value: planned.after }, ...appliesLifted(planned) };
 		if (planned.unchanged) return { state: "unchanged", reason: "ready", plan };
 		return { planned, plan, digest: hash({ op, host, key: planned.key, path: planned.path, text: planned.read.text === null ? null : hash(planned.read.text), after: planned.after }) };
 	}

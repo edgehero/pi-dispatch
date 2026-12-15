@@ -174,7 +174,7 @@ test("a newer triggers file or settings overlay never takes the finding: the run
 	const doc = JSON.parse(readFileSync(f.triggersPath, "utf8"));
 	writeFileSync(f.triggersPath, JSON.stringify({ ...doc, version: TRIGGERS_FILE_VERSION + 1 }));
 	assert.deepEqual(await f.runtime.resolve(f.ref, "run1"), { newer: "the triggers file" });
-	const newerSettings = fixture({ decision: true, storeOverrides: counted, getSettings: () => ({ invalid: "settings file written by a newer pi-dispatch (version 2; this build understands 1)", newer: true }) });
+	const newerSettings = fixture({ decision: true, storeOverrides: counted, getSettings: () => ({ invalid: "settings file written by a newer pi-dispatch (version 3; this build understands 2)", newer: true }) });
 	assert.deepEqual(await newerSettings.runtime.resolve(newerSettings.ref, "gate1"), { newer: "the settings file" });
 	assert.equal(takes, 0, "no finding taken");
 	assert.deepEqual([...f.changes, ...newerSettings.changes, ...f.traces, ...newerSettings.traces, ...f.queued, ...newerSettings.queued], [], "nothing updated, traced or queued");

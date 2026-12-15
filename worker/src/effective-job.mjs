@@ -1,4 +1,5 @@
 import { effectiveAllowanceMicros, effectiveCostCapMicros } from "./money.mjs";
+import { turnLimitOf } from "./no-limit.mjs";
 
 /**
  * The job runJob is handed: `job.data > overlay > env` precedence, field by field (INT-CONFIG-OVERLAY-CONTRACT).
@@ -18,14 +19,17 @@ export function effectiveJobOf(data, settings, allowedModels = null, log = () =>
 	return {
 		...fields,
 		...(data.modelSelection === undefined ? { provider: data.provider ?? settings.provider, model: data.model ?? settings.model } : {}),
-		maxTurns: data.maxTurns ?? settings.maxTurns,
+		// Issue #1456: "none" (no turn limit) passes through as the word, which the record keeps, and becomes a number only in
+		// the container's environment (env-allowlist.mjs). A job no person asked for keeps a number (`turnLimitOf`).
+		maxTurns: turnLimitOf(data, settings.maxTurns),
 		maxTokens: data.maxTokens ?? settings.maxTokens, // optional per-job token budget (issue #25); null => runner meter only
 		...(models !== null ? { models } : {}),
 		// Issue #501: the per-job dollar cap in integer micro-dollars, or null for none. NOT `??` like the fields
 		// above: a trigger's `run.maxCostUsd` may only NARROW, so this is the smaller of the trigger's and the
-		// deployment's, each counted only when set (`effectiveCostCapMicros` says why a trigger-only cap applies
-		// and what a malformed job value reads as). buildContainerEnv sends it as PI_MAX_COST_MICROS, and the
-		// image preflight requires `costCap` of any job that carries one.
+		// deployment's, each counted only when set (`effectiveCostCapMicros` says why a trigger-only cap applies, what a
+		// malformed job value reads as, and that a trigger's "none" lifts its own cap and never the deployment's).
+		// buildContainerEnv sends it as PI_MAX_COST_MICROS, and the image preflight requires `costCap` of any job that
+		// carries one.
 		// A malformed queued value is logged by KEY only (`job_cost_cap_malformed`), never by value.
 		maxCostMicros: effectiveCostCapMicros(data.maxCostUsd, settings.maxCostUsd, (key) => log("job_cost_cap_malformed", { key })),
 		// Issue #1008: the list-price allowance for the job's subscription calls in integer micro-dollars, the trigger's

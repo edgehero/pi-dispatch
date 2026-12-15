@@ -14,10 +14,11 @@
  * Unversioned on purpose: answer-draft, watch and question-grouping jobs carry only references their runtime resolves at
  * pickup, and sandbox prepare requests live 30 minutes on their own host's queue.
  */
+import { isNoLimit } from "./no-limit.mjs";
 import { neededVersion, valueNeededVersion } from "./store-version.mjs";
 
 /** The highest job data version this build reads. */
-export const JOB_DATA_VERSION = 25;
+export const JOB_DATA_VERSION = 26;
 
 /**
  * Each job data field that needs a version above 1, with the version that introduced it.
@@ -89,6 +90,11 @@ export const JOB_DATA_VALUE_VERSIONS = Object.freeze({
 	// Issue #1358: the start a person's confirm of New task made, at 23. `startedBy` was one word, drive's, which the field
 	// table's 18 stands for; a worker of that release reads this one as no start it knows.
 	startedBy: (by) => by === "new-task" ? 23 : 1,
+	// Issue #1456: a job with no turn limit, or whose trigger lifted its own dollar cap, at 26. An older worker hands its
+	// container the word where a number belongs, which ends the run `2` after the container started, and reads the lifted
+	// cap as a malformed one, a cap of 0 that refuses the first paid call. Stamped, the job waits for a worker that reads it.
+	maxTurns: (turns) => isNoLimit(turns) ? 26 : 1,
+	maxCostUsd: (usd) => isNoLimit(usd) ? 26 : 1,
 });
 
 /** The field that carries the version. */

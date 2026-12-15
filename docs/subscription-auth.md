@@ -54,19 +54,20 @@ provider's model, also one whose connection cannot sign in now, is a subscriptio
 API-key one. The first draw passes over a subscription candidate that cannot take the job now (exhausted, signed
 out, or allowing less paid extra usage than the job's cap) and may land on an API-key candidate the trigger listed;
 once drawn, the class never changes, and a replacement after a subscription limit stays among the subscription
-candidates. A pool that mixes the classes on this host needs a positive `run.maxCostUsd` on its trigger and is
-otherwise refused as `auth-route-unbounded` before its draw. That cap bounds the API-key draws and the draws on a
+candidates. A pool that mixes the classes on this host needs a positive `run.maxCostUsd` on its trigger, or `"none"`
+there ([no limit](triggers.md#no-limit)), and is otherwise refused as `auth-route-unbounded` before its draw. That cap bounds the API-key draws and the draws on a
 connection with paid extra usage, which the runner prices from pi's model catalog and the overlay `models.json` as
 they were at the job's start (a model priced at zero there is not bounded). A draw on a connection without paid
 extra usage is not counted against it (see [the cost cap](#the-cost-cap-and-the-dollar-windows)); the trigger's
 `run.maxSubscriptionUsd`, when set, limits those draws at list price instead, and doctor's line for the pool says which. A connection whose
 `extraUsageCreditMicros` is below the job's cap is passed over at every draw (`auth-credit-cap-required`), so a
-mixed pool then runs only on its API-key candidates, and doctor warns when a mixed pool's cap is above it. See
+mixed pool then runs only on its API-key candidates, and doctor warns when a mixed pool's cap is above it, or when the pool
+has no cap at all. See
 [random pools](triggers.md#choosing-randomly-from-a-reviewed-pool).
 
 An ordinary flow can explicitly authorize additional panel calls with `run.auxiliaryModels`. This hand-authored
 list contains 1–16 exact `provider/model` references, each also present in the explicit finite `run.models`
-allowlist, and requires a positive explicit `run.maxCostUsd`. It permits a panel to use subscription models and
+allowlist, and requires a positive explicit `run.maxCostUsd`, never `"none"`. It permits a panel to use subscription models and
 paid API models together. Random selection and fallback keep their authored root candidates; the chosen
 attempt carries its root plus every auxiliary model into the existing model and cost guards. After a random draw the
 drawn candidate is the attempt's only root, so another candidate of the pool that is also listed in

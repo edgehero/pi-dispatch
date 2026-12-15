@@ -263,6 +263,10 @@ test("a run says whether the warnings at 70% of its turn and time limits were qu
   assert.doesNotMatch(String(runResources(noCeiling)), /Time warning/);
   const older = run({});
   assert.doesNotMatch(String(runSummary(older)), /Turn warning/);
+  // Issue #1456: a run with no turn limit was never warned of one, whatever an older job image wrote, and its turns stand alone.
+  const lifted = run({ turnsWarned: 0 });
+  lifted.data.run.record.maxTurns = "none";
+  assert.doesNotMatch(String(runSummary(lifted)), /Turn warning|of none|of 9007199254740991/);
   assert.doesNotMatch(String(runResources(older)), /Time warning/);
   for (const bad of [true, "1", 2, -1]) assert.doesNotMatch(String(runSummary(run({ turnsWarned: bad }))), /Turn warning/, `${bad}: only 0 or 1 is said`);
 });

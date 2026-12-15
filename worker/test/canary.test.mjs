@@ -265,7 +265,7 @@ test("a canary proxy whose run timed out is removed by name in close(), and it c
 // ---- issue #1293 PR 6c: a canary under a worker stops gracefully ------------------------------------------------------------
 
 /** A retained source and a runtime on fakes, as the replay test above builds them, with an injected signal source. */
-async function signalledRuntime({ onContainer = null, onInspect = null, alter = null } = {}) {
+async function signalledRuntime({ onContainer = null, onInspect = null, alter = null, env = {} } = {}) {
 	const { EventEmitter } = await import("node:events");
 	const root = tempDir("canary-signal-"), workspace = join(root, "original"), retained = join(root, "sandboxes", "one"), logs = join(root, "logs"), jobs = join(root, "jobs");
 	mkdirSync(workspace); mkdirSync(retained, { recursive: true }); mkdirSync(logs);
@@ -284,7 +284,7 @@ async function signalledRuntime({ onContainer = null, onInspect = null, alter = 
 	const redis = { on() {}, async ping() {}, disconnect() {}, async scan() { return ["0", []]; }, async set(k, v) { if (counters.has(k)) return null; counters.set(k, v); return "OK"; }, async eval(script, _n, key, token) { if (counters.get(key) !== token) return 0; if (script.includes("DEL")) counters.delete(key); return 1; }, async get(k) { return counters.get(k) ?? null; }, async incr(k) { return this.incrby(k, 1); }, async incrby(k, n) { const value = Number(counters.get(k) ?? 0) + Number(n); counters.set(k, value); return value; }, async decr(k) { return this.incrby(k, -1); }, async decrby(k, n) { return this.incrby(k, -n); }, async expire() {} };
 	const signals = new EventEmitter();
 	const realExec = promisify(execFile);
-	const runtime = await createCanaryRuntime({ env: { PI_LOGS_DIR: logs, PI_JOBS_DIR: jobs, PI_SANDBOX_DIR: join(root, "sandboxes"), PI_TRIGGERS_FILE: join(root, "triggers.json"), PI_SETTINGS_FILE: join(root, "settings.json"), PI_MAX_COST_USD: "1", ANTHROPIC_API_KEY: "provider-only", PI_AUTH_FROM_PI: "0" }, options: { ...options, model: candidate, count: 2 }, now, signals,
+	const runtime = await createCanaryRuntime({ env: { PI_LOGS_DIR: logs, PI_JOBS_DIR: jobs, PI_SANDBOX_DIR: join(root, "sandboxes"), PI_TRIGGERS_FILE: join(root, "triggers.json"), PI_SETTINGS_FILE: join(root, "settings.json"), PI_MAX_COST_USD: "1", ANTHROPIC_API_KEY: "provider-only", PI_AUTH_FROM_PI: "0", ...env }, options: { ...options, model: candidate, count: 2 }, now, signals,
 		execCommand: async (bin, args, opts) => { if (bin === "git") { if (args.includes("checkout")) checkouts++; await onInspect?.(signals); return realExec(bin, args, opts); } dockerCalls.push(args); return { stdout: "", stderr: "" }; },
 		redisFactory: () => redis, queueFactory: () => ({ async getJobCounts() { return { active: 0 }; }, async isPaused() { return false; }, async close() {} }), imagePreflightFactory: () => async () => ({ ok: true, capabilities: ["costCap", "modelPolicy", "modelRoles", "exitAuth", "anyUid"] }),
 		containerFactory: () => async (args) => {
@@ -316,6 +316,19 @@ test("issue #1293 PR 6c: one stop handler holds from before the lease to the end
 	assert.equal(w.counters.has(CANARY_LOCK_KEY), false, "the lease released");
 	assert.ok(w.dockerCalls.some((a) => a[0] === "network" && a[1] === "rm"), "its network removed");
 	assert.equal(w.signals.listenerCount("SIGTERM") + w.signals.listenerCount("SIGINT"), 0, "detached once close is done");
+});
+
+test("issue #1456: a replay a person asked for runs under the deployment's turns, lifted ones too; its cap and its time hold it", async () => {
+	for (const [PI_MAX_TURNS, turns] of [["none", "none"], ["12", 12]]) {
+		let handed = null;
+		const w = await signalledRuntime({ env: { PI_MAX_TURNS }, onContainer: (signals, args) => { handed = args.job; queueMicrotask(() => signals.emit("SIGTERM")); } });
+		try {
+			await executeCanary({ ...options, model: w.candidate }, { ...w.runtime, records: w.records.slice(0, 1), now, id: () => "canary-turns" });
+			assert.equal(handed?.maxTurns, turns, PI_MAX_TURNS);
+		} finally {
+			await w.runtime.close();
+		}
+	}
 });
 
 test("issue #1293 PR 6c: a SIGTERM before any replay (choosing its sources) starts none and still gives the lease back", async () => {

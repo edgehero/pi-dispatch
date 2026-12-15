@@ -56,6 +56,7 @@ import { isModelRolesField, validateModelRoles } from "./model-roles.mjs";
 import { isPackageName } from "./package-names.mjs";
 import { validateModelRef } from "./model-ref.mjs";
 import { parseUsdMicros } from "./money.mjs";
+import { isNoLimit, noLimitRefusal } from "./no-limit.mjs";
 import { validateApprovalConfig } from "./approval-policy.mjs";
 // The project id rule, from its import-free module, so a bundle's `project` is held to the one rule projects.json is.
 import { PROJECT_ID_RE } from "./project-id.mjs";
@@ -372,7 +373,7 @@ function isNonEmptyString(value) {
  * `version`, absent meaning 1, which `writeTriggers` owns and writes only when the content needs more than 1, so every
  * file of today's fields stays byte-identical.
  */
-export const TRIGGERS_FILE_VERSION = 20;
+export const TRIGGERS_FILE_VERSION = 21;
 
 /**
  * Each `run` key whose ABSENCE an older build would misread, with the version that introduced it. The raw `run` keys
@@ -403,6 +404,9 @@ export const TRIGGERS_FILE_VERSION = 20;
  * `locks` (issue #1394), at 19: an older loader drops the list and runs the job beside the jobs it was meant to wait for,
  * on a run that records as clean. Stamped, every older worker holds every job and an older receiver keeps its last good
  * file, so the fleet is upgraded before the first lock is named.
+ *
+ * Version 21 is a value rule's too (issue #1456): `maxTurns` or `maxCostUsd` at `"none"`, no limit
+ * (`TRIGGER_RUN_VALUE_VERSIONS`).
  *
  * `thinkingLevel` (issue #1409), at 20: an older loader drops the level and runs every job of the trigger at pi's default,
  * `medium`, on a run that records as clean. Stamped, every older worker holds every job, an older receiver keeps its last
@@ -450,9 +454,15 @@ export const TRIGGER_VALUE_VERSIONS = Object.freeze({
  *
  * `modelSelection` (issue #996), at 12 when it holds `weights`: an older loader refuses the unknown field, so the whole
  * file, as broken. Stamped, it defers instead. A pool without weights needs nothing new, so no existing file moves.
+ *
+ * `maxTurns` and `maxCostUsd` (issue #1456), at 21 when the value is `"none"`: an older loader refuses the word as a
+ * malformed number, and with it the whole file, so its worker does not start and its receiver keeps the file it had.
+ * Stamped, the one waits for an upgrade and the other says so. A file of numbers keeps its version.
  */
 export const TRIGGER_RUN_VALUE_VERSIONS = Object.freeze({
 	modelSelection: (selection) => selection !== null && typeof selection === "object" && Object.hasOwn(selection, "weights") ? 12 : 1,
+	maxTurns: (turns) => isNoLimit(turns) ? 21 : 1,
+	maxCostUsd: (usd) => isNoLimit(usd) ? 21 : 1,
 });
 
 /** Whether an answer rule or the zeroTouch block declares a provider key (issue #1013), either of its two fields. */
@@ -831,7 +841,11 @@ function normalizeWatch(entry, index, path, state) {
 		if (entry.decide !== undefined) throw configError("watch: decide is configured on investigate rules with an issue fallback");
 		return { on, run: { kind: "local", mode, issue } };
 	}
-	if (raw.maxCostUsd === undefined || parseUsdMicros(raw.maxCostUsd) === null) throw configError("watch: investigate requires maxCostUsd");
+	// Issue #1456: an investigation's turns may be lifted as any automation's may. Its dollar cap may not: it is required here, and
+	// a word that lifts it is not the amount this asks for.
+	const lifted = noLimitRefusal(raw.maxCostUsd, "watch: run.maxCostUsd", "an event starts each investigation with nobody asking, so it keeps a dollar cap");
+	if (lifted !== null) throw configError(`${lifted}: ${path}`);
+	if (raw.maxCostUsd === undefined || parseUsdMicros(raw.maxCostUsd, "watch: run.maxCostUsd") === null) throw configError("watch: investigate requires maxCostUsd");
 	// Reuse the local execution validators with a synthetic schedule that is never returned or installed.
 	// Every admitted field is projected above; webhook-only authority cannot enter through this path.
 	const local = normalizeCron({ type: "cron", id: on.id, pattern: "0 0 * * *" }, { ...raw, packages: false, github: false }, index, path, { seenCronIds: new Set() });
@@ -872,7 +886,7 @@ function normalizeWatchDecisionConfig(value, issue) {
 	if (!issue) throw configError("watch: decide requires a reviewed run.issue fallback");
 	if (!value || typeof value !== "object" || Array.isArray(value) || Object.keys(value).some(k => !["model", "maxCostUsd", "questions", "act", "fields", "shadow"].includes(k))) throw configError("watch: invalid decide block");
 	if (typeof value.model !== "string" || !/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_./:@~-]+$/.test(value.model) || value.maxCostUsd === undefined) throw configError("watch: decide requires a model and cost cap");
-	parseUsdMicros(value.maxCostUsd);
+	parseUsdMicros(value.maxCostUsd, "watch: decide.maxCostUsd");
 	if (value.shadow !== undefined && typeof value.shadow !== "boolean") throw configError("watch: decide.shadow must be boolean");
 	const { shadow = true, ...policy } = value;
 	// A classifier on an api the runner's bound does not price would be refused inside its container under the decision's
@@ -2518,7 +2532,8 @@ const RUN_MODEL_NEAR_MISS_TARGETS = Object.freeze({
  * `run.maxCostUsd` (issue #501) is validated here too, since the sweep below already owns its near misses:
  * the per-job dollar cap, a plain decimal string or number (`parseUsdMicros`: above 0, at most 1,000,000,
  * at most 6 decimals), carried AS WRITTEN and emitted only when present (`null` is absent, the model keys'
- * rule). It can only NARROW: the worker runs the job under the smaller of it and the deployment's cap, and
+ * rule), or `"none"` (issue #1456): the trigger's own cap lifted by a person's word, with the deployment's still applied
+ * where it is set. It can only NARROW: the worker runs the job under the smaller of it and the deployment's cap, and
  * refuses a file with one above the env cap when it loads it (`loadSchedules`, at boot and on a live reload;
  * this loader stays pure, so it cannot read env).
  *
@@ -2583,9 +2598,12 @@ function validateRunLimits(on, run, at, path) {
 }
 
 // `run.maxCostUsd` (issue #501): `{ maxCostUsd }` when present and valid, `{}` when absent or null. The
-// refusal names the trigger and the key and never the value, `parseUsdMicros`' rule.
+// refusal names the trigger and the key and never the value, `parseUsdMicros`' rule. `"none"` (issue #1456) is carried as
+// written, never turned into an absent field: absent refuses a random pool that mixes billing classes
+// (model-selection.mjs `triggerCapped`), and the word is what says a person lifted the cap.
 function validateMaxCostUsd(run, at, path) {
 	if (run?.maxCostUsd === null || run?.maxCostUsd === undefined) return {};
+	if (isNoLimit(run.maxCostUsd)) return { maxCostUsd: run.maxCostUsd };
 	try {
 		parseUsdMicros(run.maxCostUsd, "run.maxCostUsd");
 	} catch (error) {

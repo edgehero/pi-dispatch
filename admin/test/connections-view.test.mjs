@@ -30,6 +30,11 @@ test("environment values use the key's closed type, never the shape of a secret 
   }
   assert.equal(connectionEnvValue("PI_JOB_CPUS", "2.5"), "2.5");
   assert.equal(connectionEnvValue("PI_JOB_CPUS", "2;secret"), "set (invalid number)");
+  // Issue #1456: the one whole-number key that takes a word. No other does, and no other word.
+  assert.equal(connectionEnvValue("PI_MAX_TURNS", "none"), "none");
+  assert.equal(connectionEnvValue("PI_MAX_TURNS", "40"), "40");
+  for (const bad of ["None", "lots", "-1"]) assert.match(connectionEnvValue("PI_MAX_TURNS", bad), /^set \(invalid/, bad);
+  assert.equal(connectionEnvValue("PI_MAX_TOKENS", "none"), "set (invalid number)");
   assert.equal(connectionEnvValue("GITHUB_AUTH_SOURCE", "secret"), "set (invalid option)");
   assert.equal(connectionEnvValue("PI_ON_FAILURE", "/Users/private-person/bin/notify"), ".../notify");
   assert.equal(connectionEnvValue("PI_SETTINGS_FILE", "C:\\Users\\private-person\\settings.json"), ".../settings.json");

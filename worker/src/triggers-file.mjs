@@ -52,6 +52,7 @@ import { cronJobId, isCronTriggerOf, isForgeTriggerOf } from "./trigger-identity
 import { heldDocument } from "./held-document.mjs";
 import { findDuplicateKey } from "./json-duplicates.mjs";
 import { isLockList, lockUnion } from "./named-locks.mjs";
+import { isNoLimit } from "./no-limit.mjs";
 import { FORK_THINKING_LEVELS } from "./fork-job.mjs";
 import { expectRefusal } from "./file-expect.mjs";
 
@@ -598,8 +599,10 @@ export const AUTHORED_NARROWING_FIELDS = Object.freeze([
 	Object.freeze({ key: "modelSelection", authored: (v) => v !== undefined }),
 	// Issue #501: a trigger's per-job dollar cap. Dropped by a receiver from before #501 (which tolerated the key as
 	// unknown), the job would run under the deployment's wider cap, or with none, on a clean record. Any present
-	// value counts as authored; whether it is a valid amount is the loader's question, not this one.
-	Object.freeze({ key: "maxCostUsd", authored: (v) => v !== undefined && v !== null }),
+	// value counts as authored; whether it is a valid amount is the loader's question, not this one. But for `"none"`
+	// (issue #1456), which narrows nothing: a job queued before a person wrote it runs as it would have, under the deployment's
+	// cap or none, and refusing it would end work already in line over a change that asks less of it.
+	Object.freeze({ key: "maxCostUsd", authored: (v) => v !== undefined && v !== null && !isNoLimit(v) }),
 	// Issue #1008: a trigger's list-price allowance for subscription calls. Dropped by a service below the version floor,
 	// the job's subscription calls run with no dollar limit at all, on a clean record. Any present value counts as
 	// authored; whether it is a valid amount is the loader's question.

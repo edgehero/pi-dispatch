@@ -256,6 +256,8 @@ const SETTINGS_CAPS = new Set(["dailyCap", "weeklyCap", "monthlyCap", "maxTurns"
 const LIMIT_CAPS = new Set(["day", "week", "month", "concurrent", "dayUsd", "weekUsd", "monthUsd", "hostShare"]);
 const FLAGS = new Set(["recover", "steer", "progress", "statusComment"]);
 const dollar = (key) => /Usd$/.test(key);
+// A whole number or a dollar amount, else null, which proves no decrease: so `"none"` (issue #1456, no turn limit) is never
+// one, neither where a change sets it nor where it takes it away, and a person confirms both.
 function amount(value, usd) {
   if (!usd) return Number.isSafeInteger(value) && value >= 0 ? value : null;
   try { return parseUsdMicros(value, "agent cap"); } catch { return null; }

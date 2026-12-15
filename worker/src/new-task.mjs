@@ -20,11 +20,13 @@ import { createHash, randomBytes } from "node:crypto";
 import { TOKEN_NAME_RE } from "./console-tokens.mjs";
 import { imageRefProblem } from "./image-ref.mjs";
 import { modelIdProblem, providerIdProblem } from "./model-ref.mjs";
+import { isNoLimit } from "./no-limit.mjs";
 import { isProjectId } from "./project-id.mjs";
 import { JOB_ID_RE, isFlowName } from "./new-task-job.mjs";
 import { makeFieldsOf, unseenIn } from "./roadmap-asks.mjs";
 import { memberRepo } from "./roadmap-items.mjs";
-import { parseTriggersDocument } from "./triggers.mjs";
+import { valueNeededVersion } from "./store-version.mjs";
+import { TRIGGER_RUN_VALUE_VERSIONS, parseTriggersDocument } from "./triggers.mjs";
 
 export const NEW_TASKS_KEY = "tasks:new";
 export const newTaskSameKey = (digest, key = NEW_TASKS_KEY) => `${key}:same:${digest}`;
@@ -202,9 +204,12 @@ export function taskOptionsOf(raw, entry) {
 			Object.assign(options, { provider, model: raw.model });
 		}
 	}
-	if (given(raw?.maxTurns) && Number(raw.maxTurns) !== run.maxTurns) {
+	// Issue #1456: or the word for no turn limit, which a person may ask of one task as of an automation.
+	if (isNoLimit(raw?.maxTurns)) {
+		if (!isNoLimit(run.maxTurns)) options.maxTurns = raw.maxTurns;
+	} else if (given(raw?.maxTurns) && Number(raw.maxTurns) !== run.maxTurns) {
 		const n = Number(raw.maxTurns);
-		if (!Number.isSafeInteger(n) || n < 1 || n > NEW_TASK_TURNS_MAX) return { refusal: `Turns at most must be a whole number from 1 to ${NEW_TASK_TURNS_MAX}` };
+		if (!Number.isSafeInteger(n) || n < 1 || n > NEW_TASK_TURNS_MAX) return { refusal: `Turns at most must be a whole number from 1 to ${NEW_TASK_TURNS_MAX}, or none for no turn limit` };
 		options.maxTurns = n;
 	}
 	if (given(raw?.image) && raw.image !== run.image) {
@@ -226,6 +231,10 @@ export function automationWith(text, path, index, options) {
 		doc = JSON.parse(text);
 		const raw = doc.triggers[index];
 		doc.triggers[index] = { ...raw, run: { ...raw.run, ...options } };
+		// Issue #1456: an option whose value needs a higher version (no turn limit) is this copy's, not the file's, so the
+		// copy says so. The options alone are asked, so a file that says less than its own content needs stays refused.
+		const needs = valueNeededVersion(options, TRIGGER_RUN_VALUE_VERSIONS);
+		if (needs > (doc.version ?? 1)) doc.version = needs;
 		return { entry: parseTriggersDocument(JSON.stringify(doc), path).triggers[index] };
 	} catch (error) {
 		// The loader's sentence names the trigger's place and ends with the file's path, which is no page's business.
@@ -241,7 +250,7 @@ function optionsOf(v) {
 	if (!isObject(v) || Object.keys(v).some((k) => !OPTION_KEYS.includes(k))) return null;
 	if (v.flow !== undefined && !isFlowName(v.flow)) return null;
 	if ((v.provider === undefined) !== (v.model === undefined) || (v.model !== undefined && (modelIdProblem(v.model) || providerIdProblem(v.provider)))) return null;
-	if (v.maxTurns !== undefined && (!Number.isSafeInteger(v.maxTurns) || v.maxTurns < 1 || v.maxTurns > NEW_TASK_TURNS_MAX)) return null;
+	if (v.maxTurns !== undefined && !isNoLimit(v.maxTurns) && (!Number.isSafeInteger(v.maxTurns) || v.maxTurns < 1 || v.maxTurns > NEW_TASK_TURNS_MAX)) return null;
 	if (v.image !== undefined && (typeof v.image !== "string" || pinnedImageProblem(v.image) !== null)) return null;
 	return Object.fromEntries(OPTION_KEYS.filter((k) => v[k] !== undefined).map((k) => [k, v[k]]));
 }

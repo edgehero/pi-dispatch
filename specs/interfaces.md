@@ -1568,7 +1568,8 @@ refactor apart.
   and `timeWarned` (the same for the time limit), written only when the worker handed one (`PI_JOB_MAX_MS`,
   `INT-CONTAINER-RUNTIME-CONTRACT`; `DES-DOLLAR-RESERVE-AND-SETTLE`, THE TURN AND TIME WARNINGS). Numbers only; no
   settlement reads them, and they are no floor counters. The worker's closed key list admits both; a worker before them
-  drops them.
+  drops them. AMENDED 2026-12-15 (#1456): a run with no turn limit watches none, so it writes no `turnsWarned`; a runner from
+  before that writes 0 for it, and the console shows no turn warning for a run whose record says `maxTurns: "none"`.
   **`costUnreported` (issue #571)** is written by the METER on every metered line, capped or not, after the child
   keys and before the cost fields: calls on a priced model (a rate above 0 in its table, a tier or an allowed
   fallback) whose answer carried broken usage, which pi records as zeros or a partial count, so `cost` holds about $0
@@ -2677,7 +2678,8 @@ refactor apart.
 - **Environment**: `PI_RESIDENT=1`; `PI_RESIDENT_NAME` (the entry's name); `PI_RESIDENT_HEARTBEAT` (the beat file's
   path inside the container, a file directly in `/run/pi-dispatch/heartbeat`, absent with `heartbeat: false`);
   `PI_RESIDENT_SEGMENT_END_MS`, the segment's end for the backstop; `PI_COMMAND`, the entry's command without its
-  slash; `PI_MAX_TURNS`, as for a job (it bounds turns the command asks for in one container); `PI_EXIT_AUTH=stdin`
+  slash; `PI_MAX_TURNS`, as for a job (it bounds turns the command asks for in one container), but always a limit: 30 where the
+  deployment's is `none` (#1456); `PI_EXIT_AUTH=stdin`
   with the key on stdin; `PI_MAX_COST_MICROS`, the segment's cap (0 with no model key, and required: a resident without
   it is refused); on the model side the provider keys, each a bare `-e NAME` on the client's argv (issue #1114); on the
   writer side `GH_TOKEN` and `GITHUB_TOKEN` and `PI_CREDENTIAL_REFRESH=1`; and the proxy variables a job on an egress
@@ -4000,7 +4002,10 @@ a sandbox not confirmed gone marks the run's result `lingering`, its exit code u
     CPUs rounded UP to a whole number and its memory in MiB, decimal strings from `jobSizeEnv` in
     `worker/src/job-size.mjs`, set after the forwarding and secrets loops, reserved against both, and in
     `NON_SECRET_ENV_KEYS` so the OpenShell venues carry the numbers on the exec rather than a placeholder;
-    information for the job's own tools, never read back and never a bound); `PI_MAX_TURNS`; `PI_MAX_TOKENS` (the per-job token budget — forwarded ONLY when set, omitted
+    information for the job's own tools, never read back and never a bound); `PI_MAX_TURNS` (always a whole number of 1 or more:
+    for a job with no turn limit the worker writes 9007199254740991, `NO_TURN_LIMIT_IN_CONTAINER`, AMENDED 2026-12-15, #1456,
+    since a runner from before that exits 2 on the word `none` after its container has started; the runner's copy is
+    `NO_TURN_LIMIT`, `image/runner/src/turn-budget.mjs`, held to the worker's by a test); `PI_MAX_TOKENS` (the per-job token budget — forwarded ONLY when set, omitted
     otherwise so the runner meters usage without a cap; `REQ-TOKEN-ACCOUNTING-AND-CAPS`); no
     `PI_CODING_AGENT_DIR` (pi's `getAgentDir` falls back to `$HOME/.pi/agent`, and from issue #511 a trigger
     cannot bind it either, `INT-TRIGGERS-FILE-CONTRACT`); `PI_GLOBAL_ALLOW_EXTENSIONS=0` (forwarded ONLY to carry the operator's explicit
@@ -6400,8 +6405,8 @@ DevOps cron entry in `shadow` mode only (#1253) (`validateMergeGrant`, worker/sr
 `merge`, AMENDED 2026-12-05 for #834's merging), `from` (`cron` when absent, else exactly the entry's own type), `paths` (1 to 32 relative globs, `**`
 alone in its segment, no `.` or `..` segment), `maxFiles` (1 to 200), `maxLines` (1 to 5,000), `allowManifests`
 (boolean), `method` (`merge`, `squash` or `rebase`), `checksWaitMinutes` (5 to 720, 120 when absent) and `review`
-(`{ flow, maxCostUsd? }`: a skill name, and a cap above 0 and never above `run.maxCostUsd`), and any other key is
-refused by name. It is refused on a comment or pull_request entry, beside `run.mayMerge`,
+(`{ flow, maxCostUsd? }`: a skill name, and a cap above 0 and never above `run.maxCostUsd`, required where that is `"none"`,
+#1456), and any other key is refused by name. It is refused on a comment or pull_request entry, beside `run.mayMerge`,
 `run.command` or `run.replicas`, and on any other forge. No version row: an older loader drops the key, and a dropped
 grant gates nothing, which is the direction that merges nothing. The console's tools may not write it.
 **Follow-ups (AMENDED 2026-12-13, #1309 part 3, LANDED).** A label entry on a forge may hold `run.followUp`
@@ -6434,6 +6439,17 @@ does not resume, and `run.mayMerge` as on any cron entry.
 `TRIGGER_VALUE_VERSIONS.run` answers 17 for a forge-kind `run` holding both `run.repository` and `run.task` (no event
 trigger takes a task), so a file holding one is stamped 17 and `TRIGGERS_FILE_VERSION` is 17; a file without one keeps its
 version. Its jobs carry `cron: true` (`JOB_DATA_FIELD_VERSIONS.cron`, 16, so `JOB_DATA_VERSION` is 16).
+
+**Version 21 (AMENDED 2026-12-15, #1456).** `TRIGGERS_FILE_VERSION` is 21: `run.maxTurns` and `run.maxCostUsd` may each be the
+word `"none"` (`NO_LIMIT`, `worker/src/no-limit.mjs`), no turn limit and no dollar cap of the trigger's own. Two value rules say it
+(`TRIGGER_RUN_VALUE_VERSIONS.maxTurns` and `.maxCostUsd`): every older loader refuses the word as a malformed number, so without the
+stamp an older worker would call the whole file broken. Stamped, it holds every job, an older receiver keeps its last good file, and an
+older console writes nothing. A file whose two fields are numbers or absent keeps its version. The jobs such a trigger queues carry the
+word and are stamped 26 (`JOB_DATA_VALUE_VERSIONS.maxTurns` and `.maxCostUsd`, so `JOB_DATA_VERSION` is 26), and so do a local run's
+and a task's own `maxTurns`. The word is exact: `"None"`, `0`, `""` and any other string are refused, each by the field's name and
+never its value. Beside `run.maxCostUsd: "none"` the loader also asks for `run.followUp.maxCostUsd` on an entry whose follow-ups are
+on, and for `run.mergeGrant.review.maxCostUsd` where the grant has a review, and refuses `run.auxiliaryModels` and the `budget-raise`
+gate; neither of those two caps takes the word. A watch entry takes it for `maxTurns` and refuses it for `maxCostUsd`, by name.
 
 **Version 20 (AMENDED 2026-12-11, #1409).** `TRIGGERS_FILE_VERSION` is 20: `run.thinkingLevel`
 (`TRIGGER_RUN_FIELD_VERSIONS.thinkingLevel`, the `run.thinkingLevel` bullet below), which every older loader drops,
@@ -6496,7 +6512,7 @@ keeps the version it had. Resume mode is unchanged.
 
 **Auxiliary routes.** `run.auxiliaryModels` is an optional hand-authored array of 1–16 distinct exact physical
 `provider/model` references (case-insensitive duplicate detection), without wildcards or roles. Every entry
-must be an exact member of explicit finite `run.models`; a positive explicit `run.maxCostUsd` is required.
+must be an exact member of explicit finite `run.models`; a positive explicit `run.maxCostUsd` is required, never `"none"` (#1456).
 It raises the trigger file to version 9 and queue job data to version 11. Receivers, scheduler templates,
 manual runs, local jobs, outbox children and reruns preserve it. Authored-field skew refuses a producer that
 dropped it. Model-callable console tools cannot set the grant. Root selection and fallback use their own
@@ -6505,7 +6521,7 @@ unchanged candidates; selected attempts expose their root plus auxiliary routes 
 pass admission; separate root selection billing/binding never overrides an auxiliary provider's own binding.
 No new container capability or persisted authentication shape is added.
 
-**Random pool (#922).** `run.modelSelection` is exactly `{ strategy: "random", candidates: ["provider/model", ...] }`, with 1 to 16 physical references and no case-insensitive duplicates, roles or unknown keys (an optional `weights` since #996, below). Explicit `provider`, `model`, `fallbackModels` and command-only jobs conflict. The field requires trigger version 6 and job-data version 7. Producers carry the policy and add a host-owned UUIDv4 `modelSelectionGeneration`; it is not a trigger field. Deduplicated jobs retain existing data. A scheduler retains its template generation until recreated, while each occurrence's queue/id/timestamp participates in identity. Retry/defer retains generation; a fresh enqueue, including same-id same-time reuse, gets a new generation. Every supported forge, cron, manual run, fresh rerun and outbox child preserves the authored pool and ceiling. Unsupported canary/internal fixed-model work refuses a pool. A pool's candidates may fall in both billing classes on a host (2026-11-21, #968). The loader cannot know a candidate's class, which depends on the host's auth connections that the receiver and the poller never read, so it accepts the pool as before and the worker judges it at pickup: a pool mixing subscription and API-key candidates on that host needs a positive `run.maxCostUsd` and is otherwise refused `auth-route-unbounded` before its draw (`DES-MODEL-FAILOVER`). The field's shape and its versions (trigger 6, job data 7) are unchanged.
+**Random pool (#922).** `run.modelSelection` is exactly `{ strategy: "random", candidates: ["provider/model", ...] }`, with 1 to 16 physical references and no case-insensitive duplicates, roles or unknown keys (an optional `weights` since #996, below). Explicit `provider`, `model`, `fallbackModels` and command-only jobs conflict. The field requires trigger version 6 and job-data version 7. Producers carry the policy and add a host-owned UUIDv4 `modelSelectionGeneration`; it is not a trigger field. Deduplicated jobs retain existing data. A scheduler retains its template generation until recreated, while each occurrence's queue/id/timestamp participates in identity. Retry/defer retains generation; a fresh enqueue, including same-id same-time reuse, gets a new generation. Every supported forge, cron, manual run, fresh rerun and outbox child preserves the authored pool and ceiling. Unsupported canary/internal fixed-model work refuses a pool. A pool's candidates may fall in both billing classes on a host (2026-11-21, #968). The loader cannot know a candidate's class, which depends on the host's auth connections that the receiver and the poller never read, so it accepts the pool as before and the worker judges it at pickup: a pool mixing subscription and API-key candidates on that host needs a positive `run.maxCostUsd`, or the explicit `"none"` (#1456), and is otherwise refused `auth-route-unbounded` before its draw (`DES-MODEL-FAILOVER`). The field's shape and its versions (trigger 6, job data 7) are unchanged.
 
 **Pool weights (AMENDED 2026-11-25, #996).** `run.modelSelection` may carry `weights`, an object from a candidate, spelled exactly as in `candidates`, to a whole number from 1 to 100 (`MAX_MODEL_WEIGHT`); a candidate it does not name weighs 1, so a pool's weights sum to at most 1,600. `candidates` stay strings. An empty object is refused ("must not be empty (leave it out for equal shares)"), as are a value that is not such an object, a key that names no candidate or differs from one only in case, and a weight outside the range, each by the key's position in `weights`, never its text (`modelSelectionProblem`). A `run` key that spells or nearly spells the weights beside the pool (`weights`, `modelWeights`, `candidateWeights`, `modelSelectionWeights`, `poolWeights`, each singular too, ...), and the same under `on`, is refused as a near miss naming `run.modelSelection.weights`. Every reader that rebuilds a pool copies it through `copyModelSelection`, so the loader's run, the console's trigger display, the trigger list, the receiver's job and the worker's job keep the weights; no producer adds or drops one. A pool with `weights` needs triggers file version 12 (`TRIGGER_RUN_VALUE_VERSIONS.modelSelection`, a value rule: an older loader refuses the field as unknown, so it now defers the file) and its job data version 13 (`JOB_DATA_VALUE_VERSIONS.modelSelection`: an older worker would refuse the pool as malformed, so it holds the job `newer-release` instead); a pool without them keeps version 6 and 7, so no existing file or job moves. The weights decide the draw only (`DES-MODEL-FAILOVER`): they are no part of the selection identity, the policy digest or the stored choice (`INT-MODEL-SELECTION-STATE`), so a weight-only edit refuses no queued job, which draws with the weights it carried when queued. Like any change to the pool, a weight edit changes a local job's id (`localJobId` hashes the pool) and a cron scheduler's template, which then takes a new `modelSelectionGeneration` (`reconcile`). Weights are set by hand in the file: the console's pool editor has no weight input, sends `modelSelection` whole with the weights of the candidates that stay, drops a removed candidate's weight and adds a candidate with none, and its version gate refuses the write while a live host reads less than 12 or 13. No model-callable tool can set them, as for the rest of the pool.
 
@@ -6766,7 +6782,10 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   `modelSelectionGeneration` at 7, `privateEndpoints` at 8, `secretFiles` at 9, `duplicateOf` and `windowEndsAt` at
   10, `auxiliaryModels` at 11, `maxSubscriptionUsd` at 12, `deferredStart` and `deferredStartWake` at 14, and
   `JOB_DATA_VALUE_VERSIONS`, the values of its
-  top-level fields, frozen, whose one rule answers 13 for a `modelSelection` that holds `weights`). It is a JOB-level field, never
+  top-level fields, frozen, whose rules answer 13 for a `modelSelection` that holds `weights` and, since 2026-12-15 (#1456), 26 for a
+  `maxTurns` or a `maxCostUsd` that is `"none"`). `agentStart` (#1456), `true` on a local or a hand-fired cron job an agent started
+  with no person's confirm, is in neither table: it only holds a number of turns where the trigger or the deployment lifted them, and a
+  worker that does not know it knows no lifted limit, a job with the word being stamped 26 for that. It is a JOB-level field, never
   inside `trigger`, so it never reaches `/job/event.json` or any other `/job` input (`INT-CONTAINER-JOB-INPUTS`), and
   every builder stamps it (`forgeJobOf`, `addLocalJob`, the cron template and the receiver's `fallbackJobOf`) only when
   the data needs more than 1, so a job with no field in that table is stored byte for byte as before. A builder handed input
@@ -7959,7 +7978,7 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   usage row the host keeps; 64 characters is that pattern's cap. Both must be printable ASCII BEFORE they are
   lowercased, because lowercasing is not closed over ASCII (the Kelvin sign lowercases to `k`). The value
   is carried in its ORIGINAL case, since pi matches model ids case-sensitively. `maxTurns` is a positive
-  safe integer. `null` is absent for all three (a cron entry's `"model": null` loaded before #502 and meant the
+  safe integer, or the word `"none"` since #1456 (version 21, above). `null` is absent for all three (a cron entry's `"model": null` loaded before #502 and meant the
   default, since the worker fills these with `??`), so it emits no key. A refusal names the trigger and the
   key and never echoes the value.
 
@@ -8058,7 +8077,8 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
 
 - **`run.maxCostUsd` (ALL trigger kinds, optional)**: the per-job dollar cap for this trigger's jobs
   (issue #501). A dollar amount (`INT-CONFIG-OVERLAY-CONTRACT`: a string or number, above 0, at most
-  1,000,000, at most 6 decimals), validated at load in both services by the shared pure `money.mjs` and
+  1,000,000, at most 6 decimals), or the word `"none"` since #1456 (version 21, above: this trigger's own cap lifted, the
+  deployment's still the job's where it is set, and above no env cap), validated at load in both services by the shared pure `money.mjs` and
   carried **as written**; `null` is absent, the model keys' rule. A refusal names the trigger and the key,
   never the value. Its near misses (`maxCost`, `max_cost_usd`, `maxCostUSD`, homoglyphs) are refused by the
   sweep above, and the exact key is no longer an unknown one.
@@ -8088,7 +8108,8 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   **Version skew is refused, as for `run.models`**: `maxCostUsd` is a row of `AUTHORED_NARROWING_FIELDS`, so a
   job whose matched trigger sets a cap but which ARRIVED without one (a receiver from before #501 tolerated the
   key as unknown and dropped it) is refused pre-spend as `trigger-skew`, naming the field, rather than run under
-  the deployment's wider cap. **Upgrade note**: the check is strict, so adding `run.maxCostUsd` to a trigger
+  the deployment's wider cap. A trigger at `"none"` (#1456) narrows nothing and is no such row: a job queued before a person
+  lifted the cap runs as it would have. **Upgrade note**: the check is strict, so adding `run.maxCostUsd` to a trigger
   refuses that trigger's already-queued jobs as `trigger-skew`; re-run them. `doctor` states this version floor
   once, as a fact (`ok`), when any trigger sets a cap, the twin of its `run.models` line (since issue #540): it
   cannot see the receiver's version, and the worker's own skew check is what refuses the job.
@@ -9015,7 +9036,7 @@ issue and started its run, then its outcome. `worker/src/new-task.mjs`, written 
   `open`; `member` as projects.json spells it; `automation` `{ index, digest, flow, labels, merge? }`, the trigger's place, the sha256 of
   its whole entry as the loader reads it, its flow, the labels that start it and who may merge besides a person (`taskMergeOf`: `job`
   for `run.mayMerge`, `gate` for a grant in merge mode, absent for nobody), which only the page reads; `options` the person's own, any of `flow`,
-  `provider` with `model`, `maxTurns` and `image`. `title` and `body` are there until the ask has ended and never after; a character
+  `provider` with `model`, `maxTurns` (a whole number, or `"none"` since #1456) and `image`. `title` and `body` are there until the ask has ended and never after; a character
   nobody sees (`unseen.mjs`, #1242) in one is refused at the press and never where it is read back. Every reader rebuilds it (`askOf`): one out of its shape, or of a newer `v`, is acted on by nobody.
 - **States**: `pending`; `taken` (a host claimed it and may be asking the forge); `made` (the issue is `ref`, its job not known to be in
   line); and the ends `started` (`jobId`, with `theirs` where someone else's label came first), `opened` (mode `open`), `unstarted`
@@ -9100,7 +9121,7 @@ ended. `worker/src/folder-tasks.mjs`, the one module both sides read and write i
   one is added; `tasks:folder:n`, a HASH of project to the last number it gave, which only grows, its increment in the script that keeps the task;
   `tasks:folder:same:<sha256>`, the task these words on this folder have, 30 minutes, while it is open. At most `FOLDER_TASKS_OPEN_MAX` (200) open, `FOLDER_TASKS_PROJECT_MAX` (50) in a project.
 - **A task**, version 1: `{ v, item, project, folder, by, at, title, body?, flow, options?, uncommitted?, work?, host?, run, change, closed, kept?, left?, copies?, said? }`. `folder` as projects.json spells it; `work` the digest of the uncommitted work the person was shown, without which none goes along; `options` `{ provider,
-  model, maxTurns, image }`, each absent for the deployment's own; `said` pi's words of the last run, at most 4096 bytes, this worker's secrets out of them. Every reader rebuilds it (`folderTaskOf`); one out of its
+  model, maxTurns, image }`, each absent for the deployment's own, `maxTurns` a whole number or `"none"`. Such a task is written `v` 2 (#1456), and its job is version 26: a reader of 1 takes the word for an option it cannot read and the whole `options` for none, so it would run without the model and the image the person chose and drop them at its next write. Every other task stays 1, and both are read; `said` pi's words of the last run, at most 4096 bytes, this worker's secrets out of them. Every reader rebuilds it (`folderTaskOf`); one out of its
   shape, or of a newer `v`, is acted on by nobody.
 - **`run`**: `{ n, state, at, by, on, note?, jobId?, queue?, queuedAt?, endedAt?, outcome?, reason?, why?, ran?, changed?, unkept? }`. `state` `asked`, `queued` or `ended`; `on` `folder` or `change`; `note` the person's words for it, 4096 bytes;
   `why` one of `FOLDER_TASK_WHY` (`no-host`, `run-roots`, `allowance`, `no-repo`, `no-skill`, `not-allowed`, `settings`, `gone`) for one that never started or whose job says nothing; `outcome` and `reason` the run record's.
@@ -11153,6 +11174,9 @@ item's work record lists it (`WORK_UNFOLLOWED_PURPOSES`). The votes, the count a
   alone, the console refuses to re-run it, and a lost lock's replay of it pages nobody; given every released shape in
   the fixtures, then every reader reads it whole.
 
+- **AMENDED 2026-12-15 (#1456).** `maxTurns` is `"none"` for a run that had no turn limit. `v` stays 1, though the field gains a type:
+  every reader since #747 takes it only as a whole number and reads anything else as not recorded, so an older console shows such
+  a run's turns alone and no reader adds the field up. Raising `v` would make each of them leave the whole record out of its totals.
 - **AMENDED 2026-10-28 (#747), additive fields.** `maxTurns` is an optional positive integer effective turn budget captured
   at pickup, after job/overlay/environment resolution, absent when unavailable (including refusal before effective
   settings were resolved). An older record without it shows its turn count alone. Later settings changes cannot
@@ -11686,6 +11710,11 @@ reader (`readOutboxFile`: a regular file, never a link, at most its bound) on th
   so a parent whose trigger named none chains a child that resolves the default at its own start, and a
   parent governed by the deployment's `PI_ALLOWED_MODELS` chains a child the same list governs.
   `chainedJobId` is unchanged: none of them is part of the child's identity.
+  **`maxTurns` is inherited where it is a number** (AMENDED 2026-12-15, #1456), off `job.data`, so a request's key is ignored. It
+  was not before, so a trigger of 5 turns chained a child of the deployment's, and with the deployment's lifted, one with no limit.
+  The word `"none"` is not inherited: a person said it of the trigger's run, and the child's task is an agent's. A child whose parent
+  has no number takes the deployment's, or 30 where that is lifted (`turnLimitOf`). Its `maxCostUsd` is the parent's as before, `"none"`
+  among them: the pool it draws from is the parent's, and the deployment's cap holds either way.
   **`packages` is inherited the same way** (AMENDED 2026-11-04, #800), off `job.data`, so a request's key is ignored: a `"packages": false` parent
   used to chain a child holding the whole staged set, beside `run.excludeExtensions`, which already passed down. A child's flow is its repository's,
   since the gate reads it at the parent's sha, so what the child loses is what a package would have brought it. It is a key every worker reads, so it
@@ -12737,7 +12766,7 @@ two Valkey keys that keep it to one per recovery number and bound its wait (issu
     "version":     <optional, int >= 1>,             // issue #761: describes the file, never a setting; NOT in KNOWN_KEYS; the writer's, first, only above 1
     "model":       "<optional, model id>",           // provider-native model id; the trigger's run.model shape (issue #673)
     "provider":    "<optional, provider id>",        // pi provider id; the trigger's run.provider shape (issue #673)
-    "maxTurns":    <optional, int >= 1>,             // runner turn budget
+    "maxTurns":    <optional, int >= 1 or "none">,   // runner turn budget; AMENDED 2026-12-15 (#1456): "none" is no turn limit and needs version 2 (SETTINGS_VALUE_VERSIONS.maxTurns), the one thing in this file that needs more than 1
     "secretProfiles": <optional { "<name>": "<absolute path to a resolver script>" }>,  // REQ-TRIGGER-SECRETS; deliberately NOT in KNOWN_KEYS, so no model-callable tool can set it
     "secretBundles": <optional { "<name>": { "path": "<absolute path>", "format": "dotenv"|"json" } }>,  // AMENDED 2026-10-19 (#704): bundle resolvers; operator-only like secretProfiles; unknown fields and a missing format refused; AMENDED 2026-10-20 (#704): written by `/dispatch secrets add|remove --bundle` and the console's secret-bundle-add|remove only
     "dailyCap":    <optional, int >= 1>,             // jobs admitted per day (mandatory window; env default 25)
@@ -12826,11 +12855,11 @@ two Valkey keys that keep it to one per recovery number and bound its wait (issu
   stops every job, so it must never fire on a key that merely resembles one. Dropped, a real misspelling
   would leave a cap unapplied while the file reads as set. The trigger loader keeps its own wider sweep.
   **`version`, and the keys this build does not know** (AMENDED 2026-11-02, #761, `DES-STORE-VERSION-WHEN-NEEDED`).
-  `version` is an optional integer, absent meaning 1; `SETTINGS_VERSION` (1) is the highest this build reads. It is
+  `version` is an optional integer, absent meaning 1; `SETTINGS_VERSION` (2 since #1456, for `maxTurns: "none"`) is the highest this build reads. It is
   judged FIRST, before any key, because a newer file may hold a value this build's rules refuse (a range a later
   release widened), and judged key by key it would read as broken when the truth is "upgrade". A version above
   `SETTINGS_VERSION` makes the read `{ invalid, newer: true }` ("settings file written by a newer pi-dispatch (version
-  N; this build understands 1)"): the worker then DEFERS every job (`newer-release`, `INT-DEFER-REASON-KEY`, logged
+  N; this build understands 2)"): the worker then DEFERS every job (`newer-release`, `INT-DEFER-REASON-KEY`, logged
   `newer_release_hold` with `what: "the settings file"`) instead of refusing it `settings-overlay-invalid`, a refusal
   that would use up a forge delivery over a file nobody got wrong, and every admin write is refused ("..., so nothing
   was written and no key in it was lost. Upgrade this panel or console to the release that wrote it"). The worker asks
@@ -13306,7 +13335,8 @@ two Valkey keys that keep it to one per recovery number and bound its wait (issu
   window is narrowed to `min(row, share)`, and a refusal whose binding cap was the split or the envelope total
   returns `allocation-cap`, the log adding `source: "allocation"`. A dollar row with no per-job cap to
   reserve (no `maxCostUsd` and no `run.maxCostUsd`) refuses the job as `config-refused`, the deployment
-  invariant's rule. That is a WARNING, never a refusal, where it can be seen ahead (a trigger may supply the cap):
+  invariant's rule, with a comment of its own that names both ways out (#1456: `DOLLAR_WINDOW_UNCAPPED_COMMENT`, and the log line
+  `dollar_window_uncapped`, whose `lifted` says whether the trigger wrote `"none"`); `run.maxCostUsd: "none"` is no cap here. That is a WARNING, never a refusal, where it can be seen ahead (a trigger may supply the cap):
   the worker logs `scoped_limits_dollar_rows_without_cap` (row indexes and kinds) at boot and at each reload, and
   `doctor` warns, with env and overlay merged; doctor also warns about a row window below `maxCostUsd`, which
   refuses every job that reaches it. A refusal by a window whose cap is below the job's cap says so (the comment
@@ -15502,7 +15532,7 @@ refuses on it.
 **`settingsVersion`, `pauseWindowsVersion`, `triggersVersion` and `jobDataVersion` are integers** (AMENDED 2026-11-02,
 #761, `DES-STORE-VERSION-WHEN-NEEDED`): the build's `SETTINGS_VERSION`, `PAUSE_WINDOWS_VERSION`, `TRIGGERS_FILE_VERSION`
 and `JOB_DATA_VERSION`, all 1 at #761; job data is 2 since #796, 3 since #800, 4 since #888, 5 since #908,
-6 since #911 and 21 since #1309 (the steps between in `worker/src/job-data-version.mjs`), while triggers are 2 since #800, 3 since #888, 4 since #908 and 5 since #911, on
+6 since #911, 21 since #1309 and 26 since #1456 (the steps between in `worker/src/job-data-version.mjs`), settings are 2 since #1456, while triggers are 2 since #800, 3 since #888, 4 since #908 and 5 since #911, on
 `limitsVersion`'s model, so a row without them is a worker from before #761.
 Beside the console's `trigger-environment-edit` (AMENDED 2026-11-04, #800), whose preview and Confirm read each live host's
 `triggersVersion` and `jobDataVersion` when the proposed file needs a version above 1, and REFUSE on a lower one, none, or a
@@ -18077,7 +18107,10 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
     settings.json (its `PI_SETTINGS_FILE`, resolved in its folder) through `writeOverlay`, the file it read re-checked
     before the rename; the worker reads it at the next job's start, so nothing restarts. A file the reader refuses is
     never written over (`settings-invalid`); a value `validateOverlay` refuses is `invalid-value`. The plan is
-    `{ key, before, after }` and its digest binds the file's text. The PR 1 text named `overlay-set` alone; the unset is
+    `{ key, before, after }`, and since 2026-12-15 (#1456) `applies: { before, after }` where an unset of `maxTurns` lifts the
+    limit: the worker's environment says `none`, which the file's two sides do not show. Only there, since a console from before it
+    takes a plan of exactly three fields and reads this one as no answer (504, "`<host>`'s worker did not answer in time. Nothing was
+    changed by this preview"): right for a lifted limit it could not name, and wrong for any ordinary change. Its digest binds the file's text. The PR 1 text named `overlay-set` alone; the unset is
     its pair, as `setting-unset` is `setting-set`'s.
   - **The transport for a `local` key**: `hostTransport`'s `local` flag (`localKeyOp`, from the registry) sends an
     `env-set` or `env-unset` of a `local` key to the console's own setup child on its own host under the grant,
@@ -18281,6 +18314,9 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
   and the console draws a write-only form for it. `providerSlotOf` adds each provider's API key slot pi reads (its
   canonical variable from the generated table, never an OAuth or bearer slot, never a provider that signs in on its host)
   as a `remote` worker secret, for a sealed value alone; `envKeyOrSlotOf` is the registry's entry, else that slot.
+- **AMENDED 2026-12-15 (#1456)**: `PI_MAX_TURNS` takes a whole number of 1 or more or the word `none` (`maxTurnsFrom`, the worker's
+  own parse), so its `input` is `text`. `none` is above every number for the widening rule: setting it is always said as one, and
+  going from it to a number never is.
 - **Traces to**: `DES-BROWSER-MANAGED-DEPLOYMENT`, `INT-HOST-REQUESTS`, `INT-CONSOLE-SETUP-HOST`, `INT-HOST-SEAL-KEY`,
   `REQ-OPERATOR-CONSOLE-ACTIONS`, `REQ-CONSOLE-SECURITY`, `REQ-DEPLOYMENT-BOOTSTRAP`.
 
@@ -21534,7 +21570,7 @@ Version 1 rejects one attempt's finite set of executable routes that mixes bound
 as `auth-mixed-billing`, including decision roles. A subscription primary cannot select an unbound API fallback.
 A random pool is classified per candidate (#968): a provider bound here, its connection broken or not, makes its
 candidates subscription ones, each draw bills its own candidate's class, and a pool mixing the two classes needs
-the trigger's positive `run.maxCostUsd`, which bounds its API-key draws and its draws on a row with
+the trigger's positive `run.maxCostUsd` (or its explicit `"none"`, #1456, which bounds nothing), which bounds its API-key draws and its draws on a row with
 `extraUsageCreditMicros` (since issue #1008 a draw on a row without it is notional and leaves the cap). A row's
 `extraUsageCreditMicros` below that job cap makes the draw pass
 over the row's candidates (`auth-credit-cap-required`), so a mixed pool then runs on its API-key candidates, which
@@ -22838,3 +22874,4 @@ is said before a run draws it.
 | 2026-12-14 (#1358, a task with no forge) | **`INT-FOLDER-TASKS` NEW** and **`INT-FOLDER-CHANGES` NEW**: the task, its steps, times and job, what a run changed on its host's disk, and the channel a console sees it over. **`INT-WORK-RECORD` AMENDED**: `local:<project>#<number>` beside the forges' references. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: that reference as a `target`, and four reasons, no version moved. **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: job data version 25 (the file itself is unchanged). **`INT-CONSOLE-AUDIT-LOG` AMENDED**: the kinds `folder-task-create`, `folder-task-again`, `folder-task-apply`, `folder-task-put-back` and `folder-task-drop`. **`INT-CONSOLE-STATE-API` AMENDED**: a lane's reference may be such a one, and nothing of the task is in it. |
 | 2026-12-14 (#1461, Needs you counts what a resident asks) | **`INT-WORK-RECORD` AMENDED**, "Lane facts and lanes": a resident's open question naming a forge item asks on it as a park does (`readOpenQuestions`' `residentItems`, `residentAsksOf`, `readWorkLanes`' `questions`), with a card's `questions` and a resident row's `questionId`, both kept in an agent's copy. **`INT-CONSOLE-STATE-API` AMENDED**, "The lanes": `you` counts it for every role; such a row's `ageMs` runs from when it opened. **`INT-QUESTION-STATE-CONTRACT` AMENDED**: the public shape carries `openedAt`, never the item. UNCHANGED, checked: the record and its writers, `INT-STEER-INBOX-CONTRACT`, `INT-ROADMAP-STATE`, `/api/state`'s `parked` rows (rebuilt field by field). **Code evidence**: admin/src/read-model.mjs, admin/src/work-view.mjs, worker/src/question-record.mjs -> publicQuestion. |
 | 2026-12-14 (#1461, a flow's question asked again) | **`INT-CONSOLE-STATE-API` AMENDED**, "The lanes": a `parked` row of a flow's question that a later run asked again under its key has `ageMs` since it opened, its `jobId` still the run that asked it last; the rows' fields are unchanged. **`INT-QUESTION-STATE-CONTRACT` AMENDED**, "Record": `publicQuestion` carries `openedAt` for a flow's question too, a time and never a word. **`INT-WORK-RECORD` AMENDED**, "Lane facts and lanes": a parked question is in `you` since it opened, and a card's `asks` are the oldest first by that time. **`INT-ROADMAP-STATE` AMENDED**, "What the console draws of them": a wait's `since` is when its question opened, else when its run parked. UNCHANGED, checked: the question record, its version and its writers; `INT-CONSOLE-CHAT-API` (`dispatch_parked` keeps Needs you's order and its fields, `parkedAt` still the run's, `waitedMs` now from when a question opened); `INT-RUN-HISTORY-FILE-CONTRACT` (the run record is not read for this). **Code evidence**: admin/src/read-model.mjs -> readParkedRuns; admin/src/work-view.mjs -> waitingSinceOf; worker/src/question-record.mjs -> publicQuestion. |
+| 2026-12-15 (#1456, no limit) | **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: NEW paragraph "Version 21", `run.maxTurns` and `run.maxCostUsd` at `"none"`, what the loader then asks for and refuses, and job data version 26; the auxiliary, pool, merge grant and follow-up passages say what each makes of the word. **`INT-CONFIG-OVERLAY-CONTRACT` AMENDED**: `maxTurns` takes it, under version 2, the settings file's first. **`INT-SCOPED-LIMITS-FILE-CONTRACT` AMENDED**: its refusal of an uncapped job under a dollar row has a comment and a log line of its own. **`INT-CONTAINER-RUNTIME-CONTRACT` AMENDED**: `PI_MAX_TURNS` is always a number, the largest whole one for no limit. **`INT-RUNNER-EXIT-CODE-PROTOCOL` AMENDED**: no `turnsWarned` for such a run. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: `maxTurns` may be the word, and why `v` stays 1. **`INT-HOST-REGISTRY-CONTRACT` AMENDED** in the versions it lists. **`INT-ENV-REGISTRY` AMENDED**: `PI_MAX_TURNS`' values, control and widening. **`INT-HOST-REQUESTS` AMENDED**: an overlay plan says what applies where an unset lifts the turn limit. **`INT-OUTBOX-CONTRACT` AMENDED**: a child takes its parent's turns where they are a number, never the word, and its cap as before. **`INT-NEW-TASK-ASKS` AMENDED** in `options`, at version 1, which an earlier reader already refuses with the word in it. **`INT-FOLDER-TASKS` AMENDED**: version 2 for a task with no turn limit, which an earlier reader would have read as one with no options. **`INT-AUTH-CONNECTIONS-FILE-CONTRACT` AMENDED** in one clause, the pool's cap. UNCHANGED, checked: `INT-RUN-PROGRESS-KEY`, `INT-JOB-ACTIVITY-FILE`, `INT-DOCTOR-RESULTS-KEY` (the three lines have no id, so its named list stands), `INT-CONSOLE-AUDIT-LOG` (no kind is added), `INT-PAUSE-WINDOWS-FILE-CONTRACT`, `INT-TASK-DRAFTS` (a draft keeps no turns and no cap of a trigger's). |

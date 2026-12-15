@@ -33,6 +33,7 @@ import { fromNewerRelease, NEWER_RECORD_SENTENCE, newerSkippedSentence } from ".
 import { BUNDLE_SKIPPED_TEXT, CUSTODY_TEXT, DECLARATION_TEXT, GATEWAY_TEXT, OPENSHELL_UNPUBLISHED_TEXT, venuesView, LIVE_SKIPPED_TEXT, STEER_SKIPPED_TEXT, liveAbsentCause, recordSkips, venueCustody, VENUE_MAY_NOT_STREAM, bundleCountsText, bundleReceivedText, recordBundle, renderSecretBundles, triggerBundleOf, cancelHeldJob, checkpointsText, createFleetReader, enqueueSteer, listRuns, planSteer, steerAuditTarget, progressStaleFor, recordRecovery, recoveryCountsText, FORGE_MCP_SERVER_NAME, TRANSCRIPT_PAGE_MAX, openshellCountsText, openshellHostsText, recordOpenshell, recordSecretsProfile, secretProfileFacts } from "./read-model.mjs";
 import { dollarWindowRows, renderDollarWindows } from "./dollar-windows.mjs";
 import { formatMicros, optionalUsdMicros } from "@edgehero/pi-dispatch/money";
+import { isNoLimit, turnLimitText } from "./no-limit-words.mjs";
 import { projectKeyOf } from "./costs.mjs";
 import { formatCpus, formatMemory } from "@edgehero/pi-dispatch/job-size";
 import { SUGGEST_WINDOW_DAYS, coresText, cpusText, notEnoughRunsText } from "@edgehero/pi-dispatch/size-suggest";
@@ -2733,7 +2734,8 @@ function triggerRow(raw: any, sel: boolean, inner: number, styler: any, sched: a
   const mdl = Array.isArray(t?.models) && t.models.length > 0 ? rowBadge("accent", false, "[models ", cellOf(t.models.join(", ")), "]") : null;
   const randomPool = t?.modelSelection?.strategy === "random" ? rowBadge("accent", false, "[random ", cellOf(t.modelSelection.candidates.join(", ")), "]") : null;
   const fallbacks = Array.isArray(t?.fallbackModels) && t.fallbackModels.length > 0 ? rowBadge("accent", false, "[fallbacks ", cellOf(t.fallbackModels.join(", ")), "]") : null;
-  const cap = t?.maxCostUsd ? rowBadge("accent", false, "[max $", cellOf(t.maxCostUsd), "]") : null;
+  // A cap lifted on purpose (issue #1456) raises the bill, amber's meaning on this row, and so does a lifted turn limit.
+  const cap = isNoLimit(t?.maxCostUsd) ? rowBadge("warning", true, "[no dollar limit]") : t?.maxCostUsd ? rowBadge("accent", false, "[max $", cellOf(t.maxCostUsd), "]") : null;
   // A portfolio trigger (issues #505 and #507): its jobs write the budget split. `accent`, NOT `warning`: amber marks
   // what raises the bill ([xN]), what a job can reach ([secrets]) or what leaves it ([resume]), and a plan can do none
   // of those. It moves money between projects only inside the operator's envelope, above every floor and by at most
@@ -3887,14 +3889,15 @@ function renderTriggerDetail(raw: any, inner: number, styler: any, sched: any = 
   // turn limit get a row only when set, because their absence is already said by the model row's default.
   out.push(kv("model", t.model ?? "deployment default", t.model ? "accent" : "dim"));
   if (typeof t.provider === "string" && t.provider !== "") out.push(kv("provider", t.provider, "accent"));
-  if (Number.isInteger(t.maxTurns)) out.push(kv("maxTurns", String(t.maxTurns), "accent"));
+  if (Number.isInteger(t.maxTurns) || isNoLimit(t.maxTurns)) out.push(kv("maxTurns", turnLimitText(t.maxTurns), isNoLimit(t.maxTurns) ? "warning" : "accent"));
   // Issues #501 and #502: which models the jobs may call, in full, and the per-job dollar cap, each set by hand in
   // the triggers file and by no tool. A row only when set, like provider and maxTurns above: absent, the jobs run
   // under the deployment's list and cap, and a trigger that sets neither keeps exactly the pane it had.
   if (Array.isArray(t.models) && t.models.length > 0) kvWrap("models", t.models.map((m: any) => cellOf(m)).join(", "), "accent");
   if (t.modelSelection?.strategy === "random") kvWrap("random pool", t.modelSelection.candidates.map((m: any) => cellOf(m)).join(", "), "accent");
   if (Array.isArray(t.fallbackModels) && t.fallbackModels.length > 0) kvWrap("fallbacks", t.fallbackModels.map((m: any) => cellOf(m)).join(", "), "accent");
-  if (t.maxCostUsd) out.push(kv("max cost", `$${cellOf(t.maxCostUsd)} per job`, "accent"));
+  if (isNoLimit(t.maxCostUsd)) out.push(kv("max cost", "no limit of its own", "warning"));
+  else if (t.maxCostUsd) out.push(kv("max cost", `$${cellOf(t.maxCostUsd)} per job`, "accent"));
   // The portfolio flag (issue #507), the row badge's fact in words: what the job may write back. A row only when set, so
   // every other pane is byte-identical; `accent` for the row badge's reason.
   if (t.portfolio === true) out.push(kv("portfolio", "its jobs write the budget split", "accent"));

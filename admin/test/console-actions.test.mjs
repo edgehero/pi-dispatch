@@ -831,6 +831,7 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["setting-set", { beforeText: json({ model: "" }), plan: { key: "model", value: "m2" } }, twice("Set model back by hand: its old value is not one this form can send."), null, "Confirm", "Changed model to m2"],
     ["setting-set", { beforeText: json({ maxTurns: { n: 1 } }), plan: { key: "maxTurns", value: 40 } }, twice("Set maxTurns back by hand: its old value is not one this form can send."), null, "Confirm", "Changed maxTurns to 40"],
     ["setting-unset", { beforeText: json({ maxTurns: 30 }), plan: { key: "maxTurns" } }, twice("Set maxTurns back to 30"), { action: "setting-set", body: { key: "maxTurns", value: "30" } }, "Confirm", "Unset maxTurns"],
+    ["setting-unset", { beforeText: json({ version: 2, maxTurns: "none" }), plan: { key: "maxTurns" } }, twice("Set maxTurns back to none"), { action: "setting-set", body: { key: "maxTurns", value: "none" } }, "Confirm", "Unset maxTurns"],
     ["setting-unset", { beforeText: json({ maxTurns: "" }), plan: { key: "maxTurns" } }, twice("Set maxTurns back by hand: its old value is not one this form can send."), null, "Confirm", "Unset maxTurns"],
     ["secret-profile-add", { beforeText: json({}), plan: { name: "dev" } }, twice("Remove profile dev"), { action: "secret-profile-remove", body: { name: "dev" } }, "Confirm", "Declared profile dev"],
     ["secret-profile-add", { beforeText: json({ secretProfiles: { dev: "/opt/old" } }), plan: { name: "dev" } }, twice("Declare dev again with the previous resolver; the console keeps no full path to replay it."), null, "Confirm", "Replaced the resolver of profile dev"],
@@ -1000,6 +1001,8 @@ test("reserveText never says $0 for a reserve it does not know", () => {
   assert.match(reserveText({ unknown: true }), /Reserve unknown/);
   assert.match(reserveText({ slots: 1, dollarsMicros: 1_500_000, capMicros: 1_500_000, zeroRated: false }), /\$1\.50/);
   assert.match(reserveText({ slots: 1, dollarsMicros: 0, zeroRated: true }), /zero-rated/);
+  // Issue #1456: a job with no cap runs where no dollar window applies, and is refused where one does.
+  assert.equal(reserveText({ slots: 1, dollarsMicros: null, capMicros: null, zeroRated: false }), "It holds 1 job slot. No per-job dollar cap is set, so nothing is held for it in dollars, and the worker refuses it before it starts where a dollar window applies to it.");
   const bulk = reserveText({ bulk: true, slots: 2, dollarsMicros: 0, unknown: 2 });
   assert.ok(!bulk.includes("$0"), bulk);
   assert.match(bulk, /unknown/);
@@ -1014,6 +1017,10 @@ const FILE_CASES = [
   ["trigger-delete", { index: 0 }, "triggersPath", (j) => j.triggers.length === 0],
   ["setting-set", { key: "maxTurns", value: "40" }, "settingsFile", (j) => j.maxTurns === 40],
   ["setting-unset", { key: "maxTurns" }, "settingsFile", (j) => !("maxTurns" in j)],
+  // Issue #1456: the word that lifts the turn limit is written as it is, under the version an older build waits at, and its
+  // Undo takes both back.
+  ["setting-set", { key: "maxTurns", value: "none" }, "settingsFile", (j) => j.maxTurns === "none" && j.version === 2],
+  ["trigger-add", { trigger: { kind: "cron", id: "nightly", pattern: "0 6 * * *", folder: "/srv/repo", flow: "fix", task: "Tidy", maxTurns: "none" } }, "triggersPath", (j) => j.triggers[1].run.maxTurns === "none" && j.version === 21],
   ["secret-profile-add", { name: "prod", path: "/opt/resolve-prod" }, "settingsFile", (j) => j.secretProfiles.prod === "/opt/resolve-prod"],
   ["secret-bundle-add", { name: "op-shop", path: "/opt/bundle-shop", format: "json" }, "settingsFile", (j) => j.secretBundles["op-shop"].path === "/opt/bundle-shop" && j.secretBundles["op-shop"].format === "json"],
   ["pause-window-add", { scope: "acme/web", from: "22:00", to: "23:00", days: ["sat"] }, "pauseWindowsPath", (j) => j.windows.length === 2 && j.windows[1].days[0] === "sat"],
@@ -2821,10 +2828,33 @@ test("console trigger edit writes all shared tool fields and its Undo restores n
   const undone = await c.both(inverse.action, inverse.body);
   assert.equal(undone.confirm.status, 200, undone.confirm.text);
   assert.deepEqual(JSON.parse(read(paths.triggersPath)).triggers[0], before);
-  const invalid = await c.act("trigger-edit", { index: 0, flow: "fix", maxTurns: 0 });
-  assert.equal(invalid.status, 400);
-  assert.match(invalid.json().error, /maxTurns/);
-  assert.deepEqual(JSON.parse(read(paths.triggersPath)).triggers[0], before, "invalid edit writes nothing");
+  // Issue #1456: 0 stays refused, and so does any word but the one for no turn limit.
+  for (const maxTurns of [0, "None", "lots", "0"]) {
+    const invalid = await c.act("trigger-edit", { index: 0, flow: "fix", maxTurns });
+    assert.equal(invalid.status, 400, String(maxTurns));
+    assert.match(invalid.json().error, /maxTurns/);
+    assert.deepEqual(JSON.parse(read(paths.triggersPath)).triggers[0], before, "invalid edit writes nothing");
+  }
+});
+
+test("no turn limit: the trigger edit's preview, its write under version 21, its audit row and an Undo to the number; Undo puts the word back too (#1456)", async () => {
+  const { paths } = deployment();
+  const before = { on: { type: "label", any: ["bug"] }, run: { kind: "github", flow: "fix", maxTurns: 30 } };
+  writeFileSync(paths.triggersPath, `${JSON.stringify({ triggers: [before] }, null, 2)}\n`);
+  const c = await start({ paths });
+  const lifted = await c.both("trigger-edit", { index: 0, flow: "fix", maxTurns: "none" });
+  assert.equal(lifted.confirm.status, 200, lifted.confirm.text);
+  assert.ok(lifted.preview.summary.some((line) => /maxTurns: 30 to none/.test(line)), JSON.stringify(lifted.preview.summary));
+  const file = JSON.parse(read(paths.triggersPath));
+  assert.deepEqual([file.version, file.triggers[0].run.maxTurns], [21, "none"], "an older worker holds the file's jobs, never runs them at its own number");
+  const row = lastWrite(c);
+  assert.deepEqual([row.kind, row.outcome, row.actor.name], ["trigger-edit", "ok", "alice"]);
+  const { inverse } = lifted.confirm.json().change;
+  assert.deepEqual(inverse, { action: "trigger-edit", body: { index: 0, flow: "fix", maxTurns: 30 } });
+  const undone = await c.both(inverse.action, inverse.body);
+  assert.equal(undone.confirm.status, 200, undone.confirm.text);
+  assert.deepEqual(JSON.parse(read(paths.triggersPath)), { triggers: [before] }, "the number, and no version left behind");
+  assert.deepEqual(undone.confirm.json().change.inverse, { action: "trigger-edit", body: { index: 0, flow: "fix", maxTurns: "none" } }, "and the way back holds the word");
 });
 
 test("Fire now uses paid single-use confirmation, protects the audit boundary and binds its trigger index (#750)", async () => {
@@ -7065,6 +7095,39 @@ test("an agent's limit Undo contains only changed caps, never the private scope 
   assert.equal((await c.act(inverse.action, inverse.body, agent)).status, 403, "a private-safe Undo still cannot raise the bound without a person");
 });
 
+test("a run an agent starts by itself says so to its enqueue, and one a person confirms does not: the start, Fire now and a re-run (#1456)", async () => {
+  const { paths } = deployment();
+  const origins = [];
+  const seen = (name) => async (_first, options = _first) => { origins.push([name, options.interventionOrigin]); return { ok: true, jobId: "local-1", queue: "pi-jobs" }; };
+  const fire = { index: 0, schedulerId: "daily", queue: "pi-jobs", fileDigest: "a".repeat(64), reserve: null, summary: [] };
+  const rerun = { kind: "local", jobId: "local-r", queue: "pi-jobs", job: { folder: "/srv/repos/example", flow: "fix", task: "t" }, reserve: null };
+  const c = await start({ paths, a: {
+    grantsEnv: { PI_DISPATCH_RUN_ROOTS: "/srv/repos", PI_DISPATCH_RUN_PER_HOUR: "3" },
+    rm: { ...RM, checkDispatchRun: async () => ({}), dispatchRunAlready: async () => null, planTriggerFire: async () => ({ plan: fire }), planRerun: async () => ({ plan: rerun }), enqueueDispatchRun: seen("run-enqueue"), enqueueTriggerFire: seen("trigger-fire"), enqueueRerun: seen("rerun") },
+  } });
+  const agent = await c.cookieFor(AGENT_TOKEN);
+  const bodies = [["run-enqueue", { folder: "/srv/repos/example", flow: "triage", task: "review" }], ["trigger-fire", { index: 0 }], ["rerun", { jobId: "local-r" }]];
+  for (const cookie of [agent, undefined]) for (const [name, body] of bodies) {
+    const p = await c.act(name, body, cookie);
+    assert.equal(p.status, 200, p.text);
+    assert.equal((await c.confirm(name, p.json().ticket, cookie)).status, 200, name);
+  }
+  assert.deepEqual(origins, [...bodies.map(([name]) => [name, "agent"]), ...bodies.map(([name]) => [name, "human"])]);
+  // A person's preview of a folder run's re-run says the turns and the cap the run keeps (an agent reads none of those lines).
+  for (const [maxTurns, words] of [[5, "5 turns at most"], ["none", "no turn limit"]]) {
+    rerun.runFields = { flow: "fix", maxTurns, maxCostUsd: "2.00" };
+    const { summary } = (await c.act("rerun", { jobId: "local-r" })).json();
+    assert.ok(summary.includes(`It runs with: flow fix; model the deployment's default; per-job cap $2.00; ${words}`), JSON.stringify(summary));
+  }
+  // One with none of its own says the deployment's as they are now: a chained child kept 30 turns where this one has no limit.
+  rerun.runFields = { flow: "fix", maxCostUsd: null };
+  for (const [settings, words] of [[{ maxTurns: 30, maxCostUsd: "2" }, "per-job cap the deployment's $2; the deployment's 30 turns at most"], [{ version: 2, maxTurns: "none", maxCostUsd: "2" }, "per-job cap the deployment's $2; no turn limit, as the deployment says"]]) {
+    writeFileSync(paths.settingsFile, JSON.stringify(settings));
+    const { summary } = (await c.act("rerun", { jobId: "local-r" })).json();
+    assert.ok(summary.includes(`It runs with: flow fix; model the deployment's default; ${words}`), JSON.stringify(summary));
+  }
+});
+
 test("the local start and person-owned answer actions use the same HTTP ticket funnel", async () => {
   const { paths } = deployment();
   let enqueues = 0, adopted = 0, dropped = 0;
@@ -11257,6 +11320,8 @@ test("issue #1358: the run's own options are in the preview, and a model with no
   const { c, body, asks } = await newTaskConsole(t, { a: { builtinModel: (p, m) => (p === "anthropic" && m === "claude-haiku-4-5" ? {} : null) } });
   const said = (await c.act("task-create", body({ model: "anthropic/claude-haiku-4-5", maxTurns: 12 }))).json();
   assert.match(said.summary.join("\n"), /model anthropic\/claude-haiku-4-5, for this task alone; 12 turns at most, for this task alone/);
+  const lifted = (await c.act("task-create", body({ maxTurns: "none" }))).json();
+  assert.match(lifted.summary.join("\n"), /; no turn limit, for this task alone/, "issue #1456: a lifted limit in words");
   assert.match(said.summary.join("\n"), /Its pull request lands in In review\. Merging stays yours\. It gets no follow-ups\./);
   assert.equal((await c.confirm("task-create", said.ticket)).status, 200);
   assert.deepEqual((await asks())[0].options, { provider: "anthropic", model: "claude-haiku-4-5", maxTurns: 12 });
@@ -11600,6 +11665,8 @@ test("issue #1358: what cannot start is refused before it is kept, by its place,
   await refused({ model: "haiku" }, /provider\/model/);
   await refused({ model: "anthropic/nobody-knows" }, /no price is known/);
   await refused({ maxTurns: 0 }, /turns/i);
+  await refused({ maxTurns: "lots" }, /turns/i);
+  assert.match((await c.act("folder-task-create", body({ maxTurns: "none" }))).json().summary.join("\n"), /; no turn limit, for this task alone/, "issue #1456");
   git(site.folder, "checkout", "-q", "--orphan", "empty");
   await refused({}, /has no commit yet/);
   assert.deepEqual(await tasks.rows(), []);

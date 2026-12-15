@@ -68,6 +68,7 @@ import { createHash } from "node:crypto";
 import { usd2 } from "../panel.mjs";
 import { partsHtml, partsText, waitWhy } from "./wait-words.mjs";
 import { formatMicros } from "@edgehero/pi-dispatch/money";
+import { isNoLimit, turnsText } from "../no-limit-words.mjs";
 import { hostQueueName } from "@edgehero/pi-dispatch/queue";
 import { deferredStartMaxOf, requestedAfter } from "@edgehero/pi-dispatch/deferred-start";
 import { parseTriggersDocument } from "@edgehero/pi-dispatch/triggers";
@@ -403,7 +404,7 @@ export function reserveText(r) {
   if (r.invalid) return `The deployment's dollar setting does not parse (${r.invalid}), so the worker refuses every job until it is fixed.`;
   if (r.zeroRated) return "It holds 1 job slot and $0.00: every model it may call is zero-rated.";
   if (r.unreserved) return `It holds 1 job slot and $0.00 in the dollar windows: every model it may call runs on a subscription with no paid extra usage, which bills nothing (as the hosts publish their connections now). Its ${Number.isSafeInteger(r.capMicros) ? `$${formatMicros(r.capMicros)} ` : ""}job cap still applies to any call that could be billed.`;
-  if (!Number.isSafeInteger(r.dollarsMicros)) return "It holds 1 job slot. No per-job dollar cap is set, so no dollar window can hold anything for it.";
+  if (!Number.isSafeInteger(r.dollarsMicros)) return "It holds 1 job slot. No per-job dollar cap is set, so nothing is held for it in dollars, and the worker refuses it before it starts where a dollar window applies to it.";
   return `It holds 1 job slot and $${formatMicros(r.dollarsMicros)} (the per-job cap) in each dollar window that applies, until it settles.`;
 }
 
@@ -834,6 +835,12 @@ function settingUnchanged(p) {
 /** The deployment's paths, with the pause-windows file the console's config names when the paths leave it out. */
 const pausePath = (ctx) => ctx.a.paths?.pauseWindowsPath ?? ctx.config.pauseWindowsPath;
 const shownDir = (ctx) => ({ deploymentDir: ctx.config?.dir ?? null });
+/** The deployment's own turns and dollar cap as they apply now, the settings file over its environment; undefined where not known here. */
+function deploymentLimits(ctx) {
+  const overlay = overlayOf(ctx) ?? {};
+  const of = (key) => overlay[key] ?? ctx.a.rm.settingUnder?.(key, ctx.a.env ?? {}, { ...shownDir(ctx), fs: ctx.fs });
+  return { maxTurns: of("maxTurns"), maxCostUsd: of("maxCostUsd") };
+}
 
 /**
  * Issue #1252: a preview's lines for the models a change names that this console's host binds to a ChatGPT sign-in whose
@@ -1410,16 +1417,31 @@ export function answerPreviewWords(p, { label = null, by, ask = null } = {}) {
  * the trigger as the file says NOW) as the preview's lines, so the operator sees what a re-run or an answer starts before
  * it spends. Names only: the secret profile by its name, never a secret or a reference. A model or cap the job leaves to
  * the deployment says so; the other fields appear only when set. Every value is escaped by the preview's template.
+ *
+ * `under`, a folder run's alone (issue #1456): the deployment's own `{ maxTurns, maxCostUsd }` as they apply now, each a value, the
+ * word or null for no limit, or undefined where this console cannot read it. Then the turns and the cap are always said, also
+ * that there is none: the run before may have kept a number this one does not (a chained child's, an agent's own start).
  */
-export function runFieldsLines(f, lead) {
+export function runFieldsLines(f, lead, under = null) {
   if (f === null || typeof f !== "object") return [];
+  const none = (value) => value === null || isNoLimit(value);
+  const own = (value) => value !== null && value !== undefined;
+  const cap = own(f.maxCostUsd) && !isNoLimit(f.maxCostUsd) ? `per-job cap $${fieldText(f.maxCostUsd)}`
+    : under === null ? `per-job cap ${isNoLimit(f.maxCostUsd) ? "no limit of its own, so the deployment's where it sets one" : "the deployment's"}`
+    : under.maxCostUsd === undefined ? "per-job cap the deployment's, which is not known here"
+    : none(under.maxCostUsd) ? "no per-job dollar cap" : `per-job cap the deployment's $${fieldText(under.maxCostUsd)}`;
+  const turns = own(f.maxTurns) ? [turnsText(f.maxTurns)]
+    : under === null ? []
+    : [under.maxTurns === undefined ? "the deployment's turns, which are not known here" : none(under.maxTurns) ? "no turn limit, as the deployment says" : `the deployment's ${turnsText(under.maxTurns)}`];
   const parts = [
     ...(f.flow !== null && f.flow !== undefined ? [`flow ${fieldText(f.flow)}`] : []),
     `model ${f.model !== null && f.model !== undefined ? fieldText(f.model) : "the deployment's default"}`,
     ...(f.models !== null && f.models !== undefined ? [`allowed models ${fieldText(f.models)}`] : []),
     ...(f.modelSelection?.strategy === "random" ? [`random pool ${fieldText(f.modelSelection.candidates)}`] : []),
     ...(Array.isArray(f.fallbackModels) && f.fallbackModels.length > 0 ? [`fallbacks ${fieldText(f.fallbackModels)}`] : []),
-    `per-job cap ${f.maxCostUsd !== null && f.maxCostUsd !== undefined ? `$${fieldText(f.maxCostUsd)}` : "the deployment's"}`,
+    // Issue #1456: "none" lifts the trigger's own cap alone, so the run still has the deployment's where one is set.
+    cap,
+    ...turns,
     // Issue #1008: only when set, so every other preview reads as it did.
     ...(f.maxSubscriptionUsd !== null && f.maxSubscriptionUsd !== undefined ? [`subscription allowance $${fieldText(f.maxSubscriptionUsd)} at list price`] : []),
     ...(f.secretsProfile !== null && f.secretsProfile !== undefined ? [`secret profile ${fieldText(f.secretsProfile)}`] : []),
@@ -2020,7 +2042,7 @@ const jobActions = [
         expect: { rerunAuthority: rerunAuthorityDigest(p) },
         payload: { plan: p },
         reserve: p.reserve ?? null,
-        summary: [`Re-run ${jobId}: a ${what}`, `On queue ${p.queue}${typeof p.job?.flow === "string" ? `, flow ${p.job.flow}` : ""}`, ...runFieldsLines(p.runFields, "It runs as its trigger says now"), ...(after.at !== null ? [`Held until ${new Date(after.at).toISOString()}: at that moment the worker reads ${p.kind === "cron" ? "the trigger" : "the item"} again and starts against it as it is then`] : []), ...(already ? [already] : [])],
+        summary: [`Re-run ${jobId}: a ${what}`, `On queue ${p.queue}${typeof p.job?.flow === "string" ? `, flow ${p.job.flow}` : ""}`, ...(p.kind === "local" ? runFieldsLines(p.runFields, "It runs with", deploymentLimits(ctx)) : runFieldsLines(p.runFields, "It runs as its trigger says now")), ...(after.at !== null ? [`Held until ${new Date(after.at).toISOString()}: at that moment the worker reads ${p.kind === "cron" ? "the trigger" : "the item"} again and starts against it as it is then`] : []), ...(already ? [already] : [])],
       };
     },
     async apply(entry, ctx) {
@@ -3432,6 +3454,9 @@ function withRules(a) {
     const feed = ctx.a.lifecycleFeed ? { lifecycleFeed: ctx.a.lifecycleFeed } : {};
     for (const key of ["cancelHeldJob", "cancelQueuedJob", "retryFailedJob", "retryFailedJobs"]) if (typeof rm[key] === "function") rm[key] = (args) => ctx.a.rm[key]({ ...args, interventionOrigin, ...(key.startsWith("cancel") ? feed : {}) });
     if (typeof rm.enqueueRerun === "function") rm.enqueueRerun = (plan, opts) => ctx.a.rm.enqueueRerun(plan, { ...opts, interventionOrigin });
+    // Issue #1456: a run an agent starts with no person's confirm keeps a number of turns, so the job says who started it.
+    if (typeof rm.enqueueTriggerFire === "function") rm.enqueueTriggerFire = (plan, opts) => ctx.a.rm.enqueueTriggerFire(plan, { ...opts, interventionOrigin });
+    if (typeof rm.enqueueDispatchRun === "function") rm.enqueueDispatchRun = (args) => ctx.a.rm.enqueueDispatchRun({ ...args, interventionOrigin });
     const fleet = ctx.a.fleet && { ...ctx.a.fleet, ...(typeof ctx.a.fleet.cancelActive === "function" ? { cancelActive: (args) => ctx.a.fleet.cancelActive({ ...args, interventionOrigin }) } : {}) };
     return wrapped.apply(entry, { ...ctx, interventionOrigin, a: { ...ctx.a, rm, ...(fleet ? { fleet } : {}) } });
   } });

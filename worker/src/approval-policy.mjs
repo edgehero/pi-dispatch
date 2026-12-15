@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import * as nodeFs from "node:fs";
 import { parseUsdMicros } from "./money.mjs";
+import { isNoLimit } from "./no-limit.mjs";
 import { entryTypeMatches } from "./trigger-identity.mjs";
 
 export const APPROVAL_ACTION_RE = /^[a-z][a-z0-9-]*(?::[a-z][a-z0-9-]*)?$/;
@@ -17,6 +18,8 @@ export function validateApprovalConfig(run) {
 	if (run.awaitInput === false) throw new TypeError("run.gates cannot disable run.awaitInput");
 	if (run.gateTimeout !== undefined && (!Number.isSafeInteger(run.gateTimeout) || run.gateTimeout < 1 || run.gateTimeout > 365)) throw new TypeError("run.gateTimeout must be an integer number of days from 1 to 365");
 	if (run.gates.includes("budget-raise")) {
+		// Issue #1456: a raise asks a person for more than the cap, and with no cap there is nothing to ask for more of.
+		if (isNoLimit(run.maxCostUsd)) throw new TypeError('the budget-raise gate needs a run.maxCostUsd to raise, and "none" is no cap: name a dollar cap, or remove the gate');
 		if (run.maxCostUsd === undefined || run.gateBudgetRaiseUsd === undefined || parseUsdMicros(run.gateBudgetRaiseUsd, "run.gateBudgetRaiseUsd") <= parseUsdMicros(run.maxCostUsd, "run.maxCostUsd")) throw new TypeError("budget-raise needs run.gateBudgetRaiseUsd greater than run.maxCostUsd (the absolute cap for one resumed job)");
 	} else if (run.gateBudgetRaiseUsd !== undefined) throw new TypeError("run.gateBudgetRaiseUsd needs the budget-raise gate");
 	return { gates: [...run.gates], ...(run.gateTimeout !== undefined ? { gateTimeout: run.gateTimeout } : {}), ...(run.gateBudgetRaiseUsd !== undefined ? { gateBudgetRaiseUsd: run.gateBudgetRaiseUsd } : {}) };

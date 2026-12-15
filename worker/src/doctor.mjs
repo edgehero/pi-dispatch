@@ -63,7 +63,7 @@ import { basename, dirname, isAbsolute, join, posix, resolve, win32 } from "node
 import { fileURLToPath } from "node:url";
 import { spawn as nodeSpawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { DEFAULT_MODEL, DEFAULT_PROVIDER, DEFAULT_VALKEY_URL, FORGE_WEBHOOK_NAMES, accountTempRoot, configError, forgeWebhookFaults, forgeWebhookNamed, githubIngestFrom, checkpointStoreCollision, checkpointsDirPath, allowedModelsFrom, modelFrom, providerFrom, defaultLogsDir, defaultSandboxDir, defaultSettingsFile, defaultWorkerName, globalExtensionsEnabled, jobsDirOwnerFix, jobsDirPath, sandboxDirOwnerFix, legacyTempStateDir, logsDirPath, modelEndpointsFilePath, normalizeAppPrivateKey, privateEndpointsFilePath, delimitedList, envelopeFilePath, pauseWindowsFilePath, projectsFilePath, safeHomeDir, scopedLimitsFilePath, settingsFilePath, underOsTempDir, workerName as workerNameFrom } from "./config.mjs";
+import { DEFAULT_MODEL, DEFAULT_PROVIDER, DEFAULT_VALKEY_URL, FORGE_WEBHOOK_NAMES, accountTempRoot, configError, forgeWebhookFaults, forgeWebhookNamed, githubIngestFrom, checkpointStoreCollision, checkpointsDirPath, allowedModelsFrom, boundedInt, maxTurnsFrom, modelFrom, nonNegativeInt, optionalBoundedInt, providerFrom, defaultLogsDir, defaultSandboxDir, defaultSettingsFile, defaultWorkerName, globalExtensionsEnabled, jobsDirOwnerFix, jobsDirPath, sandboxDirOwnerFix, legacyTempStateDir, logsDirPath, modelEndpointsFilePath, normalizeAppPrivateKey, privateEndpointsFilePath, delimitedList, envelopeFilePath, pauseWindowsFilePath, projectsFilePath, safeHomeDir, scopedLimitsFilePath, settingsFilePath, underOsTempDir, workerName as workerNameFrom } from "./config.mjs";
 import { SYSTEMD_HAZARD_SHAPES, decodeEnvFile, envFileHazard, envFileValueLines, envValueShown, quotedRegions, readEnvAssignments, renderEnvValue, envFileWrapperInternal, wrapperInternalSentence } from "./env-file.mjs";
 import { canonicalScope, danglingProjectRows, dollarRowsBelowJobCap, dollarRowsWithoutCap, isModelScope, isProjectScope, loadScopedLimits, parseScopedLimits, scopedLimitsVersionFor } from "./scoped-limits.mjs";
 import { EMPTY_PROJECTS_FINGERPRINT, escapeControls, loadProjects, projectOf, projectsFingerprint, RESERVED_PROJECT_IDS } from "./projects.mjs";
@@ -82,6 +82,9 @@ import { GRANT_HELPER_TARGET, PRIVATE_DIR_TARGET, PRIVATE_ENDPOINTS_FILE_NAME, P
 import { KEYLESS_API_KEY, KEYLESS_HOW, MODEL_ENDPOINTS_FILE_NAME, MODEL_ENDPOINTS_INCLUDE_NAME, MODEL_ENDPOINT_ID_RE, OVERLAY_LINK_FIX, OVERLAY_NOT_A_FILE_FIX, RENAMED_PROVIDERS, baseUrlTarget, endpointsAt, keylessVerdict, loadModelEndpoints, providerRenameHint, readOverlayModels, renderEndpointsInclude, unreportedUsageModels } from "./model-endpoints.mjs";
 import { declaredEndpointsIn, declaredPrivateEndpointsIn, endpointsDeclaredIn, endpointsFileSetting, reloadCommand, rulesFileIncludes, rulesPredateEndpointsLine } from "./egress-cli.mjs";
 import { privateEndpointChecks, privateRunsOf, sharedServerChecks } from "./private-endpoints-doctor.mjs";
+import { limitedRunsOf, noLimitChecks } from "./no-limit-doctor.mjs";
+import { JOB_IDLE_MINUTES_DEFAULT, JOB_IDLE_MINUTES_MAX, JOB_MINUTES_MAX, JOB_STALL_MINUTES_DEFAULT } from "./job-limit-rules.mjs";
+import { DEFAULT_MAX_TURNS, isNoLimit } from "./no-limit.mjs";
 import { namedLockChecks, readNamedLocks } from "./named-locks-doctor.mjs";
 import { forgejoMergeNetworkChecks, mergeGrantChecks, mergeGrantNetworkChecks, mergeGrantsOf } from "./merge-doctor.mjs";
 import { loadPauseWindows, parsePauseWindows, parseScopeString, pauseWindowsVersionFor } from "./pause-windows.mjs";
@@ -881,7 +884,7 @@ export const GITHUB_SERVICE_KEYS = Object.freeze(["GITHUB_AUTH_SOURCE", "GITHUB_
  *  `.env`. TEMP is TMPDIR's twin in the worker's temp root; PI_CODING_AGENT_DIR is where the worker reads auth.json.
  *  Issue #761: PI_CONSOLE_AUDIT_RETENTION_DAYS is here and not in `CONSOLE_ENV_KEYS` although it is named for the
  *  console: the worker reads it (it runs the audit reaper), and a console key set alone makes doctor judge a console. */
-export const WORKER_SERVICE_KEYS = Object.freeze(["PI_JOB_IMAGE", "PI_JOB_MEMORY", "PI_JOB_CPUS", "PI_CONCURRENCY", ...Object.values(HOST_BUDGET_KEYS), "PI_TRIGGERS_FILE", "PI_LOGS_DIR", "PI_LOG_RETENTION_DAYS", "PI_CONSOLE_AUDIT_RETENTION_DAYS", "PI_RUN_MIRROR_MAX_RUNS", "PI_SETTINGS_FILE", "PI_SESSIONS_DIR", "PI_CHECKPOINTS_DIR", "PI_SESSIONS_TTL_DAYS", "PI_SESSION_MAX_AGE_DAYS", "PI_SESSION_MAX_CONTEXT_PCT", "PI_SESSION_MAX_RESUME_CHAIN", "PI_GLOBAL_PI_DIR", "PI_GLOBAL_ALLOW_EXTENSIONS", "PI_FORWARD_ENV", "PI_AUTH_FROM_PI", "PI_AUTH_CONNECTIONS_FILE", "PI_AUTH_STORE_DIR", "PI_QUOTA_RESERVE_PERCENT", "PI_CODING_AGENT_DIR", "PI_BACKEND_FLOOR", "PI_OPENSHELL_ENGINE", "PI_OPENSHELL_GATEWAY", "PI_SECRET_PROFILES", "PI_SECRET_BUNDLES", "PI_SECRET_RESOLVER_ROOTS", "PI_SECRET_RESOLVE_TIMEOUT_MS", "PI_WAIT_PROFILES", "PI_WAIT_AFTER_MAX_MS", "PI_DEFERRED_START_MAX_MS", "PI_LOCK_WAIT_MAX_MS", "PI_SANDBOX_RETENTION_HOURS", "PI_DOCTOR_INTERVAL_HOURS", "PI_ALLOWED_MODELS", "PI_DISPATCH_RUN_ROOTS", "GITHUB_PAT_VAR", "FORGEJO_MERGE_TOKEN", "MERGE_APP_ID", "MERGE_APP_INSTALLATION_ID", "MERGE_APP_PRIVATE_KEY_PATH", "MERGE_APP_PRIVATE_KEY", "TEMP", ...Object.values(DOLLAR_ENV_NAMES)]);
+export const WORKER_SERVICE_KEYS = Object.freeze(["PI_JOB_IMAGE", "PI_JOB_MEMORY", "PI_JOB_CPUS", "PI_CONCURRENCY", "PI_MAX_TURNS", "PI_MAX_TOKENS", "PI_JOB_IDLE_MINUTES", "PI_JOB_STALL_MINUTES", "PI_JOB_MAX_MINUTES", ...Object.values(HOST_BUDGET_KEYS), "PI_TRIGGERS_FILE", "PI_LOGS_DIR", "PI_LOG_RETENTION_DAYS", "PI_CONSOLE_AUDIT_RETENTION_DAYS", "PI_RUN_MIRROR_MAX_RUNS", "PI_SETTINGS_FILE", "PI_SESSIONS_DIR", "PI_CHECKPOINTS_DIR", "PI_SESSIONS_TTL_DAYS", "PI_SESSION_MAX_AGE_DAYS", "PI_SESSION_MAX_CONTEXT_PCT", "PI_SESSION_MAX_RESUME_CHAIN", "PI_GLOBAL_PI_DIR", "PI_GLOBAL_ALLOW_EXTENSIONS", "PI_FORWARD_ENV", "PI_AUTH_FROM_PI", "PI_AUTH_CONNECTIONS_FILE", "PI_AUTH_STORE_DIR", "PI_QUOTA_RESERVE_PERCENT", "PI_CODING_AGENT_DIR", "PI_BACKEND_FLOOR", "PI_OPENSHELL_ENGINE", "PI_OPENSHELL_GATEWAY", "PI_SECRET_PROFILES", "PI_SECRET_BUNDLES", "PI_SECRET_RESOLVER_ROOTS", "PI_SECRET_RESOLVE_TIMEOUT_MS", "PI_WAIT_PROFILES", "PI_WAIT_AFTER_MAX_MS", "PI_DEFERRED_START_MAX_MS", "PI_LOCK_WAIT_MAX_MS", "PI_SANDBOX_RETENTION_HOURS", "PI_DOCTOR_INTERVAL_HOURS", "PI_ALLOWED_MODELS", "PI_DISPATCH_RUN_ROOTS", "GITHUB_PAT_VAR", "FORGEJO_MERGE_TOKEN", "MERGE_APP_ID", "MERGE_APP_INSTALLATION_ID", "MERGE_APP_PRIVATE_KEY_PATH", "MERGE_APP_PRIVATE_KEY", "TEMP", ...Object.values(DOLLAR_ENV_NAMES)]);
 /** Issue #471: the receiver's keys doctor judges its boot by (the receiver's unit reads the same `.env`). */
 export const RECEIVER_SERVICE_KEYS = Object.freeze(["WEBHOOK_SECRET", "GITHUB_INGEST", "POLL_REPOS", "RECEIVER_PORT", "RECEIVER_IDENTITY_RETRY_SECONDS", "GITLAB_TOKEN", "GITLAB_URL", "GITLAB_WEBHOOK_MODE", "GITLAB_WEBHOOK_SECRET", "FORGEJO_URL", "FORGEJO_TOKEN", "FORGEJO_PERMISSION_TOKEN", "FORGEJO_WEBHOOK_SECRET", "AZURE_ORG_URL", "AZURE_TOKEN", "AZURE_WEBHOOK_MODE", "AZURE_WEBHOOK_SECRET", "AZURE_WEBHOOK_HEADER"]);
 /**
@@ -2201,7 +2204,7 @@ export async function collectChecks(shellVars, seams) {
 	// runTable, blockTable }, jobData: { table } }`, each part the store module's own when absent. This seam is how a test
 	// drives a need above 1 through the real collection, for a store whose table has no row of its own and at a version no row holds yet.
 	const versionTables = seams.versionTables ?? {};
-	const { watchSources: triggerWatchSources, watchRules: triggerWatchRules, dispatchers: triggerDispatchers, modelRoles: triggerModelRoles, secretBundles: triggerBundles, requiring, waiting, labelled, listing, waitProfiles, waitAfters, optingOut, resuming, recovering, replicating, instructing, commands, localEvents, secreting, keyHolders, onceArmed, onceSpent, quotaReserves, secretProfiles, localSecretFolders, secretNames, envSecretNames, fileSecretRuns, folders, images, imageRoutes, namedBackends, skillsDirs, forges, repositories, flows, excludedNames, costCaps, modelRuns, privateRuns, lockedTriggers, mergeGrants, residents: triggerResidents, triggersVersionNeed, jobDataVersionNeed, parseError, parseNewer: triggersFileIsNewer, path: triggersFilePath } = readTriggerFacts(env, fileExists, cwd, declaredWorkerName, versionTables);
+	const { watchSources: triggerWatchSources, watchRules: triggerWatchRules, dispatchers: triggerDispatchers, modelRoles: triggerModelRoles, secretBundles: triggerBundles, requiring, waiting, labelled, listing, waitProfiles, waitAfters, optingOut, resuming, recovering, replicating, instructing, commands, localEvents, secreting, keyHolders, onceArmed, onceSpent, quotaReserves, secretProfiles, localSecretFolders, secretNames, envSecretNames, fileSecretRuns, folders, images, imageRoutes, namedBackends, skillsDirs, forges, repositories, flows, excludedNames, costCaps, limitedRuns, modelRuns, privateRuns, lockedTriggers, mergeGrants, residents: triggerResidents, triggersVersionNeed, jobDataVersionNeed, parseError, parseNewer: triggersFileIsNewer, path: triggersFilePath } = readTriggerFacts(env, fileExists, cwd, declaredWorkerName, versionTables);
 	const modelRoleProjects = readProjectFacts(bootEnv, fileExists).projects;
 	const scopedLimitFacts = readScopedLimitFacts(bootEnv, fileExists);
 	const pauseWindowFacts = readPauseWindowFacts(bootEnv, fileExists, versionTables.pauseWindows);
@@ -5241,6 +5244,17 @@ export async function collectChecks(shellVars, seams) {
 		if (projectFacts.parseError === null) checks.push(...projectIdChecks(projectFacts.projects));
 	}
 
+	// Issue #1456: a turn limit the worker refuses to boot on, by its own parse, and which automations of this host run with a
+	// limit lifted. The second says nothing where the `.env` sets one of these keys on a line doctor could not read, or could
+	// not be read at all (lines above say so): "no cap of the deployment's" is then not known to be true.
+	try {
+		maxTurnsFrom(env);
+	} catch {
+		checks.push({ ok: false, label: `PI_MAX_TURNS is ${quotedShown(env.PI_MAX_TURNS)}, which is neither a positive integer nor none: the worker refuses to boot on it (exit 2)${fromFileNote(fileSays("PI_MAX_TURNS"))}`, fix: `set it to a whole number of 1 or more, or to none for no turn limit, or delete the line for the default (${DEFAULT_MAX_TURNS})` });
+	}
+	const limitsUnread = envFile.unreadable === true || service.unread.some((u) => LIMIT_KEYS.includes(u.key) && !u.shellSet && !u.skip);
+	if (!limitsUnread) checks.push(...noLimitChecks({ runs: limitedRuns, deployment: deploymentLimitsOf(env, settingsFilePath(env, home), fileExists) }));
+
 	section("envelope");
 	// Issue #504 part B: the envelope's advisories, on the file the service names, when it loads (a file that does not is
 	// the BOOT_FILES line's). Warnings only: the worker boots on both.
@@ -6792,8 +6806,8 @@ export function scopedDollarRowChecks(limits, maxCostUsd, path) {
 		checks.push({
 			ok: false,
 			warn: true,
-			label: `scoped limit(s) ${missing.map(label).join(", ")} in ${path} set a dollar window, but the deployment has no per-job cost cap (maxCostUsd) -- every job such a row applies to is refused as config-refused unless its trigger sets run.maxCostUsd`,
-			fix: "set PI_MAX_COST_USD in .env (or maxCostUsd in the overlay), or give each trigger that reaches the row a run.maxCostUsd",
+			label: `scoped limit(s) ${missing.map(label).join(", ")} in ${path} set a dollar window, but the deployment has no per-job cost cap (maxCostUsd) -- every job such a row applies to is refused as config-refused unless its trigger sets run.maxCostUsd to an amount`,
+			fix: "set PI_MAX_COST_USD in .env (or maxCostUsd in the overlay), or give each trigger that reaches the row a run.maxCostUsd (an amount: \"none\" holds nothing a window could reserve)",
 		});
 	}
 	let below = [];
@@ -6834,7 +6848,8 @@ export function dollarChecks(env, costCaps, workerReadsTriggers) {
 	}
 	if (values.maxCostUsd !== undefined) {
 		const deployment = parseUsdMicros(values.maxCostUsd, "PI_MAX_COST_USD");
-		for (const cap of costCaps.filter((c) => parseUsdMicros(c.maxCostUsd, "run.maxCostUsd") > deployment)) {
+		// Issue #1456: "none" lifts the trigger's own cap and is above nothing; its jobs run under this one.
+		for (const cap of costCaps.filter((c) => !isNoLimit(c.maxCostUsd) && parseUsdMicros(c.maxCostUsd, "run.maxCostUsd") > deployment)) {
 			checks.push({
 				ok: false,
 				...(workerReadsTriggers ? {} : { warn: true }),
@@ -7051,6 +7066,7 @@ export { resolveConfiguredModelRuns as resolveDoctorModelRuns } from "./model-ob
  * A random candidate's subject (`random: true`) also carries its `trigger` (the trigger's label, shared by every
  * candidate of one pool) and `triggerCap`, the trigger's OWN cap in micro-dollars or null (issue #968): a pool mixing
  * billing classes needs that one positive, and the deployment's cap, which `cap` folds in, does not stand in for it.
+ * `uncapped` (issue #1456) says the trigger wrote `"none"` there, which does stand in.
  * Every other trigger's subject carries `triggerCap` too (issue #1008), for `notionalCapChecks`. A random candidate's
  * subject also carries `allowance`, the trigger's `run.maxSubscriptionUsd` in micro-dollars or null, for the mixed-pool
  * line, which names it.
@@ -7075,7 +7091,7 @@ export function modelSubjects({ runs = [], deployment, envList = null, modelRole
 			// singleton: unrelated allowed providers need no forwarded credential and cannot widen its cost bound.
 			// Issue #996: a weighted pool's candidate carries its `weight`, for the shares line (`weightedPoolChecks`).
 			const weighted = run.modelSelection.weights !== undefined;
-			for (const ref of listOf(run.modelSelection.candidates)) subjects.push({ label: `${run.label} (random candidate ${ref.provider}/${ref.id})`, main: ref, list: [ref], cap: capOf(run.maxCostUsd), secretNames: run.secretNames ?? [], secretFileNames: run.secretFileNames ?? [], auxiliaryModels: run.auxiliaryModels ?? [], decisionJob: run.decisionJob === true, decisionModel: run.decisionModel ?? null, named: true, random: true, trigger: run.label, triggerCap: triggerCapOf(run.maxCostUsd), allowance: allowanceOf(run.maxSubscriptionUsd), ...(weighted ? { weight: modelSelectionWeight(run.modelSelection, `${ref.provider}/${ref.id}`) } : {}) });
+			for (const ref of listOf(run.modelSelection.candidates)) subjects.push({ label: `${run.label} (random candidate ${ref.provider}/${ref.id})`, main: ref, list: [ref], cap: capOf(run.maxCostUsd), secretNames: run.secretNames ?? [], secretFileNames: run.secretFileNames ?? [], auxiliaryModels: run.auxiliaryModels ?? [], decisionJob: run.decisionJob === true, decisionModel: run.decisionModel ?? null, named: true, random: true, trigger: run.label, triggerCap: triggerCapOf(run.maxCostUsd), ...(isNoLimit(run.maxCostUsd) ? { uncapped: true } : {}), allowance: allowanceOf(run.maxSubscriptionUsd), ...(weighted ? { weight: modelSelectionWeight(run.modelSelection, `${ref.provider}/${ref.id}`) } : {}) });
 			continue;
 		}
 		const main = { provider: run.provider ?? deployment.provider, id: run.model ?? deployment.model };
@@ -7454,6 +7470,27 @@ export function deploymentSettingsOf(env, settingsFile, fileExists) {
 	return Object.fromEntries(Object.keys(fromEnv).map((key) => [key, resolved[key] ?? null]));
 }
 
+/** The `.env` keys `deploymentLimitsOf` reads. */
+const LIMIT_KEYS = Object.freeze(["PI_MAX_TURNS", "PI_MAX_TOKENS", "PI_MAX_COST_USD", "PI_JOB_IDLE_MINUTES", "PI_JOB_STALL_MINUTES", "PI_JOB_MAX_MINUTES"]);
+
+/**
+ * The deployment's own limits on one job, as the worker resolves them (issue #1456): overlay over env, with
+ * `deploymentSettingsOf`'s answers for the dollars. A value the worker refuses to boot on reads as its default here, since
+ * that refusal has a line of its own.
+ */
+export function deploymentLimitsOf(env, settingsFile, fileExists) {
+	const of = (read, fallback) => { try { return read(); } catch { return fallback; } };
+	const overlay = of(() => (fileExists(settingsFile) ? readOverlay(settingsFile).overlay : undefined), undefined) ?? {};
+	return {
+		maxTurns: overlay.maxTurns ?? of(() => maxTurnsFrom(env), DEFAULT_MAX_TURNS),
+		maxTokens: overlay.maxTokens ?? of(() => optionalBoundedInt(env, "PI_MAX_TOKENS", 1), null),
+		maxCostUsd: deploymentSettingsOf(env, settingsFile, fileExists).maxCostUsd,
+		idleMinutes: of(() => boundedInt(env, "PI_JOB_IDLE_MINUTES", JOB_IDLE_MINUTES_DEFAULT, 1, "", JOB_IDLE_MINUTES_MAX), JOB_IDLE_MINUTES_DEFAULT),
+		stallMinutes: of(() => nonNegativeInt(env, "PI_JOB_STALL_MINUTES", JOB_STALL_MINUTES_DEFAULT, JOB_MINUTES_MAX), JOB_STALL_MINUTES_DEFAULT),
+		maxMinutes: of(() => optionalBoundedInt(env, "PI_JOB_MAX_MINUTES", 1, JOB_MINUTES_MAX), null),
+	};
+}
+
 /** Subscription diagnostics use only local credential metadata, independently of forge validity or Valkey. */
 export async function doctorSubscriptionCredentials(env, { cwd = process.cwd(), home = safeHomeDir(), now = Date.now, configure } = {}) {
 	if (!env.PI_AUTH_CONNECTIONS_FILE) return { check: async () => ({ ok: true, managed: false }) };
@@ -7668,7 +7705,8 @@ export function subscriptionCredentialCheck(provider, row) {
  * of one class says nothing. A pool holding both:
  *   - fails without a positive `run.maxCostUsd` of the trigger's own: the worker refuses every job of it as
  *     auth-route-unbounded before its draw (model-selection.mjs `triggerCapped`), and the deployment's cap alone does
- *     not count;
+ *     not count. `"none"` there stands in for one (issue #1456): the pool runs, and the fact line says what is left to
+ *     bound an API-key draw, the deployment's cap or no dollar amount at all;
  *   - with one, gets a fact line: each draw bills its own candidate's class, and the cap bounds the API-key draws and a
  *     draw on a connection with paid extra usage (the runner's cost guard prices every such call from the table it
  *     pinned before any extension loaded, and a model priced at zero there is bounded by nothing); a draw on a
@@ -7685,7 +7723,7 @@ export function mixedBillingPoolChecks(subjects, { verdictOf = () => undefined }
 	const pools = new Map();
 	for (const subject of subjects) {
 		if (subject.random !== true || typeof subject.trigger !== "string") continue;
-		const pool = pools.get(subject.trigger) ?? { cap: subject.cap, triggerCap: subject.triggerCap, allowance: subject.allowance ?? null, subscription: [], api: [], connections: new Map() };
+		const pool = pools.get(subject.trigger) ?? { cap: subject.cap, triggerCap: subject.triggerCap, uncapped: subject.uncapped === true, allowance: subject.allowance ?? null, subscription: [], api: [], connections: new Map() };
 		const verdict = verdictOf(subject.main.provider);
 		const ref = `${subject.main.provider}/${subject.main.id}`;
 		if (verdict?.managed === true) {
@@ -7698,26 +7736,30 @@ export function mixedBillingPoolChecks(subjects, { verdictOf = () => undefined }
 	for (const [trigger, pool] of pools) {
 		if (pool.subscription.length === 0 || pool.api.length === 0) continue;
 		const classes = `subscription: ${pool.subscription.join(", ")}; API key: ${pool.api.join(", ")}`;
-		if (!(Number.isSafeInteger(pool.triggerCap) && pool.triggerCap > 0)) {
+		if (!pool.uncapped && !(Number.isSafeInteger(pool.triggerCap) && pool.triggerCap > 0)) {
 			checks.push({
 				ok: false,
 				label: `${trigger}: its random pool mixes billing classes on this host (${classes}) and the trigger sets no positive run.maxCostUsd`,
-				fix: "set a positive run.maxCostUsd, or keep the pool in one billing class -- until then the worker refuses every job of this trigger as auth-route-unbounded before its draw, with nothing spent (a deployment cap alone does not count)",
+				fix: "set a positive run.maxCostUsd, or \"none\" to let this pool spend with no cap of its own, or keep the pool in one billing class -- until then the worker refuses every job of this trigger as auth-route-unbounded before its draw, with nothing spent (a deployment cap alone does not count)",
 			});
 			continue;
 		}
 		const cap = Number.isSafeInteger(pool.cap) ? `$${formatMicros(pool.cap)}` : "per-job";
+		// Issue #1456: a pool whose trigger lifted its own cap. The deployment's still bounds it where there is one.
+		const bounds = pool.uncapped && !Number.isSafeInteger(pool.cap)
+			? "no dollar cap bounds its API-key draws, or a draw on a connection with paid extra usage, since the trigger's run.maxCostUsd is \"none\" and the deployment sets none"
+			: `the ${pool.uncapped ? "deployment's" : "job's"} ${cap} cap bounds the API-key draws and a draw on a connection with paid extra usage${pool.uncapped ? ", as the trigger's own run.maxCostUsd is \"none\"" : ""} (the runner prices those calls from pi's model catalog and the overlay models.json, and a model priced at zero there is not bounded by it)`;
 		// Issue #1008: what bounds a notional draw, the trigger's allowance first where it sets one.
 		const notionalBound = Number.isSafeInteger(pool.allowance) ? `the trigger's $${formatMicros(pool.allowance)} run.maxSubscriptionUsd (its calls' settled list price, checked between calls), its quota and the job's turn and time limits bound it` : "only its quota and the job's turn and time limits bound it, as the trigger sets no run.maxSubscriptionUsd";
-		checks.push({ ok: true, label: `${trigger}: its random pool mixes billing classes on this host (${classes}); each draw bills its own candidate's class, and the job's ${cap} cap bounds the API-key draws and a draw on a connection with paid extra usage (the runner prices those calls from pi's model catalog and the overlay models.json, and a model priced at zero there is not bounded by it); a draw on a subscription without paid extra usage is notional: its calls leave the cap and the dollar windows, and ${notionalBound} (a job image from before issue #1008 still counts them under the cap)` });
+		checks.push({ ok: true, label: `${trigger}: its random pool mixes billing classes on this host (${classes}); each draw bills its own candidate's class, and ${bounds}; a draw on a subscription without paid extra usage is notional: its calls leave the cap and the dollar windows, and ${notionalBound} (a job image from before issue #1008 still counts them under the cap)` });
 		for (const [connectionProvider, verdict] of pool.connections) {
 			const credit = verdict.extraUsageCreditMicros;
 			if (!Number.isSafeInteger(credit) || credit <= 0 || (Number.isSafeInteger(pool.cap) && pool.cap <= credit)) continue;
 			checks.push({
 				ok: false,
 				warn: true,
-				label: `${trigger}: the subscription connection for ${printable(connectionProvider)} allows paid extra usage up to $${formatMicros(credit)} a job, below this pool's ${cap} cap, so on this host every draw passes over its ${printable(connectionProvider)} candidates as auth-credit-cap-required and the pool runs only on its API-key models`,
-				fix: `lower the trigger's run.maxCostUsd to at most ${formatMicros(credit)}, or raise the connection's extraUsageCreditMicros in the auth connections file`,
+				label: `${trigger}: the subscription connection for ${printable(connectionProvider)} allows paid extra usage up to $${formatMicros(credit)} a job, ${Number.isSafeInteger(pool.cap) ? `below this pool's ${cap} cap` : "and this pool has no cap to hold it to that"}, so on this host every draw passes over its ${printable(connectionProvider)} candidates as auth-credit-cap-required and the pool runs only on its API-key models`,
+				fix: `${Number.isSafeInteger(pool.cap) && !pool.uncapped ? "lower the trigger's run.maxCostUsd to" : "set the trigger's run.maxCostUsd to"} at most ${formatMicros(credit)}, or raise the connection's extraUsageCreditMicros in the auth connections file`,
 			});
 		}
 	}
@@ -7937,7 +7979,7 @@ function triggerLabel(t, index) {
 }
 
 function readTriggerFacts(env, fileExists, cwd, declaredWorkerName, versionTables = {}) {
-	const none = { privateRuns: [], lockedTriggers: [], mergeGrants: [], watchSources: {}, watchRules: 0, dispatchers: {}, modelRoles: {}, secretBundles: {}, requiring: 0, waiting: 0, labelled: 0, listing: 0, waitProfiles: [], waitAfters: [], optingOut: 0, resuming: 0, recovering: 0, replicating: 0, instructing: 0, commands: 0, localEvents: [], secreting: 0, keyHolders: [], onceArmed: 0, onceSpent: 0, quotaReserves: 0, secretProfiles: [], localSecretFolders: [], secretNames: [], envSecretNames: [], fileSecretRuns: [], folders: [], images: [], imageRoutes: [], namedBackends: [], skillsDirs: [], forges: [], repositories: [], flows: [], excludedNames: [], costCaps: [], modelRuns: [], residents: {}, triggersVersionNeed: 1, jobDataVersionNeed: 1, parseError: null, parseNewer: false, path: null };
+	const none = { privateRuns: [], lockedTriggers: [], mergeGrants: [], watchSources: {}, watchRules: 0, dispatchers: {}, modelRoles: {}, secretBundles: {}, requiring: 0, waiting: 0, labelled: 0, listing: 0, waitProfiles: [], waitAfters: [], optingOut: 0, resuming: 0, recovering: 0, replicating: 0, instructing: 0, commands: 0, localEvents: [], secreting: 0, keyHolders: [], onceArmed: 0, onceSpent: 0, quotaReserves: 0, secretProfiles: [], localSecretFolders: [], secretNames: [], envSecretNames: [], fileSecretRuns: [], folders: [], images: [], imageRoutes: [], namedBackends: [], skillsDirs: [], forges: [], repositories: [], flows: [], excludedNames: [], costCaps: [], limitedRuns: [], modelRuns: [], residents: {}, triggersVersionNeed: 1, jobDataVersionNeed: 1, parseError: null, parseNewer: false, path: null };
 	try {
 		// Unset falls back to ./triggers.json in cwd, MIRRORING the receiver's own default
 		// (receiver/src/config.mjs) -- the two must read the same file, or doctor preflights a deployment
@@ -7977,6 +8019,8 @@ function readTriggerFacts(env, fileExists, cwd, declaredWorkerName, versionTable
 		// The name collectChecks resolved (issue #464), never this shell's alone.
 		const fleet = Boolean(declaredWorkerName);
 		const cronScheduledHere = (t) => env.PI_TRIGGERS_FILE !== undefined && cronPlacement(t.run, { existsSync: fileExists, fleet, workerName: declaredWorkerName }) !== "elsewhere";
+		/** Whether this host's worker runs a trigger's jobs: a cron's placement, a local command's `run.worker`, every forge rule. */
+		const servedHere = (t) => (t.run.kind === "local" && t.run.worker !== undefined ? t.run.worker === declaredWorkerName : t.on.type !== "cron" || cronScheduledHere(t));
 		return {
 			// Issue #761: the version this file needs (the higher of what it declares and what its keys need), and the version
 			// the jobs its triggers queue need (`triggerJobDataVersion`): for the fleet line that names a peer that cannot read
@@ -8070,7 +8114,7 @@ function readTriggerFacts(env, fileExists, cwd, declaredWorkerName, versionTable
 			// Issue #433 review round 1: every trigger that NAMES a venue, with the label the lines below name it by, so
 			// doctor can say which of them this deployment does not bless (the worker refuses each of their jobs).
 			namedBackends: triggers
-				.map((t, index) => ({ label: triggerLabel(t, index), backend: t.run.backend, served: t.run.kind === "local" && t.run.worker !== undefined ? t.run.worker === declaredWorkerName : t.on.type !== "cron" || cronScheduledHere(t) }))
+				.map((t, index) => ({ label: triggerLabel(t, index), backend: t.run.backend, served: servedHere(t) }))
 				.filter((r) => typeof r.backend === "string"),
 			// REQ-PER-TRIGGER-SKILLS. The distinct host directories the file names, deduped like `images`,
 			// because the checks below cost a filesystem walk each and two triggers sharing a directory are one
@@ -8100,6 +8144,8 @@ function readTriggerFacts(env, fileExists, cwd, declaredWorkerName, versionTable
 			excludedNames: triggers.flatMap((t, index) => (Array.isArray(t.run.excludeExtensions) ? [{ label: triggerLabel(t, index), names: t.run.excludeExtensions, packages: t.run.packages !== false }] : [])),
 			// Issue #501: every trigger that sets run.maxCostUsd, with the label the cap check names it by. The value
 			// already parsed (the loader validated it), so the check below only compares.
+			// Issue #1456: each trigger's limits where this host runs it, for the lines on what runs with one lifted.
+			limitedRuns: limitedRunsOf(triggers, { servedHere, labelOf: triggerLabel }),
 			costCaps: triggers.map((t, index) => ({ label: triggerLabel(t, index), maxCostUsd: t.run.maxCostUsd })).filter((r) => r.maxCostUsd !== undefined && r.maxCostUsd !== null),
 			// Issues #501 and #502 (PR 9 of that round): every trigger's model choice, list, cap and bound secret NAMES, for the
 			// unknown-model, cap-fit and listed-provider credential lines. Every kind, cron included, whatever host serves it:
@@ -8109,7 +8155,7 @@ function readTriggerFacts(env, fileExists, cwd, declaredWorkerName, versionTable
 			mergeGrants: mergeGrantsOf(triggers, triggerLabel),
 			// Issue #1394: every lock each trigger names, with the label a line names the trigger by.
 			lockedTriggers: triggers.flatMap((t, index) => (Array.isArray(t.run.locks) ? t.run.locks.map((name) => ({ name, label: triggerLabel(t, index) })) : [])),
-			privateRuns: privateRunsOf(triggers, { servedHere: (t) => (t.run.kind === "local" && t.run.worker !== undefined ? t.run.worker === declaredWorkerName : t.on.type !== "cron" || cronScheduledHere(t)) }),
+			privateRuns: privateRunsOf(triggers, { servedHere }),
 			modelRuns: triggers.map((t, index) => ({
 				label: triggerLabel(t, index),
 				kind: t.run.kind,

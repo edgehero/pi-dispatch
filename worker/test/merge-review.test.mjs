@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+import { effectiveJobOf } from "../src/effective-job.mjs";
 import { defaultHostGit } from "../src/host-clone.mjs";
 import { gateSubjectOf } from "../src/merge-gate.mjs";
 import { isMergeReview, makeMergeReview, mergeReviewJobId, reviewPrompt, reviewReferenceOf } from "../src/merge-review.mjs";
@@ -76,6 +77,17 @@ test("a reference resolves into a local review job: the grant's flow and cap, th
 	assert.equal(isMergeReview({ kind: "local", folder: "/p" }), false);
 	// A deferral may persist the resolved job: it resolves again the same way.
 	assert.deepEqual((await h.runtime.resolve(data)).data, data);
+});
+
+test("a review keeps its limits where its trigger lifted its own: no turns on the job, and the grant's own dollar cap (issue #1456)", async () => {
+	const h = harness({ version: 21, entries: [{ ...CRON, run: { ...CRON.run, maxTurns: "none", maxCostUsd: "none" } }] });
+	const { data } = await h.runtime.resolve({ kind: "merge-review", mergeReview: reference("a".repeat(40), "b".repeat(40)) });
+	assert.deepEqual([data.maxTurns, data.maxCostUsd], [undefined, "0.30"]);
+	const turns = (maxTurns) => effectiveJobOf(data, { provider: "p", model: "m", maxTurns, maxCostUsd: null }).maxTurns;
+	assert.deepEqual([turns("none"), turns(50)], [30, 50], "the deployment's number, or 30 where that is lifted too");
+	// A number on the trigger is still the review's own.
+	const numbered = await harness({ entries: [{ ...CRON, run: { ...CRON.run, maxTurns: 12 } }] }).runtime.resolve({ kind: "merge-review", mergeReview: reference("a".repeat(40), "b".repeat(40)) });
+	assert.equal(effectiveJobOf(numbered.data, { provider: "p", model: "m", maxTurns: "none", maxCostUsd: null }).maxTurns, 12);
 });
 
 test("the review takes the trigger's image, venue, routing and limits, and never its secrets, MCP, endpoints or skills", async () => {

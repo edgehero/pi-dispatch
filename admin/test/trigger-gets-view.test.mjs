@@ -173,6 +173,9 @@ test("the pickers offer the catalog of the providers in use, bounded, and a pers
   // What a viewer reads, which is the same facts as words.
   const read = (trigger, defaults = {}) => triggerGetsOf({ trigger: { ...COMMENT, ...trigger }, liveHosts: [], defaults }).model.read;
   assert.equal(read({}, { provider: "anthropic", model: "a", maxCostUsd: "2" }), "the deployment’s model, anthropic / a · any model allowed · no fallback · the deployment’s $2 cap");
+  // Issue #1456: a lifted cap in words, and the deployment's where one still applies.
+  assert.ok(read({ maxCostUsd: "none" }, { provider: "anthropic", model: "a", maxCostUsd: "2" }).endsWith(" · no fallback · no limit of its own, so the deployment’s $2 cap"));
+  assert.ok(read({ maxCostUsd: "none" }, { provider: "anthropic", model: "a" }).endsWith(" · no fallback · no dollar limit"));
   assert.equal(read({ provider: "kimi", model: "k", models: ["kimi/k"], fallbackModels: ["kimi/l"], maxCostUsd: "1.5" }), "kimi / k · allowed: kimi/k · fallbacks: kimi/l · $1.5 cap");
   assert.equal(read({}, { models: ["a/b"] }), "the deployment’s model · the deployment’s allowed list · no fallback · no cap of its own");
   // What the deployment's cap and list mean, or that it has none.

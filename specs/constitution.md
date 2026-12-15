@@ -1425,9 +1425,29 @@ passing, on the record — issue #80.)
   **dollars**. A dollar reservation is the job's per-job cost cap, held against every dollar window that
   applies and replaced after the run by the metered cost, or by at least the reservation when the cost is not
   fully known. The per-job cost cap is enforced inside the container before each provider call, against a bound
-  of each call's worst cost, so what a job can spend is bounded before it runs; the residuals where a charge can
+  of each call's worst cost, so what a job under a cap can spend is bounded before it runs; the residuals where a charge can
   pass that bound are named in `DES-DOLLAR-RESERVE-AND-SETTLE`. This constraint governs the **ordering**, which is
   the same for both ledgers.
+  **What an operator may lift, by one explicit word (AMENDED 2026-12-15, #1456).** A person may write `"none"` for a
+  trigger's own dollar cap (`run.maxCostUsd`), for its turns (`run.maxTurns`) and for the deployment's turns
+  (`PI_MAX_TURNS`, the settings file's `maxTurns`). Nothing else reads as no limit: an absent cap is what it always was, and
+  0, an empty string and a value that does not parse keep failing closed. The word lifts a bound and never the ordering. The
+  deployment's dollar cap is not the trigger's to lift: where it is set the job runs under it and reserves it, and every dollar
+  window holds. Where it is not, the job has no dollar bound before it runs and reserves nothing, as an uncapped job always did,
+  and a dollar window or a budget split that applies to it refuses it before any spend. What still ends a run with neither: the
+  idle limit, always on; the stall and time limits and `PI_MAX_TOKENS` where they are set; a subscription allowance where the
+  trigger has one; a plan's own window; and Stop. What still decides whether the next one starts: the day's job count and a
+  plan's reserve. **The worst case, plainly**: on an API key, with neither bound and no stall, time or token limit, a run that
+  stays busy ends only by Stop. It is metered, and nothing else bounds what it spends.
+  **Any automation may have no turn limit, with no condition** (the owner's decision of 2026-12-15): a schedule, a forge event, a
+  watch rule or a roadmap's drive may start it so. A drive runs only in a project a person set to drive, and its real starts may be
+  switched on by an agent once its shadow record is at the bar (`CONST-TRIGGER-AUTHOR-GATE`, the roadmap drive exception); what it
+  starts takes the trigger's or the deployment's word as a schedule's run does. The closed list of what always keeps a number, whatever its
+  trigger or the deployment says: a resident's segment, a merge grant's review, a follow-up, a chained child, and a run an agent
+  starts by itself, since with the word no person would stand between that start and its bill. The number is its own where it has
+  one, else the deployment's, or 30 where that is lifted. A review, a follow-up and a watch rule keep a
+  dollar cap of their own too. A chained child keeps its parent's turns where they are a number, and its parent's dollar cap as
+  it always did, so a child of a trigger with no cap runs with none but the deployment's.
   **For a resident the run is a segment (AMENDED 2026-11-29, #1136, LANDED 2026-11-30)**: one container lifetime,
   ending at 00:00:00 UTC at the latest (`REQ-RESIDENT-SERVICES`). Its dollar hold is reserved before that container
   starts and is that container's cost cap, enforced before each call as a job's is. With a verified exit line it is
@@ -1568,8 +1588,14 @@ passing, on the record — issue #80.)
   tightened it to at least fail *orphaned* jobs whose scheduler was deleted — but for a **live** schedule
   it holds, and our double-spend protection dies with it.
   **So for scheduled jobs the runner's turn budget (`REQ-RUNNER-TURN-BUDGET`) is the real backstop, not
-  the queue.** It bounds one run's cost; nothing in BullMQ bounds how many times a wedged scheduled run
-  is retried. The worker must additionally count stalls per scheduler (a scheduler job's `id` begins
+  the queue, unless a person lifted it (AMENDED 2026-12-15, #1456).** It bounds one run's cost; nothing in BullMQ bounds how many
+  times a wedged scheduled run is retried. A schedule may say `run.maxTurns: "none"` with no condition, and `run.maxCostUsd:
+  "none"` beside it. Plainly: a scheduled run that stalls can then be paid for again, whole, and neither turns nor dollars bound
+  what either run costs. What is left to end each of them is the idle limit, the stall and time limits and `PI_MAX_TOKENS` where
+  set, a subscription allowance or a plan's window, the deployment's dollar cap where there is one, and Stop; the stall guard
+  below still counts the stalls and removes the scheduler past its threshold. Doctor names such a schedule and says this
+  (`REQ-RUNNER-TURN-BUDGET`). Refusing it for schedules alone was rejected: the operator who writes the word accepts that
+  second run, and a limit on one trigger type that the file accepts on every other reads as a fault. The worker must additionally count stalls per scheduler (a scheduler job's `id` begins
   `repeat:`) and `removeJobScheduler` — or alert — past a threshold. **BullMQ will never do this for
   us.** A cron silently re-running a wedging job is exactly the runaway `CONST-BUDGET-BEFORE-TOKENS`
   exists to prevent, except unattended and overnight.
@@ -2188,3 +2214,4 @@ passing, on the record — issue #80.)
 | 2026-12-13 (#1242, the council's settings) | No article changed. **`CONST-TRIGGER-AUTHOR-GATE` UNCHANGED, checked**: a council over a roadmap's request is a stage of the roadmap's run, which its own trigger admitted, and settles nothing; who a council is and what it may decide is a person's to widen, at the console. **`CONST-ISSUE-TEXT-IS-DATA` UNCHANGED, checked**: the update's reason and the item are fenced data to the members, as a question's are. **`CONST-BUDGET-BEFORE-TOKENS` UNCHANGED, checked**: each of at most ten councils of one update holds its cap on the project's day first. |
 | 2026-12-13 (#1358, pi's draft of a task) | **`CONST-TRIGGER-AUTHOR-GATE` AMENDED**: a draft of a new task is a paid job a signed-in operator's confirm buys and is no start; who may never ask for one, and what it does not admit. **UNCHANGED, checked**: `CONST-BUDGET-BEFORE-TOKENS` (its whole cap is reserved before the container, after the one compare and set that lets it be bought), `CONST-RETRY-INFRA-ONLY` (one attempt; its refusals return), `CONST-ISSUE-TEXT-IS-DATA` (the person's words and the repository's files are data in the prompt, no issue's text is in it, and the draft is data to the person's form), `CONST-TOKEN-SCOPED-PER-JOB` (the fetch's token reads one repository and stays on the host; the container has none), `CONST-MERGE-NEVER-AUTOMATIC`, `CONST-PI-VERSION-PINNED` (the runner's read-only loader takes pi's own `noContextFiles`). |
 | 2026-12-14 (#1358, a task with no forge) | **`CONST-TRIGGER-AUTHOR-GATE` AMENDED**: a task on a folder is an operator start under `dispatch_run`'s gates, and its change reaches the folder by a person's second confirm alone. **`CONST-ISOLATION-CONTAINER-PER-JOB` UNCHANGED, checked**: its container mounts a copy the worker made, as a forge job's clone, and never the folder. **`CONST-MERGE-NEVER-AUTOMATIC` UNCHANGED, checked.** |
+| 2026-12-15 (#1456, no limit) | **`CONST-BUDGET-BEFORE-TOKENS` AMENDED**: what a person may lift with the word `"none"` (a trigger's own dollar cap, its turns, the deployment's turns), what never reads as it, what still ends a run with neither, the worst case, and what keeps a number: work no person asked for, and no automation as such (the owner's decision of 2026-12-15). The statement said what a job can spend is bounded before it runs; it says so of a job under a cap now, which is what it always did for a deployment with no cap. The ordering is unchanged. **`CONST-RETRY-INFRA-ONLY` AMENDED**: the turn budget is a scheduled job's backstop unless a person lifted it, and a stalled scheduled run can then be paid for again with no bound on either run's turns. **UNCHANGED, checked**: `CONST-PI-VERSION-PINNED` (no pi code is read differently), `CONST-MERGE-NEVER-AUTOMATIC` (a review keeps its cap and its turns), `CONST-TRIGGER-AUTHOR-GATE` (who may start a run does not move), `CONST-ISOLATION-CONTAINER-PER-JOB` and `CONST-TOKEN-SCOPED-PER-JOB`. |

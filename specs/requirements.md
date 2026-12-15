@@ -77,6 +77,37 @@ and nothing about the box itself (`INT-CONTAINER-RUNTIME-CONTRACT`).
 
 - **Statement**: The runner shall count agent turns and call `session.abort()` on exceeding a configured
   maximum. The maximum is a config knob with a conservative default.
+- **No limit (AMENDED 2026-12-15, #1456)**: a person may lift it with the word `"none"`: `run.maxTurns` on any trigger type,
+  schedules and watch rules included and with no condition, `PI_MAX_TURNS=none`, the settings file's `maxTurns`, a local run's
+  `--max-turns none` and one task's own options. 0, an empty string and any other word keep failing closed at each of them. One
+  helper says what reads as it (`isNoLimit`, `worker/src/no-limit.mjs`).
+  - **The run goes on until it is done**, or until something else ends it: the idle limit, the stall and time limits where set,
+    `PI_MAX_TOKENS`, a cost cap, a subscription allowance or a plan's window, or Stop. The counter still counts, and `turns` is
+    recorded as before.
+  - **To the container the worker hands the largest whole number** (`NO_TURN_LIMIT_IN_CONTAINER`, 9007199254740991), never the
+    word: a runner from before this exits 2 on the word, after its container started. So no image capability is needed. A runner
+    of this release knows the number and watches no turn limit for the 70% warning; an older one watches it, warns nobody and
+    writes `turnsWarned: 0`. The job, the config and the run record keep the word.
+  - **What always keeps a number**, a closed list (`turnLimitOf`): a resident's segment, a merge grant's review, a follow-up, a
+    chained child, and a run an agent starts by itself (`dispatch_run`, a Fire now or a re-run with no person's confirm; the job says
+    `agentStart`). None takes the word, from its trigger or the deployment: the number is its own where it has one, else the
+    deployment's, or 30 where that is lifted. A child's own is its parent's: it took none before, so a trigger of 5 turns chained a
+    child of the deployment's 30. A drive's start is no exception: it runs in a project a person set to drive, and takes the word as a
+    schedule's does, whoever switched its real starts on. A watch rule's dollar cap stays required and an amount; answer rules and starters refuse the word by name.
+  - **Who may set it**: a person. A tool's proposal of it waits for a person's confirm in every mode, since nothing proves it a
+    decrease, and it is audited as the write it is.
+  - **Doctor names them**, for the triggers its host serves: those that run with no turn limit, those with no dollar cap (by
+    effect, so a trigger that names none on a deployment with none is among them), and as a warning those with neither and no
+    time limit. Every line says what is left to end such a run, each run's own limits over the deployment's, and where a schedule
+    is in it that a run which stalls is paid for again. The warning adds, where no stall or token limit stands, that a busy run on an
+    API key ends only by Stop.
+  - **Said as a widening** wherever a change is planned: each plan's data carries why (`widens`), judged by what applies on either
+    side (`capWidens`), so taking a number out of the settings file over an environment that says `none` is one too.
+  - **Acceptance**: a run goes past 30 turns and ends when it is done, when it idles and when it is stopped
+    (`image/runner/test/no-turn-limit.integration.test.mjs`); `maxTurns` 0 and a malformed one fail closed at the triggers
+    file, the settings file, the environment, the CLI, the tools and the console, and the word survives each
+    (`worker/test/no-limit.test.mjs`, `worker/test/cli.test.mjs`, `admin/test/no-limit.test.mjs`); doctor's three lines
+    (`worker/test/no-limit-doctor.test.mjs`).
 - **Scope**: **Root-session turns only.** The counter subscribes to the root `AgentSession`'s bus, and that
   bus is per instance — a subagent session an extension spawns through `createAgentSession` emits no
   `turn_start` on it (`INT-SDK-SESSION-OPTIONS`), so a 16-wide fanout registers here as roughly **one** turn.
@@ -609,6 +640,10 @@ and nothing about the box itself (`INT-CONTAINER-RUNTIME-CONTRACT`).
   3) on a venue that binds its folders and an image declaring `credentialRefresh`, and is stopped as `credential-expired`
   when a renewal cannot be delivered in time; elsewhere it keeps the 30-minute wall clock beside the watch, and its
   record says `limits.why`.
+- **What a run with no turn limit is left with (AMENDED 2026-12-15, #1456)**: the sentence below that spend is bounded by the turn
+  budget and the caps holds where they are set. Where a person lifted both (`REQ-RUNNER-TURN-BUDGET`, "No limit"), these limits are
+  what ends the run. None of them changes: the idle limit stands at its default, a job on an image with no activity watch keeps
+  its 30-minute wall clock, and no limit is turned on by itself. Doctor warns about such a trigger with no time limit.
 - **Statement**: A running job shall be stopped when it is IDLE (no step by the agent and no activity in its container
   for the idle limit, default 15 minutes), when an explicitly configured STALLED limit is reached (no step by the agent
   for that limit, however busy the container), or when it reaches an optional wall-clock ceiling an operator set; never merely because it is
@@ -1586,7 +1621,7 @@ and nothing about the box itself (`INT-CONTAINER-RUNTIME-CONTRACT`).
   rechecks the trigger and scheduler at confirm, refuses commands and portfolio runs, and applies `dispatch_run`'s
   realpath folder allowlist, clean tree, committed flow opt-in at current HEAD and shared hourly attempt count.
   These grants come from the process environment only. A duplicate fire in the same minute is refused explicitly.
-  `dispatch_trigger_edit` also accepts `maxTurns`; its nine editable fields match the console. Trigger reads include
+  `dispatch_trigger_edit` also accepts `maxTurns` (a whole number, or `"none"` since #1456, which a person always confirms); its nine editable fields match the console. Trigger reads include
   conditional safe display fields and cron stall counts, never task or instruction text. Adds still require a
   person's confirmation and write `run.secretBundle: false`.
 
@@ -5886,7 +5921,11 @@ writes retain their existing interactive confirmation. This adds no unattended p
     does nothing; the job is found on whichever fleet queue holds it. Tests: `admin/test/job-actions.test.mjs`
     (`retryFailedJob and removeFailedJob act only on a job still failed as previewed`), `admin/test/console-actions.test.mjs`.
   - (e) **Re-run** (kind `run-rerun`, paid). Given a local run, it re-queues the retained folder, flow and task on this
-    host's queue after the folder rule, re-checked at the confirm; given a cron run, it fires the trigger as the
+    host's queue after the folder rule, re-checked at the confirm, with the run's own `maxTurns` and `maxCostUsd` where it had
+    any, `"none"` too. The preview says what it runs with, the deployment's turns and cap where it has none of its own, or that there
+    is no limit or that they are not known here: a chained child and an agent's own run kept 30 turns under a lifted deployment, and a
+    person's re-run of one does not (AMENDED 2026-12-15, #1456: they were dropped, the cap outside a pool, so a run of
+    5 turns ran again under the deployment's, which may be no limit); given a cron run, it fires the trigger as the
     triggers file says now; given a forge run, it queues the retained issue with the run fields of the trigger as the
     file says now (refused by name when that trigger was deleted, changed forge or type, stopped matching, or runs
     another flow), a fresh `console-` delivery id, routed to the host queue the receiver would choose, and without any
@@ -7643,7 +7682,12 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
   id (`google/<id>`), so the allowance, a resident's day hold and the run's `costNotional` count the plan's calls as
   they count ChatGPT's and Claude's; a plan call that price cannot bound is refused before it is sent, never counted
   as 0. Every cap is unset-means-disabled and the token caps resolve
-  `job.data > overlay > env` per job; accounting is always on.
+  `job.data > overlay > env` per job; accounting is always on. AMENDED 2026-12-15 (#1456): a trigger's `run.maxCostUsd` may say
+  `"none"`, which lifts that trigger's own cap alone. The deployment's, where set, is the job's cap, reserved and enforced as it
+  was; where it is not, the job is uncapped, as one whose trigger names none is. The word is for `run.maxCostUsd` only: the
+  deployment's own cap and windows, `run.maxSubscriptionUsd`, the token caps, a follow-up's and a review's cap, and an approved
+  raise take numbers. An uncapped job that a dollar row or the budget split applies to is refused `config-refused` before spend, as
+  before, with a comment that names both ways out (`DOLLAR_WINDOW_UNCAPPED_COMMENT`).
 - **Why**: pi bounds neither tokens nor money; before this, spend was visible only on the provider bill.
   Accounting is the high-value piece — per-job token/cost in the run history is what lets an operator tune the
   **proactive** levers (`maxTurns`, the job-count caps). The two token caps are **backstops**, and both are
@@ -8152,6 +8196,9 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
   "would merge" or why it leaves the pull request for a person; in `merge` mode, when every condition held, the worker
   approves that head and merges it at that head with the merge identity, and records "merged". No model decides, the
   job is told never to merge as without a grant, and in shadow mode nothing is merged, approved or written to the forge.
+- **A review's own number (AMENDED 2026-12-15, #1456)**: a review starts with nobody asking, so it never takes its trigger's
+  `"none"`: beside `run.maxCostUsd: "none"` the grant's `review` must name `maxCostUsd`, which takes no such word, and its turns are
+  the deployment's number or 30 where the trigger or the deployment lifted theirs.
 - **Scope**: A cron run on a repository (the default, `from: ["cron"]`), and a label or issue run when the grant names
   that type; never a comment or pull_request run, never beside `run.mayMerge`, `run.command` or `run.replicas`. The
   grant's paths are an allowlist under a fixed floor no grant overrides: pi's trust roots, CI and review rules, renames,
@@ -8288,6 +8335,12 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
   `pi/issue-<n>`. **Not an issue trigger's, a departure from #1309**, which names both: an issue trigger fires when an issue
   closes and a closed issue gets no follow-up, so one there could never go out, and the field on one is refused at load
   with that sentence rather than accepted and silent. Not comment, pull_request or cron runs, commands, replicas, forks or local runs.
+- **A number of its own (AMENDED 2026-12-15, #1456)**: a follow-up starts with nobody asking, so it never takes its trigger's
+  `"none"`. Beside `run.maxCostUsd: "none"` the loader asks for `run.followUp.maxCostUsd` wherever follow-ups are on, the default
+  among them, and loads the file without one only at mode `off` or `shadow`. It asks on every forge alike, so a file does not
+  stop loading when a forge starts to act. Turns lifted on the trigger or the deployment are the deployment's number or 30 here.
+  Rejected: capping it at the deployment's alone, which is absent on many; and an amount of our own choosing, which the file would
+  never show.
 - **On by default**, read from the live files before each start: a trigger says `run.followUp.mode` `off`, `shadow` or `on`, and
   a project turns them off for its repositories with `followUps: false`, which wins. A trigger in shadow records what would
   go (cause, signature, try) and starts and posts nothing.
@@ -8676,7 +8729,7 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
 ## REQ-MODEL-POLICY
 
 - **Interchangeable models (2026-12-05, #1193)**: a role may list candidates, and each host fills it with the first one it holds: a subscription bound there, a key, a keyless local model, in the operator's order (`DES-MODEL-ROLES` "Candidates"). A trigger names the role, so what fills it changes without editing the trigger. A job's routes stay in one paid class, beside free local models. A role never moves to a paid candidate because a subscription is exhausted or needs signing in again: such a candidate counts as held, and the job waits or is refused by the subscription's own step. Acceptance: a host with a Claude subscription runs `role:strong` on it and its other roles on subscriptions or free local models only; a host with only keys runs it on the first keyed candidate; a host with neither refuses `model-role-unheld` before spend; an exhausted subscription candidate waits; a scope with no candidates resolves as before; the file needs version 17.
-- **Billing class per draw (2026-11-21, #968)**: a random pool may hold candidates of both billing classes on a host: a model whose provider is bound to a subscription connection there (one that cannot authorize right now included, so a failing subscription never reads as an API key) and a model that spends an API key. The class is the drawn candidate's own. A job that draws a subscription candidate bills the subscription and one that draws an API-key candidate bills the key, and the stored choice keeps that class and binding, so retries, deferrals, continuations and recovery stay in it. Only the first draw may cross classes, by passing over a candidate a free gate blocks (an exhausted subscription among them); a quota reselection stays in the drawn class and waits when every candidate of it is blocked, and an API-key choice is never made reselectable. A pool whose candidates fall in both classes on the host needs a positive `run.maxCostUsd` of its trigger's own (the deployment's cap alone does not count, and a malformed value fails closed): without one every job of it is refused `auth-route-unbounded` at pickup, before the draw, a lease, the selection state or any spend, a continuation and a recovery included. The loader cannot judge this, because a candidate's class depends on the host's auth connections, which the receiver and the poller do not read; doctor names such a trigger, for its own host. A pool of one class needs no cap, as before. The cap bounds the API-key draws and a draw on a connection with paid extra usage, the runner's cost guard pricing each such call from pi's model catalog and the overlay `models.json` as pinned at the job's start (a model priced at zero there is not bounded by it); since issue #1008 a draw on a subscription with no paid extra usage is notional and leaves the cap and every dollar window. Weights are not part of this. Acceptance: a mixed pool under a cap draws either class with the billing and binding of its ref; without a trigger cap it refuses before any draw, lease or candidate check; an all-API pool draws with no cap; a reselection never reads the auth of the other class and lands in its own; same-class exhaustion waits; a committed ref whose own class changed refuses `auth-binding-changed` while an undrawn candidate's change does not; a quota-blocked first-draw subscription commits the API-key candidate as `api`.
+- **Billing class per draw (2026-11-21, #968)**: a random pool may hold candidates of both billing classes on a host: a model whose provider is bound to a subscription connection there (one that cannot authorize right now included, so a failing subscription never reads as an API key) and a model that spends an API key. The class is the drawn candidate's own. A job that draws a subscription candidate bills the subscription and one that draws an API-key candidate bills the key, and the stored choice keeps that class and binding, so retries, deferrals, continuations and recovery stay in it. Only the first draw may cross classes, by passing over a candidate a free gate blocks (an exhausted subscription among them); a quota reselection stays in the drawn class and waits when every candidate of it is blocked, and an API-key choice is never made reselectable. A pool whose candidates fall in both classes on the host needs a positive `run.maxCostUsd` of its trigger's own (the deployment's cap alone does not count, and a malformed value fails closed), or, since 2026-12-15 (#1456), the explicit `"none"`, by which a person says this pool may spend an API key with no cap of the trigger's: the deployment's cap, where set, still bounds every draw, and where none is, such a job has no dollar bound and passes over a candidate on a connection with paid extra usage, which needs a number (`auth-credit-cap-required`). With the field left out every job of it is refused `auth-route-unbounded` at pickup, before the draw, a lease, the selection state or any spend, a continuation and a recovery included. The loader cannot judge this, because a candidate's class depends on the host's auth connections, which the receiver and the poller do not read; doctor names such a trigger, for its own host. A pool of one class needs no cap, as before. The cap bounds the API-key draws and a draw on a connection with paid extra usage, the runner's cost guard pricing each such call from pi's model catalog and the overlay `models.json` as pinned at the job's start (a model priced at zero there is not bounded by it); since issue #1008 a draw on a subscription with no paid extra usage is notional and leaves the cap and every dollar window. Weights are not part of this. Acceptance: a mixed pool under a cap draws either class with the billing and binding of its ref; without a trigger cap it refuses before any draw, lease or candidate check; an all-API pool draws with no cap; a reselection never reads the auth of the other class and lands in its own; same-class exhaustion waits; a committed ref whose own class changed refuses `auth-binding-changed` while an undrawn candidate's change does not; a quota-blocked first-draw subscription commits the API-key candidate as `api`.
 
 - **Random initial choice (#922)**: a person may author `run.modelSelection: { strategy: "random", candidates: [...] }`, 1 to 16 unique exact physical references, instead of `provider`, `model` and `fallbackModels`. The authorization ceiling remains `run.models` or the deployment ceiling; role defaults never enlarge the pool. Every eligible candidate has equal initial probability, unless the pool carries `weights` (AMENDED 2026-11-25, #996): a map, set by hand in the triggers file, from an exact candidate to a whole number from 1 to 100, a candidate it does not name weighing 1. Then each eligible candidate's initial probability is its weight over the eligible candidates' weights: a candidate that cannot run at pickup leaves that draw and the others keep their relative shares, and a replacement after a subscription limit chooses within the drawn class by that class's weights. Doctor, the trigger's page and Models show each candidate's share of the whole pool. Weights are no part of the persisted choice: a weight-only edit refuses no queued run, which draws with the weights it carried when queued. Persist one choice per logical run before execution; retries, deferrals and restarts keep it. Only authoritative subscription exhaustion before execution, or a matching authenticated replay-safe failure followed by a persisted exhaustion observation, permits a replacement on already-authorized work. Tools, uncertain execution, ordinary throttling and authentication failures never grant a replacement. Recovery and human continuations keep their original model. All temporarily blocked candidates defer without spending; shared account/application limits exclude every affected candidate. Never switch accounts or billing routes implicitly; a pool holding both billing classes bills each draw's own (#968, above). Public history records the actual choice, configured pool and replacement cause. The person-only console uses existing Pulse controls, and Models shows observations without predicting a random draw.
 
@@ -12756,7 +12809,7 @@ instead of drifting.
   One attempt's ordinary root and decision-role routes cannot mix subscription-bound and unbound API providers
   (`auth-mixed-billing`); a subscription primary skips an unbound API fallback. A random pool's candidates may
   hold both (#968): each draw is one attempt in its own candidate's class, under the trigger's positive
-  `run.maxCostUsd` when the pool mixes classes on the host (`REQ-MODEL-POLICY`). An ordinary flow may
+  `run.maxCostUsd`, or its explicit `"none"` (#1456), when the pool mixes classes on the host (`REQ-MODEL-POLICY`). An ordinary flow may
   explicitly grant `run.auxiliaryModels`: 1–16 distinct exact physical references, each in an explicit finite
   `run.models`, with a positive explicit `run.maxCostUsd`. Auxiliary calls share the admitted runtime's model
   and cost guards. Root random/fallback candidates remain unchanged. Every declared auxiliary auth and quota
@@ -13332,6 +13385,8 @@ says so in its own words.
   label already taken, a name taken, a folder that is not a git repository, or an image without a registry digest for a
   desk; the Confirm re-checks each file it read and takes back the earlier writes when a later one is refused
   (`INT-STARTER-LEDGER`); Undo removes only what is still as the starter added it.
+- **Never** lift a limit (AMENDED 2026-12-15, #1456): a starter's `run.maxTurns` is a whole number and its `run.maxCostUsd` an amount,
+  and `"none"` in either refuses the starter by the field's name; a person writes that word on the automation itself.
 - **Never**: merge, close, send or publish anything (every flow says so and runs as any flow does, in a job container);
   a model that is not a role; a starter's desk reading anything but its own starter's runs; an outside starter from the
   fleet chat or a kept page; a branch or a tag as a repository's source.
@@ -14538,3 +14593,4 @@ since every value in it is the console's and the person's.
 | 2026-12-14 (#1461, a flow's question asked again) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, Needs you's "What is listed": a flow's question that a later run asks again under its key has waited since it opened, in Needs you's order, its Asked time and its age, as a resident's has, and the run that asked it last is still the one its row names and its checks read; where it was asked again since it opened, its Asked line says both times, when it opened and when that run asked; the RESIDUAL of the row above is done. UNCHANGED, checked: `REQ-QUESTION-LIFECYCLE` (no record changes), `REQ-CONSOLE-SECURITY` (the rows gain a time, no word of a question), `REQ-FLEET-CHAT` (`dispatch_parked` keeps Needs you's order and says how long each has waited, now from when a question opened), `REQ-RESIDENT-SERVICES` and `REQ-WORK-ITEMS` (a resident's question and its task as they were). Acceptance: `admin/test/console-resident-asks.test.mjs`, `admin/test/chat-reads.test.mjs`, `worker/test/question-record.test.mjs`. |
 | 2026-12-15 (#1462, Home's always-on questions in their words) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, "Home" and "Needs you's items": Home's row of an always-on automation's question quotes its words, with the automation that asked on its page, where a question in words said its cue alone, so five questions of one automation were five rows alike (the owner's decision of 15 Dec; one with choices was read with its labels and drawn in its words already); a read that fails says so beside the cue, on Home and on the board's card, by the one part that draws both. **`REQ-CONSOLE-SECURITY` AMENDED**, a dated bullet on clause (l): the words are read in the one question read, for the always-on automations' questions among the rows Home draws (at most 5) and no others, Home's choice-label read leaving them out where it read one with choices past its rows, an operator's (a read-only console's too, without the choices), the fleet chat's as Needs you's are, never a viewer's, an agent's, the snapshot's or `/api/state`'s. UNCHANGED, checked: `REQ-RESIDENT-SERVICES` "Its questions" (a viewer reads a question's state, time and cue words, never its words, as before; no record, block or answer changes), `REQ-QUESTION-LIFECYCLE` (no record changes), `INT-QUESTION-STATE-CONTRACT` and `INT-REQUEST-FIELDS-CONTRACT` (the operator's read `residentQuestionWordsOf` and the record as they were; a resident's question carries no request fields), `REQ-FLEET-CHAT` (`dispatch_parked` and the chat's read of Needs you already held every resident's words; `dispatch_page` of Home now holds those of its rows, scrubbed as every page's text), the board's and Needs you's reads (`REQ-OPERATOR-CONSOLE-SCREENS` "Tasks" and "Needs you", as they were). Acceptance: `admin/test/console-home-resident-words.test.mjs`, the panel golden `overview-question-resident.operator`, the WorkNeedsYou ledger. |
 | 2026-12-15 (sample names) | Wording only. The examples in `REQ-NAMED-LOCKS`, `REQ-PRIVATE-ENDPOINTS` and `REQ-MULTI-HOST-COORDINATION` use the repository's sample names (an endpoint `dev-board`, a lock `web-test-stack`, a project `webshop`, hosts `host-a1`, `host-a` and `Host-A.local`, labels `pi:deploy-check` and `pi:hw-check`, addresses in `192.168.1.0/24`). No entry's meaning moves; every requirement and acceptance clause is UNCHANGED, checked. |
+| 2026-12-15 (#1456, no limit) | **`REQ-RUNNER-TURN-BUDGET` AMENDED**, NEW bullet "No limit": the word `"none"` and where it is taken, what ends such a run, the number its container is handed, what always keeps a number (a resident, a review, a follow-up, a chained child, and an agent's own start), who may set it, and doctor's three lines with what is left to end each. **`REQ-MODEL-POLICY` AMENDED**, the #968 bullet: a mixed pool runs under the explicit `"none"`, and refuses as before with the field left out. **`REQ-TOKEN-ACCOUNTING-AND-CAPS` AMENDED**: a trigger's own cap may be lifted, the deployment's never by a trigger, and an uncapped job's refusal under a window names both ways out. **`REQ-JOB-ACTIVITY-LIMITS` AMENDED**: what a run with neither bound is left with; none of its limits moves. **`REQ-FOLLOW-UPS`, `REQ-DELEGATED-MERGE` and `REQ-STARTERS` AMENDED**: each keeps a number of its own. **`REQ-SUBSCRIPTION-AUTHENTICATION` AMENDED** in one clause, the pool's cap. **`REQ-ADMIN-VIA-PI-EXTENSION` AMENDED** in one clause, `dispatch_trigger_edit`'s `maxTurns`. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, (e): a folder run's re-run keeps its own turns and cap and says them. UNCHANGED, checked: `REQ-SPEND-CAPS-MULTI-WINDOW` (a window reserves and refuses as it did), `REQ-RUN-RECOVERY` (a durable run's holds multiply only where there is a cap to hold), `REQ-RESIDENT-SERVICES` (a segment keeps its hold and gets 30 turns where the deployment's are lifted), `REQ-SCOPED-LIMITS`, `REQ-OPERATOR-CONSOLE-SCREENS` (no page gains a control here; what shows the word shows it in words), `REQ-CONSOLE-SECURITY`, `REQ-FLEET-CHAT` (a proposal of the word waits for its card as every edit does). |

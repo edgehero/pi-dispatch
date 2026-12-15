@@ -138,7 +138,8 @@ A starter carries instructions, roles and caps, never authority. Everything it m
 else refuses the starter:
 
 - **A part's trigger**: its `on`, and `run.kind`, `flow`, `task`, `skillsDir` (always `{{skillsDir}}`), `model` (always a
-  role: `role:strong`, `role:cheap` or `role:explorer`), `maxTurns`, `maxCostUsd`, `folder` (always `{{folder}}`),
+  role: `role:strong`, `role:cheap` or `role:explorer`), `maxTurns` (a whole number), `maxCostUsd` (an amount; a starter
+  never lifts a limit, so `"none"` is refused in either), `folder` (always `{{folder}}`),
   `repository` (always `{{repo}}`, a schedule on a GitHub repository), `github`, `progress`, `statusComment` and
   `awaitInput`. Never a command, secrets, MCP servers, an image, private endpoints or permission to merge. A schedule
   leaves out its id, and runs on the folder (`kind: "local"`, where `folder`) or on the GitHub repository (`kind:

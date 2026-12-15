@@ -17,6 +17,7 @@ import { AS_COMMITTED, BLOCKED_WORDS, MISFIT_WORDS, WORK_LEFT_WORDS, changeUnsee
 import { html } from "../html.mjs";
 import { NEED_WHY, linesOf } from "../needs-you.mjs";
 import * as ui from "../kit.mjs";
+import { turnsText } from "../../no-limit-words.mjs";
 import { canAct, moneyHtml, plural } from "./common.mjs";
 import { hrefTo } from "./overview.mjs";
 import { TASK_DRAFT_WORDS, draftFields, draftNotes, draftOffer, draftShown, tile } from "./task-draft.mjs";
@@ -111,7 +112,7 @@ function folderSection(nt, view) {
             : html`${tick(`: ${plural(work.count, "changed file")}`)}${workHtml(work)}`;
   const options = no !== null ? null : html`<details class="wf-fold" open><summary>${ui.icon("chev-r", { size: "sm" })}<b>${NEW_TASK_WORDS.options}</b><span>model, turns, image</span></summary><div class="wf-fold__b">${props([
     ["Model", box({ name: "model", label: "Model, as provider/model", placeholder: "the deployment's" })],
-    ["Turns at most", box({ name: "maxTurns", label: "Turns at most", placeholder: "the deployment's", type: "int", says: "Turns at most" })],
+    ["Turns at most", box({ name: "maxTurns", label: "Turns at most", placeholder: "the deployment's", type: "turns", says: "Turns at most" })],
     ["Image", box({ name: "image", label: "Image", placeholder: "the deployment's", mono: true })],
   ])}<p class="wf-hint">An empty one is the deployment's own. A model needs a known price, and an image its pinned name.</p></div></details>`;
   return html`<section class="wf-dlg__draft" id="p-wn-draft" aria-label="${d === null ? "The task" : "pi's draft"}"><h3 class="wf-h3">${d === null ? NEW_TASK_WORDS.task : html`${TASK_DRAFT_WORDS.heading} <span class="wf-pi wf-pi--sm" aria-hidden="true">pi</span>`}</h3>${props(rows)}${no}${d === null ? null : html`<div><h4 class="wf-h4">${TASK_DRAFT_WORDS.text}</h4><textarea class="wf-compose__t wf-box wf-grow wf-grow--4" name="body" rows="4" aria-label="${TASK_DRAFT_WORDS.text}">${ui.textareaText(fields.body)}</textarea></div>`}<div><h4 class="wf-h4">${NEW_TASK_WORDS.doneWhen}</h4><textarea class="wf-compose__t wf-box wf-grow wf-grow--3" name="doneWhen" rows="3" aria-label="${NEW_TASK_WORDS.doneWhen}" placeholder="${NEW_TASK_WORDS.doneWhenFor}">${ui.textareaText(fields.doneWhen)}</textarea></div>${draftNotes(nt)}${uncommitted}${options}<p class="wf-hint">${FOLDER_TASK_WORDS.never}</p></section>`;
@@ -290,7 +291,7 @@ export function folderFacts(view) {
     ["Folder", html`${t.folder.split("/").filter(Boolean).at(-1) ?? t.folder}${t.host ? `, on ${t.host}` : ""}`],
     ["Runs on", `${FOLDER_TASK_WORDS.runsOn}${t.uncommitted ? ", with its uncommitted work" : ""}`],
     ["Skill", code(t.flow)],
-    ...(Object.keys(own).length === 0 ? [] : [["Its own options", [own.model === undefined ? null : `${own.provider}/${own.model}`, own.maxTurns === undefined ? null : `${own.maxTurns} turns at most`, own.image === undefined ? null : `image ${own.image}`].filter((x) => x !== null).join("; ")]]),
+    ...(Object.keys(own).length === 0 ? [] : [["Its own options", [own.model === undefined ? null : `${own.provider}/${own.model}`, own.maxTurns === undefined ? null : turnsText(own.maxTurns), own.image === undefined ? null : `image ${own.image}`].filter((x) => x !== null).join("; ")]]),
   ];
 }
 

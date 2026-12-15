@@ -30,6 +30,11 @@ test("only actual explicit decreases authorize settings, including exact micro-d
   }
   for (const value of [null, NaN, Infinity, "10", {}, -1]) assert.equal(mode("setting-set", { before: { dailyCap: value }, after: { dailyCap: 1 } }), "confirm");
   assert.equal(mode("setting-set", { before: { dailyCostUsd: "2" }, after: { dailyCostUsd: "1e-6" } }), "confirm");
+  // Issue #1456: "none" lifts the turn limit, so a person confirms it, whatever the file said before; taking it away for a
+  // number is judged as no decrease either, since nothing here can compare the two.
+  for (const before of [{ maxTurns: 30 }, {}, { maxTurns: "none" }]) assert.equal(mode("setting-set", { before, after: { maxTurns: "none" } }), "confirm", JSON.stringify(before));
+  assert.equal(mode("setting-set", { before: { maxTurns: "none" }, after: { maxTurns: 5 } }), "confirm");
+  assert.equal(authorizeTransition({ actor: agent, action: "setting-set", transition: { before: { maxTurns: 30 }, after: { maxTurns: "none" } }, granted: true }).ok, false, "a granted headless agent cannot lift it");
   for (const value of [NaN, Infinity, 0.0000001, 0.1 + 0.2, "0.1234567", "0", 0]) assert.equal(mode("setting-set", { before: { dailyCostUsd: 2 }, after: { dailyCostUsd: value } }), "confirm", String(value));
 });
 
@@ -52,7 +57,7 @@ test("flag-only edits do not carry a hidden flow, model, turn, scope or rule cha
   const before = { triggers: [{ on: { type: "comment", phrase: "please" }, run: { flow: "review", recover: true, steer: true, maxTurns: 40 } }], answerRules: [{ id: "manual" }] };
   const after = { ...before, triggers: [{ ...before.triggers[0], run: { ...before.triggers[0].run, recover: false, steer: false } }] };
   assert.equal(mode("trigger-edit", { before, after, plan: { index: 0 } }), "unattended");
-  for (const changed of [{ flow: "other" }, { model: "new" }, { maxTurns: 20 }, { progress: false }]) {
+  for (const changed of [{ flow: "other" }, { model: "new" }, { maxTurns: 20 }, { maxTurns: "none" }, { progress: false }]) {
     assert.equal(mode("trigger-edit", { before, after: { ...after, triggers: [{ ...after.triggers[0], run: { ...after.triggers[0].run, ...changed } }] }, plan: { index: 0 } }), "confirm");
   }
   assert.equal(mode("trigger-edit", { before, after: { ...after, answerRules: [] }, plan: { index: 0 } }), "confirm");

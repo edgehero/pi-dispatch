@@ -10651,6 +10651,11 @@ test("doctor.mjs reads no service key from this shell outside the resolver: ever
 		settingsFilePath: (e) => (cfg.settingsFilePath(e, "/h"), cfg.settingsFilePath(e, null)),
 		globalExtensionsEnabled: (e) => cfg.globalExtensionsEnabled(e),
 		allowedModelsFrom: (e) => cfg.allowedModelsFrom(e),
+		maxTurnsFrom: (e) => cfg.maxTurnsFrom(e),
+		// Issue #1456: each limit reads the one key it is handed by name, a service key (`LIMIT_KEYS`).
+		boundedInt: (e) => cfg.boundedInt(e, "PI_JOB_IDLE_MINUTES", 15, 1, ""),
+		nonNegativeInt: (e) => cfg.nonNegativeInt(e, "PI_JOB_STALL_MINUTES", 0),
+		optionalBoundedInt: (e) => (cfg.optionalBoundedInt(e, "PI_MAX_TOKENS", 1), cfg.optionalBoundedInt(e, "PI_JOB_MAX_MINUTES", 1)),
 		defaultLogsDir: (e) => cfg.defaultLogsDir(e, null),
 		defaultSettingsFile: (e) => cfg.defaultSettingsFile(e, null),
 		jobsDirPath: (e) => cfg.jobsDirPath(e),

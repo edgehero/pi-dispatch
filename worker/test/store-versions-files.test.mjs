@@ -43,33 +43,36 @@ const HOUR = 3_600_000;
 // ── settings overlay ───────────────────────────────────────────────────────────────────────────────────────────────
 
 test("settings: the shipped tables hold the rule, and version is never a settable key", () => {
-	assert.equal(SETTINGS_VERSION, 1);
-	assert.deepEqual(versionTableProblems(SETTINGS_KEY_VERSIONS, { known: [...KNOWN_KEYS, ...OPERATOR_ONLY_KEYS], version: SETTINGS_VERSION }), []);
+	assert.equal(SETTINGS_VERSION, 2, "no turn limit, the word in maxTurns, at 2 (issue #1456)");
+	// A value rule raises the version with no key-table row, which versionTableProblems cannot see, so the one rule's answer
+	// for the value that needs it joins the key table here, and the largest of them all must be the version.
+	assert.deepEqual(versionTableProblems(Object.freeze({ ...SETTINGS_KEY_VERSIONS, maxTurns: SETTINGS_VALUE_VERSIONS.maxTurns("none") }), { known: [...KNOWN_KEYS, ...OPERATOR_ONLY_KEYS], version: SETTINGS_VERSION }), []);
 	assert.deepEqual(valueTableProblems(SETTINGS_VALUE_VERSIONS, { known: [...KNOWN_KEYS, ...OPERATOR_ONLY_KEYS], version: SETTINGS_VERSION }), []);
-	// A value rule can raise the version with no key-table row, which versionTableProblems cannot see. While there is
-	// none, the version is the key table's; the first value rule must extend this assertion with the versions it returns.
-	assert.deepEqual(Object.keys(SETTINGS_VALUE_VERSIONS), []);
+	assert.deepEqual(Object.keys(SETTINGS_KEY_VERSIONS), []);
+	// Every value rule, named and probed: the next one extends this list and the maximum above.
+	assert.deepEqual(Object.keys(SETTINGS_VALUE_VERSIONS), ["maxTurns"]);
+	assert.deepEqual(["none", 30, 0, "None", null].map(SETTINGS_VALUE_VERSIONS.maxTurns), [2, 1, 1, 1, 1]);
 	assert.equal(KNOWN_KEYS.includes("version"), false, "no tool, command or dialog can set it");
 	assert.equal(OPERATOR_ONLY_KEYS.includes("version"), false);
 });
 
 test("settings: with an injected key table the writer stamps the lowest version, a lower build calls it newer, and an unset drops the stamp", () => {
-	const versions = { table: Object.freeze({ softHoldPct: 2 }), supported: 2 };
+	const versions = { table: Object.freeze({ softHoldPct: 3 }), supported: 3 };
 	const path = join(tempDir("store-versions-"), "settings.json");
 	assert.deepEqual(writeOverlay(path, { dailyCap: 1, softHoldPct: 50 }, versions), { ok: true });
-	assert.equal(readFileSync(path, "utf8"), '{\n  "version": 2,\n  "dailyCap": 1,\n  "softHoldPct": 50\n}\n');
+	assert.equal(readFileSync(path, "utf8"), '{\n  "version": 3,\n  "dailyCap": 1,\n  "softHoldPct": 50\n}\n');
 	const read = readOverlayDocument(path, versions);
 	assert.deepEqual(read.overlay, { dailyCap: 1, softHoldPct: 50 }, "the same build reads it");
-	assert.deepEqual(readOverlayDocument(path, { table: versions.table }), { invalid: "settings file written by a newer pi-dispatch (version 2; this build understands 1)", newer: true });
+	assert.deepEqual(readOverlayDocument(path, { table: versions.table }), { invalid: "settings file written by a newer pi-dispatch (version 3; this build understands 2)", newer: true });
 	// Unset the key that needed it, carrying the file: the stamp goes with it.
 	const { softHoldPct: _unset, ...rest } = read.overlay;
 	assert.deepEqual(writeOverlay(path, rest, { ...versions, carry: read.carry }), { ok: true });
 	assert.equal(readFileSync(path, "utf8"), '{\n  "dailyCap": 1\n}\n');
 	// A key that needs a version the file does not declare: written by hand, refused by name.
 	writeFileSync(path, '{ "softHoldPct": 50 }');
-	assert.deepEqual(readOverlayDocument(path, versions), { invalid: "softHoldPct needs settings version 2, and the file declares 1" });
+	assert.deepEqual(readOverlayDocument(path, versions), { invalid: "softHoldPct needs settings version 3, and the file declares 1" });
 	// A writer whose build cannot read what it would stamp refuses rather than leave a file it cannot read.
-	assert.match(writeOverlay(path, { softHoldPct: 50 }, { table: versions.table }).invalid, /written by a newer pi-dispatch \(version 2; this build understands 1\)/);
+	assert.match(writeOverlay(path, { softHoldPct: 50 }, { table: versions.table }).invalid, /written by a newer pi-dispatch \(version 3; this build understands 2\)/);
 	assert.equal(readFileSync(path, "utf8"), '{ "softHoldPct": 50 }');
 });
 
@@ -192,7 +195,7 @@ const triggersPathWith = (doc) => {
 };
 
 test("triggers: the shipped tables hold the rule, against the run keys and blocks the loader reads", () => {
-	assert.equal(TRIGGERS_FILE_VERSION, 20, "run.thinkingLevel (issue #1409) at 20; run.locks (issue #1394) at 19; a resident entry with messages or forgeRead (issues #1266, #1263) at 18; a cron run on a repository (issue #834) and a model role listing candidates (issue #1193) at 17; a resident entry with console (issue #1191) at 16; a resident entry listing more than four models (issue #1163) at 15; the residents block (issue #1136) at 14; a fresh-mode question trigger (issue #917) at 13; a random pool's weights, and a declared key on an answer rule or the zeroTouch block, at 12");
+	assert.equal(TRIGGERS_FILE_VERSION, 21, "no limit, the word in run.maxTurns or run.maxCostUsd (issue #1456), at 21; run.thinkingLevel (issue #1409) at 20; run.locks (issue #1394) at 19; a resident entry with messages or forgeRead (issues #1266, #1263) at 18; a cron run on a repository (issue #834) and a model role listing candidates (issue #1193) at 17; a resident entry with console (issue #1191) at 16; a resident entry listing more than four models (issue #1163) at 15; the residents block (issue #1136) at 14; a fresh-mode question trigger (issue #917) at 13; a random pool's weights, and a declared key on an answer rule or the zeroTouch block, at 12");
 	// Issue #1136: the first block row, and the only one: a file holding the block, even an empty one, needs 14. Issue
 	// #1163: its value rule, more than four models in an entry, needs 15.
 	assert.deepEqual({ ...TRIGGERS_BLOCK_VERSIONS }, { residents: 14 });
@@ -224,7 +227,7 @@ test("triggers: the shipped tables hold the rule, against the run keys and block
 	assert.equal(TRIGGERS_BLOCK_VALUE_VERSIONS.dispatchers({ watcher: { mode: "shadow" } }), 1);
 	assert.equal(TRIGGERS_BLOCK_VALUE_VERSIONS.modelRoles({ default: { strong: "openai/gpt-5.1", cheap: { model: "openai/gpt-5-mini", fallbackModels: ["openai/gpt-5.1"] } } }), 1, "a role map without candidates moves no file");
 	// Issue #1013: and a block value, a declared key on the zeroTouch block, needs the newest reader of all.
-	assert.deepEqual(versionTableProblems(Object.freeze({ ...TRIGGER_RUN_FIELD_VERSIONS, ...TRIGGERS_BLOCK_VERSIONS, on: TRIGGER_VALUE_VERSIONS.on({ closeActors: ["closer-app[bot]"] }), modelSelection: Math.max(TRIGGER_RUN_FIELD_VERSIONS.modelSelection, weightedPool), run: Math.max(TRIGGER_VALUE_VERSIONS.run({ kind: "github", flow: "review", awaitInput: true }), TRIGGER_VALUE_VERSIONS.run({ kind: "github", repository: "acme/web", flow: "tidy", task: "t" })), zeroTouch: TRIGGERS_BLOCK_VALUE_VERSIONS.zeroTouch({ capture: true, secrets: { OPENAI_API_KEY: "op://ci/openai" } }), residents: Math.max(TRIGGERS_BLOCK_VERSIONS.residents, residentsPool), modelRoles: candidateRoles, dispatchers: workflowDispatchers }), { known: [...runKeys, ...blocks, "on", "run"], version: TRIGGERS_FILE_VERSION }), []);
+	assert.deepEqual(versionTableProblems(Object.freeze({ ...TRIGGER_RUN_FIELD_VERSIONS, ...TRIGGERS_BLOCK_VERSIONS, on: TRIGGER_VALUE_VERSIONS.on({ closeActors: ["closer-app[bot]"] }), modelSelection: Math.max(TRIGGER_RUN_FIELD_VERSIONS.modelSelection, weightedPool), run: Math.max(TRIGGER_VALUE_VERSIONS.run({ kind: "github", flow: "review", awaitInput: true }), TRIGGER_VALUE_VERSIONS.run({ kind: "github", repository: "acme/web", flow: "tidy", task: "t" })), zeroTouch: TRIGGERS_BLOCK_VALUE_VERSIONS.zeroTouch({ capture: true, secrets: { OPENAI_API_KEY: "op://ci/openai" } }), residents: Math.max(TRIGGERS_BLOCK_VERSIONS.residents, residentsPool), modelRoles: candidateRoles, dispatchers: workflowDispatchers, maxTurns: TRIGGER_RUN_VALUE_VERSIONS.maxTurns("none"), maxCostUsd: TRIGGER_RUN_VALUE_VERSIONS.maxCostUsd("none") }), { known: [...runKeys, ...blocks, "on", "run"], version: TRIGGERS_FILE_VERSION }), []);
 	assert.deepEqual(valueTableProblems(TRIGGERS_BLOCK_VALUE_VERSIONS, { known: blocks, version: TRIGGERS_FILE_VERSION }), []);
 	// The value tables: an entry's own fields (every `entry.<key>` the loader reads), and the same `run` keys as above.
 	const entryKeys = [...new Set([...src("triggers.mjs").matchAll(/\bentry\??\.(\w+)/g)].map((m) => m[1]))];
@@ -232,13 +235,16 @@ test("triggers: the shipped tables hold the rule, against the run keys and block
 	assert.deepEqual(valueTableProblems(TRIGGER_VALUE_VERSIONS, { known: entryKeys, version: TRIGGERS_FILE_VERSION }), []);
 	assert.deepEqual(valueTableProblems(TRIGGER_RUN_VALUE_VERSIONS, { known: [...runKeys], version: TRIGGERS_FILE_VERSION }), []);
 	// Every value rule is named and probed; the close-actor probe above also participates in the maximum.
-	assert.deepEqual([...Object.keys(TRIGGER_VALUE_VERSIONS), ...Object.keys(TRIGGER_RUN_VALUE_VERSIONS), ...Object.keys(TRIGGERS_BLOCK_VALUE_VERSIONS)], ["on", "run", "modelSelection", "secretBundles", "answerRules", "zeroTouch", "residents", "dispatchers", "modelRoles"]);
+	assert.deepEqual([...Object.keys(TRIGGER_VALUE_VERSIONS), ...Object.keys(TRIGGER_RUN_VALUE_VERSIONS), ...Object.keys(TRIGGERS_BLOCK_VALUE_VERSIONS)], ["on", "run", "modelSelection", "maxTurns", "maxCostUsd", "secretBundles", "answerRules", "zeroTouch", "residents", "dispatchers", "modelRoles"]);
 	// Issue #917: a fresh-mode trigger (`run.awaitInput` without `run.resume`) needs 13; resume mode moves no file.
 	assert.equal(TRIGGER_VALUE_VERSIONS.run({ kind: "github", flow: "review", awaitInput: true }), 13);
 	assert.equal(TRIGGER_VALUE_VERSIONS.run({ kind: "github", flow: "review", awaitInput: true, resume: true }), 1);
 	assert.equal(TRIGGER_VALUE_VERSIONS.run({ kind: "github", flow: "review" }), 1);
 	assert.equal(TRIGGER_VALUE_VERSIONS.run(null), 1);
 	assert.equal(weightedPool, 12);
+	// Issue #1456: only the word needs 21; every number a file of today holds keeps its version, and a value the loader refuses
+	// is refused for what it is, never as a newer file's.
+	for (const field of ["maxTurns", "maxCostUsd"]) assert.deepEqual(["none", 30, "5.00", 0, "", "None", null].map(TRIGGER_RUN_VALUE_VERSIONS[field]), [21, 1, 1, 1, 1, 1, 1], field);
 	assert.equal(TRIGGER_RUN_VALUE_VERSIONS.modelSelection({ strategy: "random", candidates: ["openai/a", "openai/b"] }), 1, "a pool without weights moves no file");
 	assert.equal(TRIGGERS_BLOCK_VALUE_VERSIONS.secretBundles({ lab: { files: ["DEVICE_KEY"] } }), 8);
 	assert.equal(TRIGGERS_BLOCK_VALUE_VERSIONS.secretBundles({ lab: { profile: "lab" } }), 1);
@@ -364,7 +370,7 @@ test("closed domains: the bundle formats are the ones the overlay accepts, any o
 	for (const format of BUNDLE_FORMATS) assert.deepEqual(validateOverlay(bundle(format)).overlay, bundle(format));
 	assert.deepEqual(validateOverlay(bundle("yaml")), { invalid: `secretBundles.shop.format must be ${BUNDLE_FORMATS.join(" or ")}` });
 	// The version is judged before the format, so the same entry in a stamped file reads as an upgrade, never as broken.
-	assert.deepEqual(validateOverlay({ version: 2, ...bundle("yaml") }), { invalid: "settings file written by a newer pi-dispatch (version 2; this build understands 1)", newer: true });
+	assert.deepEqual(validateOverlay({ version: SETTINGS_VERSION + 1, ...bundle("yaml") }), { invalid: `settings file written by a newer pi-dispatch (version ${SETTINGS_VERSION + 1}; this build understands ${SETTINGS_VERSION})`, newer: true });
 });
 
 test("closed domains: the check refuses a widened list without a rule, and accepts it with one", () => {

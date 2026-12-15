@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { basename, join } from "node:path";
 import { test } from "node:test";
 import { chainedJobId } from "../src/job-id.mjs";
+import { effectiveJobOf } from "../src/effective-job.mjs";
 import { makeCollectChain } from "../src/outbox.mjs";
 
 /**
@@ -536,6 +537,26 @@ test("a parent with no excludeTools chains a child whose data carries none eithe
 	assert.equal(cap.enqueued[0].args.excludeTools, undefined, "byte-identical to a pre-issue chain");
 	assert.equal(cap.enqueued[0].args.excludeExtensions, undefined);
 	assert.equal(cap.enqueued[0].args.excludeExtensionTools, undefined);
+});
+
+test("a chained child takes its parent's own turns where they are a number, and never the word that lifted them (#1456)", async () => {
+	const child = async (data) => {
+		const cap = makeCapture();
+		const fs = makeFakeFs({ files: { "request-1.json": { content: req({ flow: "ok", task: "do it", maxTurns: 999 }) } } });
+		const parent = localJob();
+		parent.data = { ...parent.data, ...data };
+		await makeCollectChain({ queue: cap.queue, enqueue: cap.enqueue, readFlowGate: makeGate().gate, config: { chainMaxPerJob: 2, chainDepthMax: 1 }, fs })({ job: parent, prepared: PREPARED });
+		return cap.enqueued[0].args;
+	};
+	const under = (args, maxTurns) => effectiveJobOf({ kind: "local", ...args }, { provider: "p", model: "m", maxTurns, maxCostUsd: null }).maxTurns;
+	const five = await child({ maxTurns: 5 });
+	assert.deepEqual([five.maxTurns, under(five, "none"), under(five, 40)], [5, 5, 5], "a trigger of 5 turns chained a child of the deployment's, and of none where that is lifted");
+	const lifted = await child({ maxTurns: "none", maxCostUsd: "none" });
+	assert.equal(lifted.maxTurns, undefined);
+	assert.deepEqual([under(lifted, "none"), under(lifted, 40)], [30, 40], "an agent wrote the child's task, so it keeps a number");
+	assert.equal(lifted.maxCostUsd, "none", "its dollar cap is its parent's, the lifted one too: the pool it draws from is the same");
+	const plain = await child({});
+	assert.deepEqual([plain.maxTurns, under(plain, "none")], [undefined, 30]);
 });
 
 test("a chained child inherits the PARENT'S provider, model, models and maxCostUsd, never the request file's (#502)", async () => {

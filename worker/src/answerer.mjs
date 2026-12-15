@@ -3,6 +3,7 @@ import { FORGE_KINDS } from "./forges.mjs";
 import { PROJECT_ID_RE } from "./project-id.mjs";
 import { SKILL_NAME_RE } from "./flow-gate.mjs";
 import { parseUsdMicros } from "./money.mjs";
+import { noLimitRefusal } from "./no-limit.mjs";
 
 export const ANSWER_CATEGORIES = Object.freeze(["convention", "how-to", "decided"]);
 export const ANSWER_CLASSIFICATIONS = Object.freeze([...ANSWER_CATEGORIES, "product", "security", "money", "scope", "approval", "uncovered"]);
@@ -51,6 +52,8 @@ export function validateAnswerRules(value) {
 		if (!projects(r.projects) || r.projects.some(p => claimed.has(p))) fail("answerRules projects must be valid, unique and belong to at most one rule");
 		if (!Array.isArray(r.categories) || !r.categories.length || new Set(r.categories).size !== r.categories.length || r.categories.some(c => !ANSWER_CATEGORIES.includes(c))) fail("answerRules categories are convention, how-to and decided");
 		if (typeof r.confidence !== "number" || !Number.isFinite(r.confidence) || r.confidence <= 0.5 || r.confidence > 1) fail("answerRules confidence must be above 0.5 and at most 1");
+		const lifted = noLimitRefusal(r.maxCostUsd, "answerRules maxCostUsd", "a question starts each draft with nobody asking, so it keeps a dollar cap");
+		if (lifted !== null) fail(lifted);
 		if (!["classify", "draft"].includes(r.mode) || typeof r.flow !== "string" || !SKILL_NAME_RE.test(r.flow) || !model(r.model) || !model(r.decisionModel) || parseUsdMicros(r.maxCostUsd) === null) fail("answerRules requires a mode, flow, explicit model and decisionModel, and dollar cap");
 		ids.add(r.id); for (const p of r.projects) claimed.add(p);
 	}

@@ -14,6 +14,7 @@ import { FOLDER_KEPT_MS, FOLDER_TASK_ASK_MS, FOLDER_TASKS_OPEN_MAX, FOLDER_TASKS
 import { localShort } from "@edgehero/pi-dispatch/local-item";
 import { AS_COMMITTED, WORK_LEFT_WORDS, FolderRefused, folderLookRefusal, folderWorkRefusal, heldOpen, keptUntil, leftWhat, planAgain, planApply, planDrop, planFolderTask, planPutBack, sizeSaid, workLeft } from "../folder-task-view.mjs";
 import { projectsRead } from "../new-task-view.mjs";
+import { turnsText } from "../no-limit-words.mjs";
 import { textHtml } from "./confirm-view.mjs";
 import { html } from "./html.mjs";
 import { modelKnown, modelOf } from "./new-task-actions.mjs";
@@ -46,7 +47,7 @@ function runLines(fields, ctx) {
   const own = fields.options ?? {};
   const parts = [
     [`skill ${fields.flow}`, false], [`model ${modelOf(own, ctx.a.env, null)}`, own.model !== undefined],
-    [own.maxTurns === undefined ? "the deployment's turns" : `${own.maxTurns} turns at most`, own.maxTurns !== undefined], [own.image === undefined ? "the deployment's image" : `image ${own.image}`, own.image !== undefined],
+    [own.maxTurns === undefined ? "the deployment's turns" : turnsText(own.maxTurns), own.maxTurns !== undefined], [own.image === undefined ? "the deployment's image" : `image ${own.image}`, own.image !== undefined],
   ];
   return line(`Its run: ${parts.map(([text, mine]) => `${text}${mine ? ", for this task alone" : ""}`).join("; ")}`);
 }

@@ -36,6 +36,7 @@ import { basename } from "node:path";
 import { ANSWER_ID_RE } from "@edgehero/pi-dispatch/answerer";
 import { FOLLOW_UP_CAUSES, FOLLOW_UP_MODES, FOLLOW_UP_TRIES_MAX } from "@edgehero/pi-dispatch/follow-up";
 import { formatMicros, parseUsdMicros } from "@edgehero/pi-dispatch/money";
+import { isNoLimit } from "@edgehero/pi-dispatch/no-limit";
 import { triggersFileText, writeTriggers } from "@edgehero/pi-dispatch/triggers-file";
 import { WATCH_ID_RE } from "@edgehero/pi-dispatch/watch-contract";
 import { FORK_THINKING_LEVELS } from "@edgehero/pi-dispatch/fork-job";
@@ -200,6 +201,8 @@ function followUpNext(before, body) {
 function amountsRefusal(run, after) {
   const micros = (value) => { try { return value === undefined ? null : parseUsdMicros(value, "amount"); } catch { return null; } };
   const [each, own] = [micros(after?.maxCostUsd), micros(run.maxCostUsd)];
+  // Issue #1456: the loader asks a number of a follow-up beside an automation with no dollar limit.
+  if (isNoLimit(run.maxCostUsd) && each === null && (after?.mode ?? "on") === "on") return "What each may cost needs an amount: this automation's own runs have no dollar limit, and a follow-up starts with nobody asking, so it keeps one";
   if (each !== null && own !== null && each > own) return `What each may cost is at most $${formatMicros(own)}, this automation's own limit for a run. Lower it, or raise that limit first, under What its jobs get`;
   if (micros(after?.maxItemUsd) !== null && each === null && own === null) return "A limit for one task needs to know what one run may cost. Set what each may cost, or a limit for this automation's runs first, under What its jobs get";
   return null;

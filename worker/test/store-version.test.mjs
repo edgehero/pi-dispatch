@@ -115,7 +115,7 @@ test("a trigger's run.followUp needs no job data version: it is the file's word,
 });
 
 test("the job data tables hold the rule", () => {
-	assert.equal(JOB_DATA_VERSION, 25, "a run of a task on a folder at 25 (issue #1358), a draft of a task at 24 (issue #1358), a task a person made in the console at 23 (issue #1358), a council at 22 (issue #1240), a follow-up at 21 (issue #1309), a carried thinking level at 20 (issue #1409), a carried lock list at 19 (issue #1394), drive's real starts at 18 (issue #1254), a merge gate step at 17 and a cron run on a repository at 16 (issue #834), a question's answer and continuation at 15 (issue #917), a dated request at 14 (issue #1126), a random pool's weights at 13");
+	assert.equal(JOB_DATA_VERSION, 26, "a job with a limit lifted at 26 (issue #1456), a run of a task on a folder at 25 (issue #1358), a draft of a task at 24 (issue #1358), a task a person made in the console at 23 (issue #1358), a council at 22 (issue #1240), a follow-up at 21 (issue #1309), a carried thinking level at 20 (issue #1409), a carried lock list at 19 (issue #1394), drive's real starts at 18 (issue #1254), a merge gate step at 17 and a cron run on a repository at 16 (issue #834), a question's answer and continuation at 15 (issue #917), a dated request at 14 (issue #1126), a random pool's weights at 13");
 	assert.equal(JOB_DATA_VERSION_FIELD, "dataVersion");
 	const known = jobDataFields();
 	assert.ok(known.includes("waitFor") && known.includes("models"), "the job data fields were found");
@@ -123,10 +123,13 @@ test("the job data tables hold the rule", () => {
 	// the value that needs it joins the field table here, and the largest of them all must be the version.
 	const weightedPool = JOB_DATA_VALUE_VERSIONS.modelSelection({ strategy: "random", candidates: ["openai/a", "openai/b"], weights: { "openai/a": 3 } });
 	const gateStep = JOB_DATA_VALUE_VERSIONS.kind("merge-gate");
-	assert.deepEqual(versionTableProblems(Object.freeze({ ...JOB_DATA_FIELD_VERSIONS, modelSelection: Math.max(JOB_DATA_FIELD_VERSIONS.modelSelection, weightedPool), kind: gateStep, startedBy: JOB_DATA_VALUE_VERSIONS.startedBy("new-task") }), { known, version: JOB_DATA_VERSION }), []);
+	assert.deepEqual(versionTableProblems(Object.freeze({ ...JOB_DATA_FIELD_VERSIONS, modelSelection: Math.max(JOB_DATA_FIELD_VERSIONS.modelSelection, weightedPool), kind: gateStep, startedBy: JOB_DATA_VALUE_VERSIONS.startedBy("new-task"), maxTurns: JOB_DATA_VALUE_VERSIONS.maxTurns("none"), maxCostUsd: JOB_DATA_VALUE_VERSIONS.maxCostUsd("none") }), { known, version: JOB_DATA_VERSION }), []);
 	assert.deepEqual(valueTableProblems(JOB_DATA_VALUE_VERSIONS, { known, version: JOB_DATA_VERSION }), []);
 	// Every value rule, named and probed (issue #996: a weighted pool at 13, one without weights at the field table's 7).
-	assert.deepEqual(Object.keys(JOB_DATA_VALUE_VERSIONS), ["modelSelection", "kind", "startedBy"]);
+	assert.deepEqual(Object.keys(JOB_DATA_VALUE_VERSIONS), ["modelSelection", "kind", "startedBy", "maxTurns", "maxCostUsd"]);
+	// Issue #1456: only the word; a number, whatever it is, and an absent field keep the stamp they had.
+	for (const field of ["maxTurns", "maxCostUsd"]) assert.deepEqual(["none", 30, "5.00", 0, null, undefined, "None"].map(JOB_DATA_VALUE_VERSIONS[field]), [26, 1, 1, 1, 1, 1, 1], field);
+	assert.equal(jobDataVersionFor({ kind: "github", maxTurns: 40, maxCostUsd: "5.00" }), 1);
 	assert.deepEqual([JOB_DATA_VALUE_VERSIONS.startedBy("new-task"), JOB_DATA_VALUE_VERSIONS.startedBy("roadmap-drive")], [23, 1], "issue #1358: a person's start, beside drive's, which the field table stamps");
 	assert.equal(gateStep, 17, "issue #834: a merge gate step");
 	assert.equal(JOB_DATA_VALUE_VERSIONS.kind("task-draft"), 24, "issue #1358: a draft of a task");
@@ -182,10 +185,11 @@ test("with an injected value table, a wider value is stamped, an ordinary one is
 	assert.equal(jobDataVersionFor(wider), 1, "the shipped table stamps nothing");
 });
 
-test("both modules are leaves the receiver and the console can import: no import but the shared rule", () => {
+test("both modules are leaves the receiver and the console can import: no import but the shared rule and the word for no limit", () => {
 	const strip = (src) => src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
 	const rule = strip(readFileSync(new URL("../src/store-version.mjs", import.meta.url), "utf8"));
 	assert.doesNotMatch(rule, /\bimport\b|\brequire\(/);
 	const job = strip(readFileSync(new URL("../src/job-data-version.mjs", import.meta.url), "utf8"));
-	assert.deepEqual([...job.matchAll(/^import .* from "([^"]+)";$/gm)].map((m) => m[1]), ["./store-version.mjs"]);
+	assert.deepEqual([...job.matchAll(/^import .* from "([^"]+)";$/gm)].map((m) => m[1]), ["./no-limit.mjs", "./store-version.mjs"]);
+	assert.doesNotMatch(strip(readFileSync(new URL("../src/no-limit.mjs", import.meta.url), "utf8")), /\bimport\b|\brequire\(/, "the word's own module is a leaf too");
 });

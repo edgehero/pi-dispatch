@@ -25,6 +25,7 @@ import { hostBudgetSettings } from "./host-budget.mjs";
 import { CONTAINER_ENV_NAMES, KEYLESS_ENV_NAME, RUNNER_ENV_NAMES, isPrivateEndpointEnvName } from "./reserved-env.mjs";
 import { JOB_IDLE_MINUTES_DEFAULT, JOB_IDLE_MINUTES_MAX, JOB_MINUTES_MAX, JOB_STALL_MINUTES_DEFAULT } from "./job-limits.mjs";
 import { modelIdProblem, modelListProblem, providerIdProblem } from "./model-ref.mjs";
+import { DEFAULT_MAX_TURNS, NO_LIMIT, isNoLimit } from "./no-limit.mjs";
 import { taskDraftCap } from "./task-draft-cap.mjs";
 import { WORKER_NAME_RE } from "./worker-name.mjs";
 
@@ -88,6 +89,17 @@ export function boundedInt(env, name, fallback, min, want, max = undefined) {
 
 export function positiveInt(env, name, fallback) {
 	return boundedInt(env, name, fallback, 1, "a positive integer");
+}
+
+/**
+ * `PI_MAX_TURNS` (issue #1456): a positive whole number, or `none` for no turn limit. Unset or empty is the default, which
+ * is a limit: nobody lifts one by leaving a line empty. Exported for the registry of keys, so a browser's edit is judged
+ * by this parse.
+ */
+export function maxTurnsFrom(env) {
+	const raw = env.PI_MAX_TURNS;
+	if (typeof raw === "string" && isNoLimit(raw.trim())) return NO_LIMIT;
+	return boundedInt(env, "PI_MAX_TURNS", DEFAULT_MAX_TURNS, 1, "a positive integer, or none for no turn limit");
 }
 
 // min=0: accepts 0 (a sentinel, e.g. "keep forever" for log retention), still rejects negatives and non-integers.
@@ -515,7 +527,8 @@ export function hostRequestsEnabled(env) {
 /**
  * Parse the worker's config from `env` (default process.env). Every MONEY default is conservative:
  * spend controls (`PI_DAILY_CAP`, `PI_MAX_TURNS`) exist to bound money, so they default low, and a
- * cap of 0 would fail closed (budget.mjs refuses every job) rather than mean "unlimited". The optional
+ * cap of 0 would fail closed (budget.mjs refuses every job) rather than mean "unlimited". The turn limit is the one an
+ * operator may lift, by a word of its own (`maxTurnsFrom`, issue #1456), never by a 0 or an empty value. The optional
  * week/month ceilings and the soft-hold band default to disabled (`null`) -- the mandatory daily cap is
  * always the primary money bound; the others are additive ceilings an operator opts into.
  *
@@ -550,7 +563,7 @@ export function loadConfig(env = process.env, { fileExists = existsSync } = {}) 
 		softHoldPct: optionalBoundedInt(env, "PI_SOFT_HOLD_PCT", 1, 99), // null = soft-hold band disabled
 		provider: providerFrom(env),
 		model,
-		maxTurns: positiveInt(env, "PI_MAX_TURNS", 30), // pi has no turn limit; we impose one
+		maxTurns: maxTurnsFrom(env), // pi has no turn limit; we impose one, unless a person wrote none (issue #1456)
 		// Issue #888 (REQ-JOB-ACTIVITY-LIMITS): a running job's limits, in whole minutes. Idle: nothing happened and nothing
 		// was waited on. Stall: the agent took no step, however busy the container (0 turns it off). Max: a wall-clock
 		// ceiling, unset by default. A trigger's run.idleTimeoutMinutes, run.stallTimeoutMinutes and run.maxMinutes take

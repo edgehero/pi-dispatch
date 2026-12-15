@@ -24,6 +24,7 @@ import { join } from "node:path";
 import { createAskpassHelper, defaultHostGit, hardenedCloneArgs, hostCloneEnvironment } from "./host-clone.mjs";
 import { materializePiDir } from "./materialize.mjs";
 import { grantEntryOf } from "./merge-gate.mjs";
+import { isNoLimit } from "./no-limit.mjs";
 import { parseTriggersDocument } from "./triggers.mjs";
 import { readWatchOutput } from "./watch-runtime.mjs";
 
@@ -106,14 +107,18 @@ export function makeMergeReview({ triggersPath, fs = nodeFs, store, enqueueStep,
 		}
 		const { run } = found.entry;
 		const review = found.grant.review;
+		// Issue #1456: the trigger's "none" is never its review's. Left out here, the review takes the deployment's turns, or 30
+		// where those are lifted too (effective-job.mjs), and its dollars are the number the loader asks of it (merge-grant.mjs).
+		const maxTurns = isNoLimit(run.maxTurns) ? undefined : run.maxTurns;
+		const cap = review.maxCostUsd ?? (isNoLimit(run.maxCostUsd) ? undefined : run.maxCostUsd);
 		return {
 			data: {
 				kind: "local", purpose: MERGE_REVIEW_KIND, flow: review.flow,
-				provider: run.provider, model: run.model, maxTurns: run.maxTurns,
+				provider: run.provider, model: run.model, maxTurns,
 				// The trigger's image, venue, model routing and time limits. Never its secrets, MCP servers, endpoints or
 				// injected skills: the review reads an untrusted change, on the worker's own provider credential.
 				...Object.fromEntries(REVIEW_CARRIED.filter((key) => run[key] !== undefined).map((key) => [key, run[key]])),
-				...(review.maxCostUsd !== undefined ? { maxCostUsd: review.maxCostUsd } : run.maxCostUsd !== undefined ? { maxCostUsd: run.maxCostUsd } : {}),
+				...(cap !== undefined ? { maxCostUsd: cap } : {}),
 				packages: false, github: false,
 				mergeReview: { subject: ref.subject, head: ref.head, base: ref.base, pullRequest: ref.pullRequest },
 			},

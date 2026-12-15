@@ -305,6 +305,20 @@ test("portfolio run option survives the safe rule projection and explains its bu
   assert.ok(!ordinary.rows[0].chips.some(chip => chip.text === "budget split"));
 });
 
+test("a lifted limit survives projection as its word, and reads as what may cost more, never as a narrowing (issue #1456)", () => {
+  const chips = (over) => build({ snapshot: snapshot([rule(over)]) }).rows[0].chips.map(({ kind, text }) => [kind, text]);
+  const lifted = build({ snapshot: snapshot([rule({ maxTurns: "none", maxCostUsd: "none" })]) }).rows[0];
+  assert.deepEqual([lifted.trigger.maxTurns, lifted.trigger.maxCostUsd], ["none", "none"]);
+  const said = chips({ maxTurns: "none", maxCostUsd: "none" });
+  assert.deepEqual(said.filter(([kind]) => kind === "costs-more"), [["costs-more", "no turn limit"], ["costs-more", "no dollar limit of its own"]]);
+  assert.ok(!said.some(([, text]) => text === "reviewed constraints"), JSON.stringify(said));
+  assert.ok(chips({ maxTurns: "none", maxCostUsd: "none", models: ["anthropic/a"] }).some(([, text]) => text === "reviewed constraints"), "a model list still narrows beside it");
+  assert.ok(!chips({ maxTurns: 40 }).some(([kind]) => kind === "costs-more"), "a number is no such thing");
+  // A subscription allowance and an approved raise take no word.
+  const other = build({ snapshot: snapshot([rule({ maxSubscriptionUsd: "none", gateBudgetRaiseUsd: "none" })]) }).rows[0].trigger;
+  assert.deepEqual([Object.hasOwn(other, "maxSubscriptionUsd"), Object.hasOwn(other, "gateBudgetRaiseUsd")], [false, false]);
+});
+
 test("fractional reviewed dollar caps survive projection while invalid money is excluded", () => {
   const got = build({ snapshot: snapshot([rule({ maxCostUsd: 0.25, gateBudgetRaiseUsd: 0.5 })]) });
   assert.equal(got.rows[0].trigger.maxCostUsd, 0.25);

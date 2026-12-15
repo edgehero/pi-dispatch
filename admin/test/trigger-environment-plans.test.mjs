@@ -733,12 +733,42 @@ test("a cap that clears the floor and not a short task previews, with a warning 
   assert.deepEqual(both.summary.filter((line) => line.includes("only for the smallest first call")).map((line) => line.split(" ")[0]), [OPUS]);
 });
 
+test("maxCostUsd none is said in words and always as a widening, written as it is under version 21, and goes back to an amount (issue #1456)", async () => {
+  const widening = (out) => out.summary.filter((line) => line.startsWith("This widens what each job may spend"));
+  // Under the deployment's cap, beside this trigger's own lower one.
+  const live = (triggersVersion, jobDataVersion) => ({ readHosts: async () => ({ hosts: [{ name: "mini1", triggersVersion, jobDataVersion }] }) });
+  const under = fixture({ run: { maxCostUsd: "2" }, settings: { maxCostUsd: "5" }, deps: live("21", "26") });
+  const a = await write(under, { maxCostUsd: "none" });
+  assert.ok(a.summary.includes("Job cap: $2.00 to no limit; its jobs run under the deployment's $5.00."), JSON.stringify(a.summary));
+  assert.deepEqual(widening(a), ["This widens what each job may spend: no cap of its own, up to the deployment's $5.00."]);
+  assert.deepEqual([under.entry().run.maxCostUsd, JSON.parse(under.read()).version], ["none", 21]);
+  // Where none was set and the deployment sets none: no number moves, and it is still a widening.
+  const open = fixture({ deps: live("21", "26") });
+  const b = await write(open, { maxCostUsd: "none" });
+  assert.ok(b.summary.includes("Job cap: no limit, where this trigger set none; the deployment sets none, so its jobs have no cap."), JSON.stringify(b.summary));
+  assert.deepEqual(widening(b), ["This widens what each job may spend: no cap at all."]);
+  // Back to an amount: no widening, and the file keeps no version nothing in it needs.
+  const c = await write(open, { maxCostUsd: "1.50" });
+  assert.ok(c.summary.includes("Job cap: no limit to $1.50."), JSON.stringify(c.summary));
+  assert.deepEqual(widening(c), []);
+  assert.equal(JSON.parse(open.read()).version, undefined);
+  for (const line of [...a.summary, ...b.summary, ...c.summary]) assert.doesNotMatch(line, /\$none|\$NaN/);
+  // A live host of the release before would refuse the file as newer, so the page names it and writes nothing.
+  const mixed = fixture({ deps: live("20", "25") });
+  assert.match((await refusal(mixed, { maxCostUsd: "none" })).refusal, /mini1/);
+  // Any other word is the loader's refusal, as before.
+  for (const bad of ["None", "unlimited", "0", ""]) assert.match((await refusal(open, { maxCostUsd: bad })).refusal, /run\.maxCostUsd/, bad);
+});
+
 test("a raise above the deployment's cap refuses in words that say a trigger can only lower it", async () => {
   const f = fixture({ settings: { maxCostUsd: "5" } });
   const out = await refusal(f, { maxCostUsd: "7" });
   assert.equal(out.refusal, "A trigger's job cap can only lower the deployment's: $7.00 is above its $5.00. Set $5.00 or less here, or remove this trigger's cap to run under the deployment's. The deployment's own cap belongs to its settings, not to this page.");
   assert.doesNotMatch(out.refusal, /raise/i);
   assert.ok((await f.service.preview(ask(f, { maxCostUsd: "5" }), operator)).plan, "exactly the deployment's is not above it");
+  // Issue #1456: "none" is above nothing. It lifts this trigger's own cap, and the deployment's still holds its jobs.
+  const none = fixture({ settings: { maxCostUsd: "5" }, deps: { readHosts: async () => ({ hosts: [] }) } });
+  assert.ok((await none.service.preview(ask(none, { maxCostUsd: "none" }), operator)).plan, "none is no raise of the deployment's");
   // What the specs promise: it may offer this trigger's own cap, below the deployment's, and never to move the deployment's.
   const below = fixture({ run: { provider: "anthropic", model: "claude-opus-5-5", maxCostUsd: "1" }, settings: { maxCostUsd: "5" } });
   assert.match((await refusal(below, { maxCostUsd: "0.5" })).refusal, /a job cap of at least \$2\.654295/);

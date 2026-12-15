@@ -215,6 +215,21 @@ test("a pool mixing billing classes without the trigger's own positive cap refus
 	assert.equal((await select(modelSelectionRedis(), continuation, mixedJob({ maxCostUsd: undefined, modelSelectionContinuation: { ref: mixed[0], billing: "api", binding: null } }))).refused, "auth-route-unbounded");
 });
 
+test("a trigger's none stands in for the cap a mixed pool needs: it draws either class, under the deployment's cap or under none (issue #1456)", async () => {
+	for (const maxCostMicros of [null, 5_000_000]) {
+		for (const [randomInt, ref, billing] of [[(max) => max - 1, mixed[0], "api"], [() => 0, mixed[1], "subscription"]]) {
+			for (const seams of bothSeams(live())) {
+				const picked = await select(modelSelectionRedis(), { ...seams, randomInt }, mixedJob({ maxCostUsd: "none", maxCostMicros }));
+				assert.deepEqual([picked.ref, picked.selection.billing, picked.job.maxCostMicros], [ref, billing, maxCostMicros]);
+			}
+		}
+	}
+	// Never for a job that keeps its limits, whatever it carries, nor with a cap the job was left at 0 under.
+	for (const patch of [{ followUp: {} }, { mergeReview: {} }, { watch: undefined, maxCostMicros: 0 }]) {
+		assert.equal((await select(modelSelectionRedis(), { subscriptionPolicyCheck: mixedPolicy, subscriptionCheck: async () => assert.fail("no candidate auth read"), randomInt: () => assert.fail("no draw") }, mixedJob({ maxCostUsd: "none", maxCostMicros: null, ...patch }))).refused, "auth-route-unbounded", JSON.stringify(patch));
+	}
+});
+
 test("a mixed pool whose trigger lost its cap refuses a retry before the stored choice is touched", async () => {
 	const redis = modelSelectionRedis();
 	await select(redis, { subscriptionPolicyCheck: mixedPolicy, subscriptionCheck: live() }, mixedJob());

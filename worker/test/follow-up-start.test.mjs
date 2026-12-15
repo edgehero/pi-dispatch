@@ -507,6 +507,7 @@ test("how the last follow-up sent stands on the queues: by its id on any of them
 	for (const over of [{ flow: "other" }, { trigger: { matched: { index: 1 } } }, { trigger: undefined }]) assert.equal((await now([queueOf("f2", "waiting", over)])).other, true);
 	assert.equal((await now([queueOf("f2")], true, { followUps: { ...record.followUps, made: null } })).other, true);
 	assert.equal((await now([queueOf("f2", "waiting", { maxCostUsd: undefined })])).capMicros, null);
+	assert.equal((await now([queueOf("f2", "waiting", { maxCostUsd: "none" })])).capMicros, null, "issue #1456: a word no follow-up is queued with is no cap, and no reason to fail the read");
 	// Not every queue there is: what was found stands, and an absence is not known.
 	assert.deepEqual(await now([queueOf()], false), { state: null });
 	assert.equal((await now([queueOf("f2", "active")], false)).state, "running");
@@ -669,6 +670,11 @@ test("at pickup the claim is asked for and everything is read once more; what is
 		// The queue's second attempt is asked all of it again, since the first never passed.
 		await assert.rejects(d.pick({ attemptsMade: 1 }), undefined, `${what}, the second attempt`);
 	}
+	// Issue #1456: a job with a word where its cap belongs is none this build queues. It is read as one with no cap to add, where
+	// parsing the word threw, and a throw here is a retry that could never end.
+	const worded = await due();
+	worded.job.data.maxCostUsd = "none";
+	assert.deepEqual(await worded.pick(), { ok: true });
 	// Stop following ends a later attempt too, whatever the first one did.
 	const again = await due();
 	assert.deepEqual(await again.pick(), { ok: true });

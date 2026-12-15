@@ -204,7 +204,8 @@ Two consequences worth internalising before you design anything:
   file); the admin's forge, action and settings vocabularies against `worker/src/triggers.mjs` and
   `runtime-settings.mjs`; `EXIT_POLICY`'s copies in the runner and the `deploy/` units; the runner's answer forge
   table, `ANSWER_FORGES`, against `FORGE_KINDS` and each forge's first `tokenVars`
-  (`worker/test/runner-answer-forges.test.mjs`); the receiver
+  (`worker/test/runner-answer-forges.test.mjs`); the runner's number for no turn limit, `NO_TURN_LIMIT`, against the
+  worker's, `NO_TURN_LIMIT_IN_CONTAINER` (`image/runner/test/no-turn-limit.integration.test.mjs`); the receiver
   filters' action sets as the loader's set minus their own named exclusions; the git hardening flags,
   which live in `worker/src/git-hardening.mjs` because seven files carried them by hand and one had
   quietly lost a flag; the pi tables that can be derived (`.github/scripts/pi-derived.mjs`, each checked-in

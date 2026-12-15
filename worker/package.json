@@ -57,6 +57,8 @@
     ".": "./src/index.mjs",
     "./config": "./src/config.mjs",
     "./job-limit-rules": "./src/job-limit-rules.mjs",
+    "./cap-widens": "./src/cap-widens.mjs",
+    "./no-limit": "./src/no-limit.mjs",
     "./exit-code": "./src/exit-code.mjs",
     "./entry": "./src/entry.mjs",
     "./git-hardening": "./src/git-hardening.mjs",

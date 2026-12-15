@@ -14,6 +14,7 @@ import { NEW_TASKS_IN_HAND_MAX } from "@edgehero/pi-dispatch/new-task";
 import { ITEM_MAKE_AZURE_UNTESTED } from "@edgehero/pi-dispatch/roadmap-asks";
 import { draftMarks } from "@edgehero/pi-dispatch/task-draft";
 import { FORGE_WORDS, TaskRefused, automationName, planNewTask, projectsRead, readTaskTriggers, taskMergeWords } from "../new-task-view.mjs";
+import { turnsText } from "../no-limit-words.mjs";
 import { textHtml } from "./confirm-view.mjs";
 import { html } from "./html.mjs";
 import { byOf } from "./roadmap-actions.mjs";
@@ -44,7 +45,7 @@ function runLine(plan, ctx) {
   const parts = [
     ["flow", "skill ", run.flow],
     ["model", "model ", modelOf(run, ctx.a.env, null)],
-    ["maxTurns", "", run.maxTurns === undefined ? "the deployment's turns" : `${run.maxTurns} turns at most`],
+    ["maxTurns", "", run.maxTurns === undefined ? "the deployment's turns" : turnsText(run.maxTurns)],
     run.image === undefined ? ["image", "", "the deployment's image"] : ["image", "image ", run.image],
   ].map(([name, before, value], i) => {
     const own = plan.options[name] === undefined ? "" : ", for this task alone";

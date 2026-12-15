@@ -25,6 +25,7 @@ import { TOKEN_NAME_RE } from "./console-tokens.mjs";
 import { LOCAL_ITEM_RE, localItemOf, parseLocalItem } from "./local-item.mjs";
 import { JOB_ID_RE, isFlowName } from "./new-task-job.mjs";
 import { taskOptionsOf, taskWordsOf, valkeyClock } from "./new-task.mjs";
+import { isNoLimit } from "./no-limit.mjs";
 import { isProjectId } from "./project-id.mjs";
 import { makeFieldsOf, unseenIn } from "./roadmap-asks.mjs";
 import { WORK_KEPT_MS } from "./retention.mjs";
@@ -199,6 +200,15 @@ const leftOf = (l) => (isObject(l) && KEPT_ID_RE.test(l.id ?? "") && some(l.file
 /** What an Apply that did not go in had copied first, where that is much: how many files, their bytes and since when. Nothing puts it back: the folder is as it was. */
 const copiesOf = (c) => (isObject(c) && KEPT_ID_RE.test(c.id ?? "") && some(c.files) && some(c.bytes) && timeOf(c.at) ? { id: c.id, files: c.files, bytes: c.bytes, at: c.at } : null);
 
+/**
+ * The version a task is written at: the lowest its content needs (`DES-STORE-VERSION-WHEN-NEEDED`'s rule). 2 where the person
+ * asked for no turn limit (issue #1456): a reader of 1 meets the word as an option it cannot read and takes the task for one with
+ * NO options, so its run would take the deployment's model, image and turns, and its next write would lose all three. At 2 it
+ * reads no task at all and leaves it alone.
+ */
+const FOLDER_TASK_READS = Object.freeze([1, 2]);
+const folderTaskVersion = (options) => (isNoLimit(options?.maxTurns) ? 2 : 1);
+
 /** A stored task REBUILT, or null for one this release does not read, which nothing acts on. */
 export function folderTaskOf(text) {
 	let t;
@@ -207,7 +217,7 @@ export function folderTaskOf(text) {
 	} catch {
 		return null;
 	}
-	if (!isObject(t) || t.v !== 1) return null;
+	if (!isObject(t) || !FOLDER_TASK_READS.includes(t.v)) return null;
 	const at = parseLocalItem(t.item);
 	const words = makeFieldsOf({ title: t.title, body: t.body, member: null }, { stored: true });
 	const run = runOf(t.run);
@@ -222,7 +232,7 @@ export function folderTaskOf(text) {
 	const left = rowsOf(t.left, FOLDER_LEFT_MAX, leftOf);
 	const copies = rowsOf(t.copies, FOLDER_LEFT_MAX, copiesOf);
 	return {
-		v: 1, item: t.item, project: t.project, number: at.number, folder: t.folder, by: t.by, at: t.at, title: words.title, ...(words.body !== null && { body: words.body }),
+		v: folderTaskVersion(options), item: t.item, project: t.project, number: at.number, folder: t.folder, by: t.by, at: t.at, title: words.title, ...(words.body !== null && { body: words.body }),
 		flow: t.flow, ...(Object.keys(options).length > 0 && { options }), ...(t.uncommitted === true && { uncommitted: true, ...(DIGEST_RE.test(t.work ?? "") && { work: t.work }) }),
 		...(HOST_RE.test(t.host ?? "") && { host: t.host }),
 		run, change, closed, ...(kept && { kept }), ...(left.length > 0 && { left }), ...(copies.length > 0 && { copies }),
@@ -458,9 +468,10 @@ export function makeFolderTasks({ redis, now = valkeyClock(redis), key = FOLDER_
 		async add(fields) {
 			await this.tidy();
 			const at = iso(await now());
-			const record = { v: 1, item: "", ...fields, at, run: { n: 1, state: "asked", at, by: fields.by, on: "folder" }, change: null, closed: null };
+			const v = folderTaskVersion(fields.options);
+			const record = { v, item: "", ...fields, at, run: { n: 1, state: "asked", at, by: fields.by, on: "folder" }, change: null, closed: null };
 			// The reference is written by the script, between these two: the record's own words are never searched for a mark.
-			const head = '{"v":1,"item":"';
+			const head = `{"v":${v},"item":"`;
 			const tail = JSON.stringify(record).slice(head.length);
 			if (folderTaskOf(`${head}${localItemOf(fields.project, 1)}${tail}`) === null) throw Object.assign(new Error("a task that does not read back"), { code: "invalid" });
 			const said = String(await redis.eval(ADD_SCRIPT, 3, key, folderTaskCountKey(key), sameKey(fields), fields.project, head, tail, String(FOLDER_TASK_SAME_MS), String(FOLDER_TASKS_OPEN_MAX), String(FOLDER_TASKS_PROJECT_MAX)));

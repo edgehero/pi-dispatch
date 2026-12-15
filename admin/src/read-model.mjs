@@ -57,6 +57,7 @@ import { DEFAULT_VALKEY_URL, artifactsDirPath, logsDirPath, defaultSandboxDir, d
 import { JOB_IDLE_MINUTES_DEFAULT, JOB_STALL_MINUTES_DEFAULT } from "@edgehero/pi-dispatch/job-limit-rules";
 import { settingsFilePath, readOverlay, readOverlayDocument, writeOverlay, KNOWN_KEYS, OPERATOR_ONLY_KEYS } from "@edgehero/pi-dispatch/runtime-settings";
 import { DOLLAR_ENV_NAMES, DOLLAR_SETTING_KEYS, checkDollarInvariant, effectiveCostCapMicros, formatMicros } from "@edgehero/pi-dispatch/money";
+import { DEFAULT_MAX_TURNS, NO_LIMIT, isNoLimit, isTurnLimit, turnLimitOf } from "@edgehero/pi-dispatch/no-limit";
 import { makeResidentMessages, residentMessageView, residentMessagesVersionKey } from "@edgehero/pi-dispatch/resident-messages";
 import { makeQuestionStore, publicQuestion, QUESTION_FINISHED_TTL_MS, questionChoicesOf, questionRequestOf, questionStateForRun, residentQuestionWordsOf } from "@edgehero/pi-dispatch/question-record";
 import { questionCueWords } from "@edgehero/pi-dispatch/question-contract";
@@ -121,7 +122,7 @@ import { isTriggersJob, makeParkedApprovalJudge, makePickupFileGates } from "@ed
 import { APPROVAL_END_PREFIX } from "@edgehero/pi-dispatch/approval-runtime";
 import { APPROVAL_DUE_KEY, APPROVAL_OPEN_SINCE, approvalChoicesOf, makeApprovalStore } from "@edgehero/pi-dispatch/approval-state";
 import { expectRefusal } from "@edgehero/pi-dispatch/file-expect";
-import { modelFrom, providerFrom, jobImageFrom, allowedModelsFrom, githubServedByServe, githubTriggerTransports } from "@edgehero/pi-dispatch/config";
+import { modelFrom, providerFrom, jobImageFrom, allowedModelsFrom, githubServedByServe, githubTriggerTransports, maxTurnsFrom } from "@edgehero/pi-dispatch/config";
 import { parseSandboxes, parseBudgetFrom, parseCpuReserve } from "@edgehero/pi-dispatch/host-telemetry";
 import { parseJobsMore, parseLiveJobs } from "@edgehero/pi-dispatch/live-jobs";
 import { CAP_SECRET, parseCaps } from "@edgehero/pi-dispatch/capabilities";
@@ -1187,6 +1188,7 @@ export async function enqueueDispatchRun({
   redisFn = makeRedisClient,
   now = () => Date.now(),
   connectTimeoutMs = CONFIRM_READ_TIMEOUT_MS,
+  interventionOrigin = "human",
 }) {
   const admission = await checkDispatchRun({ folder, flow, aiInvoked, env, readFlowGateFn, gitDirtyFn, localRepoProblemFn, revParseHeadFn, redisFn, now });
   if (admission.allowanceMayBeUsed) return { invalid: DISPATCH_RUN_ALLOWANCE_LOST, partial: true };
@@ -1218,7 +1220,7 @@ export async function enqueueDispatchRun({
     sent = true;
     // Reporting (issue #524): the one-minute dedup can swallow this enqueue, and then nothing new is queued. The
     // caller must not say "queued" for that, so it gets `existing` and the shared sentence to say instead.
-    const { id: jobId, existing } = await enqueueLocalJobReporting(queue, { folder, flow, task });
+    const { id: jobId, existing } = await enqueueLocalJobReporting(queue, { folder, flow, task, ...(interventionOrigin === "agent" ? { agentStart: true } : {}) });
     // The add was answered and its read back was not: a job with this id is there, whose it is is not known.
     if (existing === undefined) return enqueueUnread("the run", jobId);
     if (existing) return { ok: true, jobId, deduplicated: true, existing, said: swallowedRunSentence(jobId, existing) };
@@ -1338,6 +1340,22 @@ export function settingShown(key, overlay, env, { deploymentDir = null } = {}) {
   const fromEnv = env?.[name];
   if (typeof fromEnv === "string" && fromEnv !== "") return `${fromEnv} (env ${name})`;
   return deploymentDir === null ? "(not in the overlay; the worker's environment is not visible here)" : "(unset: no cap)";
+}
+
+/**
+ * The value a setting falls back to where the settings file names none, as far as this console can know it (issue #1456): a dollar
+ * key's and the turn limit's from the deployment's `.env` under `settingShown`'s rule, null for no cap, and undefined where the
+ * worker's environment is not visible here or the key's default lives in the worker's configuration.
+ */
+export function settingUnder(key, env, { deploymentDir = null, fs = nodeFs } = {}) {
+  if (DOLLAR_SETTING_KEYS.includes(key)) {
+    const raw = env?.[DOLLAR_ENV_NAMES[key]];
+    return typeof raw === "string" && raw !== "" ? raw : deploymentDir === null ? undefined : null;
+  }
+  if (key !== "maxTurns" || deploymentDir === null) return undefined;
+  const read = deploymentServiceEnv({ env, dir: deploymentDir, keys: ["PI_MAX_TURNS"], fs });
+  if (read.unreadable || read.untrusted || read.unread?.length > 0) return undefined;
+  try { return maxTurnsFrom(read.env); } catch { return undefined; }
 }
 
 /**
@@ -3863,7 +3881,7 @@ export function readTriggerEditor({ paths, env = {}, folder = null, deploymentDi
   let models = null;
   try { provider = overlay.provider ?? providerFrom(hints); model = overlay.model ?? modelFrom(hints); image = jobImageFrom(hints); models = allowedModelsFrom(hints); } catch {}
   return {
-    defaults: { flow: "required by the trigger", kind: "selected by the trigger kind", folder: "required for cron", task: "required for cron", repository: "forge routing", backend: backends[0]?.name ?? null, provider, model, image, models: models ?? "unrestricted", maxCostUsd: overlay.maxCostUsd ?? hints.PI_MAX_COST_USD ?? "no per-job dollar cap", packages: true, github: false, replicas: 1, resume: false, awaitInput: false, secrets: "none", secretFiles: "none", secretsProfile: "none", secretBundle: "project default", waitFor: "none", skillsDir: "none", instructions: "none", mayMerge: false, privateEndpoints: "none", locks: "none", command: "none", portfolio: false, fallbackModels: "none", auxiliaryModels: "none", modelSelection: "fixed or ordered fallback", excludeTools: "none", excludeExtensions: "none", excludeExtensionTools: "none", mcp: "none unless named by the trigger", gates: "none", gateTimeout: "no trigger expiry override", gateBudgetRaiseUsd: "none", maxTurns: overlay.maxTurns ?? parseNonNegInt(hints.PI_MAX_TURNS, 30), progress: false, statusComment: false, recover: false, steer: false,
+    defaults: { flow: "required by the trigger", kind: "selected by the trigger kind", folder: "required for cron", task: "required for cron", repository: "forge routing", backend: backends[0]?.name ?? null, provider, model, image, models: models ?? "unrestricted", maxCostUsd: overlay.maxCostUsd ?? hints.PI_MAX_COST_USD ?? "no per-job dollar cap", packages: true, github: false, replicas: 1, resume: false, awaitInput: false, secrets: "none", secretFiles: "none", secretsProfile: "none", secretBundle: "project default", waitFor: "none", skillsDir: "none", instructions: "none", mayMerge: false, privateEndpoints: "none", locks: "none", command: "none", portfolio: false, fallbackModels: "none", auxiliaryModels: "none", modelSelection: "fixed or ordered fallback", excludeTools: "none", excludeExtensions: "none", excludeExtensionTools: "none", mcp: "none unless named by the trigger", gates: "none", gateTimeout: "no trigger expiry override", gateBudgetRaiseUsd: "none", maxTurns: overlay.maxTurns ?? (isNoLimit(hints.PI_MAX_TURNS?.trim?.()) ? NO_LIMIT : parseNonNegInt(hints.PI_MAX_TURNS, DEFAULT_MAX_TURNS)), progress: false, statusComment: false, recover: false, steer: false,
       // Issue #888: the deployment's job limits, as its service env says them (the worker's own defaults when unset).
       idleTimeoutMinutes: parseNonNegInt(hints.PI_JOB_IDLE_MINUTES, JOB_IDLE_MINUTES_DEFAULT), stallTimeoutMinutes: parseNonNegInt(hints.PI_JOB_STALL_MINUTES, JOB_STALL_MINUTES_DEFAULT), maxMinutes: hints.PI_JOB_MAX_MINUTES ? parseNonNegInt(hints.PI_JOB_MAX_MINUTES, null) : "none" },
     ...readTriggerEgress({ deploymentDir, env, fs }),
@@ -4255,7 +4273,7 @@ export function normalizeTriggerForDisplay(entry) {
   // Which model this trigger's jobs run on (issue #502): every kind may name `provider`, `model` and
   // `maxTurns` since #502, and before it the record carried `model` for cron only, so the model-callable
   // dispatch_triggers read and the drill-in said "deployment default" for a webhook trigger that chose one.
-  // Mirrors the loader's shapes (a string, a positive integer) rather than re-validating. Spread only when
+  // Mirrors the loader's shapes (a string, a positive integer or the word for no turn limit) rather than re-validating. Spread only when
   // present, so a record for a trigger that names none keeps exactly its pre-#502 keys; cron keeps its
   // long-standing `model: null` sentinel below.
   const modelRef = {
@@ -4285,7 +4303,7 @@ export function normalizeTriggerForDisplay(entry) {
     ...Object.fromEntries(["awaitInput", "github", "progress", "statusComment", "recover", "steer"].filter((k) => typeof run[k] === "boolean").map((k) => [k, run[k]])),
     ...(typeof run.provider === "string" && run.provider !== "" && { provider: run.provider }),
     ...(typeof run.model === "string" && run.model !== "" && { model: run.model }),
-    ...(Number.isSafeInteger(run.maxTurns) && run.maxTurns >= 1 && { maxTurns: run.maxTurns }),
+    ...(isTurnLimit(run.maxTurns) && { maxTurns: run.maxTurns }),
     // The two spend narrowings no tool can set (issue #501, part 7): the allowed-model list (a fresh copy,
     // all strings, the loader's shape; the obligation from PR #536's review) and the per-job dollar cap, as written.
     // Shown because they decide what the trigger's jobs can reach and spend, and only the file says so. Model ids and
@@ -7392,12 +7410,15 @@ export function createFleetReader(
         const kind = RUN_KINDS.includes(reportedKind) || watchKind ? reportedKind : null;
         const backend = data.backend ?? parseHostBackends(typeof host?.backends === "string" ? host.backends : null)?.default ?? null;
         const instant = (v) => Number.isSafeInteger(v) && v >= 0 && v <= 8.64e15 ? new Date(v).toISOString() : null;
-        const maxTurns = data.maxTurns ?? settings.maxTurns;
+        // Issue #1456: the word for a job with no turn limit, as its record will hold it, by the worker's own rule (`turnLimitOf`).
+        // 0 where the settings file names no turns: the deployment's own are its worker's environment's, not known here, and 0 is
+        // no turn limit, so a job that takes them says none.
+        const maxTurns = turnLimitOf(data, settings.maxTurns ?? 0);
         return {
           target: text(targetFor(kind, data), /^[A-Za-z0-9._:/#! -]{1,300}$/), kind,
           flow: text(data.flow, SKILL_NAME_RE), backend: text(backend, /^[a-z][a-z-]{0,31}$/),
           provider: text(data.provider ?? settings.provider, RUN_PROVIDER_RE), model: text(data.model ?? settings.model, RUN_MODEL_RE),
-          maxTurns: Number.isSafeInteger(maxTurns) && maxTurns > 0 ? maxTurns : null,
+          maxTurns: isTurnLimit(maxTurns) ? maxTurns : null,
           project: text(projectOf(data, projects), PROJECT_ID_RE), host: text(host?.name, WORKER_NAME_RE),
           queue: text(job.queueName ?? job.queue?.name, /^[A-Za-z0-9@._-]{1,200}$/),
           queuedAt: queuedAtOf(job), startedAt: instant(job.processedOn),
