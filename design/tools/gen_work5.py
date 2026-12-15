@@ -6,8 +6,6 @@ Cards:
   (FleetScreen, FleetPartPaused, the built /fleet page).
 - WorkAutomationHistory: an automation's History: Fire now, its runs, jobs in line, other kinds' schedules, merging
   switches, what its jobs get on each host, and Delete (TriggerDetail, TriggerMergeGrant, TriggerEnvironment).
-- WorkEventCheck: Automations > Check an event: which rule would run, what it would meet, and rules that never take
-  effect (TriggersScreen, #1325).
 - WorkProjectSettings: a project's Settings: members, job size, allocation, limits, secrets, health targets, council
   settings, what its runs load, and Delete (ProjectDetail, ProjectLoads, #1242, #1316).
 - WorkRoadmapItem: one roadmap item: its lane and reason, Move and Pin, its parent and parts, what it waits on, what it
@@ -60,9 +58,11 @@ def jobs_page():
         acts(btn("Retry all 1", "", "rerun"), btn("Remove all 2", "ghost")) +
         note("Retry keeps the model the job drew: on OpenRouter it reserves the job&#39;s cap again ($2.00 here), on a plan it holds no dollars, and its preview says which. Kept by the queue until retried or removed."),
         id_="p-wj-failed", sub="2")
-    sched = wcard("Schedules", nexts([("clock", "Tidy the site folder, ops", "0 3 * * * · next 03:00 UTC, in 11h · stalls 0 of 2"),
-                                      ("clock", "Weekly budget split, ops", "0 6 * * 1 · next Mon 06:00 UTC · stalls 0 of 2"),
-                                      ("attention", "api roadmap, api", "0 6 * * * · next 06:00 UTC · overdue 4m on 8 Dec, stalls 1 of 3")]), id_="p-wj-sched")
+    # The schedules of the Automations list (gen_work11 RULES), by their names there.
+    sched = wcard("Schedules", nexts([("clock", "Tidy the site folder, ops", "0 3 * * * · next 03:00 UTC, in 11h · stalls 0 of 3"),
+                                      ("attention", "Docs nightly, docs", "0 5 * * * · next 05:00 UTC · refused every night: its job cap is above docs&#39;s day cap"),
+                                      ("attention", "api roadmap, api", "0 6 * * * · next 06:00 UTC · overdue 4m on 8 Dec, stalls 1 of 3"),
+                                      ("clock", "Weekly report, ops", "0 6 * * 1 · next Mon 06:00 UTC · stalls 0 of 3")]), id_="p-wj-sched")
     pause = wcard("Pause everything: its preview", nexts([
         ("pause", "Pauses 4 queues", "pi-jobs, pi-jobs@build3, pi-jobs@mini1, pi-jobs@mini2"),
         ("running", "4 running jobs keep running", "3 delayed and 2 held jobs wait until you resume"),
@@ -117,32 +117,6 @@ def autohistory_page():
              views(AUTO_TABS, "History", "Automation views") + day +
              f'<div class="wf-cols"><div class="wf-stack">{runs}{gets}{merge}</div><div class="wf-stack">{fire}{line_}{other}{delete}</div></div>')
     return wshell("Automations", ["Automations", "Fix frontend issues", "History"], inner)
-
-
-# ---------------------------------------------------------------- WorkEventCheck
-def eventcheck_page():
-    form = wcard("An event", props([("Forge", '<span class="wf-box wf-box--sm">GitHub</span>'), ("Repository", '<span class="wf-box wf-box--sm">acme/web</span>'),
-                                    ("What happens", '<span class="wf-box wf-box--sm">a comment on an issue</span>'), ("Its text", '<span class="wf-box wf-box--sm">@pi triage</span>'),
-                                    ("From", '<span class="wf-box wf-box--sm">a collaborator with write access</span>')]) +
-                 acts(btn("Check", "primary", "eye")) + note("Nothing is sent, queued or spent. Identity and permissions are assumed."), id_="p-wec-form")
-    result = wcard("Which automation would run", say("<b>Answer with @pi</b> would match, and run the skill <b>triage</b>.", "ok") +
-                   note("The comment holds @pi, so Answer with @pi matches. Its next word, triage, names Triage new api issues&#39; skill, so the task runs triage. The rest comes from Answer with @pi: it keeps a session, and its instructions go above the issue text."),
-                   id_="p-wec-result")
-    others = wcard("The others, and why not", wt([("Automation", False), ("Why not", False)], [
-        ["Fix frontend issues", "starts on a label, and this is a comment"], ["Triage new api issues", "acme/api only; only its skill is borrowed"],
-        ["Tidy the site folder", "a schedule, not an event"], ["Close the release issue", "a one-shot, already spent"], ["Review merge requests", "GitLab only"]]), id_="p-wec-others")
-    meet = wcard("What it would meet now", wt([("", False), ("Limit or gate", False), ("Now", False)], [
-        [mark(None), "Paid today, every task", "$15.04 of $25.00"], [mark(None), "This week, web", "$24.10 of $35.00"],
-        [mark("fix"), "Quiet hours, acme/web", "20:00 to 04:00 UTC on weekdays: it would wait until 04:00"],
-        [mark(None), "Same task and skill in 10 minutes", "none"], [mark(None), "Its machines", "mini1, mini2: 1 slot free"], [mark(None), "Egress", "api.github.com, npm"]]) +
-        note("The first row that would hold it is marked. A real delivery still checks its signature, bot loops and write access."), id_="p-wec-meet")
-    never = wcard("Never takes effect", nexts([
-        ("attention", "Label pi:fix on acme/web", "Fix frontend issues always takes it first: it is earlier and matches the same label"),
-        ("attention", "Docs nightly", "its job cap, $4.00, is above its daily window, $3.00"),
-        ("attention", "Weekend sweep", "its pause window covers every hour it could start")]), id_="p-wec-never")
-    inner = (head("Automations", "Describe an event and see which automation would start a task, and why the others would not.") + views(AUTO_VIEWS, "Check an event", "Automation views") +
-             f'<div class="wf-cols"><div class="wf-stack">{form}{result}{meet}</div><div class="wf-stack">{others}{never}</div></div>')
-    return wshell("Automations", ["Automations", "Check an event"], inner)
 
 
 # ---------------------------------------------------------------- WorkProjectSettings
@@ -372,11 +346,6 @@ README5 = {
                                 ["p-wah-day", "p-wah-runs", "p-wah-gets", "p-wah-merge", "p-wah-fire", "p-wah-line", "p-wah-other", "p-wah-delete"],
                                 "The trigger's row, its runs and spend, the queue, merge grants and their shadow (#1315), each host's doctor, the scheduler.",
                                 "It keeps TriggerDetail, TriggerMergeGrant and TriggerEnvironment whole as one automation's History.", P5),
-    "WorkEventCheck": rd("Automations > Check an event: describe an event, see which automation would start a task and why the others would not, what it would meet now, and the rules that never take effect.",
-                         "- **An event**: forge, repository, what happens, its text, who did it. Nothing is sent or spent.\n- **Which automation would run**, with the reason, and **the others** each with why not.\n- **What it would meet now**: every limit and gate, the first that would hold it marked (#1325).\n- **Never takes effect**: a rule an earlier one always takes first, a cap above its window, a pause window with no open hour.",
-                         ["p-wec-form", "p-wec-result", "p-wec-meet", "p-wec-others", "p-wec-never"],
-                         "The triggers file and the gates as they are now, the limits and windows, without a delivery.",
-                         "It keeps TriggersScreen's Which rule would run whole, with #1325's What it would meet.", P5),
     "WorkProjectSettings": rd("A project's Settings tab: its council, health targets, job size, what its runs load, members, share of the budget, limits, secrets and Delete.",
                               "- **Council** (#1242, #1241): every setting is a control a person sets here: the mode (Off, Advise, Shadow; Decide locked until its bar is met), 2 to 5 members with their model and what each looks for, the quorum, rounds and caps, the decision model, which says what kind a request is, what it may decide, a switch a class with roadmap among them and the floor locked, and the decision notes, which pi can draft. Preview changes opens one bar for all of them; turning it off, or a change that only narrows, applies at once, with Undo. With the fleet chat beside the page its cards are one column up to 1,800 px. Under it, Let the council decide, closed, with how far to go; then the shadow record with the miss and what councils cost, what it knows about the project and you, and what no council decides.\n- **The council's changes, and when it may decide** (`p-wps-council-states`): the preview; open, with the danger preview; deciding, with Back to shadow, which needs no Confirm; refused while a machine runs an older release; no council; a viewer.\n- **Defaults this project opts out of**: the relay, follow-ups, Draft a fix, the custom view snapshot, an agent switching merging back to shadow; on unless the project turns one off.\n- **Network** (#1416): what api allows and blocks beyond everyone's list, and what was refused today; Change opens Fleet > Network.\n- **Health targets** (#1316): each target, its limit and now; Change targets.\n- **Job size**: given against used, a suggestion, Preview this size.\n- **What its runs load**, per machine, where machines differ.\n- **Members**, **Share of the budget**, **Limits**, **Secrets**, and **Delete** with what refuses it.",
                               ["p-wps-council", "p-wps-defaults", "p-wps-network", "p-wps-health", "p-wps-size", "p-wps-loads", "p-wps-members", "p-wps-alloc", "p-wps-limits", "p-wps-bundle", "p-wps-delete", "p-wps-council-states"],
@@ -397,7 +366,6 @@ README5 = {
 CARDS5 = [
     ("WorkJobs", 1200, 1440, "Fleet > Jobs: queues, running, held, failed, schedules, Pause everything", "Jobs", jobs_page),
     ("WorkAutomationHistory", 1300, 1440, "An automation's History: Fire now, runs, merging, what its jobs get", "Fix frontend issues, History", autohistory_page),
-    ("WorkEventCheck", 1000, 1440, "Check an event: which automation would run, and what it would meet", "Check an event", eventcheck_page),
     ("WorkProjectSettings", 1300, 1440, "A project's Settings: council, health, size, loads, members, limits", "api, Settings", projectsettings_page),
     ("WorkRoadmapItem", 1000, 1440, "One roadmap item: lane, parts, what it waits on, cost, history", "api#163 on the roadmap", roadmapitem_page),
     ("WorkRequests", 1200, 1440, "Tasks > Needs you: requests, the council's lists, every state", "Needs you", requests_page),

@@ -5,7 +5,8 @@ built cards and names every run drawn with a target, host or venue that disagree
 
 The day is Thursday 8 October 2026 and the time is 15:39 UTC, so a card's dates stay in the past (Zero touch's fixes are
 24 and 29 September for that reason). The deployment is the repo's own `launch/fixture-deployment.mjs` shape: three
-hosts, five projects and seven triggers, plus the planned screens' additions marked `planned`.
+hosts, five projects and seven triggers, the six rules the Automations cards add (8 to 13, #1359), and the planned screens'
+additions marked `planned`.
 
 The Work cards tell a December story on top of it: where a card names a day ahead or behind (a roadmap, a plan, a To do), its
 today is Wednesday 9 December 2026 (gen_work3 sets the timelines to it, gen_work's `STORY_DATE` what a request says on hover).
@@ -43,12 +44,17 @@ PROJECTS = {
 TRIGGERS = {
     1: ("cron", "every day at 03:00 UTC, folder site on mini1", "tidy"),
     2: ("label", "pi:frontend added to an issue", "frontend-fix"),
-    3: ("comment", '"@pi" in a comment, keeps a session, has instructions', "fix"),
+    3: ("comment", '"@pi" in a comment, keeps a session, has instructions', "answer"),
     4: ("pull_request", "a merge request is opened or updated (GitLab)", "review"),
     5: ("issue", "issue #40 is closed, once", "release-notes"),
     6: ("cron", "every Monday at 06:00 UTC, folder pm on mini1", "weekly-report"),
     7: ("label", "pi:triage added to an issue; two replicas, recovery armed", "triage"),
-    11: ("answer", "planned: a run of api or web parks (an answer rule, #753)", "draft-answer"),
+    8: ("label", "pi:fix added to an issue", "fix"),
+    9: ("label", "pi:fix-billing added to an issue, on build3", "fix"),
+    10: ("watch", "shop-5xx: the same error 5 times in 10 minutes, from prod-alerts", "triage-incident"),
+    11: ("watch", "deploys: a release, from release-hook; keeps an issue, no model", "no skill"),
+    12: ("cron", "every day at 05:00 UTC, folder docs on mini1", "docs-fix"),
+    13: ("cron", "every day at 06:00 UTC, api's roadmap, folder pm on mini1", "roadmap-keeper"),
 }
 
 # The runs of the day, as the Runs card lists them: id -> (ended, target, flow, host, venue, outcome)

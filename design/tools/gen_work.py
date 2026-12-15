@@ -11,7 +11,6 @@ Cards:
 - WorkTask: one task's page while it needs you: the question, pi's suggestion, the choices, its story.
 - WorkNewTask: New task: a sentence, pi's draft, and what happens when you create it.
 - WorkAssistant: the assistant beside the board: what is going on, and an automation from a sentence.
-- WorkAutomations: what makes pi start on its own, each as a sentence, and templates to add one.
 - WorkSystem: System: is the factory healthy, and what it is doing, for when you want the machinery.
 - WorkFirstRun: Home before the first task: three steps.
 
@@ -782,14 +781,8 @@ def task_panel():
 # ---------------------------------------------------------------- style
 # The shell's rules (the sidebar, the top line and head, cards, marks, lanes and the task card, facts, steps and folds,
 # the columns and the state tiles) live in components/bundle.css since #1356, and so do the Needs you item's, Home's and,
-# since #1357, the task pages' (the side panel, tables, step strips, setting rows) and the New task dialog's, so the
-# console can paste them; what stays here is each page's own.
-CSS = """
-.wf-applied { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 12px 14px; border-radius: 14px; background: var(--running-tint); color: var(--ink); font-size: 13.5px; line-height: 19px; }
-.wf-applied > span { flex: 1 1 220px; }
-.wf-applied .ic { color: var(--running-ink); }
-
-"""
+# since #1357, the task pages' (the side panel, tables, step strips, setting rows) and the New task dialog's, and since
+# #1359 the Automations list's, so the console can paste them; what stays here is each page's own.
 
 
 # ---------------------------------------------------------------- shared pieces of Home
@@ -999,6 +992,17 @@ def flow_strip(id_="p-wh-flow"):
 
 # The last 7 days: day, spent, pull requests merged. Home's chart and the Spend page draw the same days.
 DAYS = [("Thu", 11.9, 4), ("Fri", 9.1, 3), ("Sat", 2.2, 0), ("Sun", 1.4, 1), ("Mon", 12.8, 5), ("Tue", 14.2, 6), ("Wed", 15.04, 5)]   # to STORY_DATE, a Wednesday
+# What each project paid: in those 7 days, and since Monday, which is the worker's own week (UTC) and what a cap "a week" is held
+# against. A card that says "this week" reads the second, and one that says "7 days" the first. Each column adds up to DAYS.
+PAID = {"api": (18.20, 11.40), "web": (24.10, 15.90), "billing": (21.40, 12.80), "docs": (2.19, 1.30), "ops": (.75, .64)}
+WEEK_USD = sum(v for _, v, _ in DAYS[-3:])
+assert [round(sum(p[i] for p in PAID.values()), 2) for i in (0, 1)] == [round(sum(v for _, v, _ in DAYS), 2), round(WEEK_USD, 2)], "the projects add up to the days"
+
+
+def paid_week(p, cap):
+    """What a project paid this week, its weekly share, and how far along that is."""
+    return f"${PAID[p][1]:.2f}", f"${cap:.2f}", PAID[p][1] / cap
+
 
 SUGGEST = [
     ("comment", "Answer what runs keep asking", "&#34;Which command runs the export tests?&#34; came up 6 times in api this week. pi drafted the instruction.",
@@ -1721,92 +1725,6 @@ AS_CSS = """
 .as-card__h .badge { margin-left: auto; }
 .as-card .wf-props { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 14px; }
 .as-card__a .muted { font-size: 12px; }
-.as-in { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: end; padding: 10px; border-radius: 16px; box-shadow: inset 0 0 0 1.5px var(--line-strong); }
-.as-in textarea { border: 0; background: transparent; color: var(--ink); font: inherit; font-size: 14px; resize: none; outline: none; }
-.as-foot { color: var(--ink-faint); font-size: 12px; line-height: 16px; }
-"""
-
-
-# ---------------------------------------------------------------- WorkAutomations
-AUTOS_W = [
-    ("forge", "bolt", "Fix frontend issues", "web", "When an issue in <b>web</b> gets the label <code class='wf-mono'>pi:frontend</code>, pi fixes it and opens a pull request.", "6 tasks this week · $1.30 paid", "on"),
-    ("forge", "bolt", "Triage new api issues", "api", "When an issue in <b>api</b> gets the label <code class='wf-mono'>pi:triage</code>, pi sorts it, and asks when it is unsure.", "11 this week · $0.40 paid", "on"),
-    ("forge", "bolt", "Fix api issues", "api", "When an issue in <b>api</b> gets the label <code class='wf-mono'>pi:fix</code>, pi fixes it and opens a pull request.", "9 tasks this week · $2.10 paid", "on"),
-    ("forge", "bolt", "Fix billing issues", "billing", "When an issue in <b>billing</b> gets the label <code class='wf-mono'>pi:fix</code>, pi fixes it and opens a pull request.", "4 tasks this week · $5.80", "on"),
-    ("forge", "comment", "Answer @pi in comments", "web", "When someone writes <b>@pi</b> in a comment, pi does what it asks, in the same session.", "4 this week · $0.30 paid", "on"),
-    ("forge", "pr", "Review merge requests", "billing", "When a merge request opens or changes in <b>billing-ui</b>, pi reviews it.", "3 this week · $0.60", "on"),
-    ("time", "clock", "Tidy the site folder", "ops", "<b>Every night at 03:00 UTC</b>, pi tidies the site folder on mini1.", "7 this week · $0.35", "on"),
-    ("time", "clock", "Weekly report", "ops", "<b>Every Monday at 06:00 UTC</b>, pi writes the week&#39;s report in the pm folder.", "1 this week · $0.40", "on"),
-    ("always", "beat", "triage", "api", "<b>Always on:</b> sorts new api issues into the labels they need next. <a class='link' href='#'>Message it</a>", "running 47m · $0.84 today", "on"),
-    ("plan", "flag", "web roadmap", "web", "When a <b>Now</b> slot on web&#39;s roadmap frees, pi would start the next item. It starts nothing yet.", "would have started 2", "shadow"),
-    ("plan", "fleet", "api council", "api", "Before a question reaches you, <b>3 models</b> vote. Today they would have settled 1 of 2.", "9 of 10 toward its bar", "shadow"),
-]
-KINDS = [("forge", "When something happens on the forge"), ("time", "On a schedule"), ("always", "Always on"), ("plan", "Learning: in shadow they record; a workflow runs each step as a job")]
-
-
-# What waits on a person, per automation: web#415 (Fix frontend issues), api#131 (Triage new api issues), triage's question.
-AUTO_NEEDS = {"Fix frontend issues": 1, "Triage new api issues": 1, "triage": 1}
-
-
-def auto_row(k, icon, name, p, sentence, stat, state):
-    n = AUTO_NEEDS.get(name)
-    needs = f'<span class="badge tone-parked">{ic("parked")}{n} needs you</span>' if n else ""
-    sw = (f'<span class="wf-sw wf-sw--on" role="switch" aria-checked="true" aria-label="{name} on"></span>' if state == "on" else
-          f'<span class="badge tone-idle">{ic("eye")}shadow</span>')
-    return f"""<li class="wf-auto">
-  <span class="wf-auto__i">{sm(icon)}</span>
-  <div class="wf-auto__m"><div class="tk__top"><b>{name}</b>{ptag(p)}{needs}</div><p>{sentence}</p></div>
-  <span class="wf-auto__s">{stat}</span>
-  {sw}
-</li>"""
-
-
-def automations_page():
-    groups = ""
-    for k, title in KINDS:
-        rows = "".join(auto_row(*a) for a in AUTOS_W if a[0] == k)
-        groups += f'<div class="wf-autog"><h3 class="wf-h3">{title}</h3><ul class="wf-autos">{rows}</ul></div>'
-    lst = wcard("Your automations", groups, sub=f"{len(AUTOS_W)} · each says when pi starts, and what it does", id_="p-wau-list",
-                end='<div class="seg" role="group" aria-label="Project"><button aria-pressed="true">All</button><button aria-pressed="false">api</button><button aria-pressed="false">web</button><button aria-pressed="false">billing</button><button aria-pressed="false">ops</button></div>')
-    tpl = [("bolt", "Fix issues with a label", "Label an issue, pi fixes it and opens a pull request.", "$1 to $3 a task"),
-           ("pr", "Review every pull request", "pi reads each change and leaves a review.", "under $1 a review"),
-           ("issue", "Triage new issues", "pi sorts new issues and asks when it is unsure.", "under $1 an issue"),
-           ("rerun", "Keep dependencies fresh", "Each week, one pull request with the updates.", "about $3 a week"),
-           ("edit", "Keep the docs true", "After each merge, pi checks the docs and opens a fix.", "$1 to $3 a merge"),
-           ("clock", "A weekly report", "Each Monday, what merged, what waits, what it cost.", "under $1 a week")]
-    tp = "".join(f'<a class="wf-tpl" href="#"><span class="wf-tpl__i">{ic(i)}</span><b>{t}</b><small>{d}</small><span class="wf-tpl__c">{c}</span></a>' for i, t, d, c in tpl)
-    applied = (f'<div class="wf-applied">{sm("layers")}<span><b>Development, light</b> is applied. This release changes its fix flow.</span>'
-               f'{btn("See the change", "")}{btn("Upgrade", "primary")}</div>')
-    templates = wcard("Start from a template", f'{applied}<div class="wf-tpls">{tp}</div>', sub="the starters, applied with your own models", id_="p-wau-templates")
-    ask = wcard("Or say it", f"""<p class="wf-say">Tell the assistant what should happen and when. It drafts the automation and shows you the preview.</p>
-  <div class="as-in"><textarea rows="2" aria-label="Describe an automation">every monday, update the dependencies in billing</textarea>{btn("Draft", "primary", sm=False)}</div>
-  <p class="as-foot">Stop them all at once with Pause everything, in System.</p>""", id_="p-wau-ask")
-    inner = (head("Automations", "What makes pi start on its own, each in one sentence", end=btn("New automation", "primary", "plus", sm=False)) + views(["All", "Map", "Check an event"], "All", "Automation views") +
-             f'<div class="wf-cols"><div class="wf-stack">{lst}</div><div class="wf-stack">{ask}{templates}</div></div>')
-    return wshell("Automations", ["Automations"], inner, tab="Home")
-
-
-AUTO_CSS = """
-.wf-autog { display: grid; gap: 8px; }
-.wf-autog + .wf-autog { margin-top: 10px; }
-.wf-autos { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
-.wf-auto { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto auto; gap: 14px; align-items: center; padding: 12px 14px; border-radius: 14px; background: var(--surface-2); }
-.wf-auto__i { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; background: var(--surface); color: var(--ink-muted); }
-.wf-auto__m { display: grid; gap: 3px; min-width: 0; }
-.wf-auto__m p { color: var(--ink-muted); font-size: 13.5px; line-height: 19px; }
-.wf-auto__m p b { color: var(--ink); }
-.wf-auto__s { color: var(--ink-muted); font-size: 12.5px; font-weight: 600; white-space: nowrap; }
-.wf-tpls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-.wf-tpl { display: grid; gap: 4px; align-content: start; padding: 14px; border-radius: 14px; background: var(--surface-2); color: var(--ink); text-decoration: none; }
-.wf-tpl__i { display: grid; place-items: center; width: 32px; height: 32px; margin-bottom: 4px; border-radius: 10px; background: var(--surface); }
-.wf-tpl b { font-size: 14px; }
-.wf-tpl small { color: var(--ink-muted); font-size: 12.5px; line-height: 17px; }
-.wf-tpl__c { margin-top: 4px; color: var(--ink-faint); font-size: 12px; font-weight: 650; }
-@media (max-width: 760px) {
-  .wf-auto { grid-template-columns: 36px minmax(0, 1fr); }
-  .wf-auto__s, .wf-auto > :last-child { grid-column: 2; justify-self: start; }
-  .wf-tpls { grid-template-columns: minmax(0, 1fr); }
-}
 """
 
 
@@ -1836,7 +1754,7 @@ def system_page():
     lq = "".join(f'<li>{sm(g)}<span><b>{a}</b><small>{b}</small></span></li>' for g, a, b in line_)
     qcard = wcard("In line", f'<ul class="wf-next">{lq}</ul><p class="wf-sys__l">The longest has waited 1h. Each says why on its card.</p>', sub="3 tasks", id_="p-ws-line")
     spend = wcard("Limits", f"""{meterrow("Paid today", "of $25.00, on OpenRouter", 0.6, "$15.04", "$25.00")}
-  {meterrow("Paid this week", "of $120.00", 0.41, "$49.20", "$120.00")}
+  {meterrow("Paid this week", "of $120.00", WEEK_USD / 120, f"${WEEK_USD:.2f}", "$120.00")}
   {meterrow("Google AI Ultra", "of its month, resets 1 Jan", 0.44, "44%", "100%")}
   <p class="wf-sys__l">Claude Max needs signing in again, so new runs leave it out of each pool and the other models keep their shares. ChatGPT Pro reports no window and has met no limit today.</p>
   <p class="wf-sys__l">At 80% of a job-count window, new starts are refused: the soft hold. Dollar caps refuse at the cap. <a class="link" href="#">Spend</a></p>""", id_="p-ws-limits")
@@ -1955,13 +1873,13 @@ MAP_PAGES = [
     ("Trigger", "/automation/triggers/:index", ["/config/trigger"], "Automations &gt; an automation", "WorkAutomation, WorkAutomationHistory"),
     ("Add a trigger", "/automation/triggers/new", ["/config/trigger-add"], "Automations &gt; New automation", "WorkAutomationEdit"),
     ("Check an event", "/automation/check", ["/triggers/check"], "Automations &gt; Check an event", "WorkEventCheck"),
-    ("Watch", "/automation/watch", ["/watch"], "Automations &gt; a learning automation", "WorkWatchLearn"),
-    ("Watch board", "/automation/watch/board", ["/watch/board"], "Automations &gt; a learning automation", "WorkWatchLearn"),
-    ("Dispatchers", "/automation/dispatchers", ["/dispatchers"], "Automations &gt; a learning automation", "WorkWatchLearn"),
+    ("Watch", "/automation/watch", ["/watch"], "Automations &gt; Watch and learning", "WorkWatchLearn"),
+    ("Watch board", "/automation/watch/board", ["/watch/board"], "Automations &gt; Watch and learning", "WorkWatchLearn"),
+    ("Dispatchers", "/automation/dispatchers", ["/dispatchers"], "Automations &gt; Watch and learning", "WorkWatchLearn"),
     ("Residents", "/automation/residents", ["/fleet/residents"], "Automations &gt; All, always on", "WorkAutomations, WorkResidentEdit"),
     ("Resident", "/automation/residents/:name", ["/fleet/resident"], "Automations &gt; an always-on automation", "WorkResident"),
     ("Starters", "/automation/starters", ["/starters"], "Automations &gt; All, Start from a template", "WorkAutomations"),
-    ("Starter", "/automation/starters/:name", ["/starters/starter"], "Automations &gt; New automation, from a template", "WorkAutomationEdit"),
+    ("Starter", "/automation/starters/:name", ["/starters/starter"], "Automations &gt; All, a starter&#39;s own page", "WorkAutomations"),
     ("System", "/system", [], "System", "WorkSystem"),
     ("Runs", "/runs", [], "System &gt; Runs", "WorkRuns"),
     ("Run", "/run", [], "System &gt; Runs &gt; an attempt", "WorkRun, WorkRunLive"),
@@ -2321,28 +2239,6 @@ README = {
 
 {FIX} Trigger 13 is sample data.
 """,
-"WorkAutomations": f"""Automations: what makes pi start on its own, each as one sentence, grouped by what starts it, with templates to add one.
-
-{P}
-
-**How a person uses it.**
-- **Your automations**, grouped: when something happens on the forge, on a schedule, always on, and learning (in shadow they record what they would start; a workflow dispatcher runs each step as a job).
-- Each row says **when** and **what pi does** in one sentence, how many tasks it started this week and what they cost, and a switch.
-- **What waits on you** (#1462): a row with something waiting says how many, "1 needs you", and opens that automation's Needs you. The list counts; it never draws the items, which Home and each automation's page draw.
-- **Or say it**: describe one to the assistant.
-- **Start from a template**: the starters, each with what it costs. An applied starter that this release changes says so, with See the change and Upgrade (#1324).
-- **Always on** rows can be messaged from their page (#1266).
-
-**Panels.** `p-wau-list`, `p-wau-ask`, `p-wau-templates`.
-
-**The server provides.** Every trigger, watch rule, dispatcher, resident, roadmap drive and council (Automation's All today), with each one's starts and spend this week, and how many requests wait on each; the starters.
-
-**Why it works this way.** Triggers, residents, watch rules and dispatchers are kinds of the same thing to a person: a reason pi starts. Their own pages keep their exact words.
-
-**Added for #1462.** A count of what waits on each automation, as the owner asked on 14 Dec.
-
-{FIX}
-""",
 "WorkSystem": f"""System: how the factory runs, in one page, for when something is wrong or you want the machinery.
 
 {P}
@@ -2381,7 +2277,7 @@ README = {
 """,
 }
 
-PAGE_CSS = CSS + HOME_CSS + TASK_CSS + NEW_CSS + AS_CSS + AUTO_CSS + SYS_CSS + FIRST_CSS + MAP_CSS
+PAGE_CSS = HOME_CSS + TASK_CSS + NEW_CSS + AS_CSS + SYS_CSS + FIRST_CSS + MAP_CSS
 
 CARDS = [
     ("WorkMap", 1900, 1440, "The redesign on one page: why, the loop, the lanes, where pages go, fewer words", "Work first", map_page),
@@ -2390,7 +2286,6 @@ CARDS = [
     ("WorkTask", 1500, 1440, "A task that needs you: the question, pi's suggestion, the choices and its story", "Task api#131", task_page),
     ("WorkNewTask", 1100, 1440, "New task: your words, pi's draft, and what happens when you create it", "New task", newtask_page),
     ("WorkAssistant", 1500, 1440, "The assistant beside the board: what is going on, and an automation from a sentence", "Ask pi", assistant_page),
-    ("WorkAutomations", 1500, 1440, "Automations as sentences, grouped by what starts them, with templates", "Automations", automations_page),
     ("WorkSystem", 1300, 1440, "System: how the factory runs, for when something is wrong", "System", system_page),
     ("WorkFirstRun", 1200, 1440, "Home before the first task: three steps", "Welcome", firstrun_page),
 ]

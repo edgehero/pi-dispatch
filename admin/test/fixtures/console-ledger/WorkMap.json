@@ -1,7 +1,7 @@
 {
   "card": "WorkMap",
   "pr": 1356,
-  "words": "dcbcc6aa7f7db0d5c1ad6871894615e993a1c1bcce7ca8af34e2c64e400aaea3",
+  "words": "b62c40b64c09df4028b964e744f55f94bd584949f19c8e5516d12363d74d1fe5",
   "elements": [
     {"el":"p-wm-loop","kind":"panel","status":"illustrative","reason":"the loop a task follows, which #1309, #1357 and #1358 build"},
     {"el":"p-wm-lanes","kind":"panel","status":"illustrative","reason":"the six lanes, which #1309 builds"},

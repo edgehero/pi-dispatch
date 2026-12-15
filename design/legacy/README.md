@@ -22,10 +22,10 @@ Nothing here is regenerated: `design/tools/build.py` deletes any of these a gene
 | ConnectionsScreen | WorkConnectionsEdit | the whole page |
 | CouncilRun | WorkCouncil | the whole page |
 | DevicesScreen | WorkSignIn | Remembered browsers |
-| DispatcherScreen | WorkWatchLearn | a learning automation |
-| DispatcherShadow | WorkWatchLearn | in shadow |
-| DispatcherWorkflow | WorkWatchLearn | what it may start |
-| DispatchersScreen | WorkWatchLearn | a learning automation |
+| DispatcherScreen | WorkWatchLearn | what one may do, How it decides, and what waits for #1268 |
+| DispatcherShadow | WorkWatchLearn | one that decides in shadow |
+| DispatcherWorkflow | WorkWatchLearn | one that follows something in steps |
+| DispatchersScreen | WorkWatchLearn | every dispatcher, with none chosen |
 | ErrorPage | WorkSignIn | error pages |
 | FleetChat | WorkAssistant | the whole page |
 | FleetChatConfirm | WorkAssistant | a write's preview and Confirm |
@@ -101,8 +101,8 @@ Nothing here is regenerated: `design/tools/build.py` deletes any of these a gene
 | SpendCapacity | WorkSpendViews | Capacity |
 | SpendPhone | none | the phone is not designed now (#1352) |
 | SpendScreen | WorkSpend | the whole page |
-| StarterApply | WorkAutomationEdit | from a template |
-| StarterGallery | WorkAutomations | templates |
+| StarterApply | WorkAutomations | a starter's own page |
+| StarterGallery | WorkAutomations | Starters, Applied here, From a folder or GitHub |
 | TopologyScreen | WorkFlowsMap | the whole page |
 | TriggerDetail | WorkAutomationHistory | Fire now, its runs, other kinds |
 | TriggerEditor | WorkAutomationEdit | the whole page |
@@ -115,7 +115,7 @@ Nothing here is regenerated: `design/tools/build.py` deletes any of these a gene
 | UpdatesScreen | WorkSecurity | Updates |
 | VenueDetail | WorkHost | where jobs run here |
 | WatchBoard | WorkWatchLearn | findings and its board |
-| WatchScreen | WorkWatchLearn | a watch |
+| WatchScreen | WorkWatchLearn | Sources, Watch rules, its findings |
 | ZeroTouchPhone | none | the phone is not designed now (#1352) |
 | ZeroTouchScreen | WorkZeroTouch | the whole page |
 | ZeroTouchViewer | WorkZeroTouch | as a viewer |

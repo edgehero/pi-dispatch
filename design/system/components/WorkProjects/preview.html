@@ -6,11 +6,6 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Projects</title>
 <style>
-.wf-applied { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 12px 14px; border-radius: 14px; background: var(--running-tint); color: var(--ink); font-size: 13.5px; line-height: 19px; }
-.wf-applied > span { flex: 1 1 220px; }
-.wf-applied .ic { color: var(--running-ink); }
-
-
 .live--sm { height: 26px; padding: 0 10px; font-size: 12px; background: var(--ok-tint); }
 
 .wf-q { font-size: 20px; line-height: 28px; font-weight: 750; letter-spacing: -.01em; }
@@ -52,30 +47,6 @@
 .as-card__h .badge { margin-left: auto; }
 .as-card .wf-props { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 14px; }
 .as-card__a .muted { font-size: 12px; }
-.as-in { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: end; padding: 10px; border-radius: 16px; box-shadow: inset 0 0 0 1.5px var(--line-strong); }
-.as-in textarea { border: 0; background: transparent; color: var(--ink); font: inherit; font-size: 14px; resize: none; outline: none; }
-.as-foot { color: var(--ink-faint); font-size: 12px; line-height: 16px; }
-
-.wf-autog { display: grid; gap: 8px; }
-.wf-autog + .wf-autog { margin-top: 10px; }
-.wf-autos { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
-.wf-auto { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto auto; gap: 14px; align-items: center; padding: 12px 14px; border-radius: 14px; background: var(--surface-2); }
-.wf-auto__i { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; background: var(--surface); color: var(--ink-muted); }
-.wf-auto__m { display: grid; gap: 3px; min-width: 0; }
-.wf-auto__m p { color: var(--ink-muted); font-size: 13.5px; line-height: 19px; }
-.wf-auto__m p b { color: var(--ink); }
-.wf-auto__s { color: var(--ink-muted); font-size: 12.5px; font-weight: 600; white-space: nowrap; }
-.wf-tpls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-.wf-tpl { display: grid; gap: 4px; align-content: start; padding: 14px; border-radius: 14px; background: var(--surface-2); color: var(--ink); text-decoration: none; }
-.wf-tpl__i { display: grid; place-items: center; width: 32px; height: 32px; margin-bottom: 4px; border-radius: 10px; background: var(--surface); }
-.wf-tpl b { font-size: 14px; }
-.wf-tpl small { color: var(--ink-muted); font-size: 12.5px; line-height: 17px; }
-.wf-tpl__c { margin-top: 4px; color: var(--ink-faint); font-size: 12px; font-weight: 650; }
-@media (max-width: 760px) {
-  .wf-auto { grid-template-columns: 36px minmax(0, 1fr); }
-  .wf-auto__s, .wf-auto > :last-child { grid-column: 2; justify-self: start; }
-  .wf-tpls { grid-template-columns: minmax(0, 1fr); }
-}
 
 .wf-sysbig { display: flex; gap: 12px; align-items: flex-start; padding: 16px 18px; border-radius: var(--radius-lg); background: var(--tone-tint); color: var(--ink); font-size: 16px; line-height: 23px; }
 .wf-sysbig .dot { flex: none; width: 11px; height: 11px; margin-top: 6px; border-radius: 50%; background: var(--tone); box-shadow: 0 0 0 4px color-mix(in srgb, var(--tone) 25%, transparent); }
@@ -285,35 +256,35 @@
   <p class="pc__goal"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-flag"/></svg><span><b>Billing launch, 15 Jan</b> · 7 days of slack</span></p>
   <div class="lb"><div class="lb__bar" role="img" aria-label="5 tasks by lane"><span class="lb__s tone-idle"></span><span class="lb__s tone-running"></span><span class="lb__s tone-parked"></span><span class="lb__s tone-attention"></span><span class="lb__s tone-attention"></span></div><div class="lb__k"><span class="tone-idle"><i></i>1 in line</span><span class="tone-running"><i></i>1 working</span><span class="tone-parked"><i></i>1 need you</span><span class="tone-attention"><i></i>2 in review</span></div></div>
   <dl class="pc__n"><div><dt>Merged, 30 days</dt><dd>23</dd></div><div><dt>Per merged change</dt><dd>$1.40</dd></div></dl>
-  <div class="meterrow"><span class="meterrow__l">This week<small>of $40.00</small></span><svg class="pbar tone-ok" height="10" role="meter" aria-valuenow="46" aria-valuemax="100" aria-label="This week of $40.00: $18.20 of $40.00"><rect class="pbar__bed" width="100%" height="10" rx="5"/><rect class="pbar__fill" width="46.0%" height="10" rx="5"/><line class="pbar__hold" x1="80%" x2="80%" y1="-3" y2="13"/></svg><span class="meterrow__v">$18.20 <span>/ $40.00</span></span></div>
+  <div class="meterrow"><span class="meterrow__l">This week<small>of $40.00</small></span><svg class="pbar tone-ok" height="10" role="meter" aria-valuenow="29" aria-valuemax="100" aria-label="This week of $40.00: $11.40 of $40.00"><rect class="pbar__bed" width="100%" height="10" rx="5"/><rect class="pbar__fill" width="28.5%" height="10" rx="5"/><line class="pbar__hold" x1="80%" x2="80%" y1="-3" y2="13"/></svg><span class="meterrow__v">$11.40 <span>/ $40.00</span></span></div>
   <div class="pc__f"><p class="pc__h tone-attention"><span class="dot"></span>CI red 6h, its target is 4h</p><span class="pc__c"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-fleet"/></svg>council in shadow, 9 of 10</span></div>
 </article><article class="pc">
   <div class="pc__top"><span class="wf-ptag wf-ptag--2">web</span><span class="pc__r">acme/web</span></div>
   <p class="pc__goal"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-flag"/></svg><span><b>Billing launch, 15 Jan</b> · on its path: Date format for exports</span></p>
   <div class="lb"><div class="lb__bar" role="img" aria-label="5 tasks by lane"><span class="lb__s tone-idle"></span><span class="lb__s tone-running"></span><span class="lb__s tone-parked"></span><span class="lb__s tone-attention"></span><span class="lb__s tone-ok"></span></div><div class="lb__k"><span class="tone-idle"><i></i>1 in line</span><span class="tone-running"><i></i>1 working</span><span class="tone-parked"><i></i>1 need you</span><span class="tone-attention"><i></i>1 in review</span><span class="tone-ok"><i></i>1 to merge</span></div></div>
   <dl class="pc__n"><div><dt>Merged, 30 days</dt><dd>31</dd></div><div><dt>Per merged change</dt><dd>$1.12</dd></div></dl>
-  <div class="meterrow"><span class="meterrow__l">This week<small>of $35.00</small></span><svg class="pbar tone-ok" height="10" role="meter" aria-valuenow="69" aria-valuemax="100" aria-label="This week of $35.00: $24.10 of $35.00"><rect class="pbar__bed" width="100%" height="10" rx="5"/><rect class="pbar__fill" width="69.0%" height="10" rx="5"/><line class="pbar__hold" x1="80%" x2="80%" y1="-3" y2="13"/></svg><span class="meterrow__v">$24.10 <span>/ $35.00</span></span></div>
+  <div class="meterrow"><span class="meterrow__l">This week<small>of $35.00</small></span><svg class="pbar tone-ok" height="10" role="meter" aria-valuenow="45" aria-valuemax="100" aria-label="This week of $35.00: $15.90 of $35.00"><rect class="pbar__bed" width="100%" height="10" rx="5"/><rect class="pbar__fill" width="45.4%" height="10" rx="5"/><line class="pbar__hold" x1="80%" x2="80%" y1="-3" y2="13"/></svg><span class="meterrow__v">$15.90 <span>/ $35.00</span></span></div>
   <div class="pc__f"><p class="pc__h tone-ok"><span class="dot"></span>3 health targets met</p></div>
 </article><article class="pc">
   <div class="pc__top"><span class="wf-ptag wf-ptag--3">billing</span><span class="pc__r">acme/billing, acme/billing-ui, a folder</span></div>
   <p class="pc__goal"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-flag"/></svg><span><b>Billing launch, 15 Jan</b> · 7 days of slack</span></p>
   <div class="lb"><div class="lb__bar" role="img" aria-label="2 tasks by lane"><span class="lb__s tone-running"></span><span class="lb__s tone-parked"></span></div><div class="lb__k"><span class="tone-running"><i></i>1 working</span><span class="tone-parked"><i></i>1 need you</span></div></div>
   <dl class="pc__n"><div><dt>Merged, 30 days</dt><dd>9</dd></div><div><dt>Per merged change</dt><dd>$2.05</dd></div></dl>
-  <div class="meterrow"><span class="meterrow__l">This week<small>of $25.00</small></span><svg class="pbar tone-attention" height="10" role="meter" aria-valuenow="86" aria-valuemax="100" aria-label="This week of $25.00: $21.40 of $25.00"><rect class="pbar__bed" width="100%" height="10" rx="5"/><rect class="pbar__fill" width="86.0%" height="10" rx="5"/><line class="pbar__hold" x1="80%" x2="80%" y1="-3" y2="13"/></svg><span class="meterrow__v">$21.40 <span>/ $25.00</span></span></div>
+  <div class="meterrow"><span class="meterrow__l">This week<small>of $25.00</small></span><svg class="pbar tone-ok" height="10" role="meter" aria-valuenow="51" aria-valuemax="100" aria-label="This week of $25.00: $12.80 of $25.00"><rect class="pbar__bed" width="100%" height="10" rx="5"/><rect class="pbar__fill" width="51.2%" height="10" rx="5"/><line class="pbar__hold" x1="80%" x2="80%" y1="-3" y2="13"/></svg><span class="meterrow__v">$12.80 <span>/ $25.00</span></span></div>
   <div class="pc__f"><p class="pc__h tone-ok"><span class="dot"></span>2 health targets met</p></div>
 </article><article class="pc">
   <div class="pc__top"><span class="wf-ptag wf-ptag--4">docs</span><span class="pc__r">acme/docs</span></div>
   <p class="pc__goal pc__goal--none">No goal date yet. <a class="link" href="#">Set one</a></p>
   <div class="lb"><div class="lb__bar" role="img" aria-label="2 tasks by lane"><span class="lb__s tone-parked"></span><span class="lb__s tone-parked"></span></div><div class="lb__k"><span class="tone-parked"><i></i>2 need you</span></div></div>
   <dl class="pc__n"><div><dt>Merged, 30 days</dt><dd>6</dd></div><div><dt>Per merged change</dt><dd>$0.48</dd></div></dl>
-  <div class="meterrow"><span class="meterrow__l">This week<small>of $5.00</small></span><svg class="pbar tone-ok" height="10" role="meter" aria-valuenow="44" aria-valuemax="100" aria-label="This week of $5.00: $2.19 of $5.00"><rect class="pbar__bed" width="100%" height="10" rx="5"/><rect class="pbar__fill" width="44.0%" height="10" rx="5"/><line class="pbar__hold" x1="80%" x2="80%" y1="-3" y2="13"/></svg><span class="meterrow__v">$2.19 <span>/ $5.00</span></span></div>
+  <div class="meterrow"><span class="meterrow__l">This week<small>of $5.00</small></span><svg class="pbar tone-ok" height="10" role="meter" aria-valuenow="26" aria-valuemax="100" aria-label="This week of $5.00: $1.30 of $5.00"><rect class="pbar__bed" width="100%" height="10" rx="5"/><rect class="pbar__fill" width="26.0%" height="10" rx="5"/><line class="pbar__hold" x1="80%" x2="80%" y1="-3" y2="13"/></svg><span class="meterrow__v">$1.30 <span>/ $5.00</span></span></div>
   <div class="pc__f"><p class="pc__h pc__h--none">No health targets</p></div>
 </article><article class="pc">
   <div class="pc__top"><span class="wf-ptag">ops</span><span class="pc__r">2 folders on mini1, no pull requests</span></div>
   <p class="pc__goal pc__goal--none">No goal date yet. <a class="link" href="#">Set one</a></p>
   <div class="lb"><div class="lb__bar" role="img" aria-label="1 tasks by lane"><span class="lb__s tone-idle"></span></div><div class="lb__k"><span class="tone-idle"><i></i>1 in line</span></div></div>
   <dl class="pc__n"><div><dt>Merged, 30 days</dt><dd>none</dd></div><div><dt>Per merged change</dt><dd>none</dd></div></dl>
-  <div class="meterrow"><span class="meterrow__l">This week<small>of $5.00</small></span><svg class="pbar tone-ok" height="10" role="meter" aria-valuenow="15" aria-valuemax="100" aria-label="This week of $5.00: $0.75 of $5.00"><rect class="pbar__bed" width="100%" height="10" rx="5"/><rect class="pbar__fill" width="15.0%" height="10" rx="5"/><line class="pbar__hold" x1="80%" x2="80%" y1="-3" y2="13"/></svg><span class="meterrow__v">$0.75 <span>/ $5.00</span></span></div>
+  <div class="meterrow"><span class="meterrow__l">This week<small>of $5.00</small></span><svg class="pbar tone-ok" height="10" role="meter" aria-valuenow="13" aria-valuemax="100" aria-label="This week of $5.00: $0.64 of $5.00"><rect class="pbar__bed" width="100%" height="10" rx="5"/><rect class="pbar__fill" width="12.8%" height="10" rx="5"/><line class="pbar__hold" x1="80%" x2="80%" y1="-3" y2="13"/></svg><span class="meterrow__v">$0.64 <span>/ $5.00</span></span></div>
   <div class="pc__f"><p class="pc__h pc__h--none">No health targets</p></div>
 </article><a class="pc pc--new" href="#"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg><b>New project</b><small>Group repositories and folders, give it a goal and a budget</small></a></div><section class="wf-card" id="p-wps-across" data-panel>
   <div class="wf-card__h"><h2>Across projects</h2><span class="wf-card__end"><a class="link" href="#">Timeline</a></span></div>

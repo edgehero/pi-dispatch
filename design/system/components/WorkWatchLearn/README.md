@@ -1,18 +1,49 @@
-A watch's findings and its board, and a learning automation in shadow with what it may do and its proposals.
+Watch and learning: the sources and rules of a watch, its findings, the issue each keeps and the rule's board; and the dispatchers, one that decides in shadow and one that follows something in steps.
 
-**Planned (#1352).** Not built. A feature of the old layout kept whole in the one layout: the owner decided on 9 Dec that no feature is removed.
+**Planned (#1359).** Not built. Drawn whole on 15 Dec, so the page can be built from this card: every carry-over item of the old layout's cards that belongs here is in it.
+
+**Where each part is.** The page comes first, as a person opens it. Below it, each behind a dashed label with its address, are its other addresses, what its buttons open, and its other states.
+
+| Address | Its panels |
+|---|---|
+| `/automation/watch` | `p-wwl-sources`, `p-wwl-rules`, `p-wwl-findings` |
+| `/automation/watch/board?rule=`, and with `finding=` | `p-wwl-finding`, `p-wwl-board`, `p-wwl-issue`, `p-wwl-models` |
+| `/automation/dispatchers` | `p-wwl-count`, `p-wwl-today`, `p-wwl-each`, `p-wwl-meet` |
+| `/automation/dispatchers?id=`, one in shadow | `p-wwl-journal`, `p-wwl-engine`, `p-wwl-limits`, `p-wwl-learn` |
+| `/automation/dispatchers?id=`, one in steps, and with `wf=` | `p-wwl-workflows`, `p-wwl-steps`, `p-wwl-checkpoint`, `p-wwl-how`, `p-wwl-totals` |
+| all five: what their buttons open, what waits, as a viewer, and their other states | `p-wwl-delete`, `p-wwl-adopt`, `p-wwl-resume`, `p-wwl-control`, `p-wwl-stopped`, `p-wwl-phases`, `p-wwl-suggests`, `p-wwl-viewer`, `p-wwl-states` |
 
 **How a person uses it.**
-- **Findings**: each with its decision, probability and result; open one for its source and checks.
-- **Its board**: blocks a job proposed; only an operator adopts, freezes or restores, after a preview. Adopting runs nothing.
-- **A learning automation**: what it read, what it would have started, what it may read, start and propose; its proposals as pi suggests, the part Home draws (#1462), each previewed before it applies.
+- **Sources**: how each is signed or read, its last delivery, how many a day it takes at most, and what was held back. Whether its secret is set is not known here: doctor says it on the machine that receives. A source can also be read from a file, from journald on Linux, or from Loki.
+- **Watch rules**: what each starts, its findings today against its cap, the cooldowns running, and what it held back since it was added. **Change** and **Add** open their forms (WorkAutomationEdit). **Delete** previews in red, keeps the findings, and is refused while a rule reads the source or a dispatcher reads the rule.
+- **Findings**: each with its decision, its result and its cooldown. Open one for its story, how sure the decision was, and its evidence: samples with secrets taken out, what the model saw, what the job asked, and a download.
+- **The issue a finding keeps**: one a finding that files one, with its number as a link, its latest count and severity, closed after a quiet time and opened again when it comes back. A finding that is looked into, or ignored, has none. The rule deploys has the release in its fingerprint, so it keeps one issue a release.
+- **Its board**: the six kinds of block it can hold are all drawn, each with its trace; a line holds one series. Only an operator adopts what a job proposed, freezes or unfreezes, goes back to an older version or clears it, after a preview that holds the version it was drawn from. Adopting replaces every block of the board with the proposal's, and keeps the older version. It stores data, never a query, and runs nothing.
+- **Decision models**: decisions, what they chose, known spend and how many recorded no cost, over the findings kept here: at most 1,000, so past that the least it can be.
+- **The dispatchers**: in numbers, a lane each for today, one card each with Pause and a Resume that previews what it may spend, and what both read and both acted on.
+- **One in shadow**: its journal, each event with what was asked, the answer, what it would have done, and its proof; its day; its model and where each answer acts; what it reads and may start.
+- **One in steps**: its workflows; one workflow's steps and waits; how it runs (the model, dollars, turns and minutes of a step, the range it may wait, which events wake it, its bounds); its totals against those bounds; its checkpoint, never its words; and Pause, Resume and Cancel. It has limits a workflow and none a day, and each step names one model. Resume is offered for one that is paused and for one stopped for a person. While one of these is open it still listens to its events, so a new one starts nothing: the panel says so beside Resume.
+- **Reload** draws the page again: these pages are not live.
+- **Behind each "?"**: a watch rule "decides what is a finding: its match, its count, its window, its cooldown and its cap"; the proof "is the id the provider gave the call: with one, the call was answered; without one nothing proves it was not made or billed"; a workflow "is one thing followed in steps: each step is a fresh job of at most 30 minutes, and ends by saying when it wants to look again".
 
-**Panels.** `p-wwl-findings`, `p-wwl-board`, `p-wwl-learn`.
+**Panels.** `p-wwl-sources`, `p-wwl-rules`, `p-wwl-findings`, `p-wwl-finding`, `p-wwl-board`, `p-wwl-issue`, `p-wwl-models`, `p-wwl-count`, `p-wwl-today`, `p-wwl-each`, `p-wwl-meet`, `p-wwl-journal`, `p-wwl-engine`, `p-wwl-limits`, `p-wwl-learn`, `p-wwl-workflows`, `p-wwl-steps`, `p-wwl-checkpoint`, `p-wwl-how`, `p-wwl-totals`, `p-wwl-delete`, `p-wwl-adopt`, `p-wwl-resume`, `p-wwl-control`, `p-wwl-stopped`, `p-wwl-phases`, `p-wwl-suggests`, `p-wwl-viewer`, `p-wwl-states`.
 
-**The server provides.** Watch findings and the board's versions (#735, #743), the dispatcher's record, boundary and proposals (#776).
+**The server provides.** The watch store (sources, rules, findings, traces, the board and its versions, #735, #743), the triggers file's watch forms, the dispatchers' declarations, counts, journal, pause and workflows (#1097, #789).
 
-**Why it works this way.** It keeps WatchBoard and the Dispatcher cards whole, as automations of the kinds Watch and Learning.
+Not there today. The number of the issue a finding keeps is in the store (`watch:issue:*`, its `issueId`), but `makeWatchStore` gives it to no page: the page's pull request reads it, and links it. Nothing keeps that issue's history, so none is drawn. No count exists of what a source refused: the tile says what must be built. #1268 brings what a dispatcher proposes (OQ-057), the jobs a step starts (How it runs then lists each with the step that asked, its task and how it ended), and waking a workflow only by its own event (`wake.sameFields`). Events on a forge, releases and CloudWatch as inputs wait for OQ-055, so a dispatcher reads watch rules only. Needs you does not list a workflow that stopped for a person today: the list and Needs you both should.
 
-**Added for #1462.** Its proposals drawn as pi suggests, in place of a list of their own, as the owner asked on 14 Dec.
+**Who sees what.** A viewer reads the sources, the rules, every count, each finding's checks, its option and the probabilities, a board's number of blocks, proposals and versions, the journal's rule, answer, proof and cost, and a workflow's steps, waits and totals. Samples, queries, what the decision model saw, the board's values, an event's fields, response ids, what waits for a step, the download and every button are an operator's. Only a person changes a rule, a source, a board or a dispatcher.
 
-**Fixture note.** The December story the roadmap cards draw: exports across api, web and billing, and the billing launch on 15 Jan. Titles, steps, times and amounts are sample data.
+**Why it works this way.** A watch decides what is an event, and a dispatcher what such an event calls for, so they share this card and the two lists link to each other.
+
+- **Data, never instructions.** A log line and a job's words are untrusted: shown as they came, to operators only, and no finding chooses a skill, a model, a folder or a permission.
+- **Proof.** "answered" stands on the provider's id; "uncertain" says there is none, and its hold stays spent.
+- **A tile instead of an empty panel**, as Home does, where no code provides the data yet.
+
+**Added for #1359.** From the carry-over list: Watch sources and rules, Finding and board, Dispatchers overview, Dispatcher journal and engine, Workflow mode, A finding's issue, Learning and watch as forms (the links to the forms, which WorkAutomationEdit draws), and Automations as a viewer (this card's share).
+
+**Added for #1462.** Its proposals drawn as pi suggests, in place of a list of their own, as the owner asked on 14 Dec. The page has a tile until #1268 lets them exist.
+
+**Words that changed.** A finding is a fingerprint and a count, so "5xx rate 4.2%" became "checkout, TimeoutError, 37 events", and a decision is one of investigate, file an issue and ignore. Five dispatchers of #776's first drawing are two: the kinds that are built. "Events read 1,240" counted inputs no dispatcher reads; the number is what its watch rules admit. wf-3c1a is release-watch's workflow, not a finding's result.
+
+**Fixture note.** The thirteen rules, their numbers, skills, forges and folders are the fixture's triggers (`design/tools/fixture.py`), the same on the four Automations cards and on the sample deployment. Runs, money, findings, starters' changes and every id are sample data. Runs and money of 30 days and of this week are one table in `gen_work11.py` (`RULES`), so no two panels can disagree.

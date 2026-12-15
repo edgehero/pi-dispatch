@@ -6,11 +6,6 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>mini2, Retire</title>
 <style>
-.wf-applied { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 12px 14px; border-radius: 14px; background: var(--running-tint); color: var(--ink); font-size: 13.5px; line-height: 19px; }
-.wf-applied > span { flex: 1 1 220px; }
-.wf-applied .ic { color: var(--running-ink); }
-
-
 .live--sm { height: 26px; padding: 0 10px; font-size: 12px; background: var(--ok-tint); }
 
 .wf-q { font-size: 20px; line-height: 28px; font-weight: 750; letter-spacing: -.01em; }
@@ -52,30 +47,6 @@
 .as-card__h .badge { margin-left: auto; }
 .as-card .wf-props { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 14px; }
 .as-card__a .muted { font-size: 12px; }
-.as-in { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: end; padding: 10px; border-radius: 16px; box-shadow: inset 0 0 0 1.5px var(--line-strong); }
-.as-in textarea { border: 0; background: transparent; color: var(--ink); font: inherit; font-size: 14px; resize: none; outline: none; }
-.as-foot { color: var(--ink-faint); font-size: 12px; line-height: 16px; }
-
-.wf-autog { display: grid; gap: 8px; }
-.wf-autog + .wf-autog { margin-top: 10px; }
-.wf-autos { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
-.wf-auto { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto auto; gap: 14px; align-items: center; padding: 12px 14px; border-radius: 14px; background: var(--surface-2); }
-.wf-auto__i { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; background: var(--surface); color: var(--ink-muted); }
-.wf-auto__m { display: grid; gap: 3px; min-width: 0; }
-.wf-auto__m p { color: var(--ink-muted); font-size: 13.5px; line-height: 19px; }
-.wf-auto__m p b { color: var(--ink); }
-.wf-auto__s { color: var(--ink-muted); font-size: 12.5px; font-weight: 600; white-space: nowrap; }
-.wf-tpls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-.wf-tpl { display: grid; gap: 4px; align-content: start; padding: 14px; border-radius: 14px; background: var(--surface-2); color: var(--ink); text-decoration: none; }
-.wf-tpl__i { display: grid; place-items: center; width: 32px; height: 32px; margin-bottom: 4px; border-radius: 10px; background: var(--surface); }
-.wf-tpl b { font-size: 14px; }
-.wf-tpl small { color: var(--ink-muted); font-size: 12.5px; line-height: 17px; }
-.wf-tpl__c { margin-top: 4px; color: var(--ink-faint); font-size: 12px; font-weight: 650; }
-@media (max-width: 760px) {
-  .wf-auto { grid-template-columns: 36px minmax(0, 1fr); }
-  .wf-auto__s, .wf-auto > :last-child { grid-column: 2; justify-self: start; }
-  .wf-tpls { grid-template-columns: minmax(0, 1fr); }
-}
 
 .wf-sysbig { display: flex; gap: 12px; align-items: flex-start; padding: 16px 18px; border-radius: var(--radius-lg); background: var(--tone-tint); color: var(--ink); font-size: 16px; line-height: 23px; }
 .wf-sysbig .dot { flex: none; width: 11px; height: 11px; margin-top: 6px; border-radius: 50%; background: var(--tone); box-shadow: 0 0 0 4px color-mix(in srgb, var(--tone) 25%, transparent); }
@@ -378,18 +349,7 @@
 .rms--4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .rm li .wl-move { margin-left: auto; width: 26px; height: 26px; }
 .rms--4 .rm li { display: flex; gap: 6px; align-items: center; justify-items: initial; }
-.fm { display: grid; grid-template-columns: minmax(0, 1fr) 20px minmax(0, 1fr) 20px minmax(0, 1fr); gap: 8px; align-items: start; }
-.fm__c { display: grid; gap: 8px; }
-.fm__arrow { align-self: center; color: var(--ink-faint); }
-.fm__t, .fm__f { display: grid; gap: 2px; padding: 8px 10px; font-size: 13px; font-weight: 650; }
-.fm__t { grid-template-columns: auto minmax(0, 1fr); column-gap: 6px; border-radius: 999px; background: var(--surface-2); }
-.fm__t small { grid-column: 2; }
-.fm__f { border-radius: 12px; box-shadow: inset 0 0 0 1.5px var(--line-strong); }
-.fm__f--bad { box-shadow: inset 0 0 0 1.5px var(--failed); color: var(--failed-ink); }
-.fm__f--maybe { box-shadow: none; border: 1.5px dashed var(--line-strong); padding: 6.5px 8.5px; }
-.fm__key { display: flex; gap: 8px; flex-wrap: wrap; padding-top: 12px; border-top: 1px solid var(--line); }
-.fm__t small, .fm__f small { color: var(--ink-muted); font-size: 11.5px; font-weight: 500; }
-@media (max-width: 1180px) { .rms--4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } .fm { grid-template-columns: minmax(0, 1fr); } .fm__arrow { display: none; } }
+@media (max-width: 1180px) { .rms--4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 760px) { .rms--4 { grid-template-columns: minmax(0, 1fr); } }
 
 
@@ -437,7 +397,7 @@
   
 </div><nav class="wf-views" aria-label="Machine views"><a href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-home"/></svg>Overview</a><a href="#" aria-current="page"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-config"/></svg>Settings</a></nav><div class="wf-cols"><div class="wf-stack"><section class="wf-card" id="p-whr-bound" data-panel>
   <div class="wf-card__h"><h2>Still bound to mini2</h2><span class="wf-card__sub">each with a preview</span></div>
-  <div class="wt-wrap"><table class="wt"><thead><tr><th scope="col">What</th><th scope="col" class=num>How many</th><th scope="col">Do</th></tr></thead><tbody><tr><td>Jobs on its own queue</td><td class=num>2</td><td><div class="seg" role="group" aria-label="Jobs"><button aria-pressed="true">Move to shared</button><button aria-pressed="false">Cancel</button></div></td></tr><tr><td>Recoveries that need its checkpoints</td><td class=num>1</td><td>wait for mini2, or cancel</td></tr><tr><td>Always-on: labeler</td><td class=num>1</td><td><div class="seg" role="group" aria-label="labeler"><button aria-pressed="true">Move to mini1</button><button aria-pressed="false">Stop</button></div></td></tr><tr><td>Kept workspaces</td><td class=num>3</td><td>end them; their files stay on mini2</td></tr><tr><td>Automations that name mini2</td><td class=num>1</td><td>Tidy the site folder: its folder is only on mini2</td></tr><tr><td>Subscriptions it owns</td><td class=num>0</td><td></td></tr></tbody></table></div>
+  <div class="wt-wrap"><table class="wt"><thead><tr><th scope="col">What</th><th scope="col" class=num>How many</th><th scope="col">Do</th></tr></thead><tbody><tr><td>Jobs on its own queue</td><td class=num>2</td><td><div class="seg" role="group" aria-label="Jobs"><button aria-pressed="true">Move to shared</button><button aria-pressed="false">Cancel</button></div></td></tr><tr><td>Recoveries that need its checkpoints</td><td class=num>1</td><td>wait for mini2, or cancel</td></tr><tr><td>Always-on: labeler</td><td class=num>1</td><td><div class="seg" role="group" aria-label="labeler"><button aria-pressed="true">Move to mini1</button><button aria-pressed="false">Stop</button></div></td></tr><tr><td>Kept workspaces</td><td class=num>3</td><td>end them; their files stay on mini2</td></tr><tr><td>Automations that name mini2</td><td class=num>1</td><td>shop-5xx: its folder, shop, is only on mini2</td></tr><tr><td>Subscriptions it owns</td><td class=num>0</td><td></td></tr></tbody></table></div>
 </section><section class="wf-card" id="p-whr-gone" data-panel>
   <div class="wf-card__h"><h2>A machine that went away</h2></div>
   <div class="stts"><article class="stt"><span class="mk mk--fix" role="img" aria-label="Needs a fix" title="Needs a fix"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-attention"/></svg></span><div><b>Late beat</b><p>No beat for 3m; expected every 30s.</p><div class="tk__acts"><a class="btn btn--sm btn--ghost" href="#">Open its jobs</a></div></div></article><article class="stt"><span class="mk mk--fix" role="img" aria-label="Needs a fix" title="Needs a fix"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-attention"/></svg></span><div><b>Gone</b><p>Last seen 6 Dec 14:10 in its run records. Its queue and 2 jobs remain.</p><div class="tk__acts"><a class="btn btn--sm" href="#">Retire it</a></div></div></article><article class="stt"><span class="mk" aria-hidden="true"></span><div><b>Row not read</b><p>The registry could not be read: shown as last seen.</p></div></article><article class="stt"><span class="mk mk--fix" role="img" aria-label="Needs a fix" title="Needs a fix"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-attention"/></svg></span><div><b>Two machines, one name</b><p>Two workers call themselves mini2: one row, one queue, folder jobs may run on the wrong one.</p><div class="tk__acts"><a class="btn btn--sm" href="#">Rename one</a></div></div></article></div>

@@ -3,8 +3,8 @@ System > Spend: what pi cost and what it delivered for it, by day and by project
 **Proposed (#1352).** Not built. It draws this page in the Work first shell, with what the open issues named below add to it.
 
 **How a person uses it.**
-- **Four numbers**: today, this week, merged this week, and cost per merged change (#1308).
-- **This week, by day**: spend as bars, with the merged count under each day.
+- **Four numbers**: today, the last 7 days, merged in them, and cost per merged change (#1308).
+- **The last 7 days, by day**: spend as bars, with the merged count under each day.
 - **By project** (#1318): spend against allocation, merged, cost per merged change, Now and Next on the roadmap, and item cost as median and p80, or not known.
 - **For your dashboards** (#1312): the JSON reads and the metrics file.
 

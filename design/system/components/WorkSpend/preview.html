@@ -6,11 +6,6 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Spend</title>
 <style>
-.wf-applied { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 12px 14px; border-radius: 14px; background: var(--running-tint); color: var(--ink); font-size: 13.5px; line-height: 19px; }
-.wf-applied > span { flex: 1 1 220px; }
-.wf-applied .ic { color: var(--running-ink); }
-
-
 .live--sm { height: 26px; padding: 0 10px; font-size: 12px; background: var(--ok-tint); }
 
 .wf-q { font-size: 20px; line-height: 28px; font-weight: 750; letter-spacing: -.01em; }
@@ -52,30 +47,6 @@
 .as-card__h .badge { margin-left: auto; }
 .as-card .wf-props { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 14px; }
 .as-card__a .muted { font-size: 12px; }
-.as-in { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: end; padding: 10px; border-radius: 16px; box-shadow: inset 0 0 0 1.5px var(--line-strong); }
-.as-in textarea { border: 0; background: transparent; color: var(--ink); font: inherit; font-size: 14px; resize: none; outline: none; }
-.as-foot { color: var(--ink-faint); font-size: 12px; line-height: 16px; }
-
-.wf-autog { display: grid; gap: 8px; }
-.wf-autog + .wf-autog { margin-top: 10px; }
-.wf-autos { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
-.wf-auto { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto auto; gap: 14px; align-items: center; padding: 12px 14px; border-radius: 14px; background: var(--surface-2); }
-.wf-auto__i { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; background: var(--surface); color: var(--ink-muted); }
-.wf-auto__m { display: grid; gap: 3px; min-width: 0; }
-.wf-auto__m p { color: var(--ink-muted); font-size: 13.5px; line-height: 19px; }
-.wf-auto__m p b { color: var(--ink); }
-.wf-auto__s { color: var(--ink-muted); font-size: 12.5px; font-weight: 600; white-space: nowrap; }
-.wf-tpls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-.wf-tpl { display: grid; gap: 4px; align-content: start; padding: 14px; border-radius: 14px; background: var(--surface-2); color: var(--ink); text-decoration: none; }
-.wf-tpl__i { display: grid; place-items: center; width: 32px; height: 32px; margin-bottom: 4px; border-radius: 10px; background: var(--surface); }
-.wf-tpl b { font-size: 14px; }
-.wf-tpl small { color: var(--ink-muted); font-size: 12.5px; line-height: 17px; }
-.wf-tpl__c { margin-top: 4px; color: var(--ink-faint); font-size: 12px; font-weight: 650; }
-@media (max-width: 760px) {
-  .wf-auto { grid-template-columns: 36px minmax(0, 1fr); }
-  .wf-auto__s, .wf-auto > :last-child { grid-column: 2; justify-self: start; }
-  .wf-tpls { grid-template-columns: minmax(0, 1fr); }
-}
 
 .wf-sysbig { display: flex; gap: 12px; align-items: flex-start; padding: 16px 18px; border-radius: var(--radius-lg); background: var(--tone-tint); color: var(--ink); font-size: 16px; line-height: 23px; }
 .wf-sysbig .dot { flex: none; width: 11px; height: 11px; margin-top: 6px; border-radius: 50%; background: var(--tone); box-shadow: 0 0 0 4px color-mix(in srgb, var(--tone) 25%, transparent); }
@@ -281,7 +252,7 @@
   <div><h1>Spend</h1><p class="wf-sub">What was paid, what the plans carried, and what it delivered</p></div>
   
 </div><nav class="wf-views" aria-label="Spend views"><a href="#" aria-current="page">Spend</a><a href="#">Budget split</a><a href="#">Capacity</a><a href="#">Breakdown</a><a href="#">Models</a></nav><div class="wf-stats" id="p-wsp-top" data-panel><div class="wf-stat"><span>Paid today</span><b>$15.04</b><small>of $25.00, on OpenRouter</small></div><div class="wf-stat"><span>Paid, 7 days</span><b>$66.64</b><small>of $120.00 a week</small></div><div class="wf-stat tone-ok"><span>Merged, 7 days</span><b>24</b><small>pull requests</small></div><div class="wf-stat"><span>On plans, 7 days</span><b>214 runs</b><small>$188.40 at list price, not paid</small></div></div><div class="wf-cols"><div class="wf-stack"><section class="wf-card" id="p-wsp-days" data-panel>
-  <div class="wf-card__h"><h2>Paid this week, by day</h2></div>
+  <div class="wf-card__h"><h2>Paid in the last 7 days, by day</h2></div>
   <ol class="sb" aria-label="Paid and merged changes by day"><li><span class="sb__v">$11.90</span><span class="sb__b sb__b--0"></span><small>Thu</small><span class="sb__m">4 merged</span></li><li><span class="sb__v">$9.10</span><span class="sb__b sb__b--1"></span><small>Fri</small><span class="sb__m">3 merged</span></li><li><span class="sb__v">$2.20</span><span class="sb__b sb__b--2"></span><small>Sat</small><span class="sb__m">0 merged</span></li><li><span class="sb__v">$1.40</span><span class="sb__b sb__b--3"></span><small>Sun</small><span class="sb__m">1 merged</span></li><li><span class="sb__v">$12.80</span><span class="sb__b sb__b--4"></span><small>Mon</small><span class="sb__m">5 merged</span></li><li><span class="sb__v">$14.20</span><span class="sb__b sb__b--5"></span><small>Tue</small><span class="sb__m">6 merged</span></li><li><span class="sb__v">$15.04</span><span class="sb__b sb__b--6"></span><small>Wed</small><span class="sb__m">5 merged</span></li></ol><p class="wf-sys__l">Dollars billed: OpenRouter, and the small jobs that run on it. A run on a plan bills nothing and is not in a bar.</p>
 </section></div><div class="wf-stack"><section class="wf-card" id="p-wsp-plans" data-panel>
   <div class="wf-card__h"><h2>Plans</h2><span class="wf-card__end"><a class="link" href="#">Models</a></span></div>
@@ -294,7 +265,7 @@
   <p class="wf-say">Spend and Zero touch as JSON, read with a signed-in session; no route takes a bearer token. The metrics file for Prometheus is written on mini1 every minute while this is on (#1312).</p><div class="tk__acts"><span class="wf-sw wf-sw--on" role="switch" aria-checked="true" aria-label="Write the metrics file"></span><a class="btn btn--sm" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-plug"/></svg>Copy the address</a><a class="link" href="#">What it holds</a></div>
 </section></div></div><section class="wf-card" id="p-wsp-projects" data-panel>
   <div class="wf-card__h"><h2>By project</h2><span class="wf-card__sub">what the budget split saw</span><span class="wf-card__end"><a class="link" href="#">Budget split</a></span></div>
-  <div class="wt-wrap"><table class="wt"><thead><tr><th scope="col">Project</th><th scope="col" class=num>Paid this week</th><th scope="col" class=num>Allocation</th><th scope="col" class=num>Merged, 30 days</th><th scope="col" class=num>Paid per merged change</th><th scope="col">On the roadmap</th><th scope="col">Its cost, measured</th></tr></thead><tbody><tr><td><span class="wf-ptag wf-ptag--1">api</span></td><td class=num>$18.20</td><td class=num>$40.00</td><td class=num>23</td><td class=num>$1.40</td><td>5 now, 6 next</td><td>$0.61 median, $1.40 p80</td></tr><tr><td><span class="wf-ptag wf-ptag--2">web</span></td><td class=num>$24.10</td><td class=num>$35.00</td><td class=num>31</td><td class=num>$1.12</td><td>2 now, 4 next</td><td>$0.52 median, $0.98 p80</td></tr><tr><td><span class="wf-ptag wf-ptag--3">billing</span></td><td class=num>$21.40</td><td class=num>$25.00</td><td class=num>9</td><td class=num>$2.05</td><td>2 now, 2 next</td><td>$1.90 median, $3.10 p80, partial</td></tr><tr><td><span class="wf-ptag wf-ptag--4">docs</span></td><td class=num>$2.19</td><td class=num>$5.00</td><td class=num>6</td><td class=num>$0.48</td><td>1 now, 1 next</td><td>not known: 3 items</td></tr><tr><td><span class="wf-ptag">ops</span></td><td class=num>$0.75</td><td class=num>$5.00</td><td class=num>not known</td><td class=num>not known</td><td>no roadmap</td><td>not known</td></tr></tbody></table></div>
+  <div class="wt-wrap"><table class="wt"><thead><tr><th scope="col">Project</th><th scope="col" class=num>Paid, 7 days</th><th scope="col" class=num>Allocated a week</th><th scope="col" class=num>Merged, 30 days</th><th scope="col" class=num>Paid per merged change</th><th scope="col">On the roadmap</th><th scope="col">Its cost, measured</th></tr></thead><tbody><tr><td><span class="wf-ptag wf-ptag--1">api</span></td><td class=num>$18.20</td><td class=num>$40.00</td><td class=num>23</td><td class=num>$1.40</td><td>5 now, 6 next</td><td>$0.61 median, $1.40 p80</td></tr><tr><td><span class="wf-ptag wf-ptag--2">web</span></td><td class=num>$24.10</td><td class=num>$35.00</td><td class=num>31</td><td class=num>$1.12</td><td>2 now, 4 next</td><td>$0.52 median, $0.98 p80</td></tr><tr><td><span class="wf-ptag wf-ptag--3">billing</span></td><td class=num>$21.40</td><td class=num>$25.00</td><td class=num>9</td><td class=num>$2.05</td><td>2 now, 2 next</td><td>$1.90 median, $3.10 p80, partial</td></tr><tr><td><span class="wf-ptag wf-ptag--4">docs</span></td><td class=num>$2.19</td><td class=num>$5.00</td><td class=num>6</td><td class=num>$0.48</td><td>1 now, 1 next</td><td>not known: 3 items</td></tr><tr><td><span class="wf-ptag">ops</span></td><td class=num>$0.75</td><td class=num>$5.00</td><td class=num>not known</td><td class=num>not known</td><td>no roadmap</td><td>not known</td></tr></tbody></table></div>
 </section>
 </main>
 
