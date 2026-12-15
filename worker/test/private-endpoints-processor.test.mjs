@@ -7,7 +7,7 @@ import { PRIVATE_ENDPOINT_COMMENTS } from "../src/comment-tables.mjs";
 // runs before the mint, the clone and every reservation (CONST-BUDGET-BEFORE-TOKENS), and an unreadable triggers file is
 // infrastructure, retried (CONST-RETRY-INFRA-ONLY).
 
-const BENCH = { id: "bench-device", host: "10.0.5.20", port: 22, slots: 1 };
+const BENCH = { id: "dev-board", host: "10.0.5.20", port: 22, slots: 1 };
 const LAB = { id: "lab", host: "lab.internal", port: 8022, slots: null };
 
 function deps(overrides = {}) {
@@ -39,21 +39,21 @@ function deps(overrides = {}) {
 	return { deps: { ...base, ...overrides }, calls, comments, logs, ran: () => ranWith };
 }
 
-const job = (over = {}) => ({ kind: "github", repo: "org/repo", provider: "anthropic", model: "m", maxTurns: 20, privateEndpoints: ["bench-device"], trigger: { matched: { index: 2 } }, ...over });
+const job = (over = {}) => ({ kind: "github", repo: "org/repo", provider: "anthropic", model: "m", maxTurns: 20, privateEndpoints: ["dev-board"], trigger: { matched: { index: 2 } }, ...over });
 
 test("a granted job runs with its endpoints' declarations, and its record says which, enforced by the proxy", async () => {
 	const h = deps();
-	const result = await runJob(job({ privateEndpoints: ["lab", "bench-device"] }), h.deps);
+	const result = await runJob(job({ privateEndpoints: ["lab", "dev-board"] }), h.deps);
 	assert.equal(result.outcome, "completed");
 	assert.deepEqual(h.ran().privateEndpoints, [LAB, BENCH], "the declarations, in the trigger's order");
-	assert.deepEqual(result.privateEndpoints, { ids: ["lab", "bench-device"], basis: "proxy" });
+	assert.deepEqual(result.privateEndpoints, { ids: ["lab", "dev-board"], basis: "proxy" });
 });
 
 test("with the egress policy off, the grant still reaches the env, and the record says nothing enforced it", async () => {
 	const h = deps({ egressPreflight: async () => ({ ok: true }) });
 	const result = await runJob(job(), h.deps);
 	assert.equal(result.outcome, "completed");
-	assert.deepEqual(result.privateEndpoints, { ids: ["bench-device"], basis: "unenforced" });
+	assert.deepEqual(result.privateEndpoints, { ids: ["dev-board"], basis: "unenforced" });
 });
 
 test("a job that names no private endpoint is never asked about one, and records none", async () => {
@@ -100,7 +100,7 @@ test("an id this host does not declare is refused on a single host, and handed o
 	assert.deepEqual(single.calls, []);
 	assert.deepEqual(single.logs.find(([e]) => e === "refused_private_endpoint_unknown")?.[1], { count: 1 });
 	const shared = deps({ privateEndpointsDeclared: [], privateEndpointsDeferrable: true });
-	await assert.rejects(runJob(job(), shared.deps), (e) => e instanceof PrivateEndpointHold && e.endpoint === "bench-device" && e.budgetReserved === false);
+	await assert.rejects(runJob(job(), shared.deps), (e) => e instanceof PrivateEndpointHold && e.endpoint === "dev-board" && e.budgetReserved === false);
 	assert.deepEqual(shared.calls, []);
 });
 
@@ -120,7 +120,7 @@ test("every refusal reason has its comment, and no comment names a host, a port 
 	assert.deepEqual(Object.keys(PRIVATE_ENDPOINT_COMMENTS).sort(), ["private-endpoint-proxy-outdated", "private-endpoint-unknown", "private-endpoint-venue-unsupported", "private-endpoint-withdrawn"]);
 	for (const text of Object.values(PRIVATE_ENDPOINT_COMMENTS)) {
 		assert.match(text, /^Refused: .*Not run\.$/s);
-		assert.doesNotMatch(text, /10\.0\.5\.20|bench-device|:22\b/);
+		assert.doesNotMatch(text, /10\.0\.5\.20|dev-board|:22\b/);
 	}
 });
 
@@ -138,7 +138,7 @@ test("a venue with its own egress layer refuses a granted job until its policy c
 
 test("a grant this attempt confirms but the pickup did not, so it took no slot, is handed back to take one, never run (#918 review)", async () => {
 	const h = deps({ privateEndpointsHeld: false });
-	await assert.rejects(runJob(job(), h.deps), (e) => e instanceof PrivateEndpointHold && e.slot === true && e.endpoint === "bench-device" && e.budgetReserved === false);
+	await assert.rejects(runJob(job(), h.deps), (e) => e instanceof PrivateEndpointHold && e.slot === true && e.endpoint === "dev-board" && e.budgetReserved === false);
 	assert.deepEqual(h.calls, [], "nothing minted, cloned or run");
 	assert.equal((await runJob(job(), deps({ privateEndpointsHeld: true }).deps)).outcome, "completed");
 	// A refusal still comes first: a withdrawn grant is refused, not held.

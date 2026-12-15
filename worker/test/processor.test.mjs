@@ -851,7 +851,7 @@ test("cleanup runs even when the container throws", async () => {
 
 test("a local-folder job skips minting and branch-check entirely", async () => {
 	const { deps: d, calls } = deps();
-	const localJob = { kind: "local", folder: "/home/rob/proj", provider: "anthropic", model: "m", maxTurns: 5 };
+	const localJob = { kind: "local", folder: "/home/sam/proj", provider: "anthropic", model: "m", maxTurns: 5 };
 	const r = await runJob(localJob, d);
 	assert.equal(r.outcome, "completed");
 	assert.ok(!calls.some((c) => c.startsWith("mint")), "no token for a local job");
@@ -884,7 +884,7 @@ test("a whitespace-only minted token is also refused as a config policy return",
 test("an unflagged local job does not hit the empty-credential guard (it never mints)", async () => {
 	const redis = fakeRedis();
 	const { deps: d } = deps({ redis, mintToken: async () => "" });
-	const localJob = { kind: "local", folder: "/home/rob/proj", provider: "anthropic", model: "m", maxTurns: 5 };
+	const localJob = { kind: "local", folder: "/home/sam/proj", provider: "anthropic", model: "m", maxTurns: 5 };
 	const r = await runJob(localJob, d);
 	assert.equal(r.outcome, "completed", "an unflagged local job never mints, so the empty-token guard cannot fire");
 });
@@ -892,7 +892,7 @@ test("an unflagged local job does not hit the empty-credential guard (it never m
 // ---- run.github opt-in: a local cron job flagged `github: true` mints the same scoped per-job token
 // ---- the github path mints (CONST-TOKEN-SCOPED-PER-JOB), with no repo to pass or branch-check.
 
-const flaggedLocalJob = { kind: "local", folder: "/home/rob/proj", github: true, provider: "anthropic", model: "m", maxTurns: 5 };
+const flaggedLocalJob = { kind: "local", folder: "/home/sam/proj", github: true, provider: "anthropic", model: "m", maxTurns: 5 };
 
 test("a run.github local job mints with an UNDEFINED repo, skips the branch check, and threads the token through", async () => {
 	const minted = [];
@@ -919,7 +919,7 @@ test("a local job WITHOUT the flag never mints; the container sees a null token 
 	const { deps: d, calls } = deps({
 		runContainer: async ({ token }) => ((tokens.container = token), { code: 0, aborted: false }),
 	});
-	const localJob = { kind: "local", folder: "/home/rob/proj", provider: "anthropic", model: "m", maxTurns: 5 };
+	const localJob = { kind: "local", folder: "/home/sam/proj", provider: "anthropic", model: "m", maxTurns: 5 };
 	const r = await runJob(localJob, d);
 	assert.equal(r.outcome, "completed");
 	assert.ok(!calls.some((c) => c.startsWith("mint")), "no mint for an unflagged local job");
@@ -986,7 +986,7 @@ test("the credential gate runs for a LOCAL job too -- a provider is a provider",
 	// The gate is a deployment-level question, not a forge one. A cron job against the operator's own
 	// folder still starts a paid container, so it is refused on the same terms.
 	const redis = fakeRedis();
-	const localJob = { kind: "local", folder: "/home/rob/proj", provider: "anthropic", model: "m", maxTurns: 5 };
+	const localJob = { kind: "local", folder: "/home/sam/proj", provider: "anthropic", model: "m", maxTurns: 5 };
 	const { deps: d, calls } = deps({ redis, checkProviderCredential: () => ({ ok: false, message: "nope" }) });
 	const r = await runJob(localJob, d);
 	assert.equal(r.reason, "provider-unconfigured");
@@ -2085,7 +2085,7 @@ test("the gate is kind-agnostic: an armed LOCAL job refuses on the same terms", 
 	// or chained job has no trigger entry that could set it. The gate covers the kind anyway, because a
 	// gate written as an enumeration of kinds is a gate the next kind skips silently.
 	const { deps: d, calls } = deps({ sessionsDir: null });
-	const r = await runJob({ kind: "local", folder: "/home/rob/proj", resume: true, provider: "anthropic", model: "m" }, d);
+	const r = await runJob({ kind: "local", folder: "/home/sam/proj", resume: true, provider: "anthropic", model: "m" }, d);
 	assert.equal(r.reason, "sessions-dir-unset");
 	assert.equal(r.budgetReserved, false);
 	assert.ok(!calls.includes("run-container"));
@@ -3105,14 +3105,14 @@ test("a folder job on a venue that declares localFolders absent is refused befor
 	const redis = fakeRedis();
 	const texts = [];
 	const { deps: d, calls } = deps({ redis, blessedBackends: ["openshell"], comment: async (_j, t) => texts.push(t), log: () => {} });
-	const r = await runJob({ kind: "local", folder: "/home/rob/proj", task: "t", provider: "anthropic", model: "m", maxTurns: 5 }, d);
+	const r = await runJob({ kind: "local", folder: "/home/sam/proj", task: "t", provider: "anthropic", model: "m", maxTurns: 5 }, d);
 	assert.deepEqual([r.outcome, r.reason, r.budgetReserved], ["policy", "venue-local-folders-unsupported", false]);
 	assert.equal(redis.incrCalls, 0);
 	assert.ok(!calls.includes("run-container"));
 	assert.match(texts[0], /copies a job's files/);
 	// The same job on a binding venue is not refused for it.
 	const { deps: ok } = deps({ redis: fakeRedis(), blessedBackends: ["local"], observationPreflight: async () => ({ venueRefused: { reason: "stop-here", comment: "x" } }), comment: async () => {}, log: () => {} });
-	assert.equal((await runJob({ kind: "local", folder: "/home/rob/proj", task: "t", provider: "anthropic", model: "m", maxTurns: 5 }, ok)).reason, "stop-here", "past the folder check, stopped at the next gate");
+	assert.equal((await runJob({ kind: "local", folder: "/home/sam/proj", task: "t", provider: "anthropic", model: "m", maxTurns: 5 }, ok)).reason, "stop-here", "past the folder check, stopped at the next gate");
 });
 
 test("watch classifier credential is probed before mint, prepare, token reads or budget reservation", async () => {

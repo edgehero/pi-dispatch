@@ -847,7 +847,7 @@ async function forgejoBoot(extraEnv) {
 	const { createServer } = capturingServer();
 	const lines = await bootLogLines((write) =>
 		startReceiverClosed(
-			{ PI_TRIGGERS_FILE: triggersPath, FORGEJO_URL: "http://192.168.68.52:3700", FORGEJO_WEBHOOK_SECRET: "fj-secret", FORGEJO_TOKEN: "job-token", FORGEJO_BOT_ID: "7", ...extraEnv },
+			{ PI_TRIGGERS_FILE: triggersPath, FORGEJO_URL: "http://192.168.1.52:3700", FORGEJO_WEBHOOK_SECRET: "fj-secret", FORGEJO_TOKEN: "job-token", FORGEJO_BOT_ID: "7", ...extraEnv },
 			{
 				write,
 				makeQueueFn: stubQueue,

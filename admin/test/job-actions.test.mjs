@@ -376,7 +376,7 @@ test("the expect a retry or remove carries is checked before anything is read: a
 // ---- re-run ----
 
 /** The label trigger a forge run in these tests matched (index 0), with the run fields a re-run must take from the file. */
-const LABEL_RUN = { kind: "github", flow: "fix", mayMerge: true, secretsProfile: "prod", secrets: { TOKEN: "op://x" }, maxCostUsd: "1.5", model: "claude-sonnet-5-5", provider: "anthropic", image: "pi-job:v1", excludeExtensions: ["pi-lint"], excludeExtensionTools: ["lint_run"], privateEndpoints: ["bench-device"], locks: ["evupilot-test-stack"] };
+const LABEL_RUN = { kind: "github", flow: "fix", mayMerge: true, secretsProfile: "prod", secrets: { TOKEN: "op://x" }, maxCostUsd: "1.5", model: "claude-sonnet-5-5", provider: "anthropic", image: "pi-job:v1", excludeExtensions: ["pi-lint"], excludeExtensionTools: ["lint_run"], privateEndpoints: ["dev-board"], locks: ["web-test-stack"] };
 function forgeTriggers(path, entries = [{ on: { type: "label", any: ["pi"] }, run: LABEL_RUN }]) {
   // Version 2 for the two exclusions, which a re-run takes from the file too (issue #800); 7 for the private endpoints (#918);
   // 19 for the named locks (#1394).
@@ -410,7 +410,7 @@ test("planRerun of a forge run: the where from retained data, the run fields fro
     assert.deepEqual(reloadTriggers({ PI_TRIGGERS_FILE: triggersPath }, cfg), { ok: true });
     const fresh = filter("issues", { action: "labeled", sender: { id: 9 }, repository: { full_name: "org/repo" }, issue: { number: 7, title: "T", body: "B", labels: [{ name: "pi" }] } }, cfg, 1, "orig-1").job;
     assert.deepEqual(planned.plan.job, { ...fresh, trigger: { ...fresh.trigger, deliveryId: "console-abababababababab" } }, "field for field the receiver's job");
-    assert.deepEqual(planned.plan.runFields, { flow: "fix", model: "anthropic/claude-sonnet-5-5", models: null, maxCostUsd: "1.5", secretsProfile: "prod", image: "pi-job:v1", backend: null, privateEndpoints: ["bench-device"], locks: ["evupilot-test-stack"], mayMerge: true });
+    assert.deepEqual(planned.plan.runFields, { flow: "fix", model: "anthropic/claude-sonnet-5-5", models: null, maxCostUsd: "1.5", secretsProfile: "prod", image: "pi-job:v1", backend: null, privateEndpoints: ["dev-board"], locks: ["web-test-stack"], mayMerge: true });
     assert.equal(JSON.stringify(planned.plan.runFields).includes("op://"), false, "names only: no secret reference in what the preview shows");
     assert.deepEqual(planned.plan.reserve, { slots: 1, dollarsMicros: 1_500_000, capMicros: 1_500_000, zeroRated: false });
     // The original's semantic window still holds (same target and flow, minutes ago): the enqueue says so, nothing queued.
@@ -746,7 +746,7 @@ function parkedTriggers(path, kind) {
       version: 7,
       triggers: [
         { on: { type: "label", any: ["pi"] }, run: { kind, flow: "fix", resume: true, awaitInput: true } },
-        { on: { type: "comment", phrase: "@pi" }, run: { kind, flow: "fix", mayMerge: true, resume: true, awaitInput: true, progress: true, statusComment: true, recover: true, steer: true, model: "claude-sonnet-5-5", provider: "anthropic", maxCostUsd: "1.25", instructions: "be brief", excludeExtensions: ["pi-lint"], excludeExtensionTools: ["lint_run"], privateEndpoints: ["bench-device"] } },
+        { on: { type: "comment", phrase: "@pi" }, run: { kind, flow: "fix", mayMerge: true, resume: true, awaitInput: true, progress: true, statusComment: true, recover: true, steer: true, model: "claude-sonnet-5-5", provider: "anthropic", maxCostUsd: "1.25", instructions: "be brief", excludeExtensions: ["pi-lint"], excludeExtensionTools: ["lint_run"], privateEndpoints: ["dev-board"] } },
       ],
     }),
   );

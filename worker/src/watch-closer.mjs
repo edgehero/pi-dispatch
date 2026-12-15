@@ -15,7 +15,7 @@
  * one worker, that is a rounding error at exit. One process running forty boots, which is what a test file
  * is, and a worker that shut down two tests ago writes into a live worker's capture under a host that is
  * not running -- `every log line carries the host` went red in CI reading `runnervmejwal` where it
- * asserted `mac-mini-1`.
+ * asserted `host-a1`.
  *
  * UNREF'D IS NOT CLEANED UP, and that difference is what hid this across three features. `unref` says only
  * that a handle will not hold the event loop open; the watch stays armed either way.

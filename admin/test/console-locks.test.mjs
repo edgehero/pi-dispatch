@@ -22,7 +22,7 @@ const MIN = 60_000;
 const LOCKS = {
   locks: [
     { name: "billing", triggers: [{ index: 3, type: "label" }], holder: null, holderOdd: false, claimLeftMs: null, waiting: 0, line: [] },
-    { name: "evupilot-test-stack", triggers: [{ index: 4, type: "label" }, { index: 12, type: "cron" }], holder: { host: "build3", jobId: "gh-578" }, holderOdd: false, claimLeftMs: 31 * MIN, waiting: 2, line: [{ jobId: "gh-580", madeAt: NOW - 40 * MIN, since: NOW - 38 * MIN }, { jobId: "gh-581", madeAt: NOW - 20 * MIN, since: NOW - 19 * MIN }] },
+    { name: "web-test-stack", triggers: [{ index: 4, type: "label" }, { index: 12, type: "cron" }], holder: { host: "build3", jobId: "gh-578" }, holderOdd: false, claimLeftMs: 31 * MIN, waiting: 2, line: [{ jobId: "gh-580", madeAt: NOW - 40 * MIN, since: NOW - 38 * MIN }, { jobId: "gh-581", madeAt: NOW - 20 * MIN, since: NOW - 19 * MIN }] },
   ],
   unread: false,
   unreachable: false,
@@ -42,7 +42,7 @@ test("the page: each lock, the triggers naming it, its holder and claim, and who
   for (const role of ["operator", "viewer"]) {
     const page = text(await draw({ role }));
     assert.match(page, /billing row 4 \(label\) free none 0/, role);
-    assert.match(page, /evupilot-test-stack row 5 \(label\), row 13 \(cron\) held gh-578 on build3 , claim 31m left 2/, role);
+    assert.match(page, /web-test-stack row 5 \(label\), row 13 \(cron\) held gh-578 on build3 , claim 31m left 2/, role);
     assert.match(page, /Who waits .* 1 gh-580 .* 2 gh-581/, role);
     assert.match(page, /How a lock is set .*One at a time with/, role);
     assert.match(page, /Every state .*its host stopped/, role);
@@ -50,7 +50,7 @@ test("the page: each lock, the triggers naming it, its holder and claim, and who
   const html = await draw();
   assert.match(html, /href="\/run\?id=gh-578"/);
   assert.match(html, /href="\/automation\/triggers\/13"/, "a trigger's address is its row, from 1");
-  assert.match(html, /id="lock-evupilot-test-stack"/, "a row a lever can point at");
+  assert.match(html, /id="lock-web-test-stack"/, "a row a lever can point at");
 });
 
 test("the states: free, held, its host stopped, kept by a container not confirmed gone, a claim no worker wrote, not known", () => {
@@ -74,15 +74,15 @@ test("the page says what it could not read, and a file that names no lock says h
 test("an agent's copy keeps names, rows, run ids, hosts, times and counts, each to its rule, and nothing else", () => {
   const hostile = { locks: [{ ...LOCKS.locks[1], extra: "secret", holder: { host: "build3", jobId: "gh-578", note: "x" }, line: [{ jobId: "gh-580", madeAt: 1, since: 2, label: "x" }, { jobId: "bad id!", madeAt: 1, since: 2 }] }, { name: "Not A Lock", triggers: [] }], unread: false, unreachable: false };
   const got = agentReadProjection(hostile, "locks");
-  assert.deepEqual(got, { locks: [{ name: "evupilot-test-stack", triggers: [{ index: 4, type: "label" }, { index: 12, type: "cron" }], holder: { host: "build3", jobId: "gh-578" }, holderOdd: false, claimLeftMs: 31 * MIN, waiting: 2, line: [{ jobId: "gh-580", madeAt: 1, since: 2 }] }], unread: false, unreachable: false });
+  assert.deepEqual(got, { locks: [{ name: "web-test-stack", triggers: [{ index: 4, type: "label" }, { index: 12, type: "cron" }], holder: { host: "build3", jobId: "gh-578" }, holderOdd: false, claimLeftMs: 31 * MIN, waiting: 2, line: [{ jobId: "gh-580", madeAt: 1, since: 2 }] }], unread: false, unreachable: false });
 });
 
 test("a lock's wait in the wait words: the lock to an operator, the kind to anyone else, its holder, place, give-up time and no slot", () => {
-  const row = { jobId: "gh-580", why: "lock-busy", known: true, bucket: "run", lock: "evupilot-test-stack", holder: "gh-578", place: 1, giveUpAt: NOW + 82 * MIN, untilAt: NOW + 20_000 };
+  const row = { jobId: "gh-580", why: "lock-busy", known: true, bucket: "run", lock: "web-test-stack", holder: "gh-578", place: 1, giveUpAt: NOW + 82 * MIN, untilAt: NOW + 20_000 };
   const operator = explainWait(row, { role: "operator", now: NOW });
   assert.equal(operator.short, "waiting for a named lock");
-  assert.match(partsText(operator.blocker), /^The lock evupilot-test-stack, held by run gh-578; first in line; gives up at .*; it holds no project slot while it waits$/);
-  assert.deepEqual(operator.levers.map((l) => [l.page, l.anchor ?? null]), [["run", null], ["locks", "lock-evupilot-test-stack"]]);
+  assert.match(partsText(operator.blocker), /^The lock web-test-stack, held by run gh-578; first in line; gives up at .*; it holds no project slot while it waits$/);
+  assert.deepEqual(operator.levers.map((l) => [l.page, l.anchor ?? null]), [["run", null], ["locks", "lock-web-test-stack"]]);
   assert.match(partsText(explainWait(row, { role: "viewer", now: NOW }).blocker), /^A named lock, held by run gh-578/);
   assert.match(partsText(explainWait({ ...row, holder: null, place: null }, { role: "operator" }).blocker), /who holds it is not known: the lock store did not answer/);
   assert.match(partsText(explainWait({ ...row, holder: null, place: 3 }, { role: "operator" }).blocker), /free with older jobs ahead; 3rd in line/);
@@ -90,7 +90,7 @@ test("a lock's wait in the wait words: the lock to an operator, the kind to anyo
 });
 
 test("One at a time with: taking a lock away is said as a widening, an empty box takes them away, adding one narrows", () => {
-  const entry = { on: { type: "label", any: ["pi:deploy-test"] }, run: { kind: "github", flow: "deploy", locks: ["evupilot-test-stack"] } };
+  const entry = { on: { type: "label", any: ["pi:deploy-check"] }, run: { kind: "github", flow: "deploy", locks: ["web-test-stack"] } };
   const dir = tempDir("pd-1394-form-");
   const triggersPath = join(dir, "triggers.json");
   writeFileSync(triggersPath, triggersFileText([entry], { triggers: [entry] }));
@@ -100,9 +100,9 @@ test("One at a time with: taking a lock away is said as a widening, an empty box
   const widens = (preview) => (preview.summary ?? []).filter((line) => line.startsWith("This widens what its jobs may do."));
   const removed = forms.preview("trigger-run-set", body, who);
   assert.ok(Array.isArray(removed.summary), JSON.stringify(removed));
-  assert.deepEqual(widens(removed), ["This widens what its jobs may do. Overlap: its jobs no longer wait for evupilot-test-stack, so they may run beside another trigger's job that names it."]);
+  assert.deepEqual(widens(removed), ["This widens what its jobs may do. Overlap: its jobs no longer wait for web-test-stack, so they may run beside another trigger's job that names it."]);
   assert.deepEqual(widens(forms.preview("trigger-run-set", { ...body, value: [] }, who)), widens(removed), "an empty list takes them away too");
-  const added = forms.preview("trigger-run-set", { ...body, value: ["evupilot-test-stack", "billing"] }, who);
+  const added = forms.preview("trigger-run-set", { ...body, value: ["web-test-stack", "billing"] }, who);
   assert.ok(Array.isArray(added.summary), JSON.stringify(added));
   assert.deepEqual(widens(added), [], "adding a lock narrows");
   assert.match(forms.preview("trigger-run-set", { ...body, value: ["Bad Name"] }, who).refusal ?? "", /run\.locks\[0\] must be a lock name/);

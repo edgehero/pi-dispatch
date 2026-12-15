@@ -1984,7 +1984,7 @@ test("published endpoint use is the shared processors' map for per-machine and u
 });
 
 // Issue #918: a private endpoint's `slots`, in the same two halves as a model endpoint's, keyed `private:<id>`.
-const BENCH_PRIVATE = { id: "bench-device", host: "10.0.5.20", port: 22, slots: 1 };
+const BENCH_PRIVATE = { id: "dev-board", host: "10.0.5.20", port: 22, slots: 1 };
 const LAB_PRIVATE = { id: "lab", host: "lab.internal", port: 8022, slots: null };
 const grantingDeps = { checkPrivateEndpoints: async (job) => ({ ok: true, ids: job.privateEndpoints ?? [] }) };
 
@@ -1992,19 +1992,19 @@ test("a granted private endpoint with slots takes one in both halves under priva
 	const w = endpointWiring({ endpoints: [], privateEndpoints: () => [BENCH_PRIVATE, LAB_PRIVATE] });
 	let granted = null;
 	const h = harness({ extra: w.extra, extraDeps: grantingDeps, onContainer: (ctx) => (granted = ctx.privateEndpoints) });
-	const a = spyJob("l-1", { kind: "local", folder: "/srv/a", flow: "tidy", task: "t", privateEndpoints: ["bench-device", "lab"] });
+	const a = spyJob("l-1", { kind: "local", folder: "/srv/a", flow: "tidy", task: "t", privateEndpoints: ["dev-board", "lab"] });
 	const first = h.processor(a.job, "tok-a", new AbortController().signal);
 	await h.untilStarted(1);
 	assert.deepEqual(granted, [BENCH_PRIVATE, LAB_PRIVATE], "the processor granted what the pickup read");
-	assert.equal(w.endpointSlots.count("private:bench-device"), 1);
+	assert.equal(w.endpointSlots.count("private:dev-board"), 1);
 	assert.equal(w.endpointSlots.count("private:lab"), 0, "no slots, no hold");
-	assert.equal(w.endpointSlots.count("bench-device"), 0, "never the bare id a model endpoint would use");
-	assert.equal(w.redis.store.get(keyOf("private:bench-device")), "mini1#l-1");
+	assert.equal(w.endpointSlots.count("dev-board"), 0, "never the bare id a model endpoint would use");
+	assert.equal(w.redis.store.get(keyOf("private:dev-board")), "mini1#l-1");
 
-	const b = spyJob("l-2", { kind: "local", folder: "/srv/b", flow: "tidy", task: "t", privateEndpoints: ["bench-device"] });
+	const b = spyJob("l-2", { kind: "local", folder: "/srv/b", flow: "tidy", task: "t", privateEndpoints: ["dev-board"] });
 	await assert.rejects(() => h.processor(b.job, "tok-b", new AbortController().signal), (e) => e.name === "DelayedError");
 	assert.equal(b.moves[0].ts, NOW + mod.ENDPOINT_BUSY_RECHECK_MS, "deferred, never refused");
-	assert.deepEqual(h.seen.logs.find((l) => l.event === "private_endpoint_busy_deferred").fields, { jobId: "l-2", endpoint: "bench-device", where: "host", delayMs: mod.ENDPOINT_BUSY_RECHECK_MS });
+	assert.deepEqual(h.seen.logs.find((l) => l.event === "private_endpoint_busy_deferred").fields, { jobId: "l-2", endpoint: "dev-board", where: "host", delayMs: mod.ENDPOINT_BUSY_RECHECK_MS });
 	assert.equal(h.seen.started, 1);
 
 	const c = spyJob("l-3", { kind: "local", folder: "/srv/c", flow: "tidy", task: "t", privateEndpoints: ["lab"] });
@@ -2014,19 +2014,19 @@ test("a granted private endpoint with slots takes one in both halves under priva
 	h.releaseNext();
 	await first;
 	await third;
-	assert.equal(w.endpointSlots.count("private:bench-device"), 0);
+	assert.equal(w.endpointSlots.count("private:dev-board"), 0);
 	assert.equal(w.redis.store.size, 0, "the fleet half too");
 });
 
 test("a job naming a private endpoint this host does not declare takes no slot, and the processor refuses it on a single host (#918)", { skip }, async () => {
 	const w = endpointWiring({ endpoints: [], privateEndpoints: () => [LAB_PRIVATE] });
 	const h = harness({ extra: w.extra, extraDeps: grantingDeps });
-	const a = spyJob("l-1", { kind: "local", folder: "/srv/a", flow: "tidy", task: "t", privateEndpoints: ["bench-device"] });
+	const a = spyJob("l-1", { kind: "local", folder: "/srv/a", flow: "tidy", task: "t", privateEndpoints: ["dev-board"] });
 	const result = await h.processor(a.job, "tok-a", new AbortController().signal);
 	assert.equal(h.seen.started, 0);
 	assert.equal(result.reason, "private-endpoint-unknown");
 	assert.equal(h.seen.records.at(-1)?.result?.reason, "private-endpoint-unknown", "and it is recorded");
-	assert.equal(w.endpointSlots.count("private:bench-device"), 0);
+	assert.equal(w.endpointSlots.count("private:dev-board"), 0);
 	assert.equal(w.redis.store.size, 0);
 });
 
@@ -2034,11 +2034,11 @@ test("a job its trigger no longer grants takes no slot: it is refused at once, n
 	const w = endpointWiring({ endpoints: [], privateEndpoints: () => [BENCH_PRIVATE] });
 	const withdrawn = { checkPrivateEndpoints: async (job) => (job.folder === "/srv/a" ? { ok: true, ids: job.privateEndpoints } : { refused: "private-endpoint-withdrawn" }) };
 	const h = harness({ extra: w.extra, extraDeps: withdrawn });
-	const a = spyJob("l-1", { kind: "local", folder: "/srv/a", flow: "tidy", task: "t", privateEndpoints: ["bench-device"] });
+	const a = spyJob("l-1", { kind: "local", folder: "/srv/a", flow: "tidy", task: "t", privateEndpoints: ["dev-board"] });
 	const first = h.processor(a.job, "tok-a", new AbortController().signal);
 	await h.untilStarted(1);
-	assert.equal(w.endpointSlots.count("private:bench-device"), 1, "the granted job holds the device's one slot");
-	const b = spyJob("l-2", { kind: "local", folder: "/srv/b", flow: "tidy", task: "t", privateEndpoints: ["bench-device"] });
+	assert.equal(w.endpointSlots.count("private:dev-board"), 1, "the granted job holds the device's one slot");
+	const b = spyJob("l-2", { kind: "local", folder: "/srv/b", flow: "tidy", task: "t", privateEndpoints: ["dev-board"] });
 	const result = await h.processor(b.job, "tok-b", new AbortController().signal);
 	assert.equal(result.reason, "private-endpoint-withdrawn", "refused now, not deferred until the slot frees");
 	assert.equal(b.moves.length, 0);
@@ -2053,12 +2053,12 @@ test("a grant the pickup could not confirm but the processor can is deferred to 
 	// The file mid-save at the pickup's read, whole again at the processor's.
 	const midSave = { checkPrivateEndpoints: async (job) => (++reads === 1 ? { unreadable: true } : { ok: true, ids: job.privateEndpoints }) };
 	const h = harness({ extra: w.extra, extraDeps: midSave });
-	const a = spyJob("l-1", { kind: "local", folder: "/srv/a", flow: "tidy", task: "t", privateEndpoints: ["bench-device"] });
+	const a = spyJob("l-1", { kind: "local", folder: "/srv/a", flow: "tidy", task: "t", privateEndpoints: ["dev-board"] });
 	await assert.rejects(() => h.processor(a.job, "tok-a", new AbortController().signal), (e) => e.name === "DelayedError");
 	assert.equal(h.seen.started, 0, "no container without the slot");
 	assert.equal(a.moves[0].ts, NOW + mod.ENDPOINT_BUSY_RECHECK_MS);
 	assert.deepEqual(h.seen.logs.find((l) => l.event === "private_endpoint_hold")?.fields, { jobId: "l-1", delayMs: mod.ENDPOINT_BUSY_RECHECK_MS, slot: true });
-	assert.equal(w.endpointSlots.count("private:bench-device"), 0);
+	assert.equal(w.endpointSlots.count("private:dev-board"), 0);
 });
 
 // Issue #1074: the endpoint and private endpoint gates log a wait as one episode, as the scope gates do since #1023,
@@ -2096,17 +2096,17 @@ test("a wait for a busy private endpoint is one episode, said again only when th
 	const RIG_PRIVATE = { id: "rig-device", host: "10.0.5.21", port: 22, slots: 1 };
 	const w = endpointWiring({ endpoints: [], privateEndpoints: () => [BENCH_PRIVATE, RIG_PRIVATE], lease: false });
 	const h = onAClock({ extra: w.extra, extraDeps: grantingDeps });
-	assert.ok(w.endpointSlots.tryAcquire("private:bench-device", 1));
-	const b = spyJob("l-2", { kind: "local", folder: "/srv/b", flow: "tidy", task: "t", privateEndpoints: ["bench-device", "rig-device"] });
+	assert.ok(w.endpointSlots.tryAcquire("private:dev-board", 1));
+	const b = spyJob("l-2", { kind: "local", folder: "/srv/b", flow: "tidy", task: "t", privateEndpoints: ["dev-board", "rig-device"] });
 	const bench = await h.wakes(b, NOW, NOW + 30 * S);
 	assert.equal(bench.delays.length, 5);
 	// The first device is free, the second is not: the job now waits for something else, and the line says so once.
-	w.endpointSlots.release("private:bench-device");
+	w.endpointSlots.release("private:dev-board");
 	assert.ok(w.endpointSlots.tryAcquire("private:rig-device", 1));
 	const rig = await h.wakes(b, bench.due, bench.due + 20 * S);
 	assert.equal(rig.delays.length, 3);
 	assert.deepEqual(h.lines("private_endpoint_busy_deferred"), [
-		{ jobId: "l-2", endpoint: "bench-device", where: "host", delayMs: E },
+		{ jobId: "l-2", endpoint: "dev-board", where: "host", delayMs: E },
 		{ jobId: "l-2", endpoint: "rig-device", where: "host", delayMs: E },
 	], "a line when the wait starts and one when the device it waits for changes, none per wake");
 	assert.deepEqual(h.lines("private_endpoint_busy_ended"), []);

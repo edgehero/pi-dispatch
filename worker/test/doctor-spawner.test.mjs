@@ -115,7 +115,7 @@ test("the log line: doctor's exit code, the time, and whether it published, read
 	const { spawner, children, logs, tick } = build();
 	const first = spawner.runOnce();
 	tick(4200);
-	children[0].stderr.emit("data", "some other text /home/rob/secret-path\n");
+	children[0].stderr.emit("data", "some other text /home/sam/secret-path\n");
 	children[0].emit("close", 1, null);
 	await first;
 	const second = spawner.runOnce();

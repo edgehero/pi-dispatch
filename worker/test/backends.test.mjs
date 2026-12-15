@@ -360,7 +360,7 @@ const ENGINE = { backend: "docker", desktop: false, version: "29.1.3", hostAddre
 const DESKTOP = { backend: "docker", desktop: true, os: "darwin", version: "27.4.0" };
 const RUNTIMES = [DESKTOP, ENGINE, ROOTFUL, SLIRP, PASTA];
 // Issue #530: the Mac's own LAN address in #503's acceptance run.
-const DESKTOP_HOST = ["192.168.68.54"];
+const DESKTOP_HOST = ["192.168.1.54"];
 
 test("HOST_ROUTES is frozen to the row, and is no part of the declaration vocabulary (#503)", () => {
 	assert.ok(Object.isFrozen(HOST_ROUTES) && Object.isFrozen(PROXY_LOCAL_ADDRESSES));
@@ -407,7 +407,7 @@ test("the table holds exactly what the two published measurement comments state 
 test("hostRouteFor answers each measured row (#503)", () => {
 	const cases = [
 		[DESKTOP, "host.docker.internal", HOST_ROUTE_WORKS, /Nothing to add/],
-		[{ ...DESKTOP, hostAddresses: DESKTOP_HOST }, "192.168.68.54", HOST_ROUTE_WORKS, /measured 2026-10-02, .*bound to that address/],
+		[{ ...DESKTOP, hostAddresses: DESKTOP_HOST }, "192.168.1.54", HOST_ROUTE_WORKS, /measured 2026-10-02, .*bound to that address/],
 		[ENGINE, "host.docker.internal", HOST_ROUTE_WORKS, /--add-host host\.docker\.internal:host-gateway` on the proxy/],
 		[ENGINE, "host.containers.internal", HOST_ROUTE_REFUTED, /not defined on Docker Engine/],
 		[ENGINE, "192.168.5.15", HOST_ROUTE_WORKS, /bound to that address/],
@@ -517,12 +517,12 @@ test("anything not measured reads unmeasured, never works (#503)", () => {
 		[SLIRP, "host.docker.internal"],
 		[PASTA, "host.docker.internal"],
 		// Issue #530: the Desktop own-address row is bound to what was measured, and widens to nothing else.
-		[DESKTOP, "192.168.68.54"],
-		[{ ...DESKTOP, version: "27.4.1", hostAddresses: DESKTOP_HOST }, "192.168.68.54"],
-		[{ ...DESKTOP, version: "27.5.0", hostAddresses: DESKTOP_HOST }, "192.168.68.54"],
-		[{ ...DESKTOP, os: "linux", hostAddresses: DESKTOP_HOST }, "192.168.68.54"],
-		[{ ...DESKTOP, os: "win32", hostAddresses: DESKTOP_HOST }, "192.168.68.54"],
-		[{ ...DESKTOP, desktop: false, hostAddresses: DESKTOP_HOST }, "192.168.68.54"],
+		[DESKTOP, "192.168.1.54"],
+		[{ ...DESKTOP, version: "27.4.1", hostAddresses: DESKTOP_HOST }, "192.168.1.54"],
+		[{ ...DESKTOP, version: "27.5.0", hostAddresses: DESKTOP_HOST }, "192.168.1.54"],
+		[{ ...DESKTOP, os: "linux", hostAddresses: DESKTOP_HOST }, "192.168.1.54"],
+		[{ ...DESKTOP, os: "win32", hostAddresses: DESKTOP_HOST }, "192.168.1.54"],
+		[{ ...DESKTOP, desktop: false, hostAddresses: DESKTOP_HOST }, "192.168.1.54"],
 		[{ ...DESKTOP, hostAddresses: DESKTOP_HOST }, "169.254.1.2"],
 	];
 	for (const [runtime, host] of unmeasured) {

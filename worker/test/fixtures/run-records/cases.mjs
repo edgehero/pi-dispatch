@@ -212,7 +212,7 @@ export function caseInput(name) {
 					secretFiles: ["DEVICE_SSH_KEY"],
 					bundle: { id: "prod-env", variables: ["DB_URL", "API_KEY"], shadowed: [], placeholders: 1, plain: 1, placeholderNames: ["API_KEY"] },
 					// Issue #918: the private endpoints the container was granted, and what enforced the grant.
-					privateEndpoints: { ids: ["lab", "bench-device"], basis: "openshell" },
+					privateEndpoints: { ids: ["lab", "dev-board"], basis: "openshell" },
 					liveSkipped: "no-capability",
 					// Issue #920: what the job's /artifacts folder left, numbers and reason tokens only.
 					artifacts: { kept: 2, bytes: 184_213, dropped: { size: 1, name: 2 } },

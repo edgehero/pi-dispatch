@@ -2030,9 +2030,9 @@ const FOLLOW_RULES = [
 	{ on: { type: "comment", phrase: "@pi" }, run: { kind: "github", flow: "triage" } },
 ];
 const followText = (...extra) => JSON.stringify({ triggers: [...FOLLOW_RULES, ...extra] });
-const BENCH_RULE = { on: { type: "label", any: ["pi:bench"] }, run: { kind: "github", flow: "bench" } };
-const ISSUE11 = { number: 11, title: "T11", body: "B11", labels: [{ name: "pi:bench" }] };
-const EV210 = { id: 210, event: "labeled", actor: { id: 5 }, label: { name: "pi:bench" }, issue: ISSUE11 };
+const BENCH_RULE = { on: { type: "label", any: ["pi:hw-check"] }, run: { kind: "github", flow: "bench" } };
+const ISSUE11 = { number: 11, title: "T11", body: "B11", labels: [{ name: "pi:hw-check" }] };
+const EV210 = { id: 210, event: "labeled", actor: { id: 5 }, label: { name: "pi:hw-check" }, issue: ISSUE11 };
 const EV203 = { ...EV201, id: 203 };
 // Issue #970's entry: a cron trigger with neither run.flow nor run.command, which every reader of the file refuses.
 const PROBE_CRON = { on: { type: "cron", id: "probe", pattern: "0 4 3 1 *" }, run: { kind: "local", folder: "/srv/probe", task: "probe" } };

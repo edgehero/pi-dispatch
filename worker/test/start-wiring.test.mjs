@@ -2774,7 +2774,7 @@ test("model endpoints: a declared worker name arms the fleet lease and sweeps th
 		writeFileSync(file, `${JSON.stringify({ version: 1, endpoints: [{ id: "mac-ollama", host: "host.docker.internal", port: 11434, slots: 2 }, { id: "gpu-box", host: "gpu.lan", port: 8000, slots: 4 }] })}\n`);
 		const swept = [];
 		const { captured } = await runStart({
-			env: { PI_WORKER_NAME: "mac-mini-1", VALKEY_URL, PI_MODEL_ENDPOINTS_FILE: file },
+			env: { PI_WORKER_NAME: "host-a1", VALKEY_URL, PI_MODEL_ENDPOINTS_FILE: file },
 			makeAuth: async () => ({ mintToken: async () => "tok", selfId: 1, source: "gh" }),
 			makeHost: () => fakeHost(),
 			makeReaper: () => async () => ({ reaped: true }),
@@ -2783,7 +2783,7 @@ test("model endpoints: a declared worker name arms the fleet lease and sweeps th
 		});
 		assert.equal(typeof captured.endpointLease?.acquire, "function");
 		const { hash16 } = await import("../src/fleet-lease.mjs");
-		assert.deepEqual(swept, [{ workerName: "mac-mini-1", key: "slot:m:h:0", rows: [{ hash: hash16("gpu-box"), count: 64 }], event: "endpoint_claims", reaped: true }], "every index up to the parse ceiling, since slots can be lowered live; a host alias takes no fleet claim, so it has none to sweep");
+		assert.deepEqual(swept, [{ workerName: "host-a1", key: "slot:m:h:0", rows: [{ hash: hash16("gpu-box"), count: 64 }], event: "endpoint_claims", reaped: true }], "every index up to the parse ceiling, since slots can be lowered live; a host alias takes no fleet claim, so it has none to sweep");
 	} finally {
 		rmSync(dir, { recursive: true, force: true });
 	}
@@ -2815,7 +2815,7 @@ test("reloadPrivateEndpoints keeps LAST-GOOD on a bad edit or one that names a m
 	const dir = tempDir("pi-pe-");
 	const file = join(dir, "private-endpoints.json");
 	const config = { privateEndpointsFile: file };
-	const good = [{ id: "bench-device", host: "10.0.5.20", port: 22, slots: 1 }];
+	const good = [{ id: "dev-board", host: "10.0.5.20", port: 22, slots: 1 }];
 	const ref = { current: good };
 	const modelRef = { current: [{ id: "mac-ollama", host: "host.docker.internal", port: 11434, slots: 2, keyless: true }] };
 	const logs = [];
@@ -2828,13 +2828,13 @@ test("reloadPrivateEndpoints keeps LAST-GOOD on a bad edit or one that names a m
 	mod.reloadPrivateEndpoints(config, ref, log, modelRef);
 	assert.equal(ref.current, good, "a private endpoint on a model endpoint's server would not be private");
 	assert.match(logs.at(-1).fields.reason, /model-endpoints and private-endpoints disagree/);
-	writeFileSync(file, JSON.stringify({ version: 1, endpoints: [{ id: "bench-device", host: "10.0.5.20", port: 22, slots: 3 }] }));
+	writeFileSync(file, JSON.stringify({ version: 1, endpoints: [{ id: "dev-board", host: "10.0.5.20", port: 22, slots: 3 }] }));
 	mod.reloadPrivateEndpoints(config, ref, log, modelRef);
 	assert.equal(ref.current[0].slots, 3, "a slots edit applies to the next pickup");
 	assert.deepEqual(logs.at(-1), { event: "private_endpoints_reloaded", fields: { count: 1 } });
 	// And the model endpoints' reload refuses an edit that names a private endpoint's id.
 	const modelFile = join(dir, "model-endpoints.json");
-	writeFileSync(modelFile, JSON.stringify({ version: 1, endpoints: [{ id: "bench-device", host: "10.9.9.9", port: 11434, slots: 1 }] }));
+	writeFileSync(modelFile, JSON.stringify({ version: 1, endpoints: [{ id: "dev-board", host: "10.9.9.9", port: 11434, slots: 1 }] }));
 	const before = modelRef.current;
 	mod.reloadModelEndpoints({ modelEndpointsFile: modelFile }, modelRef, log, ref);
 	assert.equal(modelRef.current, before);
@@ -2849,7 +2849,7 @@ test("the live-edit watchers are CLOSED with the worker that armed them", { skip
 	// fired logged through THAT boot's `log` -- that boot's injected `write`, stamped with that boot's host.
 	// Every boot in this file writes into one never-reset `bootLines`, so a dead worker's line landed inside
 	// a LATER test's window under a host that had shut down two tests earlier, and CI reported
-	// `scoped_limits_reload_invalid` carrying `runnervmejwal` inside the test that asserts `mac-mini-1`.
+	// `scoped_limits_reload_invalid` carrying `runnervmejwal` inside the test that asserts `host-a1`.
 	//
 	// The negative half below is only worth what its arming half is worth, so both are asserted. A plain
 	// write is also the right provocation: it passes the basename filter on both platforms this runs on,
@@ -3049,24 +3049,24 @@ test("a refusal from a DIFFERENT post-handoff point stops the worker too -- the 
 
 test("every log line carries the host", { skip }, async () => {
 	const { logs } = await runStart({
-		env: { PI_WORKER_NAME: "mac-mini-1", VALKEY_URL },
+		env: { PI_WORKER_NAME: "host-a1", VALKEY_URL },
 		makeAuth: async () => ({ mintToken: async () => "tok", selfId: 1, source: "gh" }),
 	});
 	const emitted = logs.filter((l) => l.event);
 	assert.ok(emitted.length > 0);
-	for (const line of emitted) assert.equal(line.host, "mac-mini-1", `every line, including ${line.event}`);
+	for (const line of emitted) assert.equal(line.host, "host-a1", `every line, including ${line.event}`);
 });
 
 test("a call site that passes its own host is OVERRIDDEN, never trusted", { skip }, async () => {
 	const { deps } = await runStart({
-		env: { PI_WORKER_NAME: "mac-mini-1", VALKEY_URL },
+		env: { PI_WORKER_NAME: "host-a1", VALKEY_URL },
 		makeAuth: async () => ({ mintToken: async () => "tok", selfId: 1, source: "gh" }),
 	});
 	// The stamp sits AFTER the spread, so the closure's value wins: no call site knows better than this
 	// one which process wrote a line, and one that passed `host` would be lying by construction.
 	const { logs } = whileCapturingLogs(() => deps.log("forged", { host: "somewhere-else", jobId: "j1" }));
 	const forged = logs.find((l) => l.event === "forged");
-	assert.equal(forged.host, "mac-mini-1");
+	assert.equal(forged.host, "host-a1");
 	assert.equal(forged.jobId, "j1", "and every other field the caller passed survives");
 });
 
@@ -3076,7 +3076,7 @@ test("a call site that passes its own host is OVERRIDDEN, never trusted", { skip
 test("every log line carries `time`, the injected clock's time in ISO 8601 UTC with milliseconds, beside `host`, and a call site cannot override it (#1040)", { skip }, async () => {
 	let clock = Date.parse("2026-11-22T21:07:03.042Z");
 	const { logs, deps } = await runStart({
-		env: { PI_WORKER_NAME: "mac-mini-1", VALKEY_URL },
+		env: { PI_WORKER_NAME: "host-a1", VALKEY_URL },
 		makeAuth: async () => ({ mintToken: async () => "tok", selfId: 1, source: "gh" }),
 		now: () => clock,
 	});
@@ -3084,7 +3084,7 @@ test("every log line carries `time`, the injected clock's time in ISO 8601 UTC w
 	assert.ok(emitted.length > 0);
 	for (const line of emitted) {
 		assert.equal(line.time, "2026-11-22T21:07:03.042Z", `every line, including ${line.event}`);
-		assert.equal(line.host, "mac-mini-1", `beside the host, ${line.event}`);
+		assert.equal(line.host, "host-a1", `beside the host, ${line.event}`);
 		assert.equal(Object.keys(line).at(-1), "time", `the last key, so a line ends on its time, ${line.event}`);
 	}
 	// Read at the write, not at boot: a later line carries the clock's later time, and a caller's own `time` is replaced.
@@ -3098,13 +3098,13 @@ test("every log line carries `time`, the injected clock's time in ISO 8601 UTC w
 
 test("the worker is NAMED, the registry is closed on shutdown, and the boot line announces both host and digest", { skip }, async () => {
 	const { captured, logs } = await runStart({
-		env: { PI_WORKER_NAME: "mac-mini-1", VALKEY_URL },
+		env: { PI_WORKER_NAME: "host-a1", VALKEY_URL },
 		makeAuth: async () => ({ mintToken: async () => "tok", selfId: 1, source: "gh" }),
 	});
 
 	// Naming the BullMQ Worker is what makes getWorkers() rows tell hosts apart, and it stamps
 	// `processedBy` on every active job's hash for free.
-	assert.equal(captured.name, "mac-mini-1");
+	assert.equal(captured.name, "host-a1");
 
 	// The registry joins the runtime queue as an extraCloser, so a clean shutdown DELETES the row rather
 	// than leaving a ghost peer for the TTL.
@@ -3116,7 +3116,7 @@ test("the worker is NAMED, the registry is closed on shutdown, and the boot line
 	await registryCloser.close();
 
 	const started = logs.find((l) => l.event === "worker_started");
-	assert.equal(started.host, "mac-mini-1");
+	assert.equal(started.host, "host-a1");
 	assert.ok("imageDigest" in started, "two hosts on two builds of one tag must not emit identical boot lines");
 });
 
@@ -3140,7 +3140,7 @@ test("an unreachable Valkey cannot hang boot, and a HANG is what unreachable mea
 	try {
 		const { captured, logs } = await Promise.race([
 			runStart({
-				env: { PI_WORKER_NAME: "mac-mini-1", VALKEY_URL, PI_TRIGGERS_FILE: triggersFile },
+				env: { PI_WORKER_NAME: "host-a1", VALKEY_URL, PI_TRIGGERS_FILE: triggersFile },
 				makeAuth: async () => ({ mintToken: async () => "tok", selfId: 1, source: "gh" }),
 				makeHostRegistry: (args) => makeHostRegistry({ ...args, redis: hanging, timeoutMs: 50 }),
 			}),
@@ -3170,13 +3170,13 @@ test("the boot scope-claim sweep actually RUNS, and is told whether the reaper e
 	// silent no-op survives. This one drives it end to end.
 	const swept = [];
 	await runStart({
-		env: { PI_WORKER_NAME: "mac-mini-1", VALKEY_URL },
+		env: { PI_WORKER_NAME: "host-a1", VALKEY_URL },
 		makeAuth,
 		makeHost: () => fakeHost(),
 		makeReaper: () => async () => ({ reaped: true }),
 		makeScopeClaimSweeper: (args) => async (opts) => (swept.push({ workerName: args.workerName, ...opts }), { swept: 0, skipped: false }),
 	});
-	assert.deepEqual(swept, [{ workerName: "mac-mini-1", reaped: true }]);
+	assert.deepEqual(swept, [{ workerName: "host-a1", reaped: true }]);
 });
 
 test("a reaper that could not enumerate passes reaped:false, and the sweep declines", { skip }, async () => {
@@ -3187,7 +3187,7 @@ test("a reaper that could not enumerate passes reaped:false, and the sweep decli
 	// never established that it holds nothing -- and the sweep must be told that, not guess.
 	const swept = [];
 	await runStart({
-		env: { PI_WORKER_NAME: "mac-mini-1", VALKEY_URL },
+		env: { PI_WORKER_NAME: "host-a1", VALKEY_URL },
 		makeAuth,
 		makeHost: () => fakeHost(),
 		makeReaper: () => async () => ({ reaped: false }),
@@ -3223,7 +3223,7 @@ test("a named run leaves NO host-queue keys behind in the test Valkey", { skip }
 		let cursor = "0";
 		const keys = [];
 		do {
-			const [next, batch] = await probe.scan(cursor, "MATCH", "bull:pi-jobs@mac-mini-1:*", "COUNT", 200);
+			const [next, batch] = await probe.scan(cursor, "MATCH", "bull:pi-jobs@host-a1:*", "COUNT", 200);
 			cursor = next;
 			keys.push(...batch);
 		} while (cursor !== "0");
@@ -3234,7 +3234,7 @@ test("a named run leaves NO host-queue keys behind in the test Valkey", { skip }
 	// handle does not fail the file, it HANGS it, which is the trap this whole file exists downstream of.
 	try {
 		await probe.del(...(await leftover()).concat("__never__")); // start from a known-clean slate
-		await runStart({ env: { PI_WORKER_NAME: "mac-mini-1", VALKEY_URL }, makeAuth, makeHost: () => fakeHost() });
+		await runStart({ env: { PI_WORKER_NAME: "host-a1", VALKEY_URL }, makeAuth, makeHost: () => fakeHost() });
 		assert.deepEqual(await leftover(), [], "the run's own host queue is gone when it ends");
 	} finally {
 		probe.disconnect();
@@ -5088,7 +5088,7 @@ test("with local blessed, a blessed venue with NO boot reaper never lets the sco
 	// own cross-check is switched off here so the boot completes and the sweep's input can be read.
 	const swept = [];
 	const { logs } = await runStart({
-		env: { PI_WORKER_NAME: "mac-mini-1", VALKEY_URL },
+		env: { PI_WORKER_NAME: "host-a1", VALKEY_URL },
 		makeAuth: async () => ({ mintToken: async () => "tok", selfId: 1, source: "gh" }),
 		makeHost: () => fakeHost(),
 		loadConfig: await configWith({ backends: ["local", "ghost"], defaultBackend: "local" }),

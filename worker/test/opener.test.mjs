@@ -110,7 +110,7 @@ test("hostile links and unknown hosts refuse before any terminal is opened", asy
 });
 
 test("all platform handlers are per-user, quote executable paths, and only launch the fixed handle verb", () => {
-	const common = { home: "/home/rob", directory: "/home/rob/.config/pi-dispatch/opener", nodePath: "/Program Files/node", cliPath: "/work/dispatch/cli.mjs" };
+	const common = { home: "/home/sam", directory: "/home/sam/.config/pi-dispatch/opener", nodePath: "/Program Files/node", cliPath: "/work/dispatch/cli.mjs" };
 	const linux = openerRegistration({ ...common, platform: "linux" });
 	assert.match(linux.files[0].content, /Exec="\/Program Files\/node" "\/work\/dispatch\/cli.mjs" opener handle %u/);
 	assert.deepEqual(linux.commands[0], ["xdg-mime", ["default", "pi-dispatch-opener.desktop", "x-scheme-handler/pi-dispatch-open"]]);
@@ -120,7 +120,7 @@ test("all platform handlers are per-user, quote executable paths, and only launc
 	assert.match(mac.between.content, /<key>CFBundleTypeRole<\/key><string>Editor<\/string>/, "LaunchServices requires a role for the URL claim");
 	assert.match(mac.commands[0][1].at(-1), /on open location theURL/);
 	assert.match(mac.between.content, /pi-dispatch-open/);
-	assert.match(mac.commands[0][1][1], /\/home\/rob\/Applications\//);
+	assert.match(mac.commands[0][1][1], /\/home\/sam\/Applications\//);
 	assert.equal(mac.commands[1][0], "/usr/bin/codesign", "metadata changes are signed before LaunchServices receives the bundle");
 	assert.match(mac.commands[2][0], /lsregister$/);
 	const windows = openerRegistration({ ...common, platform: "win32" });

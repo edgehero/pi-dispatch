@@ -86,14 +86,14 @@ const LIVE = () => [
 	{ on: { type: "label", any: ["pi:gate"] }, run: { kind: "forgejo", flow: "deploy", resume: true, gates: [...GATES], maxCostUsd: 1 } },
 	{ on: { type: "label", any: ["pi:merge"] }, run: { kind: "github", flow: "land", mayMerge: true } },
 	{ on: { type: "issue", action: ["closed"], number: 42, once: true }, run: { kind: "github", flow: "follow-up" } },
-	{ on: { type: "label", any: ["pi:hil"] }, run: { kind: "github", flow: "bench", privateEndpoints: ["bench-device"] } },
+	{ on: { type: "label", any: ["pi:hil"] }, run: { kind: "github", flow: "bench", privateEndpoints: ["dev-board"] } },
 	{ on: { type: "comment", phrase: "@pi" }, run: { kind: "forgejo", flow: "deploy", resume: true, gates: [...GATES], maxCostUsd: 1 } },
 	{ on: { type: "issue", action: ["closed"], number: 43, once: true }, run: { kind: "forgejo", flow: "deploy", resume: true, gates: [...GATES], maxCostUsd: 1 } },
 	{ on: { type: "issue", action: ["closed"], number: 44, once: true }, run: { kind: "github", flow: "land", mayMerge: true } },
-	{ on: { type: "label", any: ["pi:hil-merge"] }, run: { kind: "github", flow: "land", mayMerge: true, privateEndpoints: ["bench-device"] } },
+	{ on: { type: "label", any: ["pi:hil-merge"] }, run: { kind: "github", flow: "land", mayMerge: true, privateEndpoints: ["dev-board"] } },
 	// Issue #1394: a rule that names a lock, so every job of this matrix is judged in a deployment that names one: the real
 	// pickup reads the locks of each (`findLocks` below), and none may be refused or held for a lock it never named.
-	{ on: { type: "label", any: ["pi:deploy-test"] }, run: { kind: "github", flow: "deploy", locks: ["test-stack"] } },
+	{ on: { type: "label", any: ["pi:deploy-check"] }, run: { kind: "github", flow: "deploy", locks: ["test-stack"] } },
 ];
 /** The loader's entry `index` of the live file, which a merge permission's digest is taken over. */
 const loaded = (index) => parseTriggers(fileText(LIVE()), "/t")[index];
@@ -160,7 +160,7 @@ async function deployment() {
 			// later gates.
 			findLocks: makeFindLocks({ triggersPath }), lockStore: { take: async () => ({ granted: true, since: now(), hold: { release: async () => {}, refresh: async () => true } }), leave: async () => {} },
 			// This host declares the private endpoint the rules grant, so a job keeps its grant here and meets the later gates.
-			privateEndpoints: () => [{ id: "bench-device", host: "192.0.2.1", ports: [443] }], hostName: "host-1",
+			privateEndpoints: () => [{ id: "dev-board", host: "192.0.2.1", ports: [443] }], hostName: "host-1",
 			deps: {
 				allowedModels,
 				checkModelSelectionPolicy: makeCheckModelSelectionPolicy({ triggersPath, allowedModels }),
@@ -283,7 +283,7 @@ const KINDS = {
 	},
 	// A job its rule grants a private endpoint.
 	async privateJob(d) {
-		return { index: 8, job: { id: "gh-hil-800", timestamp: AT + 60_000, data: { kind: "github", repo: d.repo, target: { type: "issue", number: 800 }, flow: "bench", privateEndpoints: ["bench-device"], trigger: { event: "issues", action: "labeled", deliveryId: "hil-800", sender: { id: 7 }, matched: { index: 8, type: "label", label: "pi:hil" } } } } };
+		return { index: 8, job: { id: "gh-hil-800", timestamp: AT + 60_000, data: { kind: "github", repo: d.repo, target: { type: "issue", number: 800 }, flow: "bench", privateEndpoints: ["dev-board"], trigger: { event: "issues", action: "labeled", deliveryId: "hil-800", sender: { id: 7 }, matched: { index: 8, type: "label", label: "pi:hil" } } } } };
 	},
 	// `pi-dispatch run`: no trigger at all.
 	async cli() {
@@ -412,7 +412,7 @@ const PAIR_KINDS = {
 		return { index: 11, job: { id: "gh-close-44", timestamp: AT + 60_000, data: { kind: "github", repo: d.repo, target: { type: "issue", number: 44 }, flow: "land", mayMerge: true, mayMergePolicy: mergePolicyDigest(loaded(11)), trigger: { event: "issues", action: "closed", deliveryId: "close-44", sender: { id: 7 }, matched: { index: 11, type: "issue", action: "closed", once: true } } } } };
 	},
 	async mergePrivate(d) {
-		return { index: 12, job: { id: "gh-hil-1200", timestamp: AT + 60_000, data: { kind: "github", repo: d.repo, target: item(1200), flow: "land", mayMerge: true, mayMergePolicy: mergePolicyDigest(loaded(12)), privateEndpoints: ["bench-device"], trigger: { event: "pull_request", action: "labeled", deliveryId: "hil-1200", sender: { id: 7 }, matched: { index: 12, type: "label", label: "pi:hil-merge" } } } } };
+		return { index: 12, job: { id: "gh-hil-1200", timestamp: AT + 60_000, data: { kind: "github", repo: d.repo, target: item(1200), flow: "land", mayMerge: true, mayMergePolicy: mergePolicyDigest(loaded(12)), privateEndpoints: ["dev-board"], trigger: { event: "pull_request", action: "labeled", deliveryId: "hil-1200", sender: { id: 7 }, matched: { index: 12, type: "label", label: "pi:hil-merge" } } } } };
 	},
 };
 
@@ -608,7 +608,7 @@ test("a gate that cannot answer names no reason: a store that does not answer or
 	// A newer file at the merge permission and at the endpoint grant: held, never a refusal.
 	const merging = { kind: "github", repo: "org/r", target: item(6), flow: "land", mayMerge: true, mayMergePolicy: mergePolicyDigest(loaded(6)), trigger: { event: "pull_request", action: "labeled", deliveryId: "pr-6", matched: { index: 6, type: "label", label: "pi:merge" } } };
 	assert.deepEqual(await gates({ triggersPath: join(dir, "newer.json") })(merging, at), { newer: true });
-	const granted = { kind: "github", repo: "org/r", target: { type: "issue", number: 8 }, flow: "bench", privateEndpoints: ["bench-device"], trigger: { event: "issues", action: "labeled", deliveryId: "hil-8", matched: { index: 8, type: "label", label: "pi:hil" } } };
+	const granted = { kind: "github", repo: "org/r", target: { type: "issue", number: 8 }, flow: "bench", privateEndpoints: ["dev-board"], trigger: { event: "issues", action: "labeled", deliveryId: "hil-8", matched: { index: 8, type: "label", label: "pi:hil" } } };
 	assert.deepEqual(await gates({ triggersPath: join(dir, "newer.json") })(granted, at), { newer: true });
 	// The deployment's list unread: a pooled job is not judged, a fixed one is.
 	assert.deepEqual(await gates({ allowedModels: undefined })(pooled, at), { unknown: true });
@@ -674,7 +674,7 @@ test("the gates hand the approval check the store's find and read alone, and jud
 	const eio = { readFileSync: () => { throw Object.assign(new Error("private"), { code: "EIO" }); }, statSync: () => { throw Object.assign(new Error("private"), { code: "EIO" }); } };
 	const merging = { kind: "github", repo: "org/r", target: item(6), flow: "land", mayMerge: true, mayMergePolicy: mergePolicyDigest(loaded(6)), trigger: { event: "pull_request", action: "labeled", deliveryId: "pr-6", matched: { index: 6, type: "label", label: "pi:merge" } } };
 	assert.deepEqual(await gates({ fs: eio })(merging, at), { unknown: true });
-	const granted = { kind: "github", repo: "org/r", target: { type: "issue", number: 8 }, flow: "bench", privateEndpoints: ["bench-device"], trigger: { event: "issues", action: "labeled", deliveryId: "hil-8", matched: { index: 8, type: "label", label: "pi:hil" } } };
+	const granted = { kind: "github", repo: "org/r", target: { type: "issue", number: 8 }, flow: "bench", privateEndpoints: ["dev-board"], trigger: { event: "issues", action: "labeled", deliveryId: "hil-8", matched: { index: 8, type: "label", label: "pi:hil" } } };
 	assert.deepEqual(await gates({ fs: eio })(granted, at), { unknown: true });
 	// A malformed merge half is the job's own: the worker ends it at the merge check, not for the file.
 	assert.deepEqual(await gates()({ ...merging, mayMergePolicy: "not-a-digest" }, at), { settled: true, gate: "merge" });

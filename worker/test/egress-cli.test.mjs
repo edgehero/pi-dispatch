@@ -237,7 +237,7 @@ test("egress render names the rules refresh when endpoints are declared and the 
 
 // --- issue #918: the private endpoints' include ------------------------------------------------------------------------
 
-const BENCH = { version: 1, endpoints: [{ id: "bench-device", host: "10.0.5.20", port: 22, slots: 1 }] };
+const BENCH = { version: 1, endpoints: [{ id: "dev-board", host: "10.0.5.20", port: 22, slots: 1 }] };
 
 test("egress render writes the private include BY RENAME into its folder, mode 0644 whatever the umask, from private-endpoints.json, once the proxy can run its helper (#918)", { skip: process.platform === "win32" }, async () => {
 	const dir = deployment({ privateEndpoints: BENCH });
@@ -316,7 +316,7 @@ test("egress render reads PI_PRIVATE_ENDPOINTS_FILE from .env, and refuses a she
 	writeFileSync(join(dir, "elsewhere.json"), JSON.stringify(BENCH));
 	const r = await render(dir, { readiness: () => ({}) });
 	assert.equal(r.code, 0, r.err);
-	assert.match(readFileSync(join(dir, "egress-private", "private-endpoints.conf"), "utf8"), /# bench-device/);
+	assert.match(readFileSync(join(dir, "egress-private", "private-endpoints.conf"), "utf8"), /# dev-board/);
 	const clash = await render(dir, { env: { PI_PRIVATE_ENDPOINTS_FILE: "other.json" } });
 	assert.equal(clash.code, 1);
 	assert.match(clash.err, /PI_PRIVATE_ENDPOINTS_FILE is "other\.json" in this shell and "elsewhere\.json" in .*\.env, and the service reads the file's/);

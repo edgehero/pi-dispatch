@@ -18,7 +18,7 @@ const GATES = ["deploy:staging"];
 const GATED = { on: { type: "label", any: ["pi:gate"] }, run: { kind: "forgejo", flow: "deploy", resume: true, gates: [...GATES], maxCostUsd: 1 } };
 const MERGE = { on: { type: "label", any: ["pi:merge"] }, run: { kind: "github", flow: "land", mayMerge: true } };
 const ONCE = { on: { type: "issue", action: ["closed"], number: 42, once: true }, run: { kind: "github", flow: "follow-up" } };
-const PRIVATE = { on: { type: "label", any: ["pi:hil"] }, run: { kind: "github", flow: "bench", privateEndpoints: ["bench-device"] } };
+const PRIVATE = { on: { type: "label", any: ["pi:hil"] }, run: { kind: "github", flow: "bench", privateEndpoints: ["dev-board"] } };
 // A reply's own trigger is checked too, so a gated rule's replies come from a comment rule with the same policy.
 const GATED_COMMENT = { on: { type: "comment", phrase: "@pi" }, run: { kind: "forgejo", flow: "deploy", resume: true, gates: [...GATES], maxCostUsd: 1 } };
 const LIVE = [GATED, MERGE, ONCE, PRIVATE, GATED_COMMENT];
@@ -30,7 +30,7 @@ const loaded = (index) => parseTriggers(text(LIVE), "/t")[index];
 const gatedJob = (over = {}) => ({ kind: "forgejo", repo: "acme/web", target: { type: "issue", number: 5 }, flow: "deploy", resume: true, awaitInput: true, gates: [...GATES], maxCostUsd: 1, trigger: { event: "issues", action: "labeled", deliveryId: "fj-5", sender: { id: 7 }, matched: { index: 0, type: "label", label: "pi:gate" } }, body: "PRIVATE BODY", ...over });
 const mergeJob = () => ({ kind: "github", repo: "acme/web", target: { type: "pull_request", number: 6 }, flow: "land", mayMerge: true, mayMergePolicy: mergePolicyDigest(loaded(1)), trigger: { event: "pull_request", action: "labeled", deliveryId: "pr-6", matched: { index: 1, type: "label", label: "pi:merge" } } });
 const onceJob = () => ({ kind: "github", repo: "acme/web", target: { type: "issue", number: 42 }, flow: "follow-up", trigger: { event: "issues", action: "closed", deliveryId: "close-42", matched: { index: 2, type: "issue", action: "closed", once: true } } });
-const privateJob = () => ({ kind: "github", repo: "acme/web", target: { type: "issue", number: 8 }, flow: "bench", privateEndpoints: ["bench-device"], trigger: { event: "issues", action: "labeled", deliveryId: "hil-8", matched: { index: 3, type: "label", label: "pi:hil" } } });
+const privateJob = () => ({ kind: "github", repo: "acme/web", target: { type: "issue", number: 8 }, flow: "bench", privateEndpoints: ["dev-board"], trigger: { event: "issues", action: "labeled", deliveryId: "hil-8", matched: { index: 3, type: "label", label: "pi:hil" } } });
 const noRequest = { find: async () => ({ ok: true, request: null }), read: async () => ({ ok: true, request: null }) };
 const read = (fs, index, jobs, opts = {}) => readTriggerSkew({ index, waiting: { rows: Object.keys(jobs).map((jobId) => ({ queue: "pi-jobs", jobId })) }, triggersPath: "/t", fs, allowedModels: null, approvalStore: noRequest, lookupJob: async (_q, id) => ({ data: jobs[id], timestamp: AT }), ...opts });
 const row = (jobId, reason) => ({ jobId, queue: "pi-jobs", reason });

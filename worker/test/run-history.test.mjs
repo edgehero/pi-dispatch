@@ -295,7 +295,7 @@ test("the record carries a host, in tail position, and null when nobody named on
 	const job = { id: "gh-1", name: "github", attemptsMade: 0, data: { kind: "github", repo: "acme/web", target: { number: 7 }, flow: "deploy" } };
 	const args = { job, result: { outcome: "completed", exitCode: 0 }, startedAt: "2026-08-30T12:00:00.000Z", endedAt: "2026-08-30T12:00:01.000Z" };
 
-	const withHost = buildRecord({ ...args, host: "mac-mini-1" });
+	const withHost = buildRecord({ ...args, host: "host-a1" });
 	const keys = Object.keys(withHost);
 	// `host` was the tail when it landed; `backend` (#277) took the tail after it, `dollars` (#501) after that, and
 	// `why` after that, `project` (#499) after that, `plan` (#505) after that, `resources` (#596) after that, and `size`
@@ -303,7 +303,7 @@ test("the record carries a host, in tail position, and null when nobody named on
 	// and `v` (#761) last of all.
 	assert.equal(keys.at(-14), "host", "tail position when it landed: field order is the contract");
 	assert.equal(keys.length, 38);
-	assert.equal(withHost.host, "mac-mini-1");
+	assert.equal(withHost.host, "host-a1");
 
 	// UNCONDITIONAL. `tokens`/`usage`/`session` set the precedent that null-with-the-key-present is this
 	// record's normal case, and "field order is the serialisation order" is what makes a sometimes-absent
@@ -345,7 +345,7 @@ test("the record names the RESOLVED venue in tail position, read from the job DA
 
 test("a deployment that never names a backend keeps the first twenty-five fields exactly as they were", () => {
 	const job = { id: "gh-1", name: "github", attemptsMade: 0, data: { kind: "github", repo: "acme/web", target: { number: 7 }, flow: "deploy" } };
-	const rec = buildRecord({ job, result: { outcome: "completed", exitCode: 0 }, startedAt: "2026-08-30T12:00:00.000Z", endedAt: "2026-08-30T12:00:01.000Z", host: "mac-mini-1", defaultBackend: "local" });
+	const rec = buildRecord({ job, result: { outcome: "completed", exitCode: 0 }, startedAt: "2026-08-30T12:00:00.000Z", endedAt: "2026-08-30T12:00:01.000Z", host: "host-a1", defaultBackend: "local" });
 	assert.deepEqual(Object.keys(rec).slice(0, 25), [
 		"jobId", "kind", "target", "flow", "startedAt", "endedAt", "outcome", "reason", "exitCode", "turns", "tokens", "usage",
 		"provider", "model", "budgetReserved", "attempt", "parentJobId", "chainDepth", "chainRefused", "replica", "replicas",
@@ -373,12 +373,12 @@ test("parseExitTokens REBUILDS: a key the runner never had no reach into the rec
 	// The container owns this object. Passing it through put whatever it invented -- a path, a branch
 	// name, a credential it read -- into a record whose PII-free property rests on holding none, while
 	// this module's comment promised "integer token counts and numeric cost only".
-	const hostile = '{"event":"exit","tokens":{"total":5,"input":2,"leaked":"ghp_x /Users/rob/secret","nested":{"branch":"feature/customer"}}}';
+	const hostile = '{"event":"exit","tokens":{"total":5,"input":2,"leaked":"ghp_x /Users/sam/secret","nested":{"branch":"feature/customer"}}}';
 	const out = parseExitTokens(hostile);
 	assert.deepEqual(out, { input: 2, total: 5 }, "only the closed key list survives");
 	const json = JSON.stringify(out);
 	assert.ok(!json.includes("ghp_x"), "no attacker-chosen string");
-	assert.ok(!json.includes("/Users/rob/"), "and nothing path-shaped");
+	assert.ok(!json.includes("/Users/sam/"), "and nothing path-shaped");
 	assert.ok(!json.includes("feature/customer"), "nesting is not a way around the list either");
 	// A string in a KNOWN slot is dropped too: the list closes which keys survive, the type check closes
 	// what may sit in them.
@@ -835,7 +835,7 @@ test("buildRecord for a local job keeps only the folder basename and no task tex
 	const job = {
 		id: "local-abc",
 		name: "local",
-		data: { kind: "local", folder: "C:/Users/rob/proj", flow: "x", task: "SECRET_TASK" },
+		data: { kind: "local", folder: "C:/Users/sam/proj", flow: "x", task: "SECRET_TASK" },
 	};
 	const record = buildRecord({
 		job,
@@ -848,8 +848,8 @@ test("buildRecord for a local job keeps only the folder basename and no task tex
 
 	const json = JSON.stringify(record);
 	assert.ok(!json.includes("SECRET_TASK"), "task must not leak");
-	assert.ok(!json.includes("C:/Users/rob/proj"), "full folder path must not leak");
-	assert.ok(!json.includes("/Users/rob/"), "OS account path must not leak");
+	assert.ok(!json.includes("C:/Users/sam/proj"), "full folder path must not leak");
+	assert.ok(!json.includes("/Users/sam/"), "OS account path must not leak");
 });
 
 test("buildRecord throw-path maps a present error and no result to a failed outcome", () => {
@@ -898,7 +898,7 @@ test("buildRecord throw-path admits no PII for either job kind", () => {
 			id: "local-err",
 			attemptsMade: 1,
 			name: "local",
-			data: { kind: "local", folder: "C:/Users/rob/proj", flow: "x", task: "SECRET_TASK" },
+			data: { kind: "local", folder: "C:/Users/sam/proj", flow: "x", task: "SECRET_TASK" },
 		},
 		error: { reason: "error" },
 		startedAt,
@@ -907,8 +907,8 @@ test("buildRecord throw-path admits no PII for either job kind", () => {
 	assert.equal(localRecord.outcome, "failed");
 	const localJson = JSON.stringify(localRecord);
 	assert.ok(!localJson.includes("SECRET_TASK"), "local task must not leak on the error branch");
-	assert.ok(!localJson.includes("C:/Users/rob/proj"), "full folder path must not leak on the error branch");
-	assert.ok(!localJson.includes("/Users/rob/"), "OS account path must not leak on the error branch");
+	assert.ok(!localJson.includes("C:/Users/sam/proj"), "full folder path must not leak on the error branch");
+	assert.ok(!localJson.includes("/Users/sam/"), "OS account path must not leak on the error branch");
 });
 
 // Issue #737: the record's reason comes through one door. An InfraRetry built without a token carries its whole message
@@ -1004,7 +1004,7 @@ test("buildRecord: a chained child's parentJobId and chainDepth come from job.da
 	const job = {
 		id: "chain-abc",
 		name: "local",
-		data: { kind: "local", folder: "C:/Users/rob/proj", flow: "tidy", parentJobId: "local-parent", chainDepth: 2 },
+		data: { kind: "local", folder: "C:/Users/sam/proj", flow: "tidy", parentJobId: "local-parent", chainDepth: 2 },
 	};
 	const record = buildRecord({
 		job,
@@ -1017,7 +1017,7 @@ test("buildRecord: a chained child's parentJobId and chainDepth come from job.da
 });
 
 test("buildRecord: chainRefused lands from a completed parent's result", () => {
-	const job = { id: "local-parent", name: "local", data: { kind: "local", folder: "C:/Users/rob/proj" } };
+	const job = { id: "local-parent", name: "local", data: { kind: "local", folder: "C:/Users/sam/proj" } };
 	const record = buildRecord({
 		job,
 		result: { outcome: "completed", chainRefused: 1 },
@@ -2073,7 +2073,7 @@ test("a 16 KB provider error body keeps the exit-2 label: the runner caps the ex
 test("the record's dollars (#501) is REBUILT from named fields: four keys, integers and a fixed basis, else null", () => {
 	const job = { id: "gh-1", name: "github", attemptsMade: 0, data: { kind: "github", repo: "acme/web", target: { number: 7 } } };
 	const rec = (dollars) => buildRecord({ job, result: { outcome: "completed", exitCode: 0, dollars } }).dollars;
-	assert.deepEqual(rec({ reservedMicros: 2_000_000, settledMicros: 300_001, basis: "metered", modelBasis: "x", leaked: "/Users/rob" }), { reservedMicros: 2_000_000, settledMicros: 300_001, basis: "metered", modelBasis: null });
+	assert.deepEqual(rec({ reservedMicros: 2_000_000, settledMicros: 300_001, basis: "metered", modelBasis: "x", leaked: "/Users/sam" }), { reservedMicros: 2_000_000, settledMicros: 300_001, basis: "metered", modelBasis: null });
 	for (const basis of ["metered", "floor", "refunded", "unreserved"]) assert.equal(rec({ reservedMicros: 0, settledMicros: 0, basis }).basis, basis);
 	// #502 part 6: modelBasis is one of three fixed tokens, else null.
 	for (const modelBasis of ["metered", "floor", "refunded"]) assert.equal(rec({ reservedMicros: 1, settledMicros: 1, basis: "floor", modelBasis }).modelBasis, modelBasis);
@@ -2091,7 +2091,7 @@ test("the record carries the refusal's why: a fixed token, in tail position, els
 	assert.deepEqual([refused.reason, refused.why], ["model-unknown", "overlay-link"]);
 	for (const why of ["overlay-not-a-file", "overlay-unreadable", "not-in-catalog", "fallback-unlisted"]) assert.equal(rec({ outcome: "policy", reason: "model-unknown", why }).why, why);
 	// Never a free string: the record stays PII-free by construction.
-	for (const bad of [undefined, null, 7, "", "Overlay", "/Users/rob/models.json", "a b", "x".repeat(65)]) assert.equal(rec({ outcome: "policy", reason: "model-unknown", why: bad }).why, null, JSON.stringify(bad));
+	for (const bad of [undefined, null, 7, "", "Overlay", "/Users/sam/models.json", "a b", "x".repeat(65)]) assert.equal(rec({ outcome: "policy", reason: "model-unknown", why: bad }).why, null, JSON.stringify(bad));
 	assert.equal(rec({ outcome: "completed", exitCode: 0 }).why, null, "a run with no refusal detail");
 });
 
@@ -2463,7 +2463,7 @@ test("RESOURCE_KEYS is the runner's own list, in its order (the worker cannot im
 test("parseExitResources rebuilds the block in key order, drops what the runner never sends, and keeps null as null", () => {
 	assert.deepEqual(parseExitResources(exitWith({ resources: FULL })), FULL);
 	const shuffled = Object.fromEntries(Object.entries(FULL).reverse());
-	assert.deepEqual(Object.keys(parseExitResources(exitWith({ resources: { ...shuffled, path: "/Users/rob", nested: { a: 1 } } }))), [...RESOURCE_KEYS], "explicit literal: no extra key reaches the record");
+	assert.deepEqual(Object.keys(parseExitResources(exitWith({ resources: { ...shuffled, path: "/Users/sam", nested: { a: 1 } } }))), [...RESOURCE_KEYS], "explicit literal: no extra key reaches the record");
 	const partial = parseExitResources(exitWith({ resources: { memPeak: 5, cpuUsec: null } }));
 	assert.equal(partial.memPeak, 5);
 	assert.equal(partial.cpuUsec, null, "a key the runner could not read stays null, never zero");
@@ -2618,7 +2618,7 @@ test("the record carries queuedAt and then capacity at its TAIL after hostBudget
 	assert.deepEqual(Object.keys(rec(undefined)), keys, "the key SET does not depend on a capacity");
 	assert.equal(rec(undefined).capacity, null, "no capacity passed (a refusal before a slot): null, key present");
 	assert.equal(rec(undefined).queuedAt, "2026-08-30T11:59:00.000Z");
-	assert.deepEqual(Object.keys(rec({ slots: 3, memMiB: 8192, cpuCenti: 400, cpus: 8, path: "/Users/rob" }).capacity), ["slots", "memMiB", "cpuCenti", "cpus"], "rebuilt: no extra key reaches the record");
+	assert.deepEqual(Object.keys(rec({ slots: 3, memMiB: 8192, cpuCenti: 400, cpus: 8, path: "/Users/sam" }).capacity), ["slots", "memMiB", "cpuCenti", "cpus"], "rebuilt: no extra key reaches the record");
 });
 
 test("the record says when its job was created (`jobCreatedAt`), the last key before `v`, only for a timestamp a Date can hold (#811)", () => {

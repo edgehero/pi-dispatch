@@ -20,7 +20,7 @@
  * The class is `:`-free, `,`-free and `#`-free, which is what lets the name be a Valkey key segment
  * UNHASHED. That is the point of validating instead of hashing (`scopeKeyPrefix` does the opposite for
  * a folder path, which was never chosen for key-safety and cannot be refused): the whole value of a host
- * registry is that `HGETALL host:h:mac-mini-1` is readable by a human.
+ * registry is that `HGETALL host:h:host-a1` is readable by a human.
  */
 export const WORKER_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 

@@ -207,10 +207,10 @@ test("levels follow render's tiers: ok first, then warn, else fail", () => {
 
 test("redaction: paths become <path>, URLs keep scheme and host, userinfo, queries and tokens never survive", () => {
 	const r = (t, values = []) => redactText(t, { redact: makeRedactor({ values }) });
-	assert.equal(r("PI_TRIGGERS_FILE names /home/rob/deploy/triggers.json, which does not exist"), "PI_TRIGGERS_FILE names <path>, which does not exist");
+	assert.equal(r("PI_TRIGGERS_FILE names /home/sam/deploy/triggers.json, which does not exist"), "PI_TRIGGERS_FILE names <path>, which does not exist");
 	assert.equal(r('settings overlay "/srv/pi/settings.json" is invalid'), 'settings overlay "<path>" is invalid');
 	assert.equal(r("the key at ~/.ssh/id_ed25519: not readable"), "the key at <path>: not readable");
-	assert.equal(r("C:\\Users\\rob\\deploy\\.env line 3"), "<path> line 3");
+	assert.equal(r("C:\\Users\\sam\\deploy\\.env line 3"), "<path> line 3");
 	assert.equal(r("(/var/run/docker.sock)"), "(<path>)");
 	assert.equal(r("Valkey (redis://:hunter2@10.0.0.5:6379/2?x=1) answers"), "Valkey (redis://10.0.0.5:6379) answers");
 	assert.equal(r("gitlab triggers configured (https://oauth2:glpat-abcdefghijklmnop1234@gitlab.example.com/group/repo.git)"), "gitlab triggers configured (https://gitlab.example.com)");
@@ -421,11 +421,11 @@ test("path shapes a person writes: after a colon, a bar, a star or a dash, in an
 		["*/x", "*<path>"],
 		["scp user@host:~/dev now", "scp user@host:<path> now"],
 		["~/notes.txt", "<path>"],
-		["/Users/rob/My Projects/pi/.env is bad", "<path> is bad"],
+		["/Users/sam/My Projects/pi/.env is bad", "<path> is bad"],
 		["C:\\Program Files\\pi\\x.json missing", "<path> missing"],
-		['"/Users/rob/My Projects/x" quoted', '"<path>" quoted'],
-		["in /home/rob/my\u00a0dir/x", "in <path>"],
-		["file:///home/rob/x.json", "file://<path>"],
+		['"/Users/sam/My Projects/x" quoted', '"<path>" quoted'],
+		["in /home/sam/my\u00a0dir/x", "in <path>"],
+		["file:///home/sam/x.json", "file://<path>"],
 		["ssh user:verysecretpass@host", "ssh [redacted]@host"],
 		["api.x.com/v1?key=abcdef123456&x=1", "api.x.com/v1?key=[redacted]&x=1"],
 	];
@@ -443,7 +443,7 @@ test("invisible characters are deleted before the rules, so they cannot split a 
 	assert.equal(redactText("token ghp_\u200bABCDEFGHIJKLMNOPQRSTUV here"), "token [redacted] here");
 	assert.equal(redactText("token ghp_ABCDEFGH\u2060IJKLMNOPQRSTUV here"), "token [redacted] here");
 	assert.equal(redactText("token ghp_ABCDEFGH\u00adIJKLMNOPQRSTUV here"), "token [redacted] here", "the soft hyphen");
-	assert.equal(redactText("at /\u200bUsers/rob/x now"), "at <path> now");
+	assert.equal(redactText("at /\u200bUsers/sam/x now"), "at <path> now");
 	assert.equal(redactText("pass\u00adword=hunter2hunter2"), "password=[redacted]");
 	assert.equal(redactText("a\u180eb\ufeffc"), "abc");
 	assert.equal(redactText("a\nb\u2028c"), "a b c", "a line break is still a space");

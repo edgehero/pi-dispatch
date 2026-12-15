@@ -736,7 +736,7 @@ async function renderInChild() {
         locks: async () => ({
           locks: [
             { name: "billing", triggers: [{ index: 1, type: "label" }], holder: null, holderOdd: false, claimLeftMs: null, waiting: 0, line: [] },
-            { name: "evupilot-test-stack", triggers: [{ index: 0, type: "label" }, { index: 2, type: "cron" }], holder: { host: "build3", jobId: "gh-578" }, holderOdd: false, claimLeftMs: 31 * 60_000, waiting: 2, line: [{ jobId: "gh-580", madeAt: NOW - 40 * 60_000, since: NOW - 38 * 60_000 }, { jobId: "gh-581", madeAt: NOW - 20 * 60_000, since: NOW - 19 * 60_000 }] },
+            { name: "web-test-stack", triggers: [{ index: 0, type: "label" }, { index: 2, type: "cron" }], holder: { host: "build3", jobId: "gh-578" }, holderOdd: false, claimLeftMs: 31 * 60_000, waiting: 2, line: [{ jobId: "gh-580", madeAt: NOW - 40 * 60_000, since: NOW - 38 * 60_000 }, { jobId: "gh-581", madeAt: NOW - 20 * 60_000, since: NOW - 19 * 60_000 }] },
           ],
           unread: false,
           unreachable: false,

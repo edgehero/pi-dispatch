@@ -2921,7 +2921,7 @@ ${FIT_JS}
   function boardPanel() {
     return document.getElementById("p-roadmap-lanes") || document.getElementById("p-list-lanes");
   }
-  function boardRoot() {
+  function boardElement() {
     return document.querySelector("[data-roadmap-board]") || document.querySelector("[data-list-board]");
   }
   // The live region and the line, made once and placed before the board's panel, outside it, so a swap keeps both: a
@@ -2989,7 +2989,7 @@ ${FIT_JS}
     roadmapChart = null;
   }
   function boardMount() {
-    var root = typeof document.querySelector === "function" ? boardRoot() : null;
+    var root = typeof document.querySelector === "function" ? boardElement() : null;
     if (root && slot && typeof window.piDispatchBoard === "function") {
       try { boardHandle = window.piDispatchBoard({ root: root, move: boardMove }); } catch (e) { boardHandle = null; }
     }
@@ -3100,7 +3100,7 @@ ${FIT_JS}
     action = list !== null ? "list-move" : action === "roadmap-add" ? "roadmap-add" : "roadmap-move";
     if (boardBusy || typeof fetch !== "function" || !slot || !body || (list !== null ? !BOARD_LIST_RE.test(list) || body.project !== undefined : typeof body.project !== "string" || !BOARD_PROJECT_RE.test(body.project))) return;
     boardBusy = true;
-    var root = boardRoot();
+    var root = boardElement();
     if (root) root.setAttribute("aria-busy", "true");
     // The focus goes back to a Move menu's button pressed; an add goes back to the Add box, for the next item.
     var inMenu = opener && typeof opener.closest === "function" && opener.closest("details.rm-move");
@@ -3111,7 +3111,7 @@ ${FIT_JS}
     var note = noted ? " " + String(noted.getAttribute("data-board-note") || "") : "";
     var end = function () {
       boardBusy = false;
-      var r = boardRoot();
+      var r = boardElement();
       if (r) r.removeAttribute("aria-busy");
     };
     var redraw = function (said, inverse) {

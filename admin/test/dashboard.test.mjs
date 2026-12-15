@@ -3072,11 +3072,11 @@ test("RUN_DETAIL names the host when a record carries one, and is unchanged when
   // A drill-in LINE rather than a list column: the list row composes six cells into one fitLine and a
   // seventh competes with the job id and the target for the same budget, clipping silently at width 80.
   const withHost = await openRunDetail({
-    fetchSnapshot: async () => ({ ...SNAPSHOT, runs: SNAPSHOT.runs.map((r) => ({ ...r, host: "mac-mini-1" })) }),
+    fetchSnapshot: async () => ({ ...SNAPSHOT, runs: SNAPSHOT.runs.map((r) => ({ ...r, host: "host-a1" })) }),
   });
   const out = stripAnsi(withHost.render(80).join("\n"));
   await withHost.dispose();
-  assert.match(out, /host\s+mac-mini-1/);
+  assert.match(out, /host\s+host-a1/);
   // The drill-in frames at DRILL_WIDTH and centres inside the panel, so the invariant is that every line
   // is the SAME width rather than the panel's -- which is what a ragged frame would break.
   const widths = new Set(withHost.render(80).map((l) => visibleLen(l)));
@@ -3091,11 +3091,11 @@ test("RUN_DETAIL names the host when a record carries one, and is unchanged when
 test("RUN_DETAIL names the venue a job resolved to, beside the host and without one (#277)", async () => {
   // TRIGGER_DETAIL's backend row is what a trigger REQUESTED; this line is what a job GOT, read off the record.
   const withBoth = await openRunDetail({
-    fetchSnapshot: async () => ({ ...SNAPSHOT, runs: SNAPSHOT.runs.map((r) => ({ ...r, host: "mac-mini-1", backend: "local" })) }),
+    fetchSnapshot: async () => ({ ...SNAPSHOT, runs: SNAPSHOT.runs.map((r) => ({ ...r, host: "host-a1", backend: "local" })) }),
   });
   const lines = withBoth.render(80).map((l) => stripAnsi(l));
   await withBoth.dispose();
-  const hostAt = lines.findIndex((l) => /host\s+mac-mini-1/.test(l));
+  const hostAt = lines.findIndex((l) => /host\s+host-a1/.test(l));
   const backendAt = lines.findIndex((l) => /venue\s+local/.test(l));
   assert.ok(hostAt >= 0 && backendAt === hostAt + 1, "the venue sits directly under the machine");
   const widths = new Set(lines.map((l) => visibleLen(l)));

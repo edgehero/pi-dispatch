@@ -651,9 +651,9 @@ test("createWorker NAMES the BullMQ Worker when given one, and omits the option 
 	let named;
 	let unnamed;
 	try {
-		named = mod.createWorker({ ...base, name: "mac-mini-1" });
+		named = mod.createWorker({ ...base, name: "host-a1" });
 		named.on("error", () => {});
-		assert.equal(named.opts.name, "mac-mini-1");
+		assert.equal(named.opts.name, "host-a1");
 
 		unnamed = mod.createWorker(base);
 		unnamed.on("error", () => {});

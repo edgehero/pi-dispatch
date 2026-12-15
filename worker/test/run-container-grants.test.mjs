@@ -24,7 +24,7 @@ const JOB = { kind: "local", provider: "anthropic", model: "m", maxTurns: 5 };
 const PREPARED = { workspace: "/host/folder", jobDir: "/host/jobs/j1" };
 const NAME = "pi-job-j1";
 const NETWORK = `${NAME}-net`;
-const BENCH = { id: "bench-device", host: "10.0.5.20", port: 22, slots: 1 };
+const BENCH = { id: "dev-board", host: "10.0.5.20", port: 22, slots: 1 };
 const CID = "d".repeat(64);
 
 /** An in-memory fs for the cidfile only; the grants go to a real folder. */
@@ -101,7 +101,7 @@ test("a granted job's grant is written and read back before the run, and removed
 	const run = mod.makeRunContainer({ image: "pi-job:x", hostEnv: HOST, spawnFn: rec.spawnFn, fs, egress: true, grantsDir: dir, detachedCheck: instantCheck() });
 	const result = await run({ job: JOB, prepared: { ...PREPARED }, name: NAME, signal: new AbortController().signal, privateEndpoints: [BENCH] });
 	assert.equal(result.code, 0);
-	assert.deepEqual(atRun, [["192.168.148.2", grantText(NETWORK, ["bench-device"])]], "the stale grant replaced by this job's, before the run");
+	assert.deepEqual(atRun, [["192.168.148.2", grantText(NETWORK, ["dev-board"])]], "the stale grant replaced by this job's, before the run");
 	assert.deepEqual(readdirSync(dir), [], "gone after the run");
 	assert.deepEqual(rec.atNetworkRm, [0], "and gone BEFORE its network, so the freed subnet never meets it");
 	const order = (verb) => rec.steps.findIndex((s) => s.startsWith(verb));
@@ -151,14 +151,14 @@ test("the granted job's env names each endpoint's host and port, and nothing els
 	const run = mod.makeRunContainer({ image: "pi-job:x", hostEnv: HOST, spawnFn, fs, egress: true, grantsDir: dir, detachedCheck: instantCheck() });
 	await run({ job: JOB, prepared: { ...PREPARED }, name: NAME, signal: new AbortController().signal, privateEndpoints: [BENCH] });
 	const env = Object.entries(containerEnvOf(runArgs, runOpts)).filter(([k]) => k.startsWith("PI_DISPATCH_ENDPOINT_"));
-	assert.deepEqual(env.sort(), [["PI_DISPATCH_ENDPOINT_BENCH_DEVICE_HOST", "10.0.5.20"], ["PI_DISPATCH_ENDPOINT_BENCH_DEVICE_PORT", "22"]]);
+	assert.deepEqual(env.sort(), [["PI_DISPATCH_ENDPOINT_DEV_BOARD_HOST", "10.0.5.20"], ["PI_DISPATCH_ENDPOINT_DEV_BOARD_PORT", "22"]]);
 	// Structural, so on the argv with their values (issue #1114 moves only credentials).
-	assert.ok(runArgs.includes("PI_DISPATCH_ENDPOINT_BENCH_DEVICE_HOST=10.0.5.20"));
+	assert.ok(runArgs.includes("PI_DISPATCH_ENDPOINT_DEV_BOARD_HOST=10.0.5.20"));
 });
 
 test("a job granted nothing still has a stale grant in its subnet cleared before it runs: the guarantee, not only granted jobs' (#918 review)", { skip }, async () => {
 	const dir = tempDir("pi-grants-run-");
-	writeFileSync(join(dir, "192.168.148.2"), grantText("pi-job-gone-net", ["bench-device"]));
+	writeFileSync(join(dir, "192.168.148.2"), grantText("pi-job-gone-net", ["dev-board"]));
 	writeFileSync(join(dir, "10.9.0.2"), grantText("pi-job-other-net", ["lab"]));
 	const fs = cidFs();
 	let atRun = null;

@@ -139,7 +139,7 @@ def connectionsedit_page():
         acts(btn("Restart the worker on mini1", "ghost", "rerun")), id_="p-wce-keys")
     ends = wcard("Model endpoints and reach", wt([("Name", False), ("Where", False), ("Detail", False), ("", False)], [
         ["ollama on mini2", code("10.0.0.7:11434"), "a local model server, 2 slots, no key", btn("Change", "ghost", "edit")],
-        ["bench-device", code("10.0.0.20:8443"), "a private endpoint; only Bench tests may reach it", btn("Change", "ghost", "edit")],
+        ["dev-board", code("10.0.0.20:8443"), "a private endpoint; only Bench tests may reach it", btn("Change", "ghost", "edit")],
         ["Allowlist", "12 hosts", "everyone&#39;s list; project and automation lists and the blocklist are on Fleet &gt; Network (#1416)", btn("Open Network", "ghost", "chev-r")]]) +
         acts(btn("Add an endpoint", "", "plus"), btn("Reload the proxy rules on every machine", "", "rerun")), id_="p-wce-endpoints")
     mcp = wcard("An MCP server of your own", props([("Name", box("acme-docs")), ("Server", box("https://mcp.acme.dev/docs") + " or a command the job image carries"),

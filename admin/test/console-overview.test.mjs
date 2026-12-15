@@ -349,7 +349,7 @@ test("Needs you: the failed jobs past the list's bound count to fix and in the r
 });
 
 test("Needs you: a failed job whose work a later run has since done is not to fix, not a row and not in the headline; the card says how many it left out (issue #897)", () => {
-  const done = { jobId: "repeat:nightly:1794691800000", queue: "pi-jobs@mac-mini", supersededBy: "manual:nightly:1794692940000" };
+  const done = { jobId: "repeat:nightly:1794691800000", queue: "pi-jobs@host-a", supersededBy: "manual:nightly:1794692940000" };
   const open = { jobId: "gh-f1", queue: "pi-jobs" };
   const snap = snapshot({ ...CALM, failed: { rows: [done, { ...done, jobId: "manual:nightly:1794691140000" }, open], more: 0 } });
   assert.equal(String(overviewHeadline(viewOf(snap))), "Needs you: 1 to fix. 4 jobs running.");
@@ -760,14 +760,14 @@ test("Caps: a window's tone is the budget's own band (budget.mjs windowState): a
 
 test("Caps: a folder scope is named by its last folder for every role, and no line writes a scope's raw name", () => {
   const dollars = { rows: [
-    { ledger: "scope", name: "/home/rob/clients/acme-secret", window: "day", capMicros: 5_000_000, counterMicros: 1_000_000, full: false },
-    { ledger: "scope", name: "C:\\Users\\rob\\clients\\winfolder", window: "week", capMicros: 5_000_000, counterMicros: 1, full: false },
+    { ledger: "scope", name: "/home/sam/clients/acme-secret", window: "day", capMicros: 5_000_000, counterMicros: 1_000_000, full: false },
+    { ledger: "scope", name: "C:\\Users\\sam\\clients\\winfolder", window: "week", capMicros: 5_000_000, counterMicros: 1, full: false },
     { ledger: "scope", name: "acme/widgets", window: "week", capMicros: 5_000_000, counterMicros: 1, full: false },
     { ledger: "scope", name: "github:acme/api", window: "month", capMicros: 5_000_000, counterMicros: 1, full: false },
   ] };
   for (const role of ["operator", "viewer"]) {
     const out = draw(overviewCaps, snapshot({ dollars }), { role });
-    for (const raw of ["/home/rob", "clients/acme-secret", "Users", "rob\\"]) assert.ok(!out.includes(raw), `${role}: ${raw} is nowhere`);
+    for (const raw of ["/home/sam", "clients/acme-secret", "Users", "rob\\"]) assert.ok(!out.includes(raw), `${role}: ${raw} is nowhere`);
     assert.match(out, /<b>\.\.\.\/acme-secret&nbsp;\$<\/b>today/, `${role}: the folder by its last folder`);
     assert.match(out, /<b>\.\.\.\/winfolder&nbsp;\$<\/b>week/, `${role}: a drive path too`);
     assert.match(out, /<b>acme\/widgets&nbsp;\$<\/b>week/, `${role}: a repo as it is`);

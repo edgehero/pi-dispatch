@@ -351,20 +351,20 @@ function fakeFs({ dirs = [], files = [], symlinks = {}, firmlinks = {} }) {
 
 test("containment is judged by identity (device and inode): a firmlink or bind alias of a job path is the same directory", () => {
 	const fs = fakeFs({
-		dirs: ["/Users", "/Users/rob", "/Users/rob/runs", "/Users/rob/ops", "/Users/rob/P", "/Users/rob/P/inner", "/Users/rob/P/y", "/Users/rob/logical", "/Users/rob/logical/y", "/System", "/System/Volumes", "/System/Volumes/Data"],
-		files: ["/Users/rob/runs/env.json", "/Users/rob/ops/env.json", "/Users/rob/logical/y/env.json"],
-		symlinks: { "/Users/rob/logical/cwd": "/Users/rob/P/inner" },
+		dirs: ["/Users", "/Users/sam", "/Users/sam/runs", "/Users/sam/ops", "/Users/sam/P", "/Users/sam/P/inner", "/Users/sam/P/y", "/Users/sam/logical", "/Users/sam/logical/y", "/System", "/System/Volumes", "/System/Volumes/Data"],
+		files: ["/Users/sam/runs/env.json", "/Users/sam/ops/env.json", "/Users/sam/logical/y/env.json"],
+		symlinks: { "/Users/sam/logical/cwd": "/Users/sam/P/inner" },
 		firmlinks: { "/System/Volumes/Data/Users": "/Users" },
 	});
-	assert.notEqual(fs.realpathSync("/System/Volumes/Data/Users/rob/runs"), fs.realpathSync("/Users/rob/runs"), "the fake's realpath keeps the alias spelling, as the host's does");
+	assert.notEqual(fs.realpathSync("/System/Volumes/Data/Users/sam/runs"), fs.realpathSync("/Users/sam/runs"), "the fake's realpath keeps the alias spelling, as the host's does");
 	// An absolute job path spelled through the alias names the run root that holds the envelope.
-	assert.deepEqual(envelopeInsideJobPaths("/Users/rob/runs/env.json", { runRoots: ["/System/Volumes/Data/Users/rob/runs"] }, { ...fs, cwd: "/Users/rob/ops", env: {} }), { kind: "run-root", path: "/System/Volumes/Data/Users/rob/runs" });
-	assert.equal(envelopeInsideJobPaths("/Users/rob/ops/env.json", { runRoots: ["/System/Volumes/Data/Users/rob/runs"] }, { ...fs, cwd: "/Users/rob/ops", env: {} }), null, "and only that one");
+	assert.deepEqual(envelopeInsideJobPaths("/Users/sam/runs/env.json", { runRoots: ["/System/Volumes/Data/Users/sam/runs"] }, { ...fs, cwd: "/Users/sam/ops", env: {} }), { kind: "run-root", path: "/System/Volumes/Data/Users/sam/runs" });
+	assert.equal(envelopeInsideJobPaths("/Users/sam/ops/env.json", { runRoots: ["/System/Volumes/Data/Users/sam/runs"] }, { ...fs, cwd: "/Users/sam/ops", env: {} }), null, "and only that one");
 	// $PWD spelled through the alias and a symlink has the cwd's identity, so Go uses it: `./../y` mounts logical/y.
-	const env = { PWD: "/System/Volumes/Data/Users/rob/logical/cwd" };
-	assert.notEqual(fs.realpathSync(env.PWD), fs.realpathSync("/Users/rob/P/inner"), "a realpath string compare would drop this $PWD");
-	assert.deepEqual(envelopeInsideJobPaths("/Users/rob/logical/y/env.json", { cronFolders: ["./../y"] }, { ...fs, cwd: "/Users/rob/P/inner", env }), { kind: "cron-folder", path: "./../y" });
-	assert.equal(envelopeInsideJobPaths("/Users/rob/logical/y/env.json", { cronFolders: ["./../y"] }, { ...fs, cwd: "/Users/rob/P/inner", env: { PWD: "/System/Volumes/Data/Users/rob/ops" } }), null, "a $PWD with another identity adds nothing");
+	const env = { PWD: "/System/Volumes/Data/Users/sam/logical/cwd" };
+	assert.notEqual(fs.realpathSync(env.PWD), fs.realpathSync("/Users/sam/P/inner"), "a realpath string compare would drop this $PWD");
+	assert.deepEqual(envelopeInsideJobPaths("/Users/sam/logical/y/env.json", { cronFolders: ["./../y"] }, { ...fs, cwd: "/Users/sam/P/inner", env }), { kind: "cron-folder", path: "./../y" });
+	assert.equal(envelopeInsideJobPaths("/Users/sam/logical/y/env.json", { cronFolders: ["./../y"] }, { ...fs, cwd: "/Users/sam/P/inner", env: { PWD: "/System/Volumes/Data/Users/sam/ops" } }), null, "a $PWD with another identity adds nothing");
 });
 
 test("the directory option judges a folder by identity, and only when asked (#849)", () => {

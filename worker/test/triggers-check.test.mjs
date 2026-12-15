@@ -559,16 +559,16 @@ test("issue #1409: each trigger's thinking level is listed by row, and a level t
 });
 
 test("issue #1394: each named lock is listed with the triggers that name it, and a lock the loader refuses is named in its refusal", async () => {
-	const deploy = (repo, locks) => ({ on: { type: "label", any: ["pi:deploy-test"] }, run: { kind: "github", flow: "deploy-test", repository: undefined, locks } });
-	const bench = cron(tempDir("pd-1394-bench-"), { locks: ["evupilot-test-stack"] }, "0 2 * * *", "bench");
-	const cwd = deployment({ "triggers.json": { version: 19, triggers: [deploy("commerce", ["evupilot-test-stack", "billing"]), LABEL, bench] }, ".env": `PI_TRIGGERS_FILE=./triggers.json\n${POLL}` });
+	const deploy = (repo, locks) => ({ on: { type: "label", any: ["pi:deploy-check"] }, run: { kind: "github", flow: "deploy-check", repository: undefined, locks } });
+	const bench = cron(tempDir("pd-1394-bench-"), { locks: ["web-test-stack"] }, "0 2 * * *", "bench");
+	const cwd = deployment({ "triggers.json": { version: 19, triggers: [deploy("commerce", ["web-test-stack", "billing"]), LABEL, bench] }, ".env": `PI_TRIGGERS_FILE=./triggers.json\n${POLL}` });
 	const got = await check(cwd);
 	assert.equal(got.code, 0, got.err);
 	const lines = got.out.split("\n");
 	assert.ok(lines.includes("lock billing: row 1 (label); no other trigger names it yet"), got.out);
-	assert.ok(lines.includes("lock evupilot-test-stack: row 1 (label), row 3 (cron)"), got.out);
+	assert.ok(lines.includes("lock web-test-stack: row 1 (label), row 3 (cron)"), got.out);
 	assert.ok(lines.includes("note: jobs already queued keep the locks they were queued with, and also take any lock their trigger names now"));
-	assert.ok(lines.indexOf("lock billing: row 1 (label); no other trigger names it yet") < lines.indexOf("lock evupilot-test-stack: row 1 (label), row 3 (cron)"), "by name");
+	assert.ok(lines.indexOf("lock billing: row 1 (label); no other trigger names it yet") < lines.indexOf("lock web-test-stack: row 1 (label), row 3 (cron)"), "by name");
 	assert.deepEqual(checkTriggersText(JSON.stringify({ triggers: [LABEL] }), "/t.json", { env: {} }).locks, [], "a file that names none");
 	for (const [locks, reason] of [[["Stack"], /run\.locks\[0\] must be a lock name/], [["a", "a"], /names "a" twice/], [["a", "b", "c", "d", "e"], /more than 4/]]) {
 		const bad = deployment({ "triggers.json": { version: 19, triggers: [deploy("commerce", locks)] }, ".env": `PI_TRIGGERS_FILE=./triggers.json\n${POLL}` });

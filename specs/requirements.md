@@ -7060,7 +7060,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
 
 ## REQ-NAMED-LOCKS
 
-- **ADDED 2026-12-10 (#1394).** Why: on 10 Dec two `pi:deploy-test` jobs, in two repositories, deployed to one shared
+- **ADDED 2026-12-10 (#1394).** Why: on 10 Dec two `pi:deploy-check` jobs, in two repositories, deployed to one shared
   AWS test stack at the same time; the second published a commit during the first one's end-to-end tests. Every limit
   that existed bounded one repository, project or model, or one local folder, or reached a device through a declared
   host and port. None could say "the jobs of these triggers, in any repository, one at a time".
@@ -7097,7 +7097,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
 - **Known gaps, said where a person sees locks**: a chained child, a fork and a watch rule's job take no lock (Q8); a
   shared mode, where a deploy takes a lock alone and end-to-end runs of the same commit share it, and a per-trigger wait
   limit are possible later.
-- **Acceptance**: two `pi:deploy-test` jobs requested 40 minutes apart in two repositories whose trigger names one lock:
+- **Acceptance**: two `pi:deploy-check` jobs requested 40 minutes apart in two repositories whose trigger names one lock:
   the second is deferred `lock-busy`, naming the first, until the first's container is gone, and then starts. No two
   containers holding the lock overlap, including after the holder's worker is killed and restarted while it holds the
   lock, and including when the second job is taken by a host whose triggers file does not name the lock.
@@ -9322,9 +9322,9 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
   names it on the reviewed trigger, and the proxy admits it port-exact for one job's network, read back before the
   job starts; nothing a trigger alone can write reaches anything. The case the issue names, a device under test over
   SSH, cannot be expressed by the allowlist without opening the device to every job.
-- **Acceptance**: Given `bench-device` declared and rendered and a trigger naming it, that trigger's job reaches the
+- **Acceptance**: Given `dev-board` declared and rendered and a trigger naming it, that trigger's job reaches the
   device while a concurrent job of another trigger gets the proxy's 403 for it; the granted job's environment carries
-  `PI_DISPATCH_ENDPOINT_BENCH_DEVICE_HOST` and `_PORT`, and its record `privateEndpoints: { ids: ["bench-device"],
+  `PI_DISPATCH_ENDPOINT_DEV_BOARD_HOST` and `_PORT`, and its record `privateEndpoints: { ids: ["dev-board"],
   basis: "proxy" }`. Given the id taken out of the trigger while a job of it is queued, that job is refused
   `private-endpoint-withdrawn` with no token minted, no clone and no reservation. Given an id the host does not
   declare, the job is refused `private-endpoint-unknown` on a single host and deferred `private-endpoint-host` on a
@@ -12378,7 +12378,7 @@ instead of drifting.
 **Acceptance**
 
 - Given no `PI_WORKER_NAME`, when the worker boots, then its name is this machine's hostname reduced to
-  the name charset, and two spellings of one machine (`Robs-Mac-Mini.local`, `mac-mini`) do not become two
+  the name charset, and two spellings of one machine (`Host-A.local`, `host-a`) do not become two
   identities.
 - Given a `PI_WORKER_NAME` that is not in the charset, does not begin with a letter or digit, exceeds 64
   characters, or ends in `.json` or `.log`, when the worker boots, then it refuses with a message naming
@@ -14537,3 +14537,4 @@ since every value in it is the console's and the person's.
 | 2026-12-14 (#1465, a stop signal always gets its drain) | **`REQ-DEPLOYMENT-BOOTSTRAP` AMENDED**: NEW Acceptance clause, a worker that has loaded proper-lockfile after arming its stop drains on `TERM`, logs `worker_stopping` and `worker_stopped` with code 0 and exits 0, so launchd leaves it stopped, and a second `TERM` during the drain changes nothing. Until now such a worker died by a second SIGTERM that signal-exit sent, at the start of its drain, exit 143, and launchd started it again (`DES-STOP-HANDLERS-STAY-ARMED`). `REQ-BACKUP-RESTORE` UNCHANGED, checked: its refusal when a writer still runs 60 s after its stop is right, and it now meets a worker that stops. Tests: `worker/test/stop-signals.test.mjs`. |
 | 2026-12-14 (#1461, a flow's question asked again) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, Needs you's "What is listed": a flow's question that a later run asks again under its key has waited since it opened, in Needs you's order, its Asked time and its age, as a resident's has, and the run that asked it last is still the one its row names and its checks read; where it was asked again since it opened, its Asked line says both times, when it opened and when that run asked; the RESIDUAL of the row above is done. UNCHANGED, checked: `REQ-QUESTION-LIFECYCLE` (no record changes), `REQ-CONSOLE-SECURITY` (the rows gain a time, no word of a question), `REQ-FLEET-CHAT` (`dispatch_parked` keeps Needs you's order and says how long each has waited, now from when a question opened), `REQ-RESIDENT-SERVICES` and `REQ-WORK-ITEMS` (a resident's question and its task as they were). Acceptance: `admin/test/console-resident-asks.test.mjs`, `admin/test/chat-reads.test.mjs`, `worker/test/question-record.test.mjs`. |
 | 2026-12-15 (#1462, Home's always-on questions in their words) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, "Home" and "Needs you's items": Home's row of an always-on automation's question quotes its words, with the automation that asked on its page, where a question in words said its cue alone, so five questions of one automation were five rows alike (the owner's decision of 15 Dec; one with choices was read with its labels and drawn in its words already); a read that fails says so beside the cue, on Home and on the board's card, by the one part that draws both. **`REQ-CONSOLE-SECURITY` AMENDED**, a dated bullet on clause (l): the words are read in the one question read, for the always-on automations' questions among the rows Home draws (at most 5) and no others, Home's choice-label read leaving them out where it read one with choices past its rows, an operator's (a read-only console's too, without the choices), the fleet chat's as Needs you's are, never a viewer's, an agent's, the snapshot's or `/api/state`'s. UNCHANGED, checked: `REQ-RESIDENT-SERVICES` "Its questions" (a viewer reads a question's state, time and cue words, never its words, as before; no record, block or answer changes), `REQ-QUESTION-LIFECYCLE` (no record changes), `INT-QUESTION-STATE-CONTRACT` and `INT-REQUEST-FIELDS-CONTRACT` (the operator's read `residentQuestionWordsOf` and the record as they were; a resident's question carries no request fields), `REQ-FLEET-CHAT` (`dispatch_parked` and the chat's read of Needs you already held every resident's words; `dispatch_page` of Home now holds those of its rows, scrubbed as every page's text), the board's and Needs you's reads (`REQ-OPERATOR-CONSOLE-SCREENS` "Tasks" and "Needs you", as they were). Acceptance: `admin/test/console-home-resident-words.test.mjs`, the panel golden `overview-question-resident.operator`, the WorkNeedsYou ledger. |
+| 2026-12-15 (sample names) | Wording only. The examples in `REQ-NAMED-LOCKS`, `REQ-PRIVATE-ENDPOINTS` and `REQ-MULTI-HOST-COORDINATION` use the repository's sample names (an endpoint `dev-board`, a lock `web-test-stack`, a project `webshop`, hosts `host-a1`, `host-a` and `Host-A.local`, labels `pi:deploy-check` and `pi:hw-check`, addresses in `192.168.1.0/24`). No entry's meaning moves; every requirement and acceptance clause is UNCHANGED, checked. |

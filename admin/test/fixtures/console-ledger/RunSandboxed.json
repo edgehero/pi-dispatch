@@ -1,12 +1,12 @@
 {
   "card": "RunSandboxed",
   "pr": 5,
-  "words": "4b0dce2c1a350cd9121a34c0e1f8d8ffa541bb2a61e727d5af403bbd460d8689",
+  "words": "b50f27387a2d13e0fec13dab036dd335a72c1cff8d3a1a311e1ad45e84d9eec8",
   "elements": [
     {"el":"p-outcome","kind":"panel","status":"new","source":"admin/src/console/panels/run.mjs#runOutcome","golden":["panels/run-sandbox-openshell.operator"]},
     {"el":"p-run","kind":"panel","status":"new","source":"admin/src/console/panels/run.mjs#runSummary","golden":["panels/run-sandbox-openshell.operator"]},
     {"el":"p-sandbox","kind":"panel","status":"new","source":"admin/src/console/panels/run.mjs#runSandbox","golden":["panels/run-sandbox-openshell.operator"]},
-    {"el":"A run that held a private endpoint grant says which, and what enforced it","kind":"readme","status":"new","panel":"p-sandbox","source":"admin/src/console/panels/run.mjs#runSandbox","golden":["panels/run-sandbox-private-endpoints.operator"],"shows":"bench-device: the egress proxy held the grant for this run's network","reason":"Issue #918: ids from the record, rebuilt by the worker's own recordedPrivateEndpoints; never a host or a port."},
+    {"el":"A run that held a private endpoint grant says which, and what enforced it","kind":"readme","status":"new","panel":"p-sandbox","source":"admin/src/console/panels/run.mjs#runSandbox","golden":["panels/run-sandbox-private-endpoints.operator"],"shows":"dev-board: the egress proxy held the grant for this run's network","reason":"Issue #918: ids from the record, rebuilt by the worker's own recordedPrivateEndpoints; never a host or a port."},
     {"el":"p-secrets","kind":"panel","status":"new","source":"admin/src/console/panels/run.mjs#runSecrets","golden":["panels/run-sandbox-openshell.operator"]},
     {"el":"p-chain","kind":"panel","status":"new","source":"admin/src/console/panels/run.mjs#runChain","golden":["panels/run-sandbox-openshell.operator"]},
     {"el":"p-actions","kind":"panel","status":"new","source":"admin/src/console/panels/run.mjs#runActionsPanel","golden":["panels/run-sandbox-openshell.operator"]},

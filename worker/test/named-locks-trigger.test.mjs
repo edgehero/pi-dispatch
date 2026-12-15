@@ -17,13 +17,13 @@ import { parseScopedLimits } from "../src/scoped-limits.mjs";
 
 const doc = (triggers, version = TRIGGERS_FILE_VERSION) => JSON.stringify({ version, triggers });
 const load = (entry, version) => parseTriggers(doc([entry], version), "/triggers.json")[0];
-const LABEL = { on: { type: "label", any: ["pi:deploy-test"] }, run: { kind: "github", flow: "deploy-test", locks: ["evupilot-test-stack"] } };
-const CRON = { on: { type: "cron", id: "bench", pattern: "0 3 * * *" }, run: { kind: "local", folder: "/srv/bench", flow: "bench", task: "run the bench", locks: ["evupilot-test-stack", "bench"] } };
-const CRON_FORGE = { on: { type: "cron", id: "nightly-deploy", pattern: "0 2 * * *" }, run: { kind: "github", repository: "acme/web", flow: "deploy", task: "deploy main", locks: ["evupilot-test-stack"] } };
+const LABEL = { on: { type: "label", any: ["pi:deploy-check"] }, run: { kind: "github", flow: "deploy-check", locks: ["web-test-stack"] } };
+const CRON = { on: { type: "cron", id: "bench", pattern: "0 3 * * *" }, run: { kind: "local", folder: "/srv/bench", flow: "bench", task: "run the bench", locks: ["web-test-stack", "bench"] } };
+const CRON_FORGE = { on: { type: "cron", id: "nightly-deploy", pattern: "0 2 * * *" }, run: { kind: "github", repository: "acme/web", flow: "deploy", task: "deploy main", locks: ["web-test-stack"] } };
 
 test("the names: a to z, 0 to 9 and hyphen, 1 to 32; at most 4; a list is distinct; the union is sorted and deduplicated", () => {
 	assert.equal(LOCKS_MAX, 4);
-	for (const ok of ["a", "evupilot-test-stack", "x".repeat(32), "0-9"]) assert.ok(LOCK_NAME_RE.test(ok), ok);
+	for (const ok of ["a", "web-test-stack", "x".repeat(32), "0-9"]) assert.ok(LOCK_NAME_RE.test(ok), ok);
 	for (const bad of ["", "A", "a_b", "a b", "x".repeat(33), "lock:x", "é"]) assert.equal(LOCK_NAME_RE.test(bad), false, bad);
 	assert.equal(isLockList(["a", "b"]), true);
 	for (const bad of [[], ["a", "a"], ["a", "b", "c", "d", "e"], "a", [1], null, undefined]) assert.equal(isLockList(bad), false, JSON.stringify(bad));
@@ -33,9 +33,9 @@ test("the names: a to z, 0 to 9 and hyphen, 1 to 32; at most 4; a list is distin
 
 test("run.locks loads on every forge kind and on cron, and needs triggers file version 19", () => {
 	assert.equal(TRIGGER_RUN_FIELD_VERSIONS.locks, 19);
-	assert.deepEqual(load(LABEL).run.locks, ["evupilot-test-stack"]);
-	assert.deepEqual(load(CRON).run.locks, ["evupilot-test-stack", "bench"]);
-	assert.deepEqual(load(CRON_FORGE).run.locks, ["evupilot-test-stack"]);
+	assert.deepEqual(load(LABEL).run.locks, ["web-test-stack"]);
+	assert.deepEqual(load(CRON).run.locks, ["web-test-stack", "bench"]);
+	assert.deepEqual(load(CRON_FORGE).run.locks, ["web-test-stack"]);
 	for (const [kind, on] of [["gitlab", { type: "label", any: ["x"] }], ["forgejo", { type: "comment", phrase: "@pi" }], ["github", { type: "issue", action: ["closed"] }], ["github", { type: "pull_request", action: ["opened"] }]]) {
 		assert.deepEqual(load({ on, run: { kind, flow: "x", locks: ["l"] } }).run.locks, ["l"], `${kind} ${on.type}`);
 	}
@@ -53,7 +53,7 @@ test("run.locks loads on every forge kind and on cron, and needs triggers file v
 test("run.locks refuses anything but 1 to 4 distinct names, beside replicas, and on a watch rule; a near miss is refused", () => {
 	const at = (locks, extra = {}) => () => load({ on: LABEL.on, run: { kind: "github", flow: "x", locks, ...extra } });
 	assert.throws(at([]), /must be a non-empty array of lock names/);
-	assert.throws(at("evupilot-test-stack"), /must be a non-empty array/);
+	assert.throws(at("web-test-stack"), /must be a non-empty array/);
 	assert.throws(at(["Stack"]), /run\.locks\[0\] must be a lock name/);
 	assert.throws(at(["x".repeat(33)]), /must be a lock name/);
 	assert.throws(at(["a", "a"]), /names "a" twice/);
@@ -76,25 +76,25 @@ test("the list rides every job a trigger queues: cron, a cron run on a repositor
 	assert.equal(JOB_DATA_FIELD_VERSIONS.locks, 19);
 	assert.ok(JOB_DATA_VERSION >= 19, "a later field (issue #1409's thinking level at 20) raises the build's version, never the lock's");
 	const cron = withJobDataVersion({ ...localRunData(load(CRON).run), trigger: { id: "bench" } });
-	assert.deepEqual(cron.locks, ["evupilot-test-stack", "bench"]);
+	assert.deepEqual(cron.locks, ["web-test-stack", "bench"]);
 	assert.equal(cron.dataVersion, 19, "a job carrying it is stamped with the version that knows it");
-	assert.deepEqual(cronForgeRunData(load(CRON_FORGE).run).locks, ["evupilot-test-stack"]);
+	assert.deepEqual(cronForgeRunData(load(CRON_FORGE).run).locks, ["web-test-stack"]);
 	const plain = withJobDataVersion({ ...localRunData(load({ on: CRON.on, run: { ...CRON.run, locks: undefined } }).run), trigger: { id: "bench" } });
 	assert.equal(plain.locks, undefined);
 	assert.notEqual(plain.dataVersion, 19, "a job without it keeps its stamp, so an older worker still runs it");
 	// The schedule's template, as the scheduler installs it.
 	const [schedule] = loadSchedules({ triggersFile: "/t.json" }, { readFileSync: () => doc([CRON]), existsSync: () => true });
-	assert.deepEqual(schedule.data.locks, ["evupilot-test-stack", "bench"]);
+	assert.deepEqual(schedule.data.locks, ["web-test-stack", "bench"]);
 	assert.equal(schedule.data.dataVersion, 19);
 	assert.ok(DRIVE_RUN_FIELDS.includes("locks"), "a roadmap drive's real start carries its trigger's locks");
 	// The queue's own field list, the last hand-written hop.
 	let stored;
 	const queue = { add: async (_name, data, opts) => ((stored = JSON.parse(JSON.stringify(data))), { id: opts.jobId }) };
-	await enqueueForgeJob(queue, "github", { repo: "acme/web", target: { type: "issue", number: 7 }, flow: "deploy-test", trigger: { deliveryId: "d-1394", matched: { index: 0 } }, locks: ["evupilot-test-stack"] });
-	assert.deepEqual(stored.locks, ["evupilot-test-stack"]);
+	await enqueueForgeJob(queue, "github", { repo: "acme/web", target: { type: "issue", number: 7 }, flow: "deploy-check", trigger: { deliveryId: "d-1394", matched: { index: 0 } }, locks: ["web-test-stack"] });
+	assert.deepEqual(stored.locks, ["web-test-stack"]);
 	assert.equal(stored.dataVersion, 19);
 	// A recovery is the run it recovers: it keeps the list.
-	assert.deepEqual(recoveryDataOf(stored, { runId: "gh-1", n: 1, recoverBy: 1 }).locks, ["evupilot-test-stack"]);
+	assert.deepEqual(recoveryDataOf(stored, { runId: "gh-1", n: 1, recoverBy: 1 }).locks, ["web-test-stack"]);
 });
 
 /** A findLocks over a fake triggers file the test can rewrite, delete or break. */
@@ -119,33 +119,33 @@ function world(entries, { version = TRIGGERS_FILE_VERSION } = {}) {
 	};
 	return { findLocks, write, logs, remove: () => void (state.missing = true) };
 }
-const labelJob = (extra = {}) => ({ kind: "github", repo: "acme/web", target: { type: "issue", number: 7 }, flow: "deploy-test", trigger: { deliveryId: "d", matched: { index: 0, type: "label", label: "pi:deploy-test" } }, ...extra });
+const labelJob = (extra = {}) => ({ kind: "github", repo: "acme/web", target: { type: "issue", number: 7 }, flow: "deploy-check", trigger: { deliveryId: "d", matched: { index: 0, type: "label", label: "pi:deploy-check" } }, ...extra });
 const cronJob = (extra = {}) => ({ ...localRunData(load(CRON).run), trigger: { id: "bench", pattern: "0 3 * * *" }, ...extra });
 
 test("findLocks: the union of the carried list and the live entry's, so a lock added or removed since the job was queued still holds it", () => {
 	const w = world([LABEL]);
-	assert.deepEqual(w.findLocks(labelJob()), { locks: ["evupilot-test-stack"] }, "a job an older receiver queued without the list takes the live one");
-	assert.deepEqual(w.findLocks(labelJob({ locks: ["billing"] })), { locks: ["billing", "evupilot-test-stack"] });
+	assert.deepEqual(w.findLocks(labelJob()), { locks: ["web-test-stack"] }, "a job an older receiver queued without the list takes the live one");
+	assert.deepEqual(w.findLocks(labelJob({ locks: ["billing"] })), { locks: ["billing", "web-test-stack"] });
 	// The trigger stops naming the lock: the job queued with it still waits for it.
-	w.write([{ on: LABEL.on, run: { kind: "github", flow: "deploy-test" } }]);
-	assert.deepEqual(w.findLocks(labelJob({ locks: ["evupilot-test-stack"] })), { locks: ["evupilot-test-stack"] });
+	w.write([{ on: LABEL.on, run: { kind: "github", flow: "deploy-check" } }]);
+	assert.deepEqual(w.findLocks(labelJob({ locks: ["web-test-stack"] })), { locks: ["web-test-stack"] });
 	// The trigger starts naming one: a job queued before it takes it too.
-	w.write([{ on: LABEL.on, run: { ...LABEL.run, locks: ["evupilot-test-stack", "billing"] } }]);
-	assert.deepEqual(w.findLocks(labelJob()), { locks: ["billing", "evupilot-test-stack"] });
-	assert.deepEqual(w.findLocks(cronJob()), { locks: ["bench", "evupilot-test-stack"] }, "the cron trigger is not in this file: the job takes the list it carries");
+	w.write([{ on: LABEL.on, run: { ...LABEL.run, locks: ["web-test-stack", "billing"] } }]);
+	assert.deepEqual(w.findLocks(labelJob()), { locks: ["billing", "web-test-stack"] });
+	assert.deepEqual(w.findLocks(cronJob()), { locks: ["bench", "web-test-stack"] }, "the cron trigger is not in this file: the job takes the list it carries");
 });
 
 test("findLocks: a host with no triggers file holds the job by the list it carries (decision A)", () => {
 	const w = world([LABEL]);
 	w.remove();
-	assert.deepEqual(w.findLocks(labelJob({ locks: ["evupilot-test-stack"] })), { locks: ["evupilot-test-stack"] });
+	assert.deepEqual(w.findLocks(labelJob({ locks: ["web-test-stack"] })), { locks: ["web-test-stack"] });
 	assert.deepEqual(w.findLocks(labelJob()), { locks: [] }, "no file and no list: nothing names a lock for it on this host");
 });
 
 test("findLocks: a job whose trigger the file no longer holds as it was takes the list it carries, never a refusal (the owner, 10 Dec)", () => {
 	const w = world([LABEL]);
 	const moved = labelJob({ trigger: { deliveryId: "d", matched: { index: 0, type: "label", label: "pi:other" } } });
-	assert.deepEqual(w.findLocks({ ...moved, locks: ["evupilot-test-stack"] }), { locks: ["evupilot-test-stack"] });
+	assert.deepEqual(w.findLocks({ ...moved, locks: ["web-test-stack"] }), { locks: ["web-test-stack"] });
 	// A job of another trigger, one that never names a lock, is untouched by a lock named elsewhere in the file: an
 	// approval reply that resumes another flow never matches its comment rule by identity, and runs as it always did.
 	assert.deepEqual(w.findLocks(moved), { locks: [] });
@@ -154,14 +154,14 @@ test("findLocks: a job whose trigger the file no longer holds as it was takes th
 
 test("findLocks: a broken file keeps the last good read; never read well, a trigger's run waits; a bad carried list is refused", () => {
 	const w = world([LABEL]);
-	assert.deepEqual(w.findLocks(labelJob()), { locks: ["evupilot-test-stack"] });
+	assert.deepEqual(w.findLocks(labelJob()), { locks: ["web-test-stack"] });
 	w.write("{ broken");
-	assert.deepEqual(w.findLocks(labelJob()), { locks: ["evupilot-test-stack"] }, "the last good read");
-	assert.deepEqual(w.findLocks(labelJob()), { locks: ["evupilot-test-stack"] });
+	assert.deepEqual(w.findLocks(labelJob()), { locks: ["web-test-stack"] }, "the last good read");
+	assert.deepEqual(w.findLocks(labelJob()), { locks: ["web-test-stack"] });
 	assert.equal(w.logs.filter((l) => l.event === "named_locks_last_good").length, 1, "logged once per failure");
 	const fresh = world([LABEL]);
 	fresh.write("{ broken");
-	assert.deepEqual(fresh.findLocks(labelJob({ locks: ["evupilot-test-stack"] })), { unreadable: "invalid" }, "the live entry may name a lock the list does not");
+	assert.deepEqual(fresh.findLocks(labelJob({ locks: ["web-test-stack"] })), { unreadable: "invalid" }, "the live entry may name a lock the list does not");
 	assert.deepEqual(fresh.findLocks({ kind: "local", folder: "/srv/a", flow: "x", locks: ["a"] }), { locks: ["a"] }, "a job that is no trigger's run takes what it carries");
 	for (const bad of [[], ["A"], ["a", "a"], "a", ["a", "b", "c", "d", "e"]]) assert.deepEqual(w.findLocks(labelJob({ locks: bad })), { invalid: true }, JSON.stringify(bad));
 });
@@ -170,12 +170,12 @@ test("findLocks: a chained child, a fork and a watch job take no lock, whatever 
 	const w = world([LABEL, CRON]);
 	assert.deepEqual(LOCK_EXEMPT_FIELDS, ["parentJobId", "chainDepth", "fork", "watch"]);
 	for (const field of LOCK_EXEMPT_FIELDS) assert.deepEqual(w.findLocks(labelJob({ [field]: field === "chainDepth" ? 1 : "x", locks: ["a"] })), { locks: [] }, field);
-	assert.deepEqual(w.findLocks(labelJob({ recoveryOf: "gh-1", recovery: 1 })), { locks: ["evupilot-test-stack"] });
-	assert.deepEqual(w.findLocks(cronJob()), { locks: ["bench", "evupilot-test-stack"] }, "a cron tick and a run fired by hand, by the cron id");
+	assert.deepEqual(w.findLocks(labelJob({ recoveryOf: "gh-1", recovery: 1 })), { locks: ["web-test-stack"] });
+	assert.deepEqual(w.findLocks(cronJob()), { locks: ["bench", "web-test-stack"] }, "a cron tick and a run fired by hand, by the cron id");
 });
 
 test("a scoped-limits row cannot take the lock: prefix, nor a near miss of it", () => {
-	for (const scope of ["lock:x", "Lock:x", "locks:x", "lock :x", "LOCK:evupilot-test-stack"]) {
+	for (const scope of ["lock:x", "Lock:x", "locks:x", "lock :x", "LOCK:web-test-stack"]) {
 		assert.throws(() => parseScopedLimits(JSON.stringify({ version: 2, limits: [{ scope, concurrent: 1 }] }), "sl.json"), /reserved for named locks.*run\.locks/, scope);
 	}
 	for (const scope of ["lock/web", "github:lock/web", "/srv/lock:x"]) {

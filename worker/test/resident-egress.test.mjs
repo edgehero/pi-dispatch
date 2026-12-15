@@ -19,7 +19,7 @@ const IMAGE = `ghcr.io/acme/triage@sha256:${"a".repeat(64)}`;
 const NETWORK = "pi-resident-triage-net";
 const HELPER = new URL("../../deploy/egress-endpoint-grant", import.meta.url);
 const RULES = "http_port 3128\ninclude /etc/pi-dispatch/private/private-endpoints.conf\nhttp_access allow CONNECT allowed\n";
-const entry = (over = {}) => validateResidents({ triage: { purpose: "p", image: IMAGE, command: "/triage", folder: "/srv/triage", worker: "mini2", venue: "local", egress: ["api.github.com", "hooks.example.com"], privateEndpoints: ["bench-device"], ...over } }, "t.json").triage;
+const entry = (over = {}) => validateResidents({ triage: { purpose: "p", image: IMAGE, command: "/triage", folder: "/srv/triage", worker: "mini2", venue: "local", egress: ["api.github.com", "hooks.example.com"], privateEndpoints: ["dev-board"], ...over } }, "t.json").triage;
 
 /**
  * A fake runtime: the proxy's rules and include by `exec ... cat`, the helper's read back run by bash against the real
@@ -85,7 +85,7 @@ test("open: the network, the proxy on it, then the resident's grant (marker, hos
 	const rt = runtime({ dir });
 	const egress = makeResidentEgress({ armed: true, proxy: "pi-dispatch-egress-proxy", venues: { local: { bin: "docker", spawnFn: rt.spawnFn, grantsDir: dir } } });
 	assert.deepEqual(await egress.open("local", entry()), { ok: true });
-	assert.equal(readFileSync(join(dir, "192.168.150.2"), "utf8"), `network ${NETWORK}\nresident triage\nhost api.github.com\nhost hooks.example.com\nbench-device\n`);
+	assert.equal(readFileSync(join(dir, "192.168.150.2"), "utf8"), `network ${NETWORK}\nresident triage\nhost api.github.com\nhost hooks.example.com\ndev-board\n`);
 	const verbs = rt.steps.map((s) => s.slice(1, 3).join(" "));
 	assert.ok(verbs.indexOf("network create") < verbs.indexOf("network connect"), "the network, then the proxy on it");
 	assert.ok(rt.steps.some((s) => s.includes("--internal") && s.includes(NETWORK)), "an --internal network of the resident's own name");
@@ -277,7 +277,7 @@ test("open: the model endpoints the entry's models dial join its grant, and an i
 	const egress = makeResidentEgress({ armed: true, proxy: "p", venues: { local: { bin: "docker", spawnFn: rt.spawnFn, grantsDir: dir } }, modelEndpointIdsOf: () => ["ollama"] });
 	assert.deepEqual(await egress.ready("local"), { ok: true });
 	assert.deepEqual(await egress.open("local", entry()), { ok: true });
-	assert.equal(readFileSync(join(dir, "192.168.150.2"), "utf8"), `network ${NETWORK}\nresident triage\nhost api.github.com\nhost hooks.example.com\nbench-device\nollama\n`, "after the entry's own private endpoints");
+	assert.equal(readFileSync(join(dir, "192.168.150.2"), "utf8"), `network ${NETWORK}\nresident triage\nhost api.github.com\nhost hooks.example.com\ndev-board\nollama\n`, "after the entry's own private endpoints");
 	assert.deepEqual(await egress.reattach("local", entry()), { reattached: false, ok: true }, "the grant read back is the one open wrote");
 	// The running proxy's include predates the endpoint: refused before anything is made.
 	const stale = tempDir("resident-grants-");

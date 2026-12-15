@@ -57,7 +57,7 @@ const MAX_RUN = {
 	// REQ-MCP-OPERATOR-SERVERS: the overlay MCP servers the job connects.
 	mcp: ["docs"],
 	// Issue #918: the private endpoints the job may reach. A route that drops the list runs a job that cannot reach them.
-	privateEndpoints: ["bench-device"],
+	privateEndpoints: ["dev-board"],
 	provider: "openai",
 	model: "gpt-5.4",
 	maxTurns: 9,

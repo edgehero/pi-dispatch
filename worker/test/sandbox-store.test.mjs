@@ -133,11 +133,11 @@ test("retention renames the per-job dir and records a manifest", () => {
 
 test("a local job's workspace is the operator's own folder and is recorded verbatim", () => {
 	const fs = fakeFs({ files: { "/jobs/job-xyz": "<dir>" } });
-	const manifest = retainJobDir(prepared({ workspace: "/home/rob/project", sandbox: { jobId: "local-1", kind: "local", image: "pi-job:latest" } }), {
+	const manifest = retainJobDir(prepared({ workspace: "/home/sam/project", sandbox: { jobId: "local-1", kind: "local", image: "pi-job:latest" } }), {
 		sandboxDir: "/sbx",
 		fs,
 	});
-	assert.equal(manifest.workspace, "/home/rob/project", "a path outside jobDir was never ours to move");
+	assert.equal(manifest.workspace, "/home/sam/project", "a path outside jobDir was never ours to move");
 });
 
 test("retention records only a validated host base commit for canary replay (#717)", () => {

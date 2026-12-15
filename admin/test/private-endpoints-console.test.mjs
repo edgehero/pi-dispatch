@@ -13,42 +13,42 @@ test("normalizeTriggerForDisplay carries run.privateEndpoints by id on every kin
 		{ on: { type: "label", any: ["x"] }, run: { kind: "github", flow: "f" } },
 		{ on: { type: "cron", id: "n", pattern: "0 3 * * *" }, run: { kind: "local", folder: "/p", flow: "f", task: "t" } },
 	]) {
-		assert.deepEqual(normalizeTriggerForDisplay({ ...entry, run: { ...entry.run, privateEndpoints: ["bench-device", "lab"] } }).privateEndpoints, ["bench-device", "lab"], entry.on.type);
+		assert.deepEqual(normalizeTriggerForDisplay({ ...entry, run: { ...entry.run, privateEndpoints: ["dev-board", "lab"] } }).privateEndpoints, ["dev-board", "lab"], entry.on.type);
 		assert.equal("privateEndpoints" in normalizeTriggerForDisplay(entry), false, entry.on.type);
-		for (const bad of [[], "bench-device", [1], null]) assert.equal("privateEndpoints" in normalizeTriggerForDisplay({ ...entry, run: { ...entry.run, privateEndpoints: bad } }), false, JSON.stringify(bad));
+		for (const bad of [[], "dev-board", [1], null]) assert.equal("privateEndpoints" in normalizeTriggerForDisplay({ ...entry, run: { ...entry.run, privateEndpoints: bad } }), false, JSON.stringify(bad));
 	}
 });
 
 test("the trigger list carries the ids and shows a reaches chip, after MCP's", () => {
-	const rule = { index: 0, type: "label", forge: "github", flow: "fix", any: ["pi"], mcp: ["docs"], privateEndpoints: ["bench-device"] };
+	const rule = { index: 0, type: "label", forge: "github", flow: "fix", any: ["pi"], mcp: ["docs"], privateEndpoints: ["dev-board"] };
 	const got = triggerListOf({ snapshot: { triggers: { triggers: [rule], count: 1 }, schedulers: [], pauseWindows: { windows: [] } }, records: [], coverage: { complete: true }, now: NOW });
 	const chips = got.rows[0].chips.filter((c) => c.kind === "reaches").map((c) => c.text);
-	assert.ok(chips.includes("private: bench-device"), JSON.stringify(chips));
-	assert.ok(chips.indexOf("MCP: docs") < chips.indexOf("private: bench-device"));
+	assert.ok(chips.includes("private: dev-board"), JSON.stringify(chips));
+	assert.ok(chips.indexOf("MCP: docs") < chips.indexOf("private: dev-board"));
 	const none = triggerListOf({ snapshot: { triggers: { triggers: [{ ...rule, privateEndpoints: undefined }], count: 1 }, schedulers: [], pauseWindows: { windows: [] } }, records: [], coverage: { complete: true }, now: NOW });
 	assert.equal(none.rows[0].chips.some((c) => /^private:/.test(c.text)), false);
 });
 
 test("a run preview names the devices its job may reach, and says nothing when there are none", () => {
-	assert.match(runFieldsLines({ flow: "fix", privateEndpoints: ["bench-device", "lab"] }, "It runs")[0], /; private endpoints bench-device, lab/);
+	assert.match(runFieldsLines({ flow: "fix", privateEndpoints: ["dev-board", "lab"] }, "It runs")[0], /; private endpoints dev-board, lab/);
 	for (const privateEndpoints of [undefined, [], null]) assert.doesNotMatch(runFieldsLines({ flow: "fix", privateEndpoints }, "It runs")[0], /private endpoints/);
 });
 
 test("a run record's grant is rebuilt before a page shows it, and says what enforced it", async () => {
-	assert.deepEqual(recordPrivateEndpoints({ privateEndpoints: { ids: ["lab", "bench-device"], basis: "proxy" } }), { ids: ["bench-device", "lab"], basis: "proxy" });
+	assert.deepEqual(recordPrivateEndpoints({ privateEndpoints: { ids: ["lab", "dev-board"], basis: "proxy" } }), { ids: ["dev-board", "lab"], basis: "proxy" });
 	for (const bad of [{}, { privateEndpoints: null }, { privateEndpoints: { ids: ["<b>x</b>"], basis: "proxy" } }, { privateEndpoints: { ids: ["a"], basis: "firewall" } }]) assert.equal(recordPrivateEndpoints(bad), null, JSON.stringify(bad));
-	assert.equal(privateEndpointsText({ ids: ["bench-device"], basis: "proxy" }), "bench-device: the egress proxy held the grant for this run's network");
-	assert.match(privateEndpointsText({ ids: ["bench-device"], basis: "unenforced" }), /nothing enforced it: the egress policy was off on its host/);
+	assert.equal(privateEndpointsText({ ids: ["dev-board"], basis: "proxy" }), "dev-board: the egress proxy held the grant for this run's network");
+	assert.match(privateEndpointsText({ ids: ["dev-board"], basis: "unenforced" }), /nothing enforced it: the egress policy was off on its host/);
 	const { PRIVATE_ENDPOINT_BASES } = await import("@edgehero/pi-dispatch/run-history");
 	assert.deepEqual(Object.keys(PRIVATE_ENDPOINT_BASIS_TEXT).sort(), [...PRIVATE_ENDPOINT_BASES].sort(), "one sentence per basis the worker records, held to the worker's own list");
 });
 
 test("Connections lists this folder's devices with the triggers granted each, an id it lacks as not declared here, and unread as unread", async () => {
 	const { privateEndpointsView, connectionsProblems } = await import("../src/connections-view.mjs");
-	const triggers = [{ index: 2, privateEndpoints: ["bench-device"] }, { index: 3, privateEndpoints: ["lab-ssh", "bench-device"] }, { index: 4 }];
-	const view = privateEndpointsView([{ id: "bench-device", host: "10.0.5.20", port: 22, slots: 1 }, { id: "nas", host: "nas.lan", port: 8022, slots: null }], triggers);
+	const triggers = [{ index: 2, privateEndpoints: ["dev-board"] }, { index: 3, privateEndpoints: ["lab-ssh", "dev-board"] }, { index: 4 }];
+	const view = privateEndpointsView([{ id: "dev-board", host: "10.0.5.20", port: 22, slots: 1 }, { id: "nas", host: "nas.lan", port: 8022, slots: null }], triggers);
 	assert.deepEqual(view, { unread: false, more: 0, rows: [
-		{ id: "bench-device", host: "10.0.5.20", port: 22, slots: 1, triggers: [2, 3] },
+		{ id: "dev-board", host: "10.0.5.20", port: 22, slots: 1, triggers: [2, 3] },
 		{ id: "nas", host: "nas.lan", port: 8022, slots: null, triggers: [] },
 		{ id: "lab-ssh", host: null, port: null, slots: null, triggers: [3] },
 	] });

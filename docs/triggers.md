@@ -692,7 +692,7 @@ how a run is followed or picked up, and that page's Edit form and `dispatch_trig
   no overlay entry ([`docs/mcp.md`](mcp.md#the-forges-own-server)). A cron, forgejo or azure trigger naming `forge`
   is refused at load, and an image without the `forgeMcp` capability refuses its jobs before they cost anything.
 
-- `"privateEndpoints": ["bench-device"]` lets this trigger's jobs reach the private endpoints it names from
+- `"privateEndpoints": ["dev-board"]` lets this trigger's jobs reach the private endpoints it names from
   `private-endpoints.json`, a test device's SSH say, which every other job is refused
   ([private endpoints](egress.md#private-endpoints)). 1 to 8 ids, on any trigger but a watch rule; it makes the file
   `"version": 7`. Each granted endpoint's host and port reach the job as `PI_DISPATCH_ENDPOINT_<ID>_HOST` and
@@ -702,7 +702,7 @@ how a run is followed or picked up, and that page's Edit form and `dispatch_trig
   re-run them. A cron run queued before the edit runs without it instead, because the worker builds a cron job from
   the file itself and has nothing to compare. The admin's tools cannot set it.
 
-- `"locks": ["evupilot-test-stack"]` names up to four locks. Every job of every trigger that names the same lock runs
+- `"locks": ["web-test-stack"]` names up to four locks. Every job of every trigger that names the same lock runs
   one at a time, in any repository and on any host, oldest first: a deploy job and the end-to-end tests that run inside
   it hold the shared test stack until the job's container is gone. A job that finds the lock held waits, holding no
   project slot, and the console, `/feed` and `pi-dispatch status` say which job holds it. A name is 1 to 32 of `a` to

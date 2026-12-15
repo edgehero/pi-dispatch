@@ -614,7 +614,7 @@ test("every refusal sentence in write-plans.mjs is asserted word for word, and a
       ["a granted trigger's edit", plans.planTriggerEdit({ params: { index: 0, flow: "other" }, paths: { ...paths, triggersPath: grantedTriggers }, env }).refusal, "dispatch_trigger_edit cannot change trigger 0: it holds a merge grant, so it is changed by hand in the reviewed triggers file, never by a tool"],
       ["merge grant", plans.wideningFieldRefusal({ run: { mergeGrant: {} } }, "dispatch_trigger_edit"), "dispatch_trigger_edit cannot set run.mergeGrant: a merge grant is written by hand in the reviewed triggers file, never by a tool"],
       ...["followUp", "follow_up", "FollowUps"].map((key) => [`follow-ups as ${key}`, plans.wideningFieldRefusal({ run: { [key]: { mode: "off" } } }, "dispatch_trigger_edit"), "dispatch_trigger_edit cannot set run.followUp: the paid follow-ups a trigger's pull requests get are set by a person in the reviewed triggers file, never by a tool"]),
-      ["private endpoint grant", plans.wideningFieldRefusal({ run: { privateEndpoints: ["bench-device"] } }, "dispatch_trigger_edit"), "dispatch_trigger_edit cannot set run.privateEndpoints (sent as run.privateEndpoints): which private endpoints a trigger's jobs may reach is set by hand in the reviewed triggers file, never by a tool"],
+      ["private endpoint grant", plans.wideningFieldRefusal({ run: { privateEndpoints: ["dev-board"] } }, "dispatch_trigger_edit"), "dispatch_trigger_edit cannot set run.privateEndpoints (sent as run.privateEndpoints): which private endpoints a trigger's jobs may reach is set by hand in the reviewed triggers file, never by a tool"],
       ["residents block", plans.wideningFieldRefusal({ run: { residents: { triage: {} } } }, "dispatch_trigger_edit"), "dispatch_trigger_edit cannot set residents (sent as run.residents): a resident is created or widened by hand in the reviewed triggers file, never by a tool"],
       ["quota reserve flag", plans.wideningFieldRefusal({ run: { quotaReserve: true } }, "dispatch_trigger_edit"), "dispatch_trigger_edit cannot set run.quotaReserve (sent as run.quotaReserve): whether a trigger's jobs may use the subscription quota reserve is set by hand in the reviewed triggers file, never by a tool"],
       ["reviewed role map", plans.wideningFieldRefusal({ modelRoles: {} }, "dispatch_trigger_edit"), "dispatch_trigger_edit cannot set modelRoles: the role map is a reviewed operator file edit, never a tool write"],
@@ -1003,7 +1003,7 @@ test("a pause-windows file that cannot be read is not a file with no windows, fo
 test("a private endpoint grant cannot be supplied by a tool, under its name or a near miss the loader refuses, at any nesting (#918)", async () => {
   const { wideningFieldRefusal } = await import("../src/write-plans.mjs");
   for (const key of ["privateEndpoints", "private_endpoints", "privateEndpoint", "endpoints", "Endpoint", "PRIVATE-ENDPOINTS"]) {
-    for (const value of [["bench-device"], [], null, "bench-device"]) {
+    for (const value of [["dev-board"], [], null, "dev-board"]) {
       for (const params of [{ [key]: value }, { run: { [key]: value } }, { on: { [key]: value } }, { extra: [{ deep: { [key]: value } }] }]) {
         assert.match(wideningFieldRefusal(params, "dispatch_trigger_edit"), /^dispatch_trigger_edit cannot set run\.privateEndpoints \(sent as [^)]*\): which private endpoints a trigger's jobs may reach is set by hand/, JSON.stringify(params));
       }

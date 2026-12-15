@@ -452,7 +452,7 @@ test("issue #1175: after forgetQuestions a question read is kept a second for 15
 
 test("issue #1166: the console reads the skills' open questions and the residents' each to their own bound, so a full page of a resident's never hides a skill's, nor the other way, and the rest are counted", async () => {
   const raw = (id, over = {}) => JSON.stringify({ version: 1, id, state: "open", mode: "fresh", kind: "github", repo: "acme/web", target: { type: "pull_request", number: 1360 }, flow: "review", key: "owner-decision", cue: "owner-decision", options: "approve-decline", generation: 1, askCount: 1, askedRunId: "gh-ask", askedAt: T0, expiresAt: T0 + 1, runs: ["gh-ask"], ...over });
-  const page = (id) => JSON.stringify({ version: 2, id, state: "open", mode: "page", resident: "pm-brain", key: "k", cue: "input", options: "free-text", generation: 1, askCount: 1, askedRunId: "d".repeat(64), askedAt: T0 + 1, expiresAt: T0 + 2, runs: [], text: "?" });
+  const page = (id) => JSON.stringify({ version: 2, id, state: "open", mode: "page", resident: "planner", key: "k", cue: "input", options: "free-text", generation: 1, askCount: 1, askedRunId: "d".repeat(64), askedAt: T0 + 1, expiresAt: T0 + 2, runs: [], text: "?" });
   const id = (c, i) => `${c}${i.toString(16).padStart(63, "0")}`;
   // 60 residents' questions, newer than the 3 skills': in one shared read of 50 they would hide every skill's.
   const residents = Array.from({ length: 60 }, (_, i) => id("e", i));

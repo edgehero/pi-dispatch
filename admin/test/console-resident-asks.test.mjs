@@ -33,7 +33,7 @@ const NO_ITEM = id("2");
 const ON_RECORD = id("3");
 
 /** A resident's question record as the store holds it (`INT-QUESTION-STATE-CONTRACT`, "A resident's question"). */
-const residentRaw = (qid, over = {}) => ({ version: 2, id: qid, state: "open", mode: "page", resident: "pm-brain", key: `k${qid[0]}`, cue: "input", options: "free-text", generation: 1, askCount: 1, askedRunId: "d".repeat(64), askedAt: ago(10 * MIN), firstAskedAt: ago(10 * MIN), openedAt: ago(10 * MIN), expiresAt: NOW + 30 * DAY, runs: [], text: "PRIVATE: which release does this go in?", worker: "mini1", ...over });
+const residentRaw = (qid, over = {}) => ({ version: 2, id: qid, state: "open", mode: "page", resident: "planner", key: `k${qid[0]}`, cue: "input", options: "free-text", generation: 1, askCount: 1, askedRunId: "d".repeat(64), askedAt: ago(10 * MIN), firstAskedAt: ago(10 * MIN), openedAt: ago(10 * MIN), expiresAt: NOW + 30 * DAY, runs: [], text: "PRIVATE: which release does this go in?", worker: "mini1", ...over });
 
 /** The question store's reads over `records` (by id), each in the residents' index. */
 const storeRedis = (records) => {
@@ -133,7 +133,7 @@ test("an item with a work record and a resident's question is one task in Needs 
   assert.deepEqual([got.cards.you.length, got.cards.you[0].since, got.cards.you[0].asks, got.cards.you[0].questions, got.cards.you[0].project], [1, ago(3 * HOUR), ["gh-asked"], [ON_RECORD, id("7")], "web"]);
   // In Needs you's one number it stands for its task as a run's question does: the task is not counted again as one to fix.
   const lone = await readWorkLanes({ redis: laneRedis(facts), now: NOW, pending: whole, questions: [{ id: ON_RECORD, item, since: ago(3 * HOUR), project: null }] });
-  const row = { target: null, kind: null, jobId: null, resident: "pm-brain", questionId: ON_RECORD, project: null, parkedAt: ago(3 * HOUR), ageMs: 3 * HOUR, answered: false, chainCount: null, answering: false, question: { id: ON_RECORD, state: "open", mode: "page", resident: "pm-brain", cue: "input", cueWords: "Awaiting input", options: "free-text", generation: 1, askCount: 1 } };
+  const row = { target: null, kind: null, jobId: null, resident: "planner", questionId: ON_RECORD, project: null, parkedAt: ago(3 * HOUR), ageMs: 3 * HOUR, answered: false, chainCount: null, answering: false, question: { id: ON_RECORD, state: "open", mode: "page", resident: "planner", cue: "input", cueWords: "Awaiting input", options: "free-text", generation: 1, askCount: 1 } };
   const s = { work: lone, parked: [row], failed: { rows: [], more: 0 }, doctor: { hosts: [] }, hostBudgets: [], queue: {}, residents: { state: "none", rows: [] } };
   assert.deepEqual(raisedCardsOf(s, { questions: [row] }), []);
   assert.equal(needsCountOf(needsOf(s, { now: NOW })).count, 1, "the question alone");
@@ -157,7 +157,7 @@ test("/api/state counts a resident's item in Needs you for every role, counts al
 
 // ---- the strip, the board, and who reads what ------------------------------------------------------------------------------
 
-const ASKED_ROW = { target: null, kind: null, jobId: null, resident: "pm-brain", questionId: ASKS, project: null, parkedAt: ago(2 * DAY), ageMs: 2 * DAY, answered: false, chainCount: null, answering: false, question: { id: ASKS, state: "open", mode: "page", resident: "pm-brain", cue: "input", cueWords: "Awaiting input", options: "free-text", generation: 4, askCount: 4 } };
+const ASKED_ROW = { target: null, kind: null, jobId: null, resident: "planner", questionId: ASKS, project: null, parkedAt: ago(2 * DAY), ageMs: 2 * DAY, answered: false, chainCount: null, answering: false, question: { id: ASKS, state: "open", mode: "page", resident: "planner", cue: "input", cueWords: "Awaiting input", options: "free-text", generation: 4, askCount: 4 } };
 const WORDS = "Which release does the export rewrite go in, 5.8 or 5.9?";
 async function residentWorld() {
   const base = await tasksSnapshot();
@@ -204,7 +204,7 @@ test("on the board a resident's item is its own card in Needs you, with the ques
   const side = open.slice(open.indexOf('id="p-wb-panel"'));
   assert.match(side, /An automation that is always on asks you a question/);
   assert.ok(side.includes(WORDS));
-  assert.match(side, /pm-brain asked a question/, "its story says who asked");
+  assert.match(side, /planner asked a question/, "its story says who asked");
 });
 
 test("a viewer and an agent's copy of the board get the card's reference and counts, the question's kind and time, never its words", async () => {
@@ -243,7 +243,7 @@ test("the fleet reader puts a resident's item in Needs you with no work record, 
 });
 
 test("a task a run and an always-on automation both ask on draws both, beside the board and on its own page, and is one task", async () => {
-  // api#131's run asks per key or per account; pm-brain asks about the same issue.
+  // api#131's run asks per key or per account; planner asks about the same issue.
   const base = await tasksSnapshot();
   const row = { ...ASKED_ROW, parkedAt: ago(3 * HOUR), ageMs: 3 * HOUR };
   const s = await tasksSnapshot({ parked: [...base.parked, row], questions: [{ id: ASKS, item: "github:acme/api#131", since: ago(3 * HOUR), project: "api" }] });
@@ -263,7 +263,7 @@ test("a task a run and an always-on automation both ask on draws both, beside th
     const data = await loadPageData("task", parsed.query, deps, { role });
     const page = String((await renderPage("task", { query: parsed.query, session: { name: role, role }, data, readOnly: false, theme: null, flash: null, maxStreams: 4 })).html);
     assert.equal(page.includes(WORDS), role === "operator", `${role}: the automation's words are an operator's`);
-    assert.ok(page.includes("pm-brain asked on its page") === (role === "operator") && page.includes("/automation/residents/pm-brain"), `${role}: the way to its page`);
+    assert.ok(page.includes("planner asked on its page") === (role === "operator") && page.includes("/automation/residents/planner"), `${role}: the way to its page`);
   }
   const need = needsOf(s, { now: NOW });
   assert.equal(needsOffTask(s, needsItemsOf(need, view(s), projectsByJob(s)), needsCountOf(need).count), 1, "both stand on the task: only the item-less question is off it");

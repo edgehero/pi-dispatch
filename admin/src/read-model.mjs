@@ -11042,7 +11042,7 @@ export const PRIVATE_ENDPOINT_BASIS_TEXT = Object.freeze({
   unenforced: "nothing enforced it: the egress policy was off on its host, so every job could reach these",
 });
 
-/** "bench-device, lab: the egress proxy held the grant for this run's network" (a run page's Private endpoints row). */
+/** "dev-board, lab: the egress proxy held the grant for this run's network" (a run page's Private endpoints row). */
 export function privateEndpointsText(p) {
   return `${p.ids.join(", ")}: ${PRIVATE_ENDPOINT_BASIS_TEXT[p.basis] ?? p.basis}`;
 }

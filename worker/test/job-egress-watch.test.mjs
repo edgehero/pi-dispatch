@@ -94,7 +94,7 @@ function handTimers() {
 	return t;
 }
 
-function watch({ rt, dir, ids = ["bench-device"], grantsDir = dir, clock = { t: T0 }, detach }) {
+function watch({ rt, dir, ids = ["dev-board"], grantsDir = dir, clock = { t: T0 }, detach }) {
 	const logs = [];
 	const timers = handTimers();
 	const w = mod.watchJobEgress({ spawnFn: rt.spawnFn, bin: "docker", proxy: PROXY, network: NETWORK, grantsDir, ids, log: (event, fields) => logs.push([event, fields]), timers, now: () => clock.t, ...(detach ? { detach } : {}) });
@@ -109,7 +109,7 @@ test("the shared reattach answers only its own failure words, which the record's
 
 test("every 30 seconds: a proxy still on the job's network at its granted address asks nothing more", { skip }, async () => {
 	const dir = tempDir("job-egress-");
-	writeFileSync(join(dir, "192.168.148.2"), grantText(NETWORK, ["bench-device"]));
+	writeFileSync(join(dir, "192.168.148.2"), grantText(NETWORK, ["dev-board"]));
 	const rt = runtime({ dir });
 	const { w, logs, timers } = watch({ rt, dir });
 	assert.equal(timers.ms, 30_000);
@@ -121,13 +121,13 @@ test("every 30 seconds: a proxy still on the job's network at its granted addres
 
 test("a proxy recreated off the job's network is connected again and its grant written and read back, and the record counts it", { skip }, async () => {
 	const dir = tempDir("job-egress-");
-	writeFileSync(join(dir, "192.168.148.2"), grantText(NETWORK, ["bench-device"]));
+	writeFileSync(join(dir, "192.168.148.2"), grantText(NETWORK, ["dev-board"]));
 	const rt = runtime({ dir, attached: false });
 	const { w, logs, timers } = watch({ rt, dir });
 	await timers.tick();
 	assert.deepEqual(verbs(rt.steps), ["inspect --format={{json .NetworkSettings.Networks}}", "network connect", "inspect --format={{json .NetworkSettings.Networks}}", "exec -i"]);
 	assert.deepEqual(rt.steps[1], ["docker", "network", "connect", NETWORK, PROXY]);
-	assert.equal(readFileSync(join(dir, "192.168.148.2"), "utf8"), grantText(NETWORK, ["bench-device"]));
+	assert.equal(readFileSync(join(dir, "192.168.148.2"), "utf8"), grantText(NETWORK, ["dev-board"]));
 	assert.deepEqual(logs, [["job_egress_reattached", { network: NETWORK, addresses: 1 }]]);
 	await timers.tick();
 	assert.deepEqual(await w.stop(), { reattached: 1 });
@@ -135,12 +135,12 @@ test("a proxy recreated off the job's network is connected again and its grant w
 
 test("a proxy back at another address: the grant at the address it left is removed, and the new one written there and read back", { skip }, async () => {
 	const dir = tempDir("job-egress-");
-	writeFileSync(join(dir, "192.168.148.2"), grantText(NETWORK, ["bench-device"]));
+	writeFileSync(join(dir, "192.168.148.2"), grantText(NETWORK, ["dev-board"]));
 	const rt = runtime({ dir, address: "192.168.148.3" });
 	const { w, timers } = watch({ rt, dir });
 	await timers.tick();
 	assert.deepEqual(readdirSync(dir), ["192.168.148.3"]);
-	assert.equal(readFileSync(join(dir, "192.168.148.3"), "utf8"), grantText(NETWORK, ["bench-device"]));
+	assert.equal(readFileSync(join(dir, "192.168.148.3"), "utf8"), grantText(NETWORK, ["dev-board"]));
 	assert.ok(rt.steps.some((s) => s[1] === "exec" && s.includes("--user")), "read back through the helper");
 	assert.ok(!rt.steps.some((s) => s[2] === "connect"), "still attached: nothing is connected again");
 	assert.deepEqual(await w.stop(), { reattached: 1 });
@@ -197,7 +197,7 @@ test("a job granted nothing: put back with no grant written, and a stale grant a
 
 test("a job that ends mid-check: stop waits for the check in flight, and no check runs after it", { skip }, async () => {
 	const dir = tempDir("job-egress-");
-	writeFileSync(join(dir, "192.168.148.2"), grantText(NETWORK, ["bench-device"]));
+	writeFileSync(join(dir, "192.168.148.2"), grantText(NETWORK, ["dev-board"]));
 	const rt = runtime({ dir, attached: false });
 	rt.state.hold = true;
 	const { w, timers } = watch({ rt, dir });
@@ -221,7 +221,7 @@ test("a job that ends mid-check: stop waits for the check in flight, and no chec
 
 const HOST = { ANTHROPIC_API_KEY: "sk-test-1147" };
 const JOB = { kind: "local", provider: "anthropic", model: "m", maxTurns: 5 };
-const BENCH = { id: "bench-device", host: "10.0.5.20", port: 22, slots: 1 };
+const BENCH = { id: "dev-board", host: "10.0.5.20", port: 22, slots: 1 };
 const CID = "e".repeat(64);
 
 /** A docker for a whole armed run whose container keeps running until `finish()`, and whose inspect can be held. */
@@ -299,7 +299,7 @@ test("runContainer: the check starts with the run, puts back a proxy recreated m
 	assert.equal(timers.set, 1, "armed once the container runs");
 	rec.state.attached = false;
 	await timers.tick();
-	assert.equal(readFileSync(join(dir, "192.168.148.2"), "utf8"), grantText(NETWORK, ["bench-device"]));
+	assert.equal(readFileSync(join(dir, "192.168.148.2"), "utf8"), grantText(NETWORK, ["dev-board"]));
 	rec.state.finish();
 	const result = await running;
 	assert.deepEqual(result.egressProxy, { reattached: 1 });
@@ -351,7 +351,7 @@ test("runContainer: a run that ends while a check is in flight waits for it befo
 
 test("an inspect that does not answer says only that the proxy could not be read, never that it left, and a later good check clears it", { skip }, async () => {
 	const dir = tempDir("job-egress-");
-	writeFileSync(join(dir, "192.168.148.2"), grantText(NETWORK, ["bench-device"]));
+	writeFileSync(join(dir, "192.168.148.2"), grantText(NETWORK, ["dev-board"]));
 	const rt = runtime({ dir, inspectCode: 1 });
 	const clock = { t: T0 };
 	const { w, logs, timers } = watch({ rt, dir, clock });
@@ -371,7 +371,7 @@ test("an inspect that does not answer says only that the proxy could not be read
 
 test("a lost proxy found holding by a later check is no longer recorded as lost", { skip }, async () => {
 	const dir = tempDir("job-egress-");
-	writeFileSync(join(dir, "192.168.148.2"), grantText(NETWORK, ["bench-device"]));
+	writeFileSync(join(dir, "192.168.148.2"), grantText(NETWORK, ["dev-board"]));
 	const rt = runtime({ dir, attached: false, connectCode: 1 });
 	const { w, timers } = watch({ rt, dir });
 	await timers.tick();
