@@ -965,27 +965,82 @@ def waiting_panel(title, issues, sentence, id_=""):
     return wcard(title, state_tile(None, f"Waits for {issues}", sentence), id_=id_)
 
 
-def home_runs(id_="p-wh-runs"):
-    """What ran, and what is next (#1476): the run timeline, compact, from the Timeline page's chart and reads. One row per
-    project: left of now what ran, right of now what is in line. Each run here is the one Home's other cards name."""
+# What ran and what is next, on Home (#1476): every run Home's other cards name, by project and lane. Kinds: done, run,
+# parked (waits for a person: a bar, then a dotted tail to now), failed, ref (refused), next (in line, after now).
+HOME_RUNS = [
+    ("api", 0, "parked", "14:47", "15:13", "gh-2f6a", "api#131 asked you at 15:13"),
+    ("api", 1, "run", "15:36", None, "gh-5e7a", "api#165, running on mini2"),
+    ("api", 1, "next", 6, None, "api#163", "when a machine is free"),
+    ("web", 0, "failed", "14:31", "14:49", "gh-7c21", "Cache the export list, failed at 14:49"),
+    ("web", 0, "run", "15:25", None, "gh-8d14", "web#520, running on mini1"),
+    ("web", 1, "done", "14:58", "15:31", "gh-4d71", "web#521, opened PR #529"),
+    ("web", 1, "next", 4, None, "web#433", "after web#415, which waits for you"),
+    ("web", 2, "done", "14:29", "14:47", "gh-4c2e", "web#516, PR #523"),
+    ("web", 2, "parked", "15:06", "15:27", "gh-7b21", "web#415 asked you at 15:27"),
+    ("billing", 0, "done", "14:22", "14:48", "gh-ebd7", "billing#259"),
+    ("billing", 0, "run", "14:58", None, "gh-3c90", "billing#261, running on build3"),
+    ("billing", 1, "ref", "15:30", None, "gh-e9a0", "billing#260, refused at 15:30: build3&#39;s network proxy is down"),
+    ("docs", 0, "parked", "15:01", "15:20", "gh-6d3b", "docs#88 asked you at 15:20"),
+    ("docs", 1, "parked", "14:11", "14:32", "gh-5b3e", "docs#93, a To do for you since 14:32"),
+]
+
+
+def run_summary(runs=HOME_RUNS):
+    """The run timeline as a summary (#1476): one row per project, each run a thin bar on its lane, no words on the bars.
+    Left of now what ran, right of now what is in line, dashed. A bar is a link to its run, and says what it was on hover
+    and focus. Under it one sentence counts the window. The Timeline page draws the same runs in full, with their names."""
     import gen_overview as ov
-    m = ov.m
-    rows = [
-        ("api", "acme/api, acme/api-docs", [ov.parked(m("14:47"), m("15:13"), "gh-2f6a", "15:13")]),
-        ("", "", [ov.run(m("15:36"), "gh-5e7a", "mini2", "api#165"), ov.waiting(6, "slot", "api#163", "waits for a free machine", gap=True)]),
-        ("web", "acme/web", [ov.failed(m("14:31"), m("14:49"), "gh-7c21", "14:49"), ov.run(m("15:25"), "gh-8d14", "mini1", "web#520")]),
-        ("", "", [ov.done(m("14:58"), m("15:31"), "gh-4d71", "web#521, opened PR #529"), ov.waiting(4, "chain", "web#433", "after web#415", arrow=True)]),
-        ("", "", [ov.done(m("14:29"), m("14:47"), "gh-4c2e", "web#516, PR #523"), ov.parked(m("15:06"), m("15:27"), "gh-7b21", "15:27")]),
-        ("billing", "acme/billing, acme/billing-ui", [ov.done(m("14:22"), m("14:48"), "gh-ebd7", "billing#259"), ov.run(m("14:58"), "gh-3c90", "build3", "billing#261")]),
-        ("", "", [ov.refused(m("15:30"), "gh-e9a0")]),
-        ("docs", "acme/docs", [ov.parked(m("15:01"), m("15:20"), "gh-6d3b", "15:20")]),
-        ("", "", [ov.parked(m("14:11"), m("14:32"), "gh-5b3e", "14:32")]),
-    ]
+    pc = lambda t: ov.pc(ov.m(t))
+    span = lambda mins: ov.pc(ov.m("13:15") + mins) - ov.pc(ov.m("13:15"))
+    now, pitch = ov.NOWX, 9
+    grid = "".join(f'<line class="tg" x1="{pc(t):.2f}%" x2="{pc(t):.2f}%" y1="0" y2="100%"/>' for t in ("13:30", "14:00", "14:30", "15:00", "15:30", "16:00", "16:30"))
+    rows = []
+    for p in dict.fromkeys(r[0] for r in runs):
+        mine = [r for r in runs if r[0] == p]
+        h = (max(r[1] for r in mine) + 1) * pitch + 9
+        marks = []
+        for _, lane, kind, a, b, rid, what in mine:
+            y = 6 + lane * pitch
+            tip = f"{rid}, in line: {what}" if kind == "next" else f"{rid}: {what}"
+            if kind == "ref":
+                shape = f'<circle class="rsum-ref" cx="{pc(a):.2f}%" cy="{y + 3}" r="4"><title>{tip}</title></circle>'
+            else:
+                x0 = now + span(a) if kind == "next" else pc(a)
+                w = span(12) if kind == "next" else (now if b is None else pc(b)) - x0
+                cls = {"done": "tp--ok", "run": "tp--run", "parked": "tp--parked", "failed": "tp--failed", "next": "tp--wait"}[kind]
+                shape = f'<rect class="{cls}" x="{x0:.2f}%" y="{y}" width="{max(w, 0.6):.2f}%" height="6" rx="3"><title>{tip}</title></rect>'
+            marks.append(f'<a href="#" aria-label="{tip}">{shape}</a>')
+            if kind == "parked":
+                marks.append(f'<line class="tail" x1="{pc(b):.2f}%" x2="{now:.2f}%" y1="{y + 3}" y2="{y + 3}"/>')
+        fut = f'<rect class="tl-future" x="{now:.2f}%" y="0" width="{100 - now:.2f}%" height="100%"/>'
+        nl = f'<line class="tnow" x1="{now:.2f}%" x2="{now:.2f}%" y1="0" y2="100%"/>'
+        rows.append(f'<span class="rsum__lbl">{ptag(p)}</span><svg class="rsum__r" height="{h}" role="img" aria-label="{p} runs">{fut}{grid}{nl}{"".join(marks)}</svg>')
+    # A narrow card keeps the whole hours that stand clear of now; the rest come back where there is room.
+    near = lambda t: abs(ov.m(t) - ov.m("15:39")) < 30
+    axis = "".join(f'<text class="tax{" tax--wide" if t.endswith(":30") or near(t) else ""}" x="{pc(t):.2f}%" y="14" text-anchor="middle">{t}</text>'
+                   for t in ("13:30", "14:00", "14:30", "15:00", "16:00", "16:30"))
+    axis += (f'<rect class="tnowcap" x="{now:.2f}%" y="2" width="46" height="18" rx="9" transform="translate(-23 0)"/>'
+             f'<text class="tnowcap-t" x="{now:.2f}%" y="15" text-anchor="middle">15:39</text>')
+    rows.append(f'<span></span><svg class="rsum__r rsum__r--axis" height="24" aria-hidden="true">{axis}</svg>')
+    n = lambda k: sum(1 for r in runs if r[2] == k)
+    ran = sum(1 for r in runs if r[2] != "next")
+    nxt = [(r[5], r[6]) for r in runs if r[2] == "next"]
+    projects = len(dict.fromkeys(r[0] for r in runs))
+    say = (f'<p class="rsum__sum"><b>Since 13:15, {ran} runs in {projects} projects.</b> {n("run")} running, {n("parked")} waiting for you, '
+           f'{n("done")} done, {n("failed")} failed, {n("ref")} refused. Next: ' + "; ".join(f"{a} {w}" for a, w in nxt) + ".</p>")
+    key = ('<p class="keyrow"><span><i class="lg lg--ok"></i>Done</span><span><i class="lg lg--run"></i>Running</span>'
+           '<span><i class="lg lg--parked"></i>Waits for you</span><span><i class="lg lg--failed"></i>Failed</span>'
+           '<span><i class="lg lg--ref"></i>Refused</span><span><i class="lg lg--wait"></i>In line</span></p>')
+    return f'<div class="rsum">{"".join(rows)}</div>{say}{key}'
+
+
+def home_runs(id_="p-wh-runs"):
+    """What ran, and what is next (#1476): the run timeline as a summary. Timeline opens it in full, with its names on
+    the bars, rows by machine, history and zoom."""
     rng = ('<div class="seg" role="group" aria-label="Range"><button aria-pressed="false">1h</button>'
            '<button aria-pressed="true">3h</button><button aria-pressed="false">24h</button></div>')
-    body = (ov.timeline(rows) + ov.KEY +
-            '<p class="wf-sys__l">Hover or focus a bar for its run; a click opens it. Rows by machine, history and zoom are on the Timeline.</p>')
-    return wcard("What ran, and what is next", body, sub="13:15 to 16:45 UTC, by project", id_=id_, end=rng + '<a class="link" href="#">Timeline</a>')
+    return wcard("What ran, and what is next", run_summary(), sub="since 13:15 UTC, and the next hour", id_=id_,
+                 end=rng + '<a class="link" href="#">Timeline</a>')
 
 
 def flow_strip(id_="p-wh-flow"):
@@ -2095,7 +2150,7 @@ README = {
 - **The greeting** says the state in one sentence: 3 tasks moving, 10 things need you, and what the first of them blocks, in the references its request names. Where that is a task of an open plan (#1310), it names the plan.
 - **What should pi do next?** Write a task in a sentence and press Write the task. New task opens with it (WorkNewTask), where a person writes the rest or lets pi draft it. The chips start from a common kind of task.
 - **Where the work is**: the six lanes as one strip, joined left to right, each with its count, a line on it and up to three references (#1309). Needs you is shaded: it is the one a person moves. Each opens the board filtered to it. Under it, one line of health: the problem, if any, how busy the machines are and today's spend.
-- **What ran, and what is next** (#1476): the run timeline, compact, under the strip. One row per project; left of now each run as a bar (completed, running, waiting for you, failed, refused), right of now what is in line, dashed, with what it waits on. 1h, 3h and 24h in its head; Timeline opens the full page at the same window. A bar opens its run; hover or focus says what it was. On a narrow screen it scrolls sideways and opens at now.
+- **What ran, and what is next** (#1476): the run timeline as a summary, under the strip. One row per project, each run a thin bar on its lane with no words on it: done grey, running blue, waiting for you purple with a dotted tail to now, failed red, refused a dot; right of now what is in line, dashed. One sentence under it counts the window: runs, projects, each outcome, and what is next. 1h, 3h and 24h in its head; Timeline opens the full chart at the same window, with each run's name, rows by machine, history and zoom. A bar opens its run; hover or focus says what it was. It fits a narrow screen: the half hours and the hours near now drop from its axis.
 - **Needs you**, most urgent first: Blocking, then High, then the oldest. Each item is the Needs you item (WorkNeedsYou): what pi asks, quoted, and who asked; why it is yours; pi's suggestion and why; what it blocks; its spend; how long it has waited; the choices, each opening a preview. A setup problem shows here too when it stops a task, with its fix as the action; so do a failed job (Retry, with what it holds), an always-on automation in a crash loop (Resume) or asking a question (Answer), and a wait only a person can clear (sign in again, used up, a wait check unread, each with the jobs that wait), a To do (what only a person can do outside pi-dispatch, #1470: here docs#93's batteries, with its steps, its day, its cost outside and Done…), and a project's roadmap that asks for a move or has a proposal to apply (Decide, #1254). What is listed is counted: the greeting, this card and the sidebar's badge say one number. The 5 most urgent show, and the card says 5 of 10; All on Tasks opens the rest. The card has one solid button: the first item's suggested answer. All on Tasks opens the Needs you view.
 - **pi is working on**: each task's sentence, its step, its time, and where its model was drawn: the plan it runs on, or its dollar limit on OpenRouter. What it used is shown once the run ends, in that unit.
 - **pi suggests**: up to 3 changes that would save work, each with the numbers behind it and where it comes from: a drafted answer to what runs keep asking (#1314), an automation in shadow that would have started what you started by hand (#1268), a cheaper model for the same result (#1313). Each opens a preview; Not now hides it for 7 days.
