@@ -172,7 +172,7 @@ test("doctor fails a random pool mixing billing classes on this host without a c
 		assert.equal(lines[0].ok, false);
 		assert.notEqual(lines[0].warn, true, "a failure, not a warning: every job of the trigger is refused");
 		assert.match(lines[0].label, /^label trigger #0: .*\(subscription: anthropic\/claude-opus-4-5; API key: openrouter\/deepseek\/deepseek-chat\) and the trigger sets no positive run\.maxCostUsd$/);
-		assert.match(lines[0].fix, /^set a positive run\.maxCostUsd, or keep the pool in one billing class/);
+		assert.match(lines[0].fix, /^set a positive run\.maxCostUsd, or "none" to let this pool spend with no cap of its own, or keep the pool in one billing class/);
 		assert.match(lines[0].fix, /auth-route-unbounded/);
 	}
 });
@@ -192,6 +192,20 @@ test("doctor says a capped mixed pool's draws each bill their own class, the cap
 	assert.match(warning.fix, /at most 1\.00/);
 	const fits = await poolChecks({ maxCostUsd: "1" }, { row: { ...claude, extraUsageCreditMicros: 1_000_000 } });
 	assert.equal(fits.some((c) => /auth-credit-cap-required/.test(c.label)), false, "a cap at the connection's ceiling is admitted");
+});
+
+test("doctor says what is left to bound a mixed pool whose trigger lifted its own cap: the deployment's, or nothing in dollars (issue #1456)", async () => {
+	const bare = await poolChecks({ maxCostUsd: "none" });
+	const fact = bare.find((c) => MIXED.test(c.label));
+	assert.equal(fact.ok, true, "the word stands in for the positive cap: no job is refused");
+	assert.match(fact.label, /each draw bills its own candidate's class, and no dollar cap bounds its API-key draws, .* since the trigger's run\.maxCostUsd is "none" and the deployment sets none/);
+	const under = (await poolChecks({ maxCostUsd: "none" }, { shell: { PI_MAX_COST_USD: "5" } })).find((c) => MIXED.test(c.label));
+	assert.match(under.label, /and the deployment's \$5\.00 cap bounds the API-key draws and a draw on a connection with paid extra usage, as the trigger's own run\.maxCostUsd is "none"/);
+	// A connection with paid extra usage needs a job cap under its credit, which no cap is not.
+	const warning = (await poolChecks({ maxCostUsd: "none" }, { row: { ...claude, extraUsageCreditMicros: 1_000_000 } })).find((c) => /auth-credit-cap-required/.test(c.label));
+	assert.equal(warning.warn, true);
+	assert.match(warning.label, /allows paid extra usage up to \$1\.00 a job, and this pool has no cap to hold it to that, so on this host every draw passes over/);
+	assert.match(warning.fix, /^set the trigger's run\.maxCostUsd to at most 1\.00/);
 });
 
 test("doctor's mixed pool line names the trigger's subscription allowance read from the file, or says it sets none (issue #1008)", async () => {
