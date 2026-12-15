@@ -38,7 +38,7 @@ import { DOCTOR_NO_WORKER_FIX, DOCTOR_NO_WORKER_TEXT } from "../src/doctor.mjs";
 import { egressRefusalFor } from "../src/egress-allowlist.mjs";
 import { envelopeDigest, parseEnvelope } from "../src/envelope.mjs";
 import { parseScopedLimits } from "../src/scoped-limits.mjs";
-import { TRIGGERS_FILE_VERSION } from "../src/triggers.mjs";
+import { asWritten, parseTriggers, TRIGGERS_FILE_VERSION } from "../src/triggers.mjs";
 import { quotedShown } from "../src/backend-local.mjs";
 
 // env-allowlist imports @earendil-works/pi-ai, which needs node >=22.19.0 and installed deps. doctor.mjs
@@ -4180,6 +4180,20 @@ test("doctor: a cron flow found at HEAD of its folder is a ✓ naming the repo t
 	assert.match(text(), /✓ Trigger flow "review" resolves \(cron "nightly": repo \.pi\/skills at HEAD of \/srv\/repo\)/);
 });
 
+test("doctor: an automation that is off is named as that, gets no line about what it needs, and its flow is still published for its page (#1359)", async () => {
+	const path = join(tempDir("pi-triggers-"), "triggers.json");
+	const local = (id, flow, more) => ({ ...more, on: { type: "cron", id, pattern: "0 3 * * *" }, run: { kind: "local", folder: "/srv/repo", flow, task: "t" } });
+	writeFileSync(path, JSON.stringify({ version: 21, triggers: [local("nightly", "review", { name: "Nightly review" }), local("weekly", "tidy", { off: true }), { name: "Old close", on: { type: "issue", action: ["closed"], number: 40, once: true }, run: { kind: "github", flow: "after", image: "ghcr.io/acme/gone:1" }, off: true }] }));
+	const { out, text } = capture();
+	const published = [];
+	const code = await runDoctor({ ...publishEnv(path), PI_GLOBAL_PI_DIR: overlay({}) }, publishDeps(out, { publish: true, fileExists: existsSync, cwd: tmpdir(), agentDir: NO_AGENT_DIR, spawn: fakeSpawn(green), publishDoctor: async (_url, _name, _record, loads) => published.push(loads) }));
+	assert.equal(code, 0, text());
+	assert.deepEqual(published[0].flows.map((f) => [f.trigger, f.flow, f.basis === flowBasisOf(asWritten(parseTriggers(readFileSync(path, "utf8"), path)[f.trigger]))]), [[0, "review", true], [1, "tidy", true], [2, "after", true]], "asked of the entry as written, off or on");
+	assert.match(text(), /2 automation\(s\) switched off \("off": true\): cron "weekly", "Old close" \(trigger #3\) -- nothing starts them/);
+	assert.match(text(), /Trigger flow "review" .*\("Nightly review" \(trigger #1\)/, "a trigger with a name is named by it, and rows count from 1");
+	assert.doesNotMatch(text(), /Trigger flow "(tidy|after)"|ghcr\.io\/acme\/gone|one-shot/, "nothing is wrong yet with what nothing starts");
+});
+
 test("doctor: a symlink SKILL.md at HEAD is absent, not present -- the gate and the materialiser both refuse it", async () => {
 	const sha = "a".repeat(40);
 	const plan = {
@@ -5343,7 +5357,7 @@ test("doctor: the main provider's own API-key variable in run.secrets is a decla
 	const line = checks.find((c) => /replaces this host's credential/.test(c.label));
 	assert.ok(line, "the fact line exists");
 	assert.equal(line.ok, true);
-	assert.match(line.label, /label trigger #0: HF_TOKEN \(huggingface, on every job of its trigger\)/);
+	assert.match(line.label, /label trigger #1: HF_TOKEN \(huggingface, on every job of its trigger\)/);
 });
 
 /** A triggers file of label triggers, each `run` merged over a github flow trigger. */
@@ -5365,8 +5379,8 @@ test("doctor: the clash line asks each trigger's OWN provider, and each random c
 	]) }, secretsSeams());
 	const clash = refused.find((c) => !c.ok && /variable pi reads for/.test(c.label));
 	assert.ok(clash, "the clash line fails");
-	assert.match(clash.label, /label trigger #0: OPENROUTER_API_KEY \(openrouter; refused on every job of its trigger\)/);
-	assert.match(clash.label, /label trigger #1: ANTHROPIC_OAUTH_TOKEN \(anthropic; refused on every job of its trigger\)/);
+	assert.match(clash.label, /label trigger #1: OPENROUTER_API_KEY \(openrouter; refused on every job of its trigger\)/);
+	assert.match(clash.label, /label trigger #2: ANTHROPIC_OAUTH_TOKEN \(anthropic; refused on every job of its trigger\)/);
 	// Issue #997: a watch trigger's jobs carry its run.secrets like any trigger's, so its provider's key is declared.
 	const watchPath = join(tempDir("pi-triggers-watch-secrets-"), "triggers.json");
 	writeFileSync(watchPath, JSON.stringify({ version: TRIGGERS_FILE_VERSION, watchSources: { prod: { verify: "hmac-sha256", secretEnv: "WATCH_SECRET" } }, triggers: [{ on: { type: "watch", id: "errors", source: "prod", fingerprint: ["service"], window: "10m", cooldown: "6h", maxPerDay: 4 }, run: { kind: "local", mode: "investigate", folder: "/srv/app", flow: "triage", task: "t", maxCostUsd: "1", provider: "openrouter", model: "deepseek/deepseek-chat", secrets: { OPENROUTER_API_KEY: "op://ci/or" } } }] }));
@@ -5386,10 +5400,10 @@ test("doctor: each fallback is judged against its own provider, as the failover 
 	const base = { PI_PROVIDER: "anthropic", ANTHROPIC_API_KEY: "sk-x", PI_SECRET_PROFILES: "prod:/opt/pi/resolve.sh" };
 	const failover = (secrets) => providerSecretsFile([{ provider: "openrouter", model: "deepseek/deepseek-chat", fallbackModels: ["anthropic/claude-sonnet-4-5"], models: ["openrouter/deepseek/deepseek-chat", "anthropic/claude-sonnet-4-5"], secrets }]);
 	const refused = await collectChecks({ ...base, PI_TRIGGERS_FILE: failover({ OPENROUTER_API_KEY: "op://ci/or", ANTHROPIC_OAUTH_TOKEN: "op://ci/oauth" }) }, secretsSeams());
-	assert.match(refused.find((c) => !c.ok && /variable pi reads for/.test(c.label))?.label ?? "", /label trigger #0 \(fallback anthropic\/claude-sonnet-4-5\): ANTHROPIC_OAUTH_TOKEN \(anthropic; refused on its failover attempts\)/);
+	assert.match(refused.find((c) => !c.ok && /variable pi reads for/.test(c.label))?.label ?? "", /label trigger #1 \(fallback anthropic\/claude-sonnet-4-5\): ANTHROPIC_OAUTH_TOKEN \(anthropic; refused on its failover attempts\)/);
 	const declared = await collectChecks({ ...base, PI_TRIGGERS_FILE: failover({ ANTHROPIC_API_KEY: "op://ci/a" }) }, secretsSeams());
 	assert.equal(declared.some((c) => !c.ok && /variable pi reads for/.test(c.label)), false);
-	assert.match(declared.find((c) => /replaces this host's credential/.test(c.label))?.label ?? "", /label trigger #0 \(fallback anthropic\/claude-sonnet-4-5\): ANTHROPIC_API_KEY \(anthropic, on its failover attempts\)/);
+	assert.match(declared.find((c) => /replaces this host's credential/.test(c.label))?.label ?? "", /label trigger #1 \(fallback anthropic\/claude-sonnet-4-5\): ANTHROPIC_API_KEY \(anthropic, on its failover attempts\)/);
 });
 
 test("doctor: a fallback is judged only where the worker's walk tries it: the whole list admitted, once per ref, and not behind a subscription fence (#967)", { skip: skipNoPi }, async () => {
@@ -5481,11 +5495,11 @@ test("doctor: an auxiliary model's OAuth variable is a clash on every job of its
 	const refused = await collectChecks({ ...base, PI_TRIGGERS_FILE: panel({ ANTHROPIC_OAUTH_TOKEN: "op://ci/oauth" }) }, secretsSeams());
 	const clash = refused.find((c) => !c.ok && /variable pi reads for/.test(c.label));
 	assert.ok(clash, "the clash line fails");
-	assert.match(clash.label, /label trigger #0: ANTHROPIC_OAUTH_TOKEN \(anthropic, an auxiliary model's provider; refused on every job of its trigger\)/);
+	assert.match(clash.label, /label trigger #1: ANTHROPIC_OAUTH_TOKEN \(anthropic, an auxiliary model's provider; refused on every job of its trigger\)/);
 	const keyed = await collectChecks({ ...base, PI_TRIGGERS_FILE: panel({ ANTHROPIC_API_KEY: "op://ci/a" }) }, secretsSeams());
 	assert.equal(keyed.some((c) => !c.ok && /variable pi reads for/.test(c.label)), false, "the auxiliary model's declared key");
 	// Issue #1029: and it is said like the main model's, since it replaces this host's credential for that model.
-	assert.match(keyed.find((c) => /replaces this host's credential/.test(c.label))?.label ?? "", /^1 trigger secret\(s\) are the API key of the main model's own provider, of a watch rule's decide model's provider or of an auxiliary model's provider, so each replaces this host's credential for that provider: label trigger #0: ANTHROPIC_API_KEY \(anthropic, an auxiliary model's provider, on every job of its trigger\)$/);
+	assert.match(keyed.find((c) => /replaces this host's credential/.test(c.label))?.label ?? "", /^1 trigger secret\(s\) are the API key of the main model's own provider, of a watch rule's decide model's provider or of an auxiliary model's provider, so each replaces this host's credential for that provider: label trigger #1: ANTHROPIC_API_KEY \(anthropic, an auxiliary model's provider, on every job of its trigger\)$/);
 	// A random pool's draws carry the auxiliary models too; an auxiliary model on the main provider is that provider's.
 	const pool = ["openrouter/deepseek/deepseek-chat", "openai/gpt-5"];
 	const shapes = await collectChecks({ ...base, PI_TRIGGERS_FILE: providerSecretsFile([
@@ -5493,20 +5507,20 @@ test("doctor: an auxiliary model's OAuth variable is a clash on every job of its
 		{ provider: "anthropic", model: "claude-sonnet-4-5", models: ["anthropic/claude-sonnet-4-5", "anthropic/claude-opus-4-1"], auxiliaryModels: ["anthropic/claude-opus-4-1"], maxCostUsd: "1", secrets: { ANTHROPIC_OAUTH_TOKEN: "op://ci/oauth" } },
 	]) }, secretsSeams());
 	const label = shapes.find((c) => !c.ok && /variable pi reads for/.test(c.label))?.label ?? "";
-	assert.match(label, /label trigger #0 \(random candidate openai\/gpt-5\): ANTHROPIC_OAUTH_TOKEN \(anthropic, an auxiliary model's provider; refused on its draws\)/);
-	assert.match(label, /label trigger #1: ANTHROPIC_OAUTH_TOKEN \(anthropic; refused on every job of its trigger\)/);
+	assert.match(label, /label trigger #1 \(random candidate openai\/gpt-5\): ANTHROPIC_OAUTH_TOKEN \(anthropic, an auxiliary model's provider; refused on its draws\)/);
+	assert.match(label, /label trigger #2: ANTHROPIC_OAUTH_TOKEN \(anthropic; refused on every job of its trigger\)/);
 	// A provider that needs host authentication declares no key, for an auxiliary model as for a job on it.
 	const hostAuth = await collectChecks({ ...base, PI_TRIGGERS_FILE: providerSecretsFile([
 		{ provider: "openrouter", model: "deepseek/deepseek-chat", models: ["openrouter/deepseek/deepseek-chat", "github-copilot/gpt-4o"], auxiliaryModels: ["github-copilot/gpt-4o"], maxCostUsd: "1", secrets: { COPILOT_GITHUB_TOKEN: "op://ci/gh" } },
 		{ provider: "openrouter", model: "deepseek/deepseek-chat", models: ["openrouter/deepseek/deepseek-chat", "google-vertex/gemini-2.5-pro"], auxiliaryModels: ["google-vertex/gemini-2.5-pro"], maxCostUsd: "1", secrets: { GOOGLE_CLOUD_API_KEY: "op://ci/gcp" } },
 	]) }, secretsSeams());
 	const hostAuthLabel = hostAuth.find((c) => !c.ok && /variable pi reads for/.test(c.label))?.label ?? "";
-	assert.match(hostAuthLabel, /label trigger #0: COPILOT_GITHUB_TOKEN \(github-copilot, an auxiliary model's provider; refused on every job of its trigger\)/);
-	assert.match(hostAuthLabel, /label trigger #1: GOOGLE_CLOUD_API_KEY \(google-vertex, an auxiliary model's provider; refused on every job of its trigger\)/);
+	assert.match(hostAuthLabel, /label trigger #1: COPILOT_GITHUB_TOKEN \(github-copilot, an auxiliary model's provider; refused on every job of its trigger\)/);
+	assert.match(hostAuthLabel, /label trigger #2: GOOGLE_CLOUD_API_KEY \(google-vertex, an auxiliary model's provider; refused on every job of its trigger\)/);
 	// The auxiliary model's API key named in PI_FORWARD_ENV, or on a provider bound to a subscription here, is no
 	// declared key either: the resolver and the processor refuse it.
 	const keyedClash = (checks) => checks.find((c) => !c.ok && /variable pi reads for/.test(c.label))?.label ?? "";
-	const auxKey = /label trigger #0: ANTHROPIC_API_KEY \(anthropic, an auxiliary model's provider; refused on every job of its trigger\)/;
+	const auxKey = /label trigger #1: ANTHROPIC_API_KEY \(anthropic, an auxiliary model's provider; refused on every job of its trigger\)/;
 	assert.match(keyedClash(await collectChecks({ ...base, PI_FORWARD_ENV: "ANTHROPIC_API_KEY", PI_TRIGGERS_FILE: panel({ ANTHROPIC_API_KEY: "op://ci/a" }) }, secretsSeams())), auxKey);
 	const subscriptionFactory = () => ({ auth: { async check(provider) { return provider === "anthropic" ? { ok: true, managed: true, provider: "anthropic", connectionId: "claude" } : { ok: true, managed: false }; } } });
 	assert.match(keyedClash(await collectChecks({ ...base, PI_AUTH_CONNECTIONS_FILE: "/srv/pi/connections.json", PI_TRIGGERS_FILE: panel({ ANTHROPIC_API_KEY: "op://ci/a" }) }, { ...secretsSeams(), subscriptionFactory })), auxKey);
@@ -5519,8 +5533,8 @@ test("doctor: an auxiliary model's declared key is named on each draw that carri
 		{ models: [...pool, "anthropic/claude-sonnet-4-5"], modelSelection: { strategy: "random", candidates: pool }, auxiliaryModels: ["anthropic/claude-sonnet-4-5"], maxCostUsd: "1", secrets: { ANTHROPIC_API_KEY: "op://ci/a", ANTHROPIC_OAUTH_TOKEN: "op://ci/oauth" } },
 	]) }, secretsSeams());
 	const info = checks.find((c) => /replaces this host's credential/.test(c.label))?.label ?? "";
-	assert.match(info, /label trigger #0 \(random candidate openrouter\/deepseek\/deepseek-chat\): ANTHROPIC_API_KEY \(anthropic, an auxiliary model's provider, on its draws\)/);
-	assert.match(info, /label trigger #0 \(random candidate openai\/gpt-5\): ANTHROPIC_API_KEY \(anthropic, an auxiliary model's provider, on its draws\)/);
+	assert.match(info, /label trigger #1 \(random candidate openrouter\/deepseek\/deepseek-chat\): ANTHROPIC_API_KEY \(anthropic, an auxiliary model's provider, on its draws\)/);
+	assert.match(info, /label trigger #1 \(random candidate openai\/gpt-5\): ANTHROPIC_API_KEY \(anthropic, an auxiliary model's provider, on its draws\)/);
 	const clash = checks.find((c) => !c.ok && /variable pi reads for/.test(c.label));
 	assert.match(clash.label, /ANTHROPIC_OAUTH_TOKEN \(anthropic, an auxiliary model's provider; refused on its draws\)/);
 	// A watch rule's model and its classifier declare keys since issue #997, so the fix names the classifier, not a watch-rule exception.
@@ -6650,7 +6664,7 @@ test("doctor names, end to end: a cron trigger's unknown model, a cap below the 
 	assert.ok(checks.some((c) => c.warn === true && /^1 trigger\(s\) name a model this deployment does not know.*cron "nightly": openai\/gpt-9-turbo \(not-in-catalog\)/.test(c.label)), "cron is judged");
 	assert.ok(checks.some((c) => c.warn === true && /^The per-job cost cap is below one full-output call.*anthropic\/claude-sonnet-5-5 \(the main model, so such a job makes no call at all\) needs at least \$1\.31072 a call under a \$1\.00 cap \(the deployment default\)/.test(c.label)));
 	const second = await collectChecks({ ...env, PI_TRIGGERS_FILE: listed, PI_MAX_COST_USD: "50" }, fleetSeams([]));
-	assert.ok(second.some((c) => c.warn === true && /no credential this deployment hands its jobs.*openai \(label trigger #0; looked for OPENAI_API_KEY\)/.test(c.label)));
+	assert.ok(second.some((c) => c.warn === true && /no credential this deployment hands its jobs.*openai \(label trigger #1; looked for OPENAI_API_KEY\)/.test(c.label)));
 	assert.ok(!second.some((c) => /per-job cost cap is below/.test(c.label)), "a $50 cap fits");
 	const forwarded = await collectChecks({ ...env, PI_TRIGGERS_FILE: listed, PI_MAX_COST_USD: "50", PI_FORWARD_ENV: "OPENAI_API_KEY", OPENAI_API_KEY: "sk-o" }, fleetSeams([]));
 	assert.ok(!forwarded.some((c) => /no credential this deployment hands its jobs/.test(c.label)), "forwarded and set");
@@ -10942,8 +10956,8 @@ test("a webhook trigger is named by its position in the file, in the unblessed-v
 	);
 	const { out, text } = capture();
 	await runDoctor({ PI_PROVIDER: "anthropic", ANTHROPIC_API_KEY: "sk-x", PI_EGRESS: "0", PI_TRIGGERS_FILE: path }, { ...ghDeps(out, { ...green }, []), agentDir: NO_AGENT_DIR, readHosts: async () => ({ hosts: [] }) });
-	assert.ok(text().includes('✗ run.backend "podman" is not in PI_BACKENDS (local), so every job of label trigger #1 is refused (backend-unblessed)'), text());
-	assert.match(text(), /⚠ Trigger flow "fix" resolves in NO tier visible here \(label trigger #1\)/);
+	assert.ok(text().includes('✗ run.backend "podman" is not in PI_BACKENDS (local), so every job of label trigger #2 is refused (backend-unblessed)'), text());
+	assert.match(text(), /⚠ Trigger flow "fix" resolves in NO tier visible here \(label trigger #2\)/);
 });
 
 test("the unblessed-venue line judges only cron triggers this host's worker schedules: a sibling's bad skillsDir changes nothing (#433)", async () => {
@@ -10986,7 +11000,7 @@ test("without PI_TRIGGERS_FILE the worker schedules no cron, so no cron trigger 
 	writeFileSync(join(cwd, "triggers.json"), JSON.stringify({ triggers: [...triggers, { on: { type: "label", any: ["pi:fix"] }, run: { kind: "gitlab", flow: "fix", backend: "podman" } }] }));
 	const forge = capture();
 	await runDoctor(env, deps(forge.out));
-	assert.ok(forge.text().includes('✗ run.backend "podman" is not in PI_BACKENDS (local), so every job of label trigger #1 is refused (backend-unblessed)'), forge.text());
+	assert.ok(forge.text().includes('✗ run.backend "podman" is not in PI_BACKENDS (local), so every job of label trigger #2 is refused (backend-unblessed)'), forge.text());
 });
 
 test("doctor places a cron trigger by the worker's own predicate, not a copy (#433)", () => {
@@ -14220,8 +14234,8 @@ test("doctor publishes what this host's jobs can load beside its record, and eac
 	assert.equal(Object.hasOwn(loads, "unread"), false);
 	// The lines this run printed say what the rows say.
 	assert.match(text(), /✓ Trigger flow "review" resolves \(cron "nightly": the overlay skills\/\)/);
-	assert.match(text(), /✓ Trigger flow "packed" resolves \(label trigger #1: staged package wf-tools\)/);
-	assert.match(text(), /⚠ Trigger flow "nowhere" resolves in NO tier visible here \(label trigger #2\)/);
+	assert.match(text(), /✓ Trigger flow "packed" resolves \(label trigger #2: staged package wf-tools\)/);
+	assert.match(text(), /⚠ Trigger flow "nowhere" resolves in NO tier visible here \(label trigger #3\)/);
 	const json = JSON.stringify(loads);
 	for (const leak of [dir, "/usr/local/bin", "/mcp/", "Bearer", "--secret-arg", SEEDED_KEY, SEEDED_PASSWORD]) assert.ok(!json.includes(leak), `${leak} reached the published loads`);
 });
@@ -14875,9 +14889,9 @@ test("doctor: a declared private endpoint, the trigger granted it and its blast 
 	const seams = collectSeams(green, { cwd: dir, nodeVersion: "22.19.0", probeValkey: async () => true, lookupAddresses: async () => [] });
 	const said = (await collectChecks(imgEnv({ PI_TRIGGERS_FILE: triggers }), seams)).filter((c) => /[Pp]rivate endpoint|grants dev-board/.test(c.label));
 	assert.deepEqual(said.map((c) => [c.ok, c.warn === true, c.label]), [
-		[true, false, "Private endpoint dev-board (10.0.5.20:22, 1 job at a time) is granted to label trigger #0"],
-		[false, false, "label trigger #0 names private endpoint lab, which this host does not declare: its jobs are refused before they spend (private-endpoint-unknown)"],
-		[false, true, "label trigger #0 grants dev-board to jobs an event on github starts: their agent reads text anyone who can post there wrote, and can do on the device whatever its account there allows"],
+		[true, false, "Private endpoint dev-board (10.0.5.20:22, 1 job at a time) is granted to label trigger #1"],
+		[false, false, "label trigger #1 names private endpoint lab, which this host does not declare: its jobs are refused before they spend (private-endpoint-unknown)"],
+		[false, true, "label trigger #1 grants dev-board to jobs an event on github starts: their agent reads text anyone who can post there wrote, and can do on the device whatever its account there allows"],
 	]);
 	// With the policy off, every job reaches it, and that is said.
 	const off = await collectChecks(imgEnv({ PI_TRIGGERS_FILE: triggers, PI_EGRESS: "0" }), seams);
@@ -15007,6 +15021,26 @@ test("doctor: a live receiver that does not read pi:after: labels is named while
 	const cronOnly = join(tempDir("pi-triggers-cron-"), "triggers.json");
 	writeFileSync(cronOnly, JSON.stringify({ triggers: [{ on: { type: "cron", id: "n", pattern: "0 3 * * *" }, run: { kind: "local", folder: tempDir("pi-cron-folder-"), flow: "tidy", task: "t" } }] }));
 	assert.equal((await collectChecks({ ...env, PI_TRIGGERS_FILE: cronOnly }, receivers([old]))).some((c) => /pi:after: date labels/.test(c.label)), false, "no label trigger, no line");
+});
+
+test("doctor: a live receiver or poller that does not read an automation's switch is named while one is off, and nothing is said while none is (#1359)", async () => {
+	const path = join(tempDir("pi-triggers-off-"), "triggers.json");
+	const write = (off, entry = { on: { type: "label", any: ["pi:deploy"] }, run: { kind: "github", flow: "deploy" } }) => writeFileSync(path, JSON.stringify({ ...(off && { version: 21 }), triggers: [{ ...entry, ...(off && { off: true }) }] }));
+	const env = { PI_PROVIDER: "anthropic", ANTHROPIC_API_KEY: "sk-x", VALKEY_URL: "redis://x", PI_TRIGGERS_FILE: path };
+	const old = { name: "edge1", version: "5.7.1", forges: ["github"], reads: ["dated-start"] };
+	const current = { name: "edge2", version: "5.8.0", forges: ["github"], reads: ["dated-start", "automation-off"] };
+	const lineOf = async (receivers, pollers) => (await collectChecks(env, collectSeams({ ...EGRESS_OK, "docker info": 0, "docker image": 0 }, { nodeVersion: "22.19.0", readHosts: async () => ({ hosts: [], receivers: { hosts: receivers }, pollers: { hosts: pollers } }) }))).find((c) => /not read that an automation is switched off/.test(c.label));
+	write(true);
+	const named = await lineOf([old, current], [{ name: "edge1", version: "5.7.1" }]);
+	assert.deepEqual([named.ok, named.warn], [false, true]);
+	assert.match(named.label, /^the receiver on edge1 \(5\.7\.1\), the poller on edge1 \(5\.7\.1\) do not read that an automation is switched off, and go on starting it$/);
+	assert.equal(await lineOf([current], []), undefined);
+	// Only what it could still start: another forge's receiver and a schedule are no reason to name one.
+	assert.equal(await lineOf([{ ...old, forges: ["gitlab"] }], []), undefined);
+	write(true, { on: { type: "cron", id: "n", pattern: "0 3 * * *" }, run: { kind: "local", folder: tempDir("pi-cron-off-"), flow: "tidy", task: "t" } });
+	assert.equal(await lineOf([old], [{ name: "edge1", version: "5.7.1" }]), undefined);
+	write(false);
+	assert.equal(await lineOf([old], []), undefined);
 });
 
 test("doctor: a garbled PI_DEFERRED_START_MAX_MS FAILS, as the boot refuses it; a whole number passes silently", async () => {

@@ -171,7 +171,7 @@ test("doctor fails a random pool mixing billing classes on this host without a c
 		assert.equal(lines.length, 1, JSON.stringify({ shell, row: row.reason ?? "ready" }));
 		assert.equal(lines[0].ok, false);
 		assert.notEqual(lines[0].warn, true, "a failure, not a warning: every job of the trigger is refused");
-		assert.match(lines[0].label, /^label trigger #0: .*\(subscription: anthropic\/claude-opus-4-5; API key: openrouter\/deepseek\/deepseek-chat\) and the trigger sets no positive run\.maxCostUsd$/);
+		assert.match(lines[0].label, /^label trigger #1: .*\(subscription: anthropic\/claude-opus-4-5; API key: openrouter\/deepseek\/deepseek-chat\) and the trigger sets no positive run\.maxCostUsd$/);
 		assert.match(lines[0].fix, /^set a positive run\.maxCostUsd, or "none" to let this pool spend with no cap of its own, or keep the pool in one billing class/);
 		assert.match(lines[0].fix, /auth-route-unbounded/);
 	}
@@ -188,7 +188,7 @@ test("doctor says a capped mixed pool's draws each bill their own class, the cap
 	const warning = credit.find((c) => /auth-credit-cap-required/.test(c.label));
 	assert.equal(warning.ok, false);
 	assert.equal(warning.warn, true);
-	assert.match(warning.label, /^label trigger #0: the subscription connection for anthropic allows paid extra usage up to \$1\.00 a job, below this pool's \$2\.00 cap/);
+	assert.match(warning.label, /^label trigger #1: the subscription connection for anthropic allows paid extra usage up to \$1\.00 a job, below this pool's \$2\.00 cap/);
 	assert.match(warning.fix, /at most 1\.00/);
 	const fits = await poolChecks({ maxCostUsd: "1" }, { row: { ...claude, extraUsageCreditMicros: 1_000_000 } });
 	assert.equal(fits.some((c) => /auth-credit-cap-required/.test(c.label)), false, "a cap at the connection's ceiling is admitted");
@@ -234,9 +234,9 @@ test("doctor names each candidate's share of a weighted pool, per billing class 
 	const TAIL = ". A candidate that cannot run at pickup leaves that draw, and the others keep their relative shares";
 	const weighted = { strategy: "random", candidates: mixedPool, weights: { [mixedPool[0]]: 3 } };
 	const mixedLines = (await poolChecks({ maxCostUsd: "2", modelSelection: weighted })).filter((c) => WEIGHTED.test(c.label));
-	assert.deepEqual(mixedLines, [{ ok: true, label: `label trigger #0: its random pool is weighted; each candidate's share of the pool, by billing class on this host: subscription 75% (anthropic/claude-opus-4-5 75%); API key 25% (openrouter/deepseek/deepseek-chat 25%)${TAIL}` }]);
+	assert.deepEqual(mixedLines, [{ ok: true, label: `label trigger #1: its random pool is weighted; each candidate's share of the pool, by billing class on this host: subscription 75% (anthropic/claude-opus-4-5 75%); API key 25% (openrouter/deepseek/deepseek-chat 25%)${TAIL}` }]);
 	const oneClass = (await poolChecks({ modelSelection: weighted }, { row: { ok: true, managed: false } })).filter((c) => WEIGHTED.test(c.label));
-	assert.deepEqual(oneClass, [{ ok: true, label: `label trigger #0: its random pool is weighted; each candidate's share of the pool: anthropic/claude-opus-4-5 75%, openrouter/deepseek/deepseek-chat 25%${TAIL}` }]);
+	assert.deepEqual(oneClass, [{ ok: true, label: `label trigger #1: its random pool is weighted; each candidate's share of the pool: anthropic/claude-opus-4-5 75%, openrouter/deepseek/deepseek-chat 25%${TAIL}` }]);
 	const three = ["anthropic/claude-opus-4-5", "anthropic/claude-haiku-4-5", "openrouter/deepseek/deepseek-chat"];
 	const tiny = (await poolChecks({ maxCostUsd: "2", modelSelection: { strategy: "random", candidates: three, weights: { [three[0]]: 100, [three[2]]: 100 } } }, { candidates: three })).find((c) => WEIGHTED.test(c.label));
 	assert.match(tiny.label, /subscription 50% \(anthropic\/claude-opus-4-5 50%, anthropic\/claude-haiku-4-5 under 1%\); API key 50% \(openrouter\/deepseek\/deepseek-chat 50%\)/);
@@ -258,7 +258,7 @@ test("doctor warns when a trigger's own run.maxCostUsd bounds nothing on this ho
 	const warning = (await capChecks(single)).find((c) => BOUNDS_NOTHING.test(c.label));
 	assert.equal(warning.ok, false);
 	assert.equal(warning.warn, true, "a warning: the cap may still be needed");
-	assert.match(warning.label, /^label trigger #0: its run\.maxCostUsd \(\$2\.00\) bounds nothing on this host: every model it may call is on a subscription connection without paid extra usage \(anthropic\)/);
+	assert.match(warning.label, /^label trigger #1: its run\.maxCostUsd \(\$2\.00\) bounds nothing on this host: every model it may call is on a subscription connection without paid extra usage \(anthropic\)/);
 	assert.match(warning.fix, /run\.maxTurns, run\.maxMinutes/);
 	const pool = { models: ["anthropic/claude-opus-4-5", "anthropic/claude-haiku-4-5"], modelSelection: { strategy: "random", candidates: ["anthropic/claude-opus-4-5", "anthropic/claude-haiku-4-5"] }, maxCostUsd: "2" };
 	assert.equal((await capChecks(pool)).filter((c) => BOUNDS_NOTHING.test(c.label)).length, 1, "a random pool of notional candidates, one line for the trigger");

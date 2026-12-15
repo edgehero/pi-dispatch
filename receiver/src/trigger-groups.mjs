@@ -1,6 +1,7 @@
 /** The receiver's exact rule grouping, shared with read-only hypothetical matching (#750). */
 import { mergePolicyDigest } from "@edgehero/pi-dispatch/merge-policy";
-import { FORGE_KINDS, PR_CLOSE_ACTIONS, sourceForgeOf } from "@edgehero/pi-dispatch/triggers";
+import { FORGE_KINDS, PR_CLOSE_ACTIONS, asWritten, isOff, sourceForgeOf } from "@edgehero/pi-dispatch/triggers";
+import { isForgeKind } from "@edgehero/pi-dispatch/forges";
 import { routableFlows } from "@edgehero/pi-dispatch/trigger-identity";
 
 export function groupTriggers(parsed, { watchSources = {} } = {}) {
@@ -19,7 +20,20 @@ export function groupTriggers(parsed, { watchSources = {} } = {}) {
 	// has no run.flow and contributes nothing: `undefined` in the set would read as a flow a collaborator could summon.
 	const knownFlows = routableFlows(parsed);
 
-	for (const [index, { on, run }] of parsed.entries()) {
+	for (const [index, entry] of parsed.entries()) {
+		const { on, run } = asWritten(entry);
+		if (isOff(entry)) {
+			// Issue #1359: what is off joins no list a filter matches. Its forge counts it, so a deployment whose last GitHub
+			// automation is off keeps serving GitHub and switching it on again needs no restart. A comment automation stays as
+			// the way a person speaks to what was begun (off-comment.mjs), and the labels that started jobs still
+			// wake a dated one when they come off its item (`removalWakes`), which ends a hold and starts nothing.
+			const group = groups[sourceForgeOf({ on, run })];
+			if (group === undefined) continue;
+			group.off = (group.off ?? 0) + 1;
+			if (isForgeKind(run.kind) && (on.type === "label" || on.type === "pull_request")) (group.offSelectors ??= []).push({ predicate: { any: on.any, all: on.all }, repository: run.repository });
+			if (on.type === "comment" && isForgeKind(run.kind)) group.answers = commentRule(index, on, run);
+			continue;
+		}
 		if (on.type === "cron" || on.type === "watch") continue;
 		// A local listener is additional work, never a rule that can steal the first forge match. Keep
 		// its reviewed configuration whole: the durable signal has no need for any payload-derived job.
@@ -33,7 +47,7 @@ export function groupTriggers(parsed, { watchSources = {} } = {}) {
 		if (on.type === "label") {
 			group.label.push({ index, predicate: { any: on.any, all: on.all, none: on.none }, flow: run.flow, command: run.command, packages: run.packages, image: run.image, backend: run.backend, excludeTools: run.excludeTools, excludeExtensions: run.excludeExtensions, excludeExtensionTools: run.excludeExtensionTools, mcp: run.mcp, privateEndpoints: run.privateEndpoints, locks: run.locks, thinkingLevel: run.thinkingLevel, provider: run.provider, model: run.model, maxTurns: run.maxTurns, models: run.models, fallbackModels: run.fallbackModels, ...(run.modelSelection !== undefined ? { modelSelection: run.modelSelection } : {}), ...(run.auxiliaryModels !== undefined ? { auxiliaryModels: run.auxiliaryModels } : {}), maxCostUsd: run.maxCostUsd, ...(run.maxSubscriptionUsd !== undefined ? { maxSubscriptionUsd: run.maxSubscriptionUsd } : {}), idleTimeoutMinutes: run.idleTimeoutMinutes, stallTimeoutMinutes: run.stallTimeoutMinutes, maxMinutes: run.maxMinutes, skillsDir: run.skillsDir, instructions: run.instructions, ...mergePolicy, resume: run.resume, awaitInput: run.awaitInput, ...(run.gates !== undefined ? { gates: run.gates, ...(run.gateTimeout !== undefined ? { gateTimeout: run.gateTimeout } : {}), ...(run.gateBudgetRaiseUsd !== undefined ? { gateBudgetRaiseUsd: run.gateBudgetRaiseUsd } : {}) } : {}), progress: run.progress, statusComment: run.statusComment, recover: run.recover, steer: run.steer, secrets: run.secrets, secretFiles: run.secretFiles, secretsProfile: run.secretsProfile, waitFor: run.waitFor, replicas: run.replicas, repository: run.repository });
 		} else if (on.type === "comment") {
-			group.comment = { index, phrase: on.phrase, defaultFlow: run.flow, command: run.command, packages: run.packages, image: run.image, backend: run.backend, excludeTools: run.excludeTools, excludeExtensions: run.excludeExtensions, excludeExtensionTools: run.excludeExtensionTools, mcp: run.mcp, privateEndpoints: run.privateEndpoints, locks: run.locks, thinkingLevel: run.thinkingLevel, provider: run.provider, model: run.model, maxTurns: run.maxTurns, models: run.models, fallbackModels: run.fallbackModels, ...(run.modelSelection !== undefined ? { modelSelection: run.modelSelection } : {}), ...(run.auxiliaryModels !== undefined ? { auxiliaryModels: run.auxiliaryModels } : {}), maxCostUsd: run.maxCostUsd, ...(run.maxSubscriptionUsd !== undefined ? { maxSubscriptionUsd: run.maxSubscriptionUsd } : {}), idleTimeoutMinutes: run.idleTimeoutMinutes, stallTimeoutMinutes: run.stallTimeoutMinutes, maxMinutes: run.maxMinutes, skillsDir: run.skillsDir, instructions: run.instructions, ...mergePolicy, resume: run.resume, awaitInput: run.awaitInput, ...(run.gates !== undefined ? { gates: run.gates, ...(run.gateTimeout !== undefined ? { gateTimeout: run.gateTimeout } : {}), ...(run.gateBudgetRaiseUsd !== undefined ? { gateBudgetRaiseUsd: run.gateBudgetRaiseUsd } : {}) } : {}), progress: run.progress, statusComment: run.statusComment, recover: run.recover, steer: run.steer, secrets: run.secrets, secretFiles: run.secretFiles, secretsProfile: run.secretsProfile, waitFor: run.waitFor, replicas: run.replicas, repository: run.repository }; // parseTriggers guarantees at most one per forge
+			group.comment = commentRule(index, on, run);
 		} else if (on.type === "pull_request") {
 			// The close-only split (issue #231): a close rule routes through the close gate (the CLOSER's
 			// resolved authority) and every other PR rule through the author gate, so they live in separate
@@ -57,6 +71,12 @@ export function groupTriggers(parsed, { watchSources = {} } = {}) {
 	}
 
 	return { ...groups, knownFlows, ...(Object.keys(watchSources).length ? { watchSources, watch: parsed.filter(t => t.on.type === "watch") } : {}) };
+}
+
+/** A forge's one comment rule as its filter reads it. */
+function commentRule(index, on, run) {
+	const mergePolicy = run.mayMerge === true ? { mayMerge: true, mayMergePolicy: mergePolicyDigest({ on, run }) } : {};
+	return { index, phrase: on.phrase, defaultFlow: run.flow, command: run.command, packages: run.packages, image: run.image, backend: run.backend, excludeTools: run.excludeTools, excludeExtensions: run.excludeExtensions, excludeExtensionTools: run.excludeExtensionTools, mcp: run.mcp, privateEndpoints: run.privateEndpoints, locks: run.locks, thinkingLevel: run.thinkingLevel, provider: run.provider, model: run.model, maxTurns: run.maxTurns, models: run.models, fallbackModels: run.fallbackModels, ...(run.modelSelection !== undefined ? { modelSelection: run.modelSelection } : {}), ...(run.auxiliaryModels !== undefined ? { auxiliaryModels: run.auxiliaryModels } : {}), maxCostUsd: run.maxCostUsd, ...(run.maxSubscriptionUsd !== undefined ? { maxSubscriptionUsd: run.maxSubscriptionUsd } : {}), idleTimeoutMinutes: run.idleTimeoutMinutes, stallTimeoutMinutes: run.stallTimeoutMinutes, maxMinutes: run.maxMinutes, skillsDir: run.skillsDir, instructions: run.instructions, ...mergePolicy, resume: run.resume, awaitInput: run.awaitInput, ...(run.gates !== undefined ? { gates: run.gates, ...(run.gateTimeout !== undefined ? { gateTimeout: run.gateTimeout } : {}), ...(run.gateBudgetRaiseUsd !== undefined ? { gateBudgetRaiseUsd: run.gateBudgetRaiseUsd } : {}) } : {}), progress: run.progress, statusComment: run.statusComment, recover: run.recover, steer: run.steer, secrets: run.secrets, secretFiles: run.secretFiles, secretsProfile: run.secretsProfile, waitFor: run.waitFor, replicas: run.replicas, repository: run.repository }; // parseTriggers guarantees at most one per forge
 }
 
 function emptyGroup() {

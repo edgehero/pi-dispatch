@@ -202,7 +202,7 @@ test("errors name the trigger index and the key, never the value", () => {
 	const secretish = "sk-ant-not-a-model id";
 	assert.throws(
 		() => parse([KINDS.cron, withRun(KINDS.label, { model: secretish })]),
-		(e) => /trigger at index 1: run\.model/.test(e.message) && !e.message.includes(secretish) && e.message.includes(PATH),
+		(e) => /trigger row 2 \(index 1\): run\.model/.test(e.message) && !e.message.includes(secretish) && e.message.includes(PATH),
 	);
 	assert.throws(() => parse([withRun(KINDS.cron, { provider: 7 })]), (e) => /cron trigger "nightly": run\.provider/.test(e.message));
 });
@@ -363,7 +363,7 @@ test("a malformed run.maxCostUsd refuses the file on every kind, naming the trig
 		assert.throws(() => parse([withRun(KINDS.label, { maxCostUsd: bad })]), (e) => !e.message.includes(bad), bad);
 	}
 	assert.throws(() => parse([withRun(KINDS.cron, { maxCostUsd: "x" })]), (e) => /^cron trigger "nightly": run\.maxCostUsd/.test(e.message));
-	assert.throws(() => parse([KINDS.cron, withRun(KINDS.label, { maxCostUsd: "x" })]), (e) => /trigger at index 1: run\.maxCostUsd/.test(e.message));
+	assert.throws(() => parse([KINDS.cron, withRun(KINDS.label, { maxCostUsd: "x" })]), (e) => /trigger row 2 \(index 1\): run\.maxCostUsd/.test(e.message));
 });
 
 // #716: all trigger kinds share the same reviewed fallback policy.
@@ -443,7 +443,7 @@ test("random weights need triggers file 12 and job data 13; a pool without them 
 	const weighted = { ...RANDOM, weights: { [RANDOM.candidates[0]]: 3 } };
 	const run = { ...KINDS.label.run, modelSelection: weighted, models: RANDOM.candidates };
 	const text = (version, modelSelection = weighted) => JSON.stringify({ version, triggers: [{ ...KINDS.label, run: { ...run, modelSelection } }] });
-	assert.throws(() => parseTriggers(text(11), PATH), (e) => e.newer === undefined && e.message === `trigger at index 0: run.modelSelection holds a value that needs triggers file version 12, and the file declares 11: ${PATH}`);
+	assert.throws(() => parseTriggers(text(11), PATH), (e) => e.newer === undefined && e.message === `trigger row 1 (index 0): run.modelSelection holds a value that needs triggers file version 12, and the file declares 11: ${PATH}`);
 	const [loaded] = parseTriggers(text(12), PATH);
 	assert.deepEqual(loaded.run.modelSelection, weighted);
 	assert.equal(triggersFileVersionFor(JSON.parse(text(12))), 12);
@@ -455,7 +455,7 @@ test("random weights need triggers file 12 and job data 13; a pool without them 
 		if (version === undefined) delete doc.version;
 		else doc.version = version;
 		const says = version === 6 ? "holds a value that needs" : "needs";
-		assert.throws(() => parseTriggers(JSON.stringify(doc), PATH), (e) => e.message === `trigger at index 0: run.modelSelection ${says} triggers file version 12, and the file declares ${version ?? 1}: ${PATH}`, String(version));
+		assert.throws(() => parseTriggers(JSON.stringify(doc), PATH), (e) => e.message === `trigger row 1 (index 0): run.modelSelection ${says} triggers file version 12, and the file declares ${version ?? 1}: ${PATH}`, String(version));
 	}
 	// The rule is the field check's own, for a top-level block too: a field need of 3 under a value that needs 8 names 8.
 	const bundled = JSON.stringify({ secretBundles: { lab: { profile: "devices", ref: "lab", project: "lab", files: ["DEVICE_KEY"] } }, triggers: [] });

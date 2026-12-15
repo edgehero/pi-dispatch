@@ -584,6 +584,18 @@ test("an earlier automation edited to take the same label between the preview an
 	assert.deepEqual([(await w.state(ask.id)).state, (await w.state(ask.id)).why, w.makes], ["refused", "automation-changed", 0]);
 });
 
+test("an automation switched off between the preview and the taking starts nothing, and the ask says so (#1359)", { skip }, async (t) => {
+	const w = await world(t);
+	const { ask } = await w.ask();
+	const switched = structuredClone(FILE);
+	switched.version = 21;
+	switched.triggers[0].off = true;
+	w.text = JSON.stringify(switched);
+	w.at += NEW_TASK_AGREE_MS;
+	await w.host().tick();
+	assert.deepEqual([(await w.state(ask.id)).state, (await w.state(ask.id)).why, w.makes, (await w.jobs()).length], ["refused", "automation-off", 0, 0]);
+});
+
 test("Valkey's answer is lost after the forge made it: the ask ends not known, no second issue is made, and nothing starts by itself", { skip }, async (t) => {
 	const w = await world(t);
 	const broken = { ...w.tasks, swap: async (row, next) => { if (next?.state === "made") throw Object.assign(new Error("x"), { code: "ETIMEDOUT" }); return w.tasks.swap(row, next); } };

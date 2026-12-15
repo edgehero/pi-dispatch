@@ -101,7 +101,7 @@ test("the words need triggers file version 21: a hand-written file without it is
 	for (const field of ["maxTurns", "maxCostUsd"]) {
 		const entry = label({ [field]: "none" });
 		assert.equal(triggersFileVersionFor({ triggers: [entry] }), 21, field);
-		assert.throws(() => load(entry, 20), new RegExp(`trigger at index 0: run\\.${field} holds a value that needs triggers file version 21, and the file declares 20`));
+		assert.throws(() => load(entry, 20), new RegExp(`trigger row 1 \\(index 0\\): run\\.${field} holds a value that needs triggers file version 21, and the file declares 20`));
 		assert.throws(() => parseTriggers(file([entry], 21), PATH, { supported: 20 }), (e) => e.newer === true && /written by a newer pi-dispatch \(version 21; this build understands 20\)/.test(e.message));
 	}
 	assert.equal(triggersFileVersionFor({ triggers: [label({ maxTurns: 900, maxCostUsd: "5.00" })] }), 1, "a file of numbers moves nowhere");

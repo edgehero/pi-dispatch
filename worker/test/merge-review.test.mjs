@@ -111,6 +111,12 @@ test("the review takes the trigger's thinking level with its model routing (#140
 	assert.equal(Object.hasOwn(plain.data, "thinkingLevel"), false, "a trigger that sets none: the review as before");
 });
 
+test("an automation that was switched off since still grants the review of a run it started (#1359)", async () => {
+	const ref = { kind: "merge-review", mergeReview: reference("a".repeat(40), "b".repeat(40)) };
+	const resolved = async (entry, version) => (await harness({ entries: [entry], version }).runtime.resolve(ref)).data;
+	assert.deepEqual(await resolved({ ...CRON, off: true, name: "Docs" }, 21), await resolved(CRON, 17));
+});
+
 test("a trigger that stopped granting the review ends it with no verdict, and the gate looks again", async () => {
 	const h = harness({ entries: [{ ...CRON, run: { ...CRON.run, mergeGrant: { ...GRANT, review: undefined } } }] });
 	const ref = reference("a".repeat(40), "b".repeat(40));

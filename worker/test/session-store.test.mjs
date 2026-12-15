@@ -155,7 +155,7 @@ test("a parked run's promotion marks the key, and the next completed promotion o
 	assert.equal(existsSync(join(sessionsDir, key, PARKED_FILE)), false, "a run that did not park leaves no mark behind");
 });
 
-test("isParked answers from the key's own mark, issues only, and a planted link answers no (issue #625)", () => {
+test("isParked answers from the key's own mark, a pull request's by its head, and a planted link answers no (issue #625)", () => {
 	const { store, jobDir, sessionsDir } = fixture();
 	const key = sessionKeyFor(ghIssue);
 	assert.equal(store.isParked(ghIssue), false, "no key directory yet");
@@ -164,7 +164,10 @@ test("isParked answers from the key's own mark, issues only, and a planted link 
 	store.promoteSession(s, { piVersion: PI, parked: true });
 	assert.equal(store.isParked(ghIssue), true);
 	assert.equal(store.isParked({ ...ghIssue, target: { type: "issue", number: 8 } }), false, "another issue's key");
-	assert.equal(store.isParked({ ...ghIssue, target: { type: "pull_request", number: 7 } }), false, "a pull request is never answered here");
+	const pull = { ...ghIssue, target: { type: "pull_request", number: 12 } };
+	assert.equal(store.isParked(pull), false, "a pull request's key is its head branch, which only the forge knows");
+	assert.equal(store.isParked(pull, { headRef: "pi/issue-7", headRepo: ghIssue.repo }), true, "pi's own pull request goes on with its issue's session (issue #1359)");
+	assert.equal(store.isParked(pull, { headRef: "pi/issue-7", headRepo: "stranger/fork" }), false, "a fork's branch of that name is nobody's");
 
 	// A key directory that is a symlink to a parked one is not this key's mark.
 	const other = { ...ghIssue, target: { type: "issue", number: 9 } };
@@ -3094,6 +3097,8 @@ test("issue #1470: a run parked on a To do keeps its model and its source, and n
 	assert.equal(store.promoteSession(s, { piVersion: PI, parked: true, parkedSource: { runId: "asked", todo: true }, modelSelectionRef: "openai/gpt-5.4" }).promoted, true);
 	assert.equal(JSON.parse(readFileSync(join(sessionsDir, key, PARKED_FILE), "utf8")).todo, true);
 	assert.equal(store.isParked(ghIssue), false, "a phrase-free reply is refused not-parked, whoever put the label on");
+	const onPull = { ...ghIssue, target: { type: "pull_request", number: 9 } };
+	assert.equal(store.isParked(onPull, { headRef: "pi/issue-7", headRepo: ghIssue.repo }), false, "nor on its pull request, where a comment made while its automation is off would go on with it (issue #1359)");
 	assert.equal(store.readParkedInfo(ghIssue), null);
 	assert.equal(store.readModelSelectionBinding({ ...ghIssue, resume: true }).ref, "openai/gpt-5.4", "the report's run goes on with the model it drew");
 	const next = store.resolveSession(ghIssue, { jobDir: mkdtempSync(join(root, "job-")), piVersion: PI });

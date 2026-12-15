@@ -153,7 +153,7 @@ const SAME_LIVE = [{ name: "mini1" }, { name: "mini2" }];
 const LABEL_ROW = { on: { type: "label", any: ["pi"] }, run: { kind: "github", flow: "triage" } };
 const REFUSED_FILES = [
   ["a field with no stamp", getsFile({ ...GETS_ENTRY, run: { ...GETS_ENTRY.run, excludeExtensions: ["pi-lint"] } }), /needs triggers file version 2/],
-  ["a row that is no trigger", `${JSON.stringify({ triggers: [null, LABEL_ROW, GETS_ENTRY] }, null, 2)}\n`, /trigger at index 0: must be an object/],
+  ["a row that is no trigger", `${JSON.stringify({ triggers: [null, LABEL_ROW, GETS_ENTRY] }, null, 2)}\n`, /trigger row 1 \(index 0\): must be an object/],
   ["a value it refuses", getsFile({ ...GETS_ENTRY, run: { ...GETS_ENTRY.run, maxTurns: "many" } }), /run\.maxTurns must be a positive integer/],
   ["a duplicate key", getsFile().replace('"triggers"', '"version": 1,\n  "version": 1,\n  "triggers"'), /duplicate key/],
 ];

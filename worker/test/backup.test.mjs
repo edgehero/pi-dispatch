@@ -297,12 +297,50 @@ test("restore --check on a backup taken before a one-shot fired names it, and ch
 	const log = [];
 	const run = deps(d, log);
 	assert.equal(await runRestore([folder, "--check"], run.deps), 0, run.printed.err);
-	assert.match(run.printed.out, /one-shots that FIRE AGAIN .*trigger 0 \(issue #40, flow deploy\), spent 2026-12-10T10:00:00.000Z by job job-9/);
+	assert.match(run.printed.out, /one-shots that FIRE AGAIN .*trigger 1 \(issue #40, flow deploy\), spent 2026-12-10T10:00:00.000Z by job job-9/);
 	assert.match(run.printed.out, /--check: nothing was changed/);
 	assert.deepEqual(log, []);
 	assert.deepEqual(JSON.parse(readFileSync(join(d.cwd, "triggers.json"), "utf8")), spent);
 	// The same pair the other way (spent in the backup too) is no finding.
 	assert.deepEqual(oneShotsFiringAgain(JSON.stringify(spent), JSON.stringify(spent)), []);
+	// One that is off here stays off through the restore, and one that is off in the backup comes back off: neither fires (#1359).
+	const offIn = (doc) => JSON.stringify({ ...doc, triggers: doc.triggers.map((t) => ({ ...t, off: true })) });
+	const armed = { ...spent, triggers: spent.triggers.map(({ on: { disarmed: _mark, ...on }, ...rest }) => ({ ...rest, on })) };
+	assert.equal(oneShotsFiringAgain(JSON.stringify(spent), JSON.stringify(armed)).length, 1);
+	const named = { ...spent, triggers: spent.triggers.map((t) => ({ name: "Deploy on close", ...t })) };
+	assert.match(oneShotsFiringAgain(JSON.stringify(named), JSON.stringify(armed))[0], /^trigger 1 \("Deploy on close", issue #40, flow deploy\), spent /, "by the name it has here");
+	assert.deepEqual([oneShotsFiringAgain(offIn(spent), JSON.stringify(armed)), oneShotsFiringAgain(JSON.stringify(spent), offIn(armed))], [[], []]);
+});
+
+test("a restore leaves off what a person switched off since the backup, names it at the check, and puts everything else back as it was (#1359)", async () => {
+	const label = (flow) => ({ on: { type: "label", any: [`pi:${flow}`] }, run: { kind: "github", flow } });
+	const d = deployment();
+	seed(d);
+	const path = join(d.cwd, "triggers.json");
+	put(path, `${JSON.stringify({ version: 21, triggers: [label("triage"), { ...label("docs"), off: true }, label("fix")] })}\n`);
+	const { folder } = await backedUp(d);
+	// Since: the first was named and switched off, the second switched on, and a row came before them.
+	put(path, `${JSON.stringify({ version: 21, triggers: [label("ops"), { name: "Triage desk", ...label("triage"), off: true }, label("docs"), label("fix")] })}\n`, NOW);
+	const checked = deps(d, []);
+	assert.equal(await runRestore([folder, "--check"], checked.deps), 0, checked.printed.err);
+	assert.match(checked.printed.out, /automations that STAY OFF \(off now, on in the backup; [^)]*\): label trigger #1\n/);
+	const json = deps(d, []);
+	assert.equal(await runRestore([folder, "--check", "--json"], json.deps), 0, json.printed.err);
+	const line = JSON.parse(json.printed.out);
+	assert.deepEqual([line.staysOff, line.staysOffMore], [[{ row: 1, flow: "triage", name: null }], 0]);
+	assert.ok(!("offUnmatched" in line));
+	// One that is off here and nowhere in the backup is said too, since the backup may hold it under another name or row.
+	const here = JSON.parse(readFileSync(path, "utf8"));
+	put(path, `${JSON.stringify({ ...here, triggers: [...here.triggers, { name: "Tidy", ...label("tidy"), off: true }] })}\n`, NOW);
+	const more = deps(d, []);
+	assert.equal(await runRestore([folder, "--check"], more.deps), 0, more.printed.err);
+	assert.match(more.printed.out, /automations that are off now and could NOT BE TOLD FOR CERTAIN in the backup \([^)]*it comes back ON\): "Tidy" \(trigger #5\)\n/);
+	const said = deps(d, []);
+	assert.equal(await runRestore([folder, "--check", "--json"], said.deps), 0, said.printed.err);
+	assert.deepEqual([JSON.parse(said.printed.out).offUnmatched, JSON.parse(said.printed.out).offUnmatchedMore], [[{ row: 5, flow: "tidy", name: "Tidy" }], 0]);
+	const run = deps(d, []);
+	assert.equal(await runRestore([folder, "--yes"], run.deps), 0, run.printed.err);
+	assert.deepEqual(JSON.parse(readFileSync(path, "utf8")), { version: 21, triggers: [{ ...label("triage"), off: true }, { ...label("docs"), off: true }, label("fix")] });
 });
 
 test("a backup a newer release wrote is refused before anything changes", async () => {

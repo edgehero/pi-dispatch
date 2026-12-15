@@ -15,7 +15,7 @@ test("named: follow-ups turned off, put in shadow or left none that fits since t
 	for (const run of [{ followUp: { mode: "off" } }, { followUp: { mode: "shadow" } }, { followUp: { maxItemUsd: "1.00" } }, { resume: false }]) assert.deepEqual(again({ triggers: triggers(label(run)) }, { triggers: on }), [0], JSON.stringify(run));
 	assert.deepEqual(again({ triggers: triggers() }, { triggers: on }), [0], "gone here, back with the backup");
 	assert.deepEqual(again({ triggers: null }, { triggers: on }), [0]);
-	assert.equal(followUpLine({ index: 0, flow: "fix", forge: "github" }), "trigger 0 (flow fix, github)");
+	assert.equal(followUpLine({ index: 0, flow: "fix", forge: "github" }), "trigger 1 (flow fix, github)");
 });
 
 test("named too: an opt-out newer than the backup, for each automation on a forge of its members; one that stays an opt-out is none", () => {

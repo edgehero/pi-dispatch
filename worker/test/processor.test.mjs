@@ -2,11 +2,13 @@ import assert from "node:assert/strict";
 import { DAEMON_APPLIES_BOUNDS, DOCKER_ENDPOINT_LOCAL, OBSERVATIONS, PODMAN_ADDS_NO_MOUNTS, PODMAN_BOUNDS_DELEGATED, PODMAN_SERVICE_LOCAL, RUNTIME_ADDS_NO_MOUNTS } from "../src/backends.mjs";
 import { test } from "node:test";
 import { budgetCapsFor, parseScopedLimits, scopeKeyPrefix } from "../src/scoped-limits.mjs";
-import { readFileSync, readdirSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { HELD_TAKEN_COMMENT, InfraRetry, peakReachedLimit, runJob, OBSERVATION_COMMENT, OBSERVATION_COMMENT_UNNAMED, PARKED_COMMENT, PARKED_COMMENT_PR, parkedComment, TERMINAL_COMMENTS } from "../src/processor.mjs";
 import { buildRecord, EXIT_OOM_KILLED, MCP_RUNNER_REASONS, RUNNER_POLICY_REASONS } from "../src/run-history.mjs";
 import { CONTAINER_EXIT_UNKNOWN, CONTAINER_INFRA_EXIT } from "../src/record-reason.mjs";
 import { makePrepareWorkspace } from "../src/prepare.mjs";
+import { makeSessionStore } from "../src/session-store.mjs";
 import { MCP_REFUSAL_COMMENT } from "../src/mcp-preflight.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 import { computeZeroTouch } from "../src/zero-touch.mjs";
@@ -1831,6 +1833,108 @@ test("a phrase-free reply runs only on a parked key: otherwise refused before an
 	assert.deepEqual(ran, [false]);
 });
 
+// What the receiver makes of a phrase comment while the comment automation is switched off (issue #1359, off-comment.mjs).
+test("a reply with the phrase starts nothing where no run waits, says why, and leaves the marker alone (issue #1359)", async () => {
+	const spoke = { ...ghJob, target: { type: "issue", number: 7 }, resume: true, parkedReply: true, trigger: { matched: { index: 0, type: "comment", phrase: "@pi" }, comment: { body: "@pi option B" } } };
+	const run = async (job, over = {}) => {
+		const seen = [];
+		const { deps: d, calls } = deps({
+			isParked: () => false,
+			parkedLabel: async (_j, on) => seen.push(["label", on]),
+			comment: async (_j, t) => seen.push(["comment", t]),
+			sessionsDir: "/srv/pi-sessions",
+			imagePreflight: async () => ({ ok: true, piVersion: "0.80.7" }),
+			prepareWorkspace: async (j) => (calls.push("prepare"), { workspaceDir: "/w", jobDir: "/j", session: j.resume ? { key: "k1", hostDir: "/j/session", resume: true, reason: "resumed", bytes: 1 } : null }),
+			...over,
+		});
+		return { r: await runJob(job, d), seen, spent: calls.filter((c) => /^(mint|branch|prepare|run-container)/.test(c)), incr: d.redis.incrCalls };
+	};
+	const said = [["comment", REFUSAL_COMMENTS["automation-off"]]];
+	const none = await run(spoke);
+	assert.deepEqual([none.r.outcome, none.r.reason, none.r.budgetReserved, none.seen, none.spent], ["policy", "automation-off", false, said, []]);
+	assert.equal((await run(spoke, { isParked: () => true })).r.outcome, "completed", "a run that waits there goes on with it");
+	// A command takes no session, so nothing it could go on with waits, whatever the item's key says. Nor does a rule that does not
+	// resume: the key is the item's branch alone, so ANOTHER automation's run that waits there reads as parked, and the job
+	// would be a fresh paid run beside it.
+	for (const job of [{ ...spoke, resume: undefined, command: "tidy" }, { ...spoke, resume: undefined }]) {
+		const beside = await run(job, { isParked: () => true });
+		assert.deepEqual([beside.r.reason, beside.seen, beside.spent], ["automation-off", said, []], JSON.stringify(job.command));
+	}
+	// A run waits and its session cannot be resumed (too old, another venue): a fresh start in its place is a start too.
+	const cold = { isParked: () => true, prepareWorkspace: async () => ({ workspaceDir: "/w", jobDir: "/j", session: { key: "k1", hostDir: "/j/session", resume: false, reason: "too-old", bytes: null } }) };
+	const stale = await run(spoke, cold);
+	assert.deepEqual([stale.r.reason, stale.r.budgetReserved, stale.seen, stale.spent.includes("run-container"), stale.incr], ["automation-off", false, said, false, 0]);
+	const plain = { ...spoke, trigger: { ...spoke.trigger, comment: { body: "option B" } } };
+	assert.equal((await run(plain, { ...cold, checkSwitchedOff: async () => ({ ok: true, off: true }) })).r.reason, "automation-off", "nor one without the phrase");
+	assert.equal((await run(plain, cold)).r.outcome, "completed", "while it is on, a reply starts afresh there as it always did");
+	assert.equal((await run({ ...spoke, recoveryOf: "gh-1" }, cold)).r.reason === "automation-off", false, "a recovery brings its own conversation");
+	// An operator's answer that happens to hold the phrase is the console's, and is refused as one.
+	assert.equal((await run({ ...spoke, console: { by: "operator" } })).r.reason, "not-parked");
+
+	// On a pull request the session is named by its head branch, so it is asked after the mint, and before anything else.
+	const pull = { ...spoke, target: { type: "pull_request", number: 9 } };
+	const head = { headRef: "pi/issue-7", headRepo: "org/repo" };
+	const onHead = (_job, resolved) => resolved?.headRef === "pi/issue-7";
+	const forge = (answer) => ({ isParked: onHead, resolvePullRequestHead: async (_job, token) => { assert.equal(token, "tok"); if (answer instanceof Error) throw answer; return answer; } });
+	assert.equal((await run(pull, forge(head))).r.outcome, "completed");
+	for (const answer of [{ headRef: "other", headRepo: "org/repo" }, null, Object.assign(new Error("gone"), { status: 404 })]) {
+		const refused = await run(pull, forge(answer));
+		assert.deepEqual([refused.r.reason, refused.r.budgetReserved, refused.seen, refused.spent, refused.incr], ["automation-off", false, said, ["mint:org/repo"], 0], String(answer));
+	}
+	await assert.rejects(run(pull, forge(Object.assign(new Error("bad gateway"), { status: 502 }))), (e) => e instanceof InfraRetry, "a forge that did not answer is asked again");
+	// One that decided an approval there goes on with that request's own session, whatever else the branch holds.
+	const asked = { requestId: "r1", sessionKey: "k1" };
+	const approved = await run({ ...pull, trigger: { ...pull.trigger, deliveryId: "d-1" } }, { ...forge({ headRef: "other", headRepo: "org/repo" }), approvalRuntime: { before: async () => ({ ok: true, request: asked }), finish: async () => ({ ok: true, request: asked }) }, prepareWorkspace: async () => ({ workspaceDir: "/w", jobDir: "/j", session: { key: "k1", hostDir: "/j/session", resume: true, reason: "resumed", bytes: 1 } }) });
+	assert.notEqual(approved.r.reason, "automation-off", JSON.stringify(approved.r));
+	assert.ok(approved.spent.includes("run-container"), JSON.stringify(approved.r));
+	// One that keeps no session has no key to ask for: refused without a token.
+	assert.deepEqual((await run({ ...pull, resume: undefined }, forge(head))).spent, []);
+});
+
+test("over the real session store: a comment while its automation is off resumes the run that waits on the item, or starts nothing (issue #1359)", async () => {
+	const root = tempDir("processor-off-reply-");
+	const sessionsDir = join(root, "sessions");
+	mkdirSync(sessionsDir);
+	const store = makeSessionStore({ sessionsDir, ttlDays: 14, maxBytes: 1_000_000, maxAgeDays: 0, maxResumeChain: 0, maxContextPct: null, defaultBackend: "local", now: Date.now });
+	const stage = (job) => { const jobDir = mkdtempSync(join(root, "job-")); return { workspaceDir: "/w", jobDir, session: job.resume === true ? store.resolveSession(job, { jobDir, piVersion: "1.7.0" }) : null }; };
+	// Another automation's run, started by a label, that keeps its session and waits for an answer.
+	const item = { ...ghJob, target: { type: "issue", number: 7 } };
+	const waits = stage({ ...item, resume: true }).session;
+	writeFileSync(join(waits.hostDir, "current.jsonl"), `${JSON.stringify({ type: "session", version: 3, id: "s-1", cwd: "/workspace" })}\n`);
+	assert.equal(store.promoteSession(waits, { piVersion: "1.7.0", parked: true }).promoted, true);
+	const reply = (resume) => ({ ...item, flow: "planner", ...(resume && { resume }), parkedReply: true, trigger: { deliveryId: "d-1", matched: { index: 0, type: "comment", phrase: "@pi" }, comment: { body: "@pi option B" } } });
+	const run = async (job) => {
+		let seen = null;
+		const { deps: d } = deps({ isParked: store.isParked, comment: async () => {}, sessionsDir, imagePreflight: async () => ({ ok: true, piVersion: "1.7.0" }), prepareWorkspace: async (j) => stage(j), runContainer: async ({ prepared }) => { seen = prepared.session; return { code: 0, aborted: false }; } });
+		return { r: await runJob(job, d), seen };
+	};
+	const fresh = await run(reply(false));
+	assert.deepEqual([fresh.r.reason, fresh.seen], ["automation-off", null], "its rule keeps no session, so it would be a second run beside the one that waits");
+	const went = await run(reply(true));
+	assert.deepEqual([went.r.outcome, went.seen?.resume, went.seen?.key], ["completed", true, waits.key], "the very session that waits");
+});
+
+test("a comment an earlier receiver queued after the switch goes on with what waits for it, as this release's own reply does (issue #1359)", async () => {
+	const refused = { checkSwitchedOff: async () => ({ refused: true }) };
+	const spoke = { ...ghJob, target: { type: "issue", number: 7 }, resume: true, trigger: { deliveryId: "d-1", matched: { index: 0, type: "comment", phrase: "@pi" }, comment: { body: "@pi /approve" } } };
+	const run = async (job, over) => {
+		const posted = [];
+		const { deps: d, calls } = deps({ isParked: () => false, comment: async (_j, t) => posted.push(t), sessionsDir: "/srv/pi-sessions", imagePreflight: async () => ({ ok: true, piVersion: "0.80.7" }), prepareWorkspace: async () => ({ workspaceDir: "/w", jobDir: "/j", session: { key: "k1", hostDir: "/j/session", resume: true, reason: "resumed", bytes: 1 } }), ...refused, ...over });
+		return { r: await runJob(job, d), posted, ran: calls.includes("run-container") };
+	};
+	assert.deepEqual([(await run(spoke)).r.reason, (await run(spoke)).posted], ["automation-off", [REFUSAL_COMMENTS["automation-off"]]], "nothing waits: a start");
+	assert.equal((await run(spoke, { isParked: () => true })).ran, true, "its parked run");
+	assert.equal((await run({ ...spoke, resume: undefined }, { isParked: () => true })).r.reason, "automation-off", "another automation's parked run, which it would start beside");
+	// The decision is made and the request is claimed before this gate: refused here, it would be used up and nothing go on.
+	const ended = [];
+	const approval = { before: async () => ({ ok: true, request: { requestId: "r1", sessionKey: "k1" } }), finish: async (x) => (ended.push(x.requestId), { ok: true, request: {} }) };
+	const approved = await run(spoke, { approvalRuntime: approval });
+	assert.deepEqual([approved.ran, approved.r.reason, ended], [true, undefined, ["r1"]]);
+	// A label is nobody's reply.
+	const labelled = { ...spoke, trigger: { deliveryId: "d-2", matched: { index: 0, type: "label", label: "pi:fix" } } };
+	assert.equal((await run(labelled, { isParked: () => true })).r.reason, "automation-off");
+});
+
 test("a parked run sets the marker, and its comment says how to continue by target", async () => {
 	const labels = [];
 	const posted = [];
@@ -2552,6 +2656,22 @@ test("a once job with a foreign-spent check refuses FIRST on the ladder -- nothi
 	assert.ok(posted[0].includes("at 2026-08-28T09:00:00.000Z"), "the mark's harness-written at rides the comment");
 	assert.ok(posted[0].includes("by job gh-first"), "and its provenance jobId -- never payload text");
 	assert.ok(events.includes("refused_once_already_spent"), "the refusal leaves its log line");
+});
+
+test("a start made after its automation was switched off is refused with one comment, before anything is read, minted or reserved (#1359)", async () => {
+	const redis = fakeRedis();
+	const posted = [];
+	const { deps: d, calls } = deps({
+		redis,
+		checkSwitchedOff: async () => (calls.push("check-off"), { refused: true }),
+		imagePreflight: async () => (calls.push("image-preflight"), { ok: true }),
+		comment: async (_j, t) => (posted.push(t), calls.push("comment")),
+	});
+	const r = await runJob(ghJob, d);
+	assert.deepEqual([r.outcome, r.reason, r.budgetReserved], ["policy", "automation-off", false]);
+	assert.deepEqual(calls, ["check-off", "comment"]);
+	assert.equal(redis.incrCalls, 0);
+	assert.match(posted[0], /this automation was switched off when this request came in, so nothing was started.*Not run\.$/);
 });
 
 test("a wait-skew refusal is pre-spend, and its cost is one file read and one comment (#230)", async () => {

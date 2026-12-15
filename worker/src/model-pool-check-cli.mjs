@@ -11,6 +11,7 @@
 import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { automationName } from "./automation-name.mjs";
 import { TRIGGER_LOADER_ENV_KEYS } from "./config.mjs";
 import { cliDeploymentEnv } from "./service-env.mjs";
 import { modelSelectionProblem, splitModelEntry } from "./model-ref.mjs";
@@ -33,6 +34,9 @@ export function capFlag(flags) {
 	if (micros > POOL_CHECK_CAP_MAX_MICROS) return { problem: `--cap-usd is at most ${usd(POOL_CHECK_CAP_MAX_MICROS)}: one check is one short call. Nothing was queued.` };
 	return { micros };
 }
+
+/** A row as a person knows it (issue #1359): its name with its row, or its row. */
+const calledOf = (row, index) => automationName(row, index, () => null) === null ? `Row ${index + 1}` : `${automationName(row, index)} (row ${index + 1})`;
 
 /** Every row's plan: `{ index, row, queue, plan }` for each row with a valid random pool. */
 export function planPools(rows, { capMicros, env, builtinModel, overlay, boundModelOf, checkCallBoundMicros, declaredKeyName, candidatesOf }) {
@@ -79,10 +83,11 @@ export async function runCheckPools(flags, env, { write = (s) => process.stdout.
 	write("\nModel pool checks (paid, one short call each):\n");
 	if (plans.length === 0) { write("  No trigger has a random model pool. Nothing was queued.\n"); return 0; }
 	const jobs = [];
-	for (const { index, plan } of plans) {
-		if (plan.refusal) { write(`  Row ${index + 1}: ${plan.refusal}. Nothing was queued for it.\n`); continue; }
-		for (const line of plan.left) write(`  Row ${index + 1}: ${line}\n`);
-		for (const call of plan.calls) write(`  Row ${index + 1}: ${call.ref}, at most ${usd(call.bound)}, held as ${usd(plan.capMicros)}\n`);
+	for (const { index, row, plan } of plans) {
+		const called = calledOf(row, index);
+		if (plan.refusal) { write(`  ${called}: ${plan.refusal}. Nothing was queued for it.\n`); continue; }
+		for (const line of plan.left) write(`  ${called}: ${line}\n`);
+		for (const call of plan.calls) write(`  ${called}: ${call.ref}, at most ${usd(call.bound)}, held as ${usd(plan.capMicros)}\n`);
 	}
 	const wanted = plans.filter((p) => !p.plan.refusal && p.plan.calls.length > 0);
 	if (wanted.length === 0) { write("  No call is needed or can be bounded. Nothing was queued.\n"); return 0; }
@@ -130,12 +135,12 @@ export async function runCheckPools(flags, env, { write = (s) => process.stdout.
 	let bad = false;
 	for (const job of jobs) {
 		const got = results.get(job.jobId);
-		if (!got) { bad = true; write(`  ✗ Row ${job.index + 1}: ${job.ref}: no result within the wait (${job.jobId}); is a worker running for its queue?\n`); continue; }
-		if (got.refused) { bad = true; write(`  ✗ Row ${job.index + 1}: ${job.ref}: refused before any call (${got.refused})\n`); continue; }
+		if (!got) { bad = true; write(`  ✗ ${calledOf(rows[job.index], job.index)}: ${job.ref}: no result within the wait (${job.jobId}); is a worker running for its queue?\n`); continue; }
+		if (got.refused) { bad = true; write(`  ✗ ${calledOf(rows[job.index], job.index)}: ${job.ref}: refused before any call (${got.refused})\n`); continue; }
 		const line = poolCheckLine({ provider: job.provider, paid: got.paid });
 		const cannot = CANNOT_RUN_STATES.includes(line.state);
 		if (cannot) bad = true;
-		write(`  ${cannot ? "✗" : "✓"} Row ${job.index + 1}: ${job.ref}: ${line.text}. ${line.how}\n`);
+		write(`  ${cannot ? "✗" : "✓"} ${calledOf(rows[job.index], job.index)}: ${job.ref}: ${line.text}. ${line.how}\n`);
 	}
 	return bad ? 1 : 0;
 }

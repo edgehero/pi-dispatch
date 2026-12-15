@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import * as nodeFs from "node:fs";
 import { isForgeKind } from "./forges.mjs";
-import { DISARMED_TYPE, ON_TYPES, parseTriggersDocument } from "./triggers.mjs";
+import { DISARMED_TYPE, ON_TYPES, entriesAsWritten, parseTriggersDocument } from "./triggers.mjs";
 import { isForgeTriggerOf } from "./trigger-identity.mjs";
 
 const DIGEST = /^[a-f0-9]{64}$/;
@@ -9,12 +9,16 @@ const forgeTrigger = (type) => ON_TYPES.has(type) && type !== "cron" && type !==
 const ordered = (value) => Array.isArray(value) ? value.map(ordered) : value && typeof value === "object"
 	? Object.fromEntries(Object.keys(value).sort().map((key) => [key, ordered(value[key])])) : value;
 
-/** A witness of reviewed configuration, not a secret or a credential. Callers pass the loader's normalized entry. */
+/**
+ * A witness of reviewed configuration, not a secret or a credential. Callers pass the loader's normalized entry, as written.
+ * Its `on` and `run` alone (issue #1359): the receiver and the worker may be of two releases, and a name one of them does not
+ * know, or a person gives while a job waits, takes no permission from it.
+ */
 export function mergePolicyDigest(entry) {
 	if (entry?.run?.mayMerge !== true || !isForgeKind(entry.run.kind) || !forgeTrigger(entry?.on?.type) || entry.run.command !== undefined) {
 		throw new TypeError("merge policy requires an enabled forge flow trigger");
 	}
-	return createHash("sha256").update(JSON.stringify(ordered(entry))).digest("hex");
+	return createHash("sha256").update(JSON.stringify(ordered({ on: entry.on, run: entry.run }))).digest("hex");
 }
 
 /** Validate both halves together: a missing or truthy non-boolean flag must never be filled from the live file. */
@@ -45,8 +49,9 @@ export function makeCheckMergePolicy({ triggersPath, fs = nodeFs } = {}) {
 		catch (error) {
 			return error?.code === "ENOENT" ? { refused: "merge-policy-unavailable" } : { unreadable: true };
 		}
+		// As the file has them, on or off (issue #1359): switching an automation off takes nothing from a job already in line.
 		let entries;
-		try { entries = parseTriggersDocument(text, triggersPath).triggers; }
+		try { entries = entriesAsWritten(parseTriggersDocument(text, triggersPath).triggers); }
 		catch (error) { return error?.newer === true ? { newer: true } : { refused: "merge-policy-unavailable" }; }
 		const index = job.trigger.matched.index;
 		// A one-shot's own failed attempt may have disarmed it. Preserve its existing same-job retry exception,
@@ -55,7 +60,7 @@ export function makeCheckMergePolicy({ triggersPath, fs = nodeFs } = {}) {
 			const raw = JSON.parse(text);
 			if (raw.triggers[index]?.on?.disarmed?.jobId === queueJobId) {
 				delete raw.triggers[index].on.disarmed;
-				try { entries = parseTriggersDocument(JSON.stringify(raw), triggersPath).triggers; }
+				try { entries = entriesAsWritten(parseTriggersDocument(JSON.stringify(raw), triggersPath).triggers); }
 				catch { return { refused: "merge-policy-unavailable" }; }
 			}
 		}

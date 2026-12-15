@@ -3,7 +3,7 @@ import { createHash, randomBytes } from "node:crypto";
 import * as nodeFs from "node:fs";
 import { join } from "node:path";
 import { ensureJobsDir, ensureSandboxDir, loadConfig } from "./config.mjs";
-import { parseTriggers } from "./triggers.mjs";
+import { asWritten, parseTriggers } from "./triggers.mjs";
 import { makeImagePreflight, resolveJobImage } from "./image-preflight.mjs";
 import { resolveBackendName } from "./backend-registry.mjs";
 import { resolveJobSize } from "./job-size.mjs";
@@ -47,8 +47,9 @@ export function planSandboxPreparation({ request, config, env = {}, triggersText
 		raw = JSON.parse(triggersText).triggers[request.triggerIndex];
 	} catch { return refused("sandbox-trigger-unavailable", "the selected trigger is missing or its file does not load; refresh the console or run pi-dispatch doctor"); }
 	if (request.triggerDigest !== undefined && request.triggerDigest !== digest) return refused("sandbox-trigger-changed", "the selected trigger changed; preview the sandbox again");
-	// A disarmed trigger remains valid configuration. Preparing its image does not arm or run it.
-	const trigger = triggers[request.triggerIndex]?.on.type === "disarmed" ? raw : triggers[request.triggerIndex];
+	// A disarmed trigger, and one that is off (issue #1359), remains valid configuration. Preparing its image does not arm or run it.
+	const written = asWritten(triggers[request.triggerIndex]);
+	const trigger = written?.on.type === "disarmed" ? raw : written;
 	const kind = trigger?.run?.kind;
 	const repoProblem = sandboxRepoProblem(request.repo, kind);
 	if (repoProblem) return refused("sandbox-repo-invalid", repoProblem);

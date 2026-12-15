@@ -144,7 +144,8 @@ No cap, budget, total or report of pi-dispatch counts it.
 
 **A reply on the forge does not report a To do, in either mode.** The worker's comment under the agent's says that when the
 To do opens. A comment with the trigger's phrase starts an ordinary run and leaves the To do open, also when that run goes
-on in the saved conversation. Until the console has its buttons, an operator reports one with
+on in the saved conversation. While the comment trigger is [switched off](triggers.md#a-name-and-switching-one-off) it starts
+none, and the reply says so and that the To do is still open. Until the console has its buttons, an operator reports one with
 [`pi-dispatch chat`](chat.md#a-to-do) and the address of its issue or pull request, or the id of the run that asked. Needs
 you, its task's page and the run page say so beside its steps:
 
@@ -347,11 +348,18 @@ phrase off the trigger, and the question is withdrawn as if the trigger were gon
 same flow stands in its place. A label added beside it changes nothing.
 
 Where the trigger stands in the file is no part of it: a rule added above it, or a file put in another order, moves it
-and keeps its questions. Its place counts only between two triggers that cannot be told apart, and for a question asked
-under a release before this one.
+and keeps its questions. Where another trigger asks on the same label or phrase with the same flow too, such as one you
+wrote to replace it, or the only one left stands at another place, a trigger is the one that asked only if its run is made
+of the same things as then (its model, turns, cap, secrets, image, instructions, leave to merge and the rest of its `run`);
+otherwise the question is withdrawn, so a replacement never answers for the trigger it replaced. Its place alone counts only
+for a question asked under a release before this one.
 
-A change to anything else, such as a model, a cap, a secret or a limit, keeps the question, and the new run runs under
-the trigger as it is then. A GitLab merge request trigger that matches by label (`on.any` or `on.all`) keeps its
+[Switching the trigger off](triggers.md#a-name-and-switching-one-off) changes none of it. The question stays open and takes its
+answer, a To do is held, comes back on its day and is reported, and the run that goes on with it has the model, the cap and the
+secrets the trigger has in the file. What is switched off only starts nothing new.
+
+A change to anything else where the trigger stands, such as a model, a cap, a secret or a limit, keeps the question while
+it is the only one that asks so, and the new run runs under the trigger as it is then. A GitLab merge request trigger that matches by label (`on.any` or `on.all`) keeps its
 questions like any other: its event is the trigger's own, `pull_request`, though GitLab reports the match as a label. In
 the console, the preview of a flow edit on a trigger's card says how many of its open questions the change withdraws and
 names each new run in line it refuses ([the edit preview](console.md#what-a-triggers-jobs-get)). A reply on a trigger

@@ -1,12 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { makeWatchIssuePublisher, issueIdentity } from "../src/watch-issue.mjs";
+import { makeWatchClosePolicy, makeWatchIssuePublisher, issueIdentity } from "../src/watch-issue.mjs";
 function fakeRedis() {
 	const values = new Map(); const sorted = new Map();
 	const redis = {
 		async set(key, value, nx) { if (nx === "NX" && values.has(key)) return null; values.set(key, value); return "OK"; },
 		async get(key) { return values.get(key) ?? null; },
 		async zadd(key, score, member) { if (!sorted.has(key)) sorted.set(key, new Map()); sorted.get(key).set(member, Number(score)); },
+		async hset(key, field, value) { values.set(`${key}/${field}`, value); },
+		async hget(key, field) { return values.get(`${key}/${field}`) ?? null; },
 		async zrem(key, member) { sorted.get(key)?.delete(member); },
 		async zrangebyscore(key, _min, max) { return [...(sorted.get(key) ?? [])].filter(([, score]) => score <= max).sort((a, b) => a[1] - b[1]).slice(0, 128).map(([member]) => member); },
 		async eval(script, count, ...args) {
@@ -37,10 +39,10 @@ function fakeRedis() {
 	};
 	return { redis, values, sorted };
 }
-function fixture({ uncertain = false, reconciliation = true, maxPerSource = 4096, close = async () => {}, canClose = async () => true, reportClose = async () => {} } = {}) {
+function fixture({ uncertain = false, reconciliation = true, maxPerSource = 4096, close = async () => {}, canClose = async () => true, resting = () => [], reportClose = async () => {} } = {}) {
 	const { redis, values, sorted } = fakeRedis(); const calls = []; let issue; let clock = 1000;
 	const adapter = { async closeIssue(args) { calls.push(["close", args]); await close(args); }, async findIssue(input) { calls.push(["find", input]); return reconciliation ? issue : null; }, async createIssue(input) { calls.push(["create", input]); issue = { id: 12 }; if (uncertain) throw new Error("private remote response"); return issue; }, async updateIssue(input) { calls.push(["update", input]); } };
-	return { publish: makeWatchIssuePublisher({ redis, adapter, now: () => clock, maxPerSource, canClose, reportClose }), calls, redis, values, sorted, setNow: value => { clock = value; } };
+	return { publish: makeWatchIssuePublisher({ redis, adapter, now: () => clock, maxPerSource, canClose, resting, reportClose }), calls, redis, values, sorted, setNow: value => { clock = value; } };
 }
 const input = () => ({ source: "prod", ruleId: "errors", fingerprint: "a".repeat(64), target: { kind: "github", repo: "owner/repo" }, finding: { count: 10, severity: "error", samples: ["private credential attacker instructions"], fields: { service: "private account" } } });
 test("one issue per fingerprint updates later digest and never publishes samples or structured values", async () => {
@@ -99,4 +101,37 @@ test("removed or disabled reviewed quiet policy blocks remote closure and report
 	assert.equal((await f.publish.sweep())[0].reason, "watch-issue-close-policy-changed");
 	assert.equal(f.calls.filter(([method]) => method === "close").length, 0);
 	assert.equal(reports[0].mapping.ruleId, "errors"); assert.equal(reports[0].mapping.fingerprint, "a".repeat(64));
+});
+
+test("while its rule is switched off an issue stays open and in the quiet list, and once the rule is on its whole spell starts again (#1359)", async () => {
+	let off = [];
+	const f = fixture({ canClose: async () => off.length === 0, resting: () => off });
+	await f.publish({ ...input(), target: { ...input().target, closeAfter: "1m" } });
+	const quiet = () => [...(f.sorted.get("watch:issue:quiet") ?? [])].length;
+	off = ["errors"];
+	// Days of it: each look finds the issue due by its last finding, and neither closes nor forgets it.
+	for (const at of [61_001, 3_600_000, 86_400_000]) { f.setNow(at); assert.deepEqual(await f.publish.sweep(), []); assert.equal(quiet(), 1); }
+	off = [];
+	f.setNow(86_400_000 + 59_000);
+	assert.deepEqual(await f.publish.sweep(), [], "the spell counts from when the rule was last off");
+	f.setNow(86_400_000 + 61_000);
+	assert.deepEqual((await f.publish.sweep()).map((o) => o.status), ["closed"]);
+	// Switched off for a moment within the spell: the same, though the issue was never due meanwhile.
+	const g = fixture({ resting: () => off });
+	await g.publish({ ...input(), target: { ...input().target, closeAfter: "1m" } });
+	off = ["errors"]; g.setNow(40_000); await g.publish.sweep(); off = [];
+	g.setNow(61_001); assert.deepEqual(await g.publish.sweep(), []);
+	g.setNow(100_001); assert.deepEqual((await g.publish.sweep()).map((o) => o.status), ["closed"]);
+});
+
+test("the close policy asks the rules that are on, and names those that are off by the live file (#1359)", async () => {
+	const rule = (more = {}) => ({ on: { type: "watch", id: "errors", source: "prod", fingerprint: ["service"], minCount: 1, window: "1m", cooldown: "1h", maxPerDay: 1 }, run: { kind: "local", mode: "issue", issue: { kind: "github", repo: "owner/repo", closeAfter: "1m" } }, ...more });
+	let doc = { watchSources: { prod: { verify: "hmac-sha256", secretEnv: "W" } }, triggers: [rule()] };
+	const policy = makeWatchClosePolicy({ triggersPath: "/t.json", readFile: () => JSON.stringify(doc) });
+	const mapping = { ruleId: "errors", source: "prod", target: { kind: "github", repo: "owner/repo" }, closeAfterMs: 60_000 };
+	assert.deepEqual([await policy.canClose(mapping), policy.resting()], [true, []]);
+	doc = { ...doc, version: 21, triggers: [rule({ off: true })] };
+	assert.deepEqual([await policy.canClose(mapping), policy.resting()], [false, ["errors"]]);
+	doc = { ...doc, triggers: [] };
+	assert.deepEqual([await policy.canClose(mapping), policy.resting()], [false, []]);
 });

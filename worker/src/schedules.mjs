@@ -16,7 +16,7 @@ import { existsSync as fsExistsSync, readFileSync as fsReadFileSync } from "node
 import { isAbsolute } from "node:path";
 import { configError } from "./config.mjs";
 import { triggerCapAboveDeployment } from "./money.mjs";
-import { isCronForgeEntry, parseTriggers } from "./triggers.mjs";
+import { asWritten, entriesAsWritten, isCronForgeEntry, isOff, parseTriggers, triggerAt } from "./triggers.mjs";
 import { withJobDataVersion } from "./job-data-version.mjs";
 import { LOCAL_JOB_KEPT_COMPLETED_S, LOCAL_JOB_KEPT_FAILED_S } from "./retention.mjs";
 import { localRunData } from "./local-job.mjs";
@@ -42,12 +42,61 @@ export function loadSchedules(config, { readFileSync = fsReadFileSync, existsSyn
 	// not in parseTriggers, which is pure and shared with the receiver, which never sees the worker's env. The
 	// job itself runs under the smaller of the two whatever this finds (effectiveJobOf), so this is the loud
 	// half, never the only one. Env only: an overlay cap can change between jobs and is applied per job.
-	const above = triggerCapAboveDeployment(triggers, config.maxCostUsd);
+	// An automation that is off too (issue #1359): what would be refused when it is switched on is refused while it is off.
+	const above = triggerCapAboveDeployment(entriesAsWritten(triggers), config.maxCostUsd);
 	if (above !== -1) {
-		throw configError(`trigger at index ${above}: run.maxCostUsd is above this deployment's PI_MAX_COST_USD. A trigger can only narrow the per-job cost cap, so lower it or remove it (${path})`);
+		throw configError(`${triggerAt(above)}: run.maxCostUsd is above this deployment's PI_MAX_COST_USD. A trigger can only narrow the per-job cost cap, so lower it or remove it (${path})`);
 	}
 
+	// One that is off is no schedule here (issue #1359), so the reconcile takes its scheduler away with the run it had next. Its
+	// folder is not looked for either: a folder that is gone is a reason to switch its schedule off, never to refuse the boot.
 	return triggers.filter((t) => t.on.type === "cron").map((t) => normalizeCronSchedule(t, path, existsSync, fleet, dataVersions, config.workerNameDeclared ? config.workerName : null));
+}
+
+/**
+ * The schedule `id` as `loadSchedules` would give it were it on, or null where no schedule that is OFF has that id (issue
+ * #1359). For a run a person dated before the schedule was switched off (issue #1126): it is in line, so at its date it
+ * still finds the trigger it was fired from. Throws what the loader throws; the caller then goes on with the run as queued.
+ */
+export function offScheduleOf(config, id, { readFileSync = fsReadFileSync, existsSync = fsExistsSync, fleet = false, dataVersions = {} } = {}) {
+	const path = config.triggersFile;
+	if (path === null || path === undefined) return null;
+	const entry = parseTriggers(readFileSync(path, "utf8"), path).find((t) => isOff(t) && t.written.on.type === "cron" && t.written.on.id === id);
+	return entry === undefined ? null : normalizeCronSchedule(entry.written, path, existsSync, fleet, dataVersions, config.workerNameDeclared ? config.workerName : null);
+}
+
+/** The ids of the schedules this host's file has switched off (issue #1359), by the file alone. Throws what the loader throws. */
+export function offScheduleIds(config, { readFileSync = fsReadFileSync, existsSync = fsExistsSync } = {}) {
+	const path = config.triggersFile;
+	if (path === null || path === undefined || !existsSync(path)) return [];
+	return parseTriggers(readFileSync(path, "utf8"), path).filter(isOff).map(asWritten).filter((t) => t.on.type === "cron").map((t) => t.on.id);
+}
+
+/**
+ * The projects whose roadmap schedule is switched off in this host's file (issue #1359): `{ here, all }`, `all` by the file
+ * alone and `here` those this host would serve, so one host of a fleet answers for each. A project another schedule still
+ * keeps is in neither. Throws what the loader throws.
+ */
+export function offRoadmapsOf(config, { readFileSync = fsReadFileSync, existsSync = fsExistsSync, fleet = false } = {}) {
+	const path = config.triggersFile;
+	if (path === null || path === undefined || !existsSync(path)) return { here: [], all: [] };
+	const triggers = parseTriggers(readFileSync(path, "utf8"), path);
+	const projectOf = (t) => (t.on.type === "cron" ? t.run.roadmap?.project : undefined);
+	const kept = new Set(triggers.map(projectOf).filter(Boolean));
+	const off = triggers.filter(isOff).map(asWritten).filter((t) => projectOf(t) !== undefined && !kept.has(projectOf(t)));
+	const mine = off.filter((t) => cronPlacement(t.run, { existsSync, fleet, workerName: config.workerNameDeclared ? config.workerName : null }) !== "elsewhere");
+	return { here: [...new Set(mine.map(projectOf))], all: [...new Set(off.map(projectOf))] };
+}
+
+/** `offRoadmapsOf` as the file says now; a file that does not load keeps the last good answer, as the schedules are kept. */
+export function makeRestingRoadmaps(config, io = {}) {
+	let last = { here: [], all: [] };
+	return () => {
+		try {
+			last = offRoadmapsOf(config, { fleet: config.workerNameDeclared === true, ...io });
+		} catch {}
+		return last;
+	};
 }
 
 /**
@@ -61,6 +110,9 @@ export function loadSchedules(config, { readFileSync = fsReadFileSync, existsSyn
  *
  * Pure and fs-free apart from the read: no `existsSync`, because existence is exactly the question that
  * makes two honest hosts differ.
+ *
+ * A schedule that is switched off is not in it (issue #1359), so a host whose file has it off disagrees with one whose file
+ * has it on, and neither installs nor removes a schedule until the two files say the same (`reconcileGated`).
  */
 export function authoredCron(config, { readFileSync = fsReadFileSync, existsSync = fsExistsSync } = {}) {
 	const path = config.triggersFile;
@@ -89,7 +141,8 @@ export function envelopeJobPaths(config, { readFileSync = fsReadFileSync, exists
 	const out = { cronFolders: [], runRoots: [...(config.dispatchRunRoots ?? [])], skillsDirs: [], globalPiDir: config.globalPiDir ?? null };
 	const path = config.triggersFile;
 	if (path === null || path === undefined || !existsSync(path)) return out;
-	for (const t of parseTriggers(readFileSync(path, "utf8"), path)) {
+	// Off ones too (issue #1359): their jobs still in line mount these folders, and switching one on needs no restart.
+	for (const t of entriesAsWritten(parseTriggers(readFileSync(path, "utf8"), path))) {
 		if (t?.run?.kind === "local" && typeof t.run.folder === "string") out.cronFolders.push(t.run.folder);
 		if (typeof t?.run?.skillsDir === "string") out.skillsDirs.push(t.run.skillsDir);
 	}
@@ -237,4 +290,15 @@ export function cronForgeRunData(run) {
 		...(run.steer === true && { steer: true }),
 		...(run.worker !== undefined && { worker: run.worker }),
 	};
+}
+
+/**
+ * The folders the triggers file's automations mount, for the check that no resident's folder is or holds one (residents.mjs
+ * `residentFolderRefusal`): every trigger's `run.folder` and `run.skillsDir`, as the file has them, on or off (issue #1359): the
+ * jobs of one that is off are still in line and still mount its folder.
+ */
+export function triggerMounts(triggers) {
+	const absolute = (f) => typeof f === "string" && f.startsWith("/");
+	const written = entriesAsWritten(triggers ?? []);
+	return { triggerFolders: written.map((t) => t?.run?.folder).filter(absolute), skillsDirs: written.map((t) => t?.run?.skillsDir).filter(absolute) };
 }

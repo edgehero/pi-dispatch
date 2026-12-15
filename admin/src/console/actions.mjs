@@ -4063,7 +4063,7 @@ function refuse(ctx, where, status, error, state = null, sentenceHtml = null, po
     extra = null;
   }
   // Loader and tool diagnostics name machine indexes; the browser names the row its table displays.
-  error = String(error).replace(/\b(trigger|pause window|scoped limit) at index (\d+)\b/g, (_m, what, n) => `${what} row ${Number(n) + 1}`);
+  error = String(error).replace(/\b(trigger|pause window|scoped limit) at index (\d+)\b/g, (_m, what, n) => `${what} row ${Number(n) + 1}`).replace(/\b(trigger row \d+) \(index \d+\)/g, "$1");
   return ctx.json(status, { error, html: String(refusalHtml({ where, sentence: error, status, state, sentenceHtml })), ...(extra ?? {}) });
 }
 

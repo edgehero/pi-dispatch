@@ -30,11 +30,10 @@ import { makeDriveStarter } from "./roadmap-drive-start.mjs";
 import { SCHEDULER_JOB_PREFIX, cronRunPrefixes } from "./bullmq-internals.mjs";
 import { makeWatchRuntime } from "./watch-runtime.mjs";
 import { makeWatchDrainer } from "./watch-drainer.mjs";
-import { makeWatchIssuePublisher } from "./watch-issue.mjs";
+import { makeWatchClosePolicy, makeWatchIssuePublisher } from "./watch-issue.mjs";
 import { makeWatchIssueAdapter } from "./watch-issue-adapter.mjs";
 import { checkFailoverCandidate, failoverEgressRequired, providerFailureOf } from "./model-failover.mjs";
-import { parseTriggers, parseTriggersDocument, TRIGGERS_FILE_VERSION } from "./triggers.mjs";
-import { watchDurationMs } from "./watch-contract.mjs";
+import { entriesAsWritten, parseTriggers, parseTriggersDocument, TRIGGERS_FILE_VERSION } from "./triggers.mjs";
 import { makeApprovalSessionCheck } from "./approval-session.mjs";
 import { APPROVAL_FINISHED_TTL_MS, makeApprovalStore } from "./approval-state.mjs";
 import { makeApprovalRuntime, approvalExpiryJobId, approvalPolicyOf } from "./approval-runtime.mjs";
@@ -59,7 +58,7 @@ import { configError, ensureJobsDir, ensureResidentsDir, ensureSandboxDir, ensur
 import { passwdNameFrom, probeTcpAddress, readSubuidRanges, resolveWorkerValkey } from "./podman-stack.mjs";
 import { valkeyClientContext } from "./valkey-endpoint.mjs";
 import { authRefusalFor, makeRedisClient, onValkeyError, parseConnection, valkeyAuthState, valkeyPasswordFor } from "./connection.mjs";
-import { reconcileGated, reloadSchedules } from "./cron.mjs";
+import { reconcileGated, reloadSchedules, removeSwitchedOff } from "./cron.mjs";
 import { makeGitHubAuth } from "./get-token.mjs";
 import { InfraRetry, NETNS_KEEPER_CRASH_LOOP, NETNS_KEEPER_NOT_HOLDING, checkDraftAnswerSource } from "./processor.mjs";
 import { consoleDraftOf } from "./console-answer.mjs";
@@ -176,7 +175,7 @@ import { artifactsComment } from "./artifacts-comment.mjs";
 import { endedReceipt, terminalReceipt } from "./terminal-receipt.mjs";
 import { makeSessionStore } from "./session-store.mjs";
 import { scrubCredentials } from "./redact.mjs";
-import { makeCheckCouncilOff, makeCheckOnceSpent, makeCheckPortfolioFlag, makeCheckRoadmapFlag, makeCheckPrivateEndpoints, makeCheckQuotaReserve, makeCheckRetainSandbox, makeCheckWaitSkew, makeDisarmOnce, makeFindThinkingLevel, makeFindSecretBundle, makeFindLocks, declaredLocks } from "./triggers-file.mjs";
+import { makeCheckCouncilOff, makeCheckOnceSpent, makeCheckPortfolioFlag, makeCheckRoadmapFlag, makeCheckPrivateEndpoints, makeCheckQuotaReserve, makeCheckRetainSandbox, makeCheckSwitchedOff, makeCheckWaitSkew, makeDisarmOnce, makeSwitchedOffSince, watchSwitches, makeFindThinkingLevel, makeFindSecretBundle, makeFindLocks, declaredLocks } from "./triggers-file.mjs";
 import { makeBundleResolver } from "./secret-bundles.mjs";
 import { WATCH_DEBOUNCE_MS, changedWhileArming, makeWatchCloser, readBeforeArming } from "./watch-closer.mjs";
 import { loadPauseWindows, PAUSE_WINDOWS_VERSION, pauseHoldOf, pauseUntilMs } from "./pause-windows.mjs";
@@ -269,7 +268,7 @@ import { makeStatusCommenter, makeStatusCommentRegistry, renderStatusText, STATU
 import { readOverlay, resolveSettings, SETTINGS_VERSION } from "./runtime-settings.mjs";
 import { JOB_DATA_VERSION } from "./job-data-version.mjs";
 import { usdFingerprint } from "./dollar-fingerprint.mjs";
-import { authoredCron, envelopeJobPaths, loadSchedules, servedSchedules } from "./schedules.mjs";
+import { authoredCron, envelopeJobPaths, loadSchedules, makeRestingRoadmaps, offScheduleIds, offScheduleOf, servedSchedules, triggerMounts } from "./schedules.mjs";
 import { makeStallGuard } from "./scheduler-stall-guard.mjs";
 import { makeWorkspaceCheckpointer } from "./workspace-checkpoint.mjs";
 import { makeRunBudgetLedger } from "./run-budget-ledger.mjs";
@@ -2026,6 +2025,10 @@ export async function startWorker(
 	// that: under that knob the DEFAULT single-host deployment would have a firing receiver and a worker
 	// that can neither disarm nor pre-spend-check.
 	const onceTriggersFile = env.PI_TRIGGERS_FILE ?? join(process.cwd(), "triggers.json");
+	// Issue #1359: when each automation was switched off, looked at now and after every edit, so a later edit of another line does
+	// not stand for the switch.
+	const switchedOff = makeSwitchedOffSince({ triggersPath: onceTriggersFile });
+	switchedOff.look();
 	// Issue #1193: the deployment's starters folder, beside the file; a desk mounts its starter's desk/ folder from it.
 	const startersDir = startersDirOf(onceTriggersFile);
 	// Issue #1008: the quota reserve's trigger flag is read from that same file, by the owner host that holds the job.
@@ -2627,12 +2630,7 @@ export async function startWorker(
 		return { apiUrl: target.kind === "github" ? "https://api.github.com" : config[target.kind]?.apiUrl, token };
 	} });
 	const watchPublisher = makeWatchIssuePublisher({ redis, adapter: watchIssueAdapter, now,
-		canClose: async mapping => {
-			const doc = parseTriggersDocument(readFileSync(onceTriggersFile, "utf8"), onceTriggersFile);
-			const rule = doc.triggers.find(t => t.on.type === "watch" && t.on.id === mapping.ruleId && t.on.source === mapping.source);
-			const target = rule?.run.issue;
-			return Boolean(doc.watchSources?.[mapping.source] && target?.closeAfter && target.kind === mapping.target.kind && target.repo === mapping.target.repo && watchDurationMs(target.closeAfter) === mapping.closeAfterMs);
-		},
+		...makeWatchClosePolicy({ triggersPath: onceTriggersFile }),
 		reportClose: async (outcome, mapping) => { if (mapping?.ruleId) await watchStore.recordIssueOutcome(mapping.ruleId, outcome); },
 	});
 	// Issue #1097: the dispatchers in shadow mode. The watch runtime hands each event a rule admits to the dispatchers that
@@ -2799,7 +2797,8 @@ export async function startWorker(
 	// It is handed the look's reads, the author check and the queue, and nothing that merges.
 	followUps = makeFollowUpsFn({
 		store: workStore, now, log,
-		entries: () => parseTriggersDocument(readFileSync(onceTriggersFile, "utf8"), onceTriggersFile).triggers,
+		// As the file has them, on or off (issue #1359): a follow-up goes on with a run its automation started before.
+		entries: () => entriesAsWritten(parseTriggersDocument(readFileSync(onceTriggersFile, "utf8"), onceTriggersFile).triggers),
 		optedOut: (kind, repo) => followUpsOptedOut({ kind, repo }, projects.current),
 		forges: workForges,
 		// The merge gate's own check. On Forgejo only an admin of the repository reads another's permission: the merge identity
@@ -2846,7 +2845,7 @@ export async function startWorker(
 		if (workflowTicks % 5 === 0) void workflowRuntime.reconcile({ jobState: workflowJobState, graceMs: 120_000 }).catch(() => {});
 	}, 60_000);
 	workflowTicker.unref?.();
-	const watchRuntime = makeWatchRuntime({ store: watchStore, triggersPath: onceTriggersFile, now, log, getSettings, pauseUntil: (job, at) => pauseUntilMs(pauseWindows.current, job, at), enqueue: (fields, opts) => enqueueWatchJob(cronQueue, fields, { now, ...opts }), publishIssue: watchPublisher, dispatchers: { admitEvents: async (args) => { await dispatcherRuntime.admitEvents(args); await workflowRuntime.admitEvents(args); } } });
+	const watchRuntime = makeWatchRuntime({ store: watchStore, triggersPath: onceTriggersFile, switchedOff, now, log, getSettings, pauseUntil: (job, at) => pauseUntilMs(pauseWindows.current, job, at), enqueue: (fields, opts) => enqueueWatchJob(cronQueue, fields, { now, ...opts }), publishIssue: watchPublisher, dispatchers: { admitEvents: async (args) => { await dispatcherRuntime.admitEvents(args); await workflowRuntime.admitEvents(args); } } });
 	// Issue #1013: `providerKeyNames` is pi's variable list for a provider, the one the credential gate reads, so each builder
 	// hands a job the declared keys of its own providers and no other.
 	// Issue #1108: a paid model pool check, resolved at pickup against the triggers file (model-pool-check-runtime.mjs).
@@ -3057,7 +3056,7 @@ export async function startWorker(
 		const [live, delayed] = await Promise.all([cronQueue.getJobs(["active", "waiting", "prioritized", "paused"], 0, 999), cronQueue.getJobs(["delayed"], 0, 999)]);
 		return (live ?? []).some(ofTrigger) || (delayed ?? []).some((job) => ofTrigger(job) && !job.id.startsWith(`${SCHEDULER_JOB_PREFIX}:`));
 	};
-	roadmapCadence = makeRoadmapCadence({ redis, projects: () => projects.current, served: () => servedSchedules(schedules.current).served, store: roadmapStore, readItems: readRoadmapItemsNow, enqueue: (schedule, jobId) => enqueueTriggerRunReporting(cronQueue, schedule, { now: new Date(now()), jobId }), pending: roadmapRunPending, takeAsks: (project) => roadmapAskTaker.take(project), now, log });
+	roadmapCadence = makeRoadmapCadence({ redis, projects: () => projects.current, served: () => servedSchedules(schedules.current).served, resting: makeRestingRoadmaps(config), store: roadmapStore, readItems: readRoadmapItemsNow, enqueue: (schedule, jobId) => enqueueTriggerRunReporting(cronQueue, schedule, { now: new Date(now()), jobId }), pending: roadmapRunPending, takeAsks: (project) => roadmapAskTaker.take(project), now, log });
 	const roadmapTicker = setInterval(() => void roadmapCadence.tick().catch(() => {}), ROADMAP_TICK_MS);
 	roadmapTicker.unref?.();
 
@@ -3801,7 +3800,7 @@ export async function startWorker(
 		// The triggers file as it is now. One that does not load names no folder, and the page says which folder no host told it of.
 		hostPlaces: () => {
 			let skillsDirs = [];
-			try { skillsDirs = parseTriggersDocument(readFileSync(onceTriggersFile, "utf8"), onceTriggersFile).triggers.map((trigger) => trigger?.run?.skillsDir).filter((dir) => typeof dir === "string" && isAbsolute(dir)); } catch {}
+			try { skillsDirs = entriesAsWritten(parseTriggersDocument(readFileSync(onceTriggersFile, "utf8"), onceTriggersFile).triggers).map((trigger) => trigger?.run?.skillsDir).filter((dir) => typeof dir === "string" && isAbsolute(dir)); } catch {}
 			return readHostSkills({ globalPiDir: config.globalPiDir, skillsDirs });
 		},
 	}).start());
@@ -4118,7 +4117,7 @@ export async function startWorker(
 		now,
 		log,
 	});
-	const localEventRuntime = makeLocalEventRuntime({ store: localEventStore, triggersPath: onceTriggersFile, worker: config.workerName, now });
+	const localEventRuntime = makeLocalEventRuntime({ store: localEventStore, triggersPath: onceTriggersFile, switchedOff, worker: config.workerName, now });
 
 	// Issue #1136 (`DES-RESIDENT-SUPERVISOR`): the resident supervisor, for the entries of the `residents` block that name
 	// this worker. Built here, after the job reaper and the grant sweep, so its first tick's sweep of the resident
@@ -4301,9 +4300,6 @@ export async function startWorker(
 		} catch {
 			return { reason: "folder-unreadable", field: "folder" };
 		}
-		const absolute = (f) => typeof f === "string" && f.startsWith("/");
-		const triggerFolders = (doc.triggers ?? []).map((t) => t?.run?.folder).filter(absolute);
-		const skillsDirs = (doc.triggers ?? []).map((t) => t?.run?.skillsDir).filter(absolute);
 		// The stores a local job's folder is refused too (`jobPlacementStores`, the job path's own list), beside the
 		// deployment's folders: a resident's `/state` is read-write, so none of them may be or hold it.
 		return residentFolderRefusal(entry.name, doc.residents ?? {}, {
@@ -4319,8 +4315,7 @@ export async function startWorker(
 			envelope: jobPlacementStores.envelopeFile ? dirname(jobPlacementStores.envelopeFile) : null,
 			artifacts: config.artifactsDir ?? null,
 			settings: config.settingsFile ? dirname(config.settingsFile) : null,
-			triggerFolders,
-			skillsDirs,
+			...triggerMounts(doc.triggers),
 		});
 	};
 	// The fleet kill switch (the `recovery-queue.mjs` precedent): `pi-jobs`, or this worker's own host queue, paused. Read
@@ -4716,6 +4711,8 @@ export async function startWorker(
 			// spending delivery is excused). In the compose topology this check is the once-enforcement
 			// layer, because the receiver's single-file :ro mount pins a dead inode until restart.
 			checkOnceSpent: makeCheckOnceSpent({ triggersPath: onceTriggersFile }),
+			// Issue #1359: a start an earlier release's receiver made after the switch.
+			checkSwitchedOff: makeCheckSwitchedOff({ since: switchedOff }),
 			// Issue #310. The free provider-credential gate, bound from EXACTLY the values the container builder
 			// is handed, and asserted to be the same by a wiring test. A gate that resolves against different
 			// inputs than the writer is the divergence class this whole cluster of issues is about: it would pass
@@ -4832,7 +4829,8 @@ export async function startWorker(
 			},
 			liveWindowOwner: (job, dedupId) => liveUndatedJob({ queue: queueNamed(job?.queueName), job, dedupId }),
 			freshSchedule: (triggerId) => {
-				const entry = (schedules.current ?? []).find((s) => s.schedulerId === triggerId);
+				// One switched off since is in no running schedule (issue #1359), and its run in line still has its trigger.
+				const entry = (schedules.current ?? []).find((s) => s.schedulerId === triggerId) ?? offScheduleOf(config, triggerId, { fleet: config.workerNameDeclared });
 				return entry && !entry.unserved ? entry.data : null;
 			},
 			checkWait: makeWaitChecker({ profiles: config.waitProfiles, timeoutMs: config.waitCheckTimeoutMs, log }),
@@ -5567,6 +5565,16 @@ export async function startWorker(
 			}
 		} else {
 			log("schedules_installed", { installed: 0, removed: 0, ...(unserved.length > 0 && { unserved: unserved.length }) });
+			// Issue #1359: with none to install nothing is reconciled, and a schedule switched off while this worker was stopped
+			// would go on firing.
+			if (offScheduleIds(config).length > 0) {
+				const rq = makeQueue(valkeyConn({ failFast: true }), { ...(hostQueue ? { name: hostQueue } : {}) });
+				try {
+					await removeSwitchedOff(config, rq, { registry, tz: hostTz, log });
+				} finally {
+					await closeQueueSettled(rq);
+				}
+			}
 		}
 
 		// DES-CRON-VIA-BULLMQ-SCHEDULER live edit (OQ-008): watch the triggers file and re-reconcile schedulers
@@ -5574,7 +5582,14 @@ export async function startWorker(
 		// Only when a triggers file is configured; best-effort; a bad edit keeps the running schedulers. The
 		// closer each of the three returns joins `extraClosers`, so the watch stops with the worker (issue #295).
 		if (config.triggersFile) {
-			extraClosers.push(watchTriggersFile(config, cronQueue, log, schedules, registry, hostTz, config.workerNameDeclared, atBoot.triggers, checkJobPathPlaces, triggersState, watchFs));
+			// Issue #1359: what is off is looked at as the file changes, and its moment kept before another edit moves the file's time.
+			const afterTriggersReload = (say) => {
+				switchedOff.look();
+				checkJobPathPlaces(say);
+			};
+			extraClosers.push(watchTriggersFile(config, cronQueue, log, schedules, registry, hostTz, config.workerNameDeclared, atBoot.triggers, afterTriggersReload, triggersState, watchFs));
+		} else {
+			extraClosers.push(watchSwitches({ triggersPath: onceTriggersFile, look: switchedOff.look, log, watchFn: watchFs }));
 		}
 
 		// REQ-SCOPED-PAUSE-WINDOWS live edit: watch the pause-windows file and hot-swap the in-memory windows, so
@@ -5622,7 +5637,7 @@ export async function startWorker(
 
 		// Arm expiry only for declarations this host serves, including after a live edit first publishes a request.
 		let declaresApprovals = false;
-		try { declaresApprovals = parseTriggers(readFileSync(onceTriggersFile, "utf8"), onceTriggersFile).some((entry) => entry.run?.gates); } catch {}
+		try { declaresApprovals = entriesAsWritten(parseTriggers(readFileSync(onceTriggersFile, "utf8"), onceTriggersFile)).some((entry) => entry.run?.gates); } catch {}
 		const retainedApprovals = await settleWithin(approvalStore.hasPending(durableHost), 2500, { error: "store-unavailable" });
 		if (!retainedApprovals.ok) log("approval_expiry_scan_unavailable", { reason: "store-unavailable" });
 		// A revoked declaration still has unanswered requests to retire. On an unreadable index, arm the retrying

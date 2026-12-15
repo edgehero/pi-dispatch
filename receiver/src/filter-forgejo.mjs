@@ -38,6 +38,7 @@ import { commentDeferredStart, labelDeferredStart } from "@edgehero/pi-dispatch/
 import { findCloseRule } from "./close.mjs";
 import { isRecognizedAction, mapAction } from "./forgejo-subset.mjs";
 import { hasParkedLabel } from "@edgehero/pi-dispatch/parked";
+import { routeCommentOrAnswer } from "./off-comment.mjs";
 
 const LABEL_ACTIONS = new Set(["opened", "labeled", "reopened"]);
 export const PR_ACTIONS = new Set(["labeled", "opened", "synchronize", "reopened"]);
@@ -91,7 +92,7 @@ export function filterForgejo(eventName, subset, triggers, knownFlows, selfId, a
 		// GitHub, and a comment carries no label semantics to translate -- mapping it would only create a
 		// place for it to fall through.
 		if (raw !== "created") return unactionable();
-		resolved = routeComment(subset, group, knownFlows);
+		resolved = routeCommentOrAnswer(group, (rules) => routeComment(subset, rules, knownFlows));
 	} else {
 		const action = mapAction(eventName, raw);
 		if (action === null) return withWakes(unactionable());

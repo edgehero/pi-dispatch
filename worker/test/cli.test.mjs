@@ -525,6 +525,13 @@ test("run --trigger refuses an unknown id, a webhook trigger's id and a file the
 	const webhook = await refusedTrigger(["run", "--trigger", "triage"], env2);
 	assert.equal(webhook.code, 1);
 	assert.equal(webhook.err, `error: trigger "triage" is a label trigger: only a cron trigger can be fired by hand. Nothing was queued.\n`);
+	// Issue #1359: one that is switched off starts nothing by hand either, and says so.
+	writeFileSync(path, JSON.stringify({ version: 21, triggers: [{ ...PM(dir), off: true }] }));
+	const off = await refusedTrigger(["run", "--trigger", "pm-weekly"], env2);
+	assert.equal(off.code, 1);
+	assert.equal(off.err, `error: cron trigger "pm-weekly" is switched off ("off": true in ${path}), so nothing starts it. Switch it on in the console, or take "off" out of its entry, and run this again. Nothing was queued.\n`);
+	writeFileSync(path, JSON.stringify({ version: 21, triggers: [{ name: "Weekly plan", ...PM(dir), off: true }] }));
+	assert.match((await refusedTrigger(["run", "--trigger", "pm-weekly"], env2)).err, /^error: "Weekly plan" \(cron trigger "pm-weekly"\) is switched off/);
 	writeFileSync(path, JSON.stringify({ triggers: [PM(dir, { portfolio: "yes" })] }));
 	const bad = await refusedTrigger(["run", "--trigger", "pm-weekly"], env2);
 	assert.equal(bad.code, 1);
@@ -723,7 +730,7 @@ test("run --trigger refuses what the worker's loader refuses: PI_MAX_COST_USD fr
 	try {
 		const r = await refusedTrigger(["run", "--trigger", "pm-weekly"], {});
 		assert.equal(r.code, 1);
-		assert.match(r.err, /^error: trigger at index 0: run\.maxCostUsd is above this deployment's PI_MAX_COST_USD\. .*Nothing was queued\.\n$/);
+		assert.match(r.err, /^error: trigger row 1 \(index 0\): run\.maxCostUsd is above this deployment's PI_MAX_COST_USD\. .*Nothing was queued\.\n$/);
 	} finally {
 		process.chdir(prev);
 	}

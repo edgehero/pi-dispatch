@@ -189,3 +189,19 @@ test("a newer triggers file or settings overlay never takes the finding: the run
 	await plain.runtime.resolve(plain.ref, "run1");
 	assert.equal(plainReads, 0);
 });
+
+test("a finding its rule's switch-off came after goes on, and one an earlier release took in after it is refused before its evidence is used (#1359)", async () => {
+	const at = 1793232000000;
+	const f = fixture();
+	const seen = async (createdAt, off = true) => {
+		writeFileSync(f.triggersPath, JSON.stringify({ ...(off && { version: TRIGGERS_FILE_VERSION }), watchSources: { prod: { verify: "hmac-sha256", secretEnv: "WATCH_PROD_SECRET" } }, triggers: [{ ...f.trigger, ...(off && { off: true }) }] }));
+		const admitted = [];
+		const runtime = makeWatchRuntime({ store: { ...f.store, takeFinding: async () => ({ status: "ready", finding: { ...f.finding, createdAt } }) }, triggersPath: f.triggersPath, now: () => at, getSettings: () => ({ provider: "anthropic", model: "m" }), switchedOff: { after: (rule, when) => rule.on.id === "shop" && off && when > at }, dispatchers: { admitEvents: async () => admitted.push(1) } });
+		const resolved = await runtime.resolve(f.ref, "run1");
+		return [resolved.result?.reason ?? resolved.data.task, admitted.length];
+	};
+	assert.deepEqual(await seen(at - 1), ["Investigate", 1], "admitted before the switch");
+	assert.deepEqual(await seen(at + 60_000), ["automation-off", 0]);
+	assert.deepEqual([f.changes.at(-1).status, f.changes.at(-1).reason], ["refused", "automation-off"]);
+	assert.deepEqual(await seen(at + 60_000, false), ["Investigate", 1]);
+});

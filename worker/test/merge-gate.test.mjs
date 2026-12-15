@@ -20,7 +20,7 @@ import { defaultHostGit } from "../src/host-clone.mjs";
 const GRANT = { paths: ["docs/**"], maxFiles: 10, maxLines: 300 };
 const CRON = { on: { type: "cron", id: "docs", pattern: "0 3 * * *" }, run: { kind: "github", repository: "acme/web", flow: "tidy-docs", task: "Fix broken links in docs/.", mergeGrant: GRANT } };
 const LABEL = { on: { type: "label", any: ["pi:docs"] }, run: { kind: "github", flow: "tidy-docs", mergeGrant: { ...GRANT, from: ["label"] } } };
-const fileOf = (entries) => JSON.stringify({ version: 17, triggers: entries });
+const fileOf = (entries) => JSON.stringify({ version: 21, triggers: entries });
 const isConfigError = (e) => e?.piDispatchConfig === true;
 
 // -- the grant ---------------------------------------------------------------------------------------------------------
@@ -283,6 +283,8 @@ test("every decision the gate records is handed on after its own store has it, a
 test("a granted cron run is queued for its gate; an ungranted, local or failed run is not", async () => {
 	const h = harness();
 	assert.deepEqual(await h.gate.afterRun({ job: cronJob, record: record() }), { queued: true, pin: "push" });
+	// Issue #1359: a run that ends after its automation was switched off is judged under its grant all the same.
+	assert.deepEqual(await harness({ entries: [{ ...CRON, off: true }] }).gate.afterRun({ job: cronJob, record: record() }), { queued: true, pin: "push" });
 	assert.equal(h.queued[0].step, "check-0");
 	assert.deepEqual([h.queued[0].subject.head, h.queued[0].subject.pin], [SHA, "push"], "pinned at what the run pushed, read after its container exited");
 	assert.equal(h.queued[0].subject.clean, true);

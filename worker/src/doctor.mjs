@@ -139,7 +139,8 @@ import { mergeSecretProfiles, parseSecretProfiles, servableSecretProfiles } from
 // can share them: doctor NAMES a variable and env-allowlist WRITES one, and they must never differ.
 import { apiKeyVariable, isOAuthTokenValue, nonApiKeyKind } from "./provider-key.mjs";
 import { WORKER_NAME_RE } from "./worker-name.mjs";
-import { parseTriggersDocument, sourceForgeOf, triggersFileVersionFor } from "./triggers.mjs";
+import { automationLabel } from "./automation-name.mjs";
+import { asWritten, entriesAsWritten, isOff, parseTriggersDocument, sourceForgeOf, triggersFileVersionFor } from "./triggers.mjs";
 import { residentDoctorChecks } from "./resident-doctor.mjs";
 import { makeResidentEgress } from "./resident-egress.mjs";
 import { readResidents } from "./resident-state.mjs";
@@ -2204,7 +2205,7 @@ export async function collectChecks(shellVars, seams) {
 	// runTable, blockTable }, jobData: { table } }`, each part the store module's own when absent. This seam is how a test
 	// drives a need above 1 through the real collection, for a store whose table has no row of its own and at a version no row holds yet.
 	const versionTables = seams.versionTables ?? {};
-	const { watchSources: triggerWatchSources, watchRules: triggerWatchRules, dispatchers: triggerDispatchers, modelRoles: triggerModelRoles, secretBundles: triggerBundles, requiring, waiting, labelled, listing, waitProfiles, waitAfters, optingOut, resuming, recovering, replicating, instructing, commands, localEvents, secreting, keyHolders, onceArmed, onceSpent, quotaReserves, secretProfiles, localSecretFolders, secretNames, envSecretNames, fileSecretRuns, folders, images, imageRoutes, namedBackends, skillsDirs, forges, repositories, flows, excludedNames, costCaps, limitedRuns, modelRuns, privateRuns, lockedTriggers, mergeGrants, residents: triggerResidents, triggersVersionNeed, jobDataVersionNeed, parseError, parseNewer: triggersFileIsNewer, path: triggersFilePath } = readTriggerFacts(env, fileExists, cwd, declaredWorkerName, versionTables);
+	const { watchSources: triggerWatchSources, watchRules: triggerWatchRules, dispatchers: triggerDispatchers, modelRoles: triggerModelRoles, secretBundles: triggerBundles, requiring, waiting, labelled, listing, waitProfiles, waitAfters, optingOut, resuming, recovering, replicating, instructing, commands, localEvents, secreting, keyHolders, onceArmed, onceSpent, switchedOff, offEvents, quotaReserves, secretProfiles, localSecretFolders, secretNames, envSecretNames, fileSecretRuns, folders, images, imageRoutes, namedBackends, skillsDirs, forges, repositories, flows, excludedNames, costCaps, limitedRuns, modelRuns, privateRuns, lockedTriggers, mergeGrants, residents: triggerResidents, triggersVersionNeed, jobDataVersionNeed, parseError, parseNewer: triggersFileIsNewer, path: triggersFilePath } = readTriggerFacts(env, fileExists, cwd, declaredWorkerName, versionTables);
 	const modelRoleProjects = readProjectFacts(bootEnv, fileExists).projects;
 	const scopedLimitFacts = readScopedLimitFacts(bootEnv, fileExists);
 	const pauseWindowFacts = readPauseWindowFacts(bootEnv, fileExists, versionTables.pauseWindows);
@@ -2384,16 +2385,18 @@ export async function collectChecks(shellVars, seams) {
 			// Keyed by every field `flowTierOf` reads, so a group shares one answer and one basis.
 			const key = JSON.stringify(FLOW_INPUT_FIELDS.map((field) => f[field]));
 			if (!groups.has(key)) groups.set(key, { ...f, labels: [], triggers: [] });
-			groups.get(key).labels.push(f.label);
+			if (!f.off) groups.get(key).labels.push(f.label);
 			groups.get(key).triggers.push(f.index);
 		}
 		for (const g of groups.values()) {
 			const at = g.labels.join(", ");
+			// A flow only automations that are off would run has no line (issue #1359): nothing starts it, so nothing is wrong yet.
 			// The charset pre-check doubles as the interpolation guard for the git probe below, and it is
 			// a finding of its own: a name the skill charset refuses can never materialise in ANY tier
 			// (materialize and copy-tree enforce the same RE on the way in).
+			const said = g.labels.length > 0 ? checks : [];
 			if (!SKILL_NAME_RE.test(g.flow)) {
-				checks.push({
+				said.push({
 					ok: false,
 					warn: true,
 					label: `Trigger flow ${JSON.stringify(g.flow)} fails the skill name charset (${at})`,
@@ -2412,9 +2415,9 @@ export async function collectChecks(shellVars, seams) {
 			const tier = found.tier === "none" && blind ? "unknown" : found.tier;
 			for (const trigger of g.triggers) seams.flowRows.push({ trigger, flow: g.flow, tier, package: found.package, repo: found.repo, basis: g.basis });
 			if (resolved) {
-				checks.push({ ok: true, label: `Trigger flow "${g.flow}" resolves (${at}: ${resolved})` });
+				said.push({ ok: true, label: `Trigger flow "${g.flow}" resolves (${at}: ${resolved})` });
 			} else {
-				checks.push({
+				said.push({
 					ok: false,
 					warn: true,
 					label: `Trigger flow "${g.flow}" resolves in NO tier visible here (${at})`,
@@ -4900,6 +4903,22 @@ export async function collectChecks(shellVars, seams) {
 			label: `${onceSpent} one-shot trigger(s) already spent (on.disarmed) -- spent entries match nothing and count toward no credential or flow check; delete on.disarmed to re-arm, or delete the entry once its history no longer matters`,
 			fix: "",
 		});
+	}
+
+	// Issue #1359: said whatever else is here, since "why did nothing start" has this answer too, and so that a check this
+	// file would have had for one of them is not read as passed.
+	if (switchedOff.length > 0) {
+		checks.push({
+			ok: true,
+			warn: false,
+			label: `${switchedOff.length} automation(s) switched off ("off": true): ${switchedOff.join(", ")} -- nothing starts them, and no line here checks what they need; jobs they queued before go on. Switch one on in the console, or take "off" out of its entry`,
+			fix: "",
+		});
+		// What takes events in must read the switch too: one of an earlier release refuses the file and goes on by the rules it had.
+		// Named for what it could still start: a schedule is the worker's, and a receiver that serves another forge starts none of it.
+		const { blindToSwitch, takesIn } = await import("./receiver-status.mjs");
+		const blind = [["receiver", fleet.receivers], ["poller", fleet.pollers]].flatMap(([what, read]) => blindToSwitch(read?.hosts, (host) => offEvents.some((event) => takesIn(what, host, event))).map((name) => `the ${what} on ${printable(name)}`));
+		if (blind.length > 0) checks.push({ ok: false, warn: true, label: `${blind.join(", ")} ${blind.length === 1 ? "does" : "do"} not read that an automation is switched off, and ${blind.length === 1 ? "goes" : "go"} on starting ${switchedOff.length === 1 ? "it" : "them"}`, fix: "upgrade and restart it to this worker's release: it refuses this triggers file, keeps the rules it had, and does not start again on the file. A worker of this release refuses the jobs it queues after the switch (automation-off)" });
 	}
 
 	section("files");
@@ -7970,16 +7989,8 @@ async function boundedLookup(host) {
 	}
 }
 
-/**
- * How a line names its trigger: cron entries by their id, id-less webhook entries by raw file position (the admin's
- * trigger:<index> identity). One function, because the flow lines and the venue lines must name a trigger alike.
- */
-function triggerLabel(t, index) {
-	return t.on.type === "cron" ? `cron "${t.on.id}"` : `${t.on.type} trigger #${index}`;
-}
-
 function readTriggerFacts(env, fileExists, cwd, declaredWorkerName, versionTables = {}) {
-	const none = { privateRuns: [], lockedTriggers: [], mergeGrants: [], watchSources: {}, watchRules: 0, dispatchers: {}, modelRoles: {}, secretBundles: {}, requiring: 0, waiting: 0, labelled: 0, listing: 0, waitProfiles: [], waitAfters: [], optingOut: 0, resuming: 0, recovering: 0, replicating: 0, instructing: 0, commands: 0, localEvents: [], secreting: 0, keyHolders: [], onceArmed: 0, onceSpent: 0, quotaReserves: 0, secretProfiles: [], localSecretFolders: [], secretNames: [], envSecretNames: [], fileSecretRuns: [], folders: [], images: [], imageRoutes: [], namedBackends: [], skillsDirs: [], forges: [], repositories: [], flows: [], excludedNames: [], costCaps: [], limitedRuns: [], modelRuns: [], residents: {}, triggersVersionNeed: 1, jobDataVersionNeed: 1, parseError: null, parseNewer: false, path: null };
+	const none = { privateRuns: [], lockedTriggers: [], mergeGrants: [], watchSources: {}, watchRules: 0, dispatchers: {}, modelRoles: {}, secretBundles: {}, requiring: 0, waiting: 0, labelled: 0, listing: 0, waitProfiles: [], waitAfters: [], optingOut: 0, resuming: 0, recovering: 0, replicating: 0, instructing: 0, commands: 0, localEvents: [], secreting: 0, keyHolders: [], onceArmed: 0, onceSpent: 0, switchedOff: [], offEvents: [], quotaReserves: 0, secretProfiles: [], localSecretFolders: [], secretNames: [], envSecretNames: [], fileSecretRuns: [], folders: [], images: [], imageRoutes: [], namedBackends: [], skillsDirs: [], forges: [], repositories: [], flows: [], excludedNames: [], costCaps: [], limitedRuns: [], modelRuns: [], residents: {}, triggersVersionNeed: 1, jobDataVersionNeed: 1, parseError: null, parseNewer: false, path: null };
 	try {
 		// Unset falls back to ./triggers.json in cwd, MIRRORING the receiver's own default
 		// (receiver/src/config.mjs) -- the two must read the same file, or doctor preflights a deployment
@@ -8039,8 +8050,12 @@ function readTriggerFacts(env, fileExists, cwd, declaredWorkerName, versionTable
 			dispatchers: dispatchers ?? {},
 			secretBundles,
 			modelRoles,
-			onceArmed: rawEntries.filter((t) => t?.on?.once === true && t.on.disarmed === undefined).length,
+			// One that is off (issue #1359) is armed and waits for no close: it is counted on the line for what is off.
+			onceArmed: rawEntries.filter((t) => t?.on?.once === true && t.on.disarmed === undefined && t.off !== true).length,
 			onceSpent: rawEntries.filter((t) => t?.on?.disarmed !== undefined).length,
+			// Issue #1359: the automations a person switched off, by name, which every parsed count here leaves out.
+			switchedOff: triggers.flatMap((t, index) => (isOff(t) ? [automationLabel(rawEntries[index], index)] : [])),
+			offEvents: triggers.filter(isOff).map(asWritten).map((t) => ({ type: t.on.type, forge: sourceForgeOf(t) })),
 			// Issue #1008: the entries the owner host's worker would let start above the quota reserve, counted RAW, as that
 			// worker reads them (triggers-file.mjs `makeCheckQuotaReserve`), so a spent one-shot's own retry counts too.
 			quotaReserves: rawEntries.filter((t) => t?.run?.quotaReserve === true).length,
@@ -8081,7 +8096,7 @@ function readTriggerFacts(env, fileExists, cwd, declaredWorkerName, versionTable
 			// Issue #1114: the same without run.secretFiles' names, whose variable holds a path and never the secret: the names
 			// a job's env takes a credential under, for the argv line (`argvCredentialChecks`).
 			envSecretNames: [...new Set([...triggers.flatMap((t) => Object.keys(t.run.secrets ?? {})), ...keyHolders.flatMap((h) => h.secretNames)])].sort(),
-			fileSecretRuns: triggers.map((t, index) => ({ label: triggerLabel(t, index), provider: t.run.provider, secretsProfile: t.run.secretsProfile, secretFiles: t.run.secretFiles })).filter((run) => run.secretFiles !== undefined),
+			fileSecretRuns: triggers.map((t, index) => ({ label: automationLabel(t, index), provider: t.run.provider, secretsProfile: t.run.secretsProfile, secretFiles: t.run.secretFiles })).filter((run) => run.secretFiles !== undefined),
 			// Issue #242: every local run.folder, CANONICALIZED the way the scoped-limits matcher
 			// canonicalizes a job's folder (one derivation -- canonicalScope, never re-spelled here), so
 			// the unreferenced-scope advisory compares like with like across spelling variants.
@@ -8114,7 +8129,7 @@ function readTriggerFacts(env, fileExists, cwd, declaredWorkerName, versionTable
 			// Issue #433 review round 1: every trigger that NAMES a venue, with the label the lines below name it by, so
 			// doctor can say which of them this deployment does not bless (the worker refuses each of their jobs).
 			namedBackends: triggers
-				.map((t, index) => ({ label: triggerLabel(t, index), backend: t.run.backend, served: servedHere(t) }))
+				.map((t, index) => ({ label: automationLabel(t, index), backend: t.run.backend, served: servedHere(t) }))
 				.filter((r) => typeof r.backend === "string"),
 			// REQ-PER-TRIGGER-SKILLS. The distinct host directories the file names, deduped like `images`,
 			// because the checks below cost a filesystem walk each and two triggers sharing a directory are one
@@ -8133,31 +8148,33 @@ function readTriggerFacts(env, fileExists, cwd, declaredWorkerName, versionTable
 			// because a flow-resolution answer depends on the trigger's own folder/skillsDir/packages --
 			// two triggers naming the same flow with different skillsDirs are two different questions.
 			// The label is how a line names its trigger: cron entries by their id, id-less webhook
-			// entries by raw file position (the admin's trigger:<index> identity).
+			// entries by their row, counted from 1 (`automationLabel`), and one with a name by its name (issue #1359).
 			// Issue #869: what `flowTierOf` is asked and the basis each published row carries come from the one module the console
 			// computes its basis with (`flowInputOf`, `flowBasisOf`), from the trigger as the loader parsed it, so the two cannot
 			// read a field two ways. A command trigger and a disarmed one-shot name no flow and drop out here.
-			flows: triggers
-				.map((t, index) => ({ index, label: triggerLabel(t, index), kind: t.run.kind, ...flowInputOf(t), basis: flowBasisOf(t) }))
+			// One that is switched off is asked too, as the file has it (issue #1359): its page says what its jobs would load before a
+			// person switches it on. Its answer is published and never a line here (`off`).
+			flows: entriesAsWritten(triggers)
+				.map((t, index) => ({ index, label: automationLabel(t, index), off: isOff(triggers[index]), kind: t.run.kind, ...flowInputOf(t), basis: flowBasisOf(t) }))
 				.filter((f) => f.flow !== null),
 			// Issue #800: each trigger's run.excludeExtensions, for the line that says a name is on neither side of this host.
-			excludedNames: triggers.flatMap((t, index) => (Array.isArray(t.run.excludeExtensions) ? [{ label: triggerLabel(t, index), names: t.run.excludeExtensions, packages: t.run.packages !== false }] : [])),
+			excludedNames: triggers.flatMap((t, index) => (Array.isArray(t.run.excludeExtensions) ? [{ label: automationLabel(t, index), names: t.run.excludeExtensions, packages: t.run.packages !== false }] : [])),
 			// Issue #501: every trigger that sets run.maxCostUsd, with the label the cap check names it by. The value
 			// already parsed (the loader validated it), so the check below only compares.
 			// Issue #1456: each trigger's limits where this host runs it, for the lines on what runs with one lifted.
-			limitedRuns: limitedRunsOf(triggers, { servedHere, labelOf: triggerLabel }),
-			costCaps: triggers.map((t, index) => ({ label: triggerLabel(t, index), maxCostUsd: t.run.maxCostUsd })).filter((r) => r.maxCostUsd !== undefined && r.maxCostUsd !== null),
+			limitedRuns: limitedRunsOf(triggers, { servedHere, labelOf: automationLabel }),
+			costCaps: triggers.map((t, index) => ({ label: automationLabel(t, index), maxCostUsd: t.run.maxCostUsd })).filter((r) => r.maxCostUsd !== undefined && r.maxCostUsd !== null),
 			// Issues #501 and #502 (PR 9 of that round): every trigger's model choice, list, cap and bound secret NAMES, for the
 			// unknown-model, cap-fit and listed-provider credential lines. Every kind, cron included, whatever host serves it:
 			// a model the worker does not know is refused wherever the job runs.
 			// Issue #918: the triggers that name private endpoints (private-endpoints-doctor.mjs).
 			// Issue #834: the merge grants, for the merge identity lines (merge-doctor.mjs).
-			mergeGrants: mergeGrantsOf(triggers, triggerLabel),
+			mergeGrants: mergeGrantsOf(triggers, automationLabel),
 			// Issue #1394: every lock each trigger names, with the label a line names the trigger by.
-			lockedTriggers: triggers.flatMap((t, index) => (Array.isArray(t.run.locks) ? t.run.locks.map((name) => ({ name, label: triggerLabel(t, index) })) : [])),
+			lockedTriggers: triggers.flatMap((t, index) => (Array.isArray(t.run.locks) ? t.run.locks.map((name) => ({ name, label: automationLabel(t, index) })) : [])),
 			privateRuns: privateRunsOf(triggers, { servedHere }),
 			modelRuns: triggers.map((t, index) => ({
-				label: triggerLabel(t, index),
+				label: automationLabel(t, index),
 				kind: t.run.kind,
 				folder: t.run.folder,
 				repository: t.run.repository,
@@ -10716,7 +10733,10 @@ async function defaultReadHosts(url) {
 			// Issue #1126: the live receivers' records too, for what each says it reads (`reads`); a read that fails is
 			// no answer, and the line that needs it says nothing rather than guess.
 			const receivers = await readReceiverStatus(client).catch(() => null);
-			return { ...fleet, consumerStatus: await readConsumerStatus(client, fleet.hosts ?? []), ...(receivers ? { receivers } : {}) };
+			// Issue #1359: the pollers' too, which take events in as a receiver does.
+			const { readPollerStatus } = await import("./poller-status.mjs");
+			const pollers = await readPollerStatus(client).catch(() => null);
+			return { ...fleet, consumerStatus: await readConsumerStatus(client, fleet.hosts ?? []), ...(receivers ? { receivers } : {}), ...(pollers ? { pollers } : {}) };
 		});
 	} catch (err) {
 		return { unreachable: err?.message ?? "registry unreadable" };

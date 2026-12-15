@@ -86,6 +86,10 @@ test("at pickup a check is rebuilt from the row as it stands: one model, one tur
 	for (const data of [{ kind: "model-pool-check", modelPoolCheck: { ...ref, index: 1 } }, { kind: "model-pool-check", modelPoolCheck: { ...ref, index: 0, candidate: "openai/gpt-5", rowDigest: poolRowDigest(raw[0]) } }, { kind: "model-pool-check", modelPoolCheck: { ...ref, index: 9, rowDigest: poolRowDigest(raw[0]) } }, { kind: "model-pool-check", modelPoolCheck: { ...ref, extra: 1 } }]) {
 		assert.deepEqual((await runtime.resolve(data)).result, { outcome: "policy", reason: "model-pool-check-stale", budgetReserved: false }, JSON.stringify(data));
 	}
+	// One whose automation is switched off is checked as it stands: a person asks whether its models answer first (issue #1359).
+	const off = { ...rows[0], off: true };
+	const switched = makeModelPoolCheckRuntime({ triggersPath: path, readFile: () => JSON.stringify({ version: TRIGGERS_FILE_VERSION, triggers: [off] }), providerKeyNames: () => [] });
+	assert.equal((await switched.resolve({ kind: "model-pool-check", modelPoolCheck: { ...ref, index: 0, rowDigest: poolRowDigest(off) } })).data?.model, "claude-opus-5-5");
 	// A triggers file a newer release wrote waits for this host's upgrade.
 	const newer = makeModelPoolCheckRuntime({ triggersPath: path, readFile: () => JSON.stringify({ version: 999, triggers: rows }) });
 	assert.deepEqual(await newer.resolve({ kind: "model-pool-check", modelPoolCheck: ref }), { newer: "the triggers file" });
@@ -173,6 +177,11 @@ test("doctor --check-pools queues one reference per call, reads each result from
 	added.length = 0;
 	assert.equal(await runCheckPools(["--check-pools"], {}, { cwd: root, write: () => {}, writeErr: () => {}, deps }), 2);
 	assert.equal(added.length, 0);
+	// Issue #1359: an automation a person named is said by that name, with the row the Models page counts.
+	const named = triggersFile([{ name: "Frontend fixes", ...row({ worker: "mini1" }) }]);
+	let called = "";
+	await runCheckPools(["--check-pools", "--cap-usd", "0.10"], {}, { cwd: named.root, write: (s) => (called += s), writeErr: (s) => (called += s), sleep: async () => {}, deps: { ...deps, deploymentEnv: () => ({ env: { PI_TRIGGERS_FILE: named.path } }) } });
+	assert.match(called, /✓ Frontend fixes \(row 1\): anthropic\/claude-opus-5-5: Answered one call/);
 });
 
 test("BY SHAPE: a check's provider failure writes no cooldown, and every other job's still does (issue #1108)", () => {

@@ -26,7 +26,8 @@ import { JOB_ID_RE, isFlowName } from "./new-task-job.mjs";
 import { makeFieldsOf, unseenIn } from "./roadmap-asks.mjs";
 import { memberRepo } from "./roadmap-items.mjs";
 import { valueNeededVersion } from "./store-version.mjs";
-import { TRIGGER_RUN_VALUE_VERSIONS, parseTriggersDocument } from "./triggers.mjs";
+import { TRIGGER_RUN_VALUE_VERSIONS, asWritten, isOff, parseTriggersDocument } from "./triggers.mjs";
+import { automationNameProblem } from "./automation-name.mjs";
 
 export const NEW_TASKS_KEY = "tasks:new";
 export const newTaskSameKey = (digest, key = NEW_TASKS_KEY) => `${key}:same:${digest}`;
@@ -70,6 +71,7 @@ export const NEW_TASK_NOTHING_MADE = Object.freeze(["refused", "expired"]);
  *   no-host             nobody took it in time (`expired`)
  *   member-gone         the repository left the project since the confirm
  *   automation-changed  the triggers file holds another automation there now
+ *   automation-off      a person switched the automation off since the confirm (issue #1359)
  *   no-credential       the host could not reach the forge with its own identity, so nothing was sent
  *   forge-refused       the forge said no (`status`)
  *   no-answer           the forge gave none that says whether it made the issue (`status` where it gave one)
@@ -77,7 +79,7 @@ export const NEW_TASK_NOTHING_MADE = Object.freeze(["refused", "expired"]);
  *   not-finished        the issue is there, and no host queued its job in time
  *   label-failed        the job is queued, and the forge did not take the label (`status`)
  */
-export const NEW_TASK_WHY = Object.freeze(["no-host", "member-gone", "automation-changed", "no-credential", "forge-refused", "no-answer", "host-stopped", "not-finished", "label-failed"]);
+export const NEW_TASK_WHY = Object.freeze(["no-host", "member-gone", "automation-changed", "automation-off", "no-credential", "forge-refused", "no-answer", "host-stopped", "not-finished", "label-failed"]);
 
 const ASK_ID_RE = /^[a-f0-9]{16}$/;
 const DIGEST_RE = /^[a-f0-9]{64}$/;
@@ -143,13 +145,15 @@ function serves(entry, m) {
 /**
  * Why New task does not start a label trigger that serves the repository, or null for one it does:
  *
+ *   off       a person switched it off, and it starts nothing until it is switched on (issue #1359)
  *   command   its label runs a command of pi's, which takes no task's words
  *   replicas  its label starts several jobs at once, and one press starts one
  *   dated     one of its labels is a date (`pi:after:`), which says when and not what
  *   shadowed  the same labels start an automation above it in the file, which is what they would mean on the forge
  */
-export const TASK_AUTOMATION_NOT = Object.freeze(["command", "replicas", "dated", "shadowed"]);
-function notStarted(entry, index, rules) {
+export const TASK_AUTOMATION_NOT = Object.freeze(["off", "command", "replicas", "dated", "shadowed"]);
+function notStarted(entry, index, rules, off) {
+	if (off) return "off";
 	if (entry.run.command !== undefined || typeof entry.run.flow !== "string") return "command";
 	if (Number.isSafeInteger(entry.run.replicas) && entry.run.replicas > 1) return "replicas";
 	const labels = labelsThatStart(entry.on);
@@ -160,14 +164,17 @@ function notStarted(entry, index, rules) {
 
 /**
  * The automations of one repository that start on a label, in the file's order: `{ index, digest, flow, labels, entry, not }`,
- * `not` why New task does not offer it or null. `triggers` the parsed file's entries, `member` a project's member.
+ * `not` why New task does not offer it or null. `triggers` the parsed file's entries, `member` a project's member. One that is
+ * off is listed as the file has it (issue #1359), so a page and an ask can say why it is not started.
  */
 export function taskAutomationsOf(triggers, member) {
 	const m = memberRepo(member);
 	if (m === null) return [];
-	const rules = (Array.isArray(triggers) ? triggers : []).map((entry, index) => ({ entry, index })).filter(({ entry }) => entry?.on?.type === "label" && entry.run?.kind === m.kind);
-	// The receiver matches a label against every rule of the forge, whichever repository the event is on, so `shadowed` does too.
-	return rules.filter(({ entry }) => serves(entry, m)).map(({ entry, index }) => ({ index, digest: automationDigest(entry), flow: entry.run.flow ?? null, labels: labelsThatStart(entry.on), entry, not: notStarted(entry, index, rules) }));
+	const all = (Array.isArray(triggers) ? triggers : []).map((entry, index) => ({ entry: asWritten(entry), index, off: isOff(entry) })).filter(({ entry }) => entry?.on?.type === "label" && entry.run?.kind === m.kind);
+	// The receiver matches a label against every rule of the forge, whichever repository the event is on, so `shadowed` does
+	// too. One that is off stands in no other's way.
+	const rules = all.filter(({ off }) => !off);
+	return all.filter(({ entry }) => serves(entry, m)).map(({ entry, index, off }) => ({ index, ...(entry.name !== undefined && { name: entry.name }), digest: automationDigest(entry), flow: entry.run.flow ?? null, labels: labelsThatStart(entry.on), entry, not: notStarted(entry, index, rules, off) }));
 }
 
 // ---- the options of one task ---------------------------------------------------------------------------------------------
@@ -235,10 +242,10 @@ export function automationWith(text, path, index, options) {
 		// copy says so. The options alone are asked, so a file that says less than its own content needs stays refused.
 		const needs = valueNeededVersion(options, TRIGGER_RUN_VALUE_VERSIONS);
 		if (needs > (doc.version ?? 1)) doc.version = needs;
-		return { entry: parseTriggersDocument(JSON.stringify(doc), path).triggers[index] };
+		return { entry: asWritten(parseTriggersDocument(JSON.stringify(doc), path).triggers[index]) };
 	} catch (error) {
 		// The loader's sentence names the trigger's place and ends with the file's path, which is no page's business.
-		const said = String(error?.message ?? "").replace(/^trigger at index \d+: /, "").split(`: ${path}`)[0];
+		const said = String(error?.message ?? "").replace(/^trigger row \d+ \(index \d+\): /, "").split(`: ${path}`)[0];
 		return { refusal: said === "" || said.length > 300 ? "the automation does not take these options" : said };
 	}
 }
@@ -257,8 +264,8 @@ function optionsOf(v) {
 function automationAsked(v) {
 	if (!isObject(v) || !Number.isSafeInteger(v.index) || v.index < 0 || !DIGEST_RE.test(v.digest ?? "") || !isFlowName(v.flow)) return null;
 	if (!Array.isArray(v.labels) || v.labels.length === 0 || v.labels.length > 20 || !v.labels.every((l) => typeof l === "string" && LABEL_RE.test(l))) return null;
-	// `merge` as the preview said it (`taskMergeOf`), held by the digest beside it.
-	return { index: v.index, digest: v.digest, flow: v.flow, labels: [...v.labels], ...((v.merge === "job" || v.merge === "gate") && { merge: v.merge }) };
+	// `merge` as the preview said it (`taskMergeOf`), held by the digest beside it. `name` as it was said then (issue #1359).
+	return { index: v.index, ...(automationNameProblem(v.name) === null && { name: v.name }), digest: v.digest, flow: v.flow, labels: [...v.labels], ...((v.merge === "job" || v.merge === "gate") && { merge: v.merge }) };
 }
 /** The shared queue or a named host's, as `hostQueueName` (queue.mjs) spells one: spelled here since the console bundles this. */
 const QUEUE_NAME_RE = /^pi-jobs(?:@[A-Za-z0-9][A-Za-z0-9._-]{0,63})?$/;

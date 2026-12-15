@@ -927,7 +927,7 @@ export async function enqueueLateForgeJob(queue, kind, fields, { dataVersions } 
  * semantic dedup id. Throws on a bad delivery id or console name, and on input a newer release stored with a
  * `dataVersion` above this build's (issue #761; every caller that rebuilds stored input answers with a reply then).
  */
-function forgeJobOf(kind, { repo, projectId, azure, target, flow, command, trigger, provider, model, maxTurns, models, fallbackModels, auxiliaryModels, modelSelection, maxCostUsd, maxSubscriptionUsd, idleTimeoutMinutes, stallTimeoutMinutes, maxMinutes, packages, image, backend, excludeTools, excludeExtensions, excludeExtensionTools, mcp, privateEndpoints, locks, skillsDir, instructions, mayMerge, mayMergePolicy, resume, awaitInput, questionAnswer, questionContinuation, todoReport, gates, approvalRequestId, gateTimeout, gateBudgetRaiseUsd, progress, statusComment, recover, steer, fork, forkPolicy, forkReserveMicros, thinkingLevel, parkedReply, replyReceivedAt, console: consoleMeta, secrets, secretFiles, secretsProfile, waitFor, deferredStart, replica, replicas, startedBy, roadmapDrive, newTask, followUp, dataVersion }, { dataVersions } = {}) {
+function forgeJobOf(kind, { repo, projectId, azure, target, flow, command, trigger, provider, model, maxTurns, models, fallbackModels, auxiliaryModels, modelSelection, maxCostUsd, maxSubscriptionUsd, idleTimeoutMinutes, stallTimeoutMinutes, maxMinutes, packages, image, backend, excludeTools, excludeExtensions, excludeExtensionTools, mcp, privateEndpoints, locks, skillsDir, instructions, mayMerge, mayMergePolicy, resume, awaitInput, questionAnswer, questionContinuation, todoReport, gates, approvalRequestId, gateTimeout, gateBudgetRaiseUsd, progress, statusComment, recover, steer, fork, forkPolicy, forkReserveMicros, thinkingLevel, parkedReply, replyReceivedAt, commentAt, console: consoleMeta, secrets, secretFiles, secretsProfile, waitFor, deferredStart, replica, replicas, startedBy, roadmapDrive, newTask, followUp, dataVersion }, { dataVersions } = {}) {
 	const jobId = forgeDeliveryJobId(kind, trigger?.deliveryId, replica);
 	// Issue #1254: a job drive's real starts queued, and the roadmap it started from. Both or neither, closed shapes,
 	// never beside a fan-out (the triggers file refuses replicas beside `run.roadmapDrive`). It may carry the drive
@@ -956,6 +956,7 @@ function forgeJobOf(kind, { repo, projectId, azure, target, flow, command, trigg
 	const reported = todoReport === undefined ? null : normalizeTodoReport(todoReport);
 	if (todoReport !== undefined && (reported === null || questionAnswer === undefined)) throw new TypeError("todo-report-invalid");
 	if (replyReceivedAt !== undefined && (!Number.isSafeInteger(replyReceivedAt) || replyReceivedAt < 0 || resume !== true || typeof trigger?.comment?.body !== "string")) throw new TypeError("reply-receipt-invalid");
+	if (commentAt !== undefined && (!Number.isSafeInteger(commentAt) || commentAt < 0)) throw new TypeError("comment-time-invalid");
 	// Issue #642: an answer typed into the operator console carries WHO typed it, `{ by: <token name> }`, and nothing
 	// else. Rebuilt from the one field rather than copied, `parkedReply`'s rule for durable job data, and refused when the
 	// name is not a console token's: the worker prints it on the forge in the answer's trail comment, so a name outside
@@ -1073,6 +1074,10 @@ function forgeJobOf(kind, { repo, projectId, azure, target, flow, command, trigg
 		// The held-reply settle supplies the receiver's original clock, not a timestamp from comment text.
 		// It is private accounting metadata, so /job/event.json's trigger remains byte-identical.
 		...(replyReceivedAt !== undefined && { replyReceivedAt }),
+		// Issue #1359: when the receiver took in a comment a steered run ended without reading, which its settle queues as a job. A
+		// field of its own, since `replyReceivedAt` says the comment answers the run that was parking, and this one need not.
+		// It asks for no version: a worker that passes over it judges by the queue's time, as before.
+		...(commentAt !== undefined && { commentAt }),
 		// Issue #642: the console answer's provenance, at JOB level and never inside `trigger` (copied verbatim into
 		// /job/event.json): it is for the worker's trail comment, not for the agent. Never part of an id.
 		...(consoleBy !== null && { console: { by: consoleBy, ...(consoleDraft ?? {}), ...(consoleQuestion === null ? {} : { question: consoleQuestion }) } }),

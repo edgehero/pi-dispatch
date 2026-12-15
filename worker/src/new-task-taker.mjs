@@ -149,6 +149,9 @@ export const makeTaskStartCheck = ({ store, asks, labelJob, log = () => {} }) =>
 	throw new Error("who joined a given-up job could not be settled");
 };
 
+/** What `automationNow` says of an automation the ask may no longer start, as the ask's end says it. */
+const AUTOMATION_WHY = Object.freeze({ changed: "automation-changed", off: "automation-off" });
+
 /**
  * The taker. `tasks` is `makeNewTasks`'s; `projects()` this host's projects.json; `readTriggers()` its triggers file as
  * `{ text, path }` (a throw is a file that cannot be read: another host may take the ask); `serves(kind)` whether it holds
@@ -166,7 +169,10 @@ export function makeNewTaskTaker({ tasks, host = "worker", projects, readTrigger
 	let stopped = false;
 	let failing = false;
 
-	/** What this host's own triggers file says of the ask's automation: `{ entry, base }`, `"changed"`, or null where it could not be read. */
+	/**
+	 * What this host's own triggers file says of the ask's automation: `{ entry, base }`, `"changed"`, `"off"` where a person
+	 * switched it off since (issue #1359), or null where it could not be read.
+	 */
 	function automationNow(ask) {
 		let file;
 		let entries;
@@ -178,7 +184,8 @@ export function makeNewTaskTaker({ tasks, host = "worker", projects, readTrigger
 		}
 		const { index, digest } = ask.automation;
 		const found = taskAutomationsOf(entries, ask.member).find((a) => a.index === index);
-		if (found === undefined || found.digest !== digest || found.not !== null) return "changed";
+		if (found === undefined || found.digest !== digest) return "changed";
+		if (found.not !== null) return found.not === "off" ? "off" : "changed";
 		const own = automationWith(file.text, file.path, index, ask.options);
 		return own.refusal === undefined ? { entry: own.entry, base: found.entry } : "changed";
 	}
@@ -289,7 +296,7 @@ export function makeNewTaskTaker({ tasks, host = "worker", projects, readTrigger
 			if (found === null) return null;
 			if (typeof found === "string") {
 				// Whatever the queue holds by now. A worker that took the run up meanwhile is the one that keeps it.
-				if (await noteOpened(ask, null)) return unstarted(found === "changed" ? "automation-changed" : found);
+				if (await noteOpened(ask, null)) return unstarted(AUTOMATION_WHY[found] ?? found);
 			} else {
 				const scope = await driveScopeOf({ member: ask.member, ref: ask.ref, trigger: found.base, projectIdOf });
 				if (scope === null) return null;
@@ -349,7 +356,7 @@ export function makeNewTaskTaker({ tasks, host = "worker", projects, readTrigger
 		if (may === false) return;
 		const now0 = ask.mode === "start" && may === true ? automationNow(ask) : undefined;
 		if (now0 === null) return;
-		const no = may === "member-gone" ? may : now0 === "changed" ? "automation-changed" : null;
+		const no = may === "member-gone" ? may : AUTOMATION_WHY[now0] ?? null;
 		// Hosts' files may differ for a moment after an edit: one that does not agree leaves the ask to one that does, then says no.
 		if (no !== null) return at - Date.parse(ask.at) < NEW_TASK_AGREE_MS ? undefined : void (await settle(row, "refused", { why: no }));
 		const held = await claim(row, { state: "taken" });

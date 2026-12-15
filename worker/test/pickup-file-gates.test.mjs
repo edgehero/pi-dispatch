@@ -482,6 +482,8 @@ const FILE_READERS = {
 	makeCheckCouncilOff: { not: "whether a trigger leaves its project's council out of a request its run already made (issue #1242), after the run: it holds and refuses no job" },
 	makeCheckQuotaReserve: { not: "a subscription's quota reserve, which holds a job (a wait), never refuses one" },
 	makeDisarmOnce: { not: "a one-shot's disarm, written after its run" },
+	makeSwitchedOffSince: { not: "when an automation was switched off (issue #1359), which refuses only a start an earlier release's receiver made after it: no edit the preview judges switches one" },
+	watchSwitches: { not: "the look at the file as it changes (issue #1359), so that moment is known for each row where PI_TRIGGERS_FILE is not set; it judges no job" },
 	makeLocalEventRuntime: { not: "a local event's own jobs, which carry no matched index or schedule id, so no trigger's job in line" },
 	makeAnswerDraftRuntimeFn: { not: "answer draft jobs, which no trigger queues as its job in line" },
 	makeQuestionGroupRuntimeFn: { not: "question grouping jobs, which no trigger queues as its job in line" },
@@ -494,7 +496,8 @@ const FILE_READERS = {
 	makeCheckRetainSandbox: { not: "whether a finished run's sandbox is kept, after its run" },
 	declaredLocks: { not: "the lock names the boot sweep clears this host's own claims of (issue #1394), before any job" },
 	createSandboxPreparerFn: { not: "a sandbox's preparation, a queue of its own" },
-	parseTriggersDocument: { count: 6, not: "a watch issue's close and the question capture switch, both after a run, a resident's folder check before it starts, the skills folders a Skills page asks of (#1355), the standing answers a council's members read (#1240), and the follow-ups (issue #1309), whose look and pickup ask whether the trigger still sends them: a job the worker queued by itself, which an edit may end, and no trigger queues as its job in line" },
+	makeWatchClosePolicy: { not: "a watch issue's quiet close, long after its run" },
+	parseTriggersDocument: { count: 5, not: "the question capture switch, after a run, a resident's folder check before it starts, the skills folders a Skills page asks of (#1355), the standing answers a council's members read (#1240), and the follow-ups (issue #1309), whose look and pickup ask whether the trigger still sends them: a job the worker queued by itself, which an edit may end, and no trigger queues as its job in line" },
 	parseTriggers: { not: "whether to start the approval sweep at boot" },
 	makeNewTaskTaker: { not: "a person's new task (issue #1358), whose trigger is held to the digest they confirmed before its job is queued; that job is a trigger's in line like any other, and meets every gate above" },
 	makeTaskDraftRuntime: { not: "pi's draft of a task (issue #1358), which is offered the repository's automations by name and starts none; no trigger queues it as its job in line" },
@@ -508,7 +511,7 @@ const FILE_READERS = {
 test("every reader of the triggers file the worker wires is a gate of the list, asked after the skew check, or named for why not", () => {
 	const src = (file) => readFileSync(new URL(`../src/${file}`, import.meta.url), "utf8");
 	const lines = src("start.mjs").split("\n");
-	const callee = (text) => [...text.matchAll(/\b(make\w+|create\w+|parseTriggers(?:Document)?|declaredLocks)\(/g)].map((m) => m[1]).at(-1) ?? null;
+	const callee = (text) => [...text.matchAll(/\b(make\w+|create\w+|watch\w+|parseTriggers(?:Document)?|declaredLocks)\(/g)].map((m) => m[1]).at(-1) ?? null;
 	const found = {};
 	lines.forEach((line, i) => {
 		const at = line.search(/\bonceTriggersFile\b/);

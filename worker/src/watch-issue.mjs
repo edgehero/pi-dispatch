@@ -1,4 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { asWritten, isOff, parseTriggersDocument } from "./triggers.mjs";
 import { watchDurationMs } from "./watch-contract.mjs";
 
 export const WATCH_ISSUES_PER_SOURCE_MAX = 4096;
@@ -34,8 +36,30 @@ redis.call('SET',KEYS[1],ARGV[4]); redis.call('ZREM',KEYS[4],ARGV[5]); return 1`
 const UNLOCK = `-- watch-issue-unlock
 if redis.call('GET',KEYS[1])==ARGV[1] then return redis.call('DEL',KEYS[1]) end return 0`;
 
-/** Forge adapters own transport. Pending writes reconcile by marker, never blind-create again. */
-export function makeWatchIssuePublisher({ redis, adapter, prefix = "watch:issue", now = () => Date.now(), maxPerSource = WATCH_ISSUES_PER_SOURCE_MAX, canClose = async () => false, reportClose = async () => {} }) {
+/**
+ * The quiet close as the triggers file has it at each look: `canClose(mapping)`, whether the rule that opened the issue still
+ * closes it after that spell, and `resting()`, the ids of the watch rules that are switched off (issue #1359). `canClose` asks the
+ * rules that are on: while a rule is off nothing reports, so a quiet spell says nothing about the fault.
+ */
+export function makeWatchClosePolicy({ triggersPath, readFile = readFileSync }) {
+	const document = () => parseTriggersDocument(readFile(triggersPath, "utf8"), triggersPath);
+	return {
+		canClose: async (mapping) => {
+			const doc = document();
+			const rule = doc.triggers.find((t) => t.on.type === "watch" && t.on.id === mapping.ruleId && t.on.source === mapping.source);
+			const target = rule?.run.issue;
+			return Boolean(doc.watchSources?.[mapping.source] && target?.closeAfter && target.kind === mapping.target.kind && target.repo === mapping.target.repo && watchDurationMs(target.closeAfter) === mapping.closeAfterMs);
+		},
+		resting: () => document().triggers.filter(isOff).map(asWritten).filter((t) => t.on.type === "watch").map((t) => t.on.id),
+	};
+}
+
+/**
+ * Forge adapters own transport. Pending writes reconcile by marker, never blind-create again. `resting()` the watch
+ * rules that are off: when each was last seen so is kept (`<prefix>:rested`), and a quiet spell counts from there at the earliest,
+ * so an issue waits while its rule is off and its whole spell starts again once the rule is on.
+ */
+export function makeWatchIssuePublisher({ redis, adapter, prefix = "watch:issue", now = () => Date.now(), maxPerSource = WATCH_ISSUES_PER_SOURCE_MAX, canClose = async () => false, resting = () => [], reportClose = async () => {} }) {
 	for (const method of ["findIssue", "createIssue", "updateIssue"]) if (typeof adapter?.[method] !== "function") throw new Error("watch issue adapter is incomplete");
 	if (!Number.isSafeInteger(maxPerSource) || maxPerSource < 1 || maxPerSource > WATCH_ISSUES_PER_SOURCE_MAX) throw new Error("invalid watch issue index bound");
 	const activityKey = id => `${prefix}:activity:${id}`;
@@ -77,6 +101,11 @@ export function makeWatchIssuePublisher({ redis, adapter, prefix = "watch:issue"
 	publish.noteActivity = noteActivity;
 	publish.sweep = async function sweep() {
 		const outcomes = [];
+		const restedKey = `${prefix}:rested`;
+		// A file that does not load says nothing of what is off; a close asks it again below, and is not allowed either.
+		let off = [];
+		try { off = resting(); } catch {}
+		for (const ruleId of off) await redis.hset(restedKey, ruleId, String(now()));
 		const report = async (outcome, mapping) => { outcomes.push(outcome); try { await reportClose(outcome, mapping); } catch {} };
 		for (const identity of await redis.zrangebyscore(`${prefix}:quiet`, "-inf", now(), "LIMIT", 0, 128)) {
 			if (!/^[a-f0-9]{64}$/.test(identity)) continue;
@@ -85,7 +114,8 @@ export function makeWatchIssuePublisher({ redis, adapter, prefix = "watch:issue"
 			let mapping; let activity;
 			try { mapping = JSON.parse(raw); activity = JSON.parse(activityRaw); } catch { await report({ identity, status: "uncertain", reason: "watch-issue-close-uncertain" }, null); continue; }
 			if (!mapping?.closeAfterMs || mapping.state !== "mapped") { await redis.zrem(`${prefix}:quiet`, identity); continue; }
-			if (!activity || activity.at + mapping.closeAfterMs > now()) { if (activity) await redis.zadd(`${prefix}:quiet`, activity.at + mapping.closeAfterMs, identity); continue; }
+			const quietUntil = activity ? Math.max(activity.at, Number(await redis.hget(restedKey, mapping.ruleId)) || 0) + mapping.closeAfterMs : null;
+			if (quietUntil === null || quietUntil > now()) { if (activity) await redis.zadd(`${prefix}:quiet`, quietUntil, identity); continue; }
 			let allowed = false; try { allowed = await canClose(mapping); } catch {}
 			if (!allowed) { await redis.zrem(`${prefix}:quiet`, identity); await report({ identity, status: "suppressed", reason: "watch-issue-close-policy-changed" }, mapping); continue; }
 			const token = randomUUID();

@@ -311,7 +311,7 @@ test("the shared read reads at most hostsMax records from a finished discovery a
 
 test("`reads` (issue #1126): the publisher names what it reads, a reader keeps the words it knows, and a record without it reads none", async () => {
 	const { RECEIVER_READS, RECEIVER_READS_MAX } = await import("../src/receiver-status.mjs");
-	assert.deepEqual(RECEIVER_READS, ["dated-start"]);
+	assert.deepEqual(RECEIVER_READS, ["dated-start", "automation-off"]);
 	const r = record();
 	assert.equal(parseReceiverStatus(JSON.stringify(r)).reads, undefined, "an older record: the field stays absent, so nothing is claimed for it");
 	assert.deepEqual(parseReceiverStatus(JSON.stringify({ ...r, reads: ["dated-start", "a-newer-word", "dated-start"] })).reads, ["dated-start"]);
@@ -321,5 +321,10 @@ test("`reads` (issue #1126): the publisher names what it reads, a reader keeps t
 	publisher.beat();
 	await new Promise((resolve) => setImmediate(resolve));
 	await new Promise((resolve) => setImmediate(resolve));
-	assert.deepEqual(sets[0].reads, ["dated-start"]);
+	assert.deepEqual(sets[0].reads, ["dated-start", "automation-off"]);
+	// Issue #1359: those that do not read an automation's switch, by name and release; one whose record could not be read is no such claim.
+	const { blindToSwitch, READS_SWITCH } = await import("../src/receiver-status.mjs");
+	assert.ok(RECEIVER_READS.includes(READS_SWITCH));
+	assert.deepEqual(blindToSwitch([{ name: "mini1", version: "5.7.1", reads: ["dated-start"] }, { name: "mini2", version: "5.8.0", reads: [...RECEIVER_READS] }, { name: "build3", version: "5.4.4" }, { name: "x", unreadable: true }]), ["mini1 (5.7.1)", "build3 (5.4.4)"]);
+	assert.deepEqual(blindToSwitch(undefined), []);
 });

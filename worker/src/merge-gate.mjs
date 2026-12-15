@@ -25,7 +25,7 @@ import { branchWord, githubGateAdapter } from "./merge-gate-forges.mjs";
 import { hasOwnOptions } from "./new-task-job.mjs";
 import { changeFloor, mergeGrantDigest, pathAllowed } from "./merge-grant.mjs";
 import { cronJobId, isCronTriggerOf, isForgeTriggerOf, matchedEventType } from "./trigger-identity.mjs";
-import { parseTriggersDocument } from "./triggers.mjs";
+import { entriesAsWritten, parseTriggersDocument } from "./triggers.mjs";
 
 /** Every reason word the gate records, in the order it checks. `would-merge` is the outcome when none applies. */
 export const MERGE_GATE_REASONS = Object.freeze([
@@ -130,7 +130,8 @@ export const MERGE_REVIEW_DEADLINE_MS = 6 * 60 * 60 * 1000;
 export const reviewStepOf = (subject) => Number.isSafeInteger(subject?.reviewStep) && subject.reviewStep >= 0 && subject.reviewStep <= 999 ? subject.reviewStep : 0;
 
 export function makeMergeGate({ triggersPath, fs = nodeFs, reads, read, store, onDecision = () => {}, enqueue, enqueueReview = async () => { throw new Error("no merge review runtime"); }, mergeAccess = async () => null, merge = async () => ({ merged: false, reason: "unknown" }), selfId, forges = null, stopped = () => false, ownOptions = async () => false, now = () => Date.now(), log = () => {} }) {
-	const entriesNow = () => parseTriggersDocument(fs.readFileSync(triggersPath, "utf8"), triggersPath).triggers;
+	// As the file has them, on or off (issue #1359): a grant's next look at a run's pull request is not a new start.
+	const entriesNow = () => entriesAsWritten(parseTriggersDocument(fs.readFileSync(triggersPath, "utf8"), triggersPath).triggers);
 	// Issue #1309: every decision the gate records is also handed to `onDecision` (the item's work record takes its word),
 	// after the gate's own store has it. Never awaited past the record, never able to fail the step.
 	const recordDecision = async (subject, decision) => {

@@ -51,6 +51,7 @@ test("the automations of a repository are its forge's label triggers, each with 
 		label(["pi:az"], { kind: "azure", flow: "az", repository: "web" }),
 		{ on: { type: "comment", phrase: "/pi" }, run: { kind: "github", flow: "chat" } },
 		label(["pi:ok"], { flow: "narrow" }, { all: ["big"], none: ["wip"] }),
+		{ ...label(["pi:off"], { flow: "quiet" }), off: true },
 	]);
 	const shown = (member) => taskAutomationsOf(triggers, member).map((a) => [a.index, a.flow, a.labels, a.not]);
 	assert.deepEqual(shown("github:acme/web"), [
@@ -61,6 +62,7 @@ test("the automations of a repository are its forge's label triggers, each with 
 		[4, "fix", ["pi:many"], "replicas"],
 		[5, "later", ["pi:after:2027-01-01"], "dated"],
 		[9, "narrow", ["pi:ok", "big"], null],
+		[10, "quiet", ["pi:off"], "off"],
 	]);
 	assert.deepEqual(shown("gitlab:grp/web"), [[6, "lab", ["x"], null]]);
 	assert.deepEqual([shown("azure:Proj/Web"), shown("azure:Proj/other")], [[[7, "az", ["pi:az"], null]], []], "an Azure trigger names its repository");

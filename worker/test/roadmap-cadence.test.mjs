@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { ROADMAP_DUE_KEY, ROADMAP_DUE_STALE_MS, ROADMAP_EVENT_DELAY_MS, ROADMAP_POLL_MS, dailyDueOf, makeRoadmapCadence, roadmapDueJobId } from "../src/roadmap-cadence.mjs";
 import { cronRunOf, cronRunPrefixes } from "../src/bullmq-internals.mjs";
+import { makeRestingRoadmaps, offRoadmapsOf } from "../src/schedules.mjs";
 import { emptyRoadmap, roadmapId } from "../src/roadmap-plan.mjs";
 
 // Issue #1254, the cadence: daily at a project's hour and 15 minutes after an event, each due fired once.
@@ -18,13 +19,13 @@ function memoryRedis() {
 		async zadd(key, nx, score, member) { if (z.has(member)) return 0; z.set(member, Number(score)); return 1; },
 		async zrangebyscore(key, min, max, withScores) { return [...z].filter(([, s]) => s <= Number(max)).sort((a, b) => a[1] - b[1]).flatMap(([m, s]) => [m, String(s)]); },
 		async eval(script, n, key, member, score) { if (z.get(member) === Number(score)) { z.delete(member); return 1; } return 0; },
-		async hget(key, field) { return h.get(field) ?? null; },
-		async hset(key, field, value) { h.set(field, value); return 1; },
+		async zrem(key, member) { return z.delete(member) ? 1 : 0; },
+		async hget(key, field) { return h.get(`${key}/${field}`) ?? null; },
+		async hset(key, field, value) { h.set(`${key}/${field}`, value); return 1; },
 	};
 }
 
-function setup({ mode = "keep", hour = undefined, servedHere = true, enqueueFails = false, pending = async () => false, readItems = null } = {}) {
-	const redis = memoryRedis();
+function setup({ mode = "keep", hour = undefined, servedHere = true, enqueueFails = false, pending = async () => false, readItems = null, redis = memoryRedis() } = {}) {
 	let at = T0;
 	const schedule = { schedulerId: "roadmap-web", data: { kind: "local", roadmap: { project: "web" } } };
 	const roadmap = { ...emptyRoadmap("web"), lanes: { now: [R(1)], next: [R(2)], later: [], notPlanned: [{ ref: R(3), why: "no" }] } };
@@ -32,13 +33,16 @@ function setup({ mode = "keep", hour = undefined, servedHere = true, enqueueFail
 		current: async () => ({ id: roadmapId(roadmap), roadmap }), items: async () => store.s.facts, last: async () => store.s.last, setItems: async (p, f) => { store.s.facts = f; } };
 	let read = { items: [1, 2, 3].map((n) => ({ ref: R(n) })), repos: [{ member: "github:acme/web", state: "read" }], cut: false };
 	const fired = [];
+	// Issue #1359: whether the trigger's entry is switched off in the file, which takes its schedule out of `served` too.
+	const trigger = { off: false };
 	const projects = [{ id: "web", members: ["github:acme/web"], roadmap: { mode, nowLimit: 2, movesPerUpdate: 3, ...(hour !== undefined && { hour }) } }];
 	const cadence = makeRoadmapCadence({
 		// On a fleet a host that does not serve the trigger holds it as `{ schedulerId, unserved }`, with no data.
-		redis, projects: () => projects, served: () => (servedHere ? [schedule] : [{ schedulerId: schedule.schedulerId, unserved: "another-host" }]), store, pending,
+		redis, projects: () => projects, resting: () => (trigger.off ? { here: servedHere ? ["web"] : [], all: ["web"] } : { here: [], all: [] }),
+		served: () => (trigger.off ? [] : servedHere ? [schedule] : [{ schedulerId: schedule.schedulerId, unserved: "another-host" }]), store, pending,
 		readItems: readItems ?? (async () => read), enqueue: async (s, jobId) => { if (enqueueFails) throw Object.assign(new Error("down"), { code: "ECONNREFUSED" }); fired.push(jobId); }, now: () => at,
 	});
-	return { redis, cadence, fired, store, projects, setRead: (r) => { read = r; }, advance: (ms) => { at += ms; }, now: () => at };
+	return { redis, cadence, trigger, fired, store, projects, setRead: (r) => { read = r; }, advance: (ms) => { at += ms; }, now: () => at };
 }
 
 test("an event makes the roadmap due 15 minutes later, and a later one never pushes it back; only an on roadmap a trigger keeps", async () => {
@@ -196,6 +200,60 @@ test("a due an update already answered is dropped, and one that a queued or runn
 	await unread.cadence.tick();
 	assert.deepEqual(unread.fired, []);
 	assert.equal(unread.redis.z.has("web"), true);
+});
+
+test("while the roadmap's schedule is switched off nothing makes it due, and switching it on starts nothing that was missed (#1359)", async () => {
+	const tick = 60_000;
+	const { redis, cadence, trigger, fired, store, setRead, advance } = setup({ hour: 6 });
+	store.s.facts = { ...store.s.facts, at: new Date(T0 - 3_600_000).toISOString() };
+	await cadence.noteEvent("web", "run-failed");
+	trigger.off = true;
+	await cadence.tick();
+	assert.equal(redis.z.has("web"), false, "a due from before the switch goes");
+	assert.equal(await cadence.noteEvent("web", "run-failed"), false, "and an event adds none");
+	// 06:00 passes and #2 is closed while it is off; then it is on again, by a worker that started since.
+	advance(3 * 3_600_000);
+	await cadence.tick();
+	setRead({ items: [R(1)].map((ref) => ({ ref })), repos: [{ member: "github:acme/web", state: "read" }], cut: false });
+	const on = setup({ hour: 6, redis });
+	on.store.s = store.s;
+	on.setRead({ items: [R(1)].map((ref) => ({ ref })), repos: [{ member: "github:acme/web", state: "read" }], cut: false });
+	on.advance(3 * 3_600_000 + tick);
+	await on.cadence.tick();
+	assert.equal(redis.z.has("web"), false, "neither the hour nor the closing");
+	on.advance(ROADMAP_EVENT_DELAY_MS + tick);
+	await on.cadence.tick();
+	assert.deepEqual([...fired, ...on.fired], []);
+	assert.deepEqual(store.s.facts.items.map((i) => i.ref), [R(1)], "what closed is read, so the next closing is seen");
+	// From then on it works as before: a closing is an event, and the next day's hour is due.
+	on.setRead({ items: [], repos: [{ member: "github:acme/web", state: "read" }], cut: false });
+	assert.equal(await on.cadence.poll("web"), true);
+	redis.z.clear();
+	on.advance(24 * 3_600_000);
+	await on.cadence.tick();
+	assert.deepEqual(on.fired, [roadmapDueJobId("roadmap-web", dailyDueOf(T0 + 24 * 3_600_000, 6))]);
+});
+
+test("a host that does not serve the schedule that is off drops nothing, and one whose schedule is on in another entry rests nothing (#1359)", async () => {
+	const { redis, cadence, trigger } = setup({ servedHere: false });
+	await cadence.noteEvent("web", "run-failed");
+	trigger.off = true;
+	await cadence.tick();
+	assert.equal(redis.z.has("web"), true, "the host that serves it answers for it");
+	assert.equal(await cadence.noteEvent("web", "run-failed"), false);
+	const keeper = (id, folder, more = {}) => ({ ...more, on: { type: "cron", id, pattern: "0 6 * * *" }, run: { kind: "local", folder, flow: "roadmap", task: "t", roadmap: { project: "web" } } });
+	const of = (triggers, more = {}) => offRoadmapsOf({ triggersFile: "/t.json", workerName: "mini1", workerNameDeclared: true }, { readFileSync: () => JSON.stringify({ version: 21, triggers }), existsSync: (p) => p !== "/elsewhere", fleet: true, ...more });
+	assert.deepEqual(of([keeper("a", "/srv/web", { off: true })]), { here: ["web"], all: ["web"] });
+	assert.deepEqual(of([keeper("a", "/elsewhere", { off: true })]), { here: [], all: ["web"] }, "another machine's folder");
+	assert.deepEqual(of([keeper("a", "/elsewhere", { off: true })], { fleet: false }), { here: ["web"], all: ["web"] }, "alone, its folder gone is still this host's to answer");
+	assert.deepEqual(of([keeper("a", "/srv/web", { off: true }), keeper("b", "/srv/web")]), { here: [], all: [] });
+	assert.deepEqual(of([keeper("a", "/srv/web")]), { here: [], all: [] });
+	// A file that does not load keeps the last answer, as the schedules are kept.
+	let text = JSON.stringify({ version: 21, triggers: [keeper("a", "/srv/web", { off: true })] });
+	const resting = makeRestingRoadmaps({ triggersFile: "/t.json" }, { readFileSync: () => text, existsSync: () => true });
+	resting();
+	text = "{";
+	assert.deepEqual(resting(), { here: ["web"], all: ["web"] });
 });
 
 test("a closure after an incomplete read is still seen, and a slow forge never holds a due back or runs two ticks at once", async () => {

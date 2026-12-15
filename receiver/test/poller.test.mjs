@@ -2484,7 +2484,7 @@ test("the poller beats after its start, at each cycle's top and before each wait
 		["PX", POLLER_GRACE_MS, POLLER_GRACE_MS, null],
 		["PX", 60_000 + POLLER_GRACE_MS, 60_000 + POLLER_GRACE_MS, NOW + 120_000],
 	]);
-	assert.deepEqual(beats[2].record, { v: 1, name: "mini1", version: RECEIVER_VERSION, startedAt: NOW, at: NOW, ttlMs: 60_000 + POLLER_GRACE_MS, nextAt: NOW + 60_000, intervalSeconds: 60, repos: 1, triggers: "current", refusal: null, running: triggersDigest(TRIGGERS_JSON), rejected: null, rejectedAt: null });
+	assert.deepEqual(beats[2].record, { v: 1, name: "mini1", version: RECEIVER_VERSION, startedAt: NOW, at: NOW, ttlMs: 60_000 + POLLER_GRACE_MS, nextAt: NOW + 60_000, intervalSeconds: 60, repos: 1, triggers: "current", refusal: null, running: triggersDigest(TRIGGERS_JSON), rejected: null, rejectedAt: null, reads: ["dated-start", "automation-off"] });
 	assert.equal(lines(out, "poller_started").length, 1);
 	// Stopped: the record and its index entry are gone at once, not after the TTL.
 	assert.equal(redis.kv.has(pollerKey("mini1")), false);

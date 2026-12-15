@@ -249,7 +249,7 @@ test("a trigger whose run.maxCostUsd is above PI_MAX_COST_USD refuses the load, 
 	for (const [i, triggers] of [[1, [CRON, over(cron2, "5.000001")]], [1, [LABEL, over(PR, 9)]], [0, [over(LABEL, "6"), CRON]]]) {
 		assert.throws(
 			() => load(triggers, { config: capped }),
-			(e) => isConfigError(e) && e.message.startsWith(`trigger at index ${i}: run.maxCostUsd is above this deployment's PI_MAX_COST_USD`) && !e.message.includes("5.000001") && e.message.includes("/triggers.json"),
+			(e) => isConfigError(e) && e.message.startsWith(`trigger row ${i + 1} (index ${i}): run.maxCostUsd is above this deployment's PI_MAX_COST_USD`) && !e.message.includes("5.000001") && e.message.includes("/triggers.json"),
 		);
 	}
 	// At or below the cap loads, and so does any value when the deployment sets no cap (the trigger's cap applies alone).

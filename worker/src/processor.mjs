@@ -57,8 +57,8 @@ import { FORGE_JOB_RETENTION_MS } from "./retention.mjs";
 import { githubFailureFields } from "./octokit-log.mjs";
 // The forge-comment tables (issue #710): every fixed sentence this file posts, in one leaf the reason catalog can import
 // without the job path. Re-exported below under the names they always had here.
-import { QUESTION_COMMENTS, questionOpenComment } from "./comment-tables.mjs";
-import { askModeOf, isAnswerCandidate, readQuestionHandoff } from "./question-runtime.mjs";
+import { AUTOMATION_OFF_TODO_COMMENT, QUESTION_COMMENTS, questionOpenComment } from "./comment-tables.mjs";
+import { askModeOf, isAnswerCandidate, phrasedReply, readQuestionHandoff } from "./question-runtime.mjs";
 import { isTodo, todoTrailComment } from "./question-todo.mjs";
 import { readApprovalHandoff } from "./request-fields.mjs";
 import { requestCounts } from "./request-contract.mjs";
@@ -506,6 +506,7 @@ async function runJobInner(job, deps) {
 			job = { ...job, trigger: { ...job.trigger, comment: { body: asked.continuation.commentBody } }, questionInput: asked.continuation.question };
 			deps = { ...deps, questionFact: fact(asked.continuation.record, "continue").question, questionTaken: { record: asked.continuation.record, jobId: asked.continuation.jobId } };
 		}
+		if (asked.todo === true) deps = { ...deps, todoOpen: true };
 	}
 	let approval = null;
 	if (job.gates !== undefined || job.approvalRequestId !== undefined || job.resume === true && deps.approvalRuntime) {
@@ -743,6 +744,10 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		// exactly as before, and the gate below only calls it for a job whose matched rule was a
 		// one-shot, so the default is never a probe running on every delivery.
 		checkOnceSpent = async () => ({ ok: true }),
+		// Issue #1359. (job) => { ok, off? } | { refused }: a job that started after its automation was switched off here, which a
+		// receiver of an earlier release or a machine whose file differs queues, and `off` of a reply given after that. Admits
+		// everything unless wired, as the check above.
+		checkSwitchedOff = async () => ({ ok: true }),
 		// Issue #230. Admit-everything by default, like checkOnceSpent above and for its reason: an
 		// unwired seam must not refuse, and the wiring is what turns the check on.
 		checkWaitSkew = async () => ({ ok: true }),
@@ -1181,6 +1186,24 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 				return { outcome: "policy", reason: "once-already-spent", exitCode: null, turns: null, tokens: null, provider: job.provider ?? null, model: job.model ?? null, budgetReserved: false }; // return => not retried
 			}
 		}
+
+		// Issue #1359: a receiver that does not read the switch goes on by the rules it had, and a schedule fires on while another
+		// machine's file differs. Their jobs are refused here, free.
+		const switchedOffRefusal = async () => {
+			// Beside an open To do it says that this one waits on: the item's other comment says that a reply does not report it.
+			await comment(job, deps.todoOpen === true ? AUTOMATION_OFF_TODO_COMMENT : REFUSAL_COMMENTS["automation-off"]);
+			log("refused_automation_off", { triggerIndex: job.trigger?.matched?.index ?? null });
+			return { outcome: "policy", reason: "automation-off", exitCode: null, turns: null, tokens: null, provider: job.provider ?? null, model: job.model ?? null, budgetReserved: false };
+		};
+		const switched = await checkSwitchedOff(job);
+		// A comment such a receiver queued is taken as this release's own receivers take one (off-comment.mjs): it goes on with the
+		// run that waits for it or with none, and one that decided an approval above goes on with that request.
+		if (switched?.refused && !deps.approvalRequest) {
+			if (job.trigger?.matched?.type !== "comment") return await switchedOffRefusal();
+			job = { ...job, parkedReply: true };
+		}
+		// Such a reply starts nothing, so it needs the session of the run that waits: held to that once it is prepared, below.
+		const goesOnOnly = job.parkedReply === true && !deps.approvalRequest && job.recoveryOf === undefined && (phrasedReply(job) || switched?.off === true);
 
 		// Raw queue producers need the same finite authority and explicit spend bound as the trigger loader.
 		if (job.auxiliaryModels !== undefined && (auxiliaryModelsProblem(job.auxiliaryModels, job.models) !== null || !Number.isSafeInteger(job.maxCostMicros) || job.maxCostMicros <= 0)) {
@@ -1967,7 +1990,17 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 			log("refused_thinking_level_invalid", { kind: job.kind ?? null });
 			return { outcome: "policy", reason: "thinking-level-unsupported", exitCode: null, turns: null, tokens: null, provider: job.provider ?? null, model: job.model ?? null, budgetReserved: false }; // return => not retried
 		}
-		if (job.parkedReply === true && !isParked(job)) {
+		// A pull request's session is named by its head branch, which only the forge knows, so a reply to one is asked again
+		// after the mint (`replyHeadCheck`, issue #1359). A command takes no session, so it goes on with none, and neither does a
+		// comment automation that does not set `run.resume`: the item's session is found by its branch alone, so another automation's
+		// run that waits there would read as this one's, and the job would start afresh beside it. One that decided an
+		// approval is bound to that request's own session already, and is held to it after the prepare.
+		const onPull = job.target?.type === "pull_request";
+		const replyHeadCheck = job.parkedReply === true && onPull && !deps.approvalRequest && job.resume === true && job.command === undefined && typeof resolvePullRequestHead === "function";
+		if (job.parkedReply === true && !replyHeadCheck && !(onPull && deps.approvalRequest) && (job.command !== undefined || job.resume !== true || !isParked(job))) {
+			// With the phrase a person spoke to pi while the automation is switched off, so they hear why nothing came of it, and
+			// the marker stays: the comment did not come by it, and a question asked afresh may still be open.
+			if (phrasedReply(job)) return await switchedOffRefusal();
 			log("refused_not_parked", { kind: job.kind ?? null });
 			await parkedLabel(job, false);
 			return { outcome: "policy", reason: "not-parked", exitCode: null, turns: null, tokens: null, provider: job.provider ?? null, model: job.model ?? null, budgetReserved: false }; // return => not retried
@@ -2651,6 +2684,16 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		// is gone) cannot become a yes by retrying, so the job runs without the bundle (`bundleSkipped:
 		// "head-unverified"`); a network fault, a 5xx or a timeout RETRIES (InfraRetry), so a blip neither grants a bundle
 		// nor drops one.
+		if (replyHeadCheck) {
+			let head = {};
+			try {
+				head = (await resolvePullRequestHead(job, token)) ?? {};
+			} catch (error) {
+				const status = headReadStatus(error);
+				if (headReadRateLimited(error) || (status !== 401 && status !== 403 && status !== 404)) throw new InfraRetry("the pull request's head could not be read to find the run a reply answers", { reason: "container-never-started", provider: job.provider ?? null, model: job.model ?? null });
+			}
+			if (!isParked(job, head)) return await switchedOffRefusal();
+		}
 		if (bundleHeadCheck) {
 			let head = null;
 			let unverified = false;
@@ -2753,6 +2796,9 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 			await comment(job, APPROVAL_COMMENTS["approval-session-unavailable"]);
 			return { outcome: "policy", reason: "approval-session-unavailable", exitCode: null, turns: null, tokens: null, budgetReserved: false };
 		}
+		// Issue #1359: a run waits, and its session cannot be resumed (too old, another venue, another pi). While the automation
+		// is on such a reply starts afresh; while it is off that is a start, so nothing runs.
+		if (goesOnOnly && prepared.session?.resume !== true) return await switchedOffRefusal();
 
 		// THE RESOLVED FOLDER'S PROJECT (issue #504 part B). The pickup decided the project, and so the share a job reserves
 		// against, from the folder AS NAMED; the container mounts the folder prepare RESOLVED. A link or a case variant

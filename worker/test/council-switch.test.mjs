@@ -23,7 +23,7 @@ test("run.council is a strict boolean, refused where no run asks a person anythi
 			assert.deepEqual(load(entry(value)), load(entry()), "read live, never part of what a trigger is normalized to");
 			assert.equal(triggersFileVersionFor({ triggers: [entry(value)] }), triggersFileVersionFor({ triggers: [entry()] }));
 		}
-		for (const value of ["false", 0, null, {}]) assert.throws(() => load(entry(value)), /trigger at index 0: run\.council must be true or false/, JSON.stringify(value));
+		for (const value of ["false", 0, null, {}]) assert.throws(() => load(entry(value)), /trigger row 1 \(index 0\): run\.council must be true or false/, JSON.stringify(value));
 	}
 	assert.throws(() => load({ on: { type: "cron", id: "sync", pattern: "*/5 * * * *" }, run: { kind: "local", folder: "/srv", command: "sync", council: false } }), /run\.council is not available with run\.command/);
 	const watch = { on: { type: "watch", id: "errors", source: "prod", fingerprint: ["service"], minCount: 1, window: "1s", cooldown: "1m", maxPerDay: 1 }, run: { kind: "local", folder: "/srv", flow: "look", council: false } };

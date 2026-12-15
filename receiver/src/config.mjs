@@ -224,9 +224,12 @@ function decideServesGithub(env, githubGroup) {
  * operator armed can never fire -- and the receiver would report nothing, the silent no-op this file's header calls the
  * worst outcome. Conversely a deployment whose last github one-shot is SPENT stops counting here at its next boot (the
  * sentinel groups nowhere), which is deliberate: nothing is left to serve, and INT-TRIGGERS-FILE-CONTRACT states it.
+ *
+ * A rule that is switched OFF counts (`group.off`, issue #1359): the file still holds it and a person switches it on with
+ * no restart, which a receiver that came up without its GitHub route could not honour.
  */
 function hasGithubRules(group) {
-	return group.label.length > 0 || group.comment !== null || group.pullRequest.length > 0 || group.issue.length > 0 || group.prClose.length > 0 || (group.localEvents?.length ?? 0) > 0;
+	return githubRuleCount(group) > 0 || (group.off ?? 0) > 0;
 }
 
 /**
@@ -241,6 +244,9 @@ function hasGithubRules(group) {
  *   - `comment`:     the single `{ index, phrase, defaultFlow, command, packages, image }` (or null when no comment trigger is configured).
  *   - `pullRequest`: ordered `{ index, actions:Set, predicate, flow, command, packages, image }` rules (never a close-only rule).
  *   - `issue`:       ordered `{ index, actions:Set, number?, once?, ... }` close rules (issue #231).
+ *   - `off`:         how many of the forge's rules are switched off, `answers`: its comment rule where that one is, and
+ *                    `offSelectors`: the labels of the others (issue #1359), each present only where there is one. Nothing
+ *                    new is ever matched by them.
  *   - `prClose`:     ordered close-only pull_request rules, same shape as `issue` -- split from
  *                    `pullRequest` so the closer-gated route and the author-gated route can never read
  *                    each other's rules (the loader's no-mixing refusal makes the split total).
@@ -284,7 +290,7 @@ function loadTriggers(env, readFile, fileExists, listener) {
 	return groupTriggers(parsed, { watchSources });
 }
 
-/** How many rules the github group holds, for the line that says they are not served. */
+/** How many rules the github group matches events with, for the line that says they are not served: one that is off is served nothing. */
 function githubRuleCount(group) {
 	return group.label.length + (group.comment !== null ? 1 : 0) + group.pullRequest.length + group.issue.length + group.prClose.length + (group.localEvents?.length ?? 0);
 }
@@ -326,8 +332,8 @@ export function triggersFilePath(env = process.env) {
 export function reloadTriggers(env, cfg, { readFile = readFileSync, fileExists = existsSync } = {}) {
 	try {
 		cfg.triggers = loadTriggers(env, readFile, fileExists, cfg.command === "serve");
-		if (cfg.servesGithub === false && cfg.githubIngest !== "poll" && hasGithubRules(cfg.triggers.github)) return { ok: true, githubUnserved: githubRuleCount(cfg.triggers.github) };
-		return { ok: true };
+		const unserved = cfg.servesGithub === false && cfg.githubIngest !== "poll" ? githubRuleCount(cfg.triggers.github) : 0;
+		return unserved > 0 ? { ok: true, githubUnserved: unserved } : { ok: true };
 	} catch (e) {
 		return { invalid: e?.message ?? String(e) };
 	}

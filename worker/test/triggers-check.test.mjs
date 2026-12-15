@@ -32,6 +32,8 @@ const GITHUB_KINDS = {
 	pullRequest: { on: { type: "pull_request", action: ["labeled"], any: ["pi:audit"] }, run: { kind: "github", flow: "audit" } },
 	prClose: { on: { type: "pull_request", action: ["closed"] }, run: { kind: "github", flow: "after" } },
 	issue: { on: { type: "issue", action: ["closed"] }, run: { kind: "github", flow: "after" } },
+	// Issue #1359: switched off, its forge is still served, so switching it on needs no restart.
+	off: { version: 21, ...LABEL, off: true },
 	localListener: { version: 5, on: { type: "label", forge: "github", id: "event", any: ["wake"] }, run: { kind: "local", worker: "owner", folder: "/event-folder", command: "reconcile" } },
 };
 const NOT_GITHUB = {
@@ -94,7 +96,7 @@ test("a trigger's cap above the deployment's PI_MAX_COST_USD is the worker's ref
 	writeFileSync(join(cwd, ".env"), `PI_TRIGGERS_FILE=${join(cwd, "triggers.json")}\nPI_MAX_COST_USD=1\n${POLL}`);
 	const r = await check(cwd);
 	assert.equal(r.code, 1);
-	assert.match(r.err, /^error: the worker refuses it: trigger at index 0: run\.maxCostUsd is above this deployment's PI_MAX_COST_USD\./);
+	assert.match(r.err, /^error: the worker refuses it: trigger row 1 \(index 0\): run\.maxCostUsd is above this deployment's PI_MAX_COST_USD\./);
 	assert.match(r.err, /\nA worker started on .* refuses to start \(exit 2, not restarted\); one already running keeps the last copy that loaded\.\n$/);
 	// A deployment whose worker reads no triggers file (PI_TRIGGERS_FILE unset): nothing that loads this file refuses it.
 	const other = deployment({ "candidate.json": capped, ".env": `PI_MAX_COST_USD=1\n${POLL}` });
@@ -556,6 +558,23 @@ test("issue #1409: each trigger's thinking level is listed by row, and a level t
 		assert.equal(got.code, 1, key);
 		assert.match(got.err, new RegExp(`run\\.${key} is not a field -- did you mean run\\.thinkingLevel\\?`), key);
 	}
+});
+
+test("issue #1359: an automation that is off is listed as that and counted in no kind, each by its row and its name, and what it names is still said", async () => {
+	const folder = tempDir("pd-1359-check-");
+	const triggers = [{ name: "Nightly tidy", ...cron(folder, { locks: ["web-test-stack"] }), off: true }, LABEL, { ...GITHUB_KINDS.comment, off: true }, { name: "Triage", ...LABEL, run: { ...LABEL.run, locks: ["web-test-stack"], thinkingLevel: "high" } }];
+	const cwd = deployment({ "triggers.json": { version: 21, triggers }, ".env": `PI_TRIGGERS_FILE=./triggers.json\n${POLL}` });
+	const got = await check(cwd);
+	assert.equal(got.code, 0, got.err);
+	assert.match(got.out, /: 4 triggers \(0 cron, 2 forge, 0 watch, 2 switched off\)\./);
+	const lines = got.out.split("\n");
+	for (const line of ['off row 1 (cron, "Nightly tidy"): nothing starts it until it is switched on; jobs it queued before go on', "off row 3 (comment): nothing starts it until it is switched on; jobs it queued before go on", 'lock web-test-stack: row 1 (cron, "Nightly tidy"), row 4 (label, "Triage")', 'thinking row 4 (label, "Triage"): high']) assert.ok(lines.includes(line), `${line}\n${got.out}`);
+	// A folder that went is a reason to switch a schedule off: it refuses no start.
+	const gone = deployment({ "triggers.json": { version: 21, triggers: [{ ...cron("/srv/never-read"), off: true }] }, ".env": `PI_TRIGGERS_FILE=./triggers.json\n${POLL}` });
+	assert.equal((await check(gone)).code, 0);
+	// A near miss is named before any service meets it.
+	const near = await check(deployment({ "triggers.json": { triggers: [{ ...LABEL, enabled: false }] }, ".env": `PI_TRIGGERS_FILE=./triggers.json\n${POLL}` }));
+	assert.deepEqual([near.code, /enabled is not a field -- did you mean "off": true/.test(near.err)], [1, true], near.err);
 });
 
 test("issue #1394: each named lock is listed with the triggers that name it, and a lock the loader refuses is named in its refusal", async () => {

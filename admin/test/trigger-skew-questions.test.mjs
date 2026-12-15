@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
-import { entryQuestionDigest } from "@edgehero/pi-dispatch/pickup-file-gates";
-import { TRIGGERS_FILE_VERSION } from "@edgehero/pi-dispatch/triggers";
+import { askerRunDigest, entryQuestionDigest } from "@edgehero/pi-dispatch/pickup-file-gates";
+import { parseTriggers, TRIGGERS_FILE_VERSION } from "@edgehero/pi-dispatch/triggers";
 import { countOpenQuestions, readTriggerSkew } from "../src/read-model.mjs";
 
 /**
@@ -111,10 +111,16 @@ test("the open questions a digest covers are counted by trigger and digest, a cu
   // Issue #1470: with the file's entries a question is its rule's wherever that stands, and never that of one that took its place.
   const asks = (over = {}) => ({ on: { type: "pull_request", action: ["opened"], ...over }, run: { kind: "github", flow: "review", awaitInput: true } });
   const matched = { index: 0, type: "pull_request", action: "opened" };
-  const told = [stored(6, { askedRunId: "gh-ask", asker: { flow: "review", matched, askedRunId: "gh-ask" } })];
+  const told = [stored(6, { askedRunId: "gh-ask", asker: { flow: "review", matched, run: askerRunDigest(asks()), askedRunId: "gh-ask" } })];
   const count = (index, ...entries) => countOpenQuestions({ redis: indexOf(told), index, configDigest: LIVE_DIGEST, entries });
   const other = { on: { type: "comment", phrase: "@pi" }, run: { kind: "github", flow: "fix" } };
   assert.deepEqual([(await count(0, asks())).count, (await count(0, other, asks())).count, (await count(1, other, asks())).count, (await count(0, asks({ action: ["synchronize"] }))).count], [1, 0, 1, 0]);
+  // Issue #1359: and of one that is switched off, as the loader answers it, so an edit of it says what it withdraws.
+  const load = (...triggers) => parseTriggers(JSON.stringify({ version: TRIGGERS_FILE_VERSION, triggers }), "/t");
+  assert.equal((await count(1, ...load(other, { ...asks(), off: true }))).count, 1);
+  // Beside its replacement it keeps its own question, and the replacement has none.
+  const dearer = { ...asks(), run: { ...asks().run, maxCostUsd: "80" } };
+  assert.deepEqual([(await count(0, ...load(dearer, { ...asks(), off: true }))).count, (await count(1, ...load(dearer, { ...asks(), off: true }))).count], [0, 1]);
 });
 
 const url = process.env.VALKEY_TEST_URL;

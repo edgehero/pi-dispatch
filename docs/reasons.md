@@ -264,7 +264,8 @@ What to do: answer the question as it stands now, on the item or from the consol
 ### question-policy-changed
 
 The trigger that asked a question changed (its flow, its forge, its mode) or is gone, so the question was withdrawn
-before its answer could start a run. Nothing was started and nothing was spent.
+before its answer could start a run. Nothing was started and nothing was spent. A trigger that is only
+[switched off](triggers.md#a-name-and-switching-one-off) did not change: its questions stay open.
 
 What to do: review the trigger. If the question still matters, the flow asks it again under the current trigger. See
 [questions.md](questions.md).
@@ -397,6 +398,21 @@ The trigger is a one shot trigger, and an earlier run already spent it. A later 
 another run. Nothing was spent.
 
 What to do: delete `on.disarmed` from the trigger entry to arm it again. See [triggers.md](triggers.md).
+
+### automation-off
+
+The automation is [switched off](triggers.md#a-name-and-switching-one-off), so nothing new starts it. Three things end
+here. A comment with its trigger's phrase where nothing waits for one: no run takes comments, no question or approval is
+open, and no session waits that the trigger may resume (`"resume": true`) and still can. Where a [To
+do](questions.md#a-to-do) is open on the item, the reply says too that it is still open: a comment does not report it,
+and switching off did not end it. A start a receiver or poller queued more than ten seconds after the switch: one of an
+earlier release does not read the key, refuses the triggers file and goes on by the rules it had, and one of another
+machine goes by a file that has it on. And a schedule's run that came due after the switch, while [another machine's
+file](multi-host.md#switching-a-trigger-off-on-one-machine) keeps the schedule in place. A one-shot stays armed. Nothing
+was spent.
+
+What to do: switch the automation on to start runs of it. Where a label or another event still queues its jobs, upgrade and
+restart the receiver or poller that does. Where a schedule or another machine does, switch it off in each machine's file.
 
 ### duplicate-request
 

@@ -15,7 +15,7 @@ const lines = (checks) => checks.map((c) => `${c.ok ? "✓" : c.warn ? "⚠" : "
 test("privateRunsOf names each trigger that grants one, by doctor's label, and whether an event starts its jobs", () => {
 	const runs = privateRunsOf(triggers([{ on: { type: "label", any: ["x"] }, run: { kind: "github", flow: "x" } }, LABEL, CRON]));
 	assert.deepEqual(runs, [
-		{ index: 1, label: "label trigger #1", ids: ["dev-board"], kind: "github", forge: "github", onType: "label", backend: null, eventDriven: true, ownQueue: false, served: true },
+		{ index: 1, label: "label trigger #2", ids: ["dev-board"], kind: "github", forge: "github", onType: "label", backend: null, eventDriven: true, ownQueue: false, served: true },
 		{ index: 2, label: 'cron "nightly"', ids: ["lab"], kind: "local", forge: null, onType: "cron", backend: null, eventDriven: false, ownQueue: true, served: true },
 	]);
 	assert.deepEqual(privateRunsOf(null), []);
@@ -24,9 +24,9 @@ test("privateRunsOf names each trigger that grants one, by doctor's label, and w
 test("each endpoint names the triggers granted it, or warns that none does; a forge trigger's grant is said with its blast radius", () => {
 	const runs = privateRunsOf(triggers([LABEL]));
 	assert.deepEqual(lines(privateEndpointChecks({ endpoints: [LAB, BENCH], runs })), [
-		"✓ Private endpoint dev-board (10.0.5.20:22, 1 job at a time) is granted to label trigger #0",
+		"✓ Private endpoint dev-board (10.0.5.20:22, 1 job at a time) is granted to label trigger #1",
 		"⚠ Private endpoint lab (lab.internal:8022) is declared, but no trigger names it, so no job reaches it",
-		"⚠ label trigger #0 grants dev-board to jobs an event on github starts: their agent reads text anyone who can post there wrote, and can do on the device whatever its account there allows",
+		"⚠ label trigger #1 grants dev-board to jobs an event on github starts: their agent reads text anyone who can post there wrote, and can do on the device whatever its account there allows",
 	]);
 	// A cron trigger is the operator's own: no blast-radius line.
 	assert.deepEqual(lines(privateEndpointChecks({ endpoints: [LAB], runs: privateRunsOf(triggers([CRON])) })), ["✓ Private endpoint lab (lab.internal:8022, no bound on jobs at a time) is granted to cron \"nightly\""]);
@@ -37,7 +37,7 @@ test("an id this host does not declare fails on a single host and warns on a fle
 	const single = privateEndpointChecks({ endpoints: [], runs }).find((c) => /does not declare/.test(c.label));
 	assert.equal(single.ok, false);
 	assert.ok(!single.warn);
-	assert.match(single.label, /^label trigger #0 names private endpoint dev-board, which this host does not declare: its jobs are refused before they spend \(private-endpoint-unknown\)$/);
+	assert.match(single.label, /^label trigger #1 names private endpoint dev-board, which this host does not declare: its jobs are refused before they spend \(private-endpoint-unknown\)$/);
 	const fleet = privateEndpointChecks({ endpoints: [], runs, fleet: true }).find((c) => /does not declare/.test(c.label));
 	assert.equal(fleet.warn, true);
 	assert.match(fleet.label, /its jobs on the shared queue wait for a host that declares it, and one routed to this host is refused/);
@@ -53,7 +53,7 @@ test("an id this host does not declare fails on a single host and warns on a fle
 
 test("a venue that cannot carry a grant fails the trigger that sends granted jobs there, by its own run.backend or the default", () => {
 	const onShell = privateRunsOf(triggers([{ ...LABEL, run: { ...LABEL.run, backend: "openshell" } }]));
-	assert.match(privateEndpointChecks({ endpoints: [BENCH], runs: onShell }).find((c) => /venue/.test(c.label)).label, /^label trigger #0 names private endpoints, but its jobs run on the openshell venue, which cannot carry a grant yet: they are refused before they spend \(private-endpoint-venue-unsupported\)$/);
+	assert.match(privateEndpointChecks({ endpoints: [BENCH], runs: onShell }).find((c) => /venue/.test(c.label)).label, /^label trigger #1 names private endpoints, but its jobs run on the openshell venue, which cannot carry a grant yet: they are refused before they spend \(private-endpoint-venue-unsupported\)$/);
 	assert.ok(privateEndpointChecks({ endpoints: [BENCH], runs: privateRunsOf(triggers([LABEL])), defaultBackend: "openshell-bind" }).some((c) => /openshell-bind venue/.test(c.label)));
 	assert.equal(privateEndpointChecks({ endpoints: [BENCH], runs: privateRunsOf(triggers([LABEL])), defaultBackend: "podman" }).some((c) => /venue/.test(c.label)), false);
 });

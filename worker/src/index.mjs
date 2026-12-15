@@ -2777,6 +2777,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				// this one no options today, so there is nothing to lose yet -- and the day it does, a
 				// replacing wrapper would lose it in the same silence.
 				...(deps.checkOnceSpent ? { checkOnceSpent: (j, opts) => deps.checkOnceSpent(j, { ...opts, queueJobId: job.id }) } : {}),
+				...(deps.checkSwitchedOff ? { checkSwitchedOff: (j) => deps.checkSwitchedOff(j, { queuedAt: job.timestamp, queueJobId: job.id }) } : {}),
 				// Issue #645: a recovery is enqueued from the REAL BullMQ job (its `.id` is the run id of an original, its `.name`
 				// the add's name, its `.data` what the recovery copies), which only this scope holds; runJob's effectiveJob has
 				// none of them. Bound like collectChain above, and omitted when unwired so runJob keeps its inert default.

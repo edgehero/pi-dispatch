@@ -48,7 +48,7 @@ test("run.retainSandbox is taken on a local command trigger, a cron one and a fo
 
 test("run.retainSandbox is a strict boolean: a string \"false\" is refused, not read as the flag (#1023)", () => {
 	for (const value of ["false", "true", 0, 1, null, {}, []]) {
-		assert.throws(() => load(cronCommand(value)), /trigger at index 0: run\.retainSandbox must be true or false/, `cron ${JSON.stringify(value)}`);
+		assert.throws(() => load(cronCommand(value)), /trigger row 1 \(index 0\): run\.retainSandbox must be true or false/, `cron ${JSON.stringify(value)}`);
 		assert.throws(() => load(localEvent(value)), /run\.retainSandbox must be true or false/, `local event ${JSON.stringify(value)}`);
 	}
 });
@@ -57,7 +57,7 @@ test("run.retainSandbox is refused, by key and with the reason, on every trigger
 	for (const [name, entry] of NOT_LOCAL_COMMANDS) {
 		assert.doesNotThrow(() => load(entry()), `${name} loads without the flag`);
 		for (const value of [false, true]) {
-			assert.throws(() => load(entry(value)), /trigger at index 0: run\.retainSandbox is only available on a local command trigger \(run\.kind "local" with run\.command, on a cron trigger or a forge event\): a kept sandbox is what lets a flow's run or a forge job be reopened and continued/, `${name}, ${value}`);
+			assert.throws(() => load(entry(value)), /trigger row 1 \(index 0\): run\.retainSandbox is only available on a local command trigger \(run\.kind "local" with run\.command, on a cron trigger or a forge event\): a kept sandbox is what lets a flow's run or a forge job be reopened and continued/, `${name}, ${value}`);
 		}
 	}
 	// A watch rule, the one kind where every loader, an older one too, refuses a run key it does not know.
@@ -118,7 +118,7 @@ test("pi-dispatch triggers check takes the flag where it belongs and reports a m
 	const bad = judge([here(cronCommand(false)), here(cronFlow(false))]);
 	assert.equal(bad.refusals.length, 1, "one refusal, said once for every reader");
 	assert.ok(bad.refusals[0].readers.includes("worker") && bad.refusals[0].readers.includes("receiver"), "the worker and the receiver both refuse the file");
-	assert.match(bad.refusals[0].reason, /trigger at index 1: run\.retainSandbox is only available on a local command trigger/);
+	assert.match(bad.refusals[0].reason, /trigger row 2 \(index 1\): run\.retainSandbox is only available on a local command trigger/);
 	// A key in the wrong place, or misspelled, is not the field but a key the file does not know: the check answers
 	// what it answers for the file without it, word for word. The trigger's page is where its absence shows.
 	const plain = judge([here(cronCommand())]);

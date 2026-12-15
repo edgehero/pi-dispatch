@@ -1,6 +1,15 @@
 import { createHash } from "node:crypto";
 import { isProjectId } from "./project-id.mjs";
 
+/**
+ * A watch rule as a finding was admitted under it, which the worker compares again at pickup (`watch-config-changed`): the
+ * whole normalized rule but its name (issue #1359), which a receiver of an older release does not know and which a person may
+ * give while a finding waits.
+ */
+export function watchRuleDigest({ name: _name, ...rule }) {
+	return createHash("sha256").update(JSON.stringify(rule)).digest("hex");
+}
+
 export const WATCH_ID_RE = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/;
 export const WATCH_SEVERITIES = Object.freeze(["debug", "info", "warning", "error", "critical"]);
 const FIELD_RE = /^[a-zA-Z][a-zA-Z0-9_.-]{0,63}$/;

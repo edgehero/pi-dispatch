@@ -16,7 +16,7 @@
 import { withModelSelectionGeneration, modelSelectionGenerationValid } from "./model-selection-generation.mjs";
 import { configError } from "./config.mjs";
 import { cronFingerprint } from "./fingerprint.mjs";
-import { authoredCron, loadSchedules, servedSchedules } from "./schedules.mjs";
+import { authoredCron, loadSchedules, offScheduleIds, servedSchedules } from "./schedules.mjs";
 
 function sentinelName(code) {
 	if (code === -10) return "SchedulerJobIdCollision";
@@ -173,6 +173,31 @@ export async function reconcileGated(queue, schedules, { registry, log = () => {
 }
 
 /**
+ * Take away the schedulers this host's file has switched off, and nothing else (issue #1359): for the paths on which a whole
+ * reconcile does not happen, a schedule beside it that does not load or that BullMQ refuses, and a boot that installs none.
+ * Switching one off must not wait for another one to be repaired. Under the same agreement between machines as every other
+ * change of a schedule. Never throws: a file that does not parse says nothing about what is off. Returns the ids the file has
+ * off, or `[]` where they could not be read.
+ */
+export async function removeSwitchedOff(config, queue, { registry, tz, log = () => {}, offFn = offScheduleIds, authoredFn = authoredCron } = {}) {
+	let off = [];
+	try {
+		off = offFn(config);
+		if (off.length === 0) return off;
+		await reconcileGated(queue, [], {
+			registry, tz, log, authored: authoredFn(config),
+			reconcileFn: async (q, _none, { log: say }) => {
+				for (const schedulerId of off) if (await q.removeJobScheduler(schedulerId)) say("scheduler_removed_off", { schedulerId });
+				return {};
+			},
+		});
+	} catch (error) {
+		log("scheduler_remove_off_failed", { reason: error?.message ?? String(error) });
+	}
+	return off;
+}
+
+/**
  * Live-reload the cron schedulers from the (changed) triggers file: re-select the cron subset and reconcile
  * it against the resident schedulers -- an add installs, a delete prunes (reconcile already removes orphans),
  * an edit re-upserts. Idempotent, so a spurious watch event costs one no-op reconcile. A bad edit
@@ -180,12 +205,18 @@ export async function reconcileGated(queue, schedules, { registry, log = () => {
  * never taken down by a malformed trigger file (the OQ-008 live-edit safety). Returns `{ ok }` /
  * `{ invalid }` / `{ failed }`. `loadFn`/`reconcileFn` are injectable so the reload is unit-tested with no fs.
  */
-export async function reloadSchedules(config, queue, { log = () => {}, loadFn = loadSchedules, reconcileFn = reconcileGated, ref = null, registry, tz, fleet = false, authoredFn = authoredCron } = {}) {
+export async function reloadSchedules(config, queue, { log = () => {}, loadFn = loadSchedules, reconcileFn = reconcileGated, ref = null, registry, tz, fleet = false, authoredFn = authoredCron, offFn = offScheduleIds } = {}) {
 	let schedules;
+	// What this file has off goes whether or not the rest of it can be installed, and is no schedule this host goes on with.
+	const removeOff = async () => {
+		const off = await removeSwitchedOff(config, queue, { registry, tz, log, offFn, authoredFn });
+		if (ref && off.length > 0) ref.current = (ref.current ?? []).filter((s) => !off.includes(s.schedulerId));
+	};
 	try {
 		schedules = loadFn(config, { fleet });
 	} catch (error) {
 		log("schedules_reload_invalid", { reason: error?.message ?? String(error), kept: true });
+		await removeOff();
 		return { invalid: error?.message ?? String(error) };
 	}
 	// The live REF is updated before the reconcile, not after, and never on the invalid path above: the
@@ -212,6 +243,7 @@ export async function reloadSchedules(config, queue, { log = () => {}, loadFn = 
 		return { ok: true, ...r };
 	} catch (error) {
 		log("schedules_reload_failed", { reason: error?.message ?? String(error) });
+		await removeOff();
 		return { failed: error?.message ?? String(error) };
 	}
 }

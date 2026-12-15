@@ -314,9 +314,9 @@ test("PR trigger missing run.flow is a config error", () => {
 // cron names its id, the webhook kinds their raw-file index -- so the operator can find the entry.
 const KINDS = [
 	{ kind: "cron", entry: CRON, mentions: "nightly-tidy" },
-	{ kind: "label", entry: LABEL, mentions: "trigger at index 0" },
-	{ kind: "comment", entry: COMMENT, mentions: "trigger at index 0" },
-	{ kind: "pull_request", entry: PR_LABELED, mentions: "trigger at index 0" },
+	{ kind: "label", entry: LABEL, mentions: "trigger row 1 (index 0)" },
+	{ kind: "comment", entry: COMMENT, mentions: "trigger row 1 (index 0)" },
+	{ kind: "pull_request", entry: PR_LABELED, mentions: "trigger row 1 (index 0)" },
 ];
 const withRun = (entry, over) => ({ ...entry, run: { ...entry.run, ...over } });
 
@@ -838,7 +838,7 @@ const withCommand = (entry, command = "wf run") => {
 };
 // The full `at` prefix a kind's messages carry -- cron names its id, the rest their raw-file index --
 // so the pins below can be COMPLETE message strings per the action-vocabulary test's doctrine.
-const cmdAt = (kind) => (kind === "cron" ? `cron trigger "nightly-tidy"` : "trigger at index 0");
+const cmdAt = (kind) => (kind === "cron" ? `cron trigger "nightly-tidy"` : "trigger row 1 (index 0)");
 
 test("run.command survives normalization on all four trigger kinds, in run.flow's place", () => {
 	// The whole run, not the one field: a command trigger's normalized shape is pinned here once, so a
@@ -903,9 +903,9 @@ test("neither flow nor command still refuses as flow-required, now naming the al
 	// run.command)" amendment silently vanished, which is the exact drift the :372 doctrine refuses.
 	const cases = [
 		[{ ...CRON, run: { kind: "local", folder: "/proj", task: "t" } }, `cron trigger "nightly-tidy": run.flow must be a non-empty string (or use run.command): ${PATH}`],
-		[{ ...LABEL, run: { kind: "github" } }, `trigger at index 0: label trigger run.flow must be a non-empty string (or use run.command): ${PATH}`],
-		[{ ...COMMENT, run: { kind: "github" } }, `trigger at index 0: comment trigger run.flow (the default flow) must be a non-empty string (or use run.command): ${PATH}`],
-		[{ ...PR_AUTO, run: { kind: "github" } }, `trigger at index 0: pull_request trigger run.flow must be a non-empty string (or use run.command): ${PATH}`],
+		[{ ...LABEL, run: { kind: "github" } }, `trigger row 1 (index 0): label trigger run.flow must be a non-empty string (or use run.command): ${PATH}`],
+		[{ ...COMMENT, run: { kind: "github" } }, `trigger row 1 (index 0): comment trigger run.flow (the default flow) must be a non-empty string (or use run.command): ${PATH}`],
+		[{ ...PR_AUTO, run: { kind: "github" } }, `trigger row 1 (index 0): pull_request trigger run.flow must be a non-empty string (or use run.command): ${PATH}`],
 	];
 	for (const [entry, message] of cases) {
 		assert.throws(
@@ -931,7 +931,7 @@ test("run.command and run.instructions refuse together on each webhook kind -- n
 	for (const entry of [LABEL, COMMENT, PR_AUTO]) {
 		assert.throws(
 			() => parse([withRun(withCommand(entry), { instructions: "prefer X" })]),
-			(e) => isConfigError(e) && e.message.includes(`trigger at index 0: run.command and run.instructions cannot be combined -- instructions render into the prompt envelope, and a command job's prompt is the exact /name args line with no envelope, so nothing would render them: ${PATH}`),
+			(e) => isConfigError(e) && e.message.includes(`trigger row 1 (index 0): run.command and run.instructions cannot be combined -- instructions render into the prompt envelope, and a command job's prompt is the exact /name args line with no envelope, so nothing would render them: ${PATH}`),
 			`${entry.on.type} must refuse the pair`,
 		);
 	}
@@ -957,7 +957,7 @@ test('run.command with a leading "/" is refused -- the runner adds the slash its
 	// already passed the entry, inside the paid path instead of here.
 	assert.throws(
 		() => parse([withCommand(LABEL, "/wf run")]),
-		(e) => isConfigError(e) && e.message.includes(`trigger at index 0: run.command must not start with "/" -- the runner prepends the slash when it builds the /name args prompt, so a written one would dispatch "//name" (got "/wf run"): ${PATH}`),
+		(e) => isConfigError(e) && e.message.includes(`trigger row 1 (index 0): run.command must not start with "/" -- the runner prepends the slash when it builds the /name args prompt, so a written one would dispatch "//name" (got "/wf run"): ${PATH}`),
 	);
 });
 
@@ -977,7 +977,7 @@ test("run.command containing a control character is refused -- a newline would s
 	for (const bad of ["\u001b[1m", "a\nb"]) {
 		assert.throws(
 			() => parse([withCommand(COMMENT, bad)]),
-			(e) => isConfigError(e) && e.message.includes(`trigger at index 0: run.command must not contain control characters -- a newline would smuggle a second line into what the operator reviewed as one command line (got ${JSON.stringify(bad)}): ${PATH}`),
+			(e) => isConfigError(e) && e.message.includes(`trigger row 1 (index 0): run.command must not contain control characters -- a newline would smuggle a second line into what the operator reviewed as one command line (got ${JSON.stringify(bad)}): ${PATH}`),
 			`${JSON.stringify(bad)} must refuse at load`,
 		);
 	}
@@ -1371,11 +1371,11 @@ test("every forge kind has a pull_request action list, an issue one or the issue
 test("a forge missing from an action table refuses the entry, naming the trigger, its type and the forge, never a bare TypeError", () => {
 	const missing = (at, type, kind) => (e) => isConfigError(e) && e.message === `${at}: a ${type} trigger has no action list for ${kind}, so this build cannot check its on.action: ${PATH}`;
 	for (const kind of FORGE_KINDS) {
-		for (const type of ["pull_request", "issue"]) assert.throws(() => forgeActions({}, kind, "trigger at index 2", type, PATH), missing("trigger at index 2", type, kind), `${type} ${kind}`);
+		for (const type of ["pull_request", "issue"]) assert.throws(() => forgeActions({}, kind, "trigger row 3 (index 2)", type, PATH), missing("trigger row 3 (index 2)", type, kind), `${type} ${kind}`);
 	}
-	assert.equal(forgeActions(PR_ACTIONS, "github", "trigger at index 0", "pull_request", PATH), PR_ACTIONS.github);
+	assert.equal(forgeActions(PR_ACTIONS, "github", "trigger row 1 (index 0)", "pull_request", PATH), PR_ACTIONS.github);
 	// An own row only: a name the prototype answers, or an array that coerces to a forge's key, is no row.
-	for (const kind of ["constructor", "toString", "__proto__", ["github"]]) assert.throws(() => forgeActions(PR_ACTIONS, kind, "trigger at index 0", "pull_request", PATH), isConfigError, String(kind));
+	for (const kind of ["constructor", "toString", "__proto__", ["github"]]) assert.throws(() => forgeActions(PR_ACTIONS, kind, "trigger row 1 (index 0)", "pull_request", PATH), isConfigError, String(kind));
 	// Both normalizers ask through it. No shipped table lacks a row, so one is taken out for the call and put back in
 	// its place, since other tests read the tables in order.
 	const entries = [
@@ -1386,7 +1386,7 @@ test("a forge missing from an action table refuses the entry, naming the trigger
 		const rows = Object.entries(table);
 		delete table[kind];
 		try {
-			assert.throws(() => parse([CRON, entry]), missing("trigger at index 1", entry.on.type, kind), `${entry.on.type} ${kind}`);
+			assert.throws(() => parse([CRON, entry]), missing("trigger row 2 (index 1)", entry.on.type, kind), `${entry.on.type} ${kind}`);
 		} finally {
 			for (const [name] of rows) delete table[name];
 			for (const [name, row] of rows) table[name] = row;
@@ -1678,7 +1678,7 @@ test("run.portfolio is refused on every webhook kind on every forge, false inclu
 		for (const value of [true, false]) {
 			assert.throws(
 				() => parse([withRun(entry, { portfolio: value })]),
-				(e) => isConfigError(e) && e.message.startsWith("trigger at index 0: run.portfolio is only available on a cron trigger") && e.message.endsWith(PATH),
+				(e) => isConfigError(e) && e.message.startsWith("trigger row 1 (index 0): run.portfolio is only available on a cron trigger") && e.message.endsWith(PATH),
 				`${entry.run.kind} ${entry.on.type} must refuse portfolio ${value}`,
 			);
 		}
