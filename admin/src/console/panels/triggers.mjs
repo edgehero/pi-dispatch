@@ -313,14 +313,16 @@ function ruleRow(v, r, marks) {
         · ${t.backend ?? "each host's default"} venue
       </p>
       <p class="tr-chips">
-        ${r.chips.map((c) => {
-          const [status, icon, label] = CHIP[c.kind] ?? [
-            null,
-            "info",
-            "Option",
-          ];
-          return ui.chip(`${label}: ${c.text}`, { status, icon });
-        })}
+        ${ui.chips(
+          r.chips.map((c) => {
+            const [status, icon, label] = CHIP[c.kind] ?? [
+              null,
+              "info",
+              "Option",
+            ];
+            return [`${label}: ${c.text}`, { status, icon }];
+          }),
+        )}
       </p>
     </div>
     <div class="tr-status">

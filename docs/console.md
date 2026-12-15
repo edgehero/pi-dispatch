@@ -1855,9 +1855,8 @@ phone and Home's composer. An operator's alone, on a console that takes changes.
 - **The task**: its title, where it is kept (an issue on the project's forge), the automation that picks it up with its
   label, its skill and its limit, what today has left, and Done when, one line for each thing that is then true.
 - **Options for this one task**: the model (`provider/model`), the turns at most (a number, or `none` for
-  [no limit](triggers.md#no-limit)), the skill and the image. An empty one is
-  the automation's own. A model needs a known price and an image a pinned name. A task with one of its own leaves its pull
-  request to you, with no follow-ups.
+  [no limit](triggers.md#no-limit)), the skill and the image. An empty one is the automation's own. A model needs a known
+  price and an image a pinned name. With any of its own, a task gets no follow-ups and its merge is yours.
 - **What happens when you create it**, step by step: when it starts, as the machines are now, and who merges its pull request,
   which is you unless the automation lets pi, or pi-dispatch by a [merge grant](merge-grant.md), do it. The steps change as
   you fill the form: with **Let pi start right away** off nothing starts and no cost is named, and with an option of the
@@ -2424,6 +2423,11 @@ mark. A task that waits without a question, for its failed checks or the merge i
 not ready. Where what waits could not be read, every slot is empty, and no run is ready while such a task names no last run. A viewer sees the same marks, in words that name a person ("Asks a person").
 The other lists get theirs as their pages move to the one layout.
 
+A **?** beside a card's title opens what the title means, with a link to its docs page. Press it, or Enter or Space on it;
+Escape, a press elsewhere, or opening another one closes it. An open one holds its card still, so a live update never shuts
+it while you read. It works with scripts off too, where its own ? closes it.
+
+A row shows two chips at most, what matters most first, and says the rest after them in words.
 
 ### Money and times
 
@@ -3675,7 +3679,7 @@ read its tokens file, and then the note says so: the console could not read its 
 `pi-dispatch doctor` ([Sessions](#sessions)).
 
 **A panel you are using is kept still.** While a preview is open for a panel, or you have typed into or focused one of
-its fields, or its editor is open, updates to that panel wait: it says "Updates paused while you edit" and "Newer data
+its fields, or its editor or a card's [?](#marks-and-the-help-button) is open, updates to that panel wait: it says "Updates paused while you edit" and "Newer data
 is waiting. It shows when you are done here: once you leave a field you did not change, apply or set back what you
 changed, and close what you opened.", and the newest update lands when you do. Show it now, on the note, closes what
 holds the panel (its preview, an editor you did not change, the field you are in) and shows the update at once. It

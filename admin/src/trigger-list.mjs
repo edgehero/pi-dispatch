@@ -54,10 +54,14 @@ export { recordMatchesTrigger };
 
 function chipsOf(t, packagesAvailable) {
   const chips = [];
-  const add = (kind, text) => chips.push({ kind, text });
+  // What matters most comes first, since a row shows two and says the rest in words (issue #1325): that it starts nothing (switched
+  // off, or a spent one-shot), that its agent may land its own change, what makes a run cost more, what it writes, then what it
+  // reaches, where it runs (a venue, an image) after the rest, whom it asks, and last what only narrows it.
+  const FIRST = { off: 0, spent: 1, merge: 2, "costs-more": 3, writes: 4, reaches: 5, place: 6, asks: 7, narrows: 8, option: 9 };
+  const add = (kind, text, at = FIRST[kind]) => chips.push({ kind, text, at });
   if (t.replicas > 1) add("costs-more", `${t.replicas} independent sandboxes`);
-  if (t.backend) add("reaches", `venue ${t.backend}`);
-  if (t.image) add("reaches", "custom job image");
+  if (t.backend) add("reaches", `venue ${t.backend}`, FIRST.place);
+  if (t.image) add("reaches", "custom job image", FIRST.place);
   if (packagesAvailable && t.packages !== false) add("reaches", "staged packages");
   if (t.skillsDir) add("reaches", "injected skills");
   if (t.mcp?.length) add("reaches", `MCP: ${t.mcp.join(", ")}`);
@@ -72,7 +76,7 @@ function chipsOf(t, packagesAvailable) {
   if (t.runKind === "local") add("narrows", `${t.debounceSeconds ?? 10}s debounce, one pending follow-up`);
   if (t.portfolio === true) add("writes", "budget split");
   if (t.instructions) add("writes", "standing instructions");
-  if (t.mayMerge === true) add("writes", "may merge");
+  if (t.mayMerge === true) add("writes", "may merge", FIRST.merge);
   if (t.awaitInput === true || t.gates?.length) add("asks", "may wait for a person");
   if (t.steer === true) add("asks", "takes messages");
   if (t.recover === true) add("writes", "recovers a lost run");
@@ -87,7 +91,7 @@ function chipsOf(t, packagesAvailable) {
   if (t.disarmed) add("spent", "spent one-shot");
   // Issue #1359: its row says it starts nothing, beside everything it would do once it is switched on.
   if (t.off === true) add("off", "switched off");
-  return chips;
+  return chips.sort((a, b) => a.at - b.at).map(({ kind, text }) => ({ kind, text }));
 }
 
 /** At most 512 future ticks; no process-local timezone fallback is permitted. */

@@ -29,7 +29,8 @@ import { runConsoleScript } from "./helpers/script-dom.mjs";
 const MIN = 60_000;
 const text = (html) => String(html).replace(/<svg.*?<\/svg>/gs, "").replace(/<[^>]+>/g, " ").replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/\s+/g, " ").replace(/ ([.,:;])/g, "$1");
 const panel = (html, id) => { const at = html.indexOf(`id="${id}" data-panel`); assert.ok(at > 0, id); const next = html.indexOf("data-panel>", at + id.length + 20); return html.slice(at, next < 0 ? undefined : html.lastIndexOf("<", next)); };
-const said = (html, id) => text(panel(html, id));
+/** A panel as it is read with its ? shut: what that opens is a definition (issue #1325), held in `console-page-parts.test.mjs`. */
+const said = (html, id) => text(panel(html, id).replace(/<details class="wf-tip"[^]*?<\/details>/g, ""));
 const TASK = { page: "task", query: "item=github%3Aacme%2Fapi%23131", panel: "p-wt-ask" };
 /** api#131's task where its council came to `came`, for `role`. */
 async function task(came, { over, ...opts } = {}) {

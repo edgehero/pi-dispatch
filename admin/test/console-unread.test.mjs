@@ -274,7 +274,7 @@ test("/parked: what was not read makes the count a floor and says which, and wha
   // The results unread over a read list: the questions and how many wait, and nothing of any draft.
   const model = { ...answererFixture(NOW), state: "unavailable", partial: true, rows: [] };
   const unsplit = await draw(model, snap);
-  assert.match(unsplit, new RegExp(`most urgent first (?:at least )?${parked.length} `));
+  assert.match(unsplit.replace(/Needs you, most urgent first \? .*? docs\/console\.md /, "Needs you, most urgent first "), new RegExp(`most urgent first (?:at least )?${parked.length} `));
   for (const said of ["Drafted for you", "Not answered for you", "was answered from a draft today"]) assert.ok(!unsplit.includes(said), said);
   assert.match(unsplit, /so whether a draft is ready is not known/);
   // That state read the results (only the triggers file failed), and so does a partial read: the rows say their drafts.

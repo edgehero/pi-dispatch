@@ -44,7 +44,7 @@ import { SCHEDULER_ID_MAX, SCHEDULER_JOB_PREFIX, cronRunOf } from "@edgehero/pi-
 import { fillPath } from "./addresses.mjs";
 import { html, isSafeHtml } from "./html.mjs";
 import { ICON_NAMES, SPRITE } from "./pulse-icons.mjs";
-import { STATUS_KINDS, outcomeWord } from "../words.mjs";
+import { STATUS_KINDS, docsHref, outcomeWord } from "../words.mjs";
 
 const ICONS = new Set(ICON_NAMES);
 
@@ -349,6 +349,21 @@ export function chip(text, { status = null, icon: glyph = null, title = null } =
   return html`<span class="${classes("chip", toneOrNull(status, "chip"))}"${given(title) ? html` title="${title}"` : null}>${glyph === null ? null : icon(glyph)}${text}</span>`;
 }
 
+/** The most chips a row of a list shows (issue #1325): a third makes a row of pills to be read one by one. */
+export const ROW_CHIPS_MAX = 2;
+
+/**
+ * A row's chips, at most `ROW_CHIPS_MAX` of them: `items` is `[text, options]` for each (`chip`'s own), the one that matters most
+ * first and an absent one null, and what comes after the second is said after them as plain words. So nothing a row says is
+ * lost, and nothing is behind a "+3" somebody must open. A row that can hold more than two always goes through here; a test
+ * counts the chips of every row of every golden.
+ */
+export function chips(items) {
+  const all = (Array.isArray(items) ? items : []).filter((x) => x !== null && x !== undefined && x !== false);
+  const rest = all.slice(ROW_CHIPS_MAX);
+  return html`${all.slice(0, ROW_CHIPS_MAX).map(([text, opts]) => chip(text, opts))}${rest.length === 0 ? null : html`<span class="wf-rest">${rest.map(([text, opts], i) => html`${i > 0 ? " · " : null}${given(opts?.title) ? html`<span title="${opts.title}">${text}</span>` : text}`)}</span>`}`;
+}
+
 /**
  * A project tag: the project's name on a neutral pill. `title` is the name whole where a page's rules cut the tag to
  * its column (the timeline's row heads).
@@ -433,19 +448,39 @@ export function slots({ run = 0, hold = 0, free = 0, label = null } = {}) {
 // ---- containers ----------------------------------------------------------------------------------------------------------
 
 /**
- * A card: an optional head (the status slot where `mark` names the state of what the card is of, a kind or a slot drawn for its reader, an `h2` title, a sub line,
- * and `end` at its right), then `body`. `flush` drops the padding
+ * A card: an optional head (the status slot where `mark` names the state of what the card is of, a kind or a slot drawn for its reader,
+ * an `h2` title, its definition behind a ? where `help` gives one (`tip`), a sub line, and `end` at its right), then `body`. `flush`
+ * drops the padding
  * (a table's card), `tint` and `ring` name the status whose tint fills it or whose ring outlines it (one status for
  * both). `tag` is `div` (the default) or `article`; never the panel's `section`.
  */
-export function card({ title = null, mark: slot = null, sub = null, end = null, flush = false, tint = null, ring = null, body = null, tag = "div" } = {}) {
+export function card({ title = null, mark: slot = null, help = null, sub = null, end = null, flush = false, tint = null, ring = null, body = null, tag = "div" } = {}) {
   if (tag !== "div" && tag !== "article") throw new RangeError(`kit.card: a card is a div or an article, not ${JSON.stringify(tag)}`);
   if (tint !== null && ring !== null && tint !== ring) throw new RangeError("kit.card: tint and ring name the same status");
   const cls = classes("card", flush && "card--flush", tint !== null && "card--tint", ring !== null && "card--ring", toneOrNull(tint ?? ring, "card"));
   const head = given(title) || given(sub) || given(end)
-    ? html`<div class="card__head">${slot === null ? null : isSafeHtml(slot) ? slot : mark(slot)}${given(title) ? html`<h2>${title}</h2>` : null}${given(sub) ? html`<span class="card__sub">${sub}</span>` : null}${given(end) ? html`<span class="end">${end}</span>` : null}</div>`
+    ? html`<div class="card__head">${slot === null ? null : isSafeHtml(slot) ? slot : mark(slot)}${given(title) ? html`<h2>${title}</h2>` : null}${help === null ? null : tip(help)}${given(sub) ? html`<span class="card__sub">${sub}</span>` : null}${given(end) ? html`<span class="end">${end}</span>` : null}</div>`
     : null;
   return tag === "article" ? html`<article class="${cls}">${head}${body}</article>` : html`<div class="${cls}">${head}${body}</div>`;
+}
+
+/**
+ * The ? of a card's head (the WorkShell card, issue #1325): a small button that opens what the card's title means and one link to
+ * its docs page, so the definition is there for whoever asks and on nobody else's page. `what` the thing defined, `body` its
+ * text, `docs` a docs page with its heading (`docsHref`'s form).
+ *
+ * A `<details>`, as the person menu is, so it opens and closes by a press, Enter or Space with no script, under the CSP, and one
+ * `name` for all of them, so a browser closes one as another opens. The script adds what a details does not do: Escape and
+ * a press elsewhere close it (`script.mjs`), and an open one holds its panel, so a live update never shuts it under its reader.
+ * It is drawn in the head, which the stylesheet places it under, so it is never wider than its card.
+ *
+ * WHAT GOES IN ONE: a definition. What a person needs in order to act, a refusal, a warning and a number stay on the page.
+ */
+export function tip({ what, body, docs }) {
+  if (!given(what) || !given(body)) throw new TypeError("kit.tip: a popover says what it is of and what that means");
+  const href = docsHref(docs);
+  if (href === null) throw new RangeError(`kit.tip: a docs page is docs/<page>.md with its heading, not ${JSON.stringify(docs)}`);
+  return html`<details class="wf-tip" name="wf-tip"><summary class="wf-help" aria-label="${what}: what it means" title="${what}: what it means">?</summary><div class="wf-tip__b" role="note"><b>${what}</b><p>${body}</p>${outLink({ href, label: docs.replace(/#.*$/, "") })}</div></details>`;
 }
 
 /** A card's one big number and what it counts: `<p class="kpi"><b>5</b><span>jobs waiting to start</span></p>`. */

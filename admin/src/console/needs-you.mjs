@@ -175,6 +175,13 @@ export const NEED_IMAGE_GONE = Object.freeze({
   closed: () => "Kept, but the machine that keeps it cannot open it now.",
 });
 
+/** What Needs you means, behind its ? on Home and on Tasks' own list (issue #1325): the kinds, their order, and what is never in it. */
+export const NEEDS_YOU_HELP = Object.freeze({
+  what: "Needs you",
+  body: "What goes no further without a person: a question pi or an always-on automation asked, an approval, a To do, a merge left to a person, and what has to be fixed before work goes on. Blocking first, then High, then what has waited longest. A request its project's council still has and a To do held until a day are not here yet.",
+  docs: "docs/console.md#needs-you",
+});
+
 /** Under a request's links (the WorkTask card): where they open, and why the host stands beside each. */
 export const NEED_LINKS_NOTE = "Each opens in a new tab. The console never fetches a link, and always shows its host, so a label cannot hide where it goes.";
 

@@ -199,9 +199,9 @@ function statusChips(item, operator = false, now = null) {
   const st = item.status;
   if (!st) return [];
   return [
-    ...st.parked.map((p) => ui.chip(parkedText(p, operator, now), { status: "parked" })),
-    ...st.held.slice(0, 1).map((h) => ui.chip(Number.isFinite(h.until) ? html`held until ${exactTimeHtml(h.until)}` : "held: waiting for its condition", { status: "idle", icon: "hourglass" })),
-    ...(st.running.length > 0 ? [ui.chip(st.running.length > 1 ? `being worked: ${st.running.length} runs` : "being worked", { status: "running" })] : []),
+    ...st.parked.map((p) => [parkedText(p, operator, now), { status: "parked" }]),
+    ...st.held.slice(0, 1).map((h) => [Number.isFinite(h.until) ? html`held until ${exactTimeHtml(h.until)}` : "held: waiting for its condition", { status: "idle", icon: "hourglass" }]),
+    ...(st.running.length > 0 ? [[st.running.length > 1 ? `being worked: ${st.running.length} runs` : "being worked", { status: "running" }]] : []),
   ];
 }
 
@@ -236,21 +236,21 @@ function dependencyHtml(m, item) {
  * (idle, the flag: a pin is a person's, so an operator reads it as theirs), who put it into Now, closed on the forge
  * (ok), and blocked on the forge (attention, the chain). Not red: failed is a run's word everywhere else in the console,
  * and a blocked item has failed at nothing; and with blocked in the attention tone a pin is grey, so yellow says
- * blocked alone. Every chip says its state in words, so the tone is never the only sign. Lanes and a project's
- * Overview draw the same.
+ * blocked alone. Every chip says its state in words, so the tone is never the only sign. What holds an item comes first,
+ * since a row shows two chips and says the rest in words (`ui.chips`, issue #1325). Lanes and a project's Overview draw the same.
  */
 export function markChips(m, item) {
   const blockers = item.blockers.slice(0, 2).map(m.short).join(", ");
-  return [
+  return ui.chips([
     ...statusChips(item, m.operator, m.now),
-    item.kind === "pr" ? ui.chip("pull request") : null,
-    item.draft ? ui.chip("draft") : null,
-    item.pull ? ui.chip(`pull request ${m.short(item.pull)} open`, { status: "ok", icon: "pr", title: item.pull }) : null,
-    item.pinned !== null ? ui.chip(`pinned by ${m.operator ? "you" : "a person"}`, { status: "idle", icon: "flag" }) : null,
-    placerMark(item) ? ui.chip(placerMark(item), { status: "idle" }) : null,
-    item.closed ? ui.chip("closed on the forge", { status: "ok", icon: "done" }) : null,
-    item.blockers.length > 0 ? ui.chip(`blocked by ${blockers}${item.blockers.length > 2 ? " and more" : ""}`, { status: "attention", icon: "chain", title: item.blockers.join(", ") }) : null,
-  ].filter(Boolean);
+    item.blockers.length > 0 ? [`blocked by ${blockers}${item.blockers.length > 2 ? " and more" : ""}`, { status: "attention", icon: "chain", title: item.blockers.join(", ") }] : null,
+    item.pull ? [`pull request ${m.short(item.pull)} open`, { status: "ok", icon: "pr", title: item.pull }] : null,
+    item.closed ? ["closed on the forge", { status: "ok", icon: "done" }] : null,
+    item.pinned !== null ? [`pinned by ${m.operator ? "you" : "a person"}`, { status: "idle", icon: "flag" }] : null,
+    item.kind === "pr" ? ["pull request"] : null,
+    item.draft ? ["draft"] : null,
+    placerMark(item) ? [placerMark(item), { status: "idle" }] : null,
+  ]);
 }
 
 /** A reference as the tab draws it (issue #1291): short where the project's members let it be, whole in its title. */
@@ -273,7 +273,7 @@ function refHtml(m, ref) {
  */
 function itemHtml(m, item, lane, n) {
   const marks = [
-    ...markChips(m, item),
+    markChips(m, item),
     item.forecast ? html`<span class="muted rm-forecast">from ${item.forecast.start}, ${item.forecast.days} day${item.forecast.days === 1 ? "" : "s"}</span>` : null,
   ];
   const why = m.operator && typeof item.why === "string" ? html`<p class="rm-why">${item.why}</p>` : null;

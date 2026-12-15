@@ -855,6 +855,35 @@ export const CONSOLE_SCRIPT = `"use strict";
       if (menu.open && e && e.relatedTarget && !menu.contains(e.relatedTarget)) menu.open = false;
     });
   }
+  // The ? of a card's head (issue #1325, kit.mjs tip): a <details> that opens without this script. Escape closes the open one
+  // and gives the keyboard back to its ?; a press elsewhere, or Tab past its link, closes it. A press on its own words moves the
+  // focus to the nearest thing around it that takes one (<main>), and in WebKit so does a press on its link, before the click
+  // is sent: that is no leaving, so the focus ends it only where it goes somewhere that does not hold the popover. Found when it is asked for and
+  // never kept: a live update swaps the panel it was drawn in. It listens after the person menu, so an Escape that shut the menu
+  // shuts nothing else, and it marks its own, so the dialog, the map and the fleet chat leave theirs.
+  var openTip = function () { return typeof document.querySelector === "function" ? document.querySelector("details.wf-tip[open]") : null; };
+  document.addEventListener("keydown", function (e) {
+    var tip = e && e.key === "Escape" && !e.defaultPrevented ? openTip() : null;
+    if (!tip) return;
+    // Where the focus is on what holds the popover (after a press on its words; WebKit gives a pressed ? none), it is the reader's
+    // place in it all the same; only a focus they put somewhere else stays there.
+    var at = document.activeElement;
+    var inside = !at || tip.contains(at) || at.contains(tip);
+    tip.removeAttribute("open");
+    if (typeof e.preventDefault === "function") e.preventDefault();
+    var summary = inside ? tip.querySelector("summary") : null;
+    if (summary) summary.focus();
+  });
+  var leftTip = function (to) {
+    var tip = to ? openTip() : null;
+    if (tip && !tip.contains(to)) tip.removeAttribute("open");
+  };
+  document.addEventListener("click", function (e) { leftTip(e && e.target); });
+  document.addEventListener("focusout", function (e) {
+    var tip = openTip();
+    var to = e ? e.relatedTarget : null;
+    if (tip && to && e.target && tip.contains(e.target) && !to.contains(tip)) leftTip(to);
+  });
   // The top line's search (shell.mjs toplineHtml) sends its words trimmed: a space typed before or after them is not one
   // the runs page's search takes, so its field's pattern refuses it. The browser checks the pattern before it fires a
   // submit, so the trim is made where it refuses (the field's "invalid", seen here as it is dispatched): trimmed and
@@ -2188,6 +2217,8 @@ ${FIT_JS}
     // Issue #1356: a Needs you item's More from pi, opened to read: a swap would fold it shut under the reader. The fold
     // itself, never a detail inside it, whose first one is drawn open while More from pi is shut.
     if (panel.querySelector(".ny__more > details[open]")) return true;
+    // Issue #1325: a card's ? opened to read, for the same reason.
+    if (panel.querySelector("details.wf-tip[open]")) return true;
     var active = document.activeElement;
     if (active && panel.contains(active) && isField(active) && active.closest && active.closest(HELD_FORMS)) return true;
     return changedField(panel) !== null;
@@ -2330,7 +2361,8 @@ ${FIT_JS}
     lanes.scrollLeft += by;
   }
   // What holds the focus inside el, as new markup can find it again: a form's control by its form (formKey), else a
-  // link by its href, else a region that scrolls by its name; null when the focus is elsewhere or on el itself.
+  // link by its href, else a region that scrolls by its name, else what opens a fold or a ? by its name; null when the focus
+  // is elsewhere or on el itself.
   function focusIn(el) {
     var active = document.activeElement;
     if (!active || active === el || typeof el.contains !== "function" || !el.contains(active)) return null;
@@ -2345,15 +2377,33 @@ ${FIT_JS}
       count[name] = (count[name] || 0) + 1;
       if (regions[i] === active) region = { name: name, nth: count[name] };
     }
-    return { region: region, el: active, find: form ? formKey(form, form.getAttribute("data-action") || "", active) : null, href: href, toggle: toggle };
+    var opener = region === null && String(active.localName).toLowerCase() === "summary" ? openerKey(el, active) : null;
+    return { opener: opener, region: region, el: active, find: form ? formKey(form, form.getAttribute("data-action") || "", active) : null, href: href, toggle: toggle };
+  }
+  // A summary among the panel's by its name, or its words where it has none, and by which of that name it is (issue #1325).
+  function openerName(s) { return s.getAttribute("aria-label") || s.textContent; }
+  function openerKey(el, summary) {
+    var all = el.querySelectorAll("summary"), name = openerName(summary), nth = 0;
+    for (var i = 0; i < all.length; i++) {
+      if (openerName(all[i]) !== name) continue;
+      nth += 1;
+      if (all[i] === summary) return { name: name, nth: nth };
+    }
+    return null;
+  }
+  function openerOf(el, key) {
+    var all = el.querySelectorAll("summary"), nth = 0;
+    for (var i = 0; i < all.length; i++) if (openerName(all[i]) === key.name && (nth += 1) === key.nth) return all[i];
+    return null;
   }
   // focusBack's rule after a swap: the same form's button, else a link to the same place, else (a filter bar's toggle)
-  // the new bar's toggle, else the region of the same name, else the panel itself, focusable by script alone. Without scrolling: the reader's place is
+  // the new bar's toggle, else the region of the same name, else what opens the same fold or ?, else the panel itself, focusable by script alone. Without scrolling: the reader's place is
   // theirs.
   function keepFocus(el, keep) {
     if (inPage(keep.el)) return;
     var to = keep.find ? sameButton(el, keep.find) : keep.href !== null ? sameLink(el, keep.href) : keep.toggle && typeof el.querySelector === "function" ? el.querySelector("[data-filter-toggle]") : null;
     if (!to && keep.region) to = regionOf(el, keep.region.name, keep.region.nth);
+    if (!to && keep.opener) to = openerOf(el, keep.opener);
     to = to || el;
     if (typeof to.focus !== "function") return;
     if (to === el && typeof to.hasAttribute === "function" && typeof to.setAttribute === "function" && !to.hasAttribute("tabindex")) to.setAttribute("tabindex", "-1");
@@ -2419,7 +2469,8 @@ ${FIT_JS}
     }
     var editors = panel.querySelectorAll("details[open]");
     for (var i = 0; i < editors.length; i++) if (editors[i].querySelector("form[data-action]")) editors[i].removeAttribute("open");
-    // A Needs you item's More from pi, opened to read, holds the panel too (inUse): Show it now folds it.
+    // A Needs you item's More from pi, opened to read, holds the panel too (inUse): Show it now folds it. A card's ? is shut
+    // already: this press is one elsewhere (leftTip).
     var reading = panel.querySelectorAll(".ny__more > details[open]");
     for (var r = 0; r < reading.length; r++) reading[r].removeAttribute("open");
     // A field of the panel that holds the focus would hold the panel: the focus goes to the panel itself (focusable by

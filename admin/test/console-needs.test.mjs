@@ -28,7 +28,8 @@ const MIN = 60_000;
 const NOW = NEEDS_NOW;
 const text = (markup) => String(markup).replace(/<[^>]+>/g, " ").replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
 const panelOf = (page, id) => { const at = page.indexOf(`id="${id}" data-panel`); assert.ok(at > 0, id); return page.slice(at, page.indexOf("</section>", at)); };
-const listOf = (page) => panelOf(page, "p-wrq-needs");
+/** The list's panel as it is read shut: what its ? opens is a definition, held in `console-page-parts.test.mjs`. */
+const listOf = (page) => panelOf(page, "p-wrq-needs").replace(/<details class="wf-tip".*?<\/details>/s, "");
 const rowsOf = (page) => listOf(page).match(/<tr data-slot-here>[^]*?<\/tr>/g) ?? [];
 const viewOf = (snapshot, over = {}) => ({ page: "parked", role: "operator", readOnly: false, query: {}, env: {}, now: NOW, pages: PAGES, ...over, data: { snapshot, ...(over.data ?? {}) } });
 const kinds = (snapshot, over) => needsPageOf(viewOf(snapshot, over)).items.map((it) => it.kind);

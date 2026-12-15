@@ -158,15 +158,15 @@ function refHtml(m, ref) {
   return shown === ref ? html`<span class="code">${ref}</span>` : html`<span class="code" title="${ref}">${shown}</span>`;
 }
 
-/** The chips of an item: its project, a pull request or a draft, its pin, blocked on the forge, and not open. */
+/** The chips of an item, what holds it first, as a roadmap's (`markChips`): blocked on the forge, not open, its pin, a pull request or a draft. */
 function chipsOf(m, item) {
-  return [
-    item.kind === "pr" ? ui.chip("pull request") : null,
-    item.draft ? ui.chip("draft") : null,
-    item.pinned !== null ? ui.chip(`pinned by ${m.operator ? "you" : "a person"}`, { status: "idle", icon: "flag" }) : null,
-    item.blockers.length > 0 ? ui.chip(`blocked by ${item.blockers.slice(0, 2).map(m.short).join(", ")}${item.blockers.length > 2 ? " and more" : ""}`, { status: "attention", icon: "chain", title: item.blockers.join(", ") }) : null,
-    item.open ? null : ui.chip("not an open item of this list", { status: "idle" }),
-  ].filter(Boolean);
+  return ui.chips([
+    item.blockers.length > 0 ? [`blocked by ${item.blockers.slice(0, 2).map(m.short).join(", ")}${item.blockers.length > 2 ? " and more" : ""}`, { status: "attention", icon: "chain", title: item.blockers.join(", ") }] : null,
+    item.open ? null : ["not an open item of this list", { status: "idle" }],
+    item.pinned !== null ? [`pinned by ${m.operator ? "you" : "a person"}`, { status: "idle", icon: "flag" }] : null,
+    item.kind === "pr" ? ["pull request"] : null,
+    item.draft ? ["draft"] : null,
+  ]);
 }
 
 /**

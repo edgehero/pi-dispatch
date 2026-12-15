@@ -46,7 +46,7 @@ export const NEW_TASK_WORDS = Object.freeze({
   doneWhenFor: "One line for each thing that is then true.",
   options: "Options for this one task",
   optionsSub: "model, turns, skill, image",
-  optionsNote: "An empty one is the automation's own. A model needs a known price, and an image its pinned name.",
+  optionsNote: "Empty means the automation's own. A model needs a known price, an image its pinned name. With any of its own, a task gets no follow-ups and its merge is yours.",
   next: "3 · What happens when you create it",
   now: "What happens now",
   start: "Let pi start right away",
@@ -179,7 +179,7 @@ function taskSection(nt, view) {
     ["Turns at most", box({ name: "maxTurns", label: "Turns at most", placeholder: run.maxTurns === null ? "the deployment's" : turnLimitText(run.maxTurns), type: "turns", says: "Turns at most" })],
     ["Skill", box({ name: "flow", label: "Skill", placeholder: a.flow })],
     ["Image", box({ name: "image", label: "Image", placeholder: own(run.image, "the deployment's"), mono: true })],
-  ])}<p class="wf-hint">${NEW_TASK_WORDS.optionsNote} A task with one of its own leaves its pull request to you, with no follow-ups.</p></div></details>`;
+  ])}<p class="wf-hint">${NEW_TASK_WORDS.optionsNote}</p></div></details>`;
   const none = a !== null || nt.unplaced === true ? null : tile(nt.triggersUnread ? NEW_TASK_WORDS.triggersUnreadTitle : NEW_TASK_WORDS.noneTitle, nt.triggersUnread ? NEW_TASK_WORDS.triggersUnread : `${nt.automations.length === 0 ? `No automation of ${nt.project.id} starts on a label.` : `No automation of ${nt.project.id} that starts on a label can be started from here.`} Open the issue alone, or add an automation first.`, { fix: nt.triggersUnread === true, acts: nt.triggersUnread ? null : ui.btn({ kind: ["sm", "ghost"], icon: "plus", label: "New automation", href: hrefTo(view, "trigger-add") ?? "/automation/triggers/new" }) });
   return html`<section class="wf-dlg__draft" id="p-wn-draft" aria-label="${shown ? "pi's draft" : "The task"}"><h3 class="wf-h3">${shown ? html`${TASK_DRAFT_WORDS.heading} <span class="wf-pi wf-pi--sm" aria-hidden="true">pi</span>` : NEW_TASK_WORDS.task}</h3>${props(rows)}${none}${leftOut(nt, view)}${r.kind === "azure" ? tile(NEW_TASK_WORDS.azureTitle, NEW_TASK_WORDS.azureText) : null}${shown ? html`<div><h4 class="wf-h4">${TASK_DRAFT_WORDS.text}</h4><textarea class="wf-compose__t wf-box wf-grow wf-grow--4" name="body" rows="4" aria-label="${TASK_DRAFT_WORDS.text}">${ui.textareaText(fields.body)}</textarea></div>` : null}<div><h4 class="wf-h4">${NEW_TASK_WORDS.doneWhen}</h4><textarea class="wf-compose__t wf-box wf-grow wf-grow--3" name="doneWhen" rows="3" aria-label="${NEW_TASK_WORDS.doneWhen}" placeholder="${NEW_TASK_WORDS.doneWhenFor}">${ui.textareaText(fields.doneWhen)}</textarea></div>${draftNotes(nt)}${options}</section>`;
 }

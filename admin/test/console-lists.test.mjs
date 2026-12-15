@@ -311,3 +311,14 @@ test("a list's board drawn again asks for its list alone, whatever query the pag
   const board = w.fetch.open("/api/roadmap/list-board?id=launch");
   assert.equal(board.method, "GET", "the list's own id, never the page's query added to it");
 }));
+
+test("an item shows two chips, what holds it first, and the rest after them in words (#1325)", async () => {
+  const data = listsData();
+  const read = data.listBoard.read;
+  const ref = "github:acme/api#3";
+  const items = read.facts.items.map((item) => (item.ref === ref ? { ...item, kind: "pr", draft: true } : item));
+  const page = await drawLists({ data: { ...data, listBoard: { ...data.listBoard, read: { ...read, facts: { ...read.facts, items } } } } });
+  const row = new RegExp(`<li class="rm-item"[^>]* data-ref="${ref}"[^]*?</li>`).exec(page)[0];
+  assert.equal((row.match(/class="chip\b/g) ?? []).length, 2);
+  assert.match(row.replace(/<[^>]+>/g, " ").replace(/\s+/g, " "), /blocked by #?\S*12 pinned by you pull request · draft/);
+});

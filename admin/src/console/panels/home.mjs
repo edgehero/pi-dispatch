@@ -15,7 +15,7 @@ import { artifactFileHref, artifactFrameHref, artifactPageHref } from "../../art
 import { outcomeKey, shortRef } from "../../words.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { usd2 } from "../../panel.mjs";
-import { NEEDS_YOU_HOME_MAX, needItemHtml } from "../needs-you.mjs";
+import { NEEDS_YOU_HELP, NEEDS_YOU_HOME_MAX, needItemHtml } from "../needs-you.mjs";
 import { shortRefOf } from "../roadmap-status.mjs";
 import { needsOffTask, waitsForCouncil, withCouncilText } from "../task-board.mjs";
 import { explainWait, waitContextOf } from "../wait-words.mjs";
@@ -102,8 +102,8 @@ export function homeGreeting(session, now) {
 }
 
 /** A card in the WorkHome card's frame: its head (title, a sub line, an end) and its body. */
-function wfCard({ title, sub = null, end = null, body, cls = "", label = null }) {
-  return html`<div class="wf-card${cls ? ` ${cls}` : ""}"${label === null ? null : html` aria-label="${label}"`}><div class="wf-card__h"><h2>${title}</h2>${sub !== null ? html`<span class="wf-card__sub">${sub}</span>` : null}${end !== null ? html`<span class="wf-card__end">${end}</span>` : null}</div>${body}</div>`;
+function wfCard({ title, help = null, sub = null, end = null, body, cls = "", label = null }) {
+  return html`<div class="wf-card${cls ? ` ${cls}` : ""}"${label === null ? null : html` aria-label="${label}"`}><div class="wf-card__h"><h2>${title}</h2>${help === null ? null : ui.tip(help)}${sub !== null ? html`<span class="wf-card__sub">${sub}</span>` : null}${end !== null ? html`<span class="wf-card__end">${end}</span>` : null}</div>${body}</div>`;
 }
 
 /** One state tile: a word and a sentence, no button (a part whose source is not built yet, or All clear). */
@@ -242,10 +242,10 @@ export const homeYou = homePanel(HOME_WORDS.youTitle, (s, view) => {
   const end = html`<a class="link" href="${hrefTo(view, "parked") ?? "/parked"}">${HOME_WORDS.allTasks}</a>`;
   // All clear by Needs you's one rule (`need.clear`, the headline's too): every read made, nothing to answer or fix, and
   // the last 24 hours read whole with no failure or refusal. Nothing to show but a day that is not clear says 0 and why.
-  if (need.clear) return wfCard({ title: HOME_WORDS.youTitle, sub: HOME_WORDS.clearSub, end, body: html`${stateTile(HOME_WORDS.clearTitle, HOME_WORDS.clearText, ui.mark("ready"))}${needsNotes(s, view, need, items, NEEDS_YOU_HOME_MAX)}` });
+  if (need.clear) return wfCard({ title: HOME_WORDS.youTitle, help: NEEDS_YOU_HELP, sub: HOME_WORDS.clearSub, end, body: html`${stateTile(HOME_WORDS.clearTitle, HOME_WORDS.clearText, ui.mark("ready"))}${needsNotes(s, view, need, items, NEEDS_YOU_HOME_MAX)}` });
   const zero = need.read && !need.noWorker && items.length === 0 && need.questionsMore === 0 && need.fix === 0 && need.merges === 0;
   const sub = zero ? HOME_WORDS.clearSub : total > shown.length ? `${count(shown.length)} of ${atLeast ? "at least " : ""}${count(total)}, ${HOME_WORDS.youSub}` : HOME_WORDS.youSub;
-  return wfCard({ title: HOME_WORDS.youTitle, sub, end, body: html`${shown.length > 0 ? html`<ul class="nys">${shown.map((it, i) => needItemHtml(it, { now: view.now, viewer: view?.role !== "operator", solid: i === 0 }))}</ul>` : null}${needsNotes(s, view, need, items, NEEDS_YOU_HOME_MAX)}` });
+  return wfCard({ title: HOME_WORDS.youTitle, help: NEEDS_YOU_HELP, sub, end, body: html`${shown.length > 0 ? html`<ul class="nys">${shown.map((it, i) => needItemHtml(it, { now: view.now, viewer: view?.role !== "operator", solid: i === 0 }))}</ul>` : null}${needsNotes(s, view, need, items, NEEDS_YOU_HOME_MAX)}` });
 });
 
 /**

@@ -401,7 +401,7 @@ const skillName = (name) => html`<code class="wf-mono">${name}</code>`;
 function possibleCalls(view) {
   const p = view.data?.possibleCalls ?? null;
   if (p === null) return null;
-  return html`<h3>The skill's calls</h3><p class="wf-sys__l">${ui.icon("chain", { size: "sm" })} <b>Possible calls:</b> ${p.names.map((name, i) => html`${i === 0 ? "" : ", "}${skillName(name)}`)}. ${p.names.length === 1 ? "Its name is" : "Their names are"} in the text of ${skillName(p.skill)}, which declares no steps, as it was at ${p.commit.slice(0, 7)} on ${p.where}. It is a guess, not a step, and nothing counts or decides on it.</p>`;
+  return html`<h3>The skill's calls</h3><p class="wf-sys__l">${ui.icon("chain", { size: "sm" })} <b>Possible calls:</b> ${p.names.map((name, i) => html`${i === 0 ? "" : ", "}${skillName(name)}`)}. Named in the text of ${skillName(p.skill)} at ${p.commit.slice(0, 7)} on ${p.where}. It is a guess, not a step, and nothing counts or decides on it.</p>`;
 }
 
 /** Each step's mark (the WorkRunLive card's list): the row's class, its icon, and the word a screen reader gets. */
