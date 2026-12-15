@@ -1,7 +1,7 @@
 {
   "card": "WorkRequests",
   "pr": 1357,
-  "words": "3de4f10039c8e473bce4b718417f285e0b5c230651e983fde6c69f83c0d23145",
+  "words": "978b68479b3128f381f3196b5e593acb8aea00c9cf431708b64b3c4c5f689829",
   "elements": [
     {"el":"p-wrq-needs","kind":"panel","status":"new","source":"admin/src/console/panels/needs.mjs#needsList","golden":["parked.operator","parked.viewer","panels/needs-story.operator"],"shows":"class=\"wt\"","reason":"20 rows to a page with how many there are, since a request's words are read for the rows drawn alone; the card draws nine and no pager. Its heads with no words are named by attribute: hidden text in a cell stood outside the box that scrolls the table and pushed a phone's page aside. Two columns from 1438 px, and one below, the side cards beside each other under the list, so no row's button is cut off at a laptop's width"},
     {"el":"p-wrq-council","kind":"panel","status":"new","source":"admin/src/console/panels/needs.mjs#needsCouncil","golden":["panels/needs-council.operator","panels/needs-council.viewer","panels/needs-story.operator"],"shows":"With the council","reason":"with no council anywhere it says so and how to turn one on; a viewer reads the same rows with no words of the request and no button"},
@@ -40,6 +40,7 @@
     {"el":"The subscriptions' state and each waiting job's check","kind":"provides","status":"real","source":"admin/src/console/panels/overview.mjs#needsOf","holds":"subscription"},
     {"el":"The roadmaps' requests and proposals (#1254)","kind":"provides","status":"new","source":"admin/src/roadmap-view.mjs#makeRoadmapService","holds":"waitingNow"},
     {"el":"The December story: titles, requests, times and amounts","kind":"sample","status":"illustrative","reason":"sample data; the goldens draw the console's own fixture deployment"},
-    {"el":"Answering holds: a job slot, and on a plan no dollars, with the model the run drew","kind":"readme","status":"illustrative","reason":"#1457"}
+    {"el":"Answering holds: a job slot, and on a plan no dollars, with the model the run drew","kind":"readme","status":"illustrative","reason":"#1457"},
+    {"el":"A To do row: what to do and by when, with Done…","kind":"readme","status":"illustrative","reason":"#1470"}
   ]
 }

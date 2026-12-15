@@ -1,7 +1,7 @@
 {
   "card": "WorkNewTask",
   "pr": 1358,
-  "words": "02459aa064bafdab534949722d1a216f9f189925b3a55a37fe4a5eab024d96fb",
+  "words": "6b75a032922f933f852454da27bfef726953a3ccc3d9ae77f25e175554a846ea",
   "elements": [
     {"el":"p-wn-dialog","kind":"panel","as":"p-wn-next","status":"new","source":"admin/src/console/panels/new-task.mjs#newTaskDialog","golden":["panels/task-new.operator","panels/task-new-started.operator","panels/task-new-goal.operator"],"shows":["role=\"dialog\"","id=\"p-wn-dialog\""],"reason":"drawn once with the page, so that a live update never takes a field a person is writing in: the page's one live panel is What happens, which stands inside it"},
     {"el":"p-wn-kept","kind":"panel","as":"p-wn-next","status":"new","source":"admin/src/console/panels/new-task.mjs#newTaskDialog","golden":["panels/task-new.operator","panels/task-new-long.operator"],"shows":["id=\"p-wn-kept\"","Where the task is kept follows its project"],"reason":"drawn once with the page, so that a live update never takes a field a person is writing in: the page's one live panel is What happens, which stands inside it; the chosen project first and five at most, and a project with folders says its tasks are kept here"},

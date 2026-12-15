@@ -1,4 +1,4 @@
-<!-- @dsCard group="Automations" height=1590 width=1440 subtitle="Automations as sentences, grouped by what starts them, with templates" -->
+<!-- @dsCard group="Automations" height=1600 width=1440 subtitle="Automations as sentences, grouped by what starts them, with templates" -->
 <!doctype html>
 <html lang="en">
 <head>
@@ -6,6 +6,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Automations</title>
 <style>
+.mk--todo { background: var(--parked); color: var(--on-parked); }
+.mk--todo .ic { width: 12px; height: 12px; }
+.ny__steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.ny__steps label { display: flex; gap: 8px; align-items: baseline; cursor: pointer; }
+.ny__steps input { flex: none; margin: 0; accent-color: var(--parked); transform: translateY(2px); }
+.ny__steps .is-done span { color: var(--ink-muted); text-decoration: line-through; }
+.ny__opts:not(:has([value="_wait"]:checked)) ~ .field[data-with="_wait"] { display: none; }
+.field-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; }
 .wf-applied { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 12px 14px; border-radius: 14px; background: var(--running-tint); color: var(--ink); font-size: 13.5px; line-height: 19px; }
 .wf-applied > span { flex: 1 1 220px; }
 .wf-applied .ic { color: var(--running-ink); }
@@ -181,7 +189,7 @@
 <nav class="wf-side" aria-label="Console">
   <a class="wf-brand" href="#"><span class="brandpill__m">pi</span>pi-dispatch</a>
   <a class="btn btn--primary wf-new" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-plus"/></svg>New task<kbd>N</kbd></a>
-  <div class="wf-nav"><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-home"/></svg><span>Home</span></a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-issue"/></svg><span>Tasks</span><span class="wf-badge" aria-label="9 need you">9</span></a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-folder"/></svg><span>Projects</span></a><div class="wf-projs"><a href="#"><span class="wf-pdot wf-pdot--1" aria-hidden="true"></span>api<small>5</small></a><a href="#"><span class="wf-pdot wf-pdot--2" aria-hidden="true"></span>web<small>5</small></a><a href="#"><span class="wf-pdot wf-pdot--3" aria-hidden="true"></span>billing<small>2</small></a><a href="#"><span class="wf-pdot wf-pdot--4" aria-hidden="true"></span>docs<small>1</small></a><a href="#"><span class="wf-pdot" aria-hidden="true"></span>ops<small>1</small></a></div><a href="#" aria-current="page"><svg class="ic" aria-hidden="true"><use href="#i-bolt"/></svg><span>Automations</span></a></div>
+  <div class="wf-nav"><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-home"/></svg><span>Home</span></a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-issue"/></svg><span>Tasks</span><span class="wf-badge" aria-label="10 need you">10</span></a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-folder"/></svg><span>Projects</span></a><div class="wf-projs"><a href="#"><span class="wf-pdot wf-pdot--1" aria-hidden="true"></span>api<small>5</small></a><a href="#"><span class="wf-pdot wf-pdot--2" aria-hidden="true"></span>web<small>5</small></a><a href="#"><span class="wf-pdot wf-pdot--3" aria-hidden="true"></span>billing<small>2</small></a><a href="#"><span class="wf-pdot wf-pdot--4" aria-hidden="true"></span>docs<small>1</small></a><a href="#"><span class="wf-pdot" aria-hidden="true"></span>ops<small>2</small></a></div><a href="#" aria-current="page"><svg class="ic" aria-hidden="true"><use href="#i-bolt"/></svg><span>Automations</span></a></div>
   <div class="wf-navh"><a href="#">System</a><a class="wf-health tone-attention" href="#"><span class="dot"></span>3 problems</a></div>
   <div class="wf-nav wf-nav--sys"><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-runs"/></svg><span>Runs</span></a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-fleet"/></svg><span>Fleet</span></a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-spend"/></svg><span>Spend</span></a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-config"/></svg><span>Settings</span></a></div>
   <div class="wf-foot">
@@ -203,12 +211,12 @@
   <div class="wf-card__h"><h2>Your automations</h2><span class="wf-card__sub">11 · each says when pi starts, and what it does</span><span class="wf-card__end"><div class="seg" role="group" aria-label="Project"><button aria-pressed="true">All</button><button aria-pressed="false">api</button><button aria-pressed="false">web</button><button aria-pressed="false">billing</button><button aria-pressed="false">ops</button></div></span></div>
   <div class="wf-autog"><h3 class="wf-h3">When something happens on the forge</h3><ul class="wf-autos"><li class="wf-auto">
   <span class="wf-auto__i"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-bolt"/></svg></span>
-  <div class="wf-auto__m"><div class="tk__top"><b>Fix frontend issues</b><span class="wf-ptag wf-ptag--2">web</span></div><p>When an issue in <b>web</b> gets the label <code class='wf-mono'>pi:frontend</code>, pi fixes it and opens a pull request.</p></div>
+  <div class="wf-auto__m"><div class="tk__top"><b>Fix frontend issues</b><span class="wf-ptag wf-ptag--2">web</span><span class="badge tone-parked"><svg class="ic" aria-hidden="true"><use href="#i-parked"/></svg>1 needs you</span></div><p>When an issue in <b>web</b> gets the label <code class='wf-mono'>pi:frontend</code>, pi fixes it and opens a pull request.</p></div>
   <span class="wf-auto__s">6 tasks this week · $1.30 paid</span>
   <span class="wf-sw wf-sw--on" role="switch" aria-checked="true" aria-label="Fix frontend issues on"></span>
 </li><li class="wf-auto">
   <span class="wf-auto__i"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-bolt"/></svg></span>
-  <div class="wf-auto__m"><div class="tk__top"><b>Triage new api issues</b><span class="wf-ptag wf-ptag--1">api</span></div><p>When an issue in <b>api</b> gets the label <code class='wf-mono'>pi:triage</code>, pi sorts it, and asks when it is unsure.</p></div>
+  <div class="wf-auto__m"><div class="tk__top"><b>Triage new api issues</b><span class="wf-ptag wf-ptag--1">api</span><span class="badge tone-parked"><svg class="ic" aria-hidden="true"><use href="#i-parked"/></svg>1 needs you</span></div><p>When an issue in <b>api</b> gets the label <code class='wf-mono'>pi:triage</code>, pi sorts it, and asks when it is unsure.</p></div>
   <span class="wf-auto__s">11 this week · $0.40 paid</span>
   <span class="wf-sw wf-sw--on" role="switch" aria-checked="true" aria-label="Triage new api issues on"></span>
 </li><li class="wf-auto">
@@ -243,8 +251,8 @@
   <span class="wf-sw wf-sw--on" role="switch" aria-checked="true" aria-label="Weekly report on"></span>
 </li></ul></div><div class="wf-autog"><h3 class="wf-h3">Always on</h3><ul class="wf-autos"><li class="wf-auto">
   <span class="wf-auto__i"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-beat"/></svg></span>
-  <div class="wf-auto__m"><div class="tk__top"><b>triage</b><span class="wf-ptag wf-ptag--1">api</span></div><p><b>Always on:</b> sorts new api issues into the labels they need next. <a class='link' href='#'>Message it</a></p></div>
-  <span class="wf-auto__s">running 47m · $0.41 today</span>
+  <div class="wf-auto__m"><div class="tk__top"><b>triage</b><span class="wf-ptag wf-ptag--1">api</span><span class="badge tone-parked"><svg class="ic" aria-hidden="true"><use href="#i-parked"/></svg>1 needs you</span></div><p><b>Always on:</b> sorts new api issues into the labels they need next. <a class='link' href='#'>Message it</a></p></div>
+  <span class="wf-auto__s">running 47m · $0.84 today</span>
   <span class="wf-sw wf-sw--on" role="switch" aria-checked="true" aria-label="triage on"></span>
 </li></ul></div><div class="wf-autog"><h3 class="wf-h3">Learning: in shadow they record; a workflow runs each step as a job</h3><ul class="wf-autos"><li class="wf-auto">
   <span class="wf-auto__i"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-flag"/></svg></span>

@@ -1,7 +1,7 @@
 {
   "card": "WorkBoard",
   "pr": 1357,
-  "words": "babda2ff9e47f8fd89ed765d084ba3b1991bef3beed9253d7a925046da3f1ac6",
+  "words": "3aebabc611299902729b96057a51480907ffc3b4be2c786c531718540815383d",
   "elements": [
     {"el":"p-wb-board","kind":"panel","status":"new","source":"admin/src/console/panels/tasks.mjs#tasksBoard","golden":["tasks.operator","tasks.viewer","panels/tasks-open.operator"],"shows":["Ready to merge","class=\"lanes\""],"reason":"a card carries no launch mark (#1310's goals), no avatar of who opened or reviews a pull request (the lane facts name none), and no parts of a change in two repositories (#1319); a lane is ten cards with Show all, forty at most, where the card draws five. Its words for one wait are the board's own: Waits for a free machine, where Home says waiting for a free slot"},
     {"el":"p-wb-panel","kind":"panel","status":"new","source":"admin/src/console/panels/tasks.mjs#taskPanel","golden":["tasks-open.operator","panels/tasks-open.operator","panels/tasks-open.viewer"],"shows":["Story","Under the hood"],"reason":"Open page leads to the task's own page; a person's message goes to the run's chat, as everywhere; what a task spent so far is its record's, its running limit the hold the run reserved; the panel's Model line (the model drawn, its plan, its pool) and its Limit line per kind are #1457's"},
@@ -36,6 +36,7 @@
     {"el":"The latest run's progress, and the item's story from its runs","kind":"provides","status":"new","source":"admin/src/console/task-board.mjs#cardsToRead","reason":"each read for the cards drawn and the task open, and no more"},
     {"el":"An always-on automation's questions, from the question records","kind":"provides","status":"real","source":"admin/src/console/panels/overview.mjs#needsItemsOf"},
     {"el":"The December story: titles, steps, times and amounts","kind":"sample","status":"illustrative","reason":"sample data; the goldens draw the console's own fixture deployment"},
-    {"el":"Done and Ready to merge cards say the plan a run used (on Claude Max) or what it paid on OpenRouter, never one sum","kind":"readme","status":"illustrative","reason":"#1457"}
+    {"el":"Done and Ready to merge cards say the plan a run used (on Claude Max) or what it paid on OpenRouter, never one sum","kind":"readme","status":"illustrative","reason":"#1457"},
+    {"el":"A To do in Needs you: its parcel mark, its steps done, the day it is needed by and its cost outside, Done… and Remind me; once ordered, it waits in In line with its day","kind":"readme","status":"illustrative","reason":"#1470"}
   ]
 }
