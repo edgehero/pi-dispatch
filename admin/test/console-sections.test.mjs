@@ -28,6 +28,12 @@ test("Automation's All names a merge grant and a paused dispatcher as such, and 
   assert.match(text(automationHeld(v)), /2 in shadow .* 1 paused\./);
 });
 
+test("Automation's All says a one-shot that has run is spent, where it said on (#1359)", () => {
+  const once = { type: "issue", forge: "github", action: ["closed"], number: 40, once: true, flow: "fix" };
+  const v = view({ triggers: { triggers: [{ index: 0, ...once, disarmed: { at: "2026-12-01T00:00:00.000Z" } }, { index: 1, ...once }] }, residents: { rows: [] } });
+  assert.deepEqual(automationRows(v).rows.map((r) => r.state), ["spent", "on"]);
+});
+
 test("Automation's All says what it could not read, never none", () => {
   const v = view({ triggers: { unreadable: "EACCES" }, residents: null }, { data: { dispatchers: { unavailable: true } } });
   assert.match(text(automationAll(v)), /Not known: the triggers and the residents and the dispatchers could not be read/);

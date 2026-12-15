@@ -48,7 +48,7 @@ export function automationRows(view) {
     const merge = typeof t?.mergeGrant?.mode === "string" ? t.mergeGrant.mode : null;
     const kind = t?.type === "watch" ? "watch" : merge !== null ? "merge" : "trigger";
     const what = t?.command ? `command ${t.command}` : typeof t?.flow === "string" ? `flow ${t.flow}` : "its flow";
-    rows.push({ kind, name: `Trigger ${index + 1}`, href: hrefOf("trigger", { index }), starts: html`${startsOf(t)}, runs ${what}`, state: merge !== null ? `merges in ${merge} mode` : "on" });
+    rows.push({ kind, name: `Trigger ${index + 1}`, href: hrefOf("trigger", { index }), starts: html`${startsOf(t)}, runs ${what}`, state: t?.disarmed ? "spent" : merge !== null ? `merges in ${merge} mode` : "on" });
   });
   // Issue #1292: the fleet chat is the console's own helper, not work that starts on its own: it answers a person.
   const rs = listedResidentsOf(view);
