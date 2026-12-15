@@ -559,6 +559,15 @@ kbd { padding: 1px 7px; border-radius: 6px; background: var(--surface-2); font: 
 .mk--ready { color: var(--ok); }
 .mk--run { color: var(--running); }
 .wf-help { display: inline-grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 50%; background: var(--surface-2); color: var(--ink-muted); font-size: 12px; font-weight: 800; cursor: help; }
+/* the ? of a card head, open (#1325): a layer under the head, inside the card, so no page grows when one opens */
+.wf-card__h { position: relative; }
+.wf-tip { display: inline-grid; }
+.wf-tip > summary { list-style: none; }
+.wf-tip > summary::-webkit-details-marker { display: none; }
+.wf-tip[open] > summary { background: var(--ink); color: var(--surface); }
+.wf-tip__b { position: absolute; z-index: 6; top: calc(100% + 8px); left: 0; box-sizing: border-box; display: grid; gap: 6px; width: min(100%, 400px); padding: 12px 14px; border-radius: var(--radius-md); background: var(--surface); box-shadow: 0 0 0 1.5px var(--line-strong); font-size: 13.5px; line-height: 19px; }
+.wf-tip__b p { margin: 0; color: var(--ink-muted); overflow-wrap: anywhere; }
+.wf-tip__b .link { justify-self: start; }
 .tk__parts { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
 .tk__parts li { display: flex; gap: 8px; align-items: baseline; padding: 5px 8px; border-radius: 8px; background: var(--surface-2); font-size: 12.5px; }
 
@@ -662,6 +671,9 @@ a.tk__ref:hover, .tk__t a:hover, .ny--card a.ny__ref:hover, .ny--card .ny__t a:h
 .wf-fold summary > .code + span { flex: none; max-width: 45%; text-align: right; }
 .stt .code { white-space: normal; overflow-wrap: anywhere; }  /* a path in a tile wraps in it too */
 .wf-fold[open] > summary .ic { transform: rotate(90deg); }
+.wf-fold[open] > summary :is(.mk, .badge) .ic { transform: none; }  /* only its arrow turns, not a mark or a badge in its title */
+.wf-fold summary > b > .mk { vertical-align: -4px; }
+.wf-fold summary > b > .badge { vertical-align: middle; }
 .wf-fold__b { padding: 2px 12px 12px; display: grid; gap: 8px; font-size: 14px; line-height: 20px; }
 .wf-fold__b > p .code, .wf-say .code, .wf-sys__l .code { white-space: normal; overflow-wrap: anywhere; }  /* a folded command and a file's name in a sentence wrap in their card */
 .wf-fold summary > b, .wf-fold__b > p, .wf-say { min-width: 0; overflow-wrap: anywhere; }  /* a choice of 40 letters and a reason of 600 with nowhere to break wrap in their card */
@@ -964,7 +976,7 @@ tr.tk--asked { outline-offset: 2px; }
 .ch { position: relative; display: grid; gap: 4px; align-content: start; padding: 12px; border-radius: 14px; background: var(--surface-2); font-size: 12.5px; line-height: 17px; }
 .ch .ic { color: var(--running-ink); }
 .ch b { font-size: 14px; }
-.ch small { color: var(--ink-muted); }
+.ch small { color: var(--ink-muted); font-size: 12px; line-height: 16px; }
 .ch > span { margin-top: 4px; color: var(--ink); font-weight: 650; }
 .ch--off { background: transparent; border: 1.5px dashed var(--line-strong); }
 .ch--off .ic { color: var(--ink-faint); }
@@ -1068,7 +1080,7 @@ input.wf-box.wf-box--field::placeholder { color: var(--ink-faint); font-weight: 
 .ins__h .link { margin-left: auto; }
 .ins__s { display: grid; grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
 .ins__s li { display: flex; gap: 8px; align-items: flex-start; padding: 10px; border-radius: 12px; background: var(--running-tint); font-size: 13px; line-height: 18px; }
-.ins__t { display: grid; gap: 3px; min-width: 0; }
+.ins__t { display: grid; gap: 3px; min-width: 0; overflow-wrap: anywhere; }
 .ins__t code { color: var(--running-ink); font-size: 11.5px; }
 .ins__t small { display: block; color: var(--ink-muted); font-size: 12px; line-height: 16px; }
 .ins__t small code { color: var(--ink); font-size: 11.5px; }
@@ -1095,6 +1107,81 @@ button.wf-sw[disabled] { cursor: default; }
 .wf-sys__l + .minis { margin-top: 10px; }
 .mini > small { color: var(--ink-muted); font-size: 12px; }
 @media (max-width: 760px) { .minis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* ============ an automation's pages and an always-on automation's (WorkAutomation, WorkAutomationHistory, WorkAutomationEdit, WorkResident, WorkResidentEdit, #1359) ============ */
+/* Moved from the Work cards' page style (#1352), so the console can paste them, with what the five pages needed beside it. */
+/* what applies to its jobs: the rows in groups, in the order the worker checks them, and the first row that holds one now */
+.wt--groups :is(td, th) { padding: 5px 10px 5px 0; border-top: 0; vertical-align: top; }  /* lines only between groups (#1325) */
+.wt--groups .wt__g th { padding: 12px 0 4px; border-top: 1px solid var(--line); color: var(--ink-muted); font-size: 12px; letter-spacing: 0; text-transform: none; }
+.wt--groups tr:first-child.wt__g th { padding-top: 0; border-top: 0; }
+.wt tr.wt__hold > * { padding-block: 10px; background: var(--tone-tint); }
+.wt tr.wt__hold > :first-child { padding-left: 10px; border-radius: 10px 0 0 10px; }
+.wt tr.wt__hold > :last-child { border-radius: 0 10px 10px 0; }
+.wt tr.wt__after > * { color: var(--ink-faint); font-weight: 500; }
+.wt__s { display: block; margin-top: 2px; color: var(--ink-muted); font-size: 12px; line-height: 16px; }  /* under a cell's value: the last run's, or what it means */
+.wt__v { display: block; min-width: 130px; overflow-wrap: anywhere; }  /* a machine's own answer, with how it differs under it */
+.wt .badge { white-space: nowrap; }
+.wt th .code { letter-spacing: 0; text-transform: none; }  /* a run's id in a column's head keeps its letters */
+.wt--top td, .wt--top th[scope="row"] { vertical-align: top; }
+.wt--top th[scope="row"] { padding: 10px 10px 10px 0; border-top: 1px solid var(--line); color: var(--ink); font-size: 13.5px; letter-spacing: 0; text-transform: none; }
+.wf-card > .ny__q { background: var(--surface-2); }  /* words quoted right in a card: an automation's instructions, an issue's text */
+.wf-card > .ny__q p { display: block; font-size: 14px; line-height: 20px; }
+.wf-onoff { gap: 8px; padding-left: 6px; }  /* an automation's state in its head: the switch with its word, one button a keyboard reaches */
+.wf-onoff .wf-sw { width: 34px; height: 20px; }
+.wf-onoff .wf-sw::after { width: 14px; height: 14px; }
+.wf-onoff .wf-sw--on::after { left: 17px; }
+/* a form's parts, each a line until it is opened: what it is, what it holds, Change */
+.ae-parts { display: grid; }
+.ae-part { border-top: 1px solid var(--line); }
+.ae-part:first-child { border-top: 0; }
+.ae-part > summary { display: grid; grid-template-columns: 18px 112px minmax(0, 1fr) auto auto; gap: 4px 12px; align-items: baseline; padding: 11px 0; font-size: 14px; line-height: 20px; list-style: none; cursor: pointer; }
+.ae-part > summary::-webkit-details-marker { display: none; }
+.ae-part > summary > .ic { align-self: start; margin-top: 2px; color: var(--ink-muted); }
+.ae-part > summary > span:not(.badge, .link) { min-width: 0; color: var(--ink-muted); overflow-wrap: anywhere; }
+.ae-part > summary > .link { grid-column: 5; }
+.ae-part__b { display: grid; gap: 14px; padding: 4px 0 16px 30px; min-width: 0; }
+.ae-parts + .ae-bar { margin-top: 2px; }
+/* a form: a switch or a limit with its reason under it, each stage, each kind's own fields, each tool as a chip */
+.ae-lim { display: inline-flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.ae-why { display: block; flex-basis: 100%; margin-top: 2px; color: var(--ink-muted); font-size: 12px; line-height: 16px; font-weight: 500; }
+.ae-sts { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.ae-st { display: flex; gap: 10px; align-items: center; padding: 8px 10px; border-radius: 10px; background: var(--surface-2); }
+.ae-st > .ic { width: 38px; flex: none; color: var(--ink-muted); }  /* a stage with nothing to switch */
+.ae-st > span:last-child { display: grid; gap: 1px; min-width: 0; font-size: 13.5px; }
+.ae-st small { color: var(--ink-muted); font-size: 12px; }
+.ae-st--off b { color: var(--ink-muted); }
+.ae-kinds { flex-wrap: wrap; height: auto; }
+.ae-forms { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; align-items: start; }
+.ae-form { display: grid; gap: 10px; align-content: start; min-width: 0; padding: 14px; border-radius: 14px; background: var(--surface-2); }
+.ae-form > h3 { display: flex; gap: 8px; align-items: center; margin: 0; font-size: 14px; line-height: 20px; font-weight: 750; }
+.ae-form .wf-props, .ae-form .seg { max-width: 100%; }
+.ae-form .seg { background: var(--surface); flex-wrap: wrap; }
+.ae-form .seg label:has(input:checked), .ae-form .seg [aria-pressed="true"] { background: var(--surface-3); }
+.wf-fold__b .ae-form { background: var(--surface); }
+.wf-fold__b .ae-form .seg { background: var(--surface-2); }
+input.wf-box.ae-n { width: 92px; min-width: 0; }  /* a number, or a short time, with its unit beside it */
+input.wf-box.ae-w, textarea.wf-box.ae-w { width: 100%; box-sizing: border-box; }  /* a list of hosts or names, read whole */
+textarea.wf-box.ae-w { height: auto; padding: 6px 10px; border: 0; background: var(--surface); color: var(--ink); font-size: 13.5px; line-height: 19px; font-weight: 600; overflow-wrap: anywhere; resize: vertical; field-sizing: content; }  /* as high as what it holds, where the browser can */
+.ae-set > .setr:first-child { padding-top: 0; }  /* switches right under their own heading */
+.ae-tools { display: flex; gap: 6px; flex-wrap: wrap; }
+.ae-tool { position: relative; display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 11px; white-space: nowrap; border-radius: var(--radius-pill); box-shadow: inset 0 0 0 1.5px var(--line-strong); color: var(--ink-muted); font: 600 12px/1 var(--font-mono); text-decoration: line-through; cursor: pointer; }
+.ae-tool input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.ae-tool:has(input:checked) { background: var(--surface-3); box-shadow: none; color: var(--ink); text-decoration: none; }
+.ae-tool:has(input:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
+.ae-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 14px; border-radius: var(--radius-md); background: var(--attention-tint); font-size: 13.5px; line-height: 19px; }  /* changes made on the page and not written yet */
+.ae-bar > span { flex: 1 1 220px; min-width: 0; }
+.ae-add { color: var(--ok-ink); }
+.ae-del { color: var(--failed-ink); }
+.ae-who { display: inline-flex; align-items: center; gap: 4px; color: var(--ink-muted); font-size: 12px; font-weight: 600; white-space: nowrap; }  /* a field only a person sets */
+/* an always-on automation's messages and its log */
+.rs-q { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 8px; }
+.rs-q small { display: block; color: var(--ink-muted); font-size: 12px; }
+.rs-thread { margin-top: 10px; }
+.rs-t { margin: 2px 0; }
+.rs-re { margin: 6px 0 2px; padding: 6px 10px; border-radius: 8px; background: var(--surface-2); font-size: 13px; }
+.rs-list { display: grid; gap: 4px; margin: 0; padding-left: 18px; list-style: disc; font-size: 14px; line-height: 20px; }  /* a list block of the page it writes */
+.rs-log { max-height: 260px; margin: 0; padding: 12px 14px; overflow: auto; border-radius: 12px; background: var(--surface-2); color: var(--ink-muted); font: 500 12px/18px var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (max-width: 760px) { .ae-forms { grid-template-columns: minmax(0, 1fr); } .ae-part > summary { grid-template-columns: 18px minmax(0, 1fr) auto; } .ae-part > summary > span:not(.badge, .link) { grid-column: 2 / -1; grid-row: 2; } .ae-part > summary > .badge { grid-column: 2; grid-row: 3; justify-self: start; } .ae-part > summary > .link { grid-column: 3; grid-row: 1; } .ae-part__b { padding-left: 0; } .wt--groups th[scope="row"] { white-space: normal; } }
 
 /* ============ a project's council in its Settings (WorkProjectSettings, #1242) ============ */
 label.wf-sw { cursor: pointer; }  /* a switch in a form that is sent as a whole */

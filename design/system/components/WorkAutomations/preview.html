@@ -277,8 +277,6 @@
 .gt-only { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; }
 @media (max-width: 1100px) { .gt-row3 { grid-template-columns: minmax(0, 1fr); } }
 
-.ae-lim { display: inline-flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.ae-why { display: block; margin-top: 2px; color: var(--ink-muted); font-size: 12px; line-height: 16px; }
 .rm-legend { display: flex; gap: 6px 14px; flex-wrap: wrap; font-size: 12px; color: var(--ink-muted); }
 .lvs { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
 .lv { display: grid; grid-template-columns: 44px 18px minmax(0, 1fr); gap: 8px; align-items: start; padding: 7px 8px; border-radius: 10px; font-size: 13.5px; line-height: 19px; }
@@ -297,13 +295,6 @@
 .sh-canvas { min-width: 0; padding: 12px; border-radius: var(--radius-md); background: var(--canvas); }  /* the row as a page draws it: on the canvas, under the head */
 @media (max-width: 760px) { .sh-person { grid-template-columns: minmax(0, 1fr); } .sh-top { display: flex; } }
 .sh-rules { display: grid; gap: 8px; margin: 0; padding-left: 20px; font-size: 13.5px; line-height: 19px; }
-.ae-sts { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
-.ae-st { display: flex; gap: 10px; align-items: center; padding: 8px 10px; border-radius: 10px; background: var(--surface-2); }
-.ae-st span:last-child { display: grid; gap: 1px; font-size: 13.5px; }
-.ae-st small { color: var(--ink-muted); font-size: 12px; }
-.ae-st--off b { color: var(--ink-muted); }
-.ae-add { color: var(--ok-ink); }
-.ae-kinds { flex-wrap: wrap; height: auto; }
 .rms { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 .rm { display: grid; gap: 8px; align-content: start; padding: 12px; border-radius: 12px; background: var(--surface-2); }
 .rm ul { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
@@ -341,11 +332,6 @@
 .kp__btns { display: flex; gap: 8px; flex-wrap: wrap; }
 .kp__btn { padding: 6px 12px; border-radius: 8px; box-shadow: inset 0 0 0 1px var(--line-strong); font-size: 13px; }
 .kp__btn--on { box-shadow: inset 0 0 0 2px var(--attention); }
-.rs-q { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 8px; }
-.rs-q small { display: block; color: var(--ink-muted); font-size: 12px; }
-.rs-thread { margin-top: 10px; }
-.rs-t { margin: 2px 0; }
-.rs-re { margin: 6px 0 2px; padding: 6px 10px; border-radius: 8px; background: var(--surface-2); font-size: 13px; }
 .rms--4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .rm li .wl-move { margin-left: auto; width: 26px; height: 26px; }
 .rms--4 .rm li { display: flex; gap: 6px; align-items: center; justify-items: initial; }
@@ -410,7 +396,7 @@
   <div class="wf-auto__m"><div class="tk__top"><a class="wf-auto__n" href="#">Fix billing issues</a><span class="wf-ptag wf-ptag--3">billing</span><a class="badge tone-parked" href="#"><svg class="ic" aria-hidden="true"><use href="#i-parked"/></svg>1 needs you</a></div><p>When an issue is labelled <code class='wf-mono'>pi:fix-billing</code>, pi fixes it in a pull request.</p></div>
   <span class="wf-auto__s">9m ago</span>
   <span class="wf-auto__x"><span class="wf-sw wf-sw--on" role="switch" aria-checked="true" aria-label="Fix billing issues"></span><small>On</small></span>
-  <details class="wf-auto__d"><summary aria-label="More about Fix billing issues" title="More about Fix billing issues"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-chev-r"/></svg></summary><div class="wf-auto__b"><dl class="wf-props"><div><dt>Rule</dt><dd>9 in triggers.json</dd></div><div><dt>This week</dt><dd>3 starts, $4.34 paid</dd></div><div><dt>Runs</dt><dd><span>fix, with a model drawn from strong</span></dd></div><div><dt>Where</dt><dd>build3, podman</dd></div><div><dt>Who may start it</dt><dd>someone with write access</dd></div><div><dt>In</dt><dd>every repository pi-dispatch is connected to</dd></div><div><dt>Last run</dt><dd>refused at 15:30: build3&#39;s network proxy is down</dd></div><div><dt>Next</dt><dd>when it happens</dd></div><div><dt>30 days</dt><dd>17 runs, $24.60 paid</dd></div></dl><ul class="wf-auto__a"><li><svg class="ic ic--sm" aria-hidden="true"><use href="#i-edit"/></svg><span><b>Writes</b> keeps a session on the issue</span></li><li><svg class="ic ic--sm" aria-hidden="true"><use href="#i-globe"/></svg><span><b>Reaches</b> 3 test keys, from the bundle billing-test</span></li><li><svg class="ic ic--sm" aria-hidden="true"><use href="#i-fit"/></svg><span><b>Narrows</b> runs on build3 only</span></li></ul><div class="tk__acts"><a class="btn btn--sm" href="#">Open</a><a class="btn btn--sm btn--ghost" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-edit"/></svg>Edit</a></div></div></details>
+  <details class="wf-auto__d"><summary aria-label="More about Fix billing issues" title="More about Fix billing issues"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-chev-r"/></svg></summary><div class="wf-auto__b"><dl class="wf-props"><div><dt>Rule</dt><dd>9 in triggers.json</dd></div><div><dt>This week</dt><dd>3 starts, $4.34 paid</dd></div><div><dt>Runs</dt><dd><span>fix, with a model drawn from strong</span></dd></div><div><dt>Where</dt><dd>build3, podman</dd></div><div><dt>Who may start it</dt><dd>someone with write access</dd></div><div><dt>In</dt><dd>every repository pi-dispatch is connected to</dd></div><div><dt>Last run</dt><dd>refused at 15:30: build3&#39;s network proxy is down</dd></div><div><dt>Next</dt><dd>when it happens</dd></div><div><dt>30 days</dt><dd>17 runs, $24.60 paid</dd></div></dl><ul class="wf-auto__a"><li><svg class="ic ic--sm" aria-hidden="true"><use href="#i-edit"/></svg><span><b>Writes</b> a pull request; no session is kept beside its keys</span></li><li><svg class="ic ic--sm" aria-hidden="true"><use href="#i-globe"/></svg><span><b>Reaches</b> 3 test keys, from the bundle billing-test</span></li><li><svg class="ic ic--sm" aria-hidden="true"><use href="#i-fit"/></svg><span><b>Narrows</b> runs on build3 only</span></li></ul><div class="tk__acts"><a class="btn btn--sm" href="#">Open</a><a class="btn btn--sm btn--ghost" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-edit"/></svg>Edit</a></div></div></details>
 </li><li class="wf-auto">
   <span class="mk" aria-hidden="true"></span>
   <div class="wf-auto__m"><div class="tk__top"><a class="wf-auto__n" href="#">Answer @pi in comments</a><span class="wf-ptag wf-ptag--2">web</span></div><p>When someone writes <b>@pi</b> in a comment, pi does what it asks.</p></div>
@@ -491,16 +477,16 @@
   <details class="wf-auto__d"><summary aria-label="More about inbox-desk" title="More about inbox-desk"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-chev-r"/></svg></summary><div class="wf-auto__b"><dl class="wf-props"><div><dt>Where</dt><dd>mini1</dd></div></dl><div class="tk__acts"><a class="btn btn--sm" href="#">Open its page</a><a class="btn btn--sm btn--ghost" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-pause"/></svg>Pause</a></div></div></details>
 </li><li class="wf-auto">
   <span class="mk" aria-hidden="true"></span>
+  <div class="wf-auto__m"><div class="tk__top"><a class="wf-auto__n" href="#">labeler</a><span class="wf-ptag wf-ptag--1">api</span></div><p><b>Always on:</b> applies the labels triage asks for.</p></div>
+  <span class="wf-auto__s">4m ago</span>
+  <span class="wf-auto__x tone-running"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-running"/></svg><small>Running</small></span>
+  <details class="wf-auto__d"><summary aria-label="More about labeler" title="More about labeler"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-chev-r"/></svg></summary><div class="wf-auto__b"><dl class="wf-props"><div><dt>Where</dt><dd>mini2, a pair with triage</dd></div><div><dt>Models</dt><dd>none: it holds a forge token</dd></div></dl><div class="tk__acts"><a class="btn btn--sm" href="#">Open its page</a><a class="btn btn--sm btn--ghost" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-pause"/></svg>Pause</a></div></div></details>
+</li><li class="wf-auto">
+  <span class="mk" aria-hidden="true"></span>
   <div class="wf-auto__m"><div class="tk__top"><a class="wf-auto__n" href="#">lint-desk</a><span class="wf-ptag wf-ptag--2">web</span></div><p><b>Always on:</b> watches web&#39;s pull requests.</p></div>
   <span class="wf-auto__s">2m ago</span>
   <span class="wf-auto__x tone-running"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-running"/></svg><small>Running</small></span>
   <details class="wf-auto__d"><summary aria-label="More about lint-desk" title="More about lint-desk"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-chev-r"/></svg></summary><div class="wf-auto__b"><dl class="wf-props"><div><dt>Where</dt><dd>mini2</dd></div></dl><div class="tk__acts"><a class="btn btn--sm" href="#">Open its page</a><a class="btn btn--sm btn--ghost" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-pause"/></svg>Pause</a></div></div></details>
-</li><li class="wf-auto">
-  <span class="mk" aria-hidden="true"></span>
-  <div class="wf-auto__m"><div class="tk__top"><a class="wf-auto__n" href="#">roadmap-desk</a><span class="wf-ptag wf-ptag--1">api</span></div><p><b>Always on:</b> reads api&#39;s roadmap.</p></div>
-  <span class="wf-auto__s">6m ago</span>
-  <span class="wf-auto__x tone-running"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-running"/></svg><small>Running</small></span>
-  <details class="wf-auto__d"><summary aria-label="More about roadmap-desk" title="More about roadmap-desk"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-chev-r"/></svg></summary><div class="wf-auto__b"><dl class="wf-props"><div><dt>Where</dt><dd>mini2</dd></div></dl><div class="tk__acts"><a class="btn btn--sm" href="#">Open its page</a><a class="btn btn--sm btn--ghost" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-pause"/></svg>Pause</a></div></div></details>
 </li></ul></div></details></div><div class="wf-autog"><div class="wf-autog__h"><h3 class="wf-h3">Watching</h3><span><a class="link" href="#">Sources and rules</a></span></div><ul class="wf-autos"><li class="wf-auto">
   <span class="mk" aria-hidden="true"></span>
   <div class="wf-auto__m"><div class="tk__top"><a class="wf-auto__n" href="#">shop-5xx</a><span class="wf-ptag">shop</span></div><p>When the same error comes 5 times in 10 minutes, pi looks into it.</p></div>
@@ -660,16 +646,16 @@
   <details class="wf-auto__d"><summary aria-label="More about inbox-desk" title="More about inbox-desk"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-chev-r"/></svg></summary><div class="wf-auto__b"><dl class="wf-props"><div><dt>Where</dt><dd>mini1</dd></div></dl><div class="tk__acts"><a class="btn btn--sm" href="#">Open its page</a><a class="btn btn--sm btn--ghost" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-pause"/></svg>Pause</a></div></div></details>
 </li><li class="wf-auto">
   <span class="mk" aria-hidden="true"></span>
+  <div class="wf-auto__m"><div class="tk__top"><a class="wf-auto__n" href="#">labeler</a><span class="wf-ptag wf-ptag--1">api</span></div><p><b>Always on:</b> applies the labels triage asks for.</p></div>
+  <span class="wf-auto__s">4m ago</span>
+  <span class="wf-auto__x tone-running"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-running"/></svg><small>Running</small></span>
+  <details class="wf-auto__d"><summary aria-label="More about labeler" title="More about labeler"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-chev-r"/></svg></summary><div class="wf-auto__b"><dl class="wf-props"><div><dt>Where</dt><dd>mini2, a pair with triage</dd></div><div><dt>Models</dt><dd>none: it holds a forge token</dd></div></dl><div class="tk__acts"><a class="btn btn--sm" href="#">Open its page</a><a class="btn btn--sm btn--ghost" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-pause"/></svg>Pause</a></div></div></details>
+</li><li class="wf-auto">
+  <span class="mk" aria-hidden="true"></span>
   <div class="wf-auto__m"><div class="tk__top"><a class="wf-auto__n" href="#">lint-desk</a><span class="wf-ptag wf-ptag--2">web</span></div><p><b>Always on:</b> watches web&#39;s pull requests.</p></div>
   <span class="wf-auto__s">2m ago</span>
   <span class="wf-auto__x tone-running"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-running"/></svg><small>Running</small></span>
   <details class="wf-auto__d"><summary aria-label="More about lint-desk" title="More about lint-desk"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-chev-r"/></svg></summary><div class="wf-auto__b"><dl class="wf-props"><div><dt>Where</dt><dd>mini2</dd></div></dl><div class="tk__acts"><a class="btn btn--sm" href="#">Open its page</a><a class="btn btn--sm btn--ghost" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-pause"/></svg>Pause</a></div></div></details>
-</li><li class="wf-auto">
-  <span class="mk" aria-hidden="true"></span>
-  <div class="wf-auto__m"><div class="tk__top"><a class="wf-auto__n" href="#">roadmap-desk</a><span class="wf-ptag wf-ptag--1">api</span></div><p><b>Always on:</b> reads api&#39;s roadmap.</p></div>
-  <span class="wf-auto__s">6m ago</span>
-  <span class="wf-auto__x tone-running"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-running"/></svg><small>Running</small></span>
-  <details class="wf-auto__d"><summary aria-label="More about roadmap-desk" title="More about roadmap-desk"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-chev-r"/></svg></summary><div class="wf-auto__b"><dl class="wf-props"><div><dt>Where</dt><dd>mini2</dd></div></dl><div class="tk__acts"><a class="btn btn--sm" href="#">Open its page</a><a class="btn btn--sm btn--ghost" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-pause"/></svg>Pause</a></div></div></details>
 </li></ul></div>
 </section><section class="wf-card" id="p-wau-switch" data-panel>
   <div class="wf-card__h"><h2>The switch</h2></div>

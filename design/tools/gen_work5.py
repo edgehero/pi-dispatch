@@ -4,8 +4,7 @@ on 9 Dec. The owner, 9 Dec: no feature is removed.
 Cards:
 - WorkJobs: Fleet > Jobs: the queues, active, held and failed jobs, schedules, and Pause everything with its preview
   (FleetScreen, FleetPartPaused, the built /fleet page).
-- WorkAutomationHistory: an automation's History: Fire now, its runs, jobs in line, other kinds' schedules, merging
-  switches, what its jobs get on each host, and Delete (TriggerDetail, TriggerMergeGrant, TriggerEnvironment).
+- WorkAutomationHistory moved to gen_work12.py on 15 Dec, with an automation's other pages.
 - WorkProjectSettings: a project's Settings: members, job size, allocation, limits, secrets, health targets, council
   settings, what its runs load, and Delete (ProjectDetail, ProjectLoads, #1242, #1316).
 - WorkRoadmapItem: one roadmap item: its lane and reason, Move and Pin, its parent and parts, what it waits on, what it
@@ -59,15 +58,15 @@ def jobs_page():
         note("Retry keeps the model the job drew: on OpenRouter it reserves the job&#39;s cap again ($2.00 here), on a plan it holds no dollars, and its preview says which. Kept by the queue until retried or removed."),
         id_="p-wj-failed", sub="2")
     # The schedules of the Automations list (gen_work11 RULES), by their names there.
-    sched = wcard("Schedules", nexts([("clock", "Tidy the site folder, ops", "0 3 * * * · next 03:00 UTC, in 11h · stalls 0 of 3"),
-                                      ("attention", "Docs nightly, docs", "0 5 * * * · next 05:00 UTC · refused every night: its job cap is above docs&#39;s day cap"),
-                                      ("attention", "api roadmap, api", "0 6 * * * · next 06:00 UTC · overdue 4m on 8 Dec, stalls 1 of 3"),
-                                      ("clock", "Weekly report, ops", "0 6 * * 1 · next Mon 06:00 UTC · stalls 0 of 3")]), id_="p-wj-sched")
+    sched = wcard("Schedules", nexts([("clock", "Tidy the site folder, ops", "0 4 * * * · next 03:00 UTC, in 11h · stalls 0 of 3"),
+                                      ("attention", "Docs nightly, docs", "0 6 * * * · next 05:00 UTC · refused every night: its job cap is above docs&#39;s day cap"),
+                                      ("attention", "api roadmap, api", "0 7 * * * · next 06:00 UTC · overdue 4m on 8 Dec, stalls 1 of 3"),
+                                      ("clock", "Weekly report, ops", "0 7 * * 1 · next Mon 06:00 UTC · stalls 0 of 3")]), id_="p-wj-sched")
     pause = wcard("Pause everything: its preview", nexts([
         ("pause", "Pauses 4 queues", "pi-jobs, pi-jobs@build3, pi-jobs@mini1, pi-jobs@mini2"),
         ("running", "4 running jobs keep running", "3 delayed and 2 held jobs wait until you resume"),
-        ("cancel", "Always-on automations stop", "triage stops; its forge token is withdrawn first"),
-        ("info", "Left as it is", "labeler, already stopped by its crash loop"),
+        ("cancel", "Always-on automations stop", "5 stop; labeler&#39;s forge token is withdrawn first"),
+        ("info", "Left as it is", "ops-desk and release-desk, already stopped"),
         ("audit", "Audited as fleet-pause", "Undo: Resume everything. The preview holds for 5 minutes.")]) +
         acts(btn("Pause everything", "danger", "pause"), btn("Cancel", "ghost")), id_="p-wj-pause")
     tiles = "".join([
@@ -83,40 +82,6 @@ def jobs_page():
     return wshell("Fleet", ["System", "Fleet", "Jobs"], inner)
 
 
-# ---------------------------------------------------------------- WorkAutomationHistory
-def autohistory_page():
-    fire = wcard("Start it on an issue", say("A label automation starts when its label is added. Add pi:frontend on the issue, or make a New task with this automation.") +
-                 acts(btn("New task", "", "plus")) + note("Fire now is for schedules: see the schedule below."), id_="p-wah-fire")
-    day = stats([("Last 24 hours", "9", "tasks started"), ("Completed", "7", ""), ("Refused", "1", "the proxy on build3", "attention"), ("Paid", "$2.47", "4 ran on plans, 2 spent nothing")], id_="p-wah-day")
-    runs = wcard("Its last runs", wt([("", False), ("Run", False), ("Task", False), ("Outcome", False), ("Ended", False), ("Paid, or the plan", True)], [
-        [mark("fix"), code("gh-e9a0"), '<a class="link" href="#">web#535</a>', "refused: the egress proxy is not running on build3", "15:30", "none"],
-        [mark("ready"), code("gh-9575"), '<a class="link" href="#">web#490</a>', "pull request #498, checks passed", "15:12", "Claude Max"],
-        [mark(None), code("gh-ebd7"), '<a class="link" href="#">web#489</a>', "merged", "14:48", "$0.36"],
-        [mark(None), code("gh-7cdf"), '<a class="link" href="#">web#488</a>', "merged", "12:39", "ChatGPT Pro"],
-        [mark(None), code("gh-4a7e"), '<a class="link" href="#">web#480</a>', "cancelled before it spent anything", "10:59", "none"]]),
-        id_="p-wah-runs", end='<a class="link" href="#">All 9 in Runs</a>')
-    line_ = wcard("In line", nexts([("hourglass", "web#541", "waits for a free machine with the label node"), ("clock", "web#533", "after 07:00 UTC, once web#415&#39;s checks pass")]), id_="p-wah-line")
-    merge = wcard("Merging", nexts([("done", "low merges", "10 of the last 10 agreed"), ("clock", "normal in shadow", "1 more decision to the bar"),
-                                    ("shield", "person is always yours", "with the deployment&#39;s floor")]), id_="p-wah-merge", end='<a class="link" href="#">Merging tab</a>')
-    gets = wcard("What its jobs get, on each machine", wt([("", False), ("build3", False), ("mini1", False), ("mini2", False)], [
-        ["Image", code("pi-job 5.6.1"), code("pi-job 5.6.1"), code("pi-job 5.6.0")],
-        ["Extensions", "pi-lint 1.4.2", "pi-lint 1.4.2", "pi-lint 1.4.2"],
-        ["MCP servers", code("sentry"), code("sentry"), "sentry: refused, not installed"],
-        ["Models", "claude-sonnet-5-5, fallback gpt-5.2", "the same", "the same"],
-        ["Tools removed", "none", "none", "none"]]) +
-        say("<b>Before you change it:</b> a change that drops sentry would make mini2 refuse 1 queued job, gh-b812.", "attention", "fix") +
-        note("Read from each machine&#39;s last doctor run, 2h ago at most."), id_="p-wah-gets")
-    other = wcard("Other kinds read like this", nexts([
-        ("clock", "A schedule: Tidy the site folder", "next 03:00 UTC, then 03:00 tomorrow and the day after · on time · Fire now, with Run after, reserves its cap"),
-        ("attention", "A schedule that slipped", "overdue 4m: due 03:00 UTC, not started · stalls 1 of 3"),
-        ("done", "A one-shot, spent", "fired by gh-40a1 on 2 Dec; it matches nothing now")]) + acts(btn("Fire Tidy the site folder now", "", "play"), btn("Arm again", "", "rerun")), id_="p-wah-other")
-    delete = wcard("Delete this automation", say("Tasks already started finish. 2 in line are cancelled and listed in the preview. Audited. There is no Undo: the preview holds its lines to copy back.") +
-                   acts(btn("Delete", "danger", "")), id_="p-wah-delete")
-    inner = (head("Fix frontend issues", f'When an issue in <b>web</b> gets the label <code class="wf-mono">pi:frontend</code>, pi fixes it and opens a pull request.',
-                  end=f'<span class="wf-sw wf-sw--on" role="switch" aria-checked="true" aria-label="On"></span>{btn("Edit", "", "edit")}') +
-             views(AUTO_TABS, "History", "Automation views") + day +
-             f'<div class="wf-cols"><div class="wf-stack">{runs}{gets}{merge}</div><div class="wf-stack">{fire}{line_}{other}{delete}</div></div>')
-    return wshell("Automations", ["Automations", "Fix frontend issues", "History"], inner)
 
 
 # ---------------------------------------------------------------- WorkProjectSettings
@@ -341,11 +306,6 @@ README5 = {
                    ["p-wj-active", "p-wj-held", "p-wj-failed", "p-wj-queues", "p-wj-pause", "p-wj-sched", "p-wj-states"],
                    "The queues in Valkey, each job's record and reason, the hosts' slots, the scheduler, the kill switch and its ticket.",
                    "It keeps FleetScreen's jobs, queues, held and failed lists and FleetPartPaused whole, as the Jobs view of Fleet.", P5),
-    "WorkAutomationHistory": rd("An automation's History tab: how to start it, the last 24 hours and its last runs, jobs in line, merging per class with Stop all merging, what its jobs get on each machine, other kinds' schedules, and Delete.",
-                                "- **Start it on an issue**: a label automation starts when its label is added; New task. Fire now, with Run after and its reserve, is on a schedule.\n- **Its runs**: the last 24 hours in numbers and the last 5, each with its outcome.\n- **Merging**: one line per class, with the Merging tab (WorkMerging) for the rest.\n- **What its jobs get**: per machine, from doctor: image, extensions, MCP servers, models, tools removed; Before you change it names the queued jobs a change would refuse.\n- **Other kinds**: a schedule's next fires and stalls, a spent one-shot with Arm again.\n- **Delete**: what it cancels, with Undo.",
-                                ["p-wah-day", "p-wah-runs", "p-wah-gets", "p-wah-merge", "p-wah-fire", "p-wah-line", "p-wah-other", "p-wah-delete"],
-                                "The trigger's row, its runs and spend, the queue, merge grants and their shadow (#1315), each host's doctor, the scheduler.",
-                                "It keeps TriggerDetail, TriggerMergeGrant and TriggerEnvironment whole as one automation's History.", P5),
     "WorkProjectSettings": rd("A project's Settings tab: its council, health targets, job size, what its runs load, members, share of the budget, limits, secrets and Delete.",
                               "- **Council** (#1242, #1241): every setting is a control a person sets here: the mode (Off, Advise, Shadow; Decide locked until its bar is met), 2 to 5 members with their model and what each looks for, the quorum, rounds and caps, the decision model, which says what kind a request is, what it may decide, a switch a class with roadmap among them and the floor locked, and the decision notes, which pi can draft. Preview changes opens one bar for all of them; turning it off, or a change that only narrows, applies at once, with Undo. With the fleet chat beside the page its cards are one column up to 1,800 px. Under it, Let the council decide, closed, with how far to go; then the shadow record with the miss and what councils cost, what it knows about the project and you, and what no council decides.\n- **The council's changes, and when it may decide** (`p-wps-council-states`): the preview; open, with the danger preview; deciding, with Back to shadow, which needs no Confirm; refused while a machine runs an older release; no council; a viewer.\n- **Defaults this project opts out of**: the relay, follow-ups, Draft a fix, the custom view snapshot, an agent switching merging back to shadow; on unless the project turns one off.\n- **Network** (#1416): what api allows and blocks beyond everyone's list, and what was refused today; Change opens Fleet > Network.\n- **Health targets** (#1316): each target, its limit and now; Change targets.\n- **Job size**: given against used, a suggestion, Preview this size.\n- **What its runs load**, per machine, where machines differ.\n- **Members**, **Share of the budget**, **Limits**, **Secrets**, and **Delete** with what refuses it.",
                               ["p-wps-council", "p-wps-defaults", "p-wps-network", "p-wps-health", "p-wps-size", "p-wps-loads", "p-wps-members", "p-wps-alloc", "p-wps-limits", "p-wps-bundle", "p-wps-delete", "p-wps-council-states"],
@@ -365,7 +325,6 @@ README5 = {
 
 CARDS5 = [
     ("WorkJobs", 1200, 1440, "Fleet > Jobs: queues, running, held, failed, schedules, Pause everything", "Jobs", jobs_page),
-    ("WorkAutomationHistory", 1300, 1440, "An automation's History: Fire now, runs, merging, what its jobs get", "Fix frontend issues, History", autohistory_page),
     ("WorkProjectSettings", 1300, 1440, "A project's Settings: council, health, size, loads, members, limits", "api, Settings", projectsettings_page),
     ("WorkRoadmapItem", 1000, 1440, "One roadmap item: lane, parts, what it waits on, cost, history", "api#163 on the roadmap", roadmapitem_page),
     ("WorkRequests", 1200, 1440, "Tasks > Needs you: requests, the council's lists, every state", "Needs you", requests_page),

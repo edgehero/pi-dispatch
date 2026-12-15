@@ -1,6 +1,6 @@
-The one shell every page uses, and the parts pages are built from: the sidebar, the person menu, actions, the filter row, facts, steps and folds, status marks, lanes, a task card, and the rules for building a page.
+The one shell every page uses, and the parts pages are built from: the sidebar, the person menu, actions, the filter row, facts, steps and folds, status marks, the ? of a card head, lanes, a task card, and the rules for building a page.
 
-**Planned (#1352).** Not built. Decided by the owner on 9 Dec: one layout, so this page replaces the old one where it stands.
+**Built (#1356).** Every page of the console is drawn in this shell. The ? of a card head is planned (#1325).
 
 **How a person uses it.**
 - **The sidebar**: New task, Home, Tasks, Projects, Automations, then System (Runs, Fleet, Spend, Settings) with one health dot, Ask pi and the person. No pill bar, no section tabs as navigation, no Simple or Full switch.
@@ -8,13 +8,16 @@ The one shell every page uses, and the parts pages are built from: the sidebar, 
 - **Actions**: one primary a page; every write shows its preview first.
 - **The filter row**: under the head of a page that lists runs or tasks, a search, the projects with the runs that ended in the last 24 hours, the outcome and the page's other selects, and Apply, kept in the address; on a phone Runs keeps the search and folds the rest behind Filters. Drawn here on the canvas, where a page puts it.
 - **Facts, steps and folds**: what a task is, the steps it takes, and what is under the hood, folded.
+- **The ? of a card head** (#1325): its popover, open and closed, with its rules. It holds the definition and one link to the docs page, lies over the card under its head, and is a `details`, as the person menu is, so it opens with no script; one name for all of them, so opening one closes the other. Escape and a press elsewhere close it too, which a `details` does not do by itself: the console's script does it, and without the script its own ? closes it. A text longer than 160 characters goes in it, refusal sentences excepted.
 - **Status marks** (#1325), **lanes** (#1309) and **a task card**, as every page draws them.
 - **Rules for building a page**: the card is the contract; only bundle.css and this kit; light and dark; done means it looks like its card.
 
-**Panels.** `p-wsh-sidebar`, `p-wsh-person`, `p-wsh-actions`, `p-wsh-filters`, `p-wsh-facts`, `p-wsh-marks`, `p-wsh-lanes`, `p-wsh-task`, `p-wsh-rules`.
+**Panels.** `p-wsh-sidebar`, `p-wsh-person`, `p-wsh-actions`, `p-wsh-filters`, `p-wsh-facts`, `p-wsh-marks`, `p-wsh-help`, `p-wsh-lanes`, `p-wsh-task`, `p-wsh-rules`.
 
 **The server provides.** Each part draws what its page reads. The shell itself reads the session (name, role, whether this browser is remembered, and when it signed in, which #1356 adds), the projects file for the sidebar's list, the Parked count for the Tasks badge, and the machines' problems for the health dot.
 
 **Why it works this way.** One shell and one kit keep forty pages alike, and let a builder check a page against its card part by part. It replaces the Components group's Shell card and the pill bar #1257 drew.
+
+**Added on 15 Dec.** The ? popover, open, with its rules, from #1325's carry-over item; the card's own long paragraphs moved behind one. No page draws it yet: the console's ? comes with #1325.
 
 **Fixture note.** The December story the roadmap cards draw: exports across api, web and billing, and the billing launch on 15 Jan. Titles, steps, times and amounts are sample data.

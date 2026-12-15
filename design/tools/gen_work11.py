@@ -116,7 +116,7 @@ RULES = {
             adds=[("edit", "Writes", "keeps a session on the issue")], know=RELABEL + ".", starter="Light dev help"),
     9: dict(name="Fix billing issues", p="billing", say="When an issue is labelled {pi:fix-billing}, pi fixes it in a pull request.", last="9m ago", n=3, paid=4.34, runs30=17, paid30=24.60,
             who=WRITER, skill="fix", model=STRONG, where="build3, podman", ended="refused at 15:30: build3&#39;s network proxy is down",
-            adds=[("edit", "Writes", "keeps a session on the issue"), ("globe", "Reaches", "3 test keys, from the bundle billing-test"), ("fit", "Narrows", "runs on build3 only")]),
+            adds=[("edit", "Writes", "a pull request; no session is kept beside its keys"), ("globe", "Reaches", "3 test keys, from the bundle billing-test"), ("fit", "Narrows", "runs on build3 only")]),
     10: dict(name="shop-5xx", p="shop", say="When the same error comes 5 times in 10 minutes, pi looks into it.", last="1h ago", n=5, paid=.55, runs30=24, paid30=2.64,
              skill="triage-incident", model=ONE, where="mini2, local", ended="local-7f21 completed at 14:17",
              adds=[("edit", "Writes", "keeps an issue in acme/shop for a finding it files"), ("fit", "Narrows", "read-only, 12 findings a day, 6h between two of the same")], know="A finding never chooses the skill, the model, the folder or a permission."),
@@ -147,8 +147,8 @@ ALWAYS11 = [  # name, project, sentence, last, state, its one line, what it says
     dict(name="release-desk", p="web", say="<b>Always on:</b> keeps a page of what the next release holds.", last="14:02", state="paused", facts=[("Paused", "at 14:02, by ops"), ("Spent today", "$0.12 of $1.00")], acts=["Open its page", "Resume"]),
     dict(name="docs-bot", p="docs", say="<b>Always on:</b> writes the changelog.", last="1m ago", state="running", facts=[("Where", "build3")], acts=["Open its page", "Pause"]),
     dict(name="inbox-desk", p="ops", say="<b>Always on:</b> sorts new support issues.", last="4m ago", state="running", facts=[("Where", "mini1")], acts=["Open its page", "Pause"]),
+    dict(name="labeler", p="api", say="<b>Always on:</b> applies the labels triage asks for.", last="4m ago", state="running", facts=[("Where", "mini2, a pair with triage"), ("Models", "none: it holds a forge token")], acts=["Open its page", "Pause"]),
     dict(name="lint-desk", p="web", say="<b>Always on:</b> watches web&#39;s pull requests.", last="2m ago", state="running", facts=[("Where", "mini2")], acts=["Open its page", "Pause"]),
-    dict(name="roadmap-desk", p="api", say="<b>Always on:</b> reads api&#39;s roadmap.", last="6m ago", state="running", facts=[("Where", "mini2")], acts=["Open its page", "Pause"]),
 ]
 LEARN11 = [
     dict(name="infra-dispatch", p="shop", say="When a watch finds something, a decision model says what it would start.", last="27m ago", state="shadow",
@@ -608,7 +608,7 @@ MEETS = [
         ("Machines", "build3, the one with podman, has room for 4 GiB and 2 CPUs", "Fleet")]),
     ("Who must agree", "nobody", [
         ("Gates", "none before a run", "Rule 9"),
-        ("Questions", "it may stop to ask, and a person answers", "billing > Settings")]),
+        ("Questions", "it may stop to ask; billing&#39;s council looks first", "billing > Settings")]),
     ("Where", "refused now", [
         ("Venue", "podman, which build3 runs", "Rule 9"),
         ("Job image", "pi-job 5.6.1 on build3", "Fleet > Upgrade"),
@@ -849,7 +849,7 @@ def flowsmap_page11():
              f'<button class="roundbtn" type="button" aria-label="Fit the map">{ic("fit", "ic ic--sm")}</button></span><span class="muted">Runs and money of the last 30 days</span></div>')
     card_ = wcard("What starts what", tools + map_svg(), id_="p-wfm-map", end='<a class="link" href="#">Show full paths</a>')
     sel_ = wcard("Weekly report", props([
-        ("Starts", "every Monday at 06:00 UTC"), ("Schedule", code("0 6 * * 1")), ("Skill", "weekly-report, in the newest commit"), ("Folder", "pm, at 9d02b7c"), ("Runs", "4 in 30 days"),
+        ("Starts", "every Monday at 06:00 UTC"), ("Schedule", code("0 7 * * 1")), ("Skill", "weekly-report, in the newest commit"), ("Folder", "pm, at 9d02b7c"), ("Runs", "4 in 30 days"),
         ("Last", "completed, on Monday"), ("Next", "Monday 14 Dec at 06:00 UTC"), ("Paid", f"{paid30(6)} in 30 days"), ("Chained to", "week-mail, 4 times; last on Monday"),
         ("May call", "week-chart: its text names it"), ("May be chained to", "no"), ("Loops in its text", "one: for each project")]) +
         acts(btn("Open the automation", ""), btn("Its runs", "ghost", "runs")), sub="rule 6, selected", id_="p-wfm-selected")

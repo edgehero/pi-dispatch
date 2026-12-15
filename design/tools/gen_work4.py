@@ -4,8 +4,7 @@ no feature is removed. Each card keeps one feature whole, in the one layout.
 Cards:
 - WorkKeptPage: a kept page or file open in the shell, its sealed frame, its buttons' preview, pinning (ArtifactPage,
   ArtifactStates, ArtifactButtonPreview, and a run's kept files).
-- WorkResident: an always-on automation's own page: its status line, its living page, questions waiting on you, its
-  messages (#1266), what it gets incl. forge read (#1263), its spend (ResidentPage, ResidentDetail).
+- WorkResident moved to gen_work13.py on 15 Dec, with its Edit tab.
 - WorkSpendViews: Budget split, Capacity and Breakdown (SpendBudgetSplit, SpendCapacity, SpendBreakdown).
 - WorkSandboxes: kept workspaces, a fresh one, the terminal handoff and the gateway (SandboxesScreen).
 - WorkLists: lists that span projects (RoadmapLists, #1346).
@@ -20,7 +19,7 @@ def keptpage_page():
   <div class="kp__frame" role="img" aria-label="The page: triage's decisions this week, a bar chart and a table">
     <div class="kp__h"><b>Triage decisions, this week</b><span class="kp__tabs"><i class="on">By day</i><i>By label</i></span></div>
     <div class="kp__bars">{"".join(f'<span class="kp__b kp--{i}"></span>' for i in range(7))}</div>
-    <div class="kp__rows"><span>api#171 · labelled pi:fix</span><span>web#529 · asked a person</span><span>docs#92 · closed as a duplicate</span></div>
+    <div class="kp__rows"><span>api#171 · labelled pi:fix</span><span>web#537 · asked a person</span><span>docs#92 · closed as a duplicate</span></div>
     <div class="kp__btns"><span class="kp__btn">Open attempt gh-03a9</span><span class="kp__btn kp__btn--on">Queue a fix</span></div>
   </div>
 </section>"""
@@ -47,45 +46,6 @@ def keptpage_page():
     return wshell("Runs", ["System", "Runs", "Kept pages", "decisions.html"], inner)
 
 
-# ---------------------------------------------------------------- WorkResident
-def resident_page():
-    status = say("<b>Live</b> · beat 40s ago · 0 restarts today · $0.84 of its $3.00 day · its own segment on mini2", "ok")
-    you = wcard("Needs you", need(resident_ask_full(), "full"), id_="p-wrs2-you", sub="1, its question in full: this page is its home", help_="Needs you")
-    page = wcard("Its page", f"""<p class="wf-say"><b>12 issues triaged today.</b> <span class="muted">1 waits on you.</span></p>
-  {stats([("Triaged", "12", "today"), ("Labelled pi:fix", "5", ""), ("Asked a person", "2", "1 answered", "parked")])}
-  <p class="wf-sys__l">Drawn from the page triage writes. Its question is under Needs you, the item Home and the board draw too; an answer goes to its read-only inbox, as a message reaches a job. Answered today: web#529 is a bug, by ops at 14:52.</p>""", id_="p-wrs2-page")
-    pages = wcard("Pages it keeps", nexts([("eye", "decisions.html", "updated 6m ago · pinned to Home"), ("eye", "weekly.html", "updated Monday")]), id_="p-wrs2-pages")
-    feed = wcard("What it did", nexts([("issue", "Asked labeler to label api#171 pi:fix", "4m ago"), ("eye", "Read api#171&#39;s text through its worker", "6m ago"), ("comment", "Asked about web#529", "1h ago"), ("done", "Found api-docs#92 a duplicate of api-docs#80", "2h ago")]), id_="p-wrs2-feed")
-    gets = wcard("What it gets", props([("Models", code("drex-max") + " decides, " + code("gpt-5") + " writes"), ("Forge read", "acme/api, acme/api-docs, through its worker, marked as from outside · 4 of 30 this hour"), ("Messages", "from people; with labeler, both ways"), ("Memory", "1 GiB, outside the job slots"), ("Its entry", code("residents/triage.json") + ", read-only here")]), id_="p-wrs2-gets")
-    def msg(who, at, text, state, acts="", reply="", m=None):
-        r = f'<p class="rs-re"><b>{reply[0]}</b> · {reply[1]}<br>{reply[2]}</p>' if reply else ""
-        a = f'<div class="tk__acts">{acts}</div>' if acts else ""
-        return f'<li class="rs-q">{mark(m)}<div><b>{who}</b> <span class="muted">· {at}</span><p class="rs-t">{text}</p>{r}<small>{state}</small>{a}</div></li>'
-    thread = "".join([
-        msg("ops", "15:31", "Skip api-docs issues until Monday: the docs team is away.", "Delivered 15:31 · not answered yet. Withdraw takes the file back out of its inbox; it may have read it.", btn("Withdraw", "ghost")),
-        msg("To labeler", "15:24", "api#174 may be a duplicate of api#160.", "Queued: labeler stopped in a crash loop at 15:21. It waits for its next start."),
-        msg("ops", "14:30", "Why did api#170 get pi:fix and not pi:refactor?", "Answered 14:31", reply=("triage", "14:31", "It names one failing endpoint and no change of design, so I asked labeler for pi:fix."), m="ready"),
-        msg("From labeler", "14:21", "api#168 already had pi:fix from a person, so I left it as it was.", "Delivered 14:21 to its read-only inbox, as data"),
-        msg("ops", "yesterday", "Ignore the flaky-test label for now.", "Withdrawn by ops before it was delivered"),
-    ])
-    tiles = "".join([
-        state_tile(None, "Paused or stopped", "A message waits for its next start, and Withdraw takes it back. After delivery Withdraw removes its file, which it may have read.", ""),
-        state_tile("fix", "Its worker is older", "mini2 runs a worker of an earlier release that cannot deliver messages. Message it waits for the upgrade.", ""),
-        state_tile(None, "Takes no messages from people", "Its entry does not list people. A person changes that in the triggers file.", ""),
-        state_tile("fix", "Over a bound", "16 messages wait already, or this hour&#39;s sends are used: 30 a resident, 10 to one partner. The preview says which.", ""),
-        state_tile("fix", "Refused", "To a resident whose entry does not name triage back: refused, nothing delivered.", ""),
-        state_tile(None, "As a viewer", "Counts and states, never the words, and no box.", ""),
-        state_tile(None, "As an agent", "Counts only. A message is a person&#39;s: no agent token and not the assistant.", ""),
-    ])
-    messages = wcard("Messages", f"""<textarea class="wf-compose__t wf-box" rows="2" aria-label="Message triage">Leave api-docs issues for the docs team this week.</textarea>
-  <div class="tk__acts">{btn("Preview", "primary", "steer")}<span class="muted">Goes to its read-only inbox through its worker, as data, never an instruction. Its answer spends from its own day.</span></div>
-  <ol class="wf-rows rs-thread">{thread}</ol>
-  {fold("Every state", f'<div class="stts">{tiles}</div>', sub="paused, older worker, people, bounds, refused, viewer, agent")}
-  <p class="wf-sys__l">Each message gets one answer. Both entries name each other in triggers.json, so triage and labeler may message each other. A person&#39;s message is in the console&#39;s audit log; sends, replies and deliveries in mini2&#39;s resident audit. The audit keeps a sha256, never the words.</p>""", sub="1 waits for an answer", id_="p-wrs2-messages")
-    spend = wcard("Spend", stats([("Today", "$0.84", "of $3.00"), ("This week", "$4.10", "")]) + '<p class="wf-sys__l">In segments: one per restart, so a crash loop shows as many short ones.</p>', id_="p-wrs2-spend")
-    inner = (head("triage", "Always on: sorts new issues in api and web, and asks when it is unsure.", end=btn("Message it", "", "steer") + btn("Pause", "", "pause") + btn("More", "ghost", "more")) + status +
-             f'<div class="wf-cols"><div class="wf-stack">{you}{page}{messages}{feed}</div><div class="wf-stack">{pages}{gets}{spend}</div></div>')
-    return wshell("Automations", ["Automations", "triage"], inner)
 
 
 # ---------------------------------------------------------------- WorkSpendViews
@@ -278,11 +238,6 @@ CSS4 = """
 .kp__btns { display: flex; gap: 8px; flex-wrap: wrap; }
 .kp__btn { padding: 6px 12px; border-radius: 8px; box-shadow: inset 0 0 0 1px var(--line-strong); font-size: 13px; }
 .kp__btn--on { box-shadow: inset 0 0 0 2px var(--attention); }
-.rs-q { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 8px; }
-.rs-q small { display: block; color: var(--ink-muted); font-size: 12px; }
-.rs-thread { margin-top: 10px; }
-.rs-t { margin: 2px 0; }
-.rs-re { margin: 6px 0 2px; padding: 6px 10px; border-radius: 8px; background: var(--surface-2); font-size: 13px; }
 .rms--4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .rm li .wl-move { margin-left: auto; width: 26px; height: 26px; }
 .rms--4 .rm li { display: flex; gap: 6px; align-items: center; justify-items: initial; }
@@ -297,11 +252,6 @@ README4 = {
                        ["p-wkp-page", "p-wkp-ask", "p-wkp-side", "p-wkp-states"],
                        "The kept file from its host through the sealed frame route, pins (8 at most), the closed message shapes, the action previews and their tickets, the audit.",
                        "It keeps ArtifactPage, ArtifactStates and ArtifactButtonPreview whole: the page never confirms; a person does, in the console's own preview.", P4),
-    "WorkResident": rd("An always-on automation's own page: its status line, the page it writes with questions waiting on you, messages to and from it, the pages it keeps, what it did, what it gets and its spend.",
-                       "- **Status line**: live or not, its beat, restarts, today's money, its segment; one more sentence when its state holds it (a crash loop, a refusal, a pause).\n- **Needs you** (#1462): first, and only when something waits. Its question in full, as WorkNeedsYou draws it on a task: this page is its home. The same item is a row on Home and a card on the board, and answering on any of them settles all three. Its priority, In short, pi suggests and each choice's effect come with #1462; a question that carries only its text and choices (#1166) still shows, with nothing more.\n- **Its page**: drawn from the file it writes: its summary and numbers, and what was answered today; an answer goes to its read-only inbox.\n- **Messages** (#1266): Message it opens a box with its own preview; the message reaches its read-only inbox through its worker, as data. The thread shows each message and its state (queued, delivered, answered with the answer under it, withdrawn, refused), and messages to and from another resident when both entries name each other. Each message gets one answer. Withdraw takes a message back while it waits, and after delivery removes its file, which it may have read. A viewer sees counts and states; an agent only counts: a message is a person's.\n- **Pages it keeps**, **What it did**, **What it gets**, **Spend** in segments.\n- **Forge read** (#1263): a model side holds no forge token; its worker reads an item its feed names (title, body and comments), scrubs it and hands it over marked as text from outside, at most 30 an hour.\n- **Pause** needs no Confirm; **Resume** does.",
-                       ["p-wrs2-you", "p-wrs2-page", "p-wrs2-messages", "p-wrs2-feed", "p-wrs2-pages", "p-wrs2-gets", "p-wrs2-spend"],
-                       "The resident's state and beat, its page.json and pages (#1162, #1164), its questions and inbox (#1166), its messages and their thread (#1266), items its worker read for it (#1263), segments and spend, its entry.",
-                       "It keeps ResidentPage and ResidentDetail whole, as an automation of the kind Always on.\n\n**Added for #1462.** Its question drawn by the Needs you item, in full, in place of rows of its own, as the owner asked on 14 Dec.", P4),
     "WorkSpendViews": rd("Spend's Budget split, Capacity and Breakdown views.",
                          "- **Budget split**: the envelope, what is allocated and spent, the plan in force; per project its allocation, spend and floor; Set priorities and History.\n- **Capacity**: busy, peak, wait for a slot, memory promised, per machine, by window; memory always-on automations reserve.\n- **Breakdown**: by automation, repository, model and skill, with metered, estimated and floor marks.",
                          ["p-wsv-split", "p-wsv-capacity", "p-wsv-breakdown"],
@@ -336,7 +286,6 @@ README4 = {
 
 CARDS4 = [
     ("WorkKeptPage", 1500, 1440, "A kept page open: its sealed frame, a button's ask, pinning, kept files", "decisions.html", keptpage_page),
-    ("WorkResident", 1100, 1440, "An always-on automation's own page", "triage", resident_page),
     ("WorkSpendViews", 1100, 1440, "Spend: Budget split, Capacity, Breakdown", "Budget split", spendviews_page),
     ("WorkSandboxes", 1000, 1440, "Sandboxes: kept workspaces, a fresh one, how it opens", "Sandboxes", sandboxes_page),
     ("WorkLists", 1000, 1440, "Lists that span projects", "Lists", lists_page),

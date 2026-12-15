@@ -63,6 +63,22 @@ def helpbtn(what):
     return f'<button class="wf-help" type="button" aria-label="What {what} means" title="What {what} means">?</button>'
 
 
+def helppop(what, text, docs="", open_=False):
+    """The ? of a card head with its popover (#1325): the definition, and a link to its docs page. A details, as the person
+    menu is, so it opens with no script; one name for all of them, so opening one closes the other."""
+    link = f'<a class="link" href="#">{docs}</a>' if docs else ""
+    return (f'<details class="wf-tip" name="wf-tip"{" open" if open_ else ""}><summary class="wf-help" aria-label="What {what} means" title="What {what} means">?</summary>'
+            f'<div class="wf-tip__b" role="note"><b>{what}</b><p>{text}</p>{link}</div></details>')
+
+
+def onoff(name, on=True):
+    """An automation's state in its head: its switch with the word beside it, one button a keyboard reaches. A press on On
+    stops new starts at once, with an Undo; a press on Off opens a preview."""
+    word = "On" if on else "Off"
+    return (f'<button class="btn btn--sm wf-onoff" type="button" role="switch" aria-checked="{"true" if on else "false"}" aria-label="{word}: {name}">'
+            f'<span class="wf-sw{" wf-sw--on" if on else ""}" aria-hidden="true"></span>{word}</button>')
+
+
 def pi_avatar(size=""):
     return f'<span class="wf-pi{(" wf-pi--" + size) if size else ""}" aria-label="pi">pi</span>'
 
@@ -152,7 +168,7 @@ def wshell(active, crumbs, inner, aside="", needs=NEEDS, health=HEALTH, first_ru
 def wcard(title, body, end="", sub="", id_="", cls="", help_=""):
     i = f' id="{id_}" data-panel' if id_ else ""
     return f"""<section class="wf-card{(' ' + cls) if cls else ''}"{i}>
-  <div class="wf-card__h"><h2>{title}</h2>{helpbtn(help_) if help_ else ''}{f'<span class="wf-card__sub">{sub}</span>' if sub else ''}{f'<span class="wf-card__end">{end}</span>' if end else ''}</div>
+  <div class="wf-card__h"><h2>{title}</h2>{(helppop(*help_) if isinstance(help_, tuple) else helpbtn(help_)) if help_ else ''}{f'<span class="wf-card__sub">{sub}</span>' if sub else ''}{f'<span class="wf-card__end">{end}</span>' if end else ''}</div>
   {body}
 </section>"""
 
@@ -903,7 +919,7 @@ HOME_MORE = [
          fix="<b>Retry</b> it, or <b>Remove</b> it from its queue", blocks="nothing", blocks_short="nothing",
          spent="$0.62 over 2 attempts", spent_short="$0.62",
          btns=[("Retry", "rerun"), ("Open the run", "chev-r")],
-         after="It holds 1 job slot and $2.00 (the per-job cap) in each dollar window that applies, until it settles.", prio="normal", setup=True),
+         after="It holds 1 job slot and $5.00 (the per-job cap) in each dollar window that applies, until it settles.", prio="normal", setup=True),
     dict(ref="ops-desk", p="", title="ops-desk resident in a crash loop", mk="fix", kind="Always on", quote=False, verb="Stopped",
          ask="Stopped at 15:18 after 5 failures in 10 minutes. Resume starts it from its entry.", run="res-ops", host="mini1", at="15:18", since="21m",
          came="an always-on automation in a crash loop stays stopped until a person resumes it",
@@ -932,9 +948,9 @@ ALWAYS = [("triage", "running", "running", "Running", "1 question", "sorting new
           ("ops-desk", "failed", "failed", "Crash loop", "", "Stopped at 15:18 after 5 failures in 10 minutes", "mini1"),
           ("docs-bot", "running", "running", "Running", "", "writing the changelog", "build3"),
           ("inbox-desk", "running", "running", "Running", "", "sorting new support issues", "mini1"),
+          ("labeler", "running", "running", "Running", "", "applying the labels triage asks for", "mini2"),
           ("lint-desk", "running", "running", "Running", "", "watching web&#39;s pull requests", "mini2"),
-          ("release-desk", "attention", "pause", "Paused", "", "Paused by ops at 14:02", "mini1"),
-          ("roadmap-desk", "running", "running", "Running", "", "reading api&#39;s roadmap", "mini2")]
+          ("release-desk", "attention", "pause", "Paused", "", "Paused by ops at 14:02", "mini1")]
 
 
 def always_on(words=True):
@@ -1516,7 +1532,7 @@ def newtask_page():
                    ("Kept as", "an issue on GitHub, in acme/web"),
                    ("Picked up by", '<a class="link" href="#">Fix frontend issues</a>: label <code class="wf-mono">pi:frontend</code>, flow frontend-fix<p class="wf-hint">pi suggested this automation.</p>'),
                    ("Model", "drawn from strong when it starts: " + pool_shares("strong")),
-                   ("Limit", "on OpenRouter $2.00 a run, today has $9.96 left; on a plan, no dollars, up to $20.00 at list price")])
+                   ("Limit", "on OpenRouter $5.00 a run, today has $9.96 left; on a plan, no dollars, up to $20.00 at list price")])
     text = field("Text", "src/export/ExportButton.tsx starts a new export on every click, so a double click makes two files. Show that an export runs, and take no click until it ends.", 4)
     done_when = field("Done when", "The button shows a spinner while an export runs.\nA second click does nothing until the export ends.\nA test covers both.", 3)
     options = (props([("Model", box("strong, a pool") + ' <span class="muted">or one model</span>'), ("Turns at most", box("60") + ' <label class="wf-check"><input type="checkbox"> No limit (#1456)</label>'), ("Skill", box("frontend-fix")), ("Image", box(code("pi-job 5.6.1")))]) +
@@ -1616,7 +1632,7 @@ def newtask_own(id_="p-wn-own"):
     the options empty. An automation is named by its skill and its row until #1359 gives each a name."""
     field = lambda name, ph: f'<input class="wf-box wf-box--field" aria-label="{name}" placeholder="{ph}">'
     rows = props([("Title", '<textarea class="wf-box wf-title" rows="1" aria-label="Title" placeholder="One line that says what is then different"></textarea>'), ("Project", ptag("web") + " acme/web"), ("Kept as", "an issue on GitHub, in acme/web"),
-                  ("Picked up by", '<span><a class="link" href="#">frontend-fix (Trigger 2)</a>, label <code class="wf-mono">pi:frontend</code></span>'), ("Limit", "$2.00 a run; today has $9.96 left")])
+                  ("Picked up by", '<span><a class="link" href="#">frontend-fix (Trigger 2)</a>, label <code class="wf-mono">pi:frontend</code></span>'), ("Limit", "$5.00 a run; today has $9.96 left")])
     options = (props([("Model", field("Model", "anthropic/claude-sonnet-5-5")), ("Turns at most", field("Turns at most", "60")), ("Skill", field("Skill", "frontend-fix")), ("Image", field("Image", "pi-job:5.6.1"))]) +
                '<p class="wf-hint">An empty one is the automation&#39;s own. A task with one of its own leaves its pull request to you, with no follow-ups.</p>')
     return wcard("Written by hand", f"""<section class="wf-dlg__draft" aria-label="The task">
@@ -1758,7 +1774,7 @@ def system_page():
   {meterrow("Google AI Ultra", "of its month, resets 1 Jan", 0.44, "44%", "100%")}
   <p class="wf-sys__l">Claude Max needs signing in again, so new runs leave it out of each pool and the other models keep their shares. ChatGPT Pro reports no window and has met no limit today.</p>
   <p class="wf-sys__l">At 80% of a job-count window, new starts are refused: the soft hold. Dollar caps refuse at the cap. <a class="link" href="#">Spend</a></p>""", id_="p-ws-limits")
-    stop = wcard("Pause everything", f"""<p class="wf-say">Nothing new starts, on any machine or from any automation. Running jobs keep running; delayed and held jobs wait. Always-on automations stop too: triage&#39;s forge token is withdrawn first.</p>
+    stop = wcard("Pause everything", f"""<p class="wf-say">Nothing new starts, on any machine or from any automation. Running jobs keep running; delayed and held jobs wait. Always-on automations stop too: labeler&#39;s forge token is withdrawn first.</p>
   <p class="wf-sys__l">The preview names every queue it pauses and what it leaves out. Undo is Resume.</p>
   <div>{btn("Pause everything", "danger", "pause", sm=False)}</div>""", id_="p-ws-pause")
     links = "".join(f'<a class="wf-tpl" href="#"><span class="wf-tpl__i">{ic(i)}</span><b>{t}</b><small>{d}</small></a>' for i, t, d in [
