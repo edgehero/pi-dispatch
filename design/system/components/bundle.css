@@ -1454,3 +1454,18 @@ input.cst-n { width: 76px; }
   .wwb__b--wide { grid-column: auto; }
   .aw { grid-template-columns: minmax(0, 1fr); gap: 8px; }
 }
+
+/* ============ Home's runs in short (WorkHome, #1476) ============ */
+/* The run timeline as a summary: one row per project, each run a thin bar on its lane, drawn with the timeline's own marks
+   (tp--*, tail, tl-future, tnow, tax, tnowcap). A narrow card keeps the whole hours that stand clear of now. */
+.rsum { display: grid; grid-template-columns: 72px minmax(0, 1fr); column-gap: 12px; align-items: center; }
+.rsum__lbl { align-self: stretch; display: flex; align-items: center; border-top: 1px solid var(--line); }
+.rsum__r { display: block; width: 100%; border-top: 1px solid var(--line); }
+.rsum__r--axis { border-top: 1px solid var(--line); }
+.rsum__r a:hover rect, .rsum__r a:focus-visible rect, .rsum__r a:hover circle, .rsum__r a:focus-visible circle { stroke: var(--ink); stroke-width: 1.5; }
+.rsum-ref { fill: var(--refused); }
+.rsum__sum { margin: var(--space-3) 0 0; }
+@media (max-width: 600px) {
+  .rsum { grid-template-columns: 64px minmax(0, 1fr); column-gap: 8px; }
+  .rsum .tax--wide { display: none; }
+}
