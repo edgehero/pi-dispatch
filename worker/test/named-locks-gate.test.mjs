@@ -40,7 +40,7 @@ function spyJob(id, data, timestamp = T0) {
 	const moves = [];
 	return { job: { id, attemptsMade: 0, name: data.kind, data, timestamp, moveToDelayed: async (ts) => moves.push(ts) }, moves };
 }
-const deploy = (id, locks, more = {}, timestamp = T0) => spyJob(id, { kind: "github", repo: more.repo ?? "acme/commerce", target: { type: "issue", number: 1 }, flow: "deploy-test", trigger: { deliveryId: id, sender: { id: 1 } }, ...(locks ? { locks } : {}), ...more }, timestamp);
+const deploy = (id, locks, more = {}, timestamp = T0) => spyJob(id, { kind: "github", repo: more.repo ?? "acme/commerce", target: { type: "issue", number: 1 }, flow: "deploy-check", trigger: { deliveryId: id, sender: { id: 1 } }, ...(locks ? { locks } : {}), ...more }, timestamp);
 
 /**
  * One host's processor: its lock store as `host` on the shared clock, every container held open until the test lets it
@@ -114,8 +114,8 @@ test("a held lock defers the next job, naming the lock and its holder, holding n
 	const w = await liveWorld();
 	try {
 		const stack = w.lock();
-		const projects = parseProjects(JSON.stringify({ version: 1, projects: [{ id: "evupilot", members: ["github:acme/commerce", "github:acme/platform"] }] }), "projects.json");
-		const limits = parseScopedLimits(JSON.stringify({ version: 2, limits: [{ scope: "project:evupilot", concurrent: 1 }] }), "sl.json");
+		const projects = parseProjects(JSON.stringify({ version: 1, projects: [{ id: "webshop", members: ["github:acme/commerce", "github:acme/platform"] }] }), "projects.json");
+		const limits = parseScopedLimits(JSON.stringify({ version: 2, limits: [{ scope: "project:webshop", concurrent: 1 }] }), "sl.json");
 		const h = host("mini1", { clock: w.clock, store: w.store("mini1"), projects, limits });
 		// The re-run on merged #578, in commerce, holds the lock: the deploy and its end-to-end tests.
 		const first = deploy("gh-578", [stack]);

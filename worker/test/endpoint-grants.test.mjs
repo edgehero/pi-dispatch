@@ -35,7 +35,7 @@ test("inSubnet compares the network part only, within one family", () => {
 
 test("clearStaleGrants deletes every grant in the new network's subnets and nothing else; a missing folder holds none", () => {
 	const dir = tmp();
-	for (const name of ["192.168.148.2", "192.168.148.9", "192.168.155.2", "fd07:b51a:cc66:d000::2"]) writeFileSync(join(dir, name), "network old\nbench-device\n");
+	for (const name of ["192.168.148.2", "192.168.148.9", "192.168.155.2", "fd07:b51a:cc66:d000::2"]) writeFileSync(join(dir, name), "network old\ndev-board\n");
 	const removed = clearStaleGrants({ dir, on: proxyAddressesOn(NETWORKS, "pi-job-a-net") });
 	assert.deepEqual(removed.sort(), ["192.168.148.2", "192.168.148.9"]);
 	assert.deepEqual(readdirSync(dir).sort(), ["192.168.155.2", "fd07:b51a:cc66:d000::2"]);
@@ -48,13 +48,13 @@ test("writeGrant writes one grant per address by rename, mode 0644 under any uma
 	const dir = tmp();
 	const umask = process.umask(0o077);
 	try {
-		writeGrant({ dir, network: "pi-job-v6-net", addresses: proxyAddressesOn(NETWORKS, "pi-job-v6-net"), ids: ["bench-device", "lab"] });
+		writeGrant({ dir, network: "pi-job-v6-net", addresses: proxyAddressesOn(NETWORKS, "pi-job-v6-net"), ids: ["dev-board", "lab"] });
 	} finally {
 		process.umask(umask);
 	}
 	assert.deepEqual(readdirSync(dir).sort(), ["192.168.107.2", "fd07:b51a:cc66:d000::2"], "no temp file left");
 	for (const name of readdirSync(dir)) {
-		assert.equal(readFileSync(join(dir, name), "utf8"), "network pi-job-v6-net\nbench-device\nlab\n");
+		assert.equal(readFileSync(join(dir, name), "utf8"), "network pi-job-v6-net\ndev-board\nlab\n");
 		assert.equal(statSync(join(dir, name)).mode & 0o777, 0o644, "squid's own user reads it");
 	}
 	assert.equal(grantText("n", ["a"]), "network n\na\n");
@@ -62,8 +62,8 @@ test("writeGrant writes one grant per address by rename, mode 0644 under any uma
 
 test("removeGrantsOf removes the grants naming one network, by their own first line; sweepGrants keeps only live networks' grants", () => {
 	const dir = tmp();
-	writeFileSync(join(dir, "10.1.0.2"), grantText("pi-job-a-net", ["bench-device"]));
-	writeFileSync(join(dir, "10.2.0.2"), grantText("pi-job-b-net", ["bench-device"]));
+	writeFileSync(join(dir, "10.1.0.2"), grantText("pi-job-a-net", ["dev-board"]));
+	writeFileSync(join(dir, "10.2.0.2"), grantText("pi-job-b-net", ["dev-board"]));
 	writeFileSync(join(dir, "10.3.0.2"), grantText("pi-job-c-net", ["lab"]));
 	writeFileSync(join(dir, ".10.4.0.2.tmp-77"), "network pi-job-d-net\n");
 	writeFileSync(join(dir, "10.5.0.2"), "not a grant\n");
@@ -97,18 +97,18 @@ test("the read back asks the helper, as squid's own user, one line per address a
 
 test("grantOnAttach: clears this subnet's stale grants, writes the job's, reads it back; asks the runtime nothing when there is nothing to do", async () => {
 	const dir = tmp();
-	writeFileSync(join(dir, "192.168.148.2"), grantText("pi-job-gone-net", ["bench-device"]));
+	writeFileSync(join(dir, "192.168.148.2"), grantText("pi-job-gone-net", ["dev-board"]));
 	const calls = [];
 	const run = async (_spawn, bin, args, input) => {
 		calls.push([bin, ...args, input]);
 		if (args[0] === "inspect") return { code: 0, stdout: NETWORKS };
 		return { code: 0, stdout: input.split("\n").filter(Boolean).map(() => "OK").join("\n") + "\n" };
 	};
-	const ok = await grantOnAttach({ bin: "docker", proxy: "pi-dispatch-egress-proxy", network: "pi-job-a-net", dir, ids: ["bench-device"], run });
+	const ok = await grantOnAttach({ bin: "docker", proxy: "pi-dispatch-egress-proxy", network: "pi-job-a-net", dir, ids: ["dev-board"], run });
 	assert.deepEqual(ok, { ok: true, addresses: [{ address: "192.168.148.2", prefix: 24 }] });
-	assert.equal(readFileSync(join(dir, "192.168.148.2"), "utf8"), grantText("pi-job-a-net", ["bench-device"]), "the gone network's grant replaced by this job's");
+	assert.equal(readFileSync(join(dir, "192.168.148.2"), "utf8"), grantText("pi-job-a-net", ["dev-board"]), "the gone network's grant replaced by this job's");
 	assert.deepEqual(calls.map((c) => c[1]), ["inspect", "exec"]);
-	assert.equal(calls[1].at(-1), "192.168.148.2 bench-device\n");
+	assert.equal(calls[1].at(-1), "192.168.148.2 dev-board\n");
 	// A job with no grant and an empty folder: no question at all.
 	const empty = tmp();
 	calls.length = 0;
@@ -137,7 +137,7 @@ test("grantOnAttach fails closed, naming why without a path or an id: no address
 // ── issue #1136: a resident's grant ────────────────────────────────────────────────────────────────────────────────
 
 test("a resident's grant: its network line first (what removal and the sweep read), the marker, a host line each, its endpoint ids; refused past the helper's 16 lines (#1136)", () => {
-	assert.equal(residentGrantText("pi-resident-triage-net", { name: "triage", hosts: ["api.github.com"], ids: ["bench-device"] }), "network pi-resident-triage-net\nresident triage\nhost api.github.com\nbench-device\n");
+	assert.equal(residentGrantText("pi-resident-triage-net", { name: "triage", hosts: ["api.github.com"], ids: ["dev-board"] }), "network pi-resident-triage-net\nresident triage\nhost api.github.com\ndev-board\n");
 	assert.equal(residentGrantText("pi-resident-triage-net", { name: "triage" }), "network pi-resident-triage-net\nresident triage\n", "no host, no endpoint: still marked");
 	assert.throws(() => residentGrantText("n", { name: "triage", hosts: Array.from({ length: 14 }, (_, i) => `h${i}.example.com`), ids: ["a"] }), /16/);
 	assert.doesNotThrow(() => residentGrantText("n", { name: "triage", hosts: Array.from({ length: 13 }, (_, i) => `h${i}.example.com`), ids: ["a"] }), "16 lines are read whole");

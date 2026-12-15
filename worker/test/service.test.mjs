@@ -2046,7 +2046,7 @@ test("--console paths that need quoting: the ExecStart systemd reads back is exa
 });
 
 test("macOS: a folder holding -- or ' renders (the worker and the console) and reads back, ' and \" left literal, the setup path too", async () => {
-	for (const folder of ["/Users/rob/my--deploy", "/Users/rob/O'Brien deploy"]) {
+	for (const folder of ["/Users/sam/my--deploy", "/Users/sam/O'Brien deploy"]) {
 		const setup = `${folder}/setup.sh`;
 		for (const comp of [[], ["--console"]]) {
 			const h = consoleHarness({ platform: "darwin", argv: ["render", ...comp, "--env-setup", setup], files: { [setup]: "" }, cwd: folder });
@@ -2062,12 +2062,12 @@ test("macOS: a folder holding -- or ' renders (the worker and the console) and r
 });
 
 test("--console on macOS: a folder holding & or < is escaped in every plist string and reads back as itself", async () => {
-	const folder = "/Users/rob/R&D <one>";
+	const folder = "/Users/sam/R&D <one>";
 	const h = consoleHarness({ platform: "darwin", argv: ["render", "--console"], cwd: folder });
 	assert.equal(await h.run(), 0, h.errText());
 	const text = h.text();
 	assert.ok(!/&(?!amp;|lt;|gt;|quot;|apos;)/.test(text.replace(/<!--[\s\S]*?-->/g, "")), "no bare & outside comments");
-	assert.ok(programArguments(text).includes("/Users/rob/R&amp;D &lt;one&gt;"));
+	assert.ok(programArguments(text).includes("/Users/sam/R&amp;D &lt;one&gt;"));
 	assert.equal(readUnitSeam(text, "darwin").deployDir, folder);
 });
 

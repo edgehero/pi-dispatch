@@ -12,22 +12,22 @@ import { PRIVATE_ENDPOINTS_MAX } from "../src/triggers.mjs";
 
 // Issue #918: what a job granted private endpoints gets, and what no other source can give it.
 
-const BENCH = { id: "bench-device", host: "10.0.5.20", port: 22, slots: 1 };
+const BENCH = { id: "dev-board", host: "10.0.5.20", port: 22, slots: 1 };
 const LAB = { id: "lab-2", host: "[fd00::2]", port: 8022, slots: null };
 const base = { provider: "anthropic", model: "claude-x", maxTurns: 20, jobId: "abc", githubToken: "ghs_scoped", forgeKind: "github", hostEnv: { ANTHROPIC_API_KEY: "sk-ant-real" } };
 
 test("the variable names: the id upper-cased, - turned into _, one-to-one under the id grammar", () => {
 	assert.equal(PRIVATE_ENDPOINT_ENV_PREFIX, "PI_DISPATCH_ENDPOINT_");
-	assert.deepEqual(privateEndpointEnvNames("bench-device"), { host: "PI_DISPATCH_ENDPOINT_BENCH_DEVICE_HOST", port: "PI_DISPATCH_ENDPOINT_BENCH_DEVICE_PORT" });
+	assert.deepEqual(privateEndpointEnvNames("dev-board"), { host: "PI_DISPATCH_ENDPOINT_DEV_BOARD_HOST", port: "PI_DISPATCH_ENDPOINT_DEV_BOARD_PORT" });
 	assert.deepEqual(privateEndpointEnvNames("1lab"), { host: "PI_DISPATCH_ENDPOINT_1LAB_HOST", port: "PI_DISPATCH_ENDPOINT_1LAB_PORT" });
 	assert.equal(isPrivateEndpointEnvName("PI_DISPATCH_ENDPOINT_X_HOST"), true);
 	assert.equal(isPrivateEndpointEnvName("PI_DISPATCH_KEYLESS"), false);
 });
 
 test("buildContainerEnv writes each granted endpoint's host and port, and no forwarded or secret value can set one", () => {
-	const env = buildContainerEnv({ ...base, privateEndpoints: [BENCH, LAB], forwardEnv: ["PI_DISPATCH_ENDPOINT_EVIL_HOST"], hostEnv: { ...base.hostEnv, PI_DISPATCH_ENDPOINT_EVIL_HOST: "1.2.3.4" }, secrets: { PI_DISPATCH_ENDPOINT_BENCH_DEVICE_HOST: "6.6.6.6" } });
-	assert.equal(env.PI_DISPATCH_ENDPOINT_BENCH_DEVICE_HOST, "10.0.5.20");
-	assert.equal(env.PI_DISPATCH_ENDPOINT_BENCH_DEVICE_PORT, "22");
+	const env = buildContainerEnv({ ...base, privateEndpoints: [BENCH, LAB], forwardEnv: ["PI_DISPATCH_ENDPOINT_EVIL_HOST"], hostEnv: { ...base.hostEnv, PI_DISPATCH_ENDPOINT_EVIL_HOST: "1.2.3.4" }, secrets: { PI_DISPATCH_ENDPOINT_DEV_BOARD_HOST: "6.6.6.6" } });
+	assert.equal(env.PI_DISPATCH_ENDPOINT_DEV_BOARD_HOST, "10.0.5.20");
+	assert.equal(env.PI_DISPATCH_ENDPOINT_DEV_BOARD_PORT, "22");
 	assert.equal(env.PI_DISPATCH_ENDPOINT_LAB_2_HOST, "[fd00::2]");
 	assert.equal(env.PI_DISPATCH_ENDPOINT_LAB_2_PORT, "8022");
 	assert.equal(env.PI_DISPATCH_ENDPOINT_EVIL_HOST, undefined, "a forwarded name with the prefix is dropped");
@@ -36,15 +36,15 @@ test("buildContainerEnv writes each granted endpoint's host and port, and no for
 });
 
 test("the prefix is reserved wherever a single reserved name is: a trigger secret, a bundle endpoint", () => {
-	assert.equal(isReservedEnvName("PI_DISPATCH_ENDPOINT_BENCH_DEVICE_HOST"), true);
+	assert.equal(isReservedEnvName("PI_DISPATCH_ENDPOINT_DEV_BOARD_HOST"), true);
 	assert.equal(isReservedEnvName("GITHUB_TOKEN"), true, "the set as before");
 	assert.equal(isReservedEnvName("MY_TOKEN"), false);
-	const secret = { on: { type: "label", any: ["x"] }, run: { kind: "github", flow: "x", secrets: { PI_DISPATCH_ENDPOINT_BENCH_DEVICE_HOST: "op://v/i/f" } } };
-	assert.throws(() => parseTriggers(JSON.stringify({ version: TRIGGERS_FILE_VERSION, triggers: [secret] }), "/t.json"), /PI_DISPATCH_ENDPOINT_BENCH_DEVICE_HOST/);
+	const secret = { on: { type: "label", any: ["x"] }, run: { kind: "github", flow: "x", secrets: { PI_DISPATCH_ENDPOINT_DEV_BOARD_HOST: "op://v/i/f" } } };
+	assert.throws(() => parseTriggers(JSON.stringify({ version: TRIGGERS_FILE_VERSION, triggers: [secret] }), "/t.json"), /PI_DISPATCH_ENDPOINT_DEV_BOARD_HOST/);
 });
 
 test("the variables carry no secret: never redacted from a transcript, never a credential placeholder", () => {
-	assert.equal(isNonSecretEnvKey("PI_DISPATCH_ENDPOINT_BENCH_DEVICE_HOST"), true);
+	assert.equal(isNonSecretEnvKey("PI_DISPATCH_ENDPOINT_DEV_BOARD_HOST"), true);
 	assert.equal(isNonSecretEnvKey("ANTHROPIC_API_KEY"), false);
 	const env = buildContainerEnv({ ...base, privateEndpoints: [BENCH] });
 	const secrets = secretValuesOf(env);
@@ -75,17 +75,17 @@ test("the egress preflight asks for the proxy's mounts only for a job with priva
 	assert.deepEqual(await bare({ privateEndpoints: undefined }), { ok: true, proxy: "pi-dispatch-egress-proxy" });
 	assert.equal(calls.length, 1, "every other job pays for no second inspect");
 	const old = makeEgressPreflight({ armed: true, spawnFn: proxySpawn(calls, { mounts: [{ Destination: "/etc/squid/squid.conf" }] }) });
-	assert.deepEqual(await old({ privateEndpoints: ["bench-device"] }), { ok: true, proxy: "pi-dispatch-egress-proxy", privateMissing: ["/etc/pi-dispatch/private", "/etc/pi-dispatch/grants"] });
+	assert.deepEqual(await old({ privateEndpoints: ["dev-board"] }), { ok: true, proxy: "pi-dispatch-egress-proxy", privateMissing: ["/etc/pi-dispatch/private", "/etc/pi-dispatch/grants"] });
 	const current = makeEgressPreflight({ armed: true, spawnFn: proxySpawn(calls, { mounts: [{ Destination: "/etc/pi-dispatch/private" }, { Destination: "/etc/pi-dispatch/grants" }] }) });
-	assert.deepEqual(await current({ privateEndpoints: ["bench-device"] }), { ok: true, proxy: "pi-dispatch-egress-proxy" });
+	assert.deepEqual(await current({ privateEndpoints: ["dev-board"] }), { ok: true, proxy: "pi-dispatch-egress-proxy" });
 	const unread = makeEgressPreflight({ armed: true, spawnFn: proxySpawn(calls, { mounts: "garbage" }) });
-	const answer = await unread({ privateEndpoints: ["bench-device"] });
+	const answer = await unread({ privateEndpoints: ["dev-board"] });
 	assert.equal(answer.unavailable, "pi-dispatch-egress-proxy", "an unreadable answer is retried, never read as either");
 });
 
 test("the record's privateEndpoints holds ids and a known basis only, sorted, or is left out", () => {
-	assert.deepEqual(recordedPrivateEndpoints({ ids: ["lab-2", "bench-device"], basis: "proxy" }), { ids: ["bench-device", "lab-2"], basis: "proxy" });
-	assert.deepEqual(recordedPrivateEndpoints({ ids: ["bench-device"], basis: "unenforced" }), { ids: ["bench-device"], basis: "unenforced" });
+	assert.deepEqual(recordedPrivateEndpoints({ ids: ["lab-2", "dev-board"], basis: "proxy" }), { ids: ["dev-board", "lab-2"], basis: "proxy" });
+	assert.deepEqual(recordedPrivateEndpoints({ ids: ["dev-board"], basis: "unenforced" }), { ids: ["dev-board"], basis: "unenforced" });
 	for (const bad of [null, {}, { ids: [], basis: "proxy" }, { ids: ["Bad"], basis: "proxy" }, { ids: ["a", "a"], basis: "proxy" }, { ids: ["a"], basis: "firewall" }, { ids: ["10.0.5.20:22"], basis: "proxy" }]) {
 		assert.equal(recordedPrivateEndpoints(bad), null, JSON.stringify(bad));
 	}

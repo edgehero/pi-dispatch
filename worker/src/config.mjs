@@ -1805,7 +1805,7 @@ const RESERVED_NAME_TAIL = /\.(json|log)$/i;
 /**
  * A hostname reduced to something `WORKER_NAME_RE` accepts, for use as a DEFAULT only.
  *
- * Lowercased because macOS reports `Robs-Mac-Mini.local` where Linux reports `mac-mini`: two spellings
+ * Lowercased because macOS reports `Host-A.local` where Linux reports `host-a`: two spellings
  * of one machine would be two rows in the registry and two values in the run records. The `.local`
  * suffix is deliberately NOT stripped -- an OS-specific suffix rule is a rule someone has to remember,
  * and it costs nothing to keep.

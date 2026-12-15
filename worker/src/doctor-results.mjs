@@ -325,7 +325,7 @@ function pathStartAt(text, i) {
 /**
  * Every absolute path in `text` as `<path>`. A scanner rather than one expression, because the shapes that leaked
  * through a lead-character expression were the ones a person writes: `path:/etc/x`, `name|/x`, an em dash before one,
- * `user@host:~/dev`, and a path with a space in it (`/Users/rob/My Projects/pi/.env`, `C:\Program Files\x`).
+ * `user@host:~/dev`, and a path with a space in it (`/Users/sam/My Projects/pi/.env`, `C:\Program Files\x`).
  *   - A path STARTS at a `/` (not doubled, not followed by a space), a `~/`, a drive letter or a UNC `\\`, wherever the
  *     character before it is not part of a word, a ratio or a URL (`PATH_GLUE`): so `Europe/Amsterdam`, `2/4`,
  *     `acme/web` and `ghcr.io/x/y` stay, and `:` or any other punctuation before it does not protect it.

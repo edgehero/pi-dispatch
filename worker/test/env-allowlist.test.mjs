@@ -823,14 +823,14 @@ test("a forgejo job hands tea the instance's full URL and the token, under the n
 		jobId: "j1",
 		githubToken: "fj-minted",
 		forgeKind: "forgejo",
-		forgeHosts: { forgejo: "http://192.168.68.52:3700" },
+		forgeHosts: { forgejo: "http://192.168.1.52:3700" },
 		hostEnv: { ANTHROPIC_API_KEY: "k" },
 	});
 	assert.equal(env.GITEA_TOKEN, "fj-minted", "without it every `tea` the forgejo envelope names fails \"Error: no available login\"");
-	assert.equal(env.GITEA_INSTANCE_URL, "http://192.168.68.52:3700", "the configured FORGEJO_URL verbatim, scheme included");
+	assert.equal(env.GITEA_INSTANCE_URL, "http://192.168.1.52:3700", "the configured FORGEJO_URL verbatim, scheme included");
 	assert.equal(env.GITEA_SERVER_TOKEN, "fj-minted", "the default of `tea login add --token`");
 	assert.equal(env.FORGEJO_TOKEN, "fj-minted");
-	assert.equal(env.FORGEJO_HOST, "http://192.168.68.52:3700", "kept for any skill that already reads it");
+	assert.equal(env.FORGEJO_HOST, "http://192.168.1.52:3700", "kept for any skill that already reads it");
 	for (const name of ["GITHUB_TOKEN", "GH_TOKEN", "GITLAB_TOKEN", "GL_TOKEN", "GITLAB_HOST"]) assert.equal(name in env, false, name);
 });
 

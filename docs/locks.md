@@ -8,8 +8,8 @@ and then tests end to end, a shared test login, one test customer in a payment s
 
 ```json
 {
-  "on": { "type": "label", "any": ["pi:deploy-test"] },
-  "run": { "kind": "github", "flow": "deploy-test", "locks": ["evupilot-test-stack"] }
+  "on": { "type": "label", "any": ["pi:deploy-check"] },
+  "run": { "kind": "github", "flow": "deploy-check", "locks": ["web-test-stack"] }
 }
 ```
 

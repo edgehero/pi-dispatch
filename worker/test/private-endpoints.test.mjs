@@ -29,13 +29,13 @@ import { tempDir } from "./helpers/temp-dir.mjs";
 const tmp = () => tempDir("pi-private-endpoints-");
 const wrap = (endpoints, version = 1) => JSON.stringify({ version, endpoints });
 const parse = (endpoints, opts) => parsePrivateEndpoints(wrap(endpoints), "pe.json", opts);
-const ep = (over = {}) => ({ id: "bench-device", host: "10.0.5.20", port: 22, ...over });
+const ep = (over = {}) => ({ id: "dev-board", host: "10.0.5.20", port: 22, ...over });
 const HELPER = new URL("../../deploy/egress-endpoint-grant", import.meta.url);
 
 // ── parse ──────────────────────────────────────────────────────────────────────────────────────────────
 
 test("parsePrivateEndpoints normalises an endpoint; slots is optional and null when absent", () => {
-	assert.deepEqual(parse([ep()]), [{ id: "bench-device", host: "10.0.5.20", port: 22, slots: null }]);
+	assert.deepEqual(parse([ep()]), [{ id: "dev-board", host: "10.0.5.20", port: 22, slots: null }]);
 	assert.equal(parse([ep({ slots: 1 })])[0].slots, 1);
 	assert.deepEqual(parse([]), []);
 	assert.equal(PRIVATE_ENDPOINTS_VERSION, 1);
@@ -78,8 +78,8 @@ test("parsePrivateEndpoints refuses a trailing dot without naming models.json", 
 });
 
 test("parsePrivateEndpoints refuses duplicate ids, a duplicate pair, a newer file and unknown file keys", () => {
-	assert.throws(() => parse([ep(), ep({ host: "10.0.5.21" })]), /duplicate id "bench-device"/);
-	assert.throws(() => parse([ep(), ep({ id: "other" })]), /already declared as "bench-device"/);
+	assert.throws(() => parse([ep(), ep({ host: "10.0.5.21" })]), /duplicate id "dev-board"/);
+	assert.throws(() => parse([ep(), ep({ id: "other" })]), /already declared as "dev-board"/);
 	assert.throws(() => parsePrivateEndpoints(wrap([], 2), "pe.json"), /written by a newer pi-dispatch \(version 2; this build understands 1\)/);
 	assert.throws(() => parsePrivateEndpoints(JSON.stringify({ version: 1, endpoints: [], extra: 1 }), "pe.json"), /unknown key\(s\) "extra"/);
 	assert.throws(() => parsePrivateEndpoints("{", "pe.json"), /not valid JSON/);
@@ -94,7 +94,7 @@ test("loadPrivateEndpoints: a missing default file is none; a missing named file
 	assert.throws(() => loadPrivateEndpoints({ privateEndpointsFile: "nope.json" }, { cwd: dir }), /does not exist/);
 	assert.throws(() => loadPrivateEndpoints({ privateEndpointsFile: "" }, { cwd: dir }), /set to an empty value/);
 	writeFileSync(join(dir, "private-endpoints.json"), wrap([ep()]));
-	assert.equal(loadPrivateEndpoints({}, { cwd: dir })[0].id, "bench-device");
+	assert.equal(loadPrivateEndpoints({}, { cwd: dir })[0].id, "dev-board");
 	assert.deepEqual(privateEndpointsPath({ privateEndpointsFile: "x/p.json" }, dir), { path: join(dir, "x/p.json"), explicit: true });
 	assert.throws(() => loadPrivateEndpoints({ valkeyUrl: "redis://127.0.0.1:22" }, { cwd: dir }), /job queue's/, "the queue's port comes from VALKEY_URL");
 });
@@ -105,7 +105,7 @@ test("endpointsOverlap refuses an id or a host and port in both files, and passe
 	const model = parseModelEndpoints(JSON.stringify({ version: 1, endpoints: [{ id: "mac-ollama", host: "10.0.5.20", port: 11434, slots: 1 }] }), "me.json");
 	assert.deepEqual(endpointsOverlap(model, parse([ep()])), []);
 	assert.match(endpointsOverlap(model, parse([ep({ id: "mac-ollama" })]))[0], /both as a model endpoint and as a private endpoint/);
-	assert.match(endpointsOverlap(model, parse([ep({ port: 11434 })]))[0], /both as model endpoint "mac-ollama", which every job may reach, and as private endpoint "bench-device"/);
+	assert.match(endpointsOverlap(model, parse([ep({ port: 11434 })]))[0], /both as model endpoint "mac-ollama", which every job may reach, and as private endpoint "dev-board"/);
 });
 
 // ── the include ────────────────────────────────────────────────────────────────────────────────────────
@@ -123,7 +123,7 @@ const block = (id, host, port) => [
 	`http_access deny ppe_${id}_host ppe_${id}_port`,
 ];
 // Issue #1136: the residents' static lines close every include, after every endpoint's own lines.
-const GOLDEN = `${[PRIVATE_INCLUDE_HEADER, "", GRANT_ACL_TYPE, ...block("bench-device", "10.0.5.20", 22), ...block("lab", "lab.lan", 8022), ...block("zz-last", "[fd00::2]", 2222), "", ...RESIDENT_INCLUDE_LINES].join("\n")}\n`;
+const GOLDEN = `${[PRIVATE_INCLUDE_HEADER, "", GRANT_ACL_TYPE, ...block("dev-board", "10.0.5.20", 22), ...block("lab", "lab.lan", 8022), ...block("zz-last", "[fd00::2]", 2222), "", ...RESIDENT_INCLUDE_LINES].join("\n")}\n`;
 
 test("renderPrivateInclude: golden, sorted by id, the type defined once and first", () => {
 	assert.equal(renderPrivateInclude(parse(DECLARED)), GOLDEN);
@@ -182,25 +182,25 @@ test("the shipped helper is executable bash and answers OK only for a granted id
 	assert.equal(statSync(HELPER).mode & 0o111, 0o111, "mode 0755: squid execs it");
 	assert.match(readFileSync(HELPER, "utf8"), /^#!\/bin\/bash\n/);
 	const dir = tmp();
-	writeFileSync(join(dir, "192.168.148.2"), "network pi-job-a-net\nbench-device\nlab\n");
-	writeFileSync(join(dir, "fd07:b51a:cc66:d000::2"), "network pi-job-a-net\nbench-device\n");
+	writeFileSync(join(dir, "192.168.148.2"), "network pi-job-a-net\ndev-board\nlab\n");
+	writeFileSync(join(dir, "fd07:b51a:cc66:d000::2"), "network pi-job-a-net\ndev-board\n");
 	assert.deepEqual(
-		runHelper(dir, ["192.168.148.2 bench-device", "192.168.148.2 lab", "192.168.148.2 other", "192.168.155.2 bench-device", "fd07:b51a:cc66:d000::2 bench-device", "192.168.148.2 network"].join("\n") + "\n"),
+		runHelper(dir, ["192.168.148.2 dev-board", "192.168.148.2 lab", "192.168.148.2 other", "192.168.155.2 dev-board", "fd07:b51a:cc66:d000::2 dev-board", "192.168.148.2 network"].join("\n") + "\n"),
 		["OK", "OK", "ERR", "ERR", "OK", "ERR"],
 	);
 });
 
 test("the shipped helper answers the residents' questions: the marker at that address, and a listed host, case aside; never for a job's grant (#1136)", () => {
 	const dir = tmp();
-	writeFileSync(join(dir, "192.168.150.2"), "network pi-resident-triage-net\nresident triage\nhost api.github.com\nhost hooks.example.com\nbench-device\n");
-	writeFileSync(join(dir, "192.168.148.2"), "network pi-job-a-net\nbench-device\nhost api.github.com\n");
+	writeFileSync(join(dir, "192.168.150.2"), "network pi-resident-triage-net\nresident triage\nhost api.github.com\nhost hooks.example.com\ndev-board\n");
+	writeFileSync(join(dir, "192.168.148.2"), "network pi-job-a-net\ndev-board\nhost api.github.com\n");
 	assert.deepEqual(
 		runHelper(dir, [
 			"192.168.150.2 0.0.0.0 resident",
 			"192.168.150.2 api.github.com host",
 			"192.168.150.2 API.GitHub.com host",
 			"192.168.150.2 evil.example.com host",
-			"192.168.150.2 bench-device",
+			"192.168.150.2 dev-board",
 			"192.168.148.2 0.0.0.0 resident",
 			"192.168.148.2 api.github.com host",
 			"192.168.155.2 api.github.com host",
@@ -213,11 +213,11 @@ test("the shipped helper answers the residents' questions: the marker at that ad
 
 test("the shipped helper answers ERR for malformed input, a symlink, a folder, and past its 16-line read", () => {
 	const dir = tmp();
-	writeFileSync(join(dir, "10.0.0.3"), "network n\nbench-device\n");
+	writeFileSync(join(dir, "10.0.0.3"), "network n\ndev-board\n");
 	symlinkSync(join(dir, "10.0.0.3"), join(dir, "10.0.0.4"));
 	mkdirSync(join(dir, "10.0.0.5"));
-	writeFileSync(join(dir, "10.0.0.6"), `${Array.from({ length: 16 }, (_, i) => `x${i}`).join("\n")}\nbench-device\n`);
-	const lines = ["../10.0.0.3 bench-device", "10.0.0.3 BENCH", "10.0.0.3 bench-device extra", "", "%2e%2e bench-device", "10.0.0.4 bench-device", "10.0.0.5 bench-device", "10.0.0.6 bench-device", "10.0.0.3/x bench-device", "10.0.0.3 bench-device"];
+	writeFileSync(join(dir, "10.0.0.6"), `${Array.from({ length: 16 }, (_, i) => `x${i}`).join("\n")}\ndev-board\n`);
+	const lines = ["../10.0.0.3 dev-board", "10.0.0.3 DEV-BOARD", "10.0.0.3 dev-board extra", "", "%2e%2e dev-board", "10.0.0.4 dev-board", "10.0.0.5 dev-board", "10.0.0.6 dev-board", "10.0.0.3/x dev-board", "10.0.0.3 dev-board"];
 	assert.deepEqual(runHelper(dir, `${lines.join("\n")}\n`), ["ERR", "ERR", "ERR", "ERR", "ERR", "ERR", "ERR", "ERR", "ERR", "OK"]);
 });
 
@@ -264,10 +264,10 @@ test("doctor's private endpoints line refuses what the boot refuses: an id in bo
 	const dir = tmp();
 	writeFileSync(join(dir, ".env"), "PI_MODEL_ENDPOINTS_FILE=elsewhere/m.json\n");
 	mkdirSync(join(dir, "elsewhere"));
-	writeFileSync(join(dir, "elsewhere", "m.json"), JSON.stringify({ version: 1, endpoints: [{ id: "bench-device", host: "10.9.9.9", port: 11434, slots: 1 }] }));
+	writeFileSync(join(dir, "elsewhere", "m.json"), JSON.stringify({ version: 1, endpoints: [{ id: "dev-board", host: "10.9.9.9", port: 11434, slots: 1 }] }));
 	writeFileSync(join(dir, "private-endpoints.json"), wrap([ep()]));
 	const io = { cwd: dir, readFileSync, existsSync: (p) => { try { statSync(p); return true; } catch { return false; } } };
-	assert.throws(() => row.load(join(dir, "private-endpoints.json"), io, {}), /model-endpoints and private-endpoints disagree: id "bench-device" is declared both/);
+	assert.throws(() => row.load(join(dir, "private-endpoints.json"), io, {}), /model-endpoints and private-endpoints disagree: id "dev-board" is declared both/);
 	writeFileSync(join(dir, ".env"), "\n");
 	assert.equal(row.load(join(dir, "private-endpoints.json"), io, {}).length, 1, "the default model file is absent: nothing to disagree with");
 });

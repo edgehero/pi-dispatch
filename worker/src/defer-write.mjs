@@ -202,7 +202,7 @@ export function makeDeferTo({ redis, DelayedError, now = () => Date.now(), hostN
 		}
 		// A successful move is the evidence for this line, even when its advisory record could not be written.
 		// Logging before the move would describe a hold that a lost queue lock may never have made.
-		// Issue #1394: a lock wait names its lock and the job holding it, so a reader of the feed (pm-hands) knows what holds it.
+		// Issue #1394: a lock wait names its lock and the job holding it, so a reader of the feed, such as a resident, knows what holds it.
 		feed?.write("deferred", { jobId: job.id, until: untilMs, why, ...(why === "lock-busy" ? { lock: extra.lock, holder: extra.holder } : {}), ...lifecycleJobFields(job.data) });
 		if (why === "subscription-auth") say("subscription_auth_hold", {
 			jobId: typeof job.id === "string" && DEFER_ID_RE.test(job.id) ? job.id : null,

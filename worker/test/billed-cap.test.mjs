@@ -258,7 +258,7 @@ test("costNotional survives the exit-line rebuild after costUnreported, and the 
 	const job = { id: "gh-1", name: "github", attemptsMade: 0, data: { kind: "github", repo: "acme/web", target: { number: 7 } } };
 	const rec = (result) => buildRecord({ job, result: { outcome: "completed", exitCode: 0, ...result } });
 	assert.deepEqual(rec({ notionalProviders: ["openai", "anthropic", "openai"] }).notionalProviders, ["anthropic", "openai"]);
-	assert.deepEqual(rec({ notionalProviders: ["anthropic", "/Users/rob"] }).notionalProviders, ["anthropic"], "anything outside the list is dropped");
+	assert.deepEqual(rec({ notionalProviders: ["anthropic", "/Users/sam"] }).notionalProviders, ["anthropic"], "anything outside the list is dropped");
 	for (const absent of [undefined, null, [], ["openrouter"], "anthropic"]) assert.equal(Object.hasOwn(rec({ notionalProviders: absent }), "notionalProviders"), false, JSON.stringify(absent));
 	const keys = Object.keys(rec({ notionalProviders: ["anthropic"] }));
 	assert.equal(keys.at(-2), "notionalProviders", "the last conditional key before `v`");

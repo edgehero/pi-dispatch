@@ -17,7 +17,7 @@ P8M = "**Planned (#1315).** Not built. Merge grants with risk classes, a deploym
 def locks_page():
     rows = wt([("Lock", False), ("Named by", False), ("Now", False), ("Waiting", True), ("", False)], [
         [code("staging-stack"), "Deploy web to staging, Deploy api to staging", "held by " + code("gh-9a41") + " web#540, on build3, 41m", "2", btn("Open", "ghost", "chev-r")],
-        [code("bench-device"), "Bench tests", "free", "0", btn("Open", "ghost", "chev-r")]])
+        [code("dev-board"), "Bench tests", "free", "0", btn("Open", "ghost", "chev-r")]])
     lst = wcard("Locks", rows + note("A lock runs the jobs of every automation that names it one at a time, in any repository, on any machine."), id_="p-wlk-list", sub="2, from the triggers file")
     line_ = wcard("staging-stack: who waits", wt([("", False), ("Job", False), ("Task", False), ("Waiting", False), ("Gives up", False), ("", False)], [
         ["1", code("gh-b7c2"), "api#170 Deploy to staging", "38m", "in 1h 22m", btn("Cancel", "ghost", "cancel")],

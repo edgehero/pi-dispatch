@@ -155,7 +155,7 @@ def trigger_detail():
     body += '<p>Its Trust model says: This trigger permits merging through the forge’s checks and approvals when its flow or operator instructions ask for it.</p>'
     body += '<p>Its queued-job note says: A queued job with merge permission runs only while its reviewed trigger remains unchanged. A job queued without it does not gain permission from a later edit.</p>'
     body += '<h3>Private endpoints: enabled example</h3><p>A trigger whose jobs may reach a device on the operator’s network adds this row at the end of By hand:</p>'
-    body += facts([('run.privateEndpoints', '["bench-device"]; deployment default: none')], 2)
+    body += facts([('run.privateEndpoints', '["dev-board"]; deployment default: none')], 2)
     body += '<p>The row is absent when the trigger names none. The trigger list adds a reaches marker naming the devices. Only this trigger’s jobs reach them, through the egress proxy.</p>'
     body += '<h3>Its runs’ sandbox</h3><p>Local (deployment default): live transcript yes, steering yes, recovery yes, sandbox shell yes. Retained workspaces can be reopened for 24 hours. Each event starts one sandbox. Secret profile and bundle names only.</p>'
     p_run = card("What it runs", body, sub="every field, set or not", id_="p-trigger-run")
@@ -495,7 +495,7 @@ def connections():
     p_ep = card("Model endpoints", endpoints, id_="p-endpoints", flush=True, sub=f'{code("model-endpoints.json")} · fleet lease counts where available')
 
     # Issue #918: the private endpoints this deployment folder declares, and the triggers granted each one.
-    pep_rows = [[(f'<b class="code">bench-device</b>', "id c2-first"), (code("10.0.5.20:22"), "wide"), ("1 job at a time", ""), ('<a href="#">label trigger #2</a>', "wide")],
+    pep_rows = [[(f'<b class="code">dev-board</b>', "id c2-first"), (code("10.0.5.20:22"), "wide"), ("1 job at a time", ""), ('<a href="#">label trigger #2</a>', "wide")],
                 [(f'<b class="code">lab-ssh</b>', "id c2-first"), ('<span class="muted">not declared here</span>', "wide"), ("unknown", ""), ('<a href="#">cron "nightly"</a>', "wide")]]
     private = f"""{table([("Endpoint", ""), ("Host and port", ""), ("Slots", ""), ("Granted to", "")], pep_rows, caption="Private endpoints", stack=True)}
 <div class="c2-pad2">
@@ -740,7 +740,7 @@ README = {
   - *By hand*: everything else, including the job cap, allowed models, MCP servers, secrets and the bundle opt-out, which only the triggers file sets.
 - **Edit.** Changing the venue previews the triggers file as a diff, then a confirm bar with the plan's own line, what it means for runs in line, the undo and the ticket.
 - **Instructions.** The trigger's instructions, quoted and escaped.
-- **Private endpoints.** A trigger that names devices from `private-endpoints.json` adds `run.privateEndpoints` at the end of By hand: `["bench-device"]; deployment default: none`. A trigger that names none adds no row. The trigger list adds a `private: bench-device` marker among what it reaches. Only the reviewed file sets it; the page offers no setter, and no tool may write it.
+- **Private endpoints.** A trigger that names devices from `private-endpoints.json` adds `run.privateEndpoints` at the end of By hand: `["dev-board"]; deployment default: none`. A trigger that names none adds no row. The trigger list adds a `private: dev-board` marker among what it reaches. Only the reviewed file sets it; the page offers no setter, and no tool may write it.
 - **May merge.** When explicitly enabled, By hand adds `run.mayMerge`: `true; deployment default: false`, immediately after instructions. An unflagged trigger adds no row. The trigger list adds a `may merge` marker. Only the reviewed file sets the permission; the page offers no setter. Its Trust model says: “This trigger permits merging through the forge’s checks and approvals when its flow or operator instructions ask for it.” Its queued-job note says: “A queued job with merge permission runs only while its reviewed trigger remains unchanged. A job queued without it does not gain permission from a later edit.” The unflagged fixture retains its default-policy wording.
 - **Local event commands.** The existing facts show source forge, stable trigger ID, debounce seconds and exact review-author allowlist separately from `run.kind: local`, folder, command and owning worker. These are set in the reviewed file. The runs panel distinguishes a current generation and its one pending follow-up, with event counts and due instants; an unread state is unknown, never idle. No event text reaches the command. Source forge never implies forge MCP or a cloned workspace. A command cannot be fired by a tool or this page.
 - **Other kinds.** A cron trigger shows its next fire and health (on time, overdue, stalls N of 3). A one-shot shows armed or "spent by" a run, and how to re-arm it. Fire now is a paid action with its reserve sentence.

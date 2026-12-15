@@ -133,10 +133,10 @@ function pacedRedis(delays = {}, fail = new Set()) {
 // --- the name ------------------------------------------------------------------------------------------
 
 test("a hostname is reduced to something the charset accepts, and two spellings of one machine converge", () => {
-	// macOS reports `Robs-Mac-Mini.local` where Linux reports `mac-mini`; lowercasing is what keeps one
+	// macOS reports `Host-A.local` where Linux reports `host-a`; lowercasing is what keeps one
 	// machine from becoming two registry rows and two values in the run records.
-	assert.equal(sanitizeWorkerName("Robs-Mac-Mini.local"), "robs-mac-mini.local");
-	assert.equal(sanitizeWorkerName("MAC-MINI"), "mac-mini");
+	assert.equal(sanitizeWorkerName("Host-A.local"), "host-a.local");
+	assert.equal(sanitizeWorkerName("HOST-A"), "host-a");
 	assert.equal(sanitizeWorkerName("a b/c"), "a-b-c");
 	assert.equal(sanitizeWorkerName("--weird--"), "weird");
 	assert.equal(sanitizeWorkerName("---"), "worker", "a name that sanitizes to nothing still has to be something");
@@ -157,7 +157,7 @@ test("a hostname is reduced to something the charset accepts, and two spellings 
 	assert.ok(atCeiling.length <= 64);
 	// Whatever comes out, it must satisfy the validator -- a default that could not have been declared
 	// would be a second, weaker alphabet by the back door.
-	for (const raw of ["", "---", "..", ".", "a b/c", "Robs-Mac-Mini.local", "x".repeat(200), "9front", "_leading", "-", "\u00e9\u00e8", "\ud83d\ude00", `${"a".repeat(59)}.json`, `${"a".repeat(60)}.log`, `${"b".repeat(63)}.`, "HOST.JSON", "x.json.log", "a".repeat(64)]) {
+	for (const raw of ["", "---", "..", ".", "a b/c", "Team-Mac-Studio.local", "x".repeat(200), "9front", "_leading", "-", "\u00e9\u00e8", "\ud83d\ude00", `${"a".repeat(59)}.json`, `${"a".repeat(60)}.log`, `${"b".repeat(63)}.`, "HOST.JSON", "x.json.log", "a".repeat(64)]) {
 		assert.ok(WORKER_NAME_RE.test(sanitizeWorkerName(raw)), JSON.stringify(raw));
 	}
 });
@@ -167,9 +167,9 @@ test("defaultWorkerName never throws and always yields a legal name", () => {
 });
 
 test("an explicit PI_WORKER_NAME is taken VERBATIM, and a bad one refuses boot", () => {
-	const base = { VALKEY_URL: "redis://x", PI_WORKER_NAME: "Mac-Mini-1" };
+	const base = { VALKEY_URL: "redis://x", PI_WORKER_NAME: "Host-A1" };
 	// Not lowercased, not repaired: a value the operator typed must never be silently altered.
-	assert.equal(loadConfig(base).workerName, "Mac-Mini-1");
+	assert.equal(loadConfig(base).workerName, "Host-A1");
 	assert.equal(loadConfig(base).workerNameDeclared, true);
 	assert.equal(loadConfig({ VALKEY_URL: "redis://x" }).workerNameDeclared, false, "a defaulted name is not a declared one");
 
@@ -326,7 +326,7 @@ test("THE CONTENT RULE is enforced in the WRITER, so a path added at any call si
 		imageDigest: "sha256:abc",
 		tz: "Europe/Amsterdam", // the one admissible value containing a slash
 		logsDir: "/tmp/pi-dispatch/logs",
-		winPath: "C:\\Users\\rob\\deploy",
+		winPath: "C:\\Users\\sam\\deploy",
 		relativeish: "some\\thing",
 	});
 

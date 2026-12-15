@@ -203,7 +203,7 @@ test("a personal repository's owner is admitted on Forgejo's real answer, which 
 	// user object it also carries is cut here). Without `owner` in the set the repository's owner was
 	// dropped `author-not-allowed` on every trigger they set.
 	const body = { permission: "owner", role_name: "owner", user: { login: "human" } };
-	const resolve = makeResolveForgejoAuthority({ apiUrl: "http://192.168.68.52:3700", token: "t", fetchFn: async () => okResponse(body) });
+	const resolve = makeResolveForgejoAuthority({ apiUrl: "http://192.168.1.52:3700", token: "t", fetchFn: async () => okResponse(body) });
 	assert.deepEqual(await resolve("human/parked-lab", "human"), { authorized: true });
 });
 
@@ -240,7 +240,7 @@ test("a 403 names the repair (the harness must be a repo admin), stays indetermi
 	// Measured on Forgejo 14.0.5 with the harness account a `write` collaborator: the permission lookup
 	// answered 403 with this body, every trigger failed closed, and the log said only "returned 403".
 	const body = { message: "Only admins can query all permissions, repo admins can query all repo permissions, collaborators can query only their own" };
-	const resolve = makeResolveForgejoAuthority({ apiUrl: "http://192.168.68.52:3700", token: "t", fetchFn: async () => okResponse(body, 403) });
+	const resolve = makeResolveForgejoAuthority({ apiUrl: "http://192.168.1.52:3700", token: "t", fetchFn: async () => okResponse(body, 403) });
 	const verdict = await resolve("human/parked-lab", "human");
 	assert.equal(verdict.authorized, undefined, "a 403 is not a refusal of the actor: it says nothing about them");
 	assert.match(verdict.indeterminate, /returned 403/);

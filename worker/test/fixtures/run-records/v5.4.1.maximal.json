@@ -414,7 +414,7 @@
   },
   "privateEndpoints": {
     "ids": [
-      "bench-device",
+      "dev-board",
       "lab"
     ],
     "basis": "openshell"

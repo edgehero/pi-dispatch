@@ -8,23 +8,23 @@ import { supersededFailures } from "../src/read-model.mjs";
 const T = Date.parse("2026-11-14T21:48:30Z");
 const iso = (ms) => new Date(ms).toISOString();
 /** A run record as the wide window holds one. */
-const rec = (jobId, { kind = "local", target = "local:portfolio-manager", flow = null, outcome = "completed", from = 60, to = 120 } = {}) => ({
+const rec = (jobId, { kind = "local", target = "local:ops", flow = null, outcome = "completed", from = 60, to = 120 } = {}) => ({
   jobId, kind, target, flow, outcome, startedAt: from === null ? null : iso(T + from * 1000), endedAt: to === null ? null : iso(T + to * 1000),
 });
 const failedRow = (jobId, endedAt = T) => ({ jobId, endedAt });
 
 test("a cron trigger's failed run is superseded by a later completed run of the same trigger, hand-fired or scheduled", () => {
   const runs = [
-    rec("repeat:pm-dispatch:1794693600000", { from: 30 * 60, to: 30 * 60 + 2 }),
-    rec("manual:pm-dispatch:1794692940000", { from: 52, to: 54 }),
-    rec("repeat:pm-dispatch:1794691800000", { outcome: "failed", from: -2, to: 0 }),
-    rec("manual:pm-dispatch:1794691140000", { outcome: "failed", from: -7, to: -3 }),
+    rec("repeat:ops-sweep:1794693600000", { from: 30 * 60, to: 30 * 60 + 2 }),
+    rec("manual:ops-sweep:1794692940000", { from: 52, to: 54 }),
+    rec("repeat:ops-sweep:1794691800000", { outcome: "failed", from: -2, to: 0 }),
+    rec("manual:ops-sweep:1794691140000", { outcome: "failed", from: -7, to: -3 }),
   ];
-  const got = supersededFailures([failedRow("repeat:pm-dispatch:1794691800000"), failedRow("manual:pm-dispatch:1794691140000", T - 3000)], runs);
+  const got = supersededFailures([failedRow("repeat:ops-sweep:1794691800000"), failedRow("manual:ops-sweep:1794691140000", T - 3000)], runs);
   // The newest completed run stands in for both: it is the one a person would open.
   assert.deepEqual(Object.fromEntries(got), {
-    "repeat:pm-dispatch:1794691800000": "repeat:pm-dispatch:1794693600000",
-    "manual:pm-dispatch:1794691140000": "repeat:pm-dispatch:1794693600000",
+    "repeat:ops-sweep:1794691800000": "repeat:ops-sweep:1794693600000",
+    "manual:ops-sweep:1794691140000": "repeat:ops-sweep:1794693600000",
   });
   assert.equal(supersededFailures([failedRow("repeat:other:1")], runs).size, 0, "another trigger's runs are not this one's work");
 });

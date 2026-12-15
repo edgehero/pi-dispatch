@@ -13,16 +13,16 @@ import { LAN_SIGN_IN_NOTICES, SIGN_IN_NOTICES } from "../src/console/session-end
  */
 
 test("the LAN address: the first real IPv4 address, the usual interfaces first, never loopback, link-local or IPv6", () => {
-  assert.equal(lanAddressOf({ lo0: [{ family: "IPv4", address: "127.0.0.1", internal: true }], en0: [{ family: "IPv6", address: "fe80::1", internal: false }, { family: "IPv4", address: "192.168.68.62", internal: false }] }), "192.168.68.62");
+  assert.equal(lanAddressOf({ lo0: [{ family: "IPv4", address: "127.0.0.1", internal: true }], en0: [{ family: "IPv6", address: "fe80::1", internal: false }, { family: "IPv4", address: "192.168.1.62", internal: false }] }), "192.168.1.62");
   assert.equal(lanAddressOf({ bridge100: [{ family: "IPv4", address: "10.0.0.1", internal: false }], eth0: [{ family: 4, address: "192.168.1.5", internal: false }] }), "192.168.1.5", "eth0 before a bridge, and node's numeric family read too");
   assert.equal(lanAddressOf({ en0: [{ family: "IPv4", address: "169.254.3.4", internal: false }] }), null, "a self-assigned address is no network");
   assert.equal(lanAddressOf({ lo0: [{ family: "IPv4", address: "127.0.0.1", internal: true }] }), null);
 });
 
 test("where the LAN listener binds: on macOS the wildcard on 80 first (unprivileged there, measured), then the LAN address on the console's port; elsewhere, or with a port named, the LAN address", () => {
-  assert.deepEqual(lanBindsFor({ platform: "darwin", address: "192.168.68.62", loopbackPort: 4790 }), [{ host: "0.0.0.0", port: 80 }, { host: "192.168.68.62", port: 4790 }]);
+  assert.deepEqual(lanBindsFor({ platform: "darwin", address: "192.168.1.62", loopbackPort: 4790 }), [{ host: "0.0.0.0", port: 80 }, { host: "192.168.1.62", port: 4790 }]);
   assert.deepEqual(lanBindsFor({ platform: "linux", address: "192.168.1.5", loopbackPort: 4790 }), [{ host: "192.168.1.5", port: 4790 }], "Linux never binds 80: that takes privileges this project never takes");
-  assert.deepEqual(lanBindsFor({ platform: "darwin", address: "192.168.68.62", port: 8080, loopbackPort: 4790 }), [{ host: "192.168.68.62", port: 8080 }]);
+  assert.deepEqual(lanBindsFor({ platform: "darwin", address: "192.168.1.62", port: 8080, loopbackPort: 4790 }), [{ host: "192.168.1.62", port: 8080 }]);
   assert.equal(lanUrlOf(80), `http://${LAN_HOSTNAME}/`);
   assert.equal(lanUrlOf(4790), `http://${LAN_HOSTNAME}:4790/`);
 });
@@ -30,7 +30,7 @@ test("where the LAN listener binds: on macOS the wildcard on 80 first (unprivile
 test("the name's announcer: dns-sd on macOS, avahi-publish on Linux where installed, and a sentence where there is none", () => {
   const ok = () => {};
   const none = () => { throw new Error("ENOENT"); };
-  assert.deepEqual(announceCommandFor({ platform: "darwin", access: ok, address: "192.168.68.62", port: 80 }), { cmd: "/usr/bin/dns-sd", args: ["-P", "pi-dispatch", "_http._tcp", "local", "80", LAN_HOSTNAME, "192.168.68.62"] });
+  assert.deepEqual(announceCommandFor({ platform: "darwin", access: ok, address: "192.168.1.62", port: 80 }), { cmd: "/usr/bin/dns-sd", args: ["-P", "pi-dispatch", "_http._tcp", "local", "80", LAN_HOSTNAME, "192.168.1.62"] });
   assert.match(announceCommandFor({ platform: "darwin", access: none, address: "x", port: 80 }).refusal, /dns-sd is missing/);
   const avahi = (p) => { if (!p.endsWith("/avahi-publish")) throw new Error("ENOENT"); };
   assert.deepEqual(announceCommandFor({ platform: "linux", env: { PATH: "/usr/bin" }, access: avahi, address: "192.168.1.5", port: 4790 }), { cmd: "/usr/bin/avahi-publish", args: ["-a", "-R", LAN_HOSTNAME, "192.168.1.5"] });
@@ -75,7 +75,7 @@ test("the announcer is kept running: started again after it exits, a taken name 
 test("only the LAN listener's own mark says a request came over the network: never an address, never a header", () => {
   // A public bind behind a TLS proxy on another machine arrives on a non-loopback address and is NOT the LAN listener: its
   // browsers are remembered over HTTPS as before. console-remembered.test.mjs runs the real listener on loopback.
-  assert.equal(arrivedOverLan({ socket: { localAddress: "192.168.68.62" }, headers: {} }), false);
+  assert.equal(arrivedOverLan({ socket: { localAddress: "192.168.1.62" }, headers: {} }), false);
   assert.equal(arrivedOverLan({ socket: { localAddress: "127.0.0.1", lan: true }, headers: { "x-lan": "1" } }), false, "no property a request could name");
   assert.equal(arrivedOverLan({}), false);
 });

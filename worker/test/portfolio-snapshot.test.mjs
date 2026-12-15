@@ -267,7 +267,7 @@ test("windowBounds: the UTC day, the Monday week and the month holding now (#505
 
 test("memberLabel: a forge member as stored, a folder by its basename only (#505)", () => {
 	assert.equal(memberLabel("github:acme/web"), "github:acme/web");
-	assert.equal(memberLabel("/Users/rob/src/shop-tools"), "local:shop-tools");
+	assert.equal(memberLabel("/Users/sam/src/shop-tools"), "local:shop-tools");
 });
 
 test("readLocalRuns reads run records only, skips a file older than the window by mtime, and a missing dir is complete (#505)", () => {

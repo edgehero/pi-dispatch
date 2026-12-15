@@ -627,7 +627,7 @@ test("sanitizeAppName: lowercases, collapses non [a-z0-9-] runs, trims edge hyph
 });
 
 test("defaultAppName: pi-dispatch-<host>, sanitized end-to-end", () => {
-	assert.equal(sanitizeAppName(defaultAppName("Robs-MacBook.local")), "pi-dispatch-robs-macbook-local");
+	assert.equal(sanitizeAppName(defaultAppName("Team-Mac-Studio.local")), "pi-dispatch-team-mac-studio-local");
 });
 
 test("setup github: an over-long --name is sanitized into the manifest", async () => {

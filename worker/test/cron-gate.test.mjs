@@ -296,11 +296,11 @@ test("FLEET: an unserved trigger's skillsDir is not this host's business to judg
 
 test("the host queue name composes unambiguously and only when a name is declared", async () => {
 	const { hostQueueName, QUEUE } = await import("../src/queue.mjs");
-	assert.equal(hostQueueName("mac-mini-1"), "pi-jobs@mac-mini-1");
+	assert.equal(hostQueueName("host-a1"), "pi-jobs@host-a1");
 	// `@` is outside the worker-name charset, so the name can never contain one and the composition
 	// decomposes. A SUFFIX so `KEYS bull:pi-jobs*` still shows an operator the whole deployment.
 	assert.ok(hostQueueName("x").startsWith(QUEUE));
-	assert.ok(!/[@]/.test("mac-mini-1"), "the charset excludes the separator");
+	assert.ok(!/[@]/.test("host-a1"), "the charset excludes the separator");
 });
 
 test("two hosts owning DIFFERENT folders agree, because the fingerprint is over the authored file", async () => {

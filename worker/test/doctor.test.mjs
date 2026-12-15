@@ -14864,19 +14864,19 @@ test("doctor names a local close grant by count without exposing its actor login
 
 test("doctor: a declared private endpoint, the trigger granted it and its blast radius, read as the service reads them (#918)", async () => {
 	const dir = tempDir("pi-doctor-918-lines-");
-	writeFileSync(join(dir, "private-endpoints.json"), JSON.stringify({ version: 1, endpoints: [{ id: "bench-device", host: "10.0.5.20", port: 22, slots: 1 }] }));
+	writeFileSync(join(dir, "private-endpoints.json"), JSON.stringify({ version: 1, endpoints: [{ id: "dev-board", host: "10.0.5.20", port: 22, slots: 1 }] }));
 	const triggers = join(dir, "triggers.json");
-	writeFileSync(triggers, JSON.stringify({ version: 7, triggers: [{ on: { type: "label", any: ["hil"] }, run: { kind: "github", flow: "test-on-device", privateEndpoints: ["bench-device", "lab"] } }] }));
+	writeFileSync(triggers, JSON.stringify({ version: 7, triggers: [{ on: { type: "label", any: ["hil"] }, run: { kind: "github", flow: "test-on-device", privateEndpoints: ["dev-board", "lab"] } }] }));
 	const seams = collectSeams(green, { cwd: dir, nodeVersion: "22.19.0", probeValkey: async () => true, lookupAddresses: async () => [] });
-	const said = (await collectChecks(imgEnv({ PI_TRIGGERS_FILE: triggers }), seams)).filter((c) => /[Pp]rivate endpoint|grants bench-device/.test(c.label));
+	const said = (await collectChecks(imgEnv({ PI_TRIGGERS_FILE: triggers }), seams)).filter((c) => /[Pp]rivate endpoint|grants dev-board/.test(c.label));
 	assert.deepEqual(said.map((c) => [c.ok, c.warn === true, c.label]), [
-		[true, false, "Private endpoint bench-device (10.0.5.20:22, 1 job at a time) is granted to label trigger #0"],
+		[true, false, "Private endpoint dev-board (10.0.5.20:22, 1 job at a time) is granted to label trigger #0"],
 		[false, false, "label trigger #0 names private endpoint lab, which this host does not declare: its jobs are refused before they spend (private-endpoint-unknown)"],
-		[false, true, "label trigger #0 grants bench-device to jobs an event on github starts: their agent reads text anyone who can post there wrote, and can do on the device whatever its account there allows"],
+		[false, true, "label trigger #0 grants dev-board to jobs an event on github starts: their agent reads text anyone who can post there wrote, and can do on the device whatever its account there allows"],
 	]);
 	// With the policy off, every job reaches it, and that is said.
 	const off = await collectChecks(imgEnv({ PI_TRIGGERS_FILE: triggers, PI_EGRESS: "0" }), seams);
-	assert.ok(off.some((c) => c.warn && /^The egress policy is off \(PI_EGRESS=0\), so no proxy enforces private endpoints: every job can reach bench-device$/.test(c.label)));
+	assert.ok(off.some((c) => c.warn && /^The egress policy is off \(PI_EGRESS=0\), so no proxy enforces private endpoints: every job can reach dev-board$/.test(c.label)));
 	// Nothing declared and nothing named: not a line.
 	const empty = tempDir("pi-doctor-918-none-");
 	assert.equal((await collectChecks(imgEnv(), collectSeams(green, { cwd: empty, nodeVersion: "22.19.0", probeValkey: async () => true }))).some((c) => /[Pp]rivate endpoint/.test(c.label)), false);
@@ -14884,7 +14884,7 @@ test("doctor: a declared private endpoint, the trigger granted it and its blast 
 
 test("doctor: the private include inside the running proxy against the render, and the grant helper answering as squid's user (#918)", async () => {
 	const { renderPrivateInclude } = await import("../src/private-endpoints.mjs");
-	const BENCH = { id: "bench-device", host: "10.0.5.20", port: 22, slots: 1 };
+	const BENCH = { id: "dev-board", host: "10.0.5.20", port: 22, slots: 1 };
 	const CAT = "docker exec pi-dispatch-egress-proxy cat /etc/pi-dispatch/private/private-endpoints.conf";
 	const HELPER = "docker exec -i --user proxy pi-dispatch-egress-proxy /etc/pi-dispatch/private/endpoint-grant";
 	const run918 = async ({ inside = { code: 0, output: renderPrivateInclude([BENCH]) }, helper = { code: 0, output: "ERR\n" }, declared = true } = {}) => {
@@ -14896,10 +14896,10 @@ test("doctor: the private include inside the running proxy against the render, a
 		return c.text();
 	};
 	const fine = await run918();
-	assert.match(fine, /✓ Private endpoints: the include the running proxy mounts matches private-endpoints\.json \(bench-device\); squid reads it at its last start or reload, which the canary's probes prove/);
+	assert.match(fine, /✓ Private endpoints: the include the running proxy mounts matches private-endpoints\.json \(dev-board\); squid reads it at its last start or reload, which the canary's probes prove/);
 	assert.match(fine, /✓ Private endpoints: the grant helper answers inside pi-dispatch-egress-proxy as squid's own user/);
 	const stale = await run918({ inside: { code: 0, output: renderPrivateInclude([]) } });
-	assert.match(stale, /✗ Private endpoints: the include the running proxy mounts \(\/etc\/pi-dispatch\/private\/private-endpoints\.conf in pi-dispatch-egress-proxy\) does not match private-endpoints\.json \(bench-device\), so a reload would load other endpoints than the file declares\n {4}→ `pi-dispatch egress render` in the deployment folder, then `docker exec pi-dispatch-egress-proxy squid -k reconfigure`/);
+	assert.match(stale, /✗ Private endpoints: the include the running proxy mounts \(\/etc\/pi-dispatch\/private\/private-endpoints\.conf in pi-dispatch-egress-proxy\) does not match private-endpoints\.json \(dev-board\), so a reload would load other endpoints than the file declares\n {4}→ `pi-dispatch egress render` in the deployment folder, then `docker exec pi-dispatch-egress-proxy squid -k reconfigure`/);
 	assert.match(await run918({ inside: { code: 1, output: "" } }), /⚠ Private endpoints: the include inside the running proxy could not be read/);
 	const broken = await run918({ helper: { code: 126, output: "" } });
 	assert.match(broken, /✗ Private endpoints: the grant helper does not answer inside pi-dispatch-egress-proxy as squid's own user \(`docker exec -i --user proxy pi-dispatch-egress-proxy \/etc\/pi-dispatch\/private\/endpoint-grant` exited 126\)/);

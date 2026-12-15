@@ -382,7 +382,7 @@ server, every other job gets the proxy's refusal for it. Until a trigger names i
    file). `pi-dispatch init` writes it empty.
 
    ```json
-   { "version": 1, "endpoints": [ { "id": "bench-device", "host": "10.0.5.20", "port": 22, "slots": 1 } ] }
+   { "version": 1, "endpoints": [ { "id": "dev-board", "host": "10.0.5.20", "port": 22, "slots": 1 } ] }
    ```
 
    `id`, `host` and `port` follow the model endpoints' rules above. `slots` is optional: how many jobs may hold the
@@ -404,7 +404,7 @@ server, every other job gets the proxy's refusal for it. Until a trigger names i
 
 ```json
 { "on": { "type": "label", "any": ["hil"] },
-  "run": { "kind": "github", "flow": "test-on-device", "privateEndpoints": ["bench-device"] } }
+  "run": { "kind": "github", "flow": "test-on-device", "privateEndpoints": ["dev-board"] } }
 ```
 
 `run.privateEndpoints` lists 1 to 8 ids from `private-endpoints.json`, on a forge trigger (label, comment, pull
@@ -422,8 +422,8 @@ Both cost nothing: they come before the token, the clone and the budget ([reason
 The job's environment holds each granted endpoint's host and port, under the id upper-cased with `-` as `_`:
 
 ```text
-PI_DISPATCH_ENDPOINT_BENCH_DEVICE_HOST=10.0.5.20
-PI_DISPATCH_ENDPOINT_BENCH_DEVICE_PORT=22
+PI_DISPATCH_ENDPOINT_DEV_BOARD_HOST=10.0.5.20
+PI_DISPATCH_ENDPOINT_DEV_BOARD_PORT=22
 ```
 
 They are not secrets, so a transcript shows them. No secret, forwarded variable or bundle can set a name that starts
@@ -436,7 +436,7 @@ A job reaches the device the one way the proxy allows: a `CONNECT` tunnel throug
 
 ```sh
 ssh -o ProxyCommand="nc -X connect -x ${HTTPS_PROXY#http://} %h %p" \
-  -p "$PI_DISPATCH_ENDPOINT_BENCH_DEVICE_PORT" tester@"$PI_DISPATCH_ENDPOINT_BENCH_DEVICE_HOST" uname -a
+  -p "$PI_DISPATCH_ENDPOINT_DEV_BOARD_PORT" tester@"$PI_DISPATCH_ENDPOINT_DEV_BOARD_HOST" uname -a
 ```
 
 The shipped job image has neither `ssh` nor `nc`. Add them, and the device's host key, in a derived image

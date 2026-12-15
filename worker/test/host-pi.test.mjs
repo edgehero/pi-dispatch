@@ -89,7 +89,7 @@ test("parsePackageSource classifies git and local sources, since neither can be 
 
 // --- isEnabledByPatterns: pi's override grammar, including the state we refuse to guess ---------------
 
-const candidate = { rel: "extensions/my-tool/index.js", name: "index.js", abs: "/home/rob/.pi/agent/extensions/my-tool/index.js" };
+const candidate = { rel: "extensions/my-tool/index.js", name: "index.js", abs: "/home/sam/.pi/agent/extensions/my-tool/index.js" };
 
 test("isEnabledByPatterns defaults to enabled, and a plain pattern is not an override at all", () => {
 	assert.equal(isEnabledByPatterns(candidate, []), true);

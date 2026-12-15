@@ -2596,7 +2596,7 @@ test("a line not read whole names each check that reads what this trigger declar
     [gatedRule(), "trigger-skew or approval-policy-changed"],
     [rule({ type: "issue", action: ["closed"], number: 42, once: true }, {}), "trigger-skew or once-already-spent"],
     [rule({ type: "label", any: ["pi:merge"] }, { mayMerge: true }), "trigger-skew or merge-policy-changed"],
-    [rule({ type: "label", any: ["pi:hil"] }, { privateEndpoints: ["bench-device"] }), "trigger-skew or private-endpoint-withdrawn"],
+    [rule({ type: "label", any: ["pi:hil"] }, { privateEndpoints: ["dev-board"] }), "trigger-skew or private-endpoint-withdrawn"],
   ]) {
     const f = fixture({ doc: { version: TRIGGERS_FILE_VERSION, triggers: [cron, comment(), entry] }, deps: { readHosts: async () => ({ hosts: [] }), readSkew: read } });
     const out = await f.service.preview(ask(f, { packages: false }, 2), operator);

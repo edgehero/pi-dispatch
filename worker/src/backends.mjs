@@ -1460,7 +1460,7 @@ export function backendRefusals({ backends = [], backendFloor = {}, egress = fal
  * CONNECT tunnels through the shipped proxy image, the way pi sends. Of those, M1, M3, M4 (Podman 5.8.1), M6 and
  * M8 were re-run independently the same day; M5 (Docker Engine and rootful Podman) and the 4.9.3 routes were not.
  * One row is later: Docker Desktop's own LAN address, measured 2026-10-02 in #503's acceptance run (issue #530), a
- * CONNECT to 192.168.68.54:18434 with the server listening only on that address answering 200.
+ * CONNECT to 192.168.1.54:18434 with the server listening only on that address answering 200.
  * `docs/backends.md` generates its section from this table, and `docs/podman.md` its Podman rows.
  */
 export const HOST_ROUTE_WORKS = "works";
