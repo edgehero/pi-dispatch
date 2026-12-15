@@ -40,7 +40,8 @@ import { APPROVAL_FINISHED_TTL_MS, makeApprovalStore } from "./approval-state.mj
 import { makeApprovalRuntime, approvalExpiryJobId, approvalPolicyOf } from "./approval-runtime.mjs";
 import { makeCheckApprovalPolicy } from "./approval-policy.mjs";
 import { makeQuestionStore } from "./question-record.mjs";
-import { continuationFields, makeCheckQuestionPolicy, makeCheckResidentQuestionPolicy, makeQuestionRuntime } from "./question-runtime.mjs";
+import { makeEnqueueContinuation } from "./question-enqueue.mjs";
+import { makeCheckQuestionPolicy, makeCheckResidentQuestionPolicy, makeQuestionRuntime } from "./question-runtime.mjs";
 import { APPROVAL_LABEL } from "./parked.mjs";
 import { createForkStore } from "./fork-store.mjs";
 import { makeCheckForkPolicy } from "./fork-policy.mjs";
@@ -3993,7 +3994,7 @@ export async function startWorker(
 		checkResidentPolicy: makeCheckResidentQuestionPolicy({ entries: () => residentBlockForQuestions(), workerName: config.workerName }),
 		now,
 		host: durableHost,
-		enqueueContinuation: async (record) => enqueueLateForgeJob(queueNamed(record.queue), record.kind, continuationFields(record)),
+		enqueueContinuation: makeEnqueueContinuation({ queueNamed, now }),
 		readItem: async (item) => {
 			const ready = await statusAuth(item);
 			if (!ready || typeof ready.forge.host.readItem !== "function") throw new Error("no item reader for this forge");
@@ -4024,8 +4025,16 @@ export async function startWorker(
 		if (out?.question) startQuestionSweep();
 		return out;
 	};
-	void questionStore.openIds(1).then((open) => {
-		if (open?.ok && open.total > 0) startQuestionSweep();
+	// Issue #1470: and by the first answer this worker takes or goes on with, since the sweep is what gives one back whose run ended
+	// with nobody to say so; at boot by anything its checks still hold, an answer taken before a restart among them.
+	const questionBefore = questionRuntime.before;
+	questionRuntime.before = async (...args) => {
+		const out = await questionBefore(...args);
+		if (out?.answered || out?.continuation) startQuestionSweep();
+		return out;
+	};
+	for (const held of [questionStore.openIds(1), questionStore.checkable()]) void held.then((got) => {
+		if (got?.ok && got.total > 0) startQuestionSweep();
 	}, () => {});
 
 	// The operator's failure hook (issue #288, INT-ON-FAILURE-HOOK-CONTRACT). Constructed ONLY when the
@@ -5353,6 +5362,9 @@ export async function startWorker(
 						extraClosers.push({ close: () => Promise.allSettled([...approvalFinalizers]) });
 					}
 				}
+				// Issue #1470: the run an answer started is out of attempts. Where none of them started its container, the question is
+				// open again (`giveBack` asks the record, which a start is written on), and its item hears it, as after a refusal.
+				if (job.data?.questionContinuation) void questionRuntime.failed(job.data, String(job.id)).catch(() => log("question_give_back_failed", { jobId: String(job.id) }));
 				// Issue #646, review finding F2: a TERMINAL failure the processor never saw (a stall-kill of a crashed worker's
 				// job with no recovery enqueued, a rethrow above the processor's catch) is the run's final outcome too, so its
 				// inbox is closed here and what waits becomes `late` instead of sitting `queued` until the key expires. A

@@ -6,6 +6,7 @@ import { parseTriggersDocument } from "./triggers.mjs";
 import { ANSWER_ID_RE, ANSWER_RUN_RE, QUESTION_COMMENT_RE, answerApiRoot, answerConfigDigest, answerRuleConfigDigest, validAnswerSource } from "./answerer.mjs";
 import { parseUsdMicros } from "./money.mjs";
 import { SKILL_NAME_RE } from "./flow-gate.mjs";
+import { QUESTION_TODO_OPTIONS } from "./question-contract.mjs";
 
 const policy = reason => ({ outcome: "policy", reason, budgetReserved: false });
 const modelRef = text => { const i = text.indexOf("/"); return { provider: text.slice(0, i), id: text.slice(i + 1) }; };
@@ -88,9 +89,11 @@ export function makeAnswerDraftRuntime({ store, triggersPath, enqueue, identity 
 		 * A park's answer rule, if any: its intent is captured, and its draft job queued only where the question can take a
 		 * draft. `options` is the park's verified ask's (issue #1165): a `choice` question is a person's pick among its named
 		 * choices, which no draft answers, so it passes `choice-question` here, before any identity read, job or reserve,
-		 * whatever the rule's mode (a `classify` rule's job is paid too).
+		 * whatever the rule's mode (a `classify` rule's job is paid too). Issue #1470: a To do is not a question a draft could
+		 * answer, since only the person who did it can say so: nothing is captured and nothing starts.
 		 */
 		async afterPark({ job, prepared, runId, project, startedAt, taken = false, options = null }) {
+			if (options === QUESTION_TODO_OPTIONS) return null;
 			if (!ANSWER_RUN_RE.test(runId ?? "") || job.answerDraft || taken || !project || job.awaitInput !== true || job.kind === "local") return null;
 			let doc; try { doc = document(); } catch { log("answer_rule_unavailable", { reason: "configuration-unreadable" }); return null; }
 			const rule = (doc.answerRules ?? []).find(r => r.projects.includes(project));

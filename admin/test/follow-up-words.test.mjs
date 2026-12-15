@@ -25,8 +25,8 @@ test("what went wrong is said with its count where one is known, and the pull re
 test("each reason a follow-up waits, stops or cannot go has its own sentence, for every word the worker writes", () => {
   const what = { cause: "checks", checks: 2, pr: null };
   const waits = FOLLOW_UP_HELD.map((why) => followUpWaitText(what, why));
-  for (const text of waits) assert.match(text, /^Goes back to pi for 2 failed checks(?:, (?:once [a-z ]+|in a few minutes))?$/);
-  assert.equal(new Set(waits).size, 6, "five say until when; what the next look decides has no more to say");
+  for (const text of waits) assert.match(text, /^Goes back to pi for 2 failed checks(?:, (?:once [a-zA-Z ]+|in a few minutes))?$/);
+  assert.equal(new Set(waits).size, 7, "six say until when; what the next look decides has no more to say");
   assert.equal(followUpWaitText(what, "in-flight", "once a machine is free"), "Goes back to pi for 2 failed checks, once a machine is free");
   const said = [...[...FOLLOW_UP_STOPS, "person"].map((why) => followUpWhyText({ word: "stopped", why })), ...FOLLOW_UP_UNABLE.map((why) => followUpWhyText({ word: "unable", why })), followUpWhyText({ word: "would", why: null }), followUpWhyText({ word: "would", why: "forge-not-measured" }), followUpWhyText({ word: "would-stop", why: "follow-up-cap" })];
   assert.equal(new Set(said).size, said.length, "no two alike, and no general one among them");

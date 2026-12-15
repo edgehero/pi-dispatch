@@ -240,6 +240,12 @@ your answer, below the same data delimiter every comment gets. On a pull request
 trigger's phrase (`@pi go with option B`). If the trigger also sets `awaitInput`, the agent can ask again. The label
 comes off once a run continues without asking again.
 
+Two questions wait in another way. A [To do](questions.md#a-to-do) is something a person does outside pi-dispatch: no reply
+on the issue continues it, and a comment with the phrase starts an ordinary run. A person reports it, and that report resumes the
+saved conversation. And where the conversation could not be saved (`locked`, `too-large` and the others above), there is
+nothing to resume, so the question is kept without it: the answer starts a new run that reads the question and the answer,
+and pi-dispatch's comment says so ([questions.md](questions.md#asking-again-and-the-caps)).
+
 You can answer right away. A run that stops to ask gives up the ten-minute window in which pi-dispatch treats a
 second comment on the same issue as a repeat of the first, so a quick answer is never mistaken for one. (If the
 worker cannot reach Valkey at that moment it logs `semantic_window_release_failed` (`cause: "parked"`), and an answer within those ten

@@ -7,7 +7,8 @@
  * queue payload or a second reply cannot replace the first accepted answer, and an unrelated run has no transition at
  * all. THE COMPLETE LIST OF WRITERS, each with its own operation below:
  *   1. a bound answer (`answer`, then `claim` by the continuation it started);
- *   2. in resume mode, the run that resumed the parked transcript (`resumed`, `parkedSource.runId === askedRunId`);
+ *   2. in resume mode, the run that resumed the parked transcript (`resumed`, `parkedSource.runId === askedRunId`), never a
+ *      To do's (issue #1470), which a run that goes on with the conversation leaves as it is;
  *   3. `withdraw_question` from a completed run of the same item and flow that started after the ask (`withdraw`, by
  *      `flow`);
  *   4. an operator's withdraw, person-only and audited (`withdraw`, by `operator`), of an open question or of an
@@ -17,7 +18,12 @@
  *      `policy`);
  *   6. the cap (`publish` supersedes the oldest; a resident's one cap is `QUESTION_CAP_PER_RESIDENT`);
  *   7. the cancel of a waiting job that carries its answer (`cancel`, issue #1436, cancel-state.mjs): a cancel holds, so the
- *      question ends with the job and the sweep queues nothing for it.
+ *      question ends with the job and the sweep queues nothing for it;
+ *   8. on an open To do alone (issue #1470), a person's tick of its steps and hold until a day (`tick`, `hold`, `release`),
+ *      which leave it open;
+ *   9. the run an answer started, where it ended before its container did anything (`giveBack`, issue #1470): the question is
+ *      open again, as it was, and says why. A claim is made at the pickup and the container's start is written on it, so a
+ *      spend limit or a pending approval takes no answer away.
  * Asking again (`publish`) updates the same record: a new generation, one more ask, the newest run and text. Nothing
  * piles up, and the fixed "how to answer" comment is the caller's to post only when a record OPENS.
  *
@@ -34,6 +40,13 @@
  * holder or the sweep). An operator's withdraw is refused: a resident's question goes when it leaves its page. The
  * resident's subject set holds its open, answered and delivered records, so the holder finds them without the page.
  *
+ * A TO DO (issue #1470): a question whose options are `todo`, always version 3. What it adds is `todo` (the steps, the day, the
+ * cost and the rest as asked), `ticks`, `hold` and, once reported, `answer.report`. A person settles it by a report (`answer`,
+ * an operator's alone), and its continuation goes on as a fresh question's does in BOTH modes: in resume mode the record keeps
+ * the asking job's data too, so the report needs no comment trigger, no parked mark and no job the queue still keeps, and the
+ * run it starts resumes the saved conversation. A hold moves `expiresAt` and the due index past its day, and a record with
+ * one is never the question a cap sets aside. Every move on one names its generation.
+ *
  * Text, a choice's label (issue #1165) and the commented question's id are private: stored here, scrubbed, and never in
  * a run record, a log or an index.
  * `continueJob` (fresh mode) is the asking job's data, worker-authored, kept as a JSON string so the script's JSON codec
@@ -42,10 +55,14 @@
  * `{ newer: true }`: shown, never changed.
  */
 import { createHash } from "node:crypto";
-import { queueKey } from "./bullmq-internals.mjs";
+import { JOB_FIELD, queueKey } from "./bullmq-internals.mjs";
 import { ANSWER_TEXT_MAX_BYTES, scrubAnswerText } from "./console-answer.mjs";
 import { residentNameProblem } from "./container-names.mjs";
-import { normalizeChoices, QUESTION_CHOICE_KEY_RE, QUESTION_CUES, QUESTION_KEY_RE, QUESTION_MODES, QUESTION_OPTIONS, questionTextValid } from "./question-contract.mjs";
+import { isNoLimit } from "./no-limit.mjs";
+import { normalizeChoices, QUESTION_CHOICE_KEY_RE, QUESTION_CUES, QUESTION_KEY_RE, QUESTION_MODES, QUESTION_OPTIONS, QUESTION_TODO_CUE, QUESTION_TODO_OPTIONS, questionTextValid } from "./question-contract.mjs";
+import { normalizeTodoReport, TODO_HOLD_KINDS, TODO_HOLD_MAX_MS, TODO_OUTCOMES, todoFactsOf, todoHoldNote, todoHoldProblem } from "./question-todo.mjs";
+import { RECORD_REASON_RE } from "./record-reason.mjs";
+import { REQUEST_TODO_REPORT, REQUEST_TODO_STEPS_MAX } from "./request-contract.mjs";
 import { FORGE_JOB_RETENTION_MS } from "./retention.mjs";
 import { WORKER_NAME_RE } from "./worker-name.mjs";
 
@@ -53,21 +70,38 @@ import { WORKER_NAME_RE } from "./worker-name.mjs";
  * The highest record version this build reads (DES-STORE-VERSION-WHEN-NEEDED). A record is written at the LOWEST version
  * its content needs (`questionRecordVersionFor`), so a record of today's content stays at 1 and an older build reads it.
  */
-export const QUESTION_RECORD_VERSION = 2;
+export const QUESTION_RECORD_VERSION = 3;
 /**
  * The record version each answer option needs, beside 1 for the rest (issue #1165): an older build refuses an option it
  * does not know, and one unreadable record fails a console's whole read of the store, where a newer one is skipped.
  */
-export const QUESTION_OPTION_VERSIONS = Object.freeze({ choice: 2 });
+export const QUESTION_OPTION_VERSIONS = Object.freeze({ choice: 2, todo: 3 });
+/**
+ * The record version each cue needs, beside 1 for issue #917's four (issue #1470): a cue an older build does not know fails
+ * its whole read of the store exactly as an option does, so a new one needs a rule here even where its options are old.
+ */
+export const QUESTION_CUE_VERSIONS = Object.freeze({ action: 3 });
 /**
  * The record version each subject beside an item needs (issue #1166): a resident's question, whose fields and mode an
  * older build refuses, so it reads such a record as newer (shown, never changed) rather than as a broken store.
  */
 export const QUESTION_SUBJECT_VERSIONS = Object.freeze({ resident: 2 });
-/** The version a record of these fields needs: the highest its options and its subject need, else 1. */
-export function questionRecordVersionFor({ options, resident } = {}) {
-	const forOptions = typeof options === "string" && Object.hasOwn(QUESTION_OPTION_VERSIONS, options) ? QUESTION_OPTION_VERSIONS[options] : 1;
-	return resident !== undefined && resident !== null ? Math.max(forOptions, QUESTION_SUBJECT_VERSIONS.resident) : forOptions;
+/**
+ * The version of a record whose answer came back because its run did not start (`returned`, issue #1470): an older build would
+ * answer it under the continuation id the refused run still holds in the queue, so the answer would start nothing.
+ */
+export const QUESTION_RETURNED_VERSION = 3;
+/**
+ * The version of a record whose kept job has a limit its trigger lifted ("none", issue #1456): an older build would queue the
+ * answer's run from that job with the word in it and no job data version beside it, so a worker of that build would take it, hand
+ * the word to its container, which ends on it, and read the cap as 0.
+ */
+export const QUESTION_LIFTED_VERSION = 3;
+
+/** The version a record of these fields needs: the highest its options, its cue, its subject, a returned answer and a kept job's lifted limit need, else 1. */
+export function questionRecordVersionFor({ options, cue, resident, sends, continueJob } = {}) {
+	const of = (table, value) => (typeof value === "string" && Object.hasOwn(table, value) ? table[value] : 1);
+	return Math.max(of(QUESTION_OPTION_VERSIONS, options), of(QUESTION_CUE_VERSIONS, cue), resident !== undefined && resident !== null ? QUESTION_SUBJECT_VERSIONS.resident : 1, sends !== undefined ? QUESTION_RETURNED_VERSION : 1, isNoLimit(continueJob?.maxTurns) || isNoLimit(continueJob?.maxCostUsd) ? QUESTION_LIFTED_VERSION : 1);
 }
 /**
  * The record-only ask mode of a resident's question (issue #1166): no run parks and no continuation runs, so it is none
@@ -176,6 +210,7 @@ const BY = /^[a-z0-9._-]{1,32}$/;
 const PAGE_ITEM = /^[a-z]{2,16}:[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)+#[1-9][0-9]{0,9}$/;
 const word = (v, max = 256) => typeof v === "string" && v.length > 0 && v.length <= max && !/[\u0000-\u001f\u007f]/u.test(v);
 const instant = (v) => Number.isSafeInteger(v) && v >= 0;
+const isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 const hash = (value) => createHash("sha256").update(value).digest("hex");
 const ITEM_TYPES = ["issue", "pull_request"];
 
@@ -254,7 +289,9 @@ export function questionStateForRun(record, asked) {
  */
 function normalizedPageAsk(ask) {
 	const subject = questionResidentOf(ask);
-	if (!subject || typeof ask.key !== "string" || !QUESTION_KEY_RE.test(ask.key) || !QUESTION_CUES.includes(ask.cue) || !QUESTION_OPTIONS.includes(ask.options)) return null;
+	// Issue #1470: a page asks no To do yet. Its parser refuses one, and so does the store, on purpose: a resident has no run to
+	// go on with a report, and the page's format would have to say so to an older worker first.
+	if (!subject || typeof ask.key !== "string" || !QUESTION_KEY_RE.test(ask.key) || !QUESTION_CUES.includes(ask.cue) || !QUESTION_OPTIONS.includes(ask.options) || ask.cue === QUESTION_TODO_CUE || ask.options === QUESTION_TODO_OPTIONS) return null;
 	if (!ID.test(ask.runId ?? "") || !instant(ask.at) || !questionTextValid(ask.text) || typeof ask.worker !== "string" || !WORKER_NAME_RE.test(ask.worker)) return null;
 	if (ask.item !== undefined && (typeof ask.item !== "string" || !PAGE_ITEM.test(ask.item))) return null;
 	const choices = ask.options === "choice" ? normalizeChoices(ask.choices) : null;
@@ -276,8 +313,12 @@ function normalizedAsk(ask) {
 	const item = questionItemOf(ask);
 	if (!item || !word(ask?.flow, 200) || typeof ask.key !== "string" || !QUESTION_KEY_RE.test(ask.key) || !QUESTION_CUES.includes(ask.cue) || !QUESTION_OPTIONS.includes(ask.options) || !QUESTION_MODES.includes(ask.mode)) return null;
 	if (!RUN_ID.test(ask.runId ?? "") || !instant(ask.at) || (ask.text !== undefined && !questionTextValid(ask.text))) return null;
-	// Fresh mode's continuation knows only what the question says, so a fresh record without it is never written.
-	if (ask.mode === "fresh" && ask.text === undefined) return null;
+	// Issue #1470: a To do is its cue and its options together.
+	const todo = ask.options === QUESTION_TODO_OPTIONS;
+	if ((ask.cue === QUESTION_TODO_CUE) !== todo) return null;
+	// Fresh mode's continuation knows only what the question says, so a fresh record without it is never written; nor a To
+	// do's, whose text is all it must have.
+	if ((ask.mode === "fresh" || todo) && ask.text === undefined) return null;
 	if (ask.commentId !== undefined && !/^(?:[1-9][0-9]{0,19}|[a-fA-F0-9-]{36})$/.test(ask.commentId)) return null;
 	if (ask.triggerIndex !== undefined && (!Number.isSafeInteger(ask.triggerIndex) || ask.triggerIndex < 0)) return null;
 	if (ask.configDigest !== undefined && !ID.test(ask.configDigest)) return null;
@@ -301,16 +342,35 @@ function normalizedAsk(ask) {
 	// and leaves this one as it was, and `questionRequestOf` then reads none rather than the earlier ask's.
 	if (ask.request !== undefined) {
 		if (ask.request === null || typeof ask.request !== "object" || Array.isArray(ask.request) || Buffer.byteLength(JSON.stringify(ask.request)) > QUESTION_REQUEST_MAX_BYTES) return null;
-		out.request = { ...ask.request, askedRunId: ask.runId };
+		// Issue #1470: a To do's own object is the record's, beside its ticks and its hold, and no request field.
+		const { todo: asked, ...fields } = ask.request;
+		if (asked !== undefined && (!todo || !todoAsked(asked))) return null;
+		if (asked !== undefined) out.todo = asked;
+		if (asked === undefined || Object.keys(fields).length > 0) out.request = { ...fields, askedRunId: ask.runId };
 	}
 	if (ask.commentId !== undefined) out.commentId = ask.commentId;
 	if (ask.triggerIndex !== undefined) out.triggerIndex = ask.triggerIndex;
 	if (ask.configDigest !== undefined) out.configDigest = ask.configDigest;
+	// Issue #1470: which trigger asked, by what makes it that trigger and not by its place in the file, and whether the run's
+	// conversation could not be saved. The run that asked stands on it, as on the request: a worker of an earlier release that
+	// asks again leaves this field behind, and `questionAskerOf` then reads none rather than the earlier ask's.
+	if (ask.asker !== undefined) {
+		const asker = normalizedAsker(ask.asker);
+		if (asker === null) return null;
+		out.asker = { ...asker, askedRunId: ask.runId };
+	}
 	if (ask.mode === "resume") {
 		if (!word(ask.sessionKey) || !word(ask.host)) return null;
 		out.sessionKey = ask.sessionKey;
 		out.host = ask.host;
-	} else {
+	}
+	// Issue #1470: a resume-mode To do keeps the asking job's data as a fresh question does, since its report starts that
+	// trigger's next run itself, however long after; and when its saved conversation goes, which bounds a hold.
+	if (todo && ask.sessionUntil !== undefined && ask.sessionUntil !== null) {
+		if (ask.mode !== "resume" || !instant(ask.sessionUntil)) return null;
+		out.sessionUntil = ask.sessionUntil;
+	}
+	if (ask.mode === "fresh" || todo) {
 		if (!ask.continueJob || typeof ask.continueJob !== "object" || Array.isArray(ask.continueJob)) return null;
 		const json = JSON.stringify(ask.continueJob);
 		if (Buffer.byteLength(json) > QUESTION_CONTINUE_JOB_MAX_BYTES) return null;
@@ -323,14 +383,57 @@ function normalizedAsk(ask) {
 	return out;
 }
 
+/** What a match says of the trigger it was on, the words `forgeTriggerMismatch` reads. */
+const ASKER_WORDS = Object.freeze(["type", "action", "label", "phrase"]);
+
+/** The asker as the record keeps it: `{ flow, matched?, unsaved? }`, `flow` the trigger's own (`laneFlowOf`), or null. */
+function normalizedAsker(asker) {
+	if (!isObject(asker) || !word(asker.flow, 200)) return null;
+	const m = asker.matched;
+	if (m !== undefined && (!isObject(m) || !Number.isSafeInteger(m.index) || m.index < 0 || ASKER_WORDS.some((key) => m[key] !== undefined && !word(m[key], 400)))) return null;
+	return { flow: asker.flow, ...(m !== undefined ? { matched: { index: m.index, ...Object.fromEntries(ASKER_WORDS.filter((key) => m[key] !== undefined).map((key) => [key, m[key]])) } } : {}), ...(asker.unsaved === true ? { unsaved: true } : {}) };
+}
+
+/**
+ * Who asked a record's question (issue #1470): `{ flow, matched?, unsaved? }`, or null for a record that does not say (an earlier
+ * release's, or one such a worker asked again). `unsaved`: the conversation of the run that asked could not be kept, so the run
+ * its answer starts begins without it.
+ */
+export function questionAskerOf(record) {
+	if (!isObject(record?.asker) || record.asker.askedRunId !== record.askedRunId) return null;
+	return normalizedAsker(record.asker);
+}
+
+/**
+ * Whether `generation`, as somebody read it, is still the ask this record holds (issue #1470): the current one, or an earlier one
+ * that asked for the same (`same`, kept by the store's publish). A run that asks again for exactly what is asked already moves
+ * the generation under a person who is answering, and their answer is to the same words.
+ */
+export function askStands(record, generation) {
+	if (!Number.isSafeInteger(generation) || !Number.isSafeInteger(record?.generation)) return false;
+	if (record.generation === generation) return true;
+	const { from, to } = isObject(record.same) ? record.same : {};
+	return to === record.generation && Number.isSafeInteger(from) && generation >= from && generation < record.generation;
+}
+
+/** Whether `value` is a To do's object as the record keeps it: every part optional, its steps at most the contract's. */
+function todoAsked(value) {
+	if (!isObject(value)) return false;
+	return value.steps === undefined || (Array.isArray(value.steps) && value.steps.length >= 1 && value.steps.length <= REQUEST_TODO_STEPS_MAX && value.steps.every((step) => typeof step === "string" && step !== ""));
+}
+
+/** Whether a question's answer starts a job of its own that the record names (`answer.continuation`): a fresh question's and, in either mode, a To do's (issue #1470). */
+const startsJob = (record) => record?.mode === "fresh" || record?.options === QUESTION_TODO_OPTIONS;
+
 const SCRIPT = `local op = ARGV[1]; local at = tonumber(ARGV[2]); local p = cjson.decode(ARGV[3])
 local prefix = ARGV[4]; local ttl = tonumber(ARGV[5]); local interval = tonumber(ARGV[6])
 local perFlow = tonumber(ARGV[7]); local perItem = tonumber(ARGV[8]); local expiry = tonumber(ARGV[9]); local keep = tonumber(ARGV[10])
 local perResident = tonumber(ARGV[11]); local droppedTtl = tonumber(ARGV[12]); local opensMax = tonumber(ARGV[13])
-local opensWindow = tonumber(ARGV[14]); local residentInterval = tonumber(ARGV[15])
+local opensWindow = tonumber(ARGV[14]); local residentInterval = tonumber(ARGV[15]); local holdMax = tonumber(ARGV[16]); local returnedVersion = tonumber(ARGV[17])
 -- Issue #1166: a resident's record comes with eight keys, KEYS[7] its resident's hash (\`v\` and the opens window) and
 -- KEYS[8] the residents' open index; KEYS[6] its holder's lease, or its own key where no lease is handed.
-local resident = #KEYS >= 8
+-- Issue #1470: a move that asks for a run's job has the job's keys there instead, p.recovered of them its recoveries': no resident's.
+local resident = #KEYS >= 8 and (tonumber(p.recovered) or 0) == 0
 local function decode(raw)
  if not raw then return nil, nil end
  local valid, v = pcall(cjson.decode, raw)
@@ -365,6 +468,50 @@ end
 local function claimBy(rec)
  local a = rec.answer or {}
  return tonumber(a.claimBy) or ((tonumber(a.at) or 0) + expiry)
+end
+-- Issue #1470: whether an ask asks what this record already asks: the same words and choices, and of a To do the same day and
+-- links beside its steps, or beside its words where it has none. A person's answer on its way, their ticks and their hold are
+-- about those, so they stand through a run that asks again, and go where pi now asks for something else. A To do's words are
+-- left out where it has steps: pi writes them anew each time (two batteries, 2 batteries), and the steps are what is ticked.
+local function sameList(a, b, fields)
+ if type(a) ~= 'table' and type(b) ~= 'table' then return true end
+ if type(a) ~= 'table' or type(b) ~= 'table' or #a ~= #b then return false end
+ for i, x in ipairs(a) do
+  if fields then for _, f in ipairs(fields) do if x[f] ~= b[i][f] then return false end end
+  elseif x ~= b[i] then return false end
+ end
+ return true
+end
+local function sameAsk(had, asks)
+ if had.options ~= asks.options or had.cue ~= asks.cue then return false end
+ local a = type(had.todo) == 'table' and had.todo or {}; local b = type(asks.todo) == 'table' and asks.todo or {}
+ local steps = had.options == 'todo' and type(a.steps) == 'table' and #a.steps > 0
+ if not steps and (type(had.text) ~= 'string' or had.text ~= asks.text) then return false end
+ if not sameList(had.choices, asks.choices, {'key', 'label'}) then return false end
+ if had.options ~= 'todo' then return true end
+ local da = type(a.neededBy) == 'table' and a.neededBy.date or nil; local db = type(b.neededBy) == 'table' and b.neededBy.date or nil
+ local la = type(had.request) == 'table' and had.request.links or nil; local lb = type(asks.request) == 'table' and asks.request.links or nil
+ return da == db and sameList(a.steps, b.steps) and sameList(la, lb, {'label', 'url'})
+end
+-- askStands in question-record.mjs: the generation a person read, or an earlier one that asked for the same.
+local function stands(rec, g)
+ if rec.generation == g then return true end
+ local s = rec.same
+ return type(s) == 'table' and type(g) == 'number' and s.to == rec.generation and g >= s.from and g < rec.generation
+end
+-- todoHeld in question-todo.mjs: held until a day that has not come, and not reported since.
+local function heldNow(rec)
+ local h = rec.hold
+ if rec.options ~= 'todo' or type(h) ~= 'table' or at >= tonumber(h['until']) then return false end
+ return not (type(rec.returned) == 'table' and tonumber(rec.returned.at) >= tonumber(h.at))
+end
+-- What an open To do's own moves share: no other question has them, and each is on the generation the person saw.
+local function todoRefused(rec)
+ if rec.options ~= 'todo' then return 'question-options' end
+ if rec.state == 'answered' or rec.state == 'claimed' then return 'question-already-answered' end
+ if rec.state ~= 'open' then return 'question-closed' end
+ if not stands(rec, p.generation) then return 'question-stale' end
+ return nil
 end
 local r, bad = decode(redis.call('GET', KEYS[1]))
 if bad then return {'refused', bad} end
@@ -414,9 +561,16 @@ if op == 'publish' then
  -- The version the ask needs (issue #1165), never lowered: a record a choice made 2 stays 2 when it is asked again
  -- without one, so a release reads the same record the same way whatever its latest ask was.
  local needed = tonumber(p.needed) or 1
+ local same = role == 're-asked' and not page and sameAsk(r, p)
  if r.version < needed then r.version = needed end
- for _, f in ipairs({'kind', 'repo', 'target', 'projectId', 'azure', 'flow', 'key', 'cue', 'options', 'choices', 'mode', 'text', 'commentId', 'triggerIndex', 'configDigest', 'sessionKey', 'host', 'continueJobJson', 'queue', 'resident', 'item', 'worker', 'request'}) do r[f] = p[f] end
+ for _, f in ipairs({'kind', 'repo', 'target', 'projectId', 'azure', 'flow', 'key', 'cue', 'options', 'choices', 'mode', 'text', 'commentId', 'triggerIndex', 'configDigest', 'sessionKey', 'host', 'continueJobJson', 'queue', 'resident', 'item', 'worker', 'request', 'todo', 'sessionUntil', 'asker'}) do r[f] = p[f] end
  r.askedRunId = p.runId; r.askedAt = at; r.expiresAt = at + expiry
+ if not same then r.ticks = nil; r.hold = nil; r.returned = nil; r.same = nil
+ else
+  local from = type(r.same) == 'table' and r.same.to == r.generation - 1 and r.same.from or r.generation - 1
+  r.same = {from = from, to = r.generation}
+ end
+ if type(r.hold) == 'table' then r.expiresAt = math.max(r.expiresAt, tonumber(r.hold['until']) + expiry) end
  -- A resident's question names no run: its askedRunId is its block's digest, and no run id is kept.
  local runs = {}
  if not page then
@@ -436,11 +590,15 @@ if op == 'publish' then
   local mine, all = {}, {}
   for _, id in ipairs(scan and redis.call('SMEMBERS', KEYS[2]) or {}) do
    if id ~= r.id then
-    local other = decode(redis.call('GET', prefix .. id))
+    local other, why = decode(redis.call('GET', prefix .. id))
     if other and other.state == 'open' then
-     table.insert(all, other)
-     if other.flow == r.flow then table.insert(mine, other) end
-    elseif not (other and other.mode == 'page' and (other.state == 'answered' or other.state == 'claimed')) then redis.call('SREM', KEYS[2], id) end
+     -- Issue #1470: a To do a person holds, or held until a day that came, is no question left lying: they ordered it or
+     -- asked to be reminded, so no later question sets it aside, and it takes no place of one.
+     if type(other.hold) ~= 'table' then
+      table.insert(all, other)
+      if other.flow == r.flow then table.insert(mine, other) end
+     end
+    elseif why ~= 'question-newer' and not (other and other.mode == 'page' and (other.state == 'answered' or other.state == 'claimed')) then redis.call('SREM', KEYS[2], id) end
    end
   end
   local function oldest(list) table.sort(list, function(a, b) if a.askedAt == b.askedAt then return a.id < b.id end return a.askedAt < b.askedAt end) end
@@ -473,8 +631,13 @@ if op == 'answer' then
   return {'refused', 'question-already-answered'}
  end
  if r.state ~= 'open' then return {'refused', 'question-closed'} end
- if r.generation ~= p.generation then return {'refused', 'question-stale'} end
- if r.mode ~= 'fresh' and r.mode ~= 'page' then return {'refused', 'question-mode'} end
+ if not stands(r, p.generation) then return {'refused', 'question-stale'} end
+ if r.mode ~= 'fresh' and r.mode ~= 'page' and r.options ~= 'todo' then return {'refused', 'question-mode'} end
+ -- Issue #1470: a To do takes a person's report from the console and nothing else does: no forge comment ever settles one.
+ if r.options == 'todo' then
+  if type(p.actor) ~= 'table' or p.actor.kind ~= 'operator' or type(p.by) ~= 'string' or p.by == '' then return {'refused', 'question-actor'} end
+  if type(p.report) ~= 'table' then return {'refused', 'answer-invalid'} end
+ elseif p.report ~= nil then return {'refused', 'answer-invalid'} end
  if r.mode == 'page' then
   -- Issue #1166: a person answers a resident's question on a console, and no tool, forge reply or panel does; it queues
   -- nothing. Who answered is kept by name for an operator's read. An approve-decline question takes a decision, a
@@ -494,7 +657,9 @@ if op == 'answer' then
  r.state = 'answered'; r.answer = {decisionId = p.decisionId, actor = p.actor, text = p.text, at = at, continuation = p.continuation, claimBy = at + expiry}
  if p.decision and p.decision ~= '' then r.answer.decision = p.decision end
  if chosen then r.answer.choice = chosen end
- if r.mode == 'page' then r.answer.by = p.by end
+ if r.mode == 'page' or r.options == 'todo' then r.answer.by = p.by end
+ if r.options == 'todo' then r.answer.report = p.report end
+ r.returned = nil
  -- Waiting for its continuation: due at claimBy (then 'unclaimed'), and on the check schedule, where the sweep queues
  -- the continuation again under its own id. The decision key finds the record from the answering job's id on a retry.
  -- A resident's answer waits for its holder's delivery instead, and stays in the resident's set (issue #1166).
@@ -512,14 +677,66 @@ elseif op == 'deliver' then
  r.state = 'claimed'; r.answer.claimedAt = at; r.answer.delivered = {seq = p.seq, at = at}
  unindex(r.id); redis.call('SADD', KEYS[2], r.id); save(KEYS[1], r, true)
 elseif op == 'claim' then
- if r.state == 'claimed' and r.answer and r.answer.continuation == p.jobId then return {'ok', cjson.encode(r)} end
+ if r.state == 'claimed' and r.answer and r.answer.continuation == p.jobId then
+  -- Issue #1470: the same job says that its container starts now (p.started): from here on its run did something with the
+  -- answer, so nothing puts the question back to be answered again.
+  if p.started == true and not r.answer.startedAt then r.answer.startedAt = at; redis.call('ZREM', KEYS[5], r.id); save(KEYS[1], r, true); return {'ok', cjson.encode(r), 'wrote'} end
+  -- That start was written for nothing (p.unstarted, the instant it wrote): no container came of it. Only its own writer says so,
+  -- by that instant, so an attempt that never started leaves the start of an earlier one that ran.
+  if p.unstarted and r.answer.startedAt == p.unstarted then r.answer.startedAt = nil; redis.call('ZADD', KEYS[5], at + interval, r.id); save(KEYS[1], r, true) end
+  return {'ok', cjson.encode(r)}
+ end
+ if p.unstarted then return {'refused', 'question-closed'} end
  if r.state ~= 'answered' then return {'refused', r.state == 'open' and 'question-not-answered' or 'question-closed'} end
  if r.generation ~= p.generation then return {'refused', 'question-stale'} end
  if not r.answer or r.answer.continuation ~= p.jobId then return {'refused', 'question-continuation-mismatch'} end
  r.state = 'claimed'; r.answer.claimedAt = at; unindex(r.id); save(KEYS[1], r, true)
+ -- Issue #1470: until its container starts, the sweep looks whether its job still goes on (op return, p.settled).
+ redis.call('ZADD', KEYS[5], at + interval, r.id)
+elseif op == 'return' then
+ -- Issue #1470: the run that took the answer ended before its container started (a spend limit, a pending approval, a changed
+ -- gate), so the question is open again as it was, with a To do's ticks and hold, and says when and why. What a person
+ -- reported is kept beside it, to be sent again. The next answer's run takes another id (sends): the queue keeps the
+ -- refused one's, and would start nothing under it.
+ if r.state == 'open' and type(r.returned) == 'table' and r.returned.continuation == p.jobId then return {'ok', cjson.encode(r), 'already'} end
+ local a = type(r.answer) == 'table' and r.answer or {}
+ if r.mode == 'page' or (r.state ~= 'claimed' and r.state ~= 'answered') or a.continuation ~= p.jobId then return {'refused', 'question-closed'} end
+ if a.startedAt then return {'refused', 'question-started'} end
+ local reason = p.reason
+ -- Asked by the sweep (p.settled), which saw no run end: judged here, beside the write, by the job itself (KEYS[6] on). One that
+ -- waits, runs or is tried again has no finish time and keeps its answer; one that completed as anything but a refusal ran, in a
+ -- worker of an earlier release, which writes no start, and so did one whose refusal holds money or an exit code (its run ended on
+ -- its cost cap, say), unless its worker says that it writes starts (startOnRecord). An answer nobody claimed whose job is missing
+ -- was never queued.
+ -- The last p.recovered keys are its recoveries': a crashed run goes on under another job, from a checkpoint its container wrote.
+ if p.settled then
+  for i = #KEYS - p.recovered + 1, #KEYS do if redis.call('EXISTS', KEYS[i]) == 1 then return {'refused', 'question-started'} end end
+  local found = false
+  for i = 6, #KEYS - p.recovered do if redis.call('EXISTS', KEYS[i]) == 1 then
+   found = true
+   if not redis.call('HGET', KEYS[i], '${JOB_FIELD.finished}') then return {'refused', 'question-run-waits'} end
+   local read, value = pcall(cjson.decode, redis.call('HGET', KEYS[i], '${JOB_FIELD.result}') or '')
+   if read and type(value) == 'table' and type(value.outcome) == 'string' then
+    if value.outcome ~= 'policy' or (value.startOnRecord ~= true and (value.budgetReserved == true or type(value.exitCode) == 'number')) then return {'refused', 'question-started'} end
+    if type(value.reason) == 'string' and #value.reason <= 64 and string.match(value.reason, '^[a-z0-9][a-z0-9-]*$') then reason = value.reason end
+   end
+  end end
+  if not found and r.state == 'answered' then return {'refused', 'question-run-missing'} end
+ end
+ r.returned = {at = at, reason = reason, continuation = p.jobId}
+ if r.options == 'todo' then r.returned.report = a.report; r.returned.by = a.by; r.returned.text = a.text; r.returned.reportedAt = a.at end
+ r.state = 'open'; r.answer = nil; r.sends = (tonumber(r.sends) or 0) + 1
+ if r.version < returnedVersion then r.version = returnedVersion end
+ r.expiresAt = at + expiry
+ if type(r.hold) == 'table' then r.expiresAt = math.max(r.expiresAt, tonumber(r.hold['until']) + expiry) end
+ redis.call('PERSIST', KEYS[1])
+ redis.call('SADD', KEYS[2], r.id); redis.call('ZADD', KEYS[3], r.askedAt, r.id); redis.call('ZADD', KEYS[4], r.expiresAt, r.id); redis.call('ZADD', KEYS[5], at + interval, r.id)
+ save(KEYS[1], r, false)
 elseif op == 'resumed' then
  if r.state == 'claimed' and r.answer and r.answer.continuation == p.runId then return {'ok', cjson.encode(r)} end
  if r.state ~= 'open' or r.mode ~= 'resume' then return {'refused', 'question-closed'} end
+ -- Issue #1470: a run that goes on with the conversation for another reason (a comment with the phrase) reported nothing.
+ if r.options == 'todo' then return {'refused', 'question-not-reported'} end
  if r.askedRunId ~= p.askedRunId then return {'refused', 'question-stale'} end
  r.state = 'claimed'; r.answer = {decisionId = p.runId, actor = {kind = 'resume', id = 'resume'}, text = '', at = at, continuation = p.runId, claimedAt = at}
  unindex(r.id); save(KEYS[1], r, true)
@@ -533,14 +750,18 @@ elseif op == 'withdraw' then
   -- A changed trigger, or an operator, also ends an ANSWERED record its continuation has not claimed: the sweep then
   -- queues nothing again, and a continuation still queued refuses at its pickup. A claimed record ran: it stays.
   -- Issue #1357: but one whose run's job is gone (KEYS[6] on) never went on, which only the job could: judged in this step.
-  local lost = r.state == 'claimed' and r.mode == 'fresh' and type(p.lost) == 'string' and r.answer and r.answer.continuation == p.lost and #KEYS >= 6
+  local lost = r.state == 'claimed' and (r.mode == 'fresh' or r.options == 'todo') and type(p.lost) == 'string' and r.answer and r.answer.continuation == p.lost and #KEYS >= 6
   if lost then for i = 6, #KEYS do if redis.call('EXISTS', KEYS[i]) == 1 then return {'refused', 'job-exists'} end end end
   if r.state ~= 'open' and r.state ~= 'answered' and not lost then return {'refused', r.state == 'claimed' and 'question-already-answered' or 'question-closed'} end
  else
   if r.state ~= 'open' then return {'refused', r.state == 'answered' and 'question-already-answered' or 'question-closed'} end
  end
  if p.cause == 'flow' and (r.flow ~= p.flow or not (p.startedAt > r.askedAt)) then return {'refused', 'question-withdraw-stale'} end
- if p.generation and p.generation ~= r.generation then return {'refused', 'question-stale'} end
+ -- The policy's generation is exact: a run that asked again since, whatever it asked, asked under the trigger as it is now.
+ if p.generation and (p.cause == 'policy' and p.generation ~= r.generation or not stands(r, p.generation)) then return {'refused', 'question-stale'} end
+ -- Issue #1470: a To do somebody holds was ordered all the same, so a changed trigger ends it only once its day came. Judged
+ -- here, in the step a hold is written in: one that landed after the sweep looked stands.
+ if p.cause == 'policy' and r.state == 'open' and heldNow(r) then return {'refused', 'question-held'} end
  terminal(r, 'withdrawn', p.cause, p.by); save(KEYS[1], r, true)
  if r.mode == 'page' and p.cause == 'page' then redis.call('PEXPIRE', KEYS[1], droppedTtl) end
 elseif op == 'cancel' then
@@ -549,7 +770,7 @@ elseif op == 'cancel' then
  -- too: whichever comes first is the one winner. A claimed one is its continuation's alone, and ends only once that job is
  -- gone, since until then it may be running; an open one only where the caller knows this job answers it (p.open).
  if r.mode == 'page' then return {'refused', 'question-resident'} end
- if p.generation and p.generation ~= r.generation then return {'refused', 'question-stale'} end
+ if p.generation and not stands(r, p.generation) then return {'refused', 'question-stale'} end
  if r.state == 'withdrawn' and r.closed and r.closed.cause == 'cancel' then return {'ok', cjson.encode(r)} end
  if r.state == 'answered' or r.state == 'claimed' then
   local a = type(r.answer) == 'table' and r.answer or {}
@@ -575,9 +796,51 @@ elseif op == 'expire' then
   if at < r.expiresAt then return {'refused', 'question-not-expired'} end
   terminal(r, 'expired', 'expiry'); save(KEYS[1], r, true)
  end
+elseif op == 'tick' then
+ local why = todoRefused(r)
+ if why then return {'refused', why} end
+ local count = type(r.todo) == 'table' and type(r.todo.steps) == 'table' and #r.todo.steps or 0
+ local marks = {}
+ for _, t in ipairs(type(r.ticks) == 'table' and r.ticks or {}) do marks[t.step] = t end
+ local changed = {}
+ for _, s in ipairs(p.steps) do
+  if s > count then return {'refused', 'question-step-invalid'} end
+  -- A step ticked twice keeps who ticked it first and when.
+  if p.done ~= true then if marks[s] then table.insert(changed, s) end; marks[s] = nil
+  elseif not marks[s] then marks[s] = {step = s, at = at, by = p.by}; table.insert(changed, s) end
+ end
+ local kept = {}
+ for s = 1, count do if marks[s] then table.insert(kept, marks[s]) end end
+ r.ticks = #kept > 0 and kept or nil
+ save(KEYS[1], r, false)
+ -- Which of them this move changed, for its own undo: a step somebody else ticked before is theirs.
+ return {'ok', cjson.encode(r), table.concat(changed, ',')}
+elseif op == 'hold' then
+ local why = todoRefused(r)
+ if why then return {'refused', why} end
+ local day = tonumber(p.day)
+ if not day or day <= at then return {'refused', 'question-hold-past'} end
+ if day - at > holdMax then return {'refused', 'question-hold-beyond'} end
+ if tonumber(r.sessionUntil) and day > tonumber(r.sessionUntil) then return {'refused', 'question-hold-session'} end
+ r.hold = {kind = p.kind, ['until'] = day, at = at, by = p.by}
+ if type(p.note) == 'string' and p.note ~= '' then r.hold.note = p.note end
+ -- It waits out its day and then as long as any question: the expiry and the due index follow it, so no sweep ends it before.
+ r.expiresAt = day + expiry
+ redis.call('ZADD', KEYS[4], r.expiresAt, r.id)
+ save(KEYS[1], r, false)
+elseif op == 'release' then
+ local why = todoRefused(r)
+ if why then return {'refused', why} end
+ if type(r.hold) ~= 'table' then return {'ok', cjson.encode(r)} end
+ r.hold = nil; r.expiresAt = at + expiry
+ redis.call('ZADD', KEYS[4], r.expiresAt, r.id)
+ save(KEYS[1], r, false)
 elseif op == 'checked' then
  if r.state ~= 'open' then redis.call('ZREM', KEYS[5], r.id); return {'refused', 'question-closed'} end
  r.checkedAt = at; save(KEYS[1], r, false)
+ -- Issue #1470: a worker of an earlier release that opens a question on this item takes a record it cannot read out of the
+ -- item's set, which the follow-ups and the caps read: each check of an open one puts it back.
+ redis.call('SADD', KEYS[2], r.id)
  if r.mode == 'page' then redis.call('ZADD', KEYS[5], residentCheckAt(r.id, false), r.id) end
 else return {'refused', 'operation-invalid'} end
 if op ~= 'checked' then touch() end
@@ -591,15 +854,47 @@ for _, id in ipairs(redis.call('ZRANGE', KEYS[1], 0, tonumber(ARGV[1]) - 1)) do
 end
 return n`;
 
+// Issue #1470: KEYS[1] a question's record, the rest the indexes its id (ARGV[1]) may be in.
+const FORGET = `if redis.call('EXISTS', KEYS[1]) == 1 then return 0 end
+for i = 2, #KEYS do redis.call('ZREM', KEYS[i], ARGV[1]) end
+return 1`;
+
 const CLAIM_CHECKS = `local due = redis.call('ZRANGEBYSCORE', KEYS[1], '-inf', ARGV[1], 'LIMIT', 0, tonumber(ARGV[2]))
 for _, id in ipairs(due) do redis.call('ZADD', KEYS[1], tonumber(ARGV[1]) + tonumber(ARGV[3]), id) end
 return due`;
 
 /**
- * The record as the store hands it out: shape-checked, `continueJob` parsed back, or null for anything this build did
- * not write. A newer version is `{ newer: true }`.
+ * Issue #1470: a To do's record as this build writes one, and no other record with any of its fields: its cue with its
+ * options, its steps, a tick per step at most once, a hold of a kind this build knows, and a report once it was settled.
  */
-export function exposedQuestion(raw) {
+function todoFieldsOk(record) {
+	const todo = record.options === QUESTION_TODO_OPTIONS;
+	if ((record.cue === QUESTION_TODO_CUE) !== todo) return false;
+	if (!todo) return record.todo === undefined && record.ticks === undefined && record.hold === undefined && record.sessionUntil === undefined && record.answer?.report === undefined;
+	if (record.mode === QUESTION_PAGE_MODE || (record.todo !== undefined && !todoAsked(record.todo)) || (record.sessionUntil !== undefined && !instant(record.sessionUntil))) return false;
+	const count = record.todo?.steps?.length ?? 0;
+	const ticks = record.ticks ?? [];
+	if (!Array.isArray(ticks) || ticks.length > count || ticks.some((t) => !Number.isSafeInteger(t?.step) || t.step < 1 || t.step > count || !instant(t.at) || typeof t.by !== "string" || !BY.test(t.by)) || new Set(ticks.map((t) => t.step)).size !== ticks.length) return false;
+	const hold = record.hold;
+	if (hold !== undefined && (!isObject(hold) || !TODO_HOLD_KINDS.includes(hold.kind) || !instant(hold.until) || !instant(hold.at) || typeof hold.by !== "string" || !BY.test(hold.by))) return false;
+	return record.answer === undefined || (isObject(record.answer.report) && TODO_OUTCOMES.includes(record.answer.report.outcome) && typeof record.answer.by === "string" && BY.test(record.answer.by));
+}
+
+/** Issue #1470: what a record says of an answer whose run did not start: when, a reason's token, and of a To do the report. */
+function returnedOk(record) {
+	if (record.sends !== undefined && (!Number.isSafeInteger(record.sends) || record.sends < 1)) return false;
+	const r = record.returned;
+	if (r === undefined) return true;
+	if (!isObject(r) || !instant(r.at) || typeof r.reason !== "string" || !RECORD_REASON_RE.test(r.reason) || record.sends === undefined) return false;
+	if (record.options !== QUESTION_TODO_OPTIONS) return r.report === undefined;
+	return isObject(r.report) && TODO_OUTCOMES.includes(r.report.outcome) && typeof r.by === "string" && BY.test(r.by);
+}
+
+/**
+ * The record as the store hands it out: shape-checked, `continueJob` parsed back, or null for anything this build did
+ * not write. A version above `reads`, what this build reads, is `{ newer: true }`.
+ */
+export function exposedQuestion(raw, reads = QUESTION_RECORD_VERSION) {
 	let record;
 	try {
 		record = typeof raw === "string" ? JSON.parse(raw) : raw;
@@ -607,7 +902,7 @@ export function exposedQuestion(raw) {
 		return null;
 	}
 	if (!record || typeof record !== "object") return null;
-	if (Number.isSafeInteger(record.version) && record.version > QUESTION_RECORD_VERSION) return { newer: true, id: ID.test(record.id ?? "") ? record.id : null };
+	if (Number.isSafeInteger(record.version) && record.version > reads) return { newer: true, id: ID.test(record.id ?? "") ? record.id : null };
 	// A version below what the record's own content needs was not written by this build's publish (issue #1165).
 	if (!Number.isSafeInteger(record.version) || record.version < questionRecordVersionFor(record) || !ID.test(record.id ?? "") || !QUESTION_STATES.includes(record.state) || !QUESTION_KEY_RE.test(record.key ?? "") || !QUESTION_CUES.includes(record.cue) || !QUESTION_OPTIONS.includes(record.options) || !QUESTION_RECORD_MODES.includes(record.mode)) return null;
 	// Issue #1166: a resident's question has a resident and none of an item's fields; every other record an item and a flow.
@@ -620,6 +915,7 @@ export function exposedQuestion(raw) {
 	const choices = record.options === "choice" ? normalizeChoices(record.choices) : null;
 	if ((record.options === "choice") !== (choices !== null) || (record.options !== "choice" && record.choices !== undefined)) return null;
 	if (record.answer?.choice !== undefined && !choices?.some((c) => c.key === record.answer.choice)) return null;
+	if (!todoFieldsOk(record) || !returnedOk(record)) return null;
 	const out = { ...record, runs: Array.isArray(record.runs) ? record.runs.filter((id) => RUN_ID.test(id ?? "")) : [] };
 	if (choices !== null) out.choices = choices;
 	delete out.continueJobJson;
@@ -657,11 +953,17 @@ export function publicQuestion(record) {
 	return {
 		id: record.id, state: record.state, mode: record.mode, kind: record.kind, repo: record.repo, target: { ...record.target }, flow: record.flow, cue: record.cue, options: record.options,
 		...(Array.isArray(record.choices) ? { choiceKeys: record.choices.map((choice) => choice.key) } : {}),
+		// Issue #1470: of a To do its counts, its day and its hold, so every reader can say when it is due; none of its words.
+		...(todoFactsOf(record) !== null ? { todo: todoFactsOf(record) } : {}),
 		generation: record.generation, askCount: record.askCount, askedRunId: record.askedRunId, askedAt: record.askedAt, firstAskedAt: record.firstAskedAt ?? record.askedAt, expiresAt: record.expiresAt, runs: [...record.runs],
+		// Issue #1470: that the run its last answer started was refused before it began, when, and the reason's token; and that the
+		// run an answer starts begins without the conversation, which could not be saved.
+		...(record.state === "open" && record.returned ? { returned: { at: record.returned.at, reason: record.returned.reason } } : {}),
+		...(questionAskerOf(record)?.unsaved === true ? { unsaved: true } : {}),
 		// Issue #1461: when it opened under its key, as a resident's question carries it: a flow that asks the same question again
 		// moves `askedAt` and leaves this, so the console says how long it has waited rather than when it was last asked.
 		...(Number.isSafeInteger(record.openedAt) ? { openedAt: record.openedAt } : {}),
-		...(record.answer ? { answer: { at: record.answer.at, actorKind: record.answer.actor?.kind ?? null, ...(record.answer.decision ? { decision: record.answer.decision } : {}), ...(record.answer.choice ? { choice: record.answer.choice } : {}), ...(record.answer.continuation ? { continuation: record.answer.continuation } : {}) } } : {}),
+		...(record.answer ? { answer: { at: record.answer.at, actorKind: record.answer.actor?.kind ?? null, ...(record.answer.decision ? { decision: record.answer.decision } : {}), ...(record.answer.choice ? { choice: record.answer.choice } : {}), ...(record.answer.report ? { outcome: record.answer.report.outcome } : {}), ...(record.answer.continuation ? { continuation: record.answer.continuation } : {}) } } : {}),
 		...(record.closed ? { closed: { cause: record.closed.cause, at: record.closed.at, ...(record.closed.cause === "cancel" && record.closed.by === "agent" ? { agent: true } : {}) } } : {}),
 	};
 }
@@ -677,6 +979,29 @@ export function questionRequestOf(record) {
 	if (record.request.askedRunId !== record.askedRunId) return null;
 	const { askedRunId, ...fields } = structuredClone(record.request);
 	return fields;
+}
+
+/**
+ * A To do's words as an operator reads them (issue #1470), or null for any other record: `{ steps: [{ text, done, by?, at? }],
+ * neededBy?, outsideCost?, report, for?, effects?, hold?, sessionUntil?, reported?, returned? }`, `report` what pi wants back
+ * (`{ reference?, date?, note? }`, each true or what it is called), `reported` what a person said once they did, `{ outcome,
+ * reference?, date?, note?, by, at }`, and `returned` the same of a report whose run did not start, with the run's `reason`. An operator's read only, as `questionRequestOf`
+ * is: names, steps, a cost, a reference and a note never reach a viewer, an agent's page, a run record or a log.
+ */
+export function questionTodoOf(record) {
+	if (!record || record.newer === true || record.options !== QUESTION_TODO_OPTIONS) return null;
+	const { steps = [], report = {}, ...asked } = isObject(record.todo) ? structuredClone(record.todo) : {};
+	const ticks = new Map((record.ticks ?? []).map((t) => [t.step, t]));
+	const a = record.answer;
+	return {
+		steps: steps.map((text, i) => { const t = ticks.get(i + 1); return { text, done: t !== undefined, ...(t ? { by: t.by, at: t.at } : {}) }; }),
+		// In one order whoever draws them: the script's codec keeps none.
+		...asked, report: Object.fromEntries(REQUEST_TODO_REPORT.filter((part) => report[part] !== undefined).map((part) => [part, report[part]])),
+		...(record.state === "open" && isObject(record.hold) ? { hold: { ...record.hold } } : {}),
+		...(record.sessionUntil !== undefined ? { sessionUntil: record.sessionUntil } : {}),
+		...(a ? { reported: { ...a.report, ...(typeof a.text === "string" && a.text !== "" ? { note: a.text } : {}), by: a.by, at: a.at } } : {}),
+		...(record.state === "open" && record.returned?.report ? { returned: { ...record.returned.report, ...(typeof record.returned.text === "string" && record.returned.text !== "" ? { note: record.returned.text } : {}), by: record.returned.by, at: record.returned.at, reason: record.returned.reason } } : {}),
+	};
 }
 
 /**
@@ -715,8 +1040,23 @@ export function fenceOf(fence) {
 	return fence && typeof fence.key === "string" && fence.key !== "" && fence.key.length <= 200 && typeof fence.value === "string" && fence.value !== "" && fence.value.length <= 200 ? { key: fence.key, value: fence.value } : null;
 }
 
-/** Where an answered question's new run is while it exists: its BullMQ hash, on the queue the record names or the shared one, where a name nobody runs goes. */
-const takerKeys = (record) => [...new Set([record.queue ?? "pi-jobs", "pi-jobs"])].map((queue) => queueKey(queue, record.answer?.continuation));
+/**
+ * What says that the run `jobId` crashed and goes on as a recovery (issue #645): the claim of each, which names no queue, since a
+ * recovery goes to the queue of the host with the checkpoint and the record knows no host; and each one's BullMQ hash on `queues`,
+ * for a claim that ran out. Spelled here, since `recovery-queue.mjs` brings the whole queue with it, and this module is a leaf the
+ * console's pages read: held to its `RECOVERY_CAP`, `recoveryClaimKey` and `recoveryJobId` by worker/test/question-enqueue.test.mjs.
+ */
+export const recoveredKeys = (jobId, queues) => [1, 2].flatMap((n) => {
+	const recovery = `${jobId}.r${n}`;
+	return [`run:recover:claim:${jobId}:${n}`, ...queues.map((queue) => queueKey(queue, recovery))];
+});
+
+/** Where an answered question's new run is while it exists: its BullMQ hash, on the queue the record names or the shared one, where a name nobody runs goes; then its recoveries', `recovered` of them. */
+const takerKeys = (record) => {
+	const queues = [...new Set([record.queue ?? "pi-jobs", "pi-jobs"])];
+	const recovered = recoveredKeys(record.answer?.continuation, queues);
+	return { all: [...queues.map((queue) => queueKey(queue, record.answer?.continuation)), ...recovered], recovered: recovered.length };
+};
 
 /** Methods return `{ ok, ... }`, `{ refused }` or `{ error }` (a code only, never a value). */
 export function makeQuestionStore({ redis, now = () => Date.now(), prefix = QUESTION_PREFIX } = {}) {
@@ -744,7 +1084,7 @@ export function makeQuestionStore({ redis, now = () => Date.now(), prefix = QUES
 		if (job !== null) list.push(...job);
 		else if (fence || subject) list.push(fence ? fence.key : recordKey(id));
 		if (subject) list.push(keys.resident(subject.resident), keys.residentOpen);
-		return redis.eval(SCRIPT, list.length, ...list, op, String(clock()), JSON.stringify({ ...(payload ?? {}), ...(fence ? { lease: fence.value } : {}) }), keys.recordPrefix, String(QUESTION_FINISHED_TTL_MS), String(QUESTION_CHECK_INTERVAL_MS), String(QUESTION_CAP_PER_FLOW), String(QUESTION_CAP_PER_ITEM), String(QUESTION_EXPIRY_MS), String(QUESTION_RUNS_KEPT), String(QUESTION_CAP_PER_RESIDENT), String(QUESTION_RESIDENT_DROPPED_TTL_MS), String(QUESTION_RESIDENT_OPENS_MAX), String(QUESTION_RESIDENT_OPENS_WINDOW_MS), String(QUESTION_RESIDENT_CHECK_INTERVAL_MS));
+		return redis.eval(SCRIPT, list.length, ...list, op, String(clock()), JSON.stringify({ ...(payload ?? {}), ...(fence ? { lease: fence.value } : {}) }), keys.recordPrefix, String(QUESTION_FINISHED_TTL_MS), String(QUESTION_CHECK_INTERVAL_MS), String(QUESTION_CAP_PER_FLOW), String(QUESTION_CAP_PER_ITEM), String(QUESTION_EXPIRY_MS), String(QUESTION_RUNS_KEPT), String(QUESTION_CAP_PER_RESIDENT), String(QUESTION_RESIDENT_DROPPED_TTL_MS), String(QUESTION_RESIDENT_OPENS_MAX), String(QUESTION_RESIDENT_OPENS_WINDOW_MS), String(QUESTION_RESIDENT_CHECK_INTERVAL_MS), String(TODO_HOLD_MAX_MS), String(QUESTION_RETURNED_VERSION));
 	};
 	const decode = (result) => {
 		if (!Array.isArray(result) || result[0] !== "ok") return { refused: typeof result?.[1] === "string" ? result[1] : "state-invalid" };
@@ -767,12 +1107,20 @@ export function makeQuestionStore({ redis, now = () => Date.now(), prefix = QUES
 		if (got.newer) return { refused: "question-newer" };
 		if (!got.record) return { refused: "question-missing" };
 		if (clock() === null) return { refused: "clock-invalid" };
-		return decode(await run(op, id, got.record, payload, fence, job && got.record.mode === "fresh" ? takerKeys(got.record) : null));
+		const taker = job && startsJob(got.record) ? takerKeys(got.record) : null;
+		const result = await run(op, id, got.record, { ...payload, ...(job ? { recovered: taker?.recovered ?? 0 } : {}) }, fence, taker?.all ?? null);
+		const out = decode(result);
+		// A tick names the steps it changed, which its undo takes back and no other.
+		if (out.ok && op === "tick") return { ...out, changed: String(result[2] ?? "").split(",").filter((step) => step !== "").map(Number) };
+		// And a claim whether it was this call that wrote the container's start, which alone may take it back.
+		if (out.ok && op === "claim") return { ...out, wrote: result[2] === "wrote" };
+		// And a give-back whether it was given back before, so that its item hears it once.
+		return out.ok && op === "return" ? { ...out, already: result[2] === "already" } : out;
 	});
 	return {
 		read,
 		/** Issue #1357: whether the job of a claimed question's new run is gone from its queue, `{ ok, gone }`. A read alone. */
-		taken: (record) => safe(async () => ({ ok: true, gone: record?.state === "claimed" && record.mode === "fresh" && (await redis.exists(...takerKeys(record))) === 0 })),
+		taken: (record) => safe(async () => ({ ok: true, gone: record?.state === "claimed" && startsJob(record) && (await redis.exists(...takerKeys(record).all)) === 0 })),
 		/**
 		 * Publish an ask: `{ ok, record, role, superseded }`, role one of opened, reopened, re-asked, unchanged, kept. A
 		 * resident's ask (issue #1166, mode `page`) comes from its holder with its lease's `fence`, and is refused without one.
@@ -795,14 +1143,43 @@ export function makeQuestionStore({ redis, now = () => Date.now(), prefix = QUES
 		}),
 		/**
 		 * Bind an answer: a decision (`approved`, `declined`) on an approve-decline question, a `choice` key on a choice one
-		 * (issue #1165, refused `question-choice-invalid` unless the record lists it at this generation), else text alone.
+		 * (issue #1165, refused `question-choice-invalid` unless the record lists it at this generation), a `report` on a To do
+		 * (issue #1470, an operator's with `by` alone; its note is kept as the answer's text), else text alone.
 		 */
-		answer: ({ id, generation, decisionId, actor, decision = null, choice = null, text = "", continuation = null, by = null } = {}) => {
+		answer: ({ id, generation, decisionId, actor, decision = null, choice = null, text = "", report = null, continuation = null, by = null } = {}) => {
+			const reported = report === null ? null : normalizeTodoReport(report);
+			if (report !== null && (reported === null || decision !== null || choice !== null || text !== "" || continuation === null)) return Promise.resolve({ refused: "answer-invalid" });
+			const { note = "", ...closed } = reported ?? {};
+			if (reported !== null) text = note;
 			if (!Number.isSafeInteger(generation) || !RUN_ID.test(decisionId ?? "") || (continuation !== null && !RUN_ID.test(continuation)) || (by !== null && (typeof by !== "string" || !BY.test(by))) || !["forge", "operator", "panel"].includes(actor?.kind) || !word(actor?.id, 200) || (decision !== null && !["approved", "declined"].includes(decision)) || (choice !== null && (typeof choice !== "string" || !QUESTION_CHOICE_KEY_RE.test(choice))) || (decision !== null && choice !== null) || typeof text !== "string" || Buffer.byteLength(text) > ANSWER_TEXT_MAX_BYTES || (typeof text.isWellFormed === "function" && !text.isWellFormed())) return Promise.resolve({ refused: "answer-invalid" });
 			// Issue #1166: a resident's question takes `by` (the console token's name) and no continuation, and queues
 			// nothing; the script refuses a fresh record without a continuation and a resident's from anyone but an operator.
-			return move("answer", id, { generation, decisionId, actor: { kind: actor.kind, id: actor.id }, decision: decision ?? "", choice: choice ?? "", text: scrubAnswerText(text), ...(continuation !== null ? { continuation, decisionKey: keys.decision(decisionId) } : {}), ...(by !== null ? { by } : {}) });
+			return move("answer", id, { generation, decisionId, actor: { kind: actor.kind, id: actor.id }, decision: decision ?? "", choice: choice ?? "", text: scrubAnswerText(text), ...(reported !== null ? { report: closed } : {}), ...(continuation !== null ? { continuation, decisionKey: keys.decision(decisionId) } : {}), ...(by !== null ? { by } : {}) });
 		},
+		/**
+		 * Issue #1470: a person ticks steps of an open To do (`done` true) or takes a tick back (false), `steps` their numbers
+		 * from 1, `by` the console token's name. `{ ok, record, changed }`, a step ticked already kept as it was and left out of
+		 * `changed`, the steps this move changed; `question-step-invalid`
+		 * for one it does not have, `question-already-answered` once it was reported, `question-stale` for an older generation.
+		 */
+		tick: ({ id, generation, steps, done = true, by } = {}) => {
+			const listed = Array.isArray(steps) && steps.length >= 1 && steps.length <= REQUEST_TODO_STEPS_MAX && steps.every((s) => Number.isSafeInteger(s) && s >= 1 && s <= REQUEST_TODO_STEPS_MAX);
+			if (!Number.isSafeInteger(generation) || !listed || typeof done !== "boolean" || typeof by !== "string" || !BY.test(by)) return Promise.resolve({ refused: "tick-invalid" });
+			return move("tick", id, { generation, steps: [...new Set(steps)], done, by });
+		},
+		/**
+		 * Issue #1470: a person holds an open To do until a day: `kind` `ordered` (it is on its way) or `remind`, `until` the
+		 * instant it asks again, `note` a line for an operator. It stays open, starts no job and holds no slot. Refused as
+		 * `todoHoldProblem` words it, judged in the script against the record's own clock and its saved conversation's end.
+		 */
+		hold: ({ id, generation, kind, until, note = "", by } = {}) => {
+			const at = clock();
+			const why = at === null ? "clock-invalid" : todoHoldProblem({ kind, until, note, now: at });
+			if (why !== null || !Number.isSafeInteger(generation) || typeof by !== "string" || !BY.test(by)) return Promise.resolve({ refused: why ?? "question-hold-invalid" });
+			return move("hold", id, { generation, kind, day: until, note: todoHoldNote(note), by });
+		},
+		/** Issue #1470: take a hold off ("they came early"), so the To do asks again now; none on it is `ok` unchanged. */
+		release: ({ id, generation } = {}) => (Number.isSafeInteger(generation) ? move("release", id, { generation }) : Promise.resolve({ refused: "question-hold-invalid" })),
 		/**
 		 * Issue #1166: a resident's answer reached its /inbox as the file of sequence `seq`: answered to claimed, behind the
 		 * holder's lease (`fence`). `{ ok, record }`; `{ refused: "question-fenced" }` for a lease no longer held, and a
@@ -827,7 +1204,31 @@ export function makeQuestionStore({ redis, now = () => Date.now(), prefix = QUES
 			if (!got.ok || got.newer) return got.newer ? { refused: "question-newer" } : got;
 			return { ok: true, record: got.record?.answer?.decisionId === decisionId ? got.record : null };
 		}),
-		claim: ({ id, generation, jobId } = {}) => Number.isSafeInteger(generation) && RUN_ID.test(jobId ?? "") ? move("claim", id, { generation, jobId }) : Promise.resolve({ refused: "job-invalid" }),
+		/**
+		 * The continuation `jobId` takes the answer, at its pickup; `started` (issue #1470) says that its container starts now,
+		 * which the same job says once it has passed every gate, and after which `giveBack` refuses: `{ ok, record, wrote }`, `wrote`
+		 * where this call wrote that start. `unstarted`, the instant it wrote, takes that start back where no container came of it.
+		 */
+		claim: ({ id, generation, jobId, started = false, unstarted = null } = {}) =>
+			Number.isSafeInteger(generation) && RUN_ID.test(jobId ?? "") && (unstarted === null || instant(unstarted)) ? move("claim", id, { generation, jobId, started: started === true, ...(unstarted !== null ? { unstarted } : {}) }) : Promise.resolve({ refused: "job-invalid" }),
+		/**
+		 * Issue #1470: the continuation `jobId` ended with no container started, for `reason` (a record reason's token): the
+		 * question is open again as it was before the answer, a To do with its ticks, its hold and what was reported
+		 * (`returned`). `question-started` once the run began, `question-closed` where another move came first. `settled` is the
+		 * sweep's, which was told of no end: the job itself is asked in the same step, `question-run-waits` while it waits, runs or
+		 * is tried again, and `question-run-missing` for an answer nobody claimed whose job is not there.
+		 */
+		giveBack: ({ id, jobId, reason, settled = false } = {}) => RUN_ID.test(jobId ?? "") && typeof reason === "string" && RECORD_REASON_RE.test(reason) ? move("return", id, { jobId, reason, ...(settled === true ? { settled: true } : {}) }, null, { job: settled === true }) : Promise.resolve({ refused: "job-invalid" }),
+		/**
+		 * Issue #1470: an id whose record is gone (its time ran out, or somebody deleted it) leaves the indexes the sweep reads, where
+		 * it would be due for good. In one step with the look, so one that is asked again in between stays.
+		 */
+		forget: (id) => safe(async () => {
+			if (ID.test(id ?? "")) await redis.eval(FORGET, 5, recordKey(id), keys.open, keys.due, keys.check, keys.residentOpen, id);
+			return { ok: true };
+		}),
+		/** How many questions the sweep's checks still hold, open, answered or taken by a run whose container has not started: `{ ok, total }`. */
+		checkable: () => safe(async () => ({ ok: true, total: await redis.zcard(keys.check) })),
 		resumed: ({ id, askedRunId, runId } = {}) => RUN_ID.test(askedRunId ?? "") && RUN_ID.test(runId ?? "") ? move("resumed", id, { askedRunId, runId }) : Promise.resolve({ refused: "job-invalid" }),
 		/**
 		 * `fence` (issue #1166): a resident's holder's lease, behind which its `page` and `policy` withdrawals run. `lost` (issue
@@ -968,7 +1369,8 @@ export function makeQuestionStore({ redis, now = () => Date.now(), prefix = QUES
 		}),
 		/**
 		 * The open questions on an item as `status --target` names it (`owner/repo#12`, `group/project!7`), read off the
-		 * console's index (newest first, at most `limit` ids): the public fields only, no text and no key.
+		 * console's index (newest first, at most `limit` ids): the public fields only, no text and no key. A To do's says its counts,
+		 * its day and its hold (issue #1470).
 		 */
 		openForItemName: (name, { limit = 1000, itemName } = {}) => safe(async () => {
 			if (typeof name !== "string" || typeof itemName !== "function" || !Number.isSafeInteger(limit) || limit < 1 || limit > 1000) return { refused: "item-invalid" };
@@ -982,7 +1384,7 @@ export function makeQuestionStore({ redis, now = () => Date.now(), prefix = QUES
 				// Issue #1166: a resident's question is on no item, so no item name ever names it.
 				if (!record || record.state !== "open" || record.mode === QUESTION_PAGE_MODE || String(itemName(record)).toLowerCase() !== name.toLowerCase()) continue;
 				const shown = publicQuestion(record);
-				questions.push({ id: shown.id, state: shown.state, mode: shown.mode, cue: shown.cue, options: shown.options, flow: shown.flow, generation: shown.generation, askCount: shown.askCount, askedRunId: shown.askedRunId, askedAt: shown.askedAt, expiresAt: shown.expiresAt });
+				questions.push({ id: shown.id, state: shown.state, mode: shown.mode, cue: shown.cue, options: shown.options, flow: shown.flow, generation: shown.generation, askCount: shown.askCount, askedRunId: shown.askedRunId, askedAt: shown.askedAt, expiresAt: shown.expiresAt, ...(shown.todo ? { todo: shown.todo } : {}) });
 			}
 			return { ok: true, questions, unreadable, complete: ids.length < limit };
 		}),

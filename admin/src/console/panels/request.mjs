@@ -20,7 +20,9 @@
  */
 import { parkedVerdictOf } from "@edgehero/pi-dispatch/chat-mode";
 import { formatMicros } from "@edgehero/pi-dispatch/money";
-import { QUESTION_EXPIRY_MS } from "@edgehero/pi-dispatch/question-record";
+import { QUESTION_TODO_CUE } from "@edgehero/pi-dispatch/question-contract";
+import { isTodo } from "@edgehero/pi-dispatch/question-todo";
+import { returnedText, todoFull, todoWordsOf } from "../todo-part.mjs";
 import { forgeLinkOf, questionOpenSince } from "../../read-model.mjs";
 import { askedAgainAt, waitingSinceOf } from "../../work-view.mjs";
 import { answeredWords, capitalised, FORGE_LABELS, shortItem } from "../../words.mjs";
@@ -32,6 +34,7 @@ import { explainWait, waitContextOf } from "../wait-words.mjs";
 import { ANSWERER_PASS_WORDS, draftDecidedHtml, draftFactsHtml, offeredAnswerDraft, standingAnswerEditor } from "./answerer.mjs";
 import { RUN_ID_RE, canAct, changesOffered, count, moneyHtml, plural, utcText } from "./common.mjs";
 import { COUNCILS_UNREAD_TEXT, hrefTo, needsItemsOf } from "./overview.mjs";
+import { expiryFromText } from "./parked.mjs";
 
 /** The page's words for a request, the WorkTask card's, for the ledger and the tests. */
 export const REQUEST_WORDS = Object.freeze({
@@ -126,7 +129,9 @@ export function requestOfRun(data) {
   const record = data?.run?.record ?? null;
   if (record === null || typeof record !== "object" || typeof record.jobId !== "string") return null;
   const question = data.question?.question ?? null;
-  const fresh = question?.mode === "fresh" && question.state === "open" && record.question?.role === "ask" && question.askedRunId === record.jobId;
+  // Issue #1470: a To do of either mode waits on its record, as a question asked without a conversation does.
+  const fresh = (question?.mode === "fresh" || isTodo(question)) && question.state === "open" && record.question?.role === "ask" && question.askedRunId === record.jobId;
+  if (!fresh && record.question?.cue === QUESTION_TODO_CUE) return null;
   const approval = !fresh && record.reason === "awaiting-approval";
   if (!fresh && !(data.chat?.mode === "reply" && (approval || record.reason === "awaiting-input"))) return null;
   const at = Date.parse(record.endedAt ?? record.startedAt ?? "");
@@ -401,7 +406,7 @@ function checkedOf(p, view, facts) {
   const until = p.reason === "awaiting-approval" ? own(view.data?.requestTexts?.texts, p.approval?.requestId)?.expiresAt : p.question?.expiresAt;
   const open = p.reason === "awaiting-approval"
     ? (Number.isSafeInteger(until) ? [["Open until", `${utcText(until)}; then it counts as declined`]] : until === null ? [["Open until", "a person decides: it has no deadline"]] : [])
-    : Number.isSafeInteger(until) ? [["Open until", `${utcText(until)}, ${count(Math.round(QUESTION_EXPIRY_MS / 86_400_000))} days after it was last asked; then it expires, and the flow may ask again`]] : [];
+    : Number.isSafeInteger(until) ? [["Open until", `${utcText(until)}${expiryFromText(p.question)}; then it expires, and the flow may ask again`]] : [];
   const holds = limits?.ok !== true ? [] : p.reason === "awaiting-approval"
     ? [["Approving holds", slot(limits.raiseMicros ?? limits.limitMicros, true)], ["Declining holds", html`${slot(limits.limitMicros, true)}${Number.isSafeInteger(limits.limitMicros) ? ", its usual limit" : null}`]]
     : [["Answering holds", html`${slot(limits.limitMicros, false)}${Number.isSafeInteger(limits.limitMicros) ? ", its limit" : null}`]];
@@ -409,6 +414,8 @@ function checkedOf(p, view, facts) {
     ["Asked", html`${at === null ? null : `${utcText(at)}${again === null ? "" : `, again ${utcText(again)}`} `}by ${code(p.jobId)}${facts.who ?? null}`],
     ...(Number.isSafeInteger(p.question?.askCount) && p.question.askCount > 1 ? [["Asked again", `${count(p.question.askCount)} times in all: each time the same question, its words as of the last`]] : []),
     ...(facts.behind === undefined ? [] : [["Waiting behind it", behind === null ? "not known: the jobs in line were not read whole" : behind.length === 0 ? "nothing" : html`${plural(behind.length, "run")}, ${behind.slice(0, 3).map((id, i) => html`${i > 0 ? ", " : null}${code(id)}`)}${behind.length > 3 ? ` and ${count(behind.length - 3)} more` : null}`]]),
+    // Issue #1470: an answer whose run was refused before it began is said where the question asks again. A To do says it above its steps.
+    ...(returnedText(p.question) !== null && !isTodo(p.question) ? [["Answered before", returnedText(p.question)]] : []),
     ...holds,
     ...open,
   ];
@@ -435,7 +442,7 @@ export function requestFull(p, view, { id, at, facts = {}, top = true } = {}) {
     answer: null, acts: null, after: null, answerHref: null, ...(facts.refHref === undefined ? {} : { refHref: facts.refHref, refOut: false }),
     counts: operator ? null : requestCountsText(p.request), councilText: operator || !item.council ? null : councilOutcomeText(item.council, view.now),
     ...(facts.beside === null ? { beside: null } : {}),
-    ...(p.question?.mode === "fresh" && !item.council ? { why: NEED_WHY["question-fresh"] } : {}),
+    ...(p.question?.mode === "fresh" && !isTodo(p.question) && !item.council ? { why: NEED_WHY["question-fresh"] } : {}),
     detail: operator && typeof facts.title === "string" && approval && !item.lead ? html`Approval for ${code(p.approval?.action ?? "an action")}` : null,
   };
   if (operator) {
@@ -447,7 +454,9 @@ export function requestFull(p, view, { id, at, facts = {}, top = true } = {}) {
     // What each choice does stands beside it, and what would change pi's mind beside its suggestion: no fold repeats them.
     shown.more = item.more === null ? null : { ...item.more, effects: [], change: null };
     shown.checked = checkedOf(p, view, facts);
-    shown.ways = waysOf(p, item, view, { id, at });
+    // Issue #1470: a To do's steps and how it is reported stand where a question's answer form does, and no box for words.
+    if (isTodo(p.question)) Object.assign(shown, { todo: null, ways: html`${todoFull(p, view, item.asked.text?.todo ?? todoWordsOf(view, p.question.id))}${withdrawQuestionHtml(p, view)}` });
+    else shown.ways = waysOf(p, item, view, { id, at });
     const cannot = approval ? [foldHtml(REQUEST_WORDS.cannotTitle, html`<ul class="ny__list">${APPROVAL_LIMITS.map(([t, text]) => html`<li><b>${t}</b> ${text}</li>`)}</ul>`, { sub: "pi-dispatch" })] : [];
     const decided = draftOf(p, view);
     const jev = canAct(view) && decided !== null && decided.draft ? draftDecidedHtml(decided.row, decided.rule) : null;

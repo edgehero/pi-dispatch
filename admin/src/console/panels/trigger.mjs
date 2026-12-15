@@ -570,10 +570,10 @@ function skewText(d) {
 }
 /**
  * What a change does to the questions a trigger that asks in fresh mode asked (issue #1140): the question check holds each
- * to the trigger's event type, forge, flow and ask mode (`entryQuestionDigest`), at its next check for an open one and at
+ * to the trigger's event type, forge, flow and ask mode, and to what started the run that asked (`askerEntryOf`), at its next check for an open one and at
  * the pickup of the run an answer queued.
  */
-export const QUESTION_RECHECK_TEXT = "A question this trigger asked is withdrawn at its next check, and the run its answer queued is refused, once this trigger's event, forge, flow or ask mode changes.";
+export const QUESTION_RECHECK_TEXT = "A question this trigger asked is withdrawn at its next check, and the run its answer queued is refused, once this trigger's event, forge, flow or ask mode changes, or the label or phrase that started the run is taken off it.";
 /**
  * What a change does to a gated trigger's approvals (issue #1141): the approval check holds a queued job and a parked
  * request to the trigger's gates, their deadline and raise, and its job cap (`approvalConfigDigest`).

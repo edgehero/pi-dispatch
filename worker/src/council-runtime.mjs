@@ -121,7 +121,7 @@ export function makeCouncilRuntime({ store, projects, approvals, questions, appr
 		// grants, or still ask questions the way it did: an answer to one it no longer asks would be refused, whoever gave it.
 		if (race === null) {
 			// A roadmap that still asks is its project's own to ask, and its trigger says only whether the council looks.
-			const checked = kind === "roadmap" ? { ok: true } : await (kind === "approval" ? approvalPolicy(raw.resumeJob, raw) : questionPolicy({ triggerIndex: raw.triggerIndex, configDigest: raw.configDigest }));
+			const checked = kind === "roadmap" ? { ok: true } : await (kind === "approval" ? approvalPolicy(raw.resumeJob, raw) : questionPolicy(raw));
 			if (checked?.newer === true) return { newer: "the triggers file" };
 			if (checked?.refused === `${kind}-policy-changed`) [race, why] = ["request-changed", "council-trigger-changed"];
 			else if (checked?.ok !== true) throw new Error("council request policy could not be read");

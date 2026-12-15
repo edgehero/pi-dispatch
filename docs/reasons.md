@@ -218,24 +218,28 @@ What to do: raise the project's job memory size, or make the job use less memory
 
 The run asked a question and stopped to wait for the answer. This is a completed run: its work so far is saved, and
 the next run continues from there. If a reply arrived while it was stopping, that reply was taken as the answer and the
-run continues on its own.
+run continues on its own. A run that asked for a [To do](questions.md#a-to-do) ends this way too: a person does it and
+reports it, and no reply on the issue is taken for that.
 
-What to do: if no reply was taken yet, answer the question. Reply on the issue or pull request (on a pull request, start the reply with the comment
-phrase), or answer from the console. See [sessions.md](sessions.md).
+What to do: if no reply was taken yet, answer the question. Reply on the issue or pull request (on a pull request, start the
+reply with the comment phrase), or answer from the console. Report a To do with `pi-dispatch chat` and the address of its
+issue. See [sessions.md](sessions.md).
 
 ### not-parked
 
 A reply reached the worker as the answer to a waiting run, but no run on that issue was waiting. The worker checks the
 saved session, not the label, so a label set by hand starts nothing. Nothing was spent, and the stale label was
-removed.
+removed. A run that waits on a [To do](questions.md#a-to-do) waits for a person's report and for no reply, so an answer an
+older console sends it ends here too, and the To do stays open.
 
-What to do: nothing to fix. See [sessions.md](sessions.md).
+What to do: nothing to fix. Report a To do with `pi-dispatch chat`. See [sessions.md](sessions.md).
 
 ### question-answered
 
 A reply answered a question a skill asked in fresh mode (a trigger with `run.awaitInput` and no `run.resume`). The
 answer was saved, and a new run of the flow that asked was queued with the question and the answer. This run started no
-container and spent nothing.
+container and spent nothing. The job that carries a person's report of a [To do](questions.md#a-to-do), in either mode, ends
+this way as well: nobody replied, and the comment on the issue says who reported it.
 
 What to do: nothing to fix. Open the question on the run page to follow the new run. See [questions.md](questions.md).
 

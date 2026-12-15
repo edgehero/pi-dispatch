@@ -23,6 +23,10 @@
  * WHY AN IMAGE IS A NAME (issue #1405). A detail may show images, each a file the attempt left in /artifacts, by its name
  * and never by an address: the console draws it from its own kept-file route, so nothing a model wrote is ever fetched.
  * Whether that file was kept and is an image is judged once it is, by the worker (`request-images.mjs`), never here.
+ *
+ * A TO DO (issue #1470) is a question for what only a person can do outside pi-dispatch. What it adds is one object, `todo`,
+ * judged here like every field and sent only under PI_REQUEST_TODO. Its cost is two strings, an amount and a currency, and
+ * the word that it is an estimate: never a number anything adds up.
  */
 
 /** The fields this contract adds, in the order a refusal names them. */
@@ -81,6 +85,30 @@ export const REQUEST_LINK_URL_MAX = 2048;
  */
 export const REQUEST_SUMMARY_MAX = 16384;
 
+/**
+ * A To do (issue #1470): its steps in order, the day it is needed by and why, what it costs outside pi-dispatch, what pi needs
+ * back once it is done, and the one person it is for (anyone on the project when left out). Every part is optional: a To do
+ * without one is its question's text. A cost is the agent's estimate in its own currency, and `basis` says so wherever it is
+ * kept, so no reader can take it for a spend pi-dispatch measured; its `note` is one short line, such as a month, or the shop
+ * the amount is from. `report` says which of three things pi needs back: each `true`, or for the reference and the date what
+ * it is called ("the order number", "the day they went in"), which a person reads on its field. `effects` says, as a choice's
+ * effect does, what pi does once it is reported done and once it cannot be done.
+ */
+export const REQUEST_TODO_KEYS = Object.freeze(["steps", "neededBy", "outsideCost", "report", "for", "effects"]);
+export const REQUEST_TODO_STEPS_MAX = 8;
+export const REQUEST_TODO_STEP_MAX = 200;
+export const REQUEST_TODO_AMOUNT_RE = /^(?:0|[1-9][0-9]{0,8})(?:\.[0-9]{1,2})?$/;
+export const REQUEST_TODO_CURRENCY_RE = /^[A-Z]{3}$/;
+export const REQUEST_TODO_BASIS = "estimate";
+export const REQUEST_TODO_COST_NOTE_MAX = 60;
+export const REQUEST_TODO_REPORT = Object.freeze(["reference", "date", "note"]);
+/** The parts of a report the agent may name, and the longest name. A note is a note. */
+export const REQUEST_TODO_REPORT_NAMED = Object.freeze(["reference", "date"]);
+export const REQUEST_TODO_REPORT_NAME_MAX = 40;
+/** What a To do's `effects` may say something of: the two things a person can report. */
+export const REQUEST_TODO_EFFECTS = Object.freeze(["done", "cannot"]);
+export const REQUEST_TODO_FOR_MAX = 60;
+
 /** The forges a ref is judged for: the worker's `FORGE_KINDS`, restated for the leaf's reason. */
 export const REQUEST_FORGE_KINDS = Object.freeze(["github", "gitlab", "forgejo", "azure"]);
 
@@ -113,6 +141,78 @@ function textProblem(path, value, { max, required = true, body = false, trim = f
 
 const unknownKeys = (value, keys) => Object.keys(value).some((key) => !keys.includes(key));
 const shape = (keys) => `{ ${keys.join(", ")} }`;
+
+/** Whether `text` is a calendar day, `YYYY-MM-DD`, that exists. A day has no zone here: every reader takes it as that day's 00:00 UTC. */
+export function requestDayValid(text) {
+	if (typeof text !== "string" || !/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(text)) return false;
+	const at = Date.parse(`${text}T00:00:00Z`);
+	return Number.isFinite(at) && new Date(at).toISOString().slice(0, 10) === text;
+}
+
+/** The problems with a To do's own object (issue #1470), as sentences, in field order. `wire` is the form a runner hands over. */
+function todoProblems(todo, { wire = false } = {}) {
+	if (!isObject(todo) || unknownKeys(todo, REQUEST_TODO_KEYS)) return [`todo is ${shape(REQUEST_TODO_KEYS)}.`];
+	const out = [];
+	if (todo.steps !== undefined) {
+		if (!Array.isArray(todo.steps)) out.push("todo.steps is a list.");
+		else {
+			if (todo.steps.length > REQUEST_TODO_STEPS_MAX) out.push(`todo.steps holds at most ${REQUEST_TODO_STEPS_MAX}.`);
+			todo.steps.slice(0, REQUEST_TODO_STEPS_MAX).forEach((step, i) => {
+				const problem = textProblem(`todo.steps[${i}]`, step, { max: REQUEST_TODO_STEP_MAX });
+				if (problem) out.push(problem);
+			});
+		}
+	}
+	if (todo.neededBy !== undefined) {
+		const by = todo.neededBy;
+		if (!isObject(by) || unknownKeys(by, ["date", "why"])) out.push(`todo.neededBy is ${shape(["date", "why"])}.`);
+		else {
+			if (!requestDayValid(by.date)) out.push("todo.neededBy.date is a day, written YYYY-MM-DD.");
+			const why = textProblem("todo.neededBy.why", by.why, { max: REQUEST_WHY_MAX });
+			if (why) out.push(why);
+		}
+	}
+	if (todo.outsideCost !== undefined) {
+		const cost = todo.outsideCost;
+		if (!isObject(cost) || unknownKeys(cost, ["amount", "currency", "note", "basis"])) out.push(`todo.outsideCost is ${shape(["amount", "currency", "note"])}.`);
+		else {
+			if (typeof cost.amount !== "string" || !REQUEST_TODO_AMOUNT_RE.test(cost.amount)) out.push("todo.outsideCost.amount is digits with at most two decimals after a dot, such as 38 or 12.50.");
+			if (typeof cost.currency !== "string" || !REQUEST_TODO_CURRENCY_RE.test(cost.currency)) out.push("todo.outsideCost.currency is a currency's three letter code, such as EUR.");
+			const note = textProblem("todo.outsideCost.note", cost.note, { max: REQUEST_TODO_COST_NOTE_MAX, required: false });
+			if (note) out.push(note);
+			if (cost.basis !== REQUEST_TODO_BASIS && (wire || cost.basis !== undefined)) out.push(`todo.outsideCost.basis is ${REQUEST_TODO_BASIS}.`);
+		}
+	}
+	if (todo.report !== undefined) {
+		if (!isObject(todo.report) || unknownKeys(todo.report, REQUEST_TODO_REPORT)) out.push(`todo.report is ${shape(REQUEST_TODO_REPORT)}.`);
+		else {
+			for (const part of REQUEST_TODO_REPORT) {
+				const wants = todo.report[part];
+				if (wants === undefined || wants === true || (wants === false && !wire)) continue;
+				if (!REQUEST_TODO_REPORT_NAMED.includes(part)) out.push(`todo.report.${part} is true.`);
+				else if (typeof wants !== "string") out.push(`todo.report.${part} is true, or what it is called.`);
+				else {
+					const name = textProblem(`todo.report.${part}`, wants, { max: REQUEST_TODO_REPORT_NAME_MAX });
+					if (name) out.push(name);
+				}
+			}
+		}
+	}
+	if (todo.for !== undefined) {
+		const who = textProblem("todo.for", todo.for, { max: REQUEST_TODO_FOR_MAX });
+		if (who) out.push(who);
+	}
+	if (todo.effects !== undefined) {
+		if (!isObject(todo.effects) || unknownKeys(todo.effects, REQUEST_TODO_EFFECTS)) out.push(`todo.effects is ${shape(REQUEST_TODO_EFFECTS)}.`);
+		else {
+			for (const outcome of REQUEST_TODO_EFFECTS) {
+				const problem = textProblem(`todo.effects.${outcome}`, todo.effects[outcome], { max: REQUEST_EFFECT_MAX, required: false });
+				if (problem) out.push(problem);
+			}
+		}
+	}
+	return out;
+}
 
 /** The forge context, normalized: `{ kind, base, repo }` with `base` an http(s) address and no trailing slash, or null. */
 export function requestForge(forge) {
@@ -219,7 +319,8 @@ function imageProblems(path, images) {
  * none is broken. `ctx` is `{ kind: "question" | "approval", options, forge }`: a question's `options` decide whether it
  * may name choices, and `forge` is the worker's `{ kind, base, repo }`. Fields this contract does not add are not judged
  * here (the tool's schema and the question contract judge those). `images` false (issue #1405) is a runner whose worker did
- * not say it reads a detail's images: a detail that has any is then refused as one with any unknown key is.
+ * not say it reads a detail's images: a detail that has any is then refused as one with any unknown key is. A To do's object
+ * (issue #1470) comes with `options: "todo"` and only with it; `wire` true judges the form a runner handed over.
  */
 export function requestFieldProblems(args, ctx = {}) {
 	const out = [];
@@ -234,6 +335,12 @@ export function requestFieldProblems(args, ctx = {}) {
 	if (!approval && args.summary !== undefined) {
 		const summary = textProblem("summary", args.summary, { max: REQUEST_SUMMARY_MAX, body: true });
 		if (summary) out.push(summary);
+	}
+
+	// Issue #1470: whether the runner offers a To do at all is its tool's to say (PI_REQUEST_TODO); here it is judged.
+	if (args.todo !== undefined) {
+		if (approval || options !== "todo") out.push("todo comes with options todo, and only with it.");
+		else out.push(...todoProblems(args.todo, { wire: ctx.wire === true }));
 	}
 
 	if (args.priority !== undefined && !REQUEST_PRIORITIES.includes(args.priority)) out.push(`priority is one of ${REQUEST_PRIORITIES.join(", ")}.`);
@@ -281,6 +388,7 @@ export function requestFieldProblems(args, ctx = {}) {
 		else {
 			const named = approval ? [...REQUEST_APPROVAL_OWN, ...keys] : options === "choice" ? keys : options === "approve-decline" ? [...REQUEST_APPROVAL_OWN] : [];
 			if (!approval && options === "free-text") out.push("recommendation.choice names no choice: a free-text question has none.");
+			else if (!approval && options === "todo") out.push("recommendation.choice names no choice: a To do has none.");
 			else if (typeof r.choice !== "string" || !named.includes(r.choice)) out.push("recommendation.choice names no choice.");
 			if (!REQUEST_SURE.includes(r.sure)) out.push(`recommendation.sure is one of ${REQUEST_SURE.join(", ")}.`);
 			const why = textProblem("recommendation.why", r.why, { max: REQUEST_RECOMMENDATION_WHY_MAX });
@@ -324,6 +432,25 @@ export function requestFieldProblems(args, ctx = {}) {
 }
 
 /**
+ * A To do's object as the runner hands it over (issue #1470), or null when the call sent nothing in it: the parts sent alone,
+ * an empty list as none, and its cost marked as the estimate it is.
+ */
+function pickTodo(todo) {
+	if (!isObject(todo)) return null;
+	const out = {};
+	if (Array.isArray(todo.steps) && todo.steps.length > 0) out.steps = [...todo.steps];
+	if (todo.neededBy !== undefined) out.neededBy = { date: todo.neededBy.date, why: todo.neededBy.why };
+	if (todo.outsideCost !== undefined) out.outsideCost = { amount: todo.outsideCost.amount, currency: todo.outsideCost.currency, ...(todo.outsideCost.note !== undefined ? { note: todo.outsideCost.note } : {}), basis: REQUEST_TODO_BASIS };
+	const sent = (value, keys) => Object.fromEntries(keys.filter((key) => value?.[key] !== undefined && value[key] !== false).map((key) => [key, value[key]]));
+	const report = sent(todo.report, REQUEST_TODO_REPORT);
+	if (Object.keys(report).length > 0) out.report = report;
+	if (todo.for !== undefined) out.for = todo.for;
+	const effects = sent(todo.effects, REQUEST_TODO_EFFECTS);
+	if (Object.keys(effects).length > 0) out.effects = effects;
+	return Object.keys(out).length > 0 ? out : null;
+}
+
+/**
  * The request fields of a call, as the runner hands them over (the "wire form"), or null when the call sent none. Only
  * the fields sent appear, and an empty list counts as not sent. An approval keeps its `choices` (`{ key, label, effect? }`);
  * a question's choices already travel in its ask as `{ key, label }`, the rule every older reader holds, so its wire form
@@ -335,6 +462,8 @@ export function pickRequestFields(args, { kind } = {}) {
 	const out = {};
 	// Issue #1356: a question's summary rides its wire form; an approval's stays its tool's own argument.
 	if (kind !== "approval" && args.summary !== undefined) out.summary = args.summary;
+	const todo = kind === "approval" ? null : pickTodo(args.todo);
+	if (todo !== null) out.todo = todo;
 	if (args.priority !== undefined) out.priority = args.priority;
 	if (Array.isArray(args.blocks) && args.blocks.length > 0) out.blocks = args.blocks.map((b) => ({ ref: b.ref, why: b.why }));
 	if (Array.isArray(args.choices) && args.choices.length > 0) {
@@ -351,8 +480,9 @@ export function pickRequestFields(args, { kind } = {}) {
 }
 
 // Issue #1356: a question's wire form also carries `summary`, sent only by a runner whose worker wrote PI_REQUEST_SUMMARY,
-// since a worker of an earlier release refuses a wire form with a key it does not know.
-const WIRE_KEYS = Object.freeze({ question: ["summary", "priority", "blocks", "effects", "recommendation", "details", "links"], approval: ["priority", "blocks", "choices", "recommendation", "details", "links"] });
+// since a worker of an earlier release refuses a wire form with a key it does not know. Issue #1470: and `todo`, on the same
+// terms, only under PI_REQUEST_TODO.
+const WIRE_KEYS = Object.freeze({ question: ["summary", "todo", "priority", "blocks", "effects", "recommendation", "details", "links"], approval: ["priority", "blocks", "choices", "recommendation", "details", "links"] });
 
 /**
  * Every bound a wire form read back from a file breaks (the worker's check of what a runner handed over), as
@@ -368,13 +498,18 @@ export function requestWireProblems(request, ctx = {}) {
 	// wrote; the stores' scripts would re-encode it as an object, too.
 	const empty = ["blocks", "choices", "details", "links"].filter((field) => Array.isArray(request[field]) && request[field].length === 0);
 	if (Array.isArray(request.details)) request.details.forEach((detail, i) => { if (Array.isArray(detail?.images) && detail.images.length === 0) empty.push(`details[${i}].images`); });
+	if (isObject(request.todo)) {
+		if (Object.keys(request.todo).length === 0) empty.push("todo");
+		if (Array.isArray(request.todo.steps) && request.todo.steps.length === 0) empty.push("todo.steps");
+		for (const part of ["report", "effects"]) if (isObject(request.todo[part]) && Object.keys(request.todo[part]).length === 0) empty.push(`todo.${part}`);
+	}
 	if (empty.length > 0) return empty.map((field) => `request.${field} is empty.`);
 	if (kind === "approval") return requestFieldProblems(request, { ...ctx, kind });
 	const choices = Array.isArray(ctx.choices) ? ctx.choices : [];
 	const { effects, ...rest } = request;
 	if (effects !== undefined && (!isObject(effects) || Object.keys(effects).length === 0 || Object.keys(effects).some((key) => !choices.some((c) => c.key === key)))) return ["request.effects names a choice the question does not offer."];
 	const merged = { ...rest, ...(choices.length > 0 ? { choices: choices.map((c) => ({ key: c.key, label: c.label, ...(effects && Object.hasOwn(effects, c.key) ? { effect: effects[c.key] } : {}) })) } : {}) };
-	return requestFieldProblems(merged, { ...ctx, kind });
+	return requestFieldProblems(merged, { ...ctx, kind, wire: true });
 }
 
 /**

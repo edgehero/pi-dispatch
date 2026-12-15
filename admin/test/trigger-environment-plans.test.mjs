@@ -2512,7 +2512,7 @@ test("a flow edit on a trigger that asks names its continuation in line by the q
 });
 
 test("an answer the question check binds is no row, where the skew check alone would have named it for a field the edit adds", async () => {
-  const open = [{ id: QID, state: "open", mode: "fresh", options: "approve-decline", generation: 1, askedAt: NOW - 60_000, openedAt: NOW - 60_000 }];
+  const open = [{ id: QID, state: "open", mode: "fresh", options: "approve-decline", generation: 1, askedAt: NOW - 60_000, openedAt: NOW - 60_000, kind: "github", repo: "acme/web", target: { type: "pull_request", number: 7 }, triggerIndex: 2, configDigest: entryQuestionDigest(asker()) }];
   const answer = { id: "gh-c-1", timestamp: NOW, data: { kind: "github", repo: "acme/web", target: { type: "pull_request", number: 7 }, flow: "fix", trigger: { event: "issue_comment", deliveryId: "c-1", sender: { id: 42 }, matched: { index: 1, type: "comment", phrase: "@pi" }, comment: { body: "@pi /approve" } } } };
   const { f } = questionFixture([answer], { store: questionStore({ open }) });
   const out = await f.service.preview(ask(f, { maxCostUsd: "2" }), operator);

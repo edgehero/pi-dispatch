@@ -34,9 +34,9 @@ import { dirname, join } from "node:path";
 import { unlinkSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { registerExact } from "./exact-arguments.mjs";
-import { askDigestOf, normalizeAsk, QUESTION_CHOICE_KEY_RE, QUESTION_CHOICE_LABEL_MAX, QUESTION_CHOICES_MAX, QUESTION_CHOICES_MIN, QUESTION_CUES, QUESTION_FILE, QUESTION_KEY_RE, QUESTION_OPTIONS, QUESTION_TEXT_MAX, QUESTION_WITHDRAW_MAX, questionFileText } from "./question-contract.mjs";
+import { askDigestOf, normalizeAsk, QUESTION_CHOICE_KEY_RE, QUESTION_CHOICE_LABEL_MAX, QUESTION_CHOICES_MAX, QUESTION_CHOICES_MIN, QUESTION_CUES, QUESTION_FILE, QUESTION_KEY_RE, QUESTION_OPTIONS, QUESTION_TEXT_MAX, QUESTION_TODO_CUE, QUESTION_TODO_OPTIONS, QUESTION_WITHDRAW_MAX, questionFileText } from "./question-contract.mjs";
 import { pickRequestFields, REQUEST_FIELDS, requestFieldProblems } from "./request-contract.mjs";
-import { REQUEST_FIELD_WORDS, REQUEST_IMAGE_WORDS, REQUEST_SUMMARY_WORDS, requestProperties, requestRefusalText } from "./request-fields.mjs";
+import { REQUEST_FIELD_WORDS, REQUEST_IMAGE_WORDS, REQUEST_SUMMARY_WORDS, REQUEST_TODO_WORDS, requestProperties, requestRefusalText } from "./request-fields.mjs";
 
 export const AWAIT_INPUT_TOOL = "await_human_input";
 export const WITHDRAW_QUESTION_TOOL = "withdraw_question";
@@ -122,28 +122,33 @@ export const WITHDRAW_QUESTION_DESCRIPTION = [
 	"withdrawal.",
 ].join(" ");
 
-/** The options the tool offers: every one, or every one but `choice` when the worker does not read it (issue #1165). */
-const offeredOptions = (choice) => QUESTION_OPTIONS.filter((option) => choice || option !== "choice");
+/**
+ * The options the tool offers: every one, but `choice` when the worker does not read it (issue #1165) and `todo` when it does
+ * not read a To do (issue #1470), whose cue goes with it.
+ */
+const offeredOptions = (choice, todo) => QUESTION_OPTIONS.filter((option) => (choice || option !== "choice") && (todo || option !== QUESTION_TODO_OPTIONS));
+const offeredCues = (todo) => QUESTION_CUES.filter((cue) => todo || cue !== QUESTION_TODO_CUE);
 
 /**
  * The tool's parameters. Exported so a test compares them, byte for byte, with and without the `choice` option. With the
  * request fields (issue #1238, which come only with `choice`) the six fields join, and `choices` takes their form: types
  * only, an effect beside each label, every bound judged in `execute` so a refusal names them all. `images` (issue #1405)
- * joins a detail's images to them.
+ * joins a detail's images to them. `todo` (issue #1470) joins a To do: its cue, its options and its object.
  */
-export function parametersFor(mode, { choice = false, request = false, summary = false, images = false } = {}) {
+export function parametersFor(mode, { choice = false, request = false, summary = false, images = false, todo = false } = {}) {
 	if (request === true) {
 		const base = parametersFor(mode, { choice: true });
 		const { question, ...rest } = base.properties;
-		return { ...base, properties: { ...rest, ...requestProperties({ kind: "question", summary: summary === true, images: images === true }), question } };
+		const asks = todo === true ? { cue: { type: "string", enum: offeredCues(true) }, options: { type: "string", enum: offeredOptions(true, true) } } : {};
+		return { ...base, properties: { ...rest, ...asks, ...requestProperties({ kind: "question", summary: summary === true, images: images === true, todo: todo === true }), question } };
 	}
 	return {
 		type: "object",
 		properties: {
 			questionCommentId: { type: "string", pattern: COMMENT_ID },
 			key: { type: "string", pattern: QUESTION_KEY_RE.source },
-			cue: { type: "string", enum: [...QUESTION_CUES] },
-			options: { type: "string", enum: offeredOptions(choice) },
+			cue: { type: "string", enum: offeredCues(false) },
+			options: { type: "string", enum: offeredOptions(choice, false) },
 			...(choice
 				? {
 						choices: {
@@ -174,14 +179,17 @@ const refusal = (text) => ({ content: [{ type: "text", text }], details: {}, isE
  * that does not terminate leaves pi's loop running. `state.ask` is the last call's normalized arguments and
  * `state.withdraw` the keys withdrawn, both read only by `writeQuestionFile` at a completed exit.
  */
-export function createAwaitInput({ sessionFile = null, mode = "resume", choice = false, request = null, summary = false, images = false, writeFile = writeFileSync } = {}) {
+export function createAwaitInput({ sessionFile = null, mode = "resume", choice = false, request = null, summary = false, images = false, todo = false, writeFile = writeFileSync } = {}) {
 	// Issue #1238: `request` is the forge the request fields are judged against, offered only beside `choice`.
 	const forge = request !== null && choice === true ? request : null;
 	// Issue #1356: a question's summary, offered only beside the request fields.
 	const summaryOffered = forge !== null && summary === true;
 	// Issue #1405: a detail's images, offered only beside the request fields.
 	const imagesOffered = forge !== null && images === true;
-	const offered = offeredOptions(choice === true);
+	// Issue #1470: a To do, offered only beside the request fields.
+	const todoOffered = forge !== null && todo === true;
+	const offered = offeredOptions(choice === true, todoOffered);
+	const cues = offeredCues(todoOffered);
 	const state = { called: false, questionRefDigest: null, ask: null, withdraw: [] };
 	const factories = [
 		{
@@ -190,9 +198,9 @@ export function createAwaitInput({ sessionFile = null, mode = "resume", choice =
 				registerExact(api, {
 					name: AWAIT_INPUT_TOOL,
 					label: "await human input",
-					description: `${(summaryOffered ? AWAIT_INPUT_SUMMARY_DESCRIPTIONS : forge !== null ? AWAIT_INPUT_REQUEST_DESCRIPTIONS : choice === true ? AWAIT_INPUT_CHOICE_DESCRIPTIONS : AWAIT_INPUT_DESCRIPTIONS)[mode] ?? AWAIT_INPUT_DESCRIPTIONS.resume}${imagesOffered ? ` ${REQUEST_IMAGE_WORDS}` : ""}`,
+					description: `${(summaryOffered ? AWAIT_INPUT_SUMMARY_DESCRIPTIONS : forge !== null ? AWAIT_INPUT_REQUEST_DESCRIPTIONS : choice === true ? AWAIT_INPUT_CHOICE_DESCRIPTIONS : AWAIT_INPUT_DESCRIPTIONS)[mode] ?? AWAIT_INPUT_DESCRIPTIONS.resume}${imagesOffered ? ` ${REQUEST_IMAGE_WORDS}` : ""}${todoOffered ? ` ${REQUEST_TODO_WORDS}` : ""}`,
 					promptSnippet: "end the run and wait for a person's answer to a question you posted",
-					parameters: parametersFor(mode, { choice: choice === true, request: forge !== null, summary: summaryOffered, images: imagesOffered }),
+					parameters: parametersFor(mode, { choice: choice === true, request: forge !== null, summary: summaryOffered, images: imagesOffered, todo: todoOffered }),
 					async execute(_id, args = {}) {
 						// Issue #1238: every bound of the request fields at once, a choice's own bounds among them, before anything
 						// else is judged; then the ask without them (its choices as `{ key, label }`, the rule older readers hold).
@@ -201,22 +209,27 @@ export function createAwaitInput({ sessionFile = null, mode = "resume", choice =
 						// judges first: sent to a worker of an earlier release it would park a question nobody sees.
 						if (forge !== null && !summaryOffered && args !== null && typeof args === "object" && Object.hasOwn(args, "summary")) return refusal(requestRefusalText(["summary is not offered here: leave it out."]));
 						if (forge !== null && args !== null && typeof args === "object" && !Array.isArray(args)) {
-							const problems = requestFieldProblems(args, { kind: "question", options: args.options ?? "free-text", forge, images: imagesOffered });
+							// Issue #1470: a To do this worker does not read is refused here too, for the summary's reason; and its cue and
+							// options one without the other, beside every other broken bound.
+							if (!todoOffered && (args.todo !== undefined || args.cue === QUESTION_TODO_CUE || args.options === QUESTION_TODO_OPTIONS)) return refusal(requestRefusalText(["a To do is not offered here: ask a question."]));
+							const paired = (args.cue === QUESTION_TODO_CUE) === (args.options === QUESTION_TODO_OPTIONS);
+							const worded = args.options !== QUESTION_TODO_OPTIONS || (args.question !== undefined && args.question !== null);
+							const problems = [...(paired ? [] : [`cue ${QUESTION_TODO_CUE} comes with options ${QUESTION_TODO_OPTIONS}, and only with it.`]), ...(worded ? [] : ["question is missing: say what a person needs to do."]), ...requestFieldProblems(args, { kind: "question", options: args.options ?? "free-text", forge, images: imagesOffered })];
 							if (problems.length > 0) return refusal(requestRefusalText(problems));
 							fields = pickRequestFields(args, { kind: "question" });
 							// The summary rides the request fields, never the ask (issue #1356); the schema refuses it where it is not offered.
-							const plain = Object.fromEntries(Object.entries(args).filter(([key]) => (!REQUEST_FIELDS.includes(key) && key !== "summary") || key === "choices"));
+							const plain = Object.fromEntries(Object.entries(args).filter(([key]) => (!REQUEST_FIELDS.includes(key) && key !== "summary" && key !== "todo") || key === "choices"));
 							if (Array.isArray(plain.choices)) plain.choices = plain.choices.map(({ key, label }) => ({ key, label }));
 							args = plain;
 						}
 						const normalized = normalizeAsk(args ?? {}, { requireQuestion: mode === "fresh" });
 						// An option the worker does not read is refused as any option outside the list is (issue #1165).
-						const ask = normalized !== null && offered.includes(normalized.options) ? normalized : null;
+						const ask = normalized !== null && offered.includes(normalized.options) && cues.includes(normalized.cue) ? normalized : null;
 						if (ask === null) {
 							if (args?.questionCommentId !== undefined && !new RegExp(COMMENT_ID).test(String(args.questionCommentId))) return refusal("The question comment id is invalid; post the question first and supply its actual forge id.");
 							if (mode === "fresh" && (args?.question === undefined || args.question === null)) return refusal("This run keeps no conversation, so pass the question in question: the next run knows only what it says.");
 							const choiceWords = choice === true ? `, choices comes with options choice and only with it (${QUESTION_CHOICES_MIN} to ${QUESTION_CHOICES_MAX}, each a distinct key and a label of one line, ${QUESTION_CHOICE_LABEL_MAX} characters at most)` : "";
-							return refusal(`The arguments are invalid: key is lower case letters, digits and dashes (48 at most), cue is one of ${QUESTION_CUES.join(", ")}, options is one of ${offered.join(", ")}${choiceWords}, and question is 1 to ${QUESTION_TEXT_MAX} characters.`);
+							return refusal(`The arguments are invalid: key is lower case letters, digits and dashes (48 at most), cue is one of ${cues.join(", ")}, options is one of ${offered.join(", ")}${choiceWords}, and question is 1 to ${QUESTION_TEXT_MAX} characters.`);
 						}
 						state.questionRefDigest = null;
 						// The answer rule's receipt (issue #625) belongs to a saved conversation, so only resume mode writes it.

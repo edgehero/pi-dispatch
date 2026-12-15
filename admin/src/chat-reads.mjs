@@ -25,11 +25,12 @@
  * text, and the answer says it was cut and how to narrow it. The page text is cut at `CHAT_PAGE_TEXT_MAX` characters.
  */
 import { parkedVerdictOf } from "@edgehero/pi-dispatch/chat-mode";
+import { isTodo } from "@edgehero/pi-dispatch/question-todo";
 import { makeRedactor } from "@edgehero/pi-dispatch/redact-secrets";
 import { REQUEST_DEFAULT_PRIORITY, REQUEST_PRIORITIES } from "@edgehero/pi-dispatch/request-contract";
 import { agentCouncilSettings, agentListBoard, agentLists, agentReadProjection, agentRoadmap, agentRoadmapSettings } from "./agent-read.mjs";
 import { scrubDeep } from "./chat-scrub.mjs";
-import { needsYouOrder } from "./console/needs-you.mjs";
+import { needsYouOrder, requestPriority } from "./console/needs-you.mjs";
 import { councilHas, councilStateOf } from "./council-view.mjs";
 import { PAGE_DEADLINE_MS, PAGE_VIEW_GRACE_MS, pageDeadline } from "./console/page-deadline.mjs";
 import { refOfTarget } from "./console/roadmap-status.mjs";
@@ -281,7 +282,7 @@ export async function parkedForChat(_input, d, who) {
   const open = list(s.parked).filter((p) => p && p.answered !== true);
   // Issue #1461: the longest waiting by when a question opened (`waitingSinceOf`), as Needs you orders it; `parkedAt` below stays
   // when its run parked or last asked it, and `waitedMs` runs from when it opened.
-  const inOrder = (answering) => needsYouOrder(open.filter((p) => (typeof p.answering === "string") === answering).map((p) => ({ p, prio: p.request?.priority ?? null, at: waitingSinceOf(p) }))).map(({ p }) => p);
+  const inOrder = (answering) => needsYouOrder(open.filter((p) => (typeof p.answering === "string") === answering).map((p) => ({ p, prio: requestPriority(p, data.now ?? null), at: waitingSinceOf(p) }))).map(({ p }) => p);
   const rows = [...inOrder(false), ...inOrder(true)];
   // The roadmaps, and an operator's own reads (what each request says it blocks, the item a resident's question names),
   // made together under the call's deadline: none needs another's answer.
@@ -325,10 +326,12 @@ export async function parkedForChat(_input, d, who) {
       ref,
       parkedAt: ms(p.parkedAt),
       waitedMs: ms(p.ageMs),
-      priority: word(REQUEST_PRIORITIES, p.request?.priority) ?? REQUEST_DEFAULT_PRIORITY,
+      priority: word(REQUEST_PRIORITIES, requestPriority(p, data.now ?? null)) ?? REQUEST_DEFAULT_PRIORITY,
       blocks: count(p.request?.blocks) ?? 0,
       // `ask`, never `question`: a field of that name is text from outside to the chat's marks (`holdsOutsideText`).
       ...(q ? { ask: { state: id(q.state), mode: id(q.mode), options: id(q.options), cue: id(q.cue), times: count(q.askCount), expiresAt: ms(q.expiresAt) } } : {}),
+      // Issue #1470: where a To do stands, counts, days and one closed word. While it is held it asks nobody.
+      ...(q?.todo ? { todo: { steps: count(q.todo.steps) ?? 0, ticked: count(q.todo.ticked) ?? 0, neededBy: id(q.todo.neededBy ?? null), hold: q.todo.hold ? { kind: id(q.todo.hold.kind), until: ms(q.todo.hold.until) } : null } } : {}),
       ...(kind === "approval" ? { approval: { action: id(p.approval?.action) } } : {}),
       // Issue #1240: its project's council: where it stands, what it came to, and whether it has the request now, so that it is
       // not a person's yet. Closed words alone: no vote, no choice and no reason.
@@ -388,6 +391,8 @@ export async function answerTargetForChat(input, d, who) {
     const got = read !== null && typeof read === "object" && Object.hasOwn(read, q.id) ? labelled(read[q.id]) : [];
     return got.length > 0 ? got : Array.isArray(q.choiceKeys) ? labelled(q.choiceKeys.map((key) => ({ key }))) : [];
   };
+  // Issue #1470: a To do takes no answer, of any kind: only the person who did it can say so, and no card says it for them.
+  if (isTodo(q)) return { refusal: `this is a To do, which is reported and not answered, and only by the person themselves: in the console, or with pi-dispatch chat ${row.jobId}` };
   // A record answered on itself: a resident's question, or a fresh-mode one (issue #917), of the generation read now.
   if (resident !== null || q?.mode === "fresh") {
     if (q?.state !== "open" || !/^[a-f0-9]{64}$/.test(q.id ?? "") || !Number.isSafeInteger(q.generation)) return { refusal: "this question is not open, or its record could not be read, so no answer was drafted" };

@@ -18,15 +18,18 @@ export const WORK_DONE_MS = 24 * 3_600_000;
 const GATE_READY = new Set(["would-merge", "waiting"]);
 
 /**
- * The lane of one item, `{ lane, since }`, or null for an item in none (no pull request, nothing running or waiting,
+ * The lane of one item, `{ lane, since }` (and `until` for a held To do's), or null for an item in none (no pull request, nothing running or waiting,
  * nothing asked: its record still shows on its run's page).
  *
  * `facts` the item's lane facts, or null for an item with no record yet (a first run under way); `live` what the
- * fleet says of it now: `{ running, runningSince, queued, queuedSince, asks, askedSince }`. In order:
+ * fleet says of it now: `{ running, runningSince, queued, queuedSince, asks, askedSince, held, heldSince, heldUntil }`. In order:
  *
  *   you     a question or approval waits on it, and nobody's answer is being worked
  *   work    a job of it runs
  *   line    a job of it is queued, delayed, dated or held, and none runs
+ *   line    a person holds its To do until a day (`held`, issue #1470): they ordered it or asked to be reminded, so the task
+ *           asks nobody until then. Before everything its pull request or its last run may need, since what it waits for is
+ *           that day: its answer carries it, `until`. On that day the To do asks again (`asks`), with nothing written for it
  *   you     its last run could not start for the setup (`SETUP_REASONS`): no pull request is open that says more, or the one
  *           that is open is red, whose job, sent back or asked for, is the run that was refused; and neither the item nor its
  *           pull request closed since (issue #1357)
@@ -59,6 +62,7 @@ export function laneOf(facts, live = {}, now = Date.now()) {
 	if (live.asks === true) return { lane: "you", since: at(live.askedSince) ?? pushed };
 	if (live.running === true) return { lane: "work", since: at(live.runningSince) };
 	if (live.queued === true) return { lane: "line", since: at(live.queuedSince) };
+	if (live.held === true) return { lane: "line", since: at(live.heldSince), until: at(live.heldUntil) };
 	if (facts?.folder) return folderLane(facts.folder, now);
 	// Before the follow-ups: one the setup refused leaves its state behind until a look comes, and the next meets the same.
 	if (refusedBySetup(facts)) return { lane: "you", since: at(facts.lastRunAt) };

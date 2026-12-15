@@ -10,6 +10,7 @@
 import { folderTaskFacts } from "@edgehero/pi-dispatch/folder-tasks";
 import { LOCAL_ITEM_RE } from "@edgehero/pi-dispatch/local-item";
 import { WORK_CAUSES, WORK_FORGE_ITEM_RE, WORK_ITEM_RE, makeWorkStore, parseWorkDueMember, workAliasKey, workDueKey, workFactsKey } from "@edgehero/pi-dispatch/work-record";
+import { TODO_HOLD_KINDS, todoHeld } from "@edgehero/pi-dispatch/question-todo";
 import { WORK_LANES, laneOf } from "@edgehero/pi-dispatch/work-lanes";
 import { FOLLOW_UP_CAUSES, followUpNumbers } from "@edgehero/pi-dispatch/follow-up";
 
@@ -377,7 +378,7 @@ export async function readWorkLanes({ redis, active = [], parked = [], pending =
     const aliases = rowItems.length > 0 ? await redis.mget(...rowItems.map((item) => workAliasKey(item, ...keyOpts))) : [];
     const joined = new Map(rowItems.map((item, i) => [item, typeof aliases[i] === "string" && WORK_ITEM_RE.test(aliases[i]) ? aliases[i] : item]));
     const live = new Map();
-    const liveOf = (item) => (live.has(item) ? live.get(item) : (live.set(item, { jobs: [], waits: [], asked: [], questions: [], project: null }), live.get(item)));
+    const liveOf = (item) => (live.has(item) ? live.get(item) : (live.set(item, { jobs: [], waits: [], asked: [], holds: [], questions: [], project: null }), live.get(item)));
     for (const { row, item: own } of activeRows) {
       const item = joined.get(own);
       items.add(item);
@@ -392,6 +393,17 @@ export async function readWorkLanes({ redis, active = [], parked = [], pending =
       const item = joined.get(own);
       items.add(item);
       const l = liveOf(item);
+      // Issue #1470: a To do a person holds until a day asks nobody before it. Its task waits for that day, the first of them
+      // where it has more, judged against this read's own clock: nothing is written when the day comes.
+      const hold = todoHeld(row.question, now);
+      if (hold !== null) {
+        l.held = true;
+        l.holds.push({ jobId: row.jobId, kind: hold.kind, until: hold.until });
+        l.project ??= row.project ?? null;
+        if (l.heldUntil === undefined || hold.until < l.heldUntil) l.heldUntil = hold.until;
+        if (Number.isSafeInteger(hold.at) && (l.heldSince === undefined || hold.at < l.heldSince)) l.heldSince = hold.at;
+        continue;
+      }
       l.asks = true;
       l.asked.push(row);
       l.project ??= row.project ?? null;
@@ -504,7 +516,8 @@ const oldestFirst = (rows, at) => [...rows].sort((a, b) => (at(a) ?? Infinity) -
  * One item as a card on the board (issue #1357): its facts with the runs that hold it there, by their ids, so a page finds
  * each in the snapshot it was drawn from (a running job's progress, a waiting job's reason, a request's words) rather than
  * in this read, which is kept 15 seconds. `jobs` runs now, `waits` waits, `asks` asked a person, each the oldest first;
- * `questions` the questions of automations that are always on that ask on it (issue #1461), by their record's id.
+ * `questions` the questions of automations that are always on that ask on it (issue #1461), by their record's id; `holds` the
+ * To dos a person holds until a day (issue #1470), `{ jobId, kind, until }`, the first day first.
  */
 function workCardOf(lane, { item, since, facts: f, live }) {
   const ids = (rows, at) => oldestFirst(rows ?? [], at).map((row) => row.jobId).filter((id) => typeof id === "string" && RUN_ID_RE.test(id)).slice(0, 10);
@@ -528,6 +541,7 @@ function workCardOf(lane, { item, since, facts: f, live }) {
     jobs: ids(live?.jobs, (r) => r.startedAt),
     waits: ids(live?.waits, (r) => r.queuedAt),
     asks: ids(live?.asked, waitingSinceOf),
+    holds: oldestFirst(live?.holds ?? [], (h) => h.until).filter((h) => typeof h.jobId === "string" && RUN_ID_RE.test(h.jobId)).slice(0, 10),
     // Issue #1461: the questions of automations that are always on that ask on it, by id, the oldest first.
     questions: oldestFirst(live?.questions ?? [], (q) => q.since).map((q) => q.id).filter((id) => QUESTION_ID_RE.test(id ?? "")).slice(0, 10),
     // Issue #1358: where a task pi-dispatch keeps itself stands, in closed words, numbers and times.
@@ -546,7 +560,7 @@ function agentWorkCard(card, lane) {
   const ids = (list) => (Array.isArray(list) ? list : []).filter((id) => RUN_ID_RE.test(id ?? "")).slice(0, 10);
   // Issue #1461: the always-on automations' questions on it by id alone, as an agent reads every question.
   const questions = (Array.isArray(card.questions) ? card.questions : []).filter((id) => QUESTION_ID_RE.test(id ?? "")).slice(0, 10);
-  return { item: r.item, lane, since: int(card.since), project: r.project, type: r.type, pr: r.pr, checks: r.checks, review: r.review, mergeable: r.mergeable, measured: r.measured, gate: r.gate, followUp, itemState: r.itemState, closedAt: r.closedAt, spentMicros: r.spentMicros, runs: int(card.runs), last: r.runs[0] ?? null, jobs: ids(card.jobs), waits: ids(card.waits), asks: ids(card.asks), questions };
+  return { item: r.item, lane, since: int(card.since), project: r.project, type: r.type, pr: r.pr, checks: r.checks, review: r.review, mergeable: r.mergeable, measured: r.measured, gate: r.gate, followUp, itemState: r.itemState, closedAt: r.closedAt, spentMicros: r.spentMicros, runs: int(card.runs), last: r.runs[0] ?? null, jobs: ids(card.jobs), waits: ids(card.waits), asks: ids(card.asks), holds: (Array.isArray(card.holds) ? card.holds : []).filter((h) => RUN_ID_RE.test(h?.jobId ?? "") && TODO_HOLD_KINDS.includes(h.kind) && int(h.until) !== null).slice(0, 10).map(({ jobId, kind, until }) => ({ jobId, kind, until })), questions };
 }
 
 /** The lanes block for an agent or `/api/state`'s agent copy: references, lane words, numbers and times, rebuilt. */

@@ -715,6 +715,9 @@ export function buildContainerEnvAndSource({ mainCredential = null, secondaryCre
 		// them on both request tools. A flag of its own for PI_REQUEST_SUMMARY's reason, and it says what this WORKER reads,
 		// never that it keeps files: where it keeps none, each image a request names is held back and said so to a person.
 		PI_REQUEST_IMAGES: (awaitInput === true || awaitInput === "fresh") && requestForge ? "1" : undefined,
+		// Issue #1470: "1" beside PI_REQUEST_FIELDS says this worker reads a To do (cue `action`, options `todo` and its object),
+		// so the runner offers one on await_human_input. A flag of its own for PI_REQUEST_SUMMARY's reason.
+		PI_REQUEST_TODO: (awaitInput === true || awaitInput === "fresh") && requestForge ? "1" : undefined,
 		PI_APPROVAL_GATES: approvalGates ? JSON.stringify(approvalGates) : undefined,
 		// Human text travels in the existing read-only event file, never the gateway's logged exec argv.
 		PI_APPROVAL_DECISION: approvalDecision ? JSON.stringify({ requestId: approvalDecision.requestId, action: approvalDecision.action, toolCallId: approvalDecision.toolCallId, decision: approvalDecision.decision }) : undefined,

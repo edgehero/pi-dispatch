@@ -37,6 +37,7 @@ import {
   ANSWER_WITHDRAW_REFUSALS,
   enqueueQuestionAnswer,
   planAnswerWithdraw,
+  planQuestionWithdraw,
   planQuestionAnswer,
   withdrawAnswer,
 } from "../src/read-model.mjs";
@@ -2565,6 +2566,31 @@ test("issue #1436: cancelling an answer to a question another flow asked names t
     } finally {
       await s.done();
     }
+  }
+});
+
+test("issue #1470: an answer in line stays this question's when a run asks it again in the same words: it is taken back, cancelled and withdrawn as before, and no longer once the words changed", live, async () => {
+  const s = await answerScene({ reason: "awaiting-input", run: { awaitInput: true } });
+  try {
+    const digest = questionConfigDigest({ type: "comment", kind: "github", flow: "review", mode: "fresh" });
+    const over = { flow: "review", mode: "fresh", options: "approve-decline", configDigest: digest, continueJob: { kind: "github", repo: WITHDRAW_ITEM.repo, target: { type: "issue", ...ISSUE }, flow: "review", awaitInput: true, trigger: { deliveryId: "orig", sender: { id: 5 }, matched: { index: 0, type: "comment" } } } };
+    const q = await asked(s, over);
+    const sent = await s.send(await planQuestionAnswer({ url: URL12, id: q.id, generation: 1, decision: "approve", by: "alice", now: withdrawNow }));
+    const again = async (text) => {
+      const { ok, record } = await q.store.read(q.id);
+      assert.equal(ok, true);
+      return q.store.publish({ ...WITHDRAW_ITEM, key: record.key, cue: record.cue, ...over, text: text ?? record.text, runId: `gh-again-${record.generation}`, at: WITHDRAW_T0 - 10_000 + record.generation });
+    };
+    assert.equal((await again()).record?.generation, 2);
+    assert.ok((await s.plan(sent)).plan, "the same question, asked by a later run");
+    assert.equal((await planCancelQueued({ url: URL12, ...sent })).plan.question, "endsOpen");
+    assert.ok((await planQuestionWithdraw({ url: URL12, id: q.id, generation: 1, logsDir: s.logsDir, now: withdrawNow })).plan);
+    assert.equal((await again("Another question?")).record?.generation, 3);
+    assert.equal((await s.plan(sent)).plan, undefined);
+    assert.equal((await planCancelQueued({ url: URL12, ...sent })).plan.question ?? null, null);
+    assert.match((await planQuestionWithdraw({ url: URL12, id: q.id, generation: 1, logsDir: s.logsDir, now: withdrawNow })).refusal, /asked again since/);
+  } finally {
+    await s.done();
   }
 });
 

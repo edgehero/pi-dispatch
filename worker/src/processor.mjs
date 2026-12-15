@@ -59,6 +59,7 @@ import { githubFailureFields } from "./octokit-log.mjs";
 // without the job path. Re-exported below under the names they always had here.
 import { QUESTION_COMMENTS, questionOpenComment } from "./comment-tables.mjs";
 import { askModeOf, isAnswerCandidate, readQuestionHandoff } from "./question-runtime.mjs";
+import { isTodo, todoTrailComment } from "./question-todo.mjs";
 import { readApprovalHandoff } from "./request-fields.mjs";
 import { requestCounts } from "./request-contract.mjs";
 import { requestHandoffDir, settleRequestImages } from "./request-images.mjs";
@@ -474,8 +475,12 @@ async function runJobInner(job, deps) {
 		const asked = await deps.questionRuntime.before({ ...job, id }, { queuedAt: Number.isSafeInteger(deps.queuedAt) ? deps.queuedAt : null });
 		if (asked.error) throw new InfraRetry("question state could not be read", { reason: "container-never-started", budgetReserved: false });
 		if (asked.newer === true) throw new NewerReleaseHold("a question record or the triggers file");
+		// Issue #1470: a report's run takes its item's window, as a parked answer's does, and another job holds it: this one waits.
+		if (asked.busy === true) throw new ItemBusyHold();
 		if (asked.refused) {
-			await deps.comment?.(job, QUESTION_COMMENTS[asked.refused] ?? QUESTION_COMMENTS["question-state-unavailable"]);
+			// Nobody replied on the item where a person reported a To do on the console, so a report that came second, or to one that
+			// was asked again or ended, says nothing there: its run's own record says it. What ended the To do itself is said.
+			if (job.todoReport === undefined || (asked.refused === "question-policy-changed" && asked.kept !== true)) await deps.comment?.(job, QUESTION_COMMENTS[asked.refused] ?? QUESTION_COMMENTS["question-state-unavailable"]);
 			return { outcome: "policy", reason: asked.refused, ...fact(asked.record, job.questionContinuation !== undefined ? "continue" : "answer"), budgetReserved: false, exitCode: null, turns: null, tokens: null };
 		}
 		if (asked.answered) {
@@ -487,15 +492,19 @@ async function runJobInner(job, deps) {
 			await deps.councilRuntime?.decided({ kind: "question", id: record.id, at: deps.replyReceivedAt ?? null });
 			// A console answer leaves its trail on the forge, as a resume-mode one does (once per job, `claimConsoleTrail`).
 			const by = job.console !== undefined ? consoleAnswerBy(job.console) : null;
-			if (by !== null && deps.redis && (await claimConsoleTrail(deps.redis, job, deps.log ?? (() => {})))) await deps.comment?.(job, answerTrailComment(by, job.trigger?.comment?.body));
-			await deps.comment?.(job, QUESTION_COMMENTS["question-answered"]);
+			// Issue #1470: a To do's says who reported it and what came of it, never the reference or the note, and stands alone:
+			// nobody replied on the item, so there is no reply to acknowledge.
+			const todo = isTodo(record);
+			const trail = todo ? todoTrailComment(by, record.answer?.report?.outcome) : by === null ? null : answerTrailComment(by, job.trigger?.comment?.body);
+			if (trail !== null && deps.redis && (await claimConsoleTrail(deps.redis, job, deps.log ?? (() => {})))) await deps.comment?.(job, trail);
+			if (!todo) await deps.comment?.(job, QUESTION_COMMENTS["question-answered"]);
 			return { outcome: "completed", reason: "question-answered", ...fact(record, "answer"), budgetReserved: false, exitCode: null, turns: null, tokens: null };
 		}
 		if (asked.continuation) {
 			// The answer, as the comment this run answers, and the question, for event.json and the prompt's data region
 			// (each fenced as data by the four prompt builders, CONST-ISSUE-TEXT-IS-DATA). Then every normal gate.
 			job = { ...job, trigger: { ...job.trigger, comment: { body: asked.continuation.commentBody } }, questionInput: asked.continuation.question };
-			deps = { ...deps, questionFact: fact(asked.continuation.record, "continue").question };
+			deps = { ...deps, questionFact: fact(asked.continuation.record, "continue").question, questionTaken: { record: asked.continuation.record, jobId: asked.continuation.jobId } };
 		}
 	}
 	let approval = null;
@@ -1124,6 +1133,8 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 	// is given back only on that proof; any other throw keeps it, the floor.
 	let containerAsked = false;
 	let provedNotStarted = false;
+	// Issue #1470: when this attempt wrote its container's start on the question it answers, or null where it wrote none.
+	let questionStartedAt = null;
 	// Issue #501. `dollarHold` is the dollar reservation still standing (reserveDollars' hold), null when none was
 	// taken or once it has been settled or given back, so no path can settle or refund it twice. `dollars` is what
 	// the record says about it (INT-RUN-HISTORY-FILE-CONTRACT), null until the reservation step ran.
@@ -3317,9 +3328,24 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 				throw new InfraRetry("this follow-up's start could not be written down", { reason: "container-never-started", provider: job.provider ?? null, model: job.model ?? null, budgetReserved: true });
 			}
 		}
+		// Issue #1470: the run an answer started says on its question that its container starts here, so that only one that never
+		// did gives the answer back. Not written, not started, for the reason above.
+		if (deps.questionTaken) {
+			const noted = await deps.questionRuntime.started(deps.questionTaken);
+			if (noted.ok !== true) throw new InfraRetry("the start of the run that takes this answer could not be written down", { reason: "container-never-started", provider: job.provider ?? null, model: job.model ?? null, budgetReserved: true });
+			questionStartedAt = noted.at;
+		}
 		containerAsked = true;
 		const { canaryLoad: canaryLoadOfRun = null, loaded: loadedOfRun = null, thinkingLevel: thinkingOfRun = null, code, aborted, abortReason, turns, tokens, session, usage, context, detached, exitReason, approval: approvalMetadata = null, askDigest = null, approvalDigest = null, exitWhy = null, exitCostRefusal = null, exitLineCode = null, exitAuth: exitAuthResult = null, waitDigest = null, exitOomKilled = false, memoryLimit = null, resources: ranResources = null, progress: ranProgress = null, skillSteps: ranSteps = null, roadmapMoves: roadmapMovesOfRun = null, checkpoint: ranCheckpoint = null, recovery: ranRecovery = null, lingering = false, clientKilled = false, started = null, cancelRequested = false, workerShuttingDown = false } = await ranNoting(() => runContainer({ job: containerJob, token, prepared, checkSecretFilesPlacement: () => checkSecretFilesPlacement(job, { prepared }), secrets, ...(mainDeclared !== null ? { mainCredential: mainDeclared } : {}), ...(roleDeclared !== null ? { secondaryCredential: roleDeclared } : {}), ...(Object.keys(secretFiles).length > 0 ? { secretFiles } : {}), ...(subscriptionAuth.length ? { subscriptionAuth } : {}), ...(bundleKeys !== null ? { bundleKeys } : {}), ...(stepFacts.value !== null ? { skillSteps: stepFacts.value } : {}), user: jobUser?.user ?? null, home: jobUser?.home ?? null, relabel: jobUser?.relabel === true, ...(modelEndpoints?.endpoints?.length > 0 ? { modelEndpoints } : {}), ...(privateGrant.length > 0 ? { privateEndpoints: privateGrant } : {}), ...(exitAuth ? { exitAuth: true } : {}), ...(transcriptStderr ? { transcriptStderr: true } : {}), ...(steerStdin ? { steerStdin: true } : {}), ...(jobSize ? { size: jobSize } : {}), ...(Number.isSafeInteger(jobUser?.hostCpus) ? { hostCpus: jobUser.hostCpus } : {}), ...(Number.isSafeInteger(cpuBudgetCenti) ? { cpuBudgetCenti } : {}), ...(Array.isArray(jobUser?.unenforced) && jobUser.unenforced.length > 0 ? { unenforced: jobUser.unenforced } : {}), ...(checkpointArgs !== null ? { recover: true, recovering: isRecovery, checkpoint: checkpointArgs } : {}), ...(activityWatch !== null ? { activityWatch, onActivityArmed: deps.onActivityArmed ?? null, requestStop: deps.requestStop ?? null, noteActivity: deps.noteActivity ?? null, ...(credentialRefresh !== null ? { credentialRefresh } : {}) } : {}), ...(timeLimit !== null ? { timeLimit } : {}) }), credentialFacts);
-		const answeredPark = prepared.session?.parkedSource;
+		// Issue #1470: stopped while the runtime had not been asked for a container yet (a cancel, the job's time), so the answer this
+		// run took is given back with the refusal. One stopped later may have run, and keeps it.
+		if (questionStartedAt !== null && aborted === true && clientKilled !== true && started === false) {
+			await deps.questionRuntime.notStarted({ ...deps.questionTaken, at: questionStartedAt });
+			questionStartedAt = null;
+		}
+		// Issue #1470: a run that parked on a To do was not answered by whatever went on with its conversation: its report is
+		// counted when the console's answer is taken, and a comment answered nothing.
+		const answeredPark = prepared.session?.parkedSource?.todo === true ? undefined : prepared.session?.parkedSource;
 		// A phrase-prefixed comment uses ordinary routing, but resuming this exact parked transcript still
 		// answers its question. A held receipt also identifies an answer whose legacy source cannot be proved.
 		if (!deps.approvalRequest && session?.resumed === true && (job.parkedReply === true || typeof job.trigger?.comment?.body === "string" && (answeredPark || Number.isSafeInteger(job.replyReceivedAt)))) {
@@ -3666,10 +3692,25 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 				// held replies, the answer draft and the question capture) belongs to RESUME mode, where a saved conversation
 				// waits; a fresh-mode ask keeps no transcript and is the question record's alone (`freshAsked`).
 				const askMode = job.awaitInput === true ? askModeOf(job) : null;
-				const parked = (exitReason === "awaiting-input" || approvalParked) && job.awaitInput === true && askMode === "resume";
-				const freshAsked = exitReason === "awaiting-input" && askMode === "fresh";
-				const promoted = prepared.session ? promoteSession(prepared.session, { piVersion, context, parked, ...(job.modelSelection ? { modelSelectionRef: `${job.provider}/${job.model}`, modelSelectionBilling: job.modelSelectionBilling ?? null, modelSelectionBinding: job.modelSelectionBinding ?? null } : {}), ...(sourceRunId ? { parkedSource: { runId: sourceRunId } } : {}) }) : null;
-				if (parked && !approvalParked && promoted?.promoted === true && deps.questionCaptureEnabled?.() === true && deps.questionGroupStore && sourceRunId) {
+				const parks = (exitReason === "awaiting-input" || approvalParked) && job.awaitInput === true && askMode === "resume";
+				// The run's verified question file (its ask and the questions it withdrew), read now that a copying venue has brought
+				// the session folder back, only off a signed digest. Before the promotion, whose mark says whether the conversation
+				// waits for a reply or, since issue #1470, for a To do's report.
+				const handoff = job.awaitInput === true && deps.questionRuntime && typeof askDigest === "string" ? readQuestionHandoff({ dir: requestHandoffDir(prepared), digest: askDigest, redact: typeof prepared.questionRedact === "function" ? prepared.questionRedact : undefined, forge: prepared.requestForge ?? null }) : null;
+				if (handoff?.refused && handoff.refused !== "question-file-missing") log("question_file_refused", { reason: handoff.refused });
+				// Issue #1470: a To do waits for a person's report in the console, and for nothing on the forge: no label routes a
+				// plain reply to it, no held reply is taken as its answer, no draft and no council is asked about it.
+				const asksTodo = !approvalParked && exitReason === "awaiting-input" && askMode !== null && isTodo(handoff?.ask);
+				const promoted = prepared.session ? promoteSession(prepared.session, { piVersion, context, parked: parks, ...(job.modelSelection ? { modelSelectionRef: `${job.provider}/${job.model}`, modelSelectionBilling: job.modelSelectionBilling ?? null, modelSelectionBinding: job.modelSelectionBinding ?? null } : {}), ...(sourceRunId ? { parkedSource: { runId: sourceRunId, ...(asksTodo ? { todo: true } : {}) } } : {}) }) : null;
+				// Issue #1470: a conversation that could not be kept (too large, locked, a full disk) has no answer to wait for, and its
+				// question was published nowhere: its item was told to reply, and a reply met a run that knew nothing of the question. So
+				// it is asked as fresh mode asks: the record keeps the question, and its answer starts the trigger's next run with both.
+				// A question whose runner handed over no text has nothing for that run to go on from, and stays as it was.
+				const unsaved = parks && !approvalParked && promoted?.promoted !== true && typeof handoff?.ask?.question === "string" && Boolean(deps.questionRuntime);
+				const parked = parks && !unsaved;
+				const freshAsked = unsaved || (exitReason === "awaiting-input" && askMode === "fresh");
+				if (unsaved) log("question_conversation_unsaved", { reason: promoted?.reason ?? "no-session" });
+				if (parked && !approvalParked && !asksTodo && promoted?.promoted === true && deps.questionCaptureEnabled?.() === true && deps.questionGroupStore && sourceRunId) {
 					try {
 						const context = typeof prepared.questionRedact === "function"
 							? (deps.readQuestionContext ?? readQuestionContext)({ path: join(prepared.session.hostDir, "current.jsonl"), redact: prepared.questionRedact })
@@ -3716,27 +3757,25 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 					}
 					approvalFacts = published.audit;
 				}
-				// Issue #917: the question record. The run's verified question file (its ask and the questions it withdrew), read
-				// now that a copying venue has brought the session folder back, only off a signed digest. Resume mode writes the
+				// Issue #917: the question record. Resume mode writes the
 				// record beside the park once the transcript is saved; fresh mode writes it instead of one. A FRESH question that
 				// cannot be saved after a paid run is said, never dropped: the run is recorded as `question-state-unavailable`. A
 				// RESUME park never depends on this store (it worked before #917): a record that cannot be written (a store fault, or
 				// a newer release's record) is logged, the park completes as it always did, and the run record names no question,
-				// so every surface judges the park by the later-run rule.
+				// so every surface judges the park by the later-run rule. Issue #1470: but a To do's record is its only trace in either
+				// mode, since nothing on the forge reports one, so one that cannot be saved is said as a fresh question's is.
 				let questionFacts = null;
 				// Issue #1165: the answer option the run's verified ask named, which the answer rule reads below (a choice
 				// question takes no draft). Null where no verified file was handed over.
 				let askedOptions = null;
 				let handoffRequest = null;
 				if (job.awaitInput === true && deps.questionRuntime) {
-					const handoff = typeof askDigest === "string" ? readQuestionHandoff({ dir: requestHandoffDir(prepared), digest: askDigest, redact: typeof prepared.questionRedact === "function" ? prepared.questionRedact : undefined, forge: prepared.requestForge ?? null }) : null;
-					if (handoff?.refused && handoff.refused !== "question-file-missing") log("question_file_refused", { reason: handoff.refused });
 					if (handoff?.ask?.request) handoff.ask.request = settleRequestImages(handoff.ask.request, { kept: prepared.keptFiles ?? null, host: hostName });
 					askedOptions = typeof handoff?.ask?.options === "string" ? handoff.ask.options : null;
 					handoffRequest = handoff?.ask?.request ? { request: handoff.ask.request, choices: Array.isArray(handoff.ask.choices) ? handoff.ask.choices.length : 0 } : null;
 					const asking = (parked && !approvalParked && promoted?.promoted === true) || freshAsked;
-					questionFacts = await deps.questionRuntime.afterRun({ job, rawJob: deps.rawApprovalJob ?? job, runId: sourceRunId, startedAt: now.getTime(), handoff: handoff?.refused ? null : handoff, parked: asking, verified: exitAuthResult === "verified", sessionKey: prepared.session?.key ?? null, queue: deps.queueName ?? null }).catch(() => ({ question: null, opened: null, superseded: [], withdrawn: [], failed: asking ? "question-state-unavailable" : null }));
-					if (questionFacts.failed && askMode === "resume") {
+					questionFacts = await deps.questionRuntime.afterRun({ job, rawJob: deps.rawApprovalJob ?? job, runId: sourceRunId, startedAt: now.getTime(), handoff: handoff?.refused ? null : handoff, parked: asking, verified: exitAuthResult === "verified", sessionKey: prepared.session?.key ?? null, saved: !unsaved, sessionUntil: promoted?.keptUntil ?? null, queue: deps.queueName ?? null }).catch(() => ({ question: null, opened: null, superseded: [], withdrawn: [], failed: asking ? "question-state-unavailable" : null }));
+					if (questionFacts.failed && askMode === "resume" && !asksTodo && !unsaved) {
 						log("question_record_unsaved", { mode: "resume" });
 						questionFacts = { ...questionFacts, question: null, failed: null };
 					}
@@ -3752,7 +3791,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 				// posted only when the record OPENED, never on a re-ask of an open one. No forge label: the record is the truth.
 				if (freshAsked && questionFacts?.question) {
 					await Promise.resolve().then(releaseParkedWindow).catch(() => {});
-					if (questionFacts.opened) await comment(job, questionOpenComment(questionFacts.opened.options));
+					if (questionFacts.opened) await comment(job, questionOpenComment(questionFacts.opened.options, { unsaved }));
 				}
 				// THE PARK SEQUENCE (issue #638 reordered it): promote, marker ON, release the window, take the held replies,
 				// then the comment. Every step closes a gap the one before it leaves open:
@@ -3768,22 +3807,26 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 				// throws and is guarded anyway: a fault must not cost the person the comment that says how to continue. The
 				// marker: set on a park, cleared when a run on a key that could park ends without parking; it decides nothing,
 				// the sidecar the promotion just wrote does.
-				if (parked) await parkedLabel(job, true, approvalParked);
+				if (parked && !asksTodo) await parkedLabel(job, true, approvalParked);
 				else if (askMode === "resume" || job.parkedReply === true) await parkedLabel(job, false);
 				if (parked) await Promise.resolve().then(releaseParkedWindow).catch(() => {});
-				const taken = parked ? await Promise.resolve().then(takeHeldReplies).catch(() => null) : null;
+				const taken = parked && !asksTodo ? await Promise.resolve().then(takeHeldReplies).catch(() => null) : null;
 				// Issue #1240 (`REQ-PROJECT-COUNCIL`): the request this run waits on, an approval or a question of either mode, goes to its
 				// project's council, if it has one and the request names its choices. A stage of this run, which its gate admitted: nothing
 				// but a park starts one, and it never throws. The request waits for its person whatever comes of it.
 				const asked = approvalFacts ? { kind: "approval", id: approvalFacts.requestId } : questionFacts?.question ? { kind: "question", id: questionFacts.question.id, generation: questionFacts.question.generation } : null;
-				const council = asked && deps.councilRuntime ? await deps.councilRuntime.afterPark({ job, project: pickupProject ?? null, baseSha: prepared.sha ?? null, request: asked, taken: Boolean(taken?.taken || Number(taken?.resumed) > 0) }) : null;
+				const council = asked && !asksTodo && deps.councilRuntime ? await deps.councilRuntime.afterPark({ job, project: pickupProject ?? null, baseSha: prepared.sha ?? null, request: asked, taken: Boolean(taken?.taken || Number(taken?.resumed) > 0) }) : null;
 				// The council takes the draft job's place: one request is never both voted on and drafted for.
-				if (council === null && parked && !approvalParked && promoted?.promoted === true && deps.answerDraftRuntime && sourceRunId) {
+				if (council === null && parked && !approvalParked && !asksTodo && promoted?.promoted === true && deps.answerDraftRuntime && sourceRunId) {
 					await deps.answerDraftRuntime.afterPark({ job, prepared, runId: sourceRunId, project: pickupProject, startedAt: now.getTime(), taken: Boolean(taken?.taken || Number(taken?.resumed) > 0), options: askedOptions }).catch(() => log("answer_draft_enqueue_unavailable", {}));
 				}
 				// `taken` "other": a reply that got in between the release and the take already is the resumed job, so the
 				// comment says the run continues there too, never "Reply here" (review round 2).
-				if (parked) await comment(job, approvalParked ? (approvalChoices ? APPROVAL_CHOICE_COMMENT : APPROVAL_COMMENTS["awaiting-approval"]) : taken?.taken === "here" || taken?.taken === "other" || Number(taken?.resumed) > 0 ? HELD_TAKEN_COMMENT : parkedComment(job.target));
+				// Issue #1470: a To do's one comment says that a reply does not report it, so it is posted when the record opens and not
+				// again by a run that asks for the same.
+				if (parked && asksTodo) {
+					if (questionFacts?.opened) await comment(job, questionOpenComment(questionFacts.opened.options));
+				} else if (parked) await comment(job, approvalParked ? (approvalChoices ? APPROVAL_CHOICE_COMMENT : APPROVAL_COMMENTS["awaiting-approval"]) : taken?.taken === "here" || taken?.taken === "other" || Number(taken?.resumed) > 0 ? HELD_TAKEN_COMMENT : parkedComment(job.target));
 				// Issue #1136: the park's `parked` line in the job lifecycle feed, once the park sequence is done, under the queue
 				// job's id (this `job` is its data). The feed never throws.
 				if (parked) deps.lifecycleFeed?.write("parked", { jobId: deps.queueJobId ?? sourceRunId, ...lifecycleJobFields(job) });
@@ -3872,6 +3915,9 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		}
 	} catch (e) {
 		provedNotStarted = isNeverStartedRetry(e) || (e?.piDispatchConfig === true && !containerRan);
+		// Issue #1470: the start this attempt wrote on the question it answers was of no container, so it goes, before the next
+		// attempt or the refusal that gives the answer back reads it.
+		if (provedNotStarted && questionStartedAt !== null) await deps.questionRuntime.notStarted({ ...deps.questionTaken, at: questionStartedAt });
 		// A CONFIG-tagged throw is a determinate policy refusal wearing an exception, and issue #310 is the
 		// bill for treating it as neither. `CONST-RETRY-INFRA-ONLY` says a determinate refusal RETURNS and only
 		// infrastructure THROWS; every other gate in this function obeys that, and this class did not, because
@@ -4273,6 +4319,18 @@ export class FollowUpHold extends InfraRetry {
 		super("another job of this follow-up's item waits or runs", { reason: "container-never-started", budgetReserved: false });
 		this.name = "FollowUpHold";
 		this.followUpHold = true;
+	}
+}
+
+/**
+ * A person's report of a To do whose run has to wait for another job of the same issue or pull request (issue #1470): index.mjs
+ * puts it back (`item-busy`) as it does a follow-up, with no attempt spent and nothing recorded or posted.
+ */
+export class ItemBusyHold extends InfraRetry {
+	constructor() {
+		super("another job holds the window of this report's item", { reason: "container-never-started", budgetReserved: false });
+		this.name = "ItemBusyHold";
+		this.itemBusyHold = true;
 	}
 }
 

@@ -53,6 +53,14 @@ test("issue #1357: a run that could not start for its setup is a person's, from 
   assert.equal(laneOf(item({ last: undefined }), {}, NOW), null, "facts an older worker wrote name no last run");
 });
 
+test("issue #1470: an item whose To do a person holds is in line with its day, whatever its pull request needs, until something asks or runs", () => {
+  const held = { held: true, heldSince: NOW - 50, heldUntil: NOW + 900 };
+  const want = { lane: "line", since: NOW - 50, until: NOW + 900 };
+  assert.deepEqual(laneOf({ item: "github:acme/ops#16", pr: null, itemState: "open" }, held, NOW), want, "an issue with no pull request");
+  assert.deepEqual(laneOf(OPEN({ checks: { state: "failed" } }), held, NOW), want, "a red pull request waits for the same day");
+  for (const [over, lane] of [[{ asks: true, askedSince: NOW - 9 }, "you"], [{ running: true, runningSince: NOW - 9 }, "work"], [{ queued: true, queuedSince: NOW - 9 }, "line"]]) assert.deepEqual(laneOf(OPEN(), { ...held, ...over }, NOW), { lane, since: NOW - 9 }, lane);
+});
+
 test("issue #1309: an item in no lane, and a shadow gate's left that asks no person", () => {
   assert.equal(laneOf({ item: "github:acme/web#12", pr: null, itemState: "open" }, {}, NOW), null, "no pull request and nothing running");
   assert.equal(laneOf(OPEN({ pr: { ...OPEN().pr, state: "merged", closedAt: NOW - WORK_DONE_MS } }), {}, NOW), null, "merged a day ago: out of Done");

@@ -46,7 +46,7 @@ const LOCAL = { folder: "/srv/site", flow: "tidy", task: "t", now: new Date("202
 test("the shipped table names what an older worker would misread, and this build reads version 26", () => {
 	// Issue #796: an older worker would run a plain paid job in a canary's place. Issue #800: it would run the job with what its trigger takes away.
 	// Issue #888: it would run the job under its own fixed 30 minutes, past a ceiling the trigger set or short of a long run it allowed.
-	assert.deepEqual(JOB_DATA_FIELD_VERSIONS, { packageCanary: 2, excludeExtensions: 3, excludeExtensionTools: 3, idleTimeoutMinutes: 4, stallTimeoutMinutes: 4, maxMinutes: 4, mayMerge: 5, mayMergePolicy: 5, localEvent: 6, worker: 6, modelSelection: 7, modelSelectionGeneration: 7, privateEndpoints: 8, secretFiles: 9, duplicateOf: 10, windowEndsAt: 10, auxiliaryModels: 11, maxSubscriptionUsd: 12, deferredStart: 14, deferredStartWake: 14, questionAnswer: 15, questionContinuation: 15, cron: 16, mergeReview: 17, startedBy: 18, roadmapDrive: 18, locks: 19, thinkingLevel: 20, followUp: 21, council: 22, newTask: 23, taskDraft: 24, folderTask: 25 });
+	assert.deepEqual(JOB_DATA_FIELD_VERSIONS, { packageCanary: 2, excludeExtensions: 3, excludeExtensionTools: 3, idleTimeoutMinutes: 4, stallTimeoutMinutes: 4, maxMinutes: 4, mayMerge: 5, mayMergePolicy: 5, localEvent: 6, worker: 6, modelSelection: 7, modelSelectionGeneration: 7, privateEndpoints: 8, secretFiles: 9, duplicateOf: 10, windowEndsAt: 10, auxiliaryModels: 11, maxSubscriptionUsd: 12, deferredStart: 14, deferredStartWake: 14, questionAnswer: 15, questionContinuation: 15, cron: 16, mergeReview: 17, startedBy: 18, roadmapDrive: 18, locks: 19, thinkingLevel: 20, followUp: 21, council: 22, newTask: 23, taskDraft: 24, folderTask: 25, todoReport: 26 });
 	// Issue #932: it would read a notice that a request was dropped as a forge job and run its flow, the very request refused.
 	// Issue #918: it would start a paid job that cannot reach the device its trigger names.
 	// Explicit auxiliary grants need 11: dropping one changes the models and billing routes a reviewed panel may use.
@@ -71,6 +71,8 @@ test("the shipped table names what an older worker would misread, and this build
 	// Issue #1358 part 2: a draft of a task needs 24: an older worker would read its kind as a forge, and run the job it resolves to
 	// as a local job of no folder, with none of a draft's bounds.
 	// Issue #1358: the run of a task with no forge needs 25: an older worker would run it in the person's own folder, with no task to read.
+	// Issue #1456: a limit at "none" needs 26, by a value rule: an older worker would hand its container a word for a number of turns.
+	// Issue #1470: a To do's report needs 26: an older worker would quote the order number and the note it holds on the item.
 	assert.equal(JOB_DATA_VERSION, 26);
 	assert.equal(JOB_DATA_VERSION_FIELD, "dataVersion");
 });
@@ -190,4 +192,8 @@ test("a question's answer and continuation (issue #917) are rebuilt from their t
 		await assert.rejects(enqueueLateForgeJob(q, "github", { ...FORGE, questionAnswer: bad }), /question-answer-invalid/);
 		await assert.rejects(enqueueLateForgeJob(q, "github", { ...FORGE, questionContinuation: bad }), /question-continuation-invalid/);
 	}
+	// Issue #1470: a To do's report rides beside the answer it belongs to, cleaned and bounded, and asks for version 26.
+	await enqueueLateForgeJob(q, "github", { ...FORGE, questionAnswer: ref, todoReport: { outcome: "done", reference: " AB-1 ", note: "" } });
+	assert.deepEqual([q.adds.at(-1).data.todoReport, q.adds.at(-1).data[JOB_DATA_VERSION_FIELD]], [{ outcome: "done", reference: "AB-1" }, 26]);
+	for (const bad of [{ questionAnswer: ref, todoReport: { outcome: "cannot" } }, { questionAnswer: ref, todoReport: { outcome: "done", reference: "AB-1\u202e" } }, { questionAnswer: ref, todoReport: { outcome: "done", photo: "x" } }, { todoReport: { outcome: "done" } }]) await assert.rejects(enqueueLateForgeJob(q, "github", { ...FORGE, ...bad }), /todo-report-invalid/);
 });

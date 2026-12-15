@@ -9,21 +9,40 @@
  * bound and the run can call again. A wrong JSON type is still refused first, as for every job tool (#796): the type is
  * what the schema states.
  */
-import { REQUEST_SUMMARY_MAX, REQUEST_APPROVAL_CHOICES_MAX, REQUEST_BLOCKS_MAX, REQUEST_CHOICE_LABEL_MAX, REQUEST_DETAIL_BODY_MAX, REQUEST_DETAIL_IMAGES_MAX, REQUEST_DETAIL_TITLE_MAX, REQUEST_DETAILS_MAX, REQUEST_EFFECT_MAX, REQUEST_IMAGE_CAPTION_MAX, REQUEST_IMAGES_MAX, REQUEST_LINK_LABEL_MAX, REQUEST_LINKS_MAX, REQUEST_PRIORITIES, REQUEST_QUESTION_CHOICES_MAX, REQUEST_QUESTION_CHOICES_MIN, REQUEST_RECOMMENDATION_CHANGE_MAX, REQUEST_RECOMMENDATION_WHY_MAX, REQUEST_SURE, REQUEST_WHY_MAX } from "./request-contract.mjs";
+import { REQUEST_TODO_COST_NOTE_MAX, REQUEST_TODO_FOR_MAX, REQUEST_TODO_REPORT_NAME_MAX, REQUEST_TODO_STEP_MAX, REQUEST_TODO_STEPS_MAX, REQUEST_SUMMARY_MAX, REQUEST_APPROVAL_CHOICES_MAX, REQUEST_BLOCKS_MAX, REQUEST_CHOICE_LABEL_MAX, REQUEST_DETAIL_BODY_MAX, REQUEST_DETAIL_IMAGES_MAX, REQUEST_DETAIL_TITLE_MAX, REQUEST_DETAILS_MAX, REQUEST_EFFECT_MAX, REQUEST_IMAGE_CAPTION_MAX, REQUEST_IMAGES_MAX, REQUEST_LINK_LABEL_MAX, REQUEST_LINKS_MAX, REQUEST_PRIORITIES, REQUEST_QUESTION_CHOICES_MAX, REQUEST_QUESTION_CHOICES_MIN, REQUEST_RECOMMENDATION_CHANGE_MAX, REQUEST_RECOMMENDATION_WHY_MAX, REQUEST_SURE, REQUEST_WHY_MAX } from "./request-contract.mjs";
 
 const n = (value) => value.toLocaleString("en-US");
 const text = { type: "string" };
+/** A part of a To do's report: true, or what it is called (issue #1470). */
+const wanted = { anyOf: [{ type: "boolean" }, { type: "string" }] };
 
 /**
  * The six properties, types only, each bound in its description. `kind` is "question" or "approval". Issue #1356: a
  * question's `summary` joins them first when `summary` is offered (PI_REQUEST_SUMMARY); an approval's summary is its
- * tool's own required argument. Issue #1405: a detail's `images` when `images` is offered (PI_REQUEST_IMAGES).
+ * tool's own required argument. Issue #1405: a detail's `images` when `images` is offered (PI_REQUEST_IMAGES). Issue #1470: a
+ * question's `todo` when `todo` is offered (PI_REQUEST_TODO).
  */
-export function requestProperties({ kind, summary = false, images = false }) {
+export function requestProperties({ kind, summary = false, images = false, todo = false }) {
 	const approval = kind === "approval";
 	return {
 		...(summary === true && !approval
 			? { summary: { type: "string", description: `What you ask, in short: plain text a person reads first, before the question, ${n(REQUEST_SUMMARY_MAX)} characters at most.` } }
+			: {}),
+		...(todo === true && !approval
+			? {
+					todo: {
+						type: "object",
+						description: `With options todo only, what a person needs to do it, every part optional: steps, what to do in order, at most ${REQUEST_TODO_STEPS_MAX} lines of ${REQUEST_TODO_STEP_MAX} characters; neededBy, a date written YYYY-MM-DD and one line why (${REQUEST_WHY_MAX} at most); outsideCost, your estimate of what it costs outside pi-dispatch, an amount in digits such as 38 or 12.50, a currency's three letter code and a note if it needs one, such as a month or the shop it is from (${REQUEST_TODO_COST_NOTE_MAX} at most); report, what you need back once it is done: reference and date, each true or what it is called, such as the order number or the day they went in (${REQUEST_TODO_REPORT_NAME_MAX} at most), and note, true; for, the one person it is for (${REQUEST_TODO_FOR_MAX} at most), left out when anyone on the project can do it; effects, what you do once it is done (done) and once it cannot be done (cannot), each one line (${REQUEST_EFFECT_MAX} at most).`,
+						properties: {
+							steps: { type: "array", items: text },
+							neededBy: { type: "object", properties: { date: text, why: text } },
+							outsideCost: { type: "object", properties: { amount: text, currency: text, note: text } },
+							report: { type: "object", properties: { reference: wanted, date: wanted, note: { type: "boolean" } } },
+							for: text,
+							effects: { type: "object", properties: { done: text, cannot: text } },
+						},
+					},
+				}
 			: {}),
 		priority: { type: "string", description: `How urgent the request is: ${REQUEST_PRIORITIES.join(", ")}. Normal when left out.` },
 		blocks: {
@@ -58,6 +77,21 @@ export function requestProperties({ kind, summary = false, images = false }) {
 
 /** The words await_human_input adds when a question's summary is offered too (issue #1356). A test pins them, word for word. */
 export const REQUEST_SUMMARY_WORDS = "Say what you ask in a few sentences in summary, which a person reads first.";
+
+/**
+ * The words await_human_input adds when a To do is offered (issue #1470): when one is right, that pi never buys, books or
+ * asks how to pay, that nothing here can check the act, and that a comment does not settle it. A test pins them, word for word.
+ */
+export const REQUEST_TODO_WORDS = [
+	"Where the next step is something only a person can do outside pi-dispatch, such as buying a part, booking a service or",
+	"swapping a battery, ask for a To do: cue action with options todo, always the two together, and only for that. What you",
+	"can do yourself is no To do, and what needs a decision or an answer is a question. Say in question what is needed, and",
+	"give the steps, the day, the cost and what you need back in todo, and where to buy or book in links. You never buy or",
+	"book anything yourself, and you never ask for a card number, an account, a password or any other payment detail. Nobody",
+	"can check that it was done: what you get is the person's word. They tick the steps, say when an ordered thing arrives and",
+	"report it in the operator console or with pi-dispatch chat. A reply to your comment does not report it, so say that in the",
+	"comment.",
+].join(" ");
 
 /**
  * The words both tools add when a detail's images are offered too (issue #1405). The last sentence is for the agent that

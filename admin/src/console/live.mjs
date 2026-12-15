@@ -101,6 +101,7 @@ import { isAbsolute } from "node:path";
 import { beatAgeOf } from "../doctor-view.mjs";
 import { scrubControls } from "../panel.mjs";
 import { LIVE_TOOL_RE } from "@edgehero/pi-dispatch/live-transcript";
+import { TODO_HOLD_KINDS } from "@edgehero/pi-dispatch/question-todo";
 import { requestRecordOf } from "@edgehero/pi-dispatch/run-history";
 import { STEER_ID_RE, STEER_MODES, STEER_SOURCES, STEER_STATES } from "@edgehero/pi-dispatch/steer-inbox";
 import { compareTranscriptIds, replyCodeOf, TRANSCRIPT_ID_RE, TRANSCRIPT_PAGE_MAX } from "../read-model.mjs";
@@ -841,7 +842,9 @@ export function makeLiveHub({
 const str = (v) => (typeof v === "string" ? scrubControls(v).slice(0, 200) : v === null || v === undefined ? null : scrubControls(String(v)).slice(0, 200));
 
 /** A parked row's question as `/api/state` shows it (issue #917): closed words, a digest id and integers, else null. */
-const questionFactOf = (q) => (q && typeof q === "object" && /^[0-9a-f]{64}$/.test(q.id ?? "") && typeof q.state === "string" && /^[a-z]{1,16}$/.test(q.state) ? { id: q.id, state: q.state, mode: typeof q.mode === "string" && /^[a-z]{1,16}$/.test(q.mode) ? q.mode : null, cue: typeof q.cue === "string" && /^[a-z-]{1,32}$/.test(q.cue) ? q.cue : null, askCount: Number.isSafeInteger(q.askCount) ? q.askCount : null } : null);
+const questionFactOf = (q) => (q && typeof q === "object" && /^[0-9a-f]{64}$/.test(q.id ?? "") && typeof q.state === "string" && /^[a-z]{1,16}$/.test(q.state) ? { id: q.id, state: q.state, mode: typeof q.mode === "string" && /^[a-z]{1,16}$/.test(q.mode) ? q.mode : null, cue: typeof q.cue === "string" && /^[a-z-]{1,32}$/.test(q.cue) ? q.cue : null, askCount: Number.isSafeInteger(q.askCount) ? q.askCount : null, ...(todoFactOf(q.todo) ? { options: "todo", todo: todoFactOf(q.todo) } : {}) } : null);
+/** A To do's facts there (issue #1470): how many steps and ticks, the day it is needed by and its hold, rebuilt; never a word of it. `options` beside them is what an agent's copy knows one by (`agent-read.mjs`). */
+const todoFactOf = (t) => (t && typeof t === "object" && Number.isSafeInteger(t.steps) && Number.isSafeInteger(t.ticked) ? { steps: t.steps, ticked: t.ticked, neededBy: /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(t.neededBy ?? "") ? t.neededBy : null, hold: t.hold && TODO_HOLD_KINDS.includes(t.hold.kind) && Number.isSafeInteger(t.hold.until) ? { kind: t.hold.kind, until: t.hold.until } : null } : null);
 const num = (v) => (typeof v === "number" && Number.isFinite(v) ? v : null);
 const COUNT_KEYS = Object.freeze(["waiting", "active", "paused", "delayed", "failed"]);
 

@@ -399,7 +399,9 @@ naming them all ([approval gates](approval-gates.md#a-request-that-explains-itse
 `PI_REQUEST_SUMMARY` (`1`, refused without `PI_REQUEST_FIELDS`), and an older runner ignores the variable. Images in a
 request's details (issue #1405) need none either: the runner offers `images` on both tools only when its worker also
 writes `PI_REQUEST_IMAGES` (`1`, refused without `PI_REQUEST_FIELDS`), and checks names, counts and captions alone; the
-worker judges the files once it has kept them.
+worker judges the files once it has kept them. A [To do](questions.md#a-to-do) (issue #1470) needs none either: the runner
+offers cue `action` with options `todo` on `await_human_input` only when its worker also writes `PI_REQUEST_TODO` (`1`,
+refused without `PI_REQUEST_FIELDS`), and an older runner ignores the variable.
 
 ## Model pool checks
 

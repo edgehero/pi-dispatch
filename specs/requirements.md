@@ -93,7 +93,8 @@ and nothing about the box itself (`INT-CONTAINER-RUNTIME-CONTRACT`).
     `agentStart`). None takes the word, from its trigger or the deployment: the number is its own where it has one, else the
     deployment's, or 30 where that is lifted. A child's own is its parent's: it took none before, so a trigger of 5 turns chained a
     child of the deployment's 30. A drive's start is no exception: it runs in a project a person set to drive, and takes the word as a
-    schedule's does, whoever switched its real starts on. A watch rule's dollar cap stays required and an amount; answer rules and starters refuse the word by name.
+    schedule's does, whoever switched its real starts on. Nor is the run a person's answer or report starts (#1470): it takes its
+    trigger's word as it is then, whoever started the run that asked, and a follow-up's goes on with a number. A watch rule's dollar cap stays required and an amount; answer rules and starters refuse the word by name.
   - **Who may set it**: a person. A tool's proposal of it waits for a person's confirm in every mode, since nothing proves it a
     decrease, and it is audited as the write it is.
   - **Doctor names them**, for the triggers its host serves: those that run with no turn limit, those with no dollar cap (by
@@ -1978,6 +1979,12 @@ writes retain their existing interactive confirmation. This adds no unattended p
 
 ## REQ-CONSOLE-SECURITY
 
+- **AMENDED 2026-12-15 (#1470), clause (l), a To do.** Its text, steps, reason for its day, cost, links, effects, the person it is for,
+  every hold's note, and what a person reported (the reference, the date, the note) and who ticked, held or reported it are an
+  OPERATOR'S, scrubbed and escaped wherever drawn, on `/api/run`'s `todo` and in `pi-dispatch chat` alone beside the pages. A viewer and
+  an agent's token read how many steps it has and how many are ticked, the day it is needed by, the kind and the day of a hold, `done` or
+  `cannot` once it was reported, and the reason's word where a report's run did not start (`admin/test/console-todo.test.mjs`).
+
 - **AMENDED 2026-12-15 (#1462), clause (l), Home's rows of an always-on automation's question.** Home's Needs you shall draw an
   operator what an always-on automation asks on its page, scrubbed, escaped and quoted, as the board and Tasks' Needs you do
   since #1357. Until now it drew a question in words as its cue's fixed words alone, and read a question with choices, words
@@ -2778,6 +2785,13 @@ writes retain their existing interactive confirmation. This adds no unattended p
   `admin/test/helpers/script-dom.mjs`. This supersedes the older run-markup exception in clause (l).
 
 ## REQ-OPERATOR-CONSOLE-SCREENS
+
+- **AMENDED 2026-12-15 (#1470), a To do is drawn as words, with no answer box.** Wherever a question is drawn (Home, Needs you, the
+  board, its task, the run that asked, the pi panel) a To do shall say what it is, its steps with who ticked each, its day, its
+  cost as pi's estimate that pi-dispatch counts nowhere, its person and what pi wants back, to an operator, and that it is
+  reported with `pi-dispatch chat <run>`, not by a reply. No page shall draw a form that would take words for its answer. One
+  somebody holds is out of every count and list of what needs a person until its day, and its task is In line with that day;
+  on the day it is listed again, and an ordered one asks "Did they come?". `admin/test/console-todo.test.mjs`.
 
 - **AMENDED 2026-12-14 (#1309), one number of what needs a person.** Home, the sidebar's badge beside Tasks, the board and Needs you
   shall say the same number, on every page and for every role, worked out by one function (`needsCountOf`) over one rule
@@ -4376,7 +4390,8 @@ writes retain their existing interactive confirmation. This adds no unattended p
     "trigger changed" for a row with no field. Golden: `trigger-pool-refused.operator`.
     **AMENDED 2026-11-29 (#1140)**: and its question refusals: Before you change it also names a continuation in line the
     worker's own question check refuses on the file as it stands, as `question-policy-changed (the trigger that asked its
-    question)`, and on a trigger that asks in fresh mode says that a change of its event, forge, flow or ask mode withdraws its
+    question)`, and on a trigger that asks in fresh mode says that a change of its event, forge, flow or ask mode, and since
+    2026-12-15 (#1470) taking off the label or phrase that started the run that asked, withdraws its
     questions and refuses the runs their answers queued. Golden: `trigger-question-refused.operator`.
     **AMENDED 2026-11-29 (#1141)**: and the rest of the worker's checks that read the file: Before you change it also names a
     job in line refused as `approval-policy-changed (its approval policy)`, `once-already-spent (a one-shot already spent)`,
@@ -5235,6 +5250,17 @@ writes retain their existing interactive confirmation. This adds no unattended p
   `.github/scripts/console-width-check.mjs --require`.
 
 ## REQ-OPERATOR-CONSOLE-ACTIONS
+
+- **AMENDED 2026-12-15 (#1470), what a person does about a To do.** Four actions, each a person's alone, with a preview and a
+  Confirm, audited with the record's id and no word of the To do: `todo-report` (fields `questionId`, `generation`, `outcome`, `reference`,
+  `date`, `note`), paid, since it starts the asking trigger's run, whose reserve the preview says with what pi asked to have
+  back and the report lacks, by the name pi gave it, and that the item will read who reported it and not what; the reserve is the
+  asking trigger's as the file has it now, and a trigger that changed or is gone refuses the report there, as it does an answer; its
+  Undo is `answer-withdraw` until that run starts. `todo-tick` (`questionId`, `generation`, `steps`, `done`), `todo-hold` (`questionId`, `generation`, `hold`,
+  `day`, `note`) and `todo-release` (`questionId`, `generation`), free, queue nothing and write the record once, by the generation
+  the person saw; a tick's Undo takes back the steps it changed and no other, and a hold's is its release. `parked-answer` and `question-answer` shall
+  refuse a To do by name. No tool, kept page, card or agent reaches the four. Until a page draws their buttons they are sent
+  by `pi-dispatch chat` (`REQ-TERMINAL-CHAT`). `admin/test/console-actions.test.mjs`, `admin/test/console-todo.test.mjs`.
 
 - **AMENDED 2026-12-13 (#1309), follow-ups are set by a person, and stopping them takes one press.** `trigger-follow-up` (fields
   `index`, `pageDigest`, `mode`, `form`, `checks`, `conflict`, `maxTries`, `maxCostUsd`, `maxItemUsd`, `followUp`, `keyOrder`) changes a
@@ -8364,7 +8390,7 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
     the item goes to a person.
   - **Only a whole set that says the change is broken.** Checks still running beside a failed one are waited for, two hours at
     most. A set of only cancelled, approval-waiting, stale or warning checks starts nothing.
-  - **Held while a person is asked**, while a job of the item waits or runs, and while the queue is paused. At pickup another
+  - **Held while a person is asked** (AMENDED 2026-12-15, #1470: while its To do is not reported, held until a day or asking now, the word is `on-hold`), while a job of the item waits or runs, and while the queue is paused. At pickup another
     job of the item, or of its pull request, holds it too: it goes back in line with no attempt spent, so two paid runs
     never share a branch by it, and the first one's cost is on the record before the limit is judged. A conflict is said
     all the same: on the record, and in one comment on the pull request a conflict, in mode on only.
@@ -9773,13 +9799,22 @@ job's secrets). It follows the kept files' retention, and its caption and name s
 is; the picture is not, since the redactor reads text and not pixels, so it is an operator's alone (`REQ-CONSOLE-SECURITY`
 (l)) and nothing may say it was checked. A request without images parks, is kept and is drawn as before.
 
+**Extension (#1470, AMENDED 2026-12-15):** a run may ask for something only a person can do outside pi-dispatch, such as
+buying a part (`REQ-QUESTION-LIFECYCLE`, "A To do"). Where its worker also writes `PI_REQUEST_TODO`, `await_human_input` takes
+cue `action` with options `todo`, the two always together, and an optional `todo` object
+(`INT-REQUEST-FIELDS-CONTRACT`). An older worker never writes the flag, so its runner offers the tool as it was. In resume
+mode such a park differs in three things: it sets no forge label, it holds no reply written while it parked, and no
+comment on its issue is ever its answer, so the key's `parked` mark says that a To do waits and `not-parked` refuses a
+phrase-free reply.
+
 - **Statement**: A forge trigger may set `run.awaitInput: true` beside `run.resume: true`. Its jobs are then offered
   one tool, `await_human_input`, with which the agent, after posting a question on the issue or pull request itself,
   ends the run to wait for a person's answer. Such a run shall end as a **completed** run with the reason
   `awaiting-input`, promote its transcript like any completed run, mark its session key `parked`, and post one fixed
   comment saying how the run continues. The next run on the same key, started by a reply that reaches the forge's
   comment trigger, resumes from that transcript with the reply as data. Nothing waits in a container while the
-  person decides, and nothing is billed.
+  person decides, and nothing is billed. AMENDED 2026-12-15 (#1470): where the transcript could not be promoted there is nothing to
+  resume, so a question handed over is kept as fresh mode keeps one (`REQ-QUESTION-LIFECYCLE`).
 - **Scope**: The four forges. Cron, the CLI, `/dispatch` and an outbox child cannot park: they cannot arm
   `run.resume` (`REQ-RESUMABLE-SESSION`). Since issue #917 `run.awaitInput` without `run.resume` is fresh mode, refused
   at load on cron and beside `run.command` and `run.replicas` (`REQ-QUESTION-LIFECYCLE`). On an issue
@@ -9887,6 +9922,51 @@ is; the picture is not, since the redactor reads text and not pixels, so it is a
   comment on the forge always could (`parked-answer` with `text` and no `choice`); a fresh-mode choice question takes one of
   its choices alone, its record holding nothing else. A choice question's
   record is version 2, so an older console skips it rather than failing its whole read.
+- **A To do (AMENDED 2026-12-15, issue #1470)**: the cue `action` with options `todo`, in either mode, asks a person to do
+  something outside pi-dispatch that pi cannot: buy, book, sign, be there. Only the question's text is required. It may carry
+  `todo`: up to 8 `steps`, `neededBy` (a day and why), `outsideCost` (an amount, a currency and what it is, always pi's estimate), what
+  pi wants back (`report`: a reference, a date, a note, the first two by a name of their own where pi gives one), the one person it is
+  `for`, and what pi does next (`effects`: once it is done, and once it cannot be). pi shall never buy or book, and the tool
+  shall say so, that it never asks for a payment detail, and that nobody can check the act: what the run gets is the person's word.
+  - **A person reports it; nobody answers it.** An operator ticks steps (`tick`, undone for the steps that act changed and no other),
+    holds it, or reports it: `done`, with any of a reference, a date and a note, or `cannot`, with why. A report binds once like an
+    answer, and starts one run of the trigger that asked, in both modes, with the question, its steps and ticks, the day and note of
+    an order and the report fenced as data. In resume mode that run goes on in the saved conversation, on a pull request too, and
+    starts without it where it is gone; it takes its item's window, and in resume mode waits for a run that works in that
+    conversation, so two paid runs never share one. **No comment on a forge ever settles one, in either mode**: the worker's comment
+    says so when the To do opens, a comment with the phrase runs as the ordinary job it is, and a run that goes on with the
+    conversation for another reason leaves it open. No answer rule, draft, council or tool answers one.
+  - **A hold leaves it open and waits for a day**: `ordered` (it is on its way) or `remind`, until a day, with a note. It starts
+    no job and holds no slot. `expiresAt` and the due index move to 30 days after that day, so no sweep ends it before; a
+    cap passes over it and counts it in no place; a re-ask of the same To do (its steps, day and links in whatever words, its words where it has no steps) keeps the ticks, the hold
+    and a report in line, and any other To do under the key drops the ticks and the hold. A changed trigger withdraws it only once its
+    day has come; its item merging or closing ends it at once. A day is its 00:00 UTC, at most 60 days ahead (`TODO_HOLD_MAX_MS`) and,
+    in resume mode, no later than the last day the saved conversation can be resumed (`PI_SESSIONS_TTL_DAYS` from the park or
+    `PI_SESSION_MAX_AGE_DAYS` from its start, the sooner), refused with that reason. Every reader compares the day with its
+    own clock: on it the To do asks again, as one that came back, with nothing queued or written.
+  - **Its place**: a held one's task is in line with its day and no count of what needs a person holds it
+    (`DES-WORK-LANES`), and a follow-up on the task waits (`REQ-FOLLOW-UPS`). From one day before `neededBy` it is High, unless
+    the run called it Blocking, worked out on every read.
+  - **Who reads what**: steps, notes, the reference, the cost, the links and the person's name are an operator's. pi reads the
+    report, the ticks, and an order's day and note; the preview says so, and a reminder's note never leaves the operators. Every other
+    reader gets how many steps there are and are ticked, the day it is needed by, whether and until when it is held, and whether it
+    was reported done. The comment on the item names who reported it and whether it was done, never the reference or the note. A
+    cost outside is two strings beside the words that it is an estimate: no sum, cap or budget ever holds it.
+  - **Not yet**: an always-on automation's page takes no To do, refused by its parser and by the store, and a run on a folder
+    still asks nothing. The console draws one as words and says where it is reported (`pi-dispatch chat`); its buttons follow.
+- **An answer is used by a run that started (AMENDED 2026-12-15, issue #1470)**: the continuation claims the answer at its pickup and
+  writes its container's start on the record, and takes that start back where the runtime never started it. One that ends without a
+  container, refused at any check before it (the settings, the model pool, a lock or a wait that ran out, a cap, a pending approval,
+  a changed gate, an image), cancelled, or out of attempts, puts the question back as it was, a To do with its ticks, hold and what was
+  reported, with one fixed comment on the item after the refusal's own; the person answers again, or sends the same report again.
+  Where the store does not answer at that moment, the run's result stands and the run is not tried again for it: the sweep puts the
+  question back at its next look, at most 30 minutes later, and never while that run's job waits, runs or will be tried again. The
+  public comment of an answer or a report says that a run is in line and never that one goes on. One whose item had closed ends
+  instead.
+- **A question whose conversation could not be saved is asked all the same (AMENDED 2026-12-15, issue #1470)**: where a resume-mode
+  run's transcript is refused (too large, locked, a full disk), its question or To do is kept as fresh mode keeps one, and the run an
+  answer starts begins without the conversation. The opening comment, the run record (no `awaiting-input`, the question's mode
+  `fresh`) and the worker log say so. Before, it was kept nowhere and the item was told to reply.
 - **A resident's question (AMENDED 2026-12-01, issue #1166)**: a resident whose entry asks questions
   (`REQ-RESIDENT-SERVICES`, "Its questions") asks through a `question` block on its living page, with the same key, cue,
   options and choices. Its record is the same store's, keyed by the resident's name and the key in place of an item, flow
@@ -9941,7 +10021,9 @@ is; the picture is not, since the redactor reads text and not pixels, so it is a
   ask; (4) an operator's withdraw, person-only and audited, of an open question or of an answered one its continuation has not claimed (its queued continuation then refuses at pickup, `question-superseded`, with no spend), and, AMENDED 2026-12-13 (#1357), of a claimed one whose continuation never went on: its job is on no queue, inside the days a finished job is kept, and no record of it is kept; judged again in the step that ends it, never one whose job exists; (5) the sweep: expiry a fixed 30 days after the latest ask,
   the item merged, closed or gone (read at most once per 30 minutes per question and 20 reads a tick, claimed across the
   fleet; Azure work items are not read, `OQ-060`), and a trigger change; (6) the cap; (7) the cancel of a waiting job that
-  carries its answer (issue #1436). No other run can clear a question.
+  carries its answer (issue #1436). No other run can clear a question. A To do (issue #1470) is answered by a person's report alone, and
+  (2) never ends it; a person's ticks and hold change it and leave it open. AMENDED 2026-12-15 (#1470), (8): the run that took an answer and
+  ended before its container started puts it back, open as it was.
 - **One question, one waiting run**: a run waits on its question only while the record is open AND the record's
   current ask is that run's (its generation). A resume chain that asks again under the same key, or a re-ask, leaves the
   older run answered on every surface (the Parked rows, Needs you, the run API, the parked answer planner, the run
@@ -9960,9 +10042,12 @@ is; the picture is not, since the redactor reads text and not pixels, so it is a
   fact; no agent tool can answer or withdraw. AMENDED 2026-12-09 (#1292, the owner's decision of 2026-12-07): the fleet
   chat may draft an answer as a card the person confirms in their own session (`question-answer`'s mode `chat-card`,
   `REQ-FLEET-CHAT`); no tool applies one.
-- **The continuation**: at its pickup the worker checks the record's state, generation and continuation id, checks the
-  live trigger (the same entry, flow, type, forge and mode, else `question-policy-changed`, the record withdrawn and one
-  fixed comment), claims the record, and only then passes every normal gate.
+- **The continuation**: at its pickup the worker checks the record's state, generation and continuation id (a recovered run's under
+  the id it recovers, `recoveryOf`), checks the live trigger (the same trigger by its identity, what started the run that asked among it, wherever
+  it stands in the file, with the same flow, type, forge and mode, else `question-policy-changed`, the record withdrawn and one fixed comment), claims the record, and
+  only then passes every normal gate. AMENDED 2026-12-15 (#1470): its model, cap, turns, secrets, image and the rest of its trigger's
+  fields are that trigger's as the file has it then, and an answer is checked against the trigger before it binds, in the console's
+  preview and at its pickup.
 - **Console**: purple (the existing `parked` styling) with the cue's fixed words ("Awaiting owner decision") on Runs by
   project (the asking run keeps its green completed pill; the question is the parked item beside it), Needs you (with
   the item linked and the headline counting it), its task (ask count, the run and the item, its words for an operator, the
@@ -9972,7 +10057,10 @@ is; the picture is not, since the redactor reads text and not pixels, so it is a
   the console's read bound (the newest 200 open questions) Home and Needs you count and say how many more are open.
 - **Resume parks never depend on the store**: in resume mode a record that cannot be written (a store fault, or a newer
   release's record) is logged, the park completes as it did before (label, window, held replies, comment), and the run
-  record names no question, so the later-run rule judges it.
+  record names no question, so the later-run rule judges it. AMENDED 2026-12-15 (#1470): that holds for a question whose
+  conversation was saved, which a reply resumes with or without a record. A To do, and a question whose conversation could not
+  be saved, live on their record alone in this mode too, so a run whose record could not be written ends
+  `question-state-unavailable`, as a fresh ask does.
 - **Traces to**: `REQ-AWAIT-INPUT`, `DES-QUESTION-RECORD-IS-THE-TRUTH`, `DES-AWAIT-INPUT-ENDS-THE-JOB`,
   `INT-QUESTION-STATE-CONTRACT`, `INT-CONTAINER-JOB-INPUTS`, `INT-RUN-HISTORY-FILE-CONTRACT`,
   `CONST-ISSUE-TEXT-IS-DATA`, `CONST-TRIGGER-AUTHOR-GATE`, `CONST-RETRY-INFRA-ONLY`, `CONST-BUDGET-BEFORE-TOKENS`,
@@ -9995,7 +10083,16 @@ is; the picture is not, since the redactor reads text and not pixels, so it is a
   unlisted key not binding, and the continuation's choice (`worker/test/question-runtime.test.mjs`,
   `worker/test/processor-question.test.mjs`, `worker/test/prepare-github.test.mjs`); the console's buttons, previews and
   `Chosen: <key> (<label>)` (`admin/test/console-parked.test.mjs`, `admin/test/console-actions.test.mjs`, the panel
-  goldens); a new option without a record version rule fails (`worker/test/store-versions-files.test.mjs`).
+  goldens); a new option without a record version rule fails (`worker/test/store-versions-files.test.mjs`). Issue #1470: the
+  tool unchanged without `PI_REQUEST_TODO`, its words and every refusal with it (`image/runner/test/request-fields.test.mjs`);
+  a To do of either mode asked, ticked, held for 45 days with the sweep running through them, released, reported and
+  continued once, a report and a tick at the same moment, the session's end, the caps, a re-ask, a changed trigger, a report given back
+  and sent again, and a hostile string through every copy (`worker/test/question-todo.test.mjs`); the same give-back of an ordinary
+  answer, a conversation that could not be saved and a recovered run (`worker/test/processor-question.test.mjs`); the trigger by its
+  identity and its live fields (`worker/test/question-runtime.test.mjs`); the window (`worker/test/question-enqueue.test.mjs`); a comment that settles none and the two comments
+  (`worker/test/processor-question.test.mjs`, `worker/test/held-replies.test.mjs`); a new cue without a version rule fails
+  (`worker/test/store-versions-files.test.mjs`); what every page, count and role reads, and the planners
+  (`admin/test/console-todo.test.mjs`, `admin/test/console-actions.test.mjs`).
 
 ## REQ-ANSWER-WITHDRAW
 
@@ -10011,7 +10108,8 @@ is; the picture is not, since the redactor reads text and not pixels, so it is a
   (s)), and writes nothing in the approval's or the question's record.
 - **The store is asked too**: a pickup decides before later gates that may put the job back in line with no attempt counted
   (a machine with no free slot, a newer triggers file), so the queue alone cannot say that nothing was decided. An
-  approval must read `pending`, a fresh-mode question `open` at the generation answered, at the preview and again as the
+  approval must read `pending`, a fresh-mode question and a To do of either mode (AMENDED 2026-12-15, #1470) `open` at the generation answered or
+  one that asked exactly the same since, at the preview and again as the
   last check before the job is removed. One whose decision is this job's is refused as taken. "pi has it" is said of no other:
   a deadline that passed first (`late`), another answer taken first (`first`), a job refused at its pickup or taken back by
   another person (`gone`) and a request that closed meanwhile each have their own sentence
@@ -10044,6 +10142,9 @@ is; the picture is not, since the redactor reads text and not pixels, so it is a
   the pass `choice-question` at the park, before any forge identity read, job or reserve, under a `classify` rule and a
   `draft` rule alike, and starts no draft job; a fresh-mode choice question starts none already. Its row in Needs you
   and its task name the pass ("it asks a person to pick one of its named choices").
+
+- **A To do takes no draft (AMENDED 2026-12-15, #1470)**: a park whose ask is a To do (`REQ-QUESTION-LIFECYCLE`) waits for a person's
+  report, which no draft gives, so no draft job starts and nothing is recorded of one, in either mode.
 
 - **A council's question takes no draft (AMENDED 2026-12-13, #1240)**: where the project has a council that looks at the
   question (`REQ-PROJECT-COUNCIL`), no answer rule is asked about it: one request is never both voted on and drafted for.
@@ -10576,6 +10677,15 @@ is; the picture is not, since the redactor reads text and not pixels, so it is a
     message at a time by default, are pinned in `image/runner/test/pinned-api.test.mjs`, the issue #670 test).
 
 ## REQ-TERMINAL-CHAT
+
+- **AMENDED 2026-12-15 (#1470), a To do.** A run whose To do is open shall open the reply view in either mode, and for as long as
+  the To do is open, also once the run's record, job and transcript are gone (`/api/run` then answers from the question store's
+  open ones). The view shows the To do's words from the run API (an operator's) and takes commands alone, each one console action
+  with its preview and confirm: `/tick` and `/untick` with step numbers, `/ordered` and `/remind` with a day and a note,
+  `/now`, `/done` with a note and lines `reference:` and `date:`, `/cannot` with why, and `/again`, which sends a report whose run did
+  not start once more. The address of an issue or pull request opens its open To do before a newer run on it, since the comment that
+  asked names that address. Anything else typed is refused and settles nothing. A tick, a hold and a release keep the view, with the To do as it then is
+  (`worker/test/chat-view.test.mjs`, `admin/test/console-todo.test.mjs`).
 
 - **Statement**: An operator shall be able to open a run's chat in a terminal with `pi-dispatch chat <run-id |
   issue-or-PR-url | session-key> [--fork] [--force] [--tools] [--pi <path>] [--console <addr>] [--yes]`, and on the
@@ -14594,3 +14704,4 @@ since every value in it is the console's and the person's.
 | 2026-12-15 (#1462, Home's always-on questions in their words) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, "Home" and "Needs you's items": Home's row of an always-on automation's question quotes its words, with the automation that asked on its page, where a question in words said its cue alone, so five questions of one automation were five rows alike (the owner's decision of 15 Dec; one with choices was read with its labels and drawn in its words already); a read that fails says so beside the cue, on Home and on the board's card, by the one part that draws both. **`REQ-CONSOLE-SECURITY` AMENDED**, a dated bullet on clause (l): the words are read in the one question read, for the always-on automations' questions among the rows Home draws (at most 5) and no others, Home's choice-label read leaving them out where it read one with choices past its rows, an operator's (a read-only console's too, without the choices), the fleet chat's as Needs you's are, never a viewer's, an agent's, the snapshot's or `/api/state`'s. UNCHANGED, checked: `REQ-RESIDENT-SERVICES` "Its questions" (a viewer reads a question's state, time and cue words, never its words, as before; no record, block or answer changes), `REQ-QUESTION-LIFECYCLE` (no record changes), `INT-QUESTION-STATE-CONTRACT` and `INT-REQUEST-FIELDS-CONTRACT` (the operator's read `residentQuestionWordsOf` and the record as they were; a resident's question carries no request fields), `REQ-FLEET-CHAT` (`dispatch_parked` and the chat's read of Needs you already held every resident's words; `dispatch_page` of Home now holds those of its rows, scrubbed as every page's text), the board's and Needs you's reads (`REQ-OPERATOR-CONSOLE-SCREENS` "Tasks" and "Needs you", as they were). Acceptance: `admin/test/console-home-resident-words.test.mjs`, the panel golden `overview-question-resident.operator`, the WorkNeedsYou ledger. |
 | 2026-12-15 (sample names) | Wording only. The examples in `REQ-NAMED-LOCKS`, `REQ-PRIVATE-ENDPOINTS` and `REQ-MULTI-HOST-COORDINATION` use the repository's sample names (an endpoint `dev-board`, a lock `web-test-stack`, a project `webshop`, hosts `host-a1`, `host-a` and `Host-A.local`, labels `pi:deploy-check` and `pi:hw-check`, addresses in `192.168.1.0/24`). No entry's meaning moves; every requirement and acceptance clause is UNCHANGED, checked. |
 | 2026-12-15 (#1456, no limit) | **`REQ-RUNNER-TURN-BUDGET` AMENDED**, NEW bullet "No limit": the word `"none"` and where it is taken, what ends such a run, the number its container is handed, what always keeps a number (a resident, a review, a follow-up, a chained child, and an agent's own start), who may set it, and doctor's three lines with what is left to end each. **`REQ-MODEL-POLICY` AMENDED**, the #968 bullet: a mixed pool runs under the explicit `"none"`, and refuses as before with the field left out. **`REQ-TOKEN-ACCOUNTING-AND-CAPS` AMENDED**: a trigger's own cap may be lifted, the deployment's never by a trigger, and an uncapped job's refusal under a window names both ways out. **`REQ-JOB-ACTIVITY-LIMITS` AMENDED**: what a run with neither bound is left with; none of its limits moves. **`REQ-FOLLOW-UPS`, `REQ-DELEGATED-MERGE` and `REQ-STARTERS` AMENDED**: each keeps a number of its own. **`REQ-SUBSCRIPTION-AUTHENTICATION` AMENDED** in one clause, the pool's cap. **`REQ-ADMIN-VIA-PI-EXTENSION` AMENDED** in one clause, `dispatch_trigger_edit`'s `maxTurns`. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, (e): a folder run's re-run keeps its own turns and cap and says them. UNCHANGED, checked: `REQ-SPEND-CAPS-MULTI-WINDOW` (a window reserves and refuses as it did), `REQ-RUN-RECOVERY` (a durable run's holds multiply only where there is a cap to hold), `REQ-RESIDENT-SERVICES` (a segment keeps its hold and gets 30 turns where the deployment's are lifted), `REQ-SCOPED-LIMITS`, `REQ-OPERATOR-CONSOLE-SCREENS` (no page gains a control here; what shows the word shows it in words), `REQ-CONSOLE-SECURITY`, `REQ-FLEET-CHAT` (a proposal of the word waits for its card as every edit does). |
+| 2026-12-15 (#1470, a To do) | **`REQ-QUESTION-LIFECYCLE` AMENDED**: NEW bullet "A To do", what only a person can do outside pi-dispatch, asked with cue `action` and options `todo`, ticked, held until a day, and reported by a person instead of answered; a forge comment never settles one; the writers' list says that a report is its only answer. NEW bullets for every question: an answer is used only by a run that started, and one whose conversation could not be saved is asked all the same, so "Resume parks never depend on the store" holds no longer for it nor for a To do. "The continuation" finds its trigger by identity and runs under its fields as they are then. **`REQ-RUNNER-TURN-BUDGET` AMENDED**, "No limit": that run takes the trigger's `"none"`, since a person started it, and a follow-up's never does. **`REQ-AWAIT-INPUT` AMENDED**: the extension that offers it under `PI_REQUEST_TODO` and what a park on one leaves out. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: `todo-report`, `todo-tick`, `todo-hold`, `todo-release`. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: drawn as words with no answer box, and where a held one stands. **`REQ-TERMINAL-CHAT` AMENDED**: its commands, and what an item's address opens. **`REQ-FOLLOW-UPS` AMENDED**: a follow-up waits while one is held. **`REQ-CONSOLE-SECURITY` AMENDED** in (l): what of one is an operator's. **`REQ-PARKED-ANSWERER` AMENDED**: it takes no draft. **`REQ-ANSWER-WITHDRAW` AMENDED**: a report of either mode is taken back as a fresh-mode answer is. `REQ-APPROVAL-GATES`, `REQ-PROJECT-COUNCIL` and `REQ-RESIDENT-SERVICES` UNCHANGED, checked: a To do is no approval, no council is asked about one, and an always-on automation asks for none yet. |

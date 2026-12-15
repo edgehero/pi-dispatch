@@ -24,8 +24,9 @@ test("the worker's package exports the contract, so the console reads the cue wo
 });
 
 test("every cue has fixed words, and the words name no model text", () => {
-	assert.deepEqual([...worker.QUESTION_CUES], ["input", "decision", "owner-decision", "information"]);
-	for (const cue of worker.QUESTION_CUES) assert.match(worker.questionCueWords(cue), /^Awaiting [a-z ]+$/);
+	assert.deepEqual([...worker.QUESTION_CUES], ["input", "decision", "owner-decision", "information", "action"]);
+	for (const cue of worker.QUESTION_CUES.slice(0, 4)) assert.match(worker.questionCueWords(cue), /^Awaiting [a-z ]+$/);
+	assert.equal(worker.questionCueWords("action"), "To do", "issue #1470: nobody is awaited for an answer");
 	assert.equal(worker.questionCueWords("owner-decision"), "Awaiting owner decision");
 	for (const bad of ["", "Owner-decision", "toString", "__proto__", null, undefined, 1]) assert.equal(worker.questionCueWords(bad), null, String(bad));
 });
@@ -66,7 +67,7 @@ test("the two modes map to the runner's two env values", () => {
 const CHOICES = [{ key: "fix", label: "Fix it now" }, { key: "review", label: "Ask for a review" }, { key: "skip", label: "Leave it" }];
 
 test("issue #1165: a choice ask carries 2 to 4 named choices, each label trimmed, and only a choice ask carries any", () => {
-	assert.deepEqual([...worker.QUESTION_OPTIONS], ["free-text", "approve-decline", "choice"]);
+	assert.deepEqual([...worker.QUESTION_OPTIONS], ["free-text", "approve-decline", "choice", "todo"]);
 	assert.deepEqual([worker.QUESTION_CHOICES_MIN, worker.QUESTION_CHOICES_MAX, worker.QUESTION_CHOICE_LABEL_MAX, worker.QUESTION_CHOICE_KEY_RE.source], [2, 4, 40, "^[a-z][a-z0-9-]{0,23}$"]);
 	assert.deepEqual(worker.normalizeAsk({ key: "triage", options: "choice", choices: CHOICES, question: "Fix, review or skip?" }), { key: "triage", cue: "input", options: "choice", choices: CHOICES, question: "Fix, review or skip?" });
 	assert.deepEqual(worker.normalizeAsk({ options: "choice", choices: [{ label: " Fix it now  ", key: "fix" }, { key: "a".repeat(24), label: "x".repeat(40) }] }).choices, [{ key: "fix", label: "Fix it now" }, { key: "a".repeat(24), label: "x".repeat(40) }], "trimmed, and the bounds are inclusive");
@@ -116,4 +117,14 @@ test("issue #1165: the question file carries the choices through its digest, and
 	// A file of today's options is the same bytes it was before the option existed.
 	assert.equal(worker.questionFileText({ ask: { key: "k", cue: "decision", options: "free-text", question: "Which?" }, withdraw: [] }), '{"version":1,"ask":{"key":"k","cue":"decision","options":"free-text","question":"Which?"},"withdraw":[]}');
 	assert.equal(runner.normalizeAsk(ask) !== null && JSON.stringify(runner.normalizeAsk(ask)) === JSON.stringify(worker.normalizeAsk(ask)), true, "the runner's copy reads it the same");
+});
+
+test("issue #1470: a To do is its cue, its options and its words, in either mode, and neither half alone", () => {
+	const todo = { key: "ups", cue: "action", options: "todo", question: "Buy two batteries." };
+	assert.deepEqual(worker.normalizeAsk(todo), todo);
+	for (const bad of [{ ...todo, options: undefined }, { ...todo, cue: undefined }, { ...todo, cue: "input" }, { ...todo, options: "choice", choices: CHOICES }, { ...todo, question: undefined }]) assert.equal(worker.normalizeAsk(bad), null, JSON.stringify(bad));
+	const forge = { kind: "github", base: "https://github.com", repo: "acme/ops" };
+	const request = { todo: { steps: ["Buy 2 batteries"] } };
+	assert.deepEqual(worker.normalizeAsk({ ...todo, request }, { forge }).request, request);
+	assert.equal(worker.normalizeAsk({ key: "q", question: "x", request }, { forge }), null, "a plain question carries none");
 });

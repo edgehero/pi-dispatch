@@ -216,7 +216,8 @@ test("an already-aborted signal returns {code:137, aborted:true} and NEVER spawn
 	const ac = new AbortController();
 	ac.abort();
 	const result = await runContainer({ job: JOB, prepared: PREPARED, name: "j1", signal: ac.signal });
-	assert.deepEqual(result, { code: 137, aborted: true, turns: null, tokens: null, session: null, usage: null, context: null, exitReason: null });
+	// `started: false`: the runtime was never asked, which an answer's run needs to know (issue #1470).
+	assert.deepEqual(result, { code: 137, aborted: true, started: false, turns: null, tokens: null, session: null, usage: null, context: null, exitReason: null });
 	assert.equal(rec.cmd, undefined, "no container may start once the timeout has fired");
 });
 

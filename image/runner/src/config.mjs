@@ -108,6 +108,9 @@ export function parseRunnerEnv(env, { steerFrames = false, resident = false } = 
 		// Issue #1405: whether both request tools also offer a detail's images, which only a worker that reads them writes
 		// beside PI_REQUEST_FIELDS. `false` keeps their schemas and words byte for byte what they were.
 		requestImages: parseRequestImages(env, "PI_REQUEST_IMAGES", env.PI_REQUEST_FIELDS !== undefined && env.PI_REQUEST_FIELDS !== ""),
+		// Issue #1470: whether await_human_input also offers a To do (cue `action` with options `todo`), which only a worker
+		// that reads one writes beside PI_REQUEST_FIELDS. `false` keeps the tool's schema and words byte for byte what they were.
+		requestTodo: parseRequestTodo(env, "PI_REQUEST_TODO", env.PI_REQUEST_FIELDS !== undefined && env.PI_REQUEST_FIELDS !== ""),
 		...parseApprovalEnv(env),
 		// INT-CONTAINER-JOB-INPUTS (issue #644): the trigger's run.progress -- whether the job is offered the
 		// report_progress tool. `false` (the default) is byte-identical to every job before the feature.
@@ -352,6 +355,18 @@ function parseRequestImages(env, name, requestFields) {
 	if (raw === undefined || raw === "") return false;
 	if (raw !== "1") throw configError(`invalid ${name}: ${JSON.stringify(raw)} (want "1" to offer images in a request's details, or leave it unset)`);
 	if (!requestFields) throw configError(`${name} is set but PI_REQUEST_FIELDS is not: a worker that reads a detail's images reads its request fields too`);
+	return true;
+}
+
+// env-internal PI_REQUEST_TODO: the worker's own per-job input (issue #1470), "1" or absent. A runner offers a To do only then:
+// a worker of an earlier release refuses a question file whose cue or options it does not know, so a To do sent to it would
+// be one nobody sees. A flag of its own, never a key of PI_REQUEST_FIELDS, which an earlier runner reads strictly. Strict and
+// refused alone for parseRequestSummary's reasons.
+function parseRequestTodo(env, name, requestFields) {
+	const raw = env[name];
+	if (raw === undefined || raw === "") return false;
+	if (raw !== "1") throw configError(`invalid ${name}: ${JSON.stringify(raw)} (want "1" to offer a To do, or leave it unset)`);
+	if (!requestFields) throw configError(`${name} is set but PI_REQUEST_FIELDS is not: a worker that reads a To do reads a question's request fields too`);
 	return true;
 }
 

@@ -55,7 +55,7 @@ import { consoleAnswerBy, consoleQuestionOf } from "./console-answer.mjs";
 import { deferKey } from "./defer-reasons.mjs";
 import { dropKey, dropModelAttempt, modelAttemptIdOf } from "./model-attempts.mjs";
 import { dropModelSelection, identityForModelSelection } from "./model-selection-state.mjs";
-import { makeQuestionStore } from "./question-record.mjs";
+import { askStands, makeQuestionStore } from "./question-record.mjs";
 import { sessionKeyFor } from "./session-key.mjs";
 import { HELD_SET, jobKey, leaseKey } from "./wait-state.mjs";
 import { lifecycleRemovalLines } from "./lifecycle-feed.mjs";
@@ -451,7 +451,7 @@ export async function carriedQuestion(store, data, jobId, { queuedAt = null } = 
  * a worker took, `"endsOpen"` for one still open, null where it ends none.
  */
 export function carriedQuestionEnds({ record, generation, open }, jobId) {
-	if (!record || record.generation !== generation) return null;
+	if (!record || !askStands(record, generation)) return null;
 	if (record.state === "open") return open ? "endsOpen" : null;
 	if (record.state !== "answered" && record.state !== "claimed") return null;
 	return record.answer?.continuation === jobId || (record.state === "answered" && record.answer?.decisionId === jobId) ? "ends" : null;

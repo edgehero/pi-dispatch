@@ -292,7 +292,7 @@ async function questionWorld(w, q) {
 	return async (over = {}) => {
 		const item = { kind: "github", repo: `acme/cancel-${tail()}`, target: { type: "issue", number: 7 } };
 		const id = questionId({ ...item, flow: "review", key: asks.key });
-		const ask = (runId, at = Date.now() - 60_000) => makeQuestionStore({ redis: w.redis }).publish({ ...item, flow: "review", ...asks, continueJob: { ...item, flow: "review", trigger: { matched: { index: 0, type: "label" } } }, runId, at, ...over });
+		const ask = (runId, words = {}) => makeQuestionStore({ redis: w.redis }).publish({ ...item, flow: "review", ...asks, continueJob: { ...item, flow: "review", trigger: { matched: { index: 0, type: "label" } } }, runId, at: Date.now() - 60_000, ...over, ...words });
 		for (const key of [keys.record(id), keys.item(item)]) w.keys.add(key);
 		w.cleanups.push(() => Promise.all([keys.open, keys.due, keys.check].map((key) => w.redis.zrem(key, id))));
 		assert.equal((await ask("gh-asked")).ok, true);
@@ -392,9 +392,14 @@ test("a cancel of an answer no worker took ends its question too, where taking t
 	// A job of an earlier answer: the question was asked again since, and waits on.
 	const c = await asking();
 	const old = await c.answerJob();
-	assert.equal((await c.ask("gh-asked-later")).role, "re-asked");
+	assert.equal((await c.ask("gh-asked-later", { text: "Something else now?" })).role, "re-asked");
 	assert.equal((await w.removeQueuedJob({ redis: w.redis, queue: q, job: old, jobId: old.id })).question, undefined);
 	assert.deepEqual([(await c.record()).state, (await c.record()).generation], ["open", 2]);
+	// Asked again in exactly the same words, the answer in line is still to that question (issue #1470), so its cancel ends it.
+	const d = await asking();
+	const still = await d.answerJob();
+	await d.ask("gh-asked-the-same");
+	assert.equal((await w.removeQueuedJob({ redis: w.redis, queue: q, job: still, jobId: still.id })).question, "ended");
 });
 
 test("a cancel and a worker taking the same run have one winner, over and over, and no answered or claimed question is left behind by the cancel", { skip }, async (t) => {

@@ -38,6 +38,7 @@
  * never a transcript), a read-only console, a run whose trigger did not arm steering, and an armed run whose inbox is
  * closed each have their own sentence (`editorAvailability`), so a missing box is never mistaken for a broken one.
  */
+import { isTodo, parseTodoInput, TODO_COMMANDS, todoDayOf } from "./question-todo.mjs";
 
 /** The most bytes of one entry's text the screen keeps; the rest is cut and the cut is said. */
 export const ENTRY_MAX_BYTES = 64 * 1024;
@@ -681,9 +682,37 @@ export async function questionOf({ client, info, who, timeoutMs = QUESTION_TIMEO
 }
 
 /**
+ * Issue #1470: a To do's words as the reply view draws them, from an operator's run document (`info.todo`): what is asked, each
+ * step with its number and its tick, the day, the cost and that it is an estimate, whom it is for, what pi wants back
+ * and does next, the hold it is under, and a report whose run did not start. Empty for a role that is handed none.
+ */
+export function todoLines(todo) {
+	if (todo === null || typeof todo !== "object") return "";
+	const steps = Array.isArray(todo.steps) ? todo.steps : [];
+	const hold = todo.hold ?? null;
+	const back = todo.returned ?? null;
+	// What pi calls each thing it wants back, or the plain word where it gave it no name.
+	const wanted = todo.report !== null && typeof todo.report === "object" ? Object.entries(todo.report).map(([part, name]) => (typeof name === "string" ? name : `a ${part}`)) : [];
+	return [
+		...(typeof todo.text === "string" && todo.text !== "" ? [todo.text] : []),
+		...(steps.length > 0 ? ["", ...steps.map((step, i) => `${i + 1}. [${step.done === true ? "x" : " "}] ${step.text}${step.done === true ? ` (${step.by})` : ""}`)] : []),
+		...(todo.neededBy ? ["", `Needed by ${todo.neededBy.date}: ${todo.neededBy.why}`] : []),
+		...(todo.outsideCost ? [`Costs outside: about ${todo.outsideCost.amount} ${todo.outsideCost.currency}${todo.outsideCost.note ? ` ${todo.outsideCost.note}` : ""}, pi's estimate. pi-dispatch pays none of it and counts none of it.`] : []),
+		...(typeof todo.for === "string" ? [`For ${todo.for}`] : []),
+		...(wanted.length > 0 ? [`pi wants back: ${wanted.join(", ")}`] : []),
+		...(typeof todo.effects?.done === "string" ? [`Once it is done: ${todo.effects.done}`] : []),
+		...(typeof todo.effects?.cannot === "string" ? [`If it cannot be done: ${todo.effects.cannot}`] : []),
+		...(hold ? [`${hold.kind === "ordered" ? "Ordered" : "Put off"} by ${hold.by} until ${todoDayOf(hold.until)}${hold.note ? `: ${hold.note}` : ""}`] : []),
+		...(back ? ["", `${back.by} reported it ${back.outcome === "done" ? "done" : "as something that cannot be done"}${back.reference ? `, reference ${back.reference}` : ""}${back.date ? `, date ${back.date}` : ""}${back.note ? `: ${back.note}` : ""}`, `Its run did not start (${back.reason}), so it asks again. Once that is settled, /again sends that report once more.`] : []),
+	].join("\n");
+}
+
+/**
  * The reply view: the question (as markdown) and a multi-line editor whose Enter sends the console's `parked-answer`
  * action for the run's job, previewed and confirmed on screen. A refusal is printed as the console sent it, and the
- * editor stays for another try. Resolves `{answered: true, result}` or `{detached: true}`.
+ * editor stays for another try. Resolves `{answered: true, result}` or `{detached: true}`. Issue #1470: an open To do takes its
+ * own commands (`parseTodoInput`), each the console action it names; a tick, a hold or a release leaves it open and keeps the
+ * view, with the To do as it then is, and a report resolves as an answer does.
  */
 export async function runReplyView({ client, info, who, question, pi, terminal, theme = chatTheme(), onScreen = () => {}, proc = process }) {
 	let finished = false;
@@ -701,6 +730,10 @@ export async function runReplyView({ client, info, who, question, pi, terminal, 
 	const fresh = info?.question?.mode === "fresh" && info.question.state === "open" ? info.question : null;
 	// Issue #1165: an open choice question, in either mode, is answered with `/choose` and one of its keys.
 	const choosing = info?.question?.state === "open" && info.question.options === "choice" ? info.question : null;
+	// Issue #1470: an open To do, in either mode, is reported and never answered.
+	const todo = isTodo(info?.question) && info.question.state === "open" ? info.question : null;
+	// Its last report, where that report's run did not start: what `/again` sends.
+	let last = info?.todo?.returned ?? null;
 	const choiceKeys = Array.isArray(choosing?.choiceKeys) ? choosing.choiceKeys.filter((key) => typeof key === "string") : [];
 	const screen = makeChatScreen({ pi, terminal, theme, proc, onDetach: () => finish({ detached: true }), onSubmit: (text) => void submit(text) });
 	onScreen(screen);
@@ -712,9 +745,24 @@ export async function runReplyView({ client, info, who, question, pi, terminal, 
 		const lines = [];
 		let got;
 		try {
+			if (todo) {
+				const typed = parseTodoInput(text, { ...todo, last });
+				if (typed.refusal) {
+					keep();
+					return screen.setNotice(typed.refusal, "bad");
+				}
+				got = await client.act(typed.action, typed.body, { print: (l) => lines.push(l), confirm: () => screen.confirm(lines) });
+				if (!got.refusal && !got.declined && typed.action !== "todo-report") {
+					const now = await client.run({ id: jobId ?? info?.run?.id }).catch(() => null);
+					const fresh = now?.status === 200 ? now.json : null;
+					if (fresh?.todo) last = fresh.todo.returned ?? null;
+					if (fresh?.todo) screen.addBlock("the To do now", todoLines({ ...fresh.todo, text: null }).trim());
+					return screen.setNotice(`${got.result?.change?.summary ?? "done"}. It is still open: report it once it is done.`, "accent");
+				}
+			}
 			// Issue #1165: a choice question takes `/choose <key>` alone: on its record in fresh mode, as the parked run's
 			// answer in resume mode, where the console sends the choice and its label as the reply.
-			if (choosing) {
+			else if (choosing) {
 				const chose = /^\/choose[ \t]+([a-z][a-z0-9-]{0,23})$/.exec(String(text).trim());
 				if (!chose || (choiceKeys.length > 0 && !choiceKeys.includes(chose[1]))) {
 					keep();
@@ -751,10 +799,11 @@ export async function runReplyView({ client, info, who, question, pi, terminal, 
 	screen.setStatus(statusText(info));
 	const approval = info?.run?.reason === "awaiting-approval" ? info.run.approval : null;
 	if (approval) screen.addBlock("approval gate", `${approval.action}\n${approval.action === "budget-raise" ? "Worker-enforced: the declared cap remains subject to deployment and scoped budgets." : "Advisory: the worker does not enforce this external action."}`);
-	if (question?.question) screen.addBlock("the run asked", question.question, { markdown: true });
+	if (todo) screen.addBlock("a To do for a person", todoLines(info.todo) || "Its words could not be read: they are on its issue or pull request, and for an operator alone.");
+	else if (question?.question) screen.addBlock("the run asked", question.question, { markdown: true });
 	else screen.addBlock("the run asked", question?.pointer ?? "The question could not be read.");
 	screen.setEditor(editorAvailability({ mode: "reply", who, info }));
-	screen.setNotice(screen.editorShown ? approval ? "Type /approve, /decline [reason], or a question (no approval). Enter previews it; Ctrl+C leaves without deciding." : choosing ? `Type /choose and one of the question's keys${choiceKeys.length > 0 ? ` (${choiceKeys.join(", ")})` : ""}: Enter previews it. Ctrl+C leaves without answering.` : fresh?.options === "approve-decline" ? "Type /approve or /decline [reason]: Enter previews it, and the answer starts a new run of the flow that asked. Ctrl+C leaves without deciding." : "Type the answer: Enter previews it, Shift+Enter starts a new line, Ctrl+C leaves without answering." : "Ctrl+C leaves.");
+	screen.setNotice(screen.editorShown ? approval ? "Type /approve, /decline [reason], or a question (no approval). Enter previews it; Ctrl+C leaves without deciding." : todo ? `${TODO_COMMANDS.join(". ")}. Enter previews each; Ctrl+C leaves it as it is.` : choosing ? `Type /choose and one of the question's keys${choiceKeys.length > 0 ? ` (${choiceKeys.join(", ")})` : ""}: Enter previews it. Ctrl+C leaves without answering.` : fresh?.options === "approve-decline" ? "Type /approve or /decline [reason]: Enter previews it, and the answer starts a new run of the flow that asked. Ctrl+C leaves without deciding." : "Type the answer: Enter previews it, Shift+Enter starts a new line, Ctrl+C leaves without answering." : "Ctrl+C leaves.");
 	screen.start();
 	return result;
 }

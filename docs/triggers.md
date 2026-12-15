@@ -1550,6 +1550,9 @@ run costs. Give such a schedule a `maxMinutes`, or a cap.
 - a run an agent starts by itself: `dispatch_run`, or a Fire now or a re-run that no person confirmed, also where the trigger
   itself says `"none"`. One you confirm, on a page or on the fleet chat's card, is yours and has no turn limit where you said so.
 
+The run that goes on once you answer a question or report a To do is yours too: it takes its trigger's limits as they are then,
+`"none"` among them, and the page where you answer says so before you confirm. A follow-up that asked goes on with a follow-up's.
+
 A run that a [roadmap's drive](roadmaps.md) starts is no exception. A drive runs only in a project you set to drive, though an agent
 may switch its real starts on once its shadow record is good enough, and what it starts runs as its trigger and your deployment say,
 as a scheduled run does.

@@ -194,10 +194,11 @@ test("the words are words.mjs's and the waiting buckets the worker leaf's, each 
   assert.deepEqual(TIMELINE_KINDS, ["run", "held", "parked", "failed", "refused", "wait", "ok"]);
 });
 
-test("the module is pure: it imports html.mjs, kit.mjs and words.mjs only, and reads no clock", () => {
+test("the module is pure: it imports html.mjs, kit.mjs, words.mjs and the one rule of a held To do, which is handed its moment, and reads no clock", () => {
   const src = readFileSync(new URL("../src/console/timeline.mjs", import.meta.url), "utf8");
   const imports = [...src.matchAll(/^import .* from "([^"]+)";$/gm)].map((m) => m[1]);
-  assert.deepEqual(imports, ["./html.mjs", "./kit.mjs", "../words.mjs"]);
+  assert.deepEqual(imports, ["@edgehero/pi-dispatch/question-todo", "./html.mjs", "./kit.mjs", "../words.mjs"]);
+  assert.doesNotMatch(readFileSync(new URL("../../worker/src/question-todo.mjs", import.meta.url), "utf8"), /Date\.now\(|new Date\(\)|node:/);
   assert.doesNotMatch(src, /Date\.now\(|new Date\(\)|performance\.now|Math\.random/);
 });
 

@@ -25,6 +25,7 @@ import { parseUsdMicros } from "./money.mjs";
 import { isNoLimit } from "./no-limit.mjs";
 import { openedForOf } from "./new-task-job.mjs";
 import { parseWorkItem } from "./pr-look.mjs";
+import { isTodo } from "./question-todo.mjs";
 import { driveRunFields } from "./roadmap-drive-start.mjs";
 import { isForgeTriggerOf } from "./trigger-identity.mjs";
 import { workItemOf } from "./work-record.mjs";
@@ -72,6 +73,7 @@ export function followUpJobFields({ found, made, number, item, policy, followUp,
  */
 export function conflictComment({ tip, verdict, waits = null, sent = false }) {
 	const next = waits === "asked" ? "pi-dispatch sends it back to its job once the open question on this work is answered."
+		: waits === "on-hold" ? "pi-dispatch sends it back to its job once the To do on this work is reported."
 		: verdict.word === "send" || verdict.word === "held" ? `pi-dispatch sends it back to the job that made the change (${verdict.try <= verdict.of ? `try ${verdict.try} of ${verdict.of}` : "once more, as a person asked"}).`
 		: `pi-dispatch does not send it back to its job${sent ? " again" : ""}: it needs a person.`;
 	return `This pull request no longer merges into the default branch at ${tip.slice(0, 12)}. ${next}`;
@@ -82,7 +84,7 @@ export function conflictComment({ tip, verdict, waits = null, sent = false }) {
  * cannot be read: nothing starts); `optedOut(kind, repo)` whether the repository's project turned them off; `forges` kind
  * to `{ kind, reads, read, selfId }`, the look's own; `authorCanWrite(kind, args)` the merge gate's author check;
  * `readItem({ kind, repo, target })` the issue as it is now, `{ state, title, body }`; `asked({ kind, repo, number, pullRequest })`
- * whether a question or approval is open on either; `busy(items, { except })` whether a job of any of those items waits or
+ * whether a question or approval is open on either, and which way it waits (`makeItemAsked`); `busy(items, { except })` whether a job of any of those items waits or
  * runs, but the one of the id `except`;
  * `queuePaused()`; `jobState(jobId)` the queue's word for a job, with when it ended, or null for one it does not hold;
  * `enqueue(kind, fields)`; `comment(target, text)`. Every one of them may throw, which starts nothing.
@@ -240,7 +242,8 @@ export function makeFollowUps({ store, entries, optedOut = () => false, forges, 
 	const itemsOf = ({ kind, item, repo, record }) => new Set([item, ...(record?.pr ? [workItemOf(kind, repo, { type: "pull_request", number: record.pr.number })] : [])]);
 	/** What holds a start that is otherwise due: a person asked, a job of the item, or the paused queue. Null for nothing. */
 	async function heldBy({ kind, item, number, record, repo }) {
-		if (await asked({ kind, repo, number, pullRequest: record.pr.number })) return "asked";
+		const waits = await asked({ kind, repo, number, pullRequest: record.pr.number });
+		if (waits) return waits === "on-hold" ? "on-hold" : "asked";
 		if (await busy(itemsOf({ kind, item, repo, record }))) return "busy";
 		if (await queuePaused()) return "paused";
 		return null;
@@ -543,8 +546,10 @@ export function makeFollowUps({ store, entries, optedOut = () => false, forges, 
 }
 
 /**
- * Whether a question or an approval is open on the item or its pull request, as `makeFollowUps` asks it. A record this
- * build cannot read counts as one that is open, and a store that did not answer throws: a person may be asked.
+ * Whether a question or an approval is open on the item or its pull request, as `makeFollowUps` asks it: false, `"asked"`, or
+ * `"on-hold"` where all that is open is a To do (issue #1470), held until a day or asking now, so the follow-up can say what it
+ * waits for: a person's report, and no answer. Either way none goes. A record this build cannot read counts as one that is open,
+ * and a store that did not answer throws: a person may be asked.
  */
 export function makeItemAsked({ questions, approvals }) {
 	const answered = (got) => {
@@ -552,12 +557,15 @@ export function makeItemAsked({ questions, approvals }) {
 		return got;
 	};
 	return async ({ kind, repo, number, pullRequest }) => {
+		let onHold = false;
 		for (const target of [{ type: "issue", number }, { type: "pull_request", number: pullRequest }]) {
 			const open = answered(await questions.openOnItem({ kind, repo, target }));
-			if (open.records.length > 0 || open.unreadable > 0) return true;
-			if (answered(await approvals.find({ kind, repo, target })).request?.state === "pending") return true;
+			const todos = open.records.filter((record) => isTodo(record)).length;
+			if (open.records.length > todos || open.unreadable > 0) return "asked";
+			if (answered(await approvals.find({ kind, repo, target })).request?.state === "pending") return "asked";
+			onHold ||= todos > 0;
 		}
-		return false;
+		return onHold ? "on-hold" : false;
 	};
 }
 

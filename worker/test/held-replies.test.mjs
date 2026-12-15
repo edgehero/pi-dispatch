@@ -273,6 +273,9 @@ test("the settle acts only at a FINAL outcome, for an awaitInput job; a failed c
 	assert.equal(isParkedOutcome(PARKED), true);
 	assert.equal(isParkedOutcome({ outcome: "policy", reason: "awaiting-input" }), false);
 	assert.equal(isParkedOutcome(null), false);
+	// Issue #1470: a To do is reported in the console, so what was held for its run is dropped and starts nothing.
+	assert.equal(isParkedOutcome({ ...PARKED, question: { cue: "input" } }), true);
+	assert.equal(isParkedOutcome({ ...PARKED, question: { cue: "action" } }), false);
 });
 
 // --- the keeper -------------------------------------------------------------------------------------------------------

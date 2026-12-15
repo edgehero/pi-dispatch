@@ -603,3 +603,15 @@ test("merge permission is an explicit separate read-only input and reaches the s
 		assert.equal(Object.hasOwn(event, "mayMergePolicy"), false);
 	}
 });
+
+test("issue #1470: a To do's continuation reads what was asked, ticked and reported in event.json, and the prompt says the report is a person's word", async () => {
+	const questionInput = { key: "ups", cue: "action", options: "todo", text: "Buy two batteries.", todo: { steps: [{ text: "Buy 2 batteries", done: true }], outsideCost: { amount: "38", currency: "EUR", basis: "estimate" } }, report: { outcome: "done", reference: "AB-1234" }, askedRunId: "run-1" };
+	const job = { ...JOB, trigger: { ...JOB.trigger, comment: { body: "Done.\nReference: AB-1234" } }, questionInput };
+	const h = harness({ git: fakeGit() });
+	await prepareGithubWorkspace(job, TOKEN, h.deps);
+	const event = JSON.parse(readFileSync(join(h.jobDir, "event.json"), "utf8"));
+	assert.deepEqual(event.question, questionInput);
+	const prompt = readFileSync(join(h.jobDir, "prompt.md"), "utf8");
+	assert.match(prompt, /### Report\ndone \(a person's word: nothing checked that it was done\)\n$/);
+	assert.match(prompt, /Reference: AB-1234/, "the report in words is the comment it answers with, fenced as data");
+});

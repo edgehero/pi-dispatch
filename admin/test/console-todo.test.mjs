@@ -1,0 +1,480 @@
+import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
+import { entryQuestionDigest } from "@edgehero/pi-dispatch/pickup-file-gates";
+import { TRIGGERS_FILE_VERSION } from "@edgehero/pi-dispatch/triggers";
+import { makeQuestionStore, publicQuestion, questionId, questionTodoOf } from "@edgehero/pi-dispatch/question-record";
+import { agentReadProjection } from "../src/agent-read.mjs";
+import { answerTargetForChat, parkedForChat } from "../src/chat-reads.mjs";
+import { questionAnswerForms } from "../src/console/kit.mjs";
+import { stateOf } from "../src/console/live.mjs";
+import { needsYouRequestIds, requestPriority } from "../src/console/needs-you.mjs";
+import { PAGES, countNeeds } from "../src/console/pages.mjs";
+import { homeYou } from "../src/console/panels/home.mjs";
+import { needsOf, overviewHeadline } from "../src/console/panels/overview.mjs";
+import { expiryFromText } from "../src/console/panels/parked.mjs";
+import { projectWaiting, projectsList } from "../src/console/panels/projects.mjs";
+import { runChat, runQuestion } from "../src/console/panels/run.mjs";
+import { itemStatuses } from "../src/console/roadmap-status.mjs";
+import { getRun, resolveRunChat } from "../src/console/run-api.mjs";
+import { timelineHtml, timelineModel } from "../src/console/timeline.mjs";
+import { returnedText, todoStandsText } from "../src/console/todo-part.mjs";
+import { changeTodo, enqueueQuestionAnswer, planQuestionAnswer, planQuestionWithdraw, planTodoChange, planTodoReport, TODO_NO_ANSWER } from "../src/job-actions.mjs";
+import { createFleetReader, questionViewOf, readParkedRuns } from "../src/read-model.mjs";
+import { agentWorkLanes } from "../src/work-view.mjs";
+import { keyedRedis, quietQueue } from "./helpers/fleet-reader-fakes.mjs";
+import { drawNeeds, needsData } from "./helpers/needs-goldens.mjs";
+import { TASKS_NOW, drawTasks, tasksSnapshot } from "./helpers/task-goldens.mjs";
+import { drawTask, gh, taskFleet } from "./helpers/task-page-goldens.mjs";
+import { tempDir } from "./helpers/temp-dir.mjs";
+
+/**
+ * Issue #1470 on the console: until a page draws a To do's own card and its buttons, every page says what it is and where it
+ * is reported, and none offers a box that would take words for an answer. A held one is in In line with its day and in no
+ * count of what needs a person; on its day it is a need again, by the clock a page is handed. A viewer and an agent read
+ * counts, dates and closed words, whatever was written. The planners are driven against the suite's Valkey.
+ */
+const DAY = 86_400_000;
+const MIN = 60_000;
+const QID = "7".repeat(64);
+const HOSTILE = "EVIL<img src=x onerror=1>@all";
+const OPS16 = gh("ops", 16);
+const until = Date.parse("2026-10-20T00:00:00Z");
+/** The record as the store hands one out, its every word hostile. */
+const record = (over = {}) => ({
+  version: 3, id: QID, state: "open", mode: "fresh", kind: "github", repo: "acme/ops", target: { type: "issue", number: 16 }, flow: "triage", key: "ups", cue: "action", options: "todo", generation: 2, askCount: 1, askedRunId: "gh-ups1", askedAt: TASKS_NOW - 30 * MIN, openedAt: TASKS_NOW - 30 * MIN, expiresAt: (over.hold?.until ?? TASKS_NOW - 30 * MIN) + 30 * DAY, runs: ["gh-ups1"],
+  text: `${HOSTILE} buy two batteries?`, todo: { steps: [`${HOSTILE} buy them`, `${HOSTILE} swap them`], neededBy: { date: "2026-10-30", why: `${HOSTILE} runs out` }, outsideCost: { amount: "38.50", currency: "EUR", basis: "estimate", note: `${HOSTILE} a month` }, effects: { done: `${HOSTILE} checks the log`, cannot: `${HOSTILE} orders a new one` }, report: { reference: `${HOSTILE} order number`, note: true }, for: `${HOSTILE} Ada` }, ticks: [{ step: 1, at: TASKS_NOW - MIN, by: "ada-token" }], ...over,
+});
+const HOLD = { kind: "ordered", until, at: TASKS_NOW - 5 * MIN, by: "rob-token", note: `${HOSTILE} ordered it` };
+const rowOf = (r, over = {}) => ({ kind: "github", target: "acme/ops#16", project: "ops", jobId: r.askedRunId, parkedAt: r.askedAt, waitingSince: r.askedAt, ageMs: 30 * MIN, answered: false, answering: false, chainCount: null, question: questionViewOf(publicQuestion(r)), request: { priority: "normal", blocks: 0, choices: 0, details: 0, links: 0 }, ...over });
+const fleetWith = (r) => (s) => taskFleet(s, { titles: { [OPS16]: "Find out why the UPS beeps" }, texts: { [QID]: { text: r.text, todo: questionTodoOf(r) } } });
+const SECRETS = ["EVIL", "38.50", "EUR", "ada-token", "rob-token"];
+
+test("a due To do is drawn truthfully on its task, in Needs you and on the board: its words, steps, day and cost, where it is reported, and no box to answer in", async () => {
+  for (const mode of ["fresh", "resume"]) {
+    const r = record({ mode });
+    const s = await tasksSnapshot({ parked: [rowOf(r)] });
+    assert.equal(s.work.lanes.you.count >= 1 && s.work.byItem[OPS16], "you");
+    const page = await drawTask(OPS16, { snapshot: s, fleet: fleetWith(r) });
+    for (const said of ["buy two batteries?", "<li>2. EVIL", "swap them", "pi asked for something only a person can do", "ticked by ada-token", "Fri 30 Oct", "about 38.50 EUR EVIL&lt;img src=x onerror=1&gt;@all a month, pi&#39;s estimate; paid outside pi-dispatch and in none of its sums", "pi-dispatch chat gh-ups1", "does not report it", "1 of 2 steps ticked"]) assert.ok(page.includes(said), `${mode}: ${said}`);
+    // What pi wants back by the name pi gave it, and what pi does after each report, in pi's words.
+    for (const [label, said] of [["pi wants back", "EVIL&lt;img src=x onerror=1&gt;@all order number, a note"], ["Once it is done", "EVIL&lt;img src=x onerror=1&gt;@all checks the log"], ["If it cannot be done", "EVIL&lt;img src=x onerror=1&gt;@all orders a new one"]]) assert.ok(page.includes(`<dt>${label}</dt><dd>${said}</dd>`), label);
+    const list = await drawNeeds({ snapshot: s, fleet: fleetWith(r)(s) });
+    const board = await drawTasks({ snapshot: s, fleet: fleetWith(r)(s) });
+    for (const [where, html] of Object.entries({ page, list, board })) {
+      assert.ok(!html.includes("EVIL<img"), `${where}: escaped`);
+      for (const never of ['data-action="question-answer"', 'data-action="parked-answer"']) assert.ok(!html.includes(never), `${mode}, ${where}: ${never} would settle it wrongly`);
+      assert.ok(html.includes("To do"), where);
+    }
+    assert.match(page, /data-action="question-withdraw"/, "a person may still say that it is not needed");
+  }
+  assert.equal(questionAnswerForms({ questionId: QID, generation: 2, options: "todo", id: "x" }), null, "nor does the kit draw a form for one");
+});
+
+test("a held To do leaves Needs you for In line with its day, in every count, and is a need again on that day with nothing written", async () => {
+  const held = rowOf(record({ hold: HOLD }));
+  const s = await tasksSnapshot({ parked: [held] });
+  assert.equal(s.work.byItem[OPS16], "line");
+  const card = s.work.cards.line.find((c) => c.item === OPS16);
+  assert.deepEqual([card.asks, card.holds, card.since], [[], [{ jobId: "gh-ups1", kind: "ordered", until }], HOLD.at]);
+  const none = await tasksSnapshot({ parked: [] });
+  const count = (snapshot, now) => countNeeds(snapshot, now).count;
+  assert.equal(count(s, TASKS_NOW), count(none, TASKS_NOW), "no number a person clears holds it");
+  assert.deepEqual([needsOf(s, { now: TASKS_NOW }).questions.length, needsOf(s, { now: TASKS_NOW }).onHold.length], [0, 1]);
+  assert.deepEqual(needsYouRequestIds(s, TASKS_NOW).questions, []);
+  const board = await drawTasks({ snapshot: s });
+  assert.match(board, /Ordered: asks again on Tue 20 Oct/);
+  const page = await drawTask(OPS16, { snapshot: s, fleet: fleetWith(record({ hold: HOLD })) });
+  assert.match(page, /<h2>In line<\/h2>/);
+  assert.match(page, /Ordered: it asks again on Tue 20 Oct/);
+  assert.ok(page.includes("30 days after the day a person gave"), "its expiry is the hold's");
+  for (const said of ["pi asked for something only a person can do", "A person ordered it, due Tue 20 Oct"]) assert.ok(page.includes(said), said);
+  // The same rows read on its day: the lanes, the count and the words all follow the clock.
+  const due = await tasksSnapshot({ parked: [held], now: until });
+  assert.equal(due.work.byItem[OPS16], "you");
+  assert.equal(needsOf(s, { now: until }).questions.length, 1);
+  assert.equal(todoStandsText(held.question, until), "Ordered, due Tue 20 Oct. Did they come? 1 of 2 steps ticked; needed by Fri 30 Oct.");
+  const bare = (kind) => ({ ...held.question, todo: { steps: 0, ticked: 0, hold: { kind, until, at: HOLD.at } } });
+  assert.deepEqual([todoStandsText(bare("ordered"), until), todoStandsText(bare("remind"), until)], ["Ordered, due Tue 20 Oct. Did they come?", "Its reminder came on Tue 20 Oct."]);
+  // And a question of another run on the same item keeps the task in Needs you whatever is held.
+  const both = await tasksSnapshot({ parked: [held, { ...rowOf(record({ id: "8".repeat(64), cue: "input", options: "free-text", todo: undefined, ticks: undefined, askedRunId: "gh-ups2" })) }] });
+  assert.equal(both.work.byItem[OPS16], "you");
+  // Its item on a roadmap is held until that day, not parked.
+  const marks = itemStatuses(s, [], null, null, TASKS_NOW).get(OPS16);
+  assert.deepEqual([marks.parked, marks.held], [[], [{ until, jobId: "gh-ups1" }]]);
+  assert.equal(itemStatuses(s, [], null, null, until).get(OPS16).parked.length, 1);
+});
+
+test("it is High from the day before it is needed, in the order of every list, though its run called it normal", () => {
+  const row = rowOf(record());
+  const day = Date.parse("2026-10-30T00:00:00Z");
+  assert.deepEqual([requestPriority(row, day - DAY - 1), requestPriority(row, day - DAY), requestPriority({ ...row, request: { priority: "blocking" } }, day)], ["normal", "high", "blocking"]);
+  assert.equal(requestPriority({ ...row, request: null }, day), "high");
+});
+
+test("a viewer, an agent and the state document read counts, days and closed words, and no hostile string, name or cost", async () => {
+  for (const r of [record(), record({ hold: HOLD })]) {
+    const s = await tasksSnapshot({ parked: [rowOf(r)] });
+    for (const role of ["viewer", "agent"]) {
+      for (const [where, html] of Object.entries({ page: await drawTask(OPS16, { snapshot: s, role, fleet: fleetWith(r) }), list: await drawNeeds({ snapshot: s, role, fleet: fleetWith(r)(s) }), board: await drawTasks({ snapshot: s, role, fleet: fleetWith(r)(s) }) })) {
+        for (const secret of SECRETS) assert.ok(!html.includes(secret), `${role}, ${where}: ${secret}`);
+        if (where !== "list" || !r.hold) assert.ok(html.includes("ops#16"), `${role}, ${where}: the task is on it`);
+        assert.ok(!/data-action="(?:question|parked|todo)-/.test(html), `${role}, ${where}: no control`);
+      }
+    }
+    // An agent's copy of a page, the live one's too, holds of the question where it stands and nothing else, and its number is a person's.
+    const copy = agentReadProjection(s).parked.find((p) => p.jobId === "gh-ups1");
+    assert.deepEqual(copy.question, { state: "open", options: "todo", cue: "action", cueWords: "To do", todo: { steps: 2, ticked: 1, neededBy: "2026-10-30", hold: r.hold ? { kind: "ordered", until, at: HOLD.at } : null } });
+    for (const opts of [{}, { live: true }]) {
+      const agentList = await drawNeeds({ snapshot: s, role: "agent", fleet: fleetWith(r)(s), ...opts });
+      for (const secret of SECRETS) assert.ok(!agentList.includes(secret), secret);
+    }
+    const agentData = (await needsData({ snapshot: s, role: "agent", fleet: fleetWith(r)(s) })).data;
+    assert.equal(countNeeds(agentData.snapshot, TASKS_NOW).count, countNeeds(s, TASKS_NOW).count, "an agent's number is a person's");
+    const doc = JSON.stringify(stateOf(s));
+    for (const secret of SECRETS) assert.ok(!doc.includes(secret), secret);
+    const parked = stateOf(s).parked.find((p) => p.jobId === "gh-ups1");
+    assert.equal(parked.question.options, "todo");
+    const agentState = agentReadProjection(stateOf(s)).parked.find((p) => p.jobId === "gh-ups1");
+    assert.deepEqual([agentState.question?.state, agentState.question?.todo], ["open", { steps: 2, ticked: 1, neededBy: "2026-10-30", hold: r.hold ? { kind: "ordered", until, at: null } : null }], "an agent token's state document says where it stands too");
+    assert.ok(!JSON.stringify(agentState).includes("EVIL"));
+    assert.deepEqual(parked.question.todo, { steps: 2, ticked: 1, neededBy: "2026-10-30", hold: r.hold ? { kind: "ordered", until } : null });
+    assert.deepEqual(agentWorkLanes(s.work).cards[r.hold ? "line" : "you"].find((c) => c.item === OPS16).holds, r.hold ? [{ jobId: "gh-ups1", kind: "ordered", until }] : []);
+  }
+  const s = await tasksSnapshot({ parked: [rowOf(record())] });
+  const home = (role) => String(homeYou({ page: "overview", role, readOnly: false, query: {}, env: {}, now: TASKS_NOW, pages: PAGES, data: { now: TASKS_NOW, snapshot: s, requestTexts: { texts: { [QID]: { text: record().text, todo: questionTodoOf(record()) } } } } }));
+  assert.match(home("operator"), /1\. EVIL&lt;img[^]*\(ticked\) 2\. EVIL/);
+  assert.match(home("viewer"), /To do\. 1 of 2 steps ticked; needed by Fri 30 Oct\. Only an operator sees the rest\./);
+  for (const secret of SECRETS) assert.ok(!home("viewer").includes(secret), secret);
+});
+
+test("the run that asked: its page draws the To do once, says what was reported to an operator alone, and its next step names no reply", () => {
+  const asked = { id: QID, generation: 2, role: "ask", mode: "resume", cue: "action" };
+  const run = { v: 1, jobId: "gh-ups1", kind: "github", target: "acme/ops#16", project: "ops", outcome: "completed", reason: "awaiting-input", startedAt: new Date(TASKS_NOW - 40 * MIN).toISOString(), endedAt: new Date(TASKS_NOW - 30 * MIN).toISOString(), question: asked };
+  const view = (role, r, chat = { mode: "reply", state: "parked", newer: { known: true, jobId: null } }) => ({ page: "run", role, readOnly: false, query: { id: "gh-ups1" }, env: {}, now: TASKS_NOW, pages: PAGES, data: { now: TASKS_NOW, run: { record: run }, chat, question: r === null ? { unreachable: true } : { question: { ...questionViewOf(publicQuestion(r)), kind: "github", target: "acme/ops#16", flow: "triage", ...(role === "operator" ? { text: r.text, todoWords: questionTodoOf(r) } : {}) } } } });
+  const open = record({ mode: "resume" });
+  assert.equal(String(runChat(view("operator", open))), "", "not twice");
+  const card = String(runQuestion(view("operator", open)));
+  assert.match(card, /pi-dispatch chat gh-ups1/);
+  assert.ok(!/data-action="(?:parked|question)-answer"/.test(card));
+  const settled = record({ mode: "resume", state: "claimed", answer: { decisionId: "d", actor: { kind: "operator", id: "h" }, at: TASKS_NOW, by: "rob-token", text: `${HOSTILE} left outside`, continuation: "gh-question-777777777777-2", report: { outcome: "done", reference: `${HOSTILE} AB-1` } } });
+  const over = { mode: null, state: "answered", says: "answered", newer: { known: true, jobId: "gh-question-777777777777-2" } };
+  const told = String(runQuestion(view("operator", settled, over)));
+  for (const said of [/reported done, and its flow continued with the report/, /Reported done by rob-token/, /reference EVIL&lt;img[^<]* AB-1/, /left outside/]) assert.match(told, said);
+  // Its record unread, the card says so and neither card takes words for it.
+  assert.equal(String(runChat(view("operator", null))), "");
+  assert.match(String(runQuestion(view("operator", null))), /not known: the question store could not be read/);
+  const onHold = String(runQuestion(view("operator", record({ mode: "resume", hold: HOLD }))));
+  assert.match(onHold, /<h2>In line<\/h2>/);
+  const viewer = String(runQuestion(view("viewer", settled, over)));
+  assert.match(viewer, /reported done, and its flow continued with the report/);
+  for (const secret of SECRETS) assert.ok(!viewer.includes(secret), secret);
+});
+
+test("the fleet chat reads where one stands and drafts no answer to it", async () => {
+  const s = await tasksSnapshot({ parked: [rowOf(record({ hold: HOLD }))] });
+  const deps = { pages: { loadPageData: async () => ({ now: TASKS_NOW, snapshot: s }) }, pageDeps: { fleet: taskFleet(s) }, readOnly: () => false };
+  const who = { role: "operator", person: "alice" };
+  assert.match((await answerTargetForChat({ questionId: QID }, deps, who)).refusal, /this is a To do, which is reported and not answered[^]*pi-dispatch chat gh-ups1/);
+  const listed = await parkedForChat({}, deps, who);
+  assert.deepEqual(listed.items.find((i) => i.run === "gh-ups1").todo, { steps: 2, ticked: 1, neededBy: "2026-10-30", hold: { kind: "ordered", until } });
+});
+
+test("/api/run: a To do's facts for every role, its words for an operator, and both once its run has left the history", async () => {
+  const r = record({ mode: "resume", hold: HOLD });
+  const question = { question: { ...questionViewOf(publicQuestion(r)), kind: "github", target: "acme/ops#16", flow: "triage" } };
+  const run = { jobId: "gh-ups1", kind: "github", target: "acme/ops#16", outcome: "completed", reason: "awaiting-input", endedAt: new Date(TASKS_NOW).toISOString(), question: { id: QID, generation: 2, role: "ask", mode: "resume", cue: "action" } };
+  for (const gone of [false, true]) {
+    const fleet = {
+      runById: async () => (gone ? { missing: true } : { record: run }), jobStatus: async () => ({ found: false }), progressOfRun: async () => ({ progress: { absent: true }, continues: false, continuesAs: null }), transcriptMeta: async () => ({ exists: false }),
+      question: async (_id, { withText = false } = {}) => ({ question: { ...question.question, ...(withText ? { text: r.text, todoWords: questionTodoOf(r) } : {}) } }), todoOfRun: async (id) => (id === "gh-ups1" ? question : { question: null }),
+      pendingAnswer: async () => ({ jobId: "gh-unrelated" }),
+    };
+    const ask = (role, id = "gh-ups1") => getRun({ deps: { pageDeps: { fleet, env: {} } }, searchParams: new URLSearchParams({ id }), session: { role }, json: (status, body) => ({ status, body }) });
+    const operator = await ask("operator");
+    assert.equal(operator.status, 200, JSON.stringify(operator.body).slice(0, 200));
+    assert.equal(operator.body.pendingRunOnTarget, null, "an unrelated job on its item takes no report");
+    assert.deepEqual(operator.body.question.todo, { steps: 2, ticked: 1, neededBy: "2026-10-30", hold: { kind: "ordered", until, at: HOLD.at } });
+    assert.deepEqual([operator.body.todo.steps.length, operator.body.todo.hold.by], [2, "rob-token"]);
+    const viewer = JSON.stringify((await ask("viewer")).body);
+    for (const secret of SECRETS) assert.ok(!viewer.includes(secret), secret);
+    if (gone) assert.equal((await ask("operator", "gh-other")).status, 404);
+  }
+});
+
+test("the fleet reader hands every view a To do's facts, an operator's reads its words, and finds one by the run that asked", async () => {
+  const keys = { "run:question:open": { zset: [[QID, TASKS_NOW]] }, [`run:question:q:${QID}`]: JSON.stringify(record()) };
+  const fleet = createFleetReader({ valkeyUrl: "redis://unused", logsDir: tempDir("pd-1470-fold-") }, { countNeedsFn: countNeeds, parseConnectionFn: () => ({}), redisFn: () => keyedRedis(keys), readLiveHostsFn: async () => ({ hosts: [] }), discoverHostQueuesFn: async () => ({ names: [], unreachable: null }), makeQueueFn: () => ({ name: "pi-jobs", on() {}, async isPaused() { return false; }, async getJobCounts() { return {}; }, async getWorkers() { return []; }, async getJobSchedulers() { return []; }, async getJobs() { return []; }, async close() {} }), nowFn: () => TASKS_NOW });
+  try {
+    assert.equal((await fleet.todoOfRun("gh-ups1")).question?.id, QID);
+    assert.equal((await fleet.todoOfRun("gh-other")).question, null);
+    assert.equal(JSON.stringify(await fleet.question(QID)).includes("EVIL"), false);
+    assert.equal((await fleet.question(QID, { withText: true })).question.todoWords.for, `${HOSTILE} Ada`);
+    assert.equal((await fleet.requestTexts({ questions: [QID] })).texts[QID].todo.outsideCost.currency, "EUR");
+  } finally {
+    await fleet.dispose();
+  }
+});
+
+test("a report in line is shown as sent on its task, in either mode, with its Withdraw, and no way to report it twice", async () => {
+  for (const mode of ["fresh", "resume"]) {
+    const r = record({ mode, sessionUntil: mode === "resume" ? TASKS_NOW + 9 * DAY : undefined });
+    const jobId = "gh-console-7777777777777777";
+    const plan = { kind: "answer-withdraw", jobId, queue: "pi-jobs", questionId: QID, by: "ops", at: TASKS_NOW - 5000, said: { decision: null, label: "Done", words: null } };
+    const asked = [];
+    const answerBackCheck = async (id) => (asked.push(id), id === jobId ? { plan } : { refusal: "x" });
+    const inLine = (id) => ({ jobId: id, queue: "pi-jobs", state: "waiting", bucket: "slot", item: OPS16, project: "ops", queuedAt: TASKS_NOW - 5000, recordedAt: TASKS_NOW, dueAt: TASKS_NOW, why: null, known: false });
+    const s = await tasksSnapshot({ parked: [rowOf(r)], waiting: [inLine(jobId), inLine("gh-unrelated")] });
+    const page = await drawTask(OPS16, { snapshot: s, fleet: (x) => ({ ...fleetWith(r)(x), answerBackCheck }) });
+    assert.deepEqual(asked, [jobId], `${mode}: only a console answer's own job is asked about`);
+    assert.match(page, /data-action="answer-withdraw"/, mode);
+    assert.ok(!page.includes("Report it with"), `${mode}: it was reported`);
+  }
+});
+
+test("the snapshot never says that a job on its item takes a To do's report, as it says of a parked run's answer", async () => {
+  const logsDir = tempDir("pd-1470-scan-");
+  const todoRun = { v: 1, jobId: "gh-ups1", kind: "github", target: "acme/ops#16", flow: "triage", outcome: "completed", reason: "awaiting-input", startedAt: new Date(TASKS_NOW - 40 * MIN).toISOString(), endedAt: new Date(TASKS_NOW - 30 * MIN).toISOString(), question: { id: QID, generation: 2, role: "ask", mode: "resume", cue: "action" } };
+  const asked = { ...todoRun, jobId: "gh-q1", target: "acme/ops#12", question: undefined };
+  for (const run of [todoRun, asked]) writeFileSync(join(logsDir, `${run.jobId}.json`), JSON.stringify(run));
+  const keys = { "run:question:open": { zset: [[QID, TASKS_NOW]] }, [`run:question:q:${QID}`]: JSON.stringify(record({ mode: "resume", sessionUntil: TASKS_NOW + 9 * DAY })) };
+  const listing = (connection, opts) => ({ ...quietQueue()(connection, opts), getJobs: async ([state]) => (state === "waiting" ? [16, 12].map((number) => ({ id: `gh-other-${number}`, data: { kind: "github", repo: "acme/ops", target: { type: "issue", number } } })) : []) });
+  const fleet = createFleetReader({ valkeyUrl: "redis://unused", logsDir }, { countNeedsFn: countNeeds, nowFn: () => TASKS_NOW, makeQueueFn: listing, parseConnectionFn: () => ({}), redisFn: () => keyedRedis(keys), readLiveHostsFn: async () => ({ hosts: [] }), discoverHostQueuesFn: async () => [] });
+  try {
+    const rows = Object.fromEntries((await fleet.snapshot()).parked.map((p) => [p.jobId, p.answering]));
+    assert.deepEqual(rows, { "gh-ups1": false, "gh-q1": "gh-other-12" });
+  } finally {
+    await fleet.dispose();
+  }
+});
+
+test("a To do in resume mode waits on its record whatever runs or is queued on its item", () => {
+  const run = { v: 1, jobId: "gh-ups1", kind: "github", target: "acme/ops#16", project: "ops", outcome: "completed", reason: "awaiting-input", startedAt: new Date(TASKS_NOW - 40 * MIN).toISOString(), endedAt: new Date(TASKS_NOW - 30 * MIN).toISOString(), question: { id: QID, generation: 2, role: "ask", mode: "resume", cue: "action" } };
+  const shown = publicQuestion(record({ mode: "resume", hold: HOLD }));
+  const questions = { unreachable: null, records: new Map([[QID, shown]]), open: [shown] };
+  const later = { ...run, jobId: "gh-later", reason: null, question: undefined, startedAt: new Date(TASKS_NOW - 9 * MIN).toISOString(), endedAt: new Date(TASKS_NOW - 8 * MIN).toISOString() };
+  const rows = readParkedRuns({ runs: [later, run], now: TASKS_NOW, unansweredOnly: true, questions });
+  assert.deepEqual(rows.map((p) => [p.jobId, p.answered, p.question.todo.hold.kind]), [["gh-ups1", false, "ordered"]]);
+  // Its run gone from the history after a month: the To do still has its row, off its own record.
+  assert.deepEqual(readParkedRuns({ runs: [later], now: TASKS_NOW, unansweredOnly: true, questions }).map((p) => [p.jobId, p.unlisted, p.target]), [["gh-ups1", true, "acme/ops#16"]]);
+});
+
+test("every other reader counts a held one in line and calls a due one a To do: the headline, the timeline, the projects and a roadmap's chip", async () => {
+  const q = (over = {}) => rowOf(record({ id: "8".repeat(64), cue: "input", options: "free-text", todo: undefined, ticks: undefined, askedRunId: "gh-q1", ...over }));
+  const due = rowOf(record());
+  const held = rowOf(record({ hold: HOLD }));
+  const snap = (parked) => tasksSnapshot({ parked });
+  const view = (snapshot, over = {}) => ({ page: "overview", role: "operator", readOnly: false, query: {}, env: {}, now: TASKS_NOW, pages: PAGES, data: { now: TASKS_NOW, snapshot }, ...over });
+  const plain = (html) => String(html).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+  assert.match(plain(overviewHeadline(view(await snap([due, q()])))), /Needs you: 1 question, 1 To do[, ]/);
+  assert.match(plain(overviewHeadline(view(await snap([held, q()])))), /Needs you: 1 question[ ,.](?!.*To do)/);
+  // The timeline: an ask that waits for a person is the violet pill, a held one the completed run it was, with its day.
+  const ran = { jobId: "gh-ups1", target: "acme/ops#16", project: "ops", outcome: "completed", reason: "awaiting-input", startedAt: TASKS_NOW - 40 * MIN, endedAt: TASKS_NOW - 30 * MIN };
+  const kinds = (parked, runs) => { const { rows } = timelineModel({ now: TASKS_NOW, zoom: "3h", runs, parked }); return ["parked", "completed"].map((key) => rows.reduce((n, row) => n + row.counts[key], 0)); };
+  assert.deepEqual([kinds([due], [ran]), kinds([held], [ran]), kinds([held], []), kinds([due], [])], [[1, 0], [0, 1], [0, 0], [1, 0]]);
+  assert.match(String(timelineHtml(timelineModel({ now: TASKS_NOW, zoom: "3h", runs: [ran], parked: [held] }), { label: "x" })), /asked for a To do at [^<"]*, held until 2026-10-20/);
+  // The projects: what waits for a person, and what is in line.
+  const cells = async (parked) => /ops - 1 member (\d+) (\d+)/.exec(plain(projectsList(view({ ...(await snap(parked)), waiting: { rows: [] } }))))?.slice(1, 3);
+  assert.deepEqual([await cells([due]), await cells([held])], [["1", "0"], ["0", "1"]]);
+  const waits = async (parked) => plain(projectWaiting(view(await snap(parked), { query: { id: "ops" } })));
+  assert.match(await waits([due]), /1 asked.*gh-ups1 asks for something only a person can do/);
+  assert.match(await waits([held]), /No question or approval of ops waits\..*1 To do is held until a day, in line\./);
+  assert.equal(itemStatuses(await snap([due]), [], null, null, TASKS_NOW).get(OPS16).parked[0].todo, true);
+  assert.equal(itemStatuses(await snap([q()]), [], null, null, TASKS_NOW).get(OPS16).parked[0].todo, undefined);
+});
+
+test("a To do is High on the board and in Needs you from the day before its day, before a question asked earlier", async () => {
+  const soon = record({ askedRunId: "gh-ups1", todo: { ...record().todo, neededBy: { date: new Date(TASKS_NOW).toISOString().slice(0, 10), why: "runs out" } } });
+  const todo = { ...rowOf(soon), target: "acme/ops#16" };
+  const earlier = { ...rowOf(record({ id: "8".repeat(64), cue: "input", options: "free-text", todo: undefined, ticks: undefined, askedRunId: "gh-q1", target: { type: "issue", number: 12 } }), { request: { priority: "normal" } }), target: "acme/ops#12", waitingSince: TASKS_NOW - 5 * 3_600_000, parkedAt: TASKS_NOW - 5 * 3_600_000 };
+  const at = async (parked, now = TASKS_NOW) => { const html = await drawTasks({ snapshot: await tasksSnapshot({ parked, now }) }); return [html.indexOf("ops#16"), html.indexOf("ops#12")]; };
+  const [first, second] = await at([earlier, todo]);
+  assert.ok(first > 0 && first < second, `the To do leads the lane: ${first}, ${second}`);
+  const far = { ...todo, question: { ...todo.question, todo: { ...todo.question.todo, neededBy: "2026-10-30" } } };
+  const [a, b] = await at([earlier, far]);
+  assert.ok(b > 0 && b < a, "before that the one asked first does");
+});
+
+test("a report whose run did not start asks again: every role reads that and why, an operator what was sent, and a hold from before it holds no longer", async () => {
+  const returned = { at: TASKS_NOW - MIN, reason: "over-budget", continuation: "gh-question-777777777777-2", report: { outcome: "done", reference: `${HOSTILE} AB-1` }, by: "rob-token", text: `${HOSTILE} two boxes`, reportedAt: TASKS_NOW - 2 * MIN };
+  const r = record({ hold: HOLD, returned, sends: 1 });
+  const row = rowOf(r);
+  assert.equal(row.question.todo.hold, undefined, "no reader sees it held");
+  const s = await tasksSnapshot({ parked: [row] });
+  assert.equal(s.work.byItem[OPS16], "you");
+  const page = await drawTask(OPS16, { snapshot: s, fleet: fleetWith(r) });
+  for (const said of ["The last report was put back on Thu 8 Oct, since its run did not start.", "rob-token reported it done", "reference EVIL&lt;img", "/again"]) assert.ok(page.includes(said), said);
+  const viewer = await drawTask(OPS16, { snapshot: s, role: "viewer", fleet: fleetWith(r) });
+  assert.match(viewer, /[Rr]eported, but the run of that report did not start/);
+  for (const secret of SECRETS) assert.ok(!viewer.includes(secret), secret);
+  assert.deepEqual(agentReadProjection(s).parked.find((p) => p.jobId === "gh-ups1").question.returned, { at: returned.at, reason: "over-budget" });
+  // An ordinary question says the same of its answer.
+  const plain = { ...record({ cue: "input", options: "free-text", todo: undefined, ticks: undefined }), returned: { at: TASKS_NOW - MIN, reason: "over-budget" } };
+  assert.match(returnedText(questionViewOf(publicQuestion(plain))), /^The last answer was put back on /);
+});
+
+test("an agent reads what came of a To do, done or not, and nothing else of the report", async () => {
+  for (const outcome of ["done", "cannot"]) {
+    const settled = record({ state: "claimed", answer: { decisionId: "d", actor: { kind: "operator", id: "h" }, at: TASKS_NOW, by: "rob-token", text: `${HOSTILE} why`, continuation: "c", report: { outcome, ...(outcome === "done" ? { reference: `${HOSTILE} AB-1` } : {}) } } });
+    const copy = agentReadProjection({ question: questionViewOf(publicQuestion(settled)) }).question;
+    assert.deepEqual([copy.state, copy.answer], ["claimed", { outcome, at: TASKS_NOW }]);
+    for (const secret of SECRETS) assert.ok(!JSON.stringify(copy).includes(secret), secret);
+  }
+  assert.equal(agentReadProjection({ question: { options: "todo", state: "claimed", answer: { outcome: "EVIL" } } }).question.answer, undefined);
+  // Its copy of the run page draws that, and no word of it.
+  const pageOf = (r) => {
+    const data = agentReadProjection({ now: TASKS_NOW, run: { record: { jobId: "gh-ups1", outcome: "completed", reason: "awaiting-input", question: { id: QID, generation: 2, role: "ask", mode: "fresh", cue: "action" } } }, question: { question: questionViewOf(publicQuestion(r)) } });
+    return String(runQuestion({ page: "run", role: "agent", readOnly: true, query: { id: "gh-ups1" }, env: {}, now: TASKS_NOW, pages: PAGES, data }));
+  };
+  const reported = pageOf(record({ state: "claimed", answer: { decisionId: "d", actor: { kind: "operator", id: "h" }, at: TASKS_NOW, by: "rob-token", text: HOSTILE, continuation: "c", report: { outcome: "cannot" } } }));
+  assert.match(reported, /<b>To do<\/b>: reported as something that cannot be done, and its flow continued with the report\./);
+  assert.match(pageOf(record({ hold: HOLD })), /open, for a person to do and report\.[^]*Ordered: it asks again on Tue 20 Oct; 1 of 2 steps ticked/);
+  for (const secret of SECRETS) assert.ok(!reported.includes(secret), secret);
+  // And so does the run lookup a script asks, for every role.
+  const settled = record({ mode: "resume", state: "claimed", answer: { decisionId: "d", actor: { kind: "operator", id: "h" }, at: TASKS_NOW, by: "rob-token", text: `${HOSTILE} why`, continuation: "c", report: { outcome: "cannot" } } });
+  const run = { jobId: "gh-ups1", kind: "github", target: "acme/ops#16", outcome: "completed", reason: "awaiting-input", endedAt: new Date(TASKS_NOW).toISOString(), question: { id: QID, generation: 2, role: "ask", mode: "resume", cue: "action" } };
+  const fleet = { runById: async () => ({ record: run }), jobStatus: async () => ({ found: false }), transcriptMeta: async () => ({ exists: false }), inbox: async () => ({ found: false }), progress: async () => null, latestRunFor: async () => null, pendingAnswer: async () => ({ jobId: null }), question: async () => ({ question: questionViewOf(publicQuestion(settled)) }) };
+  for (const role of ["operator", "viewer", "agent"]) {
+    const { body } = await getRun({ deps: { pageDeps: { fleet, env: {} } }, searchParams: new URLSearchParams({ id: "gh-ups1" }), session: { role }, json: (status, b) => ({ status, body: b }) });
+    assert.deepEqual(body.question.answer, { outcome: "cannot", at: TASKS_NOW }, role);
+    for (const secret of SECRETS) assert.ok(!JSON.stringify(body.question).includes(secret), `${role}: ${secret}`);
+  }
+});
+
+test("an open question says when it ends, and counts its 30 days only from what they count from", () => {
+  const at = TASKS_NOW;
+  const until30 = (from, over = {}) => ({ askedAt: at, expiresAt: from + 30 * DAY, options: "todo", state: "open", ...over });
+  assert.equal(expiryFromText(until30(at)), ", 30 days after it was last asked");
+  assert.equal(expiryFromText(until30(until, { todo: { hold: { kind: "ordered", until } } })), ", 30 days after the day a person gave");
+  assert.equal(expiryFromText(until30(at + DAY)), "", "a hold taken off a day later counts from that moment, which is neither");
+  const plain = { askedAt: at, expiresAt: at + 31 * DAY, options: "free-text", state: "open" };
+  assert.deepEqual([expiryFromText(plain), expiryFromText({ ...plain, returned: { at, reason: "over-budget" } })], [", 30 days after it was last asked", ""], "an ordinary question moves only by an answer that came back");
+});
+
+test("pi-dispatch chat with an item's address opens the run whose To do is open there, before a newer run on the item", async () => {
+  const todoOf = (over) => ({ ...questionViewOf(publicQuestion(record(over))), kind: "github", target: "acme/ops#16", flow: "triage" });
+  const newer = { jobId: "gh-later", kind: "github", target: "acme/ops#16", outcome: "completed", endedAt: new Date(TASKS_NOW).toISOString() };
+  const fleet = (openTodos) => ({ ...taskFleet({}, {}), openTodos, runsPage: async () => ({ runs: [newer], next: null }) });
+  const open = (todos, url = "https://github.com/acme/ops/issues/16") => resolveRunChat({ ...fleet(async () => todos), runById: async (id) => ({ record: { ...newer, jobId: id } }), jobStatus: async () => ({ found: false }), transcriptMeta: async () => ({ exists: false }), inbox: async () => ({ found: false }), progress: async () => null, pendingAnswer: async () => ({ jobId: null }) }, { url }, {}).then((got) => got.id ?? got.body.error);
+  assert.equal(await open({ todos: [todoOf()] }), "gh-ups1");
+  // One that asks now before one held, and then the one asked last.
+  const far = Date.now() + 20 * DAY;
+  assert.equal(await open({ todos: [todoOf({ askedRunId: "gh-held", askedAt: TASKS_NOW, hold: { ...HOLD, until: far } }), todoOf()] }), "gh-ups1");
+  assert.equal(await open({ todos: [{ ...todoOf(), target: "acme/ops#160" }] }), "gh-later", "another item's is not this one's");
+  assert.equal(await open({ unreachable: true }), "gh-later");
+});
+
+// ---- the planners, on the suite's Valkey ----
+const url = process.env.VALKEY_TEST_URL;
+const skip = url ? false : "VALKEY_TEST_URL not set";
+test("report, tick, hold and release: planned from the record the person saw, refused by name, and written once", { skip }, async () => {
+  const { makeRedisClient } = await import("@edgehero/pi-dispatch/connection");
+  const redis = makeRedisClient(url);
+  redis.on("error", () => {});
+  const now = () => TASKS_NOW;
+  const repo = `acme/todo-${randomBytes(6).toString("hex")}`;
+  const store = makeQuestionStore({ redis, now });
+  const ask = (over = {}) => ({ kind: "github", repo, target: { type: "pull_request", number: 16 }, flow: "triage", key: "ups", cue: "action", options: "todo", mode: "resume", sessionKey: "a".repeat(32), host: "mini1", sessionUntil: TASKS_NOW + 14 * DAY, runId: "gh-ups1", at: TASKS_NOW, text: "Buy two batteries?", continueJob: { kind: "github", repo, flow: "triage", maxCostUsd: "1.00", provider: "anthropic", model: "m", trigger: { deliveryId: "d" } }, queue: "pi-jobs", request: { todo: { steps: ["Buy them", "Swap them"], report: { reference: "the order number", date: true, note: true } } }, ...over });
+  const id = questionId(ask());
+  const at = { url, id, generation: 1 };
+  try {
+    await store.publish(ask());
+    // No answer of any kind settles it, whatever an older page or a chat sends.
+    assert.equal((await planQuestionAnswer({ ...at, now, by: "ops", text: "They are in" })).refusal, TODO_NO_ANSWER);
+    const tick = (await planTodoChange({ ...at, now, change: "tick", steps: [1] })).plan;
+    assert.deepEqual([tick.kind, tick.steps, tick.words, tick.of, tick.target], ["todo-tick", [1], ["Buy them"], 2, `${repo}#16`]);
+    assert.deepEqual(await changeTodo(tick, { url, by: "ops", now }), { ok: true, changed: [1] });
+    // Ticked already: the plan holds only what it would change, and a plan made before somebody else ticked says it changed nothing.
+    assert.match((await planTodoChange({ ...at, now, change: "tick", steps: [1] })).refusal, /ticked already; nothing was changed/);
+    assert.deepEqual((await planTodoChange({ ...at, now, change: "tick", steps: [1, 2] })).plan.steps, [2]);
+    assert.match((await planTodoChange({ ...at, now, change: "tick", steps: [2], done: false })).refusal, /not ticked; nothing was changed/);
+    assert.deepEqual(await changeTodo(tick, { url, by: "ada", now }), { ok: true, changed: [] });
+    assert.deepEqual((await store.read(id)).record.ticks, [{ step: 1, at: TASKS_NOW, by: "ops" }]);
+    assert.match((await planTodoChange({ ...at, now, change: "tick", steps: [3] })).refusal, /no such step/);
+    assert.match((await planTodoChange({ ...at, now, change: "release" })).refusal, /not held/);
+    const hold = (day, over = {}) => planTodoChange({ ...at, now, change: "hold", holdKind: "ordered", day, ...over });
+    assert.match((await hold("2026-10-08")).refusal, /not after today/);
+    assert.match((await hold("2026-12-30")).refusal, /at most 60 days/);
+    assert.match((await hold("2026-10-30")).refusal, /can be resumed until 2026-10-22 \(PI_SESSIONS_TTL_DAYS and PI_SESSION_MAX_AGE_DAYS\)/, "the conversation's own end, by its reason");
+    assert.match((await hold("20 Oct")).refusal, /written YYYY-MM-DD/);
+    assert.match((await hold("2026-10-20", { note: "two\u200b boxes" })).refusal, /^the note holds /);
+    const until20 = (await hold("2026-10-20", { note: "Parcel 2 of 2" })).plan;
+    assert.deepEqual(await changeTodo(until20, { url, by: "ops", now }), { ok: true });
+    assert.deepEqual((await store.read(id)).record.hold, { kind: "ordered", until, at: TASKS_NOW, by: "ops", note: "Parcel 2 of 2" });
+    assert.deepEqual(await changeTodo((await planTodoChange({ ...at, now, change: "release" })).plan, { url, by: "ops", now }), { ok: true });
+    // A report: on a pull request too, in resume mode too, with the asking run's own cap and what pi misses.
+    assert.match((await planTodoReport({ ...at, now, by: "ops", outcome: "cannot" })).refusal, /say why it cannot be done/);
+    assert.match((await planTodoReport({ ...at, now, by: "panel", outcome: "done" })).refusal, /other than the panel's/);
+    assert.match((await planTodoReport({ ...at, now, by: "ops", outcome: "done", date: "tomorrow" })).refusal, /YYYY-MM-DD/);
+    assert.match((await planTodoReport({ ...at, now, generation: 2, by: "ops", outcome: "done" })).refusal, /asked for this again/);
+    assert.match((await planTodoReport({ ...at, now, by: "ops", outcome: "done", reference: "AB\u202e-1" })).refusal, /^the reference holds /);
+    const { plan } = await planTodoReport({ ...at, now, by: "ops", outcome: "done", reference: "AB-1234", note: "Two boxes." });
+    assert.deepEqual([plan.kind, plan.leftOut, plan.steps, plan.ticked, plan.reserve.dollarsMicros, plan.said], ["question-answer", ["a date"], 2, 1, 1_000_000, { decision: null, label: "Done", words: null }]);
+    assert.deepEqual([plan.job.questionAnswer, plan.job.todoReport, plan.job.console], [{ id, generation: 1 }, { outcome: "done", reference: "AB-1234", note: "Two boxes." }, { by: "ops" }]);
+    // What is left out is called what pi called it. The reserve and the limit are the automation's as the file has it now, not the ones of the run that asked.
+    assert.deepEqual((await planTodoReport({ ...at, now, by: "ops", outcome: "done" })).plan.leftOut, ["the order number", "a date", "a note"]);
+    const adds = [];
+    const queued = await enqueueQuestionAnswer(plan, { url, queueFn: () => ({ on() {}, waitUntilReady: async () => {}, add: async (_name, data, opts) => (adds.push(data), { id: opts.jobId }), close: async () => {} }), parseConnectionFn: () => ({}) });
+    assert.equal(queued.ok, true, JSON.stringify(queued));
+    assert.deepEqual([adds[0].todoReport, adds[0].dataVersion], [plan.job.todoReport, 26], "a worker that cannot read a report leaves the job alone");
+    // The worker took it meanwhile: a tick, a hold and a second report each say so, and a withdraw still may end it.
+    await store.answer({ id, generation: 1, decisionId: "gh-console-1", actor: { kind: "operator", id: "h" }, continuation: "c", by: "ops", report: plan.job.todoReport });
+    assert.deepEqual(await changeTodo(tick, { url, by: "ops", now }), { invalid: "this To do was reported already; nothing was changed" });
+    assert.match((await planTodoReport({ ...at, now, by: "ops", outcome: "done" })).refusal, /reported already/);
+    assert.equal((await planQuestionWithdraw({ ...at, now, logsDir: tempDir("pd-1470-logs-") })).plan.answered, true);
+    const question = ask({ key: "q", cue: "input", options: "free-text", request: undefined });
+    await store.publish(question);
+    assert.match((await planTodoChange({ ...at, now, id: questionId(question), change: "tick", steps: [1] })).refusal, /no To do/);
+  } finally {
+    for (const key of ["ups", "q"]) await store.withdraw({ id: questionId(ask({ key })), cause: "operator", by: "h" });
+    await redis.quit();
+  }
+});
+
+test("an answer is planned under its automation as the file has it now, and refused where that automation is gone", { skip }, async () => {
+  const { makeRedisClient } = await import("@edgehero/pi-dispatch/connection");
+  const redis = makeRedisClient(url);
+  redis.on("error", () => {});
+  const now = () => TASKS_NOW;
+  const repo = `acme/live-${randomBytes(6).toString("hex")}`;
+  const store = makeQuestionStore({ redis, now });
+  const triggersPath = join(tempDir("pd-1470-live-"), "triggers.json");
+  const other = { on: { type: "comment", phrase: "@pi" }, run: { kind: "github", flow: "fix" } };
+  const asks = { on: { type: "label", any: ["pi:go"] }, run: { kind: "github", flow: "triage", awaitInput: true, provider: "anthropic", model: "m", maxCostUsd: "0.25" } };
+  const write = (triggers) => writeFileSync(triggersPath, JSON.stringify({ version: TRIGGERS_FILE_VERSION, triggers }));
+  const job = (over = {}) => ({ kind: "github", repo, target: { type: "issue", number: 16 }, flow: "triage", awaitInput: true, maxCostUsd: "9.00", provider: "anthropic", model: "m", trigger: { deliveryId: "d", matched: { index: 0, type: "label", label: "pi:go" } }, ...over });
+  const ask = (over = {}) => ({ kind: "github", repo, target: { type: "issue", number: 16 }, flow: "triage", key: "ups", cue: "action", options: "todo", mode: "fresh", triggerIndex: 0, configDigest: entryQuestionDigest(asks), runId: "gh-ups1", at: TASKS_NOW, text: "Buy them?", continueJob: job(), queue: "pi-jobs", request: { todo: { steps: ["Buy them"] } }, ...over });
+  const plain = { key: "q", cue: "input", options: "free-text", request: undefined };
+  const report = (over = {}) => planTodoReport({ url, id: questionId(ask()), generation: 1, now, by: "ops", outcome: "done", triggersPath, ...over });
+  const answer = (over = {}) => planQuestionAnswer({ url, id: questionId(ask(plain)), generation: 1, now, by: "ops", text: "Yes", triggersPath, ...over });
+  try {
+    for (const over of [{}, plain]) assert.equal((await store.publish(ask(over))).ok, true);
+    for (const plan of [report, answer]) {
+      // A rule added above it moves it, and the limit is the one it has now.
+      write([other, asks]);
+      const got = await plan();
+      assert.equal(got.plan?.reserve.dollarsMicros, 250_000, JSON.stringify(got.refusal ?? got.plan?.reserve));
+      assert.deepEqual([got.plan.runFields.model, got.plan.runFields.maxCostUsd, got.plan.runFields.maxTurns], ["anthropic/m", "0.25", undefined]);
+      // Issue #1456: a limit the automation lifts since holds for the run an answer starts, and nothing is held for it in dollars.
+      write([other, { ...asks, run: { ...asks.run, maxTurns: "none", maxCostUsd: "none" } }]);
+      const lifted = (await plan()).plan;
+      assert.deepEqual([lifted.runFields.maxCostUsd, lifted.runFields.maxTurns, lifted.reserve.dollarsMicros], ["none", "none", null]);
+      write([other, { ...asks, run: { ...asks.run, flow: "plan" } }]);
+      assert.match((await plan()).refusal, /the automation that asked this changed or is gone[^]*Nothing was queued/);
+      writeFileSync(triggersPath, "{");
+      assert.match((await plan()).refusal, /could not be read[^]*Nothing was queued/);
+      assert.equal((await plan({ triggersPath: null })).plan.reserve.dollarsMicros, 9_000_000, "a console with no triggers file says what the record does, and the worker judges it");
+    }
+    // Asked for the same again since the page was drawn, in whatever words, the page's own generation still names it; for another thing it does not.
+    write([asks]);
+    await store.publish(ask({ runId: "gh-ups2", at: TASKS_NOW + 1, text: "Can someone buy them?" }));
+    assert.equal((await report()).plan.generation, 2);
+    await store.publish(ask({ runId: "gh-ups3", at: TASKS_NOW + 2, request: { todo: { steps: ["Buy one"] } } }));
+    assert.match((await report({ generation: 2 })).refusal, /asked for this again/);
+  } finally {
+    for (const over of [{}, plain]) await store.withdraw({ id: questionId(ask(over)), cause: "operator", by: "h" });
+    await redis.quit();
+  }
+});

@@ -3,9 +3,11 @@ import { randomBytes } from "node:crypto";
 import { symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+import { jobDataVersionFor } from "../src/job-data-version.mjs";
+import { turnLimitOf } from "../src/no-limit.mjs";
 import { askDigestOf, questionFileText } from "../src/question-contract.mjs";
 import { makeQuestionStore, QUESTION_CHECK_INTERVAL_MS, QUESTION_EXPIRY_MS, QUESTION_RESIDENT_CHECK_INTERVAL_MS, questionId } from "../src/question-record.mjs";
-import {
+import { askerEntryOf,
 	continuationFields,
 	decideQuestionPickup,
 	entryQuestionDigest,
@@ -83,12 +85,74 @@ test("the policy digest is the asker's type, forge, flow and mode; the live chec
 	assert.notEqual(entryQuestionDigest({ ...entry, run: { ...entry.run, resume: true } }), digest, "a mode change is a policy change");
 	assert.equal(entryQuestionDigest({ ...entry, run: { kind: "github", flow: "review" } }), null, "a trigger that asks nothing has no digest");
 	const check = (entries, error = null) => makeCheckQuestionPolicy({ triggersPath: "/t.json", parseTriggers: () => { if (error) throw error; return entries; }, fs: { readFileSync: () => "{}" } });
-	assert.deepEqual(check([entry])({ triggerIndex: 0, configDigest: digest }), { ok: true });
+	assert.deepEqual(check([entry])({ triggerIndex: 0, configDigest: digest }), { ok: true, entry, index: 0 });
 	assert.deepEqual(check([{ ...entry, run: { ...entry.run, flow: "other" } }])({ triggerIndex: 0, configDigest: digest }), { refused: "question-policy-changed" });
 	assert.deepEqual(check([])({ triggerIndex: 0, configDigest: digest }), { refused: "question-policy-changed" }, "a trigger that is gone");
 	assert.deepEqual(check([entry])({ configDigest: digest }), { refused: "question-policy-changed" }, "no index names no asker");
 	assert.deepEqual(check([], Object.assign(new Error("newer"), { newer: true }))({ triggerIndex: 0, configDigest: digest }), { newer: true });
 	assert.deepEqual(check([], new Error("ENOENT"))({ triggerIndex: 0, configDigest: digest }), { unavailable: true });
+});
+
+// Issue #1470: a question belongs to its trigger by what makes it that trigger, as every check that goes back to the file for a
+// job it holds (trigger-identity.mjs), and no more to its place in the file. The place alone withdrew it for a rule added above.
+test("the trigger that asked is found wherever it stands, for either way of asking, and never another that only looks like it", () => {
+	const rule = (over = {}, on = {}) => ({ on: { type: "label", any: ["pi:go"], ...on }, run: { kind: "github", flow: "triage", awaitInput: true, resume: true, ...over } });
+	const matched = { index: 0, type: "label", label: "pi:go" };
+	const base = { kind: "github", target: { type: "issue", number: 16 }, askedRunId: "run-1", triggerIndex: 0, configDigest: entryQuestionDigest(rule()) };
+	const kept = { ...base, mode: "resume", asker: { askedRunId: "run-1", flow: "triage", matched } };
+	const fresh = { ...base, mode: "fresh", configDigest: entryQuestionDigest(rule({ resume: undefined })), asker: kept.asker, continueJob: { kind: "github", flow: "triage", trigger: { matched } } };
+	const other = { on: { type: "comment", phrase: "@pi" }, run: { kind: "github", flow: "fix", awaitInput: true } };
+	const at = (record, entries) => { const found = askerEntryOf(record, entries); return found === null ? null : found.index; };
+	for (const [record, asks] of [[kept, rule()], [fresh, rule({ resume: undefined })]]) {
+		assert.equal(at(record, [asks]), 0);
+		assert.equal(at(record, [other, asks]), 1, "an unrelated rule added above it");
+		assert.equal(at(record, [{ ...asks, run: { ...asks.run, model: "another", maxCostUsd: 5 } }]), 0, "a model and a cap are no part of it");
+		for (const changed of [{ ...asks, run: { ...asks.run, flow: "plan" } }, { ...asks, run: { ...asks.run, awaitInput: undefined } }, { ...asks, run: { ...asks.run, resume: asks.run.resume ? undefined : true } }, { ...asks, run: { ...asks.run, kind: "forgejo" } }]) assert.equal(at(record, [changed]), null, JSON.stringify(changed.run));
+		assert.equal(at(record, [other, asks, structuredClone(asks)]), null, "two that cannot be told apart are no answer");
+		assert.equal(at(record, [{ ...asks, on: { type: "label", any: ["pi:go", "pi:other"] } }]), 0, "a label added to it");
+		assert.equal(at(record, []), null);
+		// Its rule is gone, or no longer starts by what started this run, and one with the same skill stands in its place: another
+		// trigger, whose cap, secrets and leave to merge are its own. So is the rule itself once its label was taken off.
+		for (const neighbour of [{ ...asks, on: { type: "label", any: ["pi:release"] }, run: { ...asks.run, maxCostUsd: 80, mayMerge: true } }, { ...asks, on: { type: "label", all: ["pi:other"] } }]) {
+			assert.equal(entryQuestionDigest(neighbour), record.configDigest, "which the place and the digest alone would have taken for it");
+			assert.equal(at(record, [neighbour]), null);
+		}
+	}
+	// A record that does not say what matched (an earlier release's): its place and its digest, as before.
+	assert.equal(at(base, [rule()]), 0);
+	assert.equal(at(base, [other, rule()]), null);
+	const before = { ...fresh, asker: undefined };
+	assert.equal(at(before, [other, rule({ resume: undefined })]), 1, "its job's data says what matched, where it was kept");
+	assert.equal(at(before, [rule({ resume: undefined }, { any: ["pi:other"] })]), 0);
+	// One an earlier release asked again holds the asker of the ask before it, which says nothing of this one.
+	assert.equal(at({ ...kept, askedRunId: "run-2" }, [other, rule()]), null);
+});
+
+test("the run an answer starts takes its trigger's fields as they are now, and keeps what was not the trigger's", () => {
+	const entry = { on: { type: "label", any: ["pi:go"] }, run: { kind: "github", flow: "triage", awaitInput: true, resume: true, model: "new", provider: "anthropic", maxCostUsd: 5, maxTurns: 9, image: "job:2", secrets: ["NEW"] } };
+	const asked = { kind: "github", repo: "acme/ops", flow: "triage", target: { type: "issue", number: 16 }, awaitInput: true, resume: true, model: "old", provider: "openai", models: ["openai/old"], maxCostUsd: 50, maxTurns: 40, image: "job:1", secrets: ["OLD"], excludeTools: ["bash"], trigger: { deliveryId: "d-1", matched: { index: 0, type: "label", label: "pi:go" } } };
+	const record = { id: "ab".repeat(32), kind: "github", generation: 2, continueJob: asked };
+	const now = continuationFields(record, { entry, index: 3 });
+	assert.deepEqual([now.model, now.provider, now.models, now.maxCostUsd, now.maxTurns, now.image, now.secrets, now.excludeTools], ["new", "anthropic", undefined, 5, 9, "job:2", ["NEW"], undefined]);
+	assert.deepEqual([now.repo, now.target, now.trigger.matched], ["acme/ops", asked.target, { index: 3, type: "label", label: "pi:go" }]);
+	// The flow a comment named, and what a person chose for this one task, are theirs.
+	assert.equal(continuationFields({ ...record, continueJob: { ...asked, flow: "fix" } }, { entry, index: 3 }).flow, "fix");
+	const own = continuationFields({ ...record, continueJob: { ...asked, newTask: { project: "ops", by: "ada", options: ["model", "image"] } } }, { entry: { ...entry, run: { ...entry.run, mayMerge: true } }, index: 3 });
+	assert.deepEqual([own.model, own.provider, own.models, own.image, own.maxCostUsd, own.mayMerge], ["old", "openai", ["openai/old"], "job:1", 5, undefined]);
+	// A follow-up may not land its change, and has the cap of follow-ups.
+	const followed = continuationFields({ ...record, continueJob: { ...asked, followUp: { cause: "checks" } } }, { entry: { ...entry, run: { ...entry.run, mayMerge: true, followUp: { mode: "on", on: ["checks"], maxTries: 3, maxCostUsd: "2.00" } } }, index: 0 });
+	assert.deepEqual([followed.maxCostUsd, followed.mayMerge], ["2.00", undefined]);
+	// Issue #1456: a limit the trigger lifts holds for the run an answer starts, a person's start, whatever the asking run had.
+	const lifted = { ...entry, run: { ...entry.run, maxTurns: "none", maxCostUsd: "none" } };
+	const free = continuationFields({ ...record, continueJob: { ...asked, agentStart: true } }, { entry: lifted, index: 0 });
+	assert.deepEqual([free.maxTurns, free.maxCostUsd, free.agentStart, turnLimitOf(free, 30), jobDataVersionFor(free)], ["none", "none", undefined, "none", 26], "and an older worker waits for one that reads the word");
+	assert.equal(turnLimitOf(continuationFields({ ...record, continueJob: { ...asked, maxTurns: "none" } }, { entry, index: 0 }), 30), 9, "a limit put back since holds too");
+	// A follow-up keeps a number in both, its trigger's lifted or not: the cap follow-ups have, or the one it had.
+	const fixing = (maxCostUsd, followUp) => continuationFields({ ...record, continueJob: { ...asked, maxCostUsd, maxTurns: 40, followUp: { cause: "checks" } } }, { entry: { ...lifted, run: { ...lifted.run, followUp } }, index: 0 });
+	for (const [job, cap] of [[fixing("3.00", { mode: "on", on: ["checks"], maxTries: 3, maxCostUsd: "2.00" }), "2.00"], [fixing("3.00", { mode: "off", on: ["checks"], maxTries: 3 }), "3.00"], [fixing(undefined, { mode: "off", on: ["checks"], maxTries: 3 }), undefined]]) assert.deepEqual([job.maxCostUsd, job.maxTurns, turnLimitOf(job, "none")], [cap, undefined, 30]);
+	// An answer whose run did not start is sent under another id, since the queue keeps the refused one's.
+	assert.equal(questionContinuationJobId({ ...record, sends: 1 }), "gh-question-abababababab-2-1");
+	assert.equal(continuationFields({ ...record, sends: 1 }).trigger.deliveryId, "question-abababababab-2-1");
 });
 
 const url = process.env.VALKEY_TEST_URL;
@@ -116,7 +180,7 @@ async function world({ policy = () => ({ ok: true }), readItem = null, residentP
 		store, now: clock.now, host: "host-1",
 		checkPolicy: (ref) => (checked.push(ref), policy(ref)),
 		...(residentPolicy ? { checkResidentPolicy: residentPolicy } : {}),
-		enqueueContinuation: async (record) => { enqueued.push({ jobId: questionContinuationJobId(record), fields: continuationFields(record) }); return { jobId: questionContinuationJobId(record) }; },
+		enqueueContinuation: async (record, fields) => { enqueued.push({ jobId: questionContinuationJobId(record), fields }); return { jobId: questionContinuationJobId(record) }; },
 		readItem,
 		comment: async (job, text) => comments.push([job, text]),
 	});
@@ -246,7 +310,7 @@ test("a question a label-matched GitLab merge request asks survives its checks w
 		assert.equal((await w.store.read(asked.question.id)).record.state, "open", what);
 		assert.deepEqual(w.comments, [], `${what}: no "trigger changed" comment`);
 		// The check the continuation's pickup makes (`decideQuestionPickup`) asks the same policy of the same record.
-		assert.deepEqual(live((await w.store.read(asked.question.id)).record), { ok: true }, `${what}: the answer's continuation would run`);
+		assert.equal(live((await w.store.read(asked.question.id)).record).ok, true, `${what}: the answer's continuation would run`);
 	}
 });
 

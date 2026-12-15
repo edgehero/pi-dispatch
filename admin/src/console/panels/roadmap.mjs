@@ -86,7 +86,7 @@ export function roadmapModel(view) {
   // item a resident's open question names, where this load read which (an operator's).
   // Only an operator's: the item a question names is the resident's own words, whatever data the page was handed.
   const residentItems = operator && view?.data?.residentItems && !view.data.residentItems.unreachable ? view.data.residentItems.items ?? null : null;
-  const statuses = itemStatuses(s, members, id, residentItems);
+  const statuses = itemStatuses(s, members, id, residentItems, view.now);
   // What the flow says an item waits for (its update's `waitsFor`): parked as a run is, from the day it began waiting.
   const statusOf = (ref, lane) => {
     const st = statuses.get(ref) ?? null;
@@ -188,7 +188,7 @@ function parkedText(p, operator) {
   if (p.by === "approval") return `parked: waiting for approval${p.action ? ` of ${p.action}` : ""}`;
   if (p.by === "resident") return residentParkedText(p);
   if (p.by === "wait") return `waits for ${waitWho(p, operator)} since ${isoDay(p.since)}`;
-  return "parked: waiting for an answer";
+  return p.todo === true ? "parked: waiting for a person to do it" : "parked: waiting for an answer";
 }
 
 /** The chips that say what an item is doing now: parked (and on what), held (and until when), being worked. */

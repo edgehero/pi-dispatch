@@ -9,7 +9,7 @@ import { EXIT_POLICY } from "../src/outcome.mjs";
 import { askDigestOf, parseQuestionFile } from "../src/question-contract.mjs";
 import { APPROVAL_DESCRIPTION, APPROVAL_REQUEST_DESCRIPTION, APPROVAL_TOOL, approvalTerminal, createRequestApproval, writeApprovalFile } from "../src/request-approval.mjs";
 import { APPROVAL_FILE, parseApprovalFile } from "../src/request-contract.mjs";
-import { REQUEST_FIELD_WORDS, REQUEST_IMAGE_WORDS, REQUEST_SUMMARY_WORDS, requestProperties, requestRefusalText } from "../src/request-fields.mjs";
+import { REQUEST_FIELD_WORDS, REQUEST_IMAGE_WORDS, REQUEST_SUMMARY_WORDS, REQUEST_TODO_WORDS, requestProperties, requestRefusalText } from "../src/request-fields.mjs";
 import { RESIDENT_REFUSED_ENV } from "../src/resident.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 import { trackPiRefreshes } from "./helpers/track-pi-refreshes.mjs";
@@ -325,6 +325,110 @@ test("a question's summary: without it the tool is what it was; with it the tool
 	assert.deepEqual(only.state.ask, { key: "scope", cue: "input", options: "free-text", question: "Which scope?", request: { summary: "Scope of the limit." } });
 });
 
+// Issue #1470: a To do, offered only where the worker reads one.
+test("PI_REQUEST_TODO: absent is off, 1 beside PI_REQUEST_FIELDS is on in both modes, anything else is a config error", () => {
+	const armed = { ...BASE, PI_AWAIT_INPUT: "1", PI_QUESTION_CHOICE: "1", PI_REQUEST_FIELDS: FLAG };
+	assert.equal(parseRunnerEnv(armed).requestTodo, false);
+	assert.equal(parseRunnerEnv({ ...armed, PI_REQUEST_TODO: "" }).requestTodo, false);
+	assert.equal(parseRunnerEnv({ ...armed, PI_REQUEST_TODO: "1" }).requestTodo, true);
+	assert.equal(parseRunnerEnv({ ...armed, PI_AWAIT_INPUT: "fresh", PI_REQUEST_TODO: "1" }).requestTodo, true);
+	const refused = (env, pattern) => assert.throws(() => parseRunnerEnv(env), (error) => error.piDispatchExit === EXIT_POLICY && pattern.test(error.message), JSON.stringify(env.PI_REQUEST_TODO));
+	for (const bad of ["0", "true", "yes", " 1"]) refused({ ...armed, PI_REQUEST_TODO: bad }, /invalid PI_REQUEST_TODO/);
+	refused({ ...BASE, PI_AWAIT_INPUT: "1", PI_QUESTION_CHOICE: "1", PI_REQUEST_TODO: "1" }, /PI_REQUEST_FIELDS is not/);
+	assert.ok(RESIDENT_REFUSED_ENV.includes("PI_REQUEST_TODO"), "an always-on automation asks on its page, which takes no To do yet");
+});
+
+const TODO_CALL = {
+	questionCommentId: "4242",
+	key: "ups-batteries",
+	cue: "action",
+	options: "todo",
+	todo: { steps: ["Buy 2 batteries of type B12", "Swap them"], neededBy: { date: "2026-12-20", why: "It holds for 4 minutes" }, outsideCost: { amount: "38", currency: "EUR", note: "from batteries.example" }, report: { reference: "the order number", date: true }, for: "Ada", effects: { done: "I mark the UPS as renewed.", cannot: "I plan a longer shutdown instead." } },
+	links: [{ label: "A shop that has them", url: "https://batteries.example/b12" }],
+	question: "Can someone buy and swap the batteries of the UPS?",
+};
+
+test("without PI_REQUEST_TODO the tool is what it was, byte for byte, and refuses a To do; with it the tool says when one is right and takes it", async () => {
+	const TODO_WORDS = "Where the next step is something only a person can do outside pi-dispatch, such as buying a part, booking a service or swapping a battery, ask for a To do: cue action with options todo, always the two together, and only for that. What you can do yourself is no To do, and what needs a decision or an answer is a question. Say in question what is needed, and give the steps, the day, the cost and what you need back in todo, and where to buy or book in links. You never buy or book anything yourself, and you never ask for a card number, an account, a password or any other payment detail. Nobody can check that it was done: what you get is the person's word. They tick the steps, say when an ordered thing arrives and report it in the operator console or with pi-dispatch chat. A reply to your comment does not report it, so say that in the comment.";
+	assert.equal(REQUEST_TODO_WORDS, TODO_WORDS);
+	for (const mode of ["resume", "fresh"]) {
+		const registered = (over) => {
+			const tool = createAwaitInput({ mode, choice: true, request: FORGE, summary: true, ...over });
+			const api = fakeApi();
+			tool.factories[0].factory(api);
+			return { tool, ask: api.tools[0] };
+		};
+		const off = registered({});
+		assert.equal(off.ask.description, AWAIT_INPUT_SUMMARY_DESCRIPTIONS[mode]);
+		const schema = JSON.stringify(off.ask.parameters);
+		assert.doesNotMatch(schema, /todo|"action"|neededBy/i, `${mode}: not a word of one`);
+		assert.deepEqual([off.ask.parameters.properties.cue.enum, off.ask.parameters.properties.options.enum], [["input", "decision", "owner-decision", "information"], ["free-text", "approve-decline", "choice"]]);
+		for (const call of [TODO_CALL, { key: "k", question: "Buy it?", cue: "action" }, { key: "k", question: "Buy it?", options: "todo" }, { key: "k", question: "Buy it?", todo: {} }]) {
+			const refused = await off.ask.execute("q1", call);
+			assert.equal(refused.content[0].text, requestRefusalText(["a To do is not offered here: ask a question."]), "a worker of an earlier release would drop the whole ask");
+			assert.equal(off.tool.state.called, false);
+		}
+		const on = registered({ todo: true });
+		assert.equal(on.ask.description, `${AWAIT_INPUT_SUMMARY_DESCRIPTIONS[mode]} ${TODO_WORDS}`);
+		const props = on.ask.parameters.properties;
+		assert.deepEqual([props.cue.enum.at(-1), props.options.enum.at(-1), Object.keys(props.todo.properties)], ["action", "todo", ["steps", "neededBy", "outsideCost", "report", "for", "effects"]]);
+		assert.doesNotMatch(JSON.stringify(props.todo), /"(?:maxItems|maxLength|pattern|enum|required)"/, "types only: each bound is judged in execute");
+		const { todo, cue, options, ...rest } = props;
+		const { cue: cueBefore, options: optionsBefore, ...before } = off.ask.parameters.properties;
+		assert.deepEqual(rest, before, "every other field is what it was");
+		// A To do without the request fields: none, nor its words.
+		const lone = createAwaitInput({ mode, choice: true, todo: true });
+		const api = fakeApi();
+		lone.factories[0].factory(api);
+		assert.equal(api.tools[0].description, AWAIT_INPUT_CHOICE_DESCRIPTIONS[mode]);
+		assert.deepEqual(api.tools[0].parameters, parametersFor(mode, { choice: true }));
+	}
+});
+
+test("a To do: one refusal names every broken bound and both missing halves, and a good one rides question.json with pi's estimate named", async () => {
+	for (const mode of ["resume", "fresh"]) {
+		const dir = tempDir("request-fields-todo-");
+		const sessionFile = join(dir, "current.jsonl");
+		const tool = createAwaitInput({ sessionFile, mode, choice: true, request: FORGE, summary: true, todo: true });
+		const api = fakeApi();
+		tool.factories[0].factory(api);
+		const ask = api.tools[0];
+		const refusedWith = async (call, sentences) => {
+			const got = await ask.execute("q1", call);
+			assert.equal(got.isError, true);
+			assert.equal(got.content[0].text, requestRefusalText(sentences));
+			assert.equal(tool.state.called, false, "nothing waits");
+		};
+		await refusedWith({ ...TODO_CALL, todo: { steps: [...Array(8).fill("One"), "Nine"], neededBy: { date: "2026-02-30", why: "x" }, outsideCost: { amount: "38,50", currency: "euro" }, report: { photo: true }, for: "a\nb" } }, [
+			"todo.steps holds at most 8.",
+			"todo.neededBy.date is a day, written YYYY-MM-DD.",
+			"todo.outsideCost.amount is digits with at most two decimals after a dot, such as 38 or 12.50.",
+			"todo.outsideCost.currency is a currency's three letter code, such as EUR.",
+			"todo.report is { reference, date, note }.",
+			"todo.for is one line, with no control characters.",
+		]);
+		await refusedWith({ ...TODO_CALL, options: "free-text", todo: undefined }, ["cue action comes with options todo, and only with it."]);
+		await refusedWith({ ...TODO_CALL, cue: "input", links: [{ label: "x", url: "http://batteries.example" }] }, ["cue action comes with options todo, and only with it.", "links[0] is not https."]);
+		await refusedWith({ ...TODO_CALL, cue: "decision", options: "free-text" }, ["todo comes with options todo, and only with it."]);
+		const { question, ...wordless } = TODO_CALL;
+		await refusedWith(wordless, ["question is missing: say what a person needs to do."]);
+		const ok = await ask.execute("q2", TODO_CALL);
+		assert.equal(ok.terminate, true, ok.content[0].text);
+		const want = { questionCommentId: "4242", key: "ups-batteries", cue: "action", options: "todo", question, request: { todo: { ...TODO_CALL.todo, outsideCost: { amount: "38", currency: "EUR", note: "from batteries.example", basis: "estimate" } }, links: TODO_CALL.links } };
+		assert.deepEqual(tool.state.ask, want);
+		const digest = writeQuestionFile({ sessionFile, state: tool.state, parked: true });
+		const text = readFileSync(join(dir, "question.json"), "utf8");
+		assert.equal(digest, askDigestOf(text));
+		assert.deepEqual(parseQuestionFile(text, { forge: FORGE }).ask, want, `${mode}: the worker's copy of the contract reads it back`);
+	}
+	// The question alone is one: every part of `todo` is optional.
+	const tool = createAwaitInput({ mode: "fresh", choice: true, request: FORGE, todo: true });
+	const api = fakeApi();
+	tool.factories[0].factory(api);
+	assert.equal((await api.tools[0].execute("q1", { questionCommentId: "4242", key: "k", cue: "action", options: "todo", question: "Reset the router by hand?" })).terminate, true);
+	assert.deepEqual(tool.state.ask, { questionCommentId: "4242", key: "k", cue: "action", options: "todo", question: "Reset the router by hand?" });
+});
+
 test("run-job hands the approval file over only on a completed awaiting-approval exit and signs its digest", () => {
 	const src = readFileSync(new URL("../run-job.mjs", import.meta.url), "utf8");
 	assert.match(src, /const requestApproval = cfg\.approvalGates\.length \? createRequestApproval\(cfg\.approvalGates, \{ request: cfg\.requestForge \?\? null, images: cfg\.requestImages === true \}\) : null;/);
@@ -412,6 +516,22 @@ test("a real session: await_human_input refuses in its own words, then parks wit
 		assert.equal(first.content[0].text, requestRefusalText(["blocks[0].ref is not an item on this forge.", "links[0] is not https."]));
 		assert.equal(second.isError, false);
 		assert.deepEqual(tool.state.ask.request, { priority: "low", details: [{ title: "Context", body: "Two readings of the docs." }] });
+	} finally {
+		session.dispose();
+	}
+});
+
+test("a real session: a To do is refused in the tool's own words, then the run parks on it", { skip }, async () => {
+	const tool = createAwaitInput({ mode: "resume", choice: true, request: FORGE, summary: true, todo: true });
+	const bad = { ...TODO_CALL, todo: { ...TODO_CALL.todo, outsideCost: { amount: "about 38", currency: "EUR" }, report: { reference: "r".repeat(41), date: true } } };
+	const { session, sessionManager, contexts } = await scriptedSession(tool.factories, "pi-dispatch-request-api-todo", [[toolCall(AWAIT_INPUT_TOOL, "q1", bad)], [toolCall(AWAIT_INPUT_TOOL, "q2", TODO_CALL)], [{ type: "text", text: "unreachable" }]]);
+	try {
+		await session.prompt("the UPS beeps");
+		assert.equal(contexts.length, 2, "nothing goes on once it parked");
+		const [first, second] = results(sessionManager);
+		assert.equal(first.content[0].text, requestRefusalText(["todo.outsideCost.amount is digits with at most two decimals after a dot, such as 38 or 12.50.", "todo.report.reference is longer than 40 characters."]));
+		assert.equal(second.isError, false);
+		assert.deepEqual([tool.state.ask.cue, tool.state.ask.options, tool.state.ask.request.todo.outsideCost.basis, tool.state.ask.request.todo.report], ["action", "todo", "estimate", { reference: "the order number", date: true }], "a name stays a name and true stays true through pi's own conversion");
 	} finally {
 		session.dispose();
 	}

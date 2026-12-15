@@ -75,6 +75,7 @@ import { parseTriggersDocument } from "@edgehero/pi-dispatch/triggers";
 import { PAUSE_WINDOW_FIELDS, heldPauseWindows, parsePauseWindows, pauseWindowsText } from "@edgehero/pi-dispatch/pause-windows";
 import { AGENT_REFUSED, AGENT_UNCONFIRMED, auditedWrite } from "../audited-write.mjs";
 import { pauseWindowsNewerRefusal } from "../newer-release.mjs";
+import { todoDayText } from "./todo-part.mjs";
 import { answeredWords, erroredReadWords, fieldNamed, FORGE_LABELS, queueErrorsLead, queueErrorsOf, shortItem, shortRef, SWITCH_ERRORED_READS, switchAnsweredCodes, switchAnsweredThen, switchErroredQueue, switchShortCause, switchShortNote, switchShortThen, UNNAMED_FIELD } from "../words.mjs";
 import { HOST_SET, hostKey } from "@edgehero/pi-dispatch/host-registry";
 import { PREVIEW_AGAIN } from "./confirm.mjs";
@@ -1361,6 +1362,30 @@ function fieldText(v) {
 
 
 /**
+ * Issue #1470: an action that changes an open To do and leaves it open. `read` takes the change's own fields off the body,
+ * which the planner judges, and `words` says the plan. Its audit row names the question by its record's id, the kind of change
+ * and nothing a person wrote.
+ */
+const todoChange = (name, change, read, words) => ({
+  name,
+  kind: name,
+  paid: false,
+  bulk: false,
+  forgetsQuestions: true,
+  ...(change === "tick" ? {} : { movesTask: true }),
+  async preview(body, ctx) {
+    const got = planned(await ctx.a.rm.planTodoChange({ url: ctx.a.paths.valkeyUrl, id: str(body, "questionId", { required: true, max: 64 }), generation: Number(body.generation), change, ...read(body), now: ctx.now }));
+    if (!got.plan) return got;
+    return { target: got.plan.id, payload: { plan: got.plan }, summary: [...words(got.plan), ...answeredWhere(got.plan), `Audited as ${name}, with your name.`] };
+  },
+  async apply(entry, ctx) {
+    const res = await ctx.a.rm.changeTodo(entry.payload.plan, { url: ctx.a.paths.valkeyUrl, by: ctx.session.name, now: ctx.now });
+    // A tick says which steps it changed, which its Undo takes back and no other.
+    return funnelResult(res, Array.isArray(res?.changed) ? { changed: res.changed } : {});
+  },
+});
+
+/**
  * What an answer's preview says it answers, beside its title: pi's own ask on one line, with the whole reference and its
  * forge, since two repositories, or two forges, can share the short name; null where none was read (`answeredWhere` says it).
  */
@@ -2160,7 +2185,7 @@ const jobActions = [
       const decision = ["approve", "decline", "choice"].includes(body.decision) ? body.decision : null;
       // Issue #1165: a choice names one of the question's keys, with the decision `choice` and no text (the planner's rule).
       const choice = body.choice !== undefined ? str(body, "choice", { required: true, max: 24 }) : null;
-      const got = planned(await ctx.a.rm.planQuestionAnswer({ url: ctx.a.paths.valkeyUrl, id, generation, text: typeof body.text === "string" ? body.text : "", decision, ...(choice !== null ? { choice } : {}), by: ctx.session.name, ...(await reserveInputsLive(ctx)), now: ctx.now }));
+      const got = planned(await ctx.a.rm.planQuestionAnswer({ url: ctx.a.paths.valkeyUrl, id, generation, text: typeof body.text === "string" ? body.text : "", decision, ...(choice !== null ? { choice } : {}), by: ctx.session.name, triggersPath: ctx.a.paths.triggersPath ?? null, ...(await reserveInputsLive(ctx)), now: ctx.now }));
       if (!got.plan) return got;
       const p = got.plan;
       if (typeof p.resident === "string") {
@@ -2184,7 +2209,7 @@ const jobActions = [
         about: askLine(got.ask, p),
         reserve: p.reserve ?? null,
         afterDigest: sha256(answer),
-        summary: beforeLast([p.choice ? `Answer ${shortItem(p.target)}: ${p.choice.label}` : `${decision === "approve" ? "Approve" : decision === "decline" ? "Decline" : "Answer"} ${shortItem(p.target)}`, ...(askLine(got.ask, p) === null ? answeredWhere(p) : []), "The worker takes the answer before it spends anything, then starts a new run of the flow that asked, with the question and this answer as its input; that run is what this cap is for.", `Once it is taken, your answer is posted on ${shortItem(p.target)} as a comment, with your name, ${ctx.session.name}.`, "Audited as question-answer, with your name."], await councilLines(ctx, (row) => row?.question?.id === id, p.choice?.key ?? (decision === "choice" ? null : decision))),
+        summary: beforeLast([p.choice ? `Answer ${shortItem(p.target)}: ${p.choice.label}` : `${decision === "approve" ? "Approve" : decision === "decline" ? "Decline" : "Answer"} ${shortItem(p.target)}`, ...(askLine(got.ask, p) === null ? answeredWhere(p) : []), "The worker takes the answer before it spends anything, then starts a new run of the flow that asked, with the question and this answer as its input; that run is the one that costs money.", ...runFieldsLines(p.runFields, "It runs as its trigger says now"), `Once it is taken, your answer is posted on ${shortItem(p.target)} as a comment, with your name, ${ctx.session.name}.`, "Audited as question-answer, with your name."], await councilLines(ctx, (row) => row?.question?.id === id, p.choice?.key ?? (decision === "choice" ? null : decision))),
         diff: textHtml(answer),
       };
     },
@@ -2193,6 +2218,68 @@ const jobActions = [
       return funnelResult(res, { jobIds: Array.isArray(res?.jobIds) ? res.jobIds.map(String) : [], queue: res?.queue ?? null });
     },
   },
+  {
+    // Issue #1470 (REQ-QUESTION-LIFECYCLE "A To do"): a person reports a To do, done with what pi asked to have back, or that it
+    // cannot be done with why. PAID as `question-answer` is, for the run the report starts, whose cap the preview shows. What
+    // was written is in the preview alone, the person's own to read before they confirm; the audit row carries its sha256, and
+    // the comment on the item says who reported and what came of it.
+    name: "todo-report",
+    kind: "todo-report",
+    paid: true,
+    bulk: false,
+    forgetsQuestions: true,
+    answers: true,
+    async preview(body, ctx) {
+      const id = str(body, "questionId", { required: true, max: 64 });
+      const outcome = str(body, "outcome", { required: true, max: 16 });
+      const words = (key) => (typeof body[key] === "string" ? body[key] : undefined);
+      const got = planned(await ctx.a.rm.planTodoReport({ url: ctx.a.paths.valkeyUrl, id, generation: Number(body.generation), outcome, reference: words("reference"), date: words("date"), note: words("note"), by: ctx.session.name, triggersPath: ctx.a.paths.triggersPath ?? null, ...(await reserveInputsLive(ctx)), now: ctx.now }));
+      if (!got.plan) return got;
+      const p = got.plan;
+      const report = String(p.job?.trigger?.comment?.body ?? "");
+      const item = shortItem(p.target);
+      const unticked = p.report.outcome === "done" && p.ticked < p.steps ? [`${p.ticked} of its ${p.steps} steps are ticked; pi reads which.`] : [];
+      return {
+        target: p.id,
+        payload: { plan: p },
+        about: askLine(got.ask, p),
+        reserve: p.reserve ?? null,
+        afterDigest: sha256(report),
+        summary: [
+          p.report.outcome === "done" ? `Report the To do on ${item} as done` : `Report that the To do on ${item} cannot be done`,
+          ...(askLine(got.ask, p) === null ? answeredWhere(p) : []),
+          "pi-dispatch cannot check it: pi goes on with your word.",
+          ...(p.leftOut.length > 0 ? [`pi asked to have back: ${p.leftOut.join(", ")}. Your report has none, and goes as it is.`] : []),
+          ...unticked,
+          "The worker takes the report before it spends anything, then starts a new run of the flow that asked, under its automation as it is now, with this report and the steps as its input; that run is the one that costs money. Where a limit or a gate stops it before it starts, the To do asks again with your report kept.",
+          ...runFieldsLines(p.runFields, "It runs as its trigger says now"),
+          `Then a comment on ${item} says that ${ctx.session.name} reported it and whether it was done. What you write here goes to pi and to operators, never into that comment.`,
+          "Audited as todo-report, with your name.",
+        ],
+        diff: textHtml(report),
+      };
+    },
+    async apply(entry, ctx) {
+      const res = await ctx.a.rm.enqueueQuestionAnswer(entry.payload.plan, { url: ctx.a.paths.valkeyUrl });
+      return funnelResult(res, { jobIds: Array.isArray(res?.jobIds) ? res.jobIds.map(String) : [], queue: res?.queue ?? null });
+    },
+  },
+  // Issue #1470: the three changes that leave a To do open, each a person's, free, and queuing nothing: a step ticked or not,
+  // a hold until a day, and a hold taken off. The record's compare-and-set is the one judge, so a report that came first wins.
+  todoChange("todo-tick", "tick", (body) => ({ steps: (Array.isArray(body.steps) ? body.steps : [body.steps]).map((s) => (typeof s === "number" ? s : typeof s === "string" && /^[1-9]$/.test(s) ? Number(s) : null)), done: body.done === undefined ? true : body.done }), (p) => [
+    `${p.done ? "Tick" : "Take back the tick of"} ${p.steps.length === 1 ? `step ${p.steps[0]} of ${p.of}` : `steps ${p.steps.join(", ")} of ${p.of}`} on ${shortItem(p.target)}`,
+    ...p.words.filter((w) => w !== null).map((w) => `It says: ${w}`),
+    "Every operator sees it, with your name, and pi reads which steps were ticked once the To do is reported.",
+  ]),
+  todoChange("todo-hold", "hold", (body) => ({ holdKind: str(body, "hold", { required: true, max: 16 }), day: str(body, "day", { required: true, max: 10 }), note: typeof body.note === "string" ? body.note : "" }), (p) => [
+    p.holdKind === "ordered" ? `Say that the To do on ${shortItem(p.target)} is ordered, until ${todoDayText(p.until)}` : `Ask again about the To do on ${shortItem(p.target)} on ${todoDayText(p.until)}`,
+    // Issue #1470: what was ordered is in pi's plan once it goes on; why a person put one off is theirs.
+    ...(p.note === "" ? [] : [`Your note, for operators${p.holdKind === "ordered" ? ", and for pi once the To do is reported" : ""}: ${p.note}`]),
+    ...(p.holdKind === "ordered" ? ["pi reads that day too, once the To do is reported."] : []),
+    "Until that day its task waits in In line and asks nobody: no run starts and no slot is held. On that day it asks again.",
+    "No follow-up goes on the task meanwhile, and its issue or pull request closing ends the To do, as it ends any question.",
+  ]),
+  todoChange("todo-release", "release", () => ({}), (p) => [`Stop waiting for ${todoDayText(p.until)}: the To do on ${shortItem(p.target)} asks again now`, "Nothing starts: it stands in Needs you, to be reported."]),
   {
     // Issue #917, writer 4 of REQ-QUESTION-LIFECYCLE: an operator says an item no longer needs a question. Person-only and
     // audited (the funnel's row); free, and it starts nothing. The record keeps the operator's token name as a digest.
@@ -2880,6 +2967,7 @@ export const UNDO_SENTENCES = Object.freeze({
   withdrawn: "Send the message again if you still mean it.",
   questionWithdrawn: "The flow opens the question again the next time it asks it.",
   councilTaken: "The council is not asked about this request again. The votes it had stay on its page.",
+  todoReleased: "Hold it again until a day, with a note of your own: none of the old one is kept.",
   approvalEnded: "A request that ended stays ended; the task asks again if its next run needs an approval.",
   allocation: "Revert it from the allocation history, which keeps the split before it.",
   envelope: "Set it back with the envelope form: this preview's diff shows the old values; the console keeps no copy.",
@@ -3342,6 +3430,19 @@ const WRITE_RULES = {
   // Issue #1166: a free answer (a resident's question) is no paid act, so its button says what it does, with no reserve.
   "question-answer": { fields: ["questionId", "generation", "text", "decision", "choice"], danger: false, atConfirm: true, undo: (out, body, result) => (toResident(out) ? UNDO_SENTENCES.residentAnswer : answerUndo(result)), inverse: (out, body, result) => (toResident(out) ? null : answerBack(result)), confirmLabel: (out) => (out.free === true ? "Send the answer" : paidLabel("Answer", out.reserve)), done: (out) => answeredQuestion(out.payload.plan) },
   "question-withdraw": { fields: ["questionId", "generation"], danger: false, undo: say(UNDO_SENTENCES.questionWithdrawn), inverse: none, confirmLabel: confirmWord, done: (out) => `Withdrew the question on ${answeredItem(out.payload.plan.target, out.payload.plan.askedRunId)}` },
+  // Issue #1470: a report's Undo is Withdraw, as an answer's is; a tick's is its own opposite, and a hold's is to take it off.
+  "todo-report": { fields: ["questionId", "generation", "outcome", "reference", "date", "note"], danger: false, atConfirm: true, undo: (out, body, result) => answerUndo(result), inverse: (out, body, result) => answerBack(result), confirmLabel: (out) => paidLabel("Report it", out.reserve), done: (out) => `Reported the To do on ${shortItem(out.payload.plan.target)} as ${out.payload.plan.report.outcome === "done" ? "done" : "something that cannot be done"}` },
+  // A tick's way back is its own opposite for the steps it changed, which the confirm alone knows: one somebody else ticked in
+  // between, or had ticked before, is theirs. Nothing changed, nothing to take back.
+  "todo-tick": {
+    fields: ["questionId", "generation", "steps", "done"], danger: false, atConfirm: true,
+    undo: (out, body, result) => (result && (result.changed ?? []).length === 0 ? "Nothing to take back: somebody had done it already" : out.payload.plan.done ? "Take the tick back" : "Tick it again"),
+    inverse: (out, body, result) => { const p = out.payload.plan; const steps = result ? result.changed ?? [] : p.steps; return steps.length === 0 ? null : { action: "todo-tick", body: { questionId: p.id, generation: p.generation, steps, done: !p.done } }; },
+    confirmLabel: (out) => (out.payload.plan.done ? "Tick" : "Take it back"),
+    done: (out) => `${out.payload.plan.done ? "Ticked" : "Took back the tick of"} step ${out.payload.plan.steps.join(", ")} on ${shortItem(out.payload.plan.target)}`,
+  },
+  "todo-hold": { fields: ["questionId", "generation", "hold", "day", "note"], danger: false, undo: say("Take the hold off, so that it asks again now"), inverse: (out) => ({ action: "todo-release", body: { questionId: out.payload.plan.id, generation: out.payload.plan.generation } }), confirmLabel: (out) => `Wait until ${todoDayText(out.payload.plan.until)}`, done: (out) => `The To do on ${shortItem(out.payload.plan.target)} waits until ${todoDayText(out.payload.plan.until)}` },
+  "todo-release": { fields: ["questionId", "generation"], danger: false, undo: say(UNDO_SENTENCES.todoReleased), inverse: none, confirmLabel: () => "Ask again now", done: (out) => `The To do on ${shortItem(out.payload.plan.target)} asks again` },
   "council-take-over": { fields: ["council"], danger: false, undo: say(UNDO_SENTENCES.councilTaken), inverse: none, confirmLabel: () => "Decide now", done: (out) => `You decide ${councilItem(out.payload.plan)} now, in place of ${out.payload.plan.project}'s council` },
   "approval-end": { fields: ["requestId"], danger: false, undo: say(UNDO_SENTENCES.approvalEnded), inverse: none, confirmLabel: () => "End this request", done: (out) => `Ended the request of ${answeredItem(out.payload.plan.target, out.payload.plan.jobId)}` },
   // Issue #1357: an answer's Undo is Withdraw, of the job the confirm queued, until its run starts.

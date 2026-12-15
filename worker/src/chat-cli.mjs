@@ -27,6 +27,7 @@ import { parseArgs } from "node:util";
 import { homedir } from "node:os";
 import { askHidden, askYesNo, consoleAddressOf, consoleToken, dotenvTrustRefusal, makeConsoleClient } from "./console-client.mjs";
 import { SESSION_KEY_PATTERN } from "./session-key.mjs";
+import { isTodo } from "./question-todo.mjs";
 
 /** The usage line, shared with the CLI's own usage text (a test holds both). */
 export const CHAT_USAGE = "pi-dispatch chat <run-id | issue-or-PR-url | session-key> [--fork] [--force] [--tools] [--pi <path>] [--console <addr>] [--yes]";
@@ -155,7 +156,9 @@ export async function runChat(argv, { env = process.env, out = (l) => process.st
 			// Issue #917: a run that asked an open fresh-mode question is answered on its question record, whatever chat the
 			// run itself has (it completed): the reply view, sending the console's `question-answer`.
 			const freshQuestion = info.question?.mode === "fresh" && info.question.state === "open" && /^[a-f0-9]{64}$/.test(info.question.id ?? "") && Number.isSafeInteger(info.question.generation);
-			const mode = values.fork ? "fork" : freshQuestion ? "reply" : info.mode;
+			// Issue #1470: an open To do of either mode is reported on its record, whatever chat the run itself has.
+			const todo = isTodo(info.question) && info.question.state === "open" && /^[a-f0-9]{64}$/.test(info.question.id ?? "") && Number.isSafeInteger(info.question.generation);
+			const mode = values.fork ? "fork" : freshQuestion || todo ? "reply" : info.mode;
 			if (mode === "fork") {
 				const id = typeof info.run?.jobId === "string" ? info.run.jobId : null;
 				const local = id ? await readLocalRecord(id, { deployment, deps }) : { record: null };
@@ -180,7 +183,7 @@ export async function runChat(argv, { env = process.env, out = (l) => process.st
 			}
 			if (mode === "reply") {
 				const view = await import("./chat-view.mjs");
-				const question = await (deps.question ?? view.questionOf)({ client, info, who });
+				const question = todo ? null : await (deps.question ?? view.questionOf)({ client, info, who });
 				const pi = await (deps.loadPiTui ?? view.loadPiTui)();
 				const terminal = deps.terminal ?? new pi.ProcessTerminal();
 				const got = await (deps.runReply ?? view.runReplyView)({ client, info, who, question, pi, terminal });
@@ -189,6 +192,10 @@ export async function runChat(argv, { env = process.env, out = (l) => process.st
 					return 0;
 				}
 				const jobs = Array.isArray(got.result?.jobIds) ? got.result.jobIds.map(String) : [];
+				if (todo) {
+					out(`reported: the worker takes the report${jobs.length > 0 ? ` as ${await safe(jobs.join(", "))}` : ""} and starts a new run of the flow that asked; its run page says which`);
+					return 0;
+				}
 				if (freshQuestion) {
 					out(`answered: the worker takes the answer${jobs.length > 0 ? ` as ${await safe(jobs.join(", "))}` : ""} and starts a new run of the flow that asked; its run page says which`);
 					return 0;

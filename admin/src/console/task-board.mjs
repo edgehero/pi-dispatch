@@ -11,6 +11,7 @@
  */
 import { FOLLOW_UP_STOPS } from "@edgehero/pi-dispatch/follow-up";
 import { WORK_LANES, refusedBySetup } from "@edgehero/pi-dispatch/work-lanes";
+import { todoPriority } from "@edgehero/pi-dispatch/question-todo";
 import { councilHas } from "../council-view.mjs";
 import { waitingSinceOf, workIsPeoples, workItemOfRun } from "../work-view.mjs";
 
@@ -40,6 +41,8 @@ export function waitsForCouncil(snapshot, now) {
     return its.length > 0 && its.every((p) => councilHas(p.council, now));
   };
 }
+/** Whether a Needs you item is there for its own task's page alone: one its council has for now, or a To do held until a day (issue #1470). Neither counts as a person's, so no number takes it. */
+export const asksNobodyNow = (it) => it?.withCouncil === true || it?.onHold === true;
 /** A lane's number where some of its tasks are with a council, `and 3 with a council`, beside how many only a person can move; null where none are. */
 export const withCouncilText = (own, held) => (held === 0 ? null : own === 0 ? `${held} with a council` : `and ${held} with a council`);
 
@@ -60,7 +63,7 @@ export function boardOf(snapshot, query = {}) {
   const project = typeof query?.project === "string" ? query.project : null;
   const who = TASK_WHO.includes(query?.who) ? query.who : null;
   const keeps = (card) => (project === null || card.project === project) && (who === null || (who === "people") === workIsPeoples(card));
-  const prio = new Map((Array.isArray(snapshot.parked) ? snapshot.parked : []).filter((p) => typeof p?.jobId === "string").map((p) => [p.jobId, PRIO_RANK[p.request?.priority] ?? 2]));
+  const prio = new Map((Array.isArray(snapshot.parked) ? snapshot.parked : []).filter((p) => typeof p?.jobId === "string").map((p) => [p.jobId, PRIO_RANK[todoPriority(p.question, p.request?.priority, query?.now)] ?? 2]));
   const rankOf = (card) => Math.min(2, ...(card.asks ?? []).map((id) => prio.get(id) ?? 2));
   const held = waitsForCouncil(snapshot, query?.now);
   const lanes = {};
@@ -193,7 +196,7 @@ export function needsOffTask(snapshot, items, listed) {
   const targets = new Set([...own].map((item) => item.slice(item.indexOf(":") + 1)));
   const refused = new Set(cards.filter((card) => refusedBySetup(card)).map((card) => card.last?.runId).filter((id) => typeof id === "string"));
   const failedOn = new Map((Array.isArray(snapshot?.failed?.rows) ? snapshot.failed.rows : []).filter((row) => typeof row?.target === "string").map((row) => [row.jobId, row.target.toLowerCase()]));
-  const counted = items.filter((it) => it?.withCouncil !== true);
+  const counted = items.filter((it) => !asksNobodyNow(it));
   const onTask = (it) => it.raised === true || (typeof it.jobId === "string" && (asks.has(it.jobId) || (it.kind === "failed" && (refused.has(it.jobId) || targets.has(failedOn.get(it.jobId)))))) || (it.kind === "resident-question" && questions.has(residentQuestionIdOf(it.request))) || (it.request != null && own.has(workItemOfRun(it.request)));
   return counted.filter((it) => !onTask(it)).length + Math.max(0, (Number.isSafeInteger(listed) ? listed : 0) - counted.length);
 }

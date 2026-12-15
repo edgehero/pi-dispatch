@@ -32,6 +32,7 @@
 import { ARTIFACT_IMAGE_TYPES, artifactSizeText } from "@edgehero/pi-dispatch/artifacts-record";
 import { artifactFileHref } from "../artifact-links.mjs";
 import { councilHas } from "../council-view.mjs";
+import { todoHeld, todoPriority } from "@edgehero/pi-dispatch/question-todo";
 import { waitingSinceOf } from "../work-view.mjs";
 import { html } from "./html.mjs";
 import * as ui from "./kit.mjs";
@@ -70,12 +71,16 @@ export const NEED_KINDS = Object.freeze({
 /** A kind's word for who reads it: a viewer clears nothing, so nothing is said to wait for them. */
 const VIEWER_KIND_WORDS = Object.freeze({ "subscription-sign-in": "Waits for a person", "merge-left": "A merge left to a person" });
 export const needWordOf = (kind, viewer = false) => (viewer ? VIEWER_KIND_WORDS[kind] : null) ?? NEED_KINDS[kind]?.word ?? kind;
+/** An item's own word where it has one (a To do's, which is a question's record and no question, issue #1470), else its kind's. */
+export const itemWordOf = (item, viewer = false) => item.word ?? needWordOf(item.kind, viewer);
 
 /** Why each kind came to a person: the item's Why you, pi-dispatch's words; one a council looked at says what came of that (`council-part.mjs` `councilWhy`). */
 export const NEED_WHY = Object.freeze({
   question: "pi asked a person, and its run waits for the answer",
   // One a skill asked without a saved conversation (#917): its run ended, so nothing waits in it.
   "question-fresh": "pi asked a person and ended; the answer starts a new run of the flow that asked",
+  // One a person does outside pi-dispatch (issue #1470), in either mode.
+  "question-todo": "only a person can do it; pi-dispatch cannot check it, so it takes your word",
   approval: "the action pi asked for needs a person's approval",
   "resident-question": "an always-on automation asked a person on its page",
   failed: "a failed job stays in its queue until a person retries or removes it",
@@ -185,6 +190,9 @@ export function shortUtc(at) {
   return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}, ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())} UTC`;
 }
 
+/** How urgent parked row `p` is at `now`: as its run called it, but a To do's nears High with the day it is needed by (issue #1470). */
+export const requestPriority = (p, now) => todoPriority(p?.question, p?.request?.priority ?? null, now);
+
 /** A request's priority rank: Blocking, then High, then the rest (#1238's words). */
 const PRIO_RANK = Object.freeze({ blocking: 0, high: 1 });
 
@@ -201,14 +209,14 @@ export function needsYouOrder(items) {
 /**
  * The open requests among the snapshot's parked rows whose words a load reads (`requestTexts`): the most urgent
  * `NEEDS_YOU_HOME_MAX` of each kind, by the same order, so a page asks for exactly what its rows can draw: none of one its
- * project's council has at `now`, which is not a person's yet (#1240).
+ * project's council has at `now`, which is not a person's yet (#1240), and no To do a person holds until a day (#1470).
  */
 export function needsYouRequestIds(snapshot, now = null) {
   // Parked rows that could not be read draw no request, so none of their words are asked for.
   if (snapshot?.parkedUnreachable) return { questions: [], approvals: [] };
-  const rows = (Array.isArray(snapshot?.parked) ? snapshot.parked : []).filter((p) => p && p.answered !== true && typeof p.answering !== "string" && !councilHas(p.council, now));
+  const rows = (Array.isArray(snapshot?.parked) ? snapshot.parked : []).filter((p) => p && p.answered !== true && typeof p.answering !== "string" && !councilHas(p.council, now) && todoHeld(p.question, now) === null);
   // Issue #1461: a question by when it opened, as its row is drawn (`waitingSinceOf`), so the rows read are the rows shown.
-  const ordered = needsYouOrder(rows.map((p) => ({ p, prio: p.request?.priority ?? null, at: waitingSinceOf(p) })));
+  const ordered = needsYouOrder(rows.map((p) => ({ p, prio: requestPriority(p, now), at: waitingSinceOf(p) })));
   const questions = ordered.filter(({ p }) => p.reason !== "awaiting-approval" && /^[a-f0-9]{64}$/.test(p.question?.id ?? "")).slice(0, NEEDS_YOU_HOME_MAX).map(({ p }) => p.question.id);
   const approvals = ordered.filter(({ p }) => p.reason === "awaiting-approval" && /^[a-f0-9]{64}$/.test(p.approval?.requestId ?? "")).slice(0, NEEDS_YOU_HOME_MAX).map(({ p }) => p.approval.requestId);
   return { questions: [...new Set(questions)], approvals: [...new Set(approvals)] };
@@ -310,7 +318,7 @@ function whenHtml(at, now, since) {
 
 /** The item's top line: mark, project, reference, kind (not in a narrow card), priority, waited. */
 function topHtml(item, now, { kind = true, viewer = false } = {}) {
-  return html`<div class="ny__top">${item.answered === true ? null : itemMark(item)}${item.project ? html`<span class="wf-ptag${Number.isSafeInteger(item.slot) ? ` wf-ptag--${item.slot}` : ""}">${item.project}</span>` : null}${refOf(item)}${kind ? html`<span class="ny__kind">${needWordOf(item.kind, viewer)}</span>` : null}${item.flagged === true && !viewer && item.answered !== true ? html`<span class="ny__prio">${ui.icon("attention", { size: "sm" })}${NEED_FLAGGED}</span>` : null}${prioHtml(item.prio)}${whenHtml(item.at, now, item.since ?? NEED_KINDS[item.kind]?.since ?? "Since")}</div>`;
+  return html`<div class="ny__top">${item.answered === true ? null : itemMark(item)}${item.project ? html`<span class="wf-ptag${Number.isSafeInteger(item.slot) ? ` wf-ptag--${item.slot}` : ""}">${item.project}</span>` : null}${refOf(item)}${kind ? html`<span class="ny__kind">${itemWordOf(item, viewer)}</span>` : null}${item.flagged === true && !viewer && item.answered !== true ? html`<span class="ny__prio">${ui.icon("attention", { size: "sm" })}${NEED_FLAGGED}</span>` : null}${prioHtml(item.prio)}${whenHtml(item.at, now, item.since ?? NEED_KINDS[item.kind]?.since ?? "Since")}</div>`;
 }
 
 /**

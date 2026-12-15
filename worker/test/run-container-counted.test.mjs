@@ -19,7 +19,7 @@ const skip = mod ? false : `pi-ai not installed (node ${process.version} < 22.19
 const HOST = { ANTHROPIC_API_KEY: "sk-real" };
 const JOB = { kind: "local", provider: "anthropic", model: "m", maxTurns: 5 };
 const PREPARED = { workspace: "/host/folder", jobDir: "/host/jobs/j1" };
-const ABORTED = { code: 137, aborted: true, turns: null, tokens: null, session: null, usage: null, context: null, exitReason: null };
+const ABORTED = { code: 137, aborted: true, started: false, turns: null, tokens: null, session: null, usage: null, context: null, exitReason: null };
 const fs = { readFileSync: () => { throw Object.assign(new Error("ENOENT"), { code: "ENOENT" }); }, rmSync() {}, statSync: () => { throw Object.assign(new Error("ENOENT"), { code: "ENOENT" }); } };
 
 /**

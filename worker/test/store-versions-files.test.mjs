@@ -15,8 +15,10 @@ import { sandboxSyncRefusal } from "../src/sandbox-policy.mjs";
 import { createSandboxPinHandler } from "../src/sandbox-prepare.mjs";
 import { SANDBOX_MANIFEST, SANDBOX_MANIFEST_FIELD_VERSIONS, SANDBOX_MANIFEST_VERSION, makeSandboxReaper, pinSandbox, retainJobDir, sandboxManifestNewer, sandboxManifestVersionFor, withManifestVersion } from "../src/sandbox-store.mjs";
 import { BUNDLE_FORMATS } from "../src/secret-profiles.mjs";
-import { QUESTION_CHOICE_KEY_RE, QUESTION_CHOICE_LABEL_MAX, QUESTION_CHOICES_MAX, QUESTION_CHOICES_MIN, QUESTION_FILE_VERSION, QUESTION_OPTIONS } from "../src/question-contract.mjs";
-import { QUESTION_OPTION_VERSIONS, QUESTION_RECORD_VERSION, questionRecordVersionFor } from "../src/question-record.mjs";
+import { QUESTION_CHOICE_KEY_RE, QUESTION_CHOICE_LABEL_MAX, QUESTION_CHOICES_MAX, QUESTION_CHOICES_MIN, QUESTION_CUES, QUESTION_FILE_VERSION, QUESTION_OPTIONS } from "../src/question-contract.mjs";
+import { QUESTION_CUE_VERSIONS, QUESTION_OPTION_VERSIONS, QUESTION_RECORD_VERSION, QUESTION_SUBJECT_VERSIONS, questionRecordVersionFor } from "../src/question-record.mjs";
+import { TODO_HOLD_KINDS, TODO_OUTCOMES } from "../src/question-todo.mjs";
+import { REQUEST_TODO_STEPS_MAX } from "../src/request-contract.mjs";
 import { valueNeededVersion, valueTableProblems, versionTableProblems } from "../src/store-version.mjs";
 import { AUTHORED_NARROWING_FIELDS, disarmTrigger, makeCheckOnceSpent, makeCheckWaitSkew, readDisarmState, writeTriggers } from "../src/triggers-file.mjs";
 import { EXCLUDABLE_TOOL_NAMES, ISSUE_ACTIONS, MCP_EXCLUDABLE_TOOL_NAMES, ON_TYPES, PR_ACTIONS, REVIEW_STATES, TRIGGERS_BLOCK_VALUE_VERSIONS, TRIGGERS_BLOCK_VERSIONS, TRIGGERS_FILE_VERSION, TRIGGER_RUN_FIELD_VERSIONS, TRIGGER_RUN_VALUE_VERSIONS, TRIGGER_VALUE_VERSIONS, parseTriggers, parseTriggersDocument, triggersFileNewer, triggersFileVersionFor, triggersFileVersionProblem } from "../src/triggers.mjs";
@@ -341,6 +343,29 @@ const questionOptionProblems = (options, { versionFor = questionRecordVersionFor
 		.filter((option) => versionFor({ options: option }) < 2)
 		.map((option) => `the question option ${JSON.stringify(option)} is newer than issue #917's list: an older build refuses a question record holding it, and a console's whole read of the store with it, so QUESTION_OPTION_VERSIONS needs a version of 2 or more for it`);
 
+// Issue #1470: a cue is refused by an older build exactly as an option is, and until this issue nothing said so: a cue added
+// beside an old option would have written a version 1 record that fails an older console's whole read.
+const QUESTION_CUES_BASELINE = ["input", "decision", "owner-decision", "information"];
+const questionCueProblems = (cues, { versionFor = questionRecordVersionFor } = {}) =>
+	cues
+		.filter((cue) => !QUESTION_CUES_BASELINE.includes(cue))
+		.filter((cue) => versionFor({ options: "free-text", cue }) < 2)
+		.map((cue) => `the question cue ${JSON.stringify(cue)} is newer than issue #917's list: an older build refuses a question record holding it, and a console's whole read of the store with it, so QUESTION_CUE_VERSIONS needs a version of 2 or more for it`);
+
+test("closed domains: a question cue added after issue #917 needs a record version of its own, whatever its options are", () => {
+	for (const member of QUESTION_CUES_BASELINE) assert.ok(QUESTION_CUES.includes(member), `${member} is still in QUESTION_CUES`);
+	assert.ok(Object.isFrozen(QUESTION_CUES) && Object.isFrozen(QUESTION_CUE_VERSIONS));
+	assert.deepEqual(questionCueProblems([...QUESTION_CUES]), []);
+	assert.deepEqual(questionCueProblems([...QUESTION_CUES, "urgent"]), ['the question cue "urgent" is newer than issue #917\'s list: an older build refuses a question record holding it, and a console\'s whole read of the store with it, so QUESTION_CUE_VERSIONS needs a version of 2 or more for it']);
+	for (const cue of QUESTION_CUES_BASELINE) assert.equal(questionRecordVersionFor({ options: "free-text", cue }), 1, cue);
+	assert.equal(questionRecordVersionFor({ options: "todo", cue: "action" }), 3);
+	// What a version 3 record may hold that a reader of 3 refuses when it is wider: a new kind of hold or outcome needs a 4.
+	assert.deepEqual([[...TODO_HOLD_KINDS], [...TODO_OUTCOMES]], [["ordered", "remind"], ["done", "cannot"]]);
+	// So is how many steps one may have: a version 3 reader takes a record with a ninth for a broken one and draws nothing of it, so
+	// more steps need a record version of their own.
+	assert.equal(REQUEST_TODO_STEPS_MAX, 8);
+});
+
 test("closed domains: a question option added after issue #917 needs a record version, and the choice bounds are pinned", () => {
 	for (const member of QUESTION_OPTIONS_BASELINE) assert.ok(QUESTION_OPTIONS.includes(member), `${member} is still in QUESTION_OPTIONS`);
 	assert.ok(Object.isFrozen(QUESTION_OPTIONS) && Object.isFrozen(QUESTION_OPTION_VERSIONS));
@@ -349,14 +374,15 @@ test("closed domains: a question option added after issue #917 needs a record ve
 	assert.deepEqual(questionOptionProblems([...QUESTION_OPTIONS, "ranked"]), ['the question option "ranked" is newer than issue #917\'s list: an older build refuses a question record holding it, and a console\'s whole read of the store with it, so QUESTION_OPTION_VERSIONS needs a version of 2 or more for it']);
 	assert.deepEqual(questionOptionProblems([...QUESTION_OPTIONS, "ranked"], { versionFor: ({ options }) => (options === "ranked" ? 3 : questionRecordVersionFor({ options })) }), []);
 	// The highest version a rule answers is the one this build reads, and a record of the baseline's content stays at 1.
-	assert.equal(QUESTION_RECORD_VERSION, Math.max(1, ...Object.values(QUESTION_OPTION_VERSIONS)));
+	assert.equal(QUESTION_RECORD_VERSION, Math.max(1, ...[QUESTION_OPTION_VERSIONS, QUESTION_CUE_VERSIONS, QUESTION_SUBJECT_VERSIONS].flatMap((table) => Object.values(table))));
 	for (const options of QUESTION_OPTIONS_BASELINE) assert.equal(questionRecordVersionFor({ options }), 1, options);
 	// The choice bounds as issue #1165 shipped them: a record with more choices, a longer label or a longer key is one a
 	// version 2 reader refuses, so widening any of them needs its own rule (a version 3), never an edit here alone.
 	assert.deepEqual([QUESTION_CHOICES_MIN, QUESTION_CHOICES_MAX, QUESTION_CHOICE_LABEL_MAX, QUESTION_CHOICE_KEY_RE.source], [2, 4, 40, "^[a-z][a-z0-9-]{0,23}$"]);
 	// The runner's question file stays at 1: a runner offers `choice` only where its worker wrote PI_QUESTION_CHOICE,
 	// which a worker that reads it alone writes, so no older worker meets the option there. Issue #1238's `request` in an
-	// ask follows the same rule: a runner sends it only where its worker wrote PI_REQUEST_FIELDS.
+	// ask follows the same rule: a runner sends it only where its worker wrote PI_REQUEST_FIELDS, and issue #1470's cue, option
+	// and `todo` only under PI_REQUEST_TODO.
 	assert.equal(QUESTION_FILE_VERSION, 1);
 });
 

@@ -2985,8 +2985,9 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 			}
 			// Issue #1309 part 3: a follow-up waits while another job of its issue or its pull request waits or runs
 			// (`FollowUpHold`), and is asked everything again after it, with no attempt spent and nothing recorded or posted.
-			if (error?.followUpHold === true) {
-				deps?.log?.("follow_up_hold", { jobId: job.id, delayMs: FOLLOW_UP_HOLD_RECHECK_MS });
+			// Issue #1470: so does a person's report of a To do, while another job holds its item's window (`ItemBusyHold`).
+			if (error?.followUpHold === true || error?.itemBusyHold === true) {
+				deps?.log?.(error.itemBusyHold === true ? "todo_report_hold" : "follow_up_hold", { jobId: job.id, delayMs: FOLLOW_UP_HOLD_RECHECK_MS });
 				await deferTo(job, token, now() + FOLLOW_UP_HOLD_RECHECK_MS, "item-busy", { project });
 			}
 			// Issue #761: a free gate of the processor read something a newer pi-dispatch wrote (`NewerReleaseHold`: the live
@@ -3401,6 +3402,16 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 			// orphaned resource holds. The semantic window bounds repeated intent, not isolation or resource admission.
 			const said = attemptComment(deps?.comment);
 			const result = await processJob(job, token, signal, said);
+			// Issue #1470: the run an answer started was refused, here or in the processor, so the answer it took is given back where
+			// no container of it started (the record knows). Once, for every way out above: a refusal before the processor (the
+			// settings, the model pool, a lock or a wait that ran out) kept it for good, and the sweep queued the same finished job
+			// again. NEVER A THROW: the run is settled and recorded, a container of it may have been paid for, and a person may have
+			// cancelled it, so a second attempt would spend again or undo the cancel. A store that does not answer is said in the log,
+			// and the sweep gives the answer back once this job has ended (`giveBack`'s `settled`). It reads this result then, and a
+			// refusal after the money was reserved says nothing of a container by itself: `startOnRecord` says that this worker writes
+			// a start on the record, so the record is right where it holds none. An earlier release's worker writes neither.
+			const given = result?.outcome === "policy" && job.data?.questionContinuation !== undefined && deps?.questionRuntime ? await Promise.resolve(deps.questionRuntime.giveBack(job.data, String(job.id), result.reason)).catch(() => ({ error: "threw" })) : null;
+			if (given?.error) deps?.log?.("question_give_back_failed", { jobId: String(job.id) });
 			// THE REFUSAL NET (issue #969, refusal-net.mjs): a forge job refused before it spent anything that told its item
 			// nothing gets the reason catalog's sentence for its reason, here, once, for every way out above. Awaited, so the
 			// explanation is on the item before the completed listener runs; the adapter never throws.
@@ -3409,6 +3420,8 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				deps?.log?.(net.unexplained ? "refusal_net_unexplained" : "refusal_net_posted", { jobId: job.id, reason: result.reason });
 				await Promise.resolve(deps.comment(job.data, net.text)).catch(() => {});
 			}
+			// After the refusal's own words: the item read that the answer was received.
+			if (given?.ok && given.say !== null && deps?.comment) await Promise.resolve(deps.comment(job.data, given.say)).catch(() => {});
 			if (shouldReleaseSemanticWindow(result)) await releaseSemanticWindow(job, deps?.log, { cause: "policy" });
 			// Settlement failure must not retry a command that already finished. Reconciliation observes its terminal
 			// queue state and completes the same compare-by-generation transition after the connection recovers.
@@ -3417,7 +3430,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 					await deps.localEventRuntime.store.finish(job.data.localEvent, { owner: String(token ?? job.id), discard: job.data.localEvent.once === true });
 				} catch { deps?.log?.("local_event_settle_failed", { jobId: job.id }); }
 			}
-			return result;
+			return given?.error ? { ...result, startOnRecord: true } : result;
 		} catch (error) {
 			deferred = error instanceof DelayedError;
 			// Issue #834: a review has one attempt, so a throw that is no deferral ends it: no verdict, and the gate looks again.

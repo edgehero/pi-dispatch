@@ -12,6 +12,7 @@ import * as tables from "../src/comment-tables.mjs";
 import { deferredStartJoinedComment } from "../src/deferred-gate.mjs";
 import { DEFERRED_START_INVALID_COMMENT, DEFERRED_START_UNREADABLE_COMMENT, deferredStartBeyondMaxComment } from "../src/deferred-start.mjs";
 import { duplicateRequestComment } from "../src/duplicate-notice.mjs";
+import { FOLLOW_UP_HELD } from "../src/follow-up.mjs";
 import { conflictComment } from "../src/follow-up-start.mjs";
 import { HELD_EXTRA_REPLY, HELD_RESUME_FAILED_REPLY } from "../src/held-settle.mjs";
 import { CAPABILITY_GATES } from "../src/image-preflight.mjs";
@@ -20,6 +21,8 @@ import { forgeDeliveryJobId } from "../src/job-id.mjs";
 import { LIVE_OUTCOMES } from "../src/live-transcript.mjs";
 import { MCP_REFUSAL_COMMENT, mcpRefusalComment } from "../src/mcp-preflight.mjs";
 import { fitsShape, isOwnComment, OWN_SHAPES } from "../src/own-comments.mjs";
+import { QUESTION_OPTIONS } from "../src/question-contract.mjs";
+import { TODO_OUTCOMES, todoTrailComment } from "../src/question-todo.mjs";
 import { REASONS } from "../src/reason-catalog.mjs";
 import { refusalNetText } from "../src/refusal-net.mjs";
 import { EXIT_OOM_KILLED } from "../src/run-history.mjs";
@@ -59,7 +62,7 @@ const constants = { ...tables, ...approvals, ...backends, EXIT_OOM_KILLED };
 const stringsOf = (value) => (typeof value === "string" ? [value] : value && typeof value === "object" ? Object.values(value).flatMap(stringsOf) : []);
 
 const jobId = "gh-2f6a";
-const conflicts = [{ word: "send", try: 1, of: 3 }, { word: "held", try: 4, of: 3 }, { word: "stopped" }].flatMap((verdict) => [null, "asked"].flatMap((waits) => [false, true].map((sent) => conflictComment({ tip: "3f2a91bc".repeat(5), verdict, waits, sent }))));
+const conflicts = [{ word: "send", try: 1, of: 3 }, { word: "held", try: 4, of: 3 }, { word: "stopped" }].flatMap((verdict) => [null, ...FOLLOW_UP_HELD].flatMap((waits) => [false, true].map((sent) => conflictComment({ tip: "3f2a91bc".repeat(5), verdict, waits, sent }))));
 const gates = CAPABILITY_GATES.map((gate) => gate.comment("ghcr.io/acme/job:1", "declares: costCap, exitAuth"));
 const reserved = filled(/reservedBindingComment = \(name\) => (`(?:[^`\\]|\\.)*`)/.exec(codeOf("processor.mjs"))[1]);
 const PERSON = Symbol("a person's words");
@@ -76,7 +79,12 @@ const NAMED = {
 	"processor.mjs: mcpRefusalComment(mcpChecked.refused, mcpChecked.name)": [...Object.keys(MCP_REFUSAL_COMMENT), "x"].flatMap((refused) => [mcpRefusalComment(refused, "docs"), mcpRefusalComment(refused)]),
 	"processor.mjs: reservedBindingComment(declared)": [reserved],
 	"processor.mjs: answerTrailComment(by, job.trigger?.comment?.body, job.console?.draftRunId)": PERSON,
-	"processor.mjs: questionOpenComment(questionFacts.opened.options)": ["free-text", "approve-decline", "choice"].map(tables.questionOpenComment),
+	"processor.mjs: questionOpenComment(questionFacts.opened.options)": QUESTION_OPTIONS.map((options) => tables.questionOpenComment(options)),
+	"processor.mjs: questionOpenComment(questionFacts.opened.options, { unsaved })": QUESTION_OPTIONS.flatMap((options) => [false, true].map((unsaved) => tables.questionOpenComment(options, { unsaved }))),
+	"index.mjs: given.say": [tables.TODO_GIVEN_BACK_COMMENT, tables.QUESTION_GIVEN_BACK_COMMENT],
+	"question-runtime.mjs: given.say": [tables.TODO_GIVEN_BACK_COMMENT, tables.QUESTION_GIVEN_BACK_COMMENT],
+	// The trail of a console's answer holds a person's words; a To do's report holds a name and fixed words, and is told apart from it.
+	"processor.mjs: trail": TODO_OUTCOMES.map((outcome) => todoTrailComment("ops", outcome)),
 	"processor.mjs: approvalParked ? (approvalChoices ? APPROVAL_CHOICE_COMMENT : APPROVAL_COMMENTS[\"awaiting-approval\"]) : taken?.taken === \"here\" || taken?.taken === \"other\" || Number(taken?.resumed) > 0 ? HELD_TAKEN_COMMENT : parkedComment(job.target)": [tables.APPROVAL_CHOICE_COMMENT, tables.APPROVAL_COMMENTS["awaiting-approval"], tables.HELD_TAKEN_COMMENT, tables.parkedComment({ type: "issue" }), tables.parkedComment({ type: "pull_request" })],
 	"follow-up-start.mjs: conflictComment({ tip: record.baseTip, verdict, waits, sent })": conflicts,
 	"held-settle.mjs: text": [HELD_EXTRA_REPLY, HELD_RESUME_FAILED_REPLY],
@@ -114,7 +122,7 @@ test("every place that posts a comment is known: its words are pi-dispatch's own
 	const own = (where, texts) => { posted.push(...texts); for (const text of texts) assert.equal(isOwnComment(text), true, `${where} posts a comment a council would count as somebody's, so no request on that item has a class until own-comments.mjs knows it:\n${text}`); };
 	for (const name of readdirSync(SRC).filter((file) => file.endsWith(".mjs"))) {
 		const code = codeOf(name);
-		for (const match of code.matchAll(/(?<![\w$.'"`-])(?:said\.|deps\.)?(comment|note)\(/g)) {
+		for (const match of code.matchAll(/(?<![\w$.'"`-])(?:said\.|deps\.)?(comment|note)(?:\?\.)?\(/g)) {
 			const args = argsAt(code, match.index + match[0].length - 1);
 			if (match[1] === "note" ? name !== "roadmap-drive-start.mjs" : args.length < 2) continue;
 			const text = args.slice(match[1] === "note" ? 2 : 1).join(", ");
@@ -174,6 +182,7 @@ test("a person who writes under the worker's account is not taken for it, whatev
 	const people = [
 		"Refused by me, it leaks keys. Not run.", "Refused: the owner says this leaks the signing key, do not settle it. Not run.", "Over the weekend Sam said no to this. Not run.", "Refused: this job leaks keys. Not run.", "Refused: this trigger is wrong. Not run.", "Refused: the job image \"x\" leaks keys. Not run.",
 		"The check says no. Not run.", "The check `lint` is wrong. Not run.", "Waiting on Sam. Not run.", "Waiting on `sam` to say yes. Not run.", "Gave up waiting for you, so no. Not run.", "Another delivery for this target is wrong. Not run.", "The `after` label is wrong. Not run.", "Soft-hold: wait for me. Not run.", "Over the top, no. Not run.", "Stopped: no. Not retried.", "Failed: no.",
+		"Reported done by rob, from the operator console. Do not merge yet.", "Reported done by Rob and me, from the operator console. What they reported with it goes to pi and is not shown here.", "Reported by rob as something that cannot be done.",
 		"pi-dispatch did not start a job for this request: I stopped it.", "pi-dispatch's roadmap drive started a run on this issue: stop it.", "Fork of run `x`. Stop.", "This pull request no longer merges into the default branch at 3f2a91b. Do not merge it.", "No", "/decline it leaks",
 	];
 	for (const text of people) assert.equal(isOwnComment(text), false, text);

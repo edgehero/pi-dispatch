@@ -15,6 +15,9 @@ import { COUNCIL_MANDATE_CLASSES, COUNCIL_MANDATE_GATES, COUNCIL_MEMBERS_MAX, CO
 import { splitModelEntry } from "@edgehero/pi-dispatch/model-ref";
 import { isNoLimit } from "@edgehero/pi-dispatch/no-limit";
 import { FOLLOW_UP_CAUSES, FOLLOW_UP_MODES } from "@edgehero/pi-dispatch/follow-up";
+import { questionCueWords } from "@edgehero/pi-dispatch/question-contract";
+import { QUESTION_STATES } from "@edgehero/pi-dispatch/question-record";
+import { isTodo, TODO_HOLD_KINDS, TODO_OUTCOMES } from "@edgehero/pi-dispatch/question-todo";
 import { agentCouncil, councilStateOf } from "./council-view.mjs";
 // These are source enums, not a grammar claiming that arbitrary single-word prose is safe.
 // Issue #1136: a job lifecycle feed line's drop reasons, the receiver's closed list and its word for any other.
@@ -102,6 +105,7 @@ const lane = (l) => (ROADMAP_LANES.includes(l) ? l : null);
 const time = (t) => (typeof t === "string" && TIME.test(t) ? t : null);
 const count = (n) => (Number.isSafeInteger(n) && n >= 0 ? n : null);
 const word = (set, w) => (set.has(w) ? w : null);
+const QUESTION_STATE_WORDS = new Set(QUESTION_STATES);
 
 /**
  * A roadmap's lanes, forecasts, dependencies and waits, by reference: never the flow's reasons. A wait is whom for as a
@@ -243,6 +247,18 @@ function agentFollowUpSettings(f) {
   };
 }
 
+/**
+ * Issue #1470: of a question's view an agent is handed nothing, but of a To do where it stands: its state, how many steps it has
+ * and how many are ticked, the day it is needed by, the day a person holds it until, what came of it once one reported it (`done`
+ * or `cannot`), and why the run of a report did not start. Without the hold an agent counted a held one as waiting for a person,
+ * where every other reader counts it in line. Rebuilt from closed words, counts and days: never who, and never what they wrote.
+ */
+function agentTodo(view) {
+  const t = view.todo ?? {};
+  const hold = TODO_HOLD_KINDS.includes(t.hold?.kind) && count(t.hold.until) !== null ? { kind: t.hold.kind, until: t.hold.until, at: count(t.hold.at) } : null;
+  return { state: word(QUESTION_STATE_WORDS, view.state), options: "todo", cue: "action", cueWords: questionCueWords("action"), todo: { steps: count(t.steps) ?? 0, ticked: count(t.ticked) ?? 0, neededBy: /^\d{4}-\d{2}-\d{2}$/.test(t.neededBy ?? "") ? t.neededBy : null, hold }, ...(TODO_OUTCOMES.includes(view.answer?.outcome) ? { answer: { outcome: view.answer.outcome, at: count(view.answer.at) } } : {}), ...(count(view.returned?.at) !== null ? { returned: { at: view.returned.at, reason: agentReasonToken(view.returned.reason) } } : {}) };
+}
+
 export function agentReadProjection(value, key = "", depth = 0) {
   if (depth > 16 || value === undefined) return undefined;
   if (ERROR_MAPS.has(key) && value !== null && typeof value === "object" && !Array.isArray(value)) {
@@ -343,6 +359,9 @@ export function agentReadProjection(value, key = "", depth = 0) {
     if (field === "outcomeNote" && isOutcomeNote(v)) { out.note = v; continue; }
     if (field === "loaded") { const note = outcomeNote(value); if (note !== null) out.note = note; continue; }
     if (CODED_LISTS.has(key) && field === "error") { out.error = replyCode(v); continue; }
+    if (field === "question" && isTodo(v)) { out.question = agentTodo(v); continue; }
+    // A run page's own read of it holds the view one deeper.
+    if (field === "question" && isTodo(v?.question)) { out.question = { question: agentTodo(v.question) }; continue; }
     if (PRIVATE.has(field)) continue;
     if (field === "invalid" && Array.isArray(v)) { out.invalid = v.filter((name) => ["maxCostUsd", "dailyCostUsd", "weeklyCostUsd", "monthlyCostUsd"].includes(name)); continue; }
     // A yes or no about a read, in place of what it said. `unreadable` holds an OS code or a sentence about a record, and with it dropped a file that

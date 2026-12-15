@@ -48,6 +48,7 @@ export const followUpDoingText = (what) => `${what.cause === "conflict" ? "Resol
 const HELD_UNTIL = Object.freeze({
   "checks-pending": "once its other checks end",
   asked: "once its question is answered",
+  "on-hold": "once its To do is reported",
   paused: "once dispatch is resumed",
   unread: "once the forge answers",
   busy: "in a few minutes",

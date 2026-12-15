@@ -2,7 +2,8 @@
 
 A skill can stop and ask a person a question from inside a job, and the job continues once the question is answered.
 The question shows in the console, purple, with fixed words ("Awaiting owner decision"), until someone answers it,
-the flow withdraws it, the item closes or merges, it expires after 30 days, or the trigger that asked changes.
+the flow withdraws it, the item closes or merges, it expires after 30 days, or the trigger that asked changes. What only a
+person can do outside pi-dispatch, such as buying a part, is asked as a [To do](#a-to-do), which is reported instead.
 
 This page is the whole feature: the two modes, how to arm them, what the agent calls, how a person answers on each
 forge and in the console, and two worked examples: a review skill that asks the owner, and a choice between three paths.
@@ -35,10 +36,10 @@ it. Then it calls `await_human_input` on its own, as the only tool call in its m
 | Argument | What it is |
 |---|---|
 | `key` | The question's name: lower case letters, digits and dashes, 48 at most, `default` when left out. Asking again under the same key updates the open question rather than adding another. |
-| `cue` | The words the console shows: `input` (Awaiting input), `decision` (Awaiting decision), `owner-decision` (Awaiting owner decision) or `information` (Awaiting information). |
-| `options` | `free-text`; `approve-decline` when only `/approve` or `/decline [reason]` answers it; or `choice` when one of the named choices in `choices` answers it. |
+| `cue` | The words the console shows: `input` (Awaiting input), `decision` (Awaiting decision), `owner-decision` (Awaiting owner decision), `information` (Awaiting information), or `action` (To do), which comes with `options: "todo"` and only with it. |
+| `options` | `free-text`; `approve-decline` when only `/approve` or `/decline [reason]` answers it; `choice` when one of the named choices in `choices` answers it; or `todo` for [a To do](#a-to-do). |
 | `choices` | With `options: "choice"` only: 2 to 4 choices, each `{ key, label }`. A key is lower case letters, digits and dashes, 24 at most, and no two are the same; a label is one line of at most 40 characters, the words a console button shows. A worker of this release offers the option; on an older worker's job the agent is not offered it. |
-| `question` | A private copy of the question, at most 4,000 characters. Required in fresh mode: the next run knows only what it says. |
+| `question` | A private copy of the question, at most 4,000 characters. Required in fresh mode, where the next run knows only what it says, and for a To do. |
 | `questionCommentId` | The posted comment's id, when the forge returned one (see below). |
 
 The console never shows model text to a viewer: it shows the cue's fixed words. The private copy is kept in the
@@ -117,16 +118,106 @@ the run's other kept files, after `PI_ARTIFACTS_RETENTION_DAYS`; its caption and
 where the worker also writes `PI_REQUEST_IMAGES`, which a worker of this release does wherever it writes
 `PI_REQUEST_FIELDS`.
 
+## A To do
+
+Some next steps only a person can do, outside pi-dispatch: buy two batteries, let the engineer in, sign a paper. Since issue
+#1470 an agent asks for one with `cue: "action"` and `options: "todo"`, the two always together, in either mode. The
+question says what is needed, and that is all a To do must have. The rest goes in `todo`:
+
+| Field | What the agent writes | Bounds |
+|---|---|---|
+| `steps` | What to do, in order | 1 to 8 lines, each at most 200 characters |
+| `neededBy` | The day it is needed by, and why | `date` written `YYYY-MM-DD`; `why` one line, at most 140 |
+| `outsideCost` | What it costs outside pi-dispatch, as the agent's estimate | `amount` digits with at most two decimals, such as `38` or `12.50`; `currency` a three letter code; `note` what the amount is, such as `a month, from batteries.example`, at most 60 |
+| `report` | What pi wants back once it is done | any of `reference`, `date` and `note`, each `true`. For `reference` and `date` it may be the name of the thing instead, such as `the order number`, at most 40 |
+| `for` | The one person it is for | one line, at most 60; left out when anyone on the project can do it |
+| `effects` | What pi does next | `done`, once it is reported done, and `cannot`, once it is reported as something that cannot be done, each one line, at most 140 |
+
+Where to buy or book goes in the request's `links`, and the request fields above go with a To do as with any question. A
+call that breaks a bound is refused whole, with one sentence per broken bound.
+
+**pi never buys or books anything, and never asks how to pay.** The tool says so to the model, and there is no field for a
+card, an account or a password. pi-dispatch cannot check that a thing was done: it takes the person's word.
+
+**The cost is shown, and never added up.** It is pi's estimate, in its own currency, of money pi-dispatch does not spend.
+No cap, budget, total or report of pi-dispatch counts it.
+
+**A reply on the forge does not report a To do, in either mode.** The worker's comment under the agent's says that when the
+To do opens. A comment with the trigger's phrase starts an ordinary run and leaves the To do open, also when that run goes
+on in the saved conversation. Until the console has its buttons, an operator reports one with
+[`pi-dispatch chat`](chat.md#a-to-do) and the address of its issue or pull request, or the id of the run that asked. Needs
+you, its task's page and the run page say so beside its steps:
+
+| An operator | What happens |
+|---|---|
+| ticks steps, or takes a tick back | Each step keeps who ticked it and when, and pi reads which were ticked. The To do stays open |
+| says it is ordered, until a day, or asks to be reminded on a day | The To do is held: see below |
+| reports it done | With the reference, the date and a note, as far as they have them. A new run goes on with the report |
+| reports that it cannot be done | With why. A new run goes on with their words and plans again |
+
+What a person writes may hold nothing they cannot see, such as a zero width space: it is refused with the name of the field.
+
+**A hold waits for a day and costs nothing.** It starts no job and holds no slot. The task is In line with its day,
+Needs you no longer counts it, and its [follow-ups](follow-ups.md#what-the-words-mean) wait. A day is that day's start
+in UTC, at most 60 days ahead. In resume mode it is also no later than the last day the saved conversation can be
+resumed, the sooner of [`PI_SESSIONS_TTL_DAYS`](sessions.md) (14 unless you set it) and `PI_SESSION_MAX_AGE_DAYS`, and a
+later day is refused with that reason. On its day the To do is in Needs you again, and an ordered one asks "Did they
+come?"; nothing is queued for that. It then expires 30 days after that day, as a question does after it was asked. A
+held To do is never the one a cap replaces, and a trigger that changes withdraws it only once its day has come. Merging
+or closing the issue or pull request ends it, held or not. A run that asks for the same thing again, the same steps, day
+and links in whatever words, keeps the ticks, the hold and a report in line. A To do with no steps is the same where its
+words are. One that asks for something else under the same key starts with none of them.
+
+**What the report starts.** One run of the trigger that asked, with the question, its steps, which were ticked, the order
+and the report as its input. It runs under the trigger as the triggers file has it then: its model, its cap and turns, its
+secrets and its image, and the preview names its model, its cap and its turns, or that it has [no limit](triggers.md#no-limit). In resume mode the run goes on in the saved conversation, on a pull
+request too. Where the conversation is gone by then, the run starts without it and reads the same input. Where a run of the
+same flow was just queued on the issue or pull request, or one works in that conversation, the report waits a minute and
+asks again, so two runs never share a conversation.
+
+**A report whose run does not start comes back.** A cap that is reached, an approval that still waits or a gate that changed
+stops that run before its container. The To do then asks again, with its ticks and the report kept: a comment says so on its
+issue or pull request, and its page says why. Once that is settled, `/again` in `pi-dispatch chat` sends the same report once
+more. A [question](#asking-again-and-the-caps) that takes an answer gets it back the same way.
+
+**Who reads what.** The steps, the person's name, the cost, the links, the reference and every note are for operators. pi
+reads the report, which steps were ticked, and for a To do that was ordered its day and its note. It never reads the note of
+a reminder. A viewer and an agent's token read how many steps there are and how many are ticked, the day it is needed by,
+whether it is held and until when, and whether it was reported as done. The comment on the issue or pull request says who
+reported it and whether it was done, without the reference and the note: those go to pi, and stay in the question's record
+for operators.
+
+**It becomes urgent by itself.** From one day before the day it is needed by, a To do is High wherever requests are
+ordered, whatever the agent called it, unless it called it Blocking.
+
+A To do needs a worker of this release, which writes `PI_REQUEST_TODO` wherever it writes `PI_REQUEST_FIELDS`, and a job
+image of this release, which offers it only then. An [always-on automation](#questions-a-resident-asks) cannot ask for one
+yet, and neither can a run on a folder, which asks nothing.
+
 ## Asking again, and the caps
 
 One question exists per item, flow and key. A review that asks on every push updates the same question: a new
 generation, one more ask, and no new comment. The fixed comment that says how to answer is posted only when a question
 opens. An item holds at most three open questions per flow (a fourth key replaces the oldest) and eight in all.
 
-Only these can change a question: an answer; in resume mode the run that resumed the asking run's own conversation;
-`withdraw_question` from a later run of the same flow on the same item; an operator's withdraw on the console; a cancel of
-the waiting run that carries its answer; the worker's sweep (expiry, the item merged, closed or gone, a changed trigger);
-and the cap. An unrelated run on the item, a label run or a push without an ask, never clears a question.
+Only these can change a question: an answer, which for a To do is a person's report; in resume mode the run that resumed
+the asking run's own conversation, for every question but a To do; `withdraw_question` from a later run of the same flow
+on the same item; an operator's withdraw on the console; a cancel of the waiting run that carries its answer; the run
+that took an answer and never started, which gives it back; an operator's tick, hold and release of a To do; the
+worker's sweep (expiry, the item merged, closed or gone, a changed trigger); and the cap, which passes over a To do
+somebody holds. An unrelated run on the item, a label run or a push without an ask, never clears a question.
+
+**An answer whose run never started is given back.** The new run meets every free check first: the deployment's
+settings, the item, the trigger, the caps, an approval, the image. Where one of them refuses it, or the container could
+not be started on any attempt, the question is open again, with a fixed comment on its item that says so and the reason
+on its page. Where the question could not be written at that moment, the worker does it within half an hour. The same
+goes for a run that somebody cancels after a worker took it and before its container starts. Answer it again once that
+is settled. A run whose container started and then failed has used the answer: its retries read it again, and the
+question stays answered.
+
+**Where the conversation cannot be saved** (too large, its store locked, a full disk), a run of a resume-mode trigger that
+asked still asks: the question is kept without it, its comment says that the run an answer starts begins without the
+conversation, and it is answered as a fresh-mode question is.
 
 ## Answering on the forge
 
@@ -193,12 +284,14 @@ The console reads the newest 200 open questions skills asked, and beside them th
 say how many more are open and not shown, and count them.
 
 `pi-dispatch chat <run-id>` on the run that asked opens the reply view for an open fresh question; type the answer,
-`/approve` or `/decline [reason]`, or `/choose <key>` for a choice question, and Enter previews it ([chat.md](chat.md)).
+`/approve` or `/decline [reason]`, or `/choose <key>` for a choice question, and Enter previews it ([chat.md](chat.md)). An
+open To do opens it in either mode, with [commands of its own](chat.md#a-to-do), also from the address of its issue or pull
+request, where a newer run may have come since.
 
 Where a question shows ([console.md](console.md)):
 
 - **The Timeline page**: the run that asked keeps its green completed pill, and the question is the purple parked item
-  beside it, under its cue's words.
+  beside it, under its cue's words. A To do somebody holds is not purple: its run says until when.
 - **Needs you**, on Home and in Tasks: an item with its mark, its item and, for an operator, its words; counted in
   Home's headline.
 - **Tasks**: its issue or pull request is a card in the board's Needs you lane, for an operator with the question and
@@ -209,7 +302,8 @@ Where a question shows ([console.md](console.md)):
   replaced by a newer one; withdrawn and by whom; closed because the item merged or closed; expired), and the private
   copy for an operator, with a choice question's choices and the one taken.
 
-`pi-dispatch status --target owner/repo#12` lists the item's open questions beside its jobs.
+`pi-dispatch status --target owner/repo#12` lists the item's open questions beside its jobs, a To do's with its counts, its
+day and its hold.
 
 ## Questions a resident asks
 
@@ -242,17 +336,32 @@ A question belongs to the trigger that asked it, as that trigger was then: its e
 (fresh or resume mode). Change any of them, or remove the trigger, and the question is withdrawn as
 `question-policy-changed`, with the fixed comment on its item:
 
-- an open question at its next check (the worker looks at each open question about every half hour);
+- an open question at its next check (the worker looks at each open question about every half hour), and a
+  [To do](#a-to-do) somebody holds only once its day has come;
+- one that is being answered, before the answer is taken: the console's preview refuses it by name, and the worker queues no
+  run;
 - an answered one when its new run is picked up: that run is refused before it spends anything.
 
-A change to anything else, such as a model, a cap, a secret or a limit, keeps the question, and the new run runs under the
-trigger as it is then. A GitLab merge request trigger that matches by label (`on.any` or `on.all`) keeps its questions
-like any other: its event is the trigger's own, `pull_request`, though GitLab reports the match as a label. In the console, the preview of a flow edit on a trigger's card says how many of its open questions
-the change withdraws and names each new run in line it refuses ([the edit preview](console.md#what-a-triggers-jobs-get)).
-A reply on a trigger with a random pool meets the pool check first, so after a pool edit it is refused as
-`model-selection-policy-changed` and answers nothing.
+What started the run that asked is part of it: the label it carried, or the phrase of the comment. Take that label or
+phrase off the trigger, and the question is withdrawn as if the trigger were gone, also where another trigger with the
+same flow stands in its place. A label added beside it changes nothing.
+
+Where the trigger stands in the file is no part of it: a rule added above it, or a file put in another order, moves it
+and keeps its questions. Its place counts only between two triggers that cannot be told apart, and for a question asked
+under a release before this one.
+
+A change to anything else, such as a model, a cap, a secret or a limit, keeps the question, and the new run runs under
+the trigger as it is then. A GitLab merge request trigger that matches by label (`on.any` or `on.all`) keeps its
+questions like any other: its event is the trigger's own, `pull_request`, though GitLab reports the match as a label. In
+the console, the preview of a flow edit on a trigger's card says how many of its open questions the change withdraws and
+names each new run in line it refuses ([the edit preview](console.md#what-a-triggers-jobs-get)). A reply on a trigger
+with a random pool meets the pool check first, so after a pool edit it is refused as `model-selection-policy-changed`
+and answers nothing.
 
 ## Lifecycle at a glance
+
+A [To do](#a-to-do) has the same states: `answered` means a person reported it, and one somebody holds stays `open`, not
+purple, until its day. An answer whose run never started puts a question back to `open`.
 
 | State | Means | Shown |
 |---|---|---|

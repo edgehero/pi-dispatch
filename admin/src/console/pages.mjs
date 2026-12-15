@@ -52,6 +52,7 @@ import { triggerCouncil } from "./panels/trigger-council.mjs";
 import { councilModelChoices, standingAnswersOf } from "../council-settings-view.mjs";
 import { councilModelsOf } from "../council-plans.mjs";
 import { councilNoStart } from "../council-words.mjs";
+import { isTodo } from "@edgehero/pi-dispatch/question-todo";
 import { councilCostOf } from "@edgehero/pi-dispatch/council-cost";
 import { councilOn } from "@edgehero/pi-dispatch/council-settings";
 import { projectTitle, projectDescription, projectSpend, projectRuns, projectSize, projectLoads, projectMembers, projectSizing, projectRecent, projectDefaults, projectAllocation, projectLimits, projectBundle, projectTriggers, projectDelete } from "./panels/project.mjs";
@@ -2519,8 +2520,8 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
           data.requestAnswers[p.jobId] = await back(p.answering);
           const given = typeof deps.fleetChat?.answeredThrough === "function" ? await askedOr(() => Promise.resolve().then(() => deps.fleetChat.answeredThrough({ run: p.jobId, question: p.question?.id ?? null })).catch(() => null), null) : null;
           data.requestGiven[p.jobId] = given?.run ?? given?.question ?? null;
-        } else if (p.question?.mode === "fresh") {
-          // A question asked without a conversation waits on its record until a worker takes the answer's own job, which names
+        } else if (p.question?.mode === "fresh" || isTodo(p.question)) {
+          // A question asked without a conversation, and a To do of either mode (issue #1470), waits on its record until a worker takes the answer's own job, which names
           // it: one in line is found among the item's waiting jobs, by the console's own ids.
           for (const row of waiting.filter((r) => /-console-[a-f0-9]{16}$/.test(r.jobId)).slice(0, 3)) {
             const got = await back(row.jobId, row.queue ?? null);

@@ -273,7 +273,7 @@ test("a question's trigger is asked again before the council starts and before i
 	start.questionPolicy = gone;
 	assert.deepEqual((await start.run()).resolved.result, { outcome: "policy", reason: "council-trigger-changed", exitCode: null, turns: null, tokens: null, budgetReserved: false });
 	assert.deepEqual([await reading(start), start.minted.length], [[["request-changed"], "council-trigger-changed", null], 0]);
-	assert.deepEqual(start.policyAsked, [{ triggerIndex: 2, configDigest: hex("trigger") }], "by the trigger the question was asked under");
+	assert.deepEqual(start.policyAsked.map((record) => [record.id, record.triggerIndex, record.configDigest]), [[hex("q"), 2, hex("trigger")]], "by the question's own record, which says which trigger asked it");
 	const prepared = await councilWorld();
 	await prepared.ask();
 	assert.equal((await prepared.run(undefined, { beforeHold: () => { prepared.questionPolicy = gone; } })).held.result.reason, "council-trigger-changed");

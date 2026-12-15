@@ -258,7 +258,7 @@ test("a reopened question takes its own open time: a reply queued before it reop
 	assert.deepEqual(await w.runtime.before(reply(w.repo, "@pi /approve", "gh-c-old"), { queuedAt: AT + 120_000 }), { pass: true }, "a reply written while the earlier question was open does not answer the new one");
 });
 
-test("an answer's decision key expires with its record, and a claim leaves every index, the item checks included", { skip }, async () => {
+test("an answer's decision key expires with its record, and a claim leaves every index but the checks', which its container's start leaves too", { skip }, async () => {
 	const w = await world();
 	const asked = await ask(w, "run-1");
 	w.clock.set(AT + 60_000);
@@ -268,7 +268,11 @@ test("an answer's decision key expires with its record, and a claim leaves every
 	const id = asked.question.id;
 	assert.notEqual(await redis.zscore(w.keys.check, id), null, "answered: on the check schedule");
 	await w.store.claim({ id, generation: 1, jobId: bound.answered.continuation });
-	for (const index of [w.keys.open, w.keys.due, w.keys.check]) assert.equal(await redis.zscore(index, id), null, index);
+	for (const index of [w.keys.open, w.keys.due]) assert.equal(await redis.zscore(index, id), null, index);
+	// Issue #1470: until its container starts, a run may still end with nobody to give its answer back, so the sweep looks.
+	assert.equal(Number(await redis.zscore(w.keys.check, id)), AT + 60_000 + QUESTION_CHECK_INTERVAL_MS);
+	await w.store.claim({ id, generation: 1, jobId: bound.answered.continuation, started: true });
+	assert.equal(await redis.zscore(w.keys.check, id), null);
 	w.clock.set(AT + 60_000 + QUESTION_CHECK_INTERVAL_MS);
-	assert.deepEqual((await w.store.claimChecks(20)).ids, [], "a claimed id is never handed to a sweep again");
+	assert.deepEqual((await w.store.claimChecks(20)).ids, [], "and one that started is never handed to a sweep again");
 });
