@@ -19,6 +19,7 @@
 import { createHash } from "node:crypto";
 import { envKeyOf, envValueProblem } from "@edgehero/pi-dispatch/env-registry";
 import { KNOWN_KEYS } from "@edgehero/pi-dispatch/runtime-settings";
+import { capWidens } from "@edgehero/pi-dispatch/cap-widens";
 import { hostReasonWords } from "./host-actions.mjs";
 import { ageText } from "./panels/common.mjs";
 import { plural } from "./confirm-view.mjs";
@@ -31,9 +32,6 @@ const RESTARTS = Object.freeze(["drained", "now", "later"]);
 const sha = (v) => createHash("sha256").update(JSON.stringify(v)).digest("hex");
 const isEnv = (name) => name === "host-env-set" || name === "host-env-unset";
 const sets = (name) => name === "host-env-set" || name === "host-setting-set";
-
-/** The overlay settings whose raise lets jobs spend more: their own line, as a raised `.env` cap has. */
-const OVERLAY_CAPS = Object.freeze(["maxTurns", "dailyCap", "weeklyCap", "monthlyCap", "maxTokens", "dailyTokenCap", "concurrency", "maxCostUsd", "dailyCostUsd", "weeklyCostUsd", "monthlyCostUsd"]);
 
 /** The words for a settings refusal, the host's own reasons first (`hostReasonWords`). */
 export function settingReasonWords(reason, { host = "the host", key = "this key" } = {}) {
@@ -118,10 +116,14 @@ function requestOf(name, body) {
   return { host, key, entry: null, input: { key } };
 }
 
-/** Whether an overlay change raises a cap the file already set: the change's own widening line. */
+/**
+ * Why a settings change widens what jobs may do, or null (issue #1456). `applies` is there where the file's own two sides do not
+ * say it and what applies on that host does: a number taken out over an environment that says more, or none. Else the two
+ * sides are judged, and a value put in where the file had none is a widening only where it lifts the limit.
+ */
 function overlayWidens(key, plan) {
-  if (!OVERLAY_CAPS.includes(key) || !plan.before.set || !plan.after.set) return null;
-  return Number(plan.after.value) > Number(plan.before.value) ? "a higher cap lets jobs spend more" : null;
+  if (plan.applies) return capWidens(key, plan.applies.before, plan.applies.after);
+  return plan.after.set ? capWidens(key, plan.before.set ? plan.before.value : undefined, plan.after.value) : null;
 }
 
 /** The body an Undo sends: the inverse write with the value the plan saw, under the same restart. */

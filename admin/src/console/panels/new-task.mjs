@@ -24,6 +24,7 @@ import { forgeLinkOf } from "../../read-model.mjs";
 import { FORGE_WORDS, TASK_MERGE_WORDS, automationName, taskMergeWords } from "../../new-task-view.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
+import { turnLimitText } from "../../no-limit-words.mjs";
 import { RELOAD_TEXT, beatFresh, canAct, changesOffered, moneyHtml, plural, unreadText } from "./common.mjs";
 import { hrefTo, projectSlot, slotsOf } from "./overview.mjs";
 import { folderBefore, folderForm } from "./folder-task.mjs";
@@ -129,7 +130,7 @@ export function limitHtml({ cap, left }) {
 
 /** A list in the form, as the card's box; `go` names what the script takes to the address, so it is no field of the body. */
 const pick = ({ go, label, options, value, cls = "select", id = null }) => html`<select class="${cls}"${id === null ? null : html` id="${id}"`} data-new-task-go="${go}" aria-label="${label}">${options.map((o) => html`<option value="${o.value}"${o.value === value ? html` selected` : null}>${o.label}</option>`)}</select>`;
-export const box = ({ name, label, placeholder = null, type = null, mono = false, says = null, value = null }) => html`<input class="${`wf-box wf-box--field${mono ? " wf-mono" : ""}`}" name="${name}" aria-label="${label}" autocomplete="off" spellcheck="false"${type === "int" ? html` inputmode="numeric" data-type="int"` : null}${says === null ? null : html` data-says="${says}"`}${placeholder === null ? null : html` placeholder="${placeholder}"`}${value === null ? null : html` value="${value}"`}>`;
+export const box = ({ name, label, placeholder = null, type = null, mono = false, says = null, value = null }) => html`<input class="${`wf-box wf-box--field${mono ? " wf-mono" : ""}`}" name="${name}" aria-label="${label}" autocomplete="off" spellcheck="false"${type === "int" ? html` inputmode="numeric" data-type="int"` : type !== null ? html` data-type="${type}"` : null}${says === null ? null : html` data-says="${says}"`}${placeholder === null ? null : html` placeholder="${placeholder}"`}${value === null ? null : html` value="${value}"`}>`;
 
 /** Where each project's tasks are kept: the one chosen first, then the rest, five at most. */
 const KEPT_SHOWN = 5;
@@ -174,7 +175,7 @@ function taskSection(nt, view) {
   const model = run === null ? null : run.pool ? "drawn from its pool" : run.model === null ? "the deployment's" : run.provider === null ? run.model : `${run.provider}/${run.model}`;
   const options = a === null ? null : html`<details class="wf-fold" open><summary>${ui.icon("chev-r", { size: "sm" })}<b>${NEW_TASK_WORDS.options}</b><span>${NEW_TASK_WORDS.optionsSub}</span></summary><div class="wf-fold__b">${props([
     ["Model", run.pool ? html`<span>${model}</span>` : box({ name: "model", label: "Model, as provider/model", placeholder: model })],
-    ["Turns at most", box({ name: "maxTurns", label: "Turns at most", placeholder: own(run.maxTurns, "the deployment's"), type: "int", says: "Turns at most" })],
+    ["Turns at most", box({ name: "maxTurns", label: "Turns at most", placeholder: run.maxTurns === null ? "the deployment's" : turnLimitText(run.maxTurns), type: "turns", says: "Turns at most" })],
     ["Skill", box({ name: "flow", label: "Skill", placeholder: a.flow })],
     ["Image", box({ name: "image", label: "Image", placeholder: own(run.image, "the deployment's"), mono: true })],
   ])}<p class="wf-hint">${NEW_TASK_WORDS.optionsNote} A task with one of its own leaves its pull request to you, with no follow-ups.</p></div></details>`;

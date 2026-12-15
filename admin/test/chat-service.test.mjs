@@ -397,6 +397,12 @@ test("a setup tool's input: lists and objects within their bounds, each item hel
   const apply = CHAT_TOOLS.find((t) => t.name === "dispatch_starter_apply").input;
   assert.equal(inputRefusal(apply, { starters: [{ name: "dev-light", include: ["docs-impact"], capUsd: "5" }], folder: "/srv/web" }), null);
   assert.match(inputRefusal(apply, { starters: "dev-light" }), /starters is a list/);
+  // Issue #1456: a turn limit is one of two shapes, each with its own bounds; a spec with no `type` used to pass anything.
+  for (const [name, base] of [["dispatch_trigger_add", { kind: "label", flow: "fix", labels: ["bug"] }], ["dispatch_trigger_edit", { index: 0 }]]) {
+    const spec = CHAT_TOOLS.find((t) => t.name === name).input;
+    for (const maxTurns of [1, 40, "none", undefined]) assert.equal(inputRefusal(spec, { ...base, maxTurns }), null, `${name} ${maxTurns}`);
+    for (const maxTurns of [0, -1, 1.5, true, null, [5], { n: 5 }, "", "None", "40", "x".repeat(100_000)]) assert.equal(inputRefusal(spec, { ...base, maxTurns }), "maxTurns is a whole number from 1, or the word none", `${name} ${String(JSON.stringify(maxTurns)).slice(0, 40)}`);
+  }
   assert.match(inputRefusal(apply, { starters: [{ name: "a", extra: 1 }] }), /extra is not one of this tool's inputs/);
   assert.match(inputRefusal(apply, { starters: [{}] }), /name is required/);
   assert.match(inputRefusal(apply, { starters: [{ name: "a", leaveOut: Array.from({ length: 17 }, (_, i) => `p${i}`) }] }), /leaveOut is a list of at most 16/);

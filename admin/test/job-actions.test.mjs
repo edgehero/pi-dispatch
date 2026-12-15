@@ -438,6 +438,34 @@ test("planRerun of a forge run: the where from retained data, the run fields fro
   }
 });
 
+test("issue #1456: a folder run's re-run keeps its own turns and dollar cap, through the plan and the queue, and one with neither plans as it did", live, async () => {
+  const v = await freshValkey();
+  const logsDir = join(tempDir("pd-1456-rerun-"), "logs");
+  const local = { localRepoProblemFn: () => null, gitDirtyFn: () => false };
+  try {
+    const run = { kind: "local", folder: "/srv/site", flow: "tidy", task: "t" };
+    const shared = await makeFailed(v, "pi-jobs", [{ id: "local-own", data: { ...run, maxTurns: 5, maxCostUsd: "2.00" } }, { id: "local-plain", data: run }]);
+    const plan = async (jobId) => {
+      writeRecord(logsDir, { jobId, kind: "local", target: "/srv/site", outcome: "failed", reason: "exit-1" });
+      const got = await planRerun({ url: URL12, logsDir, jobId, triggersPath: null, env: {}, ...local });
+      assert.equal(got.refusal, undefined);
+      return got.plan;
+    };
+    const own = await plan("local-own");
+    assert.deepEqual([own.job.maxTurns, own.job.maxCostUsd, own.runFields.maxTurns, own.runFields.maxCostUsd], [5, "2.00", 5, "2.00"]);
+    assert.equal(own.reserve.dollarsMicros, 2_000_000, "and it reserves that cap");
+    const queued = await enqueueRerun(own, { url: URL12, ...local });
+    assert.equal(queued.ok, true, JSON.stringify(queued));
+    const { data } = await shared.getJob(queued.jobId);
+    assert.deepEqual([data.maxTurns, data.maxCostUsd], [5, "2.00"]);
+    const plain = await plan("local-plain");
+    assert.deepEqual(plain.job, { folder: "/srv/site", flow: "tidy", task: "t" }, "nothing of its own is made up");
+    assert.deepEqual([plain.runFields.maxTurns, plain.runFields.maxCostUsd], [undefined, null], "so the preview says the deployment's");
+  } finally {
+    await v.done();
+  }
+});
+
 test("issue #1358: a task made in the console with a skill of its own runs again as its automation does now, with none of that run's choices", live, async () => {
   const v = await freshValkey();
   const dir = tempDir("pd-1358-rerun-");

@@ -552,6 +552,7 @@ test("a portfolio cron's plain line ends in [portfolio], the panel row's text; f
   assert.equal(line({ ...cron, portfolio: true }).trim(), "cron  plan-week  0 6 * * 1 → /srv/ops/portfolio-manager  [max $2]  [portfolio]");
   assert.equal(line({ ...cron, portfolio: false }), line(cron), "false is the ordinary line, byte for byte");
   assert.ok(!line(cron).includes("[portfolio]"));
+  assert.equal(line({ ...cron, maxCostUsd: "none" }).trim(), "cron  plan-week  0 6 * * 1 → /srv/ops/portfolio-manager  [no dollar limit]", "issue #1456: a lifted cap in words, never $none");
 });
 
 test("/dispatch priorities: the history row fits 80 columns, names a host only on a fleet, and the headroom names the total (#507)", () => {

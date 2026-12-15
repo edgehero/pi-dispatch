@@ -7,6 +7,7 @@
  * (`@edgehero/pi-dispatch/new-task`, whose rules these are). Everything here is config the operator wrote: projects.json's
  * members and the triggers file's label triggers.
  */
+import { capWidens } from "@edgehero/pi-dispatch/cap-widens";
 import { foldersOf } from "./folder-task-view.mjs";
 import { automationWith, makeNewTasks, taskAutomationsOf, taskMergeOf, taskOptionsOf, taskWordsOf, wordless } from "@edgehero/pi-dispatch/new-task";
 import { splitModelEntry } from "@edgehero/pi-dispatch/model-ref";
@@ -176,5 +177,7 @@ export function planNewTask(body, { projects, triggers }) {
   const own = automationWith(triggers.text, triggers.path, found.index, chosen.options);
   if (own.refusal) refuse(`${own.refusal}; nothing was made`);
   const merge = taskMergeOf(found.entry.run);
-  return { ask: { ...base, mode: "start", automation: { index: found.index, digest: found.digest, flow: found.flow, labels: found.labels, ...(merge !== null && { merge }) }, options: chosen.options }, place, words, options: chosen.options, automation: found, entry: own.entry };
+  return { ask: { ...base, mode: "start", automation: { index: found.index, digest: found.digest, flow: found.flow, labels: found.labels, ...(merge !== null && { merge }) }, options: chosen.options }, place, words, options: chosen.options, automation: found, entry: own.entry,
+    // Why its own turn limit lets this one task do more than its automation, or null (issue #1456).
+    widens: chosen.options.maxTurns === undefined ? null : capWidens("maxTurns", found.entry.run.maxTurns ?? undefined, chosen.options.maxTurns) };
 }

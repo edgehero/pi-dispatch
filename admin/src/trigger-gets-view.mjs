@@ -21,6 +21,7 @@ import { flowBasisOf, hostsAgree } from "@edgehero/pi-dispatch/host-loads";
 import { overlayEntryNamed } from "@edgehero/pi-dispatch/loaded-record";
 import { modelSelectionProblem, modelSelectionShares, modelShareText } from "@edgehero/pi-dispatch/model-ref";
 import { optionalUsdMicros } from "@edgehero/pi-dispatch/money";
+import { isNoLimit } from "@edgehero/pi-dispatch/no-limit";
 import { hostLoadsRow, hostPiFor, sandboxFreshLine, triggerLastRun } from "./loaded-words.mjs";
 import { loaderTriggers, normalizeTriggerForDisplay } from "./read-model.mjs";
 import { triggerEntryDigest } from "./trigger-edit-core.mjs";
@@ -361,7 +362,7 @@ function modelRow({ trigger, defaults, modelChoices }) {
       trigger.modelSelection?.strategy === "random" ? `random choice from: ${sharesText ?? trigger.modelSelection.candidates.join(", ")}` : trigger.model ? `${trigger.provider ? `${trigger.provider} / ` : ""}${trigger.model}` : `the deployment’s model${defaults?.model ? `, ${defaults.provider ? `${defaults.provider} / ` : ""}${defaults.model}` : ""}`,
       trigger.models ? `allowed: ${trigger.models.join(", ")}` : Array.isArray(allowed) ? "the deployment’s allowed list" : "any model allowed",
       trigger.fallbackModels ? `fallbacks: ${trigger.fallbackModels.join(", ")}` : "no fallback",
-      cap !== null ? `$${cap} cap` : deploymentCap !== null ? `the deployment’s $${deploymentCap} cap` : "no cap of its own",
+      isNoLimit(cap) ? (deploymentCap !== null ? `no limit of its own, so the deployment’s $${deploymentCap} cap` : "no dollar limit") : cap !== null ? `$${cap} cap` : deploymentCap !== null ? `the deployment’s $${deploymentCap} cap` : "no cap of its own",
       // Only when set, so a trigger without one reads as it always did.
       ...(trigger.maxSubscriptionUsd !== undefined && trigger.maxSubscriptionUsd !== null ? [`$${trigger.maxSubscriptionUsd} subscription allowance`] : []),
     ].join(" · "),

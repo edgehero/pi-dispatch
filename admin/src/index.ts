@@ -884,7 +884,7 @@ function registerTools(pi: ExtensionAPI): void {
     label: "pi-dispatch set limit",
     description:
       "Changes a pi-dispatch runtime setting/limit and applies it live. Every UI call confirms. Headless requires " +
-      "the process grant and may only decrease a cap explicitly present in the settings file. Omit `value` (or pass empty) to unset a key back to its default. Valid keys: " +
+      "the process grant and may only decrease a cap explicitly present in the settings file. Omit `value` (or pass empty) to unset a key back to its default. maxTurns also takes \"none\", no turn limit, which only a person confirms. Valid keys: " +
       KNOWN_KEYS.join(", ") + ".",
     executionMode: "sequential",
     parameters: Type.Object({ key: Type.String(), value: Type.Optional(Type.String()) }),
@@ -898,7 +898,8 @@ function registerTools(pi: ExtensionAPI): void {
       "the entry; with no interactive operator it is refused. `flow` is the .pi/skills/<name> skill the job runs " +
       "(its SKILL.md is the agent's instructions). `kind` = " + [...ON_TYPES].join("|") + ". cron (local) needs " +
       "id, pattern, `folder` (absolute host path the job runs in), `flow`, and `task` (the prompt text handed to " +
-      "the agent), and may set optional model/provider/maxTurns for that schedule (omit = deployment default). " +
+      "the agent), and may set optional model/provider/maxTurns for that schedule (omit = deployment default; " +
+      "maxTurns \"none\" is no turn limit, and 0 is refused). " +
       "label needs labels[]+flow; comment needs phrase+flow; pull_request needs action[] (+ optional labels[]) + " +
       "flow. issue fires when an ISSUE closes: it needs flow, its action[] defaults to the forge's close word " +
       "(github/forgejo closed, gitlab close; azure has no close trigger), and it may set `number` (the forge's " +
@@ -953,7 +954,8 @@ function registerTools(pi: ExtensionAPI): void {
       once: Type.Optional(Type.Boolean()),
       model: Type.Optional(Type.String()),
       provider: Type.Optional(Type.String()),
-      maxTurns: Type.Optional(Type.Integer({ minimum: 1 })),
+      // Issue #1456: or the word for no turn limit, which only widens, so no mode applies it without a person's confirm.
+      maxTurns: Type.Optional(Type.Union([Type.Integer({ minimum: 1 }), Type.Literal("none")])),
       // #227. WHICH venue this trigger's container is built in. A NAME chosen from what PI_BACKENDS
       // blessed, never a configuration -- `DES-PER-TRIGGER-JOB-IMAGE` predicted this exact arrival: "If a
       // future tool ever takes an image parameter, the allowlist arrives with that tool, and this row is
@@ -991,7 +993,7 @@ function registerTools(pi: ExtensionAPI): void {
     description:
       "Changes which flow a trigger runs (by array index from dispatch_triggers) and applies it live, and " +
       "optionally which `backend` (venue) its container is built in, chosen from the names PI_BACKENDS " +
-      "blesses, and which `provider`, `model` and `maxTurns` its jobs run on (omitted, the trigger keeps what it has), and " +
+      "blesses, and which `provider`, `model` and `maxTurns` (a number, or \"none\" for no turn limit) its jobs run on (omitted, the trigger keeps what it has), and " +
       "`progress` / `statusComment` / `recover` / `steer` (booleans, as on dispatch_trigger_add; omitted, the trigger keeps what it has). " +
       "Every UI call confirms. Headless requires the process grant and can only turn existing true execution flags off; other edits need a person.",
     executionMode: "sequential",
@@ -1003,7 +1005,8 @@ function registerTools(pi: ExtensionAPI): void {
       // the operator is asked, so a confirm dialog never shows a value the write would then refuse.
       provider: Type.Optional(Type.String()),
       model: Type.Optional(Type.String()),
-      maxTurns: Type.Optional(Type.Integer({ minimum: 1 })),
+      // Issue #1456: or the word for no turn limit, which only widens, so no mode applies it without a person's confirm.
+      maxTurns: Type.Optional(Type.Union([Type.Integer({ minimum: 1 }), Type.Literal("none")])),
       // Issue #644, merged only when sent and judged against the entry's own type (no status comment on cron).
       progress: Type.Optional(Type.Boolean()),
       statusComment: Type.Optional(Type.Boolean()),
@@ -2618,7 +2621,7 @@ async function addTriggerViaDialogs(paths: any, ui: any, notify: Notify): Promis
     if (model === undefined) return;
     const provider = await ui.input("provider — this schedule's provider (blank = deployment default)", "");
     if (provider === undefined) return;
-    const maxTurns = await ui.input("maxTurns — turn budget for this schedule (blank = deployment default)", "");
+    const maxTurns = await ui.input("maxTurns — turn budget for this schedule (blank = deployment default, none = no turn limit)", "");
     if (maxTurns === undefined) return;
     entry = buildTriggerEntry("cron", { id, pattern, folder, flow, task, model, provider, maxTurns });
   } else if (kind === "label") {

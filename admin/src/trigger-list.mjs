@@ -1,4 +1,5 @@
 import { copyModelSelection, modelSelectionProblem } from "@edgehero/pi-dispatch/model-ref";
+import { isNoLimit } from "@edgehero/pi-dispatch/no-limit";
 /**
  * Read-only Triggers list facts. Calendar projection uses BullMQ's pinned parser in a VERIFIED owning-host zone;
  * quiet bands use the worker's actual wall-clock predicate. Neither a projected tick nor an elapsed tick proves a run.
@@ -29,7 +30,7 @@ function ruleOf(t) {
   const scalar = ["index", "type", "forge", "runKind", "localEventDigest", "worker", "debounceSeconds", "id", "pattern", "phrase", "folder", "flow", "command", "provider", "model", "maxTurns", "backend", "image", "repository", "number", "once", "packages", "resume", "portfolio", "replicas", "maxCostUsd", "maxSubscriptionUsd", "secretsProfile", "secretBundle", "awaitInput", "github", "progress", "statusComment", "recover", "steer", "mayMerge", "skillsDir", "gateTimeout", "gateBudgetRaiseUsd", "thinkingLevel"];
   const out = Object.fromEntries(scalar.filter((k) => typeof t[k] === "string" || typeof t[k] === "boolean" || Number.isSafeInteger(t[k])).map((k) => [k, t[k]]));
   for (const key of ["maxCostUsd", "maxSubscriptionUsd", "gateBudgetRaiseUsd"]) {
-    if (typeof t[key] === "number" && Number.isFinite(t[key]) && t[key] >= 0) out[key] = t[key];
+    if (typeof t[key] === "number" && Number.isFinite(t[key]) && t[key] >= 0 || key === "maxCostUsd" && isNoLimit(t[key])) out[key] = t[key];
     else delete out[key];
   }
   // Prompt text and resolver references cannot pass this projection even if a caller accidentally supplies raw data.
@@ -78,7 +79,10 @@ function chipsOf(t, packagesAvailable) {
   // Issue #1409: the thinking level its jobs ask for: a spend chip above pi's default, a narrowing one below it, and a plain
   // option at the default itself, `medium`, which neither costs more nor narrows anything.
   if (typeof t.thinkingLevel === "string") add(["high", "xhigh", "max"].includes(t.thinkingLevel) ? "costs-more" : t.thinkingLevel === "medium" ? "option" : "narrows", `thinks at ${t.thinkingLevel}`);
-  if (t.models?.length || t.maxCostUsd !== undefined || t.maxSubscriptionUsd !== undefined || t.waitFor?.length || t.reviewState?.length || t.all?.length || t.none?.length || t.number) add("narrows", "reviewed constraints");
+  // Issue #1456: a lifted limit is the opposite of a narrowing, and lets one run cost more.
+  if (isNoLimit(t.maxTurns)) add("costs-more", "no turn limit");
+  if (isNoLimit(t.maxCostUsd)) add("costs-more", "no dollar limit of its own");
+  if (t.models?.length || (t.maxCostUsd !== undefined && !isNoLimit(t.maxCostUsd)) || t.maxSubscriptionUsd !== undefined || t.waitFor?.length || t.reviewState?.length || t.all?.length || t.none?.length || t.number) add("narrows", "reviewed constraints");
   if (t.secretBundle === false) add("narrows", "no project secret bundle");
   if (t.disarmed) add("spent", "spent one-shot");
   return chips;

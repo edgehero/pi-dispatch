@@ -13,6 +13,7 @@ import { ROADMAP_LANES, ROADMAP_MIRROR_OUTCOMES, ROADMAP_REF_RE } from "@edgeher
 import { agentWork } from "./work-view.mjs";
 import { COUNCIL_MANDATE_CLASSES, COUNCIL_MANDATE_GATES, COUNCIL_MEMBERS_MAX, COUNCIL_MODES, COUNCIL_ROLE_RE } from "@edgehero/pi-dispatch/council-settings";
 import { splitModelEntry } from "@edgehero/pi-dispatch/model-ref";
+import { isNoLimit } from "@edgehero/pi-dispatch/no-limit";
 import { FOLLOW_UP_CAUSES, FOLLOW_UP_MODES } from "@edgehero/pi-dispatch/follow-up";
 import { agentCouncil, councilStateOf } from "./council-view.mjs";
 // These are source enums, not a grammar claiming that arbitrary single-word prose is safe.
@@ -311,6 +312,9 @@ export function agentReadProjection(value, key = "", depth = 0) {
     // rule's), the feed's own id rule, which takes every cron id the triggers loader takes; a forge trigger is its index.
     if (key === "trigger") return LIFECYCLE_TRIGGER_ID_RE.test(value) ? value : null;
     if (key === "folder" || ["scope", "members"].includes(key) && /^(?:\/|[A-Za-z]:[\\/])/.test(value)) { const name = basename(value); return ID.test(name) ? name : null; }
+    // Issue #1456: a lifted limit, as its closed word. Without this an agent read a trigger with no turn limit as one that
+    // sets none, and its lifted cap as an amount nobody could read.
+    if ((key === "maxTurns" || key === "maxCostUsd") && isNoLimit(value)) return value;
     if (/Usd$/.test(key) || key === "cap") return /^(?:0|[1-9]\d*)(?:\.\d{1,6})?$/.test(value) ? value : null;
     if (["model", "models", "fallbackModels", "auxiliaryModels"].includes(key)) return /^[A-Za-z0-9@~][A-Za-z0-9_./:@~+-]{0,299}$/.test(value) ? value : null;
     if (!STRINGS.has(key)) return undefined;

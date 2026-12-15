@@ -40,6 +40,7 @@ import { checkFailoverCandidate, selectFailoverJob } from "@edgehero/pi-dispatch
 import { RADIUS_COST_CAP_FIX, RADIUS_COST_CAP_LABEL } from "@edgehero/pi-dispatch/model-observation";
 import { failoverListUsable, modelOnList, modelSelectionProblem, modelSelectionShares, modelShareText, splitModelEntry } from "@edgehero/pi-dispatch/model-ref";
 import { effectiveCostCapMicros, formatMicros, optionalUsdMicros, parseUsdMicros } from "@edgehero/pi-dispatch/money";
+import { isNoLimit } from "@edgehero/pi-dispatch/no-limit";
 import { outputCapView, outputUnboundable } from "@edgehero/pi-dispatch/output-cap";
 import { approvalConfigDigest, entryQuestionDigest } from "@edgehero/pi-dispatch/pickup-file-gates";
 import { parseProjects } from "@edgehero/pi-dispatch/projects";
@@ -111,8 +112,9 @@ function shapeProblem(body) {
 /** The two dollar amounts the card writes (issue #1008 added the allowance), each one value however it is written. */
 const AMOUNT_FIELDS = Object.freeze(["maxCostUsd", "maxSubscriptionUsd"]);
 
-/** A dollar value as the page says it; a value the parser refuses is the funnel's to name, so this never throws. */
+/** A dollar value as the page says it, the word for no limit in words; a value the parser refuses is the funnel's to name, so this never throws. */
 function dollars(value) {
+  if (isNoLimit(value)) return "no limit";
   try {
     return money(parseUsdMicros(value, "run.maxCostUsd"));
   } catch {
@@ -181,11 +183,14 @@ function changeWords(key, before, after, facts, effective = null) {
     case "maxCostUsd": {
       const was = facts.capOf(before);
       const will = facts.capOf(after);
-      const widened = (was !== null && will === null) || (was !== null && will !== null && will > was);
+      // Issue #1456: "none" is a widening whatever the amounts come to. Beside no cap at all, or under the deployment's, it
+      // moves no number, and it is still what lets a random pool spend an API key with no cap of this trigger's.
+      const lifts = isNoLimit(after) && !isNoLimit(before);
+      const widened = lifts || (was !== null && will === null) || (was !== null && will !== null && will > was);
       const under = facts.deploymentCap === null ? "the deployment sets none, so its jobs have no cap" : `its jobs run under the deployment's ${money(facts.deploymentCap)}`;
       return {
-        line: removedKey ? `Job cap: ${dollars(before)} removed; ${under}.` : addedKey ? `Job cap: ${dollars(after)}, where this trigger set none.` : `Job cap: ${dollars(before)} to ${dollars(after)}.`,
-        ...(widened ? { widening: `This widens what each job may spend: ${will === null ? "no cap at all" : `up to ${money(will)}`}.` } : {}),
+        line: removedKey ? `Job cap: ${dollars(before)} removed; ${under}.` : addedKey ? `Job cap: ${dollars(after)}, where this trigger set none${isNoLimit(after) ? `; ${under}` : ""}.` : `Job cap: ${dollars(before)} to ${dollars(after)}${isNoLimit(after) ? `; ${under}` : ""}.`,
+        ...(widened ? { widening: `This widens what each job may spend: ${will === null ? "no cap at all" : lifts ? `no cap of its own, up to the deployment's ${money(will)}` : `up to ${money(will)}`}.` } : {}),
       };
     }
     case "maxSubscriptionUsd": {
@@ -715,7 +720,8 @@ export function createTriggerEnvironmentActions({ paths, env = {}, fs = nodeFs, 
     const has = (key) => touched.includes(key);
     const capTouched = has("maxCostUsd");
     const modelsTouched = MODEL_FIELDS.some(has);
-    if (capTouched && run.maxCostUsd !== undefined && run.maxCostUsd !== null && facts.ceiling !== null) {
+    // "none" (issue #1456) is above nothing: it lifts this trigger's cap alone, and its jobs run under the deployment's.
+    if (capTouched && run.maxCostUsd !== undefined && run.maxCostUsd !== null && !isNoLimit(run.maxCostUsd) && facts.ceiling !== null) {
       let asked;
       try {
         asked = parseUsdMicros(run.maxCostUsd, "run.maxCostUsd");

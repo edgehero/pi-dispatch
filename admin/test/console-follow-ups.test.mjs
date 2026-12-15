@@ -132,6 +132,16 @@ test("the cost is the smallest of the three limits, and what cannot be read or i
   assert.equal((await on({ totals: { unread: true } })).summary.includes("What it would have sent in shadow could not be read"), true);
 });
 
+test("an automation with no dollar limit of its own turns follow-ups on only with an amount for each (issue #1456)", async () => {
+  const { followUp, ...run } = FOLLOW_ENTRY.run;
+  const entry = { on: FOLLOW_ENTRY.on, run: { ...run, maxCostUsd: "none", followUp: { mode: "off" } } };
+  assert.match((await world(entry).follow({ mode: "on" })).refusal, /^What each may cost needs an amount: this automation's own runs have no dollar limit, and a follow-up starts with nobody asking, so it keeps one; nothing was changed$/);
+  const set = await world(entry).follow({ mode: "on", form: true, checks: true, conflict: true, maxTries: 3, maxCostUsd: "1.00" });
+  assert.equal(button("trigger-follow-up", set), "Turn on for up to $1.00 each", JSON.stringify(set));
+  assert.doesNotMatch(JSON.stringify(set.summary), /\$none|none each/);
+  assert.equal((await world({ ...entry, run: { ...entry.run, followUp: { mode: "on", maxCostUsd: "1.00" } } }).follow({ mode: "off" })).free, true, "and off again is free");
+});
+
 test("the file's own loader refuses what it would not load, and the form what no form sends; a page that drew another entry changes nothing", async () => {
   const w = world(FOLLOW_ENTRY);
   const form = { mode: "on", form: true, checks: true, conflict: true, maxTries: 3, maxItemUsd: "6.00" };

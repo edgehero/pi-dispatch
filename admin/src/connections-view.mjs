@@ -23,6 +23,7 @@ import { FORGES } from "@edgehero/pi-dispatch/forges";
 import { doctorHostsOf, doctorStale } from "./doctor-view.mjs";
 import { PANEL_SERVICE_KEYS } from "./read-model.mjs";
 import { DOLLAR_ENV_NAMES } from "@edgehero/pi-dispatch/money";
+import { isNoLimit } from "@edgehero/pi-dispatch/no-limit";
 import { readHookRuns, hookRunsView } from "@edgehero/pi-dispatch/hook-runs";
 import { fileCaseOfView } from "./file-case.mjs";
 
@@ -39,7 +40,7 @@ export const CONNECTION_ENV_TYPES = Object.freeze({
   // Credential-store and auth-policy locations remain presence-only, including their basenames.
   PI_AUTH_CONNECTIONS_FILE: "present", PI_AUTH_STORE_DIR: "present",
   PI_ON_FAILURE: "path", PI_ON_FAILURE_TIMEOUT_MS: "integer", PI_FORWARD_ENV: "present", PI_SECRET_PROFILES: "present", PI_SECRET_BUNDLES: "present", PI_SECRET_RESOLVER_ROOTS: "present",
-  PI_CONCURRENCY: "integer", PI_JOB_MEMORY: "memory", PI_JOB_CPUS: "decimal", PI_MAX_TURNS: "integer", PI_MAX_TOKENS: "integer", PI_MAX_COST_USD: "decimal",
+  PI_CONCURRENCY: "integer", PI_JOB_MEMORY: "memory", PI_JOB_CPUS: "decimal", PI_MAX_TURNS: "turns", PI_MAX_TOKENS: "integer", PI_MAX_COST_USD: "decimal",
   PI_MAX_JOBS_PER_DAY: "integer", PI_MAX_JOBS_PER_WEEK: "integer", PI_MAX_JOBS_PER_MONTH: "integer", PI_MAX_TOKENS_PER_DAY: "integer",
   PI_MAX_USD_PER_DAY: "decimal", PI_MAX_USD_PER_WEEK: "decimal", PI_MAX_USD_PER_MONTH: "decimal", VALKEY_URL: "present",
 });
@@ -73,6 +74,8 @@ export function connectionEnvValue(key, raw, type = CONNECTION_ENV_TYPES[key]) {
   if (key === "GITHUB_INGEST" && raw === "") return "not set";
   if (Array.isArray(type)) return type.includes(raw) ? raw : "set (invalid option)";
   if (type === "integer" || type === "port") return /^\d{1,9}$/.test(raw) && (type !== "port" || Number(raw) >= 1 && Number(raw) <= 65535) ? raw : "set (invalid number)";
+  // Issue #1456: a whole number, or the word for no turn limit.
+  if (type === "turns") return isNoLimit(raw) || /^\d{1,9}$/.test(raw) ? raw : "set (invalid number)";
   if (type === "decimal") return /^\d{1,9}(?:\.\d{1,6})?$/.test(raw) ? raw : "set (invalid number)";
   if (type === "memory") return /^\d{1,9}(?:[bkmg])?$/i.test(raw) ? raw : "set (invalid size)";
   if (type === "venues") return /^(?:local|podman|openshell|openshell-bind)(?:,(?:local|podman|openshell|openshell-bind))*$/.test(raw) ? raw : "set (invalid venues)";

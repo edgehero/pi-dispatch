@@ -13,6 +13,8 @@ import { compareVersions, readApplied, readCanaryFacts, readDesired, readLooks, 
 import { parsePackageCanary } from "@edgehero/pi-dispatch/package-canary-record";
 import { isSubscriptionAdapter } from "@edgehero/pi-dispatch/updates-subscription-adapters";
 import { readBackups } from "@edgehero/pi-dispatch/backup-record";
+import { optionalUsdMicros } from "@edgehero/pi-dispatch/money";
+import { isNoLimit } from "@edgehero/pi-dispatch/no-limit";
 import { deploymentServiceEnv } from "@edgehero/pi-dispatch/service-env";
 
 /** Every state a staged package's row can be in. Each has a golden, and a test holds the panel's sentences to this list. */
@@ -120,7 +122,7 @@ export function piRow({ pinned, looks }) {
  * neither is one the preview could only refuse. Read from the raw file, as the plan it leads to is: the snapshot's rows are for display, and they carry none of these fields. One that leaves a
  * package out by name is such a trigger for that package alone (`canaryTriggersFor`), so it says which, and only where it has any.
  */
-function canaryTriggers(document) {
+export function canaryTriggers(document) {
 	const rows = document?.triggers;
 	if (!Array.isArray(rows)) return [];
 	return rows.flatMap((trigger, index) => {
@@ -128,8 +130,18 @@ function canaryTriggers(document) {
 		// Issue #834: a cron run on a repository is never a canary: Fire now, which a canary goes through, refuses it.
 		if (on?.type !== "cron" || (run?.kind !== undefined && run.kind !== "local") || run?.packages === false || run?.resume === true || run?.command !== undefined || run?.portfolio === true || run?.roadmap !== undefined) return [];
 		const excludes = Array.isArray(run?.excludeExtensions) ? run.excludeExtensions.filter((name) => typeof name === "string") : [];
-		return [{ index, id: typeof on.id === "string" ? on.id : null, capUsd: Number.isFinite(run?.maxCostUsd) ? run.maxCostUsd : null, ...(excludes.length > 0 ? { excludes } : {}) }];
+		return [{ index, id: typeof on.id === "string" ? on.id : null, capUsd: ownCapUsd(run?.maxCostUsd), ...(excludes.length > 0 ? { excludes } : {}) }];
 	});
+}
+
+/** A trigger's own dollar cap as a number, from either spelling the file takes, or null where it sets none or lifted it (issue #1456). */
+function ownCapUsd(value) {
+	try {
+		const micros = isNoLimit(value) ? null : optionalUsdMicros(value, "run.maxCostUsd");
+		return micros === null ? null : micros / 1e6;
+	} catch {
+		return null;
+	}
 }
 
 /** Of those, what a canary of this package can run as: one that leaves it out would load it anyway and say nothing of the jobs it goes into, and the preview refuses that. */

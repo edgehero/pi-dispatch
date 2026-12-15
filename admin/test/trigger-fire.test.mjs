@@ -39,6 +39,15 @@ function fixture() {
   return { raw, save, folder, root, triggersPath, options, jobs, admissions, queues, adds, setServed: (v) => { served = v; }, setBroken: (v) => { broken = v; }, setNow: (v) => { instant = v; } };
 }
 
+test("a fire an agent makes by itself is marked on its job, beside the trigger's own turns; a person's job is the template alone (#1456)", async () => {
+  for (const [interventionOrigin, agentStart] of [["agent", true], ["human", undefined], [undefined, undefined]]) {
+    const f = fixture();
+    const { plan } = await planTriggerFire(f.options);
+    assert.equal((await enqueueTriggerFire(plan, { ...f.options, ...(interventionOrigin ? { interventionOrigin } : {}) })).ok, true);
+    assert.equal(f.adds[0].data.agentStart, agentStart, String(interventionOrigin));
+  }
+});
+
 test("Fire now previews without rate writes, executes the worker's entire cron template and uses only process grants", async () => {
   const f = fixture();
   const { plan } = await planTriggerFire(f.options);

@@ -664,10 +664,12 @@ function runFieldsOf(entry, flow) {
 // so a re-run without it would run the job's subscription calls with no dollar limit at all.
 // Issue #1409: the thinking level the job carried is kept too (a chained child's, its parent's), as its trigger's re-run
 // carries it; a managed fork's chosen level is not a folder run's to keep.
+// Issue #1456: and the run's own turns and dollar cap, whatever they say. Dropped, a run started at 5 turns, or a chained child
+// under its parent's cap, ran again under the deployment's, which may be no limit at all.
 export function randomRerunFields(data) {
-  const allowance = { ...(data.maxSubscriptionUsd !== undefined ? { maxSubscriptionUsd: data.maxSubscriptionUsd } : {}), ...(typeof data.thinkingLevel === "string" && data.fork === undefined ? { thinkingLevel: data.thinkingLevel } : {}) };
+  const allowance = { ...(data.maxTurns !== undefined && data.maxTurns !== null ? { maxTurns: data.maxTurns } : {}), ...(data.maxCostUsd !== undefined && data.maxCostUsd !== null ? { maxCostUsd: data.maxCostUsd } : {}), ...(data.maxSubscriptionUsd !== undefined ? { maxSubscriptionUsd: data.maxSubscriptionUsd } : {}), ...(typeof data.thinkingLevel === "string" && data.fork === undefined ? { thinkingLevel: data.thinkingLevel } : {}) };
   if (data.modelSelection === undefined && data.auxiliaryModels === undefined) return allowance;
-  return { ...(data.modelSelection !== undefined ? { modelSelection: data.modelSelection } : {}), ...(data.auxiliaryModels !== undefined ? { auxiliaryModels: data.auxiliaryModels } : {}), ...(data.models !== undefined ? { models: data.models } : {}), ...(data.maxCostUsd !== undefined ? { maxCostUsd: data.maxCostUsd } : {}), ...allowance };
+  return { ...(data.modelSelection !== undefined ? { modelSelection: data.modelSelection } : {}), ...(data.auxiliaryModels !== undefined ? { auxiliaryModels: data.auxiliaryModels } : {}), ...(data.models !== undefined ? { models: data.models } : {}), ...allowance };
 }
 
 function runFieldsSummary(job) {
@@ -678,6 +680,8 @@ function runFieldsSummary(job) {
     ...(job.fallbackModels !== undefined ? { fallbackModels: job.fallbackModels } : {}),
     ...(job.modelSelection !== undefined ? { modelSelection: job.modelSelection } : {}), ...(job.auxiliaryModels !== undefined ? { auxiliaryModels: job.auxiliaryModels } : {}),
     maxCostUsd: job.maxCostUsd ?? null,
+    // Issue #1456: its own turns, a number or the word, only when it carries some.
+    ...(job.maxTurns !== undefined && job.maxTurns !== null ? { maxTurns: job.maxTurns } : {}),
     // Issue #1008: only when the job carries one, so a preview of every other run says what it always said.
     ...(job.maxSubscriptionUsd !== undefined ? { maxSubscriptionUsd: job.maxSubscriptionUsd } : {}),
     secretsProfile: job.secretsProfile ?? null,
@@ -1982,7 +1986,8 @@ function notParkedRefusal(jobId, record) {
  * re-run; only the enqueue can tell, so `enqueueRerun` reports it.
  *
  * `plan`: `{ kind: "local" | "cron" | "forge", jobId (the run re-run), queue, job (the data to enqueue), reserve,
- * schedule? (cron), forge? (the forge kind), deliveryId? (forge), runFields? (forge: `runFieldsSummary`, names only) }`.
+ * schedule? (cron), forge? (the forge kind), deliveryId? (forge), runFields? (forge and local: `runFieldsSummary`, names
+ * only) }`.
  * `reserve` is `estimateReserve`'s over the deployment's `overlay`, `env` (its PI_MAX_COST_USD, PI_PROVIDER, PI_MODEL
  * and PI_ALLOWED_MODELS) and the worker's pickup inputs `modelEndpoints` (`{ models, endpoints }`) and `builtinModel`;
  * without the last two a job is judged not zero-rated, so the figure is never below what the worker holds. `notional`
@@ -2074,7 +2079,9 @@ export async function planRerun({
       if (folder) return { refusal: folder };
       const job = { folder: data.folder, flow: data.flow, task: data.task, ...randomRerunFields(data) };
       const queue = localQueueName(env);
-      return { plan: { kind: "local", jobId, ...(touchSource ? { touchSource } : {}), queue, job, reserve: reserveOf(job) }, already: await look(fleet.queueOf(queue), ALREADY_MATCH.local(job)) };
+      // Issue #1456: a folder run has no trigger to read again, so its preview says what it runs with: what it keeps of the run
+      // itself, and the deployment's where that had none.
+      return { plan: { kind: "local", jobId, ...(touchSource ? { touchSource } : {}), queue, job, runFields: runFieldsSummary(job), reserve: reserveOf(job) }, already: await look(fleet.queueOf(queue), ALREADY_MATCH.local(job)) };
     }
 
     if (isForgeKind(kind)) {
@@ -2188,8 +2195,8 @@ export async function enqueueRerun(plan, { url, queueFn = makeQueue, parseConnec
       sent = true;
       adds = 1;
       const { id, existing } = kind === "local"
-        ? await enqueueLocalJobReporting(queue, { folder: plan.job.folder, flow: plan.job.flow, task: plan.job.task, ...randomRerunFields(plan.job), now: new Date(now()) })
-        : await enqueueTriggerRunReporting(queue, plan.schedule, { now: new Date(now()), ...(datedPlan(plan.deferredStart) ? { deferredStart: { at: plan.deferredStart.at, source: "console" } } : {}) });
+        ? await enqueueLocalJobReporting(queue, { folder: plan.job.folder, flow: plan.job.flow, task: plan.job.task, ...randomRerunFields(plan.job), ...(interventionOrigin === "agent" ? { agentStart: true } : {}), now: new Date(now()) })
+        : await enqueueTriggerRunReporting(queue, plan.schedule, { now: new Date(now()), ...(interventionOrigin === "agent" ? { agentStart: true } : {}), ...(datedPlan(plan.deferredStart) ? { deferredStart: { at: plan.deferredStart.at, source: "console" } } : {}) });
       if (existing === undefined) {
         lost = true;
         return enqueueUnread(what, id);

@@ -27,6 +27,8 @@ import { delimitedList } from "@edgehero/pi-dispatch/config";
 import { withinRoots } from "@edgehero/pi-dispatch/secret-profiles";
 import { ISSUE_ACTIONS, excludeExtensionToolsNearMiss, excludeExtensionsNearMiss, excludeToolsNearMiss, isModelRolesField, isMcpNearMiss, isPrivateEndpointsNearMiss, isResidentsNearMiss, isSecretFilesNearMiss, runModelFieldNearMiss, validateModelRef } from "@edgehero/pi-dispatch/triggers";
 import { DOLLAR_SETTING_KEYS, formatMicros, parseUsdMicros } from "@edgehero/pi-dispatch/money";
+import { isNoLimit } from "@edgehero/pi-dispatch/no-limit";
+import { capWidens } from "@edgehero/pi-dispatch/cap-widens";
 import { modelIdProblem, providerIdProblem } from "@edgehero/pi-dispatch/model-ref";
 import { SIZE_LIMIT_FIELDS, USD_LIMIT_FIELDS } from "@edgehero/pi-dispatch/scoped-limits";
 import { RESERVED_PROJECT_IDS, ROADMAP_DEFAULTS, ROADMAP_SETTING_ALONE, storedRoadmap } from "@edgehero/pi-dispatch/projects";
@@ -50,6 +52,7 @@ import {
   renderBundleProfiles,
   resolverRootsStatus,
   settingShown,
+  settingUnder,
   writeInputs,
   writeScopedLimits,
 } from "./read-model.mjs";
@@ -83,6 +86,18 @@ export function optInt(x) {
   if (x === undefined || x === null || String(x).trim() === "") return undefined;
   const n = Number(x);
   return Number.isFinite(n) ? n : undefined;
+}
+
+/**
+ * A turn limit from a form, a dialog or a tool: undefined when blank, the word for no limit (issue #1456), a number, or
+ * what was sent when it is none of them, for the loader to refuse by name. Never `optInt` here: that one drops what it
+ * cannot read, and a limit that was asked for and dropped is a run under another one.
+ */
+export function optTurns(x) {
+  const text = x === undefined || x === null ? "" : String(x).trim();
+  if (text === "") return undefined;
+  if (isNoLimit(text)) return text;
+  return optInt(x) ?? text;
 }
 
 // ---- triggers ----
@@ -150,7 +165,7 @@ export function buildTriggerEntry(kind, f) {
     const run = { kind: "local", folder: f.folder, flow: f.flow, task: f.task };
     const model = optStr(f.model);
     const provider = optStr(f.provider);
-    const maxTurns = optInt(f.maxTurns);
+    const maxTurns = optTurns(f.maxTurns);
     if (model) run.model = model;
     if (provider) run.provider = provider;
     if (maxTurns !== undefined) run.maxTurns = maxTurns;
@@ -167,7 +182,7 @@ export function buildTriggerEntry(kind, f) {
   // Carried only when set, so an entry that names none is byte-identical; parseTriggers validates them.
   const model = optStr(f.model);
   const provider = optStr(f.provider);
-  const maxTurns = optInt(f.maxTurns);
+  const maxTurns = optTurns(f.maxTurns);
   const modelRun = { ...(model ? { model } : {}), ...(provider ? { provider } : {}), ...(maxTurns !== undefined ? { maxTurns } : {}), ...progressRun(f) };
   // `run.repository` is required on an azure label/comment trigger and REFUSED on every other forge's, so
   // it is carried only when set and `parseTriggers` decides whether it belongs. Passing it through rather
@@ -483,7 +498,8 @@ export function triggerRequestRefusal(params, tool = "dispatch_trigger_add") {
 /**
  * Plan a trigger add (`dispatch_trigger_add`): the widening fields, the blessed backend, the model reference (the
  * loader's own `validateModelRef`), then the entry from `buildTriggerEntry`. `env` is where PI_BACKENDS is read.
- * `{ plan: { entry, mutate, target, expect, title, message, summary } }` or `{ refusal }`.
+ * `{ plan: { entry, widens, mutate, target, expect, title, message, summary } }` or `{ refusal }`, `widens` why its turn
+ * limit lets its jobs do more, or null (`capWidens`).
  */
 export function planTriggerAdd({ params, paths, env, tool = "dispatch_trigger_add", surface = "tool", fs = nodeFs }) {
   const requestRefusal = triggerRequestRefusal(params, tool);
@@ -514,6 +530,7 @@ export function planTriggerAdd({ params, paths, env, tool = "dispatch_trigger_ad
   return {
     plan: {
       entry,
+      widens: entry.run.maxTurns === undefined ? null : capWidens("maxTurns", undefined, entry.run.maxTurns),
       mutate: (list) => [...list, entry],
       target: paths.triggersPath,
       expect: writeInputs({ paths: [paths.triggersPath], fs }),
@@ -569,8 +586,8 @@ export function planTriggerDelete({ index, paths, surface = "tool", fs = nodeFs 
 
 /**
  * Coerce a raw token to the settings value its key expects: `model`, `provider` and the four dollar keys keep
- * the raw string; every other overlay key is numeric and parses via `Number` (a non-numeric token becomes `NaN`, which
- * `writeOverlay` then rejects with a key-only reason). Keying off the string exceptions rather than an
+ * the raw string, and so does `maxTurns` for the word that lifts it (issue #1456); every other overlay key is numeric and
+ * parses via `Number` (a non-numeric token becomes `NaN`, which `writeOverlay` then rejects with a key-only reason). Keying off the string exceptions rather than an
  * enumerated numeric list keeps this in lockstep with `KNOWN_KEYS` -- a new numeric knob (weekly/monthly
  * caps, the token caps) is coerced without a second edit here. Bounds and integer-ness stay in
  * `writeOverlay`, the single validator.
@@ -582,6 +599,7 @@ export function coerceSettingValue(key, raw) {
   // zero). `writeOverlay`'s `parseUsdMicros` is then the one judge of the exact string that was typed. The
   // worker's own list, never a guess from the name.
   if (DOLLAR_SETTING_KEYS.includes(key)) return raw;
+  if (key === "maxTurns" && isNoLimit(raw)) return raw;
   return Number(raw);
 }
 
@@ -625,7 +643,7 @@ function idSettingProblem(key, value) {
  * dollar value the worker's parser refuses, over a model or provider id outside the worker's shape (issue #673), and over a change that would break the allocation envelope (issue #504 part
  * C). A dollar change that leaves a window uncapped is WARNED in the confirm, never refused (`mergedDollarProblem`).
  */
-function planSettingTool({ key, value, paths, env, shown, fs }) {
+function planSettingTool({ key, value, paths, env, shown = {}, fs }) {
   if (!KNOWN_KEYS.includes(key)) return { refusal: `unknown key '${key}'. valid keys: ${KNOWN_KEYS.join(", ")}` };
   const view = readSettingsView({ settingsFile: paths.settingsFile, fs });
   if (view?.invalid && !blankSettingsFile(paths.settingsFile, fs)) return { refusal: `rejected: ${overlayInvalidRefusal(view.invalid, { newer: view.newer === true })}` };
@@ -649,10 +667,13 @@ function planSettingTool({ key, value, paths, env, shown, fs }) {
   if (broken) return { refusal: `rejected: ${escapeInterpreted(broken)}` };
   // The change as one `[key, before, after]` pair (`changeText`), which the console draws with the values in bold.
   const changes = [[key, settingShown(key, view?.overlay, env, shown), after]];
+  // Issue #1456: what applies on either side, the file over what this console can read of the deployment's environment.
+  const under = settingUnder(key, env, { ...shown, fs });
   return {
     plan: {
       key,
       unset,
+      widens: capWidens(key, view?.overlay?.[key] ?? under, afterOverlay[key] ?? under),
       value: unset ? null : newVal,
       changes,
       mutate: unset ? (o) => { delete o[key]; return o; } : (o) => ({ ...o, [key]: newVal }),

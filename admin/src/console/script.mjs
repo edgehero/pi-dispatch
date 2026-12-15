@@ -2805,7 +2805,9 @@ ${FIT_JS}
       var t = el.getAttribute("data-type");
       var v = t === "nt-words" && newTaskWords ? newTaskWords.value : el.value;
       if (v === "") continue;
-      if (t === "int") {
+      // Issue #1456: a turn limit is a number, or the word for none.
+      if (t === "turns" && v.trim() === "none") { out[el.name] = "none"; continue; }
+      if (t === "int" || t === "turns") {
         var n = Number(v);
         if (!isFinite(n)) throw new Error((el.getAttribute("data-says") || el.name) + " must be a number");
         out[el.name] = n;

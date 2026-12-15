@@ -139,10 +139,10 @@ const ACTION_RE = /^[a-z0-9-]{1,40}$/;
 /** A hidden field's name: a key of the body the action reads (`jobId`, `queue`, `index`). */
 const FIELD_NAME_RE = /^[A-Za-z][A-Za-z0-9_]*$/;
 /**
- * How the browser script reads a hidden field (`script.mjs` `bodyOf`, its `data-type`): a whole number, a JSON value or
- * a list of words. A field with no type is text.
+ * How the browser script reads a hidden field (`script.mjs` `bodyOf`, its `data-type`): a turn limit (a whole number or
+ * the word none, issue #1456), a whole number, a JSON value or a list of words. A field with no type is text.
  */
-const FIELD_TYPES = new Set(["int", "json", "list"]);
+const FIELD_TYPES = new Set(["turns", "int", "json", "list"]);
 /** A row's end with a look of its own (`rowPill`): its text, in a status's ink or the faint ink. */
 const END_KEYS = new Set(["text", "status", "faint"]);
 /** A summary strip item's options (`sumStrip`). */

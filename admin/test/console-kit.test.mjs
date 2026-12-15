@@ -972,7 +972,7 @@ test("actForm: a write's form, its hidden fields typed as the script reads them,
   assert.equal(out(ui.actForm({ action: "cancel-queued", hidden: [["jobId", "gh-c9e1"], ["queue", "pi-jobs@build3"]], label: "Cancel" })), `<form class="act" data-action="cancel-queued" autocomplete="off"><input type="hidden" name="jobId" value="gh-c9e1"><input type="hidden" name="queue" value="pi-jobs@build3"><button class="btn btn--sm" type="submit">Cancel</button></form>`, "small by default");
   // A field's type is one the browser script reads (`bodyOf`'s `data-type`), and an action's name passes its check.
   const scriptTypes = [...new Set(Array.from(CONSOLE_SCRIPT.matchAll(/\bt === "([a-z]+)"/g), (m) => m[1]))];
-  assert.deepEqual(scriptTypes, ["int", "json", "list"]);
+  assert.deepEqual(scriptTypes, ["turns", "int", "json", "list"], "issue #1456: turns is a number, or the word none");
   for (const type of scriptTypes) assert.match(out(ui.actForm({ action: "x", hidden: [["index", "3", type]], label: "x" })), new RegExp(`<input type="hidden" name="index" value="3" data-type="${type}">`));
   assert.equal(out(ui.actForm({ action: "x", hidden: [{ name: "index", value: 3, type: "int" }, ["on", true]], label: "x" })), `<form class="act" data-action="x" autocomplete="off"><input type="hidden" name="index" value="3" data-type="int"><input type="hidden" name="on" value="true"><button class="btn btn--sm" type="submit">x</button></form>`);
   assert.ok(CONSOLE_SCRIPT.includes(`!/^[a-z0-9-]{1,40}$/.test(action)`), "the script's own check on an action's name");

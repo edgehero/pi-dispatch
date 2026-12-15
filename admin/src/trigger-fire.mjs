@@ -189,7 +189,7 @@ export async function enqueueTriggerFire(plan, options = {}) {
     sent = true;
     // Issue #1126: the confirmed plan's date, only in the shape the planner writes; a canary is never dated.
     const dated = !canary && datedOf(plan.deferredStart) ? { at: plan.deferredStart.at, source: "console" } : null;
-    const { id: jobId, existing } = await enqueueTriggerRunReporting(queue, schedule, { now: instant, ...(canary ? { jobId: id } : {}), ...(dated ? { deferredStart: dated } : {}) });
+    const { id: jobId, existing } = await enqueueTriggerRunReporting(queue, schedule, { now: instant, ...(canary ? { jobId: id } : {}), ...(dated ? { deferredStart: dated } : {}), ...(options.interventionOrigin === "agent" ? { agentStart: true } : {}) });
     if (existing === undefined) return { invalid: `A run may have been queued and one start of this hour was used: ${who} could not verify the queued job. ${LOOK_FIRST}`, partial: true, jobId, queue: current.queue };
     if (existing) return { refusal: `${swallowedRunSentence(jobId, existing)} ${ALLOWANCE_USED}`, deduplicated: true, jobId };
     return { ok: true, jobId, queue: current.queue };

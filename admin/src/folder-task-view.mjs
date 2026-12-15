@@ -11,6 +11,7 @@ import { readFolderChange, readFolderKept, readFolderLook } from "@edgehero/pi-d
 import { FOLDER_KEPT_MS, FOLDER_SIZE_SAID_BYTES, FOLDER_TASKS_OPEN_MAX, FOLDER_TASKS_PROJECT_MAX, againStep, askApplyStep, askPutBackStep, dropStep, folderMember, folderNoteOf, folderTaskFacts, folderTaskFields, folderTaskState, makeFolderTasks } from "@edgehero/pi-dispatch/folder-tasks";
 import { readLiveHosts } from "@edgehero/pi-dispatch/host-registry";
 import { localShort, parseLocalItem } from "@edgehero/pi-dispatch/local-item";
+import { capWidens } from "@edgehero/pi-dispatch/cap-widens";
 
 /** A refusal a plan throws, which the action answers as it is. */
 export class FolderRefused extends Error {}
@@ -78,7 +79,8 @@ export function planFolderTask(body, { projects }) {
   const named = of === null ? {} : { provider: of.slice(0, of.indexOf("/")), model: of.slice(of.indexOf("/") + 1) };
   const made = folderTaskFields({ project, folder: place.folder, title, body: text, doneWhen, flow, ...named, maxTurns, image, uncommitted, by: "operator" });
   if (made.refusal) refuse(`${made.refusal}; nothing was made`);
-  return { fields: made.fields, folder: place };
+  const turns = made.fields.options?.maxTurns;
+  return { fields: made.fields, folder: place, widens: turns === undefined ? null : capWidens("maxTurns", undefined, turns) };
 }
 
 /** Why no run starts on a folder as its machine sees it, a sentence, or null where one would. `flow` the skill chosen, where one is. */
