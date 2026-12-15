@@ -1,7 +1,7 @@
 {
   "card": "WorkProject",
   "pr": 1309,
-  "words": "a381d1d684221ea5fbfbac5731f9a685a2b841d27200fc45da1046d0533f23a2",
+  "words": "2ad59655a4abab70d5a5d8530e9a0b918f7c6709343c23d4365983187e9d75ff",
   "elements": [
     {"el":"p-wp-board","kind":"panel","status":"new","as":"p-project-board","source":"admin/src/console/panels/tasks.mjs#projectBoard","golden":["project-home.operator","project-home.viewer","panels/project-board.operator","panels/project-board.viewer"],"shows":"Open the board","reason":"built on today's Overview, above its other cards, in that page's card"},
     {"el":"Board (#1309): the five lanes and Done with how many tasks of api stand in each, the first ones by name; a name opens the task, a lane's name and Open the board open Tasks on api","kind":"readme","status":"new","panel":"p-project-board","source":"admin/src/console/task-board.mjs#shortBoardOf","golden":["panels/project-board.operator"],"shows":["5 in flight","In line","Working","Needs you","In review","Ready to merge</a> <span>0</span>","Done","Retry exports on HTTP 429","/tasks?project=api"],"reason":"a lane names its first two tasks and says how many more it holds"},

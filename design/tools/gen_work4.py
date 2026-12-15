@@ -6,9 +6,7 @@ Cards:
   ArtifactStates, ArtifactButtonPreview, and a run's kept files).
 - WorkResident: an always-on automation's own page: its status line, its living page, questions waiting on you, its
   messages (#1266), what it gets incl. forge read (#1263), its spend (ResidentPage, ResidentDetail).
-- WorkWatchLearn: a watch's findings and board, and a learning automation's proposals (WatchBoard, Dispatcher*).
 - WorkSpendViews: Budget split, Capacity and Breakdown (SpendBudgetSplit, SpendCapacity, SpendBreakdown).
-- WorkFlowsMap: which automation starts which skill, what calls what, what nothing reaches (TopologyScreen).
 - WorkSandboxes: kept workspaces, a fresh one, the terminal handoff and the gateway (SandboxesScreen).
 - WorkLists: lists that span projects (RoadmapLists, #1346).
 - WorkCouncil: a council's run: the request, what it knew, votes, the count (CouncilRun)."""
@@ -90,31 +88,9 @@ def resident_page():
     return wshell("Automations", ["Automations", "triage"], inner)
 
 
-# ---------------------------------------------------------------- WorkWatchLearn
-def watchlearn_page():
-    find = wcard("shop-5xx: findings", wt([("", False), ("When", False), ("Finding", False), ("Decision", False), ("Result", False)], [
-        [mark(None), "14:10", "5xx rate 4.2% on /checkout for 6 minutes", "open an issue (0.71)", '<a class="link" href="#">shop#88</a>'],
-        [mark(None), "09:02", "5xx rate 1.1% after the deploy", "ignore (0.93)", "none"],
-        [mark(None), "yesterday", "timeouts to the payment provider", "start triage-incident (0.64)", code("wf-3c1a")]]) +
-        '<p class="wf-sys__l">Open a finding for its source, the rule checks, each option with its probability, and the job or issue it led to.</p>', id_="p-wwl-findings")
-    board = wcard("Its board", f"""{say("A job proposed 2 blocks: a line of 5xx by route, and a note. Only an operator adopts them.")}
-  <div class="tk__acts">{btn("Preview adoption", "primary")}{btn("Freeze the board", "")}</div>
-  <p class="wf-sys__l">The board stores data, never a query. Adopting runs nothing.</p>""", id_="p-wwl-board")
-    learn = wcard("infra-dispatch, learning", f"""{stats([("Events read", "1,240", "24 hours"), ("Would have started", "3", "in shadow"), ("Proposals", "2", "as pi suggests, below")])}
-  <h4 class="wf-h4">What it may do</h4>
-  {nexts([("eye", "Read", "reviewed inputs and default-branch changes"), ("bolt", "Start", "only triage-incident and db-health, read-only, under its own day cap"), ("flag", "Propose", "a new or tuned watch, for a person to apply, once OQ-057 is decided")])}
-  <h4 class="wf-h4">{pi_avatar("sm")}pi suggests, once OQ-057 is decided</h4>
-  <ul class="sgs">{suggestion_items([("clock", "Watch db-health every 10m, not hourly", "It would have caught 2 slow-query incidents earlier.", "infra-dispatch, in shadow", "Preview"),
-                                    ("attention", "Raise shop-5xx&#39;s threshold to 2%", "4 findings were ignored this week below it.", "infra-dispatch, in shadow", "Preview")])}</ul>
-  <p class="wf-sys__l">The part Home draws as pi suggests. Each opens a preview; nothing changes until a person confirms it. Once OQ-057 lets them exist, they show on Home too.</p>""", id_="p-wwl-learn")
-    inner = (head("Automations", "A watch, and an automation that learns in shadow.") +
-             f'<div class="wf-cols"><div class="wf-stack">{find}{board}</div><div class="wf-stack">{learn}</div></div>')
-    return wshell("Automations", ["Automations", "Watch and learning"], inner)
-
-
 # ---------------------------------------------------------------- WorkSpendViews
 def spendviews_page():
-    split = wcard("Budget split", f"""{stats([("Envelope", "$120.00", "paid a week, delegation on"), ("Allocated", "$110.00", "$10.00 left"), ("Paid", "$66.64", "this week"), ("Plan", "3 days", "left in force")])}
+    split = wcard("Budget split", f"""{stats([("Envelope", "$120.00", "paid a week, delegation on"), ("Allocated", "$110.00", "$10.00 left"), ("Paid", "$66.64", "last 7 days"), ("Plan", "4 days", "left in force")])}
   {wt([("Project", False), ("Allocated", True), ("Paid", True), ("Floor", True), ("", False)], [
         [ptag("api"), "$40.00", "$18.20", "$10.00", ""], [ptag("web"), "$35.00", "$24.10", "$10.00", ""], [ptag("billing"), "$25.00", "$21.40", "$8.00", ""],
         [ptag("docs"), "$5.00", "$2.19", "$1.00", ""], [ptag("ops"), "$5.00", "$0.75", "", ""]])}
@@ -131,28 +107,6 @@ def spendviews_page():
     inner = (head("Spend", "How the week&#39;s money is split, how busy the machines are, and where it went.") + subtabs(SYSTEM_TABS["Spend"], "Budget split", "Spend views") +
              f'<div class="wf-cols"><div class="wf-stack">{split}</div><div class="wf-stack">{caps}{brk}</div></div>')
     return wshell("Spend", ["System", "Spend", "Budget split"], inner)
-
-
-# ---------------------------------------------------------------- WorkFlowsMap
-def flowsmap_page():
-    def col(title, items):
-        return f'<div class="fm__c"><h3 class="wf-h3">{title}</h3>' + "".join(items) + "</div>"
-    trig = [f'<span class="fm__t">{sm(g)}{n}<small>{x}</small></span>' for g, n, x in
-            [("tag", "label pi:frontend", "41 runs"), ("tag", "label pi:fix", "9 runs"), ("clock", "every night 03:00", "7 runs"), ("comment", "@pi in a comment", "4 runs"), ("tag", "label pi:docs", "0 runs")]]
-    flows = [f'<span class="fm__f{(" fm__f--" + k) if k else ""}">{n}<small>{x}</small></span>' for n, x, k in
-             [("frontend-fix", "5 steps declared, at main", ""), ("fix", "3 steps declared, at main", ""), ("tidy", "at HEAD in the site folder", ""), ("answer", "no steps declared", ""), ("docs-fix", "missing on main", "bad")]]
-    calls = [f'<span class="fm__f{(" fm__f--" + k) if k else ""}">{n}<small>{x}</small></span>' for n, x, k in
-             [("playwright-check", "uses, step 4", ""), ("screenshot-diff", "uses, step 5", ""), ("pr-note", "possible: answer&#39;s text names it", "maybe")]]
-    key = (f'<div class="fm__key" aria-label="What the lines mean"><span class="fm__f">declared<small>a step&#39;s uses</small></span><span class="fm__f fm__f--maybe">possible<small>read from the text</small></span>'
-           f'<span class="fm__f fm__f--bad">missing<small>on the default branch</small></span></div>')
-    mp = f'<div class="fm">{col("Automations", trig)}<span class="fm__arrow">{sm("chev-r")}</span>{col("Skills", flows)}<span class="fm__arrow">{sm("chev-r")}</span>{col("What they call", calls)}</div>'
-    card = wcard("acme/web, acme/api and the site folder", mp + key + '<p class="wf-sys__l">A call is a step&#39;s declared <code class="wf-mono">uses</code> (#1355). A skill that declares no steps keeps the calls guessed from its text, dashed and marked possible. Select a skill to light its automations and calls.</p>', id_="p-wfm-map")
-    find = wcard("What the map finds", nexts([("attention", "label pi:docs starts docs-fix, which is missing on main", "nothing it starts can run; add the skill or remove the label"),
-                                               ("info", "lint-fix is reached by nothing", "a skill no automation starts and no step calls"),
-                                               ("info", "answer declares no steps", "its runs show the phases pi names, and pr-note is only a possible call: its text names it")]), id_="p-wfm-find")
-    inner = (head("Automations", "Which automation starts which skill, what each calls, and what nothing reaches.") + views(["All", "Map", "Check an event"], "Map", "Automation views") +
-             f'<div class="wf-cols wf-cols--task"><div class="wf-stack">{card}</div><div class="wf-stack">{find}</div></div>')
-    return wshell("Automations", ["Automations", "Map"], inner)
 
 
 # ---------------------------------------------------------------- WorkSandboxes
@@ -332,18 +286,7 @@ CSS4 = """
 .rms--4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .rm li .wl-move { margin-left: auto; width: 26px; height: 26px; }
 .rms--4 .rm li { display: flex; gap: 6px; align-items: center; justify-items: initial; }
-.fm { display: grid; grid-template-columns: minmax(0, 1fr) 20px minmax(0, 1fr) 20px minmax(0, 1fr); gap: 8px; align-items: start; }
-.fm__c { display: grid; gap: 8px; }
-.fm__arrow { align-self: center; color: var(--ink-faint); }
-.fm__t, .fm__f { display: grid; gap: 2px; padding: 8px 10px; font-size: 13px; font-weight: 650; }
-.fm__t { grid-template-columns: auto minmax(0, 1fr); column-gap: 6px; border-radius: 999px; background: var(--surface-2); }
-.fm__t small { grid-column: 2; }
-.fm__f { border-radius: 12px; box-shadow: inset 0 0 0 1.5px var(--line-strong); }
-.fm__f--bad { box-shadow: inset 0 0 0 1.5px var(--failed); color: var(--failed-ink); }
-.fm__f--maybe { box-shadow: none; border: 1.5px dashed var(--line-strong); padding: 6.5px 8.5px; }
-.fm__key { display: flex; gap: 8px; flex-wrap: wrap; padding-top: 12px; border-top: 1px solid var(--line); }
-.fm__t small, .fm__f small { color: var(--ink-muted); font-size: 11.5px; font-weight: 500; }
-@media (max-width: 1180px) { .rms--4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } .fm { grid-template-columns: minmax(0, 1fr); } .fm__arrow { display: none; } }
+@media (max-width: 1180px) { .rms--4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 760px) { .rms--4 { grid-template-columns: minmax(0, 1fr); } }
 """
 
@@ -359,21 +302,11 @@ README4 = {
                        ["p-wrs2-you", "p-wrs2-page", "p-wrs2-messages", "p-wrs2-feed", "p-wrs2-pages", "p-wrs2-gets", "p-wrs2-spend"],
                        "The resident's state and beat, its page.json and pages (#1162, #1164), its questions and inbox (#1166), its messages and their thread (#1266), items its worker read for it (#1263), segments and spend, its entry.",
                        "It keeps ResidentPage and ResidentDetail whole, as an automation of the kind Always on.\n\n**Added for #1462.** Its question drawn by the Needs you item, in full, in place of rows of its own, as the owner asked on 14 Dec.", P4),
-    "WorkWatchLearn": rd("A watch's findings and its board, and a learning automation in shadow with what it may do and its proposals.",
-                         "- **Findings**: each with its decision, probability and result; open one for its source and checks.\n- **Its board**: blocks a job proposed; only an operator adopts, freezes or restores, after a preview. Adopting runs nothing.\n- **A learning automation**: what it read, what it would have started, what it may read, start and propose; its proposals as pi suggests, the part Home draws (#1462), each previewed before it applies.",
-                         ["p-wwl-findings", "p-wwl-board", "p-wwl-learn"],
-                         "Watch findings and the board's versions (#735, #743), the dispatcher's record, boundary and proposals (#776).",
-                         "It keeps WatchBoard and the Dispatcher cards whole, as automations of the kinds Watch and Learning.\n\n**Added for #1462.** Its proposals drawn as pi suggests, in place of a list of their own, as the owner asked on 14 Dec.", P4),
     "WorkSpendViews": rd("Spend's Budget split, Capacity and Breakdown views.",
                          "- **Budget split**: the envelope, what is allocated and spent, the plan in force; per project its allocation, spend and floor; Set priorities and History.\n- **Capacity**: busy, peak, wait for a slot, memory promised, per machine, by window; memory always-on automations reserve.\n- **Breakdown**: by automation, repository, model and skill, with metered, estimated and floor marks.",
                          ["p-wsv-split", "p-wsv-capacity", "p-wsv-breakdown"],
                          "The allocation envelope and plans, capacity per host, the spend ledger by flow, trigger, repository and model.",
                          "It keeps SpendBudgetSplit, SpendCapacity and SpendBreakdown whole as Spend's views.", P4),
-    "WorkFlowsMap": rd("Automations > Map: which automation starts which skill, what each skill calls, and what nothing reaches.",
-                       "- **The map**: automations, then skills (declared steps, or missing, unverified, not at HEAD), then what they call. A call is a step's declared `uses`, solid. A skill that declares no steps keeps the calls guessed from its text, dashed and marked possible; nothing counts or decides on them. The key names the three kinds. Select one to light its wires.\n- **What the map finds**: an automation that starts a missing skill, a skill nothing reaches, a skill with no steps.",
-                       ["p-wfm-map", "p-wfm-find"],
-                       "Triggers and their runs and spend, the skills at each repository's default branch or a folder's HEAD, declared uses (#1355).",
-                       "It keeps TopologyScreen (the Flows map) whole, with declared calls first and the old guesses kept, marked as such.\n\n**Added for #1355.** Possible calls, from the carry-over list: the dashed call, the key, and what the map says of a skill with no steps.", P4),
     "WorkSandboxes": rd("System > Runs > Sandboxes: kept workspaces, a fresh one, shells open now and how one opens.",
                         "- **Kept workspaces**: attempt, task, machine, until when; Open in Terminal, Pin, End, each after a preview.\n- **A fresh one** without an attempt.\n- **Open now**: who drives, who watches.\n- **How it opens**: the opener in your own terminal, or the gateway in the browser after a fresh sign-in (#754).",
                         ["p-wsb-kept", "p-wsb-fresh", "p-wsb-open", "p-wsb-how"],
@@ -404,9 +337,7 @@ README4 = {
 CARDS4 = [
     ("WorkKeptPage", 1500, 1440, "A kept page open: its sealed frame, a button's ask, pinning, kept files", "decisions.html", keptpage_page),
     ("WorkResident", 1100, 1440, "An always-on automation's own page", "triage", resident_page),
-    ("WorkWatchLearn", 1000, 1440, "A watch's findings and board, and a learning automation", "Watch and learning", watchlearn_page),
     ("WorkSpendViews", 1100, 1440, "Spend: Budget split, Capacity, Breakdown", "Budget split", spendviews_page),
-    ("WorkFlowsMap", 900, 1440, "Which automation starts which skill, and what nothing reaches", "Map", flowsmap_page),
     ("WorkSandboxes", 1000, 1440, "Sandboxes: kept workspaces, a fresh one, how it opens", "Sandboxes", sandboxes_page),
     ("WorkLists", 1000, 1440, "Lists that span projects", "Lists", lists_page),
     ("WorkRoadmapRun", 1100, 1440, "An update of a roadmap: what it read, each change, the checks, its states", "An update of api's roadmap", roadmaprun_page),

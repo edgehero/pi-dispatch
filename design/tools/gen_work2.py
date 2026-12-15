@@ -37,13 +37,13 @@ def subtabs(names, cur, label):
 # ---------------------------------------------------------------- WorkProjects
 PROJS = [
     dict(p="api", repos="acme/api, acme/api-docs", goal=("flag", "Billing launch, 15 Jan", "7 days of slack"), lanes=[1, 1, 1, 2, 0],
-         merged="23", cpm="$1.40", spend=("$18.20", "$40.00", .46), health=("attention", "CI red 6h, its target is 4h"), council="council in shadow, 9 of 10"),
+         merged="23", cpm="$1.40", spend=paid_week("api", 40), health=("attention", "CI red 6h, its target is 4h"), council="council in shadow, 9 of 10"),
     dict(p="web", repos="acme/web", goal=("flag", "Billing launch, 15 Jan", "on its path: Date format for exports"), lanes=[1, 1, 1, 1, 1],
-         merged="31", cpm="$1.12", spend=("$24.10", "$35.00", .69), health=("ok", "3 health targets met"), council=""),
+         merged="31", cpm="$1.12", spend=paid_week("web", 35), health=("ok", "3 health targets met"), council=""),
     dict(p="billing", repos="acme/billing, acme/billing-ui, a folder", goal=("flag", "Billing launch, 15 Jan", "7 days of slack"), lanes=[0, 1, 1, 0, 0],
-         merged="9", cpm="$2.05", spend=("$21.40", "$25.00", .86), health=("ok", "2 health targets met"), council=""),
-    dict(p="docs", repos="acme/docs", goal=None, lanes=[0, 0, 2, 0, 0], merged="6", cpm="$0.48", spend=("$2.19", "$5.00", .44), health=None, council=""),
-    dict(p="ops", repos="2 folders on mini1, no pull requests", goal=None, lanes=[1, 0, 0, 0, 0], merged="none", cpm="none", spend=("$0.75", "$5.00", .15), health=None, council=""),
+         merged="9", cpm="$2.05", spend=paid_week("billing", 25), health=("ok", "2 health targets met"), council=""),
+    dict(p="docs", repos="acme/docs", goal=None, lanes=[0, 0, 2, 0, 0], merged="6", cpm="$0.48", spend=paid_week("docs", 5), health=None, council=""),
+    dict(p="ops", repos="2 folders on mini1, no pull requests", goal=None, lanes=[1, 0, 0, 0, 0], merged="none", cpm="none", spend=paid_week("ops", 5), health=None, council=""),
 ]
 LANE_TONES = ["idle", "running", "parked", "attention", "ok"]
 
@@ -120,7 +120,7 @@ def project_page():
   <li>{sm("eye")}<span><b>Retry storm map</b><small>drawn by pi in a sealed frame, from api&#39;s numbers; it cannot fetch or act</small></span></li>
 </ul><div class="tk__acts">{btn("New view", "", "plus")}<span class="tk__note">or ask pi to propose one</span></div>""", id_="p-wp-views")
     tabs = views(["Overview", "Board", "Roadmap", "Timeline", "Exports migration", "Knowledge", "Skills", "Settings"], "Overview", "Project views")
-    inner = (head("api", f'{ptag("api")} acme/api and acme/api-docs · 5 tasks · $18.20 of $40.00 this week', end=btn("New task", "primary", "plus", sm=False)) + tabs +
+    inner = (head("api", f'{ptag("api")} acme/api and acme/api-docs · 5 tasks · {paid_week("api", 40)[0]} of $40.00 this week', end=btn("New task", "primary", "plus", sm=False)) + tabs +
              f'<div class="wf-cols wf-cols--even"><div class="wf-stack">{goal}{board_}{chains_card}{delivered}{views_}</div><div class="wf-stack">{health}{knowledge}{council}</div></div>')
     return wshell("Projects", ["Projects", "api"], inner)
 
@@ -393,7 +393,7 @@ def spend_page():
     bars = "".join(f'<li><span class="sb__v">${v:.2f}</span><span class="sb__b sb__b--{i}"></span><small>{d}</small><span class="sb__m">{m} merged</span></li>'
                    for i, (d, v, m) in enumerate(DAYS))
     heights = "".join(f'.sb__b--{i}{{height:{max(4, round(v / mx * 120))}px}}' for i, (_, v, _) in enumerate(DAYS))
-    chart = wcard("Paid this week, by day", f'<ol class="sb" aria-label="Paid and merged changes by day">{bars}</ol>' +
+    chart = wcard("Paid in the last 7 days, by day", f'<ol class="sb" aria-label="Paid and merged changes by day">{bars}</ol>' +
                   note("Dollars billed: OpenRouter, and the small jobs that run on it. A run on a plan bills nothing and is not in a bar."), id_="p-wsp-days")
     plans = wcard("Plans", f"""{meterrow("Claude Max, 5 hours", "last read 15:20; needs signing in again", 0.38, "38%", "100%")}
   {meterrow("Claude Max, week", "resets Mon 00:00", 0.61, "61%", "100%")}
@@ -403,7 +403,7 @@ def spend_page():
     rows = [[ptag("api"), "$18.20", "$40.00", "23", "$1.40", "5 now, 6 next", "$0.61 median, $1.40 p80"], [ptag("web"), "$24.10", "$35.00", "31", "$1.12", "2 now, 4 next", "$0.52 median, $0.98 p80"],
             [ptag("billing"), "$21.40", "$25.00", "9", "$2.05", "2 now, 2 next", "$1.90 median, $3.10 p80, partial"], [ptag("docs"), "$2.19", "$5.00", "6", "$0.48", "1 now, 1 next", "not known: 3 items"],
             [ptag("ops"), "$0.75", "$5.00", "not known", "not known", "no roadmap", "not known"]]
-    proj = wcard("By project", wt([("Project", 0), ("Paid this week", 1), ("Allocation", 1), ("Merged, 30 days", 1), ("Paid per merged change", 1), ("On the roadmap", 0), ("Its cost, measured", 0)], rows),
+    proj = wcard("By project", wt([("Project", 0), ("Paid, 7 days", 1), ("Allocated a week", 1), ("Merged, 30 days", 1), ("Paid per merged change", 1), ("On the roadmap", 0), ("Its cost, measured", 0)], rows),
                  sub="what the budget split saw", id_="p-wsp-projects", end='<a class="link" href="#">Budget split</a>')
     dash = wcard("For your dashboards", f'<p class="wf-say">Spend and Zero touch as JSON, read with a signed-in session; no route takes a bearer token. The metrics file for Prometheus is written on mini1 every minute while this is on (#1312).</p><div class="tk__acts"><span class="wf-sw wf-sw--on" role="switch" aria-checked="true" aria-label="Write the metrics file"></span>{btn("Copy the address", "", "plug")}<a class="link" href="#">What it holds</a></div>',
                  id_="p-wsp-export")
@@ -505,7 +505,7 @@ ISSUES = [
     (1265, "Create the GitHub App from the browser", "WorkFirstRun, WorkSettings (Connections)"),
     (1266, "Talk to a resident from the console", "WorkResident (Messages), WorkAutomations (Message it)"),
     (1267, "The four setup cards' own pages", "WorkFirstRun: setup becomes three steps on Home"),
-    (1268, "Workflow dispatchers' child jobs and proposals", "WorkAutomations (Learning); child jobs show as tasks"),
+    (1268, "Workflow dispatchers' child jobs and proposals", "WorkWatchLearn (What it would change, and Wake only its own workflow: tiles until then; How it runs, whose steps start no job yet), WorkAutomations (release-watch, opened)"),
     (1271, "Runs: a Kept pages tab", "WorkRuns (its tab)"),
     (1274, "Roadmap item reads: measure each forge", "WorkRoadmapItem (Its parent and parts: what each forge gives)"),
     (1293, "Manage everything in the browser", "WorkSettings, WorkSecurity (switches, not variables), WorkFleet (Upgrade)"),
@@ -526,8 +526,8 @@ ISSUES = [
     (1321, "Fleet: route by venue and host labels", "WorkFleet (labels), WorkAutomation (Where)"),
     (1322, "Backup and restore as checked commands", "WorkSettings (Backup now and Restore, the command folded)"),
     (1323, "Integrations in one Confirm", "WorkIntegrations, WorkSettings (Integrations)"),
-    (1324, "Starters: upgrade and roll back", "WorkAutomations (Upgrade)"),
-    (1325, "Show less until it is needed", "WorkShell (marks, help, rules) and every card; one layout, so no Simple or Full"),
+    (1324, "Starters: upgrade and roll back", "WorkAutomations (Applied here, the upgrade&#39;s preview, Roll back, From a folder or GitHub)"),
+    (1325, "Show less until it is needed", "WorkShell (marks, help, rules) and every card; WorkEventCheck (What it would meet now), WorkAutomations (Never takes effect); one layout, so no Simple or Full"),
     (1326, "Notifications to a phone", "WorkSettings (Notifications)"),
     (1327, "Delivered work, the loop", "WorkOutcomes (What it learned), WorkSpend, WorkProject"),
     (1328, "Project views: board, table, timeline, matrix", "WorkViews, WorkProject (Views, its tabs)"),
@@ -793,8 +793,8 @@ README2 = {
 {P2}
 
 **How a person uses it.**
-- **Four numbers**: today, this week, merged this week, and cost per merged change (#1308).
-- **This week, by day**: spend as bars, with the merged count under each day.
+- **Four numbers**: today, the last 7 days, merged in them, and cost per merged change (#1308).
+- **The last 7 days, by day**: spend as bars, with the merged count under each day.
 - **By project** (#1318): spend against allocation, merged, cost per merged change, Now and Next on the roadmap, and item cost as median and p80, or not known.
 - **For your dashboards** (#1312): the JSON reads and the metrics file.
 

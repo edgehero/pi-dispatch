@@ -88,7 +88,7 @@ def hostretire_page():
         ["Recoveries that need its checkpoints", "1", "wait for mini2, or cancel"],
         ["Always-on: labeler", "1", '<div class="seg" role="group" aria-label="labeler"><button aria-pressed="true">Move to mini1</button><button aria-pressed="false">Stop</button></div>'],
         ["Kept workspaces", "3", "end them; their files stay on mini2"],
-        ["Automations that name mini2", "1", "Tidy the site folder: its folder is only on mini2"],
+        ["Automations that name mini2", "1", "shop-5xx: its folder, shop, is only on mini2"],
         ["Subscriptions it owns", "0", ""]]), id_="p-whr-bound", sub="each with a preview")
     steps_ = wcard("Retire mini2", nexts([("pause", "Pause its own queue", "nothing new is queued for it"), ("clock", "Wait for its running job", "gh-77c1, about 6m"),
                                          ("cancel", "Stop and uninstall its services", "worker and network proxy"), ("failed", "Remove its queue and paused flag", "left behind otherwise, forever")]) +

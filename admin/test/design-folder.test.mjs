@@ -22,7 +22,7 @@ import { PULSE_TOKENS_SHA256, tokenCss } from "../src/console/pulse-tokens.mjs";
  * goal's tasks and of a review's findings (#1310), and of the Automations pages (#1359), moved from the Work cards' page style or
  * drawn there first. The console pastes it with the first page that draws one of them.
  */
-const DESIGN_CSS_WAITING_SHA256 = "a7a17bf75fbc5d4cb39aca69ec4c12e9601821a0479797a8d25bf83a6a167d31";
+const DESIGN_CSS_WAITING_SHA256 = "b501b73341a745d8f85d6dde88234fd24581a2c8ff14e4818e81f579ccfc72e5";
 
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const designFile = (path) => readFileSync(new URL(`../../design/system/${path}`, import.meta.url));
