@@ -325,7 +325,9 @@ function leadHtml(item) {
     return html`<p class="ny__s">${item.by ?? null}${item.by && item.unread ? ". " : null}${item.unread ?? null}</p>`;
   }
   if (item.quote) return html`<blockquote class="ny__q"><p>“${item.lead}”</p>${by ? html`<footer>${by}</footer>` : null}</blockquote>`;
-  return html`<p class="ny__lead">${item.lead}</p>`;
+  // Issue #1462: an always-on automation's question whose words could not be read says its cue, pi-dispatch's own words, and
+  // that, as Needs you's row does: the cue alone would read as all it asked. No other item has an unread line beside a lead.
+  return html`<p class="ny__lead">${item.lead}</p>${item.unread ? html`<p class="ny__s">${item.unread}</p>` : null}`;
 }
 
 /** A part of a request the agent wrote, in full (#1239: every part says who wrote it): its words, and the mark its folds have. */

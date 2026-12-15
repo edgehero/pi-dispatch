@@ -21,7 +21,7 @@ The Needs you item: one request as Home, the board and its task draw it, in thre
 
 **Why it works this way.** A person decides fastest with the question, why it is theirs, pi's view and the cost in one place. One part, `need()`, draws it on every page, so Home, the board and the shell cannot drift apart.
 
-**Added for #1462.** Where it shows, with the automation pages, as the owner asked on 14 Dec. Those rows wait for #1462 and the Automations pages (#1359).
+**Added for #1462.** Where it shows, with the automation pages, as the owner asked on 14 Dec. Those rows wait for #1462 and the Automations pages (#1359). Home's row of an always-on automation's question quotes its words, as the board and Tasks > Needs you do, as the owner decided on 15 Dec: with its cue alone, five questions of one automation were five rows alike.
 
 **Added for #1470.** To do, as the owner asked on 15 Dec: a request for what only a person can do outside pi-dispatch. ops-16 is the sample, so 10 things need you. It waits for #1470: today a request can only be a question or an approval.
 

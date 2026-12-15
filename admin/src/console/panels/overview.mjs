@@ -814,7 +814,8 @@ export function needsItemsOf(need, view, projects) {
       if (resident && answerHref !== null) after = "Answer opens it on its page. Its answer starts no run and spends nothing.";
     }
     // An always-on automation's question in its own words (issue #1166), an operator's, on a read-only console too (the ask
-    // stays, its choices do not), where this page's load read them: the board's does (#1357), Home's reads its cue alone.
+    // stays, its choices do not), where this page's load read them: the board's (#1357), Needs you's for its rows, and since
+    // #1462 Home's for the rows it draws (`homeResidentIds`), so five questions from one automation no longer read alike.
     const spoken = resident && operator ? own(view.data?.questionChoices?.words, p.question?.id) : null;
     const words = typeof spoken?.text === "string" && spoken.text !== "" ? residentWordsOf(spoken.text).text : null;
     // Issue #1240: what the project's council made of it, in the request's own labels where this page may show them.

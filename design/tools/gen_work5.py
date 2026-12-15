@@ -297,7 +297,7 @@ def requests_page():
     # Every item Home counts, in the same order (Blocking, then High, then the oldest), as rows: Home shows the first 5 of these.
     says = {"api#131": "Export limit: per API key or per account?", "web#415": "Raise the limit from $5.00 to $8.00", "docs#88": "Which site hosts the changelog?",
             "billing#260": "Refused: build3&#39;s network proxy is down", "ops-16": "Buy and swap the UPS battery, needed by Mon 12 Oct", "gh-7c21": "Failed: it stopped on its second attempt", "ops-desk": "In a crash loop: stopped after 5 failures in 10 minutes",
-            "claude-team": "Needs signing in again", "api&#39;s roadmap": "Move api#170 into Now: it is on the launch path", "triage": "&#8220;New issues about the export page: should I label them for api, or for web?&#8221;"}
+            "claude-team": "Needs signing in again", "api&#39;s roadmap": "Move api#170 into Now: it is on the launch path", "triage": f"&#8220;{TRIAGE_ASKS}&#8221;"}
     items = sorted(T["you"] + HOME_MORE, key=lambda x: ({"blocking": 0, "high": 1}.get(x.get("prio"), 2), -minutes(x["since"])))
 
     def row(n, x):
