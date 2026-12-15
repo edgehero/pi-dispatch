@@ -1,10 +1,11 @@
 {
   "card": "WorkBoard",
   "pr": 1357,
-  "words": "3aebabc611299902729b96057a51480907ffc3b4be2c786c531718540815383d",
+  "words": "feb44a096903518820dcbb681339977419b80b73930a6b3520dd55ef707225d7",
   "elements": [
     {"el":"p-wb-board","kind":"panel","status":"new","source":"admin/src/console/panels/tasks.mjs#tasksBoard","golden":["tasks.operator","tasks.viewer","panels/tasks-open.operator"],"shows":["Ready to merge","class=\"lanes\""],"reason":"a card carries no launch mark (#1310's goals), no avatar of who opened or reviews a pull request (the lane facts name none), and no parts of a change in two repositories (#1319); a lane is ten cards with Show all, forty at most, where the card draws five. Its words for one wait are the board's own: Waits for a free machine, where Home says waiting for a free slot"},
     {"el":"p-wb-panel","kind":"panel","status":"new","source":"admin/src/console/panels/tasks.mjs#taskPanel","golden":["tasks-open.operator","panels/tasks-open.operator","panels/tasks-open.viewer"],"shows":["Story","Under the hood"],"reason":"Open page leads to the task's own page; a person's message goes to the run's chat, as everywhere; what a task spent so far is its record's, its running limit the hold the run reserved; the panel's Model line (the model drawn, its plan, its pool) and its Limit line per kind are #1457's"},
+    {"el":"p-wb-review","kind":"panel","status":"illustrative","reason":"#1310: what a second agent found, on a task's card in each state, six cards drawn alone; today no review runs without a merge grant, and a grant's keeps its word alone"},
     {"el":"p-wb-viewer","kind":"panel","as":"p-wb-board","status":"new","source":"admin/src/console/panels/tasks.mjs#tasksBoard","golden":["tasks.viewer","panels/tasks-open.viewer"],"shows":"Ready to merge","reason":"the card's table of a viewer's board is the board itself, drawn for a viewer: no panel of its own"},
     {"el":"Views: Board, List and Timeline, which opens Projects > Timeline at its own address","kind":"readme","status":"new","source":"admin/src/console/panels/tasks.mjs#tasksTools","golden":["tasks.operator","tasks-open.operator"],"shows":["<nav class=\"wf-views\" aria-label=\"Views\">","href=\"/projects/timeline\""]},
     {"el":"Filters: project, and who works on it (pi or people)","kind":"readme","status":"new","source":"admin/src/console/panels/tasks.mjs#tasksTools","golden":["tasks.operator","tasks.viewer"],"shows":["aria-label=\"Who works on it\"",">People<"],"reason":"links, so they work without the script; the head's own Filter button is left out, since the filters it would open are drawn on every width"},
@@ -35,8 +36,10 @@
     {"el":"The titles, which operators alone read","kind":"provides","status":"new","source":"worker/src/work-record.mjs#workTitleKey","reason":"the worker's, cut at 200 characters, scrubbed and kept 35 days; the load reads them for an operator's page and for nobody else"},
     {"el":"The latest run's progress, and the item's story from its runs","kind":"provides","status":"new","source":"admin/src/console/task-board.mjs#cardsToRead","reason":"each read for the cards drawn and the task open, and no more"},
     {"el":"An always-on automation's questions, from the question records","kind":"provides","status":"real","source":"admin/src/console/panels/overview.mjs#needsItemsOf"},
+    {"el":"What a second agent found (#1310): its review is next once the checks passed, rejected and back to pi with what it fixes, the same findings twice in Needs you, approved with findings, an older job image's word alone, and a viewer's word and count","kind":"readme","status":"illustrative","reason":"#1310"},
+    {"el":"The reviewer's verdict and findings on the work record","kind":"provides","status":"illustrative","reason":"#1310"},
     {"el":"The December story: titles, steps, times and amounts","kind":"sample","status":"illustrative","reason":"sample data; the goldens draw the console's own fixture deployment"},
     {"el":"Done and Ready to merge cards say the plan a run used (on Claude Max) or what it paid on OpenRouter, never one sum","kind":"readme","status":"illustrative","reason":"#1457"},
-    {"el":"A To do in Needs you: its parcel mark, its steps done, the day it is needed by and its cost outside, Done… and Remind me; once ordered, it waits in In line with its day","kind":"readme","status":"illustrative","reason":"#1470"}
+    {"el":"A To do in Needs you (docs#93): its parcel mark, its steps done, the day it is needed by and its cost outside, each only where pi wrote it, Done… and Remind me; once ordered, it waits in In line with its day, its follow-ups with it, and is back on that day as Did they come?","kind":"readme","status":"illustrative","reason":"#1470"}
   ]
 }

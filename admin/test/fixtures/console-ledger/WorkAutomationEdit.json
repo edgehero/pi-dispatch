@@ -1,7 +1,7 @@
 {
   "card": "WorkAutomationEdit",
   "pr": 1309,
-  "words": "7aeb8978387259158ee52783a0260e5da3b969c4cc660ca3982de17153ba3eca",
+  "words": "41e991d507569b8550dea014c84c30c2e73f80cc4b10604accaf09d48fac9199",
   "elements": [
     {"el":"p-wae-follow","kind":"panel","status":"new","as":"p-trigger-follow-edit","source":"admin/src/console/panels/trigger-follow.mjs#triggerFollowUpEdit","golden":["panels/trigger-follow-up.operator","panels/trigger-follow-up-shadow.operator"],"shows":"Change follow-ups","reason":"a form of its own with its own preview, since today's trigger page saves part by part; its heading leaves the issue number out"},
     {"el":"Change follow-ups (#1309): on, in shadow or off; for failed checks, merge conflicts or both; tries a pull request, what each may cost, what one task may cost in all, amounts with their sign","kind":"readme","status":"new","panel":"p-trigger-follow-edit","source":"admin/src/console/panels/trigger-follow.mjs#triggerFollowUpEdit","golden":["panels/trigger-follow-up-shadow.operator"],"shows":["Shadow</label>","Failed checks","Merge conflicts","name=\"maxTries\"","name=\"maxCostUsd\"","name=\"maxItemUsd\"","kept, which follow-ups need"],"reason":"the card's note says a follow-up keeps the model its task drew and what each may hold per kind, and its button is Turn follow-ups on, which is #1457's"},

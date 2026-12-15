@@ -1,7 +1,7 @@
 {
   "card": "WorkProjectSettings",
   "pr": 1309,
-  "words": "e1cf1bcc7cef8f9f979bd34cfe8378e8898e9ae674f4db8257d5a7e639c4f35e",
+  "words": "8882fbd5e77a81c1c85f3d92c292ec3b21665889e090b1bf679accf5dc4d6539",
   "elements": [
     {"el":"p-wps-defaults","kind":"panel","status":"new","as":"p-proj-defaults","source":"admin/src/console/panels/project.mjs#projectDefaults","golden":["project.operator","project.viewer","panels/project-opted-out.operator"],"shows":"Defaults this project opts out of","reason":"built on today's project settings, in that page's card"},
     {"el":"Defaults this project opts out of: the relay, follow-ups, Draft a fix, the custom view snapshot, an agent switching merging back to shadow; on unless the project turns one off","kind":"readme","status":"new","panel":"p-proj-defaults","source":"admin/src/console/panels/project.mjs#PROJECT_DEFAULTS_WORDS","holds":"up to 3 tries","golden":["panels/project-opted-out.operator"],"shows":["Follow-ups","pi fixes its own failed checks and conflicts, up to 3 tries","aria-checked=\"false\""],"reason":"follow-ups alone: the relay (#1311), Draft a fix (#1314), the snapshot (#1329) and merging back to shadow (#1315) are no setting yet, and each adds its row when it is built"},

@@ -33,18 +33,19 @@ AUTO_TABS = ["Overview", "Tasks", "Edit", "Merging", "History"]
 # ---------------------------------------------------------------- WorkJobs
 def jobs_page():
     queues = wcard("Queues", wt([("Queue", False), ("State", False), ("Waiting", True), ("Running", True), ("Delayed", True), ("Held", True), ("Failed", True), ("", False)], [
-        [code("pi-jobs") + " <small class='muted'>shared by 3 hosts</small>", badge("ok", "Running"), "0", "0", "3", "1", "1", btn("Pause", "", "pause")],
-        [code("pi-jobs@build3"), badge("ok", "Running"), "1", "2", "0", "0", "0", btn("Pause", "", "pause")],
-        [code("pi-jobs@mini1"), badge("ok", "Running"), "0", "2", "0", "0", "0", btn("Pause", "", "pause")],
+        [code("pi-jobs") + " <small class='muted'>shared by 3 hosts</small>", badge("ok", "Running"), "0", "0", "3", "2", "1", btn("Pause", "", "pause")],
+        [code("pi-jobs@build3"), badge("ok", "Running"), "1", "1", "0", "0", "0", btn("Pause", "", "pause")],
+        [code("pi-jobs@mini1"), badge("ok", "Running"), "0", "2", "0", "0", "1", btn("Pause", "", "pause")],
         [code("pi-jobs@mini2"), badge("held", "Paused"), "1", "1", "0", "0", "0", btn("Resume", "", "play")]]) +
         note("Pause stops new starts on one queue; running jobs finish. Valkey redis://127.0.0.1:6399/0, the same the hosts use."),
         id_="p-wj-queues", sub="1 of 4 paused")
     active = wcard("Running", wt([("Job", False), ("Task", False), ("Machine", False), ("For", True), ("Progress", False), ("", False)], [
-        [code("gh-8d14"), '<a class="link" href="#">web#520</a> Date format for exports', "mini1", "22m", "step 3 of 5, tests running", btn("Cancel", "ghost", "cancel")],
-        [code("gh-91c3"), '<a class="link" href="#">api#147</a> Cursor pagination', "build3", "22m", "turn 12 of 30", btn("Cancel", "ghost", "cancel")],
-        [code("gh-3c90"), '<a class="link" href="#">billing#261</a> Usage metering', "build3", "1h 4m", "this worker reports no progress", btn("Cancel", "ghost", "cancel")],
+        [code("gh-8d14"), '<a class="link" href="#">web#520</a> Date format for exports', "mini1", "14m", "step 3 of 5, changing the code", btn("Cancel", "ghost", "cancel")],
+        [code("gh-5e7a"), '<a class="link" href="#">api#165</a> Clear error for expired keys', "mini2", "3m", "follow-up 1 of 3, turn 4 of 30", btn("Cancel", "ghost", "cancel")],
+        [code("gh-c61d"), '<a class="link" href="#">api#140</a> Rate limit docs page: api&#39;s council votes', "mini1", "40s", "1 of 3 voted", btn("Cancel", "ghost", "cancel")],
+        [code("gh-3c90"), '<a class="link" href="#">billing#261</a> Usage metering', "build3", "41m", "this worker reports no progress", btn("Cancel", "ghost", "cancel")],
         [code("gh-4a7e"), '<a class="link" href="#">billing#259</a> Refund export', "build3", "5h", "cancelled 10:59, still holds a slot", btn("Free the slot", "", "rerun")]]) +
-        note("A cancelled job that still holds a slot: build3 runs 2 jobs where it could run 3 until the slot is freed."),
+        note("A cancelled job that still holds a slot: build3 has one slot fewer for new jobs until it is freed."),
         id_="p-wj-active", sub="4, and 1 slot held")
     held = wcard("Held and delayed", wt([("Job", False), ("Task", False), ("Starts when", False), ("", False)], [
         [code("gh-77c1"), '<a class="link" href="#">web#533</a> New checkout tests', "after 07:00 UTC, in 15h · checks on web#415 passed: not yet", btn("Cancel", "ghost", "cancel")],
@@ -64,7 +65,7 @@ def jobs_page():
                                       ("attention", "api roadmap, api", "0 6 * * * · next 06:00 UTC · overdue 4m on 8 Dec, stalls 1 of 3")]), id_="p-wj-sched")
     pause = wcard("Pause everything: its preview", nexts([
         ("pause", "Pauses 4 queues", "pi-jobs, pi-jobs@build3, pi-jobs@mini1, pi-jobs@mini2"),
-        ("running", "4 running jobs keep running", "3 delayed and 1 held job wait until you resume"),
+        ("running", "4 running jobs keep running", "3 delayed and 2 held jobs wait until you resume"),
         ("cancel", "Always-on automations stop", "triage stops; its forge token is withdrawn first"),
         ("info", "Left as it is", "labeler, already stopped by its crash loop"),
         ("audit", "Audited as fleet-pause", "Undo: Resume everything. The preview holds for 5 minutes.")]) +
@@ -265,24 +266,24 @@ def projectsettings_page():
 
 # ---------------------------------------------------------------- WorkRoadmapItem
 def roadmapitem_page():
-    item = wcard("On the roadmap", props([("Lane", "Next, first of 5"), ("Why there", "run gh-5d02 failed on a 429, and the launch needs exports: the roadmap automation, 06:12"),
+    item = wcard("On the roadmap", props([("Lane", "Next, second of 6"), ("Why there", "run gh-5d02 failed on a 429, and the launch needs exports: the roadmap automation, 06:12"),
                                          ("Pinned", "no"), ("Starts", "when a Now slot frees; drive in shadow would start it with Fix api issues")]) +
                  acts(btn("Move", "", "more"), btn("Pin here", "", "flag")) + note("A move by a person is kept: the roadmap automation may not move a pinned item."), id_="p-wri-item")
     parts = wcard("Its parent and parts", nexts([
         ("flag", "Parent: api#150 Exports for the launch", "4 of 7 parts done"),
         ("done", "api#161 Back off in the exporter", "merged 3 Dec"),
         ("running", "api#163 Retry exports on HTTP 429", "this item"),
-        ("hourglass", "sdk-js#41 Handle 429 in the JS client", "Next, open 12 days")]) +
+        ("hourglass", "sdk-js#41 Handle 429 in the JS client", "not on api&#39;s roadmap, open 12 days")]) +
         note("Read from the forge: GitHub sub-issues, GitLab tasks and their parent (#1301). What each forge gives is measured in its lab (#1274); a part the forge does not give says not read."),
         id_="p-wri-parts")
     deps = wcard("What it waits on, and what waits on it", nexts([
-        ("chain", "Needs api#158", "Rotate the staging key: pull request #162, in review"),
-        ("chain", "Holds up billing#270", "Usage export for invoices, on the launch path")]) +
+        ("chain", "Comes after api#147", "Cursor pagination, not started: the roadmap automation&#39;s order"),
+        ("chain", "Holds up billing#270", "Exports page for the launch: the forge&#39;s link")]) +
         note("From the forge solid, from the roadmap dashed, as on the Timeline."), id_="p-wri-deps", end='<a class="link" href="#">Timeline</a>')
     cost = wcard("What it may cost", stats([("Similar items", "$0.60 to $1.50", "11 closed in 90 days"), ("Days", "2", "median, 6 at p80")]) +
                  note("Measured from closed items, never a model&#39;s guess."), id_="p-wri-cost")
     hist = wcard("Its history", nexts([("info", "Later to Next", "06:12 today, the roadmap automation: run gh-5d02 failed on a 429"),
-                                       ("info", "Added to Later", "28 Nov, by ops"), ("failed", "Into Now, refused", "1 Dec: Now was full (2 of 2)")]), id_="p-wri-history")
+                                       ("info", "Added to Later", "28 Nov, by ops"), ("failed", "Into Now, refused", "1 Dec: Now was full (5 of 5)")]), id_="p-wri-history")
     off = wcard("Not on the roadmap", wt([("Task", False), ("Open", False), ("", False)], [
         ['<a class="link" href="#">api#172</a> Log export sizes', "2 days", btn("Add to a lane", "", "plus")],
         ['<a class="link" href="#">api#169</a> Typo in the 404 page', "5 days", btn("Add to a lane", "", "plus")]]) +
@@ -296,7 +297,7 @@ def roadmapitem_page():
 def requests_page():
     # Every item Home counts, in the same order (Blocking, then High, then the oldest), as rows: Home shows the first 5 of these.
     says = {"api#131": "Export limit: per API key or per account?", "web#415": "Raise the limit from $5.00 to $8.00", "docs#88": "Which site hosts the changelog?",
-            "billing#260": "Refused: build3&#39;s network proxy is down", "ops-16": "Buy and swap the UPS battery, needed by Mon 12 Oct", "gh-7c21": "Failed: it stopped on its second attempt", "ops-desk": "In a crash loop: stopped after 5 failures in 10 minutes",
+            "billing#260": "Refused: build3&#39;s network proxy is down", "docs#93": "Buy and swap the UPS battery, needed by Mon 14 Dec", "gh-7c21": "Failed: it stopped on its second attempt", "ops-desk": "In a crash loop: stopped after 5 failures in 10 minutes",
             "claude-team": "Needs signing in again", "api&#39;s roadmap": "Move api#170 into Now: it is on the launch path", "triage": f"&#8220;{TRIAGE_ASKS}&#8221;"}
     items = sorted(T["you"] + HOME_MORE, key=lambda x: ({"blocking": 0, "high": 1}.get(x.get("prio"), 2), -minutes(x["since"])))
 
@@ -387,7 +388,7 @@ README5 = {
                           "The roadmap state and its moves (#1254), the forge's parent and sub-issue reads, work records (#1309), item cost (#1318).",
                           "It keeps RoadmapPage's item, pins and Not on the roadmap whole.", P5),
     "WorkRequests": rd("Tasks > Needs you: everything that waits for a person with what it blocks, the roadmaps that wait, what is with the council and what it settled, what pi-dispatch checked, how a request gets here, and each state a request can be in.",
-                       "- **Needs you**: every item Home draws five of, in the same order: Blocking, then High, then the oldest. Each row has its mark, what it says, its way to its issue on the forge, its priority, what it blocks, how long it has waited, and its one action: Answer, Approve or Decline, Retry, Resume, the fix.\n- **Width**: the side cards stand beside the list from 1438 px, and under it, beside each other, below that: the list keeps the room its buttons need.\n- **An approval whose automation changed or moved since pi asked** takes no answer: End this request stands in place of Approve, Decline and its choices, here, on Home and on its task.\n- **A question from an automation that is always on** is a row in its own words, with Answer and its page; its answer starts no run and spends nothing.\n- **Waits only a person can clear**: a sign-in to renew, a subscription used up past its retest, a wait check that could not be read three times, each with the jobs it holds up and where it is changed.\n- **A roadmap that waits for a person** (#1254) is a row like any other: the move it asks for or the proposal to apply, its reason, and Decide, which opens the project's roadmap. It counts, here, on Home and in the sidebar's badge.\n- **With the council**: votes so far; Decide now, which waits up to 10 seconds for a worker and says so, then names who has the request and leads to it.\n- **Settled by the council**: 7 days, with the choice, vote and council run; shadow rows say whether a person agreed, whoever it was, and past ten rows a line leads to each project's own. Under it, the one fixed comment the worker posts on the issue (#1241).\n- **Checked by pi-dispatch**: asked by, council run, what waits, what answering holds, expiry, what was held back.\n- **How a request reaches you**: pi asks, the council votes, you decide the rest, and what always comes to you.\n- **Every state**: fifteen, from awaiting a decision to withdrawn, a viewer's list, a read-only console and nothing that needs you.",
+                       "- **Needs you**: every item Home draws five of, in the same order: Blocking, then High, then the oldest. Each row has its mark, what it says, its way to its issue on the forge, its priority, what it blocks, how long it has waited, and its one action: Answer, Approve or Decline, Done… on a To do (#1470: docs#93's batteries, with the day they are needed by), Retry, Resume, the fix. A To do that is ordered or reminded later is not in the list until its day.\n- **Width**: the side cards stand beside the list from 1438 px, and under it, beside each other, below that: the list keeps the room its buttons need.\n- **An approval whose automation changed or moved since pi asked** takes no answer: End this request stands in place of Approve, Decline and its choices, here, on Home and on its task.\n- **A question from an automation that is always on** is a row in its own words, with Answer and its page; its answer starts no run and spends nothing.\n- **Waits only a person can clear**: a sign-in to renew, a subscription used up past its retest, a wait check that could not be read three times, each with the jobs it holds up and where it is changed.\n- **A roadmap that waits for a person** (#1254) is a row like any other: the move it asks for or the proposal to apply, its reason, and Decide, which opens the project's roadmap. It counts, here, on Home and in the sidebar's badge.\n- **With the council**: votes so far; Decide now, which waits up to 10 seconds for a worker and says so, then names who has the request and leads to it.\n- **Settled by the council**: 7 days, with the choice, vote and council run; shadow rows say whether a person agreed, whoever it was, and past ten rows a line leads to each project's own. Under it, the one fixed comment the worker posts on the issue (#1241).\n- **Checked by pi-dispatch**: asked by, council run, what waits, what answering holds, expiry, what was held back.\n- **How a request reaches you**: pi asks, the council votes, you decide the rest, and what always comes to you.\n- **Every state**: fifteen, from awaiting a decision to withdrawn, a viewer's list, a read-only console and nothing that needs you.",
                        ["p-wrq-needs", "p-wrq-council", "p-wrq-settled", "p-wrq-checked", "p-wrq-how", "p-wrq-states"],
                        "Requests and their fields (#1239), council runs (#1240, #1241), the parked index, expiry, the redactor; what pi-dispatch raises itself, as Home reads it; the subscriptions' state and each waiting job's check; the roadmaps' requests and proposals (#1254).",
                        "It is the Parked page as the Needs you view of Tasks: one list for everything a person can clear, in the order Home uses, so no request is found by looking in two places.\n\n**Added for #1357.** From the carry-over list: the always-on automation's question, the waits a person can clear, the roadmaps that wait, and how a request reaches you. The list now holds every item Home counts, and what answering holds agrees with the task's own limit.", REQUESTS_BUILT),

@@ -5,7 +5,11 @@ built cards and names every run drawn with a target, host or venue that disagree
 
 The day is Thursday 8 October 2026 and the time is 15:39 UTC, so a card's dates stay in the past (Zero touch's fixes are
 24 and 29 September for that reason). The deployment is the repo's own `launch/fixture-deployment.mjs` shape: three
-hosts, four projects and seven triggers, plus the planned screens' additions marked `planned`.
+hosts, five projects and seven triggers, plus the planned screens' additions marked `planned`.
+
+The Work cards tell a December story on top of it: where a card names a day ahead or behind (a roadmap, a plan, a To do), its
+today is Wednesday 9 December 2026 (gen_work3 sets the timelines to it, gen_work's `STORY_DATE` what a request says on hover).
+The runs and their times of day stay this file's.
 """
 
 DAY = "Thursday 8 October 2026"
@@ -30,6 +34,7 @@ PROJECTS = {
     "web": ["acme/web"],
     "api": ["acme/api", "acme/api-docs"],
     "billing": ["acme/billing", "acme/billing-ui", "local:billing-jobs"],
+    "docs": ["acme/docs"],   # the Work cards' (docs#88, docs#93)
     "ops": ["local:site", "local:pm"],
     "shop": [],          # watch jobs only (Watch, #735)
 }
@@ -98,9 +103,17 @@ OTHER_RUNS = {
     "gh-03b7": (None, "acme/api#126", "triage", None, None, "completed"),        # planned: WorkTask, answered from an edited draft
     "gh-c41e": (None, "acme/api#131", "council", "mini1", "local", "completed"),  # planned: WorkCouncil, api#131's council
     "gh-c52a": (None, "acme/web#415", "council", None, None, "completed"),       # planned: WorkTask, web#415's council, in shadow
+    "gh-5e7a": ("running", "acme/api#165", "fix", "mini2", "local", "running"),  # planned: WorkRunActions, WorkJobs, WorkRuns
+    "gh-91c3": ("11:10", "acme/api#157", "fix", "mini1", "local", "completed"),  # planned: WorkRuns, WorkSandboxes
+    "gh-9c15": ("14:53", "acme/web#516", "review", None, None, "completed"),     # planned: WorkRun, a second agent's review (#1310)
+    "gh-b2c7": (None, "acme/web#521", "fix", "mini2", "local", "running"),       # planned: WorkRun, a follow-up on what it found (#1310)
+    "gh-6c3d": (None, "acme/web#521", "review", None, None, "completed"),        # planned: WorkBoard, the same findings twice (#1310)
+    "gh-2d7f": ("15:21", "acme/web#534", None, "mini2", "local", "awaiting"),    # planned: WorkNeedsYou, a To do with its words alone (#1470)
+    "gh-8b20": ("14:54", "acme/billing#268", "fix", "build3", "podman", "awaiting"),   # planned: WorkNeedsYou, a To do for one person (#1470)
+    "gh-5b3e": ("14:32", "acme/docs#93", None, "mini1", "local", "awaiting"),     # planned: WorkNeedsYou, a To do (#1470)
     "gh-0c4e": (None, None, None, None, None, None),     # first drawn on an old card, gone with #1357; fill in when a second card draws it
     "gh-38aa": (None, None, None, None, None, None),     # first drawn on the old overview; fill in when a second card draws it
-    "gh-3c90": ("running", "acme/billing#261", "fix", "build3", "podman", "running"),  # Home: pi is working on, and its run timeline (#1476)
+    "gh-3c90": ("running", "acme/billing#261", "fix", "build3", "podman", "running"),  # WorkBoard, WorkJobs, WorkHost, Home and its run timeline (#1476)
     "gh-3e71": (None, None, None, None, None, None),     # first drawn on RunChatStates; fill in when a second card draws it
     "gh-40a1": (None, None, None, None, None, None),     # first drawn on TriggersScreen; fill in when a second card draws it
     "gh-55d2": (None, None, None, None, None, None),     # first drawn on an old card, gone with #1357; fill in when a second card draws it
@@ -118,13 +131,11 @@ OTHER_RUNS = {
     "gh-c9e1": ("waiting", None, "fix", "build3", "podman", "delayed"),          # trigger 3's one job in line: TriggerDetail, Overview, TriggerEnvironmentChange
     "gh-c0a7": ("15:02", "acme/web#493", "fix", "mini1", "local", "completed"),  # proposed: UpdatesScreen, a canary with pi-lint 1.4.3
     # Home's run timeline (#1476): the runs Home's other cards name, each on its machine.
-    "gh-5e7a": ("running", "acme/api#165", "fix", "mini2", "local", "running"),
     "gh-8d14": ("running", "acme/web#520", "frontend-fix", "mini1", "local", "running"),
     "gh-7c21": ("14:49", None, "frontend-fix", "mini2", "local", "failed"),
     "gh-4d71": ("15:31", "acme/web#521", "frontend-fix", "mini2", "local", "completed"),
-    "gh-2b6c": ("14:40", "acme/web#516", "frontend-fix", "mini1", "local", "completed"),
+    "gh-4c2e": ("14:47", "acme/web#516", "frontend-fix", "mini1", "local", "completed"),  # Home: its run timeline (#1476); WorkRun, WorkRuns, WorkSandboxes
     "gh-6d3b": ("15:20", "acme/docs#88", "fix", "mini1", "local", "awaiting"),
-    "local-5b3e": ("15:35", "ops-16", "task", "mini1", "local", "awaiting"),
 }
 
 PARKED_QUESTION = "Should the export rate limit apply per API key or per account? The issue mentions both."

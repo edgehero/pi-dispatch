@@ -65,6 +65,75 @@ def read_only(t):
             '<p class="ny__s">This console is read-only: the choices are made on one that takes changes.</p></li>')
 
 
+# A To do (#1470) beside docs#93, each drawn alone here: one with none of its optional fields, one for one person, and one an
+# always-on automation asks on its page. They are not among the things that need you on the other cards.
+TODO_MORE = [
+    dict(ref="web#534", p="web", title="Pay with the test card again", mk="todo", kind="To do", quote=True,
+         ask="The card the checkout tests pay with has expired. Can someone put a new one in the test shop?", run="gh-2d7f", auto="Fix frontend issues", host="mini2", at="15:21", since="18m",
+         came="only a person can do this. pi-dispatch cannot check it, so it takes your word",
+         blocks="nothing", blocks_short="nothing", spent="$0.31 of its $2.00 limit, on OpenRouter", spent_short="$0.31 of $2.00",
+         btns=[("Done…", "done"), ("Remind me…", "clock"), ("Can&#39;t do this", "comment")], after="pi wrote no steps, no day, no cost and no report: it shows all the same, with its words and Done.", prio="normal"),
+    dict(ref="billing#268", p="billing", title="Test payouts to the new bank", mk="todo", kind="To do", quote=True,
+         ask="The new bank wants its form signed before it opens the test account. Can sam sign it?", run="gh-8b20", auto="Fix billing issues", host="build3", at="14:54", since="45m",
+         came="only a person can sign it. pi-dispatch cannot check it, so it takes your word", **{"for": "sam"},
+         due="Thu 10 Dec: the bank closes the request after that", due_short="Thu 10 Dec",
+         blocks="billing#270, on the launch path", blocks_short="billing#270", spent="$0.44 of its $3.00 limit, on OpenRouter", spent_short="$0.44 of $3.00",
+         btns=[("Done…", "done"), ("Remind me…", "clock"), ("Can&#39;t do this", "comment")], after="For sam: every operator sees it, and any may report it. The audit row names who did.", prio="high"),
+    dict(ref="inbox-desk", p="", title="inbox-desk has something for you", mk="todo", kind="Always on, a To do", quote=True, by=f'{sm("bolt")} inbox-desk asked on its page',
+         ask="The support mailbox is full: 49.7 of 50 GB. Can someone raise its plan at the mail provider?", run="res-inbox", host="mini1", at="15:02", since="37m",
+         came="an always-on automation asked a person on its page",
+         steps=[("Raise the mailbox to 100 GB in the provider&#39;s own console", False), ("Tell inbox-desk when it is done", False)],
+         outside="about €4 a month, paid by you, not by pi-dispatch: the agent&#39;s estimate", outside_short="about €4 a month outside, the agent&#39;s estimate",
+         blocks="nothing", blocks_short="nothing", spent="$0.22 of its $1.00 day", spent_short="$0.22 of $1.00",
+         btns=[("Done…", "done"), ("Open its page", "chev-r")], after="Your report reaches its inbox. It starts no run and spends nothing.", prio="normal"),
+]
+
+
+def todo_panel(id_="p-wny-todo"):
+    """A To do in full as its task draws it (#1470), what Done asks, the days between, and every state."""
+    t = next(x for x in T["you"] if x["mk"] == "todo")
+    picked = lambda name, key, says: f'<div class="ny ny--full"><h4 class="wf-h4">{name}</h4><p class="ny__s">{says}</p>{need_choose(dict(t, later="", after_full="Opens a preview first."), pick=name, key=key)}</div>'
+    remind = (f"""<div class="ny ny--full"><div class="field field-row"><div><label for="ny-rem">Ask me again on</label><input class="input" id="ny-rem" type="date" value="2026-12-11"></div>
+    <div><label for="ny-why">A note, if you want one</label><input class="input" id="ny-why" placeholder="Operators read it on its task"></div></div>
+  <div class="ny__acts">{btn("Remind me on Fri 11 Dec", "", "clock")}{btn("Cancel", "ghost")}<span class="ny__after">Opens a preview first.</span></div></div>""")
+    waits = task_card(dict(ref=t["ref"], p=t["p"], title=t["title"], say="Waits for the batteries: ops ordered them, they come Sat 12 Dec", icon="box",
+                           meta=["no slot held", "steps 1 of 3"]), "line").replace("</article>", f'<p class="ny__s">Follow-ups on it wait too, until this is reported.</p><div class="tk__acts">{btn("They came early", "", "done")}<span class="tk__note">opens Done</span></div></article>')
+    day = need(dict(t, quote=False, ask="Did they come? ops ordered them on 9 Dec, for today.", since="5m", at="08:00", day="2026-12-12", steps=[(s, i == 0) for i, (s, _) in enumerate(t["steps"])],
+                    btns=[("Done…", "done"), ("Not yet, another day", "clock")]), "card")
+    col = lambda name, c: f'<div class="wny-lane wny-lane--line"><h4 class="wf-h4">{name}</h4>{c}</div>'
+    issue = ('<blockquote class="ny__q"><p>This run ended and left the To do above for a person. A reply here does not report it: an operator ticks its steps, says when an ordered thing arrives, and reports it as done or as something that cannot be done, in the operator console or with ' + code("pi-dispatch chat") + '. A new run then goes on with the report. Any other comment runs as usual.</p>'
+             '<footer>Posted once on docs#93, under what pi wrote there itself, always in these words.</footer></blockquote>'
+             '<blockquote class="ny__q"><p>Reported done by ops, from the operator console. What they reported with it goes to pi and is not shown here. A new run goes on with it.</p>'
+             '<footer>Posted once it is reported. One that cannot be done says: Reported by ops as something that cannot be done.</footer></blockquote>')
+    return wcard("To do: what only a person can do", f'<p class="wf-sys__l">docs#93 in full, as its task draws it: nothing is picked, so Tell pi is no solid button yet. On Home it is a row and on the board a lane card, like every request. A To do stands on an issue or on a pull request, or on an always-on automation&#39;s page.</p>{need(t, "full")}' +
+        '<h3 class="wf-h3">After a person picked a choice</h3>' +
+        f'<div class="wny-days">{picked("Ordered, not in yet", "-wait", "ops picked it: its fields show, and Tell pi is solid.")}{picked("Done", "-done", "ops picked it: the fields pi named for the report show.")}</div>' +
+        note("The report takes a number to find it by, a day and a note. No photo: the console takes no file yet (#1475). Can&#39;t do this asks what stops you, and needs it.") +
+        '<h3 class="wf-h3">Remind me asks for a day</h3>' + remind +
+        note("It suggests a near one, never today: the last working day before the day it is needed by, here Fri 11 Dec. Where that is today or gone, as for billing#268, which is needed tomorrow, it suggests tomorrow; also where pi named no day. Any later day will do, 60 ahead at most.") +
+        '<h3 class="wf-h3">While the batteries come, and on their day</h3>' + f'<div class="wny-days">{col("In line", waits)}{col("Sat 12 Dec, Needs you", day)}</div>' +
+        '<h3 class="wf-h3">With nothing but its words, for one person, and from an always-on automation</h3>' + f'<ul class="nys">{"".join(need(x, "row") for x in TODO_MORE)}</ul>' +
+        wt([("State", False), ("Where it shows", False), ("What happens", False)], [
+            ["To do", "Needs you: Home, the board, its task", "Done…, Remind me, or Can&#39;t do this"],
+            ["A step ticked", "the same, 1 of 3", "kept on the request for everyone; pi reads the ticks when it goes on"],
+            ["One day before Needed by", "the same, as High", "from Sun 13 Dec, whatever priority pi gave it; a higher one stays"],
+            ["Ordered, not in yet", "In line, with its day; out of Needs you", "the request stays open and no slot is held, for 60 days at most; where pi goes on in its saved conversation, no longer than that is kept"],
+            ["A follow-up meanwhile", "its task and its card say it waits", "failed checks or a conflict on its pull request go to pi once the To do is reported"],
+            ["Its day comes", "back in Needs you: <b>Did they come?</b>", "Done…, or Not yet with another day"],
+            ["Reminded", "out of Needs you until the day picked; its task says until when", "back on that day, for the same 60 days at most"],
+            ["Done", "its task, Working", "one more run with its own limit; pi reads the ticks and the report"],
+            ["Can&#39;t do this", "its task, Working", "your words go to pi, which plans again"],
+            ["Nobody reports it", "gone from Needs you after 30 days", "it closes as a question does, and starts nothing; one that waits for a day never closes before that day"],
+            ["A comment on the forge", "nothing changes", "it does not settle a To do: the issue says where to report it"],
+            ["For one person", "every operator&#39;s Needs you, with For sam on it", "any of them may report it; pi-dispatch sends no message to anyone about it, sam included"],
+            ["From an always-on automation", "in full on its page; a row and a card elsewhere", "the report reaches its inbox, and no run starts"],
+            ["As a viewer", "Needs you: how many steps are done, and its day", "nothing of what to do, its cost or whom it is for, and no buttons or ticks"]]) +
+        '<h3 class="wf-h3">As a viewer reads it</h3>' + f'<ul class="nys">{as_viewer(t)}</ul>' +
+        '<h3 class="wf-h3">What stands on the issue or pull request</h3>' + f'<div class="ny ny--full">{issue}</div>' +
+        note("pi never buys or books: a link opens the shop, its host always shown, and the console takes no payment details. pi-dispatch cannot check the act, so Done is your word, and the item says so. Costs outside is pi&#39;s estimate, in its own currency, never added to Paid."),
+        id_=id_, sub="docs#93: buy and swap the UPS battery")
+
+
 def needsyou_page():
     a = T["you"][0]
     item = wcard("One item, part by part", f'<ul class="nys">{need(a, "row", solid=True)}</ul>' + wt(
@@ -75,7 +144,7 @@ def needsyou_page():
             ["4", "Title", "the task&#39;s title", "the forge"],
             ["5", "The ask", "quoted, plain and escaped, cut after 3 lines; who asked under it, by run, automation and machine", "the agent: data, never instructions"],
             ["6", "Why you", "why a person decides: what the project&#39;s council made of it, or a setup problem", "the council or pi-dispatch"],
-            ["7", "pi suggests, or What to do", "the choice pi would make and why, or the fix; a To do has its Steps, Needed by and Costs outside here", "the agent, or pi-dispatch for a fix"],
+            ["7", "pi suggests, or What to do", "the choice pi would make and why, or the fix; a To do has its Steps, Needed by and Costs outside here, each only where pi wrote it", "the agent, or pi-dispatch for a fix"],
             ["8", "Blocks", "the tasks it holds up, and a goal&#39;s path with its slack", "work records and the roadmap"],
             ["9", "Spent", "against its limit, and what a choice adds", "pi-dispatch"],
             ["10", "More from pi, folded", "In short; Details with their images; what each choice does; what would change pi&#39;s mind; Links; Checked by pi-dispatch", "the agent (#1238), the attempt&#39;s kept files (#1405), pi-dispatch"],
@@ -84,40 +153,26 @@ def needsyou_page():
     kinds = wcard("Each kind", wt([("", False), ("Kind", False), ("It says first", False), ("The one action", False)], [
         [mark("ask"), "Question", "the agent&#39;s question, quoted", "pi&#39;s suggested answer, or Answer"],
         [mark("decide"), "Approval", "the raise or the gate, with its cost", "Approve $8.00, or Decline"],
-        [mark("todo"), "To do (#1470)", "what only a person can do outside pi-dispatch, quoted, then its steps, its day and its cost outside", "Done…, which asks what to tell pi"],
+        [mark("todo"), "To do (#1470)", "what only a person can do outside pi-dispatch, quoted, then its steps, its day and its cost outside, where pi wrote them", "Done…, which asks what to tell pi"],
         [mark("ask") + mark("decide"), "Either, its run gone", "The run that asked has left the run history while its request still holds the task: no answer can be sent from here", "End this request, or Withdraw a question; a reply on its issue still decides it while pi&#39;s saved conversation is kept"],
         [mark("fix"), "Setup problem", "Refused: what is wrong, on which machine", "the fix: Start the proxy"],
-        [mark("fix"), "Follow-ups stopped", "Stopped: its tries are used, the same checks failed again, the task&#39;s limit, or someone else pushed; each with its own reason", "Try once more where one can help, or Stop following"],
+        [mark("fix"), "Follow-ups stopped", "Stopped: its tries are used, the same checks failed again, a second agent&#39;s review found the same again (#1310), the task&#39;s limit, or someone else pushed; each with its own reason", "Try once more where one can help, or Stop following"],
         [mark("decide"), "Merge left to you", "why the merge gate left it: the class, or the reviewer&#39;s person", "Merge on GitHub"]]) +
         f'<ul class="nys">{"".join(need(t, "row") for t in MORE)}</ul>' +
         '<h3 class="wf-h3">What pi-dispatch raises</h3>' +
         wt([("", False), ("Kind", False), ("It says first", False), ("The one action", False)], SETUP_KINDS) +
         f'<ul class="nys">{"".join(need(t, "row") for t in SETUP_ROWS)}</ul>' +
         note("The first four kinds come from the agent; a setup problem and everything after it are pi-dispatch&#39;s own. Each of those says first what is wrong, then its one action."), id_="p-wny-kinds")
-    todo_t = next(t for t in T["you"] if t["ref"] == "ops-16")
-    waits = task_card(dict(ref="ops-16", p="ops", title=todo_t["title"], say="Waits for the batteries: ordered by ops, they arrive Sat 10 Oct", icon="box",
-                           meta=["no slot held", "steps 1 of 3"]), "line").replace("</article>", f'<div class="tk__acts">{btn("They came early", "", "done")}<span class="tk__note">opens Done</span></div></article>')
-    todo = wcard("To do: what only a person can do", f'<p class="wf-sys__l">ops-16 in full, as its task draws it. On Home it is a row and on the board a lane card, like every request.</p>{need(todo_t, "full")}' +
-        '<h3 class="wf-h3">While the batteries come</h3>' + f'<div class="wny-lane wny-lane--line">{waits}</div>' +
-        wt([("State", False), ("Where it shows", False), ("What happens", False)], [
-            ["To do", "Needs you: Home, the board, its task", "Done…, Remind me, or Can&#39;t do this"],
-            ["A step ticked", "the same, 1 of 3", "kept on the request for everyone; pi reads the ticks when it goes on"],
-            ["Ordered, not in yet", "In line, with its day; out of Needs you", "no slot held; They came early opens Done"],
-            ["Its day comes", "back in Needs you: Did they come?", "Done: they are in, or Not yet with a new day"],
-            ["Reminded", "out of Needs you until the day picked; its task says until when", "back on that day"],
-            ["Done: they are in", "its task, Working", "one more run with its own limit; pi reads the report"],
-            ["Can&#39;t do this", "its task, Working", "your words go to pi, which plans again"],
-            ["As a viewer", "Needs you, without its buttons or ticks", "nothing to do"]]) +
-        note("pi never buys or books: a link opens the shop, and the console takes no payment details. pi-dispatch cannot check the act, so Done is your word, and the item says so. Costs outside is pi&#39;s estimate, in its own currency, never added to Paid."),
-        id_="p-wny-todo", sub="ops-16: buy and swap the UPS battery")
+    todo = todo_panel()
     roles = wcard("As a viewer, read-only, from an older runner", f'<ul class="nys">{as_viewer(a)}{read_only(T["you"][1])}{need(OLDER, "row")}</ul>' +
                   note("A viewer reads what it is, how long it has waited and how the council decided. A read-only console shows the item without its choices. An older runner&#39;s request is its question and choices, nothing folded."),
                   id_="p-wny-roles")
-    board = wcard("On the board", f'<div class="wny-lane">{need(T["you"][0], "card")}{need(T["you"][3], "card")}</div>' +
+    board = wcard("On the board", f'<div class="wny-lane">{need(T["you"][0], "card")}{need(next(x for x in T["you"] if x["ref"] == "billing#260"), "card")}</div>' +
                   note("A lane card is narrow: the mark names the kind, the ask is one size down, and Something else waits on the task. Each card has its own solid button."),
                   id_="p-wny-card", sub="the Needs you lane")
     order = wcard("Which come first", nexts([
         ("flag", "Blocking, then High, then the rest", "the priority each request carries (#1239)"),
+        ("box", "A To do&#39;s day comes first", "one day before Needed by it is High, whatever pi gave it (#1470)"),
         ("clock", "Then the oldest", "by when it was asked or refused"),
         ("home", "Home shows the 5 most urgent", "the card says 5 of 10, and All on Tasks opens the rest"),
         ("issue", "The sidebar counts them all", "Tasks&#39; badge is every item, Home&#39;s or not")]), id_="p-wny-order")
@@ -129,7 +184,7 @@ def needsyou_page():
         ["Tasks &gt; Needs you", "a row", "every item, with the council&#39;s lists"],
         ["A task&#39;s page", "in full", "its own: <b>its home</b>"],
         ["An automation&#39;s Overview", "a row, 3 at most", "its tasks&#39;, then Its tasks for the rest (#1462)"],
-        ["An always-on automation&#39;s page", "in full", "its question and its problems: <b>their home</b> (#1462)"],
+        ["An always-on automation&#39;s page", "in full", "its question, its To do and its problems: <b>their home</b> (#1462)"],
         ["Automations", "a count", "how many wait on each; never the items (#1462)"]]) +
         note("One record: answering anywhere settles it everywhere, and no page keeps a list or a state of its own. Each item has one home, where it shows in full: a task&#39;s request on its task, an automation&#39;s own on its page."),
         id_="p-wny-where")
@@ -143,6 +198,7 @@ def needsyou_page():
         ["What each choice does", "140 each", "a list, in the choices&#39; order"],
         ["What would change pi&#39;s mind", "200", "one sentence"],
         ["Links", "up to 8; https, no user or password", "label and host; a new tab, never fetched"],
+        ["A To do (#1470)", "1 to 8 steps of 200 each; the day it is needed by and why, 140; a cost outside, an amount and a currency&#39;s three letters; what to report: a number, a day, a note; one person, 60; each optional", "in place of pi suggests, each only where pi wrote it; a person&#39;s number takes 120, their note 2,000"],
         ["Checked by pi-dispatch", "pi-dispatch&#39;s own facts", "when it was asked, what waits behind it, what answering holds"]])
     more = wcard("In full, on its task", f'<div class="wny-more"><div>{need(a, "full")}</div><div>{bounds}' +
                  note("The same component, a third size. Home folds this under More from pi so five requests still fit; the task opens it, where a person reads it whole. Each part says who wrote it.") +
@@ -175,7 +231,7 @@ def needsyou_page():
         state_tile("fix", "An image held back", "shot-2.svg is an SVG, which pi-dispatch does not draw, and the run did not keep diff.png. Each keeps its caption and name, never the file, and the closed fold says how many: the agent, 2 held back.", ""),
         state_tile(None, "An image removed", "issue-131.png is gone: its run&#39;s files are past the days its machine keeps them. Its caption stays.", ""),
         state_tile(None, "From an older runner", "A request without these fields parks as before: the question and its choices, nothing folded.", ""),
-        state_tile(None, "Expired", "An approval is declined by the system after 7 days, and pi goes on with that. A question closes after 30 days, and starts nothing. Its task&#39;s story says so.", ""),
+        state_tile(None, "Expired", "An approval is declined by the system after 7 days, and pi goes on with that. A question closes after 30 days, and starts nothing; so does a To do, never before a day it waits for (#1470). Its task&#39;s story says so.", ""),
         state_tile(None, "Withdrawn", "A person took the question itself back. Its run stops waiting, and no answer starts one.", ""),
         state_tile("ready", "All clear", "Nothing needs you. Home&#39;s card says so in one line.", ""),
         state_tile(None, "More than 5", "Home shows the 5 most urgent and says 5 of 10.", '<a class="link" href="#">All on Tasks</a>')), id_="p-wny-states")
@@ -186,7 +242,8 @@ def needsyou_page():
 
 CSS9 = """
 .wny-lane { display: grid; gap: 10px; padding: 10px; border-radius: var(--radius-md); background: var(--parked-tint); }
-.wny-lane--line { background: var(--surface-2); max-width: 340px; margin-bottom: 12px; }
+.wny-lane--line { background: var(--surface-2); align-content: start; }
+.wny-days { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 12px; align-items: start; }
 #p-wny-item .nys, #p-wny-kinds .nys { margin-bottom: 4px; }
 #p-wny-preview .confirm { margin: 0; }
 .wny-more { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; align-items: start; }
@@ -202,14 +259,22 @@ README9 = {
                        "- **On the board**: the same item as a lane card, narrower: the mark names the kind, at most two buttons.\n"
                        "- **In full, on its task**: the same component at its third size, as WorkTask draws it: the ask; In short; Why you with the council's reasons; pi suggests and what would change its mind; Blocks; Spent; the choices with what each does; Send answer; Details as an accordion with their images (#1405), Links with their host and the mark of a link that leaves the console, Council with each member's vote and reason (#1240), Checked by pi-dispatch; and under them the line that says where the words and the images come from, that the images were not scrubbed and that a tall one shows only its top. Beside it, each part's bounds. Home folds the same parts under More from pi.\n"
                        "- **Where it shows** (#1462): every place and its size there. Home a row, the sidebar a count, the board a lane card, Tasks > Needs you a row, its task in full; an automation's Overview its tasks' as rows, 3 at most; an always-on automation's page its own in full; Automations a count each. One record, so answering anywhere settles it everywhere. Each item has one home, where it shows in full: a task's request on its task, an automation's own on its page.\n"
-                       "- **To do** (#1470): what only a person can do outside pi-dispatch, such as buying a part or booking a service. Its mark is a parcel. In place of pi suggests it has its Steps, which a person ticks, Needed by, and Costs outside: pi's estimate, in its own currency, never added to Paid. Done asks what to tell pi: Ordered, not in yet takes it out of Needs you and into In line until the day it arrives, holding no slot, and it comes back that day; Done: they are in resumes its task; Can't do this sends words to pi. Remind me hides it until a day. pi never buys or books, and Done is the person's word.\n"
+                       "- **To do** (#1470): what only a person can do outside pi-dispatch, such as buying a part or booking a service. Its mark is a parcel. In place of pi suggests it has its Steps, which a person ticks, Needed by, and Costs outside: pi's estimate, in its own currency, never added to Paid. Each is optional: one with none of them shows its words and Done. It stands on an issue or a pull request, or on an always-on automation's page; a task on a folder cannot have one yet (#1474).\n"
+                       "  - **Nothing is picked at first**, since pi suggests nothing here, and Tell pi is the solid button only once a person picked a choice; that choice's fields show then.\n"
+                       "  - **Done asks what to tell pi.** Ordered, not in yet takes it out of Needs you and into In line until the day it comes; Done resumes its task, with what pi named for the report: a number to find it by, a day, a note, and no photo (#1475); Can't do this sends words to pi.\n"
+                       "  - **The days between.** The request stays open with its day, so no job waits and no slot is held: 60 days at most, or as long as pi's saved conversation is kept where the run goes on in one. Its follow-ups wait meanwhile, and its task and its card say so. On its day it is back as **Did they come?**, with Done and Not yet. **Remind me…** asks for a day in the same way, 60 ahead at most: it suggests the last working day before the day it is needed by, and tomorrow where that is today or gone (one needed tomorrow) or where pi named none.\n"
+                       "  - **High one day before Needed by**, whatever priority pi gave it.\n"
+                       "  - **For one person** it says For sam on every size. Every operator sees it and any may report it; pi-dispatch sends nobody a message about it.\n"
+                       "  - **A comment on the forge does not settle it.** The issue or pull request says once, in fixed words, that it is reported in the console or with `pi-dispatch chat`; what a person reports goes to pi, never into a comment.\n"
+                       "  - **An always-on automation's To do** is in full on its page, and a row and a card elsewhere. The report reaches its inbox.\n"
+                       "  - pi never buys or books, a link shows its host, and Done is the person's word. A viewer reads that a person has something to do, how many steps are done and the day it is needed by, and nothing of what, its cost or whom it is for.\n"
                        "- **Which come first**: Blocking, then High, then the oldest; Home shows the 5 most urgent; the sidebar counts all.\n"
                        "- **A choice opens its preview**, under the item: the one part WorkTask and WorkRunLive draw too. An answer holds its run's limit, an approval the raised one, each for one more run, so both are yellow. After Confirm a banner with Withdraw, which takes the answer back until the run starts again, so the request waits for you again; after that the banner says there is no undo, since pi has the answer.\n"
                        "- **Every state**: with the council, advised by it, flagged by it, answered, answered by someone else, settled, viewer, read-only, parts held back, a long ask, nothing more, an image held back, an image removed, from an older runner, expired, withdrawn, all clear, more than 5.\n"
                        "- **The rules it keeps**: one mark; a glyph and a word on every tag; the type scale; rows on surface-2; one solid button a card; relative times; the agent's words quoted; shared prefixes; a button names its act and cost.",
                        ["p-wny-item", "p-wny-kinds", "p-wny-todo", "p-wny-preview", "p-wny-card", "p-wny-where", "p-wny-order", "p-wny-roles", "p-wny-rules", "p-wny-more", "p-wny-states"],
                        "Each request's fields (#1238, shown by #1239): kind, priority, the ask, choices with their effects, the recommendation, the summary, details and links, who asked; images in details, from the attempt's kept files (#1405); the council's run (#1240, #1241); the work records and the roadmap for what it blocks (#1309, #1254); the run's spend and limit; the preview tickets.",
-                       "A person decides fastest with the question, why it is theirs, pi's view and the cost in one place. One part, `need()`, draws it on every page, so Home, the board and the shell cannot drift apart.\n\n**Added for #1462.** Where it shows, with the automation pages, as the owner asked on 14 Dec. Those rows wait for #1462 and the Automations pages (#1359). Home's row of an always-on automation's question quotes its words, as the board and Tasks > Needs you do, as the owner decided on 15 Dec: with its cue alone, five questions of one automation were five rows alike.\n\n**Added for #1470.** To do, as the owner asked on 15 Dec: a request for what only a person can do outside pi-dispatch. ops-16 is the sample, so 10 things need you. It waits for #1470: today a request can only be a question or an approval.", P9),
+                       "A person decides fastest with the question, why it is theirs, pi's view and the cost in one place. One part, `need()`, draws it on every page, so Home, the board and the shell cannot drift apart.\n\n**Added for #1462.** Where it shows, with the automation pages, as the owner asked on 14 Dec. Those rows wait for #1462 and the Automations pages (#1359). Home's row of an always-on automation's question quotes its words, as the board and Tasks > Needs you do, as the owner decided on 15 Dec: with its cue alone, five questions of one automation were five rows alike.\n\n**Added for #1470.** To do, as the owner asked on 15 Dec: a request for what only a person can do outside pi-dispatch. It waits for #1470: today a request can only be a question or an approval.\n\n**Changed for #1470, 15 Dec.** The sample was ops-16, a task on a folder, but a run on a folder cannot ask a person yet (#1474), so it is docs#93 now, an issue of acme/docs: sam asks why the UPS under mini1 beeps, for the machine's page. 10 things still need you, and docs has 2 tasks and ops 1. It was asked 1h 7m ago, so it is the fourth of Home's five. The owner's decisions are drawn: no photo, no comment that settles it, and the request that stays open with its day. One form of words: the card's **Did they come?** stands, where the issue wrote \"Did it arrive?\"; its days are in the December the Work cards tell (needed by Mon 14 Dec), where they were in October; and the choice reads Done, where the card had \"Done: they are in\", since pi-dispatch writes it and cannot know what came.", P9),
 }
 
 CARDS9 = [

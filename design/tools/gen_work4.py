@@ -159,7 +159,7 @@ def flowsmap_page():
 def sandboxes_page():
     kept = wcard("Kept workspaces", wt([("Attempt", False), ("Task", False), ("Machine", False), ("Kept until", False), ("", False)], [
         [code("gh-4c2e"), "web#516 Sort exports by date", "mini1, local", "18:00", btn("Open in Terminal", "", "terminal")],
-        [code("gh-91c3"), "api#147 Cursor pagination", "build3, podman", "tomorrow 09:00 · pinned", btn("Open in Terminal", "", "terminal")],
+        [code("gh-91c3"), "api#157 Bump the SDK pin", "mini1, local", "tomorrow 09:00 · pinned", btn("Open in Terminal", "", "terminal")],
         [code("gh-e9a0"), "billing#260 Round refunds", "build3, podman", "never started", ""]]) +
         '<p class="wf-sys__l">Each shows its image, read-only inputs, machine and deadline when opened. Pin keeps it; End removes it, both after a preview.</p>', id_="p-wsb-kept")
     fresh = wcard("A fresh one, without an attempt", f"""{props([("Repository", "acme/web at main"), ("Machine", "mini1, local"), ("Image", code("pi-job 5.6.1"))])}
@@ -168,7 +168,7 @@ def sandboxes_page():
                                               ("globe", "In the browser, through the gateway", "after a fresh sign-in; one driver, up to 3 people watching (#754)")])}
   <div class="tk__acts">{btn("Open in the browser", "primary", "globe")}{btn("Open in Terminal", "", "terminal")}</div>
   {fold("Or type it yourself", code("pi-dispatch sandbox gh-4c2e"), sub="")}""", id_="p-wsb-how")
-    open_ = wcard("Open now", nexts([("terminal", "gh-91c3 on build3", "ops, driving, 12m · sam watching")]), id_="p-wsb-open")
+    open_ = wcard("Open now", nexts([("terminal", "gh-91c3 on mini1", "ops, driving, 12m · sam watching")]), id_="p-wsb-open")
     inner = (head("Runs", "Every attempt, what it delivered, and how often it needed a person.") + subtabs(RUNS_TABS_W, "Sandboxes", "Runs views") +
              f'<div class="wf-cols"><div class="wf-stack">{kept}{fresh}</div><div class="wf-stack">{open_}{how}</div></div>')
     return wshell("Runs", ["System", "Runs", "Sandboxes"], inner)
@@ -269,10 +269,10 @@ def council_page():
 
 # ---------------------------------------------------------------- WorkRoadmapRun (#1254)
 def roadmaprun_page():
-    read = wcard("What it read", nexts([("folder", "api&#39;s goals and the roadmap as it stood", "8 items, 1 goal, read at 06:00"), ("issue", "14 tasks and their lanes", "from work records (#1309)"),
+    read = wcard("What it read", nexts([("folder", "api&#39;s goals and the roadmap as it stood", "9 items, 1 goal, read at 06:00"), ("issue", "14 tasks and their lanes", "from work records (#1309)"),
                                          ("git", "Dependencies from the forge", "2, from issue links"), ("info", "What it may change alone", "Next and Later; at most 3 moves")]), id_="p-wru-read")
     changes = wcard("Each change, its reason and result", wt([("", False), ("Change", False), ("Why", False), ("Result", False)], [
-        [mark(None), "api#163 to Next", "api#147 frees its slot by Friday", badge("ok", "Applied")],
+        [mark(None), "api#163 to Next", "run gh-5d02 failed on a 429, and the launch needs exports", badge("ok", "Applied")],
         [mark(None), "api#170 to Next", "billing#261 needs refund events", badge("ok", "Applied")],
         [mark("decide"), "api#170 into Now", "it is on the launch path", badge("approval", "Waits for you")],
         [mark("fix"), "api#175 out of Later", "no goal needs it", badge("refused", "Refused: a 4th move")]]), id_="p-wru-changes")

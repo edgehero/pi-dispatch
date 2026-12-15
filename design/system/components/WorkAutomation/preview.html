@@ -1,4 +1,4 @@
-<!-- @dsCard group="Automations" height=2110 width=1440 subtitle="One automation: its chain, what applies, merging by risk, delivered" -->
+<!-- @dsCard group="Automations" height=2070 width=1440 subtitle="One automation: its chain, what applies, merging by risk, delivered" -->
 <!doctype html>
 <html lang="en">
 <head>
@@ -6,14 +6,6 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Fix frontend issues</title>
 <style>
-.mk--todo { background: var(--parked); color: var(--on-parked); }
-.mk--todo .ic { width: 12px; height: 12px; }
-.ny__steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
-.ny__steps label { display: flex; gap: 8px; align-items: baseline; cursor: pointer; }
-.ny__steps input { flex: none; margin: 0; accent-color: var(--parked); transform: translateY(2px); }
-.ny__steps .is-done span { color: var(--ink-muted); text-decoration: line-through; }
-.ny__opts:not(:has([value="_wait"]:checked)) ~ .field[data-with="_wait"] { display: none; }
-.field-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; }
 .wf-applied { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 12px 14px; border-radius: 14px; background: var(--running-tint); color: var(--ink); font-size: 13.5px; line-height: 19px; }
 .wf-applied > span { flex: 1 1 220px; }
 .wf-applied .ic { color: var(--running-ink); }
@@ -270,7 +262,7 @@
 <nav class="wf-side" aria-label="Console">
   <a class="wf-brand" href="#"><span class="brandpill__m">pi</span>pi-dispatch</a>
   <a class="btn btn--primary wf-new" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-plus"/></svg>New task<kbd>N</kbd></a>
-  <div class="wf-nav"><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-home"/></svg><span>Home</span></a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-issue"/></svg><span>Tasks</span><span class="wf-badge" aria-label="10 need you">10</span></a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-folder"/></svg><span>Projects</span></a><div class="wf-projs"><a href="#"><span class="wf-pdot wf-pdot--1" aria-hidden="true"></span>api<small>5</small></a><a href="#"><span class="wf-pdot wf-pdot--2" aria-hidden="true"></span>web<small>5</small></a><a href="#"><span class="wf-pdot wf-pdot--3" aria-hidden="true"></span>billing<small>2</small></a><a href="#"><span class="wf-pdot wf-pdot--4" aria-hidden="true"></span>docs<small>1</small></a><a href="#"><span class="wf-pdot" aria-hidden="true"></span>ops<small>2</small></a></div><a href="#" aria-current="page"><svg class="ic" aria-hidden="true"><use href="#i-bolt"/></svg><span>Automations</span></a></div>
+  <div class="wf-nav"><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-home"/></svg><span>Home</span></a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-issue"/></svg><span>Tasks</span><span class="wf-badge" aria-label="10 need you">10</span></a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-folder"/></svg><span>Projects</span></a><div class="wf-projs"><a href="#"><span class="wf-pdot wf-pdot--1" aria-hidden="true"></span>api<small>5</small></a><a href="#"><span class="wf-pdot wf-pdot--2" aria-hidden="true"></span>web<small>5</small></a><a href="#"><span class="wf-pdot wf-pdot--3" aria-hidden="true"></span>billing<small>2</small></a><a href="#"><span class="wf-pdot wf-pdot--4" aria-hidden="true"></span>docs<small>2</small></a><a href="#"><span class="wf-pdot" aria-hidden="true"></span>ops<small>1</small></a></div><a href="#" aria-current="page"><svg class="ic" aria-hidden="true"><use href="#i-bolt"/></svg><span>Automations</span></a></div>
   <div class="wf-navh"><a href="#">System</a><a class="wf-health tone-attention" href="#"><span class="dot"></span>3 problems</a></div>
   <div class="wf-nav wf-nav--sys"><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-runs"/></svg><span>Runs</span></a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-fleet"/></svg><span>Fleet</span></a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-spend"/></svg><span>Spend</span></a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-config"/></svg><span>Settings</span></a></div>
   <div class="wf-foot">
@@ -290,7 +282,7 @@
   <div class="wf-head__end"><span class="wf-sw wf-sw--on" role="switch" aria-checked="true" aria-label="On"></span><a class="btn btn--sm" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-edit"/></svg>Edit</a></div>
 </div><nav class="wf-views" aria-label="Automation views"><a href="#" aria-current="page"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-home"/></svg>Overview</a><a href="#">Tasks</a><a href="#">Edit</a><a href="#">Merging</a><a href="#">History</a></nav><div class="wf-cols"><div class="wf-stack"><section class="wf-card" id="p-wa1-you" data-panel>
   <div class="wf-card__h"><h2>Needs you</h2><button class="wf-help" type="button" aria-label="What Needs you means" title="What Needs you means">?</button><span class="wf-card__sub">1, from its tasks</span><span class="wf-card__end"><a class="link" href="#">Its tasks</a></span></div>
-  <ul class="nys"><li class="ny"><div class="ny__top"><span class="mk mk--decide" role="img" aria-label="Yours to decide" title="Yours to decide">!</span><span class="wf-ptag wf-ptag--2">web</span><span class="ny__ref">web#415</span><span class="ny__kind">Approval</span><span class="ny__prio" title="Priority: high"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-flag"/></svg>High</span><time class="ny__when" datetime="2026-10-08T15:27:00Z" title="Asked 8 Oct, 15:27 UTC">12m ago</time></div>
+  <ul class="nys"><li class="ny"><div class="ny__top"><span class="mk mk--decide" role="img" aria-label="Yours to decide" title="Yours to decide">!</span><span class="wf-ptag wf-ptag--2">web</span><span class="ny__ref">web#415</span><span class="ny__kind">Approval</span><span class="ny__prio" title="Priority: high"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-flag"/></svg>High</span><time class="ny__when" datetime="2026-12-09T15:27:00Z" title="Asked 9 Dec, 15:27 UTC">12m ago</time></div>
   <b class="ny__t">Finish the browser tests</b>
   <blockquote class="ny__q"><p>&#8220;Raise this task&#39;s limit from $5.00 to $8.00 to finish 14 flaky tests?&#8221;</p><footer><span class="wf-pi wf-pi--sm" aria-label="pi">pi</span>pi asked in <span class="code">gh-7b21</span>, Fix frontend issues on mini2</footer></blockquote>
   <dl class="ny__f"><div><dt>Why you</dt><dd>web&#39;s council is in shadow: it would choose Approve, 3 of 3, and leaves the choice to you</dd></div><div><dt>pi suggests</dt><dd><b>Approve</b>, sure: the 14 tests left fail the same way as the 11 it fixed</dd></div><div><dt>Blocks</dt><dd>web#433, New checkout tests</dd></div><div><dt>Spent</dt><dd>$4.71 of its $5.00 limit, on OpenRouter, the model it drew; each answer starts one more run, with a limit of its own</dd></div></dl>

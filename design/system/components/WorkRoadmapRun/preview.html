@@ -1,4 +1,4 @@
-<!-- @dsCard group="Projects" height=1180 width=1440 subtitle="An update of a roadmap: what it read, each change, the checks, its states" -->
+<!-- @dsCard group="Projects" height=1210 width=1440 subtitle="An update of a roadmap: what it read, each change, the checks, its states" -->
 <!doctype html>
 <html lang="en">
 <head>
@@ -6,14 +6,6 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>An update of api&#x27;s roadmap</title>
 <style>
-.mk--todo { background: var(--parked); color: var(--on-parked); }
-.mk--todo .ic { width: 12px; height: 12px; }
-.ny__steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
-.ny__steps label { display: flex; gap: 8px; align-items: baseline; cursor: pointer; }
-.ny__steps input { flex: none; margin: 0; accent-color: var(--parked); transform: translateY(2px); }
-.ny__steps .is-done span { color: var(--ink-muted); text-decoration: line-through; }
-.ny__opts:not(:has([value="_wait"]:checked)) ~ .field[data-with="_wait"] { display: none; }
-.field-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; }
 .wf-applied { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 12px 14px; border-radius: 14px; background: var(--running-tint); color: var(--ink); font-size: 13.5px; line-height: 19px; }
 .wf-applied > span { flex: 1 1 220px; }
 .wf-applied .ic { color: var(--running-ink); }
@@ -322,7 +314,6 @@
 .lv__t { color: var(--ink-faint); font-size: 12px; font-variant-numeric: tabular-nums; }
 .lv .ic { margin-top: 2px; color: var(--ink-muted); }
 .lv--now { background: var(--running-tint); }
-.pb19 { width: 19%; } .pb62 { width: 62%; }
 .oc-ctl { display: flex; gap: 10px; flex-wrap: wrap; }
 .oc-ctl .seg, .wf-side2 .seg { flex-wrap: wrap; height: auto; }
 .oc-cover { margin: -6px 0 0; }
@@ -359,10 +350,6 @@
 .vw-frame { display: grid; grid-template-columns: 70px repeat(3, minmax(0, 1fr)); gap: 6px; align-items: center; padding: 12px; border-radius: 12px; box-shadow: inset 0 0 0 1px var(--line-strong); font-size: 12.5px; color: var(--ink-muted); }
 .vw-c { height: 18px; border-radius: 4px; background: var(--surface-2); }
 .vw-c--1 { background: var(--running-tint); } .vw-c--2 { background: var(--running); opacity: .55; } .vw-c--3 { background: var(--running); }
-.gps { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
-.gp { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 10px; border-radius: 12px; background: var(--surface); }
-.gp__m { display: grid; gap: 2px; min-width: 0; font-size: 13.5px; }
-.gp__m small { color: var(--ink-muted); font-size: 12px; }
 @media (max-width: 1180px) { .stts { grid-template-columns: repeat(2, minmax(0, 1fr)); } .rms { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 760px) { .stts, .stts--2 { grid-template-columns: minmax(0, 1fr); } .si { grid-template-columns: minmax(0, 1fr); padding: 24px 16px; } }
 
@@ -422,7 +409,7 @@
 <nav class="wf-side" aria-label="Console">
   <a class="wf-brand" href="#"><span class="brandpill__m">pi</span>pi-dispatch</a>
   <a class="btn btn--primary wf-new" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-plus"/></svg>New task<kbd>N</kbd></a>
-  <div class="wf-nav"><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-home"/></svg><span>Home</span></a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-issue"/></svg><span>Tasks</span><span class="wf-badge" aria-label="10 need you">10</span></a><a href="#" aria-current="page"><svg class="ic" aria-hidden="true"><use href="#i-folder"/></svg><span>Projects</span></a><div class="wf-projs"><a href="#"><span class="wf-pdot wf-pdot--1" aria-hidden="true"></span>api<small>5</small></a><a href="#"><span class="wf-pdot wf-pdot--2" aria-hidden="true"></span>web<small>5</small></a><a href="#"><span class="wf-pdot wf-pdot--3" aria-hidden="true"></span>billing<small>2</small></a><a href="#"><span class="wf-pdot wf-pdot--4" aria-hidden="true"></span>docs<small>1</small></a><a href="#"><span class="wf-pdot" aria-hidden="true"></span>ops<small>2</small></a></div><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-bolt"/></svg><span>Automations</span></a></div>
+  <div class="wf-nav"><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-home"/></svg><span>Home</span></a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-issue"/></svg><span>Tasks</span><span class="wf-badge" aria-label="10 need you">10</span></a><a href="#" aria-current="page"><svg class="ic" aria-hidden="true"><use href="#i-folder"/></svg><span>Projects</span></a><div class="wf-projs"><a href="#"><span class="wf-pdot wf-pdot--1" aria-hidden="true"></span>api<small>5</small></a><a href="#"><span class="wf-pdot wf-pdot--2" aria-hidden="true"></span>web<small>5</small></a><a href="#"><span class="wf-pdot wf-pdot--3" aria-hidden="true"></span>billing<small>2</small></a><a href="#"><span class="wf-pdot wf-pdot--4" aria-hidden="true"></span>docs<small>2</small></a><a href="#"><span class="wf-pdot" aria-hidden="true"></span>ops<small>1</small></a></div><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-bolt"/></svg><span>Automations</span></a></div>
   <div class="wf-navh"><a href="#">System</a><a class="wf-health tone-attention" href="#"><span class="dot"></span>3 problems</a></div>
   <div class="wf-nav wf-nav--sys"><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-runs"/></svg><span>Runs</span></a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-fleet"/></svg><span>Fleet</span></a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-spend"/></svg><span>Spend</span></a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-config"/></svg><span>Settings</span></a></div>
   <div class="wf-foot">
@@ -442,10 +429,10 @@
   <div class="wf-head__end"><a class="btn btn--sm" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-flag"/></svg>Open the roadmap</a></div>
 </div><div class="wf-cols"><div class="wf-stack"><section class="wf-card" id="p-wru-changes" data-panel>
   <div class="wf-card__h"><h2>Each change, its reason and result</h2></div>
-  <div class="wt-wrap"><table class="wt"><thead><tr><th scope="col"></th><th scope="col">Change</th><th scope="col">Why</th><th scope="col">Result</th></tr></thead><tbody><tr><td><span class="mk" aria-hidden="true"></span></td><td>api#163 to Next</td><td>api#147 frees its slot by Friday</td><td><span class="badge tone-ok"><svg class="ic" aria-hidden="true"><use href="#i-done"/></svg>Applied</span></td></tr><tr><td><span class="mk" aria-hidden="true"></span></td><td>api#170 to Next</td><td>billing#261 needs refund events</td><td><span class="badge tone-ok"><svg class="ic" aria-hidden="true"><use href="#i-done"/></svg>Applied</span></td></tr><tr><td><span class="mk mk--decide" role="img" aria-label="Yours to decide" title="Yours to decide">!</span></td><td>api#170 into Now</td><td>it is on the launch path</td><td><span class="badge tone-parked"><svg class="ic" aria-hidden="true"><use href="#i-shield"/></svg>Waits for you</span></td></tr><tr><td><span class="mk mk--fix" role="img" aria-label="Needs a fix" title="Needs a fix"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-attention"/></svg></span></td><td>api#175 out of Later</td><td>no goal needs it</td><td><span class="badge tone-refused"><svg class="ic" aria-hidden="true"><use href="#i-refused"/></svg>Refused: a 4th move</span></td></tr></tbody></table></div>
+  <div class="wt-wrap"><table class="wt"><thead><tr><th scope="col"></th><th scope="col">Change</th><th scope="col">Why</th><th scope="col">Result</th></tr></thead><tbody><tr><td><span class="mk" aria-hidden="true"></span></td><td>api#163 to Next</td><td>run gh-5d02 failed on a 429, and the launch needs exports</td><td><span class="badge tone-ok"><svg class="ic" aria-hidden="true"><use href="#i-done"/></svg>Applied</span></td></tr><tr><td><span class="mk" aria-hidden="true"></span></td><td>api#170 to Next</td><td>billing#261 needs refund events</td><td><span class="badge tone-ok"><svg class="ic" aria-hidden="true"><use href="#i-done"/></svg>Applied</span></td></tr><tr><td><span class="mk mk--decide" role="img" aria-label="Yours to decide" title="Yours to decide">!</span></td><td>api#170 into Now</td><td>it is on the launch path</td><td><span class="badge tone-parked"><svg class="ic" aria-hidden="true"><use href="#i-shield"/></svg>Waits for you</span></td></tr><tr><td><span class="mk mk--fix" role="img" aria-label="Needs a fix" title="Needs a fix"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-attention"/></svg></span></td><td>api#175 out of Later</td><td>no goal needs it</td><td><span class="badge tone-refused"><svg class="ic" aria-hidden="true"><use href="#i-refused"/></svg>Refused: a 4th move</span></td></tr></tbody></table></div>
 </section><section class="wf-card" id="p-wru-read" data-panel>
   <div class="wf-card__h"><h2>What it read</h2></div>
-  <ul class="wf-next"><li><svg class="ic ic--sm" aria-hidden="true"><use href="#i-folder"/></svg><span><b>api&#39;s goals and the roadmap as it stood</b><small>8 items, 1 goal, read at 06:00</small></span></li><li><svg class="ic ic--sm" aria-hidden="true"><use href="#i-issue"/></svg><span><b>14 tasks and their lanes</b><small>from work records (#1309)</small></span></li><li><svg class="ic ic--sm" aria-hidden="true"><use href="#i-git"/></svg><span><b>Dependencies from the forge</b><small>2, from issue links</small></span></li><li><svg class="ic ic--sm" aria-hidden="true"><use href="#i-info"/></svg><span><b>What it may change alone</b><small>Next and Later; at most 3 moves</small></span></li></ul>
+  <ul class="wf-next"><li><svg class="ic ic--sm" aria-hidden="true"><use href="#i-folder"/></svg><span><b>api&#39;s goals and the roadmap as it stood</b><small>9 items, 1 goal, read at 06:00</small></span></li><li><svg class="ic ic--sm" aria-hidden="true"><use href="#i-issue"/></svg><span><b>14 tasks and their lanes</b><small>from work records (#1309)</small></span></li><li><svg class="ic ic--sm" aria-hidden="true"><use href="#i-git"/></svg><span><b>Dependencies from the forge</b><small>2, from issue links</small></span></li><li><svg class="ic ic--sm" aria-hidden="true"><use href="#i-info"/></svg><span><b>What it may change alone</b><small>Next and Later; at most 3 moves</small></span></li></ul>
 </section></div><div class="wf-stack"><section class="wf-card" id="p-wru-judge" data-panel>
   <div class="wf-card__h"><h2>The checks</h2></div>
   <ul class="wf-next"><li><svg class="ic ic--sm" aria-hidden="true"><use href="#i-done"/></svg><span><b>Every item exists and is open</b><small>worker code, not a model</small></span></li><li><svg class="ic ic--sm" aria-hidden="true"><use href="#i-done"/></svg><span><b>Inside its limits</b><small>3 moves, $0.31 of $0.40</small></span></li><li><svg class="ic ic--sm" aria-hidden="true"><use href="#i-done"/></svg><span><b>Nothing moved into Now without a person</b></span></li><li><svg class="ic ic--sm" aria-hidden="true"><use href="#i-info"/></svg><span><b>The pinned issue</b><small>the flow reported it wrote it at 06:02; pi-dispatch does not read it back</small></span></li></ul>

@@ -94,7 +94,7 @@ def ring(pct, tone, size=96, stroke=9, label="", hold=0.8):
 
 def pbar(pct, tone="running", label="", h=8):
     return (f'<svg class="pbar tone-{tone}" height="{h}" role="img" aria-label="{E(label)}"><rect class="pbar__bed" width="100%" height="{h}" rx="{h/2}"/>'
-            f'<rect class="pbar__fill" width="{max(pct*100, 2):.1f}%" height="{h}" rx="{h/2}"/></svg>')
+            + (f'<rect class="pbar__fill" width="{max(pct*100, 2):.1f}%" height="{h}" rx="{h/2}"/>' if pct > 0 else "") + "</svg>")
 
 def doc(marker, title, style, body):
     return f"""{marker}

@@ -69,8 +69,9 @@ def confirm_page():
         ["A subscription", "It holds 1 job slot and $0.00 in the dollar windows: every model it may call runs on a subscription with no paid extra usage, which bills nothing (as the hosts publish their connections now). Its $2.00 job cap still applies to any call that could be billed."],
         ["A pool, not drawn yet", "It holds 1 job slot. Its model is drawn from strong when it starts: on OpenRouter it holds $2.00 (the per-job cap) in each dollar window that applies; on a plan, nothing in the dollar windows, up to $20.00 at list price."],
         ["It keeps the model it drew", "A retry, an answer or a follow-up goes on with the model its job drew, so the line is that model&#39;s: a cap on OpenRouter, nothing on a plan."],
-        ["No per-job cap", "It holds 1 job slot. No per-job dollar cap is set, so no dollar window can hold anything for it."],
-        ["No limit (#1456)", "It holds 1 job slot. No dollar cap and no turn limit, as its automation chose: a plan&#39;s window, the idle and stall limits and its time limit still stop it."],
+        ["No per-job cap", "It holds 1 job slot. No per-job dollar cap is set. <b>Where a dollar window applies to it, it is refused before it starts</b>, since a window needs a cap to hold. With no window, no dollar amount limits it; its turn limit and its idle limit still end it."],
+        ["No limit (#1456)", "It holds 1 job slot and $10.00 (this deployment&#39;s cap, PI_MAX_COST_USD) in each dollar window that applies, until it settles. Its automation has No limit, which lifts only its own dollar cap and turn limit. What can still stop it: that $10.00, a plan&#39;s window, the idle limit, the stall and time limits where they are set, and Stop."],
+        ["No limit, and no cap here either", "It holds 1 job slot. Its automation has No limit, and this deployment sets no cap for one run (PI_MAX_COST_USD). <b>Where a dollar window applies to it, it is refused before it starts</b>, since a window needs a cap to hold: the deployment&#39;s day, week or month, or a row for its repository, its project or a model. With no window, what can still stop it: a plan&#39;s window, the idle limit, the stall and time limits where they are set, and Stop."],
         ["Unknown", "Reserve unknown: the job&#39;s data could not be read, so what the worker will hold for it cannot be said."],
         ["Setting does not parse", "The deployment&#39;s dollar setting does not parse (2,00), so the worker refuses every job until it is fixed."]]), id_="p-wcf-holds")
     states = wcard("The bar in every state", tile_row(
@@ -161,24 +162,24 @@ def runtimeline_page():
 def runactions_page():
     msg = wcard("Message pi", f"""<div class="seg" role="group" aria-label="Kind"><button aria-pressed="true">Steer</button><button aria-pressed="false">Follow up</button></div>
   <p class="wf-hint">Steer is read after pi&#39;s current tool calls. Follow up is read once pi would otherwise stop. Both spend from this run&#39;s reservation.</p>
-  <div class="wf-box rta-box">Use the cursor helper in src/export/page.ts, not a new one.</div>
-  {acts(btn("Preview the steer", "primary", "steer"))}{cmd("pi-dispatch chat gh-91c3", "Or reply from your own pi")}""", id_="p-wra-chat")
+  <div class="wf-box rta-box">Use the KeyExpired error in src/auth/errors.ts, not a new one.</div>
+  {acts(btn("Preview the steer", "primary", "steer"))}{cmd("pi-dispatch chat gh-5e7a", "Or reply from your own pi")}""", id_="p-wra-chat")
     inbox = wcard("Inbox", wt([("", False), ("Message", False), ("From", False), ("Size", True), ("State", False), ("", False)], [
-        [mark(None), "Use the cursor helper in src/export/page.ts", "ops", "64 B", "queued", btn("Withdraw", "ghost")],
-        [mark(None), "Keep the old page size as the default", "sam", "41 B", "written", btn("Withdraw", "ghost")],
-        [mark(None), "Run the export tests before you push", "ops", "37 B", "read 14:12", ""]]) +
-        meterrow("Messages", "of 16", 3 / 16, "3", "16") + meterrow("Size", "of 64 KiB", 0.002, "142 B", "64 KiB") +
+        [mark(None), "Use the KeyExpired error in src/auth/errors.ts, not a new one.", "ops", "62 B", "queued", btn("Withdraw", "ghost")],
+        [mark(None), "Keep status 401 for an expired key", "sam", "34 B", "written", btn("Withdraw", "ghost")],
+        [mark(None), "Run the auth tests before you push", "ops", "34 B", "read 15:38", ""]]) +
+        meterrow("Messages", "of 16", 3 / 16, "3", "16") + meterrow("Size", "of 64 KiB", 0.002, "130 B", "64 KiB") +
         note("Withdraw is sure while a message is queued, and best effort once written: pi may already have read it. A message over 8 KiB is refused with its size."), id_="p-wra-inbox")
-    question = wcard("Its question", props([("Asked", "&#34;Keep page size 100, or make it a setting?&#34;, twice, at 14:02 and 14:20"), ("State", "answered by sam: a setting, default 100; run re-queued as gh-91c3-r1")]) +
-                     acts(btn("Withdraw", "ghost", "cancel")) + note("Withdraw, until gh-91c3-r1 starts: sam&#39;s answer is taken back, and the request waits for you again. Once it has started there is no undo."), id_="p-wra-question")
-    rerun = wcard("Run again", props([("Starts", "a new attempt on api#147 with the automation as it reads now"), ("Run after", '<span class="wf-box wf-box--sm">now</span>'),
+    question = wcard("Its question", props([("Asked", "&#34;Name the key&#39;s last 4 characters in the error?&#34;, twice, at 15:37 and 15:38"), ("State", "answered by sam: yes, the last 4; run re-queued as gh-5e7a-r1")]) +
+                     acts(btn("Withdraw", "ghost", "cancel")) + note("Withdraw, until gh-5e7a-r1 starts: sam&#39;s answer is taken back, and the request waits for you again. Once it has started there is no undo."), id_="p-wra-question")
+    rerun = wcard("Run again", props([("Starts", "a new attempt on api#165 with the automation as it reads now"), ("Run after", '<span class="wf-box wf-box--sm">now</span>'),
                                       ("Model", "drawn again from strong when it starts; the last attempt drew gemini-4-neon on Google AI Ultra"),
                                       ("Reserves", "on OpenRouter up to $2.00, against today&#39;s $25.00 ($15.04 paid); on a plan, no dollars, up to $20.00 at list price"), ("Undo", "cancels the new run")]) +
                    acts(btn("Run again", "primary", "rerun")), id_="p-wra-rerun")
-    fork = wcard("Fork", props([("From", '<span class="wf-box wf-box--sm">after turn 14, workspace saved</span>'), ("Model", '<span class="wf-box wf-box--sm">claude-opus-5-5</span>'),
-                                ("Thinking", '<span class="wf-box wf-box--sm">high</span>'), ("Message", '<span class="wf-box wf-box--sm">Try the cursor helper instead</span>'),
+    fork = wcard("Fork", props([("From", '<span class="wf-box wf-box--sm">after turn 3, workspace saved</span>'), ("Model", '<span class="wf-box wf-box--sm">claude-opus-5-5</span>'),
+                                ("Thinking", '<span class="wf-box wf-box--sm">high</span>'), ("Message", '<span class="wf-box wf-box--sm">Say in the error how to renew a key</span>'),
                                 ("Kept apart", "a new branch and pull request; the original attempt stays as it is"), ("Reserves", "on Claude Max: no dollars, up to $20.00 at list price")]) +
-                 acts(btn("Preview the fork", "primary", "")) + cmd("pi-dispatch chat gh-91c3 --fork-as-job --entry e5f6a7b8"), id_="p-wra-fork")
+                 acts(btn("Preview the fork", "primary", "")) + cmd("pi-dispatch chat gh-5e7a --fork-as-job --entry e5f6a7b8"), id_="p-wra-fork")
     states = wcard("When these are not offered", tile_row(
         state_tile(None, "Not steer-armed", "Its automation takes no messages: watch it instead.", ""),
         state_tile(None, "No session to fork", "Its automation keeps no session, so there is nothing to fork.", ""),
@@ -186,19 +187,20 @@ def runactions_page():
         state_tile(None, "Fork not on this venue", "openshell keeps no session store.", ""),
         state_tile(None, "Not offered for a re-run", "trigger-skew: the automation changed since this run started.", ""),
         state_tile(None, "Read-only or a viewer", "The console takes no changes, or the run is shown without chat.", "")), id_="p-wra-states")
-    inner = (head("Cursor pagination", f'{mark(None)} Attempt gh-91c3 on build3 · working 22m · turn 12 of 30', end=btn("Cancel", "ghost", "cancel")) +
+    inner = (head("Clear error for expired keys", f'{mark(None)} Attempt gh-5e7a on mini2 · follow-up 1 of 3 · working 3m · turn 4 of 30', end=btn("Cancel", "ghost", "cancel")) +
              f'<div class="wf-cols"><div class="wf-stack"><h3 class="wf-h3">While it runs</h3>{msg}{inbox}{question}</div><div class="wf-stack"><h3 class="wf-h3">After it ends</h3>{rerun}{fork}</div></div>' + states)
-    return wshell("Tasks", ["Tasks", "api#147", "Attempt gh-91c3"], inner)
+    return wshell("Tasks", ["Tasks", "api#165", "Attempt gh-5e7a"], inner)
 
 
 # ---------------------------------------------------------------- WorkSettingsEdit
 def settingsedit_page():
-    rows = [["provider", "anthropic", "default", ""], ["model", "claude-sonnet-5-5", "settings", ""], ["maxTurns", "40; No limit waits for #1456", "settings", ""],
+    rows = [["provider", "anthropic", "default", ""], ["model", "claude-sonnet-5-5", "settings", ""], ["maxTurns", "40, or No limit (waits for #1456)", "settings", ""],
             ["maxTokens", "not set", "", ""], ["concurrency", "3 on mini1; build3 has 4", ".env", ""], ["Dollars a day", "$25.00", "settings", ""],
             ["Dollars a week", "$120.00", "settings", ""], ["Jobs a day", "not set", "", ""], ["Tokens a day", "not set", "", ""], ["softHoldPct", "80%", "default", ""], ["Lock wait at most", "2h", "default", ""]]
     machine = '<div class="seg" role="group" aria-label="Machine"><button aria-pressed="true">mini1</button><button aria-pressed="false">build3</button><button aria-pressed="false">mini2</button></div>'
     table = wcard("Every setting", machine + wt([("Setting", False), ("Value", False), ("From", False), ("", False)],
                                       [[code(k), v, s, btn("Change", "ghost", "edit") if v != "not set" else btn("Set", "ghost", "plus")] for k, v, s, _ in rows]) +
+                  note("No limit as this deployment&#39;s maxTurns (PI_MAX_TURNS=none) holds for a run whose automation sets no number of its own. Always-on automations, reviews and follow-ups then use 30 turns, since nobody presses for those.") +
                   note("Each machine reads its own .env and settings, so values can differ: a row says so. Dollar caps are per machine. From says where a value comes from. A change goes to the chosen machine&#39;s worker, or to every machine with Apply to all."),
                   id_="p-wse2-settings")
     change = wcard("Change maxTurns", props([("Now", "40"), ("New", '<span class="wf-box wf-box--sm">50</span>'), ("Machine", "mini1; build3 and mini2 keep their own"), ("Applies to", "jobs that start after Confirm; running jobs keep 40")]) +
@@ -237,7 +239,7 @@ def modelsedit_page():
         props([("Caps", "OpenRouter $1.00 a run; plans $10.00 at list price a run. A pool with OpenRouter in it needs the dollar cap.")]) +
         acts(btn("Preview the weights", "", "eye"), btn("Check the pool", "ghost", "doctor")) + note("A check tells you; it never takes a candidate out. A paid check costs a fraction of a cent on OpenRouter and nothing on a plan; it is a person&#39;s, never an agent token&#39;s."), id_="p-wme-pools", sub="light")
     quota = wcard("Plans", meterrow("Claude Max, 5 hours", "last read 15:20; needs signing in again", 0.38, "38%", "100%") + meterrow("Claude Max, 7 days", "resets Mon 00:00", 0.61, "61%", "100%") +
-                  meterrow("Google AI Ultra, month", "resets 1 Nov", 0.44, "44%", "100%") +
+                  meterrow("Google AI Ultra, month", "resets 1 Jan", 0.44, "44%", "100%") +
                   note("ChatGPT Pro reports no window: a limit shows when one is met. Extra usage off on all three. A full plan leaves its models out of new draws, and a job that drew it waits or draws again among the other plans, never onto OpenRouter."), id_="p-wme-quota")
     canary_form = props([("Role", '<span class="wf-box wf-box--sm">fix</span>'), ("Try", '<span class="wf-box wf-box--sm">gpt-6.2-sol, on ChatGPT Pro</span>'), ("Skill", '<span class="wf-box wf-box--sm">frontend-fix</span>'),
                          ("Runs", '<span class="wf-box wf-box--sm">5 kept runs</span>'), ("Cap", '<span class="wf-box wf-box--sm">$10.00 at list price a run</span>')])
@@ -322,10 +324,10 @@ CSS6 = """
 
 README6 = {
     "WorkConfirm": rd("The preview-and-confirm bar every write goes through: what changes, what it holds, who may act, and every state from previewing to done with Undo.",
-                      "- **The bar**: what happens, what it holds (a slot, the dollars per window), Undo, who may act (above the bar, as on every preview) and the audit name, Confirm with its expiry.\n- **A bulk preview**: one line per job, what is left out, the total held.\n- **What it holds**, in each case: a cap, zero-rated, a subscription, no cap, not known, a setting that does not parse.\n- **Every state**: previewing, no change, refused, this console cannot take it, the preview failed, the confirmation cannot be used (expired, another sign-in or action), changed since, Valkey not reached, the fleet did not answer, the audit log not written, could not be made, did not finish, partly done with Reload, no answer, signed out, done with Undo.\n- **Who may act**: an agent alone, a person confirms for an agent, a person only or on the fleet chat's card, a person only.",
+                      "- **The bar**: what happens, what it holds (a slot, the dollars per window), Undo, who may act (above the bar, as on every preview) and the audit name, Confirm with its expiry.\n- **A bulk preview**: one line per job, what is left out, the total held.\n- **What it holds**, in each case: a cap, zero-rated, a subscription, a pool not drawn yet, the model a run keeps, no cap, No limit (#1456), not known, a setting that does not parse. No limit lifts only the automation's own dollar cap and turn limit: where the deployment sets a cap for one run (`PI_MAX_COST_USD`) the run holds that, and the line says so; where it sets none, a run that any dollar window applies to (the deployment's, or a row for its repository, its project or a model) is refused before it starts, since a window needs a cap to hold, and only a run with no window goes on without one. Either way the line names what can still stop the run. An always-on automation, a review and a follow-up never have No limit: nobody presses for those, so they keep a number (30 turns where nothing else is set).\n- **Every state**: previewing, no change, refused, this console cannot take it, the preview failed, the confirmation cannot be used (expired, another sign-in or action), changed since, Valkey not reached, the fleet did not answer, the audit log not written, could not be made, did not finish, partly done with Reload, no answer, signed out, done with Undo.\n- **Who may act**: an agent alone, a person confirms for an agent, a person only or on the fleet chat's card, a person only.",
                       ["p-wcf-bar", "p-wcf-bulk", "p-wcf-holds", "p-wcf-who", "p-wcf-states"],
                       "Each action's preview, ticket and audit row (`actions.mjs`, `confirm-view.mjs`), the reserve, the action policy.",
-                      "It keeps ConfirmStates whole, in the shell. Every page's writes use it.", B6),
+                      "It keeps ConfirmStates whole, in the shell. Every page's writes use it.\n\n**Changed for #1456.** No limit read as no dollar cap at all. The owner decided on 15 Dec that the deployment's cap still applies where it is set, so the line names it and what it holds, and a second line says what happens where there is none. The line for No per-job cap said that no dollar window can hold anything for the run, which is the console's line today (`reserveText`); the worker refuses such a run where a window applies, so the card says that now.", B6),
     "WorkLive": rd("How every page says it is live, behind or could not read: the top line's pill, a panel kept still, failed reads, a live transcript, stream limits and the person menu.",
                    "- **The pill**: Live, Reconnecting, Not live with Reload, Signed out; which pages are live and which are drawn once.\n- **A panel in use is not swapped**: newer data waits.\n- **A read that fails**: nothing to show, shown as last seen, at least; Pause everything still offered.\n- **A transcript**: following, scrolled up, stale.\n- **Limits**: live tabs per token and for the console; a session that ends.\n- **The person menu**: role, theme, Sign out.",
                    ["p-wlv-pill", "p-wlv-reads", "p-wlv-transcript", "p-wlv-still", "p-wlv-limits", "p-wlv-menu"],
@@ -342,7 +344,7 @@ README6 = {
                          "The run's session and inbox, its question record, the planner's re-run check, saved fork points.",
                          "It keeps RunChatStates and ForkRun whole on a run's page.", P6),
     "WorkSettingsEdit": rd("Settings > General as editors: every setting with its source and Change, a change with its diff, pause windows and scoped limits as rows, and Undo.",
-                           "- **Every setting**: its value and where it comes from; Change or Set.\n- **A change**: now and new, what it applies to, the diff, Confirm; a key outside the list is refused by name.\n- **Pause windows** and **scoped limits**: Add, Change, Delete.\n- **Not set**, and where settings live.\n- **After a change**: the audit row and Undo.",
+                           "- **Every setting**: its value and where it comes from; Change or Set. maxTurns takes No limit too, once #1456 lands; always-on automations, reviews and follow-ups then use 30 turns, and the page says so.\n- **A change**: now and new, what it applies to, the diff, Confirm; a key outside the list is refused by name.\n- **Pause windows** and **scoped limits**: Add, Change, Delete.\n- **Not set**, and where settings live.\n- **After a change**: the audit row and Undo.",
                            ["p-wse2-settings", "p-wse2-windows", "p-wse2-limits", "p-wse2-change", "p-wse2-done", "p-wse2-unset"],
                            "The settings overlay, pause windows and scoped limits (`config.mjs`), the closed key list, the audit.",
                            "It keeps ConfigScreen whole as Settings' editors.", P6),
@@ -367,7 +369,7 @@ CARDS6 = [
     ("WorkConfirm", 1100, 1440, "The preview-and-confirm bar and its states", "Retry gh-5d10", confirm_page),
     ("WorkLive", 1000, 1440, "Live, reconnecting, not live; failed reads; the person menu", "Live and outage states", live_page),
     ("WorkRunTimeline", 1000, 1440, "Home's run timeline, expanded", "Timeline", runtimeline_page),
-    ("WorkRunActions", 1200, 1440, "Steer, follow up, inbox, Run again, Fork", "Attempt gh-91c3", runactions_page),
+    ("WorkRunActions", 1200, 1440, "Steer, follow up, inbox, Run again, Fork", "Attempt gh-5e7a", runactions_page),
     ("WorkSettingsEdit", 1200, 1440, "Every setting as a control, pause windows, scoped limits", "Settings, General", settingsedit_page),
     ("WorkModelsEdit", 1000, 1440, "A model role, random pools, quota, canaries", "Change fix", modelsedit_page),
     ("WorkResidentEdit", 1200, 1440, "Always-on automations as forms", "Change triage", residentedit_page),

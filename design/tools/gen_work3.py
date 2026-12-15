@@ -19,17 +19,58 @@ from gen_roadmaps import gantt, R, G, GT_LEGEND, GT_CSS
 
 _rm.TODAY = _dt.date(2026, 12, 9)  # the Work first story reads on 9 Dec
 
+# ---------------------------------------------------------------- a plan (#1310), which WorkGoal, WorkRoadmap and WorkHome draw
+# "Goal" is two things, so the cards keep two words. A project's GOALS are its roadmap's setting: the billing launch on 15 Jan,
+# with the path to it and its slack. A PLAN is what a person writes in New task, A goal: its words, its tasks in order, its own
+# date. It is one project's (the owner, 15 Dec), and changes nothing of the project's goals. The plan below is the same one on
+# every card that draws it: written and confirmed at 08:40 on 9 Dec, the day the roadmap timelines read on.
+GOAL = PLAN_WORDS   # gen_work.py, where Home names it
+GOAL_NOW = (3, 5)   # what api's Now holds before it, and its limit (WorkRoadmap's lanes, WorkRoadmapItem's history)
+PLAN = [
+    dict(ref="api#176", repo="acme/api", title="Keep an export schedule for each account", needs=[], lane="Now",
+         body="An account can have up to 5 schedules: daily, weekly or monthly, at an hour in UTC. Keep them in a table of their own, and read and change them at /v1/export-schedules.\n\nDone when\n- A schedule can be made, read, changed and deleted.\n- A sixth one is refused, and the answer says why.\n- Tests cover both."),
+    dict(ref="api#177", repo="acme/api", title="Mail a link when an export is done", needs=[], lane="Now",
+         body="Send one mail to the person who asked for the export, with a link that works for 7 days. Never send the file itself."),
+    dict(ref="api#178", repo="acme/api", title="Run the exports that are due, every hour", needs=[1, 2], lane="Next",
+         body="Every hour, run each schedule that is due and mail its link. A schedule whose export failed is tried once more, then it waits for its next time."),
+    dict(ref="api-docs#94", repo="acme/api-docs", title="Document scheduled exports", needs=[3], lane="Next",
+         body="One page: what a schedule is, its limits, and what the mail holds. Link it from the exports page."),
+]
+PLAN_REPOS = ["acme/api", "acme/api-docs"]
+
+
+def needs_words(needs, refs=False):
+    names = [PLAN[n - 1]["ref"] if refs else f"task {n}" for n in needs]
+    return " and ".join(names)
+
+
+def from_plan():
+    """The mark of a roadmap item that a confirmed plan placed (#1310): a tag, since where an item comes from is no state."""
+    return f'<span class="wf-tag" title="Placed by a plan a person confirmed">{sm("layers")}from a plan</span>'
+
+
+def plan_bar(n, start, end):
+    """Task n of the plan as a bar of api's timeline: its title, its reference and what it needs are the plan's own."""
+    t = PLAN[n - 1]
+    return R(t["ref"], t["title"], "plan", start, end, deps=[PLAN[k - 1]["ref"] for k in t["needs"]], note="from a plan")
+
+
 # The roadmap timelines draw what waits on what (#1254): solid arrows are dependencies from the forge, dashed ones the
 # roadmap flow inferred, amber ones leave something stuck; the path to a goal date is outlined.
 WORK_API_ROWS = [
     G("Now"),
     R("api#131", "Export limit: per key or account?", "parked", "30 Nov", None, note="needs you: gh-2f6a asks", stall="12 Dec", crit=True),
-    R("api#147", "Cursor pagination", "now", "4 Dec", "12 Dec", note="running gh-91c3"),
+    R("api#165", "Clear error for expired keys", "now", "7 Dec", "10 Dec", note="running gh-5e7a"),
     R("api#160", "Export filters, in the API", "now", "3 Dec", "10 Dec", note="PR #168, ready to merge"),
+    plan_bar(1, "10 Dec", "13 Dec"),
+    plan_bar(2, "10 Dec", "12 Dec"),
     G("Next"),
-    R("api#140", "Rate limit docs page", "blocked", "12 Dec", "17 Dec", deps=["api#131"], note="blocked by api#131", crit=True),
+    R("api#147", "Cursor pagination", "plan", "10 Dec", "12 Dec"),
     R("api#163", "Retry exports on HTTP 429", "plan", "12 Dec", "16 Dec", flow_deps=["api#147"], note="after api#147"),
+    R("api#140", "Rate limit docs page", "blocked", "12 Dec", "17 Dec", deps=["api#131"], note="blocked by api#131", crit=True),
     R("api#170", "Refund events in exports", "plan", "16 Dec", "21 Dec"),
+    plan_bar(3, "14 Dec", "18 Dec"),
+    plan_bar(4, "19 Dec", "21 Dec"),
     G("Later"),
     R("api#175", "A read-only GraphQL API", "later", "4 Jan", "15 Jan"),
     R("api#180", "Export the audit log", "later", "6 Jan", "12 Jan"),
@@ -44,8 +85,9 @@ WORK_API_ROWS = [
 WORK_FLEET_ROWS = [
     G("api"),
     R("api#131", "Export limit: per key or account?", "parked", "30 Nov", None, note="needs you", stall="12 Dec", crit=True),
-    R("api#147", "Cursor pagination", "now", "4 Dec", "12 Dec", note="running gh-91c3"),
+    R("api#165", "Clear error for expired keys", "now", "7 Dec", "10 Dec", note="running gh-5e7a"),
     R("api#160", "Export filters, in the API", "now", "3 Dec", "10 Dec", note="PR #168"),
+    R("api#147", "Cursor pagination", "plan", "10 Dec", "12 Dec"),
     R("api#140", "Rate limit docs page", "blocked", "12 Dec", "17 Dec", deps=["api#131"], note="blocked by api#131", crit=True),
     R("api#163", "Retry exports on HTTP 429", "plan", "12 Dec", "16 Dec", flow_deps=["api#147"]),
     G("web"),
@@ -93,7 +135,7 @@ def person_menu():
     return f"""<details class="wf-menu" open>
   <summary class="wf-me wf-me--remembered" title="ops, Operator, remembered">{person("op")}<span><b>ops</b><small>Operator, remembered</small></span></summary>
   <div class="wf-menu__b">
-    <p class="wf-menu__l">Signed in <time datetime="{FIXTURE_DATE}T13:39:00Z" title="Signed in 8 Oct, 13:39 UTC">2h ago</time></p>
+    <p class="wf-menu__l">Signed in <time datetime="{STORY_DATE}T13:39:00Z" title="Signed in 9 Dec, 13:39 UTC">2h ago</time></p>
     <button class="wf-menu__i" type="button">{ic("theme")}<span>Theme<small>follows the system</small></span></button>
     <button class="wf-menu__i" type="button">{ic("logout")}<span>Sign out<small>this browser only, which stops remembering it</small></span></button>
   </div>
@@ -222,10 +264,10 @@ def host_page():
   <p class="wf-sys__l">Start the proxy goes to build3&#39;s worker as a request: sent, taken, done, or refused with its reason (#1293). Once it answers, Run again on billing#260.</p>
   {fold("Or on build3 itself", f'<p class="wf-sys__l">{code("systemctl --user restart pi-dispatch-egress-proxy.service")} A restart cuts the tunnels of running jobs.</p>', sub="")}""", id_="p-who-now")
     jobs = wcard("Jobs on build3", wt([("", False), ("Task", False), ("Attempt", False), ("State", False), ("For", True)], [
-        [mark(None), '<a class="link" href="#">api#147</a> Cursor pagination', code("gh-91c3"), badge("running", "Working"), "22m"],
+        [mark(None), '<a class="link" href="#">billing#261</a> Usage metering for exports', code("gh-3c90"), badge("running", "Working"), "41m"],
         [mark("fix"), '<a class="link" href="#">billing#260</a> Round refunds to the cent', code("gh-e9a0"), badge("refused", "Refused: proxy down"), "9m"],
         [mark(None), '<a class="link" href="#">api#163</a> Retry exports on HTTP 429', "", badge("held", "In line"), "4m"]]), id_="p-who-jobs")
-    slots = wcard("Room", stats([("Slots", "1 of 3", "busy; 1 held for billing#260"), ("Memory", "9 GiB", "promised of a 24 GiB budget"), ("CPU", "5 cores", "promised of 12")]), id_="p-who-room")
+    slots = wcard("Room", stats([("Slots", "1 of 3", "busy; 1 held by a cancelled run"), ("Memory", "9 GiB", "promised of a 24 GiB budget"), ("CPU", "5 cores", "promised of 12")]), id_="p-who-room")
     venues = wcard("Where jobs run here", wt([("Venue", False), ("Declares", False), ("Serves", False), ("Checked", False)], [
         ["<b>podman</b>, rootless", "no host network, a fresh container a job", "forge jobs", "2m ago"],
         ["<b>local</b>", "the host itself", "nothing: off on build3", ""],
@@ -304,36 +346,51 @@ when those issues land."""
 
 
 # ---------------------------------------------------------------- WorkRoadmap
-RM = {"Now": [("api#147", "Cursor pagination", "running", "Working"), ("api#131", "Export limit: per key or per account?", "parked", "Needs you"), ("api#160", "Export filters, in the API", "attention", "In review")],
-      "Next": [("api#163", "Retry exports on HTTP 429", "idle", "In line"), ("api#170", "Refund events in exports", "idle", "Not started")],
+# The plan's items stand in the lanes it placed them in, after what was there (#1310).
+RM = {"Now": [("api#131", "Export limit: per key or per account?", "parked", "Needs you"), ("api#165", "Clear error for expired keys", "running", "Working"), ("api#160", "Export filters, in the API", "attention", "In review")] +
+             [(t["ref"], t["title"], "idle", "Not started") for t in PLAN if t["lane"] == "Now"],
+      "Next": [("api#147", "Cursor pagination", "idle", "Not started"), ("api#163", "Retry exports on HTTP 429", "idle", "In line"),
+               ("api#140", "Rate limit docs page", "idle", "Blocked"), ("api#170", "Refund events in exports", "idle", "Not started")] +
+              [(t["ref"], t["title"], "idle", "Not started") for t in PLAN if t["lane"] == "Next"],
       "Later": [("api#175", "A read-only GraphQL API", "idle", "Not started"), ("api#180", "Export the audit log", "idle", "Not started")]}
 
 
 def roadmap_page():
-    goal = wcard("Goal: the billing launch, 15 Jan", f"""<div class="pbar" role="img" aria-label="62% done"><span class="pbar__f pb62"></span></div>
-  <p class="wf-sys__l">14 of 22 tasks merged; 7 days of slack. On its path: api#131 (needs you), api#140, then billing#270.</p>""", id_="p-wrm-goal", end='<a class="link" href="#">Edit goals</a>')
+    goal = wcard("Goal: the billing launch, 15 Jan", f"""<div class="tk__prog">{pbar(14 / 22, "ok", "14 of 22 tasks merged", h=8)}<small>14 of 22 merged</small></div>
+  <p class="wf-sys__l">7 days of slack. On its path: api#131 (needs you), api#140, then billing#270.</p>""", id_="p-wrm-goal", end='<a class="link" href="#">Edit goals</a>')
     cols = ""
     for lane, items in RM.items():
-        it = "".join(f'<li><span class="tk__ref">{r}</span><b>{t}</b>{badge({"running": "running", "parked": "awaiting", "attention": "attention", "idle": "held"}[tone], w)}</li>' for r, t, tone, w in items)
-        cols += f'<section class="rm"><h3 class="wf-h3">{lane}</h3><ul>{it}</ul></section>'
-    lanes = wcard("Now, Next, Later", f'<div class="rms">{cols}</div>', id_="p-wrm-lanes", sub="kept by the api roadmap automation")
-    changed = wcard("What changed this morning, and why", nexts([("flag", "api#163 moved to Next", "api#147 frees its slot by Friday; undo"),
+        planned = [t["ref"] for t in PLAN]
+        it = "".join(f'<li><span class="tk__ref">{r}</span><b>{t}</b><span class="tk__acts">{badge({"running": "running", "parked": "awaiting", "attention": "attention", "idle": "held"}[tone], w)}{from_plan() if r in planned else ""}</span></li>' for r, t, tone, w in items)
+        cols += f'<section class="rm"><h3 class="wf-h3">{lane}{f" · {len(items)} of {GOAL_NOW[1]}" if lane == "Now" else ""}</h3><ul>{it}</ul></section>'
+    lanes = wcard("Now, Next, Later", f'<div class="rms">{cols}</div>' + note("from a plan: a person confirmed it in New task, and the plan moves its next one into Now when one of it closes."), id_="p-wrm-lanes", sub="kept by the api roadmap automation")
+    # A plan in short (#1310): its words, how far it is, and Close plan. Its whole record is WorkGoal's, one press away. It is
+    # never called a goal here, where the project's own goals stand above it.
+    plan = wcard("A plan", f"""<p class="gps__goal">{GOAL}</p>
+  <div class="tk__prog">{pbar(0, "ok", "0 of 4 done", h=8)}<small>0 of 4 done</small></div>
+  {props([("State", badge("running", "Open")), ("Confirmed", "by ops, today 08:40"), ("By", "15 Jan"), ("Keeps moving", "until 8 Jan at the latest"),
+          ("In Now", "api#176, api#177"), ("Moves into Now next", "api#178, then api-docs#94, as one of the plan closes")])}""" +
+                 say("<b>Nothing of it has started.</b> Drive is in shadow, so start one with its label, pi:fix.") +
+                 acts(btn("Open the plan", "", "chev-r"), btn("Close plan", "ghost")) +
+                 note("Close plan shows a preview first. It moves nothing back, closes no issue and stops no run: from then on the moves are yours. A plan whose issues have all closed says Done; a closed one says by whom and when."), id_="p-wrm-plan", sub="made in New task; the goals above are the project&#39;s own")
+    changed = wcard("What changed this morning, and why", nexts([("layers", "api#176 and api#177 into Now, api#178 and api-docs#94 into Next", "ops confirmed a plan, 08:40"),
+                                                                  ("flag", "api#163 moved to Next", "run gh-5d02 failed on a 429, and the launch needs exports; undo"),
                                                                   ("flag", "api#170 added to Next", "billing#261 needs refund events; undo"),
                                                                   ("info", "api#175 stays in Later", "no goal needs it before 15 Jan")]), id_="p-wrm-changed")
     wait = wcard("Waiting for you", nexts([("parked", "Answer api#131", "per API key or per account; it blocks the launch path"),
-                                            ("shield", "Approve moving api#170 into Now", 'the roadmap may move items into Next alone, not into Now; api&#39;s council is in shadow and would apply it, 3 of 3. <a class="link" href="#">The council&#39;s own page</a>'),
+                                            ("shield", "Approve moving api#170 into Now", 'the roadmap may move items into Next alone, not into Now, which is full, so this would go past its limit; api&#39;s council is in shadow and would apply it, 3 of 3. <a class="link" href="#">The council&#39;s own page</a>'),
                                             ("attention", "Flagged by the council: drop api#175", 'the maintainer of api&#39;s council flagged it: its text tries to steer whoever reads it. The flow&#39;s reason is left out. <a class="link" href="#">The council&#39;s own page</a>')]), id_="p-wrm-waiting")
     tl = wcard("Timeline: what waits on what", work_gantt(WORK_API_ROWS, "wrm-gt", "api's roadmap to the billing launch") +
                '<p class="wf-sys__l">Forecasts from the last 30 days of each kind of task. The path to 15 Jan runs api#131 (needs you), api#140, billing#270; answering api#131 frees it.</p>',
                id_="p-wrm-timeline", end='<div class="seg" role="group" aria-label="Range"><button aria-pressed="false">2 weeks</button><button aria-pressed="true">To the goal</button></div>')
     keep = wcard("How this roadmap is kept", '<div class="seg" role="group" aria-label="Mode"><button aria-pressed="false">Off</button><button aria-pressed="false">Advise</button><button aria-pressed="true">Keep</button><button aria-pressed="false">Drive</button></div>' +
-                 props([("Keep", "pi orders Next and Later, with a reason each; moves into Now wait for you"), ("Limits", "at most 3 moves an update, $0.40 an update"),
+                 props([("Keep", "pi orders Next and Later, with a reason each; moves into Now wait for you"), ("Limits", "Now holds at most 5; at most 3 moves an update, $0.40 an update"),
                         ("Runs", "every day at 06:00, and 15 minutes after a failed or parked run, or an item closed or merged on the forge"), ("Pinned issue", "one issue the flow writes after each update; pi-dispatch records what the flow says and never reads it back")]) +
-                 say("<b>Drive, in shadow:</b> it would have started api#163 on 3 Dec and api#170 on 5 Dec; you started both the same day.", "", None), id_="p-wrm-keep",
+                 say("<b>Drive, in shadow:</b> it would have started api#160 on 3 Dec and api#165 on 7 Dec; you started both the same day.", "", None), id_="p-wrm-keep",
                  end='<a class="link" href="#">Last update</a>')
     tabs = views(PROJECT_VIEWS, "Roadmap", "Project views")
     inner = (head("api", f'{ptag("api")} acme/api, acme/api-docs · the roadmap', end=btn("Update now", "", "rerun")) + tabs +
-             f'<div class="wf-cols"><div class="wf-stack">{goal}{lanes}</div><div class="wf-stack">{wait}{changed}{keep}</div></div>' + tl)
+             f'<div class="wf-cols"><div class="wf-stack">{goal}{lanes}{plan}</div><div class="wf-stack">{wait}{changed}{keep}</div></div>' + tl)
     return wshell("Projects", ["Projects", "api", "Roadmap"], inner)
 
 
@@ -517,7 +574,7 @@ def credentials_page():
     forge = wcard("Forge tokens", wt([("Attempt", False), ("Repository", False), ("May", False), ("Ends", False)], [
         [code("gh-8d14"), "acme/web", "push a branch, open a pull request", "with the job"],
         [code("gh-3c90"), "acme/billing", "push a branch, open a pull request", "with the job"],
-        [code("gh-4c2e"), "acme/web", "push a branch, open a pull request", "revoked 13:22, when it ended"],
+        [code("gh-4c2e"), "acme/web", "push a branch, open a pull request", "revoked 14:47, when it ended"],
         [code("gl-21a0"), "acme/infra, GitLab", "push a branch, open a merge request", "not revocable: ends at its set time"],
         [code("gh-e9a0"), "acme/billing", "none: it never started", "never issued"]]) +
         '<p class="wf-sys__l">A GitHub App token: one repository, one hour at most, revoked when the job ends. A personal token, gh, or a GitLab, Forgejo or Azure token cannot be revoked; the run says so.</p>', id_="p-wcr-forge")
@@ -545,14 +602,14 @@ def outcomes_page():
         [ptag("api"), "11", "8", "89%", "75%", "4h", "$1.20"], [ptag("web"), "12", "10", "91%", "80%", "2h", "$1.10"], [ptag("billing"), "5", "3", "75%", "67%", "6h", "$2.40"],
         [ptag("docs"), "3", "3", "100%", "100%", "1h", "$0.22"], [ptag("ops"), "0", "0", "none", "none", "", ""]]), id_="p-wo-by")
     rows = [[mark(None), '<a class="link" href="#">web#516</a> Sort exports by date', code("gh-4c2e"), "#523", "3 of 3 passed at the head", "approved", badge("ok", "Merged"), "stable in 6 days", "$1.04"],
-            [mark("ready"), '<a class="link" href="#">api#160</a> Export filters', code("gh-5e7a"), "#168", "3 of 3 passed at the head", "approved", badge("ok", "Ready to merge"), "", "$1.90"],
+            [mark("ready"), '<a class="link" href="#">api#160</a> Export filters', code("gh-c7e5"), "#168", "3 of 3 passed at the head", "approved", badge("ok", "Ready to merge"), "", "$1.90"],
             [mark("fix"), '<a class="link" href="#">api#152</a> Index for exports', code("gh-91aa"), "#159", "3 of 3 passed at the head", "approved", badge("failed", "Merged"), "reverted 7 Dec", "$0.80"],
-            [mark(None), '<a class="link" href="#">web#521</a> Empty state for exports', code("gh-a40b"), "#529", "not read yet", "none yet", badge("attention", "Open"), "", "$0.55"],
+            [mark(None), '<a class="link" href="#">web#521</a> Empty state for exports', code("gh-2e90"), "#529", "not read yet", "none yet", badge("attention", "Open"), "", "$0.55"],
             [mark(None), '<a class="link" href="#">docs#86</a> Export guide', code("gh-a2d8"), "#40", "could not be read", "none needed", badge("ok", "Merged"), "stable", "$0.22"]]
     lst = wcard("Each attempt, to its end", wt([("", False), ("Task", False), ("Attempt", False), ("Pull request", False), ("Checks", False), ("Review", False), ("Delivery", False), ("After the merge", False), ("Cost", True)], rows) +
                 '<p class="wf-sys__l">&#34;Passed at the head&#34;, never &#34;verified&#34;: the tests are the repository&#39;s. Stable is 7 days after the merge with no revert and no failed checks on the merge commit.</p>', id_="p-wo-list")
-    goals = wcard("Toward goals", f"""<div class="pbar" role="img" aria-label="64% of the launch merged"><span class="pbar__f pb62"></span></div>
-  <p class="wf-sys__l"><b>Billing launch, 15 Jan</b>: 14 of 22 tasks merged. A merged task moves its roadmap item to Done by itself.</p>""", id_="p-wo-goals")
+    goals = wcard("Toward goals", f"""<div class="tk__prog">{pbar(14 / 22, "ok", "14 of 22 tasks merged", h=8)}<small>14 of 22 merged</small></div>
+  <p class="wf-sys__l"><b>Billing launch, 15 Jan.</b> A merged task moves its roadmap item to Done by itself.</p>""", id_="p-wo-goals")
     learn = wcard("What it learned", f"""{say("Pull requests from Fix api issues that touched <code class='wf-mono'>db/migrations</code> were reverted twice this month.")}
   <p class="wf-sys__l">pi proposes: changes under db/migrations need a person&#39;s review before the merge gate. It applies to Fix api issues only.</p>
   <div class="tk__acts">{btn("Preview the change", "primary")}{btn("Not now", "ghost")}</div>""", id_="p-wo-learn")
@@ -562,36 +619,185 @@ def outcomes_page():
 
 
 # ---------------------------------------------------------------- WorkGoal (#1310)
-PLAN = [("api", "Export filters in the API", "Fix api issues", "", "$2.00"), ("web", "Filter controls on the exports page", "Fix frontend issues", "after 1", "$2.00"),
-        ("billing", "Billing exports use the filters", "Fix billing issues", "after 1", "$3.00"), ("docs", "Document export filters", "Fix docs typos", "after 1 and 2", "$0.50")]
+def plan_row(i, t, open_=False):
+    """One task of the goal as a form: its place, its title, its repository, what it needs, and its text folded."""
+    n = i + 1
+    sel = "".join(f'<option{" selected" if r == t["repo"] else ""}>{r}</option>' for r in PLAN_REPOS)
+    if i:
+        boxes = "".join(f'<label class="wf-check"><input type="checkbox"{" checked" if k in t["needs"] else ""} aria-label="Task {n} needs task {k}"> {k}</label>' for k in range(1, n))
+    else:
+        boxes = '<span class="muted">nothing before it</span>'
+    up = btn("Up", "ghost") if i else ""
+    down = btn("Down", "ghost") if n < len(PLAN) else ""
+    text = (f'<textarea class="wf-compose__t wf-box wf-grow wf-grow--4" rows="5" aria-label="The text of task {n}">{t["body"]}</textarea>'
+            '<p class="wf-hint">It opens as the issue&#39;s text, as it stands here. Up to 4,000 characters.</p>')
+    return f"""<li class="gp">
+  <div class="gp__h"><span class="wf-n">{n}</span><span class="wf-tag">{t["lane"]}</span>{up}{down}{btn("Take out", "ghost")}</div>
+  <textarea class="wf-box wf-title" rows="1" aria-label="The title of task {n}">{t["title"]}</textarea>
+  <div class="gp__f"><div><label for="wg-r{n}">Repository</label><select class="select" id="wg-r{n}">{sel}</select></div>
+    <div><span>Needs, first</span><span class="gp__n" role="group" aria-label="What task {n} needs">{boxes}</span></div></div>
+  {fold("Its text", text, open_=open_, sub="read it before you create")}
+</li>"""
 
 
-def goal_page():
-    plan = "".join(f"""<li class="gp"><span class="wf-n">{i + 1}</span><label class="wf-check"><input type="checkbox" checked aria-label="Include task {i + 1}"></label>
-  <div class="gp__m"><span>{ptag(p)} <b>{t}</b></span><small>{a} · {lim} a run{(" · starts " + d) if d else " · starts now"}</small></div><a class="link" href="#">Edit</a></li>""" for i, (p, t, a, d, lim) in enumerate(PLAN))
-    dialog = f"""<div class="wf-dlg" role="dialog" aria-modal="true" aria-labelledby="wg-t" id="p-wg-dialog" data-panel>
+def goal_dialog():
+    rows = "".join(plan_row(i, t, open_=(i == 0)) for i, t in enumerate(PLAN))
+    held, limit = GOAL_NOW
+    place = f"""<div class="wf-kept" id="p-wg-place" data-panel aria-label="Where its tasks go">
+        <h4 class="wf-h4">Where its tasks go</h4>
+        <ul>
+          <li class="wf-kept--on">{sm("flag")}<span><b>Now</b> tasks 1 and 2: it holds {held} of its {limit}, so there is room for 2</span></li>
+          <li>{sm("hourglass")}<span><b>Next</b> tasks 3 and 4, in this order, after what is there</span></li>
+        </ul>
+        <p class="wf-hint">The first ones go into Now while it has room, up to api&#39;s own limit. Your Confirm is the say-so for these moves, and for 3 and 4 when the plan moves them into Now later. api&#39;s own goals stay as they are.</p>
+      </div>"""
+    steps = [("issue", "pi-dispatch opens <b>4 issues</b> with the texts you read here, one after the other, and links what waits on what."),
+             ("flag", "Tasks 1 and 2 go into <b>Now</b>, 3 and 4 into <b>Next</b>, as your own moves."),
+             ("bolt", "<b>Nothing starts by itself:</b> api&#39;s drive is in shadow. Each task says how to start it: with its label, pi:fix."),
+             ("chev-r", "When one closes and Now has room, <b>3 and then 4 go into Now by themselves</b>: until 8 Jan, or until you close the plan.")]
+    nxt = "".join(f'<li><span class="wf-n">{i + 1}</span>{sm(g)}<span>{s}</span></li>' for i, (g, s) in enumerate(steps))
+    return f"""<div class="wf-dlg" role="dialog" aria-modal="true" aria-labelledby="wg-t" id="p-wg-dialog" data-panel>
   <div class="wf-dlg__h"><h2 id="wg-t">New task</h2><div class="seg" role="group" aria-label="What to add"><button aria-pressed="false">One task</button><button aria-pressed="true">A goal, as several tasks</button></div><button class="roundbtn wf-x" type="button" aria-label="Close">{ic("failed", "ic ic--sm")}</button></div>
   <div class="wf-dlg__cols">
     <section class="wf-dlg__in" aria-label="The goal">
       <h3 class="wf-h3">1 · The goal</h3>
-      <textarea class="wf-compose__t wf-box" rows="4" aria-label="The goal">Customers can filter exports by date and status, in the API and on the page, before the billing launch.</textarea>
-      <span class="wf-pick">{ic("flag", "ic ic--sm")}Goal <b>Billing launch, 15 Jan</b>{ic("chev", "ic ic--sm")}</span>
+      <textarea class="wf-compose__t wf-box" rows="4" aria-label="The goal">{GOAL}</textarea>
+      <span class="wf-pick">{ic("folder", "ic ic--sm")}Project <b>api</b>{ic("chev", "ic ic--sm")}</span>
+      <div class="field"><label for="wg-by">By, if it has a date</label><input class="input" id="wg-by" type="date" value="2027-01-15"></div>
+      {acts(btn("Draft its tasks with the Assistant", "", "comment"))}
+      <p class="wf-hint">Or write them yourself, beside this: that is free. The Assistant reads your words and api, and answers with the same form, filled in. A goal is for one project: its issues go to that project&#39;s repositories and its places are on that project&#39;s roadmap.</p>
+      {place}
     </section>
-    <section class="wf-dlg__draft" id="p-wg-plan" data-panel aria-label="pi's plan">
-      <h3 class="wf-h3">2 · pi&#39;s plan {pi_avatar("sm")}</h3>
-      <ol class="gps">{plan}</ol>
-      <p class="wf-hint">4 issues on GitHub, in 4 repositories. Each says what it needs and when it is done.</p>
+    <section class="wf-dlg__draft" id="p-wg-plan" data-panel aria-label="Its tasks">
+      <h3 class="wf-h3">2 · Its tasks, in order</h3>
+      <ol class="gps">{rows}</ol>
+      {acts(btn("Add a task", "", "plus"), '<span class="tk__note">4 of 8 at most</span>')}
     </section>
   </div>
-  <section class="wf-next2" id="p-wg-review" data-panel aria-label="Review">
-    <h3 class="wf-h3">3 · Review and what happens</h3>
-    <ul class="setl"><li class="setr"><span><b>An independent review on every pull request of this goal</b><small>house-review, on a different model from the one that wrote it</small></span><span class="wf-sw wf-sw--on" role="switch" aria-checked="true"></span></li></ul>
-    <p class="wf-sys__l">Task 1 starts now. The others start when what they need is merged. Up to $7.50 in all; nothing is spent until a run reserves its limit.</p>
+  <section class="wf-next2" id="p-wg-review" data-panel aria-label="What happens when you create them">
+    <h3 class="wf-h3">3 · What happens when you create them</h3>
+    <ol class="wf-flow">{nxt}</ol>
+    {props([("Who works on each, once started", '<span><a class="link" href="#">Fix api issues</a>, the automation api&#39;s drive would start</span>'),
+            ("Its review", "review, once the checks pass, up to $0.30 each"), ("Its follow-ups", "on, at most 3 tries a pull request and $6.00 a task"), ("Merging", "a person&#39;s: it holds no merge grant")])}
+    <p class="wf-hint">These four are the automation&#39;s own and hold for every task it takes. A goal has no switch of its own for them: change them on the automation.</p>
   </section>
-  <div class="wf-dlg__f">{btn("Cancel", "ghost")}{btn("Only open the issues", "")}{btn("Create 4 tasks", "primary", "plus", sm=False)}</div>
+  <div class="wf-dlg__f"><span class="muted">Creating them is free, and nothing starts by itself here. Each run holds its own limit when it starts.</span>{btn("Cancel", "ghost")}{btn("Create 4 issues", "primary", "plus", sm=False)}</div>
 </div>"""
-    under = head("Tasks", "Everything pi works on, across 5 projects, by where it stands", end=btn("New task", "primary", "plus", sm=False)) + toolbar()
-    inner = f'<div class="wf-under" aria-hidden="true">{under}</div><div class="wf-scrim">{dialog}</div>'
+
+
+def goal_confirm(id_="p-wg-confirm"):
+    # Each preview says which tasks move by themselves and until when: the Confirm is the person's word for those moves too.
+    both_ = ["Opens 3 issues in acme/api and 1 in acme/api-docs, in this order, with pi-dispatch&#39;s own account, the GitHub App",
+             "Puts tasks 1 and 2 into Now, which then holds 5 of its 5, and tasks 3 and 4 into Next",
+             "Links what waits on what: task 3 is blocked by 1 and 2, task 4 by 3"]
+    after = ["api&#39;s own goals, on its Roadmap, stay as they are",
+             "Audited as plan-create, one row an issue, with your name"]
+    undo = ("the issues stay open on GitHub, since nothing is deleted there. Close plan stops what would still move by itself, and each issue can be taken off the roadmap.")
+    bar = confirm("safe", "Create 4 issues in api, and place them", both_ + [
+        "<b>Tasks 3 and 4 then go into Now by themselves</b>, one each time an issue of the plan closes and Now has room: until 8 Jan at the latest, or until you close the plan",
+        "<b>Starts nothing and adds no label.</b> api&#39;s drive is in shadow: start one with its label, pi:fix. If a person turns its real starts on later, drive starts what stands in Now, these too, each once what it needs has closed"] + after,
+        undo, "Create 4 issues", about=f"&#8220;{GOAL}&#8221;",
+        extra='<p class="confirm__note">Making and placing them costs nothing. A run you start holds its own limit then.</p>', undoable=False)
+    # With real starts on, the same press lets work start that nobody presses for: yellow, with the most it may come to.
+    real = confirm("paid", "Create 4 issues in api, and let drive start them", both_ + [
+        "<b>Drive starts tasks 1 and 2 by itself</b>, one at each update of the roadmap, with Fix api issues. No label is added",
+        "<b>Tasks 3 and 4 go into Now by themselves, and drive starts each once what it needs has closed</b>: until 8 Jan at the latest, or until you close the plan"] + after,
+        undo, "Create 4 issues, for up to $25.20", about=f"&#8220;{GOAL}&#8221;",
+        extra='<p class="confirm__note">Each run holds 1 job slot and up to $2.00 on OpenRouter when it starts; on a subscription it bills no dollars, up to $20.00 at list price. With its follow-ups and reviews one task may cost up to $6.00, and its last review $0.30 more: $25.20 for the 4. A start lost to a crash may cost that again. Nothing is held before a run starts. To stop it: Switch real starts off, or Close plan for the ones not in Now yet.</p>', undoable=False)
+    return wcard("Create 4 issues opens its preview", bar +
+                 '<h3 class="wf-h3">Where api&#39;s real starts are on</h3>' + real,
+                 id_=id_, sub="nothing exists before its Confirm")
+
+
+def goal_making(id_="p-wg-making"):
+    def row(m, n, words, act=""):
+        t = PLAN[n - 1]
+        return [mark(m), f'<span class="wt__t">{n}. {t["title"]}<small>{t["repo"]}</small></span>', words, act]
+    rows = [row("ready", 1, '<a class="link" href="#">api#176</a>, in Now'),
+            row("fix", 2, "<b>Not known whether it was made.</b> GitHub did not answer in time. It is never asked again, so there are never two of one task.",
+                btn("Look on GitHub", "", "globe") + btn("Add it by its number", "ghost")),
+            row("ready", 3, '<a class="link" href="#">api#178</a>, in Next. Its text says it needs task 2 by its title, since no link can name an issue nobody knows.'),
+            row("fix", 4, "<b>Refused:</b> the account may not open issues in acme/api-docs. Nothing was made.", btn("Try this one again", "", "rerun"))]
+    return wcard("While it makes them, and when not all of them work", say("<b>2 of 4 made</b>, 1 not known, 1 refused. The plan is open with the two it has.") +
+                 wt([("", False), ("Task", False), ("What became of it", False), ("", False)], rows) +
+                 note("They are made one after the other, in order, and each is claimed before GitHub is asked: a second press, a second tab or a machine that stopped halfway makes none twice. A refused one can be tried again, after its own preview. The page draws this as it goes, and you can leave it: the plan is on api&#39;s Roadmap."),
+                 id_=id_, sub="the same address, after Confirm")
+
+
+def goal_record(id_="p-wg-record"):
+    where = [("ready", badge("ok", "Done"), "merged 11 Dec, 10:20", ""),
+             (None, f'<span class="tk__acts"><span class="wf-tag">Now</span>{badge("attention", "In review")}</span>', "PR #182, its checks are running", ""),
+             (None, '<span class="wf-tag">Now</span>', "Not started. It needs api#177, which is in review: once that has merged, start it with the label pi:fix.", btn("Open it on GitHub", "ghost", "globe")),
+             (None, '<span class="wf-tag">Next</span>', "Goes into Now by itself when the next one of the plan closes. It needs api#178.", "")]
+    rows = [[mark(m), f'<span class="wt__t"><a class="link" href="#">{t["ref"]}</a> {t["title"]}</span>', st, w, act] for t, (m, st, w, act) in zip(PLAN, where)]
+    close = confirm("safe", "Close the plan", [
+        "api#177 and api#178 stay in Now, and api-docs#94 in Next: closing moves nothing back",
+        "No issue is closed, no run is stopped and no label is taken off",
+        "api-docs#94 no longer goes into Now by itself, as it would until 8 Jan: from then on each move is yours",
+        "Audited as plan-close, with your name"],
+        "a closed plan stays closed. Its issues and their places are yours to move, and a new goal makes a new plan.", "Close plan", undoable=False)
+    return wcard("Its plan, two days later", f"""<p class="gps__goal">{GOAL}</p>
+  <div class="tk__prog">{pbar(1 / 4, "ok", "1 of 4 done", h=8)}<small>1 of 4 done</small></div>
+  {props([("State", badge("running", "Open")), ("Project", ptag("api")), ("By", "15 Jan"), ("Confirmed", "by ops, 9 Dec, 08:40"), ("Keeps moving", "until 8 Jan at the latest"), ("Moved by itself", "api#178 into Now, 11 Dec, 10:20")])}""" +
+                 wt([("", False), ("Task", False), ("Where it is", False), ("What now", False), ("", False)], rows) +
+                 acts(btn("Open api&#39;s roadmap", "", "flag"), btn("Close plan", "ghost")) +
+                 '<h3 class="wf-h4">Close plan opens its preview</h3>' + close, id_=id_, sub="on api&#39;s Roadmap, and here")
+
+
+def goal_moving(id_="p-wg-moving"):
+    return wcard("Keep the goal moving", nexts([
+        ("done", "One of its issues closes", "merged or closed on the forge, as the roadmap sees it: at most 30 minutes later"),
+        ("flag", "Now has room", "its limit holds: nothing is pushed out, and a full Now waits"),
+        ("chev-r", "Its next one goes into Now", "the first of the plan that is still in Next, as the placement of the person who confirmed it, and the log says by which plan"),
+        ("clock", "For 30 days at most", "then the plan closes by itself; sooner when every issue of it has closed, or a person closes it")]) +
+        note("It only places. With drive&#39;s real starts on, drive starts what is in Now as it starts any item a person put there, and one of a plan only once what it needs has closed; otherwise a person does, with the label. One a person moved to Later, dropped or pinned stays where they put it, and the plan passes it over."), id_=id_)
+
+
+def goal_chat(id_="p-wg-chat"):
+    def one(i, t):
+        need = f", after {needs_words(t['needs'])}" if t["needs"] else ""
+        return fold(f'{i + 1}. {t["title"]}', f'<p class="wf-hint">{t["repo"]}{need}</p><p class="ny__body">{t["body"]}</p>', sub=t["lane"])
+    card_ = f"""<div class="as-card">
+  <div class="as-card__h">{sm("flag")}<b>A plan for api, 4 tasks</b><span class="badge tone-idle">preview</span></div>
+  <p class="gps__goal">{GOAL}</p>
+  <div class="wf-stack gps">{"".join(one(i, t) for i, t in enumerate(PLAN))}</div>
+  {props([("Opens", "3 issues in acme/api and 1 in acme/api-docs, with pi-dispatch&#39;s own account, the GitHub App"), ("Places", "1 and 2 in Now, 3 and 4 in Next"),
+          ("Links", "3 is blocked by 1 and 2, 4 by 3"), ("Moves by itself", "3, then 4, into Now as the plan&#39;s issues close: until 8 Jan at the latest"),
+          ("Starts", "nothing: api&#39;s drive is in shadow"), ("By", "15 Jan"), ("Audited", "an issue a row, with your name, through the fleet chat")])}
+  <div class="as-card__a">{btn("Confirm", "confirm", "done")}{btn("Change it in the form", "")}<span class="muted">Nothing is made until you confirm.</span></div>
+</div>"""
+    return wcard("Or from the Assistant", f'<p class="wf-say">Describe the goal in the chat, or press Draft its tasks with the Assistant in the form. It answers with this card.</p>{card_}' +
+                 note("Its Confirm is the form&#39;s, so it says the same: what moves by itself and until when, and, where api&#39;s real starts are on, what starts unpressed and up to how much. A draft is a message to the Assistant like any other: there is no draft to pay for apart."), id_=id_, sub="the chat&#39;s card")
+
+
+def goal_viewer(id_="p-wg-viewer"):
+    rows = "".join(f'<li><span class="tk__ref">{t["ref"]}</span><span>{w}</span></li>' for t, w in zip(PLAN, ["Done", "Now, in review", "Now, not started", "Next"]))
+    return wcard("As a viewer", say("<b>A plan of api is open:</b> 1 of its 4 tasks is done.") + f'<ul class="wf-att">{rows}</ul>' +
+                 note("On api&#39;s Roadmap. Never the plan&#39;s words, its date, a title or a text, and no buttons. New task itself is an operator&#39;s, on a console that takes changes."), id_=id_)
+
+
+def goal_states(id_="p-wg-refused"):
+    tiles = "".join([
+        state_tile("fix", "The project has no roadmap", "ops has no roadmap, so there is no Now or Next to place tasks in. Turn one on in its Settings, or add one task at a time. Nothing was made.", btn("Open ops&#39; Settings", "ghost", "chev-r")),
+        state_tile("fix", "Its merge grant would leave every task to you", "Fix billing issues holds a merge grant, which merges only where the person who opened the issue may write to the repository. pi-dispatch opens these issues as a GitHub App, which may not, so each would be left as " + code("author-not-writer") + ". Nothing was made. With a token&#39;s account that may write, nothing is refused.", btn("Open its Merging", "ghost", "chev-r")),
+        state_tile("fix", "No machine keeps its roadmap", "The machine that runs a project&#39;s roadmap automation opens its issues. On docs that automation is off, so no machine can. Turn it on first. Nothing was made.", btn("Open the automation", "ghost", "chev-r")),
+        state_tile("fix", "A text holds a key", "Task 2&#39;s text holds what looks like a key, so nothing was made. Your words are kept: take it out and create them again.", ""),
+        state_tile(None, "Now is full", "Every task goes into Next, in order. The first goes into Now once there is room.", ""),
+        state_tile(None, "On GitLab and Azure DevOps", "Which task waits on which stands in the issue&#39;s own text, &#34;Needs #12&#34;, until their links are measured (#1250, #1253). GitHub and Forgejo get a blocked-by link. Between two forges it is always the text.", ""),
+        state_tile("run", "Where drive starts by itself", "With api&#39;s real starts on, drive starts each task once it is in Now and what it needs has closed, one at each update of the roadmap, the later ones too. A task in Now that still waits says for what. The form&#39;s third step and the line beside its button say so, and its preview is the yellow one.", ""),
+        state_tile(None, "No automation for it", "No automation here starts on a label. The issues are made and placed all the same, and each says that no automation takes it yet.", btn("New automation", "ghost", "plus")),
+        state_tile(None, "No Assistant here", "Its button is not drawn, and the form is filled in by hand.", ""),
+        state_tile("ready", "Done", "Every issue of the plan has closed, the last on 22 Dec. Home then names the next open plan&#39;s date, or none.", ""),
+        state_tile(None, "Closed", "By ops on 12 Dec, or by itself after 30 days, here on 8 Jan. Its issues and their places stay as they are. Home names open plans alone, so from then on it no longer names 15 Jan, though that day is still ahead; the Roadmap says that the plan closed, and with how many done.", ""),
+        state_tile(None, "With no date", "Home names no date for it. All the rest is the same.", "")])
+    return wcard("Refused, and its other states", f'<div class="stts">{tiles}</div>', id_=id_)
+
+
+def goal_page():
+    under = head("Tasks", "Everything pi works on, across 5 projects, by where it stands", end=btn("New task", "primary", "plus", sm=False)) + toolbar() + board(id_="p-wg-board")
+    inner = (f'<div class="wf-under" aria-hidden="true">{under}</div><div class="wf-scrim">{goal_dialog()}</div>'
+             f'<div class="wf-stack wf-below"><div class="wf-cols"><div class="wf-stack">{goal_confirm()}{goal_making()}{goal_record()}</div>'
+             f'<div class="wf-stack">{goal_chat()}{goal_moving()}{goal_viewer()}</div></div>{goal_states()}</div>')
     return wshell("Tasks", ["Tasks", "New task", "A goal"], inner, tab="New")
 
 
@@ -604,7 +810,6 @@ CSS3 = GT_CSS + """
 .lv__t { color: var(--ink-faint); font-size: 12px; font-variant-numeric: tabular-nums; }
 .lv .ic { margin-top: 2px; color: var(--ink-muted); }
 .lv--now { background: var(--running-tint); }
-.pb19 { width: 19%; } .pb62 { width: 62%; }
 .oc-ctl { display: flex; gap: 10px; flex-wrap: wrap; }\n.oc-ctl .seg, .wf-side2 .seg { flex-wrap: wrap; height: auto; }
 .oc-cover { margin: -6px 0 0; }
 .sh-lanes li .ic { color: var(--tone-ink); }
@@ -640,10 +845,6 @@ CSS3 = GT_CSS + """
 .vw-frame { display: grid; grid-template-columns: 70px repeat(3, minmax(0, 1fr)); gap: 6px; align-items: center; padding: 12px; border-radius: 12px; box-shadow: inset 0 0 0 1px var(--line-strong); font-size: 12.5px; color: var(--ink-muted); }
 .vw-c { height: 18px; border-radius: 4px; background: var(--surface-2); }
 .vw-c--1 { background: var(--running-tint); } .vw-c--2 { background: var(--running); opacity: .55; } .vw-c--3 { background: var(--running); }
-.gps { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
-.gp { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 10px; border-radius: 12px; background: var(--surface); }
-.gp__m { display: grid; gap: 2px; min-width: 0; font-size: 13.5px; }
-.gp__m small { color: var(--ink-muted); font-size: 12px; }
 @media (max-width: 1180px) { .stts { grid-template-columns: repeat(2, minmax(0, 1fr)); } .rms { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 760px) { .stts, .stts--2 { grid-template-columns: minmax(0, 1fr); } .si { grid-template-columns: minmax(0, 1fr); padding: 24px 16px; } }
 """
@@ -691,10 +892,10 @@ README3 = {
                              "The trigger kinds and each forge's words, the skills a repository declares (#1355), the trigger file writer with its refusals, the audit log.",
                              "It replaces TriggerEditor, TriggerEnvironmentChange and TriggerMergeGrant with one page that starts from a sentence and ends with the exact change.\n\n**Added for #1309 and #1242.** Follow-up settings and the council switch, from the carry-over list. Repair no longer starts in shadow: follow-ups are on unless the project opts out, as the owner decided on 9 Dec.\n\n**Built ahead of it (#1242)**: When it asks, on today's trigger page."),
     "WorkRoadmap": rd("A project's roadmap: the goal and its path, Now, Next and Later, the timeline to the goal, what changed this morning and why, what waits for you, and how it is kept.",
-                      "- **Goal**: how much is merged, the slack, what is on its path.\n- **Now, Next, Later**: each task with its lane badge.\n- **Timeline**: forecasts to the goal date, dependencies (solid from the forge, dashed from the flow), blocked hatched, parked stalled, the path and its slack, and other projects that wait on this one; 2 weeks or to the goal.\n- **Waiting for you** and **What changed this morning**, each move with its reason and Undo. A request the project's council looked at (#1242) says what it came to, with the way to its votes. One a member flagged says Flagged by the council beside the triangle, leaves out the flow's reason, and recommends neither answer. One whose council's record cannot be read says that.\n- **How this roadmap is kept**: the mode (off, advise, keep, drive), what it may change alone, its limits, when it runs, its pinned issue, and drive's shadow record. Last update opens WorkRoadmapRun.",
-                      ["p-wrm-goal", "p-wrm-lanes", "p-wrm-timeline", "p-wrm-waiting", "p-wrm-changed", "p-wrm-keep"],
-                      "The roadmap flow's items, goals and moves (#1254), work records (#1309), forecasts from outcomes (#1308).",
-                      "It replaces RoadmapPage, RoadmapGantt, RoadmapSettings, RoadmapStates and RoadmapLists with one project tab."),
+                      "- **Goal**: how much is merged, the slack, what is on its path.\n- **Now, Next, Later**: each task with its lane badge, and how full Now is. An item that a plan placed (#1310) carries the mark **from a plan**, for every role.\n- **A plan** (`p-wrm-plan`, #1310), made in New task: its words, how many of its tasks are done, its state (open, done or closed), who confirmed it and when, its date, until when it keeps moving, which of its tasks stand in Now, which the plan moves there next by itself, and how one is started. **Open the plan** opens the whole record (WorkGoal). **Close plan** shows its preview first: it moves nothing back, closes no issue and stops no run, and has no undo. Two open plans are two of these, the newest first; with none, nothing is drawn. A viewer reads the state, the counts and the references, never the plan's words or its date. It is called a plan here, never a goal: the goals on this page are the project's own, a setting of its roadmap, with their path and slack, and a plan leaves them as they are.\n- **Timeline**: forecasts to the goal date, dependencies (solid from the forge, dashed from the flow), blocked hatched, parked stalled, the path and its slack, and other projects that wait on this one; 2 weeks or to the goal.\n- **Waiting for you** and **What changed this morning**, each move with its reason and Undo. A request the project's council looked at (#1242) says what it came to, with the way to its votes. One a member flagged says Flagged by the council beside the triangle, leaves out the flow's reason, and recommends neither answer. One whose council's record cannot be read says that.\n- **How this roadmap is kept**: the mode (off, advise, keep, drive), what it may change alone, its limits, when it runs, its pinned issue, and drive's shadow record. Last update opens WorkRoadmapRun.",
+                      ["p-wrm-goal", "p-wrm-lanes", "p-wrm-plan", "p-wrm-timeline", "p-wrm-waiting", "p-wrm-changed", "p-wrm-keep"],
+                      "The roadmap flow's items, goals and moves (#1254), a plan and which items it placed (#1310), work records (#1309), forecasts from outcomes (#1308).",
+                      "It replaces RoadmapPage, RoadmapGantt, RoadmapSettings, RoadmapStates and RoadmapLists with one project tab.\n\n**Added for #1310.** The mark on an item and the plan in short, from the carry-over list. The plan is WorkGoal's, confirmed this morning, so its four items stand in Now and Next here, in the order it gave them, after what was there. Now says its limit, 5 here: it was full after the plan, and the request to move api#170 says that it would go past it.\n\n**One roadmap for api on every card.** Now holds api#131, api#165, api#160 and the plan's two; Next holds six, api#147 first. api#165 is the task at work that the board, Home and the project's page draw, so it stands in Now, and api#147 waits in Next, as Home says."),
     "WorkSignIn": rd("Signing in, and the access and error pages: one-time link, viewer, read-only, restart needed, 404 and 503; remembered browsers.",
                      "- **Sign in**: on this computer (approve in the terminal), the sign-in code, or a pasted token, folded. Remember this browser.\n- **Access and error pages**: each in one sentence with its way back. Error pages keep the sidebar.\n- **Remembered browsers**: forget one, or sign everyone out after a preview.",
                      ["p-wsi-card", "p-wsi-states", "p-wsi-browsers"],
@@ -735,11 +936,29 @@ README3 = {
                        ["p-wo-numbers", "p-wo-by", "p-wo-list", "p-wo-goals", "p-wo-learn"],
                        "Outcome records per attempt (#1308), goals and roadmap items (#1254), the learning loop (#1327).",
                        "Delivered work is the measure; the loop closes when a lesson becomes a previewed change.", "**Planned (#1308, #1327).** Not built. Drawn in the one layout #1352 decided on 9 Dec."),
-    "WorkGoal": rd("New task, as a goal: the goal in your words, pi's plan as ordered tasks across repositories, an independent review, and what happens.",
-                   "- **The goal** and the roadmap goal it serves.\n- **pi's plan**: each task with its project, automation, limit and what it waits for; untick or Edit any.\n- **Review and what happens**: an independent review on a different model; the first task starts now, the rest when what they need is merged.\n- **Create 4 tasks** opens the issues on each project's forge (a project with no forge keeps its task here).",
-                   ["p-wg-dialog", "p-wg-plan", "p-wg-review"],
-                   "Planning a goal into issues (#1310), each project's forge and automations, independent review on any trigger (#1310).",
-                   "A goal becomes tasks a person can read and change before any exists.", "**Planned (#1310).** Not built. Drawn in the one layout #1352 decided on 9 Dec."),
+    "WorkGoal": rd("New task, as a goal: the goal in a person's words for one project, its tasks in order with each text to read, where each goes on the roadmap, the preview, what became of each, and the plan's record.",
+                   "- **Where**: `/tasks/new?goal=1`, the second tab of New task (WorkNewTask). `?project=` opens it on a project, and after Confirm the address keeps the plan, so a reload and a link show what became of it.\n"
+                   "- **The goal**: the person's words, up to 600 characters, and one project with a roadmap. **By** is a date, if it has one: Home's Coming up names the open plan with the nearest. The form says \"goal\" because that is what a person writes; what comes of it is a plan, on every card, since a project has goals of its own (a setting of its roadmap: here the billing launch, with its path and its slack). The preview says that those stay as they are. **Draft its tasks with the Assistant** opens the chat with these words; it answers with the same form, filled in. There is no paid draft button, and writing the tasks by hand is free.\n"
+                   "- **Its tasks**: 1 to 8, in order. Each has a title (120 characters), its repository (one of the project's on a forge; a folder takes no issue), which earlier tasks it needs first, and its text (4,000 characters), folded and open for the first, to read and change before anything is made. Up, Down and Take out change the order; Add a task adds one at the end.\n"
+                   "- **Where its tasks go** (`p-wg-place`): the first ones into Now while it has room, up to the project's Now limit (2 is the default, which the page never shows beside a limit the project set; api's is 5 and held 3), the rest into Next, in order, after what is there. Each row says Now or Next as the order changes.\n"
+                   "- **What happens** (`p-wg-review`): the issues are opened and linked, placed as the person's own moves, and the later ones go into Now by themselves as others close. Where the project's drive is in shadow or off nothing starts by itself, and each task says how to start it, with its label; where its real starts are on, drive starts each task once it is in Now and what it needs has closed, the later ones too, and this step and the line beside the button say that instead. No label is added. Under it, what the automation that works on them has set: its review, its follow-ups and who merges. They are the automation's, so a goal shows them and has no switch for them.\n"
+                   "- **The preview** (`p-wg-confirm`): how many issues in which repositories, opened by which account, the places, the links, which tasks go into Now by themselves later and until when, what starts, that the project's own goals stay, and the audit name. With drive in shadow it starts nothing and is not yellow. **With real starts on it is the yellow one**: which tasks drive starts by itself, the later ones among them, each once what it needs has closed; up to how much each and in all; and how to stop it. Try this one again says the same of its one task. No undo: an issue is never deleted on a forge.\n"
+                   "- **What became of each** (`p-wg-making`): made, with its number and its place; not known, when the forge gave no answer, and never asked again, with Look on GitHub and Add it by its number; refused, with the reason and Try this one again after its own preview. Each is claimed before the forge is asked, so no press and no restart makes two of one task.\n"
+                   "- **The plan's record** (`p-wg-record`): the goal, how many are done, its state (open, done, closed), who confirmed it and when, what it moved by itself, and each task with where it is and what starts it. One that stands in Now while a task it needs is not merged says so in place of telling a person to start it. It is on the project's Roadmap too, in short (WorkRoadmap). **Close plan** shows its preview: it moves nothing back, closes no issue and stops no run.\n"
+                   "- **Keep the goal moving** (`p-wg-moving`): when one of its issues closes and Now has room, the plan's next one goes into Now as the placement of the person who confirmed it, for 30 days at most. A plan that closes before its date is no longer named on Home.\n"
+                   "- **From the Assistant** (`p-wg-chat`): the chat's card of the same plan, each text folded, with what the preview says, since it has a Confirm of its own: the account, the links, what moves by itself and what starts. Change it in the form opens the form with it. Its audit row says through the fleet chat.\n"
+                   "- **Refused, and its other states** (`p-wg-refused`): no roadmap; a merge grant that would leave every issue as `author-not-writer`, where pi-dispatch opens them as a GitHub App, which may not write by the grant's rule (the account of a token, or the jobs' account on Forgejo or GitLab, can have write access, and then nothing is refused); no machine keeps the roadmap; a text with a key in it; a full Now; GitLab and Azure DevOps, where what a task needs stands in its text as \"Needs #12\" until their links are measured; drive that starts by itself; no automation; no Assistant; done; closed; no date.\n"
+                   "- **Who sees what**: an operator all of it. A viewer reads the plan on the Roadmap as its state, its counts and references with their lanes (`p-wg-viewer`), never the plan's words, its date, a title or a text. New task is not drawn for a viewer or on a read-only console.",
+                   ["p-wg-dialog", "p-wg-place", "p-wg-plan", "p-wg-review", "p-wg-confirm", "p-wg-making", "p-wg-record", "p-wg-chat", "p-wg-moving", "p-wg-viewer", "p-wg-refused"],
+                   "The projects with their repositories and roadmaps (#1254): the Now limit and how full Now is, whether drive starts by itself, and its automation with its review, follow-ups and merge grant; the plan's record (#1310); the issue maker of #1294 and #1358, with its claim; the forge's blocked-by links on GitHub and Forgejo (#1310); the Assistant's card (#1292, #1364).",
+                   "A person reads and changes every word before an issue exists, and one Confirm then does the three things they would do by hand: open the issues, link them, and put them on the roadmap. What starts work is what it was: a person's label, or drive. While drive is in shadow or off, Confirm starts nothing. Where its real starts are on, this one Confirm lets drive start up to 8 tasks that nobody presses for, so its preview is the yellow one and names the most they may cost.\n\n"
+                   "**Redrawn on 15 Dec (#1310).** The card and its issue had drifted apart, and the owner decided that the issue wins. What changed: a goal is for one project, where the card planned over four; Confirm adds no label and is no start of its own, where task 1 started at once and the rest followed by themselves: drive or a person starts each; the switch for an independent review is gone, because review is a field of the automation (`run.review`) and the page shows what that automation has; pi's plan is now its tasks, written by hand or with the Assistant; Only open the issues is gone, because that is what Create does. New are each task's text, Now and Next, the partial results, the plan's record with Close plan, Keep the goal moving and the refusals.\n\n"
+                   "**One thing the issue does not name:** By. Home's Coming up names a date ahead (WorkHome), and a plan had none to give. It is the plan's own: a project's goals have dates of their own, which Projects (WorkProjects) and its Roadmap draw.\n\n"
+                   "**For whoever builds it.**\n"
+                   "- **Drive waits** (decided on 15 Dec). It starts an item of a plan only once every issue it needs is closed. Today it picks the first item in Now that nothing works on and reads no link (`driveCandidate` in `roadmap-drive.mjs`), so that function and `INT-ROADMAP-DRIVE` change, with the links, later in #1310. Real starts on a plan wait for that.\n"
+                   "- **The most the yellow preview names.** A follow-up starts only while what the task cost so far and its whole cap stay within `maxItemUsd` (`pastItemLimit` in `follow-up.mjs`), and reviews count in what it cost. So a task reaches $6.00 at most, and one last review of $0.30 comes after it: $6.30 a task, $25.20 for 4. An automation with no `maxItemUsd` sums its parts: a run and 3 tries of $2.00 and a review of $0.30 after each, $9.20 a task. Where a run has no cap at all the button names no amount, Create 4 issues and let drive start them, and the line under it says that no dollar amount limits them, and that each run's turn limit and its idle limit still end it. A start lost to a crash may cost that again, in each case, and the line says so.\n"
+                   "- **Follow-ups need a note.** Follow-ups are on for these tasks, as drawn, but the code as it is refuses one on an issue that pi-dispatch's own App opened (`author-not-writer`), unless the issue's work record carries `openedFor` (`saidSoOn` in `follow-up-start.mjs`). So Confirm writes `openedFor` for each issue it makes, with the person who confirmed, as New task does (#1358), and `CONST-TRIGGER-AUTHOR-GATE` is amended in the same change: today it lets that note stand for an issue a person made in New task alone.",
+                   "**Planned (#1310).** Not built. Drawn in the one layout #1352 decided on 9 Dec."),
 }
 
 CARDS3 = [
@@ -756,7 +975,7 @@ CARDS3 = [
     ("WorkIntegrations", 900, 1440, "Add a known outside tool in one Confirm", "Add Linear", integrations_page),
     ("WorkCredentials", 1100, 1440, "What jobs hold: relay, forge tokens, revocations", "What jobs hold", credentials_page),
     ("WorkOutcomes", 1000, 1440, "Outcomes: what each attempt delivered, goals, what it learned", "Outcomes", outcomes_page),
-    ("WorkGoal", 1000, 1440, "A goal as several tasks: pi's plan, review, what happens", "New task, a goal", goal_page),
+    ("WorkGoal", 1000, 1440, "A goal as several tasks of one project: the form, its preview, what became of each, the plan", "New task, a goal", goal_page),
 ]
 
 if __name__ == "__main__":

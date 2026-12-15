@@ -1,7 +1,7 @@
 {
   "card": "WorkConfirm",
   "pr": 1356,
-  "words": "029e1e167f3ee6af56137e413914d0c01ae0ce79ed17b6836a82823a204a331d",
+  "words": "bcd878b81f75ea76a0209d2c9328a18be4afcded75f5b346b3a4ec3c2277717b",
   "elements": [
     {"el":"p-wcf-bar","kind":"panel","status":"illustrative","reason":"the card's demo of one preview; the console draws the bar in the slot after the panel that asked (`confirm-view.mjs` `confirmSlotHtml`), each part an element below"},
     {"el":"p-wcf-bulk","kind":"panel","status":"illustrative","reason":"the card's demo of a bulk preview, which the slot draws the same way (the bulk element below)"},
@@ -13,7 +13,7 @@
     {"el":"Who may act, above the bar, as on every preview","kind":"readme","status":"real","source":"admin/src/action-policy.mjs#actionAgentPolicy","golden":["panels/confirm-preview-paid.operator"],"shows":"<p class=\"agent-policy\"><b>Person confirms for an agent:</b>"},
     {"el":"A bulk preview: one line per job, what is left out, the total held","kind":"state","status":"real","source":"admin/src/console/actions.mjs#reserveText","golden":["panels/confirm-bulk-preview.operator"],"shows":["Together they hold","Audited as failed-retry-all, one row a job, with your name."],"reason":"the golden's bulk holds a job whose reserve is unknown and none left out; the Left out line is the element below. The card set each job id as code; it is the bar's plain text, as the single bar's title"},
     {"el":"Left out: a failed job whose work ran again later and completed","kind":"readme","status":"real","source":"admin/src/console/actions.mjs#supersededLeftOut"},
-    {"el":"What it holds, in each case: a cap, zero-rated, a subscription, no cap, not known, a setting that does not parse","kind":"readme","status":"real","source":"admin/src/console/actions.mjs#reserveText","holds":"zero-rated"},
+    {"el":"What it holds, in each case: a cap, zero-rated, a subscription, no cap, not known, a setting that does not parse","kind":"readme","status":"real","source":"admin/src/console/actions.mjs#reserveText","holds":"zero-rated","reason":"its line for no per-job cap says that no dollar window can hold anything for the run; the card says what the worker does, which refuses such a run where a window applies, and #1456 brings the line to it"},
     {"el":"Previewing: Confirm waits","kind":"state","status":"real","source":"admin/src/console/confirm-view.mjs#confirmSlotHtml","golden":["panels/confirm-previewing.operator"],"shows":"<div class=\"confirm confirm--busy\"","reason":"the card says it in a sentence; the console draws the bar's skeleton, an hourglass and grey lines, with Confirm disabled"},
     {"el":"No change, with Close","kind":"state","status":"real","source":"admin/src/console/confirm-view.mjs#unchangedBarHtml","golden":["panels/confirm-unchanged.operator"],"shows":"No change"},
     {"el":"Refused, this console cannot take it, the preview failed","kind":"state","status":"real","source":"admin/src/console/confirm-view.mjs#refusalHtml","golden":["panels/confirm-refused-preview.operator"],"shows":"Nothing was changed.","reason":"the card marks each with the Needs a fix mark; the console draws each as its refusal banner, in its own tone and glyph (`REFUSAL_STATES`), as the ConfirmStates card drew them"},
@@ -23,7 +23,7 @@
     {"el":"Done, with its audit row and Undo","kind":"state","status":"real","source":"admin/src/console/confirm-view.mjs#doneBannerHtml","golden":["panels/confirm-done.operator"],"shows":"Changed by "},
     {"el":"A form's preview can be confirmed at once; one a kept page or the fleet chat's card asked for is armed a second after","kind":"readme","status":"real","source":"admin/src/console/script.mjs#CONSOLE_SCRIPT","holds":"askArm("},
     {"el":"gh-5d10, gh-f0c2, gh-9d14, local-71c0, web#491, maxTurns 40, the dollar figures and \"within 4 seconds\"","kind":"sample","status":"illustrative","reason":"sample values"},
-    {"el":"A pool, not drawn yet; It keeps the model it drew; No limit","kind":"readme","status":"illustrative","reason":"rows of the holds table that #1457 and #1456 add: `reserveText` has no line for a pool before its draw or for No limit"},
+    {"el":"A pool, not drawn yet; It keeps the model it drew; No limit","kind":"readme","status":"illustrative","reason":"rows of the holds table that #1457 and #1456 add: `reserveText` has no line for a pool before its draw or for No limit, which lifts only the automation's own cap and turns: one line where the deployment sets a cap for one run (PI_MAX_COST_USD), which the run then holds, and one where it sets none, so that a run under a dollar window is refused before it starts"},
     {"el":"A bulk preview names the model each job drew, and holds dollars only for the jobs on a key","kind":"readme","status":"illustrative","reason":"#1457: the console's bulk line sums each job's reserve, a subscription's included as none"}
   ]
 }
