@@ -377,6 +377,22 @@ Then remove the ones older than a few minutes whose command is `cat /p/cpu.max` 
 `sh -c 'echo "<number> 100000" > /p/cpu.max'` with `docker rm <ID> ...`. They never ran, so removing them changes
 nothing.
 
+## 5.7.2: Home shows what an always-on automation asks, and sample names throughout
+
+5.7.2 ships everything since 5.7.1. Home's Needs you shows the question an always-on automation asked on its page in its
+own words, as the board and the Needs you page already do (issue #1462): Home reads the words of the rows it shows and no
+others, at most five at a time, and a viewer, an agent and a viewer's chat still see none of them. The examples in the
+documentation, the specs, the tests and the design cards use the repository's sample names throughout. pi stays at
+1.10.0. Nothing stored changes, and no file or job version moves.
+
+- **The usual order:** the job image, then every worker and every console together, then every receiver and the poller
+  (their dependency range moves to `^5.7.2`), and the sandbox gateway if you run one. Only the console behaves differently:
+  the worker changes in comments alone and the job image only in its version, so images you derived from 5.7.1's keep
+  working until you rebuild them.
+- **On macOS, a worker of 5.7.0 or before** still has to be stopped by hand for the upgrade (step 12 of
+  [Before you start](#before-you-start)). A 5.7.1 worker stops cleanly.
+- **To go back to 5.7.1**, nothing has to be undone.
+
 ## 5.7.1: a task on a folder, a worker that stops cleanly, and Needs you counting what waits
 
 5.7.1 ships everything since 5.7.0. A project whose members are folders can have tasks: pi works on a copy of the

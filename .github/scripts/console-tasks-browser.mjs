@@ -190,7 +190,7 @@ export async function checkTasksBrowser({ chrome, sandbox = process.env.GITHUB_A
 				if (await evaluate(expression)) return;
 				await new Promise((resolve) => setTimeout(resolve, 50));
 			}
-			throw new Error(`timed out waiting for ${what}; the page: ${await evaluate("JSON.stringify({ csp: window.__csp, focus: document.activeElement.outerHTML.slice(0, 200), slot: document.getElementById('confirm-slot').outerHTML.slice(0, 300) })")}; the server: ${JSON.stringify(server.requests)}`);
+			throw new Error(`timed out waiting for ${what}; the page: ${await evaluate("JSON.stringify({ at: location.href, csp: window.__csp, focus: document.activeElement?.outerHTML.slice(0, 200) ?? null, slot: document.getElementById('confirm-slot')?.outerHTML.slice(0, 300) ?? null })")}; the server: ${JSON.stringify(server.requests)}`);
 		};
 		const open = async (path, ready = "document.querySelector('.lanes, #p-wrq-needs .wt, .wf-dlg, .wf-compose, #p-wt-ask') !== null", { live = true } = {}) => {
 			const loaded = browser.event((m) => m.sessionId === tab.sessionId && m.method === "Page.loadEventFired", `the load of ${path}`, 20_000);
@@ -550,9 +550,16 @@ export async function checkTasksBrowser({ chrome, sandbox = process.env.GITHUB_A
 		await click(await pressed("form[data-new-task] .btn--primary"));
 		await previewed("New task's preview again");
 		const escaped = browser.event((m) => m.sessionId === tab.sessionId && m.method === "Page.frameRequestedNavigation", "Escape leaves New task", 20_000);
+		// The page Escape opens is loaded before the check goes on. Its navigation is only requested when `escaped` settles, and one
+		// still under way can win over the check's next: on a slow runner the check then stood on /tasks, a 404 here, waiting for New task.
+		const escapedPage = browser.event((m) => m.sessionId === tab.sessionId && m.method === "Page.loadEventFired", "the page Escape opens", 20_000);
+		// Heard here, so a failure between here and their awaits is the one the log names.
+		escaped.catch(() => {});
+		escapedPage.catch(() => {});
 		await click(await evaluate("(() => { const r = document.querySelector('#confirm-slot [data-cancel]').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()"));
 		await evaluate("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))");
 		assert.equal(new URL((await escaped).params.url).pathname, "/tasks", "with no preview open, Escape is the dialog's");
+		await escapedPage;
 		await open("/tasks/new?project=web");
 		assert.equal(await evaluate("document.querySelector('form[data-new-task] [name=\"title\"]').value"), "Export button: show it is busy", "the words are kept in this tab");
 
