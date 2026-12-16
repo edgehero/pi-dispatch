@@ -34,6 +34,7 @@ import { answererNotes, draftHref, draftLine } from "./answerer.mjs";
 import { fileTrouble } from "./config.mjs";
 import { COUNCILS_UNREAD_TEXT, askHref, hrefTo, needsCountOf, needsItemsOf, needsNotes, needsOf, projectsByJob, waitingOf, waitingTail } from "./overview.mjs";
 import { QUESTION_EXPIRY_DAYS, expiryFromText, questionStateText, verdictOf } from "./parked.mjs";
+import { TODO_WORDS, todoBackText, todoReportedText, todoReturnedHtml } from "../todo-part.mjs";
 
 /** How many rows a page of the list draws, and so how many requests one load reads the words and the checks of. */
 export const NEEDS_ROWS = 20;
@@ -165,8 +166,11 @@ function saysOf(it, view) {
   const unjudged = canAct(view) && check?.unreachable === true ? NEED_CHECK_UNREAD : null;
   // Approve and Decline are the row's own; a choice the run named beside them is on its task.
   if (it.kind === "approval") return { says: it.title, notes: [words, flagged, it.beside ?? null, unread, stuck, unjudged, it.named > 0 && stuck === null ? NEEDS_WORDS_OF_PAGE.named : null] };
-  // Issue #1470: a To do's own line says where it stands and its steps, under what it asks.
-  if (isTodo(it.request?.question)) return { says: words ?? `${it.title}.`, notes: [it.title, it.todo ?? null, unread, it.beside ?? null, state] };
+  // Issue #1470: a To do's own line says how far it is and by when, under what it asks; on the day it waited for it says that first.
+  if (isTodo(it.request?.question)) {
+    const todo = it.todoOf?.words ?? null;
+    return { says: words ?? "To do.", notes: [todoReturnedHtml(it.request.question, todo, view.now) ?? todoBackText(it.request.question, todo, view.now), it.stands ?? null, typeof todo?.for === "string" ? `For ${todo.for}` : null, unread, it.beside ?? null, state] };
+  }
   return { says: words ?? `${it.title}.`, notes: [flagged, unread ?? none, it.beside ?? null, state, stuck, unjudged, draft?.text ?? null] };
 }
 
@@ -197,7 +201,11 @@ function actsOf(it, view, solid) {
     const at = askHref(view, it.request);
     const open = at === null ? null : ui.btn({ href: at, kind: ["sm"], icon: "chev-r", label: "Open" });
     // A console that takes no change keeps the way to read it, and offers no answer whatever its load holds.
-    if (!canAct(view) || isTodo(it.request?.question)) return open;
+    if (!canAct(view)) return open;
+    // Issue #1470: Done… opens its task with that choice picked; the other two are beside it there. One whose report's run did not
+    // start leads to that report, which goes again as it is.
+    const back = it.request?.question?.returned !== undefined;
+    if (isTodo(it.request?.question)) return it.todoOf?.act !== true ? open : ui.btn({ href: it.todoOf.href(back ? "again" : "done"), kind: solid && it.todoOf.words !== null ? ["sm", "answer"] : ["sm"], icon: back ? "rerun" : "done", label: back ? TODO_WORDS.sendAgain : TODO_WORDS.more });
     const check = checkOf(it, view);
     const fresh = it.request.question?.mode === "fresh";
     if (it.kind === "approval") {
@@ -277,15 +285,19 @@ const howHelp = (operator) => ({ what: operator ? "Always yours" : "Always a per
 
 /** The questions a run is answering now: off the list, since nobody waits for a person, and named with the run that has them. */
 function answeringNote(view) {
-  const rows = (Array.isArray(view.data.snapshot?.parked) ? view.data.snapshot.parked : []).filter((p) => p && p.answered !== true && typeof p.answering === "string");
-  if (rows.length === 0) return null;
+  const all = (Array.isArray(view.data.snapshot?.parked) ? view.data.snapshot.parked : []).filter((p) => p && p.answered !== true && typeof p.answering === "string");
+  // Issue #1470: a To do that was reported is said as that, with who sent it to an operator.
+  const todos = all.filter((p) => isTodo(p.question));
+  const reported = todos.length === 0 ? null : note(html`${todos.slice(0, ANSWERING_NAMED).map((p, i) => { const at = askHref(view, p); const ref = shortRef(p.target); return html`${i > 0 ? " " : null}${at === null ? ref : html`<a class="link" href="${at}">${ref}</a>`}: ${todoReportedText(operatorOf(view) ? p.answeringBy ?? null : null).replace(/^R/, "r")}.`; })}${todos.length > ANSWERING_NAMED ? ` And ${count(todos.length - ANSWERING_NAMED)} more.` : null}`);
+  const rows = all.filter((p) => !todos.includes(p));
+  if (rows.length === 0) return reported;
   const named = rows.slice(0, ANSWERING_NAMED).map((p, i) => {
     const at = askHref(view, p);
     const ref = typeof p.target === "string" && p.target !== "" ? shortRef(p.target) : String(p.jobId ?? "-");
     const run = RUN_ID_RE.test(p.answering) ? html`<a class="link code" href="${hrefTo(view, "run", { id: p.answering })}">${p.answering}</a>` : html`<span class="code">${p.answering}</span>`;
     return html`${i > 0 ? ", " : null}${at === null ? ref : html`<a class="link" href="${at}">${ref}</a>`} by ${run}`;
   });
-  return note(html`Being answered now: ${named}${rows.length > named.length ? ` and ${count(rows.length - named.length)} more` : null}.`);
+  return html`${note(html`Being answered now: ${named}${rows.length > named.length ? ` and ${count(rows.length - named.length)} more` : null}.`)}${reported}`;
 }
 
 /** `p-wrq-needs`: the list, a page of it, and under it what it cannot show. */
@@ -491,7 +503,7 @@ export function needsHow(view) {
   const step = (icon, title, text) => html`<li>${ui.icon(icon, { size: "sm" })}<span><b>${title}</b><small>${text}</small></span></li>`;
   // The card speaks to the person who decides; to anyone else it says that a person does.
   const rule = operator ? html`<a class="link" href="${hrefOf("answer-rules")}">${NEEDS_WORDS_OF_PAGE.rule}</a>` : NEEDS_WORDS_OF_PAGE.rule;
-  return cardHtml(operator ? NEEDS_WORDS_OF_PAGE.how : NEEDS_WORDS_OF_PAGE.howViewer, null, html`<ul class="wf-next">${step("parked", "pi asks", "with a priority, what it blocks, named choices and its recommendation; a reply on its issue resumes it too")}${step("fleet", "The council votes", `when its project has one: each member reads the request, the project and how ${operator ? "you decide" : "its person decides"}, and picks one choice`)}${step("flag", operator ? "You decide the rest" : "A person decides the rest", "every request for now, with the votes as advice; once a council may decide, which waits for #1241, what it could not settle: split, unsure, too little context, flagged, or outside its mandate")}</ul>${note(html`${NEEDS_WORDS_OF_PAGE.noOne}${rule}${operator ? NEEDS_WORDS_OF_PAGE.orYou : ", or straight to a person."}`)}`, howHelp(operator));
+  return cardHtml(operator ? NEEDS_WORDS_OF_PAGE.how : NEEDS_WORDS_OF_PAGE.howViewer, null, html`<ul class="wf-next">${step("parked", "pi asks", "with a priority, what it blocks, named choices and its recommendation; a reply on its issue answers a question too, and never a To do")}${step("fleet", "The council votes", `when its project has one: each member reads the request, the project and how ${operator ? "you decide" : "its person decides"}, and picks one choice`)}${step("flag", operator ? "You decide the rest" : "A person decides the rest", "every request for now, with the votes as advice; once a council may decide, which waits for #1241, what it could not settle: split, unsure, too little context, flagged, or outside its mandate")}</ul>${note(html`${NEEDS_WORDS_OF_PAGE.noOne}${rule}${operator ? NEEDS_WORDS_OF_PAGE.orYou : ", or straight to a person."}`)}`, howHelp(operator));
 }
 
 /**
@@ -501,7 +513,7 @@ export function needsHow(view) {
 export const NEED_STATES = Object.freeze([
   ["ask", "Awaiting a decision", "Its choices, the agent's recommendation, and your own answer.", "Its choices, the agent's recommendation, and a person's own answer."],
   ["decide", "Awaiting approval", "A raise inside the automation's declared cap, or an approval gate."],
-  ["todo", "A To do", "Only a person can do it, outside pi-dispatch. One held until a day waits in line."],
+  ["todo", "A To do", "Only a person can do it, outside pi-dispatch. A reply on its issue does not settle it: you report it. One held until a day, and one that was reported, wait in line.", "Only a person can do it, outside pi-dispatch. A reply on its issue does not settle it: an operator reports it. One held until a day, and one that was reported, wait in line."],
   [null, "With the council", "Votes so far and Decide now."],
   ["ready", "Settled by the council", "Its choice and the vote. In shadow the choice stays yours; a council that decides by itself waits for #1241.", "Its choice and the vote. In shadow the choice stays a person's; a council that decides by itself waits for #1241."],
   [null, "Advised", "The council's vote marks the recommended choice; you decide.", "The council's vote marks the recommended choice; a person decides."],

@@ -370,6 +370,7 @@ export async function parkedAnswerCheckOf(fleet, id, record, { now = Date.now, l
 }
 
 // The run page's action checks (issue #710), per fleet reader, then per run id, `parkCheckCached`'s entries.
+const todoCheckCache = new WeakMap();
 const rerunCheckCache = new WeakMap();
 const sandboxCheckCache = new WeakMap();
 
@@ -384,6 +385,14 @@ async function actionCheckOf(cache, fleet, method, id, record, now, lookup = {})
     }
   };
   return (await parkCheckCached(cache, fleet, id, record, now, read, { reuseUnreachable: lookup.live === true })).got;
+}
+
+/**
+ * Whether a report of the open To do `question` (its public shape) would start a run, and what that may hold (issue #1470):
+ * `fleet.todoCheck`, kept as the parked answer's is, by the question's id for as long as it is the same ask.
+ */
+export async function todoCheckOf(fleet, question, { now = Date.now, lookup = {} } = {}) {
+  return actionCheckOf(todoCheckCache, fleet, "todoCheck", question.id, { jobId: question.askedRunId, endedAt: String(question.generation) }, now, lookup);
 }
 
 /**

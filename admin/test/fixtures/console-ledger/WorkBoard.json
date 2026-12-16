@@ -1,7 +1,7 @@
 {
   "card": "WorkBoard",
   "pr": 1357,
-  "words": "78fb16586cecd404021948d14993651ec2d96ebf18cf5405a5dee98292fb134b",
+  "words": "9b33dd9568cc793768cf57143ab7ec130b4e1169eb372165abd68c48daae3d55",
   "elements": [
     {"el":"p-wb-board","kind":"panel","status":"new","source":"admin/src/console/panels/tasks.mjs#tasksBoard","golden":["tasks.operator","tasks.viewer","panels/tasks-open.operator"],"shows":["Ready to merge","class=\"lanes\""],"reason":"a card carries no launch mark (#1310's goals), no avatar of who opened or reviews a pull request (the lane facts name none), and no parts of a change in two repositories (#1319); a lane is ten cards with Show all, forty at most, where the card draws five. Its words for one wait are the board's own: Waits for a free machine, where Home says waiting for a free slot"},
     {"el":"p-wb-panel","kind":"panel","status":"new","source":"admin/src/console/panels/tasks.mjs#taskPanel","golden":["tasks-open.operator","panels/tasks-open.operator","panels/tasks-open.viewer"],"shows":["Story","Under the hood"],"reason":"Open page leads to the task's own page; a person's message goes to the run's chat, as everywhere; what a task spent so far is its record's, its running limit the hold the run reserved; the panel's Model line (the model drawn, its plan, its pool) and its Limit line per kind are #1457's"},
@@ -40,6 +40,10 @@
     {"el":"The reviewer's verdict and findings on the work record","kind":"provides","status":"illustrative","reason":"#1310"},
     {"el":"The December story: titles, steps, times and amounts","kind":"sample","status":"illustrative","reason":"sample data; the goldens draw the console's own fixture deployment"},
     {"el":"Done and Ready to merge cards say the plan a run used (on Claude Max) or what it paid on OpenRouter, never one sum","kind":"readme","status":"illustrative","reason":"#1457"},
-    {"el":"A To do in Needs you (docs#93): its parcel mark, its steps done, the day it is needed by and its cost outside, each only where pi wrote it, Done… and Remind me; once ordered, it waits in In line with its day, its follow-ups with it, and is back on that day as Did they come?","kind":"readme","status":"illustrative","reason":"#1470"}
+    {"el":"A To do in Needs you (docs#93): its parcel mark, its steps done, the day it is needed by and its cost outside, each only where pi wrote it, Done… and Remind me","kind":"readme","status":"new","panel":"p-wb-board","source":"admin/src/console/todo-part.mjs#todoBriefHtml","golden":["panels/tasks-todo.operator"],"shows":["aria-label=\"Yours to do\"","Steps 0 of 3 · needed by Tue 13 Oct","outside, pi&#39;s estimate","Done…","Remind me…"],"reason":"a button opens the task beside the board with that choice picked, since each asks what to send"},
+    {"el":"Once ordered, it waits in In line with its day, its follow-ups with it","kind":"state","status":"new","panel":"p-wb-board","source":"admin/src/console/todo-part.mjs#todoHoldText","golden":["panels/tasks-todo-held.operator"],"shows":["Ordered by ops: it asks again on Sat 10 Oct","no slot held","Follow-ups on it wait too, until this is reported.","It came early"]},
+    {"el":"One that was reported stands in In line with its run, and nobody is asked","kind":"state","status":"new","panel":"p-wb-board","source":"admin/src/console/todo-part.mjs#todoReportedText","golden":["panels/tasks-todo-reported.operator"],"shows":["Reported by ops: its run is in line"]},
+    {"el":"One whose report's run did not start asks again, its card saying so, with Send it again","kind":"state","status":"new","panel":"p-wb-board","source":"admin/src/console/todo-part.mjs#todoReturnedHtml","golden":["panels/tasks-todo-returned.operator"],"shows":["Reported by ops, <time","its run did not start","Send it again…"]},
+    {"el":"It is back on that day as Did it arrive?","kind":"state","status":"new","panel":"p-wb-board","source":"admin/src/console/todo-part.mjs#todoLinks","golden":["panels/tasks-todo-back.operator"],"shows":["Did it arrive?","Not yet, another day"]}
   ]
 }

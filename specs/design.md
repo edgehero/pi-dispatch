@@ -11344,11 +11344,18 @@ signed exit line, so its ask could not be trusted, `DES-MCP-OPERATOR-ONLY`); *sa
     compares the day with its own clock.
   - *The horizon is what the run needs to go on.* 60 days for a run that starts afresh, and for a saved conversation its own end.
     REJECTED: keeping a transcript longer because somebody waits for a parcel: the folder's one retention would have a second owner.
+  - *Another day is the same order.* A hold that only moves its day keeps its `by` and `at`, with the mover beside them in `moved`, since who placed an order is
+    who a person asks about it. REJECTED: a list of every move, which nobody reads, and letting the console resend the old name, which
+    would let a request say who ordered something. A note of somebody else than the hold's has its writer beside it (`noteBy`), since
+    "Note by ops" over another person's words is false.
   - *No cap takes a held one.* The cap drops the question nobody looked at; this one a person looked at and is acting on.
   - *The cost is two strings.* A number invites a sum, and a sum of money pi-dispatch never spent, in several currencies, beside the
     dollars it did, says something false. `outsideCost` never reaches a micros field.
   - *The thread says who, not what.* A forge item may be public, so the order number and the note go to pi and to the record alone.
   - RESIDUAL: an operator's word is all there is. Nothing checks it, and the tool's words, the docs and the preview say so.
+  - *The fleet chat may write it down, and never say it.* A card holds a report or a day as the person told the chat, and only their Confirm sends
+    it, as an answer's card does (`DES-FLEET-CHAT`). The first version of this issue refused it any card, because nobody else can say
+    that a thing was done. That still holds: what a card adds is the typing. A tick has none, since it is one press on the page.
 - **An answer belongs to the run that uses it, and a question to its trigger (2026-12-15, #1470)**, for a To do and an ordinary question.
   - *Given back, not claimed late.* The claim at the pickup stays, since it is what makes one answer start one run. What changed is its end:
     the container's start is written on the record, and a run that ends without one puts the answer back. REJECTED: claiming only at
@@ -17230,6 +17237,40 @@ activate when registered. `image/runner/test/loader.test.mjs` verifies these cas
 
 ## DES-OPERATOR-CONSOLE
 
+- **AMENDED 2026-12-15 (#1470), what a person does with a To do.** One module draws it (`todo-part.mjs`) and the item it stands in is
+  `needs-you.mjs`'s, so its row, its card and its full size cannot say different things.
+  - **A row's button leads to the form, with that choice picked** (`?do=`). REJECTED: a form in every row. Done asks for up to three
+    things and Ordered for a day, so five rows would hold fifteen fields, and a live update would have to keep what is typed in each.
+    The choice is in the address, so it works without JavaScript and goes when the page lands after a change.
+  - **Its three ways are three actions in one form.** A row of `requestForm` may name an action of its own (`data-action-is`), and the
+    script posts to the picked one with the fields that show. REJECTED: one action with a word that says which, since a hold is free
+    and a report is paid, and the policy, the audit row and the Undo are each an action's.
+  - **A tick is drawn in place.** Reading the page again, as every other change does, would move the reader and drop what they type three lines
+    below. So its confirm answers the steps as the server draws them, in both sizes, and the script fills the parts that show them.
+    The script draws no step of its own, so there is still one place that does. A box pressed while another tick is on its way keeps the
+    state the person gave it, and a panel update held from before the tick is dropped where nothing newer came, since it would show the step as it was.
+    REJECTED: a banner with an Undo for each tick, since the box is its own undo.
+  - **What is kept is forgotten by the change itself.** An operator's read of a question's words is kept for ten seconds. A To do's ticks
+    and hold are among those words, so the writer clears them (`forgetQuestions`), and a read that began before the change is not kept.
+  - **A report in line is found by the question it carries.** Its job is queued past its item's window and its row names no item, so the
+    snapshot's one scan of the queues, which already says which parked run is being answered, looks for the questions' ids in the same pass. One
+    answer feeds every list, the lanes (which put the task in line by the request, not by the job's row), the run's page and the planner, so
+    no page offers what another says was sent. It is matched as the worker will match it, at a generation that still stands (`askStands`): by
+    its id alone, the report of an ask that was replaced hid the new one and refused its report, and could not be withdrawn either. REJECTED: each page asking some of the waiting jobs, as the first version did for the task alone,
+    since the run page and Home then went on offering Done; and a second index of answers by item, for a wait of seconds.
+  - **The planner refuses a second report, and the worker still does.** The worker takes the first and answers any other with a comment on the
+    item, which everybody reads. So the console looks before it plans and again before it adds. It is a look and no lock: RESIDUAL, two confirms in the same moment
+    both add, and the worker's rule settles them as before. A queue that does not answer stops nobody, and the preview says so.
+  - **A press on its way is the page's to keep.** A tick takes two requests, and a page that is left could not send the second. REJECTED: one request that
+    previews and confirms, which would be a write without a ticket; and a list of unsent presses kept in the browser, which would be made later, on a To
+    do somebody else had finished. So the page asks before it is left, and the confirm alone outlives it. A panel with the focus on a step is not held, as
+    one with a half filled form is: a checkbox has nothing half typed, and the line that says updates wait moved the steps under the next press.
+    The page's own trip to sign in drops them without asking: nobody can send a press under a session that ended.
+  - **A task's story reads one record more.** A To do whose report a worker took is in no list, so the page reads the record of the last run
+    that asked. REJECTED: the audit log as its source, which has every move and a viewer may not read. RESIDUAL: a hold or a report that was
+    taken back is not in the story.
+  - RESIDUAL: a browser that is closed over its own question loses a tick that had no ticket yet. The box is empty when the page is next read.
+
 - **AMENDED 2026-12-06 (#1259), eight sections.** `admin/src/console/sections.mjs` is a leaf holding `SECTIONS`
   (`{ id, label, icon, page, tabs }` in the bar's order; a tab `[page, label, role?]`, `operator` on a tab whose page is
   an operator's) and `PROJECT_TABS`. Each `PAGES` entry names its `section` (the fleet chat none), and the shell lights
@@ -17309,8 +17350,8 @@ activate when registered. `image/runner/test/loader.test.mjs` verifies these cas
   `/inbox` (REJECTED). REJECTED too: a pin per person (the owner chose one row for everyone), and a ninth that pushes
   out the oldest (a pin nobody chose to remove would vanish).
   AMENDED 2026-12-09 (#1292, the owner's decision of 2026-12-07), an answer card's ask: the fleet chat's card for an
-  answer names its conversation and its tool call (`chat=<conv>&card=<call>`), and `parked-answer` and
-  `question-answer` (mode `chat-card`) are previewed from the fleet chat only with it: the preview reads the card the
+  answer names its conversation and its tool call (`chat=<conv>&card=<call>`), and `parked-answer`,
+  `question-answer` and, since 2026-12-15 (#1470), `todo-report` and `todo-hold` (mode `chat-card`) are previewed from the fleet chat only with it: the preview reads the card the
   chat service kept under that call and takes only the body whose digest is the card's, its ticket's `meta.chatCard`
   binds the card, and the confirm takes the card set-if-absent before its `ok` row (a write refused before anything was
   sent gives it back; one that may have landed keeps it). A card's ask reaches no other action, and neither action takes
@@ -27547,3 +27588,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-15 (#1325, one rule for a time) | **`DES-OPERATOR-CONSOLE` AMENDED**: the time rule is one function that the server draws with in UTC and the browser script is served (`when.mjs`), in four forms, read on the console's clock, and the hub's digest leaves a time's words out, so a minute passing redraws no panel (`data-ago` and `data-day` are gone). A story's time takes two lines of its column where it needs them. UNCHANGED, checked: "Stream lifecycle" (what is sent and when, but for the digest), `DES-WORK-LANES`. |
 | 2026-12-15 (#1325, one status mark) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet "The status slot": one kit helper in place of a dozen files' own spans; what waits for a person is read where the sidebar's count is, never from a run's own outcome; and what was rejected. UNCHANGED, checked: "The visual system" (`NO_PAIR` still holds: the marks are held to 3:1 by a test of their own), `DES-WORK-LANES`, `DES-PROJECT-COUNCIL`. |
 | 2026-12-15 (#1325, definitions behind a ?) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullets "The ? of a card's head" and "Two chips a row", with what was rejected and the lists of exceptions a test holds. UNCHANGED, checked: "The write flow" and the CSP. |
+| 2026-12-15 (#1470, a To do in the browser) | **`DES-OPERATOR-CONSOLE` AMENDED**: NEW first bullet, a row that leads to the form, one form with three actions, a tick drawn in place and what a change forgets, a report found by its question in the snapshot's scan and refused a second time by the planner, and a press that is kept until its answer, with what was rejected and the residuals. **`DES-QUESTION-RECORD-IS-THE-TRUTH` AMENDED**, "A To do is a question that is reported": the fleet chat's card writes a report or a day down, which its first version refused, and another day for an order is the same order. **`DES-FLEET-CHAT`'s** answer card names the two actions. `DES-WORK-LANES` UNCHANGED, checked: a held one's task is in line as it was. |

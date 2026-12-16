@@ -697,12 +697,12 @@ export function todoLines(todo) {
 		...(typeof todo.text === "string" && todo.text !== "" ? [todo.text] : []),
 		...(steps.length > 0 ? ["", ...steps.map((step, i) => `${i + 1}. [${step.done === true ? "x" : " "}] ${step.text}${step.done === true ? ` (${step.by})` : ""}`)] : []),
 		...(todo.neededBy ? ["", `Needed by ${todo.neededBy.date}: ${todo.neededBy.why}`] : []),
-		...(todo.outsideCost ? [`Costs outside: about ${todo.outsideCost.amount} ${todo.outsideCost.currency}${todo.outsideCost.note ? ` ${todo.outsideCost.note}` : ""}, pi's estimate. pi-dispatch pays none of it and counts none of it.`] : []),
+		...(todo.outsideCost ? [`Costs outside: about ${todo.outsideCost.amount} ${todo.outsideCost.currency}${todo.outsideCost.note ? ` ${todo.outsideCost.note}` : ""}, pi's estimate. pi never buys or books; pi-dispatch pays none of it and counts none of it.`] : []),
 		...(typeof todo.for === "string" ? [`For ${todo.for}`] : []),
 		...(wanted.length > 0 ? [`pi wants back: ${wanted.join(", ")}`] : []),
 		...(typeof todo.effects?.done === "string" ? [`Once it is done: ${todo.effects.done}`] : []),
 		...(typeof todo.effects?.cannot === "string" ? [`If it cannot be done: ${todo.effects.cannot}`] : []),
-		...(hold ? [`${hold.kind === "ordered" ? "Ordered" : "Put off"} by ${hold.by} until ${todoDayOf(hold.until)}${hold.note ? `: ${hold.note}` : ""}`] : []),
+		...(hold ? [`${hold.kind === "ordered" ? "Ordered" : "Put off"} by ${hold.by} until ${todoDayOf(hold.until)}${hold.moved ? `, a day ${hold.moved.by} moved it to` : ""}${!hold.note ? "" : hold.noteBy ? `. Note by ${hold.noteBy}: ${hold.note}` : `: ${hold.note}`}`] : []),
 		...(back ? ["", `${back.by} reported it ${back.outcome === "done" ? "done" : "as something that cannot be done"}${back.reference ? `, reference ${back.reference}` : ""}${back.date ? `, date ${back.date}` : ""}${back.note ? `: ${back.note}` : ""}`, `Its run did not start (${back.reason}), so it asks again. Once that is settled, /again sends that report once more.`] : []),
 	].join("\n");
 }
@@ -757,7 +757,7 @@ export async function runReplyView({ client, info, who, question, pi, terminal, 
 					const fresh = now?.status === 200 ? now.json : null;
 					if (fresh?.todo) last = fresh.todo.returned ?? null;
 					if (fresh?.todo) screen.addBlock("the To do now", todoLines({ ...fresh.todo, text: null }).trim());
-					return screen.setNotice(`${got.result?.change?.summary ?? "done"}. It is still open: report it once it is done.`, "accent");
+					return screen.setNotice(`${got.unchanged ? lines[0] ?? "Nothing was changed" : got.result?.change?.summary ?? "done"}. It is still open: report it once it is done.`, "accent");
 				}
 			}
 			// Issue #1165: a choice question takes `/choose <key>` alone: on its record in fresh mode, as the parked run's

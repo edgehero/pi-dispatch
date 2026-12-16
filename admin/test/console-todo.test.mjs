@@ -31,8 +31,8 @@ import { drawTask, gh, taskFleet } from "./helpers/task-page-goldens.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
 /**
- * Issue #1470 on the console: until a page draws a To do's own card and its buttons, every page says what it is and where it
- * is reported, and none offers a box that would take words for an answer. A held one is in In line with its day and in no
+ * Issue #1470 on the console: every page that draws a To do says what it is, and none offers a box that would take words for an
+ * answer; what a person does with one is `console-todo-acts.test.mjs`'s. A held one is in In line with its day and in no
  * count of what needs a person; on its day it is a need again, by the clock a page is handed. A viewer and an agent read
  * counts, dates and closed words, whatever was written. The planners are driven against the suite's Valkey.
  */
@@ -52,21 +52,23 @@ const rowOf = (r, over = {}) => ({ kind: "github", target: "acme/ops#16", projec
 const fleetWith = (r) => (s) => taskFleet(s, { titles: { [OPS16]: "Find out why the UPS beeps" }, texts: { [QID]: { text: r.text, todo: questionTodoOf(r) } } });
 const SECRETS = ["EVIL", "38.50", "EUR", "ada-token", "rob-token"];
 
-test("a due To do is drawn truthfully on its task, in Needs you and on the board: its words, steps, day and cost, where it is reported, and no box to answer in", async () => {
+test("a due To do is drawn truthfully on its task, in Needs you and on the board: its words, steps, day and cost, its report, and no box to answer in", async () => {
   for (const mode of ["fresh", "resume"]) {
     const r = record({ mode });
     const s = await tasksSnapshot({ parked: [rowOf(r)] });
     assert.equal(s.work.lanes.you.count >= 1 && s.work.byItem[OPS16], "you");
     const page = await drawTask(OPS16, { snapshot: s, fleet: fleetWith(r) });
-    for (const said of ["buy two batteries?", "<li>2. EVIL", "swap them", "pi asked for something only a person can do", "ticked by ada-token", "Fri 30 Oct", "about 38.50 EUR EVIL&lt;img src=x onerror=1&gt;@all a month, pi&#39;s estimate; paid outside pi-dispatch and in none of its sums", "pi-dispatch chat gh-ups1", "does not report it", "1 of 2 steps ticked"]) assert.ok(page.includes(said), `${mode}: ${said}`);
-    // What pi wants back by the name pi gave it, and what pi does after each report, in pi's words.
-    for (const [label, said] of [["pi wants back", "EVIL&lt;img src=x onerror=1&gt;@all order number, a note"], ["Once it is done", "EVIL&lt;img src=x onerror=1&gt;@all checks the log"], ["If it cannot be done", "EVIL&lt;img src=x onerror=1&gt;@all orders a new one"]]) assert.ok(page.includes(`<dt>${label}</dt><dd>${said}</dd>`), label);
+    for (const said of ["buy two batteries?", "EVIL&lt;img src=x onerror=1&gt;@all swap them", "pi asked for something only a person can do", "1 of 2 done", "Fri 30 Oct", "about €38.50 EVIL&lt;img src=x onerror=1&gt;@all a month, paid by you, not by pi-dispatch: pi&#39;s estimate", "pi never buys or books", "pi-dispatch chat gh-ups1", "does not settle it"]) assert.ok(page.includes(said), `${mode}: ${said}`);
+    // What pi wants back by the name pi gave it, on the box that takes it, and what pi does after each report, in pi's words.
+    assert.match(page, /ticked by (?:<[^>]+>)*ada-token/);
+    assert.match(page, /<label for="[^"]+-done-reference">EVIL&lt;img src=x onerror=1&gt;@all order number<\/label>/);
+    for (const [way, said] of [["Done", "EVIL&lt;img src=x onerror=1&gt;@all checks the log"], ["Can&#39;t do this", "EVIL&lt;img src=x onerror=1&gt;@all orders a new one"]]) assert.match(page, new RegExp(`<b>${way}</b>(?:<[^>]+>)*${said}`), way);
     const list = await drawNeeds({ snapshot: s, fleet: fleetWith(r)(s) });
     const board = await drawTasks({ snapshot: s, fleet: fleetWith(r)(s) });
     for (const [where, html] of Object.entries({ page, list, board })) {
       assert.ok(!html.includes("EVIL<img"), `${where}: escaped`);
       for (const never of ['data-action="question-answer"', 'data-action="parked-answer"']) assert.ok(!html.includes(never), `${mode}, ${where}: ${never} would settle it wrongly`);
-      assert.ok(html.includes("To do"), where);
+      assert.match(html, where === "board" ? /aria-label="Yours to do"/ : /To do/, where);
     }
     assert.match(page, /data-action="question-withdraw"/, "a person may still say that it is not needed");
   }
@@ -85,19 +87,19 @@ test("a held To do leaves Needs you for In line with its day, in every count, an
   assert.deepEqual([needsOf(s, { now: TASKS_NOW }).questions.length, needsOf(s, { now: TASKS_NOW }).onHold.length], [0, 1]);
   assert.deepEqual(needsYouRequestIds(s, TASKS_NOW).questions, []);
   const board = await drawTasks({ snapshot: s });
-  assert.match(board, /Ordered: asks again on Tue 20 Oct/);
+  assert.match(board, /Ordered: it asks again on Tue 20 Oct/);
   const page = await drawTask(OPS16, { snapshot: s, fleet: fleetWith(record({ hold: HOLD })) });
   assert.match(page, /<h2>In line<\/h2>/);
-  assert.match(page, /Ordered: it asks again on Tue 20 Oct/);
+  assert.match(page, /Ordered by rob-token, <time [^>]+>[^<]+<\/time>\. It asks again on Tue 20 Oct: Did it arrive\?/);
   assert.ok(page.includes("30 days after the day a person gave"), "its expiry is the hold's");
-  for (const said of ["pi asked for something only a person can do", "A person ordered it, due Tue 20 Oct"]) assert.ok(page.includes(said), said);
+  for (const said of ["pi asked for something only a person can do", "rob-token ordered it, due Tue 20 Oct"]) assert.ok(page.includes(said), said);
   // The same rows read on its day: the lanes, the count and the words all follow the clock.
   const due = await tasksSnapshot({ parked: [held], now: until });
   assert.equal(due.work.byItem[OPS16], "you");
   assert.equal(needsOf(s, { now: until }).questions.length, 1);
-  assert.equal(todoStandsText(held.question, until), "Ordered, due Tue 20 Oct. Did they come? 1 of 2 steps ticked; needed by Fri 30 Oct.");
+  assert.equal(todoStandsText(held.question, until), "Ordered, due Tue 20 Oct. Did it arrive? 1 of 2 steps done, needed by Fri 30 Oct.");
   const bare = (kind) => ({ ...held.question, todo: { steps: 0, ticked: 0, hold: { kind, until, at: HOLD.at } } });
-  assert.deepEqual([todoStandsText(bare("ordered"), until), todoStandsText(bare("remind"), until)], ["Ordered, due Tue 20 Oct. Did they come?", "Its reminder came on Tue 20 Oct."]);
+  assert.deepEqual([todoStandsText(bare("ordered"), until), todoStandsText(bare("remind"), until)], ["Ordered, due Tue 20 Oct. Did it arrive?", "Its reminder came on Tue 20 Oct."]);
   // And a question of another run on the same item keeps the task in Needs you whatever is held.
   const both = await tasksSnapshot({ parked: [held, { ...rowOf(record({ id: "8".repeat(64), cue: "input", options: "free-text", todo: undefined, ticks: undefined, askedRunId: "gh-ups2" })) }] });
   assert.equal(both.work.byItem[OPS16], "you");
@@ -145,8 +147,8 @@ test("a viewer, an agent and the state document read counts, days and closed wor
   }
   const s = await tasksSnapshot({ parked: [rowOf(record())] });
   const home = (role) => String(homeYou({ page: "overview", role, readOnly: false, query: {}, env: {}, now: TASKS_NOW, pages: PAGES, data: { now: TASKS_NOW, snapshot: s, requestTexts: { texts: { [QID]: { text: record().text, todo: questionTodoOf(record()) } } } } }));
-  assert.match(home("operator"), /1\. EVIL&lt;img[^]*\(ticked\) 2\. EVIL/);
-  assert.match(home("viewer"), /To do\. 1 of 2 steps ticked; needed by Fri 30 Oct\. Only an operator sees the rest\./);
+  assert.match(home("operator"), /EVIL&lt;img[^<]* buy them[^]*ticked by[^]*ada-token[^]*EVIL&lt;img[^<]* swap them[^]*1 of 2 done/);
+  assert.match(home("viewer"), /A person has something to do for this: 1 of 2 steps done, needed by Fri 30 Oct\. Only an operator sees the rest\./);
   for (const secret of SECRETS) assert.ok(!home("viewer").includes(secret), secret);
 });
 
@@ -173,11 +175,11 @@ test("the run that asked: its page draws the To do once, says what was reported 
   for (const secret of SECRETS) assert.ok(!viewer.includes(secret), secret);
 });
 
-test("the fleet chat reads where one stands and drafts no answer to it", async () => {
+test("the fleet chat reads where one stands, held too, and may draft what became of it and no answer", async () => {
   const s = await tasksSnapshot({ parked: [rowOf(record({ hold: HOLD }))] });
   const deps = { pages: { loadPageData: async () => ({ now: TASKS_NOW, snapshot: s }) }, pageDeps: { fleet: taskFleet(s) }, readOnly: () => false };
   const who = { role: "operator", person: "alice" };
-  assert.match((await answerTargetForChat({ questionId: QID }, deps, who)).refusal, /this is a To do, which is reported and not answered[^]*pi-dispatch chat gh-ups1/);
+  assert.deepEqual((({ kind, action, takes }) => [kind, action, takes])((await answerTargetForChat({ questionId: QID }, deps, who)).target), ["todo", "todo-report", "todo"]);
   const listed = await parkedForChat({}, deps, who);
   assert.deepEqual(listed.items.find((i) => i.run === "gh-ups1").todo, { steps: 2, ticked: 1, neededBy: "2026-10-30", hold: { kind: "ordered", until } });
 });
@@ -226,25 +228,48 @@ test("a report in line is shown as sent on its task, in either mode, with its Wi
     const asked = [];
     const answerBackCheck = async (id) => (asked.push(id), id === jobId ? { plan } : { refusal: "x" });
     const inLine = (id) => ({ jobId: id, queue: "pi-jobs", state: "waiting", bucket: "slot", item: OPS16, project: "ops", queuedAt: TASKS_NOW - 5000, recordedAt: TASKS_NOW, dueAt: TASKS_NOW, why: null, known: false });
-    const s = await tasksSnapshot({ parked: [rowOf(r)], waiting: [inLine(jobId), inLine("gh-unrelated")] });
+    const s = await tasksSnapshot({ parked: [rowOf(r, { answering: jobId, answeringBy: "ops" })], waiting: [inLine(jobId), inLine("gh-unrelated")] });
     const page = await drawTask(OPS16, { snapshot: s, fleet: (x) => ({ ...fleetWith(r)(x), answerBackCheck }) });
-    assert.deepEqual(asked, [jobId], `${mode}: only a console answer's own job is asked about`);
+    assert.deepEqual(asked, [jobId], `${mode}: its own job alone is asked about`);
     assert.match(page, /data-action="answer-withdraw"/, mode);
-    assert.ok(!page.includes("Report it with"), `${mode}: it was reported`);
+    assert.ok(!/data-action="todo-|Done…/.test(page), `${mode}: it was reported`);
   }
 });
 
-test("the snapshot never says that a job on its item takes a To do's report, as it says of a parked run's answer", async () => {
+test("the snapshot never says that a job on its item takes a To do's report, as it says of a parked run's answer, and finds the one that carries its id", async () => {
   const logsDir = tempDir("pd-1470-scan-");
   const todoRun = { v: 1, jobId: "gh-ups1", kind: "github", target: "acme/ops#16", flow: "triage", outcome: "completed", reason: "awaiting-input", startedAt: new Date(TASKS_NOW - 40 * MIN).toISOString(), endedAt: new Date(TASKS_NOW - 30 * MIN).toISOString(), question: { id: QID, generation: 2, role: "ask", mode: "resume", cue: "action" } };
   const asked = { ...todoRun, jobId: "gh-q1", target: "acme/ops#12", question: undefined };
   for (const run of [todoRun, asked]) writeFileSync(join(logsDir, `${run.jobId}.json`), JSON.stringify(run));
   const keys = { "run:question:open": { zset: [[QID, TASKS_NOW]] }, [`run:question:q:${QID}`]: JSON.stringify(record({ mode: "resume", sessionUntil: TASKS_NOW + 9 * DAY })) };
-  const listing = (connection, opts) => ({ ...quietQueue()(connection, opts), getJobs: async ([state]) => (state === "waiting" ? [16, 12].map((number) => ({ id: `gh-other-${number}`, data: { kind: "github", repo: "acme/ops", target: { type: "issue", number } } })) : []) });
+  let reported = null;
+  const listing = (connection, opts) => ({ ...quietQueue()(connection, opts), getJobs: async ([state]) => (state === "waiting" ? [...[16, 12].map((number) => ({ id: `gh-other-${number}`, data: { kind: "github", repo: "acme/ops", target: { type: "issue", number } } })), ...(reported === null ? [] : [reported])] : []) });
   const fleet = createFleetReader({ valkeyUrl: "redis://unused", logsDir }, { countNeedsFn: countNeeds, nowFn: () => TASKS_NOW, makeQueueFn: listing, parseConnectionFn: () => ({}), redisFn: () => keyedRedis(keys), readLiveHostsFn: async () => ({ hosts: [] }), discoverHostQueuesFn: async () => [] });
   try {
     const rows = Object.fromEntries((await fleet.snapshot()).parked.map((p) => [p.jobId, p.answering]));
     assert.deepEqual(rows, { "gh-ups1": false, "gh-q1": "gh-other-12" });
+    assert.deepEqual(await fleet.questionAnswering(QID), { jobId: null });
+    // The report itself, in any state a worker has not bound it in: queued past its item's window, so nothing but its question's id says whose it is.
+    reported = { id: "gh-console-7777777777777777", data: { kind: "github", repo: "acme/ops", target: { type: "issue", number: 16 }, questionAnswer: { id: QID, generation: 2 }, console: { by: "rob-token" } } };
+    assert.deepEqual(await fleet.questionAnswering(QID), { jobId: null }, "kept for a moment, as every read of a question is");
+    fleet.forgetQuestions();
+    const found = (await fleet.snapshot()).parked.find((p) => p.jobId === "gh-ups1");
+    assert.deepEqual([found.answering, found.answeringBy], [reported.id, "rob-token"]);
+    assert.deepEqual(await fleet.questionAnswering(QID), { jobId: reported.id, by: "rob-token" });
+    // A report of what pi asked before answers nothing it asks now, in any list or on the run's page: the To do asks, with its form.
+    const asks = (over) => { keys[`run:question:q:${QID}`] = JSON.stringify(record({ mode: "resume", sessionUntil: TASKS_NOW + 9 * DAY, generation: 3, ...over })); fleet.forgetQuestions(); };
+    const said = async () => [(await fleet.snapshot()).parked.find((p) => p.jobId === "gh-ups1").answering, (await fleet.questionAnswering(QID)).jobId];
+    asks({});
+    assert.deepEqual(await said(), [false, null]);
+    // Asked again for the same, it is an answer to this ask too.
+    asks({ same: { from: 2, to: 3 } });
+    assert.deepEqual(await said(), [reported.id, reported.id]);
+    // And an ordinary question that is answered on its record the same way.
+    const plain = { cue: "input", options: "free-text", todo: undefined, ticks: undefined, hold: undefined, mode: "fresh", sessionUntil: undefined };
+    for (const [generation, answered] of [[3, [false, null]], [2, [reported.id, reported.id]]]) { asks({ ...plain, generation }); assert.deepEqual(await said(), answered, `a question of generation ${generation}`); }
+    asks({ generation: 2 });
+    // Who sent it is an operator's: the state document and an agent's copy hold the job and no name.
+    for (const copy of [stateOf(await fleet.snapshot()), agentReadProjection(await fleet.snapshot())]) assert.ok(!JSON.stringify(copy).includes("rob-token"));
   } finally {
     await fleet.dispose();
   }
@@ -305,10 +330,9 @@ test("a report whose run did not start asks again: every role reads that and why
   const s = await tasksSnapshot({ parked: [row] });
   assert.equal(s.work.byItem[OPS16], "you");
   const page = await drawTask(OPS16, { snapshot: s, fleet: fleetWith(r) });
-  for (const said of ["rob-token reported it done", "reference EVIL&lt;img", "/again"]) assert.ok(page.includes(said), said);
-  assert.match(page, /The last report was put back <time datetime="2026-10-08T[^"]+" title="[^"]+">[^<]+<\/time>, since its run did not start\./);
+  for (const said of ["The run of a report did not start", "Reported done by rob-token, ", "Its run was refused: the deployment&#39;s cap on how many jobs may start in the day, week or month was already reached.", "order number EVIL&lt;img src=x onerror=1&gt;@all AB-1", "The report is kept: send it again once that is settled.", "Send it again"]) assert.ok(page.includes(said), said);
   const viewer = await drawTask(OPS16, { snapshot: s, role: "viewer", fleet: fleetWith(r) });
-  assert.match(viewer, /[Rr]eported, but the run of that report did not start/);
+  assert.match(viewer, /It was reported, and the run of that report did not start/);
   for (const secret of SECRETS) assert.ok(!viewer.includes(secret), secret);
   assert.deepEqual(agentReadProjection(s).parked.find((p) => p.jobId === "gh-ups1").question.returned, { at: returned.at, reason: "over-budget" });
   // An ordinary question says the same of its answer.
@@ -331,7 +355,7 @@ test("an agent reads what came of a To do, done or not, and nothing else of the 
   };
   const reported = pageOf(record({ state: "claimed", answer: { decisionId: "d", actor: { kind: "operator", id: "h" }, at: TASKS_NOW, by: "rob-token", text: HOSTILE, continuation: "c", report: { outcome: "cannot" } } }));
   assert.match(reported, /<b>To do<\/b>: reported as something that cannot be done, and its flow continued with the report\./);
-  assert.match(pageOf(record({ hold: HOLD })), /open, for a person to do and report\.[^]*Ordered: it asks again on Tue 20 Oct; 1 of 2 steps ticked/);
+  assert.match(pageOf(record({ hold: HOLD })), /<b>To do<\/b>: waits until Tue 20 Oct\.[^]*Ordered: it asks again on Tue 20 Oct; 1 of 2 steps done/);
   for (const secret of SECRETS) assert.ok(!reported.includes(secret), secret);
   // And so does the run lookup a script asks, for every role.
   const settled = record({ mode: "resume", state: "claimed", answer: { decisionId: "d", actor: { kind: "operator", id: "h" }, at: TASKS_NOW, by: "rob-token", text: `${HOSTILE} why`, continuation: "c", report: { outcome: "cannot" } } });
@@ -377,7 +401,7 @@ test("report, tick, hold and release: planned from the record the person saw, re
   const now = () => TASKS_NOW;
   const repo = `acme/todo-${randomBytes(6).toString("hex")}`;
   const store = makeQuestionStore({ redis, now });
-  const ask = (over = {}) => ({ kind: "github", repo, target: { type: "pull_request", number: 16 }, flow: "triage", key: "ups", cue: "action", options: "todo", mode: "resume", sessionKey: "a".repeat(32), host: "mini1", sessionUntil: TASKS_NOW + 14 * DAY, runId: "gh-ups1", at: TASKS_NOW, text: "Buy two batteries?", continueJob: { kind: "github", repo, flow: "triage", maxCostUsd: "1.00", provider: "anthropic", model: "m", trigger: { deliveryId: "d" } }, queue: "pi-jobs", request: { todo: { steps: ["Buy them", "Swap them"], report: { reference: "the order number", date: true, note: true } } }, ...over });
+  const ask = (over = {}) => ({ kind: "github", repo, target: { type: "pull_request", number: 16 }, flow: "triage", key: "ups", cue: "action", options: "todo", mode: "resume", sessionKey: "a".repeat(32), host: "mini1", sessionUntil: TASKS_NOW + 14 * DAY, runId: "gh-ups1", at: TASKS_NOW, text: "Buy two batteries?", continueJob: { kind: "github", repo, flow: "triage", maxCostUsd: "1.00", provider: "anthropic", model: "m", trigger: { deliveryId: "d" } }, queue: "pi-jobs", request: { todo: { steps: ["Buy them", "Swap them"], neededBy: { date: "2026-10-20", why: "the UPS is down" }, report: { reference: "the order number", date: true, note: true } } }, ...over });
   const id = questionId(ask());
   const at = { url, id, generation: 1 };
   try {
@@ -386,12 +410,15 @@ test("report, tick, hold and release: planned from the record the person saw, re
     assert.equal((await planQuestionAnswer({ ...at, now, by: "ops", text: "They are in" })).refusal, TODO_NO_ANSWER);
     const tick = (await planTodoChange({ ...at, now, change: "tick", steps: [1] })).plan;
     assert.deepEqual([tick.kind, tick.steps, tick.words, tick.of, tick.target], ["todo-tick", [1], ["Buy them"], 2, `${repo}#16`]);
-    assert.deepEqual(await changeTodo(tick, { url, by: "ops", now }), { ok: true, changed: [1] });
+    // Its steps come back as an operator now reads them, so that the page draws them without being read again.
+    const ticked = await changeTodo(tick, { url, by: "ops", now });
+    assert.deepEqual([ticked.ok, ticked.changed, ticked.todo.steps], [true, [1], [{ text: "Buy them", done: true, at: TASKS_NOW, by: "ops" }, { text: "Swap them", done: false }]]);
     // Ticked already: the plan holds only what it would change, and a plan made before somebody else ticked says it changed nothing.
-    assert.match((await planTodoChange({ ...at, now, change: "tick", steps: [1] })).refusal, /ticked already; nothing was changed/);
+    const again = await planTodoChange({ ...at, now, change: "tick", steps: [1] });
+    assert.deepEqual([again.unchanged, again.todo.steps.map((step) => step.by ?? null)], ["That step is ticked already; nothing was changed", ["ops", null]], "with the steps as they now stand");
     assert.deepEqual((await planTodoChange({ ...at, now, change: "tick", steps: [1, 2] })).plan.steps, [2]);
-    assert.match((await planTodoChange({ ...at, now, change: "tick", steps: [2], done: false })).refusal, /not ticked; nothing was changed/);
-    assert.deepEqual(await changeTodo(tick, { url, by: "ada", now }), { ok: true, changed: [] });
+    assert.match((await planTodoChange({ ...at, now, change: "tick", steps: [2], done: false })).unchanged, /not ticked; nothing was changed/);
+    assert.deepEqual((await changeTodo(tick, { url, by: "ada", now })).changed, []);
     assert.deepEqual((await store.read(id)).record.ticks, [{ step: 1, at: TASKS_NOW, by: "ops" }]);
     assert.match((await planTodoChange({ ...at, now, change: "tick", steps: [3] })).refusal, /no such step/);
     assert.match((await planTodoChange({ ...at, now, change: "release" })).refusal, /not held/);
@@ -404,6 +431,14 @@ test("report, tick, hold and release: planned from the record the person saw, re
     const until20 = (await hold("2026-10-20", { note: "Parcel 2 of 2" })).plan;
     assert.deepEqual(await changeTodo(until20, { url, by: "ops", now }), { ok: true });
     assert.deepEqual((await store.read(id)).record.hold, { kind: "ordered", until, at: TASKS_NOW, by: "ops", note: "Parcel 2 of 2" });
+    // Another day keeps its note and who ordered it; a day after the one pi needs it by is said, and not refused.
+    const moved = (await hold("2026-10-21")).plan;
+    assert.deepEqual([moved.note, moved.first, moved.pastNeeded], ["Parcel 2 of 2", { by: "ops", at: TASKS_NOW }, "2026-10-20"]);
+    assert.deepEqual([(await hold("2026-10-21", { note: "" })).plan.note, (await hold("2026-10-20")).plan.pastNeeded, (await hold("2026-10-21", { holdKind: "remind" })).plan.first], ["", undefined, undefined]);
+    assert.deepEqual(await changeTodo(moved, { url, by: "sam", now }), { ok: true });
+    assert.deepEqual((await store.read(id)).record.hold, { kind: "ordered", until: until + DAY, at: TASKS_NOW, by: "ops", note: "Parcel 2 of 2", moved: { at: TASKS_NOW, by: "sam" } });
+    // A report while it is held goes on from there, and its preview knows the day the To do holds on to.
+    assert.equal((await planTodoReport({ ...at, now, by: "ops", outcome: "done" })).plan.heldUntil, until + DAY);
     assert.deepEqual(await changeTodo((await planTodoChange({ ...at, now, change: "release" })).plan, { url, by: "ops", now }), { ok: true });
     // A report: on a pull request too, in resume mode too, with the asking run's own cap and what pi misses.
     assert.match((await planTodoReport({ ...at, now, by: "ops", outcome: "cannot" })).refusal, /say why it cannot be done/);
@@ -416,8 +451,37 @@ test("report, tick, hold and release: planned from the record the person saw, re
     assert.deepEqual([plan.job.questionAnswer, plan.job.todoReport, plan.job.console], [{ id, generation: 1 }, { outcome: "done", reference: "AB-1234", note: "Two boxes." }, { by: "ops" }]);
     // What is left out is called what pi called it. The reserve and the limit are the automation's as the file has it now, not the ones of the run that asked.
     assert.deepEqual((await planTodoReport({ ...at, now, by: "ops", outcome: "done" })).plan.leftOut, ["the order number", "a date", "a note"]);
+    // One report at a time, by whoever sent the first: a second, another day, and a confirm whose preview was drawn before it.
+    const waits = (data) => () => ({ on() {}, waitUntilReady: async () => {}, close: async () => {}, add: async () => assert.fail("nothing is added"), getJobs: async ([state]) => (state === "waiting" ? [{ id: "gh-console-2", data }] : []) });
+    const theirs = { queueFn: waits({ ...plan.job, console: { by: "sam" } }), parseConnectionFn: () => ({}) };
+    const taken = new RegExp(`sam reported this To do already: gh-console-2 is in line with the report on ${repo}#16\\. Nothing was changed\\. To send another one, withdraw that first`);
+    assert.match((await planTodoReport({ ...at, now, by: "ops", outcome: "done", ...theirs })).refusal, taken);
+    assert.match((await planTodoChange({ ...at, now, change: "hold", holdKind: "ordered", day: "2026-10-20", ...theirs })).refusal, taken);
+    assert.match((await enqueueQuestionAnswer(plan, { url, ...theirs })).invalid, taken);
+    assert.equal((await planTodoChange({ ...at, now, change: "tick", steps: [2], ...theirs })).plan.steps.length, 1, "a tick sends nothing, so no queue is read for it");
+    // Another To do's report is not this one's, and a queue that cannot be read stops nobody: the preview says so.
+    const other = { queueFn: waits({ ...plan.job, questionAnswer: { id: "f".repeat(64), generation: 1 } }), parseConnectionFn: () => ({}) };
+    assert.equal((await planTodoReport({ ...at, now, by: "ops", outcome: "done", ...other })).plan.lineUnread, undefined);
+    for (const queueFn of [() => { throw new Error("ECONNREFUSED"); }, () => ({ on() {}, close: async () => {}, getJobs: async () => { throw new Error("ETIMEDOUT"); } })]) assert.equal((await planTodoReport({ ...at, now, by: "ops", outcome: "done", queueFn, parseConnectionFn: () => ({}) })).plan.lineUnread, true);
+    // What pi asks now has no report in line where the one that waits is of what it asked before: none of the three is refused by it.
+    const asksNow = (steps) => ask({ at: TASKS_NOW, request: { todo: { steps, report: { note: true } } } });
+    const beside = { store: makeQuestionStore({ redis, now }), id: questionId(ask({ key: "again" })) };
+    const of = (generation) => ({ queueFn: waits({ ...plan.job, questionAnswer: { id: beside.id, generation }, console: { by: "sam" } }), parseConnectionFn: () => ({}) });
+    const tries = async (generation, old) => {
+      const it = { url, id: beside.id, generation };
+      const reported = await planTodoReport({ ...it, now, by: "ops", outcome: "done", ...of(old) });
+      const held = await planTodoChange({ ...it, now, change: "hold", holdKind: "ordered", day: "2026-10-20", ...of(old) });
+      const free = (await planTodoReport({ ...it, now, by: "ops", outcome: "done", queueFn: () => { throw new Error("down"); }, parseConnectionFn: () => ({}) })).plan;
+      const sent = await enqueueQuestionAnswer(free, { url, ...of(old), queueFn: () => ({ ...of(old).queueFn(), add: async (_name, _data, opts) => ({ id: opts.jobId }) }) });
+      return [reported.refusal ?? null, held.refusal ?? null, sent.invalid ?? null];
+    };
+    await beside.store.publish({ ...asksNow(["Buy them"]), key: "again", runId: "gh-a1" });
+    await beside.store.publish({ ...asksNow(["Buy three"]), key: "again", runId: "gh-a2" });
+    assert.deepEqual(await tries(2, 1), [null, null, null], "the first ask's report is no answer to the second");
+    await beside.store.publish({ ...asksNow(["Buy three"]), key: "again", runId: "gh-a3" });
+    for (const refusal of await tries(3, 2)) assert.match(refusal, /^sam reported this To do already/, "a report of the same ask is");
     const adds = [];
-    const queued = await enqueueQuestionAnswer(plan, { url, queueFn: () => ({ on() {}, waitUntilReady: async () => {}, add: async (_name, data, opts) => (adds.push(data), { id: opts.jobId }), close: async () => {} }), parseConnectionFn: () => ({}) });
+    const queued = await enqueueQuestionAnswer(plan, { url, queueFn: () => ({ getJobs: async () => [], on() {}, waitUntilReady: async () => {}, add: async (_name, data, opts) => (adds.push(data), { id: opts.jobId }), close: async () => {} }), parseConnectionFn: () => ({}) });
     assert.equal(queued.ok, true, JSON.stringify(queued));
     assert.deepEqual([adds[0].todoReport, adds[0].dataVersion], [plan.job.todoReport, 26], "a worker that cannot read a report leaves the job alone");
     // The worker took it meanwhile: a tick, a hold and a second report each say so, and a withdraw still may end it.
@@ -429,7 +493,7 @@ test("report, tick, hold and release: planned from the record the person saw, re
     await store.publish(question);
     assert.match((await planTodoChange({ ...at, now, id: questionId(question), change: "tick", steps: [1] })).refusal, /no To do/);
   } finally {
-    for (const key of ["ups", "q"]) await store.withdraw({ id: questionId(ask({ key })), cause: "operator", by: "h" });
+    for (const key of ["ups", "q", "again"]) await store.withdraw({ id: questionId(ask({ key })), cause: "operator", by: "h" });
     await redis.quit();
   }
 });

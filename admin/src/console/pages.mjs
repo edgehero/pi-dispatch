@@ -52,6 +52,7 @@ import { triggerCouncil } from "./panels/trigger-council.mjs";
 import { councilModelChoices, standingAnswersOf } from "../council-settings-view.mjs";
 import { councilModelsOf } from "../council-plans.mjs";
 import { councilNoStart } from "../council-words.mjs";
+import { QUESTION_TODO_CUE } from "@edgehero/pi-dispatch/question-contract";
 import { isTodo } from "@edgehero/pi-dispatch/question-todo";
 import { councilCostOf } from "@edgehero/pi-dispatch/council-cost";
 import { councilOn } from "@edgehero/pi-dispatch/council-settings";
@@ -173,7 +174,8 @@ import {
   RUN_ID_RE,
   refusedBeforeStart,
 } from "./panels.mjs";
-import { chatFactsOf, parkedAnswerCheckOf, rerunCheckOf, sandboxCheckOf } from "./run-api.mjs";
+import { chatFactsOf, parkedAnswerCheckOf, rerunCheckOf, sandboxCheckOf, todoCheckOf } from "./run-api.mjs";
+import { TODO_DO } from "./todo-part.mjs";
 import { parseRunPath, RUN_PATH_PREFIX, runPathLink } from "./run-path.mjs";
 import { runTranscriptSection } from "./transcript.mjs";
 import { WHATIF_MODEL_RE } from "./whatif.mjs";
@@ -198,7 +200,7 @@ import { WORK_LANES } from "@edgehero/pi-dispatch/work-lanes";
 import { WORK_ITEM_RE } from "@edgehero/pi-dispatch/work-record";
 import { mirrorStateOf } from "../mirror-words.mjs";
 import { BECAUSE_RUN_PAGES, PAGE_PATHS, TIMELINE_QUERY_KEYS, hrefOf, matchPagePath, newAddressOf, OLD_ADDRESSES, timelineAddressOf } from "./addresses.mjs";
-import { needsYouImageRuns, needsYouRequestIds } from "./needs-you.mjs";
+import { needsYouImageRuns, needsYouRequestIds, recordAnswered } from "./needs-you.mjs";
 
 /**
  * The screens. `path` is the route, `auth` the least role that may open it, `live` whether the page opens the event
@@ -556,9 +558,10 @@ const PAGE_PARAMS = Object.freeze({
   artifact: ["id", "resident", "name", "host"],
   models: [],
   // Issue #1357: the view, the two filters, the lane drawn whole and the task open beside the board.
-  tasks: ["view", "project", "who", "all", "open"],
-  // The task, whether its draft fills the answer (`open`) or the person writes their own (`own`), and whether what pi changed is shown.
-  task: ["item", "draft", "change"],
+  tasks: ["view", "project", "who", "all", "open", "do"],
+  // The task, whether its draft fills the answer (`open`) or the person writes their own (`own`), whether what pi changed is shown, and
+  // (issue #1470) what a person pressed of a To do on the way here, on the board too: the choice its form opens with (`TODO_DO`).
+  task: ["item", "draft", "change", "do"],
   // Issue #1358: what the form is for, or the ask whose outcome the page shows. `options`: the automation the person's options were
   // set for, which they did not pick.
   "task-new": ["project", "repository", "folder", "automation", "options", "goal", "ask", "draft"],
@@ -630,6 +633,9 @@ function asParams(searchParams) {
   }
   return null;
 }
+
+/** Issue #1470: the `do` of an address that opens a To do's form (`TODO_DO`), `{ do }`, `{}` without one, or its refusal, never echoing it. */
+const todoDoOf = (value) => (value === null ? {} : TODO_DO.includes(value) ? { do: value } : { refusal: `do must be one of ${TODO_DO.join(", ")}` });
 
 /**
  * Judge a screen's query: `{ query }` (frozen) or `{ refusal }` (a sentence naming the parameter and its rule).
@@ -920,7 +926,9 @@ export function parsePageQuery(name, searchParams) {
       if (all !== null && !WORK_LANES.includes(all)) return { refusal: `all must be one of ${WORK_LANES.join(", ")}` };
       const open = one("open")?.toLowerCase() ?? null;
       if (open !== null && !WORK_ITEM_RE.test(open)) return { refusal: "open must be a task's reference, its forge, repository and number (github:acme/web#12), with the # written %23" };
-      return { query: Object.freeze({ ...(view === "list" ? { view } : {}), ...(project === null ? {} : { project }), ...(who === null ? {} : { who }), ...(all === null ? {} : { all }), ...(open === null ? {} : { open }) }) };
+      const act = todoDoOf(one("do"));
+      if (act?.refusal) return act;
+      return { query: Object.freeze({ ...(view === "list" ? { view } : {}), ...(project === null ? {} : { project }), ...(who === null ? {} : { who }), ...(all === null ? {} : { all }), ...(open === null ? {} : { open }), ...act }) };
     }
     case "task": {
       // Issue #1357: the item as one path segment, decoded by the address table, and refused by its rule.
@@ -930,7 +938,9 @@ export function parsePageQuery(name, searchParams) {
       if (draft !== null && draft !== "open" && draft !== "own") return { refusal: "draft must be one of open, own" };
       const change = one("change");
       if (change !== null && change !== "1") return { refusal: "change must be 1, or left out" };
-      return { query: Object.freeze({ item, ...(draft === null ? {} : { draft }), ...(change === null ? {} : { change: true }) }) };
+      const act = todoDoOf(one("do"));
+      if (act?.refusal) return act;
+      return { query: Object.freeze({ item, ...(draft === null ? {} : { draft }), ...(change === null ? {} : { change: true }), ...act }) };
     }
     case "task-new": {
       // Issue #1358: a project id, a member as projects.json spells one, a trigger's row as its page numbers it, the goal tab
@@ -1337,12 +1347,15 @@ function withoutChoices(texts) {
   const out = {};
   for (const [id, value] of Object.entries(texts)) {
     const request = value?.request && typeof value.request === "object" ? value.request : null;
+    // Issue #1470: what pi does after each report of a To do is what its choices do.
+    const { effects: _t, ...todo } = value?.todo ?? {};
+    const own = value?.todo ? { ...value, todo } : value;
     if (request === null) {
-      out[id] = value;
+      out[id] = own;
       continue;
     }
     const { choices: _c, effects: _e, recommendation: _r, ...rest } = request;
-    out[id] = { ...value, request: rest };
+    out[id] = { ...own, request: rest };
   }
   return out;
 }
@@ -2135,11 +2148,23 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
       if (got === null) data.councilsUnreachable = true;
       else if (got.has(councilIdOfRow(p))) data.council = got.get(councilIdOfRow(p));
     }
-    if (!(who?.role === "operator" || (who?.live === true && who?.role === undefined))) return;
-    await councilReasonsRead([data.council ?? null]);
+    const operatorRead = who?.role === "operator" || (who?.live === true && who?.role === undefined);
     const question = p.question ?? null;
+    // Issue #1470: whether an answer or a report of a question that waits on its record is in line already, as every list says it: this
+    // page offers no second one. Who sent it, and what, is an operator's.
+    if ((question?.mode === "fresh" || isTodo(question)) && question.state === "open" && typeof deps.fleet?.questionAnswering === "function") {
+      const got = await askedOr(() => deps.fleet.questionAnswering(question.id).catch(() => null), null);
+      if (typeof got?.jobId === "string") {
+        data.questionAnswering = { jobId: got.jobId, ...(operatorRead ? { by: got.by ?? null } : {}) };
+        if (operatorRead) data.requestAnswers = { [p.jobId]: await answerBack(got.jobId) };
+      }
+    }
+    if (!operatorRead) return;
+    await councilReasonsRead([data.council ?? null]);
     const ids = p.reason === "awaiting-approval" ? { questions: [], approvals: [p.approval?.requestId].filter((id) => /^[a-f0-9]{64}$/.test(id ?? "")) } : { questions: question === null ? [] : [question.id], approvals: [] };
     if (typeof deps.fleet?.requestTexts === "function" && ids.questions.length + ids.approvals.length > 0) await requestWordsRead(ids, [p]);
+    // Issue #1470: a To do is judged by its report's planner, whatever chat its run has.
+    if (isTodo(question) && formsDrawn(who) && data.questionAnswering === undefined) data.todoCheck = await askedOr(() => todoCheckOf(deps.fleet, question, { now: () => now, lookup }), () => (typeof deps.fleet?.todoCheck === "function" ? { unreachable: true } : null));
     if (question?.options === "choice" && formsDrawn(who) && typeof deps.fleet?.questionChoices === "function") data.questionChoices = await askedOr(() => deps.fleet.questionChoices([question.id]), { unreachable: true });
     // What waits behind it on its item (#1239), from the overview's own waiting read.
     if (data.waiting === undefined && typeof deps.fleet?.waiting === "function") data.waiting = await askedOr(() => deps.fleet.waiting(), null);
@@ -2241,6 +2266,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
       }
     }
   };
+  const answerBack = (id, queue = null) => (typeof deps.fleet?.answerBackCheck === "function" ? askedOr(() => deps.fleet.answerBackCheck(id, queue).catch(() => null), null) : null);
   const parkedChecksRead = async () => {
     if (reads.includes("parkedChecks") && data.snapshot && formsDrawn(who)) {
       // Issue #737: whether each parked run that could take an answer can take one here, the planner's own check
@@ -2257,6 +2283,14 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
       // finds that run by when it asked (`askingRunOf`), and a question asked again waits since long before its newest run.
       const got = await Promise.all(rows.map((p) => askedOr(() => parkedAnswerCheckOf(deps.fleet, p.jobId, { jobId: p.jobId, endedAt: isoOf(p.parkedAt), target: p.target, reason: p.reason ?? "awaiting-input", approval: p.approval ?? null, ...(p.unlisted === true ? { unlisted: true } : {}) }, { now: () => now, lookup }), unread)));
       data.parkedChecks = Object.fromEntries(rows.map((p, i) => [p.jobId, got[i]]));
+      // Issue #1470: and for a To do of the task that is open, the report planner's reading of the run a report starts: its form stands
+      // there alone, and a row's and a card's buttons lead to it.
+      const open = boardQuery === null ? [] : requestsOf(data.snapshot, boardQuery.open);
+      const todos = open.filter((p) => isTodo(p.question) && p.question.state === "open" && typeof p.answering !== "string");
+      for (const p of todos) data.parkedChecks[p.jobId] = await askedOr(() => todoCheckOf(deps.fleet, p.question, { now: () => now, lookup }), () => (typeof deps.fleet?.todoCheck === "function" ? { unreachable: true } : null));
+      // Beside the board, what was answered or reported of the open task and waits in line (`answering`, by the question its job
+      // carries): its task's own page reads that of every request.
+      if (name === "tasks") data.requestAnswers = Object.fromEntries(await Promise.all(open.filter((p) => recordAnswered(p)).map(async (p) => [p.jobId, await answerBack(p.answering)])));
     }
   };
   const questionChoicesRead = async () => {
@@ -2485,6 +2519,18 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     ]);
     data.task = { item: open, work, run: run ?? null, roadmap: place !== null && place?.lane !== undefined ? { project, lane: place.lane } : null };
   };
+  // Issue #1470: a To do whose report a worker took is in no list any more, and its task's story still says who ordered it and who
+  // reported it: the record of the last run that asked a person, where that is one and no To do of it is open. A viewer's load reads
+  // when and which of the two, and no name; an agent's and the fleet chat's read none.
+  const storyTodoRead = async () => {
+    if (name !== "task" || who?.chat === true || who?.role === "agent" || typeof deps.fleet?.runById !== "function" || typeof deps.fleet?.question !== "function") return;
+    const last = (data.task?.work?.record?.runs ?? []).find((run) => run?.reason === "awaiting-input")?.runId ?? null;
+    if (last === null || requestsOf(data.snapshot, boardQuery.open).some((p) => p.jobId === last)) return;
+    const asked = (await askedOr(() => runByIdOf(last).catch(() => null), null))?.record?.question ?? null;
+    if (asked?.cue !== QUESTION_TODO_CUE || asked.role !== "ask") return;
+    const got = await askedOr(() => deps.fleet.question(asked.id, { withText: who?.role === "operator" || (who?.live === true && who?.role === undefined) }), null);
+    if (got?.question?.askedRunId === last) data.storyTodo = got.question;
+  };
   // Issue #1358: a task pi-dispatch keeps itself, whole, for an operator's page of it, and what pi changed where the page asks for that:
   // read from the folder's machine once, as the page is opened, and never by a live tick.
   const folderTaskRead = async () => {
@@ -2517,8 +2563,6 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     data.requestGiven = {};
     data.requestTails = {};
     data.requestRuns = {};
-    const waiting = (Array.isArray(data.snapshot.waiting?.rows) ? data.snapshot.waiting.rows : []).filter((row) => row?.item === boardQuery.open && typeof row.jobId === "string");
-    const back = (id, queue = null) => (typeof deps.fleet?.answerBackCheck === "function" ? askedOr(() => deps.fleet.answerBackCheck(id, queue).catch(() => null), null) : null);
     await together([draftRead, ...rows.flatMap((p) => [
       async () => {
         const got = typeof deps.fleet?.runById === "function" ? await runByIdOf(p.jobId).catch(() => null) : null;
@@ -2526,20 +2570,13 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
       },
       async () => {
         if (typeof p.answering === "string") {
-          data.requestAnswers[p.jobId] = await back(p.answering);
+          data.requestAnswers[p.jobId] = await answerBack(p.answering);
           const given = typeof deps.fleetChat?.answeredThrough === "function" ? await askedOr(() => Promise.resolve().then(() => deps.fleetChat.answeredThrough({ run: p.jobId, question: p.question?.id ?? null })).catch(() => null), null) : null;
           data.requestGiven[p.jobId] = given?.run ?? given?.question ?? null;
-        } else if (p.question?.mode === "fresh" || isTodo(p.question)) {
-          // A question asked without a conversation, and a To do of either mode (issue #1470), waits on its record until a worker takes the answer's own job, which names
-          // it: one in line is found among the item's waiting jobs, by the console's own ids.
-          for (const row of waiting.filter((r) => /-console-[a-f0-9]{16}$/.test(r.jobId)).slice(0, 3)) {
-            const got = await back(row.jobId, row.queue ?? null);
-            if (got?.plan?.questionId === p.question.id) data.requestAnswers[p.jobId] = got;
-          }
         }
       },
       async () => {
-        const refused = typeof data.parkedChecks?.[p.jobId]?.refusal === "string";
+        const refused = !isTodo(p.question) && typeof data.parkedChecks?.[p.jobId]?.refusal === "string";
         if (refused && typeof deps.fleet?.transcriptTail === "function") data.requestTails[p.jobId] = await askedOr(() => deps.fleet.transcriptTail(p.jobId), null);
       },
     ])]);
@@ -2552,7 +2589,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     // host's queue is none of its page's. The query's own name, which `parsePageQuery` holds to a worker's name.
     if (name === "host" && typeof q.name === "string") data.hostName = q.name;
     await together([activeHoldsRead, setupRead, modelsRead, secretsRead, connectionsRead, async () => { await projectRead(); await projectCouncilRead(); }, triggerListRead, triggerDetailRead, parkedChecksRead, questionChoicesRead, approvalChoicesRead, approvalEndsRead, requestTextsRead, councilsSettledRead, roadmapRead, listsRead, projectSkillsRead, triggerSkillsRead, residentItemsRead, workTitlesRead, taskProgressRead, taskRead]);
-    await Promise.all([taskRequestsRead(), folderTaskRead()]);
+    await Promise.all([taskRequestsRead(), storyTodoRead(), folderTaskRead()]);
   };
   // Issue #920: what a forge job's /artifacts folder left (the manifest only, never a file): this host's store, or since
   // issue #942 the host that kept the files, asked over its artifacts channel. That read takes its bounds from `within`,

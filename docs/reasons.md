@@ -222,8 +222,8 @@ run continues on its own. A run that asked for a [To do](questions.md#a-to-do) e
 reports it, and no reply on the issue is taken for that.
 
 What to do: if no reply was taken yet, answer the question. Reply on the issue or pull request (on a pull request, start the
-reply with the comment phrase), or answer from the console. Report a To do with `pi-dispatch chat` and the address of its
-issue. See [sessions.md](sessions.md).
+reply with the comment phrase), or answer from the console. A To do is reported on its task's page in the console, or
+with `pi-dispatch chat` and the address of its issue. See [sessions.md](sessions.md).
 
 ### not-parked
 
@@ -232,7 +232,8 @@ saved session, not the label, so a label set by hand starts nothing. Nothing was
 removed. A run that waits on a [To do](questions.md#a-to-do) waits for a person's report and for no reply, so an answer an
 older console sends it ends here too, and the To do stays open.
 
-What to do: nothing to fix. Report a To do with `pi-dispatch chat`. See [sessions.md](sessions.md).
+What to do: nothing to fix. Report a To do on its task's page in the console, or with `pi-dispatch chat`. See
+[sessions.md](sessions.md).
 
 ### question-answered
 

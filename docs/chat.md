@@ -156,7 +156,7 @@ any newer run on it. It takes commands, each with its preview and your `y`:
 | Type | What it does |
 |---|---|
 | `/tick 1 3` | ticks steps 1 and 3; `/untick 1` takes a tick back |
-| `/ordered 2026-12-20 two parcels` | says that it arrives on that day: the To do waits until then. The note may be left out. Operators read it, and pi reads it with the day once the To do is reported |
+| `/ordered 2026-12-20 two parcels` | says that it arrives on that day: the To do waits until then. The note may be left out, and for one that is ordered already it then stays as it was, as does who ordered it. Operators read it, and pi reads it with the day once the To do is reported |
 | `/remind 2026-12-20` | asks you again on that day, with a note if you want one, which only operators read |
 | `/now` | takes a hold off, so that it asks again now |
 | `/done Left at the back door.` | reports it done, with a note if you want one. On lines of their own (Shift+Enter), `reference: AB-1234` and `date: 2026-12-19` are sent as those |

@@ -35,6 +35,7 @@
         "panels/task-follow-read-only",
         "panels/task-new-read-only",
         "panels/task-question-read-only",
+        "panels/task-todo-read-only",
         "panels/tasks-read-only",
         "panels/trigger-gets-read-only",
         "panels/triggers-readonly",

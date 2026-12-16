@@ -364,8 +364,8 @@ export async function parkedForChat(_input, d, who) {
  * `{ refusal }` in words the fleet chat can say. `jobId` names a parked run, `questionId` a question record (a resident's,
  * a fresh one's, or a parked run's own). The target says which action answers it (`parked-answer` for a parked run in a
  * saved conversation, `question-answer` for a record answered on itself) with the fields that name it, what it takes
- * (`takes`: `decision` for approve or decline, `choice`, or `text`), and the choices it offers now, keys and labels as the
- * page draws its buttons. Only an operator's turn drafts one: a viewer's page draws no answer form, and reads no choice.
+ * (`takes`: `decision` for approve or decline, `choice`, `text`, or `todo` for what became of a To do, issue #1470), and the
+ * choices it offers now, keys and labels as the page draws its buttons. Only an operator's turn drafts one: a viewer's page draws no answer form, and reads no choice.
  */
 export async function answerTargetForChat(input, d, who) {
   if (!operator(who)) return { refusal: "only an operator answers a parked question or decides an approval, and the person in this conversation is not one" };
@@ -392,8 +392,14 @@ export async function answerTargetForChat(input, d, who) {
     const got = read !== null && typeof read === "object" && Object.hasOwn(read, q.id) ? labelled(read[q.id]) : [];
     return got.length > 0 ? got : Array.isArray(q.choiceKeys) ? labelled(q.choiceKeys.map((key) => ({ key }))) : [];
   };
-  // Issue #1470: a To do takes no answer, of any kind: only the person who did it can say so, and no card says it for them.
-  if (isTodo(q)) return { refusal: `this is a To do, which is reported and not answered, and only by the person themselves: in the console, or with pi-dispatch chat ${row.jobId}` };
+  // Issue #1470: a To do is reported or held, never answered, and in either mode on its record.
+  if (isTodo(q)) {
+    if (q.state !== "open" || !/^[a-f0-9]{64}$/.test(q.id ?? "") || !Number.isSafeInteger(q.generation)) return { refusal: "this To do is not open, or its record could not be read, so nothing was drafted" };
+    // One report of it in line already: a second one would be refused, with a comment on its item that everybody reads.
+    if (typeof row.answering === "string") return { refusal: `${row.answeringBy ?? "somebody"} reported this To do already, and ${row.answering} is in line with it, so nothing was drafted; the person may withdraw that report on its task first` };
+    const until = data.requestTexts?.texts?.[q.id]?.todo?.sessionUntil;
+    return { target: { ...where, kind: "todo", cue: null, action: "todo-report", names: { questionId: q.id, generation: q.generation }, takes: "todo", choices: [], approval: false, sessionUntil: Number.isSafeInteger(until) ? until : null } };
+  }
   // A record answered on itself: a resident's question, or a fresh-mode one (issue #917), of the generation read now.
   if (resident !== null || q?.mode === "fresh") {
     if (q?.state !== "open" || !/^[a-f0-9]{64}$/.test(q.id ?? "") || !Number.isSafeInteger(q.generation)) return { refusal: "this question is not open, or its record could not be read, so no answer was drafted" };

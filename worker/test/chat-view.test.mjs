@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { test } from "node:test";
-import { chatTheme, editorAvailability, ENTRY_MAX_BYTES, entryView, guardTerminal, lastAssistantText, LATEX_MAX_BRACE_DEPTH, LATEX_MAX_COMMANDS, liveJobIdOf, loadPiTui, makeChatScreen, MARKDOWN_MAX_DEPTH, markdownPlan, parseChatInput, questionOf, runLiveView, runReplyView, scrubForTerminal, statusText, TOOL_PREVIEW_LINES } from "../src/chat-view.mjs";
+import { chatTheme, editorAvailability, ENTRY_MAX_BYTES, entryView, guardTerminal, lastAssistantText, LATEX_MAX_BRACE_DEPTH, LATEX_MAX_COMMANDS, liveJobIdOf, loadPiTui, makeChatScreen, MARKDOWN_MAX_DEPTH, markdownPlan, parseChatInput, questionOf, runLiveView, runReplyView, scrubForTerminal, statusText, TOOL_PREVIEW_LINES, todoLines } from "../src/chat-view.mjs";
 
 // Issue #647: the terminal chat's screens, drawn headless by the pinned pi-tui on a fake terminal. The plain theme
 // writes no escape of its own, so any ESC in a drawn line came from an entry: the hostile-text tests require none.
@@ -455,7 +455,7 @@ test("issue #1470: an open To do is drawn with its steps and takes its own comma
 	const info = { run: { jobId: "j1" }, state: "finished", mode: "reply", question: { id: QID, mode: "resume", state: "open", options: "todo", generation: 2, cue: "action" }, todo };
 	const view = runReplyView({ proc: fakeProc(), client, info, who: { role: "operator" }, question: null, pi, terminal, theme: plain, onScreen: (s) => (screen = s) });
 	const text = () => drawn(screen, 200).join("\n");
-	for (const said of [/Can someone buy two batteries\?/, /1\. \[x\] Buy 2 batteries \(ada\)/, /2\. \[ \] Swap them/, /Needed by 2026-12-20: 4 minutes on battery/, /Costs outside: about 38 EUR a pair, from batteries\.example, pi's estimate\. pi-dispatch pays none of it and counts none of it\./, /For Ada/, /pi wants back: the order number, a date/, /Once it is done: pi checks the log/, /If it cannot be done: pi plans without them/, /Ordered by rob until 2026-12-20: on its way/, /\/tick 1 3 ticks steps/]) assert.match(text(), said);
+	for (const said of [/Can someone buy two batteries\?/, /1\. \[x\] Buy 2 batteries \(ada\)/, /2\. \[ \] Swap them/, /Needed by 2026-12-20: 4 minutes on battery/, /Costs outside: about 38 EUR a pair, from batteries\.example, pi's estimate\. pi never buys or books; pi-dispatch pays none of it and counts none of it\./, /For Ada/, /pi wants back: the order number, a date/, /Once it is done: pi checks the log/, /If it cannot be done: pi plans without them/, /Ordered by rob until 2026-12-20: on its way/, /\/tick 1 3 ticks steps/]) assert.match(text(), said);
 	const send = async (typed, confirm = true) => { screen.editor.setText(typed); terminal.type("\r"); await tick(); if (confirm) { terminal.type("y"); await tick(); await tick(); } };
 	for (const [typed, refusal] of [["they are in", /reported with a command/], ["/approve", /reported with a command/], ["/tick", /takes the numbers of the steps/], ["/ordered friday", /takes a day written YYYY-MM-DD/], ["/cannot", /takes why it cannot be done/], ["/now please", /takes nothing/]]) {
 		await send(typed, false);
@@ -736,4 +736,11 @@ test("#1201: entryView puts a call's short line in its header and names it on a 
 
 test("#1201: a skill entry is drawn as a skill, not as a note", () => {
 	assert.equal(entryView({ kind: "skill", text: "used skill fix, from the repository", ts: 0, skill: "fix", tier: "repository" }).header, "skill  00:00:00 UTC");
+});
+
+test("a note under an order is of who wrote it in the terminal too, whoever gave the day (#1470)", () => {
+	const hold = { kind: "ordered", until: Date.parse("2026-12-20T00:00:00Z"), at: 1, by: "ops", note: "order BX-2207" };
+	const said = (over) => /^Ordered .*$/m.exec(todoLines({ steps: [], hold: { ...hold, ...over } }))[0];
+	assert.equal(said({}), "Ordered by ops until 2026-12-20: order BX-2207");
+	assert.equal(said({ moved: { at: 2, by: "sam" }, note: "the shop says Wednesday", noteBy: "sam" }), "Ordered by ops until 2026-12-20, a day sam moved it to. Note by sam: the shop says Wednesday");
 });

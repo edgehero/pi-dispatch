@@ -17,7 +17,8 @@
  * arguments) and `acts` any other controls, already drawn; `readOnly` that this console takes no answer; `answered` that a person gave one, so
  * no mark says that it waits for one. A card in a lane
  * (issue #1357) is narrower, so it has short forms of its own: `suggestShort` and `blocksShort` without their reasons,
- * `unsuggested` that pi was asked for a suggestion and gave none, `answerHref` where its one Answer leads, `titleHref`
+ * `unsuggested` that pi was asked for a suggestion and gave none, `todoOf` a To do's `{ question, words, act, href }` (issue #1470,
+ * `todo-part.mjs`), `answerHref` where its one Answer leads, `titleHref`
  * the task its title opens and `meta` the numbers under it. In full on its task, `ways` is every way to answer it, already
  * drawn (`panels/request.mjs` `requestWays`), `gate` and `spent` two more of its facts, and `counts` how many of each part
  * pi sent, which is what a viewer reads of them; `folds` are the accordion's parts the page itself adds (`foldHtml`),
@@ -34,9 +35,10 @@ import { artifactFileHref } from "../artifact-links.mjs";
 import { councilHas } from "../council-view.mjs";
 import { isTodo, todoHeld, todoPriority } from "@edgehero/pi-dispatch/question-todo";
 import { waitingSinceOf } from "../work-view.mjs";
-import { html } from "./html.mjs";
+import { html, linesOf } from "./html.mjs";
 import * as ui from "./kit.mjs";
 import { timeHtml } from "./panels/common.mjs";
+import { todoAfterText, todoBackText, todoBriefHtml, todoFacts, todoForOne, todoHoldNoteHtml, todoLinks, todoReturnedHtml } from "./todo-part.mjs";
 
 /** How many items Home's Needs you draws; past it the panel says how many of how many, and All on Tasks. */
 export const NEEDS_YOU_HOME_MAX = 5;
@@ -185,6 +187,9 @@ export const NEEDS_YOU_HELP = Object.freeze({
 /** Under a request's links (the WorkTask card): where they open, and why the host stands beside each. */
 export const NEED_LINKS_NOTE = "Each opens in a new tab. The console never fetches a link, and always shows its host, so a label cannot hide where it goes.";
 
+/** Whether an answer or a report of a question that waits on its record is in line (issue #1470, the snapshot's `answering`): nobody is asked again before a worker takes it. */
+export const recordAnswered = (p) => typeof p?.answering === "string" && (p.question?.mode === "fresh" || isTodo(p.question));
+
 /** How urgent parked row `p` is at `now`: as its run called it, but a To do's nears High with the day it is needed by (issue #1470). */
 export const requestPriority = (p, now) => todoPriority(p?.question, p?.request?.priority ?? null, now);
 
@@ -305,7 +310,7 @@ function refOf(item) {
 
 /** The item's top line: mark, project, reference, kind (not in a narrow card), priority, waited. */
 function topHtml(item, now, { kind = true, viewer = false } = {}) {
-  return html`<div class="ny__top">${item.answered === true ? null : itemMark(item, { viewer })}${item.project ? html`<span class="wf-ptag${Number.isSafeInteger(item.slot) ? ` wf-ptag--${item.slot}` : ""}">${item.project}</span>` : null}${refOf(item)}${kind ? html`<span class="ny__kind">${itemWordOf(item, viewer)}</span>` : null}${item.flagged === true && !viewer && item.answered !== true ? html`<span class="ny__prio">${ui.icon("attention", { size: "sm" })}${NEED_FLAGGED}</span>` : null}${prioHtml(item.prio)}${Number.isFinite(item.at) ? timeHtml(item.at, now, { since: item.since ?? NEED_KINDS[item.kind]?.since ?? "Since", cls: "ny__when" }) : null}</div>`;
+  return html`<div class="ny__top">${item.answered === true ? null : itemMark(item, { viewer })}${item.project ? html`<span class="wf-ptag${Number.isSafeInteger(item.slot) ? ` wf-ptag--${item.slot}` : ""}">${item.project}</span>` : null}${refOf(item)}${kind ? html`<span class="ny__kind">${itemWordOf(item, viewer)}</span>` : null}${item.flagged === true && !viewer && item.answered !== true ? html`<span class="ny__prio">${ui.icon("attention", { size: "sm" })}${NEED_FLAGGED}</span>` : null}${prioHtml(item.prio)}${item.todoOf && !viewer ? todoForOne(item.todoOf.words) : null}${Number.isFinite(item.at) ? timeHtml(item.at, now, { since: item.since ?? NEED_KINDS[item.kind]?.since ?? "Since", cls: "ny__when" }) : null}</div>`;
 }
 
 /**
@@ -332,9 +337,11 @@ export const byAgent = (words) => html`${words} <span class="ny__who">· the age
  * Why you, then the gate, pi suggests or What to do, Blocks and Spent: each only where it is known. In full (`full`) the two
  * the agent wrote say so.
  */
-function factsHtml(item, { full = false } = {}) {
+function factsHtml(item, { full = false, now = null } = {}) {
   const pis = (words) => (full ? byAgent(words) : words);
-  const facts = [...(item.why ? [["Why you", item.why]] : []), ...(item.gate ? [["Gate", item.gate]] : []), ...(item.todo ? [["What to do", item.todo]] : item.suggest ? [["pi suggests", pis(item.suggest)]] : []), ...(item.blocks ? [["Blocks", pis(item.blocks)]] : []), ...(item.spent ? [["Spent", item.spent]] : [])];
+  // Issue #1470: a To do has its steps, its day and its cost outside in place of a suggestion.
+  const todo = item.todoOf && item.answered !== true ? todoFacts(item.todoOf.question, item.todoOf.words, { now, act: item.todoOf.act, full, project: item.project, said: pis }) : [];
+  const facts = [...(item.why ? [["Why you", item.why]] : []), ...todo, ...(item.gate ? [["Gate", item.gate]] : []), ...(item.todo ? [["What to do", item.todo]] : item.suggest ? [["pi suggests", pis(item.suggest)]] : []), ...(item.blocks ? [["Blocks", pis(item.blocks)]] : []), ...(item.spent ? [["Spent", item.spent]] : [])];
   return facts.length === 0 ? null : html`<dl class="ny__f">${facts.map(([k, v]) => html`<div><dt>${k}</dt><dd>${v}</dd></div>`)}</dl>`;
 }
 
@@ -395,12 +402,6 @@ function moreParts(more, checked = null, folds = null) {
   return { short, acc: acc.length > 0 ? html`<div class="ny__acc">${acc}</div>` : null, count: said.length > 0 ? said.join(", ") : null, drawn: details.some((d) => Array.isArray(d?.images) && d.images.some((i) => i.href !== undefined)) };
 }
 
-/** A detail's text with its line breaks (the card keeps them): each line escaped on its own, the break the page's own. */
-export function linesOf(text) {
-  return String(text ?? "").split("\n").map((line, i) => (i === 0 ? line : html`
-${line}`));
-}
-
 /** A link the agent gave, opened in a new tab and never fetched; its label alone where the kit will not draw its address. */
 const linkOf = (l) => {
   try {
@@ -459,16 +460,23 @@ export function needItemHtml(item, { size = "row", now = null, viewer = false, s
       answer = null;
     }
   }
-  const after = item.readOnly ? null : item.after;
+  // Issue #1470: a To do's buttons each lead to its form with that choice picked; on the day it waited for, what it asks first is that,
+  // and one whose report came back says who reported it. None of them is solid where its words could not be read.
+  const todo = item.todoOf ?? null;
+  const links = todo?.act && size !== "full" ? todoLinks(todo.question, { href: todo.href, now, solid: solid && todo.words !== null && todo.words !== undefined, most: size === "card" ? NEED_CARD_CHOICES : 3 }) : null;
+  const cameBack = todo === null || item.answered === true ? null : todoReturnedHtml(todo.question, todo.words, now);
+  const came = todo === null || item.answered === true ? null : cameBack ?? todoBackText(todo.question, todo.words, now);
+  const back = came === null ? null : html`<p class="ny__lead">${came}</p>${cameBack === null ? todoHoldNoteHtml(todo.words) : null}`;
+  const after = item.readOnly ? null : links !== null ? todoAfterText(item.ref, todo.words) : item.after;
   // In full, an Answer that leads elsewhere is the one thing to press there, so it may be the solid one.
-  const own = size === "full" && solid && !answer && !item.readOnly && typeof item.answerHref === "string" ? ui.btn({ href: item.answerHref, kind: ["sm", "answer"], icon: "comment", label: "Answer" }) : item.acts ?? null;
+  const own = size === "full" && solid && !answer && !item.readOnly && typeof item.answerHref === "string" ? ui.btn({ href: item.answerHref, kind: ["sm", "answer"], icon: "comment", label: "Answer" }) : links ?? item.acts ?? null;
   const acts = answer || own || after ? html`<div class="ny__acts">${answer}${own}${after ? html`<span class="ny__after">${after}</span>` : null}</div>` : null;
   const ro = item.readOnly && request ? html`<p class="ny__s">${NEED_READ_ONLY_TEXT}</p>` : null;
   const detail = item.detail ? html`<p class="ny__s">${item.detail}</p>` : null;
   if (size === "card") {
     // Issue #1240: a council's advice is the choice its button marks, so it is said first, and pi's own stands beside it.
     const advice = item.advice ? html`<p class="ny__s">The council advises ${item.advice}</p>` : null;
-    const suggest = item.todo ? null : item.suggestShort ?? item.suggest ? html`<p class="ny__s">pi suggests ${item.suggestShort ?? item.suggest}</p>` : item.unsuggested ? html`<p class="ny__s">${NEED_UNSUGGESTED}</p>` : null;
+    const suggest = item.todoOf ? todoBriefHtml(item.todoOf.question, item.todoOf.words, now) : item.todo ? null : item.suggestShort ?? item.suggest ? html`<p class="ny__s">pi suggests ${item.suggestShort ?? item.suggest}</p>` : item.unsuggested ? html`<p class="ny__s">${NEED_UNSUGGESTED}</p>` : null;
     const blocks = item.blocksShort ?? item.blocks ? html`<p class="ny__s">${ui.icon("chain", { size: "sm" })}Blocks ${item.blocksShort ?? item.blocks}</p>` : null;
     const parts = moreParts(item.more);
     const choices = answer ? (item.answer.approve ? 2 : 0) + (Array.isArray(item.answer.choices) ? item.answer.choices.length : 0) : 0;
@@ -477,17 +485,17 @@ export function needItemHtml(item, { size = "row", now = null, viewer = false, s
     // What follows the buttons on Home is the row's: a lane card says only what stops its answer.
     const said = after === NEED_CHECK_UNREAD ? html`<span class="ny__after">${after}</span>` : null;
     const answerLink = !answer && !item.readOnly && typeof item.answerHref === "string" ? html`${ui.btn({ href: item.answerHref, kind: ["sm", "answer"], icon: "comment", label: "Answer" })}${typeof item.pageHref === "string" ? ui.btn({ href: item.pageHref, kind: ["sm"], icon: "chev-r", label: "Open its page" }) : null}` : null;
-    const cardActs = answer || answerLink || item.acts ? html`<div class="ny__acts">${answer ?? answerLink ?? item.acts}${said}</div>` : null;
+    const cardActs = answer || answerLink || links || item.acts ? html`<div class="ny__acts">${answer ?? answerLink ?? links ?? item.acts}${said}</div>` : null;
     const meta = item.meta ? html`<p class="tk__meta">${item.meta}</p>` : null;
     // `data-slot-here`: the card a choice's preview is for, marked while that stands above the lanes (`script.mjs` `openSlot`).
-    return html`<article class="${cardCls}" data-slot-here>${topHtml(item, now, { kind: false, viewer })}${title}${leadHtml(item)}${detail}${beside}${advice}${suggest}${blocks}${more}${ro}${cardActs}${meta}</article>`;
+    return html`<article class="${cardCls}" data-slot-here>${topHtml(item, now, { kind: false, viewer })}${title}${back ?? leadHtml(item)}${detail}${beside}${advice}${suggest}${blocks}${more}${ro}${cardActs}${meta}</article>`;
   }
   if (size === "full") {
     const parts = moreParts(item.more, item.checked, item.folds ?? null);
     // `data-slot-here`: beside the board a choice's preview opens right under the item, not under the panel's whole length.
-    return html`<div class="ny ny--full" data-slot-here>${head ? topHtml(item, now, { viewer }) : null}${title}${leadHtml(item)}${detail}${beside}${parts?.short ?? null}${factsHtml(item, { full: true })}${ro}${acts}${item.ways ?? null}${parts?.acc ?? null}${parts === null || !item.more ? null : sourceHtml(item, parts)}</div>`;
+    return html`<div class="ny ny--full" data-slot-here>${head ? topHtml(item, now, { viewer }) : null}${title}${back}${leadHtml(item)}${detail}${beside}${parts?.short ?? null}${factsHtml(item, { full: true, now })}${ro}${acts}${item.ways ?? null}${parts?.acc ?? null}${parts === null || !item.more ? null : sourceHtml(item, parts)}</div>`;
   }
   // What pi-dispatch raised of a task says its second line here too: why none goes back, or what is wrong beside what stopped it.
   // `data-slot-here`: on Home a choice's preview opens right under its row, not under every row after it.
-  return html`<li class="ny" data-slot-here>${topHtml(item, now, { viewer })}${title}${leadHtml(item)}${item.raised === true ? detail : null}${beside}${factsHtml(item)}${moreHtml(item)}${ro}${acts}</li>`;
+  return html`<li class="ny" data-slot-here>${topHtml(item, now, { viewer })}${title}${back}${leadHtml(item)}${item.raised === true ? detail : null}${beside}${factsHtml(item, { now })}${moreHtml(item)}${ro}${acts}</li>`;
 }

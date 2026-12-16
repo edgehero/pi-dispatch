@@ -23,7 +23,7 @@ import { parkedVerdictOf } from "@edgehero/pi-dispatch/chat-mode";
 import { isTodo } from "@edgehero/pi-dispatch/question-todo";
 import { QUESTION_EXPIRY_MS } from "@edgehero/pi-dispatch/question-record";
 import { forgeLinkOf } from "../../read-model.mjs";
-import { todoFull, todoWordsOf } from "../todo-part.mjs";
+import { TODO_WORDS, todoWays, todoWordsOf } from "../todo-part.mjs";
 import { FORGE_LABELS, capitalised } from "../../words.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
@@ -182,7 +182,7 @@ const questionFields = (q) => html`<input type="hidden" name="questionId" value=
 const recordOpen = (q) => q?.state === "open" && ID_RE.test(q.id ?? "") && Number.isSafeInteger(q.generation);
 
 /** Withdraw (issue #917), for any question with an open record: a person says its item no longer needs it. */
-const withdrawForm = (q) => ui.actForm({ action: "question-withdraw", hidden: [["questionId", q.id], ["generation", q.generation, "int"]], label: "Withdraw the question", kind: ["sm", "ghost"] });
+const withdrawForm = (q) => ui.actForm({ action: "question-withdraw", hidden: [["questionId", q.id], ["generation", q.generation, "int"]], label: isTodo(q) ? TODO_WORDS.withdraw : "Withdraw the question", kind: ["sm", "ghost"] });
 
 /** A fresh question's answer (issue #917), on its record: approve and decline, a choice each, or words. */
 function freshAnswer(q, view, id, solid) {
@@ -214,23 +214,28 @@ function elsewhereHtml(p, refusal, view) {
   return html`<h3 class="wf-h4">${PARKED_ELSEWHERE_TITLE}</h3><p class="wf-say">${mark} <span>${capitalised(said)}${/[.!?]$/.test(said) ? "" : "."}</span></p>${link === null ? null : html`<div class="ny__acts">${link}</div>`}`;
 }
 
+/** The planner's check of row `p` this load read, or null; by its own key only: a run id may be `__proto__`, which a plain object's lookup would answer with its prototype. */
+function checkOfRow(p, view) {
+  const checks = view.data?.parkedChecks;
+  return checks !== null && typeof checks === "object" && Object.hasOwn(checks, p.jobId) ? checks[p.jobId] : null;
+}
+
 /**
  * Every way to answer the request `p` beside its own buttons (see the header), or null where there is none to draw. `id` is
- * the fields' id, unique on the page; `solid` whether its answer may be the solid button.
+ * the fields' id, unique on the page; `solid` whether its answer may be the solid button; `address` the page's own address with what is put over its query
+ * (issue #1470, a To do's form and its day have one).
  */
-export function requestWays(p, view, { id, solid = true } = {}) {
+export function requestWays(p, view, { id, solid = true, address = null } = {}) {
   const q = p?.question ?? null;
   const withdraw = canAct(view) && recordOpen(q) ? html`<div class="ny__acts" data-slot-here>${withdrawForm(q)}</div>` : null;
-  // Issue #1470: a To do takes no answer: its steps and how it is reported, an operator's, on a console that takes no change too.
-  if (isTodo(q)) return view.role !== "operator" ? null : html`${todoFull(p, view, todoWordsOf(view, q.id))}${withdraw}`;
+  // Issue #1470: a To do takes no answer: it is reported, or waits for its day, which an operator reads on a console that takes no change too.
+  if (isTodo(q)) return view.role !== "operator" || address === null ? null : html`${todoWays(p, view, todoWordsOf(view, q.id), { id, address, limits: checkOfRow(p, view), solid })}${withdraw}`;
   if (q?.mode === "fresh") return canAct(view) && recordOpen(q) ? html`${freshAnswer(q, view, id, solid)}${withdraw}` : null;
   const v = verdictOf(p);
   if (v.answeringJobId !== null) return html`<p class="ny__s">${PARKED_ANSWERING} <a class="link code" href="${hrefTo(view, "run", { id: v.answeringJobId })}">${v.answeringJobId}</a>.</p>`;
   if (v.mode !== "reply") return html`<p class="ny__s">${v.says}</p>${withdraw}`;
   if (!canAct(view) || !idOk(p)) return null;
-  // Its own key only: a run id may be `__proto__`, which a plain object's lookup would answer with its prototype.
-  const checks = view.data?.parkedChecks;
-  const check = checks !== null && typeof checks === "object" && Object.hasOwn(checks, p.jobId) ? checks[p.jobId] : null;
+  const check = checkOfRow(p, view);
   if (endsOf(check) !== null) return html`<h3 class="wf-h4">${endWords(check).title}</h3><p class="ny__s">${endWords(check).says}</p><div class="ny__acts" data-slot-here>${approvalEndForm(endsOf(check))}</div>`;
   if (typeof check?.refusal === "string") return html`${elsewhereHtml(p, check.refusal, view)}${withdraw}`;
   if (check?.ok !== true) return html`<p class="ny__s">${check?.unreachable ? PARKED_CHECK_UNREAD : PARKED_CHECK_SKIPPED} <a class="link" href="${hrefTo(view, "run", { id: p.jobId })}">Open its run</a></p>${withdraw}`;

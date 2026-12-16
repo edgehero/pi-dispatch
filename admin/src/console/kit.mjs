@@ -117,7 +117,9 @@ const ICON_CLASS = new Map([[undefined, "ic"], [null, "ic"], ["sm", "ic ic--sm"]
 const FACT_CLASS = new Map([[1, "facts facts--1"], [2, "facts"], [3, "facts facts--3"]]);
 const TRI_CLASS = new Map([["up", "tri"], ["down", "tri tri--down"]]);
 const ROW_CLASS = new Map([["attention", "row--attention"], ["failed", "row--failed"]]);
-const INPUT_TYPES = new Set(["text", "password", "number", "search", "url", "email"]);
+const INPUT_TYPES = new Set(["text", "password", "number", "search", "url", "email", "date"]);
+/** A day as a date field holds one. */
+const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 const BUTTON_TYPES = new Set(["button", "submit"]);
 /** A table cell's flags, each the bundle's class, in the order a cell's `class` lists them. */
 const CELL_FLAGS = Object.freeze({ id: "id", when: "when", tgt: "tgt", num: "num", act: "act", wide: "wide", hidePhone: "hide-phone" });
@@ -126,7 +128,7 @@ const HEAD_KEYS = new Set(["label", "num", "hidePhone", "l", "mark"]);
 /** The head of a table's status column (issue #1325), its first: each of its cells is a `mark`, and its word is a screen reader's. */
 export const MARK_HEAD = Object.freeze({ mark: true });
 const ROW_KEYS = new Set(["cells", "mark", "id", "group"]);
-const CONTROL_KEYS = new Set(["required", "disabled", "invalid", "describedBy"]);
+const CONTROL_KEYS = new Set(["required", "needed", "sendsEmpty", "disabled", "invalid", "describedBy"]);
 /**
  * A console link: a path (one `/`, never `//host`, then printable ASCII with no backslash, which a browser reads as a
  * `/`, and no space; `pageHref` percent-encodes whatever a query holds) or an in-page `#id`, anchored at both ends.
@@ -252,14 +254,18 @@ const given = (v) => v !== null && v !== undefined && v !== false && v !== "" &&
 /** The `class` value of a list of names, the absent ones left out. */
 const classes = (...names) => names.filter(Boolean).join(" ");
 
-/** `aria-describedby`, `aria-invalid` and the boolean attributes a form control shares; any other option throws. */
+/**
+ * `aria-describedby`, `aria-invalid` and the boolean attributes a form control shares; any other option throws. `needed` (issue #1470)
+ * is `required` for a box that shows only while its row is picked: the script requires it then, since a browser will not send a form
+ * over a required box nobody can see.
+ */
 function controlAttrs(rest, who) {
   for (const k of Object.keys(rest)) if (!CONTROL_KEYS.has(k)) throw new RangeError(`kit.${who}: unknown option ${JSON.stringify(k)}`);
-  const { required = false, disabled = false, invalid = false, describedBy = null } = rest;
+  const { required = false, needed = false, sendsEmpty = false, disabled = false, invalid = false, describedBy = null } = rest;
   // A reference may name any element, a reserved one too (a sign-in field described by `#notice`), so it is checked
   // for its charset alone.
   const ids = describedBy === null ? [] : (Array.isArray(describedBy) ? describedBy : [describedBy]).map((d) => refOf(d, who));
-  return html`${required ? html` required` : null}${disabled ? html` disabled` : null}${invalid ? html` aria-invalid="true"` : null}${ids.length > 0 ? html` aria-describedby="${ids.join(" ")}"` : null}`;
+  return html`${required ? html` required` : null}${needed ? html` data-needed` : null}${sendsEmpty ? html` data-sends-empty` : null}${disabled ? html` disabled` : null}${invalid ? html` aria-invalid="true"` : null}${ids.length > 0 ? html` aria-describedby="${ids.join(" ")}"` : null}`;
 }
 
 /**
@@ -875,10 +881,15 @@ export function field({ label, id, control, hint = null, error = null }) {
   return html`<div class="${classes("field", given(error) && "field--err")}"><label for="${fid}">${label}</label>${control}${given(hint) ? html`<p class="field__hint" id="${idOf(`${fid}-hint`, "field")}">${hint}</p>` : null}${given(error) ? html`<p class="field__err" id="${idOf(`${fid}-err`, "field")}">${icon("failed", { size: "sm" })}${error}</p>` : null}</div>`;
 }
 
-/** A text input (`type` text, password, number, search, url, email); `code` sets it in the code face. */
-export function input({ id, name = null, value = null, type = "text", code = false, placeholder = null, autocomplete = null, spellcheck = null, ...rest }) {
+/**
+ * A text input (`type` text, password, number, search, url, email, date); `code` sets it in the code face. `min` and `max` are a date
+ * field's days, `YYYY-MM-DD`, and `maxlength` the most characters a text one takes.
+ */
+export function input({ id, name = null, value = null, type = "text", code = false, placeholder = null, autocomplete = null, spellcheck = null, min = null, max = null, maxlength = null, ...rest }) {
   if (!INPUT_TYPES.has(type)) throw new RangeError(`kit.input: unknown type ${JSON.stringify(type)}`);
-  return html`<input id="${idOf(id, "input")}" class="${classes("input", code && "input--code")}"${type === "text" ? null : html` type="${type}"`}${name === null ? null : html` name="${name}"`}${value === null ? null : html` value="${value}"`}${placeholder === null ? null : html` placeholder="${placeholder}"`}${autocomplete === null ? null : html` autocomplete="${autocomplete}"`}${spellcheck === null ? null : html` spellcheck="${spellcheck ? "true" : "false"}"`}${controlAttrs(rest, "input")}>`;
+  if ([min, max].some((day) => day !== null && (type !== "date" || !DAY_RE.test(day)))) throw new RangeError("kit.input: min and max are a date field's days, written YYYY-MM-DD");
+  if (maxlength !== null && (!Number.isSafeInteger(maxlength) || maxlength < 1)) throw new RangeError(`kit.input: maxlength is a whole number of 1 or more, not ${JSON.stringify(maxlength)}`);
+  return html`<input id="${idOf(id, "input")}" class="${classes("input", code && "input--code")}"${type === "text" ? null : html` type="${type}"`}${name === null ? null : html` name="${name}"`}${value === null ? null : html` value="${value}"`}${min === null ? null : html` min="${min}"`}${max === null ? null : html` max="${max}"`}${maxlength === null ? null : html` maxlength="${String(maxlength)}"`}${placeholder === null ? null : html` placeholder="${placeholder}"`}${autocomplete === null ? null : html` autocomplete="${autocomplete}"`}${spellcheck === null ? null : html` spellcheck="${spellcheck ? "true" : "false"}"`}${controlAttrs(rest, "input")}>`;
 }
 
 /** A closed list as a select: `options` are strings, or `{ value, label }`; the one equal to `value` is selected. */
@@ -1118,14 +1129,15 @@ function hiddenOf(f) {
  * nothing is written until its Confirm. The attributes are the console's other action forms' (`panels/common.mjs`
  * `actForm`), `autocomplete="off"` included, so the script's one delegated handler reads both alike.
  */
-export function actForm({ action, hidden = [], label, kind = ["sm"], icon: glyph = null, fields = null, scripted = false, atOnce = false }) {
+export function actForm({ action, hidden = [], label, kind = ["sm"], icon: glyph = null, fields = null, scripted = false, atOnce = false, lands = null }) {
   if (typeof action !== "string" || !ACTION_RE.test(action)) throw new RangeError(`kit.actForm: an action is a name the script posts, [a-z0-9-]{1,40}, not ${JSON.stringify(action)}`);
   if (!Array.isArray(hidden)) throw new TypeError("kit.actForm: hidden is a list of fields");
   // `fields` (issue #1126): visible controls before the button, a kit fragment (`field`); an empty one is not posted.
   if (fields !== null && !isSafeHtml(fields)) throw new TypeError("kit.actForm: fields is a fragment the kit built");
   // `atOnce` (issue #1309): a press that only narrows, whose preview the script confirms itself where the server says it does
   // (script.mjs, "a press that applies at once": the one way, for every such act).
-  return html`<form class="act" data-action="${action}"${atOnce ? html` data-at-once` : null} autocomplete="off">${hidden.map(hiddenOf)}${fields}${btn({ type: "submit", kind, label, icon: glyph, scripted })}</form>`;
+  // `lands` (issue #1470): the page that is read again once it is made, where the one it was pressed on says what was asked for.
+  return html`<form class="act" data-action="${action}"${atOnce ? html` data-at-once` : null}${lands === null ? null : html` data-lands="${hrefOf(lands, "actForm")}"`} autocomplete="off">${hidden.map(hiddenOf)}${fields}${btn({ type: "submit", kind, label, icon: glyph, scripted })}</form>`;
 }
 
 // ---- a request's answer ----------------------------------------------------------------------------------------------------
@@ -1163,22 +1175,34 @@ export function needAnswerForms({ jobId, choices = [], approve = false, raise = 
  * take, or the one its project's council advises (`suggestedBy`, #1240): marked, and picked as the page opens, since nothing is sent before a preview and its Confirm. Without `options` the
  * answer is words alone. `hidden` are further `[name, value, type?]` fields. Labels and effects are model text, escaped here.
  * Its button works once the script has armed it (`scripted`), so without one no words a person wrote land in an address.
+ *
+ * Issue #1470, a To do's report, whose ways are three actions and take more than words. An option may post an action of its own
+ * (`action`, else the form's) and a value that is not the row's (`posts`), and be `picked` where the person already pressed it on the
+ * way here. `fields` are the boxes a row takes beside words, `[{ with, cells }]`, each cell `{ name, label, control }` with `control`
+ * the kit's own (`input`, `textarea`) at the id `cell(with, name)` names; they show side by side while their row is picked. `anchor`
+ * is the form's id, for a link that leads to it, `also` what stands beside its button, `lands` the page read again once it is made,
+ * and `unscripted` what a browser without JavaScript reads, since no write of this console is made without it.
  */
-export function requestForm({ action = "parked-answer", hidden = [], options = [], words = [], suggested = null, suggestedBy = "pi suggests", id, submit, icon: glyph = "comment", after = null, above = null, extra = null }) {
+export function requestForm({ action = "parked-answer", hidden = [], options = [], words = [], fields = [], suggested = null, suggestedBy = "pi suggests", id, anchor = null, submit, icon: glyph = "comment", solid = true, also = null, after = null, above = null, extra = null, lands = null, unscripted = "Reading and navigation work without JavaScript; sending an answer requires it." }) {
   const fid = idOf(id, "requestForm");
-  if (options.length === 0 && words.length === 0) throw new TypeError("kit.requestForm: a way to answer");
+  if (options.length === 0 && words.length === 0 && fields.length === 0) throw new TypeError("kit.requestForm: a way to answer");
   const values = options.map((o) => o.value);
   if (new Set(values).size !== values.length || values.some((v) => !/^[a-z_][a-z0-9-]{0,23}$/.test(v))) throw new TypeError("kit.requestForm: one row a way, each with its own value");
   // Only what is suggested is picked before the person is: with no suggestion nothing is, and the browser asks for one.
-  const picked = values.includes(suggested) ? suggested : null;
-  const row = (o) => html`<label class="ny__opt${o.value === suggested ? " ny__opt--rec" : ""}"><input type="radio" name="${fid}" value="${o.value}"${o.send === null || o.send === undefined ? null : html` data-key="${o.send}"`}${o.value === picked ? html` checked` : picked === null ? html` required` : null}><span><b>${o.label}</b>${o.value === suggested ? html`<em>${suggestedBy}</em>` : null}${given(o.effect) ? html`<small>${o.effect}</small>` : null}</span></label>`;
+  const picked = options.find((o) => o.picked === true)?.value ?? (values.includes(suggested) ? suggested : null);
+  const postsTo = (o) => (o.action === undefined ? null : ACTION_RE.test(o.action) ? html` data-action-is="${o.action}"` : (() => { throw new RangeError(`kit.requestForm: an action is a name the script posts, not ${JSON.stringify(o.action)}`); })());
+  const row = (o) => html`<label class="ny__opt${o.value === suggested ? " ny__opt--rec" : ""}"><input type="radio" name="${fid}" value="${o.value}"${o.send === null || o.send === undefined ? null : html` data-key="${o.send}"`}${o.posts === undefined ? null : html` data-posts="${o.posts}"`}${postsTo(o)}${o.value === picked ? html` checked` : picked === null ? html` required` : null}><span><b>${o.label}</b>${o.value === suggested ? html`<em>${suggestedBy}</em>` : null}${given(o.effect) ? html`<small>${o.effect}</small>` : null}</span></label>`;
   const box = (w, i) => {
     const at = `${fid}-w${i + 1}`;
     return html`<div class="field"${w.with === undefined ? null : html` data-with="${w.with}"`}><label for="${at}">${w.label}</label>${textarea({ id: at, name: "text", value: w.value ?? "", rows: w.rows ?? 2, maxlength: ANSWER_MAX, placeholder: w.placeholder, required: w.with === undefined && w.required === true })}</div>`;
   };
   const boxes = words.map(box);
-  return html`<form class="act ny ny--full" data-action="${action}" autocomplete="off" data-slot-here>${hidden.map(([k, v, t]) => hiddenOf([k, v, t]))}${above}${options.length === 0 ? null : html`<div class="ny__opts" role="radiogroup" aria-label="Your answer">${options.map(row)}</div>`}${boxes}${extra}<div class="ny__acts">${btn({ type: "submit", kind: ["sm", "answer"], icon: glyph, label: submit, scripted: true })}${given(after) ? html`<span class="ny__after">${after}</span>` : null}</div><noscript><p>Reading and navigation work without JavaScript; sending an answer requires it.</p></noscript></form>`;
+  const rows = fields.map((f) => html`<div class="field field-row"${f.with === undefined ? null : html` data-with="${f.with}"`}>${f.cells.map((c) => html`<div><label for="${cellId(fid, f.with ?? "", c.name)}">${c.label}</label>${c.control(cellId(fid, f.with ?? "", c.name))}</div>`)}</div>`);
+  return html`<form class="act ny ny--full"${anchor === null ? null : html` id="${idOf(anchor, "requestForm")}"`} data-action="${action}" autocomplete="off"${lands === null ? null : html` data-lands="${hrefOf(lands, "requestForm")}"`} data-slot-here>${hidden.map(([k, v, t]) => hiddenOf([k, v, t]))}${above}${options.length === 0 ? null : html`<div class="ny__opts" role="radiogroup" aria-label="Your answer">${options.map(row)}</div>`}${boxes}${rows}${extra}<div class="ny__acts">${btn({ type: "submit", kind: solid ? ["sm", "answer"] : ["sm"], icon: glyph, label: submit, scripted: true })}${also}${given(after) ? html`<span class="ny__after">${after}</span>` : null}</div><noscript><p>${unscripted}</p></noscript></form>`;
 }
+
+/** The id of one box of a request's form, from the form's, its row's value and its name. */
+const cellId = (fid, row, name) => `${fid}${row === "" ? "" : `-${row.replace(/^_/, "")}`}-${name}`;
 
 /** A choice question's key, as the contract holds one (issue #1165). */
 const CHOICE_KEY_RE = /^[a-z][a-z0-9-]{0,23}$/;
@@ -1219,9 +1243,9 @@ export function questionAnswerForms({ questionId, generation, options, choices =
 }
 
 /** Issue #917: the operator's withdraw of a question (the `question-withdraw` action), through preview and Confirm. */
-export function questionWithdrawForm({ questionId, generation }) {
+export function questionWithdrawForm({ questionId, generation, label = "Withdraw the question" }) {
   if (!/^[a-f0-9]{64}$/.test(String(questionId ?? "")) || !Number.isSafeInteger(generation) || generation < 1) throw new TypeError("kit.questionWithdrawForm: a question id and its generation");
-  return html`<form class="act qform" data-action="question-withdraw" autocomplete="off">${hiddenOf(["questionId", questionId])}${hiddenOf(["generation", generation, "int"])}${btn({ type: "submit", kind: "ghost", label: "Withdraw the question" })}</form>`;
+  return html`<form class="act qform" data-action="question-withdraw" autocomplete="off">${hiddenOf(["questionId", questionId])}${hiddenOf(["generation", generation, "int"])}${btn({ type: "submit", kind: "ghost", label })}</form>`;
 }
 
 /**

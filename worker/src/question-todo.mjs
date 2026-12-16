@@ -124,7 +124,7 @@ export function todoReportText(report, { steps = [], ticks = [] } = {}) {
 export function todoFactsOf(record) {
 	if (!isTodo(record)) return null;
 	const steps = Array.isArray(record.todo?.steps) ? record.todo.steps.length : 0;
-	const hold = record.state === "open" && isObject(record.hold) && !(Number.isSafeInteger(record.returned?.at) && record.returned.at >= record.hold.at) ? record.hold : null;
+	const hold = record.state === "open" && todoHoldStands(record) ? record.hold : null;
 	return {
 		steps,
 		ticked: Array.isArray(record.ticks) ? record.ticks.length : 0,
@@ -132,6 +132,9 @@ export function todoFactsOf(record) {
 		...(hold !== null ? { hold: { kind: hold.kind, until: hold.until, at: hold.at } } : {}),
 	};
 }
+
+/** Whether a record's hold is one at all: a report that came after the last day somebody gave (`moved`, else the hold itself) ended it. */
+export const todoHoldStands = (record) => isObject(record.hold) && !(Number.isSafeInteger(record.returned?.at) && record.returned.at >= (record.hold.moved?.at ?? record.hold.at));
 
 /** A question's hold, from its public shape or a view of it: `{ kind, until, at }`, or null. */
 const holdOf = (question) => (isTodo(question) && question.state === "open" && Number.isSafeInteger(question.todo?.hold?.until) ? question.todo.hold : null);
@@ -145,7 +148,7 @@ export function todoHeld(question, now) {
 /** `todoHeld` for a whole record, as the store hands one out: the worker's own readers hold no public shape. */
 export const todoRecordHeld = (record, now) => todoHeld({ options: record?.options, state: record?.state, todo: todoFactsOf(record) }, now);
 
-/** The hold whose day has come at `now`, so that its To do asks again ("Did they come?"); else null. */
+/** The hold whose day has come at `now`, so that its To do asks again ("Did it arrive?"); else null. */
 export function todoCameBack(question, now) {
 	const hold = holdOf(question);
 	return hold !== null && Number.isFinite(now) && now >= hold.until ? hold : null;

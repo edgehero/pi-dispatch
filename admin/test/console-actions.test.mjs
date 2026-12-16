@@ -572,6 +572,10 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     cooldownCleared: "The cooldown is not set back; the model's next failure sets a new one as usual.",
     removed: "The queue's copy is gone; the run records its attempts wrote stay.",
     answer: "pi has your answer and goes on with it.",
+    todoWithdrawn: "The flow asks for it again the next time it needs it.",
+    answerGone: "It is no longer in line: its run started, or it was taken back.",
+    todoReport: "pi has your report and goes on with it.",
+    reportWithdrawn: "If the To do still asks, it is in Needs you, where you can report it again.",
     answerWithdrawn: "If its request still asks, it is in Needs you, where you can answer it again.",
     residentAnswer: "The resident's own worker writes the answer into its /inbox, while it runs or at its next start; no run starts, so there is nothing to cancel.",
     withdrawn: "Send the message again if you still mean it.",
@@ -781,14 +785,19 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["parked-answer", { target: "gh-p", reserve: r(2_000_000), payload: { says: { run: "gh-p", confirm: "Approve and resume", done: "Approved web#415's raise to $2.00" } } }, twice("Withdraw, until gh-p starts again: your answer is taken back, and the request waits for you again"), null, "Approve and resume for up to $2.00", "Approved web#415's raise to $2.00"],
     ["question-answer", { target: "b".repeat(64), reserve: r(2_000_000), payload: { plan: { target: "acme/web#1360", askedRunId: "gh-ask", said: { decision: null, label: "Fix it", words: null } } } }, twice("Withdraw, until its run starts again: your answer is taken back, and the request waits for you again"), null, "Answer for up to $2.00", "Answered web#1360: Fix it"],
     ["answer-withdraw", { target: "gh-console-1", payload: { item: "web#415" } }, twice(U.answerWithdrawn), null, "Take it back", "Took back the answer on web#415"],
+    ["answer-withdraw", { target: "gh-console-2", payload: { item: "ops#16", plan: { todo: true } } }, twice(U.reportWithdrawn), null, "Take it back", "Took back the report on ops#16"],
     // Issue #1166: a resident's question, free: no job is queued for the worker to post, so the Undo says what happens.
     ["question-answer", { target: "e".repeat(64), free: true, reserve: null, payload: { plan: { resident: "triage", target: null } } }, twice(U.residentAnswer), null, "Send the answer", "Answered the question resident triage asked"],
     // Issue #1470: a report is taken back as an answer is, a tick by its opposite, and a hold by taking it off.
-    ["todo-report", { target: "b".repeat(64), reserve: r(2_000_000), payload: { plan: { target: "acme/ops#16", report: { outcome: "cannot" } } } }, twice("Withdraw, until its run starts again: your answer is taken back, and the request waits for you again"), null, "Report it for up to $2.00", "Reported the To do on ops#16 as something that cannot be done"],
+    ["todo-report", { target: "b".repeat(64), reserve: r(2_000_000), payload: { plan: { target: "acme/ops#16", report: { outcome: "cannot" } } } }, twice("Withdraw, until its run starts: your report is taken back, and the To do asks again"), null, "Report it for up to $2.00", "Reported the To do on ops#16 as something that cannot be done"],
+    // One reported while it was held goes on being held once its report is taken back, and asks nobody before that day.
+    ["todo-report", { target: "b".repeat(64), reserve: r(2_000_000), payload: { plan: { target: "acme/ops#16", report: { outcome: "done" }, heldUntil: Date.parse("2026-12-20T00:00:00Z") } } }, twice("Withdraw, until its run starts: your report is taken back, and the To do goes on waiting for Sun 20 Dec"), null, "Report it for up to $2.00", "Reported the To do on ops#16 as done"],
+    ["answer-withdraw", { target: "gh-console-2", payload: { item: "ops#16", plan: { todo: true, heldUntil: Date.parse("2026-12-20T00:00:00Z") } } }, twice("It waits in In line until Sun 20 Dec, where it can be reported any time."), null, "Take it back", "Took back the report on ops#16"],
     ["todo-tick", { payload: { plan: { id, generation: 2, target: "acme/ops#16", steps: [1, 3], done: true } } }, twice("Take the tick back"), { action: "todo-tick", body: { questionId: id, generation: 2, steps: [1, 3], done: false } }, "Tick", "Ticked step 1, 3 on ops#16"],
-    ["todo-hold", { payload: { plan: { id, generation: 2, target: "acme/ops#16", until: Date.parse("2026-12-20T00:00:00Z") } } }, twice("Take the hold off, so that it asks again now"), { action: "todo-release", body: { questionId: id, generation: 2 } }, "Wait until Sun 20 Dec", "The To do on ops#16 waits until Sun 20 Dec"],
+    ["todo-hold", { payload: { plan: { id, generation: 2, target: "acme/ops#16", until: Date.parse("2026-12-20T00:00:00Z") } } }, twice("Take it back, so that it asks again now"), { action: "todo-release", body: { questionId: id, generation: 2 } }, "Wait until Sun 20 Dec", "The To do on ops#16 waits until Sun 20 Dec"],
     ["todo-release", { payload: { plan: { id, generation: 2, target: "acme/ops#16" } } }, twice(U.todoReleased), null, "Ask again now", "The To do on ops#16 asks again"],
-    ["question-withdraw", { target: "b".repeat(64), payload: { plan: { target: "acme/web#1360", askedRunId: "gh-ask" } } }, twice(U.questionWithdrawn), null, "Confirm", "Withdrew the question on web#1360 (gh-ask)"],
+    ["question-withdraw", { target: "b".repeat(64), payload: { plan: { target: "acme/web#1360", askedRunId: "gh-ask" } } }, twice(U.questionWithdrawn), null, "Withdraw the question", "Withdrew the question on web#1360 (gh-ask)"],
+    ["question-withdraw", { target: "b".repeat(64), payload: { plan: { target: "acme/ops#16", askedRunId: "gh-ups", cue: "action" } } }, twice(U.todoWithdrawn), null, "Withdraw the To do", "Withdrew the To do on ops#16 (gh-ups)"],
     ["approval-end", { target: "gh-p", payload: { plan: { jobId: "gh-p", target: "acme/web#415" } } }, twice(U.approvalEnded), null, "End this request", "Ended the request of web#415 (gh-p)"],
     ["council-take-over", { target: "council-1", payload: { plan: { item: "github:acme/api#131", runId: "gh-2f6a", project: "api" } } }, twice(U.councilTaken), null, "Decide now", "You decide api#131 (gh-2f6a) now, in place of api's council"],
     ["steer", { payload: { plan: { id, jobId: "gh-s", mode: "steer" } } }, twice(`Withdraw message ${id} before the agent reads it`), { action: "steer-withdraw", body: { jobId: "gh-s", id } }, "Send", "Sent a steer to running job gh-s"],
@@ -937,6 +946,15 @@ function goldenForms() {
   for (const f of files) {
     const text = readFileSync(join(root, String(f)), "utf8");
     for (const m of text.matchAll(/<form\b[^>]*\sdata-action="([^"]+)"[^>]*>([^]*?)<\/form>/g)) {
+      // Issue #1470: a To do's form, whose rows post actions of their own: one form for each row, with the boxes that show
+      // while it is picked (`data-with`), which are the only ones `bodyOf` reads.
+      const rows = [...m[2].matchAll(/<input type="radio"[^>]* value="([^"]+)" data-key="([^"]+)" data-posts="[^"]+" data-action-is="([^"]+)"/g)];
+      if (rows.length > 0) {
+        const boxes = [...m[2].matchAll(/<div class="field field-row" data-with="([^"]+)">((?:<div>[^]*?<\/div>)+)<\/div>/g)];
+        const shared = [...m[2].matchAll(/<input type="hidden" name="([^"]+)"/g)].map((n) => n[1]);
+        for (const [, value, key, action] of rows) forms.push({ structured: null, file: `${f} (${value})`, action, names: [...shared, key, ...boxes.filter((b) => b[1] === value).flatMap((b) => [...b[2].matchAll(/\sname="([^"]+)"/g)].map((n) => n[1]))] });
+        continue;
+      }
       forms.push({ structured: /data-structured="(priorities|envelope|trigger|resolver|starter|entry-field)"/.exec(m[0])?.[1] ?? null, file: String(f), action: m[1], // A row of a request's form (issue #1357) is a radio named for its group: `bodyOf` sends its value under its `data-key`,
       // or nothing for the row whose words are the answer.
       names: [...m[2].matchAll(/<(?:input|select|textarea|button)\b[^>]*\sname="([^"]+)"[^>]*>/g)].flatMap((n) => (/ type="radio"/.test(n[0]) ? (/ data-key="([^"]+)"/.exec(n[0])?.[1] ?? []) : [n[1]])) });
@@ -948,6 +966,8 @@ function goldenForms() {
 test("every form a golden draws names a known action and sends only fields that action takes", () => {
   const forms = goldenForms();
   assert.ok(forms.length >= 20, `the goldens hold the console's forms (${forms.length})`);
+  const rowsOf = (state) => forms.filter((x) => x.file.startsWith(`panels/${state}.operator.html (`)).map((x) => [x.action, x.names.filter((n) => !["questionId", "generation"].includes(n))]);
+  assert.deepEqual(rowsOf("task-todo-done"), [["todo-hold", ["hold", "day", "note"]], ["todo-report", ["outcome", "reference", "date", "note"]], ["todo-report", ["outcome", "note"]]], "each way of a To do sends its own fields alone");
   for (const { file, action, names, structured } of forms) {
     const a = ACTIONS.find((x) => x.name === action);
     assert.ok(a, `${file}: form[data-action="${action}"] is an action`);
@@ -4235,7 +4255,7 @@ test("issue #1470: a To do's report says the limit of the run it starts, what pi
     planQuestionAnswer: async () => ({ ask: null, plan: { kind: "question-answer", ...base, queue: "pi-jobs", job: { trigger: { comment: { body: "Yes" } } }, runFields, reserve: null } }),
     enqueueQuestionAnswer: async () => ({ ok: true, jobIds: ["gh-console-9"], queue: "pi-jobs" }),
     planTodoChange: async (o) => (calls.push([o.change, o.steps ?? o.holdKind ?? null, o.done ?? o.day ?? null]), { plan: { kind: `todo-${o.change}`, change: o.change, ...base, ...(o.change === "tick" ? { steps: o.steps, done: o.done, words: ["Buy 2 batteries"], of: 3 } : o.change === "hold" ? { holdKind: o.holdKind, until, note: o.note ?? "" } : { until }) } }),
-    changeTodo: async (plan, o) => (calls.push(["write", plan.change, o.by]), { ok: true, ...(plan.change === "tick" ? { changed } : {}) }),
+    changeTodo: async (plan, o) => (calls.push(["write", plan.change, o.by]), { ok: true, ...(plan.change === "tick" ? { changed, todo: { steps: [{ text: "<b>Buy</b> 2 batteries", done: true, by: "alice", at: Date.parse("2026-12-10T09:00:00Z") }, { text: "Swap them", done: false }] } } : {}) }),
   };
   const c = await start({ paths, a: { rm } });
   const at = { questionId: qid, generation: 2 };
@@ -4250,6 +4270,19 @@ test("issue #1470: a To do's report says the limit of the run it starts, what pi
     "Then a comment on ops#16 says that alice reported it and whether it was done. What you write here goes to pi and to operators, never into that comment.",
     "Audited as todo-report, with your name.",
   ]);
+  // Taken back while its run has not started, it is the report that comes back, and the To do that asks again.
+  const back = await start({ paths, a: { rm: { ...rm, planAnswerWithdraw: async () => ({ plan: { kind: "answer-withdraw", jobId: "gh-console-9", queue: "pi-jobs", what: "question", todo: true, target: "acme/ops#16", by: "alice", said: { decision: null, label: "Done", words: null }, waits: true } }) } } });
+  assert.deepEqual((await back.act("answer-withdraw", { jobId: "gh-console-9", queue: "pi-jobs" })).json().summary, ["Take back your report on ops#16", "It says: Done", "Its run has not started, so nothing was posted or spent: gh-console-9 leaves the line.", "The To do asks again, with its ticks as they are and the day it expires as it was.", "Audited as answer-withdraw, with your name."]);
+  // What was sent is read again before it is taken back, and one that was held meanwhile goes on being held.
+  const kept = await start({ paths, a: { rm: { ...rm, planAnswerWithdraw: async () => ({ plan: { kind: "answer-withdraw", jobId: "gh-console-9", queue: "pi-jobs", what: "question", todo: true, target: "acme/ops#16", by: "sam", said: { decision: null, label: "Done", words: null }, report: { outcome: "done", reference: "BX-2207", date: "2026-12-12", note: "21 minutes\non the test" }, heldUntil: until, waits: true } }) } } });
+  assert.deepEqual((await kept.act("answer-withdraw", { jobId: "gh-console-9", queue: "pi-jobs" })).json().summary, ["Take back sam's report on ops#16", "It says: Done", "Reference: BX-2207", "Date: Sat 12 Dec", "Note: 21 minutes on the test", "Its run has not started, so nothing was posted or spent: gh-console-9 leaves the line.", "It does not ask again now: the To do goes on waiting for Sun 20 Dec, in In line, with its ticks as they are.", "Audited as answer-withdraw, with your name."]);
+  // Whether one waits in line could not be read: said, and the worker's own rule still holds.
+  const unread = await start({ paths, a: { rm: { ...rm, planTodoReport: async (o) => { const got = await rm.planTodoReport(o); return { ...got, plan: { ...got.plan, lineUnread: true } }; } } } });
+  assert.equal((await unread.act("todo-report", { ...at, outcome: "done" })).json().summary[2], "Whether a report of it waits in line already could not be read. The worker takes the first one alone, and refuses any other with a comment on the item.");
+  // Nobody needs it any more: its own words, for what is a To do and was reported.
+  const gone = async (over) => (await (await start({ paths, a: { rm: { ...rm, planQuestionWithdraw: async () => ({ plan: { ...base, cue: "action", ...over } }) } } })).act("question-withdraw", at)).json().summary;
+  assert.deepEqual(await gone({}), ["Withdraw the To do on ops#16 (gh-ups)", "That is acme/ops#16 on GitHub.", "It stops showing as waiting, and no report of it can start a run.", "The flow can ask for it again; asking again opens it again."]);
+  assert.match((await gone({ answered: true })).join(" "), /The new run its report queued does not start/);
   // Issue #1456: the run's own limits, before it is confirmed, in words also where its automation has none.
   for (const [over, says] of [[{ maxCostUsd: "0.25", maxTurns: 40 }, "per-job cap $0.25; 40 turns at most"], [{ maxCostUsd: "none", maxTurns: "none" }, "per-job cap no limit of its own, so the deployment's where it sets one; no turn limit"]]) {
     runFields = { flow: "triage", model: "anthropic/m", ...over };
@@ -4268,7 +4301,15 @@ test("issue #1470: a To do's report says the limit of the run it starts, what pi
     const preview = (await c.act(name, body)).json();
     assert.equal(preview.summary[0], first);
     assert.equal(preview.reserve ?? null, null, `${name}: free`);
-    assert.equal((await c.confirm(name, preview.ticket)).status, 200);
+    // A tick alone applies by itself where it stands: its answer holds the steps as each size draws them, and leaves no banner for the next page.
+    assert.equal(preview.atOnce ?? false, name === "todo-tick", `${name}: ${name === "todo-tick" ? "the page confirms it" : "a person confirms it"}`);
+    const banners = c.sessions.flashes.length;
+    const made = await c.confirm(name, preview.ticket);
+    assert.equal(made.status, 200);
+    assert.equal(c.sessions.flashes.length - banners, name === "todo-tick" ? 0 : 1, `${name}: the next page's banner`);
+    const { stepsHtml } = made.json();
+    assert.deepEqual(Object.keys(stepsHtml ?? {}), name === "todo-tick" ? ["row", "full"] : []);
+    for (const steps of Object.values(stepsHtml ?? {})) assert.ok(steps.includes("&lt;b&gt;Buy&lt;/b&gt; 2 batteries") && steps.includes("1 of 2 done") && !steps.includes("<b>Buy"), steps);
     assert.deepEqual(calls.splice(0), [wrote, ["write", name.slice(5), "alice"]]);
     const row = lastWrite(c);
     assert.deepEqual([row.kind, row.target], [name, qid]);
@@ -4286,10 +4327,18 @@ test("issue #1470: a To do's report says the limit of the run it starts, what pi
   const said = async (hold) => (await c.act("todo-hold", { ...at, hold, day: "2026-12-20", note: "two boxes" })).json().summary;
   assert.deepEqual((await said("ordered")).slice(1, 3), ["Your note, for operators, and for pi once the To do is reported: two boxes", "pi reads that day too, once the To do is reported."]);
   assert.equal((await said("remind"))[1], "Your note, for operators: two boxes");
+  // Another day for what was said before, and a day past the one pi needs it by.
+  const later = async (over) => (await (await start({ paths, a: { rm: { ...rm, planTodoChange: async (o) => { const got = await rm.planTodoChange(o); return { plan: { ...got.plan, ...over } }; } } } })).act("todo-hold", { ...at, hold: "ordered", day: "2026-12-20", note: "two boxes" })).json().summary;
+  assert.deepEqual((await later({ first: { by: "sam", at: 1 }, pastNeeded: "2026-12-14" })).slice(0, 4), ["Wait for the To do on ops#16 until Sun 20 Dec", "sam stays the one who ordered it; it says beside that who moved the day.", "pi needs it by Mon 14 Dec, which is before that day.", "The note, for operators, and for pi once the To do is reported: two boxes"]);
+  assert.ok((await later({})).some((line) => line.endsWith("On that day it asks you: Did it arrive?")));
+  // A step somebody else pressed meanwhile: the steps as they stand, and nothing to confirm.
+  const same = await start({ paths, a: { rm: { ...rm, planTodoChange: async () => ({ unchanged: "That step is ticked already; nothing was changed", id: qid, generation: 2, todo: { steps: [{ text: "Buy 2 batteries", done: true, by: "sam", at: until }] } }) } } });
+  const pressed = await same.act("todo-tick", { ...at, steps: [1] });
+  assert.deepEqual([pressed.status, pressed.json().unchanged, pressed.json().ticket, pressed.json().stepsHtml.full.includes("sam")], [200, true, undefined, true], pressed.body);
   calls.splice(0);
   for (const name of ["todo-report", "todo-tick", "todo-hold", "todo-release"]) {
     for (const token of [AGENT_TOKEN, VIEW_TOKEN]) assert.equal((await c.act(name, { ...at, outcome: "done", steps: [1], hold: "remind", day: "2026-12-20" }, await c.cookieFor(token))).status, 403, `${name}: a person's alone`);
-    assert.deepEqual([actionAgentPolicy(name).mode, [...actionAgentPolicy(name).tools]], ["person", []], `${name}: no tool and no card`);
+    assert.deepEqual([actionAgentPolicy(name).mode, [...actionAgentPolicy(name).tools]], ["todo-report", "todo-hold"].includes(name) ? ["chat-card", ["dispatch_answer"]] : ["person", []], `${name}: no tool applies it`);
   }
 });
 
@@ -4366,12 +4415,18 @@ test("the Tasks board's browser check opens the real previews of a choice, of an
   // Issue #1240: and Decide now's, on the question a council votes on.
   const council = "c4".repeat(32);
   const take = { plan: { kind: "council-take-over", council, project: "web", jobId: `council-${council.slice(0, 40)}`, item: "github:acme/web#540", runId: "gh-5401", voting: true, overdue: false, voted: 2, capMicros: 300_000, minutes: 5 } };
-  const c = await start({ paths, a: { rm: { ...RM, planParkedAnswer: async ({ jobId }) => plans[jobId], planCouncilTakeOver: async () => take }, fleet: {} } });
+  // Issue #1470: and of a To do's report and of its order, on docs#93.
+  const todoAsk = { ask: "The UPS battery is worn out: it holds mini1 for 4 minutes, not 20. Can someone buy two new ones and swap them?" };
+  const todoPlan = { id: "93".repeat(32), generation: 1, forge: "github", target: "acme/docs#93", askedRunId: "gh-5b3e" };
+  const planTodoReport = async () => ({ ...todoAsk, plan: { kind: "question-answer", todo: true, ...todoPlan, queue: "pi-jobs", report: { outcome: "done", reference: "BX-2207", date: "2026-10-08", note: "21 minutes on the test." }, leftOut: [], steps: 3, ticked: 1, job: { trigger: { comment: { body: "Done.\nReference: BX-2207\nDate: 2026-10-08\nNote: 21 minutes on the test." } } }, runFields: { flow: "answer", model: "openrouter/qwen/qwen3-coder", maxCostUsd: "1.00" }, reserve: { slots: 1, dollarsMicros: 1_000_000, capMicros: 1_000_000, zeroRated: false } } });
+  const planTodoChange = async () => ({ plan: { kind: "todo-hold", change: "hold", ...todoPlan, holdKind: "ordered", until: Date.parse("2026-10-10T00:00:00Z"), note: "order BX-2207" } });
+  const c = await start({ paths, a: { rm: { ...RM, planParkedAnswer: async ({ jobId }) => plans[jobId], planCouncilTakeOver: async () => take, planTodoReport, planTodoChange }, fleet: {} } });
   // Signed in as the goldens' own operator, so the page and the bar on it name one person.
   const token = `pdc_${"p".repeat(43)}`;
   c.tokenFile.tokens.push({ name: "ops", role: "operator", sha256: sha256(token), createdAt: "2026-10-01T00:00:00.000Z" });
   const ops = await c.cookieFor(token);
-  const drawn = { choice: (await c.act("parked-answer", { jobId: "gh-2f6a", choice: "per-key" }, ops)).json().html, approval: (await c.act("parked-answer", { jobId: "gh-7b21", decision: "approve" }, ops)).json().html, take: (await c.act("council-take-over", { council }, ops)).json().html };
+  const drawn = { choice: (await c.act("parked-answer", { jobId: "gh-2f6a", choice: "per-key" }, ops)).json().html, approval: (await c.act("parked-answer", { jobId: "gh-7b21", decision: "approve" }, ops)).json().html, take: (await c.act("council-take-over", { council }, ops)).json().html, report: (await c.act("todo-report", { questionId: todoPlan.id, generation: 1, outcome: "done" }, ops)).json().html, order: (await c.act("todo-hold", { questionId: todoPlan.id, generation: 1, hold: "ordered", day: "2026-10-10" }, ops)).json().html };
+  assert.ok(drawn.report.includes("Report the To do on docs#93 as done") && drawn.report.includes("Report it for up to $1.00") && drawn.order.includes("Wait until Sat 10 Oct"), JSON.stringify([drawn.report, drawn.order]));
   assert.ok(drawn.take.includes("Decide web#540 (gh-5401) yourself, as ops") && drawn.take.includes("data-waits"), drawn.take);
   assert.ok(drawn.choice.includes("Chosen: per-key (Per API key)") && drawn.choice.includes("Answer api#131: Per API key") && drawn.approval.includes("Approve web#415&#39;s raise to $8.00"), JSON.stringify(drawn));
   // Issue #1358: and New task's, over the card's own words, which its dialog opens under its form.
@@ -4424,11 +4479,14 @@ test("a one-line change in a 3000-line file previews small and shows the change;
 
 // ---- the browser script ----------------------------------------------------------------------------------------------
 
-test("the script writes markup in exactly four places: the confirm slot, the panel swap behind data-panel, the checker result, and the transcript append into [data-transcript]", () => {
+test("the script writes markup in exactly five places: the confirm slot, the panel swap behind data-panel, the checker result, a To do's steps after a tick, and the transcript append into [data-transcript]", () => {
   // Issue #737: the preview's bar goes into the page's ONE confirm slot (the answer's `html`, and the skeleton it
   // restores), never into the form or its section; a panel swap stays behind data-panel; the transcript append as before.
   const writes = CONSOLE_SCRIPT.match(/[\w.]+\.(?:innerHTML|outerHTML)\s*=|[\w.]*insertAdjacentHTML|document\.write/g) ?? [];
-  assert.deepEqual([...new Set(writes.map((w) => w.replace(/\s+/g, "")))].sort(), ["checkResult.innerHTML=", "el.innerHTML=", "slot.innerHTML=", "tbox.insertAdjacentHTML"]);
+  assert.deepEqual([...new Set(writes.map((w) => w.replace(/\s+/g, "")))].sort(), ["checkResult.innerHTML=", "el.innerHTML=", "part.innerHTML=", "slot.innerHTML=", "tbox.insertAdjacentHTML"]);
+  // Issue #1470: `part` is one the server marked for the question the tick names (a hash, checked), and takes the confirm's own steps.
+  assert.match(CONSOLE_SCRIPT, /return \/\^\[a-f0-9\]\{64\}\$\/\.test\(String\(t\.body\.questionId\)\) \? document\.querySelectorAll\('\[data-todo-steps="' \+ t\.body\.questionId \+ '"\]'\) : \[\];/);
+  assert.equal((CONSOLE_SCRIPT.match(/\bpart\.innerHTML/g) ?? []).length, 1);
   // Issue #643: `tbox` is bound once, to the page's [data-transcript] element, and the append writes the entry's
   // server-rendered html (a string, checked) at its end and nowhere else.
   assert.deepEqual(CONSOLE_SCRIPT.match(/\btbox\s*=(?!=)/g), ["tbox ="]);

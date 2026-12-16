@@ -172,6 +172,7 @@ The original #753 proposals are implemented by #770 (Zero touch), #771 (native s
 
 - Every write is two steps: preview, then Confirm.
   - One exception: a press that only stops new runs, such as Put in shadow, Turn off or Stop following, applies at once, and only where the server's own preview says it is one. Nothing opens or scrolls on its way; the done banner with its Undo is then in view, with the focus. Where something else on the page is changed and not applied, the press waits for a Confirm like any other. A card with such a press says which they are.
+  - A second one: a step of a To do (#1470), ticked or taken back. It starts nothing, stops nothing and spends nothing, every operator sees it, and the same box takes it back. So the press applies at once, only where the server's own preview says so, the page is not read again, and no banner stands over it: the box, the count and who ticked it change in place, and the reader and the focus stay at that step.
   - The preview opens in a `confirm` bar below the card that asked, never inside a table cell. On the board it opens above the lanes, with the card that asked ringed, and in the open task right under what asked: a lane is too narrow for it. In a list, such as Needs you, it opens above the rows, with the row that asked ringed.
   - It lists what will happen, an Undo line, and when the preview ticket expires.
   - Paid confirms fill yellow; destructive confirms fill red.

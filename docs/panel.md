@@ -34,7 +34,7 @@ behind the panel's, a notice points you back at `/dispatch setup`.
 `Enter` on a run opens its full record. In that view, `b` reopens the run's workspace, which is not the list's `b`, and `y` and
 `Y` copy its job id and its target's address.
 
-![The run detail view of a parked triage run: awaiting input, with the reason's sentence and next step, its issue and flow, timing, host and venue, its project, the dollars it settled, turns, tokens and cost, the chain line, and the retained sandbox with its egress setting](images/dispatch-run-detail.svg?v=2026-12-15-1470)
+![The run detail view of a parked triage run: awaiting input, with the reason's sentence and next step, its issue and flow, timing, host and venue, its project, the dollars it settled, turns, tokens and cost, the chain line, and the retained sandbox with its egress setting](images/dispatch-run-detail.svg?v=2026-12-16-1470)
 
 ## Commands
 

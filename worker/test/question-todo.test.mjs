@@ -7,7 +7,7 @@ import { exposedQuestion, makeQuestionStore, publicQuestion, QUESTION_EXPIRY_MS,
 import { askerRunDigest, continuationFields, decideQuestionPickup, makeCheckQuestionPolicy, makeQuestionRuntime, questionContinuationJobId } from "../src/question-runtime.mjs";
 import { driveRunFields } from "../src/roadmap-drive-start.mjs";
 import { parseTriggers, TRIGGERS_FILE_VERSION } from "../src/triggers.mjs";
-import { isTodo, normalizeTodoReport, TODO_HOLD_MAX_MS, todoCameBack, todoDayMs, todoDayOf, todoFactsOf, todoHeld, todoHoldProblem, todoPriority, todoReportText, todoTrailComment, todoUnseen } from "../src/question-todo.mjs";
+import { isTodo, normalizeTodoReport, TODO_HOLD_MAX_MS, todoCameBack, todoDayMs, todoDayOf, todoFactsOf, todoHeld, todoHoldProblem, todoPriority, todoRecordHeld, todoReportText, todoTrailComment, todoUnseen } from "../src/question-todo.mjs";
 
 /**
  * Issue #1470: a To do between asked and reported. The record's moves drive the real script against the suite's Valkey, on an
@@ -236,7 +236,7 @@ test("not in yet: a hold may be moved to a new day, and taken off; past 60 days 
 	await store.hold({ ...at, kind: "ordered", until: AT + 3 * DAY });
 	clock.set(AT + 3 * DAY);
 	const again = await store.hold({ ...at, kind: "ordered", until: AT + 9 * DAY });
-	assert.deepEqual([again.record.hold.until, again.record.hold.at], [AT + 9 * DAY, AT + 3 * DAY]);
+	assert.deepEqual([again.record.hold.until, again.record.hold.at, again.record.hold.moved], [AT + 9 * DAY, AT, { at: AT + 3 * DAY, by: "rob" }], "the order is the one that was placed");
 	const released = await store.release({ id: record.id, generation: 1 });
 	assert.deepEqual([released.record.hold, released.record.expiresAt], [undefined, AT + 3 * DAY + QUESTION_EXPIRY_MS]);
 	assert.ok((await store.release({ id: record.id, generation: 1 })).ok, "none to take off is no error");
@@ -246,6 +246,41 @@ test("not in yet: a hold may be moved to a new day, and taken off; past 60 days 
 	const saved = await store.publish(resumeAsk(repo, { key: "saved" }));
 	assert.deepEqual(await store.hold({ ...at, id: saved.record.id, kind: "ordered", until: AT + 15 * DAY }), { refused: "question-hold-session" });
 	assert.ok((await store.hold({ ...at, id: saved.record.id, kind: "ordered", until: AT + 14 * DAY })).ok);
+});
+
+test("another day keeps who ordered it, when and the note, and says who moved it; another kind, or one after a report that came back, is a new one", { skip }, async () => {
+	const { store, clock, repo } = await setup();
+	const { record } = await store.publish(ask(repo));
+	const hold = async (over) => (await store.hold({ id: record.id, generation: 1, kind: "ordered", by: "rob", ...over })).record.hold;
+	assert.deepEqual(await hold({ until: AT + 3 * DAY, note: "order AB-1234" }), { kind: "ordered", until: AT + 3 * DAY, at: AT, by: "rob", note: "order AB-1234" });
+	clock.set(AT + DAY);
+	const moved = { at: AT + DAY, by: "ada" };
+	assert.deepEqual(await hold({ until: AT + 5 * DAY, by: "ada" }), { kind: "ordered", until: AT + 5 * DAY, at: AT, by: "rob", note: "order AB-1234", moved });
+	// The same day with another note moves nothing, and an empty note takes it away.
+	clock.set(AT + 2 * DAY);
+	assert.deepEqual(await hold({ until: AT + 5 * DAY, note: "parcel 2 of 2" }), { kind: "ordered", until: AT + 5 * DAY, at: AT, by: "rob", note: "parcel 2 of 2", moved });
+	// A note is of who wrote it: sent again as it was it stays theirs, and another person's is said to be.
+	assert.equal((await hold({ until: AT + 5 * DAY, by: "ada", note: "parcel 2 of 2" })).noteBy, undefined);
+	assert.deepEqual(await hold({ until: AT + 5 * DAY, by: "ada", note: "the shop says Wednesday" }), { kind: "ordered", until: AT + 5 * DAY, at: AT, by: "rob", note: "the shop says Wednesday", noteBy: "ada", moved });
+	assert.equal((await hold({ until: AT + 5 * DAY })).noteBy, "ada", "kept with the note");
+	assert.deepEqual(await hold({ until: AT + 5 * DAY, note: "" }), { kind: "ordered", until: AT + 5 * DAY, at: AT, by: "rob", moved });
+	assert.deepEqual(publicQuestion((await store.read(record.id)).record).todo.hold, { kind: "ordered", until: AT + 5 * DAY, at: AT }, "no name is public");
+	assert.deepEqual(await hold({ kind: "remind", until: AT + 6 * DAY, by: "ada" }), { kind: "remind", until: AT + 6 * DAY, at: AT + 2 * DAY, by: "ada" });
+	// A report of it that came back ended that day; one given after it holds, and is nobody's older order.
+	const job = { id: record.id, generation: 1, decisionId: "job-1", actor: operator, continuation: "c-1", by: "rob", report: { outcome: "done" } };
+	await store.answer(job);
+	clock.set(AT + 3 * DAY);
+	assert.ok((await store.giveBack({ id: record.id, jobId: "c-1", reason: "over-budget" })).ok);
+	assert.equal(publicQuestion((await store.read(record.id)).record).todo.hold, undefined);
+	clock.set(AT + 4 * DAY);
+	assert.deepEqual(await hold({ kind: "remind", until: AT + 7 * DAY }), { kind: "remind", until: AT + 7 * DAY, at: AT + 4 * DAY, by: "rob" });
+	// And moved after that, its first day is older than the report, its last one is not: it stands.
+	clock.set(AT + 5 * DAY);
+	await hold({ kind: "remind", until: AT + 8 * DAY, by: "ada" });
+	assert.equal(publicQuestion((await store.read(record.id)).record).todo.hold.until, AT + 8 * DAY);
+	const raced = { options: "todo", state: "open", hold: { kind: "ordered", until: AT + 9 * DAY, at: AT, by: "rob", moved: { at: AT + 2 * DAY, by: "ada" } }, returned: { at: AT + DAY } };
+	assert.ok(todoRecordHeld(raced, AT + 3 * DAY), "a day given after the report came back holds, whenever the order was placed");
+	assert.equal(todoRecordHeld({ ...raced, returned: { at: AT + 2 * DAY } }, AT + 3 * DAY), null);
 });
 
 test("a held To do is no question a cap sets aside: a fourth open one of its skill takes the oldest of the others", { skip }, async () => {
@@ -432,9 +467,10 @@ test("what a viewer, an agent and a council may know: counts, dates and closed w
 test("a record that breaks the rule reads as nothing, and one of another question holds none of a To do's fields", () => {
 	const base = { version: 3, id: "b".repeat(64), state: "open", mode: "fresh", kind: "github", repo: "o/r", target: { type: "issue", number: 1 }, flow: "f", key: "k", cue: "action", options: "todo", generation: 1, askCount: 1, askedRunId: "run-1", askedAt: AT, expiresAt: AT + 1, runs: ["run-1"], text: "x", todo: { steps: ["a", "b"] } };
 	const ok = (over) => exposedQuestion(JSON.stringify({ ...base, ...over })) !== null;
-	assert.ok(ok({}) && ok({ todo: undefined }) && ok({ hold: { kind: "remind", until: AT, at: AT, by: "rob" } }));
+	assert.ok(ok({}) && ok({ todo: undefined }) && ok({ hold: { kind: "remind", until: AT, at: AT, by: "rob" } }) && ok({ hold: { kind: "ordered", until: AT, at: AT, by: "rob", moved: { at: AT, by: "ada" } } }));
 	for (const [why, over] of Object.entries({
 		"version 2": { version: 2 }, "the cue alone": { options: "free-text", todo: undefined }, "the options alone": { cue: "input" }, "a tick past its steps": { ticks: [{ step: 3, at: AT, by: "rob" }] }, "a step ticked twice": { ticks: [{ step: 1, at: AT, by: "rob" }, { step: 1, at: AT, by: "rob" }] },
+		"a day moved by nobody": { hold: { kind: "ordered", until: AT, at: AT, by: "rob", moved: { at: AT } } },
 		"a hold of no kind": { hold: { kind: "snooze", until: AT, at: AT, by: "rob" } }, "an answer with no report": { state: "answered", answer: { decisionId: "d", actor: operator, at: AT, by: "rob", text: "x" } }, "steps that are no texts": { todo: { steps: [1] } },
 	})) assert.equal(ok(over), false, why);
 	const question = { ...base, version: 1, cue: "input", options: "free-text", todo: undefined };
@@ -462,7 +498,7 @@ test("a report whose run did not start comes back: the To do asks again with its
 		const back = given.record;
 		assert.deepEqual([back.state, back.answer, back.ticks.length, back.hold.until, back.generation, back.version], ["open", undefined, 1, until, 1, 3]);
 		assert.deepEqual(publicQuestion(back).returned, { at: AT + 60_000, reason: "over-day-cap" }, "every role reads when and why, in a closed word");
-		assert.deepEqual(questionTodoOf(back).returned, { outcome: "done", reference: "AB-1234", note: "Two boxes.", by: "rob", at: AT + 60_000, reason: "over-day-cap" }, "and an operator what was reported, to send it again");
+		assert.deepEqual(questionTodoOf(back).returned, { outcome: "done", reference: "AB-1234", note: "Two boxes.", by: "rob", at: AT + 60_000, reportedAt: AT, reason: "over-day-cap" }, "and an operator what was reported, to send it again");
 		// A hold would hide it until its day, and the person believes that it was reported: it asks now.
 		assert.equal(todoHeld(publicQuestion(back), clock.now()), null);
 		assert.deepEqual([await redis.zscore(keys.open, id) !== null, Number(await redis.zscore(keys.due, id)), await redis.sismember(keys.item(record), id), await redis.pttl(keys.record(id))], [true, until + QUESTION_EXPIRY_MS, 1, -1], "open on every index, and no longer kept as a finished one");

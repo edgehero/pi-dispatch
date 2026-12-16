@@ -70,8 +70,8 @@ import { cardOf, raisedCardsOf, raisedKindOf } from "../task-board.mjs";
 import { meanwhileText } from "../../follow-up-words.mjs";
 import { raisedNeedItem } from "./tasks.mjs";
 import { isTodo, todoHeld } from "@edgehero/pi-dispatch/question-todo";
-import { todoStandsText, todoStepsText } from "../todo-part.mjs";
-import { NEED_CHECK_UNREAD, NEED_KINDS, NEED_WHY, NEEDS_YOU_HOME_MAX, approvalEndForm, endWords, endsOf, heldImagesText, heldUnnamedOf, needsYouOrder, requestDetailsOf, requestPriority, markOfItem } from "../needs-you.mjs";
+import { TODO_WORDS, todoListText, todoPlace, todoViewerText } from "../todo-part.mjs";
+import { NEED_CHECK_UNREAD, NEED_KINDS, NEED_WHY, NEEDS_YOU_HOME_MAX, approvalEndForm, endWords, endsOf, heldImagesText, heldUnnamedOf, markOfItem, needItemHtml, needsYouOrder, requestDetailsOf, requestPriority } from "../needs-you.mjs";
 
 // ---- the sentences -----------------------------------------------------------------------------------------------------
 
@@ -501,7 +501,10 @@ export function needsOf(s, { now = null, held = false } = {}) {
   const registryRead = Array.isArray(s?.hostBudgets) && !s?.queue?.fleetDegraded;
   const workers = workersOnline(s);
   const parked = parkedRead ? s.parked.filter((p) => p && p.answered !== true) : [];
-  const answering = parked.filter((p) => typeof p.answering === "string").length;
+  const answered = parked.filter((p) => typeof p.answering === "string");
+  // Issue #1470: of those, the To dos a person reported, whose report waits in line: each is said as that and not as a question.
+  const reported = answered.filter((p) => isTodo(p.question)).length;
+  const answering = answered.length - reported;
   // Every request nobody is answering (`asked`), and of those the ones that wait for a person now (`questions`), the only ones that
   // count. THE ONE PLACE for a request that leaves the count for a while, as one its project's council has (#1240): it is not in
   // `questions`, and every number follows (`needsCountOf`). `asked` keeps it, so that its task, which the board holds in Needs you
@@ -548,7 +551,7 @@ export function needsOf(s, { now = null, held = false } = {}) {
   // Issue #917: open questions past the read's bound still need someone; they count, and the card says so.
   const questionsMore = parkedRead ? questionsNotShown(s) : 0;
   const clear = read && !noWorker && questions.length === 0 && questionsMore === 0 && fix === 0 && merges === 0 && roadmaps.length === 0 && day.read && !day.floor && day.failed === 0 && day.refused === 0;
-  return { questions, withCouncil, onHold, councilsUnread: s?.councilsUnreachable === true, questionsMore, answering, failedRows, failedJobs, superseded, failingHosts, residents, roadmaps, raised, merges, fix, unread, questionsKnown: parkedRead, fixKnown: failedRead && doctorRead && registryRead && residentsRead && waitingRead && subscriptionsRead, waits, read, day, noWorker, workerKnown: (workers.online !== null && !(workers.atLeast === true && workers.online === 0)) || workers.connected > 0, clear };
+  return { questions, withCouncil, onHold, councilsUnread: s?.councilsUnreachable === true, questionsMore, answering, reported, failedRows, failedJobs, superseded, failingHosts, residents, roadmaps, raised, merges, fix, unread, questionsKnown: parkedRead, fixKnown: failedRead && doctorRead && registryRead && residentsRead && waitingRead && subscriptionsRead, waits, read, day, noWorker, workerKnown: (workers.online !== null && !(workers.atLeast === true && workers.online === 0)) || workers.connected > 0, clear };
 }
 
 /** Whether a queue's active list could not be read (the snapshot's `activeUnreachable`, issue #962). */
@@ -768,10 +771,16 @@ export const TASK_OPEN_ANCHOR = "task-open";
  * card), else the item its run names, which the page finds the request by. `over` is put over that page's query (`draft`).
  */
 export function askHref(view, p, over = {}) {
-  const cards = view?.data?.snapshot?.work?.cards?.you;
-  const card = (Array.isArray(cards) ? cards : []).find((c) => Array.isArray(c?.asks) && typeof p?.jobId === "string" && c.asks.includes(p.jobId)) ?? null;
-  const item = card?.item ?? workItemOfRun(p);
+  const item = askItemOf(view, p);
   return (item === null ? null : hrefTo(view, "task", { item, ...over })) ?? runHref(view, p?.jobId);
+}
+
+/** The task a request is on: the card that names its run, or (issue #1470) that waits in line for its day; else the item its run names. */
+function askItemOf(view, p) {
+  const cards = view?.data?.snapshot?.work?.cards;
+  const on = (lane, names) => (Array.isArray(cards?.[lane]) ? cards[lane] : []).find((c) => typeof p?.jobId === "string" && names(c));
+  const card = on("you", (c) => Array.isArray(c?.asks) && c.asks.includes(p.jobId)) ?? on("line", (c) => Array.isArray(c?.holds) && c.holds.some((h) => h.jobId === p.jobId)) ?? null;
+  return card?.item ?? workItemOfRun(p);
 }
 
 /** What an approval asks for, in pi-dispatch's words: the raise with both limits where the planner's check knows them, else its gate. */
@@ -853,7 +862,10 @@ export function needsItemsOf(need, view, projects) {
     const effects = !full || moved ? [] : approval ? (Array.isArray(request?.choices) ? request.choices.filter((c) => typeof c?.effect === "string" && c.effect !== "").map((c) => ({ label: labelOf(c.key), effect: c.effect })) : []) : request?.effects && typeof request.effects === "object" ? Object.entries(request.effects).map(([key, effect]) => ({ label: labelOf(key), effect })) : [];
     // Issue #1405: its details with their images, each from the files the run that asked kept, as this load read them.
     const details = requestDetailsOf(request, { run: p.jobId, kept: own(view.data?.requestImages, p.jobId) });
-    const more = request ? { run: p.jobId, held: heldUnnamedOf(request), summary: approval ? null : request.summary ?? null, details, links: request.links, effects, change: rec?.change ?? null } : null;
+    // Issue #1470: what pi does once a To do is reported is its own field, in the fold of every choice's on a row.
+    const todoWords = todo ? said?.todo ?? null : null;
+    if (full && todoWords?.effects) effects.push(...[["done", TODO_WORDS.done], ["cannot", TODO_WORDS.cannot]].filter(([key]) => typeof todoWords.effects[key] === "string").map(([key, label]) => ({ label, effect: todoWords.effects[key] })));
+    const more = request || effects.length > 0 ? { run: p.jobId, held: heldUnnamedOf(request), summary: approval ? null : request?.summary ?? null, details, links: request?.links, effects, change: rec?.change ?? null } : null;
     // Issue #1461: a question since it opened under its key, however often it was asked again since; the run named is the one
     // that asked it last, so where that was later its own time is said beside it (`askedAgainAt`).
     const at = waitingSinceOf(p);
@@ -879,12 +891,9 @@ export function needsItemsOf(need, view, projects) {
       // Issue #1357: its task has the whole request and every way to answer it; an always-on automation's question is
       // answered on its page. Where the planner's check could not be read, the item says so.
       const asked = typeof p?.question?.id === "string" && /^[a-f0-9]{64}$/.test(p.question.id);
-      if (todo) {
-        acts = taskAt === null ? null : ui.btn({ href: taskAt, kind: ["sm"], icon: "chev-r", label: "Open the To do" });
-        after = html`Report it with <span class="code">pi-dispatch chat ${p.jobId}</span>; a reply on its item does not.`;
-      } else answerHref = resident ? (asked ? residentQuestionHref(p.resident, p.question.id) : hrefTo(view, "resident", { name: p.resident }, "fleet")) : taskAt;
+      if (!todo) answerHref = resident ? (asked ? residentQuestionHref(p.resident, p.question.id) : hrefTo(view, "resident", { name: p.resident }, "fleet")) : taskAt;
       if (!todo) acts = answerHref === null ? null : ui.btn({ href: answerHref, kind: ["sm"], icon: "comment", label: "Answer" });
-      if (check?.unreachable === true) after = NEED_CHECK_UNREAD;
+      if (check?.unreachable === true && !todo) after = NEED_CHECK_UNREAD;
       if (resident && answerHref !== null) after = "Answer opens it on its page. Its answer starts no run and spends nothing.";
     }
     // An always-on automation's question in its own words (issue #1166), an operator's, on a read-only console too (the ask
@@ -892,6 +901,11 @@ export function needsItemsOf(need, view, projects) {
     // #1462 Home's for the rows it draws (`homeResidentIds`), so five questions from one automation no longer read alike.
     const spoken = resident && operator ? own(view.data?.questionChoices?.words, p.question?.id) : null;
     const words = typeof spoken?.text === "string" && spoken.text !== "" ? residentWordsOf(spoken.text).text : null;
+    // Issue #1470: what a To do is drawn from in every size (`todo-part.mjs`): its words, whether this console takes its ticks and its
+    // report, and its form's address with a choice picked. Its task's title stands over it where this page read that: its cue says what
+    // its kind beside it says already.
+    const todoOf = !todo || !operator ? null : { question: p.question, words: todoWords, act: act && p.question.state === "open" && /^[a-f0-9]{64}$/.test(p.question.id ?? "") && Number.isSafeInteger(p.question.generation), href: (what) => todoPlace((over) => askHref(view, p, over), p.question.id, what) };
+    const todoTitle = todo && operator ? own(view.data?.workTitles?.titles ?? null, askItemOf(view, p)) : null;
     // Issue #1240: what the project's council made of it, in the request's own labels where this page may show them.
     const council = p.council ?? null;
     // A forge item's reference as the card writes it (the repository and number, api#131), the whole target in its title.
@@ -906,13 +920,13 @@ export function needsItemsOf(need, view, projects) {
       // Its reference leads to its task (issue #1357), whose head opens it on its forge; with no task, to the forge itself.
       refHref: resident ? hrefTo(view, "resident", { name: p.resident }, "fleet") : target === null ? null : workItemOfRun(p) === null ? forgeLinkOf(p, view?.env ?? {}) : askHref(view, p),
       refOut: !resident && workItemOfRun(p) === null,
-      title: approval ? approvalTitle(p, check) : resident ? `${p.resident} resident asks` : cue,
+      title: todo ? todoTitle : approval ? approvalTitle(p, check) : resident ? `${p.resident} resident asks` : cue,
       // An always-on automation's question is read on its page alone: its cue's words say it, pi-dispatch's own.
       lead: words ?? (resident ? `${cue}.` : approval ? said?.summary ?? null : said?.text ?? null), quote: !resident || words !== null,
       by: resident ? (words === null ? null : `${p.resident} asked on its page`) : typeof p.jobId === "string" ? html`pi asked in <span class="code">${p.jobId}</span>` : null,
       // An always-on automation's words are the choices' read, where the page makes it, and no run's request.
       unread: resident ? (operator && words === null && view.data?.questionChoices?.unreachable === true ? "Its words could not be read just now." : null) : operator && !(approval ? said?.summary : said?.text) && (read?.unreachable === true || (Array.isArray(read?.partial) && read.partial.includes(approval ? "approvals" : "questions"))) ? "Its words could not be read just now." : null,
-      moved, named: full && approval && !moved ? choices.length : 0, why: councilWhy(council, { labelOf, now: view.now, choices: full }) ?? NEED_WHY[todo ? "question-todo" : kind], council, withCouncil: councilHas(council, view.now), flagged, advice: advised === null ? null : councilAdvice(council, labelOf), said: todo ? [`${cue}.`, todoStandsText(p.question, view.now)].filter(Boolean).join(" ") : councilViewerText(council, view.now), ...(todo && operator ? { todo: [todoStandsText(p.question, view.now), todoStepsText(said?.todo)].filter(Boolean).join(" ") || null } : {}), suggest, suggestLead: rec && typeof rec.choice === "string" ? html`<b>${labelOf(rec.choice)}</b>, ${rec.sure}: ` : null, suggestShort, unsuggested: full && !moved && !todo && request !== null && !rec, blocks, blocksShort, blockRefs: blocksShort === null ? null : request.blocks.map((b) => b.ref), more, checked, answer, acts, after, answerHref,
+      moved, named: full && approval && !moved ? choices.length : 0, why: councilWhy(council, { labelOf, now: view.now, choices: full }) ?? NEED_WHY[todo ? "question-todo" : kind], council, withCouncil: councilHas(council, view.now), flagged, advice: advised === null ? null : councilAdvice(council, labelOf), said: todo ? todoViewerText(p.question, view.now) : councilViewerText(council, view.now), ...(todoOf === null ? {} : { todoOf, stands: todoListText(p.question, view.now) }), suggest, suggestLead: rec && typeof rec.choice === "string" ? html`<b>${labelOf(rec.choice)}</b>, ${rec.sure}: ` : null, suggestShort, unsuggested: full && !moved && !todo && request !== null && !rec, blocks, blocksShort, blockRefs: blocksShort === null ? null : request.blocks.map((b) => b.ref), more, checked, answer, acts, after, answerHref,
       pageHref: resident ? hrefTo(view, "resident", { name: p.resident }, "fleet") : null,
       readOnly: operator && !act,
     });
@@ -1017,6 +1031,7 @@ export function needsNotes(s, view, need, items, shownCount, { whole = false } =
     ...(fixHidden ? [note(whole ? html`The failed jobs past these are on <a class="link" href="${hrefTo(view, "fleet")}">Fleet</a>.` : html`What is to fix past these is in <a class="link" href="${hrefTo(view, "parked")}">Needs you</a>.`)] : []),
     ...(need.questionsMore > 0 ? [note(whole ? questionsNotShownText(need.questionsMore) : html`<a class="link" href="${hrefTo(view, "parked")}">${questionsNotShownText(need.questionsMore)}</a>`)] : []),
     ...(need.answering > 0 && !whole ? [note(`${plural(need.answering, "more question is", "more questions are")} being answered now.`)] : []),
+    ...(need.reported > 0 && !whole ? [note(`${plural(need.reported, "To do was", "To dos were")} reported: ${need.reported === 1 ? "its run is" : "their runs are"} in line.`)] : []),
     // Issue #1470: a To do somebody ordered or put off is no need until its day, and is not lost sight of meanwhile.
     ...(need.onHold?.length > 0 ? [note(html`<a class="link" href="${`${hrefTo(view, "tasks")}#lane-line`}">${plural(need.onHold.length, "To do waits", "To dos wait")} in In line</a> until the day a person gave.`)] : []),
     // Issue #1240: what a council has is said and not counted, and what was not read of one is never taken for none.

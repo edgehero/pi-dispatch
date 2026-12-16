@@ -75,7 +75,8 @@ import { parseTriggersDocument, sourceForgeOf } from "@edgehero/pi-dispatch/trig
 import { PAUSE_WINDOW_FIELDS, heldPauseWindows, parsePauseWindows, pauseWindowsText } from "@edgehero/pi-dispatch/pause-windows";
 import { AGENT_REFUSED, AGENT_UNCONFIRMED, auditedWrite } from "../audited-write.mjs";
 import { pauseWindowsNewerRefusal } from "../newer-release.mjs";
-import { todoDayText } from "./todo-part.mjs";
+import { QUESTION_TODO_CUE } from "@edgehero/pi-dispatch/question-contract";
+import { todoDayText, todoStepsInner } from "./todo-part.mjs";
 import { answeredWords, erroredReadWords, fieldNamed, FORGE_LABELS, queueErrorsLead, queueErrorsOf, shortItem, shortRef, SWITCH_ERRORED_READS, switchAnsweredCodes, switchAnsweredThen, switchErroredQueue, switchShortCause, switchShortNote, switchShortThen, UNNAMED_FIELD } from "../words.mjs";
 import { HOST_SET, hostKey } from "@edgehero/pi-dispatch/host-registry";
 import { PREVIEW_AGAIN } from "./confirm.mjs";
@@ -175,7 +176,7 @@ const BODY_KEYS_MAX = 64;
 const sha256 = (text) => createHash("sha256").update(text).digest("hex");
 const digestOf = (text) => (text === null || text === undefined ? null : sha256(text));
 const codeOf = (e) => (typeof e?.code === "string" && /^[A-Z0-9_]{1,40}$/.test(e.code) ? e.code : "error");
-const AGENT_POLICY_TITLES = Object.freeze({ unattended: "Agent may act alone", confirm: "Person confirms for an agent", "chat-card": "Person only, or on the fleet chat's card", person: "Person only" });
+const AGENT_POLICY_TITLES = Object.freeze({ unattended: "Agent may act alone", confirm: "Person confirms for an agent", "chat-card": "A person confirms this", person: "Person only" });
 
 /**
  * The bar's last line before what it holds (the WorkConfirm card, issue #1356): the audit log's name for the write, which
@@ -195,8 +196,8 @@ export function auditedAsText(action) {
  * binds, and sent once; no other ask reaches a `chat-card` action, and a card asks for nothing else.
  */
 export const CHAT_CARD_REFUSALS = Object.freeze({
-  needsCard: "an answer through the fleet chat is previewed from its own card, which names the answer; nothing was previewed",
-  answersOnly: "a fleet chat answer card asks for an answer or a decision alone; nothing was previewed",
+  needsCard: "an answer or a To do through the fleet chat is previewed from its own card, which names it; nothing was previewed",
+  answersOnly: "a fleet chat answer card asks for an answer, a decision or a To do alone; nothing was previewed",
   gone: "the fleet chat drafted no such answer card in your conversation; nothing was previewed",
   sent: "this card's answer was already sent; nothing was previewed",
   notThis: "this is not the answer on the fleet chat's card (another question, or a changed answer); preview it from the card as drafted, or ask for a new one; nothing was previewed",
@@ -1463,23 +1464,34 @@ function fieldText(v) {
  * Issue #1470: an action that changes an open To do and leaves it open. `read` takes the change's own fields off the body,
  * which the planner judges, and `words` says the plan. Its audit row names the question by its record's id, the kind of change
  * and nothing a person wrote.
+ *
+ * A TICK APPLIES AT ONCE, both ways (`atOnce`, design/system/README.md): it starts, stops and spends nothing and the same box takes it
+ * back, so the page confirms its own preview, the confirm answers the steps as they now stand (`stepsHtml`), and no banner is kept for
+ * the next page (`inPlace`): the box says what was done. A day, and taking one back, move the task to another lane, so they preview.
  */
+const stepsHtmlOf = ({ id, generation }, todo, ctx) => {
+  const steps = (full) => String(todoStepsInner({ id, generation }, todo, { now: typeof ctx.now === "function" ? ctx.now() : Date.now(), act: true, full }) ?? "");
+  return { row: steps(false), full: steps(true) };
+};
 const todoChange = (name, change, read, words) => ({
   name,
   kind: name,
   paid: false,
   bulk: false,
   forgetsQuestions: true,
-  ...(change === "tick" ? {} : { movesTask: true }),
+  ...(change === "tick" ? { inPlace: true } : { movesTask: true }),
   async preview(body, ctx) {
-    const got = planned(await ctx.a.rm.planTodoChange({ url: ctx.a.paths.valkeyUrl, id: str(body, "questionId", { required: true, max: 64 }), generation: Number(body.generation), change, ...read(body), now: ctx.now }));
+    const said = await ctx.a.rm.planTodoChange({ url: ctx.a.paths.valkeyUrl, id: str(body, "questionId", { required: true, max: 64 }), generation: Number(body.generation), change, ...read(body), now: ctx.now });
+    // A step that is already as it was asked, which somebody else pressed meanwhile: nothing to change, and the steps as they now stand.
+    if (said?.unchanged !== undefined && said.todo) return { unchanged: String(said.unchanged), extra: { stepsHtml: stepsHtmlOf(said, said.todo, ctx) } };
+    const got = planned(said);
     if (!got.plan) return got;
-    return { target: got.plan.id, payload: { plan: got.plan }, summary: [...words(got.plan), ...answeredWhere(got.plan), `Audited as ${name}, with your name.`] };
+    return { target: got.plan.id, payload: { plan: got.plan }, summary: [...words(got.plan), ...answeredWhere(got.plan), `Audited as ${name}, with your name.`], ...(change === "tick" ? { extra: { atOnce: true } } : {}) };
   },
   async apply(entry, ctx) {
     const res = await ctx.a.rm.changeTodo(entry.payload.plan, { url: ctx.a.paths.valkeyUrl, by: ctx.session.name, now: ctx.now });
-    // A tick says which steps it changed, which its Undo takes back and no other.
-    return funnelResult(res, Array.isArray(res?.changed) ? { changed: res.changed } : {});
+    // A tick says which steps it changed, which its Undo takes back and no other, and the steps as every operator now reads them.
+    return funnelResult(res, Array.isArray(res?.changed) ? { changed: res.changed, ...(res.todo ? { stepsHtml: stepsHtmlOf(entry.payload.plan, res.todo, ctx) } : {}) } : {});
   },
 });
 
@@ -2336,7 +2348,7 @@ const jobActions = [
       const p = got.plan;
       const report = String(p.job?.trigger?.comment?.body ?? "");
       const item = shortItem(p.target);
-      const unticked = p.report.outcome === "done" && p.ticked < p.steps ? [`${p.ticked} of its ${p.steps} steps are ticked; pi reads which.`] : [];
+      const unticked = p.report.outcome === "done" && p.ticked < p.steps ? [`${p.ticked} of its ${p.steps} ${p.steps === 1 ? "step is" : p.ticked === 1 ? "steps is" : "steps are"} ticked; pi reads which.`] : [];
       return {
         target: p.id,
         payload: { plan: p },
@@ -2347,6 +2359,7 @@ const jobActions = [
           p.report.outcome === "done" ? `Report the To do on ${item} as done` : `Report that the To do on ${item} cannot be done`,
           ...(askLine(got.ask, p) === null ? answeredWhere(p) : []),
           "pi-dispatch cannot check it: pi goes on with your word.",
+          ...(p.lineUnread === true ? ["Whether a report of it waits in line already could not be read. The worker takes the first one alone, and refuses any other with a comment on the item."] : []),
           ...(p.leftOut.length > 0 ? [`pi asked to have back: ${p.leftOut.join(", ")}. Your report has none, and goes as it is.`] : []),
           ...unticked,
           "The worker takes the report before it spends anything, then starts a new run of the flow that asked, under its automation as it is now, with this report and the steps as its input; that run is the one that costs money. Where a limit or a gate stops it before it starts, the To do asks again with your report kept.",
@@ -2369,12 +2382,16 @@ const jobActions = [
     ...p.words.filter((w) => w !== null).map((w) => `It says: ${w}`),
     "Every operator sees it, with your name, and pi reads which steps were ticked once the To do is reported.",
   ]),
-  todoChange("todo-hold", "hold", (body) => ({ holdKind: str(body, "hold", { required: true, max: 16 }), day: str(body, "day", { required: true, max: 10 }), note: typeof body.note === "string" ? body.note : "" }), (p) => [
-    p.holdKind === "ordered" ? `Say that the To do on ${shortItem(p.target)} is ordered, until ${todoDayText(p.until)}` : `Ask again about the To do on ${shortItem(p.target)} on ${todoDayText(p.until)}`,
+  todoChange("todo-hold", "hold", (body) => ({ holdKind: str(body, "hold", { required: true, max: 16 }), day: str(body, "day", { required: true, max: 10 }), ...(typeof body.note === "string" ? { note: body.note } : {}) }), (p) => [
+    p.holdKind === "ordered" ? p.first ? `Wait for the To do on ${shortItem(p.target)} until ${todoDayText(p.until)}` : `Say that the To do on ${shortItem(p.target)} is ordered, until ${todoDayText(p.until)}` : `Ask again about the To do on ${shortItem(p.target)} on ${todoDayText(p.until)}`,
+    // Another day for what was said before: the order stays the one that was placed, by the person who placed it.
+    ...(p.first ? [`${p.first.by} stays the one who ${p.holdKind === "ordered" ? "ordered it" : "asked"}; it says beside that who moved the day.`] : []),
+    ...(p.pastNeeded ? [`pi needs it by ${todoDayText(Date.parse(`${p.pastNeeded}T00:00:00Z`))}, which is before that day.`] : []),
     // Issue #1470: what was ordered is in pi's plan once it goes on; why a person put one off is theirs.
-    ...(p.note === "" ? [] : [`Your note, for operators${p.holdKind === "ordered" ? ", and for pi once the To do is reported" : ""}: ${p.note}`]),
+    ...(p.note === "" ? [] : [`${p.first ? "The" : "Your"} note, for operators${p.holdKind === "ordered" ? ", and for pi once the To do is reported" : ""}: ${p.note}`]),
     ...(p.holdKind === "ordered" ? ["pi reads that day too, once the To do is reported."] : []),
-    "Until that day its task waits in In line and asks nobody: no run starts and no slot is held. On that day it asks again.",
+    ...(p.note === "" ? [] : [`The note never stands in a comment on ${shortItem(p.target)}.`]),
+    `Until that day its task waits in In line and asks nobody: no run starts and no slot is held. On that day it asks ${p.holdKind === "ordered" ? "you: Did it arrive?" : "again."}`,
     "No follow-up goes on the task meanwhile, and its issue or pull request closing ends the To do, as it ends any question.",
   ]),
   todoChange("todo-release", "release", () => ({}), (p) => [`Stop waiting for ${todoDayText(p.until)}: the To do on ${shortItem(p.target)} asks again now`, "Nothing starts: it stands in Needs you, to be reported."]),
@@ -2392,11 +2409,15 @@ const jobActions = [
       const generation = Number(body.generation);
       const got = planned(await ctx.a.rm.planQuestionWithdraw({ url: ctx.a.paths.valkeyUrl, id, generation, logsDir: ctx.a.paths.logsDir, now: ctx.now }));
       if (!got.plan) return got;
+      // Issue #1470: what only a person can do is a To do, which was reported and not answered.
+      const todo = got.plan.cue === QUESTION_TODO_CUE;
+      const [thing, given, again] = todo ? ["To do", "report", "The flow can ask for it again; asking again opens it again."] : ["question", "answer", "The flow can ask it again; asking again opens it again."];
+      const first = [`Withdraw the ${thing} on ${answeredItem(got.plan.target, got.plan.askedRunId)}`, ...answeredWhere(got.plan)];
       return { target: got.plan.id, payload: { plan: got.plan }, summary: typeof got.plan.lost === "string"
-        ? [`Withdraw the question on ${answeredItem(got.plan.target, got.plan.askedRunId)}`, ...answeredWhere(got.plan), `It was answered, and ${got.plan.lost}, the run that took the answer, is on no queue and left no record: pi does not go on with it.`, "The flow can ask it again; asking again opens it again."]
+        ? [...first, `It was ${todo ? "reported" : "answered"}, and ${got.plan.lost}, the run that took the ${given}, is on no queue and left no record: pi does not go on with it.`, again]
         : got.plan.answered === true
-        ? [`Withdraw the question on ${answeredItem(got.plan.target, got.plan.askedRunId)}`, ...answeredWhere(got.plan), "The new run its answer queued does not start (a queued one is refused when it is picked up, and spends nothing), and it is not queued again.", "The flow can ask it again; asking again opens it again."]
-        : [`Withdraw the question on ${answeredItem(got.plan.target, got.plan.askedRunId)}`, ...answeredWhere(got.plan), "It stops showing as waiting, and no answer to it can start a run.", "The flow can ask it again; asking again opens it again."] };
+        ? [...first, `The new run its ${given} queued does not start (a queued one is refused when it is picked up, and spends nothing), and it is not queued again.`, again]
+        : [...first, `It stops showing as waiting, and no ${given} ${todo ? "of" : "to"} it can start a run.`, again] };
     },
     async apply(entry, ctx) {
       return funnelResult(await ctx.a.rm.withdrawQuestion(entry.payload.plan, { url: ctx.a.paths.valkeyUrl, by: ctx.session.name, now: ctx.now }), {});
@@ -2445,7 +2466,8 @@ const jobActions = [
       const p = got?.plan;
       if (!p) return { refusal: "the change could not be planned" };
       const item = shortItem(p.target);
-      const what = p.said?.label ? "choice" : { approved: "approval", declined: "decline", question: "question" }[p.said?.decision] ?? "answer";
+      // Issue #1470: a To do is reported, so it is the report that comes back, and the To do that asks again.
+      const what = p.todo === true ? "report" : p.said?.label ? "choice" : { approved: "approval", declined: "decline", question: "question" }[p.said?.decision] ?? "answer";
       const said = p.said?.label ?? p.said?.words ?? null;
       return {
         target: jobId,
@@ -2453,8 +2475,9 @@ const jobActions = [
         summary: [
           `Take back ${p.by === ctx.session.name ? "your" : `${p.by}'s`} ${what} on ${item}`,
           ...(said === null ? [] : [`It says: ${said}`]),
+          ...(p.report ? [["Reference", p.report.reference], ["Date", p.report.date === undefined ? undefined : todoDayText(Date.parse(`${p.report.date}T00:00:00Z`))], [p.report.outcome === "cannot" ? "What stops them" : "Note", p.report.note?.replace(/\s+/g, " ")]].filter(([, value]) => value !== undefined).map(([part, value]) => `${part}: ${value}`) : []),
           `Its run has not started, so nothing was posted${p.what === "approval" ? ", decided" : ""} or spent: ${jobId} leaves the line.`,
-          p.waits ? "The request waits for a person again, with its choices and the day it expires as they were." : "No open question of it is on record: it closed since, or an older release asked it, so it may not ask again.",
+          p.waits && p.todo === true ? (Number.isSafeInteger(p.heldUntil) ? `It does not ask again now: the To do goes on waiting for ${todoDayText(p.heldUntil)}, in In line, with its ticks as they are.` : "The To do asks again, with its ticks as they are and the day it expires as it was.") : p.waits ? "The request waits for a person again, with its choices and the day it expires as they were." : "No open question of it is on record: it closed since, or an older release asked it, so it may not ask again.",
           ...(p.drafted ? ["The draft it came from counts as dropped: the next answer is in your own words."] : []),
           "Audited as answer-withdraw, with your name.",
         ],
@@ -3060,6 +3083,10 @@ export const UNDO_SENTENCES = Object.freeze({
   cooldownCleared: "The cooldown is not set back; the model's next failure sets a new one as usual.",
   removed: "The queue's copy is gone; the run records its attempts wrote stay.",
   answer: "pi has your answer and goes on with it.",
+  todoWithdrawn: "The flow asks for it again the next time it needs it.",
+  answerGone: "It is no longer in line: its run started, or it was taken back.",
+  todoReport: "pi has your report and goes on with it.",
+  reportWithdrawn: "If the To do still asks, it is in Needs you, where you can report it again.",
   answerWithdrawn: "If its request still asks, it is in Needs you, where you can answer it again.",
   residentAnswer: "The resident's own worker writes the answer into its /inbox, while it runs or at its next start; no run starts, so there is nothing to cancel.",
   withdrawn: "Send the message again if you still mean it.",
@@ -3097,6 +3124,9 @@ const answerBack = (result) => (typeof result?.jobIds?.[0] === "string" && typeo
 const toResident = (out) => out.free === true || typeof out.payload?.plan?.resident === "string";
 /** Its Undo, in the bar and after: both end when the run starts, since then pi has the answer. */
 const answerUndo = (result, run = null) => (result !== undefined && answerBack(result) === null ? UNDO_SENTENCES.answer : `Withdraw, until ${run ?? "its run"} starts again: your answer is taken back, and the request waits for you again`);
+
+/** The same of a To do's report (issue #1470). */
+const reportUndo = (result, heldUntil = null) => (result !== undefined && answerBack(result) === null ? UNDO_SENTENCES.todoReport : `Withdraw, until its run starts: your report is taken back, and the To do ${Number.isSafeInteger(heldUntil) ? `goes on waiting for ${todoDayText(heldUntil)}` : "asks again"}`);
 
 /** A file's JSON as it was before the change (`beforeText`), or null when it was missing or does not parse. */
 function jsonOf(text) {
@@ -3530,9 +3560,9 @@ const WRITE_RULES = {
   },
   // Issue #1166: a free answer (a resident's question) is no paid act, so its button says what it does, with no reserve.
   "question-answer": { fields: ["questionId", "generation", "text", "decision", "choice"], danger: false, atConfirm: true, undo: (out, body, result) => (toResident(out) ? UNDO_SENTENCES.residentAnswer : answerUndo(result)), inverse: (out, body, result) => (toResident(out) ? null : answerBack(result)), confirmLabel: (out) => (out.free === true ? "Send the answer" : paidLabel("Answer", out.reserve)), done: (out) => answeredQuestion(out.payload.plan) },
-  "question-withdraw": { fields: ["questionId", "generation"], danger: false, undo: say(UNDO_SENTENCES.questionWithdrawn), inverse: none, confirmLabel: confirmWord, done: (out) => `Withdrew the question on ${answeredItem(out.payload.plan.target, out.payload.plan.askedRunId)}` },
+  "question-withdraw": { fields: ["questionId", "generation"], danger: false, undo: (out) => (out.payload.plan?.cue === QUESTION_TODO_CUE ? UNDO_SENTENCES.todoWithdrawn : UNDO_SENTENCES.questionWithdrawn), inverse: none, confirmLabel: (out) => (out.payload.plan?.cue === QUESTION_TODO_CUE ? "Withdraw the To do" : "Withdraw the question"), done: (out) => `Withdrew the ${out.payload.plan?.cue === QUESTION_TODO_CUE ? "To do" : "question"} on ${answeredItem(out.payload.plan.target, out.payload.plan.askedRunId)}` },
   // Issue #1470: a report's Undo is Withdraw, as an answer's is; a tick's is its own opposite, and a hold's is to take it off.
-  "todo-report": { fields: ["questionId", "generation", "outcome", "reference", "date", "note"], danger: false, atConfirm: true, undo: (out, body, result) => answerUndo(result), inverse: (out, body, result) => answerBack(result), confirmLabel: (out) => paidLabel("Report it", out.reserve), done: (out) => `Reported the To do on ${shortItem(out.payload.plan.target)} as ${out.payload.plan.report.outcome === "done" ? "done" : "something that cannot be done"}` },
+  "todo-report": { fields: ["questionId", "generation", "outcome", "reference", "date", "note"], danger: false, atConfirm: true, undo: (out, body, result) => reportUndo(result, out.payload.plan.heldUntil), inverse: (out, body, result) => answerBack(result), confirmLabel: (out) => paidLabel("Report it", out.reserve), done: (out) => `Reported the To do on ${shortItem(out.payload.plan.target)} as ${out.payload.plan.report.outcome === "done" ? "done" : "something that cannot be done"}` },
   // A tick's way back is its own opposite for the steps it changed, which the confirm alone knows: one somebody else ticked in
   // between, or had ticked before, is theirs. Nothing changed, nothing to take back.
   "todo-tick": {
@@ -3542,13 +3572,13 @@ const WRITE_RULES = {
     confirmLabel: (out) => (out.payload.plan.done ? "Tick" : "Take it back"),
     done: (out) => `${out.payload.plan.done ? "Ticked" : "Took back the tick of"} step ${out.payload.plan.steps.join(", ")} on ${shortItem(out.payload.plan.target)}`,
   },
-  "todo-hold": { fields: ["questionId", "generation", "hold", "day", "note"], danger: false, undo: say("Take the hold off, so that it asks again now"), inverse: (out) => ({ action: "todo-release", body: { questionId: out.payload.plan.id, generation: out.payload.plan.generation } }), confirmLabel: (out) => `Wait until ${todoDayText(out.payload.plan.until)}`, done: (out) => `The To do on ${shortItem(out.payload.plan.target)} waits until ${todoDayText(out.payload.plan.until)}` },
+  "todo-hold": { fields: ["questionId", "generation", "hold", "day", "note"], danger: false, undo: say("Take it back, so that it asks again now"), inverse: (out) => ({ action: "todo-release", body: { questionId: out.payload.plan.id, generation: out.payload.plan.generation } }), confirmLabel: (out) => `Wait until ${todoDayText(out.payload.plan.until)}`, done: (out) => `The To do on ${shortItem(out.payload.plan.target)} waits until ${todoDayText(out.payload.plan.until)}` },
   "todo-release": { fields: ["questionId", "generation"], danger: false, undo: say(UNDO_SENTENCES.todoReleased), inverse: none, confirmLabel: () => "Ask again now", done: (out) => `The To do on ${shortItem(out.payload.plan.target)} asks again` },
   "council-take-over": { fields: ["council"], danger: false, undo: say(UNDO_SENTENCES.councilTaken), inverse: none, confirmLabel: () => "Decide now", done: (out) => `You decide ${councilItem(out.payload.plan)} now, in place of ${out.payload.plan.project}'s council` },
   "approval-end": { fields: ["requestId"], danger: false, undo: say(UNDO_SENTENCES.approvalEnded), inverse: none, confirmLabel: () => "End this request", done: (out) => `Ended the request of ${answeredItem(out.payload.plan.target, out.payload.plan.jobId)}` },
   // Issue #1357: an answer's Undo is Withdraw, of the job the confirm queued, until its run starts.
   "parked-answer": { fields: ["jobId", "text", "decision", "choice", "draftRunId", "draftDigest"], danger: false, atConfirm: true, undo: (out, body, result) => answerUndo(result, out.payload?.says?.run), inverse: (out, body, result) => answerBack(result), confirmLabel: (out) => paidLabel(out.payload?.says?.confirm ?? "Post and resume", out.reserve), done: (out) => out.payload?.says?.done ?? `Answered ${out.target}` },
-  "answer-withdraw": { fields: ["jobId", "queue"], danger: false, undo: say(UNDO_SENTENCES.answerWithdrawn), inverse: none, confirmLabel: () => "Take it back", done: (out) => `Took back the answer on ${out.payload.item}` },
+  "answer-withdraw": { fields: ["jobId", "queue"], danger: false, undo: (out) => (out.payload.plan?.todo === true ? (Number.isSafeInteger(out.payload.plan.heldUntil) ? `It waits in In line until ${todoDayText(out.payload.plan.heldUntil)}, where it can be reported any time.` : UNDO_SENTENCES.reportWithdrawn) : UNDO_SENTENCES.answerWithdrawn), inverse: none, confirmLabel: () => "Take it back", done: (out) => `Took back the ${out.payload.plan?.todo === true ? "report" : "answer"} on ${out.payload.item}` },
   steer: {
     fields: ["jobId", "mode", "text"],
     danger: false,
@@ -4354,7 +4384,7 @@ export async function previewAction(ctx, action) {
   // the audit log's name for it last, unless the action says it already (a roadmap or list action adds where else it is
   // logged, and its own line stays the one said).
   const saysAudit = own.some((l) => /^Audited as /.test(String(l)));
-  const lines = [...(asked === null ? [] : [askedLine(asked, { undo: action.name === CHAT_UNDO_ACTION })]), ...own, ...(saysAudit ? [] : [auditedAsText(action)])];
+  const lines = [...(asked === null ? [] : [askedLine(asked, { undo: action.name === CHAT_UNDO_ACTION, todo: action.name.startsWith("todo-") })]), ...own, ...(saysAudit ? [] : [auditedAsText(action)])];
   return ctx.json(200, {
     ticket: issued.ticket,
     action: action.name,
@@ -4475,7 +4505,8 @@ function changeOf(ctx, entry, action, { auditSeq, auditLast = null, count, done 
     change.undo = UNDO_SENTENCES.tooBigAfter;
   }
   try {
-    ctx.deps.sessions?.setFlash?.(ctx.session.id, change);
+    // Issue #1470: what the page it was pressed on shows in its place needs no banner on the next one.
+    if (action.inPlace !== true) ctx.deps.sessions?.setFlash?.(ctx.session.id, change);
   } catch (e) {
     // The write landed and its row is in the log; a banner that does not show is the session store's own business.
     ctx.deps.log(`console: the ${action.name} banner could not be kept (${codeOf(e)})`);

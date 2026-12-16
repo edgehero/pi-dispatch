@@ -39,7 +39,7 @@ import { takeCouncilOver } from "@edgehero/pi-dispatch/council-end";
 import { councilCounts } from "@edgehero/pi-dispatch/council-count";
 import { makeCouncilStore } from "@edgehero/pi-dispatch/council-record";
 import { askStands, makeQuestionStore, questionChoicesOf, questionStateForRun, questionTodoOf } from "@edgehero/pi-dispatch/question-record";
-import { isTodo, normalizeTodoReport, TODO_HOLD_KINDS, TODO_HOLD_MAX_MS, TODO_HOLD_NOTE_MAX, TODO_NOTE_MAX, TODO_REFERENCE_MAX, todoDayMs, todoDayOf, todoHoldNote, todoHoldProblem, todoReportText, todoUnseen } from "@edgehero/pi-dispatch/question-todo";
+import { isTodo, normalizeTodoReport, TODO_HOLD_KINDS, TODO_HOLD_MAX_MS, TODO_HOLD_NOTE_MAX, TODO_NOTE_MAX, TODO_REFERENCE_MAX, todoDayMs, todoDayOf, todoHoldNote, todoHoldProblem, todoHoldStands, todoRecordHeld, todoReportText, todoUnseen } from "@edgehero/pi-dispatch/question-todo";
 import { questionRecordOf } from "@edgehero/pi-dispatch/run-history";
 import { QUEUE, makeQueue, closeWithin, consoleQueueConnection, enqueueForgeJob, enqueueLateForgeJob, enqueueLocalJobReporting, enqueueTriggerRunReporting, forgeDeliveryJobId, hostQueueName, swallowedRunSentence } from "@edgehero/pi-dispatch/queue";
 import { jobNeeds, routeForgeJob } from "@edgehero/pi-dispatch/capabilities";
@@ -70,7 +70,7 @@ import { releaseCooldownJobs } from "@edgehero/pi-dispatch/pause-release";
 import { MANUAL_JOB_PREFIX, QUEUE_KEY, SCHEDULER_ID_RE, SCHEDULER_JOB_PREFIX, cronRunOf, isSchedulerNext, queueKeyOf } from "@edgehero/pi-dispatch/bullmq-internals";
 import { councilAhead, councilStands } from "./council-view.mjs";
 import { scrubControls } from "./panel.mjs";
-import { activeJobOfRun, makeLocalRunIndex, PENDING_SCAN_BUDGET, QUEUE_CLOSE_TIMEOUT_MS, readFleetQueues, readPendingAnswer, readRunById, readWaitingRow, RUN_RECORD_UNREAD, targetKeyOf, WAITING_STATES } from "./read-model.mjs";
+import { activeJobOfRun, makeLocalRunIndex, PENDING_SCAN_BUDGET, QUEUE_CLOSE_TIMEOUT_MS, readFleetQueues, readPendingAnswer, readPendingQuestionAnswer, readRunById, readWaitingRow, RUN_RECORD_UNREAD, targetKeyOf, WAITING_STATES } from "./read-model.mjs";
 import { RECORD_REASON_RE, recordReason } from "./words.mjs";
 import { fromNewerRelease, shownRecord } from "./newer-release.mjs";
 import { jobDataNewer } from "@edgehero/pi-dispatch/job-data-version";
@@ -2549,7 +2549,7 @@ export async function planParkedAnswer({
 }
 
 /** Issue #1470: a To do where an answer was sent: words are none of its settlements, so nothing is queued and it stays. */
-export const TODO_NO_ANSWER = "this is a To do, which a person reports rather than answers: tick its steps, say that it is ordered, done, or that you cannot do it, with pi-dispatch chat and its run; nothing was queued";
+export const TODO_NO_ANSWER = "this is a To do, which a person reports rather than answers: tick its steps, say that it is ordered, done, or that you cannot do it, on its task in the console or with pi-dispatch chat and its run; nothing was queued";
 
 /** Issue #917: a question record that could not be read; nothing is ever decided on the later-run rule instead. */
 export const QUESTION_UNREAD = "the question's record could not be read (the question store did not answer, or a newer release wrote it); nothing was queued, try again";
@@ -2589,15 +2589,15 @@ function planResidentAnswer(record, { who, generation, decision, choice, text, r
  * The run an answer to `record` starts, under its trigger as the file has it now (issue #1470): `{ job }`, the asking job with that
  * trigger's fields, so a preview names the limit the run will have and not the one it had when pi asked; or `{ refusal }`, as the
  * worker would refuse the answer, where the trigger changed or is gone or the file cannot say. A console told of no triggers file
- * judges nothing and says what the record does: the worker judges it.
+ * judges nothing and says what the record does: the worker judges it. `unread` marks a refusal that is about the file and not the question.
  */
-function nextRunOf(record, triggersPath, fs = undefined) {
+export function nextRunOf(record, triggersPath, fs = undefined) {
   if (typeof triggersPath !== "string" || triggersPath === "") return { job: record.continueJob ?? null };
   const checked = makeCheckQuestionPolicy({ triggersPath, parseTriggers, ...(fs ? { fs } : {}) })(record);
   if (checked.ok) return { job: record.continueJob ? withTriggerNow(record.continueJob, checked.entry) : null };
-  if (checked.newer) return { refusal: "the triggers file was written by a newer pi-dispatch, so whether pi still asks this cannot be judged here; upgrade this console. Nothing was queued" };
-  if (checked.unavailable) return { refusal: "the triggers file could not be read, so whether pi still asks this is not known; try again. Nothing was queued" };
-  return { refusal: "the automation that asked this changed or is gone from the triggers file, so no run could go on with it. Put the automation back, or withdraw the question. Nothing was queued" };
+  if (checked.newer) return { refusal: "the triggers file was written by a newer pi-dispatch, so whether pi still asks this cannot be judged here; upgrade this console. Nothing was queued", unread: true };
+  if (checked.unavailable) return { refusal: "the triggers file could not be read, so whether pi still asks this is not known; try again. Nothing was queued", unread: true };
+  return { refusal: "the automation that asked this changed or is gone from the triggers file, so no run could go on with it. Put the automation back, or withdraw the " + (isTodo(record) ? "To do" : "question") + ". Nothing was queued" };
 }
 
 /**
@@ -2684,6 +2684,9 @@ export async function enqueueQuestionAnswer(plan, { url, queueFn = makeQueue, pa
   if (!connected.queue) return { unreachable: connected.unreachable };
   const { queue } = connected;
   try {
+    // Issue #1470: a report that went in line between this one's preview and its confirm is the one that counts.
+    const first = plan.todo === true ? reportOf(await readPendingQuestionAnswer({ queues: [queue], question: { kind: plan.forge, id: plan.id, generation: plan.generation, same: plan.same }, timeoutMs: connectTimeoutMs }), plan.target) : {};
+    if (first.refusal) return { invalid: first.refusal };
     const res = await enqueueLateForgeJob(queue, plan.forge, plan.job);
     return { ok: true, jobIds: [res.jobId], queue: plan.queue };
   } catch (err) {
@@ -2727,6 +2730,23 @@ async function openTodo({ redis, id, generation, now, timeoutMs }) {
   return { record };
 }
 
+/**
+ * Whether a report of To do `record`, as it asks now, waits in line already (issue #1470): `{ refusal }` that says who sent it, or `{ unread: true }`
+ * where nobody could say, or `{}`. The worker takes a question's first report and refuses any other with a comment on its item that
+ * everybody reads, so two people, two tabs or a card that stood open are stopped here, before one is queued. A queue that could not be
+ * read whole stops nobody: the preview says it, and that rule of the worker still holds.
+ */
+async function reportInLine(record, { url, queueFn, parseConnectionFn, timeoutMs }) {
+  const connected = await connectedQueue({ url, options: { name: QUEUE }, queueFn, parseConnectionFn, connectTimeoutMs: timeoutMs });
+  if (!connected.queue) return { unread: true };
+  try {
+    return reportOf(await readPendingQuestionAnswer({ queues: [connected.queue], question: record, timeoutMs }), targetFor(record.kind, record));
+  } finally {
+    void closeWithin(connected.queue, QUEUE_CLOSE_TIMEOUT_MS);
+  }
+}
+const reportOf = (found, target) => (found.jobId ? { refusal: `${found.by ?? "somebody"} reported this To do already: ${found.jobId} is in line with the report on ${target}. Nothing was changed. To send another one, withdraw that first` } : found.jobId === null ? {} : { unread: true });
+
 /** Why a day past a saved conversation's end is refused: which day that is, and the settings that say so. */
 const sessionEndRefusal = (record) => `pi goes on in the conversation it saved, which can be resumed until ${todoDayOf(record.sessionUntil)} (PI_SESSIONS_TTL_DAYS and PI_SESSION_MAX_AGE_DAYS), so pick a day up to then. Nothing was changed`;
 
@@ -2741,7 +2761,7 @@ const sessionEndRefusal = (record) => `pi goes on in the conversation it saved, 
  * `plan.leftOut` names what pi asked to have back and the report does not hold, by what pi calls it where it named it, for the
  * preview to say: the person may not have it, so it is never refused for that.
  */
-export async function planTodoReport({ url, id, generation, outcome, reference, date, note, by, overlay = {}, env = {}, modelEndpoints = null, builtinModel = () => null, notional = null, triggersPath = null, redisFn = makeRedisClient, random = randomBytes, now = () => Date.now(), timeoutMs = 2500 } = {}) {
+export async function planTodoReport({ url, id, generation, outcome, reference, date, note, by, overlay = {}, env = {}, modelEndpoints = null, builtinModel = () => null, notional = null, triggersPath = null, redisFn = makeRedisClient, queueFn = makeQueue, parseConnectionFn = parseConnection, random = randomBytes, now = () => Date.now(), timeoutMs = 2500 } = {}) {
   const who = consoleAnswerBy({ by });
   if (who === null || who === PANEL_ANSWER_BY) return { refusal: "the report needs a console token's name (lowercase letters, digits, . _ -) other than the panel's" };
   const unseen = todoUnseen({ reference, note });
@@ -2754,6 +2774,8 @@ export async function planTodoReport({ url, id, generation, outcome, reference, 
     const got = await openTodo({ redis, id, generation, now, timeoutMs });
     if (got.refusal) return { refusal: got.refusal };
     const { record } = got;
+    const inLine = await reportInLine(record, { url, queueFn, parseConnectionFn, timeoutMs });
+    if (inLine.refusal) return { refusal: inLine.refusal };
     const next = nextRunOf(record, triggersPath);
     if (next.refusal) return { refusal: next.refusal };
     const deliveryId = consoleDeliveryId(random);
@@ -2770,7 +2792,7 @@ export async function planTodoReport({ url, id, generation, outcome, reference, 
     };
     const leftOut = report.outcome === "done" ? Object.entries(questionTodoOf(record).report).filter(([part]) => report[part] === undefined).map(([part, name]) => (name === true ? `a ${part}` : name)) : [];
     const steps = record.todo?.steps?.length ?? 0;
-    return { ask: oneLine(record.text), plan: { kind: "question-answer", todo: true, id: record.id, generation: record.generation, said: answerSaid({ what: "question", data: job }, record), forge: record.kind, deliveryId, queue: QUEUE, cue: record.cue, options: record.options, report, leftOut, steps, ticked: record.ticks?.length ?? 0, target: targetFor(record.kind, record), askedRunId: record.askedRunId, job, ...(next.job ? { runFields: runFieldsSummary(next.job) } : {}), reserve: estimateReserve(next.job ?? job, { overlay, env, modelEndpoints, builtinModel, notional }) } };
+    return { ask: oneLine(record.text), plan: { kind: "question-answer", todo: true, id: record.id, generation: record.generation, ...(record.same ? { same: record.same } : {}), said: answerSaid({ what: "question", data: job }, record), forge: record.kind, deliveryId, queue: QUEUE, cue: record.cue, options: record.options, report, leftOut, steps, ticked: record.ticks?.length ?? 0, ...(inLine.unread ? { lineUnread: true } : {}), ...(todoRecordHeld(record, now()) === null ? {} : { heldUntil: record.hold.until }), target: targetFor(record.kind, record), askedRunId: record.askedRunId, job, ...(next.job ? { runFields: runFieldsSummary(next.job) } : {}), reserve: estimateReserve(next.job ?? job, { overlay, env, modelEndpoints, builtinModel, notional }) } };
   } catch (err) {
     return { refusal: `could not read the To do (${boundedText(err?.message ?? String(err))}); nothing was queued` };
   } finally {
@@ -2790,10 +2812,10 @@ function dropClient(redis) {
 /**
  * Plan a change of an open To do that leaves it open (issue #1470), each a person's own and free: `change` is `tick` (`steps`,
  * their numbers, and `done`, false to take a tick back), `hold` (`holdKind` `ordered` or `remind`, `day` written YYYY-MM-DD,
- * `note`) or `release`, which takes a hold off. `{ plan }` or `{ refusal }`, judged by the store's own rules, so that the
+ * `note`, left out to keep the one a hold of that kind has) or `release`, which takes a hold off. No day is taken while a report of it waits in line. `{ plan }` or `{ refusal }`, judged by the store's own rules, so that the
  * preview refuses what the confirm would.
  */
-export async function planTodoChange({ url, id, generation, change, steps = null, done = true, holdKind = null, day = null, note = "", redisFn = makeRedisClient, now = () => Date.now(), timeoutMs = 2500 } = {}) {
+export async function planTodoChange({ url, id, generation, change, steps = null, done = true, holdKind = null, day = null, note, redisFn = makeRedisClient, queueFn = makeQueue, parseConnectionFn = parseConnection, now = () => Date.now(), timeoutMs = 2500 } = {}) {
   if (!["tick", "hold", "release"].includes(change)) return { refusal: "a To do is ticked, held or released here" };
   const redis = boundedClient(redisFn, url);
   try {
@@ -2809,16 +2831,23 @@ export async function planTodoChange({ url, id, generation, change, steps = null
       // Only the steps it changes: one somebody else ticked before is theirs, in what the preview says and in its undo.
       const had = new Set((record.ticks ?? []).map((t) => t.step));
       const changes = listed.filter((s) => had.has(s) !== done);
-      if (changes.length === 0) return { refusal: `${listed.length === 1 ? "that step is" : "those steps are"} ${done ? "ticked already" : "not ticked"}; nothing was changed` };
+      // Somebody else pressed it meanwhile: it is as it was asked, so nothing is refused, and who asked gets the steps as they now stand.
+      if (changes.length === 0) return { unchanged: `${listed.length === 1 ? "That step is" : "Those steps are"} ${done ? "ticked already" : "not ticked"}; nothing was changed`, todo: questionTodoOf(record), id, generation };
       return { plan: { ...base, steps: changes, done, words: changes.map((s) => oneLine(all[s - 1])), of: all.length } };
     }
     if (change === "release") return record.hold === undefined ? { refusal: "this To do is not held; nothing was changed" } : { plan: { ...base, until: record.hold.until } };
     const unseen = todoUnseen({ note });
     if (unseen !== null) return { refusal: `the note holds ${unseen.why}. Nothing was changed` };
     const until = todoDayMs(day);
+    const inLine = await reportInLine(record, { url, queueFn, parseConnectionFn, timeoutMs });
+    if (inLine.refusal) return { refusal: inLine.refusal };
     const why = todoHoldProblem({ kind: TODO_HOLD_KINDS.includes(holdKind) ? holdKind : null, until, note, now: now(), sessionUntil: record.sessionUntil ?? null });
     if (why !== null) return { refusal: why === "question-hold-session" ? sessionEndRefusal(record) : TODO_REFUSED[why] };
-    return { plan: { ...base, holdKind, until, note: todoHoldNote(note) } };
+    // Another day for a hold of this kind that stands keeps who said it first, and its note where no other is given.
+    const had = todoHoldStands(record) && record.hold.kind === holdKind ? record.hold : null;
+    const kept = note === undefined ? had?.note ?? "" : todoHoldNote(note);
+    const needed = todoDayMs(record.todo?.neededBy?.date);
+    return { plan: { ...base, holdKind, until, note: kept, ...(had === null ? {} : { first: { by: had.by, at: had.at } }), ...(needed !== null && until > needed ? { pastNeeded: record.todo.neededBy.date } : {}) } };
   } catch (err) {
     return { refusal: `could not read the To do (${boundedText(err?.message ?? String(err))}); nothing was changed` };
   } finally {
@@ -2827,7 +2856,8 @@ export async function planTodoChange({ url, id, generation, change, steps = null
 }
 
 /**
- * Write the change a `planTodoChange` plan holds, `by` the session's token name: `{ ok: true }`, with the steps a tick `changed`, `{ invalid }` where the To do
+ * Write the change a `planTodoChange` plan holds, `by` the session's token name: `{ ok: true }`, with the steps a tick `changed` and the
+ * To do as an operator now reads it (`todo`), so that a page can draw its steps without being read again; `{ invalid }` where the To do
  * moved since the preview (reported, asked again, closed, or its day came too near), `{ unreachable }` for no answer.
  */
 export async function changeTodo(plan, { url, by, redisFn = makeRedisClient, now = () => Date.now(), timeoutMs = 2500 } = {}) {
@@ -2838,7 +2868,7 @@ export async function changeTodo(plan, { url, by, redisFn = makeRedisClient, now
     const store = makeQuestionStore({ redis, now });
     const at = { id: plan.id, generation: plan.generation, by: who };
     const out = await within(plan.change === "tick" ? store.tick({ ...at, steps: plan.steps, done: plan.done }) : plan.change === "hold" ? store.hold({ ...at, kind: plan.holdKind, until: plan.until, note: plan.note }) : store.release(at), timeoutMs, () => ({ error: "timeout" }));
-    if (out.ok) return { ok: true, ...(plan.change === "tick" ? { changed: out.changed ?? [] } : {}) };
+    if (out.ok) return { ok: true, ...(plan.change === "tick" ? { changed: out.changed ?? [], todo: questionTodoOf(out.record) } : {}) };
     if (out.error) return { unreachable: "the question store did not answer; whether the To do was changed is not known, reload the page" };
     return { invalid: TODO_REFUSED[out.refused] ?? (out.refused === "question-hold-session" ? "the day is past the end of pi's saved conversation; nothing was changed" : "the To do changed since the preview; reload it") };
   } finally {
@@ -3225,7 +3255,8 @@ async function answerTaken(answer, jobId, { redis, now, timeoutMs }) {
  * forge, in the question's record or in the approval's before its pickup, so there is nothing else to put back.
  *
  * `{ plan: { kind, jobId, queue, attemptsMade, stalledCounter, what, requestId, questionId, generation, target, by, at, said,
- * drafted, waits } }`, `{ refusal, status?, why?, answer? }` or `{ unreachable }`. `said` is what the answer said
+ * drafted, waits, todo? } }`, `{ refusal, status?, why?, answer? }` or `{ unreachable }`. `todo` is true of a report of a To do (issue #1470), with the `report` as it was sent and
+ * `heldUntil` where the day it waited for holds again without it. `said` is what the answer said
  * (`answerSaid`: `{ decision, label, words, action?, raiseUsd? }`, the person's own words among them, so an operator's read
  * alone), `decision` its reading by the worker's rule, `drafted` the draft an answer came from, `waits` false where no open
  * question is on record to ask again. A refusal of a job that does carry a console's answer names it in `answer` (`{ what, by,
@@ -3246,7 +3277,7 @@ export async function planAnswerWithdraw({ url, jobId, queue = null, redisFn = m
     if (answer === null) return { refusal: ANSWER_WITHDRAW_REFUSALS.notAnswer, status: 409 };
     redis = boundedClient(redisFn, url);
     const taken = await answerTaken(answer, jobId, { redis, now, timeoutMs });
-    const named = { what: answer.what, by: consoleAnswerBy(answer.data.console), target: targetOf(answer.data), at: Number.isSafeInteger(found.job.timestamp) ? found.job.timestamp : null, said: answerSaid(answer, taken.kept) };
+    const named = { what: answer.what, by: consoleAnswerBy(answer.data.console), target: targetOf(answer.data), at: Number.isSafeInteger(found.job.timestamp) ? found.job.timestamp : null, said: answerSaid(answer, taken.kept), ...(answer.data.todoReport !== undefined ? { todo: true, report: answer.data.todoReport, ...(taken.waits === true && todoRecordHeld(taken.kept, now()) !== null ? { heldUntil: taken.kept.hold.until } : {}) } : {}) };
     const refused = (why) => ({ refusal: ANSWER_WITHDRAW_REFUSALS[why], status: 409, why, answer: named });
     const planned = await planCancelQueued({ url, jobId, queue: found.queue, redisFn, queueFn, parseConnectionFn, timeoutMs });
     // Running, ended or waiting to try again: a worker took it, unless what it answers says it decided nothing. One that ended

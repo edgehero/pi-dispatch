@@ -907,8 +907,8 @@ opens the page it pointed at.
 | Page | What it shows |
 |---|---|
 | `/` | Home ([Home](#home)): a greeting and a line that says what needs you; where the work is, the six lanes of the work in flight with one line of health under them; what needs you, the most urgent first; what pi is working on; what pi did today with the automations that run all the time; the pins; the last 7 days' spend; and what comes next. A deployment that has never run a job sees what stands before its first job first, Home's panels under it ([First run](#first-run)). With the timeline's query (`?rows=`, `?zoom=`, `?project=`, `?anchor=`) it answers 308 to `/timeline`, the query kept. |
-| `/tasks` | Tasks ([Tasks](#tasks)), live: every task pi works on, by where it stands, in six lanes (In line, Working, Needs you, In review, Ready to merge, Done) or as a list, with one task open beside it. `?view=list` is the list, `?project=<id>` and `?who=pi` or `?who=people` leave tasks out, `?all=<lane>` draws a lane past its first ten, and `?open=<item>` (`github:acme/web#131`) opens a task. Operators read the titles and act; a viewer reads references, facts and numbers. |
-| `/tasks/<item>` | One task's own page ([A task's page](#a-tasks-page)), live: `github:acme/web#131`, encoded as one part of the address. What it needs, whole, with every way to answer; its story, facts, work and steps; how a request is written and how an answer travels. `?draft=open` fills the answer with the [answer rule's](answer-rules.md) draft, `?draft=own` leaves it aside. A viewer reads its references, counts, steps and times. |
+| `/tasks` | Tasks ([Tasks](#tasks)), live: every task pi works on, by where it stands, in six lanes (In line, Working, Needs you, In review, Ready to merge, Done) or as a list, with one task open beside it. `?view=list` is the list, `?project=<id>` and `?who=pi` or `?who=people` leave tasks out, `?all=<lane>` draws a lane past its first ten, and `?open=<item>` (`github:acme/web#131`) opens a task, `?do=` with it a [To do's](#a-to-do-on-its-task) form with one choice picked. Operators read the titles and act; a viewer reads references, facts and numbers. |
+| `/tasks/<item>` | One task's own page ([A task's page](#a-tasks-page)), live: `github:acme/web#131`, encoded as one part of the address. What it needs, whole, with every way to answer; its story, facts, work and steps; how a request is written and how an answer travels. `?draft=open` fills the answer with the [answer rule's](answer-rules.md) draft, `?draft=own` leaves it aside. `?do=` opens a [To do's](#a-to-do-on-its-task) form with a choice picked (`ordered`, `done`, `cannot`), or asks for a day (`remind`, `day`). A viewer reads its references, counts, steps and times. |
 | `/tasks/new` | New task ([New task](#new-task)), live, operators only: a task in your words, its automation and its options, with a preview and a Confirm, over the board; then what became of it. `?project=`, `?repository=` and `?automation=` choose what the form starts with, `?folder=` a folder by its place in the project, `?options=` names the automation your options were set for, `?ask=<id>` follows one, `?draft=<id>` a draft by pi, and `?goal=1` is the goal tab, which waits for #1310. |
 | `/timeline` | The run timeline ([The run timeline](#the-run-timeline)), live: what ran and runs left of now and what is in line right of it, by project or machine, with its zoom, window, history and a run's preview. Spend today's "Timeline" link opens it. `?rows=`, `?zoom=`, `?project=` and `?anchor=` choose how it is drawn. |
 | `/system` | The System page, live: the machinery the overview drew until #1356, as it was, until this page is rebuilt (#1360): In line, how many jobs wait to start and why; Running, the jobs in each host's slots; the caps; waiting jobs by reason ([Waitlists](#waitlists)); and the hosts, with the kill switch. The sidebar's System heading opens it, and on a phone the System tab. |
@@ -1694,9 +1694,9 @@ the newest the list shows is answered as any other, one asked in the last ten mi
 called gone.
 
 **A [To do](questions.md#a-to-do)** is something a person does outside pi-dispatch, so its row has no answer. An operator
-reads its steps and where it stands, and **Open** leads to its task, which says in full what to do and how to report it
-(`pi-dispatch chat`, until its buttons are here). One somebody holds until a day is not on the list before that day: its
-task is In line, with the day.
+reads how far its steps are and the day it is needed by, and **Done…** opens [its task](#a-to-do-on-its-task) with that
+choice picked. One somebody holds until a day is not on the list before that day: its task is In line with the day, and a
+line under the list counts it.
 
 **A row** says what it is (its mark), what it says, its priority, what it blocks and how long it has waited, and has its
 one action. A question's **Answer** opens [its task's page](#a-tasks-page), with the request whole and every way to answer it;
@@ -1801,7 +1801,7 @@ works (with Cancel the attempt) or before it started, where its follow-ups stand
 could not be read, which is never drawn as nothing. While pi works it shows the
 step it is on ("Step 3 of 5: Change
 the code") and the whole list, done, now and next; while it waits, what it waits for and Start now or Cancel. **Story** is
-what happened, in order, with who answered. Beside it are its facts, [This work](#this-work) and what is under the hood. While a request
+what happened, in order, with who answered, and for a To do who ordered it, gave it another day and reported it. Beside it are its facts, [This work](#this-work) and what is under the hood. While a request
 waits, two cards explain requests: who writes each part and who reads it, what pi may send and its bounds, where each part
 goes, and the six steps an answer travels, as they are for this request.
 
@@ -1809,6 +1809,61 @@ A viewer sees the same page without the title, pi's words, the choices and any b
 wait, how many blocks, choices, details, images and links it carries, that a draft stands, who answered from one and when,
 the story's times, the facts, and the steps a skill declares by name. On a read-only console an operator reads the ask and what
 was drafted, and the page says the choices are made on a console that takes changes.
+
+### A To do on its task
+
+A [To do](questions.md#a-to-do) is something only a person can do outside pi-dispatch, such as buying a battery (issue #1470). On
+its task's page, beside the board and on the page of the run that asked, an operator reads it whole and does everything
+about it: what pi asks, quoted; its steps; the day it is needed by, why, and from which day it is High; what it costs outside
+pi-dispatch, as pi's estimate in its own currency, which is added to nothing, with the line that pi never buys or books;
+whom it is for; and where to buy or book, each link with its host. A part pi left out has no line, its **Blocks** among them.
+A day that passed says so, and the To do stays High.
+
+**Its steps** are boxes. A press ticks one for every operator, with your name and when, and the next press takes it back.
+It applies at once, the page stays where it is, and what you are typing beside it stays. While it is on its way the step is
+grey and says "saving", and leaving the page asks first. A tick that could not be made puts the box back and says why under
+the steps; press the box again to try once more. Where somebody else pressed the step meanwhile, the steps show as they now
+stand. It costs nothing and starts nothing.
+
+**Its form** has three choices, nothing picked before you are, and each shows its own fields:
+
+| You pick | It asks for | What it does |
+|---|---|---|
+| **Ordered, not in yet** | The day it comes on, and a note | The To do leaves Needs you until that day. Free |
+| **Done** | What pi asked to have back, under the name pi gave it (the order number, a date), and a note. Nothing of it is required, and the preview says what is missing | pi goes on with your report in one more run |
+| **Can't do this** | What stops you | Your words go to pi, which plans again, in one more run |
+
+Beside Done and Can't do this stands what pi said it does next, and the limit of the run. **Tell pi** opens a preview:
+what pi gets, which run starts and what it may cost, and that the reference and the note go to pi and to operators, never
+into the comment on the issue or pull request. For an order the button names the day, "Wait until Sat 12 Dec", since pi is
+told nothing until the To do is reported. After Confirm the banner says what became of it.
+
+**Once it is reported** the To do is off every list that asks a person: Home and Needs you say under their items that it was
+reported, its card waits in In line, and its task and the page of the run that asked show what was sent, with **Withdraw**,
+which takes it back while its run has not started. One report waits at a time: a second one, from another tab, another person
+or the fleet chat's card, is refused with who sent the first, and so is another day. A report of what pi asked before, still in
+line when pi asks for something else, stops neither. A choice that cannot be sent any more,
+since a worker took the report meanwhile or pi asked again, is refused with that reason, and nothing starts. A report that is
+withdrawn while the To do was held leaves it held.
+
+**Remind me…** asks for a day, with one suggested: the last working day before the day it is needed by, else tomorrow. It
+says the bounds, which are the day after today and 60 days, or the last day pi's saved conversation can be resumed where
+that is sooner. On that last day there is no later day to give, and the page says so.
+
+**While it waits for its day** the task is In line, in no count of what needs you, and its page says who ordered it, when it
+asks again, their note and that the task's follow-ups wait too. It has **It came early** (which opens Done), **Another
+day** and **Take it back**; a reminder has **Done…**, **Another day** and **Show it now**. Another day keeps the note and who
+ordered it, and says who moved it. On its day it is in Needs you again and asks "Did it arrive?", with **Done** and **Not
+yet, another day**.
+
+**Where the run of a report did not start** the To do asks again. Its card, its row and its task say so first, with who reported it,
+and the task says why with what was reported. **Send it again** there sends the same report once that is settled. Where the automation that asked changed or is gone from the triggers file, nothing would
+go on with a report, so the page says that in place of the form. Where its words could not be read just now the page says how
+far its steps are and takes no report until they are.
+
+A viewer reads how many steps are done, the day it is needed by and where it stands, and no word of it. A read-only console
+shows an operator all of it and takes nothing. Without JavaScript the page shows everything, and the fields of a choice as
+you pick it, but sends nothing, as every change the console makes: `pi-dispatch chat` is the way then.
 
 ### A task whose follow-ups stopped
 
@@ -1932,7 +1987,7 @@ pin and where it points, never the file.
 
 Everything Needs you lists is drawn as one item (issue #1356), the same one [the board](#tasks) draws in its Needs you
 lane, narrower: two choices, the task for the rest, and why in its first words; the open task and [its own
-page](#a-tasks-page) draw it in full, with every way to answer, and [Needs you](#needs-you) as a row. Its top line has its mark (asks you, yours to decide, or a problem to fix), its project, its reference (a forge item as
+page](#a-tasks-page) draw it in full, with every way to answer, and [Needs you](#needs-you) as a row. Its top line has its mark (asks you, yours to decide, yours to do, or a problem to fix), its project, its reference (a forge item as
 `api#131`, the whole name on hover), its kind, its priority when it is Blocking or High, and how long it has waited
 (on hover, what began it and when, as "Asked 8 Oct, 15:13 UTC"). Then a title: a question's cue words ("Needs a
 decision") or an approval's action, and on the board the task's own title; and the text it says first.
@@ -1948,6 +2003,11 @@ keeps its caption and name and says why ([images in a request](questions.md#imag
 says how many it shows and how many were held back. Nothing has checked what an image shows, and the same line says that
 it was not scrubbed. All of the agent's text is scrubbed of the job's secrets and cut to its bounds by the worker,
 and drawn as plain text, never as instructions. Where its words could not be read the item says so under who asked.
+
+A [To do](#a-to-do-on-its-task) says in place of **pi suggests** and **Blocks** its steps, the day it is needed by and why,
+and what it costs outside pi-dispatch, each only where pi wrote it; on the board two short lines. On Home an operator
+ticks its steps where they stand. Its buttons, **Done…**, **Remind me…** and **Can't do this**, open its form on its task,
+and **Send it again…** stands before them where the run of a report did not start.
 
 A question an [automation that is always on](residents.md#its-questions) asked on its page is drawn the same way on Home,
 the board and Needs you (issue #1462): for an operator its words, quoted, with the automation that asked on its page, and
@@ -3056,6 +3116,10 @@ banner that says what was done and its Undo in view. If something else on the pa
 press shows its preview, says so and waits for a Confirm. Turning follow-ups on, or raising a limit of theirs, always shows its
 preview with what it may cost.
 
+A press on a step of a [To do](#a-to-do-on-its-task) (#1470) applies at once too, for another reason: it starts, stops and
+spends nothing, every operator sees it, and the same box takes it back. The steps are drawn again where they stand, with no
+banner and without reading the page again, so it drops nothing you are typing. Every other change of a To do shows its preview.
+
 | Where | Action | What it does |
 |---|---|---|
 | Home | Retry | A failed job in Needs you, as on Fleet (below). |
@@ -3073,9 +3137,11 @@ preview with what it may cost.
 | Needs you, Home, a task | End this request | Ends an approval request whose automation changed or moved in the triggers file since pi asked ([below](#answering-a-request)), or whose run has left the run history: nothing is approved and nothing starts. Free, a person's alone, and it has no undo. Refused where the request still follows its trigger and its run is there to answer it. It also ends a request whose answer was taken by a job that is gone ([when](approval-gates.md#a-trigger-that-changes)). |
 | A task's page, the run page | Answer, Approve, Decline, Ask a question back | Every way to answer one request ([A task's page](#a-tasks-page)), through `parked-answer` or, for a question asked without a conversation, `question-answer`. Costs money. Its banner offers Withdraw. |
 | A task's page, after an answer | Withdraw | `answer-withdraw`: takes back an answer, a decline, a question back or an approval whose run has not started ([below](#answering-a-parked-run)). Free. A person's action, which no tool reaches. |
-| The fleet chat | Review and confirm, on an answer card | The fleet chat's draft of an answer to a parked question, or a decision on an approval (`parked-answer`, `question-answer`): the same preview as on the question's task, of exactly the answer the card shows, which only you confirm, in your session; recorded as yours, given through the fleet chat ([fleet chat](fleet-chat.md#answering-for-you)). A card sends one answer. |
+| The fleet chat | Review and confirm, on an answer card | The fleet chat's draft of an answer to a parked question, or a decision on an approval (`parked-answer`, `question-answer`), or of what you told it of a To do (`todo-report`, `todo-hold`): the same preview as on the question's task, of exactly the answer the card shows, which only you confirm, in your session; recorded as yours, given through the fleet chat ([fleet chat](fleet-chat.md#answering-for-you)). A card sends one answer. |
 | A task | Answer a question, Withdraw the question | Answers a question a skill asked without a saved conversation, or withdraws any open question ([below](#answering-a-question-a-skill-asked)), and on the run page one whose new run never went on. An answer costs money: it starts the asking flow's new run. An answer to a question a resident asked is given on its page, costs nothing and starts no run, and that question has no Withdraw. |
-| `pi-dispatch chat` for now, no page yet | Report a To do, tick its steps, hold it until a day | What a person does about [a To do](questions.md#a-to-do): `todo-report` costs money, since it starts the asking flow's new run, and says its limit first; `todo-tick`, `todo-hold` and `todo-release` are free and apply after a Confirm. A person's actions, which no tool reaches and no card of the fleet chat sends. |
+| A task's page, the run page, beside the board | Tell pi, Send it again | What a person says of [a To do](questions.md#a-to-do) ([above](#a-to-do-on-its-task)): done, or that it cannot be done, through `todo-report`. It costs money, since it starts the asking flow's new run, and its preview says that run's model and limit first. Its banner offers Withdraw. |
+| The same places | Ordered, Remind me, Not yet, another day, Another day, Take it back, Show it now | `todo-hold` keeps a To do out of Needs you until a day, and `todo-release` takes that back. Free, each after a Confirm, and nothing starts. |
+| A task's page, the run page, beside the board, Home | A To do's steps | `todo-tick`: ticks a step, or takes a tick back. Free, and it applies at once. No tool reaches any of these four. The fleet chat may draft a report or a day on its card (above), never a tick. |
 | Run | Re-run | Runs the same thing again ([below](#re-running-a-run)). Costs money. Its banner's Undo cancels the new run before it starts. |
 | After a re-run | Cancel a queued job | Takes the job the re-run queued out of its queue before it starts ([below](#cancelling-a-queued-job)). |
 | Run | Steer, Follow-up, Withdraw | Sends a message to a running, steer-armed job, or takes one back ([below](#steering-a-running-job)). Spends from the run's own reservation. |

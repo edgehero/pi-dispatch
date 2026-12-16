@@ -145,9 +145,10 @@ No cap, budget, total or report of pi-dispatch counts it.
 **A reply on the forge does not report a To do, in either mode.** The worker's comment under the agent's says that when the
 To do opens. A comment with the trigger's phrase starts an ordinary run and leaves the To do open, also when that run goes
 on in the saved conversation. While the comment trigger is [switched off](triggers.md#a-name-and-switching-one-off) it starts
-none, and the reply says so and that the To do is still open. Until the console has its buttons, an operator reports one with
-[`pi-dispatch chat`](chat.md#a-to-do) and the address of its issue or pull request, or the id of the run that asked. Needs
-you, its task's page and the run page say so beside its steps:
+none, and the reply says so and that the To do is still open. An operator reports one in the console, on [its task's
+page](console.md#a-to-do-on-its-task), beside the board or on the page of the run that asked. [`pi-dispatch chat`](chat.md#a-to-do)
+with the address of its issue or pull request, or the id of the run that asked, does the same in a terminal, and the
+[fleet chat](fleet-chat.md#answering-for-you) may write a report or a day down on a card that the operator confirms:
 
 | An operator | What happens |
 |---|---|
@@ -162,8 +163,9 @@ What a person writes may hold nothing they cannot see, such as a zero width spac
 Needs you no longer counts it, and its [follow-ups](follow-ups.md#what-the-words-mean) wait. A day is that day's start
 in UTC, at most 60 days ahead. In resume mode it is also no later than the last day the saved conversation can be
 resumed, the sooner of [`PI_SESSIONS_TTL_DAYS`](sessions.md) (14 unless you set it) and `PI_SESSION_MAX_AGE_DAYS`, and a
-later day is refused with that reason. On its day the To do is in Needs you again, and an ordered one asks "Did they
-come?"; nothing is queued for that. It then expires 30 days after that day, as a question does after it was asked. A
+later day is refused with that reason. On its day the To do is in Needs you again, and an ordered one asks "Did it
+arrive?"; nothing is queued for that. Another day for one that is held keeps who ordered it, when and the note, unless the
+person writes another note, and keeps who moved it beside them. It then expires 30 days after that day, as a question does after it was asked. A
 held To do is never the one a cap replaces, and a trigger that changes withdraws it only once its day has come. Merging
 or closing the issue or pull request ends it, held or not. A run that asks for the same thing again, the same steps, day
 and links in whatever words, keeps the ticks, the hold and a report in line. A To do with no steps is the same where its
@@ -178,8 +180,9 @@ asks again, so two runs never share a conversation.
 
 **A report whose run does not start comes back.** A cap that is reached, an approval that still waits or a gate that changed
 stops that run before its container. The To do then asks again, with its ticks and the report kept: a comment says so on its
-issue or pull request, and its page says why. Once that is settled, `/again` in `pi-dispatch chat` sends the same report once
-more. A [question](#asking-again-and-the-caps) that takes an answer gets it back the same way.
+issue or pull request, and its page says why. Once that is settled, **Send it again** on that page, or `/again` in
+`pi-dispatch chat`, sends the same report once more. While a report waits in line the console takes no second one and no other
+day: it says who sent it, and that report can be withdrawn until a worker takes it. A [question](#asking-again-and-the-caps) that takes an answer gets it back the same way.
 
 **Who reads what.** The steps, the person's name, the cost, the links, the reference and every note are for operators. pi
 reads the report, which steps were ticked, and for a To do that was ordered its day and its note. It never reads the note of
