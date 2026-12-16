@@ -46,6 +46,16 @@ export function html(strings, ...values) {
   return new SafeHtml(out);
 }
 
+/**
+ * Issue #1495: a question's words as lines (`linesOf`), tidied first, since a question's text is never trimmed and a quote
+ * draws every line it holds: its ends trimmed, the spaces at a line's end dropped and a run of blank lines kept as one;
+ * `compact` (a row or a card, whose quote shows three lines) keeps no blank line at all, so none of the three is spent on one.
+ */
+export function quotedLinesOf(text, { compact = false } = {}) {
+  const tidy = String(text ?? "").replace(/\r\n?/g, "\n").replace(/[ \t]+$/gm, "").replace(/\n{3,}/g, "\n\n").trim();
+  return linesOf(compact ? tidy.replace(/\n{2,}/g, "\n") : tidy);
+}
+
 /** A text with its line breaks, where the stylesheet keeps them: each line escaped on its own, the break the page's own. */
 export function linesOf(text) {
   return String(text ?? "").split("\n").map((line, i) => (i === 0 ? line : html`

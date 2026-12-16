@@ -216,16 +216,44 @@ test("issue #1495: an always-on automation's question keeps its line breaks, cut
   const [home] = homeRows(await draw(await load(fleet, { role: "operator" }), "operator"));
   const quoted = /<blockquote class="ny__q"><p><span class="ny__body">“([^<]*)”<\/span>/.exec(home)?.[1];
   assert.ok(quoted.startsWith("acme/web#509: apply the owner patch on pi/issue-509.\nPriority: high"), "Home keeps its lines");
-  assert.ok(quoted.endsWith("…") && [...quoted].length === 301, "and cuts it at 300 characters");
+  assert.ok(quoted.endsWith("…") && !quoted.includes("\n\n") && [...quoted].length === 300, "cut at 300 characters, and a row spends no line on a blank one");
   // The item Home and its task's page build carries the cut words and the whole ones.
   const data = await load(fleet, { role: "operator" });
   const { needsItemsOf, needsOf } = await import("../src/console/panels/overview.mjs");
   const [item] = needsItemsOf(needsOf(data.snapshot, { now: NOW }), { role: "operator", now: NOW, data, query: {}, env: {} }, new Map());
-  assert.deepEqual([item.kind, item.lead, item.leadWhole], ["resident-question", quoted, lines]);
+  const { residentWordsOf } = await import("../src/console/panels/common.mjs");
+  assert.deepEqual([item.kind, item.lead, item.leadWhole, item.leadCut], ["resident-question", residentWordsOf(lines).text, lines, true]);
   // Its task's page: the same item in full, its words whole.
   const { needItemHtml } = await import("../src/console/needs-you.mjs");
   const full = String(needItemHtml({ kind: "resident-question", ref: "triage", title: null, lead: quoted, leadWhole: lines, quote: true, by: "triage asked on its page" }, { size: "full", now: NOW }));
   assert.ok(full.includes(`<span class="ny__body">“${lines.replace(/'/g, "&#39;")}”</span>`), "whole, every line");
   const card = String(needItemHtml({ kind: "resident-question", ref: "triage", title: null, lead: quoted, leadWhole: lines, quote: true }, { size: "card", now: NOW }));
   assert.equal(card.includes("post its counts"), false, "a card keeps the cut words");
+});
+
+test("issue #1495: quoted words are tidied: no blank line opens or closes them, a run of blank lines is one, and a row or a card spends none of its three lines on one", async () => {
+  const { html, quotedLinesOf } = await import("../src/console/html.mjs");
+  const { needItemHtml } = await import("../src/console/needs-you.mjs");
+  const said = (h) => /<span class="ny__body">“([^]*?)”<\/span>/.exec(String(h))?.[1];
+  const item = (lead) => ({ kind: "resident-question", ref: "triage", title: null, lead, quote: true, by: "triage asked on its page" });
+  const raw = "\n\n\nShould I label them for api?   \n\n\n\n- one\n- two\n";
+  assert.equal(said(needItemHtml(item(raw), { size: "full", now: NOW })), "Should I label them for api?\n\n- one\n- two", "in full: its ends trimmed, one blank line kept");
+  for (const size of ["row", "card"]) assert.equal(said(needItemHtml(item(raw), { size, now: NOW })), "Should I label them for api?\n- one\n- two", `${size}: no blank line`);
+  assert.equal(said(needItemHtml(item("Per API key, or per account?\n"), { size: "card", now: NOW })), "Per API key, or per account?", "the closing mark stays on the last line");
+  assert.equal(String(html`${quotedLinesOf("\n".repeat(4000))}`), "", "a question of blank lines draws none");
+});
+
+test("issue #1495: in full, an automation's words are whole only within the panel's share; past it they stay cut with the way to read them whole, so one task of many long questions stays a small live event", async () => {
+  const { needItemHtml, wholeWithin } = await import("../src/console/needs-you.mjs");
+  const { LIVE_DEFAULTS } = await import("../src/console/live.mjs");
+  const { RESIDENT_WORDS_SHOWN, RESIDENT_WORDS_WHOLE, residentWordsOf } = await import("../src/console/panels/common.mjs");
+  const text = '"'.repeat(4000);
+  const items = Array.from({ length: 100 }, (_, i) => ({ kind: "resident-question", ref: "triage", title: null, lead: residentWordsOf(text).text, leadWhole: text, leadCut: true, wholeHref: `/automation/residents/triage?question=${String(i).padStart(64, "a")}`, quote: true, by: "triage asked on its page" }));
+  const drawn = wholeWithin(items).map((it) => String(needItemHtml(it, { size: "full", now: NOW })));
+  const whole = drawn.filter((h) => h.includes("&quot;".repeat(4000)));
+  assert.ok(whole.length > 0 && whole.length < 100, `${whole.length} whole`);
+  const cut = drawn.filter((h) => !h.includes("&quot;".repeat(4000)));
+  assert.ok(cut.every((h) => h.includes(`${"&quot;".repeat(RESIDENT_WORDS_SHOWN)}…`) && h.includes(RESIDENT_WORDS_WHOLE)), "past the share, cut with the link to its page");
+  const event = Buffer.byteLength(`data: ${JSON.stringify({ id: "p-wt-ask", html: drawn.join("") })}\n\n`);
+  assert.ok(event < LIVE_DEFAULTS.maxBufferBytes / 4, `one live event of ${event} bytes, under a quarter of ${LIVE_DEFAULTS.maxBufferBytes}`);
 });

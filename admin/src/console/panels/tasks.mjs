@@ -27,7 +27,7 @@ import { STEP_STATE_WORDS, stepStates, stepsFileText } from "../../skill-steps-w
 import { startedAgain, WORK_OUTCOME_WORDS, workAskedWord, workItemOfRun, workSpentTail } from "../../work-view.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
-import { NEED_FLAGGED, NEED_WHY, itemMark, needItemHtml, recordAnswered } from "../needs-you.mjs";
+import { NEED_FLAGGED, NEED_WHY, itemMark, needItemHtml, recordAnswered, wholeWithin } from "../needs-you.mjs";
 import { folderEnded, folderFacts, folderNeed, folderSaid } from "./folder-task.mjs";
 import { TODO_WORDS, todoDayText, todoHoldText, todoListText, todoPlace, todoReleaseForm, todoReportedText, todoReturnedHtml, todoStory, todoWordsOf } from "../todo-part.mjs";
 import { answeredHtml, answeringJobOf } from "./request.mjs";
@@ -887,7 +887,7 @@ export function taskPanel(view) {
       // The item itself, in full, so the question, its choices and what a person does about it are where the task is open:
       // on a narrow window the panel stands over the lane its card is in. An always-on automation's question is answered on its
       // page (issue #1461): its item, as Needs you draws it, after a run's requests.
-      const automations = items.filter((it) => it.kind === "resident-question" && cardQuestions(card).includes(residentQuestionIdOf(it.request))).map((it) => needItemHtml({ ...it, title: null }, { size: "full", top: card.asks.length > 0, now: view.now, viewer: !operator, solid: waiting.length === 0 && card.asks.length === 0 }));
+      const automations = wholeWithin(items.filter((it) => it.kind === "resident-question" && cardQuestions(card).includes(residentQuestionIdOf(it.request)))).map((it) => needItemHtml({ ...it, title: null }, { size: "full", top: card.asks.length > 0, now: view.now, viewer: !operator, solid: waiting.length === 0 && card.asks.length === 0 }));
       ask = card.asks.length > 0 ? html`${requestsHtml(requests, view, items)}${automations}` : cardQuestions(card).length > 0 ? html`${automations}` : needItemHtml({ ...need.item, title: null }, { size: "full", top: false, now: view.now, viewer: !operator, solid: waiting.length === 0 });
     } else {
       now = html`<b>${card.lane === "done" ? endedHtml(card, view, true) : sayOf(card, view).text}</b>${time === null || card.lane === "done" ? null : ` · ${time}`}`;

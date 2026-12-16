@@ -87,14 +87,25 @@ test("the served stylesheet: tokens, bundle.css and the shell's rules keep the w
 });
 
 test("issue #1495: a two-column page stands in one column beside the open dock until its main column keeps 490 px", () => {
-  // Beside the open dock (420 px) the page keeps the content less the dock; `.cols` takes its side column and a 16 px gap.
-  const main = (w, side) => contentWidth(w) - 420 - side - 16;
-  assert.equal(contentWidth(1440) - 420, 716, "the page beside the dock at 1,440, as measured");
-  assert.equal(main(1440, 470), 230, "the main column it squeezed at 1,440");
-  for (const [max, side] of [[COLS_DOCK_MAX, 470], [WIDE_COLS_DOCK_MAX, 560]]) {
+  // Every width from the stylesheet the console serves, never typed here: the dock's padding, the side columns and the gap.
+  const px = (re, what) => {
+    const m = re.exec(CONSOLE_CSS);
+    assert.ok(m, what);
+    return Number(m[1]);
+  };
+  const dock = px(/\.page--chat-open \{ padding-right: (\d+)px; \}/, "the open dock's width");
+  const sideW = px(/--side-w: ?(\d+)px/, "--side-w");
+  const wideW = px(/\.cols--wide-side \{ grid-template-columns: minmax\(0, 1fr\) (\d+)px; \}/, "the wide side column");
+  const gapVar = /\.cols \{ display: grid; grid-template-columns: minmax\(0, 1fr\) var\(--side-w\); gap: var\((--[a-z0-9-]+)\);/.exec(CONSOLE_CSS)?.[1];
+  assert.ok(gapVar, ".cols' gap");
+  const gap = px(new RegExp(`${gapVar}: ?(\\d+)px`), gapVar);
+  const main = (w, side) => contentWidth(w) - dock - side - gap;
+  assert.equal(contentWidth(1440) - dock, 716, "the page beside the dock at 1,440, as measured");
+  assert.equal(main(1440, sideW), 230, "the main column it squeezed at 1,440");
+  for (const [max, side, cls] of [[COLS_DOCK_MAX, sideW, ".cols"], [WIDE_COLS_DOCK_MAX, wideW, ".cols--wide-side"]]) {
     const served = windowWas(max);
-    assert.ok(main(served, side) < 490 && main(served + 1, side) >= 490, `${side}: one column to ${served} px, two from where the main column keeps 490`);
-    const cls = side === 470 ? ".cols" : ".cols--wide-side";
-    assert.ok(CONSOLE_CSS.includes(`@media (min-width: ${windowWas(DOCK_NARROW_MAX) + 1}px) and (max-width: ${served}px) { .page--chat-open ${cls} { grid-template-columns: minmax(0, 1fr); } }`), `${cls} as served`);
+    assert.ok(main(served, side) < 490 && main(served + 1, side) >= 490, `${cls}: one column to ${served} px, two from where the main column keeps 490`);
+    // Only the plain two columns: a layout of its own (`…-layout`) sizes and stacks its own.
+    assert.ok(CONSOLE_CSS.includes(`@media (min-width: ${windowWas(DOCK_NARROW_MAX) + 1}px) and (max-width: ${served}px) { .page--chat-open ${cls}:not([class*="-layout"]) { grid-template-columns: minmax(0, 1fr); } }`), `${cls} as served`);
   }
 });

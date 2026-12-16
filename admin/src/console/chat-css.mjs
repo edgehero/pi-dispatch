@@ -122,9 +122,13 @@ export const PROJECT_DOCK_MAX = 1544;
  * Issue #1495: the widest windows, in the same old frame's terms, at which a two-column page (`.cols`, its side column
  * `--side-w`, 470 px, and `.cols--wide-side`, 560 px) stands in one column beside the open dock: 1,699 and 1,789 px as
  * served. Beside the dock the page keeps the window less 724 px (716 at 1,440), so the main column kept the window less
- * 1,210 px: 230 px at 1,440, where a resident's page drew its questions some 25 words to a line. From 1,700 px it keeps
- * 490, the narrowest a main column is drawn anywhere else (residents-css.mjs, 1,024 px without the dock). Rejected: a side
- * column that shrinks, which would squeeze the cards drawn for 470 px instead.
+ * 1,210 px: 230 px at 1,440, where a resident's page drew its questions about 25 characters to a line. From 1,700 px it
+ * keeps 490, the width residents-css.mjs measured a resident page's tables for. Only the plain two columns: a layout with a
+ * class of its own (`…-layout`: triggers, models, connections, updates, a project, setup, config, zero-touch) sizes and
+ * stacks its own columns, and the project's beside the dock already (#1242). A residual this leaves: without the dock a
+ * plain `.cols` stands in two columns from 989 px as served, its main column under 490 px up to 1,279 px (262 at 1,024),
+ * since bundle.css's own breakpoint is the old frame's; that is the design folder's to move. Rejected: a side column that
+ * shrinks, which would squeeze the cards drawn for 470 px instead.
  */
 export const COLS_DOCK_MAX = 1443;
 export const WIDE_COLS_DOCK_MAX = 1533;
@@ -161,8 +165,8 @@ export const CHAT_DOCK_CSS = `
 /* Issue #1242: a project's cards stand in one column while the dock holds the page's right, up to where two have room beside it: its council's form needs the width. */
 @media (min-width: ${DOCK_NARROW_MAX + 1}px) and (max-width: ${PROJECT_DOCK_MAX}px) { [data-page="project"] .page--chat-open .project-layout { grid-template-columns: minmax(0, 1fr); } }
 /* Issue #1495: a two-column page stands in one column while the dock holds the page's right, up to where its main column keeps 490 px. */
-@media (min-width: ${DOCK_NARROW_MAX + 1}px) and (max-width: ${COLS_DOCK_MAX}px) { .page--chat-open .cols { grid-template-columns: minmax(0, 1fr); } }
-@media (min-width: ${DOCK_NARROW_MAX + 1}px) and (max-width: ${WIDE_COLS_DOCK_MAX}px) { .page--chat-open .cols--wide-side { grid-template-columns: minmax(0, 1fr); } }
+@media (min-width: ${DOCK_NARROW_MAX + 1}px) and (max-width: ${COLS_DOCK_MAX}px) { .page--chat-open .cols:not([class*="-layout"]) { grid-template-columns: minmax(0, 1fr); } }
+@media (min-width: ${DOCK_NARROW_MAX + 1}px) and (max-width: ${WIDE_COLS_DOCK_MAX}px) { .page--chat-open .cols--wide-side:not([class*="-layout"]) { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: ${DOCK_NARROW_MAX}px) {
   .page--chat-open { padding-right: 0; }
   .page--chat-open:not(.page--chat-shown) > .fc-dockbar { top: auto; left: auto; right: 12px; bottom: 12px; width: auto; overflow: visible; }

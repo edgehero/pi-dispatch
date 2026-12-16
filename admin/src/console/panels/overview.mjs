@@ -923,8 +923,9 @@ export function needsItemsOf(need, view, projects) {
       title: todo ? todoTitle : approval ? approvalTitle(p, check) : resident ? `${p.resident} resident asks` : cue,
       // An always-on automation's question is read on its page alone: its cue's words say it, pi-dispatch's own.
       lead: words ?? (resident ? `${cue}.` : approval ? said?.summary ?? null : said?.text ?? null), quote: !resident || words !== null,
-      // Issue #1495: and whole, which its task's page draws (`needItemHtml`'s full size); a card keeps the cut words.
-      ...(words !== null ? { leadWhole: spoken.text } : {}),
+      // Issue #1495: and whole, which its task's page draws (`needItemHtml`'s full size, within the panel's share: `wholeWithin`),
+      // with whether the card's words are cut and where they are read whole; a card keeps the cut words.
+      ...(words !== null ? { leadWhole: spoken.text, leadCut: residentWordsOf(spoken.text).cut, ...(/^[a-f0-9]{64}$/.test(p.question?.id ?? "") ? { wholeHref: residentQuestionHref(p.resident, p.question.id) } : {}) } : {}),
       by: resident ? (words === null ? null : `${p.resident} asked on its page`) : typeof p.jobId === "string" ? html`pi asked in <span class="code">${p.jobId}</span>` : null,
       // An always-on automation's words are the choices' read, where the page makes it, and no run's request.
       unread: resident ? (operator && words === null && view.data?.questionChoices?.unreachable === true ? "Its words could not be read just now." : null) : operator && !(approval ? said?.summary : said?.text) && (read?.unreachable === true || (Array.isArray(read?.partial) && read.partial.includes(approval ? "approvals" : "questions"))) ? "Its words could not be read just now." : null,

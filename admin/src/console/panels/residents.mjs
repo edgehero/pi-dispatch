@@ -30,7 +30,7 @@ import { RESIDENT_MESSAGE_TEXT_MAX_BYTES } from "@edgehero/pi-dispatch/resident-
 import { RESIDENT_KEEPING_STATES, RESIDENT_NEED_KINDS, agentResidents, killSwitchOver, residentAsks, residentFilesHost, residentItemLinked, residentLastSaid, residentModelRate, residentNeedKinds, residentPageState, residentPagesView, residentPauseWords, residentsForRole, residentsSwitchNote } from "../../residents-view.mjs";
 import { forgeLinkOf } from "../../read-model.mjs";
 import { notionalBasisText } from "../../notional-basis.mjs";
-import { html, linesOf } from "../html.mjs";
+import { html, quotedLinesOf } from "../html.mjs";
 import { pinControl } from "./pins.mjs";
 import * as ui from "../kit.mjs";
 import { NEXT_REFRESH_TEXT, RESIDENT_WORDS_WHOLE, ageText, canAct, changesOffered, residentQuestionHref, residentWordsOf, residentWordsWhole, clockHtml, exactTimeHtml, timeHtml, unreadText } from "./common.mjs";
@@ -941,8 +941,9 @@ function pageQuestion(q, view, i, wholeWords = false) {
   const name = typeof view.query?.name === "string" ? view.query.name : null;
   const shown = residentWordsOf(q.question, { whole: wholeWords || q.id === view.query?.question });
   const whole = shown.cut && name !== null && /^[a-f0-9]{64}$/.test(q.id ?? "") ? html` <a class="link" href="${residentQuestionHref(name, q.id)}">${RESIDENT_WORDS_WHOLE}</a>` : null;
-  // Issue #1495: its lines kept (`.ny__body`), as a `text` block's are: a question written as lines read as one paragraph.
-  const text = operator && typeof q.question === "string" ? html`<p class="lp-q__t"><span class="ny__body">${linesOf(shown.text)}</span>${whole}</p>` : null;
+  // Issue #1495: its lines kept (`.ny__body`, which keeps a line's indent too, where a `text` block's breaks do not), tidied
+  // (`quotedLinesOf`): a question written as lines read as one paragraph.
+  const text = operator && typeof q.question === "string" ? html`<p class="lp-q__t"><span class="ny__body">${quotedLinesOf(shown.text)}</span>${whole}</p>` : null;
   const said = `${q.stateText.charAt(0).toUpperCase()}${q.stateText.slice(1)}`;
   // Who answered what and when, an operator's; anyone else reads when, beside the state's own words.
   // Issue #1292: an answer a person confirmed on the fleet chat's card says so (`chat:answered:question:<id>`, by them).

@@ -35,9 +35,9 @@ import { artifactFileHref } from "../artifact-links.mjs";
 import { councilHas } from "../council-view.mjs";
 import { isTodo, todoHeld, todoPriority } from "@edgehero/pi-dispatch/question-todo";
 import { waitingSinceOf } from "../work-view.mjs";
-import { html, linesOf } from "./html.mjs";
+import { html, linesOf, quotedLinesOf } from "./html.mjs";
 import * as ui from "./kit.mjs";
-import { timeHtml } from "./panels/common.mjs";
+import { RESIDENT_WORDS_WHOLE, residentWordsWhole, timeHtml } from "./panels/common.mjs";
 import { todoAfterText, todoBackText, todoBriefHtml, todoFacts, todoForOne, todoHoldNoteHtml, todoLinks, todoReturnedHtml } from "./todo-part.mjs";
 
 /** How many items Home's Needs you draws; past it the panel says how many of how many, and All on Tasks. */
@@ -317,17 +317,21 @@ function topHtml(item, now, { kind = true, viewer = false } = {}) {
  * The text it says first: the agent's quoted, who asked under it; pi-dispatch's plain. Where the agent's words are not
  * there, who asked, and why where the read failed (`unread`); a request of an older runner, or one whose record is gone,
  * has no words to read. Issue #1495: quoted words keep their line breaks (`.ny__body`), as a detail's body does, since an
- * agent that writes its question as lines (a first line, a list of steps, an address) read as one paragraph; and `whole`
- * (a full item: its task's page) draws an always-on automation's words whole (`leadWhole`) where a card cuts them.
+ * agent that writes its question as lines (a first line, a list of steps, an address) read as one paragraph, tidied and in a
+ * row or a card (`compact`) with no blank line (`quotedLinesOf`); and `whole` (a full item: its task's page) draws an
+ * always-on automation's words whole (`leadWhole`) where a card cuts them, unless the panel's share was spent
+ * (`wholeWithin`), where they stay cut with the way to read them whole on its page.
  */
-function leadHtml(item, { whole = false } = {}) {
+function leadHtml(item, { whole = false, compact = false } = {}) {
   const by = item.by ? html`<span class="wf-pi wf-pi--sm">pi</span>${item.by}` : null;
   if (typeof item.lead !== "string" || item.lead === "") {
     if (!item.quote || (!item.by && !item.unread)) return null;
     return html`<p class="ny__s">${item.by ?? null}${item.by && item.unread ? ". " : null}${item.unread ?? null}</p>`;
   }
-  const words = whole && typeof item.leadWhole === "string" && item.leadWhole !== "" ? item.leadWhole : item.lead;
-  if (item.quote) return html`<blockquote class="ny__q"><p><span class="ny__body">“${linesOf(words)}”</span></p>${by ? html`<footer>${by}</footer>` : null}</blockquote>`;
+  const drawnWhole = whole && typeof item.leadWhole === "string" && item.leadWhole !== "";
+  const words = drawnWhole ? item.leadWhole : item.lead;
+  const more = whole && !drawnWhole && item.leadCut === true && typeof item.wholeHref === "string" ? html`<p class="ny__s"><a class="link" href="${item.wholeHref}">${RESIDENT_WORDS_WHOLE}</a></p>` : null;
+  if (item.quote) return html`<blockquote class="ny__q"><p><span class="ny__body">“${quotedLinesOf(words, { compact })}”</span></p>${by ? html`<footer>${by}</footer>` : null}</blockquote>${more}`;
   // Issue #1462: an always-on automation's question whose words could not be read says its cue, pi-dispatch's own words, and
   // that, as Needs you's row does: the cue alone would read as all it asked. No other item has an unread line beside a lead.
   return html`<p class="ny__lead">${item.lead}</p>${item.unread ? html`<p class="ny__s">${item.unread}</p>` : null}`;
@@ -432,6 +436,17 @@ function moreHtml(item) {
   return html`<div class="ny__more">${foldHtml("More from pi", html`${parts.short}${parts.acc}${sourceHtml(item, parts)}`, { sub: parts.count })}</div>`;
 }
 
+/**
+ * Issue #1495: the items one panel draws in full, each always-on automation's words whole (`leadWhole`) while they fit the
+ * panel's share (`residentWordsWhole`, the budget the resident's page keeps), in the order drawn; past it an item keeps
+ * its cut words, so no task's page of questions outgrows a console's live stream (`REQ-RESIDENT-SERVICES`).
+ */
+export function wholeWithin(items) {
+  const list = Array.isArray(items) ? items : [];
+  const whole = residentWordsWhole(list.map((it) => (typeof it?.leadWhole === "string" ? it.leadWhole : null)));
+  return list.map((it, i) => (typeof it?.leadWhole !== "string" || whole.has(i) ? it : { ...it, leadWhole: null }));
+}
+
 /** How many choices a card in a lane draws (the WorkBoard card: "at most two choices"); the rest are on its task. */
 export const NEED_CARD_CHOICES = 2;
 
@@ -491,7 +506,7 @@ export function needItemHtml(item, { size = "row", now = null, viewer = false, s
     const cardActs = answer || answerLink || links || item.acts ? html`<div class="ny__acts">${answer ?? answerLink ?? links ?? item.acts}${said}</div>` : null;
     const meta = item.meta ? html`<p class="tk__meta">${item.meta}</p>` : null;
     // `data-slot-here`: the card a choice's preview is for, marked while that stands above the lanes (`script.mjs` `openSlot`).
-    return html`<article class="${cardCls}" data-slot-here>${topHtml(item, now, { kind: false, viewer })}${title}${back ?? leadHtml(item)}${detail}${beside}${advice}${suggest}${blocks}${more}${ro}${cardActs}${meta}</article>`;
+    return html`<article class="${cardCls}" data-slot-here>${topHtml(item, now, { kind: false, viewer })}${title}${back ?? leadHtml(item, { compact: true })}${detail}${beside}${advice}${suggest}${blocks}${more}${ro}${cardActs}${meta}</article>`;
   }
   if (size === "full") {
     const parts = moreParts(item.more, item.checked, item.folds ?? null);
@@ -500,5 +515,5 @@ export function needItemHtml(item, { size = "row", now = null, viewer = false, s
   }
   // What pi-dispatch raised of a task says its second line here too: why none goes back, or what is wrong beside what stopped it.
   // `data-slot-here`: on Home a choice's preview opens right under its row, not under every row after it.
-  return html`<li class="ny" data-slot-here>${topHtml(item, now, { viewer })}${title}${back}${leadHtml(item)}${item.raised === true ? detail : null}${beside}${factsHtml(item, { now })}${moreHtml(item)}${ro}${acts}</li>`;
+  return html`<li class="ny" data-slot-here>${topHtml(item, now, { viewer })}${title}${back}${leadHtml(item, { compact: true })}${item.raised === true ? detail : null}${beside}${factsHtml(item, { now })}${moreHtml(item)}${ro}${acts}</li>`;
 }
