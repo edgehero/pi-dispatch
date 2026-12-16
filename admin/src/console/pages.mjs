@@ -184,7 +184,7 @@ import { LOCKS_READ_MS, RUN_MIRROR_READ_MS, RUN_RECORD_UNREAD, runPlaces, TRIGGE
 import { fromNewerRelease } from "../newer-release.mjs";
 import { agentReadProjection } from "../agent-read.mjs";
 import { runAnswerDraft } from "./panels/run.mjs";
-import { HOME_WORK_MAX, homeActivity, homeFlow, homeGreeting, homeNext, homePins, homeResidentIds, homeSuggest, homeWeek, homeWork, homeYou } from "./panels/home.mjs";
+import { HOME_RUNS_ZOOMS, HOME_WORK_MAX, homeActivity, homeFlow, homeGreeting, homeNext, homePins, homeResidentIds, homeRuns, homeSuggest, homeWeek, homeWork, homeYou } from "./panels/home.mjs";
 import { projectBoard, taskPanel, tasksBoard, tasksHeadline, tasksTools } from "./panels/tasks.mjs";
 import { homeComposer, newTaskDialog, newTaskNext, newTaskUnder } from "./panels/new-task.mjs";
 import { taskDraftPanel } from "./panels/task-draft.mjs";
@@ -356,7 +356,7 @@ const PAGE_PANELS = Object.freeze({
   // swapping panels; on a phone, where the layout is one column, Needs you comes first once the checklist is gone.
   // Issue #1168: every resident under the four numbers, one chip each, where the triggers file declares any.
   // Issue #1356: Home (the WorkHome card), the first run's checklist first while it stands.
-  overview: [["p-setup", overviewSetup], ["p-setup-pi", overviewSetupPi], ["p-setup-empty", overviewSetupEmpty], ["p-wh-flow", homeFlow], ["p-wh-new", homeComposer], ["p-wh-you", homeYou], ["p-wh-work", homeWork], ["p-wh-suggest", homeSuggest], ["p-wh-pins", homePins], ["p-wh-activity", homeActivity], ["p-wh-week", homeWeek], ["p-wh-next", homeNext]],
+  overview: [["p-setup", overviewSetup], ["p-setup-pi", overviewSetupPi], ["p-setup-empty", overviewSetupEmpty], ["p-wh-flow", homeFlow], ["p-wh-runs", homeRuns], ["p-wh-new", homeComposer], ["p-wh-you", homeYou], ["p-wh-work", homeWork], ["p-wh-suggest", homeSuggest], ["p-wh-pins", homePins], ["p-wh-activity", homeActivity], ["p-wh-week", homeWeek], ["p-wh-next", homeNext]],
   timeline: [["p-wrt-chart", overviewTimeline]],
   system: [["p-waiting", overviewWaiting], ["p-active", overviewActive], ["p-caps", overviewCaps], ["p-waitlists", overviewWaitlists], ["p-hosts", overviewHosts]],
   runs: [["p-filters", runsFilters], ["p-summary", runsSummary], ["p-runs", runsTable]],
@@ -488,7 +488,7 @@ const PAGE_LAYOUT = Object.freeze({
     Object.freeze({ cls: "cols", items: Object.freeze(["p-setup", Object.freeze({ cls: "stack", items: Object.freeze(["p-setup-pi", "p-setup-empty"]) })]) }),
     // Issue #1356: the WorkHome card's layout: the lanes across, then new work, Needs you and what runs on the left, and
     // pi's suggestions, the pins, the day's activity, the week and what comes next on the right.
-    Object.freeze({ cls: "wf-stack", items: Object.freeze(["p-wh-flow"]) }),
+    Object.freeze({ cls: "wf-stack", items: Object.freeze(["p-wh-flow", "p-wh-runs"]) }),
     Object.freeze({ cls: "wf-cols", slotAfter: true, items: Object.freeze([Object.freeze({ cls: "wf-stack", items: Object.freeze(["p-wh-new", "p-wh-you", "p-wh-work"]) }), Object.freeze({ cls: "wf-stack", items: Object.freeze(["p-wh-suggest", "p-wh-pins", "p-wh-activity", "p-wh-week", "p-wh-next"]) })]) }),
   ]),
   // Issue #1356: the System holding page, the overview's machinery in the order it stood there: In line and Running,
@@ -547,9 +547,9 @@ export function panelIds(name) {
 const PAGE_PARAMS = Object.freeze({
   setup: [],
   sandboxes: ["id", "repo", "index", "ref", "host", "pin", "request", "gatewaySelect", "fromRun"],
-  // Issue #1356: the timeline's query is the Timeline page's now; the overview answers 308 there with it. Home's own is
-  // `week=today`, its Last 7 days on Today.
-  overview: ["week"],
+  // Issue #1356: the timeline's query is the Timeline page's now; the overview answers 308 there with it. Home's own are
+  // `week=today`, its Last 7 days on Today, and (issue #1476) `window`, its run summary's window.
+  overview: ["week", "window"],
   system: [],
   timeline: [...TIMELINE_QUERY_KEYS],
   runs: [...RUN_FILTER_FIELDS, "before", "touched", "days", "scope"],
@@ -912,7 +912,10 @@ export function parsePageQuery(name, searchParams) {
     case "overview": {
       const week = one("week");
       if (week !== null && week !== "today") return { refusal: "week must be today, or not given for the last 7 days" };
-      return { query: Object.freeze(week === null ? {} : { week }) };
+      // Issue #1476: the run summary's window, Home's own name for it, since a timeline's `zoom` on Home opens the Timeline (#1356).
+      const runsWindow = one("window");
+      if (runsWindow !== null && !HOME_RUNS_ZOOMS.includes(runsWindow)) return { refusal: `window must be one of ${HOME_RUNS_ZOOMS.join(", ")}` };
+      return { query: Object.freeze({ ...(week === null ? {} : { week }), ...(runsWindow === null ? {} : { window: runsWindow }) }) };
     }
     case "tasks": {
       // Issue #1357: closed values, a project id and an item's reference, each refused by its rule and never echoed.
@@ -986,6 +989,8 @@ export function pageQueryString(name, query) {
     if (q.scope) p.set("scope", q.scope);
   }
   if (name === "trigger-add" && q.recipe) p.set("recipe", q.recipe);
+  // Home's week and its run summary's window, so a live page's reconnect keeps both (issue #1476).
+  if (name === "overview") for (const k of PAGE_PARAMS.overview) if (typeof q[k] === "string" && q[k] !== "") p.set(k, q[k]);
   if (name === "task") {
     for (const k of PAGE_PARAMS.task) if (typeof q[k] === "string" && q[k] !== "") p.set(k, q[k]);
     if (q.change === true) p.set("change", "1");
@@ -1055,7 +1060,14 @@ export function pageQueryString(name, query) {
  * query.
  */
 export function dataQueryOf(name, query) {
-  return name === "timeline" ? Object.freeze({}) : query;
+  if (name === "timeline") return Object.freeze({});
+  // Home's run summary's window (issue #1476) chooses how the same snapshot is drawn too, so Home's streams on any window read
+  // once a tick; its week chooses what is read (`weekSpend`), so it stays.
+  if (name === "overview" && query && Object.hasOwn(query, "window")) {
+    const { window: _drawnOnly, ...read } = query;
+    return Object.freeze(read);
+  }
+  return query;
 }
 
 // ---- where a sign-in lands ------------------------------------------------------------------------------------------

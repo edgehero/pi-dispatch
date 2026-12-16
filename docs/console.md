@@ -906,7 +906,7 @@ opens the page it pointed at.
 
 | Page | What it shows |
 |---|---|
-| `/` | Home ([Home](#home)): a greeting and a line that says what needs you; where the work is, the six lanes of the work in flight with one line of health under them; what needs you, the most urgent first; what pi is working on; what pi did today with the automations that run all the time; the pins; the last 7 days' spend; and what comes next. A deployment that has never run a job sees what stands before its first job first, Home's panels under it ([First run](#first-run)). With the timeline's query (`?rows=`, `?zoom=`, `?project=`, `?anchor=`) it answers 308 to `/timeline`, the query kept. |
+| `/` | Home ([Home](#home)): a greeting and a line that says what needs you; where the work is, the six lanes of the work in flight with one line of health under them; what ran and what is next, the run timeline as one row per project over the last 3 hours (`?window=1h` or `24h` for another); what needs you, the most urgent first; what pi is working on; what pi did today with the automations that run all the time; the pins; the last 7 days' spend; and what comes next. A deployment that has never run a job sees what stands before its first job first, Home's panels under it ([First run](#first-run)). With the timeline's query (`?rows=`, `?zoom=`, `?project=`, `?anchor=`) it answers 308 to `/timeline`, the query kept. |
 | `/tasks` | Tasks ([Tasks](#tasks)), live: every task pi works on, by where it stands, in six lanes (In line, Working, Needs you, In review, Ready to merge, Done) or as a list, with one task open beside it. `?view=list` is the list, `?project=<id>` and `?who=pi` or `?who=people` leave tasks out, `?all=<lane>` draws a lane past its first ten, and `?open=<item>` (`github:acme/web#131`) opens a task, `?do=` with it a [To do's](#a-to-do-on-its-task) form with one choice picked. Operators read the titles and act; a viewer reads references, facts and numbers. |
 | `/tasks/<item>` | One task's own page ([A task's page](#a-tasks-page)), live: `github:acme/web#131`, encoded as one part of the address. What it needs, whole, with every way to answer; its story, facts, work and steps; how a request is written and how an answer travels. `?draft=open` fills the answer with the [answer rule's](answer-rules.md) draft, `?draft=own` leaves it aside. `?do=` opens a [To do's](#a-to-do-on-its-task) form with a choice picked (`ordered`, `done`, `cannot`), or asks for a day (`remind`, `day`). A viewer reads its references, counts, steps and times. |
 | `/tasks/new` | New task ([New task](#new-task)), live, operators only: a task in your words, its automation and its options, with a preview and a Confirm, over the board; then what became of it. `?project=`, `?repository=` and `?automation=` choose what the form starts with, `?folder=` a folder by its place in the project, `?options=` names the automation your options were set for, `?ask=<id>` follows one, `?draft=<id>` a draft by pi, and `?goal=1` is the goal tab, which waits for #1310. |
@@ -1095,6 +1095,14 @@ card). Its heading greets you by the console's clock, which is UTC on every page
   (a failing doctor, a subscription to sign in to or used up, a wait check nobody can read, an automation that
   stopped), what of those it could not read, how many machines and how many of their slots are busy, and today's
   spend against its cap, with a link to System. Lanes that could not be read say so, never 0.
+- **What ran, and what is next** (issue #1476): the run timeline as a summary, one row per project, the last 3 hours left
+  of now and the next 90 minutes right of it. Each run is a thin bar: done grey, running blue, waiting for you purple with
+  a dotted tail to now, failed red, refused a dot, and what is in line a short dashed mark right of now. **1h**, **3h** and
+  **24h** change the window (`/?window=1h`; an address with a timeline's `zoom` opens the Timeline page instead), and
+  **Timeline** opens the full chart at the same window. A sentence under it counts the window and, for an operator, names
+  the two jobs in line due first; projects past the rows drawn are counted and are on the Timeline. An operator's bar says
+  what it was on hover and opens the run; a viewer's draws the same bars without words. What could not be read is said as the Timeline
+  page says it, and only a window read whole says it is quiet.
 - **What should pi do next?**: a sentence, its project and **Write the task**, which opens [New task](#new-task) with both
   filled in; nothing is made here. The buttons under it start the sentence for you. An operator's alone.
 - **Needs you**: each Needs you item, the most urgent first, five at most (a question an automation that is always on

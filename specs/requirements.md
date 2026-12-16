@@ -3017,9 +3017,16 @@ writes retain their existing interactive confirmation. This adds no unattended p
   `admin/test/console-skills.test.mjs`, the WorkSkills ledger (`admin/test/console-ledger.test.mjs`).
 - **AMENDED 2026-12-12 (#1356), Home**: `/` shall be Home, the WorkHome card, titled Home, its heading a greeting by the
   console's clock (UTC) and the signed-in name. Given the fixture deployment it draws, after the first run's three, nine
-  panels in the card's order: Where the work is (`p-wh-flow`: the six lanes of `REQ-WORK-ITEMS` with each lane's count,
+  panels (ten since #1476) in the card's order: Where the work is (`p-wh-flow`: the six lanes of `REQ-WORK-ITEMS` with each lane's count,
   a line and up to three references, and one line of health: the machines' problems Needs you counts, the hosts' busy
-  slots and today's spend against its cap), What should pi do next (`p-wh-new`, AMENDED 2026-12-13: the composer of #1358, which takes a sentence and its project
+  slots and today's spend against its cap), What ran, and what is next (`p-wh-runs`, ADDED 2026-12-16, #1476, the owner's
+  request of 15 Dec: the run timeline as a summary under the strip, one row per project from the Timeline page's own model
+  and reads, each run a thin bar of its kind with a dotted tail to now for one that waits for a person and a short dashed
+  mark right of now for one in line, 1h, 3h (Home's own) and 24h in its head as Home's own `window` (`/?window=1h`: a
+  timeline's `zoom` on Home opens the Timeline page, #1356) and Timeline opening the full chart at the same window, a
+  sentence that counts the window, the rows past the cap apart, and for an operator names the two jobs in line due first,
+  an operator's bar naming its run on hover and opening it, a viewer's with no words and no link, and what was not read
+  said by the Timeline page's own rule), What should pi do next (`p-wh-new`, AMENDED 2026-12-13: the composer of #1358, which takes a sentence and its project
   to New task, an operator's on a console that takes changes), Needs you (`p-wh-you`), pi is working on (`p-wh-work`: each running job's project,
   reference, step, age and limit, the hold its run reserved, and "spent: shown when the run ends"), pi suggests
   (`p-wh-suggest`, the tile of #1314, #1268 and #1313, an operator's), Pinned (`p-wh-pins`), What pi did
@@ -3037,7 +3044,8 @@ writes retain their existing interactive confirmation. This adds no unattended p
   question that names no item), its line says how many, "and 2 more without a task", "at least" where a read behind the one
   number was not made. Tests:
   `admin/test/console-overview.test.mjs`, `admin/test/console-pages.test.mjs`, `admin/test/console-panel-goldens.test.mjs`,
-  the WorkHome ledger (`admin/test/console-ledger.test.mjs`), `admin/test/console-resident-asks.test.mjs`.
+  the WorkHome ledger (`admin/test/console-ledger.test.mjs`), `admin/test/console-resident-asks.test.mjs`, and since #1476
+  `admin/test/console-home-runs.test.mjs`.
 - **AMENDED 2026-12-13 (#1357), Tasks**: `/tasks` (viewer, live) shall be the WorkBoard card: every task in flight, an
   issue or a pull request, in the six lanes of `REQ-WORK-ITEMS`, each lane with its count and a line on what it means.
   - **A card** shall show its project, its reference, for an operator its title, one line on what is so now, how long it
@@ -14936,3 +14944,4 @@ since every value in it is the console's and the person's.
 | 2026-12-16 (#1495, an automation's question reads as a job's) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, the Needs you item's bullet: quoted words keep their line breaks, tidied, in a card, in full, on an automation's page and a council's (rows stay one line), and an automation's question is whole in full within the panel's share. UNCHANGED, checked: `REQ-CONSOLE-SECURITY` (l), since the words are still an operator's alone and escaped line by line, and `REQ-RESIDENT-SERVICES`' bound on the live stream, which `wholeWithin` keeps on a task's page as the resident's page keeps it. |
 | 2026-12-16 (#1495, an automation's question as its task's row) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED** again, the Needs you item's bullet: an always-on automation's question on a task is that task's item (reference, project, title for an operator), its request drawn as a run's, its choices buttons that open their preview; its task's own page keeps the automation as the reference. Home's read of an automation's question (the #1462 amendment) gives its labels with its words, since Home now draws its buttons, and a read-only console's load keeps its request without the choices' effects and pi's suggestion. UNCHANGED, checked: `REQ-CONSOLE-SECURITY` (l) (a title and the words stay an operator's, a viewer reads the reference, the project and the priority as a task's, and a read-only console keeps the ask without its choices, as for a run's request) and the `question-answer` action's rules (the same preview and Confirm as on its page). |
 | 2026-12-16 (#1495, a resident's request) | **`REQ-RESIDENT-SERVICES` AMENDED**, "Its questions": a question block may carry a job's request fields, held to the same bounds against its item's forge, drawn as a job's on every page that draws the question, as its worker stored it (a link or a block a secret stood in held back and counted, said on the resident's page), and counted toward each panel's share of words, past which it is drawn only where its own question is opened. UNCHANGED, checked: `REQ-CONSOLE-SECURITY` (l) (the words stay an operator's; every role reads the priority and counts, as of a job's request) and `REQ-QUESTION-LIFECYCLE`. |
+| 2026-12-16 (#1476, the run timeline on Home) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, Home's panels, ten now: What ran, and what is next (`p-wh-runs`), the run timeline as a summary under the strip, from the Timeline page's model and reads, 1h, 3h and 24h as Home's own `window` parameter (Home answers a timeline's `zoom` with the Timeline page since #1356, so the run summary cannot take it), its sentence (what is next an operator's), an operator's named bars and a viewer's bare ones, and what was not read said by the Timeline page's own rule; the test list names `admin/test/console-home-runs.test.mjs`. `DES-OPERATOR-CONSOLE` AMENDED beside it. UNCHANGED, checked: the Timeline page (`p-wrt-chart`) and its default window (24h), and `REQ-CONSOLE-SECURITY` (a viewer's bars name no run). |

@@ -19,8 +19,9 @@ import { NEEDS_YOU_HELP, NEEDS_YOU_HOME_MAX, needItemHtml } from "../needs-you.m
 import { shortRefOf } from "../roadmap-status.mjs";
 import { needsOffTask, waitsForCouncil, withCouncilText } from "../task-board.mjs";
 import { explainWait, waitContextOf } from "../wait-words.mjs";
-import { ageText, canAct, count, moneyHtml, plural, progressText, snapshotMissingText, timeHtml } from "./common.mjs";
-import { NEEDS_READS, activeUnreadText, hrefTo, needsCountOf, needsItemsOf, needsNotes, needsOf, projectSlot, projectsByJob, slotsOf, spendTodayFacts, waitingOf } from "./overview.mjs";
+import { RUN_ID_RE, ageText, canAct, count, moneyHtml, plural, progressText, snapshotMissingText, timeHtml, unaskedQueuesText, waitingFloor } from "./common.mjs";
+import { TIMELINE_DEFAULTS, timelineModel } from "../timeline.mjs";
+import { NEEDS_READS, UNREAD, activeUnread, activeUnreadText, hostsOf, hrefTo, needsCountOf, needsItemsOf, needsNotes, needsOf, projectSlot, projectsByJob, slotsOf, spendTodayFacts, waitingOf } from "./overview.mjs";
 import { WORK_LANE_REFS, workItemOfRun } from "../../work-view.mjs";
 import { PINS_UNREAD_TEXT, pinnedBy, subjectOf } from "./pins.mjs";
 import { agentWritesLine } from "./agent-writes.mjs";
@@ -82,7 +83,13 @@ export const HOME_WORDS = Object.freeze({
   lineUnread: "The jobs in line could not be read.",
   roadmapsUnread: "The roadmaps could not be read.",
   pinsEmpty: "Nothing is pinned. A kept page or file is pinned from its run's page or its always-on automation's page.",
+  runsTitle: "What ran, and what is next",
+  runsTimeline: "Timeline",
 });
+
+/** Issue #1476: the windows Home's run timeline offers, and its own, which the Timeline page's default (24h) is not. */
+export const HOME_RUNS_ZOOMS = Object.freeze(["1h", "3h", "24h"]);
+export const HOME_RUNS_ZOOM = "3h";
 
 /** The Needs you kinds that are the machines' problems, which the health line names (a request or a failed job is not). */
 const HEALTH_KINDS = Object.freeze(["doctor", "subscription-sign-in", "subscription-used", "wait-unclear", "resident"]);
@@ -432,7 +439,9 @@ const weekNote = (view) => {
  */
 export const homeWeek = homePanel(HOME_WORDS.weekTitle, (s, view) => {
   const today = view.query?.week === "today";
-  const seg = ui.seg([{ label: "7 days", href: hrefTo(view, "overview") ?? "/", on: !today }, { label: "Today", href: hrefTo(view, "overview", { week: "today" }) ?? "/?week=today", on: today }], { label: "Range" });
+  // The run summary's window stays as the week changes (issue #1476), as its own links keep the week.
+  const runsWindow = typeof view.query?.window === "string" ? view.query.window : null;
+  const seg = ui.seg([{ label: "7 days", href: hrefTo(view, "overview", { window: runsWindow }) ?? "/", on: !today }, { label: "Today", href: hrefTo(view, "overview", { week: "today", window: runsWindow }) ?? "/?week=today", on: today }], { label: "Days" });
   const spend = hrefTo(view, "insights");
   const end = spend === null ? null : html`<a class="link" href="${spend}">Spend</a>`;
   if (today) {
@@ -460,6 +469,144 @@ export const homeWeek = homePanel(HOME_WORDS.weekTitle, (s, view) => {
   });
   const label = `What each of the last 7 days cost: ${days.map((d) => `${dayName(d.date)} ${amountOf(d)}`).join(", ")}`;
   return wfCard({ title: HOME_WORDS.weekTitle, end, body: html`${seg}<p class="wk__tot">${known.length === 0 ? html`<span><b>-</b> spent, not known</span>` : html`<span><b>${floor ? "at least " : about ? "about " : ""}${moneyHtml(total, { spent: true })}</b> spent</span>`}</p>${stateTile(HOME_WORDS.weekWaits, HOME_WORDS.weekText)}<svg class="wk-chart" viewBox="0 0 336 42" role="img" aria-label="${label}">${cells}</svg>${read.partial === true ? html`<p class="wf-sys__l">${HOME_WORDS.weekPartial}</p>` : null}${weekNote(view)}` });
+});
+
+// ---- What ran, and what is next (issue #1476) ------------------------------------------------------------------------------
+
+/** How the run summary draws each kind of item: a class of the design's (`.tp--*`), and a refusal as a dot. */
+const RUNS_CLASS = Object.freeze({ ok: "tp--ok", run: "tp--run", parked: "tp--parked", failed: "tp--failed", held: "tp--held", wait: "tp--wait", refused: "rsum-ref" });
+/** What the sentence counts of each kind (`timelineModel`'s row counts), in its order; jobs in line are named under Next. */
+const RUNS_COUNTED = Object.freeze([["running", "running"], ["parked", "waiting for you"], ["completed", "done"], ["cancelled", "cancelled"], ["failed", "failed"], ["refused", "refused"], ["held", "held"]]);
+/** The legend, as the card draws it, and the held slot the card's legend leaves out. */
+const RUNS_KEY = Object.freeze([["lg--ok", "Done"], ["lg--run", "Running"], ["lg--parked", "Waits for you"], ["lg--failed", "Failed"], ["lg--ref", "Refused"], ["lg--hold", "Held"], ["lg--wait", "In line"]]);
+/** A lane's height and where its bars sit in it (the card's rows: 6 px bars, 9 px apart, 6 from the top). */
+const RUNS_LANE_PX = 9;
+/** A job in line is a short dashed mark at its place right of now, as the card draws it, never a bar to the window's end. */
+const RUNS_WAIT_PCT = 6;
+
+const hhmm = (ms) => new Date(ms).toISOString().slice(11, 16);
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+/** When the window starts, with its day where that is not now's ("15 Dec 15:39" at 24h). */
+const sinceWords = (start, now) => (new Date(start).toISOString().slice(0, 10) === new Date(now).toISOString().slice(0, 10) ? hhmm(start) : `${new Date(start).getUTCDate()} ${MONTHS[new Date(start).getUTCMonth()]} ${hhmm(start)}`);
+/** The future a window shows, in words: "the next 30 minutes", "the next 90 minutes", "the next 12 hours". */
+const nextWords = (ms) => (ms >= 2 * 3_600_000 ? `the next ${Math.round(ms / 3_600_000)} hours` : `the next ${Math.round(ms / 60_000)} minutes`);
+const runHrefOf = (view, id) => hrefTo(view, "run", { id });
+
+/**
+ * One row of bars (the card's `rsum__r`): the future shaded, the window's ticks, now, and each item a thin bar on its lane,
+ * a refusal a dot, a park with its dotted tail to now, and a job in line a short mark at when it is due. An operator's bar
+ * opens its run, its link named by the run's id alone (`RUN_ID_RE`), and says what it was in its `<title>`, shown on hover;
+ * anyone else's draws the same bar with no words and no link. A park from before the window has no pill (the model's
+ * `pill`), so its tail carries its title and its link, as the Timeline page draws it.
+ */
+function runsRowSvg(row, model, view, operator) {
+  const lanes = Array.isArray(row.lanes) ? row.lanes : [];
+  const height = RUNS_LANE_PX * Math.max(1, lanes.length) + RUNS_LANE_PX;
+  const grid = model.axis.map((t) => html`<line class="tg" x1="${t.x}%" x2="${t.x}%" y1="0" y2="100%"/>`);
+  const bars = lanes.flatMap((lane, k) => lane.map((it) => {
+    const y = 6 + RUNS_LANE_PX * k;
+    const cls = RUNS_CLASS[it.kind] ?? "tp--ok";
+    const said = operator && typeof it.title === "string" ? it.title : null;
+    const titled = said === null ? null : html`<title>${said}</title>`;
+    // A job in line sits at when it is due (its `startAt`, now for one due already): the model pulls a waiting pill left so
+    // its label fits, and Home draws no label. Every other bar is where and as wide as the model makes it, a pill never
+    // narrower than one can hover (`PILL_MIN_PCT`).
+    const x = it.kind === "wait" && Number.isFinite(it.startAt) ? Math.min(100 - RUNS_WAIT_PCT, Math.max(0, ((it.startAt - model.start) / (model.end - model.start)) * 100)).toFixed(2) : it.x;
+    const w = it.kind === "wait" ? Math.min(Number(it.w), RUNS_WAIT_PCT) : Number(it.w);
+    const tailed = it.kind === "parked" && it.tailX !== null && Number(it.tailX) < Number(model.nowX);
+    const pill = it.kind !== "parked" || it.pill !== false;
+    const shape = it.kind === "refused"
+      ? html`<circle class="${cls}" cx="${x}%" cy="${y + 3}" r="4">${titled}</circle>`
+      : pill ? html`<rect class="${cls}" x="${x}%" y="${y}" width="${w.toFixed(2)}%" height="6" rx="3">${titled}</rect>` : null;
+    const tail = tailed ? html`<line class="tail" x1="${it.tailX}%" x2="${model.nowX}%" y1="${y + 3}" y2="${y + 3}">${pill ? null : titled}</line>` : null;
+    const href = operator && typeof it.jobId === "string" && RUN_ID_RE.test(it.jobId) ? runHrefOf(view, it.jobId) : null;
+    if (shape === null && tail === null) return null;
+    return href === null ? html`${shape}${tail}` : html`<a href="${href}" aria-label="Open ${it.jobId}">${shape}${tail}</a>`;
+  }));
+  const future = model.current ? html`<rect class="tl-future" x="${model.nowX}%" y="0" width="${(100 - Number(model.nowX)).toFixed(2)}%" height="100%"/>` : null;
+  const now = model.current ? html`<line class="tnow" x1="${model.nowX}%" x2="${model.nowX}%" y1="0" y2="100%"/>` : null;
+  // A row whose bars open runs is a group of links, which `img` would hide from a screen reader (the Timeline's rule).
+  const role = operator ? "group" : "img";
+  return html`<svg class="rsum__r" height="${height}" role="${role}" aria-label="${row.key === null ? "No project" : row.label} runs">${future}${grid}${now}${bars}</svg>`;
+}
+
+/**
+ * The axis under the rows: each tick's time, and now's cap. The half hours, the ticks near now and those near the right edge
+ * drop on a narrow screen (`tax--wide`), where they would sit under the cap or past the edge.
+ */
+function runsAxisSvg(model) {
+  const ticks = model.axis.filter((t) => t.label !== null).map((t) => {
+    const half = new Date(t.at).getUTCMinutes() !== 0;
+    const near = model.current && Math.abs(Number(t.x) - Number(model.nowX)) < 15;
+    const edge = Number(t.x) > 90;
+    return html`<text class="tax${half || near || edge ? " tax--wide" : ""}" x="${t.x}%" y="14" text-anchor="middle">${t.label}</text>`;
+  });
+  const cap = model.current ? html`<rect class="tnowcap" x="${model.nowX}%" y="2" width="46" height="18" rx="9" transform="translate(-23 0)"/><text class="tnowcap-t" x="${model.nowX}%" y="15" text-anchor="middle">${model.nowLabel}</text>` : null;
+  return html`<span></span><svg class="rsum__r rsum__r--axis" height="24" aria-hidden="true">${ticks}${cap}</svg>`;
+}
+
+/**
+ * The sentence under the rows: since when, how many runs in how many projects, each kind counted from every drawn row's own
+ * counts (what fit in no lane among them), the rows past the cap counted apart, and what is next: the two jobs in line due
+ * first, each by its job and what it waits for, as the Timeline page's titles say it.
+ */
+function runsSentence(model, now, operator) {
+  const rows = model.rows;
+  const count = (r, key) => (Number.isSafeInteger(r.counts?.[key]) ? r.counts[key] : 0);
+  const total = (key) => rows.reduce((n, r) => n + count(r, key), 0);
+  const runs = RUNS_COUNTED.reduce((n, [key]) => n + total(key), 0);
+  // A project counts where something ran in the window, not where a job only waits in line.
+  const projects = rows.filter((r) => r.key !== null && RUNS_COUNTED.some(([key]) => count(r, key) > 0)).length;
+  const counted = RUNS_COUNTED.map(([key, word]) => [total(key), word]).filter(([n]) => n > 0).map(([n, word]) => `${n} ${word}`);
+  // What is next names jobs and what they wait for, which are an operator's words as a bar's title is; anyone else reads the
+  // counts. The two due first come first, and of two due alike the one with the lower id (`startAt` is now for one due already).
+  const waits = operator ? rows.flatMap((r) => (Array.isArray(r.lanes) ? r.lanes.flat() : [])).filter((i) => i.kind === "wait" && typeof i.title === "string").sort((a, b) => (a.startAt ?? Infinity) - (b.startAt ?? Infinity) || String(a.jobId).localeCompare(String(b.jobId))) : [];
+  const next = waits.slice(0, 2).map((i) => (typeof i.jobId === "string" && !i.title.includes(i.jobId) ? `${i.jobId}: ${i.title}` : i.title));
+  const head = `Since ${sinceWords(model.start, now)}, ${plural(runs, "run")}${projects > 0 ? ` in ${plural(projects, "project")}` : ""}.`;
+  // The rows past the cap are counted, not drawn: how many, and what they hold, which the Timeline draws.
+  const cut = Number.isSafeInteger(model.rowsMore?.rows) && model.rowsMore.rows > 0 ? model.rowsMore : null;
+  const more = cut === null ? "" : ` ${plural(cut.rows, "more project")}, with ${plural(cut.items, "more item")}, on the Timeline.`;
+  // Each job in line its own sentence: a title has commas and semicolons of its own.
+  const nextWords = next.map((t, k) => ` ${k === 0 ? "Next" : "Then"}: ${t.replace(/\.$/, "")}.`).join("");
+  return html`<p class="rsum__sum"><b>${head}</b>${counted.length > 0 ? ` ${counted.join(", ")}.` : ""}${nextWords}${more}</p>`;
+}
+
+/**
+ * Issue #1476, the WorkHome card's `p-wh-runs`: the run timeline as a summary under Where the work is. One row per project,
+ * from the same model and the same reads as the Timeline page (`timelineModel` over the snapshot's runs of the day, its
+ * running and waiting jobs and its parks), 1h, 3h (Home's own) and 24h in its head (`?window=`, Home's own parameter: Home
+ * answers a timeline's `zoom` with the Timeline page, #1356), and Timeline opening the full chart at the same window. What
+ * was not read is said by the Timeline page's own rule, and a quiet window says so and still draws what is in line.
+ */
+export const homeRuns = homePanel(HOME_WORDS.runsTitle, (s, view) => {
+  if (!Number.isFinite(view.now)) return wfCard({ title: HOME_WORDS.runsTitle, body: html`<p class="wf-sys__l">${snapshotMissingText(view)}</p>` });
+  const operator = view.role === "operator";
+  const zoom = typeof view.query?.window === "string" && HOME_RUNS_ZOOMS.includes(view.query.window) ? view.query.window : HOME_RUNS_ZOOM;
+  const projects = projectsByJob(s);
+  const parked = (Array.isArray(s.parked) ? s.parked : []).map((p) => ({ ...p, project: typeof p?.project === "string" ? p.project : projects.get(p?.jobId) ?? null }));
+  const model = timelineModel({ now: view.now, zoom, rows: "project", runs: s.runsDay ?? [], active: Array.isArray(s.active) ? s.active : [], hostJobs: hostsOf(s), waiting: s.waiting ?? null, parked });
+  // The Timeline page's read rule (`overviewTimeline`): each read that was not whole says so, and the quiet line only over a
+  // run history, a waiting read and the running jobs all read whole.
+  const runsRead = s.runsDay !== null && typeof s.runsDay === "object" && Array.isArray(s.runsDay.runs);
+  const runsWhole = runsRead && s.runsDay.partial !== true;
+  const w = waitingOf(s);
+  const notes = [
+    runsRead ? null : UNREAD.runs,
+    w === null ? UNREAD.waiting : waitingFloor(w)?.text ?? null,
+    activeUnread(s) ? unaskedQueuesText(s) ?? UNREAD.activeTimeline : null,
+    runsRead && s.runsDay.partial === true ? UNREAD.runsPartial : null,
+    runsRead && s.runsDay.floor ? UNREAD.runsFloor : null,
+  ].filter(Boolean);
+  const quiet = model.empty && runsWhole && w !== null && waitingFloor(w) === null && !activeUnread(s);
+  const week = view.query?.week === "today" ? "today" : null;
+  const seg = ui.seg(HOME_RUNS_ZOOMS.map((z) => ({ label: z, href: hrefTo(view, "overview", { window: z === HOME_RUNS_ZOOM ? null : z, week }), on: z === zoom })), { label: "Window" });
+  const timeline = hrefTo(view, "timeline", { zoom: zoom === TIMELINE_DEFAULTS.zoom ? null : zoom });
+  const end = html`${seg}${timeline === null ? null : html`<a class="link" href="${timeline}">${HOME_WORDS.runsTimeline}</a>`}`;
+  const sub = `since ${sinceWords(model.start, view.now)} UTC, and ${nextWords(model.end - view.now)}`;
+  const rows = model.rows.map((row) => html`<span class="rsum__lbl">${row.key === null ? html`<span class="wf-sys__l">no project</span>` : ptagHtml(row.label, s)}</span>${runsRowSvg(row, model, view, operator)}`);
+  const key = html`<p class="keyrow">${RUNS_KEY.map(([cls, word]) => html`<span><i class="lg ${cls}"></i>${word}</span>`)}</p>`;
+  const body = html`${rows.length > 0 ? html`<div class="rsum">${rows}${runsAxisSvg(model)}</div>${runsSentence(model, view.now, operator)}` : quiet ? html`<p class="wf-sys__l">${UNREAD.timelineQuiet}</p>` : null}${notes.map((n) => html`<p class="wf-sys__l">${n}</p>`)}${rows.length > 0 ? key : null}`;
+  return wfCard({ title: HOME_WORDS.runsTitle, sub, end, body });
 });
 
 /** Coming up: the jobs in line (the oldest first, with what holds each), what is next on the roadmaps, each one's Now. */
