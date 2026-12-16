@@ -2,7 +2,7 @@
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { normCapacity, layoutCapacityChart, INSIGHTS_CAPACITY_JOBS_ONLY } from "../../insights-html.mjs";
-import { HOSTS_UNREAD, HOSTS_UNREAD_TEXT, timeHtml } from "./common.mjs";
+import { HOSTS_UNREAD, HOSTS_UNREAD_TEXT, exactTimeHtml } from "./common.mjs";
 
 const payload = (v) => v.data?.insights?.capacity;
 const note = (body) => html`<p class="sp-note note">${body}</p>`;
@@ -31,7 +31,7 @@ export function capacityPeak(v) {
   const c = payload(v), f = c?.fleet;
   // A peak of none over hosts nobody read is not a quiet fleet (issue #962): a peak the records do show is still theirs.
   if (c?.venuesUnreadable === true && !(f?.peak > 0)) return card("Fleet peak", html`${headline("not known", null)}${note(HOSTS_UNREAD_TEXT)}`);
-  return card("Fleet peak", html`${headline(f?.peak ?? "unknown", "jobs at once")}${note(c?.venuesUnreadable === true ? "Most jobs at once in one hour, over the hosts the run records name: the hosts themselves could not be read, so the fleet's peak may be higher." : "Most jobs at once in one hour, all hosts added.")}${valid(c?.totalSlots) ? note(`${c.totalSlots} slots in the current fleet; past capacity may differ.`) : null}${timeHtml(f?.peakAtMs)}`);
+  return card("Fleet peak", html`${headline(f?.peak ?? "unknown", "jobs at once")}${note(c?.venuesUnreadable === true ? "Most jobs at once in one hour, over the hosts the run records name: the hosts themselves could not be read, so the fleet's peak may be higher." : "Most jobs at once in one hour, all hosts added.")}${valid(c?.totalSlots) ? note(`${c.totalSlots} slots in the current fleet; past capacity may differ.`) : null}${exactTimeHtml(f?.peakAtMs)}`);
 }
 export function capacityWait(v) {
   const w = payload(v)?.fleet?.waits;
@@ -39,7 +39,7 @@ export function capacityWait(v) {
 }
 export function capacityMemory(v) {
   const f = payload(v)?.fleet;
-  return card("Promised memory", html`${headline(percent(f?.promisedMemPerMille), "at the busiest hour")}${note("Of every host's memory budget.")}${timeHtml(f?.busiestHourMs)}${residentsShare(v)}`);
+  return card("Promised memory", html`${headline(percent(f?.promisedMemPerMille), "at the busiest hour")}${note("Of every host's memory budget.")}${exactTimeHtml(f?.busiestHourMs)}${residentsShare(v)}`);
 }
 
 /**
@@ -57,7 +57,7 @@ function residentsShare(v) {
 }
 export function capacityWindow(v) {
   const c = normCapacity(payload(v));
-  return html`${c?.window ? note(html`From ${timeHtml(c.window.fromMs)} to ${timeHtml(c.window.toMs)}. Each bar is ${c.window.bucketMs / 3_600_000} hour${c.window.bucketMs === 3_600_000 ? "" : "s"}.`) : null}${ui.banner({ status: "attention", title: "Jobs only", body: "A machine busy with other work reads as idle. These numbers count pi-dispatch jobs, not the machine." })}`;
+  return html`${c?.window ? note(html`From ${exactTimeHtml(c.window.fromMs)} to ${exactTimeHtml(c.window.toMs)}. Each bar is ${c.window.bucketMs / 3_600_000} hour${c.window.bucketMs === 3_600_000 ? "" : "s"}.`) : null}${ui.banner({ status: "attention", title: "Jobs only", body: "A machine busy with other work reads as idle. These numbers count pi-dispatch jobs, not the machine." })}`;
 }
 
 /**
@@ -101,7 +101,7 @@ function chart(host, c, tips, now) {
 export function capacityHosts(v, tips = []) {
   const raw = payload(v), c = normCapacity(raw);
   if (!c || c.unreachable) return card("Capacity not read", ui.banner({ status: "failed", title: "Capacity not read", body: c?.unreachable ?? "The report could not be read; the other Spend views still work." }));
-  if (c.noTime) return card("Capacity", ui.banner({ status: "idle", title: "No time in this window yet", body: html`This window starts at ${timeHtml(c.fromMs)}.` }));
+  if (c.noTime) return card("Capacity", ui.banner({ status: "idle", title: "No time in this window yet", body: html`This window starts at ${exactTimeHtml(c.fromMs)}.` }));
   return html`<div class="stack">${c.hosts.length ? c.hosts.map((host) => {
     const original = raw.hosts?.find((h) => h.name === host.name);
     const venues = Array.isArray(original?.venues) ? original.venues.filter((s) => typeof s === "string" && /^[a-z][a-z0-9-]{0,63}$/.test(s)).slice(0, 16) : [];
@@ -112,7 +112,7 @@ export function capacityHosts(v, tips = []) {
       ${f?.missing ? note("Busy and idle are shares of covered time; no data is a share of the whole window.") : null}
       ${chart(host, c, tips, Number.isFinite(v.data?.insights?.nowMs) ? v.data.insights.nowMs : v.now)}
       ${f ? html`<div class="cp-facts">${ui.facts([["Jobs at once", `average ${f.avg}, peak ${f.peak}${f.slots === null ? "" : ` of ${f.slots}`}`], ["Promised", [f.memory, f.cpu].filter(Boolean).join(", ") || "unknown"], ["Wait for a slot", f.wait ?? "No run recorded one"]], { cols: 1 })}${ui.facts([["Full", f.full === null ? "unknown" : `${f.full} of the time`], ["CPU used", f.cpuUsed ?? "unknown"], ["Projects by run time", f.projects.length ? f.projects.join(", ") : "No project recorded"]], { cols: 1 })}</div>` : null}
-      ${host.truncated ? ui.banner({ status: "attention", title: "History truncated", body: html`History starts at ${timeHtml(host.fromMs)}. Earlier time is drawn as no data, never as idle.`, sm: true }) : null}
+      ${host.truncated ? ui.banner({ status: "attention", title: "History truncated", body: html`History starts at ${exactTimeHtml(host.fromMs)}. Earlier time is drawn as no data, never as idle.`, sm: true }) : null}
       ${(host.caveats ?? []).map((text) => html`<p class="sp-note cp-caveat">${text}</p>`)}${host.notes ? note(host.notes) : null}
     </div></article>`;
   }) : note(c.noRun)}${c.notDrawn && (c.notDrawn.numbers + c.notDrawn.empty + c.notDrawn["not-shared"] > 0) ? note(`Hosts not drawn past 20: ${(raw.hosts ?? []).filter((h) => !c.hosts.some((x) => x.name === h.name) && /^[A-Za-z0-9._-]{1,64}$/.test(h.name)).map((h) => h.name).join(", ")}.`) : null}${c.notDrawn?.unnamed ? note(`${c.notDrawn.unnamed} hosts not drawn: not a worker name.`) : null}${c.notDrawn?.repeated ? note(`${c.notDrawn.repeated} repeated host names not drawn.`) : null}</div>`;
@@ -128,6 +128,6 @@ export function capacityCoverage(v) {
 }
 export function capacityStates(v) {
   const raw = payload(v), c = normCapacity(raw);
-  const state = !c || c.unreachable ? { status: "failed", title: "Capacity not read", body: "The report did not answer, so nothing is drawn. The other Spend views still work." } : c.noTime ? { status: "idle", title: "No time in this window yet", body: html`This window starts at ${timeHtml(c.fromMs)}.` } : raw?.fleet?.incomplete ? { status: "attention", title: "Incomplete history", body: "Missing time is drawn as no data and is never counted as idle." } : { status: "ok", title: "History read", body: "History coverage is shown with each host. At most 20 hosts are drawn." };
+  const state = !c || c.unreachable ? { status: "failed", title: "Capacity not read", body: "The report did not answer, so nothing is drawn. The other Spend views still work." } : c.noTime ? { status: "idle", title: "No time in this window yet", body: html`This window starts at ${exactTimeHtml(c.fromMs)}.` } : raw?.fleet?.incomplete ? { status: "attention", title: "Incomplete history", body: "Missing time is drawn as no data and is never counted as idle." } : { status: "ok", title: "History read", body: "History coverage is shown with each host. At most 20 hosts are drawn." };
   return card("Other states", html`${ui.banner({ ...state, sm: true })}${raw?.venuesUnreadable ? ui.banner({ status: "attention", title: "Host venues not read", body: "The registry did not answer; host venues and current fleet slots remain unknown.", sm: true }) : raw?.venuesReadInPart ? ui.banner({ status: "attention", title: "Host venues read in part", body: "Some hosts' registry rows did not answer in time; their venues and current fleet slots remain unknown.", sm: true }) : null}`);
 }

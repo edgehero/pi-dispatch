@@ -77,9 +77,11 @@ const SYSTEM_HEAD = Object.freeze({ attr: null, scheme: SYSTEM_SCHEME });
  * #641) also carries `data-live` (the page name the event stream is opened for) and `data-query` (its query string,
  * encoded here like any value), so the script can reopen the stream with exactly what rendered the page. Neither is
  * ever read as markup: the script passes them to `EventSource` as a URL. `theme` (issue #737) is the person's theme
- * choice (`THEME_HEAD`); the theme button's script changes the same two places when it is clicked.
+ * choice (`THEME_HEAD`); the theme button's script changes the same two places when it is clicked. `now` (issue #1325) is the
+ * clock the page was drawn on, in ms: the script reads every age against it, so a computer whose own clock is wrong still says
+ * "2m ago" of what happened two minutes ago.
  */
-export function page({ title, name, body, live = null, query = "", theme = null, becauseRun = null }) {
+export function page({ title, name, body, live = null, query = "", theme = null, becauseRun = null, now = null }) {
   const liveAttrs = live ? html` data-live="${live}" data-query="${query ?? ""}"` : null;
   const head = typeof theme === "string" && Object.hasOwn(THEME_HEAD, theme) ? THEME_HEAD[theme] : SYSTEM_HEAD;
   return html`<!doctype html>
@@ -93,7 +95,7 @@ export function page({ title, name, body, live = null, query = "", theme = null,
 <link rel="stylesheet" href="/static/console.css">
 <script src="/static/console.js" defer></script>
 </head>
-<body data-page="${name}"${liveAttrs}${typeof becauseRun === "string" && /^[A-Za-z0-9._:-]{1,200}$/.test(becauseRun) ? html` data-because-run="${becauseRun}"` : null}>
+<body data-page="${name}"${Number.isSafeInteger(now) && now > 0 ? html` data-now="${now}"` : null}${liveAttrs}${typeof becauseRun === "string" && /^[A-Za-z0-9._:-]{1,200}$/.test(becauseRun) ? html` data-because-run="${becauseRun}"` : null}>
 ${body}
 </body>
 </html>

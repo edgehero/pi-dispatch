@@ -31,7 +31,7 @@
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { hrefOf } from "../addresses.mjs";
-import { snapshotMissingText, utcText } from "./common.mjs";
+import { snapshotMissingText, exactTimeHtml, timeHtml } from "./common.mjs";
 import { shortRefOf } from "../roadmap-status.mjs";
 import { ROADMAP_LANE_LABELS, ROADMAP_LANE_ORDER, ROADMAP_LANE_ROWS, rowText, writerText } from "./roadmap.mjs";
 import { ROADMAP_GOALS_MAX } from "@edgehero/pi-dispatch/roadmap-plan";
@@ -53,7 +53,6 @@ export const LIST_PROJECT_EDITS_HINT = "People, operators' agents and the fleet 
 export const LIST_PROJECT_EDITS_OFF_NOTE = "its projects' jobs and residents may not move its items";
 
 const laneLabel = (lane) => ROADMAP_LANE_LABELS[lane] ?? (lane === null || lane === undefined ? "no lane" : String(lane));
-const isoDay = (at) => (typeof at === "string" && /^\d{4}-\d{2}-\d{2}/.test(at) ? at.slice(0, 10) : "an unknown day");
 const memberLabels = (project) => (Array.isArray(project?.members) ? project.members : []).map((m) => (typeof m === "string" ? m : m?.label)).filter((m) => typeof m === "string" && /^(github|gitlab|forgejo|azure):/.test(m));
 /** Projects written in a sentence: "web", "web and api", "web, api and billing". */
 export const projectWords = (ids) => (ids.length <= 1 ? (ids[0] ?? "") : `${ids.slice(0, -1).join(", ")} and ${ids[ids.length - 1]}`);
@@ -159,15 +158,15 @@ function refHtml(m, ref) {
   return shown === ref ? html`<span class="code">${ref}</span>` : html`<span class="code" title="${ref}">${shown}</span>`;
 }
 
-/** The chips of an item: its project, a pull request or a draft, its pin, blocked on the forge, and not open. */
+/** The chips of an item, what holds it first, as a roadmap's (`markChips`): blocked on the forge, not open, its pin, a pull request or a draft. */
 function chipsOf(m, item) {
-  return [
-    item.kind === "pr" ? ui.chip("pull request") : null,
-    item.draft ? ui.chip("draft") : null,
-    item.pinned !== null ? ui.chip(`pinned by ${m.operator ? "you" : "a person"}`, { status: "idle", icon: "flag" }) : null,
-    item.blockers.length > 0 ? ui.chip(`blocked by ${item.blockers.slice(0, 2).map(m.short).join(", ")}${item.blockers.length > 2 ? " and more" : ""}`, { status: "attention", icon: "chain", title: item.blockers.join(", ") }) : null,
-    item.open ? null : ui.chip("not an open item of this list", { status: "idle" }),
-  ].filter(Boolean);
+  return ui.chips([
+    item.blockers.length > 0 ? [`blocked by ${item.blockers.slice(0, 2).map(m.short).join(", ")}${item.blockers.length > 2 ? " and more" : ""}`, { status: "attention", icon: "chain", title: item.blockers.join(", ") }] : null,
+    item.open ? null : ["not an open item of this list", { status: "idle" }],
+    item.pinned !== null ? [`pinned by ${m.operator ? "you" : "a person"}`, { status: "idle", icon: "flag" }] : null,
+    item.kind === "pr" ? ["pull request"] : null,
+    item.draft ? ["draft"] : null,
+  ]);
 }
 
 /**
@@ -224,7 +223,7 @@ function notOnHtml(m) {
 function droppedHtml(m) {
   const dropped = Array.isArray(m.list?.dropped) ? m.list.dropped : [];
   if (dropped.length === 0) return null;
-  return html`<div class="stack rm-states">${dropped.map((d) => ui.banner({ status: "attention", sm: true, icon: "info", title: `${d.project} left on ${isoDay(d.at)}`, body: `projects.json no longer names ${d.project}, so its items are no longer this list's. The note stays until the list is next changed.` }))}</div>`;
+  return html`<div class="stack rm-states">${dropped.map((d) => ui.banner({ status: "attention", sm: true, icon: "info", title: html`${d.project} left on ${Number.isFinite(Date.parse(d.at)) ? exactTimeHtml(Date.parse(d.at)) : "an unknown day"}`, body: `projects.json no longer names ${d.project}, so its items are no longer this list's. The note stays until the list is next changed.` }))}</div>`;
 }
 
 /** `p-list-lanes`: the list the address names (else the first), as its board: Now, Next, Later and, folded, Not planned. */
@@ -236,7 +235,7 @@ export function listLanes(view) {
   if (m.board.corrupt) return ui.card({ title: m.id, body: html`<p class="note">This list's stored ${m.board.corrupt === "list" ? "declaration" : "lanes"} do${m.board.corrupt === "list" ? "es" : ""} not decode, so nothing is drawn. ${m.act ? "Delete it on the Lists card and declare it again." : "An operator can delete it and declare it again."}</p>` });
   if (m.list === null) return ui.card({ title: "No such list", body: html`<p class="note">No list ${m.id} is declared. ${back}.</p>` });
   const projects = m.list.projects;
-  const sub = `${projects.length === 0 ? "no project left" : projectWords(projects)}${typeof m.stored?.at === "string" ? `, changed ${utcText(Date.parse(m.stored.at))}` : ""}`;
+  const sub = html`${projects.length === 0 ? "no project left" : projectWords(projects)}${typeof m.stored?.at === "string" ? html`, changed ${timeHtml(Date.parse(m.stored.at))}` : ""}`;
   return ui.card({ title: nameOf(m.list, m.id), sub, body: html`${droppedHtml(m)}<div class="rm-lanes"${m.act ? html` data-list-board="${m.id}"` : null}>${ROADMAP_LANE_ORDER.map((lane) => laneHtml(m, lane))}</div>${m.act ? notOnHtml(m) : null}<p class="muted">${LIST_NO_DRIVE}</p>` });
 }
 
@@ -275,5 +274,5 @@ export function listChanges(view) {
   const m = listsModel(view);
   if (m.list === null) return null;
   if (m.log.length === 0) return ui.card({ title: "What changed", body: html`<p class="muted">No change is logged yet.</p>` });
-  return ui.card({ title: "What changed", sub: `the newest ${m.log.length}`, body: html`<ol class="rm-log">${m.log.map((row) => html`<li><span class="muted">${utcText(Date.parse(row.at ?? ""))}</span> ${writerText(row)}: ${rowText(m, row)}</li>`)}</ol>` });
+  return ui.card({ title: "What changed", sub: `the newest ${m.log.length}`, body: html`<ol class="rm-log">${m.log.map((row) => html`<li><span class="muted">${exactTimeHtml(Date.parse(row.at ?? ""))}</span> ${writerText(row)}: ${rowText(m, row)}</li>`)}</ol>` });
 }

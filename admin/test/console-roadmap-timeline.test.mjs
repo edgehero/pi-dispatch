@@ -58,7 +58,7 @@ test("the Timeline card as the RoadmapGantt card draws it: the open pull request
   assert.match(html, /href="\/projects\/web\/roadmap\?repo=github%3Aacme%2Fapi&amp;view=timeline"/, "the filter keeps the Timeline");
   assert.match(await render("id=web&view=lanes"), /href="\/projects\/web\/roadmap\?repo=github%3Aacme%2Fapi&amp;view=lanes"/, "and the Lanes, whatever the default");
   assert.match(html, /data-action="roadmap-update-now"|name="action" value="roadmap-update-now"|roadmap-update-now/, "Update now on the Timeline card");
-  assert.match(html, /kept 2026-10-08 10:00 UTC, /, "when the roadmap was kept");
+  assert.match(html, /kept <time datetime="2026-10-08T10:00:00\.000Z" title="2026-10-08 10:00 UTC">[^<]+<\/time>, /, "when the roadmap was kept");
   assert.doesNotMatch(await render("id=web&view=timeline", "viewer"), /roadmap-update-now/, "a viewer starts nothing");
 });
 

@@ -22,7 +22,7 @@ import { parkedVerdictOf } from "@edgehero/pi-dispatch/chat-mode";
 import { formatMicros } from "@edgehero/pi-dispatch/money";
 import { QUESTION_TODO_CUE } from "@edgehero/pi-dispatch/question-contract";
 import { isTodo } from "@edgehero/pi-dispatch/question-todo";
-import { returnedText, todoFull, todoWordsOf } from "../todo-part.mjs";
+import { returnedHtml, todoFull, todoWordsOf } from "../todo-part.mjs";
 import { forgeLinkOf, questionOpenSince } from "../../read-model.mjs";
 import { askedAgainAt, waitingSinceOf } from "../../work-view.mjs";
 import { answeredWords, capitalised, FORGE_LABELS, shortItem } from "../../words.mjs";
@@ -32,7 +32,7 @@ import { NEED_WHY, approvalEndForm, byAgent, endWords, endsOf, foldHtml, needIte
 import { councilFold, councilHref, councilOutcomeText } from "../council-part.mjs";
 import { explainWait, waitContextOf } from "../wait-words.mjs";
 import { ANSWERER_PASS_WORDS, draftDecidedHtml, draftFactsHtml, offeredAnswerDraft, standingAnswerEditor } from "./answerer.mjs";
-import { RUN_ID_RE, canAct, changesOffered, count, moneyHtml, plural, utcText } from "./common.mjs";
+import { RUN_ID_RE, canAct, changesOffered, count, moneyHtml, plural, clockHtml, exactTimeHtml } from "./common.mjs";
 import { COUNCILS_UNREAD_TEXT, hrefTo, needsItemsOf } from "./overview.mjs";
 import { expiryFromText } from "./parked.mjs";
 
@@ -255,7 +255,7 @@ function elsewhereHtml(p, refusal, view) {
   // re-run, which is what is left.
   const button = kind === "trigger" || kind === "terms" ? (RUN_ID_RE.test(p.jobId) ? ui.btn({ href: hrefTo(view, "run", { id: p.jobId }), kind: ["sm"], icon: "chev-r", label: "Open its run" }) : null) : forgeButton(p, view, "Answer", ["sm", "primary"]);
   const facts = [["Read it", html`on ${shortItem(p.target)}`], ...(resumed === null ? [] : [["Resumed", resumed]])];
-  return html`<h3 class="wf-h4">${p.reason === "awaiting-approval" ? REQUEST_WORDS.elsewhereApproval : REQUEST_WORDS.elsewhere}</h3><p class="wf-say"><span class="mk mk--fix" role="img" aria-label="Needs a fix" title="Needs a fix">${ui.icon("attention", { size: "sm" })}</span> <span>${capitalised(said)}${/[.!?]$/.test(said) ? "" : "."}</span></p>${button === null ? null : html`<div class="tk__acts">${button}</div>`}<dl class="wf-props">${facts.map(([k, v]) => html`<div><dt>${k}</dt><dd>${v}</dd></div>`)}</dl>${transcriptTailHtml(p, view)}${foldHtml("Other reasons it says this", html`<ul class="ny__list">${others.map(([, title, text]) => html`<li><b>${title}</b> ${text}</li>`)}</ul>`, { sub: String(others.length) })}`;
+  return html`<h3 class="wf-h4">${p.reason === "awaiting-approval" ? REQUEST_WORDS.elsewhereApproval : REQUEST_WORDS.elsewhere}</h3><p class="wf-say">${ui.mark("fix")} <span>${capitalised(said)}${/[.!?]$/.test(said) ? "" : "."}</span></p>${button === null ? null : html`<div class="tk__acts">${button}</div>`}<dl class="wf-props">${facts.map(([k, v]) => html`<div><dt>${k}</dt><dd>${v}</dd></div>`)}</dl>${transcriptTailHtml(p, view)}${foldHtml("Other reasons it says this", html`<ul class="ny__list">${others.map(([, title, text]) => html`<li><b>${title}</b> ${text}</li>`)}</ul>`, { sub: String(others.length) })}`;
 }
 
 const TAIL_ICONS = Object.freeze({ assistant: "comment", "tool-call": "terminal" });
@@ -264,7 +264,7 @@ function transcriptTailHtml(p, view) {
   const tail = operatorOf(view) ? own(view.data?.requestTails, p.jobId) : null;
   const rows = Array.isArray(tail?.entries) ? tail.entries : [];
   if (rows.length === 0) return null;
-  const line = (e) => html`<li><span class="wf-act__t">${Number.isFinite(e.at) ? new Date(e.at).toISOString().slice(11, 16) : ""}</span>${ui.icon(TAIL_ICONS[e.kind] ?? "info", { size: "sm" })}<span>${e.text}</span></li>`;
+  const line = (e) => html`<li><span class="wf-act__t">${Number.isFinite(e.at) ? clockHtml(e.at, view.now) : null}</span>${ui.icon(TAIL_ICONS[e.kind] ?? "info", { size: "sm" })}<span>${e.text}</span></li>`;
   return foldHtml("The end of its transcript", html`<ol class="wf-act">${rows.map(line)}</ol><p class="wf-sys__l">Kept for 24 hours after the run; after that, read the question on its issue. The whole of it is on ${runLinkOf(view, p.jobId)}.</p>`, { open: true, sub: Number.isSafeInteger(tail.length) ? `${rows.length} of ${plural(tail.length, "entry", "entries")}` : null });
 }
 
@@ -319,7 +319,7 @@ export function answeredHtml(p, view) {
   const answer = got?.plan ?? got?.answer ?? null;
   if (answer !== null || chat || operator && active?.console === true) {
     const title = answeredWords({ item: p.target, said: answer?.said ?? null, amount: Number.isSafeInteger(got?.raiseMicros) ? `$${formatMicros(got.raiseMicros)}` : null });
-    const by = chat ? html`${given.by} confirmed it on the fleet chat's card, ${timeText(given.at)}: the fleet chat drafted it. Only operators read this. ` : answer === null ? null : html`Sent by ${answer.by}. `;
+    const by = chat ? html`${given.by} confirmed it on the fleet chat's card, ${exactTimeHtml(given.at)}: the fleet chat drafted it. Only operators read this. ` : answer === null ? null : html`Sent by ${answer.by}. `;
     const row = answer === null ? null : html` ${auditRowHtml(got.auditSeq, view)}`;
     const run = runLinkOf(view, id);
     if (got?.plan && active === null) {
@@ -331,11 +331,11 @@ export function answeredHtml(p, view) {
     if (Object.hasOwn(DECIDES_NOTHING, got?.why ?? "")) return ui.banner({ status: "attention", sm: true, title: `${answer.by}'s answer decides nothing`, body: html`It said: ${title}. ${DECIDES_NOTHING[got.why]}${row}` });
     if (got?.why === "unread") return ui.banner({ status: "attention", sm: true, title, body: html`${by}Whether a worker has taken it could not be read. The next refresh tries again.${row}` });
     const wait = active === null ? heldLine(id, view) : null;
-    const where = active !== null && Number.isFinite(active.startedAt) ? html`${run} started at ${timeText(active.startedAt)}.` : active !== null ? html`${run} is running.` : wait !== null ? html`A worker took it, and ${run} waits again: ${wait}.` : html`${run} took it.`;
+    const where = active !== null && Number.isFinite(active.startedAt) ? html`${run} started at ${exactTimeHtml(active.startedAt)}.` : active !== null ? html`${run} is running.` : wait !== null ? html`A worker took it, and ${run} waits again: ${wait}.` : html`${run} took it.`;
     return ui.banner({ status: "ok", sm: true, title, body: html`${by}${where}${row} ${REQUEST_WORDS.noUndo}` });
   }
   const sent = sentDraftOf(p.jobId, view);
-  return html`<article class="stt"><span class="mk" aria-hidden="true"></span><div><b>${sent === null ? "Being answered" : `Answered by ${sent.by}, from a draft`}</b><p>${sent === null ? null : html`${timeText(sent.at)}. `}${active === null ? "The run queued or running" : "The run working"} on ${item} takes the answer: ${runLinkOf(view, id)}.</p></div></article>`;
+  return html`<article class="stt">${ui.mark()}<div><b>${sent === null ? "Being answered" : `Answered by ${sent.by}, from a draft`}</b><p>${sent === null ? null : html`${clockHtml(sent.at, view.now)}. `}${active === null ? "The run queued or running" : "The run working"} on ${item} takes the answer: ${runLinkOf(view, id)}.</p></div></article>`;
 }
 
 /** What a job that is back in line waits for, in the words every page gives a wait, and until when where that is known. */
@@ -344,11 +344,9 @@ function heldLine(id, view) {
   const row = (Array.isArray(s?.waiting?.rows) ? s.waiting.rows : []).find((r) => r?.jobId === id) ?? null;
   const ex = row === null ? null : explainWait(row, waitContextOf(s, view.role, view.now));
   if (ex === null) return null;
-  return html`${ex.short}${Number.isFinite(ex.freeAt) ? html` until ${timeText(ex.freeAt)}` : null}`;
+  return html`${ex.short}${Number.isFinite(ex.freeAt) ? html` until ${clockHtml(ex.freeAt, view.now)}` : null}`;
 }
 
-/** An instant in UTC, which its words name; `data-ago` keeps the script from writing the reader's own clock over it. */
-const timeText = (ms) => html`<time datetime="${new Date(ms).toISOString()}" title="${utcText(ms)}" data-ago>${new Date(ms).toISOString().slice(11, 16)} UTC</time>`;
 
 /** What is known of the answers given to `requests` and to the runs of `record`, for the task's story: `[{ jobId, by, at, draft }]`. */
 export function answersOf(requests, record, view) {
@@ -405,17 +403,17 @@ function checkedOf(p, view, facts) {
   const behind = Array.isArray(facts.behind) ? facts.behind : null;
   const until = p.reason === "awaiting-approval" ? own(view.data?.requestTexts?.texts, p.approval?.requestId)?.expiresAt : p.question?.expiresAt;
   const open = p.reason === "awaiting-approval"
-    ? (Number.isSafeInteger(until) ? [["Open until", `${utcText(until)}; then it counts as declined`]] : until === null ? [["Open until", "a person decides: it has no deadline"]] : [])
-    : Number.isSafeInteger(until) ? [["Open until", `${utcText(until)}${expiryFromText(p.question)}; then it expires, and the flow may ask again`]] : [];
+    ? (Number.isSafeInteger(until) ? [["Open until", html`${clockHtml(until, view.now)}; then it counts as declined`]] : until === null ? [["Open until", "a person decides: it has no deadline"]] : [])
+    : Number.isSafeInteger(until) ? [["Open until", html`${clockHtml(until, view.now)}${expiryFromText(p.question)}; then it expires, and the flow may ask again`]] : [];
   const holds = limits?.ok !== true ? [] : p.reason === "awaiting-approval"
     ? [["Approving holds", slot(limits.raiseMicros ?? limits.limitMicros, true)], ["Declining holds", html`${slot(limits.limitMicros, true)}${Number.isSafeInteger(limits.limitMicros) ? ", its usual limit" : null}`]]
     : [["Answering holds", html`${slot(limits.limitMicros, false)}${Number.isSafeInteger(limits.limitMicros) ? ", its limit" : null}`]];
   return [
-    ["Asked", html`${at === null ? null : `${utcText(at)}${again === null ? "" : `, again ${utcText(again)}`} `}by ${code(p.jobId)}${facts.who ?? null}`],
+    ["Asked", html`${at === null ? null : html`${clockHtml(at, view.now)}${again === null ? "" : html`, again ${clockHtml(again, view.now)}`} `}by ${code(p.jobId)}${facts.who ?? null}`],
     ...(Number.isSafeInteger(p.question?.askCount) && p.question.askCount > 1 ? [["Asked again", `${count(p.question.askCount)} times in all: each time the same question, its words as of the last`]] : []),
     ...(facts.behind === undefined ? [] : [["Waiting behind it", behind === null ? "not known: the jobs in line were not read whole" : behind.length === 0 ? "nothing" : html`${plural(behind.length, "run")}, ${behind.slice(0, 3).map((id, i) => html`${i > 0 ? ", " : null}${code(id)}`)}${behind.length > 3 ? ` and ${count(behind.length - 3)} more` : null}`]]),
     // Issue #1470: an answer whose run was refused before it began is said where the question asks again. A To do says it above its steps.
-    ...(returnedText(p.question) !== null && !isTodo(p.question) ? [["Answered before", returnedText(p.question)]] : []),
+    ...(returnedHtml(p.question, view.now) !== null && !isTodo(p.question) ? [["Answered before", returnedHtml(p.question, view.now)]] : []),
     ...holds,
     ...open,
   ];

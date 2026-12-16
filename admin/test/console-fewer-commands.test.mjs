@@ -236,7 +236,7 @@ test("Update pi is a button on each host of Updates' pi on each host, its comman
   assert.match(html, /Update pi on mini2/);
   assert.match(html, FOLDED("<span>pi</span> <span>update</span> <span>--all</span>"));
   assert.doesNotMatch(html, /name="host" value="bare"/, "a host with no pi of its own has nothing to update");
-  assert.match(html, /Updated from 1\.6\.0 to 1\.7\.0, 2m/);
+  assert.match(html, /Updated from 1\.6\.0 to 1\.7\.0, <time datetime="[^"]+" title="[^"]+">2m ago<\/time>\./);
   assert.doesNotMatch(html, /yours to update/);
   const ro = String(updatesHosts(view({ readOnly: true })));
   assert.doesNotMatch(ro, /data-action="host-pi-update"/);

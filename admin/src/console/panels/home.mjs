@@ -15,11 +15,11 @@ import { artifactFileHref, artifactFrameHref, artifactPageHref } from "../../art
 import { outcomeKey, shortRef } from "../../words.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { usd2 } from "../../panel.mjs";
-import { NEEDS_YOU_HOME_MAX, needItemHtml } from "../needs-you.mjs";
+import { NEEDS_YOU_HELP, NEEDS_YOU_HOME_MAX, needItemHtml } from "../needs-you.mjs";
 import { shortRefOf } from "../roadmap-status.mjs";
 import { needsOffTask, waitsForCouncil, withCouncilText } from "../task-board.mjs";
 import { explainWait, waitContextOf } from "../wait-words.mjs";
-import { ageText, canAct, count, moneyHtml, plural, progressText, snapshotMissingText } from "./common.mjs";
+import { ageText, canAct, count, moneyHtml, plural, progressText, snapshotMissingText, timeHtml } from "./common.mjs";
 import { NEEDS_READS, activeUnreadText, hrefTo, needsCountOf, needsItemsOf, needsNotes, needsOf, projectSlot, projectsByJob, slotsOf, spendTodayFacts, waitingOf } from "./overview.mjs";
 import { WORK_LANE_REFS, workItemOfRun } from "../../work-view.mjs";
 import { PINS_UNREAD_TEXT, pinnedBy, subjectOf } from "./pins.mjs";
@@ -62,7 +62,7 @@ export const HOME_WORDS = Object.freeze({
   suggestText: "Suggestions come from what runs keep asking, what you start yourself and what models cost. They show here once those land.",
   pinsTitle: "Pinned",
   activityTitle: "What pi did",
-  activitySub: "today, newest first",
+  activitySub: "newest first",
   activityEmpty: "No run ended today.",
   activityUnread: "Today's runs could not be read.",
   activityPartial: "Part of today's runs could not be read, so this may leave some out.",
@@ -102,13 +102,13 @@ export function homeGreeting(session, now) {
 }
 
 /** A card in the WorkHome card's frame: its head (title, a sub line, an end) and its body. */
-function wfCard({ title, sub = null, end = null, body, cls = "", label = null }) {
-  return html`<div class="wf-card${cls ? ` ${cls}` : ""}"${label === null ? null : html` aria-label="${label}"`}><div class="wf-card__h"><h2>${title}</h2>${sub !== null ? html`<span class="wf-card__sub">${sub}</span>` : null}${end !== null ? html`<span class="wf-card__end">${end}</span>` : null}</div>${body}</div>`;
+function wfCard({ title, help = null, sub = null, end = null, body, cls = "", label = null }) {
+  return html`<div class="wf-card${cls ? ` ${cls}` : ""}"${label === null ? null : html` aria-label="${label}"`}><div class="wf-card__h"><h2>${title}</h2>${help === null ? null : ui.tip(help)}${sub !== null ? html`<span class="wf-card__sub">${sub}</span>` : null}${end !== null ? html`<span class="wf-card__end">${end}</span>` : null}</div>${body}</div>`;
 }
 
 /** One state tile: a word and a sentence, no button (a part whose source is not built yet, or All clear). */
 function stateTile(title, text, mark = null) {
-  return html`<article class="stt">${mark ?? html`<span class="mk" aria-hidden="true"></span>`}<div><b>${title}</b><p>${text}</p></div></article>`;
+  return html`<article class="stt">${mark ?? ui.mark()}<div><b>${title}</b><p>${text}</p></div></article>`;
 }
 
 /** A panel that draws from the snapshot: where it was not read, its frame says so (never a 0). */
@@ -118,14 +118,6 @@ function homePanel(title, render) {
     if (!s) return wfCard({ title, body: html`<p class="wf-sys__l">${snapshotMissingText(view)}</p>` });
     return render(s, view);
   };
-}
-
-/** How long ago, in one unit, as the card's activity column holds it ("6m ago", "2h ago"). */
-function agoText(ms) {
-  if (!Number.isFinite(ms) || ms < 0) return "just now";
-  if (ms < 60_000) return "just now";
-  if (ms < 3_600_000) return `${Math.floor(ms / 60_000)}m ago`;
-  return `${Math.floor(ms / 3_600_000)}h ago`;
 }
 
 /** A project's tag in the card's colour (`projectSlot`). */
@@ -250,10 +242,10 @@ export const homeYou = homePanel(HOME_WORDS.youTitle, (s, view) => {
   const end = html`<a class="link" href="${hrefTo(view, "parked") ?? "/parked"}">${HOME_WORDS.allTasks}</a>`;
   // All clear by Needs you's one rule (`need.clear`, the headline's too): every read made, nothing to answer or fix, and
   // the last 24 hours read whole with no failure or refusal. Nothing to show but a day that is not clear says 0 and why.
-  if (need.clear) return wfCard({ title: HOME_WORDS.youTitle, sub: HOME_WORDS.clearSub, end, body: html`${stateTile(HOME_WORDS.clearTitle, HOME_WORDS.clearText, html`<span class="mk mk--ready" role="img" aria-label="Ready" title="Ready">${ui.icon("done")}</span>`)}${needsNotes(s, view, need, items, NEEDS_YOU_HOME_MAX)}` });
+  if (need.clear) return wfCard({ title: HOME_WORDS.youTitle, help: NEEDS_YOU_HELP, sub: HOME_WORDS.clearSub, end, body: html`${stateTile(HOME_WORDS.clearTitle, HOME_WORDS.clearText, ui.mark("ready"))}${needsNotes(s, view, need, items, NEEDS_YOU_HOME_MAX)}` });
   const zero = need.read && !need.noWorker && items.length === 0 && need.questionsMore === 0 && need.fix === 0 && need.merges === 0;
   const sub = zero ? HOME_WORDS.clearSub : total > shown.length ? `${count(shown.length)} of ${atLeast ? "at least " : ""}${count(total)}, ${HOME_WORDS.youSub}` : HOME_WORDS.youSub;
-  return wfCard({ title: HOME_WORDS.youTitle, sub, end, body: html`${shown.length > 0 ? html`<ul class="nys">${shown.map((it, i) => needItemHtml(it, { now: view.now, viewer: view?.role !== "operator", solid: i === 0 }))}</ul>` : null}${needsNotes(s, view, need, items, NEEDS_YOU_HOME_MAX)}` });
+  return wfCard({ title: HOME_WORDS.youTitle, help: NEEDS_YOU_HELP, sub, end, body: html`${shown.length > 0 ? html`<ul class="nys">${shown.map((it, i) => needItemHtml(it, { now: view.now, viewer: view?.role !== "operator", solid: i === 0 }))}</ul>` : null}${needsNotes(s, view, need, items, NEEDS_YOU_HOME_MAX)}` });
 });
 
 /**
@@ -290,7 +282,7 @@ export const homeWork = homePanel(HOME_WORDS.workTitle, (s, view) => {
     const say = operator ? html`<p class="tk__say tone-running">${ui.icon("running", { size: "sm" })}<span>${council ? "Votes on what a run asked" : tool === null ? "Working" : `${tool} running`}</span></p>` : null;
     const limit = Number.isSafeInteger(holds[row.jobId]) ? html`<span>limit ${moneyHtml(holds[row.jobId])}</span>` : null;
     const age = Number.isSafeInteger(row.startedAt) && Number.isFinite(view.now) ? html`<span>${ageText(view.now - row.startedAt)}</span>` : null;
-    return html`<li class="wf-row"><div class="wf-row__m"><div class="tk__top">${ptagHtml(row.project, s)}<a class="link" href="${(workItemOfRun(row) === null ? null : hrefTo(view, "task", { item: workItemOfRun(row) })) ?? hrefTo(view, "run", { id: row.jobId }) ?? "#"}"><span class="tk__ref"${!council && shortRef(ref) === ref ? null : html` title="${ref}"`}>${council ? "A council" : shortRef(ref)}</span></a></div>${say}${stepHtml(p, view.now, operator)}</div><div class="wf-row__n">${age}${limit}<span>${HOME_WORDS.spentLater}</span></div></li>`;
+    return html`<li class="wf-row"><div class="wf-row__m"><div class="tk__top">${ui.mark()}${ptagHtml(row.project, s)}<a class="link" href="${(workItemOfRun(row) === null ? null : hrefTo(view, "task", { item: workItemOfRun(row) })) ?? hrefTo(view, "run", { id: row.jobId }) ?? "#"}"><span class="tk__ref"${!council && shortRef(ref) === ref ? null : html` title="${ref}"`}>${council ? "A council" : shortRef(ref)}</span></a></div>${say}${stepHtml(p, view.now, operator)}</div><div class="wf-row__n">${age}${limit}<span>${HOME_WORDS.spentLater}</span></div></li>`;
   });
   const more = active.length > HOME_WORK_MAX ? html`<p class="wf-sys__l">And ${count(active.length - HOME_WORK_MAX)} more on <a class="link" href="${hrefTo(view, "system") ?? "/system"}#p-active">System</a>.</p>` : null;
   // A list of running jobs not read whole (issue #962): no "Nothing is running" and no whole count, but what was read.
@@ -358,7 +350,7 @@ function activityHtml(r, view) {
   const glyph = council && key === "completed" ? "fleet" : ACTIVITY_ICONS[key] ?? "info";
   // A council's run is no work on the item (#1240): it looked at what another run asked there, and the question may still wait.
   const sentence = council ? html`${key === "completed" ? "A council looked at" : key === "refused" ? "A council did not run on" : key === "cancelled" ? "A council was stopped on" : "A council failed on"} ${ref}` : key === "completed" ? html`pi finished ${ref}` : key === "awaiting-input" ? html`pi asked about ${ref}` : key === "awaiting-approval" ? html`pi asked for approval on ${ref}` : key === "refused" ? html`Refused: ${ref}${on}` : key === "failed" ? html`${ref} failed${on}` : key === "cancelled" ? html`${ref} was cancelled` : html`${ref} ended`;
-  return html`<li><span class="wf-act__t">${agoText(view.now - r.endedAt)}</span>${ui.icon(glyph, { size: "sm" })}<span>${sentence}</span></li>`;
+  return html`<li>${timeHtml(r.endedAt, view.now, { cls: "wf-act__t" })}${ui.icon(glyph, { size: "sm" })}<span>${sentence}</span></li>`;
 }
 
 /**

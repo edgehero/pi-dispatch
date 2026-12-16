@@ -2508,11 +2508,11 @@ test("a waiting job's line is the worker's own sentence filled from its row: tim
   };
   assert.deepEqual(said({}), ["build3 has no free job slot", "build3 has no free job slot"]);
   assert.deepEqual(said({ why: "host-budget" }), ["build3's budget has no room for it yet", "build3&#39;s budget has no room for it yet"], "escaped in the bar, as typed in the text");
-  assert.deepEqual(said({ why: "pause-window", bucket: "pause" }), ["In a pause window until 2026-10-15 12:12 UTC", 'In a pause window until <time datetime="2026-10-15T12:12:00.000Z">2026-10-15 12:12 UTC</time>']);
+  assert.deepEqual(said({ why: "pause-window", bucket: "pause" }), ["In a pause window until 2026-10-15 12:12 UTC", 'In a pause window until <time datetime="2026-10-15T12:12:00.000Z" data-time="exact">2026-10-15 12:12 UTC</time>']);
   // The record's own instant first; the delayed set's due when the record holds none.
   assert.equal(said({ why: "wait-after", bucket: "check", untilAt: UNTIL + 60_000 })[0], "Held until 2026-10-15 12:13 UTC");
   assert.equal(said({ why: "wait-after", bucket: "check", untilAt: null })[0], "Held until 2026-10-15 12:12 UTC");
-  assert.deepEqual(said({ why: "retry", bucket: "retry", attempt: 2, attempts: 3 }), ["Attempt 2 of 3 at 2026-10-15 12:12 UTC", 'Attempt 2 of 3 at <time datetime="2026-10-15T12:12:00.000Z">2026-10-15 12:12 UTC</time>']);
+  assert.deepEqual(said({ why: "retry", bucket: "retry", attempt: 2, attempts: 3 }), ["Attempt 2 of 3 at 2026-10-15 12:12 UTC", 'Attempt 2 of 3 at <time datetime="2026-10-15T12:12:00.000Z" data-time="exact">2026-10-15 12:12 UTC</time>']);
   assert.equal(said({ why: "chained", bucket: "run", holder: "gh-parent" })[0], "Chained after gh-parent; starts when its folder is free");
   assert.equal(said({ why: "endpoint", endpoint: "local-gpu" })[0], "Every slot of model endpoint local-gpu is taken");
   assert.equal(said({ why: "scope-folder", host: null })[0], "Its folder is busy with another run", "a sentence with no placeholder needs no value");
@@ -2535,7 +2535,7 @@ test("a waiting job's line is the worker's own sentence filled from its row: tim
   assert.equal(said({ host: "<b>h</b>" })[1], "&lt;b&gt;h&lt;/b&gt; has no free job slot");
   assert.equal(waitingLine(null), null);
   // Past its due with no worker taking it: the due line, whatever the record said; without a due, the bucket's title.
-  assert.deepEqual(said({ bucket: "due" }), ["Due since 2026-10-15 12:12 UTC; no worker has taken it", 'Due since <time datetime="2026-10-15T12:12:00.000Z">2026-10-15 12:12 UTC</time>; no worker has taken it']);
+  assert.deepEqual(said({ bucket: "due" }), ["Due since 2026-10-15 12:12 UTC; no worker has taken it", 'Due since <time datetime="2026-10-15T12:12:00.000Z" data-time="exact">2026-10-15 12:12 UTC</time>; no worker has taken it']);
   assert.equal(said({ bucket: "due", why: null, known: false, untilAt: null })[0], "Due since 2026-10-15 12:12 UTC; no worker has taken it");
   assert.equal(said({ bucket: "due", dueAt: null })[0], DEFER_BUCKET_WORDS.due.title);
   // An instant no date can show is missing: never "at unknown", the record's own falls back to the due, then the title.
@@ -2585,7 +2585,7 @@ test("cancel-queued: the preview says why the job waits, red with no undo; the c
   const timed = (await c.act("cancel-queued", { jobId: "gh-q1", queue: "pi-jobs@build3" })).json();
   assert.equal(plans.at(-1).queue, "pi-jobs@build3", "a queue the form names goes to the planner");
   assert.equal(timed.summary[1], "In a pause window until 2026-10-15 12:12 UTC");
-  assert.ok(timed.html.includes('<li>In a pause window until <time datetime="2026-10-15T12:12:00.000Z">2026-10-15 12:12 UTC</time></li>'), timed.html);
+  assert.ok(timed.html.includes('<li>In a pause window until <time datetime="2026-10-15T12:12:00.000Z" data-time="exact">2026-10-15 12:12 UTC</time></li>'), timed.html);
   // A plan whose waiting row could not be read says nothing about why, rather than guess.
   plan = queuedPlan("gh-q1", null);
   assert.deepEqual((await c.act("cancel-queued", { jobId: "gh-q1" })).json().summary, ["Cancel queued job gh-q1 (acme/web#4)", CANCEL_LINE]);
@@ -2685,7 +2685,7 @@ test("cooldown-clear: the preview names the model, when its cooldown would end a
   const pj = p.json();
   assert.deepEqual([pj.kind, pj.paid, pj.danger, pj.confirmLabel, pj.undo], ["cooldown-clear", false, false, "Clear the cooldown", UNDO_SENTENCES.cooldownCleared]);
   assert.deepEqual(pj.summary, ["Clear the cooldown of openai/gpt-a", "Its cooldown would end at 2026-10-15 12:12 UTC.", "2 jobs wait on it.", COOLDOWN_CLEAR_LINE]);
-  assert.ok(pj.html.includes('Its cooldown would end at <time datetime="2026-10-15T12:12:00.000Z">'), pj.html);
+  assert.ok(pj.html.includes('Its cooldown would end at <time datetime="2026-10-15T12:12:00.000Z" data-time="exact">'), pj.html);
   waiting = { rows: [cooling("gh-c1")], truncated: true };
   assert.equal((await c.act("cooldown-clear", { model: "openai/gpt-a" })).json().summary[2], "At least 1 job waits on it (the waiting read was cut).");
   waiting = { unreachable: true };

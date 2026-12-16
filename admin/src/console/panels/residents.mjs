@@ -33,7 +33,7 @@ import { notionalBasisText } from "../../notional-basis.mjs";
 import { html } from "../html.mjs";
 import { pinControl } from "./pins.mjs";
 import * as ui from "../kit.mjs";
-import { NEXT_REFRESH_TEXT, RESIDENT_WORDS_WHOLE, ageText, canAct, changesOffered, residentQuestionHref, residentWordsOf, residentWordsWhole, timeHtml, unreadText } from "./common.mjs";
+import { NEXT_REFRESH_TEXT, RESIDENT_WORDS_WHOLE, ageText, canAct, changesOffered, residentQuestionHref, residentWordsOf, residentWordsWhole, clockHtml, exactTimeHtml, timeHtml, unreadText } from "./common.mjs";
 import { actForm, area, editor, field } from "./config-ui.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { automationTabs, fleetSectionTabs, sectionTabs } from "./section-tabs.mjs";
@@ -44,7 +44,11 @@ const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const gib = (mib) => `${Math.round((mib / 1024) * 100) / 100} GiB`;
 const cores = (centi) => `${centi / 100} ${centi === 100 ? "core" : "cores"}`;
 const list = (x) => (Array.isArray(x) ? x : []);
-const timeOf = (iso) => timeHtml(typeof iso === "string" ? Date.parse(iso) : Number(iso));
+const msOfIso = (iso) => typeof iso === "string" ? Date.parse(iso) : Number(iso);
+const timeOf = (iso) => timeHtml(msOfIso(iso));
+/** The same after "at" or "since" in a sentence, where an age would not read; and whole, for a log's line and a deadline. */
+const clockOf = (iso) => clockHtml(msOfIso(iso));
+const exactOf = (iso) => exactTimeHtml(msOfIso(iso));
 export const residentHref = (name) => hrefOf("resident", { name });
 const hostHref = (name) => `/fleet/host?${new URLSearchParams({ name })}`;
 
@@ -279,7 +283,7 @@ function egressLostWords(r, view, unsure) {
   const lost = r.egressLost;
   if (!lost || residentLastSaid(r, { now: view.now, unknown: unsure })) return null;
   const operator = view.role === "operator" && typeof lost.why === "string";
-  return html`<span class="rs-v"><b>Not held since ${timeOf(lost.at)}</b><small>${operator ? residentEgressLostText(lost) : lost.stayed ? EGRESS_STAYED_TEXT : EGRESS_OFF_TEXT}.${operator ? html` <span class="code">${lost.why}</span>` : null}</small></span>`;
+  return html`<span class="rs-v"><b>Not held since ${clockOf(lost.at)}</b><small>${operator ? residentEgressLostText(lost) : lost.stayed ? EGRESS_STAYED_TEXT : EGRESS_OFF_TEXT}.${operator ? html` <span class="code">${lost.why}</span>` : null}</small></span>`;
 }
 
 /**
@@ -291,7 +295,7 @@ function egressLostWords(r, view, unsure) {
 function egressUnreadWords(r, view, unsure) {
   const unread = r.egressUnread;
   if (!unread || residentLastSaid(r, { now: view.now, unknown: unsure })) return null;
-  return html`<span class="rs-v"><b>Unconfirmed since ${timeOf(unread.since)}</b><small>${RESIDENT_EGRESS_UNREAD_TEXT}.</small></span>`;
+  return html`<span class="rs-v"><b>Unconfirmed since ${clockOf(unread.since)}</b><small>${RESIDENT_EGRESS_UNREAD_TEXT}.</small></span>`;
 }
 
 /**
@@ -309,7 +313,7 @@ export function crashLoopText(r, { unsure = false } = {}) {
     return html`Stopped after ${failures}${window}, and no pause of its own is stored now: its worker keeps it stopped while it stores one, or starts it at its next tick where a person has just resumed it.`;
   }
   const at = r.paused.kind === "crash-loop" ? r.paused.at : null;
-  const when = typeof at === "string" && Number.isFinite(Date.parse(at)) ? html` at ${timeOf(at)}` : null;
+  const when = typeof at === "string" && Number.isFinite(Date.parse(at)) ? html` at ${clockOf(at)}` : null;
   return html`Stopped${when} after ${failures}${window}. Resume starts it from its entry.`;
 }
 
@@ -320,7 +324,7 @@ export function crashLoopText(r, { unsure = false } = {}) {
  */
 function stateSentence(r, view, unsure, { running = true } = {}) {
   const operator = view.role === "operator";
-  if (residentLastSaid(r, { now: view.now, unknown: unsure })) return { tone: "attention", icon: "clock", text: html`Its worker last said ${RESIDENT_STATE_WORDS[r.state][2]} at ${timeOf(r.at)}. ${LAST_SAID_TEXT}` };
+  if (residentLastSaid(r, { now: view.now, unknown: unsure })) return { tone: "attention", icon: "clock", text: html`Its worker last said ${RESIDENT_STATE_WORDS[r.state][2]} at ${clockOf(r.at)}. ${LAST_SAID_TEXT}` };
   switch (r.state) {
     case "running": {
       // Issue #1153: its holder's own status where another worker name holds its lease, the fact said beside it.
@@ -335,10 +339,10 @@ function stateSentence(r, view, unsure, { running = true } = {}) {
     case "paused": {
       if (!r.paused && r.reason === "kill-switch") return { tone: "attention", icon: "pause", text: "Held by the fleet's kill switch: Fleet's resume starts it again." };
       if (!r.paused) return { tone: "attention", icon: "pause", text: unsure ? "Paused; whether a pause of its own is stored is not known." : "Paused." };
-      if (r.paused.kind === "exit-2") return { tone: "attention", icon: "pause", text: html`Stopped at ${timeOf(r.paused.at)} after it exited 2, a refusal a restart would not change. Resume starts it from its entry.` };
+      if (r.paused.kind === "exit-2") return { tone: "attention", icon: "pause", text: html`Stopped at ${clockOf(r.paused.at)} after it exited 2, a refusal a restart would not change. Resume starts it from its entry.` };
       if (r.paused.kind === "crash-loop") return { tone: "failed", icon: "failed", text: crashLoopText(r) };
       // Issue #1234: who paused it, in words that fit: the fleet chat (for whom, to an operator), or a person.
-      return { tone: "attention", icon: "pause", text: html`Paused at ${timeOf(r.paused.at)}: ${residentPauseWords(r.paused, { names: operator })}. Resume starts it from its entry.` };
+      return { tone: "attention", icon: "pause", text: html`Paused at ${clockOf(r.paused.at)}: ${residentPauseWords(r.paused, { names: operator })}. Resume starts it from its entry.` };
     }
     case "refused": {
       const fix = operator && typeof r.reason === "string" ? RESIDENT_REFUSAL_FIX[r.reason] ?? null : null;
@@ -457,9 +461,9 @@ const NEED_LINES = Object.freeze({
   "egress-lost": (r, operator) => {
     const lost = r.egressLost;
     const words = operator && typeof lost.why === "string" ? residentEgressLostText(lost) : lost.stayed ? EGRESS_STAYED_TEXT : EGRESS_OFF_TEXT;
-    return { tone: "attention", icon: "globe", said: html`runs with its egress grant lost since ${timeOf(lost.at)}: ${words}`, act: "open", why: operator && typeof lost.why === "string" ? lost.why : null };
+    return { tone: "attention", icon: "globe", said: html`runs with its egress grant lost since ${clockOf(lost.at)}: ${words}`, act: "open", why: operator && typeof lost.why === "string" ? lost.why : null };
   },
-  "egress-unread": (r) => ({ tone: "attention", icon: "globe", said: html`runs with its egress grant unconfirmed since ${timeOf(r.egressUnread.since)}: ${RESIDENT_EGRESS_UNREAD_TEXT}`, act: "open" }),
+  "egress-unread": (r) => ({ tone: "attention", icon: "globe", said: html`runs with its egress grant unconfirmed since ${clockOf(r.egressUnread.since)}: ${RESIDENT_EGRESS_UNREAD_TEXT}`, act: "open" }),
   twin: (r) => ({ tone: "attention", icon: "fleet", said: `is held under the worker name ${r.elsewhere.host}, which two workers carry, and the one without its lease starts nothing: give each host its own PI_WORKER_NAME`, act: "open" }),
 });
 
@@ -540,8 +544,8 @@ function pageStateText(st, view, { questions = false, away = false } = {}) {
     case "live": return html`Live, ${updated}.`;
     case "off": return html`Not switched on: its entry has no <span class="code">pages</span>. A person switches them on from its page, under More, Its entry.`;
     case "none": return "Switched on, and no page yet: its worker reads page.json from its /pages folder each minute.";
-    case "refused": return html`A newer page was refused (<span class="code">${st.refusal.reason}</span>${typeof st.refusal.at === "string" ? html` at ${timeOf(st.refusal.at)}` : null}). ${typeof st.updatedAt === "string" ? html`Shown: its last good page, ${updated}.` : "It has no good page before it."}`;
-    case "stale": return html`Running, and no new page for ${ageText(view.now - Date.parse(st.readAt))}: shown as of ${timeOf(st.readAt)}.`;
+    case "refused": return html`A newer page was refused (<span class="code">${st.refusal.reason}</span>${typeof st.refusal.at === "string" ? html` at ${clockOf(st.refusal.at)}` : null}). ${typeof st.updatedAt === "string" ? html`Shown: its last good page, ${updated}.` : "It has no good page before it."}`;
+    case "stale": return html`Running, and no new page for ${ageText(view.now - Date.parse(st.readAt))}: shown as of ${clockOf(st.readAt)}.`;
     case "stopped": {
       if (away) return html`Shown as last published, ${updated}.${questions ? " Its questions can still be answered: an answer is in its /inbox at its worker's next tick while it runs, or when it starts." : ""}`;
       return html`Shown as of the stop, ${updated}.${questions ? " Its questions can still be answered: an answer waits for it and is in its /inbox when it starts." : ""}`;
@@ -732,7 +736,7 @@ export function residentStatus(view) {
   const unsure = pageUnsure(view, r);
   const said = residentLastSaid(r, { now: view.now, unknown: unsure });
   const unknown = r.state === "unknown";
-  const segment = unknown ? html`segment <b>not known</b>` : said ? html`segment <b>not known now</b>` : r.segment ? html`<b>${ageText(view.now - Date.parse(r.segment.startedAt))}</b> in segment ${r.segment.number}, since ${timeOf(r.segment.startedAt)}` : r.state === "no-word" ? html`<b>no segment</b> in the last day` : html`<b>no segment</b> running`;
+  const segment = unknown ? html`segment <b>not known</b>` : said ? html`segment <b>not known now</b>` : r.segment ? html`<b>${ageText(view.now - Date.parse(r.segment.startedAt))}</b> in segment ${r.segment.number}, since ${clockOf(r.segment.startedAt)}` : r.state === "no-word" ? html`<b>no segment</b> in the last day` : html`<b>no segment</b> running`;
   const missed = Number.isSafeInteger(r.heartbeatS) ? `, missed after ${ageText(r.heartbeatS * 1000)}` : "";
   const running = RESIDENT_KEEPING_STATES.includes(r.state);
   const beat = unknown || said ? html`beat <b>not known now</b>` : r.heartbeatAgeMs !== null && r.heartbeatAgeMs !== undefined ? html`beat <b>${ageText(r.heartbeatAgeMs)}</b> ago${missed}` : !running ? html`<b>no beat</b>: it is not running` : r.heartbeatS === null ? html`<b>no beat</b> declared: only its container's exit is watched` : html`<b>no beat</b> read${missed}`;
@@ -947,8 +951,8 @@ function pageQuestion(q, view, i, wholeWords = false) {
   const mine = given !== null && typeof given === "object" && Object.hasOwn(given, q.id ?? "") ? given[q.id] : null;
   const through = operator && q.answer && mine?.by === q.answer.by && Number.isSafeInteger(mine?.generation) && mine.generation === q.generation && typeof q.answer.decisionId === "string" && Array.isArray(mine.decisions) && mine.decisions.includes(q.answer.decisionId) ? html` ${RESIDENT_ANSWERED_THROUGH_CHAT}` : null;
   const state = operator && q.answer
-    ? html`<p class="lp-q__s">${said}: <b>${answerWords(q)}</b>, by ${q.answer.by ?? "a person"}${through}${Number.isFinite(q.answer.at) ? html` at ${timeHtml(q.answer.at)}` : null}.</p>`
-    : html`<p class="lp-q__s">${said}${!operator && Number.isFinite(q.answeredAt) ? html`, answered at ${timeHtml(q.answeredAt)}` : null}.</p>`;
+    ? html`<p class="lp-q__s">${said}: <b>${answerWords(q)}</b>, by ${q.answer.by ?? "a person"}${through}${Number.isFinite(q.answer.at) ? html` at ${clockHtml(q.answer.at)}` : null}.</p>`
+    : html`<p class="lp-q__s">${said}${!operator && Number.isFinite(q.answeredAt) ? html`, answered at ${clockHtml(q.answeredAt)}` : null}.</p>`;
   const forms = canAct(view) && q.state === "open" && Number.isSafeInteger(q.generation) ? ui.questionAnswerForms({ questionId: q.id, generation: q.generation, options: q.options, ...(q.options === "choice" ? { choices: list(q.choices).map((c) => ({ key: c.key, label: c.label })) } : {}), id: `lp-question-${i + 1}`, hint: "Nothing is sent until you confirm. The answer starts no run and spends nothing." }) : null;
   const cls = `lp-q${q.state === "open" ? "" : " lp-q--done"}`;
   return /^[a-f0-9]{64}$/.test(q.id ?? "") ? html`<div class="${cls}" id="lp-q-${q.id.slice(0, 12)}">${head}${text}${state}${forms}</div>` : html`<div class="${cls}">${head}${text}${state}${forms}</div>`;
@@ -1128,7 +1132,7 @@ function messageStateText(m, ctx) {
     const a = ctx.words ? null : ctx.answerOf(m);
     return a === null ? html`Answered${at}.` : html`Answered${at} by ${answerWho(a, ctx)}. ${ctx.operator ? "Its words are not in this read." : "Its words are for operators."}`;
   }
-  if (m.state === "withdrawn") return Number.isSafeInteger(m.deliveredAt) ? html`Withdrawn after it was delivered at ${timeHtml(m.deliveredAt)}: it may have read it.` : "Withdrawn before it was delivered.";
+  if (m.state === "withdrawn") return Number.isSafeInteger(m.deliveredAt) ? html`Withdrawn after it was delivered at ${clockHtml(m.deliveredAt)}: it may have read it.` : "Withdrawn before it was delivered.";
   if (m.state === "refused") {
     // Why, an operator's: drawn only where the words are, whatever the load kept.
     if (!ctx.words || typeof m.reason !== "string") return "Refused: nothing was delivered.";
@@ -1269,7 +1273,7 @@ export function residentPagesCard(view) {
   if (v.state === "unknown") return ui.card({ title, sub, body: html`<p class="note">Not known: its pages were not read on this load.</p>` });
   if (v.state === "elsewhere") return ui.card({ title, sub, body: html`<p class="note">${(PAGES_ELSEWHERE[v.why] ?? PAGES_ELSEWHERE["no-answer"])(v.host ?? "its host")}${v.host ? html` <a href="${hostHref(v.host)}">${v.host}</a>` : null}</p>` });
   // Issue #1192: Pin, or Pinned, beside Open, for a page still in its folder (one that left is not followed any more).
-  const rows = v.rows.map((f) => html`<li class="rowpill">${ui.icon("folder", { size: "sm" })}<b class="code">${f.name}</b><span>${f.left ? html`left ${timeOf(f.leftAt)}, kept until ${timeOf(f.keepUntil)}` : timeOf(f.changedAt)}, ${f.sizeText}</span>${f.left || v.host === null ? null : pinControl(view, { kind: "resident", host: v.host, subject: r.name, name: f.name })}<a class="rowpill__act" href="${f.href}">Open</a></li>`);
+  const rows = v.rows.map((f) => html`<li class="rowpill">${ui.icon("folder", { size: "sm" })}<b class="code">${f.name}</b><span>${f.left ? html`left ${timeOf(f.leftAt)}, kept until ${exactOf(f.keepUntil)}` : timeOf(f.changedAt)}, ${f.sizeText}</span>${f.left || v.host === null ? null : pinControl(view, { kind: "resident", host: v.host, subject: r.name, name: f.name })}<a class="rowpill__act" href="${f.href}">Open</a></li>`);
   const list_ = rows.length ? html`<ul class="rows">${rows}</ul>` : html`<p class="note">It keeps no page now; page.json is drawn above as Its page.</p>`;
   return ui.card({ title, sub, body: html`${list_}<p class="lp-foot">${ui.icon("shield", { size: "sm" })}<span>Opened inside the console in a sealed frame: an HTML page as a page where this console's host opens kept HTML pages as pages (a switch on Settings), its own scripts running only where a kept page's scripts are switched on too, never with your session; otherwise as text. page.json is drawn as Its page, never listed here.${v.host ? ` Kept on ${v.host}.` : ""}</span></p>` });
 }
@@ -1315,7 +1319,7 @@ export function residentFeed(view) {
   const feed = localOf(view).feed;
   if (!feed || feed.lines === null) return { sub: "not read", body: html`<p class="note">Its feed copy on this host could not be read (${feed?.unreadable ?? "unknown"}).</p>` };
   if (feed.absent) return { sub: "not found here", body: html`<p class="note">Its feed copy was not found on this host: its worker has not made it here.</p>` };
-  const rows = feed.lines.map((line) => [line.ts ? timeOf(line.ts) : "unknown", html`<span class="code">${line.event}</span>`, line.jobId ? { html: html`<a href="${`/run?id=${encodeURIComponent(line.jobId)}`}">${line.jobId}</a>`, id: true } : line.survivingJobId ?? "none", html`<span class="rd-fields">${feedFields(line)}</span>`]);
+  const rows = feed.lines.map((line) => [line.ts ? exactOf(line.ts) : "unknown", html`<span class="code">${line.event}</span>`, line.jobId ? { html: html`<a href="${`/run?id=${encodeURIComponent(line.jobId)}`}">${line.jobId}</a>`, id: true } : line.survivingJobId ?? "none", html`<span class="rd-fields">${feedFields(line)}</span>`]);
   const table = rows.length === 0 ? html`<p class="note">Its copy holds no line yet: it reads nothing, or nothing it reads has happened.</p>` : html`<div class="rd-feed">${ui.tbl({ caption: "Lifecycle lines in its copy, newest first", heads: ["At", "Event", "Job", "Fields"], rows, stack: true })}</div>`;
   return { sub: `${plural(rows.length, "line")}, newest first`, body: html`${table}<p class="lp-foot">${ui.icon("info", { size: "sm" })}<span>Ids and closed codes only. Mounted read-only at /feed. Each host keeps its own feed, so a job another host admitted is in that host's feed, not in this copy.</span></p>` };
 }
@@ -1375,7 +1379,7 @@ export function residentAudit(view) {
   if (!audit || audit.rows === null) return { sub: "not read", body: html`<p class="note">Its audit file on this host could not be read (${audit?.unreadable ?? "unknown"}).</p>` };
   if (audit.absent) return { sub: "not found here", body: html`<p class="note">The resident audit folder was not found on this host: no worker here has written one.</p>` };
   const detail = (a) => [a.segment ? `segment ${a.segment}` : null, a.kind ? `kind ${a.kind}` : null, a.reason ? `reason ${a.reason}` : null, a.by ? `by ${a.by}` : null, a.generation ? `generation ${a.generation}` : null].filter(Boolean).join(", ");
-  const rows = audit.rows.map((a) => [timeOf(a.at), html`<span class="rd-act">${ui.icon(AUDIT_ICON[a.event] ?? "info", { size: "sm" })}${a.event}</span>`, detail(a) || "none"]);
+  const rows = audit.rows.map((a) => [exactOf(a.at), html`<span class="rd-act">${ui.icon(AUDIT_ICON[a.event] ?? "info", { size: "sm" })}${a.event}</span>`, detail(a) || "none"]);
   const table = rows.length === 0 ? html`<p class="note">No row this month or last.</p>` : html`<div class="rd-audit">${ui.tbl({ caption: "Its audit rows, newest first", heads: ["At", "What", "Detail"], rows, stack: true })}</div>`;
   return { sub: `${plural(rows.length, "row")}: starts, stops, pauses and resumes, newest first`, body: html`${table}<p class="lp-foot">From ${local.host}'s resident audit file: ${AUDIT_FOOT_TEXT}</p>` };
 }

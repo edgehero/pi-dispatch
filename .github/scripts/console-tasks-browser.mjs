@@ -313,10 +313,41 @@ export async function checkTasksBrowser({ chrome, sandbox = process.env.GITHUB_A
 		await open("/parked");
 		const inList = await evaluate("(() => { const w = document.querySelector('#p-wrq-needs .wt-wrap'); w.scrollLeft = 200; scrollTo(0, 420); return { left: Math.round(w.scrollLeft), top: Math.round(scrollY) }; })()");
 		assert.ok(inList.left > 0 && inList.top > 0, "there is something to lose in the list");
-		server.push("p-wrq-needs", (await evaluate("document.getElementById('p-wrq-needs').innerHTML")).replaceAll("26m", "27m"));
+		// An update here moves the instant and not its words: the page says those again from the <time> (#1325).
+		server.push("p-wrq-needs", (await evaluate("document.getElementById('p-wrq-needs').innerHTML")).replaceAll("15:13:08.000Z", "15:12:08.000Z"));
 		await until("document.getElementById('p-wrq-needs').textContent.includes('27m')", "the list's update");
 		await new Promise((resolve) => setTimeout(resolve, 100));
 		assert.deepEqual(await evaluate("(() => { const w = document.querySelector('#p-wrq-needs .wt-wrap'); return { left: Math.round(w.scrollLeft), top: Math.round(scrollY) }; })()"), inList, "the list's update leaves the reader where they were");
+		// The ? of a card's head (#1325) with real presses, which move the focus as no unit test's do: a press on its own words, or one on
+		// its link before the click is sent, takes the focus from the ? to <main>, which holds the popover, and once shut it there.
+		await size(1440, 900);
+		await open("/parked");
+		const tip = "#p-wrq-needs details.wf-tip";
+		const tipOpen = () => evaluate(`document.querySelector(${JSON.stringify(tip)}).open`);
+		const centre = (selector) => evaluate(`(() => { const r = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+		const mouse = (type, at, buttons) => tab.send("Input.dispatchMouseEvent", { type, x: at.x, y: at.y, button: type === "mouseMoved" && buttons === 0 ? "none" : "left", buttons, clickCount: type === "mouseMoved" ? 0 : 1 });
+		await click(await centre(`${tip} > summary`));
+		assert.equal(await tipOpen(), true, "a press on the ? opens it");
+		const onWords = await centre(`${tip} p`), onLink = await centre(`${tip} a`);
+		await click(onWords);
+		assert.equal(await tipOpen(), true, "a press on its own words keeps it open");
+		await mouse("mouseMoved", onLink, 0);
+		await mouse("mousePressed", onLink, 1);
+		assert.equal(await tipOpen(), true, "its link is still there when the press on it ends");
+		await mouse("mouseMoved", onWords, 1);
+		await mouse("mouseReleased", onWords, 0);
+		assert.equal(await tipOpen(), true, "a press that ends on its words is in it");
+		server.push("p-wrq-needs", (await evaluate("document.getElementById('p-wrq-needs').innerHTML")).replaceAll(" open=\"\"", "").replaceAll("15:13:08.000Z", "15:12:08.000Z"));
+		await until("document.querySelector('#p-wrq-needs [data-held-show]') !== null", "the held note over the open ?");
+		assert.equal(await tipOpen(), true, "an update waits for it");
+		await evaluate(`document.querySelector(${JSON.stringify(`${tip} > summary`)}).focus()`);
+		for (const type of ["keyDown", "keyUp"]) await tab.send("Input.dispatchKeyEvent", { type, key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+		await until("document.getElementById('p-wrq-needs').textContent.includes('27m')", "the update that waited");
+		assert.deepEqual([await tipOpen(), await evaluate(`document.activeElement === document.querySelector(${JSON.stringify(`${tip} > summary`)})`)], [false, true], "Escape shuts it and leaves the keyboard on its ?");
+		await click(await centre(`${tip} > summary`));
+		await click(await centre("h1"));
+		assert.equal(await tipOpen(), false, "a press elsewhere closes it");
+		await size(...SIZES.at(-1));
 
 		// With a long answer too, which wraps: a decline says why, in a person's own words.
 		const reason = "/decline Keep the five dollars: the fourteen tests that fail are flaky on Mondays only, so run them again tomorrow, and ask once more if they still fail then.";
@@ -376,7 +407,7 @@ export async function checkTasksBrowser({ chrome, sandbox = process.env.GITHUB_A
 		await size(1280, 800);
 		server.serving.preview = ASKS[0].html;
 		await open(ASKS[0].path);
-		const next = (await evaluate("document.getElementById('p-wb-board').innerHTML")).replaceAll("26m ago", "27m ago");
+		const next = (await evaluate("document.getElementById('p-wb-board').innerHTML")).replaceAll("15:13:08.000Z", "15:12:08.000Z");
 		await click(await press("#lane-you", ASKS[0].button));
 		await previewed("the answer's preview");
 		server.push("p-wb-board", next);
@@ -443,7 +474,7 @@ export async function checkTasksBrowser({ chrome, sandbox = process.env.GITHUB_A
 		await task(TASK.question);
 		await evaluate("[...document.querySelectorAll('#p-wt-ask details.wf-fold, #p-wt-props details.wf-fold')].forEach((d, i) => { d.open = i % 2 === 1; })");
 		const left = await folds();
-		for (const id of ["p-wt-ask", "p-wt-props"]) server.push(id, (await evaluate(`fetch(location.href).then((r) => r.text()).then((t) => new DOMParser().parseFromString(t, "text/html").getElementById("${id}").innerHTML)`)).replaceAll("26m", "31m"));
+		for (const id of ["p-wt-ask", "p-wt-props"]) server.push(id, (await evaluate(`fetch(location.href).then((r) => r.text()).then((t) => new DOMParser().parseFromString(t, "text/html").getElementById("${id}").innerHTML)`)).replaceAll("15:13:08.000Z", "15:08:08.000Z").replaceAll("26m", "31m"));
 		await until("document.getElementById('p-wt-ask').textContent.includes('31m ago') && document.getElementById('p-wt-props').textContent.includes('31m')", "the task's update");
 		assert.ok(left.includes(true) && left.includes(false));
 		assert.deepEqual(await folds(), left, "each fold as the reader left it");

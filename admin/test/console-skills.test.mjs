@@ -156,7 +156,7 @@ test("where nothing is listed the reason comes first, with the red mark and what
 
 test("an answer kept past a read that failed says both, and an over-full repository's too", async () => {
   const at = (over) => drawSkills({ kept: keptOf({ repositories: { [REPO]: answer(REPO, { ...over, lastTry: { at: new Date(NOW - 60_000).toISOString(), why: "refused" } }) }, hosts: { mini1: [], mini2: [] } }) });
-  const said = /acme\/web: the last try, 1m ago, brought nothing: GitHub refused the credential\. Renew it, or let it read this repository \(Settings, Connections\)\./;
+  const said = /acme\/web: the last try, 1m ago ?, brought nothing: GitHub refused the credential\. Renew it, or let it read this repository \(Settings, Connections\)\./;
   assert.match(textOf(await at(listOf(WEB_FILES))), said);
   assert.match(textOf(await at({ state: "over", reason: "pi-too-large" })), said);
 });
@@ -280,7 +280,7 @@ test("a trigger's page opens its skill's steps in each place its jobs run, with 
   const label = await draw(0);
   assert.deepEqual(label.asked, [{ members: [REPO], hosts: ["mini1", "mini2"], ask: true }]);
   assert.match(label.text, /The 5 steps frontend-fix declares Skills in web/);
-  assert.match(label.text, /From steps: in \.pi\/skills\/frontend-fix\/SKILL\.md , acme\/web&#39;s main at 9c1e2f4\. Each job reads them at the commit it pins, before pi runs\. They are labels: they add no tool, stage or permission\./);
+  assert.match(label.text, /From steps: in \.pi\/skills\/frontend-fix\/SKILL\.md , acme\/web&#39;s main at 9c1e2f4\./);
   // A folder no project names is this trigger's own, read here.
   assert.match((await draw(4)).text, /The one step tidy declares 1 Sweep the old drafts sweep From steps: in \.pi\/skills\/tidy\/SKILL\.md , the folder lone at its HEAD, 4d0b7e1\./);
   const none = await draw(5);
@@ -305,7 +305,7 @@ test("a run of a skill with no steps says what its text may call, as a guess, as
   };
   const guess = await run({});
   assert.deepEqual([guess.asked, guess.data.possibleCalls.names], [[{ members: [REPO], ask: true }], ["release-notes"]]);
-  assert.match(guess.text, /Possible calls: release-notes \. Its name is in the text of screenshot-diff , which declares no steps, as it was at 9c1e2f4 on acme\/web\. It is a guess, not a step, and nothing counts or decides on it\./);
+  assert.match(guess.text, /Possible calls: release-notes \. Named in the text of screenshot-diff at 9c1e2f4 on acme\/web\. It is a guess, not a step, and nothing counts or decides on it\./);
   for (const who of [{ live: true }, { role: "operator", live: true }, { role: "viewer" }]) assert.equal((await run({}, who)).asked[0].ask, false, JSON.stringify(who));
   // The panel speaks of steps, so what it counts is tool calls.
   assert.match(guess.text, /Possible calls/);

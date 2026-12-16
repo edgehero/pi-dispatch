@@ -20,8 +20,7 @@ import { hrefOf } from "../addresses.mjs";
 import { ENDED, FLOOR, REFUSED, STOPPED, classWord, conditionOf, chosenHtml, councilHref, councilOutcomeText, councilRefText, councilSettingsHref, councilStandsWords, decideNowForm, mandateText, membersText, minutesText, modelOf, noClassText, roleOf, shortText, unshownText, votedText } from "../council-part.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
-import { shortUtc } from "../needs-you.mjs";
-import { RUN_ID_RE, ageText, canAct, count, durText, moneyHtml, plural, snapshotMissingText, usdText } from "./common.mjs";
+import { RUN_ID_RE, canAct, count, durText, moneyHtml, plural, snapshotMissingText, usdText, clockHtml, timeHtml } from "./common.mjs";
 import { fileTrouble } from "./config.mjs";
 import { askHref, hrefTo, projectSlot } from "./overview.mjs";
 
@@ -80,23 +79,16 @@ const code = (text) => html`<span class="code">${text}</span>`;
 const table = (heads, rows, label) => html`<div class="wt-wrap" role="region" aria-label="${label}" tabindex="0"><table class="wt"><thead><tr>${heads.map(([h, num]) => (h === "" ? html`<th scope="col" aria-label="Recorded"></th>` : html`<th scope="col"${num ? html` class="num"` : null}>${h}</th>`))}</tr></thead><tbody>${rows}</tbody></table></div>`;
 /** The way to the project's council settings, where a person changes what this page says of them (#1242). */
 const setButton = (project, label, icon) => { const href = councilSettingsHref(project); return href === null ? null : html`<div class="tk__acts">${ui.btn({ href, kind: ["sm", "ghost"], icon, label })}</div>`; };
-const NO_MARK = html`<span class="mk" aria-hidden="true"></span>`;
-const FIX_MARK = html`<span class="mk mk--fix" role="img" aria-label="Needs a fix" title="Needs a fix">${ui.icon("attention", { size: "sm" })}</span>`;
-const ASK_MARK = (view) => html`<span class="mk mk--ask" role="img" aria-label="${to(view, "Asks you", "Asks a person")}" title="${to(view, "Asks you", "Asks a person")}">?</span>`;
-const DONE_MARK = html`<span class="mk mk--ready" role="img" aria-label="Decided" title="Decided">${ui.icon("done", { size: "sm" })}</span>`;
+const NO_MARK = ui.mark();
+const FIX_MARK = ui.mark("fix");
+const ASK_MARK = (view) => ui.mark("ask", { you: operatorOf(view) });
+const DONE_MARK = ui.mark("ready", { word: "Decided" });
 
 const refText = (record) => councilRefText(record.request);
 const isRoadmap = (record) => record.request.kind === "roadmap";
 const runLink = (view, id) => (typeof id === "string" && RUN_ID_RE.test(id) ? html`<a class="link code" href="${hrefTo(view, "run", { id })}">${id}</a>` : typeof id === "string" ? code(id) : "not known");
-const hhmm = (ms) => new Date(ms).toISOString().slice(11, 16);
-const sameDay = (a, b) => utcDay(a) === utcDay(b);
-/** `15:13 to 15:16 UTC` today, with the day before it on any other. */
-function spanText(from, until, now) {
-  const start = sameDay(from, now) ? hhmm(from) : shortUtc(from).replace(" UTC", "");
-  return until === null ? `${start} UTC` : `${start} to ${sameDay(from, until) ? hhmm(until) : shortUtc(until).replace(" UTC", "")} UTC`;
-}
-/** When something was, as an age, with the instant on hover; `data-ago` keeps the script's local-time pass off it. */
-const agoHtml = (ms, now) => html`<time datetime="${new Date(ms).toISOString()}" title="${shortUtc(ms)}" data-ago>${now - ms < 7 * 86_400_000 ? `${ageText(Math.max(0, now - ms))} ago` : shortUtc(ms).split(",")[0]}</time>`;
+/** `15:13 UTC to 15:16 UTC` today, with the day before each on any other. */
+const spanHtml = (from, until, now) => html`${clockHtml(from, now)}${until === null ? null : html` to ${clockHtml(until, now)}`}`;
 
 // ---- words for what a record holds ---------------------------------------------------------------------------------------------
 
@@ -202,7 +194,7 @@ export function councilNow(view) {
   if (agentOf(view)) return html``;
   if (record.state !== "finished") {
     const act = canAct(view) && record.taken === null ? decideForm(record) : null;
-    if (record.taken !== null) return tile(NO_MARK, "A person took it over", html`At ${hhmm(record.taken.at)} UTC. Its job is stopping, and the votes it has stay as advice.`);
+    if (record.taken !== null) return tile(NO_MARK, "A person took it over", html`At ${clockHtml(record.taken.at, view.now)}. Its job is stopping, and the votes it has stay as advice.`);
     if (record.person !== null) return tile(NO_MARK, record.person.by === null ? "The request ended" : "A person decided it", "The votes that come in stay as advice, and settle nothing.");
     const stands = councilStands(record, view.now);
     if (stands === "overdue") return tile(FIX_MARK, councilStandsWords(record, view.now).title, html`Its worker never ended it, so ${to(view, "the request is yours", "the request is a person's")} now. ${votedText(record, view.now)}, and they were never counted.`, act);
@@ -346,7 +338,7 @@ function verdictHtml(view, record) {
   if (p !== null && p.by === "person") {
     const chosen = p.choice === null ? "answered in their own words" : html`chose ${choiceOf(view, record, p.choice)}`;
     const beside = p.agreed === true ? ", as it would have." : p.agreed === false ? html`. It would have chosen ${choiceOf(view, record, record.would)}.` : lean === null ? "." : lean === p.choice ? ", as the council leaned." : html`. The council leaned to ${choiceOf(view, record, lean)}.`;
-    return says(DONE_MARK, html`A person ${chosen}`, html`${p.at === null ? null : html` ${agoHtml(p.at, view.now)}`}${beside}`);
+    return says(DONE_MARK, html`A person ${chosen}`, html`${p.at === null ? null : html` ${timeHtml(p.at, view.now)}`}${beside}`);
   }
   if (p !== null) return says(NO_MARK, "Nobody decided it", `: ${ENDED[p.ended] ?? "why is not known"}.`);
   const you = to(view, "So it goes to you", "So it goes to a person");
@@ -397,14 +389,14 @@ export function councilKnew(view) {
   }
   const decisions = read?.decisions ?? conditionOf(record, "context")?.decisions ?? null;
   facts.push(["done", `Earlier decisions on ${project}`, decisions === null ? "counted when it starts" : `${plural(decisions, "choice")} people made on different requests${read === null ? "" : ", which its members read"}; a council needs ${COUNCIL_DECISIONS_MIN}`]);
-  facts.push(["eye", "Chosen before on requests like this", alikeText(record, got.alike)]);
+  facts.push(["eye", "Chosen before on requests like this", alikeText(record, got.alike, view)]);
   facts.push(["edit", "Your decision notes", notesText(record, council, read)]);
   return card({ title: COUNCIL_WORDS.knew, end, body: html`<ul class="wf-next">${facts.map(([icon, title, text]) => fact(icon, title, text))}</ul>` });
 }
-function alikeText(record, alike) {
+function alikeText(record, alike, view) {
   if (record.request.gate === null && councilKindOf(record) === null) return record.state === "finished" ? "not known: it has no class to compare by" : "compared by its class, once it has one";
   if (alike.rows.length === 0) return "nothing yet";
-  return html`${alike.rows.map((d, i) => html`${i > 0 ? "; " : null}${d.label ?? code(d.choice)} on “${cutAsk(d.ask)}”${d.said ? html`, saying “${cutAsk(d.said)}”` : null} (${shortUtc(d.at).split(",")[0]})`)}${alike.more > 0 ? ` and ${count(alike.more)} more` : null}`;
+  return html`${alike.rows.map((d, i) => html`${i > 0 ? "; " : null}${d.label ?? code(d.choice)} on “${cutAsk(d.ask)}”${d.said ? html`, saying “${cutAsk(d.said)}”` : null} (${timeHtml(d.at, view.now)})`)}${alike.more > 0 ? ` and ${count(alike.more)} more` : null}`;
 }
 const cutAsk = (text) => { const all = Array.from(text); return all.length > 90 ? `${all.slice(0, 90).join("").trimEnd()}…` : text; };
 function notesText(record, council, read) {
@@ -445,7 +437,7 @@ export function councilJob(view) {
     ["Run", started || record.state !== "finished" ? runLink(view, record.jobId) : "none: it never started"],
     ["Started by", asked],
     started ? ["Machine", host === null ? "not known" : `${host}${run?.backend ? `, ${run.backend}` : ""}`] : null,
-    started ? [record.endedAt === null ? "Started" : "Took", record.endedAt === null ? spanText(record.startedAt, null, view.now) : `${spanText(record.startedAt, record.endedAt, view.now)}, ${tookOf(record)}`] : ["Asked", spanText(record.at, null, view.now)],
+    started ? [record.endedAt === null ? "Started" : "Took", record.endedAt === null ? spanHtml(record.startedAt, null, view.now) : html`${spanHtml(record.startedAt, record.endedAt, view.now)}, ${tookOf(record)}`] : ["Asked", spanHtml(record.at, null, view.now)],
     ["Cost", !started ? "nothing was held or spent" : record.state !== "finished" ? html`shows when it ends; ${held} held before its first token` : record.costMicros === null ? html`not known, so its whole ${held} counts as spent` : html`${moneyHtml(record.costMicros, { spent: true })}; ${held} held before its first token`],
     ["Caps", html`${moneyHtml(record.dayMicros)} a day for ${record.project}, ${minutesText(record)}`],
   ];
@@ -464,7 +456,7 @@ export function councilList(view) {
   const setup = file && !file.unreadable && !file.invalid && (council === null || council.mode === "off") ? html`<article class="stt">${NO_MARK}<div><b>${project} ${COUNCIL_WORDS.off}</b><p>${to(view, COUNCIL_WORDS.offText.replace("to a person", "to you"), COUNCIL_WORDS.offText)}</p>${operatorOf(view) ? setButton(project, COUNCIL_WORDS.turnOn, "edit") : null}</div></article>` : null;
   const trouble = setup !== null || council !== null ? null : line(fileTrouble(file, "projects file", view.data?.snapshot) ?? snapshotMissingText(view));
   if (got === null || got.unreachable) return card({ title: COUNCIL_WORDS.latest, body: html`${setup}${trouble}${line(COUNCIL_WORDS.unread)}` });
-  const rows = got.rows.map((record) => html`<tr>${agentOf(view) ? html`<td>${agoHtml(record.at, view.now)}</td><td>${record.outcomes.join(", ") || councilOutcomeText(record, view.now)}</td><td>${record.request?.priority ?? "not known"}</td>` : html`<td><span class="wt__t"><a class="link" href="${councilHref(project, record.id)}">${refText(record)}</a><small>${councilKindWord(record.request.kind)}, ${agoHtml(record.at, view.now)}</small></span></td><td><span class="wt__t">${leanText(view, record)}<small>${record.outcomes.length > 0 ? record.outcomes.map((word) => councilOutcomeWords(word).short).join(", ") : record.state === "voting" ? votedText(record, view.now) : record.taken ? "nothing spent" : "nothing spent until it starts"}</small></span></td><td>${choseText(record)}</td><td class="num">${councilStarted(record) ? (record.state === "finished" && record.costMicros === null ? "not known" : spentHtml(record)) : moneyHtml(0)}</td>`}</tr>`);
+  const rows = got.rows.map((record) => html`<tr>${agentOf(view) ? html`<td>${timeHtml(record.at, view.now)}</td><td>${record.outcomes.join(", ") || councilOutcomeText(record, view.now)}</td><td>${record.request?.priority ?? "not known"}</td>` : html`<td><span class="wt__t"><a class="link" href="${councilHref(project, record.id)}">${refText(record)}</a><small>${councilKindWord(record.request.kind)}, ${timeHtml(record.at, view.now)}</small></span></td><td><span class="wt__t">${leanText(view, record)}<small>${record.outcomes.length > 0 ? record.outcomes.map((word) => councilOutcomeWords(word).short).join(", ") : record.state === "voting" ? votedText(record, view.now) : record.taken ? "nothing spent" : "nothing spent until it starts"}</small></span></td><td>${choseText(record)}</td><td class="num">${councilStarted(record) ? (record.state === "finished" && record.costMicros === null ? "not known" : spentHtml(record)) : moneyHtml(0)}</td>`}</tr>`);
   const heads = agentOf(view) ? [["Asked"], ["Outcome"], ["Priority"]] : [["Request"], ["What it came to"], ["A person"], ["Cost", true]];
   const now = council === null || council.mode === "off" ? null : got.tallies?.[councilSetupDigest(council)] ?? null;
   const tally = now !== null && now.would > 0 ? line(`Of ${plural(now.would, "request")} its present council would have settled and a person then decided, they chose the same on ${count(now.agreed)}.`) : null;

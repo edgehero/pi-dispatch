@@ -132,10 +132,10 @@ test("a resident whose egress check could not read the proxy: every role reads s
   for (const role of ["operator", "viewer"]) {
     // Issue #1167: on the tab once, in Needs a look (past its minute); on its page beside what it reaches.
     const needs = String(residentsNeeds({ role, now: NOW, data: { snapshot: { residents: view } } }));
-    assert.match(needs, /runs with its egress grant unconfirmed since <time datetime="2026-10-08T15:37:38.000Z">/, role);
+    assert.match(needs, /runs with its egress grant unconfirmed since <time datetime="2026-10-08T15:37:38.000Z" data-time="clock">/, role);
     assert.doesNotMatch(String(residentsList({ role, now: NOW, data: { snapshot: { residents: view } } })), /Unconfirmed since|unconfirmed since/, `${role}: the card does not say it again`);
     const page = String(residentGets(viewOf(view, { role, name: "labeler" })));
-    assert.match(page, /<span class="lp-egress"><span class="rs-v"><b>Unconfirmed since <time datetime="2026-10-08T15:37:38.000Z">/, role);
+    assert.match(page, /<span class="lp-egress"><span class="rs-v"><b>Unconfirmed since <time datetime="2026-10-08T15:37:38.000Z" data-time="clock">/, role);
     assert.match(page, /its egress check could not inspect the proxy \(removed, or its runtime not answering\), so no check can confirm or restore its grant until one inspects the proxy again; its container keeps running\./, role);
     assert.doesNotMatch(String(residentGets(viewOf(view, { role, name: "triage" }))), /Unconfirmed since/, `${role}: none for a resident whose proxy was read`);
   }
@@ -577,8 +577,8 @@ test("issue #1157: a resident whose egress grant is lost or unconfirmed while it
   // Triage runs, so its spent hold is still said, last, and its status's reason is that line's code alone.
   const look = (role) => String(residentsNeeds({ role, now: NOW, data: { snapshot: { residents: view, parked: [] } } }));
   const op = look("operator");
-  assert.match(op, /<b class="code">triage<\/b> runs with its egress grant lost since <time datetime="2026-10-08T15:36:00.000Z">2026-10-08 15:36 UTC<\/time>: the proxy could not be connected to its network again, so it reaches no host until a check writes its grant again; its container keeps running <span class="code">connect<\/span>/);
-  assert.match(op, /<b class="code">triage<\/b> runs with its egress grant unconfirmed since <time datetime="2026-10-08T15:37:38.000Z">2026-10-08 15:37 UTC<\/time>: its egress check could not inspect the proxy \(removed, or its runtime not answering\), so no check can confirm or restore its grant until one inspects the proxy again; its container keeps running<\/p>/);
+  assert.match(op, /<b class="code">triage<\/b> runs with its egress grant lost since <time datetime="2026-10-08T15:36:00.000Z" data-time="clock">2026-10-08 15:36 UTC<\/time>: the proxy could not be connected to its network again, so it reaches no host until a check writes its grant again; its container keeps running <span class="code">connect<\/span>/);
+  assert.match(op, /<b class="code">triage<\/b> runs with its egress grant unconfirmed since <time datetime="2026-10-08T15:37:38.000Z" data-time="clock">2026-10-08 15:37 UTC<\/time>: its egress check could not inspect the proxy \(removed, or its runtime not answering\), so no check can confirm or restore its grant until one inspects the proxy again; its container keeps running<\/p>/);
   assert.match(op, /<b class="code">labeler<\/b> is held under the worker name build3, which two workers carry, and the one without its lease starts nothing: give each host its own PI_WORKER_NAME<\/p>/);
   assert.ok(op.indexOf("egress grant lost") < op.indexOf("egress grant unconfirmed") && op.indexOf("egress grant unconfirmed") < op.indexOf("two workers carry"), "in the order the card states");
   assert.ok(op.indexOf("two workers carry") < op.indexOf("spent its $4.00 day hold"), "the spent hold last");

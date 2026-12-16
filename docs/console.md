@@ -873,7 +873,7 @@ read-only console also says so in a banner under every head ("This console is re
 The event checker remains available because it only reads.
 
 Who is signed in opens a menu: your name and role, **remembered** beside it and a ring round the avatar on a
-remembered browser, when this session signed in ("Signed in 2h 5m ago", the time itself on hover), the theme button
+remembered browser, when this session signed in ("Signed in 2h ago", the time itself on hover), the theme button
 ([Look and theme](#look-and-theme)) and Sign out, which ends this browser's session (and, on a remembered browser,
 stops remembering it). Escape or a click elsewhere closes it. The first thing the keyboard reaches is a "Skip to
 content" link, which jumps past the sidebar and the top line.
@@ -913,7 +913,7 @@ opens the page it pointed at.
 | `/timeline` | The run timeline ([The run timeline](#the-run-timeline)), live: what ran and runs left of now and what is in line right of it, by project or machine, with its zoom, window, history and a run's preview. Spend today's "Timeline" link opens it. `?rows=`, `?zoom=`, `?project=` and `?anchor=` choose how it is drawn. |
 | `/system` | The System page, live: the machinery the overview drew until #1356, as it was, until this page is rebuilt (#1360): In line, how many jobs wait to start and why; Running, the jobs in each host's slots; the caps; waiting jobs by reason ([Waitlists](#waitlists)); and the hosts, with the kill switch. The sidebar's System heading opens it, and on a phone the System tab. |
 | `/setup` | The live first-run checklist, bounded person-only host setup when explicitly granted, and terminal alternatives ([First run](#first-run)). |
-| `/runs` | Every run this host and the fleet's run mirror know of, newest first, grouped by the day they ended (UTC), each run's Ended cell the time alone under its day's heading, with paging. Above them the filters (one search for a repository, a target or a job id, a chip per project, a list per field, and the filters you applied as chips you can remove) and the last 24 hours counted by outcome, each count a link to those runs, with the spend they settled and an **Only problems** switch ([Finding runs](#finding-runs)). The Outcome column says completed, refused, failed, awaiting input or cancelled on a badge with its icon; every outcome but completed and the two words that say why (awaiting input, cancelled) is followed by its reason as a short sentence ([Outcomes and reasons](#outcomes-and-reasons)), and a completed run that lacked its flow or an extension says so on its badge ([What a run loaded](#what-a-run-loaded)). On a phone each run is a block of its own, and the filters fold behind a Filters button. In a window narrower than 1696 pixels (where the page has less room than the RunsScreen card's 1440 without the sidebar), as on a phone, the table leaves out the flow, venue, model, tokens and job cap (the run's own page shows them), so it fits without scrolling sideways; a long job id (past 22 characters, so a forge delivery's id takes two lines), host, flow or model (past 20) breaks inside its own box rather than widen its column. |
+| `/runs` | Every run this host and the fleet's run mirror know of, newest first, grouped by the day they ended (UTC), each run with [its mark](#marks-and-the-help-button) and how long ago it ended, with paging. Above them the filters (one search for a repository, a target or a job id, a chip per project, a list per field, and the filters you applied as chips you can remove) and the last 24 hours counted by outcome, each count a link to those runs, with the spend they settled and an **Only problems** switch ([Finding runs](#finding-runs)). The Outcome column says completed, refused, failed, awaiting input or cancelled on a badge with its icon; every outcome but completed and the two words that say why (awaiting input, cancelled) is followed by its reason as a short sentence ([Outcomes and reasons](#outcomes-and-reasons)), and a completed run that lacked its flow or an extension says so on its badge ([What a run loaded](#what-a-run-loaded)). On a phone each run is a block of its own, and the filters fold behind a Filters button. In a window narrower than 1696 pixels (where the page has less room than the RunsScreen card's 1440 without the sidebar), as on a phone, the table leaves out the flow, venue, model, tokens and job cap (the run's own page shows them), so it fits without scrolling sideways; a long job id (past 22 characters, so a forge delivery's id takes two lines), host, flow or model (past 20) breaks inside its own box rather than widen its column. |
 | `/runs/sandboxes` | Operators only: kept workspaces and registered shells across hosts, terminal handoff and copy commands, confirmed preparation/pin/End requests. See [Opening a sandbox](#opening-a-sandbox). |
 | `/runs/zero-touch` | How often workload runs needed a person over 7, 30 or 90 days, by project and by cause ([Zero touch](#zero-touch)). |
 | `/run?id=<job id>` | One run in the Pulse main/side grid: a job id, with the run's short link beside it for an issue, pull request or merge request ([A run's short link](#a-runs-short-link)), status, project/target/host headline and state panels for live, ended, refused, parked or recovering runs. Progress and the transcript update on one connection, attaching without reload. A **Loaded** card says what the run had ([What a run loaded](#what-a-run-loaded)), and an **Artifacts** card lists the files a forge job kept ([A run's artifacts](#a-runs-artifacts)). Chat, Inbox, Sandbox, Secrets, cost/model usage, resources, sessions and chain appear where relevant. Operators get eligible Cancel, answer, re-run and terminal actions through previews; viewers see status, numbers, the Loaded card's names, versions, image and tool names and the files a run kept, with a banner explaining what is hidden. |
@@ -1706,7 +1706,7 @@ happens until you confirm. **Decide** opens the project's roadmap. A request's o
 text, cut at 160 characters here and whole on its task. A request of an older runner says where to read it. An approval
 whose run named choices of its own says that they are on its task. A row about an issue or a pull request also links it on
 its forge, and names the repository whole where two on the list share a short name. A failing machine says when its doctor
-last ran ("checked 3d ago"), and stands in the list by that time.
+last ran ("checked Mon 15:39"), and stands in the list by that time.
 
 The list draws 20 rows at a time, with **More urgent** and **Less urgent** under it. A question a run is already
 answering is not on it: a line under the list names it with that run. A line says how many more open questions the
@@ -1801,7 +1801,7 @@ works (with Cancel the attempt) or before it started, where its follow-ups stand
 could not be read, which is never drawn as nothing. While pi works it shows the
 step it is on ("Step 3 of 5: Change
 the code") and the whole list, done, now and next; while it waits, what it waits for and Start now or Cancel. **Story** is
-what happened, in order and in UTC, with who answered. Beside it are its facts, [This work](#this-work) and what is under the hood. While a request
+what happened, in order, with who answered. Beside it are its facts, [This work](#this-work) and what is under the hood. While a request
 waits, two cards explain requests: who writes each part and who reads it, what pi may send and its bounds, where each part
 goes, and the six steps an answer travels, as they are for this request.
 
@@ -1855,9 +1855,8 @@ phone and Home's composer. An operator's alone, on a console that takes changes.
 - **The task**: its title, where it is kept (an issue on the project's forge), the automation that picks it up with its
   label, its skill and its limit, what today has left, and Done when, one line for each thing that is then true.
 - **Options for this one task**: the model (`provider/model`), the turns at most (a number, or `none` for
-  [no limit](triggers.md#no-limit)), the skill and the image. An empty one is
-  the automation's own. A model needs a known price and an image a pinned name. A task with one of its own leaves its pull
-  request to you, with no follow-ups.
+  [no limit](triggers.md#no-limit)), the skill and the image. An empty one is the automation's own. A model needs a known
+  price and an image a pinned name. With any of its own, a task gets no follow-ups and its merge is yours.
 - **What happens when you create it**, step by step: when it starts, as the machines are now, and who merges its pull request,
   which is you unless the automation lets pi, or pi-dispatch by a [merge grant](merge-grant.md), do it. The steps change as
   you fill the form: with **Let pi start right away** off nothing starts and no cost is named, and with an option of the
@@ -2405,6 +2404,31 @@ says so on its own line and is confirmed as a danger. A change to one of this co
 restarted: where a service manager runs it, it restarts itself once the change is written, and the restart banner has
 Restart the console; where none does, the banner says to restart it on its host, with the command folded below.
 
+### Marks and the help button
+
+A row of a list, and the head of a card whose state is known, starts with one fixed place that holds at most one mark. Its
+shape says the state; hover it, or let a screen reader read it, for the word:
+
+| Mark | Says |
+|---|---|
+| **?** on a round ground | Asks you: pi or an always-on automation asked a question |
+| **!** on a round ground | Yours to decide: an approval, or a merge left to you |
+| A box on a round ground | Yours to do: a To do, which only a person can do and outside pi-dispatch. One held until a day has no mark before it |
+| A triangle | Needs a fix: it failed, or it could not start |
+| A check | Ready: it completed and nothing is left for a person |
+| Nothing | Nothing there is yours: it runs, it is in line, or what it waits for is not known |
+
+What waits for a person is marked as [Needs you](#needs-you) counts it, so a run whose question was answered since has no
+mark. A task that waits without a question, for its failed checks or the merge it left, is marked on its last run, which then is
+not ready. Where what waits could not be read, every slot is empty, and no run is ready while such a task names no last run. A viewer sees the same marks, in words that name a person ("Asks a person").
+The other lists get theirs as their pages move to the one layout.
+
+A **?** beside a card's title opens what the title means, with a link to its docs page. Press it, or Enter or Space on it;
+Escape, a press elsewhere, or opening another one closes it. An open one holds its card still, so a live update never shuts
+it while you read. It works with scripts off too, where its own ? closes it.
+
+A row shows two chips at most, what matters most first, and says the rest after them in words.
+
 ### Money and times
 
 Money in lists and on Home is shown in one form, to the cent with thousands commas
@@ -2412,19 +2436,29 @@ Money in lists and on Home is shown in one form, to the cent with thousands comm
 cap is rounded down, so a window a fraction of a cent short of its cap never reads as the cap (and a spend under a
 cent reads `$0.00`); a cap or a price is rounded to the nearest cent. The System page's Caps show percentages, not money.
 
-Times written out on a console page (the run lists, the run page, the fleet's schedules and failed jobs, the parked
-inbox, the audit log, the System page's waiting jobs and schedules, the instants in the Spend page's budget split and
-capacity text, and the lines of a preview bar, such as a waiting job's "Held until <time>") are in your browser's time
-zone, with its UTC offset and your date (`2026-10-08 17:39 UTC+2`); hover one for the UTC time. One kind of time is
-shown without its date: a run's Ended time under the runs table's day heading, which names the day. It stays without
-one when your date is the UTC date (`17:39 UTC+2`), and shows your date when it is not (`2026-10-09 01:30 UTC+2`
-under the heading "2026-10-08 UTC"), so it is never read against the wrong day. Every other time shows your date,
-"Drawn at" on a page drawn once included. The console sends UTC (the same page
-for every reader), and the page's script turns it into local time, so with scripts off a page reads UTC. Some times
-stay UTC on purpose: the hours under the Spend today card's dots (plain `HH:00`, under a chart of UTC hours), the live transcript's entry
-times (`HH:MM:SS UTC`, to the second), the hover tips on the Spend page's charts (they say "UTC"), the charts' day
-labels and daily buckets (UTC days, the budget's), and the budget split's short "at MM-DD HH:MM" notice, which uses
-the panel's words.
+A time says how long ago something happened: `now`, `2m ago`, `3h ago`, then `yesterday 17:39` and `Tue 17:39` for the last
+7 days, and after that the date (`1 Oct 17:39`, with its year where it is another one). It is the same on every page, in
+your browser's time zone and on the console's clock, and an age goes on being true while the page stays open. Hover a time
+for the whole instant in UTC, after what it is the time of where the page knows ("Asked 2026-10-08 15:13 UTC").
+
+Some times are written whole, because you compare them or act on them:
+
+| Where | How it reads |
+|---|---|
+| A time to come: a schedule's next run, a deadline, "Held until" | the date, the time and the offset, `2026-10-08 17:39 UTC+2`; in a request's facts, whose column is narrow, `8 Nov 15:29` |
+| A log: the audit log, an always-on automation's log, what changed on a roadmap, a live transcript | the same; a transcript's entry has its seconds on hover |
+| A window's two ends, a budget split's dates | the same |
+| In a sentence, after "at" or "since", in a task's story, and a run's Queued, Started and Ended | the time, `17:39`; the day with it on another day, `6 Oct 15:01` |
+| In a banner or a line that is read aloud when it appears ("Shown as last seen at") | the date, the time and the offset: it is read once and not written again |
+| A day with no time, as a roadmap's "waits since" | the day, `6 Oct` |
+| How long something has waited | a duration, `9h 37m` |
+| How long ago a host, a resident or this page's own read last answered | counted from the second, `18s ago`, beside the limit it is held to |
+
+The console sends UTC, the same page for every reader, and the page's script says it in your zone, so with scripts off a
+page reads UTC and names it. Some times stay UTC on purpose: the hours under the Spend today card's dots (plain `HH:00`,
+under a chart of UTC hours), the receiver's counts an hour, the hover tips on the charts (they say "UTC"), the
+charts' day labels and daily buckets (UTC days, the budget's), the day rows of the runs list, and the budget split's short
+"at MM-DD HH:MM" notice, which uses the panel's words.
 
 ### Outcomes and reasons
 
@@ -3607,8 +3641,7 @@ Sandboxes, runs and Needs you about every 5 seconds (sooner after a read that di
 setup or Sandboxes tab, or an answer made here). The run page's 2 seconds keep its progress current
 ([Run progress](#run-progress)), and its live transcript shares the page stream
 ([The live transcript](#the-live-transcript)). Insights, configuration and the audit log are drawn once per load:
-their head says when ("Drawn at" and the time, with your date and in your own time zone once the page's script
-has run) and that they are not live, beside **Reload**, which opens the same page again. The live pill in the top line
+their head says when ("Drawn at 17:39", in your own time zone, with its day once that is past) and that they are not live, beside **Reload**, which opens the same page again. The live pill in the top line
 says:
 
 - **Live** while updates arrive.
@@ -3646,7 +3679,7 @@ read its tokens file, and then the note says so: the console could not read its 
 `pi-dispatch doctor` ([Sessions](#sessions)).
 
 **A panel you are using is kept still.** While a preview is open for a panel, or you have typed into or focused one of
-its fields, or its editor is open, updates to that panel wait: it says "Updates paused while you edit" and "Newer data
+its fields, or its editor or a card's [?](#marks-and-the-help-button) is open, updates to that panel wait: it says "Updates paused while you edit" and "Newer data
 is waiting. It shows when you are done here: once you leave a field you did not change, apply or set back what you
 changed, and close what you opened.", and the newest update lands when you do. Show it now, on the note, closes what
 holds the panel (its preview, an editor you did not change, the field you are in) and shows the update at once. It

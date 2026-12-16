@@ -554,13 +554,13 @@ async function fourOf(snapshot, role = "operator") {
   const badge = (page) => textOf(panelOf(page, "p-nav-parked")).match(/(\S+) ((?:at least )?[\d,]+) needs? you/)?.slice(1) ?? null;
   return {
     home: home.match(/\d+ of ((?:at least )?[\d,]+), the most urgent first/)?.[1] ?? null,
-    needs: textOf(panelOf(needs, "p-wrq-needs")).match(/most urgent first (at least [\d,]+|[\d,]+|not known) /)?.[1] ?? null,
+    needs: textOf(panelOf(needs, "p-wrq-needs").replace(/<details class="wf-tip".*?<\/details>/s, "")).match(/most urgent first (at least [\d,]+|[\d,]+|not known) /)?.[1] ?? null,
     board: textOf(panelOf(board, "p-wb-board")).match(/((?:at least )?[\d,]+) in all/)?.[1] ?? null,
     // What the board says beside its total: its lane's tasks, the always-on questions drawn under them, and the rest.
     sum: [textOf(board.slice(board.indexOf('id="lane-you"'))).match(/Needs you (\d+) Only/)?.[1], textOf(panelOf(board, "p-wb-board")).match(/And (\d+) questions? from/)?.[1], textOf(panelOf(board, "p-wb-board")).match(/And (?:at least )?(\d+) more things? needs? you/)?.[1]].reduce((sum, x) => sum + Number(x ?? 0), 0),
     why: textOf(panelOf(board, "p-wb-board")).match(/(?:Not read: |An approval that an older machine)[^.]*\./)?.[0] ?? null,
     badges: [badge(needs), badge(board)],
-    kept: await readable.fleet.parkedCount(),
+    kept: ((got) => (got === null ? null : { count: got.count, atLeast: got.atLeast }))(await readable.fleet.parkedCount()),
   };
 }
 

@@ -1,5 +1,6 @@
 import { TIMELINE_ZOOMS } from "./timeline.mjs";
 import { historyBrowser, timelineLocalTime } from "./history-browser.mjs";
+import { timeWords } from "./when.mjs";
 /**
  * The console's one browser script, served from `/static/console.js` (issue #640). A string module rather than a file
  * beside the bundle: `dist/console.mjs` ships as one file, and a script read from disk at runtime would need a second
@@ -186,12 +187,12 @@ import { historyBrowser, timelineLocalTime } from "./history-browser.mjs";
  *     (a 401, a 429, a 503) is asked about with the page stream's probe, saying "reconnecting" on its own line while it
  *     asks: a 401 or another person goes to sign-in, and only a 200 for the page's person is the stream limit,
  *     said on both the page's pill and its transcript status.
- *   - every page's TIMES (issue #710): each `<time datetime>` the server drew (its text the UTC instant) is rewritten to
- *     the reader's local time with its UTC offset, its `title` set to the UTC text, on load and inside each panel a
- *     live update swaps in, with the reader's date before it. A time the server marks `data-day`, whose row names its UTC
- *     day (the runs table's Ended cell, `panels/runs.mjs` `endedHtml`), stays alone where the reader's day is that day
- *     and gains the reader's date where it is not. Without the script a page reads UTC, as it always did. A `<time
- *     data-ago>` (the person menu's "Signed in 2h ago", issue #1356) is an age, kept as the server wrote it.
+ *   - every page's TIMES (issues #710, #1325): each `<time datetime>` the server drew in UTC is written again in the
+ *     reader's own zone, by the one rule both follow (`when.mjs` `timeWords`, served here as code): an age for what
+ *     happened in the last 7 days, the instant whole where `data-time` says so, its `title` the instant in UTC. On load,
+ *     inside each panel a live update swaps in, and each half minute (`keepTimes`), so an age goes on being true on a
+ *     page left open. Only the text of the `<time>` is written, and only where it changed, so the focus, a fold and a
+ *     popover stay as they are. Without the script a page reads what the server wrote, its zone named.
  * Server text is shown with `textContent`, never as markup. The markup writes are exactly four, all of server-escaped
  * fragments into elements the server marked for them (including the hypothetical checker result): the slot's (`fillSlot`: an answer's `html`, or the skeleton put
  * back), the panel swap (`swapPanel`, behind `data-panel`) and the transcript append.
@@ -214,7 +215,7 @@ import { APPROVAL_WAIT_MS } from "./approve-dialog.mjs";
 import { RUN_PATH_LINK_RE } from "./run-path.mjs";
 import { ENDED_REASONS, NOTICE_OF_STATUS, PERSON_HEADER, PERSON_PARAM, STREAM_ENDS, STREAM_SHUTDOWN } from "./session-ends.mjs";
 import { SEARCH_ID } from "./kit.mjs";
-import { AGO_MAX_MS, LIVE_NOTES, LIVE_STATES, LIVE_UNREAD_ATTR, NAV_PARKED_ID, SEARCH_HREF } from "./shell.mjs";
+import { LIVE_NOTES, LIVE_STATES, LIVE_UNREAD_ATTR, NAV_PARKED_ID, SEARCH_HREF } from "./shell.mjs";
 import { SYSTEM_SCHEME, THEME_COOKIE, THEME_COOKIE_MAX_AGE_SEC, THEME_COOKIE_SAME_SITE, THEME_LABELS, THEMES } from "./theme.mjs";
 import { GATEWAY_CONSOLE_SCRIPT } from "./gateway-console-script.mjs";
 import { DOCK_NARROW_MAX } from "./chat-css.mjs";
@@ -229,6 +230,9 @@ import { LOGIN_NOTICES } from "@edgehero/pi-dispatch/auth-login-frames";
  * it (`LIVE_STATES.retry`, `SIGN_IN_NOTICES.unreachable`) say the same 2 seconds; a test holds the four together.
  */
 export const RETRY_MS = 2000;
+
+/** How often a page left open says its ages again (issue #1325): twice a minute, so "2m ago" is at most half a minute behind. */
+export const TIMES_EVERY_MS = 30_000;
 
 /**
  * How long one sign-in attempt (a token's, or a one-time link's) keeps posting while nothing answers (issue #737), in
@@ -638,37 +642,64 @@ export const CONSOLE_SCRIPT = `"use strict";
     if (PAGE_PATHS.indexOf(bare) >= 0 || PAGE_PATH_RES.some(function (re) { return re.test(bare); })) return path;
     return q < 0 && RUN_PATH_LINK_RE.test(path) ? path : "/";
   }
-  // ---- local time (issue #710) ----
-  // The server writes every instant as UTC text inside <time datetime="<ISO, UTC>">, the same bytes for every reader.
-  // Here, and only here, it becomes the reader's own time: the text is rewritten to local time with its offset, and the
-  // UTC text goes in the title. The UTC text is rebuilt from the datetime (never read back from the text), so running
-  // this twice over one element changes nothing. An element whose datetime is not an ISO instant is left as it is.
-  // The reader's date leads the time, so no time is read against the wrong day. Only a <time data-day>, whose row
-  // names its UTC day (the runs table's Ended cell under its day's row), stays a time alone, and only where the
-  // reader's day is that UTC day. The form is the attribute's and the datetime's, never the text's, so a second run
-  // keeps the first's.
   function pad2(n) { return (n < 10 ? "0" : "") + n; }
-  function localTime(el) {
+  // ---- times (issues #710, #1325) ----
+  // when.mjs's one rule, as the server draws with it, here in the reader's own zone. The text is rebuilt from the datetime and
+  // the form (data-time), never read back from the text, so running this twice over one element changes nothing. An
+  // element whose datetime is not an ISO instant is left as it is. A title the server wrote ("Asked ... UTC") stays.
+  var timeWords = ${timeWords.toString()};
+  // How far the console's clock is ahead of this computer's, measured as the page opens (data-now, html.mjs page): every age is
+  // read on the console's, as the server drew it, so a computer whose clock is wrong says the same. 0 on a page that does not say.
+  var drawnOn = document.body && typeof document.body.getAttribute === "function" ? Number(document.body.getAttribute("data-now")) : 0;
+  var clockAhead = drawnOn > 0 && nowMs() !== null ? drawnOn - nowMs() : 0;
+  // A whole instant is written in two parts, its date and its clock with the zone, so that where its box is narrow it breaks
+  // between them and never inside the date (bundle.css, time > span): a browser breaks a line after a hyphen. A <wbr> in a line
+  // that does not wrap would be one element less, and only Chromium breaks there. The text is the same, also to whoever copies it.
+  function writeTime(el, text) {
+    var whole = /^(\\d{4}-\\d{2}-\\d{2}) (.+)$/.exec(text);
+    if (!whole || typeof el.appendChild !== "function" || typeof document.createElement !== "function") {
+      if (el.textContent !== text) el.textContent = text;
+      return;
+    }
+    if (el.textContent === text && el.firstElementChild) return;
+    el.textContent = "";
+    for (var i = 1; i < 3; i++) {
+      var part = document.createElement("span");
+      part.textContent = whole[i];
+      if (i === 2) el.appendChild(document.createTextNode(" "));
+      el.appendChild(part);
+    }
+  }
+  function sayTime(el) {
     var iso = el.getAttribute("datetime");
     if (typeof iso !== "string" || !/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,3})?Z$/.test(iso)) return;
-    var d = new Date(iso);
-    var ms = d.getTime();
-    if (!isFinite(ms)) return;
-    var off = -d.getTimezoneOffset();
-    var abs = Math.abs(off);
-    var zone = off === 0 ? "UTC" : "UTC" + (off > 0 ? "+" : "-") + Math.floor(abs / 60) + (abs % 60 ? ":" + pad2(abs % 60) : "");
-    var day = d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate());
-    var alone = el.getAttribute("data-day") !== null && day === iso.slice(0, 10);
-    el.textContent = (alone ? "" : day + " ") + pad2(d.getHours()) + ":" + pad2(d.getMinutes()) + " " + zone;
-    el.setAttribute("title", iso.slice(0, 16).replace("T", " ") + " UTC");
+    var ms = new Date(iso).getTime();
+    var now = nowMs();
+    if (!isFinite(ms) || now === null) return;
+    now += clockAhead;
+    var text = timeWords(el.getAttribute("data-time") || "ago", ms, now, false);
+    // An instant to come is no age: it is written whole.
+    if (text === null) text = timeWords("exact", ms, now, false);
+    writeTime(el, text);
+    if (el.getAttribute("title") === null) el.setAttribute("title", timeWords("exact", ms, now, true));
   }
-  function localTimes(root) {
+  function localTimes(root, skip) {
     if (!root || !root.querySelectorAll) return;
-    // A <time data-ago> says an age ("Signed in 2h ago", the person menu's), which its server words already are.
     var els = root.querySelectorAll("time[datetime]");
-    for (var i = 0; i < els.length; i++) if (els[i].getAttribute("data-ago") === null) localTime(els[i]);
+    for (var i = 0; i < els.length; i++) if (!skip || !skip(els[i])) sayTime(els[i]);
   }
   try { localTimes(document); } catch (e) { /* the times stay UTC */ }
+  // An age goes on being true on a page left open, the ones in a panel the stream does not send again included (live.mjs
+  // digests a panel without its ages). A region read aloud as it changes is left alone: a minute passing is no news.
+  function keepTimes() {
+    try { localTimes(document, function (el) { return typeof el.closest === "function" && el.closest('[aria-live]:not([aria-live="off"]), [role="status"], [role="alert"], [role="log"]') !== null; }); } catch (e) { /* the next one tries again */ }
+  }
+  if (typeof setInterval === "function") {
+    var timesTimer = setInterval(keepTimes, ${TIMES_EVERY_MS});
+    if (timesTimer && typeof timesTimer.unref === "function") timesTimer.unref();
+  }
+  // A hidden tab's timers run late, so one that is shown again says its times at once.
+  if (typeof document.addEventListener === "function") document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible") keepTimes(); });
   // Set before the sign-out is sent: the server then ends this session's streams with "elsewhere", which in any OTHER
   // tab means "probe, and reload if this browser is still signed in", and in this one means nothing.
   var signingOut = false;
@@ -823,22 +854,36 @@ export const CONSOLE_SCRIPT = `"use strict";
     if (typeof menu.addEventListener === "function") menu.addEventListener("focusout", function (e) {
       if (menu.open && e && e.relatedTarget && !menu.contains(e.relatedTarget)) menu.open = false;
     });
-    // "Signed in 2h 5m ago" was the age when the page was drawn: opening the menu says it again from its datetime, in
-    // the server's words (shell.mjs signedInHtml), so a page left open does not go on saying "2m ago".
-    if (typeof menu.addEventListener === "function") menu.addEventListener("toggle", function () {
-      if (!menu.open || typeof menu.querySelectorAll !== "function") return;
-      var ages = menu.querySelectorAll("time[data-ago]");
-      for (var i = 0; i < ages.length; i++) sayAge(ages[i]);
-    });
   }
-  function sayAge(el) {
-    var at = Date.parse(el.getAttribute("datetime") || "");
-    var ms = Date.now() - at;
-    if (!isFinite(at) || !isFinite(ms) || ms < 0) return;
-    var MIN = 60000, HOUR = 60 * MIN, DAY = 24 * HOUR;
-    if (ms > ${AGO_MAX_MS}) { var d = new Date(at); el.textContent = d.getUTCDate() + " " + ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][d.getUTCMonth()]; return; }
-    el.textContent = (ms < MIN ? Math.floor(ms / 1000) + "s" : ms < HOUR ? Math.floor(ms / MIN) + "m" : ms < DAY ? Math.floor(ms / HOUR) + "h " + Math.floor((ms % HOUR) / MIN) + "m" : Math.floor(ms / DAY) + "d " + Math.floor((ms % DAY) / HOUR) + "h") + " ago";
-  }
+  // The ? of a card's head (issue #1325, kit.mjs tip): a <details> that opens without this script. Escape closes the open one
+  // and gives the keyboard back to its ?; a press elsewhere, or Tab past its link, closes it. A press on its own words moves the
+  // focus to the nearest thing around it that takes one (<main>), and in WebKit so does a press on its link, before the click
+  // is sent: that is no leaving, so the focus ends it only where it goes somewhere that does not hold the popover. Found when it is asked for and
+  // never kept: a live update swaps the panel it was drawn in. It listens after the person menu, so an Escape that shut the menu
+  // shuts nothing else, and it marks its own, so the dialog, the map and the fleet chat leave theirs.
+  var openTip = function () { return typeof document.querySelector === "function" ? document.querySelector("details.wf-tip[open]") : null; };
+  document.addEventListener("keydown", function (e) {
+    var tip = e && e.key === "Escape" && !e.defaultPrevented ? openTip() : null;
+    if (!tip) return;
+    // Where the focus is on what holds the popover (after a press on its words; WebKit gives a pressed ? none), it is the reader's
+    // place in it all the same; only a focus they put somewhere else stays there.
+    var at = document.activeElement;
+    var inside = !at || tip.contains(at) || at.contains(tip);
+    tip.removeAttribute("open");
+    if (typeof e.preventDefault === "function") e.preventDefault();
+    var summary = inside ? tip.querySelector("summary") : null;
+    if (summary) summary.focus();
+  });
+  var leftTip = function (to) {
+    var tip = to ? openTip() : null;
+    if (tip && !tip.contains(to)) tip.removeAttribute("open");
+  };
+  document.addEventListener("click", function (e) { leftTip(e && e.target); });
+  document.addEventListener("focusout", function (e) {
+    var tip = openTip();
+    var to = e ? e.relatedTarget : null;
+    if (tip && to && e.target && tip.contains(e.target) && !to.contains(tip)) leftTip(to);
+  });
   // The top line's search (shell.mjs toplineHtml) sends its words trimmed: a space typed before or after them is not one
   // the runs page's search takes, so its field's pattern refuses it. The browser checks the pattern before it fires a
   // submit, so the trim is made where it refuses (the field's "invalid", seen here as it is dispatched): trimmed and
@@ -1345,6 +1390,8 @@ ${FIT_JS}
         for (var i = 0; entry && i < templates.length; i++) {
           if (templates[i].getAttribute("data-trigger-details") === entry.trigger) panel.appendChild(templates[i].content.cloneNode(true));
         }
+        // A template's own times were never said here: a script's walk of the page does not go into one (issue #1325).
+        localTimes(panel);
         panel.hidden = !panel.firstChild;
         if (empty) empty.hidden = !!panel.firstChild;
       }
@@ -2170,6 +2217,8 @@ ${FIT_JS}
     // Issue #1356: a Needs you item's More from pi, opened to read: a swap would fold it shut under the reader. The fold
     // itself, never a detail inside it, whose first one is drawn open while More from pi is shut.
     if (panel.querySelector(".ny__more > details[open]")) return true;
+    // Issue #1325: a card's ? opened to read, for the same reason.
+    if (panel.querySelector("details.wf-tip[open]")) return true;
     var active = document.activeElement;
     if (active && panel.contains(active) && isField(active) && active.closest && active.closest(HELD_FORMS)) return true;
     return changedField(panel) !== null;
@@ -2312,7 +2361,8 @@ ${FIT_JS}
     lanes.scrollLeft += by;
   }
   // What holds the focus inside el, as new markup can find it again: a form's control by its form (formKey), else a
-  // link by its href, else a region that scrolls by its name; null when the focus is elsewhere or on el itself.
+  // link by its href, else a region that scrolls by its name, else what opens a fold or a ? by its name; null when the focus
+  // is elsewhere or on el itself.
   function focusIn(el) {
     var active = document.activeElement;
     if (!active || active === el || typeof el.contains !== "function" || !el.contains(active)) return null;
@@ -2327,15 +2377,33 @@ ${FIT_JS}
       count[name] = (count[name] || 0) + 1;
       if (regions[i] === active) region = { name: name, nth: count[name] };
     }
-    return { region: region, el: active, find: form ? formKey(form, form.getAttribute("data-action") || "", active) : null, href: href, toggle: toggle };
+    var opener = region === null && String(active.localName).toLowerCase() === "summary" ? openerKey(el, active) : null;
+    return { opener: opener, region: region, el: active, find: form ? formKey(form, form.getAttribute("data-action") || "", active) : null, href: href, toggle: toggle };
+  }
+  // A summary among the panel's by its name, or its words where it has none, and by which of that name it is (issue #1325).
+  function openerName(s) { return s.getAttribute("aria-label") || s.textContent; }
+  function openerKey(el, summary) {
+    var all = el.querySelectorAll("summary"), name = openerName(summary), nth = 0;
+    for (var i = 0; i < all.length; i++) {
+      if (openerName(all[i]) !== name) continue;
+      nth += 1;
+      if (all[i] === summary) return { name: name, nth: nth };
+    }
+    return null;
+  }
+  function openerOf(el, key) {
+    var all = el.querySelectorAll("summary"), nth = 0;
+    for (var i = 0; i < all.length; i++) if (openerName(all[i]) === key.name && (nth += 1) === key.nth) return all[i];
+    return null;
   }
   // focusBack's rule after a swap: the same form's button, else a link to the same place, else (a filter bar's toggle)
-  // the new bar's toggle, else the region of the same name, else the panel itself, focusable by script alone. Without scrolling: the reader's place is
+  // the new bar's toggle, else the region of the same name, else what opens the same fold or ?, else the panel itself, focusable by script alone. Without scrolling: the reader's place is
   // theirs.
   function keepFocus(el, keep) {
     if (inPage(keep.el)) return;
     var to = keep.find ? sameButton(el, keep.find) : keep.href !== null ? sameLink(el, keep.href) : keep.toggle && typeof el.querySelector === "function" ? el.querySelector("[data-filter-toggle]") : null;
     if (!to && keep.region) to = regionOf(el, keep.region.name, keep.region.nth);
+    if (!to && keep.opener) to = openerOf(el, keep.opener);
     to = to || el;
     if (typeof to.focus !== "function") return;
     if (to === el && typeof to.hasAttribute === "function" && typeof to.setAttribute === "function" && !to.hasAttribute("tabindex")) to.setAttribute("tabindex", "-1");
@@ -2401,7 +2469,8 @@ ${FIT_JS}
     }
     var editors = panel.querySelectorAll("details[open]");
     for (var i = 0; i < editors.length; i++) if (editors[i].querySelector("form[data-action]")) editors[i].removeAttribute("open");
-    // A Needs you item's More from pi, opened to read, holds the panel too (inUse): Show it now folds it.
+    // A Needs you item's More from pi, opened to read, holds the panel too (inUse): Show it now folds it. A card's ? is shut
+    // already: this press is one elsewhere (leftTip).
     var reading = panel.querySelectorAll(".ny__more > details[open]");
     for (var r = 0; r < reading.length; r++) reading[r].removeAttribute("open");
     // A field of the panel that holds the focus would hold the panel: the focus goes to the panel itself (focusable by
@@ -3751,6 +3820,8 @@ ${FIT_JS}
         }
         if ((r.status === 200 || r.status === 400) && r.body && typeof r.body.html === "string") {
           checkResult.innerHTML = r.body.html;
+          // Its times are the server's UTC until they are said here (issue #1325).
+          localTimes(checkResult);
           if (typeof checkResult.focus === "function") checkResult.focus();
         } else checkStatus("The check is unavailable. Your description is preserved; try again.");
       }).catch(function () {
@@ -3832,8 +3903,9 @@ ${FIT_JS}
       return;
     }
     t.setAttribute("datetime", iso);
+    t.removeAttribute("title");
     t.textContent = iso.slice(0, 16).replace("T", " ") + " UTC";
-    try { localTime(t); } catch (e) { /* the time stays UTC */ }
+    try { sayTime(t); } catch (e) { /* the time stays UTC */ }
   }
   function closeStreams() {
     if (es) es.close();

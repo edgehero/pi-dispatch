@@ -5,7 +5,7 @@ import { colorOf, PULSE_TOKENS, PULSE_TOKENS_SHA256, tokenCss } from "../src/con
 import { PULSE_CSS } from "../src/console/pulse-css.mjs";
 import { specificity } from "./helpers/css-specificity.mjs";
 import { CONFIG_CSS } from "../src/console/config-css.mjs";
-import { capsule } from "../src/console/kit.mjs";
+import { MARKS, capsule } from "../src/console/kit.mjs";
 import { PAGE_CSS, SHELL_CSS, cssBlocks, pageCss, splitSelectors } from "../src/console/page-css.mjs";
 import { CONSOLE_CSS } from "../src/console/style.mjs";
 import { QCARD_CSS } from "../src/console/parked-css.mjs";
@@ -386,6 +386,25 @@ test("the status mark ratios recorded beside NO_PAIR are measured", () => {
     for (const theme of THEMES) {
       const measured = Number(contrast(colorOf(mark, theme), colorOf("surface", theme)).toFixed(2));
       assert.equal(measured, recorded[theme], `${mark} on surface, ${theme}`);
+    }
+  }
+});
+
+/**
+ * The status slot's marks (issue #1325) are the one place in a list where a colour stands with no word beside it, so each is held
+ * to 3:1 as a graphic on every ground a row can have, in both themes, and the two drawn as a glyph on their own ground to a
+ * text's 4.5:1 there. Their shape tells them apart; this says that the shape is seen.
+ */
+test("each status mark is seen on every ground of both themes: 3:1 or more, its glyph at 4.5:1 on its own ground (#1325)", () => {
+  const own = { ask: "parked", decide: "parked", todo: "parked", fix: "failed", ready: "ok", run: "running" };
+  assert.deepEqual(Object.keys(MARKS).sort(), Object.keys(own).sort());
+  for (const [kind, token] of Object.entries(own)) {
+    const solid = token === "parked";
+    const rule = solid ? new RegExp(`(?:^|\\n|, )\\.mk--${kind}(?:, \\.mk--\\w+)* \\{ background: var\\(--${token}\\); color: var\\(--on-${token}\\); \\}`) : new RegExp(`\\n\\.mk--${kind} \\{ color: var\\(--${token}\\); \\}`);
+    assert.match(PULSE_CSS, rule, `.mk--${kind} is drawn in --${token}`);
+    for (const theme of THEMES) {
+      for (const ground of ["surface", "surface-2", "surface-3", "canvas"]) assert.ok(contrast(colorOf(token, theme), colorOf(ground, theme)) >= 3, `${kind} on ${ground}, ${theme}`);
+      if (solid) assert.ok(contrast(colorOf(`on-${token}`, theme), colorOf(token, theme)) >= 4.5, `${kind}'s glyph, ${theme}`);
     }
   }
 });

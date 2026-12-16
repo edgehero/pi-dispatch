@@ -70,7 +70,7 @@ function getsOf(v) {
   }) };
 }
 
-const note = (parts, { icon = "info", tone = null } = {}) => html`<p class="${tone === null ? "te-note" : `te-note tone-${tone}`}">${ui.icon(icon, { size: "sm" })}<span>${wordsHtml(parts)}</span></p>`;
+const note = (parts, { icon = "info", tone = null, now = null } = {}) => html`<p class="${tone === null ? "te-note" : `te-note tone-${tone}`}">${ui.icon(icon, { size: "sm" })}<span>${wordsHtml(parts, { now })}</span></p>`;
 const sub = (text) => html`<p class="te-sub">${text}</p>`;
 
 /** One row: what it is, then its body, then what the last run had, then any problem that run's line names. */
@@ -209,7 +209,7 @@ export function triggerGets(v) {
   const repositoryHref = gets.record === null ? null : forgeBaseLinkOf(gets.record, v.env);
   const fix = (problem) => (problem && v.role === "operator" ? problem.fixes.filter((one) => one.kind !== "trigger").map((one) => fixButton(one, { repositoryHref })) : null);
   const watch = trigger.type === "watch";
-  const hosts = watch ? (trigger.mode === "issue" ? null : note(gets.quote, { icon: "chain" })) : html`<div class="te-hosts" role="list" aria-label="Where its jobs run">${gets.pills.map((pill) => html`<span role="listitem" class="${pill.tone === "ok" ? "te-host te-host--ok" : pill.tone === "attention" ? "te-host te-host--att" : "te-host"}">${ui.icon(pill.icon, { size: "sm" })}<b>${pill.name}</b> ${pill.word}</span>`)}</div>${note(gets.hostsNote, { icon: "doctor" })}${note(gets.quote, { icon: "chain" })}`;
+  const hosts = watch ? (trigger.mode === "issue" ? null : note(gets.quote, { icon: "chain", now: v.now ?? null })) : html`<div class="te-hosts" role="list" aria-label="Where its jobs run">${gets.pills.map((pill) => html`<span role="listitem" class="${pill.tone === "ok" ? "te-host te-host--ok" : pill.tone === "attention" ? "te-host te-host--att" : "te-host"}">${ui.icon(pill.icon, { size: "sm" })}<b>${pill.name}</b> ${pill.word}</span>`)}</div>${note(gets.hostsNote, { icon: "doctor" })}${note(gets.quote, { icon: "chain", now: v.now ?? null })}`;
   const rows = watch ? watchRows(gets, trigger, fix) : html`${sec("bolt", "Model", "what its jobs call", modelBody(gets, form), gets.last.Model)}${sec("skill", "Flow and skills", "what it is told to do", flowBody(gets, form), gets.last.Skills, gets.problems.Skills ?? null, fix(gets.problems.Skills))}${sec("layers", "Extensions", "code its jobs load", extensionsBody(gets, form), gets.last.Extensions, gets.problems.Extensions ?? null, fix(gets.problems.Extensions))}${sec("plug", "MCP servers", "outside systems it reaches", mcpBody(gets, form), gets.last.MCP, gets.problems.MCP ?? null, fix(gets.problems.MCP))}${sec("flows", "Tools", "what the agent may use", toolsBody(gets, form), gets.last.Tools)}${sec("box", "Image and secrets", "set lower on this page", imageBody(gets), gets.last.pi)}`;
   const say = !canAct(v) && v.role === "operator" ? note([W.readOnly]) : watch ? note([W.watch]) : canAct(v) && !changesOffered(v) ? note([noChangeText(v)], { icon: "attention", tone: "attention" }) : canAct(v) && !form ? note([W.unreadRow], { icon: "attention", tone: "attention" }) : null;
   // The page's banner promises a link to the refusal that sent a person here, for the actions that keep one. This one does not.

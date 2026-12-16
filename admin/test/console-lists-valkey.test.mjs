@@ -60,7 +60,7 @@ test("opening the Lists tab and the fleet's Timeline writes nothing: a project t
   assert.deepEqual(read.list.dropped.map((d) => d.project), ["gone"], "and noted");
   assert.deepEqual(read.current.roadmap.lanes.now, [W(1)]);
   const page = String((await renderPage("projects-lists", { query, session: { name: "ops", role: "operator" }, data, readOnly: false, theme: null, maxStreams: 4 })).html);
-  assert.match(page, /gone left on 2026-12-08/, "the page says so");
+  assert.match(page, /gone left on <time datetime="2026-12-08T[^"]+" data-time="exact">2026-12-08 \d\d:\d\d UTC<\/time>/, "the page says so");
   // The fleet's Timeline reads every list with its lanes, the same way.
   const timeline = await loadPageData("projects-timeline", parsePageQuery("projects-timeline", new URLSearchParams("")).query, deps, { role: "operator" });
   assert.deepEqual(timeline.centralLists.lists.find((l) => l.id === id).list.projects, ["web"]);

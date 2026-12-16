@@ -17,7 +17,7 @@
 import { LIVE_CALL_RE, LIVE_MS_MAX, LIVE_OUTCOMES, LIVE_SKILL_NAME_RE, LIVE_SKILL_TIERS, LIVE_TOOL_RE } from "@edgehero/pi-dispatch/live-transcript";
 import { PROGRESS_STALE_MS, TRANSCRIPT_ID_RE, transcriptAbsentText } from "../read-model.mjs";
 import { html } from "./html.mjs";
-import { icon } from "./kit.mjs";
+import { icon, mark } from "./kit.mjs";
 import { hrefOf } from "./addresses.mjs";
 import { outcomeWord } from "../words.mjs";
 
@@ -43,7 +43,7 @@ const KIND_LABEL = Object.freeze({
 function timeOf(ts) {
   if (!Number.isSafeInteger(ts) || ts < 0 || ts > 8.64e15) return null;
   const iso = new Date(ts).toISOString();
-  return { iso, text: `${iso.slice(11, 19)} UTC` };
+  return { iso, text: `${iso.slice(11, 19)} UTC`, title: `${iso.slice(0, 19).replace("T", " ")} UTC` };
 }
 
 /**
@@ -91,7 +91,7 @@ export function transcriptEntryHtml(entry, options = {}) {
   else if (typeof e.text !== "string") body = null;
   else if (Object.hasOwn(FOLDED, kind)) body = html`${line !== null ? html`<p class="tx__line">${line}</p>` : null}${kind === "tool-call" && call !== null ? html`<p class="tx__outcome" data-call-outcome></p>` : null}<details${e.error ? html` open` : null}${kind === "tool-result" ? html` data-tool-result` : html` data-tool-args`}><summary>${FOLDED[kind]}</summary><pre>${preText(e.text)}</pre></details>${kind === "tool-call" && call !== null ? html`<div data-call-result></div>` : null}`;
   else body = html`<pre>${preText(e.text)}</pre>`;
-  return html`<article class="tx__e tx__entry tx__e--${kind === "reset" ? "restart" : kind}${e.error ? " tx__e--error" : ""}" data-kind="${kind}" data-entry-id="${typeof e.id === "string" && TRANSCRIPT_ID_RE.test(e.id) ? e.id : ""}"${typeof e.tool === "string" ? html` data-tool="${e.tool}"` : null}${call !== null ? html` data-call="${call}"` : null}${kind === "tool-result" && e.error ? html` data-error="1"` : null}${ms !== null ? html` data-ms="${ms}"` : null}${time ? html` data-ts="${e.ts}"` : null}>${header}<div class="tx__b tx__body">${body}${e.truncated ? html`<span class="tx__trunc">truncated</span>` : null}${kind === "tool-call" ? html`<span data-tool-timer></span>` : null}</div>${time ? html`<time class="tx__t" datetime="${time.iso}">${time.text}</time>` : null}</article>`;
+  return html`<article class="tx__e tx__entry tx__e--${kind === "reset" ? "restart" : kind}${e.error ? " tx__e--error" : ""}" data-kind="${kind}" data-entry-id="${typeof e.id === "string" && TRANSCRIPT_ID_RE.test(e.id) ? e.id : ""}"${typeof e.tool === "string" ? html` data-tool="${e.tool}"` : null}${call !== null ? html` data-call="${call}"` : null}${kind === "tool-result" && e.error ? html` data-error="1"` : null}${ms !== null ? html` data-ms="${ms}"` : null}${time ? html` data-ts="${e.ts}"` : null}>${header}<div class="tx__b tx__body">${body}${e.truncated ? html`<span class="tx__trunc">truncated</span>` : null}${kind === "tool-call" ? html`<span data-tool-timer></span>` : null}</div>${time ? html`<time class="tx__t" datetime="${time.iso}" data-time="exact" title="${time.title}">${time.text}</time>` : null}</article>`;
 }
 
 /** The formats `/api/transcript` writes an entry in: the run page's HTML, or the structured entry (issue #647). */
@@ -172,5 +172,5 @@ export function runTranscriptSection(view) {
   // The Stale tile only for a run not known to be over: one with a record has ended, and so has a job the queue holds as
   // completed or failed (a worker that crashed writes no end entry, and its run would read as quiet for 7 days).
   const quietDrawn = !view?.data?.run?.record && !["completed", "failed"].includes(view?.data?.chat?.jobState);
-  return html`<div class="card"><div class="tx__bar"><div class="seg" role="group" aria-label="Transcript filter"><button type="button" data-transcript-filter="all" aria-pressed="true">All</button><button type="button" data-transcript-filter="messages" aria-pressed="false">Messages</button><button type="button" data-transcript-filter="tools" aria-pressed="false">Tools</button></div><button class="btn btn--sm tx__failed" type="button" data-transcript-failed hidden>Failed calls: 0</button><span class="chip">${icon("beat", { size: "sm" })}<span data-transcript-following>${TRANSCRIPT_WORDS.following}</span></span><button class="btn btn--sm btn--ghost" type="button" data-transcript-newest hidden>${TRANSCRIPT_WORDS.newest}</button></div>${quietDrawn ? html`<p class="sr" role="status" data-quiet-said></p><article class="stt tx__quiet" data-transcript-quiet="${quietText(view?.data?.activeRun?.host)}" hidden><span class="mk mk--fix" role="img" aria-label="Needs a fix" title="Needs a fix">${icon("attention", { size: "sm" })}</span><div><b>${TRANSCRIPT_WORDS.quiet}</b><p data-quiet-words></p><div class="tk__acts"><a class="btn btn--sm btn--ghost" href="${hrefOf("fleet")}">Open Fleet</a></div></div></article>` : null}<div class="tx transcript" data-transcript data-job="${id}" tabindex="0" aria-label="Run transcript"></div></div>`;
+  return html`<div class="card"><div class="tx__bar"><div class="seg" role="group" aria-label="Transcript filter"><button type="button" data-transcript-filter="all" aria-pressed="true">All</button><button type="button" data-transcript-filter="messages" aria-pressed="false">Messages</button><button type="button" data-transcript-filter="tools" aria-pressed="false">Tools</button></div><button class="btn btn--sm tx__failed" type="button" data-transcript-failed hidden>Failed calls: 0</button><span class="chip">${icon("beat", { size: "sm" })}<span data-transcript-following>${TRANSCRIPT_WORDS.following}</span></span><button class="btn btn--sm btn--ghost" type="button" data-transcript-newest hidden>${TRANSCRIPT_WORDS.newest}</button></div>${quietDrawn ? html`<p class="sr" role="status" data-quiet-said></p><article class="stt tx__quiet" data-transcript-quiet="${quietText(view?.data?.activeRun?.host)}" hidden>${mark("fix")}<div><b>${TRANSCRIPT_WORDS.quiet}</b><p data-quiet-words></p><div class="tk__acts"><a class="btn btn--sm btn--ghost" href="${hrefOf("fleet")}">Open Fleet</a></div></div></article>` : null}<div class="tx transcript" data-transcript data-job="${id}" tabindex="0" aria-label="Run transcript"></div></div>`;
 }

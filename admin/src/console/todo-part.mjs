@@ -17,11 +17,15 @@ import { isTodo, todoCameBack, todoHeld } from "@edgehero/pi-dispatch/question-t
 import { reasonWords } from "../words.mjs";
 import { html } from "./html.mjs";
 import * as ui from "./kit.mjs";
+import { timeHtml } from "./when.mjs";
 
 const WEEKDAYS = Object.freeze(["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]);
 const MONTHS = Object.freeze(["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]);
 
-/** A day as the page says one, "Sat 10 Oct": an instant's day in UTC, as every To do's day is. */
+/**
+ * A day as the page says one, "Sat 10 Oct": an instant's day in UTC, as every To do's day is. For a day somebody named, to come or
+ * come already, and never for when something happened, which is an age here too (issue #1325, `when.mjs`).
+ */
 export function todoDayText(at) {
   const d = new Date(at);
   return `${WEEKDAYS[d.getUTCDay()]} ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`;
@@ -56,17 +60,17 @@ export function todoStandsText(question, now) {
  * `returned`): a fixed sentence and the reason's own, for every role; null where there is none. The reason's sentence says what
  * to do about it, and the answer is given again once that is done.
  */
-export function returnedText(question) {
+export function returnedHtml(question, now) {
   if (!question?.returned) return null;
   const words = reasonWords(question.returned.reason);
-  return `The last ${isTodo(question) ? "report" : "answer"} was put back on ${todoDayText(question.returned.at)}, since its run did not start. ${words.known ? words.sentence : `Reason: ${words.token}.`} Give it again once that is settled.`;
+  return html`The last ${isTodo(question) ? "report" : "answer"} was put back ${timeHtml(question.returned.at, now)}, since its run did not start. ${words.known ? words.sentence : `Reason: ${words.token}.`} Give it again once that is settled.`;
 }
 
 /** What a person reported of a settled To do, for an operator: the reference, the date and the note beside the ticks it had. */
-export function todoReportedHtml(todo) {
+export function todoReportedHtml(todo, now) {
   const r = todo.reported ?? null;
   const steps = Array.isArray(todo.steps) && todo.steps.length > 0 ? html`<ul class="plain">${todo.steps.map((step) => html`<li>${step.text}${step.done ? html`, <b>ticked</b> by ${step.by}` : null}</li>`)}</ul>` : null;
-  const said = r === null ? null : html`<p class="card__sub">${r.outcome === "done" ? "Reported done" : "Reported as something that cannot be done"} by ${r.by} on ${todoDayText(r.at)}${r.reference ? html`, reference ${r.reference}` : null}${r.date ? html`, date ${dayOf(r.date)}` : null} (an operator's view only).</p>${r.note ? html`<blockquote class="qcard__body"><p>${r.note}</p></blockquote>` : null}`;
+  const said = r === null ? null : html`<p class="card__sub">${r.outcome === "done" ? "Reported done" : "Reported as something that cannot be done"} by ${r.by}, ${timeHtml(r.at, now)}${r.reference ? html`, reference ${r.reference}` : null}${r.date ? html`, date ${dayOf(r.date)}` : null} (an operator's view only).</p>${r.note ? html`<blockquote class="qcard__body"><p>${r.note}</p></blockquote>` : null}`;
   return html`${steps}${said}`;
 }
 
@@ -116,6 +120,6 @@ export function todoFull(p, view, todo) {
     ...(todo.effects?.cannot ? [["If it cannot be done", todo.effects.cannot]] : []),
     ...(todo.hold ? [["Held", `by ${todo.hold.by}, until ${todoDayText(todo.hold.until)}${todo.hold.note ? `: ${todo.hold.note}` : ""}`]] : []),
   ];
-  const returned = returnedText(p.question);
+  const returned = returnedHtml(p.question, view.now);
   return html`${stands === null ? null : html`<p class="ny__s">${stands}</p>`}${returned === null ? null : html`<p class="ny__s">${returned}</p>`}${returnedReportHtml(todo)}${list}${facts.length === 0 ? null : html`<dl class="wf-props">${facts.map(([k, v]) => html`<div><dt>${k}</dt><dd>${v}</dd></div>`)}</dl>`}${todoReportHtml(p.jobId)}`;
 }

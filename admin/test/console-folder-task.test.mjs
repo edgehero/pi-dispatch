@@ -138,7 +138,7 @@ test("after Put them back every place says so: its card, its page for each role,
   assert.deepEqual([facts.back, facts.kept], [{ files: 4, at: Date.parse(kept.stateAt) }, 0], "a count and a time, and nothing that says files are kept still");
   const card = { folder: facts, closedAt: Date.parse(CHANGE.at) };
   const at = new Date(kept.stateAt).toISOString().slice(11, 16);
-  assert.match(texts(String(endedHtml(card, { now: Date.parse(kept.stateAt) + 60_000 }, true))), new RegExp(`^Applied, then put back ${at} UTC$`));
+  assert.equal(texts(String(endedHtml(card, { now: Date.parse(kept.stateAt) + 60_000 }, true))), "Applied, then put back 1m ago");
   const page = await FOLDER_TASK_DRAW["task-folder-back.operator"]();
   assert.match(main(page), /Done The folder is what it was before the Apply : 4 files of yours were put back, by ops\. It had been applied before that: 12 files, by ops\./);
   assert.match(texts(page), /A person applied its change to the folder[^]*A person had their files put back as they were before the Apply|A person had their files put back as they were before the Apply[^]*A person applied its change to the folder/);
@@ -171,7 +171,7 @@ test("what was kept is named on the applied page, the first of it, with its size
 
 test("a card of one that is done says how it ended, and never that it was merged", () => {
   const card = (how) => ({ folder: folderTaskFacts(task({ closed: { how, at: task().at, by: "ops" } })), closedAt: Date.parse(task().at) });
-  assert.deepEqual(["applied", "dropped"].map((how) => texts(String(endedHtml(card(how), { now: Date.parse(task().at) }, true))).replace(/ \d\d:\d\d UTC$/, "")), ["Applied to its folder", "Dropped"]);
+  assert.deepEqual(["applied", "dropped"].map((how) => texts(String(endedHtml(card(how), { now: Date.parse(task().at) }, true)))), ["Applied to its folder now", "Dropped now"]);
   assert.match(texts(String(endedHtml({ pr: { state: "merged" }, closedAt: 0 }, { now: 1 }))), /^merged/);
 });
 

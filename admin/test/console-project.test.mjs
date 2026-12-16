@@ -264,7 +264,7 @@ test("Recent's stacked rows keep each run's target, outcome, instant and exact c
   p.recent = [{ jobId: "gh-recent", target: "acme/billing#97", outcome: "refused", at: NOW - 1_000, micros: 240_000, costFloor: true }];
   p.totalRuns = 8;
   const markup = String(projectRecent(view(p)));
-  assert.match(markup, /class="tbl tbl--stack"/);
+  assert.match(markup, /class="tbl tbl--stack tbl--mk"/);
   const row = markup.match(/<tbody><tr>([\s\S]*?)<\/tr><\/tbody>/)?.[1];
   assert.ok(row);
   assert.match(row, /href="\/run\?id=gh-recent"/);

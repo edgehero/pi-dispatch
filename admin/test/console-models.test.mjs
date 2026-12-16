@@ -48,7 +48,7 @@ test("cooldown sentences distinguish direct jobs, fallback eligibility, wait kin
   const text = cardText(await render(consoleModelsFixture(AT))).replace(/ +([.,])/g, "$1");
   assert.ok(text.includes("No fallback: its jobs start on anthropic/claude-sonnet-4-5."));
   assert.ok(text.includes("First candidate by price and cooldown: openai/gpt-5.")); assert.ok(text.includes(MODELS_WORDS.next));
-  assert.ok(text.includes("2026-10-31 12:13:00 UTC")); assert.ok(text.includes("model dollar window"));
+  assert.ok(text.includes("2026-10-31 12:13 UTC")); assert.ok(text.includes("model dollar window"));
   assert.ok(text.includes("This run used fallback openai/gpt-5 for role planner because the primary model was cooling down."));
   assert.ok(!text.includes("Rate limited at") && !text.includes("429") && !text.includes("13 of"));
 });
@@ -110,7 +110,7 @@ test("effective trigger fallback groups replace the role-only forecast and dupli
   assert.ok(!text.includes("No fallback:"), "a trigger fallback is effective even when the role has none");
   assert.equal((cooldown.match(/href="\/automation\/triggers\/2"/g) ?? []).length, 1, "the broad trigger has one link within its effective fallback group");
   assert.match(cooldown, /Row 2<\/a>, <a[^>]*>Row 4/);
-  assert.ok(!cooldown.includes("<time"), "cooldown ends remain UTC instead of the shared script localizing them");
+  assert.match(cooldown, /Cooling until <span class="tnum"><time datetime="2026-10-31T12:13:00\.000Z" data-time="exact">2026-10-31 12:13 UTC<\/time><\/span>/, "a cooldown's end is an instant to come, whole, in the reader's zone once the script runs (#1325)");
   assert.ok(!String(await render(m)).includes("</p>}"), "the command explanation carries no stray template brace");
 });
 

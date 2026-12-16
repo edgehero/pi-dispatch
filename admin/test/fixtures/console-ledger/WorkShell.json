@@ -1,15 +1,15 @@
 {
   "card": "WorkShell",
   "pr": 1356,
-  "words": "0489ac1b6931ae02b19bfa87dbf7294b65f632de70db233938ff1da4d4d3fddc",
+  "words": "34f2c8b0a0bc8160432cdffc8f0066ca6398e5b5555e3d3b1cd0d400f6b6cab0",
   "elements": [
     {"el":"p-wsh-sidebar","kind":"panel","status":"illustrative","reason":"the card's demo of the sidebar; the console draws it on every page as its frame (`shell.mjs` `shellHtml`), each part an element below"},
     {"el":"p-wsh-person","kind":"panel","status":"illustrative","reason":"the card's demo of the person menu, a read-only console and a viewer; the console draws each in its frame, as the elements below say"},
     {"el":"p-wsh-actions","kind":"panel","status":"illustrative","reason":"the card's demo of the kit's actions, which every page already draws (the Actions ledger)"},
     {"el":"p-wsh-filters","kind":"panel","status":"illustrative","reason":"the card's demo of the filter row; the kit has it (bundle.css's `.wf-tools__f`) and the runs page draws it when Runs is redrawn in the one layout"},
     {"el":"p-wsh-facts","kind":"panel","status":"illustrative","reason":"a task's facts, steps and folds, which the board's side panel draws (the WorkBoard ledger); the card's Model fact (gpt-6.2-sol on ChatGPT Pro, drawn from strong) is #1457's"},
-    {"el":"p-wsh-marks","kind":"panel","status":"illustrative","reason":"the status marks, which #1325 builds"},
-    {"el":"p-wsh-help","kind":"panel","status":"illustrative","reason":"the ? of a card head with its popover open, and its rules, which #1325 builds; no page draws one yet"},
+    {"el":"p-wsh-marks","kind":"panel","status":"illustrative","reason":"the card's demo of the marks; the kit draws them (`ui.mark`, #1325) and the element below says where"},
+    {"el":"p-wsh-help","kind":"panel","status":"illustrative","reason":"the card's demo of the ? open and shut, with its rules; the kit draws it (`ui.tip`, #1325) and the element below says where"},
     {"el":"p-wsh-lanes","kind":"panel","status":"illustrative","reason":"the six lanes, which the board draws (the WorkBoard ledger)"},
     {"el":"p-wsh-task","kind":"panel","status":"illustrative","reason":"a task card, which the board draws (the WorkBoard ledger)"},
     {"el":"p-wsh-rules","kind":"panel","status":"illustrative","reason":"the rules for whoever builds a page, held by design/system/README.md and these ledgers, not by a page"},
@@ -22,7 +22,7 @@
     {"el":"Ask pi at the sidebar's foot","kind":"readme","status":"new","source":"admin/src/console/chat-dock.mjs#chatButtonHtml","holds":"wf-ask","golden":["panels/dock-open.operator"],"shows":"<a class=\"wf-ask\" href=\"/chat\" data-chat-dock-toggle","reason":"an operator's, where a fleet chat is declared (#1191); the top line draws it too, as the card does"},
     {"el":"The keys N and ⌘K beside New task and Ask pi","kind":"readme","status":"new","source":"admin/src/console/shell.mjs#shellHtml","golden":["overview.operator"],"shows":["New task<kbd>N</kbd>"],"reason":"N opens New task from any page, never while a person types (#1358); Ask pi and its key are the fleet chat's, where a console has one"},
     {"el":"The person: the sidebar's foot opens a menu of who is signed in, as what and since when, the theme and Sign out","kind":"readme","status":"new","source":"admin/src/console/shell.mjs#shellHtml","holds":"personMenuHtml(","golden":["overview.operator","overview.viewer"],"shows":["<details class=\"wf-menu\"><summary class=\"wf-me\"","data-theme-toggle","Sign out"],"reason":"the theme and Sign out keep the contract the browser script reads (`[data-theme-toggle]`, `#logout`); on a phone the foot stays at the row's end with the avatar alone, so they are never out of reach"},
-    {"el":"Signed in, and when","kind":"readme","status":"new","source":"admin/src/console/shell.mjs#signedInHtml","holds":"data-ago","reason":"an age with its UTC instant as its title (`<time data-ago>`, which the browser script leaves as written); the card's title spells the instant \"8 Oct, 13:39 UTC\", the console's \"2026-10-08 13:39 UTC\" as every UTC time it draws"},
+    {"el":"Signed in, and when","kind":"readme","status":"new","source":"admin/src/console/shell.mjs#signedInHtml","holds":"timeHtml","reason":"an age by the one rule (#1325), with its UTC instant as its title"},
     {"el":"A remembered browser: a ring round the avatar, and Sign out says it stops remembering it","kind":"readme","status":"real","source":"admin/src/console/shell.mjs#SIGN_OUT_REMEMBERED_WORDS","reason":"the ring and the word are #849's; Sign out's words are new with #1356"},
     {"el":"After a fresh sign-in the shell offers once to remember the browser","kind":"readme","status":"real","source":"admin/src/console/shell.mjs#OFFER_TITLE"},
     {"el":"A read-only console says so beside Live and in a banner under each head","kind":"readme","status":"real","source":"admin/src/console/shell.mjs#READ_ONLY_TITLE","golden":["panels/read-only.operator"],"shows":["Read-only console","This console is read-only"]},
@@ -33,8 +33,8 @@
     {"el":"Actions: one primary a page, every write shows its preview first","kind":"readme","status":"real","source":"admin/src/console/confirm-view.mjs#confirmSlotHtml","reason":"the write flow's slot (the ConfirmStates ledger); WorkConfirm's bar is #1356's next pull request"},
     {"el":"The filter row: a search, the projects with their runs, the outcome and Apply, kept in the address; on a phone the rest folds behind Filters","kind":"readme","status":"real","panel":"p-filters","source":"admin/src/console/panels/runs.mjs#runsFilters","golden":["runs.operator","runs.viewer"],"reason":"the runs page's filter bar as it is; it takes the card's row when Runs is redrawn in the one layout"},
     {"el":"Facts, steps and folds","kind":"readme","status":"illustrative","reason":"a task's parts, which the board's side panel draws (the WorkBoard ledger)"},
-    {"el":"The ? of a card head: a definition and one docs link behind it, a text over 160 characters never on the page","kind":"readme","status":"illustrative","reason":"#1325's, with the test that holds the 160 characters; the cards' own long paragraphs are behind one already"},
-    {"el":"Status marks, lanes and a task card","kind":"readme","status":"illustrative","reason":"the board draws all three (the WorkBoard ledger); every other page's marks are #1325's"},
+    {"el":"The ? of a card head: a definition and one docs link behind it, a text over 160 characters never on the page","kind":"readme","status":"new","panel":"p-wh-you","source":"admin/src/console/kit.mjs#tip","golden":["overview.operator","overview.viewer"],"shows":["<details class=\"wf-tip\" name=\"wf-tip\"><summary class=\"wf-help\" aria-label=\"Needs you: what it means\"","docs/console.md"],"reason":"also on Tasks' Needs you, a project's Skills and a trigger's steps; `admin/test/console-page-parts.test.mjs` holds the 160 characters over every golden, with each exception and why"},
+    {"el":"Status marks, lanes and a task card","kind":"readme","status":"new","panel":"p-wb-board","source":"admin/src/console/kit.mjs#mark","golden":["panels/tasks-needs.operator"],"shows":["class=\"mk mk--"],"reason":"the board draws all three (the WorkBoard ledger); the WorkMap ledger names the other lists with a mark"},
     {"el":"Rules for building a page","kind":"readme","status":"illustrative","reason":"held by design/system/README.md and these ledgers"},
     {"el":"Projects api, web, billing, docs and ops, their counts, the 1 problem and the December story's titles","kind":"sample","status":"illustrative","reason":"sample data"}
   ]

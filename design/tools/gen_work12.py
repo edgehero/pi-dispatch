@@ -360,7 +360,7 @@ def schedule_states():
                  id_="p-wa1-held", help_=("Held by a disagreement", "A schedule belongs to every machine at once, so pi-dispatch installs none while two machines read different files or different time zones. It names the machine that differs and never picks a file itself.", "docs/multi-host.md"))
     more = wcard("The other ways a schedule does not fire", tile_row(
         state_tile("fix", "Another time zone", "build3's clock reads UTC, the others Europe/Amsterdam, so 0 4 * * * is two times. Set the zone on the machine, then restart its worker.", btn("Open build3", "", "chev-r")),
-        state_tile("fix", "No machine serves it", "Its folder, site, is on no machine that is up. It never fires until one with the folder starts. mini1 had it, 2 days ago.", btn("Open mini1", "", "chev-r")),
+        state_tile("fix", "No machine serves it", "Its folder, site, is on no machine that is up. It never fires until one with the folder starts. mini1 had it last, Mon 18:05.", btn("Open mini1", "", "chev-r")),
         state_tile(None, "Another machine serves it", "Its folder, site, is on mini2, so it runs there. Fire now asks mini2's worker.", '<a class="link" href="#">Its History</a>')), id_="p-wa1-unserved")
     return explain("On a schedule's page, while one of these holds", held + more, sub="above its chain, as Tidy the site folder would show it")
 
@@ -502,7 +502,7 @@ HISTORY_RUNS = [
     [mark(None), code("gh-4d71"), '<a class="link" href="#">web#521</a> Empty state when an export is empty', "PR #529, checks running", "41m ago", "$0.49"],
     [mark("ready"), code("gh-4c2e"), '<a class="link" href="#">web#516</a> Sort exports by date', "PR #523, 9 of 9 checks passed", "1h ago", "Claude Max"],
     [mark(None), code("gh-5a77"), '<a class="link" href="#">web#512</a> Fix the date picker', "PR #514, merged 09:41", "7h ago", "Claude Max"],
-    [mark(None), code("gh-2b6e"), '<a class="link" href="#">web#499</a> Focus ring on the filter buttons', "PR #506, merged yesterday", "20h ago", "ChatGPT Pro"]]
+    [mark(None), code("gh-2b6e"), '<a class="link" href="#">web#499</a> Focus ring on the filter buttons', "PR #506, merged yesterday", "yesterday 19:40", "ChatGPT Pro"]]
 RUNS_PAID = [float(r[5][1:]) for r in HISTORY_RUNS if r[5].startswith("$")]
 assert (len(HISTORY_RUNS), round(sum(RUNS_PAID), 2)) == (RULES[2]["n"], RULES[2]["paid"]), "its runs are the week WorkAutomations counts"
 

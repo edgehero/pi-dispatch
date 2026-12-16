@@ -9,7 +9,7 @@
 <link rel="stylesheet" href="/static/console.css">
 <script src="/static/console.js" defer></script>
 </head>
-<body data-page="triggers">
+<body data-page="triggers" data-now="1791473948000">
 <a class="skip" href="#main">Skip to content</a>
 <svg class="sprite" aria-hidden="true" focusable="false"><defs>
 <symbol id="i-home" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10.5 12 4l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5.5h-5V20H5a1 1 0 0 1-1-1z"/></symbol>
@@ -76,7 +76,7 @@
 <nav class="wf-side" aria-label="Console"><a class="wf-brand" href="/"><span class="brandpill__m" aria-hidden="true">pi</span>pi-dispatch</a><a class="btn btn--primary wf-new" href="/tasks/new" data-new-task-key><svg class="ic ic--sm" aria-hidden="true"><use href="#i-plus"></use></svg>New task<kbd>N</kbd></a><div class="wf-nav"><a href="/"><svg class="ic" aria-hidden="true"><use href="#i-home"></use></svg><span>Home</span></a><a href="/tasks"><svg class="ic" aria-hidden="true"><use href="#i-issue"></use></svg><span>Tasks</span></a><a href="/projects"><svg class="ic" aria-hidden="true"><use href="#i-folder"></use></svg><span>Projects</span></a><a href="/automation" aria-current="page"><svg class="ic" aria-hidden="true"><use href="#i-bolt"></use></svg><span>Automations</span></a></div><div class="wf-navh"><a href="/system">System</a></div><div class="wf-nav wf-nav--sys"><a href="/runs"><svg class="ic" aria-hidden="true"><use href="#i-runs"></use></svg><span>Runs</span></a><a href="/fleet"><svg class="ic" aria-hidden="true"><use href="#i-fleet"></use></svg><span>Fleet</span></a><a href="/spend"><svg class="ic" aria-hidden="true"><use href="#i-spend"></use></svg><span>Spend</span></a><a href="/settings"><svg class="ic" aria-hidden="true"><use href="#i-config"></use></svg><span>Settings</span></a></div><div class="wf-foot"><details class="wf-menu"><summary class="wf-me" data-name="ops" data-role="operator" title="ops, Operator"><span class="wf-av" aria-hidden="true">op</span><span><b>ops</b><small>Operator</small></span></summary><div class="wf-menu__b"><div class="wf-menu__nav" role="group" aria-label="Every section"><a class="wf-menu__i" href="/"><svg class="ic" aria-hidden="true"><use href="#i-home"></use></svg><span>Home</span></a><a class="wf-menu__i" href="/tasks"><svg class="ic" aria-hidden="true"><use href="#i-issue"></use></svg><span>Tasks</span></a><a class="wf-menu__i" href="/projects"><svg class="ic" aria-hidden="true"><use href="#i-folder"></use></svg><span>Projects</span></a><a class="wf-menu__i" href="/automation"><svg class="ic" aria-hidden="true"><use href="#i-bolt"></use></svg><span>Automations</span></a><a class="wf-menu__i" href="/runs"><svg class="ic" aria-hidden="true"><use href="#i-runs"></use></svg><span>Runs</span></a><a class="wf-menu__i" href="/fleet"><svg class="ic" aria-hidden="true"><use href="#i-fleet"></use></svg><span>Fleet</span></a><a class="wf-menu__i" href="/spend"><svg class="ic" aria-hidden="true"><use href="#i-spend"></use></svg><span>Spend</span></a><a class="wf-menu__i" href="/settings"><svg class="ic" aria-hidden="true"><use href="#i-config"></use></svg><span>Settings</span></a></div><button class="wf-menu__i" type="button" data-theme-toggle hidden aria-label="Theme: follows the system" title="Theme: follows the system"><svg class="ic" aria-hidden="true"><use href="#i-theme"></use></svg><span>Theme<small data-theme-word>follows the system</small></span></button><button id="logout" class="wf-menu__i" type="button"><svg class="ic" aria-hidden="true"><use href="#i-logout"></use></svg><span>Sign out<small>this browser only</small></span></button></div></details></div></nav>
 <main id="main" class="wf-main" tabindex="-1">
 <div class="wf-top"><nav class="wf-crumbs" aria-label="Where you are"><a href="/automation">Automations</a> <span aria-hidden="true">/</span> <span aria-current="page">Triggers</span></nav><form class="wf-search" action="/runs" method="get" role="search"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-search"></use></svg><input type="search" name="q" placeholder="Search runs" aria-label="Search runs" maxlength="200" pattern="[A-Za-z0-9._:\/#!\-](?:[A-Za-z0-9._:\/#! \-]{0,198}[A-Za-z0-9._:\/#!\-])?" title="Letters, digits, spaces between words and . _ : / # ! -"></form></div>
-<div class="wf-head"><div class="wf-head__lead"><h1>Triggers</h1><p class="wf-sub">What starts a job, in plain words. Rules from the triggers file, each changed on its own page.</p></div><div class="wf-head__end"><a class="btn btn--primary" href="/automation/triggers/new">Add a trigger</a><span class="drawn"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-clock"></use></svg><span>Drawn at <time datetime="2026-10-08T15:39:08.000Z">15:39 UTC</time> · not live</span></span><a class="btn btn--sm btn--ghost" href="/automation/triggers"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-rerun"></use></svg>Reload</a></div></div>
+<div class="wf-head"><div class="wf-head__lead"><h1>Triggers</h1><p class="wf-sub">What starts a job, in plain words. Rules from the triggers file, each changed on its own page.</p></div><div class="wf-head__end"><a class="btn btn--primary" href="/automation/triggers/new">Add a trigger</a><span class="drawn"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-clock"></use></svg><span>Drawn at <time datetime="2026-10-08T15:39:08.000Z" data-time="clock" title="2026-10-08 15:39 UTC">15:39 UTC</time> · not live</span></span><a class="btn btn--sm btn--ghost" href="/automation/triggers"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-rerun"></use></svg>Reload</a></div></div>
 <div class="stack"><section id="p-tr-tabs" data-panel><nav class="wf-views" aria-label="Automation views"><a href="/automation">All</a><a href="/automation/triggers" aria-current="page">Triggers</a><a href="/automation/watch">Watch</a><a href="/automation/dispatchers">Dispatchers</a><a href="/automation/residents">Residents</a><a href="/automation/starters">Starters</a></nav></section><section id="p-tr-viewer" data-panel></section></div><div class="cards-3 triggers-kpis"><section id="p-tr-count" data-panel><div class="card"><div class="card__head"><h2>Set up</h2></div><p class="kpi"><b>5</b><span>rules</span></p>
 <p class="tr-kp">
 1 on a schedule,
@@ -89,12 +89,12 @@ forges; 1 spent one-shots.
 <svg class="ic ic--sm" aria-hidden="true"><use href="#i-attention"></use></svg>Counts and spend are lower bounds: the fleet may hold more runs than the 1,000 read.
 </p></div></section><section id="p-tr-next" data-panel><div class="card"><div class="card__head"><h2>Next to fire</h2></div><p class="kpi"><b>1h 0m</b><span>until nightly</span></p>
 <p class="tr-kp">
-<time datetime="2026-10-08T16:39:08.000Z">2026-10-08 16:39 UTC</time> ·
+<time datetime="2026-10-08T16:39:08.000Z" data-time="exact">2026-10-08 16:39 UTC</time> ·
 <a href="/automation/triggers/1">row 1</a>
 </p></div></section><section id="p-tr-spend" data-panel><div class="card"><div class="card__head"><h2>Recorded this UTC week</h2></div><p class="kpi"><b>$0.01</b><span>attributed to these rules</span></p>
 <p class="tr-kp">
 at least 1 run record since
-<time datetime="2026-10-05T00:00:00.000Z">2026-10-05 00:00 UTC</time>.
+<time datetime="2026-10-05T00:00:00.000Z" data-time="exact">2026-10-05 00:00 UTC</time>.
 Coverage is retained or partially metered history. Shared
 flows alone never attribute a run.
 </p></div></section></div><div class="cols triggers-layout"><div class="stack triggers-rules"><section id="p-tr-filters" data-panel><nav class="tr-filters" aria-label="Show rules">
@@ -385,7 +385,7 @@ now
 <h3>Next fires</h3>
 <ul class="tr-next-fires">
 <li>
-<b><time datetime="2026-10-08T16:39:08.000Z">2026-10-08 16:39 UTC</time></b
+<b><time datetime="2026-10-08T16:39:08.000Z" data-time="exact">2026-10-08 16:39 UTC</time></b
 ><a href="/automation/triggers/1"
 >nightly · row 1</a
 ><span
@@ -394,8 +394,8 @@ now
 </li>
 </ul>
 <p>
-<b>Quiet: github:acme/web</b> <time datetime="2026-10-08T00:00:00.000Z">2026-10-08 00:00 UTC</time> to
-<time datetime="2026-10-08T04:00:00.000Z">2026-10-08 04:00 UTC</time>;
+<b>Quiet: github:acme/web</b> <time datetime="2026-10-08T00:00:00.000Z" data-time="exact">2026-10-08 00:00 UTC</time> to
+<time datetime="2026-10-08T04:00:00.000Z" data-time="exact">2026-10-08 04:00 UTC</time>;
 forge jobs only.
 </p>
 </div>
@@ -409,7 +409,10 @@ cron; matching local-folder and global windows can hold it.
 Only a bounded selection of retained runs and projected times is shown.
 </p></div></section><section id="p-tr-schedule" data-panel><div class="card card--flush"><div class="card__head"><h2>On a schedule</h2><span class="card__sub">1 rule</span></div><ol class="tr-list">
 <li class="tr">
+<div class="tr-lead">
 <span class="tr-n" aria-label="Row 1">1</span>
+<span class="mk" aria-hidden="true"></span>
+</div>
 <div class="tr-when">
 <span class="tile tile--sm tr-kind"><svg class="ic" aria-hidden="true"><use href="#i-clock"></use></svg></span>
 <div>
@@ -445,7 +448,7 @@ deployment default model
 <p class="tr-sub">
 No run in retained history
 </p><p class="tr-next">
-Next: <time datetime="2026-10-08T16:39:08.000Z">2026-10-08 16:39 UTC</time> ·
+Next: <time datetime="2026-10-08T16:39:08.000Z" data-time="exact">2026-10-08 16:39 UTC</time> ·
 on time · stalls
 unknown of 3
 </p>
@@ -465,7 +468,10 @@ aria-label="Open row 1"
 </li>
 </ol></div></section><section id="p-tr-github" data-panel><div class="card card--flush"><div class="card__head"><h2>From GitHub</h2><span class="card__sub">3 rules</span></div><ol class="tr-list">
 <li class="tr">
+<div class="tr-lead">
 <span class="tr-n" aria-label="Row 2">2</span>
+<span class="mk" aria-hidden="true"></span>
+</div>
 <div class="tr-when">
 <span class="tile tile--sm tr-kind"><svg class="ic" aria-hidden="true"><use href="#i-tag"></use></svg></span>
 <div>
@@ -520,7 +526,10 @@ aria-label="Open row 2"
 <p>GitHub matches the issue&#39;s whole label set. Re-labelling or reopening can start another paid run, including each configured replica.</p>
 </details>
 </li><li class="tr">
+<div class="tr-lead">
 <span class="tr-n" aria-label="Row 3">3</span>
+<span class="mk" aria-hidden="true"></span>
+</div>
 <div class="tr-when">
 <span class="tile tile--sm tr-kind"><svg class="ic" aria-hidden="true"><use href="#i-comment"></use></svg></span>
 <div>
@@ -572,7 +581,10 @@ aria-label="Open row 3"
 <p>A comment can select another declared flow. It still uses this comment rule&#39;s options and reviewed constraints.</p>
 </details>
 </li><li class="tr tr--spent">
+<div class="tr-lead">
 <span class="tr-n" aria-label="Row 5">5</span>
+<span class="mk" aria-hidden="true"></span>
+</div>
 <div class="tr-when">
 <span class="tile tile--sm tr-kind"><svg class="ic" aria-hidden="true"><use href="#i-issue"></use></svg></span>
 <div>
@@ -598,7 +610,7 @@ deployment default model
 · each host&#39;s default venue
 </p>
 <p class="tr-chips">
-<span class="chip tone-running"><svg class="ic" aria-hidden="true"><use href="#i-fit"></use></svg>Narrows: reviewed constraints</span><span class="chip tone-idle"><svg class="ic" aria-hidden="true"><use href="#i-done"></use></svg>Spent: spent one-shot</span>
+<span class="chip tone-idle"><svg class="ic" aria-hidden="true"><use href="#i-done"></use></svg>Spent: spent one-shot</span><span class="chip tone-running"><svg class="ic" aria-hidden="true"><use href="#i-fit"></use></svg>Narrows: reviewed constraints</span>
 </p>
 </div>
 <div class="tr-status">
@@ -626,7 +638,10 @@ aria-label="Open row 5"
 </li>
 </ol></div></section><section id="p-tr-gitlab" data-panel><div class="card card--flush"><div class="card__head"><h2>From GitLab</h2><span class="card__sub">1 rule</span></div><ol class="tr-list">
 <li class="tr">
+<div class="tr-lead">
 <span class="tr-n" aria-label="Row 4">4</span>
+<span class="mk" aria-hidden="true"></span>
+</div>
 <div class="tr-when">
 <span class="tile tile--sm tr-kind"><svg class="ic" aria-hidden="true"><use href="#i-pr"></use></svg></span>
 <div>

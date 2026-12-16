@@ -59,11 +59,11 @@ import { askedAgainAt, waitingSinceOf, workItemOfRun } from "../../work-view.mjs
 import { forgeLinkOf, OPEN_QUESTIONS_MAX, OPEN_RESIDENT_QUESTIONS_MAX } from "../../read-model.mjs";
 import { residentsNeedingAPerson } from "../../residents-view.mjs";
 import { OVERVIEW_RESIDENTS_UNASKED_TEXT, OVERVIEW_RESIDENTS_UNKNOWN_TEXT, overviewResidentsView } from "./residents.mjs";
-import { docsHref, queueErrorsOf } from "../../words.mjs";
+import { docsHref, outcomeKey, queueErrorsOf, recordReason } from "../../words.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { TIMELINE_DEFAULTS, TIMELINE_ROWS, TIMELINE_WAIT_WORDS, TIMELINE_ZOOMS, timelineHtml, timelineLegend, timelineModel } from "../timeline.mjs";
-import { triggerNameAt, utcText, NEXT_REFRESH_TEXT, snapshotMissingText, unreadCauseOf, unreadText, BEAT_FRESH_MS, HOSTS_UNREAD_TEXT, NO_BEAT_READ, PAUSED_UNKNOWN_BUCKET, PAUSED_UNKNOWN_TEXT, SCHEDULES_PART_TEXT, WAITING_CUT_TEXT, WAIT_BUCKETS, WAIT_BUCKET_WORDS, queueErrorsText, registryPartText, registryReadInPart, rowLastSeen, schedulesShort, waitBucketOf, waitingFloor, waitingPausedUnread, RUN_ID_RE, ageText, beatAgeOf, beatFresh, canAct, count, durText, hostsUnread, killSwitchUnreadForms, pausedStateUnknown, unaskedQueuesText, moneyHtml, overlayRefused, residentQuestionHref, residentWordsOf, shownPath, timeHtml, usdText, workersOnline, hostOperation, upgradeLeverCtx } from "./common.mjs";
+import { triggerNameAt, utcText, NEXT_REFRESH_TEXT, snapshotMissingText, unreadCauseOf, unreadText, BEAT_FRESH_MS, HOSTS_UNREAD_TEXT, NO_BEAT_READ, PAUSED_UNKNOWN_BUCKET, SCHEDULES_PART_TEXT, WAITING_CUT_TEXT, WAIT_BUCKETS, WAIT_BUCKET_WORDS, queueErrorsText, registryPartText, registryReadInPart, rowLastSeen, schedulesShort, waitBucketOf, waitingFloor, waitingPausedUnread, RUN_ID_RE, ageText, beatAgeOf, beatFresh, canAct, count, durText, hostsUnread, killSwitchUnreadForms, pausedStateUnknown, unaskedQueuesText, moneyHtml, overlayRefused, residentQuestionHref, residentWordsOf, shownPath, timeHtml, workersOnline, hostOperation, upgradeLeverCtx, exactTimeHtml, clockHtml } from "./common.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { shortRefOf } from "../roadmap-status.mjs";
 import { cardOf, raisedCardsOf, raisedKindOf } from "../task-board.mjs";
@@ -71,7 +71,7 @@ import { meanwhileText } from "../../follow-up-words.mjs";
 import { raisedNeedItem } from "./tasks.mjs";
 import { isTodo, todoHeld } from "@edgehero/pi-dispatch/question-todo";
 import { todoStandsText, todoStepsText } from "../todo-part.mjs";
-import { NEED_CHECK_UNREAD, NEED_KINDS, NEED_WHY, NEEDS_YOU_HOME_MAX, approvalEndForm, endWords, endsOf, heldImagesText, heldUnnamedOf, needItemHtml, needsYouOrder, requestDetailsOf, requestPriority } from "../needs-you.mjs";
+import { NEED_CHECK_UNREAD, NEED_KINDS, NEED_WHY, NEEDS_YOU_HOME_MAX, approvalEndForm, endWords, endsOf, heldImagesText, heldUnnamedOf, needsYouOrder, requestDetailsOf, requestPriority, markOfItem } from "../needs-you.mjs";
 
 // ---- the sentences -----------------------------------------------------------------------------------------------------
 
@@ -300,7 +300,7 @@ function ageWords(ms) {
  * `DEFER_TIME_MAX_MS`, the year 9999's last instant (see the header). Past it `utcText` writes a six-digit year cut at
  * sixteen characters, a date that is not the instant's; the cancel preview's line holds its instants to the same range.
  */
-const timeOrNull = (ms) => (Number.isSafeInteger(ms) && ms >= 0 && ms <= DEFER_TIME_MAX_MS ? timeHtml(ms) : null);
+const timeOrNull = (ms) => (Number.isSafeInteger(ms) && ms >= 0 && ms <= DEFER_TIME_MAX_MS ? exactTimeHtml(ms) : null);
 
 /** A project id as the projects file spells one, or null. */
 const projectId = (v) => (typeof v === "string" && DEFER_PROJECT_RE.test(v) ? v : null);
@@ -355,7 +355,7 @@ function jobIdHtml(jobId) {
   const id = String(jobId);
   const run = ui.schedulerRunOf(id);
   if (run === null || run.at === null) return html`<span class="code">${id}</span>`;
-  return html`<span class="code" title="${id}">${run.scheduler}, ${timeHtml(run.at)} run</span>`;
+  return html`<span class="code" title="${id}">${run.scheduler}, ${exactTimeHtml(run.at)} run</span>`;
 }
 
 /** A row's project tag and id: the tag where the project is known, the id in the code face (`jobIdHtml`). */
@@ -609,6 +609,68 @@ export function needsCountOf(need) {
 }
 
 /**
+ * Which runs a person has to act on, by run id, as the status slot marks each where a list draws it (issue #1325): `ask` a question,
+ * `decide` an approval or a merge left, `todo` what only a person can do, `fix` a failed job the queue keeps. By the one rule the number
+ * stands on (`needsOf`), so a run that was answered, that its council has, or whose work a later run has since done is in no list as one
+ * to act on. A task of Needs you that nobody asked about (`raisedCardsOf`: a merge left, failed checks) is marked on its last run, the row a person looks for it by.
+ */
+function runMarksOf(need) {
+  const marks = {};
+  for (const card of need.raised) if (typeof card?.last?.runId === "string") marks[card.last.runId] = markOfItem({ kind: raisedKindOf(card) });
+  for (const r of need.failedRows) if (typeof r?.jobId === "string") marks[r.jobId] = "fix";
+  for (const p of need.questions) if (typeof p.jobId === "string") marks[p.jobId] = markOfItem({ kind: p.reason === "awaiting-approval" ? "approval" : "question", request: p, flagged: p.council?.outcomes?.includes("flagged") === true });
+  return marks;
+}
+
+/** Each project's status mark, by project id: of the most urgent thing that waits for a person in it, in Needs you's own order. */
+function projectMarksOf(need, s, now) {
+  const marks = {};
+  const view = { role: "viewer", now, data: { snapshot: s } };
+  for (const it of needsItemsOf(need, view, projectsByJob(s))) if (typeof it.project === "string" && !Object.hasOwn(marks, it.project)) marks[it.project] = markOfItem(it);
+  return marks;
+}
+
+/**
+ * What a list may mark its rows with (issue #1325), from a snapshot that holds what Needs you stands on: `{ runs, projects, ready }`,
+ * two maps of id to mark, and whether a completed run in neither is ready: only where the lanes were read whole, since what a person
+ * has left to do on a task is read there, and only while every task raised there names its last run. One kept by an older worker names
+ * none, so which completed run it waits on is not known and any of them could be it. Null where the questions were not read: a slot is then empty, never a guess from a run's
+ * own outcome, which an answer does not change.
+ */
+export function marksOf(s, now) {
+  const need = s === null || s === undefined ? null : needsOf(s, { now });
+  if (need === null || !need.questionsKnown) return null;
+  return { runs: runMarksOf(need), projects: projectMarksOf(need, s, now), ready: Array.isArray(s.work?.cards?.you) && !need.unread.includes("lanes") && need.raised.every((card) => typeof card?.last?.runId === "string") };
+}
+
+/**
+ * The marks of this page's rows, or null where nothing read whole stands behind any: the page's own snapshot where it holds the lanes'
+ * cards, else what the fleet reader keeps beside the sidebar's number (`countNeeds`). REJECTED: the page's own snapshot where it reads
+ * less. It knew a question and no failed check, so a project's slot stood empty in the list whose own page said Needs a fix, and a run
+ * whose merge waits for a person read Ready.
+ */
+export function pageMarks(view) {
+  const s = view?.data?.snapshot ?? null;
+  if (Array.isArray(s?.work?.cards?.you)) return marksOf(s, view.now);
+  const kept = view?.data?.parkedCount;
+  return kept !== null && typeof kept === "object" && kept.runs !== null && typeof kept.runs === "object" ? { runs: kept.runs, projects: kept.projects ?? {}, ready: kept.ready === true } : null;
+}
+
+/**
+ * A run's status mark in a list: what waits for a person is Needs you's to say (`pageMarks`), and a run that completed with nothing
+ * left for one is ready. Any other says nothing: a question since answered, a refusal nobody has to act on, running, or not known.
+ */
+export function runMark(r, marks) {
+  if (marks === null) return null;
+  const id = r?.jobId;
+  if (typeof id === "string" && Object.hasOwn(marks.runs, id)) return marks.runs[id];
+  return marks.ready && outcomeKey(r?.outcome, recordReason(r)) === "completed" ? "ready" : null;
+}
+
+/** A row's mark as its slot, in the words of who reads the page. */
+export const slotOf = (view, kind) => ui.mark(kind, { you: view?.role === "operator" });
+
+/**
  * The headline (`#p-headline`): on a first run the checklist's lead; else, by `needsOf`'s one rule, "All clear. 4 jobs
  * running, nothing needs you." only where Needs you says All clear; what needs the person as it was read ("Needs you:
  * 1 question and 3 to fix. 4 jobs running."); where a read failed, which, in fixed words, and that more may need the
@@ -797,7 +859,7 @@ export function needsItemsOf(need, view, projects) {
     const at = waitingSinceOf(p);
     const again = askedAgainAt(p);
     // Who asked, as pi-dispatch knows it: the run that asked, or the always-on automation's own page.
-    const checked = operator ? [["Asked", resident ? `${at === null ? "" : `${utcText(at)} `}on its page` : html`${at === null ? null : `${utcText(at)}${again === null ? "" : `, again ${utcText(again)}`} `}by <span class="code">${p.jobId}</span>`], ...(heldImagesText(request) === null ? [] : [["Held back", heldImagesText(request)]])] : null;
+    const checked = operator ? [["Asked", resident ? html`${at === null ? "" : html`${clockHtml(at, view.now)} `}on its page` : html`${at === null ? null : html`${clockHtml(at, view.now)}${again === null ? "" : html`, again ${clockHtml(again, view.now)}`} `}by <span class="code">${p.jobId}</span>`], ...(heldImagesText(request) === null ? [] : [["Held back", heldImagesText(request)]])] : null;
     // Its controls: one row of answers where the load's check says this console can take the answer (the open task's
     // own preview and Confirm), else Answer where it is answered; nothing on a console that takes no change.
     const answerable = full && !resident && check?.ok === true && (approval || (p.question?.options === "choice" && p.question.state === "open" && choices.length > 0));
@@ -871,7 +933,7 @@ export function needsItemsOf(need, view, projects) {
     // What its doctor found first, in the doctor's own words, and its fix where the check gives one.
     const [first] = doctorProblems(h);
     const lead = typeof first?.label === "string" && first.label !== "" ? `${first.label}${h.counts.fail > 1 ? `, and ${count(h.counts.fail - 1)} more failing` : ""}.` : null;
-    const checkedAt = Number.isSafeInteger(h.ageMs) && h.ageMs >= 0 && Number.isFinite(view.now) ? view.now - h.ageMs : null;
+    const checkedAt = Number.isSafeInteger(h.at) && h.at >= 0 ? h.at : null;
     const hostAt = hrefTo(view, "host", { name: h.name }, "fleet");
     items.push({ kind: "doctor", say: lead === null ? "Its doctor fails" : `Its doctor fails: ${lead.replace(/\.$/, "")}`, rowHref: hostAt, ref: h.name, at: checkedAt, title: `${h.name}'s doctor fails`, lead, why: NEED_WHY.doctor, todo: typeof first?.fix === "string" && first.fix !== "" ? first.fix : "its doctor says what to fix", acts: ui.btn({ href: hostAt, kind: ["sm"], icon: "chev-r", label: "Open the machine" }) });
   }
@@ -1544,7 +1606,7 @@ function scheduledLine(s, view) {
   // so the line says so beside the ones it has, and where it has none it says that alone, never nothing.
   const part = schedulesShort(s) ? ` ${SCHEDULES_PART_TEXT}` : "";
   if (list.length === 0) return part === "" ? null : html`<p class="card__sub">${ui.icon("clock", { size: "sm" })} Scheduled: not known.${part}</p>`;
-  const shown = list.slice(0, 3).map((x, i) => html`${i === 0 ? null : ", "}<span class="code">${x.key}</span> ${timeHtml(x.next)}`);
+  const shown = list.slice(0, 3).map((x, i) => html`${i === 0 ? null : ", "}<span class="code">${x.key}</span> ${exactTimeHtml(x.next)}`);
   return html`<p class="card__sub">${ui.icon("clock", { size: "sm" })} Scheduled: ${shown}${list.length > 3 ? `, and ${count(list.length - 3)} more` : ""}${part === "" ? "" : `.${part}`}</p>`;
 }
 
@@ -1846,7 +1908,7 @@ function stepHtml(st, i, view) {
 export function overviewSetup(view) {
   const st = setupOf(view);
   if (!st.applies) return html``;
-  const from = st.doctor === null ? null : `from doctor on ${st.doctor.host}${Number.isSafeInteger(st.doctor.ageMs) ? `, ${ageWords(st.doctor.ageMs)} ago` : ""}`;
+  const from = st.doctor === null ? null : html`from doctor on ${st.doctor.host}${st.doctor.at === null ? null : html`, ${timeHtml(st.doctor.at, view.now)}`}`;
   const prog = html`<div class="su-prog"><p><b class="su-big">${count(st.ready)}</b> of ${count(st.total)} ready</p>${progressBar(st.steps)}<p class="muted">${st.sub}</p></div>`;
   return ui.card({ title: "Getting ready", sub: from, body: html`${prog}<p class="su-p"><a class="btn" href="/setup">Open setup</a></p><ol class="su-steps">${st.steps.map((x, i) => stepHtml(x, i, view))}</ol>` });
 }

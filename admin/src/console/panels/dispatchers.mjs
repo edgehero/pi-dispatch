@@ -13,7 +13,7 @@
  */
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
-import { canAct, usdText, utcText } from "./common.mjs";
+import { canAct, usdText, exactTimeHtml, timeHtml } from "./common.mjs";
 import { REASONS } from "@edgehero/pi-dispatch/reason-catalog";
 import { hrefOf } from "../addresses.mjs";
 
@@ -60,7 +60,7 @@ export function dispatcherBanner(view) {
     ? html`<p class="de-choose">${ui.icon("flows", { size: "sm" })}${data.list.rows.map((r) => (r.id === row.id ? html`<b>${r.id}</b> ` : html`<a class="link" href="${pageHref(view, r.id)}">${r.id}</a> `))}</p>`
     : null;
   const paused = row.paused
-    ? ui.banner({ status: "attention", icon: "pause", title: "Paused", body: row.paused.by ? `By ${row.paused.by} at ${utcText(row.paused.at)}. New events are journaled as paused and nothing is called until a person resumes it.` : "New events are journaled as paused and nothing is called until a person resumes it." })
+    ? ui.banner({ status: "attention", icon: "pause", title: "Paused", body: row.paused.by ? html`By ${row.paused.by} at ${exactTimeHtml(row.paused.at)}. New events are journaled as paused and nothing is called until a person resumes it.` : "New events are journaled as paused and nothing is called until a person resumes it." })
     : null;
   const mode = row.mode === "workflow" ? ui.banner({ status: "idle", icon: "flows", title: "Workflow mode", body: DISPATCHER_WORDS.workflow }) : ui.banner({ status: "idle", icon: "eye", title: "Shadow mode", body: DISPATCHER_WORDS.shadow });
   const wfNote = row.mode === "workflow" && data.one?.wfMissing ? ui.banner({ status: "attention", icon: "attention", title: "No such workflow", body: "It never started, or it ended more than 15 days ago. Its dispatcher's last workflows are listed below." }) : null;
@@ -194,7 +194,7 @@ export function dispatcherJournal(view) {
   const rows = (row.journal ?? []).map((event) => ({
     mark: event.phase === "uncertain" ? "attention" : null,
     cells: [
-      { html: html`${utcText(event.at)}`, when: true },
+      { html: exactTimeHtml(event.at), when: true },
       { html: html`<span class="code">${event.ruleId}</span>${Number.isSafeInteger(event.count) ? ` · ${plural(event.count, "match", "matches")}` : ""}${operator && event.state ? html`<span class="de-fields">${Object.entries(event.state).filter(([key]) => !["count", "window"].includes(key)).map(([key, value]) => html` <span class="code">${key}=${String(value)}</span>`)}</span>` : null}` },
       { html: askedOf(event) },
       wouldOf(event, row),
@@ -258,9 +258,9 @@ export function dispatcherWorkflows(view) {
       { html: wf.wfId === row.selected?.wfId ? html`<b class="code">${SHORT(wf.wfId)}</b>` : html`<a class="link code" href="${wfHref(view, row.id, wf.wfId)}">${SHORT(wf.wfId)}</a>` },
       { html: workflowPhaseBadge(wf) },
       { html: html`${wf.step}`, num: true },
-      { html: wf.phase === "waiting" && wf.wakeAt ? html`${utcText(wf.wakeAt)}${wf.wakeEvents.length ? html`<span class="muted"> or ${wf.wakeEvents.join(", ")}</span>` : ""}` : html`<span class="muted">none</span>` },
+      { html: wf.phase === "waiting" && wf.wakeAt ? html`${exactTimeHtml(wf.wakeAt)}${wf.wakeEvents.length ? html`<span class="muted"> or ${wf.wakeEvents.join(", ")}</span>` : ""}` : html`<span class="muted">none</span>` },
       { html: html`${usdText(wf.spentMicros)}`, num: true },
-      { html: html`${utcText(wf.updatedAt)}`, when: true },
+      { html: timeHtml(wf.updatedAt), when: true },
     ],
   }));
   return ui.card({ title: "Workflows", sub: `its last ${plural(list.length, "workflow")}, newest first`, flush: true, body: ui.tbl({ caption: "Workflows", heads: ["Workflow", "Phase", { label: "Steps", num: true }, "Next wake", { label: "Spent", num: true }, "Updated"], rows }) });
@@ -276,7 +276,7 @@ export function dispatcherWorkflowSteps(view) {
     mark: s.reason ? "attention" : null,
     cells: [
       { html: html`${s.n}`, num: true },
-      { html: html`${utcText(s.endedAt)}`, when: true },
+      { html: exactTimeHtml(s.endedAt), when: true },
       { html: html`${said[s.next] ?? s.next}${s.next === "wait" && Number.isSafeInteger(s.minutes) ? html`<span class="muted"> up to ${s.minutes} minutes</span>` : ""}` },
       { html: s.reason ? html`<span class="code">${s.reason}</span>` : html`<span class="muted">none</span>` },
       { html: html`${usdText(s.costMicros ?? 0)}`, num: true },
@@ -298,7 +298,7 @@ export function dispatcherWorkflowTotals(view) {
   const spent = `Spent ${usdText(wf.spentMicros)} of $${L.maxUsdPerWorkflow}${wf.heldMicros ? `, ${usdText(wf.heldMicros)} more held` : ""}`;
   const steps = `Steps ${wf.step} of ${L.maxSteps}`;
   const control = canAct(view) && view.role === "operator" ? workflowControls(row, wf) : null;
-  return ui.card({ title: "Totals", sub: "against its bounds", body: html`<p class="de-meter">${spent}</p>${ui.meter({ value: wf.spentMicros + wf.heldMicros, max: L.maxUsdPerWorkflowMicros, label: spent })}<p class="de-meter">${steps}</p>${ui.meter({ value: wf.step, max: L.maxSteps, label: steps })}${ui.facts([["Started", utcText(wf.startedAt)], ["Ends at the latest", Number.isSafeInteger(wf.startedAt) ? utcText(wf.startedAt + L.maxAgeHours * 3_600_000) : "not known"]], { cols: 1 })}${control ? html`<p class="de-controls">${control}</p>` : null}` });
+  return ui.card({ title: "Totals", sub: "against its bounds", body: html`<p class="de-meter">${spent}</p>${ui.meter({ value: wf.spentMicros + wf.heldMicros, max: L.maxUsdPerWorkflowMicros, label: spent })}<p class="de-meter">${steps}</p>${ui.meter({ value: wf.step, max: L.maxSteps, label: steps })}${ui.facts([["Started", timeHtml(wf.startedAt)], ["Ends at the latest", Number.isSafeInteger(wf.startedAt) ? exactTimeHtml(wf.startedAt + L.maxAgeHours * 3_600_000) : "not known"]], { cols: 1 })}${control ? html`<p class="de-controls">${control}</p>` : null}` });
 }
 
 /** Pause, Resume or Cancel, as the workflow's phase allows. */

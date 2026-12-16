@@ -16,6 +16,8 @@ import { fleetResidentsNote, hostResidentsLine } from "./residents.mjs";
 import * as ui from "../kit.mjs";
 import {
   ageText,
+  clockHtml,
+  exactTimeHtml,
   timeHtml,
   runLink as recordLink,
   canAct,
@@ -31,9 +33,12 @@ import {
   killSwitchUnreadForms, pausedStateUnknown,
   NO_BEAT_READ, registryPartText, registryReadInPart, rowLastSeen,
   SCHEDULES_PART_TEXT, WAIT_BUCKETS, WAIT_BUCKET_WORDS, hostQueuesUnasked, schedulesCount, schedulesShort, unaskedQueuesText, waitBucketOf, waitingFloor, waitingPausedUnread } from "./common.mjs";
-import { waitActionsOf, waitContextOf, waitLinksOf, waitMoreHtml } from "../wait-words.mjs";
+import { waitActionsOf, waitContextOf, waitLinksOf, waitMoreHtml, waitNeedsPerson } from "../wait-words.mjs";
 import { PAGE_PATHS } from "../addresses.mjs";
 import {
+  pageMarks,
+  runMark,
+  slotOf,
   waitingSentence,
   NO_WORKER_TEXT,
   STALE_BEATS_TEXT,
@@ -230,7 +235,7 @@ export const fleetBar = (v) => {
             "attention",
           )
         : null
-    }${statistic(count("active"), "active")}${statistic(count("delayed"), "delayed")}${statistic(held, "held")}${statistic(count("failed"), "awaiting retry", "failed")}</div><div class="fl-bar__btns">${buttons}</div></div>${s.queue?.fleetDegraded ? ui.banner({ status: "attention", title: registryReadInPart(s) ? "Registry read in part" : "Registry not read", body: hostsUnread(s) ? HOSTS_UNREAD_TEXT : html`${registryReadInPart(s) ? registryPartText(s) : REGISTRY_UNREAD_TEXT} Registry rows last read ${s.hostsReadAt ? timeHtml(s.hostsReadAt) : "at an unknown time"}.`, sm: true }) : null}${!paused.length && online.none ? ui.banner({ status: "attention", title: NO_WORKER_TEXT, sm: true }) : online.staleBeats ? html`<p class="muted">${STALE_BEATS_TEXT}</p>` : null}${mismatch?.disagreement ? ui.banner({ status: "attention", title: "Two Valkeys: this console and the service disagree",
+    }${statistic(count("active"), "active")}${statistic(count("delayed"), "delayed")}${statistic(held, "held")}${statistic(count("failed"), "awaiting retry", "failed")}</div><div class="fl-bar__btns">${buttons}</div></div>${s.queue?.fleetDegraded ? ui.banner({ status: "attention", title: registryReadInPart(s) ? "Registry read in part" : "Registry not read", body: hostsUnread(s) ? HOSTS_UNREAD_TEXT : html`${registryReadInPart(s) ? registryPartText(s) : REGISTRY_UNREAD_TEXT} Registry rows last read ${s.hostsReadAt ? exactTimeHtml(s.hostsReadAt) : "at an unknown time"}.`, sm: true }) : null}${!paused.length && online.none ? ui.banner({ status: "attention", title: NO_WORKER_TEXT, sm: true }) : online.staleBeats ? html`<p class="muted">${STALE_BEATS_TEXT}</p>` : null}${mismatch?.disagreement ? ui.banner({ status: "attention", title: "Two Valkeys: this console and the service disagree",
           block: true, body: html`<p>${mismatch.disagreement}</p><p>A pause reaches both; a resume neither until they agree.</p>`, sm: true }) : null}${mismatch?.refused ? html`<div class="pp-refusal tone-refused" role="region" aria-label="Resume refused"><p class="pp-refusal__h">${ui.icon("refused")}Refused: Resume the fleet</p><p>${mismatch.disagreement ? RESUME_NEITHER : mismatch.refused}</p><p><b>Nothing was changed.</b> One queue can still be resumed on the Valkey this console read it from.</p>${deploymentResume(v, mismatch)}</div>` : mismatch?.disagreement ? deploymentResume(v, mismatch) : null}<p class="pp-src">${ui.icon("beat", { size: "sm" })}<span>Read ${ageText(Math.max(0, v.now - Number(s.at ?? s.readAt ?? v.now)))} ago from ${v.role === "operator" ? html`<span class="code">${s.valkey ?? "the deployment's Valkey"}</span>` : "the deployment's Valkey"} and ${hostsUnread(s) ? html`no host's registry row: the hosts could not be read` : html`${list(s.hostBudgets).length} hosts' registry rows${hostsAsLastRead(s) ? ` ${HOSTS_AS_LAST_READ}` : ""}`}. Live: this panel redraws when the fleet changes.</span></p></div>`,
   });
 };
@@ -333,7 +338,7 @@ export const fleetActive = wrap(
         linkHost(j.host.name),
         j.s ? timeHtml(j.s) : "stop time not published",
         "Still holds a slot",
-        html`<div class="fl-prog"><b class="tinted tone-attention">${ui.icon("attention", { size: "sm" })} Orphaned hold</b><span class="reason">Its stop did not take${j.s ? html` at ${timeHtml(j.s)}` : ""}, but it still holds a ${j.host.name} slot. ${j.host.name} runs ${list(j.host.jobs).filter((x) => !x.o).length} jobs where it could run ${j.host.concurrency}.</span></div>`,
+        html`<div class="fl-prog"><b class="tinted tone-attention">${ui.icon("attention", { size: "sm" })} Orphaned hold</b><span class="reason">Its stop did not take${j.s ? html` at ${clockHtml(j.s)}` : ""}, but it still holds a ${j.host.name} slot. ${j.host.name} runs ${list(j.host.jobs).filter((x) => !x.o).length} jobs where it could run ${j.host.concurrency}.</span></div>`,
         ...(canAct(v)
           ? [
               ui.btn({
@@ -386,6 +391,9 @@ const answerView = (answer) =>
         : answer === "fault"
           ? { text: "Fault", status: "attention", icon: "attention" }
           : { text: "Unclear", status: "attention", icon: "attention" };
+/** A held job's slot: its own row in line says why it waits, so a check that answers unreadably is marked here as it is there. */
+const heldSlot = (v, s, held) => waitSlot(v, s, list(s.waiting?.rows).find((row) => row?.jobId === held.jobId) ?? null);
+
 export const fleetHeld = wrap(
   "Held",
   (s, v) => {
@@ -396,11 +404,11 @@ export const fleetHeld = wrap(
     );
     return html`${rows.map(
       (r) =>
-        html`<div class="fl-held"><div class="fl-held__h">${runLink(r.jobId)}${project(r.project)}<span>${r.target ?? "no target recorded"}</span><span class="muted">held ${ageText(r.waitedMs)}</span><span class="muted">${r.checks ?? 0} of ${s.waitMaxChecks ?? 96} checks</span><span class="end">${jobAct(v, "cancel-held", "Cancel", r)}</span></div><p class="card__sub">${r.label ?? (typeof r.from === "string" ? "A dated request" : "Conditions not published")}${typeof r.from === "string" ? html`, dated by the <span class="code">${r.from}</span>` : null}</p><p class="card__sub">It starts when every condition is met. ${r.after ? "After a time" : "Without a time condition"}${
+        html`<div class="fl-held"><div class="fl-held__h">${heldSlot(v, s, r)}${runLink(r.jobId)}${project(r.project)}<span>${r.target ?? "no target recorded"}</span><span class="muted">held ${ageText(r.waitedMs)}</span><span class="muted">${r.checks ?? 0} of ${s.waitMaxChecks ?? 96} checks</span><span class="end">${jobAct(v, "cancel-held", "Cancel", r)}</span></div><p class="card__sub">${r.label ?? (typeof r.from === "string" ? "A dated request" : "Conditions not published")}${typeof r.from === "string" ? html`, dated by the <span class="code">${r.from}</span>` : null}</p><p class="card__sub">It starts when every condition is met. ${r.after ? "After a time" : "Without a time condition"}${
           list(r.answers).length
             ? `, then ${list(r.answers).length} ${list(r.answers).length === 1 ? "check" : "checks"}${v.role === "operator" ? ` named ${list(r.answers).map((a) => a.profile).join(", ")}` : ""}`
             : ", with no profile answer published yet"
-        }.</p><ul class="fl-cond">${r.after ? html`<li>${ui.icon("clock", { size: "sm" })}<span><b>After ${timeHtml(r.after)}</b><span class="muted">${r.after <= v.now ? "met" : `in ${ageText(r.after - v.now)}`}</span></span>${ui.chip(r.after <= v.now ? "Met" : "Pending", { status: r.after <= v.now ? "ok" : "idle", icon: r.after <= v.now ? "done" : "hourglass" })}</li>` : null}${list(
+        }.</p><ul class="fl-cond">${r.after ? html`<li>${ui.icon("clock", { size: "sm" })}<span><b>After ${exactTimeHtml(r.after)}</b><span class="muted">${r.after <= v.now ? "met" : `in ${ageText(r.after - v.now)}`}</span></span>${ui.chip(r.after <= v.now ? "Met" : "Pending", { status: r.after <= v.now ? "ok" : "idle", icon: r.after <= v.now ? "done" : "hourglass" })}</li>` : null}${list(
           r.answers,
         ).map((a) => {
           const state = answerView(a.answer);
@@ -420,6 +428,10 @@ export const fleetHeld = wrap(
 
 /** Every page's address, for a wait's levers where the view carries no page table. */
 const FLEET_WAIT_LINKS = waitLinksOf(PAGE_PATHS);
+
+/** A waiting job's status slot (issue #1325): one only a person can clear needs a fix, as Needs you counts it; the rest ask nothing. */
+const waitSlot = (v, s, row) => slotOf(v, waitNeedsPerson(row, waitContextOf(s, v.role === "operator" ? "operator" : "viewer", v.now)) === null ? null : "fix");
+
 
 /** Whether a lever link says what the row's own button does (Start now's run page, Clear cooldown's Models panel). */
 const leverLinked = (r, l, ctx = {}) => waitActionsOf(r, ctx).some((a) => (a.action === "start-now" && l.page === "run" && l.query?.id === r.jobId) || (a.action === "cooldown-clear" && l.page === "models" && l.anchor === "p-cooldowns"));
@@ -446,12 +458,14 @@ export const fleetDelayed = wrap("Delayed", (s, v) => {
             label: WAIT_BUCKET_WORDS[bucket].title,
             stack: true,
             heads: [
+              ui.MARK_HEAD,
               "Project",
               "Job",
               "Why it waits",
               ...(canAct(v) ? ["Action"] : []),
             ],
             rows: rows.map((r) => [
+              waitSlot(v, s, r),
               project(r.project),
               runLink(r.jobId),
               // Issue #1298: what holds it and what a person can do, the overview's words (wait-words.mjs).
@@ -588,7 +602,7 @@ export const fleetDoctor = wrap(
       const hidden =
         Math.max(0, problems.length - DOCTOR_CHECKS_SHOWN) +
         Number(r.more ?? 0);
-      return html`<div class="fl-doc"><div class="fl-doc__h"><b>${linkHost(r.name)}</b>${r.unreadable ? html`<span class="faint">Result unreadable</span>` : doctorCounts(r)}</div>${r.unreadable ? html`<p class="muted fl-doc__p">Its published result cannot be read (a worker of another version may have written it).</p>` : html`<p class="muted fl-doc__p">Doctor ran ${ageText(r.ageMs)} ago, ${doctorByText(r)}: ${doctorCountsText(r)}. Worker ${r.version ?? "version not published"}. ${r.openshell ? "The openshell venue was judged." : null}</p>${doctorStale(r) ? ui.banner({ status: "attention", title: `Stale: this result is ${ageText(r.ageMs)} old`, body: html`Older than two of this host's doctor runs (every ${r.every}h), so it may no longer describe the host. Version ${r.version ?? "not published"}, ${doctorByText(r)}.`, sm: true, icon: "clock" }) : null}${r.workerRun && !r.by?.worker ? html`<p class="muted fl-doc__p">It replaced the worker's own run${r.workerRun.uid !== undefined ? ` (uid ${r.workerRun.uid})` : ""}, so it shows another account's view of the host.</p>` : null}${problems.length ? html`<ul class="fl-chks">${problems.slice(0, DOCTOR_CHECKS_SHOWN).map((c) => html`<li class="fl-chk">${ui.chip(c.level === "fail" ? "Failing" : "Warning", { status: c.level === "fail" ? "failed" : "attention", icon: c.level === "fail" ? "failed" : "attention" })}<span class="code">${c.id}</span><span class="fl-chk__said">${c.label}</span>${c.fix ? html`<span class="fl-chk__fix"><b>Fix:</b> ${c.fix}</span>` : null}</li>`)}</ul>` : html`<p class="muted fl-doc__p">Every check passed.</p>`}${hidden ? html`<p class="muted fl-doc__p">${hidden} more not shown here; doctor on that host prints them all.</p>` : null}`}${v.role === "operator" ? html`${doctorAskedLine(v, r.name, r.unreadable ? null : r.at)}${hostOperation(v, { action: "host-doctor", host: r.name, label: `Run doctor on ${r.name}`, icon: "rerun", argv: ["pi-dispatch", "doctor"] })}` : html`<p class="muted fl-doc__p">Run doctor on this host to inspect these checks.</p>`}</div>`;
+      return html`<div class="fl-doc"><div class="fl-doc__h"><b>${linkHost(r.name)}</b>${r.unreadable ? html`<span class="faint">Result unreadable</span>` : doctorCounts(r)}</div>${r.unreadable ? html`<p class="muted fl-doc__p">Its published result cannot be read (a worker of another version may have written it).</p>` : html`<p class="muted fl-doc__p">Doctor ran ${timeHtml(r.at, v.now)}, ${doctorByText(r)}: ${doctorCountsText(r)}. Worker ${r.version ?? "version not published"}. ${r.openshell ? "The openshell venue was judged." : null}</p>${doctorStale(r) ? ui.banner({ status: "attention", title: `Stale: this result is ${ageText(r.ageMs)} old`, body: html`Older than two of this host's doctor runs (every ${r.every}h), so it may no longer describe the host. Version ${r.version ?? "not published"}, ${doctorByText(r)}.`, sm: true, icon: "clock" }) : null}${r.workerRun && !r.by?.worker ? html`<p class="muted fl-doc__p">It replaced the worker's own run${r.workerRun.uid !== undefined ? ` (uid ${r.workerRun.uid})` : ""}, so it shows another account's view of the host.</p>` : null}${problems.length ? html`<ul class="fl-chks">${problems.slice(0, DOCTOR_CHECKS_SHOWN).map((c) => html`<li class="fl-chk">${ui.chip(c.level === "fail" ? "Failing" : "Warning", { status: c.level === "fail" ? "failed" : "attention", icon: c.level === "fail" ? "failed" : "attention" })}<span class="code">${c.id}</span><span class="fl-chk__said">${c.label}</span>${c.fix ? html`<span class="fl-chk__fix"><b>Fix:</b> ${c.fix}</span>` : null}</li>`)}</ul>` : html`<p class="muted fl-doc__p">Every check passed.</p>`}${hidden ? html`<p class="muted fl-doc__p">${hidden} more not shown here; doctor on that host prints them all.</p>` : null}`}${v.role === "operator" ? html`${doctorAskedLine(v, r.name, r.unreadable ? null : r.at)}${hostOperation(v, { action: "host-doctor", host: r.name, label: `Run doctor on ${r.name}`, icon: "rerun", argv: ["pi-dispatch", "doctor"] })}` : html`<p class="muted fl-doc__p">Run doctor on this host to inspect these checks.</p>`}</div>`;
     })}${silent.map((h) => html`<div class="fl-doc"><div class="fl-doc__h"><b>${linkHost(h.name)}</b><span class="faint">No doctor result published</span></div><p class="muted fl-doc__p">Run doctor on ${h.name} so this page can describe it.</p>${v.role === "operator" ? html`${doctorAskedLine(v, h.name, null)}${hostOperation(v, { action: "host-doctor", host: h.name, label: `Run doctor on ${h.name}`, icon: "rerun", argv: ["pi-dispatch", "doctor"] })}` : null}</div>`)}${silent.length ? html`<p class="note">No doctor result published by: ${silent.map((h) => h.name).join(", ")}.</p>` : null}${!rows.length && hostsUnread(s) ? html`<p class="note">${DOCTOR_HOSTS_UNREAD_TEXT}</p>` : !rows.length ? html`<p class="note">No host has published doctor results yet. Each worker runs doctor a minute after it starts and then every PI_DOCTOR_INTERVAL_HOURS (24 by default).</p>` : null}${s.doctor.more ? html`<p>${s.doctor.more} more hosts published results; not every one is read.</p>` : null}`;
   },
   { sub: "each host's latest health check" },
@@ -653,7 +667,7 @@ export const fleetSchedulers = wrap(
           project(x.project),
           html`<span class="code">${x.pattern ?? (x.every ? `every ${x.every} ms` : "not recorded")}</span>`,
           x.next
-            ? html`${timeHtml(x.next)}<span class="reason">${x.next > v.now ? "in " : "overdue by "}${ageText(Math.abs(x.next - v.now))}</span>`
+            ? html`${exactTimeHtml(x.next)}<span class="reason">${x.next > v.now ? "in " : "overdue by "}${ageText(Math.abs(x.next - v.now))}</span>`
             : "not recorded",
           x.overdueMs ? ageText(x.overdueMs) : "no",
           unread
@@ -696,6 +710,7 @@ export const fleetFailed = wrap(
     if (!f || f.unreachable)
       return html`<p>The failed jobs could not be read.</p>`;
     const rows = list(f.rows);
+    const marks = pageMarks(v);
     const filters = (action) =>
       html`${[
         ["queue", "Only queue", null],
@@ -716,6 +731,7 @@ export const fleetFailed = wrap(
       label: "Failed jobs",
       stack: true,
       heads: [
+        ui.MARK_HEAD,
         "Job",
         "Queue",
         "Target",
@@ -724,6 +740,7 @@ export const fleetFailed = wrap(
         ...(canAct(v) ? ["Action"] : []),
       ],
       rows: rows.map((r) => [
+        slotOf(v, runMark(r, marks)),
         {
           html: html`${runLink(r.jobId)}<span class="reason fl-why">${failedWhy(r)}</span>${supersededRow(r) ? html`<span class="reason fl-why">${SUPERSEDED_ROW_TEXT} ${runLink(r.supersededBy)}</span>` : null}`,
           wide: true,

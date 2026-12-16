@@ -210,7 +210,7 @@ function elsewhereHtml(p, refusal, view) {
   } catch {
     // A link the kit would not write as a browser reads it back: the sentence alone.
   }
-  const mark = html`<span class="mk mk--fix" role="img" aria-label="Needs a fix" title="Needs a fix">${ui.icon("attention", { size: "sm" })}</span>`;
+  const mark = ui.mark("fix");
   return html`<h3 class="wf-h4">${PARKED_ELSEWHERE_TITLE}</h3><p class="wf-say">${mark} <span>${capitalised(said)}${/[.!?]$/.test(said) ? "" : "."}</span></p>${link === null ? null : html`<div class="ny__acts">${link}</div>`}`;
 }
 

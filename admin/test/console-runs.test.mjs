@@ -3,6 +3,10 @@ import assert from "node:assert/strict";
 import { REASONS, explainReason } from "@edgehero/pi-dispatch/reason-catalog";
 import { RUN_KINDS } from "@edgehero/pi-dispatch/forges";
 import { isSafeHtml } from "../src/console/html.mjs";
+import { NEED_KINDS } from "../src/console/needs-you.mjs";
+import { countNeeds } from "../src/console/pages.mjs";
+import { raisedKindOf } from "../src/console/task-board.mjs";
+import { NEEDS_NOW, raisedSnapshot } from "./helpers/needs-goldens.mjs";
 import * as ui from "../src/console/kit.mjs";
 import { NO_REASON_SHORT, outcomeCell } from "../src/console/panels/common.mjs";
 import {
@@ -285,7 +289,8 @@ test("the runs table: its columns, flow, venue, model, tokens and job cap off a 
   assert.equal(m.table.stack, true);
   assert.equal(m.table.caption, "Runs");
   const heads = m.table.heads.map((h) => (typeof h === "string" ? [h, false, false] : [h.label, h.num === true, h.hidePhone === true]));
-  assert.deepEqual(heads, [["Ended", false, false], ["Job", false, false], ["Target", false, false], ["Flow", false, true], ["Host", false, false], ["Venue", false, true], ["Outcome", false, false], ["Model", false, true], ["Tokens", true, true], ["Cost", true, false], ["Job cap", true, true]]);
+  assert.ok(m.table.heads[0] === ui.MARK_HEAD, "the status slot has the first column to itself");
+  assert.deepEqual(heads.slice(1), [["Ended", false, false], ["Job", false, false], ["Target", false, false], ["Flow", false, true], ["Host", false, false], ["Venue", false, true], ["Outcome", false, false], ["Model", false, true], ["Tokens", true, true], ["Cost", true, false], ["Job cap", true, true]]);
   const rows = m.table.rows.filter((r) => r.cells);
   assert.ok(rows.every((r) => r.cells.length === heads.length));
   // Drawn by the kit (its group rows aside): the five columns the phone leaves to the run page are hidden there, head
@@ -297,14 +302,12 @@ test("the runs table: its columns, flow, venue, model, tokens and job cap off a 
   assert.deepEqual(hidden, heads.map((h) => h[2]));
   assert.deepEqual([...drawn.matchAll(/<th scope="col"([^>]*)>/g)].map((x) => /hide-phone/.test(x[1])), heads.map((h) => h[2]), "each head marked as its cells are");
   // On a phone the RunsPhone card names only the host and the cost: of the cells it shows, those two alone carry a
-  // label; the end time, the job, the target and the outcome stand with none (no data-l at all, so nothing is drawn).
+  // label; the status slot, the end time, the job, the target and the outcome stand with none (no data-l at all, so nothing is drawn).
   const shown = tds.slice(0, heads.length).filter((a) => !/hide-phone/.test(a));
-  assert.deepEqual(shown.map((a) => / data-l="([^"]*)"/.exec(a)?.[1] ?? null), [null, null, null, "Host", null, "Cost"]);
+  assert.deepEqual(shown.map((a) => / data-l="([^"]*)"/.exec(a)?.[1] ?? null), [null, null, null, null, "Host", null, "Cost"]);
   assert.ok(!drawn.includes('data-l=""'), "an empty label is never written");
-  // When it ended is the UTC time alone, as the card writes it under its day's row (the next test: every run stands under
-  // the row naming the UTC day it ended); the whole instant is the element's datetime, which the script shows locally,
-  // and data-day tells the script the row names its day, so it stays alone on the reader's day.
-  assert.match(drawn, /<td class="when"><time datetime="2026-10-08T15:00:00.000Z" data-day>15:00 UTC<\/time><\/td>/);
+  // When it ended is an age, as everywhere (when.mjs); the whole instant is the element's datetime, and its UTC text on hover.
+  assert.match(drawn, /<td class="when"><time datetime="2026-10-08T15:00:00.000Z" title="2026-10-08 15:00 UTC">39m ago<\/time><\/td>/);
   assert.match(drawn, /<td class="id"><span class="code"><a href="\/run\?id=gh-1">gh-1<\/a><\/span><\/td>/);
   // A host, a flow and a model are each a box of their own (`.val`, bounded on a desktop by RUNS_TABLE.valueMaxCh), so
   // a long one breaks inside it; a record naming none reads "-", with no box.
@@ -324,6 +327,54 @@ test("the runs table: its columns, flow, venue, model, tokens and job cap off a 
   assert.ok(!drawn.includes("Not A Project"), "a project that is no id is not tagged");
 });
 
+test("a run starts with what it asks of a person, as Needs you counts it: never from its outcome alone, which an answer does not change (#1325)", () => {
+  const runs = [
+    { ...base, jobId: "gh-open", outcome: "completed", reason: "awaiting-input" },
+    { ...base, jobId: "gh-answered", outcome: "completed", reason: "awaiting-input" },
+    { ...base, jobId: "gh-raise", outcome: "completed", reason: "awaiting-approval" },
+    { ...base, jobId: "gh-kept", outcome: "failed" },
+    { ...base, jobId: "gh-redone", outcome: "failed" },
+    { ...base, jobId: "gh-refused", outcome: "policy", reason: "budget" },
+    { ...base, jobId: "gh-done", outcome: "completed" },
+    { ...base, jobId: "__proto__", outcome: "failed" },
+  ];
+  const marks = (data) => runsTableModel(viewOf({ data: { runsPage: pageOf(runs), ...data } })).table.rows.filter((r) => r.cells).map((r) => /class="mk(?: mk--([a-z]+))?"/.exec(String(r.cells[0]))?.[1] ?? null);
+  // The sidebar's kept count carries the marks of what it counts, which is what a page that reads no snapshot has.
+  const counted = { count: 3, atLeast: false, runs: { "gh-open": "ask", "gh-raise": "decide", "gh-kept": "fix" }, projects: {}, ready: true };
+  assert.deepEqual(marks({ parkedCount: counted }), ["ask", null, "decide", "fix", null, null, "ready", null]);
+  // Not read: every slot is empty, a completed run's too, since what a person still has to do on its task is not known.
+  const none = runs.map(() => null);
+  for (const parkedCount of [null, 3, { count: 3, atLeast: true }]) assert.deepEqual(marks({ parkedCount }), none, JSON.stringify(parkedCount));
+  assert.deepEqual(marks({ parkedCount: { ...counted, ready: false } }), ["ask", null, "decide", "fix", null, null, null, null], "with the lanes not read whole nothing is called ready");
+  // The page's own snapshot where it holds the lanes' cards: the same rule, answered, answering and superseded left out.
+  const snapshot = { work: { read: "whole", lanes: {}, cards: { you: [] } }, parked: [{ jobId: "gh-open", reason: "awaiting-input" }, { jobId: "gh-answered", reason: "awaiting-input", answered: true }, { jobId: "gh-raise", reason: "awaiting-approval" }], failed: { rows: [{ jobId: "gh-kept" }, { jobId: "gh-redone", supersededBy: "gh-new" }] } };
+  assert.deepEqual(marks({ snapshot }), ["ask", null, "decide", "fix", null, null, "ready", null]);
+  assert.deepEqual(marks({ snapshot: { ...snapshot, parkedUnreachable: "x" } }), none, "questions that were not read mark nothing");
+  const { work, ...partly } = snapshot;
+  assert.deepEqual(marks({ snapshot: partly }), none, "a snapshot that read less marks nothing by itself");
+  assert.deepEqual(marks({ snapshot: partly, parkedCount: counted }), ["ask", null, "decide", "fix", null, null, "ready", null], "and beside the kept count, the count's");
+  assert.deepEqual([countNeeds(snapshot, NOW).runs, countNeeds(snapshot, NOW).ready, countNeeds(partly, NOW).ready], [counted.runs, true, false], "the count and the marks are one read");
+  // A council's flagged request is marked as Needs you marks it.
+  assert.deepEqual(countNeeds({ ...snapshot, parked: [{ jobId: "gh-open", reason: "awaiting-input", council: { outcomes: ["flagged"] } }] }, NOW).runs["gh-open"], "fix");
+});
+
+test("a run whose task still needs a person is marked by that and is not Ready: a merge left, failed checks, follow-ups stopped (#1325)", async () => {
+  const s = await raisedSnapshot();
+  const raised = s.work.cards.you.filter((card) => card.asks.length === 0 && typeof card.last?.runId === "string");
+  const runs = raised.map((card) => ({ ...base, jobId: card.last.runId, target: card.item.replace(/^\w+:/, ""), outcome: "completed", reason: null }));
+  const rows = runsTableModel(viewOf({ now: NEEDS_NOW, data: { runsPage: pageOf(runs), parkedCount: countNeeds(s, NEEDS_NOW) } })).table.rows.filter((r) => r.cells);
+  const got = Object.fromEntries(rows.map((r, i) => [raisedKindOf(raised[i]), /class="mk(?: mk--([a-z]+))?"/.exec(String(r.cells[0]))[1] ?? null]));
+  assert.ok(raised.length >= 3 && Object.hasOwn(got, "merge-left"), Object.keys(got).join(", "));
+  assert.deepEqual(got, Object.fromEntries(Object.keys(got).map((kind) => [kind, NEED_KINDS[kind].mark])));
+  // An earlier run of the same task is no longer the one it waits on.
+  const mark = (parkedCount, jobId) => /class="mk(?: mk--([a-z]+))?"/.exec(String(runsTableModel(viewOf({ now: NEEDS_NOW, data: { runsPage: pageOf([{ ...runs[0], jobId }]), parkedCount } })).table.rows.filter((r) => r.cells)[0].cells[0]))[1] ?? null;
+  assert.equal(mark(countNeeds(s, NEEDS_NOW), "gh-earlier"), "ready");
+  // A task kept without its last run, as an older worker keeps it, could be waiting on any completed run: none is called ready.
+  const older = { ...s, work: { ...s.work, cards: { ...s.work.cards, you: s.work.cards.you.map((card) => (card === raised[0] ? { ...card, last: null } : card)) } } };
+  const kept = countNeeds(older, NEEDS_NOW);
+  assert.deepEqual([kept.ready, mark(kept, "gh-earlier"), mark(kept, raised[0].last.runId), mark(kept, raised[1].last.runId)], [false, null, null, NEED_KINDS[raisedKindOf(raised[1])].mark]);
+});
+
 test("the runs are grouped by the UTC day they ended, a group row before each day's first run, whatever the clock", () => {
   const runs = [
     { ...base, jobId: "gh-a", endedAt: "2026-10-08T00:00:00.000Z", outcome: "completed" },
@@ -332,7 +383,7 @@ test("the runs are grouped by the UTC day they ended, a group row before each da
     { ...base, jobId: "gh-d", endedAt: null, startedAt: "2026-10-06T12:00:00Z", outcome: "completed" },
     { ...base, jobId: "gh-e", endedAt: null, startedAt: null, outcome: "completed" },
   ];
-  const shape = (now) => runsTableModel(viewOf({ now, data: { runsPage: pageOf(runs) } })).table.rows.map((r) => r.group ?? String(r.cells[1].html).replace(/<[^>]+>/g, ""));
+  const shape = (now) => runsTableModel(viewOf({ now, data: { runsPage: pageOf(runs) } })).table.rows.map((r) => r.group ?? String(r.cells[2].html).replace(/<[^>]+>/g, ""));
   assert.deepEqual(shape(NOW), ["2026-10-08 UTC", "gh-a", "2026-10-07 UTC", "gh-b", "gh-c", "2026-10-06 UTC", "gh-d", RUNS_DAY_UNKNOWN, "gh-e"]);
   assert.deepEqual(shape(Date.UTC(2027, 0, 1)), shape(NOW), "a day is said by its date, never relative to now");
   assert.ok(runsTableModel(viewOf({ data: { runsPage: pageOf(runs) } })).table.rows.filter((r) => r.group).every((r) => Object.keys(r).length === 1), "a group row is { group } alone");
@@ -343,12 +394,12 @@ test("the runs are grouped by the UTC day they ended, a group row before each da
   const ended = [];
   for (const r of rows) {
     if (r.group) { day = r.group; continue; }
-    const t = String(r.cells[0].html);
-    const at = /^<time datetime="([^"]+)" data-day>(\d{2}:\d{2} UTC)<\/time>$/.exec(t);
+    const t = String(r.cells[1].html);
+    const at = /^<time datetime="([^"]+)"[^>]*>([^<]+)<\/time>$/.exec(t);
     if (at) assert.equal(`${at[1].slice(0, 10)} UTC`, day, `${t} stands under its own day`);
     ended.push(at ? at[2] : t);
   }
-  assert.deepEqual(ended, ["00:00 UTC", "23:59 UTC", "00:00 UTC", "12:00 UTC", "unknown"]);
+  assert.deepEqual(ended, ["15h ago", "yesterday 23:59 UTC", "yesterday 00:00 UTC", "Tue 12:00 UTC", "unknown"]);
 });
 
 test("a run dated past the year 9999 or before 1970 is grouped under the undated words, never a garbled or negative day", () => {
@@ -401,7 +452,7 @@ test("the runs list is the same for both roles, and neither is shown a job's fai
 
 test("a run's target links out to its forge when the deployment can build the link, and is text otherwise", () => {
   const run = { ...base, jobId: "gh-1", outcome: "completed" };
-  const target = (r, env) => String(runsTableModel(viewOf({ env, data: { runsPage: pageOf([r]) } })).table.rows[1].cells[2].html);
+  const target = (r, env) => String(runsTableModel(viewOf({ env, data: { runsPage: pageOf([r]) } })).table.rows[1].cells[3].html);
   assert.equal(target(run), String(ui.outLink({ href: "https://github.com/acme/web/issues/1", label: "acme/web#1" })));
   assert.equal(target({ ...run, kind: "gitlab" }, {}), "acme/web#1", "a GitLab run on a deployment with no GITLAB_URL");
   assert.equal(target({ ...run, kind: "gitlab" }, { GITLAB_URL: "https://gitlab.example.com" }), String(ui.outLink({ href: "https://gitlab.example.com/acme/web/-/issues/1", label: "acme/web#1" })));

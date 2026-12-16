@@ -49,7 +49,7 @@ test("the address takes a draft by its id alone, and the form is for that draft'
 test("before a press the page says the cost, the model the words go to and what pi reads; with drafts off there is no button, and a task by hand all the same", async () => {
   const page = await drawNewTask({ query: "project=web" });
   assert.match(page, /<button class="btn btn--sm" type="submit" form="wn-ask">[^]*?Draft it, up to \$0\.05<\/button>/);
-  assert.match(texts(page), /pi reads only what you write here and acme\/web's code, with anthropic\/claude-sonnet-5-5 \. It drafts; you decide\. A draft has a small cap of its own, \$0\.05 , apart from the task's limit\. Or write the task yourself, which is free\./);
+  assert.match(texts(page), /pi reads only these words and acme\/web's code, with anthropic\/claude-sonnet-5-5 \. A draft costs at most \$0\.05 , beside the task's limit\. Or write the task yourself, which is free\./);
   // A model no draft fits inside the cap: no button, the cap it needs, and where to go.
   const short = await draw("short");
   assert.ok(!/wn-ask|Draft it/.test(short) && /data-action="task-create"/.test(short));
@@ -416,7 +416,7 @@ const chosen = (world, value) => { const list = field(world, "flow"); list.value
 
 test("on a folder the page says what pi reads there before a press, and offers none where no run starts; a press sends the folder by its place", async () => {
   const page = await NEW_TASK_DRAW["task-new-folder.operator"]();
-  assert.match(texts(page), /pi reads only what you write here and the last commit of the folder site, with anthropic\/claude-sonnet-5-5 \. It drafts; you decide\./);
+  assert.match(texts(page), /pi reads only these words and the last commit of the folder site, with anthropic\/claude-sonnet-5-5 \. A draft costs at most \$0\.05/);
   assert.ok(!/only for a repository on a forge/.test(page));
   for (const state of ["no-repo", "no-commit", "roots", "no-skill"]) assert.ok(!/wn-ask|Draft it/.test(await NEW_TASK_DRAW[`task-new-folder-${state}.operator`]()), state);
   const sent = [];

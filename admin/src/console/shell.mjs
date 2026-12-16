@@ -54,7 +54,7 @@ import * as ui from "./kit.mjs";
 // A cycle by design: `pages.mjs` draws through `shellHtml`, and this module reads the page table. Neither touches the
 // other's exports while it loads, only when a page is drawn, which ES modules allow.
 import { PAGES, pageQueryString } from "./pages.mjs";
-import { ageText, dataUnread } from "./panels/common.mjs";
+import { dataUnread, clockHtml, timeHtml, utcText } from "./panels/common.mjs";
 import { RESTART_TITLE, restartBody } from "./restart-notice.mjs";
 import { ICON_NAMES, SPRITE } from "./pulse-icons.mjs";
 import { linkContent, signInContent } from "./signin.mjs";
@@ -254,7 +254,7 @@ export function liveNoteHtml({ maxStreams = null, reload = null } = {}) {
     let body = n.body;
     if (state === "limit") body = limit === null ? body.replace("One token may hold {maxStreams} live tabs, and the console", "One token may hold only a few live tabs, and the console") : body.replace("{maxStreams}", limit);
     // The stale note's time, written by the script; "at" shows only once there is one (`SHELL_CSS`).
-    const title = state === "stale" ? html`${n.title}<span class="live-note__at"> at <time data-since></time></span>` : n.title;
+    const title = state === "stale" ? html`${n.title}<span class="live-note__at"> at <time data-since data-time="exact"></time></span>` : n.title;
     const actions = state === "limit" && reload !== null ? ui.btn({ kind: ["sm", "primary"], label: "Reload", href: reload }) : null;
     return html`<div data-live-note="${state}" hidden>${ui.banner({ status: n.status, icon: n.icon, sm: true, title, body, actions })}</div>`;
   });
@@ -267,8 +267,7 @@ export function liveNoteHtml({ maxStreams = null, reload = null } = {}) {
  * Reload. `now` is the page data's clock; a page with none says only that it is not live.
  */
 function drawnHtml(now, reload, before = null) {
-  const at = Number.isFinite(now) && Math.abs(now) <= 8.64e15 ? new Date(now) : null;
-  const when = at === null ? html`Drawn once` : html`Drawn at <time datetime="${at.toISOString()}">${at.toISOString().slice(11, 16)} UTC</time>`;
+  const when = !Number.isFinite(now) || utcText(now) === "unknown" ? html`Drawn once` : html`Drawn at ${clockHtml(now, now)}`;
   return html`<div class="wf-head__end">${before}<span class="drawn">${ui.icon("clock", { size: "sm" })}<span>${when} \u00b7 not live</span></span>${ui.btn({ kind: ["sm", "ghost"], icon: "rerun", label: "Reload", href: reload })}</div>`;
 }
 
@@ -360,25 +359,14 @@ function phoneSectionsHtml(role) {
 export const SIGN_OUT_WORDS = "this browser only";
 export const SIGN_OUT_REMEMBERED_WORDS = "this browser only, which stops remembering it";
 
-/** How long an age is said as one ("2h 5m ago"), as the WorkShell card's rule says times are: past it, the date. */
-export const AGO_MAX_MS = 7 * 24 * 60 * 60 * 1000;
-const MONTHS = Object.freeze(["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]);
-
 /**
- * The person menu's first line (the WorkShell card, issue #1356): when this session signed in, as an age ("Signed in 2h
- * 5m ago"), the date past `AGO_MAX_MS` ("Signed in 8 Oct"), with the instant in its title in the card's words ("Signed in
- * 8 Oct, 13:39 UTC"). A `<time data-ago>`, which the browser script does not rewrite to the reader's clock as it does
- * every other `<time>`: it says the age again from the `datetime` each time the menu opens, so a page left open does not
- * go on saying "2m ago". Nothing for a session whose start is not known (an error page drawn before the session is
- * read) or a page with no clock.
+ * The person menu's first line (the WorkShell card, issue #1356): when this session signed in, as every page says when
+ * something happened ("Signed in 2h ago", `when.mjs`), with the instant in UTC on hover. Nothing for a session whose start is
+ * not known (an error page drawn before the session is read) or a page with no clock.
  */
 export function signedInHtml(since, now) {
-  if (!Number.isFinite(since) || !Number.isFinite(now) || since > now || Math.abs(since) > 8.64e15) return null;
-  const at = new Date(since);
-  const iso = at.toISOString();
-  const day = `${at.getUTCDate()} ${MONTHS[at.getUTCMonth()]}`;
-  const said = now - since > AGO_MAX_MS ? day : `${ageText(now - since)} ago`;
-  return html`<p class="wf-menu__l">Signed in <time datetime="${iso}" data-ago title="${`Signed in ${day}, ${iso.slice(11, 16)} UTC`}">${said}</time></p>`;
+  if (!Number.isFinite(since) || !Number.isFinite(now) || since > now || utcText(since) === "unknown") return null;
+  return html`<p class="wf-menu__l">Signed in ${timeHtml(since, now, { since: "Signed in" })}</p>`;
 }
 
 /**

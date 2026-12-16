@@ -520,7 +520,7 @@ function splitAt(v) {
  */
 function splitAtHtml(text) {
   const m = typeof text === "string" ? /^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}) UTC$/.exec(text) : null;
-  return m ? `<time datetime="${m[1]}T${m[2]}:00Z">${escapeHtml(text)}</time>` : escapeHtml(text);
+  return m ? `<time datetime="${m[1]}T${m[2]}:00Z" data-time="exact">${escapeHtml(text)}</time>` : escapeHtml(text);
 }
 
 /** The outside-edit facts the assembler sends: two 8-hex digests (or "?") and an `MM-DD HH:MM` instant, else none. */
@@ -1934,7 +1934,7 @@ function capWhen(ms) {
  */
 function capWhenHtml(ms) {
   const text = capWhen(ms);
-  return text === "?" ? text : `<time datetime="${new Date(ms).toISOString()}">${escapeHtml(text)}</time>`;
+  return text === "?" ? text : `<time datetime="${new Date(ms).toISOString()}" data-time="exact">${escapeHtml(text)}</time>`;
 }
 
 /** Why a stretch of a host's chart has no data, by its kind and the host's state. */

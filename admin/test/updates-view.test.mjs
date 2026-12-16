@@ -408,7 +408,7 @@ test("the Backup card: each host's record read in the same wave, another host's 
 	assert.match(operator, /<tr class="tbl-group"><th scope="rowgroup" colspan="4">mini1&#39;s backups<\/th><\/tr>/);
 	assert.match(operator, />Restore<span class="sr"> 2026-12-01T080000Z on mini1<\/span><\/button>/);
 	assert.match(operator, /<option value="drain" selected>Wait for them<\/option><option value="interrupt">Interrupt them<\/option>/, "words short enough for the select at every width");
-	assert.match(operator, /<span class="when">2027-01-14<\/span> <span class="when">08:00 UTC<\/span>/, "the date and the time each kept whole");
+	assert.match(operator, /<time class="when" datetime="2027-01-14T08:00:00\.000Z"/, "its instant, in the words every page has for one (#1325)");
 	const more = card(await updatesPage({ fleet, facts: { redis: { backups: { mini1: { ...facts.redis.backups.mini1, more: 21 } } } } }));
 	assert.match(more, /<th scope="rowgroup" colspan="4">mini1&#39;s backups, the newest 1 of 22<\/th>/, "the heading says the worker listed only some");
 	const viewer = card(await updatesPage({ role: "viewer", fleet, facts }));

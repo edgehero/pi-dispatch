@@ -5,7 +5,7 @@ import { parseDocument } from "./helpers/script-dom.mjs";
 import { readFileSync, writeFileSync } from "node:fs";
 import { test } from "node:test";
 import { PAGES, pagePanels, parsePageQuery, renderPage } from "../src/console/pages.mjs";
-import { BEAT_FRESH_MS, COUNT_WINDOWS_UTC_TEXT, NO_WORKER_TEXT, STALE_BEATS_TEXT, ageText, insightsBody, moneyHtml, runCost, shownPath, timeHtml, usdText, utcText, workersOnline } from "../src/console/panels.mjs";
+import { BEAT_FRESH_MS, COUNT_WINDOWS_UTC_TEXT, NO_WORKER_TEXT, STALE_BEATS_TEXT, ageText, insightsBody, moneyHtml, runCost, shownPath, usdText, utcText, workersOnline } from "../src/console/panels.mjs";
 import { SHELL_PANEL_IDS } from "../src/console/shell.mjs";
 import { CONSOLE_CSS } from "../src/console/style.mjs";
 import { CONSOLE_AUDIT_ACTIONS, CONSOLE_AUDIT_OUTCOMES, CONSOLE_AUDIT_READ_MAX, makeConsoleAudit, readConsoleAudit, verifyConsoleAudit } from "@edgehero/pi-dispatch/console-audit";
@@ -169,7 +169,7 @@ test("panels state degraded reads instead of drawing nothing: no snapshot, a flo
   const inbox = (await pagePanels("parked", ctxOf("viewer", { snapshot: lost }))).map((p) => p.html).join("");
   assert.match(inbox, /The parked runs could not be read, so the questions are not counted\./);
   // Issue #1309: without the questions there is no number, here or anywhere, and never a 0.
-  assert.match(inbox, /<h2>Needs you, most urgent first<\/h2><span class="wf-card__sub">not known<\/span>/);
+  assert.match(inbox, /<h2>Needs you, most urgent first<\/h2><details class="wf-tip"[^]*?<\/details><span class="wf-card__sub">not known<\/span>/);
   assert.doesNotMatch(inbox.slice(0, inbox.indexOf("Every state a request can be in")), /Nothing needs you|All clear/);
 });
 
@@ -737,7 +737,7 @@ test("the audit panels: the chain banner, the filters, the log by state, the sid
   assert.ok(ok.chain.startsWith('<div class="banner tone-ok" role="status"><span class="tile"><svg class="ic" aria-hidden="true"><use href="#i-chain"></use></svg></span><div><p class="banner__t">Chain verified through row 6</p>'), ok.chain);
   // The log: a flush card, a row per entry with its id, the who cell name over role, the kind under the action.
   assert.ok(ok.log.startsWith('<div class="card card--flush"><div class="card__head"><h2>Audit log</h2><span class="card__sub">newest first; every write, sign-in and refusal</span></div><div class="tbl-wrap"><table class="tbl tbl--stack"><caption class="sr">Audit log</caption><thead><tr><th scope="col" class="num">Seq</th><th scope="col">At</th><th scope="col">Who</th><th scope="col">Action</th><th scope="col">Target</th><th scope="col">Outcome</th><th scope="col">Reason</th></tr></thead>'), ok.log);
-  assert.ok(ok.log.includes(`<tr id="seq-3"><td class="num" data-l="Seq"><b>3</b></td><td class="when" data-l="At"><span class="au-at"><time datetime="${AT(3)}">`), ok.log);
+  assert.ok(ok.log.includes(`<tr id="seq-3"><td class="num" data-l="Seq"><b>3</b></td><td class="when" data-l="At"><span class="au-at"><time datetime="${AT(3)}" data-time="exact">`), ok.log);
   // Each cell beside the reason is bounded (a name, a write's kind, a target wrap in their own width: page-css.mjs
   // AUDIT_LAYOUT), and the reason's is never narrower than its minimum.
   assert.ok(ok.log.includes('<span class="au-who">anonymous<small>none</small></span></td><td data-l="Action"><span class="code">login-failed</span></td><td class="wide" data-l="Target"><span class="code au-tgt">/login</span></td><td data-l="Outcome"><span class="badge tone-refused"><svg class="ic" aria-hidden="true"><use href="#i-refused"></use></svg>refused</span></td><td class="wide" data-l="Reason"><span class="au-why">no token matched</span></td></tr>'), ok.log);
@@ -751,7 +751,7 @@ test("the audit panels: the chain banner, the filters, the log by state, the sid
   assert.ok(!/class="(?:[^"]* )?(?:mono|warn|note|legacy)(?: |")/.test(ok.log), "no old markup's classes");
   // The side card.
   assert.ok(ok.about.includes('<dt>Verified</dt><dd>rows 1 to 6</dd>') && ok.about.includes('<dt>Damaged</dt><dd>none</dd>') && ok.about.includes('<dt>Who sees it</dt><dd>operators only; viewers do not see this page</dd>'));
-  assert.ok(ok.about.includes(`<dt>Checked at</dt><dd><time datetime="${new Date(NOW).toISOString()}">`), "when the cached check ran");
+  assert.ok(ok.about.includes(`<dt>Checked at</dt><dd><time datetime="${new Date(NOW).toISOString()}" data-time="exact">`), "when the cached check ran");
   // Damaged: the banner names the row and what to do, and Show opens the page at it; the rows say their state. Row 5
   // was changed, which breaks row 6's link: row 6 is the damaged place, and row 5, the link's other end, is not vouched
   // for, so the verified range ends at row 4.
@@ -1694,7 +1694,7 @@ test("the runs table: the outcome as the panel's word on a badge, quiet when com
     { ...base, jobId: "gh-f2v", outcome: "policy", reason: "model-not-allowed", why: "fallback-unlisted" },
   ];
   const out = (await pagePanels("runs", ctxOf("viewer", { runsPage: { runs, next: null, mirror: "ok" } }, parsePageQuery("runs", "").query))).map((p) => p.html).join("");
-  const rowOf = (id) => out.match(new RegExp(`<tr><td class="when"[^>]*>(?:(?!</tr>).)*?<a href="/run\\?id=${id}">.*?</tr>`))?.[0] ?? "";
+  const rowOf = (id) => out.match(new RegExp(`<tr><td class="mkc"[^>]*>(?:(?!</tr>).)*?<a href="/run\\?id=${id}">.*?</tr>`))?.[0] ?? "";
   const cellOf = (id) => (rowOf(id).match(/<td class="wide">(.*?)<\/td>/)?.[1] ?? "").replace(/<svg class="ic" aria-hidden="true"><use href="#i-[a-z-]+"><\/use><\/svg>/g, "");
   const badge = (tone, word) => `<span class="badge tone-${tone}">${word}</span>`;
   // Completed is quiet: the idle tone, nothing more. A word that says why stands alone.
@@ -1923,87 +1923,6 @@ test("failed jobs: each id links to its run, with its record's reason and short 
     assert.ok(invalidCell && invalidCell.querySelector("a") === null, "an id outside the run-id charset is text, not a link");
     assert.ok([...html.matchAll(/<tr(?:\s[^>]*)?>[^]*?<\/tr>/g)].every(([row]) => !row.includes("REASON-TEXT")), "BullMQ's free text is never in a row, including inside markup (REQ-CONSOLE-SECURITY (l))");
     assert.equal(html.includes("REASON-TEXT"), role === "operator", "the operator's details only");
-  }
-});
-
-test("times: the server draws UTC text inside <time datetime>, the same bytes for every reader; unknown stays text (#710)", () => {
-  assert.equal(String(timeHtml(NOW)), '<time datetime="2026-10-08T15:39:08.000Z">2026-10-08 15:39 UTC</time>');
-  assert.equal(String(timeHtml(Number.NaN)), "unknown");
-  assert.equal(String(timeHtml(9e15)), "unknown");
-});
-
-/** Run the console script over a page holding `times` (`<time datetime>` stubs), in a zone `offsetMin` east of UTC. */
-function timeDom(times, offsetMin, { live = false } = {}) {
-  const RealDate = Date;
-  // The script's only clock-zone reads are getTimezoneOffset and the local getters: this Date answers them for a fixed
-  // zone, so the test does not depend on the machine's TZ.
-  class ZoneDate {
-    constructor(v) { this.ms = new RealDate(v).getTime(); this.l = new RealDate(this.ms + offsetMin * 60_000); }
-    getTime() { return this.ms; }
-    getTimezoneOffset() { return -offsetMin; }
-    getFullYear() { return this.l.getUTCFullYear(); }
-    getMonth() { return this.l.getUTCMonth(); }
-    getDate() { return this.l.getUTCDate(); }
-    getHours() { return this.l.getUTCHours(); }
-    getMinutes() { return this.l.getUTCMinutes(); }
-  }
-  const timeEl = (iso, text, more = {}) => {
-    const attrs = { datetime: iso, ...more };
-    return { textContent: text, getAttribute: (n) => attrs[n] ?? null, setAttribute: (n, v) => { attrs[n] = v; }, attrs };
-  };
-  const els = times.map(([iso, text, more]) => timeEl(iso, text, more));
-  const swapped = [timeEl("2026-10-08T01:05:00.000Z", "2026-10-08 01:05 UTC")];
-  const panel = { hasAttribute: (n) => n === "data-panel", innerHTML: "", querySelector: () => null, contains: () => false, querySelectorAll: (sel) => (sel === "time[datetime]" ? swapped : []) };
-  const listeners = new Map();
-  function EventSource() { this.readyState = 1; this.addEventListener = (k, fn) => listeners.set(k, fn); this.close = () => {}; }
-  const document = {
-    body: { getAttribute: (n) => (n === "data-page" ? "overview" : n === "data-live" && live ? "overview" : null) },
-    getElementById: (id) => (id === "p-x" ? panel : null),
-    querySelectorAll: (sel) => (sel === "time[datetime]" ? els : []),
-    querySelector: () => null,
-    addEventListener() {},
-  };
-  new Function("document", "location", "history", "EventSource", "Date", CONSOLE_SCRIPT)(document, { hash: "", pathname: "/" }, { replaceState() {} }, live ? EventSource : undefined, ZoneDate);
-  return { els, swapped, panel, listeners };
-}
-
-test("the script shows each <time> in the reader's zone with the UTC text in its title, on load and after a live swap (#710)", () => {
-  const at = ["2026-10-08T15:39:08.000Z", "2026-10-08 15:39 UTC"];
-  const east = timeDom([at, ["2026-12-31T23:30:00.000Z", "2026-12-31 23:30 UTC"]], 120);
-  assert.deepEqual(east.els.map((e) => [e.textContent, e.attrs.title]), [["2026-10-08 17:39 UTC+2", "2026-10-08 15:39 UTC"], ["2027-01-01 01:30 UTC+2", "2026-12-31 23:30 UTC"]]);
-  assert.equal(timeDom([at], 330).els[0].textContent, "2026-10-08 21:09 UTC+5:30");
-  assert.equal(timeDom([at], -300).els[0].textContent, "2026-10-08 10:39 UTC-5");
-  assert.equal(timeDom([at], 0).els[0].textContent, "2026-10-08 15:39 UTC", "a reader in UTC reads what the server wrote");
-  // Not an ISO instant (a hand-edited page, a newer server's shape): left exactly as drawn.
-  const odd = timeDom([["2026-10-08", "kept"], ["<b>", "kept too"]], 120);
-  assert.deepEqual(odd.els.map((e) => [e.textContent, e.attrs.title]), [["kept", undefined], ["kept too", undefined]]);
-  // A live update: the swapped panel's own times are localised too.
-  const live = timeDom([at], 60, { live: true });
-  live.listeners.get("panel")({ data: JSON.stringify({ id: "p-x", html: "<time>" }) });
-  assert.equal(live.panel.innerHTML, "<time>");
-  assert.deepEqual([live.swapped[0].textContent, live.swapped[0].attrs.title], ["2026-10-08 02:05 UTC+1", "2026-10-08 01:05 UTC"]);
-});
-
-test("only a time whose row names its day (data-day) stays alone, on the reader's day when it is the UTC day, gaining the reader's date when it is not; every other time carries the reader's date", () => {
-  const alone = [["2026-10-08T15:39:08.000Z", "15:39 UTC", { "data-day": "" }], ["2026-10-08T23:30:00.000Z", "23:30 UTC", { "data-day": "" }], ["2026-10-08T00:30:00.000Z", "00:30 UTC", { "data-day": "" }]];
-  const said = (offsetMin) => timeDom(alone, offsetMin).els.map((e) => [e.textContent, e.attrs.title]);
-  assert.deepEqual(said(0), [["15:39 UTC", "2026-10-08 15:39 UTC"], ["23:30 UTC", "2026-10-08 23:30 UTC"], ["00:30 UTC", "2026-10-08 00:30 UTC"]], "a reader in UTC reads what the server wrote");
-  assert.deepEqual(said(120), [["17:39 UTC+2", "2026-10-08 15:39 UTC"], ["2026-10-09 01:30 UTC+2", "2026-10-08 23:30 UTC"], ["02:30 UTC+2", "2026-10-08 00:30 UTC"]], "past the reader's midnight, the reader's date");
-  assert.deepEqual(said(-300).map(([t]) => t), ["10:39 UTC-5", "18:30 UTC-5", "2026-10-07 19:30 UTC-5"], "before it too");
-  // A second run over its own text keeps the first's form (the live swap and the slot run it again over what it wrote).
-  for (const offsetMin of [120, -300]) {
-    const first = timeDom(alone, offsetMin).els.map((e) => e.textContent);
-    assert.deepEqual(timeDom(alone.map(([iso, , more], i) => [iso, first[i], more]), offsetMin).els.map((e) => e.textContent), first, `${offsetMin}: twice is once`);
-  }
-  // A time drawn with its date keeps it, on the reader's day or not.
-  assert.deepEqual(timeDom([["2026-10-08T15:39:08.000Z", "2026-10-08 15:39 UTC"]], 120).els[0].textContent, "2026-10-08 17:39 UTC+2");
-  // A time drawn alone that no row dates (a page's "Drawn at", a transcript entry's "HH:MM:SS UTC") carries the
-  // reader's date on the reader's day too, in a reader's zone and in UTC, and after a second run.
-  const undated = [["2026-10-08T15:39:08.000Z", "15:39 UTC"], ["2026-10-08T15:39:08.000Z", "15:39:08 UTC"], ["2026-10-08T23:30:00.000Z", "23:30 UTC"]];
-  for (const [offsetMin, want] of [[0, ["2026-10-08 15:39 UTC", "2026-10-08 15:39 UTC", "2026-10-08 23:30 UTC"]], [120, ["2026-10-08 17:39 UTC+2", "2026-10-08 17:39 UTC+2", "2026-10-09 01:30 UTC+2"]], [-300, ["2026-10-08 10:39 UTC-5", "2026-10-08 10:39 UTC-5", "2026-10-08 18:30 UTC-5"]]]) {
-    const first = timeDom(undated, offsetMin).els.map((e) => e.textContent);
-    assert.deepEqual(first, want, `${offsetMin}: dated`);
-    assert.deepEqual(timeDom(undated.map(([iso], i) => [iso, first[i]]), offsetMin).els.map((e) => e.textContent), first, `${offsetMin}: twice is once`);
   }
 });
 

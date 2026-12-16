@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { CONFIRM_NO_ANSWER, CONFIRM_SIGNED_OUT, CONFIRM_SLOT_ID, HELD_NOTE_CHIP, HELD_NOTE_TEXT, HELD_SHOW_NOW, bulkResultsHtml, heldNoteHtml, previewBarHtml, refusalHtml, unchangedBarHtml } from "../src/console/confirm-view.mjs";
 import { html, page } from "../src/console/html.mjs";
 import { actForm, area, editor, field } from "../src/console/panels/common.mjs";
-import { APPROVE_POLL_MS, CONSOLE_SCRIPT, RETRY_MS, SIGN_IN_GAVE_UP, SIGN_IN_RETRY_FOR_MS, SIGN_IN_TRIES_MAX, SIGN_OUT_TIMEOUT_MS, SIGN_OUT_UNCONFIRMED, STALE_DEVICE_BODY, STALE_TOKENS_BODY } from "../src/console/script.mjs";
+import { APPROVE_POLL_MS, CONSOLE_SCRIPT, RETRY_MS, SIGN_IN_GAVE_UP, SIGN_IN_RETRY_FOR_MS, SIGN_IN_TRIES_MAX, SIGN_OUT_TIMEOUT_MS, SIGN_OUT_UNCONFIRMED, STALE_DEVICE_BODY, STALE_TOKENS_BODY, TIMES_EVERY_MS } from "../src/console/script.mjs";
 import { PERSON_CHANGED } from "../src/console/server.mjs";
 import { ENDED_REASONS, NOTICE_OF_STATUS, PERSON_HEADER, PERSON_PARAM, SIGN_IN_NOTICES, STREAM_ENDS, STREAM_SHUTDOWN } from "../src/console/session-ends.mjs";
 import { LIVE_NOTES, LIVE_STATES, SEARCH_HREF, loginCodePage, loginPage, shellHtml } from "../src/console/shell.mjs";
@@ -78,6 +78,8 @@ function runPage() {
 // values with custom inspection off, and a node holds the whole page through its parent, so a failing compare of two
 // elements spends minutes formatting.
 const boot = (markup, opts = {}) => runConsoleScript(CONSOLE_SCRIPT, markup, opts);
+/** What a page still waits for, past the timer that keeps its ages true (`keepTimes`), which every page has. */
+const waiting = (w) => w.timers.pending() - w.timers.pending(TIMES_EVERY_MS);
 const slotOf = (w) => w.document.getElementById(CONFIRM_SLOT_ID);
 /** What the page was asked to scroll since `from`: "slot", "its buttons" (each by the least move), or the pixels. */
 const scrolledSince = (w, from) => w.document.scrolls.slice(from).map((x) => {
@@ -733,7 +735,7 @@ test("issue #1357: on the board the slot opens above the lanes, the card that as
   opener.focus();
   g.submit(form, opener);
   const lanes = panel.querySelector(".lanes");
-  const next = drawn.replace("26m ago", "27m ago");
+  const next = drawn.replaceAll("In line", "Now in line");
   const ringed = () => g.document.querySelectorAll(".tk--asked");
   assert.ok(lanes.previousElementSibling === gslot && panel.contains(gslot), "above the lanes, as wide as the board");
   assert.ok(ringed().length === 1 && ringed()[0] === card, "the card that asked");
@@ -750,7 +752,7 @@ test("issue #1357: on the board the slot opens above the lanes, the card that as
   assert.equal(panel.firstElementChild.className, "held", "its update waits");
   gslot.querySelector("[data-cancel]").click();
   assert.ok(!panel.contains(gslot) && panel.nextElementSibling === gslot && gslot.hidden, "out of the panel, hidden, and still the page's");
-  assert.ok(panel.innerHTML.includes("27m ago"), "then the update lands");
+  assert.ok(panel.innerHTML.includes("Now in line"), "then the update lands");
   assert.equal(g.document.querySelectorAll(`#${CONFIRM_SLOT_ID}`).length, 1);
   assert.ok(g.document.activeElement === panel.querySelector('#lane-you form[data-action="parked-answer"] button[type=submit]'), "and the focus is back on the same button");
   assert.equal(ringed().length, 0, "and no card is ringed");
@@ -1420,16 +1422,16 @@ stateTest(T.unreachable, async () => {
   // says what is known as it comes, with no timer left behind it.
   const muteEnd = boot(fleetPage(), { fetch: null });
   muteEnd.streams[0].emit("end", { ended: "elsewhere" });
-  assert.deepEqual([pill(muteEnd).word, notes(muteEnd), muteEnd.location.reloads, muteEnd.location.assigned, muteEnd.timers.pending()], ["Reconnecting", ["retry"], 0, [], 0]);
+  assert.deepEqual([pill(muteEnd).word, notes(muteEnd), muteEnd.location.reloads, muteEnd.location.assigned, waiting(muteEnd)], ["Reconnecting", ["retry"], 0, [], 0]);
   muteEnd.tick(10 * RETRY_MS);
-  assert.deepEqual([pill(muteEnd).word, notes(muteEnd), muteEnd.location.reloads, muteEnd.location.assigned, muteEnd.timers.pending()], ["Reconnecting", ["retry"], 0, [], 0], "and nothing later");
+  assert.deepEqual([pill(muteEnd).word, notes(muteEnd), muteEnd.location.reloads, muteEnd.location.assigned, waiting(muteEnd)], ["Reconnecting", ["retry"], 0, [], 0], "and nothing later");
   // The console stopping, on a run page: the page under the retry note and the transcript's line reconnecting, at once.
   const muteStop = boot(runPage(), { url: "/run?id=gh-1", fetch: null });
   muteStop.streams[0].emit("open");
   muteStop.streams[0].emit("open");
   muteStop.streams[0].emit("end", { ended: STREAM_SHUTDOWN });
   assert.ok(muteStop.streams[0].closed && muteStop.streams[0].closed, "both streams closed by the script");
-  assert.deepEqual([pill(muteStop).word, notes(muteStop), tstatus(muteStop), muteStop.timers.pending()], ["Reconnecting", ["retry"], "reconnecting", 0]);
+  assert.deepEqual([pill(muteStop).word, notes(muteStop), tstatus(muteStop), waiting(muteStop)], ["Reconnecting", ["retry"], "reconnecting", 0]);
   // On a run page with no fetch, a transcript the browser closed says so on its own line and leaves the page's pill as
   // it was: what it knows is said by the stream that asked. The page's stream closed after it says its own, not dropped.
   const muteRun = boot(runPage(), { url: "/run?id=gh-1", fetch: null });
@@ -1440,7 +1442,7 @@ stateTest(T.unreachable, async () => {
   assert.deepEqual([pill(muteRun).word, notes(muteRun), tstatus(muteRun)], ["Not live", [], "reconnecting"]);
   muteRun.streams[0].readyState = 2;
   muteRun.streams[0].emit("error");
-  assert.deepEqual([pill(muteRun).word, notes(muteRun), tstatus(muteRun), muteRun.timers.pending()], ["Not live", [], "reconnecting", 0]);
+  assert.deepEqual([pill(muteRun).word, notes(muteRun), tstatus(muteRun), waiting(muteRun)], ["Not live", [], "reconnecting", 0]);
 });
 
 stateTest(T.shutdown, async () => {
@@ -1768,7 +1770,7 @@ stateTest(T.stale, async () => {
   assert.equal(main.classList.contains("stale"), true, "the panels dimmed (main.stale)");
   assert.deepEqual(notes(w), ["stale"]);
   const at = w.document.querySelector("#live-note time[data-since]");
-  assert.deepEqual([at.getAttribute("datetime"), at.getAttribute("title"), text(at)], ["2026-10-24T11:58:30.000Z", "2026-10-24 11:58 UTC", "2026-10-24 11:58 UTC"], "the time last seen, in the reader's zone (UTC here) with UTC in its title");
+  assert.deepEqual([at.getAttribute("datetime"), at.getAttribute("title"), text(at)], ["2026-10-24T11:58:30.000Z", "2026-10-24 11:58 UTC", "2026-10-24 11:58 UTC"], "the time last seen, its day named, in the reader's zone (UTC here) with UTC in its title");
   const body = w.document.querySelector('[data-live-note="stale"] .banner__s');
   assert.equal(text(body), LIVE_NOTES.stale.body, "the deployment's data, in the server's words");
   es.emit("fresh", {});

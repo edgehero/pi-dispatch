@@ -173,7 +173,7 @@ def council_page():
         [ask("api#131", "Question, 26m ago"), came(f"{code('per-key')}, 2 of 3", "split, a member was unsure, outside the mandate"), "not yet", "$0.05"],
         [ask("api#122", "Question, 5h ago"), came(f"Would choose {code('per-key')}, 3 of 3", "it would have settled it"), f"{code('per-key')}, the same", "$0.05"],
         [ask("api#170", "Roadmap, 9h ago"), came(f"Would choose {code('apply')}, 3 of 3", "it would have settled it"), f"{code('keep')}, another", "$0.05"],
-        [ask("api#117", "Question, 20h ago"), came("No vote", "past a cap"), "it expired", "$0.00"]]) +
+        [ask("api#117", "Question, yesterday 19:31"), came("No vote", "past a cap"), "it expired", "$0.00"]]) +
         note("At /projects/api/council, with no council named: newest first. A row opens its council."), id_="p-wco-list", sub="newest first")
     inner = (head("Council on api#131", f'{ptag("api")} 3 members · 2 rounds · $0.05 · went to a person', end=btn("Answer api#131", "primary", sm=False)) +
              f'<div class="wf-cols"><div class="wf-stack">{req}{votes}</div><div class="wf-stack">{count}{knew}</div></div>' +

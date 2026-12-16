@@ -82,7 +82,7 @@ export async function raisedSnapshot() {
   const used = { id: "claude-max", provider: "anthropic", state: "ok", ownerHost: "mini2", quota: { state: "exhausted", until: null, exhaustedSince: ago(8 * HOUR), trialAvailable: false } };
   const s = await tasksSnapshot({ list: [...NEEDY, ...FOLLOWED], running: [], waiting: [], parked: [], over: {
     subscriptionAuth: { state: "ok", connections: [used] },
-    doctor: { hosts: [{ name: "mini2", ageMs: 4 * MIN, counts: { ok: 20, warn: 1, fail: 2 }, checks: [{ id: "runtime.docker", level: "fail", label: "Docker does not answer", fix: "start Docker on mini2" }] }], more: 0 },
+    doctor: { hosts: [{ name: "mini2", at: ago(4 * MIN), ageMs: 4 * MIN, counts: { ok: 20, warn: 1, fail: 2 }, checks: [{ id: "runtime.docker", level: "fail", label: "Docker does not answer", fix: "start Docker on mini2" }] }], more: 0 },
   } });
   return { ...s, waiting: waitingOver([waits("gh-c1", { why: "subscription-quota", connection: "claude-max", queuedAt: ago(6 * HOUR + 10 * MIN) }), waits("gh-c2", { why: "subscription-quota", connection: "claude-max", queuedAt: ago(5 * HOUR) }), waits("gh-u1", { why: "wait-unclear", streak: 3, trigger: 3, queuedAt: ago(41 * MIN) })]) };
 }

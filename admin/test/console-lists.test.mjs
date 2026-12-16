@@ -110,7 +110,7 @@ test("no list yet: what a list is and how to declare one, in words for who reads
 test("a project that left a list: noted on its row and over its lanes, with the day it went", async () => {
   const page = ruleOf(await drawLists());
   assert.match(page, /<span class="chip tone-attention">docs left<\/span>/);
-  assert.match(page, /<p class="banner__t">docs left on 2026-10-07<\/p><p class="banner__s">projects\.json no longer names docs/);
+  assert.match(page, /<p class="banner__t">docs left on <time datetime="2026-10-07T[^"]+" data-time="exact">2026-10-07 \d\d:\d\d UTC<\/time><\/p><p class="banner__s">projects\.json no longer names docs/);
   const kept = ruleOf(await drawLists({ data: listsData({ lists: [{ id: "launch", list: { ...LAUNCH, dropped: undefined } }], board: { ...listsContext().data.listBoard.read, list: { ...LAUNCH, dropped: undefined } } }) }));
   assert.doesNotMatch(kept, /left on|docs left/, "no note where no project went");
 });
@@ -311,3 +311,14 @@ test("a list's board drawn again asks for its list alone, whatever query the pag
   const board = w.fetch.open("/api/roadmap/list-board?id=launch");
   assert.equal(board.method, "GET", "the list's own id, never the page's query added to it");
 }));
+
+test("an item shows two chips, what holds it first, and the rest after them in words (#1325)", async () => {
+  const data = listsData();
+  const read = data.listBoard.read;
+  const ref = "github:acme/api#3";
+  const items = read.facts.items.map((item) => (item.ref === ref ? { ...item, kind: "pr", draft: true } : item));
+  const page = await drawLists({ data: { ...data, listBoard: { ...data.listBoard, read: { ...read, facts: { ...read.facts, items } } } } });
+  const row = new RegExp(`<li class="rm-item"[^>]* data-ref="${ref}"[^]*?</li>`).exec(page)[0];
+  assert.equal((row.match(/class="chip\b/g) ?? []).length, 2);
+  assert.match(row.replace(/<[^>]+>/g, " ").replace(/\s+/g, " "), /blocked by #?\S*12 pinned by you pull request · draft/);
+});

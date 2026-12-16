@@ -7,12 +7,13 @@ import { parseUsdMicros } from "@edgehero/pi-dispatch/money";
 import { bundleDeclaredText } from "../../read-model.mjs";
 import { listed, OUTCOME_KEY_WORDS, reasonWords, shortSentence } from "../../words.mjs";
 import { newerSkippedSentence } from "../../newer-release.mjs";
-import { noChangeText, canAct, changesOffered, plural, runLink, timeHtml, triggerNameAt, usdText, moneyHtml, waitingFloor } from "./common.mjs";
+import { noChangeText, canAct, changesOffered, plural, runLink, timeHtml, triggerNameAt, usdText, moneyHtml, waitingFloor, clockHtml, exactTimeHtml } from "./common.mjs";
 import { LOADED_WORDS } from "../../loaded-words.mjs";
 import { fixButton, loadedFoot, loadedList, stateLine, wordsHtml } from "./loaded-parts.mjs";
 import { actForm, area, editor, field } from "./config-ui.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { automationName } from "@edgehero/pi-dispatch/automation-name";
+import { pageMarks, runMark, slotOf } from "./overview.mjs";
 
 const DAY = 86_400_000;
 const data = (v) => v?.data?.projectView ?? null;
@@ -187,14 +188,16 @@ export function projectSizing(v) {
 export function projectRecent(v) {
   if (!ready(v)) return null;
   const p = data(v);
+  const marks = pageMarks(v);
   const rows = p.recent.map((r) => [
+    slotOf(v, runMark(r, marks)),
     { html: runLink(r.jobId, { pulse: true }), id: true },
     { html: r.target ?? "unknown", wide: true, tgt: true },
     runBadge(r),
     { html: timeHtml(r.at), when: true },
     { html: html`${r.costFloor && r.micros !== null ? "at least " : null}${money(r.micros)}`, num: true },
   ]);
-  return card("Recent runs", html`${ui.tbl({ label: "Recent runs of this project", stack: true, heads: [{ label: "Run", l: "" }, { label: "Target", l: "" }, { label: "Outcome", l: "" }, "Ended", { label: "Cost", num: true }], rows, empty: p.historyIncomplete ? PROJECT_RUNS_UNREAD : "No retained run recorded this project." })}<p class="tbl-foot"><a class="link" href="${linkRuns(p.id)}">${p.historyIncomplete ? "At least" : "All"} ${p.totalRuns} in Runs, filtered to ${p.id}</a></p>${note("The last five runs recorded with this project, within the retained view (30 days or this month, whichever reaches further).")}`);
+  return card("Recent runs", html`${ui.tbl({ label: "Recent runs of this project", stack: true, heads: [ui.MARK_HEAD, { label: "Run", l: "" }, { label: "Target", l: "" }, { label: "Outcome", l: "" }, "Ended", { label: "Cost", num: true }], rows, empty: p.historyIncomplete ? PROJECT_RUNS_UNREAD : "No retained run recorded this project." })}<p class="tbl-foot"><a class="link" href="${linkRuns(p.id)}">${p.historyIncomplete ? "At least" : "All"} ${p.totalRuns} in Runs, filtered to ${p.id}</a></p>${note("The last five runs recorded with this project, within the retained view (30 days or this month, whichever reaches further).")}`);
 }
 
 /** The card's words for the one default that is built: the others join it with the issues that build them. */
@@ -226,7 +229,7 @@ export function projectAllocation(v) {
   // The view's own sentence for it (issue #988): the envelope file in the word of its case, or a Valkey that did not answer.
   const noSplit = a.problem ? `not known: ${a.problem.charAt(0).toLowerCase()}${a.problem.slice(1).replace(/\.( Run pi-dispatch doctor for the reason\.)?$/, "")}` : "No split has been published.";
   const floor = data(v).historyIncomplete ? "at least " : "";
-  return card("Allocation", html`${a.unset ? note("No envelope is configured, so this project has no allocation share.") : html`${facts([["Weight", `${unknown(a.weight)} of ${unknown(a.totalWeight)}`], ["Floor", html`${money(a.floorMicros)} a ${a.window}`], ["Share", html`${money(a.shareMicros)} of the ${money(a.totalMicros)} ${a.window} envelope`], ["Split", a.split ? html`<span class="code">${a.split.id ?? "neutral"}</span> by ${a.split.writer ?? "unknown"}, applied ${timeHtml(at(a.split.appliedAt))}, until ${a.split.validUntil ? timeHtml(at(a.split.validUntil)) : "no expiry"}` : noSplit], ["Refused by the split", `${floor}${a.refused} in this ${a.window}, among retained runs`]])}${a.problem ? note(a.problem) : null}`}<p><a class="link" href="${hrefOf("insights-budget-split")}">Open the budget split</a></p>`);
+  return card("Allocation", html`${a.unset ? note("No envelope is configured, so this project has no allocation share.") : html`${facts([["Weight", `${unknown(a.weight)} of ${unknown(a.totalWeight)}`], ["Floor", html`${money(a.floorMicros)} a ${a.window}`], ["Share", html`${money(a.shareMicros)} of the ${money(a.totalMicros)} ${a.window} envelope`], ["Split", a.split ? html`<span class="code">${a.split.id ?? "neutral"}</span> by ${a.split.writer ?? "unknown"}, applied ${timeHtml(at(a.split.appliedAt))}, until ${a.split.validUntil ? exactTimeHtml(at(a.split.validUntil)) : "no expiry"}` : noSplit], ["Refused by the split", `${floor}${a.refused} in this ${a.window}, among retained runs`]])}${a.problem ? note(a.problem) : null}`}<p><a class="link" href="${hrefOf("insights-budget-split")}">Open the budget split</a></p>`);
 }
 
 export function projectLimits(v) {
@@ -256,7 +259,7 @@ export function projectBundle(v) {
   const p = data(v);
   const b = p.bundle;
   if (p.bundleKnown === false) return card("Secret bundle", html`${note(p.triggersFile === "does not exist" ? "The triggers file does not exist, so no secret bundle is bound to this project." : `The triggers file ${p.triggersFile ?? "does not load"}, so whether this project has a secret bundle is unknown. Run pi-dispatch doctor and correct the triggers file.`)}<p><a class="link" href="${hrefOf("secrets")}">Open secrets</a></p>`, "names only");
-  return card("Secret bundle", html`${b ? facts([["Bundle", html`<span class="code">${b.id}</span> via <span class="code">${b.profile}</span> (${b.format ?? "format unknown"})`], ["Declared", bundleDeclaredText(b)], ["Last received", b.last ? html`${b.last.variables.length ? b.last.variables.join(", ") : "no variables"}; ${runLink(b.last.jobId, { pulse: true })}${b.last.at ? html` at ${timeHtml(at(b.last.at))}` : null}` : "no run in view"], ["Opted out", b.optedOut.length ? b.optedOut.map((i) => triggerNameAt(v, i, `trigger ${i + 1}`)).join(", ") : "no trigger"], ["Fork reviews", b.forkReviews ? "yes" : "no"]]) : note("No secret bundle names this project.")}${bundleForm(v, p)}<p><a class="link" href="${hrefOf("secrets")}">Open secrets</a></p>`, "names only");
+  return card("Secret bundle", html`${b ? facts([["Bundle", html`<span class="code">${b.id}</span> via <span class="code">${b.profile}</span> (${b.format ?? "format unknown"})`], ["Declared", bundleDeclaredText(b)], ["Last received", b.last ? html`${b.last.variables.length ? b.last.variables.join(", ") : "no variables"}; ${runLink(b.last.jobId, { pulse: true })}${b.last.at ? html` at ${clockHtml(at(b.last.at))}` : null}` : "no run in view"], ["Opted out", b.optedOut.length ? b.optedOut.map((i) => triggerNameAt(v, i, `trigger ${i + 1}`)).join(", ") : "no trigger"], ["Fork reviews", b.forkReviews ? "yes" : "no"]]) : note("No secret bundle names this project.")}${bundleForm(v, p)}<p><a class="link" href="${hrefOf("secrets")}">Open secrets</a></p>`, "names only");
 }
 
 /**

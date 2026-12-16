@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { request } from "node:http";
 import { after, test } from "node:test";
 import { page, html } from "../src/console/html.mjs";
+import { timeHtml } from "../src/console/when.mjs";
 import { STREAM_SHUTDOWN as CLIENT_STREAM_SHUTDOWN } from "@edgehero/pi-dispatch/console-client";
 import { LIVE_DEFAULTS, makeLiveHub, queryKey, stateOf, TOKENS_BACK_LINE, TOKENS_HELD_LINE } from "../src/console/live.mjs";
 import * as realPages from "../src/console/pages.mjs";
@@ -233,6 +234,44 @@ test("a new stream gets every panel first; later ticks send only the panels that
   const next = panelsIn(res.take());
   assert.deepEqual(next.map((p) => [p.id, p.html]), [["p-b", "b2|operator"]]);
   assert.notEqual(next[0].seq, first[0].seq);
+});
+
+test("an age that moved sends no panel: the words of a <time> are the page's own to say again; an instant that moved is a change (#1325)", async () => {
+  const NOW = Date.UTC(2026, 9, 8, 15, 39, 8);
+  const row = (ms, now) => String(timeHtml(ms, now, { since: "Asked" }));
+  const content = { overview: new Map([["p-a", row(NOW - 26 * 60_000, NOW)]]) };
+  const h = hubOn({ content });
+  const res = fakeRes();
+  h.hub.subscribe({ res, sessionId: "s1", session: OP, page: "overview", query: {} });
+  await h.hub.tick();
+  assert.match(panelsIn(res.take())[0].html, />26m ago</);
+  content.overview.set("p-a", row(NOW - 26 * 60_000, NOW + 60_000));
+  await h.hub.tick();
+  assert.equal(res.take(), "", "a minute later the same panel says 27m ago, and nothing is sent");
+  // A stream that joins now gets the panel as it is drawn now.
+  const later = fakeRes();
+  h.hub.subscribe({ res: later, sessionId: "s2", session: OP, page: "overview", query: {} });
+  await h.hub.tick();
+  assert.match(panelsIn(later.take())[0].html, />27m ago</);
+  content.overview.set("p-a", row(NOW - 25 * 60_000, NOW + 60_000));
+  await h.hub.tick();
+  assert.match(panelsIn(res.take())[0].html, />26m ago</, "another instant is another panel, also where it reads as one before it did");
+  content.overview.set("p-a", `${row(NOW - 25 * 60_000, NOW + 60_000)} and more`);
+  await h.hub.tick();
+  assert.equal(panelsIn(res.take()).length, 1, "and so are any words outside a <time>");
+});
+
+test("a panel drawn over a read that failed is sent once too while its ages move: an outage redraws no panel each minute (#1325)", async () => {
+  const NOW = Date.UTC(2026, 9, 8, 15, 39, 8);
+  let now = NOW;
+  const h = hubOn({ load: async () => ({ readFailed: true }), pagePanels: async () => [{ id: "p-a", html: `could not be read; last read ${timeHtml(NOW - 26 * 60_000, now)}` }] });
+  const res = fakeRes();
+  h.hub.subscribe({ res, sessionId: "s1", session: OP, page: "overview", query: {} });
+  await h.hub.tick();
+  assert.match(panelsIn(res.take())[0].html, />26m ago</);
+  now += 60_000;
+  await h.hub.tick();
+  assert.equal(res.take(), "", "a minute later the panel says 27m ago, and nothing is sent");
 });
 
 test("one loadPageData per page and query per tick, however many streams; one render per view (page, query, role, name)", async () => {

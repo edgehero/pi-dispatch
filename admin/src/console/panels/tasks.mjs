@@ -27,12 +27,12 @@ import { STEP_STATE_WORDS, stepStates, stepsFileText } from "../../skill-steps-w
 import { startedAgain, WORK_OUTCOME_WORDS, workAskedWord, workItemOfRun, workSpentTail } from "../../work-view.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
-import { NEED_FLAGGED, NEED_WHY, itemMark, needItemHtml, shortUtc } from "../needs-you.mjs";
+import { NEED_FLAGGED, NEED_WHY, itemMark, needItemHtml } from "../needs-you.mjs";
 import { folderEnded, folderFacts, folderNeed, folderSaid } from "./folder-task.mjs";
 import { todoDayText } from "../todo-part.mjs";
 import { TASK_LANE_ALL, asksNobodyNow, boardOf, cardAsks, cardOf, cardQuestions, raisedKindOf, requestsOf, residentQuestionIdOf, shortBoardOf, withCouncilText } from "../task-board.mjs";
 import { explainWait, waitActionsOf, waitContextOf, waitMoreHtml } from "../wait-words.mjs";
-import { RUN_ID_RE, ageText, canAct, count, hostRowOf, moneyHtml, plural, snapshotMissingText, utcText } from "./common.mjs";
+import { RUN_ID_RE, ageText, canAct, count, hostRowOf, moneyHtml, plural, snapshotMissingText, clockHtml, timeHtml } from "./common.mjs";
 import { HOME_LANES } from "./home.mjs";
 import { draftPart } from "./answerer.mjs";
 import { TASK_OPEN_ANCHOR, hrefTo, needsCountOf, needsItemsOf, needsOf, needsUnreadText, projectSlot, projectsByJob, slotsOf } from "./overview.mjs";
@@ -100,14 +100,6 @@ const at = (v) => (Number.isSafeInteger(v) ? v : null);
 /** Whether an instant is on the page clock's own day (UTC). */
 const sameDay = (ms, now) => Number.isFinite(now) && new Date(ms).toISOString().slice(0, 10) === new Date(now).toISOString().slice(0, 10);
 
-/**
- * An instant as a card says it: the time alone today ("11:20 UTC"), the day with it else ("9 Oct, 03:00 UTC"), whole on
- * hover. `data-ago` keeps the script's local-time pass off it, whose whole date and time fill two lines of a lane's card.
- */
-function whenHtml(ms, now) {
-  const iso = new Date(ms).toISOString();
-  return html`<time datetime="${iso}" title="${utcText(ms)}" data-ago>${sameDay(ms, now) ? `${iso.slice(11, 16)} UTC` : shortUtc(ms)}</time>`;
-}
 
 /** An item's parts: `github:acme/web#12` as its forge, repository, separator and number. */
 export function itemParts(item) {
@@ -149,9 +141,9 @@ export function ptagOf(project, s) {
 }
 
 /** The blank mark of a card nothing is asked of, the check of one that is ready, the triangle of one that needs a fix. */
-export const NO_MARK = html`<span class="mk" aria-hidden="true"></span>`;
-const READY_MARK = html`<span class="mk mk--ready" role="img" aria-label="Ready" title="Ready">${ui.icon("done", { size: "sm" })}</span>`;
-export const FIX_MARK = html`<span class="mk mk--fix" role="img" aria-label="Needs a fix" title="Needs a fix">${ui.icon("attention", { size: "sm" })}</span>`;
+export const NO_MARK = ui.mark();
+const READY_MARK = ui.mark("ready");
+export const FIX_MARK = ui.mark("fix");
 
 // ---- a task's pull request and checks ------------------------------------------------------------------------------------
 
@@ -305,7 +297,7 @@ export function waitLine(card, view) {
   if (row === null) return { icon: "hourglass", text: "In line", row: null, ex: null };
   const ex = explainWait(row, waitContextOf(s, view.role, view.now));
   const due = at(row.untilAt) ?? at(row.dueAt);
-  if (row.why === "deferred-start" && row.known === true && due !== null) return { icon: "clock", text: html`Dated: starts ${sameDay(due, view.now) ? "at " : ""}${whenHtml(due, view.now)}`, row, ex };
+  if (row.why === "deferred-start" && row.known === true && due !== null) return { icon: "clock", text: html`Dated: starts ${sameDay(due, view.now) ? "at " : ""}${clockHtml(due, view.now)}`, row, ex };
   if (row.why === "chained" && row.known === true && typeof row.holder === "string") {
     const before = WORK_LANES.flatMap((lane) => s.work?.cards?.[lane] ?? []).find((c) => [...c.jobs, ...c.asks, ...c.waits].includes(row.holder) && c.item !== card.item) ?? null;
     return { icon: "chain", text: before === null ? html`Starts after <span class="code">${row.holder}</span>` : `Starts after ${shortRef(before.item)}${before.lane === "you" ? `, which ${operatorOf(view) ? "needs you" : "waits for a person"}` : ""}`, row, ex };
@@ -313,7 +305,7 @@ export function waitLine(card, view) {
   if (plainSlot(row)) return { icon: "hourglass", text: "Waits for a free machine", row, ex };
   // Nobody wrote down why: said as that, and as where the task is.
   if (row.why === null && row.bucket === "none") return { icon: "hourglass", text: "In line, no reason recorded", row, ex };
-  const free = ex.freeAt !== null && ["check", "retry", "pause"].includes(row.bucket) ? html` until ${whenHtml(ex.freeAt, view.now)}` : null;
+  const free = ex.freeAt !== null && ["check", "retry", "pause"].includes(row.bucket) ? html` until ${clockHtml(ex.freeAt, view.now)}` : null;
   return { icon: { check: "clock", retry: "rerun", pause: "pause", paused: "pause", run: "chain" }[row.bucket] ?? "hourglass", text: html`${cap(ex.short)}${free}`, row, ex };
 }
 
@@ -345,11 +337,11 @@ const metaHtml = (parts) => {
   return said.length === 0 ? null : html`<div class="tk__meta">${said.map((p) => html`<span>${p}</span>`)}</div>`;
 };
 
-/** How and when a task ended, "merged 11:20 UTC"; `first` where it begins its line. */
+/** How and when a task ended, "merged 4h ago"; `first` where it begins its line. */
 export function endedHtml(card, view, first = false) {
   const word = folderEnded(card) ?? (card.pr?.state === "merged" ? "merged" : "closed");
   const ended = at(card.folder?.back?.at) ?? at(card.pr?.closedAt) ?? at(card.closedAt) ?? at(card.since);
-  return html`${first ? cap(word) : word}${ended === null ? null : html` ${whenHtml(ended, view.now)}`}`;
+  return html`${first ? cap(word) : word}${ended === null ? null : html` ${timeHtml(ended, view.now)}`}`;
 }
 
 /**
@@ -580,11 +572,6 @@ function laneHtml(lane, board, view, items) {
   return html`<section class="ln${lane === "you" ? " ln--you" : ""}" id="lane-${lane}" aria-label="${w.name}, ${count(own)}${council === null ? "" : `, ${council}`}"><div class="ln__h tone-${w.tone}">${ui.icon(w.icon, { size: "sm" })}<h3>${w.name}</h3><span class="ln__n">${count(own)}</span></div><p class="ln__hint">${hint}</p>${cards.length === 0 ? null : html`<div class="ln__cards">${cards}</div>`}${moreHtml(lane, l, view)}${fold}${add}${lane === "you" ? besideNeeds(view, items, board) : null}</section>`;
 }
 
-/** A mark as the list draws it: the shape and words the Needs you card gives the same thing. */
-const listMark = (kind) => {
-  const [mark, words, inner] = { ask: ["ask", "Asks you", "?"], decide: ["decide", "Yours to decide", "!"] }[kind];
-  return html`<span class="mk mk--${mark}" role="img" aria-label="${words}" title="${words}">${inner}</span>`;
-};
 
 /** What each lane says of a task, for the list: the same words as its card, a request by its kind and its ask. */
 function listSay(card, view, items) {
@@ -596,14 +583,14 @@ function listSay(card, view, items) {
   if (need.said !== undefined) return { text: need.said, mark: NO_MARK, acts: null };
   const { item } = need;
   if (item.withCouncil === true) return { text: html`${TASK_WORDS.withCouncil}<small>${standsText(item.council, view.now)}</small>`, mark: NO_MARK, acts: null };
-  if (!cardAsks(card)) return { text: html`${item.lead}${item.detail === null ? null : html`<small>${item.detail}</small>`}`, mark: item.kind === "merge-left" ? listMark("decide") : FIX_MARK, acts: item.acts === null ? null : html`<div class="tk__acts">${item.acts}</div>` };
+  if (!cardAsks(card)) return { text: html`${item.lead}${item.detail === null ? null : html`<small>${item.detail}</small>`}`, mark: item.kind === "merge-left" ? ui.mark("decide", { you: operatorOf(view) }) : FIX_MARK, acts: item.acts === null ? null : html`<div class="tk__acts">${item.acts}</div>` };
   const approval = item.kind === "approval";
   const todo = isTodo(item.request?.question);
   const word = approval ? "Approval" : todo ? "To do" : "Question";
   const lead = operatorOf(view) && typeof item.lead === "string" && item.lead !== "" ? `“${item.lead}”` : null;
   // A row has no room for the choices: its button opens the task beside the list, where they stand under the question.
   const acts = canAct(view) ? html`<div class="tk__acts">${ui.btn({ href: openHref(view, card.item), kind: ["sm"], icon: approval ? "done" : "comment", label: approval ? "Decide" : todo ? "Open" : "Answer" })}</div>` : null;
-  return { text: html`${lead ?? `${word}: a person ${todo ? "does" : "decides"} this`}${lead === null ? null : html`<small>${word}${item.flagged === true ? `. ${NEED_FLAGGED}` : null}</small>`}`, mark: item.flagged === true ? itemMark(item) : listMark(approval ? "decide" : "ask"), acts };
+  return { text: html`${lead ?? `${word}: a person ${todo ? "does" : "decides"} this`}${lead === null ? null : html`<small>${word}${item.flagged === true ? `. ${NEED_FLAGGED}` : null}</small>`}`, mark: itemMark(item, { viewer: !operatorOf(view) }), acts };
 }
 
 /** The list: the board's cards as rows, lane by lane, the same cards in the same order. */
@@ -696,12 +683,6 @@ export function tasksTools(view) {
 
 // ---- the side panel ------------------------------------------------------------------------------------------------------------------
 
-/** A short time as the story's column holds it: the hour and minute (UTC) of today, else the day; whole on hover. */
-export function storyTime(ms, now) {
-  const iso = new Date(ms).toISOString();
-  // `data-ago` keeps the script's local-time pass off it, which writes the whole date and time over a 44 px column.
-  return html`<time datetime="${iso}" title="${utcText(ms)}" data-ago>${sameDay(ms, now) ? iso.slice(11, 16) : iso.slice(5, 10)}</time>`;
-}
 
 /** A lane's line under its name: with a task that has no forge in it, it speaks of its change too, or of nothing else. */
 function laneHint(lane, { own = 0, total }) {
@@ -888,7 +869,7 @@ export function taskPanel(view) {
   const story = storyOf(card, record, view);
   const hood = hoodOf(view, item, { card, record, run, runId });
 
-  return html`${top}${nowHtml}${ask}<dl class="wf-props">${facts.map(([k, v]) => html`<div><dt>${k}</dt><dd>${v}</dd></div>`)}</dl>${doing}${acts.length === 0 ? null : html`<div class="wf-panel__acts" data-slot-here>${acts}</div>`}${task?.work?.unread ? html`<p class="wf-sys__l">${TASK_WORDS.recordUnread}</p>` : null}${story.length === 0 ? null : html`<h3 class="wf-h3">${TASK_WORDS.story}</h3><ol class="wf-story">${story.map((l) => html`<li><span>${storyTime(l.at, view.now)}</span><span>${l.text}</span></li>`)}</ol>`}${hood}`;
+  return html`${top}${nowHtml}${ask}<dl class="wf-props">${facts.map(([k, v]) => html`<div><dt>${k}</dt><dd>${v}</dd></div>`)}</dl>${doing}${acts.length === 0 ? null : html`<div class="wf-panel__acts" data-slot-here>${acts}</div>`}${task?.work?.unread ? html`<p class="wf-sys__l">${TASK_WORDS.recordUnread}</p>` : null}${story.length === 0 ? null : html`<h3 class="wf-h3">${TASK_WORDS.story}</h3><ol class="wf-story">${story.map((l) => html`<li><span>${clockHtml(l.at, view.now)}</span><span>${l.text}</span></li>`)}</ol>`}${hood}`;
 }
 
 // ---- parts the side panel and a task's own page share (issue #1357, `task.mjs`) ---------------------------------------------------------

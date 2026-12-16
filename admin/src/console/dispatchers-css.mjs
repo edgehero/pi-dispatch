@@ -11,5 +11,7 @@ export const DISPATCHERS_CSS = `
 .de-foot{margin-top:8px;font-size:12.5px;line-height:18px;color:var(--ink-muted)}
 .de-pad{padding:0 var(--space-5) var(--space-4)}
 .de-fields{display:block;margin-top:2px;font-size:12px;color:var(--ink-muted);overflow-wrap:anywhere}
-@media (max-width:760px){.de-list li{grid-template-columns:auto minmax(0,1fr)}.de-list li span{grid-column:2}}
+@media (max-width:760px){.de-list li{grid-template-columns:auto minmax(0,1fr)}.de-list li span{grid-column:2}
+/* The journal's first column holds the longest part of an instant, its clock and zone: narrower, it ran into the next cell (#1325). */
+#p-de-journal .tbl--stack tr{grid-template-columns:minmax(116px,1fr) auto}}
 `;

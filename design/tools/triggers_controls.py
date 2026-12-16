@@ -12,6 +12,7 @@ TRIGGERS_CSS = """
       padding: var(--space-4) var(--space-5); border-top: 1px solid var(--line); }
 .tr-list .tr:first-child { border-top: 0; }
 .tr-n { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 50%; background: var(--surface-2); color: var(--ink); font-size: 13px; font-weight: 750; font-variant-numeric: tabular-nums; }
+.tr-lead { display: grid; gap: 4px; justify-items: center; }  /* the row's number, and under it its status mark (#1325) */
 .tr-n--sm { width: 22px; height: 22px; font-size: 11px; flex: none; }
 .tr-when { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; align-items: start; }
 .tr-kind { background: var(--surface-2); color: var(--ink); }

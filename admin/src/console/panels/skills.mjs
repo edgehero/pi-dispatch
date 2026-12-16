@@ -17,7 +17,7 @@ import { chosenSkill } from "../../skills-view.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
-import { NEXT_REFRESH_TEXT, REGISTRY_PART_TEXT, RELOAD_TEXT, ageText, plural, registryPartText, snapshotMissingText } from "./common.mjs";
+import { NEXT_REFRESH_TEXT, REGISTRY_PART_TEXT, RELOAD_TEXT, plural, registryPartText, snapshotMissingText, timeHtml } from "./common.mjs";
 import { fileTrouble } from "./config.mjs";
 import { preText } from "../transcript.mjs";
 import { projectSlot } from "./overview.mjs";
@@ -72,16 +72,10 @@ const MAY_HOLD_MORE = Object.freeze({
 });
 
 /** The card's own frame (`wf-card`), as Home draws it. */
-const card = ({ title, sub = null, body }) => html`<div class="wf-card"><div class="wf-card__h"><h2>${title}</h2>${sub === null ? null : html`<span class="wf-card__sub">${sub}</span>`}</div>${body}</div>`;
+const card = ({ title, help = null, sub = null, body }) => html`<div class="wf-card"><div class="wf-card__h"><h2>${title}</h2>${help === null ? null : ui.tip(help)}${sub === null ? null : html`<span class="wf-card__sub">${sub}</span>`}</div>${body}</div>`;
 const line = (text) => html`<p class="wf-sys__l">${text}</p>`;
-const FIX_MARK = html`<span class="mk mk--fix" role="img" aria-label="Needs a fix" title="Needs a fix">${ui.icon("attention", { size: "sm" })}</span>`;
+const FIX_MARK = ui.mark("fix");
 const list = (words) => (words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`);
-/** "12m ago", "3 days ago": how long since, as the card says a time that moves. */
-function sinceText(ms) {
-  if (!Number.isFinite(ms) || ms < 60_000) return "just now";
-  if (ms < 86_400_000) return ms < 3_600_000 ? `${ageText(ms)} ago` : `${plural(Math.floor(ms / 3_600_000), "hour")} ago`;
-  return `${plural(Math.floor(ms / 86_400_000), "day")} ago`;
-}
 
 const viewOf = (view) => view?.data?.projectSkills ?? null;
 const projectOf = (view) => view?.query?.id ?? "";
@@ -203,7 +197,7 @@ function notes(view, v, { members = false, again = NEXT_REFRESH_TEXT } = {}) {
     else if (p.state === "absent") add(`${name} is not listed: this console's machine holds no git folder there.`);
     if (p.lastTry) {
       const last = WHY[p.lastTry.why];
-      add(`${name}: the last try, ${sinceText(now - Date.parse(p.lastTry.at))}, brought nothing: ${last.said(forge)}${last.todo ? ` ${last.todo(forge)}` : ""} What is ${p.state === "over" ? "said" : "listed"} was read ${sinceText(now - Date.parse(p.at))}.`, last.todo !== undefined);
+      add(html`${name}: the last try, ${timeHtml(Date.parse(p.lastTry.at), now)}, brought nothing: ${last.said(forge)}${last.todo ? ` ${last.todo(forge)}` : ""} What is ${p.state === "over" ? "said" : "listed"} was read ${timeHtml(Date.parse(p.at), now)}.`, last.todo !== undefined);
     }
     if (p.list?.unknown === "busy") add(`${name}: ${SKILLS_WORDS.busy}`);
     else if (p.list?.unknown) add(`${name} may hold more than is listed: ${MAY_HOLD_MORE[p.list.unknown] ?? "a part of it did not open"}.`);
@@ -234,8 +228,8 @@ export function skillsList(view) {
   const chosen = chosenSkill(v, view.query);
   const read = v.places.filter((p) => p.state === "read");
   const oldest = Math.min(...read.map((p) => Date.parse(p.at ?? "")).filter(Number.isFinite));
-  const sub = read.length === 0 ? null : `${read.slice(0, 2).map(tipText).join(", ")}${read.length > 2 ? ` and ${read.length - 2} more` : ""}${Number.isFinite(oldest) ? ` · read ${sinceText(view.now - oldest)}` : ""}`;
-  const rows = v.rows.map((row) => html`<tr${row === chosen ? html` class="sk-sel" aria-current="true"` : null}><td>${needsFix(row.skill) ? FIX_MARK : html`<span class="mk" aria-hidden="true"></span>`}</td><td><a class="sk-name" href="${rowHref(view, row, v.rows)}"><b class="wf-mono">${row.skill.name}</b></a></td><td>${stepsCell(row.skill)}</td><td>${row.calls.join(", ")}</td><td>${row.skill.state === "taken" ? "" : startersText(view, row)}</td><td>${placeText(row)}${row.behind.length > 0 ? `, after ${list(row.behind)}'s own` : ""}</td></tr>`);
+  const sub = read.length === 0 ? null : html`${read.slice(0, 2).map(tipText).join(", ")}${read.length > 2 ? ` and ${read.length - 2} more` : ""}${Number.isFinite(oldest) ? html` · read ${timeHtml(oldest, view.now)}` : ""}`;
+  const rows = v.rows.map((row) => html`<tr${row === chosen ? html` class="sk-sel" aria-current="true"` : null}><td>${needsFix(row.skill) ? FIX_MARK : ui.mark()}</td><td><a class="sk-name" href="${rowHref(view, row, v.rows)}"><b class="wf-mono">${row.skill.name}</b></a></td><td>${stepsCell(row.skill)}</td><td>${row.calls.join(", ")}</td><td>${row.skill.state === "taken" ? "" : startersText(view, row)}</td><td>${placeText(row)}${row.behind.length > 0 ? `, after ${list(row.behind)}'s own` : ""}</td></tr>`);
   const heads = ["", "Skill", "Steps", "Calls", "Started by", "Where it lives"];
   const table = rows.length === 0 ? (v.whole ? line(SKILLS_WORDS.none) : null) : html`<div class="wt-wrap"><table class="wt"><thead><tr>${heads.map((h) => html`<th scope="col">${h}</th>`)}</tr></thead><tbody>${rows}</tbody></table></div>`;
   const said = notes(view, v).map(noteLine);
@@ -258,14 +252,17 @@ function fixCard(view, row) {
   const runs = row.startedBy.filter((s) => s.kind === "trigger").map((s) => starterText(view, s));
   const said = {
     loads: ["steps unreadable", html`Line ${at} of ${path}: ${faultHtml(skill.unreadable?.fault)}.`, `Until it is fixed ${where}, runs ${runs.length > 0 ? `started by ${list(runs)}` : `of ${skill.name}`} show the phases pi names, as a skill with no steps does. pi still loads the skill, so nothing else changes.`],
-    skipped: ["pi skips this file", at === undefined ? html`${path}: ${SKILLS_WORDS.skippedWhy}.` : html`${path}: ${SKILLS_WORDS.skippedWhy}. Line ${at} of it: ${faultHtml(skill.unreadable.fault)}.`, `${runs.length > 0 ? `Runs started by ${list(runs)} work` : `A run that names ${skill.name} works`} without it, or with the next skill of that name in the order under the list. ${SKILLS_WORDS.skippedCost}`],
+    skipped: ["pi skips this file", at === undefined ? html`${path}: ${SKILLS_WORDS.skippedWhy}.` : html`${path}: ${SKILLS_WORDS.skippedWhy}. Line ${at} of it: ${faultHtml(skill.unreadable.fault)}.`, `${runs.length > 0 ? `Runs started by ${list(runs)} work` : `A run that names ${skill.name} works`} without it, or with the next skill of that name in the order under the list.`, SKILLS_WORDS.skippedCost],
     shut: ["did not open", html`${path}`, SKILLS_WORDS.shut],
     taken: ["name taken", html`${path}: another file here has the name ${skill.name}, and pi loads the first it meets.`, "Give it a name of its own in its frontmatter, or take one of the two out."],
     odd: ["no skill's name", html`${path}: its frontmatter gives a name no automation can start.`, "A skill's name is a to z, 0 to 9, dashes and underscores, up to 64 characters."],
   }[skill.state];
   const href = fileLink(row, view, at ?? null);
   const open = href === null ? null : html`<div class="tk__acts">${ui.outLink({ href, label: html`${ui.icon("git", { size: "sm" })}${at === undefined ? "Open it" : `Open line ${at}`} in ${place.label}`, btn: "sm" })}</div>`;
-  return card({ title: `${skill.name}: ${said[0]}`, body: html`<p class="wf-say">${FIX_MARK} <span>${said[1]}</span></p>${line(said[2])}${open}` });
+  // What a fault in the steps changes (the phases a run shows, and nothing else) is behind the ? of the head (issue #1325). What a
+  // skipped file costs is a job that runs without its skill, so it stays on the page with what is wrong and where.
+  const help = skill.state === "loads" ? { what: "A fault in the steps", body: said[2], docs: "docs/console.md#a-projects-skills" } : null;
+  return card({ title: `${skill.name}: ${said[0]}`, help, body: html`<p class="wf-say">${FIX_MARK} <span>${said[1]}</span></p>${help === null ? said.slice(2).map(line) : null}${open}` });
 }
 
 /** `p-wsk-bad`: each file that needs a fix, with its line and its fault; nothing where none does. */
@@ -342,7 +339,7 @@ export function skillOpened(view) {
   const operator = view.role === "operator";
   const href = fileLink(row, view);
   const made = Date.parse(place.committedAt ?? "");
-  const commit = place.kind === "folder" ? `${(place.commit ?? "").slice(0, 7)} at its HEAD` : `${(place.commit ?? "").slice(0, 7)}${place.branch ? ` on ${place.branch}` : ""}${operator && place.author ? `, by ${place.author}` : ""}${Number.isFinite(made) ? `, ${sinceText(view.now - made)}` : ""}`;
+  const commit = place.kind === "folder" ? `${(place.commit ?? "").slice(0, 7)} at its HEAD` : html`${(place.commit ?? "").slice(0, 7)}${place.branch ? ` on ${place.branch}` : ""}${operator && place.author ? `, by ${place.author}` : ""}${Number.isFinite(made) ? html`, ${timeHtml(made, view.now)}` : ""}`;
   const committed = place.kind === "repository" || place.kind === "folder";
   const starters = row.startedBy.slice(0, OPENED_STARTERS).map((s) => {
     const called = s.kind === "step" ? v.rows.find((r) => r.skill.name === s.skill) : null;
@@ -364,6 +361,9 @@ ${operator ? frontHtml(row) : stepsHtml(view, row)}
 ${bounds}${cannot}</aside>`;
 }
 
+/** What a declared step is, behind the ? of the card that lists them on a trigger's page (issue #1325). */
+const STEPS_HELP = Object.freeze({ what: "Steps", body: "Each job reads them before pi runs, at the commit it pins where its skill is in a repository or a folder. They are labels: they add no tool, stage or permission.", docs: "docs/console.md#what-a-triggers-skill-does" });
+
 /** How many places one trigger's page draws its skill's steps for; the rest are counted, and each project's Skills page has them. */
 export const TRIGGER_STEPS_PLACES = 5;
 
@@ -371,13 +371,12 @@ export const TRIGGER_STEPS_PLACES = 5;
 function insideHtml(view, row, projects) {
   const { place, skill, hosts } = row;
   const project = projects[place.id] ?? null;
-  const committed = place.kind === "repository" || place.kind === "folder";
   const from = html`<code class="wf-mono">${pathText(row)}</code>`;
   const at = place.kind === "repository" ? `${place.label}${place.branch ? `'s ${place.branch}` : ""} at ${place.commit.slice(0, 7)}` : place.kind === "folder" ? `the folder ${place.label} at its HEAD, ${place.commit.slice(0, 7)}` : placeText({ place, hosts });
   const link = project === null ? null : html`<a class="link" href="${hrefOf("project-skills", { id: project, skill: skill.name })}">Skills in ${project}</a>`;
   return html`<div class="ins"><div class="ins__h">${ui.icon("skill", { size: "sm" })}<b>The ${skill.steps.length === 1 ? "one step" : plural(skill.steps.length, "step")} ${skill.name} declares</b>${link}</div>
 <ol class="ins__s">${skill.steps.map((s, i) => html`<li><span class="wf-n">${i + 1}</span><span class="ins__t"><span>${s.name}</span><code class="wf-mono">${s.id}</code>${s.uses ? html`<small>calls <code class="wf-mono">${s.uses}</code></small>` : null}</span></li>`)}</ol>
-<p class="wf-sys__l">From <code class="wf-mono">steps:</code> in ${from}, ${at}. ${committed ? "Each job reads them at the commit it pins, before pi runs." : "Each job reads them before pi runs."} They are labels: they add no tool, stage or permission.</p></div>`;
+<p class="wf-sys__l">From <code class="wf-mono">steps:</code> in ${from}, ${at}.</p></div>`;
 }
 
 /**
@@ -406,5 +405,5 @@ export function triggerSteps(view) {
   for (const p of v.places) if (v.starts.some((s) => s.place === p.id && s.found === false) && !rows.some((row) => row.place === p)) said.push(`${p.kind === "folder" ? `The folder ${p.label}` : p.label}: pi finds no skill named ${t.flow} here, so a run starts without one.`);
   const waiting = v.places.some((p) => p.state === "reading") || (!v.known && v.hostsAsked) ? ["Reload in a few seconds to read them."] : [];
   const more = t.more > 0 ? [`${plural(t.more, "more place")} this trigger runs in ${t.more === 1 ? "is" : "are"} on the Skills page of ${t.more === 1 ? "its project" : "their projects"}.`] : [];
-  return ui.card({ title, sub: "the steps its skill declares", body: html`<div class="wf-stack">${rows.filter((r) => r.skill.state === "loads" && r.skill.steps).map((row) => insideHtml(view, row, t.projects))}${said.map(line)}${notes(view, v, { members: v.starts.every((s) => s.found !== null || v.places.some((p) => p.id === s.place && p.list === null)), again: RELOAD_TEXT }).map(noteLine)}${[...waiting, ...more].map(line)}</div>` });
+  return ui.card({ title, help: STEPS_HELP, sub: "the steps its skill declares", body: html`<div class="wf-stack">${rows.filter((r) => r.skill.state === "loads" && r.skill.steps).map((row) => insideHtml(view, row, t.projects))}${said.map(line)}${notes(view, v, { members: v.starts.every((s) => s.found !== null || v.places.some((p) => p.id === s.place && p.list === null)), again: RELOAD_TEXT }).map(noteLine)}${[...waiting, ...more].map(line)}</div>` });
 }

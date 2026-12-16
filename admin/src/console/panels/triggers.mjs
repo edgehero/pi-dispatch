@@ -15,8 +15,9 @@ import { fmtCost } from "../../panel.mjs";
 import { listed, outcomeWord, recordReason, reasonWords } from "../../words.mjs";
 import { html as escapedHtml } from "../html.mjs";
 import * as ui from "../kit.mjs";
-import { timeHtml, ageText, plural, shownPath, runLink, unreadAfter, unreadCauseOf, unreadLead, unreadText } from "./common.mjs";
+import { exactTimeHtml, timeHtml, ageText, plural, shownPath, runLink, unreadAfter, unreadCauseOf, unreadLead, unreadText } from "./common.mjs";
 import { hrefOf } from "../addresses.mjs";
+import { pageMarks, slotOf } from "./overview.mjs";
 import { automationTabs } from "./section-tabs.mjs";
 const html = (strings, ...values) =>
   escapedHtml(
@@ -151,7 +152,7 @@ export function triggersNext(v) {
     n
       ? html`${ui.kpi(ageText(n.at - m.now), `until ${n.id}`)}
           <p class="tr-kp">
-            ${timeHtml(n.at)} ·
+            ${exactTimeHtml(n.at)} ·
             <a href="${ruleHref(v, n.index)}">row ${n.index + 1}</a>
           </p>${m?.schedulesReadInPart ? html`<p class="tr-empty">${SCHEDULES_NEXT_PART_TEXT}</p>` : null}`
       : m?.schedulesReadInPart
@@ -178,7 +179,7 @@ export function triggersSpend(v) {
         ${countText(m?.stats?.weekRuns, m?.stats, "run record")} since
         ${m?.weekStart == null
           ? "the start of this UTC week"
-          : timeHtml(m.weekStart)}.
+          : exactTimeHtml(m.weekStart)}.
         ${m?.stats?.incomplete || m?.stats?.costIncomplete
           ? "Coverage is retained or partially metered history. "
           : ""}Shared
@@ -247,7 +248,16 @@ function goodToKnow(t) {
     return "Azure pull request actions use created or updated. Pull request labels and close-only actions are not available.";
   return null;
 }
-function ruleRow(v, r) {
+/**
+ * A rule's status mark (issue #1325): what its last run waits for a person with, as Needs you counts it, else a schedule that cannot
+ * fire as its file says (its hosts disagree, or it stalled). Nothing where neither is known. `marks` is `pageMarks`'.
+ */
+function ruleMark(r, marks) {
+  const id = r.lastRun?.jobId;
+  if (marks !== null && typeof id === "string" && Object.hasOwn(marks.runs, id)) return marks.runs[id];
+  return r.nextFire && (r.nextFire.problem || r.nextFire.health === "stalled") ? "fix" : null;
+}
+function ruleRow(v, r, marks) {
   const t = r.trigger,
     [glyph, word] = KIND[t.type] ?? ["info", "Rule"],
     last = r.lastRun;
@@ -256,7 +266,10 @@ function ruleRow(v, r) {
     next = r.nextFire;
   const hostNames = r.nextFire?.hosts ?? [];
   return html`<li class="tr${t.disarmed ? " tr--spent" : ""}">
-    <span class="tr-n" aria-label="Row ${r.index + 1}">${r.index + 1}</span>
+    <div class="tr-lead">
+      <span class="tr-n" aria-label="Row ${r.index + 1}">${r.index + 1}</span>
+      ${slotOf(v, ruleMark(r, marks))}
+    </div>
     <div class="tr-when">
       <span class="tile tile--sm tr-kind">${ui.icon(glyph)}</span>
       <div>
@@ -300,14 +313,16 @@ function ruleRow(v, r) {
         · ${t.backend ?? "each host's default"} venue
       </p>
       <p class="tr-chips">
-        ${r.chips.map((c) => {
-          const [status, icon, label] = CHIP[c.kind] ?? [
-            null,
-            "info",
-            "Option",
-          ];
-          return ui.chip(`${label}: ${c.text}`, { status, icon });
-        })}
+        ${ui.chips(
+          r.chips.map((c) => {
+            const [status, icon, label] = CHIP[c.kind] ?? [
+              null,
+              "info",
+              "Option",
+            ];
+            return [`${label}: ${c.text}`, { status, icon }];
+          }),
+        )}
       </p>
     </div>
     <div class="tr-status">
@@ -343,7 +358,7 @@ function ruleRow(v, r) {
                 ? "Switched off: no schedule is installed"
                 : next.part
                 ? html`Next fire not known: not every queue's schedules could be read · stalls ${next.stalls ?? "unknown"} of ${next.stallLimit}`
-                : html`Next: ${next.at === null ? "unknown" : timeHtml(next.at)} ·
+                : html`Next: ${next.at === null ? "unknown" : exactTimeHtml(next.at)} ·
               ${next.health === "on-time" ? "on time" : next.health} · stalls
               ${next.stalls ?? "unknown"} of ${next.stallLimit}`}
             </p>
@@ -379,10 +394,11 @@ function groupPanel(v, key) {
       r.group === key || (key === "unknown" && !Object.hasOwn(GROUP, r.group)),
   );
   if (!rows.length) return html``;
+  const marks = pageMarks(v);
   return card(
     GROUP[key],
     html`<ol class="tr-list">
-      ${rows.map((r) => ruleRow(v, r))}
+      ${rows.map((r) => ruleRow(v, r, marks))}
     </ol>`,
     {
       flush: true,
@@ -581,7 +597,7 @@ export function triggersWeek(v) {
           ${future.map(
             (r) =>
               html`<li>
-                <b>${timeHtml(r.nextFire.at)}</b
+                <b>${exactTimeHtml(r.nextFire.at)}</b
                 ><a href="${ruleHref(v, r.index)}"
                   >${r.trigger.name ?? r.trigger.id} · row ${r.index + 1}</a
                 ><span
@@ -598,8 +614,8 @@ export function triggersWeek(v) {
           (q) =>
             html`<p>
               <b>Quiet: ${shownPath(q.scope)}</b> ${q.intervals[0]
-                ? html`${timeHtml(q.intervals[0].start)} to
-                  ${timeHtml(q.intervals[0].end)}`
+                ? html`${exactTimeHtml(q.intervals[0].start)} to
+                  ${exactTimeHtml(q.intervals[0].end)}`
                 : "no interval in view"};
               ${q.affects === "forge"
                 ? "forge jobs only"
@@ -797,7 +813,7 @@ const setInLink = ({ label, page, query, anchor }) => (page === null || page ===
 function meetsSays(view) {
   if (view.off) return "It is switched off, so this event starts nothing and nothing below is asked.";
   const first = view.rows.find((r) => r.key === view.first) ?? null;
-  if (first !== null) return html`<b>${first.name}</b> would ${first.state === "holds" ? "make it wait" : "refuse it"}${first.until !== undefined ? html` until ${timeHtml(first.until)}` : null}.`;
+  if (first !== null) return html`<b>${first.name}</b> would ${first.state === "holds" ? "make it wait" : "refuse it"}${first.until !== undefined ? html` until ${exactTimeHtml(first.until)}` : null}.`;
   if (view.verdict === "clear") return `Nothing read here would hold it or refuse it.${view.later.length > 0 ? ` ${view.later.length} more ${view.later.length === 1 ? "is" : "are"} asked only when its run starts.` : ""}`;
   const names = (keys) => listed(keys.map((key) => view.rows.find((r) => r.key === key).name));
   return `${view.unread.length > 0 ? `Not known: ${names(view.unread)}. ` : ""}${view.depends.length > 0 ? `${names(view.depends.map((d) => d.key))} ${view.depends.length === 1 ? "depends" : "depend"} on ${listed([...new Set(view.depends.flatMap((d) => d.on))].map((on) => APPLIES_ON_WORDS[on].short))}. ` : ""}So nothing here says it would start.`;

@@ -29,7 +29,7 @@ export const FOLLOW_WORDS = Object.freeze({
   on: ", as in every project that has not opted out.",
   shadow: ": what it would send is recorded, and nothing is sent.",
   off: ": a pull request that goes red waits for a person.",
-  forges: "On GitHub and Forgejo. On GitLab and Azure DevOps follow-ups stay in shadow until their checks are measured: they record what they would send, and start nothing.",
+  forges: "On GitHub and Forgejo. On GitLab and Azure DevOps follow-ups stay in shadow until their checks are measured: they record what they would send and start nothing.",
   forgesEdit: "On unless the project opts out. On GitLab and Azure DevOps it stays in shadow for now.",
   stops: "When it stops and comes to you",
   stopsViewer: "When it stops and goes to a person",

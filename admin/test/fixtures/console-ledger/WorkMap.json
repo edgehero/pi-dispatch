@@ -5,7 +5,7 @@
   "elements": [
     {"el":"p-wm-loop","kind":"panel","status":"illustrative","reason":"the loop a task follows, which #1309, #1357 and #1358 build"},
     {"el":"p-wm-lanes","kind":"panel","status":"illustrative","reason":"the six lanes, which #1309 builds"},
-    {"el":"p-wm-marks","kind":"panel","status":"illustrative","reason":"the status marks, which #1325 builds"},
+    {"el":"p-wm-marks","kind":"panel","status":"illustrative","reason":"the card's demo of the marks; the kit draws them (`ui.mark`, #1325)"},
     {"el":"p-wm-why","kind":"panel","status":"illustrative","reason":"the case for the redesign, counted on the old overview"},
     {"el":"p-wm-rules","kind":"panel","status":"illustrative","reason":"the rules the other Work first cards follow, held by their cards"},
     {"el":"p-wm-nav","kind":"panel","status":"illustrative","reason":"the card's table of every page; the console's own is `addresses.mjs`, which `console-addresses.test.mjs` holds to this card both ways"},
@@ -17,7 +17,7 @@
     {"el":"One layout: each page replaced where it stands, no old view and no Simple or Full switch","kind":"readme","status":"new","source":"admin/src/console/shell.mjs#shellHtml","holds":"sidebarHtml(","golden":["overview.operator"],"shows":"<div class=\"wf\">"},
     {"el":"The loop: four ways in, then the six lanes","kind":"readme","status":"illustrative","reason":"#1358's ways in and #1309's lanes"},
     {"el":"Every state the worker knows, in six lanes","kind":"readme","status":"illustrative","reason":"#1309's lanes"},
-    {"el":"One status mark per row","kind":"readme","status":"illustrative","reason":"#1325's marks"},
+    {"el":"One status mark per row","kind":"readme","status":"new","panel":"p-runs","source":"admin/src/console/kit.mjs#mark","golden":["runs.operator","runs.viewer"],"shows":["class=\"mk mk--ask\"","class=\"mk mk--ready\"","class=\"mk\""],"reason":"on the lists built so far (#1325): Home, the board, Needs you, a project's Skills and council, the runs list, Fleet's In line, the projects and the triggers; every other page gets its own with its build issue"},
     {"el":"Five reasons Home overwhelms","kind":"readme","status":"illustrative","reason":"the case for the redesign, which Home's pull request of #1356 answers"},
     {"el":"Six rules the other Work first cards follow","kind":"readme","status":"illustrative","reason":"rules for the cards"},
     {"el":"Fewer words: each old word, what it means, the first layer's word and where the exact word stays","kind":"readme","status":"illustrative","reason":"each first-layer word lands with its page's issue, as the card's Planned marks say"},

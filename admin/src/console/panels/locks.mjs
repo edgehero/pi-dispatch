@@ -8,7 +8,7 @@
 import { hrefOf } from "../addresses.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
-import { ageText, timeHtml, triggerNameAt } from "./common.mjs";
+import { ageText, timeHtml, triggerNameAt, exactTimeHtml } from "./common.mjs";
 import { fleetSectionTabs } from "./section-tabs.mjs";
 
 /** The page's lock read, or null where it was not read. */
@@ -92,7 +92,7 @@ export function locksLine(view) {
     lock.line.forEach((w, i) => {
       const waited = now !== null && Number.isSafeInteger(w.since) ? ageText(Math.max(0, now - w.since)) : "not known";
       const until = giveUp.get(w.jobId);
-      rows.push([String(i + 1), runLink(w.jobId), w.madeAt !== null ? timeHtml(w.madeAt) : "not known", waited, Number.isSafeInteger(until) ? timeHtml(until) : html`<span class="muted">at its next ask</span>`]);
+      rows.push([String(i + 1), runLink(w.jobId), w.madeAt !== null ? timeHtml(w.madeAt) : "not known", waited, Number.isSafeInteger(until) ? exactTimeHtml(until) : html`<span class="muted">at its next ask</span>`]);
     });
   }
   const body = missing ?? ui.tbl({ label: "Jobs waiting for a lock", stack: true, heads: [{ label: "Place", num: true }, "Run", "Made", "Waiting", "Gives up"], rows, empty: "No job waits for a lock. A waiting job holds no project slot; cancel one on its run page." });

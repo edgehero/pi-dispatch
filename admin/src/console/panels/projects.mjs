@@ -14,8 +14,10 @@ import { councilHas } from "../../council-view.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { RESERVED_PROJECT_IDS, hrefOf } from "../addresses.mjs";
+import { NEED_KINDS, markOfItem, needWordOf } from "../needs-you.mjs";
 import { snapshotMissingText, waitingFloor } from "./common.mjs";
 import { fileTrouble } from "./config.mjs";
+import { needsItemsOf, needsOf, pageMarks, projectsByJob, slotOf } from "./overview.mjs";
 
 const PROJECT_RE = /^[a-z0-9][a-z0-9-]{0,31}$/;
 const projectOfRow = (row) => (typeof row?.project === "string" && PROJECT_RE.test(row.project) ? row.project : null);
@@ -67,10 +69,12 @@ export function projectsList(view) {
   if (list.length === 0) return ui.card({ title: "Projects", body: ui.empty({ status: "idle", icon: "folder", title: "No projects", body: html`The projects file declares none. Add one in <a class="link" href="${hrefOf("config")}#cf-projects">Settings</a>.` }) });
   const c = countsOf(s, view.now);
   const count = (n, read, floor = false) => (read ? `${floor ? "at least " : ""}${n}` : "not known");
+  const marks = pageMarks(view)?.projects ?? {};
   const rows = list.map((p) => {
     const k = c.by.get(p.id) ?? { parked: 0, waiting: 0 };
     const members = Array.isArray(p.members) ? p.members.length : 0;
     return [
+      slotOf(view, Object.hasOwn(marks, p.id) ? marks[p.id] : null),
       { html: html`<a class="link" href="${hrefOf("project-home", { id: p.id })}">${p.id}</a>`, id: true },
       typeof p.name === "string" && p.name !== "" ? p.name : "-",
       `${members} ${members === 1 ? "member" : "members"}`,
@@ -78,7 +82,7 @@ export function projectsList(view) {
       { html: count(k.waiting, c.waitingRead, c.waitingFloor), num: true },
     ];
   });
-  return ui.card({ title: "Projects", sub: `${list.length} in the projects file`, body: html`${ui.tbl({ label: "Every project", stack: true, heads: [{ label: "Project", l: "" }, { label: "Name", l: "" }, { label: "Members", l: "" }, { label: "Parked", num: true }, { label: "In line", num: true }], rows })}${reservedNote(list)}` });
+  return ui.card({ title: "Projects", sub: `${list.length} in the projects file`, body: html`${ui.tbl({ label: "Every project", stack: true, heads: [ui.MARK_HEAD, { label: "Project", l: "" }, { label: "Name", l: "" }, { label: "Members", l: "" }, { label: "Parked", num: true }, { label: "In line", num: true }], rows })}${reservedNote(list)}` });
 }
 
 /** `p-projects-stuck`: across projects, what waits for a person and what waits in line, and what has no project. */
@@ -97,7 +101,14 @@ export function projectsStuck(view) {
 /** One project's view, as its settings page reads it, or null. */
 const projectData = (view) => view?.data?.projectView ?? null;
 
-/** `p-project-waiting`: what of this project waits for a person, each linked to its run; decided in Tasks' Needs you. */
+/** How many other things of a project that wait for a person its card names; the rest are in Needs you. */
+const WAITING_OTHERS = 3;
+
+/**
+ * `p-project-waiting`: what of this project waits for a person: each question and approval, linked to its run, then what else Needs you
+ * holds of it (a merge left, failed checks, its roadmap's request), so the card's mark is always of something the card names (issue
+ * #1325: it stood over "No question or approval waits" alone). Decided in Tasks' Needs you.
+ */
 export function projectWaiting(view) {
   const s = view?.data?.snapshot ?? null;
   const id = view?.query?.id;
@@ -106,11 +117,16 @@ export function projectWaiting(view) {
   const asked = s.parked.filter((p) => projectOfRow(p) === id);
   const mine = asked.filter((p) => todoHeld(p.question, view.now) === null);
   const held = asked.length - mine.length;
-  const body = mine.length === 0
-    // Only what is asked: the board beside it counts failed checks and the rest of Needs you too (issue #1309).
+  const viewer = view.role !== "operator";
+  const items = needsItemsOf(needsOf(s, { now: view.now }), view, projectsByJob(s)).filter((it) => it.project === id);
+  const others = items.filter((it) => NEED_KINDS[it.kind]?.request !== true);
+  const shown = others.slice(0, WAITING_OTHERS);
+  const asks = mine.length === 0
     ? html`<p class="muted">No question or approval of ${id} waits.</p>`
     : html`<ul class="rows">${mine.slice(0, 8).map((p) => html`<li class="rowpill"><span class="code">${p.jobId ?? "a run"}</span><span class="muted">${p.reason === "awaiting-approval" ? "asks for an approval" : isTodo(p.question) ? "asks for something only a person can do" : "asks a question"}${councilHas(p.council, view.now) ? ", and its council has it now" : ""}</span>${typeof p.jobId === "string" ? html`<a class="rowpill__act" href="${hrefOf("run", { id: p.jobId })}">Open</a>` : null}</li>`)}</ul>${mine.length > 8 ? html`<p class="muted">and ${mine.length - 8} more.</p>` : null}`;
-  return ui.card({ title: "What waits for you", sub: mine.length === 0 ? null : `${mine.length} asked`, body: html`${body}${held === 0 ? null : html`<p class="muted">${held} ${held === 1 ? "To do is" : "To dos are"} held until a day, in line.</p>`}<p><a class="link" href="${hrefOf("parked")}">Decide in Needs you</a></p>` });
+  const also = shown.length === 0 ? null : html`<ul class="rows">${shown.map((it) => html`<li class="rowpill"><span class="muted">${needWordOf(it.kind, viewer)}</span>${typeof it.refHref === "string" ? html`<a class="link" href="${it.refHref}">${it.ref}</a>` : html`<b>${it.ref}</b>`}</li>`)}</ul>${others.length > shown.length ? html`<p class="muted">And ${others.length - shown.length} more in Needs you.</p>` : null}`;
+  const later = held === 0 ? null : html`<p class="muted">${held} ${held === 1 ? "To do is" : "To dos are"} held until a day, in line.</p>`;
+  return ui.card({ title: "What waits for you", mark: slotOf(view, items.length === 0 ? null : markOfItem(items[0])), sub: mine.length === 0 ? null : `${mine.length} asked`, body: html`${asks}${also}${later}<p><a class="link" href="${hrefOf("parked")}">Decide in Needs you</a></p>` });
 }
 
 /** `p-project-settings-sum`: its members and limits in short, and the way to its settings. */

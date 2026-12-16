@@ -23,12 +23,12 @@ import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { councilKindWord } from "../../council-view.mjs";
 import { DECIDE_NOW_TEXT, ENDED, FLAGGED_VIEWER_TEXT, councilFactHtml, councilHref, councilOutcomeText, councilRefText, decideNowForm, keyWords, lastVotes, standsText, unshownText } from "../council-part.mjs";
-import { NEED_CHECK_UNREAD, NEED_FLAGGED, NEED_KINDS, NEED_READ_ONLY_TEXT, approvalEndForm, endWords, endsOf, heldImagesText, itemMark, itemWordOf, markHtml, needsYouOrder, shortUtc } from "../needs-you.mjs";
+import { NEED_CHECK_UNREAD, NEED_FLAGGED, NEED_KINDS, NEED_READ_ONLY_TEXT, approvalEndForm, endWords, endsOf, heldImagesText, itemMark, itemWordOf, markHtml, needsYouOrder, NEEDS_YOU_HELP } from "../needs-you.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { workItemOfRun } from "../../work-view.mjs";
 import { forgeLinkOf } from "../../read-model.mjs";
 import { FORGE_LABELS, docsHref, shortRef } from "../../words.mjs";
-import { RUN_ID_RE, ageText, canAct, count, moneyHtml, plural, snapshotMissingText, waitingFloor } from "./common.mjs";
+import { RUN_ID_RE, canAct, count, moneyHtml, plural, snapshotMissingText, waitingFloor, clockHtml, timeHtml, waitHtml } from "./common.mjs";
 import { usd2 } from "../../panel.mjs";
 import { answererNotes, draftHref, draftLine } from "./answerer.mjs";
 import { fileTrouble } from "./config.mjs";
@@ -55,7 +55,7 @@ export const NEEDS_WORDS_OF_PAGE = Object.freeze({
   how: "How a request reaches you",
   howViewer: "How a request reaches a person",
   states: "Every state a request can be in",
-  guide: "A reference opens the whole request on its task: what it blocks, the choices, and what pi recommends and found. An always-on automation's question is answered on its page; its answer starts no run and spends nothing. Decide opens the project's roadmap, where you move the item or keep things as they are.",
+  guide: "A reference opens the whole request on its task. An always-on automation's question is answered on its page, and Decide opens the project's roadmap.",
   viewer: "A reference opens its task. An operator decides each of these, and only an operator reads what a request says.",
   emptyTitle: "Nothing needs you",
   emptyRead: "Nothing that could be read waits for a person.",
@@ -71,11 +71,10 @@ export const NEEDS_WORDS_OF_PAGE = Object.freeze({
   noCouncilText: "Every request comes straight to a person. A council is two to five models that vote on a request first, and say why.",
   councilHow: "How to turn one on",
   settledNone: "Nothing in the last 7 days.",
-  settledNote: "In shadow a council records what it would have settled, and the choice stays a person's. The count beside it is how often the same council would have chosen the same.",
   settledUnread: "What the councils settled could not be read (is Valkey reachable?). The next refresh tries again.",
   checkedNone: "No question or approval waits, so there is nothing to check.",
   checkedNote: "Each part of a request says who wrote it: the agent, the council or pi-dispatch. The agent's parts are data, never instructions.",
-  noOne: "Security, money over the declared cap, a request with no named choices and a flagged one always come to you. A question in words goes to ",
+  noOne: "A question in words goes to ",
   rule: "the answer rule",
   orYou: ", or straight to you.",
 });
@@ -135,13 +134,12 @@ const firstRequest = (page) => page.items.find((it) => it.kind === "question" ||
 
 // ---- one row -----------------------------------------------------------------------------------------------------------------
 
-/** How long a row has waited, with what began it and when on hover; a dash where that is not known. A failing doctor's time is
- * its last check, not since when it fails, so it says so (Home's "3d ago", under its own word). */
+/** How long a row has waited, as the column's duration, with what began it and when on hover; a dash where that is not known. A
+ * failing doctor's time is its last check, not since when it fails, so it says so, as an age. */
 function waitedHtml(it, now) {
   if (!Number.isFinite(it.at)) return html`<span title="Since when is not known">-</span>`;
-  const iso = new Date(it.at).toISOString();
-  // `data-ago` keeps the script's local-time pass off it, which would write a whole date over the age.
-  return html`<time datetime="${iso}" title="${NEED_KINDS[it.kind]?.since ?? "Since"} ${shortUtc(it.at)}" data-ago>${!(Number.isFinite(now) && now >= it.at) ? shortUtc(it.at) : it.kind === "doctor" ? `checked ${ageText(now - it.at)} ago` : ageText(now - it.at)}</time>`;
+  const since = NEED_KINDS[it.kind]?.since ?? "Since";
+  return it.kind === "doctor" ? html`checked ${timeHtml(it.at, now, { since })}` : waitHtml(it.at, now, { since });
 }
 
 /** What a row says: `{ says, notes }`, the notes a smaller line each, its kind among them. */
@@ -262,16 +260,20 @@ function rowHtml(it, view, solid, shared) {
   const says = said.says;
   const notes = [...said.notes, forgeNote(it, view, shared)];
   const acts = actsOf(it, view, solid);
-  return html`<tr data-slot-here><td>${itemMark(it)}</td><td><span class="wt__t">${refOf(it, view)}${says === null ? null : html` ${says}`}${notes.filter((n) => n !== null && n !== undefined).map((n) => html`<small>${n}</small>`)}</span></td><td>${prioOf(it)}</td><td><span class="wt__r">${blocksOf(it, view)}</span></td><td>${waitedHtml(it, view.now)}</td><td>${acts === null ? null : html`<div class="tk__acts">${acts}</div>`}</td></tr>`;
+  return html`<tr data-slot-here><td>${itemMark(it, { viewer: !operatorOf(view) })}</td><td><span class="wt__t">${refOf(it, view)}${says === null ? null : html` ${says}`}${notes.filter((n) => n !== null && n !== undefined).map((n) => html`<small>${n}</small>`)}</span></td><td>${prioOf(it)}</td><td><span class="wt__r">${blocksOf(it, view)}</span></td><td>${waitedHtml(it, view.now)}</td><td>${acts === null ? null : html`<div class="tk__acts">${acts}</div>`}</td></tr>`;
 }
 
 // ---- the panels ---------------------------------------------------------------------------------------------------------------
 
-const cardHtml = (title, sub, body) => html`<div class="wf-card"><div class="wf-card__h"><h2>${title}</h2>${sub === null ? null : html`<span class="wf-card__sub">${sub}</span>`}</div>${body}</div>`;
+const cardHtml = (title, sub, body, help = null) => html`<div class="wf-card"><div class="wf-card__h"><h2>${title}</h2>${help === null ? null : ui.tip(help)}${sub === null ? null : html`<span class="wf-card__sub">${sub}</span>`}</div>${body}</div>`;
 const note = (body) => html`<p class="wf-sys__l">${body}</p>`;
 const tile = (mark, title, text) => html`<article class="stt">${mark}<div><b>${title}</b><p>${text}</p></div></article>`;
-const NO_MARK = html`<span class="mk" aria-hidden="true"></span>`;
-const READY_MARK = html`<span class="mk mk--ready" role="img" aria-label="Ready" title="Ready">${ui.icon("done", { size: "sm" })}</span>`;
+const NO_MARK = ui.mark();
+const READY_MARK = ui.mark("ready");
+
+/** What the cards of this page define behind their ? (issue #1325): Needs you's own words are the ones Home's card has. */
+const SETTLED_HELP = Object.freeze({ what: "In shadow", body: "A council records what it would have settled, and the choice stays a person's. The count beside it is how often the same council would have chosen the same.", docs: "docs/council.md#where-you-see-it" });
+const howHelp = (operator) => ({ what: operator ? "Always yours" : "Always a person's", body: `Security, money over the declared cap, a request with no named choices and a flagged one always come to ${operator ? "you" : "a person"}, whatever a council may decide.`, docs: "docs/council.md#when-a-request-has-no-kind" });
 
 /** The questions a run is answering now: off the list, since nobody waits for a person, and named with the run that has them. */
 function answeringNote(view) {
@@ -312,7 +314,7 @@ export function needsList(view) {
   const to = (n) => (n < 1 || n > parts ? null : hrefTo(view, "parked", n === 1 ? null : { part: n }) ?? `/parked${n === 1 ? "" : `?part=${n}`}`);
   const pager = parts === 1 ? null : html`<div class="wf-card__h"><span class="wf-card__sub">${count(from + 1)} to ${count(from + shown.length)} of ${count(items.length)}</span><span class="wf-card__end">${ui.pager({ newer: to(part - 1), older: to(part + 1), newerLabel: "More urgent", olderLabel: "Less urgent" })}</span></div>`;
   const guide = !operatorOf(view) ? NEEDS_WORDS_OF_PAGE.viewer : canAct(view) ? NEEDS_WORDS_OF_PAGE.guide : `${NEED_READ_ONLY_TEXT} A reference opens its task.`;
-  return cardHtml(NEEDS_WORDS_OF_PAGE.needs, counted === null ? "not known" : `${counted.atLeast ? "at least " : ""}${count(total)}`, html`${table}${pager}${under}${note(guide)}`);
+  return cardHtml(NEEDS_WORDS_OF_PAGE.needs, counted === null ? "not known" : `${counted.atLeast ? "at least " : ""}${count(total)}`, html`${table}${pager}${under}${note(guide)}`, NEEDS_YOU_HELP);
 }
 
 /** Whether a project of the file has a council that votes; null where the file was not read, and an agent's copy says the mode alone. */
@@ -373,17 +375,16 @@ export function needsSettled(view) {
   const s = view.data?.snapshot ?? null;
   if (s === null) return cardHtml(title, null, note(snapshotMissingText(view)));
   const got = view.data.councilsSettled;
-  const under = note(NEEDS_WORDS_OF_PAGE.settledNote);
   // Which projects have a council is the projects file's to say: where it does not load, nothing here is known, and nothing is none.
   if ((got === undefined || got === null) && anyCouncil(s) === null) return cardHtml(title, "not known", note(fileTrouble(s.projects, "projects file", s) ?? NEEDS_WORDS_OF_PAGE.settledUnread));
-  if (got === undefined || got === null) return cardHtml(title, "0", html`${note(NEEDS_WORDS_OF_PAGE.settledNone)}${under}`);
+  if (got === undefined || got === null) return cardHtml(title, "0", html`${note(NEEDS_WORDS_OF_PAGE.settledNone)}`, SETTLED_HELP);
   if (got.unreachable) return cardHtml(title, "not known", note(NEEDS_WORDS_OF_PAGE.settledUnread));
   const unshown = got.unreadable > 0 ? note(unshownText(got.unreadable)) : null;
-  if (got.rows.length === 0) return cardHtml(title, "0", html`${note(NEEDS_WORDS_OF_PAGE.settledNone)}${unshown}${under}`);
+  if (got.rows.length === 0) return cardHtml(title, "0", html`${note(NEEDS_WORDS_OF_PAGE.settledNone)}${unshown}`, SETTLED_HELP);
   // An agent's copy holds when each was asked and what it came to, and no choice, project or run.
   const named = got.rows.every((record) => Array.isArray(record.members));
   const rows = got.rows.map((record) => {
-    if (!named) return html`<tr><td><time datetime="${new Date(record.at).toISOString()}" data-ago>${shortUtc(record.at)}</time></td><td>${councilOutcomeText(record, view.now)}</td></tr>`;
+    if (!named) return html`<tr><td>${timeHtml(record.at, view.now)}</td><td>${councilOutcomeText(record, view.now)}</td></tr>`;
     const text = operatorOf(view) ? got.texts?.[record.id] ?? null : null;
     const labelOf = (key) => text?.choices.find((c) => c.key === key)?.label ?? null;
     const ref = councilRefText(record.request);
@@ -391,10 +392,10 @@ export function needsSettled(view) {
     // One a later release settled may say its choice as what was chosen, not as what it would have: never a word that is not there.
     const key = record.would ?? record.person?.choice ?? record.lean ?? null;
     const votes = lastVotes(record).filter((v) => v.choice === key).length;
-    return html`<tr><td><span class="wt__t">${href === null ? html`<b>${ref}</b>` : html`<a class="link" href="${href}" title="${record.request.item.replace(/^[a-z]+:/, "")}">${ref}</a>`}${text?.words ? ` “${cutWords(text.words)}”` : null}<small>${councilKindWord(record.request.kind)}, ${ageText(Math.max(0, view.now - record.endedAt))} ago</small></span></td><td><span class="wt__t">${key === null ? "not known" : html`${record.outcomes.includes("settled") ? null : "would choose "}${keyWords(key, labelOf)}, ${count(votes)} of ${count(record.members.length)}${record.mode === "shadow" ? ", in shadow" : null}`}</span></td><td><a class="link" href="${councilHref(record.project, record.id)}">Its votes</a></td><td><span class="wt__t">${choseHtml(record, got.tallies?.[record.id], labelOf, view)}</span></td></tr>`;
+    return html`<tr><td><span class="wt__t">${href === null ? html`<b>${ref}</b>` : html`<a class="link" href="${href}" title="${record.request.item.replace(/^[a-z]+:/, "")}">${ref}</a>`}${text?.words ? ` “${cutWords(text.words)}”` : null}<small>${councilKindWord(record.request.kind)}, ${timeHtml(record.endedAt, view.now)}</small></span></td><td><span class="wt__t">${key === null ? "not known" : html`${record.outcomes.includes("settled") ? null : "would choose "}${keyWords(key, labelOf)}, ${count(votes)} of ${count(record.members.length)}${record.mode === "shadow" ? ", in shadow" : null}`}</span></td><td><a class="link" href="${councilHref(record.project, record.id)}">Its votes</a></td><td><span class="wt__t">${choseHtml(record, got.tallies?.[record.id], labelOf, view)}</span></td></tr>`;
   });
   const heads = named ? [["Request"], ["Choice"], ["Council run"], ["A person"]] : [["Asked"], ["What it came to"]];
-  return cardHtml(title, got.more > 0 ? `${count(got.rows.length)} of ${count(got.rows.length + got.more)}` : count(got.rows.length), html`${tableOf("What the councils settled", heads, rows)}${moreSettled(got)}${unshown}${under}`);
+  return cardHtml(title, got.more > 0 ? `${count(got.rows.length)} of ${count(got.rows.length + got.more)}` : count(got.rows.length), html`${tableOf("What the councils settled", heads, rows)}${moreSettled(got)}${unshown}`, SETTLED_HELP);
 }
 
 /** The asking run's record, where the window of runs the snapshot holds has it. */
@@ -438,12 +439,12 @@ function behindHtml(view, it, ref) {
  */
 function expiresText(view, it, ref) {
   const at = it.request.question?.expiresAt;
-  if (it.kind === "question") return Number.isFinite(at) ? `${shortUtc(at)}${expiryFromText(it.request.question, "it was asked")}, or when ${ref} closes` : null;
+  if (it.kind === "question") return Number.isFinite(at) ? html`${clockHtml(at, view.now)}${expiryFromText(it.request.question, "it was asked")}, or when ${ref} closes` : null;
   const ends = view.data?.approvalEnds?.ends;
   const id = it.request.approval?.requestId;
   if (checkOf(it, view)?.lost === true) return "never by itself: the job that could end it is gone";
   if (ends === null || typeof ends !== "object" || typeof id !== "string" || !Object.hasOwn(ends, id)) return "not known: its request was not read here";
-  return Number.isSafeInteger(ends[id]) ? `${shortUtc(ends[id])}, when it ${endsOf(checkOf(it, view)) === null ? "is declined" : "ends"} by itself` : "never by itself: it was asked with no deadline";
+  return Number.isSafeInteger(ends[id]) ? html`${clockHtml(ends[id], view.now)}, when it ${endsOf(checkOf(it, view)) === null ? "is declined" : "ends"} by itself` : "never by itself: it was asked with no deadline";
 }
 
 /** What the worker replaced or left out of a request's words (`request.held`), an operator's, whose load reads them. */
@@ -473,7 +474,7 @@ export function needsChecked(view) {
   const held = operatorOf(view) ? heldText(view, it) : null;
   const expires = expiresText(view, it, ref);
   const facts = [
-    ["Asked", html`${Number.isFinite(it.at) ? `${shortUtc(it.at)} ` : null}by <span class="code">${p.jobId}</span>${who === "" ? null : `, ${who}`}`],
+    ["Asked", html`${Number.isFinite(it.at) ? html`${clockHtml(it.at, view.now)} ` : null}by <span class="code">${p.jobId}</span>${who === "" ? null : `, ${who}`}`],
     ...(it.council !== null ? [["Council", councilFact(view, it.council)]] : s.councilsUnreachable === true ? [["Council", "not known: the councils could not be read"]] : []),
     ["Waiting behind it", behindHtml(view, it, ref)],
     // What an answer holds is for the person who may give one.
@@ -490,16 +491,17 @@ export function needsHow(view) {
   const step = (icon, title, text) => html`<li>${ui.icon(icon, { size: "sm" })}<span><b>${title}</b><small>${text}</small></span></li>`;
   // The card speaks to the person who decides; to anyone else it says that a person does.
   const rule = operator ? html`<a class="link" href="${hrefOf("answer-rules")}">${NEEDS_WORDS_OF_PAGE.rule}</a>` : NEEDS_WORDS_OF_PAGE.rule;
-  return cardHtml(operator ? NEEDS_WORDS_OF_PAGE.how : NEEDS_WORDS_OF_PAGE.howViewer, null, html`<ul class="wf-next">${step("parked", "pi asks", "with a priority, what it blocks, named choices and its recommendation; a reply on its issue resumes it too")}${step("fleet", "The council votes", `when its project has one: each member reads the request, the project and how ${operator ? "you decide" : "its person decides"}, and picks one choice`)}${step("flag", operator ? "You decide the rest" : "A person decides the rest", "every request for now, with the votes as advice; once a council may decide, which waits for #1241, what it could not settle: split, unsure, too little context, flagged, or outside its mandate")}</ul>${note(html`${operator ? NEEDS_WORDS_OF_PAGE.noOne : NEEDS_WORDS_OF_PAGE.noOne.replace("come to you", "come to a person")}${rule}${operator ? NEEDS_WORDS_OF_PAGE.orYou : ", or straight to a person."}`)}`);
+  return cardHtml(operator ? NEEDS_WORDS_OF_PAGE.how : NEEDS_WORDS_OF_PAGE.howViewer, null, html`<ul class="wf-next">${step("parked", "pi asks", "with a priority, what it blocks, named choices and its recommendation; a reply on its issue resumes it too")}${step("fleet", "The council votes", `when its project has one: each member reads the request, the project and how ${operator ? "you decide" : "its person decides"}, and picks one choice`)}${step("flag", operator ? "You decide the rest" : "A person decides the rest", "every request for now, with the votes as advice; once a council may decide, which waits for #1241, what it could not settle: split, unsure, too little context, flagged, or outside its mandate")}</ul>${note(html`${NEEDS_WORDS_OF_PAGE.noOne}${rule}${operator ? NEEDS_WORDS_OF_PAGE.orYou : ", or straight to a person."}`)}`, howHelp(operator));
 }
 
 /**
- * `p-wrq-states`, the card's fifteen, in its order and words: `[mark's kind or null, title, text, to a viewer]`, the last where
+ * `p-wrq-states`, the card's sixteen, in its order and words: `[mark's kind or null, title, text, to a viewer]`, the last where
  * the card's words speak to the person who decides.
  */
 export const NEED_STATES = Object.freeze([
   ["ask", "Awaiting a decision", "Its choices, the agent's recommendation, and your own answer.", "Its choices, the agent's recommendation, and a person's own answer."],
   ["decide", "Awaiting approval", "A raise inside the automation's declared cap, or an approval gate."],
+  ["todo", "A To do", "Only a person can do it, outside pi-dispatch. One held until a day waits in line."],
   [null, "With the council", "Votes so far and Decide now."],
   ["ready", "Settled by the council", "Its choice and the vote. In shadow the choice stays yours; a council that decides by itself waits for #1241.", "Its choice and the vote. In shadow the choice stays a person's; a council that decides by itself waits for #1241."],
   [null, "Advised", "The council's vote marks the recommended choice; you decide.", "The council's vote marks the recommended choice; a person decides."],
@@ -516,6 +518,7 @@ export const NEED_STATES = Object.freeze([
 ]);
 
 export function needsStates(view) {
-  const mark = { ask: markHtml("question"), decide: markHtml("approval"), fix: markHtml("failed"), ready: READY_MARK };
+  const viewer = !operatorOf(view);
+  const mark = { ask: markHtml("question", { viewer }), decide: markHtml("approval", { viewer }), todo: ui.mark("todo", { you: !viewer }), fix: markHtml("failed"), ready: READY_MARK };
   return cardHtml(NEEDS_WORDS_OF_PAGE.states, null, html`<div class="stts">${NEED_STATES.map(([kind, title, text, toViewer = text]) => tile(kind === null ? NO_MARK : mark[kind], title, operatorOf(view) ? text : toViewer))}</div>`);
 }

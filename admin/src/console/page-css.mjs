@@ -828,6 +828,9 @@ main>.cards-4>section>.card{height:100%}
 /** Venue declaration treatments and local switch wrapping, from gen_fleet2.py's card rules. */
 const FLEET_CSS = `${FLEET_DESIGN_CSS}
 
+/* A model's whole name is one word here: unbroken it put Cancel past the panel's edge, and on a phone it was cut to what reads as another model (#1325). */
+#p-delayed td[data-l="Why it waits"] .code{white-space:normal;overflow-wrap:anywhere}
+@media ${PHONE}{#p-delayed td[data-l="Why it waits"],#p-delayed td[data-l="Action"]{grid-column:1/-1}}
 .vw .ic{width:13px;height:13px}
 .vw--asserted>.chip{background:var(--surface-2);color:var(--ink);box-shadow:inset 0 0 0 1px var(--line-strong)}
 .vw--absent>.chip{background:transparent;color:var(--ink-muted);box-shadow:none;border:1px dashed var(--line)}

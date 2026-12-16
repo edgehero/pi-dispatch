@@ -27,7 +27,7 @@ import { NO_EXPLANATION } from "../words.mjs";
 import { html } from "./html.mjs";
 import { pageHref } from "./kit.mjs";
 import { PAGE_PATHS } from "./addresses.mjs";
-import { PAUSED_UNKNOWN_TEXT, timeHtml, utcText } from "./panels/common.mjs";
+import { PAUSED_UNKNOWN_TEXT, exactTimeHtml, utcText } from "./panels/common.mjs";
 
 // ── Parts ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -39,7 +39,7 @@ const nameOf = (value) => (typeof value === "string" && value !== "" ? value : n
 
 /** Parts as html: text escaped, a name in the code face, an instant as the console's `<time>`. */
 export function partsHtml(parts) {
-	return html`${(Array.isArray(parts) ? parts : []).map((p) => (p?.time !== undefined ? timeHtml(p.time) : p?.code !== undefined ? html`<span class="code">${p.code}</span>` : p?.t ?? ""))}`;
+	return html`${(Array.isArray(parts) ? parts : []).map((p) => (p?.time !== undefined ? exactTimeHtml(p.time) : p?.code !== undefined ? html`<span class="code">${p.code}</span>` : p?.t ?? ""))}`;
 }
 
 /**
@@ -536,7 +536,7 @@ export function waitMoreHtml(row, { ctx = {}, href = () => null, operator = fals
 	if (ex === null) return null;
 	const blocker = ex.blocker === null ? null : html`. ${partsHtml(ex.blocker)}`;
 	// The sentence already says a window's or a date's end, and a subscription's reset; a model wait's earliest model is new.
-	const free = ex.freeAt !== null && ex.freeAt !== ex.nextLookAt && Array.isArray(row.models) && row.models.length > 1 ? html`. The first frees up at ${timeHtml(ex.freeAt)}` : null;
+	const free = ex.freeAt !== null && ex.freeAt !== ex.nextLookAt && Array.isArray(row.models) && row.models.length > 1 ? html`. The first frees up at ${exactTimeHtml(ex.freeAt)}` : null;
 	const levers = leversHtml(ex.levers.filter((l) => !drop(l)), { href, operator });
 	// An operator acts; a viewer, who cannot, is shown where an operator changes it.
 	const lead = operator ? "What you can do" : "Where an operator changes it";

@@ -29,7 +29,7 @@ import { CONSOLE_AUDIT_ACTION_RE, CONSOLE_AUDIT_ACTIONS, CONSOLE_AUDIT_OUTCOME_R
 import { AUDIT_ACTOR_ROLES, AUDIT_EXAMINE_MAX, AUDIT_OUTCOME_WORDS, AUDIT_Q_MAX, auditDriver, auditFiltered, auditQueryString, isAuditRow } from "../audit-view.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
-import { msOf, timeHtml, usdText } from "./common.mjs";
+import { msOf, exactTimeHtml, usdText } from "./common.mjs";
 import { hrefOf } from "../addresses.mjs";
 
 /** What a role that is not an operator reads in the log's panel (the belt; see the header). */
@@ -205,7 +205,7 @@ function rowOf({ entry, pos, state, outcome = null }, chain, used) {
   return {
     id,
     mark: state === "damaged" ? "failed" : null,
-    cells: [html`<b>${entry.seq}</b>`, { when: true, html: html`<span class="au-at">${timeHtml(msOf(entry.at))}</span>` }, who, action, { wide: true, html: target }, outcomeCell(entry, state, outcome), reasonCell(reason)],
+    cells: [html`<b>${entry.seq}</b>`, { when: true, html: html`<span class="au-at">${exactTimeHtml(msOf(entry.at))}</span>` }, who, action, { wide: true, html: target }, outcomeCell(entry, state, outcome), reasonCell(reason)],
   };
 }
 
@@ -396,7 +396,7 @@ export function auditAbout(view) {
     // Issue #761: the rows an intact chain holds whose action or outcome this console does not know, only when there are
     // any (the check counts them only on an intact chain).
     ...(ok && c.unknown > 0 ? [["Not known to this console", `${rowsText(c.unknown)} (a newer release writes such rows)`]] : []),
-    ...(Number.isFinite(c?.checkedAt) ? [["Checked at", timeHtml(c.checkedAt)]] : []),
+    ...(Number.isFinite(c?.checkedAt) ? [["Checked at", exactTimeHtml(c.checkedAt)]] : []),
     ["Each row keeps", "who, what, target, outcome, reason and a hash of the row before"],
     ["Who sees it", "operators only; viewers do not see this page"],
   ];

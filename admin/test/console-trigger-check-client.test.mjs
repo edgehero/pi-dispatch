@@ -30,6 +30,10 @@ test("checker is disabled without script; viewer script enables it and sends pri
   call.answer(200, { html: "<p>Row 1 matches hypothetically.</p>" }); await flush();
   assert.match(w.result.textContent, /Row 1 matches/);
   assert.equal(w.field("labels").value, "go, now\n needs-review \n");
+  // Issue #1325: a time in the answer is said as it lands, as every page's is, and not half a minute later.
+  w.submit(w.form);
+  w.fetch.calls[1].answer(200, { html: '<p>Last run <time datetime="2026-10-24T11:58:00.000Z">2026-10-24 11:58 UTC</time></p>' }); await flush();
+  assert.equal(w.result.querySelector("time").textContent, "2m ago");
   assert.equal(w.document.activeElement, w.result);
   assert.equal(w.form.hasAttribute("aria-busy"), false);
   assert.deepEqual(w.history.states, []);

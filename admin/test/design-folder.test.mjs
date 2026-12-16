@@ -17,13 +17,8 @@ import { PULSE_TOKENS_SHA256, tokenCss } from "../src/console/pulse-tokens.mjs";
 // it, or record it as waiting and say what it changes. When the console pastes the waiting version, its hash becomes
 // PULSE_CSS_SHA256 and this constant goes back to null.
 
-/**
- * The design's bundle.css waiting to be pasted, or null when the paste is current. Waiting: the rules of a To do (#1470), of a
- * goal's tasks and of a review's findings (#1310), of the Automations pages, of an automation's own and of an always-on one's
- * (#1359), and of Home's runs in short (#1476), moved from the Work cards' page style or drawn there first, and the popover
- * behind a card head's ? (#1325). The console pastes it with the first page that draws one of them.
- */
-const DESIGN_CSS_WAITING_SHA256 = "91c45950ccbe4555670936006f74d210b4652f6c1e89d2ad4e8995f37e2730e1";
+/** The design's bundle.css waiting to be pasted, or null when the paste is current (then nothing waits). */
+const DESIGN_CSS_WAITING_SHA256 = null;
 
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const designFile = (path) => readFileSync(new URL(`../../design/system/${path}`, import.meta.url));

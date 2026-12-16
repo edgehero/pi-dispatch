@@ -25,7 +25,7 @@ import * as ui from "../kit.mjs";
 import { foldHtml, needItemHtml } from "../needs-you.mjs";
 import { cardOf, cardQuestions, raisedKindOf, requestsOf, residentQuestionIdOf } from "../task-board.mjs";
 import { waitContextOf, waitMoreHtml } from "../wait-words.mjs";
-import { RUN_ID_RE, ageText, canAct, draftsUnread, moneyHtml, plural, snapshotMissingText, utcText } from "./common.mjs";
+import { RUN_ID_RE, ageText, canAct, draftsUnread, moneyHtml, plural, snapshotMissingText, clockHtml } from "./common.mjs";
 import { DECIDE_NOW_TEXT, decideNowForm, standsText } from "../council-part.mjs";
 import { HOME_LANES } from "./home.mjs";
 import { hrefTo, needsItemsOf, needsOf, projectSlot, projectsByJob } from "./overview.mjs";
@@ -39,7 +39,7 @@ export const TASK_PAGE_WORDS = Object.freeze({
   answered: "Its answer",
   now: "Now",
   story: "Story",
-  storySub: "what happened, in order, in UTC",
+  storySub: "what happened, in order",
   work: "This work",
   open: "Open",
   message: "Message pi",
@@ -59,7 +59,6 @@ export const ITEM_CLOSED = "item-closed";
 
 const operatorOf = (view) => view?.role === "operator";
 const itemOf = (view) => (typeof view?.query?.item === "string" ? view.query.item : "");
-const MONTHS = Object.freeze(["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]);
 
 /** The page's view as the side panel's words take it: the task open is the one the page is of. */
 const boardView = (view) => ({ ...view, query: { ...view.query, open: itemOf(view) } });
@@ -120,7 +119,7 @@ export function taskHeadEnd(view) {
 
 /** One state as its tile: its mark, its title, its sentence and at most one action. */
 const tile = ({ mark = NO_MARK, title, text, acts = null }) => html`<article class="stt">${mark}<div><b>${title}</b><p>${text}</p>${acts === null ? null : html`<div class="tk__acts">${acts}</div>`}</div></article>`;
-const ASK_MARK = html`<span class="mk mk--ask" role="img" aria-label="Asks you" title="Asks you">?</span>`;
+const ASK_MARK = (view) => ui.mark("ask", { you: view?.role === "operator" });
 
 /**
  * What stands over the page beside what it needs, each a line: a pull request that went wrong while a person is asked, its
@@ -137,7 +136,7 @@ export function taskStates(view) {
     // Issue #1240: its project's council has it now. A person may decide it all the same, and Decide now gives them the votes so far.
     if (councilHas(p.council, view.now)) said.push(tile({ title: TASK_WORDS.withCouncil, text: `${standsText(p.council, view.now)}. ${canAct(view) ? DECIDE_NOW_TEXT : "A person may decide it at any time."}`, acts: canAct(view) && typeof p.council.id === "string" ? decideNowForm(p.council) : null }));
     const d = draftStateOf(p, view);
-    if (d !== null) said.push(tile({ mark: d.mark === "ask" ? ASK_MARK : NO_MARK, title: d.title, text: d.text, acts: d.href ? html`<a class="link" href="${d.href}">${d.label}</a>` : null }));
+    if (d !== null) said.push(tile({ mark: d.mark === "ask" ? ASK_MARK(view) : NO_MARK, title: d.title, text: d.text, acts: d.href ? html`<a class="link" href="${d.href}">${d.label}</a>` : null }));
   }
   const pr = card?.pr ?? record?.pr ?? null;
   // Issue #1309: what went wrong on its pull request while a person is asked. The request holds any follow-up, so the answer is first.
@@ -145,7 +144,7 @@ export function taskStates(view) {
   if (meanwhile !== null) {
     const conflict = (card?.mergeable ?? record?.mergeable) === "conflict";
     const red = (card?.checks ?? record?.checks)?.state === "failed";
-    said.push(tile({ mark: ASK_MARK, title: `${conflict && red ? "Failed checks and a conflict" : conflict ? "A conflict" : "Failed checks"} while it waits`, text: `${meanwhile.replace(/^Meanwhile (.)/, (_, c) => c.toUpperCase())} ${operator ? "Answer the question first; then pi goes on." : "A person answers the question first."}` }));
+    said.push(tile({ mark: ASK_MARK(view), title: `${conflict && red ? "Failed checks and a conflict" : conflict ? "A conflict" : "Failed checks"} while it waits`, text: `${meanwhile.replace(/^Meanwhile (.)/, (_, c) => c.toUpperCase())} ${operator ? "Answer the question first; then pi goes on." : "A person answers the question first."}` }));
   }
   const closed = closedWhileWorking(card);
   if (closed !== null) {
@@ -268,20 +267,13 @@ export function taskAsk(view) {
 
 // ---- its story and its facts --------------------------------------------------------------------------------------------------------------
 
-/** An instant as the story's column holds it (the card's): the time of today, the day with it before that, whole on hover. */
-function storyWhen(ms, now) {
-  const iso = new Date(ms).toISOString();
-  const today = Number.isFinite(now) && new Date(now).toISOString().slice(0, 10) === iso.slice(0, 10);
-  const d = new Date(ms);
-  return html`<time datetime="${iso}" title="${utcText(ms)}" data-ago>${today ? iso.slice(11, 16) : `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${iso.slice(11, 16)}`}</time>`;
-}
 
 /** `p-wt-story`: everything pi-dispatch keeps of what happened on the task, oldest first. */
 export function taskStory(view) {
   const { card, record, requests } = taskOf(view);
   const lines = card === null && record === null ? [] : storyOf(card, record, boardView(view), { max: Infinity, answers: answersOf(requests, record, view) });
   if (lines.length === 0) return html``;
-  return wfCard(TASK_PAGE_WORDS.story, TASK_PAGE_WORDS.storySub, html`<ol class="wf-act wf-act--wide">${lines.map((l) => html`<li><span>${storyWhen(l.at, view.now)}</span>${ui.icon(l.icon, { size: "sm" })}<span>${l.text}</span></li>`)}</ol>`);
+  return wfCard(TASK_PAGE_WORDS.story, TASK_PAGE_WORDS.storySub, html`<ol class="wf-act wf-act--wide">${lines.map((l) => html`<li><span>${clockHtml(l.at, view.now)}</span>${ui.icon(l.icon, { size: "sm" })}<span>${l.text}</span></li>`)}</ol>`);
 }
 
 /** `p-wt-props`: about this task: where it stands, whose it is, what its runs were and cost, and what is under the hood. */

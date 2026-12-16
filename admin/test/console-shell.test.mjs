@@ -325,23 +325,20 @@ test("who is signed in: the person menu's summary, the name and role, escaped, w
   assert.equal(await av("ÉLodie"), "él", "any script's letters");
   assert.equal(await av("7Ops"), "7o", "digits count as letters");
   assert.equal(await av("<>!"), "-");
-  // When this session signed in (#1356): an age, its UTC instant its title, a <time data-ago> the script leaves as the
-  // server wrote it; nothing where the start or the clock is not known, or the start is later than the page.
+  // When this session signed in (#1356): an age, its UTC instant its title, as every page says one; nothing where the start or the clock is not known, or the start is later than the page.
   const since = Date.UTC(2026, 9, 8, 13, 39);
   const menuOf = async (session, now) => String((await renderPage("overview", { query: {}, session: { name: "ops", role: "operator", ...session }, data: { now, env: {} } })).html);
-  assert.ok((await menuOf({ since }, since + 125 * 60_000)).includes('<div class="wf-menu__b"><p class="wf-menu__l">Signed in <time datetime="2026-10-08T13:39:00.000Z" data-ago title="Signed in 8 Oct, 13:39 UTC">2h 5m ago</time></p><div class="wf-menu__nav"'));
+  assert.ok((await menuOf({ since }, since + 125 * 60_000)).includes('<div class="wf-menu__b"><p class="wf-menu__l">Signed in <time datetime="2026-10-08T13:39:00.000Z" title="Signed in 2026-10-08 13:39 UTC">2h ago</time></p><div class="wf-menu__nav"'));
   // Past seven days, the date (the card's rule: times relative for 7 days).
-  assert.ok((await menuOf({ since }, since + 8 * 86_400_000)).includes('data-ago title="Signed in 8 Oct, 13:39 UTC">8 Oct</time>'));
-  assert.ok((await menuOf({ since }, since + 7 * 86_400_000)).includes('>7d 0h ago</time>'), "seven days is still an age");
+  assert.ok((await menuOf({ since }, since + 8 * 86_400_000)).includes('title="Signed in 2026-10-08 13:39 UTC">8 Oct 13:39 UTC</time>'));
   for (const [session, now] of [[{}, since], [{ since }, Number.NaN], [{ since: since + 1 }, since], [{ since: "2026-10-08" }, since], [{ since: 9e15 }, 9e15]]) assert.ok(!(await menuOf(session, now)).includes("wf-menu__l"), JSON.stringify(session));
-  assert.equal(String(signedInHtml(since, since + 30_000)), '<p class="wf-menu__l">Signed in <time datetime="2026-10-08T13:39:00.000Z" data-ago title="Signed in 8 Oct, 13:39 UTC">30s ago</time></p>');
+  assert.equal(String(signedInHtml(since, since + 30_000)), '<p class="wf-menu__l">Signed in <time datetime="2026-10-08T13:39:00.000Z" title="Signed in 2026-10-08 13:39 UTC">now</time></p>');
   // Every section in the menu, for a phone (the stylesheet hides it above one): the role's, plain links, no current
   // item and no id, after the signed-in line and before the theme.
   const group = (page) => /<div class="wf-menu__nav" role="group" aria-label="Every section">([^]*?)<\/div>/.exec(page)?.[1] ?? null;
   const links = (page) => [...group(page).matchAll(/<a class="wf-menu__i" href="([^"]*)"><svg[^]*?<span>([^<]*)<\/span><\/a>/g)].map((m) => [m[1], m[2]]);
   assert.deepEqual(links((await draw("overview")).html), [...SIDEBAR.work, ...SIDEBAR.system].map(([id, label]) => [PAGES[sectionOf(id).page].path, label]));
   assert.ok(!/aria-current|\sid=/.test(group((await draw("runs", { role: "viewer" })).html)));
-  assert.ok(CONSOLE_SCRIPT.includes('if (els[i].getAttribute("data-ago") === null) localTime(els[i]);'), "the script rewrites every other time to the reader's clock");
   // Sign out says what it ends: this browser's session, and a remembered browser's memory too.
   assert.deepEqual([SIGN_OUT_WORDS, SIGN_OUT_REMEMBERED_WORDS], ["this browser only", "this browser only, which stops remembering it"]);
   assert.ok((await menuOf({}, 0)).includes(`<span>Sign out<small>${SIGN_OUT_WORDS}</small></span></button>`));
@@ -592,7 +589,7 @@ test("a page drawn once says when, beside Reload to its own address; a live page
     assert.equal(count(html, 'id="live-note"'), live ? 1 : 0, `${name}: the notes on a live page`);
   }
   const reload = (q) => `<a class="btn btn--sm btn--ghost" href="${q}"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-rerun"></use></svg>Reload</a>`;
-  const drawn = `<div class="wf-head__end"><span class="drawn"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-clock"></use></svg><span>Drawn at <time datetime="2026-10-08T15:39:08.000Z">15:39 UTC</time> · not live</span></span>`;
+  const drawn = `<div class="wf-head__end"><span class="drawn"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-clock"></use></svg><span>Drawn at <time datetime="2026-10-08T15:39:08.000Z" data-time="clock" title="2026-10-08 15:39 UTC">15:39 UTC</time> · not live</span></span>`;
   const config = (await draw("config", { data: { now: NOW } })).html;
   assert.ok(config.includes("<h1>Settings</h1>"));
   assert.ok(config.includes(`${drawn}${reload("/settings")}</div></div>`));
@@ -620,7 +617,7 @@ test("the live notes: four, each hidden in its box, the limit's from the console
   // The operators' reserve is the server's (#1356, the WorkLive card).
   assert.equal(LIVE_STREAMS_OPERATOR_RESERVE, STREAMS_OPERATOR_RESERVE);
   assert.ok(notes.includes('<a class="btn btn--sm btn--primary" href="/runs?project=web">Reload</a>'), "the limit note's Reload, the page's own address");
-  assert.ok(notes.includes('<p class="banner__t">Shown as last seen<span class="live-note__at"> at <time data-since></time></span></p>'), "the time is the script's to write");
+  assert.ok(notes.includes('<p class="banner__t">Shown as last seen<span class="live-note__at"> at <time data-since data-time="exact"></time></span></p>'), "the time is the script's to write");
   for (const bad of [null, 0, -1, 1.5, "4", Number.NaN]) {
     const t = String(liveNoteHtml({ maxStreams: bad }));
     assert.ok(t.includes("One token may hold only a few live tabs, and the console 32 in all, of which 8 are kept for operators.") && !t.includes("{maxStreams}"), `${String(bad)}: no wrong number`);

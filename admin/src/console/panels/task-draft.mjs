@@ -38,9 +38,9 @@ export const TASK_DRAFT_WORDS = Object.freeze({
   putBack: "Put mine back",
 });
 
-const FIX = html`<span class="mk mk--fix" role="img" aria-label="Needs a fix" title="Needs a fix">${ui.icon("attention", { size: "sm" })}</span>`;
-const PLAIN = html`<span class="mk" aria-hidden="true"></span>`;
-const RUN = html`<span class="mk mk--run" role="img" aria-label="Working" title="Working">${ui.icon("running", { size: "sm" })}</span>`;
+const FIX = ui.mark("fix");
+const PLAIN = ui.mark();
+const RUN = ui.mark("run");
 /** The card's tile for a state: what it is, what that means, and the one thing to do next. */
 export const tile = (title, text, { fix = false, run = false, acts = null } = {}) => html`<article class="stt">${fix ? FIX : run ? RUN : PLAIN}<div><b>${title}</b><p>${text}</p>${acts === null ? null : html`<div class="tk__acts">${acts}</div>`}</div></article>`;
 
@@ -91,7 +91,7 @@ export function draftOffer(nt, view) {
   // While one is on its way or over, its own panel has the button, so it is right however the draft ends.
   const first = typeof view.query?.draft !== "string";
   const acts = first ? askButton("Draft it", capMicros) : shown === null ? null : html`${askButton("Draft again", capMicros)}<a class="btn btn--sm btn--ghost" href="${hrefTo(view, "task-new", { project: nt.project.id, ...(nt.repository ? { repository: nt.repository.member } : { folder: nt.folder.at + 1 }) }) ?? "/tasks/new"}" data-nt-own>${TASK_DRAFT_WORDS.own}</a>`;
-  return html`${acts === null ? null : html`<div class="tk__acts">${acts}</div>`}<p class="wf-hint">pi reads only what you write here and ${nt.repository ? html`${on}'s code` : `the last commit of ${on}`}, with <span class="wf-mono">${provider}/${model}</span>. It drafts; you decide. A draft has a small cap of its own, ${moneyHtml(capMicros)}, apart from the task's limit. ${shown === null ? TASK_DRAFT_WORDS.byHand : null}</p>`;
+  return html`${acts === null ? null : html`<div class="tk__acts">${acts}</div>`}<p class="wf-hint">pi reads only these words and ${nt.repository ? html`${on}'s code` : `the last commit of ${on}`}, with <span class="wf-mono">${provider}/${model}</span>. A draft costs at most ${moneyHtml(capMicros)}, beside the task's limit.</p>${shown === null ? html`<p class="wf-hint">${TASK_DRAFT_WORDS.byHand}</p>` : null}`;
 }
 
 /** What the form is filled with: the draft's own fields, or a task by hand, whose words are the person's where they asked for a draft. */

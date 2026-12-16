@@ -70,7 +70,7 @@ test("the console's Doctor panel: per host its age, counts and problems with fix
     return cardText(parsed.within(host));
   };
   assert.ok(doc.nodes.some((node) => node.classes.includes("fl-chk") && doc.descendants(node).some((child) => child.classes.includes("tone-failed"))), "the failing check has a failure indication");
-  assert.match(out, /Doctor ran 3h 0m ago/);
+  assert.match(out, /Doctor ran <time datetime="[^"]+" title="[^"]+">3h ago<\/time>/);
   assert.match(out, /Worker 4\.3\.1/);
   assert.match(hostText("mini1"), /1 failing 1 warning 40 passing/, "the count strip belongs to mini1");
   assert.match(hostText("mini1"), /run by the worker/);
@@ -79,7 +79,7 @@ test("the console's Doctor panel: per host its age, counts and problems with fix
   assert.match(hostText("mini1"), /Fix: fix <path> so it loads/, "the failing check keeps its actionable fix despite emphasis markup");
   assert.doesNotMatch(out, /node\.1/, "an ok check is never listed");
   assert.match(out, /href="\/fleet\/host\?name=build3">build3<\/a>/);
-  assert.match(out, /Doctor ran 3d 0h ago/);
+  assert.match(out, /Doctor ran <time datetime="[^"]+" title="[^"]+">(Sun|Mon|Tue|Wed|Thu|Fri|Sat) \d\d:\d\d UTC<\/time>/);
   assert.match(out, /Worker 4\.3\.0/);
   assert.match(hostText("build3"), /0 failing 0 warnings? 30 passing/, "the passing host has its own count strip");
   assert.match(hostText("build3"), /run on the host by uid 0/);
@@ -109,7 +109,7 @@ test("the console shows the published cooldown's model, cause, reset and observa
   const label = "Model anthropic/primary is cooling down until 2026-10-21T10:00:00.000Z (quota-exhausted)";
   const row = { ...ROWS[0], checks: [{ id: "models.1", level: "warn", label, fix: "new jobs use only the reviewed fallback list" }], counts: { ok: 1, warn: 1, fail: 0 } };
   const out = render(fleetDoctor, snapshot({ hosts: [row], more: 0 }));
-  assert.match(out, /Doctor ran 3h 0m ago/);
+  assert.match(out, /Doctor ran <time datetime="[^"]+" title="[^"]+">3h ago<\/time>/);
   assert.ok(out.includes(label));
   assert.match(out, /reviewed fallback list/);
 });
@@ -243,7 +243,7 @@ const firstRun = (over = {}) => ({
   runs: [],
   runsDay: { runs: [], floor: false, partial: false },
   triggers: { triggers: [] },
-  doctor: { hosts: [{ name: "build3", ageMs: 2 * M, counts: { ok: 1, warn: 1, fail: 1 }, checks: [{ id: "egress.proxy", level: "fail", label: "Egress proxy is not on this host (pi-egress-proxy)." }, { id: "provider.key", level: "warn", label: "Provider key not set" }], more: 0 }], more: 0 },
+  doctor: { hosts: [{ name: "build3", at: AT - 2 * M, ageMs: 2 * M, counts: { ok: 1, warn: 1, fail: 1 }, checks: [{ id: "egress.proxy", level: "fail", label: "Egress proxy is not on this host (pi-egress-proxy)." }, { id: "provider.key", level: "warn", label: "Provider key not set" }], more: 0 }], more: 0 },
   ...over,
 });
 const stepOf = (state, id) => state.steps.find((s) => s.id === id);
@@ -259,7 +259,7 @@ test("first run: eight steps in doctor's order, each state a status the kit draw
   assert.equal(st.ready, 3);
   assert.equal(st.lead, "The console is up. Two steps stand between this deployment and its first job.");
   assert.equal(st.sub, "Jobs start once a worker runs and its egress proxy is up. This page updates as each step is done.");
-  assert.deepEqual(st.doctor, { host: "build3", ageMs: 2 * M });
+  assert.deepEqual(st.doctor, { host: "build3", ageMs: 2 * M, at: AT - 2 * M });
 });
 
 test("first run says a triggers file it could not read, and no step reads that as a deployment with no trigger", () => {
