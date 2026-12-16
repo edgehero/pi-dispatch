@@ -45,6 +45,7 @@
  * verbs read them, so the drain works even when the rest of the config is broken. It is not the fleet's pause: a
  * peer's own queue is neither paused nor waited for.
  */
+import { CONSUMER_SHUTDOWN_MS } from "./consumer-supervision.mjs";
 import { spawn as nodeSpawn } from "node:child_process";
 import { accessSync, constants as fsConstants, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { lookup as dnsLookup } from "node:dns/promises";
@@ -899,7 +900,7 @@ export async function serviceUnitState({ which, platform = process.platform, hom
 		const res = await runQuery(ctx, "launchctl", ["print", `gui/${euid}/${paths.name}`]);
 		if (res.code === null) return { ...base, installed: true, running: null };
 		if (res.code !== 0) return { ...base, installed: true, running: false };
-		return { ...base, installed: true, running: /^\s*state = running\s*$/m.test(res.stdout) || /^\s*pid = \d+\s*$/m.test(res.stdout) };
+		return { ...base, installed: true, running: launchdPrintRuns(res.stdout) };
 	}
 	if (platform === "linux") {
 		const activeState = async (args, unit) => {
@@ -2059,9 +2060,83 @@ async function doStop(ctx) {
 }
 
 /**
+ * Issue #1491: how long a macOS stop waits for its unit to stop running. `launchctl kill` only delivers the signal, where
+ * `systemctl stop` waits for the unit to stop, and it arms no `ExitTimeOut` (measured on a launchd agent with
+ * `ExitTimeOut` 5 that drains for 60 s: no SIGKILL came; launchd's timeout belongs to bootout). So the bound is the
+ * worker's own: it ends its drain within `CONSUMER_SHUTDOWN_MS`, and this leaves it room to exit. Past it the stop fails:
+ * something keeps the process up, and a start would find it still running.
+ */
+export const LAUNCHD_STOP_WAIT_MS = CONSUMER_SHUTDOWN_MS + 15_000;
+const LAUNCHD_STOP_POLL_MS = 250;
+
+/**
+ * What `launchctl print gui/<uid>/<label>` says of its process: whether it runs (`state = running`, or a pid) and its pid.
+ * The one reading of that answer, for a stop's wait and for `serviceUnitState` alike.
+ */
+export function launchdPrintRuns(stdout) {
+	return /^\s*state = running\s*$/m.test(stdout) || /^\s*pid = \d+\s*$/m.test(stdout);
+}
+const launchdPrintPid = (stdout) => Number(/^\s*pid = (\d+)\s*$/m.exec(stdout)?.[1]) || null;
+
+/**
+ * `launchctl print`'s exit for a unit the domain does not hold (measured: 113, "Could not find service"). Every other
+ * failure (112 for a domain that is not there, 125, 1) says nothing of the unit, so it reads as unknown, never stopped.
+ */
+const LAUNCHD_NOT_LOADED = 113;
+
+/** A launchd unit as `launchctl print` says it is: loaded or not, whether it runs and its pid; null where launchctl could not tell. */
+async function launchdUnit(ctx, paths) {
+	const res = await runQuery(ctx, "launchctl", ["print", `gui/${ctx.euid}/${paths.name}`]);
+	if (res.code === LAUNCHD_NOT_LOADED) return { loaded: false, running: false, pid: null };
+	if (res.code !== 0) return { loaded: null, running: null, pid: null };
+	return { loaded: true, running: launchdPrintRuns(res.stdout), pid: launchdPrintPid(res.stdout) };
+}
+
+/**
+ * Issue #1491: the macOS stop, made what `systemctl stop` is. It reads the unit first, sends the SIGTERM, and then waits
+ * until the process it signalled is gone, so a start that follows (restart, with or without --drain) finds it stopped: a
+ * `launchctl kickstart` that comes while the worker still drains does nothing, and the worker's clean exit 0 then stays
+ * stopped under KeepAlive's SuccessfulExit false. Before issue #1465 the stop ended in exit 143, which KeepAlive restarted,
+ * and that hid it.
+ *   - A loaded unit with no process is stopped already, as `systemctl stop` of an inactive unit succeeds (`launchctl kill`
+ *     answers "No process to signal", exit 3, there).
+ *   - Another pid running where the one signalled was is a process launchd started again after a nonzero exit (a worker of
+ *     5.7.0 or before dies by 143; `fatalExit` exits 1): the one signalled is gone, and the caller is told which runs now,
+ *     never that the stop is stuck.
+ *   - NOT bootout, which unloads the unit. `kickstart -k` would do for a restart alone (measured on a launchd agent: the
+ *     same SIGTERM, a full drain, then a new process), but a stop has no start to pair it with, and `backup`, `restore` and
+ *     the drain restart all stop through here.
+ * Resolves `{ code: 0 }` once stopped, `{ code: 0, already: true }` for a unit that was not running, `{ code: 0, again }`
+ * with the new pid, `{ code: 0, stuck }` where the wait ran out, and `{ code }` where the kill failed.
+ */
+async function launchdStop(ctx, paths, start) {
+	const before = await launchdUnit(ctx, paths);
+	if (before.loaded === true && before.running === false) return { code: 0, already: true };
+	const code = await run(ctx, "launchctl", ["kill", "SIGTERM", `gui/${ctx.euid}/${paths.name}`]);
+	if (code !== 0) {
+		// Gone between the read and the kill, or not loaded at all: only the first is a stop that is done.
+		const unit = code === null ? null : await launchdUnit(ctx, paths);
+		if (unit?.loaded === true && unit.running === false) return { code: 0, already: true };
+		return { code };
+	}
+	const deadline = ctx.now() + LAUNCHD_STOP_WAIT_MS;
+	for (;;) {
+		const now = await launchdUnit(ctx, paths);
+		if (now.running === false) return { code: 0 };
+		if (before.pid !== null && now.pid !== null && now.pid !== before.pid) return { code: 0, again: now.pid };
+		if (ctx.now() >= deadline) {
+			const why = now.running === null ? "whether it stopped could not be read from launchctl" : `it still runs ${Math.round(LAUNCHD_STOP_WAIT_MS / 1000)} s after its SIGTERM`;
+			return { code: 0, stuck: `${paths.name} was sent its stop, but ${why}. See \`launchctl print gui/${ctx.euid}/${paths.name}\`; once it no longer runs, \`${start}\` starts it` };
+		}
+		await ctx.sleep(LAUNCHD_STOP_POLL_MS);
+	}
+}
+
+/**
  * Thin per-OS start/stop. macOS stop is `launchctl kill SIGTERM`, NOT bootout: bootout unloads the
  * unit entirely, while kill delivers the same graceful SIGTERM systemd's stop does — the worker
- * drains, exits 0, and KeepAlive's SuccessfulExit=false leaves a clean exit stopped.
+ * drains, exits 0, and KeepAlive's SuccessfulExit=false leaves a clean exit stopped. Since issue #1491 it then waits
+ * for the unit to stop (`launchdStop`), as systemd's stop does.
  */
 async function startStop(ctx, verb) {
 	const paths = unitPaths(ctx);
@@ -2074,10 +2149,18 @@ async function startStop(ctx, verb) {
 			const loaded = await run(ctx, "launchctl", ["bootstrap", `gui/${ctx.euid}`, paths.installPath]);
 			if (loaded !== 0) return fail(ctx.err, "the previewed LaunchAgent could not be loaded");
 		}
-		code =
-			verb === "start"
-				? await run(ctx, "launchctl", ["kickstart", `gui/${ctx.euid}/${paths.name}`])
-				: await run(ctx, "launchctl", ["kill", "SIGTERM", `gui/${ctx.euid}/${paths.name}`]);
+		if (verb === "start") code = await run(ctx, "launchctl", ["kickstart", `gui/${ctx.euid}/${paths.name}`]);
+		else {
+			const flag = ctx.which === "worker" ? "" : ` --${ctx.which}`;
+			const stop = await launchdStop(ctx, paths, `pi-dispatch service start${flag}`);
+			if (stop.stuck) return fail(ctx.err, stop.stuck);
+			if (stop.already || stop.again) {
+				const keep = ctx.restarting ? "" : `: \`launchctl bootout gui/${ctx.euid}/${paths.name}\` keeps it stopped`;
+				ctx.out(stop.already ? `stopped ${paths.name} (it was not running)\n` : `stopped ${paths.name}, and launchd started it again at once (pid ${stop.again}), since it did not exit cleanly${keep}\n`);
+				return 0;
+			}
+			code = stop.code;
+		}
 	} else if (ctx.platform === "linux") {
 		code = await run(ctx, "systemctl", ["--user", verb, paths.name]);
 	} else {
@@ -2089,6 +2172,8 @@ async function startStop(ctx, verb) {
 }
 
 async function doRestart(ctx, values) {
+	// Issue #1491: a stop that launchd answers with a new process says so without the advice to keep it stopped.
+	ctx.restarting = true;
 	if (!values.drain) {
 		const stopped = await doStop(ctx);
 		if (stopped !== 0) return stopped;

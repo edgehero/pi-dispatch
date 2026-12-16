@@ -3178,6 +3178,72 @@ money with no upstream turn limit (`REQ-RUNNER-TURN-BUDGET`).
 - **Traces to**: `DES-WRAPPER-STOPS-WHAT-IT-STARTED`, `DES-WATCHERS-CLOSE-WITH-THE-WORKER`,
   `DES-SHUTDOWN-RELEASES-THE-SHARED-CLIENT`, `REQ-DEPLOYMENT-BOOTSTRAP`, `REQ-BACKUP-RESTORE`
 
+## DES-LAUNCHD-STOP-WAITS
+
+- **Decision** (NEW 2026-12-16, issue #1491): on macOS `pi-dispatch service stop` reads the unit (`launchctl print
+  gui/<uid>/<label>`: `state = running` or a pid, and the pid), sends `launchctl kill SIGTERM`, and then waits until the
+  process it signalled is gone, polled every 250 ms for at most `LAUNCHD_STOP_WAIT_MS`, 45 seconds: the worker's own
+  shutdown bound, `CONSUMER_SHUTDOWN_MS` (30 s), and room for it to exit. Only then does it say `stopped`, as
+  `systemctl stop` does on Linux. A restart, with or without `--drain`, of the worker, the receiver or the console,
+  starts the unit only after that.
+  - A loaded unit with no process is stopped already, and is not signalled: the stop says `stopped <label> (it was not
+    running)`, as `systemctl stop` of an inactive unit succeeds, so a restart of a worker that is down starts it. One that
+    ran at the read and was gone at the kill (`launchctl kill` answers "No process to signal", exit 3) is the same.
+  - Another pid running where the signalled one was is a process launchd started again after an exit that was not clean
+    (a worker of 5.7.0 or before dies by 143, `fatalExit` exits 1): the stop says so with the new pid and the `bootout`
+    line that keeps it stopped, and exits 0, so `backup` and `restore` then find it running and refuse as their own words
+    say (`docs/backup.md`).
+  - A unit whose signalled process still runs past the wait, or whose state launchctl cannot tell, fails the stop with
+    the `launchctl print` line to look at and the `pi-dispatch service start` of that component (`--receiver`,
+    `--console`) to run once it no longer runs. A restart then starts nothing.
+  - A kill refused on a unit that is not loaded fails as before.
+
+  `launchdPrintRuns` reads whether the `print` answer says the unit runs, for this wait and for `serviceUnitState`
+  (`DES-BACKUP-RESTORE`). Only `print`'s exit 113 ("Could not find service", measured) is a unit that is not loaded; any
+  other failure (112 for a domain that is not there) is unknown, never stopped. In a restart, a process launchd started
+  again is said without the `bootout` advice.
+- **Why**: `launchctl kill` only delivers the signal. The restart ran `launchctl kickstart` right after it, while the
+  worker still drained, and launchd answers a kickstart of a unit that runs with exit 0 and nothing else. The worker then
+  finished its drain and exited 0, and `KeepAlive` with `SuccessfulExit` false leaves a clean exit stopped, so a restart
+  left no worker running and said `started`. Until issue #1465 the stop ended in exit 143, which launchd restarts, and
+  that hid it for the worker; its fix (`DES-STOP-HANDLERS-STAY-ARMED`) is what made the race show. The console and the
+  receiver load no signal-exit, so their restarts could race before 5.7.1 too. Seen on a deployment upgraded from
+  5.7.2 to 5.7.3, where the worker's log ended in `worker_stopped` (code 0) with no `worker_started` after it and
+  `launchctl print` said `not running`, `last exit code = 0`, for the worker and the console both. Measured on a bare
+  launchd agent with the same `KeepAlive` that drains for 3 s on SIGTERM: the kill and an immediate kickstart left it
+  stopped after its drain. And on one with `ExitTimeOut` 5 that drains for 60 s: no SIGKILL came in 20 s, so
+  `launchctl kill` arms no exit timeout, and the wait is bounded by what the worker bounds itself to.
+- **How it is held**: `worker/test/service.test.mjs`, five macOS tests of issue #1491: a unit that still runs for one to
+  three reads after its SIGTERM is started only after the read that says it stopped, for a plain restart, `--receiver`,
+  `--console` and `--drain` (whose queues are resumed after the start); a unit that is not running is started without a kill, and
+  one gone between the read and the kill too; another pid after the kill is said as a process launchd started again,
+  with the `bootout` advice for a stop and without it for a restart;
+  one that never stops is failed after exactly `LAUNCHD_STOP_WAIT_MS` of sleeps, held to `CONSUMER_SHUTDOWN_MS` plus
+  15 s, with the start of its own component named, and is never kicked; one whose state cannot be read is never taken
+  as stopped, also where `print` fails with 112 or 125; a kill that fails on a unit that is not loaded fails as before.
+  The five fail on the stop before this change.
+- **`backup` and `restore`** stop each writer through this stop, so a stop signal they get during it (Ctrl-C,
+  `--deadline-ms`) is acted on once that writer's stop has ended, at most 45 s later, where their own poll used to see it
+  within a second. Deliberately: cut short, the stop would leave a writer still draining, and the start that follows
+  every refusal would be the kickstart that does nothing.
+- **Rejected**: *`launchctl kickstart -k` for the restart*. Measured on the same agent: it sends the same SIGTERM, lets
+  the drain finish and starts a new process, so it would do for a restart alone. But `service stop`, `backup` and
+  `restore` stop through the same code and have no start to pair it with, and the drain restart composes a stop and a
+  start, so the stop waits once for all of them. *bootout and bootstrap*: bootout unloads the unit, which a stop must
+  not do (`startStop`'s comment since the first macOS units). *Waiting in the restart only*: `service stop` would still
+  say `stopped` while the worker drains, and a `service start` right after it would be the same no-op. *A wait as long as
+  the plists' `ExitTimeOut`*: that timeout is not armed by `launchctl kill` (measured above).
+- **Residuals**: a process that exits and is started again by launchd between the read and the kill (milliseconds; more
+  likely in a crash loop) gets the SIGTERM, and the wait then reads the new pid as launchd's restart, so a restart's start
+  meets it draining. `planServiceSetup` keeps its own reading of `state = running` for its readback, without the pid. A
+  start that comes while a writer still drains for any other reason (a `backup` that refused after a
+  stop that failed, then starts everything it stopped) is still the kickstart that does nothing; `pi-dispatch service
+  start` once the writer has stopped starts it. A stop on Windows (`nssm stop`) and on Linux (`systemctl --user stop`)
+  already waits, and this changes neither. `backup` and `restore` keep their own 60 s wait after the stop
+  (`DES-BACKUP-RESTORE`), which finds the unit stopped at once, or one that launchd started again.
+- **Traces to**: `REQ-DEPLOYMENT-BOOTSTRAP`, `DES-STOP-HANDLERS-STAY-ARMED`, `DES-BACKUP-RESTORE`; implemented in
+  `worker/src/service.mjs` (`launchdStop`, `startStop`).
+
 ## DES-WATCHERS-CLOSE-WITH-THE-WORKER
 
 - **Decision** (issue #295): every live-edit directory watch the worker arms — `triggers.json`,
@@ -26509,7 +26575,12 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
   installed them (`runService stop`, `runService start`), the receiver also as compose's receiver container of this
   folder, the gateway through its systemd unit. Each is seen stopped by asking its service manager again
   (`serviceUnitState`: systemd's `ActiveState`, launchd's `state`, nssm's status), polled for up to 60 seconds, since
-  `launchctl kill` returns before the process ends. Then the process list (`ps`) is read for any writer still running
+  `launchctl kill` returns before the process ends. AMENDED 2026-12-16 (issue #1491): on macOS `runService stop` now waits
+  itself until the process it signalled is gone (`DES-LAUNCHD-STOP-WAITS`), so this poll finds it stopped at once, or
+  running again where launchd started it after an exit that was not clean. A stop still running 45 s after its SIGTERM
+  exits 1 instead, so this command refuses with "did not stop (exit 1)" before its own poll and starts every writer it
+  stopped, a draining one included (`DES-LAUNCHD-STOP-WAITS`, residuals). A stop signal of this command during a writer's
+  stop is acted on once that stop has ended. Then the process list (`ps`) is read for any writer still running
   (`writerProcesses`), because a worker someone started in a terminal writes records as much as a service does and no
   service manager knows it. A system scope unit is named with its `sudo` line and refused: this tool never runs a root
   command. Whatever it stopped, it starts again in reverse, on success and on every refusal after the first stop.
@@ -27589,3 +27660,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-15 (#1325, one status mark) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet "The status slot": one kit helper in place of a dozen files' own spans; what waits for a person is read where the sidebar's count is, never from a run's own outcome; and what was rejected. UNCHANGED, checked: "The visual system" (`NO_PAIR` still holds: the marks are held to 3:1 by a test of their own), `DES-WORK-LANES`, `DES-PROJECT-COUNCIL`. |
 | 2026-12-15 (#1325, definitions behind a ?) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullets "The ? of a card's head" and "Two chips a row", with what was rejected and the lists of exceptions a test holds. UNCHANGED, checked: "The write flow" and the CSP. |
 | 2026-12-15 (#1470, a To do in the browser) | **`DES-OPERATOR-CONSOLE` AMENDED**: NEW first bullet, a row that leads to the form, one form with three actions, a tick drawn in place and what a change forgets, a report found by its question in the snapshot's scan and refused a second time by the planner, and a press that is kept until its answer, with what was rejected and the residuals. **`DES-QUESTION-RECORD-IS-THE-TRUTH` AMENDED**, "A To do is a question that is reported": the fleet chat's card writes a report or a day down, which its first version refused, and another day for an order is the same order. **`DES-FLEET-CHAT`'s** answer card names the two actions. `DES-WORK-LANES` UNCHANGED, checked: a held one's task is in line as it was. |
+| 2026-12-16 (#1491, a macOS stop waits for the unit) | **`DES-LAUNCHD-STOP-WAITS` NEW**: on macOS the stop reads the unit, sends the SIGTERM and waits, at most 45 s (the worker's `CONSUMER_SHUTDOWN_MS` and 15 s), until the process it signalled is gone, so a restart (plain, `--drain`, `--receiver`, `--console`) never kicks a worker that still drains and is then left stopped by `KeepAlive`; a unit with no process is stopped already; another pid is launchd's restart, said with the `bootout` line; a stop past the wait fails naming its own component's start, and a restart starts nothing; `kickstart -k`, bootout, a wait in the restart only and a wait as long as `ExitTimeOut` rejected, with the lab measurements (a kill arms no exit timeout). **`DES-BACKUP-RESTORE` AMENDED**, "The writers": the stop now waits itself, and a stop signal during a writer's stop is acted on after it. Callers whose behaviour changes and still holds: the console's setup stop and restart of the worker and the receiver (`setup-host.mjs`, within its 60 s `SETUP_LIMITS.serviceMs`; a stop's readback now reads stopped, where it read `readback-unavailable`) and the host upgrade's receiver restart (`host-upgrade.mjs`, within its 60 s `restartMs`), which had the same race; the console's receiver restart through the worker (`host-operations.mjs` `receiverOps`: `receiver-restart`, and after `env-set` and `env-unset`), whose console side waits 30 s (`HOST_LIMITS.applyWaitMs`), so a receiver whose stop takes longer than that now times out there where its readback said `applied` and left it stopped. `planServiceSetup` keeps its own reading for its readback (residual). UNCHANGED, checked: `DES-STOP-HANDLERS-STAY-ARMED` (the worker still drains and exits 0, which is what this waits for), `DES-WRAPPER-STOPS-WHAT-IT-STARTED` (the wrapper still forwards the one SIGTERM), and the Linux and Windows stops. |

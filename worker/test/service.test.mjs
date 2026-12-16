@@ -5,7 +5,8 @@ import { spawn, spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { CONSOLE_PACKAGE, findOnPath, installedConsoleUnitPath, installedUnitPaths, readConsoleOperators, readUnitSeam, readUnitUser, resolveConsoleEntry, runService, TEMPLATE_PINS } from "../src/service.mjs";
+import { CONSOLE_PACKAGE, findOnPath, installedConsoleUnitPath, installedUnitPaths, readConsoleOperators, readUnitSeam, readUnitUser, resolveConsoleEntry, runService, TEMPLATE_PINS, LAUNCHD_STOP_WAIT_MS, launchdPrintRuns } from "../src/service.mjs";
+import { CONSUMER_SHUTDOWN_MS } from "../src/consumer-supervision.mjs";
 import { addToken } from "../src/console-tokens.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
@@ -56,12 +57,16 @@ test("pin: every literal the render substitutes or preserves is present in its r
 
 // The up.test.mjs fake spawn: plan keys are command-line prefixes mapped to an exit code, a
 // {code, output} pair, or "enoent" for a launch failure. First matching key wins, so put longer
-// prefixes ("nssm status") before shorter ones ("nssm").
+// prefixes ("nssm status") before shorter ones ("nssm"). A function value answers each call in turn: it is
+// handed the call's line and how many calls that key has had before it (issue #1491's unit that still runs).
 function fakeSpawn(plan, calls, events) {
+	const seen = new Map();
 	return (cmd, args, opts) => {
 		const line = [cmd, ...args].join(" ");
 		const key = Object.keys(plan).find((k) => line.startsWith(k));
-		const outcome = plan[key];
+		const n = seen.get(key) ?? 0;
+		seen.set(key, n + 1);
+		const outcome = typeof plan[key] === "function" ? plan[key](line, n) : plan[key];
 		calls.push({ cmd, args, opts });
 		events?.push(`spawn ${line}`);
 		const stream = () => ({
@@ -2138,4 +2143,98 @@ test("wrapper: PI_WRAPPER_NO_DOTENV=1 sources no .env and needs none, keeps PI_E
 test("pin: the console template carries no EnvironmentFile=, and both wrappers name PI_WRAPPER_NO_DOTENV", () => {
 	assert.doesNotMatch(readFileSync(join(DEPLOY_DIR, "console.service"), "utf8"), /^EnvironmentFile=/m);
 	for (const name of ["worker-env-wrapper.sh", "worker-env-wrapper.cmd"]) assert.ok(TEMPLATE_PINS[name].includes("PI_WRAPPER_NO_DOTENV"), name);
+});
+
+// ---------------------------------------------------------------------------------------------------
+// macOS stop, start and restart (issue #1491): `launchctl kill` only delivers the SIGTERM, so a stop waits until the
+// process it signalled is gone before it says so, and a restart's kickstart never comes while the worker still drains.
+// ---------------------------------------------------------------------------------------------------
+
+const WORKER_TARGET = "gui/501/com.pi-dispatch.worker";
+// `launchctl print` of a loaded unit, with its process or without one (the lines it prints that the reading looks at).
+const printRunning = (pid = 4242) => ({ code: 0, output: `${WORKER_TARGET} = {\n\tstate = running\n\tpid = ${pid}\n\tlast exit code = (never exited)\n}\n` });
+const PRINT_STOPPED = { code: 0, output: `${WORKER_TARGET} = {\n\tstate = not running\n\tlast exit code = 0\n\tspawn type = standard (5)\n\t\tstate = active\n}\n` };
+// The unit runs as pid 4242 for `reads` prints, the one before the kill among them, then has stopped.
+const drainsFor = (reads) => (_line, n) => (n < reads ? printRunning() : PRINT_STOPPED);
+const launchctlLines = (h) => h.calls.filter((c) => c.cmd === "launchctl").map((c) => c.args.join(" "));
+const prints = (n, target = WORKER_TARGET) => Array.from({ length: n }, () => `print ${target}`);
+
+test("darwin restart: the start waits until the signalled worker is gone, so its kickstart is never a no-op (issue #1491)", async () => {
+	// Read before the kill, then still draining for three reads, then gone.
+	const h = harness({ platform: "darwin", argv: ["restart"], plan: { "launchctl print": drainsFor(4), launchctl: 0 } });
+	assert.equal(await h.run(), 0, h.errText());
+	assert.deepEqual(launchctlLines(h), [`print ${WORKER_TARGET}`, `kill SIGTERM ${WORKER_TARGET}`, ...prints(4), `kickstart ${WORKER_TARGET}`]);
+	assert.equal(h.text(), "stopped com.pi-dispatch.worker\nstarted com.pi-dispatch.worker\n");
+	// The receiver's unit goes the same way.
+	const receiver = harness({ platform: "darwin", argv: ["restart", "--receiver"], plan: { "launchctl print": drainsFor(2), launchctl: 0 } });
+	assert.equal(await receiver.run(), 0, receiver.errText());
+	assert.deepEqual(launchctlLines(receiver).at(-1), "kickstart gui/501/com.pi-dispatch.receiver");
+	assert.equal(launchctlLines(receiver).filter((l) => l.startsWith("print")).length, 3);
+});
+
+test("darwin restart of a worker that is not running: nothing to stop, and it is started; one gone between the read and the kill too", async () => {
+	const h = harness({ platform: "darwin", argv: ["restart"], plan: { "launchctl print": PRINT_STOPPED, launchctl: 0 } });
+	assert.equal(await h.run(), 0, h.errText());
+	assert.deepEqual(launchctlLines(h), [`print ${WORKER_TARGET}`, `kickstart ${WORKER_TARGET}`], "no kill for a unit with no process");
+	assert.equal(h.text(), "stopped com.pi-dispatch.worker (it was not running)\nstarted com.pi-dispatch.worker\n");
+	// It ran at the read and was gone at the kill (launchctl answers exit 3, "No process to signal").
+	const raced = harness({ platform: "darwin", argv: ["stop"], plan: { "launchctl print": drainsFor(1), "launchctl kill": 3, launchctl: 0 } });
+	assert.equal(await raced.run(), 0, raced.errText());
+	assert.equal(raced.text(), "stopped com.pi-dispatch.worker (it was not running)\n");
+	// Not loaded at all (launchctl print answers 113): the stop fails as before, and a restart starts nothing.
+	const gone = harness({ platform: "darwin", argv: ["restart"], plan: { "launchctl kill": 113, "launchctl print": 113, launchctl: 0 } });
+	assert.equal(await gone.run(), 1);
+	assert.match(gone.errText(), /stop com\.pi-dispatch\.worker failed \(exit 113\)/);
+	assert.ok(!launchctlLines(gone).some((l) => l.startsWith("kickstart")), "no start after a stop that failed");
+	// No launchctl to ask, and a refused kill: the failure stands.
+	const unasked = harness({ platform: "darwin", argv: ["stop"], plan: { "launchctl kill": 3, "launchctl print": "enoent" } });
+	assert.equal(await unasked.run(), 1);
+	assert.match(unasked.errText(), /stop com\.pi-dispatch\.worker failed \(exit 3\)/);
+});
+
+test("darwin stop of a worker that launchd starts again at once: the one signalled is gone, said with the pid that runs now, never as stuck", async () => {
+	// A worker of 5.7.0 or before dies by 143 on its stop, and KeepAlive starts it again: another pid is the new process.
+	const h = harness({ platform: "darwin", argv: ["stop"], plan: { "launchctl print": (_line, n) => (n < 2 ? printRunning(4242) : printRunning(5151)), launchctl: 0 } });
+	assert.equal(await h.run(), 0, h.errText());
+	assert.equal(h.text(), "stopped com.pi-dispatch.worker, and launchd started it again at once (pid 5151), since it did not exit cleanly: `launchctl bootout gui/501/com.pi-dispatch.worker` keeps it stopped\n");
+	assert.equal(launchctlLines(h).length, 4, "no wait past the new pid");
+	// In a restart the new process is what was asked for: no advice to keep it stopped, and it is started (a no-op).
+	const restart = harness({ platform: "darwin", argv: ["restart"], plan: { "launchctl print": (_line, n) => (n < 2 ? printRunning(4242) : printRunning(5151)), launchctl: 0 } });
+	assert.equal(await restart.run(), 0, restart.errText());
+	assert.equal(restart.text(), "stopped com.pi-dispatch.worker, and launchd started it again at once (pid 5151), since it did not exit cleanly\nstarted com.pi-dispatch.worker\n");
+});
+
+test("darwin stop that never stops: it fails once the wait, the worker's own shutdown bound and a margin, has passed, and a restart starts nothing", async () => {
+	assert.equal(LAUNCHD_STOP_WAIT_MS, CONSUMER_SHUTDOWN_MS + 15_000, "the worker ends its drain within CONSUMER_SHUTDOWN_MS; launchctl kill arms no ExitTimeOut");
+	const events = [];
+	const h = harness({ platform: "darwin", argv: ["restart"], plan: { "launchctl print": printRunning(), launchctl: 0 }, events });
+	assert.equal(await h.run(), 1);
+	assert.match(h.errText(), /com\.pi-dispatch\.worker was sent its stop, but it still runs 45 s after its SIGTERM\. See `launchctl print gui\/501\/com\.pi-dispatch\.worker`; once it no longer runs, `pi-dispatch service start` starts it/);
+	assert.equal(events.filter((e) => e === "sleep").length * 250, LAUNCHD_STOP_WAIT_MS, "it waited the whole bound, and no longer");
+	assert.ok(!launchctlLines(h).some((l) => l.startsWith("kickstart")), "a kickstart now would do nothing, and then nothing runs");
+	assert.equal(h.text(), "", "never says stopped");
+	// The console's names its own start.
+	const consoleStuck = consoleHarness({ platform: "darwin", argv: ["stop", "--console"], plan: { "launchctl print": printRunning(), launchctl: 0 } });
+	assert.equal(await consoleStuck.run(), 1);
+	assert.match(consoleStuck.errText(), /`pi-dispatch service start --console` starts it/);
+	// Unreadable during the wait, by no launchctl or by a failure other than 113: never taken as stopped.
+	for (const answer of ["enoent", 112, 125]) {
+		const blind = harness({ platform: "darwin", argv: ["stop"], plan: { "launchctl print": (_line, n) => (n < 1 ? printRunning() : answer), launchctl: 0 } });
+		assert.equal(await blind.run(), 1, String(answer));
+		assert.match(blind.errText(), /whether it stopped could not be read from launchctl/, String(answer));
+	}
+	// The one reading of launchctl print, which serviceUnitState shares.
+	assert.deepEqual([launchdPrintRuns(printRunning().output), launchdPrintRuns(PRINT_STOPPED.output), launchdPrintRuns("\tpid = 77\n")], [true, false, true]);
+});
+
+test("darwin restart --console and restart --drain wait for the stop too", async () => {
+	const consoleRestart = consoleHarness({ platform: "darwin", argv: ["restart", "--console"], plan: { "launchctl print": drainsFor(2), launchctl: 0 } });
+	assert.equal(await consoleRestart.run(), 0, consoleRestart.errText());
+	assert.deepEqual(launchctlLines(consoleRestart), ["print gui/501/com.pi-dispatch.console", "kill SIGTERM gui/501/com.pi-dispatch.console", ...prints(2, "gui/501/com.pi-dispatch.console"), "kickstart gui/501/com.pi-dispatch.console"]);
+	const events = [];
+	const drain = harness({ platform: "darwin", argv: ["restart", "--drain"], plan: { "launchctl print": drainsFor(3), launchctl: 0 }, queues: { "pi-jobs": fakeQueue([0], events) }, events });
+	assert.equal(await drain.run(), 0, drain.errText());
+	const order = events.filter((e) => e.startsWith("spawn launchctl") || e === "resume");
+	assert.deepEqual(order, [`spawn launchctl print ${WORKER_TARGET}`, `spawn launchctl kill SIGTERM ${WORKER_TARGET}`, ...prints(3).map((l) => `spawn launchctl ${l}`), `spawn launchctl kickstart ${WORKER_TARGET}`, "resume"]);
+	assert.match(drain.text(), /drained restart complete/);
 });
