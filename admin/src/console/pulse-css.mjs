@@ -11,7 +11,7 @@
  */
 
 /** The sha256 of `PULSE_CSS` as UTF-8, which is the sha256 of `components/bundle.css` itself. */
-export const PULSE_CSS_SHA256 = "403030abdb0bfd2207065ff06d35263ee41b79473a50fcc224938d9b1a5d4af5";
+export const PULSE_CSS_SHA256 = "473c0091114e251689d4c13bbcdadc4ec59df43854b505b1d570e3031fcc9830";
 
 /** `components/bundle.css`, every byte. */
 export const PULSE_CSS = `/* pi-dispatch console, Pulse. One stylesheet for every page.
@@ -1487,15 +1487,19 @@ input.cst-n { width: 76px; }
 /* ============ Home's runs in short (WorkHome, #1476) ============ */
 /* The run timeline as a summary: one row per project, each run a thin bar on its lane, drawn with the timeline's own marks
    (tp--*, tail, tl-future, tnow, tax, tnowcap). A narrow card keeps the whole hours that stand clear of now. */
-.rsum { display: grid; grid-template-columns: 72px minmax(0, 1fr); column-gap: 12px; align-items: center; }
-.rsum__lbl { align-self: stretch; display: flex; align-items: center; border-top: 1px solid var(--line); }
+.rsum { display: grid; grid-template-columns: max-content minmax(0, 1fr); column-gap: 12px; align-items: center; }
+.rsum__lbl { align-self: stretch; display: flex; align-items: center; min-width: 72px; max-width: 160px; border-top: 1px solid var(--line); }  /* the column fits its longest tag, so an id of 11 characters is whole; past the cap it is cut */
+.rsum__lbl .wf-ptag { flex: 0 1 auto; min-width: 0; max-width: 100%; }
+.rsum__name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }  /* a project id of 32 characters is cut in its tag, never over the bars nor a column of letters */
 .rsum__r { display: block; width: 100%; border-top: 1px solid var(--line); }
 .rsum__r--axis { border-top: 1px solid var(--line); }
 .rsum__r a:hover rect, .rsum__r a:focus-visible rect, .rsum__r a:hover circle, .rsum__r a:focus-visible circle { stroke: var(--ink); stroke-width: 1.5; }
 .rsum-ref { fill: var(--refused); }
+.rsum__sum, .rsum__note { overflow-wrap: anywhere; }  /* what comes next and a note may name a host or a queue of 64 letters or more: it wraps in the card */
 .rsum__sum { margin: var(--space-3) 0 0; }
 @media (max-width: 760px) {
-  .rsum { grid-template-columns: 64px minmax(0, 1fr); column-gap: 8px; }
+  .rsum { column-gap: 8px; }
+  .rsum__lbl { min-width: 64px; max-width: 112px; }
   .rsum .tax--wide { display: none; }
 }
 `;
