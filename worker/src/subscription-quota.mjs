@@ -271,6 +271,61 @@ function statusForModel(status, modelRef) {
 	const blocked = windows.filter(row => row.state === "exhausted");
 	return { ...status, windows, state: blocked.length ? "exhausted" : windows.length && windows.every(row => row.state === "available") ? "available" : "unknown", until: blocked.length && blocked.every(row => row.resetAt !== null) ? Math.max(...blocked.map(row => row.resetAt)) : null, blockedUnknownReset: blocked.some(row => row.resetAt === null) };
 }
+/**
+ * What admission answers one job of a connection whose stored state is `state` (`fullStatus` its reading at `at`,
+ * `statusOf`): the decision of the store's `admit`, which publishes the `next` it may carry (a claimed trial) and nothing
+ * else. Pure, so a reader of the published status asks the same rule (`publishedAdmission`, issue #1325).
+ */
+export function quotaAdmission(state, fullStatus, at, { modelRef = null, attemptId, consumeTrial = true, allowExtraUsage = false, maxCreditMicros = null, requireExtraUsageKnownDisabled = false } = {}) {
+	const status = statusForModel(fullStatus, modelRef);
+	if (state.probeRequired) {
+		if (status.state === "exhausted") return { ok: false, reason: "subscription-quota", until: status.until, status };
+		return { ok: consumeTrial === false, reason: "subscription-observation-required", requiresUsage: true, status };
+	}
+	if (requireExtraUsageKnownDisabled && status.extraUsage.enabled !== false && !allowExtraUsage) return { ok: false, reason: "subscription-extra-usage", until: null, status };
+	// Monitoring preferences do not authorize spending against any observed exhausted bucket.
+	const blocked = status.windows.filter(row => row.state === "exhausted");
+	if (blocked.length === 0) return { ok: true, reason: status.state === "unknown" ? "subscription-unknown" : "subscription-available", ...(allowExtraUsage ? { creditCapMicros: maxCreditMicros } : {}), status };
+	if (allowExtraUsage && status.extraUsage.enabled === true) return { ok: true, reason: "subscription-available", creditCapMicros: maxCreditMicros, status };
+	const claimant = () => trialClaimant(attemptId);
+	if (blocked.every(row => row.resetAt === null) && state.trial !== null) {
+		// A preview claims nothing. A trial another attempt already holds refuses it below, like any block,
+		// rather than asking a preview, which names no attempt, for one.
+		if (consumeTrial === false) {
+			if (state.trial.usedBy === null) return { ok: true, reason: "subscription-trial", status };
+		} else {
+			const usedBy = claimant();
+			if (state.trial.usedBy === usedBy) return { ok: true, reason: "subscription-trial", status };
+			// The claim time lets a clean run of this trial clear the block (clearTrialEvidence).
+			if (state.trial.usedBy === null) return { ok: true, reason: "subscription-trial", next: { ...state, trial: { ...state.trial, usedBy, claimedAt: at } } };
+		}
+	}
+	// Issue #960: an exhaustion that named no reset is tried again by ONE attempt once SUBSCRIPTION_RETEST_MS has
+	// passed. The claim is this compare-and-set, so of two hosts reading the same state one writes and the other
+	// reads the claim on its retry and is refused; until the trial records again or clears, it holds.
+	// The connection's retest, the one `auth status` and the console show (provider refusals are connection-wide).
+	if (fullStatus.retestAt !== null && at >= fullStatus.retestAt) {
+		if (consumeTrial === false) return { ok: true, reason: "subscription-trial", status };
+		return { ok: true, reason: "subscription-trial", next: { ...state, trial: { id: randomUUID(), usedBy: claimant(), auto: true, claimedAt: at } } };
+	}
+	return { ok: false, reason: "subscription-quota", until: blocked.every(row => row.resetAt !== null) ? Math.max(...blocked.map(row => row.resetAt)) : null, status };
+}
+/**
+ * `quotaAdmission` over a quota as a host published it (subscription-status.mjs), which names no account and no trial's
+ * holder: a preview, so it claims nothing. A window says when it resets, so an exhausted one whose reset has passed since
+ * the publication counts no longer, by `statusOf`'s own reading. A status that says it is used up and names no window is
+ * taken at its word.
+ */
+export function publishedAdmission(quota, { provider, at, ...options }) {
+	const value = object(quota) ? quota : {};
+	const observedAt = instant(value.observedAt) ? value.observedAt : null;
+	const windows = (Array.isArray(value.windows) ? value.windows : []).map((entry) => ({ ...entry, resetAt: instant(entry?.resetAt) ? entry.resetAt : null, observedAt: instant(entry?.observedAt) ? entry.observedAt : observedAt ?? 0 }));
+	if (value.state === "exhausted" && !windows.some((entry) => entry.state === "exhausted")) windows.push({ id: "published", window: "other", scope: "account", usedPercent: null, resetAt: instant(value.until) ? value.until : null, state: "exhausted", observedAt: observedAt ?? 0 });
+	const trial = value.trialAvailable === true ? { usedBy: null } : instant(value.trialClaimedAt) ? { usedBy: "another attempt", claimedAt: value.trialClaimedAt } : null;
+	const identity = { connectionId: null, accountDigest: null, bucket: `${provider}:subscription`, generation: 0, owner: null };
+	const state = { version: 0, identity, source: value.source ?? null, observedAt, windows, extraUsage: { ...emptyExtra(), ...(object(value.extraUsage) ? value.extraUsage : {}) }, trial, probeRequired: value.probeRequired === true, invalidatedAt: null };
+	return quotaAdmission(state, statusOf(state, identity, at), at, { ...options, consumeTrial: false });
+}
 const CAS = `local old = redis.call('GET', KEYS[1]); if (old or '') ~= ARGV[1] then return 0 end; redis.call('SET', KEYS[1], ARGV[2]); return 1`;
 
 /** Bounded GET/CAS only. Exhaustion without a reset has no TTL and cannot disappear through expiry. */
@@ -343,38 +398,7 @@ export function makeSubscriptionQuotaStore({ redis, now = Date.now } = {}) {
 		async admit(value, { modelRef = null, windows = ["five-hour", "seven-day"], attemptId, consumeTrial = true, allowExtraUsage = false, maxCreditMicros = null, requireExtraUsageKnownDisabled = false } = {}) {
 			if (!Array.isArray(windows) || windows.some(value => !["five-hour", "seven-day"].includes(value)) || new Set(windows).size !== windows.length || allowExtraUsage && (!Number.isSafeInteger(maxCreditMicros) || maxCreditMicros <= 0)) throw quotaError("subscription-invalid-policy");
 			const result = await mutate(value, (state, fullStatus, at) => {
-				const status = statusForModel(fullStatus, modelRef);
-				if (state.probeRequired) {
-					if (status.state === "exhausted") return { ok: false, reason: "subscription-quota", until: status.until, status };
-					return { ok: consumeTrial === false, reason: "subscription-observation-required", requiresUsage: true, status };
-				}
-				if (requireExtraUsageKnownDisabled && status.extraUsage.enabled !== false && !allowExtraUsage) return { ok: false, reason: "subscription-extra-usage", until: null, status };
-				// Monitoring preferences do not authorize spending against any observed exhausted bucket.
-				const blocked = status.windows.filter(row => row.state === "exhausted");
-				if (blocked.length === 0) return { ok: true, reason: status.state === "unknown" ? "subscription-unknown" : "subscription-available", ...(allowExtraUsage ? { creditCapMicros: maxCreditMicros } : {}), status };
-				if (allowExtraUsage && status.extraUsage.enabled === true) return { ok: true, reason: "subscription-available", creditCapMicros: maxCreditMicros, status };
-				const claimant = () => trialClaimant(attemptId);
-				if (blocked.every(row => row.resetAt === null) && state.trial !== null) {
-					// A preview claims nothing. A trial another attempt already holds refuses it below, like any block,
-					// rather than asking a preview, which names no attempt, for one.
-					if (consumeTrial === false) {
-						if (state.trial.usedBy === null) return { ok: true, reason: "subscription-trial", status };
-					} else {
-						const usedBy = claimant();
-						if (state.trial.usedBy === usedBy) return { ok: true, reason: "subscription-trial", status };
-						// The claim time lets a clean run of this trial clear the block (clearTrialEvidence).
-						if (state.trial.usedBy === null) return { ok: true, reason: "subscription-trial", next: { ...state, trial: { ...state.trial, usedBy, claimedAt: at } } };
-					}
-				}
-				// Issue #960: an exhaustion that named no reset is tried again by ONE attempt once SUBSCRIPTION_RETEST_MS has
-				// passed. The claim is this compare-and-set, so of two hosts reading the same state one writes and the other
-				// reads the claim on its retry and is refused; until the trial records again or clears, it holds.
-				// The connection's retest, the one `auth status` and the console show (provider refusals are connection-wide).
-				if (fullStatus.retestAt !== null && at >= fullStatus.retestAt) {
-					if (consumeTrial === false) return { ok: true, reason: "subscription-trial", status };
-					return { ok: true, reason: "subscription-trial", next: { ...state, trial: { id: randomUUID(), usedBy: claimant(), auto: true, claimedAt: at } } };
-				}
-				return { ok: false, reason: "subscription-quota", until: blocked.every(row => row.resetAt !== null) ? Math.max(...blocked.map(row => row.resetAt)) : null, status };
+				return quotaAdmission(state, fullStatus, at, { modelRef, attemptId, consumeTrial, allowExtraUsage, maxCreditMicros, requireExtraUsageKnownDisabled });
 			}, { bind: consumeTrial !== false });
 			// A selected admission may publish a newer binding through CAS, which returns the full connection view.
 			return result.status ? { ...result, status: statusForModel(result.status, modelRef) } : result;

@@ -31,11 +31,19 @@
  * `check` moves nothing. Never 2: that is `EXIT_POLICY`, a service's refusal to start that its supervisor must not
  * retry, and this command starts nothing.
  *
+ * WHAT CAN NEVER TAKE EFFECT (issue #1325, never-takes-effect.mjs) is said after the notes, taken or refused, and moves no exit
+ * code: such a file loads and runs, and only a person knows whether the rule was meant. It reads the pause windows, the limits,
+ * the projects and the settings of this deployment, found by the same rule as the keys above; where that cannot be told, the
+ * line says what was not judged.
+ *
  * `run --trigger` keeps its own reading of the file: firing a cron job has nothing to do with a watch source's secret.
  */
+import { automationLabel } from "./automation-name.mjs";
 import { existsSync as fsExistsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { cliDeploymentEnv, resolveServiceEnv, serviceEnvFileOf, serviceEnvLoader } from "./service-env.mjs";
+import { NEVER_ENV_KEYS, neverOfFiles } from "./never-files.mjs";
+import { neverWords } from "./never-takes-effect.mjs";
 import { TRIGGERS_CHECK_ENV_KEYS, TRIGGERS_READERS, checkTriggersText, triggersCheckSecrets } from "./triggers-check.mjs";
 import { parseTriggersDocument } from "./triggers.mjs";
 
@@ -43,8 +51,8 @@ const USAGE = `pi-dispatch triggers check [file]
     judge a triggers file by the rules the worker, the receiver (serve), the poller and the watch collector load it
     by, before you move it over the file they run: [file], else PI_TRIGGERS_FILE, else ./triggers.json here, against
     this deployment's settings (this shell, else ./.env, refused where the two disagree). Exit 0 when every one of them
-    that reads it here takes it; exit 1 names each that refuses and why. It changes nothing: running services reload
-    the file themselves.
+    that reads it here takes it; exit 1 names each that refuses and why. It also names what can never take effect in it,
+    which no exit code says. It changes nothing: running services reload the file themselves.
 `;
 
 /** `a`, `a and b`, `a, b and c`. */
@@ -171,7 +179,41 @@ export async function judgeDeploymentTriggers({ file = undefined, env = process.
 	const asked = triggersCheckSecrets(text, path, judged);
 	const secrets = secretMarks(only === null ? asked : asked.filter((name) => only.includes(name)), { env, envPath, file: envFile });
 	if (secrets.problem) return { path, text, problem: secrets.problem };
-	return { path, text, result: check(text, path, { env: { ...judged, ...secrets.env }, existsSync, cwd, now, currentCollects }) };
+	// Other settings of this deployment by the same rule (issue #1325): `{ env }`, or `{ problem }` where the service might run
+	// on another value than this shell shows.
+	const settingsOf = (keys) => {
+		const read = cliDeploymentEnv(env, keys, { cwd, platform, readFile: () => {
+			if (envRead instanceof Error) throw envRead;
+			return envRead;
+		} });
+		if (read.problem) return read;
+		const here = envFile instanceof Error ? [] : resolveServiceEnv({ env, file: envFile, keys }).shellOnly.filter((key) => env[key] !== "");
+		return here.length > 0 ? { problem: `${listed(here)} ${here.length === 1 ? "is" : "are"} set in this shell and not in ${envPath}` } : { env: Object.fromEntries(keys.filter((key) => typeof read.env[key] === "string").map((key) => [key, read.env[key]])) };
+	};
+	return { path, text, settingsOf, result: check(text, path, { env: { ...judged, ...secrets.env }, existsSync, cwd, now, currentCollects }) };
+}
+
+/**
+ * What can never take effect in a file the loader takes (issue #1325), as lines: one per proof, and one naming what could not
+ * be judged and why, so a file with nothing said is one with nothing found.
+ */
+function neverLines({ text, path, settingsOf }, { env, cwd, readText, existsSync, now }) {
+	let triggers;
+	try {
+		triggers = parseTriggersDocument(text, path).triggers;
+	} catch {
+		return [];
+	}
+	const settings = settingsOf(NEVER_ENV_KEYS);
+	// env-internal HOME, USERPROFILE: this account's home, where the worker looks for its settings file when no setting names one.
+	const { notes, untold } = neverOfFiles(triggers, { env: settings.env ?? null, home: env.HOME ?? env.USERPROFILE, cwd, fs: { readFileSync: readText, existsSync }, now: now() });
+	const lines = notes.map((note) => {
+		const { title, sentence } = neverWords(note, { ruleOf: (index) => automationLabel(triggers[index], index) });
+		return `never takes effect: ${note.reason === "job-cap-over-window" ? `${title}. ` : ""}${sentence}`;
+	});
+	const FILES = { "pause-windows": "the pause windows file", "scoped-limits": "the scoped limits file", projects: "the projects file", settings: "the settings", "model-endpoints": "the model endpoints file" };
+	if (settings.problem) return [...lines, `note: whether a job cap or a pause window keeps a trigger from ever running was not judged: ${settings.problem}`];
+	return [...lines, ...untold.map(({ reason, file }) => `note: whether ${reason === "no-open-hour" ? "its pause windows leave a place no open hour" : "a job cap is above what a window holds"} was not judged: ${FILES[file]} could not be read here`)];
 }
 
 export async function runTriggers(argv = [], deps = {}) {
@@ -218,6 +260,7 @@ export async function runTriggers(argv = [], deps = {}) {
 		return 1;
 	}
 	const { path, result } = judged;
+	const never = neverLines(judged, { env, cwd, readText, existsSync, now });
 	if (result.ok) {
 		const who = result.readers.map((r) => `the ${r}`);
 		out(`${path}: ${countsText(result.counts, result.off?.length ?? 0)}. ${listed(who).replace(/^t/, "T")} ${who.length === 1 ? "takes" : "take"} it, and running ones reload it themselves.\n`);
@@ -230,10 +273,12 @@ export async function runTriggers(argv = [], deps = {}) {
 		for (const t of result.thinking ?? []) out(`thinking ${rowText(t)}: ${t.level}\n`);
 		if ((result.thinking ?? []).length > 0) out("note: each model a job runs on thinks at the nearest level it has (the run record says which), and a job image must declare runThinkingLevel\n");
 		for (const note of result.notes) out(`note: ${note}\n`);
+		for (const line of never) out(`${line}\n`);
 		return 0;
 	}
 	for (const { readers, reason } of result.refusals) err(`error: ${listed(readers.map((r) => `the ${r}`))} ${readers.length === 1 ? "refuses" : "refuse"} it: ${reason}\n`);
 	for (const note of result.notes) err(`note: ${note}\n`);
+	for (const line of never) err(`${line}\n`);
 	const refusing = [...new Set(result.refusals.flatMap((r) => r.readers))];
 	const starting = TRIGGERS_READERS.filter((r) => refusing.includes(r));
 	err(`A ${listed(starting, "or")} started on ${path} refuses to start (exit 2, not restarted); one already running keeps the last copy that loaded.\n`);

@@ -2409,7 +2409,8 @@ const emptyTriggerCheck = { matched: null, rules: [], gates: [], notice: "This d
 
 test("the event checker is a viewer read on a read-only console, with no ticket, file write or audit row", async () => {
   const inputs = [];
-  const c = await start({ config: { readOnly: true }, pageDeps: { triggerCheck: (input) => (inputs.push(input), emptyTriggerCheck) } });
+  const roles = [];
+  const c = await start({ config: { readOnly: true }, pageDeps: { triggerCheck: (input, { role }) => (inputs.push(input), roles.push(role), emptyTriggerCheck) } });
   const { cookie } = await c.login(VIEW_TOKEN);
   const before = c.audit.rows.length;
   const privateComment = "private-event-body-must-not-be-logged";
@@ -2421,6 +2422,7 @@ test("the event checker is a viewer read on a read-only console, with no ticket,
   assert.ok(res.json().html.length > 0);
   assert.ok(!res.text.includes(privateComment), "a read result must not echo its input text");
   assert.deepEqual(inputs, [input]);
+  assert.deepEqual(roles, ["viewer"], "the answer is the session's role's to read (issue #1325)");
   assert.equal(c.audit.rows.length, before);
   assert.equal(c.tickets.held.size, 0);
   assert.equal(c.writes.length, 0);

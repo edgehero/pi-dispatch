@@ -30,6 +30,7 @@ import { join, resolve } from "node:path";
 import { PROXY_LOCAL_ADDRESSES, isProxyLocalHost } from "./backends.mjs";
 import { configError } from "./config.mjs";
 import { KEYLESS_ENV_NAME } from "./reserved-env.mjs";
+import { splitModelEntry } from "./model-ref.mjs";
 import { parseModelsJson } from "./models-json.mjs";
 
 /** The schema version this build reads. A file declaring a higher one is refused loudly. */
@@ -401,6 +402,24 @@ export function endpointsForProvider({ models, provider, endpoints }) {
 	const entry = providerOf(models, provider);
 	if (entry === null) return [];
 	return modelsOf(entry).map((m) => ({ modelId: m.id, endpoints: endpointsAt(typeof m.baseUrl === "string" ? m.baseUrl : entry.baseUrl, endpoints) }));
+}
+
+/**
+ * A job's endpoint set (issues #503, #502): the endpoints its main model AND every model on its effective allowed
+ * list are served by, so a job that may switch to a listed model on another local server holds that server's slot
+ * too. The caller deduplicates by endpoint id. With no list it is the main model's alone, and the residual stays
+ * as #503 named it: an unrestricted job's mid-run switch to an undeclared model takes no slot. The keyless verdict
+ * is a different question ("every model of the provider", `keylessVerdict`) and does not read this set.
+ *
+ * `models` here is the parsed overlay models.json (the endpoint module's name for it); the list is `job.models`.
+ */
+export function mainModelEndpoints({ models, job, endpoints }) {
+	const set = endpointsForModel({ models, provider: job.provider, modelId: job.model, endpoints });
+	for (const entry of Array.isArray(job.models) ? job.models : []) {
+		const ref = splitModelEntry(entry);
+		if (ref !== null) set.push(...endpointsForModel({ models, provider: ref.provider, modelId: ref.model, endpoints }));
+	}
+	return set;
 }
 
 /**

@@ -1,0 +1,278 @@
+/**
+ * What the pickup's model step would answer a job now, as a READ (issue #1325, `REQ-WHAT-APPLIES`): which model it would run
+ * on or what would stop it there, its model gates, its provider's key, and what it would then hold in dollars.
+ *
+ * NO DECISION OF ITS OWN. Every answer is the worker's function, handed facts somebody else read in place of a live store:
+ * `pickupModelPrecheck`, `pickupModelRoles` with `makeRoleHolds` and `makeRoleLimited`, `selectRandomModelJob` or
+ * `selectFailoverJob`, the subscription runtime's `check`, `pickupModelGates`, `hostCredentialProviders` and
+ * `reserveVerdict`, in the order index.mjs and processor.mjs ask them for a new job. REJECTED: the same rules written again
+ * over published facts, which this replaced. A copy said a job would start in twelve states the worker refuses or holds it
+ * in: a plan beside a key, a list whose first model decides the billing, a role of one model. What is left to this module is
+ * that order of calls, and admin/test/applies-worker.test.mjs holds it to the running pickup.
+ *
+ * NOTHING IS WRITTEN OR CLAIMED. The store answers GETs from the facts. The pool draw records its choice through one script,
+ * which is told yes and keeps nothing. A quota admission is a preview, which claims no trial. No endpoint slot is taken.
+ *
+ * WHAT IS OPEN STAYS OPEN. A pool draws at random, a fleet's hosts differ, a label rule's repository comes with its event and
+ * a model server's slots are taken as a run starts. So the step is asked once for each way those can fall
+ * (`readModelWorlds`), and `dependsOnOf` names what an answer turns on. A fact that was not read makes its world `unread`,
+ * whatever the step would have said without it.
+ */
+import { dayKey, monthKey, weekKey } from "./budget.mjs";
+import { MODEL_COOLDOWN_MAX_MS, modelCooldownKey } from "./model-cooldowns.mjs";
+import { builtinModel as catalogModel, checkModelsKnown, isTransientOverlayRead, pickupModelGates } from "./model-catalog.mjs";
+import { mainModelEndpoints } from "./model-endpoints.mjs";
+import { checkFailoverCandidate, selectFailoverJob } from "./model-failover.mjs";
+import { modelPickedLater, pickupModelPrecheck, pickupModelRoles, roleEntriesFor, roleRefsOf, scopeHasCandidates } from "./model-roles.mjs";
+import { selectRandomModelJob } from "./model-selection.mjs";
+import { modelSelectionKey } from "./model-selection-state.mjs";
+import { hostCredentialProviders } from "./provider-key.mjs";
+import { providerKeyNames } from "./provider-key-names.mjs";
+import { billedModelRows, candidateWindowReservation, notionalProvidersOf, reserveVerdict } from "./reserve-estimate.mjs";
+import { makeRoleHolds, makeRoleLimited } from "./role-holds.mjs";
+import { modelDollarRows } from "./scoped-limits.mjs";
+import { SUBSCRIPTION_ROUTE_PROVIDERS } from "./subscription-routes.mjs";
+import { makeSubscriptionRuntime } from "./subscription-runtime.mjs";
+import { publishedConnection, publishedSubscriptions } from "./subscription-status.mjs";
+
+/** What an answer can turn on, in the order a page names them. */
+export const PICKUP_OPEN = Object.freeze(["repository", "machine", "model", "server"]);
+/** The facts a world can miss (`missing`). */
+export const PICKUP_FACTS = Object.freeze(["settings", "plans", "usage", "keys", "cooldowns", "windows", "models-file"]);
+
+class NotRead extends Error {}
+const READ_ID = "a read of the pickup";
+
+/** Every model the step may look up a cooldown for: a pool's, a list's, and the candidates of the roles in scope. */
+export function pickupCooldownRefs(data, { settings = null, modelRoles = {}, projects = [null] } = {}) {
+	const refs = [...(data.modelSelection?.candidates ?? [])];
+	if (data.fallbackModels !== undefined) refs.push(`${data.provider ?? settings?.provider}/${data.model ?? settings?.model}`, ...data.fallbackModels);
+	for (const project of projects) {
+		const entries = Object.values(roleEntriesFor(modelRoles, project));
+		if (scopeHasCandidates(modelRoles, project)) refs.push(...entries.flatMap(roleRefsOf));
+		for (const entry of entries) if (Array.isArray(entry?.fallbackModels)) refs.push(...roleRefsOf(entry), ...entry.fallbackModels);
+	}
+	return [...new Set(refs.filter((ref) => !ref.includes("/role:")))];
+}
+
+/** The step's store over the facts: GETs alone, and the one script a pool draw runs is answered and kept nowhere. */
+function storeOf({ now, limits, cooldowns, spentOf }, unread) {
+	const at = new Date(now);
+	const answers = new Map([[modelSelectionKey(READ_ID), () => null]]);
+	for (const [ref, until] of cooldowns ?? []) {
+		answers.set(modelCooldownKey(ref), () => {
+			if (until !== null && !(Number.isSafeInteger(until) && until <= now + 2 * MODEL_COOLDOWN_MAX_MS)) return unread("cooldowns");
+			return until === null ? null : JSON.stringify({ kind: "rate-limited", until });
+		});
+	}
+	for (const row of modelDollarRows(limits, null)) {
+		for (const [window, keyOf] of [["day", dayKey], ["week", weekKey], ["month", monthKey]]) {
+			answers.set(keyOf(at, row.keyPrefix), () => {
+				const spent = spentOf(row.ref, window);
+				return Number.isSafeInteger(spent) ? String(spent) : unread("windows");
+			});
+		}
+	}
+	return { get: async (key) => (answers.get(key) ?? (() => unread("cooldowns")))(), eval: async () => 1 };
+}
+
+/**
+ * The step in ONE world: `at` is `{ host, project, first, slots }`, the machine that takes the job, its project, the pool
+ * candidate drawn first (null without a pool) and whether a model server's slot is free. `data` is a new job's data as its
+ * trigger makes it. `facts` are the deployment's:
+ *   - `now`, `settings` (effective), `allowedModels`, `modelRoles`, `limits` (null when unread), `quotaReserve`
+ *     (`run.quotaReserve`);
+ *   - `endpoints`, and `overlay()`, the overlay models.json (a throw is its own answer, as at a pickup);
+ *   - `status`, the published subscriptions; `cooldowns`, ref to its end or null, null when unread; `spentOf(ref, window)`,
+ *     a model window's micro-dollars, undefined when unread; `lookup`, the builtin catalog.
+ * `host` is `{ name, venue, credProviders, reservePercent }`, `credProviders` null where it says nothing.
+ *
+ * Answers `{ at, state, ... , left, servers }`: `state` `go` with `job` and `checked`, `holds` with `why` and `until`,
+ * `refuses` with `reason`, or `unread` with `missing`. `left` is each model the walk passed over with the worker's reason.
+ * `usage` is missing where the plan's own reading is the fact that is old. A job that goes on also has `gate` (its model gates' refusal or null), `keyless` (the providers it holds no key for,
+ * null where the host does not say) and `reserve`: `{ billed, amountMicros, rows }`, the model windows it would hold in.
+ */
+export async function readModelStep(data, facts, at) {
+	const { now, settings, allowedModels = null, modelRoles = {}, endpoints = [], lookup = catalogModel, status = null, quotaReserve = false } = facts;
+	const limits = facts.limits ?? [];
+	const { host } = at;
+	const missing = new Set();
+	const left = new Map();
+	const servers = new Set();
+	const unread = (what) => {
+		missing.add(what);
+		throw new NotRead(what);
+	};
+	const answer = (fields) => (missing.size > 0 ? { at, state: "unread", missing: [...missing], left: [...left.values()], servers: [...servers] } : { at, ...fields, left: [...left.values()], servers: [...servers] });
+	if (settings === null || settings === undefined) return { at, state: "unread", missing: ["settings"], left: [], servers: [] };
+	const overlay = () => {
+		try {
+			return facts.overlay?.() ?? null;
+		} catch (error) {
+			if (unusable(error)) throw error;
+			return unread("models-file");
+		}
+	};
+	const clock = () => now;
+	const log = (event, fields) => {
+		if (event === "model_candidate_skipped" && typeof fields?.model === "string" && !left.has(fields.model)) left.set(fields.model, { ref: fields.model, reason: fields.reason, freeAt: null });
+	};
+	try {
+		const redis = storeOf({ ...facts, limits }, unread);
+		const published = publishedSubscriptions(status, host.name, { now: clock, unread });
+		const runtime = makeSubscriptionRuntime({
+			...published, now: clock, lookup, defaultBackend: host.venue ?? "local", quotaReservePercent: host.reservePercent ?? null, reserveGranted: async () => quotaReserve,
+			// A connected row's adapter is the verified one its host loaded (auth-connections.mjs `safe`).
+			packageRootFor: () => ({ root: "published" }),
+		});
+		const subscriptionCheck = (candidate) => runtime.check(candidate);
+		// The key gate's answer for one provider: null where the host does not say which it holds.
+		const keyHeld = async (job) => {
+			const checked = await published.auth.check(job.provider);
+			if (checked.managed) return checked.ok;
+			const own = hostCredentialProviders({ provider: job.provider, secrets: job.secrets, secretFiles: job.secretFiles }, { candidatesOf: providerKeyNames });
+			return own.length === 0 || (Array.isArray(host.credProviders) ? host.credProviders.includes(job.provider) : null);
+		};
+		const credential = async (job) => ({ ok: (await keyHeld(job)) ?? unread("keys") });
+
+		// A pick looks at each model's dollar window, so a limits file that was not read leaves it open.
+		const needLimits = () => (facts.limits === null ? unread("windows") : undefined);
+		const precheck = pickupModelPrecheck(data);
+		if (precheck.refused) return answer({ state: "refuses", reason: precheck.refused });
+		if (scopeHasCandidates(modelRoles, at.project)) needLimits();
+		const roles = await pickupModelRoles(data, {
+			settings, allowedModels, readRoles: () => modelRoles, project: at.project, log,
+			holds: makeRoleHolds({ job: data, models: overlay, endpoints, credential, subscriptionCheck, lookup }),
+			limited: makeRoleLimited({ redis, limits, now: clock, endpoints, overlay, builtinModel: lookup }),
+		});
+		if (roles.refused) return answer({ state: "refuses", reason: roles.refused });
+		let job = roles.job;
+		if (modelPickedLater(job)) {
+			needLimits();
+			const models = overlay();
+			const random = job.modelSelection !== undefined;
+			// The candidate this world draws first, and then the others in their own order: an unweighted shuffle that swaps
+			// nothing, and a weighted one that always takes the first left.
+			const asked = random ? { ...job, modelSelection: { ...job.modelSelection, candidates: [at.first, ...job.modelSelection.candidates.filter((ref) => ref !== at.first)] } } : job;
+			const picked = await (random ? selectRandomModelJob : selectFailoverJob)(asked, {
+				redis, id: READ_ID, models, limits, now: clock, log, subscriptionCheck,
+				randomInt: job.modelSelection?.weights === undefined ? (n) => n - 1 : () => 0,
+				subscriptionPolicyCheck: (candidate) => runtime.inspectPolicy(candidate),
+				reservationFor: (candidate, checked = null) => candidateWindowReservation(candidate, checked, { modelEndpoints: { endpoints, models, set: [] }, builtinModel: lookup }),
+				checkCandidate: (candidate) => checkFailoverCandidate(candidate, { models, endpoints, credential, lookup }),
+				acquireEndpoints: async (candidate) => {
+					const set = mainModelEndpoints({ models, job: candidate, endpoints });
+					for (const endpoint of set) servers.add(endpoint.id);
+					return set.length === 0 || at.slots !== false;
+				},
+			});
+			for (const { ref, freeAt } of picked.models ?? []) if (left.has(ref)) left.get(ref).freeAt = freeAt;
+			if (picked.refused) return answer({ state: "refuses", reason: picked.refused });
+			if (picked.wait) return answer({ state: "holds", why: picked.wait, until: soonest([picked.resetAt, ...(picked.models ?? []).map((m) => m.freeAt)], now) });
+			job = picked.job;
+		} else if (endpoints.length > 0) for (const endpoint of mainModelEndpoints({ models: overlay(), job, endpoints })) servers.add(endpoint.id);
+
+		const ref = `${job.provider}/${job.model}`;
+		const checked = await subscriptionCheck(job);
+		if (!checked.ok) {
+			const until = checked.wait ? soonest([checked.status?.until, checked.resetAt], now) : null;
+			left.set(ref, { ref, reason: checked.wait ?? checked.reason, freeAt: until });
+			return answer(checked.wait ? { state: "holds", why: checked.wait, until } : { state: "refuses", reason: checked.reason });
+		}
+		const gates = await pickupModelGates(job, { checkModelsKnown: (refs) => checkModelsKnown(refs, { readOverlay: overlay }) });
+		if (gates.unavailable) return unread("models-file");
+		// Asked of the chosen model alone, so a host that says nothing of its keys leaves this one answer open and no other.
+		let keyless = [];
+		for (const provider of hostCredentialProviders(job, { candidatesOf: providerKeyNames })) {
+			const held = await keyHeld({ ...job, provider });
+			if (held === null) { keyless = null; break; }
+			if (!held) keyless.push(provider);
+		}
+		// A plan whose use was last read too long ago, or never, is read again before its container starts (the runtime's
+		// `prepare`), and that reading may hold the job or refuse it. Its model gates and its key are asked before it, so what
+		// they refuse stays certain.
+		const reread = (Array.isArray(checked.managed) ? checked.managed : []).filter((row) => row.needsUsage === true);
+		if (reread.length > 0 && !gates.refused && !(keyless?.length > 0)) return unread("usage");
+		const notional = notionalProvidersOf(checked);
+		const billed = reserveVerdict(job, { notional, modelEndpoints: { endpoints, models: endpoints.length > 0 ? overlay() : null }, builtinModel: lookup }).reserve === "cap";
+		return answer({
+			state: "go", job, ref, plans: (Array.isArray(checked.managed) ? checked.managed : []).map((row) => ({ id: row.connectionId, provider: row.provider })),
+			gate: gates.refused ? { reason: gates.refused, why: gates.why ?? null } : null, keyless,
+			reserve: { billed, amountMicros: job.maxCostMicros ?? null, rows: billedModelRows(modelDollarRows(limits, job.models ?? null), notional) },
+		});
+	} catch (error) {
+		if (missing.size > 0) return answer({});
+		// An overlay pi could not load leaves nothing to choose from: the pickup's own answer to it (index.mjs).
+		if (unusable(error)) return answer({ state: "refuses", reason: data.modelSelection ? "model-selection-no-candidate" : "model-failover-no-candidate" });
+		throw error;
+	}
+}
+
+/** The overlay errors no second read changes, as the pickup tells them from a moment's (index.mjs). */
+const unusable = (error) => Boolean(error?.piDispatchConfig || error?.overlayLink || error?.overlayNotAFile || (typeof error?.code === "string" && !isTransientOverlayRead(error.code)));
+
+const soonest = (times, now) => {
+	const known = times.filter((ms) => Number.isSafeInteger(ms) && ms > now);
+	return known.length === 0 ? null : Math.min(...known);
+};
+
+/** Hosts that answer the step alike, each once, with every name it stands for: a fleet is mostly one set of facts. */
+function situationsOf(hosts, status) {
+	const byFacts = new Map();
+	for (const host of hosts) {
+		const plans = SUBSCRIPTION_ROUTE_PROVIDERS.map((provider) => {
+			const row = publishedConnection(status, host.name, provider);
+			return row === null ? null : [row.managed, row.ok, row.reason ?? null, row.connectionId ?? null];
+		});
+		const key = JSON.stringify([host.venue ?? null, host.credProviders ?? null, host.reservePercent ?? null, plans]);
+		if (byFacts.has(key)) byFacts.get(key).names.push(host.name);
+		else byFacts.set(key, { ...host, names: [host.name] });
+	}
+	return [...byFacts.values()];
+}
+
+/**
+ * The step in every world that is still open: `hosts` that may take the job, the `projects` its repository may be in (null
+ * for none), each candidate of its pool drawn first, and a model server full or not. A full model server's wait is left out,
+ * since it is asked when a run starts. `handedOver` leaves out a second answer.
+ */
+export async function readModelWorlds(data, facts, { hosts, projects = [null] }) {
+	const worlds = [];
+	for (const project of projects) {
+		for (const host of situationsOf(hosts, facts.status)) {
+			for (const first of data.modelSelection?.candidates ?? [null]) {
+				const free = await readModelStep(data, facts, { project, host, first, slots: true });
+				worlds.push(free);
+				if (free.servers.length === 0) continue;
+				const full = await readModelStep(data, facts, { project, host, first, slots: false });
+				if (full.why !== "endpoint") worlds.push(full);
+			}
+		}
+	}
+	return worlds;
+}
+
+/**
+ * The worlds less those of a machine that hands the job to its plan's owner while another machine answers otherwise: what the
+ * models themselves allow. Whether the machine that is left can run the job is asked of that machine, never of these.
+ */
+export function handedOver(worlds) {
+	const same = (a, b) => a.at.project === b.at.project && a.at.first === b.at.first && a.at.slots === b.at.slots;
+	return worlds.filter((world) => world.why !== "subscription-owner" || !worlds.some((other) => same(world, other) && other.why !== "subscription-owner"));
+}
+
+/** Which of `PICKUP_OPEN` an answer turns on: two worlds that differ in it alone and that `answerOf` tells apart. */
+export function dependsOnOf(worlds, answerOf) {
+	const axes = { repository: (at) => at.project, machine: (at) => at.host.name, model: (at) => at.first, server: (at) => at.slots };
+	return PICKUP_OPEN.filter((open) => {
+		const others = PICKUP_OPEN.filter((other) => other !== open).map((other) => axes[other]);
+		const said = new Map();
+		return worlds.some((world) => {
+			const rest = JSON.stringify(others.map((axis) => axis(world.at)));
+			const answer = JSON.stringify(answerOf(world));
+			if (said.has(rest) && said.get(rest) !== answer) return true;
+			said.set(rest, answer);
+			return false;
+		});
+	});
+}

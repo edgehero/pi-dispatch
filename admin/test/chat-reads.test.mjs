@@ -395,6 +395,32 @@ test("dispatch_automation: triggers with their stalls, merge grants with their s
   assert.deepEqual(Object.keys(all.sections), [...CHAT_AUTOMATION_SECTIONS]);
 });
 
+test("dispatch_automation: what never takes effect, and what applies to one trigger's jobs, in the person's role (#1325)", async () => {
+  const asked = [];
+  const applies = {
+    never: (snapshot, role) => (asked.push(["never", role]), { notes: [{ reason: "earlier-rule", rows: [3, 1], title: "An earlier rule always takes it", sentence: "Rule 3 never starts.", setIn: { label: "Rule 3", page: "trigger", query: { index: 2 } } }], untold: [] }),
+    of: async (index, snapshot, { role }) => (asked.push(["of", index, role, snapshot !== null]), index !== 0 ? null : { verdict: "holds", first: "pause", later: ["branch"], unread: [], depends: [{ key: "jobs-scope", on: ["repository"] }], without: ["tokens"], repository: null, groups: [{ key: "when", name: "When it may run", word: "held now", state: "holds" }], rows: [{ key: "locks", group: "slots", name: "One at a time with", says: "a lock, free now", state: "clear", bounds: ["locks"], setIn: { label: "Rule 1", page: "trigger", query: { index: 0 } }, ...(role === "operator" ? { own: { locks: ["deploy"], held: [] } } : {}) }, { key: "pause", group: "when", name: "Quiet hours", says: "everything: 00:00 to 06:00 UTC. Quiet now", state: "holds", bounds: ["pause-window"], setIn: { label: "Settings", page: "config" }, until: NOW + H }] }),
+  };
+  const d = { ...fixture(), applies };
+  const got = await automationForChat({ section: "triggers", trigger: 1 }, d, { role: "viewer" });
+  assert.deepEqual(got.neverTakesEffect, [{ rows: [3, 1], reason: "earlier-rule", says: "Rule 3 never starts.", page: "/automation/triggers/3" }]);
+  assert.deepEqual([got.applies.row, got.applies.verdict, got.applies.first, got.applies.askedWhenItStarts, got.applies.noLimitSet], [1, "holds", "pause", ["branch"], ["tokens"]]);
+  assert.deepEqual([got.applies.notRead, got.applies.dependsOn, got.applies.groups], [[], [{ key: "jobs-scope", on: ["repository"] }], ["When it may run: held now"]], "what was not read apart from what an event says");
+  assert.deepEqual((await automationForChat({ section: "triggers", trigger: 1 }, d, { role: "operator" })).applies.rows[0].names, ["deploy"], "an operator reads the lock's name");
+  asked.splice(2);
+  assert.deepEqual(got.applies.rows, [{ key: "locks", name: "One at a time with", says: "a lock, free now", state: "clear", changedIn: "Rule 1" }, { key: "pause", name: "Quiet hours", says: "everything: 00:00 to 06:00 UTC. Quiet now", state: "holds", until: NOW + H, changedIn: "Settings" }]);
+  assert.match(got.applies.says, /The live check may differ/);
+  assert.deepEqual(asked, [["never", "viewer"], ["of", 0, "viewer", true]]);
+  assert.deepEqual((await automationForChat({ section: "triggers", trigger: 9 }, d, { role: "viewer" })).applies, { refusal: "no trigger at row 9 that starts jobs" });
+  assert.equal((await automationForChat({ section: "triggers" }, d, { role: "viewer" })).applies, undefined, "only for the one trigger asked about");
+  assert.deepEqual(await automationForChat({ section: "triggers", trigger: 0 }, d, { role: "viewer" }), { refusal: "trigger is a row number, 1 for the first" });
+  const failed = await automationForChat({ section: "triggers", trigger: 1 }, { ...d, applies: { ...applies, of: async () => { throw new Error("closed"); } } }, { role: "viewer" });
+  assert.deepEqual(failed.applies, { unread: "error" });
+  assert.equal((await automationForChat({ section: "triggers" }, fixture(), { role: "viewer" })).neverTakesEffect, undefined, "a console that wires no reader says nothing of it");
+  const tool = CHAT_TOOLS.find((t) => t.name === "dispatch_automation");
+  assert.deepEqual(tool.input.properties.trigger, { type: "integer", minimum: 1 });
+});
+
 test("dispatch_automation and dispatch_fleet say what the viewer's Triggers and Fleet pages say: the rules and the next fire, the queues' counts and the held job's checks", async () => {
   const triggers = await automationForChat({ section: "triggers" }, fixture(), { role: "viewer" });
   const triggersPage = await pageText("/automation/triggers", "viewer");

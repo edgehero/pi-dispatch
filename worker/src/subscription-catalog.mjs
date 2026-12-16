@@ -13,6 +13,7 @@
  * is asked), setup's suggestions, doctor and the console's previews.
  */
 import { builtinChatModels, isBuiltinModel } from "./model-catalog.mjs";
+import { subscriptionRoute } from "./subscription-routes.mjs";
 
 /**
  * The pi catalog each subscription adapter's models must be in. Issue #1397: a Google AI Ultra sign-in reaches the plan's
@@ -67,4 +68,20 @@ export function offeredModelsText(adapter) {
 	const ids = offeredModels(adapter) ?? [];
 	const refs = ids.map((id) => `${SUBSCRIPTION_CATALOG_PROVIDERS[adapter]}/${id}`);
 	return refs.length <= 1 ? refs.join("") : `${refs.slice(0, -1).join(", ")} and ${refs.at(-1)}`;
+}
+
+/**
+ * Why a connection (`provider`, `adapter`) cannot carry the model asked of it, as its closed code, or null. `requested` is
+ * the model with the api and endpoint the catalog gives it. The connection check asks it before the sign-in and the quota
+ * (auth-connections.mjs), and a reader of what a host published asks the same (subscription-status.mjs, issue #1325).
+ */
+export function connectionRouteProblem({ provider, adapter }, requested = {}) {
+	// The route's one api and endpoint (subscription-routes.mjs, issue #1397); a bound provider always has a route.
+	const route = subscriptionRoute(provider);
+	if (requested.api && requested.api !== route.api) return "auth-capability-unsupported";
+	if (requested.baseUrl && requested.baseUrl.replace(/\/$/, "") !== route.baseUrl) return "auth-endpoint-unsupported";
+	// Issue #1252: a model the connection's own catalog does not list (a ChatGPT sign-in reaches only its Codex
+	// catalog) fails at its first call whatever the sign-in or the quota says, so it is refused here, before both.
+	if (typeof requested.model === "string" && subscriptionModelOffered(adapter, requested.model) === false) return SUBSCRIPTION_MODEL_NOT_OFFERED;
+	return null;
 }

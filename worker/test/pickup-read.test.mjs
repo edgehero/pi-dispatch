@@ -1,0 +1,106 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { PICKUP_FACTS, PICKUP_OPEN, dependsOnOf, handedOver, pickupCooldownRefs, readModelStep, readModelWorlds } from "../src/pickup-read.mjs";
+import { parseScopedLimits } from "../src/scoped-limits.mjs";
+
+// Issue #1325: the pickup's model step as a read. That its answers are the worker's is admin/test/applies-worker.test.mjs's to
+// hold, against the running pickup; here is what the module adds to the worker's own functions: which facts an answer
+// needed, the ways a job can still fall, and that nothing is written.
+
+const NOW = Date.UTC(2026, 11, 15, 12, 0);
+const HOUR = 3_600_000;
+const [KEY, OTHER, PLAN] = ["openrouter/z-ai/glm-5", "openrouter/qwen/qwen3-coder", "anthropic/claude-sonnet-5-5"];
+const on = (ref) => ({ provider: ref.slice(0, ref.indexOf("/")), model: ref.slice(ref.indexOf("/") + 1) });
+const HOST = { name: "mini1", venue: "local", credProviders: ["openrouter"], reservePercent: null };
+const SETTINGS = { provider: "openrouter", model: "qwen/qwen3-coder", maxTurns: 30, maxCostUsd: "8.00" };
+const FREE = new Map([KEY, OTHER, PLAN].map((ref) => [ref, null]));
+const facts = (more = {}) => ({ now: NOW, settings: SETTINGS, limits: [], cooldowns: FREE, spentOf: () => 0, status: { state: "ready", connections: [], hosts: { mini1: { bound: {} } } }, ...more });
+const at = (more = {}) => ({ host: HOST, project: null, first: null, slots: true, ...more });
+const job = (run = {}) => ({ kind: "github", repo: "acme/web", flow: "fix", maxCostUsd: "2.00", ...run });
+const pool = (candidates, more = {}) => job({ models: candidates, modelSelection: { strategy: "random", candidates }, ...more });
+const list = job({ ...on(KEY), fallbackModels: [OTHER], models: [KEY, OTHER] });
+const QUOTA = { state: "available", observedAt: NOW, fresh: true, windows: [], extraUsage: { enabled: false } };
+const bound = (hosts, more = {}) => ({ state: "ready", connections: [{ id: "max", provider: "anthropic", adapter: "pi-anthropic-oauth@0.3.11", ownerHost: "mini1", active: true, state: "connected", quota: QUOTA, ...more }], hosts: Object.fromEntries(hosts.map((name) => [name, { bound: { anthropic: { id: "max", ownerHost: "mini1" } } }])) });
+
+test("a fact the step needed and nobody read is named, and one it never asked for is not", async () => {
+	const missing = async (data, more, where = {}) => { const got = await readModelStep(data, facts(more), at(where)); return got.state === "unread" ? got.missing : got.state; };
+	assert.deepEqual(await missing(job(on(KEY)), { settings: null }), ["settings"]);
+	assert.deepEqual(await missing(list, { cooldowns: null }), ["cooldowns"]);
+	assert.deepEqual(await missing(list, { cooldowns: new Map([[KEY, Number.NaN]]) }), ["cooldowns"], "nor is a value no worker writes");
+	assert.equal(await missing(job(on(KEY)), { cooldowns: null }), "go", "a named model's cooldown is not looked up");
+	const windowed = parseScopedLimits(JSON.stringify({ version: 3, limits: [{ scope: `model:${KEY}`, dayUsd: "5.00" }] }), "l.json");
+	assert.deepEqual(await missing(list, { limits: windowed, spentOf: () => undefined }), ["windows"]);
+	assert.deepEqual(await missing(list, { limits: null }), ["windows"], "a limits file nobody read may hold a window");
+	assert.deepEqual(await missing(list, {}, { host: { ...HOST, credProviders: null } }), ["keys"]);
+	assert.deepEqual(await missing(job({ ...on(PLAN), models: [PLAN] }), { status: { state: "unavailable", connections: [] } }), ["plans"]);
+	assert.deepEqual(await missing(list, { overlay: () => { throw Object.assign(new Error("busy"), { code: "EAGAIN" }); } }), ["models-file"]);
+	for (const what of ["settings", "cooldowns", "windows", "keys", "plans", "models-file"]) assert.ok(PICKUP_FACTS.includes(what));
+	// The chosen model is known where its host says nothing of its keys: that answer alone stays open.
+	const silent = await readModelStep(job(on(KEY)), facts(), at({ host: { ...HOST, credProviders: null } }));
+	assert.deepEqual([silent.state, silent.ref, silent.keyless], ["go", KEY, null]);
+});
+
+test("an overlay pi cannot load refuses as the pickup does, and a fault of this build is thrown, never a quiet unknown", async () => {
+	const broken = () => { throw Object.assign(new Error("not JSON"), { piDispatchConfig: true }); };
+	assert.deepEqual([(await readModelStep(list, facts({ overlay: broken }), at())).reason, (await readModelStep(pool([KEY, OTHER]), facts({ overlay: broken }), at({ first: KEY }))).reason], ["model-failover-no-candidate", "model-selection-no-candidate"]);
+	await assert.rejects(readModelStep(list, facts({ lookup: () => { throw new TypeError("a defect"); } }), at()), /a defect/);
+});
+
+test("a pool is asked once for each model it can draw first, its weights kept", async () => {
+	const worlds = await readModelWorlds(pool([KEY, OTHER]), facts(), { hosts: [HOST] });
+	assert.deepEqual(worlds.map((w) => [w.at.first, w.ref]), [[KEY, KEY], [OTHER, OTHER]]);
+	const weighted = pool([KEY, OTHER], { modelSelection: { strategy: "random", candidates: [KEY, OTHER], weights: { [KEY]: 9, [OTHER]: 1 } } });
+	assert.deepEqual((await readModelWorlds(weighted, facts(), { hosts: [HOST] })).map((w) => w.ref), [KEY, OTHER]);
+	const cooling = await readModelWorlds(pool([KEY, OTHER]), facts({ cooldowns: new Map([[KEY, NOW + HOUR], [OTHER, null]]) }), { hosts: [HOST] });
+	assert.deepEqual(cooling.map((w) => w.ref), [OTHER, OTHER], "a limited one is walked past whichever is drawn first");
+	assert.deepEqual(cooling[0].left.map((l) => [l.ref, l.reason]), [[KEY, "cooldown"]]);
+});
+
+test("a model server that may be full is asked both ways, and a wait for its slot is the run's to ask", async () => {
+	const endpoints = [{ id: "gpu", host: "10.0.0.2", port: 8000, slots: 1 }];
+	const overlay = () => ({ providers: { gpu: { baseUrl: "http://10.0.0.2:8000/v1", api: "openai-completions", apiKey: "$PI_KEYLESS", models: [{ id: "local-coder", cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, contextWindow: 32_000, maxTokens: 4096 }] } } });
+	const host = { ...HOST, credProviders: ["openrouter", "gpu"] };
+	const local = "gpu/local-coder";
+	const served = facts({ endpoints, overlay, cooldowns: new Map([...FREE, [local, null]]) });
+	const walk = await readModelWorlds(job({ ...on(local), fallbackModels: [KEY], models: [local, KEY] }), served, { hosts: [host] });
+	assert.deepEqual(walk.map((w) => [w.at.slots, w.ref]), [[true, local], [false, KEY]]);
+	assert.deepEqual(dependsOnOf(walk, (w) => w.ref), ["server"]);
+	const alone = await readModelWorlds(job({ ...on(local), models: [local] }), served, { hosts: [host] });
+	assert.deepEqual(alone.map((w) => [w.state, w.servers]), [["go", ["gpu"]], ["go", ["gpu"]]], "its slot is asked when the run starts");
+	const pooled = await readModelWorlds(pool([local]), served, { hosts: [host] });
+	assert.deepEqual(pooled.map((w) => w.state), ["go"], "a full server's wait is left out");
+});
+
+test("a machine that hands a plan's job to the plan's owner does not hold it while the owner can take it", async () => {
+	const claude = job({ ...on(PLAN), models: [PLAN] });
+	const hosts = [HOST, { ...HOST, name: "mini2" }];
+	const both = await readModelWorlds(claude, facts({ status: bound(["mini1", "mini2"]) }), { hosts });
+	assert.deepEqual(both.map((w) => [w.at.host.name, w.state]), [["mini1", "go"], ["mini2", "holds"]], "each machine's own answer is there");
+	assert.deepEqual(handedOver(both).map((w) => [w.at.host.name, w.state]), [["mini1", "go"]]);
+	const away = await readModelWorlds(claude, facts({ status: bound(["mini1", "mini2"]) }), { hosts: [hosts[1]] });
+	assert.deepEqual(handedOver(away).map((w) => [w.state, w.why]), [["holds", "subscription-owner"]], "with no owner among them it waits");
+	// Each host reads its own file: one that binds no plan runs the provider on a key, or refuses for having none.
+	const apart = await readModelWorlds(claude, facts({ status: { ...bound(["mini1"]), hosts: { mini1: bound(["mini1"]).hosts.mini1, mini2: { bound: {} } } } }), { hosts });
+	assert.deepEqual(apart.map((w) => [w.at.host.name, w.plans.length, w.keyless]), [["mini1", 1, []], ["mini2", 0, ["anthropic"]]]);
+	assert.deepEqual(dependsOnOf(apart, (w) => w.keyless), ["machine"]);
+	const alike = await readModelWorlds(job(on(KEY)), facts({ status: { state: "ready", connections: [], hosts: {} } }), { hosts: [HOST, { ...HOST, name: "mini2" }, { ...HOST, name: "mini3" }] });
+	assert.deepEqual(alike.map((w) => w.at.host.names), [["mini1", "mini2", "mini3"]], "machines that answer alike are asked once");
+});
+
+test("the models whose cooldown is read are those the step may look up, and no other", () => {
+	const roles = { default: { worker: { candidates: [KEY, OTHER] }, judge: PLAN }, web: { worker: KEY } };
+	assert.deepEqual(pickupCooldownRefs(job(on(KEY)), { settings: SETTINGS }), []);
+	assert.deepEqual(pickupCooldownRefs(pool([KEY, OTHER])), [KEY, OTHER]);
+	assert.deepEqual(pickupCooldownRefs(list, { settings: SETTINGS }), [KEY, OTHER]);
+	assert.deepEqual(pickupCooldownRefs(job({ model: "role:worker" }), { settings: SETTINGS, modelRoles: roles }).sort(), [PLAN, KEY, OTHER].sort());
+	assert.deepEqual(pickupCooldownRefs(job({ model: "role:worker" }), { settings: SETTINGS, modelRoles: { default: { worker: KEY } } }), [], "a role of one is a named model");
+});
+
+test("what an answer turns on is said by the way that tells two worlds apart", () => {
+	const world = (project, host, first, answer) => ({ at: { project, host: { name: host }, first, slots: true }, answer });
+	const turns = (worlds) => dependsOnOf(worlds, (w) => w.answer);
+	assert.deepEqual(turns([world(null, "a", KEY, 1), world(null, "a", OTHER, 1)]), []);
+	assert.deepEqual(turns([world(null, "a", KEY, 1), world(null, "a", OTHER, 2)]), ["model"]);
+	assert.deepEqual(turns([world(null, "a", KEY, 1), world("web", "a", KEY, 2), world(null, "b", KEY, 2)]), ["repository", "machine"]);
+	assert.deepEqual([...PICKUP_OPEN], ["repository", "machine", "model", "server"]);
+});

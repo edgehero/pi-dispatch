@@ -344,6 +344,14 @@ Two consequences worth internalising before you design anything:
   the terminal's screen against `parseTodoInput` (`worker/test/questions-doc.test.mjs`), and the rollback step of
   `docs/upgrading.md` against `questionKeys()` and the continuation's job id (there too); and `recoveredKeys`
   (`worker/src/question-record.mjs`) against `RECOVERY_CAP`, `recoveryClaimKey` and `recoveryJobId` (`question-enqueue.test.mjs`).
+  - The order of the bounds a job meets at pickup, `PICKUP_BOUNDS` (`worker/src/pickup-bounds.mjs`, what an automation's page
+    and the event check say applies): `worker/test/pickup-bounds.test.mjs` puts each in the way of the real processor, all at
+    once and two by two, so a gate you move or add in `index.mjs` or `processor.mjs` fails there until its row moves or is
+    written; every wait in `DEFER_WHYS`, every refusal the two files name by a literal and every reason of the families they
+    hand on (`auth-`, `mcp-`, `job-image-` and the like, listed in the test) is a row or named in `PICKUP_NOT_BOUNDS` with why.
+    A reason of no such family that reaches the result through a variable is not seen by that scan.
+    The console's model and money answers are the worker's functions over facts (`worker/src/pickup-read.mjs`), and
+    `admin/test/applies-worker.test.mjs` holds them to the running pickup on one state: a rule you add there gets its case.
   And the film's words against the README's rules and its real screens against "Sample data." (`admin/test/video.test.mjs`).
   Add a table, add its bolt. Where the relation is NOT real, say so in the test
   rather than manufacturing one: `PR_ACTION_VOCAB.dflt` is deliberately unpinned, with a line explaining

@@ -8,10 +8,11 @@ import {
   CHECK_PR_ACTIONS,
   CHECK_LIMITS,
 } from "../../trigger-check.mjs";
+import { APPLIES_NOTICE, APPLIES_ON_WORDS, appliesBadge } from "../../applies-view.mjs";
 import { SCHEDULERS_UNREAD_NO_RULES_TEXT, SCHEDULERS_UNREAD_TEXT, SCHEDULES_PART_TEXT, TRIGGER_LIST_KINDS } from "../../trigger-list.mjs";
 import { triggerWhoMayFire } from "../../trigger-policy.mjs";
 import { fmtCost } from "../../panel.mjs";
-import { outcomeWord, recordReason, reasonWords } from "../../words.mjs";
+import { listed, outcomeWord, recordReason, reasonWords } from "../../words.mjs";
 import { html as escapedHtml } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { timeHtml, ageText, plural, shownPath, runLink, unreadAfter, unreadCauseOf, unreadLead, unreadText } from "./common.mjs";
@@ -789,6 +790,45 @@ export function triggerCheckPage() {
     sub: "Read-only and available to viewers",
   });
 }
+/** Where a row is changed, as the link a role that may read the page follows. */
+const setInLink = ({ label, page, query, anchor }) => (page === null || page === undefined ? label : html`<a class="link" href="${hrefOf(page, query ?? null)}${anchor ? `#${anchor}` : ""}">${label}</a>`);
+
+/** What the verdict says in a sentence: the row that stops it, or what keeps anybody from saying that it would start. */
+function meetsSays(view) {
+  if (view.off) return "It is switched off, so this event starts nothing and nothing below is asked.";
+  const first = view.rows.find((r) => r.key === view.first) ?? null;
+  if (first !== null) return html`<b>${first.name}</b> would ${first.state === "holds" ? "make it wait" : "refuse it"}${first.until !== undefined ? html` until ${timeHtml(first.until)}` : null}.`;
+  if (view.verdict === "clear") return `Nothing read here would hold it or refuse it.${view.later.length > 0 ? ` ${view.later.length} more ${view.later.length === 1 ? "is" : "are"} asked only when its run starts.` : ""}`;
+  const names = (keys) => listed(keys.map((key) => view.rows.find((r) => r.key === key).name));
+  return `${view.unread.length > 0 ? `Not known: ${names(view.unread)}. ` : ""}${view.depends.length > 0 ? `${names(view.depends.map((d) => d.key))} ${view.depends.length === 1 ? "depends" : "depend"} on ${listed([...new Set(view.depends.flatMap((d) => d.on))].map((on) => APPLIES_ON_WORDS[on].short))}. ` : ""}So nothing here says it would start.`;
+}
+
+/** Whether the same task and skill were asked in the last ten minutes: a rule of several copies joins each to its own. */
+function recentSays(recent) {
+  if (recent?.state === "joins") return html`<p>The same task and skill were asked in the last ten minutes, so this event would join ${recent.jobs.length > 1 ? `${recent.jobs.length} jobs, ${runLink(recent.jobId)} the first,` : runLink(recent.jobId)} and start no second one.</p>`;
+  if (recent?.state === "joins-some") return html`<p>The same task and skill were asked in the last ten minutes: ${recent.jobs.length} of its ${recent.of} copies would join the jobs that run, and the others start.</p>`;
+  return null;
+}
+
+/** The names a row holds for an operator alone: its locks and its checks, as the file writes them. */
+const ownNames = (row) => { const names = row.own?.locks ?? row.own?.checks ?? []; return names.length === 0 ? null : html` (${names.map((name, i) => html`${i > 0 ? ", " : ""}<span class="code">${name}</span>`)})`; };
+
+/** What the matched rule's task would meet now (issue #1325), plainly: WorkEventCheck's own card draws it when its page is built. */
+function meetsHtml(view) {
+  if (!view) return null;
+  return html`<h4>What it would meet now</h4>
+    <p class="tr-res__s">${meetsSays(view)} ${APPLIES_NOTICE}</p>
+    ${recentSays(view.recent)}
+    <ul class="tr-gates">${view.rows.map((r) => html`<li>${ui.icon(r.key === view.first ? "attention" : "info", { size: "sm" })}<b>${r.name}</b><span>${r.says}${ownNames(r)}${appliesBadge(r) === null ? null : html` <b>${appliesBadge(r)}</b>`}. ${setInLink(r.setIn)}</span></li>`)}</ul>`;
+}
+
+/** What no event can ever start and no job can ever run, as the files prove it (issue #1325). */
+function neverHtml(never) {
+  if (!never || (never.notes.length === 0 && never.untold.length === 0)) return null;
+  return html`<h4>Never takes effect</h4>
+    <ul class="tr-gates">${never.notes.map((n) => html`<li>${ui.icon("attention", { size: "sm" })}<b>${n.title}</b><span>${n.sentence} ${setInLink(n.setIn)}</span></li>`)}${never.untold.length > 0 ? html`<li>${ui.icon("info", { size: "sm" })}<b>Not judged</b><span>${never.untold.some((u) => u.reason === "no-open-hour") ? "The pause windows could not be read. " : null}${never.untold.some((u) => u.reason === "job-cap-over-window") ? "The limits a job cap is held against could not be read." : null}</span></li>` : null}</ul>`;
+}
+
 export function renderTriggerCheckResult(result) {
   if (result?.refusal)
     return html`<div class="tr-check-error" role="alert">
@@ -817,6 +857,7 @@ export function renderTriggerCheckResult(result) {
               : null}`
         : "No rule would match this description"}
     </h3>
+    ${result.off ? html`<p class="tr-res__s">${ui.icon("attention", { size: "sm" })}<b>${result.off.name ? `${result.off.name} (rule ${result.off.row})` : `Rule ${result.off.row}`} is switched off.</b> It would take this event if it were on. Now it starts nothing.</p>` : null}
     ${match
       ? html`<p>
           Route:
@@ -828,6 +869,8 @@ export function renderTriggerCheckResult(result) {
       ${result.notice ??
       "Hypothetical matching only. Nothing was authenticated, sent, queued or spent."}
     </p>
+    ${meetsHtml(result.meets)}
+    ${neverHtml(result.never)}
     <h4>The rules</h4>
     <ol class="tr-why">
       ${(result.rules ?? []).map(

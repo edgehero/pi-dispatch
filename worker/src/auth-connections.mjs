@@ -1,7 +1,7 @@
 /** Explicit subscription bindings. A configured connection owns its provider, including on failure. */
 import { randomUUID, createHash } from "node:crypto";
 import { authError, createAuthStore, validateAuthCredential } from "./auth-store.mjs";
-import { SUBSCRIPTION_MODEL_NOT_OFFERED, subscriptionModelOffered } from "./subscription-catalog.mjs";
+import { connectionRouteProblem } from "./subscription-catalog.mjs";
 import { createDefaultAuthAdapters } from "./community-auth-adapters.mjs";
 import { credentialDropTokenAllowed } from "./credential-refresh.mjs";
 import { subscriptionRoute } from "./subscription-routes.mjs";
@@ -62,15 +62,10 @@ export function createAuthService({ policy = null, readPolicy = () => policy, st
 		const row = config.connections.find((entry) => entry.id === id);
 		try {
 			const adapter = await validate(row);
-			// The route's one api and endpoint (subscription-routes.mjs, issue #1397); a bound provider always has a route.
-			const route = subscriptionRoute(provider);
 			// Issue #1397: a route the job path does not carry (auth-policy.mjs `JOB_ROUTE_MODES`), before anything is leased.
 			if (!jobCarriesRoute(provider, jobRouteModes)) throw authError("auth-capability-unsupported");
-			if (requested.api && requested.api !== route.api) throw authError("auth-capability-unsupported");
-			if (requested.baseUrl && requested.baseUrl.replace(/\/$/, "") !== route.baseUrl) throw authError("auth-endpoint-unsupported");
-			// Issue #1252: a model the connection's own catalog does not list (a ChatGPT sign-in reaches only its Codex
-			// catalog) fails at its first call whatever the sign-in or the quota says, so it is refused here, before both.
-			if (typeof requested.model === "string" && subscriptionModelOffered(row.adapter, requested.model) === false) throw authError(SUBSCRIPTION_MODEL_NOT_OFFERED);
+			const unfit = connectionRouteProblem(row, requested);
+			if (unfit !== null) throw authError(unfit);
 			const judge = async (saved) => {
 				if (!matching(row, saved) || !saved.credential || saved.state !== "connected" || !issuedFor(adapter, row, saved)) throw authError(saved?.state === "refresh-uncertain" ? "auth-refresh-uncertain" : "auth-reauth-required");
 				const publicRow = safe(row, saved, true);

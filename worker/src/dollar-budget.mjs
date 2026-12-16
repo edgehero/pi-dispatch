@@ -139,6 +139,14 @@ export function dollarWindowPlan({ ledgers, amountMicros, now = new Date() }) {
 }
 
 /**
+ * Whether a window's new total still fits under its cap: equal fits, so five $2 jobs fill a $10 window exactly. The one
+ * rule (issue #1325) for the reservation below, the model windows a candidate is judged by (model-failover.mjs) and what
+ * the console says a job would meet, which reads a counter and adds the amount itself. The run budget ledger's script asks
+ * the same of each key in Valkey.
+ */
+export const dollarWindowFits = (totalMicros, capMicros) => totalMicros <= capMicros;
+
+/**
  * Reserve `amountMicros` in every active window of every ledger, or refuse.
  *
  * Per window: `INCRBY key amount`, the TTL set when the result equals the amount (the first write; budget.mjs's
@@ -170,7 +178,7 @@ export async function reserveDollars(redis, { ledgers, amountMicros, now = new D
 			const total = Number(await redis.incrby(w.key, amountMicros));
 			touched.push(w);
 			if (total === amountMicros) await redis.expire(w.key, w.ttl);
-			if (total > w.cap) {
+			if (!dollarWindowFits(total, w.cap)) {
 				refusal = { allowed: false, reason: DOLLAR_CAP_REASON, ledger: w.ledger, window: w.window, reservedMicros: total, capMicros: w.cap };
 				break;
 			}

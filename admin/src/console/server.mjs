@@ -1273,7 +1273,7 @@ async function postTriggerCheck(ctx) {
   if (typeof ctx.deps.pageDeps?.triggerCheck !== "function") return sendError(ctx.res, 503, "the trigger check is not available in this console");
   let result;
   try {
-    result = await ctx.deps.pageDeps.triggerCheck(ctx.body);
+    result = await ctx.deps.pageDeps.triggerCheck(ctx.body, { role: ctx.session?.role });
   } catch {
     return sendError(ctx.res, 503, "the trigger check could not read its inputs; reload and try again");
   }

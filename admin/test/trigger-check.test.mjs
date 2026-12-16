@@ -262,3 +262,11 @@ test("local comment listeners keep fixed commands, and Azure source matching nee
   const azure = setup([localCommand("azure", { type: "label", forge: "azure", action: undefined, any: ["go"] })]);
   assert.equal(azure.check({ ...base, forge: "azure" }).matched.route, "local-event");
 });
+
+test("the checks a run meets are said to be asked when it starts, and only live state at delivery (#1325)", () => {
+  const { gates } = setup([label("github")]).check({ ...base, forge: "github" });
+  const { sentence } = gates.find((g) => g.id === "runtime");
+  assert.match(sentence, /^Whether a run is at work on the item, or waits there for an answer, is asked when a genuine delivery arrives\./);
+  assert.match(sentence, /Quiet hours, the queue pause, the job image, branch protection and every limit are asked later, when its run starts/);
+  assert.doesNotMatch(sentence, /enforced when a genuine delivery arrives/);
+});

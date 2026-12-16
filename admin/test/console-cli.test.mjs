@@ -1705,7 +1705,7 @@ test("the rules read joins retained local history, mirrored records and verified
   modules.readModel.readSubscriptions = () => ({ subscriptions: [{ provider: "plan:test" }] });
   modules.scheduleZones = { readTriggerScheduleZones: async (args) => (zoneReads.push(args), { nightly: { zone: "Europe/Amsterdam" } }) };
   modules.triggerList = { triggerListOf: (args) => args };
-  modules.triggerCheck = { checkTriggerEvent: (args) => (checks.push(args), { matched: null }) };
+  modules.triggerCheck = { matchTriggerEvent: (args) => (checks.push(args), { result: { matched: null }, event: null }) };
   let captured;
   modules.server = { ...server, createConsoleServer: (opts) => { captured = opts; return server.createConsoleServer(opts); } };
   let stop;
@@ -1739,7 +1739,7 @@ test("the rules read joins retained local history, mirrored records and verified
   assert.deepEqual(filesOnly.scheduleZones, {});
   assert.deepEqual(filesOnly.records, [local], "this host's own history is still read");
   const input = { forge: "github", comment: "not persisted" };
-  assert.deepEqual(captured.pageDeps.triggerCheck(input), { matched: null });
+  assert.deepEqual(await captured.pageDeps.triggerCheck(input), { matched: null });
   assert.equal(checks[0].input, input);
   assert.ok(checks[0].triggersPath.endsWith("triggers.json"));
   assert.deepEqual(snapshot.recordDetails.get(mirror.jobId), mirror);
@@ -1750,8 +1750,53 @@ test("the rules read joins retained local history, mirrored records and verified
   assert.deepEqual([unknown.coverage.partial, unknown.coverage.whole], ["this host's run records could not be read", false], "the side is named");
   const real = await loadModules();
   assert.equal(typeof real.scheduleZones.readTriggerScheduleZones, "function");
-  assert.equal(typeof real.triggerCheck.checkTriggerEvent, "function");
+  assert.equal(typeof real.triggerCheck.matchTriggerEvent, "function");
   assert.equal(typeof real.triggerList.triggerListOf, "function");
+});
+
+test("serve answers an event with what the matched rule would meet, from the deployment's own file, one snapshot and one round trip (#1325)", async () => {
+  const dep = deployment();
+  writeFileSync(join(dep.dir, "triggers.json"), JSON.stringify({ version: 20, triggers: [1, 2].map(() => ({ on: { type: "label", any: ["pi"] }, run: { kind: "github", flow: "fix", locks: ["night-gate"] } })) }));
+  writeFileSync(join(dep.dir, ".env"), `PI_LOGS_DIR=${dep.env.PI_LOGS_DIR}\nPI_CONSOLE_LISTEN=${dep.env.PI_CONSOLE_LISTEN}\nPI_DAILY_CAP=7\n`, { mode: 0o600 });
+  // A cap this shell sets is not the service's: the worker reads the file.
+  const env = { ...dep.env, PI_DAILY_CAP: "99", PI_TRIGGERS_FILE: join(dep.dir, "triggers.json") };
+  const real = await loadModules();
+  const modules = { ...fakeModules(), serviceEnv: real.serviceEnv, triggerCheck: real.triggerCheck, appliesView: real.appliesView };
+  const asked = [];
+  let down = false;
+  modules.readModel.createFleetReader = () => ({
+    snapshot: async () => { if (down) throw new Error("ECONNREFUSED"); return (asked.push("snapshot"), { settings: { overlay: {} }, pauseWindows: { windows: [] }, scopedLimits: { limits: [] }, projects: { projects: [] }, budget: { day: 7, week: 0, month: 0, tokensToday: 0 } }); },
+    appliesNow: async (needs) => (asked.push(needs), { canary: false, cooldowns: new Map(), locks: new Map([["night-gate", { held: false, jobId: null }]]), window: { jobId: null, leftMs: -2 } }),
+    dispose: async () => {},
+  });
+  let captured;
+  modules.server = { ...server, createConsoleServer: (opts) => { captured = opts; return server.createConsoleServer(opts); } };
+  let stop;
+  const until = new Promise((resolve) => { stop = resolve; });
+  const errors = [];
+  assert.equal(await runCli(["serve", "--deployment", dep.dir], { env, modules, now: () => T0, uid: process.geteuid?.(), out: () => {}, err: (line) => errors.push(line), until, onListening: () => stop() }), 0, errors.join("\n"));
+  asked.length = 0;
+  const input = { forge: "github", event: "issue-labeled", repository: "acme/web", actor: "write", labels: ["pi"], number: 41 };
+  const got = await captured.pageDeps.triggerCheck(input, { role: "viewer" });
+  assert.equal(got.matched?.index, 0, JSON.stringify(got));
+  assert.deepEqual(asked.map((a) => (typeof a === "string" ? a : a.locks)), ["snapshot", ["night-gate"]], "one snapshot and one round trip");
+  const jobs = got.meets.rows.find((r) => r.key === "jobs-everyone");
+  assert.deepEqual([jobs.says, jobs.state], ["7 of 7 today; no week or month cap", "refuses"], "the cap is the deployment's file's");
+  assert.ok(!JSON.stringify(got.meets).includes("night-gate"), "a viewer reads no lock's name");
+  assert.match(JSON.stringify(await captured.pageDeps.triggerCheck(input, { role: "operator" })), /night-gate/);
+  assert.deepEqual(got.never.notes.map((n) => n.rows), [[2, 1]]);
+  asked.length = 0;
+  assert.equal((await captured.pageDeps.triggerCheck({ ...input, labels: ["none"] }, { role: "viewer" })).meets, undefined, "an event nothing matches meets nothing");
+  assert.deepEqual(asked, ["snapshot"]);
+  // A fleet that does not answer costs the check its numbers, never its answer: the match stands, and the rows say not known.
+  down = true;
+  const dark = await captured.pageDeps.triggerCheck(input, { role: "viewer" });
+  assert.deepEqual([dark.matched.index, dark.meets.verdict, dark.meets.rows.find((r) => r.key === "queue").state], [0, "unknown", "unknown"]);
+  assert.deepEqual(dark.never.notes.map((n) => n.rows), [[2, 1]], "what the files prove needs no fleet");
+  down = false;
+  asked.length = 0;
+  assert.ok((await captured.pageDeps.triggerCheck({ forge: "github" }, { role: "viewer" })).refusal);
+  assert.deepEqual(asked, [], "a refused description reads nothing");
 });
 
 test("host setup authority comes only from the serve flag, and production wiring keeps preview/apply separate from page reads", async () => {

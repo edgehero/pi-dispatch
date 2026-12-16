@@ -3,6 +3,7 @@ import { MODEL_WHY, providerFailureOf } from "./model-failover-protocol.mjs";
 import { failoverListUsable, modelListProblem, modelOnList, splitModelEntry } from "./model-ref.mjs";
 import { modelDollarRows } from "./scoped-limits.mjs";
 import { dayKey, weekKey, monthKey } from "./budget.mjs";
+import { dollarWindowFits } from "./dollar-budget.mjs";
 import { builtinModel, checkModelsKnown } from "./model-catalog.mjs";
 import { egressRefusalFor } from "./egress-allowlist.mjs";
 import { LOCAL_FOLDER_HOLDS_SUBSCRIPTION_AUTH } from "./private-store-boundary.mjs";
@@ -77,7 +78,7 @@ export async function modelWindowHasRoom(redis, ref, job, limits, at) {
 			const raw = await redis.get(key);
 			const spent = raw === null || raw === undefined ? 0 : Number(raw);
 			if (!Number.isSafeInteger(spent) || spent < 0) throw new Error("invalid model window");
-			if (spent + job.maxCostMicros > cap) return false;
+			if (!dollarWindowFits(spent + job.maxCostMicros, cap)) return false;
 		}
 	}
 	return true;

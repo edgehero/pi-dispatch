@@ -1017,6 +1017,28 @@ which never carries the flag.
 - On a fleet it queues on this host's own queue, because the trigger's folder is here. If the folder is on
   another machine, it refuses and tells you to run it there.
 
+## Rules that never take effect
+
+Some rules load and can never do anything. The console names them under **Never takes effect** on the event check, and
+`pi-dispatch triggers check` prints a `never takes effect:` line for each. Both say it only where your files prove it:
+
+- **An earlier rule always takes it.** Per forge the first rule that matches takes the event. A label rule for `pi:fix`
+  under another label rule for `pi:fix` never starts, and neither does one that several earlier rules cover together. Move it
+  up, or give one of them another label (`on.none` narrows a rule).
+- **Its labels rule each other out.** It asks for a label and refuses the same one.
+- **Its schedule has no next run.** `0 0 31 4,6 *` names a day April and June do not have.
+- **Its job cap never fits.** Each run on an API key holds its whole `run.maxCostUsd` in every dollar window that applies, so a
+  $4.00 cap under a project's $3.00 a day is refused every time. A cap equal to the window fits. A model on a plan holds no
+  dollars, so this is said only where every model a run may draw is paid per run.
+- **No open hour in the week.** Pause windows that together cover every minute leave a repository or folder no moment to start
+  in. One pause window alone only makes a task wait until it ends. Time zones count, and so does the night a clock changes: a
+  window that ends at 02:30 leaves half an hour open on the night there is no 02:30.
+
+A rule that is switched off is in none of these, and takes no event from another. What it does not say: a rule a
+one-shot (`on.once`) stands before starts once the one-shot is spent; a limit of one repository or project is not held
+against a forge rule, since only the event says where its job runs; and a model named by a role is not judged. Where a
+file it needs does not load, it says what it did not judge.
+
 ## Check a file before you swap it in
 
 The worker, the receiver, the poller and the watch collector each keep the last copy of `triggers.json` that loaded
@@ -1050,6 +1072,10 @@ pi-dispatch triggers check triggers.json.new && mv triggers.json.new triggers.js
   folders, which it logs and starts anyway. The check writes nothing and tells no service anything: a running one
   reloads the file itself once you move it in. `pi-dispatch triggers` with no `check` prints its usage and exits 1, so
   a script that forgot the word moves nothing.
+- After the notes come the rules that [can never take effect](#rules-that-never-take-effect), one line each. They refuse
+  nothing and change no exit code: the file loads, and only you know whether the rule was meant. For these it also reads the
+  pause windows, the scoped limits, the projects, the model endpoints and the settings this deployment names. Where your shell
+  and the `.env` name another file, or one does not load, a `note:` says what was not judged.
 - The worker is judged only where `PI_TRIGGERS_FILE` is set: without it the worker reads no triggers file and schedules
   no cron. It refuses what its start refuses: a `run.maxCostUsd` above `PI_MAX_COST_USD`; a cron trigger's folder or
   `skillsDir` missing from this machine; a cron pattern BullMQ will not schedule (`0 99 * * *`, `0 0 31 2 *`: the file

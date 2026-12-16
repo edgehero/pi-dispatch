@@ -116,6 +116,15 @@ export async function reserveBudget(redis, { caps, softHoldPct = null, now = new
 		windows[w.name] = { reserved, cap: w.cap, state: windowState(reserved, w.cap, softHoldPct) };
 	}
 
+	return jobCountVerdict(windows);
+}
+
+/**
+ * What a ledger's windows answer one job (`windowState` each, a disabled one null): the decision of `reserveBudget` without
+ * its increments, so the console can say what a job would meet from counters it only read (issue #1325). Over any cap
+ * refuses before a soft hold does, and the first such window of day, week, month is named.
+ */
+export function jobCountVerdict(windows) {
 	const order = ["day", "week", "month"];
 	for (const [state, reason] of [
 		["over", "over-budget"],
@@ -194,6 +203,12 @@ export async function releaseLedgers(redis, held, { now = new Date() } = {}) {
 export async function checkTokenCap(redis, { cap, now = new Date(), keyPrefix = "budget" } = {}) {
 	if (cap === null || cap === undefined) return { allowed: true, reason: "ok", spent: 0, cap: null };
 	const spent = Number(await redis.get(tokenDayKey(now, keyPrefix))) || 0;
+	return tokenCapVerdict({ cap, spent });
+}
+
+/** What the day's token cap answers once today's tokens are known: reached refuses. `checkTokenCap` without its read. */
+export function tokenCapVerdict({ cap, spent }) {
+	if (cap === null || cap === undefined) return { allowed: true, reason: "ok", spent: 0, cap: null };
 	if (spent >= cap) return { allowed: false, reason: "daily-token-cap", spent, cap };
 	return { allowed: true, reason: "ok", spent, cap };
 }

@@ -422,22 +422,26 @@ export function pauseUntilMs(windows, job, nowMs) {
 	return pauseHoldOf(windows, job, nowMs)?.until ?? null;
 }
 
+/** Whether a window is over this job's scope at all, whatever the hour. A job with no scope is under none, `*` included. */
+export function pauseWindowApplies(w, job) {
+	const scope = scopeOf(job);
+	return isNonEmptyString(scope) && (w.scope === "*" || w.scope === scope || w.scope === qualifiedScopeOf(job));
+}
+
 /**
  * The same judgement as `pauseUntilMs`, with the window that decides it (issue #1298): `{ until, window }`, `window`
  * the `pauseWindowDigest` of the matching window whose end is `until` (the first such in the file when two end at
  * once), or null when the job is not paused. The worker records the digest on the job's wait, so a page can name the
- * window and link to it without the record ever carrying a scope (a local scope is a host path).
+ * window and link to it without the record ever carrying a scope (a local scope is a host path). `formatters` is
+ * `windowEndAt`'s, a caller's own cache for a look at many instants; the worker asks about one and passes none.
  */
-export function pauseHoldOf(windows, job, nowMs) {
+export function pauseHoldOf(windows, job, nowMs, formatters = null) {
 	if (!Array.isArray(windows) || windows.length === 0) return null;
-	const scope = scopeOf(job);
-	if (!isNonEmptyString(scope)) return null;
-	const qualified = qualifiedScopeOf(job);
 	let end = null;
 	let holder = null;
 	for (const w of windows) {
-		if (w.scope !== "*" && w.scope !== scope && w.scope !== qualified) continue;
-		const e = windowEndAt(w, nowMs);
+		if (!pauseWindowApplies(w, job)) continue;
+		const e = windowEndAt(w, nowMs, formatters);
 		if (e !== null && (end === null || e > end)) {
 			end = e;
 			holder = w;
@@ -445,6 +449,15 @@ export function pauseHoldOf(windows, job, nowMs) {
 	}
 	return end === null ? null : { until: end, window: pauseWindowDigest(holder) };
 }
+
+/** How close to its end a pause no longer holds a job: a boundary tick must not put a job back for a moment, over and over. */
+const PAUSE_EDGE_MS = 1000;
+
+/**
+ * Whether a pause (`pauseHoldOf`'s answer) puts a job back on the waiting list at `nowMs`: the pickup's own test, which the
+ * console and the proof that a scope has no open hour ask too (issue #1325).
+ */
+export const pauseHolds = (held, nowMs) => held !== null && held !== undefined && held.until > nowMs + PAUSE_EDGE_MS;
 
 /**
  * A pause window's reference (issue #1298): `hash16` (the first 16 hex characters of SHA-256) of its normalized

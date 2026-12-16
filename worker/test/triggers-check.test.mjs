@@ -6,6 +6,7 @@ import { main } from "../src/cli.mjs";
 import { TRIGGER_JOB_PATH_ENV_KEYS, TRIGGER_LOADER_ENV_KEYS, loadConfig, triggerJobPathConfig, triggerLoaderConfig } from "../src/config.mjs";
 import { TRIGGERS_CHECK_ENV_KEYS, TRIGGERS_READERS, checkTriggersText, triggersCheckSecrets } from "../src/triggers-check.mjs";
 import { runTriggers } from "../src/triggers-cli.mjs";
+import { NEVER_ENV_KEYS, neverOfFiles } from "../src/never-files.mjs";
 // Worker tests may read the receiver's source (worker/src may not): the parity table below holds the check to the
 // loaders the receiver, the poller and the watch collector really run.
 import { loadReceiverConfig } from "../../receiver/src/config.mjs";
@@ -56,7 +57,8 @@ function deployment(files) {
 async function check(cwd, args = [], shell = {}, argv = ["triggers", "check"]) {
 	let out = "";
 	let err = "";
-	const code = await main([...argv, ...args], shell, { cwd, now: () => new Date(NOW), write: (s) => ((out += s), true), writeErr: (s) => ((err += s), true) });
+	// HOME is the folder itself: the settings overlay's place where no key names it (issue #1325), never this machine's own.
+	const code = await main([...argv, ...args], { HOME: cwd, ...shell }, { cwd, now: () => new Date(NOW), write: (s) => ((out += s), true), writeErr: (s) => ((err += s), true) });
 	return { code, out, err };
 }
 
@@ -599,4 +601,72 @@ test("issue #1394: each named lock is listed with the triggers that name it, and
 	assert.match((await check(near)).err, /did you mean run\.locks\?/);
 	const replicas = deployment({ "triggers.json": { version: 19, triggers: [{ on: LABEL.on, run: { kind: "github", flow: "fix", replicas: 2, locks: ["a"] } }] }, ".env": `PI_TRIGGERS_FILE=./triggers.json\n${POLL}` });
 	assert.match((await check(replicas)).err, /run\.locks cannot be combined with run\.replicas/);
+});
+
+test("what can never take effect is said after the notes, taken or refused, and moves no exit code (issue #1325)", async () => {
+	const folder = realpathSync(tempDir("pd-1325-folder-"));
+	const triggers = [{ ...LABEL, name: "Fix docs issues" }, { ...LABEL, run: { ...LABEL.run, flow: "late" } }, { on: { type: "label", any: ["pi:docs"], none: ["pi:docs"] }, run: { kind: "github", flow: "docs" } }, { ...cron(folder, { maxCostUsd: "4.00", provider: "openrouter", model: "qwen3-coder" }), name: "Docs nightly" }];
+	const files = {
+		"triggers.json": { triggers },
+		"projects.json": { version: 1, projects: [{ id: "docs", members: [folder] }] },
+		"scoped-limits.json": { version: 2, limits: [{ scope: "project:docs", dayUsd: "3.00" }] },
+		"pause-windows.json": { windows: [{ scope: "acme/docs", from: "20:00", to: "08:00" }, { scope: "acme/docs", from: "08:00", to: "20:00" }] },
+	};
+	const cwd = deployment(files);
+	const env = `GITHUB_INGEST=poll\n${[["PI_TRIGGERS_FILE", "triggers"], ["PI_PROJECTS_FILE", "projects"], ["PI_SCOPED_LIMITS_FILE", "scoped-limits"], ["PI_PAUSE_WINDOWS_FILE", "pause-windows"]].map(([key, name]) => `${key}=${join(cwd, `${name}.json`)}\n`).join("")}`;
+	writeFileSync(join(cwd, ".env"), env);
+	const r = await check(cwd);
+	assert.equal(r.code, 0, r.err);
+	assert.deepEqual(r.out.split("\n").filter((line) => line.startsWith("never takes effect: ")), [
+		'never takes effect: Label trigger #2 never starts: "Fix docs issues" (trigger #1) is earlier and takes every issue labelled pi:fix.',
+		"never takes effect: Label trigger #3 never starts: it asks for the label pi:docs and refuses it too.",
+		`never takes effect: "Docs nightly" (trigger #4) is refused every night. Its job cap, $4.00, is above docs's day cap, $3.00.`,
+		"never takes effect: acme/docs starts nothing: its 2 pause windows together cover the whole week. One window only makes a task wait until it ends.",
+	]);
+	assert.ok(!r.out.includes("not judged"));
+	// A refused file says it as well, on the refusal's own stream.
+	writeFileSync(join(cwd, ".env"), `${env}PI_MAX_COST_USD=3.50\n`);
+	const capped = await check(cwd);
+	assert.equal(capped.code, 1);
+	assert.match(capped.err, /^error: the worker refuses it: .*never takes effect: Label trigger #2 never starts/s);
+	assert.ok(!capped.out.includes("never takes effect"));
+	// One that is switched off takes no event from the next, and is no note itself.
+	writeFileSync(join(cwd, "triggers.json"), JSON.stringify({ version: 21, triggers: [{ ...LABEL, off: true }, LABEL] }));
+	writeFileSync(join(cwd, ".env"), env);
+	const off = await check(cwd);
+	assert.equal(off.code, 0, off.err);
+	assert.ok(!off.out.includes("never starts"), off.out);
+	// A schedule the scheduler takes and never runs: no 31st in April or June.
+	const february = cron(folder);
+	writeFileSync(join(cwd, "triggers.json"), JSON.stringify({ triggers: [{ ...february, on: { ...february.on, pattern: "0 0 31 4,6 *" } }] }));
+	writeFileSync(join(cwd, ".env"), env);
+	assert.match((await check(cwd)).out, /never takes effect: Cron "nightly" never starts: its schedule has no next run\./);
+});
+
+test("a file or a setting the proof needs and cannot read is named, and the rest is still said (issue #1325)", async () => {
+	const twice = { triggers: [LABEL, LABEL] };
+	const broken = deployment({ "triggers.json": twice, "limits.json": "{" });
+	writeFileSync(join(broken, ".env"), `GITHUB_INGEST=poll\nPI_SCOPED_LIMITS_FILE=${join(broken, "limits.json")}\n`);
+	const r = await check(broken);
+	assert.equal(r.code, 0, r.err);
+	assert.match(r.out, /never takes effect: Label trigger #2 never starts/);
+	assert.match(r.out, /note: whether a job cap is above what a window holds was not judged: the scoped limits file could not be read here\n/);
+	// This shell and the .env name different windows: the services read the file's, so neither is judged.
+	const split = deployment({ "triggers.json": twice, ".env": "GITHUB_INGEST=poll\nPI_PAUSE_WINDOWS_FILE=/srv/a.json\n" });
+	const s = await check(split, [], { PI_PAUSE_WINDOWS_FILE: "/srv/b.json" });
+	assert.equal(s.code, 0, s.err);
+	assert.match(s.out, /never takes effect: Label trigger #2 never starts/);
+	assert.match(s.out, /note: whether a job cap or a pause window keeps a trigger from ever running was not judged: PI_PAUSE_WINDOWS_FILE is /);
+	const shellOnly = deployment({ "triggers.json": twice, ".env": "GITHUB_INGEST=poll\n" });
+	assert.match((await check(shellOnly, [], { PI_PAUSE_WINDOWS_FILE: "/srv/b.json" })).out, /was not judged: PI_PAUSE_WINDOWS_FILE is set in this shell and not in /);
+});
+
+test("each setting resolved for the proof is one the worker's own config reads, and none is a secret (issue #1325)", () => {
+	const values = { PI_PROVIDER: "openrouter", PI_MODEL: "qwen3-coder", PI_MAX_COST_USD: "3.50", PI_DAILY_COST_USD: "3.50", PI_WEEKLY_COST_USD: "3.50", PI_MONTHLY_COST_USD: "3.50", PI_ALLOWED_MODELS: "openrouter/qwen3-coder" };
+	const read = (env) => JSON.stringify(loadConfig({ PI_MAX_COST_USD: "2.00", ...env }, { fileExists: () => true }));
+	for (const key of NEVER_ENV_KEYS) {
+		assert.notEqual(read({ [key]: values[key] ?? "/srv/other" }), read({}), key);
+		assert.doesNotMatch(key, /SECRET|TOKEN|PASSWORD|VALKEY/);
+	}
+	assert.deepEqual(neverOfFiles([], { env: null, now: NOW }).untold.map((u) => u.file), ["settings", "pause-windows"]);
 });

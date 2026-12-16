@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parsePauseWindows, loadPauseWindows, parseScopeString, pauseHoldOf, pauseUntilMs, pauseWindowDigest, qualifiedScopeOf, scopeOf, unqualifiedScope } from "../src/pause-windows.mjs";
+import { parsePauseWindows, loadPauseWindows, parseScopeString, pauseHoldOf, pauseHolds, pauseUntilMs, pauseWindowDigest, qualifiedScopeOf, scopeOf, unqualifiedScope } from "../src/pause-windows.mjs";
 import { FORGE_KINDS } from "../src/forges.mjs";
 
 const wrap = (windows) => JSON.stringify({ windows });
@@ -249,4 +249,13 @@ test("pauseHoldOf names the window that ends last, by a digest that both sides c
 test("two windows that end at once: the first in the file is the one named", () => {
 	const windows = parsePauseWindows(JSON.stringify({ windows: [{ scope: "*", from: "22:00", to: "06:00" }, { scope: "acme/web", from: "23:00", to: "06:00" }] }), "x.json");
 	assert.equal(pauseHoldOf(windows, { kind: "github", repo: "acme/web" }, Date.UTC(2026, 6, 23, 23, 30)).window, pauseWindowDigest(windows[0]));
+});
+
+test("a pause holds a job until a second before it ends, so a boundary tick never puts it back for a moment (#1325)", () => {
+	const at = UTC(2026, 12, 14, 12);
+	assert.equal(pauseHolds(null, at), false);
+	assert.equal(pauseHolds({ until: at + 60_000 }, at), true);
+	assert.equal(pauseHolds({ until: at + 1001 }, at), true);
+	assert.equal(pauseHolds({ until: at + 1000 }, at), false);
+	assert.equal(pauseHolds({ until: at }, at), false);
 });

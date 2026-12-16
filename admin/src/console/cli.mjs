@@ -140,7 +140,9 @@ export async function loadModules() {
   // Issue #1265: the GitHub App made from the browser (setup-github-app.mjs, github-app-actions.mjs).
   const githubApps = await import("../setup-github-app.mjs");
   const githubAppActions = await import("./github-app-actions.mjs");
-  return { deviceTrust, hostRequestsClient, privateInputs, hostSecrets, hostAuth, sealPins, githubApps, githubAppActions, updatesView, updates, tokens, audit, sessions, loginCodes, confirm, readModel, connection, server, live, pages, insights, pricing, serviceEnv, forges, writePlans, jobData, workerConfig, modelEndpoints, modelCatalog, whatif, sandboxVerdict, triggerList, triggerCheck, scheduleZones, secretsView, connectionsView, projectView, zeroTouchData, sandboxData, hostLoadsView, modelsView, modelRolePlans, residentPlans, starterPlans, triggerEnvironmentPlans, mergeGrantModePlans, fileFormPlans, setupActions, setupHostClient, consoleActions };
+  // Issue #1325: what applies to a trigger's jobs, and what can never take effect.
+  const appliesView = await import("../applies-view.mjs");
+  return { appliesView, deviceTrust, hostRequestsClient, privateInputs, hostSecrets, hostAuth, sealPins, githubApps, githubAppActions, updatesView, updates, tokens, audit, sessions, loginCodes, confirm, readModel, connection, server, live, pages, insights, pricing, serviceEnv, forges, writePlans, jobData, workerConfig, modelEndpoints, modelCatalog, whatif, sandboxVerdict, triggerList, triggerCheck, scheduleZones, secretsView, connectionsView, projectView, zeroTouchData, sandboxData, hostLoadsView, modelsView, modelRolePlans, residentPlans, starterPlans, triggerEnvironmentPlans, mergeGrantModePlans, fileFormPlans, setupActions, setupHostClient, consoleActions };
 }
 
 /** How long one insights assembly is reused per window: it walks every run record, far too much for each request. */
@@ -924,6 +926,8 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
       timers: io.timers,
       log,
     });
+    // Issue #1325: what applies to a trigger's jobs and what can never take effect, over a page's own snapshot.
+    const applies = m.appliesView?.makeAppliesReader({ triggersPath: side.paths.triggersPath, readEnv: readHostEnv, readNow: (needs) => fleet.appliesNow(needs), endpoints: endpointSnapshotFn({ m, env: side.env, paths: side.paths, dir: config.dir, fs }), overlay: () => m.modelEndpoints?.readOverlayModels?.(side.paths.globalPiDir ?? null, { readFileSync: fs.readFileSync, lstatSync: fs.lstatSync }) ?? null, builtinModel: m.modelCatalog?.builtinModel, fs, now }) ?? null;
     const zeroTouch = m.zeroTouchData?.makeZeroTouchService({ paths: side.paths, env: side.env, fs, now, log: zeroTouchLog(log) });
     // The console's hosts file, always a path: the read side's environment takes PI_SANDBOX_HOSTS_FILE from this shell
     // only, so a value set only in the deployment .env reaches the service through the console's configuration.
@@ -1101,7 +1105,15 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
       connections: (snapshot, { within, files = null } = {}) => m.connectionsView.readConnections({ snapshot, files, env: shellEnv, deploymentDir: config.dir, paths: side.paths, fs, now: now(), redis, platform: io.platform ?? process.platform, uid, within }),
       // Issue #1292: `reads`, the reads several projects share (`sharedProjectReads`), handed on by the fleet chat's Projects read.
       projectView: (id, snapshot, { within, reads } = {}) => m.projectView.readProjectView({ id, snapshot, paths: side.paths, env: side.env, deploymentDir: config.dir, pricing, fleet, fs, now: now(), platform: io.platform ?? process.platform, uid, within, ...(reads ? { reads } : {}) }),
-      triggerCheck: (input) => m.triggerCheck.checkTriggerEvent({ input, triggersPath: side.paths.triggersPath, fs }),
+      // Issue #1325: the matched rule's What it would meet, and what never takes effect, over one snapshot. A snapshot that
+      // fails leaves its rows unknown; the match itself is the files'.
+      triggerCheck: async (input, { role } = {}) => {
+        const { result, event } = m.triggerCheck.matchTriggerEvent({ input, triggersPath: side.paths.triggersPath, fs });
+        if (result.refusal || applies === null) return result;
+        const snapshot = await fleet.snapshot().catch(() => null);
+        return { ...result, never: applies.never(snapshot, role), ...(event !== null ? { meets: await applies.of(event.matched.index, snapshot, { role, event }) } : {}) };
+      },
+      applies,
       triggerList: async (snapshot, { within } = {}) => {
         const [history, zones] = await Promise.all([
           triggerHistory(),
@@ -1339,7 +1351,7 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
     // Issue #1191: the console's side of the fleet chat, for its routes and its page: none without a Valkey client.
     // Issue #1292: with the pages' own reads and renderers (`pages`, `pageDeps`), so its section reads and the page in view
     // read what each page reads for the person's role, never a read of their own.
-    const chat = redis ? makeChatService({ redis, fleetChat: () => fleetChatState({ residents: actionDeps.residents, now: now() }), deps: { rm: m.readModel, paths: side.paths, env: side.env, residents: actionDeps.residents, pins: actionDeps.pins, lifecycleFeed: actionDeps.lifecycleFeed, audit, fleet, readOnly: () => Boolean(config.readOnly), starters: actionDeps.starters, heldModels: async () => (await import("../held-models.mjs")).readHeldModels({ deploymentDir: config.dir, env: shellEnv, paths: side.paths, fs }), pages: m.pages, pageDeps }, skill: () => readOperateSkill({ fs }), now, log }) : null;
+    const chat = redis ? makeChatService({ redis, fleetChat: () => fleetChatState({ residents: actionDeps.residents, now: now() }), deps: { rm: m.readModel, paths: side.paths, env: side.env, residents: actionDeps.residents, applies, pins: actionDeps.pins, lifecycleFeed: actionDeps.lifecycleFeed, audit, fleet, readOnly: () => Boolean(config.readOnly), starters: actionDeps.starters, heldModels: async () => (await import("../held-models.mjs")).readHeldModels({ deploymentDir: config.dir, env: shellEnv, paths: side.paths, fs }), pages: m.pages, pageDeps }, skill: () => readOperateSkill({ fs }), now, log }) : null;
     pageDeps.fleetChat = chat;
     // Issue #1193: a subscription's sign-in from the browser, on a console with host setup, by the worker's own entry.
     const setupLogins = setupEnabled ? (await import("../setup-login.mjs")).makeSetupLogins({ cliPath: setupEntry.entry, deployment: config.dir, env: shellEnv }) : null;
