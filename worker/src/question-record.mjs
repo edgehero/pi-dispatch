@@ -62,7 +62,7 @@ import { isNoLimit } from "./no-limit.mjs";
 import { normalizeChoices, QUESTION_CHOICE_KEY_RE, QUESTION_CUES, QUESTION_KEY_RE, QUESTION_MODES, QUESTION_OPTIONS, QUESTION_TODO_CUE, QUESTION_TODO_OPTIONS, questionTextValid } from "./question-contract.mjs";
 import { normalizeTodoReport, TODO_HOLD_KINDS, TODO_HOLD_MAX_MS, TODO_OUTCOMES, todoFactsOf, todoHoldNote, todoHoldProblem } from "./question-todo.mjs";
 import { RECORD_REASON_RE } from "./record-reason.mjs";
-import { REQUEST_TODO_REPORT, REQUEST_TODO_STEPS_MAX } from "./request-contract.mjs";
+import { REQUEST_DEFAULT_PRIORITY, REQUEST_PRIORITIES, REQUEST_TODO_REPORT, REQUEST_TODO_STEPS_MAX } from "./request-contract.mjs";
 import { FORGE_JOB_RETENTION_MS } from "./retention.mjs";
 import { WORKER_NAME_RE } from "./worker-name.mjs";
 
@@ -304,6 +304,14 @@ function normalizedPageAsk(ask) {
 		if (out.choices === null) return null;
 	}
 	if (ask.item !== undefined) out.item = ask.item;
+	// Issue #1495: its request fields, as a job's ask's are kept (`normalizedAsk`): PRIVATE like `text`, judged against its
+	// item's forge when its page was, scrubbed before it got here (resident-questions.mjs, `scrubRequest`), kept only as a
+	// plain object of bounded size, and with the block's digest as the ask that wrote them, so `questionRequestOf` reads them
+	// for this block's words alone. Never a To do's: a page asks none.
+	if (ask.request !== undefined) {
+		if (ask.request === null || typeof ask.request !== "object" || Array.isArray(ask.request) || Object.hasOwn(ask.request, "todo") || Buffer.byteLength(JSON.stringify(ask.request)) > QUESTION_REQUEST_MAX_BYTES) return null;
+		out.request = { ...ask.request, askedRunId: ask.runId };
+	}
 	return out;
 }
 
@@ -948,6 +956,18 @@ export function exposedQuestion(raw, reads = QUESTION_RECORD_VERSION) {
  * choices by their keys alone (`choiceKeys`, issue #1165): a label is model text, private like the question, and only an
  * operator's read carries it (`questionChoicesOf`).
  */
+/**
+ * Issue #1495: what every reader of a resident's question learns of its request, as a run's record keeps of a job's
+ * (`run-history.mjs` `requestRecordOf`): its priority, a closed word, and how many blocks, choices, details and links it
+ * carries. No text, no ref, no address. Null where its record holds no request of its latest ask.
+ */
+function pageRequestFacts(record) {
+	const r = record.request;
+	if (!isObject(r) || r.askedRunId !== record.askedRunId) return null;
+	const n = (list) => (Array.isArray(list) ? list.length : 0);
+	return { priority: REQUEST_PRIORITIES.includes(r.priority) ? r.priority : REQUEST_DEFAULT_PRIORITY, blocks: n(r.blocks), choices: n(record.choices), details: n(r.details), links: n(r.links) };
+}
+
 export function publicQuestion(record) {
 	if (!record || record.newer === true) return record?.newer === true ? { newer: true, id: record.id ?? null } : null;
 	// Issue #1166: a resident's question by its resident's name, with no item, no run and no words: when its answer
@@ -960,6 +980,8 @@ export function publicQuestion(record) {
 			// Issue #1461: when it opened under its key, which a resident rewording it leaves as it was, so the console says how long it
 			// has waited rather than when it was last reworded. A time, never a word.
 			...(Number.isSafeInteger(record.openedAt) ? { openedAt: record.openedAt } : {}),
+			// Issue #1495: its request's priority and counts, which every role reads of a job's request too.
+			...(pageRequestFacts(record) !== null ? { request: pageRequestFacts(record) } : {}),
 			...(record.answer ? { answer: { at: record.answer.at, actorKind: record.answer.actor?.kind ?? null, ...(record.answer.decision ? { decision: record.answer.decision } : {}), ...(record.answer.choice ? { choice: record.answer.choice } : {}), ...(Number.isSafeInteger(record.answer.delivered?.at) ? { deliveredAt: record.answer.delivered.at } : {}) } } : {}),
 			...(record.closed ? { closed: { cause: record.closed.cause, at: record.closed.at } } : {}),
 		};

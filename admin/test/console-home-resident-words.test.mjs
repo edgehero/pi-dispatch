@@ -257,3 +257,96 @@ test("issue #1495: in full, an automation's words are whole only within the pane
   const event = Buffer.byteLength(`data: ${JSON.stringify({ id: "p-wt-ask", html: drawn.join("") })}\n\n`);
   assert.ok(event < LIVE_DEFAULTS.maxBufferBytes / 4, `one live event of ${event} bytes, under a quarter of ${LIVE_DEFAULTS.maxBufferBytes}`);
 });
+test("issue #1495: an always-on automation's request is drawn as a job's: its priority orders it, pi suggests and Blocks on its row, In short and its folds in full, and none of it for a viewer", async () => {
+	const request = {
+		summary: "Two reports name the export page.",
+		priority: "high",
+		blocks: [{ ref: "#141", why: "it waits for the same queue", kind: "item" }],
+		effects: { api: "A fix job starts on it tonight." },
+		recommendation: { choice: "api", sure: "likely", why: "The report has a stack trace." },
+		details: [{ title: "The two reports", body: "#140: the export fails.\n#141: the export is slow." }],
+		links: [{ label: "The export page", url: "https://example.org/export" }],
+	};
+	// Its row carries the priority and counts every role reads (`publicQuestion`), the oldest question none.
+	const urgent = { ...residentRow(id("1"), { agoMs: 5 * MIN, options: "choice" }), request: { priority: "high", blocks: 1, choices: 2, details: 1, links: 1 } };
+	const older = residentRow(id("2"), { agoMs: 50 * MIN });
+	const s = snapshotOf([older, urgent]);
+	const fleet = { snapshot: async () => s, questionChoices: async (ids) => ({ choices: { [id("1")]: [{ key: "api", label: "Queue for api" }, { key: "web", label: "Queue for web" }] }, words: Object.fromEntries(ids.map((q) => [q, { text: WORDS[q], item: null, ...(q === id("1") ? { request } : {}) }])) }) };
+	const data = await load(fleet, { role: "operator" });
+	const rows = homeRows(await draw(data, "operator"));
+	assert.ok(rows[0].includes(WORDS[id("1")]), "High before the older question");
+	assert.match(text(rows[0]), /High/);
+	assert.match(text(rows[0]), /pi suggests Queue for api ?, likely: The report has a stack trace/);
+	assert.match(text(rows[0]), /Blocks #141 ?: it waits for the same queue/);
+	// In full, as its task's page draws it: In short, its details, what each choice does and its links.
+	const { needsItemsOf, needsOf } = await import("../src/console/panels/overview.mjs");
+	const { needItemHtml } = await import("../src/console/needs-you.mjs");
+	const item = needsItemsOf(needsOf(data.snapshot, { now: NOW }), { role: "operator", now: NOW, data, query: {}, env: {} }, new Map()).find((it) => it.request?.questionId === id("1") || it.ref === "triage" && it.prio === "high");
+	const full = text(String(needItemHtml(item, { size: "full", now: NOW })));
+	for (const part of ["In short", "Two reports name the export page.", "The two reports", "#140: the export fails.", "What each choice does", "Queue for api", "A fix job starts on it tonight.", "Links", "The export page"]) assert.ok(full.includes(part), `${part}: ${full}`);
+	// A viewer's Home reads none of it: the words are an operator's, and the priority alone orders its rows.
+	const viewer = homeRows(await draw(await load(fleet, { role: "viewer" }), "viewer"));
+	for (const word of ["Two reports", "stack trace", "#141", "example.org"]) assert.equal(viewer.join(" ").includes(word), false, word);
+});
+
+test("issue #1495: an automation's question on a task is that task's row, as a run's is: its reference, project and title, who asked under its words, and its choices as buttons that open the preview its page opens; none on a read-only console, and a viewer reads neither", async () => {
+  const { needsItemsOf, needsOf } = await import("../src/console/panels/overview.mjs");
+  const { needItemHtml, onItsTask } = await import("../src/console/needs-you.mjs");
+  const qid = id("1");
+  const row = { ...residentRow(qid, { options: "choice" }), request: { priority: "high", blocks: 0, choices: 2, details: 0, links: 0 } };
+  const snapshot = { ...snapshotOf([row]), work: { read: "whole", lanes: {}, cards: { you: [{ item: "github:acme/api#140", lane: "you", project: "api", asks: [], questions: [qid] }] } } };
+  const data = (over = {}) => ({ snapshot, questionChoices: { choices: { [qid]: [{ key: "api", label: "Queue for api" }, { key: "web", label: "Queue for web" }] }, words: { [qid]: { text: WORDS[qid], item: "github:acme/api#140", request: { recommendation: { choice: "web", sure: "likely", why: "It names the page." } } } } }, workTitles: { titles: { "github:acme/api#140": "Export page fails" } }, ...over });
+  const itemOf = (view) => needsItemsOf(needsOf(view.data.snapshot, { now: NOW }), view, new Map()).find((it) => it.kind === "resident-question");
+  const op = itemOf({ role: "operator", now: NOW, data: data(), query: {}, env: {} });
+  assert.deepEqual([op.ref, op.refTitle, op.project, op.title, op.asker], ["api#140", "acme/api#140", "api", "Export page fails", "triage"]);
+  assert.match(op.refHref, /^\/tasks\/github%3Aacme%2Fapi%23140/, "its reference opens its task");
+  const html = String(needItemHtml(op, { size: "row", now: NOW, solid: true }));
+  const forms = [...html.matchAll(/<form class="act" data-action="question-answer"[^>]*>([^]*?)<\/form>/g)].map(([, f]) => f);
+  assert.equal(forms.length, 2, "a button a choice");
+  assert.ok(forms[0].includes('name="choice" value="web"') && forms[0].includes("btn--answer"), "pi's suggestion first, and solid");
+  assert.ok(forms.every((f) => f.includes(`name="questionId" value="${qid}"`) && f.includes('name="generation" value="1"') && f.includes('name="decision" value="choice"')));
+  assert.equal(html.includes(">Answer<"), false, "the buttons stand in Answer's place");
+  // On its task the task is the subject: the automation that asked is the reference again.
+  assert.deepEqual([onItsTask(op).ref, onItsTask(op).refHref], ["triage", op.pageHref]);
+  // A read-only console draws the ask and no button; a viewer reads no words, no title and no button.
+  const ro = itemOf({ role: "operator", readOnly: true, now: NOW, data: data(), query: {}, env: {} });
+  assert.equal(String(needItemHtml(ro, { size: "row", now: NOW })).includes('data-action="question-answer"'), false);
+  const viewer = itemOf({ role: "viewer", now: NOW, data: data(), query: {}, env: {} });
+  const seen = String(needItemHtml(viewer, { size: "row", now: NOW, viewer: true }));
+  for (const word of [WORDS[qid].slice(0, 20), "Export page fails", "Queue for api", "question-answer"]) assert.equal(seen.includes(word), false, word);
+  // Approve and Decline where it asks them; free text keeps Answer, which opens its page.
+  const free = { ...row, question: { ...row.question, options: "free-text" } };
+  const freeItem = needsItemsOf(needsOf({ ...snapshot, parked: [free] }, { now: NOW }), { role: "operator", now: NOW, data: data({ snapshot: { ...snapshot, parked: [free] } }), query: {}, env: {} }, new Map()).find((it) => it.kind === "resident-question");
+  assert.equal(freeItem.residentAnswer, null);
+  assert.match(String(needItemHtml(freeItem, { size: "row", now: NOW })), />Answer</);
+  const gate = { ...row, question: { ...row.question, options: "approve-decline" } };
+  const gateItem = needsItemsOf(needsOf({ ...snapshot, parked: [gate] }, { now: NOW }), { role: "operator", now: NOW, data: data({ snapshot: { ...snapshot, parked: [gate] } }), query: {}, env: {} }, new Map()).find((it) => it.kind === "resident-question");
+  const gateHtml = String(needItemHtml(gateItem, { size: "row", now: NOW }));
+  assert.ok(gateHtml.includes('name="decision" value="approve"') && gateHtml.includes('name="decision" value="decline"'));
+});
+
+test("issue #1495: a read-only console keeps an automation's ask and none of its choices: its load drops the request's effects and pi's suggestion, and its page draws neither", async () => {
+  const request = { summary: "Two reports.", priority: "high", effects: { api: "A fix job starts." }, recommendation: { choice: "api", sure: "likely", why: "A stack trace." }, details: [{ title: "T", body: "B" }] };
+  const s = snapshotOf([residentRow(id("1"), { options: "choice" })]);
+  const fleet = { snapshot: async () => s, questionChoices: async (ids) => ({ choices: { [id("1")]: [{ key: "api", label: "Queue for api" }] }, words: Object.fromEntries(ids.map((q) => [q, { text: WORDS[q], item: null, request }])) }) };
+  const data = await loadPageData("overview", QUERY, { fleet, now: () => NOW, deployment: { folder: "pi-dispatch" } }, { role: "operator", readOnly: true });
+  const kept = data.questionChoices.words[id("1")].request;
+  assert.deepEqual(Object.keys(kept).sort(), ["details", "priority", "summary"], "no effect and no suggestion in a read-only load");
+  const { pageRequestHtml } = await import("../src/console/needs-you.mjs");
+  const ro = text(String(pageRequestHtml(request, { full: false })));
+  for (const word of ["pi suggests", "What each choice does", "A fix job starts."]) assert.equal(ro.includes(word), false, word);
+  assert.ok(ro.includes("In short") && ro.includes("Two reports."), "the ask's own parts stay");
+});
+
+test("issue #1495: a full item's automation request counts toward the panel's share with its words, and past it is left for its page", async () => {
+  const { wholeWithin } = await import("../src/console/needs-you.mjs");
+  const big = { summary: "s".repeat(7000), details: [{ title: "T", body: "b".repeat(2000) }], links: null };
+  const items = Array.from({ length: 40 }, (_, i) => ({ kind: "resident-question", leadWhole: `q${i}`, lead: `q${i}`, wholeHref: `/q${i}`, more: { ...big } }));
+  const out = wholeWithin(items);
+  const kept = out.filter((it) => it.more !== null).length;
+  assert.ok(kept > 0 && kept < 40, `${kept} of 40 keep their request`);
+  const past = out[39];
+  assert.deepEqual([past.more, past.leadWhole, past.leadCut], [null, null, true], "past the share: no request, its words cut, the way to its page");
+  const job = wholeWithin([{ kind: "question", lead: "x", more: { ...big } }]);
+  assert.ok(job[0].more !== null, "a run's request is none of this share");
+});

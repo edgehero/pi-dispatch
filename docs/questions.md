@@ -326,6 +326,13 @@ its page), where it is answered, under the board's Needs you lane, and in the Re
 - **It goes when it leaves the page.** An operator cannot withdraw it: it goes when the resident takes the block off its
   page, or when its entry no longer asks (or goes), which withdraws it as `policy`. Pausing the resident leaves it open,
   and an answer given meanwhile waits for the resident's next start.
+- **A request beside it.** Since issue #1495 a block may carry `request`, the same fields a job's question carries
+  ([above](#a-request-that-explains-itself)) in the same bounds: a summary, a priority, what it blocks on its item's forge,
+  what each choice does, a recommendation, details and links, with no images and no To do. Every page that draws the
+  question draws them as it draws a job's, for an operator, and the priority orders Needs you for everyone. A question that
+  names a task is that task's row on Home, the board and Needs you: its reference, its project and its title, and its
+  choices (or Approve and Decline) as buttons that each open the same preview its page opens. A worker of an
+  earlier release refuses such a page, and so does a console of one, so write it only once every worker and console runs this release.
 - **Up to 50** at a time, one per block on the page, and at most 100 opened an hour. Its words show in Tasks > Needs
   you, cut at 160 characters, and on the board's cards, cut at 300 characters, with a link to read them whole on its page.
   Its task's page, the board's open task and the resident's page draw them whole, with their line breaks (issue #1495), so

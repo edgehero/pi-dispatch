@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import { FORGE_KINDS } from "../src/forges.mjs";
 import { QUESTION_CAP_PER_FLOW, QUESTION_CAP_PER_RESIDENT, QUESTION_RESIDENT_READ_MAX } from "../src/question-record.mjs";
-import { RESIDENT_PAGE_BLOCKS, RESIDENT_PAGE_CAPS, RESIDENT_PAGE_FORGES, RESIDENT_PAGE_MAX_BYTES, RESIDENT_PAGE_QUESTION_BYTES, RESIDENT_PAGE_QUESTIONS_MAX, RESIDENT_PAGE_REFUSALS, RESIDENT_PAGE_TONES, judgeResidentPage, residentPageCounts, residentPageItemOf, residentPageMaxBytes, residentPageQuestions } from "../src/resident-page.mjs";
+import { RESIDENT_PAGE_BLOCKS, RESIDENT_PAGE_CAPS, RESIDENT_PAGE_FORGES, RESIDENT_PAGE_MAX_BYTES, RESIDENT_PAGE_QUESTION_BYTES, RESIDENT_PAGE_QUESTIONS_MAX, RESIDENT_PAGE_REFUSALS, RESIDENT_PAGE_TONES, judgeResidentPage, residentRequestForge, residentPageCounts, residentPageItemOf, residentPageMaxBytes, residentPageQuestions } from "../src/resident-page.mjs";
 
 // A resident's living page (issue #1164): page.json judged against the format, version 1, every rule refusing the whole
 // page, a question block named apart, the strings cleaned of the resident's secrets, and the design's example taken.
@@ -317,3 +318,86 @@ function designExample() {
 		return null;
 	}
 }
+
+// ---- issue #1495: a question block's request fields ------------------------------------------------------------------------
+
+const REQUEST = Object.freeze({
+	summary: "Two reports name the export page.\nOne reads as a bug, one as a wish.",
+	priority: "high",
+	blocks: [{ ref: "#141", why: "it waits for the same queue" }, { ref: "https://github.com/acme/api/pull/150", why: "its fix waits for the label" }],
+	effects: { fix: "A fix job starts on it tonight.", review: "A review job reads it first." },
+	recommendation: { choice: "fix", sure: "likely", why: "The report has a stack trace.", change: "A second report says it works." },
+	details: [{ title: "The two reports", body: "#140: the export fails.\n#141: the export is slow." }],
+	links: [{ label: "The export page", url: "https://example.org/export" }],
+});
+
+test("issue #1495: a question block may carry a job's request fields, judged by their contract against its item's forge, and its digest moves with them", () => {
+	const ok = asking({ ...ASK, request: REQUEST });
+	assert.equal(ok.refused, undefined, JSON.stringify(ok));
+	const [q] = residentPageQuestions(ok.page);
+	assert.deepEqual(q.request, REQUEST, "kept as the page wrote it");
+	assert.notEqual(q.digest, residentPageQuestions(asking(ASK).page)[0].digest, "a request asks again");
+	assert.notEqual(q.digest, residentPageQuestions(asking({ ...ASK, request: { ...REQUEST, priority: "low" } }).page)[0].digest);
+	// A block without one digests as it did before this release, so an upgrade asks none of them again.
+	const plain = residentPageQuestions(asking(ASK).page)[0];
+	const before = createHash("sha256").update(JSON.stringify([plain.key, plain.cue, plain.options, plain.choices, plain.question, plain.item])).digest("hex");
+	assert.equal(plain.digest, before);
+	assert.equal("request" in plain, false);
+	// Each bound refuses the page, as every rule does: the contract's own, the item's forge, no image, no To do, no key it lacks.
+	for (const [over, why] of [
+		[{ priority: "urgent" }, "a priority outside the four"],
+		[{ blocks: [{ ref: "gitlab.example/acme/api!3", why: "x" }] }, "a ref not on the item's forge"],
+		[{ effects: { nope: "x" } }, "an effect for no choice"],
+		[{ recommendation: { choice: "nope", sure: "sure", why: "x" } }, "a recommendation of no choice"],
+		[{ details: [{ title: "x", body: "y", images: [{ file: "a.png", caption: "z" }] }] }, "an image"],
+		[{ links: [{ label: "x", url: "http://example.org/" }] }, "a link that is not https"],
+		[{ todo: { steps: ["buy it"] } }, "a To do"],
+		[{ extra: 1 }, "a key the wire form lacks"],
+	]) assert.deepEqual(asking({ ...ASK, request: { ...REQUEST, ...over } }), { refused: "page-invalid" }, why);
+	for (const bad of [{}, [], null, "high"]) assert.deepEqual(asking({ ...ASK, request: bad }), { refused: "page-invalid" }, JSON.stringify(bad));
+	// Without an item a block names nothing on a forge, so `blocks` refuse it; the rest is taken.
+	const { item, ...noItem } = ASK;
+	assert.deepEqual(asking({ ...noItem, request: REQUEST }), { refused: "page-invalid" });
+	const { blocks, ...unblocked } = REQUEST;
+	assert.equal(asking({ ...noItem, request: unblocked }).refused, undefined);
+	// Another forge's item is judged against the instance this worker is configured with, and refused without one.
+	const lab = { ...ASK, item: "forgejo:acme/api#140", request: { ...REQUEST, blocks: [{ ref: "#141", why: "x" }] } };
+	assert.deepEqual(asking(lab), { refused: "page-invalid" }, "no instance configured");
+	assert.equal(judge({ ...PAGE, blocks: [lab] }, { questions: true, forgeHosts: { forgejo: "https://git.example.org" } }).refused, undefined);
+	// Free text names no choice: no effects, no recommendation; approve and decline may be recommended where it asks them.
+	const free = { ...ASK, options: "free-text", choices: undefined };
+	const { effects, recommendation, ...said } = REQUEST;
+	assert.equal(asking({ ...free, request: said }).refused, undefined);
+	assert.deepEqual(asking({ ...free, request: REQUEST }), { refused: "page-invalid" });
+	assert.equal(asking({ ...ASK, options: "approve-decline", choices: undefined, request: { ...said, recommendation: { choice: "approve", sure: "sure", why: "x" } } }).refused, undefined);
+	// A secret value is cleaned out of the request before it is judged, as out of every text of the page.
+	const secret = judge({ ...PAGE, blocks: [{ ...ASK, request: { ...REQUEST, summary: `Rotate ${KEY} first.` } }] }, { questions: true, secretValues: [KEY] });
+	assert.doesNotMatch(JSON.stringify(secret.page), new RegExp(KEY));
+});
+
+test("issue #1495: a link or a block a secret stood in is held back when the question is stored, and counted", async () => {
+	const { storedPageRequest } = await import("../src/resident-questions.mjs");
+	const page = judge({ ...PAGE, blocks: [{ ...ASK, request: { ...REQUEST, links: [{ label: "Export", url: `https://example.org/x?token=${KEY}` }, { label: "Page", url: "https://example.org/y" }], blocks: [{ ref: "#141", why: "it waits" }] } }] }, { questions: true, secretValues: [KEY] });
+	assert.equal(page.refused, undefined, JSON.stringify(page));
+	const [q] = residentPageQuestions(page.page);
+	const stored = storedPageRequest(q.request, residentRequestForge(q.item, {}));
+	assert.deepEqual(stored.links, [{ label: "Page", url: "https://example.org/y" }], "the link that held a secret is held back");
+	assert.deepEqual(stored.held, { secrets: 1, links: 1 });
+	assert.doesNotMatch(JSON.stringify(stored), new RegExp(KEY));
+	assert.deepEqual(stored.blocks.map((b) => [b.ref, b.kind]), [["#141", "item"]]);
+});
+
+test("issue #1495: a page its worker stored is read back by a reader that does not know its item's forge: a GitLab block's ref and a Forgejo http link are held to their shape there", () => {
+	const lab = { ...ASK, item: "gitlab:acme/api#140", request: { summary: "s", blocks: [{ ref: "!12", why: "its merge request" }], links: [{ label: "x", url: "http://git.example.org/acme/api/-/issues/140" }] } };
+	assert.deepEqual(judge({ ...PAGE, blocks: [lab] }, { questions: true }), { refused: "page-invalid" }, "where the worker knows no GitLab");
+	assert.equal(judge({ ...PAGE, blocks: [lab] }, { questions: true, forgeHosts: { gitlab: "http://git.example.org" } }).refused, undefined, "its worker took it");
+	assert.equal(judge({ ...PAGE, blocks: [lab] }, { questions: true, stored: true }).refused, undefined, "a reader of the stored page takes it");
+	assert.deepEqual(judge({ ...PAGE, blocks: [{ ...lab, request: { ...lab.request, blocks: [{ ref: "a b", why: "w" }] } }] }, { questions: true, stored: true }), { refused: "page-invalid" }, "and still holds a block to its shape");
+	assert.deepEqual(judge({ ...PAGE, blocks: [{ ...lab, request: { ...lab.request, links: [{ label: "x", url: "javascript:alert(1)" }] } }] }, { questions: true, stored: true }), { refused: "page-invalid" }, "and a link to http or https");
+});
+
+test("issue #1495: a stored page's link is read as its worker took it: an `@` in a path, an upper-case scheme and a query keep the page, a user or password or another scheme does not", () => {
+	const page = (url) => judge({ ...PAGE, blocks: [{ ...ASK, item: "gitlab:acme/api#140", request: { summary: "s", links: [{ label: "x", url }] } }] }, { questions: true, stored: true });
+	for (const url of ["https://www.npmjs.com/package/@acme/tool", "HTTPS://example.org/a", "https://example.org/?q=a@b.org", "http://git.example.org/acme"]) assert.equal(page(url).refused, undefined, url);
+	for (const url of ["https://user:pw@example.org/", "ftp://example.org/", "javascript:alert(1)", "https://exa mple.org/"]) assert.deepEqual(page(url), { refused: "page-invalid" }, url);
+});

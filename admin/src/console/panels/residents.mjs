@@ -32,6 +32,7 @@ import { forgeLinkOf } from "../../read-model.mjs";
 import { notionalBasisText } from "../../notional-basis.mjs";
 import { html, quotedLinesOf } from "../html.mjs";
 import { pinControl } from "./pins.mjs";
+import { pageRequestHtml } from "../needs-you.mjs";
 import * as ui from "../kit.mjs";
 import { NEXT_REFRESH_TEXT, RESIDENT_WORDS_WHOLE, ageText, canAct, changesOffered, residentQuestionHref, residentWordsOf, residentWordsWhole, clockHtml, exactTimeHtml, timeHtml, unreadText } from "./common.mjs";
 import { actForm, area, editor, field } from "./config-ui.mjs";
@@ -940,10 +941,16 @@ function pageQuestion(q, view, i, wholeWords = false) {
   // (`?question=<id>`), else cut at `RESIDENT_WORDS_SHOWN` with a link to that.
   const name = typeof view.query?.name === "string" ? view.query.name : null;
   const shown = residentWordsOf(q.question, { whole: wholeWords || q.id === view.query?.question });
-  const whole = shown.cut && name !== null && /^[a-f0-9]{64}$/.test(q.id ?? "") ? html` <a class="link" href="${residentQuestionHref(name, q.id)}">${RESIDENT_WORDS_WHOLE}</a>` : null;
+  // Issue #1495: a request past the share is not drawn, so its question links to itself whole as cut words do.
+  const named = wholeWords || q.id === view.query?.question;
+  const whole = (shown.cut || (q.request && !named)) && name !== null && /^[a-f0-9]{64}$/.test(q.id ?? "") ? html` <a class="link" href="${residentQuestionHref(name, q.id)}">${RESIDENT_WORDS_WHOLE}</a>` : null;
   // Issue #1495: its lines kept (`.ny__body`, which keeps a line's indent too, where a `text` block's breaks do not), tidied
   // (`quotedLinesOf`): a question written as lines read as one paragraph.
   const text = operator && typeof q.question === "string" ? html`<p class="lp-q__t"><span class="ny__body">${quotedLinesOf(shown.text)}</span>${whole}</p>` : null;
+  // Issue #1495: its request beside its words, as a job's is drawn, an operator's alone, within the panel's share as its words
+  // are (`residentWordsWhole`, which counts it): past it, the question named by the page's query draws it, as it draws its words
+  // whole; and on a console that takes no change, the ask without its choices.
+  const request = operator && named ? pageRequestHtml(q.request, { full: canAct(view), labelOf: (key) => list(q.choices).find((c) => c.key === key)?.label ?? (key === "approve" ? "Approve" : key === "decline" ? "Decline" : key) }) : null;
   const said = `${q.stateText.charAt(0).toUpperCase()}${q.stateText.slice(1)}`;
   // Who answered what and when, an operator's; anyone else reads when, beside the state's own words.
   // Issue #1292: an answer a person confirmed on the fleet chat's card says so (`chat:answered:question:<id>`, by them).
@@ -957,14 +964,15 @@ function pageQuestion(q, view, i, wholeWords = false) {
     : html`<p class="lp-q__s">${said}${!operator && Number.isFinite(q.answeredAt) ? html`, answered at ${clockHtml(q.answeredAt)}` : null}.</p>`;
   const forms = canAct(view) && q.state === "open" && Number.isSafeInteger(q.generation) ? ui.questionAnswerForms({ questionId: q.id, generation: q.generation, options: q.options, ...(q.options === "choice" ? { choices: list(q.choices).map((c) => ({ key: c.key, label: c.label })) } : {}), id: `lp-question-${i + 1}`, hint: "Nothing is sent until you confirm. The answer starts no run and spends nothing." }) : null;
   const cls = `lp-q${q.state === "open" ? "" : " lp-q--done"}`;
-  return /^[a-f0-9]{64}$/.test(q.id ?? "") ? html`<div class="${cls}" id="lp-q-${q.id.slice(0, 12)}">${head}${text}${state}${forms}</div>` : html`<div class="${cls}">${head}${text}${state}${forms}</div>`;
+  return /^[a-f0-9]{64}$/.test(q.id ?? "") ? html`<div class="${cls}" id="lp-q-${q.id.slice(0, 12)}">${head}${text}${request}${state}${forms}</div>` : html`<div class="${cls}">${head}${text}${request}${state}${forms}</div>`;
 }
 
 /** Its questions, under "Waiting on you" with the count still open. */
 function pageQuestions(questions, view) {
   if (questions.length === 0) return null;
   const open = questions.filter((q) => q.state === "open").length;
-  const whole = view.role === "operator" ? residentWordsWhole(questions.map((q) => (typeof q.question === "string" ? q.question : null))) : new Set();
+  // Issue #1495: a question's request counts toward the share with its words, since it is drawn beside them.
+  const whole = view.role === "operator" ? residentWordsWhole(questions.map((q) => (typeof q.question === "string" ? `${q.question}${q.request ? JSON.stringify(q.request) : ""}` : null))) : new Set();
   return html`<div class="lp-qs"><h3 class="lp-h">${open > 0 ? "Waiting on you" : "Its questions"} <span class="lp-count">${String(open > 0 ? open : questions.length)}</span></h3>${questions.map((q, i) => pageQuestion(q, view, i, whole.has(i)))}</div>`;
 }
 

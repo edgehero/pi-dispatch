@@ -615,7 +615,11 @@ export function residentPageQuestionsView(page, records, { role, name } = {}) {
     const viewer = { ...base, cue: q.cue, cueWords: questionCueWords(q.cue), options: q.options, stateText, askedAt: current?.askedAt ?? null, answeredAt: answer?.at ?? null, deliveredAt: Number.isSafeInteger(answer?.delivered?.at) ? answer.delivered.at : null };
     if (role !== "operator") return viewer;
     const words = current ? residentQuestionWordsOf(record) : null;
-    return { ...viewer, key: q.key, question: q.question, item: q.item ?? null, choices: Array.isArray(q.choices) ? q.choices.map((c) => ({ ...c })) : null, answer: words?.answer ? { by: words.answer.by, at: words.answer.at, decision: words.answer.decision, choice: words.answer.choice, text: words.answer.text, decisionId: typeof answer?.decisionId === "string" ? answer.decisionId : null } : null };
+    // Issue #1495: and its request fields as its worker stored them for this very block (the record's, scrubbed, with a link
+    // or a block a secret stood in held back and counted), an operator's as its words are; none before the worker asks it.
+    // Rejected: the page's own block, which held what the record holds back.
+    const request = current?.request && typeof current.request === "object" ? (({ askedRunId: _a, ...r }) => r)(current.request) : null;
+    return { ...viewer, key: q.key, question: q.question, item: q.item ?? null, request, choices: Array.isArray(q.choices) ? q.choices.map((c) => ({ ...c })) : null, answer: words?.answer ? { by: words.answer.by, at: words.answer.at, decision: words.answer.decision, choice: words.answer.choice, text: words.answer.text, decisionId: typeof answer?.decisionId === "string" ? answer.decisionId : null } : null };
   });
 }
 

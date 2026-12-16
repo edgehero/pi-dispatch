@@ -1156,7 +1156,7 @@ export const PAGE_READS = Object.freeze({
   "task-new": ["snapshot", "waiting", "workCards", "activeHolds", "workTitles", "taskProgress", "task", "parkedChecks", "questionChoices", "requestTexts", "newTask"],
   // Issue #1357: every item Home lists and the lanes' own, then for the rows of one page alone each request's words and
   // whether it can be answered here, and what each waiting roadmap asks.
-  parked: ["snapshot", "waiting", "workCards", "parkedChecks", "questionChoices", "approvalChoices", "approvalEnds", "requestTexts", "roadmapWaiting", "councilsSettled"],
+  parked: ["snapshot", "waiting", "workCards", "workTitles", "parkedChecks", "questionChoices", "approvalChoices", "approvalEnds", "requestTexts", "roadmapWaiting", "councilsSettled"],
   "answer-rules": ["snapshot", "parkedCount"],
   insights: ["insights", "parkedCount"],
   "insights-budget-split": ["insights", "parkedCount"],
@@ -2313,15 +2313,18 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     const onTask = name === "task" ? cardQuestions(cardOf(data.snapshot, q.item)).filter((id) => parkedResidentIds(data.snapshot).includes(id)) : [];
     // Issue #1462: Home's, the always-on automations' questions among the rows it draws, in their words (at most 5, so a live
     // page's tick asks for no more): a question in words drew its cue alone before, five alike where one automation asks five.
-    // Their labels are none of Home's choice read, which reads a question's words with its labels: Home draws no button for
-    // one (it is answered on its page), so one that older failed jobs push past the five rows is never read.
+    // The one read gives their labels with their words; since issue #1495 Home draws a button a choice for one, as for a run's
+    // question, so one that older failed jobs push past the five rows is never read.
     const onHome = name === "overview" ? homeResidentIds(data.snapshot, now) : [];
     const residents = name === "overview" ? parkedResidentIds(data.snapshot) : [];
     const labelled = shown === null ? [] : shown.filter((id) => choiceIds.includes(id) && !residents.includes(id));
     const ids = list !== null ? list.residents : asksOnly ? (name === "task" ? onTask : name === "overview" ? onHome : parkedResidentIds(data.snapshot)) : shown === null ? [...new Set([...choiceIds, ...parkedResidentIds(data.snapshot)])] : [...new Set([...labelled, ...(onBoard ? parkedResidentIds(data.snapshot) : []), ...onTask, ...onHome])];
     if (ids.length === 0) return;
     const got = await askedOr(() => deps.fleet.questionChoices(ids), { unreachable: true });
-    data.questionChoices = asksOnly && got?.words ? { choices: {}, words: got.words } : got;
+    // A read-only console keeps the ask and none of its choices (REQ-CONSOLE-SECURITY (l)): since issue #1495 an automation's request
+    // comes with its words, so its choices' effects and pi's suggestion among them are dropped here too.
+    const asked = (w) => (w?.request ? { ...w, request: Object.fromEntries(Object.entries(w.request).filter(([k]) => k !== "effects" && k !== "recommendation")) } : w);
+    data.questionChoices = asksOnly && got?.words ? { choices: {}, words: Object.fromEntries(Object.entries(got.words).map(([id, w]) => [id, asked(w)])) } : got;
   };
   const approvalChoicesRead = async () => {
     // Issue #1238: the named choices of the parked approvals a page draws an approval form for (the fleet chat's rows, or the run

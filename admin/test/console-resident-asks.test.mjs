@@ -424,3 +424,15 @@ test("issue #1495: a task that ten automation questions of 4,000 characters ask 
   // The card keeps six of the ten (the board's own cap); its page draws them all, five whole within the share.
   assert.ok(own.items >= 6 && own.whole === 5 && own.cut >= 1 && own.more === own.cut, JSON.stringify(own));
 });
+
+test("issue #1495: the store's reads carry an automation's request: its priority and counts on its parked row for every role, its fields beside its words for an operator's read", async () => {
+  const REQ = { summary: "Two reports.", priority: "high", blocks: [{ ref: "#141", why: "waits", kind: "item" }], details: [{ title: "T", body: "B" }], links: [{ label: "L", url: "https://example.org/x" }], askedRunId: "d".repeat(64) };
+  const questions = await readOpenQuestions({ redis: storeRedis({ [ASKS]: residentRaw(ASKS, { request: REQ }) }) });
+  const [row] = readParkedRuns({ runs: [], now: NOW, unansweredOnly: true, questions });
+  assert.deepEqual(row.request, { priority: "high", blocks: 1, choices: 0, details: 1, links: 1 }, "the row's request: a priority and counts");
+  assert.equal(JSON.stringify(row).includes("Two reports"), false, "never its words");
+  const store = storeRedis({ [ASKS]: residentRaw(ASKS, { request: REQ }) });
+  const reader = createFleetReader({ valkeyUrl: "redis://unused" }, { parseConnectionFn: () => ({}), redisFn: () => store, makeQueueFn: () => ({ getJobCounts: async () => ({}), close: async () => {} }) });
+  const got = await reader.questionChoices([ASKS]);
+  assert.deepEqual([got.words[ASKS].request.summary, got.words[ASKS].request.priority], ["Two reports.", "high"], "an operator's read of its words carries its request");
+});

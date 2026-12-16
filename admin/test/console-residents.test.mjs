@@ -857,7 +857,7 @@ test("issue #1166: what the page's card reads of its questions: each block's sta
   const older = { ...answered, id: residentQuestionId("triage", "repro"), key: "repro", state: "answered", askedRunId: "0".repeat(64), options: "approve-decline", choices: undefined };
   const records = new Map([["route", answered], ["repro", older]]);
   const op = residentPageQuestionsView(page, records, { role: "operator", name: "triage" });
-  assert.deepEqual(op[0], { id: answered.id, state: "claimed", generation: 2, key: "route", cue: "decision", cueWords: "Awaiting decision", options: "choice", stateText: "answered, and in triage's /inbox", askedAt: answered.askedAt, answeredAt: answered.answer.at, deliveredAt: answered.answer.delivered.at, question: "Which <queue>?", item: "github:acme/api#140", choices: ROUTE_BLOCK.choices, answer: { by: "rob", at: answered.answer.at, decision: null, choice: "fix", text: "", decisionId: "c-1" } });
+  assert.deepEqual(op[0], { id: answered.id, state: "claimed", generation: 2, key: "route", cue: "decision", cueWords: "Awaiting decision", options: "choice", stateText: "answered, and in triage's /inbox", askedAt: answered.askedAt, answeredAt: answered.answer.at, deliveredAt: answered.answer.delivered.at, question: "Which <queue>?", item: "github:acme/api#140", request: null, choices: ROUTE_BLOCK.choices, answer: { by: "rob", at: answered.answer.at, decision: null, choice: "fix", text: "", decisionId: "c-1" } });
   assert.deepEqual([op[1].state, op[1].stateText, op[1].answer, op[1].generation], ["not-asked", residentQuestionStateText(null, "triage"), null, null], "a record of an earlier block is not this question yet");
   const viewer = residentPageQuestionsView(page, records, { role: "viewer", name: "triage" });
   assert.deepEqual(Object.keys(viewer[0]), ["id", "state", "generation", "cue", "cueWords", "options", "stateText", "askedAt", "answeredAt", "deliveredAt"], "no key: the block's key is the resident's own text, and its id names it");
@@ -1328,4 +1328,54 @@ test("issue #1293: the resident page's entry form sends one field as resident-ed
   const removed = send("forge", "");
   assert.deepEqual(removed.body.unset, ["forge"]);
   assert.equal(Object.hasOwn(removed.body, "forge"), false);
+});
+
+test("issue #1495: a resident's question carries its request to an operator's page alone, and its page draws it as a job's: its priority, In short, pi suggests, Blocks and its folds", async () => {
+  const request = { summary: "Two reports.\nOne reads as a bug.", priority: "blocking", blocks: [{ ref: "#141", why: "it waits for the same queue" }], effects: { fix: "A fix job starts tonight." }, recommendation: { choice: "fix", sure: "likely", why: "A <stack> trace." }, details: [{ title: "The reports", body: "#140: fails.\n#141: slow." }], links: [{ label: "Export", url: "https://example.org/export" }] };
+  const page = PAGE_Q([{ ...ROUTE_BLOCK, request }]);
+  const { residentPageQuestions } = await import("@edgehero/pi-dispatch/resident-view");
+  const [asked] = residentPageQuestions(page);
+  // The record the worker wrote for this very block: its request as stored, which the page draws, never the block's own.
+  const stored = { ...request, held: { secrets: 1, links: 1 }, askedRunId: asked.digest };
+  const records = new Map([[asked.key, { id: "q", state: "open", mode: "page", resident: "triage", key: asked.key, cue: asked.cue, options: asked.options, generation: 1, askedRunId: asked.digest, askedAt: NOW, request: stored }]]);
+  const op = residentPageQuestionsView(page, records, { role: "operator", name: "triage" });
+  assert.deepEqual(op[0].request, { ...request, held: { secrets: 1, links: 1 } });
+  assert.equal(residentPageQuestionsView(page, new Map(), { role: "operator", name: "triage" })[0].request, null, "none before its worker asks it");
+  const older = new Map([[asked.key, { ...records.get(asked.key), askedRunId: "e".repeat(64) }]]);
+  assert.equal(residentPageQuestionsView(page, older, { role: "operator", name: "triage" })[0].request, null, "nor a record of an earlier block's");
+  for (const role of ["viewer", "agent"]) assert.equal(JSON.stringify(residentPageQuestionsView(page, records, { role, name: "triage" })).includes("Two reports"), false, role);
+  const { pageRequestHtml } = await import("../src/console/needs-you.mjs");
+  const drawn = String(pageRequestHtml(request, { labelOf: (key) => ROUTE_BLOCK.choices.find((c) => c.key === key)?.label ?? key }));
+  const words = drawn.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+  for (const part of ["Blocking", "In short", "Two reports.", "pi suggests", "Queue a fix", "A &lt;stack&gt; trace.", "Blocks", "#141", "The reports", "What each choice does", "A fix job starts tonight.", "Links", "Export"]) assert.ok(words.includes(part), part);
+  assert.equal(drawn.includes("<stack>"), false, "every word escaped");
+  assert.ok(drawn.includes('<p class="ny__body">#140: fails.\n#141: slow.</p>'), "a detail keeps its lines");
+  assert.match(String(pageRequestHtml({ ...request, held: { secrets: 1, links: 1 } })).replace(/<[^>]+>/g, ""), /Held back: 1 secret replaced; 1 link left out\./, "what the worker held back is said");
+  assert.equal(pageRequestHtml(null), null);
+  assert.equal(pageRequestHtml({ priority: "normal" }), null, "nothing to draw for a normal priority alone");
+});
+
+test("issue #1495: on its page an automation's request is drawn beside its words within the panel's share, each past it links to its question, and the question its link names draws it", async () => {
+  const { drawManyRequests } = await import("./helpers/residents-goldens.mjs");
+  const { html, ids } = await drawManyRequests({ count: 50, size: 7600 });
+  const drawn = ids.filter((_, i) => html.includes(`Summary ${i}: s`));
+  assert.ok(drawn.length > 0 && drawn.length < 50, `${drawn.length} of 50 drawn: the share counts a request with its words`);
+  assert.ok(Buffer.byteLength(html) < 512 * 1024, `${Buffer.byteLength(html)} bytes, a page at the cap well under the live buffer`);
+  const past = ids.length - 1;
+  assert.equal(html.includes(`Summary ${past}: s`), false);
+  assert.ok(html.includes(`question=${ids[past]}`), "a question whose request was not drawn links to itself");
+  const named = await drawManyRequests({ count: 50, size: 7600, question: past });
+  assert.ok(named.html.includes(`Summary ${past}: s`), "the question its link names draws its request");
+});
+
+
+test("issue #1495: on a console that takes no change, an automation's page draws the ask and none of its choices: no pi suggests, no effects", async () => {
+  const { drawManyRequests } = await import("./helpers/residents-goldens.mjs");
+  const choice = { block: { options: "choice", choices: [{ key: "fix", label: "Queue a fix" }, { key: "skip", label: "Leave it" }] }, request: { effects: { fix: "A fix job starts tonight." }, recommendation: { choice: "fix", sure: "likely", why: "A stack trace." } } };
+  const words = (h) => h.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+  const full = words((await drawManyRequests({ count: 1, size: 20, ...choice })).html);
+  for (const part of ["pi suggests", "A fix job starts tonight.", "Summary 0"]) assert.ok(full.includes(part), part);
+  const ro = words((await drawManyRequests({ count: 1, size: 20, readOnly: true, ...choice })).html);
+  assert.ok(ro.includes("Summary 0"), "the ask stays");
+  for (const part of ["pi suggests", "A fix job starts tonight.", "What each choice does"]) assert.equal(ro.includes(part), false, part);
 });
