@@ -148,9 +148,9 @@ test("the configuration shows names and basenames, never a parser message or a r
 test("panels state degraded reads instead of drawing nothing: no snapshot, a floor, a partly paused fleet", async () => {
   // The shell's Parked count (`p-nav-parked`) is a panel too; with no snapshot it is drawn empty, never "could not be read".
   // Issue #737: the overview's panels say so; the first run's three draw nothing (no snapshot is never a first run).
-  // Issue #1356: Home's nine beside them.
+  // Issue #1356: Home's nine beside them, and issue #1476's run summary, ten.
   const none = (await pagePanels("overview", ctxOf("viewer", { snapshot: null }))).filter((p) => !SHELL_PANEL_IDS.includes(p.id)).map((p) => p.html);
-  assert.equal(none.length, 12);
+  assert.equal(none.length, 13);
   // Issue #1356: and the System page's five, the overview's machinery, and the Timeline page's chart, each says so too.
   const sysNone = [...(await pagePanels("system", ctxOf("viewer", { snapshot: null }))), ...(await pagePanels("timeline", ctxOf("viewer", { snapshot: null })))].filter((p) => !SHELL_PANEL_IDS.includes(p.id)).map((p) => p.html);
   assert.equal(sysNone.length, 6);
@@ -1770,9 +1770,9 @@ test("the chain's children carry their reason through loadPageData, so a waiting
 // timeline the overview drew until then.
 const overviewOf = async (snap, role = "viewer") => [...(await pagePanels("overview", ctxOf(role, { snapshot: snap }))), ...(await pagePanels("system", ctxOf(role, { snapshot: snap }))), ...(await pagePanels("timeline", ctxOf(role, { snapshot: snap })))].map((p) => [p.id, p.html]);
 
-test("Home: the first run's three, then the WorkHome card's panels in its order; the timeline, caps, waitlists and hosts on their own pages (#710, #737, #1168, #1356)", async () => {
+test("Home: the first run's three, then the WorkHome card's panels in its order; the timeline, caps, waitlists and hosts on their own pages (#710, #737, #1168, #1356, #1476)", async () => {
   const ids = (await pagePanels("overview", ctxOf("viewer", { snapshot: snapshot() }))).map((p) => p.id);
-  assert.deepEqual(ids.filter((id) => !SHELL_PANEL_IDS.includes(id)), ["p-setup", "p-setup-pi", "p-setup-empty", "p-wh-flow", "p-wh-new", "p-wh-you", "p-wh-work", "p-wh-suggest", "p-wh-pins", "p-wh-activity", "p-wh-week", "p-wh-next"]);
+  assert.deepEqual(ids.filter((id) => !SHELL_PANEL_IDS.includes(id)), ["p-setup", "p-setup-pi", "p-setup-empty", "p-wh-flow", "p-wh-runs", "p-wh-new", "p-wh-you", "p-wh-work", "p-wh-suggest", "p-wh-pins", "p-wh-activity", "p-wh-week", "p-wh-next"]);
   // Issue #1356: the timeline, on a page of its own.
   assert.deepEqual((await pagePanels("timeline", ctxOf("viewer", { snapshot: snapshot() }))).map((p) => p.id).filter((id) => !SHELL_PANEL_IDS.includes(id)), ["p-wrt-chart"]);
   assert.deepEqual(ids.filter((id) => SHELL_PANEL_IDS.includes(id)).sort(), [...SHELL_PANEL_IDS].sort(), "and the shell's Parked count and headline");

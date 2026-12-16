@@ -224,7 +224,7 @@ export const TIMELINE_LINK_TEXT = Object.freeze(["By project, window and machine
 /** The Hosts card's line where the doctor results were not read (issue #1356). */
 export const HOSTS_DOCTOR_UNREAD_TEXT = "The doctor results could not be read, so no host's doctor is shown.";
 
-const UNREAD = Object.freeze({
+export const UNREAD = Object.freeze({
   requests: "A machine runs an older release, which keeps no list of the approvals that wait, so one may be missing here. Fleet says which machine, and its release.",
   lanes: "The tasks could not be read, so one whose checks failed, or one the setup refused, is not counted.",
   lanesPart: "Part of the work could not be read, so a task whose checks failed, or one the setup refused, may be missing here.",
@@ -254,6 +254,8 @@ const UNREAD = Object.freeze({
   spendShort: "Not every run record of today was read, so these hours may be missing spend.",
   runs: "The run history could not be read, so only what runs and waits is drawn.",
   runsPartial: "Some run records could not be read, so runs in this window may be missing.",
+  runsFloor: "Only the newest runs are read, so older runs in this window may be missing.",
+  timelineQuiet: "No run in this window, and nothing in line.",
 });
 
 // ---- links ---------------------------------------------------------------------------------------------------------------
@@ -335,7 +337,7 @@ export function overviewPanel(title, render, { unread = null } = {}) {
 }
 
 /** The registry rows the overview draws (named rows only). */
-const hostsOf = (s) => (Array.isArray(s?.hostBudgets) ? s.hostBudgets.filter((h) => h && typeof h.name === "string") : []);
+export const hostsOf = (s) => (Array.isArray(s?.hostBudgets) ? s.hostBudgets.filter((h) => h && typeof h.name === "string") : []);
 
 /** Each job id's project, from the day's records and the newest runs (a parked or failed job's own record). */
 export function projectsByJob(s) {
@@ -555,7 +557,7 @@ export function needsOf(s, { now = null, held = false } = {}) {
 }
 
 /** Whether a queue's active list could not be read (the snapshot's `activeUnreachable`, issue #962). */
-const activeUnread = (s) => s?.activeUnreachable === true;
+export const activeUnread = (s) => s?.activeUnreachable === true;
 /**
  * What Running says where the active list was not read whole (issue #962), for `n` jobs listed: the queues not asked,
  * or that what runs is not known, or that more may run; null where it was read whole. Home's "pi is working on" says
@@ -1367,8 +1369,8 @@ export const overviewTimeline = overviewPanel("Runs", (s, view) => {
     w === null ? UNREAD.waiting : waitingFloor(w)?.text ?? null,
     activeUnread(s) ? unaskedQueuesText(s) ?? UNREAD.activeTimeline : null,
     runsRead && s.runsDay.partial === true ? UNREAD.runsPartial : null,
-    runsRead && s.runsDay.floor ? "Only the newest runs are read, so older runs in this window may be missing." : null,
-    q.anchor === null && model.empty && runsWhole && w !== null && waitingFloor(w) === null && !activeUnread(s) ? "No run in this window, and nothing in line." : null,
+    runsRead && s.runsDay.floor ? UNREAD.runsFloor : null,
+    q.anchor === null && model.empty && runsWhole && w !== null && waitingFloor(w) === null && !activeUnread(s) ? UNREAD.timelineQuiet : null,
   ].filter(Boolean);
   const seed = { now: view.now, start: model.start, end: model.end, project: q.project, rows: model.by, notes, items: timelineSeed({ now: view.now, start: model.start, runs: s.runsDay ?? [], active: s.active ?? [], hostJobs: hostsOf(s), waiting: s.waiting, parked }) };
   if (seed.items.length === 2000) seed.notes = [...notes, "The live snapshot reached its 2,000-run limit. Retained history loads separately."];

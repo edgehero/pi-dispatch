@@ -2198,7 +2198,7 @@ README = {
 - The composer makes the first action obvious. The forge label still works for people who live on the forge.
 - The timeline shows when and where work happened, side by side per project, and where nothing did; the lists say what. The old Overview drew it, and Home brings it back.
 
-**Added for #1476.** What ran, and what is next, as the owner asked on 15 Dec. It waits for #1476: the console draws the chart on the Timeline page only.
+**Added for #1476.** What ran, and what is next, as the owner asked on 15 Dec. Built by #1476: the same chart the Timeline page draws, from the same reads, as a summary under the strip.
 
 {FIX}
 """,
