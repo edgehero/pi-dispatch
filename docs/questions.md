@@ -327,7 +327,10 @@ its page), where it is answered, under the board's Needs you lane, and in the Re
   page, or when its entry no longer asks (or goes), which withdraws it as `policy`. Pausing the resident leaves it open,
   and an answer given meanwhile waits for the resident's next start.
 - **Up to 50** at a time, one per block on the page, and at most 100 opened an hour. Its words show in Tasks > Needs
-  you, cut at 160 characters, and on the board, cut at 300 characters, with a link to read them whole on its page.
+  you, cut at 160 characters, and on the board's cards, cut at 300 characters, with a link to read them whole on its page.
+  Its task's page, the board's open task and the resident's page draw them whole, with their line breaks (issue #1495), so
+  a question written as lines reads as lines; past what one panel holds (128 KiB of words) the rest stay cut there too,
+  with the same link.
 
 A resident's question in the lifecycle below: `answered` waits for its resident's worker to deliver it (a stopped
 resident's waits for its next start); `claimed` is delivered to its `/inbox`; `withdrawn` by the page, or because its

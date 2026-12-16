@@ -398,3 +398,29 @@ test("a task's Needs you lane counts a flow's question asked again from when it 
   assert.deepEqual([card.item, card.since, card.asks], [item, ago(2 * DAY), ["gh-ask4", "gh-other"]], "the question that waited two days first, though its run asked last");
   assert.equal(got.lanes.you.oldestSince, ago(2 * DAY));
 });
+
+test("issue #1495: a task that ten automation questions of 4,000 characters ask on draws every one on its page and beside the board, each whole only within the panel's share, the rest cut with the way to read them on its page", async () => {
+  const LONG = '"'.repeat(4000);
+  const ids = Array.from({ length: 10 }, (_, i) => String.fromCharCode(97 + i).repeat(64));
+  const rows = ids.map((qid, i) => ({ ...ASKED_ROW, questionId: qid, parkedAt: ago((i + 1) * MIN), ageMs: (i + 1) * MIN, question: { ...ASKED_ROW.question, id: qid } }));
+  const base = await tasksSnapshot();
+  const s = await tasksSnapshot({ parked: [...base.parked.filter((p) => p.target !== "acme/api#131"), ...rows], questions: ids.map((qid, i) => ({ id: qid, item: "github:acme/docs#77", since: ago((i + 1) * MIN), project: "docs" })) });
+  const fleet = tasksFleet(s);
+  const choices = fleet.questionChoices;
+  fleet.questionChoices = async (asked) => { const got = await choices(asked); return { ...got, words: { ...got.words, ...Object.fromEntries(asked.filter((q) => ids.includes(q)).map((q) => [q, { text: LONG, item: "github:acme/docs#77" }])) } }; };
+  const whole = "&quot;".repeat(4000);
+  const count = (h) => ({ items: h.split('class="ny ny--full"').length - 1, whole: h.split(whole).length - 1, cut: h.split(`${"&quot;".repeat(300)}…`).length - 1, more: h.split("Read all of it on its page").length - 1 });
+  // Beside the board.
+  const open = await drawTasks({ snapshot: s, fleet, query: `open=${encodeURIComponent("github:acme/docs#77")}` });
+  const side = count(open.slice(open.indexOf('id="p-wb-panel"')));
+  // Every question the card keeps is an item; the first are whole while 128 KiB lasts (5 of 24 KiB each), the rest cut with the link.
+  assert.ok(side.items >= 6 && side.whole === 5 && side.cut >= 1 && side.more === side.cut, JSON.stringify(side));
+  // Its own page: every question, not the first alone, within the same share.
+  const parsed = parsePageQuery("task", new URLSearchParams(`item=${encodeURIComponent("github:acme/docs#77")}`));
+  const deps = { fleet, now: () => NOW, deployment: { folder: "pi-dispatch" }, work: { ofItem: async (item) => ({ none: true, item }) }, roadmap: { placeOf: async () => ({ lane: null }) } };
+  const data = await loadPageData("task", parsed.query, deps, { role: "operator" });
+  const page = String((await renderPage("task", { query: parsed.query, session: { name: "ops", role: "operator" }, data, readOnly: false, theme: null, flash: null, maxStreams: 4 })).html);
+  const own = count(page);
+  // The card keeps six of the ten (the board's own cap); its page draws them all, five whole within the share.
+  assert.ok(own.items >= 6 && own.whole === 5 && own.cut >= 1 && own.more === own.cut, JSON.stringify(own));
+});

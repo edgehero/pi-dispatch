@@ -18,7 +18,7 @@ import { councilHas, councilIdOfRow, councilKindOf, councilKindWord, councilOutc
 import { listed, shortRef } from "../../words.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { ENDED, FLOOR, REFUSED, STOPPED, classWord, conditionOf, chosenHtml, councilHref, councilOutcomeText, councilRefText, councilSettingsHref, councilStandsWords, decideNowForm, mandateText, membersText, minutesText, modelOf, noClassText, roleOf, shortText, unshownText, votedText } from "../council-part.mjs";
-import { html } from "../html.mjs";
+import { html, quotedLinesOf } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { RUN_ID_RE, canAct, count, durText, moneyHtml, plural, snapshotMissingText, usdText, clockHtml, timeHtml } from "./common.mjs";
 import { fileTrouble } from "./config.mjs";
@@ -248,7 +248,7 @@ export function councilRequest(view) {
   const rows = text.choices.map((c) => html`<tr><td><b>${c.label}</b> ${code(c.key)}</td>${effects ? html`<td>${c.effect ?? html`<span class="muted">${isRoadmap(record) ? "-" : "pi did not say"}</span>`}</td>` : null}</tr>`);
   return card({
     title: COUNCIL_WORDS.request, sub: COUNCIL_WORDS.requestSub,
-    body: html`<div class="ny ny--full"><blockquote class="ny__q"><p>“${text.ask}”</p>${footer}</blockquote>${text.summary ? html`<p class="ny__short"><b>In short</b> ${text.summary}</p>` : null}</div>${rows.length === 0 ? null : table([["Its choices"], ...(effects ? [["What each does"]] : [])], rows, "Its choices and what each does")}${props([priority, holds, classed])}`,
+    body: html`<div class="ny ny--full"><blockquote class="ny__q"><p><span class="ny__body">“${quotedLinesOf(text.ask)}”</span></p>${footer}</blockquote>${text.summary ? html`<p class="ny__short"><b>In short</b> ${text.summary}</p>` : null}</div>${rows.length === 0 ? null : table([["Its choices"], ...(effects ? [["What each does"]] : [])], rows, "Its choices and what each does")}${props([priority, holds, classed])}`,
   });
 }
 /** The request's issue or pull request: its task beside the board, where it is answered and followed. */

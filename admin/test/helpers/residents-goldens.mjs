@@ -231,7 +231,26 @@ const ANSWERED_RECORDS = new Map([
 ]);
 
 /** What the read model's `residentLivingPage` answers for triage: its full page and its records. */
-const living = (head = LIVE_HEAD, records = OPEN_RECORDS) => async () => ({ read: { ...head, page: EXAMPLE.page }, questions: { records } });
+const living = (head = LIVE_HEAD, records = OPEN_RECORDS, page = EXAMPLE.page) => async () => ({ read: { ...head, page }, questions: { records } });
+
+/**
+ * Issue #1495: the example page with its first question written as lines, as a resident that asks several things at once
+ * writes it: an ask on the first line, a priority, what the item is, the steps, and where the evidence is.
+ */
+const LINES_QUESTION = [
+  "acme/api#140: pick one queue for the export reports.",
+  "Priority: high (holds #141 and #150).",
+  "Issue acme/api #140 \"Export page fails for large accounts\" waits for your answer.",
+  "",
+  "What its job asked:",
+  "- Read both reports on #140: one reads as a bug, one as a feature request.",
+  "- Pick the queue that owns the export page.",
+  "",
+  "Its job's report: https://github.com/acme/api/issues/140#issuecomment-1",
+].join("\n");
+const LINES_PAGE = judgeResidentPage(Buffer.from(JSON.stringify({ ...EXAMPLE.page, blocks: EXAMPLE.page.blocks.map((b) => (b.type === "question" && b.key === ROUTE.key ? { ...b, question: LINES_QUESTION } : b)) })), { questions: true }).page;
+const [LINES_ROUTE] = residentPageQuestions(LINES_PAGE);
+const LINES_RECORDS = new Map([[LINES_ROUTE.key, record(LINES_ROUTE)], [REPRO.key, record(REPRO)]]);
 
 /** The snapshot's read with triage's page head on its row (`readResidents`' `page`). */
 const withPage = (read, page = LIVE_HEAD, over = {}) => Object.freeze({ ...read, residents: read.residents.map((r) => (r.name === "triage" ? { ...r, page, ...over } : r)) });
@@ -259,10 +278,12 @@ async function depsFor(page, { name = "triage", read = RESIDENTS_READ, selfHost 
   return { deps, query: parsed.query };
 }
 
-async function draw(page, { role = "operator", readOnly = false, ...opts } = {}) {
+async function draw(page, { role = "operator", readOnly = false, dock = null, ...opts } = {}) {
   const { deps, query } = await depsFor(page, opts);
   const data = await loadPageData(page, query, deps, { role });
-  const result = await renderPage(page, { query, session: { name: role === "operator" ? "ops" : "watcher", role }, data, readOnly, theme: null, maxStreams: 4 });
+  // Issue #1495: `dock` draws the page with the fleet chat declared and its dock in that mode, as a person who keeps it open sees it.
+  const chat = dock !== null && role === "operator" ? { fleetChat: { declared: true, dock, waiting: 0, state: null } } : {};
+  const result = await renderPage(page, { query, session: { name: role === "operator" ? "ops" : "watcher", role }, data, readOnly, theme: null, maxStreams: 4, ...chat });
   assert.equal(result.status, 200, `${page}: ${result.status}`);
   return String(result.html);
 }
@@ -441,6 +462,8 @@ export const RESIDENTS_DRAW = Object.freeze({
   // and its questions' fixed words, and the same Pages card.
   "resident-page.operator": () => draw("resident", { file: PAGES_FILE, read: withPage(RESIDENTS_READ), livingPage: living(), kept: 10 }),
   "resident-page.viewer": () => draw("resident", { role: "viewer", file: PAGES_FILE, read: withPage(RESIDENTS_READ), livingPage: living(), kept: 10 }),
+  // Issue #1495: a question written as lines, kept as lines, on a page drawn beside the open chat, where its columns stack.
+  "resident-page-lines-dock.operator": () => draw("resident", { file: PAGES_FILE, read: withPage(RESIDENTS_READ), livingPage: living(LIVE_HEAD, LINES_RECORDS, LINES_PAGE), kept: 10, dock: "open" }),
   // One answered and in its /inbox, one answered and waiting for triage: who answered what, and when.
   "resident-page-answered.operator": () => draw("resident", { file: PAGES_FILE, read: withPage(RESIDENTS_READ), livingPage: living(LIVE_HEAD, ANSWERED_RECORDS), kept: 10 }),
   // Issue #1292: the same, the approved one confirmed by ops on the fleet chat's answer card, which its line says.
