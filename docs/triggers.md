@@ -1662,7 +1662,7 @@ but the deployment's. A review and a follow-up need an amount of their own: besi
 waits for a person's Confirm whatever else the tool may do alone. No AI tool can set a dollar cap or lift one.
 
 `"none"` needs triggers file version 21, which the writers stamp, and a job with it is queued at job data version 26. Upgrade
-every host before you use it ([upgrading](upgrading.md#unreleased-no-limit-on-turns-or-dollars-1456)).
+every host before you use it ([upgrading](upgrading.md#no-limit-on-turns-or-dollars-1456)).
 
 ## A subscription allowance per job
 
