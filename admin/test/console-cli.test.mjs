@@ -932,9 +932,10 @@ test("serve stops within the reader's own bound on a Valkey that stopped answeri
   const { createFleetReader } = await import("../src/read-model.mjs");
   const { freezingProxy } = await import("../../worker/test/helpers/freezing-proxy.mjs");
   const { makeRedisClient } = await import("@edgehero/pi-dispatch/connection");
-  // A database of this test's own, and a host queue named for this run: only its own keys are deleted afterwards.
+  // A database no test flushes, and a host queue named for this run: only its own keys are deleted afterwards. Not 7, which
+  // render-images.test.mjs needs empty.
   const target = new URL(process.env.VALKEY_TEST_URL);
-  target.pathname = "/7";
+  target.pathname = "/2";
   const host = `stop-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
   const proxy = await freezingProxy(target.toString());
   const dep = deployment();

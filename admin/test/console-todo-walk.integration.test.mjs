@@ -33,8 +33,9 @@ import { tempDir } from "./helpers/temp-dir.mjs";
  * pages. Stood in: the container, which writes the question file a runner would and reads the job it is handed, and the forge,
  * which keeps the comments. One clock runs all of it, and is moved.
  *
- * Database 7 of VALKEY_TEST_URL, where only this file's keys are written (its item is named at random) and the one queue it
- * empties of its own jobs: `console-cli.test.mjs`, the other file there, names its own host's queue.
+ * Database 2 of VALKEY_TEST_URL, which no test flushes: its item is named at random, and it deletes its own jobs from the one
+ * queue it fills. `console-cli.test.mjs`, the other file there with that queue, adds no job to it. Not 5 or 6, where other files
+ * delete every key of that queue, and not 7, which render-images.test.mjs needs empty.
  */
 const BASE = process.env.VALKEY_TEST_URL;
 if (!BASE && process.env.PI_DISPATCH_REQUIRE_WORKER_TESTS === "1") throw new Error("the To do's walk REQUIRES VALKEY_TEST_URL");
@@ -58,7 +59,7 @@ async function world(t) {
   const closers = [];
   t.after(async () => { for (const close of closers.reverse()) await close(); });
   const url = new URL(BASE);
-  url.pathname = "/7";
+  url.pathname = "/2";
   const valkeyUrl = url.toString();
   const clock = { at: T0, now: () => clock.at };
   const redis = makeRedisClient(valkeyUrl);

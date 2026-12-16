@@ -638,7 +638,8 @@ const BASE = process.env.VALKEY_TEST_URL;
 // Every file of `npm test` runs beside every other, and Valkey has sixteen databases, each of them some file's: a file that
 // FLUSHES has its number to itself, or it empties another file's keys mid-test (this one and console-actions both flushed 13).
 // console-actions keeps 13, since BullMQ's queue names are fixed and only a flush empties them. The two streams written here
-// are named, so this file deletes those and never flushes, in database 2, where updates.test and connection.test do the same.
+// are named, so this file deletes those and never flushes, in database 2, where updates.test, connection.test,
+// console-cli.test and console-todo-walk do the same.
 const URL2 = BASE
   ? (() => {
       const u = new URL(BASE);

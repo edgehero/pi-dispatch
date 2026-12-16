@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { hostname } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -36,6 +36,17 @@ async function render() {
   await run(process.execPath, [SCRIPT, "--out", out, ...URL_ARGS], { env: { PATH: process.env.PATH ?? "", ...(process.env.TMPDIR ? { TMPDIR: process.env.TMPDIR } : {}) }, timeout: 120_000 });
   return Object.fromEntries(FILES.map((f) => [f, readFileSync(join(out, f), "utf8")]));
 }
+
+test("no other test file takes database 7, which has to be empty when the images are drawn", () => {
+  // CI runs the files side by side on one Valkey, and only there: with a server on PATH the script starts its own, so a
+  // second user of the database passes on a developer's machine. Three files had taken it before this test (issue #1470).
+  const tests = ["admin", "worker", "receiver", "gateway", "image/runner"].map((dir) => new URL(`../../${dir}/test/`, import.meta.url));
+  const takes = /(?:pathname\s*[=:]\s*|concat\()["'`]\/7["'`]|\}\/7[`"']/;
+  const files = tests.flatMap((dir) => readdirSync(dir, { recursive: true }).filter((f) => String(f).endsWith(".mjs") && !String(f).endsWith("render-images.test.mjs")).map((f) => new URL(String(f), dir)));
+  assert.ok(files.length > 300, "the files were found");
+  assert.ok(takes.test('url.pathname = "/7";') && takes.test('BASE.concat("/7")') && takes.test("`${BASE}/7`"), "each spelling the files use is seen");
+  assert.deepEqual(files.filter((f) => takes.test(readFileSync(f, "utf8"))).map((f) => f.pathname.split("/").slice(-3).join("/")), []);
+});
 
 test("render-images: two runs draw byte-identical SVGs of the panel's views and the commands, with synthetic names only", { skip, timeout: 240_000 }, async () => {
   const first = await render();
