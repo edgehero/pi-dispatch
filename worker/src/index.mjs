@@ -23,6 +23,7 @@ import { cleanTouch } from "./touch-state.mjs";
 import { BACKEND_NOT_REGISTERED } from "./backend-registry.mjs";
 import { CANCEL_ACK_TTL_MS, cancelAckKey, cancelReqKey, agentCancelReqKey, agentCancelAckKey } from "./cancel-state.mjs";
 import { InfraRetry, NETNS_KEEPER_CRASH_LOOP, NETNS_KEEPER_NOT_HOLDING, NewerReleaseHold, TERMINAL_COMMENTS, runJob, checkDraftAnswerSource } from "./processor.mjs";
+import { answersOnly } from "./question-runtime.mjs";
 import { CANCELLED_BEFORE_START_COMMENT, LOCK_COMMENTS, SIZE_REFUSAL_COMMENTS, lockWaitExpiredComment } from "./comment-tables.mjs";
 import { attemptComment, refusalNetText } from "./refusal-net.mjs";
 import { NETNS_KEEPER_YOUNG_HOLD_MAX_MS, netnsKeeperCrashLoopSentence, netnsKeeperLoopAgainSentence } from "./netns-keeper.mjs";
@@ -411,14 +412,18 @@ function modelWaitOf(effective, blocker, freeAt = null, chosen = null) {
 
 function makeBeforePickupRecorder({ projects, settleSteerBeforePickup, recordRun, now }) {
 	// `named` is the project a reference's own record names (issue #1358), where the job itself can be matched with none.
-	return async (job, boundary, named = null) => {
+	const projectFor = (job, named = null) => {
 		const rows = projects();
-		const project = named !== null && rows?.some((row) => row.id === named) ? named : projectOf(job.data, rows);
+		return named !== null && rows?.some((row) => row.id === named) ? named : projectOf(job.data, rows);
+	};
+	// The one way a job answered before the pickup is given its project, for its record and (issue #1501) its waits.
+	return Object.assign(async (job, boundary, named = null) => {
+		const project = projectFor(job, named);
 		const result = { ...boundary, budgetReserved: false };
 		await settleSteerBeforePickup({ job, result });
 		await recordRun({ job, result, project, startedAt: new Date(now()).toISOString(), endedAt: new Date(now()).toISOString() });
 		return result;
-	};
+	}, { projectFor });
 }
 
 /** The identity a wait coalesces on: the job's semantic id and the trigger that matched, or null for a job with none. */
@@ -558,6 +563,46 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 	// deferral's line, the pickup below the first-pickup `admitted` and every attempt's `started`. It never throws.
 	const lifecycleFeed = deps?.lifecycleFeed ?? null;
 	const { deferTo, noteRetry } = makeDeferTo({ redis, DelayedError, now, hostName, release, log: (event, fields) => deps?.log?.(event, fields), feed: lifecycleFeed });
+	/**
+	 * Issue #1501: a job that only answers a question (`answersOnly`), through the processor's question step alone, with what
+	 * the pickup hands that step: its queue id, when it was queued, its queue, Valkey, when the answer came and the attempt's
+	 * comment. Its record is written the way a refusal before the pickup's is (`recordBeforePickup`), with no slot, size or
+	 * limits, since it holds none. Like the other references answered before the pickup (a council, a draft), a throw records
+	 * nothing: a report whose item another job holds waits as it does at the pickup (`item-busy`), a newer record waits for
+	 * this host's upgrade, a store or queue that does not answer is retried by the queue, and anything else is a bug that must
+	 * not retry forever. Its waits name its project, as the pickup's named it, from the same read as its record.
+	 */
+	const answerOnly = async (job, token, said) => {
+		let result;
+		try {
+			result = await runJob(job.data, {
+				...deps,
+				queueJobId: String(job.id),
+				...(Number.isSafeInteger(job.timestamp) ? { queuedAt: job.timestamp } : {}),
+				...(typeof job.queueName === "string" ? { queueName: job.queueName } : {}),
+				redis,
+				// When the answer came, for the council the question was put to (issue #1240), as the pickup hands it.
+				replyReceivedAt: Number.isSafeInteger(job.data?.replyReceivedAt) && job.data.replyReceivedAt >= 0 ? job.data.replyReceivedAt : Number.isSafeInteger(job.timestamp) ? job.timestamp : null,
+				...(said.comment ? { comment: said.comment } : {}),
+			});
+		} catch (error) {
+			const project = recordBeforePickup.projectFor(job);
+			if (error?.itemBusyHold === true) {
+				deps?.log?.("todo_report_hold", { jobId: job.id, delayMs: FOLLOW_UP_HOLD_RECHECK_MS });
+				await deferTo(job, token, now() + FOLLOW_UP_HOLD_RECHECK_MS, "item-busy", { project });
+			}
+			if (error?.newerRelease === true) {
+				deps?.log?.("newer_release_hold", { jobId: job.id, what: typeof error.what === "string" ? error.what : null, delayMs: NEWER_RELEASE_RECHECK_MS });
+				await deferTo(job, token, now() + NEWER_RELEASE_RECHECK_MS, "newer-release", { project, ...newerOf(typeof error.what === "string" ? error.what : null) });
+			}
+			if (error instanceof InfraRetry) {
+				await noteRetry(job, { project });
+				throw error;
+			}
+			throw new UnrecoverableError(error?.message ?? String(error));
+		}
+		return recordBeforePickup(job, result);
+	};
 	// Issue #1298: the pause gate's judgement with the window that decides it (`pauseHoldOf`, pause-windows.mjs). A wiring
 	// that hands only `pauseUntil` (a bare test, an older caller) still pauses, and its records name no window.
 	const pauseHoldNow = typeof pauseHold === "function"
@@ -3146,6 +3191,15 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				throw error;
 			}
 		}
+		// Issue #1501: a console answer or a person's report of a To do (`answersOnly`) starts no container. The processor's
+		// question step binds it or refuses it, and either way the job ends there, free. So it is answered here, before every
+		// gate of the pickup, since those judge a run: a pause window, the size, a wait, a slot, a lock, the model with its
+		// subscription admission, an endpoint and the host's budget. Judged by them, an answer waited behind running jobs, or was
+		// refused for a model it never runs: it names none, so it took the deployment's, and a subscription admission refuses a job
+		// with no finite model list (`auth-route-unbounded`). Its question then stayed open and came straight back. The run the
+		// answer starts (the continuation) meets every gate at its own pickup. The heads above still hold an answer: a job, a
+		// triggers file or a settings file a newer pi-dispatch wrote waits for this host's upgrade, as every job does.
+		if (answersOnly(job.data)) return answerOnly(job, token, said);
 		const sourceRefusal = await checkDraftAnswerSource(job.data, deps);
 		if (sourceRefusal) {
 			return recordBeforePickup(job, sourceRefusal);

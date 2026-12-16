@@ -24,6 +24,8 @@
  *   - a local job: `REQ-LOCAL-JOB-VISIBILITY` already puts the reason on the `job_completed` line, and a cron package
  *     canary (always local) has no item to tell;
  *   - an answer draft, a watch and a question grouping: each has its own surface and its own refusal handling;
+ *   - a person's report of a To do (issue #1470): it was given on the console, not on its item, and the question step decides
+ *     what its item hears of a refusal (issue #1501: the net posted on the item what that step had kept off it);
  *   - a lost-lock replay: the first attempt already ran this net before its completion was refused;
  *   - the reasons in SILENT_REFUSALS, each silent by a recorded decision.
  *
@@ -96,7 +98,7 @@ export function refusalNetText({ data, result, posted = 0, replay = false } = {}
 		if (posted !== 0 || replay === true) return null;
 		if (data === null || typeof data !== "object" || !isForgeKind(data.kind)) return null;
 		if (data.target === null || typeof data.target !== "object") return null;
-		if (data.answerDraft || data.purpose === "answer-draft" || data.watch || data.questionGrouping || data.modelPoolCheck || data.dispatcherDecision || data.taskDraft) return null;
+		if (data.answerDraft || data.purpose === "answer-draft" || data.watch || data.questionGrouping || data.modelPoolCheck || data.dispatcherDecision || data.taskDraft || data.todoReport !== undefined) return null;
 		if (Object.hasOwn(SILENT_REFUSALS, reason)) return null;
 		// The pickup's cancel rewrite (index.mjs) turns a refusal that ended after the operator's cancel was acknowledged
 		// into `operator-cancel`; the catalog's sentence for that token is the general one shared with a cancel mid-run,
