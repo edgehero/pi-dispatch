@@ -92,6 +92,15 @@ From any terminal:
   stopped; on macOS launchd started it again at once, so `service stop`, `backup`, `restore` and `restart --drain` found it
   still running. To stop such a worker on macOS, `launchctl bootout gui/$UID/com.pi-dispatch.worker`, and to start it
   again, `launchctl bootstrap gui/$UID ~/Library/LaunchAgents/com.pi-dispatch.worker.plist`.
+- On macOS `service stop` waits until the worker it signalled is gone, as systemd's stop does: at most 45 seconds, the
+  worker's own 30 second shutdown bound and a little more (a `launchctl kill` arms no `ExitTimeOut`, so launchd sends no
+  SIGKILL). A worker still running after that fails the stop, and `service restart` then starts nothing; the error names
+  the `launchctl print` line to look at and the `service start` to run once it no longer runs. A worker that is not
+  running counts as stopped, so `service restart` starts it. One that launchd started again at once, because it did not
+  exit cleanly, is said with its new pid. The same holds for `--receiver` and `--console`. In 5.7.3 and before,
+  `service restart` on macOS could leave the worker (from 5.7.1), the console or the receiver stopped: its start came while
+  the process still drained and did nothing, and the clean exit that followed was left stopped (issue #1491). `launchctl kickstart
+  gui/$UID/com.pi-dispatch.worker` (or `com.pi-dispatch.console`, `com.pi-dispatch.receiver`) starts it then.
 - `pi-dispatch service restart --drain` restarts the worker without stopping a job halfway. It pauses the queues this host's worker takes
   jobs from: the shared one and, when `PI_WORKER_NAME` is set, the host's own (`pi-jobs@<name>`, where its cron, chained and manual runs and
   the forge deliveries [routed to it](multi-host.md#a-forge-delivery-that-needs-one-particular-machine) wait). It waits until none of them has
