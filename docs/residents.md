@@ -559,7 +559,8 @@ names the resident. An operator answers it on its page with the same action as a
 one as a card, which the person confirms). It starts no run and spends nothing, so its confirm is not a
 paid one. On its page, an operator reads each question's words whole while they fit the panel's
 share (about 30 questions of 1,200 characters each); past it they are cut at 300 characters with **Read all of it on its
-page**, which opens its page with that question drawn whole. The question cannot be withdrawn from the console: it goes
+page**, which opens its page with that question drawn whole. Its lines stay lines, as a `text` block's do (issue #1495), and
+the task's page of the item it names draws it whole too. The question cannot be withdrawn from the console: it goes
 when the resident takes it off its page, or when
 its entry stops asking or goes. Pausing the resident does not end it: the question stays open, and an answer given
 meanwhile waits for its next start. A viewer sees each question's state, time and cue words, never the resident's words;

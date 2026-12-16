@@ -316,15 +316,18 @@ function topHtml(item, now, { kind = true, viewer = false } = {}) {
 /**
  * The text it says first: the agent's quoted, who asked under it; pi-dispatch's plain. Where the agent's words are not
  * there, who asked, and why where the read failed (`unread`); a request of an older runner, or one whose record is gone,
- * has no words to read.
+ * has no words to read. Issue #1495: quoted words keep their line breaks (`.ny__body`), as a detail's body does, since an
+ * agent that writes its question as lines (a first line, a list of steps, an address) read as one paragraph; and `whole`
+ * (a full item: its task's page) draws an always-on automation's words whole (`leadWhole`) where a card cuts them.
  */
-function leadHtml(item) {
+function leadHtml(item, { whole = false } = {}) {
   const by = item.by ? html`<span class="wf-pi wf-pi--sm">pi</span>${item.by}` : null;
   if (typeof item.lead !== "string" || item.lead === "") {
     if (!item.quote || (!item.by && !item.unread)) return null;
     return html`<p class="ny__s">${item.by ?? null}${item.by && item.unread ? ". " : null}${item.unread ?? null}</p>`;
   }
-  if (item.quote) return html`<blockquote class="ny__q"><p>“${item.lead}”</p>${by ? html`<footer>${by}</footer>` : null}</blockquote>`;
+  const words = whole && typeof item.leadWhole === "string" && item.leadWhole !== "" ? item.leadWhole : item.lead;
+  if (item.quote) return html`<blockquote class="ny__q"><p><span class="ny__body">“${linesOf(words)}”</span></p>${by ? html`<footer>${by}</footer>` : null}</blockquote>`;
   // Issue #1462: an always-on automation's question whose words could not be read says its cue, pi-dispatch's own words, and
   // that, as Needs you's row does: the cue alone would read as all it asked. No other item has an unread line beside a lead.
   return html`<p class="ny__lead">${item.lead}</p>${item.unread ? html`<p class="ny__s">${item.unread}</p>` : null}`;
@@ -493,7 +496,7 @@ export function needItemHtml(item, { size = "row", now = null, viewer = false, s
   if (size === "full") {
     const parts = moreParts(item.more, item.checked, item.folds ?? null);
     // `data-slot-here`: beside the board a choice's preview opens right under the item, not under the panel's whole length.
-    return html`<div class="ny ny--full" data-slot-here>${head ? topHtml(item, now, { viewer }) : null}${title}${back}${leadHtml(item)}${detail}${beside}${parts?.short ?? null}${factsHtml(item, { full: true, now })}${ro}${acts}${item.ways ?? null}${parts?.acc ?? null}${parts === null || !item.more ? null : sourceHtml(item, parts)}</div>`;
+    return html`<div class="ny ny--full" data-slot-here>${head ? topHtml(item, now, { viewer }) : null}${title}${back}${leadHtml(item, { whole: true })}${detail}${beside}${parts?.short ?? null}${factsHtml(item, { full: true, now })}${ro}${acts}${item.ways ?? null}${parts?.acc ?? null}${parts === null || !item.more ? null : sourceHtml(item, parts)}</div>`;
   }
   // What pi-dispatch raised of a task says its second line here too: why none goes back, or what is wrong beside what stopped it.
   // `data-slot-here`: on Home a choice's preview opens right under its row, not under every row after it.

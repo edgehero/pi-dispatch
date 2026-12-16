@@ -73,7 +73,7 @@ test("an operator's Home quotes an always-on automation's question in its words,
   const data = await load(fleet, { role: "operator" });
   assert.deepEqual(asked, [[id("1")]], "one read, of the one question Home draws");
   const [row] = homeRows(await draw(data, "operator"));
-  assert.match(row, /<b class="ny__t">triage resident asks<\/b><blockquote class="ny__q"><p>“New issues about the export page: should I label them for api, or for web\?”<\/p><footer><span class="wf-pi wf-pi--sm">pi<\/span>triage asked on its page<\/footer><\/blockquote>/);
+  assert.match(row, /<b class="ny__t">triage resident asks<\/b><blockquote class="ny__q"><p><span class="ny__body">“New issues about the export page: should I label them for api, or for web\?”<\/span><\/p><footer><span class="wf-pi wf-pi--sm">pi<\/span>triage asked on its page<\/footer><\/blockquote>/);
   assert.equal(text(row).includes("Awaiting input"), false, "its words, not its cue");
   assert.match(row, /href="\/automation\/residents\/triage\?question=1{64}#lp-q-1{12}"[^>]*>[^]*Answer<\/a>/, "Answer opens it on its page");
   assert.equal(row.includes("CANARY"), false, "no choice's label is drawn: a choice is made on its page");
@@ -84,7 +84,7 @@ test("five questions of one automation are five rows in their own words, not fiv
   const { fleet } = fleetOf(s);
   const rows = homeRows(await draw(await load(fleet, { role: "operator" }), "operator"));
   assert.equal(rows.length, 5);
-  const said = rows.map((r) => /<blockquote class="ny__q"><p>“([^”]*)”/.exec(r)?.[1]?.replace(/&#39;/g, "'"));
+  const said = rows.map((r) => /<blockquote class="ny__q"><p><span class="ny__body">“([^<]*)”<\/span>/.exec(r)?.[1]?.replace(/&#39;/g, "'"));
   assert.deepEqual(said, [5, 4, 3, 2, 1].map((n) => WORDS[id(String(n))]), "the oldest first, each in its words");
   assert.equal(new Set(rows.map(text)).size, 5);
 });
@@ -137,7 +137,7 @@ test("a read-only console's Home keeps the question in its words and drops the c
     assert.deepEqual(data.questionChoices.choices, {}, "no choice is kept");
     assert.equal(JSON.stringify(data).includes("CANARY"), false, "and no label anywhere in the load");
     const [row] = homeRows(await draw(data, "operator", { readOnly: true }));
-    assert.ok(row.includes(`“${WORDS[id("1")]}”`), "the ask stays");
+    assert.ok(row.includes(`<span class="ny__body">“${WORDS[id("1")]}”</span>`), "the ask stays");
     assert.ok(text(row).endsWith("This console is read-only: the choices are made on one that takes changes."));
     assert.equal(row.includes("Answer"), false, "no Answer on a console that takes no change");
   }
@@ -206,4 +206,26 @@ test("a read that fails says so on Home's row, beside the cue, and on the board'
   const hint = lane.indexOf("from an automation that is always on");
   assert.ok(hint > 0);
   assert.match(lane.slice(hint, lane.indexOf("</article>", hint)), /<p class="ny__lead">[^<]+<\/p><p class="ny__s">Its words could not be read just now\.<\/p>/);
+});
+
+test("issue #1495: an always-on automation's question keeps its line breaks, cut on Home and whole on its task's page", async () => {
+  const lines = ["acme/web#509: apply the owner patch on pi/issue-509.", "Priority: high (holds #510 and #511).", "", "What it asks of you:", `- Do: ${"run the export check on the test stack ".repeat(9).trim()}.`, "- Do: post its counts on #509."].join("\n");
+  assert.ok([...lines].length > 300, "longer than a card shows");
+  const row = { ...residentRow(id("8")), target: "acme/web#509", kind: "github", item: "github:acme/web#509" };
+  const fleet = { snapshot: async () => snapshotOf([row]), questionChoices: async (ids) => ({ choices: {}, words: Object.fromEntries(ids.map((q) => [q, { text: lines, item: "github:acme/web#509" }])) }) };
+  const [home] = homeRows(await draw(await load(fleet, { role: "operator" }), "operator"));
+  const quoted = /<blockquote class="ny__q"><p><span class="ny__body">“([^<]*)”<\/span>/.exec(home)?.[1];
+  assert.ok(quoted.startsWith("acme/web#509: apply the owner patch on pi/issue-509.\nPriority: high"), "Home keeps its lines");
+  assert.ok(quoted.endsWith("…") && [...quoted].length === 301, "and cuts it at 300 characters");
+  // The item Home and its task's page build carries the cut words and the whole ones.
+  const data = await load(fleet, { role: "operator" });
+  const { needsItemsOf, needsOf } = await import("../src/console/panels/overview.mjs");
+  const [item] = needsItemsOf(needsOf(data.snapshot, { now: NOW }), { role: "operator", now: NOW, data, query: {}, env: {} }, new Map());
+  assert.deepEqual([item.kind, item.lead, item.leadWhole], ["resident-question", quoted, lines]);
+  // Its task's page: the same item in full, its words whole.
+  const { needItemHtml } = await import("../src/console/needs-you.mjs");
+  const full = String(needItemHtml({ kind: "resident-question", ref: "triage", title: null, lead: quoted, leadWhole: lines, quote: true, by: "triage asked on its page" }, { size: "full", now: NOW }));
+  assert.ok(full.includes(`<span class="ny__body">“${lines.replace(/'/g, "&#39;")}”</span>`), "whole, every line");
+  const card = String(needItemHtml({ kind: "resident-question", ref: "triage", title: null, lead: quoted, leadWhole: lines, quote: true }, { size: "card", now: NOW }));
+  assert.equal(card.includes("post its counts"), false, "a card keeps the cut words");
 });

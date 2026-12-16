@@ -559,7 +559,7 @@ test("the side panel's controls are an operator's where the console takes change
 test("an open task that needs a person carries what it needs: the question whole with every choice, the approval, the merge, or the pull request", async () => {
   const asks = await sideOf({ query: openOf("github:acme/api#131") });
   assert.match(asks, /<p class="wf-now tone-parked">[^]*<b>pi asks you a question<\/b> · 26m/);
-  assert.match(asks, /<div class="ny ny--full" data-slot-here><blockquote class="ny__q"><p>\u201cPer API key, or per account\? The issue mentions both\.\u201d<\/p>/, "the ask, without the line its page has said already");
+  assert.match(asks, /<div class="ny ny--full" data-slot-here><blockquote class="ny__q"><p><span class="ny__body">\u201cPer API key, or per account\? The issue mentions both\.\u201d<\/span><\/p>/, "the ask, without the line its page has said already");
   assert.match(asks, /<dt>pi suggests<\/dt><dd><b>Per API key<\/b>, likely: billing meters per key <span class="ny__who">· the agent<\/span><\/dd>/, "and who wrote it (#1239)");
   assert.equal((asks.match(/data-action="parked-answer"/g) ?? []).length, 2);
   assert.match(asks, /btn--answer" type="submit">Per API key</);

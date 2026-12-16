@@ -241,7 +241,9 @@ down as you confirm them. The console remembers your choice in this browser. The
 conversation (which stops an answer still coming), and a message you send from it carries the page you are on
 (*About: Check an event*), which you can remove; the fleet chat reads it first, and your message stays as you typed
 it. On a window narrower than 1200 px the dock waits as the small button until you open it, then opens over the page
-(Escape hides it), and on a phone it takes the whole screen.
+(Escape hides it), and on a phone it takes the whole screen. While it stands beside the page, a page in two columns (an
+always-on automation's page among them) stands in one until the window is 1,700 px wide (1,790 px for a wide side column), so its main
+column is never narrower than 490 px (issue #1495).
 
 | State | The page says | What to do |
 |---|---|---|

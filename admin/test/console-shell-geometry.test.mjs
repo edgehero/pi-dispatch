@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { DEVICE_PARTS, FRAME_SIDES, PHONE_SIDES, SHELL_LAYOUT, SHELL_SIZES, contentWidth, shellMedia, windowFor, windowWas } from "../src/console/shell-geometry.mjs";
 import { CONSOLE_CSS, PAGE_STYLESHEETS } from "../src/console/style.mjs";
-import { DOCK_NARROW_MAX } from "../src/console/chat-css.mjs";
+import { COLS_DOCK_MAX, DOCK_NARROW_MAX, WIDE_COLS_DOCK_MAX } from "../src/console/chat-css.mjs";
 import { CONSOLE_SCRIPT } from "../src/console/script.mjs";
 
 // The one shell's geometry (issue #1356, `shell-geometry.mjs`): what the sidebar leaves a page, and the page breakpoints
@@ -84,4 +84,17 @@ test("the served stylesheet: tokens, bundle.css and the shell's rules keep the w
   assert.ok(CONSOLE_SCRIPT.includes(`window.matchMedia("(max-width: ${windowWas(DOCK_NARROW_MAX)}px)")`));
   assert.ok(!CONSOLE_SCRIPT.includes("1199px"));
   assert.deepEqual(SHELL_SIZES, { side: 248, sideNarrow: 220, sides: 56 });
+});
+
+test("issue #1495: a two-column page stands in one column beside the open dock until its main column keeps 490 px", () => {
+  // Beside the open dock (420 px) the page keeps the content less the dock; `.cols` takes its side column and a 16 px gap.
+  const main = (w, side) => contentWidth(w) - 420 - side - 16;
+  assert.equal(contentWidth(1440) - 420, 716, "the page beside the dock at 1,440, as measured");
+  assert.equal(main(1440, 470), 230, "the main column it squeezed at 1,440");
+  for (const [max, side] of [[COLS_DOCK_MAX, 470], [WIDE_COLS_DOCK_MAX, 560]]) {
+    const served = windowWas(max);
+    assert.ok(main(served, side) < 490 && main(served + 1, side) >= 490, `${side}: one column to ${served} px, two from where the main column keeps 490`);
+    const cls = side === 470 ? ".cols" : ".cols--wide-side";
+    assert.ok(CONSOLE_CSS.includes(`@media (min-width: ${windowWas(DOCK_NARROW_MAX) + 1}px) and (max-width: ${served}px) { .page--chat-open ${cls} { grid-template-columns: minmax(0, 1fr); } }`), `${cls} as served`);
+  }
 });
