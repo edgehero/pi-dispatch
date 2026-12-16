@@ -3233,9 +3233,11 @@ writes retain their existing interactive confirmation. This adds no unattended p
   one, and none in a row or a card, whose three lines would otherwise be spent on one. Needs you's table rows and the board's
   list rows stay one line. An always-on automation's question is whole in full (its task's page, the board's open task),
   where a card cuts it at 300 characters, within the panel's share (`wholeWithin`, the 128 KiB `RESIDENT_WORDS_BUDGET` its
-  own page keeps), past which it stays cut with the way to read it whole on its page, so no task of many long questions
-  outgrows a console's live stream (`REQ-RESIDENT-SERVICES`). Tests: the same three files, the worst case of 100 questions of
-  4,000 characters on one task under a quarter of the live buffer.
+  own page keeps), past which it stays cut with the way to read it whole on its page, as its own page bounds them
+  (`REQ-RESIDENT-SERVICES`); a card keeps at most 10 of them, and the bound holds whatever that number becomes. A task whose
+  open requests are automations' questions draws every one of them on its page, where it drew the first alone. Tests: the
+  same three files, `console-resident-asks.test.mjs` (a task of ten questions of 4,000 characters, drawn through the page),
+  and the panel goldens for the council's quote and the resident page.
 - **Starters (2026-12-05, #1193)**: `/automation/starters` (the StarterGallery card: applied here with Undo, the nine, a starter from a
   folder or GitHub at one commit) and `/automation/starters/<name>` (the StarterApply card: its README drawn as text with no
   link followed, its parts, its apply form and its files), both viewer pages under Configuration, their forms an

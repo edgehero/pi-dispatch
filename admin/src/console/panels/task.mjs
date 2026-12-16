@@ -241,9 +241,15 @@ export function taskAsk(view) {
   const time = card.lane === "done" ? null : laneTime(card, at);
   const line = (text, tail = null) => html`<p class="wf-now tone-${lane.tone}">${ui.icon(lane.icon, { size: "sm" })}<span><b>${text}</b>${tail}${time === null ? null : ` · ${time}`}</span></p>`;
   if (card.lane === "you") {
-    const need = needOf(card, at, needsItemsOf(needsOf(s, { now: view.now, held: true }), view, projectsByJob(s)));
+    const items = needsItemsOf(needsOf(s, { now: view.now, held: true }), view, projectsByJob(s));
+    const need = needOf(card, at, items);
     if (need.said !== undefined) return wfCard(TASK_PAGE_WORDS.needs, null, line(need.said));
-    return wfCard(TASK_PAGE_WORDS.needs, RAISED_WORDS[need.item.kind]?.[operator ? 0 : 1] ?? null, needItemHtml({ ...need.item, project: card.project, slot: projectSlot(card.project, s), ref: shortRef(item), refTitle: wholeRef(item), refHref: null, at: need.item.at ?? card.since, title: operator ? titleOf(view, item) : null }, { size: "full", now: view.now, viewer: !operator, solid: true }));
+    const drawn = (it, i) => needItemHtml({ ...it, project: card.project, slot: projectSlot(card.project, s), ref: shortRef(item), refTitle: wholeRef(item), refHref: null, at: it.at ?? card.since, title: operator && i === 0 ? titleOf(view, item) : null }, { size: "full", now: view.now, viewer: !operator, solid: i === 0 });
+    // Issue #1495: a task whose open requests are always-on automations' questions draws every one of them, as the board's open
+    // task does, within the panel's share (`wholeWithin`); it drew the first alone.
+    const asked = need.item.kind === "resident-question" ? wholeWithin(items.filter((it) => it.kind === "resident-question" && cardQuestions(card).includes(residentQuestionIdOf(it.request)))) : [];
+    if (asked.length > 1) return wfCard(TASK_PAGE_WORDS.needs, RAISED_WORDS[need.item.kind]?.[operator ? 0 : 1] ?? null, asked.map(drawn));
+    return wfCard(TASK_PAGE_WORDS.needs, RAISED_WORDS[need.item.kind]?.[operator ? 0 : 1] ?? null, drawn(need.item, 0));
   }
   if (card.lane === "work") {
     const p = progressOf(view, card.jobs[0]);

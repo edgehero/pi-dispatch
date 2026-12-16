@@ -48,11 +48,12 @@ export function html(strings, ...values) {
 
 /**
  * Issue #1495: a question's words as lines (`linesOf`), tidied first, since a question's text is never trimmed and a quote
- * draws every line it holds: its ends trimmed, the spaces at a line's end dropped and a run of blank lines kept as one;
+ * draws every line it holds: the blank lines before its first line and after its last dropped (the first line keeps its
+ * indent), the spaces at a line's end dropped and a run of blank lines kept as one;
  * `compact` (a row or a card, whose quote shows three lines) keeps no blank line at all, so none of the three is spent on one.
  */
 export function quotedLinesOf(text, { compact = false } = {}) {
-  const tidy = String(text ?? "").replace(/\r\n?/g, "\n").replace(/[ \t]+$/gm, "").replace(/\n{3,}/g, "\n\n").trim();
+  const tidy = String(text ?? "").replace(/\r\n?/g, "\n").replace(/[ \t]+$/gm, "").replace(/\n{3,}/g, "\n\n").replace(/^\n+/, "").trimEnd();
   return linesOf(compact ? tidy.replace(/\n{2,}/g, "\n") : tidy);
 }
 

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { DEVICE_PARTS, FRAME_SIDES, PHONE_SIDES, SHELL_LAYOUT, SHELL_SIZES, contentWidth, shellMedia, windowFor, windowWas } from "../src/console/shell-geometry.mjs";
 import { CONSOLE_CSS, PAGE_STYLESHEETS } from "../src/console/style.mjs";
-import { COLS_DOCK_MAX, DOCK_NARROW_MAX, WIDE_COLS_DOCK_MAX } from "../src/console/chat-css.mjs";
+import { COLS_DOCK_MAX, DOCK_NARROW_MAX, OWN_COLUMNS, WIDE_COLS_DOCK_MAX } from "../src/console/chat-css.mjs";
 import { CONSOLE_SCRIPT } from "../src/console/script.mjs";
 
 // The one shell's geometry (issue #1356, `shell-geometry.mjs`): what the sidebar leaves a page, and the page breakpoints
@@ -105,7 +105,11 @@ test("issue #1495: a two-column page stands in one column beside the open dock u
   for (const [max, side, cls] of [[COLS_DOCK_MAX, sideW, ".cols"], [WIDE_COLS_DOCK_MAX, wideW, ".cols--wide-side"]]) {
     const served = windowWas(max);
     assert.ok(main(served, side) < 490 && main(served + 1, side) >= 490, `${cls}: one column to ${served} px, two from where the main column keeps 490`);
-    // Only the plain two columns: a layout of its own (`…-layout`) sizes and stacks its own.
-    assert.ok(CONSOLE_CSS.includes(`@media (min-width: ${windowWas(DOCK_NARROW_MAX) + 1}px) and (max-width: ${served}px) { .page--chat-open ${cls}:not([class*="-layout"]) { grid-template-columns: minmax(0, 1fr); } }`), `${cls} as served`);
+    // Every two-column page but those that set columns of their own (`OWN_COLUMNS`).
+    const not = OWN_COLUMNS.map((c) => `:not(.${c})`).join("");
+    assert.ok(CONSOLE_CSS.includes(`@media (min-width: ${windowWas(DOCK_NARROW_MAX) + 1}px) and (max-width: ${served}px) { .page--chat-open ${cls}${not} { grid-template-columns: minmax(0, 1fr); } }`), `${cls} as served`);
   }
+  // Each layout left be sets its own columns in the served stylesheet; setup's and config's do not at these widths, so they stack.
+  for (const c of OWN_COLUMNS) assert.ok(new RegExp(`\\.${c}\\b[^{}]*\\{[^}]*grid-template-columns`).test(CONSOLE_CSS), `${c} sets its own columns`);
+  for (const c of ["setup-layout", "config-layout"]) assert.equal(OWN_COLUMNS.includes(c), false, `${c} stacks beside the dock`);
 });
