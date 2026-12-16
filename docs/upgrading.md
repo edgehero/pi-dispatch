@@ -57,6 +57,10 @@ Each guide keeps the notes about its own feature. [The last sections](#notes-kep
 13. **Before 5.7.3**, run `pi-dispatch triggers check` with 5.7.3 on your triggers file. It refuses a near miss of `off`
    (such as `disabled` or `paused`), and the worker, the receiver and the poller do not start on such a file
    ([the part](#a-name-and-an-off-switch-for-one-automation-1359)).
+14. **Before 5.7.4, on macOS**, check after any `service restart` made with 5.7.1 to 5.7.3 that the worker and the console
+   run (`launchctl list | grep com.pi-dispatch` shows a pid, not `-`): such a restart could leave either stopped, and
+   `launchctl kickstart gui/$UID/com.pi-dispatch.worker` (or `com.pi-dispatch.console`) starts it
+   ([the 5.7.4 notes](#574-a-macos-restart-that-leaves-the-worker-running)).
 
 ## The order
 
@@ -381,6 +385,23 @@ docker ps -a --filter status=created --no-trunc --format '{{.ID}} {{.CreatedAt}}
 Then remove the ones older than a few minutes whose command is `cat /p/cpu.max` or
 `sh -c 'echo "<number> 100000" > /p/cpu.max'` with `docker rm <ID> ...`. They never ran, so removing them changes
 nothing.
+
+## 5.7.4: a macOS restart that leaves the worker running
+
+5.7.4 ships everything since 5.7.3, which is one fix (issue #1491). On macOS `pi-dispatch service stop` now waits until the
+process it signalled is gone, at most 45 seconds, as systemd's stop does, so `service restart`, with or without `--drain`, and
+for `--receiver` and `--console` too, starts the unit again instead of leaving it stopped. From 5.7.1 to 5.7.3 the start
+came while the worker still drained, launchd took it as done, and the worker's clean exit was left stopped
+([the service page](service.md)). pi stays at 1.10.0. Nothing stored changes, and no file or job version moves.
+
+- **The usual order:** the job image, then every worker and every console together, then every receiver and the poller
+  (their dependency range moves to `^5.7.4`), and the sandbox gateway if you run one. Only the service commands behave
+  differently: the job image changes in its version alone, so images you derived from 5.7.3's keep working until you
+  rebuild them.
+- **On macOS, the upgrade's own restart** runs the CLI you just installed, so 5.7.4's `service restart` waits for the
+  worker of 5.7.3 to stop and then starts the new one. A restart made with 5.7.3's CLI before that can still leave a unit
+  stopped: step 14 of [Before you start](#before-you-start) says how to see it and start it.
+- **To go back to 5.7.3**, nothing has to be undone.
 
 ## 5.7.3: To do, automations you can name and switch off, and runs without a limit
 
