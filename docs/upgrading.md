@@ -389,6 +389,24 @@ Then remove the ones older than a few minutes whose command is `cat /p/cpu.max` 
 `sh -c 'echo "<number> 100000" > /p/cpu.max'` with `docker rm <ID> ...`. They never ran, so removing them changes
 nothing.
 
+## 5.7.6: a console answer is taken at once
+
+5.7.6 ships everything since 5.7.5, which is one fix (issue #1501, pull request #1502). A console answer to a question, and
+the report of a To do, is now taken before the gates that judge a run: it starts no container, so no pause window, slot,
+lock, model check or host limit holds it (a report still waits while another job of its item runs), and the run it starts
+meets them all ([answering in the console](questions.md#answering-in-the-console-and-the-terminal)). Through 5.7.5, a
+deployment whose default model (`PI_PROVIDER`) is on a subscription refused every console answer as
+`auth-route-unbounded` before it was recorded, so the question came back. Also in 5.7.6, the queue add of the run an
+answer starts is retried when Valkey does not answer, and a refused report says nothing more on its item. pi stays at
+1.10.0. Nothing stored changes, and no file or job version moves.
+
+- **The usual order:** the job image, then every worker and every console together, then every receiver and the poller
+  (their dependency range moves to `^5.7.6`), and the sandbox gateway if you run one. Only the worker behaves differently:
+  the job image changes in its version alone, so images you derived from 5.7.5's keep working until you rebuild them.
+- **In a mixed fleet**, a worker of 5.7.5 or earlier that picks up a console answer still judges it as a run. Upgrade every
+  worker before you answer a question that one refused; the question is still open, so answer it again then.
+- **To go back to 5.7.5**, nothing has to be undone.
+
 ## 5.7.5: an always-on automation's question reads as a job's, and Home shows what ran
 
 5.7.5 ships everything since 5.7.4: issue #1495 (pull requests #1496 and #1497) and issue #1476 (pull request #1498). pi
