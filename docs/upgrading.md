@@ -61,6 +61,9 @@ Each guide keeps the notes about its own feature. [The last sections](#notes-kep
    run (`launchctl list | grep com.pi-dispatch` shows a pid, not `-`): such a restart could leave either stopped, and
    `launchctl kickstart gui/$UID/com.pi-dispatch.worker` (or `com.pi-dispatch.console`) starts it
    ([the 5.7.4 notes](#574-a-macos-restart-that-leaves-the-worker-running)).
+15. **Before 5.7.5**, if an always-on automation will write `request` on its questions, upgrade every worker and every
+   console first: an earlier worker refuses that page, and an earlier console shows none of its questions there
+   ([the 5.7.5 notes](#575-an-always-on-automations-question-reads-as-a-jobs-and-home-shows-what-ran)).
 
 ## The order
 
@@ -386,13 +389,21 @@ Then remove the ones older than a few minutes whose command is `cat /p/cpu.max` 
 `sh -c 'echo "<number> 100000" > /p/cpu.max'` with `docker rm <ID> ...`. They never ran, so removing them changes
 nothing.
 
-## Unreleased: an always-on automation's question reads as a job's
+## 5.7.5: an always-on automation's question reads as a job's, and Home shows what ran
 
-Issue #1495. A resident's `question` block may carry `request`, the request fields a job's question carries (In short,
+5.7.5 ships everything since 5.7.4: issue #1495 (pull requests #1496 and #1497) and issue #1476 (pull request #1498). pi
+stays at 1.10.0. The job image, the receiver, the gateway and the service files change in their version alone.
+
+A resident's `question` block may carry `request`, the request fields a job's question carries (In short,
 priority, what it blocks, what each choice does, pi's suggestion, details and links), and the console draws them as it
 draws a job's ([its questions](residents.md#its-questions)). Quoted question words keep their line breaks, an always-on
 automation's question is whole on its task's page, and a page in two columns stands in one while the chat is open beside
-it, until the window is 1,700 px wide.
+it, until the window is 1,700 px wide. Home draws What ran, and what is next under Where the work is: the run timeline as
+one row per project over the last 3 hours, `?window=1h` or `?window=24h` for another window
+([Home](console.md#home)).
+
+- **The usual order:** the job image, then every worker and every console together, then every receiver and the poller
+  (their dependency range moves to `^5.7.5`), and the sandbox gateway if you run one.
 
 - **Stored:** a resident's question record keeps `request` as a job's does, with the block's digest as the ask that wrote
   it, and its public view gains the priority and counts. No version moves: an older reader skips the field.
@@ -402,8 +413,9 @@ it, until the window is 1,700 px wide.
   questions from the question store, so their Answer opens a page that does not show them. Upgrade every worker and every
   console before a resident writes one.
   A block without `request` is digested as before, so the upgrade asks no open question again.
-- **To go back**, take `request` off the resident's page first, then roll the workers and consoles back; its records keep
-  the field until their blocks change, and an earlier console does not draw it.
+- **To go back to 5.7.4**, take `request` off the resident's page first, then roll the workers and consoles back; its
+  records keep the field until their blocks change, and an earlier console does not draw it. Home's `?window=` is new, so
+  an earlier console refuses an address that carries it.
 
 ## 5.7.4: a macOS restart that leaves the worker running
 
@@ -894,6 +906,16 @@ as `subscription_auth_hold`. See [subscription renewal](subscription-auth.md#adm
 ## What each release changed in stored state
 
 Release numbers come from the git tags.
+
+### 5.7.5
+
+#### An always-on automation's question carries a request (#1495)
+
+A resident's question record keeps `request`, its block's request fields as a job's are stored, with the block's digest as
+the ask that wrote it; a link or a block that held one of the automation's secrets is left out and counted. The question
+store's public view gains the request's priority and counts. No version moves: an earlier reader skips the field. A page
+whose question block carries `request` is refused by an earlier worker and console, so upgrade them all before an
+automation writes one ([the 5.7.5 notes](#575-an-always-on-automations-question-reads-as-a-jobs-and-home-shows-what-ran)).
 
 ### 5.7.3
 
