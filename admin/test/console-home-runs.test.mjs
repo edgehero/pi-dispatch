@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { HOME_RUNS_ZOOM, HOME_RUNS_ZOOMS, homeRuns } from "../src/console/panels/home.mjs";
 import { UNREAD } from "../src/console/panels/overview.mjs";
+import { PULSE_CSS } from "../src/console/pulse-css.mjs";
 import { parsePageQuery, pageQueryString } from "../src/console/pages.mjs";
 
 // Issue #1476, the WorkHome card's `p-wh-runs`: the run timeline as a summary on Home, one row per project from the Timeline
@@ -149,4 +150,17 @@ test("Last 7 days keeps the run summary's window, and Home's window never splits
   assert.deepEqual(dataQueryOf("overview", { window: "24h", week: "today" }), { week: "today" });
   assert.deepEqual(dataQueryOf("overview", { window: "1h" }), {});
   assert.deepEqual(dataQueryOf("overview", { week: "today" }), { week: "today" });
+});
+
+test("a long name stays in the card: a project id is cut in its tag with the whole id in its title, and a note or what comes next can wrap", () => {
+  const id = "payments-reconciliation-service2";
+  const s = snapshot({ projects: { projects: [{ id }, { id: "web" }] } });
+  s.runsDay.runs = s.runsDay.runs.map((r) => (r.project === "api" ? { ...r, project: id } : r));
+  const h = draw("operator", s);
+  assert.match(h, new RegExp(`<span class="wf-ptag[^"]*" title="${id}"><span class="rsum__name">${id}</span></span>`), "the id whole, cut by the stylesheet (.rsum__name)");
+  assert.ok(draw("operator", snapshot({ waiting: { unreachable: true } })).includes(`<p class="wf-sys__l rsum__note">${UNREAD.waiting}`), "a note is marked to wrap a host's name (.rsum__note)");
+  assert.match(h, /<p class="rsum__sum">/, "what comes next wraps too (.rsum__sum)");
+  assert.match(PULSE_CSS, /\.rsum__name \{[^}]*text-overflow: ellipsis;/);
+  assert.match(PULSE_CSS, /\.rsum__sum, \.rsum__note \{ overflow-wrap: anywhere; \}/);
+  assert.match(PULSE_CSS, /\.rsum__lbl \{[^}]*min-width: 72px; max-width: 160px;/, "the column grows to its longest tag, up to a cap");
 });

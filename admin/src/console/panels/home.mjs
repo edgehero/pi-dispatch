@@ -127,11 +127,15 @@ function homePanel(title, render) {
   };
 }
 
-/** A project's tag in the card's colour (`projectSlot`). */
-function ptagHtml(project, s) {
+/**
+ * A project's tag in the card's colour (`projectSlot`). `cut` is for a column of tags (the runs in short): there an id past
+ * the column's width is cut with an ellipsis (`rsum__name`), with the whole id in the tag's title.
+ */
+function ptagHtml(project, s, { cut = false } = {}) {
   if (typeof project !== "string") return null;
   const slot = projectSlot(project, s);
-  return html`<span class="wf-ptag${slot === null ? "" : ` wf-ptag--${slot}`}">${project}</span>`;
+  const cls = `wf-ptag${slot === null ? "" : ` wf-ptag--${slot}`}`;
+  return cut ? html`<span class="${cls}" title="${project}"><span class="rsum__name">${project}</span></span>` : html`<span class="${cls}">${project}</span>`;
 }
 
 /** The line under a lane's count. */
@@ -603,9 +607,12 @@ export const homeRuns = homePanel(HOME_WORDS.runsTitle, (s, view) => {
   const timeline = hrefTo(view, "timeline", { zoom: zoom === TIMELINE_DEFAULTS.zoom ? null : zoom });
   const end = html`${seg}${timeline === null ? null : html`<a class="link" href="${timeline}">${HOME_WORDS.runsTimeline}</a>`}`;
   const sub = `since ${sinceWords(model.start, view.now)} UTC, and ${nextWords(model.end - view.now)}`;
-  const rows = model.rows.map((row) => html`<span class="rsum__lbl">${row.key === null ? html`<span class="wf-sys__l">no project</span>` : ptagHtml(row.label, s)}</span>${runsRowSvg(row, model, view, operator)}`);
+  // A project id is up to 32 characters: its column grows to the longest tag up to a cap, and an id past the cap is cut with
+  // an ellipsis inside its tag (the whole id in its title and in the row's aria-label), so it never runs over the bars. A tag
+  // that wrapped instead would turn an id of 11 characters into a column of letters.
+  const rows = model.rows.map((row) => html`<span class="rsum__lbl">${row.key === null ? html`<span class="wf-sys__l">no project</span>` : ptagHtml(row.label, s, { cut: true })}</span>${runsRowSvg(row, model, view, operator)}`);
   const key = html`<p class="keyrow">${RUNS_KEY.map(([cls, word]) => html`<span><i class="lg ${cls}"></i>${word}</span>`)}</p>`;
-  const body = html`${rows.length > 0 ? html`<div class="rsum">${rows}${runsAxisSvg(model)}</div>${runsSentence(model, view.now, operator)}` : quiet ? html`<p class="wf-sys__l">${UNREAD.timelineQuiet}</p>` : null}${notes.map((n) => html`<p class="wf-sys__l">${n}</p>`)}${rows.length > 0 ? key : null}`;
+  const body = html`${rows.length > 0 ? html`<div class="rsum">${rows}${runsAxisSvg(model)}</div>${runsSentence(model, view.now, operator)}` : quiet ? html`<p class="wf-sys__l">${UNREAD.timelineQuiet}</p>` : null}${notes.map((n) => html`<p class="wf-sys__l rsum__note">${n}</p>`)}${rows.length > 0 ? key : null}`;
   return wfCard({ title: HOME_WORDS.runsTitle, sub, end, body });
 });
 
