@@ -209,6 +209,39 @@ const ghStatusOutput = [
 	"",
 ].join("\n");
 
+test("doctor reads free space for the resolved stores through its injected reader (#1422)", async () => {
+	const { out, text } = capture();
+	const paths = [];
+	await runDoctor({ PI_EGRESS: "0", PI_JOBS_DIR: "/srv/jobs", PI_SANDBOX_DIR: "/srv/sandboxes", PI_LOGS_DIR: "/srv/logs", PI_ARTIFACTS_DIR: "/srv/artifacts" }, {
+		out, spawn: fakeSpawn({ ...green, "gh auth status": 0 }), fileExists: () => false, nodeVersion: "22.19.0",
+		readDiskSpace: async (path) => {
+			paths.push(path);
+			return { totalBytes: 100n * 1024n ** 2n, availableBytes: 10n * 1024n ** 2n, ancestor: false };
+		},
+	});
+	assert.deepEqual(paths, ["/srv/jobs", "/srv/sandboxes", "/srv/logs", "/srv/artifacts"]);
+	for (const key of ["PI_JOBS_DIR", "PI_SANDBOX_DIR", "PI_LOGS_DIR", "PI_ARTIFACTS_DIR"]) {
+		assert.match(text(), new RegExp(`${key} filesystem: 10 MiB available to this account of 100 MiB`));
+	}
+	assert.match(text(), /below 15% free/);
+});
+
+test("doctor disk observations use paths from the service .env, including artifacts (#1422)", async () => {
+	const cwd = tempDir("doctor-disk-env-");
+	writeFileSync(join(cwd, ".env"), "PI_JOBS_DIR=/srv/jobs\nPI_SANDBOX_DIR=/srv/sandboxes\nPI_LOGS_DIR=/srv/logs\nPI_ARTIFACTS_DIR=/srv/artifacts\n");
+	const { out, text } = capture();
+	const paths = [];
+	await runDoctor({ PI_EGRESS: "0" }, {
+		cwd, out, spawn: fakeSpawn({ ...green, "gh auth status": 0 }), fileExists: existsSync, nodeVersion: "22.19.0",
+		readDiskSpace: async (path) => {
+			paths.push(path);
+			return { totalBytes: 100n, availableBytes: 50n, ancestor: false };
+		},
+	});
+	assert.deepEqual(paths, ["/srv/jobs", "/srv/sandboxes", "/srv/logs", "/srv/artifacts"]);
+	assert.match(text(), /PI_ARTIFACTS_DIR/);
+});
+
 test("browser setup doctor publishes inspected facts without a probe container or canary cleanup (#774)", async () => {
 	const calls = [];
 	const { out, text } = capture();
@@ -9561,6 +9594,15 @@ const mixedPinRun = async (scenario) => {
 	return { code, calls, text: text().replaceAll(triggers, "<triggers>").replaceAll(cwd, "<cwd>").replaceAll(jobs, "<jobs>").replaceAll(tz, "<tz>") };
 };
 // The em dashes some of these lines carry are the output's own (labels older than this change), written as escapes.
+// Issue #1422 adds these exact fact lines to both historical output pins. Keep
+// every other byte of those pins, including their original container calls.
+const DISK_SPACE_PIN = [
+	"✓ PI_JOBS_DIR filesystem: 51200 MiB available to this account of 102400 MiB (50.0% free)",
+	"✓ PI_SANDBOX_DIR filesystem: 51200 MiB available to this account of 102400 MiB (50.0% free)",
+	"✓ PI_LOGS_DIR filesystem: 51200 MiB available to this account of 102400 MiB (50.0% free)",
+	"✓ PI_ARTIFACTS_DIR filesystem: 51200 MiB available to this account of 102400 MiB (50.0% free)",
+].join("\n") + "\n";
+const withDiskSpacePin = (text) => text.replace("✓ Jobs dir <jobs>", `${DISK_SPACE_PIN}✓ Jobs dir <jobs>`);
 const MIXED_PIN = {
 	green: {
 		code: 0,
@@ -9847,7 +9889,7 @@ const MIXED_PIN = {
 test("a deployment that blesses local and podman prints exactly what it printed before issue #433 (#433)", async () => {
 	for (const [scenario, want] of Object.entries(MIXED_PIN)) {
 		const got = await mixedPinRun(scenario);
-		assert.equal(withoutConsumerHealth(got.text), want.text, `${scenario}: the mixed deployment's output moved`);
+		assert.equal(withoutConsumerHealth(got.text), withDiskSpacePin(want.text), `${scenario}: the mixed deployment's output moved`);
 		assert.equal(got.code, want.code, `${scenario}: exit code`);
 		// Round 1 (D1): with local listed, a podman store without the image gets no `--fix` pull, even when every offer
 		// would be accepted; the output above already shows no offer, and nothing was run either.
@@ -10659,6 +10701,7 @@ test("doctor.mjs reads no service key from this shell outside the resolver: ever
 				fetch: async () => [],
 			});
 		},
+		diskSpaceChecks: async (e) => (await import("../src/disk-space.mjs")).diskSpaceChecks(e, { cwd: "/srv/deployment", read: async () => ({ totalBytes: 100n, availableBytes: 50n, ancestor: false }) }),
 		agentDirFrom: (e) => agentDirFrom(e),
 		workerNameFrom: (e) => cfg.workerName(e),
 		logsDirPath: (e) => (cfg.logsDirPath(e, "/h"), cfg.logsDirPath(e, null)),
@@ -12219,7 +12262,7 @@ test("docker's egress canary prints and spawns exactly what it did before it was
 	for (const [scenario, want] of Object.entries(DOCKER_CANARY_PIN)) {
 		const got = await dockerCanaryPinRun(scenario, t);
 		assert.deepEqual(got.collection, want.collection, `${scenario}: the collection's spawns moved`);
-		assert.equal(withoutConsumerHealth(got.text), want.text, `${scenario}: the output moved`);
+		assert.equal(withoutConsumerHealth(got.text), withDiskSpacePin(want.text), `${scenario}: the output moved`);
 		// #921 adds one final capability inspection; these older images declare no display, so no probe follows.
 		assert.deepEqual([got.code, got.total], [want.code, want.total + 1], `${scenario}: exit code and spawn count`);
 		// JSON has no `undefined`, so the capture wrote a signal-less kill as null.

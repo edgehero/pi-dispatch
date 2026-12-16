@@ -22578,6 +22578,20 @@ file is the last problem, after every one the card orders. No golden draws it: t
 
 ## DES-DOCTOR-RESULTS-PUBLISHED
 
+- **Host filesystem observation (2026-12-16, #1422, first part)**: doctor reads the filesystems of
+  `PI_JOBS_DIR`, `PI_SANDBOX_DIR`, `PI_LOGS_DIR` and `PI_ARTIFACTS_DIR` with the configuration's own path
+  defaults and the resolved service environment. Each gets a `dirs` check: available bytes for this
+  account (`statfs.bavail`, not reserved free blocks), total capacity and the free percentage, rounded
+  down for display. Less than 15% available is advisory, never a worker admission decision. An absent
+  directory is measured through its nearest existing ancestor, explicitly said; any other read failure
+  warns that space is unknown, without printing the error or preventing the other reads. Reads are
+  asynchronous, with bigint arithmetic; no tree walk, deletion or new timer. The four checks may describe
+  the same filesystem and must not be added together. Existing publication rules apply: successful
+  labels are not kept; warnings use the existing redaction and derived ids. This does not measure
+  Docker's VM disk or directory usage, publish a disk split, prune anything, pause pickup or change
+  retries. Those parts of #1422 remain open. Rejected: using host free space as evidence about a VM's
+  disk; falling back to a parent after a permission or I/O error (which would hide an unread store).
+
 - **Append observation (2026-11-20):** local doctor output shows a readable nonblank global append file's
   SHA-256, reports absence as unconfigured, warns for blank text and fails on an unreadable file, without
   printing its text. Existing publication rules apply: a generic successful hash label is not published.
@@ -26861,6 +26875,7 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 
 | Date | Change |
 |---|---|
+| 2026-12-16 (#1422, first part) | `DES-DOCTOR-RESULTS-PUBLISHED` AMENDED: read-only per-store host filesystem capacity observations, below-15% advisory warnings, explicit ancestor and unreadable cases. UNCHANGED, checked: `DES-RETENTION-SWEEPS-ON-A-TIMER` (no sweep changes), `DES-HOST-BUDGET` (no admission or reservation changes), `INT-DOCTOR-RESULTS-KEY` (existing derived dirs checks and publication policy), `CONST-BUDGET-BEFORE-TOKENS` and `CONST-RETRY-INFRA-ONLY` (no paid path or retry changes). Docker/VM usage, cleanup, automatic pause and host recovery remain open. |
 | 2026-12-12 (#1409, pi 1.10.0 review) | `DES-TRIGGER-THINKING-CLAMPS-PER-MODEL` reverified against the published 1.10.0 artifact, including Astra API and ChatGPT minimum levels, every requested level and the upward search to `max`. Its clamping rule and fork distinction are UNCHANGED, checked. |
 | 2026-12-12 (#1403, pi 1.10.0) | `DES-MCP-TARGETED-LIFECYCLE` gains the verified pending-namespace and process-group-hook facts from the published artifact. Its wait-before-prompt and bounded shutdown are UNCHANGED, checked. `DES-USAGE-METER-VIA-API-PROVIDER-REGISTRY`, `DES-DOLLAR-RESERVE-AND-SETTLE` and `DES-ADMIN-VIA-PI-EXTENSION` UNCHANGED, checked: Astra uses existing Responses guards, the renderer retains its width rules, and no extension API use changes. |
 | 2026-12-11 (#1409, the owner's call) | **`DES-TRIGGER-THINKING-CLAMPS-PER-MODEL` CORRECTED**: only an existing triggers file that cannot be read is recorded as skipped; a host with no triggers file records nothing, keeping `DES-STORE-VERSION-WHEN-NEEDED`'s byte-identical record for jobs that use no level. |

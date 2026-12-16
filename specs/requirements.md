@@ -11984,6 +11984,12 @@ phrase-free reply.
 
 ## REQ-DEPLOYMENT-BOOTSTRAP
 
+- **AMENDED 2026-12-16 (#1422, first part), disk observation.** Doctor reports available and total filesystem
+  space for the resolved jobs, sandbox, logs and artifacts directories. Less than 15% available warns;
+  unreadable space warns as unknown. A directory not yet made is measured through its nearest existing
+  ancestor, and the line says so. This is host filesystem space, not Docker VM free space or each
+  directory's size. No cleanup, automatic pause or retry policy is added in this part.
+
 - **AMENDED 2026-12-10 (#1371), the units set the umask.** What a service writes is closed to its group and to others
   whatever umask the account's sessions give it: every unit `service install` renders sets 022 (systemd's
   `UMask=0022` in the worker's, the receiver's and the console's units; launchd's `Umask` key, 18 in decimal, in the
@@ -14268,6 +14274,7 @@ since every value in it is the console's and the person's.
 
 | Date | Change |
 |---|---|
+| 2026-12-16 (#1422, first part) | `REQ-DEPLOYMENT-BOOTSTRAP` AMENDED: doctor observes four host store filesystems, reports available and total capacity, warns below 15% and on unreadable capacity, and names ancestor readings. `REQ-OPERATOR-CONSOLE-SCREENS` UNCHANGED, checked: no disk split or screen is added. Remaining automation in #1422 is not implemented by this part. |
 | 2026-12-12 (#1409, pi 1.10.0 review) | `REQ-TRIGGER-THINKING-LEVEL` UNCHANGED, checked against pi 1.10.0 with real offline sessions over both published Astra thinking maps, including requests below their minimum levels. `REQ-MANAGED-RUN-FORK` UNCHANGED, checked. |
 | 2026-12-12 (#1403, pi 1.10.0) | `REQ-UPSTREAM-CONTRACT-TESTS` gains the bump coverage: Astra API and ChatGPT bounds, prompt model switches, pending MCP namespaces, and the disabled Radius startup promotion. Exclusion, steering, metering and isolation requirements are UNCHANGED, checked. |
 | 2026-12-11 (#1409, the owner's call) | **`REQ-TRIGGER-THINKING-LEVEL` CORRECTED**: only a triggers file that exists and cannot be read is recorded (`thinking.skipped: "triggers-unreadable"`); a host with no triggers file, normal in a fleet, reads nothing and records nothing, so a record of a job that used no level stays what it was. |
