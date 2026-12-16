@@ -73,6 +73,8 @@ test("only a returned refusal before spend, with nothing posted, on a forge item
 		["an answer draft by purpose", { ...ok, data: forge({ purpose: "answer-draft" }) }],
 		["a watch", { ...ok, data: forge({ watch: { project: "p" } }) }],
 		["a question grouping", { ...ok, data: forge({ questionGrouping: true }) }],
+		// Issue #1501: given on the console, so the question step decides what its item hears (issue #1470).
+		["a To do's report", { ...ok, data: forge({ todoReport: { outcome: "done" } }) }],
 		["no data", { ...ok, data: null }],
 	]) {
 		assert.equal(refusalNetText(args), null, label);

@@ -288,6 +288,14 @@ export const phrasedReply = (job) => {
 };
 
 /**
+ * Whether a job only answers a question (issue #1501): a console answer or a person's report of a To do (`questionAnswer`),
+ * never the continuation an answer starts. Such a job starts no container whatever it finds: the processor's question step
+ * binds it or refuses it, and either way it ends there with nothing spent. A forge comment that may answer is not one: it runs
+ * as the ordinary request it is where it binds nothing.
+ */
+export const answersOnly = (job) => job?.questionAnswer !== undefined && job.questionContinuation === undefined;
+
+/**
  * Whether a job could be a forge answer: an ordinary comment-trigger job on an issue or pull request, not a console or
  * draft answer, not a continuation, not an approval reply, not a phrase-free reply to a resume-mode park. A reply that holds
  * the phrase while its comment automation is switched off (issue #1359) is one, as it was while the automation was on.

@@ -629,6 +629,27 @@ async function pickUp({ d, jobId, fields, resume }, { options = {}, data = {}, a
 }
 const noContainer = async () => { throw new Error("no container"); };
 
+test("issue #1501: a console answer binds at once through the real pickup on a deployment whose default model is on a subscription, and its run is queued", { skip }, async () => {
+	const d = await deployment();
+	d.setExit({ reason: "awaiting-input", file: { ask: { key: "merge", cue: "owner-decision", options: "approve-decline", question: "Merge this pull request?" }, withdraw: [] } });
+	const asked = await runJob(review(d.repo), d.deps({ queueJobId: "gh-asked-1501" }));
+	const id = asked.question.id;
+	d.clock.set(AT + 1000);
+	d.calls.length = 0;
+	const queued = d.enqueued.length;
+	const answer = { kind: "github", repo: d.repo, target: { type: "pull_request", number: 1360, title: "", body: "" }, flow: "review", questionAnswer: { id, generation: 1 }, console: { by: "operator" }, trigger: { event: "issue_comment", action: "created", deliveryId: "console-1501", sender: { id: null }, comment: { body: "/approve" } } };
+	// The admission that refused every such answer: the answer job names no model, so it took the deployment's, on a plan.
+	const subscriptionRuntime = { check: async () => ({ ok: false, managed: true, reason: "auth-route-unbounded" }), inspectPolicy: async () => ({ ok: true, managed: true, bindings: {}, classes: {} }) };
+	const out = await pickUp({ d, jobId: "gh-console-1501", fields: answer, resume: false }, { subscriptionRuntime });
+	assert.equal(out.outcome, "completed");
+	assert.equal(out.reason, "question-answered");
+	const { record } = await d.store.read(id);
+	assert.deepEqual([record.state, record.generation], ["answered", 1]);
+	assert.equal(d.enqueued.length, queued + 1, "the run the answer starts is queued");
+	assert.ok(!comments(d.calls).some((text) => text.startsWith("Refused")), "nothing refused it on the item");
+	assert.ok(comments(d.calls).includes(QUESTION_COMMENTS["question-answered"]));
+});
+
 test("issue #1470: a run refused before its container gives the answer back, whatever refused it and wherever, and the item hears that too", { skip }, async () => {
 	const full = { async incr() { return 5; }, async incrby() { return 5; } };
 	const gates = {

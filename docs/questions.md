@@ -276,6 +276,13 @@ starts. Until a worker takes the answer, **Withdraw** takes it back, and the que
 questions and cannot answer. No agent tool can answer or withdraw a question; an agent's cancel of a waiting run ends the
 question that run carries the answer of, and leaves one no worker has taken the answer of open.
 
+A worker takes a console answer, and a report of a To do, as soon as it has a free place for a job: an answer starts no
+container, so no pause window, slot of a project or a repository, lock, model check or host memory limit holds it. A report
+still waits while another job of its item runs. The run the answer starts waits for all of them, as any run does. So
+Withdraw, which takes back an answer no worker has taken, has only those seconds; after that, withdrawing the answered
+question still stops the run it would start. Before 5.7.6 an answer met them too, and a deployment
+whose default model is on a subscription refused every console answer (`auth-route-unbounded`), so the question came back.
+
 A choice question of a run that waits with its session (`mode: "resume"`) also takes an answer in the person's own words
 on its task's page, as a plain reply on the forge does; one asked in fresh mode takes its choices alone.
 

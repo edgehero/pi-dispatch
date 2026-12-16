@@ -58,7 +58,7 @@ import { githubFailureFields } from "./octokit-log.mjs";
 // The forge-comment tables (issue #710): every fixed sentence this file posts, in one leaf the reason catalog can import
 // without the job path. Re-exported below under the names they always had here.
 import { AUTOMATION_OFF_TODO_COMMENT, QUESTION_COMMENTS, questionOpenComment } from "./comment-tables.mjs";
-import { askModeOf, isAnswerCandidate, phrasedReply, readQuestionHandoff } from "./question-runtime.mjs";
+import { answersOnly, askModeOf, isAnswerCandidate, phrasedReply, readQuestionHandoff } from "./question-runtime.mjs";
 import { isTodo, todoTrailComment } from "./question-todo.mjs";
 import { readApprovalHandoff } from "./request-fields.mjs";
 import { requestCounts } from "./request-contract.mjs";
@@ -472,7 +472,16 @@ async function runJobInner(job, deps) {
 			await deps.comment?.(job, QUESTION_COMMENTS["question-state-unavailable"]);
 			return { outcome: "policy", reason: "question-state-unavailable", budgetReserved: false, exitCode: null, turns: null, tokens: null };
 		}
-		const asked = await deps.questionRuntime.before({ ...job, id }, { queuedAt: Number.isSafeInteger(deps.queuedAt) ? deps.queuedAt : null });
+		let asked;
+		try {
+			asked = await deps.questionRuntime.before({ ...job, id }, { queuedAt: Number.isSafeInteger(deps.queuedAt) ? deps.queuedAt : null });
+		} catch (cause) {
+			// Issue #1501: the runtime answers a store it could not read as `error`, so what it throws is the queue add of the run an
+			// answer starts, after the answer was bound (`goOn`). That is infrastructure, and the queue's retry is its own answer
+			// (`rebind`), which queues the same run again under the same id. Failed for good, the record said answered while the item
+			// was told the job failed, and only the sweep queued the run, a half hour later.
+			throw new InfraRetry("the run an answer starts could not be queued", { cause, reason: "container-never-started", budgetReserved: false });
+		}
 		if (asked.error) throw new InfraRetry("question state could not be read", { reason: "container-never-started", budgetReserved: false });
 		if (asked.newer === true) throw new NewerReleaseHold("a question record or the triggers file");
 		// Issue #1470: a report's run takes its item's window, as a parked answer's does, and another job holds it: this one waits.
@@ -507,6 +516,14 @@ async function runJobInner(job, deps) {
 			deps = { ...deps, questionFact: fact(asked.continuation.record, "continue").question, questionTaken: { record: asked.continuation.record, jobId: asked.continuation.jobId } };
 		}
 		if (asked.todo === true) deps = { ...deps, todoOpen: true };
+	}
+	// Issue #1501: an answer ends in the step above, whatever the runtime answered, and nothing of it ever runs. The worker takes
+	// one before every gate of its pickup on that promise (index.mjs `answerOnly`), so one that came this far would otherwise meet
+	// the mint and the reserve with none of those gates behind it.
+	if (answersOnly(job)) {
+		// A report was given on the console, not on its item, so as for the step's own refusals of one its item hears nothing.
+		if (job.todoReport === undefined) await deps.comment?.(job, QUESTION_COMMENTS["question-state-unavailable"]);
+		return { outcome: "policy", reason: "question-state-unavailable", budgetReserved: false, exitCode: null, turns: null, tokens: null };
 	}
 	let approval = null;
 	if (job.gates !== undefined || job.approvalRequestId !== undefined || job.resume === true && deps.approvalRuntime) {
