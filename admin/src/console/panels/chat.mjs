@@ -14,7 +14,7 @@
  */
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
-import { CHAT_ANSWER_DECISIONS, CHAT_ANSWER_KINDS, CHAT_ANSWER_LINE, CHAT_ANSWER_SENT_WORDS, CHAT_ANSWER_WHY, CHAT_ASKED_LINE, CHAT_ASK_CLOSED_WORDS, CHAT_ASK_ROLES_QUESTION, CHAT_CONFIRMED_WORDS, CHAT_OUTSIDE_LABEL, CHAT_READ_ONLY_CARD, CHAT_UNDONE_WORDS, answerAskedBy, answerChoiceWords, askStates, cardKey, chatStateLine, confirmedKeys, messageView, proposalLine } from "../chat-parts.mjs";
+import { CHAT_ANSWER_DECISIONS, CHAT_ANSWER_KINDS, CHAT_ANSWER_LINE, CHAT_ANSWER_WHY, CHAT_ASKED_LINE, CHAT_ASK_CLOSED_WORDS, CHAT_ASK_ROLES_QUESTION, CHAT_CONFIRMED_WORDS, CHAT_OUTSIDE_LABEL, CHAT_READ_ONLY_CARD, CHAT_UNDONE_WORDS, answerAskedBy, answerChoiceWords, answerSentWords, askStates, cardKey, chatStateLine, confirmedKeys, messageView, proposalLine } from "../chat-parts.mjs";
 import { consolePath, parseChatMarkdown } from "../chat-markdown.mjs";
 import { scrubDeep } from "../../chat-scrub.mjs";
 import { clockHtml, timeHtml } from "./common.mjs";
@@ -122,11 +122,11 @@ export function answerCardHtml(proposal, conv, call, key, { confirmed = false, c
   const asked = answerAskedBy(conv, call);
   const name = a.resident ?? a.run ?? "";
   const what = html`<span>${CHAT_ANSWER_KINDS[a.kind]} ${a.page ? html`<a class="link code" href="${a.page}">${name}</a>` : html`<span class="code">${name}</span>`}${a.item ? ` on ${a.item}` : null}${a.cue ? `: ${a.cue}` : null}</span>`;
-  const said = html`<div class="fc-msg" data-chat-answer-said>${a.choice ? html`<p class="fc-card__h">${answerChoiceWords(a.choice)}</p>` : null}${a.decision ? html`<p class="fc-card__h">${CHAT_ANSWER_DECISIONS[a.decision]}</p>` : null}${a.text ? html`<blockquote class="fc-answer fc-said">${lines(a.text)}</blockquote>` : null}</div>`;
+  const said = html`<div class="fc-msg" data-chat-answer-said>${a.choice ? html`<p class="fc-card__h">${answerChoiceWords(a.choice)}</p>` : null}${a.decision ? html`<p class="fc-card__h">${CHAT_ANSWER_DECISIONS[a.decision]}</p>` : null}${a.todo ? html`<p class="fc-card__h">${a.todo.says}</p>${a.todo.facts.map((f) => html`<p class="fc-said">${f}</p>`)}` : null}${a.text ? html`<blockquote class="fc-answer fc-said">${lines(a.text)}</blockquote>` : null}</div>`;
   const why = a.why ? html`<p class="fc-card__s"><b>${CHAT_ANSWER_WHY}</b> ${a.why}</p>` : null;
   const open = !confirmed && canConfirm && asked !== null;
   const actions = open ? html`<div class="fc-card__a"><button type="button" class="btn btn--confirm btn--sm" data-chat-review>Review and confirm</button></div>` : null;
-  const done = open ? html`<p class="fc-card__s" data-chat-confirmed hidden></p>` : html`<p class="fc-card__s" data-chat-confirmed>${confirmed ? CHAT_ANSWER_SENT_WORDS : CHAT_READ_ONLY_CARD}</p>`;
+  const done = open ? html`<p class="fc-card__s" data-chat-confirmed hidden></p>` : html`<p class="fc-card__s" data-chat-confirmed>${confirmed ? answerSentWords(a) : CHAT_READ_ONLY_CARD}</p>`;
   return html`<div class="fc-card" data-chat-ask data-chat-answer data-chat-key="${key}"${asked ? html` data-asked-by="${asked}"` : null}><p class="fc-appr__h">${CHAT_ANSWER_LINE}</p><p class="fc-card__h">${what}</p>${said}${why}${actions}${done}</div>`;
 }
 

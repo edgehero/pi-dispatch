@@ -34,6 +34,7 @@ const QR = "b".repeat(64);
 const QF = "c".repeat(64);
 const QC = "d".repeat(64);
 const REQ = "e".repeat(64);
+const QT = "7".repeat(64);
 const NOW = Date.UTC(2026, 11, 9, 12, 0, 0);
 const H = 3_600_000;
 
@@ -301,8 +302,61 @@ const cookies = {
   readDeviceCookies: () => [],
 };
 
+/** A To do beside the others (issue #1470): held until the 20th, or in the saved conversation that ends on the 14th. */
+const todoData = (q = {}, texts = {}) => (who) => {
+  const data = parkedData(who);
+  const row = { target: "acme/docs#93", kind: "github", jobId: "gh-ups", project: "docs", parkedAt: NOW - H, ageMs: H, answered: false, question: { id: QT, state: "open", mode: "fresh", options: "todo", cue: "action", cueWords: "Awaiting your action", generation: 2, todo: { steps: 3, ticked: 1, hold: null }, ...q }, pendingScan: { jobId: null } };
+  return { ...data, snapshot: { parked: [...data.snapshot.parked, row] }, ...(who?.role === "viewer" ? {} : { requestTexts: { texts: { [QT]: { text: "Buy two batteries", todo: texts } } } }) };
+};
+
+test("issue #1470: the fleet chat drafts what became of a To do as a card, a report or a hold, in either mode and while it is held, each bound the planner's; only an operator's turn, and only an open To do", async () => {
+  const read = async (input, q, texts, role = "operator") => answerTargetForChat(input, { pages: pagesOf(todoData(q, texts)), pageDeps: {}, readOnly: () => false }, { role, person: "alice" });
+  const { target } = await read({ jobId: "gh-ups" });
+  assert.deepEqual([target.kind, target.cue, target.action, target.names, target.takes, target.page, target.sessionUntil], ["todo", null, "todo-report", { questionId: QT, generation: 2 }, "todo", "/run?id=gh-ups", null]);
+  assert.equal((await read({ questionId: QT }, { mode: "resume", todo: { steps: 0, ticked: 0, hold: { kind: "ordered", until: NOW + 48 * H } } })).target.takes, "todo", "in a saved conversation, and held");
+  assert.match((await read({ jobId: "gh-ups" }, { state: "answered" })).refusal, /not open/);
+  for (const role of ["viewer", "agent"]) assert.match((await read({ jobId: "gh-ups" }, {}, {}, role)).refusal, /only an operator/, role);
+  const draft = (input, at = target) => draftAnswer(input, at, { now: NOW });
+  // The saved conversation's end is read with its words, so no card is drawn for a day that its preview can only refuse.
+  const saved = (await read({ jobId: "gh-ups" }, { mode: "resume" }, { sessionUntil: NOW + 120 * H })).target;
+  assert.equal(saved.sessionUntil, NOW + 120 * H);
+  assert.match(draft({ todo: "ordered", day: "2026-12-16" }, saved).refusal, /can be resumed until 2026-12-14: a day up to then/);
+  assert.equal(draft({ todo: "ordered", day: "2026-12-14" }, saved).action, "todo-hold");
+  // One report of it waits in line: a card for a second could only be refused.
+  const inLine = pagesOf((who) => { const data = todoData()(who); data.snapshot.parked.at(-1).answering = "gh-console-2"; data.snapshot.parked.at(-1).answeringBy = "sam"; return data; });
+  assert.match((await answerTargetForChat({ jobId: "gh-ups" }, { pages: inLine, pageDeps: {}, readOnly: () => false }, { role: "operator", person: "alice" })).refusal, /^sam reported this To do already, and gh-console-2 is in line with it/);
+  const names = { questionId: QT, generation: 2 };
+  assert.deepEqual(draft({ todo: "done", reference: "BX-2207", day: "2026-12-08", text: "21 minutes on the test." }), { action: "todo-report", body: { ...names, outcome: "done", reference: "BX-2207", date: "2026-12-08", note: "21 minutes on the test." } });
+  assert.deepEqual(draft({ todo: "done" }).body, { ...names, outcome: "done" }, "done needs nothing but itself");
+  assert.deepEqual(draft({ todo: "cannot", text: "They are sold out." }).body, { ...names, outcome: "cannot", note: "They are sold out." });
+  assert.deepEqual(draft({ todo: "ordered", day: "2026-12-20", text: "order BX-2207" }), { action: "todo-hold", body: { ...names, hold: "ordered", day: "2026-12-20", note: "order BX-2207" } });
+  assert.deepEqual(draft({ todo: "remind", day: "2026-12-10" }).body, { ...names, hold: "remind", day: "2026-12-10" });
+  for (const [input, says, at] of [
+    [{ text: "done" }, /say with todo/], [{ decision: "approve" }, /no choice and no decision/], [{ todo: "bought" }, /say with todo/],
+    [{ todo: "cannot" }, /what stops the person/], [{ todo: "cannot", day: "2026-12-08", text: "no" }, /text alone/], [{ todo: "remind", day: "2026-12-10", reference: "BX" }, /a reference goes with done alone/],
+    [{ todo: "done", day: "last Tuesday" }, /written YYYY-MM-DD/], [{ todo: "done", reference: "one\ntwo" }, /reference of one line/], [{ todo: "done", text: "x".repeat(2001) }, /2000 at most/],
+    [{ todo: "ordered" }, /takes the day it asks again/], [{ todo: "ordered", day: "2026-12-09" }, /one after today/], [{ todo: "ordered", day: "2027-03-01" }, /at most 60 days/],
+    [{ todo: "remind", day: "2026-12-16" }, /can be resumed until 2026-12-14: a day up to then/, { ...target, sessionUntil: NOW + 120 * H }],
+    [{ todo: "done", text: "ghp_abcdefghijklmnopqrstuvwxyz0123456789" }, /key or a token/],
+  ]) assert.match(draft(input, at).refusal ?? "", says, JSON.stringify(input));
+  // A day, a reference or a word on what became of it is a To do's, and answers no other question.
+  assert.match(draftAnswer({ todo: "done" }, { action: "parked-answer", names: { jobId: "gh-q1" }, takes: "text", choices: [] }, { now: NOW }).refusal, /a To do's/);
+});
+
+test("issue #1470: a To do's card says what became of it from the body it binds, as the page and the bundle draw it, and a body that says nothing a To do takes draws none", () => {
+  const card = (action, body, answer = {}) => partView({ type: "dynamic-tool", toolName: "dispatch_answer", toolCallId: "call_t", state: "output-available", output: { kind: "proposal", action, body: { questionId: QT, generation: 2, ...body }, why: CHAT_ANSWER_WAITS, answer: { kind: "todo", run: "gh-ups", resident: null, item: "acme/docs#93", cue: null, page: "/run?id=gh-ups", why: "you said they are in", ...answer } } })?.proposal ?? null;
+  const done = card("todo-report", { outcome: "done", reference: "BX-2207", date: "2026-12-08", note: "<b>21 minutes</b>\non the test" });
+  const html = String(answerCardHtml(done, "c9e1d2c3b4a5f6e7d8c9", "call_t", "m:call_t"));
+  for (const said of ["To do of run ", "gh-ups</a> on acme/docs#93</span>", '<p class="fc-card__h">Done</p>', "Reference: BX-2207", "Date: Tue 8 Dec 2026", "&lt;b&gt;21 minutes&lt;/b&gt;", "you said they are in"]) assert.ok(html.includes(said), `${said}\n${html}`);
+  assert.equal(answerNoteText(done), 'You confirmed "Done" for the To do of run gh-ups, kept as your word through the fleet chat.');
+  assert.match(String(answerCardHtml(done, "c9e1d2c3b4a5f6e7d8c9", "call_t", "m:call_t", { confirmed: true })), /Confirmed in your session: kept as your word/);
+  assert.deepEqual(card("todo-hold", { hold: "ordered", day: "2026-12-20" }).answer.todo, { says: "Ordered, not in yet", facts: ["Asks again on Sun 20 Dec 2026"] });
+  assert.deepEqual(card("todo-report", { outcome: "cannot", note: "sold out" }).answer.todo, { says: "Can't do this", facts: [] });
+  for (const [action, body, answer] of [["todo-report", { outcome: "maybe" }], ["todo-hold", { hold: "ordered" }], ["todo-hold", { hold: "ordered", day: "soon" }], ["question-answer", { text: "yes" }], ["todo-report", { outcome: "done" }, { kind: "question" }]]) assert.equal(card(action, body, answer), null, JSON.stringify([action, body]));
+});
+
 /** The real chat service and a real console over it; the planners and the queue are fakes that record what was sent. */
-async function start() {
+async function start({ data = parkedData } = {}) {
   const r = await client();
   // A fresh person each run: the chat's keys are the person's, and a run's leftovers never meet the next.
   const person = `alice${randomBytes(3).toString("hex")}`;
@@ -313,9 +367,12 @@ async function start() {
     planParkedAnswer: async ({ jobId, text, choice, by }) => ({ plan: { kind: "parked-answer", jobId, forge: "github", queue: "pi-jobs", by, job: { trigger: { comment: { body: choice ? `Chosen: ${choice}` : text } } }, runFields: null, reserve: null } }),
     enqueueParkedAnswer: async (plan) => (sent.push(["parked-answer", plan.jobId, plan.job.trigger.comment.body]), enqueueAnswer(plan)),
     planQuestionAnswer: async ({ id, generation, text, decision, choice, by }) => ({ plan: { kind: "question-answer", resident: "triage", id, generation, decisionId: "console-0123456789abcdef", cue: "input", options: "free-text", decision: decision === "choice" ? null : decision, ...(choice ? { choice: { key: choice, label: choice } } : {}), text, by, target: null, free: true } }),
-    enqueueQuestionAnswer: async (plan) => (sent.push(["question-answer", plan.id, plan.text]), { ok: true, jobIds: [], queue: null }),
+    enqueueQuestionAnswer: async (plan) => (sent.push([plan.todo ? "todo-report" : "question-answer", plan.id, plan.todo ? plan.report : plan.text]), { ok: true, jobIds: plan.todo ? ["gh-console-1"] : [], queue: plan.todo ? "pi-jobs" : null }),
+    planTodoReport: async ({ id, generation, outcome, reference, date, note }) => ({ ask: "Buy two batteries", plan: { kind: "question-answer", todo: true, id, generation, forge: "github", target: "acme/docs#93", askedRunId: "gh-ups", queue: "pi-jobs", report: { outcome, reference, date, note }, leftOut: [], steps: 0, ticked: 0, job: { trigger: { comment: { body: "Done." } } }, runFields: null, reserve: null } }),
+    planTodoChange: async ({ id, generation, change, holdKind, day, note }) => ({ plan: { kind: `todo-${change}`, change, id, generation, forge: "github", target: "acme/docs#93", askedRunId: "gh-ups", holdKind, until: Date.parse(`${day}T00:00:00Z`), note } }),
+    changeTodo: async (plan, { by }) => (sent.push([plan.kind, plan.id, plan.holdKind, by]), { ok: true }),
   };
-  const chat = makeChatService({ redis: r, fleetChat: async () => ({ running: true, state: "running", name: "fleet-chat" }), deps: { rm, paths: { valkeyUrl: url, logsDir: "/tmp/none" }, env: {}, residents: { block: () => ({ entries: {} }), read: async () => ({ residents: [] }) }, audit: { append() {} }, fleet: { snapshot: async () => ({}) }, readOnly: () => false, pages: pagesOf(), pageDeps: {} }, now: () => NOW });
+  const chat = makeChatService({ redis: r, fleetChat: async () => ({ running: true, state: "running", name: "fleet-chat" }), deps: { rm, paths: { valkeyUrl: url, logsDir: "/tmp/none" }, env: {}, residents: { block: () => ({ entries: {} }), read: async () => ({ residents: [] }) }, audit: { append() {} }, fleet: { snapshot: async () => ({}) }, readOnly: () => false, pages: pagesOf(data), pageDeps: {} }, now: () => NOW });
   const file = {
     version: 1,
     generation: 0,
@@ -487,6 +544,30 @@ test("outside text in the conversation: an answer still waits on its card, which
   assert.deepEqual(await c.chat.answeredThrough({ questions: [QR, QF, "not an id"] }), { run: null, question: null, questions: { [QR]: { by: c.person, at: NOW, decisions: ["console-0123456789abcdef"], generation: 4 } } });
   // Every other write in the conversation still waits for a confirm.
   assert.equal(CHAT_TOOLS.filter((t) => t.name === "dispatch_answer").length, 1);
+});
+
+test("issue #1470: a To do's report and its day are sent from the fleet chat's card alone, once, as the person's word; a tick and a hold taken off are no card's", { skip }, async () => {
+  const c = await start({ data: todoData() });
+  const op = await c.login(OP);
+  const draft = async (call, input) => (await c.chat.tool({ turn: c.turn, call, tool: "dispatch_answer", input: { jobId: "gh-ups", why: "you said so", ...input } })).value;
+  const hold = await draft("call_h", { todo: "ordered", day: "2026-12-20", text: "order BX-2207" });
+  assert.deepEqual([hold.kind, hold.action, hold.answer.kind], ["proposal", "todo-hold", "todo"]);
+  const report = await draft("call_d", { todo: "done", reference: "BX-2207" });
+  assert.equal(c.sent.length, 0, "nothing is changed by a draft");
+  // Another body, and an ask with no card, reach neither.
+  assert.equal((await c.send("/api/act/todo-hold/preview", { cookie: op, body: { ...hold.body, day: "2026-12-21" }, asked: answerAskedBy(c.conv, "call_h") })).status, 409);
+  assert.equal((await c.send("/api/act/todo-report/preview", { cookie: op, body: report.body, asked: `chat=${c.conv}` })).status, 403);
+  for (const [call, v, sent, says] of [["call_h", hold, ["todo-hold", QT, "ordered", c.person], /It is kept as your word on this To do: check it is what you did/], ["call_d", report, ["todo-report", QT, { outcome: "done", reference: "BX-2207", date: undefined, note: undefined }], /Report the To do on docs#93 as done/]]) {
+    const p = await c.send(`/api/act/${v.action}/preview`, { cookie: op, body: v.body, asked: answerAskedBy(c.conv, call) });
+    assert.equal(p.status, 200, p.text);
+    assert.match(p.json.html, says);
+    assert.equal((await c.send(`/api/act/${v.action}/confirm`, { cookie: op, body: { ticket: p.json.ticket } })).status, 200);
+    assert.deepEqual(c.sent.splice(0), [sent]);
+    assert.equal((await c.send(`/api/act/${v.action}/preview`, { cookie: op, body: v.body, asked: answerAskedBy(c.conv, call) })).status, 409, "a card is sent once");
+  }
+  // The run's page says the report came through the fleet chat; a hold leaves no answer to say it of.
+  assert.deepEqual((await c.chat.answeredThrough({ question: QT })).question, { by: c.person, at: NOW, decisions: ["gh-console-1"], generation: 2 });
+  for (const name of ["todo-tick", "todo-release"]) assert.equal((await c.send(`/api/act/${name}/preview`, { cookie: op, body: { questionId: QT, generation: 2, steps: [1] }, asked: answerAskedBy(c.conv, "call_h") })).status, 403, name);
 });
 
 test("the card is kept under the conversation's person and call, as long as the conversation (#1292)", { skip }, async () => {

@@ -1991,6 +1991,11 @@ writes retain their existing interactive confirmation. This adds no unattended p
   OPERATOR'S, scrubbed and escaped wherever drawn, on `/api/run`'s `todo` and in `pi-dispatch chat` alone beside the pages. A viewer and
   an agent's token read how many steps it has and how many are ticked, the day it is needed by, the kind and the day of a hold, `done` or
   `cannot` once it was reported, and the reason's word where a report's run did not start (`admin/test/console-todo.test.mjs`).
+  What an operator types into a To do's form, or tells the fleet chat for its card, shall reach the question's record and pi, and
+  never an address, a forge comment or an audit row: the page posts it, and its form has no address of its own to send words to.
+  A pi link opens in a tab of its own with its host beside it, and the console never fetches one. Each of the four writes goes through the guards
+  of every other (a JSON body, the session, the person's header, a one-time ticket), a tick too, so without JavaScript a page reads
+  and sends nothing (`admin/test/console-todo-acts.test.mjs`).
 
 - **AMENDED 2026-12-15 (#1462), clause (l), Home's rows of an always-on automation's question.** Home's Needs you shall draw an
   operator what an always-on automation asks on its page, scrubbed, escaped and quoted, as the board and Tasks' Needs you do
@@ -2798,12 +2803,42 @@ writes retain their existing interactive confirmation. This adds no unattended p
   what each page says is in `REQ-OPERATOR-CONSOLE-ACTIONS`, first bullet. The trigger page of a comment automation that is off
   shall say what its comments still do.
 
-- **AMENDED 2026-12-15 (#1470), a To do is drawn as words, with no answer box.** Wherever a question is drawn (Home, Needs you, the
-  board, its task, the run that asked, the pi panel) a To do shall say what it is, its steps with who ticked each, its day, its
-  cost as pi's estimate that pi-dispatch counts nowhere, its person and what pi wants back, to an operator, and that it is
-  reported with `pi-dispatch chat <run>`, not by a reply. No page shall draw a form that would take words for its answer. One
-  somebody holds is out of every count and list of what needs a person until its day, and its task is In line with that day;
-  on the day it is listed again, and an ordered one asks "Did they come?". `admin/test/console-todo.test.mjs`.
+- **AMENDED 2026-12-15 (#1470), a To do is done with in the browser.** It is one item in three sizes, from one module
+  (`admin/src/console/todo-part.mjs`), with a mark of its own ("Yours to do"), and no page draws a form that takes words for its answer.
+  - **What it says**: to an operator its words, quoted; its steps with who ticked each and when; the day it is needed by and why;
+    what it costs outside, as pi's estimate in its own currency, on a line of its own and in no sum; whom it is for; its links, each
+    with its host; and what pi does after Done and after Can't do this, in pi's words, marked as pi's. A part pi left out has no
+    line, so one with none of them shows its words and Done; its Blocks are such a part, for every kind. A dollar sign is what
+    pi-dispatch spends, so a cost outside in dollars is named by its code, and the line says that pi never buys or books. A day
+    it was needed by says that it passed. Every role reads which kind it is by its mark. The pi panel says it in words.
+  - **Where it is whole**: on its task's page, beside the board and on the page of the run that asked. A row on Home and Needs you
+    and a card on the board lead to it there, with the choice that was pressed picked (`?do=` with `ordered`, `done`, `cannot`,
+    `remind` or `day`, anything else refused by name). Home's row has its steps to tick.
+  - **Its form** picks nothing before the person is there. Ordered asks for the day and a note, Done for what pi asked to have back
+    (by pi's name for it) and a note, Can't do this for what stops them, and each shows its own fields alone, also without
+    JavaScript. What was typed stays through a live update. Remind me suggests the last working day before the day it is needed by, else tomorrow, never
+    today, and says its bound: 60 days, or the last day of pi's saved conversation; where no day is left it says why and offers none.
+    The button says what it does: "Tell pi", and for an order "Wait until" its day, since pi is told nothing before the report.
+  - **One somebody holds** is out of every count and list of what needs a person until its day, which a line under Needs you counts; its task
+    is In line and says who ordered it or asked, until which day, their note, that follow-ups wait, and the ways on: It came early (Done), another day, and
+    taking it back. Another day keeps its note and who ordered it, and names who moved it. On its day it is listed again, by the
+    clock the page is handed, and an ordered one asks "Did it arrive?".
+  - **One that was reported** asks nobody from the moment its report is in line: every count, Home, Needs you, the board and the
+    list drop it and say that it was reported, by whom for an operator, and its task is In line also where its job's row names no
+    item. Its task, the task beside the board and the page of the run that asked show what was sent with Withdraw, and offer no
+    second way to report it. Only a report of what pi asks now counts: one of an earlier ask that asked for something else, still in
+    line, hides nothing and refuses nothing. Where the run of a report did not start, its row, its card, the list and its task say so
+    first, with who reported it and when, and lead to Send it again.
+  - **The task's story** says what happened to one after it happened, as far as its record keeps it: who ordered it, who gave it
+    another day, who reported it and that the run of a report did not start, also once a worker took the report and it is in no list.
+    A hold or a report that was taken back leaves nothing in the record, so the story does not say it; the audit log does.
+  - **Where nothing can be sent** the page says so in place of the form: a report in line with its Withdraw, one whose run did not
+    start with its reason and Send it again, an automation that changed or is gone in the planner's own sentence (`todoCheck`),
+    words that could not be read, which nobody reports blind, and a console that takes no changes. A viewer reads counts, the day and where it stands, and gets no control.
+  - Acceptance: `admin/test/console-todo.test.mjs`, `admin/test/console-todo-acts.test.mjs`,
+    `admin/test/console-todo-walk.integration.test.mjs` (a To do asked, ticked, ordered for 45 days, moved, back on its day, reported, its second
+    report refused at the preview and at the confirm, and gone on with;
+    one that cannot be done; one withdrawn, through the real server, planner, Valkey and the worker's pickup), the goldens of `todo-acts-goldens.mjs`.
 
 - **AMENDED 2026-12-14 (#1309), one number of what needs a person.** Home, the sidebar's badge beside Tasks, the board and Needs you
   shall say the same number, on every page and for every role, worked out by one function (`needsCountOf`) over one rule
@@ -5323,8 +5358,23 @@ writes retain their existing interactive confirmation. This adds no unattended p
   Undo is `answer-withdraw` until that run starts. `todo-tick` (`questionId`, `generation`, `steps`, `done`), `todo-hold` (`questionId`, `generation`, `hold`,
   `day`, `note`) and `todo-release` (`questionId`, `generation`), free, queue nothing and write the record once, by the generation
   the person saw; a tick's Undo takes back the steps it changed and no other, and a hold's is its release. `parked-answer` and `question-answer` shall
-  refuse a To do by name. No tool, kept page, card or agent reaches the four. Until a page draws their buttons they are sent
-  by `pi-dispatch chat` (`REQ-TERMINAL-CHAT`). `admin/test/console-actions.test.mjs`, `admin/test/console-todo.test.mjs`.
+  refuse a To do by name. The console's pages and `pi-dispatch chat` (`REQ-TERMINAL-CHAT`) send all four. No tool, kept page or agent
+  reaches one; the fleet chat may draft `todo-report` and `todo-hold` on its card (`chat-card`, `REQ-FLEET-CHAT`), and never a tick or a release.
+  **A tick, both ways, is the third kind of change whose preview the page confirms itself** (after a roadmap's moves and what only stops follow-ups):
+  it starts, stops and spends nothing, every operator sees it, and the same box takes it back. Only where the server's preview says `atOnce: true`. Its confirm
+  answers the steps as the console draws them (`stepsHtml`), which the script puts in the place of the old ones: the page is not read again and the
+  session gets no banner, so the reader's place, the focus and what is typed beside it stay, and what was done is said to a
+  screen reader. Presses are made one at a time, in their order, and one on its way is marked until its answer is in; leaving the page before
+  that asks first, and its confirm is sent so that it outlives the page. A panel whose focus is on a step takes its updates, so no line about
+  waiting updates moves the steps under the next press. One that was not made puts its box back and says why under the steps, and never in the
+  slot, where the preview of a report may stand. One that somebody else made meanwhile is answered with the steps as they stand (`unchanged`, no ticket).
+  **One report at a time**: while one of what pi asks now is in line, `todo-report` and `todo-hold` are refused with who sent it and its job, by its question's id in
+  the queue, at the preview and again before the job is added, so no second person, tab or card has one refused in public on the item. A queue that
+  could not be read stops nobody: the preview says so, and the worker's own rule holds. A preview of a withdraw says what was reported, and where
+  the To do was held that it goes on waiting for its day.
+  A report, a hold and a release land on the page without `do` in its address, since that choice is over.
+  `admin/test/console-actions.test.mjs`, `admin/test/console-todo-acts.test.mjs`, `admin/test/console-todo.test.mjs`,
+  `admin/test/console-todo-walk.integration.test.mjs`.
 
 - **AMENDED 2026-12-13 (#1309), follow-ups are set by a person, and stopping them takes one press.** `trigger-follow-up` (fields
   `index`, `pageDigest`, `mode`, `form`, `checks`, `conflict`, `maxTries`, `maxCostUsd`, `maxItemUsd`, `followUp`, `keyOrder`) changes a
@@ -5886,7 +5936,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
 - **The host checks a role edit reaches (2026-12-01, #1155)**: each live host now publishes its job image's capability tokens and the providers it holds a credential for (`INT-HOST-REGISTRY-CONTRACT`), and the preview asks a job that passes the role step under both maps what the edit adds of the worker's image capability gates and its credential gate (`DES-MODEL-ROLES`), of each live host that may take it: the host whose own queue it waits in, or every live host for the shared queue. A host that would refuse it names it in the same sentence by the worker's reason and that host: `job-image-model-roles-unsupported (on <host>)` where a scope's first role gives its jobs the map's aliases and the host's image predates model roles, `job-image-load-exclusions-unsupported (on <host>)` for such a job with `run.excludeTools` on an image without load exclusions, `provider-unconfigured (on <host>)` where a role moves to a provider the host holds no credential for, and the other image reasons the table gives; three hosts by name, joined by "and", and the rest counted, inside the job's own parentheses so that the jobs stay apart. The earliest refusal in the worker's order is the one named (the image's before the model gates', the credential gate's last). A job whose run secrets declare the new provider's key is not asked of the hosts' keys, and a job every host that may take it passes, or that a host refused before the edit, is not named. A host whose row says nothing of a fact (a worker from before the fields), a job on another venue or an image of its own, a registry not read or read in part, and a host binding a provider to a subscription where that changes the answer, leave such a job unjudged, so the line is incomplete. The incomplete sentence then also names the host reasons the edit can cause: `job-image-model-failover-unsupported`, `job-image-subscription-auth-unsupported`, `job-image-subscription-roles-unsupported` and `provider-unconfigured` for a removal, and `job-image-model-policy-unsupported`, `job-image-model-roles-unsupported` and `job-image-load-exclusions-unsupported` besides them for a set. The hosts are read once per preview, inside the line's bound, and nothing is written.
 
 - **AMENDED 2026-12-09 (#1292, the owner's decision of 2026-12-07)**: a fourth mark, `chat-card`, for `parked-answer`
-  and `question-answer` alone: a person's action the fleet chat may draft as a card, which the person confirms through
+  and `question-answer`, and since 2026-12-15 (#1470) `todo-report` and `todo-hold`: a person's action the fleet chat may draft as a card, which the person confirms through
   the console's preview in their own session (`REQ-FLEET-CHAT`). Every other surface treats it as `person`: no tool,
   interactive or not, no agent token, and no ask but the card's (a card asks for nothing else).
 - **AMENDED 2026-10-31 (#766, #772)**: Every action declares one explicit `agent` mark (`unattended`, `confirm`, `person`) with a reason. Both tools and HTTP use its planner and apply path. Conditional unattended authority is derived from validated before/after file bytes, never request claims: explicit cap decreases only; same-scope limit decreases; restrictive limit adds without size/minJobs; true-to-false execution flags; pause, cancel, failed removal and envelope-bounded priorities. Inherited/unset/raised caps, scope/size/minimum changes, retries and resumes require a person. Undo passes the same checks and cannot raise a lowered cap. Tools always ask with a UI; headless tools additionally require `PI_DISPATCH_AGENT_WRITES=1` captured from their own process. Tool actors remain `agent` even when a person confirms; intervention origin separately counts that human confirmation. Agent-only cancellation uses separate request/ack keys and never records a human touch. New person-only actions adopt standing answers or drop a draft; the parked-answer ticket binds optional draft run/digest and revalidates it before sending. Standing adoption has its own preview/Confirm and can fail independently after an answer was queued.
@@ -10059,7 +10109,8 @@ phrase-free reply.
     conversation, so two paid runs never share one. **No comment on a forge ever settles one, in either mode**: the worker's comment
     says so when the To do opens, a comment with the phrase runs as the ordinary job it is, and a run that goes on with the
     conversation for another reason leaves it open. No answer rule, draft, council or tool answers one.
-  - **A hold leaves it open and waits for a day**: `ordered` (it is on its way) or `remind`, until a day, with a note. It starts
+  - **A hold leaves it open and waits for a day**: `ordered` (it is on its way) or `remind`, until a day, with a note. Another day for
+    one of the same kind keeps who gave it, when, and the note where no other is given, beside who moved it and when; a note is named by who wrote it. It starts
     no job and holds no slot. `expiresAt` and the due index move to 30 days after that day, so no sweep ends it before; a
     cap passes over it and counts it in no place; a re-ask of the same To do (its steps, day and links in whatever words, its words where it has no steps) keeps the ticks, the hold
     and a report in line, and any other To do under the key drops the ticks and the hold. A changed trigger withdraws it only once its
@@ -10076,7 +10127,10 @@ phrase-free reply.
     was reported done. The comment on the item names who reported it and whether it was done, never the reference or the note. A
     cost outside is two strings beside the words that it is an estimate: no sum, cap or budget ever holds it.
   - **Not yet**: an always-on automation's page takes no To do, refused by its parser and by the store, and a run on a folder
-    still asks nothing. The console draws one as words and says where it is reported (`pi-dispatch chat`); its buttons follow.
+    still asks nothing.
+  - **Where a person does it**: in the console (`REQ-OPERATOR-CONSOLE-SCREENS`), with `pi-dispatch chat`, or by telling the fleet
+    chat, whose card writes the report or the day down and which the person confirms in their own session (`REQ-FLEET-CHAT`). All three take
+    one report at a time.
 - **An answer is used by a run that started (AMENDED 2026-12-15, issue #1470)**: the continuation claims the answer at its pickup and
   writes its container's start on the record, and takes that start back where the runtime never started it. One that ends without a
   container, refused at any check before it (the settings, the model pool, a lock or a wait that ran out, a cap, a pending approval,
@@ -13650,7 +13704,12 @@ says so in its own words.
   it: a question with choices takes one of the choices it offers now and nothing else, a question that takes a decision
   takes approve or decline, an approval may also be answered with a question back (which approves nothing), any other
   takes text alone, bounded and scrubbed as every console answer is (`boundAnswerText`, 8 KiB) and never key-shaped (and
-  on an approval never text the worker reads as `/approve`, `/decline` or `/choose`, its own parser's rule). It
+  on an approval never text the worker reads as `/approve`, `/decline` or `/choose`, its own parser's rule). AMENDED 2026-12-15
+  (#1470): for a To do it takes `todo`, what the person says became of it, and answers it with nothing else: `done` with the `reference`, the `day` it was
+  done and a note in `text`, `cannot` with what stops them in `text`, or `ordered` or `remind` with the `day` it asks again and a
+  one line note. The card is then a `todo-report` or a `todo-hold`, within the planner's own bounds, so no card is drawn that its
+  preview can only refuse, and it says that it is kept as the person's word. The chat is told to ask for what is missing and never to guess that a thing was done, and while a report of
+  the To do is in line it drafts no other. It
   keeps the card, once per tool call, with the exact body it binds and that body's digest (`chat:card:*`), and answers a
   proposal with the card's words. Nothing is sent until the person presses Review on the card and confirms the
   console's own preview in their own session: that preview is opened only with the card's ask (`chat=<conv>&card=<call>`)
@@ -14840,3 +14899,4 @@ since every value in it is the console's and the person's.
 | 2026-12-15 (#1325, one rule for a time) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, as the owner accepted on 9 Dec. (a12): when something happened is an age in the reader's own zone, the whole instant in UTC on hover; a time to come, a log's, an audit row's and a window's ends stay whole; a heartbeat's age stays in seconds; ages go on being true on a page left open. A model cooldown's end and a subscription's resets are in the reader's zone too. (b5): the Ended cell is an age. UNCHANGED, checked: `REQ-CONSOLE-SECURITY` (every role reads the instants it read), `REQ-FLEET-CHAT` and `INT-CONSOLE-STATE-API` (no key and no tool answer changes). Acceptance: `admin/test/console-when.test.mjs`, `admin/test/console-live.test.mjs`. |
 | 2026-12-15 (#1325, one status mark) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, as the owner accepted on 9 Dec: "a state is a word, not a colour alone" has a second exception, the status slot, whose shape says the state and whose word is its name and tooltip. It is on Home's running jobs, Fleet's In line, held and failed jobs, the runs list ((b5)), the projects, a project's recent runs and the triggers, and on a card's head where its state is known. A run whose task still needs a person (a merge left, failed checks) is marked by that on its last run; no run is called ready while such a task names no last run, and where what waits could not be read every slot is empty. A To do is one of the states a request can be in, sixteen now. UNCHANGED, checked: `REQ-CONSOLE-SECURITY` (a viewer's and an agent's lists are marked from runs Needs you already lists for them, an agent's copy holds each mark as one of four closed words, and no word of a question is in a mark). RESIDUAL: the pages #1359 to #1363 redraw carry the slot in their cards' rows when they are built. Acceptance: `admin/test/console-page-parts.test.mjs`, `admin/test/console-runs.test.mjs`, `admin/test/console-contrast.test.mjs`. |
 | 2026-12-15 (#1325, definitions behind a ?) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: a card's definition stands behind a ? in its head, which opens by keyboard, with no script and one at a time, and which no live update shuts; no card's line is longer than 160 characters but the listed ones, a refusal's sentence among them; a row shows two chips at most and says the rest in words. UNCHANGED, checked: `REQ-CONSOLE-SECURITY` (the popover is the server's markup under the same CSP). Acceptance: `admin/test/console-page-parts.test.mjs`. |
+| 2026-12-15 (#1470, a To do in the browser) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: its To do bullet says what each page draws of one and does with it (the item, the form and its three ways, a day, one that was reported, each state where nothing can be sent), in place of words that led to `pi-dispatch chat`. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: the pages send the four actions, a tick is the third change the page confirms itself and is drawn in place, one report waits at a time, and `chat-card` takes `todo-report` and `todo-hold`. **`REQ-QUESTION-LIFECYCLE` AMENDED**: where a person reports one, and that another day for an order keeps who placed it, when and the note. **`REQ-CONSOLE-SECURITY` AMENDED**, (l): where an operator's words about a To do go, and that its writes pass every guard. **`REQ-FLEET-CHAT` AMENDED**: a To do's card, which writes down what the person said. `REQ-TERMINAL-CHAT`, `REQ-FOLLOW-UPS` and `REQ-PARKED-ANSWERER` UNCHANGED, checked: the terminal's commands, a follow-up that waits for a To do and a To do that takes no draft are as they were. |

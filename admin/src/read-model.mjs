@@ -59,12 +59,13 @@ import { settingsFilePath, readOverlay, readOverlayDocument, writeOverlay, KNOWN
 import { DOLLAR_ENV_NAMES, DOLLAR_SETTING_KEYS, checkDollarInvariant, effectiveCostCapMicros, formatMicros } from "@edgehero/pi-dispatch/money";
 import { DEFAULT_MAX_TURNS, NO_LIMIT, isNoLimit, isTurnLimit, turnLimitOf } from "@edgehero/pi-dispatch/no-limit";
 import { makeResidentMessages, residentMessageView, residentMessagesVersionKey } from "@edgehero/pi-dispatch/resident-messages";
-import { makeQuestionStore, publicQuestion, QUESTION_FINISHED_TTL_MS, questionChoicesOf, questionRequestOf, questionStateForRun, questionTodoOf, residentQuestionWordsOf } from "@edgehero/pi-dispatch/question-record";
+import { askStands, makeQuestionStore, publicQuestion, QUESTION_FINISHED_TTL_MS, questionChoicesOf, questionRequestOf, questionStateForRun, questionTodoOf, residentQuestionWordsOf } from "@edgehero/pi-dispatch/question-record";
 import { isTodo } from "@edgehero/pi-dispatch/question-todo";
 import { questionCueWords } from "@edgehero/pi-dispatch/question-contract";
 import { questionRecordOf, requestRecordOf, modelRolesTelemetryOf, roleChoiceOf, approvalRecordOf, recordedMainCredential, BUNDLE_SKIPPED_REASONS, LIVE_SKIPPED_REASONS, OPENSHELL_RULE_HOSTS_MAX, RECOVER_SKIPPED_REASONS, STEER_SKIPPED_REASONS, recordedBundle, recordedSecretFiles, recordedCheckpoints, recordedOpenshell, recordedPrivateEndpoints, recordedSecretsProfile, recordedRecovered, makeReadRecord, recordedRecoveryOf, sanitizeJobId, targetFor, queuedAtOf, UNREADABLE_RECORD } from "@edgehero/pi-dispatch/run-history";
 import { LOADED_BASE_SHA_RE } from "@edgehero/pi-dispatch/loaded-record";
 import { pendingFactsOf, QUEUED_STATES } from "@edgehero/pi-dispatch/chat-mode";
+import { consoleAnswerBy } from "@edgehero/pi-dispatch/console-answer";
 import { FORGE_MCP_SERVER_NAME, MCP_DESCRIPTION_MAX_CHARS, MCP_SERVER_NAME_RE, mcpServerWhere, readOverlayMcp } from "@edgehero/pi-dispatch/mcp-config";
 import { dayKey, weekKey, monthKey, tokenDayKey } from "@edgehero/pi-dispatch/budget";
 import { heldPauseWindows, parsePauseWindows, pauseWindowsText } from "@edgehero/pi-dispatch/pause-windows";
@@ -1411,7 +1412,7 @@ export { writeTriggers } from "@edgehero/pi-dispatch/triggers-file";
  * size alone and are re-exported here, so every caller still reaches the queue through this one funnel. And the
  * worker's reserve rule, for the reserve a paid action shows before confirm.
  */
-import { ANSWER_WITHDRAW_REFUSALS, ADD_NOT_SENT_WHY, APPROVAL_JOB_GONE, APPROVAL_NOT_PENDING, APPROVAL_POLICY_MOVED, RUN_GONE_ANSWER, RUN_LOST_ANSWER, askingRunOf, addNeverLeft, approvalStandingOf, dropDeadQueue, boundedClient, boundedText, connectedQueue, CONFIRM_READ_TIMEOUT_MS, enqueueUnconfirmed, enqueueUnread, heldClearedAnswer, heldRefused, heldRemovalUnanswered, parkedAnswerRefusalOf, planAnswerWithdraw, questionEndUnread, questionRunLost, refusedByValkey, rerunRefusalOf, RERUN_BAD_ID, within } from "./job-actions.mjs";
+import { nextRunOf, ANSWER_WITHDRAW_REFUSALS, ADD_NOT_SENT_WHY, APPROVAL_JOB_GONE, APPROVAL_NOT_PENDING, APPROVAL_POLICY_MOVED, RUN_GONE_ANSWER, RUN_LOST_ANSWER, askingRunOf, addNeverLeft, approvalStandingOf, dropDeadQueue, boundedClient, boundedText, connectedQueue, CONFIRM_READ_TIMEOUT_MS, enqueueUnconfirmed, enqueueUnread, heldClearedAnswer, heldRefused, heldRemovalUnanswered, parkedAnswerRefusalOf, planAnswerWithdraw, questionEndUnread, questionRunLost, refusedByValkey, rerunRefusalOf, RERUN_BAD_ID, within } from "./job-actions.mjs";
 import { fileCaseOfError } from "./file-case.mjs";
 import { mirrorUnread } from "./mirror-words.mjs";
 import { readResidentForgeReads, readResidentLivingPage, readResidentQuestions, readResidentsView } from "./residents-view.mjs";
@@ -6218,6 +6219,8 @@ export function createFleetReader(
   // The last pending-answer scan for the parked rows (issue #647), `{ at, key, got, until }`, reused for
   // DOLLAR_RECORDS_TTL_MS, and an unreachable one for FAILED_READ_KEEP_MS (issue #1073).
   let parkedPending = null;
+  // Issue #1470: what `questionAnswering` read, by question id.
+  const questionPending = new Map();
   // Issue #917: the last read of the question store (`readOpenQuestions`), `{ at, key, got, until }`, at the same rhythm:
   // reused for DOLLAR_RECORDS_TTL_MS for the same questions, and a store that did not answer for FAILED_READ_KEEP_MS.
   let questionsCache = null;
@@ -6641,7 +6644,10 @@ export function createFleetReader(
       questionsCache = null;
       approvalsCache = null;
       parkedPending = null;
+      questionPending.clear();
       answerBackKept.clear();
+      // Issue #1470: and the words, where a To do's ticks, its hold and a report that came back stand beside what pi asked.
+      requestTextsKept.clear();
       questionsQuickUntil = nowFn() + DOLLAR_RECORDS_TTL_MS;
       // Issue #1240: and each project's kept councils: what a person decided, or took over, is what their list says next.
       councilReads.forget();
@@ -6960,6 +6966,8 @@ export function createFleetReader(
           parked: readParkedRuns({ runs: w.runs, now: nowMs, sessionsDir: paths.sessionsDir ?? null, fs, unansweredOnly: true, questions, approvals, projects }),
           // Issue #1461: the items the open questions of automations that are always on name, for the lanes alone.
           residentAsks: residentAsksOf(questions, projects),
+          // Issue #1470: which generations each open question asks at, for the scan that looks for its answer: no row carries it.
+          questionAsks: new Map((Array.isArray(questions.open) ? questions.open : []).map((q) => [q.id, { generation: q.generation, ...(q.same ? { same: q.same } : {}) }])),
           // Issue #1357: the approval requests a person ended, for their tasks' stories.
           approvalsEnded: endedApprovalsOf(w.runs, approvals),
           // By the console's word (issue #737), as `refusalsIn` counts refusals: a recovery end is recorded `policy` and
@@ -7018,21 +7026,29 @@ export function createFleetReader(
       // shared verdict `parkedVerdictOf` reads, so the inbox and the Chat panel decide alike), and `answering` the same
       // read as the job's id, false (the scan saw everything and found none), or null (unknown: partial or unreadable).
       // Issue #917: a fresh-mode question is answered by binding a reply to its record, never by whatever job is queued on
-      // its item, so it is not scanned: its row is never marked "answering" by an unrelated job. Issue #1166: nor is a
+      // its item, so its item is not scanned: its row is never marked "answering" by an unrelated job. Issue #1166: nor is a
       // resident's question, which has no item at all; nor a To do of either mode (issue #1470), which only a report settles.
+      // Issue #1470: what answers one of those but a resident's is the one job that carries its id, so that is looked for in the
+      // same scan: until a worker binds it, every list says that it was answered, and none offers to answer it again. One that answers
+      // an earlier ask, which asked for something else, is no answer to this one: the worker refuses it when it gets to it.
       const onRecord = (p) => p?.question?.mode === "fresh" || p?.question?.mode === "page" || isTodo(p?.question);
       const scanned = fold.parked.filter((p) => !onRecord(p));
+      const asked = fold.parked.filter((p) => onRecord(p) && p.question.mode !== "page" && p.question.state === "open" && typeof p.question.id === "string");
       for (const p of fold.parked) if (onRecord(p)) p.answering = false;
-      if (scanned.length > 0) {
-        const parkKey = scanned.map((p) => `${p.kind}\u0000${p.target}\u0000${p.jobId}`).join("\n");
+      if (scanned.length > 0 || asked.length > 0) {
+        const parkKey = [...scanned.map((p) => `${p.kind}\u0000${p.target}\u0000${p.jobId}`), ...asked.map((p) => `${p.question.id}\u0000${p.question.generation}`)].join("\n");
         let pending = parkedPending;
         if (!pending || pending.key !== parkKey || nowMs < pending.at || nowMs >= pending.until) {
           const epoch = questionsEpoch;
-          const got = await readPendingOnTargets({ queues, targets: scanned.map((p) => ({ kind: p.kind, target: p.target, runId: typeof p.jobId === "string" ? p.jobId : null })), timeoutMs: FLEET_READ_TIMEOUT_MS });
+          const got = await readPendingOnTargets({ queues, targets: scanned.map((p) => ({ kind: p.kind, target: p.target, runId: typeof p.jobId === "string" ? p.jobId : null })), questions: asked.map((p) => ({ kind: p.kind, id: p.question.id, generation: p.question.generation, ...fold.questionAsks?.get(p.question.id) })), timeoutMs: FLEET_READ_TIMEOUT_MS });
           pending = { at: nowMs, key: parkKey, got, until: questionsKeepUntil(nowMs, Boolean(got?.unreachable)) };
           if (epoch === questionsEpoch) parkedPending = pending;
         }
         const got = pending.got;
+        for (const p of asked) {
+          const answer = got?.byQuestion?.get(p.question.id);
+          if (answer) Object.assign(p, { answering: answer.jobId, answeringBy: answer.by });
+        }
         for (const p of scanned) {
           p.pendingScan = pendingScanFor(got, targetKeyOf(p.kind, p.target));
           const facts = pendingFactsOf(p.pendingScan);
@@ -7674,6 +7690,7 @@ export function createFleetReader(
       // Each store is read on its own, so one that fails leaves the other's words in place: `partial` names what was not
       // read, and `{ unreachable: true }` is for a read that got nothing at all.
       const partial = [];
+      const epoch = questionsEpoch;
       if (wantQ.length > 0) {
         try {
           const got = await withTimeout(makeQuestionStore({ redis }).readMany(wantQ), FLEET_READ_TIMEOUT_MS, { error: "timeout" });
@@ -7683,7 +7700,8 @@ export function createFleetReader(
             const record = read.get(id) ?? null;
             const request = questionRequestOf(record);
             const value = record && record.newer !== true ? { ...(typeof record.text === "string" ? { text: record.text } : {}), ...(request ? { request } : {}), ...(questionTodoOf(record) !== null ? { todo: questionTodoOf(record) } : {}) } : null;
-            requestTextsKept.set(id, { at: t, value });
+            // One begun before a person's write is handed on and never kept (`forgetQuestions`).
+            if (epoch === questionsEpoch) requestTextsKept.set(id, { at: t, value });
             if (value !== null) texts[id] = value;
           }
         } catch {
@@ -7804,6 +7822,23 @@ export function createFleetReader(
       answerBackKept.delete(jobId);
       if (answerRows.size > 500) answerRows.delete(answerRows.keys().next().value);
     },
+    /**
+     * Issue #1470: whether an answer or a report of open question `id`, as it asks now, is in line (`readPendingQuestionAnswer`), for
+     * the page of the run that asked, which reads no list of what waits for a person. Its record says which generations asked the same.
+     * Kept as the snapshot keeps its own, and forgotten with it.
+     */
+    async questionAnswering(id) {
+      const at = nowFn();
+      const hit = questionPending.get(id);
+      if (hit && at >= hit.at && at < hit.until) return hit.got;
+      const epoch = questionsEpoch;
+      const queues = await fleetQueues().catch(() => lastNames.map((n) => pool.get(n)));
+      const read = await withTimeout(makeQuestionStore({ redis }).read(id), FLEET_READ_TIMEOUT_MS, { error: "timeout" }).catch(() => null);
+      const got = read?.ok !== true || read.newer ? { unreachable: true } : read.record === null ? { jobId: null } : await readPendingQuestionAnswer({ queues, question: read.record, timeoutMs: FLEET_READ_TIMEOUT_MS });
+      for (const [key, kept] of questionPending) if (at >= kept.until) questionPending.delete(key);
+      if (epoch === questionsEpoch) questionPending.set(id, { at, got, until: questionsKeepUntil(at, Boolean(got.unreachable)) });
+      return got;
+    },
     async answerBackCheck(jobId, queue = null) {
       const hit = answerBackKept.get(jobId);
       if (hit && nowFn() - hit.at < ANSWER_BACK_KEEP_MS) return hit.got;
@@ -7850,6 +7885,25 @@ export function createFleetReader(
         }
         const judged = parkedAnswerRefusalOf({ jobId, data: job?.data ?? null, triggersPath: paths.triggersPath ?? null, approval, fs });
         return judged.refusal ? { refusal: judged.refusal, ...(judged.unread === true ? { unread: true } : {}) } : { ok: true, ...answerLimitsOf(judged.approval === true ? job.data : judged.rule.run, judged.approval === true, { settingsFile: paths.settingsFile, env: dollarEnvFn() ?? {} }) };
+      } catch {
+        return { unreachable: true };
+      }
+    },
+    /**
+     * Issue #1470: whether a report of the open To do `id` would start a run now, and what that run may hold: the report planner's own
+     * reading of its trigger (`nextRunOf`), so its page names the limit before anybody presses. `{ ok: true, limitMicros }`
+     * (`answerLimitsOf`, null for none), `{ refusal }` (a sentence), `{ unreachable: true }` where its record was not read, or
+     * null for one that is open no more. Never throws, and no word of the record leaves it.
+     */
+    async todoCheck(id) {
+      if (!/^[a-f0-9]{64}$/.test(id ?? "")) return null;
+      try {
+        const got = await withTimeout(makeQuestionStore({ redis }).read(id), FLEET_READ_TIMEOUT_MS, { error: "timeout" });
+        if (!got?.ok || got.newer) return { unreachable: true };
+        if (!isTodo(got.record) || got.record.state !== "open") return null;
+        const next = nextRunOf(got.record, paths.triggersPath ?? null, fs);
+        if (next.refusal) return next.unread ? { unreachable: true } : { refusal: next.refusal.replace(/\. Nothing was queued$/, "") };
+        return { ok: true, ...(next.job ? answerLimitsOf(next.job, false, { settingsFile: paths.settingsFile, env: dollarEnvFn() ?? {} }) : {}) };
       } catch {
         return { unreachable: true };
       }
@@ -11786,17 +11840,24 @@ async function pendingData(q, ids) {
  * the next: a target's first match wins, so a caller that wants a running job before a waiting one reads `active` first
  * (`run-api.mjs` `RUN_PATH_STATES`, a short link's) and gets the one running on any queue, and keeps `PENDING_STATES`
  * after it so a job that moves while the scan pages is still met. Every state read counts against the one budget.
+ *
+ * `questions` (issue #1470), `[{ kind, id, generation, same? }]`, are the open questions answered on their record, whose answer is no
+ * job on their item but the one that carries their id at a generation that still stands (`askStands`: a report of what pi asked before
+ * answers nothing it asks now): `byQuestion` maps each that has one to `{ jobId, by }`, `by` the console token's name.
+ * Such a job is queued past its item's window and has no dedup id, so its data is read as any other of that kind is.
  */
-export async function readPendingOnTargets({ queues, targets, budget = PENDING_SCAN_BUDGET, page = PENDING_SCAN_PAGE, dataMax = PENDING_DATA_MAX, timeoutMs = FLEET_READ_TIMEOUT_MS, states = PENDING_STATES } = {}) {
+export async function readPendingOnTargets({ queues, targets, questions = [], budget = PENDING_SCAN_BUDGET, page = PENDING_SCAN_PAGE, dataMax = PENDING_DATA_MAX, timeoutMs = FLEET_READ_TIMEOUT_MS, states = PENDING_STATES } = {}) {
   const want = new Map();
   for (const t of Array.isArray(targets) ? targets : []) {
     const key = targetKeyOf(t?.kind, t?.target);
     if (key !== null) want.set(key, typeof t.runId === "string" ? t.runId : null);
   }
-  if (want.size === 0) return { byKey: new Map(), complete: true, tooMany: false };
-  const kinds = new Set([...want.keys()].map((k) => k.slice(0, k.indexOf("\u0000"))));
+  const asks = new Map((Array.isArray(questions) ? questions : []).filter((q) => /^[a-f0-9]{64}$/.test(q?.id ?? "") && isForgeKind(q.kind)).map((q) => [q.id, q]));
+  if (want.size === 0 && asks.size === 0) return { byKey: new Map(), byQuestion: new Map(), complete: true, tooMany: false };
+  const kinds = new Set([...[...want.keys()].map((k) => k.slice(0, k.indexOf("\u0000"))), ...[...asks.values()].map((q) => q.kind)]);
   const read = (async () => {
     const byKey = new Map();
+    const byQuestion = new Map();
     let complete = true;
     let tooMany = false;
     let listed = 0;
@@ -11811,6 +11872,8 @@ export async function readPendingOnTargets({ queues, targets, budget = PENDING_S
     const fromData = (id, data) => {
       if (data === null || typeof data !== "object") return;
       if (data.purpose === "answer-draft" || data.answerDraft) return;
+      const asked = data.questionAnswer?.id;
+      if (asks.has(asked) && !byQuestion.has(asked) && askStands(asks.get(asked), data.questionAnswer.generation) && typeof id === "string" && RUN_ID_RE.test(id)) byQuestion.set(asked, { jobId: id, by: consoleAnswerBy(data.console) });
       let target = null;
       try {
         target = targetFor(data.kind, data);
@@ -11828,7 +11891,7 @@ export async function readPendingOnTargets({ queues, targets, budget = PENDING_S
       for (const q of list) {
         if (unlistable.has(q)) continue;
         for (let start = 0; ; ) {
-          if (byKey.size === want.size) break scan;
+          if (byKey.size === want.size && byQuestion.size === asks.size) break scan;
           const room = budget - listed;
           const take = Math.min(page, room);
           // One id past the page says whether more follow, so a state that holds exactly the budget is complete.
@@ -11875,7 +11938,7 @@ export async function readPendingOnTargets({ queues, targets, budget = PENDING_S
         }
       }
     }
-    return { byKey, complete, tooMany };
+    return { byKey, byQuestion, complete, tooMany };
   })();
   try {
     return await withTimeout(read, timeoutMs, { unreachable: true });
@@ -11896,6 +11959,17 @@ export function pendingScanFor(got, key) {
   if (id !== null) return { jobId: id };
   if (key !== null && got.complete) return { jobId: null };
   return { unknown: true, tooMany: got.tooMany === true };
+}
+
+/**
+ * Whether a console's answer to `question` (`{ kind, id, generation, same? }`, a record or its public shape) waits in line or is being taken (issue #1470): `{ jobId, by }`, `{ jobId: null }`
+ * where none does, `{ unknown: true }` where the queues were not seen whole, or `{ unreachable: true }`. The planner of a report
+ * asks before it plans another one, and the page of the run that asked before it offers a form.
+ */
+export async function readPendingQuestionAnswer({ queues, question, budget, page, dataMax, timeoutMs = FLEET_READ_TIMEOUT_MS } = {}) {
+  const got = await readPendingOnTargets({ queues, targets: [], questions: [question], budget, page, dataMax, timeoutMs });
+  if (got.unreachable) return { unreachable: true };
+  return got.byQuestion.get(question?.id) ?? (got.complete ? { jobId: null } : { unknown: true });
 }
 
 /** Whether one park is being answered now (issue #647, `readPendingOnTargets` for a single target): `pendingScanFor`'s shape. */

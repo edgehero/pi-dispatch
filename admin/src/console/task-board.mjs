@@ -201,8 +201,11 @@ export function needsOffTask(snapshot, items, listed) {
   return counted.filter((it) => !onTask(it)).length + Math.max(0, (Number.isSafeInteger(listed) ? listed : 0) - counted.length);
 }
 
-/** The runs whose question or approval a load reads for, on a card it draws or on the task open: whether each can be answered here is asked for these. */
-export const boardAsks = (snapshot, query = {}) => new Set([...cardsToRead(snapshot, query).flatMap((card) => card.asks ?? []), ...requestsOf(snapshot, query?.open).map((p) => p.jobId)]);
+/**
+ * The runs whose question or approval a load reads for, on a card it draws or on the task open: whether each can be answered here is
+ * asked for these. A To do held until a day is among them (issue #1470): its card in In line names who ordered it.
+ */
+export const boardAsks = (snapshot, query = {}) => new Set([...cardsToRead(snapshot, query).flatMap((card) => [...(card.asks ?? []), ...(card.holds ?? []).map((hold) => hold.jobId)]), ...requestsOf(snapshot, query?.open).map((p) => p.jobId)]);
 
 /**
  * The open requests of the cards a load reads for, by store (`requestTexts`' argument): what each asked in words is read

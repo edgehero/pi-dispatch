@@ -2399,8 +2399,9 @@ test("the script's closed lists are written in from their one source each, never
     // Issue #1358: New task's, each to its own page with a choice of the page's own lists or an ask's checked id, and the two
     // links the server drew (Close's, and the sidebar's that N follows).
     'location.assign("/tasks/new?" + to.toString());', 'location.assign("/tasks/new" + (of && of.value !== "" ? "?project=" + encodeURIComponent(of.value) : ""));', 'location.assign(close.getAttribute("href"));', 'location.assign(link.getAttribute("href"));'].toSorted((a, b) => CONSOLE_SCRIPT.indexOf(a) - CONSOLE_SCRIPT.indexOf(b)));
-  // `to` is the own page of a change that has one, an ask's checked id in it (`reloadDone`, issue #1358).
-  assert.deepEqual(CONSOLE_SCRIPT.match(/reloadDone\([^)].*?\);/g), ['reloadDone("/tasks/new?ask=" + b.taskAsk);', 'reloadDone("/tasks/" + encodeURIComponent(b.folderTask));', 'reloadDone("/tasks/new?draft=" + b.taskDraft + newTaskSet("&"));', 'reloadDone("/runs/sandboxes?request=" + encodeURIComponent(b.requestId) + "&host=" + encodeURIComponent(b.host));']);
+  // `to` is the own page of a change that has one, an ask's checked id in it (`reloadDone`, issue #1358), or the address the server
+  // drew on the form (`landsOn`, issue #1470), read only as a path of this console (`console-todo-acts.test.mjs`).
+  assert.deepEqual(CONSOLE_SCRIPT.match(/reloadDone\([^)].*?\);/g), ['reloadDone("/tasks/new?ask=" + b.taskAsk);', 'reloadDone("/tasks/" + encodeURIComponent(b.folderTask));', 'reloadDone("/tasks/new?draft=" + b.taskDraft + newTaskSet("&"));', 'reloadDone("/runs/sandboxes?request=" + encodeURIComponent(b.requestId) + "&host=" + encodeURIComponent(b.host));', "reloadDone(landsOn(slotForm));"]);
   assert.match(CONSOLE_SCRIPT, /if \(r\.status === 200\) location\.assign\(r\.body && r\.body\.device === "unerased" \? "\/login\?ended=device-kept" : "\/login"\);\n\s+else unconfirmed\(\);\n\s+\}, unconfirmed\);/);
   // The signed-out sentence is said as text, in the slot's message line (slotSays), never as markup.
   assert.match(CONSOLE_SCRIPT, /function signedOut\(r\) \{[^]*?slotSays\(CONFIRM_SIGNED_OUT\);/);
@@ -2418,9 +2419,9 @@ test("the 2 s the script waits is the stream's own retry and what the sentences 
   assert.ok(SIGN_IN_NOTICES.unreachable.body.includes(said), SIGN_IN_NOTICES.unreachable.body);
 });
 
-test("the script writes markup in exactly four places: the slot's answer or skeleton, the panel swap, the checker result, and the transcript append", () => {
+test("the script writes markup in exactly five places: the slot's answer or skeleton, the panel swap, a To do's steps after a tick, the checker result, and the transcript append", () => {
   const writes = CONSOLE_SCRIPT.match(/[\w.]+\.(?:innerHTML|outerHTML)\s*=(?!=)|[\w.]*insertAdjacentHTML|document\.write/g) ?? [];
-  assert.deepEqual(writes.map((x) => x.replace(/\s+/g, "")), ["slot.innerHTML=", "el.innerHTML=", "checkResult.innerHTML=", "tbox.insertAdjacentHTML"]);
+  assert.deepEqual(writes.map((x) => x.replace(/\s+/g, "")), ["slot.innerHTML=", "el.innerHTML=", "part.innerHTML=", "checkResult.innerHTML=", "tbox.insertAdjacentHTML"]);
   assert.match(CONSOLE_SCRIPT, /function fillSlot\(markup\) \{\n\s+slot\.innerHTML = markup;\n\s+try \{ localTimes\(slot\); \} catch \(e\) \{ \/\* the times stay UTC \*\/ \}\n\s+\}/, "the slot's one write, in one function, its times shown as the page's");
   assert.match(CONSOLE_SCRIPT, /var slot = document\.getElementById\(CONFIRM_SLOT_ID\);/);
   assert.deepEqual(CONSOLE_SCRIPT.match(/\bslot\s*=(?!=)/g), ["slot ="], "bound once, to the server's slot");

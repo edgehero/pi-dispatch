@@ -37,6 +37,7 @@ import { FIX_MARK, NO_MARK, RAISED_WORDS, TASK_WORDS, actsOf, activeRow, closedW
 export const TASK_PAGE_WORDS = Object.freeze({
   needs: "Needs you",
   answered: "Its answer",
+  reported: "Its report",
   now: "Now",
   story: "Story",
   storySub: "what happened, in order",
@@ -144,7 +145,7 @@ export function taskStates(view) {
   if (meanwhile !== null) {
     const conflict = (card?.mergeable ?? record?.mergeable) === "conflict";
     const red = (card?.checks ?? record?.checks)?.state === "failed";
-    said.push(tile({ mark: ASK_MARK(view), title: `${conflict && red ? "Failed checks and a conflict" : conflict ? "A conflict" : "Failed checks"} while it waits`, text: `${meanwhile.replace(/^Meanwhile (.)/, (_, c) => c.toUpperCase())} ${operator ? "Answer the question first; then pi goes on." : "A person answers the question first."}` }));
+    said.push(tile({ mark: ASK_MARK(view), title: `${conflict && red ? "Failed checks and a conflict" : conflict ? "A conflict" : "Failed checks"} while it waits`, text: `${meanwhile.replace(/^Meanwhile (.)/, (_, c) => c.toUpperCase())} ${asking.every((p) => isTodo(p.question)) ? (operator ? "Report the To do first; then pi goes on." : "A person reports the To do first.") : operator ? "Answer the question first; then pi goes on." : "A person answers the question first."}` }));
   }
   const closed = closedWhileWorking(card);
   if (closed !== null) {
@@ -222,7 +223,7 @@ export function taskAsk(view) {
     if (asked.length > 0) parts.push(...needsItemsOf(needsOf(s, { now: view.now, held: true }), view, projectsByJob(s)).filter((it) => it.kind === "resident-question" && asked.includes(residentQuestionIdOf(it.request))).map((it) => needItemHtml({ ...it, title: null }, { size: "full", now: view.now, viewer: !operator, solid: false })));
     // Issue #1470: a task whose only open request is a To do held until a day needs nobody: it is in line.
     const held = requests.some((p) => todoHeld(p.question, view.now) !== null);
-    return wfCard(asksNow(view) ? TASK_PAGE_WORDS.needs : held ? HOME_LANES.line.name : TASK_PAGE_WORDS.answered, requests.length === 1 ? null : `${plural(requests.length, "request")}, the oldest first`, parts);
+    return wfCard(asksNow(view) ? TASK_PAGE_WORDS.needs : held ? HOME_LANES.line.name : requests.every((p) => isTodo(p.question)) ? TASK_PAGE_WORDS.reported : TASK_PAGE_WORDS.answered, requests.length === 1 ? null : `${plural(requests.length, "request")}, the oldest first`, parts);
   }
   // Issue #1358: a task pi-dispatch keeps itself says where it stands from its own record, and what a person does with its change.
   const own = localShort(item) === null || card === null && view.data?.folderTask?.task == null ? null : folderAsk(view, card);
@@ -307,6 +308,8 @@ export const REQUEST_PARTS = Object.freeze([
   ["Council", "the council", "each vote, how sure, and its reason", "operators; a viewer reads the outcome"],
   ["Checked by pi-dispatch", "pi-dispatch", "when it was asked, what waits behind it, what answering holds, what was held back", "operators; a viewer reads the wait"],
   ["A draft", "the answer rule's job", "an answer with the sources it cites", "operators; a viewer reads that there is one"],
+  ["A To do", "the agent; a person ticks its steps", "what only a person can do: steps, the day it is needed by, what it costs outside, what to report and for whom", "operators; a viewer reads how many steps are done and its day"],
+  ["A report", "the person who did it", "done, or what stops them, with the number, the day and a note pi asked to have back", "operators, and pi"],
 ].map((r) => Object.freeze(r)));
 
 /** The fields a call takes, their bounds, and what pi reads when one is wrong (`request-contract.mjs`'s own sentences). */
@@ -318,6 +321,7 @@ export const REQUEST_FIELDS = Object.freeze([
   ["details", "up to 6; a title of 60, plain text of 2,000; up to 2 images each, 4 a request, a caption of 140", "details[3].body is longer than 2,000 characters."],
   ["summary", "In short: plain text, up to 16,384 characters; an approval's is its ask", "summary is longer than 16,384 characters."],
   ["links", "up to 8; https, or http on a self hosted forge's own host; a label of 60", "links[0] is not https."],
+  ["todo", "a question alone, with cue action: up to 8 steps of 200, neededBy, outsideCost, report, for and effects, each optional", "todo.steps holds at most 8."],
 ].map((r) => Object.freeze(r)));
 
 /** Where each part goes beyond this page. */
@@ -327,6 +331,8 @@ export const REQUEST_GOES = Object.freeze([
   ["The suggestion", "yes", "that there is one", "the choice's key", "no"],
   ["Council votes and reasons", "yes", "the outcome and counts", "the outcome and counts", "one fixed line when it settles"],
   ["In short", "yes", "no", "no", "pi posts it itself, as today"],
+  ["A To do's steps, day and cost", "yes", "how many steps are done, and its day", "how many steps are done, and its day", "no"],
+  ["A report of a To do", "yes", "done, or that it cannot be done", "done, or that it cannot be done", "who reported it and which of the two"],
 ].map((r) => Object.freeze(r)));
 
 const tableHtml = (heads, rows) => html`<div class="wt-wrap" role="region" aria-label="${heads.filter((h) => h !== "").join(", ")}" tabindex="0"><table class="wt"><thead><tr>${heads.map((h) => html`<th scope="col">${h}</th>`)}</tr></thead><tbody>${rows.map((cells) => html`<tr>${cells.map((c) => html`<td>${c}</td>`)}</tr>`)}</tbody></table></div>`;
@@ -337,7 +343,7 @@ const asksNow = (view) => taskOf(view).requests.some((p) => answeringJobOf(p, vi
 /** `p-wt-parts`: how a request is written, and who reads it, folded. */
 export function taskParts(view) {
   if (!asksNow(view)) return html``;
-  return wfCard(TASK_PAGE_WORDS.partsTitle, null, html`${foldHtml("Each part", tableHtml(["", "Part", "Who writes it", "What it holds", "Who reads it"], REQUEST_PARTS.map(([part, who, holds, reads], i) => [String(i + 1), html`<b>${part}</b>`, who, holds, reads])), { sub: "every part says who wrote it; only pi-dispatch's are facts" })}${foldHtml("What pi may send", html`<p>${codeOf("await_human_input")} and ${codeOf("request_approval")} take the same fields, each optional. A call that breaks a bound is refused whole, with every broken bound named: nothing waits, and pi can call again.</p>${tableHtml(["Field", "Bounds", "What pi reads when it is wrong"], REQUEST_FIELDS.map(([field, bounds, says]) => [codeOf(field), bounds, says]))}<p>Choices beside Approve and Decline carry no authority: the run goes on with that choice, and nothing is approved.</p><p>An image older than these fields sends the question and its choices alone, and the task shows those.</p>`, { sub: "7 fields, their bounds, what a refusal says" })}${foldHtml("Where each part goes", html`${tableHtml(["Part", "Operators", "Viewers", "Agents and the state API", "The forge"], REQUEST_GOES)}<p>Every text is scrubbed with the run's own secret redactor and kept in the request's private state, never in the run record.</p>`, { sub: "operators, viewers, agents, the forge" })}`);
+  return wfCard(TASK_PAGE_WORDS.partsTitle, null, html`${foldHtml("Each part", tableHtml(["", "Part", "Who writes it", "What it holds", "Who reads it"], REQUEST_PARTS.map(([part, who, holds, reads], i) => [String(i + 1), html`<b>${part}</b>`, who, holds, reads])), { sub: "every part says who wrote it; only pi-dispatch's are facts" })}${foldHtml("What pi may send", html`<p>${codeOf("await_human_input")} and ${codeOf("request_approval")} take the same fields, each optional. A call that breaks a bound is refused whole, with every broken bound named: nothing waits, and pi can call again.</p>${tableHtml(["Field", "Bounds", "What pi reads when it is wrong"], REQUEST_FIELDS.map(([field, bounds, says]) => [codeOf(field), bounds, says]))}<p>Choices beside Approve and Decline carry no authority: the run goes on with that choice, and nothing is approved.</p><p>An image older than these fields sends the question and its choices alone, and the task shows those.</p>`, { sub: "8 fields, their bounds, what a refusal says" })}${foldHtml("Where each part goes", html`${tableHtml(["Part", "Operators", "Viewers", "Agents and the state API", "The forge"], REQUEST_GOES)}<p>Every text is scrubbed with the run's own secret redactor and kept in the request's private state, never in the run record.</p>`, { sub: "operators, viewers, agents, the forge" })}`);
 }
 
 /**

@@ -22,7 +22,7 @@ import { parkedVerdictOf } from "@edgehero/pi-dispatch/chat-mode";
 import { formatMicros } from "@edgehero/pi-dispatch/money";
 import { QUESTION_TODO_CUE } from "@edgehero/pi-dispatch/question-contract";
 import { isTodo } from "@edgehero/pi-dispatch/question-todo";
-import { returnedHtml, todoFull, todoWordsOf } from "../todo-part.mjs";
+import { TODO_WORDS, returnedHtml, todoDayText, todoReportFacts, todoReportedText, todoWays, todoWordsOf } from "../todo-part.mjs";
 import { forgeLinkOf, questionOpenSince } from "../../read-model.mjs";
 import { askedAgainAt, waitingSinceOf } from "../../work-view.mjs";
 import { answeredWords, capitalised, FORGE_LABELS, shortItem } from "../../words.mjs";
@@ -60,6 +60,7 @@ export const REQUEST_WORDS = Object.freeze({
   keep: "Keep it as a standing answer, so the next draft can cite it",
   onlyYou: "Only you send it. Don't draft these proposes a narrower rule, without this category, for you to confirm.",
   noUndo: "No undo: pi has your answer and goes on with it.",
+  noUndoReport: "No undo: pi has your report and goes on with it.",
   withdraw: "Withdraw",
   stop: "Withdraw the question",
   stopDoes: "Its item needs no answer any more. The question closes, and nothing starts.",
@@ -137,7 +138,9 @@ export function requestOfRun(data) {
   const at = Date.parse(record.endedAt ?? record.startedAt ?? "");
   // Issue #1461: a question this run asks now waits since it opened under its key, as its row in Needs you says.
   const since = !approval && question?.state === "open" && question.askedRunId === record.jobId && Number.isFinite(at) ? Math.min(questionOpenSince(question), at) : null;
-  return { kind: record.kind ?? null, target: typeof record.target === "string" ? record.target : null, jobId: record.jobId, project: typeof record.project === "string" ? record.project : null, parkedAt: Number.isFinite(at) ? at : null, ...(Number.isFinite(since) ? { waitingSince: since } : {}), answered: false, chainCount: null, pendingScan: { jobId: null }, reason: approval ? "awaiting-approval" : "awaiting-input", ...(data.council ? { council: data.council } : {}), ...(approval ? { approval: record.approval ?? null } : question === null ? {} : { question }), request: record.request ?? null };
+  // Issue #1470: one that was answered or reported, and waits in line for the worker, says so here as it does on its task.
+  const answering = data.questionAnswering ?? null;
+  return { ...(fresh && answering !== null ? { answering: answering.jobId, answeringBy: answering.by ?? null } : {}), kind: record.kind ?? null, target: typeof record.target === "string" ? record.target : null, jobId: record.jobId, project: typeof record.project === "string" ? record.project : null, parkedAt: Number.isFinite(at) ? at : null, ...(Number.isFinite(since) ? { waitingSince: since } : {}), answered: false, chainCount: null, pendingScan: { jobId: null }, reason: approval ? "awaiting-approval" : "awaiting-input", ...(data.council ? { council: data.council } : {}), ...(approval ? { approval: record.approval ?? null } : question === null ? {} : { question }), request: record.request ?? null };
 }
 
 // ---- the form ---------------------------------------------------------------------------------------------------------------
@@ -210,7 +213,7 @@ function freshForm(p, item, view, id) {
 function withdrawQuestionHtml(p, view) {
   const q = p.question;
   if (!canAct(view) || q?.state !== "open" || !ID_RE.test(q.id ?? "") || !Number.isSafeInteger(q.generation)) return null;
-  return html`<div class="ny__acts" data-slot-here>${ui.actForm({ action: "question-withdraw", hidden: [["questionId", q.id], ["generation", q.generation, "int"]], label: REQUEST_WORDS.stop, kind: ["sm", "ghost"] })}<span class="ny__after">${REQUEST_WORDS.stopDoes}</span></div>`;
+  return html`<div class="ny__acts" data-slot-here>${ui.actForm({ action: "question-withdraw", hidden: [["questionId", q.id], ["generation", q.generation, "int"]], label: isTodo(q) ? TODO_WORDS.withdraw : REQUEST_WORDS.stop, kind: ["sm", "ghost"] })}<span class="ny__after">${isTodo(q) ? TODO_WORDS.withdrawDoes : REQUEST_WORDS.stopDoes}</span></div>`;
 }
 
 // ---- a drafted answer ---------------------------------------------------------------------------------------------------------
@@ -278,7 +281,7 @@ function transcriptTailHtml(p, view) {
 export const answeringJobOf = (p, view) => (typeof p?.answering === "string" ? p.answering : p === null || p === undefined ? null : own(view.data?.requestAnswers, p.jobId)?.plan?.jobId ?? null);
 
 /** Why an answer that is no longer in line decides nothing, by the planner's own reason (`ANSWER_WITHDRAW_REFUSALS`). */
-const DECIDES_NOTHING = Object.freeze({
+export const DECIDES_NOTHING = Object.freeze({
   late: "The request's deadline passed while it waited, so the request counts as declined.",
   first: "Another answer was taken first.",
   closed: "What it answers closed while it waited.",
@@ -317,23 +320,29 @@ export function answeredHtml(p, view) {
   const given = operator ? own(view.data?.requestGiven, p.jobId) : null;
   const chat = given !== null && Array.isArray(given.decisions) && given.decisions.includes(id) && typeof given.by === "string";
   const answer = got?.plan ?? got?.answer ?? null;
+  // Issue #1470: a To do is reported, so what was given and what Withdraw takes back are named so.
+  const todo = isTodo(p.question);
   if (answer !== null || chat || operator && active?.console === true) {
-    const title = answeredWords({ item: p.target, said: answer?.said ?? null, amount: Number.isSafeInteger(got?.raiseMicros) ? `$${formatMicros(got.raiseMicros)}` : null });
+    // What was sent, an operator's: each part under the name pi asked for it by.
+    const sentParts = todo ? todoReportFacts(answer?.report ?? null, todoWordsOf(view, p.question.id)?.report ?? p.question.todoWords?.report) : [];
+    const report = sentParts.length === 0 ? null : html`<dl class="wf-props">${sentParts.map(([k, v]) => html`<div><dt>${k}</dt><dd>${v}</dd></div>`)}</dl>`;
+    const title = todo && answer !== null ? `Reported ${item} as ${answer.said?.label === "Done" ? "done" : "something that cannot be done"}` : answeredWords({ item: p.target, said: answer?.said ?? null, amount: Number.isSafeInteger(got?.raiseMicros) ? `$${formatMicros(got.raiseMicros)}` : null });
     const by = chat ? html`${given.by} confirmed it on the fleet chat's card, ${exactTimeHtml(given.at)}: the fleet chat drafted it. Only operators read this. ` : answer === null ? null : html`Sent by ${answer.by}. `;
     const row = answer === null ? null : html` ${auditRowHtml(got.auditSeq, view)}`;
     const run = runLinkOf(view, id);
     if (got?.plan && active === null) {
       const { plan } = got;
       const act = canAct(view) ? ui.actForm({ action: "answer-withdraw", hidden: [["jobId", id], ["queue", plan.queue]], label: REQUEST_WORDS.withdraw, kind: ["sm", "ghost"] }) : null;
-      const back = plan.waits === false ? "takes the answer back; no open question of it is on record, so it may not ask again" : "takes the answer back and the request waits again";
-      return html`<div data-slot-here>${ui.banner({ status: "ok", sm: true, title, body: html`${by}${run} is in line.${row} Until it starts, Withdraw ${back}.`, actions: act })}</div>`;
+      const back = todo ? `takes the report back, and the To do ${Number.isSafeInteger(plan.heldUntil) ? `goes on waiting for ${todoDayText(plan.heldUntil)}` : "asks again"}` : plan.waits === false ? "takes the answer back; no open question of it is on record, so it may not ask again" : "takes the answer back and the request waits again";
+      return html`<div data-slot-here>${ui.banner({ status: "ok", sm: true, title, body: html`${by}${run} is in line.${row} Until it starts, Withdraw ${back}.`, actions: act })}</div>${report}`;
     }
-    if (Object.hasOwn(DECIDES_NOTHING, got?.why ?? "")) return ui.banner({ status: "attention", sm: true, title: `${answer.by}'s answer decides nothing`, body: html`It said: ${title}. ${DECIDES_NOTHING[got.why]}${row}` });
+    if (Object.hasOwn(DECIDES_NOTHING, got?.why ?? "")) return ui.banner({ status: "attention", sm: true, title: `${answer.by}'s ${todo ? "report" : "answer"} decides nothing`, body: html`It said: ${title}. ${DECIDES_NOTHING[got.why]}${row}` });
     if (got?.why === "unread") return ui.banner({ status: "attention", sm: true, title, body: html`${by}Whether a worker has taken it could not be read. The next refresh tries again.${row}` });
     const wait = active === null ? heldLine(id, view) : null;
     const where = active !== null && Number.isFinite(active.startedAt) ? html`${run} started at ${exactTimeHtml(active.startedAt)}.` : active !== null ? html`${run} is running.` : wait !== null ? html`A worker took it, and ${run} waits again: ${wait}.` : html`${run} took it.`;
-    return ui.banner({ status: "ok", sm: true, title, body: html`${by}${where}${row} ${REQUEST_WORDS.noUndo}` });
+    return html`${ui.banner({ status: "ok", sm: true, title, body: html`${by}${where}${row} ${todo ? REQUEST_WORDS.noUndoReport : REQUEST_WORDS.noUndo}` })}${report}`;
   }
+  if (todo) return html`<article class="stt">${ui.mark()}<div><b>${todoReportedText(operator ? p.answeringBy ?? null : null)}</b><p>${runLinkOf(view, id)} takes the report on ${item}${operator ? ". What was sent could not be read just now" : ""}.</p></div></article>`;
   const sent = sentDraftOf(p.jobId, view);
   return html`<article class="stt">${ui.mark()}<div><b>${sent === null ? "Being answered" : `Answered by ${sent.by}, from a draft`}</b><p>${sent === null ? null : html`${clockHtml(sent.at, view.now)}. `}${active === null ? "The run queued or running" : "The run working"} on ${item} takes the answer: ${runLinkOf(view, id)}.</p></div></article>`;
 }
@@ -354,7 +363,7 @@ export function answersOf(requests, record, view) {
   for (const p of requests) {
     const got = operatorOf(view) ? own(view.data?.requestAnswers, p.jobId) : null;
     const answer = got?.plan ?? got?.answer ?? null;
-    if (answer !== null && !Object.hasOwn(DECIDES_NOTHING, got.why ?? "")) out.push({ jobId: answeringJobOf(p, view), run: p.jobId, by: answer.by, at: Number.isSafeInteger(answer.at) ? answer.at : null, draft: answer.drafted !== null && answer.drafted !== undefined });
+    if (answer !== null && !Object.hasOwn(DECIDES_NOTHING, got.why ?? "")) out.push({ jobId: answeringJobOf(p, view), run: p.jobId, by: answer.by, at: Number.isSafeInteger(answer.at) ? answer.at : null, draft: answer.drafted !== null && answer.drafted !== undefined, ...(answer.todo === true ? { todo: true } : {}) });
   }
   const runs = new Set([...requests.map((p) => p.jobId), ...(Array.isArray(record?.runs) ? record.runs : []).map((run) => run.runId)]);
   for (const run of runs) {
@@ -405,7 +414,9 @@ function checkedOf(p, view, facts) {
   const open = p.reason === "awaiting-approval"
     ? (Number.isSafeInteger(until) ? [["Open until", html`${clockHtml(until, view.now)}; then it counts as declined`]] : until === null ? [["Open until", "a person decides: it has no deadline"]] : [])
     : Number.isSafeInteger(until) ? [["Open until", html`${clockHtml(until, view.now)}${expiryFromText(p.question)}; then it expires, and the flow may ask again`]] : [];
-  const holds = limits?.ok !== true ? [] : p.reason === "awaiting-approval"
+  // Issue #1470: what a report does, where it goes and that nobody can check it, as the card says them.
+  const mine = !isTodo(p.question) || !canAct(view) ? [] : [["Your report", `goes to pi and to operators: a number and a note never stand in a comment on ${shortItem(p.target)}`], ["Cannot check", "that it was done: Done is your word"]];
+  const holds = limits?.ok !== true ? [] : isTodo(p.question) ? [["A report holds", html`${slot(limits.limitMicros, false)}${Number.isSafeInteger(limits.limitMicros) ? ", its limit" : null}`]] : p.reason === "awaiting-approval"
     ? [["Approving holds", slot(limits.raiseMicros ?? limits.limitMicros, true)], ["Declining holds", html`${slot(limits.limitMicros, true)}${Number.isSafeInteger(limits.limitMicros) ? ", its usual limit" : null}`]]
     : [["Answering holds", html`${slot(limits.limitMicros, false)}${Number.isSafeInteger(limits.limitMicros) ? ", its limit" : null}`]];
   return [
@@ -415,6 +426,7 @@ function checkedOf(p, view, facts) {
     // Issue #1470: an answer whose run was refused before it began is said where the question asks again. A To do says it above its steps.
     ...(returnedHtml(p.question, view.now) !== null && !isTodo(p.question) ? [["Answered before", returnedHtml(p.question, view.now)]] : []),
     ...holds,
+    ...mine,
     ...open,
   ];
 }
@@ -424,9 +436,9 @@ function checkedOf(p, view, facts) {
  * `title` the task's, `refHref` where its reference leads (null for the task's own page), `who` who asked after its run's id
  * ("flow fix on mini2"), `behind` the runs that wait behind it (null where the jobs in line were not read) and `spentMicros` what the run that asked spent;
  * `beside: null` leaves out what went wrong on its pull request meanwhile, for a page that says it on a line of its own. `at(over)` is
- * the page's address with that put over its query, `id` the fields' id. A request being answered says that instead.
+ * the page's address with that put over its query, `stays` (issue #1470) that it is another page's, `id` the fields' id. A request being answered says that instead.
  */
-export function requestFull(p, view, { id, at, facts = {}, top = true } = {}) {
+export function requestFull(p, view, { id, at, stays = false, facts = {}, top = true } = {}) {
   const operator = operatorOf(view);
   const answered = answeringJobOf(p, view) !== null;
   if (answered && !operator) return answeredHtml(p, view);
@@ -452,8 +464,8 @@ export function requestFull(p, view, { id, at, facts = {}, top = true } = {}) {
     // What each choice does stands beside it, and what would change pi's mind beside its suggestion: no fold repeats them.
     shown.more = item.more === null ? null : { ...item.more, effects: [], change: null };
     shown.checked = checkedOf(p, view, facts);
-    // Issue #1470: a To do's steps and how it is reported stand where a question's answer form does, and no box for words.
-    if (isTodo(p.question)) Object.assign(shown, { todo: null, ways: html`${todoFull(p, view, item.asked.text?.todo ?? todoWordsOf(view, p.question.id))}${withdrawQuestionHtml(p, view)}` });
+    // Issue #1470: a To do's own form stands where a question's answer does, and what holds or put it back in the form's place.
+    if (isTodo(p.question)) shown.ways = html`${todoWays(p, view, todoWordsOf(view, p.question.id), { id, address: at, stays, limits })}${withdrawQuestionHtml(p, view)}`;
     else shown.ways = waysOf(p, item, view, { id, at });
     const cannot = approval ? [foldHtml(REQUEST_WORDS.cannotTitle, html`<ul class="ny__list">${APPROVAL_LIMITS.map(([t, text]) => html`<li><b>${t}</b> ${text}</li>`)}</ul>`, { sub: "pi-dispatch" })] : [];
     const decided = draftOf(p, view);
@@ -464,10 +476,10 @@ export function requestFull(p, view, { id, at, facts = {}, top = true } = {}) {
     const votes = !canAct(view) ? null : councilFold(council, { reasons: own(view.data?.councilReasons, council?.id), labelOf: item.asked.labelOf, now: view.now });
     const unread = council === null && (view.data?.councilsUnreachable === true || view.data?.snapshot?.councilsUnreachable === true);
     if (council !== null && Array.isArray(council.votes) && council.votes.length > 0 && canAct(view)) shown.why = html`${item.why}. <a class="link" href="${`${councilHref(council.project, council.id)}#p-wco-votes`}">Their reasons</a>`;
-    shown.folds = { council: votes !== null ? [foldHtml(REQUEST_WORDS.council, votes.body, { sub: votes.sub })] : unread ? [foldHtml(REQUEST_WORDS.council, html`<p class="ny__s">${COUNCILS_UNREAD_TEXT}</p>`, { sub: "not known" })] : [], after: [...(jev === null ? [] : [jev]), ...cannot, ...(canAct(view) && limits?.ok === true ? [foldHtml(REQUEST_WORDS.terminal, html`<p class="wf-sys__l"><span class="code">pi-dispatch chat ${p.jobId}</span> on a machine that keeps its session.</p>`)] : [])] };
+    shown.folds = { council: votes !== null ? [foldHtml(REQUEST_WORDS.council, votes.body, { sub: votes.sub })] : unread ? [foldHtml(REQUEST_WORDS.council, html`<p class="ny__s">${COUNCILS_UNREAD_TEXT}</p>`, { sub: "not known" })] : [], after: [...(jev === null ? [] : [jev]), ...cannot, ...(canAct(view) && limits?.ok === true && !isTodo(p.question) ? [foldHtml(REQUEST_WORDS.terminal, html`<p class="wf-sys__l"><span class="code">pi-dispatch chat ${p.jobId}</span> on a machine that keeps its session.</p>`)] : [])] };
   }
   // Once answered, the question stays to be read and what was answered stands under it, in place of the ways to.
-  if (answered) Object.assign(shown, { answered: true, why: null, gate: null, suggest: null, todo: null, blocks: null, spent: null, more: null, checked: null, folds: null, readOnly: false, ways: answeredHtml(p, view) });
+  if (answered) Object.assign(shown, { answered: true, why: null, gate: null, suggest: null, todo: null, todoOf: null, blocks: null, spent: null, more: null, checked: null, folds: null, readOnly: false, ways: answeredHtml(p, view) });
   return needItemHtml(shown, { size: "full", now: view.now, viewer: !operator, solid: true, top });
 }
 

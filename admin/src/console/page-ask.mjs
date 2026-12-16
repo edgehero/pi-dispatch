@@ -80,10 +80,12 @@ export function askedByOf(raw) {
 }
 
 /** The preview's first line for a page's ask: which page asked, in the attention colour, and to check its choice. */
-export function askedLine(asked, { undo = false } = {}) {
+export function askedLine(asked, { undo = false, todo = false } = {}) {
   // Issue #1242: the Undo of what the fleet chat did alone, whose body the console kept itself.
   if (undo && typeof asked.chat === "string") return html`<span class="ap-ask">${ui.icon("attention", { size: "sm" })}<span>Undo of what <b>the fleet chat</b> did, in your conversation. Nothing else is put back.</span></span>`;
   // Issue #1292: an answer card's preview says the fleet chat drafted the answer, and that it is sent as the person's.
+  // Issue #1470: a To do's is their word on what they did, and pi-dispatch cannot check it.
+  if (todo && typeof asked.card === "string") return html`<span class="ap-ask">${ui.icon("attention", { size: "sm" })}<span>Drafted by <b>the fleet chat</b>, on its card in your conversation. It is kept as your word on this To do: check it is what you did.</span></span>`;
   if (typeof asked.card === "string") return html`<span class="ap-ask">${ui.icon("attention", { size: "sm" })}<span>Drafted by <b>the fleet chat</b>, on its card in your conversation. It is sent as your answer, given through the fleet chat: check it is what you mean.</span></span>`;
   if (typeof asked.chat === "string") return html`<span class="ap-ask">${ui.icon("attention", { size: "sm" })}<span>Asked by <b>the fleet chat</b>, in your conversation. It chose what this does: check it is what you mean.</span></span>`;
   return html`<span class="ap-ask">${ui.icon("attention", { size: "sm" })}<span>Asked by <b>${asked.name}</b>, ${asked.text.slice(asked.name.length + 2)}. The page chose what this does: check it is what you mean.</span></span>`;

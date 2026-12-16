@@ -117,10 +117,10 @@ test("central lists: a list's declaration is a person's; its items' moves, pins 
 // proposal" that the fleet chat drafts as a card. A mode of their own, `chat-card`, not plain `confirm`, which would open
 // them to every interactive tool surface: the person at the console, and the person confirming the card in their own
 // session (the console's API surface, an operator's session), apply it; every other surface refuses it as person-only.
-test("parked-answer and question-answer are chat-card: a person's, at the console or on the fleet chat's card; every other surface refuses them (#1292)", async () => {
+test("parked-answer, question-answer and a To do's report and day (#1470) are chat-card: a person's, at the console or on the fleet chat's card; every other surface refuses them (#1292)", async () => {
   assert.deepEqual(AGENT_MODES, ["unattended", "confirm", "chat-card", "person"]);
   assert.deepEqual(PERSON_MODES, ["person", "chat-card"]);
-  for (const name of ["parked-answer", "question-answer"]) {
+  for (const name of ["parked-answer", "question-answer", "todo-report", "todo-hold"]) {
     const rule = actionAgentPolicy(name);
     assert.deepEqual([rule.mode, rule.tools], ["chat-card", ["dispatch_answer"]], name);
     assert.match(rule.reason, /fleet chat's card/, name);
@@ -137,12 +137,15 @@ test("parked-answer and question-answer are chat-card: a person's, at the consol
   assert.deepEqual([actionAgentPolicy("council-undo").mode, actionAgentPolicy("council-undo").tools], ["chat-card", []]);
   for (const [who, surface, extra] of [[{ role: "operator" }, "tool", { interactive: true }], [agent, "api", {}], [agent, "tool", { granted: true }], [{ role: "viewer" }, "api", {}]]) assert.equal(authorizeTransition({ actor: who, action: "council-undo", surface, ...extra }).ok, false, `${who.role} on ${surface}`);
   // Only these are chat-card: no other action moved, and a person-only action stays one on every surface.
-  assert.deepEqual(Object.entries(ACTION_AGENT_POLICIES).filter(([, r]) => r.mode === "chat-card").map(([n]) => n).sort(), ["council-undo", "parked-answer", "question-answer"]);
+  assert.deepEqual(Object.entries(ACTION_AGENT_POLICIES).filter(([, r]) => r.mode === "chat-card").map(([n]) => n).sort(), ["council-undo", "parked-answer", "question-answer", "todo-hold", "todo-report"]);
   assert.equal(authorizeTransition({ actor: { role: "operator" }, action: "question-withdraw", surface: "tool", interactive: true }).ok, false);
   // The fleet chat's card tool names the action; a question record's id makes it question-answer, and its reason is
   // the card's alone, never the action's.
   assert.equal(TOOL_ACTIONS.dispatch_answer, "parked-answer");
   assert.deepEqual(await toolActionRequest("dispatch_answer", { jobId: "gh-1", text: "use main", why: "the issue says main" }), { action: "parked-answer", body: { jobId: "gh-1", text: "use main" } });
+  // Issue #1470: what became of a To do is a report of it, or a hold on it; a tick and a hold taken off are no tool's and no card's.
+  for (const [todo, action] of [["done", "todo-report"], ["cannot", "todo-report"], ["ordered", "todo-hold"], ["remind", "todo-hold"]]) assert.equal((await toolActionRequest("dispatch_answer", { jobId: "gh-1", todo, why: "x" })).action, action);
+  for (const name of ["todo-tick", "todo-release"]) assert.deepEqual([actionAgentPolicy(name).mode, [...actionAgentPolicy(name).tools]], ["person", []], name);
   assert.deepEqual(await toolActionRequest("dispatch_answer", { questionId: "a".repeat(64), choice: "b", why: "x" }), { action: "question-answer", body: { questionId: "a".repeat(64), choice: "b" } });
 });
 

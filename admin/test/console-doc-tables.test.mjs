@@ -18,6 +18,7 @@ import { createTriggerEnvironmentActions } from "../src/trigger-environment-plan
 import { TRIGGER_GETS_WORDS as W, triggerGetsOf } from "../src/trigger-gets-view.mjs";
 import { ERROR_KINDS, errorPage } from "../src/console/error-pages.mjs";
 import { LIVE_DEFAULTS } from "../src/console/live.mjs";
+import { TODO_DO, TODO_WORDS } from "../src/console/todo-part.mjs";
 import { ENDED_REASONS, endedNotices } from "../src/console/session-ends.mjs";
 import { LOADED_MAX_OVERLAY_NAMES, LOADED_MAX_PACKAGES } from "../../worker/src/loaded-record.mjs";
 import { HOSTS_OFFERED, LOADED_STATES, loadedVerdict, outcomeNote, runningVerdict } from "../src/loaded-words.mjs";
@@ -945,4 +946,25 @@ test("docs/costs.md's amounts are the real bound's, at the pin, and each row of 
   // `first-call-bytes.pinned.test.mjs` computes the size of pi's default prompt and tools, and holds what this says of it. No older figure stays.
   assert.ok(text.includes("alone come to about 5 KB at the pinned pi"));
   assert.doesNotMatch(text, /4,465|5,340|5,440/);
+});
+
+test("docs/console.md's To do section and its two tables: the choices, their order and every button as the page draws them, and what each changes as the actions say it", () => {
+  const doc = read("docs/console.md");
+  const section = doc.slice(doc.indexOf("### A To do on its task"), doc.indexOf("### A task whose follow-ups stopped"));
+  // The way each `?do=` opens, by the words it is drawn in: one more way needs its row or its sentence here.
+  const ways = { ordered: TODO_WORDS.ordered, done: TODO_WORDS.done, cannot: TODO_WORDS.cannot, remind: TODO_WORDS.remind, day: TODO_WORDS.another };
+  assert.deepEqual(Object.keys(ways), [...TODO_DO]);
+  assert.deepEqual(tableRows(doc, "| You pick | It asks for | What it does |").map(([pick]) => pick), TODO_DO.slice(0, 3).map((way) => `**${ways[way]}**`));
+  assert.ok(tableRows(doc, "| You pick | It asks for | What it does |")[0][1].startsWith(`The day it ${TODO_WORDS.comes.slice("It ".length)}`));
+  const bold = [...flat(section).matchAll(/\*\*([^*]+)\*\*/g)].map((m) => m[1]);
+  for (const key of ["ordered", "notYet", "done", "cannot", "more", "remind", "early", "another", "back", "show", "again", "send"]) assert.ok(bold.includes(TODO_WORDS[key]), `${key}: ${TODO_WORDS[key]}`);
+  for (const said of [`"${TODO_WORDS.wait} Sat 12 Dec"`, '"Did it arrive?"', TODO_WORDS.never]) assert.ok(flat(section).includes(said), said);
+  assert.ok(flat(doc).includes(`**${TODO_WORDS.sendAgain}** stands before them`));
+  // The actions table: each button under the action it asks, and the two that cost nothing said so, as the actions have it.
+  const rows = tableRows(doc, "| Where | Action | What it does |").filter(([, , does]) => /`todo-/.test(does) && !/`parked-answer`/.test(does));
+  const plain = (word) => word.replace(/…$/, "");
+  assert.deepEqual(rows.map(([, action]) => action), [[TODO_WORDS.send, TODO_WORDS.again], [plain(TODO_WORDS.ordered).split(",")[0], plain(TODO_WORDS.remind), TODO_WORDS.notYet, TODO_WORDS.another, TODO_WORDS.back, TODO_WORDS.show], ["A To do's steps"]].map((words) => words.join(", ")));
+  const named = rows.map(([, , does]) => [...does.matchAll(/`(todo-[a-z]+)`/g)].map((m) => m[1]));
+  assert.deepEqual(named.flat().sort(), ACTIONS.filter((a) => a.name.startsWith("todo-")).map((a) => a.name).sort());
+  named.forEach((names, i) => { for (const name of names) assert.equal(/It costs money/.test(rows[i][2]), ACTIONS.find((a) => a.name === name).paid, name); });
 });

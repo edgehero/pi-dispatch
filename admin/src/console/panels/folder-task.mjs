@@ -14,8 +14,8 @@ import { FOLDER_KEPT_MS, FOLDER_TASK_ASK_MS, folderRunEnd } from "@edgehero/pi-d
 import { localShort } from "@edgehero/pi-dispatch/local-item";
 import { explainReason } from "@edgehero/pi-dispatch/reason-catalog";
 import { AS_COMMITTED, BLOCKED_WORDS, MISFIT_WORDS, WORK_LEFT_WORDS, changeUnseen, folderLookRefusal, folderTaskState, keptPlace, keptUntil, leftWhat, misfitWay, sizeSaid, workLeft } from "../../folder-task-view.mjs";
-import { html } from "../html.mjs";
-import { NEED_WHY, linesOf } from "../needs-you.mjs";
+import { html, linesOf } from "../html.mjs";
+import { NEED_WHY } from "../needs-you.mjs";
 import * as ui from "../kit.mjs";
 import { turnsText } from "../../no-limit-words.mjs";
 import { canAct, moneyHtml, plural } from "./common.mjs";

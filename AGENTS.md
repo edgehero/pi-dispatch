@@ -216,7 +216,7 @@ Two consequences worth internalising before you design anything:
   while looking whole in the diff, and four had silently lost between 1,100 and 2,800 characters each; and the
   console's six hand-written lists in `admin/test/console-doc-tables.test.mjs`: `docs/console.md`'s `ended` table
   against `ENDED_REASONS` and the sign-in page's titles, its error-page table against `ERROR_KINDS` and their statuses,
-  its runs filter table against `RUN_FILTER_FIELDS` and `RUN_OUTCOME_VALUES`, its audit role list against
+  its runs filter table against `RUN_FILTER_FIELDS` and `RUN_OUTCOME_VALUES`, its To do section's two tables against `TODO_WORDS`, `TODO_DO` and the actions, its audit role list against
   `AUDIT_ACTOR_ROLES`, the requirements' destructive actions
   against the actions whose write rules set `danger`, and `docs/triggers.md`'s
   `pull_request` fields against the trigger add's `TRIGGER_ADD_FIELDS.pull_request`; and `INT-DEFER-REASON-KEY`'s

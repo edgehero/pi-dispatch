@@ -10,7 +10,7 @@
 import { folderTaskFacts } from "@edgehero/pi-dispatch/folder-tasks";
 import { LOCAL_ITEM_RE } from "@edgehero/pi-dispatch/local-item";
 import { WORK_CAUSES, WORK_FORGE_ITEM_RE, WORK_ITEM_RE, makeWorkStore, parseWorkDueMember, workAliasKey, workDueKey, workFactsKey } from "@edgehero/pi-dispatch/work-record";
-import { TODO_HOLD_KINDS, todoHeld } from "@edgehero/pi-dispatch/question-todo";
+import { isTodo, TODO_HOLD_KINDS, todoHeld } from "@edgehero/pi-dispatch/question-todo";
 import { WORK_LANES, laneOf } from "@edgehero/pi-dispatch/work-lanes";
 import { FOLLOW_UP_CAUSES, followUpNumbers } from "@edgehero/pi-dispatch/follow-up";
 
@@ -373,6 +373,14 @@ export async function readWorkLanes({ redis, active = [], parked = [], pending =
     // A park whose answer is being worked (`answering`, the job that took it) asks nobody: that job runs or waits.
     const parkedRows = (Array.isArray(parked) ? parked : []).filter((row) => row && row.answered !== true && typeof row.answering !== "string").map((row) => ({ row, item: workItemOfRun(row) })).filter((r) => r.item !== null);
     const waitingRows = (Array.isArray(waiting?.rows) ? waiting.rows : []).filter((row) => row && typeof row.item === "string" && WORK_ITEM_RE.test(row.item) && RUN_ID_RE.test(row.jobId ?? "")).map((row) => ({ row, item: row.item }));
+    // Issue #1470: a request that waits on its record may be answered after its item's window (45 days is an order's everyday
+    // length), by a job whose row names no item, on an item no look follows any more. The request it answers names it, so its task is
+    // in line and on the board.
+    const placed = new Set([...activeRows, ...waitingRows].map(({ row }) => row.jobId));
+    for (const row of Array.isArray(parked) ? parked : []) {
+      const item = row && row.answered !== true && (row.question?.mode === "fresh" || isTodo(row.question)) && typeof row.answering === "string" && RUN_ID_RE.test(row.answering) && !placed.has(row.answering) ? workItemOfRun(row) : null;
+      if (item !== null) waitingRows.push({ row: { ...((Array.isArray(waiting?.rows) ? waiting.rows : []).find((w) => w?.jobId === row.answering) ?? { jobId: row.answering }), project: row.project ?? null }, item });
+    }
     const askedRows = (Array.isArray(questions) ? questions : []).filter((q) => q && QUESTION_ID_RE.test(q.id ?? "") && typeof q.item === "string" && WORK_FORGE_ITEM_RE.test(q.item)).map((q) => ({ row: q, item: q.item }));
     const rowItems = [...new Set([...activeRows, ...parkedRows, ...waitingRows, ...askedRows].map((r) => r.item))];
     const aliases = rowItems.length > 0 ? await redis.mget(...rowItems.map((item) => workAliasKey(item, ...keyOpts))) : [];

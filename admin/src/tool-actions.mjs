@@ -46,7 +46,7 @@ export const TOOL_ACTIONS = Object.freeze({
   // Issue #1292: a central list's items moved, pinned or unpinned, as a project's roadmap's are (the fleet chat's tools).
   dispatch_list_move: "list-move", dispatch_list_pin: "list-pin", dispatch_list_unpin: "list-unpin",
   // Issue #1292 (the owner's decision, 2026-12-07): the fleet chat's answer card, `parked-answer` or, for a question
-  // record, `question-answer`. Policy `chat-card`: no tool applies it (`executeToolAction` refuses it first); the fleet
+  // record, `question-answer` (issue #1470: for a To do, `todo-report` or `todo-hold`). Policy `chat-card`: no tool applies it (`executeToolAction` refuses it first); the fleet
   // chat only drafts the card, which the person confirms in their own session (`chat-service.mjs`).
   dispatch_answer: "parked-answer",
 });
@@ -133,6 +133,8 @@ export async function toolActionRequest(name, params = {}, { fleet } = {}) {
   if (name === "dispatch_answer") {
     delete body.why;
     if (params.questionId !== undefined) action = "question-answer";
+    // Issue #1470: what became of a To do is a report of it, or a hold on it.
+    if (params.todo !== undefined) action = ["ordered", "remind"].includes(params.todo) ? "todo-hold" : "todo-report";
   }
   if (name === "dispatch_pause" || name === "dispatch_resume") action = params.queue ? (name === "dispatch_pause" ? "queue-pause" : "queue-resume") : action;
   if (name === "dispatch_retry_failed" || name === "dispatch_remove_failed") action = params.all === true ? (name === "dispatch_retry_failed" ? "retry-all-failed" : "remove-all-failed") : action;

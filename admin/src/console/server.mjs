@@ -88,6 +88,7 @@ import { TRANSCRIPT_ID_RE } from "../read-model.mjs";
 import { ACTIONS, UNDO_SENTENCES, actionNamed, cancelAction, confirmAction, plural, previewAction } from "./actions.mjs";
 import { refusalHtml } from "./confirm-view.mjs";
 import { codeKindOf, invitationMatches } from "./login-codes.mjs";
+import { DECIDES_NOTHING } from "./panels/request.mjs";
 import { renderTriggerCheckResult } from "./panels/triggers.mjs";
 import { errorPage as realErrorPage, RUN_PATH_SENTENCES } from "./error-pages.mjs";
 import { LOOPBACK_HOSTS, contentTypeRefusal, hostnameOf, hostRefusal, makeLoginLimiter, originRefusal, readOnlyRefusal, roleRefusal } from "./guards.mjs";
@@ -991,7 +992,12 @@ export async function answerFlashNow(flash, pageDeps, data = null) {
   const { jobId, queue } = flash.inverse.body ?? {};
   if (Object.values(data?.requestAnswers ?? {}).some((got) => got?.plan?.jobId === jobId)) return null;
   const got = typeof pageDeps?.fleet?.answerBackCheck === "function" ? await Promise.resolve().then(() => pageDeps.fleet.answerBackCheck(jobId, queue ?? null)).catch(() => null) : null;
-  return got !== null && got.refusal !== undefined ? { ...flash, inverse: null, undo: UNDO_SENTENCES.answer } : flash;
+  if (got === null || got.refusal === undefined) return flash;
+  // By the planner's own reason: whether a worker has it could not be read, so its Withdraw stays and answers for itself; it decides
+  // nothing, with why; its job is gone, taken back here or in another tab, or long done; else a worker has it.
+  if (got.why === "unread") return flash;
+  const undo = Object.hasOwn(DECIDES_NOTHING, got.why ?? "") ? `pi does not go on with it. ${DECIDES_NOTHING[got.why]}` : got.answer === undefined || got.why === "gone" ? UNDO_SENTENCES.answerGone : flash.kind === "todo-report" ? UNDO_SENTENCES.todoReport : UNDO_SENTENCES.answer;
+  return { ...flash, inverse: null, undo };
 }
 
 /** Issue #1294: the Roadmap tab's panels a move changes, which the board draws again in place after one. */

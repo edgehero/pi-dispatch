@@ -14,7 +14,7 @@
 // First: zod is told it may not compile, before the AI SDK builds a schema as it loads (`chat-zod.mjs`).
 import "./chat-zod.mjs";
 import { AbstractChat, DefaultChatTransport } from "ai";
-import { CHAT_ANSWER_DECISIONS, CHAT_ANSWER_KINDS, CHAT_ANSWER_LINE, CHAT_ANSWER_SENT_WORDS, CHAT_ANSWER_WHY, CHAT_ASKED_LINE, CHAT_ASK_CLOSED_WORDS, CHAT_ASK_ROLES_QUESTION, CHAT_CONFIRMED_WORDS, CHAT_OUTSIDE_LABEL, CHAT_READ_ONLY_CARD, CHAT_UNDONE_WORDS, answerAskedBy, answerChoiceWords, answerNoteText, askStates, cardKey, chatStateLine, confirmedKeys, messageView, proposalLine, waitingWords } from "./chat-parts.mjs";
+import { CHAT_ANSWER_DECISIONS, CHAT_ANSWER_KINDS, CHAT_ANSWER_LINE, CHAT_ANSWER_WHY, CHAT_ASKED_LINE, CHAT_ASK_CLOSED_WORDS, CHAT_ASK_ROLES_QUESTION, CHAT_CONFIRMED_WORDS, CHAT_OUTSIDE_LABEL, CHAT_READ_ONLY_CARD, CHAT_UNDONE_WORDS, answerAskedBy, answerChoiceWords, answerNoteText, answerSentWords, askStates, cardKey, chatStateLine, confirmedKeys, messageView, proposalLine, waitingWords } from "./chat-parts.mjs";
 import { answerNodes } from "./chat-markdown-dom.mjs";
 
 /** The SDK's chat state, kept as plain arrays, which tells the page to draw again on every change. */
@@ -308,6 +308,7 @@ function answerCardNode(proposal, { conv, call, key, confirmed, canConfirm, onCo
   said.setAttribute("data-chat-answer-said", "");
   if (a.choice) said.append(el("p", "fc-card__h", answerChoiceWords(a.choice)));
   if (a.decision) said.append(el("p", "fc-card__h", CHAT_ANSWER_DECISIONS[a.decision]));
+  if (a.todo) said.append(el("p", "fc-card__h", a.todo.says), ...a.todo.facts.map((f) => el("p", "fc-said", f)));
   if (a.text) said.append(el("blockquote", "fc-answer fc-said", a.text));
   card.append(said);
   if (a.why) {
@@ -318,7 +319,7 @@ function answerCardNode(proposal, { conv, call, key, confirmed, canConfirm, onCo
   const done = el("p", "fc-card__s");
   done.setAttribute("data-chat-confirmed", "");
   if (confirmed.has(key) || !canConfirm || !asked) {
-    done.textContent = confirmed.has(key) ? CHAT_ANSWER_SENT_WORDS : CHAT_READ_ONLY_CARD;
+    done.textContent = confirmed.has(key) ? answerSentWords(a) : CHAT_READ_ONLY_CARD;
     card.append(done);
     return card;
   }
@@ -337,7 +338,7 @@ function answerCardNode(proposal, { conv, call, key, confirmed, canConfirm, onCo
     confirmed.add(key);
     actions.hidden = true;
     done.hidden = false;
-    done.textContent = CHAT_ANSWER_SENT_WORDS;
+    done.textContent = answerSentWords(a);
     if (conv) void Promise.resolve(post("/api/chat/note", { conv, key, text: answerNoteText(proposal) })).then((got) => setDockWaiting(got?.body?.waiting));
     onConfirmed(key);
   });

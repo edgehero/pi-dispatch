@@ -32,10 +32,10 @@ import { TASKS_DRAW, drawTasks, followedSnapshot } from "./task-goldens.mjs";
 import { HEAD, SIG, memoryAsks, stopped } from "./follow-up-asks-fixture.mjs";
 import { FOLLOW_DRAW, FOLLOW_ENTRY, SHADOW_TOTALS, followEntry, followPage } from "./follow-up-goldens.mjs";
 import { NEEDS_DRAW, drawNeeds } from "./needs-goldens.mjs";
-import { TODO_DRAW } from "./todo-goldens.mjs";
 import { ASK, ASK_TEXT, TASK_DRAW, meanwhileSnapshot } from "./task-page-goldens.mjs";
 import { NEW_TASK_DRAW } from "./new-task-goldens.mjs";
 import { FOLDER_TASK_DRAW } from "./folder-task-goldens.mjs";
+import { ORDERED as TODO_ORDERED, REPORT_PLAN, TICKED as TODO_TICKED, TODO_ACTS_DRAW, TODO_ID, todoRecord, todoRow, todoTexts } from "./todo-acts-goldens.mjs";
 import * as nodeFs from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -1271,6 +1271,13 @@ const RUN_ASKS = Object.freeze({
   work: { record: { v: 1, item: "github:acme/api#131", type: "issue", project: "api", spentMicros: 120_000, spentEarlierMicros: 0, runs: [{ runId: ASK.jobId, flow: "triage", triggerIndex: 1, outcome: "completed", reason: "awaiting-input", cause: "start", endedAt: NOW - 26 * MIN, settledMicros: 120_000, attempts: ["1"], final: true }], pr: null, prs: [], checks: null, review: null, mergeable: null, measured: true, gate: null, itemState: "open", look: null, unreadable: false, since: NOW - 37 * MIN, updatedAt: NOW - 6 * MIN, lookedAt: NOW - 6 * MIN, closedAt: null } },
   transcript: { exists: true, ended: true, outcome: "completed" },
 });
+/** A To do on the page of the run that asked it (issue #1470), due and as a viewer reads it. */
+const RUN_TODO = (record = todoRecord({ ticks: TODO_TICKED })) => ({
+  rec: globalRecord(record), chat: { state: "finished", mode: "none", jobState: "completed" }, todoCheck: { ok: true, limitMicros: 1_000_000 },
+  question: { question: todoRow(record).question }, requestTexts: { texts: todoTexts(record) }, waiting: { rows: [], truncated: false },
+  transcript: { exists: true, ended: true, outcome: "completed" },
+});
+const globalRecord = (r) => record({ jobId: r.askedRunId, target: "acme/docs#93", project: "docs", flow: r.flow, question: { id: TODO_ID, generation: 1, role: "ask", mode: "fresh", cue: "action" }, request: { priority: "normal", blocks: 0, choices: 0, details: 2, links: 2 }, dollars: { reservedMicros: 1_000_000 }, startedAt: new Date(NOW - 70 * MIN).toISOString(), endedAt: new Date(NOW - 67 * MIN).toISOString() });
 /** What api's council made of that question, as its record says it. */
 const SPLIT = CAME.split({ ...ASK, project: "api" }).record;
 const RUN_CARD_STATES = {
@@ -1311,6 +1318,11 @@ const RUN_CARD_STATES = {
   "run-parked-question.operator": () => runCard({ id: "gh-2f6a", rec: record({ jobId: "gh-2f6a", target: "acme/api#131", project: "api", flow: "triage", reason: "awaiting-input", session: { resumed: false, reason: "absent", bytes: 4096 }, startedAt: new Date(NOW - 52 * MIN).toISOString(), endedAt: new Date(NOW - 26 * MIN).toISOString() }), chat: { state: "parked", mode: "reply", jobState: "completed" }, transcript: { exists: true, ended: true, outcome: "completed" } }),
   // Issue #1357 (#1239): a run that waits on a question, with the request's own words, choices and what waits behind it.
   "run-asks.operator": () => runCard(RUN_ASKS),
+  "run-todo.operator": () => runCard(RUN_TODO()),
+  "run-todo-held.operator": () => runCard(RUN_TODO(todoRecord({ ticks: TODO_TICKED, hold: TODO_ORDERED }))),
+  // Reported by a person, its run in line: what was sent with its Withdraw, and no second way to report it.
+  "run-todo-reported.operator": () => runCard({ ...RUN_TODO(), todoCheck: undefined, questionAnswering: { jobId: REPORT_PLAN.jobId, by: "ops" }, requestAnswers: { [todoRecord().askedRunId]: { plan: REPORT_PLAN, auditSeq: 45 } } }),
+  "run-todo.viewer": () => runCard({ ...RUN_TODO(), role: "viewer", requestTexts: undefined, waiting: undefined, todoCheck: undefined }),
   // Issue #1240: the same with its project's council, for each role, and the page of the run that was that council.
   "run-asks-council.operator": () => runCard({ ...RUN_ASKS, council: SPLIT, councilReasons: { [SPLIT.id]: CARD_REASONS } }),
   "run-asks-council.viewer": () => runCard({ ...RUN_ASKS, role: "viewer", council: SPLIT, requestTexts: undefined, questionChoices: undefined, waiting: undefined, chatAnswer: undefined }),
@@ -1498,8 +1510,11 @@ const DRAW = {
   // previews, which `console-actions.test.mjs` holds to these bytes.
   "task-question-preview.operator": async () => openSlotAfter(String(await TASK_DRAW["task-question.operator"]()), "p-wt-ask", { inner: ANSWER_PREVIEWS.choice, here: ["form", "Send answer"] }),
   "task-approval-preview.operator": async () => openSlotAfter(String(await TASK_DRAW["task-approval.operator"]()), "p-wt-ask", { inner: ANSWER_PREVIEWS.approval, here: ["form", "Decide"] }),
+  // Issue #1470: a To do on its task, the board, Needs you and Home, in every state, and the preview of a report and of an order.
+  ...TODO_ACTS_DRAW,
+  "task-todo-report-preview.operator": async () => openSlotAfter(String(await TODO_ACTS_DRAW["task-todo-done.operator"]()), "p-wt-ask", { inner: ANSWER_PREVIEWS.report, here: ["form", "Tell pi</span></button>"] }),
+  "task-todo-order-preview.operator": async () => openSlotAfter(String(await TODO_ACTS_DRAW["task-todo-order.operator"]()), "p-wt-ask", { inner: ANSWER_PREVIEWS.order, here: ["form", "Wait until that day</span></button>"] }),
   ...NEEDS_DRAW,
-  ...TODO_DRAW,
   ...FOLLOW_HOME,
   ...COUNCIL_SETTINGS_DRAW,
   // Issue #1242: the form's one preview, under the form that asked: a wider mandate, a day's cap that narrows, and what each does.

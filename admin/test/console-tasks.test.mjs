@@ -59,6 +59,9 @@ test("a question that waits keeps its task on the board however long no look has
   const parked = [{ jobId: "gh-asked", kind: "github", target: "Acme/api#131", reason: "awaiting-input", parkedAt: ago(9 * 24 * 60 * MIN) }, { jobId: "gh-answered", kind: "github", target: "acme/api#140", reason: "awaiting-input", answering: "gh-next", parkedAt: ago(MIN) }];
   const got = await readWorkLanes({ redis, now: TASKS_NOW, pending: whole, parked });
   assert.deepEqual([got.read, got.byItem], ["whole", { [item]: "you" }], "and one whose answer is being worked asks nobody");
+  // Issue #1470: one that waits on its record, whose answer waits in a job that names no item, is in line by the request it answers.
+  const late = await readWorkLanes({ redis, now: TASKS_NOW, pending: whole, parked: [{ ...parked[1], target: "acme/api#93", answering: "gh-console-93aa93aa93aa93aa", question: { mode: "resume", options: "todo" } }], waiting: waits([{ jobId: "gh-console-93aa93aa93aa93aa", item: null, queuedAt: ago(MIN) }]) });
+  assert.deepEqual([late.byItem, late.cards.line.map((c) => [c.item, c.waits, c.since])], [{ "github:acme/api#93": "line" }, [["github:acme/api#93", ["gh-console-93aa93aa93aa93aa"], ago(MIN)]]]);
   assert.deepEqual(got.cards.you.map((c) => [c.since, c.project, c.asks]), [[ago(9 * 24 * 60 * MIN), "api", ["gh-asked"]]]);
 });
 

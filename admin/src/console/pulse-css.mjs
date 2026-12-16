@@ -11,7 +11,7 @@
  */
 
 /** The sha256 of `PULSE_CSS` as UTF-8, which is the sha256 of `components/bundle.css` itself. */
-export const PULSE_CSS_SHA256 = "956e8d134165c40977776d939c57172b10e6e72b7f1e86a20e0d0810bc370b34";
+export const PULSE_CSS_SHA256 = "403030abdb0bfd2207065ff06d35263ee41b79473a50fcc224938d9b1a5d4af5";
 
 /** `components/bundle.css`, every byte. */
 export const PULSE_CSS = `/* pi-dispatch console, Pulse. One stylesheet for every page.
@@ -1238,9 +1238,12 @@ input.cst-n { width: 76px; }
 .mk--todo { background: var(--parked); color: var(--on-parked); }
 .mk--todo .ic { width: 12px; height: 12px; }
 .ny__steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
-.ny__steps label { display: flex; gap: 8px; align-items: baseline; cursor: pointer; }
+.ny__steps label { position: relative; display: flex; flex-wrap: wrap; gap: 0 8px; align-items: baseline; padding-left: 21px; cursor: pointer; }  /* who ticked it goes under the step, whole, where the two do not fit on one line */
 .ny__steps label > span { min-width: 0; overflow-wrap: anywhere; }  /* a step is the agent's line: a part's number has no space to break at */
-.ny__steps input { flex: none; margin: 0; accent-color: var(--parked); transform: translateY(2px); }
+.ny__steps input { position: absolute; left: 0; top: 4px; margin: 0; accent-color: var(--parked); }
+.ny__steps .ny__after { margin-left: 0; }
+.ny__steps [aria-busy="true"] span { color: var(--ink-muted); }  /* a press on its way: its box is set, and no line strikes it yet */
+.ny__who[aria-busy="true"]::after { content: " · saving"; }
 .ny__steps .is-done span { color: var(--ink-muted); text-decoration: line-through; }
 .ny__opts:not(:has([value="_wait"]:checked)) ~ .field[data-with="_wait"], .ny__opts:not(:has([value="_done"]:checked)) ~ .field[data-with="_done"] { display: none; }  /* as a box for words: the day it arrives, and what Done tells pi, show while their row is picked */
 .field-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr)); gap: 10px; }

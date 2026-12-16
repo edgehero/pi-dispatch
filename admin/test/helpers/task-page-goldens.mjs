@@ -203,7 +203,7 @@ export const TASK_DRAW = Object.freeze({
   "task-answered.viewer": async () => drawTask(gh("api", 131), { ...(await inLine({ plan: PLAN })), role: "viewer" }),
   "task-draft-sent.viewer": async () => drawTask(gh("api", 152), { ...(await inLine({ plan: PLAN }, { ...DRAFTED, answering: ANSWER_JOB })), role: "viewer", drafts: answerer([draftRow({ status: "sent", draftExists: false, sentBy: "ops", sentAt: ago(2 * MIN) })]) }),
   "task-fresh.operator": () => drawTask(gh("api", 90), { ...only(FRESH) }),
-  "task-fresh-answered.operator": async () => drawTask(gh("api", 90), await inLine({ plan: { ...PLAN, what: "question", target: "acme/api#90", questionId: Q90, generation: 2, said: { decision: "declined", label: null, words: "keep it in settings until the new page has tests" } }, ...ROW }, FRESH)),
+  "task-fresh-answered.operator": async () => drawTask(gh("api", 90), await inLine({ plan: { ...PLAN, what: "question", target: "acme/api#90", questionId: Q90, generation: 2, said: { decision: "declined", label: null, words: "keep it in settings until the new page has tests" } }, ...ROW }, { ...FRESH, answering: ANSWER_JOB })),
   "task-working.operator": () => drawTask(gh("web", 520)),
   "task-working.viewer": () => drawTask(gh("web", 520), { role: "viewer" }),
   "task-closed-working.operator": async () => { const s = await tasksSnapshot({ parked: [] }); const cards = { ...s.work.cards, work: s.work.cards.work.map((c) => (c.item === gh("web", 520) ? { ...c, type: "issue", itemState: "closed" } : c)) }; return drawTask(gh("web", 520), { snapshot: { ...s, work: { ...s.work, cards } } }); },

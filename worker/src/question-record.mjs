@@ -500,11 +500,16 @@ local function stands(rec, g)
  local s = rec.same
  return type(s) == 'table' and type(g) == 'number' and s.to == rec.generation and g >= s.from and g < rec.generation
 end
+-- todoHoldStands in question-todo.mjs: a report came after the last day somebody gave, so that day holds nothing any more.
+local function holdStands(rec)
+ local h = rec.hold
+ if type(h) ~= 'table' then return false end
+ local last = type(h.moved) == 'table' and h.moved.at or h.at
+ return not (type(rec.returned) == 'table' and tonumber(rec.returned.at) >= tonumber(last))
+end
 -- todoHeld in question-todo.mjs: held until a day that has not come, and not reported since.
 local function heldNow(rec)
- local h = rec.hold
- if rec.options ~= 'todo' or type(h) ~= 'table' or at >= tonumber(h['until']) then return false end
- return not (type(rec.returned) == 'table' and tonumber(rec.returned.at) >= tonumber(h.at))
+ return rec.options == 'todo' and holdStands(rec) and at < tonumber(rec.hold['until'])
 end
 -- What an open To do's own moves share: no other question has them, and each is on the generation the person saw.
 local function todoRefused(rec)
@@ -823,8 +828,16 @@ elseif op == 'hold' then
  if not day or day <= at then return {'refused', 'question-hold-past'} end
  if day - at > holdMax then return {'refused', 'question-hold-beyond'} end
  if tonumber(r.sessionUntil) and day > tonumber(r.sessionUntil) then return {'refused', 'question-hold-session'} end
- r.hold = {kind = p.kind, ['until'] = day, at = at, by = p.by}
- if type(p.note) == 'string' and p.note ~= '' then r.hold.note = p.note end
+ -- Another day for the same thing keeps who said it first and when, and says beside it who gave the new day: an order is the
+ -- one that was placed, however often its parcel is late. A note is the last one given; one left out keeps the one that is there.
+ local had = holdStands(r) and r.hold.kind == p.kind and r.hold or nil
+ r.hold = {kind = p.kind, ['until'] = day, at = had and had.at or at, by = had and had.by or p.by}
+ if had then r.hold.moved = day ~= tonumber(had['until']) and {at = at, by = p.by} or had.moved end
+ local note = p.note
+ -- A note is the words of who gave it: where that is not who the hold is by, it says who. The same words sent again are no new note.
+ local noteBy = p.by
+ if had and (note == nil or note == had.note) then note = had.note; noteBy = had.noteBy or had.by end
+ if type(note) == 'string' and note ~= '' then r.hold.note = note; if noteBy ~= r.hold.by then r.hold.noteBy = noteBy end end
  -- It waits out its day and then as long as any question: the expiry and the due index follow it, so no sweep ends it before.
  r.expiresAt = day + expiry
  redis.call('ZADD', KEYS[4], r.expiresAt, r.id)
@@ -877,7 +890,7 @@ function todoFieldsOk(record) {
 	const ticks = record.ticks ?? [];
 	if (!Array.isArray(ticks) || ticks.length > count || ticks.some((t) => !Number.isSafeInteger(t?.step) || t.step < 1 || t.step > count || !instant(t.at) || typeof t.by !== "string" || !BY.test(t.by)) || new Set(ticks.map((t) => t.step)).size !== ticks.length) return false;
 	const hold = record.hold;
-	if (hold !== undefined && (!isObject(hold) || !TODO_HOLD_KINDS.includes(hold.kind) || !instant(hold.until) || !instant(hold.at) || typeof hold.by !== "string" || !BY.test(hold.by))) return false;
+	if (hold !== undefined && (!isObject(hold) || !TODO_HOLD_KINDS.includes(hold.kind) || !instant(hold.until) || !instant(hold.at) || typeof hold.by !== "string" || !BY.test(hold.by) || (hold.noteBy !== undefined && (typeof hold.noteBy !== "string" || !BY.test(hold.noteBy))) || (hold.moved !== undefined && (!instant(hold.moved?.at) || typeof hold.moved.by !== "string" || !BY.test(hold.moved.by))))) return false;
 	return record.answer === undefined || (isObject(record.answer.report) && TODO_OUTCOMES.includes(record.answer.report.outcome) && typeof record.answer.by === "string" && BY.test(record.answer.by));
 }
 
@@ -957,6 +970,8 @@ export function publicQuestion(record) {
 		// Issue #1470: of a To do its counts, its day and its hold, so every reader can say when it is due; none of its words.
 		...(todoFactsOf(record) !== null ? { todo: todoFactsOf(record) } : {}),
 		generation: record.generation, askCount: record.askCount, askedRunId: record.askedRunId, askedAt: record.askedAt, firstAskedAt: record.firstAskedAt ?? record.askedAt, expiresAt: record.expiresAt, runs: [...record.runs],
+		// Issue #1470: the earlier generations that asked for the same, for `askStands`: an answer to one of them is an answer to this.
+		...(isObject(record.same) ? { same: { from: record.same.from, to: record.same.to } } : {}),
 		// Issue #1470: that the run its last answer started was refused before it began, when, and the reason's token; and that the
 		// run an answer starts begins without the conversation, which could not be saved.
 		...(record.state === "open" && record.returned ? { returned: { at: record.returned.at, reason: record.returned.reason } } : {}),
@@ -986,7 +1001,8 @@ export function questionRequestOf(record) {
  * A To do's words as an operator reads them (issue #1470), or null for any other record: `{ steps: [{ text, done, by?, at? }],
  * neededBy?, outsideCost?, report, for?, effects?, hold?, sessionUntil?, reported?, returned? }`, `report` what pi wants back
  * (`{ reference?, date?, note? }`, each true or what it is called), `reported` what a person said once they did, `{ outcome,
- * reference?, date?, note?, by, at }`, and `returned` the same of a report whose run did not start, with the run's `reason`. An operator's read only, as `questionRequestOf`
+ * reference?, date?, note?, by, at }`, and `returned` the same of a report whose run did not start, with the run's `reason`, `at` when it came
+ * back and `reportedAt` when the person sent it. An operator's read only, as `questionRequestOf`
  * is: names, steps, a cost, a reference and a note never reach a viewer, an agent's page, a run record or a log.
  */
 export function questionTodoOf(record) {
@@ -998,10 +1014,11 @@ export function questionTodoOf(record) {
 		steps: steps.map((text, i) => { const t = ticks.get(i + 1); return { text, done: t !== undefined, ...(t ? { by: t.by, at: t.at } : {}) }; }),
 		// In one order whoever draws them: the script's codec keeps none.
 		...asked, report: Object.fromEntries(REQUEST_TODO_REPORT.filter((part) => report[part] !== undefined).map((part) => [part, report[part]])),
-		...(record.state === "open" && isObject(record.hold) ? { hold: { ...record.hold } } : {}),
+		// Also once it was reported: that it was ordered, by whom and for when, stays true.
+		...(isObject(record.hold) ? { hold: { ...record.hold } } : {}),
 		...(record.sessionUntil !== undefined ? { sessionUntil: record.sessionUntil } : {}),
 		...(a ? { reported: { ...a.report, ...(typeof a.text === "string" && a.text !== "" ? { note: a.text } : {}), by: a.by, at: a.at } } : {}),
-		...(record.state === "open" && record.returned?.report ? { returned: { ...record.returned.report, ...(typeof record.returned.text === "string" && record.returned.text !== "" ? { note: record.returned.text } : {}), by: record.returned.by, at: record.returned.at, reason: record.returned.reason } } : {}),
+		...(record.state === "open" && record.returned?.report ? { returned: { ...record.returned.report, ...(typeof record.returned.text === "string" && record.returned.text !== "" ? { note: record.returned.text } : {}), by: record.returned.by, at: record.returned.at, ...(instant(record.returned.reportedAt) ? { reportedAt: record.returned.reportedAt } : {}), reason: record.returned.reason } } : {}),
 	};
 }
 
@@ -1172,14 +1189,16 @@ export function makeQuestionStore({ redis, now = () => Date.now(), prefix = QUES
 		 * Issue #1470: a person holds an open To do until a day: `kind` `ordered` (it is on its way) or `remind`, `until` the
 		 * instant it asks again, `note` a line for an operator. It stays open, starts no job and holds no slot. Refused as
 		 * `todoHoldProblem` words it, judged in the script against the record's own clock and its saved conversation's end.
+		 * Another day for a hold of the same kind that still stands keeps its first `at` and `by`, with `moved` (`{ at, by }`) who
+		 * gave the day it has now; a `note` left out keeps the note, and "" takes it away. `noteBy` is whose words the note is, where they are not `by`'s.
 		 */
-		hold: ({ id, generation, kind, until, note = "", by } = {}) => {
+		hold: ({ id, generation, kind, until, note, by } = {}) => {
 			const at = clock();
 			const why = at === null ? "clock-invalid" : todoHoldProblem({ kind, until, note, now: at });
 			if (why !== null || !Number.isSafeInteger(generation) || typeof by !== "string" || !BY.test(by)) return Promise.resolve({ refused: why ?? "question-hold-invalid" });
-			return move("hold", id, { generation, kind, day: until, note: todoHoldNote(note), by });
+			return move("hold", id, { generation, kind, day: until, ...(note === undefined ? {} : { note: todoHoldNote(note) }), by });
 		},
-		/** Issue #1470: take a hold off ("they came early"), so the To do asks again now; none on it is `ok` unchanged. */
+		/** Issue #1470: take a hold off ("it came early"), so the To do asks again now; none on it is `ok` unchanged. */
 		release: ({ id, generation } = {}) => (Number.isSafeInteger(generation) ? move("release", id, { generation }) : Promise.resolve({ refused: "question-hold-invalid" })),
 		/**
 		 * Issue #1166: a resident's answer reached its /inbox as the file of sequence `seq`: answered to claimed, behind the

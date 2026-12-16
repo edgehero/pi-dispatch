@@ -160,7 +160,10 @@ deploy on gh-9a10") and it drafts the answer as a card with `dispatch_answer`:
   else, and the console checks the choice against the choices the question offers now, as Needs you's own load reads them.
 - **Why**, in the chat's own words, from the question's choices and what it read.
 
-It drafts nothing for a [To do](questions.md#a-to-do): only the person who did the thing can report it.
+For a [To do](questions.md#a-to-do) it writes down what you tell it ("I ordered the batteries of docs#93, they arrive on
+Saturday"): done, with the reference, the date and the note you gave, that you cannot do it and why, or the day it should
+ask again. The card shows each of them, and it is kept as your word once you confirm. It cannot tick a step, and while a
+report of the To do is in line it drafts no other.
 
 Nothing is sent until you press **Review and confirm** on the card and confirm the console's own preview, in your own
 session: the same preview the question's task shows (what is sent, where, and what it reserves, since an answer starts a
@@ -196,7 +199,7 @@ page shows the answer):
 | `dispatch_council_notes` | Drafts your decision notes for a council, from what you tell it. It is never shown the notes that are there. | A card with the whole text |
 | `dispatch_artifact_pin`, `dispatch_artifact_unpin` | Pins a kept file or page to Overview, or takes a pin off. | At once |
 | `dispatch_list_move`, `dispatch_list_pin`, `dispatch_list_unpin` | Moves a central list's items, pins or unpins one. | At once |
-| `dispatch_answer` | Drafts an answer to a parked question or a decision on an approval ([above](#answering-for-you)). | A card |
+| `dispatch_answer` | Drafts an answer to a parked question or a decision on an approval, or writes down what became of a To do ([above](#answering-for-you)). | A card |
 
 Adding, changing or deleting a central list is yours: the chat says so and links Projects > Lists (`/projects/lists`). So are a
 council's members, their models, a higher cap or mode, and starting one: those are on the project's Settings.

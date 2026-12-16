@@ -101,11 +101,26 @@ function askRolesOf(out) {
  * decision words, the reason's label, and what it says once confirmed.
  */
 export const CHAT_ANSWER_LINE = "An answer for you to confirm";
-export const CHAT_ANSWER_KINDS = Object.freeze({ approval: "Approval of run", question: "Question of run", resident: "Question from resident" });
+export const CHAT_ANSWER_KINDS = Object.freeze({ approval: "Approval of run", question: "Question of run", resident: "Question from resident", todo: "To do of run" });
 export const CHAT_ANSWER_DECISIONS = Object.freeze({ approve: "Approve", decline: "Decline" });
 export const CHAT_ANSWER_WHY = "Why:";
 export const CHAT_ANSWER_SENT_WORDS = "Confirmed in your session: sent as your answer, through the fleet chat.";
-const ANSWER_ACTIONS = Object.freeze(["parked-answer", "question-answer"]);
+/** Issue #1470: what a To do's card says became of it, by its body's own word, and what it says once confirmed. */
+export const CHAT_TODO_SAYS = Object.freeze({ done: "Done", cannot: "Can't do this", ordered: "Ordered, not in yet", remind: "Remind me" });
+export const CHAT_TODO_SENT_WORDS = "Confirmed in your session: kept as your word, through the fleet chat.";
+const ANSWER_ACTIONS = Object.freeze(["parked-answer", "question-answer", "todo-report", "todo-hold"]);
+/** A day of a card's body (`YYYY-MM-DD`) in words, or null: with its year always, since a conversation is read long after it was held and a card has no clock. */
+function dayWords(day) {
+  const at = /^\d{4}-\d{2}-\d{2}$/.test(text(day)) ? new Date(`${day}T00:00:00Z`) : null;
+  return at === null || Number.isNaN(at.getTime()) ? null : `${["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][at.getUTCDay()]} ${at.getUTCDate()} ${["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][at.getUTCMonth()]} ${at.getUTCFullYear()}`;
+}
+/** What a To do's card binds, from its body alone: `{ says, facts, text }`, or null where the body says nothing a To do takes. */
+function todoSaid(action, body) {
+  const word = action === "todo-report" ? (["done", "cannot"].includes(body.outcome) ? body.outcome : null) : ["ordered", "remind"].includes(body.hold) ? body.hold : null;
+  const day = dayWords(action === "todo-report" ? body.date : body.day);
+  if (word === null || (action === "todo-hold" && day === null)) return null;
+  return { says: CHAT_TODO_SAYS[word], facts: [...(text(body.reference) !== "" ? [`Reference: ${body.reference}`] : []), ...(day === null ? [] : [action === "todo-report" ? `Date: ${day}` : `Asks again on ${day}`])], text: text(body.note) || null };
+}
 const CHOICE_KEY_RE = /^[a-z0-9][a-z0-9-]{0,23}$/;
 
 /**
@@ -116,6 +131,9 @@ const CHOICE_KEY_RE = /^[a-z0-9][a-z0-9-]{0,23}$/;
  */
 export function answerViewOf(a, action, body) {
   if (!isObject(a) || !ANSWER_ACTIONS.includes(action) || !isObject(body) || !Object.hasOwn(CHAT_ANSWER_KINDS, a.kind)) return null;
+  // Issue #1470: a To do's card is a report or a hold, and nothing else is.
+  const todo = action.startsWith("todo-") ? todoSaid(action, body) : null;
+  if (action.startsWith("todo-") !== (a.kind === "todo") || (a.kind === "todo" && todo === null)) return null;
   const key = CHOICE_KEY_RE.test(text(body.choice)) ? body.choice : null;
   const said = isObject(a.said) && isObject(a.said.choice) && a.said.choice.key === key && text(a.said.choice.label) !== "" ? a.said.choice.label : null;
   const decision = Object.hasOwn(CHAT_ANSWER_DECISIONS, body.decision) ? body.decision : null;
@@ -130,9 +148,13 @@ export function answerViewOf(a, action, body) {
     why: text(a.why) || null,
     choice: key !== null ? { key, label: said } : null,
     decision,
-    text: typeof body.text === "string" && body.text !== "" ? body.text : null,
+    text: todo !== null ? todo.text : typeof body.text === "string" && body.text !== "" ? body.text : null,
+    ...(todo === null ? {} : { todo: { says: todo.says, facts: todo.facts } }),
   };
 }
+
+/** What a card says once its person confirmed it: an answer was sent, and a To do's report or day is kept as their word. */
+export const answerSentWords = (a) => (a.todo ? CHAT_TODO_SENT_WORDS : CHAT_ANSWER_SENT_WORDS);
 
 /** An answer card's choice in words (issue #1292): `Choose "label" (key)`, or the key alone where no label was read. */
 export const answerChoiceWords = (choice) => `Choose ${choice.label ? `"${choice.label}" (${choice.key})` : choice.key}`;
@@ -151,6 +173,7 @@ export function answerNoteText(proposal) {
   const a = proposal?.answer ?? null;
   const what = a?.resident ? `resident ${a.resident}'s question` : a?.run ? `run ${a.run}` : "the question";
   const said = a?.choice ? `the choice ${a.choice.key}` : a?.decision ? (a.decision === "approve" ? "approval" : "a decline") : "your written answer";
+  if (a?.todo) return `You confirmed "${a.todo.says}" for the To do of ${what}, kept as your word through the fleet chat.`.slice(0, 300);
   return `You confirmed ${said} for ${what}, sent as your answer through the fleet chat.`.slice(0, 300);
 }
 

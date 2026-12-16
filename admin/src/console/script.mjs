@@ -344,6 +344,8 @@ export const CONSOLE_SCRIPT = `"use strict";
   // a closed tab, except for switched: that page was drawn for someone else.
   function toLogin(r) {
     endSetupPrivate();
+    // A step pressed under a session that ended can be sent by nobody: this trip is the page's own, so nothing asks about it.
+    tickDrop();
     var query = [];
     if (isReason(r)) query.push("ended=" + r);
     var here = location.pathname + (location.search || "");
@@ -363,7 +365,7 @@ export const CONSOLE_SCRIPT = `"use strict";
   var personQuery = pagePerson === null ? "" : "&" + PERSON_PARAM + "=" + encodeURIComponent(pagePerson);
   // A JSON post; \`mine\` sends the page's person with it (a preview or a confirm, made on the session's behalf), and
   // \`asked\` the kept page whose button asked for it (issue #1192, \`page-ask.mjs\`).
-  function post(path, body, mine, signal, asked) {
+  function post(path, body, mine, signal, asked, outlives) {
     if (typeof fetch !== "function") return Promise.reject(new Error("this browser cannot send a request"));
     var headers = { "content-type": "application/json" };
     if (mine && pagePerson !== null) headers[PERSON_HEADER] = pagePerson;
@@ -373,7 +375,8 @@ export const CONSOLE_SCRIPT = `"use strict";
       credentials: "same-origin",
       headers: headers,
       body: JSON.stringify(body),
-      ...(signal ? { signal: signal } : {})
+      ...(signal ? { signal: signal } : {}),
+      ...(outlives === true ? { keepalive: true } : {})
     }).then(function (res) {
       return res.json().catch(function () { return {}; }).then(function (json) {
         return { ok: res.ok, status: res.status, body: json };
@@ -760,7 +763,7 @@ export const CONSOLE_SCRIPT = `"use strict";
     outTimer = later(unconfirmed, SIGN_OUT_TIMEOUT_MS);
     post("/logout", {}).then(function (r) {
       // Any press's 200 is the sign-out, whichever press it answers.
-      if (r.status === 200) newTaskForget();
+      if (r.status === 200) { newTaskForget(); tickDrop(); }
       if (r.status === 200) location.assign(r.body && r.body.device === "unerased" ? "/login?ended=device-kept" : "/login");
       else unconfirmed();
     }, unconfirmed);
@@ -1795,7 +1798,7 @@ ${FIT_JS}
     slotForm = form;
     slotOpener = opener || null;
     slotCardEl = slotCard(form);
-    slotFind = formKey(form, action, slotOpener);
+    slotFind = formKey(form, form.getAttribute("data-action") || action, slotOpener);
     slotAction = action;
     slotLabel = label;
     slotTicket = null;
@@ -1853,6 +1856,12 @@ ${FIT_JS}
   var landing = false;
   var landed = false;
   var LANDS_AT = "pd-lands-at";
+  // The page a form says is read once its change was made (data-lands, issue #1470: a To do's address says which of its choices was
+  // open, which is over then), or null for the one it stands on.
+  function landsOn(form) {
+    var to = form && typeof form.getAttribute === "function" ? form.getAttribute("data-lands") : null;
+    return typeof to === "string" && /^[/][^/\\\\]/.test(to) && to !== location.pathname + location.search ? to : null;
+  }
   function reloadDone(to) {
     if (typeof to === "string") {
       try { sessionStorage.setItem(LANDS_AT, to); } catch (e) { /* the page comes all the same */ }
@@ -1926,7 +1935,8 @@ ${FIT_JS}
       var key = formKey(forms[i], find.action, null);
       if (key.fields !== find.fields) continue;
       var buttons = forms[i].querySelectorAll("button[type=submit]");
-      return buttons[find.at] || buttons[0] || null;
+      // A step of a To do has no button: its box is the press (issue #1470).
+      return buttons[find.at] || buttons[0] || (forms[i].hasAttribute("data-tick") ? forms[i].querySelector("input[type=checkbox]") : null);
     }
     return null;
   }
@@ -2164,7 +2174,7 @@ ${FIT_JS}
           try { askedCard.dispatchEvent(new CustomEvent("pi-dispatch-confirmed", { detail: { action: slotAction } })); } catch (e) { /* the card keeps its button; the change is made */ }
         }
         else if (typeof b.requestId === "string" && /^sb-[0-9a-f]{32}$/.test(b.requestId) && typeof b.host === "string" && /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(b.host)) reloadDone("/runs/sandboxes?request=" + encodeURIComponent(b.requestId) + "&host=" + encodeURIComponent(b.host));
-        else reloadDone();
+        else reloadDone(landsOn(slotForm));
         return;
       }
       if (signedOut(c)) return;
@@ -2188,7 +2198,7 @@ ${FIT_JS}
     if (!t || t.disabled || (typeof slot.contains === "function" && !slot.contains(t))) return;
     if (t.hasAttribute("data-confirm")) confirmNow();
     else if (t.hasAttribute("data-put")) putInForm(t);
-    else if (t.hasAttribute("data-again")) { if (slotAsk) askAction(slotAsk.frame, slotAsk.action, slotAsk.body, true); else if (slotForm) preview(slotForm, slotAction, slotLabel, slotOpener, true); }
+    else if (t.hasAttribute("data-again")) { if (slotAsk) askAction(slotAsk.frame, slotAsk.action, slotAsk.body, true); else if (slotForm) preview(slotForm, slotForm.querySelector("[data-action-is]") ? actionOf(slotForm) : slotAction, slotLabel, slotOpener, true); }
     else if (t.hasAttribute("data-reload")) { if (!t.hasAttribute("href")) { if (slotEnded !== null) toLogin(slotEnded); else if (slotMade) reloadDone(); else location.reload(); } }
     else closeSlot();
   });
@@ -2220,14 +2230,16 @@ ${FIT_JS}
     // Issue #1325: a card's ? opened to read, for the same reason.
     if (panel.querySelector("details.wf-tip[open]")) return true;
     var active = document.activeElement;
-    if (active && panel.contains(active) && isField(active) && active.closest && active.closest(HELD_FORMS)) return true;
+    // Never a step of a To do (issue #1470): its box is a press, made as it is pressed, and holds nothing half made. Held, the panel said
+    // "Updates paused" over the steps and moved them under the pointer, so that the next press took the first one back.
+    if (active && panel.contains(active) && isField(active) && active.closest && active.closest(HELD_FORMS) && !active.closest("form[data-tick]")) return true;
     return changedField(panel) !== null;
   }
   // The first field of a held form changed from what the server drew, or null: the one list both the hold and the note's
   // Show it now read (issue #1356), so Show it now can never pass over a change the hold keeps. A write's list counts too:
   // Show it now closes an open editor, and a choice made in it must hold the panel rather than go with it.
   function changedField(panel) {
-    var fields = panel.querySelectorAll("form[data-action] input:not([type=hidden]), form[data-action] textarea, form.filterbar input:not([type=hidden]), form[data-live-hold] input:not([type=hidden]), form[data-live-hold] textarea");
+    var fields = panel.querySelectorAll("form[data-action]:not([data-tick]) input:not([type=hidden]), form[data-action] textarea, form.filterbar input:not([type=hidden]), form[data-live-hold] input:not([type=hidden]), form[data-live-hold] textarea");
     return changedIn(fields, panel.querySelectorAll("form[data-action] select, form.filterbar select, form[data-live-hold] select, form[data-provider-key-form] select"));
   }
   // The first of these fields and lists that is not as the server drew it, or null.
@@ -2282,6 +2294,7 @@ ${FIT_JS}
       if (el.id === "p-wn-next") { newTaskEnded(); newTaskReadings(); }
       if (el.id === "p-wn-pi") newTaskDrafted(true);
       if (el.id === "p-wh-new") homeHint();
+      tickMarks(el);
     });
     if (keep) keepFocus(el, keep);
   }
@@ -2506,6 +2519,7 @@ ${FIT_JS}
   function enableAnswererControls(root) {
     var controls = typeof root.querySelectorAll === "function" ? root.querySelectorAll("[data-answerer-control]") : [];
     for (var ac = 0; ac < controls.length; ac++) controls[ac].disabled = false;
+    if (typeof needBoxes === "function") needBoxes(root);
   }
   enableAnswererControls(document);
   function enableConfigControls(root) {
@@ -2853,6 +2867,48 @@ ${FIT_JS}
     var el = event.target, box = el && el.value ? closestOf(el, "[data-with]") : null;
     var rows = box && el.form ? el.form.elements : [];
     for (var i = 0; i < rows.length; i++) if (rows[i].type === "radio" && rows[i].value === box.getAttribute("data-with")) rows[i].checked = true;
+    if (box && el.form) needBoxes(el.form);
+  });
+  // Issue #1470: a way of a request's form may be an action of its own (data-action-is), as a To do's Ordered is beside its Done. The
+  // form's own stands while nothing is picked, and is what the form is found by after a swap.
+  function actionOf(form) {
+    var rows = typeof form.querySelectorAll === "function" ? form.querySelectorAll("input[type=radio][data-action-is]") : [];
+    for (var i = 0; i < rows.length; i++) if (rows[i].checked) return rows[i].getAttribute("data-action-is");
+    return form.getAttribute("data-action") || "";
+  }
+  // A box a way needs (data-needed) is required only while that way is picked: a browser sends no form over a required box it
+  // does not show, and says nothing a person can act on.
+  function needBoxes(root) {
+    var boxes = typeof root.querySelectorAll === "function" ? root.querySelectorAll("[data-needed]") : [];
+    for (var i = 0; i < boxes.length; i++) {
+      var of = closestOf(boxes[i], "[data-with]"), rows = of && boxes[i].form ? boxes[i].form.elements : [], on = !of;
+      for (var r = 0; r < rows.length; r++) if (rows[r].type === "radio" && rows[r].checked && rows[r].value === of.getAttribute("data-with")) on = true;
+      boxes[i].required = on;
+    }
+    var ways = typeof root.querySelectorAll === "function" ? root.querySelectorAll("[data-way-said]") : [];
+    for (var w = 0; w < ways.length; w++) waySaid(ways[w]);
+  }
+  // The one button of a To do's form says what the picked way does: Ordered tells pi nothing yet, so it names the day it waits for.
+  function waySaid(said) {
+    var form = closestOf(said, "form"), waits = form && actionOf(form) === "todo-hold";
+    var day = waits ? form.querySelector("input[type=date][data-needed]") : null;
+    said.textContent = waits ? said.getAttribute("data-wait") + " " + dayWords(day ? day.value : "") : said.getAttribute("data-tell");
+    var glyph = closestOf(said, "button"), use = glyph ? glyph.querySelector("use") : null;
+    if (use) use.setAttribute("href", waits ? "#i-clock" : "#i-comment");
+  }
+  var DAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  var MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  function dayWords(value) {
+    var day = new Date(value + "T00:00:00Z");
+    return isNaN(day.getTime()) ? "that day" : DAY_NAMES[day.getUTCDay()] + " " + day.getUTCDate() + " " + MONTH_NAMES[day.getUTCMonth()];
+  }
+  needBoxes(document);
+  document.addEventListener("change", function (event) { if (event.target && event.target.type === "radio" && event.target.form) needBoxes(event.target.form); });
+  // The button of a form that asks for a day names the day that is in its field (data-day-said), as the server drew its first one.
+  document.addEventListener("input", function (event) {
+    var el = event.target, form = el && el.type === "date" ? el.form : null, said = form ? form.querySelector("[data-day-said]") : null, way = form ? form.querySelector("[data-way-said]") : null;
+    if (said) said.textContent = dayWords(el.value);
+    if (way) waySaid(way);
   });
   // \`opener\` is the button that was pressed: of a form's named buttons only that one says anything (New task's Only open
   // the issue beside Create task), where every one of them stands in the form's elements.
@@ -2866,14 +2922,15 @@ ${FIT_JS}
       if (el.type === "submit" && opener && el !== opener) continue;
       if (el.type === "checkbox") { if (el.checked) out[el.name] = true; continue; }
       // A request's rows (issue #1357): the picked one is sent under its own key, and a row's words only while it is picked.
-      if (el.type === "radio") { if (el.checked && el.getAttribute("data-key")) out[el.getAttribute("data-key")] = el.value; continue; }
+      if (el.type === "radio") { if (el.checked && el.getAttribute("data-key")) out[el.getAttribute("data-key")] = el.getAttribute("data-posts") || el.value; continue; }
       var of = typeof el.closest === "function" ? el.closest("[data-with]") : null, on = !of;
       for (var r = 0; of && r < els.length; r++) if (els[r].type === "radio" && els[r].checked && els[r].value === of.getAttribute("data-with")) on = true;
       if (!on) continue;
       // What pi drafts from is the words in New task's box as it is asked, which stand in another form (issue #1358).
       var t = el.getAttribute("data-type");
       var v = t === "nt-words" && newTaskWords ? newTaskWords.value : el.value;
-      if (v === "") continue;
+      // Issue #1470: a note that stands already is sent empty where a person emptied it; left out, it would stay.
+      if (v === "" && el.getAttribute("data-sends-empty") === null) continue;
       // Issue #1456: a turn limit is a number, or the word for none.
       if (t === "turns" && v.trim() === "none") { out[el.name] = "none"; continue; }
       if (t === "int" || t === "turns") {
@@ -2952,7 +3009,13 @@ ${FIT_JS}
     var form = ev.target;
     if (!form || !form.matches || !form.matches("form[data-action]")) return;
     ev.preventDefault();
-    var action = form.getAttribute("data-action") || "";
+    // Issue #1470: a step's form has no button, and a browser that sends it on Enter all the same has pressed its box.
+    if (form.hasAttribute("data-tick")) {
+      var step = form.querySelector("input[type=checkbox]");
+      if (step && !step.disabled) { step.checked = !step.checked; tickPressed(form, step); }
+      return;
+    }
+    var action = actionOf(form);
     if (!/^[a-z0-9-]{1,40}$/.test(action) || !slot) return;
     // Issue #1294: a Move menu's button moves at once with an Undo, as a drop does (boardMove, below); so do the board's
     // Add box and each Not on the roadmap button. Making a new item writes on the forge, so it previews as any form.
@@ -2966,6 +3029,148 @@ ${FIT_JS}
     // The same press again while it is applied, or while the page is read again after it: one change, one answer.
     if (slotQuiet && (slotConfirming || form === slotForm)) return;
     preview(form, action, submitText(form, ev), submitterOf(form, ev));
+  });
+  // ---- a To do's steps (issue #1470) ----
+  // THE OTHER PRESS THAT NEEDS NO CONFIRM (design/system/README.md): a step ticked or taken back starts, stops and spends nothing, every
+  // operator sees it, and the same box takes it back. It asks the same preview and confirms it, where the server's own answer says
+  // it applies at once, and then puts the steps as the server draws them in their place, on every part of the page that draws them.
+  // The page is not read again, so nothing scrolls, the focus stays on the box and what is typed beside it stays.
+  // One at a time, in the order they were pressed: the next may be pressed while the last is on its way, and none is lost. A press
+  // on its way is marked (aria-busy) until its answer is in, in a panel that is drawn anew meanwhile too, and leaving the page before
+  // that asks first. A box that is not made goes back to what stands, and why is said under the steps: never in the slot, which may
+  // hold the preview of a report somebody is reading. Pressing the box again asks again.
+  var tickWaits = [];
+  var tickNow = null;
+  var tickWhy = [];
+  function tickDrop() { tickWaits = []; tickNow = null; }
+  function tickKey(form) { return formKey(form, "todo-tick", null).fields; }
+  function tickPressed(form, box) {
+    var body;
+    try { body = bodyOf(form); } catch (e) { return; }
+    body.done = box.checked;
+    // What was said of the presses before it goes, but for one that failed in the same row of presses: each is said until that row is over.
+    var key = tickKey(form);
+    tickWhy = tickNow === null ? [] : tickWhy.filter(function (w) { return w.key !== key; });
+    tickWaits.push({ form: form, done: box.checked, key: key, body: body });
+    tickMarks(document);
+    tickNext();
+  }
+  // The box of this press in \`root\` now: an update may have drawn it anew since.
+  function tickBox(t, root) {
+    var forms = root.querySelectorAll("form[data-tick]");
+    for (var i = 0; i < forms.length; i++) if (tickKey(forms[i]) === t.key) return forms[i].querySelector("input[type=checkbox]");
+    return null;
+  }
+  function tickParts(t) {
+    return /^[a-f0-9]{64}$/.test(String(t.body.questionId)) ? document.querySelectorAll('[data-todo-steps="' + t.body.questionId + '"]') : [];
+  }
+  // The presses on their way, and why one was not made, as \`root\` shows them.
+  function tickMarks(root) {
+    var busy = typeof root.querySelectorAll === "function" ? root.querySelectorAll("[data-todo-steps] [aria-busy]") : [];
+    for (var i = 0; i < busy.length; i++) busy[i].removeAttribute("aria-busy");
+    var all = (tickNow ? [tickNow] : []).concat(tickWaits);
+    for (var w = 0; w < all.length; w++) {
+      var parts = tickParts(all[w]);
+      for (var p = 0; p < parts.length; p++) {
+        var box = tickBox(all[w], parts[p]);
+        if (!box) continue;
+        box.checked = all[w].done;
+        closestOf(box, "li").setAttribute("aria-busy", "true");
+        var said = parts[p].querySelector("[data-todo-said]");
+        if (said) said.setAttribute("aria-busy", "true");
+      }
+    }
+    var old = typeof root.querySelectorAll === "function" ? root.querySelectorAll("[data-todo-why]") : [];
+    for (var o = 0; o < old.length; o++) { old[o].textContent = ""; old[o].hidden = true; }
+    for (var y = 0; y < tickWhy.length; y++) {
+      var mine = tickParts(tickWhy[y]);
+      for (var m = 0; m < mine.length; m++) { var why = mine[m].querySelector("[data-todo-why]"); if (why) { why.textContent += (why.textContent ? " " : "") + tickWhy[y].text; why.hidden = false; } }
+    }
+  }
+  function tickDrawn(t, html, before, told) {
+    var parts = tickParts(t);
+    var said = null;
+    for (var i = 0; i < parts.length; i++) {
+      var part = parts[i];
+      var steps = html[part.hasAttribute("data-todo-full") ? "full" : "row"];
+      if (typeof steps !== "string" || steps === "") continue;
+      var at = typeof part.contains === "function" && part.contains(document.activeElement) ? closestOf(document.activeElement, "form[data-tick]") : null;
+      var key = at ? tickKey(at) : null;
+      outside(function () {
+        part.innerHTML = steps;
+        enableAnswererControls(part);
+        try { localTimes(part); } catch (e) { /* the times stay UTC */ }
+      });
+      var back = key === null ? null : tickBox({ key: key }, part);
+      if (back) try { back.focus({ preventScroll: true }); } catch (e) { /* the focus stays on the page */ }
+      // An update held since before this was made shows the step as it was; the one this change causes is on its way.
+      var panel = closestOf(part, "[data-panel]");
+      if (panel && before[panel.id] !== undefined && pending[panel.id] === before[panel.id]) delete pending[panel.id];
+      said = part.querySelector("[data-todo-said]");
+    }
+    tickSay(told + (said ? " " + said.textContent + "." : ""));
+    later(release, 0);
+  }
+  // Said to a screen reader, which sees no box change: a region made before it speaks, emptied first.
+  function tickSay(text) {
+    var live = document.querySelector("[data-todo-live]");
+    var main = document.getElementById("main");
+    if (!live && main) {
+      live = document.createElement("p");
+      live.className = "sr";
+      live.setAttribute("role", "status");
+      live.setAttribute("data-todo-live", "");
+      main.appendChild(live);
+    }
+    if (!live) return;
+    live.textContent = "";
+    later(function () { live.textContent = text; }, 60);
+  }
+  function tickNext() {
+    if (tickNow !== null || tickWaits.length === 0) return;
+    var t = tickNow = tickWaits.shift();
+    var over = function () { tickNow = null; tickMarks(document); tickNext(); };
+    var step = "step " + t.body.steps;
+    var not = function (why) {
+      var parts = tickParts(t);
+      for (var i = 0; i < parts.length; i++) { var here = tickBox(t, parts[i]); if (here) here.checked = here.defaultChecked; }
+      tickWhy.push({ key: t.key, body: t.body, text: why });
+      tickSay(why);
+      over();
+    };
+    // The console's own sentence, after what did not happen; a session that ended is told by the page as everywhere else.
+    var refused = function (r) {
+      var b = r.body || {};
+      if (r.status === 401) { tickWaits = []; not(CONFIRM_SIGNED_OUT); probe({ ok: "reload", ended: own(b, "ended") && isReason(b.ended) ? b.ended : null }, false); return; }
+      var says = errorOf(r);
+      not((t.done ? "Step " + t.body.steps + " was not ticked. " : "The tick of " + step + " was not taken back. ") + says.charAt(0).toUpperCase() + says.slice(1) + (/[.!?]$/.test(says) ? "" : "."));
+    };
+    var before = Object.assign(Object.create(null), pending);
+    post("/api/act/todo-tick/preview", t.body, true).then(function (r) {
+      var b = r.body || {};
+      if (!r.ok) return refused(r);
+      // Somebody else pressed it meanwhile: the steps as they stand now, which is what was asked for.
+      if (b.unchanged === true && b.stepsHtml && typeof b.stepsHtml === "object") { tickDrawn(t, b.stepsHtml, before, t.done ? "It was ticked already." : "It was not ticked any more."); over(); return; }
+      if (b.atOnce !== true || b.paid === true || typeof b.ticket !== "string") return not("This console asks for a Confirm before " + step + " is " + (t.done ? "ticked" : "taken back") + ". Reload the page to press it there.");
+      // Sent so that it is made although the page is left before its answer is in.
+      return post("/api/act/todo-tick/confirm", { ticket: b.ticket }, true, undefined, undefined, true).then(function (c) {
+        var html = c.body && c.body.stepsHtml;
+        if (!c.ok) return refused(c);
+        if (!html || typeof html !== "object") { over(); reloadDone(); return; }
+        tickDrawn(t, html, before, t.done ? "Ticked." : "Taken back.");
+        over();
+      }, function () { not("The console did not answer, so " + step + " may or may not have changed. Press it again: it then shows how it stands."); });
+    }, function () { not("The console could not be reached, so " + step + " was not " + (t.done ? "ticked" : "taken back") + ". Press it again once it answers."); });
+  }
+  document.addEventListener("change", function (ev) {
+    var form = ev.target && ev.target.type === "checkbox" ? closestOf(ev.target, "form[data-tick]") : null;
+    if (form) tickPressed(form, ev.target);
+  });
+  // A press takes two requests, and the page that left could not send the second one: so leaving asks while any is on its way.
+  if (typeof window !== "undefined" && window && typeof window.addEventListener === "function") window.addEventListener("beforeunload", function (ev) {
+    if (tickNow === null && tickWaits.length === 0) return;
+    if (typeof ev.preventDefault === "function") ev.preventDefault();
+    ev.returnValue = "";
   });
   // ---- the roadmap board (issue #1294) ----
   // A person's move on a project's Roadmap tab applies at once, with a one-click Undo (the owner's decision of 7 Dec,

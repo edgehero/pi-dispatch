@@ -46,6 +46,12 @@ export function html(strings, ...values) {
   return new SafeHtml(out);
 }
 
+/** A text with its line breaks, where the stylesheet keeps them: each line escaped on its own, the break the page's own. */
+export function linesOf(text) {
+  return String(text ?? "").split("\n").map((line, i) => (i === 0 ? line : html`
+${line}`));
+}
+
 /**
  * Join already-built fragments into one. Throws on anything that is not a fragment, so a string can never be
  * smuggled past the escaping by wrapping it.

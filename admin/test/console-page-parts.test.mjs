@@ -132,7 +132,8 @@ test("a To do has the mark of what only a person can do, wherever it stands, and
   // As today's pages draw it: the list, the board and the task, and an empty slot on the held one's. The states a request can be in are
   // named below the list, a To do's with its mark.
   const marked = (f) => [...readFileSync(new URL(`panels/${f}.html`, GOLDENS), "utf8").split('id="p-wrq-states"')[0].matchAll(/class="mk mk--todo"[^>]*title="([^"]+)"/g)].map((m) => m[1]);
-  assert.deepEqual([marked("todo-needs.operator"), marked("todo-needs.viewer"), marked("todo-board.operator"), marked("todo-due.operator"), marked("todo-held.operator")], [["Yours to do", "Yours to do"], ["A person&#39;s to do", "A person&#39;s to do"], ["Yours to do", "Yours to do"], ["Yours to do"], []]);
+  const mine = "Yours to do", theirs = "A person&#39;s to do";
+  assert.deepEqual([marked("needs-todo.operator"), marked("needs-todo.viewer"), marked("tasks-todo.operator"), marked("task-todo.operator"), marked("task-todo-held.operator")], [[mine, mine, mine], [theirs, theirs, theirs], [mine], [mine], []]);
 });
 
 test("a mark names its reader only to one who can act on it: a viewer and an agent read a person (#1325)", () => {

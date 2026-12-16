@@ -382,11 +382,11 @@ test("the box for a person's own words stands in the form and shows while its ro
 });
 
 test("a question without a conversation that has its answer in line reads as answered everywhere on the page, not as waiting for you", async () => {
-  const page = await drawTask(gh("api", 90), await inLine({ plan: { ...PLAN, target: "acme/api#90", questionId: FRESH.question.id, generation: 2 } }, FRESH));
+  const page = await drawTask(gh("api", 90), await inLine({ plan: { ...PLAN, target: "acme/api#90", questionId: FRESH.question.id, generation: 2 } }, { ...FRESH, answering: ANSWER_JOB }));
   assert.deepEqual(formsOf(section(page, "p-wt-ask")).map((f) => f.action), ["answer-withdraw"]);
   assert.match(section(page, "p-wt-props"), /<dt>Status<\/dt><dd><span class="badge[^"]*">(?:(?!<\/span>).)*In line<\/span>/);
   assert.ok(!page.includes("How an answer travels"), "nothing is asked of a person now");
-  // Another question's answer in line on the item is not this one's.
+  // Another question's answer in line on the item is not this one's: the reader matches the question's id (console-todo.test.mjs), so its row says none.
   const other = await drawTask(gh("api", 90), await inLine({ plan: { ...PLAN, questionId: "1".repeat(64) } }, FRESH));
   assert.equal(answerFormOf(other, "question-answer").action, "question-answer");
   assert.equal(answeringJobOf({ jobId: "gh-1" }, { data: {} }), null);
@@ -397,6 +397,13 @@ test("the banner after Confirm drops its Withdraw once the worker has the answer
   const deps = (got) => ({ fleet: { answerBackCheck: async () => got } });
   assert.equal(await answerFlashNow(flash, deps({ plan: PLAN })), flash, "still in line");
   assert.deepEqual(await answerFlashNow(flash, deps({ refusal: "taken", answer: true })), { ...flash, inverse: null, undo: UNDO_SENTENCES.answer });
+  // Issue #1470: a report's banner has a report's words, and one whose job was taken back says that pi does not have it.
+  const sent = { ...flash, kind: "todo-report" };
+  assert.deepEqual(await answerFlashNow(sent, deps({ refusal: "taken", answer: true })), { ...sent, inverse: null, undo: UNDO_SENTENCES.todoReport });
+  for (const f of [flash, sent]) for (const got of [{ refusal: "gone" }, { refusal: "gone", why: "gone", answer: true }]) assert.equal((await answerFlashNow(f, deps(got))).undo, UNDO_SENTENCES.answerGone);
+  // One that decides nothing says so and why, by the planner's own reason: what it answers was withdrawn, or another was first.
+  for (const [why, says] of [["closed", "What it answers closed while it waited."], ["first", "Another answer was taken first."]]) assert.deepEqual(await answerFlashNow(sent, deps({ refusal: "x", why, answer: true })), { ...sent, inverse: null, undo: `pi does not go on with it. ${says}` });
+  assert.equal(await answerFlashNow(sent, deps({ refusal: "x", why: "unread", answer: true })), sent, "whether a worker has it could not be read: its Withdraw answers for itself");
   assert.equal(await answerFlashNow(flash, { fleet: { answerBackCheck: async () => { throw new Error("ECONNREFUSED"); } } }), flash, "not read: Withdraw's own preview judges it");
   assert.equal(await answerFlashNow(flash, deps({ plan: PLAN }), { requestAnswers: { "gh-2f6a": { plan: PLAN } } }), null, "the page draws it");
   const other = { ...flash, inverse: { action: "queue-resume", body: {} } };
@@ -637,7 +644,10 @@ test("What pi may send says the contract's own bounds and refusals", () => {
   told("details", { details: [{ title: "x", body: "y".repeat(2001) }] });
   told("links", { links: [{ label: "x", url: "http://example.com/" }] });
   assert.equal(REQUEST_PRIORITIES.join(", "), /one of (.*)\.$/.exec(says.priority)[1]);
-  assert.equal(REQUEST_PARTS.length, 12);
+  const todo = requestFieldProblems({ ...good, todo: { steps: Array.from({ length: 9 }, () => "x") } }, { kind: "question", options: "todo", forge: ctx.forge }).map((p) => (typeof p === "string" ? p : p.message ?? p.text));
+  assert.ok(todo.includes(says.todo), `${says.todo} in ${JSON.stringify(todo)}`);
+  // Issue #1470: a To do is a part of its own in all three, and what a person reports of it.
+  assert.deepEqual([REQUEST_PARTS.length, REQUEST_PARTS.slice(-2).map(([part]) => part), REQUEST_GOES.slice(-2).map(([part]) => part)], [14, ["A To do", "A report"], ["A To do's steps, day and cost", "A report of a To do"]]);
   for (const row of REQUEST_GOES) assert.equal(row.length, 5);
   assert.equal(ANSWER_JOURNEY.length, 6);
 });
