@@ -54,6 +54,9 @@ Each guide keeps the notes about its own feature. [The last sections](#notes-kep
    (a job on a subscription connection, a credential's renewal, or a plan's usage read), `service stop`, `backup` and
    `restart --drain` cannot stop it: it dies at the start of its stop and launchd starts it again
    ([the 5.7.1 notes](#571-a-task-on-a-folder-a-worker-that-stops-cleanly-and-needs-you-counting-what-waits)).
+13. **Before 5.7.3**, run `pi-dispatch triggers check` with 5.7.3 on your triggers file. It refuses a near miss of `off`
+   (such as `disabled` or `paused`), and the worker, the receiver and the poller do not start on such a file
+   ([the part](#a-name-and-an-off-switch-for-one-automation-1359)).
 
 ## The order
 
@@ -195,8 +198,8 @@ for what an older receiver queued, and run those jobs again.
 | An older worker, a watch trigger whose `run.secrets` holds its investigation's or its `decide` model's provider's own API key | A worker from before a watch job could declare a key refuses every job of that trigger before it spends: `secret-name-reserved`, or `provider-unconfigured` where it holds no key of its own for that provider. Nothing is stored differently, so nothing moves | Upgrade every worker before a watch rule relies on it ([secrets.md](secrets.md#the-provider-key-as-a-run-secret)) |
 | An older worker or receiver, an answer rule or the `zeroTouch` block with `secrets` or `secretsProfile` | The fields need triggers file version 12, so an older worker or receiver refuses to load such a file and keeps the triggers it had on a live edit. A newer worker hands a draft or grouping job its declared keys at pickup; nothing is queued with them, so no job data version moves. A draft or grouping already queued when its rule or the block gains or changes either field ends as `config-changed` (`question-group-config-changed`) and buys nothing | Upgrade every worker, receiver and console host before a rule or the block declares a key; declare its profile on every worker that runs drafts or groupings |
 | An older worker, receiver or job image, a trigger with `run.thinkingLevel` | The field needs triggers file version 20, so an older receiver or worker refuses to load such a file, keeping the triggers it had on a live edit. A job of it is queued at job data version 20, which an older worker holds (`newer-release`) until a worker that reads it takes it, spending nothing. A job a stale receiver queued without the level takes it from a newer worker's triggers file at pickup, and a newer worker refuses an older image before spend (`job-image-run-thinking-level-unsupported`). No job runs at `medium` without saying so | Upgrade every worker, receiver and console host and the job image before a trigger sets a level, and run `pi-dispatch triggers check` with the new release first ([thinking level](triggers.md#thinking-level)) |
-| An older worker, receiver, poller or console, a trigger with `"off": true` | `triggers.json` needs version 21 for it, so an older worker holds every job while it reads the file, and an older receiver or poller keeps the triggers it had and goes on queuing that trigger's jobs, which an upgraded worker refuses before it spends (`automation-off`) | Upgrade every host before anyone switches a trigger off ([unreleased](#unreleased-a-name-and-an-off-switch-for-one-automation-1359)) |
-| An older worker, receiver or console, a trigger or a setting that says `none` for its turns or its cap | `triggers.json` needs version 21 for it and the settings file version 2, so an older worker holds every job while it reads either, an older receiver keeps the triggers it had, and an older panel or console writes nothing over them. A job with the word is job data version 26, which an older worker holds. `PI_MAX_TURNS=none` in an `.env` has no version: an older worker refuses to start on it | Upgrade every host before anyone writes the word ([unreleased](#unreleased-no-limit-on-turns-or-dollars-1456)) |
+| An older worker, receiver, poller or console, a trigger with `"off": true` | `triggers.json` needs version 21 for it, so an older worker holds every job while it reads the file, and an older receiver or poller keeps the triggers it had and goes on queuing that trigger's jobs, which an upgraded worker refuses before it spends (`automation-off`) | Upgrade every host before anyone switches a trigger off ([5.7.3](#a-name-and-an-off-switch-for-one-automation-1359)) |
+| An older worker, receiver or console, a trigger that says `none` for its turns or its cap, or a setting that says it for the turns | `triggers.json` needs version 21 for it and the settings file version 2, so an older worker holds every job while it reads either, an older receiver keeps the triggers it had, and an older panel or console writes nothing over them. A job with the word is job data version 26, which an older worker holds. `PI_MAX_TURNS=none` in an `.env` has no version: an older worker refuses to start on it | Upgrade every host before anyone writes the word ([5.7.3](#no-limit-on-turns-or-dollars-1456)) |
 | An older worker, a follow-up, a council, a run that New task started or a draft of a task | Their jobs are queued at job data version 21 to 24, which an older worker holds (`newer-release`) until one of 5.7.0 takes it, spending nothing | Finish the window; nothing is lost meanwhile ([5.7.0](#570-tasks-and-a-page-per-task-follow-ups-that-start-paid-jobs-new-task-and-a-projects-council)) |
 | An older worker, a task on a folder | Its job is queued at job data version 25, which an older worker holds (`newer-release`) until one of 5.7.1 takes it, spending nothing | Finish the window; nothing is lost meanwhile ([5.7.1](#571-a-task-on-a-folder-a-worker-that-stops-cleanly-and-needs-you-counting-what-waits)) |
 | An older worker or console, a project with `"followUps": false` or a `council` | The fields need projects file version 3 and 4, so an older worker or console refuses the file: a running worker keeps its last good copy, and one that restarts does not start | Upgrade every worker and console before a project says either, then give every host that keeps a copy of the file the same one |
@@ -378,6 +381,36 @@ docker ps -a --filter status=created --no-trunc --format '{{.ID}} {{.CreatedAt}}
 Then remove the ones older than a few minutes whose command is `cat /p/cpu.max` or
 `sh -c 'echo "<number> 100000" > /p/cpu.max'` with `docker rm <ID> ...`. They never ran, so removing them changes
 nothing.
+
+## 5.7.3: To do, automations you can name and switch off, and runs without a limit
+
+5.7.3 ships everything since 5.7.2. An agent can ask for a To do, something only a person can do outside pi-dispatch,
+and a person ticks its steps, says it is ordered until a day and reports it in the console or with `pi-dispatch chat`
+([a To do](questions.md#a-to-do), issue #1470). An automation can have a name and be switched off without deleting it
+([a name, and switching one off](triggers.md#a-name-and-switching-one-off), issue #1359). An automation may say that its runs
+have no turn limit, and no dollar cap of its own ([no limit](triggers.md#no-limit), issue #1456). Check an event says what a
+job would meet before it starts, and with `pi-dispatch triggers check` which automations can never start one (issue #1325).
+The lists of tasks, requests, runs, jobs, projects and triggers mark a row the same way, and every page gives times as
+"14m ago" (issue #1325). pi stays at 1.10.0.
+
+**No file moves by itself:** only when a person switches an automation off or writes `"none"` for a limit. Two kinds of record
+are version 3 without a person doing anything: a To do, which an agent may ask for wherever a trigger lets it ask questions,
+and a question whose answer came back because the run it started never did. Upgrade everything first, then use what is new.
+
+- **Before you upgrade,** run `pi-dispatch triggers check` with the new release on your triggers file. It refuses a near miss of
+  `off` on an entry, such as `disabled` or `paused`: earlier releases passed over such a key and started the trigger all the
+  same. A `name` you wrote yourself is read now, and refused where it is longer than 60 characters or on more than one line.
+- **The order:** the job image, then every worker and every console together, then every receiver and the poller (their
+  dependency range moves to `^5.7.3`), and the sandbox gateway if you run one. A receiver or poller that stays behind keeps
+  starting an automation you switch off, so the console refuses the switch while one is older, and names it.
+- **Images of your own:** rebuild them on 5.7.3's to let their jobs ask for a To do. Others keep working.
+- **An answer to an open question now runs under its automation's limits of today,** where it ran under those of the day it
+  was asked. Where the automation that asked was deleted, its question is withdrawn, unless the only other one with the same
+  label or phrase and the same skill now stands on its row: that one answers, with its own cap and secrets.
+- **A run started by another run keeps that run's number of turns now,** where it had the deployment's.
+- **To go back to 5.7.2,** follow [one order](#going-back-from-this-release-in-one-order) where an agent asked for a To do, an automation
+  is off or a limit says `"none"`. Otherwise stop every worker and run [the lines under A To do](#a-to-do-1470): they remove questions whose answer came back,
+  and print nothing where there are none.
 
 ## 5.7.2: Home shows what an always-on automation asks, and sample names throughout
 
@@ -822,7 +855,9 @@ as `subscription_auth_hold`. See [subscription renewal](subscription-auth.md#adm
 
 Release numbers come from the git tags.
 
-### Unreleased: a name and an off switch for one automation (#1359)
+### 5.7.3
+
+#### A name and an off switch for one automation (#1359)
 
 A trigger may have a `name`, and `"off": true` switches it off without deleting it
 ([a name, and switching one off](triggers.md#a-name-and-switching-one-off)). **Upgrade every worker, receiver, poller, watch collector and
@@ -839,7 +874,7 @@ characters, on more than one line or holds a character nobody sees.
 
 | Stored state | What changes and how to move it |
 |---|---|
-| Triggers file | `name` and `off` beside an entry's `on` and `run`. `"off": true` needs version 21 (the writer stamps it, and takes it away with the last one unless [no limit](#unreleased-no-limit-on-turns-or-dollars-1456) needs it); `"off": false` and `name` need none. A file with neither stays byte for byte what it was. |
+| Triggers file | `name` and `off` beside an entry's `on` and `run`. `"off": true` needs version 21 (the writer stamps it, and takes it away with the last one unless [no limit](#no-limit-on-turns-or-dollars-1456) needs it); `"off": false` and `name` need none. A file with neither stays byte for byte what it was. |
 | Valkey keys | NEW `roadmap-rested` and `watch:issue:rested`: when a roadmap's keeper and a watch rule were last seen switched off, one small hash each, kept. A receiver's and a poller's heartbeat gain the word `automation-off` in `reads`, and a poller's gains `reads` itself; an earlier reader passes over both. An ask of New task keeps its automation's name with it, which an earlier console passes over. |
 | Job data, run records | A job made of a comment a run ended without reading carries `commentAt`, when it came in; an earlier worker passes over it. No new record field. NEW reason `automation-off`: a job a receiver of an earlier release queued for an automation that was already switched off, a schedule's run that came due after the switch while another machine's triggers file differs, or a comment with the trigger's phrase where nothing waits for it, refused before it spends. |
 | Audit log | NEW kinds `trigger-off`, `trigger-on` and `trigger-name`. |
@@ -847,7 +882,7 @@ characters, on more than one line or holds a character nobody sees.
 | Mixed versions | A worker of an earlier release holds every job of a file at version 21 (`newer-release`) and refuses to start on it; a receiver, a poller and a watch collector keep the triggers they had, with the one you switched off still on. The console refuses to switch one off while a live worker is older, or a receiver or poller that takes its events in, and names it; doctor names such a receiver or poller while one is off. A job such a receiver queues more than 10 seconds after the switch is refused by a worker of this release. An earlier console shows the skill and the row where a name is, keeps the name when it edits the file, and refuses to write one at version 21. |
 | Rolling back | Stop the workers, the receivers and the poller, then switch every automation on, or delete the ones that must not run: an earlier release does not load a file at version 21. With `version` taken out by hand it loads the file and starts what was off. Where this release's other two parts are in use too, take them back [in one order](#going-back-from-this-release-in-one-order). |
 
-### Unreleased: a To do (#1470)
+#### A To do (#1470)
 
 An agent can ask for something only a person can do outside pi-dispatch, such as buying a part, and its work goes on once a
 person reports it ([a To do](questions.md#a-to-do)). Nothing asks for one by itself: the agent does, where a trigger lets
@@ -898,17 +933,20 @@ This release has three parts that an earlier one cannot read: a To do, `"none"` 
 that is switched off (the part above). Take them back in this order:
 
 1. While this release still runs, put a number in place of every `"none"`: in the triggers, in the settings file and in each
-   host's `.env` (the next part's *Rolling back* row). An earlier worker refuses to start on `PI_MAX_TURNS=none`.
-2. Report, answer or withdraw every question you still need, and let the line run empty. An automation that is switched off
+   host's `.env` (the next part's *Rolling back* row). An earlier worker refuses to start on `PI_MAX_TURNS=none`. Do it on every
+   machine with its own copy. By hand, also put back the `version` the settings file had, and the triggers file's only where no
+   automation in it is off: step 4 does the others.
+2. Report, answer or withdraw every question you still need, and let the line run empty. Apply or drop every task on a folder
+   that was started with no turn limit: an earlier release does not show it. An automation that is switched off
    still takes its answers and reports, so leave it off until step 4. A job queued at version 26, for either reason, waits on
    an earlier worker as `newer-release` until you cancel it.
 3. Stop every receiver, the poller and every worker, and run the lines above. They take the questions of a run with no limit too.
 4. Now that nothing can start, switch on every automation that is off, or delete the ones that must not run: an earlier release
    does not load a file at version 21. The console does both with no worker running, and writes the version the file then needs.
-   By hand, take `off` out of each entry and put back the version the file had.
+   By hand, take `off` out of each entry and put back the version the file had. Do this in every machine's copy of the file.
 5. Start the earlier release.
 
-### Unreleased: no limit on turns or dollars (#1456)
+#### No limit on turns or dollars (#1456)
 
 A trigger may say `"maxTurns": "none"` and `"maxCostUsd": "none"`, and the deployment `PI_MAX_TURNS=none` or `maxTurns: "none"` in
 the settings file ([no limit](triggers.md#no-limit)). Nothing changes for a deployment that says neither: no file, job or record
@@ -924,14 +962,14 @@ once that host's worker is upgraded, and put a number back before you take that 
 |---|---|
 | `triggers.json` | A trigger with `maxTurns` or `maxCostUsd` at `"none"` needs version 21, which the writers stamp. An earlier worker then holds every job (`newer-release`), an earlier receiver keeps the triggers it had and does not start on the file, and an earlier panel or console writes nothing over it. Any other file keeps its version. |
 | Settings file | `maxTurns: "none"` needs version 2: the first setting that needs more than 1. An earlier worker of 5.0.0 or later holds every job while it reads the file, and an earlier panel or console writes nothing over it. A 4.x worker ignores the version and refuses the file as invalid (`settings-overlay-invalid`). |
-| Job data | A job of such a trigger, a `pi-dispatch run --max-turns none` and a task started with no turn limit are version 26, so an earlier worker defers them (`newer-release`). No other job moves. |
+| Job data | A job of such a trigger, a `pi-dispatch run --max-turns none` and a task started with no turn limit are version 26, so an earlier worker defers them (`newer-release`). No other job moves. A folder run or a schedule an agent started by itself carries `agentStart`, with no version: an earlier worker passes over it. |
 | Run records | `maxTurns` holds `"none"` for a run that had no turn limit. The record's `v` stays 1: every reader since 5.0.0 takes the field only as a whole number and shows the turns alone. |
 | `.env` | `PI_MAX_TURNS=none`, as above. `PI_MAX_COST_USD` takes no such word: leave it out for no cap. |
 | Tasks on a folder | One whose own options say no turn limit is written at version 2 in `tasks:folder`. An earlier worker or console reads no task there and leaves it alone; its own `tidy` never drops it. Every other task stays at version 1. A task for a forge (`tasks:new`) keeps version 1: an earlier release reads no ask with the word and acts on none. |
 | Audit log | No new kind. Setting the word is the `trigger-add`, `trigger-edit`, `setting-set` or `host-env-set` it always was. |
 | Valkey keys | None. |
 | Mixed versions | An earlier console cannot unset `maxTurns` on an upgraded host whose `.env` says `PI_MAX_TURNS=none`: it does not read that plan, and says "`<host>`'s worker did not answer in time. Nothing was changed by this preview". Make that one change from an upgraded console. Every other setting works from either. |
-| Rolling back | [In one order](#going-back-from-this-release-in-one-order) with this release's other parts. Give every such trigger and setting a number first, apply or drop every task on a folder that has no turn limit of its own, and wait until `pi-dispatch status` shows no job deferred as `newer-release`. A job queued with the word waits for a worker that reads it, and an earlier release shows no task of version 2. |
+| Rolling back | [In one order](#going-back-from-this-release-in-one-order) with this release's other parts. Give every such trigger and setting a number first, apply or drop every task on a folder that has no turn limit of its own, and let every job queued with the word end, or cancel it. A job queued with the word waits for a worker that reads it, and an earlier release shows no task of version 2. |
 
 **A chained job keeps its parent's turns now.** Where a trigger names a number of turns, a job its run chains gets that number too; it
 got the deployment's before, so one of 5 turns chained jobs of 30, and one of 60 jobs of 30. A re-run of a folder run from the console
@@ -3225,8 +3263,9 @@ refusal reasons are described [above](#533-trigger-merge-permission); no existin
      removes the field ([replicas.md](replicas.md#upgrading-and-rolling-back));
    - a `version` above what the older release reads, in the settings file, `pause-windows.json` or `triggers.json`, makes
      a 5.0.0 or later worker refuse `triggers.json` or `pause-windows.json` at its start, and defer jobs after a live edit or on a newer settings file; a 4.x worker ignores it and drops what it does not know. A release writes one into
-     `triggers.json` only for a trigger with `run.excludeExtensions` or `run.excludeExtensionTools`, and no release writes one
-     into the other two yet. So take both keys off every trigger before you go back to 4.x, which runs those triggers' jobs with what the keys
+     `triggers.json` only for what its [version list](triggers.md#the-files-version) names, `run.excludeExtensions` and
+     `run.excludeExtensionTools` among it, 5.7.3 writes version 2
+     into the settings file for `maxTurns: "none"`, and no release writes one into `pause-windows.json` yet. So take both keys off every trigger before you go back to 4.x, which runs those triggers' jobs with what the keys
      took away;
    - projects.json of version 3 or 4 (a project with `"followUps": false` or a `council`) is refused before 5.7.0, and one of
      version 2 (a `roadmap`) before 5.6.0: take the field out and set the version back ([5.7.0](#570-tasks-and-a-page-per-task-follow-ups-that-start-paid-jobs-new-task-and-a-projects-council));
