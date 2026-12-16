@@ -40,8 +40,33 @@ import * as nodeFs from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { ANSWER_TEXT_MAX_BYTES, scrubAnswerText } from "./console-answer.mjs";
 import { residentQuestionId } from "./question-record.mjs";
+import { residentRequestForge } from "./resident-page.mjs";
+import { scrubRequest } from "./request-fields.mjs";
+import { REDACTED } from "./redact-secrets.mjs";
 import { isTodo } from "./question-todo.mjs";
 import { residentPaths } from "./residents.mjs";
+
+/**
+ * Issue #1495: a page's request as its question is stored, the parts a secret stood in held back. The page was cleaned of the
+ * resident's secret values when it was judged, so a value stands as the redactor's mark (`REDACTED`): a link or a block whose
+ * address or ref holds one no longer points where the resident meant, and is held back as a job's request holds one back
+ * (`scrubRequest`), and every mark is counted (`held`), which the console says under the request (`pageRequestHtml`). Then the request is scrubbed as a job's is.
+ */
+export function storedPageRequest(request, forge) {
+	if (request === null || typeof request !== "object") return null;
+	const marked = (v) => typeof v === "string" && v.includes(REDACTED);
+	const links = Array.isArray(request.links) ? request.links.filter((l) => !marked(l?.url)) : null;
+	const blocks = Array.isArray(request.blocks) ? request.blocks.filter((b) => !marked(b?.ref)) : null;
+	const { links: _l, blocks: _b, ...rest } = request;
+	const kept = { ...rest, ...(links !== null && links.length > 0 ? { links } : {}), ...(blocks !== null && blocks.length > 0 ? { blocks } : {}) };
+	const out = scrubRequest(kept, { forge, kind: "question" });
+	if (out === null) return null;
+	const secrets = JSON.stringify(request).split(REDACTED).length - 1;
+	const heldLinks = (request.links?.length ?? 0) - (links?.length ?? 0);
+	const heldBlocks = (request.blocks?.length ?? 0) - (blocks?.length ?? 0);
+	if (secrets > 0 || heldLinks > 0 || heldBlocks > 0) out.held = { secrets: Math.max(secrets, out.held?.secrets ?? 0), links: heldLinks + (out.held?.links ?? 0), ...(heldBlocks + (out.held?.blocks ?? 0) > 0 ? { blocks: heldBlocks + (out.held?.blocks ?? 0) } : {}) };
+	return out;
+}
 
 /**
  * How long a holder's delivery pass may skip reading its resident's records while their `v` (`residentVersion`) has not
@@ -183,7 +208,7 @@ function fenceOf(lease) {
  * `PI_RESIDENTS_DIR`; `onAsked()` is called when a question opens or is asked again (the worker arms its question sweep).
  * Every method answers counts, `{ fenced: true }` where the lease was no longer held, or `{ failed: code }`.
  */
-export function makeResidentQuestions({ store, residentsDir, onAsked = () => {}, now = () => Date.now(), fs = nodeFs, log = () => {} } = {}) {
+export function makeResidentQuestions({ store, residentsDir, forgeHosts = {}, onAsked = () => {}, now = () => Date.now(), fs = nodeFs, log = () => {} } = {}) {
 	if (!store || typeof residentsDir !== "string" || residentsDir === "") throw new TypeError("makeResidentQuestions needs the question store and the residents directory");
 	/** The answer files in a folder, id -> `{ seq, name }`, and the temporary names a crash left; none for a folder not made. */
 	const listInbox = (dir) => {
@@ -266,7 +291,10 @@ export function makeResidentQuestions({ store, residentsDir, onAsked = () => {},
 			}
 			let asked = false;
 			for (const q of questions) {
-				const out = await store.publish({ resident: name, key: q.key, cue: q.cue, options: q.options, ...(Array.isArray(q.choices) ? { choices: q.choices } : {}), text: q.question, ...(typeof q.item === "string" ? { item: q.item } : {}), mode: "page", runId: q.digest, at: now(), worker }, { fence });
+				// Issue #1495: its request as a job's is stored (`storedPageRequest`): every text through the answer scrub and held to
+				// its bound, each block with the kind its ref names on the item's forge, and a link or a block a secret stood in held back.
+				const request = q.request !== undefined ? storedPageRequest(q.request, residentRequestForge(q.item, forgeHosts)) : null;
+				const out = await store.publish({ resident: name, key: q.key, cue: q.cue, options: q.options, ...(Array.isArray(q.choices) ? { choices: q.choices } : {}), text: q.question, ...(typeof q.item === "string" ? { item: q.item } : {}), ...(request !== null && Object.keys(request).length > 0 ? { request } : {}), mode: "page", runId: q.digest, at: now(), worker }, { fence });
 				if (out.refused === "question-fenced") return { ...counts, fenced: true };
 				if (out.refused === "question-rate") {
 					// The resident opened as many questions as an hour takes (`QUESTION_RESIDENT_OPENS_MAX`): this block waits for a

@@ -160,6 +160,13 @@ export function raisedKindOf(card) {
 
 /** The questions of automations that are always on that ask on a card (issue #1461), by their record's id; none on a card of an earlier read. */
 export const cardQuestions = (card) => (Array.isArray(card?.questions) ? card.questions : []);
+/** Issue #1495: the card an always-on automation's question asks on (the card names it among its `questions`), or null. */
+export function cardOfQuestion(snapshot, id) {
+  const cards = snapshot?.work?.cards;
+  if (typeof id !== "string" || cards === null || typeof cards !== "object") return null;
+  for (const lane of WORK_LANES) for (const card of Array.isArray(cards[lane]) ? cards[lane] : []) if (cardQuestions(card).includes(id)) return card;
+  return null;
+}
 /** The record id of an always-on automation's question a parked row is (`readParkedRuns`), by its view or, in an agent's copy, which keeps no view, its own field; else null. */
 export const residentQuestionIdOf = (p) => (typeof p?.resident !== "string" ? null : typeof p.question?.id === "string" ? p.question.id : typeof p.questionId === "string" ? p.questionId : null);
 /** Whether anything asks on a card: a run's question or approval, or an always-on automation's question. */

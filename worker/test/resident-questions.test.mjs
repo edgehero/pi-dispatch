@@ -7,7 +7,7 @@ import { test } from "node:test";
 import { promisify } from "node:util";
 import { INBOX_FILE_MAX_BYTES, INBOX_FILE_PATTERN } from "../../image/runner/src/inbox.mjs";
 import { ANSWER_TEXT_MAX_BYTES } from "../src/console-answer.mjs";
-import { makeQuestionStore, QUESTION_CAP_PER_RESIDENT, QUESTION_FINISHED_TTL_MS, QUESTION_RESIDENT_DROPPED_TTL_MS, QUESTION_RESIDENT_OPENS_MAX, QUESTION_RESIDENT_OPENS_WINDOW_MS, QUESTION_RESIDENT_READ_MAX, questionKeys, questionSubjectKey, residentQuestionId } from "../src/question-record.mjs";
+import { makeQuestionStore, publicQuestion, questionRequestOf, QUESTION_CAP_PER_RESIDENT, QUESTION_FINISHED_TTL_MS, QUESTION_RESIDENT_DROPPED_TTL_MS, QUESTION_RESIDENT_OPENS_MAX, QUESTION_RESIDENT_OPENS_WINDOW_MS, QUESTION_RESIDENT_READ_MAX, questionKeys, questionSubjectKey, residentQuestionId } from "../src/question-record.mjs";
 import { makeResidentLease, residentGenKey, residentLeaseKey } from "../src/resident-lease.mjs";
 import { makeCheckResidentQuestionPolicy } from "../src/question-runtime.mjs";
 import { judgeResidentPage, residentPageQuestions } from "../src/resident-page.mjs";
@@ -514,4 +514,33 @@ test("a resident's question an earlier release ended stays in the residents' ind
 	assert.ok(pruned.ok && pruned.removed >= 1);
 	assert.equal(await redis.zscore(keys.residentOpen, dead), null, "removed from the index");
 	assert.notEqual(await redis.zscore(keys.residentOpen, residentQuestionId(w.name, "q-1")), null, "a live one stays");
+});
+
+test("issue #1495: a block's request reaches its record as a job's does, scrubbed, each block with its kind, read for this block's words alone; every reader learns its priority and counts, and a block without one clears it", { skip }, async () => {
+	const w = await world();
+	const request = {
+		summary: "The labeler waits on this.\nIt has two reports.",
+		priority: "high",
+		blocks: [{ ref: "#141", why: "it waits for the same queue" }, { ref: "https://github.com/acme/api/pull/150", why: "its fix waits" }],
+		effects: { fix: "A fix job starts tonight." },
+		recommendation: { choice: "fix", sure: "likely", why: "A stack trace." },
+		details: [{ title: "Reports", body: "#140: fails.\n#141: slow." }],
+		links: [{ label: "Export", url: "https://example.org/export" }],
+	};
+	const asked = { ...QUEUE, request };
+	assert.deepEqual(await w.questions.sync({ name: w.name, lease: w.lease, worker: "mini2", questions: page(asked) }), { opened: 1, asked: 0, withdrawn: 0, closed: 0, failed: 0 });
+	const { record } = await w.store.read(residentQuestionId(w.name, "queue"));
+	assert.equal(record.request.askedRunId, record.askedRunId, "the block's digest wrote it");
+	assert.deepEqual(record.request.blocks.map((b) => b.kind), ["item", "pull"], "each block with the kind its ref names on the item's forge");
+	const fields = questionRequestOf(record);
+	assert.deepEqual([fields.summary, fields.priority, fields.effects, fields.recommendation.choice, fields.details[0].body, fields.links[0].url], [request.summary, "high", request.effects, "fix", request.details[0].body, "https://example.org/export"]);
+	// What every role reads of it: the priority and the counts, never a word, a ref or an address.
+	const view = publicQuestion(record);
+	assert.deepEqual(view.request, { priority: "high", blocks: 2, choices: 2, details: 1, links: 1 });
+	for (const word of ["labeler", "#141", "example.org", "stack trace"]) assert.equal(JSON.stringify(view).includes(word), false, word);
+	// The same block without its request asks again and clears it: nothing of the earlier ask is read for the new words.
+	assert.deepEqual(await w.questions.sync({ name: w.name, lease: w.lease, worker: "mini2", questions: page(QUEUE) }), { opened: 0, asked: 1, withdrawn: 0, closed: 0, failed: 0 });
+	const { record: plain } = await w.store.read(residentQuestionId(w.name, "queue"));
+	assert.equal(questionRequestOf(plain), null);
+	assert.equal(publicQuestion(plain).request, undefined);
 });

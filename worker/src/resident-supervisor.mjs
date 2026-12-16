@@ -325,7 +325,7 @@ export function makeResidentEntriesReader({ triggersPath, fs = nodeFs, log = () 
  *
  * Returns `{ boot, tick, stop, snapshot, reservations }`.
  */
-export function makeResidentSupervisor({ entries, workerName, host = workerName, venues = {}, leaseFor, readLease = async () => null, state, hostBudget = () => null, egress, records, audit, feedFilter = null, isPaused, preStart = async () => null, withdraw = null, spend = null, models = null, credentials = null, subscriptions = null, pages = null, questions = null, messages = null, pins = null, roadmap = null, chat = null, residentsDir, maxTurns, now = () => Date.now(), monotonic = () => performance.now(), timers = { setInterval, clearInterval }, fs = nodeFs, log = () => {} }) {
+export function makeResidentSupervisor({ entries, workerName, host = workerName, venues = {}, leaseFor, readLease = async () => null, state, hostBudget = () => null, egress, records, audit, feedFilter = null, isPaused, preStart = async () => null, withdraw = null, spend = null, models = null, credentials = null, subscriptions = null, pages = null, questions = null, messages = null, pins = null, roadmap = null, chat = null, forgeHosts = {}, residentsDir, maxTurns, now = () => Date.now(), monotonic = () => performance.now(), timers = { setInterval, clearInterval }, fs = nodeFs, log = () => {} }) {
 	const entriesNow = typeof entries === "function" ? entries : () => entries ?? {};
 	/**
 	 * The withdrawal that leads every stop: the caller's, else the credentials seam's for the slot's name, with the
@@ -403,7 +403,7 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 		// Issue #1166: a `question` block is the page's only where its entry asks questions.
 		const asks = slot.entry?.pages?.questions === true;
 		// A page past the limit was never read: its refusal is the reader's word (`page-too-big`), and a page's, not a start's.
-		const judged = file.tooBig ? { refused: RESIDENT_PAGE_TOO_BIG } : judgeResidentPage(file.bytes, { secretValues, questions: asks });
+		const judged = file.tooBig ? { refused: RESIDENT_PAGE_TOO_BIG } : judgeResidentPage(file.bytes, { secretValues, questions: asks, forgeHosts });
 		const at = iso(now());
 		try {
 			// The key lives 35 days from its last write. Once that write is a day old, what was published is forgotten here,

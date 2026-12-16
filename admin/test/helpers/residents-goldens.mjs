@@ -222,7 +222,8 @@ const REFUSED_HEAD = Object.freeze({ head: EXAMPLE.head, readAt: iso(NOW - 19 * 
 const STALE_HEAD = Object.freeze({ head: EXAMPLE.head, readAt: iso(NOW - 12 * MIN), refusal: null });
 
 /** A question record of the page's block `q`, as the worker's store keeps it. */
-const record = (q, over = {}) => ({ id: residentQuestionId("triage", q.key), state: "open", mode: "page", resident: "triage", key: q.key, cue: q.cue, options: q.options, ...(q.choices ? { choices: q.choices } : {}), generation: 1, askCount: 1, askedRunId: q.digest, askedAt: NOW - 25 * MIN, expiresAt: NOW + 30 * 24 * HOUR, runs: [], text: q.question, ...(q.item ? { item: q.item } : {}), ...over });
+/** A record as the worker writes it for block `q`, its request as stored (issue #1495: each block with its kind, the ask that wrote it). */
+const record = (q, over = {}) => ({ id: residentQuestionId("triage", q.key), state: "open", mode: "page", resident: "triage", key: q.key, cue: q.cue, options: q.options, ...(q.choices ? { choices: q.choices } : {}), ...(q.request ? { request: { ...q.request, ...(q.request.blocks ? { blocks: q.request.blocks.map((b) => ({ ...b, kind: "item" })) } : {}), askedRunId: q.digest } } : {}), generation: 1, askCount: 1, askedRunId: q.digest, askedAt: NOW - 25 * MIN, expiresAt: NOW + 30 * 24 * HOUR, runs: [], text: q.question, ...(q.item ? { item: q.item } : {}), ...over });
 const OPEN_RECORDS = new Map([[ROUTE.key, record(ROUTE)], [REPRO.key, record(REPRO)]]);
 /** Route answered by ops and in triage's /inbox; needs-repro approved and waiting for triage. */
 const ANSWERED_RECORDS = new Map([
@@ -252,15 +253,43 @@ const LINES_PAGE = judgeResidentPage(Buffer.from(JSON.stringify({ ...EXAMPLE.pag
 const [LINES_ROUTE] = residentPageQuestions(LINES_PAGE);
 const LINES_RECORDS = new Map([[LINES_ROUTE.key, record(LINES_ROUTE)], [REPRO.key, record(REPRO)]]);
 
+/**
+ * Issue #1495: a page of `count` questions, each with a request whose summary is `size` characters, drawn for a test of the
+ * panel's share of words; `question` names one in the page's query, as its link does. The drawing and the questions' ids.
+ */
+export async function drawManyRequests({ count = 50, size = 7600, readOnly = false, question = null, block = {}, request = {} } = {}) {
+  const blocks = Array.from({ length: count }, (_, i) => ({ type: "question", key: `many-${i}`, cue: "input", options: "free-text", item: "github:acme/api#140", question: `Question ${i}?`, ...block, request: { summary: `Summary ${i}: ${"s".repeat(size)}`, priority: "high", ...request } }));
+  const judged = judgeResidentPage(Buffer.from(JSON.stringify({ ...EXAMPLE.page, blocks })), { questions: true });
+  assert.ok(judged.page, JSON.stringify(judged.refused));
+  const qs = residentPageQuestions(judged.page);
+  const ids = qs.map((q) => residentQuestionId("triage", q.key));
+  const html = await draw("resident", { file: PAGES_FILE, read: withPage(RESIDENTS_READ), livingPage: living(LIVE_HEAD, new Map(qs.map((q) => [q.key, record(q)])), judged.page), kept: 10, readOnly, question: question === null ? null : ids[question] });
+  return { html, ids };
+}
+
+/** Issue #1495: the example page with its route question carrying a request, as a job's question carries one. */
+const ROUTE_REQUEST = Object.freeze({
+  summary: "Two reports name the export page. One reads as a bug (a stack trace), one as a wish for a CSV button.",
+  priority: "high",
+  blocks: [{ ref: "#141", why: "the labeler waits for the same queue" }],
+  effects: { fix: "A fix job starts on it tonight.", review: "A review job reads it first, then asks again.", skip: "Nothing runs; it stays unlabelled." },
+  recommendation: { choice: "fix", sure: "likely", why: "The first report has a stack trace from the export handler." },
+  details: [{ title: "The two reports", body: "#140: the export fails for accounts with more than 10,000 rows.\n#141: please add a CSV button." }],
+  links: [{ label: "acme/api#140", url: "https://github.com/acme/api/issues/140" }],
+});
+const REQUEST_PAGE = judgeResidentPage(Buffer.from(JSON.stringify({ ...EXAMPLE.page, blocks: EXAMPLE.page.blocks.map((b) => (b.type === "question" && b.key === ROUTE.key ? { ...b, request: ROUTE_REQUEST } : b)) })), { questions: true }).page;
+const [REQUEST_ROUTE] = residentPageQuestions(REQUEST_PAGE);
+const REQUEST_RECORDS = new Map([[REQUEST_ROUTE.key, record(REQUEST_ROUTE)], [REPRO.key, record(REPRO)]]);
+
 /** The snapshot's read with triage's page head on its row (`readResidents`' `page`). */
 const withPage = (read, page = LIVE_HEAD, over = {}) => Object.freeze({ ...read, residents: read.residents.map((r) => (r.name === "triage" ? { ...r, page, ...over } : r)) });
 
 /** The page's deps over the canned inputs `draw` names, and its parsed query: for a drawing, and for a test's own load. */
-async function depsFor(page, { name = "triage", read = RESIDENTS_READ, selfHost = "build3", file = RESIDENTS_FILE, fleet = null, snap = null, over = {}, egressLost = false, livingPage = null, kept = null, pins = null, fleetChat = null, thread = null, local = null, forgeReads = null } = {}) {
+async function depsFor(page, { question = null, name = "triage", read = RESIDENTS_READ, selfHost = "build3", file = RESIDENTS_FILE, fleet = null, snap = null, over = {}, egressLost = false, livingPage = null, kept = null, pins = null, fleetChat = null, thread = null, local = null, forgeReads = null } = {}) {
   const w = world(file, { egressLost, kept });
   const residents = await readResidentsView({ triggersPath: w.triggersPath, redis: {}, now: NOW, read: async () => read });
   const snapshot = snap ?? FLEET_CARD_SNAPSHOT({ residents, hostBudgets: FLEET_CARD_SNAPSHOT().hostBudgets.map((h) => (h.name === "build3" ? { ...h, residentMemMiB: "1536", residentCpuCenti: "75", residentCount: "2" } : h)), ...over });
-  const parsed = parsePageQuery(page, ["host", "resident"].includes(page) ? new URLSearchParams({ name: page === "host" ? "build3" : name }) : "");
+  const parsed = parsePageQuery(page, ["host", "resident"].includes(page) ? new URLSearchParams({ name: page === "host" ? "build3" : name, ...(question === null ? {} : { question }) }) : "");
   assert.ok(parsed.query, parsed.refusal);
   const deps = {
     now: () => NOW,
@@ -462,6 +491,8 @@ export const RESIDENTS_DRAW = Object.freeze({
   // and its questions' fixed words, and the same Pages card.
   "resident-page.operator": () => draw("resident", { file: PAGES_FILE, read: withPage(RESIDENTS_READ), livingPage: living(), kept: 10 }),
   "resident-page.viewer": () => draw("resident", { role: "viewer", file: PAGES_FILE, read: withPage(RESIDENTS_READ), livingPage: living(), kept: 10 }),
+  // Issue #1495: the route question with its request: High, In short, pi suggests, Blocks, its details, its choices' effects and links.
+  "resident-page-request.operator": () => draw("resident", { file: PAGES_FILE, read: withPage(RESIDENTS_READ), livingPage: living(LIVE_HEAD, REQUEST_RECORDS, REQUEST_PAGE), kept: 10 }),
   // Issue #1495: a question written as lines, kept as lines, on a page drawn beside the open chat, where its columns stack.
   "resident-page-lines-dock.operator": () => draw("resident", { file: PAGES_FILE, read: withPage(RESIDENTS_READ), livingPage: living(LIVE_HEAD, LINES_RECORDS, LINES_PAGE), kept: 10, dock: "open" }),
   // One answered and in its /inbox, one answered and waiting for triage: who answered what, and when.

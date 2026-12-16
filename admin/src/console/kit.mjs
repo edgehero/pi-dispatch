@@ -1167,6 +1167,24 @@ export function needAnswerForms({ jobId, choices = [], approve = false, raise = 
 }
 
 /**
+ * Issue #1495: an always-on automation's question answered from a Needs you item, as `needAnswerForms` answers a run's: one
+ * small button a way, pi's suggestion first and solid where `solid`, each opening the preview of `question-answer` with
+ * the record's id and the generation drawn (a question asked again since is refused there). `options` `choice` draws one a
+ * choice (`choices`, `[{ key, label? }]`), `approve-decline` Approve and Decline; any other draws nothing, since words are
+ * written on its page. `max` caps the buttons, as a lane card's two.
+ */
+export function questionButtons({ questionId, generation, options, choices = [], suggested = null, solid = false, max = null }) {
+  if (!/^[a-f0-9]{64}$/.test(String(questionId ?? "")) || !Number.isSafeInteger(generation) || generation < 1) throw new TypeError("kit.questionButtons: a question id and its generation");
+  const hidden = html`${hiddenOf(["questionId", questionId])}${hiddenOf(["generation", generation, "int"])}`;
+  const listed = options === "choice" ? (Array.isArray(choices) ? choices : []).filter((c) => typeof c?.key === "string" && CHOICE_KEY_RE.test(c.key)).map((c) => ({ fields: html`${hiddenOf(["decision", "choice"])}${hiddenOf(["choice", c.key])}`, key: c.key, label: typeof c.label === "string" && c.label !== "" ? c.label : c.key }))
+    : options === "approve-decline" ? [{ fields: hiddenOf(["decision", "approve"]), key: "approve", label: "Approve" }, { fields: hiddenOf(["decision", "decline"]), key: "decline", label: "Decline" }] : [];
+  if (listed.length === 0) return null;
+  const first = listed.findIndex((c) => c.key === suggested);
+  const ordered = first > 0 ? [listed[first], ...listed.slice(0, first), ...listed.slice(first + 1)] : listed;
+  return html`${(max === null ? ordered : ordered.slice(0, max)).map((c) => html`<form class="act" data-action="question-answer" autocomplete="off">${hidden}${c.fields}${btn({ type: "submit", kind: solid && c.key === suggested ? ["sm", "answer"] : ["sm"], label: c.label })}</form>`)}`;
+}
+
+/**
  * Issue #1357: the whole answer to one request on its task (the WorkTask card), one form: each way to answer a row with what
  * it does, then a box for each way that takes words, then one button that opens the preview. `options` are `[{ value, send,
  * label, effect? }]`: `send` the body key the row's value is posted under (`choice`, `decision`), or null for the row whose

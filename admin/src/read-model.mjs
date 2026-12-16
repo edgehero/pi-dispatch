@@ -7580,8 +7580,9 @@ export function createFleetReader(
      * Issue #1165: the choices, with their labels, of the choice questions `ids` names, for an operator's buttons:
      * `{ choices, words }`, `choices` an object of id to `[{ key, label }]` (a record gone, of a newer release or of
      * another option is left out), or `{ unreachable: true }`. One read of the store, at most OPEN_QUESTIONS_MAX ids.
-     * Issue #1166: `words` holds each resident's question's own words among them, id to `{ text, item }`, which an
-     * operator reads in Needs you (a resident's question is asked on its living page, with no run page to read it on).
+     * Issue #1166: `words` holds each resident's question's own words among them, id to `{ text, item, request? }`, which
+     * an operator reads in Needs you (a resident's question is asked on its living page, with no run page to read it on);
+     * `request` its request fields since issue #1495, as `questionRequestOf` reads a job's.
      * Never throws.
      */
     async questionChoices(ids) {
@@ -7596,7 +7597,9 @@ export function createFleetReader(
           const listed = questionChoicesOf(record);
           if (listed !== null) choices[id] = listed;
           const resident = residentQuestionWordsOf(record);
-          if (resident !== null) words[id] = { text: resident.text, item: resident.item };
+          // Issue #1495: and its request fields, an operator's as its words are, where its latest ask wrote any.
+          const request = resident !== null ? questionRequestOf(record) : null;
+          if (resident !== null) words[id] = { text: resident.text, item: resident.item, ...(request !== null ? { request } : {}) };
         }
         return { choices, words };
       } catch {
@@ -10484,7 +10487,9 @@ export function readParkedRuns({ runs, now = Date.now(), sessionsDir = null, fs 
         const since = questionOpenSince(record);
         // `questionId` beside its view: an agent's copy of a page keeps a request's ids and never its view (`agent-read.mjs`), and
         // the board finds the task it asks on by it (issue #1461).
-        out.push({ target: null, kind: null, jobId: null, resident: record.resident, questionId: record.id, project: null, parkedAt: since, waitingSince: since, ageMs: Number.isFinite(nowMs) ? Math.max(0, nowMs - since) : null, answered: false, question: questionViewOf(record), chainCount: null });
+        // Issue #1495: its request's priority and counts, as a run's row carries its request's (`requestRecordOf`), so Needs you
+        // orders it by its priority for every role.
+        out.push({ target: null, kind: null, jobId: null, resident: record.resident, questionId: record.id, project: null, parkedAt: since, waitingSince: since, ageMs: Number.isFinite(nowMs) ? Math.max(0, nowMs - since) : null, answered: false, question: questionViewOf(record), ...(requestRecordOf(record.request) ? { request: requestRecordOf(record.request) } : {}), chainCount: null });
         continue;
       }
       if (record.mode !== "fresh") continue;

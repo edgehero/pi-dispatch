@@ -1992,6 +1992,10 @@ page](#a-tasks-page) draw it in full, with every way to answer, and [Needs you](
 (on hover, what began it and when, as "Asked 8 Oct, 15:13 UTC"). Then a title: a question's cue words ("Needs a
 decision") or an approval's action, and on the board the task's own title; and the text it says first.
 
+An always-on automation's question that names a task (issue #1495) is that task's item: its reference, project and title as
+a run's, with "triage asked on its page" under its words, and its choices, or Approve and Decline, as buttons that open the
+same preview its page does; on the task's own page the automation is the reference, linked to its page.
+
 For a question or an approval an operator reads the agent's own words, quoted, with the run that asked, then **Why
 you**, **pi suggests** (the answer the agent recommends, how sure it is and why) and **Blocks** (what the request holds
 up), and folded under **More from pi**: In short (the request's summary), its details, what each choice does, what

@@ -555,7 +555,8 @@ export async function readResidentPage(redis, name, { full = false, boundMs = RE
 			// The page and its digest in one read, so the digest kept is the page's own.
 			const [pageText, sha] = await bounded(redis.hmget(residentPageKey(name), "page", "sha"), boundMs);
 			// The writer judged it by its entry's `questions` already (issue #1166), so a stored question block is read as one.
-			const judged = typeof pageText === "string" ? judgeResidentPage(Buffer.from(pageText, "utf8"), { questions: true }) : null;
+			// Issue #1495: and its question blocks' requests against their items' forges, which this reader need not know (`stored`).
+			const judged = typeof pageText === "string" ? judgeResidentPage(Buffer.from(pageText, "utf8"), { questions: true, stored: true }) : null;
 			out.page = judged?.page ?? null;
 			if (typeof sha === "string") out.sha = sha;
 			if (typeof pageText === "string" && !judged?.page) out.unknown = true;

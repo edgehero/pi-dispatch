@@ -4328,7 +4328,9 @@ export async function startWorker(
 	// envelope's split, and its deployment windows still count them.
 	// Issue #1166: a resident's questions, asked by its page's question blocks and answered into its /inbox, through the
 	// one question store; a question it asks arms the question sweep as a skill's does.
-	const residentQuestions = typeof config.residentsDir === "string" && config.residentsDir !== "" ? makeResidentQuestions({ store: questionStore, residentsDir: config.residentsDir, onAsked: () => startQuestionSweep(), now, log }) : null;
+	// Issue #1495: the instances a resident's question's request is judged against, as a job's is (`requestForgeOf`).
+	const residentForgeHosts = { gitlab: config.gitlab?.apiUrl ?? null, forgejo: config.forgejo?.apiUrl ?? null, azure: config.azure?.orgUrl ?? null };
+	const residentQuestions = typeof config.residentsDir === "string" && config.residentsDir !== "" ? makeResidentQuestions({ store: questionStore, residentsDir: config.residentsDir, forgeHosts: residentForgeHosts, onAsked: () => startQuestionSweep(), now, log }) : null;
 	// Issue #1162: a resident's pages, read into the artifacts store under the host's artifacts limits and retention.
 	const residentPages = makeResidentPagesRuntime({ residentsDir: config.residentsDir, storeDir: config.artifactsDir, limits: { maxFiles: config.artifactsMaxFiles, maxFileMb: config.artifactsMaxFileMb, maxRunMb: config.artifactsMaxRunMb }, retentionDays: config.artifactsRetentionDays, now, log });
 	const residentSegments = makeResidentSegments({
@@ -4440,6 +4442,7 @@ export async function startWorker(
 	let residentHostBudget = null;
 	const residentSupervisor = makeResidentSupervisorFn({
 		entries: residentEntriesNow,
+		forgeHosts: residentForgeHosts,
 		workerName: config.workerName,
 		host: config.workerName,
 		venues: residentVenues,

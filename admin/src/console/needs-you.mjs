@@ -443,9 +443,47 @@ function moreHtml(item) {
  */
 export function wholeWithin(items) {
   const list = Array.isArray(items) ? items : [];
-  const whole = residentWordsWhole(list.map((it) => (typeof it?.leadWhole === "string" ? it.leadWhole : null)));
-  return list.map((it, i) => (typeof it?.leadWhole !== "string" || whole.has(i) ? it : { ...it, leadWhole: null }));
+  // An automation's request (its In short, details and links, `more`) counts with its words, since a full item draws both; past
+  // the share both stay off, its words cut and the way to read it all on its page (`leadCut`, `wholeHref`).
+  const asked = (it) => (it?.kind === "resident-question" && it.more ? JSON.stringify([it.more.summary ?? null, it.more.details ?? null, it.more.links ?? null]) : "");
+  const sized = (it) => (typeof it?.leadWhole === "string" ? `${it.leadWhole}${asked(it)}` : asked(it) !== "" ? asked(it) : null);
+  const whole = residentWordsWhole(list.map(sized));
+  return list.map((it, i) => (sized(it) === null || whole.has(i) ? it : { ...it, leadWhole: null, ...(asked(it) !== "" ? { more: null, leadCut: true } : {}) }));
 }
+
+/**
+ * Issue #1495: an always-on automation's request beside its question on its own page, drawn with the parts a job's is drawn
+ * with in full: its priority where it is Blocking or High, In short, pi suggests and Blocks, then its folds (its details,
+ * what each choice does, what would change pi's mind, its links) and where its words come from. `labelOf` names a choice by
+ * its label. An operator's alone, as the question's words are; null where it carries none.
+ */
+export function pageRequestHtml(request, { labelOf = (key) => key, full = true } = {}) {
+  if (request === null || typeof request !== "object" || Array.isArray(request)) return null;
+  // `full` false (a console that takes no change): the ask, and none of its choices, their effects or pi's suggestion among them,
+  // as a run's request is drawn there (REQ-CONSOLE-SECURITY (l)).
+  const rec = full && request.recommendation && typeof request.recommendation.choice === "string" ? request.recommendation : null;
+  const item = {
+    suggest: rec === null ? null : html`<b>${labelOf(rec.choice)}</b>, ${rec.sure}: ${rec.why}`,
+    blocks: Array.isArray(request.blocks) && request.blocks.length > 0 ? html`${request.blocks.map((b, k) => html`${k > 0 ? "; " : null}<span class="code">${b.ref}</span>: ${b.why}`)}` : null,
+  };
+  const effects = full && request.effects && typeof request.effects === "object" ? Object.entries(request.effects).filter(([, effect]) => typeof effect === "string" && effect !== "").map(([key, effect]) => ({ label: labelOf(key), effect })) : [];
+  const parts = moreParts({ run: null, summary: request.summary ?? null, details: request.details, links: request.links, effects, change: rec?.change ?? null });
+  const facts = factsHtml(item, { full: true });
+  const prio = prioHtml(request.priority);
+  // What the worker held back of it (`held`, `storedPageRequest`), in the words a run's request says it in (`heldText`).
+  const h = request.held && typeof request.held === "object" ? request.held : {};
+  const n = (v) => (Number.isSafeInteger(v) && v > 0 ? v : 0);
+  const heldWords = [n(h.secrets) > 0 ? `${n(h.secrets)} ${n(h.secrets) === 1 ? "secret" : "secrets"} replaced` : null, n(h.links) > 0 ? `${n(h.links)} ${n(h.links) === 1 ? "link" : "links"} left out` : null, n(h.blocks) > 0 ? `${n(h.blocks)} blocked ${n(h.blocks) === 1 ? "item" : "items"} left out` : null].filter(Boolean);
+  const held = heldWords.length > 0 ? html`<p class="ny__src">Held back: ${heldWords.join("; ")}.</p>` : null;
+  if (prio === null && facts === null && parts === null && held === null) return null;
+  return html`${prio === null ? null : html`<p class="ny__s">${prio}</p>`}${parts?.short ?? null}${facts}${parts?.acc ?? null}${parts === null ? null : html`<p class="ny__src">${NEED_MORE_SOURCE}</p>`}${held}`;
+}
+
+/**
+ * Issue #1495: an always-on automation's item drawn where its task is the subject (its page, the board's open task): its
+ * reference is the automation that asked, linked to its page, as before the row named the task.
+ */
+export const onItsTask = (it) => (it?.kind === "resident-question" && typeof it.asker === "string" ? { ...it, ref: it.asker, refTitle: null, refHref: it.pageHref ?? null, refOut: false } : it);
 
 /** How many choices a card in a lane draws (the WorkBoard card: "at most two choices"); the rest are on its task. */
 export const NEED_CARD_CHOICES = 2;
@@ -478,6 +516,14 @@ export function needItemHtml(item, { size = "row", now = null, viewer = false, s
       answer = null;
     }
   }
+  // Issue #1495: an always-on automation's question, its choices as buttons that open its own preview (`question-answer`).
+  else if (item.residentAnswer && !item.readOnly) {
+    try {
+      answer = ui.questionButtons({ ...item.residentAnswer, solid, ...(size === "card" ? { max: NEED_CARD_CHOICES } : {}) });
+    } catch {
+      answer = null;
+    }
+  }
   // Issue #1470: a To do's buttons each lead to its form with that choice picked; on the day it waited for, what it asks first is that,
   // and one whose report came back says who reported it. None of them is solid where its words could not be read.
   const todo = item.todoOf ?? null;
@@ -497,7 +543,8 @@ export function needItemHtml(item, { size = "row", now = null, viewer = false, s
     const suggest = item.todoOf ? todoBriefHtml(item.todoOf.question, item.todoOf.words, now) : item.todo ? null : item.suggestShort ?? item.suggest ? html`<p class="ny__s">pi suggests ${item.suggestShort ?? item.suggest}</p>` : item.unsuggested ? html`<p class="ny__s">${NEED_UNSUGGESTED}</p>` : null;
     const blocks = item.blocksShort ?? item.blocks ? html`<p class="ny__s">${ui.icon("chain", { size: "sm" })}Blocks ${item.blocksShort ?? item.blocks}</p>` : null;
     const parts = moreParts(item.more);
-    const choices = answer ? (item.answer.approve ? 2 : 0) + (Array.isArray(item.answer.choices) ? item.answer.choices.length : 0) : 0;
+    const asked = item.answer ?? item.residentAnswer ?? null;
+    const choices = answer && asked ? (asked.approve || asked.options === "approve-decline" ? 2 : 0) + (Array.isArray(asked.choices) ? asked.choices.length : 0) : 0;
     const left = choices - NEED_CARD_CHOICES;
     const more = parts?.count || left > 0 ? html`<p class="ny__s">${ui.icon("layers", { size: "sm" })}More on its task: ${[...(left > 0 ? [`${left} more ${left === 1 ? "choice" : "choices"}`] : []), ...(parts?.count ? [parts.count] : [])].join(", ")}</p>` : null;
     // What follows the buttons on Home is the row's: a lane card says only what stops its answer.

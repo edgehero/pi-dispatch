@@ -602,6 +602,33 @@ const RESIDENT_QUESTION_ID = "e".repeat(64);
 const RESIDENT_QUESTION_WORDS = "New issues about the export page: should I label them for api, or for web?";
 /** A fleet over `snapshot` whose question read answers triage's words for the ids it is asked, and nothing else. */
 const residentAsksFleet = (snapshot) => ({ snapshot: async () => snapshot, questionChoices: async (ids) => ({ choices: {}, words: ids.includes(RESIDENT_QUESTION_ID) ? { [RESIDENT_QUESTION_ID]: { text: RESIDENT_QUESTION_WORDS, item: null } } : {} }) });
+/**
+ * Issue #1495: triage's question as the WorkHome card draws an item, on the task it asks on (acme/api#140, project api):
+ * its request (In short, High, pi suggests, Blocks, its folds) and its three choices, each a button that opens a preview.
+ */
+const RESIDENT_REQUEST = Object.freeze({
+  summary: "Two reports name the export page. One reads as a bug (a stack trace), one as a wish for a CSV button.",
+  priority: "high",
+  blocks: [{ ref: "#141", why: "the labeler waits for the same queue", kind: "item" }],
+  effects: { fix: "A fix job starts on it tonight.", review: "A review job reads it first, then asks again.", skip: "Nothing runs; it stays unlabelled." },
+  recommendation: { choice: "fix", sure: "likely", why: "The first report has a stack trace from the export handler." },
+  details: [{ title: "The two reports", body: "#140: the export fails for accounts with more than 10,000 rows.\n#141: please add a CSV button." }],
+  links: [{ label: "acme/api#140", url: "https://github.com/acme/api/issues/140" }],
+});
+const RESIDENT_CHOICES = Object.freeze([{ key: "fix", label: "Queue a fix" }, { key: "review", label: "Queue a review" }, { key: "skip", label: "Leave it" }]);
+const residentRequestFleet = (snapshot) => ({
+  snapshot: async () => snapshot,
+  questionChoices: async (ids) => ({ choices: ids.includes(RESIDENT_QUESTION_ID) ? { [RESIDENT_QUESTION_ID]: RESIDENT_CHOICES } : {}, words: ids.includes(RESIDENT_QUESTION_ID) ? { [RESIDENT_QUESTION_ID]: { text: RESIDENT_QUESTION_WORDS, item: "github:acme/api#140", request: RESIDENT_REQUEST } } : {} }),
+  workTitles: async (items) => ({ titles: Object.fromEntries(items.filter((i) => i === "github:acme/api#140").map((i) => [i, "Export page fails for large accounts"])) }),
+});
+const residentRequestSnapshot = () => {
+  const base = overviewSnapshot();
+  const card = { item: "github:acme/api#140", lane: "you", since: NOW - 12 * MIN, project: "api", asks: [], questions: [RESIDENT_QUESTION_ID] };
+  return overviewSnapshot({
+    parked: [residentQuestionRow({ askedAt: at(15, 32) }), ...base.parked].map((p) => (p.resident === "triage" ? { ...p, request: { priority: "high", blocks: 1, choices: 3, details: 1, links: 1 } } : p)),
+    work: { ...base.work, lanes: { ...base.work.lanes, you: { ...base.work.lanes.you, count: 1, refs: ["github:acme/api#140"], oldestSince: NOW - 12 * MIN } }, cards: { ...Object.fromEntries(["line", "work", "you", "review", "merge", "done"].map((lane) => [lane, []])), you: [card] } },
+  });
+};
 const residentQuestionRow = (over = {}) => ({ target: null, kind: null, jobId: null, resident: "triage", project: null, parkedAt: NOW - 12 * MIN, ageMs: 12 * MIN, answered: false, chainCount: null, question: { id: RESIDENT_QUESTION_ID, state: "open", resident: "triage", runs: [], mode: "page", cue: "decision", cueWords: "Awaiting decision", options: "choice", choiceKeys: ["fix", "review", "skip"], askCount: 1, generation: 1, askedRunId: "d".repeat(64), askedAt: NOW - 12 * MIN, firstAskedAt: NOW - 12 * MIN, expiresAt: NOW + 30 * 24 * HOUR, ...over } });
 
 /** A run id in no history, no queue, no transcript and no progress: the run-not-found page. */
@@ -1737,6 +1764,8 @@ const DRAW = {
   // answered on its page by an operator; a viewer opens the resident's page. Issue #1462: an operator's row quotes its words,
   // which the load reads for the rows Home draws (`residentAsksFleet`); a viewer's load reads none, and its row says none.
   "overview-question-resident.operator": async () => { const s = overviewSnapshot({ parked: [residentQuestionRow({ askedAt: at(15, 32) }), ...overviewSnapshot().parked] }); return overviewLive(s, { fleet: residentAsksFleet(s) }); },
+  // Issue #1495: the same question with its request, on the task it asks on: the item, its project and title, and its choices.
+  "overview-question-resident-request.operator": async () => { const s = residentRequestSnapshot(); return overviewLive(s, { fleet: residentRequestFleet(s) }); },
   "overview-question-resident.viewer": async () => { const s = overviewSnapshot({ parked: [residentQuestionRow({ askedAt: at(15, 32) }), ...overviewSnapshot().parked] }); return overviewLive(s, { session: VIEWER, fleet: residentAsksFleet(s) }); },
   "setup-nothing-ready.operator": async () => overviewLive(firstRun()),
   "setup-partial.operator": async () => overviewLive(firstRun(SETUP_PARTIAL_DOCTOR)),

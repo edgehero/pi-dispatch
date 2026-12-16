@@ -386,6 +386,25 @@ Then remove the ones older than a few minutes whose command is `cat /p/cpu.max` 
 `sh -c 'echo "<number> 100000" > /p/cpu.max'` with `docker rm <ID> ...`. They never ran, so removing them changes
 nothing.
 
+## Unreleased: an always-on automation's question reads as a job's
+
+Issue #1495. A resident's `question` block may carry `request`, the request fields a job's question carries (In short,
+priority, what it blocks, what each choice does, pi's suggestion, details and links), and the console draws them as it
+draws a job's ([its questions](residents.md#its-questions)). Quoted question words keep their line breaks, an always-on
+automation's question is whole on its task's page, and a page in two columns stands in one while the chat is open beside
+it, until the window is 1,700 px wide.
+
+- **Stored:** a resident's question record keeps `request` as a job's does, with the block's digest as the ask that wrote
+  it, and its public view gains the priority and counts. No version moves: an older reader skips the field.
+- **Mixed versions:** a worker of an earlier release refuses a page whose question block has `request` (`page-invalid`)
+  and keeps the last good page, and a console of an earlier release, which reads the stored page again, refuses it too:
+  the resident's page then draws its head and none of its blocks or questions, while Home and Needs you still list the
+  questions from the question store, so their Answer opens a page that does not show them. Upgrade every worker and every
+  console before a resident writes one.
+  A block without `request` is digested as before, so the upgrade asks no open question again.
+- **To go back**, take `request` off the resident's page first, then roll the workers and consoles back; its records keep
+  the field until their blocks change, and an earlier console does not draw it.
+
 ## 5.7.4: a macOS restart that leaves the worker running
 
 5.7.4 ships everything since 5.7.3, which is one fix (issue #1491). On macOS `pi-dispatch service stop` now waits until the

@@ -17,8 +17,9 @@
  *   - a `question` block (issue #1166) is taken only where the entry asks questions (`pages.questions`, the reader's
  *     `questions`), else the page is refused as `page-question-unsupported`: `key` (a question key, distinct on the
  *     page), `cue` and `options` as a skill's question uses them (`choice` with its `choices`), `question` (the text, 1
- *     to 4,000 characters) and an optional `item` (an item cell's shape). More than `RESIDENT_PAGE_QUESTIONS_MAX` (50)
- *     refuses the page as `page-questions-too-many`;
+ *     to 4,000 characters), an optional `item` (an item cell's shape) and, since issue #1495, an optional `request` (a
+ *     job's question's request fields, judged by its contract against the item's forge: `questionBlockOk`). More than
+ *     `RESIDENT_PAGE_QUESTIONS_MAX` (50) refuses the page as `page-questions-too-many`;
  *   - every key strict (a field no block holds refuses it), no control character but a text block's line breaks.
  * Where issue #1164 leaves a rule open, the design's example checker fills it (no fractional seconds, a text cell of at
  * most 80 characters, items on the four forges), and a title is at most 80 characters and a column's name 40.
@@ -37,6 +38,7 @@ import { createHash } from "node:crypto";
 import { FORGE_KINDS } from "./forges.mjs";
 import { normalizeChoices, QUESTION_CUES, QUESTION_KEY_RE, QUESTION_OPTIONS, QUESTION_TODO_CUE, QUESTION_TODO_OPTIONS, questionTextValid } from "./question-contract.mjs";
 import { makeRedactor } from "./redact-secrets.mjs";
+import { REQUEST_BLOCKS_MAX, REQUEST_LINK_LABEL_MAX, REQUEST_LINK_URL_MAX, REQUEST_LINKS_MAX, REQUEST_REF_MAX, REQUEST_WHY_MAX, requestForge, requestWireProblems } from "./request-contract.mjs";
 import { redactAsRead } from "./unseen.mjs";
 
 /**
@@ -149,24 +151,69 @@ function cellOk(c) {
 const PAGE_CUES = Object.freeze(QUESTION_CUES.filter((cue) => cue !== QUESTION_TODO_CUE));
 const PAGE_OPTIONS = Object.freeze(QUESTION_OPTIONS.filter((options) => options !== QUESTION_TODO_OPTIONS));
 
+/** The web base of GitHub's own pages; the other forges' are the instances the worker is configured with (`forgeHosts`). */
+const GITHUB_BASE = "https://github.com";
+
+/**
+ * The forge a question block's `request` is judged against (issue #1495): its `item`'s, `{ kind, base, repo }`, as a job's
+ * request is judged against the job's (`request-fields.mjs` `requestForgeOf`), or null where the block names no item or the
+ * item's forge has no instance configured on this worker. Without one a `blocks` entry names nothing and refuses the page,
+ * and a link must be https.
+ */
+export function residentRequestForge(item, forgeHosts = {}) {
+	const m = typeof item === "string" ? ITEM_RE.exec(item) : null;
+	if (!m) return null;
+	const base = m[1] === "github" ? GITHUB_BASE : forgeHosts?.[m[1]];
+	return typeof base === "string" ? requestForge({ kind: m[1], base: base.trim(), repo: m[2] }) : null;
+}
+
 /**
  * Whether `b` is a `question` block this release takes (issue #1166): exactly its fields, a key and the cue and options of
  * a skill's question, `choices` with `choice` and only with it, the text by the question store's own rule (and no control
- * character but a line break) and an item of a cell's shape.
+ * character but a line break) and an item of a cell's shape. Issue #1495: and an optional `request`, the request fields of a
+ * job's question in the form its runner hands the worker (`summary`, `priority`, `blocks`, `effects`, `recommendation`,
+ * `details`, `links`), judged by the same contract (`requestWireProblems`) against its item's forge, with no image (a
+ * resident keeps no `/artifacts` the console serves) and no To do (its options are never `todo`).
  */
-function questionBlockOk(b) {
-	if (!keysOk(b, ["type", "key", "cue", "options", "question", "item", "choices"], ["type", "key", "cue", "options", "question"])) return false;
+function questionBlockOk(b, { forgeHosts = {}, stored = false } = {}) {
+	if (!keysOk(b, ["type", "key", "cue", "options", "question", "item", "choices", "request"], ["type", "key", "cue", "options", "question"])) return false;
 	// The text by the page's own rule too: no control character but a line break, as a text block's.
 	if (typeof b.key !== "string" || !QUESTION_KEY_RE.test(b.key) || !PAGE_CUES.includes(b.cue) || !PAGE_OPTIONS.includes(b.options) || !questionTextValid(b.question) || TEXT_CONTROL.test(b.question)) return false;
 	if (b.item !== undefined && residentPageItemOf(b.item) === null) return false;
 	const choices = b.options === "choice" ? normalizeChoices(b.choices) : null;
-	return (b.options === "choice") === (choices !== null) && (b.options === "choice" || b.choices === undefined);
+	if ((b.options === "choice") !== (choices !== null) || (b.options !== "choice" && b.choices !== undefined)) return false;
+	if (b.request === undefined) return true;
+	if (!isPlainObject(b.request)) return false;
+	// A page its worker judged and stored (`stored`): what depends on the item's forge, a block's ref and a link's host, was judged
+	// against the instance that worker is configured with, which a reader elsewhere (a console) may not know; so here a block and a
+	// link are held to their shape, and every other field to the contract as before. Rejected: refusing a stored page whose forge this
+	// reader cannot name, which dropped a GitLab, Forgejo or Azure resident's page and every question on it from the console.
+	if (stored) {
+		const { blocks, links, ...rest } = b.request;
+		const shaped = (list, max, ok) => list === undefined || (Array.isArray(list) && list.length > 0 && list.length <= max && list.every((e) => isPlainObject(e) && ok(e)));
+		const blockOk = (e) => keysOk(e, ["ref", "why", "kind"], ["ref", "why"]) && typeof e.ref === "string" && e.ref.length <= REQUEST_REF_MAX && !/\s/.test(e.ref) && lineOk(e.why, REQUEST_WHY_MAX);
+		// A link as the full check parses it (`linkUrlProblem`), its host aside: an address, http or https, with no user or
+		// password. Rejected: a pattern of its own, which refused what the full check takes (an `@` in a path, `HTTPS:`) and
+		// so dropped a page its worker had taken.
+		const urlOk = (u) => {
+			if (typeof u !== "string" || u.length > REQUEST_LINK_URL_MAX || !lineOk(u, REQUEST_LINK_URL_MAX) || /\s/.test(u)) return false;
+			try {
+				const url = new URL(u);
+				return (url.protocol === "https:" || url.protocol === "http:") && !url.username && !url.password;
+			} catch {
+				return false;
+			}
+		};
+		const linkOk = (e) => keysOk(e, ["label", "url"]) && lineOk(e.label, REQUEST_LINK_LABEL_MAX) && urlOk(e.url);
+		return shaped(blocks, REQUEST_BLOCKS_MAX, blockOk) && shaped(links, REQUEST_LINKS_MAX, linkOk) && (Object.keys(rest).length === 0 || requestWireProblems(rest, { kind: "question", options: b.options, choices: choices ?? [], forge: null, images: false }).length === 0);
+	}
+	return requestWireProblems(b.request, { kind: "question", options: b.options, choices: choices ?? [], forge: residentRequestForge(b.item, forgeHosts), images: false }).length === 0;
 }
 
 /** Why `b` is not a block this release takes: `page-question-unsupported`, `page-invalid`, or null. */
-function blockProblem(b, { questions = false } = {}) {
+function blockProblem(b, { questions = false, forgeHosts = {}, stored = false } = {}) {
 	if (!isPlainObject(b) || typeof b.type !== "string") return "page-invalid";
-	if (b.type === "question") return !questions ? "page-question-unsupported" : questionBlockOk(b) ? null : "page-invalid";
+	if (b.type === "question") return !questions ? "page-question-unsupported" : questionBlockOk(b, { forgeHosts, stored }) ? null : "page-invalid";
 	const C = RESIDENT_PAGE_CAPS;
 	if (b.type === "numbers") {
 		if (!keysOk(b, ["type", "items"]) || !Array.isArray(b.items) || b.items.length < 1 || b.items.length > C.numbers) return "page-invalid";
@@ -197,16 +244,17 @@ export function residentPageCounts(page) {
 
 /**
  * A judged page's questions (issue #1166), in page order, each as the question store asks it: `{ key, cue, options,
- * choices?, question, item?, digest }`, `choices` normalized (labels trimmed), and `digest` the sha256 of those fields
- * in a fixed order, which the record keeps as its `askedRunId`: the same block always gives the same digest, so a page
- * read every minute asks nothing new, and any change to it asks again.
+ * choices?, question, item?, request?, digest }`, `choices` normalized (labels trimmed), `request` as the page wrote it
+ * (issue #1495), and `digest` the sha256 of those fields in a fixed order, which the record keeps as its `askedRunId`: the
+ * same block always gives the same digest, so a page read every minute asks nothing new, and any change to it asks again.
+ * A block without a request digests as it did before issue #1495, so an upgrade asks none of them again.
  */
 export function residentPageQuestions(page) {
 	const blocks = Array.isArray(page?.blocks) ? page.blocks : [];
 	return blocks.filter((b) => b?.type === "question").map((b) => {
 		const choices = b.options === "choice" ? normalizeChoices(b.choices) : null;
-		const fields = { key: b.key, cue: b.cue, options: b.options, ...(choices !== null ? { choices } : {}), question: b.question, ...(b.item !== undefined ? { item: b.item } : {}) };
-		const digest = createHash("sha256").update(JSON.stringify([fields.key, fields.cue, fields.options, fields.choices ?? null, fields.question, fields.item ?? null])).digest("hex");
+		const fields = { key: b.key, cue: b.cue, options: b.options, ...(choices !== null ? { choices } : {}), question: b.question, ...(b.item !== undefined ? { item: b.item } : {}), ...(b.request !== undefined ? { request: b.request } : {}) };
+		const digest = createHash("sha256").update(JSON.stringify([fields.key, fields.cue, fields.options, fields.choices ?? null, fields.question, fields.item ?? null, ...(fields.request !== undefined ? [fields.request] : [])])).digest("hex");
 		return { ...fields, digest };
 	});
 }
@@ -220,7 +268,7 @@ export function residentPageQuestions(page) {
  * `RESIDENT_PAGE_MAX_BYTES`. `questions` (issue #1166): whether the entry asks
  * questions (`pages.questions`), without which a `question` block refuses the page. PURE, never throws.
  */
-export function judgeResidentPage(bytes, { secretValues = [], questions = false } = {}) {
+export function judgeResidentPage(bytes, { secretValues = [], questions = false, forgeHosts = {}, stored = false } = {}) {
 	if (!Buffer.isBuffer(bytes)) return { refused: "page-invalid" };
 	if (bytes.length > residentPageMaxBytes({ questions })) return { refused: RESIDENT_PAGE_TOO_BIG };
 	let raw;
@@ -237,7 +285,7 @@ export function judgeResidentPage(bytes, { secretValues = [], questions = false 
 	const asked = page.blocks.filter((b) => isPlainObject(b) && b.type === "question");
 	if (page.blocks.length - asked.length > RESIDENT_PAGE_CAPS.blocks) return { refused: "page-invalid" };
 	// A question anywhere names its own reason, whatever else the page holds; any other problem is `page-invalid`.
-	const problems = page.blocks.map((b) => blockProblem(b, { questions }));
+	const problems = page.blocks.map((b) => blockProblem(b, { questions, forgeHosts, stored }));
 	if (problems.includes("page-question-unsupported")) return { refused: "page-question-unsupported" };
 	// Issue #1166: too many questions names its own reason too, before any one of them is judged; and so do the page's
 	// bytes past the room its questions bring, so a page of fewer questions stays as small as its count says.

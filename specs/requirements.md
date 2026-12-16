@@ -2003,7 +2003,9 @@ writes retain their existing interactive confirmation. This adds no unattended p
   and labels together, wherever it was among the 5 most urgent questions, its row drawn or not. Its words are read in the one
   question read those pages make (`questionChoices`' `words`), for the always-on automations' questions among the rows Home
   draws (at most 5) and no others: Home's read of choice labels leaves every always-on automation's question out, since Home
-  draws no button for one (it is answered on its page). They are read into an operator's load alone, or a live load no role
+  drew no button for one (it was answered on its page); AMENDED 2026-12-16 (#1495) the one read gives a question's labels with
+  its words, and Home draws a button a choice for one, each opening the preview its page opens (`question-answer`), and a
+  read-only console's load keeps its request without the choices' effects and pi's suggestion, as it keeps any request's ask. They are read into an operator's load alone, or a live load no role
   is named for, whose every view draws what its role may see. A load
   made for the fleet chat reads them as it reads Needs you's (`REQ-FLEET-CHAT`). A read-only console's operator reads them
   too, and its load drops the choices the same record holds; its row offers no Answer. A viewer's load, a live load only
@@ -3237,7 +3239,15 @@ writes retain their existing interactive confirmation. This adds no unattended p
   (`REQ-RESIDENT-SERVICES`); a card keeps at most 10 of them, and the bound holds whatever that number becomes. A task whose
   open requests are automations' questions draws every one of them on its page, where it drew the first alone. Tests: the
   same three files, `console-resident-asks.test.mjs` (a task of ten questions of 4,000 characters, drawn through the page),
-  and the panel goldens for the council's quote and the resident page.
+  and the panel goldens for the council's quote and the resident page. AMENDED 2026-12-16 (#1495, the owner: "it still is missing
+  details, see the WorkHome component"): an always-on automation's question that asks on a task is that task's item on Home,
+  the board and Needs you, as a run's request is: its reference (opening its task), its project and, for an operator, its
+  title, with "<automation> asked on its page" under its words; on the task's own page and the board's open task the
+  automation stays the reference. Its request's fields are drawn as a run's (`REQ-RESIDENT-SERVICES`, "Its questions"), and
+  for an operator on a console that takes changes its choices, or Approve and Decline, are buttons that each open the
+  preview its page opens (`question-answer`), pi's suggestion first and solid; a free-text question keeps Answer, which opens
+  its page. Tests: `admin/test/console-home-resident-words.test.mjs`, the panel goldens
+  `overview-question-resident-request.operator` and `resident-page-request.operator`.
 - **Starters (2026-12-05, #1193)**: `/automation/starters` (the StarterGallery card: applied here with Undo, the nine, a starter from a
   folder or GitHub at one commit) and `/automation/starters/<name>` (the StarterApply card: its README drawn as text with no
   link followed, its parts, its apply form and its files), both viewer pages under Configuration, their forms an
@@ -13519,10 +13529,15 @@ says so in its own words.
   worker-owned folder mounted read-only at `/inbox` (never under `/state`, overlapping no other mount, kept across
   restarts), and its page may hold up to 50 `question` blocks (three until AMENDED 2026-12-05, so a resident shows
   everything that waits on its owner; a key, a skill's cue and options with `choice` and its choices, up to 4,000
-  characters, an optional item); without `questions` such a block refuses the page as `page-question-unsupported`, and
-  one past 50 as `page-questions-too-many`. A console shall read the residents' open questions to their own bound
+  characters, an optional item, and since AMENDED 2026-12-16 (#1495) an optional request: a job's question's request fields,
+  held to the same bounds against its item's forge, so an operator reads its priority, In short, pi's suggestion, what it
+  blocks, its details and links as a job's, on Needs you, Home, the board, its task's page and the resident's page, as
+  its worker stored it: a link or a block a secret stood in held back and counted, which the resident's page says);
+  without `questions` such a block refuses the page as `page-question-unsupported`, and one past 50 as
+  `page-questions-too-many`. A console shall read the residents' open questions to their own bound
   beside the skills', and draw a question's words whole only within each panel's share, cut past it with a way to read
-  it whole, so no page of questions outgrows a console's live stream. Each block shall be a question record of the
+  it whole, so no page of questions outgrows a console's live stream; since #1495 a question's request counts toward that
+  share with its words, and past it is drawn only where its own question is opened. Each block shall be a question record of the
   one question store (`REQ-QUESTION-LIFECYCLE`), written behind the resident's lease: a page read again changes nothing, a
   changed block asks again with a new generation, a block that leaves the page ends its question, and a block whose
   record's life ended while it stayed on the page asks again within the hour. A person shall
@@ -14919,3 +14934,5 @@ since every value in it is the console's and the person's.
 | 2026-12-15 (#1470, a To do in the browser) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: its To do bullet says what each page draws of one and does with it (the item, the form and its three ways, a day, one that was reported, each state where nothing can be sent), in place of words that led to `pi-dispatch chat`. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: the pages send the four actions, a tick is the third change the page confirms itself and is drawn in place, one report waits at a time, and `chat-card` takes `todo-report` and `todo-hold`. **`REQ-QUESTION-LIFECYCLE` AMENDED**: where a person reports one, and that another day for an order keeps who placed it, when and the note. **`REQ-CONSOLE-SECURITY` AMENDED**, (l): where an operator's words about a To do go, and that its writes pass every guard. **`REQ-FLEET-CHAT` AMENDED**: a To do's card, which writes down what the person said. `REQ-TERMINAL-CHAT`, `REQ-FOLLOW-UPS` and `REQ-PARKED-ANSWERER` UNCHANGED, checked: the terminal's commands, a follow-up that waits for a To do and a To do that takes no draft are as they were. |
 | 2026-12-16 (#1491, a macOS restart that stays up) | **`REQ-DEPLOYMENT-BOOTSTRAP` AMENDED**: NEW Acceptance clause, a macOS restart (plain, `--drain`, `--receiver`, `--console`) starts its unit only once launchd says the process it signalled is gone; a stop still running 45 s after its `TERM` fails naming that component's start, and starts nothing; a loaded unit with no process stops at once and is started by a restart; a process launchd started again is said with its pid. Until now a restart sent the kickstart while the worker still drained, launchd took it as a no-op, and the worker's clean exit was left stopped. UNCHANGED, checked: the #1465 clause before it, and the Linux and Windows service commands. `REQ-BACKUP-RESTORE` UNCHANGED, checked: it stops through the same command and keeps its own wait and its words; a stop signal during a writer's stop is acted on after that stop (`DES-BACKUP-RESTORE`). |
 | 2026-12-16 (#1495, an automation's question reads as a job's) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, the Needs you item's bullet: quoted words keep their line breaks, tidied, in a card, in full, on an automation's page and a council's (rows stay one line), and an automation's question is whole in full within the panel's share. UNCHANGED, checked: `REQ-CONSOLE-SECURITY` (l), since the words are still an operator's alone and escaped line by line, and `REQ-RESIDENT-SERVICES`' bound on the live stream, which `wholeWithin` keeps on a task's page as the resident's page keeps it. |
+| 2026-12-16 (#1495, an automation's question as its task's row) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED** again, the Needs you item's bullet: an always-on automation's question on a task is that task's item (reference, project, title for an operator), its request drawn as a run's, its choices buttons that open their preview; its task's own page keeps the automation as the reference. Home's read of an automation's question (the #1462 amendment) gives its labels with its words, since Home now draws its buttons, and a read-only console's load keeps its request without the choices' effects and pi's suggestion. UNCHANGED, checked: `REQ-CONSOLE-SECURITY` (l) (a title and the words stay an operator's, a viewer reads the reference, the project and the priority as a task's, and a read-only console keeps the ask without its choices, as for a run's request) and the `question-answer` action's rules (the same preview and Confirm as on its page). |
+| 2026-12-16 (#1495, a resident's request) | **`REQ-RESIDENT-SERVICES` AMENDED**, "Its questions": a question block may carry a job's request fields, held to the same bounds against its item's forge, drawn as a job's on every page that draws the question, as its worker stored it (a link or a block a secret stood in held back and counted, said on the resident's page), and counted toward each panel's share of words, past which it is drawn only where its own question is opened. UNCHANGED, checked: `REQ-CONSOLE-SECURITY` (l) (the words stay an operator's; every role reads the priority and counts, as of a job's request) and `REQ-QUESTION-LIFECYCLE`. |
