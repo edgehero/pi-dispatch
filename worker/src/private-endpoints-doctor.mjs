@@ -7,6 +7,7 @@
 // endpoint ones.
 
 import { isIP } from "node:net";
+import { automationLabel } from "./automation-name.mjs";
 import { backendFor } from "./backends.mjs";
 
 /**
@@ -15,11 +16,6 @@ import { backendFor } from "./backends.mjs";
  */
 const refusesGrant = (venue) => backendFor(venue)?.credentialCustody === "layer";
 
-/** How a line names its trigger, as doctor's `triggerLabel` does: a cron entry by its id, any other by file position. */
-function labelOf(t, index) {
-	return t?.on?.type === "cron" ? `cron "${t.on.id}"` : `${t?.on?.type} trigger #${index}`;
-}
-
 /**
  * The triggers that name private endpoints, from the parsed entries (`parseTriggersDocument`'s `triggers`, so file
  * positions are the raw ones): `{ index, label, ids, kind, forge, onType, backend, eventDriven, ownQueue, served }`.
@@ -27,7 +23,7 @@ function labelOf(t, index) {
  * reads text the operator did not write. `ownQueue` is a job queued on its host's own queue (a cron or local job, never
  * handed to another host); `served` whether this host runs the trigger's jobs at all (`servedHere`, doctor's own
  * predicate for a cron's placement and a local event's `run.worker`; every trigger when none is given). A disarmed entry
- * names nothing.
+ * and one that is off name nothing.
  */
 export function privateRunsOf(triggers, { servedHere = () => true } = {}) {
 	const runs = [];
@@ -36,7 +32,7 @@ export function privateRunsOf(triggers, { servedHere = () => true } = {}) {
 		if (!Array.isArray(ids) || ids.length === 0) return;
 		const local = t.run.kind === "local";
 		const forge = local ? (typeof t.on?.forge === "string" ? t.on.forge : null) : t.run.kind;
-		runs.push({ index, label: labelOf(t, index), ids: [...ids], kind: t.run.kind, forge, onType: t.on?.type ?? null, backend: typeof t.run.backend === "string" ? t.run.backend : null, eventDriven: t.on?.type !== "cron", ownQueue: local || t.on?.type === "cron", served: servedHere(t) !== false });
+		runs.push({ index, label: automationLabel(t, index), ids: [...ids], kind: t.run.kind, forge, onType: t.on?.type ?? null, backend: typeof t.run.backend === "string" ? t.run.backend : null, eventDriven: t.on?.type !== "cron", ownQueue: local || t.on?.type === "cron", served: servedHere(t) !== false });
 	});
 	return runs;
 }

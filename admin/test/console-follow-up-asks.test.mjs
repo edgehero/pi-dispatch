@@ -63,6 +63,12 @@ test("Try once more is one paid run past the tries: its preview names the cost, 
   assert.equal(actionNamed("follow-up-again").inverse(out), null);
 });
 
+test("a task whose automation was switched off since is tried again as while it was on: its work is begun already (#1359)", async () => {
+  const [on, off] = [await world().preview("follow-up-again"), await world(stopped(), { entry: { ...FOLLOW_ENTRY, off: true } }).preview("follow-up-again")];
+  assert.ok(!off.refusal, off.refusal);
+  assert.deepEqual([text(off), off.costNote], [text(on), on.costNote]);
+});
+
 test("past a failure sent before it says that; what one may cost is this deployment's limit where that is the smallest, and no limit is said", async () => {
   const repeat = stopped({}, { sent: [sentOne(1, { sig: SIG })], stopped: { why: "follow-up-repeat", pr: 540, at: NOW }, state: { word: "stopped", why: "follow-up-repeat", cause: "checks", try: 2, of: 3, at: NOW } });
   assert.match(text(await world(repeat).preview("follow-up-again")), /These same failures were sent before, so nothing sends them again by itself/);

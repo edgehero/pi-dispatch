@@ -49,6 +49,7 @@
 import { findCloseRule } from "./close.mjs";
 import { firstMatchingRule, flowOverrideOf, heldCandidateOr, labelSet, matchedLabel, matchesRule, removalWakes, steerModeOf } from "./predicate.mjs";
 import { hasParkedLabel } from "@edgehero/pi-dispatch/parked";
+import { routeCommentOrAnswer } from "./off-comment.mjs";
 import { commentDeferredStart, isDateLabel, labelDeferredStart } from "@edgehero/pi-dispatch/deferred-start";
 
 const AUTHOR_ALLOWLIST = new Set(["OWNER", "MEMBER", "COLLABORATOR"]);
@@ -97,7 +98,7 @@ export function filter(eventName, subset, cfg, selfId, deliveryId, closerAuthori
 	if (eventName === "issues" && LABEL_ACTIONS.has(action)) {
 		resolved = routeIssueLabel(subset, triggers);
 	} else if (eventName === "issue_comment" && action === "created") {
-		resolved = routeComment(subset, triggers, cfg?.triggers?.knownFlows);
+		resolved = routeCommentOrAnswer(triggers, (group) => routeComment(subset, group, cfg?.triggers?.knownFlows));
 	} else if (eventName === "pull_request" && PR_ACTIONS.has(action)) {
 		resolved = routePullRequest(subset, triggers, action);
 	} else if (eventName === "pull_request_review" && action === REVIEW_EVENT_ACTION) {
@@ -341,7 +342,7 @@ function staleDateLabel(subset, L, target) {
  */
 function routeUnlabeled(eventName, subset, triggers) {
 	const removed = subset.label?.name;
-	if (typeof removed !== "string" || !removalWakes([removed], [triggers.label, triggers.pullRequest])) return { enqueue: false, reason: "unhandled-event" };
+	if (typeof removed !== "string" || !removalWakes([removed], [triggers.label, triggers.pullRequest, triggers.offSelectors])) return { enqueue: false, reason: "unhandled-event" };
 	const number = eventName === "pull_request" ? subset.pull_request?.number : subset.issue?.number;
 	if (!Number.isInteger(number)) return { enqueue: false, reason: "unhandled-event" };
 	return { enqueue: false, reason: "deferred-start-wake", wake: { type: eventName === "pull_request" ? "pull_request" : "issue", number } };

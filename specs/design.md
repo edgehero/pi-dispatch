@@ -1897,6 +1897,116 @@ money with no upstream turn limit (`REQ-RUNNER-TURN-BUDGET`).
   turns a display problem into a spend and availability problem. The two values go through the panel's own
   belt instead, which is where a terminal-safety rule belongs.
 
+## DES-AUTOMATION-OFF-BESIDE-AS-WRITTEN
+
+- **Decision** (2026-12-15, #1359): a person switches one automation off with `off: true` beside its `on` and its `run`, and
+  the shared loader answers two things of such an entry: at its place in the list nothing a reader could match, and under
+  `written` the entry itself, as it would be without the key. `isOff`, `asWritten` and `entriesAsWritten`
+  (`worker/src/triggers.mjs`) are the only ways to the second. So a reader that knows nothing of the switch starts nothing,
+  and a reader that goes on with what was begun has to ask by name.
+- **Why both, and not one.** Off stops new starts and nothing else. The same file answers two questions: "does this start
+  something now", asked by the receiver's groups, the schedules, the watch and local event stores, New task, Fire now and
+  the flow a comment may summon; and "is this job still the one a person reviewed", asked at a job's pickup, at an answer, at
+  an approval, by a resumed or recovered run, a follow-up, a merge grant's later look, a pool check and a prepared sandbox.
+  The first must find nothing. The second must find the very entry, or switching off would refuse the work it left standing.
+- **Who reads it as written**: the pickup checks (`merge-policy.mjs`, `model-selection-policy.mjs`, `fork-policy.mjs`,
+  `approval-policy.mjs`, the skew, wait and lock checks of `triggers-file.mjs`), `question-runtime.mjs`, the follow-ups, the
+  merge gate and its reviews, the watch and local event runtimes for what they already took in, the pool checks,
+  `sandbox-prepare.mjs`, the one-shot's disarm, doctor's rows of what each flow would load, and in the console an answer, an
+  approval, a run's source and the trigger's own page. Two readers of time do not, since time that passes while an
+  automation is off says nothing: a watch issue closes by itself after a quiet spell (`makeWatchClosePolicy`), and while its
+  rule is off nothing reports, so the issue stays in the quiet list and its whole spell counts from when the rule was last seen
+  off (`watch:issue:rested`); and a roadmap's keeper loses its dues while it is off and the day's `hour` that passed meanwhile
+  counts as done (`roadmap-rested`), so switching either on starts nothing that was missed. A worker that was stopped for all of
+  the time an automation was off did not see it: an `hour` that passed then is made up once. REJECTED: taking the file's time at
+  start for it, which would drop a day's update after any edit made while the worker was stopped.
+- **What it asked stays its own, a To do with it** (#917, #1470). The sweep withdraws a question whose trigger changed, an answer
+  and a report are judged against that trigger before they bind, and the run that goes on takes that trigger's fields as the file has
+  them then. All three find it with one function (`askerEntryOf`), and it reads the entries as written itself: by the loader's
+  own answer each sweep would withdraw every question of an automation that is off, a To do on the very day it was ordered for, and
+  a report that did bind would start a run with no model, cap or secret. One that was changed or deleted too is withdrawn, as ever.
+  A replacement that starts on the same label with the same skill is not it: the only one that matches where the asker stood is the
+  asker, edited or not, and any other is it only where its whole `run` is the one the question was asked under (`asker.run`), so no
+  answer's run takes a neighbour's cap, secrets or leave to merge, and where none is, the question is withdrawn.
+  The clock does not rest for these: an expiry and the day of a hold are a person's dates. REJECTED: each caller handing it the
+  written entries, as the other readers do: they stand in two packages, and the one that forgot would withdraw them.
+- **A comment goes on with what was begun, and starts nothing** (`receiver/src/off-comment.mjs`). A comment is how a person
+  speaks to a run that takes messages and answers one that asked, so the comment rule that is off still routes: the same
+  author gate, phrase and steering as while it is on. Only what it makes is narrowed, to a reply (`parkedReply`). A live
+  run's inbox is offered it first, also a run another automation started. Else the worker binds it to an open question or
+  approval on the item, or resumes the session of the run that waits there, and refuses it free (`automation-off`, with one
+  fixed comment) where neither is so. "A run waits there" is not enough: a session is named by its forge, repository and branch,
+  so another automation's waiting run reads as this one's, and a rule without `run.resume` would start a paid run beside it. So
+  the job must resume, and it is held to that twice, at the mark on the session and once the session is prepared, since one too old
+  or from another venue would start afresh. On a pull request the session is named by its head branch, which only the forge knows,
+  so that check is made once more after the mint and before anything else is spent. Beside an open To do, which no comment
+  reports and whose conversation no comment resumes, the refusal's comment adds that the To do is still open and where it is
+  reported: "nothing was started", under a comment that asks for something, would read as if the asking had ended. REJECTED: a phrase that reaches nothing
+  while the rule is off. A question on a pull request, and one of a run that kept no session, had no other way in, and the
+  console refuses the first as well. REJECTED: dropping it in the receiver where nothing waits, which the receiver cannot know.
+- **A receiver that does not read the switch is seen, and its late jobs are refused.** It refuses the file at version 21, keeps
+  the rules it had and goes on queuing. So receivers and pollers say in `reads` that they read it (`automation-off`), the
+  console does not switch one off while a live one says nothing, and doctor names it. What such a receiver still queues meets
+  the file at pickup: a job whose event came after the worker first saw its automation off is refused (`automation-off`), one
+  from before runs. "Came after" is the comment's own time where the worker itself queued the job later: a reply held while its run
+  parked, and one a steered run ended without reading (`commentAt`). A comment it refuses as a start is still taken as a reply, and
+  one that decided an approval goes on: the decision is made and claimed before this gate, so a refusal there would use it up.
+  The moment is the file's own time (the later of its change and its modification) when the worker first
+  reads it off, kept in the worker's memory, and a job queued within 10 seconds of it runs: two machines' clocks and a
+  receiver's own reload lie within that, and a refused start that came before the switch would be work lost. A worker that was
+  restarted since takes the file's time, so an edit of the file after the switch moves the moment later, toward running. Each
+  row has its own moment, and the file is looked at as it changes, on a deployment without PI_TRIGGERS_FILE too
+  (`watchSwitches`): looked at by jobs alone, one switched on and off again in between would keep its first moment, and what it
+  started meanwhile would be refused.
+- **Re-run and Fork are a person's new start**, and both say to switch it on first. Trying a failed job again, a retry and a
+  dated run of work already begun are not.
+- **Off narrows, so it is one press**: the console applies it at once with its Undo, an agent may do it alone as it may pause
+  the fleet, and the fleet chat does it when asked. On lets paid runs start again and may undo what another person decided,
+  so it is previewed, with what a run holds, and confirmed by a person. The evidence of an unattended off is the two files:
+  one entry's `off` and the file's version changed and nothing else, or it waits for a person.
+- **The switch does not stop more than it says.** `off` needs the file at version 21, and a worker of an earlier release that
+  reads such a file holds every job. So where the write would raise the version and a live host says it reads less, the
+  console refuses and names the host. Where the hosts cannot be read it goes on and says so, on the banner after the press and
+  to the chat that asked, since a press that applies at once shows no preview: the switch is a way to stop, and one that needs
+  Valkey would fail when it is wanted most.
+- **A schedule is off when every machine says so.** A host whose triggers file differs from another's neither installs nor
+  removes a schedule (`DES-HOST-REGISTRY`), so one switched off in one machine's copy goes on firing until each
+  copy says the same. The machine whose file has it off refuses each run that came due since (`automation-off`), and one whose
+  file has it on runs it, as with an event: whoever switched it off here was told that nothing starts it here. Its entry is
+  found by its id alone and not by the folder and the task too, since a file that differs is what brought the run. The run is
+  judged by the instant in its id: BullMQ queues it as the one before it starts, so by the queue's time a nightly run would be one
+  from before the switch. Its page and the list say that in words while the schedule is still there. An entry that is off is no
+  part of the cron fingerprint, as an entry that is not there is none. Where they agree, what is off goes although another schedule
+  of the file does not load or BullMQ refuses one (`removeSwitchedOff`), and at a start that serves no schedule. REJECTED: letting an off remove a schedule alone. Two
+  hosts whose files differ would take the same schedule away and put it back at every reload, the fight that rule ended.
+- **Names.** `name` sits beside `off` and is read by people alone, so nothing that decides reads it, and it is in no digest
+  two releases compare. One function names an automation (`worker/src/automation-name.mjs`): its name, else its
+  skill and its row, or a surface's own words. Where a line also has to say which row to open, the row follows in brackets. What
+  one run loaded keeps the row alone: it is read from the run's record, and today's name beside it may be another automation's.
+  Rows count from 1 for a person; doctor and the backup counted from 0 until this change, one below the console's page, and the
+  loader said "trigger at index 1" of the second entry. It says both now, "trigger row 2 (index 1)" (`triggerAt`), since the same
+  sentence is read beside the file and beside a tool's `index`.
+- **Rejected**:
+  - **The `disarmed` sentinel for both.** It empties `run` and keeps nothing beside it, so every reader of the second kind
+    would refuse the job in line, the answer and the approval of an automation somebody had only switched off, and a
+    spent one-shot and one that is off would read the same.
+  - **The real entry with a flag on it.** Every matching reader, in three packages and whatever is written next, would have to
+    remember to ask, and the one that forgot would start a paid run of an automation that is off. Here the reader that
+    forgets starts nothing.
+  - **Two lists from the loader**, the armed and the whole. A row number is an automation's identity in every run record, so
+    both would need holes at the same places, and each caller would choose a list by hand at every call.
+  - **Removing the entry, or moving it to a block of its own.** Both move row numbers and re-attribute history
+    (`DES-ONE-SHOT-DISARM-IN-THE-FILE` rejected the same for a spent one-shot).
+  - **The switch in Valkey**, as a resident's pause is. What may start a job is the reviewed file, read by services that may
+    not reach Valkey, and a flushed Valkey would switch everything on.
+  - **`enabled: false`.** Two spellings of one fact, and a file where an absent key and `true` mean the same. Both words are
+    refused by name.
+- **Residuals**: a job in line when the switch is pressed still runs, which is the rule and is said on the button's result. A
+  triggers file edited by hand on one machine is that machine's. A row that was off and is deleted and added again is another
+  row. A pool check queued before a switch or a new name is refused free as stale, since it binds the whole entry.
+- **Traces to**: `INT-TRIGGERS-FILE-CONTRACT`, `DES-STORE-VERSION-WHEN-NEEDED`, `REQ-OPERATOR-CONSOLE-ACTIONS`,
+  `REQ-BACKUP-RESTORE`, `REQ-NEW-TASK`.
+
 ## DES-PER-TRIGGER-JOB-IMAGE
 
 - **Decision**: The job image is resolved **per job** — `job.image ?? PI_JOB_IMAGE` — from an optional
@@ -5259,7 +5369,7 @@ passes are bounded (the bullet above); the session and fork-source turns are as 
   three wires through the forge title, the five badges on their loops and the mention pair; with the title
   rule removed it reports the long name on the climbing mention wire; with the reading rule removed it
   reports labels beside other edges on five of its pages; after the fix, nothing. The
-  LLM-callable tools are the **reads** `dispatch_status`, `dispatch_runs`, `dispatch_costs`, `dispatch_triggers`, `dispatch_pauses`, `dispatch_limits`, `dispatch_waits`, `dispatch_projects`, `dispatch_secrets`, `dispatch_connections`, `dispatch_allocations`, `dispatch_capacity`, `dispatch_failed`, `dispatch_waiting`, `dispatch_work` (issue #1309, an item's work record by its reference, or with none the lanes of work in flight), `dispatch_hosts`, `dispatch_setup`, `dispatch_models`; and the **writes** `dispatch_pause`, `dispatch_resume`, `dispatch_resident_pause`, `dispatch_resident_resume` (issue #1136), `dispatch_resident_restart` (issue #1191), `dispatch_artifact_pin`, `dispatch_artifact_unpin` (issue #1192), `dispatch_merge_stop` (issue #1228), `dispatch_run`, `dispatch_set`, `dispatch_trigger_add`, `dispatch_trigger_edit`, `dispatch_trigger_fire`, `dispatch_trigger_delete`, `dispatch_pause_add`, `dispatch_pause_edit`, `dispatch_pause_delete`, `dispatch_limit_add`, `dispatch_limit_edit`, `dispatch_limit_delete`, `dispatch_wait_cancel`, `dispatch_project_add`, `dispatch_project_edit`, `dispatch_project_delete`, `dispatch_envelope_set`, `dispatch_priorities_set`, `dispatch_cancel`, `dispatch_retry_failed`, `dispatch_remove_failed`, `dispatch_rerun`, `dispatch_allocation_revert`.
+  LLM-callable tools are the **reads** `dispatch_status`, `dispatch_runs`, `dispatch_costs`, `dispatch_triggers`, `dispatch_pauses`, `dispatch_limits`, `dispatch_waits`, `dispatch_projects`, `dispatch_secrets`, `dispatch_connections`, `dispatch_allocations`, `dispatch_capacity`, `dispatch_failed`, `dispatch_waiting`, `dispatch_work` (issue #1309, an item's work record by its reference, or with none the lanes of work in flight), `dispatch_hosts`, `dispatch_setup`, `dispatch_models`; and the **writes** `dispatch_pause`, `dispatch_resume`, `dispatch_resident_pause`, `dispatch_resident_resume` (issue #1136), `dispatch_resident_restart` (issue #1191), `dispatch_artifact_pin`, `dispatch_artifact_unpin` (issue #1192), `dispatch_merge_stop` (issue #1228), `dispatch_run`, `dispatch_set`, `dispatch_trigger_add`, `dispatch_trigger_edit`, `dispatch_trigger_fire`, `dispatch_trigger_delete`, `dispatch_trigger_off`, `dispatch_trigger_on`, `dispatch_trigger_name` (issue #1359), `dispatch_pause_add`, `dispatch_pause_edit`, `dispatch_pause_delete`, `dispatch_limit_add`, `dispatch_limit_edit`, `dispatch_limit_delete`, `dispatch_wait_cancel`, `dispatch_project_add`, `dispatch_project_edit`, `dispatch_project_delete`, `dispatch_envelope_set`, `dispatch_priorities_set`, `dispatch_cancel`, `dispatch_retry_failed`, `dispatch_remove_failed`, `dispatch_rerun`, `dispatch_allocation_revert`.
   **This list is the pin**, compared both ways with registrations in `admin/test/wiring.test.mjs`.
   The shared `ACTIONS` table declares unattended, confirm or person for every action, with a reason and tool
   mapping. `action-policy.mjs` judges the normalized transition; HTTP and pi adapters use the same judgment.
@@ -11249,8 +11359,8 @@ signed exit line, so its ask could not be trusted, `DES-MCP-OPERATOR-ONLY`); *sa
   - *Another id for another try.* The queue keeps a refused job under the continuation's id for a month, so the same id would start
     nothing. The count of tries is in the id, and raises the record's version, since an older build would leave it out.
   - *By identity, not by place.* `triggerIndex` alone withdrew a question for an unrelated rule added above its own. The rest of the
-    worker finds a job's trigger by what it matched, so a question keeps that too. Where two entries cannot be told apart there is
-    no answer, and the place decides only for a record that does not say. REJECTED: the place and the digest as a second chance for
+    worker finds a job's trigger by what it matched, so a question keeps that too. A look-alike of it is told by
+    what its run is made of (`DES-AUTOMATION-OFF-BESIDE-AS-WRITTEN`), and the place decides only for a record that does not say. REJECTED: the place and the digest as a second chance for
     a rule whose label was edited where it stands. With the asking rule gone, its neighbour with the same skill took the question
     that way, under its own cap, secrets and leave to merge, and nothing in the file tells the two apart.
   - *A start is written before it and taken back.* Written after, a crash between the two would give back an answer a container
@@ -25615,6 +25725,11 @@ read the row as invalid).
 
 ## DES-STORE-VERSION-WHEN-NEEDED
 
+- **AMENDED 2026-12-15 (#1359), a trigger switched off.** `TRIGGER_VALUE_VERSIONS` gains `off`, 21 for `true` and 1 for
+  anything else, and `TRIGGERS_FILE_VERSION` is 21, which #1456's `"none"` of the same release needs too. It is the first key of an entry beside `on` and `run` to have a rule:
+  an older loader passes over such a key, which for a switch means a paid run of an automation that is off. `name`, the
+  other new key, has none: it changes what a person reads and no job, so an older build that passes over it is right.
+
 - **AMENDED 2026-12-15 (#1470), a To do's rows.** The question record takes version 3 for options `todo` and, in a table of its own, for cue
   `action` (`QUESTION_CUE_VERSIONS`): an older build refuses a record of a cue it does not know as broken, and one refused record
   fails its whole read, exactly as an option does (#1165). Until now a new cue would have passed without a rule; a test now holds
@@ -27308,5 +27423,6 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-14 (#1461, a flow's question asked again) | **`DES-OPERATOR-CONSOLE` AMENDED**: the bullet "A resident's question waits since it opened" is renamed "A question waits since it opened" and its RESIDUAL is done. A flow's question asked again under its key has a time of its own on its row, `waitingSince` (`questionOpenSince` of the record the read already holds, no later than the run's own time), which Needs you's order and its Asked time, `/api/state`'s `ageMs`, `dispatch_parked`'s order and `waitedMs`, a lane's time, a task's requests and a roadmap's waits read (`waitingSinceOf`); `parkedAt` stays the run's, for the check of a run gone from the history (`askingRunOf`), a resume park, a task's story and the day's timeline. The Asked line says both times for a question asked again since it opened, by the record's own count (`askCount` above 1) and the time its last run asked (`askedAgainAt`), never by the row's times, since a run's row is timed by when the run ended, a moment after it asked. REJECTED: moving `parkedAt` itself; a read of the record per row. UNCHANGED, checked: `DES-QUESTION-RECORD-IS-THE-TRUTH` (no record changes, and the public view gains a time, never a word), `DES-WORK-LANES` (a lane's `since` still comes from times a look does not rewrite), `DES-ROADMAPS` (a wait is still drawn from the day it began waiting), `DES-STORE-VERSION-WHEN-NEEDED` (nothing stored changes). |
 | 2026-12-15 (#1462, Home's always-on questions in their words) | **`DES-OPERATOR-CONSOLE` AMENDED**, "The Needs you item": Home reads an always-on automation's words in the board's and Needs you's question read, for the questions among the rows it draws (`homeResidentIds`, over the items and order `homeYou` draws, none built where nothing such is asked), at most 5 a tick, and its choice-label read leaves such questions out (it read one with choices among the 5 most urgent questions, its row drawn or not); a read-only console's load keeps no choice; a read that fails is said under the cue by the one renderer, so the board's card says it too. REJECTED: the 5 most urgent questions (a live tick would read words of rows past the five), `requestTexts` (no request), an automation's own title on a row. UNCHANGED, checked: `DES-WORK-LANES` (no lane or count changes), the bullet "A question waits since it opened" (the order Home's rows are found in is that order), `DES-QUESTION-RECORD-IS-THE-TRUTH` (the words are the record's, read as before; nothing is kept beside it), the board's and Needs you's bullets (their reads as they were). |
 | 2026-12-15 (sample names) | Wording only. The examples in `DES-HOST-REGISTRY` and `DES-DOCTOR-RESULTS-PUBLISHED`, and one older revision row, use the repository's sample names for host names, a network address and a home folder. No decision, rejection or residual moves; every entry is UNCHANGED, checked. |
+| 2026-12-15 (#1359, an automation's name and off switch) | **`DES-AUTOMATION-OFF-BESIDE-AS-WRITTEN` NEW**: an entry that is off answers nothing to match and keeps the entry as written beside it, who reads which, why off is one press and on a confirm, what it asked staying its own (a question, a To do) and no replacement's, a comment that goes on with what was begun while its rule is off, why the switch is refused where an older live host would hold every job or an older receiver go on, what becomes of such a receiver's late jobs, the two clocks that rest with an automation (a watch issue's quiet spell, a roadmap's dues), a schedule that is off on one machine or beside one that does not load, one function for a name, and what was rejected (the `disarmed` sentinel, a flag on the real entry, two lists, moving the entry, Valkey, `enabled`). **`DES-STORE-VERSION-WHEN-NEEDED` AMENDED**: a value rule for `off`, triggers file version 21, and none for `name`. **`DES-ADMIN-VIA-PI-EXTENSION` AMENDED**: the tools `dispatch_trigger_off`, `dispatch_trigger_on` and `dispatch_trigger_name`. `DES-ONE-SHOT-DISARM-IN-THE-FILE` UNCHANGED, checked: the disarm matches and writes the raw entry, on or off, and a one-shot that is off is neither spent nor re-armed by the switch. `DES-TRIGGER-MERGE-POLICY`, `DES-DELEGATED-MERGE` and `DES-MANAGED-FORK-IS-A-NEW-LINEAGE` UNCHANGED, checked: their digests cover `on` and `run` as written and no name. `DES-WATCH-DETERMINISTIC-PRODUCER`, `DES-STEER-TARGET-POINTER-IS-LIVENESS-NOT-INDEX` and `DES-STEER-LATE-MESSAGE-RESUME-OR-REPLY` UNCHANGED, checked: a finding, a steer and a late comment take the paths they had, and only what a comment may start moved. `DES-HOST-REGISTRY` and `DES-CRON-VIA-BULLMQ-SCHEDULER` UNCHANGED, checked: hosts that differ in what is off differ in their cron fingerprint, and the reconcile refuses as it did. |
 | 2026-12-15 (#1456, no limit) | **`DES-DOLLAR-RESERVE-AND-SETTLE` AMENDED**: NEW opening paragraph, a lifted cap reserves what an absent one does, with what was rejected; and the turn warning is not watched at the number that stands for no limit. **`DES-MODEL-FAILOVER` AMENDED**: NEW bullet, `"none"` stands in for a mixed pool's cap. **`DES-STORE-VERSION-WHEN-NEEDED` AMENDED**: three value rules, the settings file's first row, and the `.env` that can have none. **`DES-FOLLOW-UPS` AMENDED**: NEW bullet, a follow-up beside a lifted cap names its own. **`DES-RUNTIME-SETTINGS-FILE-OVERLAY` AMENDED** in its key list. **Rejected for the container**: handing it the word behind a new image capability (every derived image would refuse such a job until it is rebuilt, for a value a number carries as well), and leaving `PI_MAX_TURNS` out (a runner reads that as its own default of 30). **Residuals**: a runner from before this writes `turnsWarned: 0` for such a run; a question or an approval parked by such a job and answered while only an older worker runs is refused as malformed, never run under another limit. UNCHANGED, checked: `DES-JOB-ACTIVITY-WATCH`, `DES-RUN-BUDGET-LEDGER`, `DES-RESIDENT-SUPERVISOR` ("Settlement" and the day hold), `DES-ONE-SHOT-DISARM-IN-THE-FILE`, `DES-OPERATOR-CONSOLE` (no page's layout moves; its turn fields read a number or the word). |
 | 2026-12-15 (#1470, a To do) | **`DES-QUESTION-RECORD-IS-THE-TRUTH` AMENDED**: an operator's ticks and hold among what changes a record, and NEW bullets "A To do is a question that is reported" and "An answer belongs to the run that uses it, and a question to its trigger", with their rejected alternatives and residuals, and "Resume parks never depend on the store" no longer said of a To do and of a question whose conversation could not be saved. **`DES-STORE-VERSION-WHEN-NEEDED` AMENDED**: the record's version 3, with a table for cues and for a kept job with a limit at `"none"`, job data 26, shared with #1456, and what takes no version. **`DES-WORK-LANES` AMENDED**: a held To do's task is in line with its day. `DES-AWAIT-INPUT-ENDS-THE-JOB`, `DES-TERMINAL-CHAT` and `DES-FOLLOW-UPS` UNCHANGED, checked: nothing waits in a container, the terminal sends the console's own actions, and a follow-up waits on one more word. |

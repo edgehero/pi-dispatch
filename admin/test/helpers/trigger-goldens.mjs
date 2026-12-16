@@ -132,6 +132,9 @@ export const TRIGGER_DRAW = {
   }),
   // Issue #1242: whether the project's council looks at this trigger's requests first, its switch on and off, and as a viewer reads it.
   ...Object.fromEntries([["trigger-council.operator", {}], ["trigger-council-off.operator", { council: false }]].map(([name, over]) => [name, () => triggerGolden({ pageDigest: "a".repeat(64), projects: [{ id: "api", members: ["github:acme/api"], council: councilOf() }], trigger: { type: "label", index: 0, forge: "github", flow: "fix", any: ["pi"], ...over } })])),
+  // Issue #1359: an automation with a name of its own that is switched off: the name is its title, what is off says so first, and
+  // the switch is a person's on a console that takes changes.
+  ...Object.fromEntries(["operator", "viewer"].map((role) => [`trigger-off.${role}`, () => triggerGolden({ role, ...(role === "operator" && { pageDigest: "a".repeat(64) }), trigger: { type: "label", index: 0, name: "Frontend fixes", off: true, forge: "github", flow: "fix", any: ["pi:frontend"] } })])),
   "trigger-may-merge.operator": () => triggerGolden({ trigger: { type: "label", index: 0, forge: "github", flow: "fix", any: ["pi"], instructions: true, mayMerge: true } }),
   // Issue #834: a cron run on a repository with a merge grant in shadow mode, and the gate's decisions on its runs.
   "trigger-merge-grant.operator": () => triggerGolden({ pageDigest: "a".repeat(64), trigger: GRANTED, mergeGate: { journal: async () => ({ decisions: [], counts: { wouldMerge: 6, left: 2, waiting: 1, agreed: 5, disagreed: 1, pending: 2 }, total: 9 }), stopOf: async () => ({ row: null }) } }),

@@ -82,7 +82,10 @@ import { BUNDLE_FORMATS, parseSecretBundleProfiles, parseSecretProfiles, withinR
 import { ABSENT, BACKEND_NAMES, BACKENDS, CREDENTIAL_CUSTODY, OBSERVATIONS, OPENSHELL_BACKENDS, PROPERTY_NAMES, SERVES, UNATTRIBUTED_BACKEND, declarationOf, effectiveWord, meets, isDeclaration, parseBackendList, parseHostBackends, servesOf } from "@edgehero/pi-dispatch/backends";
 import { localEventDigest } from "@edgehero/pi-dispatch/local-event";
 import { readLocalEventStatus } from "@edgehero/pi-dispatch/local-event-store";
-import { parseTriggers, parseTriggersDocument, sourceForgeOf, LOCAL_EVENT_DEBOUNCE_DEFAULT, TRIGGERS_FILE_VERSION, triggersFileNewer, triggersFileVersionProblem } from "@edgehero/pi-dispatch/triggers";
+import { automationNameProblem } from "@edgehero/pi-dispatch/automation-name";
+import { readPollerStatus } from "@edgehero/pi-dispatch/poller-status";
+import { readReceiverStatus } from "@edgehero/pi-dispatch/receiver-status";
+import { asWritten, parseTriggers, parseTriggersDocument, sourceForgeOf, LOCAL_EVENT_DEBOUNCE_DEFAULT, TRIGGERS_FILE_VERSION, triggersFileNewer, triggersFileVersionProblem } from "@edgehero/pi-dispatch/triggers";
 // The allocation envelope, the plan module and the applied split (issue #504 part C), the worker's own: the admin judges an
 // envelope with the parser the worker boots with, and applies or reverts a plan through the worker's `applyPlan` and
 // `revert`, so the ladder, the step and the compare-and-set are one implementation.
@@ -2997,6 +3000,27 @@ export async function readHosts({ url, redisFn = makeRedisClient, timeoutMs = 25
 }
 
 /**
+ * What takes events in for this deployment (issue #1359): `{ receivers, pollers }`, each as its own reader gives it
+ * (`{ hosts, complete }`), or null for one that could not be read. A switch is written only where each of them reads it. One
+ * client, one bound, closed after.
+ */
+export async function readIntake({ url, redisFn = makeRedisClient, timeoutMs = 2500 } = {}) {
+  let redis;
+  try {
+    parseConnection(url, { failFast: true });
+    redis = redisFn(url);
+    redis.on?.("error", () => {});
+    const read = (fn) => withTimeout(Promise.resolve().then(() => fn(redis, { timeoutMs })).catch(() => null), timeoutMs, null);
+    const [receivers, pollers] = await Promise.all([read(readReceiverStatus), read(readPollerStatus)]);
+    return { receivers, pollers };
+  } catch {
+    return { receivers: null, pollers: null };
+  } finally {
+    redis?.disconnect?.();
+  }
+}
+
+/**
  * The subscription connections the live hosts publish (issue #1008, `INT-AUTH-CONNECTIONS-FILE-CONTRACT`'s host status
  * key), the same read the snapshot makes for the Connections card, without the rest of a snapshot: a preview that only
  * needs to know which providers are bound to a subscription reads this. `{ state, partial, connections }` from
@@ -4219,6 +4243,15 @@ function followUpShown(run, type) {
 }
 
 export function normalizeTriggerForDisplay(entry) {
+  const row = displayByKind(entry);
+  // Issue #1359: the entry's own name, and that it is switched off. Both only where the file says so, so every other row
+  // keeps exactly its keys. What an entry that is off says of itself is shown as the file has it: a person reads it to
+  // decide whether to switch it on. A name the loader would refuse is no name.
+  return row === null ? null : { ...row, ...(automationNameProblem(entry.name) === null && { name: entry.name.trim() }), ...(entry.off === true && { off: true }) };
+}
+
+/** The row by its kind, whatever the entry says of itself beside `on` and `run`. */
+function displayByKind(entry) {
   if (entry === null || typeof entry !== "object") return null;
   const on = entry.on;
   if (on === null || typeof on !== "object") return null;
@@ -6653,7 +6686,7 @@ export function createFleetReader(
     async parkedApprovalsOf(index, { fs: viaFs } = {}) {
       try {
         let deadlined = false;
-        try { deadlined = Number.isSafeInteger(parseTriggers(fs.readFileSync(paths.triggersPath, "utf8"), paths.triggersPath)[index]?.run?.gateTimeout); } catch { /* No deadline is known: the count is the parked runs'. */ }
+        try { deadlined = Number.isSafeInteger(asWritten(parseTriggers(fs.readFileSync(paths.triggersPath, "utf8"), paths.triggersPath)[index])?.run?.gateTimeout); } catch { /* No deadline is known: the count is the parked runs'. */ }
         const [w, deadlines] = await Promise.all([
           withTimeout(wideRuns(), FLEET_READ_TIMEOUT_MS, null),
           deadlined ? withTimeout(readApprovalDeadlines(redis), FLEET_READ_TIMEOUT_MS, { ids: [], whole: false }).catch(() => ({ ids: [], whole: false })) : null,
@@ -7368,6 +7401,12 @@ export function createFleetReader(
       const ask = ({ queues, whole }) => readJobStatus({ queues, jobId, whole, timeoutMs: FLEET_READ_TIMEOUT_MS });
       return lookUp(ask, (got) => got?.found, { ...questionOf({ live, asked }), key: jobId, tellAbsent: tellAbsent !== false }).catch(() => ({ unreachable: true }));
     },
+    // Issue #1359: what today's file calls the triggers that have a name, with what a run's filter knows them by (a forge
+    // trigger's row, forge and type, a schedule's or a listener's id), for the Runs page, which reads no snapshot.
+    runTriggerNames() {
+      return (readTriggers({ triggersPath: paths.triggersPath, fs }).triggers ?? []).filter((t) => typeof t.name === "string")
+        .map((t) => ({ index: t.index, type: t.type, name: t.name, ...(typeof t.forge === "string" ? { forge: t.forge } : {}), ...(typeof t.id === "string" ? { id: t.id } : {}) }));
+    },
     // Only the current row's display attribution, and only while its kind still matches the recorded one. No
     // instructions, secret references, environment values or job payload can leave through this read (#747).
     async runTrigger(index, kind) {
@@ -7379,7 +7418,7 @@ export function createFleetReader(
       let raw;
       try { raw = JSON.parse(source).triggers?.[index]; } catch { return null; }
       const text = (v) => typeof v === "string" ? scrubControls(v).slice(0, 2000) : null;
-      return { index, type: row.type, phrase: text(row.phrase), label: text(row.label ?? (row.type === "label" ? [...(row.any ?? []), ...(row.all ?? [])].join(", ") : null)), pattern: text(row.pattern),
+      return { index, type: row.type, ...(typeof row.name === "string" ? { name: row.name } : {}), phrase: text(row.phrase), label: text(row.label ?? (row.type === "label" ? [...(row.any ?? []), ...(row.all ?? [])].join(", ") : null)), pattern: text(row.pattern),
         mcp: Array.isArray(row.mcp) ? row.mcp.slice(0, 64).filter((n) => typeof n === "string" && MCP_SERVER_NAME_RE.test(n)) : [],
         resume: row.resume === true, recover: raw?.run?.recover === true };
     },
@@ -10557,6 +10596,7 @@ export function secretProfilesView({ triggers = null, settings = null, env = {},
       source,
       roots: inOverlay ? rootsOf(overlay[name]) : null,
       triggers: users.slice(0, PROFILE_USES_MAX).map((t) => t.index),
+      ...namesOf(users.slice(0, PROFILE_USES_MAX)),
       triggersMore: Math.max(0, users.length - PROFILE_USES_MAX),
       projects: projectIds.slice(0, PROFILE_USES_MAX),
       projectsMore: Math.max(0, projectIds.length - PROFILE_USES_MAX),
@@ -10586,13 +10626,26 @@ export const PROFILE_ROOTS_TEXT = Object.freeze({
   empty: "PI_SECRET_RESOLVER_ROOTS is set and empty, so the worker refuses every overlay resolver",
 });
 
+/**
+ * The triggers of a row by what a person calls them (issue #1359), their names from the triggers file as the row was made
+ * (`triggerNames`, by raw index, only the named ones): "Nightly docs (#2)", or the number alone.
+ */
+export function triggersCalled(indexes, row) {
+  return indexes.map((i) => (typeof row?.triggerNames?.[i] === "string" ? `${row.triggerNames[i]} (#${rowNumber(i)})` : `#${rowNumber(i)}`));
+}
+/** `{ triggerNames }` of those display rows that have a name, or nothing: a row with none keeps the keys it had. */
+const namesOf = (rows) => {
+  const named = rows.filter((t) => automationNameProblem(t?.name) === null).map((t) => [t.index, t.name.trim()]);
+  return named.length === 0 ? {} : { triggerNames: Object.fromEntries(named) };
+};
+
 /** A profile row's facts as short sentences, one per fact, for every surface (each scrubbed by the caller's renderer). */
 export function secretProfileFacts(row, view = null) {
   if (row === null || typeof row !== "object") return [];
   const out = [PROFILE_SOURCE_TEXT[row.source] ?? PROFILE_SOURCE_TEXT.undeclared];
   if (row.source === "undeclared" && view?.envSeen === false) out[0] += " (PI_SECRET_PROFILES is not visible here)";
   if (row.roots !== null && Object.hasOwn(PROFILE_ROOTS_TEXT, row.roots)) out.push(PROFILE_ROOTS_TEXT[row.roots]);
-  const trig = row.triggers.length > 0 ? `used by trigger${row.triggers.length + row.triggersMore === 1 ? "" : "s"} ${row.triggers.map((i) => `#${rowNumber(i)}`).join(", ")}${row.triggersMore > 0 ? ` and ${row.triggersMore} more` : ""}` : "used by no trigger";
+  const trig = row.triggers.length > 0 ? `used by trigger${row.triggers.length + row.triggersMore === 1 ? "" : "s"} ${triggersCalled(row.triggers, row).join(", ")}${row.triggersMore > 0 ? ` and ${row.triggersMore} more` : ""}` : "used by no trigger";
   out.push(trig);
   if (row.projects.length > 0 || row.anyRepo) out.push(`projects: ${[...row.projects, ...(row.projectsMore > 0 ? [`${row.projectsMore} more`] : []), ...(row.anyRepo ? ["any (a webhook trigger)"] : [])].join(", ")}`);
   out.push(profileLastText(row.last));
@@ -10728,7 +10781,7 @@ export function secretBundlesView({ triggers, settings = null, env = {}, project
     const outside = inOverlay && ["outside", "empty"].includes(rootsStatus);
     const declared = fromEnv.malformed ? "env-malformed" : ambiguous ? "ambiguous" : inEnv ? "env" : outside ? "overlay-outside-roots" : inOverlay ? "overlay" : envSeen ? "missing" : "unseen";
     const format = declared === "env" ? fromEnv.profiles[b.profile].format : inOverlay && (declared === "overlay" || declared === "overlay-outside-roots") ? fromOverlay[b.profile].format : null;
-    const optedOut = entries.filter((t) => t?.secretBundle === false && Number.isInteger(t.index) && (t.type !== "cron" || byIndex[t.index]?.id === b.id)).map((t) => t.index);
+    const optedOut = entries.filter((t) => t?.secretBundle === false && Number.isInteger(t.index) && (t.type !== "cron" || byIndex[t.index]?.id === b.id));
     const hit = recorded.find((x) => x.b.id === b.id);
     return {
       ...b,
@@ -10737,7 +10790,8 @@ export function secretBundlesView({ triggers, settings = null, env = {}, project
       rootsSeen,
       roots: rootsStatus,
       projectKnown: projectList === null || b.project === null ? null : projectList.some((p) => p.id === b.project),
-      optedOut,
+      optedOut: optedOut.map((t) => t.index),
+      ...namesOf(optedOut),
       last: hit ? { jobId: typeof hit.r.jobId === "string" ? hit.r.jobId : null, at: Number.isFinite(runAt(hit.r)) ? new Date(runAt(hit.r)).toISOString() : null, variables: hit.b.variables } : null,
     };
   });
@@ -10784,7 +10838,7 @@ export function bundleFacts(row) {
     `profile ${row?.profile ?? "-"} (${bundleDeclaredText(row)})`,
     row?.forkReviews ? "fork reviews get it" : "fork reviews do not",
     ends.length === 0 ? "no endpoints" : `${plural(ends.length, "endpoint", "endpoints")}: ${bundleEndpointsText(row)}`,
-    Array.isArray(row?.optedOut) && row.optedOut.length > 0 ? `${plural(row.optedOut.length, "trigger opts", "triggers opt")} out: ${row.optedOut.map((i) => `#${rowNumber(i)}`).join(", ")}` : "no trigger opts out",
+    Array.isArray(row?.optedOut) && row.optedOut.length > 0 ? `${plural(row.optedOut.length, "trigger opts", "triggers opt")} out: ${triggersCalled(row.optedOut, row).join(", ")}` : "no trigger opts out",
   ];
 }
 

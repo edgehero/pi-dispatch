@@ -3,8 +3,8 @@ import { randomBytes } from "node:crypto";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { entryQuestionDigest } from "@edgehero/pi-dispatch/pickup-file-gates";
-import { TRIGGERS_FILE_VERSION } from "@edgehero/pi-dispatch/triggers";
+import { askerRunDigest, entryQuestionDigest } from "@edgehero/pi-dispatch/pickup-file-gates";
+import { parseTriggers, TRIGGERS_FILE_VERSION } from "@edgehero/pi-dispatch/triggers";
 import { makeQuestionStore, publicQuestion, questionId, questionTodoOf } from "@edgehero/pi-dispatch/question-record";
 import { agentReadProjection } from "../src/agent-read.mjs";
 import { answerTargetForChat, parkedForChat } from "../src/chat-reads.mjs";
@@ -443,26 +443,42 @@ test("an answer is planned under its automation as the file has it now, and refu
   const triggersPath = join(tempDir("pd-1470-live-"), "triggers.json");
   const other = { on: { type: "comment", phrase: "@pi" }, run: { kind: "github", flow: "fix" } };
   const asks = { on: { type: "label", any: ["pi:go"] }, run: { kind: "github", flow: "triage", awaitInput: true, provider: "anthropic", model: "m", maxCostUsd: "0.25" } };
+  // As it was when the run asked.
+  const asked = { ...asks, run: { ...asks.run, maxCostUsd: "9.00" } };
   const write = (triggers) => writeFileSync(triggersPath, JSON.stringify({ version: TRIGGERS_FILE_VERSION, triggers }));
   const job = (over = {}) => ({ kind: "github", repo, target: { type: "issue", number: 16 }, flow: "triage", awaitInput: true, maxCostUsd: "9.00", provider: "anthropic", model: "m", trigger: { deliveryId: "d", matched: { index: 0, type: "label", label: "pi:go" } }, ...over });
-  const ask = (over = {}) => ({ kind: "github", repo, target: { type: "issue", number: 16 }, flow: "triage", key: "ups", cue: "action", options: "todo", mode: "fresh", triggerIndex: 0, configDigest: entryQuestionDigest(asks), runId: "gh-ups1", at: TASKS_NOW, text: "Buy them?", continueJob: job(), queue: "pi-jobs", request: { todo: { steps: ["Buy them"] } }, ...over });
+  const ask = (over = {}) => ({ kind: "github", repo, target: { type: "issue", number: 16 }, flow: "triage", key: "ups", cue: "action", options: "todo", mode: "fresh", triggerIndex: 0, configDigest: entryQuestionDigest(asks), asker: { flow: "triage", matched: { index: 0, type: "label", label: "pi:go" }, run: askerRunDigest(parseTriggers(JSON.stringify({ version: TRIGGERS_FILE_VERSION, triggers: [asked] }), "/t.json")[0]) }, runId: "gh-ups1", at: TASKS_NOW, text: "Buy them?", continueJob: job(), queue: "pi-jobs", request: { todo: { steps: ["Buy them"] } }, ...over });
   const plain = { key: "q", cue: "input", options: "free-text", request: undefined };
   const report = (over = {}) => planTodoReport({ url, id: questionId(ask()), generation: 1, now, by: "ops", outcome: "done", triggersPath, ...over });
   const answer = (over = {}) => planQuestionAnswer({ url, id: questionId(ask(plain)), generation: 1, now, by: "ops", text: "Yes", triggersPath, ...over });
   try {
     for (const over of [{}, plain]) assert.equal((await store.publish(ask(over))).ok, true);
     for (const plan of [report, answer]) {
-      // A rule added above it moves it, and the limit is the one it has now.
-      write([other, asks]);
-      const got = await plan();
-      assert.equal(got.plan?.reserve.dollarsMicros, 250_000, JSON.stringify(got.refusal ?? got.plan?.reserve));
-      assert.deepEqual([got.plan.runFields.model, got.plan.runFields.maxCostUsd, got.plan.runFields.maxTurns], ["anthropic/m", "0.25", undefined]);
+      // A rule added above it moves it, and changes nothing of it (issue #1470); nor does switching it off or naming it (issue #1359).
+      for (const triggers of [[asked], [other, asked], [other, { name: "Nightly triage", ...asked, off: true }]]) {
+        write(triggers);
+        const got = await plan();
+        assert.equal(got.plan?.reserve.dollarsMicros, 9_000_000, JSON.stringify(got.refusal ?? got.plan?.reserve));
+        assert.deepEqual([got.plan.runFields.model, got.plan.runFields.maxCostUsd, got.plan.runFields.maxTurns], ["anthropic/m", "9.00", undefined]);
+      }
+      // Edited where it stands, the limit is the one it has now, off as on.
+      for (const triggers of [[asks], [{ ...asks, off: true }, other]]) {
+        write(triggers);
+        const got = (await plan()).plan;
+        assert.deepEqual([got?.runFields.maxCostUsd, got?.reserve.dollarsMicros], ["0.25", 250_000]);
+      }
       // Issue #1456: a limit the automation lifts since holds for the run an answer starts, and nothing is held for it in dollars.
-      write([other, { ...asks, run: { ...asks.run, maxTurns: "none", maxCostUsd: "none" } }]);
+      const free = { ...asks, run: { ...asks.run, maxTurns: "none", maxCostUsd: "none" } };
+      write([free]);
       const lifted = (await plan()).plan;
       assert.deepEqual([lifted.runFields.maxCostUsd, lifted.runFields.maxTurns, lifted.reserve.dollarsMicros], ["none", "none", null]);
-      write([other, { ...asks, run: { ...asks.run, flow: "plan" } }]);
-      assert.match((await plan()).refusal, /the automation that asked this changed or is gone[^]*Nothing was queued/);
+      // Issue #1359: its replacement above it is not it, and neither is one like it elsewhere once it is gone.
+      write([free, { ...asked, off: true }]);
+      assert.equal((await plan()).plan?.reserve.dollarsMicros, 9_000_000);
+      for (const triggers of [[other, free], [other, asks], [{ ...asks, run: { ...asks.run, flow: "plan" } }], [other, { ...asked, run: { ...asked.run, flow: "plan" }, off: true }]]) {
+        write(triggers);
+        assert.match((await plan()).refusal, /the automation that asked this changed or is gone[^]*Nothing was queued/, JSON.stringify(triggers));
+      }
       writeFileSync(triggersPath, "{");
       assert.match((await plan()).refusal, /could not be read[^]*Nothing was queued/);
       assert.equal((await plan({ triggersPath: null })).plan.reserve.dollarsMicros, 9_000_000, "a console with no triggers file says what the record does, and the worker judges it");

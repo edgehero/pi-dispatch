@@ -21,6 +21,73 @@ Its signed finding schema, limits, read-only investigation and issue modes are d
 optional shadow/active decisions and board proposals are in [Watch decisions](watch-decisions.md).
 The forge and cron reference below keeps their existing behavior.
 
+## A name, and switching one off
+
+An entry may hold two more keys beside `on` and `run`, whatever starts it:
+
+```json
+{
+  "version": 21,
+  "triggers": [
+    { "name": "Nightly tidy", "off": true,
+      "on": { "type": "cron", "id": "nightly", "pattern": "0 3 * * *" },
+      "run": { "kind": "local", "folder": "/srv/site", "flow": "tidy", "task": "run the nightly tidy" } }
+  ]
+}
+```
+
+`"off": true` makes the file `"version": 21`, so upgrade the worker, the receiver, the poller and the console before you
+switch one off by hand; the console writes that version itself. A `name` alone needs none.
+
+**`name`** is what you call it: 1 to 60 characters on one line, with no character nobody sees. Pages,
+previews, messages and commands then say that name, where they said the skill and the row ("tidy (Trigger 1)") before. A line
+that is about a row keeps its number: a diff, a form's "Edit row 3", and what one run loaded, which its record tells by the
+row the run had. It changes nothing the
+automation does. Two entries may share one, so where it matters the row follows it. Operators, viewers and
+agents read it, so keep anything private out of it.
+
+**`off: true`** switches the automation off. From then on nothing new starts it:
+
+- no label, comment, pull request or closed issue matches it, and the next trigger in the file that matches takes the event;
+- its schedule is taken away, with the run it had next;
+- no watch finding and no local event starts it, and no comment can name its flow;
+- [New task](work.md#a-task-made-in-the-console) does not offer it, and Fire now, `pi-dispatch run --trigger`, and a re-run or a fork of one
+  of its runs say that it is switched off.
+
+What it had begun goes on as if nothing changed: jobs in line run, a job you gave a date runs on that date, questions and
+approvals wait for their answers, a [To do](questions.md#a-to-do) can be held, comes back on its day and is reported, and
+[follow-ups](follow-ups.md) and a merge grant's later looks go on for its pull requests. To stop those too, cancel the runs, or
+stop the follow-ups on their task.
+
+- **Comments while a comment trigger is off** go on with what was begun, on issues and pull requests, under the rules the
+  trigger had: one with its phrase still reaches a run that [takes comments](steering.md), whichever trigger started it, and
+  still answers a question or an approval pi waits on; a reply without the phrase still answers an issue with the
+  `pi-awaiting-input` label. To go on with a run that waits, the comment trigger needs `"resume": true`, as before. A comment
+  starts nothing: where nothing waits for it, one with the phrase gets one reply, that the automation was switched off when it
+  came in, and a date in it (`@pi after ...`) counts for nothing.
+- **It keeps its place.** An entry that is off is still checked in full, keeps its row number and its id, and a comment
+  trigger that is off still is its forge's one comment trigger. A [dispatcher](dispatchers.md) may go on naming a watch
+  rule that is off.
+- **A one-shot that is off is still armed.** Switch it on and the next matching event fires it. One that was spent stays
+  spent.
+- **Switching it on** starts nothing by itself, and nothing that happened meanwhile is made up for.
+- **A watch rule that is off** leaves the issues it opened open: [quiet closure](watch.md#issue-escalation-and-quiet-closure)
+  waits, since with nothing reported a quiet spell says nothing. Once the rule is on, each issue's whole spell starts again.
+- **A roadmap's keeper that is off** updates nothing, and neither its `hour` nor an event of that time starts an update once it
+  is on again. The worker has to have seen it off: one that was stopped the whole time makes up an `hour` that passed, once.
+- **The spelling is exact.** `"off": "true"`, `"disabled": true`, `"enabled": false`, `"paused": true`, or `off` inside `on` or
+  `run` refuses the file and names the key. A trigger is on unless `off` is `true`, so a near miss that was passed over
+  would go on starting paid runs.
+- **On several machines** a schedule is only taken away once every machine's file has it off. Until then a machine whose file
+  has it off refuses its runs, and one whose file has it on starts them
+  ([multi-host](multi-host.md#switching-a-trigger-off-on-one-machine)).
+
+In the console both are on the trigger's page, under What starts it. **Switch off** applies at once, with an Undo.
+**Switch on** and a name show a preview and wait for your Confirm. `dispatch_trigger_off`, `dispatch_trigger_on` and
+`dispatch_trigger_name` do the same from pi, and the [fleet chat](fleet-chat.md#what-it-changes) can switch one off when you
+ask it and propose the other two. An agent with the write grant may switch one off alone, as it may pause the fleet, and
+never on.
+
 ## Editing and firing from the console
 
 The [Configuration page](console.md#configuration-and-trigger-pages) has Edit and Delete on each row,
@@ -585,7 +652,9 @@ a model role that lists `candidates` ([model roles](model-roles.md#candidates-wh
 with `starter` ([starters](starters.md)), needs version 17; a resident entry with `messages` or `forgeRead`
 ([its messages](residents.md#its-messages)) needs version 18; `locks` (named locks) needs version 19; `thinkingLevel`
 ([thinking level](#thinking-level)) needs version 20; `maxTurns` or `maxCostUsd` at `"none"` ([no limit](#no-limit)) needs
-version 21. A trigger's own `"starter"` tag, which a starter's Confirm
+version 21. `"off": true` on an entry
+([switching one off](#a-name-and-switching-one-off)) needs version 21 too, so a release that would pass over the key and go on
+starting the trigger holds its jobs instead; `"off": false` and `name` need none. A trigger's own `"starter"` tag, which a starter's Confirm
 writes, needs no version: every loader ignores a trigger's keys other than `on` and `run`, so the tag changes nothing it runs.
 A file without a field or value
 needing a newer version still needs only version 1. A

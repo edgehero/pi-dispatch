@@ -376,6 +376,26 @@ Syncing the file is yours to do. The workers detect the disagreement; they do no
 resolving it means choosing whose file wins, and a stale file winning silently is worse than a stalemate
 that names both hosts.
 
+#### Switching a trigger off on one machine
+
+`"off": true` in one machine's `triggers.json` ([switching one off](triggers.md#a-name-and-switching-one-off)) is a
+difference like any other:
+
+- **An event** (a label, a comment, a pull request, a close) is matched by the receiver that takes it, from the file that
+  receiver reads. Switch it off there and it stops at once. Another machine's receiver or poller with the trigger still on
+  goes on queuing its jobs: a machine whose file has it off refuses such a job before it spends (`automation-off`), and a
+  machine whose file has it on runs it.
+- **A schedule** goes on firing until every file says the same, since no machine installs or takes away a schedule while the
+  files differ, and any machine may pick its runs up. As with an event, a machine whose file has it off refuses a run that
+  came due after the switch before it spends (`automation-off`), and a machine whose file has it on runs it. Its trigger's page
+  says so while the schedule is still there, with the machines whose files differ. To stop it everywhere, switch it off in
+  each file, or pause the fleet meanwhile. Where every file says the same, the schedule goes though another schedule of the
+  file does not load.
+- **Every machine needs a release that knows the key.** The file moves to version 21, and a worker that reads less holds
+  every job, not that trigger's alone. A receiver or a poller that reads less keeps the triggers it had and goes on queuing
+  that trigger's jobs. The console refuses the switch while a live machine is older, or a receiver or poller that takes that
+  trigger's events in, and names it.
+
 ### 3. Do not share the sandbox directory
 
 `PI_SANDBOX_DIR` must be per host. The sandbox reaper asks *this host's* container runtime (docker for a

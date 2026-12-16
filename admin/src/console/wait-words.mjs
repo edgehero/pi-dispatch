@@ -17,6 +17,7 @@
  * operator's words.
  */
 import { DEFER_BUCKET_WORDS, DEFER_DUE_SENTENCE, DEFER_TIME_MAX_MS, DEFER_WHYS, DEFER_WHY_RE } from "@edgehero/pi-dispatch/defer-reasons";
+import { automationName } from "@edgehero/pi-dispatch/automation-name";
 import { UPGRADE_VERSION_RE } from "@edgehero/pi-dispatch/setup-contract";
 import { compareVersions } from "@edgehero/pi-dispatch/updates";
 import { hash16 } from "@edgehero/pi-dispatch/fleet-lease";
@@ -318,7 +319,7 @@ function blockerOf(row, ctx) {
 	if (why === "wait-unclear" && Number.isSafeInteger(row.streak)) return [t(`Its wait check answered unreadably ${row.streak} ${row.streak === 1 ? "time" : "times"} in a row`)];
 	if ((why === "wait-hold" || why === "wait-after" || why === "wait-unclear" || why === "wait-throttled" || why === "wait-aborted") && triggerOf(row, ctx) !== null && sees(ctx)) {
 		const trig = triggerOf(row, ctx);
-		return [t("The wait check of trigger "), code(nameOf(trig.id) ?? `#${trig.index + 1}`)];
+		return [t("The wait check of trigger "), code(automationName(trig, trig.index, () => nameOf(trig.id) ?? `#${trig.index + 1}`))];
 	}
 	return null;
 }

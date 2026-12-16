@@ -778,8 +778,9 @@ export function storyOf(card, record, view, { max = TASK_STORY_MAX, answers = []
   return lines.sort((a, b) => a.at - b.at).slice(-max);
 }
 
-/** The trigger that started it, as its file names it: "label pi:frontend". An agent's read withholds its words. */
+/** The trigger that started it, as its file names it: its own name (issue #1359), else "label pi:frontend". An agent's read withholds every word but its name. */
 export function triggerWords(t, role) {
+  if (typeof t.name === "string") return t.name;
   if (role === "agent") return null;
   const said = t.phrase ?? t.id ?? (Array.isArray(t.any) && t.any.length > 0 ? t.any.join(", ") : Array.isArray(t.all) && t.all.length > 0 ? t.all.join(" and ") : Array.isArray(t.action) ? t.action.join(", ") : null);
   return `${t.type}${typeof said === "string" && said !== "" ? ` ${said}` : ""}`;

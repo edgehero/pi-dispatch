@@ -90,11 +90,14 @@ function secretMarks(names, { env, envPath, file }) {
 }
 
 /** `5 triggers (2 cron, 2 forge, 1 watch, 1 spent one-shot)`. */
-function countsText({ triggers, cron, forge, watch }) {
-	const spent = triggers - cron - forge - watch;
-	const parts = [`${cron} cron`, `${forge} forge`, `${watch} watch`, ...(spent > 0 ? [`${spent} spent one-shot${spent === 1 ? "" : "s"}`] : [])];
+function countsText({ triggers, cron, forge, watch }, off = 0) {
+	const spent = triggers - cron - forge - watch - off;
+	const parts = [`${cron} cron`, `${forge} forge`, `${watch} watch`, ...(off > 0 ? [`${off} switched off`] : []), ...(spent > 0 ? [`${spent} spent one-shot${spent === 1 ? "" : "s"}`] : [])];
 	return `${triggers} trigger${triggers === 1 ? "" : "s"} (${parts.join(", ")})`;
 }
+
+/** One automation of the check's answer, by its row, its type and the name a person gave it. */
+const rowText = ({ index, type, name }) => `row ${index + 1} (${type}${name === undefined ? "" : `, "${name}"`})`;
 
 /**
  * The deployment's environment read, the file read and the check run, as `triggers check` does them: `file` (resolved
@@ -217,12 +220,14 @@ export async function runTriggers(argv = [], deps = {}) {
 	const { path, result } = judged;
 	if (result.ok) {
 		const who = result.readers.map((r) => `the ${r}`);
-		out(`${path}: ${countsText(result.counts)}. ${listed(who).replace(/^t/, "T")} ${who.length === 1 ? "takes" : "take"} it, and running ones reload it themselves.\n`);
+		out(`${path}: ${countsText(result.counts, result.off?.length ?? 0)}. ${listed(who).replace(/^t/, "T")} ${who.length === 1 ? "takes" : "take"} it, and running ones reload it themselves.\n`);
+		// Issue #1359: each automation that is switched off, which the counts above leave out of their kinds.
+		for (const t of result.off ?? []) out(`off ${rowText(t)}: nothing starts it until it is switched on; jobs it queued before go on\n`);
 		// Issue #1394: each named lock and the triggers whose jobs run one at a time under it, by row (an entry's index plus one).
-		for (const { name, triggers } of result.locks ?? []) out(`lock ${name}: ${triggers.map((t) => `row ${t.index + 1} (${t.type})`).join(", ")}${triggers.length === 1 ? "; no other trigger names it yet" : ""}\n`);
+		for (const { name, triggers } of result.locks ?? []) out(`lock ${name}: ${triggers.map(rowText).join(", ")}${triggers.length === 1 ? "; no other trigger names it yet" : ""}\n`);
 		if ((result.locks ?? []).length > 0) out("note: jobs already queued keep the locks they were queued with, and also take any lock their trigger names now\n");
 		// Issue #1409: each trigger's thinking level, by row, and what it means for a model that lacks it.
-		for (const { index, type, level } of result.thinking ?? []) out(`thinking row ${index + 1} (${type}): ${level}\n`);
+		for (const t of result.thinking ?? []) out(`thinking ${rowText(t)}: ${t.level}\n`);
 		if ((result.thinking ?? []).length > 0) out("note: each model a job runs on thinks at the nearest level it has (the run record says which), and a job image must declare runThinkingLevel\n");
 		for (const note of result.notes) out(`note: ${note}\n`);
 		return 0;

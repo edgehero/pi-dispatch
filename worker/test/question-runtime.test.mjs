@@ -8,6 +8,7 @@ import { turnLimitOf } from "../src/no-limit.mjs";
 import { askDigestOf, questionFileText } from "../src/question-contract.mjs";
 import { makeQuestionStore, QUESTION_CHECK_INTERVAL_MS, QUESTION_EXPIRY_MS, QUESTION_RESIDENT_CHECK_INTERVAL_MS, questionId } from "../src/question-record.mjs";
 import { askerEntryOf,
+	askerRunDigest,
 	continuationFields,
 	decideQuestionPickup,
 	entryQuestionDigest,
@@ -21,6 +22,7 @@ import { askerEntryOf,
 	readQuestionHandoff,
 	readReply,
 } from "../src/question-runtime.mjs";
+import { driveRunFields } from "../src/roadmap-drive-start.mjs";
 import { parseTriggers, TRIGGERS_FILE_VERSION } from "../src/triggers.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
@@ -65,9 +67,10 @@ test("a reply loses its comment phrase, and only /approve or /decline [reason] i
 test("a candidate answer is an ordinary comment-trigger job on an item, nothing else", () => {
 	const job = { kind: "github", repo: "o/r", target: { type: "pull_request", number: 1 }, trigger: { matched: { type: "comment", phrase: "@pi" }, comment: { body: "@pi yes" } } };
 	assert.equal(isAnswerCandidate(job), true);
-	for (const over of [{ trigger: { matched: { type: "label" }, comment: { body: "x" } } }, { questionContinuation: { id: "a", generation: 1 } }, { questionAnswer: {} }, { approvalRequestId: "r" }, { answerDraft: {} }, { parkedReply: true }, { console: { by: "rob" } }, { kind: "local", target: undefined }]) {
+	for (const over of [{ trigger: { matched: { type: "label" }, comment: { body: "x" } } }, { questionContinuation: { id: "a", generation: 1 } }, { questionAnswer: {} }, { approvalRequestId: "r" }, { answerDraft: {} }, { parkedReply: true, trigger: { ...job.trigger, comment: { body: "yes" } } }, { parkedReply: true, console: { by: "rob" } }, { console: { by: "rob" } }, { kind: "local", target: undefined }]) {
 		assert.equal(isAnswerCandidate({ ...job, ...over }), false, JSON.stringify(over));
 	}
+	assert.equal(isAnswerCandidate({ ...job, parkedReply: true }), true, "a phrase while the automation is off answers as it did before (issue #1359)");
 });
 
 test("the continuation's data is the asking job's, without what a queue or a pickup owns, under the record's own delivery id", () => {
@@ -100,15 +103,18 @@ test("the trigger that asked is found wherever it stands, for either way of aski
 	const matched = { index: 0, type: "label", label: "pi:go" };
 	const base = { kind: "github", target: { type: "issue", number: 16 }, askedRunId: "run-1", triggerIndex: 0, configDigest: entryQuestionDigest(rule()) };
 	const kept = { ...base, mode: "resume", asker: { askedRunId: "run-1", flow: "triage", matched } };
-	const fresh = { ...base, mode: "fresh", configDigest: entryQuestionDigest(rule({ resume: undefined })), asker: kept.asker, continueJob: { kind: "github", flow: "triage", trigger: { matched } } };
+	// What each was asked under, as the record keeps it.
+	const under = (record, entry) => ({ ...record, asker: { ...record.asker, run: askerRunDigest(entry) } });
+	const fresh = { ...base, mode: "fresh", configDigest: entryQuestionDigest(rule({ resume: undefined })), asker: kept.asker, continueJob: { kind: "github", flow: "triage", awaitInput: true, trigger: { matched } } };
 	const other = { on: { type: "comment", phrase: "@pi" }, run: { kind: "github", flow: "fix", awaitInput: true } };
 	const at = (record, entries) => { const found = askerEntryOf(record, entries); return found === null ? null : found.index; };
-	for (const [record, asks] of [[kept, rule()], [fresh, rule({ resume: undefined })]]) {
+	for (const [plain, asks] of [[kept, rule()], [fresh, rule({ resume: undefined })]]) {
+		const record = under(plain, asks);
 		assert.equal(at(record, [asks]), 0);
 		assert.equal(at(record, [other, asks]), 1, "an unrelated rule added above it");
 		assert.equal(at(record, [{ ...asks, run: { ...asks.run, model: "another", maxCostUsd: 5 } }]), 0, "a model and a cap are no part of it");
 		for (const changed of [{ ...asks, run: { ...asks.run, flow: "plan" } }, { ...asks, run: { ...asks.run, awaitInput: undefined } }, { ...asks, run: { ...asks.run, resume: asks.run.resume ? undefined : true } }, { ...asks, run: { ...asks.run, kind: "forgejo" } }]) assert.equal(at(record, [changed]), null, JSON.stringify(changed.run));
-		assert.equal(at(record, [other, asks, structuredClone(asks)]), null, "two that cannot be told apart are no answer");
+		assert.equal(at(record, [other, asks, structuredClone(asks)]), 1, "two that start the same run: either is right");
 		assert.equal(at(record, [{ ...asks, on: { type: "label", any: ["pi:go", "pi:other"] } }]), 0, "a label added to it");
 		assert.equal(at(record, []), null);
 		// Its rule is gone, or no longer starts by what started this run, and one with the same skill stands in its place: another
@@ -125,7 +131,96 @@ test("the trigger that asked is found wherever it stands, for either way of aski
 	assert.equal(at(before, [other, rule({ resume: undefined })]), 1, "its job's data says what matched, where it was kept");
 	assert.equal(at(before, [rule({ resume: undefined }, { any: ["pi:other"] })]), 0);
 	// One an earlier release asked again holds the asker of the ask before it, which says nothing of this one.
-	assert.equal(at({ ...kept, askedRunId: "run-2" }, [other, rule()]), null);
+	assert.equal(at({ ...under(kept, rule()), askedRunId: "run-2" }, [other, rule()]), null);
+});
+
+/** A trigger file, its check, and a question that `asks`, as it was then, asked from row 0. */
+const askedFrom = (asks, over = {}) => {
+	const load = (triggers) => parseTriggers(JSON.stringify({ version: TRIGGERS_FILE_VERSION, triggers }), "/t.json");
+	const [entry] = load([asks]);
+	const { mode = "fresh", ...more } = over;
+	const job = { kind: "github", repo: "acme/ops", target: { type: "issue", number: 16 }, ...JSON.parse(JSON.stringify(driveRunFields(entry.run, entry.on))), trigger: { deliveryId: "d-1", matched: { index: 0, type: "label", label: "pi:go" } } };
+	const record = { id: "ab".repeat(32), kind: "github", mode, generation: 1, target: job.target, triggerIndex: 0, configDigest: entryQuestionDigest(entry), askedRunId: "run-1", asker: { askedRunId: "run-1", flow: "triage", matched: job.trigger.matched, run: askerRunDigest(entry) }, continueJob: job, ...more };
+	const check = (triggers, of = record) => makeCheckQuestionPolicy({ triggersPath: "/t.json", parseTriggers, fs: { readFileSync: () => JSON.stringify({ version: TRIGGERS_FILE_VERSION, triggers }) } })(of);
+	return { record, job, check };
+};
+const CHANGED = { refused: "question-policy-changed" };
+const off = (entry) => ({ ...entry, off: true });
+const OTHER = { on: { type: "label", any: ["pi:other"] }, run: { kind: "github", flow: "triage", awaitInput: true } };
+/** A asked: $1.00 at most, 20 turns, a token of its own, and no leave to merge. B is what a person wrote in its place. */
+const A = (over = {}) => ({ on: { type: "label", any: ["pi:go"] }, run: { kind: "github", flow: "triage", awaitInput: true, provider: "anthropic", model: "small", maxTurns: 20, maxCostUsd: "1.00", secrets: { TOKEN: "op://ops/a" }, ...over } });
+const B = A({ model: "large", maxTurns: "none", maxCostUsd: "none", mayMerge: true, secrets: { TOKEN: "op://ops/b" } });
+/** The run that goes on, in the fields that cost, let in or let out. */
+const goesOnAs = (record, found) => { const job = continuationFields(record, found); return [job.model, job.maxTurns, job.maxCostUsd, job.secrets.TOKEN, job.mayMerge, job.trigger.matched.index]; };
+const AS_A = ["small", 20, "1.00", "op://ops/a", undefined];
+
+test("a look-alike never answers for the trigger that asked: its replacement above or below it, or the only one left elsewhere (#1359)", () => {
+	const { record, check } = askedFrom(A());
+	for (const [what, triggers, index] of [["above", [B, off(A())], 1], ["below", [off(A()), B], 0], ["above, and another between", [B, OTHER, { name: "Triage", ...off(A()) }], 2]]) {
+		const found = check(triggers);
+		assert.equal(found.ok, true, what);
+		assert.deepEqual(goesOnAs(record, found), [...AS_A, index], what);
+	}
+	// A is gone: B elsewhere is not it, whatever stands at A's place. (At A's place and alone it is A, edited: the test after the next.)
+	for (const triggers of [[OTHER, B], [OTHER, off(B)], [OTHER, B, B], [B, A({ maxCostUsd: "2.00" })], []]) assert.deepEqual(check(triggers), CHANGED, JSON.stringify(triggers));
+	// Each field that decides money, the model, secrets, the image, merging or the instructions, alone; the merge grant and the
+	// bundle are in no job's data, and the run would have had B's by its row.
+	for (const over of [{ maxCostUsd: "none" }, { maxTurns: 21 }, { model: "large" }, { secrets: { TOKEN: "op://ops/b" } }, { secretBundle: false }, { image: "ghcr.io/acme/pi-job@sha256:" + "e".repeat(64) }, { mayMerge: true }, { instructions: "Land it." }]) {
+		assert.deepEqual(check([OTHER, A(over)]), CHANGED, JSON.stringify(over));
+		assert.equal(check([A(over), off(A())]).index, 1, JSON.stringify(over));
+	}
+});
+
+test("two triggers alike start the same run, so either answers, the one at the asker's place first; and one that only moved is found (#1359)", () => {
+	const { record, check } = askedFrom(A());
+	for (const [triggers, index] of [[[A(), off(A())], 0], [[off(A()), A()], 0], [[OTHER, A(), off(A())], 1], [[OTHER, A()], 1], [[OTHER, { name: "Triage", ...off(A()) }], 1], [[OTHER, { ...A(), on: { type: "label", any: ["pi:go", "pi:now"] } }], 1]]) {
+		const found = check(triggers);
+		assert.equal(found.ok, true, JSON.stringify(triggers));
+		assert.deepEqual(goesOnAs(record, found), [...AS_A, index], JSON.stringify(triggers));
+	}
+	assert.equal(check([A(), off(A())], { ...record, triggerIndex: 1 }).index, 1, "asked from the second row");
+});
+
+test("the trigger that asked, alone where it stood, goes on as it is now, edited or off (#1359)", () => {
+	const { record, check } = askedFrom(A());
+	const lower = A({ maxCostUsd: "0.50", model: "smaller" });
+	for (const triggers of [[lower], [off(lower)], [off(lower), OTHER]]) assert.deepEqual(goesOnAs(record, check(triggers)), ["smaller", 20, "0.50", "op://ops/a", undefined, 0], JSON.stringify(triggers));
+	// Edited AND moved, nothing says that it is not another.
+	assert.deepEqual(check([OTHER, lower]), CHANGED);
+});
+
+test("a question in resume mode keeps no job, and one an earlier release asked keeps no digest: neither takes a look-alike (#1359)", () => {
+	// Secrets and a saved conversation never go together.
+	const D = A({ resume: true, secrets: undefined });
+	const resumed = askedFrom(D, { mode: "resume", continueJob: undefined });
+	const C = A({ resume: true, secrets: undefined, maxCostUsd: "none", followUp: { mode: "off" } });
+	assert.equal(resumed.check([C, off(D)]).index, 1);
+	assert.deepEqual(resumed.check([OTHER, C]), CHANGED);
+	// Of the release before, with the job it was asked by: by the fields that job carries, and never a trigger with a merge grant.
+	const { record, check } = askedFrom(A());
+	const { asker: _asker, ...before } = record;
+	assert.equal(check([B, off(A())], before).index, 1);
+	assert.equal(check([OTHER, A()], before).index, 1);
+	assert.deepEqual(check([OTHER, B], before), CHANGED);
+	const granted = A({ mergeGrant: { mode: "merge", paths: ["docs/**"], maxFiles: 1, maxLines: 20, from: ["label"] } });
+	assert.equal(check([granted, A()], before).index, 1, "a grant is in no job, so nothing says that the question was asked under it");
+	assert.deepEqual(check([OTHER, granted], before), CHANGED);
+	// Its label was taken off where it stands: its place says it only while the run stays what it was.
+	const relabelled = (entry) => ({ ...entry, on: { type: "label", any: ["pi:else"] } });
+	assert.equal(check([relabelled(A())], before).index, 0);
+	assert.deepEqual(check([relabelled(B)], before), CHANGED);
+	// With no job either (resume mode) it goes by its place, off as on, as it always did: its answer is a comment trigger's run.
+	assert.equal(check([off(A())], { ...before, continueJob: undefined }).ok, true);
+});
+
+test("an automation that is switched off still owns what it asked, and off is no shelter for one that changed or is gone (#1359, #1470)", () => {
+	const { record, check } = askedFrom(A());
+	for (const [triggers, index] of [[[off(A())], 0], [[OTHER, off(A())], 1], [[off(OTHER), off(A())], 1]]) {
+		const found = check(triggers);
+		assert.deepEqual([found.ok, found.index, found.entry.on.type], [true, index, "label"], JSON.stringify(triggers));
+		assert.deepEqual(goesOnAs(record, found), [...AS_A, index]);
+	}
+	for (const triggers of [[off(A({ flow: "fix" }))], [off(A({ awaitInput: undefined }))], [off(OTHER)], [off({ ...A(), on: { type: "label", any: ["pi:else"] } })]]) assert.deepEqual(check(triggers), CHANGED, JSON.stringify(triggers));
 });
 
 test("the run an answer starts takes its trigger's fields as they are now, and keeps what was not the trigger's", () => {

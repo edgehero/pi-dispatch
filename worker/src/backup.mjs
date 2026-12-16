@@ -59,6 +59,7 @@ import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, posix, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import { automationNameProblem } from "./automation-name.mjs";
 import { artifactsDirPath, checkpointsDirPath, logsDirPath, residentsDirPath, settingsFilePath, workerName } from "./config.mjs";
 import { keptTokens, parseTokensFile, tokensFilePath } from "./console-tokens.mjs";
 import { DEPLOYMENT_WINDOWS, deploymentWindowsAt, valkeyEndpointTag } from "./dollar-budget.mjs";
@@ -1819,7 +1820,8 @@ function triggerEntries(text) {
 
 /**
  * One-shots spent in `current` (`on.disarmed`) whose entry at the same place in `backup` is not spent, each
- * `{ index, type, number, flow, at, jobId }` as the current file says it (`oneShotsFiringAgain` puts them in words).
+ * `{ index, type, number, flow, at, jobId }` as the current file says it (`oneShotsFiringAgain` puts them in words). One that
+ * is switched off in the backup, or stays off through the restore (issue #1359, backup-off.mjs), fires at nothing.
  */
 export function oneShotRows(currentText, backupText) {
 	const now = triggerEntries(currentText);
@@ -1827,17 +1829,17 @@ export function oneShotRows(currentText, backupText) {
 	if (!now || !then) return [];
 	const found = [];
 	now.forEach((t, i) => {
-		if (t?.on?.disarmed === undefined || t.on.once !== true) return;
+		if (t?.on?.disarmed === undefined || t.on.once !== true || t.off === true) return;
 		const old = then[i];
-		if (!old || old.on?.once !== true || old.on?.disarmed !== undefined) return;
+		if (!old || old.on?.once !== true || old.on?.disarmed !== undefined || old.off === true) return;
 		if (old.on?.number !== t.on.number || old.run?.flow !== t.run?.flow || old.on?.type !== t.on.type) return;
-		found.push({ index: i, type: t.on.type ?? null, number: t.on.number ?? null, flow: t.run?.flow ?? null, at: t.on.disarmed?.at ?? null, jobId: t.on.disarmed?.jobId ?? null });
+		found.push({ index: i, type: t.on.type ?? null, number: t.on.number ?? null, flow: t.run?.flow ?? null, at: t.on.disarmed?.at ?? null, jobId: t.on.disarmed?.jobId ?? null, ...(automationNameProblem(t.name) === null && { name: t.name.trim() }) });
 	});
 	return found;
 }
 
-/** One one-shot's row in words. */
-const oneShotLine = (r) => `trigger ${r.index} (${r.type ?? "?"} #${r.number ?? "?"}${r.flow ? `, flow ${r.flow}` : ""}), spent ${r.at ?? "?"} by job ${r.jobId ?? "?"}`;
+/** One one-shot's row in words, counted from 1 as every page counts it. */
+const oneShotLine = (r) => `trigger ${r.index + 1} (${r.name === undefined ? "" : `"${r.name}", `}${r.type ?? "?"} #${r.number ?? "?"}${r.flow ? `, flow ${r.flow}` : ""}), spent ${r.at ?? "?"} by job ${r.jobId ?? "?"}`;
 
 /** One-shots spent in `current` (`on.disarmed`) whose entry at the same place in `backup` is not spent. */
 export function oneShotsFiringAgain(currentText, backupText) {
@@ -1845,9 +1847,11 @@ export function oneShotsFiringAgain(currentText, backupText) {
 }
 
 /**
- * What restoring `manifest` from `folder` brings back, judged on this host now: `{ oneShots, followUps, windows, held, newer,
+ * What restoring `manifest` from `folder` brings back, judged on this host now: `{ oneShots, staysOff, offUnmatched, followUps, windows, held, newer,
  * revoked, notes }`, each a list of lines, and `tokensProblem` (a sentence, or null). Changes nothing.
  *   - one-shots spent now and not in the backup's `triggers.json`: they fire again;
+ *   - automations switched off now and on in the backup's `triggers.json`: they stay off (`keepSwitchedOff`), and those
+ *     that are off now and could not be told for certain in it, which a person looks for in it before they restore;
  *   - automations whose follow-ups the backup's files start and this host's do not: they start again by themselves;
  *   - the deployment dollar windows doctor's `dollars.window-reset` would warn about once the backup's counters are
  *     back (`doctorDollarWindows`, its counter read answered from the manifest's facts), against this host's records;
@@ -1858,7 +1862,7 @@ export async function restoreFindings({ folder, manifest, env, cwd, home, live, 
 	const notes = [];
 	// The same findings as closed facts (issue #1293 PR 11, `--json`): one-shot rows, each window and its shortfall, the
 	// held jobs' ids, the count of newer records, and which notes apply.
-	const rows = { oneShots: [], followUps: [], windows: [], held: [], newer: 0, notes: [], revoked: [] };
+	const rows = { oneShots: [], staysOff: [], offUnmatched: [], followUps: [], windows: [], held: [], newer: 0, notes: [], revoked: [] };
 	const stores = resolveStores({ env, cwd, home, fs });
 	const pathOf = (id) => stores.find((s) => s.id === id)?.path ?? null;
 	const entryOf = (id) => manifest.entries.find((e) => e.store === id);
@@ -1872,6 +1876,14 @@ export async function restoreFindings({ folder, manifest, env, cwd, home, live, 
 	const triggersEntry = entryOf("triggers");
 	rows.oneShots = triggersEntry ? oneShotRows(read(pathOf("triggers")), read(join(folder, ...triggersEntry.name.split("/")))) : [];
 	const oneShots = rows.oneShots.map(oneShotLine);
+	if (triggersEntry) {
+		const { offAgainstBackup } = await import("./backup-off.mjs");
+		const off = offAgainstBackup(read(pathOf("triggers")), read(join(folder, ...triggersEntry.name.split("/"))));
+		rows.staysOff = off.stays;
+		rows.offUnmatched = off.unmatched;
+	}
+	const staysOff = rows.staysOff.map((r) => r.label);
+	const offUnmatched = rows.offUnmatched.map((r) => r.label);
 	// A file the backup does not hold stays as it is here, so it is on both sides.
 	const here = { triggers: read(pathOf("triggers")), projects: pathOf("projects") === null ? null : read(pathOf("projects")) };
 	const projectsEntry = entryOf("projects");
@@ -1934,11 +1946,13 @@ export async function restoreFindings({ folder, manifest, env, cwd, home, live, 
 		}
 	}
 	rows.newer = newer.length;
-	return { oneShots, followUps, windows, held, newer, revoked, tokensProblem, notes, rows };
+	return { oneShots, staysOff, offUnmatched, followUps, windows, held, newer, revoked, tokensProblem, notes, rows };
 }
 
 function printFindings(ctx, f) {
 	ctx.out(f.oneShots.length > 0 ? `one-shots that FIRE AGAIN (spent now, armed in the backup; delete their \`on.disarmed\` mark from the restored file only if a second run is wanted, else put it back after the restore): ${listed(f.oneShots)}\n` : "one-shots that fire again: none\n");
+	if (f.staysOff.length > 0) ctx.out(`automations that STAY OFF (off now, on in the backup; switch one on after the restore if it should start runs again): ${listed(f.staysOff)}\n`);
+	if (f.offUnmatched.length > 0) ctx.out(`automations that are off now and could NOT BE TOLD FOR CERTAIN in the backup (newer than it, or changed since; where the backup has one under another event, name or row, it comes back ON): ${listed(f.offUnmatched)}\n`);
 	if (f.followUps.length > 0) ctx.out(`follow-ups that START AGAIN by themselves, each a paid run (off now, on once the backup's triggers.json and projects.json are back; turn them off again after the restore if they should stay off): ${listed(f.followUps)}\n`);
 	ctx.out(f.windows.length > 0 ? `spend windows that UNDER-COUNT once the backup's counters are back: ${f.windows.join("; ")}\n` : "spend windows that under-count: none this host's records show\n");
 	ctx.out(f.held.length > 0 ? `held jobs that COME BACK (held in the backup, not held now): ${listed(f.held)}\n` : "held jobs that come back: none\n");
@@ -1964,7 +1978,7 @@ function targetOf(entry, stores, keyTargets) {
  * copied into a temp file beside its target while hashed, and renamed into place only when its size and sha256 are the
  * manifest's. A file changed since `readManifest` checked it (the backup folder swapped while the drain waited, say) is
  * refused with nothing renamed, and the caller puts nothing more back. `transform` (the console tokens,
- * `keepRevocations`) rewrites the verified bytes before they are written.
+ * `keepRevocations`, and the triggers file, `keepSwitchedOff`) rewrites the verified bytes before they are written.
  */
 function putBack(src, dst, entry, { fs, uid, transform = null }) {
 	let input;
@@ -2081,6 +2095,23 @@ function tokensTransform(target, fs) {
 		throw Object.assign(new Error(String(error?.message ?? error)), { reason: "tokens-unreadable" });
 	}
 	return (backupText) => keepRevocations(backupText, currentText);
+}
+
+/**
+ * The triggers file's put-back as a transform (`keepSwitchedOff`, issue #1359) from the file the services read until now, or
+ * null where there is none. One that cannot be read says nothing about what is off, and the restore may be what repairs it, so it goes back
+ * as the backup has it; a file that is there and unread is said (`printFindings` judged the same file).
+ */
+async function triggersTransform(target, ctx) {
+	let currentText;
+	try {
+		currentText = readNoFollow(target, ctx.fs);
+	} catch (error) {
+		if (error?.code !== "ENOENT") ctx.out(`note: ${target} could not be read (${error?.code ?? "error"}), so an automation switched off since the backup comes back as the backup has it\n`);
+		return null;
+	}
+	const { keepSwitchedOff } = await import("./backup-off.mjs");
+	return (backupText) => keepSwitchedOff(backupText, currentText);
 }
 
 /** `pi-dispatch restore <folder> [--check]`. */
@@ -2214,6 +2245,8 @@ async function restoreCommand(argv, ctx, deps) {
 				const files = manifest.entries.filter((e) => e.store !== "valkey");
 				// `.env` first: the other stores' paths are then resolved from the restored file, as the services will read them.
 				let env = dep.env;
+				// Where the services read their triggers until now: the restored .env may name another file, and what is off is in this one.
+				const triggersHere = resolveStores({ env, cwd: ctx.cwd, home: ctx.home, fs }).find((s) => s.id === "triggers")?.path;
 				passes: for (const pass of ["env", "rest"]) {
 					const stores = resolveStores({ env, cwd: ctx.cwd, home: ctx.home, fs });
 					for (const e of files.filter((x) => (pass === "env") === (x.store === "env"))) {
@@ -2244,7 +2277,7 @@ async function restoreCommand(argv, ctx, deps) {
 								}
 							} catch {}
 						}
-						const transform = e.store === "console-tokens" ? tokensTransform(to, fs) : null;
+						const transform = e.store === "console-tokens" ? tokensTransform(to, fs) : e.store === "triggers" ? await triggersTransform(triggersHere ?? to, ctx) : null;
 						const put = putBack(join(folder, ...e.name.split("/")), to, e, { fs, uid: ctx.uid, transform });
 						if (put.changed) {
 							failed = `${put.changed} since it was checked, so nothing more was put back (${restored} file(s) were): restore again from a backup you trust`;
@@ -2327,7 +2360,11 @@ async function restoreCheckFacts({ manifest, sha256, findings, valkey, archive, 
 		oneShots: rows.oneShots.slice(0, LISTED).map((r) => ({ type: typeOk(r.type) ? r.type : null, number: Number.isSafeInteger(r.number) && r.number >= 0 ? r.number : null, flow: flowOk(r.flow) ? r.flow : null })),
 		oneShotsMore: Math.max(0, rows.oneShots.length - LISTED),
 		// Said where there is one: a console of an earlier release knows no such field, and refuses a plan it cannot read whole.
-		...(rows.followUps.length > 0 && { followUps: rows.followUps.slice(0, LISTED).map((r) => ({ row: r.index + 1, flow: flowOk(r.flow) ? r.flow : null, forge: r.forge })), followUpsMore: Math.max(0, rows.followUps.length - LISTED) }),
+		// Issue #1359, the same way: the automations that stay off though the backup has them on, by row, skill and name, and those off here that the
+		// backup was not found to hold, by their row here.
+		...(rows.staysOff.length > 0 && { staysOff: rows.staysOff.slice(0, LISTED).map((r) => ({ row: r.index + 1, flow: flowOk(r.flow) ? r.flow : null, name: r.name ?? null })), staysOffMore: Math.max(0, rows.staysOff.length - LISTED) }),
+		...(rows.offUnmatched.length > 0 && { offUnmatched: rows.offUnmatched.slice(0, LISTED).map((r) => ({ row: r.index + 1, flow: flowOk(r.flow) ? r.flow : null, name: r.name ?? null })), offUnmatchedMore: Math.max(0, rows.offUnmatched.length - LISTED) }),
+		...(rows.followUps.length > 0 && { followUps: rows.followUps.slice(0, LISTED).map((r) => ({ row: r.index + 1, flow: flowOk(r.flow) ? r.flow : null, forge: r.forge, ...(r.name !== undefined && { name: r.name }) })), followUpsMore: Math.max(0, rows.followUps.length - LISTED) }),
 		windows: rows.windows.filter((w) => ["day", "week", "month"].includes(w.window)).map((w) => ({ window: w.window, shortMicros: Math.max(0, (Number(w.floor) || 0) - (Number(w.counter) || 0)) })),
 		held: held.slice(0, LISTED),
 		heldMore: Math.max(0, held.length - LISTED),

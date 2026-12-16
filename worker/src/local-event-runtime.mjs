@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { isDeepStrictEqual } from "node:util";
-import { parseTriggersDocument } from "./triggers.mjs";
+import { asWritten, parseTriggersDocument } from "./triggers.mjs";
 import { buildLocalEventJob, localEventDigest, localEventJobId, validLocalEvent } from "./local-event.mjs";
 import { localRunData } from "./local-job.mjs";
 
@@ -11,7 +11,7 @@ export class LocalEventWait extends Error {
 const refusal = (reason) => ({ outcome: "policy", reason, budgetReserved: false });
 
 /** Re-read authority at pickup and again immediately before the first credential operation. */
-export function makeLocalEventRuntime({ store, triggersPath, worker, readFile = readFileSync, now = Date.now }) {
+export function makeLocalEventRuntime({ store, triggersPath, worker, readFile = readFileSync, now = Date.now, switchedOff = { after: () => false } }) {
 	return {
 		store,
 		async check(job) {
@@ -26,11 +26,12 @@ export function makeLocalEventRuntime({ store, triggersPath, worker, readFile = 
 			const raw = JSON.parse(text);
 			const index = raw.triggers.findIndex((t) => t?.on?.id === meta.id && t.on.forge === meta.forge && t.run?.kind === "local");
 			if (index < 0) return refusal("local-event-trigger-changed");
-			let trigger = doc.triggers[index];
+			// As the file has it, on or off (issue #1359): its event came in before the listener was switched off.
+			let trigger = asWritten(doc.triggers[index]);
 			if (raw.triggers[index].on.disarmed !== undefined) {
 				if (raw.triggers[index].on.disarmed.jobId !== job.id) return refusal("once-already-spent");
 				delete raw.triggers[index].on.disarmed;
-				trigger = parseTriggersDocument(JSON.stringify(raw), triggersPath).triggers[index];
+				trigger = asWritten(parseTriggersDocument(JSON.stringify(raw), triggersPath).triggers[index]);
 			}
 			if (localEventDigest(trigger) !== meta.digest || !isDeepStrictEqual(localRunData(trigger.run), localRunData(job.data))) return refusal("local-event-trigger-changed");
 			const expected = buildLocalEventJob(trigger, meta.generation);
@@ -38,6 +39,8 @@ export function makeLocalEventRuntime({ store, triggersPath, worker, readFile = 
 			const state = await store.read(meta);
 			if (!state || state.current.generation !== meta.generation) return refusal("local-event-superseded");
 			if (state.current.cancelled) return refusal("operator-cancel");
+			// Its first event came after the listener was switched off, so an earlier release's receiver took it in (issue #1359).
+			if (switchedOff.after(trigger, state.current.firstAt)) return refusal("automation-off");
 			if (typeof store.ready === "function") {
 				const ready = await store.ready(meta);
 				if (ready.untilMs) return { untilMs: ready.untilMs };

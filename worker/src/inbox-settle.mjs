@@ -111,7 +111,9 @@ export function makeLateForge({ redis, queues, comment = async () => {}, log = (
 		const route = queueFor(queueName ?? job.queueName);
 		try {
 			if (!route.queue) throw Object.assign(new Error("no queue"), { code: "no-queue" });
-			const { jobId } = await enqueue(route.queue, job.data.kind, fields);
+			// With the comment's own time, not this one: it was said before anything that happened since, its automation being
+			// switched off among them (issue #1359).
+			const { jobId } = await enqueue(route.queue, job.data.kind, { ...fields, ...(Number.isSafeInteger(first.at) && first.at >= 0 ? { commentAt: first.at } : {}) });
 			return { jobId, fields, queue: route.name };
 		} catch (e) {
 			log("steer_late_resume_failed", { runId: sanitizeJobId(runId), queue: route.name, code: codeOf(e) });

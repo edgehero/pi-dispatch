@@ -3,6 +3,7 @@ import * as nodeFs from "node:fs";
 import { parseUsdMicros } from "./money.mjs";
 import { isNoLimit } from "./no-limit.mjs";
 import { entryTypeMatches } from "./trigger-identity.mjs";
+import { asWritten } from "./triggers.mjs";
 
 export const APPROVAL_ACTION_RE = /^[a-z][a-z0-9-]*(?::[a-z][a-z0-9-]*)?$/;
 export const APPROVAL_DECISIONS = Object.freeze(["approved", "declined", "question"]);
@@ -36,7 +37,7 @@ export function approvalConfigDigest(run) {
  * rather than refuse a decision over a file this build cannot read. Read through the injected loader, not a second
  * version check here, so the rule stays the loader's one. The job's event type is `entryTypeMatches`'s (issue #1144).
  * Importing it closes a cycle through the loader (it imports this module's `validateApprovalConfig`, and
- * `trigger-identity.mjs` its `DISARMED_TYPE`), which is safe because none of the three reads another's binding while
+ * `trigger-identity.mjs` its `DISARMED_TYPE`, and this one its `asWritten`), which is safe because none of the three reads another's binding while
  * it loads: each is read inside a function.
  */
 export function makeCheckApprovalPolicy({ triggersPath, parseTriggers, fs = nodeFs }) {
@@ -44,7 +45,8 @@ export function makeCheckApprovalPolicy({ triggersPath, parseTriggers, fs = node
 		try {
 			const index = job?.trigger?.matched?.index;
 			const entries = parseTriggers(fs.readFileSync(triggersPath, "utf8"), triggersPath);
-			const entry = entries[index];
+			// As the file has it, on or off (issue #1359): an approval asked for before its automation was switched off is still decided.
+			const entry = asWritten(entries[index]);
 			if (!entry || entry.run.kind !== job.kind || !entryTypeMatches(entry, job) || !entry.run.gates || entry.run.resume !== true || approvalConfigDigest(entry.run) !== approvalConfigDigest(job)) return { refused: "approval-policy-changed" };
 			return { ok: true, digest: approvalConfigDigest(entry.run) };
 		} catch (error) {

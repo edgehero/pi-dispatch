@@ -1488,9 +1488,11 @@ export function makeSessionStore({
 		}
 	}
 
-	function isParked(job) {
-		if (!sessionsDir || job?.target?.type === "pull_request") return false;
-		const key = sessionKeyFor(job);
+	// `resolved` is a pull request's head as the forge says it (`resolvePullRequestHead`): without one it has no key, so none is
+	// parked as far as this can tell.
+	function isParked(job, resolved = {}) {
+		if (!sessionsDir) return false;
+		const key = sessionKeyFor(job, resolved);
 		if (!key) return false;
 		try {
 			if (!inspectKeyDir(key).ok) return false;
@@ -1580,7 +1582,8 @@ export function makeSessionStore({
 
 	/** Read-only authority for a human continuation, before choosing or pricing a model. */
 	function readModelSelectionBinding(job, { sessionKey = null, required = false, sourceRunId = null } = {}) {
-		required ||= job?.parkedReply === true;
+		// A pull request's key is not known before the mint, so a reply to one is held to its parked run later (processor.mjs).
+		required ||= job?.parkedReply === true && job?.target?.type !== "pull_request";
 		const refused = { refused: "model-selection-continuation-unavailable" };
 		if (job?.resume !== true && !required) return null;
 		const key = sessionKey ?? sessionKeyFor(job);

@@ -1,7 +1,7 @@
 import * as nodeFs from "node:fs";
 import { isTransientOverlayRead } from "./model-catalog.mjs";
 import { modelSelectionProblem, modelListProblem, modelOnList, splitModelEntry } from "./model-ref.mjs";
-import { DISARMED_TYPE, parseTriggersDocument } from "./triggers.mjs";
+import { DISARMED_TYPE, entriesAsWritten, parseTriggersDocument } from "./triggers.mjs";
 import { cronJobId, isCronTriggerOf, isForgeTriggerOf } from "./trigger-identity.mjs";
 
 const changed = () => ({ refused: "model-selection-policy-changed" });
@@ -26,15 +26,16 @@ export function makeCheckModelSelectionPolicy({ triggersPath, allowedModels = nu
 			if (isTransientOverlayRead(error?.code) || !error?.code) throw new Error("the reviewed random model policy could not be read", { cause: error });
 			return changed();
 		}
+		// As the file has them, on or off (issue #1359): the job was queued before its automation was switched off, and goes on.
 		let entries;
-		try { entries = parseTriggersDocument(text, triggersPath).triggers; }
+		try { entries = entriesAsWritten(parseTriggersDocument(text, triggersPath).triggers); }
 		catch (error) { return error?.newer === true ? { newer: true } : changed(); }
 		if (hasMatched && entries[matched.index]?.on?.type === DISARMED_TYPE && typeof queueJobId === "string") {
 			// A one-shot's own retry keeps the same authority. A foreign disarm revokes it.
 			const raw = JSON.parse(text);
 			if (raw.triggers[matched.index]?.on?.disarmed?.jobId === queueJobId) {
 				delete raw.triggers[matched.index].on.disarmed;
-				try { entries = parseTriggersDocument(JSON.stringify(raw), triggersPath).triggers; }
+				try { entries = entriesAsWritten(parseTriggersDocument(JSON.stringify(raw), triggersPath).triggers); }
 				catch { return changed(); }
 			}
 		}

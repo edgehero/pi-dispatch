@@ -12,7 +12,7 @@
  */
 import * as nodeFs from "node:fs";
 import { join } from "node:path";
-import { parseTriggersDocument } from "./triggers.mjs";
+import { entriesAsWritten, parseTriggersDocument } from "./triggers.mjs";
 import { declaredKeyFields } from "./answerer-runtime.mjs";
 import { modelSelectionProblem, splitModelEntry } from "./model-ref.mjs";
 import { formatMicros } from "./money.mjs";
@@ -33,7 +33,8 @@ export function makeModelPoolCheckRuntime({ triggersPath, providerKeyNames = () 
 			let entries;
 			try {
 				text = readFile(triggersPath, "utf8");
-				entries = parseTriggersDocument(text, triggersPath).triggers;
+				// As the file has it, on or off (issue #1359): a person asks whether a pool's models answer before switching it on.
+				entries = entriesAsWritten(parseTriggersDocument(text, triggersPath).triggers);
 			} catch (error) {
 				// Issue #761: a file a newer pi-dispatch wrote waits for this host's upgrade; the check is not refused.
 				if (error?.newer === true) return { newer: "the triggers file" };

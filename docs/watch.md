@@ -96,7 +96,9 @@ repository, source, rule and fingerprint; changing a quiet-close duration does n
 
 Set `run.issue.closeAfter`, for example `"6h"`, to close an issue after no matching findings arrive for that duration.
 The default is off. Suppressed cooldown findings still count as activity, so a busy incident cannot look quiet merely
-because no new agent job was admitted. The next eligible recurrence reopens and updates the same issue.
+because no new agent job was admitted. The next eligible recurrence reopens and updates the same issue. While the rule is
+[switched off](triggers.md#a-name-and-switching-one-off) nothing reports, so its issues wait, and the whole duration starts
+again when the rule is on.
 
 The host sweeps a bounded set of due issues. It checks the activity version before asking the forge to close, then
 checks it again atomically after the remote call. If a finding arrived during that call, it reopens immediately and

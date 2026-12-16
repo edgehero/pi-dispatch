@@ -5,7 +5,7 @@ import { CHAT_RECORD_MAX_BYTES, CHAT_MESSAGE_MAX_BYTES } from "../../image/runne
 import { REQUEST_TIMEOUT_MS, RESPONSE_MAX_BYTES } from "@edgehero/pi-dispatch/console-client";
 import { CHAT_IN_KEY, CHAT_OUT_PREFIX, CHAT_TURN_PREFIX } from "@edgehero/pi-dispatch/fleet-chat-relay";
 import { loadPageData, renderPage, PAGES, pageOfPath, parsePageQuery } from "../src/console/pages.mjs";
-import { createFleetReader, readParkedRuns } from "../src/read-model.mjs";
+import { createFleetReader, normalizeTriggerForDisplay, readParkedRuns } from "../src/read-model.mjs";
 import { keyedRedis } from "./helpers/fleet-reader-fakes.mjs";
 import { ageText } from "../src/console/panels/common.mjs";
 import { CHAT_OUTSIDE_NOTE, CHAT_TOOLS, FLEET_CHAT_INSTRUCTIONS, holdsOutsideText, makeChatService } from "../src/chat-service.mjs";
@@ -47,10 +47,10 @@ function snapshot({ parked = null } = {}) {
       { target: null, kind: null, jobId: null, resident: "triage", project: null, parkedAt: NOW - 6 * H, ageMs: 6 * H, answered: false, chainCount: null, question: { id: QC, state: "open", mode: "page", options: "choice", choiceKeys: ["yes", "no"], askCount: 1, generation: 1, cueWords: "Awaiting input" } },
     ],
     roadmapsWaiting: { rows: [{ project: "web", requests: 1, proposal: false, goals: false, at: NOW - 3 * H }] },
-    triggers: { triggers: [{ index: 0, type: "cron", id: "nightly", cron: "0 3 * * *", flow: "triage", task: `use ${TOKENS.trigger}` }, { index: 1, type: "label", forge: "github", flow: "fix", mergeGrant: { mode: "shadow" } }] },
+    triggers: { triggers: [{ index: 0, type: "cron", id: "nightly", pattern: "0 3 * * *", flow: "triage", task: `use ${TOKENS.trigger}` }, { index: 1, type: "label", forge: "github", flow: "fix", mergeGrant: { mode: "shadow" } }] },
     schedulerStalls: { nightly: 2 },
     schedulerStallMax: 3,
-    schedulers: [{ key: "nightly", next: NOW + H }],
+    schedulers: [{ key: "nightly", pattern: "0 3 * * *", next: NOW + H }],
     held: { rows: [{ jobId: "gh-h1", target: "acme/web#7", label: `waits for ${TOKENS.held}`, waitedMs: 60_000, checks: 3 }], more: 0, truncated: false },
     queue: { pausedState: false, counts: { waiting: 1 }, workers: 2 },
     queueCounts: [{ queue: "pi-jobs", paused: false, counts: { waiting: 1, delayed: 0 } }],
@@ -376,6 +376,11 @@ test("dispatch_automation: triggers with their stalls, merge grants with their s
   const triggers = await automationForChat({ section: "triggers" }, fixture(), { role: "viewer" });
   assert.deepEqual(triggers.triggers.map((t) => [t.row, t.type, t.flow, t.stalls ?? null, t.mergeGrant ?? null]), [[1, "cron", "triage", 2, null], [2, "label", "fix", null, "shadow"]]);
   assert.equal(triggers.triggers[0].next, NOW + H);
+  // Issue #1359: the display row's own fields. It read two the row does not have, so no schedule and no spent one-shot was said.
+  assert.equal(triggers.triggers[0].schedule, "0 3 * * *");
+  const spent = fixture();
+  spent.pageDeps.fleet.snapshot = async () => ({ ...structuredClone(snapshot({})), triggers: { triggers: [{ index: 0, ...normalizeTriggerForDisplay({ on: { type: "issue", action: ["closed"], number: 40, once: true, disarmed: { at: "2026-12-01T00:00:00.000Z" } }, run: { kind: "github", flow: "fix" } }) }] } });
+  assert.deepEqual((await automationForChat({ section: "triggers" }, spent, { role: "viewer" })).triggers.map((t) => [t.flow, t.disarmed]), [["fix", true]]);
   assert.equal(triggers.triggers[0].page, "/automation/triggers/1");
   const merge = await automationForChat({ section: "merge" }, fixture(), { role: "viewer" });
   assert.deepEqual(merge.grants.map((g) => [g.row, g.mode, g.decisions.counts]), [[2, "shadow", { "would-merge": 1 }]]);

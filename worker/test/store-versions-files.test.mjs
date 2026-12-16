@@ -197,7 +197,7 @@ const triggersPathWith = (doc) => {
 };
 
 test("triggers: the shipped tables hold the rule, against the run keys and blocks the loader reads", () => {
-	assert.equal(TRIGGERS_FILE_VERSION, 21, "no limit, the word in run.maxTurns or run.maxCostUsd (issue #1456), at 21; run.thinkingLevel (issue #1409) at 20; run.locks (issue #1394) at 19; a resident entry with messages or forgeRead (issues #1266, #1263) at 18; a cron run on a repository (issue #834) and a model role listing candidates (issue #1193) at 17; a resident entry with console (issue #1191) at 16; a resident entry listing more than four models (issue #1163) at 15; the residents block (issue #1136) at 14; a fresh-mode question trigger (issue #917) at 13; a random pool's weights, and a declared key on an answer rule or the zeroTouch block, at 12");
+	assert.equal(TRIGGERS_FILE_VERSION, 21, "no limit, the word in run.maxTurns or run.maxCostUsd (issue #1456), and an automation that is off (issue #1359), at 21; run.thinkingLevel (issue #1409) at 20; run.locks (issue #1394) at 19; a resident entry with messages or forgeRead (issues #1266, #1263) at 18; a cron run on a repository (issue #834) and a model role listing candidates (issue #1193) at 17; a resident entry with console (issue #1191) at 16; a resident entry listing more than four models (issue #1163) at 15; the residents block (issue #1136) at 14; a fresh-mode question trigger (issue #917) at 13; a random pool's weights, and a declared key on an answer rule or the zeroTouch block, at 12");
 	// Issue #1136: the first block row, and the only one: a file holding the block, even an empty one, needs 14. Issue
 	// #1163: its value rule, more than four models in an entry, needs 15.
 	assert.deepEqual({ ...TRIGGERS_BLOCK_VERSIONS }, { residents: 14 });
@@ -229,7 +229,7 @@ test("triggers: the shipped tables hold the rule, against the run keys and block
 	assert.equal(TRIGGERS_BLOCK_VALUE_VERSIONS.dispatchers({ watcher: { mode: "shadow" } }), 1);
 	assert.equal(TRIGGERS_BLOCK_VALUE_VERSIONS.modelRoles({ default: { strong: "openai/gpt-5.1", cheap: { model: "openai/gpt-5-mini", fallbackModels: ["openai/gpt-5.1"] } } }), 1, "a role map without candidates moves no file");
 	// Issue #1013: and a block value, a declared key on the zeroTouch block, needs the newest reader of all.
-	assert.deepEqual(versionTableProblems(Object.freeze({ ...TRIGGER_RUN_FIELD_VERSIONS, ...TRIGGERS_BLOCK_VERSIONS, on: TRIGGER_VALUE_VERSIONS.on({ closeActors: ["closer-app[bot]"] }), modelSelection: Math.max(TRIGGER_RUN_FIELD_VERSIONS.modelSelection, weightedPool), run: Math.max(TRIGGER_VALUE_VERSIONS.run({ kind: "github", flow: "review", awaitInput: true }), TRIGGER_VALUE_VERSIONS.run({ kind: "github", repository: "acme/web", flow: "tidy", task: "t" })), zeroTouch: TRIGGERS_BLOCK_VALUE_VERSIONS.zeroTouch({ capture: true, secrets: { OPENAI_API_KEY: "op://ci/openai" } }), residents: Math.max(TRIGGERS_BLOCK_VERSIONS.residents, residentsPool), modelRoles: candidateRoles, dispatchers: workflowDispatchers, maxTurns: TRIGGER_RUN_VALUE_VERSIONS.maxTurns("none"), maxCostUsd: TRIGGER_RUN_VALUE_VERSIONS.maxCostUsd("none") }), { known: [...runKeys, ...blocks, "on", "run"], version: TRIGGERS_FILE_VERSION }), []);
+	assert.deepEqual(versionTableProblems(Object.freeze({ ...TRIGGER_RUN_FIELD_VERSIONS, ...TRIGGERS_BLOCK_VERSIONS, on: TRIGGER_VALUE_VERSIONS.on({ closeActors: ["closer-app[bot]"] }), modelSelection: Math.max(TRIGGER_RUN_FIELD_VERSIONS.modelSelection, weightedPool), run: Math.max(TRIGGER_VALUE_VERSIONS.run({ kind: "github", flow: "review", awaitInput: true }), TRIGGER_VALUE_VERSIONS.run({ kind: "github", repository: "acme/web", flow: "tidy", task: "t" })), zeroTouch: TRIGGERS_BLOCK_VALUE_VERSIONS.zeroTouch({ capture: true, secrets: { OPENAI_API_KEY: "op://ci/openai" } }), residents: Math.max(TRIGGERS_BLOCK_VERSIONS.residents, residentsPool), modelRoles: candidateRoles, dispatchers: workflowDispatchers, maxTurns: TRIGGER_RUN_VALUE_VERSIONS.maxTurns("none"), maxCostUsd: TRIGGER_RUN_VALUE_VERSIONS.maxCostUsd("none"), off: TRIGGER_VALUE_VERSIONS.off(true) }), { known: [...runKeys, ...blocks, "on", "run", "off"], version: TRIGGERS_FILE_VERSION }), []);
 	assert.deepEqual(valueTableProblems(TRIGGERS_BLOCK_VALUE_VERSIONS, { known: blocks, version: TRIGGERS_FILE_VERSION }), []);
 	// The value tables: an entry's own fields (every `entry.<key>` the loader reads), and the same `run` keys as above.
 	const entryKeys = [...new Set([...src("triggers.mjs").matchAll(/\bentry\??\.(\w+)/g)].map((m) => m[1]))];
@@ -237,7 +237,9 @@ test("triggers: the shipped tables hold the rule, against the run keys and block
 	assert.deepEqual(valueTableProblems(TRIGGER_VALUE_VERSIONS, { known: entryKeys, version: TRIGGERS_FILE_VERSION }), []);
 	assert.deepEqual(valueTableProblems(TRIGGER_RUN_VALUE_VERSIONS, { known: [...runKeys], version: TRIGGERS_FILE_VERSION }), []);
 	// Every value rule is named and probed; the close-actor probe above also participates in the maximum.
-	assert.deepEqual([...Object.keys(TRIGGER_VALUE_VERSIONS), ...Object.keys(TRIGGER_RUN_VALUE_VERSIONS), ...Object.keys(TRIGGERS_BLOCK_VALUE_VERSIONS)], ["on", "run", "modelSelection", "maxTurns", "maxCostUsd", "secretBundles", "answerRules", "zeroTouch", "residents", "dispatchers", "modelRoles"]);
+	assert.deepEqual([...Object.keys(TRIGGER_VALUE_VERSIONS), ...Object.keys(TRIGGER_RUN_VALUE_VERSIONS), ...Object.keys(TRIGGERS_BLOCK_VALUE_VERSIONS)], ["off", "on", "run", "modelSelection", "maxTurns", "maxCostUsd", "secretBundles", "answerRules", "zeroTouch", "residents", "dispatchers", "modelRoles"]);
+	// Issue #1359: an automation that is off needs 21, since every older loader drops the key and goes on starting it.
+	assert.deepEqual([true, false, null, "true"].map(TRIGGER_VALUE_VERSIONS.off), [21, 1, 1, 1]);
 	// Issue #917: a fresh-mode trigger (`run.awaitInput` without `run.resume`) needs 13; resume mode moves no file.
 	assert.equal(TRIGGER_VALUE_VERSIONS.run({ kind: "github", flow: "review", awaitInput: true }), 13);
 	assert.equal(TRIGGER_VALUE_VERSIONS.run({ kind: "github", flow: "review", awaitInput: true, resume: true }), 1);
@@ -680,7 +682,7 @@ test("triggers: with an injected table the writer stamps the version first, keep
 	assert.deepEqual(writeTriggers({ triggersPath: path, mutate: () => [], ...versions }), { ok: true });
 	assert.equal(readFileSync(path, "utf8"), '{\n  "triggers": [],\n  "note": 1\n}\n');
 	// Written by hand without the stamp: refused by the entry and the key.
-	assert.throws(() => parseTriggers(JSON.stringify({ triggers: [label()] }), "/t", versions), (error) => error.newer === undefined && error.message === "trigger at index 0: run.flow needs triggers file version 2, and the file declares 1: /t");
+	assert.throws(() => parseTriggers(JSON.stringify({ triggers: [label()] }), "/t", versions), (error) => error.newer === undefined && error.message === "trigger row 1 (index 0): run.flow needs triggers file version 2, and the file declares 1: /t");
 });
 
 test("triggers: with injected value tables a wider entry or run value is stamped, an ordinary one is today's bytes, and a lower build calls it newer", () => {
@@ -710,8 +712,8 @@ test("triggers: with injected value tables a wider entry or run value is stamped
 	assert.deepEqual(write((t) => t.slice(0, 1)), { ok: true });
 	assert.equal(readFileSync(path, "utf8"), `${JSON.stringify({ triggers: [label()] }, null, 2)}\n`);
 	// Written by hand without the version it needs: refused by the entry and the field, as an ordinary config error.
-	assert.throws(() => parseTriggers(JSON.stringify({ triggers: [label(), once()] }), "/t", versions), (error) => error.newer === undefined && error.message === "trigger at index 1: on holds a value that needs triggers file version 2, and the file declares 1: /t");
-	assert.throws(() => parseTriggers(JSON.stringify({ version: 2, triggers: [waiting()] }), "/t", versions), (error) => error.newer === undefined && error.message === "trigger at index 0: run.waitFor holds a value that needs triggers file version 3, and the file declares 2: /t");
+	assert.throws(() => parseTriggers(JSON.stringify({ triggers: [label(), once()] }), "/t", versions), (error) => error.newer === undefined && error.message === "trigger row 2 (index 1): on holds a value that needs triggers file version 2, and the file declares 1: /t");
+	assert.throws(() => parseTriggers(JSON.stringify({ version: 2, triggers: [waiting()] }), "/t", versions), (error) => error.newer === undefined && error.message === "trigger row 1 (index 0): run.waitFor holds a value that needs triggers file version 3, and the file declares 2: /t");
 });
 
 test("triggers: a top-level block that needs a higher version than the file declares is refused by name", () => {

@@ -105,6 +105,34 @@ test("trustedRenderer admits a renderer's escaped output and refuses script, sty
   assert.throws(() => trustedRenderer(null), TypeError);
 });
 
+test("trustedRenderer reads a name a person gave as a value, and every real attribute as a browser does (issue #1359)", async () => {
+  const { trustedRenderer } = await import("../src/console/html.mjs");
+  // Names and a phrase that spell an attribute, inside a quoted value of either quote: the value they are.
+  for (const words of ["Check style = airbnb", "Retry once=true runs", "@pi style=brief, once = now", "a > b onload=x", "href=javascript:alert(1)"]) {
+    for (const ok of [`<rect data-tip="${words}" fill="#fff"/>`, `<g aria-label='${words}'><title>${words}</title></g>`, `<a class="x" title="${words}" href="/automation/triggers">t</a>`]) assert.equal(String(trustedRenderer(ok)), ok);
+  }
+  assert.ok(trustedRenderer('<!doctype html><!-- 3 < 4 --><br/><input disabled value=3><path d="M0 0"\n  fill="none" />'));
+  for (const bad of [
+    '<rect data-tip="Check style = airbnb" onclick="x()"/>', '<rect data-tip="a"onclick=x>', "<rect data-tip='a' style='fill:red'>", "<img/onerror=x>", "<a\tonclick\n=\nx>", "</a onclick=x>", "<b ONLOAD=x>",
+    // A quote where no value starts hides nothing, and neither does one that never ends.
+    '<a b"c onclick=x d"e>', '<a ="x onclick=1">', '<a b=c"d onclick=x">', '<a title="x onclick=1>', '<a title=x" onclick=1 y="z">', "<b onclick",
+    // A value a renderer did not escape, which can end what a browser reads as text.
+    '<textarea><b title="</textarea><img onerror=x>"></textarea>', '<!-- <b title=" --><img src=x onerror=x>',
+    '<img src=x title/="x onerror=alert(1) ">',
+    '<a href=" \tjava\nscript:alert(1)">', "<a href=javascript:alert(1)>", '<form action="JavaScript:x">', '<b title="<script>">',
+  ]) assert.throws(() => trustedRenderer(bad), /refuses/, bad);
+  // A blank to JavaScript and none to HTML: a browser starts an unquoted value there, and the quote after it opens nothing. The
+  // scrub writes some of them as a plain space, after which the value IS quoted; every other one is refused.
+  const blanks = Array.from({ length: 0x10000 }, (_, i) => String.fromCharCode(i)).filter((c) => /\s/.test(c) && !"\t\n\f\r ".includes(c));
+  const kept = blanks.filter((blank) => {
+    let out;
+    try { out = String(trustedRenderer(`<img src=x title=${blank}"x onerror=alert(1) ">`)); } catch { return false; }
+    assert.equal(out, '<img src=x title= "x onerror=alert(1) ">', blank.codePointAt(0).toString(16));
+    return true;
+  });
+  assert.ok(kept.length > 0 && kept.length < blanks.length, `${kept.length} of ${blanks.length}`);
+});
+
 test("trustedRenderer scrubs control bytes a renderer passed through, keeping its newlines", async () => {
   const { trustedRenderer } = await import("../src/console/html.mjs");
   const out = String(trustedRenderer(`<text>a${ESC}[31mb${RLO}c</text>\n<text>d${BEL}</text>`));

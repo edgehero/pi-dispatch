@@ -53,7 +53,7 @@ import { TRIGGER_JOB_PATH_ENV_KEYS, TRIGGER_LOADER_ENV_KEYS, githubIngestFrom, g
 import { envelopeInsideJobPathSentence, envelopeInsideJobPaths } from "./envelope.mjs";
 import { privateFolderInsideJobPathSentence, privateFoldersInsideJobPaths } from "./private-endpoints.mjs";
 import { envelopeJobPaths, loadSchedules } from "./schedules.mjs";
-import { DISARMED_TYPE, parseTriggersDocument, sourceForgeOf } from "./triggers.mjs";
+import { DISARMED_TYPE, OFF_TYPE, entriesAsWritten, isOff, parseTriggersDocument, sourceForgeOf } from "./triggers.mjs";
 import { watchSecretsMissing } from "./watch-contract.mjs";
 
 /** The readers, in the order every sentence names them. */
@@ -90,10 +90,11 @@ export function triggersCheckSecrets(text, path, env) {
 /**
  * The receiver's own test of the file (receiver/src/config.mjs, `hasGithubRules` over `groupTriggers`): every entry its
  * grouping puts under github, which is every entry whose `sourceForgeOf` is github (a webhook rule of kind github, or a
- * local listener on a GitHub event). Cron, watch and a spent one-shot have none.
+ * local listener on a GitHub event). Cron, watch and a spent one-shot have none. One that is switched off counts, as it does
+ * there (issue #1359): the receiver serves GitHub for it, so a person can switch it on with no restart.
  */
 function hasGithubRule(document) {
-	return document.triggers.some((t) => sourceForgeOf(t) === "github");
+	return entriesAsWritten(document.triggers).some((t) => sourceForgeOf(t) === "github");
 }
 
 /** The wording a refusal gets when this deployment's settings cause it whatever the file holds. */
@@ -107,15 +108,17 @@ const DEPLOYMENT = "a setting of this deployment, whatever the file says";
  * source, so a watch collector runs on it here: on a candidate that does not parse it is named among the readers, and
  * on one with no pull source left it is told it will not start.
  *
- *  - `counts`: `{ triggers, cron, forge, watch }`, every entry and the three kinds (a spent one-shot is in `triggers`
- *    only); null when the file does not parse.
+ *  - `counts`: `{ triggers, cron, forge, watch }`, every entry and the three kinds (a spent one-shot and one that is
+ *    switched off are in `triggers` only); null when the file does not parse.
+ *  - `off` (issue #1359): `[{ index, type, name? }]`, each automation that is switched off, its type as written; empty when
+ *    none is, absent when the file does not parse.
  *  - `readers`: who would load it here, the worker only where `PI_TRIGGERS_FILE` is set and the watch collector only
  *    where a pull source is known (in this file, or, when it does not parse, in the current one).
  *  - `refusals`: `[{ readers, reason }]`, each naming the readers that refuse and the loader's own reason.
  *  - `notes`: what is true and refuses nothing, and what could not be judged.
- *  - `locks` (issue #1394): `[{ name, triggers: [{ index, type }] }]`, each named lock with the triggers that name it, by
+ *  - `locks` (issue #1394): `[{ name, triggers: [{ index, type, name? }] }]`, each named lock with the triggers that name it, by
  *    name; empty when the file names none, absent when it does not parse.
- *  - `thinking` (issue #1409): `[{ index, type, level }]`, each trigger that sets `run.thinkingLevel`, in file order; empty
+ *  - `thinking` (issue #1409): `[{ index, type, name?, level }]`, each trigger that sets `run.thinkingLevel`, in file order; empty
  *    when none does, absent when the file does not parse.
  *  - `ok`: no refusal.
  */
@@ -129,22 +132,27 @@ export function checkTriggersText(text, path, { env = process.env, existsSync = 
 		const readers = TRIGGERS_READERS.filter((r) => (r === "worker" ? workerReads : r === "watch collector" ? currentCollects : true));
 		return { ok: false, counts: null, readers, refusals: [{ readers, reason: error?.message ?? String(error) }], notes };
 	}
+	// Each entry as the file has it (issue #1359): what one that is off names and asks for is the file's too, and is what
+	// switching it on brings back.
+	const written = entriesAsWritten(document.triggers);
+	const rowOf = (t, index) => ({ index, type: t.on?.type ?? null, ...(t.name !== undefined && { name: t.name }) });
+	const off = document.triggers.flatMap((t, index) => (isOff(t) ? [rowOf(written[index], index)] : []));
 	// Issue #1394: each named lock, with the triggers that name it, in name order.
 	const lockMap = new Map();
-	document.triggers.forEach((t, index) => {
+	written.forEach((t, index) => {
 		for (const name of Array.isArray(t.run?.locks) ? t.run.locks : []) {
 			if (!lockMap.has(name)) lockMap.set(name, []);
-			lockMap.get(name).push({ index, type: t.on?.type ?? null });
+			lockMap.get(name).push(rowOf(t, index));
 		}
 	});
 	const locks = [...lockMap].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([name, triggers]) => ({ name, triggers }));
 	// Issue #1409: each trigger's thinking level, by row, so a person sees which triggers think harder than pi's default.
-	const thinking = document.triggers.flatMap((t, index) => (typeof t.run?.thinkingLevel === "string" ? [{ index, type: t.on?.type ?? null, level: t.run.thinkingLevel }] : []));
+	const thinking = written.flatMap((t, index) => (typeof t.run?.thinkingLevel === "string" ? [{ ...rowOf(t, index), level: t.run.thinkingLevel }] : []));
 	const counts = { triggers: document.triggers.length, cron: 0, forge: 0, watch: 0 };
 	for (const { on } of document.triggers) {
 		if (on.type === "cron") counts.cron++;
 		else if (on.type === "watch") counts.watch++;
-		else if (on.type !== DISARMED_TYPE) counts.forge++;
+		else if (on.type !== DISARMED_TYPE && on.type !== OFF_TYPE) counts.forge++;
 	}
 	const sources = document.watchSources ?? {};
 	// startWatchPuller's own test: without a pull source it refuses to start whatever else the file holds.
@@ -199,7 +207,7 @@ export function checkTriggersText(text, path, { env = process.env, existsSync = 
 	// The receiver's alone (issue #994): the poller and the watch collector load the file without the rule.
 	for (const missing of watchSecretsMissing(sources, env)) refusals.push({ readers: ["receiver"], reason: `watch source "${missing.source}" needs its signing secret ${missing.secretEnv}, which is unset or blank here` });
 	judgeServeSecret({ document, env, collects, refusals });
-	return { ok: refusals.length === 0, counts, readers, refusals, notes, locks, thinking };
+	return { ok: refusals.length === 0, counts, readers, refusals, notes, locks, thinking, off };
 }
 
 /**

@@ -29,6 +29,7 @@ import { firstMatchingRule, flowOverrideOf, heldCandidateOr, labelSet, matchedLa
 import { commentDeferredStart, hasDateLabel, labelDeferredStart } from "@edgehero/pi-dispatch/deferred-start";
 import { PR_COMMENT_EVENT, PR_EVENTS, WORK_ITEM_EVENTS } from "./azure-subset.mjs";
 import { hasParkedLabel } from "@edgehero/pi-dispatch/parked";
+import { routeCommentOrAnswer } from "./off-comment.mjs";
 
 /** The `pull_request` actions a trigger may name, mirrored from the loader's azure vocabulary. */
 export const PR_ACTION_FOR = {
@@ -72,9 +73,9 @@ export function filterAzure(subset, triggers, knownFlows, selfId, authorized, de
 	let resolved;
 
 	if (WORK_ITEM_EVENTS.has(event)) {
-		resolved = event === "workitem.commented" ? routeComment(subset, group, knownFlows, "issue") : routeWorkItemTag(subset, group, event);
+		resolved = event === "workitem.commented" ? routeCommentOrAnswer(group, (rules) => routeComment(subset, rules, knownFlows, "issue")) : routeWorkItemTag(subset, group, event);
 	} else if (event === PR_COMMENT_EVENT) {
-		resolved = routeComment(subset, group, knownFlows, "pull_request");
+		resolved = routeCommentOrAnswer(group, (rules) => routeComment(subset, rules, knownFlows, "pull_request"));
 	} else if (PR_EVENTS.has(event)) {
 		resolved = routePullRequest(subset, group, PR_ACTION_FOR[event]);
 	} else {
@@ -92,8 +93,8 @@ export function filterAzure(subset, triggers, knownFlows, selfId, authorized, de
 	// repository a tag rule names. Waking one that holds nothing costs a lookup; missing one leaves a hold to its date.
 	const removed = event === "workitem.updated" && subset.tagChanges ? removedLabels(subset.tagChanges.previous, subset.tagChanges.current) : null;
 	const wakes = [];
-	if (removed !== null && Number.isInteger(subset.target?.number) && removalWakes(removed, [group.label])) {
-		for (const repository of new Set((group.label ?? []).map((rule) => rule.repository).filter((name) => typeof name === "string" && name !== ""))) {
+	if (removed !== null && Number.isInteger(subset.target?.number) && removalWakes(removed, [group.label, group.offSelectors])) {
+		for (const repository of new Set([...(group.label ?? []), ...(group.offSelectors ?? [])].map((rule) => rule.repository).filter((name) => typeof name === "string" && name !== ""))) {
 			const scope = resolveScope(subset, { repository });
 			if (scope !== null) wakes.push({ repo: scope.repo, azure: scope.azure, target: { type: "issue", number: subset.target.number }, trigger: { event, action: "updated", deliveryId, sender: { id: hasId ? actor.id : stableActorId(actor.email) } } });
 		}

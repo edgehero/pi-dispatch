@@ -180,6 +180,7 @@
     "./backend-conformance": "./src/backend-conformance.mjs",
     "./live-probes": "./src/live-probes.mjs",
     "./triggers": "./src/triggers.mjs",
+    "./automation-name": "./src/automation-name.mjs",
     "./mcp-config": "./src/mcp-config.mjs",
     "./mcp-preflight": "./src/mcp-preflight.mjs",
     "./triggers-file": "./src/triggers-file.mjs",

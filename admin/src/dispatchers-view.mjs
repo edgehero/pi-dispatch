@@ -13,7 +13,7 @@
  * and which step wrote it, never its text. A viewer sees phases, steps and dollars; an operator also the events that wait.
  */
 import { readFileSync } from "node:fs";
-import { parseTriggersDocument } from "@edgehero/pi-dispatch/triggers";
+import { asWritten, isOff, parseTriggersDocument } from "@edgehero/pi-dispatch/triggers";
 import { makeDispatcherStore, utcDay } from "@edgehero/pi-dispatch/dispatcher-store";
 import { DISPATCHER_ID_RE } from "@edgehero/pi-dispatch/dispatcher-contract";
 import { makeWorkflowStore } from "@edgehero/pi-dispatch/dispatcher-workflow-store";
@@ -78,6 +78,13 @@ export function workflowForRole(record, role, { checkpointBytes } = {}) {
   return out;
 }
 
+/** The watch rules a dispatcher reads, and which of them are switched off now (issue #1359) and so admit no event. */
+function inputsOf({ declaration, rulesOff = [] }) {
+  const inputs = declaration.inputs.map((input) => input.watchRule);
+  const off = inputs.filter((rule) => rulesOff.includes(rule));
+  return { inputs, ...(off.length > 0 ? { inputsOff: off } : {}) };
+}
+
 /** A workflow dispatcher, as `role` sees it: its step, its waits and its bounds, never its task's words. */
 function workflowDispatcherForRole(row, role) {
   const { declaration: d } = row;
@@ -86,7 +93,7 @@ function workflowDispatcherForRole(row, role) {
     id: d.id,
     purpose: d.purpose,
     mode: "workflow",
-    inputs: d.inputs.map((input) => input.watchRule),
+    ...inputsOf(row),
     model: w.step.model,
     maxCostUsd: w.step.maxCostUsd,
     capMicros: w.step.capMicros,
@@ -111,7 +118,7 @@ export function dispatcherForRole(row, role) {
     id: d.id,
     purpose: d.purpose,
     mode: d.mode,
-    inputs: d.inputs.map((input) => input.watchRule),
+    ...inputsOf(row),
     model: d.decide.model,
     maxCostUsd: d.decide.maxCostUsd,
     options: Object.keys(d.decide.questions.act.criteria),
@@ -137,7 +144,10 @@ export function makeDispatchersService({ redis, triggersPath, now = Date.now, re
       if (error?.code === "ENOENT") return { entries: {} };
       return { unreadable: "could not be read" };
     }
-    try { return { entries: parseTriggersDocument(text, triggersPath).dispatchers ?? {} }; }
+    try {
+      const doc = parseTriggersDocument(text, triggersPath);
+      return { entries: doc.dispatchers ?? {}, rulesOff: doc.triggers.filter(isOff).map(asWritten).filter((t) => t.on.type === "watch").map((t) => t.on.id) };
+    }
     catch (error) { return { invalid: true, ...(error?.newer === true ? { newer: true } : {}) }; }
   }
   async function stateOf(id, mode = "shadow") {
@@ -159,7 +169,7 @@ export function makeDispatchersService({ redis, triggersPath, now = Date.now, re
       const read = block();
       if (!read.entries) return { ...read, rows: [] };
       const rows = [];
-      for (const declaration of Object.values(read.entries)) rows.push(dispatcherForRole({ declaration, state: await stateOf(declaration.id, declaration.mode) }, role));
+      for (const declaration of Object.values(read.entries)) rows.push(dispatcherForRole({ declaration, rulesOff: read.rulesOff, state: await stateOf(declaration.id, declaration.mode) }, role));
       return { rows, ...(store ? {} : { stateUnavailable: true }) };
     },
     async one(id, role, { wf = null } = {}) {
@@ -184,11 +194,11 @@ export function makeDispatchersService({ redis, triggersPath, now = Date.now, re
             }
           } catch { recent = null; selected = null; }
         }
-        return { row: dispatcherForRole({ declaration, state: await stateOf(id, "workflow"), workflows: recent, selected }, role), ...(recent === null ? { workflowsUnavailable: true } : {}), ...(wfMissing ? { wfMissing: true } : {}) };
+        return { row: dispatcherForRole({ declaration, rulesOff: read.rulesOff, state: await stateOf(id, "workflow"), workflows: recent, selected }, role), ...(recent === null ? { workflowsUnavailable: true } : {}), ...(wfMissing ? { wfMissing: true } : {}) };
       }
       let journal = null;
       if (store) { try { journal = await store.journal(id, { limit: DISPATCHER_JOURNAL_ROWS }); } catch { journal = null; } }
-      return { row: dispatcherForRole({ declaration, state: await stateOf(id), journal }, role), ...(journal === null ? { journalUnavailable: true } : {}) };
+      return { row: dispatcherForRole({ declaration, rulesOff: read.rulesOff, state: await stateOf(id), journal }, role), ...(journal === null ? { journalUnavailable: true } : {}) };
     },
     async pauseOf(id) {
       if (!store) return { unreadable: "no-valkey" };

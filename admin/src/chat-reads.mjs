@@ -579,13 +579,16 @@ function triggerRow(t, position, s) {
     row: index + 1,
     type: id(t?.type),
     ...(typeof t?.forge === "string" ? { forge: id(t.forge) } : {}),
-    ...(cron !== null ? { id: id(cron), schedule: line(t.cron ?? t.expression, 80), next: ms(scheduler?.next ?? scheduler?.nextMs), stalls: s?.schedulerStalls?.[cron] ?? null, stallMax: count(s?.schedulerStallMax) } : {}),
+    ...(cron !== null ? { id: id(cron), schedule: line(t.pattern, 80), next: ms(scheduler?.next ?? scheduler?.nextMs), stalls: s?.schedulerStalls?.[cron] ?? null, stallMax: count(s?.schedulerStallMax) } : {}),
     flow: id(t?.flow),
     // `runsCommand`, never `command`: a field of that name is text from outside to the chat's marks.
     ...(typeof t?.command === "string" ? { runsCommand: id(t.command) } : {}),
     ...(project(t?.roadmap) ? { roadmap: t.roadmap } : {}),
     ...(typeof t?.mergeGrant?.mode === "string" ? { mergeGrant: id(t.mergeGrant.mode) } : {}),
-    ...(t?.on?.disarmed ? { disarmed: true } : {}),
+    ...(t?.disarmed ? { disarmed: true } : {}),
+    // Issue #1359: what a person calls it, and that it is switched off and starts nothing.
+    ...(typeof t?.name === "string" ? { name: line(t.name) } : {}),
+    ...(t?.off === true ? { off: true } : {}),
     page: `/automation/triggers/${index + 1}`,
   };
 }

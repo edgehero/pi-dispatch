@@ -4,6 +4,7 @@
  * Writes nothing and decides nothing. A failed read is `unknown`, a look that is off reads `not-looking`, a record past two intervals reads `stale`, and none of them is ever drawn as healthy.
  * The result of a canary is read from the run record it wrote, because that is what the runner signed: a canary that ended well reads "completed", never "passed".
  */
+import { automationNameProblem } from "@edgehero/pi-dispatch/automation-name";
 import * as nodeFs from "node:fs";
 import { join } from "node:path";
 import { readLiveHosts } from "@edgehero/pi-dispatch/host-registry";
@@ -127,10 +128,12 @@ export function canaryTriggers(document) {
 	if (!Array.isArray(rows)) return [];
 	return rows.flatMap((trigger, index) => {
 		const on = trigger?.on, run = trigger?.run;
+		// Issue #1359: nothing starts one that is switched off, and Fire now, which a canary goes through, refuses it.
+		if (trigger?.off === true) return [];
 		// Issue #834: a cron run on a repository is never a canary: Fire now, which a canary goes through, refuses it.
 		if (on?.type !== "cron" || (run?.kind !== undefined && run.kind !== "local") || run?.packages === false || run?.resume === true || run?.command !== undefined || run?.portfolio === true || run?.roadmap !== undefined) return [];
 		const excludes = Array.isArray(run?.excludeExtensions) ? run.excludeExtensions.filter((name) => typeof name === "string") : [];
-		return [{ index, id: typeof on.id === "string" ? on.id : null, capUsd: ownCapUsd(run?.maxCostUsd), ...(excludes.length > 0 ? { excludes } : {}) }];
+		return [{ index, ...(automationNameProblem(trigger.name) === null && { name: trigger.name.trim() }), id: typeof on.id === "string" ? on.id : null, capUsd: ownCapUsd(run?.maxCostUsd), ...(excludes.length > 0 ? { excludes } : {}) }];
 	});
 }
 

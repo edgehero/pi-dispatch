@@ -47,7 +47,7 @@ test("the loader keeps run.maxSubscriptionUsd as written on every kind, a decima
 		for (const absent of [{}, { maxSubscriptionUsd: null }]) assert.equal(Object.hasOwn(parse([entry(absent)])[0].run, "maxSubscriptionUsd"), false, `${kind}: no key`);
 		// Each refusal names the trigger and the key, never the value.
 		for (const bad of [0, "0", -1, "1e3", "sk-ant-oops", "1000000.000001", "1.0000001", true, ["1"]]) {
-			assert.throws(() => parse([entry({ maxSubscriptionUsd: bad })]), (e) => /^(trigger at index 0|cron trigger "n"): run\.maxSubscriptionUsd must be a dollar amount above 0 and at most 1000000/.test(e.message) && !e.message.includes("sk-ant-oops") && !e.message.includes("1e3"), `${kind} ${JSON.stringify(bad)}`);
+			assert.throws(() => parse([entry({ maxSubscriptionUsd: bad })]), (e) => /^(trigger row 1 \(index 0\)|cron trigger "n"): run\.maxSubscriptionUsd must be a dollar amount above 0 and at most 1000000/.test(e.message) && !e.message.includes("sk-ant-oops") && !e.message.includes("1e3"), `${kind} ${JSON.stringify(bad)}`);
 		}
 	}
 });
@@ -67,7 +67,7 @@ test("a near miss of the name, under run or on, refuses as the field it spells, 
 test("the field needs triggers file version 11: an older loader would drop it, so a file without the stamp refuses, and the writer stamps it", () => {
 	assert.equal(TRIGGER_RUN_FIELD_VERSIONS.maxSubscriptionUsd, 11);
 	const entry = KINDS[1][1]({ maxSubscriptionUsd: "5" });
-	assert.throws(() => parseTriggers(JSON.stringify({ triggers: [entry] }), "/t"), (e) => e.message === "trigger at index 0: run.maxSubscriptionUsd needs triggers file version 11, and the file declares 1: /t");
+	assert.throws(() => parseTriggers(JSON.stringify({ triggers: [entry] }), "/t"), (e) => e.message === "trigger row 1 (index 0): run.maxSubscriptionUsd needs triggers file version 11, and the file declares 1: /t");
 	assert.equal(triggersFileVersionFor({ triggers: [entry] }), 11);
 	assert.equal(triggersFileVersionFor({ triggers: [KINDS[1][1]({ maxCostUsd: "5" })] }), 1, "the cap needs nothing, so no existing file moves");
 	const path = join(tempDir("subscription-allowance-"), "triggers.json");

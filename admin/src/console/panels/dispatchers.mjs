@@ -130,7 +130,7 @@ export function dispatcherWould(view) {
 export function dispatcherInputs(view) {
   const row = rowOf(view);
   if (!row) return null;
-  const items = row.inputs.map((rule) => html`<li>${ui.icon("done", { size: "sm" })}<a class="link code" href="${ui.pageHref(view.pages, "watch", { rule }) ?? hrefOf("watch", { rule })}">${rule}</a><span>a watch rule: each event it admits</span></li>`);
+  const items = row.inputs.map((rule) => html`<li>${ui.icon("done", { size: "sm" })}<a class="link code" href="${ui.pageHref(view.pages, "watch", { rule }) ?? hrefOf("watch", { rule })}">${rule}</a><span>${row.inputsOff?.includes(rule) ? "a watch rule, switched off: it admits no event until it is on again" : "a watch rule: each event it admits"}</span></li>`);
   return ui.card({ title: "What it reads", sub: "watch rules", body: html`<ul class="de-list">${items}<li>${ui.icon("clock", { size: "sm" })}<span>${DISPATCHER_WORDS.others}</span></li></ul>` });
 }
 

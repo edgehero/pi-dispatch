@@ -4,7 +4,8 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { InfraRetry, runJob } from "../src/processor.mjs";
-import { PARKED_COMMENT, QUESTION_COMMENTS, QUESTION_GIVEN_BACK_COMMENT, QUESTION_OPEN_CHOICE_COMMENT, QUESTION_OPEN_COMMENT, QUESTION_OPEN_DECISION_COMMENT, QUESTION_OPEN_TODO_COMMENT, QUESTION_UNSAVED_COMMENT, questionOpenComment, TODO_GIVEN_BACK_COMMENT } from "../src/comment-tables.mjs";
+import { AUTOMATION_OFF_TODO_COMMENT, PARKED_COMMENT, QUESTION_COMMENTS, QUESTION_GIVEN_BACK_COMMENT, QUESTION_OPEN_CHOICE_COMMENT, QUESTION_OPEN_COMMENT, QUESTION_OPEN_DECISION_COMMENT, QUESTION_OPEN_TODO_COMMENT, QUESTION_UNSAVED_COMMENT, questionOpenComment, REFUSAL_COMMENTS, TODO_GIVEN_BACK_COMMENT } from "../src/comment-tables.mjs";
+import { isOwnComment } from "../src/own-comments.mjs";
 import { askDigestOf, questionFileText } from "../src/question-contract.mjs";
 import { exposedQuestion, makeQuestionStore, questionId } from "../src/question-record.mjs";
 import { continuationFields, makeQuestionRuntime, questionContinuationJobId } from "../src/question-runtime.mjs";
@@ -245,6 +246,26 @@ test("a reply answers before any spend: completed / question-answered, no contai
 	const other = await runJob(fields, d.deps({ queueJobId: "gh-not-the-continuation" }));
 	assert.equal(other.reason, "question-superseded");
 	assert.equal(d.calls.some(([name]) => ["mint", "prepare", "container"].includes(name)), false);
+});
+
+test("a reply made while its comment automation is off answers the open question and starts nothing beside it (issue #1359)", { skip }, async () => {
+	for (const [type, number] of [["pull_request", 1360], ["issue", 7]]) {
+		const d = await deployment();
+		d.setExit({ reason: "awaiting-input", file: ownerAsk });
+		const target = { type, number, title: "t", body: "b" };
+		await runJob(review(d.repo, { target }), d.deps());
+		d.calls.length = 0;
+		d.clock.set(AT + 60_000);
+		const reply = (deliveryId, more = {}) => ({ kind: "github", repo: d.repo, target, flow: "fix", provider: "anthropic", model: "m", maxTurns: 20, parkedReply: true, trigger: { event: "issue_comment", action: "created", deliveryId, sender: { id: 42 }, matched: { index: 2, type: "comment", phrase: "@pi" }, comment: { body: "@pi /approve" } }, ...more });
+		const at = () => d.deps({ queuedAt: AT + 60_000 });
+		// Without the phrase it is the resume-mode reply it always was, which no question asked afresh takes.
+		const plain = reply("c-0");
+		assert.equal((await runJob({ ...plain, trigger: { ...plain.trigger, comment: { body: "/approve" } } }, at())).reason, "not-parked", type);
+		assert.equal((await runJob(reply("c-1"), at())).reason, "question-answered", type);
+		assert.equal(d.enqueued.length, 1);
+		assert.equal((await runJob(reply("c-2"), d.deps({ queuedAt: AT + 61_000 }))).reason, "automation-off", "the question is answered, and a new run is what the automation no longer starts");
+		assert.equal(d.calls.some(([name]) => ["mint", "prepare", "container"].includes(name)), false);
+	}
 });
 
 test("a queued questionInput never reaches the container: only the record puts a question in a run", { skip }, async () => {
@@ -503,6 +524,38 @@ test("issue #1470: a To do parks in either mode with its one comment: no label, 
 	}
 	assert.match(QUESTION_OPEN_TODO_COMMENT, /A reply here does not report it/);
 	assert.equal(questionOpenComment("todo"), QUESTION_OPEN_TODO_COMMENT);
+});
+
+test("a comment whose automation is switched off starts nothing beside an open To do, and its reply says that the To do is still open (#1359, #1470)", { skip }, async () => {
+	for (const type of ["issue", "pull_request"]) for (const resume of [false, true]) {
+		const d = await deployment();
+		const target = { type, number: 7, title: "t", body: "b" };
+		const asking = { ...TODO_ASK.ask, request: undefined };
+		const asked = await runJob(review(d.repo, { target, ...(resume && { resume }) }), d.deps({ queueJobId: "gh-asked", prepareWorkspace: resumePrepare(), runContainer: resumeContainer({ file: { ask: asking, withdraw: [] } }) }));
+		assert.equal((await d.store.read(asked.question.id)).record.state, "open");
+		assert.deepEqual(comments(d.calls), [QUESTION_OPEN_TODO_COMMENT]);
+		d.calls.length = 0;
+		d.clock.set(AT + 60_000);
+		// What the receiver makes of a comment with the phrase while its automation is off, and the mark of a To do is no park (session-store.test.mjs).
+		const said = (deliveryId, body) => ({ kind: "github", repo: d.repo, target, flow: "fix", provider: "anthropic", model: "m", maxTurns: 20, resume: true, parkedReply: true, trigger: { event: "issue_comment", action: "created", deliveryId, sender: { id: 42 }, matched: { index: 2, type: "comment", phrase: "@pi" }, comment: { body } } });
+		const off = () => d.deps({ queuedAt: AT + 60_000, isParked: () => false, resolvePullRequestHead: async () => ({ headRef: "pi/issue-7", headRepo: d.repo }) });
+		for (const [i, body] of ["@pi they are in", "@pi /approve"].entries()) {
+			const out = await runJob(said(`c-${i}`, body), off());
+			assert.deepEqual([out.reason, out.budgetReserved, comments(d.calls)], ["automation-off", false, [AUTOMATION_OFF_TODO_COMMENT]], `${type} ${resume} ${body}`);
+			assert.equal(d.calls.some(([name]) => ["prepare", "container", "label"].includes(name)), false);
+			d.calls.length = 0;
+		}
+		assert.equal((await d.store.read(asked.question.id)).record.state, "open");
+		assert.deepEqual(d.enqueued, []);
+		// Reported, the item has none open, and the reply is the plain one.
+		const report = { kind: "github", repo: d.repo, target, flow: "review", questionAnswer: { id: asked.question.id, generation: 1 }, todoReport: { outcome: "done", reference: "AB-1234" }, console: { by: "rob" }, trigger: { event: "issue_comment", action: "created", deliveryId: `console-${type}-${resume}`, sender: { id: null }, comment: { body: "x" } } };
+		assert.equal((await runJob(report, d.deps({ queueJobId: `gh-console-${type}-${resume}` }))).reason, "question-answered");
+		d.calls.length = 0;
+		assert.equal((await runJob(said("c-9", "@pi and now?"), off())).reason, "automation-off");
+		assert.deepEqual(comments(d.calls), [REFUSAL_COMMENTS["automation-off"]]);
+	}
+	assert.ok(AUTOMATION_OFF_TODO_COMMENT.startsWith(REFUSAL_COMMENTS["automation-off"]));
+	assert.equal(isOwnComment(AUTOMATION_OFF_TODO_COMMENT), true, "and a council knows it for pi-dispatch's own");
 });
 
 test("issue #1470: a To do whose record cannot be saved is said in resume mode too, since nothing on the forge reports one", { skip }, async () => {

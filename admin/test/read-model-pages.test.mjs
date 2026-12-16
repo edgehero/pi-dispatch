@@ -3111,6 +3111,11 @@ test("run context reads only the matching trigger's attribution and bounded safe
     assert.deepEqual(await reader.runTrigger(0, "comment"), { index: 0, type: "comment", phrase: "/fix", label: null, pattern: null, mcp: ["forge"], resume: true, recover: true });
     assert.equal(await reader.runTrigger(0, "cron"), null, "a changed row's kind cannot be attributed to an older run");
     assert.equal(await reader.runTrigger(-1, "comment"), null);
+    assert.deepEqual(reader.runTriggerNames(), [], "none has a name");
+    // Issue #1359: what a person calls each, for a run's page and the Runs filter, and nothing else of the entry.
+    writeFileSync(triggersPath, JSON.stringify({ triggers: [{ name: "Fix on ask", on: { type: "comment", phrase: "/fix" }, run: { kind: "github", flow: "fix" } }, { on: { type: "label", any: ["pi"] }, run: { kind: "github", flow: "fix" } }, { name: "Nightly docs", on: { type: "cron", id: "nightly", pattern: "0 3 * * *" }, run: { kind: "local", folder: "/srv/docs", flow: "docs", task: "t" } }] }));
+    assert.equal((await reader.runTrigger(0, "comment")).name, "Fix on ask");
+    assert.deepEqual(reader.runTriggerNames(), [{ index: 0, type: "comment", name: "Fix on ask", forge: "github" }, { index: 2, type: "cron", name: "Nightly docs", id: "nightly" }]);
     const holds = await reader.runHolds("gh-base.r1", { recoveryOf: "gh-base" });
     assert.deepEqual(holds, [{ seq: 1, state: "settled", amountMicros: 50 }, { seq: 2, state: "held", amountMicros: 70 }]);
     assert.deepEqual(asked, [runBudgetKeyFor("gh-base")]);
@@ -3311,6 +3316,10 @@ test("createFleetReader: the skew read asks the approval check over the reader's
   );
   assert.deepEqual(await later.parkedApprovalsOf(0, { fs: { readFileSync: () => proposedTimed, statSync: () => ({ mtimeMs: 3, size: proposedTimed.length }) } }), { count: 1, complete: true });
   assert.deepEqual(asked, [["run:approval:due", 0, 199]]);
+  // One that is switched off keeps its deadline and the requests under it (issue #1359).
+  const offTimed = JSON.stringify({ version: TRIGGERS_FILE_VERSION, triggers: [{ ...JSON.parse(proposedTimed).triggers[0], off: true }] });
+  writeFileSync(triggersPath, JSON.stringify({ version: TRIGGERS_FILE_VERSION, triggers: [{ ...gated, run: { ...gated.run, gateTimeout: 3 }, off: true }] }));
+  assert.deepEqual(await later.parkedApprovalsOf(0, { fs: { readFileSync: () => offTimed, statSync: () => ({ mtimeMs: 4, size: offTimed.length }) } }), { count: 1, complete: true });
   assert.deepEqual(writes, []);
   await later.dispose?.();
 });

@@ -25,7 +25,7 @@ import { createAskpassHelper, defaultHostGit, hardenedCloneArgs, hostCloneEnviro
 import { materializePiDir } from "./materialize.mjs";
 import { grantEntryOf } from "./merge-gate.mjs";
 import { isNoLimit } from "./no-limit.mjs";
-import { parseTriggersDocument } from "./triggers.mjs";
+import { entriesAsWritten, parseTriggersDocument } from "./triggers.mjs";
 import { readWatchOutput } from "./watch-runtime.mjs";
 
 export const MERGE_REVIEW_KIND = "merge-review";
@@ -95,7 +95,7 @@ export function makeMergeReview({ triggersPath, fs = nodeFs, store, enqueueStep,
 			return { result: policy("merge-review-not-needed") };
 		}
 		let entries;
-		try { entries = parseTriggersDocument(fs.readFileSync(triggersPath, "utf8"), triggersPath).triggers; }
+		try { entries = entriesAsWritten(parseTriggersDocument(fs.readFileSync(triggersPath, "utf8"), triggersPath).triggers); }
 		catch (error) {
 			if (error?.newer === true) return { newer: "the triggers file" };
 			throw error;

@@ -3,13 +3,12 @@ import { makeRedactor } from "./redact-secrets.mjs";
 import { recordedWatchDecision } from "./watch-record.mjs";
 import * as nodeFs from "node:fs";
 import { join } from "node:path";
-import { createHash } from "node:crypto";
-import { parseTriggersDocument } from "./triggers.mjs";
+import { entriesAsWritten, parseTriggersDocument } from "./triggers.mjs";
+import { watchRuleDigest } from "./watch-contract.mjs";
 import { selectWatchDecision, projectWatchDecisionState } from "./watch-decision.mjs";
 import { validateWatchBoard } from "./watch-board.mjs";
 import { WATCH_DECISION_RECHECK_MS } from "./job-limits.mjs";
 
-const digest = value => createHash("sha256").update(JSON.stringify(value)).digest("hex");
 const refusal = reason => ({ outcome: "policy", reason, budgetReserved: false });
 const modelRef = ref => { const at = ref.indexOf("/"); return { provider: ref.slice(0, at), id: ref.slice(at + 1) }; };
 
@@ -33,9 +32,11 @@ function refusedOutput(path, maxBytes, fs) {
 }
 
 /** Producer references are resolved again at pickup; queue bytes never select execution settings. */
-export function makeWatchRuntime({ store, triggersPath, readFile = nodeFs.readFileSync, enqueue, publishIssue, getSettings = () => ({}), pauseUntil = () => null, now = Date.now, fs = nodeFs, log = () => {}, dispatchers = null }) {
+export function makeWatchRuntime({ store, triggersPath, readFile = nodeFs.readFileSync, enqueue, publishIssue, getSettings = () => ({}), pauseUntil = () => null, now = Date.now, fs = nodeFs, log = () => {}, dispatchers = null, switchedOff = { after: () => false } }) {
 	const document = () => parseTriggersDocument(readFile(triggersPath, "utf8"), triggersPath);
-	const currentRule = (doc, id) => doc.triggers.find(t => t.on.type === "watch" && t.on.id === id);
+	// As the file has it, on or off (issue #1359): the receiver admits no finding for a rule that is off, and one it admitted
+	// before goes on.
+	const currentRule = (doc, id) => entriesAsWritten(doc.triggers).find(t => t.on.type === "watch" && t.on.id === id);
 	let draining = false;
 	return {
 		async started(job) {
@@ -78,7 +79,9 @@ export function makeWatchRuntime({ store, triggersPath, readFile = nodeFs.readFi
 			if (taken.status !== "ready") return { result: refusal(taken.status === "below-threshold" ? "watch-threshold" : taken.status === "held" ? "watch-window-pending" : "watch-evidence-expired") };
 			const finding = taken.finding;
 			if (finding.ruleId !== ref.ruleId || finding.source !== rule.on.source) return { result: refusal("watch-reference-invalid") };
-			if (finding.policyDigest && finding.policyDigest !== digest(rule)) return { result: refusal("watch-config-changed") };
+			// A finding first seen after its rule was switched off came through an earlier release's receiver or collector (issue #1359).
+			if (ref.phase === "dispatch" && switchedOff.after(rule, finding.createdAt)) { await store.updateFinding(ref.findingId, { status: "refused", reason: "automation-off" }); return { result: refusal("automation-off") }; }
+			if (finding.policyDigest && finding.policyDigest !== watchRuleDigest(rule)) return { result: refusal("watch-config-changed") };
 			// Issue #1097: the rule admitted this event (the take above happens once), so each dispatcher naming the rule
 			// journals it and queues its decision. The rule's own path goes on unchanged whatever that does.
 			if (ref.phase === "dispatch" && dispatchers?.admitEvents) await Promise.resolve().then(() => dispatchers.admitEvents({ doc, rule, findingId: ref.findingId, finding })).catch(() => log("dispatcher_admit_unavailable", { ruleId: ref.ruleId }));
@@ -101,7 +104,7 @@ export function makeWatchRuntime({ store, triggersPath, readFile = nodeFs.readFi
 			const board = await store.readBoard(ref.ruleId);
 			const execution = { ...rule.run };
 			delete execution.mode; delete execution.issue; delete execution.queryLogs;
-			const watch = { findingId: ref.findingId, ruleId: ref.ruleId, phase: ref.phase, configDigest: digest(rule), ...(decision ? { decision } : {}) };
+			const watch = { findingId: ref.findingId, ruleId: ref.ruleId, phase: ref.phase, configDigest: watchRuleDigest(rule), ...(decision ? { decision } : {}) };
 			// BullMQ deferrals may persist job.data. Private evidence must survive in memory without
 			// becoming queue data when an unrelated admission gate persists its data.
 			Object.defineProperties(watch, { stage: { value: phase }, project: { value: doc.watchSources[rule.on.source].project ?? null }, runId: { value: runId }, finding: { value: finding }, board: { value: { version: 1, blocks: board.blocks } }, queries: { value: rule.run.queryLogs ?? {} } });
@@ -137,7 +140,7 @@ export function makeWatchRuntime({ store, triggersPath, readFile = nodeFs.readFi
 				}
 				let rule;
 				try { rule = currentRule(document(), watch.ruleId); } catch {}
-				if (!rule || digest(rule) !== watch.configDigest) { await store.updateFinding(watch.findingId, { status: "refused", reason: "watch-config-changed" }); return; }
+				if (!rule || watchRuleDigest(rule) !== watch.configDigest) { await store.updateFinding(watch.findingId, { status: "refused", reason: "watch-config-changed" }); return; }
 				if (watch.stage === "decision") {
 					let output; try { output = JSON.parse(readWatchOutput(join(prepared.outboxDir, "decision.json"), 16384, fs)); } catch {}
 					const selected = completed ? selectWatchDecision(rule.decide, output) : { action: "file_issue", reason: policyRefused ? "decide-refused" : "decide-unanswered" };

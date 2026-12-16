@@ -572,6 +572,76 @@ test("approval expiry: a boot declaration constructs and starts one periodic swe
 	assert.equal(closes, 1);
 });
 
+test("a dated run, a follow-up and an approval's deadline still find an automation that was switched off since (#1359)", { skip }, async () => {
+	const dir = tempDir("pi-switched-off-");
+	const triggersPath = join(dir, "triggers.json");
+	const folder = join(dir, "docs");
+	mkdirSync(folder);
+	const entries = [
+		{ on: { type: "label", any: ["pi:fix"] }, run: { kind: "github", flow: "fix", resume: true, gates: ["deploy:staging"], gateTimeout: 1 } },
+		{ on: { type: "cron", id: `nightly-${process.pid}`, pattern: "0 3 * * *" }, run: { kind: "local", folder, flow: "docs", task: "Update the docs" } },
+	];
+	const seen = [];
+	for (const off of [false, true]) {
+		writeFileSync(triggersPath, JSON.stringify({ ...(off && { version: TRIGGERS_FILE_VERSION }), triggers: entries.map((t) => ({ ...t, ...(off && { off: true }) })) }));
+		const at = { sweeps: [] };
+		let followUps = null;
+		await runStart({
+			env: { PI_TRIGGERS_FILE: triggersPath, PI_SESSIONS_DIR: join(dir, "sessions"), PI_SWEEP_INTERVAL_HOURS: "0" },
+			makeRetentionSweep: (args) => { at.sweeps.push(args.reapers.map((r) => r.name)); return { start() {}, close: async () => {} }; },
+			makeFollowUps: (options) => { followUps = options; return realFollowUps(options); },
+			whileRunning: async ({ deps }) => {
+				at.dated = (await deps.freshSchedule(entries[1].on.id))?.task;
+				at.followUps = followUps.entries();
+				// A label job a receiver of an earlier release queued an hour after the file said so; asked of the booted worker's own read.
+				at.late = await deps.checkSwitchedOff({ kind: "github", repo: "acme/web", flow: "fix", target: { type: "issue", number: 7 }, trigger: { matched: { index: 0, type: "label", label: "pi:fix" } } }, { queuedAt: Date.now() + 3_600_000 });
+			},
+		});
+		seen.push(at);
+	}
+	assert.deepEqual([seen[0].sweeps, seen[0].dated, seen[0].followUps.map((t) => t.on.type)], [[["approval"]], "Update the docs", ["label", "cron"]]);
+	assert.deepEqual([seen[0].late, seen[1].late], [{ ok: true }, { refused: true }], "a start made after the switch is not what it began");
+	delete seen[0].late;
+	delete seen[1].late;
+	assert.deepEqual(seen[1], seen[0], "what it began is judged as it was while it was on");
+	// BY SHAPE, the two that act on a clock of minutes and hours: a roadmap's keeper that is off, and a watch rule's.
+	const source = readFileSync(new URL("../src/start.mjs", import.meta.url), "utf8");
+	assert.match(source, /makeRoadmapCadence\(\{[^\n]*resting: makeRestingRoadmaps\(config\)/);
+	assert.match(source, /makeWatchIssuePublisher\(\{[\s\S]{0,400}\.\.\.makeWatchClosePolicy\(\{ triggersPath: onceTriggersFile \}\)/);
+});
+
+test("a worker with no PI_TRIGGERS_FILE watches the triggers.json its gates read, and lets go of it when it stops (#1359)", { skip }, async () => {
+	const armed = [];
+	await runStart({ env: { PI_TRIGGERS_FILE: undefined }, watchFs: (dir) => { const w = { dir, closed: 0, unref() {}, on() {}, close() { w.closed += 1; } }; armed.push(w); return w; } });
+	assert.deepEqual(armed.filter((w) => w.dir === process.cwd()).map((w) => w.closed), [1]);
+});
+
+test("a schedule switched off while its worker was stopped is taken away at the next start, though no schedule is left to install (#1359)", { skip }, async () => {
+	const { makeQueue } = await import("../src/queue.mjs");
+	const { parseConnection } = await import("../src/connection.mjs");
+	const host = `off-${process.pid}`;
+	const folder = tempDir("pi-off-at-boot-");
+	const triggersPath = join(folder, "triggers.json");
+	const nightly = { on: { type: "cron", id: "nightly", pattern: "0 3 * * *" }, run: { kind: "local", folder, flow: "docs", task: "Update the docs" } };
+	const queue = makeQueue(parseConnection(VALKEY_URL), { name: `pi-jobs@${host}` });
+	const keys = async () => (await queue.getJobSchedulers()).map((s) => s.key);
+	const atStart = async (entry) => {
+		writeFileSync(triggersPath, JSON.stringify({ ...(entry.off && { version: TRIGGERS_FILE_VERSION }), triggers: [entry] }));
+		// What the last worker of this host left: its schedule, firing on.
+		await queue.upsertJobScheduler("nightly", { pattern: "0 3 * * *" }, { name: "local", data: {} });
+		let left = null;
+		await runStart({ env: { PI_TRIGGERS_FILE: triggersPath, PI_WORKER_NAME: host }, whileRunning: async () => { left = await keys(); } });
+		return left;
+	};
+	try {
+		assert.deepEqual(await atStart(nightly), ["nightly"]);
+		assert.deepEqual(await atStart({ ...nightly, off: true }), []);
+	} finally {
+		await queue.obliterate({ force: true });
+		await queue.close();
+	}
+});
+
 test("approval expiry: first successful park after a live declaration arms once; refused parks arm nothing", { skip }, async () => {
 	const { approvalDueKey, approvalTargetKey } = await import("../src/approval-state.mjs");
 	const dir = tempDir("approval-start-live-");
@@ -3340,7 +3410,7 @@ test("PI_SWEEP_INTERVAL_HOURS=0 does not CONSTRUCT the sweep, so nothing it coul
 	assert.equal(constructions.length, 0, "the factory is never called at all");
 	// No watch files in this env, so the list is just the runtime queue and the registry. The point is
 	// the DELTA against the twin test below: the sweep contributes exactly one closer, or none at 0.
-	assert.equal(captured.extraClosers.length, 14 + await sandboxControlClosers(captured), "runtimeQueue + registry + history reader + artifacts channel + the skill asks (issue #1355) + the new task asks and the folders' tasks and their channel (issue #1358) + watch recovery drainer + answer draft drainer + the updates reconcile + the doctor runs (issue #712) + the sandbox follow-ups (issue #978, the boot sweep finishing) + the resident supervisor (issue #1136), and nothing from the sweep");
+	assert.equal(captured.extraClosers.length, 15 + await sandboxControlClosers(captured), "runtimeQueue + registry + the switches' watch, with no PI_TRIGGERS_FILE (issue #1359) + history reader + artifacts channel + the skill asks (issue #1355) + the new task asks and the folders' tasks and their channel (issue #1358) + watch recovery drainer + answer draft drainer + the updates reconcile + the doctor runs (issue #712) + the sandbox follow-ups (issue #978, the boot sweep finishing) + the resident supervisor (issue #1136), and nothing from the sweep");
 	assert.equal(logs.filter((l) => l.event === "retention_sweep").length, 0);
 	const started = logs.find((l) => l.event === "worker_started");
 	assert.equal(started.sweepIntervalHours, 0, "the boot line still SAYS the sweep is off, which is the one visible difference");
@@ -3367,7 +3437,7 @@ test("the default arms one daily sweep and registers it as a closer", { skip }, 
 	// Issue #1136: the lifecycle feed's day files right after the allocation files, where boot reaps them, then the
 	// residents' records, audit files and feed copies.
 	assert.deepEqual(constructions[0].reapers.map((r) => r.name), ["log", "allocation_log", "lifecycle_feed", "resident_records", "resident_audit", "resident_feed", "console_audit", "touch_outbox", "zero_touch_outcomes", "sandbox", "artifacts", "resident_pages", "session", "recovery_host_lost", "held_index"], "boot's own order (issue #920: the artifacts store beside the sandbox store; issue #1162: the residents' pages in that store right after it; issue #1072: the zero touch outcome files beside the touch outbox), then the held index");
-	assert.equal(captured.extraClosers.length, 15 + await sandboxControlClosers(captured), "runtimeQueue + registry + history reader + artifacts channel + the skill asks (issue #1355) + the new task asks and the folders' tasks and their channel (issue #1358) + watch recovery drainer + answer draft drainer + the updates reconcile + the sandbox follow-ups + the sweep + the doctor runs + the resident supervisor (issue #1136) (no watch files in this env)");
+	assert.equal(captured.extraClosers.length, 16 + await sandboxControlClosers(captured), "runtimeQueue + registry + the switches' watch, with no PI_TRIGGERS_FILE (issue #1359) + history reader + artifacts channel + the skill asks (issue #1355) + the new task asks and the folders' tasks and their channel (issue #1358) + watch recovery drainer + answer draft drainer + the updates reconcile + the sandbox follow-ups + the sweep + the doctor runs + the resident supervisor (issue #1136) (no watch files in this env)");
 	assert.equal(logs.find((l) => l.event === "worker_started").sweepIntervalHours, 24);
 });
 
@@ -3551,7 +3621,7 @@ test("the default arms the doctor runs daily on the worker's own CLI and registe
 	const second = await runStart({ env: { PI_DOCTOR_INTERVAL_HOURS: "0", PI_HOST_REQUESTS: "0" }, makeDoctorSpawner: (args) => (off.push(args), { start() {}, close: async () => {} }) });
 	assert.equal(off.length, 0, "at 0, with host requests off, the factory is never called: no timer, no closer, no child");
 	assert.equal(second.captured.extraClosers.filter((c) => c.name === `pi-host-requests@${second.captured.name}`).length, 0, "PI_HOST_REQUESTS=0 starts no consumer");
-	assert.equal(second.captured.extraClosers.length, 14 + await sandboxControlClosers(second.captured), "runtimeQueue + registry + history reader + artifacts channel + the skill asks (issue #1355) + the new task asks and the folders' tasks and their channel (issue #1358) + watch recovery drainer + answer draft drainer + the updates reconcile + the sandbox follow-ups + the sweep + the resident supervisor (issue #1136)");
+	assert.equal(second.captured.extraClosers.length, 15 + await sandboxControlClosers(second.captured), "runtimeQueue + registry + the switches' watch, with no PI_TRIGGERS_FILE (issue #1359) + history reader + artifacts channel + the skill asks (issue #1355) + the new task asks and the folders' tasks and their channel (issue #1358) + watch recovery drainer + answer draft drainer + the updates reconcile + the sandbox follow-ups + the sweep + the resident supervisor (issue #1136)");
 	assert.equal(second.logs.find((l) => l.event === "worker_started").doctorIntervalHours, 0);
 	// Issue #1293: at 0 with host requests on, the spawner is built for a person's Run doctor alone: its interval is 0, so
 	// its start arms nothing, and the child is told --by-worker=0.

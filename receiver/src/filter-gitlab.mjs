@@ -43,6 +43,7 @@
 import { firstMatchingRule, flowOverrideOf, heldCandidateOr, labelSet, matchedLabel, removalWakes, removedLabels, steerModeOf } from "./predicate.mjs";
 import { findCloseRule } from "./close.mjs";
 import { hasParkedLabel } from "@edgehero/pi-dispatch/parked";
+import { routeCommentOrAnswer } from "./off-comment.mjs";
 import { commentDeferredStart, hasDateLabel, labelDeferredStart } from "@edgehero/pi-dispatch/deferred-start";
 
 /**
@@ -105,7 +106,7 @@ export function filterGitLab(subset, triggers, knownFlows, selfId, authorized, d
 		// them into `prClose` at group time, so the two rule kinds are mutually unreachable by construction.
 		resolved = subset.action === "close" ? routeMergeRequestClose(subset, triggers, authorized) : routeMergeRequest(subset, triggers);
 	} else if (kind === "note") {
-		resolved = routeNote(subset, triggers, knownFlows);
+		resolved = routeCommentOrAnswer(triggers, (group) => routeNote(subset, group, knownFlows));
 	} else {
 		return { enqueue: false, reason: "unhandled-event" };
 	}
@@ -120,7 +121,7 @@ export function filterGitLab(subset, triggers, knownFlows, selfId, authorized, d
 	// addition can arrive in one update (a date moved), and a close can move labels too. A wake notice says where the item
 	// is and which delivery said so, nothing the item said.
 	const removed = (kind === "issue" || kind === "merge_request") && subset.labelChanges ? removedLabels(subset.labelChanges.previous, subset.labelChanges.current) : null;
-	const wakes = removed !== null && Number.isInteger(subset.target?.iid) && removalWakes(removed, [triggers?.label, triggers?.pullRequest])
+	const wakes = removed !== null && Number.isInteger(subset.target?.iid) && removalWakes(removed, [triggers?.label, triggers?.pullRequest, triggers?.offSelectors])
 		? [{ repo: subset.project?.path, projectId: subset.project?.id, target: { type: kind === "merge_request" ? "pull_request" : "issue", number: subset.target.iid }, trigger: { event: kind, action: subset.action, deliveryId, sender: { id: subset.user.id } } }]
 		: [];
 	const withWakes = (result) => wakes.length > 0 ? { ...result, wakes } : result;

@@ -2,7 +2,7 @@
 import { PROFILE_SOURCE_TEXT, PROFILE_ROOTS_TEXT, profileHostsText, bundleDeclaredText, bundleEndpointsText } from "../../read-model.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
-import { RELOAD_TEXT, canAct, runLink, timeHtml, unreadText } from "./common.mjs";
+import { RELOAD_TEXT, canAct, runLink, timeHtml, triggerNameAt, unreadText } from "./common.mjs";
 import { actForm, field } from "./config-ui.mjs";
 import { hrefOf } from "../addresses.mjs";
 
@@ -50,7 +50,7 @@ const bundleResolverText = (v, b) => (b.declared === "overlay-unread" ? `not dec
 /** The view for a card's controls: none over the files alone. */
 const acting = (ctx, v) => (filesOnly(v) ? { ...ctx, readOnly: true } : ctx);
 const lastRun = (v) => html`<span class="muted">${v.fleetKnown === true ? "no run in view" : SECRETS_RUN_UNREAD}</span>`;
-const triggerLinks = (list, more = 0) => list.length ? html`${list.map((i, n) => html`${n ? ", " : ""}<a class="link" href="${hrefOf("trigger", { index: i })}">${i + 1}</a>`)}${more ? ` and ${more} more` : null}` : "none";
+const triggerLinks = (view, list, more = 0) => list.length ? html`${list.map((i, n) => html`${n ? ", " : ""}<a class="link" href="${hrefOf("trigger", { index: i })}">${triggerNameAt(view, i, String(i + 1))}</a>`)}${more ? ` and ${more} more` : null}` : "none";
 /** Issue #1293 (PR 5): where a resolver the host's .env declares is changed: its key's row on Connections, never a file. */
 const envChange = (key) => html`<a class="link faint" href="${hrefOf("connections")}#p-env">${key} on Connections</a>`;
 const remove = (kind, name, ctx, label = "Remove") => canAct(ctx) ? actForm(`secret-${kind}-remove`, { hidden: [["name", name]], label: html`${label}<span class="sr"> ${kind === "profile" ? "profile" : "bundle resolver"} ${name}</span>`, danger: true }) : null;
@@ -99,18 +99,18 @@ const AGENT_DECLARED = Object.freeze({
   ambiguous: "both sources: refused", "env-malformed": "PI_SECRET_BUNDLES does not parse: refused", missing: "no declared resolver: refused",
   unseen: "not in the settings overlay; PI_SECRET_BUNDLES is not visible here", "overlay-unread": `not in PI_SECRET_BUNDLES; ${SECRETS_OVERLAY_UNKNOWN}`,
 });
-const agentProfiles = (v) => {
+const agentProfiles = (ctx, v) => {
   const rows = (v.profiles ?? []).map((p) => ({ mark: p.refused ? "failed" : null, cells: [
     { html: code(p.name), id: true },
     { html: state(p.source === "unknown" ? `not known: ${SECRETS_OVERLAY_UNKNOWN}` : profileSource(v, p), p.source === "ambiguous"), wide: true },
     { html: state(p.roots === null ? ["undeclared", "unknown"].includes(p.source) ? "no declared resolver in view" : "not bounded (an env resolver)" : PROFILE_ROOTS_TEXT[p.roots] ?? "Roots judgement unknown", ["outside", "empty"].includes(p.roots), p.roots === "inside"), wide: true },
-    triggerLinks(p.triggers ?? []),
+    triggerLinks(ctx, p.triggers ?? []),
     cell(html`${(p.projects ?? []).map((id, n) => html`${n ? ", " : ""}<a class="link" href="${hrefOf("project", { id: id })}">${id}</a>`)}${p.anyRepo ? html`<small>any (a webhook trigger)</small>` : (p.projects ?? []).length ? null : "none in view"}`),
   ] }));
   const whole = v.settingsKnown !== false && v.triggersKnown !== false;
   return ui.card({ title: "Secret profiles", sub: `${whole ? `${rows.length} in view` : rows.length ? `at least ${rows.length} in view` : `${SECRETS_COUNT_UNREAD}: a source was not read`} · names only`, end: "Resolver paths and references stay in their source files", flush: true, body: html`${v.settingsKnown === false ? html`<p class="secret-note">The settings overlay was not read; its profile declarations are unknown.</p>` : null}${ui.tbl({ caption: "Secret profiles", heads: ["Profile", "Source", "Resolver roots", "Triggers", "Projects"], rows, stack: true, empty: whole ? "No secret profiles are declared or named by the triggers in view." : secretsProfilesUnreadText("a source was not read") })}<p class="secret-note">${SECRETS_AGENT_TEXT}</p>` });
 };
-const agentBundles = (v) => {
+const agentBundles = (ctx, v) => {
   const resolvers = (v.bundleResolvers ?? []).length ? html`<ul class="secret-resolvers">${v.bundleResolvers.map((r) => html`<li>${code(r.name)} <span class="muted">(${r.format ?? "format unknown"}, ${resolverSource(v, r)})</span>${r.refused ? html`<small>Refused: the worker will not run it.</small>` : null}</li>`)}</ul>` : html`<p class="secret-note">No bundle resolver is declared in the sources this view read.</p>`;
   const bound = (v.projects ?? []).filter((p) => p.bundle !== null);
   const rows = bound.map((p) => ({ mark: ["overlay-outside-roots", "ambiguous", "env-malformed", "missing"].includes(p.declared) ? "failed" : null, cells: [
@@ -118,7 +118,7 @@ const agentBundles = (v) => {
     html`<a class="link" href="${hrefOf("project", { id: p.project })}">${p.project}</a>`,
     { html: cell(html`${code(p.profile ?? "unknown")}<small>${AGENT_DECLARED[p.declared] ?? "declaration not known"}</small>`), wide: true },
     p.forkReviews ? "yes" : "no",
-    triggerLinks(p.optedOut ?? []),
+    triggerLinks(ctx, p.optedOut ?? []),
     Number.isInteger(p.variables) ? `${p.variables} in the newest run` : v.available === true ? "no run in view" : SECRETS_RUN_UNREAD,
   ] }));
   const triggersRead = v.triggersKnown !== false;
@@ -128,7 +128,7 @@ const agentBundles = (v) => {
 export function secretsProfiles(ctx) {
   const v = viewOf(ctx);
   if (!v?.filesKnown) return ui.card({ title: "Secret profiles", body: unread() });
-  if (v.agent === true) return agentProfiles(v);
+  if (v.agent === true) return agentProfiles(ctx, v);
   ctx = acting(ctx, v);
   // The list is the names of three sources: with one of them unread, what is drawn is a floor and none drawn is not none.
   const trouble = v.countTrouble?.profiles ?? (v.settingsKnown && v.triggersKnown ? null : "a source could not be read");
@@ -136,9 +136,9 @@ export function secretsProfiles(ctx) {
     { html: code(p.name), id: true },
     { html: cell(html`${state(profileSource(v, p), p.source === "ambiguous")}${p.refused && !["ambiguous", "undeclared"].includes(p.source) && !["outside", "empty"].includes(p.roots) ? html`<small>Every secrets job is refused while a declaration does not parse or a name is declared twice.</small>` : null}`), wide: true },
     { html: state(p.roots === null ? p.source === "undeclared" ? "no declared resolver in view" : "not bounded (an env resolver)" : PROFILE_ROOTS_TEXT[p.roots] ?? "Roots judgement unknown", ["outside", "empty"].includes(p.roots), p.roots === "inside"), wide: true },
-    p.triggers.length === 0 && !v.triggersKnown ? SECRETS_CELL_UNREAD : triggerLinks(p.triggers, p.triggersMore),
+    p.triggers.length === 0 && !v.triggersKnown ? SECRETS_CELL_UNREAD : triggerLinks(ctx, p.triggers, p.triggersMore),
     cell(html`${p.projects.map((id, n) => html`${n ? ", " : ""}<a class="link" href="${hrefOf("project", { id: id })}">${id}</a>`)}${p.projectsMore ? ` and ${p.projectsMore} more` : null}${p.anyRepo ? html`<small>any (a webhook trigger)</small>` : p.projects.length ? null : !v.triggersKnown ? SECRETS_CELL_UNREAD : v.projectsKnown === false ? `not known: projects.json ${v.unread?.projects ?? "could not be read"}` : "none in view"}`),
-    { html: cell(html`${p.last ? html`${state(p.last.outcome === "refused" ? `refused (${p.last.reason ?? "reason unknown"}${p.last.bundled ? "; profile or bundle" : ""})` : p.last.outcome === "resolved" ? "resolved" : "not reached, the run ended before a container", p.last.outcome === "refused", p.last.outcome === "resolved")}<small>${runLink(p.last.jobId, { pulse: true })} · ${timeHtml(Date.parse(p.last.at ?? ""))}</small>` : lastRun(v)}${p.refused ? p.cron.map((c) => html`<small class="secret-refusal">Trigger ${c.index + 1}${c.id ? ` (${c.id})` : ""}: ${c.at === null ? "next fire unknown" : html`next ${timeHtml(c.at)}`}; its run will be refused.</small>`) : null}`), wide: true },
+    { html: cell(html`${p.last ? html`${state(p.last.outcome === "refused" ? `refused (${p.last.reason ?? "reason unknown"}${p.last.bundled ? "; profile or bundle" : ""})` : p.last.outcome === "resolved" ? "resolved" : "not reached, the run ended before a container", p.last.outcome === "refused", p.last.outcome === "resolved")}<small>${runLink(p.last.jobId, { pulse: true })} · ${timeHtml(Date.parse(p.last.at ?? ""))}</small>` : lastRun(v)}${p.refused ? p.cron.map((c) => html`<small class="secret-refusal">${triggerNameAt(ctx, c.index, `Trigger ${c.index + 1}`)}${c.id ? ` (${c.id})` : ""}: ${c.at === null ? "next fire unknown" : html`next ${timeHtml(c.at)}`}; its run will be refused.</small>`) : null}`), wide: true },
     { html: cell(profileHostsText(p, v.profileState).replace(/^served by: /, "")), wide: true },
     { html: p.inOverlay ? remove("profile", p.name, ctx) : p.source === "env" ? envChange("PI_SECRET_PROFILES") : html`<span class="faint">${p.source === "undeclared" ? "no declaration in view" : "source unknown"}</span>`, act: true },
   ] }));
@@ -149,7 +149,7 @@ export function secretsProfiles(ctx) {
 export function secretsBundles(ctx) {
   const v = viewOf(ctx);
   if (!v?.filesKnown) return ui.card({ title: "Secret bundles", body: unread() });
-  if (v.agent === true) return agentBundles(v);
+  if (v.agent === true) return agentBundles(ctx, v);
   ctx = acting(ctx, v);
   const resolvers = v.bundleResolvers.length ? html`<ul class="secret-resolvers">${v.bundleResolvers.map((r) => html`<li>${code(r.name)} <span class="muted">(${r.format ?? "format unknown"}, ${resolverSource(v, r)})</span>${r.roots ? html`<small>${PROFILE_ROOTS_TEXT[r.roots]}</small>` : null}${r.inOverlay ? remove("bundle", r.name, ctx) : envChange("PI_SECRET_BUNDLES")}</li>`)}</ul>` : v.settingsKnown === false ? html`<p class="secret-note">No bundle resolver is declared in PI_SECRET_BUNDLES; whether the settings overlay declares one is not known: it ${v.unread?.settings ?? "could not be read"}.</p>` : html`<p class="secret-note">No bundle resolver is declared in the sources this console can read.</p>`;
   const rows = v.bundles.map((b) => ({ mark: b.refused ? "failed" : b.projectKnown === false ? "attention" : null, cells: [
@@ -158,7 +158,7 @@ export function secretsBundles(ctx) {
     { html: cell(html`${code(b.profile ?? "unknown")}${state(b.roots === "unresolved" ? "declared in the settings overlay; its real path cannot be resolved on this host, so only the worker can judge the roots" : b.roots === "unseen" ? "declared in the settings overlay; the roots are not visible here" : bundleResolverText(v, b), b.refused, !b.refused && v.settingsKnown !== false && (b.declared === "env" || b.declared === "overlay" && b.roots === "inside"))}`), wide: true },
     b.forkReviews ? "yes" : "no",
     { html: bundleEndpointsText(b) || "none", wide: true },
-    triggerLinks(b.optedOut),
+    triggerLinks(ctx, b.optedOut),
     { html: cell(b.last ? html`<span class="secret-names">${b.last.variables.length ? b.last.variables.map(code) : "no variables"}</span><small>${runLink(b.last.jobId, { pulse: true })} · ${timeHtml(Date.parse(b.last.at ?? ""))}</small>` : lastRun(v)), wide: true },
   ] }));
   return ui.card({ title: "Secret bundles", sub: v.triggersKnown ? `${rows.length} bound to a project` : `${SECRETS_COUNT_UNREAD}: the triggers file ${v.unread?.triggers ?? "could not be read"}`, end: "Variable names only, from the newest run", flush: true, body: html`<p class="secret-note">Bundle resolvers, from both declaration sources:</p>${resolvers}${!v.triggersKnown ? html`<p class="secret-note">The triggers file ${v.unread?.triggers ?? "could not be read"}; bundle bindings are unknown.</p>` : ui.tbl({ caption: "Secret bundles", heads: ["Bundle", "Project", "Resolver", "Fork reviews", "Endpoints", "Opted out", "Last received"], rows, stack: true, empty: "No project has a secret bundle." })}<p class="secret-note">A project's bundle is bound on its own page, under Secret bundle.</p>` });

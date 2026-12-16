@@ -189,7 +189,7 @@ With nothing changed, who merges is what the automation says: the page and the p
 
 **Only open the issue**, or Create task with **Let pi start right away** off, stops after the first step: no label, no job.
 
-New task does not offer an automation that starts several runs at once (`replicas`), that runs a command of pi's, that
+New task does not offer an automation that is switched off, that starts several runs at once (`replicas`), that runs a command of pi's, that
 starts on a date, or whose label another automation above it in the file takes first. The page names each with why.
 
 ### A draft by pi

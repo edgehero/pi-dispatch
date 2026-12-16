@@ -386,16 +386,17 @@ function normalizedAsk(ask) {
 /** What a match says of the trigger it was on, the words `forgeTriggerMismatch` reads. */
 const ASKER_WORDS = Object.freeze(["type", "action", "label", "phrase"]);
 
-/** The asker as the record keeps it: `{ flow, matched?, unsaved? }`, `flow` the trigger's own (`laneFlowOf`), or null. */
+/** The asker as the record keeps it: `{ flow, matched?, run?, unsaved? }`, `flow` the trigger's own (`laneFlowOf`), `run` what its run was made of (`askerRunDigest`), or null. */
 function normalizedAsker(asker) {
 	if (!isObject(asker) || !word(asker.flow, 200)) return null;
+	if (asker.run !== undefined && (typeof asker.run !== "string" || !/^[a-f0-9]{64}$/.test(asker.run))) return null;
 	const m = asker.matched;
 	if (m !== undefined && (!isObject(m) || !Number.isSafeInteger(m.index) || m.index < 0 || ASKER_WORDS.some((key) => m[key] !== undefined && !word(m[key], 400)))) return null;
-	return { flow: asker.flow, ...(m !== undefined ? { matched: { index: m.index, ...Object.fromEntries(ASKER_WORDS.filter((key) => m[key] !== undefined).map((key) => [key, m[key]])) } } : {}), ...(asker.unsaved === true ? { unsaved: true } : {}) };
+	return { flow: asker.flow, ...(m !== undefined ? { matched: { index: m.index, ...Object.fromEntries(ASKER_WORDS.filter((key) => m[key] !== undefined).map((key) => [key, m[key]])) } } : {}), ...(asker.run !== undefined ? { run: asker.run } : {}), ...(asker.unsaved === true ? { unsaved: true } : {}) };
 }
 
 /**
- * Who asked a record's question (issue #1470): `{ flow, matched?, unsaved? }`, or null for a record that does not say (an earlier
+ * Who asked a record's question (issue #1470): `{ flow, matched?, run?, unsaved? }`, or null for a record that does not say (an earlier
  * release's, or one such a worker asked again). `unsaved`: the conversation of the run that asked could not be kept, so the run
  * its answer starts begins without it.
  */

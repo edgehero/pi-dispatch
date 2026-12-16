@@ -48,7 +48,7 @@ import { RECORD_REASON_RE } from "./record-reason.mjs";
 import { scrubModelText, scrubRequest } from "./request-fields.mjs";
 import { DRIVE_RUN_FIELDS, driveRunFields } from "./roadmap-drive-start.mjs";
 import { isForgeTriggerOf, matchedEventType } from "./trigger-identity.mjs";
-import { isFreshAskRun } from "./triggers.mjs";
+import { entriesAsWritten, isFreshAskRun } from "./triggers.mjs";
 
 const hash = (value) => createHash("sha256").update(value).digest("hex");
 
@@ -78,34 +78,64 @@ export function entryQuestionDigest(entry) {
 	return mode === null ? null : questionConfigDigest({ type: entry.on?.type, kind: entry.run.kind, flow: entry.run.flow, mode });
 }
 
+const ordered = (value) => (Array.isArray(value) ? value.map(ordered) : value && typeof value === "object" ? Object.fromEntries(Object.keys(value).sort().map((key) => [key, ordered(value[key])])) : value);
+
+/**
+ * What the run of `entry` is made of, as one digest: its whole `run` as the loader reads it. Its `name` and `off` stand beside
+ * that and decide no run. The whole, and not the fields a job carries alone: a merge grant, a follow-up's cap and the way out of a
+ * project's secret bundle are read from the live entry by its row, so a trigger that differs in one of those is another trigger.
+ */
+export const askerRunDigest = (entry) => hash(JSON.stringify(ordered(entry.run)));
+
+/** The fields of a job that its trigger decides, to hold two against each other. */
+const runFieldsOf = (job) => JSON.stringify(ordered(Object.fromEntries([...DRIVE_RUN_FIELDS, "mayMerge"].filter((key) => job[key] !== undefined).map((key) => [key, job[key]]))));
+/** Whether `entry` would start `job`'s run again just as it was, what a person chose for that one task aside. */
+const startedBy = (job, entry) => runFieldsOf(job) === runFieldsOf(withTriggerNow(job, entry));
+
 /**
  * The trigger that asked `record`'s question, in the file as it is now: `{ entry, index }`, or null where it changed or is gone.
  * By what makes it that trigger and not by its place, as every check that goes back to the file for a job it holds
- * (`trigger-identity.mjs`): a rule added above it, or a file put in another order, moves it and changes nothing of it. The entry at
- * its own place first; then the one other entry that is it (two that cannot be told apart are no answer).
+ * (`trigger-identity.mjs`): a rule added above it, or a file put in another order, moves it and changes nothing of it.
+ *
+ * A LOOK-ALIKE IS NOT IT (issue #1359). The label, the forge, the skill and the way of asking are what another rule can have too:
+ * its replacement, put above it once it was switched off. The run that goes on takes the live fields of the entry found here, so a
+ * look-alike would give it a cap, secrets and leave to merge that the asker never had. So:
+ *   - the only one that matches, standing where the asker stood, is the asker, as it is or edited there since;
+ *   - where more than one matches, or the only one stands elsewhere, it is one whose run is the one the question was asked under
+ *     (`asker.run`, `askerRunDigest` as it asked), the one at the asker's place first. Two alike start the same run, so either is right;
+ *   - else none, and the question is withdrawn.
+ * A record without that digest (an earlier release's, or one asked while its trigger was being edited) goes by its job's own fields, and
+ * then no trigger with a merge grant, which no job carries. REJECTED: the first match at the asker's place, which is where a
+ * replacement stands; and the nearest in fields, since a guess here is a guess about money.
  *
  * ITS PLACE ALONE ONLY FOR A RECORD THAT DOES NOT SAY WHO ASKED (no `asker`: an earlier release's), by the digest, the rule it
- * was asked under. For any other that would hand the question to whatever stands there now: with the asking rule gone, its
- * neighbour with the same skill took the answer, under its own cap, secrets and leave to merge. So a rule whose label or phrase
- * was taken off where it stands asks no more, and its questions are withdrawn.
+ * was asked under, and by its job's own fields where that job says what it matched. For any other that would hand the question to whatever
+ * stands there now. So a rule whose label or phrase was taken off where it stands asks no more, and its questions are withdrawn.
+ *
+ * ON OR OFF (issue #1359): `loaded` are the loader's entries, and an automation that is switched off is found, judged and answered
+ * as the file has it. It starts nothing new, and what it asked goes on: its To do is held, comes back on its day and is reported,
+ * and the run that goes on with it has the model, the cap and the secrets its entry holds. Read as the loader answers one that is
+ * off, every question of it would be withdrawn at the next sweep. Done here and not by each caller, so that none can forget it.
  */
-export function askerEntryOf(record, entries) {
+export function askerEntryOf(record, loaded) {
+	const entries = entriesAsWritten(loaded);
 	const asker = questionAskerOf(record);
 	const job = record?.continueJob;
 	const matched = asker?.matched ?? job?.trigger?.matched;
 	const at = Number.isSafeInteger(record?.triggerIndex) ? record.triggerIndex : null;
+	const same = (entry) => (asker?.run !== undefined ? askerRunDigest(entry) === asker.run : Boolean(job) && entry.run.mergeGrant === undefined && startedBy(job, entry));
 	if (matched !== null && typeof matched === "object" && record.target) {
 		const asked = { kind: record.kind, flow: asker?.flow ?? laneFlowOf(job), target: record.target, trigger: { matched } };
 		// The trigger's own way of asking, which a question whose conversation could not be saved no longer shows in its mode.
 		const mode = job ? askModeOf(job) : record.mode;
-		const is = (entry) => entryAskMode(entry) === mode && isForgeTriggerOf(entries, entry, asked);
-		if (at !== null && is(entries[at])) return { entry: entries[at], index: at };
-		const others = entries.flatMap((entry, index) => (is(entry) ? [{ entry, index }] : []));
-		if (others.length === 1) return others[0];
+		const found = entries.flatMap((entry, index) => (entryAskMode(entry) === mode && isForgeTriggerOf(entries, entry, asked) ? [{ entry, index }] : []));
+		if (found.length === 1 && found[0].index === at) return found[0];
+		const proven = found.filter(({ entry }) => same(entry));
+		if (found.length > 0) return proven.find(({ index }) => index === at) ?? proven[0] ?? null;
 	}
 	if (asker !== null) return null;
 	const digest = at === null ? null : entryQuestionDigest(entries[at]);
-	return digest !== null && digest === record.configDigest ? { entry: entries[at], index: at } : null;
+	return digest !== null && digest === record.configDigest && (!matched || same(entries[at])) ? { entry: entries[at], index: at } : null;
 }
 
 /**
@@ -203,7 +233,7 @@ export function withTriggerNow(job, entry) {
  */
 export function continuationFields(record, found = null) {
 	let base = { ...(record.continueJob ?? {}) };
-	for (const field of ["id", "maxCostMicros", "questionAnswer", "questionContinuation", "todoReport", "dataVersion", "approvalDecision", "approvalRequestId", "replyReceivedAt", "parkedReply", "console", "deferredStart", "deferredStartWake", "agentStart"]) delete base[field];
+	for (const field of ["id", "maxCostMicros", "questionAnswer", "questionContinuation", "todoReport", "dataVersion", "approvalDecision", "approvalRequestId", "replyReceivedAt", "commentAt", "parkedReply", "console", "deferredStart", "deferredStartWake", "agentStart"]) delete base[field];
 	if (found !== null) base = withTriggerNow(base, found.entry);
 	const trigger = { ...(base.trigger ?? {}) };
 	delete trigger.comment;
@@ -248,11 +278,22 @@ function answerWords(record) {
 }
 
 /**
+ * Whether a reply (`parkedReply`) holds its comment automation's phrase. A phrase-free one is routed by the forge's marker alone;
+ * one with the phrase is made only while the automation is switched off, where a comment may go on with something and never
+ * start anything (issue #1359, the receiver's off-comment.mjs).
+ */
+export const phrasedReply = (job) => {
+	const [phrase, body] = [job?.trigger?.matched?.phrase, job?.trigger?.comment?.body];
+	return job?.parkedReply === true && job.console === undefined && !job.answerDraft && typeof phrase === "string" && typeof body === "string" && body.includes(phrase);
+};
+
+/**
  * Whether a job could be a forge answer: an ordinary comment-trigger job on an issue or pull request, not a console or
- * draft answer, not a continuation, not an approval reply, not a phrase-free reply to a resume-mode park.
+ * draft answer, not a continuation, not an approval reply, not a phrase-free reply to a resume-mode park. A reply that holds
+ * the phrase while its comment automation is switched off (issue #1359) is one, as it was while the automation was on.
  */
 export function isAnswerCandidate(job) {
-	return job?.trigger?.matched?.type === "comment" && typeof job.trigger?.comment?.body === "string" && job.questionContinuation === undefined && job.questionAnswer === undefined && job.approvalRequestId === undefined && !job.answerDraft && job.purpose === undefined && job.parkedReply !== true && job.console === undefined && questionItemOf(job) !== null;
+	return job?.trigger?.matched?.type === "comment" && typeof job.trigger?.comment?.body === "string" && job.questionContinuation === undefined && job.questionAnswer === undefined && job.approvalRequestId === undefined && !job.answerDraft && job.purpose === undefined && (job.parkedReply !== true || phrasedReply(job)) && job.console === undefined && questionItemOf(job) !== null;
 }
 
 /**
@@ -331,7 +372,8 @@ async function policyOf(checkPolicy, record) {
  * `makeQuestionRuntime().before` performs it; the trigger edit preview (`pickup-file-gates.mjs`) asks it with a store that
  * holds only those three reads, so a write there is a TypeError and never a change. One of:
  *
- *   - `{ pass: true }`: the job answers nothing and runs as it would have;
+ *   - `{ pass: true, todo? }`: the job answers nothing and runs as it would have; `todo` where a To do is open on its item, for
+ *     the one job that then does not run, a comment whose automation is switched off (issue #1359), so that its reply says so;
  *   - `{ bind: record, answer: { jobId, text, decision, actor }, found }`: the job answers `record`, the first answer by
  *     compare-and-set, which then queues the continuation under the trigger as it is now (`found`, `askerEntryOf`'s);
  *   - `{ rebind: record, found }`: a retry of the job that already answered `record`;
@@ -409,17 +451,18 @@ export async function decideQuestionPickup(job, { queuedAt = null, store, checkP
 	const open = await store.openOnItem(job);
 	if (open.error) return { error: open.error };
 	if (!open.ok) return { pass: true };
+	const pass = open.records.some((record) => isTodo(record)) ? { pass: true, todo: true } : { pass: true };
 	const before = Number.isSafeInteger(queuedAt) ? queuedAt : now();
 	// Bound by when the question last OPENED, never its latest ask: a reply written while it was open still answers it
 	// after a re-ask (a push that runs the review again) lands before the reply's pickup.
 	// Issue #1470: never a To do. Whatever is written on the item, its comment runs as the ordinary request it is.
 	const candidates = open.records.filter((record) => record.mode === "fresh" && !isTodo(record) && (Number.isSafeInteger(record.openedAt) ? record.openedAt : record.askedAt) < before);
-	if (candidates.length === 0) return { pass: true };
+	if (candidates.length === 0) return pass;
 	const reply = readReply(job.trigger.comment.body, { phrase: job.trigger?.matched?.phrase });
 	const actor = approvalActor(job);
 	if (!actor) {
 		log("question_answer_skipped", { reason: "no-actor" });
-		return { pass: true };
+		return pass;
 	}
 	for (const record of candidates) {
 		// With approve-decline, only a decision binds: any other request on the item runs as it would have.
@@ -430,11 +473,11 @@ export async function decideQuestionPickup(job, { queuedAt = null, store, checkP
 		if (reply.text.trim() === "") continue;
 		if (Buffer.byteLength(scrubAnswerText(reply.text)) > ANSWER_TEXT_MAX_BYTES) {
 			log("question_answer_skipped", { reason: "too-long" });
-			return { pass: true };
+			return pass;
 		}
 		return underPolicy(record, (found) => ({ bind: record, answer: { jobId: job.id, text: reply.text, decision: record.options === "approve-decline" ? reply.decision : null, choice: record.options === "choice" ? reply.choice : null, actor }, found }));
 	}
-	return { pass: true };
+	return pass;
 }
 
 /**
@@ -446,6 +489,15 @@ export async function decideQuestionPickup(job, { queuedAt = null, store, checkP
  */
 export function makeQuestionRuntime({ store, checkPolicy, checkResidentPolicy = () => ({ unavailable: true }), now = () => Date.now(), host = null, enqueueContinuation, readItem = null, comment = async () => {}, log = () => {} } = {}) {
 	if (!store || typeof checkPolicy !== "function" || typeof enqueueContinuation !== "function") throw new TypeError("question runtime needs store, checkPolicy and enqueueContinuation");
+	/**
+	 * The digest of the run `record` is being asked under (`askerRunDigest`), or undefined where the live file does not hold it: the
+	 * trigger that started `job`, the asking one, and still as it was. One edited, replaced or gone while its run worked has none,
+	 * and its question then goes by the job's own fields.
+	 */
+	const askedUnder = async (record, job) => {
+		const policy = await policyOf(checkPolicy, { ...record, continueJob: job });
+		return policy.ok && policy.entry && startedBy(job, policy.entry) ? askerRunDigest(policy.entry) : undefined;
+	};
 	const itemJob = (record) => ({ kind: record.kind, repo: record.repo, target: { ...record.target }, ...(record.projectId !== undefined ? { projectId: record.projectId } : {}), ...(record.azure !== undefined ? { azure: record.azure } : {}) });
 
 	/** Bind an answer to one open fresh record. `{ answered }`, `{ refused }`, `{ newer }` or `{ error }`. */
@@ -587,6 +639,8 @@ export function makeQuestionRuntime({ store, checkPolicy, checkResidentPolicy = 
 			} else if (parked && ask) {
 				const matched = job.trigger?.matched;
 				const continueJob = mode === "fresh" || todo ? (() => { const data = { ...rawJob }; delete data.id; delete data.maxCostMicros; return data; })() : undefined;
+				// Issue #1359: the run the question is asked under, so that no look-alike of its trigger is ever taken for it.
+				const run = Number.isSafeInteger(matched?.index) ? await askedUnder({ kind: job.kind, target: job.target, mode, triggerIndex: matched.index, askedRunId: runId, asker: { flow: laneFlowOf(job), matched, askedRunId: runId } }, rawJob) : undefined;
 				const published = await store.publish({
 					...item,
 					...(job.projectId !== undefined ? { projectId: job.projectId } : {}),
@@ -598,7 +652,7 @@ export function makeQuestionRuntime({ store, checkPolicy, checkResidentPolicy = 
 					...(ask.request ? { request: ask.request } : {}),
 					...(ask.questionCommentId !== undefined ? { commentId: ask.questionCommentId } : {}),
 					...(Number.isSafeInteger(matched?.index) ? { triggerIndex: matched.index, configDigest: questionConfigDigest({ type: matchedEventType(job), kind: job.kind, flow: job.flow, mode: asks }) } : {}),
-					...(Number.isSafeInteger(matched?.index) || unsaved ? { asker: { flow: laneFlowOf(job), ...(Number.isSafeInteger(matched?.index) ? { matched } : {}), ...(unsaved ? { unsaved } : {}) } } : {}),
+					...(Number.isSafeInteger(matched?.index) || unsaved ? { asker: { flow: laneFlowOf(job), ...(Number.isSafeInteger(matched?.index) ? { matched } : {}), ...(run !== undefined ? { run } : {}), ...(unsaved ? { unsaved } : {}) } } : {}),
 					...(mode === "resume" ? { sessionKey, host } : {}),
 					...(continueJob !== undefined ? { continueJob, ...(queue ? { queue } : {}) } : {}),
 					...(todo && mode === "resume" && Number.isSafeInteger(sessionUntil) ? { sessionUntil } : {}),

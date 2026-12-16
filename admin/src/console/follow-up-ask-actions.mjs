@@ -16,6 +16,7 @@
  * can ask (who pushed, whether the author may write, whether a question is open).
  */
 import { TRY_AGAIN_REFUSALS, followAgainNow, followUpNumbers, followUpPolicyOf, followUpUntold, followUpsOf, mayTryAgain, tryAgainVerdict } from "@edgehero/pi-dispatch/follow-up";
+import { entriesAsWritten } from "@edgehero/pi-dispatch/triggers";
 import { followUpsOptedOut } from "@edgehero/pi-dispatch/projects";
 import { isForgeTriggerOf } from "@edgehero/pi-dispatch/trigger-identity";
 import { formatMicros } from "@edgehero/pi-dispatch/money";
@@ -66,7 +67,7 @@ function policyOfTask(item, record, ctx) {
   const kind = item.slice(0, item.indexOf(":"));
   const { rm, paths } = ctx.a;
   let entries = null;
-  try { entries = rm.loaderTriggers(ctx.fs.readFileSync(paths.triggersPath, "utf8"), paths.triggersPath); } catch { /* said below */ }
+  try { entries = entriesAsWritten(rm.loaderTriggers(ctx.fs.readFileSync(paths.triggersPath, "utf8"), paths.triggersPath)); } catch { /* said below */ }
   if (entries === null) return { why: "file" };
   const entry = entries[made.matched?.index];
   if (entry === undefined || !isForgeTriggerOf(entries, entry, { kind, flow: made.flow, target: { type: "issue" }, trigger: { matched: made.matched } })) return { why: "trigger" };

@@ -1,4 +1,5 @@
 /** Five independently loaded Spend views (#749). Values stay escaped and every amount keeps its provenance. */
+import { automationName } from "@edgehero/pi-dispatch/automation-name";
 import { PLAN_REASON_TEXT } from "@edgehero/pi-dispatch/reason-catalog";
 import { html, trustedRenderer as raw } from "../html.mjs";
 import * as ui from "../kit.mjs";
@@ -1766,11 +1767,11 @@ export function flowsMap(v) {
                   <td>${moneyCost(n.cost)}</td>
                   <td>
                     ${
-                      n.once
+                      [n.off === true ? "switched off" : "", n.once
                         ? "one-shot armed"
                         : n.disarmed
                           ? "one-shot spent"
-                          : ""
+                          : ""].filter(Boolean).join(", ")
                     }
                     ${sc.norm.flags
                       .filter((f) => f.nodeId === n.id)
@@ -1805,9 +1806,10 @@ export function flowsMap(v) {
   for (const p of sc.layout.nodes) {
     const n = p.node;
     const attr = `id="${p.id}"`;
+    // By a function, since a name may hold `$&`, which a replacement's text would expand to a piece of the page (issue #1359).
     body = body.replace(
       attr,
-      `${attr} tabindex="0" role="button" aria-label="${String(
+      () => `${attr} tabindex="0" role="button" aria-label="${String(
         n.label ?? "Flow",
       )
         .replaceAll("&", "&amp;")
@@ -1833,7 +1835,7 @@ export function flowsMap(v) {
       String(
         html`<a
           href="/run?${new URLSearchParams({ id: p.node.disarmed.jobId })}"
-          aria-label="Run that spent trigger ${(p.node.index ?? 0) + 1}"
+          aria-label="Run that spent ${automationName(p.node, p.node.index ?? 0, () => `trigger ${(p.node.index ?? 0) + 1}`)}"
           ><text
             x="${p.x + p.w - 22}"
             y="${p.y - 5}"
@@ -1845,7 +1847,7 @@ export function flowsMap(v) {
       ),
     )
     .join("");
-  body = body.replace('<g id="spend">', `${spentLinks}<g id="spend">`);
+  body = body.replace('<g id="spend">', () => `${spentLinks}<g id="spend">`);
   if (selected) body = body.replace('id="root"', 'id="root" class="dim"');
   return card(
     "Flows map",
@@ -1878,7 +1880,7 @@ function selectedDetails(v, sc, n) {
     .filter((e) => e.from === n.id && e.kind === "config")
     .map((e) => sc.norm.nodes.find((x) => x.id === e.to))
     .filter(Boolean);
-  return html`<h3>Trigger ${n.index + 1}</h3>
+  return html`<h3>${automationName(n, n.index, () => `Trigger ${n.index + 1}`)}${n.off === true ? ", switched off" : null}</h3>
     ${factsOne([
       ["Kind and phrase", `${n.onType}: ${n.label}`],
       ["Schedule", n.pattern ?? "Event driven"],

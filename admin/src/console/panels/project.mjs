@@ -7,11 +7,12 @@ import { parseUsdMicros } from "@edgehero/pi-dispatch/money";
 import { bundleDeclaredText } from "../../read-model.mjs";
 import { listed, OUTCOME_KEY_WORDS, reasonWords, shortSentence } from "../../words.mjs";
 import { newerSkippedSentence } from "../../newer-release.mjs";
-import { noChangeText, canAct, changesOffered, plural, runLink, timeHtml, usdText, moneyHtml, waitingFloor } from "./common.mjs";
+import { noChangeText, canAct, changesOffered, plural, runLink, timeHtml, triggerNameAt, usdText, moneyHtml, waitingFloor } from "./common.mjs";
 import { LOADED_WORDS } from "../../loaded-words.mjs";
 import { fixButton, loadedFoot, loadedList, stateLine, wordsHtml } from "./loaded-parts.mjs";
 import { actForm, area, editor, field } from "./config-ui.mjs";
 import { hrefOf } from "../addresses.mjs";
+import { automationName } from "@edgehero/pi-dispatch/automation-name";
 
 const DAY = 86_400_000;
 const data = (v) => v?.data?.projectView ?? null;
@@ -255,7 +256,7 @@ export function projectBundle(v) {
   const p = data(v);
   const b = p.bundle;
   if (p.bundleKnown === false) return card("Secret bundle", html`${note(p.triggersFile === "does not exist" ? "The triggers file does not exist, so no secret bundle is bound to this project." : `The triggers file ${p.triggersFile ?? "does not load"}, so whether this project has a secret bundle is unknown. Run pi-dispatch doctor and correct the triggers file.`)}<p><a class="link" href="${hrefOf("secrets")}">Open secrets</a></p>`, "names only");
-  return card("Secret bundle", html`${b ? facts([["Bundle", html`<span class="code">${b.id}</span> via <span class="code">${b.profile}</span> (${b.format ?? "format unknown"})`], ["Declared", bundleDeclaredText(b)], ["Last received", b.last ? html`${b.last.variables.length ? b.last.variables.join(", ") : "no variables"}; ${runLink(b.last.jobId, { pulse: true })}${b.last.at ? html` at ${timeHtml(at(b.last.at))}` : null}` : "no run in view"], ["Opted out", b.optedOut.length ? b.optedOut.map((i) => `trigger ${i + 1}`).join(", ") : "no trigger"], ["Fork reviews", b.forkReviews ? "yes" : "no"]]) : note("No secret bundle names this project.")}${bundleForm(v, p)}<p><a class="link" href="${hrefOf("secrets")}">Open secrets</a></p>`, "names only");
+  return card("Secret bundle", html`${b ? facts([["Bundle", html`<span class="code">${b.id}</span> via <span class="code">${b.profile}</span> (${b.format ?? "format unknown"})`], ["Declared", bundleDeclaredText(b)], ["Last received", b.last ? html`${b.last.variables.length ? b.last.variables.join(", ") : "no variables"}; ${runLink(b.last.jobId, { pulse: true })}${b.last.at ? html` at ${timeHtml(at(b.last.at))}` : null}` : "no run in view"], ["Opted out", b.optedOut.length ? b.optedOut.map((i) => triggerNameAt(v, i, `trigger ${i + 1}`)).join(", ") : "no trigger"], ["Fork reviews", b.forkReviews ? "yes" : "no"]]) : note("No secret bundle names this project.")}${bundleForm(v, p)}<p><a class="link" href="${hrefOf("secrets")}">Open secrets</a></p>`, "names only");
 }
 
 /**
@@ -284,7 +285,7 @@ export function projectTriggers(v) {
   // One word per case (issue #988, `triggersFile`): the file "does not exist", "does not load" or "could not be read". A file that is not there
   // names no trigger, which is said as that and never as "no run was attributed". Where the page's own reader took the file and a planner
   // refused it, the bundle card says "does not load": it was read.
-  return card("Triggers that ran here", html`${p.triggers.length ? html`<ul class="rows proj-triggers">${p.triggers.map((t) => html`<li class="rowpill"><a class="link" href="${hrefOf("trigger", { index: t.index })}">Trigger ${t.index + 1}</a><span class="proj-trigger-desc">${kindText(t)}${t.id ? html` ${t.id}` : null}${t.flow ? html` → ${t.flow}` : null}</span><span class="end">${p.historyIncomplete ? "at least " : ""}${t.count} ${t.count === 1 ? "run" : "runs"}</span></li>`)}</ul>` : note(p.triggersKnown ? p.historyIncomplete ? "No run that could be read was attributed to a trigger in the last 24 hours; the run history could not be read completely." : "No retained run here was attributed to a trigger in the last 24 hours." : p.triggersFile === "does not exist" ? "The triggers file does not exist, so no run here is attributed to a trigger." : `The triggers file ${p.triggersFile ?? "could not be read"}, so which triggers ran here is unknown.`)}${note("Forge triggers fire on any member that sends events. A cron trigger runs here when its folder is a member.")}`, "last 24 hours");
+  return card("Triggers that ran here", html`${p.triggers.length ? html`<ul class="rows proj-triggers">${p.triggers.map((t) => html`<li class="rowpill"><a class="link" href="${hrefOf("trigger", { index: t.index })}">${automationName(t, t.index, () => `Trigger ${t.index + 1}`)}</a><span class="proj-trigger-desc">${kindText(t)}${t.id ? html` ${t.id}` : null}${t.flow ? html` → ${t.flow}` : null}</span><span class="end">${p.historyIncomplete ? "at least " : ""}${t.count} ${t.count === 1 ? "run" : "runs"}</span></li>`)}</ul>` : note(p.triggersKnown ? p.historyIncomplete ? "No run that could be read was attributed to a trigger in the last 24 hours; the run history could not be read completely." : "No retained run here was attributed to a trigger in the last 24 hours." : p.triggersFile === "does not exist" ? "The triggers file does not exist, so no run here is attributed to a trigger." : `The triggers file ${p.triggersFile ?? "could not be read"}, so which triggers ran here is unknown.`)}${note("Forge triggers fire on any member that sends events. A cron trigger runs here when its folder is a member.")}`, "last 24 hours");
 }
 
 export function projectDelete(v) {

@@ -285,7 +285,7 @@ export async function readProjectView({ id, paths = {}, env = {}, deploymentDir 
   const triggerCounts = new Map();
   for (const r of readableRecords(day).records) {
     const t = triggers?.triggers?.find((t) => recordMatchesTrigger(r, t));
-    if (t) triggerCounts.set(t.index, { index: t.index, type: t.type, forge: t.forge ?? null, id: t.id ?? null, flow: t.flow ?? null, count: (triggerCounts.get(t.index)?.count ?? 0) + 1 });
+    if (t) triggerCounts.set(t.index, { index: t.index, type: t.type, forge: t.forge ?? null, id: t.id ?? null, ...(t.name !== undefined && { name: t.name }), flow: t.flow ?? null, count: (triggerCounts.get(t.index)?.count ?? 0) + 1 });
   }
   const members = current.members.map((m) => {
     const local = /^(?:\/|[A-Za-z]:[\\/])/.test(m);

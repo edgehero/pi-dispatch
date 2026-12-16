@@ -301,6 +301,35 @@ test("Restore names the automations that start follow-ups again once an older tr
 	assert.ok(validHostResult(answer));
 	for (const bad of [[], [{ row: 0, flow: "fix", forge: "github" }], [{ row: 1, flow: "fix", forge: "elsewhere" }], [{ row: 1, flow: "a path/../x", forge: "github" }], [{ row: 1, flow: null, forge: "github", note: "words" }]]) assert.equal(validHostResult({ ...answer, plan: { ...loud.plan, followUps: bad } }), false, JSON.stringify(bad));
 	assert.equal(validHostResult({ ...answer, plan: { ...quiet.plan, followUpsMore: 1 } }), false);
+	// And its name where it has one (issue #1359), held to the loader's rule.
+	const called = (name) => validHostResult({ ...answer, plan: { ...loud.plan, followUps: [{ row: 1, flow: "fix", forge: "github", name }] } });
+	assert.deepEqual([called("Frontend fixes"), called("two\nlines"), called(7)], [true, false, false]);
+});
+
+test("Restore names the automations that stay switched off, by row, flow and name, bound to the plan, and nothing where there is none (#1359)", async () => {
+	const d = deployment();
+	const triage = { name: "Triage desk", on: { type: "label", any: ["pi:triage"] }, run: { kind: "github", flow: "triage" } };
+	put(join(d.cwd, "triggers.json"), JSON.stringify({ triggers: [triage] }));
+	const id = await takeBackup(d);
+	const plan = async () => hostBackup(d).b.plan("restore", { backup: id, jobs: "drain" });
+	const quiet = await plan();
+	assert.equal(quiet.state, "planned", JSON.stringify(quiet));
+	assert.ok(!("staysOff" in quiet.plan) && !("staysOffMore" in quiet.plan), "a console of an earlier release reads such a plan as it did");
+	put(join(d.cwd, "triggers.json"), JSON.stringify({ version: 21, triggers: [{ ...triage, off: true }] }));
+	const loud = await plan();
+	assert.deepEqual([loud.plan.staysOff, loud.plan.staysOffMore], [[{ row: 1, flow: "triage", name: "Triage desk" }], 0]);
+	assert.notEqual(loud.digest, quiet.digest, "the confirm is bound to what was said");
+	const answer = { version: 1, id: REQ, op: "restore", phase: "plan", ...loud };
+	assert.ok(validHostResult(answer));
+	for (const bad of [[], [{ row: 0, flow: "triage", name: null }], [{ row: 1, flow: "a path/../x", name: null }], [{ row: 1, flow: null, name: "x".repeat(61) }], [{ row: 1, flow: null, name: "two\nlines" }], [{ row: 1, flow: null }]]) assert.equal(validHostResult({ ...answer, plan: { ...loud.plan, staysOff: bad } }), false, JSON.stringify(bad));
+	assert.equal(validHostResult({ ...answer, plan: { ...quiet.plan, staysOffMore: 1 } }), false);
+	assert.ok(!("offUnmatched" in loud.plan));
+	put(join(d.cwd, "triggers.json"), JSON.stringify({ version: 21, triggers: [{ ...triage, off: true }, { ...triage, name: "Second desk", on: { type: "label", any: ["pi:second"] }, off: true }] }));
+	const more = await plan();
+	assert.deepEqual([more.plan.offUnmatched, more.plan.offUnmatchedMore], [[{ row: 2, flow: "triage", name: "Second desk" }], 0]);
+	assert.notEqual(more.digest, loud.digest);
+	assert.ok(validHostResult({ ...answer, ...more }));
+	assert.equal(validHostResult({ ...answer, ...more, plan: { ...more.plan, offUnmatched: [] } }), false);
 });
 
 test("Restore: only a backup of the host's own list, its check's findings in closed facts, refused as the check refuses", async () => {

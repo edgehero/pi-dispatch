@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import * as nodeFs from "node:fs";
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
+import { automationName } from "./automation-name.mjs";
 import { TRIGGER_LOADER_ENV_KEYS, loadConfig, workerName } from "./config.mjs";
 import { EXIT_POLICY, installRejectionPrinter, installStdoutPipeGuard } from "./exit-code.mjs";
 import { isEntryModule } from "./entry.mjs";
@@ -616,7 +617,11 @@ async function runTrigger(values, positionals, env, { write, valkeyRefusal, now 
 		const text = readFileSync(path, "utf8");
 		schedule = loadSchedules({ ...config, triggersFile: path }, { readFileSync: () => text, fleet: config.workerNameDeclared }).find((s) => s.schedulerId === id);
 		if (!schedule) {
-			const named = JSON.parse(text).triggers.find((t) => t?.on?.id === id && t.on.type !== "cron");
+			const rows = JSON.parse(text).triggers;
+			// Issue #1359: an automation that is off starts nothing, by hand either, and says which switch to turn.
+			const off = rows.find((t) => t?.on?.type === "cron" && t.on.id === id && t.off === true);
+			if (off) return fail(`${automationName(off, 0, () => null) === null ? `cron trigger "${id}"` : `"${automationName(off, 0)}" (cron trigger "${id}")`} is switched off ("off": true in ${path}), so nothing starts it. Switch it on in the console, or take "off" out of its entry, and run this again. Nothing was queued.`);
+			const named = rows.find((t) => t?.on?.id === id && t.on.type !== "cron");
 			if (named) return fail(`trigger "${id}" is a ${String(named.on.type)} trigger: only a cron trigger can be fired by hand. Nothing was queued.`);
 		}
 	} catch (error) {

@@ -15,6 +15,7 @@
  * the proof of what a person saw under a person who has seen nothing new, and the stale check would pass over the edit it exists to
  * catch. It covers the entry's prompt and secret references, so it reaches only an operator's form on a console that takes changes.
  */
+import { automationName } from "@edgehero/pi-dispatch/automation-name";
 import { councilAtOnce } from "./trigger-council.mjs";
 import { followAtOnce } from "./trigger-follow.mjs";
 import { html } from "../html.mjs";
@@ -216,7 +217,7 @@ export function triggerGets(v) {
   const body = form
     ? html`<form class="act te-form" data-action="trigger-environment-edit" data-structured="trigger-gets" autocomplete="off"><fieldset data-config-controls disabled><input type="hidden" name="index" value="${String(trigger.index)}" data-type="int"><input type="hidden" name="pageDigest" value="${digest}">${rows}<div class="te-bar" role="status" data-gets-bar hidden><span class="te-bar__t"><b data-gets-count data-one="${W.barOne}" data-many="${W.barMany}"></b> <span data-gets-words></span><small>${W.reloadDrops}</small></span><span class="te-bar__a">${ui.btn({ type: "submit", label: "Preview the change", kind: "primary" })}<button class="btn" type="reset">Discard</button></span></div></fieldset><noscript><p class="muted">${W.noScript}</p></noscript></form>`
     : rows;
-  return ui.card({ title: W.title, ...(watch || gets.fileRefused ? {} : { sub: `as a job of trigger ${trigger.index + 1} would start, from each host’s last doctor run` }), body: html`${hosts}${say}${unlinked}${body}` });
+  return ui.card({ title: W.title, ...(watch || gets.fileRefused ? {} : { sub: `as a job of ${automationName(trigger, trigger.index, () => `trigger ${trigger.index + 1}`)} would start, from each host’s last doctor run` }), body: html`${hosts}${say}${unlinked}${body}` });
 }
 
 /** How a change applies, for whoever reads the card. */

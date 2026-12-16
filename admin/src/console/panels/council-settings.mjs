@@ -95,7 +95,7 @@ ${datalist("cst-models", choices.models ?? [])}${datalist("cst-deciders", choice
 function usedBy(v) {
   const off = v.data?.councilOff;
   if (!Array.isArray(off)) return ["Used by", html`<span>not known: the automations could not be read</span>`];
-  const names = off.slice(0, 4).map((t) => t.id ?? t.flow ?? `row ${t.index + 1}`);
+  const names = off.slice(0, 4).map((t) => t.name ?? t.id ?? t.flow ?? `row ${t.index + 1}`);
   return ["Used by", html`<span>every automation of ${v.data.projectView.id}${off.length === 0 ? "" : `; ${listed(names)}${off.length > 4 ? ` and ${off.length - 4} more` : ""} ${off.length === 1 ? "turns" : "turn"} it off`}</span>`];
 }
 

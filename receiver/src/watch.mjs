@@ -1,5 +1,5 @@
 import { makeWatchVerifiedHandler } from "./verify-watch.mjs";
-import { parseWatchFinding, matchesWatchFinding, watchFingerprint, watchSecretsMissing } from "@edgehero/pi-dispatch/watch-contract";
+import { parseWatchFinding, matchesWatchFinding, watchFingerprint, watchRuleDigest, watchSecretsMissing } from "@edgehero/pi-dispatch/watch-contract";
 import { respond } from "@edgehero/pi-dispatch/http-body";
 import { createHash } from "node:crypto";
 
@@ -21,7 +21,7 @@ export async function ingestWatchFinding({ cfg, store, enqueue, source, finding,
 			await store.recordVerdict?.(rule.id, source, "unmatched");
 			continue;
 		}
-		const policyDigest = createHash("sha256").update(JSON.stringify(entry)).digest("hex");
+		const policyDigest = watchRuleDigest(entry);
 		const result = await store.ingest({ source, rule, finding: { ...safeFinding, policyDigest }, delivery, sourceMaxPerDay: declared.maxPerDay });
 		if (entry.run?.issue && store.noteIssueActivity) await store.noteIssueActivity({ target: entry.run.issue, source, ruleId: rule.id, fingerprint: result.fingerprint ?? watchFingerprint(source, rule, safeFinding) });
 		await store.recordVerdict?.(rule.id, source, result.status);

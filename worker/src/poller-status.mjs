@@ -7,8 +7,9 @@
  *   poller:live         SET of poller host names; an index its writers prune, never the liveness claim
  *   poller:h:<name>     STRING, one JSON record SET whole with PX, a TTL that covers the poller's next beat
  *
- * A DISPLAY, NEVER AN INPUT. Nothing reads it to admit, route, authenticate or doctor anything, and deleting `poller:*`
- * while a poller runs changes no polling: the next beat writes it again. The host registry's test applies
+ * A DISPLAY, NEVER AN INPUT. Nothing reads it to admit, route or authenticate anything, and deleting `poller:*`
+ * while a poller runs changes no polling: the next beat writes it again. Two things go by its `reads` (issue #1359): doctor
+ * names a live poller that does not read an automation's switch, and the console does not write one while it is live. The host registry's test applies
  * (host-registry.mjs): the truth-maker is the poller process, the refresh is the claim, and a dead poller's claim
  * expires on its own.
  *
@@ -33,7 +34,7 @@
 import { createHash } from "node:crypto";
 import { githubIngestFrom } from "./config.mjs";
 import { DEFER_TIME_MAX_MS } from "./defer-reasons.mjs";
-import { pruneLiveIndex, readIndexedRecords } from "./receiver-status.mjs";
+import { pruneLiveIndex, readIndexedRecords, readsOf } from "./receiver-status.mjs";
 import { WORKER_NAME_RE } from "./worker-name.mjs";
 
 export const POLLER_LIVE = "poller:live";
@@ -93,12 +94,17 @@ export function parsePollerStatus(raw) {
 	if (!instant(d.startedAt) || !instant(d.at) || !Number.isSafeInteger(d.ttlMs) || d.ttlMs < 1 || d.ttlMs > POLLER_TTL_MAX_MS || !(d.nextAt === null || instant(d.nextAt))) return null;
 	if (!Number.isSafeInteger(d.intervalSeconds) || d.intervalSeconds < 1 || !integer(d.repos) || !POLLER_TRIGGERS.includes(d.triggers) || !digestOk(d.running)) return null;
 	if (d.triggers === "current" ? d.refusal !== null || d.rejected !== null || d.rejectedAt !== null : !POLLER_REFUSALS.includes(d.refusal) || !instant(d.rejectedAt) || (d.refusal === "refused" ? !digestOk(d.rejected) : d.rejected !== null)) return null;
-	return { v: 1, name: d.name, version: d.version, startedAt: d.startedAt, at: d.at, ttlMs: d.ttlMs, nextAt: d.nextAt, intervalSeconds: d.intervalSeconds, repos: d.repos, triggers: d.triggers, refusal: d.refusal, running: d.running, rejected: d.rejected, rejectedAt: d.rejectedAt };
+	// What the poller reads beyond this record's first shape (issue #1359), the receiver's words; a record without it reads none.
+	const reads = readsOf(d.reads);
+	if (reads === null) return null;
+	return { v: 1, name: d.name, version: d.version, startedAt: d.startedAt, at: d.at, ttlMs: d.ttlMs, nextAt: d.nextAt, intervalSeconds: d.intervalSeconds, repos: d.repos, triggers: d.triggers, refusal: d.refusal, running: d.running, rejected: d.rejected, rejectedAt: d.rejectedAt, ...(reads !== undefined && { reads }) };
 }
 
 /**
  * The poller's writer. `client` is the poller's Valkey client (or a function answering it). `name` is the poller's
  * `workerName`; one that is not a name (null when the poller could not resolve one) publishes nothing and says so once.
+ *
+ * `reads` what this poller reads (`RECEIVER_READS`), in every record it writes.
  *
  * `beat(fields)` writes one record: `fields` is `{ ttlMs, nextAt, intervalSeconds, repos, triggers, refusal, running,
  * rejected, rejectedAt }`, the rest is this writer's (`v`, `name`, `version`, `startedAt`, `at`). A record this module
@@ -108,7 +114,7 @@ export function parsePollerStatus(raw) {
  * Both are async and never throw. A failure logs `poller_status_unavailable` with a fixed reason once, and again only
  * after a beat has succeeded since: a Valkey outage across many cycles is one line, not one per cycle.
  */
-export function makePollerBeat({ client, name, version, now = Date.now, log = () => {} }) {
+export function makePollerBeat({ client, name, version, reads = [], now = Date.now, log = () => {} }) {
 	const startedAt = now();
 	const valid = nameOk(name);
 	const prune = { at: "0" };
@@ -127,7 +133,7 @@ export function makePollerBeat({ client, name, version, now = Date.now, log = ()
 			let step = "record";
 			try {
 				const { ttlMs, nextAt = null, intervalSeconds, repos, triggers, refusal = null, running, rejected = null, rejectedAt = null } = fields;
-				const raw = JSON.stringify({ v: 1, name, version, startedAt, at: now(), ttlMs, nextAt, intervalSeconds, repos, triggers, refusal, running, rejected, rejectedAt });
+				const raw = JSON.stringify({ v: 1, name, version, startedAt, at: now(), ttlMs, nextAt, intervalSeconds, repos, triggers, refusal, running, rejected, rejectedAt, ...(reads.length > 0 && { reads }) });
 				if (!parsePollerStatus(raw)) throw new Error("record");
 				step = "write";
 				const redis = await connection();

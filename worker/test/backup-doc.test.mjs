@@ -204,6 +204,10 @@ const KEY_FAMILIES = new Map([
 	["resident:paused", [["worker/src/resident-state.mjs", 'RESIDENT_PAUSED_KEY = "resident:paused"']]],
 	// Issue #1254: every project's drive stopped, a person's or an agent's word that only a person takes back.
 	["roadmap-drive:stop", [["worker/src/roadmap-drive.mjs", 'DRIVE_STOP_KEY = "roadmap-drive:stop"']]],
+	// Issue #1254's cadence, and issue #1359's mark of when a roadmap's automation was last seen switched off.
+	["roadmap-due", [["worker/src/roadmap-cadence.mjs", 'ROADMAP_DUE_KEY = "roadmap-due"']]],
+	["roadmap-daily", [["worker/src/roadmap-cadence.mjs", 'ROADMAP_DAILY_KEY = "roadmap-daily"']]],
+	["roadmap-rested", [["worker/src/roadmap-cadence.mjs", 'ROADMAP_RESTED_KEY = "roadmap-rested"']]],
 	// Issue #1294: a person's asks of the host that keeps a roadmap, short-lived.
 	["roadmap:*:asks", [["worker/src/roadmap-store.mjs", "asks: `roadmap:${p}:asks`"]]],
 	// Issue #1242: what was chosen for each request of a roadmap that no longer waits, which its project's council is measured by.

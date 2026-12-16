@@ -23,6 +23,8 @@ import { makeRoadmapService } from "./roadmap-view.mjs";
 
 export const TOOL_ACTIONS = Object.freeze({
   dispatch_set: "setting-set", dispatch_trigger_add: "trigger-add", dispatch_trigger_edit: "trigger-edit", dispatch_trigger_delete: "trigger-delete", dispatch_trigger_fire: "trigger-fire",
+  // Issue #1359: an automation's switch, off at once and on by a person's confirm, and its name.
+  dispatch_trigger_off: "trigger-off", dispatch_trigger_on: "trigger-on", dispatch_trigger_name: "trigger-name",
   dispatch_pause_add: "pause-window-add", dispatch_pause_edit: "pause-window-edit", dispatch_pause_delete: "pause-window-delete",
   dispatch_limit_add: "limit-add", dispatch_limit_edit: "limit-edit", dispatch_limit_delete: "limit-delete",
   dispatch_project_add: "project-add", dispatch_project_edit: "project-edit", dispatch_project_delete: "project-delete",
@@ -275,7 +277,7 @@ export async function executeToolAction(name, params, rawCtx, { paths, env, gran
     const action = actionLookup(request.action);
     if (!action) throw publicToolRefusal("this tool has no declared console action");
     const toolPlans = { ...writePlans };
-    for (const fn of ["planTriggerEdit", "planTriggerDelete", "planPauseWindowEdit", "planPauseWindowDelete", "planLimitEdit", "planLimitDelete"]) toolPlans[fn] = (args) => writePlans[fn]({ ...args, surface: "tool", ...(fn === "planLimitEdit" && interactive && typeof sizingNoteFn === "function" ? { sizingNoteFn } : {}) });
+    for (const fn of ["planTriggerEdit", "planTriggerDelete", "planTriggerSwitch", "planTriggerName", "planPauseWindowEdit", "planPauseWindowDelete", "planLimitEdit", "planLimitDelete"]) toolPlans[fn] = (args) => writePlans[fn]({ ...args, surface: "tool", ...(fn === "planLimitEdit" && interactive && typeof sizingNoteFn === "function" ? { sizingNoteFn } : {}) });
     // Issue #1136: a job a tool's cancel removes before it ran ends in this host's job lifecycle feed, as the panel's.
     const lifecycleFeed = injectedFeed !== undefined ? injectedFeed : operatorLifecycleFeed({ logsDir: paths.logsDir, env, writer: "panel", now });
     // Issue #1136: a resident's pause and resume, and the residents a fleet switch names, through the worker's own reads;

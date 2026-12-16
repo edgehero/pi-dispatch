@@ -24,7 +24,7 @@ import { cronJobId } from "./trigger-identity.mjs";
 
 // The digests a parked record is held to (a question's `configDigest`, an approval request's), for the preview's counts
 // of the open questions an edit withdraws and the parked approvals it cancels: the checks' own functions, never copies.
-export { askerEntryOf, entryQuestionDigest, makeCheckQuestionPolicy, withTriggerNow } from "./question-runtime.mjs";
+export { askerEntryOf, askerRunDigest, entryQuestionDigest, makeCheckQuestionPolicy, withTriggerNow } from "./question-runtime.mjs";
 export { approvalConfigDigest } from "./approval-policy.mjs";
 
 /** The gates, in the order the worker asks them at pickup. A job two gates refuse is recorded as the earlier one's. */

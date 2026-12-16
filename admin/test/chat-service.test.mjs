@@ -561,6 +561,11 @@ test("issue #1292: trigger, pause window, limit, project, pin and central list w
     ["dispatch_trigger_add", { kind: "label", labels: ["pi"], flow: "triage" }, "trigger-add", "proposal", { trigger: { kind: "label", labels: ["pi"], flow: "triage" } }],
     ["dispatch_trigger_edit", { index: 0, flow: "review" }, "trigger-edit", "proposal", { index: 0, flow: "review" }],
     ["dispatch_trigger_delete", { index: 0 }, "trigger-delete", "proposal", { index: 0 }],
+    // Issue #1359: off only stops starts, so the chat makes it; on and a name are the person's to confirm.
+    ["dispatch_trigger_off", { index: 0 }, "trigger-off", "done"],
+    ["dispatch_trigger_on", { index: 0 }, "trigger-on", "proposal", { index: 0 }],
+    ["dispatch_trigger_name", { index: 0, name: "Nightly triage" }, "trigger-name", "proposal", { index: 0, name: "Nightly triage" }],
+    ["dispatch_trigger_name", { index: 0, name: "" }, "trigger-name", "proposal", { index: 0, name: "" }],
     ["dispatch_pause_add", { scope: "*", from: "22:00", to: "06:00" }, "pause-window-add", "done"],
     ["dispatch_pause_edit", { index: 0, to: "07:00" }, "pause-window-edit", "proposal", { index: 0, to: "07:00" }],
     ["dispatch_pause_delete", { index: 0 }, "pause-window-delete", "proposal", { index: 0 }],
@@ -602,7 +607,7 @@ test("issue #1292: trigger, pause window, limit, project, pin and central list w
   assert.match(FLEET_CHAT_INSTRUCTIONS, /Adding, changing or deleting a central list is the person's: describe it and link Projects > Lists \(\/projects\/lists\)/);
   // The image takes at most 96 tools.
   assert.ok(CHAT_TOOLS.length <= 96, String(CHAT_TOOLS.length));
-  assert.equal(CHAT_TOOLS.length, 61);
+  assert.equal(CHAT_TOOLS.length, 64);
   unwatch();
 });
 

@@ -174,7 +174,7 @@ test("a read that runs out of time or cannot scan the index is incomplete, never
 test("the writer arms no timer and shares the receiver's prune and bounded read rather than copying them (source pin)", () => {
 	const src = readFileSync(new URL("../src/poller-status.mjs", import.meta.url), "utf8");
 	assert.ok(!/setTimeout|setInterval|\.unref\(/.test(src), "the poller's loop owns every timer it runs on");
-	assert.match(src, /import \{ pruneLiveIndex, readIndexedRecords \} from "\.\/receiver-status\.mjs";/);
+	assert.match(src, /import \{ pruneLiveIndex, readIndexedRecords, readsOf \} from "\.\/receiver-status\.mjs";/);
 	assert.ok(!src.includes("redis.call("), "no second copy of the prune script");
 	assert.equal(POLLER_LIVE, "poller:live");
 	assert.equal(pollerKey("mini1"), "poller:h:mini1");
@@ -220,4 +220,16 @@ test("whether a deployment runs a poller is one rule, for status and Connections
 	];
 	for (const [env, want, why = JSON.stringify(env)] of table) assert.equal(pollerExpected(env), want, why);
 	assert.throws(() => pollerExpected({ GITHUB_INGEST: "pull" }), /GITHUB_INGEST must be webhook, poll or both/);
+});
+
+test("a poller's record says what it reads beyond its first shape, by the receiver's words; one without the field reads none (#1359)", async () => {
+	const { RECEIVER_READS } = await import("../src/receiver-status.mjs");
+	assert.equal(Object.hasOwn(parsePollerStatus(JSON.stringify(record())), "reads"), false, "an older poller's");
+	assert.deepEqual(parsePollerStatus(JSON.stringify(record({ reads: ["automation-off", "a-newer-word"] }))).reads, ["automation-off"]);
+	for (const bad of ["automation-off", [7], ["Off"]]) assert.equal(parsePollerStatus(JSON.stringify(record({ reads: bad }))), null);
+	const sets = [];
+	const beat = makePollerBeat({ client: () => ({ set: async (_k, v) => (sets.push(v), "OK"), sadd: async () => 1, sscan: async () => ["0", []], eval: async () => 0 }), name: "mini1", version: "5.8.0", reads: RECEIVER_READS, now: () => AT });
+	const { ttlMs, nextAt, intervalSeconds, repos, triggers, running } = record();
+	await beat.beat({ ttlMs, nextAt, intervalSeconds, repos, triggers, running });
+	assert.deepEqual(parsePollerStatus(sets[0]).reads, [...RECEIVER_READS]);
 });

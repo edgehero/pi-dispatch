@@ -58,6 +58,8 @@ test("a watch rule that only opens an issue, a spent one-shot and a trigger anot
 		{ on: { type: "issue", action: ["closed"], number: 4, once: true, disarmed: { at: "2026-12-01T00:00:00.000Z" } }, run: { kind: "github", flow: "fix", maxTurns: "none" } },
 		{ on: { type: "cron", id: "there", pattern: "0 3 * * *" }, run: { kind: "local", folder: "/srv/there", flow: "fix", task: "t", maxTurns: "none" } },
 		{ on: { type: "label", any: ["pi"] }, run: { kind: "github", flow: "fix", maxTurns: "none", maxMinutes: 60 } },
+		// Switched off (issue #1359), so it starts no run to name.
+		{ off: true, on: { type: "label", any: ["pi:off"] }, run: { kind: "github", flow: "fix", maxTurns: "none", maxCostUsd: "none" } },
 	] };
 	const got = limitedRunsOf(parseTriggers(JSON.stringify(file), "/t.json"), { servedHere: (t) => t.on.id !== "there", labelOf: (t, i) => `${t.on.type} #${i}` });
 	assert.deepEqual(got.map((r) => [r.label, r.cron, r.watch, r.maxTurns, r.maxMinutes]), [["watch #0", false, true, "none", undefined], ["label #4", false, false, "none", 60]]);
@@ -85,12 +87,12 @@ test("doctor reads both limits as the worker resolves them, the settings file ov
 	};
 	const [turns, dollars, bare] = await read({ PI_MAX_TURNS: "none" });
 	assert.equal(turns[0], true);
-	assert.match(turns[1], /^1 automation on this host runs with no turn limit: label trigger #0\. What ends such a run early: the idle limit \(15 minutes\), /);
-	assert.match(dollars[1], /^2 automations on this host run with no dollar cap, .*: label trigger #0, cron "nightly"\. What ends/);
-	assert.match(bare[1], /^1 automation on this host has no turn limit, no dollar cap and no time limit: label trigger #0\. /);
+	assert.match(turns[1], /^1 automation on this host runs with no turn limit: label trigger #1\. What ends such a run early: the idle limit \(15 minutes\), /);
+	assert.match(dollars[1], /^2 automations on this host run with no dollar cap, .*: label trigger #1, cron "nightly"\. What ends/);
+	assert.match(bare[1], /^1 automation on this host has no turn limit, no dollar cap and no time limit: label trigger #1\. /);
 	const capped = await read({ PI_MAX_TURNS: "none", PI_MAX_COST_USD: "5" });
 	assert.equal(capped.length, 1);
-	assert.match(capped[0][1], /: label trigger #0\. What ends such a run early: its dollar cap, the idle limit/);
+	assert.match(capped[0][1], /: label trigger #1\. What ends such a run early: its dollar cap, the idle limit/);
 	assert.deepEqual(await read({ PI_MAX_TURNS: "none", PI_MAX_COST_USD: "5" }, { maxTurns: 40 }), [], "a number in the settings file is over the environment's none");
 	assert.deepEqual(await read({ PI_MAX_COST_USD: "5" }, { version: 2, maxTurns: "none" }), capped);
 	const [bad] = await read({ PI_MAX_TURNS: "0", PI_MAX_COST_USD: "5" }, {});

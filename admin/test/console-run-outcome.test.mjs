@@ -267,6 +267,7 @@ test("rerunRefusalOf, table-driven: each cheap refusal, the record-only inferenc
     ["data gone (forge)", rec(), null, "the queue no longer holds gh-1's data (a forge job's data is kept 31 days), and the run record cannot rebuild it, so it cannot be re-run from here"],
     ["data gone (local)", rec({ jobId: "local-ab", kind: "local" }), null, "the queue no longer holds local-ab's data (a local job's data is kept 24 hours after it completes and 7 days after it fails), and the run record cannot rebuild it, so it cannot be re-run from here"],
     ["a /command", rec(), { ...forge, flow: undefined, command: "triage" }, "gh-1 ran the command /triage, and a /command run is not re-run from the console; it runs from its reviewed trigger"],
+    ["a comment while its automation was off", rec({ outcome: "policy", reason: "automation-off" }), { ...forge, parkedReply: true }, "gh-1 is a comment that came while its automation was switched off, and nothing waited for it; comment again once the automation is on"],
     ["a parked answer", rec(), { ...forge, parkedReply: true }, "gh-1 answered a parked run; answer the parked run again from the parked inbox instead of re-running the answer"],
     ["an unsupported kind", rec({ kind: null }), { kind: "jira" }, "gh-1 is a jira run, which the console cannot re-run"],
     ["a forge run the planner judges", rec(), forge, null],

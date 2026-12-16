@@ -173,6 +173,10 @@ decides what happens to a comment that arrives too late (see [Late messages](#la
 - **When there is no running job** (it has not started yet, it already finished, or it is a different trigger's
   job without `steer`), the comment does what it always did: it starts a job, or is coalesced with one that was just
   started on the same issue.
+- **While the comment trigger is [switched off](triggers.md#a-name-and-switching-one-off)** (`"off": true`), a comment with
+  its phrase still reaches a running job, as before. It starts none: where no job is running, and for a comment sent since the
+  switch that came late (below), pi goes on only with a run that waits for an answer, and otherwise replies that the automation
+  was switched off. A comment sent before the switch is handled as it was.
 - **What does not steer.** A comment without the phrase (including a plain reply to a [parked](triggers.md) issue),
   a comment on a trigger that runs a `command`, and anything that is not a new comment.
 - **What you see.** Nothing is posted when a comment steers a run: the run's own work, its live transcript and its

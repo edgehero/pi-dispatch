@@ -26,7 +26,9 @@
  *
  * Reads raw entries (the skew and secret bundle checks parse the file themselves, unvalidated) and the loader's normalized
  * ones alike: every access is guarded, a list is used only when it is an array, and a disarmed one-shot is read as the
- * loader reads it, which is as no trigger's flow.
+ * loader reads it, which is as no trigger's flow. An automation that is switched off (issue #1359) still queued the jobs it
+ * queued before: a caller that holds the loader's entries passes them as the file has them (`entriesAsWritten`), and a raw
+ * entry already says so itself.
  */
 import { targetSeparator } from "./forges.mjs";
 import { laneFlowOf } from "./new-task-job.mjs";
@@ -37,7 +39,8 @@ const list = (value) => Array.isArray(value) ? value : [];
 /**
  * The flows a comment's `<phrase> <flow>` may summon: every `run.flow` of a forge entry, that is not a cron or watch
  * entry, a local event listener, or a disarmed one-shot. The receiver's `knownFlows` (`receiver/src/trigger-groups.mjs`)
- * is built by this function.
+ * is built by this function, from the loader's entries, where an automation that is off holds no flow: a comment cannot
+ * summon a flow only an automation that is off would run (issue #1359).
  */
 export function routableFlows(entries) {
 	const flows = new Set();

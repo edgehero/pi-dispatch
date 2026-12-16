@@ -24,6 +24,12 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   "trigger-add": rule("confirm", "A trigger acts later and can widen a reviewed narrowing.", "dispatch_trigger_add"),
   "trigger-edit": rule("confirm", "Only turning existing execution flags off is unattended.", "dispatch_trigger_edit"),
   "trigger-delete": rule("confirm", "Deleting and adding can remove a reviewed narrowing.", "dispatch_trigger_delete"),
+  // Issue #1359: the switch of one automation. Off only stops new starts, as a pause does, and the evidence below holds it to
+  // that; on lets its events start paid runs again, whoever switched it off, so a person confirms it. A name starts nothing
+  // and is what a person reads on every later Confirm, so they confirm that too.
+  "trigger-off": rule("unattended", "Switching an automation off only prevents starts.", "dispatch_trigger_off"),
+  "trigger-on": rule("confirm", "Switching an automation on lets it start paid runs again, and a person may have switched it off.", "dispatch_trigger_on"),
+  "trigger-name": rule("confirm", "A name is what a person reads on every later confirm.", "dispatch_trigger_name"),
   "pause-window-add": rule("unattended", "Adding a pause only prevents starts.", "dispatch_pause_add"),
   "pause-window-edit": rule("confirm", "Editing a pause can release work paused by a person.", "dispatch_pause_edit"),
   "pause-window-delete": rule("confirm", "Deleting a pause can release work paused by a person.", "dispatch_pause_delete"),
@@ -282,6 +288,18 @@ function onlyRowChanged(before, after, key, index) {
   if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length || !object(a[index]) || !object(b[index])) return false;
   return keysChanged(before, after).every((k) => k === key) && a.every((row, i) => i === index || same(row, b[i]));
 }
+/**
+ * Whether the triggers file changes in one entry's `off` alone, to true (issue #1359). The file's `version` may move with it,
+ * since the switch is what needs it (`TRIGGER_VALUE_VERSIONS`).
+ */
+function switchedOffAlone(before, after, index) {
+  if (!object(before) || !object(after)) return false;
+  const { version: _was, ...from } = before;
+  const { version: _is, ...to } = after;
+  if (!onlyRowChanged(from, to, "triggers", index)) return false;
+  const [a, b] = [from.triggers[index], to.triggers[index]];
+  return keysChanged(a, b).every((key) => key === "off") && a.off !== true && b.off === true;
+}
 const unattended = (base, reason) => ({ ...base, mode: "unattended", reason });
 
 /** Why a tool and the fleet chat are refused a project change that ends an opt-out of follow-ups (issue #1309). */
@@ -317,6 +335,7 @@ export function evaluateAgentAction(name, { before, after, plan = null, payload 
   if (name === "council-narrow" && !councilNarrowed(before, after)) return { ...base, mode: "confirm", reason: "This is not proved to narrow the council, so a person confirms it." };
   // What else it does is in no file: the planner read it (`quiet`, council-plans.mjs), and one that could not look says so by it.
   if (name === "council-narrow" && plan?.quiet !== true) return { ...base, mode: "confirm", reason: "It narrows the council, and it turns it off, starts its shadow record again or ends a council that waits or votes now, so a person confirms it." };
+  if (name === "trigger-off" && !switchedOffAlone(before, after, index)) return { ...base, mode: "confirm", reason: "This is not proved to switch one automation off and nothing else, so a person confirms it." };
   if (name === "trigger-edit" && onlyRowChanged(before, after, "triggers", index)) {
     const a = before.triggers[index], b = after.triggers[index];
     if (object(a.run) && object(b.run) && keysChanged(a, b).every((k) => k === "run")) {

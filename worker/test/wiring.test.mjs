@@ -873,6 +873,38 @@ test("prepareWorkspace receives (effectiveJob, token, { queueJobId: <real BullMQ
 	assert.equal(received.token, null, "an unflagged local job stays tokenless");
 });
 
+test("a schedule's run due after its automation was switched off here is refused before anything is spent, though it was queued before (#1359)", { skip }, async () => {
+	const { makeCheckSwitchedOff, makeSwitchedOffSince } = await import("../src/triggers-file.mjs");
+	const at = Date.parse("2026-12-15T10:00:00.000Z");
+	const entry = { on: { type: "cron", id: "nightly", pattern: "0 3 * * *" }, run: { kind: "local", folder: "/srv/docs", flow: "docs", task: "Update the docs" } };
+	const ran = [];
+	const run = async (off, due) => {
+		const fs = { readFileSync: () => JSON.stringify({ ...(off && { version: 21 }), triggers: [{ ...entry, ...(off && { off: true }) }] }), statSync: () => ({ mtimeMs: at, ctimeMs: at }) };
+		const processor = mod.makeProcessor({
+			cancelJob: () => {},
+			stopContainer: () => {},
+			redis: { async incr() { ran.push("budget"); return 1; }, async expire() {} },
+			getSettings: () => ({ provider: "anthropic", model: "m", maxTurns: 30, dailyCap: 10, concurrency: 3 }),
+			timeoutMs: 100000,
+			now: () => at,
+			deps: {
+				checkSwitchedOff: makeCheckSwitchedOff({ since: makeSwitchedOffSince({ triggersPath: "/t.json", fs }) }),
+				isDefaultBranchProtected: async () => true,
+				prepareWorkspace: async () => ({}),
+				runContainer: async () => { ran.push("container"); return { code: 0, aborted: false, turns: 1 }; },
+				cleanup: async () => {},
+				comment: async () => {},
+			},
+		});
+		const job = { id: `repeat:nightly:${due}`, timestamp: at - 3_600_000, attemptsMade: 0, name: "local", data: { ...entry.run, trigger: { id: "nightly", pattern: "0 3 * * *" } } };
+		const result = await processor(job, "tok", new AbortController().signal);
+		return [result.outcome, result.reason ?? null, ran.splice(0)];
+	};
+	assert.deepEqual(await run(true, at + 3_600_000), ["policy", "automation-off", []]);
+	assert.deepEqual(await run(true, at - 60_000), ["completed", null, ["budget", "container"]], "due before the switch");
+	assert.deepEqual(await run(false, at + 3_600_000), ["completed", null, ["budget", "container"]]);
+});
+
 test("checkOnceSpent receives (effectiveJob, { queueJobId: <real BullMQ job id> })", { skip }, async () => {
 	// runJob's own `job` is the effectiveJob (a spread of job.data, no `.id`), and the one-shot check
 	// needs the REAL wrapper's id to excuse this delivery's own earlier attempt -- without it, attempt

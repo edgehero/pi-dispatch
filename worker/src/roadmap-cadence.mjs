@@ -20,6 +20,12 @@
  * or running (the run that is coming answers it; once it is kept the due is dropped). A due its serving host finds off
  * is dropped; a due no host fired within a day is dropped by any host, as no trigger serves it.
  *
+ * SWITCHED OFF (issue #1359). While the roadmap's schedule is off in this host's triggers file (`resting`), nothing that
+ * happens makes it due, and switching it on starts nothing that was missed: an event adds no due, the host that would
+ * serve it drops any due there is and keeps in `roadmap-rested` when it last saw the schedule off. Once it is on, an hour
+ * of the day that passed while it was off counts as done, and the first read of the open items only refreshes the facts,
+ * since what closed meanwhile is no event now.
+ *
  * ASKS (issue #1294). Each tick first takes the asks of the projects this host serves (`takeAsks`, roadmap-asks.mjs): a
  * person's add of an item the last read does not hold, or a make of a new issue, which only the serving host can read
  * and write on the forge. A host that does not serve a project leaves its asks alone; one no host takes expires.
@@ -33,6 +39,8 @@ import { positionsOf } from "./roadmap-plan.mjs";
 
 export const ROADMAP_DUE_KEY = "roadmap-due";
 export const ROADMAP_DAILY_KEY = "roadmap-daily";
+/** A hash of project id to when its schedule was last seen switched off (epoch ms, issue #1359), kept so a restart forgets none. */
+export const ROADMAP_RESTED_KEY = "roadmap-rested";
 /** How long after the first event a project's roadmap updates; an update kept this long before a due answers it. */
 export const ROADMAP_EVENT_DELAY_MS = 15 * 60_000;
 /** How often the due projects are looked at. */
@@ -76,9 +84,10 @@ const keptAtOf = (last) => (last && !last.corrupt ? Date.parse(last.keptAt ?? ""
  * projects.json, `served()` the cron schedules this host serves, `store` the roadmap store, `readItems(members)` the
  * forge read, `enqueue(schedule, jobId)` the trigger's job, `pending(schedule)` whether a run of that trigger is queued
  * or running (true when it could not be told: a due waits rather than risk a second paid run), `takeAsks(project)` the
- * asks' taker (roadmap-asks.mjs), or null.
+ * asks' taker (roadmap-asks.mjs), or null. `resting()` the projects whose roadmap schedule is switched off here (issue
+ * #1359, `offRoadmapsOf`): `all` by this host's file, `here` those this host would serve.
  */
-export function makeRoadmapCadence({ redis, projects = () => [], served = () => [], store, readItems, enqueue, pending = async () => false, takeAsks = null, now = () => Date.now(), log = () => {} }) {
+export function makeRoadmapCadence({ redis, projects = () => [], served = () => [], resting = () => ({ here: [], all: [] }), store, readItems, enqueue, pending = async () => false, takeAsks = null, now = () => Date.now(), log = () => {} }) {
 	const polled = new Map();
 	let running = false;
 	const entryOf = (project) => {
@@ -90,6 +99,8 @@ export function makeRoadmapCadence({ redis, projects = () => [], served = () => 
 		if (added) log("roadmap_due", { project, event, dueAt: new Date(at).toISOString() });
 		return added;
 	}
+	/** When the project's schedule was last seen switched off, or 0 for never. */
+	const restedAt = async (project) => Number(await redis.hget(ROADMAP_RESTED_KEY, project)) || 0;
 	const drop = (project, score, why) => redis.eval(REMOVE_IF_SCORE, 1, ROADMAP_DUE_KEY, project, String(score)).then(() => log("roadmap_due_dropped", { project, why }));
 	const cadence = {
 		/**
@@ -97,7 +108,7 @@ export function makeRoadmapCadence({ redis, projects = () => [], served = () => 
 		 * already pending. For a project whose roadmap is on here; the host that serves its trigger fires it. Never throws.
 		 */
 		async noteEvent(project, event) {
-			if (typeof project !== "string" || !ROADMAP_DUE_EVENTS.includes(event) || !entryOf(project)) return false;
+			if (typeof project !== "string" || !ROADMAP_DUE_EVENTS.includes(event) || !entryOf(project) || resting().all.includes(project)) return false;
 			try {
 				return await addDue(project, now() + ROADMAP_EVENT_DELAY_MS, event);
 			} catch (error) {
@@ -105,12 +116,13 @@ export function makeRoadmapCadence({ redis, projects = () => [], served = () => 
 				return false;
 			}
 		},
-		/** One pass: the asks, the daily dues, then every due this host serves, then the forge's closed items (bounded). */
+		/** One pass: the asks, what rests, the daily dues, then every due this host serves, then the forge's closed items (bounded). */
 		async tick() {
 			if (running) return;
 			running = true;
 			try {
 				await this.asks();
+				await this.rest();
 				await this.daily();
 				await this.fire();
 				await this.pollSome();
@@ -132,6 +144,18 @@ export function makeRoadmapCadence({ redis, projects = () => [], served = () => 
 				}
 			}
 		},
+		/** A roadmap whose schedule is off here: any due goes, and when it was last seen off is kept (issue #1359). */
+		async rest() {
+			for (const project of resting().here) {
+				try {
+					await redis.hset(ROADMAP_RESTED_KEY, project, String(now()));
+					polled.delete(project);
+					if (Number(await redis.zrem(ROADMAP_DUE_KEY, project)) > 0) log("roadmap_due_dropped", { project, why: "switched-off" });
+				} catch (error) {
+					log("roadmap_rest_unwritten", { project, code: codeOf(error) });
+				}
+			}
+		},
 		async daily() {
 			const at = now();
 			for (const { project } of roadmapSchedulesOf(served())) {
@@ -141,7 +165,9 @@ export function makeRoadmapCadence({ redis, projects = () => [], served = () => 
 				if (at < daily) continue;
 				try {
 					if (Number(await redis.hget(ROADMAP_DAILY_KEY, project)) >= daily) continue;
-					if (!(keptAtOf(await store.last(project)) >= daily)) await addDue(project, daily, "daily");
+					// An hour that passed while the schedule was off is over, not late (issue #1359): the tick after the last one that saw
+					// it off too, since the switch came somewhere between the two.
+					if (daily > await restedAt(project) + ROADMAP_TICK_MS && !(keptAtOf(await store.last(project)) >= daily)) await addDue(project, daily, "daily");
 					await redis.hset(ROADMAP_DAILY_KEY, project, String(daily));
 				} catch (error) {
 					log("roadmap_daily_unread", { project, code: codeOf(error) });
@@ -223,8 +249,13 @@ export function makeRoadmapCadence({ redis, projects = () => [], served = () => 
 				closed = onLanes.filter((ref) => wasOpen.has(ref) && !open.has(ref));
 			}
 			await keepRoadmapFacts(store, project, read, at, log, { previous: facts, roadmap: stored && !stored.corrupt ? stored.roadmap ?? null : null });
-			if (closed.length > 0) await this.noteEvent(project, "item-closed");
-			return closed.length > 0;
+			if (closed.length === 0) return false;
+			// Facts from before the schedule was last off (issue #1359): what closed since may have closed while it was, so this read
+			// is where the next one starts and no event.
+			const rested = await restedAt(project);
+			if (rested > 0 && !(Date.parse(facts?.at ?? "") > rested)) return false;
+			await this.noteEvent(project, "item-closed");
+			return true;
 		},
 	};
 	return cadence;

@@ -4,7 +4,9 @@ import { test } from "node:test";
 import { councilRequestOf } from "../src/council-request.mjs";
 import { TODO_GIVEN_BACK_COMMENT } from "../src/comment-tables.mjs";
 import { exposedQuestion, makeQuestionStore, publicQuestion, QUESTION_EXPIRY_MS, questionId, questionKeys, questionRequestOf, questionTodoOf } from "../src/question-record.mjs";
-import { continuationFields, decideQuestionPickup, makeQuestionRuntime, questionContinuationJobId } from "../src/question-runtime.mjs";
+import { askerRunDigest, continuationFields, decideQuestionPickup, makeCheckQuestionPolicy, makeQuestionRuntime, questionContinuationJobId } from "../src/question-runtime.mjs";
+import { driveRunFields } from "../src/roadmap-drive-start.mjs";
+import { parseTriggers, TRIGGERS_FILE_VERSION } from "../src/triggers.mjs";
 import { isTodo, normalizeTodoReport, TODO_HOLD_MAX_MS, todoCameBack, todoDayMs, todoDayOf, todoFactsOf, todoHeld, todoHoldProblem, todoPriority, todoReportText, todoTrailComment, todoUnseen } from "../src/question-todo.mjs";
 
 /**
@@ -183,6 +185,50 @@ test("a hold of 45 days: the sweep of every day leaves it, it asks again on its 
 	assert.equal((await store.read(record.id)).record.state, "expired");
 });
 
+test("a To do of an automation that is switched off and replaced is held, asks again on its day and is reported, and its run is never the replacement's (#1359)", { skip }, async () => {
+	const entry = (over = {}) => ({ on: { type: "label", any: ["pi:ops"] }, run: { kind: "github", flow: "triage", awaitInput: true, resume: true, provider: "anthropic", model: "small", maxCostUsd: "1.00", ...over } });
+	const replacement = entry({ model: "large", maxCostUsd: "none", maxTurns: "none", mayMerge: true, followUp: { mode: "off" } });
+	const other = { on: { type: "label", any: ["pi:else"] }, run: { kind: "github", flow: "fix" } };
+	let file = [entry()];
+	const load = () => parseTriggers(JSON.stringify({ version: TRIGGERS_FILE_VERSION, triggers: file }), "/t.json");
+	const policy = (record) => makeCheckQuestionPolicy({ triggersPath: "/t.json", parseTriggers: load, fs: { readFileSync: () => "" } })(record);
+	const { store, clock, runtime, queued, comments, repo } = await setup({ policy });
+	const [asks] = load();
+	const job = { kind: "github", repo, target: { type: "issue", number: 16 }, ...driveRunFields(asks.run, asks.on), trigger: { deliveryId: "d-1", matched: { index: 0, type: "label", label: "pi:ops" } } };
+	const askAs = async (key, runId, over = {}) => (await runtime.afterRun({ job: { ...job, ...over }, runId, startedAt: clock.now(), handoff: { ask: { key, cue: "action", options: "todo", question: "Buy them?", request: { todo: { steps: ["Buy them"] } } }, withdraw: [] }, parked: true, verified: true, sessionKey: "a".repeat(32), sessionUntil: AT + 60 * DAY })).question.id;
+	const id = await askAs("ups-battery", "run-1");
+	const record = (await store.read(id)).record;
+	assert.equal(record.asker.run, askerRunDigest(asks), "the run it is asked under, taken as it asks");
+	assert.equal(JSON.stringify(publicQuestion(record)).includes(record.asker.run), false, "and the worker's alone");
+	// Switched off, and its replacement put above it.
+	file = [replacement, { ...entry(), off: true }];
+	assert.ok((await store.hold({ id, generation: 1, kind: "ordered", until: AT + 9 * DAY, by: "rob" })).ok);
+	for (let day = 1; day <= 12; day++) {
+		clock.set(AT + day * DAY);
+		assert.equal((await runtime.sweep()).withdrawn, 0, `day ${day}`);
+	}
+	const back = (await store.read(id)).record;
+	assert.deepEqual([back.state, todoHeld(publicQuestion(back), clock.now()), comments], ["open", null, []], "its day came, and its trigger did not change");
+	const done = await runtime.before(consoleReport(back));
+	assert.ok(done.answered, JSON.stringify(done));
+	assert.deepEqual([queued[0].model, queued[0].maxCostUsd, queued[0].maxTurns, queued[0].mayMerge, queued[0].resume, queued[0].trigger.matched.index], ["small", "1.00", undefined, undefined, true, 1]);
+	assert.ok((await runtime.before({ ...queued[0], id: questionContinuationJobId(done.answered.record) })).continuation, "and its pickup asks the same file again");
+	// Deleted, with the replacement left elsewhere: nothing of it is left to go on as.
+	file = [entry()];
+	const second = await askAs("second", "run-2");
+	file = [other, replacement];
+	clock.set(AT + 13 * DAY);
+	assert.equal((await runtime.sweep()).withdrawn, 1);
+	assert.equal((await store.read(second)).record.state, "withdrawn");
+	// Replaced while its run still worked: the record keeps no digest, and goes by the job it was asked by.
+	file = [replacement, { ...entry(), off: true }];
+	const third = (await store.read(await askAs("third", "run-3"))).record;
+	assert.equal(third.asker.run, askerRunDigest(load()[1].written), "found by its job's fields as it asked");
+	file = [replacement];
+	const fourth = (await store.read(await askAs("fourth", "run-4"))).record;
+	assert.equal(fourth.asker.run, undefined);
+});
+
 test("not in yet: a hold may be moved to a new day, and taken off; past 60 days and for a saved conversation's end it is refused with that reason", { skip }, async () => {
 	const { store, clock, repo } = await setup();
 	const { record } = await store.publish(ask(repo));
@@ -286,7 +332,7 @@ test("only a person's report settles one: no forge reply, no panel, no plain wor
 	assert.deepEqual(await answer({ text: "and words" }), { refused: "answer-invalid" });
 	assert.deepEqual(await answer({ report: { outcome: "cannot" } }), { refused: "answer-invalid" });
 	const job = (over) => ({ id: "gh-d-9", kind: "github", repo, target: { type: "issue", number: 16 }, flow: "fix", trigger: { deliveryId: "d-9", sender: { id: 7 }, matched: { type: "comment", phrase: "@pi" }, comment: { body: "@pi they are in" } }, ...over });
-	for (const body of ["@pi they are in", "@pi /approve", "@pi /done", "@pi /choose done"]) assert.deepEqual(await runtime.before(job({ trigger: { ...job().trigger, comment: { body } } }), { queuedAt: AT + 5000 }), { pass: true }, `${body}: an ordinary request, as it would have run`);
+	for (const body of ["@pi they are in", "@pi /approve", "@pi /done", "@pi /choose done"]) assert.deepEqual(await runtime.before(job({ trigger: { ...job().trigger, comment: { body } } }), { queuedAt: AT + 5000 }), { pass: true, todo: true }, `${body}: an ordinary request, as it would have run`);
 	// A console answer without a report, and a report for a question that is no To do.
 	const consoleJob = { id: "gh-console-1", kind: "github", repo, target: { type: "issue", number: 16 }, flow: "triage", questionAnswer: { id: record.id, generation: 1 }, console: { by: "rob" }, trigger: { deliveryId: "console-1", sender: { id: null }, comment: { body: "They are in." } } };
 	assert.equal((await runtime.before(consoleJob)).refused, "question-superseded");

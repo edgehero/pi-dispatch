@@ -12,6 +12,8 @@ import { isResidentsNearMiss, residentsBlockVersion, validateResidents } from ".
 import { dispatchersBlockVersion, isDispatchersNearMiss, validateDispatchers } from "./dispatcher-contract.mjs";
 import { validateMergeGrant } from "./merge-grant.mjs";
 import { validateFollowUp } from "./follow-up.mjs";
+// Issue #1359: an automation's own name, its rule in a module the console's pages import without this one.
+import { automationNameProblem } from "./automation-name.mjs";
 // Re-exported for the console's tool guard (`wideningFieldRefusal`), which refuses the block at any depth of a call.
 export { isResidentsNearMiss };
 /**
@@ -96,6 +98,46 @@ export const ON_TYPES = new Set(["cron", "label", "comment", "pull_request", "is
  * is a spent one-shot firing again, and this shape makes that bug unwritable.
  */
 export const DISARMED_TYPE = "disarmed";
+
+/**
+ * The `on.type` an automation that is switched OFF normalizes to (issue #1359, `DES-AUTOMATION-OFF-BESIDE-AS-WRITTEN`):
+ * `off: true` beside `on` and `run`. Producible only by this validator, as `DISARMED_TYPE` is, so what is off is matched,
+ * scheduled and offered by nothing, by construction, whichever reader forgets to ask.
+ *
+ * NOT the disarmed sentinel, which empties `run` for good: a spent one-shot has nothing left to do, while a job of an
+ * automation that was just switched off is still in line, its question still waits for an answer and its pull request may
+ * still get a follow-up, and each of those is judged by the entry it came from. So the normalized entry keeps the one the
+ * file holds beside the sentinel, as `written`, whole and validated, and the readers that judge work already begun ask for
+ * it by name (`asWritten`). REJECTED: the real entry with a flag, which starts a run wherever one consumer forgets to look;
+ * and the sentinel alone, under which every policy check would refuse or withdraw the work that was promised to go on.
+ */
+export const OFF_TYPE = "off";
+
+/**
+ * Where an entry stands in the file, as a refusal names one with no id of its own (issue #1359). A person counts rows from 1, as
+ * every page does, and reads `triggers[1]` in the file or sends `index` to a tool, so both numbers are said: "index 1" alone
+ * was the second entry, and read as the first.
+ */
+export const triggerAt = (index) => `trigger row ${index + 1} (index ${index})`;
+
+/** Whether a normalized entry is of an automation that is switched off. A raw entry of the file says it itself (`off: true`). */
+export function isOff(entry) {
+	return entry?.on?.type === OFF_TYPE;
+}
+
+/**
+ * A normalized entry as the file has it, on or off (issue #1359): what every check of work ALREADY BEGUN reads, so switching
+ * an automation off changes nothing for a job in line, an open question or approval, a resumed or recovered run, a follow-up
+ * or a merge grant's next look. Never what decides whether something new starts. A spent one-shot is still the sentinel.
+ */
+export function asWritten(entry) {
+	return isOff(entry) ? entry.written : entry;
+}
+
+/** `asWritten` for a whole list, each entry at its own place, so a matched index finds the same automation. */
+export function entriesAsWritten(entries) {
+	return Array.isArray(entries) ? entries.map(asWritten) : entries;
+}
 
 // `RUN_KINDS` and `FORGE_KINDS` come from the forge table (forges.mjs) rather than being written out
 // here. They differ by exactly `local`, and that difference IS the on x run matrix below: a webhook
@@ -405,8 +447,8 @@ export const TRIGGERS_FILE_VERSION = 21;
  * on a run that records as clean. Stamped, every older worker holds every job and an older receiver keeps its last good
  * file, so the fleet is upgraded before the first lock is named.
  *
- * Version 21 is a value rule's too (issue #1456): `maxTurns` or `maxCostUsd` at `"none"`, no limit
- * (`TRIGGER_RUN_VALUE_VERSIONS`).
+ * Version 21 is two value rules' of one release: `maxTurns` or `maxCostUsd` at `"none"`, no limit (issue #1456,
+ * `TRIGGER_RUN_VALUE_VERSIONS`), and an automation switched off, `off: true` on an entry (issue #1359, `TRIGGER_VALUE_VERSIONS`).
  *
  * `thinkingLevel` (issue #1409), at 20: an older loader drops the level and runs every job of the trigger at pi's default,
  * `medium`, on a run that records as clean. Stamped, every older worker holds every job, an older receiver keeps its last
@@ -438,6 +480,10 @@ export const TRIGGERS_BLOCK_VERSIONS = Object.freeze({ residents: 14 });
  * its next start fails) where a stamp makes it defer. Empty until a value needs one.
  */
 export const TRIGGER_VALUE_VERSIONS = Object.freeze({
+	// Issue #1359, at 21: an older loader ignores an entry's keys but `on` and `run`, so it would go on starting runs of an
+	// automation a person switched off. Only `true` needs it: `off: false` is what every older build does anyway. `name` has no
+	// rule here, since a build that does not know it shows the skill and the row, which is what it showed before.
+	off: (off) => (off === true ? 21 : 1),
 	on: (on) => on && Object.hasOwn(on, "closeActors") ? 10 : on && ["forge", "debounceSeconds", "reviewAuthors"].some((key) => Object.hasOwn(on, key)) ? 5 : 1,
 	// Issue #917: `run.awaitInput: true` without `run.resume: true` (fresh mode). Read off the whole `run`, since the
 	// value alone cannot say which mode it is. An older loader refuses that pairing as broken; stamped, it defers instead.
@@ -656,7 +702,7 @@ export function parseTriggersDocument(text, path, { supported = TRIGGERS_FILE_VE
 	// Issue #1097: the dispatchers block, after the triggers, since each input names one of the file's watch rules, and with
 	// the watch rule's own decision model admission. No version row: an older build ignores the block, so after a rollback
 	// it decides nothing and spends nothing, and a queued decision is refused as a job kind that build does not know.
-	const dispatchers = validateDispatchers(parsed.dispatchers, path, { watchRules: new Set(triggers.filter((t) => t.on.type === "watch").map((t) => t.on.id)), resolveModel: admittedDecisionModel });
+	const dispatchers = validateDispatchers(parsed.dispatchers, path, { watchRules: new Set(entriesAsWritten(triggers).filter((t) => t.on.type === "watch").map((t) => t.on.id)), resolveModel: admittedDecisionModel });
 	// Issue #761: a block, a `run` key or a value that needs a higher version than the file declares, after every other
 	// check so a broken file names its first broken entry as it always did. Such a file was hand-edited or written by a
 	// writer that dropped the stamp, and an older loader would read it without the key, or refuse the value as broken
@@ -672,21 +718,73 @@ export function parseTriggersDocument(text, path, { supported = TRIGGERS_FILE_VE
 	entries.forEach((entry, index) => {
 		const declared = parsed.version ?? 1;
 		const short = underDeclared(Object.keys(entry.run), runTable, parsed.version);
-		if (short) throw configError(`trigger at index ${index}: run.${short.field} needs triggers file version ${needOf(short, entry.run, runValueTable)}, and the file declares ${declared}: ${path}`);
+		if (short) throw configError(`${triggerAt(index)}: run.${short.field} needs triggers file version ${needOf(short, entry.run, runValueTable)}, and the file declares ${declared}: ${path}`);
 		const shortEntry = valueUnderDeclared(entry, entryValueTable, parsed.version);
-		if (shortEntry) throw configError(`trigger at index ${index}: ${shortEntry.field} holds a value that needs triggers file version ${shortEntry.needs}, and the file declares ${declared}: ${path}`);
+		if (shortEntry) throw configError(`${triggerAt(index)}: ${shortEntry.field} holds a value that needs triggers file version ${shortEntry.needs}, and the file declares ${declared}: ${path}`);
 		const shortRun = valueUnderDeclared(entry.run, runValueTable, parsed.version);
-		if (shortRun) throw configError(`trigger at index ${index}: run.${shortRun.field} holds a value that needs triggers file version ${shortRun.needs}, and the file declares ${declared}: ${path}`);
+		if (shortRun) throw configError(`${triggerAt(index)}: run.${shortRun.field} holds a value that needs triggers file version ${shortRun.needs}, and the file declares ${declared}: ${path}`);
 	});
 	return { triggers, secretBundles, modelRoles, ...(parsed.answerRules !== undefined ? { answerRules } : {}), ...(parsed.standingAnswers !== undefined ? { standingAnswers } : {}), ...(parsed.zeroTouch !== undefined ? { zeroTouch } : {}), ...(parsed.watchSources !== undefined ? { watchSources } : {}), ...(residents !== undefined ? { residents } : {}), ...(dispatchers !== undefined ? { dispatchers } : {}) };
 }
 
+/**
+ * One entry, its own two fields judged here and the rest by its kind (`normalizeKind`): `name`, which the entry keeps
+ * whatever it normalizes to, and `off`. An entry that is off is validated in full first, as a disarmed one is, so it keeps
+ * its place, its id stays taken, an off comment rule keeps its forge's one place, and switching it on again can only bring
+ * back what the loader already took. A one-shot that is off is not spent: `written` is the armed entry.
+ */
 function normalizeTrigger(entry, index, path, state) {
-	const at = `trigger at index ${index}`;
+	const at = triggerAt(index);
 
 	if (entry === null || typeof entry !== "object") {
 		throw configError(`${at}: must be an object: ${path}`);
 	}
+	const name = validateAutomationName(entry, at, path);
+	const off = validateOff(entry, at, path);
+	const normalized = normalizeKind(entry, index, path, state);
+	const written = name === undefined ? normalized : { ...normalized, name };
+	return off ? { on: { type: OFF_TYPE }, run: {}, ...(name !== undefined && { name }), written } : written;
+}
+
+/**
+ * The entry's `name` (issue #1359), or undefined: what a person calls the automation, 1 to 60 characters on one line with
+ * nothing in it a reader does not see (`automationNameProblem`). The refusal never repeats it: free text, and this message
+ * reaches a log line. Surrounding blanks are left out, as a project's name is read.
+ */
+function validateAutomationName(entry, at, path) {
+	if (entry.name === undefined) return undefined;
+	const problem = automationNameProblem(entry.name);
+	if (problem !== null) throw configError(`${at}: name ${problem}: ${path}`);
+	return entry.name.trim();
+}
+
+/**
+ * The words a person may write for the switch (issue #1359), as their letters alone: `disabled`, `enabled`, `isOff`, `OFF`.
+ * The loader ignores an entry's other keys, so an automation its author believes is off would go on starting paid runs.
+ */
+const OFF_NEAR_MISSES = Object.freeze(["off", "isoff", "turnoff", "turnedoff", "switchoff", "switchedoff", "disable", "disabled", "isdisabled", "enable", "enabled", "isenabled", "active", "isactive", "inactive", "pause", "paused"]);
+
+/** Whether `key` is a spelling of the switch that is not the field itself. */
+export function isOffNearMiss(key) {
+	return key !== "off" && OFF_NEAR_MISSES.includes(String(key).toLowerCase().replace(/[^a-z]/g, ""));
+}
+
+/** The entry's `off` (issue #1359): strictly boolean, beside `on` and `run` and nowhere else, and false when absent. */
+function validateOff(entry, at, path) {
+	for (const [label, source] of [["", entry], ["on.", entry.on], ["run.", entry.run]]) {
+		for (const key of source !== null && typeof source === "object" ? Object.keys(source) : []) {
+			if (isOffNearMiss(key) || (label !== "" && key === "off")) throw configError(`${at}: ${label}${key} is not a field -- did you mean "off": true, beside "on" and "run"? An automation is on unless that field is true, so a near miss is refused rather than dropped: ${path}`);
+		}
+	}
+	if (entry.off === undefined) return false;
+	if (typeof entry.off !== "boolean") throw configError(`${at}: off must be true or false (got ${JSON.stringify(entry.off)}): ${path}`);
+	return entry.off;
+}
+
+/** An entry by its kind, whether it is on or off: `on` and `run`, validated whole. */
+function normalizeKind(entry, index, path, state) {
+	const at = triggerAt(index);
+
 	const { on, run } = entry;
 	if (on === null || typeof on !== "object") {
 		throw configError(`${at}: "on" must be an object: ${path}`);
@@ -779,7 +877,7 @@ function normalizeTrigger(entry, index, path, state) {
  * normalizer keeps every local-workspace restriction. Neither half sees a fabricated event or executes code.
  */
 function normalizeLocalEvent(on, run, index, path, state) {
-	const at = `trigger at index ${index}`;
+	const at = triggerAt(index);
 	if (!isForgeKind(on.forge)) throw configError(`${at}: a local event command requires on.forge (${FORGE_KINDS.join("|")}): ${path}`);
 	if (typeof on.id !== "string" || !LOCAL_EVENT_ID_RE.test(on.id)) throw configError(`${at}: a local event command requires on.id (1 to 64 letters, digits, dot, underscore or dash, starting with a letter or digit): ${path}`);
 	if (state.seenLocalEventIds.has(on.id)) throw configError(`${at}: duplicate local event on.id: ${path}`);
@@ -901,7 +999,7 @@ function normalizeWatchDecisionConfig(value, issue) {
  * as seen, so a duplicate is refused whichever kind either entry is.
  */
 function cronIdentity(on, index, path, state) {
-	const at = `trigger at index ${index}`;
+	const at = triggerAt(index);
 
 	const id = on.id;
 	if (!isNonEmptyString(id)) {
@@ -1676,7 +1774,7 @@ function validateCommand(run, at, path, { onType }) {
  * invariant. Returns the normalized `{any, all, none}`.
  */
 function validatePredicate(on, index, path, requirePositive) {
-	const at = `trigger at index ${index}`;
+	const at = triggerAt(index);
 	for (const key of ["any", "all", "none"]) {
 		const selector = on[key];
 		if (selector === undefined) continue;
@@ -3249,7 +3347,7 @@ function validateWaitFor(on, run, at, path, { onType }) {
 }
 
 function normalizeLabel(on, run, index, path) {
-	const at = `trigger at index ${index}`;
+	const at = triggerAt(index);
 	const predicate = validatePredicate(on, index, path, true);
 	validateNumber(on, at, path, { onType: "label" });
 	validateOnce(on, run, at, path, { onType: "label" });
@@ -3295,7 +3393,7 @@ function normalizeLabel(on, run, index, path) {
 }
 
 function normalizeComment(on, run, index, path, state) {
-	const at = `trigger at index ${index}`;
+	const at = triggerAt(index);
 	if (!isNonEmptyString(on.phrase)) {
 		throw configError(`${at}: comment trigger on.phrase must be a non-empty string: ${path}`);
 	}
@@ -3360,7 +3458,7 @@ function normalizeComment(on, run, index, path, state) {
  * itself on the wrong #5 hurts most. Under the split, the type IS the discriminator.
  */
 function normalizeIssue(on, run, index, path) {
-	const at = `trigger at index ${index}`;
+	const at = triggerAt(index);
 
 	// Kind first: on azure the whole TYPE is unsupported, and hearing that beats hearing that one
 	// action word is. See ISSUE_ACTIONS for why, and validateResumeFlag for the "not yet covered"
@@ -3438,7 +3536,7 @@ function normalizeIssue(on, run, index, path) {
 }
 
 function normalizePullRequest(on, run, index, path) {
-	const at = `trigger at index ${index}`;
+	const at = triggerAt(index);
 
 	const actions = on.action;
 	if (!Array.isArray(actions) || actions.length === 0) {

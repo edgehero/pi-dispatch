@@ -185,6 +185,8 @@ page shows the answer):
 | Tool | What it does | How |
 |---|---|---|
 | `dispatch_trigger_add`, `dispatch_trigger_edit`, `dispatch_trigger_delete` | Adds, changes or deletes a trigger. | A proposal |
+| `dispatch_trigger_off` | Switches one automation [off](triggers.md#a-name-and-switching-one-off): nothing new starts it, what it began goes on. | At once |
+| `dispatch_trigger_on`, `dispatch_trigger_name` | Switches one on again, or changes what it is called. | A proposal |
 | `dispatch_pause_add` | Adds a pause window (quiet hours for a repository, a folder or everything). | At once |
 | `dispatch_pause_edit`, `dispatch_pause_delete` | Changes or deletes a pause window. | A proposal |
 | `dispatch_limit_add`, `dispatch_limit_edit`, `dispatch_limit_delete` | Adds, changes or deletes a scoped limit. | A proposal |

@@ -162,6 +162,7 @@ import { makeGitHubAuth } from "@edgehero/pi-dispatch/get-token";
 import { enqueueDeferredStartWake, enqueueGitHubJob, makeQueue } from "@edgehero/pi-dispatch/queue";
 import { isDateLabel } from "@edgehero/pi-dispatch/deferred-start";
 import { FORGE_JOB_RETENTION_S } from "@edgehero/pi-dispatch/retention";
+import { RECEIVER_READS } from "@edgehero/pi-dispatch/receiver-status";
 import { POLLER_CYCLE_BEAT_MS, POLLER_GRACE_MS, POLLER_TTL_MAX_MS, makePollerBeat, triggersDigest } from "@edgehero/pi-dispatch/poller-status";
 import { trySteer } from "./steer.mjs";
 import { holdAfterDedup, holdBeforeLabel } from "./held.mjs";
@@ -367,7 +368,7 @@ export async function startPoller(env = process.env, deps = {}) {
 	} catch {
 		// makePollerBeat logs poller_status_unavailable for the missing name.
 	}
-	const pollerStatus = makePollerStatusFn({ client: redisClient, name: pollerName, version: RECEIVER_VERSION, now, log: (event, fields) => out({ event, ...fields }) });
+	const pollerStatus = makePollerStatusFn({ client: redisClient, name: pollerName, version: RECEIVER_VERSION, reads: RECEIVER_READS, now, log: (event, fields) => out({ event, ...fields }) });
 	// Issue #1136 (`INT-JOB-LIFECYCLE-FEED`): the poller's lines of the job lifecycle feed, in this host's logs folder under
 	// the name a worker here takes, the receiver's own writer with the `poller` word.
 	const realFeed = queueFn === undefined || queueFn === null;

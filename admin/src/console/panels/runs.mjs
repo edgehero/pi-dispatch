@@ -29,7 +29,7 @@ import { DEFER_TIME_MAX_MS } from "@edgehero/pi-dispatch/defer-reasons";
 import { RUN_KINDS } from "@edgehero/pi-dispatch/forges";
 import { PROJECT_ID_RE } from "@edgehero/pi-dispatch/projects";
 import { forgeLinkOf } from "../../read-model.mjs";
-import { RUN_FILTER_FIELDS, runVenueOf, triggerIdentityOf, triggerRowOnly } from "../../run-filter.mjs";
+import { RUN_FILTER_FIELDS, localEventFilterValue, runVenueOf, triggerIdentityOf, triggerRowOnly } from "../../run-filter.mjs";
 import { OUTCOME_KEYS, OUTCOME_KEY_WORDS, VENUE_LABEL, rowNumber } from "../../words.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
@@ -127,12 +127,15 @@ function without(filter, ...fields) {
 
 /**
  * A trigger value as a person reads it: a triggers-file position by its row number ("row 2"), with its identity where
- * the value names it ("row 2, github label", issue #1073), a scheduler id as itself.
+ * the value names it ("row 2, github label", issue #1073), a scheduler id as itself. Where today's file gives that very
+ * trigger a name (issue #1359), the name first: never by a row alone, which another trigger may have held.
  */
-function triggerLabel(v) {
+function triggerLabel(v, view) {
   const identity = triggerIdentityOf(v);
-  if (identity !== null) return `row ${rowNumber(identity.index)}, ${identity.kind} ${identity.type.replace(/_/g, " ")}`;
-  return /^\d{1,4}$/.test(v) ? `row ${rowNumber(Number(v))}` : v;
+  const listed = view?.data?.runTriggers?.triggers;
+  const t = (Array.isArray(listed) ? listed : []).find((r) => (identity !== null ? r.index === identity.index && r.forge === identity.kind && r.type === identity.type : r.id === v || localEventFilterValue({ forge: r.forge, id: r.id }) === v));
+  const words = identity !== null ? `row ${rowNumber(identity.index)}, ${identity.kind} ${identity.type.replace(/_/g, " ")}` : /^\d{1,4}$/.test(v) ? `row ${rowNumber(Number(v))}` : v;
+  return typeof t?.name === "string" ? `${t.name} (${words})` : words;
 }
 
 /**
@@ -142,9 +145,9 @@ function triggerLabel(v) {
 export const RUNS_TRIGGER_ROW_ONLY = "This link names a trigger by its row alone, so a run of another trigger that held that row is listed too. Choose the trigger in the filter to list its runs alone.";
 
 /** A filter value as its chip shows it: an outcome key by its word, a trigger by `triggerLabel`, the rest as given. */
-function chipValue(field, v) {
+function chipValue(field, v, view) {
   if (field === "outcome") return Object.hasOwn(OUTCOME_KEY_WORDS, v) ? OUTCOME_KEY_WORDS[v].word : v;
-  if (field === "trigger") return triggerLabel(v);
+  if (field === "trigger") return triggerLabel(v, view);
   if (field === "problems") return "only problems";
   if (field === "project" && v === "~") return "No project recorded";
   return v;
@@ -193,14 +196,14 @@ export function runsFiltersModel(view) {
       pick("kind", RUN_KINDS),
       pick("reason", listOf(values.reason)),
       pick("flow", listOf(values.flow)),
-      pick("trigger", listOf(values.trigger), triggerLabel),
+      pick("trigger", listOf(values.trigger), (v) => triggerLabel(v, view)),
       pick("host", listOf(values.host)),
       pick("backend", listOf(values.backend)),
       pick("model", listOf(values.model)),
     ],
     repo: { label: FILTER_LABELS.repo, id: "rf-repo", input: { id: "rf-repo", name: "repo", value: f.repo ?? null, placeholder: "owner/name", autocomplete: "off", spellcheck: false } },
     hidden: ["project", "problems", "touched", "days", "scope"].filter((k) => typeof f[k] === "string").map((k) => [k, f[k]]),
-    applied: set.map((k) => ({ label: FILTER_LABELS[k], value: chipValue(k, f[k]), href: runsHref(without(f, k)) })),
+    applied: set.map((k) => ({ label: FILTER_LABELS[k], value: chipValue(k, f[k], view), href: runsHref(without(f, k)) })),
   };
 }
 

@@ -47,8 +47,11 @@ import { folderTaskOfJob } from "./local-item.mjs";
  */
 
 import nodeFs from "node:fs";
-import { parseTriggers, parseTriggersDocument, triggersFileNewer, triggersFileVersionFor, triggersFileVersionProblem } from "./triggers.mjs";
+import { basename, dirname } from "node:path";
+import { asWritten, entriesAsWritten, isOff, parseTriggers, parseTriggersDocument, triggerAt, triggersFileNewer, triggersFileVersionFor, triggersFileVersionProblem } from "./triggers.mjs";
 import { cronJobId, isCronTriggerOf, isForgeTriggerOf } from "./trigger-identity.mjs";
+import { scheduledForMillis } from "./bullmq-internals.mjs";
+import { causeOf } from "./work-record.mjs";
 import { heldDocument } from "./held-document.mjs";
 import { findDuplicateKey } from "./json-duplicates.mjs";
 import { isLockList, lockUnion } from "./named-locks.mjs";
@@ -394,28 +397,29 @@ export async function disarmTrigger({ triggersPath, index, number, flow, command
 					parseTriggers(currentText, triggersPath);
 					const copy = structuredClone(raw);
 					if (copy.triggers[index]?.on) delete copy.triggers[index].on.disarmed;
-					const current = parseTriggers(JSON.stringify(copy), triggersPath)[index];
+					// As written (issue #1359): the run that spends it may end after its automation was switched off.
+					const current = asWritten(parseTriggers(JSON.stringify(copy), triggersPath)[index]);
 					if (!current || localEventDigest(current) !== localEvent.digest) return { invalid: "local event definition changed; disarm not written" };
 				} catch { return { invalid: "local event definition unreadable; disarm not written" }; }
 			}
 			const entry = entries?.[index];
 			if (!entry || typeof entry !== "object") {
-				return { invalid: `no trigger at index ${index} -- the file changed since this job matched; not disarming a stranger` };
+				return { invalid: `no ${triggerAt(index)} -- the file changed since this job matched; not disarming a stranger` };
 			}
 			if (entry.on?.once !== true) {
-				return { invalid: `trigger at index ${index} is not an armed one-shot -- the file changed since this job matched; not disarming a stranger` };
+				return { invalid: `${triggerAt(index)} is not an armed one-shot -- the file changed since this job matched; not disarming a stranger` };
 			}
 			if (entry.on?.number !== number) {
-				return { invalid: `trigger at index ${index} names item #${entry.on?.number}, this job matched #${number} -- a re-attributed index refuses rather than disarming a stranger` };
+				return { invalid: `${triggerAt(index)} names item #${entry.on?.number}, this job matched #${number} -- a re-attributed index refuses rather than disarming a stranger` };
 			}
 			// Compared only when the caller supplied one, and BOTH lanes checked when it did: a job
 			// carries exactly one of flow/command, and the entry must agree on which lane as well as
 			// the name -- a flow job must not spend a command one-shot that took the same slot.
 			if (flow !== undefined && (entry.run?.flow !== flow || entry.run?.command !== undefined)) {
-				return { invalid: `trigger at index ${index} does not dispatch flow ${JSON.stringify(flow)} -- the entry changed since this job matched; not disarming a stranger` };
+				return { invalid: `${triggerAt(index)} does not dispatch flow ${JSON.stringify(flow)} -- the entry changed since this job matched; not disarming a stranger` };
 			}
 			if (command !== undefined && (entry.run?.command !== command || entry.run?.flow !== undefined)) {
-				return { invalid: `trigger at index ${index} does not dispatch command ${JSON.stringify(command)} -- the entry changed since this job matched; not disarming a stranger` };
+				return { invalid: `${triggerAt(index)} does not dispatch command ${JSON.stringify(command)} -- the entry changed since this job matched; not disarming a stranger` };
 			}
 			if (entry.on.disarmed !== undefined) {
 				return { already: true };
@@ -476,6 +480,8 @@ export function makeDisarmOnce({ triggersPath, fs = nodeFs, log = () => {}, disa
 	return async function disarmOnce({ job, endedAt, result, error }) {
 		// A stale queue entry never spends the live generation that replaced it, even under the same reviewed rule.
 		if (job?.data?.localEvent && String(result?.reason ?? error?.reason ?? "").startsWith("local-event-")) return;
+		// Issue #1359: a one-shot that is switched off is still armed, so a start refused for the switch spends nothing.
+		if (result?.reason === "automation-off") return;
 		try {
 			const localEvent = job?.data?.localEvent;
 			const matched = localEvent?.once === true ? localEvent : job?.data?.trigger?.matched;
@@ -542,6 +548,133 @@ export function makeCheckOnceSpent({ triggersPath, fs = nodeFs }) {
 		if (state.state !== "disarmed") return { ok: true };
 		if (state.jobId !== null && state.jobId === queueJobId) return { ok: true }; // our own earlier attempt
 		return { refused: true, at: state.at, jobId: state.jobId };
+	};
+}
+
+/** How far two machines' clocks may stand apart before a start counts as made after a switch (issue #1359). */
+export const SWITCHED_OFF_GRACE_MS = 10_000;
+
+/**
+ * When each automation of this host's file was switched off, as far as its worker can know (issue #1359): the file's last
+ * change when the worker first saw the entry off, kept while it stays off, so a later edit of another line does not move it.
+ * That is never before the switch, only at it or after, so nothing from before one is taken for a start made since. `look()`
+ * reads the file and never throws: one that does not load keeps what it knew. It is called at each change of the file
+ * (`watchSwitches`), or an automation switched on and off again between two jobs would keep its first time, and what it started
+ * in between would be refused.
+ *
+ * Kept by ROW, since two entries may be the same automation twice, each with a switch of its own. A row that moved takes its
+ * time along where both readings hold as many of that entry, the first for the first; one whose `run` was edited keeps it.
+ *
+ * `after(entry, at, index, grace)` is whether something at `at` (epoch ms) came after the switch of `entry`, an entry as written;
+ * false for one that is on. `index` is its row; left out, the entry is found by what it says, for a kind whose id the file holds
+ * once. `grace` is what `at` may be past the switch, for a time another machine's clock gave.
+ */
+export function makeSwitchedOffSince({ triggersPath, fs = nodeFs }) {
+	let rows = [];
+	const marksOf = ({ on, run }) => ({ event: JSON.stringify(on), whole: JSON.stringify([on, run]) });
+	const placesOf = (list, whole) => list.flatMap((row, i) => (row.whole === whole ? [i] : []));
+	const earlier = (now, i) => {
+		const [before, here] = [placesOf(rows, now[i].whole), placesOf(now, now[i].whole)];
+		if (before.length === here.length) return rows[before[here.indexOf(i)]].since;
+		return rows[i]?.event === now[i].event ? rows[i].since : null;
+	};
+	const look = () => {
+		try {
+			const entries = parseTriggers(fs.readFileSync(triggersPath, "utf8"), triggersPath);
+			const { mtimeMs = 0, ctimeMs = 0 } = fs.statSync(triggersPath) ?? {};
+			// `ctime` too: a file put back with the time it had (a restore) says nothing of when this host's began to say off.
+			const changed = Math.max(mtimeMs, ctimeMs) || Infinity;
+			const now = entries.map((entry) => ({ ...marksOf(asWritten(entry)), off: isOff(entry) }));
+			rows = now.map((row, i) => ({ ...row, since: row.off ? (earlier(now, i) ?? changed) : null }));
+			return entries;
+		} catch {
+			return null;
+		}
+	};
+	return {
+		look,
+		after(entry, at, index = null, grace = SWITCHED_OFF_GRACE_MS) {
+			look();
+			if (entry === undefined || entry === null) return false;
+			const { whole } = marksOf(entry);
+			const row = index === null ? rows.find((r) => r.whole === whole && r.since !== null) : rows[index]?.whole === whole ? rows[index] : undefined;
+			return typeof row?.since === "number" && Number.isFinite(at) && at > row.since + grace;
+		},
+	};
+}
+
+/**
+ * Looks at the switches again at every change of the triggers file (issue #1359), on a deployment whose worker does not follow
+ * the file for its schedules: without PI_TRIGGERS_FILE the gates below read `triggers.json` in the worker's folder all the same.
+ * Its DIRECTORY, since a writer puts a new file in its place. No baseline from the boot and no debounce, unlike the live-edit
+ * watches of start.mjs: a look is one small read that changes nothing where nothing changed, so it is made again after arming,
+ * which is what closes the gap a baseline is for. Returns `{ close }`; a platform that cannot watch is logged, and then each
+ * job's own look is what is left.
+ */
+export function watchSwitches({ triggersPath, look, log = () => {}, watchFn = nodeFs.watch }) {
+	const file = basename(triggersPath);
+	let watcher = null;
+	try {
+		watcher = watchFn(dirname(triggersPath) || ".", (_event, changed) => {
+			if (watcher !== null && (!changed || changed === file)) look();
+		});
+		watcher.on?.("error", (error) => log("switches_watch_unavailable", { reason: error?.code ?? "error" }));
+		watcher.unref?.();
+	} catch (error) {
+		log("switches_watch_unavailable", { reason: error?.code ?? "error" });
+	}
+	look();
+	return {
+		close: async () => {
+			const open = watcher;
+			watcher = null;
+			open?.close?.();
+		},
+	};
+}
+
+/**
+ * The gate for a job that started after its automation was switched off in this host's file (issue #1359): `(job, { queuedAt,
+ * queueJobId }) => { ok, off? } | { refused }`. An event's is an older receiver's or poller's, which refuses the file and goes on
+ * by the rules it had, or one of a machine whose file has the automation on. Only a start is judged: an answer, a recovery, a
+ * chained job, a follow-up and a drive's start go on with, or belong to, something that was begun or is refused where it is made.
+ * Whatever this cannot tell (a file that does not load, a row that is another trigger now, a job with no time) runs, as a
+ * one-shot's check does.
+ *
+ * A SCHEDULE's run comes from no receiver: while another machine's file differs no machine takes the schedule away
+ * (`DES-HOST-REGISTRY`), so it goes on firing, and any machine picks its runs up. It names no row, so its entry is the one with
+ * its id, which a file holds once, whatever else that entry says now: a file that differs is what brought the run here
+ * (`isCronTriggerOf` would hold the folder and the task equal, and let exactly that run through). Its time is the one its id
+ * says it was due (`repeat:<id>:<ms>`), NOT when it was queued: BullMQ queues a run as the one before it starts, so a nightly run
+ * of after the switch was in line since the night before it. That is an instant of the schedule and no clock's reading, so it has
+ * no grace: a run due five seconds after the switch is refused. One fired by hand or for a roadmap's due, on a machine whose file
+ * has it on, was queued as it started, so it goes by that.
+ *
+ * By the COMMENT's own time where the worker queued the job itself, later than it came in: a reply held while its run was
+ * parking (`replyReceivedAt`) and one a steered run ended without reading (`commentAt`). Both were said before the switch.
+ *
+ * `off` says of a reply (`parkedReply`) that it was given after the switch, so it may only go on with the run that waits: the
+ * processor then starts none where that run's session cannot be resumed. One given before it is judged as it was then.
+ */
+export function makeCheckSwitchedOff({ since }) {
+	return async function checkSwitchedOff(job, { queuedAt, queueJobId } = {}) {
+		const reply = job.parkedReply === true;
+		if ((!reply && !["start", "comment"].includes(causeOf(job))) || job.recoveryOf !== undefined || job.fork !== undefined || job.parentJobId !== undefined) return { ok: true };
+		const entries = since.look();
+		// A watch rule's and a local event's ids are other namespaces, and their own runtimes judge them.
+		const cronId = job.localEvent === undefined && job.watch === undefined ? cronJobId(job) : null;
+		if (cronId !== null) {
+			const row = entries?.findIndex((entry) => isOff(entry) && asWritten(entry).on.type === "cron" && asWritten(entry).on.id === cronId) ?? -1;
+			if (row === -1) return { ok: true };
+			const due = scheduledForMillis(queueJobId);
+			return since.after(asWritten(entries[row]), due ?? queuedAt, row, due === null ? SWITCHED_OFF_GRACE_MS : 0) ? { refused: true } : { ok: true };
+		}
+		const index = job.trigger?.matched?.index;
+		const entry = entries?.[index];
+		if (!isOff(entry) || !isForgeTriggerOf(entriesAsWritten(entries), asWritten(entry), job)) return { ok: true };
+		const at = [job.commentAt, job.replyReceivedAt, queuedAt].find((v) => Number.isSafeInteger(v));
+		if (!since.after(asWritten(entry), at, index)) return { ok: true };
+		return reply ? { ok: true, off: true } : { refused: true };
 	};
 }
 
@@ -731,7 +864,8 @@ export function makeCheckWaitSkew({ triggersPath, fs = nodeFs }) {
  * name can be reused: a job queued from an old entry must not borrow the flag of a different entry that took its id
  * later (review of PR #575). Every doubt (no path, no file, a file that does not parse, no cron entry with that id, an
  * entry that is not the one the job came from) answers false: the job then runs as an ordinary cron job, the direction
- * that grants nothing. Never throws.
+ * that grants nothing. Never throws. An automation that is switched off (issue #1359) keeps what it grants for the runs it
+ * started before, here and in every check below that asks the live file: off says what starts, never what a run may do.
  */
 /**
  * Issue #1254: the project a job's cron trigger still keeps the roadmap of (`run.roadmap.project`), read from the LIVE
@@ -743,7 +877,7 @@ export function makeCheckRoadmapFlag({ triggersPath, fs = nodeFs }) {
 		const id = job?.trigger?.id;
 		if (typeof triggersPath !== "string" || triggersPath === "" || typeof id !== "string") return null;
 		try {
-			const entry = parseTriggers(fs.readFileSync(triggersPath, "utf8"), triggersPath).find((t) => t.on.type === "cron" && t.on.id === id);
+			const entry = entriesAsWritten(parseTriggers(fs.readFileSync(triggersPath, "utf8"), triggersPath)).find((t) => t.on.type === "cron" && t.on.id === id);
 			const project = entry?.run?.roadmap?.project;
 			if (typeof project !== "string") return null;
 			return ["folder", "flow", "command", "task"].every((k) => entry.run[k] === job[k]) ? project : null;
@@ -758,7 +892,7 @@ export function makeCheckPortfolioFlag({ triggersPath, fs = nodeFs }) {
 		const id = job?.trigger?.id;
 		if (typeof triggersPath !== "string" || triggersPath === "" || typeof id !== "string") return false;
 		try {
-			const entry = parseTriggers(fs.readFileSync(triggersPath, "utf8"), triggersPath).find((t) => t.on.type === "cron" && t.on.id === id);
+			const entry = entriesAsWritten(parseTriggers(fs.readFileSync(triggersPath, "utf8"), triggersPath)).find((t) => t.on.type === "cron" && t.on.id === id);
 			if (entry?.run?.portfolio !== true) return false;
 			return ["folder", "flow", "command", "task"].every((k) => entry.run[k] === job[k]);
 		} catch {
@@ -812,7 +946,7 @@ export function makeCheckPrivateEndpoints({ triggersPath, fs = nodeFs } = {}) {
 		}
 		let entries;
 		try {
-			entries = parseTriggersDocument(text, triggersPath).triggers;
+			entries = entriesAsWritten(parseTriggersDocument(text, triggersPath).triggers);
 		} catch (error) {
 			return error?.newer === true ? { newer: true } : { unreadable: true };
 		}
@@ -824,7 +958,7 @@ export function makeCheckPrivateEndpoints({ triggersPath, fs = nodeFs } = {}) {
 			if (own.length > 0) {
 				for (const t of own) delete t.on.disarmed;
 				try {
-					entries = parseTriggersDocument(JSON.stringify(raw), triggersPath).triggers;
+					entries = entriesAsWritten(parseTriggersDocument(JSON.stringify(raw), triggersPath).triggers);
 				} catch {
 					return { refused: "private-endpoint-withdrawn" };
 				}
@@ -1122,7 +1256,8 @@ export function declaredLocks({ triggersPath, fs = nodeFs } = {}) {
 	if (typeof triggersPath !== "string" || triggersPath === "") return null;
 	try {
 		const locks = new Map();
-		parseTriggers(fs.readFileSync(triggersPath, "utf8"), triggersPath).forEach((t, index) => {
+		// Of automations that are off too (issue #1359): their jobs still in line hold and wait for these.
+		entriesAsWritten(parseTriggers(fs.readFileSync(triggersPath, "utf8"), triggersPath)).forEach((t, index) => {
 			for (const name of Array.isArray(t?.run?.locks) ? t.run.locks : []) {
 				if (!locks.has(name)) locks.set(name, []);
 				locks.get(name).push({ index, type: t.on?.type ?? null });

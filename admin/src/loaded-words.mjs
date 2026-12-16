@@ -926,10 +926,10 @@ export function hostLoadsRow(hostLoads, name) {
  * Approximate in the safe direction, as the publication is: the repository's part is decided at its base commit, which the
  * foot says.
  */
-export function sandboxFreshLine({ hostLoads, host, triggerIndex, withholdsPackages = false, excludes = [], image = null, mcp = null }) {
+export function sandboxFreshLine({ hostLoads, host, triggerIndex, called = `trigger ${triggerIndex + 1}`, withholdsPackages = false, excludes = [], image = null, mcp = null }) {
   const row = hostLoadsRow(hostLoads, host);
   const first = noOverlay(hostPiFor(row, image));
-  const unknown = (why) => [`${first} What a job of trigger ${triggerIndex + 1} would load on this host is unknown: ${why}.`];
+  const unknown = (why) => [`${first} What a job of ${called} would load on this host is unknown: ${why}.`];
   if (row.state === "unknown") return unknown(row.why === "unreachable" ? "the hosts’ doctor runs could not be read" : row.why === "unreadable" ? "its last doctor run could not be read" : "it has published no doctor run");
   // Any part this job could load from that the host could not read makes the whole answer unknown: an empty list there is
   // not none. A part this job would not load from anyway (packages it withholds, an overlay that is off, and since issue
@@ -942,7 +942,7 @@ export function sandboxFreshLine({ hostLoads, host, triggerIndex, withholdsPacka
   // What the list did not name may be what the trigger leaves out, so that count is a bound there and no more.
   const named = [...packages, ...extensions, ...(past > 0 ? [`${excludes.length > 0 ? "up to " : ""}${past} more`] : [])];
   const said = named.length > 0 ? listed(named) : "no staged package or overlay extension";
-  return [`${first} A job of trigger ${triggerIndex + 1} on this host would load ${said}, from its last doctor run at `, time(row.at), row.state === "old" ? ", which is old." : "."];
+  return [`${first} A job of ${called} on this host would load ${said}, from its last doctor run at `, time(row.at), row.state === "old" ? ", which is old." : "."];
 }
 
 // ---- a project -------------------------------------------------------------------------------------------------------

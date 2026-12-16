@@ -319,6 +319,7 @@ test("BRANCH A: the first late message's fallback resumes, so it is enqueued on 
 	assert.equal(add.data.steer, true);
 	assert.equal(add.data.kind, "github");
 	assert.equal(add.data.trigger.deliveryId, GUID(1));
+	assert.equal(add.data.commentAt, forgeEntry(1).at, "with the comment's own time, so a switch since is no reason to refuse it (issue #1359)");
 	assert.equal("jobId" in add.data, false, "rebuilt through the explicit field list: the receiver's extra keys do not reach job data");
 	assert.equal(env.calls.preseeds.length, 1);
 	assert.equal(env.calls.preseeds[0].runId, `gh-${GUID(1)}`, "the new job's run id is its job id");

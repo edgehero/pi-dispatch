@@ -291,6 +291,9 @@ export const BRANCH_PROTECTION_UNREADABLE = "branch-protection-unreadable";
  * and a fixed sentence keeps the catalog's copy identical to what the issue was told.
  */
 export const REFUSAL_COMMENTS = Object.freeze({
+	// Issue #1359: a start an earlier release's receiver still made of an automation a person switched off, or a comment with its
+	// phrase where nothing waits for one.
+	"automation-off": "Refused: this automation was switched off when this request came in, so nothing was started and nothing was spent. Not run.",
 	"auth-route-unbounded": "Refused: subscription routes require a finite model allowlist; auxiliary models also require an explicit positive cost cap and exact entries in that allowlist, and a random model pool that mixes subscription and API-key candidates requires the trigger's own positive cost cap, or its explicit \"none\". No container was started and nothing was spent.",
 	"secret-files-placement-unsafe": "Refused: the jobs directory overlaps a local workspace, skills source or global pi overlay. Keep PI_JOBS_DIR disjoint from every job-visible source. Nothing was spent.",
 	"secret-file-name-invalid": "Refused: a file secret has an unsafe or unsupported file name. Use a portable environment name of at most 128 characters, excluding reserved device names. Not run.",
@@ -305,6 +308,12 @@ export const REFUSAL_COMMENTS = Object.freeze({
 	"local-folder-project-changed": "Refused: this job's folder now leads into another project's folder, so no container was started and nothing was spent. Not run.",
 	"config-refused": "Refused: this deployment is misconfigured, so the job could not be started. Ask the operator to run `pi-dispatch doctor`. Not run.",
 });
+
+/**
+ * `automation-off` where a To do is open on the item (issues #1359 and #1470). "Nothing was started" beside the To do's own comment
+ * would read as if the To do ended with the automation: it waits on, held or not, and is reported where that comment says.
+ */
+export const AUTOMATION_OFF_TODO_COMMENT = `${REFUSAL_COMMENTS["automation-off"]} The To do on this item is still open, and a comment does not report it: an operator does, in the operator console or with \`pi-dispatch chat\` and the address of this page.`;
 
 /**
  * The two `model-not-allowed` refusals before starting: the main model off the job's list, or a listed model's fallback

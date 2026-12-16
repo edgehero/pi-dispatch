@@ -1394,9 +1394,9 @@ test("a model this host does not know, or that its own list leaves off, is a war
 
 test("a list the file itself contradicts is the loader's to refuse, since that holds on every host", async () => {
   const f = fixture({ run: { provider: "anthropic", model: "claude-haiku-4-5" } });
-  assert.match((await refusal(f, { models: [SONNET] })).refusal, /^rejected: trigger at index 1: run\.models does not list this trigger's own run\.provider\/run\.model, so every job it starts would be refused/, "the loader's own words, from the funnel");
+  assert.match((await refusal(f, { models: [SONNET] })).refusal, /^rejected: trigger row 2 \(index 1\): run\.models does not list this trigger's own run\.provider\/run\.model, so every job it starts would be refused/, "the loader's own words, from the funnel");
   const listed = fixture({ run: { provider: "anthropic", model: "claude-haiku-4-5", models: [HAIKU] } });
-  assert.match((await refusal(listed, { fallbackModels: [SONNET] })).refusal, /^rejected: trigger at index 1: run\.models does not list a run\.fallbackModels entry/);
+  assert.match((await refusal(listed, { fallbackModels: [SONNET] })).refusal, /^rejected: trigger row 2 \(index 1\): run\.models does not list a run\.fallbackModels entry/);
   await quiet(fixture({ run: { provider: "anthropic", model: "claude-haiku-4-5", models: [HAIKU, SONNET] } }), { fallbackModels: [SONNET] });
 });
 

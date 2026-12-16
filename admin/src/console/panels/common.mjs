@@ -8,6 +8,7 @@
  */
 import { CHAT_REFUSALS, parkedVerdictOf } from "@edgehero/pi-dispatch/chat-mode";
 import { DEFER_BUCKETS, DEFER_BUCKET_WORDS, DEFER_TIME_MAX_MS } from "@edgehero/pi-dispatch/defer-reasons";
+import { automationName } from "@edgehero/pi-dispatch/automation-name";
 import { hostKey } from "@edgehero/pi-dispatch/host-registry";
 import { hostQueueName } from "@edgehero/pi-dispatch/queue";
 import { UPGRADE_VERSION_RE } from "@edgehero/pi-dispatch/setup-contract";
@@ -122,6 +123,15 @@ export function shownPath(v) {
  * A run id as the worker mints them (`gh-…`, `repeat:<id>:<ms>`, a uuid), the read model's own charset, bounded: what
  * `/run?id=` takes (`parsePageQuery`) and so what a run link may carry.
  */
+/**
+ * What a person calls the automation at raw row `index` (issue #1359), as the page's copy of the triggers file names it, or
+ * `words` where the file gives it no name or the page holds no such row.
+ */
+export function triggerNameAt(view, index, words) {
+  const rows = view?.data?.snapshot?.triggers?.triggers;
+  return automationName(Array.isArray(rows) ? rows.find((row) => row?.index === index) : null, index, () => words);
+}
+
 export const RUN_ID_RE = /^[A-Za-z0-9._:-]{1,200}$/;
 
 /**

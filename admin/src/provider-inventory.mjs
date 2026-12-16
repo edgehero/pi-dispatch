@@ -4,7 +4,7 @@ import { resolve, dirname } from "node:path";
 import { deploymentServiceEnv } from "@edgehero/pi-dispatch/service-env";
 import { DEFAULT_MODEL, providerFrom, settingsFilePath, allowedModelsFrom } from "@edgehero/pi-dispatch/config";
 import { readOverlay } from "@edgehero/pi-dispatch/runtime-settings";
-import { CRON_ID_MAX, parseTriggersDocument } from "@edgehero/pi-dispatch/triggers";
+import { CRON_ID_MAX, entriesAsWritten, parseTriggersDocument } from "@edgehero/pi-dispatch/triggers";
 import { failoverListUsable, splitModelEntry, providerIdProblem } from "@edgehero/pi-dispatch/model-ref";
 import { resolveModelRoles } from "@edgehero/pi-dispatch/model-roles";
 import { resolveConfiguredModelRuns } from "@edgehero/pi-dispatch/model-observation";
@@ -350,7 +350,9 @@ export function readProviderInventory({ deploymentDir, env = {}, fs = nodeFs, pl
     // names no file at all (explicit empty) is not that: which file the workers run is then not known, a setting the
     // worker refuses, so it does not load.
     if (raw === null && path === "") throw Error();
-    const doc = raw === null ? { triggers: [], modelRoles: {} } : parseTriggersDocument(typeof raw === "string" ? raw : JSON.stringify(raw), path);
+    const parsed = raw === null ? { triggers: [], modelRoles: {} } : parseTriggersDocument(typeof raw === "string" ? raw : JSON.stringify(raw), path);
+    // As the file has them, on or off (issue #1359): its jobs in line use these keys, and so does it once it is switched on.
+    const doc = { ...parsed, triggers: entriesAsWritten(parsed.triggers) };
     for (const row of doc.triggers) {
       if (row.run.provider) use(row.run.provider, "trigger");
       // Issue #1029: a watch rule's classifier needs its provider's credential like the rule's own model, and may bring

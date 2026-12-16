@@ -196,3 +196,15 @@ test("an exact one-shot attempt retains authority after its own disarm, but anot
 	assert.deepEqual(await h.runtime.claim(h.job, "changed"), refusal("local-event-trigger-changed"));
 	assert.equal(h.claims.length, 1);
 });
+
+test("a local event that came in before its listener was switched off runs, and one an earlier release took in after is refused (#1359)", async () => {
+	const h = fixture();
+	h.raw.off = true;
+	h.state.current.firstAt = 5_000;
+	const asked = [];
+	const runtime = (from) => makeLocalEventRuntime({ store: h.store, worker: "owner", triggersPath: "triggers.json", now: () => h.instant, readFile: () => JSON.stringify(h.document), switchedOff: { after: (entry, at) => (asked.push([entry.on.id, at]), at > from) } });
+	assert.deepEqual(await runtime(6_000).claim(h.job, "attempt"), { ok: true });
+	assert.deepEqual(await runtime(4_000).claim(h.job, "attempt"), refusal("automation-off"));
+	assert.deepEqual(asked[0], ["maintenance", 5_000], "by its first event's own time");
+	assert.equal(h.claims.length, 1);
+});

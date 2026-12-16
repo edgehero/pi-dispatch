@@ -440,7 +440,11 @@ function triggerLine(t) {
   // is the exact confusion that choice would otherwise buy. Mutually exclusive by construction -- the
   // worker only ever disarms a once rule -- and absent otherwise, so every existing line is
   // byte-identical.
+  // [off] (issue #1359): the operator switched it off, so the line must not read as one that starts runs. Its own name, where
+  // the file gives one, leads the line: it is what a person looks for.
   const shot = t?.disarmed ? "  [spent]" : t?.once === true ? "  [once]" : "";
+  const off = t?.off === true ? "  [off]" : "";
+  const named = typeof t?.name === "string" ? `${t.name}: ` : "";
   // The two spend narrowings no tool can set (issues #501 and #502): which models the trigger's jobs may call, and
   // its per-job dollar cap. Listed in full: the models a job can reach are not a fact to summarize as a count.
   // Absent when unset, appended last, so every existing line is byte-identical.
@@ -451,18 +455,18 @@ function triggerLine(t) {
   const pfo = t?.portfolio === true ? "  [portfolio]" : "";
   switch (t?.type) {
     case "cron":
-      return `cron  ${t.id ?? "-"}  ${t.pattern ?? "-"} → ${t.folder ?? "-"}/${flow}${forge}${pkgs}${img}${skl}${ins}${res}${rep}${sec}${mcp}${pol}${pfo}`;
+      return `${named}cron  ${t.id ?? "-"}  ${t.pattern ?? "-"} → ${t.folder ?? "-"}/${flow}${forge}${pkgs}${img}${skl}${ins}${res}${rep}${sec}${mcp}${pol}${pfo}${off}`;
     case "label":
-      return `label  ${ruleClauses(t) || "(no selector)"} → ${flow}${forge}${pkgs}${img}${skl}${ins}${res}${rep}${sec}${mcp}${pol}`;
+      return `${named}label  ${ruleClauses(t) || "(no selector)"} → ${flow}${forge}${pkgs}${img}${skl}${ins}${res}${rep}${sec}${mcp}${pol}${off}`;
     case "comment":
-      return `comment  "${t.phrase ?? "-"}" → ${flow}${forge}${pkgs}${img}${skl}${ins}${res}${rep}${sec}${mcp}${pol}`;
+      return `${named}comment  "${t.phrase ?? "-"}" → ${flow}${forge}${pkgs}${img}${skl}${ins}${res}${rep}${sec}${mcp}${pol}${off}`;
     case "pull_request": {
       const clauses = ruleClauses(t);
       const action = `action[${(t.action ?? []).join(",")}]`;
       // A close-only rule's `#<n>` narrowing renders exactly as the issue arm's does (issue #231): a
       // one-shot on PR #40 that renders like "every close" hides exactly what the operator armed.
       const num = Number.isInteger(t.number) ? ` #${t.number}` : "";
-      return `pull_request  ${action}${num}${clauses ? ` ${clauses}` : ""} → ${flow}${forge}${pkgs}${img}${skl}${ins}${res}${rep}${sec}${mcp}${pol}${shot}`;
+      return `${named}pull_request  ${action}${num}${clauses ? ` ${clauses}` : ""} → ${flow}${forge}${pkgs}${img}${skl}${ins}${res}${rep}${sec}${mcp}${pol}${shot}${off}`;
     }
     case "issue": {
       // pull_request's shape with `#<n>` in the clause slot (issue #231): this plain line and the colored
@@ -471,7 +475,7 @@ function triggerLine(t) {
       // item number it may be narrowed to.
       const action = `action[${(t.action ?? []).join(",")}]`;
       const num = Number.isInteger(t.number) ? ` #${t.number}` : "";
-      return `issue  ${action}${num} → ${flow}${forge}${pkgs}${img}${skl}${ins}${res}${rep}${sec}${mcp}${pol}${shot}`;
+      return `${named}issue  ${action}${num} → ${flow}${forge}${pkgs}${img}${skl}${ins}${res}${rep}${sec}${mcp}${pol}${shot}${off}`;
     }
     default:
       return "(unknown trigger)";

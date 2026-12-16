@@ -103,17 +103,62 @@ ${body}
 /**
  * What `trustedRenderer` refuses: a `<script` or `<style` element, and inside any tag an `on…=` handler, a `style=`
  * attribute or a `javascript:` URL in a link or source attribute. The console's CSP would block each at the browser;
- * this check makes a regression in a renderer fail at the server, loudly, before any page carries it. The attribute
- * checks look INSIDE TAGS only (`<[^>]*`): the renderers escape every value, so text never holds a `<`, and a run's
- * target that merely reads "onload=" or "javascript:" stays text instead of taking the whole screen down.
+ * this check makes a regression in a renderer fail at the server, loudly, before any page carries it.
+ *
+ * A tag is read as a browser reads it, attribute by attribute (issue #1359), so a name a person gave ("Check style = web",
+ * "Retry once=true") inside a quoted value stays a value, as it stays text outside a tag; matched over the whole tag, such a
+ * name took the screen down. What a value can hide is refused with it: a `<` in one, which every renderer escapes, and a tag
+ * or a quote that never ends.
  */
-const RENDERER_REFUSED = [/<\s*(?:script|style)\b/i, /<[^>]*\s(?:on[a-z]+|style)\s*=/i, /<[^>]*\s(?:href|src|xlink:href|action|formaction)\s*=\s*["']?\s*javascript:/i];
+const REFUSED_ELEMENT = /<\s*(?:script|style)\b/i;
+const REFUSED_ATTRIBUTE = /^(?:on[a-z]|style$)/i;
+const URL_ATTRIBUTE = /^(?:href|src|xlink:href|action|formaction)$/i;
+/**
+ * One attribute: its name, then `=` and a value in either quote or in none. A quote opens a value only right after the `=` and
+ * HTML's own blanks, the five of `B`. Not `\s`, which takes every wide and thin space of Unicode too: a browser starts
+ * an unquoted value at one of those, so the quote after it opens nothing and what follows is attributes.
+ */
+const B = "\\t\\n\\f\\r ";
+const ATTRIBUTE = new RegExp(`[${B}/]*([^${B}/>=]*)(?:[${B}]*=[${B}]*(?:"([^"]*)"|'([^']*)'|([^${B}>"'][^${B}>]*)))?`, "y");
+const TAG = new RegExp(`^</?[a-z][^${B}/>]*`, "i");
+
+/** The first piece of `str` the console refuses, or null. */
+function refusedMarkup(str) {
+  const element = REFUSED_ELEMENT.exec(str);
+  if (element) return element[0];
+  for (let at = str.indexOf("<"); at !== -1; at = str.indexOf("<", at)) {
+    const piece = () => str.slice(at, at + 60);
+    const open = TAG.exec(str.slice(at, at + 80));
+    // A comment or a lone `<` is no tag; what stands in it up to the next `>` is held to the attribute names as they read.
+    if (!open) {
+      const end = str.indexOf(">", at);
+      const rest = str.slice(at, end === -1 ? str.length : end);
+      if (/\s(?:on[a-z]+|style)\s*=/i.test(rest)) return piece();
+      at += 1;
+      continue;
+    }
+    let next = at + open[0].length;
+    while (str[next] !== ">") {
+      ATTRIBUTE.lastIndex = next;
+      const [whole, name, ...values] = ATTRIBUTE.exec(str) ?? [""];
+      // Nothing more to read before the `>`: the text ended inside the tag, or a quote opened and never closed.
+      // A value with no name is how a browser reads the start of a name, so what looks quoted there is not.
+      if (whole === "" || (name === "" && whole.includes("="))) return piece();
+      const value = values.find((v) => v !== undefined) ?? "";
+      if (REFUSED_ATTRIBUTE.test(name) || value.includes("<") || name.includes("<")) return str.slice(next, next + 60).trim();
+      if (URL_ATTRIBUTE.test(name) && /^javascript:/i.test(value.replace(/[\u0000-\u0020]/g, ""))) return str.slice(next, next + 60).trim();
+      next += whole.length;
+    }
+    at = next;
+  }
+  return null;
+}
 
 /**
  * Admit the output of ONE family of renderers as a fragment: the insights section renderers (`insights-html.mjs`,
  * `graph-html.mjs`), which escape every value they interpolate with their own `escapeHtml` and are pinned by their own
  * tests (issue #641). Nothing else may be passed here: a page's own markup is built with `html`, and run text never
- * reaches this function. The string is still checked (`RENDERER_REFUSED`), and a match THROWS rather than being
+ * reaches this function. The string is still checked (`refusedMarkup`), and a match THROWS rather than being
  * cleaned, so a renderer that starts emitting script or inline style breaks the page instead of shipping it.
  *
  * Control bytes ARE cleaned, line by line (`scrubControlsPerLine`, the panel's class, newlines kept): the renderers
@@ -124,10 +169,8 @@ const RENDERER_REFUSED = [/<\s*(?:script|style)\b/i, /<[^>]*\s(?:on[a-z]+|style)
 export function trustedRenderer(input) {
   if (typeof input !== "string") throw new TypeError("trustedRenderer() takes an insights renderer's string output");
   const str = scrubControlsPerLine(input);
-  for (const rule of RENDERER_REFUSED) {
-    const hit = rule.exec(str);
-    if (hit) throw new Error(`an insights renderer emitted markup the console refuses (${JSON.stringify(hit[0].slice(0, 60))})`);
-  }
+  const refused = refusedMarkup(str);
+  if (refused !== null) throw new Error(`an insights renderer emitted markup the console refuses (${JSON.stringify(refused.slice(0, 60))})`);
   return new SafeHtml(str);
 }
 

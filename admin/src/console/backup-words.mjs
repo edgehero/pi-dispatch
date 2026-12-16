@@ -5,6 +5,7 @@
  * host's own contract allows (`setup-contract.mjs` `backupPlanOk`, `backup-record.mjs`): nothing in them is a path, a
  * message or a job's text.
  */
+import { automationName } from "@edgehero/pi-dispatch/automation-name";
 import { BACKUP_ENDING_REASONS, BACKUP_LIMITS, BACKUP_RUN_STATES } from "@edgehero/pi-dispatch/setup-contract";
 import { formatMicros } from "@edgehero/pi-dispatch/money";
 import { FORGE_LABELS } from "../words.mjs";
@@ -151,8 +152,11 @@ export function restoreLines(host, plan, { self = false, now = Date.now() } = {}
     plan.volume ? (plan.valkey ? `It puts back the Valkey volume too: the queue, the spend counters and the wait list return to that time.` : `It holds a Valkey volume.`) : "It holds files only, no Valkey volume.",
     ...(plan.from && !plan.sameHost ? [`It was taken on ${plan.from}, so ${host} keeps its own seal key: what the console sealed to ${plan.from} stays sealed to it.`] : []),
     oneShots.length > 0 ? `One-shots that fire again, spent now and not in the backup: ${listText(oneShots)}${plan.oneShotsMore > 0 ? ` and ${plan.oneShotsMore} more` : ""}. Each fires on its next event: change or delete its trigger on Triggers after the restore unless a second run is wanted.` : "No one-shot fires again.",
+    // Issue #1359: what a person switched off since, which the restore leaves off.
+    ...(Array.isArray(plan.staysOff) ? [`Automations that stay switched off, off here now and on in the backup: ${listText(plan.staysOff.map((t) => automationName(t, t.row - 1)))}${plan.staysOffMore > 0 ? ` and ${plan.staysOffMore} more` : ""}. Switch one on after the restore, on its page, if it should start runs again.`] : []),
+    ...(Array.isArray(plan.offUnmatched) ? [`Automations that are off here now and could not be told for certain in the backup, newer than it or changed since: ${listText(plan.offUnmatched.map((t) => automationName(t, t.row - 1)))}${plan.offUnmatchedMore > 0 ? ` and ${plan.offUnmatchedMore} more` : ""}. Where the backup has one under another event, name or row, it comes back on: look at Triggers after the restore.`] : []),
     // Issue #1309: what the backup's triggers.json and projects.json start by themselves and the files here do not.
-    ...(Array.isArray(plan.followUps) ? [`Follow-ups that start again by themselves, each a paid run, off here now and on in the backup: ${listText(plan.followUps.map((f) => `row ${f.row}${f.flow ? `, flow ${f.flow}` : ""} on ${FORGE_LABELS[f.forge] ?? f.forge}`))}${plan.followUpsMore > 0 ? ` and ${plan.followUpsMore} more` : ""}. Turn them off again after the restore, on the automation's page or in the project's Settings.`] : []),
+    ...(Array.isArray(plan.followUps) ? [`Follow-ups that start again by themselves, each a paid run, off here now and on in the backup: ${listText(plan.followUps.map((f) => `${f.name !== undefined ? `${f.name}, ` : ""}row ${f.row}${f.flow ? `, flow ${f.flow}` : ""} on ${FORGE_LABELS[f.forge] ?? f.forge}`))}${plan.followUpsMore > 0 ? ` and ${plan.followUpsMore} more` : ""}. Turn them off again after the restore, on the automation's page or in the project's Settings.`] : []),
     plan.windows.length > 0 ? `Spend windows that under-count once its counters are back: ${listText(plan.windows.map((w) => `${WINDOW_WORDS[w.window] ?? w.window} by at least $${formatMicros(w.shortMicros)}`))}. Until each window ends, its cap lets that much more through.` : plan.notes.includes("no-counters") ? "The backup recorded no spend counters, so the windows are not judged." : "No spend window under-counts that this host's records show.",
     plan.held.length > 0 ? `Held jobs that come back, held in the backup and not now: ${plan.held.join(", ")}${plan.heldMore > 0 ? ` and ${plan.heldMore} more` : ""}.${plan.notes.includes("wait-list-unread") ? " The wait list now could not be read, so every held job of the backup is listed." : ""}` : "No held job comes back.",
     plan.newer > 0 ? `${plural(plan.newer, "run record")} newer than the backup ${plan.newer === 1 ? "stays" : "stay"} as ${plan.newer === 1 ? "it is" : "they are"}.` : "No run record is newer than the backup.",

@@ -17,7 +17,8 @@ export const NO_LIMIT_NAMED_MAX = 20;
 /**
  * The automations whose limits these lines judge, from the parsed entries (so file positions are the raw ones): `{ label,
  * cron, watch, maxTurns, maxCostUsd }` and the three time limits, each as the trigger says it or undefined. A watch rule that
- * only opens an issue is left out, and so is a disarmed one-shot: neither starts a run. `servedHere` is doctor's own
+ * only opens an issue is left out, and so are a disarmed one-shot and an automation that is switched off (issue #1359), whose
+ * parsed `run` is empty: none of them starts a run. `servedHere` is doctor's own
  * predicate for whether this host runs a trigger's jobs.
  */
 export function limitedRunsOf(triggers, { servedHere = () => true, labelOf }) {

@@ -13,14 +13,15 @@ import { automationWith, makeNewTasks, taskAutomationsOf, taskMergeOf, taskOptio
 import { splitModelEntry } from "@edgehero/pi-dispatch/model-ref";
 import { memberRepo } from "@edgehero/pi-dispatch/roadmap-items";
 import { parseTriggersDocument } from "@edgehero/pi-dispatch/triggers";
+import { automationName as nameOf } from "@edgehero/pi-dispatch/automation-name";
 
 export const FORGE_WORDS = Object.freeze({ github: "GitHub", gitlab: "GitLab", forgejo: "Forgejo", azure: "Azure DevOps" });
 
 /**
- * An automation by the name a person knows it by, the same on the form, the steps, the preview and the result: its skill, and
- * its row as its own page is numbered, since two may run one skill. A name of its own comes with #1359.
+ * An automation by the name a person knows it by, the same on the form, the steps, the preview and the result: its own name,
+ * else its skill and its row (`@edgehero/pi-dispatch/automation-name`, the one function every surface names one by).
  */
-export const automationName = (a) => (typeof a.flow === "string" ? `${a.flow} (Trigger ${a.index + 1})` : `Trigger ${a.index + 1}`);
+export const automationName = (a) => nameOf(a, a.index);
 
 /**
  * Who may merge a task's pull request besides a person, in words, by what its automation allows (`taskMergeOf`). `null` is a
@@ -81,8 +82,8 @@ export function readTaskTriggers({ path, fs }) {
 }
 
 /** An automation as the page and a preview say it: what its run is, and why New task does not offer it. */
-const shownAutomation = ({ index, digest, flow, labels, not, entry }) => ({
-  index, digest, flow, labels, not, merge: taskMergeOf(entry.run),
+const shownAutomation = ({ index, name, digest, flow, labels, not, entry }) => ({
+  index, ...(name !== undefined && { name }), digest, flow, labels, not, merge: taskMergeOf(entry.run),
   run: { provider: entry.run.provider ?? null, model: entry.run.model ?? null, maxTurns: entry.run.maxTurns ?? null, image: entry.run.image ?? null, pool: entry.run.modelSelection !== undefined },
 });
 
@@ -167,6 +168,7 @@ export function planNewTask(body, { projects, triggers }) {
   const found = taskAutomationsOf(triggers?.entries ?? [], place.member).find((a) => a.index === automation);
   if (found === undefined || typeof digest !== "string") refuse(`no automation of ${place.repo} stands there: pick one, or only open the issue; nothing was made`);
   if (found.digest !== digest) refuse("this automation changed since the page was drawn: reload the page and look at it again; nothing was made");
+  if (found.not === "off") refuse(`${automationName(found)} is switched off, so nothing starts it: switch it on first, or pick another; nothing was made`);
   if (found.not !== null) refuse(`New task does not start this automation (${found.not}); nothing was made`);
   // One box for the model, as `provider/model`, split where every other list of models is (`splitModelEntry`): at its first
   // slash. A name with no slash is of the automation's own provider.
@@ -177,7 +179,7 @@ export function planNewTask(body, { projects, triggers }) {
   const own = automationWith(triggers.text, triggers.path, found.index, chosen.options);
   if (own.refusal) refuse(`${own.refusal}; nothing was made`);
   const merge = taskMergeOf(found.entry.run);
-  return { ask: { ...base, mode: "start", automation: { index: found.index, digest: found.digest, flow: found.flow, labels: found.labels, ...(merge !== null && { merge }) }, options: chosen.options }, place, words, options: chosen.options, automation: found, entry: own.entry,
+  return { ask: { ...base, mode: "start", automation: { index: found.index, ...(found.name !== undefined && { name: found.name }), digest: found.digest, flow: found.flow, labels: found.labels, ...(merge !== null && { merge }) }, options: chosen.options }, place, words, options: chosen.options, automation: found, entry: own.entry,
     // Why its own turn limit lets this one task do more than its automation, or null (issue #1456).
     widens: chosen.options.maxTurns === undefined ? null : capWidens("maxTurns", found.entry.run.maxTurns ?? undefined, chosen.options.maxTurns) };
 }
