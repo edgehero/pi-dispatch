@@ -272,25 +272,38 @@ export function makeAzureHost({ orgUrl, fetchFn = fetch } = {}) {
 	 * tags, not labels, and the receiver reads `System.Tags` into the same `[{ name }]` shape. A tags field is written
 	 * whole, so this reads it, edits the one tag and writes the result; Azure creates a tag the project lacks. The caller treats any throw as fail-open:
 	 * the session store's sidecar, not this label, decides whether a reply resumes anything.
+	 *
+	 * Issue #1508 (the working marker writes the same field, so two writers may now race on one work item): the write first
+	 * tests the revision it read (`{ op: "test", path: "/rev" }`), so a tag another writer added in between is never
+	 * written over; a refused test (412, Azure's documented answer to a failed test operation, unmeasured here: there is no
+	 * live organisation in the tests) reads the work item once more and writes again. A tag set that already says what is
+	 * asked is not written at all, so a removal where there is no tag leaves no revision behind.
 	 */
 	async function setParkedLabel(ref, target, on, token, label = PARKED_LABEL) {
 		const { project } = scopeOf(ref);
 		const path = `/${encodeURIComponent(project)}/_apis/wit/workitems/${encodeURIComponent(target?.number)}`;
-		const item = await get(`${path}?fields=System.Tags&api-version=${API_VERSION}`, token);
-		const tags = String(item?.fields?.["System.Tags"] ?? "").split(";").map((tag) => tag.trim()).filter((tag) => tag !== "" && tag !== label);
-		const value = (on ? [...tags, label] : tags).join("; ");
-		let res;
-		try {
-			res = await fetchFn(`${root}${path}?api-version=${API_VERSION}`, {
-				method: "PATCH",
-				headers: { Authorization: authHeader(token), "content-type": "application/json-patch+json" },
-				body: JSON.stringify([{ op: "add", path: "/fields/System.Tags", value }]),
-				redirect: "error",
-			});
-		} catch (err) {
-			throw new InfraRetry(`azure-host: PATCH ${path} failed (${fetchFailureReason(err)})`);
+		for (let attempt = 0; attempt < 2; attempt++) {
+			const item = await get(`${path}?fields=System.Tags&api-version=${API_VERSION}`, token);
+			const current = String(item?.fields?.["System.Tags"] ?? "").split(";").map((tag) => tag.trim()).filter((tag) => tag !== "");
+			if (current.includes(label) === on) return;
+			const tags = current.filter((tag) => tag !== label);
+			const value = (on ? [...tags, label] : tags).join("; ");
+			const ops = [...(Number.isSafeInteger(item?.rev) ? [{ op: "test", path: "/rev", value: item.rev }] : []), { op: "add", path: "/fields/System.Tags", value }];
+			let res;
+			try {
+				res = await fetchFn(`${root}${path}?api-version=${API_VERSION}`, {
+					method: "PATCH",
+					headers: { Authorization: authHeader(token), "content-type": "application/json-patch+json" },
+					body: JSON.stringify(ops),
+					redirect: "error",
+				});
+			} catch (err) {
+				throw new InfraRetry(`azure-host: PATCH ${path} failed (${fetchFailureReason(err)})`);
+			}
+			if (res.status === 412 && attempt === 0) continue;
+			if (!res.ok) throw new InfraRetry(`azure-host: PATCH ${path} returned ${res.status}`);
+			return;
 		}
-		if (!res.ok) throw new InfraRetry(`azure-host: PATCH ${path} returned ${res.status}`);
 	}
 
 	/**

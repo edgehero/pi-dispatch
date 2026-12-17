@@ -421,4 +421,6 @@ test("the worker's own pi-working label_updated starts no job on an issue that s
 	const r = run("issues", payload);
 	assert.equal(r.enqueue, false);
 	assert.equal(r.reason, "self");
+	const byPerson = run("issues", { ...payload, sender: { id: MEMBER, login: "alice" } });
+	assert.equal(byPerson.enqueue, true, "the same event from a person matches: the guard is what keeps the marker from starting a job");
 });

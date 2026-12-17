@@ -16,6 +16,8 @@ function fakeFetch(routes) {
 		fn.calls.push({ key, url: String(url), init });
 		if (!Object.hasOwn(routes, key)) throw new Error(`unrouted ${key}`);
 		const r = routes[key];
+		// A function answers per call (issue #1508: a refused revision test, then the write).
+		if (typeof r === "function") return r(init, fn.calls.filter((c) => c.key === key).length);
 		if (typeof r === "number") return { ok: r >= 200 && r < 300, status: r, json: async () => ({}) };
 		return { ok: true, status: 200, json: async () => r };
 	};
@@ -151,23 +153,63 @@ test("stripRefsHeads is idempotent and total", () => {
 
 test("setParkedLabel rewrites the work item's tags whole: adds the marker beside the rest, and removes only it", async () => {
 	const item = "/Fabrikam/_apis/wit/workitems/7";
-	const fetchFn = fakeFetch({ [`GET ${item}`]: { fields: { "System.Tags": "triaged; pi-awaiting-input" } }, [`PATCH ${item}`]: {} });
+	let tags = "triaged";
+	const fetchFn = fakeFetch({
+		[`GET ${item}`]: () => ({ ok: true, status: 200, json: async () => ({ id: 7, rev: 4, fields: { "System.Tags": tags } }) }),
+		[`PATCH ${item}`]: (init) => ((tags = JSON.parse(init.body).at(-1).value), { ok: true, status: 200, json: async () => ({}) }),
+	});
 	const host = makeAzureHost({ orgUrl: ORG, fetchFn });
 	await host.setParkedLabel(JOB, { type: "issue", number: 7 }, true, "tok");
 	await host.setParkedLabel(JOB, { type: "issue", number: 7 }, false, "tok");
 	const patches = fetchFn.calls.filter((c) => c.key.startsWith("PATCH"));
-	assert.deepEqual(patches.map((c) => JSON.parse(c.init.body)[0].value), ["triaged; pi-awaiting-input", "triaged"], "never a second copy, never another tag lost");
+	assert.deepEqual(patches.map((c) => JSON.parse(c.init.body).at(-1).value), ["triaged; pi-awaiting-input", "triaged"], "never a second copy, never another tag lost");
 	assert.equal(patches[0].init.headers["content-type"], "application/json-patch+json");
 });
 
-test("setParkedLabel writes the working marker as its own tag beside the parked one (issue #1508)", async () => {
+test("setParkedLabel writes the working marker as its own tag beside the parked one, testing the revision it read (issue #1508)", async () => {
 	const item = "/Fabrikam/_apis/wit/workitems/7";
-	const fetchFn = fakeFetch({ [`GET ${item}`]: { fields: { "System.Tags": "triaged; pi-awaiting-input" } }, [`PATCH ${item}`]: {} });
+	let tags = "triaged; pi-awaiting-input";
+	let rev = 4;
+	const fetchFn = fakeFetch({
+		[`GET ${item}`]: () => ({ ok: true, status: 200, json: async () => ({ id: 7, rev, fields: { "System.Tags": tags } }) }),
+		[`PATCH ${item}`]: (init) => {
+			const ops = JSON.parse(init.body);
+			tags = ops.at(-1).value;
+			rev++;
+			return { ok: true, status: 200, json: async () => ({}) };
+		},
+	});
 	const host = makeAzureHost({ orgUrl: ORG, fetchFn });
 	await host.setParkedLabel(JOB, { type: "issue", number: 7 }, true, "tok", WORKING_LABEL);
 	await host.setParkedLabel(JOB, { type: "issue", number: 7 }, false, "tok", WORKING_LABEL);
-	const patches = fetchFn.calls.filter((c) => c.key.startsWith("PATCH"));
-	assert.deepEqual(patches.map((c) => JSON.parse(c.init.body)[0].value), ["triaged; pi-awaiting-input; pi-working", "triaged; pi-awaiting-input"]);
+	const patches = fetchFn.calls.filter((c) => c.key.startsWith("PATCH")).map((c) => JSON.parse(c.init.body));
+	assert.deepEqual(patches, [
+		[{ op: "test", path: "/rev", value: 4 }, { op: "add", path: "/fields/System.Tags", value: "triaged; pi-awaiting-input; pi-working" }],
+		[{ op: "test", path: "/rev", value: 5 }, { op: "add", path: "/fields/System.Tags", value: "triaged; pi-awaiting-input" }],
+	]);
+});
+
+test("a tag set that already says what is asked is not written, and a refused revision test reads once more and writes again (issue #1508)", async () => {
+	const item = "/Fabrikam/_apis/wit/workitems/7";
+	// Already on, then already off: no PATCH at all.
+	const still = fakeFetch({ [`GET ${item}`]: { id: 7, rev: 2, fields: { "System.Tags": "triaged; pi-working" } } });
+	await makeAzureHost({ orgUrl: ORG, fetchFn: still }).setParkedLabel(JOB, { type: "issue", number: 7 }, true, "tok", WORKING_LABEL);
+	const none = fakeFetch({ [`GET ${item}`]: { id: 7, rev: 2, fields: { "System.Tags": "triaged" } } });
+	await makeAzureHost({ orgUrl: ORG, fetchFn: none }).setParkedLabel(JOB, { type: "issue", number: 7 }, false, "tok", WORKING_LABEL);
+	assert.deepEqual([...still.calls, ...none.calls].map((c) => c.key), [`GET ${item}`, `GET ${item}`]);
+	// Another writer added a tag between the read and the write: the test fails (412), the second read sees it, and the
+	// write keeps it.
+	let reads = 0;
+	const raced = fakeFetch({
+		[`GET ${item}`]: () => ({ ok: true, status: 200, json: async () => (reads++ === 0 ? { id: 7, rev: 4, fields: { "System.Tags": "triaged" } } : { id: 7, rev: 5, fields: { "System.Tags": "triaged; pi-awaiting-input" } }) }),
+		[`PATCH ${item}`]: (_init, n) => (n === 1 ? { ok: false, status: 412, json: async () => ({}) } : { ok: true, status: 200, json: async () => ({}) }),
+	});
+	await makeAzureHost({ orgUrl: ORG, fetchFn: raced }).setParkedLabel(JOB, { type: "issue", number: 7 }, true, "tok", WORKING_LABEL);
+	const writes = raced.calls.filter((c) => c.key.startsWith("PATCH")).map((c) => JSON.parse(c.init.body));
+	assert.deepEqual(writes.map((ops) => [ops[0].value, ops.at(-1).value]), [[4, "triaged; pi-working"], [5, "triaged; pi-awaiting-input; pi-working"]]);
+	// Refused twice: the second refusal throws, which the caller treats as the marker's failure.
+	const refused = fakeFetch({ [`GET ${item}`]: { id: 7, rev: 4, fields: { "System.Tags": "triaged" } }, [`PATCH ${item}`]: 412 });
+	await assert.rejects(() => makeAzureHost({ orgUrl: ORG, fetchFn: refused }).setParkedLabel(JOB, { type: "issue", number: 7 }, true, "tok", WORKING_LABEL));
 });
 
 // --- status comment id and edit (issue #644) ---

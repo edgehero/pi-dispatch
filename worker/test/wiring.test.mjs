@@ -1537,6 +1537,11 @@ test("issue #1104: the order of the bounds: a killed client's whole close path e
 	assert.ok(RUN_CLIENT_KILL_MS > 5_000, "after the stop's own five seconds of grace (`stop -t 5`)");
 	assert.ok(STOP_TIMEOUT_MS > 5_000 && STOP_TIMEOUT_MS <= RUN_CLIENT_KILL_MS, "the stop has its grace, and ends no later than the kill, so a shutdown leaves no local or podman stop child (OpenShell's stop has the reaper's own 30 s bound)");
 	assert.ok(killPath < mod.ABORT_GRACE_MS, `the kill path (${killPath} ms) ends before the grace (${mod.ABORT_GRACE_MS} ms), so its result is the one classified`);
+	// Issue #1508: the issue's working marker. A stopping worker sends the removal without waiting for it (processor.mjs
+	// `runJob`, working-label.test.mjs), so the run's end adds nothing; the one wait a stop can still meet is an add already
+	// under way as the container was about to start, and it ends before the grace too.
+	const { WORKING_LABEL_BOUND_MS } = await import("../src/processor.mjs");
+	assert.ok(WORKING_LABEL_BOUND_MS < mod.ABORT_GRACE_MS, `the marker's add (${WORKING_LABEL_BOUND_MS} ms) ends before the grace (${mod.ABORT_GRACE_MS} ms)`);
 	// The service managers' bounds: systemd's TimeoutStopSec in both unit copies and the installer's render, and
 	// launchd's ExitTimeOut, each SIGKILLs a worker still draining after it.
 	const read = (rel) => readFileSync(new URL(rel, import.meta.url), "utf8");

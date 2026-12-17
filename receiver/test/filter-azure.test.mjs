@@ -408,4 +408,9 @@ test("the worker's own pi-working tag starts no job", () => {
 		},
 	});
 	assert.equal(run(own).reason, "self");
+	// An operator's rule that names the marker: the same tag change by a person fires it, the worker's own never does.
+	const naming = { ...triggers, label: [{ index: 0, predicate: { any: ["pi-working"] }, flow: "fix", repository: "widgets" }] };
+	const as = (changedBy) => filterAzure(parseAzureSubset({ ...own, resource: { ...own.resource, fields: { ...own.resource.fields, "System.ChangedBy": { oldValue: "A <a@example.com>", newValue: changedBy } } } }), naming, knownFlows, SELF, true, "delivery-guid");
+	assert.equal(as("Dev Person <dev@example.com>").enqueue, true);
+	assert.equal(as("pi-dispatch <pi-bot@example.com>").reason, "self", "the self guard is what keeps the worker's write from starting a job");
 });

@@ -6,19 +6,23 @@
  * The parked marker's adapter and its rule: it NEVER throws, since the marker decides nothing, and a forge that refuses
  * the label must not flip an outcome or retry a job. Issues only, as the parked marker: tools that watch pull requests
  * (a dispatcher that reads "a label added since the review") would read a label added there as a person's request. An
- * answer draft and a task draft are no run of the issue, and a draft answer whose source changed writes nothing to the
- * forge (`draftReplyMayPost`, the parked marker's guard).
+ * answer draft and a task draft are no run of the issue, and a draft answer whose source changed puts nothing on the
+ * forge (`draftReplyMayPost`, the parked marker's guard, asked of an add only: a removal takes off what was put on).
  *
- * Off only when no OTHER job of the issue runs (`itemRunning`: the active jobs of every queue, by their data, the asking
- * job left out), so two jobs of one issue do not take it off each other and the job that ends last takes it off. The
- * processor asks this of every job of an issue that ends, also one that never reached its container, so a job that saw
- * another running and kept the marker, after which that other was refused before its container, still has the marker
- * taken off by the one that ends last.
+ * Off only when no OTHER job of the issue is active (`itemRunning`: the active jobs of every queue, by their data, the
+ * asking job left out), so two jobs of one issue do not take it off each other. An active job is not always one that will
+ * end in a run that asks for the marker off: the pickup holds a job active while it judges it, and many of its refusals
+ * end the job there, without a run. So a marker kept for another job is looked at again (`scheduleRecheck`): every
+ * `recheckMs`, while another job of the issue is still found, at most `recheckMax` times, and once none is, the issue is
+ * read and the marker taken off where it is. Two runs of an issue that end within each other's last moments, each
+ * finding the other, are settled the same way. One chain per item: a second keep restarts the count of the one running.
+ * A chain gives up after `recheckMax` looks that still find a job: that job is a run by then, and its own end asks.
  *
- * When the running jobs cannot be read (an error, or no answer within `readBoundMs`) the marker comes off. Rejected:
- * keeping it. A marker left on an issue nothing works on says something false for as long as no later job of the issue
- * ends, which on a finished issue is never; one taken off too early is missing only for the rest of another job's run,
- * which the console still shows.
+ * When the running jobs cannot be read (an error, or no answer within `readBoundMs`), a job that put the marker on takes it
+ * off. Rejected: keeping it, since a marker on an issue nothing works on says something false until a later job of the
+ * issue ends, which on a finished issue is never, where one taken off too early is missing only for the rest of another
+ * job's run, which the console still shows. A job that never put it on writes nothing then (`ran: false`): it asks only to
+ * clear a marker kept for another job, and that keep's own looks clear it.
  *
  * The log names keys, a forge kind and an HTTP status or an error code, never a forge's or Valkey's words.
  */
@@ -28,6 +32,9 @@ import { workItemOf } from "./work-record.mjs";
 
 /** How long the read of the running jobs may take before it counts as failed. BullMQ queues a command forever. */
 export const WORKING_READ_BOUND_MS = 5_000;
+/** How long after a keep the issue is looked at again, and how many looks a kept marker gets. */
+export const WORKING_RECHECK_MS = 60_000;
+export const WORKING_RECHECK_MAX = 10;
 
 /**
  * The forge's HTTP status of a failed label write, or null: octokit's `status`, else the `returned <code>` the
@@ -49,6 +56,13 @@ function within(read, ms) {
 	]).finally(() => clearTimeout(timer));
 }
 
+/** A timer that never holds the process open: a look not taken before the worker exits is the residual docs name. */
+function unrefTimer(fn, ms) {
+	const timer = setTimeout(fn, ms);
+	timer.unref?.();
+	return timer;
+}
+
 /**
  * `workingLabel(job, on, { queueJobId, ran })`, for the processor's deps. `ran`: whether this job put the marker on (an off
  * for a job that did not reads the issue first, and writes only where the marker is).
@@ -57,8 +71,69 @@ function within(read, ms) {
  *   draftReplyMayPost(job)   -> whether a console draft's source still holds (true for every other job)
  *   itemRunning(items, { except }) -> whether a job of one of `items` (`workItemOf`'s spelling) is active; may throw
  *   log(event, fields)
+ *   setTimer(fn, ms)         -> the looks' timer (an unref'd `setTimeout` by default; a test hands its own)
  */
-export function makeWorkingLabel({ forgeFor, ensureAuth, draftReplyMayPost = async () => true, itemRunning, log = () => {}, readBoundMs = WORKING_READ_BOUND_MS }) {
+export function makeWorkingLabel({ forgeFor, ensureAuth, draftReplyMayPost = async () => true, itemRunning, log = () => {}, readBoundMs = WORKING_READ_BOUND_MS, recheckMs = WORKING_RECHECK_MS, recheckMax = WORKING_RECHECK_MAX, setTimer = unrefTimer }) {
+	// item -> { looks }: the chain of looks a kept marker has, one per item.
+	const chains = new Map();
+
+	// true: another job of the item is active; false: none; null: the read failed or did not answer.
+	const othersRunning = async (item, except, jobId) => {
+		if (item === null || typeof itemRunning !== "function") return false;
+		try {
+			return (await within(() => itemRunning(new Set([item]), { except }), readBoundMs)) === true;
+		} catch (err) {
+			log("working_label_read_failed", { jobId, code: typeof err?.code === "string" ? err.code : "error" });
+			return null;
+		}
+	};
+
+	// The write itself. A job that never put the marker on writes only where the issue carries it: one read instead of a
+	// write, so the refusals and answers of an issue nothing works on leave no label event, revision or update behind (an
+	// Azure work item's tags are written whole, a GitLab update touches the issue). A read that fails writes.
+	const write = async (job, forge, on, ran, jobId) => {
+		try {
+			const auth = forge.auth ?? (await ensureAuth(job.kind));
+			if (!auth) return;
+			const token = await auth.mintToken(job);
+			if (!on && !ran && typeof forge.host.readItem === "function") {
+				const labels = await forge.host.readItem(job, job.target, token).then((item) => item?.labels, () => null);
+				if (Array.isArray(labels) && !labels.some((label) => (typeof label === "string" ? label : label?.name) === WORKING_LABEL)) return;
+			}
+			await forge.host.setParkedLabel(job, job.target, on, token, WORKING_LABEL);
+		} catch (err) {
+			log("working_label_failed", { jobId, on, forge: typeof job?.kind === "string" ? job.kind : null, status: forgeStatusOf(err) });
+		}
+	};
+
+	const look = async (job, forge, item, jobId) => {
+		const chain = chains.get(item);
+		if (!chain) return;
+		chain.looks++;
+		const others = await othersRunning(item, null, jobId);
+		if (others !== false) {
+			if (chain.looks >= recheckMax) {
+				chains.delete(item);
+				log("working_label_recheck_ended", { jobId, looks: chain.looks });
+				return;
+			}
+			setTimer(() => void look(job, forge, item, jobId).catch(() => {}), recheckMs);
+			return;
+		}
+		chains.delete(item);
+		await write(job, forge, false, false, jobId);
+	};
+
+	const scheduleRecheck = (job, forge, item, jobId) => {
+		const chain = chains.get(item);
+		if (chain) {
+			chain.looks = 0;
+			return;
+		}
+		chains.set(item, { looks: 0 });
+		setTimer(() => void look(job, forge, item, jobId).catch(() => {}), recheckMs);
+	};
+
 	return async (job, on, { queueJobId = null, ran = true } = {}) => {
 		try {
 			if (job?.answerDraft || job?.purpose === "answer-draft" || isTaskDraft(job)) return;
@@ -67,35 +142,20 @@ export function makeWorkingLabel({ forgeFor, ensureAuth, draftReplyMayPost = asy
 			if (!forge?.host?.setParkedLabel) return;
 			const except = typeof queueJobId === "string" && queueJobId !== "" ? queueJobId : null;
 			const jobId = except ?? (typeof job?.id === "string" ? job.id : null);
-			if (!on) {
-				const item = workItemOf(job.kind, job.repo, job.target);
-				let others = false;
-				try {
-					others = item !== null && typeof itemRunning === "function" && (await within(() => itemRunning(new Set([item]), { except }), readBoundMs)) === true;
-				} catch (err) {
-					log("working_label_read_failed", { jobId, code: typeof err?.code === "string" ? err.code : "error" });
-				}
-				if (others) {
-					log("working_label_kept", { jobId });
-					return;
-				}
+			if (on) {
+				if (!(await draftReplyMayPost(job))) return;
+				await write(job, forge, true, true, jobId);
+				return;
 			}
-			if (!(await draftReplyMayPost(job))) return;
-			try {
-				const auth = forge.auth ?? (await ensureAuth(job.kind));
-				if (!auth) return;
-				const token = await auth.mintToken(job);
-				// A job that never put the marker on writes only where the issue carries it: one read instead of a write, so
-				// the refusals and answers of an issue nothing works on leave no label event, revision or update behind (an
-				// Azure work item's tags are written whole, a GitLab update touches the issue). A read that fails writes.
-				if (!on && !ran && typeof forge.host.readItem === "function") {
-					const labels = await forge.host.readItem(job, job.target, token).then((item) => item?.labels, () => null);
-					if (Array.isArray(labels) && !labels.some((label) => (typeof label === "string" ? label : label?.name) === WORKING_LABEL)) return;
-				}
-				await forge.host.setParkedLabel(job, job.target, on, token, WORKING_LABEL);
-			} catch (err) {
-				log("working_label_failed", { jobId, on, forge: typeof job?.kind === "string" ? job.kind : null, status: forgeStatusOf(err) });
+			const item = workItemOf(job.kind, job.repo, job.target);
+			const others = await othersRunning(item, except, jobId);
+			if (others === true) {
+				log("working_label_kept", { jobId });
+				if (item !== null) scheduleRecheck(job, forge, item, jobId);
+				return;
 			}
+			if (others === null && !ran) return;
+			await write(job, forge, false, ran, jobId);
 		} catch {
 			// Never throws: a seam that broke here (a draft check, a forge lookup) costs the marker and nothing else.
 		}

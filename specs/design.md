@@ -11337,16 +11337,27 @@ signed exit line, so its ask could not be trusted, `DES-MCP-OPERATOR-ONLY`); *sa
 
 - **Decision** (NEW 2026-12-17, issue #1508): the processor puts `WORKING_LABEL` (`pi-working`, `parked.mjs`) on an
   issue right before `containerAsked` is set and `runContainer` is called (every throw that comes before a container is
-  behind it, and `containerAsked` stays the line right before the call, which the collects read), once per job (`working.on`, shared by every attempt `runJob` hands deps to, a fallback's included), and `runJob`'s
+  behind it, and `containerAsked` stays the line right before the call, which the collects read), once per job
+  (`working.add`, the add's promise, shared by every attempt `runJob` hands deps to, a fallback's included), and not for a
+  job already stopped or on a stopping worker (`workingAborted`, `workingShuttingDown`, from the pickup). `runJob`'s
   `finally` asks for it off: a job that put it on, by a result or a throw; one that did not, only by a result, with
   `ran: false`, and the adapter then reads the issue (`readItem`) and writes only where the marker is. A throw before the
   container is a hold or a retry the pickup asks again (`PrivateEndpointHold` every 7 seconds), so it asks nothing. The
-  wiring (`working-label.mjs` `makeWorkingLabel`, built in `start.mjs`) is the parked marker's adapter: each forge host's `setParkedLabel` with the label's name, issues only, answer and task
-  drafts left out, a token minted per call, and it never throws. Off is skipped while `makeItemBusy` with
+  removal is chained after `working.add`, so it lands after the add whatever either takes, and a stopping worker sends it
+  without waiting, so the shutdown's bound stays the record's (`wiring.test.mjs` holds the add's bound below the abort
+  grace). The wiring (`working-label.mjs` `makeWorkingLabel`, built in `start.mjs`) is the parked marker's adapter: each
+  forge host's `setParkedLabel` with the label's name, issues only, answer and task drafts left out, a token minted per
+  call, the draft answer's source check on the add alone, and it never throws. Off is skipped while `makeItemBusy` with
   `states: ["active"]` finds another job of the same `workItemOf` item on the shared queue or any host's (`everyJobQueue`,
-  the follow-up's item-busy read, now one lister for both), the asking job's queue id left out. Both writes are bounded
-  at 15 seconds in the processor (`WORKING_LABEL_BOUND_MS`), the read at 5 seconds in the wiring. Forgejo makes the label
-  with its own description (`MARKER_DESCRIPTIONS`, which also gives the approval marker its own words).
+  the follow-up's item-busy read, now one lister for both), the asking job's queue id left out, an approval's deadline
+  job counted once it runs. A skip schedules a look (`WORKING_RECHECK_MS`, 60 seconds, an unref'd timer, one chain per
+  item that a second keep restarts): while another job is still found, or the read fails, it looks again, at most
+  `WORKING_RECHECK_MAX` (10) times; once none is found, it removes with `ran: false`. A job that did not put the marker on
+  writes nothing when the read fails. Both writes are bounded at 15 seconds in the processor (`WORKING_LABEL_BOUND_MS`,
+  `working_label_slow` when one runs out), the read at 5 seconds in the wiring. Forgejo makes the label with its own
+  description (`MARKER_DESCRIPTIONS`, which also gives the approval marker its own words). Azure's tag write tests the
+  revision it read (`{ op: "test", path: "/rev" }`), reads once more on a 412, and writes nothing when the tag set already
+  says what is asked, since two markers now write the one field.
 - **Why**: the container's start is the one moment a job is known to work on the issue: before it, a lock, a scope, a
   pause, a slot or a cap may still defer or refuse it, and a marker put on at pickup would flicker on every deferral of a
   long wait (a waiter on a busy lock is retried every few seconds). The end is `runJob` because every way a run ends
@@ -11357,13 +11368,17 @@ signed exit line, so its ask could not be trusted, `DES-MCP-OPERATOR-ONLY`); *sa
   answer. Keeping the marker when the read fails: a marker on an issue nothing works on stays false until a later job of
   the issue ends, which on a finished issue is never, where one taken off too early is missing only for the rest of a
   run the console still shows. A marker on pull requests: the owner's tooling reads label events there as requests.
-- **Residuals**: a worker that dies mid-run leaves the marker until a job of the issue ends again (no boot sweep: the
-  next job's end clears it, and a sweep would need the store rejected above). A job read as active that has not yet
-  reached its container keeps the marker on for the job that ends; if it is then refused it takes it off itself, since a
-  job that ends by a result asks at its end. One that is held there and then dropped by a later pickup's own refusal
-  asks too; one whose last attempt fails by a throw before its container leaves a kept marker until the next job of the
-  issue ends. A job that ends in the moment between another's pickup and that one's add may
-  take the marker off; the other's add, which comes with its container, puts it back.
+- **Why the looks** (AMENDED 2026-12-17, the review of #1509): an active job is not always a run. The pickup holds a job
+  active while it judges it, and many of its refusals end the job there without `runJob` (a dated start, an expired lock
+  wait, an invalid settings overlay, the model selection, the job's size, a duplicate or wake notice), so a marker kept
+  for such a job was never taken off, and two runs ending within each other's last moments each kept it for the other.
+  The looks settle both without a store: a minute is longer than a pickup takes, and ten of them bound the timers a
+  long run of the issue can hold, whose own end asks anyway.
+- **Residuals**: a worker that crashes or is killed mid-run leaves the marker until a job of the issue ends again (no
+  boot sweep: the next job's end clears it, and a sweep would need the store rejected above), and so does a worker that
+  stops before a kept marker's next look, since the looks live in its memory. A kept marker whose looks still find
+  another job after ten minutes is left to that job's own end. A job that ends in the moment between another's pickup and
+  that one's add may take the marker off; the other's add, which comes with its container, puts it back.
 - **Traces to**: `REQ-WORKING-MARKER`, `REQ-AWAIT-INPUT`.
 
 ## DES-QUESTION-RECORD-IS-THE-TRUTH
@@ -27750,3 +27765,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-16 (#1495, room beside the chat) | **`DES-FLEET-CHAT` AMENDED**, NEW bullet "Two columns beside the open dock": `.cols` and `.cols--wide-side` stand in one column while the dock is open, up to where the main column keeps 490 px, with what was rejected. UNCHANGED, checked: `DES-OPERATOR-CONSOLE`'s shell layout (`SHELL_LAYOUT`), the dock's own breakpoints (`DOCK_NARROW_MAX`, `PROJECT_DOCK_MAX`) and the six layouts with columns of their own (`OWN_COLUMNS`); named as a RESIDUAL, a plain `.cols` without the dock from 989 to 1,279 px as served and `.cols--wide-side` to 1,369 px. |
 | 2026-12-16 (#1501, an answer before the run's gates) | **`DES-QUESTION-RECORD-IS-THE-TRUTH` AMENDED**, a dated bullet before "Traces to": a console answer or a person's report of a To do (`answersOnly`) is taken right after the checks every job meets first, through the processor's question step alone, and recorded the way a refusal before the pickup is, its waits naming its project; a report whose item is held waits (`item-busy`), a store or queue that does not answer retries with nothing recorded, the queue add of an answer's run after the answer was bound is an `InfraRetry` (it failed the job for good before), the continuation meets every gate, and the processor ends any answer past its question step; the worker's concurrency still applies; Withdraw has only seconds; parked answers and approvals meet every gate; two residuals and what was rejected. **`DES-TERMINAL-COMMENTS-AND-FAILURE-HOOK` AMENDED**, the refusal net: a person's report of a To do is left alone, since the question step decides what its item hears. UNCHANGED, checked: `INT-QUESTION-STATE-CONTRACT` (no record field or key moves), `INT-RUN-HISTORY-FILE-CONTRACT` (an answer's record keeps its shape, and no longer names the size, capacity, limits, turns or earlier attempts of a run it never was), `DES-SCOPED-PAUSE-VIA-MOVE-TO-DELAYED` (the gate is unchanged; an answer no longer reaches it, `REQ-SCOPED-PAUSE-WINDOWS` amended), `INT-DEFER-REASON-KEY` (`item-busy` and `newer-release` as before), `CONST-BUDGET-BEFORE-TOKENS` (an answer still spends nothing, and a continuation meets every free gate before any spend), `CONST-RETRY-INFRA-ONLY`. **Code evidence**: worker/src/question-runtime.mjs -> answersOnly; worker/src/index.mjs -> makeProcessor (answerOnly, processJob), makeBeforePickupRecorder (projectFor); worker/src/processor.mjs -> runJobInner; worker/src/refusal-net.mjs -> refusalNetText; worker/test/question-answer-pickup.test.mjs; worker/test/processor-question.test.mjs; worker/test/refusal-net.test.mjs. |
 | 2026-12-17 (#1508, a marker while a job works) | **`DES-WORKING-MARKER` NEW**: the working marker on right before `containerAsked` is set, off in `runJob`'s `finally` (a job that put it on, by a result or a throw; one that did not, by a result only, reading the issue first) unless another active job of its item is found on any queue (`makeItemBusy` with `states`, `everyJobQueue` shared with the follow-up's item-busy read, the adapter in `working-label.mjs`), bounded at 15 and 5 seconds, Forgejo's label descriptions from `MARKER_DESCRIPTIONS`; why the container's start and `runJob`'s end, and the rejected pickup marker, per-item store and keep-on-failure. UNCHANGED, checked: `DES-AWAIT-INPUT-ENDS-THE-JOB` (the park sequence and the parked marker are as they were), `DES-QUEUE-BULLMQ-OVER-CUSTOM` (no new BullMQ internal, `getJobs` is public). |
+| 2026-12-17 (#1508, the review of #1509) | **`DES-WORKING-MARKER` AMENDED**: the add's promise is kept (`working.add`) and the removal chained after it, so an add that outlives its bound no longer lands after the removal; `working_label_slow` when a bound runs out; a stopped job or a stopping worker puts none on and a stopping worker sends the removal without waiting (`workingAborted`, `workingShuttingDown` from the pickup), the add's bound held below the abort grace; a kept marker gets looks every 60 seconds, at most 10, one chain per item, removing with `ran: false` once no other job is found, since the pickup's own refusals end an active job without `runJob` (the entry said the job that ends last takes it off, which such a job never did); a job that did not put it on writes nothing when the read fails; the draft check on the add alone; an approval's deadline job counts once it runs (`makeItemBusy`); Azure's tag write tests the revision, re-reads once on 412 and skips an unchanged set. UNCHANGED, checked: `DES-AWAIT-INPUT-ENDS-THE-JOB`, `DES-QUEUE-BULLMQ-OVER-CUSTOM` (`getJobs` is public). |

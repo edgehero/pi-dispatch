@@ -6,6 +6,7 @@ import { test } from "node:test";
 import { runJob } from "../src/processor.mjs";
 import { WORKING_LABEL } from "../src/parked.mjs";
 import { forgeStatusOf, makeWorkingLabel } from "../src/working-label.mjs";
+import { TASK_DRAFT_KIND } from "../src/task-draft-ref.mjs";
 
 function fakeRedis() {
 	let n = 0;
@@ -109,21 +110,68 @@ test("a marker that throws or never answers changes nothing about the run", asyn
 	assert.ok(Date.now() - started < 5_000, "bounded: neither the start nor the end waits on a forge that does not answer");
 });
 
+test("an add that outlives its bound still lands before the removal, and each bound that runs out is logged", async () => {
+	const landed = [];
+	const logs = [];
+	const { deps: d } = deps({
+		workingLabel: (_job, on) => (on ? new Promise((resolve) => setTimeout(() => (landed.push("add"), resolve()), 120)) : (landed.push("remove"), Promise.resolve())),
+		workingLabelBoundMs: 20,
+		log: (event, fields) => logs.push([event, fields]),
+	});
+	assert.equal((await runJob(issueJob, d)).outcome, "completed");
+	await new Promise((resolve) => setTimeout(resolve, 200));
+	assert.deepEqual(landed, ["add", "remove"], "the removal waits for the add, past the bound too");
+	assert.deepEqual(logs.filter(([event]) => event === "working_label_slow"), [["working_label_slow", { jobId: "41", step: "on" }], ["working_label_slow", { jobId: "41", step: "off" }]]);
+});
+
+test("a stopping worker does not wait for the removal, and a stopped job puts no marker on", async () => {
+	let stopping = false;
+	const asked = [];
+	const { deps: d } = deps({
+		workingLabel: (_job, on) => (asked.push(on), on ? Promise.resolve() : new Promise(() => {})),
+		workingShuttingDown: () => stopping,
+		runContainer: async () => ((stopping = true), { code: 0, aborted: false }),
+	});
+	const started = Date.now();
+	await runJob(issueJob, d);
+	assert.ok(Date.now() - started < 5_000, "the shutdown's bound stays the record's (wiring.test.mjs)");
+	assert.deepEqual(asked, [true, false], "the removal is still sent");
+	// Stopped before the container (a cancel, the job's time): no marker goes on.
+	const { deps: aborted, calls } = deps({ workingAborted: () => true });
+	await runJob(issueJob, aborted);
+	assert.equal(calls.some((c) => c.startsWith("working:true")), false);
+	// A stopping worker puts none on either.
+	const { deps: down, calls: downCalls } = deps({ workingShuttingDown: () => true });
+	await runJob(issueJob, down);
+	assert.equal(downCalls.some((c) => c.startsWith("working:true")), false);
+});
+
 // -- the adapter ------------------------------------------------------------------------------------------------------
 
-function adapter({ running = async () => false, host = {}, auth, log = [], draft = async () => true } = {}) {
+/** The adapter over fakes, with the looks' timer in the test's hands: `timers` holds what is due, `tick()` runs it. */
+function adapter({ running = async () => false, host = {}, auth, log = [], draft = async () => true, forgeFor, recheckMax = 3 } = {}) {
 	const writes = [];
+	const timers = [];
 	const setParkedLabel = host.setParkedLabel ?? (async (_job, target, on, token, label) => writes.push({ number: target.number, on, token, label }));
 	const forgeHost = { setParkedLabel, ...(host.readItem ? { readItem: host.readItem } : {}) };
 	const working = makeWorkingLabel({
-		forgeFor: (job) => (job?.kind === "github" ? { host: forgeHost } : null),
+		forgeFor: forgeFor ?? ((job) => (job?.kind === "github" ? { host: forgeHost } : null)),
 		ensureAuth: async () => auth ?? { mintToken: async () => "tok" },
 		draftReplyMayPost: draft,
 		itemRunning: running,
 		log: (event, fields) => log.push([event, fields]),
 		readBoundMs: 30,
+		recheckMs: 60_000,
+		recheckMax,
+		setTimer: (fn, ms) => timers.push({ fn, ms }),
 	});
-	return { working, writes, log };
+	const tick = async () => {
+		const due = timers.splice(0);
+		for (const t of due) await t.fn();
+		// A look is async under the timer; let it settle.
+		for (let i = 0; i < 20; i++) await new Promise((resolve) => setImmediate(resolve));
+	};
+	return { working, writes, log, timers, tick, forgeHost };
 }
 
 test("the adapter writes pi-working by name on an issue, on and off", async () => {
@@ -134,7 +182,7 @@ test("the adapter writes pi-working by name on an issue, on and off", async () =
 	assert.deepEqual(writes, [{ number: 12, on: true, token: "tok", label: "pi-working" }, { number: 12, on: false, token: "tok", label: "pi-working" }]);
 });
 
-test("it stays on while another job of the issue runs, asked by the issue's work item with the asking job left out", async () => {
+test("it stays on while another job of the issue is active, asked by the issue's work item with the asking job left out", async () => {
 	const asked = [];
 	const { working, writes, log } = adapter({ running: async (items, { except }) => (asked.push([[...items], except]), true) });
 	await working(issueJob, false, { queueJobId: "41" });
@@ -147,12 +195,59 @@ test("it stays on while another job of the issue runs, asked by the issue's work
 	assert.equal(writes.length, 1);
 });
 
-test("a read of the running jobs that fails or does not answer takes the marker off, and says which", async () => {
+test("a kept marker is looked at again a minute later, and comes off once no other job of the issue is found (the other ended at its pickup)", async () => {
+	let others = true;
+	const { working, writes, log, timers, tick } = adapter({ running: async () => others, host: { readItem: async () => ({ labels: ["pi:fix", "pi-working"] }) } });
+	await working(issueJob, false, { queueJobId: "41" });
+	assert.deepEqual(timers.map((t) => t.ms), [60_000], "one look scheduled");
+	await tick();
+	assert.deepEqual(writes, [], "still another job: kept");
+	assert.equal(timers.length, 1, "and looked at again");
+	others = false;
+	await tick();
+	assert.deepEqual(writes.map((w) => w.on), [false], "none left: off");
+	assert.equal(timers.length, 0);
+	assert.ok(log.some(([event]) => event === "working_label_kept"));
+});
+
+test("a look writes only where the issue carries the marker, gives up after its bound, one chain serves an item, and a failed look comes back", async () => {
+	let others = true;
+	const kept = adapter({ running: async () => others, host: { readItem: async () => ({ labels: ["pi:fix"] }) } });
+	await kept.working(issueJob, false, { queueJobId: "41" });
+	others = false;
+	await kept.tick();
+	assert.deepEqual(kept.writes, [], "the issue no longer carries it: nothing is written");
+	// Another job found at every look: the chain ends after its bound and says so.
+	const long = adapter({ running: async () => true, recheckMax: 3 });
+	await long.working(issueJob, false, { queueJobId: "41" });
+	await long.working(issueJob, false, { queueJobId: "42" });
+	assert.equal(long.timers.length, 1, "a second keep of the same issue joins the chain that runs");
+	for (let i = 0; i < 5; i++) await long.tick();
+	assert.equal(long.timers.length, 0);
+	assert.deepEqual(long.log.filter(([event]) => event === "working_label_recheck_ended"), [["working_label_recheck_ended", { jobId: "41", looks: 3 }]]);
+	assert.deepEqual(long.writes, []);
+	// A look whose read fails counts as a look and comes back; the next clears the marker.
+	let read = "busy";
+	const flaky = adapter({ running: async () => { if (read === "fail") throw Object.assign(new Error("x"), { code: "queues-unread" }); return read === "busy"; }, host: { readItem: async () => ({ labels: ["pi-working"] }) } });
+	await flaky.working(issueJob, false, { queueJobId: "43" });
+	read = "fail";
+	await flaky.tick();
+	assert.equal(flaky.timers.length, 1);
+	assert.deepEqual(flaky.writes, []);
+	read = "free";
+	await flaky.tick();
+	assert.deepEqual(flaky.writes.map((w) => w.on), [false]);
+});
+
+test("a read that fails: a job that put the marker on takes it off, one that did not writes nothing", async () => {
 	for (const [running, code] of [[async () => { throw Object.assign(new Error("x"), { code: "queues-unread" }); }, "queues-unread"], [() => new Promise(() => {}), "timeout"]]) {
-		const { working, writes, log } = adapter({ running });
-		await working(issueJob, false, { queueJobId: "41" });
-		assert.deepEqual(writes.map((w) => w.on), [false], code);
-		assert.deepEqual(log, [["working_label_read_failed", { jobId: "41", code }]]);
+		const ran = adapter({ running });
+		await ran.working(issueJob, false, { queueJobId: "41" });
+		assert.deepEqual(ran.writes.map((w) => w.on), [false], code);
+		assert.deepEqual(ran.log, [["working_label_read_failed", { jobId: "41", code }]]);
+		const didNot = adapter({ running, host: { readItem: async () => ({ labels: ["pi-working"] }) } });
+		await didNot.working(issueJob, false, { queueJobId: "41", ran: false });
+		assert.deepEqual(didNot.writes, [], `${code}: a kept marker's own looks clear it`);
 	}
 });
 
@@ -171,14 +266,26 @@ test("a forge that refuses the write is logged by its status alone, and the adap
 	await lookupThrows(issueJob, true);
 });
 
-test("no write for a pull request, a forge with no host, an answer draft, a task draft or a draft whose source changed", async () => {
-	const { working, writes } = adapter({ draft: async (job) => job.console === undefined });
+test("no write for a pull request, a forge with no host, an answer draft or a task draft", async () => {
+	// A forge for every job, so only the adapter's own checks keep these out.
+	const { working, writes, forgeHost } = adapter();
+	const any = adapter({ forgeFor: () => ({ host: forgeHost }) });
 	await working({ ...issueJob, target: { type: "pull_request", number: 7 } }, true);
 	await working({ ...issueJob, kind: "local" }, true);
-	await working({ ...issueJob, answerDraft: true }, true);
-	await working({ ...issueJob, purpose: "answer-draft" }, true);
-	await working({ ...issueJob, console: { draftRunId: "d" } }, true);
+	await any.working({ ...issueJob, answerDraft: true }, true);
+	await any.working({ ...issueJob, purpose: "answer-draft" }, true);
+	await any.working({ ...issueJob, kind: TASK_DRAFT_KIND }, true);
+	await any.working({ ...issueJob, kind: "local", purpose: TASK_DRAFT_KIND }, true);
+	assert.deepEqual([...writes, ...any.writes], []);
+});
+
+test("a draft answer whose source changed puts no marker on, and its removal is still sent", async () => {
+	const { working, writes } = adapter({ draft: async (job) => job.console === undefined });
+	const drafted = { ...issueJob, console: { draftRunId: "d" } };
+	await working(drafted, true);
 	assert.deepEqual(writes, []);
+	await working(drafted, false);
+	assert.deepEqual(writes.map((w) => w.on), [false]);
 });
 
 test("a job that never put the marker on reads the issue first and writes only where the marker is", async () => {

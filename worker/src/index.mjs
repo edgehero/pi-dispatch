@@ -2807,6 +2807,11 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				// recorded as the stop it was. After the `...deps` spread, like the bound injections above: a wiring cannot
 				// claim a removal its processor does not make.
 				killedClientSafeguard: hostBudget !== null && (!multiHost || (job.queueName ?? QUEUE) !== QUEUE),
+				// Issue #1508: whether this job was stopped (a cancel, its time) or the worker is stopping, for the issue's working
+				// marker: a stopped job puts none on, and a stopping worker does not wait for the marker's removal, so the shutdown
+				// bound stays the record's (wiring.test.mjs sums the bounds). After the spread, like the injections above.
+				workingAborted: () => signal.aborted === true,
+				workingShuttingDown: () => shuttingDownNow(),
 			});
 			// Issue #1309: a job dropped since its item closed takes back the mark that its wait was satisfied, or the next
 			// request on its target would be refused as superseded by a job that never ran.
