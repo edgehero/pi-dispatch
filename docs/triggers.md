@@ -598,14 +598,20 @@ forges, and needs no setting and no permission beyond the one the status comment
   ([sessions](sessions.md#parked-jobs-the-agent-asks-then-waits)). A run the queue retries after an infrastructure
   fault takes it off, and the next attempt puts it on again.
 - It stays on while another job of the same issue still runs, on this machine or another, so the job that ends last
-  takes it off.
+  takes it off. A job that is only being picked up counts too, and many of those end at the pickup without a run, so a
+  label kept that way is looked at again every minute, for up to ten minutes, and taken off once no job of the issue is
+  found.
 - Issues only. A pull request gets no such label, since tools that watch pull requests may read a new label there as a
   request.
 
-It decides nothing. No trigger and no gate reads it, and the label event pi-dispatch writes as itself starts no job,
-like every event its own identity causes. Adding or removing it by hand only changes what the issue list shows. A
-label write the forge refuses is logged as `working_label_failed` with its HTTP status, and the job runs on. If a worker
-stops in the middle of a run, the label stays until a job of that issue ends again; take it off by hand if no job will.
+It decides nothing for pi-dispatch: no trigger and no gate reads it, and the label event pi-dispatch writes as itself
+starts no job, like every event its own identity causes. A person who adds it by hand makes a label event like any
+other, though: on GitHub and Forgejo, which match a rule against every label the issue carries, that event matches the
+issue's trigger label again and can start a job (see the label matching above). A label write the forge refuses is
+logged as `working_label_failed` with its HTTP status, and the job runs on. A worker that stops normally takes the
+label off as its runs end; one that crashes or is killed in the middle of a run leaves it until a job of that issue ends
+again, so take it off by hand if no job will. The same goes for a label kept for another job when the worker stops before
+it is looked at again.
 
 
 ## Close triggers and one-shots

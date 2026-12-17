@@ -14,8 +14,9 @@ export const PARKED_LABEL = "pi-awaiting-input";
 export const APPROVAL_LABEL = "pi-awaiting-approval";
 /**
  * Issue #1508: the marker on an issue while a job of it runs, put on as the job's container starts and taken off when
- * the run ends (start.mjs `workingLabel`, processor.mjs). Like the parked marker it decides nothing: no gate and no route
- * reads it, so `hasParkedLabel` leaves it out, and anyone who sets it by hand only changes what the issue list shows.
+ * the run ends (working-label.mjs, processor.mjs). Like the parked marker it decides nothing here: no gate and no route
+ * reads it, so `hasParkedLabel` leaves it out. A person who sets it by hand still makes a label event like any other, which
+ * on GitHub and Forgejo matches the issue's trigger label again; only the worker's own write is dropped, by the self guard.
  */
 export const WORKING_LABEL = "pi-working";
 

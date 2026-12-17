@@ -427,9 +427,10 @@ export async function runJob(job, deps) {
 			else await deps.recordTouch?.(event);
 		} catch { deps.log?.("touch_record_pending", {}); }
 	};
-	// Issue #1508: whether this job put its issue's working marker on (runAttempt, as its container starts). Shared by
-	// reference through the deps every attempt of this job is handed.
-	const working = { on: false };
+	// Issue #1508: the add of this job's issue's working marker (runAttempt, as its container starts), its promise kept so the
+	// removal is sent only after it settles: an add that outlives its bound must not land after the removal. Shared by
+	// reference through the deps every attempt of this job is handed. null: this job put none on.
+	const working = { add: null };
 	let threw = false;
 	try {
 		const result = withCanaryLoad(await runJobInner(job, { ...deps, recordTouch, recordTouchGap: () => { touchLineageSkipped = "source-unavailable"; }, canaryFacts, working }), canaryFacts);
@@ -453,12 +454,15 @@ export async function runJob(job, deps) {
 	} finally {
 		// Issue #1508: the run has ended. A job that put the marker on asks for it off however it ended, by a result or a throw
 		// (an infrastructure retry puts it on again when its next attempt's container starts). A job that never put it on asks
-		// only when it ended by a result (a refusal, an answer taken): the job that ends last takes the marker off, which may be
-		// one refused before its container after another of its issue had already ended, and the adapter then reads the issue
-		// first and writes only where the marker is. A throw before the container is a hold or a retry the pickup waits out and
-		// asks again (a private endpoint every few seconds), so it asks nothing. It never throws, and changes no outcome.
-		if (job?.target?.type === "issue" && typeof deps?.workingLabel === "function" && (working.on || !threw)) {
-			await withinBound(() => deps.workingLabel(job, false, { queueJobId: typeof deps.queueJobId === "string" ? deps.queueJobId : null, ran: working.on }), deps.workingLabelBoundMs);
+		// only when it ended by a result (a refusal, an answer taken), to clear a marker kept for it, and the adapter then reads
+		// the issue first and writes only where the marker is. A throw before the container is a hold or a retry the pickup
+		// waits out and asks again (a private endpoint every few seconds), so it asks nothing. The removal waits for the add to
+		// settle, so it always lands last. It never throws, and changes no outcome. A stopping worker sends it without waiting:
+		// the shutdown's bound belongs to the run's record (index.mjs, wiring.test.mjs).
+		if (job?.target?.type === "issue" && typeof deps?.workingLabel === "function" && (working.add !== null || !threw)) {
+			const ran = working.add !== null;
+			const removal = (working.add ?? Promise.resolve()).then(() => deps.workingLabel(job, false, { queueJobId: typeof deps.queueJobId === "string" ? deps.queueJobId : null, ran })).catch(() => {});
+			if (deps.workingShuttingDown?.() !== true && !(await settledWithin(removal, deps.workingLabelBoundMs))) deps.log?.("working_label_slow", { jobId: typeof deps.queueJobId === "string" ? deps.queueJobId : null, step: "off" });
 		}
 	}
 }
@@ -466,15 +470,17 @@ export async function runJob(job, deps) {
 /**
  * Issue #1508: how long a job waits for its working marker, at its container's start and at its end. The marker decides
  * nothing, and a forge or a Valkey that stopped answering (BullMQ's connections queue a command forever) must not hold a
- * container's start or a run's end: past the bound the job goes on and the write finishes, or not, on its own.
+ * container's start or a run's end: past the bound the job goes on, and the write finishes, or not, on its own, the
+ * removal still after the add (runJob chains them). A bound that expires is logged as `working_label_slow`.
  */
 export const WORKING_LABEL_BOUND_MS = 15_000;
 
-async function withinBound(work, boundMs = WORKING_LABEL_BOUND_MS) {
+/** Whether `promise` (which never rejects) settled within the bound: true, or false when the bound ran out first. */
+async function settledWithin(promise, boundMs = WORKING_LABEL_BOUND_MS) {
 	const ms = Number.isSafeInteger(boundMs) && boundMs > 0 ? boundMs : WORKING_LABEL_BOUND_MS;
 	let timer;
 	try {
-		await Promise.race([Promise.resolve().then(work).catch(() => {}), new Promise((resolve) => { timer = setTimeout(resolve, ms); })]);
+		return await Promise.race([promise.then(() => true, () => true), new Promise((resolve) => { timer = setTimeout(() => resolve(false), ms); })]);
 	} finally {
 		clearTimeout(timer);
 	}
@@ -3438,9 +3444,10 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		// `containerAsked`, which must stand right before the container is asked for: the write never throws, but the collects
 		// below read `containerAsked` as "a container may have run" (dispatcher-wiring.test.mjs pins the pair). Once per job:
 		// a fallback attempt of the same job finds it on. `runJob` takes it off when the job's run ends, whatever the outcome.
-		if (job?.target?.type === "issue" && deps.working && deps.working.on !== true) {
-			deps.working.on = true;
-			await withinBound(() => workingLabel(job, true, { queueJobId: typeof deps.queueJobId === "string" ? deps.queueJobId : null }), deps.workingLabelBoundMs);
+		// A job already stopped (a cancel, its time) or a stopping worker puts none on: the container will not start.
+		if (job?.target?.type === "issue" && deps.working && deps.working.add === null && deps.workingAborted?.() !== true && deps.workingShuttingDown?.() !== true) {
+			deps.working.add = Promise.resolve().then(() => workingLabel(job, true, { queueJobId: typeof deps.queueJobId === "string" ? deps.queueJobId : null })).catch(() => {});
+			if (!(await settledWithin(deps.working.add, deps.workingLabelBoundMs))) log("working_label_slow", { jobId: typeof deps.queueJobId === "string" ? deps.queueJobId : null, step: "on" });
 		}
 		containerAsked = true;
 		const { canaryLoad: canaryLoadOfRun = null, loaded: loadedOfRun = null, thinkingLevel: thinkingOfRun = null, code, aborted, abortReason, turns, tokens, session, usage, context, detached, exitReason, approval: approvalMetadata = null, askDigest = null, approvalDigest = null, exitWhy = null, exitCostRefusal = null, exitLineCode = null, exitAuth: exitAuthResult = null, waitDigest = null, exitOomKilled = false, memoryLimit = null, resources: ranResources = null, progress: ranProgress = null, skillSteps: ranSteps = null, roadmapMoves: roadmapMovesOfRun = null, checkpoint: ranCheckpoint = null, recovery: ranRecovery = null, lingering = false, clientKilled = false, started = null, cancelRequested = false, workerShuttingDown = false } = await ranNoting(() => runContainer({ job: containerJob, token, prepared, checkSecretFilesPlacement: () => checkSecretFilesPlacement(job, { prepared }), secrets, ...(mainDeclared !== null ? { mainCredential: mainDeclared } : {}), ...(roleDeclared !== null ? { secondaryCredential: roleDeclared } : {}), ...(Object.keys(secretFiles).length > 0 ? { secretFiles } : {}), ...(subscriptionAuth.length ? { subscriptionAuth } : {}), ...(bundleKeys !== null ? { bundleKeys } : {}), ...(stepFacts.value !== null ? { skillSteps: stepFacts.value } : {}), user: jobUser?.user ?? null, home: jobUser?.home ?? null, relabel: jobUser?.relabel === true, ...(modelEndpoints?.endpoints?.length > 0 ? { modelEndpoints } : {}), ...(privateGrant.length > 0 ? { privateEndpoints: privateGrant } : {}), ...(exitAuth ? { exitAuth: true } : {}), ...(transcriptStderr ? { transcriptStderr: true } : {}), ...(steerStdin ? { steerStdin: true } : {}), ...(jobSize ? { size: jobSize } : {}), ...(Number.isSafeInteger(jobUser?.hostCpus) ? { hostCpus: jobUser.hostCpus } : {}), ...(Number.isSafeInteger(cpuBudgetCenti) ? { cpuBudgetCenti } : {}), ...(Array.isArray(jobUser?.unenforced) && jobUser.unenforced.length > 0 ? { unenforced: jobUser.unenforced } : {}), ...(checkpointArgs !== null ? { recover: true, recovering: isRecovery, checkpoint: checkpointArgs } : {}), ...(activityWatch !== null ? { activityWatch, onActivityArmed: deps.onActivityArmed ?? null, requestStop: deps.requestStop ?? null, noteActivity: deps.noteActivity ?? null, ...(credentialRefresh !== null ? { credentialRefresh } : {}) } : {}), ...(timeLimit !== null ? { timeLimit } : {}) }), credentialFacts);

@@ -983,29 +983,43 @@ and nothing about the box itself (`INT-CONTAINER-RUNTIME-CONTRACT`).
   job's run ends, whatever the outcome (completed, a refusal after the start, a failure, a cancel, a limit, a park), and
   a park puts the parked marker on (`REQ-AWAIT-INPUT`). An infrastructure retry takes it off and its next attempt puts it
   on again.
-- **Two jobs of one issue**: it stays on while another job of the same issue runs on any queue of the deployment, so
-  the job that ends last takes it off. A job that never put it on asks too when it ends by a result (a refusal before its
-  container, an answer taken), so a marker kept for a job that was then refused before its container is still taken
-  off; such a job reads the issue first and writes only where the marker is. A hold or retry before the container (the
-  pickup asks it again, a private endpoint every few seconds) asks nothing. When the running jobs cannot be read (within
-  5 seconds) it comes off.
+- **Two jobs of one issue**: it stays on while another job of the same issue is active on any queue of the deployment.
+  An active job is not always a run that will ask for the marker off: the pickup holds a job active while it judges it,
+  and many of its refusals end the job there, without a run. So a kept marker is looked at again (AMENDED 2026-12-17,
+  #1508): about a minute later, then each minute while another job of the issue is still found, at most ten times, and
+  once none is, the issue is read and the marker taken off where it is. Two runs of an issue that end within each
+  other's last moments and each keep it are settled the same way. A job that never put it on asks too when it ends by a
+  result (a refusal before its container, an answer taken), reads the issue first and writes only where the marker is.
+  A hold or retry before the container (the pickup asks it again, a private endpoint every few seconds) asks nothing.
+  When the running jobs cannot be read (within 5 seconds), a job that put it on takes it off, and one that did not
+  writes nothing (the keep's own looks clear a kept marker).
+- **Order**: the removal is sent only after the add has settled, also when the add took longer than its bound, so the
+  marker never stays on because an add landed after the run's removal.
 - **Scope**: issues only, on the four forges. A pull request carries no such marker: a label event there reads as a
   person's request to tools that watch pull requests. Local, cron and watch jobs have no issue. An answer draft and a
   task draft are no run of the issue and write nothing. Always on, no setting, like the parked marker.
 - **It decides nothing**: no gate and no route reads it, and the label event the worker's own identity writes starts
-  no job (every receiver's self guard, `REQ-TRIGGER-AUTHOR-GATE`). A write that fails is logged by its status and job id
-  and changes no outcome, and neither a forge nor a Valkey that does not answer holds the container's start or the run's
-  end for longer than 15 seconds.
-- **Residuals, named**: a worker that dies mid-run leaves the marker until a job of that issue ends again. A job that
-  never ends on a worker of this release (one picked up by an older worker in a mixed fleet) neither puts it on nor
-  takes it off. A job that ends while another of its issue has been picked up but has not yet put the marker on may take
-  it off; the other puts it on as its container starts.
+  no job (every receiver's self guard, `REQ-TRIGGER-AUTHOR-GATE`). A person who adds it by hand makes an ordinary label
+  event, which on GitHub and Forgejo matches the issue's trigger label again. A write that fails is logged by its status
+  and job id and changes no outcome, and neither a forge nor a Valkey that does not answer holds the container's start or
+  the run's end for longer than 15 seconds (`working_label_slow` says when a bound ran out). A job already stopped, or a
+  stopping worker, puts no marker on, and a stopping worker sends the removal without waiting for it, so the shutdown's
+  bound stays the run record's. On Azure DevOps the tag write tests the revision it read and writes nothing when the tag
+  set already says what is asked.
+- **Residuals, named**: a worker that crashes or is killed mid-run leaves the marker until a job of that issue ends
+  again, and so does a worker that stops before a kept marker's next look (the looks live in the worker's memory). A
+  kept marker whose looks still find another job after ten minutes is left to that job, whose own end asks. A job that
+  runs on a worker of an older release (a mixed fleet) neither puts it on nor takes it off. A job that ends while another
+  of its issue has been picked up but has not yet put the marker on may take it off; the other puts it on as its
+  container starts.
 - **Acceptance**: given an issue job whose container starts, the forge gets one add of `pi-working`; given its run's
-  end on any outcome, one removal, unless another active job of the same issue is found; given a job refused before its
-  container, a read of the issue and a removal only where the marker is; given a hold before the container, no call;
-  given a throwing forge, the outcome is unchanged; given a pull request, a local job or an answer draft, no label call. Tests:
-  `worker/test/working-label.test.mjs`, the four `worker/test/*-host.test.mjs`, `worker/test/start-wiring.test.mjs`, and
-  the four `receiver/test/filter*.test.mjs` of the forges.
+  end on any outcome, one removal after the add settled, unless another active job of the same issue is found, and then
+  a look a minute later that removes it once none is; given a job refused before its container, a read of the issue and
+  a removal only where the marker is; given a hold before the container, no call; given a throwing forge, the outcome is
+  unchanged; given a pull request, a local job, an answer draft or a task draft, no label call. Tests:
+  `worker/test/working-label.test.mjs`, `worker/test/working-label.integration.test.mjs` (the read over a real queue), the
+  four `worker/test/*-host.test.mjs`, `worker/test/start-wiring.test.mjs`, `worker/test/wiring.test.mjs` (the shutdown's
+  bounds), and the four `receiver/test/filter*.test.mjs` of the forges.
 
 ## REQ-OPERATOR-FAILURE-NOTIFICATION
 
@@ -14989,3 +15003,4 @@ since every value in it is the console's and the person's.
 | 2026-12-16 (#1476, the run timeline on Home) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, Home's panels, ten now: What ran, and what is next (`p-wh-runs`), the run timeline as a summary under the strip, from the Timeline page's model and reads, 1h, 3h and 24h as Home's own `window` parameter (Home answers a timeline's `zoom` with the Timeline page since #1356, so the run summary cannot take it), its sentence (what is next an operator's), an operator's named bars and a viewer's bare ones, and what was not read said by the Timeline page's own rule; the test list names `admin/test/console-home-runs.test.mjs`. `DES-OPERATOR-CONSOLE` AMENDED beside it. UNCHANGED, checked: the Timeline page (`p-wrt-chart`) and its default window (24h), and `REQ-CONSOLE-SECURITY` (a viewer's bars name no run). |
 | 2026-12-16 (#1501, an answer before the run's gates) | **`REQ-QUESTION-LIFECYCLE` AMENDED**, the bullet "Answers": a console answer or a person's report of a To do binds before every gate of its pickup that judges a run, and waits only for a free place among the worker's jobs, the checks every job meets first, a newer question record and, for a report, another job of its item; its continuation meets every gate. **`REQ-SCOPED-PAUSE-WINDOWS` AMENDED**, "Scope": such a job is not deferred, and the run it starts is; before, a deployment whose default model is on a subscription refused every console answer as `auth-route-unbounded` before it bound, and the question came back. UNCHANGED, checked: `REQ-QUESTION-LIFECYCLE`'s other bullets (a forge comment that may answer meets every gate, since it runs as the request it is where it binds nothing; the continuation's checks; who may change a record), `REQ-SUBSCRIPTION-AUTHENTICATION` (the admission still judges every job that runs). |
 | 2026-12-17 (#1508, a marker while a job works) | **`REQ-WORKING-MARKER` NEW**: an issue carries `pi-working` (an Azure tag) while a forge job of it runs, on as its container starts and off when its run ends on any outcome, kept while another job of the issue runs, issues only, always on, deciding nothing, a failed write logged by its status. **`REQ-AWAIT-INPUT` AMENDED**, "The marker and the truth": the run that parks takes the working marker off as it ends. UNCHANGED, checked: `REQ-TRIGGER-AUTHOR-GATE` (the self guard already drops the label event the worker writes, now tested for the new name), `REQ-JOB-STATUS-COMMENTS` (no comment is added), `REQ-DURABLE-RUN-HISTORY` (the run record has no new field). |
+| 2026-12-17 (#1508, the review of the working marker) | **`REQ-WORKING-MARKER` AMENDED**: an active job may be one the pickup is still judging and then ends there without a run, so a kept marker is looked at again about a minute later and each minute after while another job of the issue is found, at most ten times, and taken off once none is ("Two jobs of one issue" said the job that ends last takes it off, which a job ended at the pickup never did); the removal is sent only after the add settled; a job that did not put the marker on writes nothing when the read fails; a person's label event matches the trigger label again on GitHub and Forgejo; a stopped job or a stopping worker puts none on, and a stopping worker does not wait for the removal; Azure's tag write tests the revision and skips an unchanged set; the residuals name a crash or kill and a stop before a look. UNCHANGED, checked: `REQ-AWAIT-INPUT`, `REQ-TRIGGER-AUTHOR-GATE`. |
