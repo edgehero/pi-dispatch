@@ -1673,7 +1673,8 @@ is said above the board, and a lane then may hold more; a board that could not b
 one. A page of many tasks reads each card it draws and no more.
 
 A task pi works on whose issue closed meanwhile says so on its card and on its page: the attempt runs on unless a person
-cancels it, with **Cancel** beside the words.
+cancels it, with **Cancel** beside the words. A job that started after the close, such as the deploy test labelled on a
+merged pull request, was started for the closed item and is not called that (#1514); where either time is not known, it is.
 
 ### Needs you
 

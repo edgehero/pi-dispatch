@@ -414,11 +414,16 @@ function refLink(card, view) {
 /**
  * That a running task's issue, or the pull request it is, closed meanwhile (#1309 part 4), as the subject of a sentence, or
  * null: its run goes on, since only a person stops one. From the look's own facts, so it may come half an hour late.
+ *
+ * Issue #1514: a job that started at or after the close was started for the closed item, such as the deploy test labelled on
+ * a merged pull request, so nothing closed while it worked. `since` is the oldest running job's start (`laneOf`). Where
+ * either time is unknown it is said: a close that did happen mid-run must not be hidden, and a needless note costs a glance.
  */
 export function closedWhileWorking(card) {
   if (card?.lane !== "work") return null;
-  if (card.type === "pull_request") return card.pr?.state === "merged" || card.pr?.state === "closed" ? `Its pull request ${card.pr.state === "merged" ? "merged" : "closed"} while pi works` : null;
-  return card.itemState === "closed" ? "Its issue closed while pi works" : null;
+  const startedAfter = (closedAt) => Number.isSafeInteger(closedAt) && Number.isSafeInteger(card.since) && card.since >= closedAt;
+  if (card.type === "pull_request") return (card.pr?.state === "merged" || card.pr?.state === "closed") && !startedAfter(card.pr.closedAt) ? `Its pull request ${card.pr.state === "merged" ? "merged" : "closed"} while pi works` : null;
+  return card.itemState === "closed" && !startedAfter(card.closedAt) ? "Its issue closed while pi works" : null;
 }
 
 /** One task's card, the WorkShell card's `tk`. */
