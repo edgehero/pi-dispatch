@@ -216,7 +216,7 @@ function writeStub(state, meter, ledgerState = "starting") {
 	state.stubbed = true;
 	if (ledgerDirProblem(state.dir) !== null) return;
 	try {
-		meter.writeFileAtomic({ dir: state.dir, name: state.name, text: JSON.stringify(meter.childLedger({ state: ledgerState })) });
+		meter.writeChildLedger({ dir: state.dir, name: state.name, text: JSON.stringify(meter.childLedger({ state: ledgerState })) });
 	} catch {
 		// No stub: the parent's detector sees a pi process with no ledger, which is the unmetered case.
 	}
@@ -263,7 +263,7 @@ export async function preload({
 			if (quick) {
 				onExit(() => {
 					try {
-						if (state.child === undefined && ledgerDirProblem(dir) === null) state.meter.writeFileAtomic({ dir, name: state.name, text: JSON.stringify(state.meter.childLedger({ state: "done" })) });
+						if (state.child === undefined && ledgerDirProblem(dir) === null) state.meter.writeChildLedger({ dir, name: state.name, text: JSON.stringify(state.meter.childLedger({ state: "done" })) });
 					} catch {
 						// The stub stays `starting`.
 					}

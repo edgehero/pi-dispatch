@@ -1,8 +1,6 @@
 import assert from "node:assert/strict";
-import { writeFileSync } from "node:fs";
-import { join } from "node:path";
 import { test } from "node:test";
-import { CHILD_LEDGER_ROWS, CHILD_LEDGER_VERSION, childLedger, createCostGuard, createUsageMeter, foldChildLedgers, ledgerNotionalCounts, parseChildLedger } from "../src/usage-meter.mjs";
+import { CHILD_LEDGER_ROWS, CHILD_LEDGER_VERSION, childLedger, createCostGuard, createUsageMeter, foldChildLedgers, ledgerNotionalCounts, parseChildLedger, writeChildLedger } from "../src/usage-meter.mjs";
 import { GPT_6_1_CODEX, OPUS_4_5 } from "./helpers/catalog-models.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
@@ -96,7 +94,7 @@ test("a meter with no notional set writes the snapshot it wrote before, byte for
 function childJob(child, { parentSet = NOTIONAL, name = "4242.0123456789abcdef.json" } = {}) {
 	const dir = tempDir("pi-dispatch-notional-floor-");
 	const ledger = childLedger({ state: "done", meter: child });
-	writeFileSync(join(dir, name), JSON.stringify(ledger));
+	writeChildLedger({ dir, name, text: JSON.stringify(ledger) });
 	return { ledger, dir, fold: foldChildLedgers({ dir, notional: parentSet }) };
 }
 
@@ -157,16 +155,16 @@ test("a ledger whose notional counts are past what a row or the file can carry, 
 	for (const [what, text] of Object.entries(bad)) {
 		assert.equal(parseChildLedger(text), null, what);
 		const dir = tempDir("pi-dispatch-notional-floor-");
-		writeFileSync(join(dir, "4242.0123456789abcdef.json"), text);
+		writeChildLedger({ dir, name: "4242.0123456789abcdef.json", text });
 		const fold = foldChildLedgers({ dir, notional: NOTIONAL });
 		assert.deepEqual([fold.unmetered, fold.files.get("4242.0123456789abcdef.json").why, fold.unpricedNotional], [1, "malformed", 0], what);
 	}
 	// A count that only shrinks in a live child is a shrink, so the file counts as unmetered and keeps its mark.
 	const dir = tempDir("pi-dispatch-notional-floor-");
 	const name = "4242.0123456789abcdef.json";
-	writeFileSync(join(dir, name), JSON.stringify(good));
+	writeChildLedger({ dir, name, text: JSON.stringify(good) });
 	const first = foldChildLedgers({ dir, notional: NOTIONAL });
-	writeFileSync(join(dir, name), withRow({ unpricedNotional: 1 }));
+	writeChildLedger({ dir, name, text: withRow({ unpricedNotional: 1 }) });
 	const second = foldChildLedgers({ dir, notional: NOTIONAL, prev: first });
 	assert.deepEqual([second.unmetered, second.files.get(name).why, second.unpricedNotional], [1, "shrank", first.unpricedNotional]);
 });
@@ -253,7 +251,7 @@ test("two rows of one pair in a ledger add their counts, as they add every other
 		assert.notEqual(parsed, null, "the rows still partition the totals");
 		assert.equal(parsed.rows.size, 1);
 		const dir = tempDir("pi-dispatch-notional-floor-");
-		writeFileSync(join(dir, "4242.0123456789abcdef.json"), JSON.stringify({ ...good, rows }));
+		writeChildLedger({ dir, name: "4242.0123456789abcdef.json", text: JSON.stringify({ ...good, rows }) });
 		const fold = foldChildLedgers({ dir, notional: NOTIONAL });
 		assert.deepEqual([fold.unmetered, fold.unpricedNotional, fold.costUnreportedNotional], [0, 2, 1], rows[0] === brokenRow ? "broken first" : "unpriced first");
 	}

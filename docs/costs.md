@@ -900,7 +900,11 @@ Since issue #500 the runner meters them from inside.
 `/tmp`. Every Node child inherits both. In a `pi` child the preload loads a meter first, before any other
 extension. That meter counts every call the child makes, writes it to the child's ledger file before the call
 goes out, and applies the job's model list and cost cap. Every second, and when the job ends, the runner adds
-all the ledgers to the job's own numbers. So the per-job token cap, the cost cap and the model list hold for the
+all the ledgers to the job's own numbers. Each atomic ledger write carries an increasing revision at the start of
+its JSON. The meter checks that short prefix and the file's metadata before reusing its last read, so equal-length
+writes within one filesystem clock tick cannot hide the latest spend through inode reuse. An unchanged ledger costs
+only a prefix read, not a full read; older ledgers without the prefix are always read whole.
+So the per-job token cap, the cost cap and the model list hold for the
 job as a whole, and a stop reaches every child before its next call. The preload also turns pi's built-in MCP
 support off in the child (`--no-mcp`), so a child does not connect the MCP servers named in the repo's
 `.pi/mcp.json` or in its own agent folder. This covers:

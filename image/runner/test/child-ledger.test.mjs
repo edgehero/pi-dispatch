@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { renameSync, symlinkSync, writeFileSync } from "node:fs";
+import { renameSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import {
@@ -20,14 +20,14 @@ import {
 	parseChildLedger,
 	spentFile,
 	USAGE_ID_PATTERN,
+	writeChildLedger,
 } from "../src/usage-meter.mjs";
 import { MAX_ALLOWED_MODELS, MODEL_REF_PATTERN } from "../../../worker/src/model-ref.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
 /**
  * Issue #500: the child ledger file and the parent's fold over it (foldChildLedgers, DES-USAGE-METER-VIA-API-PROVIDER-
- * REGISTRY). PURE apart from one test that runs the fold on a real directory, for the two things a fake cannot prove:
- * a FIFO does not hang it and a symlink is not followed.
+ * REGISTRY). Fakes force metadata collisions; real directories exercise atomic rewrites, FIFOs and symlinks.
  */
 
 const NAME_A = "101.0123456789abcdef.json";
@@ -64,18 +64,20 @@ function ledger({ calls = 1, each = 10, cost = 0.5, unresolved = 0, state = "run
  * `{ kind: "fifo" }`, or `{ vanish: true }` for a file listed but gone at open). Every open is recorded, so a test can
  * prove a file is never read again.
  */
-function fakeFs(files, { listError = null } = {}) {
+function fakeFs(files, { listError = null, sameStats = false } = {}) {
 	const opened = [];
 	const lstats = [];
+	const reads = [];
 	const fds = new Map();
 	const statOf = (name, entry) => {
 		const isFile = typeof entry === "string" || Buffer.isBuffer(entry);
-		return { isFile: () => isFile, ino: 1n, size: BigInt(isFile ? Buffer.byteLength(entry) : 0), mtimeNs: 0n, ctimeNs: `${name}:${isFile ? Buffer.from(entry).toString("base64") : "x"}` };
+		return { isFile: () => isFile, ino: 1n, size: BigInt(isFile ? Buffer.byteLength(entry) : 0), mtimeNs: 0n, ctimeNs: sameStats ? 0n : `${name}:${isFile ? Buffer.from(entry).toString("base64") : "x"}` };
 	};
 	let next = 3;
 	return {
 		files,
 		opened,
+		reads,
 		constants: { O_RDONLY: 0, O_NOFOLLOW: 0x100, O_NONBLOCK: 0x4 },
 		readdirSync(dir) {
 			if (listError) throw Object.assign(new Error(dir), { code: listError });
@@ -108,6 +110,7 @@ function fakeFs(files, { listError = null } = {}) {
 		readSync(fd, buffer, offset, length) {
 			const handle = fds.get(fd);
 			const bytes = Buffer.from(handle.entry);
+			reads.push(length);
 			const n = bytes.copy(buffer, offset, handle.offset, Math.min(bytes.length, handle.offset + length));
 			handle.offset += n;
 			return n;
@@ -342,16 +345,22 @@ test("a child writing CHILD_LEDGER_ROWS worst-case rows stays under the 64 KiB r
 		providerBilled: most,
 		...(marked ? { notional: longest, unpricedNotional: most, costUnreportedNotional: most } : {}),
 	});
+	// Measure the actual writer too: its revision prefix consumes room under the same read cap.
+	const dir = tempDir("pi-dispatch-ledger-size-");
+	const measure = (text) => {
+		writeChildLedger({ dir, name: NAME_A, text });
+		return statSync(join(dir, NAME_A)).size;
+	};
 	// Every top-level field too, issue #985's optional ones at their longest (the longest refusal rule, four numbers).
-	const bytes = (rows, marked) => Buffer.byteLength(json({ v: 5, state: "running", metered: true, totals: { input: longest, output: longest, total: longest, cost: longest, calls: most, unresolved: most, unpriced: most, sessions: most }, rows: Array.from({ length: rows }, (_, i) => row(i, i < marked)), spentMicros: most, inflightMicros: most, costRefused: most, modelRefused: most, boundExceeded: most, costUnanswered: most, costUnreported: most, longContext: most, costUnjudged: most, waiting: most, waited: most, liftedMicros: most, refusedWhy: "final-payload", costRefusal: { spentMicros: most, inflightMicros: most, externalMicros: most, boundMicros: most } }));
+	const bytes = (rows, marked) => measure(json({ v: 5, state: "running", metered: true, totals: { input: longest, output: longest, total: longest, cost: longest, calls: most, unresolved: most, unpriced: most, sessions: most }, rows: Array.from({ length: rows }, (_, i) => row(i, i < marked)), spentMicros: most, inflightMicros: most, costRefused: most, modelRefused: most, boundExceeded: most, costUnanswered: most, costUnreported: most, longContext: most, costUnjudged: most, waiting: most, waited: most, liftedMicros: most, refusedWhy: "final-payload", costRefusal: { spentMicros: most, inflightMicros: most, externalMicros: most, boundMicros: most } }));
 	assert.equal(MAX_ALLOWED_MODELS, 16);
 	// The figures CHILD_LEDGER_ROWS's comment and the specs state.
-	assert.equal(bytes(CHILD_LEDGER_ROWS, CHILD_LEDGER_ROWS), 63_951, "every row marked: still read");
+	assert.equal(bytes(CHILD_LEDGER_ROWS, CHILD_LEDGER_ROWS), 63_981, "every row marked: still read");
 	assert.ok(bytes(CHILD_LEDGER_ROWS, CHILD_LEDGER_ROWS) <= CHILD_LEDGER_MAX_BYTES);
-	assert.equal(bytes(CHILD_LEDGER_ROWS, MAX_ALLOWED_MODELS), 54_459, "the rows a model list allows marked");
+	assert.equal(bytes(CHILD_LEDGER_ROWS, MAX_ALLOWED_MODELS), 54_489, "the rows a model list allows marked");
 	assert.ok(bytes(CHILD_LEDGER_ROWS, MAX_ALLOWED_MODELS) <= CHILD_LEDGER_MAX_BYTES - 8192, "with 8 KiB to spare");
-	// What 120 rows came to: the room it left, and past the cap with every row marked.
-	assert.deepEqual([bytes(120, MAX_ALLOWED_MODELS), bytes(120, 120)], [64_819, 76_571]);
+	// The rejected 120-row size, now including the revision prefix.
+	assert.deepEqual([bytes(120, MAX_ALLOWED_MODELS), bytes(120, 120)], [64_849, 76_601]);
 	assert.ok(bytes(120, 120) > CHILD_LEDGER_MAX_BYTES);
 	assert.ok(CHILD_LEDGER_ROWS <= CHILD_LEDGER_MAX_ROWS);
 });
@@ -447,20 +456,30 @@ test("at most CHILD_LEDGER_MAX_FILES names are tracked; the rest count as unmete
 	assert.deepEqual([second.flooded, second.unmetered], [88, 88], "a high-water mark: fewer extra names later does not undo the count");
 });
 
-test("a file is not read again while its signature is unchanged; a done file is read like any other", () => {
-	const fs = fakeFs({ [NAME_A]: json(ledger({ calls: 1 })), [NAME_B]: json(ledger({ calls: 1, state: "done" })) });
+test("matching metadata and revision cost only a prefix read; same-tick rewrites are read, done or not", () => {
+	const stamped = (calls, revision, state = "running") => json({ revision: revision.toString(16).padStart(16, "0"), ...ledger({ calls, state, cost: 1 }) });
+	const fs = fakeFs({ [NAME_A]: stamped(1, 1), [NAME_B]: stamped(1, 2, "done") }, { sameStats: true });
 	const first = fold(fs);
-	fs.opened.length = 0;
-	fs.lstats.length = 0;
+	fs.reads.length = 0;
 	const second = fold(fs, first);
-	assert.deepEqual([fs.opened, fs.lstats.sort()], [[], [NAME_A, NAME_B]], "unchanged: one lstat each, no open");
+	assert.deepEqual(fs.reads, [31, 31], "unchanged: only the fixed-size prefix, no full reads");
 	assert.equal(second.totals.total, 20);
-	fs.files[NAME_A] = json(ledger({ calls: 3 }));
-	fs.files[NAME_B] = json(ledger({ calls: 9, state: "done" }));
+	fs.opened.length = 0;
+	fs.files[NAME_A] = stamped(2, 3);
+	fs.files[NAME_B] = stamped(3, 4, "done");
+	assert.equal(fs.files[NAME_A].length, stamped(1, 1).length, "same size as well as the same inode and timestamps");
+	assert.equal(fs.files[NAME_B].length, stamped(1, 2, "done").length);
 	const third = fold(fs, second);
-	assert.deepEqual([third.totals.total, fs.opened.sort()], [120, [NAME_A, NAME_B]], "a changed file is read, done or not");
+	assert.deepEqual([third.totals.total, fs.opened.sort()], [50, [NAME_A, NAME_B]], "identical stats cannot hide a new revision");
 	delete fs.files[NAME_B];
 	assert.equal(fold(fs, third).files.get(NAME_B).why, "vanished");
+});
+
+test("a legacy ledger with colliding metadata is read whole again", () => {
+	const fs = fakeFs({ [NAME_A]: json(ledger({ calls: 1, cost: 1 })) }, { sameStats: true });
+	const first = fold(fs);
+	fs.files[NAME_A] = json(ledger({ calls: 2, cost: 1 }));
+	assert.equal(fold(fs, first).totals.total, 20);
 });
 
 test("a forged done with unchanged numbers cannot freeze a live child's ledger (real directory)", () => {
