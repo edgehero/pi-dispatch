@@ -547,6 +547,8 @@ function workCardOf(lane, { item, since, facts: f, live }) {
     lastRunAt: f?.lastRunAt ?? null,
     last: f?.last ?? null,
     jobs: ids(live?.jobs, (r) => r.startedAt),
+    // Issue #1514: when its running jobs were asked for, which the board compares with the item's close (`runAskedOf`).
+    runAsked: runAskedOf(live?.jobs),
     waits: ids(live?.waits, (r) => r.queuedAt),
     asks: ids(live?.asked, waitingSinceOf),
     holds: oldestFirst(live?.holds ?? [], (h) => h.until).filter((h) => typeof h.jobId === "string" && RUN_ID_RE.test(h.jobId)).slice(0, 10),
@@ -556,6 +558,29 @@ function workCardOf(lane, { item, since, facts: f, live }) {
     folder: f?.folder ?? null,
   };
 }
+
+/**
+ * Issue #1514: when a task's running jobs were asked for, `{ at, resumed, forClose }`, or null when none runs. `at` is the
+ * earliest ask time of those a close did not start (a retry's first queue time, a recovery's base run's), null when one of
+ * them has none; `resumed` that one goes on with work asked for before whatever its time says (the continuation of a run
+ * answered in the console, a recovery with no base run's time: the read model's `answer` and `started`); `forClose` that a
+ * close trigger started every one. Never the attempt's start: `startedAt` is BullMQ's `processedOn`, which every retry
+ * moves past a close that happened mid-run.
+ */
+export function runAskedOf(rows) {
+  const list = Array.isArray(rows) ? rows.filter((r) => r !== null && typeof r === "object") : [];
+  if (list.length === 0) return null;
+  const asked = list.filter((r) => r.closeExempt !== "close");
+  const times = asked.map((r) => r.askedAt);
+  return {
+    at: asked.length > 0 && times.every((t) => Number.isSafeInteger(t)) ? Math.min(...times) : null,
+    resumed: list.some((r) => r.closeExempt === "started" || r.closeExempt === "answer"),
+    forClose: asked.length === 0,
+  };
+}
+
+/** A card's `runAsked`, rebuilt field by field for a copy. */
+const runAskedCopy = (a) => (a === null || typeof a !== "object" ? null : { at: int(a.at), resumed: a.resumed === true, forClose: a.forClose === true });
 
 /** Whether a card's work is a person's: its pull request is one pi-dispatch did not open. Anything else is pi's. */
 export const workIsPeoples = (card) => card?.pr?.ours === false;
@@ -568,7 +593,7 @@ function agentWorkCard(card, lane) {
   const ids = (list) => (Array.isArray(list) ? list : []).filter((id) => RUN_ID_RE.test(id ?? "")).slice(0, 10);
   // Issue #1461: the always-on automations' questions on it by id alone, as an agent reads every question.
   const questions = (Array.isArray(card.questions) ? card.questions : []).filter((id) => QUESTION_ID_RE.test(id ?? "")).slice(0, 10);
-  return { item: r.item, lane, since: int(card.since), project: r.project, type: r.type, pr: r.pr, checks: r.checks, review: r.review, mergeable: r.mergeable, measured: r.measured, gate: r.gate, followUp, itemState: r.itemState, closedAt: r.closedAt, spentMicros: r.spentMicros, runs: int(card.runs), last: r.runs[0] ?? null, jobs: ids(card.jobs), waits: ids(card.waits), asks: ids(card.asks), holds: (Array.isArray(card.holds) ? card.holds : []).filter((h) => RUN_ID_RE.test(h?.jobId ?? "") && TODO_HOLD_KINDS.includes(h.kind) && int(h.until) !== null).slice(0, 10).map(({ jobId, kind, until }) => ({ jobId, kind, until })), questions };
+  return { item: r.item, lane, since: int(card.since), project: r.project, type: r.type, pr: r.pr, checks: r.checks, review: r.review, mergeable: r.mergeable, measured: r.measured, gate: r.gate, followUp, itemState: r.itemState, closedAt: r.closedAt, spentMicros: r.spentMicros, runs: int(card.runs), last: r.runs[0] ?? null, jobs: ids(card.jobs), runAsked: runAskedCopy(card.runAsked), waits: ids(card.waits), asks: ids(card.asks), holds: (Array.isArray(card.holds) ? card.holds : []).filter((h) => RUN_ID_RE.test(h?.jobId ?? "") && TODO_HOLD_KINDS.includes(h.kind) && int(h.until) !== null).slice(0, 10).map(({ jobId, kind, until }) => ({ jobId, kind, until })), questions };
 }
 
 /** The lanes block for an agent or `/api/state`'s agent copy: references, lane words, numbers and times, rebuilt. */
