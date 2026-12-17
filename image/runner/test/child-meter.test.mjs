@@ -1044,6 +1044,15 @@ test("the resolve hook: every other resolution passes untouched; model-runtime.j
 	assert.equal(bundles, 2);
 });
 
+// A stub the preload writes leads with its write revision (issue #1450, writeChildLedger): a fixed-width hex counter, then the
+// ledger itself. The revision is checked for its shape here and the rest compared whole.
+function stubLedger(text) {
+	const { revision, ...rest } = JSON.parse(text);
+	assert.match(revision, /^[0-9a-f]{16}$/, "a stub carries its write revision");
+	assert.ok(text.startsWith(`{"revision":"${revision}",`), "the revision leads the file");
+	return rest;
+}
+
 test("preload: nothing without a ledger directory; an entry is injected and stubbed; a subcommand gets a done ledger and no -e; any other process gets the hook", async () => {
 	const realpath = fakeRealpath();
 	const packageDir = () => ROOT;
@@ -1061,7 +1070,7 @@ test("preload: nothing without a ledger directory; an entry is injected and stub
 	const [stub] = readdirSync(dir);
 	assert.match(stub, /^77\.[0-9a-f]{16}\.json$/);
 	assert.equal(global[CHILD_METER_HANDOFF].name, stub);
-	assert.deepEqual(JSON.parse(readFileSync(join(dir, stub), "utf8")), usageMeter.childLedger({ state: "starting" }));
+	assert.deepEqual(stubLedger(readFileSync(join(dir, stub), "utf8")), usageMeter.childLedger({ state: "starting" }));
 
 	const sub = ["node", `${ROOT}/dist/cli.js`, "install", "npm:x"];
 	const subDir = tempDir("pi-dispatch-preload-sub-");
@@ -1071,7 +1080,7 @@ test("preload: nothing without a ledger directory; an entry is injected and stub
 	// `pi`, and the parent's detector would count a pi process with no ledger as unmetered.
 	const [subStub] = readdirSync(subDir);
 	assert.match(subStub, /^78\.[0-9a-f]{16}\.json$/);
-	assert.deepEqual(JSON.parse(readFileSync(join(subDir, subStub), "utf8")), usageMeter.childLedger({ state: "done" }));
+	assert.deepEqual(stubLedger(readFileSync(join(subDir, subStub), "utf8")), usageMeter.childLedger({ state: "done" }));
 
 	const hooks = [];
 	const plain = {};
@@ -1091,7 +1100,7 @@ test("preload: `pi --version` (or --export) ends its stub `done`, not `starting`
 	assert.equal(JSON.parse(readFileSync(join(dir, file), "utf8")).state, "starting");
 	assert.equal(exits.length, 1);
 	exits[0]();
-	assert.deepEqual(JSON.parse(readFileSync(join(dir, file), "utf8")), usageMeter.childLedger({ state: "done" }));
+	assert.deepEqual(stubLedger(readFileSync(join(dir, file), "utf8")), usageMeter.childLedger({ state: "done" }));
 	// Had the meter started, its own exit write is the truth and this one stands aside.
 	global[CHILD_METER_HANDOFF].child = {};
 	writeFileAtomic({ dir, name: file, text: "{}" });
