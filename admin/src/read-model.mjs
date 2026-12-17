@@ -122,6 +122,7 @@ import { readSizingRecords } from "@edgehero/pi-dispatch/size-records";
 import { QUEUE, makeQueue, enqueueLocalJobReporting, swallowedRunSentence, fleetQueueNames, hostQueueName, discoverHostQueuesReporting, unionQueueNames, consoleQueueConnection, closeWithin } from "@edgehero/pi-dispatch/queue";
 import { RUNS_INDEX, RUNS_INDEX_MAX, UNREAD_RECORD, hostsIn, mergeRuns, readMirroredPage, readMirroredRecord, readMirroredRuns } from "@edgehero/pi-dispatch/run-mirror";
 import { runMirrorMaxRunsOf } from "@edgehero/pi-dispatch/retention";
+import { itemClosedExempt } from "@edgehero/pi-dispatch/item-closed";
 import { stallKey } from "@edgehero/pi-dispatch/scheduler-stall-guard";
 import { askerEntryOf, isTriggersJob, makeParkedApprovalJudge, makePickupFileGates } from "@edgehero/pi-dispatch/pickup-file-gates";
 import { APPROVAL_END_PREFIX } from "@edgehero/pi-dispatch/approval-runtime";
@@ -6873,6 +6874,17 @@ export function createFleetReader(
           const named = isForgeKind(j?.data?.kind) && j.data.cron !== true ? targetFor(j.data.kind, j.data) : j?.data?.kind === "local" ? itemOfFolderJob(row.jobId) : null;
           const forgeTarget = typeof named === "string" && /^[A-Za-z0-9._:/#! -]{1,300}$/.test(named) ? named : null;
           if (forgeTarget) Object.assign(row, { kind: j.data.kind, target: forgeTarget });
+          // Issue #1514: when the job was asked for, its queue time (the pickup's own first ask time, item-closed.mjs), and
+          // whether it goes on with earlier work or was started by the close, in the pickup's closed words: a later attempt or
+          // a recovery (`started`) and an answer's continuation (`answer`) were asked before the close however late they
+          // started, so the board says the close of their item; a close trigger's job (`close`) was asked for by it. The
+          // current attempt's `startedAt` (`processedOn`) moves on every retry and says neither. A forge job's alone: a task
+          // pi-dispatch keeps itself has no forge's close to compare with.
+          if (forgeTarget && isForgeKind(j.data.kind)) {
+            row.askedAt = Number.isSafeInteger(j?.timestamp) && j.timestamp > 0 ? j.timestamp : null;
+            const exempt = itemClosedExempt(j.data, { attemptsMade: Number.isSafeInteger(j?.attemptsMade) ? j.attemptsMade : 0 });
+            if (["close", "answer", "started"].includes(exempt)) row.closeExempt = exempt;
+          }
           // Issue #1357: what a follow-up went back for and which try it is, numbers and a closed word, on a follow-up's row alone.
           const followUp = activeFollowUpOf(j?.data?.followUp);
           // Issue #1309: and the trigger it goes back for, so that turning those off can say that this one goes on.

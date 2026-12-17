@@ -112,6 +112,7 @@
     "./merge-gate-store": "./src/merge-gate-store.mjs",
     "./work-record": "./src/work-record.mjs",
     "./work-lanes": "./src/work-lanes.mjs",
+    "./item-closed": "./src/item-closed.mjs",
     "./follow-up": "./src/follow-up.mjs",
     "./council-settings": "./src/council-settings.mjs",
     "./council-bounds": "./src/council-bounds.mjs",

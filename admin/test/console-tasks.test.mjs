@@ -391,6 +391,44 @@ test("a running row carries its follow-up from the job's data in numbers alone, 
   assert.deepEqual(card.followUp, { word: "held", why: "in-flight", cause: "checks", try: 2, of: 3, limit: 6_000_000, ran: 2 });
 });
 
+test("a running row carries when its job was asked for and the pickup's closed word for one that goes on with earlier work, and its card the earliest of them; /api/state and the agent's board no more than that (#1514)", async () => {
+  const at = ago(30 * MIN);
+  const target = (n) => ({ type: "issue", number: n, title: "PII-TITLE" });
+  const data = (n, over = {}) => ({ kind: "github", repo: "acme/web", target: target(n), ...over });
+  const jobs = [
+    { id: "gh-fresh", timestamp: at, processedOn: at + 1000, attemptsMade: 0, data: data(11) },
+    { id: "gh-retry", timestamp: at, processedOn: ago(MIN), attemptsMade: 1, data: data(12) },
+    { id: "gh-run.r1", timestamp: ago(2 * MIN), processedOn: ago(MIN), attemptsMade: 0, data: data(13, { recoveryOf: "gh-run" }) },
+    { id: "gh-answer", timestamp: ago(2 * MIN), processedOn: ago(MIN), attemptsMade: 0, data: data(14, { questionContinuation: { id: "q" } }) },
+    { id: "gh-reply", timestamp: ago(2 * MIN), processedOn: ago(MIN), attemptsMade: 0, data: data(15, { replyReceivedAt: ago(3 * MIN) }) },
+    { id: "gh-close", timestamp: ago(2 * MIN), processedOn: ago(MIN), attemptsMade: 0, data: data(16, { trigger: { matched: { type: "issue", action: "closed", index: 0 } } }) },
+    { id: "gh-untimed", processedOn: ago(MIN), data: data(17) },
+  ];
+  const base = keyedRedis({});
+  const queue = () => ({ name: "pi-jobs", isPaused: async () => false, getJobCounts: async () => ({}), getWorkers: async () => [], getJobSchedulers: async () => [], getActive: async () => jobs, getFailed: async () => [], getJobs: async () => [], async close() {} });
+  const fleet = createFleetReader({ valkeyUrl: "redis://unused", logsDir: "/nonexistent-pd-1514" }, { makeQueueFn: queue, parseConnectionFn: () => ({}), redisFn: () => ({ ...base, info: async () => "", eval: async () => null }), readLiveHostsFn: async () => ({ hosts: [] }), discoverHostQueuesFn: async () => ({ names: [], incomplete: null }), nowFn: () => TASKS_NOW, readOnly: true });
+  try {
+    const snapshot = await fleet.snapshot({ work: "cards" });
+    const rows = Object.fromEntries(snapshot.active.map((r) => [r.jobId, [r.askedAt, r.closeExempt ?? null]]));
+    assert.deepEqual(rows, { "gh-fresh": [at, null], "gh-retry": [at, "started"], "gh-run.r1": [ago(2 * MIN), "started"], "gh-answer": [ago(2 * MIN), "answer"], "gh-reply": [ago(2 * MIN), "answer"], "gh-close": [ago(2 * MIN), "close"], "gh-untimed": [null, null] });
+    const cards = Object.fromEntries(snapshot.work.cards.work.map((c) => [c.item, c.runAsked]));
+    const item = (n) => `github:acme/web#${n}`;
+    assert.deepEqual(cards[item(11)], { at, resumed: false, forClose: false });
+    assert.deepEqual(cards[item(12)], { at, resumed: true, forClose: false }, "a later attempt: asked when it was first queued");
+    assert.deepEqual(cards[item(13)].resumed, true, "a recovery");
+    assert.deepEqual([cards[item(14)].resumed, cards[item(15)].resumed], [true, true], "an answer's continuation and a held reply");
+    assert.deepEqual(cards[item(16)], { at: null, resumed: false, forClose: true }, "a close trigger's own job");
+    assert.deepEqual(cards[item(17)], { at: null, resumed: false, forClose: false }, "no queue time: unknown");
+    const agent = agentWorkLanes(snapshot.work).cards.work.find((c) => c.item === item(12));
+    assert.deepEqual(agent.runAsked, { at, resumed: true, forClose: false }, "the agent's board rebuilds it field by field");
+    const state = JSON.stringify(stateOf(snapshot, { role: "operator", now: TASKS_NOW }));
+    assert.ok(!state.includes("askedAt") && !state.includes("closeExempt") && !state.includes("runAsked"), "/api/state as it was");
+    assert.ok(!JSON.stringify(snapshot).includes("PII-TITLE"), "no title");
+  } finally {
+    await fleet.dispose();
+  }
+});
+
 test("a job this console cancelled or started moves its task at once: the lanes and the waiting list kept are dropped, and read every second for a while", async () => {
   const item = "github:acme/web#4";
   let reads = 0;

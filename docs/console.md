@@ -1673,8 +1673,13 @@ is said above the board, and a lane then may hold more; a board that could not b
 one. A page of many tasks reads each card it draws and no more.
 
 A task pi works on whose issue closed meanwhile says so on its card and on its page: the attempt runs on unless a person
-cancels it, with **Cancel** beside the words. A job that started after the close, such as the deploy test labelled on a
-merged pull request, was started for the closed item and is not called that (#1514); where either time is not known, it is.
+cancels it, with **Cancel** beside the words. A job asked for after the close, such as the deploy test labelled on a
+merged pull request, was asked for the closed item and is not called that, and nor is a close trigger's own job (#1514).
+What counts is when the job was asked for, its queue time, at least five seconds past the close, and never when its
+current attempt began: a retry, a recovery after a host stopped and an answer's continuation go on with work asked for
+before the close, so they are always called that, however late they started. Where either time is not known, it is.
+On GitLab and Azure DevOps a pull request's close time is the time a look saw it, and an issue's state is not read, so
+there the words may come a look late, and never for an issue.
 
 ### Needs you
 
