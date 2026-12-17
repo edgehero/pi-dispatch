@@ -42,6 +42,7 @@ import { makeQuestionStore } from "./question-record.mjs";
 import { makeEnqueueContinuation } from "./question-enqueue.mjs";
 import { makeCheckQuestionPolicy, makeCheckResidentQuestionPolicy, makeQuestionRuntime } from "./question-runtime.mjs";
 import { APPROVAL_LABEL } from "./parked.mjs";
+import { makeWorkingLabel } from "./working-label.mjs";
 import { createForkStore } from "./fork-store.mjs";
 import { makeCheckForkPolicy } from "./fork-policy.mjs";
 import { makeCheckMergePolicy } from "./merge-policy.mjs";
@@ -2203,6 +2204,14 @@ export async function startWorker(
 			return q;
 		},
 	};
+	// The shared queue and every host's, for a read that must see every job of an item wherever it waits or runs (a
+	// follow-up's item-busy check, issue #1309 part 3; the working marker's, issue #1508). Throws when the host queues could
+	// not be listed whole, so a caller never mistakes a short list for "no job".
+	const everyJobQueue = async () => {
+		const found = await discoverHostQueuesReporting(redis);
+		if (found.incomplete || found.names.length > 64) throw Object.assign(new Error("the host queues could not be listed"), { code: "queues-unread" });
+		return [runtimeQueue, ...found.names.map(queueNamed)];
+	};
 	const enqueueRecovery = makeRecoveryEnqueuerFn({ redis, queues: recoveryQueues, hostQueueName, now, log });
 	// Issue #686 part 3, review round 1 (#714): on the openshell-bind venue a lost attempt's job dir is a sandbox's bind,
 	// and that sandbox may still be writing it, so the salvage first has the venue end it and confirm it gone. Resolved at
@@ -2809,13 +2818,7 @@ export async function startWorker(
 		},
 		readItem: (item) => readItemNow(item),
 		asked: makeItemAsked({ questions: { openOnItem: (source) => questionStore.openOnItem(source) }, approvals: { find: (source) => approvalStore.find(source) } }),
-		busy: makeItemBusy({
-			queues: async () => {
-				const found = await discoverHostQueuesReporting(redis);
-				if (found.incomplete || found.names.length > 64) throw Object.assign(new Error("the host queues could not be listed"), { code: "queues-unread" });
-				return [runtimeQueue, ...found.names.map(queueNamed)];
-			},
-		}),
+		busy: makeItemBusy({ queues: everyJobQueue }),
 		queuePaused: async () => (await runtimeQueue.isPaused()) === true,
 		jobState: async (jobId) => {
 			const job = await runtimeQueue.getJob(jobId);
@@ -3927,6 +3930,11 @@ export async function startWorker(
 		}
 	};
 
+	// Issue #1508 (REQ-WORKING-MARKER): the issue's working marker, on as a job's container starts and off when its run ends
+	// (processor.mjs). The adapter and its rules are working-label.mjs's: it never throws, issues only, and off only when no
+	// other job of the issue is active on the shared queue or any host's.
+	const workingLabel = makeWorkingLabel({ forgeFor, ensureAuth, draftReplyMayPost, itemRunning: makeItemBusy({ queues: everyJobQueue, states: ["active"] }), log });
+
 	const approvalSessionCheck = makeApprovalSessionCheck({ sessionsDir: config.sessionsDir, maxBytes: config.sessionMaxBytes, ttlDays: config.sessionsTtlDays, maxAgeDays: config.sessionMaxAgeDays, maxResumeChain: config.sessionMaxResumeChain, maxContextPct: config.sessionMaxContextPct, now });
 	const approvalStore = makeApprovalStore({ redis, now });
 	// One check of a trigger's gate declaration, for the approvals and for a council asked about one (issue #1240).
@@ -4875,6 +4883,8 @@ export async function startWorker(
 			// Issue #917: questions a skill asks (question-runtime.mjs).
 			questionRuntime,
 			parkedLabel,
+			// Issue #1508: the issue's working marker, on as a container starts and off when the run ends (processor.mjs).
+			workingLabel,
 			// The same value the store above was built from, passed explicitly so the processor's fail-closed
 			// `run.resume` gate answers from THIS config rather than from its own env default. Identical on the
 			// real path; the difference shows under an injected env, where the store would be built from the

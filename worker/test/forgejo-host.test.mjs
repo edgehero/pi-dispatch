@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { forgejoRemoteUrl, makeForgejoHost } from "../src/forgejo-host.mjs";
+import { WORKING_LABEL } from "../src/parked.mjs";
 
 /** A path -> response map that THROWS on an unrouted call, so a wrong endpoint is a failure, not a miss. */
 function fakeFetch(routes) {
@@ -205,6 +206,25 @@ test("parking a repository that has no marker label creates it once and attaches
 	assert.deepEqual(fetchFn.calls.map((c) => c.key), [page(1), page(2), `POST ${LABELS}`, `POST ${ISSUE_LABELS}`]);
 	assert.equal(JSON.parse(fetchFn.calls[2].init.body).name, "pi-awaiting-input");
 	assert.deepEqual(JSON.parse(fetchFn.calls[3].init.body), { labels: [2] }, "by id: by name, Forgejo attaches every label of that name");
+});
+
+test("the working marker is made with its own name and description, and found apart from the parked one (issue #1508)", async () => {
+	const fetchFn = forgejoFake({
+		[page(1)]: { status: 200, body: [lbl(1, "ai"), lbl(2)] },
+		[page(2)]: { status: 200, body: [] },
+		[`POST ${LABELS}`]: { status: 201, body: lbl(3, "pi-working") },
+		[`POST ${ISSUE_LABELS}`]: { status: 200, body: [lbl(3, "pi-working")] },
+		[`GET ${ISSUE_LABELS}`]: { status: 200, body: [lbl(2), lbl(3, "pi-working")] },
+		[`DELETE ${ISSUE_LABELS}/3`]: { status: 204, body: null },
+	});
+	const host = makeForgejoHost({ apiUrl: API, fetchFn });
+	await host.setParkedLabel(REPO, { type: "issue", number: 7 }, true, "tok", WORKING_LABEL);
+	const made = JSON.parse(fetchFn.calls[2].init.body);
+	assert.equal(made.name, "pi-working", "the parked label #2 is not the working one");
+	assert.equal(made.description, "pi-dispatch: a job of this issue is running");
+	assert.deepEqual(JSON.parse(fetchFn.calls[3].init.body), { labels: [3] });
+	await host.setParkedLabel(REPO, { type: "issue", number: 7 }, false, "tok", WORKING_LABEL);
+	assert.deepEqual(fetchFn.calls.slice(4).map((c) => c.key), [`GET ${ISSUE_LABELS}`, `DELETE ${ISSUE_LABELS}/3`], "the parked marker the issue also carries stays");
 });
 
 test("parking again reuses the existing label rather than creating a duplicate, which Forgejo 14 would accept with 201", async () => {

@@ -577,11 +577,13 @@ const JOB_STATES = Object.freeze(["active", "waiting", "prioritized", "paused", 
  * has a follow-up beside another paid run. `queues()` the shared queue and every host's, or a throw when they could not be
  * listed. A queue not read whole throws: the job may be on the part not read. An approval's own deadline job, which waits
  * for days after the decision was made, is not a run of the item, and neither is the one of the id `except`, the job asking.
+ * `states` narrows the states read (issue #1508: `["active"]`, whether another job of an issue still runs, for its working
+ * marker); every state a job that has not ended can be in, by default.
  */
-export function makeItemBusy({ queues }) {
+export function makeItemBusy({ queues, states = JOB_STATES }) {
 	return async (items, { except = null } = {}) => {
 		for (const queue of await queues()) {
-			for (const state of JOB_STATES) {
+			for (const state of states) {
 				const jobs = await queue.getJobs([state], 0, FOLLOW_UP_JOBS_READ - 1);
 				for (const job of jobs) {
 					const data = job?.data;

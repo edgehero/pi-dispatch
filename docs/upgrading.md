@@ -389,6 +389,23 @@ Then remove the ones older than a few minutes whose command is `cat /p/cpu.max` 
 `sh -c 'echo "<number> 100000" > /p/cpu.max'` with `docker rm <ID> ...`. They never ran, so removing them changes
 nothing.
 
+## Unreleased: an issue says when a job is working on it
+
+Issue #1508. While a job of an issue runs, the issue carries the label `pi-working` (a tag on an Azure DevOps work item):
+the worker puts it on as the job's container starts and takes it off when the run ends, unless another job of the same
+issue still runs ([which issues a job is working on](triggers.md#which-issues-a-job-is-working-on)). Nothing stored
+changes, and no file or job version moves.
+
+- **What you will see:** a new label on your issues while jobs run. GitHub and GitLab make it the first time it is used,
+  and on Forgejo the worker makes it in each repository, as it does `pi-awaiting-input`. It needs no permission beyond
+  the write access to issues the status comments use. There is no setting to turn it off. If a tool of yours acts on a
+  new label on an issue, have it leave `pi-working` alone.
+- **In a mixed fleet**, a job an older worker runs puts no label on and takes none off, so an issue may keep the label
+  after such a job ends while a newer worker's job of it was running too. The next job of that issue to end on an
+  upgraded worker takes it off.
+- **To go back**, take the label off any issue that still has it once the older release runs: that release never takes
+  it off.
+
 ## 5.7.6: a console answer is taken at once
 
 5.7.6 ships everything since 5.7.5, which is one fix (issue #1501, pull request #1502). A console answer to a question, and

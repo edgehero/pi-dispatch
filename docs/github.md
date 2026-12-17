@@ -85,7 +85,7 @@ names them:
 |---|---|---|
 | Contents | Read and write | the agent pushes its branch, and before each job the worker reads whether the default branch is protected |
 | Pull requests | Read and write | the agent opens its pull request |
-| Issues | Read and write | the worker's status comments and the agent's replies |
+| Issues | Read and write | the worker's status comments, the agent's replies and the labels the worker puts on an issue (`pi-working` while a job runs, [triggers](triggers.md#which-issues-a-job-is-working-on); `pi-awaiting-input` while one waits) |
 | Metadata | Read-only | GitHub gives it to every App; the worker reads the default branch's ruleset rules with it |
 | Checks | Read-only | the [merge gate](merge-grant.md) and the [work look](work.md#the-pull-request-look) read a pull request's head checks (asked for since issue #834) |
 | Commit statuses | Read-only | the same, for checks reported as commit statuses |

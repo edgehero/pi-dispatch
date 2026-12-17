@@ -1350,3 +1350,15 @@ test("GitHub label, comment, pull request and close jobs carry the trigger's sub
 		}
 	}
 });
+
+// Issue #1508: the working marker the worker puts on an issue as a job's container starts. GitHub matches a label rule
+// against the labels the issue carries, so a `labeled` event for the marker on an issue that still carries the trigger
+// label matches the rule again; only the self guard keeps the worker's own write from starting a second job.
+test("the worker's own pi-working label event starts no job, though the issue still carries its trigger label", () => {
+	const subset = issuesSubset({ sender: { id: SELF_ID }, issue: { number: 42, title: "T", body: "B", labels: [{ name: "pi:frontend" }, { name: "pi-working" }] }, label: { name: "pi-working" } });
+	const r = filter("issues", subset, cfg, SELF_ID, "d-working-self");
+	assert.equal(r.enqueue, false);
+	assert.equal(r.reason, "self");
+	const byPerson = filter("issues", { ...subset, sender: { id: 7 } }, cfg, SELF_ID, "d-working-person");
+	assert.equal(byPerson.enqueue, true, "the same event from a person matches: the guard is what keeps the marker inert");
+});
