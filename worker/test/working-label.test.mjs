@@ -449,7 +449,12 @@ test("a step that holds an issue's turn past its bound lets the next go ahead, a
 	const w = makeWorkingLabel({ forgeFor: () => ({ host }), ensureAuth: async () => ({ mintToken: async () => "t" }), itemRunning: async () => false, log: (event, fields) => log.push([event, fields]), stepBoundMs: 20 });
 	void w(issueJob, false, { queueJobId: "41" });
 	const started = Date.now();
+	// The bound's own timer is unref'd, as a worker's must be, and the stalled write holds no handle, so while 42 waits for
+	// its turn nothing else keeps this process's event loop open: on Node 22 the file then ends with this test still
+	// pending ("the event loop has already resolved"), as the release pull request of 5.7.7 showed. Hold it open here.
+	const hold = setTimeout(() => {}, 2_000);
 	assert.equal(await w(issueJob, true, { queueJobId: "42" }), true);
+	clearTimeout(hold);
 	assert.ok(Date.now() - started < 2_000);
 	assert.deepEqual(order, ["add"]);
 	assert.deepEqual(log.filter(([event]) => event === "working_label_step_slow"), [["working_label_step_slow", { jobId: "41", boundMs: 20 }]]);
