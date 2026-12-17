@@ -433,7 +433,10 @@ test("whether an issue carries the marker is read by its forge's own rule of cas
 	}
 });
 
-test("a step that holds an issue's turn past its bound lets the next go ahead, and says so", async () => {
+// The timeout turns a bound that never fires into a failure on every Node: without it Node 24 and newer wait for good, and
+// Node 22 ends the file with only "the event loop has already resolved". It must be shorter than the hold below, since
+// node:test's own timer is unref'd and, once the hold ran out, would never fire either.
+test("a step that holds an issue's turn past its bound lets the next go ahead, and says so", { timeout: 5_000 }, async (t) => {
 	const log = [];
 	const order = [];
 	let call = 0;
@@ -446,21 +449,39 @@ test("a step that holds an issue's turn past its bound lets the next go ahead, a
 			return Promise.resolve();
 		},
 	};
-	const w = makeWorkingLabel({ forgeFor: () => ({ host }), ensureAuth: async () => ({ mintToken: async () => "t" }), itemRunning: async () => false, log: (event, fields) => log.push([event, fields]), stepBoundMs: 20 });
+	const stepBoundMs = 20;
+	const w = makeWorkingLabel({ forgeFor: () => ({ host }), ensureAuth: async () => ({ mintToken: async () => "t" }), itemRunning: async () => false, log: (event, fields) => log.push([event, fields]), stepBoundMs });
+	// The bound's own timer is unref'd, as a worker's must be (a stalled forge call must not keep a stopping worker alive),
+	// and the stalled write holds no handle, so while 42 waits for its turn nothing else keeps this process's event loop
+	// open: on Node 22 the file then ends with this test still pending ("the event loop has already resolved"), as the
+	// release pull request of 5.7.7 showed in its contract job. Hold it open here, and catch the bound's timers to pin the
+	// unref, which no other test would miss.
+	const realSetTimeout = globalThis.setTimeout;
+	const bounds = [];
+	const hold = realSetTimeout(() => {}, 10_000);
+	globalThis.setTimeout = (fn, ms, ...rest) => {
+		const timer = realSetTimeout(fn, ms, ...rest);
+		if (ms === stepBoundMs) bounds.push(timer);
+		return timer;
+	};
+	// After, not finally: a timeout leaves the await below unsettled, so a finally would never run.
+	t.after(() => {
+		globalThis.setTimeout = realSetTimeout;
+		clearTimeout(hold);
+	});
 	void w(issueJob, false, { queueJobId: "41" });
 	const started = Date.now();
-	// The bound's own timer is unref'd, as a worker's must be, and the stalled write holds no handle, so while 42 waits for
-	// its turn nothing else keeps this process's event loop open: on Node 22 the file then ends with this test still
-	// pending ("the event loop has already resolved"), as the release pull request of 5.7.7 showed. Hold it open here.
-	const hold = setTimeout(() => {}, 2_000);
 	assert.equal(await w(issueJob, true, { queueJobId: "42" }), true);
-	clearTimeout(hold);
 	assert.ok(Date.now() - started < 2_000);
+	globalThis.setTimeout = realSetTimeout;
+	clearTimeout(hold);
+	assert.equal(bounds.length, 2, "one bound for each job's step");
+	assert.ok(bounds.every((timer) => timer.hasRef() === false), "a step's bound keeps no stopping worker alive");
 	assert.deepEqual(order, ["add"]);
 	assert.deepEqual(log.filter(([event]) => event === "working_label_step_slow"), [["working_label_step_slow", { jobId: "41", boundMs: 20 }]]);
 });
 
-test("the bound counts from a step's start: a fast step queued behind a stalled one keeps its turn, and its removal lands before a later add", async () => {
+test("the bound counts from a step's start: a fast step queued behind a stalled one keeps its turn, and its removal lands before a later add", { timeout: 5_000 }, async () => {
 	const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 	let otherRunning = false;
 	let call = 0;
