@@ -1676,10 +1676,15 @@ A task pi works on whose issue closed meanwhile says so on its card and on its p
 cancels it, with **Cancel** beside the words. A job asked for after the close, such as the deploy test labelled on a
 merged pull request, was asked for the closed item and is not called that, and nor is a close trigger's own job (#1514).
 What counts is when the job was asked for, its queue time, at least five seconds past the close, and never when its
-current attempt began: a retry, a recovery after a host stopped and an answer's continuation go on with work asked for
-before the close, so they are always called that, however late they started. Where either time is not known, it is.
-On GitLab and Azure DevOps a pull request's close time is the time a look saw it, and an issue's state is not read, so
-there the words may come a look late, and never for an issue.
+current attempt began. A retry keeps its first queue time, and a recovery after a host stopped is judged by its first
+run's (a recovery queued before issue #811 gave it that time has none, and is always called that). The continuation of a run a person
+answered here in the console is always called that; one answered by a comment on the forge (an `/approve`, or a reply
+to a parked run) is judged by the comment's queue time. Where either time is not known, it is called that.
+Two limits. A job the poller made has the time the poller saw its event as its queue time, up to one poll (60 seconds
+by default) after the event, so a label added just before a close can read as asked after it and the words not show.
+On GitLab and Azure DevOps a pull request's close time is the time a look saw it, and an issue's state is not read: a
+job asked for between the real merge and the next look is called that although it was asked after the merge, the words
+may come a look late, and never for an issue.
 
 ### Needs you
 

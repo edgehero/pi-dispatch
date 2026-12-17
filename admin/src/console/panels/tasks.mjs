@@ -417,9 +417,11 @@ function refLink(card, view) {
  * null: its run goes on, since only a person stops one. From the look's own facts, so it may come half an hour late.
  *
  * Issue #1514: a job asked for after the close was asked for the closed item, such as the deploy test labelled on a merged
- * pull request, so nothing closed while it worked. That is judged by when the running jobs were ASKED for (`runAsked`, their
- * queue times), never by when the current attempt began: a later attempt, a recovery and an answer's continuation go on with
- * work asked for before the close, whenever they started, so they are always said; a close trigger's own job is never.
+ * pull request, so nothing closed while it worked. That is judged by when the running jobs were ASKED for (`runAsked`: a
+ * queue time, which a retry keeps, or a recovery's base run's), never by when the current attempt began, which every retry
+ * moves. The continuation of a run answered in the console, and a recovery with no base run's time, go on with work asked
+ * for before, so they are always said; a close trigger's own job is never. A polled job's queue time is the poll's, up to
+ * a cycle after its event, so a label added just before a close may read as asked after it.
  * The ask must be `ITEM_CLOSE_SKEW_MS` past the close (forge times are whole seconds, the queue time the receiver's clock), so
  * an ask right at the close is said. Where either time is unknown it is said too: a close mid-run must not be hidden, and a
  * needless note costs a glance. On GitLab and Azure a pull request's close time is the look's own, and an issue's state is

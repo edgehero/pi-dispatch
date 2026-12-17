@@ -444,7 +444,7 @@ test("its issue closed while pi works: said with Cancel the attempt, on the page
   assert.match(section(dropped, "p-wt-states"), /Its issue closed before it started/);
 });
 
-test("a job asked for after its item closed (a deploy test after the merge) is not said to work on a closed item; a later attempt, a recovery, an answer's continuation, a job asked before the close and one whose times are unknown are, on the board's card and the task's page (#1514)", async () => {
+test("a job asked for after its item closed (a deploy test after the merge) is not said to work on a closed item; a console answer's continuation, a recovery with no base run's time, a job asked before the close and one whose times are unknown are, on the board's card and the task's page (#1514)", async () => {
   const closedAt = Date.UTC(2026, 11, 17, 15, 56, 44);
   const after = closedAt + 5 * 60_000;
   const asked = (at, over = {}) => ({ at, resumed: false, forClose: false, ...over });
@@ -461,7 +461,7 @@ test("a job asked for after its item closed (a deploy test after the merge) is n
     [issue(asked(closedAt + ITEM_CLOSE_SKEW_MS - 1)), SAID, "asked within the skew of the close: the forge's second is rounded down"],
     [issue(asked(closedAt)), SAID, "asked the same millisecond"],
     [issue(asked(closedAt - 20 * 60_000)), SAID, "queued before the close and started after it, the pickup unable to judge the item"],
-    [issue(asked(after, { resumed: true })), SAID, "a later attempt, a recovery or an answer's continuation, however late it started"],
+    [issue(asked(after, { resumed: true })), SAID, "a console answer's continuation or a recovery with no base run's time, however late it started"],
     [issue(asked(null, { resumed: true, forClose: true })), SAID, "a continuation beside a close trigger's job"],
     [pull(asked(closedAt - 60_000)), "Its pull request merged while pi works", "asked before the merge"],
     [pull(asked(closedAt - 60_000), "closed"), "Its pull request closed while pi works", "asked before the close"],
@@ -488,7 +488,7 @@ test("a job asked for after its item closed (a deploy test after the merge) is n
   };
   const fresh = await drawn({ askedAt: after, startedAt: after + 1000 });
   assert.deepEqual(fresh, { runAsked: { at: after, resumed: false, forClose: false }, board: false, page: false, cancels: 1 }, "#1514: neither says it, and Cancel stays where a running card keeps it, once");
-  for (const [row, why] of [[{ askedAt: closedAt - 20 * 60_000, startedAt: after }, "asked before the close, its attempt begun after it"], [{ askedAt: after, closeExempt: "started", startedAt: after }, "a later attempt or a recovery"], [{ askedAt: after, closeExempt: "answer", startedAt: after }, "an answer's continuation"], [{ startedAt: after }, "a row with no ask time"]]) {
+  for (const [row, why] of [[{ askedAt: closedAt - 20 * 60_000, startedAt: after }, "asked before the close, its attempt begun after it"], [{ askedAt: after, closeExempt: "started", startedAt: after }, "a recovery with no base run's time"], [{ askedAt: after, closeExempt: "answer", startedAt: after }, "an answer's continuation"], [{ startedAt: after }, "a row with no ask time"]]) {
     const got = await drawn(row);
     assert.equal(got.board, true, `the board says it: ${why}`);
     assert.equal(got.page, true, `the page says it: ${why}`);

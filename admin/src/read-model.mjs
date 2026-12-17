@@ -6874,16 +6874,20 @@ export function createFleetReader(
           const named = isForgeKind(j?.data?.kind) && j.data.cron !== true ? targetFor(j.data.kind, j.data) : j?.data?.kind === "local" ? itemOfFolderJob(row.jobId) : null;
           const forgeTarget = typeof named === "string" && /^[A-Za-z0-9._:/#! -]{1,300}$/.test(named) ? named : null;
           if (forgeTarget) Object.assign(row, { kind: j.data.kind, target: forgeTarget });
-          // Issue #1514: when the job was asked for, its queue time (the pickup's own first ask time, item-closed.mjs), and
-          // whether it goes on with earlier work or was started by the close, in the pickup's closed words: a later attempt or
-          // a recovery (`started`) and an answer's continuation (`answer`) were asked before the close however late they
-          // started, so the board says the close of their item; a close trigger's job (`close`) was asked for by it. The
-          // current attempt's `startedAt` (`processedOn`) moves on every retry and says neither. A forge job's alone: a task
-          // pi-dispatch keeps itself has no forge's close to compare with.
+          // Issue #1514: when the job was asked for, and whether that time cannot say it. The queue time is the pickup's own
+          // first ask time (item-closed.mjs), and a retry keeps it: BullMQ writes `timestamp` only when it stores a job
+          // (storeJob.lua), so a later attempt is judged by its first queue time like any job, and `attemptsMade` is not
+          // passed. A recovery is a new job, asked for when its base run was: `recoveryOfCreatedAt` (recovery-queue.mjs, issue
+          // #811); a `.r1` made before that field has none, and stays `started`, said whatever the times. An answer's
+          // continuation (`answer`) was asked for before the close however late it started; a close trigger's job (`close`)
+          // was asked for by it. The current attempt's `startedAt` (`processedOn`) moves on every retry and says neither. A
+          // forge job's alone: a task pi-dispatch keeps itself has no forge's close to compare with.
           if (forgeTarget && isForgeKind(j.data.kind)) {
-            row.askedAt = Number.isSafeInteger(j?.timestamp) && j.timestamp > 0 ? j.timestamp : null;
-            const exempt = itemClosedExempt(j.data, { attemptsMade: Number.isSafeInteger(j?.attemptsMade) ? j.attemptsMade : 0 });
-            if (["close", "answer", "started"].includes(exempt)) row.closeExempt = exempt;
+            const baseAt = j.data.recoveryOf !== undefined && Number.isSafeInteger(j.data.recoveryOfCreatedAt) && j.data.recoveryOfCreatedAt > 0 ? j.data.recoveryOfCreatedAt : null;
+            row.askedAt = baseAt ?? (Number.isSafeInteger(j?.timestamp) && j.timestamp > 0 ? j.timestamp : null);
+            const exempt = itemClosedExempt(j.data, { attemptsMade: 0 });
+            const word = exempt === "started" && baseAt !== null ? null : exempt;
+            if (["close", "answer", "started"].includes(word)) row.closeExempt = word;
           }
           // Issue #1357: what a follow-up went back for and which try it is, numbers and a closed word, on a follow-up's row alone.
           const followUp = activeFollowUpOf(j?.data?.followUp);

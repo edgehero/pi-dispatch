@@ -561,10 +561,11 @@ function workCardOf(lane, { item, since, facts: f, live }) {
 
 /**
  * Issue #1514: when a task's running jobs were asked for, `{ at, resumed, forClose }`, or null when none runs. `at` is the
- * earliest queue time of those a close did not start, null when one of them has none; `resumed` that one goes on with work
- * asked for before (a later attempt, a recovery, an answer's continuation: the pickup's `started` and `answer`), however
- * late its attempt began; `forClose` that a close trigger started every one. Never the attempt's start: `startedAt` is
- * BullMQ's `processedOn`, which every retry moves past a close that happened mid-run.
+ * earliest ask time of those a close did not start (a retry's first queue time, a recovery's base run's), null when one of
+ * them has none; `resumed` that one goes on with work asked for before whatever its time says (the continuation of a run
+ * answered in the console, a recovery with no base run's time: the read model's `answer` and `started`); `forClose` that a
+ * close trigger started every one. Never the attempt's start: `startedAt` is BullMQ's `processedOn`, which every retry
+ * moves past a close that happened mid-run.
  */
 export function runAskedOf(rows) {
   const list = Array.isArray(rows) ? rows.filter((r) => r !== null && typeof r === "object") : [];
