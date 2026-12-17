@@ -64,6 +64,9 @@ Each guide keeps the notes about its own feature. [The last sections](#notes-kep
 15. **Before 5.7.5**, if an always-on automation will write `request` on its questions, upgrade every worker and every
    console first: an earlier worker refuses that page, and an earlier console shows none of its questions there
    ([the 5.7.5 notes](#575-an-always-on-automations-question-reads-as-a-jobs-and-home-shows-what-ran)).
+16. **Before 5.7.7**, if a tool or automation of yours acts on a label that appears on an issue, have it leave
+   `pi-working` alone: from 5.7.7 the worker puts it on every issue a job is working on and takes it off again
+   ([the 5.7.7 notes](#577-an-issue-says-when-a-job-is-working-on-it)).
 
 ## The order
 
@@ -389,22 +392,30 @@ Then remove the ones older than a few minutes whose command is `cat /p/cpu.max` 
 `sh -c 'echo "<number> 100000" > /p/cpu.max'` with `docker rm <ID> ...`. They never ran, so removing them changes
 nothing.
 
-## Unreleased: an issue says when a job is working on it
+## 5.7.7: an issue says when a job is working on it
 
-Issue #1508. While a job of an issue runs, the issue carries the label `pi-working` (a tag on an Azure DevOps work item):
-the worker puts it on as the job's container starts and takes it off when the run ends, unless another job of the same
-issue still runs ([which issues a job is working on](triggers.md#which-issues-a-job-is-working-on)). Nothing stored
-changes, and no file or job version moves.
+5.7.7 ships everything since 5.7.6: issue #1508 (pull requests #1509 to #1513) and issue #1514 (pull requests #1515 and
+#1516). While
+a job of an issue runs, the issue carries the label `pi-working` (a tag on an Azure DevOps work item): the worker puts it
+on as the job's container starts and takes it off when the run ends, unless another job of the same issue still runs
+([which issues a job is working on](triggers.md#which-issues-a-job-is-working-on)). And a task whose job started after
+its issue or pull request closed, such as a test deploy started on a merged pull request, no longer says that it closed
+while pi works, nor offers to cancel it for that reason; a retry, a recovery or an answer of a run that was working when
+its item closed still does. pi stays at 1.10.0. Nothing stored changes, and no file or job version moves.
 
 - **What you will see:** a new label on your issues while jobs run. GitHub and GitLab make it the first time it is used,
   and on Forgejo the worker makes it in each repository, as it does `pi-awaiting-input`. It needs no permission beyond
   the write access to issues the status comments use. There is no setting to turn it off. If a tool of yours acts on a
   new label on an issue, have it leave `pi-working` alone.
+- **The usual order:** the job image, then every worker and every console together, then every receiver and the poller
+  (their dependency range moves to `^5.7.7`), and the sandbox gateway if you run one. The worker puts the label on and
+  the console reads the close time; the job image changes in its version alone, so images you derived from 5.7.6's keep
+  working until you rebuild them.
 - **In a mixed fleet**, a job an older worker runs puts no label on and takes none off, so an issue may keep the label
   after such a job ends while a newer worker's job of it was running too. The next job of that issue to end on an
   upgraded worker takes it off.
-- **To go back**, take the label off any issue that still has it once the older release runs: that release never takes
-  it off.
+- **To go back to 5.7.6**, take the label off any issue that still has it once the older release runs: that release
+  never takes it off.
 
 ## 5.7.6: a console answer is taken at once
 
