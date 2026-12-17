@@ -608,11 +608,13 @@ It decides nothing for pi-dispatch: no trigger and no gate reads it, and the lab
 starts no job, like every event its own identity causes. A person who adds it by hand makes a label event like any
 other, though: on GitHub and Forgejo, which match a rule against every label the issue carries, that event matches the
 issue's trigger label again and can start a job (see the label matching above). A label write the forge refuses is
-logged as `working_label_failed` with its HTTP status, and the job runs on. A drained stop (`pi-dispatch service restart
---drain`, the console's restart or an upgrade) lets its runs end first, so they take the label off. A stop while runs are
-still going (a plain `service stop`, a restart without `--drain`, a reboot) does not wait for the label, any more than a
-crash or a kill does: the label stays until a job of that issue ends again, so take it off by hand if no job will. The
-same goes for a label kept for another job when the worker stops before it is looked at again.
+logged as `working_label_failed` with its HTTP status, and the job runs on. A drained stop whose runs end within its
+deadline (`pi-dispatch service restart --drain`, the console's restart when it waits for jobs, an upgrade) lets them end
+first, so they take the label off. A stop while runs are still going does not wait for the label, any more than a crash
+or a kill does: a plain `service stop`, a restart without `--drain`, the console's restart now, a drained restart or an
+upgrade that reaches its deadline with runs still going (it restarts anyway), a reboot. The label then stays until a job
+of that issue ends again, so take it off by hand if no job will. The same goes for a label kept for another job when the
+worker stops before it is looked at again.
 
 
 ## Close triggers and one-shots

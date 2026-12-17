@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { runJob } from "../src/processor.mjs";
 import { WORKING_LABEL } from "../src/parked.mjs";
-import { forgeStatusOf, makeWorkingLabel } from "../src/working-label.mjs";
+import { carriesWorkingLabel, forgeStatusOf, makeWorkingLabel, MARKER_CASE_INSENSITIVE_FORGES } from "../src/working-label.mjs";
 import { TASK_DRAFT_KIND } from "../src/task-draft-ref.mjs";
 
 function fakeRedis() {
@@ -225,7 +225,7 @@ test("a look writes only where the issue carries the marker, gives up after its 
 	assert.equal(long.timers.length, 1, "a second keep of the same issue joins the chain that runs");
 	for (let i = 0; i < 5; i++) await long.tick();
 	assert.equal(long.timers.length, 0);
-	assert.deepEqual(long.log.filter(([event]) => event === "working_label_recheck_ended"), [["working_label_recheck_ended", { jobId: "41", looks: 3, reason: "still-running" }]]);
+	assert.deepEqual(long.log.filter(([event]) => event === "working_label_recheck_ended"), [["working_label_recheck_ended", { jobId: "41", looks: 3, reason: "still-running", removed: false }]]);
 	assert.deepEqual(long.writes, []);
 	// A look whose read fails counts as a look and comes back; the next clears the marker.
 	let read = "busy";
@@ -389,4 +389,68 @@ test("on one worker a removal decided before a new job's add never lands after t
 	await sleep(120);
 	assert.deepEqual(landed, ["remove", "add"]);
 	assert.equal(labelOn, true, "the marker is on while B runs");
+});
+
+test("a chain whose looks found the other job, then could not read, leaves the marker to that job", async () => {
+	let n = 0;
+	const h = adapter({
+		// The keep, then a look that finds the other job, then reads that fail.
+		running: async () => { n++; if (n <= 2) return true; throw Object.assign(new Error("down"), { code: "queues-unread" }); },
+		host: { readItem: async () => ({ labels: ["pi-working"] }) },
+		recheckMax: 3,
+	});
+	await h.working(issueJob, false, { queueJobId: "41" });
+	for (let i = 0; i < 4; i++) await h.tick();
+	assert.deepEqual(h.writes, [], "a job seen running since the keep is a run: its own end asks");
+	assert.deepEqual(h.log.filter(([event]) => event === "working_label_recheck_ended").map(([, f]) => [f.reason, f.removed]), [["read-failed", false]]);
+});
+
+test("whether an issue carries the marker is read by its forge's own rule of case", async () => {
+	assert.deepEqual(MARKER_CASE_INSENSITIVE_FORGES, ["github", "azure"]);
+	for (const [kind, labels, expected] of [
+		["azure", ["triaged", "PI-Working"], true],
+		["github", [{ name: "PI-Working" }], true],
+		["github", ["pi-working"], true],
+		["gitlab", ["PI-Working"], false],
+		["forgejo", [{ name: "PI-Working" }], false],
+		["forgejo", ["pi-working"], true],
+		["azure", ["triaged"], false],
+	]) assert.equal(carriesWorkingLabel(kind, labels), expected, `${kind} ${JSON.stringify(labels)}`);
+	// The reviewer's case: an Azure tag spelled PI-Working is taken off by a look and by an answer's end.
+	for (const kind of ["azure", "github"]) {
+		const writes = [];
+		const timers = [];
+		let running = true;
+		const host = { readItem: async () => ({ labels: ["triaged", "PI-Working"] }), setParkedLabel: async (_j, _t, on) => writes.push(on) };
+		const w = makeWorkingLabel({ forgeFor: () => ({ host }), ensureAuth: async () => ({ mintToken: async () => "t" }), itemRunning: async () => running, setTimer: (fn) => timers.push(fn) });
+		const job = { kind, repo: "Fabrikam/web", target: { type: "issue", number: 7 } };
+		await w(job, false, { queueJobId: "A", ran: true });
+		running = false;
+		timers.shift()();
+		await new Promise((resolve) => setTimeout(resolve, 20));
+		await w(job, false, { queueJobId: "B", ran: false });
+		assert.deepEqual(writes, [false, false], kind);
+	}
+});
+
+test("a step that holds an issue's turn past its bound lets the next go ahead, and says so", async () => {
+	const log = [];
+	const order = [];
+	let call = 0;
+	const host = {
+		setParkedLabel: (_j, _t, on) => {
+			call++;
+			// The first write (a run's removal) stalls for good; the next job's add must not wait for it.
+			if (call === 1) return new Promise(() => {});
+			order.push(on ? "add" : "remove");
+			return Promise.resolve();
+		},
+	};
+	const w = makeWorkingLabel({ forgeFor: () => ({ host }), ensureAuth: async () => ({ mintToken: async () => "t" }), itemRunning: async () => false, log: (event, fields) => log.push([event, fields]), stepBoundMs: 20 });
+	void w(issueJob, false, { queueJobId: "41" });
+	const started = Date.now();
+	assert.equal(await w(issueJob, true, { queueJobId: "42" }), true);
+	assert.ok(Date.now() - started < 2_000);
+	assert.deepEqual(order, ["add"]);
+	assert.deepEqual(log.filter(([event]) => event === "working_label_step_slow"), [["working_label_step_slow", { jobId: "41", boundMs: 20 }]]);
 });
