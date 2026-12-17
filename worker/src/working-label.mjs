@@ -113,22 +113,35 @@ export function makeWorkingLabel({ forgeFor, ensureAuth, draftReplyMayPost = asy
 	// add then made stale never lands after that add: the add waits for it, and lands last. Across hosts nothing orders
 	// them (DES-WORKING-MARKER's residuals).
 	const steps = new Map();
-	// A step holds the turn until it settles or `stepBoundMs` passes, whichever is first (`working_label_step_slow`).
+	// A step holds the turn until it settles or `stepBoundMs` passes after it STARTED, whichever is first
+	// (`working_label_step_slow`). The bound is armed when the step starts, not when it joins the line: armed at the join, a
+	// step queued behind a stalled one would give up its turn as soon as it started, and a later add could pass a removal
+	// it decided before that add (the reorder the turn exists to prevent).
 	const inTurn = (item, step, jobId = null) => {
 		if (item === null) return step();
-		const next = (steps.get(item) ?? Promise.resolve()).then(step, step);
-		let timer;
-		const bound = new Promise((resolve) => {
-			timer = setTimeout(() => {
+		let release;
+		const turn = new Promise((resolve) => {
+			release = resolve;
+		});
+		const run = () => {
+			const timer = setTimeout(() => {
 				log("working_label_step_slow", { jobId, boundMs: stepBoundMs });
-				resolve();
+				release();
 			}, stepBoundMs);
 			timer.unref?.();
-		});
-		const settled = Promise.race([next.catch(() => {}), bound]).finally(() => clearTimeout(timer));
-		steps.set(item, settled);
-		settled.then(() => {
-			if (steps.get(item) === settled) steps.delete(item);
+			const done = Promise.resolve().then(step);
+			done
+				.finally(() => {
+					clearTimeout(timer);
+					release();
+				})
+				.catch(() => {});
+			return done;
+		};
+		const next = (steps.get(item) ?? Promise.resolve()).then(run, run);
+		steps.set(item, turn);
+		turn.then(() => {
+			if (steps.get(item) === turn) steps.delete(item);
 		});
 		return next;
 	};
