@@ -32,7 +32,8 @@ function deps(overrides = {}) {
 		collectChain: async () => ({ enqueued: 0, refused: 0 }),
 		cleanup: async () => {},
 		comment: async () => {},
-		workingLabel: async (_job, on, { queueJobId, ran }) => calls.push(`working:${on}:${queueJobId}${on ? "" : `:${ran}`}`),
+		// An add the forge took answers true, as the adapter does.
+		workingLabel: async (_job, on, { queueJobId, ran }) => (calls.push(`working:${on}:${queueJobId}${on ? "" : `:${ran}`}`), on ? true : false),
 		queueJobId: "41",
 		now: new Date("2026-07-16T10:00:00Z"),
 	};
@@ -224,7 +225,7 @@ test("a look writes only where the issue carries the marker, gives up after its 
 	assert.equal(long.timers.length, 1, "a second keep of the same issue joins the chain that runs");
 	for (let i = 0; i < 5; i++) await long.tick();
 	assert.equal(long.timers.length, 0);
-	assert.deepEqual(long.log.filter(([event]) => event === "working_label_recheck_ended"), [["working_label_recheck_ended", { jobId: "41", looks: 3 }]]);
+	assert.deepEqual(long.log.filter(([event]) => event === "working_label_recheck_ended"), [["working_label_recheck_ended", { jobId: "41", looks: 3, reason: "still-running" }]]);
 	assert.deepEqual(long.writes, []);
 	// A look whose read fails counts as a look and comes back; the next clears the marker.
 	let read = "busy";
@@ -302,4 +303,90 @@ test("a job that never put the marker on reads the issue first and writes only w
 	const { working, writes } = adapter({ host: { readItem: async () => { throw new Error("must not read"); } } });
 	await working(issueJob, false, { queueJobId: "41", ran: true });
 	assert.deepEqual(writes.map((w) => w.on), [false]);
+});
+
+test("a run's end says ran only when its add was taken: a skipped or refused add reads the issue first", async () => {
+	for (const [answer, expected] of [[true, "working:false:41:true"], [false, "working:false:41:false"], [undefined, "working:false:41:false"]]) {
+		const calls = [];
+		const { deps: d } = deps({ workingLabel: async (_job, on, { queueJobId, ran }) => (calls.push(`working:${on}:${queueJobId}${on ? "" : `:${ran}`}`), on ? answer : false) });
+		await runJob(issueJob, d);
+		assert.equal(calls.at(-1), expected, String(answer));
+	}
+	// The adapter's own answers: true for an add the forge took, false for a refused one and for every removal.
+	const took = adapter();
+	assert.equal(await took.working(issueJob, true, { queueJobId: "41" }), true);
+	assert.equal(await took.working(issueJob, false, { queueJobId: "41" }), false);
+	const refused = adapter({ host: { setParkedLabel: async () => { throw Object.assign(new Error("x"), { status: 403 }); } } });
+	assert.equal(await refused.working(issueJob, true, { queueJobId: "41" }), false);
+	assert.equal(await took.working({ ...issueJob, target: { type: "pull_request", number: 3 } }, true), false);
+});
+
+test("a look asks with no job left out, and a second keep restarts the count of the chain that runs", async () => {
+	const excepts = [];
+	const h = adapter({ running: async (_items, { except }) => (excepts.push(except), true), recheckMax: 3 });
+	await h.working(issueJob, false, { queueJobId: "41" });
+	await h.tick();
+	await h.tick();
+	assert.deepEqual(excepts, ["41", null, null], "the run's end leaves itself out; a look leaves out nobody");
+	// Two looks taken; a second keep restarts the count, so three more looks run before the chain ends.
+	await h.working(issueJob, false, { queueJobId: "42" });
+	await h.tick();
+	await h.tick();
+	assert.equal(h.timers.length, 1, "without the restart the third look would have ended the chain");
+	await h.tick();
+	assert.equal(h.timers.length, 0);
+	assert.deepEqual(h.log.filter(([event]) => event === "working_label_recheck_ended").map(([, f]) => f.looks), [3]);
+});
+
+test("a chain whose last look cannot read the queues takes the marker off where it is, and says why", async () => {
+	let first = true;
+	const h = adapter({
+		running: async () => { if (first) { first = false; return true; } throw Object.assign(new Error("down"), { code: "queues-unread" }); },
+		host: { readItem: async () => ({ labels: ["pi-working"] }) },
+		recheckMax: 3,
+	});
+	await h.working(issueJob, false, { queueJobId: "41" });
+	for (let i = 0; i < 4; i++) await h.tick();
+	assert.equal(h.timers.length, 0);
+	assert.deepEqual(h.writes.map((w) => w.on), [false], "nothing is known to run: read the issue, take it off");
+	assert.deepEqual(h.log.filter(([event]) => event === "working_label_recheck_ended").map(([, f]) => f.reason), ["read-failed"]);
+	// The same chain where the issue no longer carries it writes nothing.
+	let again = true;
+	const gone = adapter({ running: async () => { if (again) { again = false; return true; } throw new Error("down"); }, host: { readItem: async () => ({ labels: [] }) }, recheckMax: 2 });
+	await gone.working(issueJob, false, { queueJobId: "41" });
+	for (let i = 0; i < 3; i++) await gone.tick();
+	assert.deepEqual(gone.writes, []);
+});
+
+test("on one worker a removal decided before a new job's add never lands after that add", async () => {
+	// The reviewer's race: a look reads no job, then reads the issue and removes slowly; meanwhile a new job of the issue is
+	// picked up and its container starts. The add waits for the removal, and the marker is on while the new job runs.
+	const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+	let labelOn = true;
+	const landed = [];
+	let active = new Set(["other"]);
+	const timers = [];
+	const host = {
+		readItem: async () => (await sleep(30), { labels: labelOn ? ["pi-working"] : [] }),
+		setParkedLabel: async (_job, _target, on) => {
+			await sleep(on ? 2 : 30);
+			labelOn = on;
+			landed.push(on ? "add" : "remove");
+		},
+	};
+	const working = makeWorkingLabel({
+		forgeFor: () => ({ host }),
+		ensureAuth: async () => ({ mintToken: async () => "tok" }),
+		itemRunning: async (_items, { except }) => [...active].some((id) => id !== except),
+		setTimer: (fn) => timers.push(fn),
+	});
+	await working(issueJob, false, { queueJobId: "A" });
+	active = new Set();
+	timers.shift()();
+	await sleep(5);
+	active.add("B");
+	await working(issueJob, true, { queueJobId: "B" });
+	await sleep(120);
+	assert.deepEqual(landed, ["remove", "add"]);
+	assert.equal(labelOn, true, "the marker is on while B runs");
 });

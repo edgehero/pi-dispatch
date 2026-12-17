@@ -268,3 +268,20 @@ test("a failed edit throws with the HTTP status set", async () => {
 		await assert.rejects(() => host.editStatusComment(JOB, { type: "issue", number: 7 }, "wi:4021", "t", "t"), (e) => e.status === status && e.piDispatchRetry === true);
 	}
 });
+
+test("Azure tags match without regard to case, and a work item answered without a revision is written untested and said (issue #1508)", async () => {
+	const item = "/Fabrikam/_apis/wit/workitems/7";
+	// `PI-Working` is the marker: already on, so nothing is written; and it is what a removal takes off.
+	const upper = fakeFetch({ [`GET ${item}`]: { id: 7, rev: 3, fields: { "System.Tags": "triaged; PI-Working" } }, [`PATCH ${item}`]: {} });
+	const host = makeAzureHost({ orgUrl: ORG, fetchFn: upper });
+	await host.setParkedLabel(JOB, { type: "issue", number: 7 }, true, "tok", WORKING_LABEL);
+	assert.equal(upper.calls.some((c) => c.key.startsWith("PATCH")), false);
+	await host.setParkedLabel(JOB, { type: "issue", number: 7 }, false, "tok", WORKING_LABEL);
+	assert.deepEqual(upper.calls.filter((c) => c.key.startsWith("PATCH")).map((c) => JSON.parse(c.init.body).at(-1).value), ["triaged"]);
+	// No `rev` in the answer: one write with no test operation, and a log line naming the work item.
+	const logs = [];
+	const bare = fakeFetch({ [`GET ${item}`]: { id: 7, fields: { "System.Tags": "triaged" } }, [`PATCH ${item}`]: {} });
+	await makeAzureHost({ orgUrl: ORG, fetchFn: bare, log: (event, fields) => logs.push([event, fields]) }).setParkedLabel(JOB, { type: "issue", number: 7 }, true, "tok", WORKING_LABEL);
+	assert.deepEqual(bare.calls.filter((c) => c.key.startsWith("PATCH")).map((c) => JSON.parse(c.init.body)), [[{ op: "add", path: "/fields/System.Tags", value: "triaged; pi-working" }]]);
+	assert.deepEqual(logs, [["azure_tags_unversioned", { workItem: 7 }]]);
+});

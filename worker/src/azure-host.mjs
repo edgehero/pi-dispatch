@@ -34,7 +34,7 @@ const API_VERSION = "7.1";
 const COMMENTS_API_VERSION = "7.1-preview.4";
 
 /** Build the host surface. `orgUrl` is `https://dev.azure.com/<org>`. */
-export function makeAzureHost({ orgUrl, fetchFn = fetch } = {}) {
+export function makeAzureHost({ orgUrl, fetchFn = fetch, log = () => {} } = {}) {
 	const root = String(orgUrl ?? "").replace(/\/+$/, "");
 
 	function authHeader(token) {
@@ -285,10 +285,15 @@ export function makeAzureHost({ orgUrl, fetchFn = fetch } = {}) {
 		for (let attempt = 0; attempt < 2; attempt++) {
 			const item = await get(`${path}?fields=System.Tags&api-version=${API_VERSION}`, token);
 			const current = String(item?.fields?.["System.Tags"] ?? "").split(";").map((tag) => tag.trim()).filter((tag) => tag !== "");
-			if (current.includes(label) === on) return;
-			const tags = current.filter((tag) => tag !== label);
+			// Azure keeps a tag's spelling project-wide and matches tags without regard to case, so `PI-Working` is this tag.
+			const same = (tag) => tag.toLowerCase() === label.toLowerCase();
+			if (current.some(same) === on) return;
+			const tags = current.filter((tag) => !same(tag));
 			const value = (on ? [...tags, label] : tags).join("; ");
-			const ops = [...(Number.isSafeInteger(item?.rev) ? [{ op: "test", path: "/rev", value: item.rev }] : []), { op: "add", path: "/fields/System.Tags", value }];
+			// An answer without a revision cannot be tested against: written as before, and said (`azure_tags_unversioned`).
+			const versioned = Number.isSafeInteger(item?.rev);
+			if (!versioned) log("azure_tags_unversioned", { workItem: Number.isSafeInteger(target?.number) ? target.number : null });
+			const ops = [...(versioned ? [{ op: "test", path: "/rev", value: item.rev }] : []), { op: "add", path: "/fields/System.Tags", value }];
 			let res;
 			try {
 				res = await fetchFn(`${root}${path}?api-version=${API_VERSION}`, {

@@ -1835,7 +1835,7 @@ export async function startWorker(
 	// a pull-request delivery names an actor by GUID and a work item names them only by address -- the one
 	// place a forge's identity does not reduce to a single value.
 	if (config.azure) {
-		forges.azure = { auth: null, host: makeAzureHostFn({ orgUrl: config.azure.orgUrl }) };
+		forges.azure = { auth: null, host: makeAzureHostFn({ orgUrl: config.azure.orgUrl, log }) };
 		await attachAuth("azure", makeAzureAuthFn, config.azure, (auth) => auth.selfId?.id ?? null);
 	}
 
