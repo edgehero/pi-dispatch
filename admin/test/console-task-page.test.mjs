@@ -444,6 +444,28 @@ test("its issue closed while pi works: said with Cancel the attempt, on the page
   assert.match(section(dropped, "p-wt-states"), /Its issue closed before it started/);
 });
 
+test("a job started at or after its item closed (a deploy test after the merge) is not said to work on a closed item; one started before, or with a time unknown, is (#1514)", async () => {
+  const closedAt = Date.UTC(2026, 11, 17, 15, 56, 44);
+  const issue = (since, at = closedAt) => ({ lane: "work", type: "issue", itemState: "closed", closedAt: at, since });
+  const pull = (since, state = "merged", at = closedAt) => ({ lane: "work", type: "pull_request", pr: { number: 606, state, closedAt: at }, since });
+  assert.equal(closedWhileWorking(issue(closedAt + 5 * 60_000)), null, "started five minutes after the issue closed");
+  assert.equal(closedWhileWorking(issue(closedAt)), null, "started the same millisecond");
+  assert.equal(closedWhileWorking(pull(closedAt + 5 * 60_000)), null, "started after the pull request merged");
+  assert.equal(closedWhileWorking(pull(closedAt + 1, "closed")), null, "started after the pull request closed");
+  assert.equal(closedWhileWorking(issue(closedAt - 1)), "Its issue closed while pi works");
+  assert.equal(closedWhileWorking(pull(closedAt - 60_000)), "Its pull request merged while pi works");
+  assert.equal(closedWhileWorking(pull(closedAt - 60_000, "closed")), "Its pull request closed while pi works");
+  for (const [card, why] of [[issue(null), "start unknown"], [issue(closedAt + 1, null), "close unknown"], [pull(undefined), "start unknown"], [pull(closedAt + 1, "merged", null), "close unknown"]]) assert.notEqual(closedWhileWorking(card), null, why);
+  // The board's card and the task's page read the same words: no note, so Cancel stays where a running card keeps it.
+  const s = await tasksSnapshot({ parked: [] });
+  const later = { ...s, work: { ...s.work, cards: { ...s.work.cards, work: s.work.cards.work.map((c) => (c.item === gh("web", 520) ? { ...c, type: "issue", itemState: "closed", closedAt: c.since - 60_000 } : c)) } } };
+  const card = later.work.cards.work.find((c) => c.item === gh("web", 520));
+  assert.ok(Number.isSafeInteger(card.since), "the fixture's running card has its start");
+  const page = await drawTask(gh("web", 520), { snapshot: later });
+  assert.ok(!page.includes("closed while pi works"), "no note on the page");
+  assert.equal((page.match(/data-action="cancel-active"/g) ?? []).length, 1, "its Cancel is still there, once");
+});
+
 test("a task nobody knows, one whose record could not be read and one that left the board are three things", async () => {
   const now = async (item, opts) => section(await drawTask(item, opts), "p-wt-ask");
   const unknown = await now(gh("web", 1), {});
