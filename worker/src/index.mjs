@@ -584,6 +584,16 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				// When the answer came, for the council the question was put to (issue #1240), as the pickup hands it.
 				replyReceivedAt: Number.isSafeInteger(job.data?.replyReceivedAt) && job.data.replyReceivedAt >= 0 ? job.data.replyReceivedAt : Number.isSafeInteger(job.timestamp) ? job.timestamp : null,
 				...(said.comment ? { comment: said.comment } : {}),
+				// Issue #1508: an answer starts no container, so it puts no working marker on, but it asks at its end whether one
+				// kept for another job can come off; a stopping worker does not wait for that (the shutdown's bound is the
+				// record's), as for a run. A seam that throws reads as stopping.
+				workingShuttingDown: () => {
+					try {
+						return shuttingDown() === true;
+					} catch {
+						return true;
+					}
+				},
 			});
 		} catch (error) {
 			const project = recordBeforePickup.projectFor(job);

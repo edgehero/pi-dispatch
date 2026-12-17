@@ -458,10 +458,13 @@ export async function runJob(job, deps) {
 		// the issue first and writes only where the marker is. A throw before the container is a hold or a retry the pickup
 		// waits out and asks again (a private endpoint every few seconds), so it asks nothing. The removal waits for the add to
 		// settle, so it always lands last. It never throws, and changes no outcome. A stopping worker sends it without waiting:
-		// the shutdown's bound belongs to the run's record (index.mjs, wiring.test.mjs).
+		// the shutdown's bound belongs to the run's record (index.mjs, wiring.test.mjs), and the worker exits soon after, so
+		// a stop that cuts a run short may leave the marker until the next job of the issue ends, as a crash does; a drained
+		// stop ends its runs first, and those removals are waited for.
 		if (job?.target?.type === "issue" && typeof deps?.workingLabel === "function" && (working.add !== null || !threw)) {
-			const ran = working.add !== null;
-			const removal = (working.add ?? Promise.resolve()).then(() => deps.workingLabel(job, false, { queueJobId: typeof deps.queueJobId === "string" ? deps.queueJobId : null, ran })).catch(() => {});
+			// `ran`: the add's own answer, true only when the forge took it (a skipped or refused add put nothing on, so the
+			// removal reads the issue first, as for a job that never asked).
+			const removal = (working.add ?? Promise.resolve(false)).then((added) => deps.workingLabel(job, false, { queueJobId: typeof deps.queueJobId === "string" ? deps.queueJobId : null, ran: added === true })).catch(() => {});
 			if (deps.workingShuttingDown?.() !== true && !(await settledWithin(removal, deps.workingLabelBoundMs))) deps.log?.("working_label_slow", { jobId: typeof deps.queueJobId === "string" ? deps.queueJobId : null, step: "off" });
 		}
 	}
@@ -857,8 +860,9 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		// (job, on) => Promise<void> (issue #625): add or remove the forge's parked marker. Never throws; the marker is a
 		// hint for the receiver, and the sidecar decides. The default does nothing.
 		parkedLabel = async () => {},
-		// (job, on, { queueJobId }) => Promise<void> (issue #1508): add or remove the issue's working marker. Never throws; the
-		// marker decides nothing. The default does nothing. Put on here, as the container starts; taken off by `runJob`.
+		// (job, on, { queueJobId, ran }) => Promise<boolean> (issue #1508): add or remove the issue's working marker; an add
+		// answers true when the forge took it. Never throws; the marker decides nothing. The default does nothing. Put on here,
+		// as the container starts; taken off by `runJob`.
 		workingLabel = async () => {},
 		// () => Promise<unknown> (DES-AWAIT-INPUT-ENDS-THE-JOB): close this job's semantic dedup window once it has parked,
 		// so the answer is not swallowed against it. Takes no job: the key belongs to the REAL BullMQ job, which only the
