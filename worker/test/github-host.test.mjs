@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { makeGitHubHost } from "../src/github-host.mjs";
+import { WORKING_LABEL } from "../src/parked.mjs";
 
 /**
  * Fake `octokitFor` factory. Each `octokitFor(token)` call constructs a FRESH fake client, recorded
@@ -333,6 +334,17 @@ test("setParkedLabel adds the marker by name, and removing one the issue lacks (
 	assert.equal(octokitFor.constructions[1].calls[0].params.name, "pi-awaiting-input");
 	const failing = makeGitHubHost({ octokitFor: fakeOctokitFor({ [del]: httpError(500) }) });
 	await assert.rejects(() => failing.setParkedLabel(REPO, { type: "issue", number: 7 }, false, "tok"));
+});
+
+test("setParkedLabel writes the working marker by its own name (issue #1508)", async () => {
+	const add = "POST /repos/{owner}/{repo}/issues/{issue_number}/labels";
+	const del = "DELETE /repos/{owner}/{repo}/issues/{issue_number}/labels/{name}";
+	const octokitFor = fakeOctokitFor({ [add]: [], [del]: [] });
+	const host = makeGitHubHost({ octokitFor });
+	await host.setParkedLabel(REPO, { type: "issue", number: 7 }, true, "tok", WORKING_LABEL);
+	assert.deepEqual(octokitFor.constructions[0].calls[0].params.labels, ["pi-working"]);
+	await host.setParkedLabel(REPO, { type: "issue", number: 7 }, false, "tok", WORKING_LABEL);
+	assert.equal(octokitFor.constructions[1].calls[0].params.name, "pi-working");
 });
 
 // -- status comment id and edit (issue #644) -----------------------------------------------------

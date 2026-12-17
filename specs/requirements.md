@@ -974,6 +974,39 @@ and nothing about the box itself (`INT-CONTAINER-RUNTIME-CONTRACT`).
   `worker/test/status-comment.test.mjs`, the four `worker/test/*-host.test.mjs`, `worker/test/start-wiring.test.mjs`,
   `worker/test/duplicate-notice.test.mjs`, `worker/test/semantic-window.integration.test.mjs`.
 
+## REQ-WORKING-MARKER
+
+- **The marker** (NEW 2026-12-17, issue #1508): while a forge job of an issue (an Azure DevOps work item) runs, the issue
+  shall carry the label `pi-working` (an Azure tag), so a person reading the forge's issue list can tell which issues a
+  job is working on now. It goes on when the job's container starts, after every free gate, the budget reservation and
+  the pickup's lock and scope waits, so a job refused or deferred before then never puts it on. It comes off when the
+  job's run ends, whatever the outcome (completed, a refusal after the start, a failure, a cancel, a limit, a park), and
+  a park puts the parked marker on (`REQ-AWAIT-INPUT`). An infrastructure retry takes it off and its next attempt puts it
+  on again.
+- **Two jobs of one issue**: it stays on while another job of the same issue runs on any queue of the deployment, so
+  the job that ends last takes it off. A job that never put it on asks too when it ends by a result (a refusal before its
+  container, an answer taken), so a marker kept for a job that was then refused before its container is still taken
+  off; such a job reads the issue first and writes only where the marker is. A hold or retry before the container (the
+  pickup asks it again, a private endpoint every few seconds) asks nothing. When the running jobs cannot be read (within
+  5 seconds) it comes off.
+- **Scope**: issues only, on the four forges. A pull request carries no such marker: a label event there reads as a
+  person's request to tools that watch pull requests. Local, cron and watch jobs have no issue. An answer draft and a
+  task draft are no run of the issue and write nothing. Always on, no setting, like the parked marker.
+- **It decides nothing**: no gate and no route reads it, and the label event the worker's own identity writes starts
+  no job (every receiver's self guard, `REQ-TRIGGER-AUTHOR-GATE`). A write that fails is logged by its status and job id
+  and changes no outcome, and neither a forge nor a Valkey that does not answer holds the container's start or the run's
+  end for longer than 15 seconds.
+- **Residuals, named**: a worker that dies mid-run leaves the marker until a job of that issue ends again. A job that
+  never ends on a worker of this release (one picked up by an older worker in a mixed fleet) neither puts it on nor
+  takes it off. A job that ends while another of its issue has been picked up but has not yet put the marker on may take
+  it off; the other puts it on as its container starts.
+- **Acceptance**: given an issue job whose container starts, the forge gets one add of `pi-working`; given its run's
+  end on any outcome, one removal, unless another active job of the same issue is found; given a job refused before its
+  container, a read of the issue and a removal only where the marker is; given a hold before the container, no call;
+  given a throwing forge, the outcome is unchanged; given a pull request, a local job or an answer draft, no label call. Tests:
+  `worker/test/working-label.test.mjs`, the four `worker/test/*-host.test.mjs`, `worker/test/start-wiring.test.mjs`, and
+  the four `receiver/test/filter*.test.mjs` of the forges.
+
 ## REQ-OPERATOR-FAILURE-NOTIFICATION
 
 - **Statement**: The operator may name ONE command (`PI_ON_FAILURE`, absolute path, refused at boot
@@ -10029,7 +10062,8 @@ phrase-free reply.
   receiver routes a phrase-free reply on, because the receiver cannot read the session store. The label is a hint:
   the worker refuses such a reply before the mint and any spend (`not-parked`) unless the key's `parked` sidecar
   exists, silently, and clears the stale label. A park sets the label; a run on the key that ends without parking
-  clears it. A label write that fails is logged and changes no outcome.
+  clears it. A label write that fails is logged and changes no outcome. AMENDED 2026-12-17 (#1508): the run that parks
+  also takes off the issue's working marker as it ends (`REQ-WORKING-MARKER`).
 - **An answer while the run parks** (issue #638): the agent posts its question and only then ends, so a person can
   answer before the park has released the run's window or set the label. An answer to an awaitInput run, written
   within five minutes before it parks and arriving before the park has taken its held replies, is held and becomes the
@@ -14954,3 +14988,4 @@ since every value in it is the console's and the person's.
 | 2026-12-16 (#1495, a resident's request) | **`REQ-RESIDENT-SERVICES` AMENDED**, "Its questions": a question block may carry a job's request fields, held to the same bounds against its item's forge, drawn as a job's on every page that draws the question, as its worker stored it (a link or a block a secret stood in held back and counted, said on the resident's page), and counted toward each panel's share of words, past which it is drawn only where its own question is opened. UNCHANGED, checked: `REQ-CONSOLE-SECURITY` (l) (the words stay an operator's; every role reads the priority and counts, as of a job's request) and `REQ-QUESTION-LIFECYCLE`. |
 | 2026-12-16 (#1476, the run timeline on Home) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, Home's panels, ten now: What ran, and what is next (`p-wh-runs`), the run timeline as a summary under the strip, from the Timeline page's model and reads, 1h, 3h and 24h as Home's own `window` parameter (Home answers a timeline's `zoom` with the Timeline page since #1356, so the run summary cannot take it), its sentence (what is next an operator's), an operator's named bars and a viewer's bare ones, and what was not read said by the Timeline page's own rule; the test list names `admin/test/console-home-runs.test.mjs`. `DES-OPERATOR-CONSOLE` AMENDED beside it. UNCHANGED, checked: the Timeline page (`p-wrt-chart`) and its default window (24h), and `REQ-CONSOLE-SECURITY` (a viewer's bars name no run). |
 | 2026-12-16 (#1501, an answer before the run's gates) | **`REQ-QUESTION-LIFECYCLE` AMENDED**, the bullet "Answers": a console answer or a person's report of a To do binds before every gate of its pickup that judges a run, and waits only for a free place among the worker's jobs, the checks every job meets first, a newer question record and, for a report, another job of its item; its continuation meets every gate. **`REQ-SCOPED-PAUSE-WINDOWS` AMENDED**, "Scope": such a job is not deferred, and the run it starts is; before, a deployment whose default model is on a subscription refused every console answer as `auth-route-unbounded` before it bound, and the question came back. UNCHANGED, checked: `REQ-QUESTION-LIFECYCLE`'s other bullets (a forge comment that may answer meets every gate, since it runs as the request it is where it binds nothing; the continuation's checks; who may change a record), `REQ-SUBSCRIPTION-AUTHENTICATION` (the admission still judges every job that runs). |
+| 2026-12-17 (#1508, a marker while a job works) | **`REQ-WORKING-MARKER` NEW**: an issue carries `pi-working` (an Azure tag) while a forge job of it runs, on as its container starts and off when its run ends on any outcome, kept while another job of the issue runs, issues only, always on, deciding nothing, a failed write logged by its status. **`REQ-AWAIT-INPUT` AMENDED**, "The marker and the truth": the run that parks takes the working marker off as it ends. UNCHANGED, checked: `REQ-TRIGGER-AUTHOR-GATE` (the self guard already drops the label event the worker writes, now tested for the new name), `REQ-JOB-STATUS-COMMENTS` (no comment is added), `REQ-DURABLE-RUN-HISTORY` (the run record has no new field). |

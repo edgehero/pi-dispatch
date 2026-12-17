@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { azureRemoteUrl, makeAzureHost, policyProtects, stripRefsHeads } from "../src/azure-host.mjs";
+import { WORKING_LABEL } from "../src/parked.mjs";
 
 const JOB = { repo: "Fabrikam/widgets", azure: { project: "Fabrikam", repository: "widgets", repositoryId: "repo-guid" } };
 const ORG = "https://dev.azure.com/contoso";
@@ -157,6 +158,16 @@ test("setParkedLabel rewrites the work item's tags whole: adds the marker beside
 	const patches = fetchFn.calls.filter((c) => c.key.startsWith("PATCH"));
 	assert.deepEqual(patches.map((c) => JSON.parse(c.init.body)[0].value), ["triaged; pi-awaiting-input", "triaged"], "never a second copy, never another tag lost");
 	assert.equal(patches[0].init.headers["content-type"], "application/json-patch+json");
+});
+
+test("setParkedLabel writes the working marker as its own tag beside the parked one (issue #1508)", async () => {
+	const item = "/Fabrikam/_apis/wit/workitems/7";
+	const fetchFn = fakeFetch({ [`GET ${item}`]: { fields: { "System.Tags": "triaged; pi-awaiting-input" } }, [`PATCH ${item}`]: {} });
+	const host = makeAzureHost({ orgUrl: ORG, fetchFn });
+	await host.setParkedLabel(JOB, { type: "issue", number: 7 }, true, "tok", WORKING_LABEL);
+	await host.setParkedLabel(JOB, { type: "issue", number: 7 }, false, "tok", WORKING_LABEL);
+	const patches = fetchFn.calls.filter((c) => c.key.startsWith("PATCH"));
+	assert.deepEqual(patches.map((c) => JSON.parse(c.init.body)[0].value), ["triaged; pi-awaiting-input; pi-working", "triaged; pi-awaiting-input"]);
 });
 
 // --- status comment id and edit (issue #644) ---

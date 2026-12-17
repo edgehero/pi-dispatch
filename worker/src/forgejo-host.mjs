@@ -32,7 +32,7 @@
 
 import { configError } from "./config.mjs";
 import { commentOf, forgeTimeOf, newestByLinkPaging } from "./forge-comments.mjs";
-import { PARKED_LABEL } from "./parked.mjs";
+import { MARKER_DESCRIPTIONS, PARKED_LABEL } from "./parked.mjs";
 import { InfraRetry } from "./processor.mjs";
 import { commentIdOf, isStatusCommentId } from "./status-comment.mjs";
 import { fetchFailureReason } from "./gitlab-identity.mjs";
@@ -255,7 +255,7 @@ export function makeForgejoHost({ apiUrl, fetchFn = fetch } = {}) {
 		if (on) {
 			let ids = await repoLabelIds(owner, name, token, markers);
 			if (ids.length === 0) {
-				const res = await send("POST", `/repos/${owner}/${name}/labels`, { name: label, color: "#fbca04", description: "pi-dispatch: the last run is waiting for an answer" }, [409, 422]);
+				const res = await send("POST", `/repos/${owner}/${name}/labels`, { name: label, color: "#fbca04", description: MARKER_DESCRIPTIONS[label] ?? MARKER_DESCRIPTIONS[PARKED_LABEL] }, [409, 422]);
 				// A forge that DOES refuse the duplicate (409/422, a Gitea or a later Forgejo) raced another park to it: list
 				// again. A 201 hands back the label, so no second read is needed.
 				const created = res.ok ? await res.json().catch(() => null) : null;
@@ -275,7 +275,7 @@ export function makeForgejoHost({ apiUrl, fetchFn = fetch } = {}) {
 	}
 
 	/**
-	 * The ids of every repository label named `PARKED_LABEL`, in id order. Paged until an EMPTY page rather than until a
+	 * The ids of every repository label of the marker's name (`markers`), in id order. Paged until an EMPTY page rather than until a
 	 * short one, because the instance caps the page size (`MAX_RESPONSE_ITEMS`) below what was asked for, and a short page
 	 * is then every page. Bounded, so a server that never returns an empty page cannot hold a job's teardown.
 	 */

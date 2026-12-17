@@ -7053,6 +7053,28 @@ test("completed draft provenance also guards late status, comment and label call
 	assert.deepEqual(calls, [], "an unregistered previous-attempt status edit, label and every comment callback refuses before mint");
 });
 
+// Issue #1508: the working marker as the booted worker wires it, over its real queues: on by name, and off once no other
+// job of the issue is active (the read of the running jobs answered, so the removal is not its failure path).
+test("the issue's working marker is wired: pi-working on, then off once no other job of the issue runs (#1508)", { skip }, async () => {
+	const calls = [];
+	let logs = [];
+	const host = fakeHost({ setParkedLabel: async (_job, target, on, token, label) => calls.push([target.number, on, token, label]) });
+	const job = { kind: "github", repo: `acme/working-${process.pid}`, target: { type: "issue", number: 12 } };
+	await runStart({
+		makeAuth: async () => ({ mintToken: async () => "tok", selfId: 1, source: "gh" }),
+		makeHost: () => host,
+		whileRunning: async ({ deps }) => {
+			const from = bootLines.length;
+			await deps.workingLabel(job, true, { queueJobId: "w-1" });
+			await deps.workingLabel(job, false, { queueJobId: "w-1" });
+			await deps.workingLabel({ ...job, target: { type: "pull_request", number: 3 } }, true, { queueJobId: "w-2" });
+			logs = parseLines(bootLines.slice(from));
+		},
+	});
+	assert.deepEqual(calls, [[12, true, "tok", "pi-working"], [12, false, "tok", "pi-working"]]);
+	assert.equal(logs.some((line) => String(line?.event).startsWith("working_label")), false, "no read failure, no write failure");
+});
+
 // Issue #644: the comment's final edit comes from the run record, not the exit code: an OOM kill exits 137 (the exit's
 // reading is `unknown`) and is recorded `policy`; an infrastructure failure with attempts left says retrying; one on the
 // last attempt says failed. The opener's commenter is the registry's wrapper, whose `ended` keeps the final snapshot.

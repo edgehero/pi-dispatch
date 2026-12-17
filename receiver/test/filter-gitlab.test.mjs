@@ -519,3 +519,13 @@ test("GitLab webhook jobs carry the trigger's subscription allowance, and a trig
 		}
 	}
 });
+
+// Issue #1508: the worker's own pi-working write is dropped by the self guard; GitLab matches the labels added, and the
+// marker is on no rule, so a person adding it starts nothing either.
+test("the worker's own pi-working label change starts no job", () => {
+	const working = { object_attributes: { iid: 5, title: "T", description: "B", action: "update", labels: [label("pi:frontend"), label("pi-working")] }, changes: { labels: { previous: [label("pi:frontend")], current: [label("pi:frontend"), label("pi-working")] } } };
+	const own = run(issuePayload({ ...working, user: { id: SELF_ID, username: "pi-bot" } }));
+	assert.equal(own.enqueue, false);
+	assert.equal(own.reason, "self");
+	assert.equal(run(issuePayload(working)).enqueue, false, "the marker matches no rule");
+});

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { gitlabRemoteUrl, makeGitLabHost, matchesBranch } from "../src/gitlab-host.mjs";
+import { WORKING_LABEL } from "../src/parked.mjs";
 
 const TOKEN = "glpat-x";
 const JOB = { kind: "gitlab", repo: "group/sub/proj", projectId: 42 };
@@ -176,6 +177,14 @@ test("setParkedLabel adds and removes the marker with one PUT on the issue, by n
 	await h.setParkedLabel(JOB, { type: "issue", number: 5 }, false, TOKEN);
 	assert.deepEqual(fetchFn.calls.map((c) => JSON.parse(c.init.body)), [{ add_labels: "pi-awaiting-input" }, { remove_labels: "pi-awaiting-input" }]);
 	await assert.rejects(() => host({ "PUT /projects/42/issues/5": json({}, 403) }).setParkedLabel(JOB, { type: "issue", number: 5 }, true, TOKEN));
+});
+
+test("setParkedLabel writes the working marker by its own name (issue #1508)", async () => {
+	const fetchFn = fakeFetch({ "PUT /projects/42/issues/5": json({ iid: 5 }) });
+	const h = makeGitLabHost({ apiUrl: "https://gl.test", fetchFn });
+	await h.setParkedLabel(JOB, { type: "issue", number: 5 }, true, TOKEN, WORKING_LABEL);
+	await h.setParkedLabel(JOB, { type: "issue", number: 5 }, false, TOKEN, WORKING_LABEL);
+	assert.deepEqual(fetchFn.calls.map((c) => JSON.parse(c.init.body)), [{ add_labels: "pi-working" }, { remove_labels: "pi-working" }]);
 });
 
 // -- status note id and edit (issue #644) ---------------------------------------------------------

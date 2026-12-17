@@ -12,6 +12,22 @@
  */
 export const PARKED_LABEL = "pi-awaiting-input";
 export const APPROVAL_LABEL = "pi-awaiting-approval";
+/**
+ * Issue #1508: the marker on an issue while a job of it runs, put on as the job's container starts and taken off when
+ * the run ends (start.mjs `workingLabel`, processor.mjs). Like the parked marker it decides nothing: no gate and no route
+ * reads it, so `hasParkedLabel` leaves it out, and anyone who sets it by hand only changes what the issue list shows.
+ */
+export const WORKING_LABEL = "pi-working";
+
+/**
+ * The description a forge that keeps one per label (Forgejo, which makes the label before it attaches it) gives each
+ * marker. One table, so the label made for the approval marker or the working one no longer reads as the parked one's.
+ */
+export const MARKER_DESCRIPTIONS = Object.freeze({
+	[PARKED_LABEL]: "pi-dispatch: the last run is waiting for an answer",
+	[APPROVAL_LABEL]: "pi-dispatch: the last run is waiting for an approval",
+	[WORKING_LABEL]: "pi-dispatch: a job of this issue is running",
+});
 
 /** Whether a subset's `[{ name }]` label list (or Azure's tag list, the same shape) carries the marker. */
 export function hasParkedLabel(labels) {
