@@ -454,3 +454,31 @@ test("a step that holds an issue's turn past its bound lets the next go ahead, a
 	assert.deepEqual(order, ["add"]);
 	assert.deepEqual(log.filter(([event]) => event === "working_label_step_slow"), [["working_label_step_slow", { jobId: "41", boundMs: 20 }]]);
 });
+
+test("the bound counts from a step's start: a fast step queued behind a stalled one keeps its turn, and its removal lands before a later add", async () => {
+	const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+	let otherRunning = false;
+	let call = 0;
+	const landed = [];
+	const host = {
+		setParkedLabel: async (_j, _t, on) => {
+			call++;
+			// X's removal stalls at the forge for good.
+			if (call === 1) return new Promise(() => {});
+			// A's removal takes 50 ms, well under its own bound.
+			if (!on) await sleep(50);
+			landed.push(on ? "add(B)" : "remove(A)");
+		},
+	};
+	const log = [];
+	const w = makeWorkingLabel({ forgeFor: () => ({ host }), ensureAuth: async () => ({ mintToken: async () => "t" }), itemRunning: async () => otherRunning, log: (event, fields) => log.push([event, fields.jobId]), stepBoundMs: 100, setTimer: () => {} });
+	void w(issueJob, false, { queueJobId: "X", ran: true });
+	void w(issueJob, false, { queueJobId: "A", ran: true });
+	// X's bound passes; A starts, reads no other job, and its removal is in flight when B starts.
+	await sleep(110);
+	otherRunning = true;
+	await w(issueJob, true, { queueJobId: "B" });
+	await sleep(100);
+	assert.deepEqual(landed, ["remove(A)", "add(B)"]);
+	assert.deepEqual(log.filter(([event]) => event === "working_label_step_slow"), [["working_label_step_slow", "X"]]);
+});
