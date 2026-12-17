@@ -11351,8 +11351,9 @@ signed exit line, so its ask could not be trusted, `DES-MCP-OPERATOR-ONLY`); *sa
   own answer (the adapter answers true only when the forge took the add). A stopping worker (both pickup paths, a run's
   and an answer's, hand `workingShuttingDown`) sends it without waiting, so the shutdown's bound stays the record's
   (`wiring.test.mjs` holds the add's bound below the abort grace); the stop sequence then closes the queues and exits, so
-  a stop while runs are still going may leave the marker, as a crash does, and only a drained stop, which ends its runs
-  first, takes it off. REJECTED: waiting for the removal in the stop, since the 30 seconds of the units are the abort
+  a stop while runs are still going may leave the marker, as a crash does, and only a drained stop whose runs end within
+  its deadline takes it off: the console's restart has a now mode, and its drained mode, which the upgrade uses
+  (`UPGRADE_LIMITS.drainMin`), restarts anyway at its deadline (`worker-restart.mjs`). REJECTED: waiting for the removal in the stop, since the 30 seconds of the units are the abort
   grace and the record's already (`ABORT_GRACE_MS` 25 s and 5 s), and a longer `TimeoutStopSec` moves every unit. The wiring (`working-label.mjs` `makeWorkingLabel`, built in `start.mjs`) is the parked marker's adapter: each
   forge host's `setParkedLabel` with the label's name, issues only, answer and task drafts left out, a token minted per
   call, the draft answer's source check on the add alone, and it never throws. Off is skipped while `makeItemBusy` with
@@ -11361,15 +11362,23 @@ signed exit line, so its ask could not be trusted, `DES-MCP-OPERATOR-ONLY`); *sa
   job counted once it runs. A skip schedules a look (`WORKING_RECHECK_MS`, 60 seconds, an unref'd timer, one chain per
   item that a second keep restarts): while another job is still found, or the read fails, it looks again, at most
   `WORKING_RECHECK_MAX` (10) times; once none is found, it removes with `ran: false`. The last look ends the chain with
-  `working_label_recheck_ended` and its reason: `still-running` leaves the marker to that job's own end, `read-failed`
-  removes with `ran: false`, since nothing is known to run. A job that did not put the marker on writes nothing when the
-  read fails. Every step on one item (`inTurn`: an add, a run end's read and write, a look's read and write) runs after the
-  one before it on this worker settled, one promise per item, so a removal decided on a read that a new job's add makes
-  stale lands before that add. Both writes are bounded at 15 seconds in the processor (`WORKING_LABEL_BOUND_MS`,
+  `working_label_recheck_ended`, its reason (`still-running`, `read-failed`) and `removed`: it removes with `ran: false`
+  only when no look since the last keep found a job (`found`, cleared by a keep's restart) and its own read failed, since
+  nothing is then known to run; a job any look found is a run by then, and its own end asks. Chosen over removing on the
+  last failed read alone, which could take the marker off a run the looks had just seen. A job that did not put the marker
+  on writes nothing when the read fails. Every step on one item (`inTurn`: an add, a run end's read and write, a look's
+  read and write) runs after the one before it on this worker settled, one promise per item, so a removal decided on a
+  read that a new job's add makes stale lands before that add. A step holds the turn at most `WORKING_STEP_BOUND_MS` (30
+  seconds, `working_label_step_slow`): the forge calls take no abort signal, so a stalled one is not cut off, and past the
+  bound the next step goes ahead without it, the two then landing in either order. Whether the issue carries the marker
+  is read by the forge's own rule of case (`carriesWorkingLabel`, `MARKER_CASE_INSENSITIVE_FORGES`): GitHub keeps one
+  label per repository whatever its case and Azure matches tags so; GitLab's and Forgejo's hosts add and remove by the
+  exact name. Both writes are bounded at 15 seconds in the processor (`WORKING_LABEL_BOUND_MS`,
   `working_label_slow` when one runs out), the read at 5 seconds in the wiring. Forgejo makes the label with its own
   description (`MARKER_DESCRIPTIONS`, which also gives the approval marker its own words). Azure's tag write tests the
   revision it read (`{ op: "test", path: "/rev" }`), reads once more on a 412, and writes nothing when the tag set already
-  says what is asked, since two markers now write the one field.
+  says what is asked, since two markers now write the one field; a work item answered without `rev` is written without the
+  test and logged (`azure_tags_unversioned`), and tags are compared without regard to case, as Azure compares them.
 - **Why**: the container's start is the one moment a job is known to work on the issue: before it, a lock, a scope, a
   pause, a slot or a cap may still defer or refuse it, and a marker put on at pickup would flicker on every deferral of a
   long wait (a waiter on a busy lock is retried every few seconds). The end is `runJob` because every way a run ends
@@ -27781,3 +27790,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-17 (#1508, a marker while a job works) | **`DES-WORKING-MARKER` NEW**: the working marker on right before `containerAsked` is set, off in `runJob`'s `finally` (a job that put it on, by a result or a throw; one that did not, by a result only, reading the issue first) unless another active job of its item is found on any queue (`makeItemBusy` with `states`, `everyJobQueue` shared with the follow-up's item-busy read, the adapter in `working-label.mjs`), bounded at 15 and 5 seconds, Forgejo's label descriptions from `MARKER_DESCRIPTIONS`; why the container's start and `runJob`'s end, and the rejected pickup marker, per-item store and keep-on-failure. UNCHANGED, checked: `DES-AWAIT-INPUT-ENDS-THE-JOB` (the park sequence and the parked marker are as they were), `DES-QUEUE-BULLMQ-OVER-CUSTOM` (no new BullMQ internal, `getJobs` is public). |
 | 2026-12-17 (#1508, the review of #1509) | **`DES-WORKING-MARKER` AMENDED**: the add's promise is kept (`working.add`) and the removal chained after it, so an add that outlives its bound no longer lands after the removal; `working_label_slow` when a bound runs out; a stopped job or a stopping worker puts none on and a stopping worker sends the removal without waiting (`workingAborted`, `workingShuttingDown` from the pickup), the add's bound held below the abort grace; a kept marker gets looks every 60 seconds, at most 10, one chain per item, removing with `ran: false` once no other job is found, since the pickup's own refusals end an active job without `runJob` (the entry said the job that ends last takes it off, which such a job never did); a job that did not put it on writes nothing when the read fails; the draft check on the add alone; an approval's deadline job counts once it runs (`makeItemBusy`); Azure's tag write tests the revision, re-reads once on 412 and skips an unchanged set. UNCHANGED, checked: `DES-AWAIT-INPUT-ENDS-THE-JOB`, `DES-QUEUE-BULLMQ-OVER-CUSTOM` (`getJobs` is public). |
 | 2026-12-17 (#1508, the review of #1510) | **`DES-WORKING-MARKER` AMENDED**: a stop while runs are still going leaves the marker (the stop sequence closes the queues and exits; waiting in the stop REJECTED, the units' 30 seconds are the abort grace's and the record's); the answer-only pickup path hands `workingShuttingDown` too; `ran` comes from the add's own answer; every step on one item runs in turn on a worker (`inTurn`), so a removal decided before a new job's add lands before it, and two hosts are a named residual; the last look ends the chain with its reason and removes with `ran: false` when its read failed. **`DES-FOLLOW-UPS` AMENDED**, the bullet "Another job of the item holds a pickup": an approval's deadline job holds a follow-up and a To do report once it runs, since `makeItemBusy` is shared with the marker. UNCHANGED, checked: `DES-AWAIT-INPUT-ENDS-THE-JOB`, `DES-QUEUE-BULLMQ-OVER-CUSTOM`. |
+| 2026-12-17 (#1508, the review of #1511) | **`DES-WORKING-MARKER` AMENDED**: only a drained stop whose runs end within its deadline takes the marker off (the console's restart now, and its drained mode and the upgrade past their deadline, may leave it); the last look removes only when no look since the last keep found a job (`found`), chosen over removing on the last failed read alone; a step holds an item's turn at most `WORKING_STEP_BOUND_MS` (30 s, `working_label_step_slow`), since the forge calls take no abort signal; the read of the issue follows the forge's rule of case (`carriesWorkingLabel`, GitHub and Azure without regard to case, GitLab and Forgejo by the exact name); Azure's write without `rev` is untested and logged, and its tags compare without regard to case. UNCHANGED, checked: `DES-FOLLOW-UPS`, `DES-AWAIT-INPUT-ENDS-THE-JOB`. |

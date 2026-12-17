@@ -95,3 +95,26 @@ test("both pickup paths hand the processor the stop readers: a run gets both, an
 	const answerEnd = src.indexOf("return recordBeforePickup(job, result);", answerAt);
 	assert.ok(answerAt > 0 && src.slice(answerAt, answerEnd).includes("workingShuttingDown: () => {"), "the answer-only path passes it too");
 });
+
+test("an answer through the pickup's answer-only path: a stopping worker returns without waiting for the removal, a running one waits", { skip }, async () => {
+	// A console answer (`questionAnswer`, no continuation) starts no container. With no question runtime wired it ends as a
+	// refusal, which still asks, at its end, whether a marker kept for another job can come off (`ran: false`).
+	const answer = (id) => {
+		const job = issueJob(id);
+		job.data = { ...job.data, questionAnswer: { questionId: "q", generation: 1, decision: "approve" } };
+		return job;
+	};
+	let stopping = true;
+	const asked = [];
+	const h = processorOf({ shuttingDown: () => stopping, workingLabel: (_job, on, opts) => (asked.push([on, opts?.ran]), new Promise(() => {})) });
+	const started = Date.now();
+	const result = await h.run(answer("a-stop"));
+	assert.equal(result.outcome, "policy");
+	assert.ok(Date.now() - started < 5_000, "the answer path hands the shutdown reader");
+	assert.deepEqual(asked, [[false, false]]);
+	stopping = false;
+	const landed = [];
+	const waits = processorOf({ shuttingDown: () => stopping, workingLabel: () => new Promise((resolve) => setTimeout(() => (landed.push("off"), resolve(false)), 50)) });
+	await waits.run(answer("a-wait"));
+	assert.deepEqual(landed, ["off"], "not stopping: the answer's end waits for the removal");
+});

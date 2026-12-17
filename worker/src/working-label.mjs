@@ -16,11 +16,13 @@
  * `recheckMs`, while another job of the issue is still found, at most `recheckMax` times, and once none is, the issue is
  * read and the marker taken off where it is. Two runs of an issue that end within each other's last moments, each
  * finding the other, are settled the same way. One chain per item: a second keep restarts the count of the one running.
- * A chain gives up after `recheckMax` looks that still find a job: that job is a run by then, and its own end asks. A last
- * look that could not read the queues takes the marker off where the issue carries it, since nothing is known to run.
+ * A chain gives up after `recheckMax` looks: a job found by any look since the last keep is a run by then, and its own end
+ * asks; when no look since the keep found one and the last could not read the queues either, nothing is known to run,
+ * and the marker comes off where the issue carries it.
  *
  * Every step on one item runs in turn on this worker (`inTurn`): a removal decided on a read that a new job's add then
- * makes stale is written before that add, so the add lands last. Two workers on different hosts are not ordered.
+ * makes stale is written before that add, so the add lands last. Two workers on different hosts are not ordered, and a
+ * step that holds the turn past `WORKING_STEP_BOUND_MS` (a stalled forge) lets the next go ahead without it.
  *
  * When the running jobs cannot be read (an error, or no answer within `readBoundMs`), a job that put the marker on takes it
  * off. Rejected: keeping it, since a marker on an issue nothing works on says something false until a later job of the
@@ -39,6 +41,31 @@ export const WORKING_READ_BOUND_MS = 5_000;
 /** How long after a keep the issue is looked at again, and how many looks a kept marker gets. */
 export const WORKING_RECHECK_MS = 60_000;
 export const WORKING_RECHECK_MAX = 10;
+/**
+ * How long one step may hold the issue's turn (`inTurn`). The forge calls take no abort signal, so a forge that stalls is
+ * not cut off; past this bound the next step of the issue goes ahead without it (`working_label_step_slow`), and the two
+ * may then land in either order, which a stalled forge leaves open anyway.
+ */
+export const WORKING_STEP_BOUND_MS = 30_000;
+
+/**
+ * The forges whose labels match without regard to case: GitHub keeps one label per repository whatever its case (a second
+ * that differs only in case is refused, and adding `pi-working` attaches a `PI-Working` the repository has), and Azure
+ * DevOps matches tags so (azure-host.mjs). GitLab and Forgejo hosts add and remove the marker by its exact name, so their
+ * read does too. Whether an issue carries the marker is read by its forge's own rule, so a removal is never skipped for a
+ * marker the forge would take off, nor sent for one it would not.
+ */
+export const MARKER_CASE_INSENSITIVE_FORGES = Object.freeze(["github", "azure"]);
+
+/** Whether a label list (names, or `{ name }`) carries the working marker, by the forge's own rule of case. */
+export function carriesWorkingLabel(kind, labels) {
+	if (!Array.isArray(labels)) return false;
+	const folded = MARKER_CASE_INSENSITIVE_FORGES.includes(kind);
+	return labels.some((label) => {
+		const name = String(typeof label === "string" ? label : label?.name ?? "");
+		return folded ? name.toLowerCase() === WORKING_LABEL : name === WORKING_LABEL;
+	});
+}
 
 /**
  * The forge's HTTP status of a failed label write, or null: octokit's `status`, else the `returned <code>` the
@@ -76,8 +103,9 @@ function unrefTimer(fn, ms) {
  *   itemRunning(items, { except }) -> whether a job of one of `items` (`workItemOf`'s spelling) is active; may throw
  *   log(event, fields)
  *   setTimer(fn, ms)         -> the looks' timer (an unref'd `setTimeout` by default; a test hands its own)
+ *   stepBoundMs              -> how long one step may hold the issue's turn (`WORKING_STEP_BOUND_MS`)
  */
-export function makeWorkingLabel({ forgeFor, ensureAuth, draftReplyMayPost = async () => true, itemRunning, log = () => {}, readBoundMs = WORKING_READ_BOUND_MS, recheckMs = WORKING_RECHECK_MS, recheckMax = WORKING_RECHECK_MAX, setTimer = unrefTimer }) {
+export function makeWorkingLabel({ forgeFor, ensureAuth, draftReplyMayPost = async () => true, itemRunning, log = () => {}, readBoundMs = WORKING_READ_BOUND_MS, recheckMs = WORKING_RECHECK_MS, recheckMax = WORKING_RECHECK_MAX, setTimer = unrefTimer, stepBoundMs = WORKING_STEP_BOUND_MS }) {
 	// item -> { looks }: the chain of looks a kept marker has, one per item.
 	const chains = new Map();
 	// item -> the promise of the last step taken on it. Every step on an item (an add, a run end's read and write, a look's
@@ -85,10 +113,19 @@ export function makeWorkingLabel({ forgeFor, ensureAuth, draftReplyMayPost = asy
 	// add then made stale never lands after that add: the add waits for it, and lands last. Across hosts nothing orders
 	// them (DES-WORKING-MARKER's residuals).
 	const steps = new Map();
-	const inTurn = (item, step) => {
+	// A step holds the turn until it settles or `stepBoundMs` passes, whichever is first (`working_label_step_slow`).
+	const inTurn = (item, step, jobId = null) => {
 		if (item === null) return step();
 		const next = (steps.get(item) ?? Promise.resolve()).then(step, step);
-		const settled = next.catch(() => {});
+		let timer;
+		const bound = new Promise((resolve) => {
+			timer = setTimeout(() => {
+				log("working_label_step_slow", { jobId, boundMs: stepBoundMs });
+				resolve();
+			}, stepBoundMs);
+			timer.unref?.();
+		});
+		const settled = Promise.race([next.catch(() => {}), bound]).finally(() => clearTimeout(timer));
 		steps.set(item, settled);
 		settled.then(() => {
 			if (steps.get(item) === settled) steps.delete(item);
@@ -118,7 +155,7 @@ export function makeWorkingLabel({ forgeFor, ensureAuth, draftReplyMayPost = asy
 			const token = await auth.mintToken(job);
 			if (!on && !ran && typeof forge.host.readItem === "function") {
 				const labels = await forge.host.readItem(job, job.target, token).then((item) => item?.labels, () => null);
-				if (Array.isArray(labels) && !labels.some((label) => (typeof label === "string" ? label : label?.name) === WORKING_LABEL)) return false;
+				if (Array.isArray(labels) && !carriesWorkingLabel(job.kind, labels)) return false;
 			}
 			await forge.host.setParkedLabel(job, job.target, on, token, WORKING_LABEL);
 			return true;
@@ -129,8 +166,10 @@ export function makeWorkingLabel({ forgeFor, ensureAuth, draftReplyMayPost = asy
 	};
 
 	// One look at a kept marker. Another job still found, or a read that failed: look again, at most `recheckMax` times.
-	// The last look ends the chain: a job still found leaves the marker to that job's own end; a read that failed reads
-	// the issue and takes the marker off where it is, as a job that never put it on does, since nothing is known to run.
+	// The last look ends the chain. It takes the marker off (reading the issue first, as a job that never put it on does)
+	// only when no look since the last keep found a job and the reads failed: nothing is then known to run. A job found by
+	// any look since the keep is a run by then, and the marker is left to that run's own end (`still-running`), also when
+	// the last read failed after it (`read-failed`, `removed: false`).
 	const look = async (job, forge, item, jobId) => {
 		const chain = chains.get(item);
 		if (!chain) return;
@@ -141,23 +180,26 @@ export function makeWorkingLabel({ forgeFor, ensureAuth, draftReplyMayPost = asy
 			await write(job, forge, false, false, jobId);
 			return;
 		}
+		if (others === true) chain.found = true;
 		if (chain.looks < recheckMax) {
-			setTimer(() => void inTurn(item, () => look(job, forge, item, jobId)).catch(() => {}), recheckMs);
+			setTimer(() => void inTurn(item, () => look(job, forge, item, jobId), jobId).catch(() => {}), recheckMs);
 			return;
 		}
 		chains.delete(item);
-		log("working_label_recheck_ended", { jobId, looks: chain.looks, reason: others === null ? "read-failed" : "still-running" });
-		if (others === null) await write(job, forge, false, false, jobId);
+		const removed = others === null && !chain.found;
+		log("working_label_recheck_ended", { jobId, looks: chain.looks, reason: others === null ? "read-failed" : "still-running", removed });
+		if (removed) await write(job, forge, false, false, jobId);
 	};
 
 	const scheduleRecheck = (job, forge, item, jobId) => {
 		const chain = chains.get(item);
 		if (chain) {
 			chain.looks = 0;
+			chain.found = false;
 			return;
 		}
-		chains.set(item, { looks: 0 });
-		setTimer(() => void inTurn(item, () => look(job, forge, item, jobId)).catch(() => {}), recheckMs);
+		chains.set(item, { looks: 0, found: false });
+		setTimer(() => void inTurn(item, () => look(job, forge, item, jobId), jobId).catch(() => {}), recheckMs);
 	};
 
 	// Answers whether the marker was put on (true only for an add the forge took), for the run's end to say `ran`.
@@ -172,7 +214,7 @@ export function makeWorkingLabel({ forgeFor, ensureAuth, draftReplyMayPost = asy
 			const item = workItemOf(job.kind, job.repo, job.target);
 			if (on) {
 				if (!(await draftReplyMayPost(job))) return false;
-				return await inTurn(item, () => write(job, forge, true, true, jobId));
+				return await inTurn(item, () => write(job, forge, true, true, jobId), jobId);
 			}
 			return await inTurn(item, async () => {
 				const others = await othersRunning(item, except, jobId);
@@ -184,7 +226,7 @@ export function makeWorkingLabel({ forgeFor, ensureAuth, draftReplyMayPost = asy
 				if (others === null && !ran) return false;
 				await write(job, forge, false, ran, jobId);
 				return false;
-			});
+			}, jobId);
 		} catch {
 			// Never throws: a seam that broke here (a draft check, a forge lookup) costs the marker and nothing else.
 			return false;

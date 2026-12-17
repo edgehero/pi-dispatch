@@ -992,13 +992,16 @@ and nothing about the box itself (`INT-CONTAINER-RUNTIME-CONTRACT`).
   result (a refusal before its container, an answer taken), reads the issue first and writes only where the marker is.
   A hold or retry before the container (the pickup asks it again, a private endpoint every few seconds) asks nothing.
   When the running jobs cannot be read (within 5 seconds), a job that put it on takes it off, and one that did not
-  writes nothing (the keep's own looks clear a kept marker). A look whose read fails counts as a look; when the last of
-  the ten cannot read the queues either, the issue is read and the marker taken off where it is, since nothing is known
-  to run (AMENDED 2026-12-17, the review of #1510).
+  writes nothing (the keep's own looks clear a kept marker). A look whose read fails counts as a look. The last of the ten
+  takes the marker off (reading the issue, writing only where it is) only when no look since the last keep found another
+  job and the last read failed too: nothing is then known to run. A job any look found is a run by then, and the marker is
+  left to its own end (AMENDED 2026-12-17, the reviews of #1510 and #1511). Whether the issue carries the marker is read
+  by its forge's own rule: without regard to case on GitHub and Azure DevOps, by the exact name on GitLab and Forgejo.
 - **Order**: the removal is sent only after the add has settled, also when the add took longer than its bound, so the
   marker never stays on because an add landed after the run's removal. On one worker every step on an issue's marker
   (an add, a run end's read and write, a look's read and write) waits for the one before it, so a removal decided before
-  a new job's add never lands after that add. A run's end says the marker was put on only when the forge took the add.
+  a new job's add never lands after that add. A run's end says the marker was put on only when the forge took the add. A
+  step that holds the issue's turn longer than 30 seconds (a stalled forge) lets the next go ahead, and is logged.
 - **Scope**: issues only, on the four forges. A pull request carries no such marker: a label event there reads as a
   person's request to tools that watch pull requests. Local, cron and watch jobs have no issue. An answer draft and a
   task draft are no run of the issue and write nothing. Always on, no setting, like the parked marker.
@@ -1008,11 +1011,13 @@ and nothing about the box itself (`INT-CONTAINER-RUNTIME-CONTRACT`).
   and job id and changes no outcome, and neither a forge nor a Valkey that does not answer holds the container's start or
   the run's end for longer than 15 seconds (`working_label_slow` says when a bound ran out). A job already stopped, or a
   stopping worker, puts no marker on, and a stopping worker sends the removal without waiting for it, so the shutdown's
-  bound stays the run record's: a stop while runs are still going may leave the marker on, as a crash does, while a
-  drained stop (`service restart --drain`, the console's restart, an upgrade) ends its runs first and takes it off. On Azure DevOps the tag write tests the revision it read and writes nothing when the tag
-  set already says what is asked.
-- **Residuals, named**: a worker that crashes, is killed, or is stopped without a drain while a run is going leaves the
-  marker until a job of that issue ends again, and so does a worker that stops before a kept marker's next look (the
+  bound stays the run record's: a stop while runs are still going may leave the marker on, as a crash does (a plain stop,
+  a restart without a drain, the console's restart now, a drained restart or an upgrade that reaches its deadline with
+  runs still going), while a drained stop whose runs end within its deadline takes it off. On Azure DevOps the tag write
+  tests the revision it read and writes nothing when the tag set already says what is asked; a work item answered
+  without its revision is written without the test and said.
+- **Residuals, named**: a worker that crashes, is killed, or is stopped while a run is still going (no drain, or a drain
+  past its deadline) leaves the marker until a job of that issue ends again, and so does a worker that stops before a kept marker's next look (the
   looks live in the worker's memory). A kept marker whose looks still find another job after ten minutes is left to that
   job, whose own end asks. Two workers on different hosts order nothing between them: one's removal decided before the
   other's add may land after it. A job that
@@ -15013,3 +15018,4 @@ since every value in it is the console's and the person's.
 | 2026-12-17 (#1508, a marker while a job works) | **`REQ-WORKING-MARKER` NEW**: an issue carries `pi-working` (an Azure tag) while a forge job of it runs, on as its container starts and off when its run ends on any outcome, kept while another job of the issue runs, issues only, always on, deciding nothing, a failed write logged by its status. **`REQ-AWAIT-INPUT` AMENDED**, "The marker and the truth": the run that parks takes the working marker off as it ends. UNCHANGED, checked: `REQ-TRIGGER-AUTHOR-GATE` (the self guard already drops the label event the worker writes, now tested for the new name), `REQ-JOB-STATUS-COMMENTS` (no comment is added), `REQ-DURABLE-RUN-HISTORY` (the run record has no new field). |
 | 2026-12-17 (#1508, the review of the working marker) | **`REQ-WORKING-MARKER` AMENDED**: an active job may be one the pickup is still judging and then ends there without a run, so a kept marker is looked at again about a minute later and each minute after while another job of the issue is found, at most ten times, and taken off once none is ("Two jobs of one issue" said the job that ends last takes it off, which a job ended at the pickup never did); the removal is sent only after the add settled; a job that did not put the marker on writes nothing when the read fails; a person's label event matches the trigger label again on GitHub and Forgejo; a stopped job or a stopping worker puts none on, and a stopping worker does not wait for the removal; Azure's tag write tests the revision and skips an unchanged set; the residuals name a crash or kill and a stop before a look. UNCHANGED, checked: `REQ-AWAIT-INPUT`, `REQ-TRIGGER-AUTHOR-GATE`. |
 | 2026-12-17 (#1508, the review of #1510) | **`REQ-WORKING-MARKER` AMENDED**: a stop while runs are still going does not wait for the marker and may leave it, as a crash does; only a drained stop ends its runs first and takes it off (the entry and the triggers doc said a normal stop takes it off, which the stop sequence does not wait for); on one worker every step on an issue's marker waits for the one before it, so a removal decided before a new job's add never lands after it, and two hosts are named as a residual; a run's end says the marker was put on only when the forge took the add; the last look whose read fails takes the marker off where the issue carries it. UNCHANGED, checked: `REQ-AWAIT-INPUT`, `REQ-TRIGGER-AUTHOR-GATE`. |
+| 2026-12-17 (#1508, the review of #1511) | **`REQ-WORKING-MARKER` AMENDED**: only a drained stop whose runs end within its deadline takes the marker off, and the console's restart now and a drained restart or upgrade past its deadline are among the stops that may leave it; the last look takes the marker off only when no look since the last keep found another job (the entry said the last look removes when it cannot read, also after a look had found the job); whether the issue carries the marker is read by its forge's own rule of case; a step that holds the issue's turn past 30 seconds lets the next go ahead; an Azure work item without its revision is written untested and said. UNCHANGED, checked: `REQ-AWAIT-INPUT`, `REQ-TRIGGER-AUTHOR-GATE`. |
