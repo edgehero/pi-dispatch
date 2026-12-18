@@ -14803,6 +14803,32 @@ activate when registered. `image/runner/test/loader.test.mjs` verifies these cas
   (the completed and failed listeners); worker/test/terminal-receipt.test.mjs, worker/test/start-wiring.test.mjs,
   worker/test/bullmq-internals.integration.test.mjs.
 
+- **A receipt whose post failed is tried again (2026-12-18, #1522)**: a consumer that binds its request to a job by
+  the receipt cannot tell a lost receipt from a job still queued or running, so it waits the whole time such a job may
+  take. A short forge outage (the App token mint answering 500 for about two minutes) lost two receipts that way, and
+  their items sat still for hours. **Reversing "no retry publisher"** (v1, above): the two listeners hand each receipt
+  to a poster (`worker/src/receipt-post.mjs`) that sends it at once and, when that post fails, tries again after 1, 5
+  and 15 minutes from the same worker process. Each try first reads the job again from its own queue
+  (`receiptStands`): only a job still in the end the receipt reports (`completed` or `failed`, at the same
+  `finishedOn`), or one gone from the queue, which nothing can run again, gets it. So a try that starts after an
+  operator ran the job again under its id, whose own later receipt is the newest, posts nothing; a read that throws is
+  a failed try, never a yes. A forge job's comment that could not be posted at all, its post failing or its forge's
+  auth not coming up (an unreachable forge at a restart), is a failed post: the comment adapter now answers whether a
+  forge job's comment went out. Only the receipt is tried again: the comment that says why is written for a person and still
+  posts once. What v1 feared stays out: a try never repeats paid work, changes an outcome or a record, or reads model
+  text. Rejected: a durable outbox in Valkey (a new key family with retention, a backup row and an upgrade path, for
+  the rarer worker that stops inside the twenty minutes; such a worker logs each receipt it held, `receipt_lost`, why
+  `shutdown`, and the receipt stays unknown as before); trying every comment again (a late human comment says nothing
+  new, and the refusal comments post before the queue's transition); more or longer tries (a consumer's own wait is
+  the backstop past twenty minutes). Residuals: a post that failed but in fact landed can leave the same receipt twice,
+  which says the same end; a worker that stops before its last try loses what it held; the state read and the post
+  are two steps, so a try already posting when an operator's retry ends at once can still land after that retry's
+  receipt (#971's in-flight residual, now for a try as for a first post); and a job an operator runs again and then
+  removes from the queue inside the twenty minutes reads as gone, so a try still waiting posts the first end's receipt
+  after the retry's own, which a consumer then reads as the end. **Code evidence**:
+  worker/src/receipt-post.mjs -> makeReceiptPoster, receiptStands; worker/src/start.mjs (postReceipt, the comment
+  adapter's answer); worker/test/receipt-post.test.mjs, worker/test/start-wiring.test.mjs.
+
 - **Decision** (issue #288): the post-spend terminals comment through the EXISTING adapter -- worker-abort,
   operator-cancel and runner-policy at their processor return sites via a `TERMINAL_COMMENTS` map keyed by
   the reason token (a new classification adds a row, never a re-plumb), and the final infra failure at
@@ -27801,3 +27827,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-17 (#1508, the review of #1511) | **`DES-WORKING-MARKER` AMENDED**: only a drained stop whose runs end within its deadline takes the marker off (the console's restart now, and its drained mode and the upgrade past their deadline, may leave it); the last look removes only when no look since the last keep found a job (`found`), chosen over removing on the last failed read alone; a step holds an item's turn at most `WORKING_STEP_BOUND_MS` (30 s, `working_label_step_slow`), since the forge calls take no abort signal; the read of the issue follows the forge's rule of case (`carriesWorkingLabel`, GitHub and Azure without regard to case, GitLab and Forgejo by the exact name); Azure's write without `rev` is untested and logged, and its tags compare without regard to case. UNCHANGED, checked: `DES-FOLLOW-UPS`, `DES-AWAIT-INPUT-ENDS-THE-JOB`. |
 | 2026-12-17 (#1508, the review of #1512) | **`DES-WORKING-MARKER` AMENDED**: a step's bound counts from its start, not from when it joined the issue's line. Armed at the join, a step queued behind a stalled one gave up its turn as soon as it started, and a later job's add could land before a removal decided earlier (reproduced: add(B) then remove(A)). **Code evidence**: worker/src/working-label.mjs -> makeWorkingLabel (inTurn); worker/test/working-label.test.mjs -> the bound counts from a step's start. |
 | 2026-12-18 (#1520, a draft is not ready to merge) | **`DES-WORK-LANES` AMENDED**: a draft is never in Ready to merge, whatever its checks, its review or the gate's word, with what was rejected, and GitLab's and Azure DevOps's state reads say whether a merge request is a draft on every look. UNCHANGED, checked: `DES-WORK-RECORD-LOOK` (a forge not measured yet still answers review and mergeability `unknown`; its draft is a field the state read already fetched, no new call) and `DES-FOLLOW-UPS` (`unable: draft` stands as it was, now on a draft word every look reads). |
+| 2026-12-18 (#1522, a lost receipt) | **`DES-TERMINAL-COMMENTS-AND-FAILURE-HOOK` AMENDED**: a receipt whose post failed is tried again after 1, 5 and 15 minutes from the same worker, each try only while the job read again from its own queue is still in the reported end (or gone from it), reversing v1's "no retry publisher"; the comment that says why still posts once; a durable outbox, retrying every comment and longer tries rejected. UNCHANGED, checked: the receipts' bodies and binding (`terminal-receipt.mjs`), the outcome, the run record, the queue's own retries, `DES-WORKING-MARKER`, and `CONST-RETRY-INFRA-ONLY` (#971 checked it on "never retried": a try is a post of a fixed comment, never a queue retry or paid work, so the rule holds). |

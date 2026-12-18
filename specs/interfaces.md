@@ -19593,7 +19593,14 @@ field. `worker/src/terminal-receipt.mjs` renders it only when all of these hold:
 - The full text does not contain the source trigger's phrase, case-insensitively, preserving the existing comment
   collision guard. A label route normally has no phrase; the forge's own bot-loop guard remains necessary.
 
-The existing authenticated comment adapter posts once, best-effort, independently of artifacts and `statusComment`.
+The existing authenticated comment adapter posts it, independently of artifacts and `statusComment`. A post that fails
+is tried again (2026-12-18, #1522, `worker/src/receipt-post.mjs`) after 1, 5 and 15 minutes from the worker process that
+ended the job, each try only while the job, read again from its own queue, is still `completed` at the same
+`finishedOn`, or is gone from the queue. A forge job whose comment could not be posted at all (its post failed,
+or its forge's auth did not come up) counts as a failed post. The worker logs `receipt_posted`, `receipt_post_failed` and, when it gives up,
+`receipt_lost` (`why`: `attempts`, `superseded`, `shutdown`), each with the job id and never the text. A worker that
+stops before its last try drops what it held, so a receipt can still be missing; a post that failed but in fact landed
+can leave the same receipt twice, which says the same end.
 No new credential, permission, queue field, run-record field or store is introduced. A missing receipt is unknown;
 it is not retrospectively inferred from a task report, artifact count or status text. Consumers must verify the
 configured worker identity, exact target and request identity, chronology and unchanged comment before using it
@@ -19640,9 +19647,18 @@ pi-dispatch ended this job without completing it. The label that started it stay
   `-joined`) get the receipt as any refusal does. Nor for `item-closed` (2026-12-13, #1309): the item is closed, and
   nothing is posted on it, so a consumer reads that end from the item itself.
 
-It is posted once, best-effort, through the existing comment adapter, AFTER the comment that says why the job ended:
+It is posted through the existing comment adapter, AFTER the comment that says why the job ended:
 the processor awaits a refusal's or a stop's comment (or the refusal net's) before it returns, and the failed listener
-chains the receipt after the failure comment. It is never retried and never changes the outcome. No new credential,
+chains the receipt after the failure comment. A post that fails is tried again as `INT-FORGE-TERMINAL-RECEIPT` says
+(2026-12-18, #1522), each try only while the job is still in the end the receipt reports (`failed` at the same
+`finishedOn` for the failed listener's, `completed` at the same `finishedOn` for a returned refusal or stop) or gone
+from the queue, so a try
+that starts after an operator's retry of the job posts nothing; the comment that says why still posts once. The read
+and the post are two steps, so a try already posting when the retried job ends at once (a refusal before spend) can
+still land after that job's receipt, the in-flight residual #971 records for a first post. A job run again and then
+removed from the queue inside those twenty minutes reads as gone, so a try still waiting posts the first end's receipt
+after the retry's own. No try changes
+the outcome. No new credential,
 permission, queue field, run-record field or store is introduced; the body is under 512 ASCII bytes and holds no input
 text, model text, path, host or provider message.
 
@@ -23133,3 +23149,4 @@ is said before a run draws it.
 | 2026-12-16 (#1495, a resident's request) | **`INT-RESIDENT-RUNTIME-CONTRACT` AMENDED**, "Its questions": a `question` block may carry `request`, a job's question's request fields in their wire form, judged by their contract against the forge of its `item`, with no image and no To do; its digest covers it only where present; stored as a job's request, its priority and counts public. Also **`INT-QUESTION-STATE-CONTRACT` AMENDED**, "A resident's question": its record keeps `request` (`storedPageRequest`, no version raised: a reader that does not know it skips it) and its public shape the request's priority and counts. UNCHANGED, checked: `INT-RUN-HISTORY-FILE-CONTRACT` (a resident's question has no run). A console re-reading a stored page judges a request's blocks and links by their shape alone (`stored`), since their forge was judged where the page was taken. |
 | 2026-12-17 (#1508, a marker while a job works) | UNCHANGED, checked: `INT-RUN-HISTORY-FILE-CONTRACT` (the run record gains no field: the marker's writes are logged, `working_label_failed`, `working_label_kept` and `working_label_read_failed`, with a job id, a forge kind, a status code or an error code, never a forge's words), the job data (`JOB_DATA_VERSION` stays, no field is added: the marker's state lives in the attempt), `INT-TRIGGERS-FILE-CONTRACT` (no field, version or vocabulary: the marker is always on) and the Valkey key families (none added: the running jobs are read from the queues). |
 | 2026-12-18 (#1520, a draft is not ready to merge) | **`INT-WORK-RECORD` AMENDED**, "Lane facts and lanes": `laneOf` never puts a draft pull request in `merge`, whatever its checks, its review or the gate's word; `pr.draft` keeps it in `review`, and a red draft still goes to `you` or `line` as before. On GitLab and Azure DevOps the merge gate's `pullRequestStateOf` also returns `draft` (GitLab's `draft` or `work_in_progress`, Azure's `isDraft`, null where the answer has no boolean), and the limited work reads pass it on, so every look reads a merge request's draft and not only the first find. UNCHANGED, checked: `REQ-WORK-ITEMS` (its status names the six lanes, and no lane's rule), `REQ-OPERATOR-CONSOLE-SCREENS` (Ready to merge still links to the forge), `INT-CONSOLE-STATE-API` (`work` keeps its shape; only a count moves between two lanes), the facts record's fields and `WORK_LANES`. **`INT-MERGE-GATE-STATE` AMENDED**: GitLab's merge request read names `draft` or `work_in_progress`, and Azure DevOps' single pull request read, which the list never named, is listed with `isDraft`; the gate's decisions and keys are UNCHANGED, checked (it reads the state's fields by name and does not use the new one). `DES-WORK-LANES` AMENDED. |
+| 2026-12-18 (#1522, a lost receipt) | **`INT-FORGE-TERMINAL-RECEIPT` and `INT-FORGE-ENDED-RECEIPT` AMENDED**: a failed post of either receipt is tried again after 1, 5 and 15 minutes while the job, read again from its own queue, is still in the reported end or gone from the queue; three log lines with the job id and no text; a stopped worker drops its pending tries, and a landed post that failed can leave a second copy. UNCHANGED, checked: both bodies, the binding, the supersession rule (the newest receipt per job id is its end), `INT-RUN-HISTORY-FILE-CONTRACT`, job data and the queue contracts; no new store or permission. |

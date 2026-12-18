@@ -29,7 +29,7 @@ test("start gives the runtime this host's projects, its triggers file, a token t
 	for (const part of ["makeTaskDrafts({ redis })", "capMicros: config.taskDraftCapMicros", "projects: () => projects.current", 'readTokenFor(repo, kind, "a task\'s draft")', "publishRedactor(secretValuesIn(env))", "onceTriggersFile"]) assert.ok(block.includes(part), part);
 	assert.match(start, /const readTokenFor = [^]{0,400}permissions: \{ contents: "read", metadata: "read" \}/);
 	assert.equal([...start.matchAll(/\n\t{3,4}taskDrafts,\n/g)].length, 2, "handed to the pickup and to the preparer");
-	assert.equal([...start.matchAll(/\|\| isTaskDraft\(job\)\) return;/g)].length, 2);
+	assert.equal([...start.matchAll(/\|\| isTaskDraft\(job\)\) return(?: true)?;/g)].length, 2);
 });
 
 test("its container and its credential check get none of the names the deployment forwards, its container nothing to write or load; its end makes no roadmap due", () => {
