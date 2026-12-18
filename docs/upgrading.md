@@ -394,12 +394,15 @@ nothing.
 
 ## 5.7.8: a draft is never ready to merge, and a receipt whose post failed is tried again
 
-5.7.8 ships everything since 5.7.7: issue #1520 (pull request #1521) and issue #1522 (pull request #1523). A pull request
+5.7.8 ships everything since 5.7.7: issue #1520 (pull request #1521), issue #1522 (pull request #1523) and the first part
+of issue #1422 (pull request #1506). A pull request
 that is still a draft is no longer counted or drawn under Ready to merge, whatever its checks and reviews say, and the
 GitLab and Azure DevOps reads of a pull request now say whether it is a draft, as GitHub's and Forgejo's did. And a label
 job's receipt ([completion receipts](github.md#completion-receipts-for-polled-label-jobs)) whose post failed, for
 example while the forge or the network was down for a few minutes, is tried again after 1, 5 and 15 minutes by the
-worker that ended the job, as long as the job still ended that way. pi stays at 1.10.0. Nothing stored changes, and no
+worker that ended the job, as long as the job still ended that way. And `pi-dispatch doctor` says how much space is free on
+the disk behind the jobs, sandbox, logs and artifacts folders, and warns under 15% ([sizing](sizing.md)); it deletes nothing
+and holds no job back. pi stays at 1.10.0. Nothing stored changes, and no
 file or job version moves.
 
 - **What you will see:** a draft moves from Ready to merge to In review on the console. In the worker's log, three new
