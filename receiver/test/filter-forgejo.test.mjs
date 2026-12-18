@@ -413,3 +413,14 @@ test("Forgejo webhook jobs carry the trigger's subscription allowance, and a tri
 		}
 	}
 });
+
+// Issue #1508: Forgejo matches the whole current label set too, so the worker's own pi-working write on an issue that
+// carries its trigger label would fire the rule again but for the self guard.
+test("the worker's own pi-working label_updated starts no job on an issue that still carries pi:go", () => {
+	const payload = issuePayload({ sender: { id: SELF_ID, login: "pi-bot" }, issue: { number: 7, title: "T", body: "B", labels: [label("pi:go"), label("pi-working")] } });
+	const r = run("issues", payload);
+	assert.equal(r.enqueue, false);
+	assert.equal(r.reason, "self");
+	const byPerson = run("issues", { ...payload, sender: { id: MEMBER, login: "alice" } });
+	assert.equal(byPerson.enqueue, true, "the same event from a person matches: the guard is what keeps the marker from starting a job");
+});

@@ -8759,7 +8759,8 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
 - **Azure DevOps' reads** (issue #1231, REST API 7.1, not yet measured: #1253): `GET .../git/repositories/{repo}/pullrequests?
   searchCriteria.sourceRefName=refs/heads/<b>&searchCriteria.status=active` (`pullRequestId`, `lastMergeSourceCommit.commitId`,
   `targetRefName`, `createdBy.id`, `isDraft`, `forkSource`); `GET .../refs?filter=heads/<b>` (the exact `name`'s
-  `objectId`); `GET .../commits/{head}/mergebases?otherCommitId=<tip>` (7.1-preview.1); `GET .../commits/{sha}/statuses?latestOnly=true`
+  `objectId`); a pull request `GET .../pullrequests/{pr}` (`status`, `lastMergeSourceCommit.commitId`, `lastMergeCommit.commitId`, and
+  `isDraft` since 2026-12-18, #1520); `GET .../commits/{head}/mergebases?otherCommitId=<tip>` (7.1-preview.1); `GET .../commits/{sha}/statuses?latestOnly=true`
   (`state`, `context.genre`, `context.name`); `GET {project}/_apis/policy/evaluations?artifactId=vstfs:///CodeReview/
   CodeReviewId/{projectId}/{pr}` (7.1-preview.1, `projectId` the repository's `project.id`; every blocking evaluation but
   minimum approvers counts: `status`, `configuration.type.id`, `isEnabled`, `isBlocking`,
@@ -8774,7 +8775,7 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   its `sha` is the head), each by `status`; an author's `access_level` of `GET /members/all/:id` (404 no
   member); `GET /protected_branches` (`name`, `merge_access_levels` and `push_access_levels` with `access_level`,
   `user_id` or `group_id`) and the project's `only_allow_merge_if_pipeline_succeeds`; a merge request's `state`, `sha`,
-  `merge_commit_sha` or `squash_commit_sha`. Lists are read 100 a page to an empty page, at most 10. A new branch word,
+  `merge_commit_sha` or `squash_commit_sha`, and `draft` or `work_in_progress` (AMENDED 2026-12-18, #1520). Lists are read 100 a page to an empty page, at most 10. A new branch word,
   `jobs-can-merge`.
 - **Forgejo's fields** (issue #1231, measured on Forgejo 14.0.5): the run's pull request from `GET
   /repos/{o}/{r}/pulls?state=open&limit=50&page=<n>` (read to an empty page, at most 10; more with none found is not
@@ -8953,7 +8954,7 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   owner in `head=` and in the path is read without case. Neither a status nor a review moves
   `updated_at` at once, so nothing is skipped by it. A 403 or 404 is null, never passed; a 403 whose
   `x-ratelimit-remaining` is 0 is the spent hour, raised as a 429 the reads do not take for unreadable. GitLab
-  and Azure DevOps read through the gate's own reads (`limitedWorkReads`): the open pull request, its state and checks,
+  and Azure DevOps read through the gate's own reads (`limitedWorkReads`): the open pull request, its state (a draft too, since #1520) and checks,
   with `review` and `mergeable` `unknown` and no counts, until each forge's lab (Forgejo's reads are the next bullet's).
 - **Forgejo's reads (NEW 2026-12-13, #1309 part 3)**, in `worker/src/merge-gate-forgejo-reads.mjs`, **MEASURED** on Forgejo
   14.0.5 (`worker/test/fixtures/work-lab/forgejo.json`). No route sent an ETag or a rate header, so every read is whole.
@@ -9053,7 +9054,7 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   `work`, `you`, `review`, `merge`, `done`) or none, in this order: `you` (a question or approval waits and no answer is
   being worked), `work` (a job runs), `line` (a job waits), `you` (its open pull request left by a merge-mode gate, its
   checks failed, or `mergeable` conflict; `line` instead while `followUp.word` is `held` and `look` is neither `stopped` nor
-  `capped`, for the failed checks, the conflict and a gate that left it for `checks-failed`), `merge` (the gate's `would-merge` or `waiting`, or checks passed and approved),
+  `capped`, for the failed checks, the conflict and a gate that left it for `checks-failed`), `merge` (the gate's `would-merge` or `waiting`, or checks passed and approved, never for a draft: `pr.draft` keeps it in `review`, AMENDED 2026-12-18),
   `review` (an open pull request), `done` (merged or closed, or the issue closed with none open, within `WORK_DONE_MS`,
   24 hours); `since` from times a look does not rewrite. The console reads the followed items from the due sets, their
   facts in one MGET, and what runs, waits and asks from the snapshot's own rows and `readPendingOnTargets` (on the item
@@ -19596,7 +19597,14 @@ field. `worker/src/terminal-receipt.mjs` renders it only when all of these hold:
 - The full text does not contain the source trigger's phrase, case-insensitively, preserving the existing comment
   collision guard. A label route normally has no phrase; the forge's own bot-loop guard remains necessary.
 
-The existing authenticated comment adapter posts once, best-effort, independently of artifacts and `statusComment`.
+The existing authenticated comment adapter posts it, independently of artifacts and `statusComment`. A post that fails
+is tried again (2026-12-18, #1522, `worker/src/receipt-post.mjs`) after 1, 5 and 15 minutes from the worker process that
+ended the job, each try only while the job, read again from its own queue, is still `completed` at the same
+`finishedOn`, or is gone from the queue. A forge job whose comment could not be posted at all (its post failed,
+or its forge's auth did not come up) counts as a failed post. The worker logs `receipt_posted`, `receipt_post_failed` and, when it gives up,
+`receipt_lost` (`why`: `attempts`, `superseded`, `shutdown`), each with the job id and never the text. A worker that
+stops before its last try drops what it held, so a receipt can still be missing; a post that failed but in fact landed
+can leave the same receipt twice, which says the same end.
 No new credential, permission, queue field, run-record field or store is introduced. A missing receipt is unknown;
 it is not retrospectively inferred from a task report, artifact count or status text. Consumers must verify the
 configured worker identity, exact target and request identity, chronology and unchanged comment before using it
@@ -19643,9 +19651,18 @@ pi-dispatch ended this job without completing it. The label that started it stay
   `-joined`) get the receipt as any refusal does. Nor for `item-closed` (2026-12-13, #1309): the item is closed, and
   nothing is posted on it, so a consumer reads that end from the item itself.
 
-It is posted once, best-effort, through the existing comment adapter, AFTER the comment that says why the job ended:
+It is posted through the existing comment adapter, AFTER the comment that says why the job ended:
 the processor awaits a refusal's or a stop's comment (or the refusal net's) before it returns, and the failed listener
-chains the receipt after the failure comment. It is never retried and never changes the outcome. No new credential,
+chains the receipt after the failure comment. A post that fails is tried again as `INT-FORGE-TERMINAL-RECEIPT` says
+(2026-12-18, #1522), each try only while the job is still in the end the receipt reports (`failed` at the same
+`finishedOn` for the failed listener's, `completed` at the same `finishedOn` for a returned refusal or stop) or gone
+from the queue, so a try
+that starts after an operator's retry of the job posts nothing; the comment that says why still posts once. The read
+and the post are two steps, so a try already posting when the retried job ends at once (a refusal before spend) can
+still land after that job's receipt, the in-flight residual #971 records for a first post. A job run again and then
+removed from the queue inside those twenty minutes reads as gone, so a try still waiting posts the first end's receipt
+after the retry's own. No try changes
+the outcome. No new credential,
 permission, queue field, run-record field or store is introduced; the body is under 512 ASCII bytes and holds no input
 text, model text, path, host or provider message.
 
@@ -23135,3 +23152,6 @@ is said before a run draws it.
 | 2026-12-15 (#1325, what applies to an automation's jobs) | **`INT-CONSOLE-CHAT-API` AMENDED**: `dispatch_automation` takes `trigger`, a row number, and its triggers section holds `neverTakesEffect` and that trigger's `applies`. The event check's response (`POST /api/trigger-check`) keeps its shape, an escaped result region, and the region holds both. `INT-TRIGGERS-FILE-CONTRACT`, `INT-DEFER-REASON-KEY`, `INT-REASON-CATALOG`, `INT-HOST-REGISTRY-CONTRACT` (the console now reads `credProviders`, published since #1155, and the four store versions, since #761), `INT-SCOPED-LIMITS-FILE-CONTRACT`, `INT-PAUSE-WINDOWS-FILE-CONTRACT` and the dollar and job-count keys are UNCHANGED, checked: nothing new is stored, and the id of the ten-minute window is the one it was, built by a function the console can ask too. `STATE_VERSION` and `GET /api/state` UNCHANGED, checked. **`INT-AUTH-CONNECTIONS-FILE-CONTRACT` AMENDED**: the reader of the published status answers `hosts`, which connection each host binds; what is published is as it was. `INT-SUBSCRIPTION-QUOTA-KEY`: UNCHANGED, checked: the decision of an admission is a function of its own, which the store asks as before. |
 | 2026-12-15 (#1470, a To do in the browser) | **`INT-CONSOLE-CHAT-API` AMENDED**: `dispatch_answer` takes `todo`, `reference` and `day` for a To do, its card is a `todo-report` or a `todo-hold`, and `chat:card:*` holds either. **`INT-CONSOLE-AUDIT-LOG` AMENDED**: where the four To do kinds come from; the kinds, their target and what they leave out are unchanged. **`INT-QUESTION-STATE-CONTRACT` AMENDED**: a hold's `moved` and `noteBy`, what another day keeps and what a `note` left out does, `same` in the public shape, in the version 3 that no release has written yet. **`INT-CONSOLE-STATE-API` AMENDED** in what the snapshot's `answering` is for a question that waits on its record; `/api/state` carries neither it nor `answeringBy`, and `STATE_VERSION` is UNCHANGED, checked. **`INT-WORK-RECORD` AMENDED**: an item whose request is answered by a job that names none is in `line` by that request. `INT-REQUEST-FIELDS-CONTRACT` and `INT-REASON-CATALOG` UNCHANGED, checked: no field and no reason is new, and `awaiting-input` names the task's page beside the terminal. |
 | 2026-12-16 (#1495, a resident's request) | **`INT-RESIDENT-RUNTIME-CONTRACT` AMENDED**, "Its questions": a `question` block may carry `request`, a job's question's request fields in their wire form, judged by their contract against the forge of its `item`, with no image and no To do; its digest covers it only where present; stored as a job's request, its priority and counts public. Also **`INT-QUESTION-STATE-CONTRACT` AMENDED**, "A resident's question": its record keeps `request` (`storedPageRequest`, no version raised: a reader that does not know it skips it) and its public shape the request's priority and counts. UNCHANGED, checked: `INT-RUN-HISTORY-FILE-CONTRACT` (a resident's question has no run). A console re-reading a stored page judges a request's blocks and links by their shape alone (`stored`), since their forge was judged where the page was taken. |
+| 2026-12-17 (#1508, a marker while a job works) | UNCHANGED, checked: `INT-RUN-HISTORY-FILE-CONTRACT` (the run record gains no field: the marker's writes are logged, `working_label_failed`, `working_label_kept` and `working_label_read_failed`, with a job id, a forge kind, a status code or an error code, never a forge's words), the job data (`JOB_DATA_VERSION` stays, no field is added: the marker's state lives in the attempt), `INT-TRIGGERS-FILE-CONTRACT` (no field, version or vocabulary: the marker is always on) and the Valkey key families (none added: the running jobs are read from the queues). |
+| 2026-12-18 (#1520, a draft is not ready to merge) | **`INT-WORK-RECORD` AMENDED**, "Lane facts and lanes": `laneOf` never puts a draft pull request in `merge`, whatever its checks, its review or the gate's word; `pr.draft` keeps it in `review`, and a red draft still goes to `you` or `line` as before. On GitLab and Azure DevOps the merge gate's `pullRequestStateOf` also returns `draft` (GitLab's `draft` or `work_in_progress`, Azure's `isDraft`, null where the answer has no boolean), and the limited work reads pass it on, so every look reads a merge request's draft and not only the first find. UNCHANGED, checked: `REQ-WORK-ITEMS` (its status names the six lanes, and no lane's rule), `REQ-OPERATOR-CONSOLE-SCREENS` (Ready to merge still links to the forge), `INT-CONSOLE-STATE-API` (`work` keeps its shape; only a count moves between two lanes), the facts record's fields and `WORK_LANES`. **`INT-MERGE-GATE-STATE` AMENDED**: GitLab's merge request read names `draft` or `work_in_progress`, and Azure DevOps' single pull request read, which the list never named, is listed with `isDraft`; the gate's decisions and keys are UNCHANGED, checked (it reads the state's fields by name and does not use the new one). `DES-WORK-LANES` AMENDED. |
+| 2026-12-18 (#1522, a lost receipt) | **`INT-FORGE-TERMINAL-RECEIPT` and `INT-FORGE-ENDED-RECEIPT` AMENDED**: a failed post of either receipt is tried again after 1, 5 and 15 minutes while the job, read again from its own queue, is still in the reported end or gone from the queue; three log lines with the job id and no text; a stopped worker drops its pending tries, and a landed post that failed can leave a second copy. UNCHANGED, checked: both bodies, the binding, the supersession rule (the newest receipt per job id is its end), `INT-RUN-HISTORY-FILE-CONTRACT`, job data and the queue contracts; no new store or permission. |

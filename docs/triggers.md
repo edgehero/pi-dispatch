@@ -585,6 +585,38 @@ DevOps work item's closed states are named by its project's process, so a job on
 forge does not answer within 10 seconds; the worker log then says `item_state_unknown`.
 [Closed items stop costing](work.md#closed-items-stop-costing) says where the answer comes from.
 
+## Which issues a job is working on
+
+While a job of an issue runs, the issue carries the label `pi-working` (a tag on an Azure DevOps work item), so the
+forge's issue list shows which issues pi-dispatch is working on right now (issue #1508). It is always on, on all four
+forges, and needs no setting and no permission beyond the one the status comments already use.
+
+- It goes on when the job's container starts. A job still waiting for a lock, a pause window, a free slot or its date,
+  and a job refused before it starts, never puts it on.
+- It comes off when that run ends, however it ends: done, refused or stopped after it started, cancelled, out of time,
+  or failed. A run that stops to ask a question swaps it for `pi-awaiting-input`
+  ([sessions](sessions.md#parked-jobs-the-agent-asks-then-waits)). A run the queue retries after an infrastructure
+  fault takes it off, and the next attempt puts it on again.
+- It stays on while another job of the same issue still runs, on this machine or another, so the job that ends last
+  takes it off. A job that is only being picked up counts too, and many of those end at the pickup without a run, so a
+  label kept that way is looked at again every minute, for up to ten minutes, and taken off once no job of the issue is
+  found.
+- Issues only. A pull request gets no such label, since tools that watch pull requests may read a new label there as a
+  request.
+
+It decides nothing for pi-dispatch: no trigger and no gate reads it, and the label event pi-dispatch writes as itself
+starts no job, like every event its own identity causes. A person who adds it by hand makes a label event like any
+other, though: on GitHub and Forgejo, which match a rule against every label the issue carries, that event matches the
+issue's trigger label again and can start a job (see the label matching above). A label write the forge refuses is
+logged as `working_label_failed` with its HTTP status, and the job runs on. A drained stop whose runs end within its
+deadline (`pi-dispatch service restart --drain`, the console's restart when it waits for jobs, an upgrade) lets them end
+first, so they take the label off. A stop while runs are still going does not wait for the label, any more than a crash
+or a kill does: a plain `service stop`, a restart without `--drain`, the console's restart now, a drained restart or an
+upgrade that reaches its deadline with runs still going (it restarts anyway), a reboot. The label then stays until a job
+of that issue ends again, so take it off by hand if no job will. The same goes for a label kept for another job when the
+worker stops before it is looked at again.
+
+
 ## Close triggers and one-shots
 
 "When this closes, run that, once." An `issue` trigger fires when an issue closes. A PR close uses

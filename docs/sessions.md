@@ -238,7 +238,8 @@ On an issue, just reply. pi-dispatch labels a waiting issue `pi-awaiting-input` 
 any comment on it from someone the comment trigger accepts starts a job that resumes the saved conversation with
 your answer, below the same data delimiter every comment gets. On a pull request, start the reply with the comment
 trigger's phrase (`@pi go with option B`). If the trigger also sets `awaitInput`, the agent can ask again. The label
-comes off once a run continues without asking again.
+comes off once a run continues without asking again. While a run works, the issue also carries `pi-working`
+([triggers](triggers.md#which-issues-a-job-is-working-on)), so a resumed run shows both until it ends.
 
 Two questions wait in another way. A [To do](questions.md#a-to-do) is something a person does outside pi-dispatch: no reply
 on the issue continues it, and a comment with the phrase starts an ordinary run. A person reports it, and that report resumes the

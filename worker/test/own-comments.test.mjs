@@ -98,8 +98,8 @@ const NAMED = {
 	"refusal-net.mjs: text": [], "start.mjs: item, text": [],
 	"start.mjs: text": [...artifacts(), approvals.APPROVAL_EXPIRED_COMMENT],
 	"start.mjs: receipt": receipts(),
-	"start.mjs: failedComment(err)": [tables.FAILED_COMMENT, ...stringsOf(tables.FAILED_COMMENT_BY_REASON), ...stringsOf(tables.FAILED_COMMENT_BY_PROVIDER_FAILURE)],
 	"start.mjs: ended": receipts(),
+	"start.mjs: failedComment(err)": [tables.FAILED_COMMENT, ...stringsOf(tables.FAILED_COMMENT_BY_REASON), ...stringsOf(tables.FAILED_COMMENT_BY_PROVIDER_FAILURE)],
 };
 function artifacts() {
 	const files = [{ name: "report.md", size: 2048, type: "text/plain" }, { name: "a.png", size: 10, type: "image/png" }];
@@ -122,10 +122,12 @@ test("every place that posts a comment is known: its words are pi-dispatch's own
 	const own = (where, texts) => { posted.push(...texts); for (const text of texts) assert.equal(isOwnComment(text), true, `${where} posts a comment a council would count as somebody's, so no request on that item has a class until own-comments.mjs knows it:\n${text}`); };
 	for (const name of readdirSync(SRC).filter((file) => file.endsWith(".mjs"))) {
 		const code = codeOf(name);
-		for (const match of code.matchAll(/(?<![\w$.'"`-])(?:said\.|deps\.)?(comment|note)(?:\?\.)?\(/g)) {
+		// Issue #1522: start.mjs hands a receipt to its poster (`postReceipt(job, data, text, state)`), which posts it through
+		// the adapter: its third argument is the text, read here as a comment's is.
+		for (const match of code.matchAll(/(?<![\w$.'"`-])(?:said\.|deps\.)?(comment|note|postReceipt)(?:\?\.)?\(/g)) {
 			const args = argsAt(code, match.index + match[0].length - 1);
-			if (match[1] === "note" ? name !== "roadmap-drive-start.mjs" : args.length < 2) continue;
-			const text = args.slice(match[1] === "note" ? 2 : 1).join(", ");
+			if (match[1] === "note" ? name !== "roadmap-drive-start.mjs" : match[1] === "postReceipt" ? args.length !== 4 : args.length < 2) continue;
+			const text = match[1] === "postReceipt" ? args[2] : args.slice(match[1] === "note" ? 2 : 1).join(", ");
 			const where = `${name}: ${text}`;
 			if (text.startsWith("`") && past(text, 0) === text.length) { own(where, [filled(text)]); continue; }
 			// One chosen between templates: each of them, and what stands beside them by the name of the choice.

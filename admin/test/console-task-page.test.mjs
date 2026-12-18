@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ITEM_CLOSED_REASON } from "../../worker/src/item-closed.mjs";
+import { ITEM_CLOSED_REASON, ITEM_CLOSE_SKEW_MS } from "../../worker/src/item-closed.mjs";
 import { REQUEST_PRIORITIES, requestFieldProblems } from "@edgehero/pi-dispatch/request-contract";
 import { agentReadProjection } from "../src/agent-read.mjs";
 import { pageForChat } from "../src/chat-reads.mjs";
@@ -19,7 +19,7 @@ import { UNDO_SENTENCES } from "../src/console/actions.mjs";
 import { APPROVAL_LOST_SAYS, APPROVAL_LOST_TITLE, APPROVAL_MOVED_SAYS, APPROVAL_MOVED_TITLE } from "../src/console/needs-you.mjs";
 import { APPROVAL_JOB_GONE } from "../src/job-actions.mjs";
 import { requestsOf } from "../src/console/task-board.mjs";
-import { TASKS_NOW, tasksSnapshot, waitRow } from "./helpers/task-goldens.mjs";
+import { TASKS_NOW, drawTasks, tasksSnapshot, waitRow } from "./helpers/task-goldens.mjs";
 import { ANSWER_JOB, APPROVED, ASK, ASK_TEXT, DRAFT, DRAFTED, FRESH, GATE, GIVEN_IN_CHAT, MOVED_CHECK, PLAN, STUCK, TEXTS, answerer, draftRow, drawTask, gh, inLine, only, recordOf, run, taskData, taskFleet } from "./helpers/task-page-goldens.mjs";
 
 // A task's own page (issue #1357, the WorkTask card), where a person answers pi: what it reads and for whom, every way to
@@ -442,6 +442,59 @@ test("its issue closed while pi works: said with Cancel the attempt, on the page
   assert.equal(closedWhileWorking({ lane: "you", itemState: "closed" }), null, "only while pi works");
   const dropped = await drawTask(gh("api", 77), { records: { [gh("api", 77)]: recordOf(gh("api", 77), "api", { runs: [run("gh-7700", { outcome: "policy", reason: "item-closed", settledMicros: 0 })], itemState: "closed" }) } });
   assert.match(section(dropped, "p-wt-states"), /Its issue closed before it started/);
+});
+
+test("a job asked for after its item closed (a deploy test after the merge) is not said to work on a closed item; a console answer's continuation, a recovery with no base run's time, a job asked before the close and one whose times are unknown are, on the board's card and the task's page (#1514)", async () => {
+  const closedAt = Date.UTC(2026, 11, 17, 15, 56, 44);
+  const after = closedAt + 5 * 60_000;
+  const asked = (at, over = {}) => ({ at, resumed: false, forClose: false, ...over });
+  // `since`, the current attempt's start, is after the close on every card here: it decides nothing.
+  const issue = (runAsked, at = closedAt) => ({ lane: "work", type: "issue", itemState: "closed", closedAt: at, since: after, runAsked });
+  const pull = (runAsked, state = "merged", at = closedAt) => ({ lane: "work", type: "pull_request", pr: { number: 606, state, closedAt: at }, since: after, runAsked });
+  const SAID = "Its issue closed while pi works";
+  for (const [card, want, why] of [
+    [issue(asked(after)), null, "#1514: a fresh job labelled five minutes after the merge"],
+    [pull(asked(after)), null, "asked after the pull request merged"],
+    [pull(asked(after), "closed"), null, "asked after the pull request closed"],
+    [issue(asked(null, { forClose: true })), null, "a close trigger's own job, with no time needed"],
+    [issue(asked(closedAt + ITEM_CLOSE_SKEW_MS)), null, "asked the skew past the close"],
+    [issue(asked(closedAt + ITEM_CLOSE_SKEW_MS - 1)), SAID, "asked within the skew of the close: the forge's second is rounded down"],
+    [issue(asked(closedAt)), SAID, "asked the same millisecond"],
+    [issue(asked(closedAt - 20 * 60_000)), SAID, "queued before the close and started after it, the pickup unable to judge the item"],
+    [issue(asked(after, { resumed: true })), SAID, "a console answer's continuation or a recovery with no base run's time, however late it started"],
+    [issue(asked(null, { resumed: true, forClose: true })), SAID, "a continuation beside a close trigger's job"],
+    [pull(asked(closedAt - 60_000)), "Its pull request merged while pi works", "asked before the merge"],
+    [pull(asked(closedAt - 60_000), "closed"), "Its pull request closed while pi works", "asked before the close"],
+    [issue(asked(null)), SAID, "an ask time unknown"],
+    [issue(null), SAID, "no ask known at all"],
+    [issue(asked(after), null), SAID, "the close time unknown"],
+    [pull(asked(after), "merged", null), "Its pull request merged while pi works", "the merge time unknown"],
+    [pull(undefined), "Its pull request merged while pi works", "a card from before #1514"],
+  ]) assert.equal(closedWhileWorking(card), want, why);
+  assert.equal(closedWhileWorking({ ...issue(asked(closedAt - 60_000)), itemState: "open" }), null, "an open item is never said");
+
+  // Through the real reader: the running row's queue time and closed word become the card's `runAsked`, which the board's
+  // card (`sayOf`) and the task's page (`p-wt-states`) both read.
+  const base = await tasksSnapshot({ parked: [] });
+  const row520 = base.active.find((r) => r.jobId === "gh-8d14");
+  assert.ok(row520, "the fixture's running job on web#520");
+  const drawn = async (row) => {
+    const s = await tasksSnapshot({ parked: [], running: base.active.map((r) => (r.jobId === row520.jobId ? { ...r, ...row } : r)) });
+    const closed = { ...s, work: { ...s.work, cards: { ...s.work.cards, work: s.work.cards.work.map((c) => (c.item === gh("web", 520) ? { ...c, type: "issue", itemState: "closed", closedAt } : c)) } } };
+    const card = closed.work.cards.work.find((c) => c.item === gh("web", 520));
+    const board = await drawTasks({ snapshot: closed });
+    const page = await drawTask(gh("web", 520), { snapshot: closed });
+    return { runAsked: card.runAsked, board: board.includes("Its issue closed while pi works"), page: section(page, "p-wt-states").includes("Its issue closed while pi works"), cancels: (page.match(/data-action="cancel-active"/g) ?? []).length };
+  };
+  const fresh = await drawn({ askedAt: after, startedAt: after + 1000 });
+  assert.deepEqual(fresh, { runAsked: { at: after, resumed: false, forClose: false }, board: false, page: false, cancels: 1 }, "#1514: neither says it, and Cancel stays where a running card keeps it, once");
+  for (const [row, why] of [[{ askedAt: closedAt - 20 * 60_000, startedAt: after }, "asked before the close, its attempt begun after it"], [{ askedAt: after, closeExempt: "started", startedAt: after }, "a recovery with no base run's time"], [{ askedAt: after, closeExempt: "answer", startedAt: after }, "an answer's continuation"], [{ startedAt: after }, "a row with no ask time"]]) {
+    const got = await drawn(row);
+    assert.equal(got.board, true, `the board says it: ${why}`);
+    assert.equal(got.page, true, `the page says it: ${why}`);
+    assert.equal(got.cancels, 1, `one Cancel, beside the words: ${why}`);
+  }
+  assert.equal((await drawn({ askedAt: null, closeExempt: "close", startedAt: after })).board, false, "a close trigger's job");
 });
 
 test("a task nobody knows, one whose record could not be read and one that left the board are three things", async () => {

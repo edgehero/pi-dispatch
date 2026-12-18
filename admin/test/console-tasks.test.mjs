@@ -9,7 +9,7 @@ import { stateOf } from "../src/console/live.mjs";
 import * as pages from "../src/console/pages.mjs";
 import { NEED_WHY } from "../src/console/needs-you.mjs";
 import { dataUnread } from "../src/console/panels/common.mjs";
-import { TASK_WORDS, taskPanel, taskStepOf } from "../src/console/panels/tasks.mjs";
+import { TASK_WORDS, closedWhileWorking, taskPanel, taskStepOf } from "../src/console/panels/tasks.mjs";
 import { TASK_LANE_ALL, TASK_LANE_SHOWN, boardOf, boardRequestIds, cardOf, cardsToRead } from "../src/console/task-board.mjs";
 import { createFleetReader } from "../src/read-model.mjs";
 import { makeRoadmapService } from "../src/roadmap-view.mjs";
@@ -389,6 +389,59 @@ test("a running row carries its follow-up from the job's data in numbers alone, 
   }
   const card = agentWorkLanes((await followedSnapshot()).work).cards.line.find((c) => c.item === "github:acme/web#702");
   assert.deepEqual(card.followUp, { word: "held", why: "in-flight", cause: "checks", try: 2, of: 3, limit: 6_000_000, ran: 2 });
+});
+
+test("a running row carries when its job was asked for (a retry's first queue time, a recovery's base run's) and the closed word for one whose time cannot say it, and its card the earliest of them; /api/state and the agent's board no more than that (#1514)", async () => {
+  const at = ago(30 * MIN);
+  const closedAt = ago(10 * MIN);
+  const target = (n) => ({ type: "issue", number: n, title: "PII-TITLE" });
+  const data = (n, over = {}) => ({ kind: "github", repo: "acme/web", target: target(n), ...over });
+  const jobs = [
+    { id: "gh-fresh", timestamp: at, processedOn: at + 1000, attemptsMade: 0, data: data(11) },
+    // A retry keeps its first queue time (BullMQ writes `timestamp` only when it stores the job): asked before the close here,
+    // its second attempt begun after it.
+    { id: "gh-retry", timestamp: at, processedOn: ago(MIN), attemptsMade: 1, data: data(12) },
+    // A retry of a job asked after the close, such as an after-merge deploy test whose first attempt threw.
+    { id: "gh-retry-late", timestamp: ago(2 * MIN), processedOn: ago(MIN), attemptsMade: 2, data: data(18) },
+    // A recovery queued before #811 carries no base run's time; one after it carries the base run's queue time.
+    { id: "gh-run.r1", timestamp: ago(2 * MIN), processedOn: ago(MIN), attemptsMade: 0, data: data(13, { recoveryOf: "gh-run" }) },
+    { id: "gh-base.r1", timestamp: ago(2 * MIN), processedOn: ago(MIN), attemptsMade: 0, data: data(19, { recoveryOf: "gh-base", recoveryOfCreatedAt: ago(40 * MIN) }) },
+    { id: "gh-answer", timestamp: ago(2 * MIN), processedOn: ago(MIN), attemptsMade: 0, data: data(14, { questionContinuation: { id: "q" } }) },
+    { id: "gh-reply", timestamp: ago(2 * MIN), processedOn: ago(MIN), attemptsMade: 0, data: data(15, { replyReceivedAt: ago(3 * MIN) }) },
+    { id: "gh-close", timestamp: ago(2 * MIN), processedOn: ago(MIN), attemptsMade: 0, data: data(16, { trigger: { matched: { type: "issue", action: "closed", index: 0 } } }) },
+    { id: "gh-untimed", processedOn: ago(MIN), data: data(17) },
+  ];
+  const base = keyedRedis({});
+  const queue = () => ({ name: "pi-jobs", isPaused: async () => false, getJobCounts: async () => ({}), getWorkers: async () => [], getJobSchedulers: async () => [], getActive: async () => jobs, getFailed: async () => [], getJobs: async () => [], async close() {} });
+  const fleet = createFleetReader({ valkeyUrl: "redis://unused", logsDir: "/nonexistent-pd-1514" }, { makeQueueFn: queue, parseConnectionFn: () => ({}), redisFn: () => ({ ...base, info: async () => "", eval: async () => null }), readLiveHostsFn: async () => ({ hosts: [] }), discoverHostQueuesFn: async () => ({ names: [], incomplete: null }), nowFn: () => TASKS_NOW, readOnly: true });
+  try {
+    const snapshot = await fleet.snapshot({ work: "cards" });
+    const rows = Object.fromEntries(snapshot.active.map((r) => [r.jobId, [r.askedAt, r.closeExempt ?? null]]));
+    assert.deepEqual(rows, { "gh-fresh": [at, null], "gh-retry": [at, null], "gh-retry-late": [ago(2 * MIN), null], "gh-run.r1": [ago(2 * MIN), "started"], "gh-base.r1": [ago(40 * MIN), null], "gh-answer": [ago(2 * MIN), "answer"], "gh-reply": [ago(2 * MIN), "answer"], "gh-close": [ago(2 * MIN), "close"], "gh-untimed": [null, null] });
+    const cards = Object.fromEntries(snapshot.work.cards.work.map((c) => [c.item, c.runAsked]));
+    const item = (n) => `github:acme/web#${n}`;
+    assert.deepEqual(cards[item(11)], { at, resumed: false, forClose: false });
+    assert.deepEqual(cards[item(12)], { at, resumed: false, forClose: false }, "a later attempt: asked when it was first queued");
+    assert.deepEqual(cards[item(13)].resumed, true, "a recovery with no base run's time");
+    assert.deepEqual(cards[item(19)], { at: ago(40 * MIN), resumed: false, forClose: false }, "a recovery: asked when its base run was");
+    // The board's words on each, the item closed ten minutes ago, every attempt begun after that.
+    const said = (n) => closedWhileWorking({ lane: "work", type: "issue", itemState: "closed", closedAt, since: ago(MIN), runAsked: cards[item(n)] });
+    assert.equal(said(12), "Its issue closed while pi works", "a retry asked before the close");
+    assert.equal(said(18), null, "a retry asked after the close: the after-merge deploy test whose first attempt threw");
+    assert.equal(said(19), "Its issue closed while pi works", "a recovery whose base run was asked before the close");
+    assert.equal(said(13), "Its issue closed while pi works", "a recovery with no base run's time");
+    assert.equal(said(14), "Its issue closed while pi works", "a console answer's continuation");
+    assert.deepEqual([cards[item(14)].resumed, cards[item(15)].resumed], [true, true], "an answer's continuation and a held reply");
+    assert.deepEqual(cards[item(16)], { at: null, resumed: false, forClose: true }, "a close trigger's own job");
+    assert.deepEqual(cards[item(17)], { at: null, resumed: false, forClose: false }, "no queue time: unknown");
+    const agent = agentWorkLanes(snapshot.work).cards.work.find((c) => c.item === item(13));
+    assert.deepEqual(agent.runAsked, { at: ago(2 * MIN), resumed: true, forClose: false }, "the agent's board rebuilds it field by field");
+    const state = JSON.stringify(stateOf(snapshot, { role: "operator", now: TASKS_NOW }));
+    assert.ok(!state.includes("askedAt") && !state.includes("closeExempt") && !state.includes("runAsked"), "/api/state as it was");
+    assert.ok(!JSON.stringify(snapshot).includes("PII-TITLE"), "no title");
+  } finally {
+    await fleet.dispose();
+  }
 });
 
 test("a job this console cancelled or started moves its task at once: the lanes and the waiting list kept are dropped, and read every second for a while", async () => {

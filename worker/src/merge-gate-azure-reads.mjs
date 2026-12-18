@@ -195,7 +195,10 @@ export async function issueAuthorCanWrite() {
 	return null;
 }
 
-/** A pull request's state for the agreement reads: `{ merged, closed, head, mergeCommit }`, or null. */
+/**
+ * A pull request's state for the agreement reads: `{ merged, closed, head, mergeCommit, draft }`, or null. `draft` is
+ * `isDraft`, as the merge adapter reads it, and null when the answer has no boolean there (issue #1520).
+ */
 export async function pullRequestStateOf({ request, repo, number }) {
 	let data;
 	try {
@@ -207,7 +210,7 @@ export async function pullRequestStateOf({ request, repo, number }) {
 	const merged = data?.status === "completed";
 	const head = data?.lastMergeSourceCommit?.commitId;
 	const commit = data?.lastMergeCommit?.commitId;
-	return { merged, closed: merged || data?.status === "abandoned", head: SHA.test(head ?? "") ? head : null, mergeCommit: merged && SHA.test(commit ?? "") ? commit : null };
+	return { merged, closed: merged || data?.status === "abandoned", head: SHA.test(head ?? "") ? head : null, mergeCommit: merged && SHA.test(commit ?? "") ? commit : null, draft: typeof data?.isDraft === "boolean" ? data.isDraft : null };
 }
 
 /**

@@ -122,6 +122,7 @@ import { readSizingRecords } from "@edgehero/pi-dispatch/size-records";
 import { QUEUE, makeQueue, enqueueLocalJobReporting, swallowedRunSentence, fleetQueueNames, hostQueueName, discoverHostQueuesReporting, unionQueueNames, consoleQueueConnection, closeWithin } from "@edgehero/pi-dispatch/queue";
 import { RUNS_INDEX, RUNS_INDEX_MAX, UNREAD_RECORD, hostsIn, mergeRuns, readMirroredPage, readMirroredRecord, readMirroredRuns } from "@edgehero/pi-dispatch/run-mirror";
 import { runMirrorMaxRunsOf } from "@edgehero/pi-dispatch/retention";
+import { itemClosedExempt } from "@edgehero/pi-dispatch/item-closed";
 import { stallKey } from "@edgehero/pi-dispatch/scheduler-stall-guard";
 import { askerEntryOf, isTriggersJob, makeParkedApprovalJudge, makePickupFileGates } from "@edgehero/pi-dispatch/pickup-file-gates";
 import { APPROVAL_END_PREFIX } from "@edgehero/pi-dispatch/approval-runtime";
@@ -6873,6 +6874,21 @@ export function createFleetReader(
           const named = isForgeKind(j?.data?.kind) && j.data.cron !== true ? targetFor(j.data.kind, j.data) : j?.data?.kind === "local" ? itemOfFolderJob(row.jobId) : null;
           const forgeTarget = typeof named === "string" && /^[A-Za-z0-9._:/#! -]{1,300}$/.test(named) ? named : null;
           if (forgeTarget) Object.assign(row, { kind: j.data.kind, target: forgeTarget });
+          // Issue #1514: when the job was asked for, and whether that time cannot say it. The queue time is the pickup's own
+          // first ask time (item-closed.mjs), and a retry keeps it: BullMQ writes `timestamp` only when it stores a job
+          // (storeJob.lua), so a later attempt is judged by its first queue time like any job, and `attemptsMade` is not
+          // passed. A recovery is a new job, asked for when its base run was: `recoveryOfCreatedAt` (recovery-queue.mjs, issue
+          // #811); a `.r1` made before that field has none, and stays `started`, said whatever the times. An answer's
+          // continuation (`answer`) was asked for before the close however late it started; a close trigger's job (`close`)
+          // was asked for by it. The current attempt's `startedAt` (`processedOn`) moves on every retry and says neither. A
+          // forge job's alone: a task pi-dispatch keeps itself has no forge's close to compare with.
+          if (forgeTarget && isForgeKind(j.data.kind)) {
+            const baseAt = j.data.recoveryOf !== undefined && Number.isSafeInteger(j.data.recoveryOfCreatedAt) && j.data.recoveryOfCreatedAt > 0 ? j.data.recoveryOfCreatedAt : null;
+            row.askedAt = baseAt ?? (Number.isSafeInteger(j?.timestamp) && j.timestamp > 0 ? j.timestamp : null);
+            const exempt = itemClosedExempt(j.data, { attemptsMade: 0 });
+            const word = exempt === "started" && baseAt !== null ? null : exempt;
+            if (["close", "answer", "started"].includes(word)) row.closeExempt = word;
+          }
           // Issue #1357: what a follow-up went back for and which try it is, numbers and a closed word, on a follow-up's row alone.
           const followUp = activeFollowUpOf(j?.data?.followUp);
           // Issue #1309: and the trigger it goes back for, so that turning those off can say that this one goes on.

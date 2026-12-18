@@ -1,4 +1,5 @@
 import { parseTriggers, TRIGGERS_FILE_VERSION } from "../src/triggers.mjs";
+import { makeReceiptPoster, RECEIPT_RETRY_DELAYS_MS } from "../src/receipt-post.mjs";
 import { mergePolicyDigest } from "../src/merge-policy.mjs";
 import { setDesired } from "../src/updates.mjs";
 import { DOCTOR_RETRY_AFTER_KILL_MS } from "../src/doctor-spawner.mjs";
@@ -168,7 +169,7 @@ const SEAL_KEY = await (async () => {
 	return { privateKey, publicRaw, sealKey: publicRaw.toString("base64url"), keyId: createHash("sha256").update(publicRaw).digest("hex").slice(0, 16) };
 })();
 
-async function runStart({ env = {}, whileRunning, makeUpdatesRunner, makeDoctorSpawner, makeAuth, makeHost, makeGitLabAuth, makeGitLabHost, makeReaper, makeLogSink, makeRecordWriter, makeLogReaper, makeSandboxReaper, makeSandboxNetworkSweeper, makeRetentionSweep, makeSweepFollowUps, makeFollowUps, makeRunContainer, makeHostRegistry, makeScopeClaimSweeper, makeClaimSweeper, makeBackendRegistry, extraBackends, order, stops, now, authResolveTimeoutMs, resolveDockerEndpoint, readDaemonFacts, jobUserIdentity, bootImage, observationFs, loadConfig, readPodmanInfo, makePodmanReaper, makePodmanBackend, readOpenshellVersions, makeOpenshellReaper, makeOpenshellBackend, listRunningSandboxes, ensureJobsDir, ensureUnderAccountRoot, ensureSandboxDir, judgeValkey, readPodmanService, sleep, watchFs, watchScopedLimits, watchProjects, readMirroredRecord, readCgroupFile, readProgressKey, readStepsKey, makeCpuReserve, execDockerBounded, listJobContainers, workerHostBudget, workerRunningJobs, makePrepareWorkspace, makeLiveTranscriptOpener, makeStatusCommenter, makeRunMirror, makePortfolioSnapshot, finishModelAttempt, serveHistory, serveArtifacts, keepServing, makeLifecycleFeed, makeLifecycleFeedReaper, startLocalEventReconciler, makeResidentSupervisor, makeResidentReapers, makeResidentRunner, makeImagePreflight, startHostRequestsWorker, makeHostLogins, makeResidentForgeReader, residentForgeFetch, makeCouncilRuntime, durable = {} } = {}) {
+async function runStart({ env = {}, whileRunning, makeUpdatesRunner, makeDoctorSpawner, makeAuth, makeHost, makeGitLabAuth, makeGitLabHost, makeReaper, makeLogSink, makeRecordWriter, makeLogReaper, makeSandboxReaper, makeSandboxNetworkSweeper, makeRetentionSweep, makeSweepFollowUps, makeFollowUps, makeRunContainer, makeHostRegistry, makeScopeClaimSweeper, makeClaimSweeper, makeBackendRegistry, extraBackends, order, stops, now, authResolveTimeoutMs, resolveDockerEndpoint, readDaemonFacts, jobUserIdentity, bootImage, observationFs, loadConfig, readPodmanInfo, makePodmanReaper, makePodmanBackend, readOpenshellVersions, makeOpenshellReaper, makeOpenshellBackend, listRunningSandboxes, ensureJobsDir, ensureUnderAccountRoot, ensureSandboxDir, judgeValkey, readPodmanService, sleep, watchFs, watchScopedLimits, watchProjects, readMirroredRecord, readCgroupFile, readProgressKey, readStepsKey, makeCpuReserve, execDockerBounded, listJobContainers, workerHostBudget, workerRunningJobs, makePrepareWorkspace, makeLiveTranscriptOpener, makeStatusCommenter, makeReceiptPoster: makeReceiptPosterOpt, makeRunMirror, makePortfolioSnapshot, finishModelAttempt, serveHistory, serveArtifacts, keepServing, makeLifecycleFeed, makeLifecycleFeedReaper, startLocalEventReconciler, makeResidentSupervisor, makeResidentReapers, makeResidentRunner, makeImagePreflight, startHostRequestsWorker, makeHostLogins, makeResidentForgeReader, residentForgeFetch, makeCouncilRuntime, durable = {} } = {}) {
 	// Every real socket in this helper must use the injected test service, including callers that only override other settings.
 	env = { VALKEY_URL, ...env };
 	const secretsResolverCalls = [];
@@ -386,6 +387,7 @@ async function runStart({ env = {}, whileRunning, makeUpdatesRunner, makeDoctorS
 			...(makePrepareWorkspace ? { makePrepareWorkspace } : {}),
 			...(makeLiveTranscriptOpener ? { makeLiveTranscriptOpener } : {}),
 			...(makeStatusCommenter ? { makeStatusCommenter } : {}),
+			...(makeReceiptPosterOpt ? { makeReceiptPoster: makeReceiptPosterOpt } : {}),
 			...(readProgressKey ? { readProgressKey } : {}),
 			...(readStepsKey ? { readStepsKey } : {}),
 			...(finishModelAttempt ? { finishModelAttempt } : {}),
@@ -2956,7 +2958,7 @@ test("the live-edit watchers are CLOSED with the worker that armed them", { skip
 		// 7 since issue #499's projects watch, registered by the same rule; 8 since issue #712's doctor runs; one more since
 		// issue #978's sandbox follow-up passes, which hold deletion work too; and one more since issue #942's artifacts
 		// channel, a subscription like the history reader's that must not outlive the worker.
-		assert.equal(captured.extraClosers.length, 19 + await sandboxControlClosers(captured), "runtimeQueue + registry + history reader + artifacts channel + the skill asks (issue #1355) + the new task asks and the folders' tasks and their channel (issue #1358) + watch recovery drainer + answer draft drainer + the updates reconcile + one closer per armed watch + the sandbox follow-ups + the retention sweep + the doctor runs + the resident supervisor (issue #1136)");
+		assert.equal(captured.extraClosers.length, 20 + await sandboxControlClosers(captured), "runtimeQueue + registry + history reader + artifacts channel + the receipt poster (issue #1522) + the skill asks (issue #1355) + the new task asks and the folders' tasks and their channel (issue #1358) + watch recovery drainer + answer draft drainer + the updates reconcile + one closer per armed watch + the sandbox follow-ups + the retention sweep + the doctor runs + the resident supervisor (issue #1136)");
 
 		// `runStart` has already drained every closer. An operator edit now reaches a worker that is gone.
 		const before = bootLines.length;
@@ -3410,7 +3412,7 @@ test("PI_SWEEP_INTERVAL_HOURS=0 does not CONSTRUCT the sweep, so nothing it coul
 	assert.equal(constructions.length, 0, "the factory is never called at all");
 	// No watch files in this env, so the list is just the runtime queue and the registry. The point is
 	// the DELTA against the twin test below: the sweep contributes exactly one closer, or none at 0.
-	assert.equal(captured.extraClosers.length, 15 + await sandboxControlClosers(captured), "runtimeQueue + registry + the switches' watch, with no PI_TRIGGERS_FILE (issue #1359) + history reader + artifacts channel + the skill asks (issue #1355) + the new task asks and the folders' tasks and their channel (issue #1358) + watch recovery drainer + answer draft drainer + the updates reconcile + the doctor runs (issue #712) + the sandbox follow-ups (issue #978, the boot sweep finishing) + the resident supervisor (issue #1136), and nothing from the sweep");
+	assert.equal(captured.extraClosers.length, 16 + await sandboxControlClosers(captured), "runtimeQueue + registry + the switches' watch, with no PI_TRIGGERS_FILE (issue #1359) + history reader + artifacts channel + the receipt poster (issue #1522) + the skill asks (issue #1355) + the new task asks and the folders' tasks and their channel (issue #1358) + watch recovery drainer + answer draft drainer + the updates reconcile + the doctor runs (issue #712) + the sandbox follow-ups (issue #978, the boot sweep finishing) + the resident supervisor (issue #1136), and nothing from the sweep");
 	assert.equal(logs.filter((l) => l.event === "retention_sweep").length, 0);
 	const started = logs.find((l) => l.event === "worker_started");
 	assert.equal(started.sweepIntervalHours, 0, "the boot line still SAYS the sweep is off, which is the one visible difference");
@@ -3437,7 +3439,7 @@ test("the default arms one daily sweep and registers it as a closer", { skip }, 
 	// Issue #1136: the lifecycle feed's day files right after the allocation files, where boot reaps them, then the
 	// residents' records, audit files and feed copies.
 	assert.deepEqual(constructions[0].reapers.map((r) => r.name), ["log", "allocation_log", "lifecycle_feed", "resident_records", "resident_audit", "resident_feed", "console_audit", "touch_outbox", "zero_touch_outcomes", "sandbox", "artifacts", "resident_pages", "session", "recovery_host_lost", "held_index"], "boot's own order (issue #920: the artifacts store beside the sandbox store; issue #1162: the residents' pages in that store right after it; issue #1072: the zero touch outcome files beside the touch outbox), then the held index");
-	assert.equal(captured.extraClosers.length, 16 + await sandboxControlClosers(captured), "runtimeQueue + registry + the switches' watch, with no PI_TRIGGERS_FILE (issue #1359) + history reader + artifacts channel + the skill asks (issue #1355) + the new task asks and the folders' tasks and their channel (issue #1358) + watch recovery drainer + answer draft drainer + the updates reconcile + the sandbox follow-ups + the sweep + the doctor runs + the resident supervisor (issue #1136) (no watch files in this env)");
+	assert.equal(captured.extraClosers.length, 17 + await sandboxControlClosers(captured), "runtimeQueue + registry + the switches' watch, with no PI_TRIGGERS_FILE (issue #1359) + history reader + artifacts channel + the receipt poster (issue #1522) + the skill asks (issue #1355) + the new task asks and the folders' tasks and their channel (issue #1358) + watch recovery drainer + answer draft drainer + the updates reconcile + the sandbox follow-ups + the sweep + the doctor runs + the resident supervisor (issue #1136) (no watch files in this env)");
 	assert.equal(logs.find((l) => l.event === "worker_started").sweepIntervalHours, 24);
 });
 
@@ -3621,7 +3623,7 @@ test("the default arms the doctor runs daily on the worker's own CLI and registe
 	const second = await runStart({ env: { PI_DOCTOR_INTERVAL_HOURS: "0", PI_HOST_REQUESTS: "0" }, makeDoctorSpawner: (args) => (off.push(args), { start() {}, close: async () => {} }) });
 	assert.equal(off.length, 0, "at 0, with host requests off, the factory is never called: no timer, no closer, no child");
 	assert.equal(second.captured.extraClosers.filter((c) => c.name === `pi-host-requests@${second.captured.name}`).length, 0, "PI_HOST_REQUESTS=0 starts no consumer");
-	assert.equal(second.captured.extraClosers.length, 15 + await sandboxControlClosers(second.captured), "runtimeQueue + registry + the switches' watch, with no PI_TRIGGERS_FILE (issue #1359) + history reader + artifacts channel + the skill asks (issue #1355) + the new task asks and the folders' tasks and their channel (issue #1358) + watch recovery drainer + answer draft drainer + the updates reconcile + the sandbox follow-ups + the sweep + the resident supervisor (issue #1136)");
+	assert.equal(second.captured.extraClosers.length, 16 + await sandboxControlClosers(second.captured), "runtimeQueue + registry + the switches' watch, with no PI_TRIGGERS_FILE (issue #1359) + history reader + artifacts channel + the receipt poster (issue #1522) + the skill asks (issue #1355) + the new task asks and the folders' tasks and their channel (issue #1358) + watch recovery drainer + answer draft drainer + the updates reconcile + the sandbox follow-ups + the sweep + the resident supervisor (issue #1136)");
 	assert.equal(second.logs.find((l) => l.event === "worker_started").doctorIntervalHours, 0);
 	// Issue #1293: at 0 with host requests on, the spawner is built for a person's Run doctor alone: its interval is 0, so
 	// its start arms nothing, and the child is told --by-worker=0.
@@ -7053,6 +7055,28 @@ test("completed draft provenance also guards late status, comment and label call
 	assert.deepEqual(calls, [], "an unregistered previous-attempt status edit, label and every comment callback refuses before mint");
 });
 
+// Issue #1508: the working marker as the booted worker wires it, over its real queues: on by name, and off once no other
+// job of the issue is active (the read of the running jobs answered, so the removal is not its failure path).
+test("the issue's working marker is wired: pi-working on, then off once no other job of the issue runs (#1508)", { skip }, async () => {
+	const calls = [];
+	let logs = [];
+	const host = fakeHost({ setParkedLabel: async (_job, target, on, token, label) => calls.push([target.number, on, token, label]) });
+	const job = { kind: "github", repo: `acme/working-${process.pid}`, target: { type: "issue", number: 12 } };
+	await runStart({
+		makeAuth: async () => ({ mintToken: async () => "tok", selfId: 1, source: "gh" }),
+		makeHost: () => host,
+		whileRunning: async ({ deps }) => {
+			const from = bootLines.length;
+			await deps.workingLabel(job, true, { queueJobId: "w-1" });
+			await deps.workingLabel(job, false, { queueJobId: "w-1" });
+			await deps.workingLabel({ ...job, target: { type: "pull_request", number: 3 } }, true, { queueJobId: "w-2" });
+			logs = parseLines(bootLines.slice(from));
+		},
+	});
+	assert.deepEqual(calls, [[12, true, "tok", "pi-working"], [12, false, "tok", "pi-working"]]);
+	assert.equal(logs.some((line) => String(line?.event).startsWith("working_label")), false, "no read failure, no write failure");
+});
+
 // Issue #644: the comment's final edit comes from the run record, not the exit code: an OOM kill exits 137 (the exit's
 // reading is `unknown`) and is recorded `policy`; an infrastructure failure with attempts left says retrying; one on the
 // last attempt says failed. The opener's commenter is the registry's wrapper, whose `ended` keeps the final snapshot.
@@ -8514,18 +8538,64 @@ test("zero-artifact label receipts wait for queue completion, not the record wri
 	assert.deepEqual(posted, [{ target: job.data.target, text: "<!-- pi-dispatch-terminal:v1 job=gh-poll-e1234 -->\npi-dispatch finished this job. This receipt records scheduling completion only; it does not verify the work." }]);
 });
 
-test("a refused terminal-receipt POST never retries or changes the completed job", { skip }, async () => {
+// Issue #1522: a refused receipt POST is tried again on the receipt poster's clock (the poster's own tests hold the delays,
+// the give-up and the shutdown). Here, with the worker still up: the completed listener hands the receipt over, a try
+// asks the job's own queue first, a job gone from it gets its receipt, one that is there in another state (an operator
+// ran it again) does not, and the completed job is unchanged.
+test("a refused terminal-receipt POST is tried again while the job stands, and never changes the completed job", { skip }, async () => {
+	const { Queue } = await import("bullmq");
+	const { parseConnection } = await import("../src/connection.mjs");
+	const { QUEUE } = await import("../src/queue.mjs");
 	let calls = 0;
-	const { handlers, logsNow } = await runStart({
-		makeAuth: async () => ({ mintToken: async () => "tok", selfId: 1, source: "gh" }),
-		makeHost: () => fakeHost({ postStatusComment: async () => { calls++; throw new Error("unavailable"); } }),
-	});
+	let fail = true;
+	let closes = 0;
+	const timers = [];
 	const result = Object.freeze({ outcome: "completed", exitCode: 0 });
-	handlers.completed({ id: "gh-poll-e1234", finishedOn: 123, data: { kind: "github", repo: "o/r", target: { type: "issue", number: 12 }, trigger: { event: "issues", action: "labeled", deliveryId: "poll-e1234", matched: { type: "label" } } } }, result);
-	for (let i = 0; i < 20; i++) await new Promise((resolve) => setImmediate(resolve));
-	assert.equal(calls, 1);
-	assert.ok(logsNow().some((line) => line.event === "comment_failed"));
-	assert.deepEqual(result, { outcome: "completed", exitCode: 0 });
+	const settle = async () => { for (let i = 0; i < 20; i++) await new Promise((resolve) => setImmediate(resolve)); };
+	const labelJob = (n) => ({ id: `gh-poll-e${n}`, queueName: QUEUE, finishedOn: 123, data: { kind: "github", repo: "o/r", target: { type: "issue", number: 12 }, trigger: { event: "issues", action: "labeled", deliveryId: `poll-e${n}`, matched: { type: "label" } } } });
+	const shared = new Queue(QUEUE, { connection: parseConnection(VALKEY_URL) });
+	try {
+		const { logsNow } = await runStart({
+			makeAuth: async () => ({ mintToken: async () => "tok", selfId: 1, source: "gh" }),
+			makeHost: () => fakeHost({ postStatusComment: async () => { calls++; if (fail) throw new Error("unavailable"); } }),
+			// The worker's stop closes the poster (its own tests hold what a close drops): counted here and kept from this
+			// poster, so a try can still be driven by hand.
+			makeReceiptPoster: (deps) => ({ ...makeReceiptPoster({ ...deps, setTimer: (fn, ms) => (timers.push({ fn, ms }), { unref() {} }), clearTimer: () => {} }), close: () => { closes++; } }),
+			whileRunning: async ({ handlers }) => {
+				// Gone from the queue: nothing can run it again, so its receipt stands.
+				handlers.completed(labelJob(9152201), result);
+				await settle();
+				assert.equal(calls, 1);
+				assert.deepEqual(timers.map((t) => t.ms), [RECEIPT_RETRY_DELAYS_MS[0]]);
+				fail = false;
+				await timers[0].fn();
+				assert.equal(calls, 2, "the try asked the queue, found no such job, and posted");
+				// In the shared queue, waiting: an operator ran it again, so the old receipt is dropped unsent.
+				await shared.add("github", {}, { jobId: "gh-poll-e9152202", delay: 3_600_000 });
+				fail = true;
+				handlers.completed(labelJob(9152202), result);
+				await settle();
+				assert.equal(calls, 3);
+				fail = false;
+				await timers[1].fn();
+				assert.equal(calls, 3, "a job in another state than the receipt's gets no late receipt");
+			},
+		});
+		assert.equal(closes, 1, "the worker's stop closes the receipt poster");
+		assert.ok(logsNow().some((line) => line.event === "comment_failed"));
+		assert.ok(logsNow().some((line) => line.event === "receipt_posted" && line.jobId === "gh-poll-e9152201" && line.attempt === 1));
+		assert.ok(logsNow().some((line) => line.event === "receipt_lost" && line.jobId === "gh-poll-e9152202" && line.why === "superseded"));
+		assert.deepEqual(result, { outcome: "completed", exitCode: 0 });
+	} finally {
+		await (await shared.getJob("gh-poll-e9152202"))?.remove();
+		await shared.close();
+	}
+	// Which end each listener's receipt is held to, by shape: the completed listener's to completed, the failed one's to
+	// failed (a swap would drop every try as superseded, back to posting once).
+	const source = readFileSync(new URL("../src/start.mjs", import.meta.url), "utf8");
+	assert.match(source, /void postReceipt\(job, job\.data, receipt, "completed"\)/);
+	assert.match(source, /postReceipt\(job, \{ \.\.\.job\.data, id: job\.id \}, ended, "failed"\)/);
+	assert.match(source, /stands: \(\) => receiptStands\(queueNamed\(job\?\.queueName\), job, state\)/);
 });
 
 // Issue #971: the ended receipt, from the same two listeners, after the comment that says why.
@@ -8570,6 +8640,36 @@ test("a label job's final failure posts its failure comment, then the ended rece
 	assert.equal(posted.length, 2);
 	assert.match(posted[0], /^Failed: /, "the explanation first");
 	assert.equal(posted[1].split("\n")[0], "<!-- pi-dispatch-ended:v1 job=gh-poll-e1234 end=failed reason=container-infra-exit -->");
+});
+
+// Issue #1522: the failed listener hands the ended receipt to the poster too, and only the receipt: the failure comment that
+// went before it is not tried again. A forge whose auth did not come up is a post that did not happen, not a stdout line.
+test("a final failure's ended receipt whose post fails is tried again, and its failure comment is not", { skip }, async () => {
+	const { InfraRetry } = await import("../src/processor.mjs");
+	const ENDED = "<!-- pi-dispatch-ended:v1 job=gh-poll-e1234 end=failed reason=container-infra-exit -->";
+	for (const down of ["post", "auth"]) {
+		const tried = [];
+		const timers = [];
+		const handed = [];
+		const { handlers, logsNow } = await runStart({
+			makeAuth: async () => (down === "auth" ? null : { mintToken: async () => "tok", selfId: 1, source: "gh" }),
+			makeHost: () => fakeHost({ postStatusComment: async (_job, _target, text) => { tried.push(text.split("\n")[0]); throw new Error("unavailable"); } }),
+			makeReceiptPoster: (deps) => {
+				const poster = makeReceiptPoster({ ...deps, setTimer: (fn, ms) => (timers.push({ fn, ms }), { unref() {} }), clearTimer: () => {} });
+				return { ...poster, post: (handoff) => (handed.push(handoff), poster.post(handoff)), close: () => {} };
+			},
+		});
+		const job = { id: "gh-poll-e1234", name: "github", queueName: "pi-jobs", attemptsMade: 1, opts: { attempts: 2 }, finishedOn: 123, data: { kind: "github", repo: "o/r", flow: "fix", target: { type: "issue", number: 12 }, trigger: { event: "issues", action: "labeled", deliveryId: "poll-e1234", matched: { type: "label" } } } };
+		handlers.failed(job, new InfraRetry("container-infra-exit", { reason: "container-infra-exit" }));
+		for (let i = 0; i < 40; i++) await new Promise((resolve) => setImmediate(resolve));
+		if (down === "post") assert.deepEqual(tried.map((line) => line.startsWith("Failed: ") ? "failed" : line), ["failed", ENDED], down);
+		assert.deepEqual(timers.map((t) => t.ms), [RECEIPT_RETRY_DELAYS_MS[0]], `${down}: one receipt waits for a try, the failure comment none`);
+		// The one hand-off is the receipt's: what its send posts is the ended receipt, never the failure comment.
+		assert.deepEqual(handed.map((h) => h.jobId), ["gh-poll-e1234"], down);
+		assert.equal(await handed[0].send(), false, `${down}: the forge is still down`);
+		const last = down === "post" ? tried.at(-1) : logsNow().filter((line) => line.event === "comment").at(-1)?.text.split("\n")[0];
+		assert.equal(last, ENDED, down);
+	}
 });
 
 test("the worker serves its artifacts store on its own channel from boot, under its name, and shutdown closes it (#942)", { skip }, async () => {

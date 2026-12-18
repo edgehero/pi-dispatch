@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { WORK_CAUSES } from "@edgehero/pi-dispatch/work-record";
-import { WORK_CAUSE_WORDS, WORK_LOOK_WORDS, WORK_NOT_MEASURED, makeWorkService, workChecksText, workForAgent, workItemOfRun, workLookState, workMergeText, workPullRequestText, workReviewText, workRunText, workShown, workSpentText } from "../src/work-view.mjs";
+import { WORK_CAUSE_WORDS, WORK_LOOK_WORDS, WORK_NOT_MEASURED, makeWorkService, runAskedOf, workChecksText, workForAgent, workItemOfRun, workLookState, workMergeText, workPullRequestText, workReviewText, workRunText, workShown, workSpentText } from "../src/work-view.mjs";
 import { usdText } from "../src/console/panels/common.mjs";
 import { readWorkTool } from "../src/tool-reads.mjs";
 import { CHAT_TOOLS } from "../src/chat-service.mjs";
@@ -243,4 +243,19 @@ test("issue #1309 part 4: an item leaves In line when its waiting job is dropped
   assert.equal(await read({}, true), "line", "while the job waits");
   assert.equal(await read({}, false), null, "picked up and dropped");
   assert.equal(await read({ itemState: "closed", closedAt: LANE_NOW - 60_000 }, false), "done", "once the look its run's end asked for has read the close");
+});
+
+test("runAskedOf: the earliest ask of the running jobs a close did not start, unknown when one has none; resumed when one goes on with earlier work; forClose when a close started every one (#1514)", () => {
+  const row = (askedAt, closeExempt) => ({ jobId: "gh-1", askedAt, ...(closeExempt ? { closeExempt } : {}) });
+  for (const [rows, want, why] of [
+    [[], null, "nothing runs"],
+    [null, null, "no rows"],
+    [[row(300), row(100)], { at: 100, resumed: false, forClose: false }, "the earliest"],
+    [[row(300), row(null)], { at: null, resumed: false, forClose: false }, "one unknown makes it unknown"],
+    [[row(300), row(50, "close")], { at: 300, resumed: false, forClose: false }, "a close trigger's job does not count, the other decides"],
+    [[row(50, "close"), row(60, "close")], { at: null, resumed: false, forClose: true }, "every one a close trigger's"],
+    [[row(300), row(400, "started")], { at: 300, resumed: true, forClose: false }, "a later attempt or a recovery"],
+    [[row(300, "answer")], { at: 300, resumed: true, forClose: false }, "an answer's continuation"],
+    [[row(50, "close"), row(400, "answer")], { at: 400, resumed: true, forClose: false }, "a continuation beside a close trigger's job"],
+  ]) assert.deepEqual(runAskedOf(rows), want, why);
 });

@@ -100,8 +100,13 @@ Practical consequences:
   comment: only `pi:after:` in lowercase parses. Pull requests carry no tags here, so only a comment's `after` dates one.
 - Tags are one semicolon-separated string on the wire (`"performance;urgent"`); spacing is trimmed, so
   `a; b` and `a;b` behave the same.
-- The `pi-awaiting-input` tag of a parked job ([sessions](sessions.md#parked-jobs-the-agent-asks-then-waits)) is
-  written the same way: read `System.Tags`, add or remove that one tag, write the list back. These calls are tested
+- The `pi-awaiting-input` tag of a parked job ([sessions](sessions.md#parked-jobs-the-agent-asks-then-waits)), and the
+  `pi-working` tag of a work item a job is working on ([triggers](triggers.md#which-issues-a-job-is-working-on)), are
+  written the same way: read `System.Tags`, add or remove that one tag, write the list back. The write first tests the
+  revision it read, so a tag someone else added in between is not written over (a refused test reads the work item once
+  more), and a list that already says what is asked is not written at all. A work item answered without its revision
+  number is written without that test, and the worker logs `azure_tags_unversioned` with its number. Tags are matched
+  without regard to case, as Azure matches them. These calls are tested
   against recorded Azure responses only, not a live organisation.
 
 ## A work item does not name a repository

@@ -576,17 +576,21 @@ const JOB_STATES = Object.freeze(["active", "waiting", "prioritized", "paused", 
  * Whether a job of any of `items` (`workItemOf`'s spelling) waits or runs on any queue of the deployment, so one item never
  * has a follow-up beside another paid run. `queues()` the shared queue and every host's, or a throw when they could not be
  * listed. A queue not read whole throws: the job may be on the part not read. An approval's own deadline job, which waits
- * for days after the decision was made, is not a run of the item, and neither is the one of the id `except`, the job asking.
+ * for days after the decision was made, is not a run of the item while it waits (it is once it runs), and neither is the
+ * one of the id `except`, the job asking.
+ * `states` narrows the states read (issue #1508: `["active"]`, whether another job of an issue still runs, for its working
+ * marker); every state a job that has not ended can be in, by default.
  */
-export function makeItemBusy({ queues }) {
+export function makeItemBusy({ queues, states = JOB_STATES }) {
 	return async (items, { except = null } = {}) => {
 		for (const queue of await queues()) {
-			for (const state of JOB_STATES) {
+			for (const state of states) {
 				const jobs = await queue.getJobs([state], 0, FOLLOW_UP_JOBS_READ - 1);
 				for (const job of jobs) {
 					const data = job?.data;
 					if (except !== null && String(job?.id) === except) continue;
-					if (typeof data?.trigger?.deliveryId === "string" && data.trigger.deliveryId.startsWith("expiry-")) continue;
+					// The deadline job waits, delayed, for days; one that runs is a run of the item like any other (issue #1508).
+					if (state !== "active" && typeof data?.trigger?.deliveryId === "string" && data.trigger.deliveryId.startsWith("expiry-")) continue;
 					if (items.has(workItemOf(data?.kind, data?.repo, data?.target))) return true;
 				}
 				if (jobs.length >= FOLLOW_UP_JOBS_READ) throw Object.assign(new Error("a queue holds more jobs than were read"), { code: "queue-long" });

@@ -519,3 +519,18 @@ test("GitLab webhook jobs carry the trigger's subscription allowance, and a trig
 		}
 	}
 });
+
+// Issue #1508: the worker's own pi-working write is dropped by the self guard; GitLab matches the labels added, and the
+// marker is on no rule, so a person adding it starts nothing either.
+test("the worker's own pi-working label change starts no job, even under a rule that names the label", () => {
+	const working = { object_attributes: { iid: 5, title: "T", description: "B", action: "update", labels: [label("pi:frontend"), label("pi-working")] }, changes: { labels: { previous: [label("pi:frontend")], current: [label("pi:frontend"), label("pi-working")] } } };
+	const own = run(issuePayload({ ...working, user: { id: SELF_ID, username: "pi-bot" } }));
+	assert.equal(own.enqueue, false);
+	assert.equal(own.reason, "self");
+	assert.equal(run(issuePayload(working)).enqueue, false, "GitLab matches the labels added, and the marker is on no rule here");
+	// An operator's rule that names the marker: a person adding it fires the rule, the worker's own write never does.
+	const naming = { ...triggers, label: [{ index: 9, predicate: { any: ["pi-working"] }, flow: "frontend-fix" }] };
+	const as = (user) => filterGitLab(parseGitLabSubset(issuePayload({ ...working, user })), naming, knownFlows, SELF_ID, true, "wh-working");
+	assert.equal(as({ id: MEMBER, username: "dev" }).enqueue, true);
+	assert.equal(as({ id: SELF_ID, username: "pi-bot" }).reason, "self", "the self guard is what keeps the worker's write from starting a job");
+});

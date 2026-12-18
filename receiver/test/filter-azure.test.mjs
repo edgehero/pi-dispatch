@@ -397,3 +397,20 @@ test("Azure webhook jobs carry the trigger's subscription allowance, and a trigg
 		}
 	}
 });
+
+// Issue #1508: the worker writes the pi-working tag as its own identity, so the update is dropped by the self guard.
+test("the worker's own pi-working tag starts no job", () => {
+	const own = workItem({
+		resource: {
+			id: 7,
+			fields: { "System.ChangedBy": { oldValue: "A <a@example.com>", newValue: "pi-dispatch <pi-bot@example.com>" }, "System.Tags": { oldValue: "pi:go", newValue: "pi:go; pi-working" } },
+			revision: { fields: { "System.Title": "T", "System.Description": "B", "System.Tags": "pi:go; pi-working", "System.TeamProject": "Fabrikam" } },
+		},
+	});
+	assert.equal(run(own).reason, "self");
+	// An operator's rule that names the marker: the same tag change by a person fires it, the worker's own never does.
+	const naming = { ...triggers, label: [{ index: 0, predicate: { any: ["pi-working"] }, flow: "fix", repository: "widgets" }] };
+	const as = (changedBy) => filterAzure(parseAzureSubset({ ...own, resource: { ...own.resource, fields: { ...own.resource.fields, "System.ChangedBy": { oldValue: "A <a@example.com>", newValue: changedBy } } } }), naming, knownFlows, SELF, true, "delivery-guid");
+	assert.equal(as("Dev Person <dev@example.com>").enqueue, true);
+	assert.equal(as("pi-dispatch <pi-bot@example.com>").reason, "self", "the self guard is what keeps the worker's write from starting a job");
+});

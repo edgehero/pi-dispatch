@@ -427,8 +427,13 @@ export async function runJob(job, deps) {
 			else await deps.recordTouch?.(event);
 		} catch { deps.log?.("touch_record_pending", {}); }
 	};
+	// Issue #1508: the add of this job's issue's working marker (runAttempt, as its container starts), its promise kept so the
+	// removal is sent only after it settles: an add that outlives its bound must not land after the removal. Shared by
+	// reference through the deps every attempt of this job is handed. null: this job put none on.
+	const working = { add: null };
+	let threw = false;
 	try {
-		const result = withCanaryLoad(await runJobInner(job, { ...deps, recordTouch, recordTouchGap: () => { touchLineageSkipped = "source-unavailable"; }, canaryFacts }), canaryFacts);
+		const result = withCanaryLoad(await runJobInner(job, { ...deps, recordTouch, recordTouchGap: () => { touchLineageSkipped = "source-unavailable"; }, canaryFacts, working }), canaryFacts);
 		return result && typeof result === "object" && (touches.length || touchLineageSkipped) ? { ...result, ...(touches.length ? { touches } : {}), ...(touchLineageSkipped ? { touchLineageSkipped } : {}) } : result;
 	} catch (error) {
 		if (canaryFacts.load !== null && error && typeof error === "object") error.canaryLoad = canaryFacts.load;
@@ -444,7 +449,43 @@ export async function runJob(job, deps) {
 		}
 		if (touches.length && error && typeof error === "object") error.touches = touches;
 		if (touchLineageSkipped && error && typeof error === "object") error.touchLineageSkipped = touchLineageSkipped;
+		threw = true;
 		throw error;
+	} finally {
+		// Issue #1508: the run has ended. A job that put the marker on asks for it off however it ended, by a result or a throw
+		// (an infrastructure retry puts it on again when its next attempt's container starts). A job that never put it on asks
+		// only when it ended by a result (a refusal, an answer taken), to clear a marker kept for it, and the adapter then reads
+		// the issue first and writes only where the marker is. A throw before the container is a hold or a retry the pickup
+		// waits out and asks again (a private endpoint every few seconds), so it asks nothing. The removal waits for the add to
+		// settle, so it always lands last. It never throws, and changes no outcome. A stopping worker sends it without waiting:
+		// the shutdown's bound belongs to the run's record (index.mjs, wiring.test.mjs), and the worker exits soon after, so
+		// a stop that cuts a run short may leave the marker until the next job of the issue ends, as a crash does; a drained
+		// stop ends its runs first, and those removals are waited for.
+		if (job?.target?.type === "issue" && typeof deps?.workingLabel === "function" && (working.add !== null || !threw)) {
+			// `ran`: the add's own answer, true only when the forge took it (a skipped or refused add put nothing on, so the
+			// removal reads the issue first, as for a job that never asked).
+			const removal = (working.add ?? Promise.resolve(false)).then((added) => deps.workingLabel(job, false, { queueJobId: typeof deps.queueJobId === "string" ? deps.queueJobId : null, ran: added === true })).catch(() => {});
+			if (deps.workingShuttingDown?.() !== true && !(await settledWithin(removal, deps.workingLabelBoundMs))) deps.log?.("working_label_slow", { jobId: typeof deps.queueJobId === "string" ? deps.queueJobId : null, step: "off" });
+		}
+	}
+}
+
+/**
+ * Issue #1508: how long a job waits for its working marker, at its container's start and at its end. The marker decides
+ * nothing, and a forge or a Valkey that stopped answering (BullMQ's connections queue a command forever) must not hold a
+ * container's start or a run's end: past the bound the job goes on, and the write finishes, or not, on its own, the
+ * removal still after the add (runJob chains them). A bound that expires is logged as `working_label_slow`.
+ */
+export const WORKING_LABEL_BOUND_MS = 15_000;
+
+/** Whether `promise` (which never rejects) settled within the bound: true, or false when the bound ran out first. */
+async function settledWithin(promise, boundMs = WORKING_LABEL_BOUND_MS) {
+	const ms = Number.isSafeInteger(boundMs) && boundMs > 0 ? boundMs : WORKING_LABEL_BOUND_MS;
+	let timer;
+	try {
+		return await Promise.race([promise.then(() => true, () => true), new Promise((resolve) => { timer = setTimeout(() => resolve(false), ms); })]);
+	} finally {
+		clearTimeout(timer);
 	}
 }
 
@@ -819,6 +860,10 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		// (job, on) => Promise<void> (issue #625): add or remove the forge's parked marker. Never throws; the marker is a
 		// hint for the receiver, and the sidecar decides. The default does nothing.
 		parkedLabel = async () => {},
+		// (job, on, { queueJobId, ran }) => Promise<boolean> (issue #1508): add or remove the issue's working marker; an add
+		// answers true when the forge took it. Never throws; the marker decides nothing. The default does nothing. Put on here,
+		// as the container starts; taken off by `runJob`.
+		workingLabel = async () => {},
 		// () => Promise<unknown> (DES-AWAIT-INPUT-ENDS-THE-JOB): close this job's semantic dedup window once it has parked,
 		// so the answer is not swallowed against it. Takes no job: the key belongs to the REAL BullMQ job, which only the
 		// wiring holds (index.mjs binds queue.mjs's `releaseSemanticWindow` to it). Never throws. The default does nothing.
@@ -3397,6 +3442,16 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 			const noted = await deps.questionRuntime.started(deps.questionTaken);
 			if (noted.ok !== true) throw new InfraRetry("the start of the run that takes this answer could not be written down", { reason: "container-never-started", provider: job.provider ?? null, model: job.model ?? null, budgetReserved: true });
 			questionStartedAt = noted.at;
+		}
+		// Issue #1508: the issue's working marker goes on here, as its container starts, after every free gate, the reserve and
+		// the pickup's lock and scope waits, so a job refused or deferred before this point never puts it on. Before
+		// `containerAsked`, which must stand right before the container is asked for: the write never throws, but the collects
+		// below read `containerAsked` as "a container may have run" (dispatcher-wiring.test.mjs pins the pair). Once per job:
+		// a fallback attempt of the same job finds it on. `runJob` takes it off when the job's run ends, whatever the outcome.
+		// A job already stopped (a cancel, its time) or a stopping worker puts none on: the container will not start.
+		if (job?.target?.type === "issue" && deps.working && deps.working.add === null && deps.workingAborted?.() !== true && deps.workingShuttingDown?.() !== true) {
+			deps.working.add = Promise.resolve().then(() => workingLabel(job, true, { queueJobId: typeof deps.queueJobId === "string" ? deps.queueJobId : null })).catch(() => {});
+			if (!(await settledWithin(deps.working.add, deps.workingLabelBoundMs))) log("working_label_slow", { jobId: typeof deps.queueJobId === "string" ? deps.queueJobId : null, step: "on" });
 		}
 		containerAsked = true;
 		const { canaryLoad: canaryLoadOfRun = null, loaded: loadedOfRun = null, thinkingLevel: thinkingOfRun = null, code, aborted, abortReason, turns, tokens, session, usage, context, detached, exitReason, approval: approvalMetadata = null, askDigest = null, approvalDigest = null, exitWhy = null, exitCostRefusal = null, exitLineCode = null, exitAuth: exitAuthResult = null, waitDigest = null, exitOomKilled = false, memoryLimit = null, resources: ranResources = null, progress: ranProgress = null, skillSteps: ranSteps = null, roadmapMoves: roadmapMovesOfRun = null, checkpoint: ranCheckpoint = null, recovery: ranRecovery = null, lingering = false, clientKilled = false, started = null, cancelRequested = false, workerShuttingDown = false } = await ranNoting(() => runContainer({ job: containerJob, token, prepared, checkSecretFilesPlacement: () => checkSecretFilesPlacement(job, { prepared }), secrets, ...(mainDeclared !== null ? { mainCredential: mainDeclared } : {}), ...(roleDeclared !== null ? { secondaryCredential: roleDeclared } : {}), ...(Object.keys(secretFiles).length > 0 ? { secretFiles } : {}), ...(subscriptionAuth.length ? { subscriptionAuth } : {}), ...(bundleKeys !== null ? { bundleKeys } : {}), ...(stepFacts.value !== null ? { skillSteps: stepFacts.value } : {}), user: jobUser?.user ?? null, home: jobUser?.home ?? null, relabel: jobUser?.relabel === true, ...(modelEndpoints?.endpoints?.length > 0 ? { modelEndpoints } : {}), ...(privateGrant.length > 0 ? { privateEndpoints: privateGrant } : {}), ...(exitAuth ? { exitAuth: true } : {}), ...(transcriptStderr ? { transcriptStderr: true } : {}), ...(steerStdin ? { steerStdin: true } : {}), ...(jobSize ? { size: jobSize } : {}), ...(Number.isSafeInteger(jobUser?.hostCpus) ? { hostCpus: jobUser.hostCpus } : {}), ...(Number.isSafeInteger(cpuBudgetCenti) ? { cpuBudgetCenti } : {}), ...(Array.isArray(jobUser?.unenforced) && jobUser.unenforced.length > 0 ? { unenforced: jobUser.unenforced } : {}), ...(checkpointArgs !== null ? { recover: true, recovering: isRecovery, checkpoint: checkpointArgs } : {}), ...(activityWatch !== null ? { activityWatch, onActivityArmed: deps.onActivityArmed ?? null, requestStop: deps.requestStop ?? null, noteActivity: deps.noteActivity ?? null, ...(credentialRefresh !== null ? { credentialRefresh } : {}) } : {}), ...(timeLimit !== null ? { timeLimit } : {}) }), credentialFacts);

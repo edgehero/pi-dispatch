@@ -18,6 +18,7 @@
 import { explainReason } from "@edgehero/pi-dispatch/reason-catalog";
 import { isTodo } from "@edgehero/pi-dispatch/question-todo";
 import { SETUP_RERUN_REASONS, WORK_LANES } from "@edgehero/pi-dispatch/work-lanes";
+import { ITEM_CLOSE_SKEW_MS } from "@edgehero/pi-dispatch/item-closed";
 import { MERGE_GATE_REASON_WORDS } from "../../merge-gate-view.mjs";
 import { forgeLinkOf } from "../../read-model.mjs";
 import { localShort } from "@edgehero/pi-dispatch/local-item";
@@ -414,11 +415,28 @@ function refLink(card, view) {
 /**
  * That a running task's issue, or the pull request it is, closed meanwhile (#1309 part 4), as the subject of a sentence, or
  * null: its run goes on, since only a person stops one. From the look's own facts, so it may come half an hour late.
+ *
+ * Issue #1514: a job asked for after the close was asked for the closed item, such as the deploy test labelled on a merged
+ * pull request, so nothing closed while it worked. That is judged by when the running jobs were ASKED for (`runAsked`: a
+ * queue time, which a retry keeps, or a recovery's base run's), never by when the current attempt began, which every retry
+ * moves. The continuation of a run answered in the console, and a recovery with no base run's time, go on with work asked
+ * for before, so they are always said; a close trigger's own job is never. A polled job's queue time is the poll's, up to
+ * a cycle after its event, so a label added just before a close may read as asked after it.
+ * The ask must be `ITEM_CLOSE_SKEW_MS` past the close (forge times are whole seconds, the queue time the receiver's clock), so
+ * an ask right at the close is said. Where either time is unknown it is said too: a close mid-run must not be hidden, and a
+ * needless note costs a glance. On GitLab and Azure a pull request's close time is the look's own, and an issue's state is
+ * not read there, so the note may come a look late, or not at all for an issue.
  */
 export function closedWhileWorking(card) {
   if (card?.lane !== "work") return null;
-  if (card.type === "pull_request") return card.pr?.state === "merged" || card.pr?.state === "closed" ? `Its pull request ${card.pr.state === "merged" ? "merged" : "closed"} while pi works` : null;
-  return card.itemState === "closed" ? "Its issue closed while pi works" : null;
+  const askedAfter = (closedAt) => {
+    const asked = card.runAsked;
+    if (asked === null || typeof asked !== "object" || asked.resumed === true) return false;
+    if (asked.forClose === true) return true;
+    return Number.isSafeInteger(closedAt) && Number.isSafeInteger(asked.at) && asked.at >= closedAt + ITEM_CLOSE_SKEW_MS;
+  };
+  if (card.type === "pull_request") return (card.pr?.state === "merged" || card.pr?.state === "closed") && !askedAfter(card.pr.closedAt) ? `Its pull request ${card.pr.state === "merged" ? "merged" : "closed"} while pi works` : null;
+  return card.itemState === "closed" && !askedAfter(card.closedAt) ? "Its issue closed while pi works" : null;
 }
 
 /** One task's card, the WorkShell card's `tk`. */

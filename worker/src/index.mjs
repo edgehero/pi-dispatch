@@ -584,6 +584,16 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				// When the answer came, for the council the question was put to (issue #1240), as the pickup hands it.
 				replyReceivedAt: Number.isSafeInteger(job.data?.replyReceivedAt) && job.data.replyReceivedAt >= 0 ? job.data.replyReceivedAt : Number.isSafeInteger(job.timestamp) ? job.timestamp : null,
 				...(said.comment ? { comment: said.comment } : {}),
+				// Issue #1508: an answer starts no container, so it puts no working marker on, but it asks at its end whether one
+				// kept for another job can come off; a stopping worker does not wait for that (the shutdown's bound is the
+				// record's), as for a run. A seam that throws reads as stopping.
+				workingShuttingDown: () => {
+					try {
+						return shuttingDown() === true;
+					} catch {
+						return true;
+					}
+				},
 			});
 		} catch (error) {
 			const project = recordBeforePickup.projectFor(job);
@@ -2807,6 +2817,11 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				// recorded as the stop it was. After the `...deps` spread, like the bound injections above: a wiring cannot
 				// claim a removal its processor does not make.
 				killedClientSafeguard: hostBudget !== null && (!multiHost || (job.queueName ?? QUEUE) !== QUEUE),
+				// Issue #1508: whether this job was stopped (a cancel, its time) or the worker is stopping, for the issue's working
+				// marker: a stopped job puts none on, and a stopping worker does not wait for the marker's removal, so the shutdown
+				// bound stays the record's (wiring.test.mjs sums the bounds). After the spread, like the injections above.
+				workingAborted: () => signal.aborted === true,
+				workingShuttingDown: () => shuttingDownNow(),
 			});
 			// Issue #1309: a job dropped since its item closed takes back the mark that its wait was satisfied, or the next
 			// request on its target would be refused as superseded by a job that never ran.

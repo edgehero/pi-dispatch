@@ -64,6 +64,9 @@ Each guide keeps the notes about its own feature. [The last sections](#notes-kep
 15. **Before 5.7.5**, if an always-on automation will write `request` on its questions, upgrade every worker and every
    console first: an earlier worker refuses that page, and an earlier console shows none of its questions there
    ([the 5.7.5 notes](#575-an-always-on-automations-question-reads-as-a-jobs-and-home-shows-what-ran)).
+16. **Before 5.7.7**, if a tool or automation of yours acts on a label that appears on an issue, have it leave
+   `pi-working` alone: from 5.7.7 the worker puts it on every issue a job is working on and takes it off again
+   ([the 5.7.7 notes](#577-an-issue-says-when-a-job-is-working-on-it)).
 
 ## The order
 
@@ -398,6 +401,59 @@ version 5 stays the same: older readers ignore the extra key, and newer readers 
 Upgrade the job image to get the fix; an older image still has the metadata-only cache. No worker, receiver or
 console coupling, kept state, backup path or migration changes. These files never survive their container, so
 there is no older-state detector to register and nothing to undo on rollback.
+
+## 5.7.8: a draft is never ready to merge, and a receipt whose post failed is tried again
+
+5.7.8 ships everything since 5.7.7: issue #1520 (pull request #1521), issue #1522 (pull request #1523) and the first part
+of issue #1422 (pull request #1506). A pull request
+that is still a draft is no longer counted or drawn under Ready to merge, whatever its checks and reviews say, and the
+GitLab and Azure DevOps reads of a pull request now say whether it is a draft, as GitHub's and Forgejo's did. And a label
+job's receipt ([completion receipts](github.md#completion-receipts-for-polled-label-jobs)) whose post failed, for
+example while the forge or the network was down for a few minutes, is tried again after 1, 5 and 15 minutes by the
+worker that ended the job, as long as the job still ended that way. And `pi-dispatch doctor` says how much space is free on
+the disk behind the jobs, sandbox, logs and artifacts folders, and warns under 15% ([sizing](sizing.md)); it deletes nothing
+and holds no job back. pi stays at 1.10.0. Nothing stored changes, and no
+file or job version moves.
+
+- **What you will see:** a draft moves from Ready to merge to In review on the console. In the worker's log, three new
+  lines may appear: `receipt_posted` when a later try landed, `receipt_post_failed` for a try that did not, and
+  `receipt_lost` when the worker gave up, stopped, or found the job had been run again. A tool that reads the receipts
+  may meet the same receipt twice when a post that seemed to fail had landed; the newest receipt for a job is its end,
+  so a second copy says the same thing. One case reads wrong: a job run again and then removed from the queue within
+  those twenty minutes can get its first end's receipt after the retry's own.
+- **The usual order:** the job image, then every worker and every console together, then every receiver and the poller
+  (their dependency range moves to `^5.7.8`), and the sandbox gateway if you run one. The job image changes in its
+  version alone, so images you derived from 5.7.7's keep working until you rebuild them.
+- **In a mixed fleet**, a receipt posted by an older worker is still posted once, and an older console still draws a
+  green, approved draft under Ready to merge. The other way round, a newer console beside an older worker keeps a
+  GitLab or Azure DevOps pull request that was a draft when first found, and was marked ready since, in In review until
+  an upgraded worker looks at it again (within 30 minutes). Right after a full upgrade the same holds for one look.
+- **To go back to 5.7.7**, nothing needs undoing.
+
+## 5.7.7: an issue says when a job is working on it
+
+5.7.7 ships everything since 5.7.6: issue #1508 (pull requests #1509 to #1513) and issue #1514 (pull requests #1515 and
+#1516). While
+a job of an issue runs, the issue carries the label `pi-working` (a tag on an Azure DevOps work item): the worker puts it
+on as the job's container starts and takes it off when the run ends, unless another job of the same issue still runs
+([which issues a job is working on](triggers.md#which-issues-a-job-is-working-on)). And a task whose job started after
+its issue or pull request closed, such as a test deploy started on a merged pull request, no longer says that it closed
+while pi works, nor offers to cancel it for that reason; a retry, a recovery or an answer of a run that was working when
+its item closed still does. pi stays at 1.10.0. Nothing stored changes, and no file or job version moves.
+
+- **What you will see:** a new label on your issues while jobs run. GitHub and GitLab make it the first time it is used,
+  and on Forgejo the worker makes it in each repository, as it does `pi-awaiting-input`. It needs no permission beyond
+  the write access to issues the status comments use. There is no setting to turn it off. If a tool of yours acts on a
+  new label on an issue, have it leave `pi-working` alone.
+- **The usual order:** the job image, then every worker and every console together, then every receiver and the poller
+  (their dependency range moves to `^5.7.7`), and the sandbox gateway if you run one. The worker puts the label on and
+  the console reads the close time; the job image changes in its version alone, so images you derived from 5.7.6's keep
+  working until you rebuild them.
+- **In a mixed fleet**, a job an older worker runs puts no label on and takes none off, so an issue may keep the label
+  after such a job ends while a newer worker's job of it was running too. The next job of that issue to end on an
+  upgraded worker takes it off.
+- **To go back to 5.7.6**, take the label off any issue that still has it once the older release runs: that release
+  never takes it off.
 
 ## 5.7.6: a console answer is taken at once
 
