@@ -63,12 +63,17 @@ test("the default branch, a tip by its exact ref, Azure's own merge base, and a 
 		[`GET ${R}/commits/${SHA}/mergebases?otherCommitId=${TIP}&api-version=7.1-preview.1`]: { value: [{ commitId: BASE }] },
 		[`GET ${R}/pullrequests/12?api-version=7.1`]: pr({ status: "completed", lastMergeCommit: { commitId: MERGED } }),
 		[`GET ${R}/pullrequests/13?api-version=7.1`]: pr({ status: "abandoned" }),
+		[`GET ${R}/pullrequests/14?api-version=7.1`]: pr({ isDraft: true }),
+		[`GET ${R}/pullrequests/15?api-version=7.1`]: pr({ isDraft: undefined }),
 	});
 	assert.equal(await defaultBranchOf({ request, repo: REPO }), "main");
 	assert.equal(await branchTipOf({ request, repo: REPO, branch: "pi/issue-1" }), SHA, "the filter is a prefix: only the exact ref counts");
 	assert.equal(await mergeBaseOf({ request, repo: REPO, base: "main", head: SHA }), BASE);
-	assert.deepEqual(await pullRequestStateOf({ request, repo: REPO, number: 12 }), { merged: true, closed: true, head: SHA, mergeCommit: MERGED });
-	assert.deepEqual(await pullRequestStateOf({ request, repo: REPO, number: 13 }), { merged: false, closed: true, head: SHA, mergeCommit: null });
+	assert.deepEqual(await pullRequestStateOf({ request, repo: REPO, number: 12 }), { merged: true, closed: true, head: SHA, mergeCommit: MERGED, draft: false });
+	assert.deepEqual(await pullRequestStateOf({ request, repo: REPO, number: 13 }), { merged: false, closed: true, head: SHA, mergeCommit: null, draft: false });
+	// Issue #1520: isDraft, and no word at all is not "ready".
+	assert.equal((await pullRequestStateOf({ request, repo: REPO, number: 14 })).draft, true);
+	assert.equal((await pullRequestStateOf({ request, repo: REPO, number: 15 })).draft, null);
 	const twoBases = fakeRequest({ [refs("main", [])[0]]: { value: [{ name: "refs/heads/main", objectId: TIP }] }, [`GET ${R}/commits/${SHA}/mergebases?otherCommitId=${TIP}&api-version=7.1-preview.1`]: { value: [{ commitId: BASE }, { commitId: MERGED }] } });
 	assert.equal(await mergeBaseOf({ request: twoBases, repo: REPO, base: "main", head: SHA }), null, "several merge bases: not one base to diff against");
 	assert.equal(await issueAuthorCanWrite(), null, "not read on Azure yet; the loader keeps label and issue grants away");

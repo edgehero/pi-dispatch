@@ -8755,7 +8755,8 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
 - **Azure DevOps' reads** (issue #1231, REST API 7.1, not yet measured: #1253): `GET .../git/repositories/{repo}/pullrequests?
   searchCriteria.sourceRefName=refs/heads/<b>&searchCriteria.status=active` (`pullRequestId`, `lastMergeSourceCommit.commitId`,
   `targetRefName`, `createdBy.id`, `isDraft`, `forkSource`); `GET .../refs?filter=heads/<b>` (the exact `name`'s
-  `objectId`); `GET .../commits/{head}/mergebases?otherCommitId=<tip>` (7.1-preview.1); `GET .../commits/{sha}/statuses?latestOnly=true`
+  `objectId`); a pull request `GET .../pullrequests/{pr}` (`status`, `lastMergeSourceCommit.commitId`, `lastMergeCommit.commitId`, and
+  `isDraft` since 2026-12-18, #1520); `GET .../commits/{head}/mergebases?otherCommitId=<tip>` (7.1-preview.1); `GET .../commits/{sha}/statuses?latestOnly=true`
   (`state`, `context.genre`, `context.name`); `GET {project}/_apis/policy/evaluations?artifactId=vstfs:///CodeReview/
   CodeReviewId/{projectId}/{pr}` (7.1-preview.1, `projectId` the repository's `project.id`; every blocking evaluation but
   minimum approvers counts: `status`, `configuration.type.id`, `isEnabled`, `isBlocking`,
@@ -8770,7 +8771,7 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   its `sha` is the head), each by `status`; an author's `access_level` of `GET /members/all/:id` (404 no
   member); `GET /protected_branches` (`name`, `merge_access_levels` and `push_access_levels` with `access_level`,
   `user_id` or `group_id`) and the project's `only_allow_merge_if_pipeline_succeeds`; a merge request's `state`, `sha`,
-  `merge_commit_sha` or `squash_commit_sha`. Lists are read 100 a page to an empty page, at most 10. A new branch word,
+  `merge_commit_sha` or `squash_commit_sha`, and `draft` or `work_in_progress` (AMENDED 2026-12-18, #1520). Lists are read 100 a page to an empty page, at most 10. A new branch word,
   `jobs-can-merge`.
 - **Forgejo's fields** (issue #1231, measured on Forgejo 14.0.5): the run's pull request from `GET
   /repos/{o}/{r}/pulls?state=open&limit=50&page=<n>` (read to an empty page, at most 10; more with none found is not
@@ -8949,7 +8950,7 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   owner in `head=` and in the path is read without case. Neither a status nor a review moves
   `updated_at` at once, so nothing is skipped by it. A 403 or 404 is null, never passed; a 403 whose
   `x-ratelimit-remaining` is 0 is the spent hour, raised as a 429 the reads do not take for unreadable. GitLab
-  and Azure DevOps read through the gate's own reads (`limitedWorkReads`): the open pull request, its state and checks,
+  and Azure DevOps read through the gate's own reads (`limitedWorkReads`): the open pull request, its state (a draft too, since #1520) and checks,
   with `review` and `mergeable` `unknown` and no counts, until each forge's lab (Forgejo's reads are the next bullet's).
 - **Forgejo's reads (NEW 2026-12-13, #1309 part 3)**, in `worker/src/merge-gate-forgejo-reads.mjs`, **MEASURED** on Forgejo
   14.0.5 (`worker/test/fixtures/work-lab/forgejo.json`). No route sent an ETag or a rate header, so every read is whole.
@@ -9049,7 +9050,7 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   `work`, `you`, `review`, `merge`, `done`) or none, in this order: `you` (a question or approval waits and no answer is
   being worked), `work` (a job runs), `line` (a job waits), `you` (its open pull request left by a merge-mode gate, its
   checks failed, or `mergeable` conflict; `line` instead while `followUp.word` is `held` and `look` is neither `stopped` nor
-  `capped`, for the failed checks, the conflict and a gate that left it for `checks-failed`), `merge` (the gate's `would-merge` or `waiting`, or checks passed and approved),
+  `capped`, for the failed checks, the conflict and a gate that left it for `checks-failed`), `merge` (the gate's `would-merge` or `waiting`, or checks passed and approved, never for a draft: `pr.draft` keeps it in `review`, AMENDED 2026-12-18),
   `review` (an open pull request), `done` (merged or closed, or the issue closed with none open, within `WORK_DONE_MS`,
   24 hours); `since` from times a look does not rewrite. The console reads the followed items from the due sets, their
   facts in one MGET, and what runs, waits and asks from the snapshot's own rows and `readPendingOnTargets` (on the item
@@ -23131,3 +23132,4 @@ is said before a run draws it.
 | 2026-12-15 (#1470, a To do in the browser) | **`INT-CONSOLE-CHAT-API` AMENDED**: `dispatch_answer` takes `todo`, `reference` and `day` for a To do, its card is a `todo-report` or a `todo-hold`, and `chat:card:*` holds either. **`INT-CONSOLE-AUDIT-LOG` AMENDED**: where the four To do kinds come from; the kinds, their target and what they leave out are unchanged. **`INT-QUESTION-STATE-CONTRACT` AMENDED**: a hold's `moved` and `noteBy`, what another day keeps and what a `note` left out does, `same` in the public shape, in the version 3 that no release has written yet. **`INT-CONSOLE-STATE-API` AMENDED** in what the snapshot's `answering` is for a question that waits on its record; `/api/state` carries neither it nor `answeringBy`, and `STATE_VERSION` is UNCHANGED, checked. **`INT-WORK-RECORD` AMENDED**: an item whose request is answered by a job that names none is in `line` by that request. `INT-REQUEST-FIELDS-CONTRACT` and `INT-REASON-CATALOG` UNCHANGED, checked: no field and no reason is new, and `awaiting-input` names the task's page beside the terminal. |
 | 2026-12-16 (#1495, a resident's request) | **`INT-RESIDENT-RUNTIME-CONTRACT` AMENDED**, "Its questions": a `question` block may carry `request`, a job's question's request fields in their wire form, judged by their contract against the forge of its `item`, with no image and no To do; its digest covers it only where present; stored as a job's request, its priority and counts public. Also **`INT-QUESTION-STATE-CONTRACT` AMENDED**, "A resident's question": its record keeps `request` (`storedPageRequest`, no version raised: a reader that does not know it skips it) and its public shape the request's priority and counts. UNCHANGED, checked: `INT-RUN-HISTORY-FILE-CONTRACT` (a resident's question has no run). A console re-reading a stored page judges a request's blocks and links by their shape alone (`stored`), since their forge was judged where the page was taken. |
 | 2026-12-17 (#1508, a marker while a job works) | UNCHANGED, checked: `INT-RUN-HISTORY-FILE-CONTRACT` (the run record gains no field: the marker's writes are logged, `working_label_failed`, `working_label_kept` and `working_label_read_failed`, with a job id, a forge kind, a status code or an error code, never a forge's words), the job data (`JOB_DATA_VERSION` stays, no field is added: the marker's state lives in the attempt), `INT-TRIGGERS-FILE-CONTRACT` (no field, version or vocabulary: the marker is always on) and the Valkey key families (none added: the running jobs are read from the queues). |
+| 2026-12-18 (#1520, a draft is not ready to merge) | **`INT-WORK-RECORD` AMENDED**, "Lane facts and lanes": `laneOf` never puts a draft pull request in `merge`, whatever its checks, its review or the gate's word; `pr.draft` keeps it in `review`, and a red draft still goes to `you` or `line` as before. On GitLab and Azure DevOps the merge gate's `pullRequestStateOf` also returns `draft` (GitLab's `draft` or `work_in_progress`, Azure's `isDraft`, null where the answer has no boolean), and the limited work reads pass it on, so every look reads a merge request's draft and not only the first find. UNCHANGED, checked: `REQ-WORK-ITEMS` (its status names the six lanes, and no lane's rule), `REQ-OPERATOR-CONSOLE-SCREENS` (Ready to merge still links to the forge), `INT-CONSOLE-STATE-API` (`work` keeps its shape; only a count moves between two lanes), the facts record's fields and `WORK_LANES`. **`INT-MERGE-GATE-STATE` AMENDED**: GitLab's merge request read names `draft` or `work_in_progress`, and Azure DevOps' single pull request read, which the list never named, is listed with `isDraft`; the gate's decisions and keys are UNCHANGED, checked (it reads the state's fields by name and does not use the new one). `DES-WORK-LANES` AMENDED. |

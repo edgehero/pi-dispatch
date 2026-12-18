@@ -188,7 +188,11 @@ export async function issueAuthorCanWrite({ request, repo, number }) {
 	return level === null ? null : level >= GITLAB_DEVELOPER;
 }
 
-/** A merge request's state for the agreement reads: `{ merged, closed, head, mergeCommit }`, or null. */
+/**
+ * A merge request's state for the agreement reads: `{ merged, closed, head, mergeCommit, draft }`, or null. `draft` is
+ * read as the merge adapter reads it (`draft`, or the older `work_in_progress`), and null when the answer carries neither
+ * as a boolean, so the work look keeps what it knew rather than call it ready (issue #1520).
+ */
 export async function pullRequestStateOf({ request, repo, number }) {
 	let data;
 	try {
@@ -199,8 +203,9 @@ export async function pullRequestStateOf({ request, repo, number }) {
 	}
 	const merged = data?.state === "merged";
 	const commit = [data?.merge_commit_sha, data?.squash_commit_sha].find((sha) => SHA.test(sha ?? "")) ?? null;
+	const draft = data?.draft === true || data?.work_in_progress === true ? true : typeof data?.draft === "boolean" || typeof data?.work_in_progress === "boolean" ? false : null;
 	// GitHub's merged pull request is also closed; a merged merge request reads the same here.
-	return { merged, closed: merged || data?.state === "closed", head: SHA.test(data?.sha ?? "") ? data.sha : null, mergeCommit: merged ? commit : null };
+	return { merged, closed: merged || data?.state === "closed", head: SHA.test(data?.sha ?? "") ? data.sha : null, mergeCommit: merged ? commit : null, draft };
 }
 
 /**

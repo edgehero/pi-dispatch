@@ -58,13 +58,24 @@ test("a branch's tip, GitLab's own merge base, and a merge request's state", asy
 		[`GET ${P}/repository/merge_base?refs[]=main&refs[]=${SHA}`]: { id: BASE },
 		[`GET ${P}/merge_requests/7`]: mr({ state: "merged", squash_commit_sha: MERGED }),
 		[`GET ${P}/merge_requests/8`]: mr({ state: "closed" }),
+		[`GET ${P}/merge_requests/9`]: mr({ draft: true }),
+		[`GET ${P}/merge_requests/10`]: mr({ draft: undefined, work_in_progress: true }),
+		[`GET ${P}/merge_requests/11`]: mr({ draft: undefined }),
+		[`GET ${P}/merge_requests/12`]: mr({ draft: false, work_in_progress: true }),
+		[`GET ${P}/merge_requests/13`]: mr({ draft: undefined, work_in_progress: false }),
 	});
 	assert.equal(await branchTipOf({ request, repo: REPO, branch: "pi/issue-cron-docs" }), SHA);
 	assert.equal(await branchTipOf({ request, repo: REPO, branch: "gone" }), null);
 	assert.equal(await mergeBaseOf({ request, repo: REPO, base: "main", head: SHA }), BASE);
 	assert.equal(await mergeBaseOf({ request, repo: REPO, base: "develop", head: SHA }), null);
-	assert.deepEqual(await pullRequestStateOf({ request, repo: REPO, number: 7 }), { merged: true, closed: true, head: SHA, mergeCommit: MERGED });
-	assert.deepEqual(await pullRequestStateOf({ request, repo: REPO, number: 8 }), { merged: false, closed: true, head: SHA, mergeCommit: null });
+	assert.deepEqual(await pullRequestStateOf({ request, repo: REPO, number: 7 }), { merged: true, closed: true, head: SHA, mergeCommit: MERGED, draft: false });
+	assert.deepEqual(await pullRequestStateOf({ request, repo: REPO, number: 8 }), { merged: false, closed: true, head: SHA, mergeCommit: null, draft: false });
+	// Issue #1520: a draft as the merge adapter reads one, and no word at all is not "ready".
+	assert.equal((await pullRequestStateOf({ request, repo: REPO, number: 9 })).draft, true);
+	assert.equal((await pullRequestStateOf({ request, repo: REPO, number: 10 })).draft, true, "the older work_in_progress");
+	assert.equal((await pullRequestStateOf({ request, repo: REPO, number: 11 })).draft, null, "no boolean in the answer");
+	assert.equal((await pullRequestStateOf({ request, repo: REPO, number: 12 })).draft, true, "either word, as the merge adapter reads them");
+	assert.equal((await pullRequestStateOf({ request, repo: REPO, number: 13 })).draft, false, "the older word alone");
 });
 
 test("checks: every pipeline of the head, the worst holding; anything still to run waits; an unknown status fails", async () => {
