@@ -120,7 +120,7 @@ the item's facts and what the fleet says runs and waits on it (`laneOf` in `work
 | Needs you (`you`) | a question or approval waits on it and nobody's answer is being worked on, an [always-on automation's question](residents.md#its-questions) that names it among them; or, with nothing running or waiting on it, its last run could not start for the setup (below), or its open pull request was left for a person by a merge grant in merge mode, or its checks failed or it does not merge cleanly and no [follow-up](follow-ups.md) goes back to its job for that |
 | Working (`work`) | a job of it runs |
 | In line (`line`) | a job of it is queued, delayed, dated or held, and none runs; or its checks failed or it does not merge cleanly, and a follow-up waits to go back to its job; or somebody holds the [To do](questions.md#a-to-do) it asked for until a day, whatever its pull request needs |
-| Ready to merge (`merge`) | its open pull request's checks passed and it is approved, or the merge gate would merge it or waits to |
+| Ready to merge (`merge`) | its open pull request is not a draft, and either its checks passed and it is approved, or the merge gate would merge it or waits to. A draft is never here, whatever its checks, its review or the merge gate say: no forge merges a draft, and a job may keep its pull request a draft until its work is done |
 | In review (`review`) | its pull request is open (a draft too) and nothing above holds |
 | Done (`done`) | its pull request merged or closed, or its issue closed with none open, in the last 24 hours |
 

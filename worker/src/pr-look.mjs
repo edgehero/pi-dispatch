@@ -54,7 +54,9 @@ export function limitedWorkReads(gate) {
 			const got = await gate.pullRequestStateOf({ request, repo, number });
 			if (got === null || !SHA.test(got.head ?? "")) return null;
 			const state = got.merged ? "merged" : got.closed ? "closed" : "open";
-			return { etag: null, number, state, draft: null, head: got.head, branch: null, base: null, authorId: null, headRepo: null, mergeable: state === "open" ? "unknown" : null, closedAt: null };
+			// Its draft is the state read's own (issue #1520): without it a merge request found as a draft kept that word for
+			// good, since an open one is never searched for again. Null where the forge's answer carried none keeps what was known.
+			return { etag: null, number, state, draft: typeof got.draft === "boolean" ? got.draft : null, head: got.head, branch: null, base: null, authorId: null, headRepo: null, mergeable: state === "open" ? "unknown" : null, closedAt: null };
 		},
 		async checkCountsOf({ request, repo, sha }) {
 			const { state, names } = await gate.checksStateOf({ request, repo, sha });

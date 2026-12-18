@@ -37,7 +37,7 @@ const GATE_READY = new Set(["would-merge", "waiting"]);
  *           cleanly and no follow-up goes back to its job for that (it is off, only recorded, stopped, or cannot be sent)
  *   line    its checks failed or it does not merge cleanly, and a follow-up waits to go back to its job, held or asked for once
  *           more by a person (#1309 part 3)
- *   merge   its open pull request's checks passed and it is approved, or the gate would merge it or waits to
+ *   merge   its open pull request is not a draft, and its checks passed and it is approved or the gate would merge it or waits to
  *   review  its pull request is open (a draft too) and nothing above holds
  *   done    its pull request merged or closed, or its issue closed with none open, in the last 24 hours
  *
@@ -74,8 +74,13 @@ export function laneOf(facts, live = {}, now = Date.now()) {
 	const goesBack = (facts?.followUp?.word === "held" || asked !== null) && facts.look !== "stopped" && facts.look !== "capped";
 	if (open && gate?.mode === "merge" && gate.outcome === "left" && !(goesBack && gate.reason === "checks-failed")) return { lane: "you", since: at(gate.at) ?? pushed };
 	if (open && isRed(facts)) return goesBack ? { lane: "line", since: asked ?? pushed } : { lane: "you", since: pushed };
-	if (open && GATE_READY.has(gate?.outcome)) return { lane: "merge", since: at(gate.at) ?? pushed };
-	if (open && facts.checks?.state === "passed" && facts.review === "approved") return { lane: "merge", since: pushed };
+	// A draft is never ready to merge, whatever its checks, its review or the gate say: no forge merges one as it is, and a
+	// job may keep its pull request a draft until its work is done, so an approval of its head is not the last word. It
+	// waits in review (issue #1520). The gate itself never decides `would-merge` or `waiting` on a draft; its word meets
+	// one only when the pull request went back to draft after the decision.
+	const undrafted = open && pr.draft !== true;
+	if (undrafted && GATE_READY.has(gate?.outcome)) return { lane: "merge", since: at(gate.at) ?? pushed };
+	if (undrafted && facts.checks?.state === "passed" && facts.review === "approved") return { lane: "merge", since: pushed };
 	if (open) return { lane: "review", since: pushed };
 	const ended = pr !== null ? at(pr.closedAt) : facts?.itemState === "closed" ? at(facts.closedAt) : null;
 	if (ended !== null && now - ended < WORK_DONE_MS) return { lane: "done", since: ended };
