@@ -41,6 +41,23 @@ A size isolates **memory and CPU**, and nothing else.
   cache back before it kills anything (measured: a `512m` container reading 1.2 GB of files peaked at exactly `512m`,
   with no kill). That is why a peak at the limit raises no suggestion, and only a confirmed out of memory kill does.
 
+## Disk space in doctor
+
+`pi-dispatch doctor` reads filesystem capacity for `PI_JOBS_DIR`, `PI_SANDBOX_DIR`, `PI_LOGS_DIR`
+and `PI_ARTIFACTS_DIR`, with the same defaults as the worker. Each line shows MiB available to the
+worker account, total MiB and the free percentage. Less than 15% available is a warning, not a
+job-start gate. Run doctor as the worker account so reserved blocks and directory access match.
+If a directory does not exist yet, doctor measures its nearest existing ancestor and says so.
+A permission error, I/O error or unsupported capacity read warns that space is unknown.
+
+These are filesystem readings, not directory sizes. Several lines can describe the same disk;
+do not add them together. They do not measure free space inside a Docker Desktop or OrbStack VM.
+For Docker's images, containers, volumes and build cache, inspect `docker system df` separately;
+that command reports usage, not the VM filesystem's free space.
+
+This observation does not add size-based sweeping, image or build-cache pruning, automatic pause,
+or host-failure retries. Retention remains time-based, and one job can still fill the disk.
+
 ## How many CPUs a job's tools see
 
 A job's memory is a hard limit at its size, but its CPUs are only a weight, and nothing inside the container can see a
