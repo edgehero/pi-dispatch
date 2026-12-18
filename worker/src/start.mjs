@@ -174,6 +174,7 @@ import { makeResidentMessages } from "./resident-messages.mjs";
 import { makeResidentForgeRead, makeResidentForgeReader } from "./resident-forge-read.mjs";
 import { artifactsComment } from "./artifacts-comment.mjs";
 import { endedReceipt, terminalReceipt } from "./terminal-receipt.mjs";
+import { makeReceiptPoster, receiptStands } from "./receipt-post.mjs";
 import { makeSessionStore } from "./session-store.mjs";
 import { scrubCredentials } from "./redact.mjs";
 import { makeCheckCouncilOff, makeCheckOnceSpent, makeCheckPortfolioFlag, makeCheckRoadmapFlag, makeCheckPrivateEndpoints, makeCheckQuotaReserve, makeCheckRetainSandbox, makeCheckSwitchedOff, makeCheckWaitSkew, makeDisarmOnce, makeSwitchedOffSince, watchSwitches, makeFindThinkingLevel, makeFindSecretBundle, makeFindLocks, declaredLocks } from "./triggers-file.mjs";
@@ -1172,6 +1173,8 @@ export async function startWorker(
 		// Issue #646: the steer inbox relay's factory, a seam so a wiring test sees the client and host it is bound to.
 		makeInboxRelay: makeInboxRelayFn = makeInboxRelay,
 		makeStatusCommenter: makeStatusCommenterFn = makeStatusCommenter,
+		// Issue #1522: the receipt poster, so a test drives its tries on a clock of its own.
+		makeReceiptPoster: makeReceiptPosterFn = makeReceiptPoster,
 		// Issue #644: the progress key's bounded read, a seam so a wiring test can hand `recordRun` an earlier attempt's
 		// comment id without a Valkey.
 		readProgressKey: readProgressKeyFn = readProgressKey,
@@ -3860,9 +3863,11 @@ export async function startWorker(
 
 	// HOISTED out of the deps literal (issue #288): the terminal failed listener below needs the same
 	// adapter the processor gets, and two bodies would drift exactly where drift costs a public comment.
+	// It resolves false exactly when a forge job's comment was not posted, its post failing or its forge's auth not coming
+	// up (issue #1522: the receipt poster tries such a receipt again), true otherwise: a skip, or a local job's stdout line.
 	const comment = async (job, text) => {
-		if (job?.answerDraft || job?.purpose === "answer-draft" || isTaskDraft(job)) return;
-		if (!await draftReplyMayPost(job)) return;
+		if (job?.answerDraft || job?.purpose === "answer-draft" || isTaskDraft(job)) return true;
+		if (!await draftReplyMayPost(job)) return true;
 		// Best-effort: the processor awaits comment() inside its try, so a rejection here would
 		// corrupt the job outcome and could drive a wrong retry / second PR (CONST-RETRY-INFRA-ONLY).
 		// This adapter NEVER throws.
@@ -3888,13 +3893,27 @@ export async function startWorker(
 				await forge.host.postStatusComment(job, job.target, text, token);
 			} catch (err) {
 				log("comment_failed", { jobId: job?.id, reason: err?.message });
+				return false;
 			}
-			return;
+			return true;
 		}
 		// A local job, or a forge-backed one whose auth never came up. Either way there is nowhere to
-		// post, so the line on stdout IS the completion signal (REQ-LOCAL-JOB-VISIBILITY).
+		// post, so the line on stdout IS the completion signal (REQ-LOCAL-JOB-VISIBILITY). For a forge job that is a post
+		// that did not happen (its auth may come back: an unreachable forge at a restart), so it answers false.
 		log("comment", { jobId: job?.id, text });
+		return !forge;
 	};
+	// Issue #1522: a label job's receipt whose post failed is tried again (`receipt-post.mjs`), each time only while the
+	// job's queue state still says what the receipt says: completed or failed for good, at the same `finishedOn`. A job an
+	// operator ran again under its id (state changed, or a later `finishedOn`) drops it, and a job already removed from the
+	// queue cannot run again, so its receipt still stands (`receiptStands`). The queue is the job's own (`queueName`).
+	const receiptPoster = makeReceiptPosterFn({ log });
+	extraClosers.push({ close: () => receiptPoster.close() });
+	const postReceipt = (job, data, receipt, state) => receiptPoster.post({
+		jobId: job?.id,
+		send: () => comment(data, receipt),
+		stands: () => receiptStands(queueNamed(job?.queueName), job, state),
+	});
 
 	// Issue #646 (DES-STEER-LATE-MESSAGE-RESUME-OR-REPLY): what a late forge message becomes at a steer-armed run's final
 	// outcome, for all three settle sites (the processor, the host-lost sweep, the failed listener): the run's semantic
@@ -5311,11 +5330,12 @@ export async function startWorker(
 			// its returned outcome; one whose record ended it already has its line.
 			endUnrecorded(job, { outcome: result?.outcome ?? null, reason: result?.reason ?? null });
 			// A zero-artifact run needs the same scheduling evidence as one that kept files. Only this event proves the
-			// queue accepted completion; recordRun is earlier and cannot attest it. Posting is best-effort, never retried.
+			// queue accepted completion; recordRun is earlier and cannot attest it. A failed post is tried again (issue #1522,
+			// `postReceipt` above) while the job stays completed.
 			// Issue #971: a label job that RETURNED a refusal or a stop gets the ended receipt instead, after the comment that
 			// says why (the processor's own, or the refusal net's), which the processor awaited before it returned.
 			const receipt = terminalReceipt({ job, result }) ?? endedReceipt({ job, result });
-			if (receipt !== null) void comment(job.data, receipt);
+			if (receipt !== null) void postReceipt(job, job.data, receipt, "completed");
 			// The hook's POLICY half (issue #288): worker-abort, runner-policy and provider-auth-refused RETURN, so they land here
 			// and never in the failed listener -- a failed-only mount would miss exactly the paid terminals
 			// the feature exists for. Folded into the existing listener body, never a second w.on: the
@@ -5396,7 +5416,7 @@ export async function startWorker(
 				// explanation is on the item first. The adapter never throws, so the chain always reaches the receipt.
 				if (!settledElsewhere) {
 					const ended = endedReceipt({ job, error: err });
-					void comment({ ...job.data, id: job.id }, failedComment(err)).then(() => (ended !== null ? comment({ ...job.data, id: job.id }, ended) : undefined));
+					void comment({ ...job.data, id: job.id }, failedComment(err)).then(() => (ended !== null ? postReceipt(job, { ...job.data, id: job.id }, ended, "failed") : undefined));
 				}
 				onFailure?.({ jobId: job?.id, outcome: "failed", reason: typeof err?.reason === "string" ? err.reason : "infra" });
 			}

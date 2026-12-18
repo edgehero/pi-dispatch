@@ -158,8 +158,10 @@ Its `pi-dispatch-terminal:v1` marker identifies the exact `gh-poll-e<ID>` job. T
 completion only: the work still needs its ordinary checks and independent review.
 
 Failed jobs, attempts awaiting retry, recoveries, replicas and runs parked for input or approval get no such receipt.
-A successful final retry of the original job remains eligible. Posting is
-best-effort; an unavailable forge or a process exit can lose it. Missing receipts, including those on older jobs,
+A successful final retry of the original job remains eligible. When the post fails (an error from the forge or the
+network, or a forge login that did not come up), the worker tries it again after 1, 5 and 15 minutes, while the job
+still ended that way, and logs `receipt_lost` when it gives up. A worker that stops before its last try can still lose
+it. Missing receipts, including those on older jobs,
 remain unknown. The worker neither reconstructs them from agent reports nor repeats a paid job to obtain one.
 See [the exact protocol](../specs/interfaces.md#int-forge-terminal-receipt) and [upgrade notes](upgrading.md#completed-label-job-receipts-920).
 
@@ -179,7 +181,7 @@ removing it and adding it again asks again. An operator can retry a failed job u
 receipt for a job is its end. A dated request that ends silently (a duplicate, a replaced or cancelled date, a job
 label removed before the date, a held request still pending, an item or trigger gone) gets no receipt either, since
 asking again by the label is not what it needs. The same limits apply as for completion receipts: polled label jobs
-only, no recoveries or replicas, best-effort posting, and a check of who posted it. See [the exact protocol](../specs/interfaces.md#int-forge-ended-receipt).
+only, no recoveries or replicas, a failed post tried again for about twenty minutes, and a check of who posted it. See [the exact protocol](../specs/interfaces.md#int-forge-ended-receipt).
 
 ## Answering a question a skill asked
 
