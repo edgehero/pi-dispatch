@@ -392,6 +392,31 @@ Then remove the ones older than a few minutes whose command is `cat /p/cpu.max` 
 `sh -c 'echo "<number> 100000" > /p/cpu.max'` with `docker rm <ID> ...`. They never ran, so removing them changes
 nothing.
 
+## 5.7.8: a draft is never ready to merge, and a receipt whose post failed is tried again
+
+5.7.8 ships everything since 5.7.7: issue #1520 (pull request #1521) and issue #1522 (pull request #1523). A pull request
+that is still a draft is no longer counted or drawn under Ready to merge, whatever its checks and reviews say, and the
+GitLab and Azure DevOps reads of a pull request now say whether it is a draft, as GitHub's and Forgejo's did. And a label
+job's receipt ([completion receipts](github.md#completion-receipts-for-polled-label-jobs)) whose post failed, for
+example while the forge or the network was down for a few minutes, is tried again after 1, 5 and 15 minutes by the
+worker that ended the job, as long as the job still ended that way. pi stays at 1.10.0. Nothing stored changes, and no
+file or job version moves.
+
+- **What you will see:** a draft moves from Ready to merge to In review on the console. In the worker's log, three new
+  lines may appear: `receipt_posted` when a later try landed, `receipt_post_failed` for a try that did not, and
+  `receipt_lost` when the worker gave up, stopped, or found the job had been run again. A tool that reads the receipts
+  may meet the same receipt twice when a post that seemed to fail had landed; the newest receipt for a job is its end,
+  so a second copy says the same thing. One case reads wrong: a job run again and then removed from the queue within
+  those twenty minutes can get its first end's receipt after the retry's own.
+- **The usual order:** the job image, then every worker and every console together, then every receiver and the poller
+  (their dependency range moves to `^5.7.8`), and the sandbox gateway if you run one. The job image changes in its
+  version alone, so images you derived from 5.7.7's keep working until you rebuild them.
+- **In a mixed fleet**, a receipt posted by an older worker is still posted once, and an older console still draws a
+  green, approved draft under Ready to merge. The other way round, a newer console beside an older worker keeps a
+  GitLab or Azure DevOps pull request that was a draft when first found, and was marked ready since, in In review until
+  an upgraded worker looks at it again (within 30 minutes). Right after a full upgrade the same holds for one look.
+- **To go back to 5.7.7**, nothing needs undoing.
+
 ## 5.7.7: an issue says when a job is working on it
 
 5.7.7 ships everything since 5.7.6: issue #1508 (pull requests #1509 to #1513) and issue #1514 (pull requests #1515 and
