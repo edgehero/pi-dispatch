@@ -9,6 +9,7 @@ import { createChildWatch, linuxProc } from "../src/child-watch.mjs";
 import { COST_CAP, TOKEN_BUDGET } from "../src/outcome.mjs";
 import { CHILD_LEDGER_NAME, childLedger, createUsageMeter, pinPriceTable, publishPriceTable, STOP_MESSAGES, writeFileAtomic } from "../src/usage-meter.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
+import { checkLedgerCache } from "./helpers/ledger-cache.mjs";
 
 /**
  * Issue #500 part E, with REAL pi children: the parent's hook (child-watch.mjs) folds what a pi child's own meter
@@ -34,6 +35,10 @@ if (!piIndexUrl && process.env.PI_DISPATCH_REQUIRE_LOADER_TESTS === "1") {
 }
 const skip = piIndexUrl ? false : `pi not installed (node ${process.version} < 22.19.0); CI runs these`;
 const linuxOnly = skip || (process.platform === "linux" ? false : "the detector reads /proc: Linux only");
+
+// The image contract runs this file without a tmpfs, so these replacements also exercise its container layer.
+// This proof needs no pi session and must run even when the real-child tests below are unavailable.
+test("the image filesystem preserves the newest spend across 2,000 pairs of atomic ledger rewrites (#1450)", checkLedgerCache);
 
 const PRELOAD_URL = new URL("../src/child-preload.mjs", import.meta.url).href;
 const RPC_ENTRY = piIndexUrl ? join(dirname(dirname(fileURLToPath(piIndexUrl))), "dist", "bundle", "rpc-entry.js") : "";

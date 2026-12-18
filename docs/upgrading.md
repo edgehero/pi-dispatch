@@ -392,6 +392,16 @@ Then remove the ones older than a few minutes whose command is `cat /p/cpu.max` 
 `sh -c 'echo "<number> 100000" > /p/cpu.max'` with `docker rm <ID> ...`. They never ran, so removing them changes
 nothing.
 
+## Next release: a child's last ledger write is not missed
+
+Issue #1450 changes only the job image's private, short-lived child ledgers: each atomic write now leads with a
+fixed-width increasing `revision`, so inode reuse within one filesystem clock tick cannot hide the latest spend.
+The parent checks that prefix before reusing a full read ([child metering](costs.md#pi-child-processes)). Ledger
+version 5 stays the same: older readers ignore the extra key, and newer readers read a ledger without it whole.
+Upgrade the job image to get the fix; an older image still has the metadata-only cache. No worker, receiver or
+console coupling, kept state, backup path or migration changes. These files never survive their container, so
+there is no older-state detector to register and nothing to undo on rollback.
+
 ## 5.7.8: a draft is never ready to merge, and a receipt whose post failed is tried again
 
 5.7.8 ships everything since 5.7.7: issue #1520 (pull request #1521), issue #1522 (pull request #1523) and the first part

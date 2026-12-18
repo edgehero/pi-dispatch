@@ -7243,6 +7243,17 @@ passes are bounded (the bullet above); the session and fork-source turns are as 
     it never calls.
 - **The parent's fold, STOP and detector (issue #500 part E)**: `child-watch.mjs`, the `children` hook `run-job.mjs`
   hands `installProcessUsageMeter`. It runs on every tick of the meter's re-arm interval (1 s) and once at teardown.
+  - **Ledger cache (AMENDED 2026-12-17, #1450).** Atomic child ledger writes, starting and done stubs included,
+    lead with `{"revision":"<16 lowercase hex digits>",`: a process-local increasing counter, never reused for
+    that process's ledger name, refusing a write rather than wrapping. The fold opens without following links or
+    blocking, validates the descriptor, and compares metadata plus this 31-byte prefix with the last good read.
+    Only both equal skip the full read; a legacy ledger without the prefix is read whole every pass. A changed
+    ledger is read through the same descriptor as its prefix, so a concurrent rename cannot mix generations.
+    Rejected: metadata alone, even nanosecond bigint timestamps, since inode reuse and same-tick equal-length
+    replacements can collide. No retained descriptors, clock-resolution assumption or sleep. As before, deliberate
+    forged ledger contents are not a security boundary. `ledger-cache.test.mjs` repeats 2,000 pairs of same-length
+    atomic rewrites; the image contract runs it on the container layer, deliberately without a tmpfs. A separate
+    fake forces identical metadata, since a filesystem need not exhibit a collision in every stress run.
   - **One pass.** First the fold: `foldChildLedgers` with the last pass's result as `prev`, retiring the `done` files of
     dead processes. A directory that cannot be listed (the agent removed it) is made again, mode 0700, when nothing
     else stands at its path (a file or link the agent put there is not made over), and counted once as unmetered.
@@ -26980,6 +26991,7 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 
 | Date | Change |
 |---|---|
+| 2026-12-17 (#1450) | **`DES-USAGE-METER-VIA-API-PROVIDER-REGISTRY` AMENDED**: the child ledger cache checks a non-repeating write revision in a fixed-size prefix as well as metadata, so inode reuse in one filesystem clock tick cannot hide spend. Legacy ledgers are read whole. **UNCHANGED, checked**: `CONST-BUDGET-BEFORE-TOKENS`, `REQ-TOKEN-ACCOUNTING-AND-CAPS`, `DES-DOLLAR-RESERVE-AND-SETTLE` and `INT-RUN-HISTORY-FILE-CONTRACT`: no cap, settlement or kept record changes. |
 | 2026-12-16 (#1422, first part) | `DES-DOCTOR-RESULTS-PUBLISHED` AMENDED: read-only per-store host filesystem capacity observations, below-15% advisory warnings, explicit ancestor and unreadable cases. UNCHANGED, checked: `DES-RETENTION-SWEEPS-ON-A-TIMER` (no sweep changes), `DES-HOST-BUDGET` (no admission or reservation changes), `INT-DOCTOR-RESULTS-KEY` (existing derived dirs checks and publication policy), `CONST-BUDGET-BEFORE-TOKENS` and `CONST-RETRY-INFRA-ONLY` (no paid path or retry changes). Docker/VM usage, cleanup, automatic pause and host recovery remain open. |
 | 2026-12-12 (#1409, pi 1.10.0 review) | `DES-TRIGGER-THINKING-CLAMPS-PER-MODEL` reverified against the published 1.10.0 artifact, including Astra API and ChatGPT minimum levels, every requested level and the upward search to `max`. Its clamping rule and fork distinction are UNCHANGED, checked. |
 | 2026-12-12 (#1403, pi 1.10.0) | `DES-MCP-TARGETED-LIFECYCLE` gains the verified pending-namespace and process-group-hook facts from the published artifact. Its wait-before-prompt and bounded shutdown are UNCHANGED, checked. `DES-USAGE-METER-VIA-API-PROVIDER-REGISTRY`, `DES-DOLLAR-RESERVE-AND-SETTLE` and `DES-ADMIN-VIA-PI-EXTENSION` UNCHANGED, checked: Astra uses existing Responses guards, the renderer retains its width rules, and no extension API use changes. |

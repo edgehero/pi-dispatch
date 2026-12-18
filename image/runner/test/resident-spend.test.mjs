@@ -9,7 +9,7 @@ import { createCredentialRefresher, CREDENTIAL_FILE, readCredentialDrop } from "
 import { createExitWriter } from "../src/exit-line.mjs";
 import { COST_CAP, EXIT_INFRA, EXIT_POLICY, MODEL_NOT_ALLOWED, OVER_CAP_CAUSE } from "../src/outcome.mjs";
 import { hideSessionModelChoice, RESIDENT_HOLD_SPENT, RESIDENT_HOLD_SPENT_WHYS, RESIDENT_MODEL_UNLISTED, RESIDENT_TURNS_SPENT, residentExitFields } from "../src/resident.mjs";
-import { callCostBound, childLedger, createCostGuard, createModelGuard, createPolicyGuard, createUsageMeter, foldChildLedgers, ledgerInflightMatched, ledgerUnansweredBound, makeHardStopStream, parseChildLedger, wrapModelRuntime } from "../src/usage-meter.mjs";
+import { callCostBound, childLedger, createCostGuard, createModelGuard, createPolicyGuard, createUsageMeter, foldChildLedgers, ledgerInflightMatched, ledgerUnansweredBound, makeHardStopStream, parseChildLedger, wrapModelRuntime, writeChildLedger } from "../src/usage-meter.mjs";
 import { DREX_MAX } from "./helpers/catalog-models.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
@@ -158,14 +158,14 @@ test("a child ledger carries what its unanswered calls owe and its tickets in fl
 
 test("the fold sums the children's unanswered bounds and says whether every call they count in flight holds a ticket", async () => {
 	const dir = tempDir("resident-spend-fold-");
-	writeFileSync(join(dir, "101.0123456789abcdef.json"), await childText({ inflight: 1 }));
-	writeFileSync(join(dir, "202.fedcba9876543210.json"), await childText());
+	writeChildLedger({ dir, name: "101.0123456789abcdef.json", text: await childText({ inflight: 1 }) });
+	writeChildLedger({ dir, name: "202.fedcba9876543210.json", text: await childText() });
 	const both = foldChildLedgers({ dir });
 	assert.deepEqual([both.unansweredBoundMicros, both.inflightMatched, both.inflightMicros], [1600, true, 1000]);
 	const bare = JSON.parse(await childText({ inflight: 1 }));
 	delete bare.inflightCalls;
 	delete bare.unansweredBoundMicros;
-	writeFileSync(join(dir, "303.00000000000000aa.json"), JSON.stringify(bare));
+	writeChildLedger({ dir, name: "303.00000000000000aa.json", text: JSON.stringify(bare) });
 	const unknown = foldChildLedgers({ dir });
 	assert.deepEqual([unknown.unansweredBoundMicros, unknown.inflightMatched], [null, false]);
 });
@@ -174,10 +174,10 @@ test("a ledger that said what its unanswered calls owe may not take it back: a f
 	const dir = tempDir("resident-spend-shrink-");
 	const name = "101.0123456789abcdef.json";
 	const first = JSON.parse(await childText());
-	writeFileSync(join(dir, name), JSON.stringify(first));
+	writeChildLedger({ dir, name, text: JSON.stringify(first) });
 	const prev = foldChildLedgers({ dir });
 	assert.equal(prev.unmetered, 0);
-	writeFileSync(join(dir, name), JSON.stringify({ ...first, unansweredBoundMicros: 100, totals: { ...first.totals } }));
+	writeChildLedger({ dir, name, text: JSON.stringify({ ...first, unansweredBoundMicros: 100, totals: { ...first.totals } }) });
 	const fell = foldChildLedgers({ dir, prev });
 	assert.equal(fell.unmetered, 1, "800 fell to 100");
 	assert.equal(fell.unansweredBoundMicros, 800, "the mark keeps what it reached");
@@ -185,7 +185,7 @@ test("a ledger that said what its unanswered calls owe may not take it back: a f
 
 test("guardFields adds the children's bounds to a resident's, and leaves a bound out when a child's part is unknown", async () => {
 	const dir = tempDir("resident-spend-watch-");
-	writeFileSync(join(dir, "101.0123456789abcdef.json"), await childText({ inflight: 1 }));
+	writeChildLedger({ dir, name: "101.0123456789abcdef.json", text: await childText({ inflight: 1 }) });
 	const meter = createUsageMeter({ maxTokens: null, maxCostMicros: 100_000, rootSessionId: "root" });
 	const guard = createPolicyGuard({ maxCostMicros: 100_000, log: () => {}, bounds: { unresolved: () => 0 } });
 	const hook = createChildWatch({ dir, meter, guard: () => guard, log: () => {}, proc: null });
@@ -196,7 +196,7 @@ test("guardFields adds the children's bounds to a resident's, and leaves a bound
 	const bare = JSON.parse(await childText({ inflight: 1 }));
 	delete bare.inflightCalls;
 	delete bare.unansweredBoundMicros;
-	writeFileSync(join(dir, "202.fedcba9876543210.json"), JSON.stringify(bare));
+	writeChildLedger({ dir, name: "202.fedcba9876543210.json", text: JSON.stringify(bare) });
 	hook.sample();
 	const unknown = hook.guardFields(guard.snapshot());
 	assert.deepEqual([Object.hasOwn(unknown, "unansweredBoundMicros"), Object.hasOwn(unknown, "inflightBoundMicros"), unknown.costUnanswered], [false, false, 2]);
@@ -206,7 +206,7 @@ test("the children's settled spend past the cap stops the job with the cause tha
 	const dir = tempDir("resident-spend-cause-");
 	const ledger = JSON.parse(await childText());
 	ledger.spentMicros = 5000;
-	writeFileSync(join(dir, "101.0123456789abcdef.json"), JSON.stringify(ledger));
+	writeChildLedger({ dir, name: "101.0123456789abcdef.json", text: JSON.stringify(ledger) });
 	const stops = [];
 	const meter = createUsageMeter({ maxTokens: null, maxCostMicros: 1000, rootSessionId: "root", onStop: (reason, detail) => stops.push([reason, detail]) });
 	const guard = createPolicyGuard({ maxCostMicros: 1000, log: () => {} });

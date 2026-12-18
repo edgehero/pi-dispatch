@@ -4394,7 +4394,8 @@ export function createPolicyGuard({ maxCostMicros = null, allowedModels = null, 
 //   - Name: `<pid>.<nonce>.json` (CHILD_LEDGER_NAME): the child's pid in decimal, a nonce of 16 lowercase hex
 //     characters. Any other name is ignored, so the directory can also hold the parent's `STOP` and `SPENT`, a wait
 //     claim (`CLAIM.<gen>`, issue #985) and the temporary file of an atomic write (it must not end in `.json`).
-//   - Written whole, by rename, as compact JSON of at most CHILD_LEDGER_MAX_BYTES (64 KiB).
+//   - Written whole, by rename, as compact JSON of at most CHILD_LEDGER_MAX_BYTES (64 KiB). writeChildLedger leads
+//     with a fixed-width `revision` (issue #1450), checked before reusing a read; absent means always read whole.
 //   - Every field is required, in every state:
 //       { "v": 5,
 //         "state": "starting" | "running" | "done",
@@ -4653,28 +4654,29 @@ const GONE = Symbol("gone");
 const BAD = Symbol("bad");
 const UNCHANGED = Symbol("unchanged");
 
-/**
- * A file's identity and version, from a bigint stat: inode, size, and the change and modify times in nanoseconds.
- * A rename (the format's only way to write) changes the inode; an in-place write changes the ctime, which no user can
- * set back. Equal signatures mean the bytes the last read saw.
- */
+// Issue #1450: inode reuse and a filesystem's clock tick can make distinct atomic writes have identical stats.
+// A single writer owns each ledger name for its process lifetime. Its non-repeating revision leads the JSON, so
+// checking it costs a bounded read, not a full ledger read. Legacy files without the prefix are never cached.
+const LEDGER_PREFIX_BYTES = Buffer.byteLength("{\"revision\":\"0000000000000000\",");
+const LEDGER_PREFIX = /^\{"revision":"[0-9a-f]{16}",$/;
+
+function ledgerSignature(stat, prefix) {
+	return LEDGER_PREFIX.test(prefix) ? `${signature(stat)}:${prefix}` : null;
+}
+
+/** A metadata hint, never sufficient on its own to skip a ledger read. */
 function signature(stat) {
 	return `${stat.ino}:${stat.size}:${stat.mtimeNs}:${stat.ctimeNs}`;
 }
 
 /**
  * One file's `{ text, sig }`, or GONE (it vanished after the listing), BAD, or UNCHANGED (its signature is `known`, so
- * there is nothing new to read). Stat'ed first without following a link, so an unchanged file costs one lstat. Then
+ * there is nothing new to read). An unchanged ledger costs an open, stat and fixed-size prefix read. It is
  * opened without following a symlink and without blocking (a FIFO opened for reading would hang the runner's event
  * loop, and with it every brake), held to a regular file of at most CHILD_LEDGER_MAX_BYTES, and read through the
  * descriptor so a swap after the check reads nothing new. Strict UTF-8.
  */
 function readLedger(fs, path, known, maxBytes = CHILD_LEDGER_MAX_BYTES) {
-	try {
-		if (known !== null && signature(fs.lstatSync(path, { bigint: true })) === known) return UNCHANGED;
-	} catch (error) {
-		return error?.code === "ENOENT" ? GONE : BAD;
-	}
 	let fd;
 	try {
 		fd = fs.openSync(path, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0) | (fs.constants.O_NONBLOCK ?? 0));
@@ -4684,15 +4686,24 @@ function readLedger(fs, path, known, maxBytes = CHILD_LEDGER_MAX_BYTES) {
 	try {
 		const stat = fs.fstatSync(fd, { bigint: true });
 		if (!stat.isFile() || stat.size > BigInt(maxBytes)) return BAD;
-		const buffer = Buffer.alloc(maxBytes + 1);
+		const prefix = Buffer.alloc(LEDGER_PREFIX_BYTES);
 		let length = 0;
+		while (length < prefix.length) {
+			const read = fs.readSync(fd, prefix, length, prefix.length - length, null);
+			if (read === 0) break;
+			length += read;
+		}
+		const sig = ledgerSignature(stat, prefix.subarray(0, length).toString("utf8"));
+		if (known !== null && sig === known) return UNCHANGED;
+		const buffer = Buffer.alloc(maxBytes + 1);
+		prefix.copy(buffer, 0, 0, length);
 		while (length < buffer.length) {
 			const read = fs.readSync(fd, buffer, length, buffer.length - length, null);
 			if (read === 0) break;
 			length += read;
 		}
 		if (length > maxBytes) return BAD;
-		return { text: new TextDecoder("utf-8", { fatal: true }).decode(buffer.subarray(0, length)), sig: signature(stat) };
+		return { text: new TextDecoder("utf-8", { fatal: true }).decode(buffer.subarray(0, length)), sig };
 	} catch {
 		return BAD;
 	} finally {
@@ -4704,7 +4715,7 @@ function readLedger(fs, path, known, maxBytes = CHILD_LEDGER_MAX_BYTES) {
 	}
 }
 
-const DEFAULT_LEDGER_FS = { readdirSync, lstatSync, openSync, fstatSync, readSync, closeSync, constants };
+const DEFAULT_LEDGER_FS = { readdirSync, openSync, fstatSync, readSync, closeSync, constants };
 
 /**
  * Fold every child ledger in `dir` (issue #500): PURE apart from the injected `fs`, and cumulative through `prev`, the
@@ -4715,9 +4726,9 @@ const DEFAULT_LEDGER_FS = { readdirSync, lstatSync, openSync, fstatSync, readSyn
  *   - a file that is malformed in any part, says `metered: false`, shrank in anything, or vanished is counted
  *     unmetered ONCE, keeps the mark it had (nothing, if it was never good) and is never read again;
  *   - a file that vanished between the listing and the read is a vanished file if it was known, and unseen if not;
- *   - a file whose signature has not changed since its last read is not read again (one lstat; it is still listed,
- *     so it can still vanish). A `done` file is read like any other: `state` is not a number the mark holds, so a
- *     forged `done` with unchanged numbers would otherwise blind the fold to a live child's later writes;
+ *   - a file whose metadata AND leading write revision match its last read costs only a bounded prefix read;
+ *     without a revision it is read whole every time. A `done` file is read like any other: `state` is not a number
+ *     the mark holds, so a forged `done` with unchanged numbers would otherwise blind the fold to a live child's later writes;
  *   - RETIREMENT (issue #500 part E's review): a file, in ANY state, whose process `retire(pid, name, entry)` says is
  *     gone is folded into the `retired` aggregate as it stands (its mark, its charge, its pid; a `running` file's
  *     unresolved calls stay counted) and its name is kept in a set, so it is never read or listed again; a file of a
@@ -5303,6 +5314,15 @@ export function writeFileAtomic({ dir, name, text, fs = DEFAULT_WRITE_FS, random
 
 const DEFAULT_WRITE_FS = { openSync, fstatSync, writeSync, closeSync, renameSync, rmSync, constants };
 
+let ledgerRevision = 0n;
+
+/** Every atomic ledger write, including a preload stub, gets a fresh fixed-width prefix (issue #1450). */
+export function writeChildLedger({ text, ...options }) {
+	if (!text.startsWith("{") || ledgerRevision === 0xffffffffffffffffn) throw new Error("cannot stamp child ledger");
+	const revision = (++ledgerRevision).toString(16).padStart(16, "0");
+	writeFileAtomic({ ...options, text: `{"revision":"${revision}",${text.slice(1)}` });
+}
+
 /**
  * A control file's text, or null when it does not exist. Read like a ledger (readLedger: no link, no blocking open, a
  * regular file of at most CHILD_LEDGER_MAX_BYTES, strict UTF-8); anything else throws, and the caller fails closed.
@@ -5497,7 +5517,7 @@ export async function startChildMeter({
 				const reserved = child.metered ? Math.max(0, floor - ledger.totals.calls) : 0;
 				ledger.totals.calls += reserved;
 				ledger.totals.unresolved += reserved;
-				writeFileAtomic({ dir, name, text: JSON.stringify(ledger), fs: writeFs });
+				writeChildLedger({ dir, name, text: JSON.stringify(ledger), fs: writeFs });
 			} catch {
 				// The fold has no notion of a stale file, so a write that failed would leave an older, smaller ledger
 				// that still says metered. Instead the child stops (isStopped below) and is unmetered from here on.
