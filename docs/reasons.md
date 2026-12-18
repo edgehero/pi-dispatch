@@ -166,8 +166,16 @@ whose main model is not on its list, or one of whose listed models declares a fa
 (`why: fallback-unlisted`); nothing is spent. During the run, the runner refuses a call to a model off the list, or a
 request changed in a way the list does not allow.
 
+This includes any `pi` subprocess or Node process the job starts that calls a model through pi, such as a repository's
+own tests driving a session with pi's `faux` provider or a registered stand-in provider. The runner's child watch judges
+every child's reported model against the job's list and stops the job when one is off it, even when that test provider
+makes no network call and spends nothing: a provider name reported by a child cannot be exempted without opening the
+list.
+
 What to do: check the trigger's `run.models` and the deployment's `PI_ALLOWED_MODELS`, and list every model the job
-may call, fallbacks included, or check the job log for a refused request. See [triggers.md](triggers.md).
+may call, fallbacks included, or check the job log for a refused request. If the job stopped while running the
+repository's tests, leave tests that call models through pi out of the job's test command and run them in CI instead.
+See [triggers.md](triggers.md).
 
 ### subscription-allowance
 

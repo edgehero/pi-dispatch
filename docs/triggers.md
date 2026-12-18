@@ -1465,6 +1465,12 @@ Inside the container the runner checks every call before it is sent:
   `chat_template_kwargs` or `service_tier`, change how a model answers, not which one, and pass. A hook
   that edits those same settings is refused, because hooks are denied by default: `samplingParams` is
   checked against a short list of keys that route, a hook against a short list of keys it may change.
+- Every `pi` subprocess and Node process that loads pi's model runtime inside the job is held to the same
+  list. A job with a model list therefore cannot run a repository's own tests that call models through pi
+  (for example tests using pi's `faux` provider or a registered stand-in provider): the child watch stops
+  the job as `model-not-allowed` even though those tests make no network call and spend nothing, because
+  a provider name a child reports cannot be exempted without opening the list. A repository with such
+  tests runs them in CI and leaves them out of the job's own test command.
 
 Two things about a hook that changes the model, which an operator reading the usage ledger should know:
 
