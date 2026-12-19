@@ -2643,14 +2643,13 @@ test("an answer to a question asked without a conversation that a worker binds i
   }
 });
 
-test("what an answer says is quoted on one line and cut, from the words the worker reads", live, async () => {
+test("the preview keeps the whole question while the prior answer quote stays on one bounded line", live, async () => {
   const s = await answerScene({ reason: "awaiting-input", run: { awaitInput: true } });
   try {
     await asked(s, { options: "choice", choices: [{ key: "per-key", label: "Per API key" }, { key: "per-account", label: "Per account" }], text: `Per key,\n\n  or per account? ${"x".repeat(200)}` });
     const chosen = await s.answer({ text: undefined, choice: "per-key" });
     assert.deepEqual(chosen.plan.said, { decision: null, label: "Per API key", words: null });
-    assert.equal(chosen.ask.length, 140);
-    assert.ok(chosen.ask.startsWith("Per key, or per account? xxx") && chosen.ask.endsWith("x…"));
+    assert.equal(chosen.ask, `Per key,\n\n  or per account? ${"x".repeat(200)}`, "the preview keeps the final clause and the original line breaks");
     const own = await s.answer({ text: `Per account,\r\nplease. ${"y".repeat(300)}` });
     assert.equal([...own.plan.said.words].length, 140);
     assert.ok(own.plan.said.words.startsWith("Per account, please. yyy"));

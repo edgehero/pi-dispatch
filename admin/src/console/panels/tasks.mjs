@@ -28,7 +28,7 @@ import { STEP_STATE_WORDS, stepStates, stepsFileText } from "../../skill-steps-w
 import { startedAgain, WORK_OUTCOME_WORDS, workAskedWord, workItemOfRun, workSpentTail } from "../../work-view.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
-import { NEED_FLAGGED, NEED_WHY, itemMark, needItemHtml, onItsTask, recordAnswered, wholeWithin } from "../needs-you.mjs";
+import { NEED_FLAGGED, NEED_WHY, itemMark, itemWordOf, needItemHtml, onItsTask, recordAnswered, wholeWithin } from "../needs-you.mjs";
 import { folderEnded, folderFacts, folderNeed, folderSaid } from "./folder-task.mjs";
 import { TODO_WORDS, todoDayText, todoHoldText, todoListText, todoPlace, todoReleaseForm, todoReportedText, todoReturnedHtml, todoStory, todoWordsOf } from "../todo-part.mjs";
 import { answeredHtml, answeringJobOf } from "./request.mjs";
@@ -52,7 +52,7 @@ export const TASK_WORDS = Object.freeze({
   everyone: "Everyone",
   pi: "pi",
   people: "People",
-  hints: Object.freeze({ line: "Started, waiting its turn", work: "pi is on it", you: "Only a person can move these", review: "A pull request is open", merge: "Checks passed and approved", done: "Merged or closed today" }),
+  hints: Object.freeze({ line: "Started, waiting its turn", work: "pi is on it", you: "Tasks waiting for a person", review: "A pull request is open", merge: "Checks passed and approved", done: "Merged or closed today" }),
   hintsOwn: Object.freeze({ review: "A change waits for a person", done: "Applied or dropped today" }),
   hintsBoth: Object.freeze({ review: "A pull request is open, or a change waits", done: "Merged, applied or closed today" }),
   partial: "Part of the work could not be read, so a lane may hold more. The next refresh tries again.",
@@ -539,7 +539,7 @@ export function raisedNeedItem(card, view) {
 export function needOf(card, view, items, solid = true) {
   // Issue #1461: an always-on automation's question asks on its item as a run's does, by its record's id.
   const asked = items.filter((it) => card.asks.includes(it.jobId) || (it.kind === "resident-question" && cardQuestions(card).includes(residentQuestionIdOf(it.request))));
-  if (asked.length > 0) return { item: asked[0], runId: asked[0].jobId, more: asked.length - 1 };
+  if (asked.length > 0) return { item: asked[0], runId: asked[0].jobId, more: asked.length - 1, additional: asked.slice(1) };
   if (cardAsks(card)) {
     const s = view.data.snapshot;
     const rows = (Array.isArray(s?.parked) ? s.parked : []).filter((p) => card.asks.includes(p?.jobId));
@@ -568,8 +568,18 @@ function needCard(card, view, items) {
   const open = openHref(view, card.item);
   const spent = needSpent(card);
   const run = need.runId === null ? null : html`<span><span class="code">${need.runId}</span></span>`;
-  const meta = operator && (spent !== null || run !== null || need.more > 0) ? html`${spent}${run}${need.more > 0 ? html`<span>and ${count(need.more)} more asked</span>` : null}` : null;
-  const item = { ...need.item, todo: null, ...(need.item.todoOf ? { todoOf: { ...need.item.todoOf, href: (what) => todoHref(view, card.item, need.item.todoOf.question, what) } } : {}), project: card.project, slot: projectSlot(card.project, s), at: need.item.at ?? card.since, ref: shortRef(card.item), refTitle: wholeRef(card.item), refHref: open, refOut: false, beside: cardAsks(card) ? meanwhileText(card) : null, title: operator ? titleOf(view, card.item) ?? need.item.title ?? null : null, titleHref: open, meta };
+  // A second question can be a different decision, even on the same task. Link to it
+  // directly without duplicating any answer forms. Keep the compact card bounded.
+  const other = !operator || !need.more ? null : html`<span>${plural(need.more, "other request")}</span>${need.additional.slice(0, 4).map((it) => {
+    const task = hrefTo(view, "task", { item: card.item });
+    const href = it.wholeHref ?? (task && it.jobId && RUN_ID_RE.test(it.jobId) ? `${task}#ask-${it.jobId}` : task);
+    const words = typeof it.lead === "string" ? [...it.lead.replace(/\s+/gu, " ").trim()] : [];
+    const what = words.length ? `“${words.slice(0, 75).join("")}${words.length > 75 ? "…" : ""}”` : it.asker ?? it.jobId;
+    const label = html`${it.ref} · ${itemWordOf(it)} · ${what}`;
+    return html`<span>${href ? html`<a class="link" href="${href}">${label}</a>` : label}</span>`;
+  })}${need.more > 4 ? html`<span><a class="link" href="${open}">All requests</a></span>` : null}`;
+  const meta = operator && (spent !== null || run !== null || other !== null) ? html`${spent}${run}${other}` : null;
+  const item = { ...need.item, todo: null, ...(need.item.todoOf ? { todoOf: { ...need.item.todoOf, href: (what) => todoHref(view, card.item, need.item.todoOf.question, what) } } : {}), project: card.project, slot: projectSlot(card.project, s), at: need.item.at ?? card.since, ref: need.item.linkedRef ? need.item.ref : shortRef(card.item), refTitle: need.item.linkedRef ? need.item.refTitle : wholeRef(card.item), refHref: open, refOut: false, beside: cardAsks(card) ? meanwhileText(card) : null, title: operator ? titleOf(view, card.item) ?? need.item.title ?? null : null, titleHref: open, meta };
   return needItemHtml(item, { size: "card", now: view.now, viewer: !operator, solid: true, open: view.query?.open === card.item });
 }
 
@@ -592,7 +602,7 @@ function besideNeeds(view, items, board) {
     // And what counts and no row could be drawn for: the questions and the failed jobs past the ones read.
     + Math.max(0, (inAll ?? 0) - items.filter((it) => !asksNobodyNow(it)).length);
   const all = hrefTo(view, "parked");
-  return html`${residents.length === 0 ? null : html`<p class="ln__hint">And ${plural(residents.length, "question")} from ${residents.length === 1 ? "an automation that is" : "automations that are"} always on</p><div class="ln__cards">${residents.map((it) => needItemHtml({ ...it, title: `${it.ref} asks` }, { size: "card", now: view.now, viewer: !operatorOf(view), solid: true }))}</div>`}${rest === 0 ? null : html`<p class="ln__hint">And ${unread ? "at least " : ""}${count(rest)} more ${rest === 1 ? "thing needs" : "things need"} you and ${rest === 1 ? "is" : "are"} not on the board: see <a class="link" href="${all}">Needs you</a>${inAll === null ? null : `, ${unread ? "at least " : ""}${count(inAll)} in all`}</p>`}${rest > 0 || inAll === null || inAll === board.lanes.you.total - board.lanes.you.council ? null : html`<p class="ln__hint"><a class="link" href="${all}">Needs you</a> lists ${unread ? "at least " : ""}${count(inAll)} in all</p>`}${needsUnreadText(need) === null ? null : html`<p class="ln__hint">${needsUnreadText(need)}</p>`}`;
+  return html`${residents.length === 0 ? null : html`<p class="ln__hint">And ${plural(residents.length, "question")} from ${residents.length === 1 ? "an automation that is" : "automations that are"} always on</p><div class="ln__cards">${residents.map((it) => needItemHtml({ ...it, title: `${it.ref} asks` }, { size: "card", now: view.now, viewer: !operatorOf(view), solid: true }))}</div>`}${rest === 0 ? null : html`<p class="ln__hint">And ${unread ? "at least " : ""}${count(rest)} more ${rest === 1 ? "thing needs" : "things need"} you and ${rest === 1 ? "is" : "are"} not on the board: see <a class="link" href="${all}">Needs you</a>${inAll === null ? null : `, ${unread ? "at least " : ""}${plural(inAll, "request")} in all`}</p>`}${rest > 0 || inAll === null || inAll === board.lanes.you.total - board.lanes.you.council ? null : html`<p class="ln__hint"><a class="link" href="${all}">Needs you</a> lists ${unread ? "at least " : ""}${plural(inAll, "request")} in all</p>`}${needsUnreadText(need) === null ? null : html`<p class="ln__hint">${needsUnreadText(need)}</p>`}`;
 }
 
 // ---- the lanes ---------------------------------------------------------------------------------------------------------------------
@@ -634,7 +644,7 @@ function listSay(card, view, items) {
   if (!cardAsks(card)) return { text: html`${item.lead}${item.detail === null ? null : html`<small>${item.detail}</small>`}`, mark: item.kind === "merge-left" ? ui.mark("decide", { you: operatorOf(view) }) : FIX_MARK, acts: item.acts === null ? null : html`<div class="tk__acts">${item.acts}</div>` };
   const approval = item.kind === "approval";
   const todo = isTodo(item.request?.question);
-  const word = approval ? "Approval" : todo ? "To do" : "Question";
+  const word = item.word ?? (approval ? "Approval" : todo ? "To do" : "Question");
   const lead = operatorOf(view) && typeof item.lead === "string" && item.lead !== "" ? `“${item.lead}”` : null;
   // A row has no room for the choices: its button opens the task beside the list, where they stand under the question.
   const back = todo && item.request.question.returned !== undefined;

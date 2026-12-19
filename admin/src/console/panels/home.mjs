@@ -152,10 +152,10 @@ function laneLine(lane, l, now, untracked = 0) {
 }
 
 /**
- * Issue #1461: what Needs you lists beside the lane's tasks, under the lane's count: "and 2 more without a task", "at least"
+ * Issue #1461: what Needs you lists beside the lane's tasks, under the lane's count: "and 2 requests without a task", "at least"
  * where a read behind the one number was not made. Null for none.
  */
-export const offTaskText = (n, atLeast = false) => (Number.isSafeInteger(n) && n > 0 ? `and ${atLeast ? "at least " : ""}${count(n)} more without a task` : null);
+export const offTaskText = (n, atLeast = false) => (Number.isSafeInteger(n) && n > 0 ? `and ${atLeast ? "at least " : ""}${plural(n, "request")} without a task` : null);
 
 /**
  * Where the work is: the six lanes of #1309 as one strip, each with its count, a line and up to three references, and
@@ -187,7 +187,7 @@ export const homeFlow = homePanel(HOME_WORDS.flowTitle, (s, view) => {
     const w = HOME_LANES[lane];
     // A lane opens on the board (#1357); Done is folded there, so its link opens it.
     const href = `${hrefTo(view, "tasks", lane === "done" ? { all: lane } : null) ?? "/tasks"}#lane-${lane}`;
-    const youLine = lane === "you" ? [withCouncilText(l.count, withCouncil), off].filter((t) => t !== null).join(", ") : "";
+    const youLine = lane === "you" ? [l.count > 0 || off ? plural(l.count, "task") : null, withCouncilText(l.count, withCouncil), off].filter((t) => t !== null).join(", ") : "";
     return html`<a class="fl__s tone-${w.tone}${lane === "you" ? " fl__s--you" : ""}" href="${href}"><span class="fl__l">${ui.icon(w.icon, { size: "sm" })}${w.name}</span><b>${count(l.count)}</b><small>${youLine !== "" ? youLine : laneLine(lane, l, view.now, untracked)}</small><span class="fl__refs">${(l.refs ?? []).map((r) => html`<i title="${r.item}">${shortRef(r.item)}</i>`)}</span><span class="fl__t" aria-hidden="true"></span></a>`;
   });
   const projects = Number.isSafeInteger(block.projects) && block.projects > 0 ? ` in ${plural(block.projects, "project")}` : "";
@@ -255,7 +255,7 @@ export const homeYou = homePanel(HOME_WORDS.youTitle, (s, view) => {
   // the last 24 hours read whole with no failure or refusal. Nothing to show but a day that is not clear says 0 and why.
   if (need.clear) return wfCard({ title: HOME_WORDS.youTitle, help: NEEDS_YOU_HELP, sub: HOME_WORDS.clearSub, end, body: html`${stateTile(HOME_WORDS.clearTitle, HOME_WORDS.clearText, ui.mark("ready"))}${needsNotes(s, view, need, items, NEEDS_YOU_HOME_MAX)}` });
   const zero = need.read && !need.noWorker && items.length === 0 && need.questionsMore === 0 && need.fix === 0 && need.merges === 0;
-  const sub = zero ? HOME_WORDS.clearSub : total > shown.length ? `${count(shown.length)} of ${atLeast ? "at least " : ""}${count(total)}, ${HOME_WORDS.youSub}` : HOME_WORDS.youSub;
+  const sub = zero ? HOME_WORDS.clearSub : `${total > shown.length ? `${count(shown.length)} of ` : ""}${atLeast ? "at least " : ""}${plural(total, "request")}, ${HOME_WORDS.youSub}`;
   return wfCard({ title: HOME_WORDS.youTitle, help: NEEDS_YOU_HELP, sub, end, body: html`${shown.length > 0 ? html`<ul class="nys">${shown.map((it, i) => needItemHtml(it, { now: view.now, viewer: view?.role !== "operator", solid: i === 0 }))}</ul>` : null}${needsNotes(s, view, need, items, NEEDS_YOU_HOME_MAX)}` });
 });
 

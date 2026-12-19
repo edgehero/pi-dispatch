@@ -103,6 +103,16 @@ function world({ store = fakeStore(), forge = stubForge(), feed = [[TARGET, AT -
 	return { residentsDir, rows, logs, reads, store, forge, timers, items, file, take };
 }
 
+test("a mirrored receipt alone cannot authorize a resident read", () => {
+	const { residentsDir } = world({ feed: [] });
+	const dir = join(residentsDir, NAME, "feed");
+	fs.mkdirSync(dir, { recursive: true });
+	const ts = new Date(AT).toISOString();
+	const line = { v: 1, ts, finishedAt: ts, event: "receipt", writer: "worker", host: "mini2", jobId: "gh-poll-e1", end: "completed", reason: null, target: TARGET };
+	fs.writeFileSync(join(dir, `${ts.slice(0, 10)}.jsonl`), JSON.stringify(line) + "\n");
+	assert.equal(residentFeedNames(residentsDir, NAME, TARGET, { now: AT }), false);
+});
+
 test("every refusal word in its order, each free one settled with its file and a row before any forge call; the item read last (#1263)", async () => {
 	const w = world({ forge: stubForge(undefined, { configured: (kind) => kind !== "gitlab" }) });
 	const other = { ...ENTRY, reads: { ...ENTRY.reads, repos: ["github:acme/api", "gitlab:acme/web"] } };

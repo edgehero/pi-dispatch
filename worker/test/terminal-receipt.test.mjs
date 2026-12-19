@@ -195,3 +195,35 @@ test("pinned BullMQ awaits the completion transition before emitting, and emits 
 	await assert.rejects(Worker.prototype.handleCompleted.call(worker, completed, input, "token"), /lost lock/);
 	assert.deepEqual(receipts, [receipt], "a failed final transition must not publish another receipt");
 });
+
+test("the optional receipt mirror excludes non-original jobs and cannot prevent a post", async () => {
+	const { queueReceipt } = await import("../src/terminal-receipt.mjs");
+	const { receiptMirrorEnabled } = await import("../src/config.mjs");
+	assert.equal(receiptMirrorEnabled({}), false);
+	assert.equal(receiptMirrorEnabled({ PI_LIFECYCLE_RECEIPTS: "0" }), false);
+	assert.throws(() => receiptMirrorEnabled({ PI_LIFECYCLE_RECEIPTS: "true" }));
+	assert.throws(() => receiptMirrorEnabled({ PI_LIFECYCLE_RECEIPTS: "1", PI_LIFECYCLE_FEED: "0" }));
+	const events = [];
+	const broken = { mirror: true, feed: { write() { throw new Error("private"); } }, log: (event) => events.push(event) };
+	for (const marker of [{ recoveryOf: "r" }, { replicas: 1 }, { answerDraft: true }]) {
+		assert.equal(queueReceipt({ job: { ...job(), data: { ...job().data, ...marker } }, result: completed }, broken), null);
+	}
+	assert.equal(queueReceipt({ job: job(), result: completed }, { ...broken, mirror: false }), receipt);
+	assert.deepEqual(events, []);
+	assert.equal(queueReceipt({ job: job(), result: completed }, broken), receipt);
+	assert.deepEqual(events, ["receipt_mirror_unavailable"]);
+	assert.equal(queueReceipt({ job: job(), result: completed }, { ...broken, log() { throw new Error("unavailable"); } }), receipt);
+});
+
+test("receipt feed is worker-only and the bounded record contains no job payload", async () => {
+	const { lifecycleLineOf, lifecycleJobFields } = await import("../src/lifecycle-feed.mjs");
+	const target = lifecycleJobFields(job().data).target;
+	const line = { v: 1, ts: 130, writer: "worker", host: "host", event: "receipt", jobId: job().id, target, finishedAt: 123, end: "completed", reason: null };
+	const clean = lifecycleLineOf({ ...line, body: "private", secret: "private" });
+	assert.deepEqual(clean, { ...line, ts: new Date(130).toISOString(), finishedAt: new Date(123).toISOString() });
+	for (const bad of [{ host: null }, { target: null }, { writer: "cli" },
+		{ jobId: "manual-job" }, { jobId: "gh-poll-e9999999999999999" }, { recoveryOf: "gh-poll-e1" },
+		{ target: { ...target, repo: "github:project" } }, { finishedAt: "2026-02-31T12:00:00.000Z" }, { end: "other" }, { finishedAt: null }, { reason: "secret" }]) {
+		assert.equal(lifecycleLineOf({ ...line, ...bad }), null);
+	}
+});

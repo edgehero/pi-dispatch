@@ -1090,7 +1090,7 @@ card). Its heading greets you by the console's clock, which is UTC on every page
 
 - **Where the work is**: the six lanes of the work in flight (In line, Working, Needs you, In review, Ready to merge,
   Done), one strip left to right, each with its count, a line and up to three references, from each task's work record
-  ([work.md](work.md)). Each lane opens the board at that lane ([Tasks](#tasks)), and **Open the board** the whole of it. A lane counts tasks, and an issue an [automation that is always on](residents.md#its-questions) asks about is one. Needs you's line says how many more things Needs you lists that are no task's, such as a failed job, a machine or a question that names no issue ("and 2 more without a task"); Working's line says the runs that work on no task (a local or a
+  ([work.md](work.md)). Each lane opens the board at that lane ([Tasks](#tasks)), and **Open the board** the whole of it. A lane counts tasks, and an issue an [automation that is always on](residents.md#its-questions) asks about is one. Needs you's line says how many more things Needs you lists that are no task's, such as a failed job, a machine or a question that names no issue ("and 2 requests without a task"); Working's line says the runs that work on no task (a local or a
   scheduled run), which pi is working on lists. Under it one line of health: the machines' problems Needs you counts
   (a failing doctor, a subscription to sign in to or used up, a wait check nobody can read, an automation that
   stopped), what of those it could not read, how many machines and how many of their slots are busy, and today's
@@ -2004,6 +2004,20 @@ pin and where it points, never the file.
 
 ### The Needs you item
 
+The board counts **tasks**. Home and the Needs you list count **requests**. One task can carry several requests.
+The card links up to four additional requests by name. Open the task to see them all. For a question about a pull
+request joined to an issue, the operator sees the pull request first and the linked task beneath it.
+
+**Information needed** asks for a written answer. **Decision** asks you to choose or give a judgment. A **To do**
+asks you to report something you did. A **Technical blocker** calls for a fix. “No recommendation supplied” applies
+only when the agent could have recommended a choice. The first evidence link shows its host. Open the request for
+the rest. A link supplied by the agent does not mean that pi-dispatch verified the contents.
+
+Read the preview before confirming. It shows the full available question, including a resident's, and the effect of
+your answer. A fresh question starts a new run. An answer to a waiting conversation resumes it. A resident gets
+the answer on its own page without starting a run. The preview tells you whether a comment goes to the forge and
+what the next run can spend. If the question changed, reopen it to read the new version.
+
 Everything Needs you lists is drawn as one item (issue #1356), the same one [the board](#tasks) draws in its Needs you
 lane, narrower: two choices, the task for the rest, and why in its first words; the open task and [its own
 page](#a-tasks-page) draw it in full, with every way to answer, and [Needs you](#needs-you) as a row. Its top line has its mark (asks you, yours to decide, yours to do, or a problem to fix), its project, its reference (a forge item as
@@ -2013,7 +2027,7 @@ decision") or an approval's action, and on the board the task's own title; and t
 
 An always-on automation's question that names a task (issue #1495) is that task's item: its reference, project and title as
 a run's, with "triage asked on its page" under its words, and its choices, or Approve and Decline, as buttons that open the
-same preview its page does; on the task's own page the automation is the reference, linked to its page.
+same preview its page does; on the task's own page the automation is the reference unless the request names a linked pull request.
 
 For a question or an approval an operator reads the agent's own words, quoted, with the run that asked, then **Why
 you**, **pi suggests** (the answer the agent recommends, how sure it is and why) and **Blocks** (what the request holds

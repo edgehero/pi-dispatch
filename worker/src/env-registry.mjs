@@ -23,7 +23,7 @@ import {
 	allowedModelsFrom, backendFloorOf, backendSet, boundedInt, consolePublicUrlOf, egressEnabled, forwardEnvList,
 	githubIngestFrom, globalExtensionsEnabled, hostBudgetFrom, jobImageFrom, jobSizeFrom, lifecycleFeedEnabled,
 	liveTranscriptsEnabled, maxTurnsFrom, mergeGateSwitch, modelFrom, nonNegativeInt, optionalBoundedInt, parseOnFailure, positiveInt,
-	providerFrom, residentMaxFrom, runProgressEnabled, usdSetting,
+	providerFrom, receiptMirrorEnabled, residentMaxFrom, runProgressEnabled, usdSetting,
 } from "./config.mjs";
 import { parseRenewableProfiles, parseSecretBundleProfiles, parseSecretProfiles } from "./secret-profiles.mjs";
 import { parseWaitProfiles } from "./wait-for.mjs";
@@ -186,6 +186,7 @@ const ENTRIES = {
 	PI_RUN_PROGRESS: key(W, "Whether each running job's turns, steps and tool are published for the console to show.", { parse: on(runProgressEnabled), exact: true }),
 	PI_LOG_RETENTION_DAYS: key(WR, "How many days run records are kept; 0 keeps them.", { parse: on((env) => nonNegativeInt(env, "PI_LOG_RETENTION_DAYS", 30)), exact: true }),
 	PI_LIFECYCLE_FEED: key(WR, "Whether the job lifecycle feed is written in the logs folder.", { parse: on(lifecycleFeedEnabled), exact: true }),
+	PI_LIFECYCLE_RECEIPTS: key(W, "Whether the worker also records GitHub label receipts in the local lifecycle feed. Requires the feed to be enabled.", { parse: on(receiptMirrorEnabled), exact: true }),
 	PI_CONSOLE_AUDIT_RETENTION_DAYS: key(W, "How many days the console's audit trail is kept; 0 keeps it.", { parse: on((env) => nonNegativeInt(env, "PI_CONSOLE_AUDIT_RETENTION_DAYS", 30)), exact: true }),
 	PI_RUN_MIRROR_MAX_RUNS: key(W, "How many runs the shared run index keeps.", { parse: on((env) => boundedInt(env, "PI_RUN_MIRROR_MAX_RUNS", RUN_MIRROR_MAX_RUNS_DEFAULT, RUN_MIRROR_MAX_RUNS_MIN, "", RUN_MIRROR_MAX_RUNS_MAX)), exact: true }),
 	PI_SWEEP_INTERVAL_HOURS: key(W, "How often the retention sweeps run again while the worker is up; 0 sweeps at start only.", { parse: on((env) => nonNegativeInt(env, "PI_SWEEP_INTERVAL_HOURS", SWEEP_INTERVAL_HOURS, SWEEP_INTERVAL_MAX_HOURS)), exact: true }),

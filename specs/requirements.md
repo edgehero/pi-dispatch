@@ -1273,6 +1273,10 @@ and nothing about the box itself (`INT-CONTAINER-RUNTIME-CONTRACT`).
   scheduled job the queue handed back logs that line and then its one `job_completed` line, with the
   recorded outcome, and is not run again. A record that was found and refused is said on its own line,
   `job_lost_lock_record_rejected` (`jobId`, a fixed `reason`, `source`), before the failure line.
+  If the original attempt is still running on this same worker process when a second slot reports a
+  terminal stall, defer that judgement until it settles. A matching record still decides the outcome.
+  Time limits, cancellation and shutdown must still reach a processor whose queue handle was replaced.
+  With no matching local attempt the existing failure and recovery rules apply immediately.
 
 ## REQ-CRON-SCHEDULED-JOBS
 
@@ -2863,6 +2867,14 @@ writes retain their existing interactive confirmation. This adds no unattended p
 
 ## REQ-OPERATOR-CONSOLE-SCREENS
 
+- **AMENDED 2026-12-19, what Needs you asks a person to do.** A lane counts tasks. Home's list and Tasks' Needs you list
+  count requests. A card with several requests names and links the next four and links the full task for the rest.
+  For an operator a request on a pull request joined to an issue shall show that pull request first and the linked task
+  beneath it, where both are known. Distinguish Information needed, a Decision, a To do and a Technical blocker. A choice
+  without a recommendation may say “No recommendation supplied”. A written answer shall never imply a missing choice.
+  Show who needs the answer, its effect where known and the first supplied link with its host. The full request keeps
+  every accepted link. Viewer and read-only restrictions still apply.
+
 - **AMENDED 2026-12-15 (#1359), an automation that is switched off, and one with a name.** Every page that shows an automation shall
   call it by its name where the file gives one, and no page shall say of one that is off that it starts, will start or is healthy:
   what each page says is in `REQ-OPERATOR-CONSOLE-ACTIONS`, first bullet. The trigger page of a comment automation that is off
@@ -3104,7 +3116,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
   panel whose source is not built yet keeps its title and shows one tile naming the issue, with no button. AMENDED
   2026-12-14 (#1461): the strip's Needs you counts tasks, an item an always-on automation's question names among them
   (`REQ-WORK-ITEMS`), and where the Needs you list holds more that stands on no task of it (a failed job, a machine, a
-  question that names no item), its line says how many, "and 2 more without a task", "at least" where a read behind the one
+  question that names no item), its line says how many, "and 2 requests without a task", "at least" where a read behind the one
   number was not made. Tests:
   `admin/test/console-overview.test.mjs`, `admin/test/console-pages.test.mjs`, `admin/test/console-panel-goldens.test.mjs`,
   the WorkHome ledger (`admin/test/console-ledger.test.mjs`), `admin/test/console-resident-asks.test.mjs`, and since #1476
@@ -5417,6 +5429,10 @@ writes retain their existing interactive confirmation. This adds no unattended p
   `.github/scripts/console-width-check.mjs --require`.
 
 ## REQ-OPERATOR-CONSOLE-ACTIONS
+
+- **AMENDED 2026-12-19, what an answer confirms.** The operator's preview shall quote the whole available question or
+  approval summary, including for a resident, from the planner's checked read. Keep these words out of the audit row
+  and the agent's preview. Neither a short card nor a long question changes which generation an operator may answer.
 
 - **AMENDED 2026-12-15 (#1359), one automation is switched off in one press, and has a name.** Three actions on the triggers file,
   each changing one key of one entry and held to the entry the page drew (`pageDigest`, 409 for another), which a tool leaves out:
@@ -15048,3 +15064,5 @@ since every value in it is the console's and the person's.
 | 2026-12-17 (#1514) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED** (the Tasks board's closed item): a job that started at or after its item closed is not said to work on a closed item. The note checked only that the item was closed and a job ran, so the deploy test labelled on a merged pull request, recorded on the issue the merge closed, showed the attention note and offered Cancel for a job doing what it was started for. Either time unknown still says it, so a close during a run is never hidden. **Code evidence**: `closedWhileWorking` in admin/src/console/panels/tasks.mjs; test in admin/test/console-task-page.test.mjs. `INT-WORK-RECORD`, `DES-WORK-RECORD-LOOK` and the work lanes UNCHANGED, checked: the card already carried both times. |
 | 2026-12-17 (#1514, the review of #1515) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED** (the Tasks board's closed item) and **`REQ-WORK-ITEMS` AMENDED** (its running-job sentence, which #1515 left as it was): the close is compared with when the running jobs were asked for, not with the lane's `since`. That is the current attempt's start, BullMQ's `processedOn`, which every retry and recovery moves past a close that happened mid-run, so #1515 hid exactly the closes the pickup lets through. A retry is judged by its first queue time (BullMQ writes `timestamp` only in storeJob.lua, so a retried after-merge deploy test stays quiet), a recovery by its base run's `recoveryOfCreatedAt`, and a recovery without one, and the continuation of a run answered in the console, are always said; a run answered by a forge comment is judged by the comment's queue time; a close trigger's own job never is. An ask must be `ITEM_CLOSE_SKEW_MS` past the close (forge times are whole seconds). Two limits are stated: a polled job's queue time is the poll's, up to a cycle after its event, and on GitLab and Azure a pull request's close time is a look's, so a job asked between the merge and the next look gets the note (docs/console.md). **Code evidence**: admin/src/read-model.mjs (an active row's `askedAt` and `closeExempt`), admin/src/work-view.mjs -> `runAskedOf`, admin/src/console/panels/tasks.mjs -> `closedWhileWorking`; tests in admin/test/console-task-page.test.mjs, admin/test/console-tasks.test.mjs and admin/test/work-view.test.mjs. UNCHANGED, checked: `INT-WORK-RECORD` and `DES-WORK-RECORD-LOOK` (nothing stored; the fields live in the console's snapshot and its copies only), `INT-CONSOLE-STATE-API` (its active rows are rebuilt field by field and gain nothing), `DES-ITEM-CLOSED-AT-PICKUP` (the pickup is unchanged; the console reads its exemptions). |
 | 2026-12-18 (#1522, a lost receipt) | **`REQ-JOB-STATUS-COMMENTS` AMENDED**: a receipt whose post failed is tried again from the same worker for about twenty minutes while the job's end stands. UNCHANGED, checked: which jobs get a receipt, what it attests, the ended receipt's words, the Acceptance's comment counts. |
+| 2026-12-19 (Needs you) | **`REQ-OPERATOR-CONSOLE-SCREENS` and `REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED** for actionable requests and the full question on the operator preview. **`REQ-CONSOLE-SECURITY`, `CONST-ISSUE-TEXT-IS-DATA`, `CONST-BUDGET-BEFORE-TOKENS`, `CONST-RETRY-INFRA-ONLY` and `CONST-MERGE-NEVER-AUTOMATIC` UNCHANGED, checked**. The checks, controls and permissions stay as before. |
+| 2026-12-19 (stall during execution) | `REQ-LOCAL-JOB-VISIBILITY` AMENDED. A terminal stall cannot declare a matching live local processor dead. `CONST-RETRY-INFRA-ONLY` and the ordinary failed path UNCHANGED, checked. |

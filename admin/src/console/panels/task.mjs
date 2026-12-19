@@ -217,13 +217,16 @@ export function taskAsk(view) {
     const at = (over) => hrefTo(view, "task", { item, draft: null, ...over });
     const behind = s.work?.read !== "whole" ? null : (card?.waits ?? []).filter((id) => !requests.some((p) => answeringJobOf(p, view) === id));
     const title = titleOf(view, item);
-    const parts = requests.map((p, i) => requestFull(p, view, { id: `ans-${i + 1}`, at, facts: { title, refHref: null, who: whoAsked(view, p), behind, spentMicros: spentOf(p.jobId), beside: null } }));
+    const parts = requests.map((p, i) => {
+      const part = requestFull(p, view, { id: `ans-${i + 1}`, at, facts: { title, refHref: null, who: whoAsked(view, p), behind, spentMicros: spentOf(p.jobId), beside: null } });
+      return operator && RUN_ID_RE.test(p.jobId) && (requests.length > 1 || cardQuestions(card).length > 0) ? html`<div id="ask-${p.jobId}" tabindex="-1">${part}</div>` : part;
+    });
     // Issue #1461: and an always-on automation's question on it, answered on its page, as Needs you draws it.
     const asked = cardQuestions(card);
     if (asked.length > 0) parts.push(...wholeWithin(needsItemsOf(needsOf(s, { now: view.now, held: true }), view, projectsByJob(s)).filter((it) => it.kind === "resident-question" && asked.includes(residentQuestionIdOf(it.request)))).map((it) => needItemHtml({ ...onItsTask(it), title: null }, { size: "full", now: view.now, viewer: !operator, solid: false })));
     // Issue #1470: a task whose only open request is a To do held until a day needs nobody: it is in line.
     const held = requests.some((p) => todoHeld(p.question, view.now) !== null);
-    return wfCard(asksNow(view) ? TASK_PAGE_WORDS.needs : held ? HOME_LANES.line.name : requests.every((p) => isTodo(p.question)) ? TASK_PAGE_WORDS.reported : TASK_PAGE_WORDS.answered, requests.length === 1 ? null : `${plural(requests.length, "request")}, the oldest first`, parts);
+    return wfCard(asksNow(view) ? TASK_PAGE_WORDS.needs : held ? HOME_LANES.line.name : requests.every((p) => isTodo(p.question)) ? TASK_PAGE_WORDS.reported : TASK_PAGE_WORDS.answered, parts.length === 1 ? null : asked.length ? plural(parts.length, "request") : `${plural(requests.length, "request")}, the oldest first`, parts);
   }
   // Issue #1358: a task pi-dispatch keeps itself says where it stands from its own record, and what a person does with its change.
   const own = localShort(item) === null || card === null && view.data?.folderTask?.task == null ? null : folderAsk(view, card);
@@ -245,11 +248,11 @@ export function taskAsk(view) {
     const need = needOf(card, at, items);
     if (need.said !== undefined) return wfCard(TASK_PAGE_WORDS.needs, null, line(need.said));
     // Issue #1495: an always-on automation's item names the automation that asked as its reference (`onItsTask`): the task is this page.
-    const drawn = (it, i) => needItemHtml(onItsTask({ ...it, project: card.project, slot: projectSlot(card.project, s), ref: shortRef(item), refTitle: wholeRef(item), refHref: null, at: it.at ?? card.since, title: operator && i === 0 ? titleOf(view, item) : null }), { size: "full", now: view.now, viewer: !operator, solid: i === 0 });
+    const drawn = (it, i) => needItemHtml(onItsTask({ ...it, project: card.project, slot: projectSlot(card.project, s), ref: it.linkedRef ? it.ref : shortRef(item), refTitle: it.linkedRef ? it.refTitle : wholeRef(item), refHref: null, at: it.at ?? card.since, title: operator && i === 0 ? titleOf(view, item) : null }), { size: "full", now: view.now, viewer: !operator, solid: i === 0 });
     // Issue #1495: a task whose open requests are always-on automations' questions draws every one of them, as the board's open
     // task does, their words and requests within the panel's share (`wholeWithin`); it drew the first alone.
     const asked = need.item.kind === "resident-question" ? wholeWithin(items.filter((it) => it.kind === "resident-question" && cardQuestions(card).includes(residentQuestionIdOf(it.request)))) : [];
-    if (asked.length > 1) return wfCard(TASK_PAGE_WORDS.needs, RAISED_WORDS[need.item.kind]?.[operator ? 0 : 1] ?? null, asked.map(drawn));
+    if (asked.length > 1) return wfCard(TASK_PAGE_WORDS.needs, plural(asked.length, "request"), asked.map(drawn));
     return wfCard(TASK_PAGE_WORDS.needs, RAISED_WORDS[need.item.kind]?.[operator ? 0 : 1] ?? null, drawn(need.item, 0));
   }
   if (card.lane === "work") {

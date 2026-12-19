@@ -659,7 +659,7 @@ test("a request opened from here is drawn although the lanes were not read or ho
   for (const [lane, card] of [["review", { ...review, asks: [] }], ["you", { ...left, gate: { outcome: "left", reason: "floor", mode: "merge", at: NOW - MIN } }]]) {
     const snapshot = { ...s, parked, work: { ...s.work, cards: { ...s.work.cards, [lane]: [card] } } };
     const panel = String(taskPanel({ ...viewOf(snapshot), page: "tasks", query: { open: review.item }, data: { ...data, snapshot, parkedChecks: { "gh-6d3b": { ok: true } } } }));
-    assert.match(panel, /<span class="ny__kind">Question<\/span>/, lane);
+    assert.match(panel, /<span class="ny__kind">Information needed<\/span>/, lane);
     assert.equal((panel.match(/<form class="act field"[^>]*data-action="parked-answer"/g) ?? []).length, 1, lane);
     assert.equal((panel.match(/btn--(?:answer|primary)\b/g) ?? []).length, 1, `${lane}: one solid button, the request's`);
   }

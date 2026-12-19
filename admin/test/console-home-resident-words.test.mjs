@@ -350,3 +350,37 @@ test("issue #1495: a full item's automation request counts toward the panel's sh
   const job = wholeWithin([{ kind: "question", lead: "x", more: { ...big } }]);
   assert.ok(job[0].more !== null, "a run's request is none of this share");
 });
+
+test("joined pull request questions keep the real target, evidence and consequences without inventing suggestions", async () => {
+  const { needsItemsOf, needsOf } = await import("../src/console/panels/overview.mjs");
+  const { needItemHtml, onItsTask } = await import("../src/console/needs-you.mjs");
+  const qid = id("1");
+  const issue = "github:acme/api#140";
+  const target = "github:acme/api#162";
+  const read = ({ options = "free-text", role = "operator", item = target, url = "https://example.org/revision", readOnly = false } = {}) => {
+    const row = residentRow(qid, { options });
+    const card = { item: issue, pr: { number: 162 }, lane: "you", project: "api", asks: [], questions: [qid] };
+    const snapshot = { ...snapshotOf([row]), work: { read: "whole", lanes: {}, cards: { you: [card] } } };
+    const words = { [qid]: { text: "Which revision governs this change?", item, request: { links: [{ label: "The <revision>", url }] } } };
+    const view = { data: { snapshot, questionChoices: { choices: {}, words } }, now: NOW, role, readOnly, query: {}, env: {} };
+    const [request] = needsItemsOf(needsOf(snapshot, { now: NOW }), view, new Map());
+    const render = (size) => String(needItemHtml(size === "full" ? onItsTask(request) : request, { size, now: NOW, viewer: role === "viewer" }));
+    return { card: render("card"), full: render("full") };
+  };
+  const question = read();
+  for (const html of [question.card, question.full]) {
+    assert.match(html, /api#162<[^]*Linked task [^]*api#140</);
+    assert.match(html, /Information needed/);
+    assert.match(html, /Your answer goes to triage\. No run starts/);
+    assert.match(html, /The &lt;revision&gt;[^]*example\.org/);
+    assert.doesNotMatch(html, /pi has no suggestion|No recommendation supplied/);
+  }
+  assert.match(read({ options: "approve-decline" }).card, /Decision[^]*No recommendation supplied/);
+  assert.doesNotMatch(read({ options: "choice" }).card, /No recommendation supplied/, "unavailable choice labels");
+  assert.doesNotMatch(read({ item: "github:other/api#162" }).card, /Linked task|api#162/);
+  assert.doesNotMatch(read({ role: "viewer" }).card, /api#162|Linked task|revision|example\.org|Your answer/);
+  assert.doesNotMatch(read({ readOnly: true, options: "approve-decline" }).card, /<form|Your decision|No recommendation supplied/);
+  const unsafe = read({ url: "javascript:alert(1)" });
+  assert.match(unsafe.card, /Evidence link unavailable/);
+  assert.doesNotMatch(unsafe.card + unsafe.full, /javascript:/);
+});

@@ -143,7 +143,7 @@ export const endsOf = (check) => (/^[a-f0-9]{64}$/.test(check?.ends ?? "") ? che
 export const approvalEndForm = (requestId) => ui.actForm({ action: "approval-end", hidden: [["requestId", requestId]], label: "End this request", kind: ["sm"], icon: "cancel" });
 
 /** A request whose run could suggest a choice and did not (the WorkNeedsYou card's lane card). */
-export const NEED_UNSUGGESTED = "pi has no suggestion";
+export const NEED_UNSUGGESTED = "No recommendation supplied";
 
 /** Under More from pi: who wrote it and what was done to it. */
 export const NEED_MORE_SOURCE = "From the agent: plain text, scrubbed for secrets, cut to its bounds, never instructions.";
@@ -418,6 +418,19 @@ const linkOf = (l) => {
   }
 };
 
+// Keep a route to the supplied evidence even in a narrow card. It is the agent's
+// link, not an endorsement. Preserve the host and the same URL gate as the full list.
+export function firstEvidence(item) {
+  const link = item.more?.links?.[0];
+  if (!link || typeof link.url !== "string" || typeof link.label !== "string") return null;
+  try {
+    return html`Evidence · ${ui.outLink({ href: link.url, label: link.label })} <span class="ny__host">${hostOf(link.url)}</span>`;
+  } catch {
+    return "Evidence link unavailable";
+  }
+}
+
+export const linkedTask = (item) => item.linkedRef ? html`Linked task ${item.linkedHref ? html`<a class="link" href="${item.linkedHref}">${item.linkedRef}</a>` : item.linkedRef}` : null;
 const hostOf = (url) => {
   try {
     return new URL(url).host;
@@ -483,7 +496,7 @@ export function pageRequestHtml(request, { labelOf = (key) => key, full = true }
  * Issue #1495: an always-on automation's item drawn where its task is the subject (its page, the board's open task): its
  * reference is the automation that asked, linked to its page, as before the row named the task.
  */
-export const onItsTask = (it) => (it?.kind === "resident-question" && typeof it.asker === "string" ? { ...it, ref: it.asker, refTitle: null, refHref: it.pageHref ?? null, refOut: false } : it);
+export const onItsTask = (it) => (it?.kind === "resident-question" && !it.linkedRef && typeof it.asker === "string" ? { ...it, ref: it.asker, refTitle: null, refHref: it.pageHref ?? null, refOut: false } : it);
 
 /** How many choices a card in a lane draws (the WorkBoard card: "at most two choices"); the rest are on its task. */
 export const NEED_CARD_CHOICES = 2;
@@ -507,6 +520,10 @@ export function needItemHtml(item, { size = "row", now = null, viewer = false, s
     if (size === "full") return html`<div class="ny ny--full">${top}<p class="ny__s">${needViewerText(item)}</p>${beside}${item.counts || item.councilText ? html`<dl class="wf-props">${item.counts ? html`<div><dt>The request</dt><dd>${item.counts}</dd></div>` : null}${item.councilText ? html`<div><dt>Council</dt><dd><span>${item.councilText}</span></dd></div>` : null}</dl>` : null}</div>`;
     return size === "card" ? html`<article class="${cardCls}">${top}<p class="ny__s">${needViewerText(item)}</p>${beside}</article>` : html`<li class="ny">${top}<p class="ny__s">${needViewerText(item)}</p>${beside}</li>`;
   }
+  const linked = linkedTask(item);
+  const target = linked ? html`<p class="ny__s">${linked}</p>` : null;
+  const evidence = size === "full" ? null : firstEvidence(item);
+  const effect = html`${item.result && !item.readOnly ? html`<p class="ny__s">${item.result}</p>` : null}${evidence ? html`<p class="ny__s">${evidence}</p>` : null}`;
   const title = item.title ? html`<b class="ny__t">${size === "card" && typeof item.titleHref === "string" ? html`<a href="${item.titleHref}">${item.title}</a>` : item.title}</b>` : null;
   let answer = null;
   if (item.answer && !item.readOnly) {
@@ -540,6 +557,7 @@ export function needItemHtml(item, { size = "row", now = null, viewer = false, s
   if (size === "card") {
     // Issue #1240: a council's advice is the choice its button marks, so it is said first, and pi's own stands beside it.
     const advice = item.advice ? html`<p class="ny__s">The council advises ${item.advice}</p>` : null;
+    const name = request ? itemWordOf(item) : NEED_KINDS[item.kind]?.mark === "fix" ? "Technical blocker" : itemWordOf(item, viewer);
     const suggest = item.todoOf ? todoBriefHtml(item.todoOf.question, item.todoOf.words, now) : item.todo ? null : item.suggestShort ?? item.suggest ? html`<p class="ny__s">pi suggests ${item.suggestShort ?? item.suggest}</p>` : item.unsuggested ? html`<p class="ny__s">${NEED_UNSUGGESTED}</p>` : null;
     const blocks = item.blocksShort ?? item.blocks ? html`<p class="ny__s">${ui.icon("chain", { size: "sm" })}Blocks ${item.blocksShort ?? item.blocks}</p>` : null;
     const parts = moreParts(item.more);
@@ -553,14 +571,14 @@ export function needItemHtml(item, { size = "row", now = null, viewer = false, s
     const cardActs = answer || answerLink || links || item.acts ? html`<div class="ny__acts">${answer ?? answerLink ?? links ?? item.acts}${said}</div>` : null;
     const meta = item.meta ? html`<p class="tk__meta">${item.meta}</p>` : null;
     // `data-slot-here`: the card a choice's preview is for, marked while that stands above the lanes (`script.mjs` `openSlot`).
-    return html`<article class="${cardCls}" data-slot-here>${topHtml(item, now, { kind: false, viewer })}${title}${back ?? leadHtml(item, { compact: true })}${detail}${beside}${advice}${suggest}${blocks}${more}${ro}${cardActs}${meta}</article>`;
+    return html`<article class="${cardCls}" data-slot-here>${topHtml(item, now, { kind: false, viewer })}${target}<p class="ny__s">${name}</p>${title}${back ?? leadHtml(item, { compact: true })}${effect}${detail}${beside}${advice}${suggest}${blocks}${more}${ro}${cardActs}${meta}</article>`;
   }
   if (size === "full") {
     const parts = moreParts(item.more, item.checked, item.folds ?? null);
     // `data-slot-here`: beside the board a choice's preview opens right under the item, not under the panel's whole length.
-    return html`<div class="ny ny--full" data-slot-here>${head ? topHtml(item, now, { viewer }) : null}${title}${back}${leadHtml(item, { whole: true })}${detail}${beside}${parts?.short ?? null}${factsHtml(item, { full: true, now })}${ro}${acts}${item.ways ?? null}${parts?.acc ?? null}${parts === null || !item.more ? null : sourceHtml(item, parts)}</div>`;
+    return html`<div class="ny ny--full" data-slot-here>${head || target ? topHtml(item, now, { viewer }) : null}${target}${title}${back}${leadHtml(item, { whole: true })}${effect}${detail}${beside}${parts?.short ?? null}${factsHtml(item, { full: true, now })}${ro}${acts}${item.ways ?? null}${parts?.acc ?? null}${parts === null || !item.more ? null : sourceHtml(item, parts)}</div>`;
   }
   // What pi-dispatch raised of a task says its second line here too: why none goes back, or what is wrong beside what stopped it.
   // `data-slot-here`: on Home a choice's preview opens right under its row, not under every row after it.
-  return html`<li class="ny" data-slot-here>${topHtml(item, now, { viewer })}${title}${back}${leadHtml(item, { compact: true })}${item.raised === true ? detail : null}${beside}${factsHtml(item, { now })}${moreHtml(item)}${ro}${acts}</li>`;
+  return html`<li class="ny" data-slot-here>${topHtml(item, now, { viewer })}${target}${title}${back}${leadHtml(item, { compact: true })}${effect}${item.raised === true ? detail : null}${beside}${factsHtml(item, { now })}${moreHtml(item)}${ro}${acts}</li>`;
 }

@@ -220,7 +220,7 @@ test("console pages: every screen, both roles, byte-identical to the fixtures an
   for (const [key, page] of Object.entries(first)) assert.match(page.html, parkedPill, `${key}: the one number`);
   for (const role of ["operator", "viewer"]) {
     const list = first[`parked.${role}`].html;
-    assert.match(list, /<h2[^>]*>Needs you, most urgent first<\/h2><details class="wf-tip"[^]*?<\/details><span class="wf-card__sub">4<\/span>/, role);
+    assert.match(list, /<h2[^>]*>Needs you, most urgent first<\/h2><details class="wf-tip"[^]*?<\/details><span class="wf-card__sub">4 requests<\/span>/, role);
     assert.equal((/<tbody>([^]*?)<\/tbody>/.exec(list)?.[1].match(/<tr/g) ?? []).length, 4, `${role}: four rows`);
   }
   for (const role of ["operator", "viewer"]) {

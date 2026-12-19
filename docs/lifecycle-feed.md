@@ -36,7 +36,7 @@ Every line starts with the same five keys:
 |---|---|
 | `v` | 1 |
 | `ts` | When the line was written, an ISO time in UTC |
-| `event` | One of the seven events below |
+| `event` | One of the events below |
 | `writer` | `worker`, `receiver` (the webhook receiver), `poller` (its GitHub poller), or, for a job removed before it ran, `cli` (`pi-dispatch cancel`), `console` or `panel` (the `/dispatch` panel and its tools) |
 | `host` | The writing process's host name, as `PI_WORKER_NAME` names it (or the default name a worker on that host takes) |
 
@@ -52,8 +52,10 @@ Then the event's own keys. A value that cannot be stated as its closed code is w
 | `deferred` | worker | a job put back to wait | `jobId`, `recoveryOf`, `until`, `why`, `lock`, `holder`, `trigger`, `target`; `lock` and `holder` (the job holding it) only on a `lock-busy` wait ([named locks](locks.md)), else null |
 | `started` | worker | an attempt took its slot on this host | `jobId`, `recoveryOf`, `venue`, `attempt`, `trigger`, `target` |
 | `parked` | worker | a job stopped to wait for an answer | `jobId`, `recoveryOf`, `trigger`, `target` |
+| `receipt` | worker | optional mirror of an original GitHub poll label job after the terminal queue transition | `jobId`, `finishedAt`, `end`, `reason`, `target` |
 | `ended` | worker | the job ended: its run record ended it, or the queue ended it with no record | `jobId`, `recoveryOf`, `outcome`, `reason`, `budgetReservedMicros`, `costMicros`, `settledMicros`, `trigger`, `target` |
 | `ended` | cli, console, panel, worker | a person or a tool removed the job before it ran | the same keys, `outcome` `removed` |
+
 
 - `kind` is the job's kind: `local` or a forge (`github`, `gitlab`, `forgejo`, `azure`). A watch job's, an answer
   draft's and any other kind outside that list is null.
@@ -78,6 +80,22 @@ Then the event's own keys. A value that cannot be stated as its closed code is w
   `settledMicros` what the dollar windows were charged when the job settled, all in micro-dollars (a millionth of a
   dollar), null when the record has none. The two costs differ when the job settled at a floor: a call the provider never
   answered is charged its bound, so `settledMicros` is more than `costMicros`.
+
+### Compare scheduling receipts
+
+On a worker, `PI_LIFECYCLE_RECEIPTS=1` adds a diagnostic `receipt` event to the existing v1 feed. It needs the
+feed enabled. Unset, empty or `0` keeps the old feed. Other values stop startup. Upgrade feed consumers first.
+The resident copies keep the same repository filter. Job history, retention, cost and GitHub posting are unchanged.
+
+Use only `writer: worker` lines with an exact GitHub repository, target kind and number, original job ID and
+`finishedAt` (the queue transition time in UTC). Compare `end` (`completed`, `failed`, `refused` or `stopped`) and
+the optional reason to the [forge receipt](github.md#completion-receipts-for-polled-label-jobs).
+Keep the newest transition per target and job. Treat ties that disagree, missing lines and feed gaps as unknown.
+A retry of the comment emits no new transition. A queue retry of the job can emit a later one.
+
+An `ended` event can precede queue confirmation. Neither event proves that tests passed or that a revision was
+approved. This mirror is for comparison only. Replaying a feed must never start work. A lost copy is logged
+as `receipt_mirror_unavailable` and the independent comment delivery continues.
 
 ### Every job that is admitted ends
 

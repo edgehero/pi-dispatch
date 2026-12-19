@@ -92,7 +92,7 @@ import { makeSandboxTelemetry, parseBudgetFrom, parseCpuReserve } from "./host-t
 import { budgetField, readUserServiceLimits } from "./host-budget.mjs";
 import { cgroupParentFor, helperName as cpuReserveHelperName, makeCpuReserve, removeKilledDoctorHelper, reservePlan } from "./cpu-reserve.mjs";
 import { declaredCapabilities, makeImagePreflight, missingCapabilities } from "./image-preflight.mjs";
-import { createWorker, JOB_TIMEOUT_MS, STALLED_FAILED_REASON } from "./index.mjs";
+import { createWorker, JOB_TIMEOUT_MS, makeLiveProcessors, STALLED_FAILED_REASON } from "./index.mjs";
 import { BACKSTOP_GRACE_MS } from "./job-limits.mjs";
 import { BOOT_REFUSING_JOB_USER_CAUSES, DAEMON_FACTS_TIMEOUT_MS, jobUserRefusal, makeDaemonFactsReader, makeJobUserResolver, relabelsPrivateMounts, resolveImageUser } from "./job-user.mjs";
 import { unenforcedSizeFlags } from "./job-size.mjs";
@@ -173,7 +173,7 @@ import { makeResidentMessageFlow } from "./resident-message-flow.mjs";
 import { makeResidentMessages } from "./resident-messages.mjs";
 import { makeResidentForgeRead, makeResidentForgeReader } from "./resident-forge-read.mjs";
 import { artifactsComment } from "./artifacts-comment.mjs";
-import { endedReceipt, terminalReceipt } from "./terminal-receipt.mjs";
+import { queueReceipt } from "./terminal-receipt.mjs";
 import { makeReceiptPoster, receiptStands } from "./receipt-post.mjs";
 import { makeSessionStore } from "./session-store.mjs";
 import { scrubCredentials } from "./redact.mjs";
@@ -3909,6 +3909,9 @@ export async function startWorker(
 	// queue cannot run again, so its receipt still stands (`receiptStands`). The queue is the job's own (`queueName`).
 	const receiptPoster = makeReceiptPosterFn({ log });
 	extraClosers.push({ close: () => receiptPoster.close() });
+	const receiptOf = (job, outcome) => queueReceipt({ job, ...outcome }, {
+		mirror: config.lifecycleReceipts, feed: lifecycleFeed, target: lifecycleJobFields(job?.data).target, log,
+	});
 	const postReceipt = (job, data, receipt, state) => receiptPoster.post({
 		jobId: job?.id,
 		send: () => comment(data, receipt),
@@ -4538,7 +4541,9 @@ export async function startWorker(
 		now,
 		log,
 	});
+	const liveProcessors = makeLiveProcessors();
 	const worker = createWorkerFn({
+		liveProcessors,
 		endpointSlots,
 		inFlight: folderSlots,
 		connection: valkeyConn(),
@@ -5334,7 +5339,7 @@ export async function startWorker(
 			// `postReceipt` above) while the job stays completed.
 			// Issue #971: a label job that RETURNED a refusal or a stop gets the ended receipt instead, after the comment that
 			// says why (the processor's own, or the refusal net's), which the processor awaited before it returned.
-			const receipt = terminalReceipt({ job, result }) ?? endedReceipt({ job, result });
+			const receipt = receiptOf(job, { result });
 			if (receipt !== null) void postReceipt(job, job.data, receipt, "completed");
 			// The hook's POLICY half (issue #288): worker-abort, runner-policy and provider-auth-refused RETURN, so they land here
 			// and never in the failed listener -- a failed-only mount would miss exactly the paid terminals
@@ -5415,7 +5420,7 @@ export async function startWorker(
 				// Issue #971: a label job's final failure gets the ended receipt AFTER its failure comment, chained so the
 				// explanation is on the item first. The adapter never throws, so the chain always reaches the receipt.
 				if (!settledElsewhere) {
-					const ended = endedReceipt({ job, error: err });
+					const ended = receiptOf(job, { error: err });
 					void comment({ ...job.data, id: job.id }, failedComment(err)).then(() => (ended !== null ? postReceipt(job, { ...job.data, id: job.id }, ended, "failed") : undefined));
 				}
 				onFailure?.({ jobId: job?.id, outcome: "failed", reason: typeof err?.reason === "string" ? err.reason : "infra" });
@@ -5431,7 +5436,7 @@ export async function startWorker(
 		// that listener never saw the first finish. No record, an earlier attempt's, a `failed` one, or a lookup fault
 		// keeps the failure path below: the comment and the page.
 		// Issue #645 (durable runs): a terminal stall of an ARMED job whose run has a checkpoint pointer is not the end of
-		// the run. The worker that ran it died (that is what a stall is), so the processor never got to take its infra-exit
+		// the run. With no matching local attempt still running or settled record, the processor may have died before its infra-exit
 		// path; this listener takes it instead: the recovery is enqueued (routed to the host holding the checkpoint), the
 		// crashed attempt's record is written (`failed`, `recovery-enqueued`: nothing else would write it, its processor is
 		// gone), and the failure comment and on_failure are SUPPRESSED, because the run is continuing. Anything short of an
@@ -5485,8 +5490,10 @@ export async function startWorker(
 		for (const w of allWorkers) w.on("failed", (job, err) => {
 			// `finishedOn` is the queue's word that no retry follows (`onFailed` reads it the same way), so the expiry is set
 			// here, before any path below returns: the terminal failure, the stall and the lost-lock checks alike.
-			if (job?.finishedOn) finishAttempt(w, job);
-			if (!(job?.finishedOn && err?.message === STALLED_FAILED_REASON)) {
+			const stall = job?.finishedOn && err?.message === STALLED_FAILED_REASON;
+			const active = stall && liveProcessors.settlement(job);
+			if (job?.finishedOn && !active) finishAttempt(w, job);
+			if (!stall) {
 				// Issue #1136: a job the queue failed for good with no record of its own (a throw before its pickup wrote any,
 				// such as an unreadable local event authority or sandbox boundary, or the wait gate's rethrow) ends here, a
 				// failure with no reason; one whose record ended it already has its line.
@@ -5494,6 +5501,12 @@ export async function startWorker(
 				return onFailed(job, err);
 			}
 			void (async () => {
+				if (active) {
+					// Queue failure is real. Only postpone the external effects until the
+					// writer settles. The record below still decides, never the promise.
+					log("job_stall_processor_active", { jobId: job.id, attempt: job.attemptsMade });
+					finishAttempt(w, await active);
+				}
 				// `attemptsMade` is read AFTER BullMQ's moveToFailed added one, so it equals the attempt number the
 				// record carries (`buildRecord`'s `attemptsMade + 1`, written while the job was processing).
 				// A record found and refused is said, with its fixed reason, so an operator reading the failure comment

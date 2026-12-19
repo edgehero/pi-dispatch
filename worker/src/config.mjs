@@ -512,6 +512,14 @@ export function lifecycleFeedEnabled(env) {
 	throw configError(`invalid PI_LIFECYCLE_FEED: ${JSON.stringify(raw)} (want "0" to stop writing the job lifecycle feed, or leave it unset to write it)`);
 }
 
+// An older reader drops this event. Enable the shadow copy only after upgrading the resident hosts.
+export function receiptMirrorEnabled(env) {
+	const raw = env.PI_LIFECYCLE_RECEIPTS;
+	if (raw === undefined || raw === "" || raw === "0") return false;
+	if (raw !== "1" || !lifecycleFeedEnabled(env)) throw configError("PI_LIFECYCLE_RECEIPTS needs 0 or 1, and 1 needs the lifecycle feed enabled");
+	return true;
+}
+
 /**
  * Does this worker answer the console's host requests (issue #1293, `INT-HOST-REQUESTS`)? ON by default; a host opts out
  * with `PI_HOST_REQUESTS=0` in its own `.env`, a key no browser path sets. Strict, for `lifecycleFeedEnabled`'s reason:
@@ -661,6 +669,7 @@ export function loadConfig(env = process.env, { fileExists = existsSync } = {}) 
 		captureJobLogs: env.PI_CAPTURE_JOB_LOGS === "1", // no-pii-in-logs: raw job-log capture is opt-in; anything but "1" is off
 		liveTranscripts: liveTranscriptsEnabled(env), // issue #643: the live transcript stream, ON unless PI_LIVE_TRANSCRIPTS=0
 		runProgress: runProgressEnabled(env), // issue #644: run progress (key, record field, status comment), ON unless PI_RUN_PROGRESS=0
+		lifecycleReceipts: receiptMirrorEnabled(env),
 		lifecycleFeed: lifecycleFeedEnabled(env), // issue #1136: the job lifecycle feed in the logs folder, ON unless PI_LIFECYCLE_FEED=0
 		hostRequests: hostRequestsEnabled(env), // issue #1293: answer the console's host requests, ON unless PI_HOST_REQUESTS=0
 		logRetentionDays,

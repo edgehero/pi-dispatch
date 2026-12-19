@@ -392,6 +392,14 @@ Then remove the ones older than a few minutes whose command is `cat /p/cpu.max` 
 `sh -c 'echo "<number> 100000" > /p/cpu.max'` with `docker rm <ID> ...`. They never ran, so removing them changes
 nothing.
 
+## Next release: optional receipt events
+
+Update consumers of the [lifecycle feed](lifecycle-feed.md#compare-scheduling-receipts) before setting
+`PI_LIFECYCLE_RECEIPTS=1` on a worker. The setting is off by default. Previous pi-dispatch feed readers skip
+unknown events. External consumers should ignore `receipt` for queue state. Turn the option off before
+rolling readers back. Old day files stay readable in place and the existing feed reaper removes them in turn.
+No new backup path, migration or historical receipt reconstruction is required.
+
 ## Next release: a child's last ledger write is not missed
 
 Issue #1450 changes only the job image's private, short-lived child ledgers: each atomic write now leads with a

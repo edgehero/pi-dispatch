@@ -179,13 +179,13 @@ test("the strip counts a resident's item in Needs you and says what the list hol
   const items = needsItemsOf(need, view(s), projectsByJob(s));
   const off = needsOffTask(s, items, needsCountOf(need).count);
   assert.equal(off, 1, "the fixture's question that names no item");
-  assert.match(you, new RegExp(`<b>${s.work.lanes.you.count}</b><small>and 1 more without a task</small>`));
+  assert.match(you, new RegExp(`<b>${s.work.lanes.you.count}</b><small>${s.work.lanes.you.count} tasks, and 1 request without a task</small>`));
   assert.equal(needsCountOf(need).count, s.work.lanes.you.count + off, "the strip and its line say the list's one number between them");
   // The words, one case each: none, one more, a floor, and beside a council.
-  assert.deepEqual([offTaskText(0), offTaskText(2), offTaskText(3, true)], [null, "and 2 more without a task", "and at least 3 more without a task"]);
+  assert.deepEqual([offTaskText(0), offTaskText(2), offTaskText(3, true)], [null, "and 2 requests without a task", "and at least 3 requests without a task"]);
   // A failed job and a failing machine are no task either.
   const more = { ...s, failed: { rows: [{ jobId: "local-9", queue: "pi-jobs", endedAt: ago(HOUR), target: null }], more: 2 } };
-  assert.match(String(homeFlow(view(more))), /<small>and 4 more without a task<\/small>/, "the job read and the two past the rows");
+  assert.match(String(homeFlow(view(more))), /<small>5 tasks, and 4 requests without a task<\/small>/, "the job read and the two past the rows");
 });
 
 test("on the board a resident's item is its own card in Needs you, with the question in its words for an operator, and Always on asks keeps the one that names no item", async () => {
