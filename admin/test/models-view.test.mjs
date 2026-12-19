@@ -280,7 +280,7 @@ test("random pools show observed blockers without a default primary or predicted
   const now = Date.parse("2026-11-16T12:00:00Z");
   const pool = { strategy: "random", candidates: ["anthropic/claude-haiku-4-5", "openai/gpt-5"] };
   const view = modelsViewOf({ now, entries: [{ run: { kind: "github", flow: "fix", modelSelection: pool } }], deployment: { provider: "fake", model: "default" }, status: () => ({ known: true, priced: true }), cooldowns: [{ ref: pool.candidates[0], kind: "quota-exhausted", until: now + 1000 }], records: [{ jobId: "random-922", endedAt: new Date(now).toISOString(), provider: "openai", model: "gpt-5", modelWhy: "random" }] });
-  const strip = (pools) => pools.map(({ candidates, ...rest }) => ({ ...rest, candidates: candidates.map(({ check, ...candidate }) => candidate) }));
+  const strip = (pools) => pools.map(({ candidates, ...rest }) => ({ ...rest, candidates: candidates.map(({ check, planOrKey, shareNow, stoppedBy, stoppedCode, drawsToday, ...candidate }) => candidate) }));
   assert.deepEqual(strip(view.randomPools), [{ index: 0, number: 1, flow: "fix", candidates: [{ ref: pool.candidates[0], state: "cooling-down" }, { ref: pool.candidates[1], state: "available" }] }]);
   assert.deepEqual(view.randomPools[0].candidates.map(c => c.check.state), ["not-checked", "not-checked"], "neither provider has a free read, and no paid check ran");
   assert.ok(!view.models.some(row => row.ref === "fake/default"));
@@ -297,7 +297,7 @@ test("a weighted random pool's candidates carry their share of the whole pool, a
   const weighted = { strategy: "random", candidates, weights: { [candidates[0]]: 6, [candidates[2]]: 3 } };
   const plain = { strategy: "random", candidates: candidates.slice(0, 2) };
   const view = modelsViewOf({ now, entries: [{ run: { kind: "github", flow: "fix", modelSelection: weighted } }, { run: { kind: "github", flow: "fix", modelSelection: plain } }], deployment: { provider: "fake", model: "default" }, status: () => ({ known: true, priced: true }), cooldowns: [] });
-  const strip = (pools) => pools.map(({ candidates, ...rest }) => ({ ...rest, candidates: candidates.map(({ check, ...candidate }) => candidate) }));
+  const strip = (pools) => pools.map(({ candidates, ...rest }) => ({ ...rest, candidates: candidates.map(({ check, planOrKey, shareNow, stoppedBy, stoppedCode, drawsToday, ...candidate }) => candidate) }));
   assert.deepEqual(strip(view.randomPools), [
     { index: 0, number: 1, flow: "fix", weighted: true, candidates: [{ ref: candidates[0], state: "available", share: 60 }, { ref: candidates[1], state: "available", share: 10 }, { ref: candidates[2], state: "available", share: 30 }] },
     { index: 1, number: 2, flow: "fix", candidates: [{ ref: candidates[0], state: "available" }, { ref: candidates[1], state: "available" }] },

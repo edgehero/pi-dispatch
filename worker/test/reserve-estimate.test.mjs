@@ -74,3 +74,53 @@ test("issue #1008: named notional providers make a job that reaches only them ho
 	assert.deepEqual(estimateReserve(claude, { env }), { slots: 1, dollarsMicros: 150 * USD, capMicros: 150 * USD, zeroRated: false });
 	assert.equal(estimateReserve(claude, { env, notional: new Set() }).dollarsMicros, 150 * USD);
 });
+
+test("issue #1457: a random pool job reports its pool composition before the draw, and its own billing kind once drawn", () => {
+	const env = { PI_MAX_COST_USD: "2" };
+	const notional = new Set(["anthropic", "google-ai-ultra"]);
+	const mixed = {
+		...forge,
+		flow: "strong",
+		maxCostUsd: "2",
+		modelSelection: { strategy: "random", candidates: ["anthropic/claude-opus-4-6", "google-ai-ultra/gemini-3.5-flash-lite", "openrouter/openai/gpt-5"] },
+	};
+	const beforeMixed = estimateReserve(mixed, { env, notional });
+	assert.equal(beforeMixed.dollarsMicros, 2 * USD);
+	assert.equal(beforeMixed.unreserved, undefined);
+	assert.deepEqual(beforeMixed.pool, {
+		mixed: true,
+		billedProviders: ["openrouter"],
+		planProviders: ["anthropic", "google-ai-ultra"],
+		zeroRatedCount: 0,
+		candidates: 3,
+		name: "strong",
+	});
+
+	// All-plan pool: holds no dollars in dollar windows and names its plan providers.
+	const planOnly = {
+		...forge,
+		flow: "plans",
+		maxCostUsd: "2",
+		modelSelection: { strategy: "random", candidates: ["anthropic/claude-opus-4-6", "google-ai-ultra/gemini-3.5-flash-lite"] },
+	};
+	const beforePlan = estimateReserve(planOnly, { env, notional });
+	assert.equal(beforePlan.unreserved, true);
+	assert.equal(beforePlan.dollarsMicros, 0);
+	assert.equal(beforePlan.pool.mixed, false);
+	assert.deepEqual(beforePlan.pool.planProviders, ["anthropic", "google-ai-ultra"]);
+	assert.deepEqual(beforePlan.pool.billedProviders, []);
+
+	// Once drawn on a plan: keeps the drawn model, no pool, unreserved.
+	const drawnPlan = estimateReserve(mixed, { env, notional, drawn: { provider: "google-ai-ultra", model: "gemini-3.5-flash-lite" } });
+	assert.equal(drawnPlan.pool, undefined);
+	assert.equal(drawnPlan.unreserved, true);
+	assert.equal(drawnPlan.dollarsMicros, 0);
+	assert.deepEqual(drawnPlan.drawn, { provider: "google-ai-ultra", model: "gemini-3.5-flash-lite", ref: "google-ai-ultra/gemini-3.5-flash-lite" });
+
+	// Once drawn on an API key: keeps the drawn model, no pool, holds the cap.
+	const drawnPaid = estimateReserve(mixed, { env, notional, drawn: { provider: "openrouter", model: "openai/gpt-5" } });
+	assert.equal(drawnPaid.pool, undefined);
+	assert.equal(drawnPaid.unreserved, undefined);
+	assert.equal(drawnPaid.dollarsMicros, 2 * USD);
+	assert.deepEqual(drawnPaid.drawn, { provider: "openrouter", model: "openai/gpt-5", ref: "openrouter/openai/gpt-5" });
+});
