@@ -3265,7 +3265,9 @@ adversarial passes did.
   - **The 7-day grant.** Google is said to end a plan's grant 7 days after the sign-in, after which a refresh answers
     `invalid_grant` and the connection needs a sign-in (`auth-reauth-required`). Not measured: whether it is 7 days
     from the sign-in or from the last refresh, whether the answer is `invalid_grant` or something else, and whether a
-    refresh inside the week ever extends it. `grantStartedAt` is kept so the end can be shown; nothing acts on it yet.
+    refresh inside the week ever extends it. Connections shows an estimate of seven days from `grantStartedAt`, not
+    a date Google reported. Compare that estimate to the first refused renewal on a live account, including one
+    renewed shortly before the week ends. No admission or renewal decision uses the estimate.
   - **The DPoP nonce exchange.** pi sends no nonce on the first refresh after a sign-in, expects `use_dpop_nonce` with a
     `DPoP-Nonce` header, retries once, and keeps the newest nonce. Not measured: whether Google asks for a nonce at all,
     how long one lives, whether it changes on every answer, and whether a clock skew past Google's 10 seconds is
@@ -3513,3 +3515,4 @@ adversarial passes did.
 | 2026-12-10 (#1397: the plan's calls at the Gemini API list price) | **`OQ-064` AMENDED**, its allowance item: a plan call is now counted at the Gemini API list price of the same model id, applied to the counts the plan's answer reports, so `run.maxSubscriptionUsd` and a resident's day hold hold the plan; the refusal `auth-allowance-unmeasured` is gone. What a live account would still settle: whether the plan reports the same counts as the Gemini API for one request (its thinking tokens included), and whether the two price lists move apart. UNCHANGED, checked: the other items and what would close it. |
 | 2026-12-13 (#1309 part 4, closed items) | **`OQ-060` AMENDED**, still OPEN: an Azure DevOps work item's close is not seen at pickup either, so a job that waited on one starts, with a log line that says so, and so does one whose work item is gone. |
 | 2026-12-13 (#1357, a task's page) | **`OQ-051` AMENDED**, words only, still OPEN: the card that shows the locked step is `WorkTask` now, and the rules' page draws it. |
+| 2026-12-19 (#1397, Google AI Ultra card) | `OQ-064` AMENDED, still OPEN: compare the card's weekly estimate with the grant lifetime on a real account. |

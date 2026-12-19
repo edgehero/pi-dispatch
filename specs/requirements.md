@@ -4701,7 +4701,11 @@ writes retain their existing interactive confirmation. This adds no unattended p
   - (g6) **Connections** (`/settings/connections`, page `connections`, viewer, not live; #751). ConnectionsScreen
     draws Forges, Egress, Model endpoints, Notifications, MCP servers, Deployment environment and Staged pi packages
     (`p-forges`, `p-egress`, `p-endpoints`, `p-notify`, `p-mcp`, `p-env`, `p-packages`), with
-    `p-connection-problems` first. Problems lead in order:
+    `p-connection-problems` first. **AMENDED 2026-12-19 (#1397)**: Subscription authentication (`p-subscription-auth`)
+    includes Google AI Ultra alongside ChatGPT and Claude. Its guide and the Provider API keys help distinguish that
+    plan's host sign-in from a Gemini API key. The connection's own card shows the safe facts below
+    (`REQ-SUBSCRIPTION-AUTHENTICATION`) before any sign-in control, including for readers without controls.
+    Problems lead in order:
     failing host proxy with newest refused run and catalog fix, armed GitHub without WEBHOOK_SECRET in the deployment
     file (or, in that place and alone, a `GITHUB_INGEST` every receiver command refuses, AMENDED 2026-11-14, #879),
     failing forge doctor check, unreadable host endpoints (since #918 a host's private-endpoints file as well). **AMENDED
@@ -13110,7 +13114,10 @@ instead of drifting.
   no default) and accepts Google's Unpaid Services terms in a field of its own; each missing or wrong field is refused
   by name. `pi-dispatch auth login <id>` on the owner host, and the console's sign-in on any host, sign the plan in
   through Google's loopback or a pasted final address, with Google's notice before the link; a person signs in again
-  weekly, when Google ends the grant. The owner host renews the access token when a job needs it, so between jobs it
+  weekly, when Google ends the grant. **AMENDED 2026-12-19 (#1397)**: Connections shows the client choice, including
+  pi's approval caveat for its client, acceptance of the terms, Google's notice and link, and the expected weekly end
+  (sign-in plus seven days), separately from access expiry. Missing observations stay unknown. The estimate alone
+  never changes credential health or admission (`OQ-064`). The owner host renews the access token when a job needs it, so between jobs it
   reads expired an hour after its last renewal and the connection stays signed in. The refresh token, the DPoP key and
   the client secret stay on the owner host. AMENDED 2026-12-10 (#1397, the job path): a job or a resident on one of the
   plan's four models runs on the access token alone, on a job image that declares `googleAiUltraAuth` (with
@@ -13136,7 +13143,8 @@ instead of drifting.
   `image/runner/test/provider-failure-plan.test.mjs` (every row of the plan's evidence in pi's three body shapes and a
   stream, on the pinned pi), `image/runner/test/google-ai-ultra-auth.test.mjs` (the real runner's exit line to the
   worker's parse, the quota row and admission), `worker/test/subscription-retest.test.mjs` (the monthly row's reset,
-  retest and clear), `admin/test/console-subscription-auth.test.mjs` (the plan's monthly allowance on Models).
+  retest and clear), `admin/test/console-subscription-auth.test.mjs` (the plan's monthly allowance on Models and the
+  client, terms, notice and weekly date on Connections, including missing and out-of-date observations).
 - **From the browser (2026-12-05, #1193)**: on a console with host setup, an operator signs a connection owned by the
   console's host in from Connections: `pi-dispatch auth login <connection> --frames` on that host, its link relayed only
   for the providers' own origins, a device code, at most four questions in the console's words, and its outcome as
@@ -13230,10 +13238,10 @@ instead of drifting.
   Acceptance includes the real host lifecycle and runner guard composed on an injected clock for three hours,
   exact timing boundaries, concurrent rotation, hung renewal, failed delivery, startup delay and legacy images.
 
-- **Statement (#781)**: an operator may explicitly bind `openai` or `anthropic` to a host-owned subscription
+- **Statement (#781, #1397)**: an operator may explicitly bind `openai`, `anthropic` or `google-ai-ultra` to a host-owned subscription
   connection. Unbound providers retain the existing environment/API-key behavior. A binding owns its provider
   even when disconnected, expired, exhausted or unavailable; it never silently falls back to an API key,
-  another account, proxy or billing route. Supported profiles are pi 1.4.0's direct OpenAI ChatGPT Responses
+  another account, proxy or billing route. Supported profiles are the Google AI Ultra plan above, pi's direct OpenAI ChatGPT Responses
   route and the audited adaptations of `pi-anthropic-oauth@0.3.6`, `pi-anthropic-oauth@0.3.11` and
   `@gotgenes/pi-anthropic-auth@3.4.3`. Community compatibility is explicit opt-in, not vendor endorsement.
 - **Host lifecycle**: login, logout and renewal run on the connection's declared host. Durable credentials are
@@ -13290,7 +13298,8 @@ instead of drifting.
   cost, flat plan prices, provider credit counters and quota percentages remain distinct. API-equivalent cost of a
   connection without paid extra usage is notional and charges no dollar window (#1008). Connections and Models
   display safe typed status, observation age, missing evidence, owner and compatibility. Browser and model
-  context never receive credentials or raw diagnostics; authentication controls stay in the owning terminal.
+  context never receive stored credentials or raw diagnostics. A person can sign in from the owning terminal or
+  through the console's host sign-in (`REQ-OPERATOR-CONSOLE-ACTIONS`); the owner host runs the login either way.
 - **Acceptance**: synthetic credentials and controlled transports exercise real pinned authentication/runtime
   behavior, final payloads, cancellation, internal retries, cache accounting and error/reset observation.
   Tests cover conflicting extensions, dependency drift, missing packages, immutable auth, renewal races and
@@ -14386,6 +14395,7 @@ since every value in it is the console's and the person's.
 
 | Date | Change |
 |---|---|
+| 2026-12-19 (#1397, Google AI Ultra card) | `REQ-OPERATOR-CONSOLE-SCREENS` (g6) and `REQ-SUBSCRIPTION-AUTHENTICATION` AMENDED: Connections shows the configured client kind, terms, notice and estimated weekly end, never a secret or a new gate. `REQ-OPERATOR-CONSOLE-ACTIONS`, `REQ-TOKEN-ACCOUNTING-AND-CAPS` and `CONST-BUDGET-BEFORE-TOKENS` UNCHANGED, checked. |
 | 2026-12-16 (#1422, first part) | `REQ-DEPLOYMENT-BOOTSTRAP` AMENDED: doctor observes four host store filesystems, reports available and total capacity, warns below 15% and on unreadable capacity, and names ancestor readings. `REQ-OPERATOR-CONSOLE-SCREENS` UNCHANGED, checked: no disk split or screen is added. Remaining automation in #1422 is not implemented by this part. |
 | 2026-12-12 (#1409, pi 1.10.0 review) | `REQ-TRIGGER-THINKING-LEVEL` UNCHANGED, checked against pi 1.10.0 with real offline sessions over both published Astra thinking maps, including requests below their minimum levels. `REQ-MANAGED-RUN-FORK` UNCHANGED, checked. |
 | 2026-12-12 (#1403, pi 1.10.0) | `REQ-UPSTREAM-CONTRACT-TESTS` gains the bump coverage: Astra API and ChatGPT bounds, prompt model switches, pending MCP namespaces, and the disabled Radius startup promotion. Exclusion, steering, metering and isolation requirements are UNCHANGED, checked. |

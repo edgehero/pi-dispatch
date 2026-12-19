@@ -392,6 +392,14 @@ Then remove the ones older than a few minutes whose command is `cat /p/cpu.max` 
 `sh -c 'echo "<number> 100000" > /p/cpu.max'` with `docker rm <ID> ...`. They never ran, so removing them changes
 nothing.
 
+## Next release: the Google AI Ultra connection card
+
+Update the console and the connection's owning worker in either order. The worker adds the client kind, terms
+acceptance and [estimated weekly sign-in end](subscription-auth.md#the-weekly-sign-in) to its 90-second subscription
+status. An older console ignores them. A new console shows missing facts as not published, without guessing from a
+refresh. No migration, new sign-in, job image or rollback step is needed for the card. The policy and credential store
+are unchanged; the status has no writer version and a missing field alone cannot identify an older release for doctor.
+
 ## Next release: one lock chosen by repository
 
 Upgrade workers, receivers, pollers and consoles before adding [`run.repositoryLock`](locks.md#choose-one-lock-by-repository).

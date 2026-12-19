@@ -512,11 +512,17 @@ the plan's scope (`auth-permission-missing` otherwise). It keeps no account name
 
 ### The weekly sign-in
 
-Google ends the plan's grant 7 days after the sign-in. Within the week the owner host renews the access token whenever a
+Under **Settings > Connections > Subscription authentication**, the Google AI Ultra card shows which client the owner
+host uses (pi's or your own, never its id or secret), whether the connection accepts Google's terms, and the same notice
+and link as sign-in. **Weekly sign-in** gives the expected end in your time zone: 7 days after the person signed in,
+not after the last token refresh. Sign in again then. An older worker or a missing owner report leaves these facts
+unpublished. The console never guesses the date from **Access token expiry**.
+
+The date is a reminder, not a check with Google. Within the week the owner host renews the access token whenever a
 job needs a fresh one, signing every renewal with a key made at sign-in that never leaves the host's store (DPoP). The
 access token lives an hour, so between jobs the console shows it expired, as expected, and the connection stays signed
-in; the token is renewed when a job next needs it. After the week a renewal
-is told the grant ended: the connection reads `reauth-required`, and someone signs in again. A renewal Google refuses as
+in; the token is renewed when a job next needs it. When Google reports that the grant ended, the connection reads
+`reauth-required`, and someone signs in again. A renewal Google refuses as
 `invalid_client` (a wrong or deleted secret of your own client) is `auth-client-invalid`: the connection keeps its grant,
 and the row's `client` is what to fix. A renewal Google refuses for any other reason, or that gets no answer, keeps the
 connection, and the next renewal asks again: Google does not replace the refresh token on a renewal, so none is lost. **Sign out** clears the host's store but does

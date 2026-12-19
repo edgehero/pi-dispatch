@@ -13,7 +13,7 @@ import { createAuthService, JOB_ROUTE_MODES } from "../src/auth-connections.mjs"
 import { createAuthStore } from "../src/auth-store.mjs";
 import { createGoogleAiUltraAuthAdapter, piGoogleAiUltraClient } from "../src/oauth-google-ai-ultra.mjs";
 import { makeSubscriptionRuntime } from "../src/subscription-runtime.mjs";
-import { publishSubscriptionStatus } from "../src/subscription-status.mjs";
+import { publishSubscriptionStatus, readSubscriptionStatus } from "../src/subscription-status.mjs";
 import { makeCredentialRefresher } from "../src/credential-refresh.mjs";
 import { runAuth } from "../src/auth-cli.mjs";
 import { makeHostLogins, parseLoginRecord } from "../src/host-auth.mjs";
@@ -21,6 +21,7 @@ import { subscriptionAuthView } from "../../admin/src/subscription-auth-view.mjs
 
 const instant = 1_800_000_000_000;
 const MIN = 60_000;
+const WEEK = 7 * 24 * 60 * MIN;
 const row = (client = OWN_CLIENT) => ({ id: "ultra", provider: "google-ai-ultra", adapter: "google-ai-ultra", ownerHost: "host-a", client, acceptsGoogleUnpaidServicesTerms: true });
 /** The modes a job path that predates the plan's carried (issue #1397): every job on the route is refused under them. */
 const OLDER = Object.freeze([Object.freeze({ store: "api_key", inject: "apiKey" })]);
@@ -123,7 +124,8 @@ test("a job's snapshot holds the access token alone: no refresh token, key or cl
 	assert.equal(prepared.ok, true, prepared.reason);
 	const access = JSON.parse(readFileSync(join(w.storeDir, "ultra.json"), "utf8")).credential.access;
 	assert.deepEqual(prepared.snapshot.env, { PI_DISPATCH_GOOGLE_AI_ULTRA_TOKEN: access });
-	assertNoSecret(JSON.stringify(prepared), secrets, "the snapshot");
+	assertNoSecret(JSON.stringify(prepared), { ...secrets, clientId: OWN_CLIENT.id }, "the snapshot");
+	for (const field of ["googleClientKind", "acceptsGoogleUnpaidServicesTerms", "estimatedGrantEndAt"]) assert.ok(!Object.hasOwn(prepared.snapshot, field), field);
 	assert.equal(await w.service.validateSnapshot(prepared.snapshot), true);
 
 	// The credential drop a running job's renewals travel in.
@@ -142,7 +144,8 @@ test("a job's snapshot holds the access token alone: no refresh token, key or cl
 	const sent = [];
 	await publishSubscriptionStatus({ set: async (...args) => { sent.push(args); } }, "host-a", w.runtime);
 	assert.equal(sent.length, 1);
-	assertNoSecret(JSON.stringify(sent), secrets, "the status Valkey holds");
+	assertNoSecret(JSON.stringify(sent), { ...secrets, access, clientId: OWN_CLIENT.id }, "the status Valkey holds");
+	assert.equal(/"(?:client|clientId|grantStartedAt|dpopKey|dpopNonce|credential)":/.test(sent[0][1]), false);
 	const published = [];
 	const child = Object.assign(new EventEmitter(), { stdout: new EventEmitter(), stdin: { write() {}, on() {} }, pid: 4242, kill() {} });
 	const logins = makeHostLogins({ host: "host-a", cliPath: "/opt/pd/cli.mjs", cwd: "/srv/pd", spawn: () => child, publish: async (key, value) => { published.push([key, value]); }, now: w.now, platform: "linux", killGroup() {}, setTimer: () => ({}), clearTimer() {}, log: (event, fields) => logs.push({ event, ...fields }) });
@@ -153,8 +156,11 @@ test("a job's snapshot holds the access token alone: no refresh token, key or cl
 	assert.deepEqual(record.frames.map((f) => f.t), ["notice", "link"], "the notice and the link are a record's frames; the question is its ask");
 	assertNoSecret(JSON.stringify(published) + JSON.stringify(logs), secrets, "a sign-in's Valkey record and the worker's log");
 
-	// The console's view of the published status.
-	const view = subscriptionAuthView(await w.runtime.status(), { now: w.now() });
+	// Through the host's actual publication and the fleet reader, not the richer local status.
+	const status = await readSubscriptionStatus({ get: async (key) => key === sent[0][0] ? sent[0][1] : null }, ["host-a"]);
+	const view = subscriptionAuthView(status, { now: w.now() });
+	const [plan] = view.connections;
+	assert.deepEqual([plan.googleClientKind, plan.acceptsGoogleUnpaidServicesTerms, plan.estimatedGrantEndAt], ["own", true, instant + WEEK]);
 	assert.deepEqual([view.connections[0].provider, view.connections[0].adapter, view.connections[0].compatibility, view.connections[0].state], ["google-ai-ultra", "google-ai-ultra", "verified", "connected"]);
 	assertNoSecret(JSON.stringify(view), { ...secrets, access }, "the console's DTO");
 });
@@ -177,7 +183,10 @@ test("renewal on the owner host stores Google's new access token and nonce, and 
 	for (const kept of ["refresh", "dpopKey", "clientId", "grantStartedAt"]) assert.deepEqual(after.credential[kept], before.credential[kept], kept);
 	assert.deepEqual(prepared.snapshot.env, { PI_DISPATCH_GOOGLE_AI_ULTRA_TOKEN: after.credential.access });
 	assertNoSecret(JSON.stringify(prepared), secretsOf(w.storeDir), "a renewed snapshot");
-	assertNoSecret(JSON.stringify(await w.service.status()), secretsOf(w.storeDir), "the status after a renewal");
+	const [renewed] = await w.service.status();
+	assert.equal(renewed.lastRefreshAt, w.now());
+	assert.equal(renewed.estimatedGrantEndAt, instant + WEEK, "a token renewal is not another weekly sign-in");
+	assertNoSecret(JSON.stringify(renewed), { ...secretsOf(w.storeDir), clientId: OWN_CLIENT.id, nonce: after.credential.dpopNonce }, "the status after a renewal");
 });
 
 test("an ended grant needs a sign-in; any other refusal from Google keeps the connection and its grant", async () => {
@@ -245,11 +254,32 @@ test("the renewal's own client check keeps the stored grant too, with nothing se
 	assert.equal(w.stub.calls.length, 1);
 });
 
+test("only the owner publishes the configured client kind and acceptance; only a current sign-in has an estimated end", async () => {
+	const w = world();
+	const [before] = await w.service.status();
+	assert.deepEqual([before.googleClientKind, before.acceptsGoogleUnpaidServicesTerms, before.estimatedGrantEndAt], ["own", true, null]);
+	const other = createAuthService({ policy: w.policy, host: "host-b", store: w.store, now: w.now });
+	const [remote] = await other.status();
+	for (const key of ["googleClientKind", "acceptsGoogleUnpaidServicesTerms", "estimatedGrantEndAt"]) assert.ok(!Object.hasOwn(remote, key), key);
+	await w.service.login("ultra", { interaction: interaction(w.stub), signal: AbortSignal.timeout(10_000) });
+	w.at(instant + WEEK);
+	const [due] = await w.service.status();
+	assert.deepEqual([due.state, due.estimatedGrantEndAt], ["connected", w.now()], "the estimate is not a refusal from Google");
+	assert.equal((await w.service.check("google-ai-ultra")).ok, true);
+	assert.equal(w.stub.calls.length, 1, "no probe on a status read");
+	await w.store.transaction("ultra", (saved, write) => write({ ...saved, credential: { ...saved.credential, grantStartedAt: 253_402_300_799_999 } }));
+	assert.equal((await w.service.status())[0].estimatedGrantEndAt, null, "a week beyond the maximum representable status date is unknown");
+	await w.service.logout("ultra");
+	assert.equal((await w.service.status())[0].estimatedGrantEndAt, null);
+});
+
 test("a policy that names another client needs a sign-in, said with nothing sent to Google", async () => {
 	const w = world();
 	await w.service.login("ultra", { interaction: interaction(w.stub), signal: AbortSignal.timeout(10_000) });
 	w.policy.connections[0].client = "pi";
-	assert.equal((await w.service.status())[0].state, "reauth-required");
+	const [changed] = await w.service.status();
+	assert.equal(changed.state, "reauth-required");
+	assert.deepEqual([changed.googleClientKind, changed.estimatedGrantEndAt], ["pi", null], "the old grant does not belong to this client");
 	assert.deepEqual(await w.service.check("google-ai-ultra"), { ok: false, managed: true, reason: "auth-reauth-required", unavailable: false });
 	w.at(instant + 40 * MIN);
 	assert.equal((await w.service.prepareSnapshot("google-ai-ultra", { deadlineAt: w.now() + 30 * MIN })).reason, "auth-reauth-required");
@@ -257,7 +287,10 @@ test("a policy that names another client needs a sign-in, said with nothing sent
 	// Signing in again under the new client restores it.
 	await w.service.login("ultra", { interaction: interaction(w.stub), signal: AbortSignal.timeout(10_000) });
 	assert.equal(w.store.read("ultra").credential.clientId, piGoogleAiUltraClient().clientId);
-	assert.equal((await w.service.status())[0].state, "connected");
+	const [again] = await w.service.status();
+	assert.equal(again.state, "connected");
+	assert.deepEqual([again.googleClientKind, again.estimatedGrantEndAt], ["pi", w.now() + WEEK]);
+	assertNoSecret(JSON.stringify(again), { ...secretsOf(w.storeDir), clientId: piGoogleAiUltraClient().clientId }, "pi client status");
 });
 
 test("the store holds a Google credential to its whole shape: a renewable grant needs its key, its client and its start", async () => {

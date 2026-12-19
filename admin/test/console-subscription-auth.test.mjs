@@ -6,6 +6,7 @@ import { test } from "node:test";
 import { NO_USAGE_READ_TEXT, connectionsSubscriptionAuth, modelsSubscriptionQuota } from "../src/console/panels/subscription-auth.mjs";
 import { consoleSubscriptionFixture } from "./helpers/subscription-auth-fixture.mjs";
 import { subscriptionAuthForAgent } from "../src/subscription-auth-view.mjs";
+import { LOGIN_NOTICES } from "@edgehero/pi-dispatch/auth-login-frames";
 import { readConnections, modelConnections } from "../src/connections-view.mjs";
 import { readModelsView, modelsForAgent } from "../src/models-view.mjs";
 import { withoutShellSearch } from "./helpers/shell-search.mjs";
@@ -209,6 +210,55 @@ test("issue #1293 PR 6b: the owner host's row decides the way in: its worker's b
   const unread = draw("connections", value, { data: { now: NOW, connections: { subscriptionAuth: value }, readFailed: true, snapshot: null } });
   assert.doesNotMatch(unread, /data-action="host-auth-/);
   assert.match(text(unread), /The deployment could not be read, so this page asks no host for these\./); assert.ok(folded(unread));
+});
+
+// Test the connection itself, not the folded guide above every connection.
+const account = (value, role = "operator") => draw("connections", value, { role }).match(/<article class="sa-account">([\s\S]*?)<\/article>/)[1];
+
+test("#1397: Connections shows the Google client, terms and weekly estimate before sign-in, separately from access expiry", () => {
+  const notice = LOGIN_NOTICES["google-unpaid-services"];
+  const plan = { id: "ultra", ownerHost: "host-a", provider: "google-ai-ultra", adapter: "google-ai-ultra", state: "connected", googleClientKind: "pi", acceptsGoogleUnpaidServicesTerms: true, estimatedGrantEndAt: NOW + 2 * 86_400_000, expiresAt: NOW - 60_000 };
+  const value = { state: "ready", partial: false, connections: [plan] };
+  for (const role of ["operator", "viewer", "agent"]) {
+    const doc = account(role === "agent" ? subscriptionAuthForAgent({ ...value, now: NOW }) : value, role);
+    const words = text(doc).replaceAll("&#39;", "'");
+    assert.match(words, /Google client pi's client.*Google approved it for pi only/);
+    assert.ok(words.includes(`${notice.label} Accepted`));
+    assert.ok(words.includes(notice.text));
+    assert.ok(doc.includes(`href="${notice.url}" rel="noreferrer noopener" target="_blank"`));
+    assert.match(words, /Weekly sign-in Expected to end 2026-11-02 12:00 UTC/);
+    assert.match(words, /Access token expiry 2026-10-31 11:59 UTC \(access token expired, as expected/);
+    if (role === "operator") assert.ok(doc.indexOf(notice.url) < doc.indexOf("data-host-login-box"));
+    else assert.doesNotMatch(doc, /data-host-login-box|<form/);
+  }
+  const own = text(account({ connections: [{ ...plan, googleClientKind: "own", estimatedGrantEndAt: NOW }] }));
+  assert.match(own, /Google client Your own client/);
+  assert.doesNotMatch(own, /approved it for pi only/);
+  assert.match(own, /Weekly sign-in Expected end reached at 2026-10-31 12:00 UTC\. Sign in again/);
+  assert.match(own, /Connected/);
+  assert.doesNotMatch(own, /Sign-in required/);
+  assert.doesNotMatch(account(consoleSubscriptionFixture(NOW)), /Google client|Weekly sign-in|Unpaid Services/);
+});
+
+test("#1397: a missing, foreign, malformed or obsolete observation is not evidence of a particular Google sign-in", () => {
+  const plan = { id: "ultra", ownerHost: "host-a", provider: "google-ai-ultra", adapter: "google-ai-ultra", state: "connected", expiresAt: NOW + 60_000, lastRefreshAt: NOW };
+  const facts = { googleClientKind: "pi", acceptsGoogleUnpaidServicesTerms: true, estimatedGrantEndAt: NOW };
+  for (const fields of [
+    {}, { googleClientKind: "sentinel", acceptsGoogleUnpaidServicesTerms: "true", estimatedGrantEndAt: 1e20 },
+    { googleClientKind: { secret: "sentinel" }, estimatedGrantEndAt: "sentinel" }, { estimatedGrantEndAt: 0 },
+    { ...facts, state: "other-host" }, { ...facts, adapter: "openai-chatgpt" }, { ...facts, ownerHost: null },
+  ]) {
+    const value = { now: NOW, connections: [{ ...plan, ...fields, client: { id: "sentinel", secret: "sentinel" }, grantStartedAt: NOW, notice: "sentinel" }] };
+    const doc = account(value);
+    assert.doesNotMatch(JSON.stringify(subscriptionAuthForAgent(value)) + doc, /sentinel|grantStartedAt/);
+    assert.match(text(doc), /Google client Not published.*Unpaid Services terms Acceptance not published.*Weekly sign-in End not published/);
+    assert.match(doc, /Google may log and review prompts and responses/);
+  }
+  for (const state of ["disconnected", "reauth-required"]) {
+    const words = text(account({ connections: [{ ...plan, state, estimatedGrantEndAt: NOW + 60_000, expiresAt: NOW - 1 }] }));
+    assert.match(words, /Weekly sign-in Not signed in/);
+    assert.doesNotMatch(words, /Expected to end|the host renews it/);
+  }
 });
 
 test("issue #1397: a Google AI Ultra connection shows the plan's monthly allowance its refusal wrote, and no five-hour or seven-day window it does not have", () => {

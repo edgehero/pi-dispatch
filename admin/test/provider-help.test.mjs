@@ -58,6 +58,9 @@ test("special-provider guidance matches the actual worker credential boundary an
   assert.match(providerHelp("openai-codex").steps.join(" "), /provider openai.*explicit binding.*owning host/);
   assert.match(providerHelp("google-ai-ultra").steps.join(" "), /provider google with a Gemini API key.*does not enable google-ai-ultra/);
   assert.equal(providerHelp("google-ai-ultra").kind, "special", "google-ai-ultra is a host-auth provider, never offered the key form");
+  assert.match(providerHelp("google-ai-ultra").steps.join(" "), /bind google-ai-ultra.*Subscription authentication/i);
+  assert.match(providerHelp("google-ai-ultra").notice, /worker does not support API keys for google-ai-ultra/);
+  assert.doesNotMatch(providerHelp("google-ai-ultra").notice, /does not support it for a job/);
 
   const vertexKey = providerKeyNames("google-vertex");
   assert.deepEqual(vertexKey, ["GOOGLE_CLOUD_API_KEY"]);
@@ -89,7 +92,16 @@ test("the special help entries and HOST_AUTH_PROVIDERS name the same providers, 
 
 test("host-auth guides distinguish API keys, official SIWC and Claude Code from pinned community compatibility", async () => {
   const { PROVIDER_AUTH_GUIDES } = await import("../src/provider-help.mjs");
-  for (const guide of Object.values(PROVIDER_AUTH_GUIDES)) for (const value of [guide.docsUrl, guide.officialUrl]) {
+  const { LOGIN_NOTICES } = await import("@edgehero/pi-dispatch/auth-login-frames");
+  const google = PROVIDER_AUTH_GUIDES["google-ai-ultra"];
+  assert.equal(google.notice, LOGIN_NOTICES["google-unpaid-services"].text);
+  assert.match(google.steps.join(" "), /approved its client for pi only.*acceptsGoogleUnpaidServicesTerms.*every week/);
+  for (const guide of Object.values(PROVIDER_AUTH_GUIDES)) for (const field of ["docsUrl", "officialUrl"]) {
+    const value = guide[field];
+    if (guide === google && field === "officialUrl") {
+      assert.equal(value, "https://ai.google.dev/gemini-api/terms#unpaid-services");
+      continue;
+    }
     const url = new URL(value);
     assert.equal(url.protocol, "https:");
     assert.ok(["https://github.com", "https://developers.openai.com", "https://code.claude.com"].includes(url.origin));

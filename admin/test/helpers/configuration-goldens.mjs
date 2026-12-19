@@ -150,6 +150,13 @@ export const CONFIGURATION_DRAW = Object.freeze({
   "secrets-empty.viewer": () => secret({ change: (s, e) => { s.settings.overlay = {}; s.triggers = { triggers: [], secretBundles: [] }; s.runs = []; e.PI_SECRET_PROFILES = ""; e.PI_SECRET_BUNDLES = ""; } }, "viewer"),
   "connections-subscription.operator": () => connection({ change: s => { s.subscriptionAuth = consoleSubscriptionFixture(NOW); } }),
   "connections-subscription.viewer": () => connection({ change: s => { s.subscriptionAuth = consoleSubscriptionFixture(NOW); } }, "viewer"),
+  "connections-subscription-google.operator": () => connection({ change: s => {
+    s.subscriptionAuth = consoleSubscriptionFixture(NOW, v => {
+      v.connections = [{ id: "ultra-main", provider: "google-ai-ultra", adapter: "google-ai-ultra", ownerHost: "host-a",
+        active: true, compatibility: "verified", state: "connected", googleClientKind: "pi", acceptsGoogleUnpaidServicesTerms: true,
+        estimatedGrantEndAt: NOW + 2 * 86_400_000, lastRefreshAt: NOW - 7_200_000, expiresAt: NOW - 3_600_000, quotaWindows: [] }];
+    });
+  } }),
   "connections-subscription-reauth.operator": () => connection({ change: s => { s.subscriptionAuth = consoleSubscriptionFixture(NOW, v => { v.connections[0].state = "reauth-required"; v.connections[0].expiresAt = NOW - 1; }); } }),
   "connections-subscription-conflict.operator": () => connection({ change: s => { s.subscriptionAuth = consoleSubscriptionFixture(NOW, v => { v.connections[0].state = "adapter-unavailable"; v.connections[0].compatibility = "conflicting"; }); } }),
   "connections-subscription-long.operator": () => connection({ change: s => { s.subscriptionAuth = consoleSubscriptionFixture(NOW, v => { v.connections[0].id = "a".repeat(64); v.connections[0].ownerHost = "h".repeat(64); v.connections[0].adapter = "@gotgenes/pi-anthropic-auth@3.4.3"; }); } }),

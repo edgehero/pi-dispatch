@@ -121,7 +121,7 @@ test("the management destination survives an entirely Ready setup and subscripti
   const subscription = String(connectionsSubscriptionAuth({ role: "viewer", data: {} }));
   assert.match(subscription, /community adapters.*Official claude setup-token.*not an API key/s);
   const sub = parseDocument(`<html><body>${subscription}</body></html>`);
-  for (const provider of ["openai", "anthropic"]) {
+  for (const provider of ["openai", "anthropic", "google-ai-ultra"]) {
     const guide = sub.querySelector(`[data-subscription-help="${provider}"]`);
     assert.ok(guide.querySelector('a[href="https://github.com/edgehero/pi-dispatch/blob/main/docs/subscription-auth.md"]'));
     assert.ok(guide.querySelector("ol li"));

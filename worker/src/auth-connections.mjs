@@ -1,6 +1,6 @@
 /** Explicit subscription bindings. A configured connection owns its provider, including on failure. */
 import { randomUUID, createHash } from "node:crypto";
-import { authError, createAuthStore, validateAuthCredential } from "./auth-store.mjs";
+import { authError, createAuthStore, estimatedGoogleGrantEnd, validateAuthCredential } from "./auth-store.mjs";
 import { connectionRouteProblem } from "./subscription-catalog.mjs";
 import { createDefaultAuthAdapters } from "./community-auth-adapters.mjs";
 import { credentialDropTokenAllowed } from "./credential-refresh.mjs";
@@ -40,7 +40,15 @@ export function createAuthService({ policy = null, readPolicy = () => policy, st
 	}
 	function safe(row, saved, active, state = saved?.state ?? "disconnected", compatibility = state === "adapter-unavailable" ? "unavailable" : state === "other-host" ? "unknown" : "verified") {
 		// A Google AI Ultra row has no quota windows (auth-policy.mjs, issue #1397): an empty list, never the default pair.
-		return { id: row.id, provider: row.provider, adapter: row.adapter, ownerHost: row.ownerHost, active, state, compatibility, expiresAt: saved?.credential?.expires ?? null, generation: saved?.generation ?? 0, accountGroup: saved?.accountGroup ?? null, lastRefreshAt: saved?.lastRefreshAt ?? null, extraUsage: saved?.extraUsage ?? "unknown", extraUsageCreditMicros: row.extraUsageCreditMicros ?? null, quotaWindows: [...(row.quotaWindows ?? [])] };
+		const status = { id: row.id, provider: row.provider, adapter: row.adapter, ownerHost: row.ownerHost, active, state, compatibility, expiresAt: saved?.credential?.expires ?? null, generation: saved?.generation ?? 0, accountGroup: saved?.accountGroup ?? null, lastRefreshAt: saved?.lastRefreshAt ?? null, extraUsage: saved?.extraUsage ?? "unknown", extraUsageCreditMicros: row.extraUsageCreditMicros ?? null, quotaWindows: [...(row.quotaWindows ?? [])] };
+		// Another host's file need not match the owner's. Never copy `client` (it can hold a secret), or show a
+		// previous client's grant as the current one's when the policy changed and a new sign-in is required.
+		if (row.provider === "google-ai-ultra" && row.ownerHost === host) {
+			status.googleClientKind = row.client === "pi" ? "pi" : "own";
+			status.acceptsGoogleUnpaidServicesTerms = row.acceptsGoogleUnpaidServicesTerms;
+			status.estimatedGrantEndAt = state === "connected" ? estimatedGoogleGrantEnd(saved?.credential) : null;
+		}
+		return status;
 	}
 	async function status() {
 		const config = await read();

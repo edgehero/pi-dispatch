@@ -4072,11 +4072,11 @@ the connection/application bucket's quota observations, their age, missing value
 extra-usage policy separately from deployment dollar caps. A missing observation is unknown. Known weekly
 resets are not shortened to the physical model cooldown's six-hour maximum; unknown-reset exhaustion remains
 until newer evidence or one person's normally budgeted trial, or, when a provider's refusal recorded it (a ChatGPT
-usage limit), until its automatic retest, which the Pickup line shows with its time, ends with the provider
-answering.
+usage limit or a Google AI Ultra monthly allowance), until its automatic retest, which the Pickup line shows with its
+time, ends with the provider answering.
 
-Operators see commands to run in the owning host's terminal. Sign-in, logout, usage renewal and trial authority
-do not run inside the browser, and viewers receive no management controls. Credentials, raw account/profile
+Operators can ask the owning host to sign in, sign out, read usage where supported or authorize a trial. The browser
+also shows the terminal commands. The owning host does the work, and viewers receive no management controls. Credentials, raw account/profile
 identity and extension diagnostic prose never enter browser or machine projections. Community adapter status
 describes tested exact package compatibility, not vendor endorsement. No read starts a paid run.
 
@@ -4594,7 +4594,13 @@ these extra file/lease reads.
   Phone rows stack their labels. These facts are read on page load; reload to see a later beat.
   Provider rows name the first candidate set in the `.env`, or say none is set there, with the configured
   source at the row's end. Actual per-host credentials remain unpublished.
-- **Subscription authentication:** selected adapter and exact version, owner host, compatibility, credential health, expiry and refresh time. Community adapters are labelled. A recognized package is not a verified installation, and connected means a credential record exists, not that a paid request succeeded. Credentials, profile details and private paths never reach this page. A writable operator may copy `pi-dispatch auth login CONNECTION_ID`, `logout`, `usage` (only for a connection whose adapter reads usage, so never for ChatGPT) or an offered `trial` command to the owning host's terminal. There is no browser sign-in or credential mutation. Viewers, agents and read-only operators see safe subscription facts only. Other deployment metadata is not published in the agent Connections view.
+- **Subscription authentication:** selected adapter and exact version, owner host, compatibility, credential health, expiry and refresh time. Community adapters are labelled. A recognized package is not a verified installation, and connected means a credential record exists, not that a paid request succeeded. Credentials, profile details and private paths never reach this page.
+  A [Google AI Ultra](subscription-auth.md#the-weekly-sign-in) card shows pi's client or your own, acceptance of Google's
+  Unpaid Services terms, Google's notice and the expected end of the weekly sign-in, separate from the short-lived token.
+  A writable operator can [sign in from the browser](subscription-auth.md#signing-in-from-the-browser) or copy
+  `pi-dispatch auth login CONNECTION_ID`, `logout`, `usage` (only where the adapter reads usage, never for ChatGPT or
+  Google AI Ultra) or an offered `trial` command to the owning host's terminal. Viewers, agents and read-only operators
+  see safe subscription facts only. Other deployment metadata is not published in the agent Connections view.
 - **Notifications:** fixed forge comments, triggers with status comments and the failure hook's last folder.
   Each host's last hook run shows its time, linked run, outcome/reason and hook detail/code, followed by counts over up to 20 retained entries. Nonzero exits, timeout and unresolvable are tinted; no entry says "no hook run published", and unreadable history stays unknown. The list expires seven days after its last append; a zero exit does not prove delivery. Timing, arguments and exclusions
   are in the linked [hook reference](notifications.md).
