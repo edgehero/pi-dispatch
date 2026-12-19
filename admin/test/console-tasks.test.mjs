@@ -803,3 +803,15 @@ test("the longest title and names stay whole on the page: nothing is cut that th
   assert.ok(page.includes("W".repeat(200)));
   assert.ok(page.includes(`title="${MANY[0].item.replace(/^github:/, "")}"`), "a reference cut by its card is whole on hover");
 });
+
+test("a second request has its own link, question and target on the task", async () => {
+  const { FRESH, freshFleet } = await import("./helpers/task-goldens.mjs");
+  const { drawTask } = await import("./helpers/task-page-goldens.mjs");
+  const snapshot = await tasksSnapshot({ parked: FRESH });
+  const html = await drawTasks({ snapshot, fleet: freshFleet(snapshot) });
+  assert.match(html, /1 other request[^]*href="\/tasks\/github%3Aacme%2Fweb%23610#ask-gh-f611">web#610 · Decision · “The test is flaky/);
+  assert.match(html, /Your answer starts a new run\. It is posted on GitHub with your name\./);
+  assert.doesNotMatch(await drawTasks({ snapshot, role: "viewer" }), /ask-gh-f611|The test is flaky|Your answer starts/);
+  const task = await drawTask("github:acme/web#610", { parked: FRESH, fleet: freshFleet });
+  assert.match(task, /id="ask-gh-f611" tabindex="-1"[^]*The test is flaky/);
+});

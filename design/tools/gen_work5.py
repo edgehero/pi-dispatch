@@ -244,6 +244,8 @@ def requests_page():
         kind = f'<small>{x["kind"]}</small>' if x["kind"] not in ("Question", "Approval", "Setup problem") else ""
         if x["mk"] == "todo":   # how far and by when, each only where pi wrote it (#1470)
             kind = f'<small>To do: 0 of {len(x["steps"])} steps done, needed by {x["due_short"]}</small>'
+        if x.get("result"):
+            kind += f'<small>{x["result"]}</small>'
         # What is on a forge leads there too, for every role; the whole reference where two repositories share a short name.
         if re.search(r"#[0-9]+$", x["ref"]):
             kind += '<small><a class="link" href="#">On GitHub</a></small>'
@@ -256,7 +258,7 @@ def requests_page():
     needs = wcard("Needs you, most urgent first", wt([("", False), ("Request", False), ("Priority", False), ("Blocks", False), ("Waiting", False), ("", False)], [row(i, x) for i, x in enumerate(items)]) +
                   fold("Two more waits that only a person can clear", others, open_=True, sub="rows this list gains when they happen") +
                   note("A reference opens the whole request on its task. An always-on automation&#39;s question is answered here or on its page, and Decide opens the project&#39;s roadmap."),
-                  id_="p-wrq-needs", sub=str(NEEDS), help_=NEEDS_HELP)
+                  id_="p-wrq-needs", sub=f"{NEEDS} requests", help_=NEEDS_HELP)
     council = wcard("With the council", wt([("Request", False), ("Votes so far", False), ("", False)], [
         ['<a class="link" href="#">web#520</a> Which date format do exports use?', '<a class="link" href="#">Round 1: 2 of 3 voted, 40s of 5m</a>', btn("Decide now", "", "steer")]]) +
         note("Decide now stops its job; the votes so far stay as advice. A council that has not started keeps a request from the list above for 10 minutes at most."), id_="p-wrq-council")

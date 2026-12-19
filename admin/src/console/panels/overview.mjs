@@ -59,14 +59,14 @@ import { askedAgainAt, waitingSinceOf, workItemOfRun } from "../../work-view.mjs
 import { forgeLinkOf, OPEN_QUESTIONS_MAX, OPEN_RESIDENT_QUESTIONS_MAX } from "../../read-model.mjs";
 import { residentsNeedingAPerson } from "../../residents-view.mjs";
 import { OVERVIEW_RESIDENTS_UNASKED_TEXT, OVERVIEW_RESIDENTS_UNKNOWN_TEXT, overviewResidentsView } from "./residents.mjs";
-import { docsHref, outcomeKey, queueErrorsOf, recordReason, shortRef } from "../../words.mjs";
+import { FORGE_LABELS, docsHref, outcomeKey, queueErrorsOf, recordReason, shortRef, wholeRef } from "../../words.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { TIMELINE_DEFAULTS, TIMELINE_ROWS, TIMELINE_WAIT_WORDS, TIMELINE_ZOOMS, timelineHtml, timelineLegend, timelineModel } from "../timeline.mjs";
 import { triggerNameAt, utcText, NEXT_REFRESH_TEXT, snapshotMissingText, unreadCauseOf, unreadText, BEAT_FRESH_MS, HOSTS_UNREAD_TEXT, NO_BEAT_READ, PAUSED_UNKNOWN_BUCKET, SCHEDULES_PART_TEXT, WAITING_CUT_TEXT, WAIT_BUCKETS, WAIT_BUCKET_WORDS, queueErrorsText, registryPartText, registryReadInPart, rowLastSeen, schedulesShort, waitBucketOf, waitingFloor, waitingPausedUnread, RUN_ID_RE, ageText, beatAgeOf, beatFresh, canAct, count, durText, hostsUnread, killSwitchUnreadForms, pausedStateUnknown, unaskedQueuesText, moneyHtml, overlayRefused, residentQuestionHref, residentWordsOf, shownPath, timeHtml, workersOnline, hostOperation, upgradeLeverCtx, exactTimeHtml, clockHtml } from "./common.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { shortRefOf } from "../roadmap-status.mjs";
-import { cardOf, cardOfQuestion, raisedCardsOf, raisedKindOf } from "../task-board.mjs";
+import { cardItems, cardOf, cardOfQuestion, raisedCardsOf, raisedKindOf } from "../task-board.mjs";
 import { meanwhileText } from "../../follow-up-words.mjs";
 import { raisedNeedItem } from "./tasks.mjs";
 import { isTodo, todoHeld } from "@edgehero/pi-dispatch/question-todo";
@@ -848,6 +848,9 @@ export function needsItemsOf(need, view, projects) {
     // choice keyed approve or decline is its own and never taken for an approval's Approve or Decline.
     const choices = approval ? listed(request?.choices).map((c) => ({ key: c.key, label: c.label })) : listed(own(view.data?.questionChoices?.choices, p.question?.id));
     const gate = approval || p.question?.options === "approve-decline";
+    const decision = gate || p.question?.options === "choice";
+    const fresh = !resident && p.question?.mode === "fresh";
+    const word = todo ? "To do" : !operator || approval ? null : decision || ["owner-decision", "decision"].includes(p.question?.cue) ? "Decision" : p.question?.options === "free-text" ? "Information needed" : null;
     const labelOf = (key) => {
       if (gate && key === "approve") return "Approve";
       if (gate && key === "decline") return "Decline";
@@ -857,7 +860,7 @@ export function needsItemsOf(need, view, projects) {
     const check = own(view.data?.parkedChecks, p.jobId);
     // Issue #1357: a request its trigger left behind takes no answer, so it suggests none and says nothing of its choices.
     const moved = endsOf(check) !== null;
-    const rec = full && !moved ? request?.recommendation : null;
+    const rec = full && !moved && !todo && p.question?.options !== "free-text" ? request?.recommendation : null;
     // Issue #1240: what a council advises is the choice marked, over pi's own suggestion, which stays beside it in words. One in
     // shadow marks nothing: it records, and the choice is the person's. One a member flagged has no choice marked at all: its text
     // tries to steer whoever reads it, and what pi suggests is of that text. The suggestion still stands in words.
@@ -884,7 +887,7 @@ export function needsItemsOf(need, view, projects) {
     const checked = operator ? [["Asked", resident ? html`${at === null ? "" : html`${clockHtml(at, view.now)} `}on its page` : html`${at === null ? null : html`${clockHtml(at, view.now)}${again === null ? "" : html`, again ${clockHtml(again, view.now)}`} `}by <span class="code">${p.jobId}</span>`], ...(heldImagesText(request) === null ? [] : [["Held back", heldImagesText(request)]])] : null;
     // Its controls: one row of answers where the load's check says this console can take the answer (the open task's
     // own preview and Confirm), else Answer where it is answered; nothing on a console that takes no change.
-    const answerable = full && !resident && check?.ok === true && (approval || (p.question?.options === "choice" && p.question.state === "open" && choices.length > 0));
+    const answerable = full && !resident && !fresh && check?.ok === true && (approval || (p.question?.options === "choice" && p.question.state === "open" && choices.length > 0));
     let answer = null;
     let acts = null;
     let after = null;
@@ -905,13 +908,13 @@ export function needsItemsOf(need, view, projects) {
       if (!todo) answerHref = resident ? (hasId ? residentQuestionHref(p.resident, p.question.id) : hrefTo(view, "resident", { name: p.resident }, "fleet")) : taskAt;
       if (!todo) acts = answerHref === null ? null : ui.btn({ href: answerHref, kind: ["sm"], icon: "comment", label: "Answer" });
       if (check?.unreachable === true && !todo) after = NEED_CHECK_UNREAD;
-      if (resident && answerHref !== null) after = "Answer opens it on its page. Its answer starts no run and spends nothing.";
+      if (resident && answerHref !== null) after = "Answer opens a preview on its page.";
       // Issue #1495: its choices, or Approve and Decline, as buttons each opening the preview its page opens, as a run's
       // request's are; words are written on its page, which Answer still opens.
       const q = p.question ?? {};
       if (resident && !todo && q.state === "open" && hasId && Number.isSafeInteger(q.generation) && (q.options === "approve-decline" || (q.options === "choice" && choices.length > 0))) {
         residentAnswer = { questionId: q.id, generation: q.generation, options: q.options, choices, suggested: marked };
-        after = "Each opens a preview first. Its answer reaches the automation on its page, starts no run and spends nothing.";
+        after = "Each opens a preview first.";
       }
     }
     // An always-on automation's question in its own words (issue #1166), an operator's, on a read-only console too (the ask
@@ -927,8 +930,24 @@ export function needsItemsOf(need, view, projects) {
     const council = p.council ?? null;
     // A forge item's reference as the card writes it (the repository and number, api#131), the whole target in its title.
     const target = typeof p?.target === "string" && p.target !== "" ? p.target : null;
+    // A work lane joins the issue and its pull request. Only use the request's actual target when
+    // this card independently names it. In particular a resident's own prose never selects a link.
+    const task = resident ? asksOn?.item : askItemOf(view, p);
+    const on = resident ? spoken?.item : workItemOfRun(p);
+    const card = resident ? asksOn : task && task !== on ? cardOf(view.data?.snapshot, task) : null;
+    const linked = operator && card && typeof on === "string" && on !== task && cardItems(card).includes(on);
+    const where = linked ? { ref: shortRef(on), refTitle: wholeRef(on), linkedRef: shortRef(task), linkedHref: hrefTo(view, "task", { item: task }), forge: on.split(":")[0], target: wholeRef(on) } : null;
+    // The preview has the planner's exact posting policy. For approvals it depends on the
+    // original event, which the parked row does not carry. Never infer that policy from a PR number.
+    const forge = FORGE_LABELS[p.kind];
+    const result = !full || moved || typeof p.answering === "string" ? null
+      : resident ? `Your ${decision ? "decision" : "answer"} goes to ${p.resident}. No run starts.`
+      : approval ? "Your decision is recorded and starts another run. Check the preview for where it is shared."
+      : todo ? `Reporting starts another run.${forge ? ` Only your name and the outcome appear on ${forge}.` : ""}`
+      : fresh ? `Your answer starts a new run.${forge ? ` It is posted on ${forge} with your name.` : ""}`
+      : p.question?.mode === "resume" && check?.ok === true ? `Your answer resumes this run.${forge ? ` It is posted on ${forge} with your name.` : ""}` : null;
     items.push({
-      kind, ...(todo ? { word: "To do" } : {}), project, prio: requestPriority(p, view.now), at, request: p, onHold: todoHeld(p.question, view.now) !== null, limits: check?.ok === true ? check : null,
+      kind, ...(word ? { word } : {}), result, project, prio: requestPriority(p, view.now), at, request: p, onHold: todoHeld(p.question, view.now) !== null, limits: check?.ok === true ? check : null,
       // Issue #1357: what its own page draws the answer from (`panels/request.mjs`), an operator's who may answer alone.
       asked: full ? { text: said, choices, labelOf, suggested: marked, advised: advised !== null, why: rec?.why ?? null, change: typeof rec?.change === "string" ? rec.change : null } : { text: null, choices: [], labelOf: null, suggested: null, why: null, change: null },
       jobId: typeof p.jobId === "string" ? p.jobId : null,
@@ -937,6 +956,7 @@ export function needsItemsOf(need, view, projects) {
       // Its reference leads to its task (issue #1357), whose head opens it on its forge; with no task, to the forge itself.
       refHref: resident ? (asksOn !== null ? hrefTo(view, "task", { item: asksOn.item }) : hrefTo(view, "resident", { name: p.resident }, "fleet")) : target === null ? null : workItemOfRun(p) === null ? forgeLinkOf(p, view?.env ?? {}) : askHref(view, p),
       refOut: !resident && workItemOfRun(p) === null,
+      ...where,
       title: todo ? todoTitle : approval ? approvalTitle(p, check) : resident ? (operator && asksOn !== null ? own(view.data?.workTitles?.titles ?? null, asksOn.item) : null) ?? `${p.resident} resident asks` : cue,
       // An always-on automation's question is read on its page alone: its cue's words say it, pi-dispatch's own.
       lead: words ?? (resident ? `${cue}.` : approval ? said?.summary ?? null : said?.text ?? null), quote: !resident || words !== null,
@@ -946,7 +966,7 @@ export function needsItemsOf(need, view, projects) {
       by: resident ? (words === null ? null : `${p.resident} asked on its page`) : typeof p.jobId === "string" ? html`pi asked in <span class="code">${p.jobId}</span>` : null,
       // An always-on automation's words are the choices' read, where the page makes it, and no run's request.
       unread: resident ? (operator && words === null && view.data?.questionChoices?.unreachable === true ? "Its words could not be read just now." : null) : operator && !(approval ? said?.summary : said?.text) && (read?.unreachable === true || (Array.isArray(read?.partial) && read.partial.includes(approval ? "approvals" : "questions"))) ? "Its words could not be read just now." : null,
-      moved, named: full && approval && !moved ? choices.length : 0, why: councilWhy(council, { labelOf, now: view.now, choices: full }) ?? NEED_WHY[todo ? "question-todo" : kind], council, withCouncil: councilHas(council, view.now), flagged, advice: advised === null ? null : councilAdvice(council, labelOf), said: todo ? todoViewerText(p.question, view.now) : councilViewerText(council, view.now), ...(todoOf === null ? {} : { todoOf, stands: todoListText(p.question, view.now) }), suggest, suggestLead: rec && typeof rec.choice === "string" ? html`<b>${labelOf(rec.choice)}</b>, ${rec.sure}: ` : null, suggestShort, unsuggested: full && !moved && !todo && request !== null && !rec, blocks, blocksShort, blockRefs: blocksShort === null ? null : request.blocks.map((b) => b.ref), more, checked, answer, residentAnswer, acts: residentAnswer !== null ? null : acts, after, answerHref,
+      moved, named: full && approval && !moved ? choices.length : 0, why: councilWhy(council, { labelOf, now: view.now, choices: full }) ?? NEED_WHY[todo ? "question-todo" : fresh ? "question-fresh" : kind], council, withCouncil: councilHas(council, view.now), flagged, advice: advised === null ? null : councilAdvice(council, labelOf), said: todo ? todoViewerText(p.question, view.now) : councilViewerText(council, view.now), ...(todoOf === null ? {} : { todoOf, stands: todoListText(p.question, view.now) }), suggest, suggestLead: rec && typeof rec.choice === "string" ? html`<b>${labelOf(rec.choice)}</b>, ${rec.sure}: ` : null, suggestShort, unsuggested: full && !moved && !todo && (gate || (decision && choices.length > 0)) && request !== null && !rec && !advised, blocks, blocksShort, blockRefs: blocksShort === null ? null : request.blocks.map((b) => b.ref), more, checked, answer, residentAnswer, acts: residentAnswer !== null ? null : acts, after, answerHref,
       pageHref: resident ? hrefTo(view, "resident", { name: p.resident }, "fleet") : null,
       // Issue #1495: who asked, by name, for a place whose subject is the task already (its page, the board's open task),
       // which names the automation as the reference again (`onItsTask`).

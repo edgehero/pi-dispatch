@@ -23,7 +23,7 @@ import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { councilKindWord } from "../../council-view.mjs";
 import { DECIDE_NOW_TEXT, ENDED, FLAGGED_VIEWER_TEXT, councilFactHtml, councilHref, councilOutcomeText, councilRefText, decideNowForm, keyWords, lastVotes, standsText, unshownText } from "../council-part.mjs";
-import { NEED_CHECK_UNREAD, NEED_FLAGGED, NEED_KINDS, NEED_READ_ONLY_TEXT, approvalEndForm, endWords, endsOf, heldImagesText, itemMark, itemWordOf, markHtml, needsYouOrder, NEEDS_YOU_HELP } from "../needs-you.mjs";
+import { NEED_CHECK_UNREAD, NEED_FLAGGED, NEED_KINDS, NEED_READ_ONLY_TEXT, approvalEndForm, endWords, endsOf, firstEvidence, heldImagesText, itemMark, itemWordOf, linkedTask, markHtml, needsYouOrder, NEEDS_YOU_HELP } from "../needs-you.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { workItemOfRun } from "../../work-view.mjs";
 import { forgeLinkOf } from "../../read-model.mjs";
@@ -171,7 +171,7 @@ function saysOf(it, view) {
     const todo = it.todoOf?.words ?? null;
     return { says: words ?? "To do.", notes: [todoReturnedHtml(it.request.question, todo, view.now) ?? todoBackText(it.request.question, todo, view.now), it.stands ?? null, typeof todo?.for === "string" ? `For ${todo.for}` : null, unread, it.beside ?? null, state] };
   }
-  return { says: words ?? `${it.title}.`, notes: [flagged, unread ?? none, it.beside ?? null, state, stuck, unjudged, draft?.text ?? null] };
+  return { says: words ?? `${it.title}.`, notes: [word, flagged, unread ?? none, it.beside ?? null, state, stuck, unjudged, draft?.text ?? null] };
 }
 
 /** The planner's check of a request's run this load read, or null. */
@@ -237,7 +237,7 @@ function refOf(it, view) {
 function forgeItemOf(it) {
   const kind = it.request?.kind ?? it.forge ?? null;
   const target = it.request?.target ?? it.target ?? null;
-  return Object.hasOwn(FORGE_LABELS, kind ?? "") && typeof target === "string" && target !== "" && it.kind !== "resident-question" ? { kind, target } : null;
+  return Object.hasOwn(FORGE_LABELS, kind ?? "") && typeof target === "string" && target !== "" && (it.kind !== "resident-question" || it.linkedRef) ? { kind, target } : null;
 }
 
 const repoOf = (target) => target.replace(/[#!][0-9]+$/, "").toLowerCase();
@@ -266,7 +266,8 @@ function forgeNote(it, view, shared) {
 function rowHtml(it, view, solid, shared) {
   const said = saysOf(it, view);
   const says = said.says;
-  const notes = [...said.notes, forgeNote(it, view, shared)];
+  const action = operatorOf(view) ? [linkedTask(it), it.result, firstEvidence(it)] : [];
+  const notes = [...said.notes, ...action, forgeNote(it, view, shared)];
   const acts = actsOf(it, view, solid);
   return html`<tr data-slot-here><td>${itemMark(it, { viewer: !operatorOf(view) })}</td><td><span class="wt__t">${refOf(it, view)}${says === null ? null : html` ${says}`}${notes.filter((n) => n !== null && n !== undefined).map((n) => html`<small>${n}</small>`)}</span></td><td>${prioOf(it)}</td><td><span class="wt__r">${blocksOf(it, view)}</span></td><td>${waitedHtml(it, view.now)}</td><td>${acts === null ? null : html`<div class="tk__acts">${acts}</div>`}</td></tr>`;
 }
@@ -326,7 +327,7 @@ export function needsList(view) {
   const to = (n) => (n < 1 || n > parts ? null : hrefTo(view, "parked", n === 1 ? null : { part: n }) ?? `/parked${n === 1 ? "" : `?part=${n}`}`);
   const pager = parts === 1 ? null : html`<div class="wf-card__h"><span class="wf-card__sub">${count(from + 1)} to ${count(from + shown.length)} of ${count(items.length)}</span><span class="wf-card__end">${ui.pager({ newer: to(part - 1), older: to(part + 1), newerLabel: "More urgent", olderLabel: "Less urgent" })}</span></div>`;
   const guide = !operatorOf(view) ? NEEDS_WORDS_OF_PAGE.viewer : canAct(view) ? NEEDS_WORDS_OF_PAGE.guide : `${NEED_READ_ONLY_TEXT} A reference opens its task.`;
-  return cardHtml(NEEDS_WORDS_OF_PAGE.needs, counted === null ? "not known" : `${counted.atLeast ? "at least " : ""}${count(total)}`, html`${table}${pager}${under}${note(guide)}`, NEEDS_YOU_HELP);
+  return cardHtml(NEEDS_WORDS_OF_PAGE.needs, counted === null ? "not known" : `${counted.atLeast ? "at least " : ""}${plural(total, "request")}`, html`${table}${pager}${under}${note(guide)}`, NEEDS_YOU_HELP);
 }
 
 /** Whether a project of the file has a council that votes; null where the file was not read, and an agent's copy says the mode alone. */

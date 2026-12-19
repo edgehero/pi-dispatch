@@ -322,7 +322,7 @@ test("Needs you: at most five items and the rest counted; one being answered is 
   const out = draw(homeYou, snapshot({ parked, failures24hFloor: true }));
   assert.equal((out.match(/<li class="ny"/g) ?? []).length, NEEDS_ROWS_MAX);
   assert.equal(NEEDS_ROWS_MAX, 5, "Home shows the 5 most urgent (the WorkNeedsYou card)");
-  assert.match(out, /<span class="wf-card__sub">5 of 7, the most urgent first<\/span><span class="wf-card__end"><a class="link" href="\/parked">All on Tasks<\/a><\/span>/, "the card's 5 of 8, the two not shown questions");
+  assert.match(out, /<span class="wf-card__sub">5 of 7 requests, the most urgent first<\/span><span class="wf-card__end"><a class="link" href="\/parked">All on Tasks<\/a><\/span>/, "the card's 5 of 8, the two not shown questions");
   assert.match(out, /1 more question is being answered now\./);
   assert.match(out, />at least 2 failed</);
 });
@@ -338,7 +338,7 @@ test("Needs you: the failed jobs past the list's bound count to fix and in the r
   const snap = snapshot({ ...CALM, failed: { rows: [{ jobId: "gh-f1", queue: "pi-jobs" }], more: 5 } });
   assert.equal(String(overviewHeadline(viewOf(snap))), "Needs you: 6 to fix. 4 jobs running.");
   const out = draw(homeYou, snap);
-  assert.match(out, /1 of 6, the most urgent first/);
+  assert.match(out, /1 of 6 requests, the most urgent first/);
   assert.match(out, /What is to fix past these is in <a class="link" href="\/parked">Needs you<\/a>\./, "Home sends nobody past the list that holds them all");
   assert.ok(!out.includes('href="/fleet">Fleet</a>'), out);
   // Needs you lists every item there is, and says where the failed jobs past the ones it reads are.

@@ -591,7 +591,13 @@ test("beside the page's snapshot it is one round trip: a read for the canary, on
 });
 
 test("a Valkey that does not answer, or answers an error, is null and never an empty answer", async () => {
-  assert.equal(await readAppliesNow({ pipeline: () => ({ exec: () => new Promise(() => {}) }) }, {}, { timeoutMs: 5 }), null);
+  // The reader unrefs its deadline. This fake has no socket to keep the event loop alive until it fires.
+  const alive = setInterval(() => {}, 1000);
+  try {
+    assert.equal(await readAppliesNow({ pipeline: () => ({ exec: () => new Promise(() => {}) }) }, {}, { timeoutMs: 5 }), null);
+  } finally {
+    clearInterval(alive);
+  }
   assert.equal(await readAppliesNow({ pipeline: () => ({ exec: async () => [[new Error("LOADING"), null]] }) }), null);
   assert.equal(await readAppliesNow({ pipeline: () => { throw new Error("closed"); } }), null);
   assert.deepEqual((await judge(LABEL, { reads: null })).recent, { state: "unknown" });

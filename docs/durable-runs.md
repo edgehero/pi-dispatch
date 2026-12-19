@@ -91,6 +91,12 @@ end exactly as before.
 
 ## When the worker crashes
 
+A queue lock can expire while a container is still working. If another slot in the same worker process
+reports the stall, `job_stall_processor_active` means the worker is waiting for the original attempt to
+finish before it checks the record and decides whether to report failure or recover. Other processes
+cannot see that local attempt. Check the container and latest forge report before requesting a retry.
+A completed run record cannot turn a failed queue transition into a successful queue receipt.
+
 A worker that dies mid-run leaves its job stalled, and the queue fails it when it is next looked at (pi-dispatch
 never lets the queue re-run a stalled job on its own). Any worker that sees that failure checks whether the run has
 a checkpoint. If it has, it queues the recovery to the machine holding the checkpoint, writes the lost attempt's

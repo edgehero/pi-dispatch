@@ -69,7 +69,7 @@ test("a day it is needed by that passed is said, on its task and in every list, 
   const late = todoRecord({ todo: { ...todoRecord().todo, neededBy: { date: "2026-10-06", why: "until then mini1 has 4 minutes on battery" } } });
   assert.match(factOf(await drawTodo(late), "Needed by"), /^Tue 6 Oct: until then .*\. That day has passed$/);
   const list = textOf(parseDocument(await inList(late)).getElementById("p-wrq-needs"));
-  assert.match(list, /docs#93 .*To do: 0 of 3 steps done, was needed by Tue 6 Oct On GitHub high/);
+  assert.match(list, /docs#93 .*To do: 0 of 3 steps done, was needed by Tue 6 Oct Reporting starts another run.*Evidence .* On GitHub high/);
   // The day itself is not over.
   const today = todoRecord({ todo: { ...todoRecord().todo, neededBy: { date: "2026-10-08", why: "the power goes" } } });
   assert.ok(!factOf(await drawTodo(today), "Needed by").includes("passed"));

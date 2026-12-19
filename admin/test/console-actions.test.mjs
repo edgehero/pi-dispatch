@@ -3904,10 +3904,11 @@ test("issue #1166: question-answer's two previews: a skill's question is a paid 
   const rid = "e".repeat(64);
   const calls = [];
   const paidPlan = { kind: "question-answer", id: fid, generation: 2, forge: "github", queue: "pi-jobs", cue: "owner-decision", options: "approve-decline", target: "acme/web#1360", askedRunId: "gh-ask", job: { questionAnswer: { id: fid, generation: 2 }, trigger: { comment: { body: "/approve" } } }, reserve: { slots: 1, dollarsMicros: 1_500_000, capMicros: 1_500_000, zeroRated: false } };
+  const whole = `${"Long question. ".repeat(30)}The decision concerns <the last line>.`;
   const freePlan = { kind: "question-answer", resident: "triage", id: rid, generation: 3, decisionId: "console-0202020202020202", cue: "owner-decision", options: "approve-decline", decision: "declined", text: "not <now>", by: "alice", target: null, free: true };
   const rm = {
     ...RM,
-    planQuestionAnswer: async (opts) => (calls.push(["plan", opts.id]), { plan: opts.id === rid ? freePlan : paidPlan }),
+    planQuestionAnswer: async (opts) => (calls.push(["plan", opts.id]), { ask: whole, item: opts.id === rid ? "github:acme/api#140" : null, plan: opts.id === rid ? freePlan : paidPlan }),
     enqueueQuestionAnswer: async (plan) => (calls.push(["apply", plan.id, plan.resident ?? null]), plan.resident ? { ok: true, jobIds: [] } : { ok: true, jobIds: ["gh-console-0123456789abcdef"], queue: "pi-jobs" }),
   };
   const c = await start({ paths, a: { rm } });
@@ -3923,6 +3924,11 @@ test("issue #1166: question-answer's two previews: a skill's question is a paid 
   assert.ok(free.html.includes("Decline the question resident triage asked on its page, as alice"), free.html);
   assert.ok(free.html.includes("It starts no run and spends nothing."));
   assert.ok(free.html.includes("not &lt;now&gt;"), "its words escaped, in the preview alone");
+  assert.ok(free.html.includes("triage asked on github:acme/api#140"));
+  for (const preview of [free, paid]) {
+    assert.ok(preview.html.includes(esc(whole)), "the operator reads the original decision past 140 characters");
+    assert.ok(!JSON.stringify(preview.summary).includes("Long question"), "the ask stays out of the action summary");
+  }
   assert.equal(free.afterDigest, sha256("/decline not <now>"));
   // The Undo sentence of each: a skill's answer is queued for the worker to post; a resident's queues nothing.
   const undoOf = (preview) => /<p class="confirm__undo"><svg[^>]*><use href="#i-rerun"><\/use><\/svg><span>([^]*?)<\/span><\/p>/.exec(preview.html)?.[1] ?? "";

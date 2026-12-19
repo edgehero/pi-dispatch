@@ -2358,7 +2358,7 @@ export function parkedAnswerRefusalOf({ jobId, data, triggersPath, approval = fa
  * through (absent, a command, or without `run.resume`).
  *
  * `plan`: `{ kind: "parked-answer", jobId (the parked run), forge, target, said, deliveryId, queue, job, runFields,
- * reserve }`, `said` what the answer says (`answerSaid`), and beside the plan, never in it, `ask`: what pi asked, on one line
+ * reserve }`, `said` what the answer says (`answerSaid`), and beside the plan, never in it, `ask`: what pi asked, in full
  * for the preview to quote. The
  * reserve over the same inputs as `planRerun`'s (`overlay`, `env`, `modelEndpoints`, `builtinModel`).
  *
@@ -2440,7 +2440,7 @@ export async function planParkedAnswer({
       if (state !== "open") return { refusal: `${jobId} was already answered or its question closed (${current.record ? current.record.state : "its record is gone"})` };
       if (isTodo(current.record)) return { refusal: TODO_NO_ANSWER };
       choices = questionChoicesOf(current.record);
-      ask = oneLine(current.record.text);
+      ask = current.record.text;
     } else if (record.reason !== "awaiting-approval") {
       // An approval follows its own request, read below: a later run on its item does not decide it, and one that was
       // started over it is refused `approval-pending` (issue #1357).
@@ -2485,7 +2485,7 @@ export async function planParkedAnswer({
         return { refusal: taken?.gone === true ? APPROVAL_JOB_GONE : APPROVAL_NOT_PENDING };
       }
       approvalKept = current.request;
-      ask = oneLine(current.request.summary);
+      ask = current.request.summary;
       // Issue #1238: a named choice is one the request itself offers, read now from its private state, and it is sent as
       // `/choose <key>`, which the worker turns into a question decision with the choice's words: no approval, no raise.
       if (choice !== null) {
@@ -2582,7 +2582,9 @@ function planResidentAnswer(record, { who, generation, decision, choice, text, r
     if (bounded.refusal) return { refusal: bounded.refusal.replace("nothing was queued", "nothing was sent") };
     words = bounded.text;
   }
-  return { plan: { kind: "question-answer", resident: record.resident, id: record.id, generation: record.generation, decisionId: consoleDeliveryId(random), cue: record.cue, options: record.options, ...(chosen ? { choice: chosen } : {}), decision: decides ? (decision === "approve" ? "approved" : "declined") : null, text: words, by: who, target: null, free: true } };
+  // Only the operator's preview sees the original question. Keep it outside the queued
+  // plan and the audit digest. The same read already checked its generation and choice.
+  return { ask: record.text, item: record.item, plan: { kind: "question-answer", resident: record.resident, id: record.id, generation: record.generation, decisionId: consoleDeliveryId(random), cue: record.cue, options: record.options, ...(chosen ? { choice: chosen } : {}), decision: decides ? (decision === "approve" ? "approved" : "declined") : null, text: words, by: who, target: null, free: true } };
 }
 
 /**
@@ -2656,7 +2658,7 @@ export async function planQuestionAnswer({ url, id, generation, text = "", decis
       console: { by: who },
       trigger: { event: "issue_comment", action: "created", deliveryId, sender: { id: null }, comment: { body: bounded.text } },
     };
-    return { ask: oneLine(record.text), plan: { kind: "question-answer", id: record.id, generation: record.generation, said: answerSaid({ what: "question", data: job }, record), forge: record.kind, deliveryId, queue: QUEUE, cue: record.cue, options: record.options, ...(chosen ? { choice: chosen } : {}), target: targetFor(record.kind, record), askedRunId: record.askedRunId, job, ...(next.job ? { runFields: runFieldsSummary(next.job) } : {}), reserve: estimateReserve(next.job ?? job, { overlay, env, modelEndpoints, builtinModel, notional }) } };
+    return { ask: record.text, plan: { kind: "question-answer", id: record.id, generation: record.generation, said: answerSaid({ what: "question", data: job }, record), forge: record.kind, deliveryId, queue: QUEUE, cue: record.cue, options: record.options, ...(chosen ? { choice: chosen } : {}), target: targetFor(record.kind, record), askedRunId: record.askedRunId, job, ...(next.job ? { runFields: runFieldsSummary(next.job) } : {}), reserve: estimateReserve(next.job ?? job, { overlay, env, modelEndpoints, builtinModel, notional }) } };
   })();
   try {
     return await within(work, planTimeoutMs, () => ({ refusal: `could not read the question (no answer within ${planTimeoutMs / 1000} seconds); nothing was queued` }));
@@ -2792,7 +2794,7 @@ export async function planTodoReport({ url, id, generation, outcome, reference, 
     };
     const leftOut = report.outcome === "done" ? Object.entries(questionTodoOf(record).report).filter(([part]) => report[part] === undefined).map(([part, name]) => (name === true ? `a ${part}` : name)) : [];
     const steps = record.todo?.steps?.length ?? 0;
-    return { ask: oneLine(record.text), plan: { kind: "question-answer", todo: true, id: record.id, generation: record.generation, ...(record.same ? { same: record.same } : {}), said: answerSaid({ what: "question", data: job }, record), forge: record.kind, deliveryId, queue: QUEUE, cue: record.cue, options: record.options, report, leftOut, steps, ticked: record.ticks?.length ?? 0, ...(inLine.unread ? { lineUnread: true } : {}), ...(todoRecordHeld(record, now()) === null ? {} : { heldUntil: record.hold.until }), target: targetFor(record.kind, record), askedRunId: record.askedRunId, job, ...(next.job ? { runFields: runFieldsSummary(next.job) } : {}), reserve: estimateReserve(next.job ?? job, { overlay, env, modelEndpoints, builtinModel, notional }) } };
+    return { ask: record.text, plan: { kind: "question-answer", todo: true, id: record.id, generation: record.generation, ...(record.same ? { same: record.same } : {}), said: answerSaid({ what: "question", data: job }, record), forge: record.kind, deliveryId, queue: QUEUE, cue: record.cue, options: record.options, report, leftOut, steps, ticked: record.ticks?.length ?? 0, ...(inLine.unread ? { lineUnread: true } : {}), ...(todoRecordHeld(record, now()) === null ? {} : { heldUntil: record.hold.until }), target: targetFor(record.kind, record), askedRunId: record.askedRunId, job, ...(next.job ? { runFields: runFieldsSummary(next.job) } : {}), reserve: estimateReserve(next.job ?? job, { overlay, env, modelEndpoints, builtinModel, notional }) } };
   } catch (err) {
     return { refusal: `could not read the To do (${boundedText(err?.message ?? String(err))}); nothing was queued` };
   } finally {
@@ -3177,7 +3179,7 @@ function answerOfJob(data) {
   return null;
 }
 
-/** How much of a question, or of an answer's own words, a preview and a page quote back, on one line. */
+/** Short labels for steps and prior answers. A pending decision always shows the whole ask. */
 const ANSWER_SAID_MAX = 140;
 
 /** A text on one line, at most `ANSWER_SAID_MAX` characters of it, or null where it holds none. */

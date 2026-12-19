@@ -4338,6 +4338,63 @@ test("on a fleet the lost-lock check falls back to the run mirror, and a single 
 	assert.equal(alone.filter((l) => l.event === "job_failed").length, 1);
 });
 
+test("a terminal stall waits only for its own local processor and a rejection still reports failure", { skip }, async () => {
+	const { captured, drive, posted } = await lostLockBoot({ env: { PI_LOGS_DIR: tempDir("pi-stall-active-") } });
+	const job = lostLockJob("gh-active", { queueName: "pi-jobs", timestamp: 123 });
+	const stop = new AbortController();
+	let release;
+	const pending = new Promise((resolve) => { release = resolve; });
+	const run = captured.liveProcessors.track(async (_job, token, signal) => {
+		assert.equal(token, "token");
+		assert.equal(signal.aborted, false);
+		await pending;
+		assert.equal(signal.reason, "operator-cancel");
+		throw new Error("failed work");
+	});
+	assert.equal(run.length, 3);
+	const original = { ...job, attemptsMade: 0 };
+	const work = run(original, "token", stop.signal);
+	const err = await stalledError();
+	for (const change of [{ queueName: "other" }, { timestamp: 124 }, { attemptsMade: 2 }]) {
+		const lines = await drive({ ...job, ...change }, err);
+		assert.ok(lines.some((l) => l.event === "job_failed"));
+	}
+	const before = posted.length;
+	const lines = await drive(job, err);
+	assert.ok(lines.some((l) => l.event === "job_stall_processor_active"));
+	assert.equal(posted.length, before);
+	assert.equal(captured.liveProcessors.cancel(job, "wrong-object"), false);
+	assert.equal(captured.liveProcessors.cancel(original, "operator-cancel"), true);
+	release();
+	await assert.rejects(work, /failed work/);
+	assert.equal(captured.liveProcessors.cancel(original, "late"), false);
+	assert.equal(captured.liveProcessors.settlement(job), null);
+	await settleListeners();
+	assert.equal(posted.length, before + 1);
+});
+
+test("cancellation survives a lost queue handle and preserves the first reason", { skip }, async () => {
+	const { makeLiveProcessors } = await import("../src/index.mjs");
+	const live = makeLiveProcessors();
+	const signals = [];
+	let release;
+	const pending = new Promise((resolve) => { release = resolve; });
+	const run = live.track(async (_job, _token, signal) => {
+		signals.push(signal);
+		await pending;
+	});
+	const stop = new AbortController();
+	const jobs = [0, 1, 2].map((attemptsMade) => ({ id: "gh-2", queueName: "q", attemptsMade, timestamp: 123 }));
+	const work = jobs.map((job, i) => run(job, "token", i ? new AbortController().signal : stop.signal));
+	stop.abort("operator-cancel");
+	assert.equal(live.cancel(jobs[1], "max-minutes"), true);
+	assert.equal(signals[2].aborted, false);
+	live.shutdown();
+	assert.deepEqual(signals.map((s) => s.reason), ["operator-cancel", "max-minutes", "shutdown"]);
+	release();
+	await Promise.all(work);
+});
+
 test("LIVE: a job whose lock is lost while its processor runs is run once, neither commented failed nor paged, plain and scheduled", { skip }, async () => {
 	const { Queue, Worker } = await import("bullmq");
 	const { parseConnection, makeRedisClient } = await import("../src/connection.mjs");
@@ -4391,6 +4448,11 @@ test("LIVE: a job whose lock is lost while its processor runs is run once, neith
 					// A second run of one id (the defect) returns at once, so it fails on the run count below, not on a timeout.
 					if (runs.filter((r) => r === id).length > 1) return { code: 0, aborted: false };
 					await redis.del(`bull:${name}:${id}:lock`);
+					if (id === "manual:lostlock:2") {
+						// Force the failure listener to run while this processor still owns the work.
+						await waitFor(() => events.some(([event, key]) => event === "failed" && key === id));
+						await settleListeners();
+					}
 					await waitFor(async () => !(await redis.lrange(`bull:${name}:active`, 0, -1)).includes(id));
 					return { code: 0, aborted: false };
 				},
@@ -4401,7 +4463,7 @@ test("LIVE: a job whose lock is lost while its processor runs is run once, neith
 			},
 		});
 		const processor = (job, token, signal) => ((current = job.id), base(job, token, signal));
-		worker = new Worker(name, processor, { connection: { ...conn, maxRetriesPerRequest: null }, concurrency: 1, maxStalledCount: 0, stalledInterval: 250 });
+		worker = new Worker(name, captured.liveProcessors.track(processor), { connection: { ...conn, maxRetriesPerRequest: null }, concurrency: 1, maxStalledCount: 0, stalledInterval: 250 });
 		worker.on("error", () => {});
 		const from = bootLines.length;
 		worker.on("failed", (job, err) => (events.push(["failed", job.id]), handlers.failed(job, err)));
@@ -4422,8 +4484,13 @@ test("LIVE: a job whose lock is lost while its processor runs is run once, neith
 		assert.deepEqual(runs, ["manual:lostlock:1", schedId], "the scheduled job ran once: its re-delivery was returned, not run (CONST-RETRY-INFRA-ONLY)");
 		assert.ok(processorLogs.some((l) => l.event === "job_lost_lock_after_completion" && l.jobId === schedId && l.outcome === "completed"));
 
+		worker.concurrency = 2;
+		await queue.add("local", { kind: "local", folder: "/proj", flow: "tidy", provider: "anthropic", model: "m", maxTurns: 7 }, { jobId: "manual:lostlock:2" });
+		await waitFor(() => parseLines(bootLines.slice(from)).some((l) => l.event === "job_lost_lock_after_completion" && l.jobId === "manual:lostlock:2"));
+		assert.deepEqual(runs, ["manual:lostlock:1", schedId, "manual:lostlock:2"]);
 		await settleListeners();
 		const lines = parseLines(bootLines.slice(from));
+		assert.ok(lines.some((l) => l.event === "job_stall_processor_active" && l.jobId === "manual:lostlock:2"));
 		assert.deepEqual(posted, [], "no failure comment for either job");
 		assert.ok(!lines.some((l) => l.event === "comment"), "nothing through the local comment fallthrough either");
 		assert.ok(!lines.some((l) => l.event === "on_failure"), "nobody paged");
@@ -8600,8 +8667,9 @@ test("a refused terminal-receipt POST is tried again while the job stands, and n
 
 // Issue #971: the ended receipt, from the same two listeners, after the comment that says why.
 test("a label job that returned a refusal or a stop gets the ended receipt after the queue completed it; a completion gets v1", { skip }, async () => {
-	const posted = [];
+	const posted = [], feed = feedRecorder();
 	const { handlers } = await runStart({
+		env: { PI_LIFECYCLE_RECEIPTS: "1" }, makeLifecycleFeed: feed.makeLifecycleFeed,
 		makeAuth: async () => ({ mintToken: async () => "tok", selfId: 1, source: "gh" }),
 		makeHost: () => fakeHost({ postStatusComment: async (_job, _target, text) => { posted.push(text); } }),
 	});
@@ -8620,12 +8688,18 @@ test("a label job that returned a refusal or a stop gets the ended receipt after
 		"<!-- pi-dispatch-ended:v1 job=gh-poll-e1234 end=stopped reason=cost-cap -->",
 		"<!-- pi-dispatch-terminal:v1 job=gh-poll-e1234 -->",
 	]);
+	assert.deepEqual(feed.lines.filter(([e]) => e === "receipt").map(([, r]) => [r.end, r.reason, r.finishedAt, r.target.repo]), [
+		["refused", "auth-mixed-billing", new Date(123).toISOString(), "github:o/r"],
+		["stopped", "cost-cap", new Date(124).toISOString(), "github:o/r"],
+		["completed", null, new Date(125).toISOString(), "github:o/r"],
+	]);
 });
 
 test("a label job's final failure posts its failure comment, then the ended receipt; a retried attempt posts neither", { skip }, async () => {
 	const { InfraRetry } = await import("../src/processor.mjs");
-	const posted = [];
+	const posted = [], feed = feedRecorder();
 	const { handlers } = await runStart({
+		env: { PI_LIFECYCLE_RECEIPTS: "1" }, makeLifecycleFeed: feed.makeLifecycleFeed,
 		makeAuth: async () => ({ mintToken: async () => "tok", selfId: 1, source: "gh" }),
 		makeHost: () => fakeHost({ postStatusComment: async (_job, _target, text) => { await new Promise((resolve) => setImmediate(resolve)); posted.push(text); } }),
 	});
@@ -8640,6 +8714,9 @@ test("a label job's final failure posts its failure comment, then the ended rece
 	assert.equal(posted.length, 2);
 	assert.match(posted[0], /^Failed: /, "the explanation first");
 	assert.equal(posted[1].split("\n")[0], "<!-- pi-dispatch-ended:v1 job=gh-poll-e1234 end=failed reason=container-infra-exit -->");
+	assert.deepEqual(feed.lines.filter(([e]) => e === "receipt").map(([, r]) => [r.end, r.reason, r.target.type]), [
+		["failed", "container-infra-exit", "issue"],
+	]);
 });
 
 // Issue #1522: the failed listener hands the ended receipt to the poster too, and only the receipt: the failure comment that

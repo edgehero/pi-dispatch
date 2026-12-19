@@ -9489,7 +9489,7 @@ decision model is still refused under a cap as `unboundable`.
 - **The strip says what stands on no task (NEW 2026-12-14, #1461).** Needs you on the strip counts tasks and the list of that
   name everything a person can clear, a failed job and a machine among them, so one fleet read 0 and 7. The lane's line says
   how many of the list's stand on no task of the lane (`needsOffTask`: not a request a card names, not a raised card, not a
-  failed job on a card's item), "and 2 more without a task". REJECTED: counting them in the lane, which would count on the board
+  failed job on a card's item), "and 2 requests without a task". REJECTED: counting them in the lane, which would count on the board
   what it draws no card for.
 
 ## DES-FOLLOW-UPS
@@ -11886,7 +11886,16 @@ signed exit line, so its ask could not be trusted, `DES-MCP-OPERATOR-ONLY`); *sa
     container the checkpointer stopped) after its exit checkpoint, and RETURNS `failed` / `recovery-enqueued` instead
     of throwing, so BullMQ spends no second attempt beside it; not enqueued (no pointer, the cap, a fault), it throws
     today's `InfraRetry`. The failed listener calls it for a terminal stall (`maxStalledCount: 0` failed the job at
-    pickup, no processor ran) of an armed job with a pointer and no settled record; enqueued, it writes the lost
+    pickup, no processor ran for that pickup) of an armed job with a pointer and no settled record. The original
+    processor can still be active in another slot. A process-local map joins its settlement by queue, job ID,
+    enqueue timestamp and attempt. The failed listener waits for this exact match before examining the record,
+    expiring the model attempt or initiating recovery. The map holds no result as evidence and is cleared on
+    return or throw. BullMQ tracks cancellation by job ID. Another pickup can replace and then remove that
+    entry. Keep an abort controller per invocation and combine its signal with the original signal. Timeouts
+    and operator stops address the original job object. Shutdown reaches every remaining invocation.
+    A timer could race a long tool call. A different process has no such proof of liveness and
+    uses the existing record and checkpoint checks. No extra retry, job or success receipt is created by the wait.
+    When recovery is enqueued, the listener writes the lost
     attempt's record (`failed` / `recovery-enqueued`), and posts no failure comment and fires no `on_failure`, because
     the run continues; not enqueued, today's comment and page.
   - **The id: `<runId>.r<n>`, never `:r<n>`.** BullMQ 5.80.4 refuses a custom id containing `:` unless it splits into
@@ -17448,6 +17457,15 @@ activate when registered. `image/runner/test/loader.test.mjs` verifies these cas
   worker/src/run-container.mjs, worker/src/processor.mjs (`peakReachedLimit`), image/verify-image.sh.
 
 ## DES-OPERATOR-CONSOLE
+
+- **AMENDED 2026-12-19, the target of an answer in Needs you.** The lane groups a task's requests while the lists count
+  each request. Keep the existing counts and label their units. Derive action labels from the cue and answer options.
+  Written questions take no recommendation. Use the run's target or the operator's resident question read and match it
+  against `cardItems` before naming a joined pull request. Never infer a target, permission or a recommendation from
+  question text. Provide ordinary links to other asks on that task, capped on the card with a way to read all.
+  The compact view gives the first source with its host through the full list's outbound link check. Use the checked
+  question in the planner result beside the plan to show it in full on the operator's preview. A separate read after
+  planning could quote a later generation. The preview remains the authority for spend, posting and who receives a reply.
 
 - **AMENDED 2026-12-15 (#1470), what a person does with a To do.** One module draws it (`todo-part.mjs`) and the item it stands in is
   `needs-you.mjs`'s, so its row, its card and its full size cannot say different things.
@@ -27855,3 +27873,5 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-17 (#1508, the review of #1512) | **`DES-WORKING-MARKER` AMENDED**: a step's bound counts from its start, not from when it joined the issue's line. Armed at the join, a step queued behind a stalled one gave up its turn as soon as it started, and a later job's add could land before a removal decided earlier (reproduced: add(B) then remove(A)). **Code evidence**: worker/src/working-label.mjs -> makeWorkingLabel (inTurn); worker/test/working-label.test.mjs -> the bound counts from a step's start. |
 | 2026-12-18 (#1520, a draft is not ready to merge) | **`DES-WORK-LANES` AMENDED**: a draft is never in Ready to merge, whatever its checks, its review or the gate's word, with what was rejected, and GitLab's and Azure DevOps's state reads say whether a merge request is a draft on every look. UNCHANGED, checked: `DES-WORK-RECORD-LOOK` (a forge not measured yet still answers review and mergeability `unknown`; its draft is a field the state read already fetched, no new call) and `DES-FOLLOW-UPS` (`unable: draft` stands as it was, now on a draft word every look reads). |
 | 2026-12-18 (#1522, a lost receipt) | **`DES-TERMINAL-COMMENTS-AND-FAILURE-HOOK` AMENDED**: a receipt whose post failed is tried again after 1, 5 and 15 minutes from the same worker, each try only while the job read again from its own queue is still in the reported end (or gone from it), reversing v1's "no retry publisher"; the comment that says why still posts once; a durable outbox, retrying every comment and longer tries rejected. UNCHANGED, checked: the receipts' bodies and binding (`terminal-receipt.mjs`), the outcome, the run record, the queue's own retries, `DES-WORKING-MARKER`, and `CONST-RETRY-INFRA-ONLY` (#971 checked it on "never retried": a try is a post of a fixed comment, never a queue retry or paid work, so the rule holds). |
+| 2026-12-19 (Needs you) | **`DES-OPERATOR-CONSOLE` and `DES-WORK-LANES` AMENDED** for question types, linked pull requests, task and request counts, evidence and full previews. **`INT-WORK-RECORD`, `INT-QUESTION-STATE-CONTRACT` and `INT-RESIDENT-RUNTIME-CONTRACT` UNCHANGED, checked**. No new stored state. |
+| 2026-12-19 (stall during execution) | `DES-RECOVERY-ROUTED-TO-CHECKPOINT-HOST` AMENDED. A local processor can outlive a terminal queue stall. Cross-host record validation, storage and scheduler rules UNCHANGED, checked. |

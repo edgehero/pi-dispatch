@@ -201,7 +201,7 @@ test("open questions past the console's read bound are counted and said on Home 
   const view = { page: "parked", role: "operator", readOnly: false, query: {}, env: {}, now: T0, pages: PAGES, data: { now: T0, snapshot } };
   const parked = String(needsList(view));
   assert.match(parked, /3 more open questions are not shown: the console reads the newest 200 open questions skills asked and the newest 100 residents asked\. Answer some, or withdraw a skill&#39;s, and the rest appear; a resident&#39;s question goes when the resident takes it off its page\./);
-  assert.ok(!parked.includes("Nothing needs you") && parked.includes('<span class="wf-card__sub">at least 3</span>'), "not the empty state, and a count that is a floor");
+  assert.ok(!parked.includes("Nothing needs you") && parked.includes('<span class="wf-card__sub">at least 3 requests</span>'), "not the empty state, and a count that is a floor");
   const needs = String(homeYou({ ...view, page: "overview" }));
   assert.match(needs, /3 more open questions are not shown/);
   assert.ok(!needs.includes("All clear"));

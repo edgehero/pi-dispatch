@@ -177,7 +177,7 @@ test("a request its council has now is not a person's yet: no item on Home, no r
   assert.ok(!said(html, "p-wrq-needs").includes("web#540"));
   const id = world.snapshot.parked.at(-1).council.id;
   const list = panel(html, "p-wrq-council");
-  assert.ok(text(list).includes("With the council 1 Request Votes so far web#540 “Which date format do exports use?” Question Round 1: 2 of 3 voted, 40s of 5m Decide now Decide now stops its job; the votes so far stay as advice."), text(list));
+  assert.ok(text(list).includes("With the council 1 Request Votes so far web#540 “Which date format do exports use?” Decision Round 1: 2 of 3 voted, 40s of 5m Decide now Decide now stops its job; the votes so far stay as advice."), text(list));
   assert.ok(list.includes(`data-action="council-take-over"`) && list.includes(`name="council" value="${id}"`) && list.includes(`href="/projects/web/council?run=${id}"`));
   // Its words are read beside the rows', and no check is made of what nothing here can answer.
   const reads = needsReads(world.snapshot, {}, NOW);
@@ -262,17 +262,17 @@ test("Home's strip, the board's lane and a project's board count the tasks only 
   const strip = panel((await drawWith("overview", "", { world })).html, "p-wh-flow");
   const you = /<a class="fl__s tone-parked fl__s--you".*?<\/a>/s.exec(strip)[0];
   // Issue #1461: and what the list holds beside the tasks (a roadmap, a failed job, an automation, a subscription, a question with no item).
-  assert.ok(text(you).includes("Needs you 3 and 2 with a council, and 5 more without a task docs#88 web#415 billing#260"), text(you));
+  assert.ok(text(you).includes("Needs you 3 3 tasks, and 2 with a council, and 5 requests without a task docs#88 web#415 billing#260"), text(you));
   assert.ok(text(strip).includes("21 tasks in 5 projects"), "every task is still on the strip");
   const board = panel((await drawWith("tasks", "", { world })).html, "p-wb-board");
   const lane = /<section class="ln ln--you".*?<\/section>/s.exec(board)[0];
-  assert.ok(lane.includes('aria-label="Needs you, 3, and 2 with a council"') && text(lane).includes("Needs you 3 Only a person can move these, and 2 with a council"), text(lane).slice(0, 200));
+  assert.ok(lane.includes('aria-label="Needs you, 3, and 2 with a council"') && text(lane).includes("Needs you 3 Tasks waiting for a person, and 2 with a council"), text(lane).slice(0, 200));
   assert.deepEqual(boardOf(world.snapshot, { now: NOW }).lanes.you.cards.map((c) => c.item.replace(/^github:acme\//, "")), ["web#415", "docs#88", "billing#260", "api#131", "web#540"], "the council's stand last, the blocking one too");
   const own = text(projectBoard({ role: "viewer", now: NOW, query: { id: "api" }, data: { snapshot: world.snapshot } }));
   assert.ok(own.includes("Needs you 0 1 with a council"), own);
   // With none, the lane says what it said; with nothing else, that no person is waited for.
   const quiet = await councilWorld({ came: {} });
-  assert.ok(text(panel((await drawWith("tasks", "", { world: quiet })).html, "p-wb-board")).includes("Needs you 5 Only a person can move these ? api"));
+  assert.ok(text(panel((await drawWith("tasks", "", { world: quiet })).html, "p-wb-board")).includes("Needs you 5 Tasks waiting for a person ? api"));
   const api = text(panel((await drawWith("tasks", "project=api", { world })).html, "p-wb-board"));
   assert.ok(api.includes("Needs you 0 1 with a council, and none for a person yet"), api.slice(0, 900));
   // The same cards are read for as are drawn.

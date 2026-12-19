@@ -183,7 +183,8 @@ export function residentFeedNames(residentsDir, name, target, { now = Date.now()
 			}
 			const line = lifecycleLineOf(value);
 			const ts = typeof line?.ts === "string" ? Date.parse(line.ts) : NaN;
-			if (line !== null && Number.isFinite(ts) && ts >= since && sameTarget(line.target, target)) return true;
+			// A diagnostic copy must never extend the window of a resident grant.
+			if (line !== null && line.event !== "receipt" && Number.isFinite(ts) && ts >= since && sameTarget(line.target, target)) return true;
 		}
 	}
 	return false;

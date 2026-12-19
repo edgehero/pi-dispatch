@@ -2326,13 +2326,13 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 			timer = setTimeout(() => {
 				// BullMQ has no per-job kill timer; this is ours. cancelJob raises the AbortSignal. Issue #888: the wall clock a job
 				// keeps until its activity watch takes over (`onActivityArmed` clears it), and for good when none does.
-				Promise.resolve(cancelJob(job.id, "job-timeout-30m")).catch(() => {});
+				Promise.resolve(cancelJob(job.id, "job-timeout-30m", job)).catch(() => {});
 			}, timeoutMs);
 			// Issue #888: an operator's ceiling, from the pickup, whatever the watch does. Only when one is set.
 			if (jobLimitsNow?.maxMinutes) {
 				maxDeadlineAt = now() + jobLimitsNow.maxMinutes * minuteMs;
 				maxTimer = setTimeout(() => {
-					Promise.resolve(cancelJob(job.id, "max-minutes")).catch(() => {});
+					Promise.resolve(cancelJob(job.id, "max-minutes", job)).catch(() => {});
 				}, jobLimitsNow.maxMinutes * minuteMs);
 			}
 			// Issue #888: the fleet claims this job holds are renewed while it runs (`CLAIM_REFRESH_MS` says why). Each refresh
@@ -2395,7 +2395,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 							// left the tracked map in this same instant, in which case the finally below clears
 							// this interval anyway and the request's TTL reaps the key.
 							cancelAsked = true;
-							const took = await Promise.resolve(cancelJob(job.id, agentReq === null ? "operator-cancel" : "agent-cancel")).catch(() => false);
+							const took = await Promise.resolve(cancelJob(job.id, agentReq === null ? "operator-cancel" : "agent-cancel", job)).catch(() => false);
 							if (took === false) return;
 							// Ack first, then consume the request: losing the DEL to a blip costs one redundant
 							// re-read, losing the ack costs the operator a false "nobody answered".
@@ -2516,7 +2516,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 					timer = null;
 					if (limitsRecord !== null) limitsRecord = { ...limitsRecord, basis: "activity" };
 				},
-				requestStop: (reason) => Promise.resolve(cancelJob(job.id, reason)).catch(() => {}),
+				requestStop: (reason) => Promise.resolve(cancelJob(job.id, reason, job)).catch(() => {}),
 				noteActivity: (fields) => {
 					if (limitsRecord !== null && fields !== null && typeof fields === "object") limitsRecord = { ...limitsRecord, ...fields };
 				},
@@ -3518,7 +3518,51 @@ export function keeperHoldState(job, at) {
 	return { at, since, startedMs };
 }
 
-export function createWorker({ connection, name, stopContainer, containerName, hostQueue = null, checkLease = null, scopeLease = null, findLocks, lockStore = null, lockWaitMaxMs, lockKeeperTickMs = LOCK_KEEPER_TICK_MS, checkTimeoutMs, concurrency, getSettings, readModelRoles, redis, deps, recordRun, settledRecord = null, previousRecord = null, limiter, pauseUntil, pauseHold = null, pauseWindowsNewer, triggersNewer, scopedLimits, projects, jobSizeEnv = {}, allocation = null, inFlight = makeInFlight(), waitState, afterMaxMs, deferredStartMaxMs, jobLimits, checkSlots = makeInFlight(), checkSlotCount, concurrencyNow, intervalMs, maxWaitMs, maxChecks, maxFaults, hostSlots = makeInFlight(), endpointSlots = makeInFlight(), endpointLease = null, modelEndpoints = null, privateEndpoints = null, overlayModels, extraClosers = [], hostBudget: hostBudgetOptions = null, runningJobs = makeRunningJobs(), waitEpisodes = makeWaitEpisodes() }) {
+/**
+ * A terminal stall can arrive in a second slot while the first is still working. BullMQ 5.80.4
+ * tracks the second pickup by id even when it fails without a processor. That can discard the
+ * first signal from its cancellation map. Keep an independent handle until the exact call ends.
+ * A fresh failed Job has a new processedOn, so join by queue, id, enqueue time and attempt.
+ */
+export function makeLiveProcessors() {
+	const active = new Map();
+	// Three arguments are required for BullMQ to supply the signal.
+	const track = (processJob) => async function tracked(job, token, signal) {
+		const controller = new AbortController();
+		let release;
+		const done = new Promise((resolve) => { release = resolve; });
+		active.set(job, { controller, done, attempt: job.attemptsMade + 1 });
+		try {
+			return await processJob(job, token, AbortSignal.any([signal, controller.signal]));
+		} finally {
+			active.delete(job);
+			release(job);
+		}
+	};
+	return {
+		track,
+		settlement(failed) {
+			if (!failed?.queueName || !failed.id || !Number.isSafeInteger(failed.timestamp) ||
+				!Number.isSafeInteger(failed.attemptsMade) || failed.attemptsMade < 1) return null;
+			for (const [job, entry] of active) {
+				if (job.queueName === failed.queueName && job.id === failed.id && job.timestamp === failed.timestamp &&
+					entry.attempt === failed.attemptsMade) return entry.done;
+			}
+			return null;
+		},
+		cancel(job, reason) {
+			const entry = active.get(job);
+			if (!entry) return false;
+			entry.controller.abort(reason);
+			return true;
+		},
+		shutdown() {
+			for (const { controller } of active.values()) controller.abort("shutdown");
+		},
+	};
+}
+
+export function createWorker({ connection, name, stopContainer, containerName, hostQueue = null, checkLease = null, scopeLease = null, findLocks, lockStore = null, lockWaitMaxMs, lockKeeperTickMs = LOCK_KEEPER_TICK_MS, checkTimeoutMs, concurrency, getSettings, readModelRoles, redis, deps, recordRun, settledRecord = null, previousRecord = null, limiter, pauseUntil, pauseHold = null, pauseWindowsNewer, triggersNewer, scopedLimits, projects, jobSizeEnv = {}, allocation = null, inFlight = makeInFlight(), waitState, afterMaxMs, deferredStartMaxMs, jobLimits, checkSlots = makeInFlight(), checkSlotCount, concurrencyNow, intervalMs, maxWaitMs, maxChecks, maxFaults, hostSlots = makeInFlight(), endpointSlots = makeInFlight(), endpointLease = null, modelEndpoints = null, privateEndpoints = null, overlayModels, extraClosers = [], hostBudget: hostBudgetOptions = null, runningJobs = makeRunningJobs(), waitEpisodes = makeWaitEpisodes(), liveProcessors = makeLiveProcessors() }) {
 	// One Worker per queue name (issue #57). A host-affine job -- one whose folder, secret resolver or wait
 	// check lives on THIS machine -- is enqueued to `pi-jobs@<name>` rather than filtered for at pickup,
 	// because BullMQ has no selective pop and the put-it-back alternative does not work: promotion out of
@@ -3581,7 +3625,7 @@ export function createWorker({ connection, name, stopContainer, containerName, h
 			valkeyTag: valkeyEndpointTag(connection),
 			// Bound to THIS worker: a job on the host queue is cancelled by the worker draining that queue,
 			// and the shared handle could not reach it.
-			cancelJob: (id, reason) => worker.cancelJob(id, reason),
+			cancelJob: (id, reason, job) => job ? liveProcessors.cancel(job, reason) : worker.cancelJob(id, reason),
 			// Issue #1104: set by `stop` below before it aborts the jobs, so a killed client classified during a shutdown is
 			// recorded as the stop it was rather than refunded for a later attempt that this process's orphan cannot guard.
 			shuttingDown: () => shutdownRequested,
@@ -3678,7 +3722,7 @@ export function createWorker({ connection, name, stopContainer, containerName, h
 
 		// Issue #464: only a connection `parseConnection` built, which judges and pins the Valkey it dials.
 		assertJudgedConnection(connection);
-		worker = new Worker(queueName, processor, {
+		worker = new Worker(queueName, liveProcessors.track(processor), {
 			autorun: false, // listeners and the terminal-loop handler exist before the first fetch (#924)
 			// maxRetriesPerRequest: null is REQUIRED for BullMQ's blocking connections, or it throws.
 			connection: { ...connection, maxRetriesPerRequest: null },
@@ -3717,6 +3761,7 @@ export function createWorker({ connection, name, stopContainer, containerName, h
 		// outlive the handler that was meant to stop them.
 		if (budgetTick) clearInterval(budgetTick);
 		if (lockKeeperTick) clearInterval(lockKeeperTick);
+		liveProcessors.shutdown();
 		for (const w of workers) await Promise.resolve(w.cancelAllJobs?.("shutdown")).catch(() => {});
 		for (const w of workers) await w.close().catch(() => {});
 		// Close auxiliary resources (a cron scheduler, the live-edit file watchers) after the worker drains.

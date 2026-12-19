@@ -590,7 +590,7 @@ function planned(result) {
   if (result?.refusal) return { refusal: String(result.refusal), ...(Number.isInteger(result.status) ? { status: result.status } : {}) };
   if (result?.unchanged) return { unchanged: String(result.unchanged) };
   if (!result?.plan) return { refusal: "the change could not be planned" };
-  return { plan: result.plan, ...(typeof result.ask === "string" ? { ask: result.ask } : {}) };
+  return { plan: result.plan, ...(typeof result.ask === "string" ? { ask: result.ask, ...(typeof result.item === "string" ? { item: result.item } : {}) } : {}) };
 }
 
 /**
@@ -1496,7 +1496,7 @@ const todoChange = (name, change, read, words) => ({
 });
 
 /**
- * What an answer's preview says it answers, beside its title: pi's own ask on one line, with the whole reference and its
+ * What an answer's preview says it answers, beside its title: pi's own ask in full, with the whole reference and its
  * forge, since two repositories, or two forges, can share the short name; null where none was read (`answeredWhere` says it).
  */
 const askLine = (ask, plan) => (typeof ask === "string" && ask !== "" ? `pi asked${typeof plan?.target === "string" && plan.target !== "" ? ` on ${plan.target} (${FORGE_LABELS[plan.forge] ?? plan.forge})` : ""}: “${ask}”` : null);
@@ -2305,6 +2305,7 @@ const jobActions = [
         return {
           target: p.id,
           payload: { plan: p },
+          about: got.ask ? `${p.resident} asked${got.item ? ` on ${got.item}` : ""}: “${got.ask}”` : null,
           reserve: null,
           free: true,
           afterDigest: sha256(said),

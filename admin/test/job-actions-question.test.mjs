@@ -156,6 +156,11 @@ const residentRecord = (over = {}) => ({ version: 2, id: RID, state: "open", mod
 const residentPlan = (raw, over = {}) => planQuestionAnswer({ url: "redis://unused", id: RID, generation: 3, by: "ops", redisFn: reading(raw), random: () => Buffer.alloc(8, 2), now: () => T0, ...over });
 
 test("a resident's question plans an answer that queues no job and holds no reserve: free, named by its record and generation, its answer by its options", async () => {
+  const text = `${"One long request. ".repeat(25)}Do you approve this revision?`;
+  const got = await residentPlan(JSON.stringify(residentRecord({ text })), { decision: "approve" });
+  assert.deepEqual([got.ask, got.item], [text, "github:acme/api#140"]);
+  assert.equal(JSON.stringify(got.plan).includes("One long request"), false);
+  assert.deepEqual(Object.keys(await residentPlan(JSON.stringify(residentRecord({ text })), { decision: "approve", generation: 1 })), ["refusal"]);
   const declined = (await residentPlan(JSON.stringify(residentRecord()), { decision: "decline", text: "  not before the release  " })).plan;
   assert.deepEqual(declined, { kind: "question-answer", resident: "triage", id: RID, generation: 3, decisionId: `console-${"02".repeat(8)}`, cue: "owner-decision", options: "approve-decline", decision: "declined", text: "not before the release", by: "ops", target: null, free: true });
   assert.equal(declined.job, undefined, "no job");

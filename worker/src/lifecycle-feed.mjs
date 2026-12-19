@@ -1,7 +1,7 @@
 /**
  * The job lifecycle feed (issue #1136, `INT-JOB-LIFECYCLE-FEED`): one append-only JSONL file per UTC day in the logs
  * folder, `<logs>/lifecycle/YYYY-MM-DD.jsonl`, that says what happened to each job (admitted, deduplicated, dropped,
- * deferred, started, parked, ended), so a reader on the host learns a job's course without polling Valkey or reading
+ * deferred, started, parked, ended and the optional receipt), so a reader on the host learns a job's course without polling Valkey or reading
  * forge comments. Every value on a line is an id, a time, a count or a closed code: no title, body, comment, label,
  * message or path a payload chose. There is no transport and no Valkey key; a reader tails the file after a cursor.
  *
@@ -10,7 +10,7 @@
  *
  * WHO WRITES WHAT. The receiver and its poller write `admitted` for the jobs they queue, `deduplicated` and `dropped`;
  * the worker writes `admitted` at the first pickup of every other job (`workerAdmits`), `deferred`, `started`,
- * `parked` and `ended`. A job removed before it runs ends where it is removed: `pi-dispatch cancel`, the console and
+ * `parked`, `ended` and optionally `receipt`. A job removed before it runs ends where it is removed: `pi-dispatch cancel`, the console and
  * the `/dispatch` panel write its `ended` line (`lifecycleRemovalLines`), as the worker does for a cancelled local event
  * its sweep removes, and its `admitted` line first when it never reached a worker that would have written one. So every job that is admitted ends, and every job that ends was
  * admitted. The console queues jobs and writes no `admitted` line: the worker that picks them up does.
@@ -37,7 +37,7 @@ import { WORKER_NAME_RE } from "./worker-name.mjs";
 export const LIFECYCLE_DIR = "lifecycle";
 
 /** What a line can say happened. */
-export const LIFECYCLE_EVENTS = Object.freeze(["admitted", "deduplicated", "dropped", "deferred", "started", "parked", "ended"]);
+export const LIFECYCLE_EVENTS = Object.freeze(["admitted", "deduplicated", "dropped", "deferred", "started", "parked", "receipt", "ended"]);
 
 /**
  * Who wrote a line: the worker, the receiver serving webhooks, the receiver's poller, and, for a job they remove before
@@ -169,6 +169,8 @@ const FIELD_RULES = Object.freeze({
 	kind: (v) => (own(RUN_KINDS, v) ? v : null),
 	trigger: (v) => (Number.isSafeInteger(v) && v >= 0 ? v : typeof v === "string" && TRIGGER_ID_RE.test(v) ? v : null),
 	target: targetOf,
+	finishedAt: timeOf,
+	end: (v) => own(["completed", "failed", "refused", "stopped"], v) ? v : null,
 	windowEndsAt: timeOf,
 	until: timeOf,
 	why: (v) => (typeof v === "string" && Object.hasOwn(DEFER_WHYS, v) ? v : null),
@@ -189,6 +191,7 @@ export const LIFECYCLE_FIELDS = Object.freeze({
 	deferred: Object.freeze(["jobId", "recoveryOf", "until", "why", "lock", "holder", "trigger", "target"]),
 	started: Object.freeze(["jobId", "recoveryOf", "venue", "attempt", "trigger", "target"]),
 	parked: Object.freeze(["jobId", "recoveryOf", "trigger", "target"]),
+	receipt: Object.freeze(["jobId", "finishedAt", "end", "reason", "target"]),
 	ended: Object.freeze(["jobId", "recoveryOf", "outcome", "reason", "budgetReservedMicros", "costMicros", "settledMicros", "trigger", "target"]),
 });
 
@@ -211,6 +214,19 @@ export function lifecycleLineOf(value) {
 	if (value === null || typeof value !== "object" || Array.isArray(value) || value.v !== 1 || !own(LIFECYCLE_EVENTS, value.event)) return null;
 	const line = { v: 1, ts: timeOf(value.ts), event: value.event, writer: own(LIFECYCLE_WRITERS, value.writer) ? value.writer : null, host: typeof value.host === "string" && WORKER_NAME_RE.test(value.host) ? value.host : null };
 	for (const name of LIFECYCLE_FIELDS[value.event]) line[name] = fieldOf(value.event, name, value[name]);
+	// A damaged receipt must not resemble a successful scheduling claim. Other feed lines may
+	// contain unknowns, but a reader cannot reconstruct a missing target, end or transition.
+	if (value.event === "receipt") {
+		// Do not import the current worker's reason catalog into this shared leaf. A later
+		// worker may add a token. The writer intersects reasons with its catalog, and the
+		// reader preserves only the bounded token, never interpreting one it does not know.
+		const delivery = /^gh-poll-e([1-9][0-9]{0,15})$/.exec(line.jobId);
+		if (line.writer !== "worker" || !line.host || !line.end || !delivery || !Number.isSafeInteger(Number(delivery[1])) ||
+			value.recoveryOf != null || !line.ts || !line.finishedAt ||
+			new Date(line.ts).toISOString() !== line.ts || new Date(line.finishedAt).toISOString() !== line.finishedAt ||
+			!line.target?.number || !/^github:[a-z0-9_-]+\/[a-z0-9_.-]+$/i.test(line.target.repo) ||
+			(value.reason != null && (!line.reason || line.end === "completed"))) return null;
+	}
 	return line;
 }
 
@@ -346,8 +362,10 @@ export function makeLifecycleFeed({ logsDir, writer, host = null, enabled = true
 			if (!LIFECYCLE_EVENTS.includes(event)) return false;
 			const ts = new Date(now()).toISOString();
 			const raw = fields !== null && typeof fields === "object" ? fields : {};
-			let line = JSON.stringify(lifecycleLineOf({ ...raw, v: 1, ts, event, writer, host: name }));
-			if (Buffer.byteLength(line) + 1 > lineMax) line = JSON.stringify(lifecycleLineOf({ ...raw, target: null, v: 1, ts, event, writer, host: name }));
+			const value = lifecycleLineOf({ ...raw, v: 1, ts, event, writer, host: name });
+			if (value === null) return false;
+			let line = JSON.stringify(value);
+			if (event !== "receipt" && Buffer.byteLength(line) + 1 > lineMax) line = JSON.stringify({ ...value, target: null });
 			if (Buffer.byteLength(line) + 1 > lineMax) {
 				say("tooLong", "lifecycle_line_too_long", { event });
 				return false;

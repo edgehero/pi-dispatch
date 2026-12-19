@@ -65,7 +65,7 @@ export const ENDED_RECEIPT_SENTENCE = "pi-dispatch ended this job without comple
  * v1 receipt's), a park, a returned failure (`recovery-enqueued`: the run goes on), a result whose reservation is
  * unknown (a lost-lock replay of a newer worker's record), and every job `labelDelivery` does not bind.
  */
-export function endedReceipt({ job, result = null, error = null } = {}) {
+function endedDetails({ job, result = null, error = null } = {}) {
 	let end;
 	let reason;
 	if (error !== null && error !== undefined) {
@@ -91,5 +91,33 @@ export function endedReceipt({ job, result = null, error = null } = {}) {
 	if (bound === null) return null;
 	const named = typeof reason === "string" && Object.hasOwn(REASONS, reason) ? ` reason=${reason}` : "";
 	const text = `<!-- pi-dispatch-ended:v1 job=${job.id} end=${end}${named} -->\n${ENDED_RECEIPT_SENTENCE}`;
-	return textMayMatchPhrase(bound.phrase, text) ? null : text;
+	return textMayMatchPhrase(bound.phrase, text) ? null : { text, end, reason: named ? reason : null };
+}
+
+export function endedReceipt(input) {
+	return endedDetails(input)?.text ?? null;
+}
+
+/**
+ * One eligibility check for two sinks. Only the queue callbacks call this, never the record writer or a
+ * later attempt to post. A failed mirror must not prevent a forge post, nor a failed post produce a second
+ * transition. The ISO finish time orders repeated attempts of the same job, independently of copy time.
+ */
+export function queueReceipt({ job, result, error }, { mirror = false, feed, target, log } = {}) {
+	const completed = error == null ? terminalReceipt({ job, result }) : null;
+	const receipt = completed === null ? endedDetails({ job, result, error }) : { text: completed, end: "completed", reason: null };
+	if (receipt === null) return null;
+	if (mirror) {
+		try {
+			const written = feed.write("receipt", {
+				jobId: job.id, finishedAt: new Date(job.finishedOn).toISOString(),
+				end: receipt.end, reason: receipt.reason, target,
+			});
+			if (written) return receipt.text;
+		} catch {
+			// A diagnostic copy cannot hold up the authoritative delivery.
+		}
+		try { log("receipt_mirror_unavailable", { jobId: job.id }); } catch { /* Logging cannot block delivery either. */ }
+	}
+	return receipt.text;
 }

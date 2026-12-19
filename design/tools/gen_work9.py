@@ -175,8 +175,11 @@ def needsyou_page():
     roles = wcard("As a viewer, read-only, from an older runner", f'<ul class="nys">{as_viewer(a)}{read_only(T["you"][1])}{need(OLDER, "row")}</ul>' +
                   note("A viewer reads what it is, how long it has waited and how the council decided. A read-only console shows the item without its choices. An older runner&#39;s request is its question and choices, nothing folded."),
                   id_="p-wny-roles")
-    board = wcard("On the board", f'<div class="wny-lane">{need(T["you"][0], "card")}{need(next(x for x in T["you"] if x["ref"] == "billing#260"), "card")}</div>' +
-                  note("A lane card is narrow: the mark names the kind, the ask is one size down, and Something else waits on the task. Each card has its own solid button."),
+    paired = dict(T["you"][0], ref="api#162", linked="api#158", title="Rotate the staging key",
+                  ask="Which service should rotate the staging key?", suggest=None,
+                  other='<span>1 other request</span><span><a class="link" href="#">api#158 · Information needed · “Who owns the service?”</a></span>')
+    board = wcard("On the board", f'<div class="wny-lane">{need(paired, "card")}{need(next(x for x in T["you"] if x["ref"] == "billing#260"), "card")}</div>' +
+                  note("A card names the request, its target and the linked task. Another request on the same task has its own link."),
                   id_="p-wny-card", sub="the Needs you lane")
     order = wcard("Which come first", nexts([
         ("flag", "Blocking, then High, then the rest", "the priority each request carries (#1239)"),

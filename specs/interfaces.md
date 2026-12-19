@@ -11295,6 +11295,7 @@ item's work record lists it (`WORK_UNFOLLOWED_PURPOSES`). The votes, the count a
 - **Status**: **LANDED** (2026-11-29, issue #1136): the feed, every writer and reader below, and the console route.
   AMENDED 2026-11-29 (#1136): each resident's filtered copy, the last bullet, LANDED with the supervisor
   (`worker/src/resident-feed-filter.mjs`). It is useful on its own to any host reader.
+- **Optional receipt mirror (2026-12-19)**. `PI_LIFECYCLE_RECEIPTS` accepts unset, empty and `0` (off), or `1` with the feed enabled. Anything else refuses startup. This diagnostic event reuses the v1 envelope, repository filter, retention and byte limit. A receipt without a valid worker host, item, job, finish time or end is discarded whole. Mirror failure logs `receipt_mirror_unavailable` and leaves delivery intact. Newest queue finish time wins for one target and job, with conflicting ties or missing evidence unknown. No scheduling or authorization decision depends on this copy.
 - **What**: an append-only, id-only JSONL file in the logs folder that says what happened to each job, so a reader
   learns a job's admission, deferral, start, park and end without polling Valkey or reading English forge comments.
   There is no transport and no Valkey key: `REQ-OPERATOR-FAILURE-NOTIFICATION`'s "This project ships NO transport,
@@ -11349,6 +11350,7 @@ item's work record lists it (`WORK_UNFOLLOWED_PURPOSES`). The votes, the count a
   | `deferred` | `deferTo` put a job back on the delayed set and the move succeeded | `jobId`, `recoveryOf`, `until` (an ISO time), `why` (a `DEFER_WHYS` code, `INT-DEFER-REASON-KEY`), `lock` and `holder` (AMENDED 2026-12-10, #1394: on a `lock-busy` wait the named lock, `DEFER_LOCK_RE`, and the id of the job holding it, `DEFER_ID_RE`, each null where not known and on every other wait), `trigger`, `target` |
   | `started` | an attempt took its slot on this host, at the instant the record's `startedAt` names | `jobId`, `recoveryOf`, `venue` (the job's, else this worker's default), `attempt` (the record's, `attemptsMade + 1`), `trigger`, `target`; the host is the envelope's |
   | `parked` | a run parked awaiting an answer (the processor's park sequence, `awaiting-input` or `awaiting-approval`) | `jobId`, `recoveryOf`, `trigger`, `target` |
+  | `receipt` | Optional worker copy of an eligible `INT-FORGE-TERMINAL-RECEIPT` or `INT-FORGE-ENDED-RECEIPT` on the original queue callback, independent of delivery or retry of the forge comment | `jobId` (the original label job), `finishedAt` (ISO UTC from queue `finishedOn`), `end` (`completed`, `refused`, `stopped` or `failed`), `reason` (the receipt's bounded reason or null), `target` (GitHub item) |
   | `ended` | the job ended, once: its record ended it (`recordRun`), never an attempt the queue retries or a run a recovery continues; or the queue ended it for good with no record of this process's (the completed or failed listener, `endUnrecorded`, or the stall rule below); or a person or a tool removed it before it ran (`lifecycleRemovalLines`, from `removeQueuedJob`, `removeHeldJob` and the local event reconciler) | `jobId`, `recoveryOf`, `outcome` (`LIFECYCLE_OUTCOMES`: the record's `completed`, `policy` or `failed`, or `removed`), `reason` (the record's reason code, or null when the record has none or there is no record), `budgetReservedMicros` (the record's `dollars.reservedMicros`), `costMicros` (its metered `tokens.cost` in micro-dollars rounded up, `meteredMicros`), `settledMicros` (what the dollar windows were charged at its settle, the record's `dollars.settledMicros`, which a floor can make more than the metered cost), `trigger`, `target` |
 
   Every job line carries `trigger` and `target`, both from the job's own data, the fields the run record reads for its
@@ -11389,7 +11391,9 @@ item's work record lists it (`WORK_UNFOLLOWED_PURPOSES`). The votes, the count a
   this process's, the completed listener's (its returned outcome and reason) or the failed listener's (`failed`, no
   reason), which this process knows by the jobs whose `ended` line `recordRun` wrote (`endedHere`, by id and enqueue
   time); a lost-lock replay of a settled record writes none, since that record wrote it (`lifecycleEnded`). A terminal
-  stall writes `ended` (`failed`, no reason) only when THIS ATTEMPT HAS NO RECORD OF ITS OWN (`!recovered &&
+  stall waits for an exact local processor match (queue, id, enqueue time and attempt) before that check.
+  This emits `job_stall_processor_active` with `jobId` and `attempt` in the worker log. The worker
+  writes `ended` (`failed`, no reason) only when THIS ATTEMPT HAS NO RECORD OF ITS OWN (`!recovered &&
   !ownFailure`): an attempt whose own `failed` record is read there had its line written with that record. A job a
   person or a tool removes while it is queued, delayed or held ends where it was removed: `pi-dispatch cancel` (writer
   `cli`), the console (`console`) and the `/dispatch` panel and its tools (`panel`), each in its own host's feed through
@@ -18384,13 +18388,16 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
 
 ## INT-ENV-REGISTRY
 
+- **AMENDED 2026-12-19**. The worker reads `PI_LIFECYCLE_RECEIPTS` on restart. This optional remote switch uses
+  `receiptMirrorEnabled`. The whole-host plan refuses to enable it with `PI_LIFECYCLE_FEED=0`.
+
 - **Status**: **IMPLEMENTED** (issue #1293, PR 4, 2026-12-10). `worker/src/env-registry.mjs`, held by
   `worker/test/env-registry.test.mjs`.
 - **AMENDED 2026-12-10 (#1322, #1293 PR 11)**: `PI_BACKUP_DIR`, the 167th key: the worker's, `restart` `live` (the worker
   reads it from the `.env` at each backup or restore request), class `local` with its own reason: it is where a host
   writes copies of its secrets and where a restore reads its `.env` back from, so a value chosen from another host's
   console could make a restore read a folder someone else wrote. Every other path key was `local` already.
-- **What it is**: one frozen entry per `.env.example` key (`ENV_REGISTRY`, 166 keys), the one table every browser path
+- **What it is**: one frozen entry per `.env.example` key (`ENV_REGISTRY`), the one table every browser path
   that changes a host's `.env` reads, both ways against `.env.example`. Each entry: `component` (worker, receiver,
   console, gateway, cli; a key may serve several); `parse`, the reader's own parse of one value, `loadConfig`'s helpers
   exported from `config.mjs` rather than copied (the console's own keys: `consoleConfig`'s rules); `exact`, where the
@@ -23155,3 +23162,5 @@ is said before a run draws it.
 | 2026-12-17 (#1508, a marker while a job works) | UNCHANGED, checked: `INT-RUN-HISTORY-FILE-CONTRACT` (the run record gains no field: the marker's writes are logged, `working_label_failed`, `working_label_kept` and `working_label_read_failed`, with a job id, a forge kind, a status code or an error code, never a forge's words), the job data (`JOB_DATA_VERSION` stays, no field is added: the marker's state lives in the attempt), `INT-TRIGGERS-FILE-CONTRACT` (no field, version or vocabulary: the marker is always on) and the Valkey key families (none added: the running jobs are read from the queues). |
 | 2026-12-18 (#1520, a draft is not ready to merge) | **`INT-WORK-RECORD` AMENDED**, "Lane facts and lanes": `laneOf` never puts a draft pull request in `merge`, whatever its checks, its review or the gate's word; `pr.draft` keeps it in `review`, and a red draft still goes to `you` or `line` as before. On GitLab and Azure DevOps the merge gate's `pullRequestStateOf` also returns `draft` (GitLab's `draft` or `work_in_progress`, Azure's `isDraft`, null where the answer has no boolean), and the limited work reads pass it on, so every look reads a merge request's draft and not only the first find. UNCHANGED, checked: `REQ-WORK-ITEMS` (its status names the six lanes, and no lane's rule), `REQ-OPERATOR-CONSOLE-SCREENS` (Ready to merge still links to the forge), `INT-CONSOLE-STATE-API` (`work` keeps its shape; only a count moves between two lanes), the facts record's fields and `WORK_LANES`. **`INT-MERGE-GATE-STATE` AMENDED**: GitLab's merge request read names `draft` or `work_in_progress`, and Azure DevOps' single pull request read, which the list never named, is listed with `isDraft`; the gate's decisions and keys are UNCHANGED, checked (it reads the state's fields by name and does not use the new one). `DES-WORK-LANES` AMENDED. |
 | 2026-12-18 (#1522, a lost receipt) | **`INT-FORGE-TERMINAL-RECEIPT` and `INT-FORGE-ENDED-RECEIPT` AMENDED**: a failed post of either receipt is tried again after 1, 5 and 15 minutes while the job, read again from its own queue, is still in the reported end or gone from the queue; three log lines with the job id and no text; a stopped worker drops its pending tries, and a landed post that failed can leave a second copy. UNCHANGED, checked: both bodies, the binding, the supersession rule (the newest receipt per job id is its end), `INT-RUN-HISTORY-FILE-CONTRACT`, job data and the queue contracts; no new store or permission. |
+| 2026-12-19 (queue receipt comparison) | `INT-JOB-LIFECYCLE-FEED` AMENDED. An opt-in worker event mirrors a label receipt only after the terminal transition. `INT-ENV-REGISTRY` AMENDED to include the worker switch. `INT-FORGE-TERMINAL-RECEIPT`, `INT-FORGE-ENDED-RECEIPT`, retention, run history, approval and spend are UNCHANGED, checked. |
+| 2026-12-19 (stall during execution) | `INT-JOB-LIFECYCLE-FEED` AMENDED. Reconcile a same-process stall after settlement before publishing failure. `INT-RUN-HISTORY-FILE-CONTRACT` and both forge receipt formats UNCHANGED, checked. |
