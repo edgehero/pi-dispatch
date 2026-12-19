@@ -55,7 +55,7 @@ const codeOf = (error) => (typeof error?.code === "string" ? error.code : "error
  * model, image or number of turns is another run, so it opens its pull request and leaves the merge to a person.
  */
 export function newTaskJobFields({ ask, entry, base, scope, number }) {
-	const { mayMerge, mayMergePolicy, ...run } = driveRunFields(entry.run, base.on);
+	const { mayMerge, mayMergePolicy, ...run } = driveRunFields(entry.run, base.on, scope.repo);
 	const options = NEW_TASK_OPTIONS.filter((name) => ask.options[name] !== undefined);
 	return {
 		repo: scope.repo,
@@ -99,7 +99,7 @@ export const makeLabelJob = ({ readTriggers, queueFor, enqueue }) => async (data
 		...(data.projectId !== undefined && { projectId: data.projectId }),
 		...(data.azure !== undefined && { azure: data.azure }),
 		target: data.target,
-		...driveRunFields(found.entry.run, found.entry.on),
+		...driveRunFields(found.entry.run, found.entry.on, data.repo),
 		trigger: { event, action: "labeled", deliveryId: `${deliveryId}-label`, sender: {}, matched: { index: found.index, type: "label", label: matched.label } },
 	};
 	return enqueue(data.kind, fields, await queueFor(data.kind, fields));

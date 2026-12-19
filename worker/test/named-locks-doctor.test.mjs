@@ -82,6 +82,6 @@ test("BY SHAPE: doctor says the locks in its fleet section, from the file's lock
 	const at = src.indexOf("namedLockChecks({ locks: lockedTriggers,");
 	assert.ok(fleet > 0 && at > fleet && at < src.indexOf('section("dollars");', fleet), "in the fleet section");
 	assert.match(src, /if \(!parseError && lockedTriggers\.length > 0\) \{/);
-	assert.match(src, /lockedTriggers: triggers\.flatMap\(\(t, index\) => \(Array\.isArray\(t\.run\.locks\)/);
+	assert.match(src, /lockedTriggers: entriesAsWritten\(triggers\)\.flatMap\(\(t, index\) => declaredRunLocks\(t\.run\)\.map\(/);
 	assert.match(src, /"PI_LOCK_WAIT_MAX_MS"/, "the worker's wait limit is one of the keys doctor judges");
 });

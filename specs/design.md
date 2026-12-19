@@ -26062,6 +26062,11 @@ read the row as invalid).
 
 ## DES-STORE-VERSION-WHEN-NEEDED
 
+- **AMENDED 2026-12-19.** `run.repositoryLock` requires trigger version 23. Skip 22 because an existing
+  downstream reader could otherwise silently drop the selector. Carry the resolved `locks` list so workers
+  need no new queue format. Exact operator-chosen names bound the set of fleet keys. Arbitrary templates
+  would make the startup sweep incomplete. A single label rule preserves trigger identity across changes.
+
 - **AMENDED 2026-12-15 (#1359), a trigger switched off.** `TRIGGER_VALUE_VERSIONS` gains `off`, 21 for `true` and 1 for
   anything else, and `TRIGGERS_FILE_VERSION` is 21, which #1456's `"none"` of the same release needs too. It is the first key of an entry beside `on` and `run` to have a rule:
   an older loader passes over such a key, which for a switch means a paid run of an automation that is off. `name`, the
@@ -27875,3 +27880,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-18 (#1522, a lost receipt) | **`DES-TERMINAL-COMMENTS-AND-FAILURE-HOOK` AMENDED**: a receipt whose post failed is tried again after 1, 5 and 15 minutes from the same worker, each try only while the job read again from its own queue is still in the reported end (or gone from it), reversing v1's "no retry publisher"; the comment that says why still posts once; a durable outbox, retrying every comment and longer tries rejected. UNCHANGED, checked: the receipts' bodies and binding (`terminal-receipt.mjs`), the outcome, the run record, the queue's own retries, `DES-WORKING-MARKER`, and `CONST-RETRY-INFRA-ONLY` (#971 checked it on "never retried": a try is a post of a fixed comment, never a queue retry or paid work, so the rule holds). |
 | 2026-12-19 (Needs you) | **`DES-OPERATOR-CONSOLE` and `DES-WORK-LANES` AMENDED** for question types, linked pull requests, task and request counts, evidence and full previews. **`INT-WORK-RECORD`, `INT-QUESTION-STATE-CONTRACT` and `INT-RESIDENT-RUNTIME-CONTRACT` UNCHANGED, checked**. No new stored state. |
 | 2026-12-19 (stall during execution) | `DES-RECOVERY-ROUTED-TO-CHECKPOINT-HOST` AMENDED. A local processor can outlive a terminal queue stall. Cross-host record validation, storage and scheduler rules UNCHANGED, checked. |
+| 2026-12-19 (repository locks) | `DES-STORE-VERSION-WHEN-NEEDED` AMENDED for a repository lock map with concrete queue names. |

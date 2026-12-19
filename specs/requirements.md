@@ -7357,6 +7357,11 @@ writes retain their existing interactive confirmation. This adds no unattended p
 
 ## REQ-NAMED-LOCKS
 
+- **AMENDED 2026-12-19.** A GitHub issue label trigger may select one lock by repository instead of
+  naming a static list. The receiver and all equivalent starts carry only the selected name. At pickup
+  an invalid selector target yields `lock-invalid` before spending. The declared inventory includes
+  every alternative. An unscoped preview depends on the repository. The same wait and release rules apply.
+
 - **ADDED 2026-12-10 (#1394).** Why: on 10 Dec two `pi:deploy-check` jobs, in two repositories, deployed to one shared
   AWS test stack at the same time; the second published a commit during the first one's end-to-end tests. Every limit
   that existed bounded one repository, project or model, or one local folder, or reached a device through a declared
@@ -15066,3 +15071,4 @@ since every value in it is the console's and the person's.
 | 2026-12-18 (#1522, a lost receipt) | **`REQ-JOB-STATUS-COMMENTS` AMENDED**: a receipt whose post failed is tried again from the same worker for about twenty minutes while the job's end stands. UNCHANGED, checked: which jobs get a receipt, what it attests, the ended receipt's words, the Acceptance's comment counts. |
 | 2026-12-19 (Needs you) | **`REQ-OPERATOR-CONSOLE-SCREENS` and `REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED** for actionable requests and the full question on the operator preview. **`REQ-CONSOLE-SECURITY`, `CONST-ISSUE-TEXT-IS-DATA`, `CONST-BUDGET-BEFORE-TOKENS`, `CONST-RETRY-INFRA-ONLY` and `CONST-MERGE-NEVER-AUTOMATIC` UNCHANGED, checked**. The checks, controls and permissions stay as before. |
 | 2026-12-19 (stall during execution) | `REQ-LOCAL-JOB-VISIBILITY` AMENDED. A terminal stall cannot declare a matching live local processor dead. `CONST-RETRY-INFRA-ONLY` and the ordinary failed path UNCHANGED, checked. |
+| 2026-12-19 (repository locks) | `REQ-NAMED-LOCKS` AMENDED. A GitHub issue label trigger can select a name by repository. |

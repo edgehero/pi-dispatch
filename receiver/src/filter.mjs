@@ -46,6 +46,7 @@
  * `selfId` is the numeric id of whichever identity posts as the harness (the App's bot user, or the PAT
  * user); `deliveryId` is the `X-GitHub-Delivery` GUID, carried into the job for downstream dedup.
  */
+import { selectedLocks } from "@edgehero/pi-dispatch/triggers";
 import { findCloseRule } from "./close.mjs";
 import { firstMatchingRule, flowOverrideOf, heldCandidateOr, labelSet, matchedLabel, matchesRule, removalWakes, steerModeOf } from "./predicate.mjs";
 import { hasParkedLabel } from "@edgehero/pi-dispatch/parked";
@@ -291,12 +292,14 @@ function routeIssueLabel(subset, triggers) {
 	if (rule === undefined) {
 		return { enqueue: false, reason: "no-allowlisted-label" };
 	}
+	const locks = selectedLocks(rule, subset.repository?.full_name);
+	if (locks === null) return { enqueue: false, reason: "no-repository" };
 	return {
 		enqueue: true,
 		// A command rule (issue #189) skips flow resolution entirely: the label match IS the dispatch.
 		...(rule.command !== undefined ? { command: rule.command } : { flow: rule.flow }),
 		packages: rule.packages, // the MATCHED rule's fields -- rules in one file may differ on them
-		image: rule.image, backend: rule.backend, excludeTools: rule.excludeTools, excludeExtensions: rule.excludeExtensions, excludeExtensionTools: rule.excludeExtensionTools, mcp: rule.mcp, privateEndpoints: rule.privateEndpoints, locks: rule.locks, thinkingLevel: rule.thinkingLevel,
+		image: rule.image, backend: rule.backend, excludeTools: rule.excludeTools, excludeExtensions: rule.excludeExtensions, excludeExtensionTools: rule.excludeExtensionTools, mcp: rule.mcp, privateEndpoints: rule.privateEndpoints, locks, thinkingLevel: rule.thinkingLevel,
 		provider: rule.provider, model: rule.model, maxTurns: rule.maxTurns, models: rule.models, fallbackModels: rule.fallbackModels, ...(rule.modelSelection !== undefined ? { modelSelection: rule.modelSelection } : {}), ...(rule.auxiliaryModels !== undefined ? { auxiliaryModels: rule.auxiliaryModels } : {}), maxCostUsd: rule.maxCostUsd, ...(rule.maxSubscriptionUsd !== undefined ? { maxSubscriptionUsd: rule.maxSubscriptionUsd } : {}), idleTimeoutMinutes: rule.idleTimeoutMinutes, stallTimeoutMinutes: rule.stallTimeoutMinutes, maxMinutes: rule.maxMinutes,
 		skillsDir: rule.skillsDir,
 		secrets: rule.secrets,

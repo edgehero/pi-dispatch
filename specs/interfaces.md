@@ -6533,6 +6533,10 @@ does not resume, and `run.mayMerge` as on any cron entry.
 trigger takes a task), so a file holding one is stamped 17 and `TRIGGERS_FILE_VERSION` is 17; a file without one keeps its
 version. Its jobs carry `cron: true` (`JOB_DATA_FIELD_VERSIONS.cron`, 16, so `JOB_DATA_VERSION` is 16).
 
+**Version 23 (ADDED 2026-12-19).** `TRIGGER_RUN_FIELD_VERSIONS.repositoryLock` requires 23.
+Readers supporting only 22 or earlier must reject the document before matching. Version 22 is reserved
+for compatibility with downstream deployments. `job.locks` retains its existing version.
+
 **Version 21 (AMENDED 2026-12-15, #1456).** `TRIGGERS_FILE_VERSION` is 21, for an automation switched off ("A name and an off
 switch", #1359, above) and for this: `run.maxTurns` and `run.maxCostUsd` may each be the word `"none"` (`NO_LIMIT`,
 `worker/src/no-limit.mjs`), no turn limit and no dollar cap of the trigger's own. Two value rules say it
@@ -7104,6 +7108,12 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   the cron entries by `on.id` with its folder, flow, command and task. A one-shot this same queue job spent is read as
   before its disarm. That entry must still name each id the job carries.
   Model-callable tools cannot set it, under its name or a near miss, at any depth (`wideningFieldRefusal`).
+- **`run.repositoryLock`** (ADDED 2026-12-19, `REQ-NAMED-LOCKS`). Only GitHub issue `label` triggers.
+  Exactly `default` (one lock name) and `byRepo` (a nonempty object mapping `github:owner/name` to one
+  lock name each). Use the GitHub repository grammar, ASCII case-insensitive paths, reject case collisions
+  and invalid names. Refuse `run.locks` or `run.replicas` alongside. Select on the event repository, use the
+  default for a valid unlisted repository and refuse missing or invalid targets. Only the concrete name
+  travels in `job.locks`. The live read resolves the same way, then unions with the carried list.
 - **`run.locks`** (ADDED 2026-12-10, issue #1394, `REQ-NAMED-LOCKS`): 1 to 4 (`LOCKS_MAX`) distinct lock names, each
   `LOCK_NAME_RE` (`[a-z0-9-]{1,32}`), on a forge, cron, cron-on-a-repository or local event trigger, never a watch rule
   (whose run keys are a closed list). Every job of every trigger that names the same lock runs one at a time, whichever
@@ -23164,3 +23174,4 @@ is said before a run draws it.
 | 2026-12-18 (#1522, a lost receipt) | **`INT-FORGE-TERMINAL-RECEIPT` and `INT-FORGE-ENDED-RECEIPT` AMENDED**: a failed post of either receipt is tried again after 1, 5 and 15 minutes while the job, read again from its own queue, is still in the reported end or gone from the queue; three log lines with the job id and no text; a stopped worker drops its pending tries, and a landed post that failed can leave a second copy. UNCHANGED, checked: both bodies, the binding, the supersession rule (the newest receipt per job id is its end), `INT-RUN-HISTORY-FILE-CONTRACT`, job data and the queue contracts; no new store or permission. |
 | 2026-12-19 (queue receipt comparison) | `INT-JOB-LIFECYCLE-FEED` AMENDED. An opt-in worker event mirrors a label receipt only after the terminal transition. `INT-ENV-REGISTRY` AMENDED to include the worker switch. `INT-FORGE-TERMINAL-RECEIPT`, `INT-FORGE-ENDED-RECEIPT`, retention, run history, approval and spend are UNCHANGED, checked. |
 | 2026-12-19 (stall during execution) | `INT-JOB-LIFECYCLE-FEED` AMENDED. Reconcile a same-process stall after settlement before publishing failure. `INT-RUN-HISTORY-FILE-CONTRACT` and both forge receipt formats UNCHANGED, checked. |
+| 2026-12-19 (repository locks) | `INT-TRIGGERS-FILE-CONTRACT` AMENDED at version 23. `INT-NAMED-LOCK-KEYS` UNCHANGED, checked. |

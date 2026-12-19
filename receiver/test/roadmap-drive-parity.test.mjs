@@ -46,3 +46,25 @@ test("a drive trigger may permit merging: drive's job carries the same mayMerge 
 	assert.deepEqual([drive.mayMerge, drive.mayMergePolicy], [got.job.mayMerge, got.job.mayMergePolicy]);
 	assert.equal(drive.mayMerge, true);
 });
+
+test("mapped jobs from label delivery and roadmap carry one lock and no repository map", () => {
+	const repositoryLock = { default: "shared", byRepo: { "github:Acme/Web": "front" } };
+	const [trigger] = parseTriggers(JSON.stringify({ version: 23, triggers: [{ on: { type: "label", any: ["go"] }, run: { ...RUN, repositoryLock } }] }), "/t.json");
+	const cfg = { triggers: groupTriggers([trigger]) };
+	for (const [repo, name] of [["acme/WEB", "front"], ["acme/other", "shared"], [undefined, null], ["acme/../web", null]]) {
+		const subset = { action: "labeled", sender: { id: 5 }, label: { name: "go" }, issue: { number: 2, title: "acme/web", labels: [{ name: "go" }] }, repository: { full_name: repo } };
+		const got = filter("issues", subset, cfg, 999, "d-1", false);
+		const drive = () => driveJobFields({ trigger, index: 0, scope: { kind: "github", repo }, number: 2, item: { title: "T", labels: ["go"] }, project: "web", roadmapId: "0123456789abcdef", deliveryId: "roadmap-drive-web-2-1" });
+		if (name === null) {
+			assert.equal(got.enqueue, false);
+			assert.equal(got.reason, "no-repository");
+			assert.throws(drive, /valid GitHub/);
+		} else {
+			for (const job of [got.job, drive()]) {
+				assert.deepEqual(job.locks, [name]);
+				assert.equal("repositoryLock" in job, false);
+				assert.ok(!JSON.stringify(job).includes("byRepo"));
+			}
+		}
+	}
+});

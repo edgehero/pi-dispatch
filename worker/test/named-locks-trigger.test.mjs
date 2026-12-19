@@ -182,3 +182,37 @@ test("a scoped-limits row cannot take the lock: prefix, nor a near miss of it", 
 		assert.doesNotThrow(() => parseScopedLimits(JSON.stringify({ version: 2, limits: [{ scope, concurrent: 1 }] }), "sl.json"), scope);
 	}
 });
+
+test("repositoryLock chooses a concrete name, including a raw live edit, and preserves queued names", () => {
+	const map = { default: "shared", byRepo: { "github:Acme/Web": "front", "github:acme/api": "back" } };
+	const entry = { ...LABEL, run: { kind: "github", flow: LABEL.run.flow, repositoryLock: map } };
+	assert.equal(triggersFileVersionFor({ triggers: [entry] }), 23);
+	assert.throws(() => load(entry, 22), /version 23/);
+	assert.throws(() => parseTriggersDocument(doc([entry]), "/t", { supported: 22 }), (e) => e.newer === true);
+	assert.equal(load(entry).run.repositoryLock.byRepo["github:acme/web"], "front");
+	const w = world([entry]);
+	assert.deepEqual(w.findLocks(labelJob({ repo: "ACME/web", locks: ["old"] })), { locks: ["front", "old"] });
+	assert.deepEqual(w.findLocks(labelJob({ repo: "acme/api" })), { locks: ["back"] });
+	assert.deepEqual(w.findLocks(labelJob({ repo: "acme/web2" })), { locks: ["shared"] });
+	for (const repo of [undefined, null, "", "web", "acme/..", "acme/web/more", "acme/web.git"]) {
+		assert.deepEqual(w.findLocks(labelJob({ repo, locks: ["old"] })), { invalid: true });
+	}
+	w.write([LABEL]);
+	assert.deepEqual(w.findLocks(labelJob({ locks: ["front"] })), { locks: ["front", "web-test-stack"] });
+});
+
+test("repositoryLock refuses ambiguous, misplaced and unsupported selectors", () => {
+	const byRepo = { "github:acme/web": "one" };
+	const repositoryLock = { default: "shared", byRepo };
+	const run = { kind: "github", flow: "work", repositoryLock };
+	for (const bad of [null, {}, "a", { byRepo }, { ...repositoryLock, byRepo: {} }, { ...repositoryLock, typo: 1 }, { ...repositoryLock, default: "No" },
+		...[{ "acme/web": "a" }, { "github:acme/web/": "a" }, { "github:acme/web": "bad name" }, { ...byRepo, "github:Acme/WEB": "two" }].map((byRepo) => ({ ...repositoryLock, byRepo }))]) {
+		assert.throws(() => load({ ...LABEL, run: { ...run, repositoryLock: bad } }), /repositoryLock/);
+	}
+	for (const fields of [{ locks: ["a"] }, { replicas: 2 }, { kind: "gitlab" }, { kind: "local" }, { repoLock: repositoryLock }, { repositoryLocks: repositoryLock }]) {
+		assert.throws(() => load({ ...LABEL, run: { ...run, ...fields } }), /repositoryLock/);
+	}
+	for (const on of [{ type: "pull_request", action: ["opened"] }, { ...LABEL.on, repositoryLock }]) {
+		assert.throws(() => load({ on, run }), /repositoryLock/);
+	}
+});

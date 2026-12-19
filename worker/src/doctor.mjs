@@ -141,7 +141,7 @@ import { mergeSecretProfiles, parseSecretProfiles, servableSecretProfiles } from
 import { apiKeyVariable, isOAuthTokenValue, nonApiKeyKind } from "./provider-key.mjs";
 import { WORKER_NAME_RE } from "./worker-name.mjs";
 import { automationLabel } from "./automation-name.mjs";
-import { asWritten, entriesAsWritten, isOff, parseTriggersDocument, sourceForgeOf, triggersFileVersionFor } from "./triggers.mjs";
+import { declaredRunLocks, asWritten, entriesAsWritten, isOff, parseTriggersDocument, sourceForgeOf, triggersFileVersionFor } from "./triggers.mjs";
 import { residentDoctorChecks } from "./resident-doctor.mjs";
 import { makeResidentEgress } from "./resident-egress.mjs";
 import { readResidents } from "./resident-state.mjs";
@@ -8175,7 +8175,7 @@ function readTriggerFacts(env, fileExists, cwd, declaredWorkerName, versionTable
 			// Issue #834: the merge grants, for the merge identity lines (merge-doctor.mjs).
 			mergeGrants: mergeGrantsOf(triggers, automationLabel),
 			// Issue #1394: every lock each trigger names, with the label a line names the trigger by.
-			lockedTriggers: triggers.flatMap((t, index) => (Array.isArray(t.run.locks) ? t.run.locks.map((name) => ({ name, label: automationLabel(t, index) })) : [])),
+			lockedTriggers: entriesAsWritten(triggers).flatMap((t, index) => declaredRunLocks(t.run).map((name) => ({ name, label: automationLabel(t, index) }))),
 			privateRuns: privateRunsOf(triggers, { servedHere }),
 			modelRuns: triggers.map((t, index) => ({
 				label: automationLabel(t, index),

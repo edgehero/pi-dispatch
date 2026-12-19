@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { selectedLocks } from "../src/triggers.mjs";
 import { makeInFlight, parseScopedLimits } from "../src/scoped-limits.mjs";
 import { parseProjects } from "../src/projects.mjs";
 import { LOCK_COMMENTS } from "../src/comment-tables.mjs";
@@ -433,4 +434,40 @@ test("BY SHAPE: the lock gate sits after the host slot and before the folder, sc
 	assert.ok(at("const scopesReleased = releaseScopeHolds();") < at("const locksReleased = releaseLockHolds({ orphan });"));
 	assert.ok(at("const locksReleased = releaseLockHolds({ orphan });") < at("hostBound.slots.release(HOST_SLOT_KEY);"));
 	assert.match(src, /for \(const hold of \[\.\.\.lockHolds, \.\.\.scopeHolds, \.\.\.endpointHolds\]\)/, "renewed while the job runs");
+});
+
+test("two workers can start different repositories in either order, while both second jobs wait before spend", { skip: skipLive }, async () => {
+	const w = await liveWorld();
+	try {
+		const hosts = ["mini1", "mini2"].map((id) => host(id, { clock: w.clock, store: w.store(id) }));
+		const repos = ["acme/api", "acme/web"];
+		for (const order of [repos, [...repos].reverse()]) {
+			const run = { repositoryLock: { default: w.lock(), byRepo: { "github:acme/api": w.lock(), "github:acme/web": w.lock() } } };
+			const pending = [];
+			try {
+				for (const [i, repo] of order.entries()) {
+					const id = `gh-${order === repos ? 1 : 2}${i}`;
+					const first = deploy(id, selectedLocks(run, repo), { repo });
+					pending.push([hosts[i], id, hosts[i].processor(first.job, "tok", new AbortController().signal)]);
+					await hosts[i].untilStarted(id);
+				}
+				for (const [i, repo] of order.entries()) {
+					const other = hosts[1 - i];
+					const before = other.redis.incrCalls;
+					const id = `${pending[i][1]}-next`;
+					const next = deploy(id, selectedLocks(run, repo), { repo });
+					await assert.rejects(() => other.processor(next.job, "tok", new AbortController().signal), deferred);
+					assert.equal(deferRecordOf(other.redis, id).holder, pending[i][1]);
+					assert.equal(other.redis.incrCalls, before);
+				}
+			} finally {
+				for (const [h, id, result] of pending) {
+					h.end(id);
+					await result;
+				}
+			}
+		}
+	} finally {
+		await w.done();
+	}
 });

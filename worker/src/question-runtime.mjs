@@ -210,7 +210,7 @@ const OWN_OPTION_FIELDS = Object.freeze({ flow: ["flow"], model: ["provider", "m
  * which keeps a number in both limits as `followUpJobFields` gave it, its own cap where the trigger names none for one now.
  */
 export function withTriggerNow(job, entry) {
-	const { mayMerge, mayMergePolicy, ...run } = driveRunFields(entry.run, entry.on);
+	const { mayMerge, mayMergePolicy, ...run } = driveRunFields(entry.run, entry.on, job.repo);
 	const own = Array.isArray(job.newTask?.options) ? job.newTask.options : [];
 	const kept = new Set(["flow", ...own.flatMap((name) => OWN_OPTION_FIELDS[name] ?? [])]);
 	const out = { ...job };

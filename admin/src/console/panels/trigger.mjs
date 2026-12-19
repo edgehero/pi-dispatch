@@ -100,6 +100,7 @@ function fieldRow(v, t, k) {
       : ["folder", "skillsDir"].includes(k)
         ? show(shownPath(t[k]))
         : show(k === "kind" ? t.runKind ?? t.forge ?? "local" : t[k]);
+  if (k === "locks" && t.lockByRepository) return ["run.repositoryLock", `One lock by repository from ${value}`];
   return [`run.${k}`, isAgent(v) ? value : `${value}; deployment default: ${show(defaults(v)[k])}`];
 }
 const gateText = triggerWhoMayFire;
@@ -308,6 +309,7 @@ function personForms(v, t) {
  * preview: its jobs may then run beside another trigger's.
  */
 function locksBox(v, t, hidden) {
+  if (t.lockByRepository) return editor("One at a time with", escapedHtml`<p class="muted">Each job takes one lock based on its repository. Edit run.repositoryLock in the triggers file to change the mapping.</p>`);
   const others = [...new Set((v.data?.snapshot?.triggers?.triggers ?? []).filter((row) => row?.index !== t.index).flatMap((row) => (Array.isArray(row?.locks) ? row.locks : [])))].filter((name) => !(t.locks ?? []).includes(name)).sort();
   const named = others.length > 0 ? ` Named by other triggers: ${others.join(", ")}.` : "";
   return editor("One at a time with", actForm("trigger-run-set", { hidden: hidden("locks"), fields: field("value", "Locks", { id: "tr-run-locks", type: "list", value: Array.isArray(t.locks) ? t.locks.join(", ") : "", max: 200, hint: `Up to four lock names, a to z, 0 to 9 and hyphen, comma or space separated. Every job of every trigger that names the same lock runs one at a time, on any host. Empty removes them.${named}` }), label: "Preview the locks change" }));
