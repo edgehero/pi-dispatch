@@ -86,7 +86,7 @@ import { readLocalEventStatus } from "@edgehero/pi-dispatch/local-event-store";
 import { automationNameProblem } from "@edgehero/pi-dispatch/automation-name";
 import { readPollerStatus } from "@edgehero/pi-dispatch/poller-status";
 import { readReceiverStatus } from "@edgehero/pi-dispatch/receiver-status";
-import { asWritten, parseTriggers, parseTriggersDocument, sourceForgeOf, LOCAL_EVENT_DEBOUNCE_DEFAULT, TRIGGERS_FILE_VERSION, triggersFileNewer, triggersFileVersionProblem } from "@edgehero/pi-dispatch/triggers";
+import { repositoryLockDisplay, asWritten, parseTriggers, parseTriggersDocument, sourceForgeOf, LOCAL_EVENT_DEBOUNCE_DEFAULT, TRIGGERS_FILE_VERSION, triggersFileNewer, triggersFileVersionProblem } from "@edgehero/pi-dispatch/triggers";
 // The allocation envelope, the plan module and the applied split (issue #504 part C), the worker's own: the admin judges an
 // envelope with the parser the worker boots with, and applies or reverts a plan through the worker's `applyPlan` and
 // `revert`, so the ladder, the step and the compare-and-set are one implementation.
@@ -4380,6 +4380,8 @@ function displayByKind(entry) {
     // devices declared in private-endpoints.json, never a host or port. Shown for `mcp`'s reason: what a job can reach is
     // set only in this file. Spread only where the file names some, so every other trigger keeps exactly its keys.
     ...(Array.isArray(run.privateEndpoints) && run.privateEndpoints.length > 0 && run.privateEndpoints.every((id) => typeof id === "string") && { privateEndpoints: [...run.privateEndpoints] }),
+    // Expose the possible names, never the private repository map.
+    ...repositoryLockDisplay(entry),
     // Issue #1394: the named locks its jobs hold one at a time, by name.
     ...(Array.isArray(run.locks) && run.locks.length > 0 && run.locks.every((name) => typeof name === "string") && { locks: [...run.locks] }),
     // Issue #1409: the thinking level its jobs ask pi for, a closed word, only where the file sets one.

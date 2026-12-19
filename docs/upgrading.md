@@ -392,6 +392,14 @@ Then remove the ones older than a few minutes whose command is `cat /p/cpu.max` 
 `sh -c 'echo "<number> 100000" > /p/cpu.max'` with `docker rm <ID> ...`. They never ran, so removing them changes
 nothing.
 
+## Next release: one lock chosen by repository
+
+Upgrade workers, receivers, pollers and consoles before adding [`run.repositoryLock`](locks.md#choose-one-lock-by-repository).
+Only a file using the field needs triggers version 23. Version 22 is skipped to avoid conflicting with existing
+downstream readers. Jobs carry the existing list of lock names. No queue, claim or waiting list changes format.
+Before switching policy or rolling back, stop intake and drain affected jobs including retries. Restore the earlier
+file first and check it on every host before reverting readers. No migration for existing static locks is needed.
+
 ## Next release: optional receipt events
 
 Update consumers of the [lifecycle feed](lifecycle-feed.md#compare-scheduling-receipts) before setting

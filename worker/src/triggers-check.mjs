@@ -53,7 +53,7 @@ import { TRIGGER_JOB_PATH_ENV_KEYS, TRIGGER_LOADER_ENV_KEYS, githubIngestFrom, g
 import { envelopeInsideJobPathSentence, envelopeInsideJobPaths } from "./envelope.mjs";
 import { privateFolderInsideJobPathSentence, privateFoldersInsideJobPaths } from "./private-endpoints.mjs";
 import { envelopeJobPaths, loadSchedules } from "./schedules.mjs";
-import { DISARMED_TYPE, OFF_TYPE, entriesAsWritten, isOff, parseTriggersDocument, sourceForgeOf } from "./triggers.mjs";
+import { declaredRunLocks, DISARMED_TYPE, OFF_TYPE, entriesAsWritten, isOff, parseTriggersDocument, sourceForgeOf } from "./triggers.mjs";
 import { watchSecretsMissing } from "./watch-contract.mjs";
 
 /** The readers, in the order every sentence names them. */
@@ -140,7 +140,7 @@ export function checkTriggersText(text, path, { env = process.env, existsSync = 
 	// Issue #1394: each named lock, with the triggers that name it, in name order.
 	const lockMap = new Map();
 	written.forEach((t, index) => {
-		for (const name of Array.isArray(t.run?.locks) ? t.run.locks : []) {
+		for (const name of declaredRunLocks(t.run)) {
 			if (!lockMap.has(name)) lockMap.set(name, []);
 			lockMap.get(name).push(rowOf(t, index));
 		}

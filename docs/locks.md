@@ -15,6 +15,38 @@ and then tests end to end, a shared test login, one test customer in a payment s
 
 Put the same name on every trigger whose jobs must not overlap, in every repository. Nothing else declares a lock.
 
+## Choose one lock by repository
+
+When two repositories can work independently, keep one GitHub issue label rule and let each job take the
+name for its repository. Upgrade all readers before using triggers file version 23.
+
+```json
+{
+  "version": 23,
+  "triggers": [{
+    "on": { "type": "label", "any": ["work"] },
+    "run": {
+      "kind": "github", "flow": "fix",
+      "repositoryLock": {
+        "default": "shared",
+        "byRepo": { "github:acme/web": "web-work", "github:acme/api": "api-work" }
+      }
+    }
+  }]
+}
+```
+
+Two issues in `acme/web` wait for each other. A job in `acme/api` can run at the same time. Every other
+valid repository uses `shared`. Use an ordinary `locks` list for resources all jobs share, such as a test
+environment. Project limits, host slots and spending caps still apply.
+
+Write the map in the triggers file. Use a mandatory `default` and at least one exact `github:owner/name` entry.
+Repository names ignore case. Each value is one literal lock name. Duplicate repositories differing only in
+case, invalid names, a missing default, other trigger types and combinations with `locks` or `replicas` are
+refused. An absent or malformed job repository cannot take the default. The receiver queues the chosen
+name and the worker checks again at pickup. The console and doctor list all possible names.
+Drain queued and running jobs before changing which repositories must exclude each other.
+
 ## What a lock does
 
 - **It is held for the job's whole life.** A job takes it when a worker picks it up, before anything is spent, and
@@ -78,7 +110,7 @@ added to that trigger after the job was queued is the one it does not take.
 
 ## Rules
 
-- A name is 1 to 32 of `a` to `z`, `0` to `9` and `-`. A trigger names at most 4.
+- A name is 1 to 32 of `a` to `z`, `0` to `9` and `-`. A static list names at most 4. A repository map selects one per job.
 - `run.locks` cannot be combined with `run.replicas`, and a watch rule takes none.
 - A near miss such as `run.lock` is refused, never dropped.
 - `pi-dispatch triggers check` lists each lock with the triggers that name it.

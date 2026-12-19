@@ -44,7 +44,7 @@ import { questionRecordOf } from "@edgehero/pi-dispatch/run-history";
 import { QUEUE, makeQueue, closeWithin, consoleQueueConnection, enqueueForgeJob, enqueueLateForgeJob, enqueueLocalJobReporting, enqueueTriggerRunReporting, forgeDeliveryJobId, hostQueueName, swallowedRunSentence } from "@edgehero/pi-dispatch/queue";
 import { jobNeeds, routeForgeJob } from "@edgehero/pi-dispatch/capabilities";
 import { loadSchedules } from "@edgehero/pi-dispatch/schedules";
-import { asWritten, entriesAsWritten, isOff, parseTriggers } from "@edgehero/pi-dispatch/triggers";
+import { jobLockFields, asWritten, entriesAsWritten, isOff, parseTriggers } from "@edgehero/pi-dispatch/triggers";
 import { automationName } from "@edgehero/pi-dispatch/automation-name";
 import { makeCheckQuestionPolicy, withTriggerNow } from "@edgehero/pi-dispatch/pickup-file-gates";
 import { entryTypeMatches, forgeTriggerMismatch } from "@edgehero/pi-dispatch/trigger-identity";
@@ -602,7 +602,7 @@ function cronTriggerId(jobId) {
  * parked-answer test builds a receiver job and a console job for the same issue and compares them field for field,
  * which is what holds this builder to the filters.
  */
-function runFieldsOf(entry, flow) {
+function runFieldsOf(entry, flow, repo) {
   const { run } = entry;
   return {
     flow,
@@ -618,7 +618,7 @@ function runFieldsOf(entry, flow) {
     ...(run.privateEndpoints !== undefined ? { privateEndpoints: run.privateEndpoints } : {}),
     // Issue #1394: the named locks the trigger names, as the filters carry them; the worker takes the union with its own
     // live file, so a console job waits for a lock exactly as a receiver one does.
-    ...(run.locks !== undefined ? { locks: run.locks } : {}),
+    ...jobLockFields(run, repo),
     // Issue #1409: the thinking level the trigger asks for, as the filters carry it; each model the job runs on takes the
     // nearest level it has, so a console job thinks exactly as a receiver one does.
     ...(run.thinkingLevel !== undefined ? { thinkingLevel: run.thinkingLevel } : {}),
@@ -2128,7 +2128,7 @@ export async function planRerun({
         ...(data.azure !== undefined ? { azure: data.azure } : {}),
         target: data.target,
         // Issue #1358: a task with a skill of its own runs again as its automation does now; the choices were that one run's.
-        ...runFieldsOf(current.entry, laneFlowOf(data)),
+        ...runFieldsOf(current.entry, laneFlowOf(data), data.repo),
         ...(data.replica !== undefined ? { replica: data.replica } : {}),
         // Issue #1126: held until then, and the worker reads the item again at that moment; no label is checked.
         ...(dated ? { deferredStart: dated } : {}),
@@ -2522,7 +2522,7 @@ export async function planParkedAnswer({
       ...(data.projectId !== undefined ? { projectId: data.projectId } : {}),
       ...(data.azure !== undefined ? { azure: data.azure } : {}),
       target: approval ? { ...data.target } : { type: "issue", number: data.target.number, title: data.target.title, body: data.target.body },
-      ...runFieldsOf(rule.entry, rule.run.flow),
+      ...runFieldsOf(rule.entry, rule.run.flow, data.repo),
       parkedReply: !(approval && data.target.type !== "issue"),
       ...(rule.run.modelSelection !== undefined ? { replyReceivedAt: now() } : {}),
       ...(approval ? { approvalRequestId: record.approval.requestId } : {}),

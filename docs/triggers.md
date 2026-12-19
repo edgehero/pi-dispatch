@@ -106,7 +106,7 @@ A trigger's page has three editors, and no key has two:
   (`image`) and the skills folder (`skillsDir`) each in a box of its own, and `secrets`, `secretFiles`, `secretsProfile`,
   `secretBundle`, `resume`, `awaitInput`, `waitFor`, `replicas`, `instructions`, `task`, `folder`, `repository`, `command`,
   `worker`, `github`, `mayMerge`, `mergeGrant`, `portfolio`, `roadmap`, `roadmapDrive`, `gates`, `gateTimeout`,
-  `gateBudgetRaiseUsd`, `idleTimeoutMinutes`, `stallTimeoutMinutes`, `maxMinutes`, `privateEndpoints`, `locks`,
+  `gateBudgetRaiseUsd`, `idleTimeoutMinutes`, `stallTimeoutMinutes`, `maxMinutes`, `privateEndpoints`, `locks`, `repositoryLock`,
   `thinkingLevel`, `auxiliaryModels` and `retainSandbox` in one more, its value as JSON (empty removes the key). It is `trigger-run-set`,
   a person's alone: no tool, no agent token and no page a job wrote reaches it. Its preview says a change that widens what
   the jobs may do on a line of its own (the image always, what they run with their credentials inside), the loader's
@@ -803,6 +803,11 @@ how a run is followed or picked up, and that page's Edit form and `dispatch_trig
   its jobs that were already queued (`trigger-skew`), and a local event trigger's (`local-event-trigger-changed`):
   re-run them. A cron run queued before the edit runs without it instead, because the worker builds a cron job from
   the file itself and has nothing to compare. The admin's tools cannot set it.
+
+- `repositoryLock` selects one [named lock by repository](locks.md#choose-one-lock-by-repository)
+  for a GitHub issue label trigger. A non-empty `byRepo` map names exact `github:owner/name` keys
+  and `default` names the lock for all other valid repositories. It needs triggers file version 23.
+  Edit the file to change it. Leave out `locks` and `replicas` on that trigger.
 
 - `"locks": ["web-test-stack"]` names up to four locks. Every job of every trigger that names the same lock runs
   one at a time, in any repository and on any host, oldest first: a deploy job and the end-to-end tests that run inside

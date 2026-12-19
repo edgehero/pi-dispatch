@@ -48,7 +48,7 @@ import { folderTaskOfJob } from "./local-item.mjs";
 
 import nodeFs from "node:fs";
 import { basename, dirname } from "node:path";
-import { asWritten, entriesAsWritten, isOff, parseTriggers, parseTriggersDocument, triggerAt, triggersFileNewer, triggersFileVersionFor, triggersFileVersionProblem } from "./triggers.mjs";
+import { declaredRunLocks, selectedLocks, asWritten, entriesAsWritten, isOff, parseTriggers, parseTriggersDocument, triggerAt, triggersFileNewer, triggersFileVersionFor, triggersFileVersionProblem } from "./triggers.mjs";
 import { cronJobId, isCronTriggerOf, isForgeTriggerOf } from "./trigger-identity.mjs";
 import { scheduledForMillis } from "./bullmq-internals.mjs";
 import { causeOf } from "./work-record.mjs";
@@ -1258,7 +1258,7 @@ export function declaredLocks({ triggersPath, fs = nodeFs } = {}) {
 		const locks = new Map();
 		// Of automations that are off too (issue #1359): their jobs still in line hold and wait for these.
 		entriesAsWritten(parseTriggers(fs.readFileSync(triggersPath, "utf8"), triggersPath)).forEach((t, index) => {
-			for (const name of Array.isArray(t?.run?.locks) ? t.run.locks : []) {
+			for (const name of declaredRunLocks(t?.run)) {
 				if (!locks.has(name)) locks.set(name, []);
 				locks.get(name).push({ index, type: t.on?.type ?? null });
 			}
@@ -1321,9 +1321,14 @@ function makeLiveEntriesRead({ triggersPath, fs = nodeFs, log = () => {}, event 
 			return fail(typeof err?.code === "string" ? err.code : "read-error");
 		}
 		try {
-			parseTriggersDocument(text, triggersPath);
+			const parsed = parseTriggersDocument(text, triggersPath);
 			const raw = JSON.parse(text).triggers;
 			const entries = Array.isArray(raw) ? raw : [];
+			// Identity still needs the raw one-shots. Only the repository map needs the
+			// loader's case folding, including on an automation switched off since enqueue.
+			entriesAsWritten(parsed.triggers).forEach(({ run }, i) => {
+				if (run?.repositoryLock) entries[i].run.repositoryLock = run.repositoryLock;
+			});
 			return good({ entries }, st);
 		} catch (error) {
 			return fail(error?.newer === true ? "newer" : "invalid");
@@ -1367,7 +1372,9 @@ export function makeFindLocks({ triggersPath, fs = nodeFs, log = () => {} } = {}
 		if (doc.unreadable !== undefined) return { unreadable: doc.unreadable };
 		// A trigger the file no longer holds as it was adds nothing: the job takes the list it carries.
 		const entry = rawEntryOfJob(doc.entries, job);
-		return { locks: lockUnion(carried, isLockList(entry?.run?.locks) ? entry.run.locks : []) };
+		const current = selectedLocks(entry?.run, job.repo);
+		if (current === null) return { invalid: true };
+		return { locks: lockUnion(carried, current) };
 	};
 }
 

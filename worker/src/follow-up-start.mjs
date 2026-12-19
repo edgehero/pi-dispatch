@@ -55,7 +55,7 @@ const SHA = /^[0-9a-f]{40,64}$/;
  * deployment's turns, or 30 where those are lifted too (effective-job.mjs), and its cap is the policy's number alone.
  */
 export function followUpJobFields({ found, made, number, item, policy, followUp, deliveryId }) {
-	const { mayMerge: _mayMerge, mayMergePolicy: _policy, ...run } = driveRunFields(found.entry.run, found.entry.on);
+	const { mayMerge: _mayMerge, mayMergePolicy: _policy, ...run } = driveRunFields(found.entry.run, found.entry.on, made.repo);
 	for (const key of ["maxTurns", "maxCostUsd"]) if (isNoLimit(run[key])) delete run[key];
 	return {
 		repo: made.repo,

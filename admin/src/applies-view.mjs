@@ -56,7 +56,7 @@ import { QUEUE, SEMANTIC_WINDOW_MS, defaultRepeatStrategy, hostQueueName, semant
 import { resolveSettings, settingsVersionFor } from "@edgehero/pi-dispatch/runtime-settings";
 import { concurrencyFor, dollarCapsFor, isModelScope, isProjectScope, limitFor, modelDollarRows, projectDollarCapsFor, projectRowFor } from "@edgehero/pi-dispatch/scoped-limits";
 import { SUBSCRIPTION_ROUTE_PROVIDERS } from "@edgehero/pi-dispatch/subscription-routes";
-import { asWritten, isOff, parseTriggersDocument } from "@edgehero/pi-dispatch/triggers";
+import { selectedLocks, asWritten, isOff, parseTriggersDocument } from "@edgehero/pi-dispatch/triggers";
 import { recordInRepo } from "./costs.mjs";
 import { triggerSandboxHosts } from "./console/trigger-sandbox.mjs";
 import { notionalBoundProviders, subscriptionAuthView } from "./subscription-auth-view.mjs";
@@ -222,8 +222,8 @@ function placeOf(facts, { on, run, event }) {
 const routes = (host) => host.routes === true || host.routes === "true";
 
 /** What a machine's release makes of this job (issue #761): it `reads` every store the job meets, is `older`, or is `silent` about one. */
-function releaseOf(host, { versions }, { run, event }) {
-  const needs = { ...versions, jobDataVersion: jobDataVersionFor({ ...run, ...(event?.deferredStart !== undefined ? { deferredStart: event.deferredStart } : {}) }) };
+function releaseOf(host, { versions }, { run, event, scope }) {
+  const needs = { ...versions, jobDataVersion: jobDataVersionFor({ ...run, ...(run.repositoryLock && { locks: selectedLocks(run, scope?.repo) ?? [run.repositoryLock.default] }), ...(event?.deferredStart !== undefined ? { deferredStart: event.deferredStart } : {}) }) };
   const asked = Object.entries(needs).filter(([, version]) => version > 1);
   if (asked.some(([field, version]) => /^\d+$/.test(host[field] ?? "") && Number(host[field]) < version)) return "older";
   return asked.some(([field]) => !/^\d+$/.test(host[field] ?? "")) ? "silent" : "reads";
@@ -266,7 +266,7 @@ function windowsOf({ event, run }) {
 export function appliesNeeds(facts, { index, event = null, place = null } = {}) {
   const subject = subjectOf(facts, { index, event, place });
   if (subject === null || subject.off) return { refs: [], locks: [], windows: [] };
-  return { refs: pickupCooldownRefs(dataOf(subject), { settings: facts.settings, modelRoles: facts.modelRoles, projects: projectsOf(facts, subject) }), locks: subject.run.locks ?? [], windows: windowsOf(subject) };
+  return { refs: pickupCooldownRefs(dataOf(subject), { settings: facts.settings, modelRoles: facts.modelRoles, projects: projectsOf(facts, subject) }), locks: selectedLocks(subject.run, subject.scope?.repo) ?? [], windows: windowsOf(subject) };
 }
 
 /**
@@ -451,13 +451,15 @@ export async function appliesTo(facts, { index, event = null, place = null, read
 
   // ── Slots ──
   {
-    const names = run.locks ?? [];
+    const selected = selectedLocks(run, subject.scope?.repo);
+    const names = selected ?? [];
     // A job takes its locks when each is free AND it heads each line: one that asks now stands behind every waiter there, but
     // those not seen for a minute, which the worker takes out of the line first.
     const at = (name) => { const lock = reads.locks.get(name); return lock?.held ? "held" : (lock?.asked ?? []).some((ago) => ago !== null && ago <= LOCK_PRUNE_MS) ? "line" : "free"; };
     const held = reads === null ? null : names.filter((name) => at(name) !== "free");
     const own = { own: { locks: names, held } };
-    if (names.length === 0) add("locks", ["locks"], "One at a time with", "no lock", "clear", here);
+    if (selected === null) add("locks", ["locks"], "One at a time with", "one lock chosen by repository", "depends", here, BY_REPOSITORY);
+    else if (names.length === 0) add("locks", ["locks"], "One at a time with", "no lock", "clear", here);
     else if (held === null) add("locks", ["locks"], "One at a time with", NOT_READ, "unknown", here, own);
     else if (held.length === 0) add("locks", ["locks"], "One at a time with", `${names.length === 1 ? "a lock" : `${names.length} locks`}, free now`, "clear", here, own);
     else add("locks", ["locks"], "One at a time with", held.some((name) => at(name) === "held") ? `${held.length === 1 ? "a lock" : `${held.length} locks`} another job holds` : `${held.length === 1 ? "a lock that is free, with other jobs" : `${held.length} locks that are free, with other jobs`} in line before it`, "holds", here, own);

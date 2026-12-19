@@ -22,6 +22,7 @@
 import { DRIVE_STARTED_BY, DRIVE_STOP_KEY, driveRealKey, servedItem, servedMembersOf } from "./roadmap-drive.mjs";
 import { labelDeferredStart } from "./deferred-start.mjs";
 import { mergePolicyDigest } from "./merge-policy.mjs";
+import { jobLockFields } from "./triggers.mjs";
 import { memberRepo } from "./roadmap-items.mjs";
 import { personsNow, roadmapKeys } from "./roadmap-store.mjs";
 import { readIsIncomplete } from "./roadmap-collect.mjs";
@@ -46,8 +47,8 @@ const ARMED_ONLY = ["awaitInput", "progress", "statusComment", "recover", "steer
 export const LABEL_EVENT = Object.freeze({ github: "issues", gitlab: "issue", forgejo: "issues", azure: "workitem.updated" });
 
 /** A label trigger's run fields as a label job carries them (the receiver's build: absent stays absent). */
-export function driveRunFields(run, on = undefined) {
-	const out = {};
+export function driveRunFields(run, on = undefined, repo = undefined) {
+	const out = jobLockFields(run, repo);
 	for (const key of DRIVE_RUN_FIELDS) if (run?.[key] !== undefined) out[key] = run[key];
 	for (const key of ARMED_ONLY) if (out[key] !== true) delete out[key];
 	if (out.gates === undefined) {
@@ -88,7 +89,7 @@ export function driveJobFields({ trigger, index, scope, number, item, project, r
 		...(scope.projectId !== undefined && { projectId: scope.projectId }),
 		...(scope.azure !== undefined && { azure: scope.azure }),
 		target: { type: "issue", number, title: item.title, body: item.body },
-		...driveRunFields(trigger.run, trigger.on),
+		...driveRunFields(trigger.run, trigger.on, scope.repo),
 		...(deferredStart !== undefined && { deferredStart }),
 		trigger: { event: LABEL_EVENT[scope.kind], action: DRIVE_STARTED_BY, deliveryId, sender: {}, matched: { index, type: "label" } },
 		startedBy: DRIVE_STARTED_BY,

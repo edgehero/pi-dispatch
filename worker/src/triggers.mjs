@@ -415,7 +415,9 @@ function isNonEmptyString(value) {
  * `version`, absent meaning 1, which `writeTriggers` owns and writes only when the content needs more than 1, so every
  * file of today's fields stays byte-identical.
  */
-export const TRIGGERS_FILE_VERSION = 21;
+// Version 23 leaves room for deployments already using a different version 22.
+// An earlier reader must never silently discard the selector and enqueue an unlocked job.
+export const TRIGGERS_FILE_VERSION = 23;
 
 /**
  * Each `run` key whose ABSENCE an older build would misread, with the version that introduced it. The raw `run` keys
@@ -460,7 +462,7 @@ export const TRIGGERS_FILE_VERSION = 21;
  * worker has no council to leave out, and the worker that has one asks the file itself (`makeCheckCouncilOff`), so a receiver
  * of any age drops nothing that counts.
  */
-export const TRIGGER_RUN_FIELD_VERSIONS = Object.freeze({ excludeExtensions: 2, excludeExtensionTools: 2, idleTimeoutMinutes: 3, stallTimeoutMinutes: 3, maxMinutes: 3, mayMerge: 4, worker: 5, modelSelection: 6, privateEndpoints: 7, secretFiles: 8, auxiliaryModels: 9, maxSubscriptionUsd: 11, locks: 19, thinkingLevel: 20 });
+export const TRIGGER_RUN_FIELD_VERSIONS = Object.freeze({ excludeExtensions: 2, excludeExtensionTools: 2, idleTimeoutMinutes: 3, stallTimeoutMinutes: 3, maxMinutes: 3, mayMerge: 4, worker: 5, modelSelection: 6, privateEndpoints: 7, secretFiles: 8, auxiliaryModels: 9, maxSubscriptionUsd: 11, locks: 19, thinkingLevel: 20, repositoryLock: 23 });
 
 /**
  * Each top-level block (beside `triggers`) whose absence an older build would misread, as above.
@@ -741,7 +743,9 @@ function normalizeTrigger(entry, index, path, state) {
 	}
 	const name = validateAutomationName(entry, at, path);
 	const off = validateOff(entry, at, path);
+	const repositoryLock = validateRepositoryLock(entry, at, path);
 	const normalized = normalizeKind(entry, index, path, state);
+	if (repositoryLock !== undefined) normalized.run.repositoryLock = repositoryLock;
 	const written = name === undefined ? normalized : { ...normalized, name };
 	return off ? { on: { type: OFF_TYPE }, run: {}, ...(name !== undefined && { name }), written } : written;
 }
@@ -3097,6 +3101,70 @@ function validatePrivateEndpoints(on, run, at, path) {
 		seen.add(id);
 	}
 	return [...ids];
+}
+
+// Only operator-chosen names may become fleet keys. Use the same repository grammar for
+// configuration and delivery, and the same case folding on the receiver and every worker.
+function githubLockKey(repo) {
+	if (typeof repo !== "string" || !GITHUB_REPOSITORY_RE.test(repo) || !GITHUB_REPOSITORY_RE.test(repo.toLowerCase())) return null;
+	return `github:${repo.toLowerCase()}`;
+}
+
+function validateRepositoryLock({ on, run, ...entry }, at, path) {
+	const fail = (why) => { throw configError(`${at}: run.repositoryLock ${why}: ${path}`); };
+	for (const source of [entry, on, run]) {
+		for (const key of Object.keys(source ?? {})) {
+			if (source === run && key === "repositoryLock") continue;
+			if (["repositorylock", "repositorylocks", "repolock", "repolocks", "locksbyrepo", "lockbyrepo"].includes(mcpKeySkeleton(key))) fail("must be spelled exactly and set inside run");
+		}
+	}
+	const rule = run?.repositoryLock;
+	if (rule === undefined) return undefined;
+	if (on?.type !== "label" || run.kind !== "github") fail("requires a GitHub issue label trigger");
+	if (run.locks !== undefined || run.replicas !== undefined) fail("cannot be combined with run.locks or run.replicas");
+	const object = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+	const valid = (name) => typeof name === "string" && LOCK_NAME_RE.test(name);
+	if (!object(rule) || Object.keys(rule).length !== 2 || !valid(rule.default) || !object(rule.byRepo) || Object.keys(rule.byRepo).length === 0) fail("requires only a default lock name and a non-empty byRepo object");
+	const byRepo = {};
+	for (const [key, name] of Object.entries(rule.byRepo)) {
+		const canonical = key.startsWith("github:") && githubLockKey(key.slice(7));
+		if (!canonical || !valid(name)) fail("byRepo must map github:owner/name to a valid lock name");
+		if (Object.hasOwn(byRepo, canonical)) fail("byRepo names the same repository twice");
+		byRepo[canonical] = name;
+	}
+	return { default: rule.default, byRepo };
+}
+
+/** All possible names for inventory and stale-claim cleanup. A mapped job takes only one. */
+export function declaredRunLocks(run) {
+	const rule = run?.repositoryLock;
+	return rule ? [...new Set([rule.default, ...Object.values(rule.byRepo)])] : (run?.locks ?? []);
+}
+
+/** The console also draws files that failed validation. Never project raw entries from a bad map. */
+export function repositoryLockDisplay(entry) {
+	if (entry?.run?.repositoryLock === undefined) return {};
+	try {
+		const repositoryLock = validateRepositoryLock(entry, "trigger", "display");
+		return { locks: declaredRunLocks({ repositoryLock }), lockByRepository: true };
+	} catch {
+		return {};
+	}
+}
+
+/** The list to carry or take live. Undefined for no lock, null for a missing or invalid mapped target. */
+export function selectedLocks(run, repo) {
+	const rule = run?.repositoryLock;
+	if (!rule) return run?.locks;
+	const key = githubLockKey(repo);
+	return key === null ? null : [rule.byRepo[key] ?? rule.default];
+}
+
+/** No internal job builder may treat an unresolved selector as permission to run unlocked. */
+export function jobLockFields(run, repo) {
+	const locks = selectedLocks(run, repo);
+	if (locks === null) throw configError("run.repositoryLock requires a valid GitHub owner/name target");
+	return locks === undefined ? {} : { locks };
 }
 
 /** The spellings of `run.locks` a key is refused for, compared after `mcpKeySkeleton` (issue #1394). */

@@ -749,3 +749,13 @@ test("the event check answers with what the matched rule would meet, in the even
   const twice = readerOf([LABEL, LABEL]).reader.never(snapshotOf(), "viewer");
   assert.match(String(renderTriggerCheckResult({ ...result, never: twice })), /An earlier rule always takes it.*rule 1 is earlier/s);
 });
+
+test("a mapped label depends on the repository and considers only its own lock", async () => {
+  const repositoryLock = { default: "other", byRepo: { "github:acme/web": "web" } };
+  const entry = { ...LABEL, run: { ...LABEL.run, repositoryLock } };
+  const opts = { version: 23, reads: { ...READS, locks: new Map([["web", { held: true, jobId: "gh-9" }]]) } };
+  assert.equal(rowOf(await judge(entry, { ...opts, event: null }), "locks").state, "depends");
+  assert.equal(rowOf(await judge(entry, opts), "locks").state, "holds");
+  assert.equal(rowOf(await judge(entry, { ...opts, event: { ...EVENT, repo: "acme/api" } }), "locks").state, "clear");
+  assert.deepEqual(appliesNeeds(factsOf(entry, opts), { index: 0, event: EVENT }).locks, ["web"]);
+});
