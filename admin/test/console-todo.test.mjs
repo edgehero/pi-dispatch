@@ -478,8 +478,13 @@ test("report, tick, hold and release: planned from the record the person saw, re
     await beside.store.publish({ ...asksNow(["Buy them"]), key: "again", runId: "gh-a1" });
     await beside.store.publish({ ...asksNow(["Buy three"]), key: "again", runId: "gh-a2" });
     assert.deepEqual(await tries(2, 1), [null, null, null], "the first ask's report is no answer to the second");
+    // Issue #1490: previews opened at generation 2, before pi asks the same thing again (generation 3) and somebody reports on it.
+    const reportBefore = (await planTodoReport({ url, id: beside.id, generation: 2, now, by: "ops", outcome: "done", queueFn: () => ({ getJobs: async () => [], on() {}, waitUntilReady: async () => {}, close: async () => {} }), parseConnectionFn: () => ({}) })).plan;
+    const holdBefore = (await planTodoChange({ url, id: beside.id, generation: 2, now, change: "hold", holdKind: "ordered", day: "2026-10-20", queueFn: () => ({ getJobs: async () => [], on() {}, waitUntilReady: async () => {}, close: async () => {} }), parseConnectionFn: () => ({}) })).plan;
     await beside.store.publish({ ...asksNow(["Buy three"]), key: "again", runId: "gh-a3" });
     for (const refusal of await tries(3, 2)) assert.match(refusal, /^sam reported this To do already/, "a report of the same ask is");
+    assert.match((await enqueueQuestionAnswer(reportBefore, { url, now, ...of(3) })).invalid, /^sam reported this To do already/, "confirm reads the request again and sees the report on the re-ask");
+    assert.match((await changeTodo(holdBefore, { url, by: "ops", now, ...of(3) })).invalid, /^sam reported this To do already/, "Ordered, until a day confirm reads the request again too");
     const adds = [];
     const queued = await enqueueQuestionAnswer(plan, { url, queueFn: () => ({ getJobs: async () => [], on() {}, waitUntilReady: async () => {}, add: async (_name, data, opts) => (adds.push(data), { id: opts.jobId }), close: async () => {} }), parseConnectionFn: () => ({}) });
     assert.equal(queued.ok, true, JSON.stringify(queued));
@@ -559,3 +564,77 @@ test("an answer is planned under its automation as the file has it now, and refu
     await redis.quit();
   }
 });
+
+test("issue #1490: a To do report or Ordered confirm reads the request again so a re-ask and another person's report refuse it with their name", async () => {
+  const now = () => TASKS_NOW;
+  const askV1 = record({ generation: 1, continueJobJson: JSON.stringify({ kind: "github", repo: "acme/ops", flow: "triage", maxCostUsd: "1.00", provider: "anthropic", model: "m" }) });
+  const askV2Same = { ...askV1, generation: 2, askCount: 2, askedRunId: "gh-ups2", same: { from: 1, to: 2 } };
+  const askV2Different = { ...askV1, generation: 2, askCount: 2, askedRunId: "gh-ups2" };
+  const redisOf = (rec, { evals = [] } = {}) => () => ({
+    on() {},
+    disconnect() {},
+    async get() { return rec === null ? null : JSON.stringify(rec); },
+    async eval(...args) { evals.push(args); return ["ok", JSON.stringify(rec)]; },
+  });
+  const emptyQueue = (adds = []) => ({
+    queueFn: () => ({ on() {}, waitUntilReady: async () => {}, close: async () => {}, getJobs: async () => [], add: async (_name, data, opts) => (adds.push(data), { id: opts.jobId }) }),
+    parseConnectionFn: () => ({}),
+  });
+  const waitingQueue = (jobData, adds = []) => ({
+    queueFn: () => ({ on() {}, waitUntilReady: async () => {}, close: async () => {}, getJobs: async ([state]) => (state === "waiting" ? [{ id: "gh-console-2", data: jobData }] : []), add: async (_name, data, opts) => (adds.push(data), { id: opts.jobId }) }),
+    parseConnectionFn: () => ({}),
+  });
+  const previewReport = (await planTodoReport({ url: "redis://unused", id: QID, generation: 1, outcome: "done", by: "ops", redisFn: redisOf(askV1), ...emptyQueue(), now })).plan;
+  const previewOrdered = (await planTodoChange({ url: "redis://unused", id: QID, generation: 1, change: "hold", holdKind: "ordered", day: "2026-10-20", redisFn: redisOf(askV1), ...emptyQueue(), now })).plan;
+  const previewRemind = (await planTodoChange({ url: "redis://unused", id: QID, generation: 1, change: "hold", holdKind: "remind", day: "2026-10-20", redisFn: redisOf(askV1), ...emptyQueue(), now })).plan;
+  assert.equal(previewReport.same, undefined, "the preview saw generation 1 alone");
+
+  // pi asks the same thing again (generation 2, same 1..2), and sam reports on generation 2.
+  const samsReport = { ...previewReport.job, questionAnswer: { id: QID, generation: 2 }, console: { by: "sam" } };
+  const taken = /^sam reported this To do already: gh-console-2 is in line with the report on acme\/ops#16\. Nothing was changed\. To send another one, withdraw that first$/;
+
+  // Confirming the report preview refuses with sam's name and puts nothing in line.
+  const reportAdds = [];
+  const refusedReport = await enqueueQuestionAnswer(previewReport, { url: "redis://unused", redisFn: redisOf(askV2Same), ...waitingQueue(samsReport, reportAdds), now });
+  assert.match(refusedReport.invalid, taken);
+  assert.equal(reportAdds.length, 0);
+
+  // Confirming "Ordered, until a day" (and "Remind me") refuses with sam's name and writes no hold.
+  for (const holdPlan of [previewOrdered, previewRemind]) {
+    const evals = [];
+    const refusedHold = await changeTodo(holdPlan, { url: "redis://unused", by: "ops", redisFn: redisOf(askV2Same, { evals }), ...waitingQueue(samsReport), now });
+    assert.match(refusedHold.invalid, taken);
+    assert.equal(evals.length, 0);
+  }
+
+  // Same-generation report in line between preview and confirm of "Ordered, until a day" is refused too.
+  const samsV1 = { ...previewReport.job, questionAnswer: { id: QID, generation: 1 }, console: { by: "sam" } };
+  const v1Evals = [];
+  assert.match((await changeTodo(previewOrdered, { url: "redis://unused", by: "ops", redisFn: redisOf(askV1, { evals: v1Evals }), ...waitingQueue(samsV1), now })).invalid, taken);
+  assert.equal(v1Evals.length, 0);
+
+  // When pi asked the same thing again and nobody else reported, both confirms go through.
+  const okAdds = [];
+  const okReport = await enqueueQuestionAnswer(previewReport, { url: "redis://unused", redisFn: redisOf(askV2Same), ...emptyQueue(okAdds), now });
+  assert.equal(okReport.ok, true);
+  assert.equal(okAdds.length, 1);
+  const okEvals = [];
+  const okHold = await changeTodo(previewOrdered, { url: "redis://unused", by: "ops", redisFn: redisOf(askV2Same, { evals: okEvals }), ...emptyQueue(), now });
+  assert.equal(okHold.ok, true);
+  assert.equal(okEvals.length, 1);
+
+  // When pi asked something different (no same) or the To do was already answered, confirming the report refuses without queuing.
+  const staleAdds = [];
+  assert.match((await enqueueQuestionAnswer(previewReport, { url: "redis://unused", redisFn: redisOf(askV2Different), ...emptyQueue(staleAdds), now })).invalid, /asked for this again/);
+  assert.match((await enqueueQuestionAnswer(previewReport, { url: "redis://unused", redisFn: redisOf({ ...askV1, state: "answered" }), ...emptyQueue(staleAdds), now })).invalid, /reported already/);
+  assert.equal(staleAdds.length, 0);
+
+  // A transient store read failure falls back to the preview's question rather than blocking or returning unconfirmed.
+  const downRedis = () => ({ on() {}, disconnect() {}, async get() { throw new Error("ECONNREFUSED"); } });
+  const fallbackAdds = [];
+  assert.equal((await enqueueQuestionAnswer(previewReport, { url: "redis://unused", redisFn: downRedis, ...emptyQueue(fallbackAdds), now })).ok, true);
+  assert.equal(fallbackAdds.length, 1);
+  assert.match((await enqueueQuestionAnswer(previewReport, { url: "redis://unused", redisFn: downRedis, ...waitingQueue(samsV1, fallbackAdds), now })).invalid, taken);
+  assert.equal(fallbackAdds.length, 1);
+});
+
