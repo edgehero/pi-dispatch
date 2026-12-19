@@ -22,6 +22,7 @@
 import { followUpNumbers } from "./follow-up.mjs";
 import { isForgeKind, semanticItemOf } from "./forges.mjs";
 import { meteredMicros } from "./dollar-budget.mjs";
+import { splitModelEntry } from "./model-ref.mjs";
 import { LOCAL_ITEM_RE, folderTaskOfJob, parseLocalItem } from "./local-item.mjs";
 import { isProjectId } from "./project-id.mjs";
 import { makeRedactor } from "./redact-secrets.mjs";
@@ -215,6 +216,9 @@ export function workRunOf({ job, record, final, runId, project = null }) {
 			ran: Number.isSafeInteger(record.exitCode),
 			cause: causeOf(data),
 			...(reviewOf(data) !== null && { reviewOf: reviewOf(data) }),
+			...(typeof record.provider === "string" && typeof record.model === "string" && splitModelEntry(`${record.provider}/${record.model}`) !== null
+				? { provider: record.provider, model: record.model, ...(Array.isArray(record.notionalProviders) && record.notionalProviders.includes(record.provider) ? { notional: true } : {}) }
+				: {}),
 			endedAt: Number.isSafeInteger(record.endedAt) ? record.endedAt : typeof record.endedAt === "string" && Number.isFinite(Date.parse(record.endedAt)) ? Date.parse(record.endedAt) : null,
 		},
 	};

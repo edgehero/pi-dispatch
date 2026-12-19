@@ -34,6 +34,7 @@ import { OUTCOME_KEYS, OUTCOME_KEY_WORDS, VENUE_LABEL, rowNumber } from "../../w
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { RUN_ID_RE, capMicrosOf, costText, count, mirrorUnread as mirrorWordUnread, moneyHtml, msOf, outcomeCell, runCost, ownTaskLink, timeHtml } from "./common.mjs";
+import { runModelWhereText } from "../../pool-cost-words.mjs";
 import { mirrorStateOf } from "../../mirror-words.mjs";
 import { pageMarks, runMark, slotOf } from "./overview.mjs";
 
@@ -382,7 +383,7 @@ function runCells(r, view, subscriptions, marks) {
     valueCell(r?.host),
     ui.vtag(runVenueOf(r)),
     { wide: true, html: outcomeCell(r) },
-    valueCell(r?.model),
+    valueCell(runModelWhereText(r, subscriptions) ?? r?.model),
     Number.isFinite(r?.tokens?.total) ? count(r.tokens.total) : "-",
     costText(runCost(r, subscriptions)),
     moneyHtml(capMicrosOf(r)),
