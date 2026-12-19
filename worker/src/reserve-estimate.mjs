@@ -19,9 +19,10 @@
  */
 
 import { effectiveCostCapMicros } from "./money.mjs";
-import { splitModelEntry, subscriptionRoutes } from "./model-ref.mjs";
+import { modelSelectionProblem, splitModelEntry, subscriptionRoutes } from "./model-ref.mjs";
 import { zeroRatedVerdict } from "./model-endpoints.mjs";
 import { DEFAULT_MODEL, DEFAULT_PROVIDER, allowedModelsFrom } from "./config.mjs";
+import { SUBSCRIPTION_ROUTE_PROVIDERS, subscriptionRoute } from "./subscription-routes.mjs";
 
 /**
  * The models a job may call (issue #501, #503 part 7), as `{ provider, id }` refs: its main model, and every entry of
@@ -153,7 +154,47 @@ function envUsd(raw) {
  * status); null or empty keeps the cap's figure. The worker decides at pickup from the snapshots it prepared, so a binding
  * that changes in between can move the figure either way; the estimate says what the published status said.
  */
-export function estimateReserve(jobData, { overlay = {}, env = {}, modelEndpoints = null, builtinModel = () => null, notional = null } = {}) {
+/** Whether a candidate provider is a plan with no API key (e.g. Google AI Ultra) or bound notional by the caller. */
+function isPlanProvider(provider, notional) {
+	if (notional instanceof Set && notional.has(provider)) return true;
+	return SUBSCRIPTION_ROUTE_PROVIDERS.includes(provider) && subscriptionRoute(provider).keyEnv.length === 0;
+}
+
+/**
+ * Classify a random pool's candidates into billed providers, plan providers and zero-rated models (issue #1457).
+ * Returns null when `data.modelSelection` is absent or not a valid random pool.
+ */
+function poolReserveOf(data, job, { notional, modelEndpoints, builtinModel }) {
+	const sel = data?.modelSelection;
+	if (!sel || sel.strategy !== "random" || modelSelectionProblem(sel) !== null) return null;
+	const billedProviders = [];
+	const planProviders = [];
+	let zeroRatedCount = 0;
+	const zeroCheck = (ref) => zeroRatedVerdict({ models: modelEndpoints?.models ?? null, endpoints: modelEndpoints?.endpoints ?? [], refs: [ref], builtinModel }).zeroRated;
+	for (const entry of sel.candidates) {
+		const parsed = splitModelEntry(entry);
+		if (!parsed) continue;
+		const ref = { provider: parsed.provider, id: parsed.model };
+		if (job.maxCostMicros === 0 || zeroCheck(ref)) {
+			zeroRatedCount += 1;
+		} else if (isPlanProvider(parsed.provider, notional)) {
+			if (!planProviders.includes(parsed.provider)) planProviders.push(parsed.provider);
+		} else {
+			if (!billedProviders.includes(parsed.provider)) billedProviders.push(parsed.provider);
+		}
+	}
+	const name = typeof data.poolName === "string" && data.poolName !== "" ? data.poolName : typeof data.flow === "string" && data.flow !== "" ? data.flow : null;
+	return {
+		mixed: billedProviders.length > 0 && planProviders.length > 0,
+		billedProviders,
+		planProviders,
+		zeroRatedCount,
+		candidates: sel.candidates.length,
+		...(name !== null ? { name } : {}),
+	};
+}
+
+export function estimateReserve(jobData, { overlay = {}, env = {}, modelEndpoints = null, builtinModel = () => null, notional = null, drawn = null } = {}) {
 	const data = jobData ?? {};
 	const o = overlay ?? {};
 	// The deployment's allowed-model list (PI_ALLOWED_MODELS, env only, never the overlay), the worker's `effectiveJobOf`
@@ -175,18 +216,39 @@ export function estimateReserve(jobData, { overlay = {}, env = {}, modelEndpoint
 	} catch (e) {
 		return { invalid: e?.message ?? String(e) };
 	}
+	// Issue #1457: a continuation or retry of a pool job that already drew its model evaluates that drawn model and
+	// reports it on `drawn`, so Confirm says it keeps its drawn model and shows only that model's billing kind.
+	const drawnRef = drawn && typeof drawn.provider === "string" && typeof drawn.model === "string" && splitModelEntry(`${drawn.provider}/${drawn.model}`) !== null
+		? { provider: drawn.provider, model: drawn.model, ref: `${drawn.provider}/${drawn.model}` }
+		: null;
 	const job = {
 		...data,
-		provider: data.provider ?? o.provider ?? env?.PI_PROVIDER ?? DEFAULT_PROVIDER,
-		model: data.model ?? o.model ?? env?.PI_MODEL ?? DEFAULT_MODEL,
-		...(models !== null ? { models } : {}),
+		provider: drawnRef?.provider ?? data.provider ?? o.provider ?? env?.PI_PROVIDER ?? DEFAULT_PROVIDER,
+		model: drawnRef?.model ?? data.model ?? o.model ?? env?.PI_MODEL ?? DEFAULT_MODEL,
+		...(drawnRef !== null ? { models: [drawnRef.ref] } : models !== null ? { models } : {}),
 		maxCostMicros: capMicros,
 	};
-	if (capMicros === null) return { slots: 1, dollarsMicros: null, capMicros: null, zeroRated: false };
-	const zero = allowedInvalid && (data.models ?? null) === null ? { zeroRated: false } : zeroRatedFor(job, { modelEndpoints, builtinModel });
-	if (zero.zeroRated) return { slots: 1, dollarsMicros: 0, capMicros, zeroRated: true };
+	// Issue #1457: a random pool job not drawn yet reports its pool composition (`pool`) so no confirm step shows a
+	// single "up to $X" before the draw.
+	const pool = drawnRef === null ? poolReserveOf(data, job, { notional, modelEndpoints, builtinModel }) : null;
+	if (pool !== null) {
+		if (pool.zeroRatedCount === pool.candidates) return { slots: 1, dollarsMicros: 0, capMicros, zeroRated: true, pool };
+		if (pool.billedProviders.length === 0 && pool.planProviders.length > 0) {
+			const auxBilled = subscriptionRoutes(job).some((ref) => ref === null || (!isPlanProvider(ref.provider, notional) && !zeroRatedVerdict({ models: modelEndpoints?.models ?? null, endpoints: modelEndpoints?.endpoints ?? [], refs: [ref], builtinModel }).zeroRated));
+			if (!auxBilled) return { slots: 1, dollarsMicros: 0, capMicros, zeroRated: false, unreserved: true, pool };
+		}
+		if (capMicros === null) return { slots: 1, dollarsMicros: null, capMicros: null, zeroRated: false, pool };
+		return { slots: 1, dollarsMicros: capMicros, capMicros, zeroRated: false, pool };
+	}
+	const drawnPart = drawnRef !== null ? { drawn: drawnRef } : {};
+	if (capMicros === null) return { slots: 1, dollarsMicros: null, capMicros: null, zeroRated: false, ...drawnPart };
+	const zero = allowedInvalid && (data.models ?? null) === null && drawnRef === null ? { zeroRated: false } : zeroRatedFor(job, { modelEndpoints, builtinModel });
+	if (zero.zeroRated) return { slots: 1, dollarsMicros: 0, capMicros, zeroRated: true, ...drawnPart };
 	// An env list the worker would refuse names no finite routes, so it reaches the cap's figure through reserveVerdict too.
-	const verdict = allowedInvalid && (data.models ?? null) === null ? { reserve: "cap" } : reserveVerdict(job, { notional, modelEndpoints, builtinModel });
-	if (verdict.reserve === "none") return { slots: 1, dollarsMicros: 0, capMicros, zeroRated: false, unreserved: true };
-	return { slots: 1, dollarsMicros: capMicros, capMicros, zeroRated: false };
+	const effectiveNotional = drawnRef !== null && isPlanProvider(drawnRef.provider, notional)
+		? new Set([...(notional instanceof Set ? notional : []), drawnRef.provider])
+		: notional;
+	const verdict = allowedInvalid && (data.models ?? null) === null && drawnRef === null ? { reserve: "cap" } : reserveVerdict(job, { notional: effectiveNotional, modelEndpoints, builtinModel });
+	if (verdict.reserve === "none") return { slots: 1, dollarsMicros: 0, capMicros, zeroRated: false, unreserved: true, ...drawnPart };
+	return { slots: 1, dollarsMicros: capMicros, capMicros, zeroRated: false, ...drawnPart };
 }

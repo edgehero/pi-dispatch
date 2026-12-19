@@ -27,6 +27,8 @@ import { PINS_UNREAD_TEXT, pinnedBy, subjectOf } from "./pins.mjs";
 import { agentWritesLine } from "./agent-writes.mjs";
 import { OVERVIEW_RESIDENTS_UNASKED_TEXT, OVERVIEW_RESIDENTS_UNKNOWN_TEXT, overviewResidentsView } from "./residents.mjs";
 import { parkedResidentIds } from "./parked.mjs";
+import { planWindowSummary, providerPlanOrKey } from "../../pool-cost-words.mjs";
+import { subscriptionAuthView } from "../../subscription-auth-view.mjs";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -441,6 +443,17 @@ const weekNote = (view) => {
  * (#1308); on Today (`?week=today`), the day's spend against its cap and its UTC hours as the card's bars, and the notes
  * that say where the number comes from and what was not read.
  */
+/** Separate "On plans" line for Home's spend panel (issue #1457): plan windows and list price, never added to Paid. */
+function homePlansLine(s, view, notionalMicros) {
+  const subRaw = s?.subscriptionAuth;
+  const active = subRaw ? subscriptionAuthView(subRaw, { now: view.now }).connections.filter((c) => c.active === true && c.provider !== null) : [];
+  const planParts = active.map((c) => `${providerPlanOrKey(c.provider, { subscription: true })}: ${planWindowSummary(c)}`);
+  const listPart = Number.isSafeInteger(notionalMicros) && notionalMicros > 0 ? `${usd2(notionalMicros, { spent: true })} at list price, not billed` : null;
+  if (planParts.length === 0 && listPart === null) return null;
+  const text = [...planParts, ...(listPart ? [listPart] : [])].join(" · ");
+  return html`<p class="wf-sys__l">On plans: ${text}</p>`;
+}
+
 export const homeWeek = homePanel(HOME_WORDS.weekTitle, (s, view) => {
   const today = view.query?.week === "today";
   // The run summary's window stays as the week changes (issue #1476), as its own links keep the week.
@@ -450,12 +463,13 @@ export const homeWeek = homePanel(HOME_WORDS.weekTitle, (s, view) => {
   const end = spend === null ? null : html`<a class="link" href="${spend}">Spend</a>`;
   if (today) {
     const { amount, hours, notes } = spendTodayFacts(s, view);
+    const todayNotional = Number.isSafeInteger(view.data?.weekSpend?.days?.at(-1)?.notionalMicros) ? view.data.weekSpend.days.at(-1).notionalMicros : null;
     const tot = amount === null
       ? html`<span><b>-</b> not known</span>`
       : amount.cap !== null
         ? html`<span><b>${moneyHtml(amount.micros, { spent: true })}</b> of ${moneyHtml(amount.cap)}</span>${amount.pct !== null ? html`<span><b>${count(Math.floor(amount.pct))}%</b> of the cap</span>` : null}`
         : html`<span><b>${moneyHtml(amount.micros, { spent: true })}</b> settled today</span>`;
-    return wfCard({ title: HOME_WORDS.weekTitle, end, body: html`${seg}<p class="wk__tot">${tot}</p>${hours === null ? null : hourBars(hours)}${notes.map((n) => html`<p class="wf-sys__l">${n}</p>`)}` });
+    return wfCard({ title: HOME_WORDS.weekTitle, end, body: html`${seg}<p class="wk__tot">${tot}</p>${homePlansLine(s, view, todayNotional)}${hours === null ? null : hourBars(hours)}${notes.map((n) => html`<p class="wf-sys__l">${n}</p>`)}` });
   }
   const read = view.data?.weekSpend ?? null;
   const days = Array.isArray(read?.days) ? read.days.filter((d) => typeof d?.date === "string").slice(-7) : null;
@@ -463,6 +477,7 @@ export const homeWeek = homePanel(HOME_WORDS.weekTitle, (s, view) => {
   if (days === null) return wfCard({ title: HOME_WORDS.weekTitle, end, body: html`${seg}${stateTile(HOME_WORDS.weekWaits, HOME_WORDS.weekText)}${read?.unread === true ? html`<p class="wf-sys__l">${HOME_WORDS.weekUnread}</p>` : null}` });
   const known = days.filter((d) => Number.isSafeInteger(d.settledMicros));
   const total = known.reduce((a, d) => a + d.settledMicros, 0);
+  const weekNotional = days.reduce((a, d) => a + (Number.isSafeInteger(d.notionalMicros) && d.notionalMicros > 0 ? d.notionalMicros : 0), 0);
   // A day not known, read in part, or with a run of no settled amount makes the total a floor, as Spend says it.
   const floor = known.length < days.length || days.some((d) => d.settledFloor === true || (Number.isSafeInteger(d.unpriced) && d.unpriced > 0)) || read.partial === true;
   const about = !floor && days.some((d) => d.settledEstimated === true);
@@ -472,7 +487,7 @@ export const homeWeek = homePanel(HOME_WORDS.weekTitle, (s, view) => {
     return html`<g><title>${dayName(d.date)}: ${amountOf(d)} spent</title><text class="t" x="${x}" y="16">${dayName(d.date)}</text><text class="s" x="${x}" y="34">${Number.isSafeInteger(d.settledMicros) ? usd2(d.settledMicros, { spent: true }) : "-"}</text></g>`;
   });
   const label = `What each of the last 7 days cost: ${days.map((d) => `${dayName(d.date)} ${amountOf(d)}`).join(", ")}`;
-  return wfCard({ title: HOME_WORDS.weekTitle, end, body: html`${seg}<p class="wk__tot">${known.length === 0 ? html`<span><b>-</b> spent, not known</span>` : html`<span><b>${floor ? "at least " : about ? "about " : ""}${moneyHtml(total, { spent: true })}</b> spent</span>`}</p>${stateTile(HOME_WORDS.weekWaits, HOME_WORDS.weekText)}<svg class="wk-chart" viewBox="0 0 336 42" role="img" aria-label="${label}">${cells}</svg>${read.partial === true ? html`<p class="wf-sys__l">${HOME_WORDS.weekPartial}</p>` : null}${weekNote(view)}` });
+  return wfCard({ title: HOME_WORDS.weekTitle, end, body: html`${seg}<p class="wk__tot">${known.length === 0 ? html`<span><b>-</b> spent, not known</span>` : html`<span><b>${floor ? "at least " : about ? "about " : ""}${moneyHtml(total, { spent: true })}</b> spent</span>`}</p>${homePlansLine(s, view, weekNotional > 0 ? weekNotional : null)}${stateTile(HOME_WORDS.weekWaits, HOME_WORDS.weekText)}<svg class="wk-chart" viewBox="0 0 336 42" role="img" aria-label="${label}">${cells}</svg>${read.partial === true ? html`<p class="wf-sys__l">${HOME_WORDS.weekPartial}</p>` : null}${weekNote(view)}` });
 });
 
 // ---- What ran, and what is next (issue #1476) ------------------------------------------------------------------------------

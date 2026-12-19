@@ -8,6 +8,7 @@
  * as an operator does.
  */
 import { folderTaskFacts } from "@edgehero/pi-dispatch/folder-tasks";
+import { splitModelEntry } from "@edgehero/pi-dispatch/model-ref";
 import { LOCAL_ITEM_RE } from "@edgehero/pi-dispatch/local-item";
 import { WORK_CAUSES, WORK_FORGE_ITEM_RE, WORK_ITEM_RE, makeWorkStore, parseWorkDueMember, workAliasKey, workDueKey, workFactsKey } from "@edgehero/pi-dispatch/work-record";
 import { isTodo, TODO_HOLD_KINDS, todoHeld } from "@edgehero/pi-dispatch/question-todo";
@@ -242,6 +243,9 @@ export function agentWorkRecord(r) {
       final: run?.final === true,
       settledMicros: int(run?.settledMicros),
       endedAt: int(run?.endedAt),
+      ...(typeof run?.provider === "string" && typeof run?.model === "string" && splitModelEntry(`${run.provider}/${run.model}`) !== null
+        ? { provider: run.provider, model: run.model, ...(run.notional === true ? { notional: true } : {}) }
+        : {}),
     })),
     spentMicros: int(r.spentMicros),
     spentEarlierMicros: int(r.spentEarlierMicros),

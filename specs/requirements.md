@@ -3457,6 +3457,18 @@ writes retain their existing interactive confirmation. This adds no unattended p
   cost is measured (the average, the job sizes, a trigger's spend). A record without both keys, or with a
   `costNotional` above its cost, renders as before. Tests: `admin/test/console-run-context.test.mjs`, `admin/test/console-spend.test.mjs`,
   `admin/test/insights-views.test.mjs`, `admin/test/costs.test.mjs`.
+- **AMENDED 2026-12-19 (#1457), costs in a mixed model pool: paid dollars and plan use apart, pool named before its draw, drawn model after.**
+  A random-pool job not drawn yet never shows a single "for up to $X" on Confirm or New task: `estimateReserve` classifies its
+  candidates into billed providers, plan providers and zero-rated models, and the preview names the pool and each billing kind's
+  bound (paid cap on its API key, or a plan within its window). A continuation or retry that keeps a drawn model evaluates and
+  names that model and its plan or key (`Keeps <model> on <plan or key>`). Spend and Home never add paid dollars and plan list
+  prices into one figure: Spend's daily values keep paid dollars clean of inline notional tails and show active subscription
+  plans under On plans with each plan's window (Claude 5-hour and 7-day, Google AI Ultra monthly allowance, ChatGPT limit when
+  met) and list price apart, and Home shows its On plans line apart from Paid. Drawn runs name their model and plan or key on
+  Run rows, the Run page (`Model and billing`), Board cards and Needs you items. Models shows each pool candidate's plan or
+  key, its share now (0% left out when stopped by a cooldown, dollar window, policy refusal, check failure or plan state, with
+  remaining eligible candidates keeping their relative shares), what stops it now and its draws today. Tests:
+  `worker/test/reserve-estimate.test.mjs`, `admin/test/pool-costs.test.mjs`.
 - **AMENDED 2026-11-18 (#920), (c), the run page's Artifacts card.** A run whose record says a forge job kept or dropped
   files (`INT-RUN-HISTORY-FILE-CONTRACT` `artifacts`) shows an Artifacts card, to an operator and a viewer alike: each
   kept file from this host's store with its size and kind (an image drawn small, text opened as text, anything else a
@@ -15073,3 +15085,4 @@ since every value in it is the console's and the person's.
 | 2026-12-19 (stall during execution) | `REQ-LOCAL-JOB-VISIBILITY` AMENDED. A terminal stall cannot declare a matching live local processor dead. `CONST-RETRY-INFRA-ONLY` and the ordinary failed path UNCHANGED, checked. |
 | 2026-12-19 (repository locks) | `REQ-NAMED-LOCKS` AMENDED. A GitHub issue label trigger can select a name by repository. |
 | 2026-12-19 (#1490, To do confirm reads the request again) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED** ("One report at a time"): both `todo-report` and `todo-hold` read the question record again at the confirm before checking the queue, so a re-ask of the same thing between preview and confirm still refuses a second report or hold with who reported first, and a record that moved, closed or was already reported is refused there with no "Refused" comment on the item. `REQ-QUESTION-LIFECYCLE`, `REQ-CONSOLE-SECURITY`, `CONST-BUDGET-BEFORE-TOKENS` and `CONST-MERGE-NEVER-AUTOMATIC` UNCHANGED, checked. |
+| 2026-12-19 (#1457, mixed model pool costs) | **`REQ-OPERATOR-CONSOLE-SCREENS`, `REQ-OPERATOR-CONSOLE-ACTIONS` and `REQ-COST-ANALYTICS` AMENDED**: a random-pool job not drawn yet names its pool and each billing kind's bound on Confirm and New task rather than a single "up to $X", and a drawn job keeps and names its model and plan or key; Spend and Home never add paid dollars and plan list prices into one figure and show plan windows apart under On plans; drawn runs name their model and plan or key on Run rows, the Run page, Board cards and Needs you items; Models shows each pool candidate's plan or key, share now when one is left out, what stops it now and draws today. `REQ-MODEL-POLICY`, `REQ-SUBSCRIPTION-AUTHENTICATION`, `REQ-CONSOLE-SECURITY`, `CONST-BUDGET-BEFORE-TOKENS` and `CONST-MERGE-NEVER-AUTOMATIC` UNCHANGED, checked. **Code evidence**: `worker/src/reserve-estimate.mjs`, `worker/src/work-record.mjs`, `admin/src/pool-cost-words.mjs`, `admin/src/models-view.mjs`, `admin/src/work-view.mjs`, `admin/src/new-task-view.mjs`, `admin/src/job-actions.mjs`, `admin/src/console/actions.mjs`, `admin/src/console/panels/{spend,home,models,runs,run,tasks,new-task}.mjs`; tests in `worker/test/reserve-estimate.test.mjs` and `admin/test/pool-costs.test.mjs`. |

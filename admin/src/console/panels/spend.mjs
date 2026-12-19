@@ -6,6 +6,8 @@ import * as ui from "../kit.mjs";
 import { countStatus } from "./overview.mjs";
 import * as capacityPulse from "./capacity-pulse.mjs";
 import { fmtCost, escapeInterpreted } from "../../panel.mjs";
+import { planWindowSummary, providerPlanOrKey } from "../../pool-cost-words.mjs";
+import { subscriptionAuthView } from "../../subscription-auth-view.mjs";
 import { buildGraphScene, bannersHtml } from "../../graph-html.mjs";
 import {
   normFold,
@@ -120,16 +122,14 @@ function markedMoneyText(amount, flags) {
 }
 /** The list price of subscription calls nobody was billed for (issue #1008), as micro-dollars, or null when none. */
 const notionalOf = (row) => (Number.isSafeInteger(row?.notionalMicros) && row.notionalMicros > 0 ? row.notionalMicros : null);
-/** The words that follow a billed amount when some of the work ran on a subscription: its list price, said apart. */
-const notionalTail = (row) => (notionalOf(row) === null ? "" : `; ${markedMoneyText(row.notionalMicros)} notional, not billed`);
-/** A settled amount with its marks; `notional: false` where the list price has a row of its own (Today), said once. */
-function settledMoney(row, { notional = true } = {}) {
+/** A settled paid amount with its marks (issue #1457: never appends notional list prices onto the paid figure). */
+function settledMoney(row) {
   const unknown = unknownCount(row);
-  return html`${markedMoney(row?.settledMicros, { floor: row?.settledFloor, estimated: row?.settledEstimated })}${unknown ? html`; ${unknown} ${unknown === 1 ? "run has" : "runs have"} unknown cost` : null}${notional ? notionalTail(row) : ""}`;
+  return html`${markedMoney(row?.settledMicros, { floor: row?.settledFloor, estimated: row?.settledEstimated })}${unknown ? html`; ${unknown} ${unknown === 1 ? "run has" : "runs have"} unknown cost` : null}`;
 }
 function settledMoneyText(row) {
   const unknown = unknownCount(row);
-  return `${markedMoneyText(row?.settledMicros, { floor: row?.settledFloor, estimated: row?.settledEstimated })}${unknown ? `; ${unknown} ${unknown === 1 ? "run has" : "runs have"} unknown cost` : ""}${notionalTail(row)}`;
+  return `${markedMoneyText(row?.settledMicros, { floor: row?.settledFloor, estimated: row?.settledEstimated })}${unknown ? `; ${unknown} ${unknown === 1 ? "run has" : "runs have"} unknown cost` : ""}`;
 }
 
 /**
@@ -420,6 +420,8 @@ export function spendOver(v) {
     (d.today && number(d.heldMicros) === null)
       ? null
       : d.settledMicros + (d.today ? d.heldMicros : 0);
+  const planListTotal = days.reduce((sum, d) => sum + (notionalOf(d) ?? 0), 0);
+  const planListLine = planListTotal > 0 ? note(`On plans across these days: ${markedMoneyText(planListTotal)} at list price, not billed and never added to Paid.`) : null;
   const chart = html`<div id="wrap" class="sp-plot"><div id="tip"></div><svg class="sp-chart" height="230" role="img" aria-label="Daily settled spend with today's running-job holds">${cap !== null ? html`<line class="sp-cap" x1="0" x2="100%" y1="${base - (cap / max) * plot}" y2="${base - (cap / max) * plot}"></line><text class="sp-ll sp-ll--cap" x="100%" y="${Math.max(12, base - (cap / max) * plot - 7)}" text-anchor="end">daily cap ${markedMoneyText(cap)}</text>` : null}<line class="sp-base" x1="0" x2="100%" y1="${base}" y2="${base}"></line>${days.map(
     (d, i) => {
       const settled = number(d.settledMicros);
@@ -439,7 +441,7 @@ export function spendOver(v) {
       html`${settledMoney(d)}${d.today ? html` settled; ${usd(d.heldMicros)} held` : ""}`,
     ]),
     { cols: 3 },
-  )}</details>${note("Past days show record cost only. ≥ marks a known minimum; ~ marks an estimate; ? means the cost is unknown. Unknown costs are not zero.")}${newerNote(p.spend?.newerSkipped)}`;
+  )}</details>${planListLine}${note("Past days show record cost only. ≥ marks a known minimum; ~ marks an estimate; ? means the cost is unknown. Unknown costs are not zero.")}${newerNote(p.spend?.newerSkipped)}`;
   return card("Spend over time", chart, null, "per day, against the daily cap");
 }
 
@@ -719,9 +721,27 @@ export const spendWhatif = (v) => whatif(v, false);
 export const breakdownWhatif = (v) => whatif(v, true);
 export function spendPlans(v) {
   const f = normFold(payload(v).recent24h);
+  const subRaw = v?.data?.snapshot?.subscriptionAuth;
+  const subView = subRaw ? subscriptionAuthView(subRaw, { now: typeof v?.now === "number" ? v.now : Date.now() }) : null;
+  const activePlans = subView ? subView.connections.filter((c) => c.active === true && c.provider !== null) : [];
+  const planListByProvider = new Map();
+  if (f && Array.isArray(f.byModel)) {
+    for (const r of f.byModel) {
+      if (r.cost?.class === "subscription" && Number.isFinite(r.cost.notional) && r.cost.notional > 0) {
+        planListByProvider.set(r.provider, (planListByProvider.get(r.provider) ?? 0) + r.cost.notional);
+      }
+    }
+  }
+  const onPlans = activePlans.length > 0
+    ? html`<div class="sp-onplans"><h4>On plans</h4><ul class="sp-mp">${activePlans.map((c) => {
+        const name = providerPlanOrKey(c.provider, { subscription: true });
+        const listUsd = planListByProvider.get(c.provider);
+        return html`<li><span class="sp-mp__k">plan</span><span class="sp-mp__t"><b>${name}</b><small>${planWindowSummary(c)}${Number.isFinite(listUsd) ? ` · $${listUsd.toFixed(2)} at list price, not billed` : ""}</small></span></li>`;
+      })}</ul></div>`
+    : null;
   return card(
     "Metered and plan",
-    html`${f ? html`<ul class="sp-mp">${f.byModel.map((r) => html`<li><span class="sp-mp__k">${r.cost?.class === "plan" ? "plan" : r.cost?.class === "subscription" ? "subscription" : "metered"}</span><span class="sp-mp__t"><b>${r.model}</b><small>${r.provider}; ${r.runs} runs in 24 hours, ${r.tokens.toLocaleString("en-US")} tokens${payload(v).triggersByModel?.[`${r.provider}/${r.model}`]?.length ? ` (${payload(v).triggersByModel[`${r.provider}/${r.model}`].join(", ")})` : ""}. ${r.cost?.class === "plan" ? `Billed by plan:${r.cost.planId ?? "unknown"}, not per run.` : r.cost?.class === "subscription" ? "On a subscription with no paid extra usage: not billed, so no cap or dollar window counts it." : ""}</small></span><b class="sp-mp__v">${moneyCost(r.cost)}</b></li>`)}</ul>` : note("No runs could be read for the last 24 hours.")}${note("Plan runs are billed by plan:<id>, not per run. They count against every cap, with dollar windows charged at their API-equivalent price.")}`,
+    html`${onPlans}${f ? html`<ul class="sp-mp">${f.byModel.map((r) => html`<li><span class="sp-mp__k">${r.cost?.class === "plan" ? "plan" : r.cost?.class === "subscription" ? "subscription" : "metered"}</span><span class="sp-mp__t"><b>${r.model}</b><small>${r.provider}; ${r.runs} runs in 24 hours, ${r.tokens.toLocaleString("en-US")} tokens${payload(v).triggersByModel?.[`${r.provider}/${r.model}`]?.length ? ` (${payload(v).triggersByModel[`${r.provider}/${r.model}`].join(", ")})` : ""}. ${r.cost?.class === "plan" ? `Billed by plan:${r.cost.planId ?? "unknown"}, not per run.` : r.cost?.class === "subscription" ? "On a subscription with no paid extra usage: not billed, so no cap or dollar window counts it." : ""}</small></span><b class="sp-mp__v">${moneyCost(r.cost)}</b></li>`)}</ul>` : note("No runs could be read for the last 24 hours.")}${note("Plan runs are billed by plan:<id>, not per run. Subscription plan use is never added to Paid dollars.")}`,
     null,
     "last 24 hours",
   );

@@ -637,4 +637,3 @@ test("issue #1490: a To do report or Ordered confirm reads the request again so 
   assert.match((await enqueueQuestionAnswer(previewReport, { url: "redis://unused", redisFn: downRedis, ...waitingQueue(samsV1, fallbackAdds), now })).invalid, taken);
   assert.equal(fallbackAdds.length, 1);
 });
-
