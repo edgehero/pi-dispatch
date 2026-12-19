@@ -37,6 +37,7 @@ import { explainWait, waitActionsOf, waitContextOf, waitMoreHtml } from "../wait
 import { RUN_ID_RE, ageText, canAct, count, hostRowOf, moneyHtml, plural, snapshotMissingText, clockHtml, timeHtml } from "./common.mjs";
 import { HOME_LANES } from "./home.mjs";
 import { draftPart } from "./answerer.mjs";
+import { providerPlanOrKey } from "../../pool-cost-words.mjs";
 import { TASK_OPEN_ANCHOR, hrefTo, needsCountOf, needsItemsOf, needsOf, needsUnreadText, projectSlot, projectsByJob, slotsOf } from "./overview.mjs";
 import { requestFacts, requestWays } from "./parked.mjs";
 import { sectionTabs } from "./section-tabs.mjs";
@@ -359,8 +360,22 @@ export function laneTime(card, view, wait = card.lane === "line" ? waitLine(card
   return `${ageText(view.now - since)}${card.lane === "line" ? " in line" : ""}`;
 }
 
-/** What the card's work cost so far, where it cost anything. */
-export const spentHtml = (card) => (Number.isSafeInteger(card.spentMicros) && card.spentMicros > 0 ? moneyHtml(card.spentMicros, { spent: true }) : null);
+/** The last drawn run's model and plan or key (`gemini-3.5-flash-lite on Google AI Ultra`), or null. */
+function cardModelWhere(card) {
+  const last = card?.last;
+  if (!last || typeof last.model !== "string" || last.model === "") return null;
+  const where = providerPlanOrKey(last.provider, { subscription: last.notional === true });
+  return where ? `${last.model} on ${where}` : last.model;
+}
+
+/** What the card's work cost so far, with the drawn model and its plan or key when known (issue #1457). */
+export const spentHtml = (card) => {
+  const where = cardModelWhere(card);
+  const paid = Number.isSafeInteger(card?.spentMicros) && card.spentMicros > 0;
+  if (paid) return where ? html`${moneyHtml(card.spentMicros, { spent: true })} (${where})` : moneyHtml(card.spentMicros, { spent: true });
+  if (where !== null && card?.last?.notional === true) return html`${where}`;
+  return null;
+};
 const metaHtml = (parts) => {
   const said = parts.filter((p) => p !== null && p !== undefined);
   return said.length === 0 ? null : html`<div class="tk__meta">${said.map((p) => html`<span>${p}</span>`)}</div>`;
@@ -553,7 +568,14 @@ export function needOf(card, view, items, solid = true) {
 }
 
 /** What a task cost, under its Needs you card: nothing only where its record says nothing, and no word where none was read. */
-const needSpent = (card) => (spentHtml(card) !== null ? html`<span>${spentHtml(card)}${Number.isSafeInteger(card.followUp?.limit) ? html` of ${moneyHtml(card.followUp.limit)}` : null} spent</span>` : card.spentMicros === 0 ? html`<span>nothing spent</span>` : null);
+const needSpent = (card) => {
+  const where = cardModelWhere(card);
+  if (Number.isSafeInteger(card?.spentMicros) && card.spentMicros > 0) {
+    return html`<span>${moneyHtml(card.spentMicros, { spent: true })}${Number.isSafeInteger(card.followUp?.limit) ? html` of ${moneyHtml(card.followUp.limit)}` : null} spent${where ? ` (${where})` : ""}</span>`;
+  }
+  if (where !== null && card?.last?.notional === true) return html`<span>${where}</span>`;
+  return card.spentMicros === 0 ? html`<span>nothing spent</span>` : null;
+};
 
 /**
  * A task's card in Needs you: the Needs you item at lane size, under the task's own project, reference and title. One whose

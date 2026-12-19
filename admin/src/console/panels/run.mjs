@@ -35,6 +35,7 @@ import { fixButton, loadedFoot, loadedList, stateLine, wordsHtml } from "./loade
 import { providerFailureOf } from "@edgehero/pi-dispatch/model-failover-protocol";
 import { notionalFloorPart, recordNotionalMicros, recordNotionalProviders, refusedBeforeSpend } from "../../costs.mjs";
 import { notionalBasisText } from "../../notional-basis.mjs";
+import { drawnRunBillingLine } from "../../pool-cost-words.mjs";
 import { FORK_THINKING_LEVELS } from "../../run-fork.mjs";
 import { forkArchiveFact } from "@edgehero/pi-dispatch/fork-job";
 import { modelIdProblem } from "@edgehero/pi-dispatch/model-ref";
@@ -1291,10 +1292,13 @@ export function settlementText(basis) {
 export const runCostPanel = withRun("Tokens and dollars", (r, view) => {
   const t = r.tokens ?? null;
   const d = r.dollars ?? null;
-  const cost = runCost(r, Array.isArray(view.data.subscriptions) ? view.data.subscriptions : []);
+  const subscriptions = Array.isArray(view.data.subscriptions) ? view.data.subscriptions : [];
+  const cost = runCost(r, subscriptions);
   const attempts = view.data?.recoveryRuns ?? [];
   const holds = Array.isArray(view.data?.runHolds) ? view.data.runHolds : [];
-  return html`${attempts.length > 1 || holds.length ? html`<h3>Each attempt</h3>${attempts.map((a) => html`<p>${runLink(a.jobId)}: ${costText(runCost(a, view.data.subscriptions ?? []))}${a.dollars ? `; ${usdText(a.dollars.settledMicros)} settled` : ""}.</p>`)}${holds.map((h) => html`<p>Container attempt ${h.seq}: ${usdText(h.amountMicros)} ${h.state === "held" ? "held while it runs" : h.state === "settled-crashed" ? "settled at the whole hold after it was lost" : h.state}.</p>`)}<p>A durable run can hold up to ${(2 + RECOVERY_CAP)} per-job caps: two queue attempts and ${RECOVERY_CAP} recoveries. Each settles on its own.</p>` : null}${capMicrosOf(r) > 0 && cost && capChargeMicros(r) !== null ? ui.meter({ value: capChargeMicros(r), max: capMicrosOf(r), label: "Job cap (dollars)" }) : null}${facts([
+  const billingLine = drawnRunBillingLine(r, cost, capMicrosOf(r), subscriptions);
+  return html`${attempts.length > 1 || holds.length ? html`<h3>Each attempt</h3>${attempts.map((a) => html`<p>${runLink(a.jobId)}: ${costText(runCost(a, subscriptions))}${a.dollars ? `; ${usdText(a.dollars.settledMicros)} settled` : ""}.</p>`)}${holds.map((h) => html`<p>Container attempt ${h.seq}: ${usdText(h.amountMicros)} ${h.state === "held" ? "held while it runs" : h.state === "settled-crashed" ? "settled at the whole hold after it was lost" : h.state}.</p>`)}<p>A durable run can hold up to ${(2 + RECOVERY_CAP)} per-job caps: two queue attempts and ${RECOVERY_CAP} recoveries. Each settles on its own.</p>` : null}${capMicrosOf(r) > 0 && cost && capChargeMicros(r) !== null ? ui.meter({ value: capChargeMicros(r), max: capMicrosOf(r), label: "Job cap (dollars)" }) : null}${facts([
+    ...(billingLine ? [["Model and billing", billingLine]] : []),
     ["Cost", costText(cost)],
     ["Cost class", cost ? `${cost.class}${cost.floor ? " (a floor: the meter could not see all of it)" : ""}` : "not metered"],
     ["Input tokens", t ? count(t.input) : "-"],

@@ -123,6 +123,7 @@ import { residentsSwitchLines } from "../residents-view.mjs";
 import { agentReadProjection } from "../agent-read.mjs";
 import { blindToSwitch, takesIn } from "@edgehero/pi-dispatch/receiver-status";
 import { notionalBoundProviders } from "../subscription-auth-view.mjs";
+import { drawnPaidLabel, drawnReserveText, poolPaidLabel, poolReserveText } from "../pool-cost-words.mjs";
 import { SETUP_HTTP_ACTIONS, SETUP_WRITE_RULES } from "./setup-actions.mjs";
 // Issue #1293: the host operations the console asks of a host's worker (host-actions.mjs).
 import { HOST_ACTIONS, HOST_ACTION_NAMES, HOST_WRITE_RULES } from "./host-actions.mjs";
@@ -405,6 +406,8 @@ export function reserveText(r) {
   }
   if (r.unknown) return "Reserve unknown: the job's data could not be read, so what the worker will hold for it cannot be said.";
   if (r.invalid) return `The deployment's dollar setting does not parse (${r.invalid}), so the worker refuses every job until it is fixed.`;
+  if (r.pool) return poolReserveText(r);
+  if (r.drawn) return drawnReserveText(r);
   if (r.zeroRated) return "It holds 1 job slot and $0.00: every model it may call is zero-rated.";
   if (r.unreserved) return `It holds 1 job slot and $0.00 in the dollar windows: every model it may call runs on a subscription with no paid extra usage, which bills nothing (as the hosts publish their connections now). Its ${Number.isSafeInteger(r.capMicros) ? `$${formatMicros(r.capMicros)} ` : ""}job cap still applies to any call that could be billed.`;
   if (!Number.isSafeInteger(r.dollarsMicros)) return "It holds 1 job slot. No per-job dollar cap is set, so nothing is held for it in dollars, and the worker refuses it before it starts where a dollar window applies to it.";
@@ -531,7 +534,7 @@ function bulkReserve(reserves) {
 }
 
 /** One job's reserve as a summary line's tail. */
-const reserveTail = (r) => (!r || r.unknown || r.invalid ? ", reserve unknown" : r.zeroRated ? ", reserve $0.00 (zero-rated)" : r.unreserved ? ", reserve $0.00 (subscription)" : Number.isSafeInteger(r.dollarsMicros) ? `, reserve $${formatMicros(r.dollarsMicros)}` : ", reserve 1 slot (no dollar cap)");
+const reserveTail = (r) => (!r || r.unknown || r.invalid ? ", reserve unknown" : r.pool ? `, ${poolReserveText(r)}` : r.drawn ? `, ${drawnReserveText(r)}` : r.zeroRated ? ", reserve $0.00 (zero-rated)" : r.unreserved ? ", reserve $0.00 (subscription)" : Number.isSafeInteger(r.dollarsMicros) ? `, reserve $${formatMicros(r.dollarsMicros)}` : ", reserve 1 slot (no dollar cap)");
 
 /** The reserve's micro-dollars for the audit row, or null. */
 function reserveMicros(r) {
@@ -3153,6 +3156,8 @@ const byHand = (what, field) => `Edit ${what} back by hand: ${field} had no valu
  */
 function paidLabel(verb, r) {
   if (!r || r.unknown || r.invalid) return `${verb} (reserve unknown)`;
+  if (r.pool) return poolPaidLabel(verb, r);
+  if (r.drawn) return drawnPaidLabel(verb, r);
   if (r.zeroRated) return `${verb} (zero-rated)`;
   if (r.unreserved) return `${verb}, no dollar reserve (subscription)`;
   if (!Number.isSafeInteger(r.dollarsMicros)) return `${verb}, 1 job slot`;

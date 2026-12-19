@@ -1,4 +1,5 @@
-import { readSubscriptionAuthView, subscriptionAuthForAgent } from "./subscription-auth-view.mjs";
+import { readSubscriptionAuthView, subscriptionAuthForAgent, subscriptionAuthView } from "./subscription-auth-view.mjs";
+import { providerPlanOrKey } from "./pool-cost-words.mjs";
 /** Models is a read-only observation of reviewed policy and bounded retained evidence, never an admission decision. */
 import * as nodeFs from "node:fs";
 import { createHash } from "node:crypto";
@@ -7,7 +8,7 @@ import { DEFAULT_MODEL, DEFAULT_PROVIDER, allowedModelsFrom } from "@edgehero/pi
 import { parseTriggersDocument } from "@edgehero/pi-dispatch/triggers";
 import { parseProjects } from "@edgehero/pi-dispatch/projects";
 import { parseScopedLimits } from "@edgehero/pi-dispatch/scoped-limits";
-import { splitModelEntry, modelIdProblem, providerIdProblem, modelSelectionProblem, modelSelectionShares } from "@edgehero/pi-dispatch/model-ref";
+import { splitModelEntry, modelIdProblem, providerIdProblem, modelSelectionProblem, modelSelectionShares, modelSelectionWeight } from "@edgehero/pi-dispatch/model-ref";
 import { SKILL_NAME_RE } from "@edgehero/pi-dispatch/flow-gate";
 import { MODEL_ROLE_RE } from "@edgehero/pi-dispatch/model-roles";
 import { failoverModelStatus } from "@edgehero/pi-dispatch/model-status";
@@ -195,11 +196,73 @@ export function modelsViewOf({ entries = [], modelRoles = {}, projects = [], dep
   // a row that changed since says nothing of this one.
   const paidChecks = newestPaidChecks(Array.isArray(records) ? records : [], now);
   const poolCheckOf = (entry, ref, index) => poolCheck({ entry, ref, deployment, forwardEnv, keyReads, paid: paidChecks.get(`${index}\n${ref}\n${poolRowDigest(entry)}`) ?? null });
+  // Issue #1457: subscription connections as published on hosts, so each pool candidate knows its plan or key and
+  // whether its plan stops it now (needs signing in again, window exhausted, reserve reached), and today's UTC draws.
+  const subAuth = snapshot?.subscriptionAuth ? subscriptionAuthView(snapshot.subscriptionAuth, { now }) : null;
+  const activeSubByProvider = new Map();
+  for (const conn of subAuth?.connections ?? []) {
+    if (conn.active === true && conn.provider !== null && !activeSubByProvider.has(conn.provider)) activeSubByProvider.set(conn.provider, conn);
+  }
+  const todayUtcStart = now - (now % DAY);
+  const { records: historyRecords, newerSkipped } = readableRecords(Array.isArray(records) ? records : []);
+  const ordered = historyRecords.filter(record => runId(record?.jobId) && Number.isFinite(atOf(record)) && atOf(record) <= now).sort((a, b) => atOf(b) - atOf(a));
+  const dedup = new Map(); for (const record of ordered) if (!dedup.has(record.jobId)) dedup.set(record.jobId, record);
+  const retained = [...dedup.values()].slice(0, MODELS_LIMITS.records);
+  const subBlockerOf = (conn) => {
+    if (!conn) return null;
+    if (conn.state === "reauth-required" || conn.expired === true) return { code: "plan-reauth", text: "Plan needs signing in again" };
+    if (conn.state === "disconnected") return { code: "plan-disconnected", text: "Plan disconnected" };
+    if (conn.state === "refresh-uncertain") return { code: "plan-refresh", text: "Plan refresh uncertain" };
+    if (conn.state === "adapter-unavailable") return { code: "plan-adapter", text: "Plan adapter unavailable" };
+    if (conn.quota?.state === "exhausted") return { code: "plan-window-full", text: "Plan window full" };
+    if (Number.isInteger(conn.reservePercent) && Array.isArray(conn.quota?.windows) && conn.quota.windows.some((w) => w.scope === "account" && Number.isFinite(w.usedPercent) && w.usedPercent >= 100 - conn.reservePercent)) {
+      return { code: "plan-reserve", text: "Plan quota reserve reached" };
+    }
+    return null;
+  };
+  const candidateBlockerOf = (ref, state, check) => {
+    if (state === "cooling-down") return { code: "cooling-down", text: "Cooling down" };
+    if (state === "window-full") return { code: "window-full", text: "Dollar window full" };
+    if (state === "policy-refused") return { code: "policy-refused", text: "Trigger policy refused" };
+    if (state === "unknown-model") return { code: "unknown-model", text: "Unknown model" };
+    if (CANNOT_RUN_STATES.includes(check?.state)) return { code: check.state, text: check.text };
+    const parsed = splitModelEntry(ref);
+    return parsed ? subBlockerOf(activeSubByProvider.get(parsed.provider) ?? null) : null;
+  };
   const randomPools = entries.flatMap((entry, index) => {
     if (entry?.run?.modelSelection == null || modelSelectionProblem(entry.run.modelSelection) !== null) return [];
-    const shares = entry.run.modelSelection.weights === undefined ? null : new Map(modelSelectionShares(entry.run.modelSelection).map(row => [row.ref, row.share]));
+    const sel = entry.run.modelSelection;
+    const shares = sel.weights === undefined ? null : new Map(modelSelectionShares(sel).map(row => [row.ref, row.share]));
+    const refs = sel.candidates.filter(ref => splitModelEntry(ref)).slice(0, 16);
+    const prelim = refs.map(ref => {
+      const parsed = splitModelEntry(ref);
+      const state = models.find(model => model.ref === ref)?.state ?? "unknown";
+      const check = poolCheckOf(entry, ref, index);
+      const blocker = candidateBlockerOf(ref, state, check);
+      const planOrKey = providerPlanOrKey(parsed.provider, { subscription: activeSubByProvider.has(parsed.provider) });
+      const drawsToday = retained.filter(r =>
+        ["random", "random-subscription-limit"].includes(r.modelWhy)
+        && `${r.provider}/${r.model}` === ref
+        && atOf(r) >= todayUtcStart
+        && (Number.isSafeInteger(r.triggerIndex) ? r.triggerIndex === index : !entry.run.flow || r.flow === entry.run.flow)
+      ).length;
+      return { ref, state, ...(shares ? { share: shares.get(ref) } : {}), check, planOrKey, blocker, drawsToday };
+    });
+    const eligibleRefs = prelim.filter(c => c.blocker === null).map(c => c.ref);
+    const liveShares = eligibleRefs.length > 0
+      ? new Map(modelSelectionShares({
+          strategy: "random",
+          candidates: eligibleRefs,
+          ...(sel.weights !== undefined ? { weights: Object.fromEntries(eligibleRefs.map(r => [r, modelSelectionWeight(sel, r)])) } : {}),
+        }).map(row => [row.ref, row.share]))
+      : new Map();
     return [{ index, number: index + 1, ...(typeof entry.run.flow === "string" ? { flow: entry.run.flow } : {}), ...(shares ? { weighted: true } : {}),
-      candidates: entry.run.modelSelection.candidates.filter(ref => splitModelEntry(ref)).slice(0, 16).map(ref => ({ ref, state: models.find(model => model.ref === ref)?.state ?? "unknown", ...(shares ? { share: shares.get(ref) } : {}), check: poolCheckOf(entry, ref, index) })),
+      candidates: prelim.map(({ blocker, ...c }) => ({
+        ...c,
+        shareNow: blocker !== null ? 0 : (liveShares.get(c.ref) ?? 0),
+        stoppedBy: blocker?.text ?? null,
+        stoppedCode: blocker?.code ?? null,
+      })),
     }];
   });
   // One banner per candidate that cannot run, naming every pool it sits in (the ModelPoolChecks card's).
@@ -217,11 +280,6 @@ export function modelsViewOf({ entries = [], modelRoles = {}, projects = [], dep
     return [{ ...proposal, id: check.id, host: host.name, at: integer(host.at), ageMs: integer(host.ageMs), stale: doctorStale(host), level: check.level,
       label: typeof check.label === "string" ? check.label : "Proposal details were omitted by the host's publication limit.", fix: typeof check.fix === "string" ? check.fix : null }];
   })).slice(0, MODELS_LIMITS.proposals);
-  // A newer release's record is not read (issue #761): its model, fallback and canary fields are past the stable core.
-  const { records: historyRecords, newerSkipped } = readableRecords(Array.isArray(records) ? records : []);
-  const ordered = historyRecords.filter(record => runId(record?.jobId) && Number.isFinite(atOf(record)) && atOf(record) <= now).sort((a, b) => atOf(b) - atOf(a));
-  const dedup = new Map(); for (const record of ordered) if (!dedup.has(record.jobId)) dedup.set(record.jobId, record);
-  const retained = [...dedup.values()].slice(0, MODELS_LIMITS.records);
   const recentFallbacks = retained.filter(record => MODEL_WHY.includes(record.modelWhy) && record.modelWhy.startsWith("fallback-") && atOf(record) >= now - MODELS_LIMITS.days * DAY).map(record => ({ jobId: record.jobId, ...fields(record, ["provider", "model", "modelRole", "modelWhy"]), providerFailure: providerFailureOf(record.providerFailure) })).slice(0, 20);
   const recentRandom = retained.filter(record => ["random", "random-subscription-limit"].includes(record.modelWhy) && atOf(record) >= now - MODELS_LIMITS.days * DAY).map(record => ({ jobId: record.jobId, ...fields(record, ["provider", "model", "modelWhy"]) })).slice(0, 20);
   const waiting = (snapshot?.waiting?.rows ?? []).filter(row => MODEL_WAIT_REASONS.includes(row.why ?? row.reason)).slice(0, MODELS_LIMITS.waits).map(row => ({ jobId: safeId(row.jobId), queue: safeId(row.queue), reason: row.why ?? row.reason, resetAt: integer(row.resetAt) })).filter(row => row.jobId);
@@ -454,7 +512,8 @@ export function modelsForAgent(view) {
 
   return { subscriptionAuth: subscriptionAuthForAgent(view?.subscriptionAuth), scopes: (view?.scopes ?? []).filter(scope => safeId(scope)), state: view?.state === "ready" ? "ready" : "unreadable", partial: view?.partial !== false, now: integer(view?.now),
     // `share` (issue #996): a weighted pool's candidate's share of the whole pool in whole percent, null in a pool without weights.
-    randomPools: (view?.randomPools ?? []).slice(0, MODELS_LIMITS.waits).map(pool => ({ index: integer(pool.index), weighted: pool.weighted === true, candidates: (pool.candidates ?? []).slice(0, 16).map(candidate => ({ ref: model(candidate.ref), state: ["cooling-down", "window-full", "unknown", "unknown-model", "unpriced", "policy-refused", "available"].includes(candidate.state) ? candidate.state : "unknown", share: pool.weighted === true && Number.isSafeInteger(candidate.share) && candidate.share >= 0 && candidate.share <= 100 ? candidate.share : null, check: { state: Object.hasOwn(POOL_CHECK_STATES, candidate.check?.state) ? candidate.check.state : "not-checked", host: safeId(candidate.check?.host) } })) })),
+    // `shareNow`, `stoppedCode`, `drawsToday` (issue #1457): live share after leaving out stopped candidates, and today's draws.
+    randomPools: (view?.randomPools ?? []).slice(0, MODELS_LIMITS.waits).map(pool => ({ index: integer(pool.index), weighted: pool.weighted === true, candidates: (pool.candidates ?? []).slice(0, 16).map(candidate => ({ ref: model(candidate.ref), state: ["cooling-down", "window-full", "unknown", "unknown-model", "unpriced", "policy-refused", "available"].includes(candidate.state) ? candidate.state : "unknown", share: pool.weighted === true && Number.isSafeInteger(candidate.share) && candidate.share >= 0 && candidate.share <= 100 ? candidate.share : null, ...(Number.isSafeInteger(candidate.shareNow) && candidate.shareNow >= 0 && candidate.shareNow <= 100 ? { shareNow: candidate.shareNow } : {}), ...(Number.isSafeInteger(candidate.drawsToday) && candidate.drawsToday >= 0 ? { drawsToday: candidate.drawsToday } : {}), check: { state: Object.hasOwn(POOL_CHECK_STATES, candidate.check?.state) ? candidate.check.state : "not-checked", host: safeId(candidate.check?.host) } })) })),
     recentRandom: (view?.recentRandom ?? []).slice(0, 20).map(row => ({ jobId: runId(row.jobId), provider: providerIdProblem(row.provider) === null ? row.provider : null, model: modelIdProblem(row.model) === null ? row.model : null, modelWhy: ["random", "random-subscription-limit"].includes(row.modelWhy) ? row.modelWhy : null })),
     roles: (view?.roles ?? []).map(row => ({ scope: safeId(row.scope), role: roleValid(row.role) ? row.role : null, model: model(row.model),
       candidates: (row.candidates ?? []).slice(0, 8).map(item => ({ ref: model(item.ref), priced: typeof item.priced === "boolean" ? item.priced : null })),

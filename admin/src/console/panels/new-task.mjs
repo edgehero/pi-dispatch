@@ -22,6 +22,7 @@ import { titleMaxOf } from "@edgehero/pi-dispatch/roadmap-asks";
 import { memberRepo } from "@edgehero/pi-dispatch/roadmap-items";
 import { forgeLinkOf } from "../../read-model.mjs";
 import { FORGE_WORDS, TASK_MERGE_WORDS, automationName, taskMergeWords } from "../../new-task-view.mjs";
+import { poolBoundLine } from "../../pool-cost-words.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { turnLimitText } from "../../no-limit-words.mjs";
@@ -122,10 +123,11 @@ export function limitOf(automation, view) {
   const row = rows.find((r) => r?.ledger === "deployment" && r.window === "day") ?? null;
   const left = row !== null && Number.isSafeInteger(row.capMicros) && Number.isSafeInteger(row.counterMicros) ? Math.max(0, row.capMicros - row.counterMicros) : null;
   const of = (v) => (automation !== null && Number.isSafeInteger(v) ? v : null);
-  return { cap: of(view.data?.newTask?.limitMicros), holds: of(view.data?.newTask?.holdMicros), left };
+  const pool = automation !== null && view.data?.newTask?.pool ? view.data.newTask.pool : null;
+  return { cap: of(view.data?.newTask?.limitMicros), holds: of(view.data?.newTask?.holdMicros), left, pool };
 }
-export function limitHtml({ cap, left }) {
-  const run = cap === null ? "no limit of its own" : html`${moneyHtml(cap)} a run`;
+export function limitHtml({ cap, left, pool = null }) {
+  const run = pool !== null ? poolBoundLine(pool, cap) : cap === null ? "no limit of its own" : html`${moneyHtml(cap)} a run`;
   return html`<span>${run}${left === null ? null : html`; today has ${moneyHtml(left)} left`}</span>`;
 }
 
@@ -188,9 +190,9 @@ function formHtml(nt, view, next) {
   if (nt.folder) return folderForm(nt, view, next);
   const draft = draftShown(nt);
   const a = nt.automation;
-  const { holds } = limitOf(a, view);
+  const { holds, cap, pool } = limitOf(a, view);
   const hidden = html`<input type="hidden" name="project" value="${nt.project.id}"><input type="hidden" name="repository" value="${nt.repository.member}">${a === null ? null : html`<input type="hidden" name="automation" value="${String(a.index)}" data-type="int"><input type="hidden" name="digest" value="${a.digest}">`}`;
-  const start = a === null ? null : html`<label class="wf-check"><input type="checkbox" name="start" checked> ${NEW_TASK_WORDS.start}</label><span class="muted" data-nt-when="start">Creating it is free; its run ${holds === null ? "has no limit of its own" : html`holds up to ${moneyHtml(holds)}`}.</span>`;
+  const start = a === null ? null : html`<label class="wf-check"><input type="checkbox" name="start" checked> ${NEW_TASK_WORDS.start}</label><span class="muted" data-nt-when="start">Creating it is free; its run ${pool !== null ? `is ${poolBoundLine(pool, cap)}` : holds === null ? "has no limit of its own" : html`holds up to ${moneyHtml(holds)}`}.</span>`;
   const only = ui.btn({ type: "submit", kind: a === null ? "primary" : "sm", label: NEW_TASK_WORDS.only, name: "only", value: "open" });
   // Enter in a field sends a form's first submit button, which as the card orders them is Only open the issue. So one comes
   // before them all that no one sees, and the script reads it as the form's primary one (`submitterOf`).
