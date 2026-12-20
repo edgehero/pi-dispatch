@@ -84,10 +84,10 @@ const hostCron = (fp, count, tz = "Europe/Amsterdam") => ({ fpCron: fp, cronCoun
  * them, and each variant's state: a quiet window now (`quiet`), every machine's network proxy down (`proxy`), Valkey not answering for the
  * counters (`unread`), the machines' files apart (`apart`), a schedule nobody serves (`unserved`) or one another machine serves.
  */
-async function snapshotOf(path, { quiet = false, proxy = "ok", unread = false, apart = false, zones = false, installed = false, records = null, history = true } = {}) {
+async function snapshotOf(path, { quiet = false, proxy = "ok", unread = false, apart = false, zones = false, minority = false, installed = false, records = null, history = true } = {}) {
   const base = await tasksSnapshot();
   const view = readTriggers({ triggersPath: path });
-  const hosts = base.hostBudgets.map((h, i) => ({ ...h, image: "pi-job:5.7.3", version: "5.7.3", triggersVersion: "23", jobDataVersion: "26", settingsVersion: "2", pauseWindowsVersion: "1", credProviders: ["openrouter", "anthropic"], backends: { default: "local", blessed: ["local"] }, concurrency: "2", budgetRunning: String(Array.isArray(h.jobs) ? h.jobs.length : 0), usedMemMiB: "0", usedCpuCenti: "0", ...(zones && i === 1 ? hostCron("5be09a7d21c4f836", 1, "UTC") : hostCron("9f3a1c0d4b2e7a61", 1)) }));
+  const hosts = base.hostBudgets.map((h, i) => ({ ...h, image: "pi-job:5.7.3", version: "5.7.3", triggersVersion: "23", jobDataVersion: "26", settingsVersion: "2", pauseWindowsVersion: "1", credProviders: ["openrouter", "anthropic"], backends: { default: "local", blessed: ["local"] }, concurrency: "2", budgetRunning: String(Array.isArray(h.jobs) ? h.jobs.length : 0), usedMemMiB: "0", usedCpuCenti: "0", ...(zones && i === 1 ? hostCron("5be09a7d21c4f836", 1, "UTC") : minority && i === 1 ? hostCron("0c4e8b2a6f1d3957", 0) : hostCron("9f3a1c0d4b2e7a61", 1)) }));
   const all = apart ? [...hosts, { ...hosts[0], name: "build3", jobs: [], ...hostCron("0c4e8b2a6f1d3957", 0) }] : hosts;
   return {
     ...base,
@@ -264,6 +264,7 @@ export const ELSEWHERE_HISTORY_DRAW = Object.freeze({
   "automation-history-elsewhere-taken.operator": () => elsewhereHistory({ asks: fired({ state: "applied", reason: "ready", plan: ELSEWHERE_FIRED, last: null }) }),
   "automation-history-elsewhere-refused.operator": () => elsewhereHistory({ asks: fired({ state: "refused", reason: "folder-dirty", last: null }) }),
   "automation-history-elsewhere-no-answer.operator": () => elsewhereHistory({ asks: fired({ state: "no-answer", reason: "expired", at: NOW - 3 * MIN }) }),
+  "automation-history-elsewhere-not-known.operator": () => elsewhereHistory({ asks: fired({ state: "unknown", reason: "answer-gone", at: NOW - 3 * MIN }) }),
   "automation-history-elsewhere.viewer": () => elsewhereHistory({ role: "viewer" }),
   "automation-history-elsewhere-read-only.operator": () => elsewhereHistory({ readOnly: true }),
 });
@@ -275,6 +276,10 @@ export const ELSEWHERE_HELD_DRAW = Object.freeze({
   "automation-schedule-held-done.operator": () => heldOverview({ asks: copied({ state: "applied", reason: "ready", plan: { file: null, tz: "Europe/Amsterdam", written: "c".repeat(64) }, last: null }) }),
   "automation-schedule-held-refused.operator": () => heldOverview({ asks: copied({ state: "refused", reason: "triggers-invalid", last: null }) }),
   "automation-schedule-held-no-answer.operator": () => heldOverview({ asks: copied({ state: "no-answer", reason: "expired", at: NOW - 3 * MIN }) }),
+  "automation-schedule-held-not-sent.operator": () => heldOverview({ asks: copied({ state: "withdrawn", reason: "host-did-not-answer" }) }),
+  "automation-schedule-held-not-known.operator": () => heldOverview({ asks: copied({ state: "unknown", reason: "answer-gone", at: NOW - 3 * MIN }) }),
+  // This console's own machine is the one whose file differs: no Copy, which would spread its file over the others'.
+  "automation-schedule-held-minority.operator": () => drawAutomation({ index: 0, state: { apart: true, minority: true, installed: true } }),
   "automation-schedule-held.viewer": () => heldOverview({ role: "viewer" }),
   "automation-schedule-held-read-only.operator": () => heldOverview({ readOnly: true }),
 });

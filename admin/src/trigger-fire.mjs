@@ -25,7 +25,7 @@ const changed = "The triggers file changed since the preview. Preview Fire now a
  */
 const QUEUE_UNREAD = "The deployment's queue could not be read. Nothing was queued.";
 /** What it says once the hour's allowance has counted this fire and a later step sent nothing: the count is not given back. */
-const ALLOWANCE_USED = "One start of this hour's dispatch_run allowance was used.";
+export const ALLOWANCE_USED = "One start of this hour's dispatch_run allowance was used.";
 /**
  * What a fire says when its add was started and not confirmed. The facts come first: an audit row keeps 200 characters
  * of a reason, and cut at the end it lost that the start was used.

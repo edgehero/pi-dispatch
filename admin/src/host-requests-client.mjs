@@ -30,7 +30,7 @@
  */
 import { randomBytes } from "node:crypto";
 import { BACKUP_LIMITS, ELSEWHERE_OPERATIONS, HOST_CHILD_OPERATIONS, HOST_LIMITS, HOST_OPERATIONS, HOST_PHASES, UPGRADE_LIMITS, hostInputOf } from "@edgehero/pi-dispatch/setup-contract";
-import { enqueueHostRequest, readHostRequest, waitHostRequest } from "@edgehero/pi-dispatch/host-requests";
+import { enqueueHostRequest, keptApart, readHostRequest, waitHostRequest } from "@edgehero/pi-dispatch/host-requests";
 import { envKeyOf } from "@edgehero/pi-dispatch/env-registry";
 import { sealForHost, sealedShape } from "@edgehero/pi-dispatch/host-seal";
 import { hostLoginKey, loginSealKey, parseLoginRecord } from "@edgehero/pi-dispatch/host-auth";
@@ -64,7 +64,7 @@ export const ELSEWHERE_LOGS_MAX = 4;
 /** What an ask of work on other machines is about, on its page: the schedule, the machine, or the resident's log. */
 export function elsewhereKey(op, host, input) {
   if (op === "cron-fire") return typeof input?.id === "string" ? input.id : null;
-  if (op === "triggers-copy") return host;
+  if (op === "triggers-copy" || op === "triggers-restore") return host;
   if (op === "resident-log") return typeof input?.name === "string" ? `${input.name}:${Number.isSafeInteger(input.segment) ? input.segment : "current"}` : null;
   return null;
 }
@@ -110,12 +110,19 @@ export function hostTransport({ host, op, input = {}, row, rowUnread = false, se
   return { refused: "host-takes-no-requests", version: typeof row.version === "string" && /^[0-9A-Za-z.+-]{1,32}$/.test(row.version) ? row.version : null };
 }
 
-/** Take a waiting request off its queue, bounded and quiet: a job its host has taken is locked, and stays to end. */
+/**
+ * Take a waiting request off its queue, bounded and quiet: a job its host has taken is locked, and stays to end. True where it
+ * was taken off, so the caller can say nothing was done; false where its host had it, or it could not be told.
+ */
 async function withdraw(queue, id) {
   try {
     const job = await Promise.race([queue.getJob(id), new Promise((resolve) => setTimeout(resolve, 3_000, null).unref?.())]);
-    if (job && ["waiting", "prioritized", "delayed", "paused"].includes(await job.getState())) await job.remove();
+    if (job && ["waiting", "prioritized", "delayed", "paused"].includes(await job.getState())) {
+      await job.remove();
+      return true;
+    }
   } catch { /* the host refuses it as expired once it takes it, and its job goes as it ends */ }
+  return false;
 }
 
 export function makeHostRequestsClient({ queueFor, readRow, selfHost = () => null, child = null, now = Date.now, random = randomBytes, planWaitMs = HOST_LIMITS.planWaitMs, applyWaitMs = HOST_LIMITS.applyWaitMs, upgradePlanWaitMs = UPGRADE_LIMITS.planWaitMs, backupPlanWaitMs = BACKUP_LIMITS.planWaitMs, backupApplyWaitMs = BACKUP_LIMITS.applyWaitMs, pollMs = 200, sleep, readRequest = readHostRequest } = {}) {
@@ -204,15 +211,16 @@ export function makeHostRequestsClient({ queueFor, readRow, selfHost = () => nul
     const backingUp = op === "backup" || op === "restore";
     const timeoutMs = phase === "plan" ? (op === "upgrade" ? upgradePlanWaitMs : backingUp ? backupPlanWaitMs : planWaitMs) : backingUp ? backupApplyWaitMs : applyWaitMs;
     const waited = await waitHostRequest(queue, id, { timeoutMs, pollMs, now, host, op, ...(sleep ? { sleep } : {}) });
+    // A sealed request still waiting is taken off the queue: its ciphertext never waits on for a host that is not there.
+    // One its host already took is never removed here: it ends, and its job with it. Issue #1359: so is one whose answer is kept
+    // apart, a copy carrying a triggers file and a log's read: no file is written late, when nobody looks for it any more.
+    const withdrawn = (secret !== null || keptApart({ op, phase })) && waited.state === "timeout" && waited.last === "pending" ? await withdraw(queue, id) : false;
     // Issue #1359 (row 11): an apply of work on other machines is remembered with its id, so a page says where it is: sent and
     // waiting, taken, answered, or not answered in its two minutes (`followElsewhere`).
     if (phase === "apply" && ELSEWHERE_OPERATIONS.includes(op)) {
       const answered = waited.state === "done" ? waited.result : null;
-      noteElsewhere({ host, op, key: elsewhereKey(op, host, input), id, at: requestedAt, by: typeof by === "string" ? by : null, state: answered ? answered.state : waited.state === "failed" ? "unknown" : waited.last === "active" ? "taken" : "sent", reason: answered ? answered.reason : waited.state === "failed" ? "process-failed" : "host-did-not-answer", plan: answered?.plan ?? null });
+      noteElsewhere({ host, op, key: elsewhereKey(op, host, input), id, at: requestedAt, by: typeof by === "string" ? by : null, state: answered ? answered.state : withdrawn ? "withdrawn" : waited.state === "failed" ? "unknown" : waited.last === "active" ? "taken" : "sent", reason: answered ? answered.reason : waited.state === "failed" ? "process-failed" : "host-did-not-answer", plan: answered?.plan ?? null });
     }
-    // A sealed request still waiting is taken off the queue: its ciphertext never waits on for a host that is not there.
-    // One its host already took is never removed here: it ends, and its job with it.
-    if (secret !== null && waited.state === "timeout" && waited.last === "pending") await withdraw(queue, id);
     if (waited.state === "done") {
       // A secret's answer names the seal key id the row published when it was asked, for the preview's key line and pin.
       const result = { ...waited.result, transport: "queue", ...(keyed ? { sealKeyId: typeof way.row?.sealKeyId === "string" ? way.row.sealKeyId : null } : {}), ...(waited.result.reason === "unsupported" && typeof way.row?.version === "string" && /^[0-9A-Za-z.+-]{1,32}$/.test(way.row.version) ? { version: way.row.version } : {}) };
@@ -224,6 +232,8 @@ export function makeHostRequestsClient({ queueFor, readRow, selfHost = () => nul
     }
     // Issue #1359 (row 11): an apply of work on other machines names its request, which the page follows (`elsewhere()`).
     const named = ELSEWHERE_OPERATIONS.includes(op) ? { id } : {};
+    // Taken back off its queue before its host took it: nothing was done, and the caller says so.
+    if (withdrawn && ELSEWHERE_OPERATIONS.includes(op)) return { state: "refused", reason: "host-did-not-answer", transport: "queue", withdrawn: true, ...named };
     if (waited.state === "failed") return phase === "apply" ? { state: "unknown", reason: "process-failed", transport: "queue", ...named } : refused("process-failed");
     return phase === "apply" ? { state: "unknown", reason: "host-did-not-answer", transport: "queue", ...named } : refused("host-did-not-answer");
   }
@@ -231,7 +241,10 @@ export function makeHostRequestsClient({ queueFor, readRow, selfHost = () => nul
   /**
    * Issue #1359 (row 11): the asks of work on other machines, each read again where its answer was not in yet: still `sent`
    * (waiting on its host's queue) or `taken` (its host is answering) within its two minutes, then its answer as the host gave
-   * it, or `no-answer` once its two minutes are past with none. Never throws; a read that fails leaves the ask as it was.
+   * it; `no-answer` where it still waits on its queue past its two minutes (its host refuses it as expired when it takes it,
+   * so nothing is done); and `unknown` (`answer-gone`) where its job is gone past them with no answer kept: its host may have
+   * taken it late and done it, so a page says to look there, never that nothing was done. Never throws; a read that fails
+   * leaves the ask as it was.
    */
   async function followElsewhere() {
     pruneElsewhere();
@@ -243,7 +256,8 @@ export function makeHostRequestsClient({ queueFor, readRow, selfHost = () => nul
       if (read?.state === "done") Object.assign(e, { state: read.result.state, reason: read.result.reason, plan: read.result.plan ?? null });
       else if (read?.state === "active") e.state = "taken";
       else if (read?.state === "failed") Object.assign(e, { state: "unknown", reason: "process-failed" });
-      else if (at - e.at > HOST_LIMITS.requestTtlMs && read?.unreachable !== true) Object.assign(e, { state: "no-answer", reason: "expired" });
+      else if (at - e.at > HOST_LIMITS.requestTtlMs && read?.state === "pending") Object.assign(e, { state: "no-answer", reason: "expired" });
+      else if (at - e.at > HOST_LIMITS.requestTtlMs && read !== null && read.unreachable !== true) Object.assign(e, { state: "unknown", reason: "answer-gone" });
     }
     return elsewhere.map((e) => ({ ...e, plan: e.plan === null ? null : JSON.parse(JSON.stringify(e.plan)) }));
   }

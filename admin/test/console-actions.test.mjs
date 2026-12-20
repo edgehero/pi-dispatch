@@ -377,7 +377,7 @@ test("the action table: unique names, the audit kind charset, two generated rout
     "device-remove": "device-remove", "sessions-end-all": "sessions-end-all",
     "host-doctor": "host-doctor", "host-restart": "host-restart", "receiver-restart": "receiver-restart", "egress-start": "egress-start", "host-leftover-remove": "host-leftover-remove", "host-import-pi": "host-import-pi", "host-upgrade": "host-upgrade", "host-pi-update": "host-pi-update", "host-canary": "host-canary", "host-backup": "host-backup", "host-restore": "host-restore",
     // Issue #1359 (row 11): work on other machines.
-    "trigger-fire-elsewhere": "trigger-fire-elsewhere", "triggers-copy": "triggers-copy", "resident-log-read": "resident-log-read",
+    "trigger-fire-elsewhere": "trigger-fire-elsewhere", "triggers-copy": "triggers-copy", "triggers-put-back": "triggers-put-back", "resident-log-read": "resident-log-read",
     "host-env-set": "host-env-set", "host-env-unset": "host-env-unset", "host-setting-set": "host-setting-set", "host-setting-unset": "host-setting-unset", "console-restart": "console-restart",
     "host-secret-add": "host-secret-add", "host-secret-replace": "host-secret-replace", "host-webhook-secret": "host-webhook-secret", "project-bundle-set": "project-bundle-set", "project-bundle-unset": "project-bundle-unset",
     "host-auth-login": "host-auth-login", "host-auth-logout": "host-auth-logout", "host-auth-usage": "host-auth-usage", "host-auth-trial": "host-auth-trial",
@@ -486,7 +486,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "trigger-environment-edit": ["index", "pageDigest", "flow", "provider", "model", "maxCostUsd", "maxSubscriptionUsd", "models", "fallbackModels", "modelSelection", "mcp", "packages", "excludeTools", "excludeExtensions", "excludeExtensionTools", "keyOrder"],
     "sandbox-prepare": ["repo", "index", "ref", "host", "pin"], "sandbox-pin": ["host", "id"], "sandbox-end": ["host", "id", "nonce", "containerId"], "device-remove": ["id"], "sessions-end-all": [], "sandbox-host-set": ["host", "target", "deployment", "nodePath", "cliPath", "shell"],
     "host-doctor": ["host"], "host-restart": ["host", "mode", "deadlineMin"], "receiver-restart": ["host"], "egress-start": ["host"], "host-leftover-remove": ["host", "name", "all"], "host-import-pi": ["host"], "host-upgrade": ["host", "version", "undo"], "host-pi-update": ["host"], "host-canary": ["host", "role", "model", "flow", "count", "capUsd"], "host-backup": ["host", "jobs", "sessions"], "host-restore": ["host", "backup", "jobs"],
-    "trigger-fire-elsewhere": ["host", "index", "pageDigest"], "triggers-copy": ["host"], "resident-log-read": ["host", "name", "segment"],
+    "trigger-fire-elsewhere": ["host", "index", "pageDigest"], "triggers-copy": ["host"], "triggers-put-back": ["host", "before", "copy"], "resident-log-read": ["host", "name", "segment"],
     "host-env-set": ["host", "key", "value", "restart"], "host-env-unset": ["host", "key", "restart"], "host-setting-set": ["host", "key", "value"], "host-setting-unset": ["host", "key"], "console-restart": [],
     "host-secret-add": ["host", "key", "value", "restart"], "host-secret-replace": ["host", "key", "value", "restart"], "host-webhook-secret": ["host", "key", "mode"], "project-bundle-set": ["project", "bundle", "profile", "ref", "forkReviews"], "project-bundle-unset": ["project"],
     "host-auth-login": ["host", "connection"], "host-auth-logout": ["host", "connection"], "host-auth-usage": ["host", "connection"], "host-auth-trial": ["host", "connection"],
@@ -538,8 +538,8 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
   // Issue #1242: a council's settings, mandate, notes, the fleet chat's narrowing and its Undo.
   // Issue #1470: a To do reported, ticked, held until a day, and released. Issue #1359: an automation switched off, on, and named,
   // and deleted from its History tab with the tasks it has in line.
-  // Issue #1359 (row 11): Fire now on another machine's schedule, Copy the triggers file, and a log read on its machine.
-  assert.equal(ACTIONS.length, 183 + SETUP_ACTION_NAMES.length);
+  // Issue #1359 (row 11): Fire now on another machine's schedule, Copy the triggers file and its Put back, and a log read on its machine.
+  assert.equal(ACTIONS.length, 184 + SETUP_ACTION_NAMES.length);
   for (const name of CONFIG_FIX_ACTIONS) FIELDS[name].push("becauseRun");
   assert.deepEqual(Object.keys(FIELDS).sort(), ACTIONS.map((a) => a.name).sort());
   for (const a of ACTIONS) {
@@ -551,7 +551,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     // Issue #737: every one of the 38 says what it did, for the banner after the write.
     for (const fn of ["undo", "inverse", "confirmLabel", "done"]) assert.equal(typeof a[fn], "function", `${a.name}: ${fn}`);
   }
-  assert.deepEqual(ACTIONS.filter((a) => a.danger).map((a) => a.name).sort(), ["automation-delete", "board-clear", "board-freeze", "board-revert", "cancel-active", "cancel-all-held", "cancel-held", "cancel-queued", "device-remove", "fleet-pause", "folder-task-drop", "host-auth-logout", "host-leftover-remove", "host-restore", "host-secret-replace", "host-upgrade", "limit-delete", "list-delete", "merge-grant-on", "pause-window-delete", "project-bundle-unset", "queue-pause", "receiver-restart", "remove-all-failed", "remove-failed", "resident-delete", "roadmap-drive-on", "roadmap-drive-resume", "sandbox-end", "secret-bundle-remove", "secret-profile-remove", "sessions-end-all", "setup-provider-key-replace", "setup-receiver-restart", "setup-receiver-stop", "setup-viewer-revoke", "setup-worker-restart", "setup-worker-stop", "starter-undo", "trigger-delete", "triggers-copy", "workflow-cancel"]);
+  assert.deepEqual(ACTIONS.filter((a) => a.danger).map((a) => a.name).sort(), ["automation-delete", "board-clear", "board-freeze", "board-revert", "cancel-active", "cancel-all-held", "cancel-held", "cancel-queued", "device-remove", "fleet-pause", "folder-task-drop", "host-auth-logout", "host-leftover-remove", "host-restore", "host-secret-replace", "host-upgrade", "limit-delete", "list-delete", "merge-grant-on", "pause-window-delete", "project-bundle-unset", "queue-pause", "receiver-restart", "remove-all-failed", "remove-failed", "resident-delete", "roadmap-drive-on", "roadmap-drive-resume", "sandbox-end", "secret-bundle-remove", "secret-profile-remove", "sessions-end-all", "setup-provider-key-replace", "setup-receiver-restart", "setup-receiver-stop", "setup-viewer-revoke", "setup-worker-restart", "setup-worker-stop", "starter-undo", "trigger-delete", "triggers-copy", "triggers-put-back", "workflow-cancel"]);
   assert.ok(Object.isFrozen(UNDO_SENTENCES));
   for (const [k, v] of Object.entries(UNDO_SENTENCES)) assert.match(v, /^(?:[A-Z]|pi )[^]*\.$/, `${k}: a sentence`);
 });
@@ -700,8 +700,10 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["host-doctor", { target: "mini1" }, twice("Doctor changes nothing on the host, so there is nothing to put back; a later run replaces its result."), null, "Run doctor", "Started doctor on mini1; its result shows here when it publishes"],
     // Issue #1359 (row 11): Fire now on another machine's schedule cancels the run it queued there; a copy keeps the file it
     // replaced on that machine, never here; a log's read changes nothing.
-    ["trigger-fire-elsewhere", { target: "tidy-site@mini2", reserve: r(2_000_000), payload: { host: "mini2", plan: { schedulerId: "tidy-site", name: "Tidy the site folder" } } }, twice(U.rerunBefore), null, "Fire now for up to $2.00", "Asked mini2's worker to fire Tidy the site folder once; it queued it there"],
-    ["triggers-copy", { target: "build3", payload: { host: "build3", from: "mini1" } }, twice("build3's own file is never sent to this console: its worker keeps it beside the new one as triggers.json.before-copy until the next copy, and it is put back on that machine"), null, "Replace build3's file", "build3's worker wrote mini1's triggers file there; schedules install again once every machine agrees"],
+    ["trigger-fire-elsewhere", { target: "tidy-site@mini2", reserve: r(2_000_000), payload: { host: "mini2", plan: { schedulerId: "tidy-site", name: "Tidy the site folder" } } }, twice(U.rerunBefore), null, "Fire now for up to $2.00", "Asked mini2's worker to fire Tidy the site folder once; it is in line there"],
+    ["triggers-copy", { target: "build3", payload: { host: "build3", from: "mini1", before: "a".repeat(64), input: { digest: "b".repeat(64) } } }, twice(`Put build3's own file back (triggers.json.before-copy-${"a".repeat(16)}, kept there), while its file is still this copy`), { action: "triggers-put-back", body: { host: "build3", before: "a".repeat(64), copy: "b".repeat(64) } }, "Replace build3's file", "build3's worker wrote mini1's triggers file there; schedules install again once every machine agrees"],
+    ["triggers-copy", { target: "build3", payload: { host: "build3", from: "mini1", before: null, input: { digest: "b".repeat(64) } } }, twice("build3 had no triggers file before: take it out on that machine to go back"), null, "Replace build3's file", "build3's worker wrote mini1's triggers file there; schedules install again once every machine agrees"],
+    ["triggers-put-back", { target: "build3", payload: { host: "build3" } }, twice("Copy this console's triggers file to build3 again"), { action: "triggers-copy", body: { host: "build3" } }, "Put build3's file back", "build3's worker put its own triggers file back; schedules install again once every machine agrees"],
     ["resident-log-read", { target: "triage@build3", payload: { host: "build3", input: { name: "triage", segment: null } } }, twice("A read changes nothing to take back."), null, "Read the log", "Read the end of triage's log on build3; its History tab shows it for ten minutes"],
     ["host-restart", { target: "mini1", danger: false }, twice("A restart cannot be taken back. Jobs it interrupted are not started again by this console; a durable run recovers on its own."), null, "Restart when its jobs finish", "Asked mini1's worker to restart; Fleet shows it back when its start time changes"],
     ["host-restart", { target: "mini1", danger: true }, twice("A restart cannot be taken back. Jobs it interrupted are not started again by this console; a durable run recovers on its own."), null, "Restart now", "Asked mini1's worker to restart; Fleet shows it back when its start time changes"],
@@ -8593,9 +8595,13 @@ function elsewhereFake(answers) {
   };
 }
 
+/** triage, an always-on automation build3 runs, in the same file. */
+const TRIAGE_ELSEWHERE = Object.freeze({ purpose: "Triage", image: `ghcr.io/acme/r@sha256:${"d".repeat(64)}`, command: "/triage", folder: "/srv/triage-row11", worker: "build3", venue: "local" });
+const elsewhereFile = () => `${JSON.stringify({ version: 14, triggers: [TIDY_ELSEWHERE], residents: { triage: TRIAGE_ELSEWHERE } }, null, 2)}\n`;
+
 test("work on other machines over their routes: each a person's, its machine's plan in its preview, the Confirm sending its digest, audited by name (#1359)", async () => {
   const { paths } = deployment();
-  writeFileSync(paths.triggersPath, `${JSON.stringify({ triggers: [TIDY_ELSEWHERE] }, null, 2)}\n`);
+  writeFileSync(paths.triggersPath, elsewhereFile());
   const entry = createHash("sha256").update(JSON.stringify(TIDY_ELSEWHERE)).digest("hex");
   const jobId = "manual:tidy-site:1760000000000";
   const hostRequests = elsewhereFake({
@@ -8649,7 +8655,9 @@ test("work on other machines over their routes: each a person's, its machine's p
   assert.equal(hostRequests.asked.length, sentBefore, "nothing sent to build3");
   writeFileSync(paths.triggersPath, text);
 
-  // A log read on build3.
+  // A log read on build3, the machine that runs it; never one this console's file does not name, nor of another machine.
+  assert.equal((await c.act("resident-log-read", { host: "build3", name: "other" })).status, 409);
+  assert.equal((await c.act("resident-log-read", { host: "mini2", name: "triage" })).status, 409);
   const read = await c.both("resident-log-read", { host: "build3", name: "triage" });
   assert.equal(read.preview.summary[0], "Read the end of triage's current log on build3");
   assert.equal(read.confirm.status, 200, read.confirm.text);
@@ -8670,13 +8678,13 @@ test("work on other machines over their routes: each a person's, its machine's p
 
 test("work on other machines: an older worker said in words, a host that did not answer, and a refusal with the machine's own reason (#1359)", async () => {
   const { paths } = deployment();
-  writeFileSync(paths.triggersPath, `${JSON.stringify({ triggers: [TIDY_ELSEWHERE] }, null, 2)}\n`);
+  writeFileSync(paths.triggersPath, elsewhereFile());
   const entry = createHash("sha256").update(JSON.stringify(TIDY_ELSEWHERE)).digest("hex");
   const older = elsewhereFake({ "cron-fire:plan": { op: null, state: "refused", reason: "unsupported", version: "5.7.3" }, "triggers-copy:plan": { op: null, state: "refused", reason: "unsupported", version: "5.7.3" }, "resident-log:plan": { op: null, state: "refused", reason: "unsupported" } });
   const c = await start({ paths, a: { hostRequests: older, env: { PI_WORKER_NAME: "mini1", PI_MAX_COST_USD: "2" } } });
   const fire = await c.act("trigger-fire-elsewhere", { host: "mini2", index: 0, pageDigest: entry });
   assert.equal(fire.status, 409);
-  assert.match(fire.json().error, /^mini2's worker \(version 5\.7\.3\) is from a release before this, and answered that it takes no Start now from another machine's console, so nothing was done\. Fire it on mini2 itself: its own console's Fire now, or pi-dispatch run --trigger tidy-site there\./);
+  assert.match(fire.json().error, /^mini2's worker \(version 5\.7\.3\) is from a release before this, and answered that it takes no Fire now from another machine's console, so nothing was done\. Fire it on mini2 itself: its own console's Fire now, or pi-dispatch run --trigger tidy-site there\./);
   assert.match((await c.act("triggers-copy", { host: "build3" })).json().error, /takes no copy of a triggers file .* Copy the file on build3 itself, or upgrade its worker first\./);
   assert.match((await c.act("resident-log-read", { host: "build3", name: "triage" })).json().error, /takes no read of a log .* pi-dispatch resident logs triage there/);
 
@@ -8692,6 +8700,65 @@ test("work on other machines: an older worker said in words, a host that did not
   const d = await start({ paths, a: { hostRequests: dirty, env: { PI_WORKER_NAME: "mini1", PI_MAX_COST_USD: "2" } } });
   const refused = await d.both("trigger-fire-elsewhere", { host: "mini2", index: 0, pageDigest: entry });
   assert.match(refused.confirm.json().error, /Its folder on mini2 has uncommitted changes/);
+});
+
+test("work on other machines: a page a job wrote never asks one, the gates' start said used, a copy's Put back as its Undo, and one never taken said not sent (#1359)", async () => {
+  const { PAGE_ASKABLE_ACTIONS, PAGE_UNASKABLE } = await import("../src/console/actions.mjs");
+  for (const name of ["trigger-fire-elsewhere", "triggers-copy", "triggers-put-back", "resident-log-read"]) {
+    assert.ok(PAGE_UNASKABLE.includes(name), `${name}: named unaskable`);
+    assert.ok(!PAGE_ASKABLE_ACTIONS.includes(name), `${name}: a page a job wrote never asks another machine`);
+  }
+  const { paths } = deployment();
+  writeFileSync(paths.triggersPath, elsewhereFile());
+  const entry = createHash("sha256").update(JSON.stringify(TIDY_ELSEWHERE)).digest("hex");
+  const text = readFileSync(paths.triggersPath, "utf8");
+  const mine = createHash("sha256").update(text).digest("hex");
+  const before = "e".repeat(64);
+  const theirs = { digest: before, version: 1, rows: [], rowsMore: 0, cron: 0, blocks: [], blocksMore: 0, fp: null };
+  const planned = (op, plan) => ({ [`${op}:plan`]: { state: "planned", reason: "ready", digest: HOST_DIGEST, plan } });
+  const env = { PI_WORKER_NAME: "mini1", PI_MAX_COST_USD: "2" };
+  // The hour's start taken and then refused: said used, as a Fire now on mini2's own console says it, and the bar's partial.
+  const full = elsewhereFake({ ...planned("cron-fire", { id: "tidy-site", flow: "tidy", queue: "pi-jobs@mini2", already: false }), "cron-fire:apply": { state: "refused", reason: "run-allowance", effects: ["count-start"] } });
+  const f = await start({ paths, a: { hostRequests: full, env } });
+  const used = await f.both("trigger-fire-elsewhere", { host: "mini2", index: 0, pageDigest: entry });
+  assert.equal(used.confirm.status, 409);
+  assert.match(used.confirm.json().error, /dispatch_run allowance holds no start this hour .* One start of this hour's dispatch_run allowance was used\./);
+  // Refused at the plan by mini2's own gates: nothing taken.
+  for (const reason of ["run-roots", "flow-not-allowed", "run-allowance"]) {
+    const gated = elsewhereFake({ "cron-fire:plan": { state: "refused", reason } });
+    const g = await start({ paths, a: { hostRequests: gated, env } });
+    const r = await g.act("trigger-fire-elsewhere", { host: "mini2", index: 0, pageDigest: entry });
+    assert.equal(r.status, 409, reason);
+    assert.doesNotMatch(r.json().error, /was used/, `${reason}: a plan takes no start`);
+  }
+  // A run of it already queued this minute: the banner says this Fire now is that run.
+  const twice = elsewhereFake({ ...planned("cron-fire", { id: "tidy-site", flow: "tidy", queue: "pi-jobs@mini2", already: true }), "cron-fire:apply": { state: "applied", reason: "ready", effects: ["count-start", "queue-run"], plan: { id: "tidy-site", flow: "tidy", queue: "pi-jobs@mini2", already: true, jobId: "manual:tidy-site:1760000000000", existing: true } } });
+  const t = await start({ paths, a: { hostRequests: twice, env } });
+  const again = await t.both("trigger-fire-elsewhere", { host: "mini2", index: 0, pageDigest: entry });
+  assert.equal(again.confirm.json().change.says, "A run of it queued on mini2 this minute was there already, so this Fire now is that run.");
+  // A copy over a file build3 had: its preview names the file build3 keeps, its jobs in line, and its Undo is Put back.
+  const copying = elsewhereFake({ ...planned("triggers-copy", { file: theirs, tz: "Europe/Amsterdam", inLine: 2 }), "triggers-copy:apply": { state: "applied", reason: "ready", effects: ["write-triggers"] }, ...planned("triggers-restore", { file: theirs, tz: "Europe/Amsterdam" }), "triggers-restore:apply": { state: "applied", reason: "ready", effects: ["write-triggers"] } });
+  const c = await start({ paths, a: { hostRequests: copying, env } });
+  const copied = await c.both("triggers-copy", { host: "build3" });
+  assert.ok(copied.preview.summary.includes(`It keeps its own file beside the new one, as triggers.json.before-copy-${"e".repeat(16)}, which Put back writes back while its file is still this copy`));
+  assert.ok(copied.preview.summary.some((l) => l.startsWith("2 jobs in line on build3 meet the new file") && l.includes("trigger-skew")));
+  assert.match(copied.preview.html, /Put build3&#39;s own file back/);
+  const undo = copied.confirm.json().change.inverse;
+  assert.deepEqual(undo, { action: "triggers-put-back", body: { host: "build3", before, copy: mine } });
+  const back = await c.both("triggers-put-back", undo.body);
+  assert.equal(back.preview.danger, true);
+  assert.equal(back.preview.agent.mode, "person");
+  assert.equal(back.preview.summary[0], "Put build3's own triggers file back");
+  assert.equal(back.confirm.status, 200, back.confirm.text);
+  assert.deepEqual(copying.asked.filter((r) => r.op === "triggers-restore").map((r) => [r.phase, r.input, r.expected ?? null]), [["plan", { before, copy: mine }, null], ["apply", { before, copy: mine }, HOST_DIGEST]]);
+  assert.equal(lastWrite(c).kind, "triggers-put-back");
+  assert.equal((await c.act("triggers-put-back", undo.body, await c.cookieFor(AGENT_TOKEN))).status, 403, "a person's alone");
+  // A copy its machine never took in 30 seconds: taken back off its queue, said not sent, never "may have".
+  const slow = elsewhereFake({ ...planned("triggers-copy", { file: theirs, tz: "UTC", inLine: null }), "triggers-copy:apply": { state: "refused", reason: "host-did-not-answer", withdrawn: true } });
+  const w = await start({ paths, a: { hostRequests: slow, env } });
+  const notSent = await w.both("triggers-copy", { host: "build3" });
+  assert.equal(notSent.confirm.status, 409);
+  assert.equal(notSent.confirm.json().error, "build3's worker did not take it in 30 seconds, so it was taken back off its queue: nothing was written. Preview it again once build3 answers.");
 });
 
 test("host operations over their routes: the host's plan in words, the ticket binding its digest, the apply sending it, an audit row each (#1293)", async () => {

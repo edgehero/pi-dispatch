@@ -18,8 +18,9 @@ const applyWords = (reason, { host }) => (APPLY_WORDS[reason] ?? ((h) => `${h} a
 
 /** What each operation is called where an older worker does not know it, and how it is done on that machine instead. */
 const OLDER_WORDS = Object.freeze({
-  "cron-fire": (host, { id }) => ["Start now", `Fire it on ${host} itself: its own console's Fire now, or pi-dispatch run --trigger ${id ?? "<id>"} there.`],
+  "cron-fire": (host, { id }) => ["Fire now", `Fire it on ${host} itself: its own console's Fire now, or pi-dispatch run --trigger ${id ?? "<id>"} there.`],
   "triggers-copy": (host) => ["copy of a triggers file", `Copy the file on ${host} itself, or upgrade its worker first.`],
+  "triggers-restore": (host) => ["Put back", `Put its file back on ${host} itself: the file it kept is beside its triggers file, as triggers.json.before-copy and the first 16 hex of its digest.`],
   "resident-log": (host, { name }) => ["read of a log", `Read it on ${host}: pi-dispatch resident logs ${name ?? "<name>"} there, or its own console's page.`],
 });
 
@@ -42,12 +43,17 @@ export function elsewhereReasonWords(reason, { host = "the machine", version = n
     "folder-dirty": `Its folder on ${host} has uncommitted changes, and a local run edits it in place with no undo. Commit or stash them there first. Nothing was queued.`,
     "folder-unknown": `Whether its folder on ${host} has uncommitted changes could not be told in time. Nothing was queued; try again.`,
     "cron-fired-already": `It was already fired this minute on ${host}, so nothing more was queued.`,
+    // Fire now's own admission (`checkDispatchRun`), each judged on that machine by its own settings and disk.
+    "run-roots": `Its folder on ${host} is not under ${host}'s PI_DISPATCH_RUN_ROOTS (or none are set there), so Fire now does not start it there, as it would not from ${host}'s own console. Nothing was queued.`,
+    "run-allowance": `${host}'s dispatch_run allowance holds no start this hour (PI_DISPATCH_RUN_PER_HOUR there, 0 turns Fire now off), so nothing was queued. Try again next hour, or raise it on ${host}.`,
+    "flow-not-allowed": `Its flow is not one a Fire now may start on ${host}: its SKILL.md in the folder there needs ai-trigger: allow at the folder's commit, or the folder's objects are not what its commit says. Nothing was queued.`,
+    "kept-missing": `${host} no longer has the file this copy kept (it keeps the newest four beside its triggers file), or it is not the one its digest names, so nothing was put back. Its file stays the copy.`,
     "triggers-unset": `${host} schedules no cron (its .env names no triggers file), so it has no file for this to replace. Nothing was written.`,
     "triggers-unreadable": `${host}'s triggers file could not be read there, so nothing was done.`,
     "triggers-invalid": `${host}'s worker would not load this file (its own loader refused it: a cap above its PI_MAX_COST_USD, or a field its release does not know), so nothing was written. Run pi-dispatch triggers check on ${host} to see why.`,
     "triggers-newer": `This file is of a version ${host}'s release does not read, so nothing was written. Upgrade ${host} first.`,
     "triggers-locked": `Another write held ${host}'s triggers file just then, so nothing was written. Preview it again.`,
-    "triggers-changed": `${host}'s triggers file changed since the preview, so nothing was written. Preview it again.`,
+    "triggers-changed": op === "triggers-restore" ? `${host}'s triggers file is no longer the copy, so its own is not put back over what changed it since. Nothing was written.` : `${host}'s triggers file changed since the preview, so nothing was written. Preview it again.`,
     "resident-no-logs": `${host} keeps no log of ${name ?? "it"}: it has not run there, or its logs were taken by the reaper.`,
     "segment-unknown": `${host} has no such segment log of ${name ?? "it"} now: the reaper may have taken it.`,
     "logs-unreadable": `${name ?? "Its"}'s logs on ${host} could not be read: its folder, or something where a log belongs that is not a plain file, so none of it was read.`,

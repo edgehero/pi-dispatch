@@ -20,6 +20,7 @@ export const ELSEWHERE_WORDS = Object.freeze({
   copyFrom: (from) => `The copy is ${from}'s file, the one this console edits, written by the other machine's own worker after a preview of the change.`,
   copyViewer: "An operator copies the triggers file to the machine that differs from this page, after a preview of the change.",
   copyNone: "No machine's file differs from this console's: what keeps the schedules apart is a clock, set on the machine.",
+  copyMinority: (self, others) => `This console's machine, ${self}, is the one whose triggers file differs: ${others} ${others.includes(" and ") ? "agree" : "has another"}. A copy from here would spread ${self}'s file over theirs, so none is offered: make the file here agree with theirs (or copy theirs here, on ${self}), then the schedules install again.`,
   copyUnknown: "Which machine's file is this console's is not known here, so no copy is offered: this console's own machine publishes no schedules.",
   fireSay: (host) => html`It runs on <b>${host}</b>, so Fire now goes to that machine's worker, and this page says where the request is.`,
   fireLabel: "Preview Fire now",
@@ -40,7 +41,11 @@ export function elsewhereAskOf(view, op, key, host = null) {
   return null;
 }
 
-const line = (b, small) => html`<li><span><b>${b}</b><small>${small}</small></span></li>`;
+/** One state of a request, with the card's mark for it: clock sent, play taken, done done, refused refused, hourglass no answer. */
+const STATE_ICONS = Object.freeze({ Sent: "clock", Taken: "play", Done: "done", Read: "done", Refused: "refused", "No answer": "hourglass", "Not sent": "hourglass", "Not known": "attention" });
+const line = (b, small) => html`<li>${ui.icon(STATE_ICONS[b] ?? "clock", { size: "sm" })}<span><b>${b}</b><small>${small}</small></span></li>`;
+/** Where to look when an answer is gone: the machine's own file, its runs, or the log read again. */
+const LOOK = Object.freeze({ "triggers-copy": (h) => `look at ${h}'s triggers file, or preview the copy again, which says whether ${h}'s file is this one`, "triggers-restore": (h) => `look at ${h}'s triggers file, or preview Put back again`, "cron-fire": (h) => `look at its runs and at the jobs on ${h}`, "resident-log": () => "read it again" });
 
 /**
  * Where a request is, as the card's states say it (WorkAutomationHistory `p-wah-elsewhere`): Sent and waiting, Taken, Done,
@@ -54,14 +59,20 @@ export function askLines(ask, { done = false } = {}) {
   const said = (reason) => elsewhereReasonWords(reason, { host, op: ask.op, id: ask.op === "cron-fire" ? ask.key : null, name: ask.op === "resident-log" ? String(ask.key).split(":")[0] : null });
   if (ask.state === "sent") return html`<ul class="wf-next">${line("Sent", html`${at}, waiting for ${host}'s worker`)}</ul>`;
   if (ask.state === "taken") return html`<ul class="wf-next">${line("Sent", html`${at}`)}${line("Taken", `${host}'s worker is answering it`)}</ul>`;
-  if (ask.state === "no-answer") return html`<ul class="wf-next">${line("Sent", html`${at}`)}${line("No answer", `${host} did not take it within 2 minutes; nothing was ${ask.op === "cron-fire" ? "started" : ask.op === "triggers-copy" ? "written" : "read"}`)}</ul>`;
+  const nothing = ask.op === "cron-fire" ? "started" : ask.op === "resident-log" ? "read" : "written";
+  if (ask.state === "no-answer") return html`<ul class="wf-next">${line("Sent", html`${at}`)}${line("No answer", `${host} did not take it within 2 minutes; nothing was ${nothing}`)}</ul>`;
+  if (ask.state === "withdrawn") return html`<ul class="wf-next">${line("Sent", html`${at}`)}${line("Not sent", `${host}'s worker did not take it in 30 seconds, so it was taken back off its queue; nothing was ${nothing}`)}</ul>`;
   if (ask.state === "refused") return html`<ul class="wf-next">${line("Sent", html`${at}`)}${line("Refused", `with ${host}'s own reason: ${said(ask.reason)}`)}</ul>`;
-  if (ask.state === "unknown") return html`<ul class="wf-next">${line("Sent", html`${at}`)}${line("Not known", `${host}'s worker failed while it answered, so whether it acted is not known. Look on its page.`)}</ul>`;
+  if (ask.state === "unknown") {
+    const why = ask.reason === "answer-gone" ? `${host}'s worker took it, and its answer is gone: whether it acted is not known. To see, ${(LOOK[ask.op] ?? LOOK["resident-log"])(host)}.` : `${host}'s worker failed while it answered, so whether it acted is not known. To see, ${(LOOK[ask.op] ?? LOOK["resident-log"])(host)}.`;
+    return html`<ul class="wf-next">${line("Sent", html`${at}`)}${line("Not known", why)}</ul>`;
+  }
   if (ask.op === "cron-fire" && ask.state === "applied") {
     const job = typeof ask.plan?.jobId === "string" ? ask.plan.jobId : null;
     return html`<ul class="wf-next">${line("Sent", html`${at}`)}${line("Taken", html`${host} queued it on ${ask.plan?.queue ?? "its queue"}${job === null ? "" : html` as <a class="link code" href="${hrefOf("run", { id: job })}">${job}</a>`}`)}${done ? line("Done", "its run started, and shows in its last runs") : null}</ul>`;
   }
   if (ask.op === "triggers-copy" && (ask.state === "applied" || ask.state === "unchanged")) return html`<ul class="wf-next">${line("Sent", html`${at}`)}${line("Done", ask.state === "unchanged" ? `${host}'s file was this one already` : `${host}'s worker wrote the file; schedules install again once every machine agrees`)}</ul>`;
+  if (ask.op === "triggers-restore" && (ask.state === "applied" || ask.state === "unchanged")) return html`<ul class="wf-next">${line("Sent", html`${at}`)}${line("Done", `${host}'s own file is back; schedules install again once every machine agrees`)}</ul>`;
   if (ask.op === "resident-log" && ask.state === "applied") return html`<ul class="wf-next">${line("Read", html`${at}, from ${host}`)}</ul>`;
   return null;
 }
@@ -88,6 +99,13 @@ export function copyTargetsOf(view) {
   const others = hosts.filter((h) => h.name !== self.name);
   const clockOnly = others.filter((h) => clock !== null && h.tz !== clock);
   const targets = others.filter((h) => !clockOnly.includes(h) && h.fpCron !== self.fpCron);
+  // This console's machine in the smaller part, on its own clock: its file is the one that differs, and a copy from here would
+  // spread it over the others'. No copy is offered then; the file is made to agree here first.
+  const sameClock = [self, ...others.filter((h) => !clockOnly.includes(h))];
+  const groups = new Map();
+  for (const h of sameClock) groups.set(h.fpCron, (groups.get(h.fpCron) ?? 0) + 1);
+  const most = Math.max(...[...groups.entries()].filter(([fp]) => fp !== self.fpCron).map(([, n]) => n), 0);
+  if (most > groups.get(self.fpCron)) return { unknown: false, minority: true, targets: [], clockOnly: clockOnly.map((h) => h.name), clock, from: self.name, agree: sameClock.filter((h) => h.fpCron !== self.fpCron).map((h) => h.name) };
   return { unknown: false, targets: targets.map((h) => h.name), clockOnly: clockOnly.map((h) => h.name), clock, from: self.name };
 }
 
@@ -100,9 +118,15 @@ export function copyActs(view, copy = copyTargetsOf(view)) {
   if (copy === null) return null;
   if (copy.unknown) return html`<p class="wf-sys__l">${ELSEWHERE_WORDS.copyUnknown}</p>`;
   const clock = copy.clockOnly.length > 0 && copy.clock !== null ? html`<p class="wf-sys__l">${ELSEWHERE_WORDS.copyClock(listed(copy.clockOnly), copy.clock)}</p>` : null;
+  if (copy.minority) return html`<p class="wf-sys__l">${ELSEWHERE_WORDS.copyMinority(copy.from, listed(copy.agree))}</p>${clock}`;
   if (copy.targets.length === 0) return html`${clock}<p class="wf-sys__l">${ELSEWHERE_WORDS.copyNone}</p>`;
   if (view?.role !== "operator") return html`${clock}<p class="wf-sys__l">${ELSEWHERE_WORDS.copyViewer}</p>`;
   if (!changesOffered(view)) return clock;
-  const asks = copy.targets.map((host) => askLines(elsewhereAskOf(view, "triggers-copy", host, host)));
-  return html`<div class="tk__acts">${copy.targets.map((host, i) => ui.actForm({ action: "triggers-copy", hidden: [["host", host]], label: ELSEWHERE_WORDS.copyLabel(host), kind: i === 0 ? ["sm", "primary"] : ["sm"] }))}</div>${asks}${clock}<p class="wf-sys__l">${ELSEWHERE_WORDS.copyFrom(copy.from)}</p>`;
+  // Each machine's newest request, a copy or its Put back, said under the buttons.
+  const asks = copy.targets.map((host) => {
+    const a = elsewhereAskOf(view, "triggers-copy", host, host);
+    const b = elsewhereAskOf(view, "triggers-restore", host, host);
+    return askLines(a !== null && b !== null ? (a.at >= b.at ? a : b) : a ?? b);
+  });
+  return html`<div class="tk__acts">${copy.targets.map((host, i) => ui.actForm({ action: "triggers-copy", hidden: [["host", host]], label: ELSEWHERE_WORDS.copyLabel(host), kind: i === 0 ? ["sm", "primary"] : ["sm"], icon: "box" }))}</div>${asks}${clock}<p class="wf-sys__l">${ELSEWHERE_WORDS.copyFrom(copy.from)}</p>`;
 }

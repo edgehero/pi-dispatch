@@ -3156,7 +3156,6 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     await together([
       async () => { await residentLocalRead(); await together([residentPagesRead, residentThreadRead, residentForgeReadsRead]); },
       async () => { await residentLivingRead(); exists = await residentRunsRead(); },
-      elsewhereRead,
     ]);
     if (livingRead === null) return;
     const role = residentOperator ? "operator" : "viewer";

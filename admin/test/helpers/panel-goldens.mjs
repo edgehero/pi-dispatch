@@ -1084,14 +1084,23 @@ async function build3File() {
 }
 /** triage's log read on build3 from a console on mini1: build3's plan lists its segment logs there. */
 async function logPreview(answer, label) {
-  const out = await actionWorld({ hostRequests: askingHost(answer) }).preview("resident-log-read", { host: "build3", name: "triage" });
+  // The console's own file names triage on build3, as the page's does.
+  const triggersPath = join(tempDir("panel-goldens-log-"), "triggers.json");
+  nodeFs.writeFileSync(triggersPath, `${JSON.stringify(RESIDENTS_PAIR_FILE, null, 2)}\n`);
+  const out = await actionWorld({ hostRequests: askingHost(answer), paths: { triggersPath } }).preview("resident-log-read", { host: "build3", name: "triage" });
   return openSlotAfter(await RESIDENTS_DRAW["resident-history-elsewhere.operator"](), "p-wrs2-log", { inner: answerHtml(out, answer.state === "planned" ? 200 : 409, label) });
 }
 const LOG_PLAN = Object.freeze({ name: "triage", segments: [{ segment: 42, size: 217_088 }, { segment: 41, size: 3_984_588 }, { segment: 40, size: 1_153_434 }], more: 0, current: 42, shown: null });
 const ELSEWHERE_CONFIRM = Object.freeze({
   "automation-history-elsewhere-preview.operator": () => fireElsewherePreview({ state: "planned", reason: "ready", digest: "4f".repeat(32), plan: { id: "tidy-site", flow: "tidy", queue: "pi-jobs@mini2", already: false } }, "Fire now on mini2"),
   "automation-history-elsewhere-older.operator": () => fireElsewherePreview(OLDER, "Fire now on a worker from before it"),
-  "automation-schedule-held-preview.operator": async () => copyPreview({ state: "planned", reason: "ready", digest: "5e".repeat(32), plan: { file: await build3File(), tz: "Europe/Amsterdam" } }, "Copy the triggers file to build3"),
+  "automation-schedule-held-preview.operator": async () => copyPreview({ state: "planned", reason: "ready", digest: "5e".repeat(32), plan: { file: await build3File(), tz: "Europe/Amsterdam", inLine: 3 } }, "Copy the triggers file to build3"),
+  // Copy's way back, the banner's Undo: build3's own file put back while its file is still the copy.
+  "automation-schedule-held-put-back.operator": async () => {
+    const file = await build3File();
+    const out = await actionWorld({ hostRequests: askingHost({ state: "planned", reason: "ready", digest: "7c".repeat(32), plan: { file, tz: "Europe/Amsterdam" } }) }).preview("triggers-put-back", { host: "build3", before: file.digest, copy: "c".repeat(64) });
+    return openSlotAfter(await AUTOMATION_DRAW["automation-schedule-held.operator"](), "p-wa1-held", { inner: answerHtml(out, 200, "build3's own file put back") });
+  },
   "automation-schedule-held-older.operator": () => copyPreview(OLDER, "a copy to a worker from before it"),
   "resident-history-elsewhere-preview.operator": () => logPreview({ state: "planned", reason: "ready", digest: "6d".repeat(32), plan: LOG_PLAN }, "its log read on build3"),
   "resident-history-elsewhere-older.operator": () => logPreview(OLDER, "a log read of a worker from before it"),

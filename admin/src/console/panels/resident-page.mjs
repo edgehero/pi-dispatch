@@ -36,6 +36,7 @@ import { isTodo } from "@edgehero/pi-dispatch/question-todo";
 import { needsItemsOf, needsOf, projectsByJob } from "./overview.mjs";
 import { pinControl } from "./pins.mjs";
 import { ELSEWHERE_WORDS, askLines, elsewhereAskOf } from "./elsewhere-parts.mjs";
+import { ELSEWHERE_LIMITS } from "@edgehero/pi-dispatch/setup-contract";
 import { NEXT_REFRESH_TEXT, RESIDENT_WORDS_WHOLE, ageText, canAct, changesOffered, clockHtml, dayText, exactTimeHtml, residentWordsOf, residentWordsWhole, timeHtml, unreadText } from "./common.mjs";
 import { EGRESS_OFF_TEXT, EGRESS_STAYED_TEXT, HOLD_SPENT_TEXT, PAGE_STATE_WORDS, PAGE_TONE_VIEWER, RESIDENT_LOGIN_WORDS, RESIDENT_STATE_WORDS, residentAction, residentNotionalWords, residentRestart, residentsOf, stateSentence } from "./residents.mjs";
 
@@ -987,9 +988,18 @@ function residentLogElsewhere(view, r, away, { title, help }) {
   }
   const count = plural(shown.lines.length, "line");
   const sub = `segment ${shown.segment}'s last ${count} from ${host}, newest first`;
-  const cut = shown.cut && shown.lines.length === 0 ? `Its newest line is longer than the ${RESIDENT_LOG_TAIL_KIB} KiB ${host}'s worker reads of a log's end, so none of it is drawn here.` : null;
-  const dropped = shown.dropped > 0 ? note(`${plural(shown.dropped, "older line")} of what ${host} read ${shown.dropped === 1 ? "was" : "were"} left out to keep the answer within its bound.`) : null;
-  const tail = shown.lines.length === 0 ? say(cut ?? "Its log is empty so far.") : html`<pre class="rs-log" aria-label="${`The end of segment ${shown.segment}'s log on ${host}, newest first`}">${linesHtml([...shown.lines].reverse())}</pre>`;
+  // Never "empty" where lines were left out: a line longer than the whole answer, older lines past its bound, a first line the
+  // read's window cut. Each said, whatever else is drawn.
+  const long = Number.isSafeInteger(shown.long) ? shown.long : 0;
+  const leftOut = long + shown.dropped;
+  const empty = leftOut > 0 ? `None of what ${host} read fits this answer: ${long > 0 ? `its newest ${long === 1 ? "line is" : `${long} lines are`} longer than the ${ELSEWHERE_LIMITS.logAnswerBytes / 1024} KiB it holds` : `its lines are`}, so none is drawn here.` : shown.cut ? `Its newest line is longer than the ${RESIDENT_LOG_TAIL_KIB} KiB ${host}'s worker reads of a log's end, so none of it is drawn here.` : "Its log is empty so far.";
+  const notes = shown.lines.length === 0 ? [] : [
+    ...(long > 0 ? [`${plural(long, "line")} longer than the ${ELSEWHERE_LIMITS.logAnswerBytes / 1024} KiB its answer holds ${long === 1 ? "was" : "were"} left out.`] : []),
+    ...(shown.dropped > 0 ? [`${plural(shown.dropped, "older line")} of what ${host} read ${shown.dropped === 1 ? "was" : "were"} left out to keep the answer within its bound.`] : []),
+  ];
+  if (shown.cut) notes.push(`Its first line was cut by the ${RESIDENT_LOG_TAIL_KIB} KiB of a log's end ${host}'s worker reads, so it is left out.`);
+  const dropped = notes.length > 0 ? html`${notes.map((n) => note(n))}` : null;
+  const tail = shown.lines.length === 0 ? say(empty) : html`<pre class="rs-log" aria-label="${`The end of segment ${shown.segment}'s log on ${host}, newest first`}">${linesHtml([...shown.lines].reverse())}</pre>`;
   const rows = list(plan?.segments).map((l) => [l.segment === plan.current ? `${l.segment}, its newest` : String(l.segment), `${name}.s${l.segment}.log`, { num: true, html: kib(l.size) }, read(l.segment, "Open", ["sm", "ghost"])]);
   const more = plan?.more > 0 ? note(`${plural(plan.more, "older log")} on ${host}, not listed.`) : null;
   return cardHtml({ title, help, sub, end: html`<div class="tk__acts">${read(asked, ELSEWHERE_WORDS.logAgain(host), ["sm"])}</div>`, body: html`${askLines(ask)}${tail}${dropped}${rows.length ? table(`Each segment's log on ${host}`, ["Segment", "Its log", { label: "Size", num: true }, ""], rows) : null}${more}` });
