@@ -976,7 +976,7 @@ tr.tk--asked { outline-offset: 2px; }
 .wf-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
 .wf-stat { display: grid; align-content: start; gap: 1px; padding: 12px 14px; border-radius: 14px; background: var(--surface-2); }
 .wf-card > .wf-stats .wf-stat { background: var(--surface-2); }
-.wf-main > .wf-stats .wf-stat, .wf-fold__b .wf-stat { background: var(--surface); }
+.wf-main > .wf-stats .wf-stat, .wf-main > [data-panel] > .wf-stats .wf-stat, .wf-fold__b .wf-stat { background: var(--surface); }
 .wf-stat > span { color: var(--ink-muted); font-size: 12.5px; font-weight: 650; }
 .wf-stat b { font-size: 26px; line-height: 32px; font-weight: 800; letter-spacing: -.02em; }
 .wf-stat.tone-ok b { color: var(--ok-ink); }

@@ -932,7 +932,11 @@ BUILT12 = {"WorkAutomation": " Follow-ups (#1309) is built, on today's trigger p
 # Issue #1359: the page this card draws, in the console.
 B12A = ("**Built (#1359)**, at `/automation/triggers/<row>` with its Tasks and Merging tabs, light and dark. Not yet in the console: the chain's counts (#1310), "
         "Copy the triggers file on a held schedule (#1359), Delivered (#1308) and What its jobs hold (#1311, #1320), each a tile that names its issue. "
-        "Its History and Edit tabs hold the trigger page's cards until WorkAutomationHistory and WorkAutomationEdit are built.")
+        "Its Edit tab holds the trigger page's cards until WorkAutomationEdit is built.")
+# Issue #1359 row 4: the History tab, in the console.
+B12H = ("**Built (#1359)**, at `/automation/triggers/<row>/history`, light and dark. Not yet in the console: Start now on another machine's schedule "
+        "(#1359's work on other machines) and a deleted automation's lines pasted on New automation (#1456), each a tile that names it. "
+        "The form that changes what its jobs get is on the Edit tab until WorkAutomationEdit is built.")
 HOW_TO_READ = ("The card draws the page first. Under a dashed line come its other tabs, each with its address, and then the card's own explanation: a part opened, a state, another automation, the page as another role reads it. "
                "Those are marked *For whoever builds it, not on the page*, and no page draws them together.\n\n")
 
@@ -976,7 +980,7 @@ README12 = {
         "What happened and what a job would get answer one question, \"why did it do that?\", so they share a tab. The second is one line until a person asks it. Delete sits at the foot because it is the last thing a person does here, and its lines are the only way back.\n\n"
         f"**Who sees what.** A viewer reads runs, outcomes, costs and each row of What its jobs get with its names, with no reason code, title or button; secrets are a count. An agent token reads ids, counts and a merge grant's mode. It may fire a schedule now within what a person gave it, and cancel a job; a later date and Arm again are a person's. It cannot set a grant, and ten fields are out of every dispatch tool's reach: {', '.join(f'`run.{k}`' for k in TOOL_PROOF[:-1])} and `run.{TOOL_PROOF[-1]}`.\n\n"
         "**Added on 15 Dec**, from the carry-over list: what its jobs get, the rest, with each machine's sandbox and Prepare a sandbox; refusal kinds before a change; agent tokens; Fire now and Run after on a schedule, also on another machine's.\n\n"
-        "**Where a newer decision changed the old words.** This README said Delete had an Undo while the card said it had none. Decided on 15 Dec: none, and the preview holds the lines to copy back. Fire now stood on a label automation's page with a schedule's example beside it; it belongs to a schedule. Merging in short stood here too; it is on the Overview, with a tab of its own. The runs now agree with the story the other Work cards draw.", P12),
+        "**Where a newer decision changed the old words.** This README said Delete had an Undo while the card said it had none. Decided on 15 Dec: none, and the preview holds the lines to copy back. Fire now stood on a label automation's page with a schedule's example beside it; it belongs to a schedule. Merging in short stood here too; it is on the Overview, with a tab of its own. The runs now agree with the story the other Work cards draw.", B12H),
     "WorkAutomationEdit": rd("New automation, and the Edit tab of one you have: the sentence, then every part as one line with Change, then the change in words with its lines of the file folded under them. Below: each part opened, every kind with its own fields, No limit said out loud, what is refused, and who may.",
         HOW_TO_READ +
         "The addresses are `/automation/triggers/new`, with `?starts=forge`, `schedule`, `always`, `watch` or `learning` for each kind, and `/automation/triggers/<row>/edit`.\n\n"
