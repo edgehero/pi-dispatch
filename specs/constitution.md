@@ -1093,8 +1093,10 @@ passing, on the record — issue #80.)
     nothing stopped them; the trigger is still in the live file, still a label trigger opting in to this project; the
     item is open in a whole read of the forge, in Now of the roadmap just kept, an issue, in a repository the trigger
     serves, and still someone's say-so in Now (as above); no job for it is queued or running, no question is parked on
-    it, and no open pull request closes it; and Now holds fewer items being worked than its limit. Any check that fails,
-    or cannot be read, starts nothing.
+    it, and no open pull request closes it; and Now holds fewer items being worked than its limit. **AMENDED 2026-12-20
+    (#1310):** and nothing that blocks it is open: a "blocked by" link of the forge, or an issue a goal's plan says it needs
+    ("Needs #N" in its text where the forge's link is not written); one that is not known to be closed counts as open. Any check
+    that fails, or cannot be read, starts nothing.
   - **Spend is checked before spending.** The job passes every pickup gate a labelled job passes (the budgets, the
     allocation, pause windows, the kill switch, the cost cap, private endpoints) before any reserve or container.
   - **Provenance and audit.** The job and its run record carry `startedBy: "roadmap-drive"`, the project and the
@@ -1310,12 +1312,21 @@ passing, on the record — issue #80.)
   who asked is written by the worker that opened it, from the forge's own answer, and by nothing else. The self refusal is
   untouched: pi-dispatch's own label on that issue starts nothing, also where the receiver signs in as another account.
 
+  What it does NOT admit, each of which the tests try: a task asked for by an agent token, a viewer, the fleet chat or a
+  kept page; another trigger, project or repository in the place of one that is gone; a field beyond the four; a trigger
+  that runs a command, starts several runs at once or starts on a date; a second issue or a second run from one confirm, a
+  double press, two tabs or a lost answer; a job for an issue the forge refused; a forge payload that carries `startedBy` or
+  `newTask`; and an issue pi-dispatch's account opened any other way taken for a person's. `CONST-MERGE-NEVER-AUTOMATIC`'s
+  own author check is not widened: the merge gate leaves the pull request of such an issue to a person where the issue's
+  author is an account with no write access of its own.
+
   **AMENDED 2026-12-20 (#1310): A GOAL, which opens issues and starts nothing.** A signed-in operator may confirm a goal of up
   to 8 tasks for one project with a roadmap, in New task or on the fleet chat's card bound to its very body (`chat-card`: the
   person's own session and ticket, never the fleet chat's or a tool's). **The say-so is the operator's**, as above. **It writes
   the items and places them, and starts nothing**: the host that keeps the project's roadmap opens each issue once with
   pi-dispatch's own forge identity, records on its work record who confirmed it (`openedFor`, from the forge's own answer, with
-  no run named), links what waits on what, and places it as that person's move (the roadmap drive exception's say-so). It adds
+  no run named), says what waits on what (a "blocked by" link where the forge's was measured, else "Needs #N" in its text, which
+  drive reads too and waits for), and places it as that person's move (the roadmap drive exception's say-so). It adds
   no label, queues no job and names no trigger: the roadmap's drive or a person's label starts each, under every gate and
   reserve as ever. Its words are the person's and stay data to every agent that reads the issue (`CONST-ISSUE-TEXT-IS-DATA`).
   What it does NOT admit: a goal asked for by an agent token, a viewer, a tool, a kept page or the fleet chat without the
@@ -1324,14 +1335,6 @@ passing, on the record — issue #80.)
   asked again); and an issue pi-dispatch's account opened any other way taken for a person's. `CONST-MERGE-NEVER-AUTOMATIC`'s
   author check is not widened: where pi-dispatch opens GitHub's issues as its App and the automation that works on them holds
   a merge grant, every task would be left to a person, so the goal is refused before anything is made.
-
-  What it does NOT admit, each of which the tests try: a task asked for by an agent token, a viewer, the fleet chat or a
-  kept page; another trigger, project or repository in the place of one that is gone; a field beyond the four; a trigger
-  that runs a command, starts several runs at once or starts on a date; a second issue or a second run from one confirm, a
-  double press, two tabs or a lost answer; a job for an issue the forge refused; a forge payload that carries `startedBy` or
-  `newTask`; and an issue pi-dispatch's account opened any other way taken for a person's. `CONST-MERGE-NEVER-AUTOMATIC`'s
-  own author check is not widened: the merge gate leaves the pull request of such an issue to a person where the issue's
-  author is an account with no write access of its own.
 
   **A COMMENT INTO A RUNNING RUN, added for steering (`REQ-STEER-RUNNING-JOB`, issue #646 part 2).** Since a
   steer-armed comment trigger exists, this gate also governs **which comments enter a run that is already going**,
@@ -2242,3 +2245,4 @@ passing, on the record — issue #80.)
 | 2026-12-20 (Google plan retest) | `CONST-RETRY-INFRA-ONLY` and `CONST-BUDGET-BEFORE-TOKENS` UNCHANGED, checked. No new retry, billing authority or exit code. |
 | 2026-12-20 (retry suggestions) | `CONST-RETRY-INFRA-ONLY` and `CONST-BUDGET-BEFORE-TOKENS` UNCHANGED, checked. The web console changes which retries it suggests. The worker and paid actions are untouched. |
 | 2026-12-20 (#1310, a goal as several tasks) | **`CONST-TRIGGER-AUTHOR-GATE` AMENDED**, three places: AN OPERATOR START gains A GOAL, which opens up to 8 issues for one project, records them as the person's and places them as their moves, and starts nothing and adds no label, with what it does not admit; the roadmap drive exception's say-so gains Keep the goal moving, a confirmed plan's later items entering Now as that person's placement for 30 days at most, never past the Now limit (the owner's decision of 9 Dec, question 2); and the follow-up clause takes the confirm for the author's write access on an issue a plan opened, on the same two conditions as New task's. **UNCHANGED, checked**: `CONST-MERGE-NEVER-AUTOMATIC` (no merge or approval call; a goal whose every task a merge grant would leave to a person is refused), `CONST-BUDGET-BEFORE-TOKENS` (a plan spends nothing; a run drive starts reserves at its pickup as ever), `CONST-TOKEN-SCOPED-PER-JOB` (the issues are opened and linked with the worker's own identity, which no container sees), `CONST-ISSUE-TEXT-IS-DATA` (the person's words reach a job as the issue's text, fenced as ever), `CONST-RETRY-INFRA-ONLY` (a forge's refusal of a task is an answer, never retried; an answer that says nothing is never asked again), `CONST-HMAC-OVER-RAW-BODY` (no delivery path moves). |
+| 2026-12-20 (#1310, drive waits) | **`CONST-TRIGGER-AUTHOR-GATE` AMENDED**, the roadmap drive exception's "Checked again before every start": nothing that blocks the item is open, a forge's "blocked by" link or what a goal's plan says it needs, one not known to be closed counting as open (the owner's decision of 15 Dec). A GOAL moves after New task's own list of what it does not admit, and says that what a task needs is a link only where the forge's was measured. **UNCHANGED, checked**: `CONST-BUDGET-BEFORE-TOKENS` (the blockers are read from the update's read and the plan, before any claim or reserve), `CONST-MERGE-NEVER-AUTOMATIC`. |

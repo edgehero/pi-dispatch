@@ -197,7 +197,7 @@ type in its boxes.
 A goal of up to 8 tasks for this project, written in [New task](console.md#a-goal-as-several-tasks) or drafted by the fleet
 chat, becomes a **plan** once a person confirms it (issue #1310, [the delivery chain](workflows.md#the-delivery-chain)). The
 host that keeps the roadmap takes it on its next tick, as it takes an add or a make: it opens each issue with pi-dispatch's own
-identity, links what waits on what ("blocked by" on GitHub and Forgejo, "Needs #12" in the text on GitLab and Azure DevOps),
+identity, says what waits on what ("blocked by" on Forgejo, "Needs #12" in the text on GitHub, GitLab and Azure DevOps),
 and places each as the confirming person's move: into Now while it has room under its limit, else into Next. A plan never
 puts an item past the Now limit, and it starts nothing and adds no label.
 
@@ -208,8 +208,13 @@ lanes, and the plan stands beside them in short: its words (an operator's alone)
 confirmed it and when, until when it keeps moving, what stands in Now and what goes there next, with **Open the plan** and
 **Close plan**, which moves nothing back. A viewer reads its state, its counts and its references with their lanes.
 
+Drive starts an item of Now only once nothing that blocks it is open: a "blocked by" link the read found, or an issue a plan
+says the item needs, which drive reads from the plan wherever it stands in the text. One not known to be closed (a read cut
+short, a task of the plan whose issue nobody knows) counts as open, and the Drive card says which item waits for which.
+
 GitHub's "blocked by" link is written from GitHub's documented REST API (`POST .../dependencies/blocked_by`, naming the
-blocking issue by its own id) and has not been measured on github.com yet; Forgejo's was measured on Forgejo 15. A link the
+blocking issue by its own id) and has not been measured on github.com, so it is off (`GITHUB_BLOCKED_BY_MEASURED`): until a
+person measures it there, what a task needs stands in its text on GitHub too. Forgejo's was measured on Forgejo 15. A link the
 forge refuses (a repository with dependencies switched off answers 404) is said on the plan's page, and its issue is there
 all the same.
 

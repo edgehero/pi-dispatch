@@ -1999,14 +1999,16 @@ change before anything is made. **Up**, **Down** and **Take out** change the ord
 tasks go into Now by themselves and until when, what starts, that the project's own goals stay, and each task's text. Where drive's
 real starts are on it is the yellow one, and names the most the tasks may cost. There is no undo: an issue is never deleted on a
 forge. It is refused where the project has no roadmap, where no machine keeps its roadmap, where a text holds what looks like a key,
-and where the automation's merge grant would leave every task to a person (`author-not-writer`) because pi-dispatch opens GitHub's
-issues as its App.
+where a task's text on GitLab has a line that starts with `/` (GitLab would take it as a quick action), and where the automation's
+merge grant would leave every task to a person (`author-not-writer`) because pi-dispatch opens GitHub's issues as its App. The same
+goal confirmed again within 15 minutes, from a second tab or a form sent again, opens the page of the plan the first made.
 
 After **Confirm** the page is the plan's, at `/tasks/new?goal=1&project=<id>&plan=<id>`: what became of each task as the machine
 that keeps the roadmap makes them (made, with its number and its place; not known, never asked again, with **Look on GitHub** and
 **Add it by its number**; refused, with **Try this one again** after its own preview), then the plan's record: the goal, how many
 are done, its state (open, done, closed), who confirmed it and when, what it moved by itself, and each issue with where it is and
-what starts it. **Close plan** shows its preview: it moves nothing back, closes no issue and stops no run. The plan stands on the
+what starts it, read from its record (a task a person started is said as started). **Close plan** shows its preview: it moves
+nothing back, closes no issue and stops no run. Close plan and Try this one again wait while the machine is making the issues. The plan stands on the
 project's Roadmap too, in short, and each item it placed carries the mark **from a plan**. A viewer reads it there as its state, its
 counts and its references with their lanes: never the goal's words, its date, a title or a text. [Workflows](workflows.md#the-delivery-chain)
 says what a plan does on the roadmap.

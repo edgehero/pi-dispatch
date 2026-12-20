@@ -403,22 +403,27 @@ the project's roadmap, which:
   no second press, second tab or restart makes two of one task, and an answer that says nothing is never asked again;
 - records on each issue's work record who confirmed it (`openedFor`), so its follow-ups stand on that person's confirm
   where the forge names pi-dispatch's account as the author;
-- writes what waits on what as a "blocked by" link on GitHub and Forgejo, and as "Needs #12" in the issue's text on GitLab,
-  Azure DevOps and between two forges, until their links are measured (#1250, #1253);
+- writes what waits on what as a "blocked by" link on Forgejo, and as "Needs #12" in the issue's text on GitHub (until its
+  link is measured on github.com), GitLab and Azure DevOps (until their labs have, #1250 and #1253), and between two forges;
 - places each issue as your own move: the first ones into Now while it has room under the project's Now limit, the rest
   into Next, in order, after what is there;
-- starts nothing and adds no label. The roadmap's drive, or a person with the label, starts each.
+- starts nothing and adds no label. The roadmap's drive, or a person with the label, starts each. Drive starts one only once
+  what it needs has closed: a forge's "blocked by" link, or what the plan says it needs, which drive reads from the plan.
 
 **Keep the goal moving.** While the plan is open, and for 30 days after its confirm at most, each of its issues that
 closes lets the next one of it still in Next into Now, as the placement of the person who confirmed it, once Now has room.
-It never goes past the Now limit, and one a person moved elsewhere, dropped or pinned is passed over. A plan is done when
+Where Now was full at the confirm and none of the plan's issues stands in Now, the first of them goes in once there is
+room. It never goes past the Now limit, only moves an issue it put in Next itself, and one a person moved elsewhere,
+dropped or pinned is passed over. Close plan stops it at once, a move the machine was about to make too. A plan is done when
 every issue it made has closed, closes by itself after its 30 days, and a person may close it at any time with Close plan,
 which moves nothing back, closes no issue and stops no run. Its record, and the mark "from a plan" on each item it placed,
 are on the project's Roadmap.
 
 **On an automation's page.** Its chain draws the six stages as this automation's fields set them, a stage that is not
 set dashed with the field that would set it, and under each, over the last 30 days, how many passed it, how many went to a
-person there and what was paid, from the work records of the items its runs worked on.
+person there and what was paid. Plan counts the plans of the project whose goals the automation works on, and the issues
+they opened; Build its own runs, a schedule's included; the rest the work records of the items its runs worked on, a merge
+review by its item. A count that could not be read says so, never 0.
 
 ## What is not supported
 

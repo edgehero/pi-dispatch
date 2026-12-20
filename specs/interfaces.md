@@ -14111,7 +14111,8 @@ handed to a job: a job reads issue text with its own token (`CONST-ISSUE-TEXT-IS
   a minute's tick after the mark, so switching the automation on starts no update for what passed meanwhile.
   **AMENDED 2026-12-07 (#1254, drive's shadow)**: `roadmap:<p>:drive`, the journal of what drive would start (the newest
   200 rows `{ at, jobId, roadmap, would, reason }`, `reason` one of `next-in-now`, `now-empty`, `now-full`,
-  `nothing-to-start`, `no-trigger`, `queue-unread`), written after each update kept in drive mode; and
+  `nothing-to-start`, `no-trigger`, `queue-unread`, and since 2026-12-20 (#1310) `waits-for-blockers` with `waits: { ref, on }`,
+  `INT-ROADMAP-DRIVE`), written after each update kept in drive mode; and
   `roadmap:<p>:drive:compared`, the newest 50 comparisons `{ at, jobId, started, would, same }`, one for each run a person
   started with the project's drive trigger on an issue, against the journal's last row before the job was queued.
   Neither starts a run.
@@ -14273,10 +14274,12 @@ handed to a job: a job reads issue text with its own token (`CONST-ISSUE-TEXT-IS
   roadmap's lock by the change of the proposal that settles the request (`editProposal`'s `answered`: the console's Apply of one request, and Keep as
   is of one or of all), read for the newest 200, and gone 35 days after its last write. Its reader is the worker's council
   (`INT-COUNCIL-RECORD`). An earlier console writes none.
-- **`roadmap:<p>:plans` (ADDED 2026-12-20, #1310, a goal as several tasks)**: a hash of plan id (16 hex) to the plan record,
+- **`roadmap:<p>:plans` (ADDED 2026-12-20, #1310, a goal as several tasks)**: a hash of plan id (16 hex, `planIdOf`: the digest of
+  the goal's words, kept as `digest`, for each quarter hour, so the same goal confirmed again within 15 minutes names the plan the
+  first made) to the plan record,
   JSON, `worker/src/goal-plan.mjs` (`planOf`, the issue's `plan:<project>:<id>`, kept as one field of one hash a project so a
   Roadmap reads every plan of it in one read): `{ v: 1, id, project, goal, by, who: { by, via }, at, until, state, tasks,
-  moved, host?, takenAt?, endedAt?, closedBy? }`. `goal` the person's words (at most 600 characters, an operator's alone);
+  moved, digest?, host?, takenAt?, endedAt?, closedBy? }`. `goal` the person's words (at most 600 characters, an operator's alone);
   `by` a date or null; `who.by` the console token that confirmed it and `via` `new-task` or `chat`; `until` 30 days after
   `at` (`PLAN_MOVING_MS`). `state`: `asked` (the console's confirm wrote it), `making` (a host claimed it, `host`, `takenAt`),
   `open`, then `done` (every issue it made closed), `closed` (`closedBy` a token, or null where its 30 days ran out) or
@@ -14284,7 +14287,10 @@ handed to a job: a job reads issue text with its own token (`CONST-ISSUE-TEXT-IS
   id?, actor?, lane?, placedAt?, madeAt?, closedAt?, why?, status?, linked?, unlinked?, texted?, again?, title?, text? }`,
   `state` one of `asked`, `taken`, `made`, `unknown`, `refused`, `why` one of `PLAN_TASK_WHY`; `title` and `text` the person's
   words, kept while it is asked, taken or refused (for Try this one again), a title while it is not known (a later task's text
-  names it by it), and none once its plan has ended. `moved` what the plan moved into Now by itself, `{ ref, at }`, at most 8.
+  names it by it), and none once its plan has ended. `moved` what the plan moved into Now by itself, `{ ref, at, why? }`, at
+  most 8, `why` `closed` (one of its issues closed) or `room` (none of its open issues stood in Now). A record read from the
+  key holds the confirm's bounds (`goalOf`'s on every task not yet made, with GitLab's quick actions) or is passed over, and
+  keeps the goal moving until `until` or 30 days after `at`, whichever is sooner (`planUntil`).
   Every write is one compare and set of the field; a new plan finds room among at most 20 (`PLANS_MAX`), the oldest ended plan
   making it; one that ended is kept 30 days (`PLAN_KEEP_MS`). No expiry on the key. Writers: the console's `plan-create`
   (`asked`), `plan-close` (`closed`) and `plan-task-again` (a refused task back to `asked`); the host that keeps the roadmap
@@ -14403,7 +14409,10 @@ handed to a job: a job reads issue text with its own token (`CONST-ISSUE-TEXT-IS
   Now holds fewer items than its limit and every task of the plan before it went there; else at the end of Next. Later, while
   the plan is open and within its 30 days, one of its issues found closed lets its first issue still in Next, unpinned and
   not moved there before, into Now, once Now has room: never past the limit, and one a person moved, dropped or pinned is
-  passed over. Nothing of a plan's moves counts toward `ROADMAP_EDITS_PER_HOUR`, which bounds jobs and residents; it is the
+  passed over. **CORRECTED 2026-12-20 (#1310, the reviews)**: only an issue the plan itself placed in Next moves (its task's
+  `lane` is `next`); where none of the plan's open issues stands in Now, its first in Next moves once there is room, once; and
+  the plan's own write (its `moved`) comes before the roadmap's, so a plan a person closed in between moves nothing, and a
+  roadmap write that is not applied puts the plan back as it was. Nothing of a plan's moves counts toward `ROADMAP_EDITS_PER_HOUR`, which bounds jobs and residents; it is the
   person's, as a confirm of theirs in the console is. Tests: `worker/test/goal-plan.test.mjs`.
 
 ## INT-ROADMAP-DRIVE
@@ -14432,6 +14441,14 @@ handed to a job: a job reads issue text with its own token (`CONST-ISSUE-TEXT-IS
   (`readItem`, bounded at 15 s; an Azure work item, whose state the reader leaves unread, is open when the update's whole
   read held it), in Now of the roadmap in force and someone's say-so there (`personsNow`); nothing works on it and Now holds
   fewer items being worked than its limit, both read again just before the claim; no claim is held for it.
+  **AMENDED 2026-12-20 (#1310, drive waits; the owner's decision of 15 Dec)**: and nothing that blocks it is open
+  (`openBlockers`, `worker/src/roadmap-drive.mjs`): an issue the forge's "blocked by" link on its fact names, or one a goal's plan
+  says it needs (`planNeedsOf`, `worker/src/goal-plan.mjs`: its "Needs #N", which on a forge whose link is not written only the plan
+  knows), each closed only where the update's read was whole and does not hold it among the open items, or holds it among what
+  closed in the last 14 days; a need whose issue nobody knows (`unknown:<plan>:<n>`) never closes. `driveCandidate` then takes the
+  next item of Now that waits for nothing, and where every one it could start waits, journals `waits-for-blockers` with `waits: {
+  ref, on }` (the first that waits and what it waits for, at most 8), which the Roadmap tab says; the starter reads the blockers
+  again before its claim and answers `blocked`. Tests: `worker/test/goal-plan.test.mjs`.
 - **The claim and the audit row**: `roadmap:<p>:drive:claims`, a hash of reference to `{ d, q }` (the delivery id, and
   whether its job was queued), set (HSETNX) before the job is queued; `roadmap:<p>:drive:seq` numbers the claims. The
   store's write releases a claim in its compare and set's script as the item leaves Now (the placed hash loses it), and
@@ -23386,3 +23403,4 @@ is said before a run draws it.
 | 2026-12-20 (#1359 row 11, the recheck of work on other machines) | **`INT-HOST-REQUESTS` AMENDED**: a copy's kept file named by both digests, the file it replaced and the copy, and a Put back held to that pair (after copies C1 then C2, A is never put back over C2); a Put back keeps no file; every triggers-file tmp opened `wx`. **`INT-HOST-REGISTRY-CONTRACT` AMENDED**, NEW field `putBack` (`<before>:<copy>`), so a console offers Put back where a person looks later. |
 | 2026-12-20 (#1359 row 11, the review of work on other machines) | **`INT-HOST-REQUESTS` AMENDED**, NEW bullet: `cron-fire` held to every gate of a Fire now on the host's own console (run roots, the flow's gate, the hour's start taken before the latch, `count-start`), the kept file named by its digest and written without following a link, the newest four, a copy's plan counting the jobs in line, the NEW `triggers-restore`, a log's answer filled from its newest line, an answer kept apart returned without a log's lines (the events stream), a kept-apart apply withdrawn when not taken; the reasons and the effect they add. **UNCHANGED, checked**: `INT-TRIGGERS-FILE-CONTRACT`, `INT-HOST-REGISTRY-CONTRACT`, `INT-CONSOLE-AUDIT-LOG` (one more kind, `triggers-put-back`, through the same funnel). |
 | 2026-12-20 (#1310, a goal as several tasks, and an automation's chain counted) | **`INT-ROADMAP-STATE` AMENDED**, NEW bullet `roadmap:<p>:plans`: the plan record, its states and its tasks', who writes each, how long it is kept, and that a task's own words go once its issue is made. **`INT-ROADMAP-EDIT` AMENDED**, NEW bullet "A plan's moves": each issue placed as the confirming person's move, the log row's `ask: "plan"`, `plan` and `moving`, the Now limit never passed, and Keep the goal moving. **`INT-WORK-RECORD` AMENDED**: `openedFor` is also written for an issue a plan opened, with no run named. **`INT-CONSOLE-CHAT-API` AMENDED**: `dispatch_plan`, 58 tools, its card bound to its body. **UNCHANGED, checked**: `INT-TRIGGERS-FILE-CONTRACT` (no trigger field moves here: `run.review` is #1310's next part; the drive trigger and the merge grant are read as they are), `INT-NEW-TASK-ASKS` (a goal is no ask of `tasks:new`), `INT-ROADMAP-DRIVE` (drive starts what a person put in Now as before; waiting on what blocks a task is #1310's next part), `INT-ROADMAP-ITEMS` (the reads are unchanged; GitHub's maker answers the issue's `id` beside its number, for its blocked-by link). |
+| 2026-12-20 (#1310, the reviews' fixes: drive waits, GitHub's text, a close that stops a move) | **`INT-ROADMAP-DRIVE` AMENDED**: drive starts an item only once nothing that blocks it is open, the forge's "blocked by" links and a goal's plan's needs, and journals `waits-for-blockers` with which waits for which; the starter answers `blocked`. **`INT-ROADMAP-STATE` CORRECTED**, the plans bullet: a plan's id is its words' for each quarter hour, so the same goal confirmed twice is one plan; its record keeps its `digest`; a move it made says why (`closed` or `room`, one more where none of its open issues stands in Now); it keeps the goal moving until its `until` but never past 30 days after its confirm; and a record is acted on only within a confirm's bounds. **`INT-ROADMAP-EDIT` CORRECTED**, a plan's moves: its own write comes first, so a plan a person closed moves nothing, and only an issue it put in Next itself moves. GitHub's "blocked by" link is off until it is measured on github.com (`GITHUB_BLOCKED_BY_MEASURED`): there what a task needs stands in its text. |
