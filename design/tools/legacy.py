@@ -44,9 +44,9 @@ REPLACED_BY = {
     "RoadmapStates": ("WorkRoadmapRun", "the roadmap in its other states"), "RoadmapContract": ("WorkRoadmapRun", "what it read, and the checks"),
     # Automation
     "AutomationScreen": ("WorkAutomations", "the whole page"), "TriggersScreen": ("WorkAutomations", "the list; Which rule would run on WorkEventCheck"), "TriggersViewer": ("WorkAutomations", "as a viewer"),
-    "TriggerDetail": ("WorkAutomationHistory", "Fire now, its runs, other kinds"), "TriggerEnvironment": ("WorkAutomationHistory", "What its jobs get, on each machine"),
+    "TriggerDetail": ("WorkAutomation", "its tabs: History's Fire now, runs and other kinds; Edit's every field and trust"), "TriggerEnvironment": ("WorkAutomationHistory", "What its jobs get, on each machine"),
     "TriggerEnvironmentChange": ("WorkAutomationEdit", "the change and what it refuses"), "TriggerEditor": ("WorkAutomationEdit", "the whole page"),
-    "TriggerMergeGrant": ("WorkAutomationHistory", "Merging, by what a change touches"), "WatchScreen": ("WorkWatchLearn", "Sources, Watch rules, its findings"), "WatchBoard": ("WorkWatchLearn", "findings and its board"),
+    "TriggerMergeGrant": ("WorkAutomation", "its Merging tab"), "WatchScreen": ("WorkWatchLearn", "Sources, Watch rules, its findings"), "WatchBoard": ("WorkWatchLearn", "findings and its board"),
     "DispatchersScreen": ("WorkWatchLearn", "every dispatcher, with none chosen"), "DispatcherScreen": ("WorkWatchLearn", "what one may do, How it decides, and what waits for #1268"), "DispatcherShadow": ("WorkWatchLearn", "one that decides in shadow"),
     "DispatcherWorkflow": ("WorkWatchLearn", "one that follows something in steps"), "ResidentsScreen": ("WorkResidentEdit", "the summary, Needs a look, Resume, every state"), "ResidentsViewer": ("WorkAutomations", "as a viewer"),
     "ResidentsCompact": ("WorkAutomations", "always on"), "ResidentDetail": ("WorkResident", "the whole page"), "ResidentPage": ("WorkResident", "its page"),
