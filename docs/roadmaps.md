@@ -212,7 +212,8 @@ Drive starts an item of Now only once nothing that blocks it is open: a "blocked
 says the item needs, which drive reads from the plan wherever it stands in the text (a plan that ended says nothing more). A
 blocker counts as closed only where its own repository was read whole and no longer holds it, or the forge says so when drive
 reads it alone just before a start: one in a repository the project does not hold, one reopened since, one added since the
-read and one a task of the plan whose issue nobody knows all wait. An item with more than 20 blockers waits for you. The Drive
+read and one a task of the plan whose issue nobody knows all wait. An item with more than 20 blockers waits for you, and so
+does one whose own links could not be read whole just before the start. The Drive
 card says which item waits for which, and drive tries the next item of Now meanwhile.
 
 GitHub's "blocked by" link is written from GitHub's documented REST API (`POST .../dependencies/blocked_by`, naming the

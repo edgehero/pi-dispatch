@@ -298,3 +298,9 @@ test("the plan's record reads whether each issue started before it says it did n
   assert.match(unread, /api#177 Now Not known whether it started: its record could not be read\./);
   assert.match(text(await draw({})), /api#177 Now Not started\. Start it with the label pi:fix\./);
 });
+
+test("the Drive card names a wait on links not read whole by the worker's own word", async () => {
+  const worker = await import("@edgehero/pi-dispatch/roadmap-drive");
+  const { DRIVE_LINKS_UNREAD } = await import("../src/console/panels/roadmap.mjs");
+  assert.equal(DRIVE_LINKS_UNREAD, worker.DRIVE_LINKS_UNREAD);
+});

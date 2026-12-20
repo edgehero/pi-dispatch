@@ -19,7 +19,7 @@
  * entry into Now queues one job; it is queued with no semantic window (`enqueueLateForgeJob`), so it neither swallows a
  * person's later label job nor is swallowed by an earlier one. The item gets a note saying drive started it. Anything that fails or cannot be read starts nothing, with a closed reason.
  */
-import { DRIVE_BLOCKERS_MAX, DRIVE_STARTED_BY, DRIVE_STOP_KEY, blockersOf, driveRealKey, servedItem, servedMembersOf } from "./roadmap-drive.mjs";
+import { DRIVE_BLOCKERS_MAX, DRIVE_LINKS_UNREAD, DRIVE_STARTED_BY, DRIVE_STOP_KEY, blockersOf, driveRealKey, servedItem, servedMembersOf } from "./roadmap-drive.mjs";
 import { labelDeferredStart } from "./deferred-start.mjs";
 import { mergePolicyDigest } from "./merge-policy.mjs";
 import { jobLockFields } from "./triggers.mjs";
@@ -104,7 +104,8 @@ export function driveJobFields({ trigger, index, scope, number, item, project, r
  * job (`enqueueForgeJob`), `queuePaused()`, `audit` the roadmap audit file, `note(scope, number, text)` the item's note.
  * `planNeeds(project)` what a goal's plan says each item needs (`planNeedsOf`), and `readLinks(member, ref)` one item's facts read
  * alone (`readRoadmapItem`: `{ item }` with its `blockedBy`, `{ closed }`, `{ missing }` or `{ noReader }`), by which the starter
- * reads, before its claim, the item's own links as they are now and every blocker the open items of the read do not hold.
+ * reads, before its claim, the item's own links as they are now and every blocker the open items of the read do not hold; links
+ * it could not read whole (`linksUnread`) are a wait, named `DRIVE_LINKS_UNREAD`.
  * `start({ project, would, facts })` answers `{ outcome, reason?, jobId?, ref?, on? }`. Never throws.
  */
 export function makeDriveStarter({ redis, store, projects = () => [], driveTriggers = () => [], readItem, projectIdOf, enqueue, busyRefs = async () => new Set(), queuePaused = async () => false, planNeeds = async () => new Map(), readLinks = null, audit, note = async () => {}, now = () => Date.now(), log = () => {}, readTimeoutMs = DRIVE_READ_TIMEOUT_MS }) {
@@ -127,11 +128,16 @@ export function makeDriveStarter({ redis, store, projects = () => [], driveTrigg
 	const blockersNow = async ({ would, fact, facts, needs }) => {
 		const judged = blockersOf(would, { facts, needs });
 		let own = [];
+		let ownUnread = fact.linksUnread === true;
 		if (typeof readLinks === "function") {
 			const got = await bounded(Promise.resolve(readLinks(fact.member, would)));
 			if (got?.closed === true) return { closed: true };
 			own = Array.isArray(got?.item?.blockedBy) ? got.item.blockedBy : [];
+			// Its own links not read whole now (a links read that failed, more blockers than the answer held): a link it has may be
+			// one not seen, so it waits, for the next update or for a person.
+			ownUnread = got?.item?.linksUnread === true;
 		}
+		if (ownUnread) return { on: [DRIVE_LINKS_UNREAD] };
 		const all = [...new Set([...judged.open, ...judged.unknown, ...judged.closed, ...own])].filter((b) => typeof b === "string" && b !== would);
 		if (all.length > DRIVE_BLOCKERS_MAX) return { on: all.slice(0, 8) };
 		if (judged.open.length > 0) return { on: judged.open.slice(0, 8) };

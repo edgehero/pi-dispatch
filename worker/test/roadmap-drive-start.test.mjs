@@ -241,3 +241,47 @@ test("issue #1310: before its claim the starter reads each blocker alone: one in
 	states.set(A(7), "open");
 	assert.deepEqual(await starter({ readLinks: forgeNow({ [A(2)]: [A(7)] }) }).s.start({ project: "web", would: A(2), facts: read([]) }), { outcome: "blocked", ref: A(2), on: [A(7)] });
 });
+
+test("issue #1310: links not read whole are a wait: GitHub's 21st blocker past its first 20, and a Forgejo or GitLab links read that failed", async () => {
+	const { readRoadmapItem } = await import("../src/roadmap-items.mjs");
+	const { ITEM_QUERY, ISSUES_QUERY, githubRoadmapItemReader, githubRoadmapReader } = await import("../src/roadmap-items-github.mjs");
+	const { forgejoRoadmapItemReader } = await import("../src/roadmap-items-forgejo.mjs");
+	const { gitlabRoadmapItemReader } = await import("../src/roadmap-items-gitlab.mjs");
+	// GitHub, as its GraphQL answers: the first 20 of 21 blockers listed, all closed, and their count; the 21st, open, unlisted.
+	for (const q of [ITEM_QUERY, ISSUES_QUERY]) assert.match(q, /blockedBy\(first: 20\) \{ totalCount nodes/);
+	const blockers = Array.from({ length: 21 }, (_, i) => 100 + i);
+	const node = (number, state) => ({ __typename: "Issue", number, state, updatedAt: "2026-12-20T00:00:00Z", parent: null, subIssues: { nodes: [] }, blocking: { nodes: [] }, blockedBy: { totalCount: number === 2 ? 21 : 0, nodes: number === 2 ? blockers.slice(0, 20).map((n) => ({ number: n, repository: { nameWithOwner: "acme/web" } })) : [] } });
+	const request = async (route, { variables: { number } }) => ({ status: 200, data: { data: { repository: { issueOrPullRequest: node(number, number === 2 || number === 120 ? "OPEN" : "CLOSED") } } } });
+	const github = (member, ref) => readRoadmapItem({ member, ref, readerFor: () => githubRoadmapItemReader({ request }) });
+	assert.equal((await github("github:acme/web", A(2))).item.linksUnread, true);
+	const read = { ...FACTS, items: [{ ...FACTS.items[0], blockedBy: blockers.slice(0, 20).map(A) }, FACTS.items[1]], repos: [{ member: "github:acme/web", state: "read" }] };
+	const many = starter({ readLinks: github });
+	assert.deepEqual(await many.s.start({ project: "web", would: A(2), facts: read }), { outcome: "blocked", ref: A(2), on: ["its links unread"] });
+	assert.equal(many.queued.length, 0);
+	// The list read says the same of an issue whose blockers it did not list whole.
+	const list = githubRoadmapReader({ request: async () => ({ status: 200, data: { data: { repository: { issues: { pageInfo: { hasNextPage: false }, nodes: [{ ...node(2, "OPEN"), title: "T", author: null }] }, pullRequests: { pageInfo: { hasNextPage: false }, nodes: [] } } } } }) });
+	assert.equal((await list("acme/web", { limit: 10 })).items[0].linksUnread, true);
+	// An answer with no count: a full first page may hold more, and is not read whole; one under it is.
+	const noCount = (count) => async () => ({ status: 200, data: { data: { repository: { issueOrPullRequest: { ...node(2, "OPEN"), blockedBy: { nodes: blockers.slice(0, count).map((n) => ({ number: n, repository: { nameWithOwner: "acme/web" } })) } } } } } });
+	assert.equal((await readRoadmapItem({ member: "github:acme/web", ref: A(2), readerFor: () => githubRoadmapItemReader({ request: noCount(20) }) })).item.linksUnread, true);
+	assert.equal((await readRoadmapItem({ member: "github:acme/web", ref: A(2), readerFor: () => githubRoadmapItemReader({ request: noCount(19) }) })).item.linksUnread, undefined);
+	// Forgejo: the issue answers, its /dependencies does not. GitLab: its /links does not. Neither is taken for no links.
+	const forgejo = forgejoRoadmapItemReader({ request: async (method, path) => {
+		if (/\/issues\/2$/.test(path)) return { number: 2, state: "open", updated_at: "2026-12-20T00:00:00Z" };
+		if (/\/dependencies/.test(path)) throw Object.assign(new Error("x"), { status: 500 });
+		if (/\/blocks/.test(path)) return [];
+		return { internal_tracker: { enable_issue_dependencies: true } };
+	} });
+	assert.equal((await readRoadmapItem({ member: "forgejo:acme/web", ref: "forgejo:acme/web#2", readerFor: () => forgejo })).item.linksUnread, true);
+	const gitlab = gitlabRoadmapItemReader({ request: async (method, path) => {
+		if (/\/links$/.test(path)) throw Object.assign(new Error("x"), { status: 502 });
+		if (/\/issues\/2$/.test(path)) return { iid: 2, state: "opened", updated_at: "2026-12-20T00:00:00Z" };
+		return { data: { project: { workItems: { nodes: [] } } } };
+	} });
+	assert.equal((await readRoadmapItem({ member: "gitlab:acme/web", ref: "gitlab:acme/web#2", readerFor: () => gitlab })).item.linksUnread, true);
+	// The starter takes such an answer for the item's own links now: it waits.
+	const failed = starter({ readLinks: async (member, ref) => ({ item: { ref, member, kind: "issue", blockedBy: [], linksUnread: true } }) });
+	assert.deepEqual(await failed.s.start({ project: "web", would: A(2), facts: { ...FACTS, repos: [{ member: "github:acme/web", state: "read" }] } }), { outcome: "blocked", ref: A(2), on: ["its links unread"] });
+	// A links read that answered whole is no wait.
+	assert.equal((await starter({ readLinks: async (member, ref) => ({ item: { ref, member, kind: "issue", blockedBy: [] } }) }).s.start({ project: "web", would: A(2), facts: { ...FACTS, repos: [{ member: "github:acme/web", state: "read" }] } })).outcome, "started");
+});

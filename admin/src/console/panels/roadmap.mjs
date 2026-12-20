@@ -23,6 +23,9 @@ import { ROADMAP_DONE_DAYS, ROADMAP_DONE_MAX, ROADMAP_ESTIMATE_DAYS, doneItems, 
 import { automationName } from "@edgehero/pi-dispatch/automation-name";
 import { ROADMAP_ASK_TITLE_MAX, ROADMAP_MAKE_FORGES, tidied } from "@edgehero/pi-dispatch/roadmap-asks";
 
+/** What the worker's journal names an item's own links not read whole by (roadmap-drive.mjs `DRIVE_LINKS_UNREAD`, issue #1310). */
+export const DRIVE_LINKS_UNREAD = "its links unread";
+
 export const ROADMAP_LANE_ORDER = Object.freeze(["now", "next", "later", "notPlanned"]);
 export const ROADMAP_LANE_LABELS = Object.freeze({ now: "Now", next: "Next", later: "Later", notPlanned: "Not planned" });
 /** The most items one lane lists; the rest are counted. */
@@ -887,7 +890,7 @@ export function roadmapDrive(view) {
   const stopped = m.read?.drive?.stopped ?? null;
   const last = journal[0] ?? null;
   // Issue #1310: which item waits for which, by their references.
-  const refsHtml = (refs) => refs.filter((r) => typeof r === "string").slice(0, 8).map((r, i) => html`${i === 0 ? null : ", "}${r.startsWith("unknown:") ? "a task of its plan whose issue is not known" : html`<span class="code">${m.short(r)}</span>`}`);
+  const refsHtml = (refs) => refs.filter((r) => typeof r === "string").slice(0, 8).map((r, i) => html`${i === 0 ? null : ", "}${r.startsWith("unknown:") ? "a task of its plan whose issue is not known" : r === DRIVE_LINKS_UNREAD ? "its own \"blocked by\" links, which could not be read whole" : html`<span class="code">${m.short(r)}</span>`}`);
   const waits = last?.reason === "waits-for-blockers" && typeof last.waits?.ref === "string" && Array.isArray(last.waits.on) ? html`: <span class="code">${m.short(last.waits.ref)}</span> waits for ${refsHtml(last.waits.on)}` : null;
   // A blocker the read could not judge (another repository, a read cut short) is read alone just before a real start.
   const check = typeof last?.would === "string" && Array.isArray(last.check) && last.check.length > 0 ? html`, once ${refsHtml(last.check)} ${last.check.length === 1 ? "reads" : "read"} closed just before it starts` : null;

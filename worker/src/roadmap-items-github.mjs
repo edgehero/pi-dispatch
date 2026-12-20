@@ -26,7 +26,7 @@ export const ISSUES_QUERY = `query($owner: String!, $name: String!, $after: Stri
         number title updatedAt author { login }
         parent { number repository { nameWithOwner } }
         subIssues(first: ${ROADMAP_LINKS_MAX}) { ${LINK} }
-        blockedBy(first: ${ROADMAP_LINKS_MAX}) { ${LINK} }
+        blockedBy(first: ${ROADMAP_LINKS_MAX}) { totalCount ${LINK} }
         blocking(first: ${ROADMAP_LINKS_MAX}) { ${LINK} }
       }
     }
@@ -40,6 +40,16 @@ export const PULLS_QUERY = `query($owner: String!, $name: String!, $after: Strin
     }
   }
 }`;
+
+/**
+ * Issue #1310: whether a connection may hold more than its answer listed (`totalCount`, asked beside the first
+ * `ROADMAP_LINKS_MAX` blockers; an answer with no count and a full page may too): an issue's "blocked by" links are then not
+ * read whole, and drive waits for a person.
+ */
+const moreThanListed = (connection) => {
+	const listed = Array.isArray(connection?.nodes) ? connection.nodes.length : 0;
+	return Number.isSafeInteger(connection?.totalCount) ? connection.totalCount > listed : listed >= ROADMAP_LINKS_MAX;
+};
 
 /** GitHub's link nodes as `{ path, number }`: the other repository's `owner/name`, or the item's own. */
 const links = (connection) => (Array.isArray(connection?.nodes) ? connection.nodes : []).map((n) => ({ path: n?.repository?.nameWithOwner ?? null, number: n?.number }));
@@ -86,6 +96,7 @@ export function githubRoadmapReader({ request }) {
 				kind: "issue", number: n?.number, title: n?.title, updatedAt: n?.updatedAt, draft: false, author: n?.author?.login ?? null,
 				parent: n?.parent ? { path: n.parent.repository?.nameWithOwner ?? null, number: n.parent.number } : null,
 				children: links(n?.subIssues), blockedBy: links(n?.blockedBy), blocks: links(n?.blocking),
+				...(moreThanListed(n?.blockedBy) && { linksUnread: true }),
 			})),
 			...pulls.nodes.map((n) => ({ kind: "pr", number: n?.number, title: n?.title, updatedAt: n?.updatedAt, draft: n?.isDraft === true, author: n?.author?.login ?? null, closes: links(n?.closingIssuesReferences) })),
 		];
@@ -192,7 +203,7 @@ export const ITEM_QUERY = `query($owner: String!, $name: String!, $number: Int!)
         number state updatedAt
         parent { number repository { nameWithOwner } }
         subIssues(first: ${ROADMAP_LINKS_MAX}) { ${LINK} }
-        blockedBy(first: ${ROADMAP_LINKS_MAX}) { ${LINK} }
+        blockedBy(first: ${ROADMAP_LINKS_MAX}) { totalCount ${LINK} }
         blocking(first: ${ROADMAP_LINKS_MAX}) { ${LINK} }
       }
       ... on PullRequest { number state isDraft updatedAt closingIssuesReferences(first: ${ROADMAP_LINKS_MAX}) { ${LINK} } }
@@ -212,7 +223,7 @@ export function githubRoadmapItemReader({ request }) {
 		if (n === null || n === undefined) return { missing: true };
 		if (n.state !== "OPEN") return { closed: true };
 		if (n.__typename === "PullRequest") return { item: { kind: "pr", number: n.number, updatedAt: n.updatedAt, draft: n.isDraft === true, closes: links(n.closingIssuesReferences) } };
-		return { item: { kind: "issue", number: n.number, updatedAt: n.updatedAt, draft: false, parent: n.parent ? { path: n.parent.repository?.nameWithOwner ?? null, number: n.parent.number } : null, children: links(n.subIssues), blockedBy: links(n.blockedBy), blocks: links(n.blocking) } };
+		return { item: { kind: "issue", number: n.number, updatedAt: n.updatedAt, draft: false, parent: n.parent ? { path: n.parent.repository?.nameWithOwner ?? null, number: n.parent.number } : null, children: links(n.subIssues), blockedBy: links(n.blockedBy), blocks: links(n.blocking), ...(moreThanListed(n.blockedBy) && { linksUnread: true }) } };
 	};
 }
 

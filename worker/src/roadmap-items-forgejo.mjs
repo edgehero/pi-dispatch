@@ -139,16 +139,19 @@ export function forgejoRoadmapItemReader({ request }) {
 		}
 		let blockedBy = [];
 		let blocks = [];
+		// Issue #1310: links that went unread, or a full page that may hold more, are said, never taken for none: drive waits.
+		let linksUnread = true;
 		try {
 			const [by, them] = await Promise.all([dependenciesOff ? [] : request("GET", `${repoPath(repo)}/issues/${n}/dependencies?limit=${PAGE}`), request("GET", `${repoPath(repo)}/issues/${n}/blocks?limit=${PAGE}`)]);
 			if (Array.isArray(by) && Array.isArray(them)) {
 				blockedBy = by.map(linkOf);
 				blocks = them.map(linkOf);
+				linksUnread = by.length >= PAGE;
 			}
 		} catch {
 			// Its links unread: the item still is.
 		}
-		return { item: { kind: "issue", number: issue.number, updatedAt: issue.updated_at, draft: false, blockedBy, blocks } };
+		return { item: { kind: "issue", number: issue.number, updatedAt: issue.updated_at, draft: false, blockedBy, blocks, ...(linksUnread && { linksUnread: true }) } };
 	};
 }
 

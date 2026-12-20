@@ -13,7 +13,7 @@
  * repository a drive trigger serves, while Now holds fewer items being worked than the project's Now limit. A pull
  * request, a closed item, one the last read did not see, and one only the flow's own update put into Now are never
  * started (the owner's decision of 8 Dec: what residents and jobs put in Now counts, roadmap-edit.mjs). Nor is one that waits
- * for what blocks it (issue #1310, the owner's decision of 15 Dec): an issue the forge says blocks it ("blocked by"), or one a
+ * for what blocks it (issue #1310, as its note of 16 Dec says drive must): an issue the forge says blocks it ("blocked by"), or one a
  * goal's plan says it needs (its "Needs #N", which only the plan knows on a forge whose link is not written), that is not known
  * to be closed: open in the last read, unread by a read cut short, or a task of the plan whose issue nobody knows.
  *
@@ -100,6 +100,8 @@ const unknownNeed = (ref) => ref.startsWith("unknown:");
 
 /** The most blockers of one item drive judges, or reads one by one before a start: past them it waits for a person. */
 export const DRIVE_BLOCKERS_MAX = 20;
+/** What an item waits for whose own "blocked by" links could not be read whole just before a start (issue #1310). */
+export const DRIVE_LINKS_UNREAD = "its links unread";
 
 /** `ref`'s repository as a read's row names it, `kind:path`, or null for a reference of no forge. */
 function repositoryOf(ref) {
