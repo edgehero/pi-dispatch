@@ -2013,6 +2013,14 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
   };
   const triggerDetailRead = async () => {
     if (onTrigger) {
+      // Issue #1359: which machines serve a schedule, and on which clock: its head's sentence says its time in their zone on every
+      // tab, and the Overview says when another machine serves it. It needs the snapshot alone, so it starts now, beside History's
+      // skew check below, and is waited for with the reads after it.
+      const schedule = data.snapshot?.triggers?.triggers?.find((t) => t.index === q.index);
+      const zoneRead = schedule?.type !== "cron" || typeof deps.scheduleZones !== "function" ? null
+        : askedOr(() => Promise.resolve().then(() => deps.scheduleZones([schedule], { within })).catch(() => null), null).then((zones) => {
+          data.scheduleZone = zones !== null && typeof zones === "object" && Object.hasOwn(zones, schedule.id) ? zones[schedule.id] : null;
+        });
       // Which jobs in line a change would refuse: History's Before you change it.
       if (name === "trigger-history" && data.snapshot && typeof deps.fleet?.triggerSkew === "function") {
         try { data.snapshot = { ...data.snapshot, triggerSkew: { [q.index]: await drawn(() => deps.fleet.triggerSkew(q.index, data.snapshot.waiting, { timeoutMs: within(TRIGGER_SKEW_READ_MS) })) } }; } catch { /* An unreadable skew check remains unknown. */ }
@@ -2046,12 +2054,8 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
         },
         // The reader's own round trip to Valkey ends by its own bound; one that throws is not read, never a table of free rows.
         async () => { if (name === "trigger" && data.snapshot && granted) data.applies = typeof deps.applies?.of === "function" ? await askedOr(() => Promise.resolve().then(() => deps.applies.of(q.index, data.snapshot, { role: who?.role ?? "viewer", ...(place === null ? {} : { place }) })).catch(() => ({ unavailable: true })), { unavailable: true }) : { unavailable: true }; },
-        // Issue #1359: which machines serve a schedule, for the Overview's word on one another machine serves.
-        async () => {
-          if (name !== "trigger" || granted?.type !== "cron" || typeof deps.scheduleZones !== "function") return;
-          const zones = await askedOr(() => Promise.resolve().then(() => deps.scheduleZones([granted], { within })).catch(() => null), null);
-          data.scheduleZone = zones !== null && typeof zones === "object" && Object.hasOwn(zones, granted.id) ? zones[granted.id] : null;
-        },
+        // The schedule's machines' zone, started above.
+        async () => { if (zoneRead !== null) await zoneRead; },
       ].map((read) => read()));
       // Issue #962: which bundle a trigger's project binds is the triggers file's and the projects file's to say, so with
       // no snapshot it is read from the file views. No run is asked for: the card names the bundle, not what a run received.

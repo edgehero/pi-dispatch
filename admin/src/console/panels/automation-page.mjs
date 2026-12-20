@@ -642,7 +642,7 @@ export function automationUnserved(view) {
   if (!installed && whole && disagreement(view) === null) {
     const last = (view.data?.triggerDetail?.lastRuns ?? []).find((r) => typeof r?.host === "string") ?? null;
     const at = last === null ? null : Date.parse(last.endedAt ?? last.startedAt ?? "");
-    tiles.push(tile("No machine serves it", html`${folder === null ? "It" : html`Its folder, ${folder}, `}is on no machine that is up${folder === null ? "" : ""}. It never fires until one ${folder === null ? "that serves it" : "with the folder"} starts.${last === null ? "" : html` ${last.host} had it last${Number.isFinite(at) ? html`, ${exactTimeHtml(at)}` : null}.`}`, ui.mark("fix"), last === null ? null : html`<div class="tk__acts">${ui.btn({ kind: ["sm"], icon: "chev-r", label: `Open ${last.host}`, href: hrefOf("host", { name: last.host }) })}</div>`));
+    tiles.push(tile("No machine serves it", html`${folder === null ? "It " : html`Its folder, ${folder}, `}is on no machine that is up. It never fires until one ${folder === null ? "that serves it" : "with the folder"} starts.${last === null ? "" : html` ${last.host} had it last${Number.isFinite(at) ? html`, ${exactTimeHtml(at)}` : null}.`}`, ui.mark("fix"), last === null ? null : html`<div class="tk__acts">${ui.btn({ kind: ["sm"], icon: "chev-r", label: `Open ${last.host}`, href: hrefOf("host", { name: last.host }) })}</div>`));
   }
   const elsewhere = view.data?.triggerFireCheck?.why === "elsewhere";
   if (installed && elsewhere) {

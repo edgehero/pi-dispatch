@@ -7,6 +7,8 @@ import { automationPageTabs } from "../src/console/panels/section-tabs.mjs";
 import { readFileSync } from "node:fs";
 import { automationApplies, automationCardKeep, automationDecisions, automationGrant, automationSchedulesHeld, automationStop, automationUnserved } from "../src/console/panels/automation-page.mjs";
 import { AUTOMATION_SESSION_DAYS } from "../src/console/panels/automation-fields.mjs";
+import { ruleSentence } from "../src/console/panels/automation.mjs";
+import { agentReadProjection } from "../src/agent-read.mjs";
 
 /** The markup of the section `id`, its own nested sections kept whole. */
 function panelOf(page, id) {
@@ -160,6 +162,9 @@ test("No machine serves it is said only over a schedule list read whole", () => 
   const t = { index: 0, type: "cron", id: "tidy-site", pattern: "0 4 * * *", folder: "/srv/site", flow: "tidy" };
   const view = (snapshot) => ({ role: "operator", query: { index: 0 }, now: 0, data: { snapshot: { hostBudgets: [], schedulers: [], ...snapshot }, triggerDetail: { trigger: t, lastRuns: [] } } });
   assert.match(wordsOf(automationUnserved(view({}))), /No machine serves it/);
+  // One on a repository has no folder to name: it is said of it, word by word.
+  const onRepo = { role: "operator", query: { index: 0 }, now: 0, data: { snapshot: { hostBudgets: [], schedulers: [] }, triggerDetail: { trigger: { index: 0, type: "cron", id: "docs", pattern: "0 4 * * *", repository: "acme/web", flow: "tidy" }, lastRuns: [] } } };
+  assert.match(wordsOf(automationUnserved(onRepo)), /No machine serves it It is on no machine that is up\. It never fires until one that serves it starts\./);
   for (const part of [{ schedulersReadInPart: true }, { schedulersUnread: true }]) assert.equal(automationUnserved(view(part)), null, JSON.stringify(part));
 });
 
@@ -177,6 +182,26 @@ test("Came to you opens its Tasks tab kept to the tasks its follow-ups handed to
   // The worker's own default, which a test holds the page's words to.
   assert.match(readFileSync(new URL("../../worker/src/config.mjs", import.meta.url), "utf8"), new RegExp(`sessionsTtlDays: nonNegativeInt\\(env, "PI_SESSIONS_TTL_DAYS", ${AUTOMATION_SESSION_DAYS}\\)`));
   assert.match(wordsOf(await drawAutomation({ page: "trigger-edit" })), new RegExp(`It keeps its session the next run on the same issue goes on where the last one stopped, within ${AUTOMATION_SESSION_DAYS} days by default`));
+});
+
+test("a schedule's head says its time in its machines' zone on every tab of its page, not only on its Overview", async () => {
+  for (const page of ["trigger", "trigger-tasks", "trigger-edit", "trigger-merging", "trigger-history"]) {
+    const head = wordsOf(/<h1>[^]*?<\/nav>/.exec(await drawAutomation({ page, index: 0, state: { installed: true }, zone: { zone: "Europe/Amsterdam", hosts: ["mini2"] } }))?.[0]);
+    assert.match(head, /Every night at 04:00 Europe\/Amsterdam , pi runs tidy in the folder/, page);
+  }
+});
+
+test("an agent token's sentence says a command and a schedule as its copy keeps them: a command, never the deployment's flow, and a schedule, never unknown", () => {
+  const copyOf = (entry) => agentReadProjection({ snapshot: { triggers: { triggers: [entry] } } }).snapshot.triggers.triggers[0];
+  const label = copyOf({ index: 0, type: "label", any: ["pi:wf"], forge: "github", runKind: "github", command: "wf run" });
+  assert.equal(label.hasCommand, true);
+  assert.ok(!JSON.stringify(label).includes("wf run"), "never the command's words");
+  assert.equal(wordsOf(ruleSentence(label)), "When an issue is labelled, pi runs a command.");
+  const schedule = copyOf({ index: 1, type: "cron", id: "nightly", pattern: "0 3 * * *", runKind: "local", folder: "/srv/site", command: "tidy.sh" });
+  assert.match(wordsOf(ruleSentence(schedule)), /^On a schedule, pi runs a command in the folder /);
+  assert.doesNotMatch(wordsOf(ruleSentence(schedule)), /unknown|flow/);
+  // A person's copy keeps both, and says them.
+  assert.equal(wordsOf(ruleSentence({ index: 0, type: "label", any: ["pi:wf"], forge: "github", runKind: "github", command: "wf run" })), "When an issue is labelled pi:wf , pi runs the command wf run .");
 });
 
 test("a row past the file's end is said on every tab, History too, and nothing else of the trigger page is drawn there", async () => {
