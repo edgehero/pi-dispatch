@@ -17492,7 +17492,7 @@ activate when registered. `image/runner/test/loader.test.mjs` verifies these cas
     item, which everybody reads. So the console looks before it plans and again at the confirm for both `todo-report` (`enqueueQuestionAnswer`)
     and `todo-hold` (`changeTodo`), reading the question record again first (`openTodo`, AMENDED 2026-12-19, #1490) so a same-ask generation bump
     between preview and confirm still matches a report of that ask in line (falling back to the preview's question on a transient store read error
-    in `enqueueQuestionAnswer`). It is a look and no lock: RESIDUAL, two confirms in the same moment
+    in both `enqueueQuestionAnswer` and `changeTodo`, including the preview's `same` window, #1535). It is a look and no lock: RESIDUAL, two confirms in the same moment
     both add, and the worker's rule settles them as before. A queue that does not answer stops nobody, and the preview says so.
   - **A press on its way is the page's to keep.** A tick takes two requests, and a page that is left could not send the second. REJECTED: one request that
     previews and confirms, which would be a write without a ticket; and a list of unsent presses kept in the browser, which would be made later, on a To
@@ -27885,3 +27885,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-19 (stall during execution) | `DES-RECOVERY-ROUTED-TO-CHECKPOINT-HOST` AMENDED. A local processor can outlive a terminal queue stall. Cross-host record validation, storage and scheduler rules UNCHANGED, checked. |
 | 2026-12-19 (repository locks) | `DES-STORE-VERSION-WHEN-NEEDED` AMENDED for a repository lock map with concrete queue names. |
 | 2026-12-19 (#1490, To do confirm reads the request again) | **`DES-OPERATOR-CONSOLE` AMENDED** ("The planner refuses a second report, and the worker still does"): at confirm, both `enqueueQuestionAnswer` (`todo-report`) and `changeTodo` (`todo-hold`) read the live question record (`openTodo`) before checking `readPendingQuestionAnswer` / `reportInLine`, so a same-ask re-ask (`same`) between preview and confirm still matches another person's report in line and refuses with their name. `DES-QUESTION-RECORD-IS-THE-TRUTH`, `INT-QUESTION-STATE-CONTRACT` and `INT-CONSOLE-AUDIT-LOG` UNCHANGED, checked: no record shape, key or audit kind changes. |
+| 2026-12-20 (#1535) | **`DES-OPERATOR-CONSOLE` AMENDED**: a hold confirm with an unreadable record checks the line against the preview's question including `same`, as a report confirm does. `REQ-OPERATOR-CONSOLE-ACTIONS` UNCHANGED, checked. |

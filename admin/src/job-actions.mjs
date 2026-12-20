@@ -2693,7 +2693,7 @@ export async function enqueueQuestionAnswer(plan, { url, queueFn = makeQueue, pa
     if (plan.todo === true) {
       const live = await readTodoAtConfirm({ url, id: plan.id, generation: plan.generation, redisFn, now, timeoutMs: connectTimeoutMs });
       if (live.invalid) return { invalid: live.invalid };
-      const question = live.record ?? { kind: plan.forge, id: plan.id, generation: plan.generation, same: plan.same };
+      const question = live.record ?? previewQuestion(plan);
       const first = reportOf(await readPendingQuestionAnswer({ queues: [queue], question, timeoutMs: connectTimeoutMs }), plan.target);
       if (first.refusal) return { invalid: first.refusal };
     }
@@ -2764,15 +2764,17 @@ async function readTodoAtConfirm({ url, id, generation, redisFn, now, timeoutMs 
  * everybody reads, so two people, two tabs or a card that stood open are stopped here, before one is queued. A queue that could not be
  * read whole stops nobody: the preview says it, and that rule of the worker still holds.
  */
-async function reportInLine(record, { url, queueFn, parseConnectionFn, timeoutMs }) {
+async function reportInLine(record, { url, queueFn, parseConnectionFn, timeoutMs }, target = targetFor(record.kind, record)) {
   const connected = await connectedQueue({ url, options: { name: QUEUE }, queueFn, parseConnectionFn, connectTimeoutMs: timeoutMs });
   if (!connected.queue) return { unread: true };
   try {
-    return reportOf(await readPendingQuestionAnswer({ queues: [connected.queue], question: record, timeoutMs }), targetFor(record.kind, record));
+    return reportOf(await readPendingQuestionAnswer({ queues: [connected.queue], question: record, timeoutMs }), target);
   } finally {
     void closeWithin(connected.queue, QUEUE_CLOSE_TIMEOUT_MS);
   }
 }
+// Both confirms still check the queue when the record read fails. An earlier asking can still stand (#1535).
+const previewQuestion = (plan) => ({ kind: plan.forge, id: plan.id, generation: plan.generation, same: plan.same });
 const reportOf = (found, target) => (found.jobId ? { refusal: `${found.by ?? "somebody"} reported this To do already: ${found.jobId} is in line with the report on ${target}. Nothing was changed. To send another one, withdraw that first` } : found.jobId === null ? {} : { unread: true });
 
 /** Why a day past a saved conversation's end is refused: which day that is, and the settings that say so. */
@@ -2875,7 +2877,7 @@ export async function planTodoChange({ url, id, generation, change, steps = null
     const had = todoHoldStands(record) && record.hold.kind === holdKind ? record.hold : null;
     const kept = note === undefined ? had?.note ?? "" : todoHoldNote(note);
     const needed = todoDayMs(record.todo?.neededBy?.date);
-    return { plan: { ...base, holdKind, until, note: kept, ...(had === null ? {} : { first: { by: had.by, at: had.at } }), ...(needed !== null && until > needed ? { pastNeeded: record.todo.neededBy.date } : {}) } };
+    return { plan: { ...base, ...(record.same ? { same: record.same } : {}), holdKind, until, note: kept, ...(had === null ? {} : { first: { by: had.by, at: had.at } }), ...(needed !== null && until > needed ? { pastNeeded: record.todo.neededBy.date } : {}) } };
   } catch (err) {
     return { refusal: `could not read the To do (${boundedText(err?.message ?? String(err))}); nothing was changed` };
   } finally {
@@ -2897,10 +2899,8 @@ export async function changeTodo(plan, { url, by, redisFn = makeRedisClient, que
       // Issue #1490: read the To do again and refuse a hold where a report of what pi asks now went in line since the preview.
       const got = await openTodo({ redis, id: plan.id, generation: plan.generation, now, timeoutMs });
       if (got.refusal && got.refusal !== QUESTION_UNREAD) return { invalid: got.refusal };
-      if (got.record) {
-        const inLine = await reportInLine(got.record, { url, queueFn, parseConnectionFn, timeoutMs });
-        if (inLine.refusal) return { invalid: inLine.refusal };
-      }
+      const inLine = await reportInLine(got.record ?? previewQuestion(plan), { url, queueFn, parseConnectionFn, timeoutMs }, plan.target);
+      if (inLine.refusal) return { invalid: inLine.refusal };
     }
     const store = makeQuestionStore({ redis, now });
     const at = { id: plan.id, generation: plan.generation, by: who };

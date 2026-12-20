@@ -635,5 +635,18 @@ test("issue #1490: a To do report or Ordered confirm reads the request again so 
   assert.equal((await enqueueQuestionAnswer(previewReport, { url: "redis://unused", redisFn: downRedis, ...emptyQueue(fallbackAdds), now })).ok, true);
   assert.equal(fallbackAdds.length, 1);
   assert.match((await enqueueQuestionAnswer(previewReport, { url: "redis://unused", redisFn: downRedis, ...waitingQueue(samsV1, fallbackAdds), now })).invalid, taken);
+
+  // #1535: the preview saw generation 2, the queued report names generation 1. Without the preview's
+  // `same` window neither confirm recognises it when the store read fails but the queue still answers.
+  const preview = { url: "redis://unused", id: QID, generation: 2, by: "ops", redisFn: redisOf(askV2Same), ...emptyQueue(), now };
+  const fallbackWrites = [];
+  const confirm = { ...preview, redisFn: () => ({ ...downRedis(), async eval(...args) { fallbackWrites.push(args); } }), ...waitingQueue(samsV1, fallbackAdds) };
+  const report = await planTodoReport({ ...preview, outcome: "done" });
+  assert.match((await enqueueQuestionAnswer(report.plan, confirm)).invalid, taken);
+  for (const holdKind of ["ordered", "remind"]) {
+    const hold = await planTodoChange({ ...preview, change: "hold", holdKind, day: "2026-10-20" });
+    assert.match((await changeTodo(hold.plan, confirm)).invalid, taken);
+  }
+  assert.equal(fallbackWrites.length, 0);
   assert.equal(fallbackAdds.length, 1);
 });
