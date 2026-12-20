@@ -1,6 +1,6 @@
 New automation, and the Edit tab of one you have: the sentence, then every part as one line with Change, then the change in words with its lines of the file folded under them. Below: each part opened, every kind with its own fields, No limit said out loud, what is refused, and who may.
 
-**Planned (#1359).** Not built. Decided by the owner on 9 Dec: one layout, so this page replaces the old one where it stands. Drawn whole on 15 Dec, so the page can be built from this card alone. Follow-ups (#1309) and When it asks (#1242) are built, on today's trigger page.
+**Planned (#1359).** Not built. Decided by the owner on 9 Dec: one layout, so this page replaces the old one where it stands. Drawn whole on 15 Dec, so the page can be built from this card alone. Follow-ups (#1309) and When it asks (#1242) are built, on the Edit tab of an automation's page (#1359), with Every field and Who and what it trusts at its foot.
 
 **How a person uses it.**
 The card draws the page first. Under a dashed line come its other tabs, each with its address, and then the card's own explanation: a part opened, a state, another automation, the page as another role reads it. Those are marked *For whoever builds it, not on the page*, and no page draws them together.
