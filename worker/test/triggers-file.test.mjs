@@ -843,11 +843,11 @@ test("the stale-lock threshold: at LOCK_STALE_MS the holder is LIVE, one ms past
 });
 
 test("the injected clock is a SEAM, not a behaviour change: no production caller passes one", () => {
-	// The guard against this seam quietly becoming a way to change the lock's semantics. Both exported
-	// writers default it, and the default is the real clock.
+	// The guard against this seam quietly becoming a way to change the lock's semantics. Every exported
+	// writer defaults it (and a copy from another machine's, issue #1359), and the default is the real clock.
 	const src = realReadFileSync(new URL("../src/triggers-file.mjs", import.meta.url), "utf8");
 	assert.match(src, /function takeLock\(triggersPath, fs, log, now = \(\) => Date\.now\(\)\)/);
-	assert.equal((src.match(/now = \(\) => Date\.now\(\)/g) ?? []).length, 3, "takeLock + the two exported writers, each defaulted");
+	assert.equal((src.match(/now = \(\) => Date\.now\(\)/g) ?? []).length, 4, "takeLock + the three exported writers, each defaulted");
 	assert.ok(!/LOCK_STALE_MS = (?!10_000)/.test(src), "the threshold itself is untouched at 10s");
 });
 

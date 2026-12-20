@@ -34,6 +34,7 @@ import * as ui from "../kit.mjs";
 import { foldHtml, needItemHtml } from "../needs-you.mjs";
 import { boardOf } from "../task-board.mjs";
 import { canAct, changesOffered, count, exactTimeHtml, noChangeText, plural, schedulesShort, shownPath, snapshotMissingText } from "./common.mjs";
+import { ELSEWHERE_WORDS, copyActs, putBackActs } from "./elsewhere-parts.mjs";
 import { ruleSentence } from "./automation.mjs";
 import { fileTrouble } from "./config.mjs";
 import { needsItemsOf, needsOf, projectSlot, projectsByJob } from "./overview.mjs";
@@ -75,8 +76,6 @@ export const AUTOMATION_WORDS = Object.freeze({
   heldHelp: Object.freeze({ what: "Held by a disagreement", body: "A schedule belongs to every machine at once, so pi-dispatch installs none while two machines read different files or different time zones. It names the machine that differs and never picks a file itself.", docs: "docs/multi-host.md#2-divergent-triggers-files-freeze-cron-rather-than-fighting-over-it" }),
   heldBanner: "No schedule is added, changed or removed",
   decisionsUnread: "Valkey could not be read, so the gate's decisions are not known. The next refresh tries again.",
-  copyTitle: "Copy the triggers file",
-  copyText: "Copying one machine's triggers file to another from this page comes with #1359's part on other machines. Until then the file is copied on the machine itself, and its worker reads it at once.",
   unservedTitle: "The other ways a schedule does not fire",
   tasksTitle: "Its tasks, by lane",
   tasksNone: "Nothing of it is in flight",
@@ -588,14 +587,19 @@ const zoneText = (h) => (typeof h.tz === "string" && h.tz !== "" ? h.tz : "not p
 
 /**
  * `p-wa1-held`: on a schedule's page, while the machines' triggers files differ: no schedule is added, changed or removed
- * (`reconcileGated`, worker/src/cron.mjs), the machine that differs is named, and the copy that settles it is a tile until the
- * console does it (#1359, its work on other machines).
+ * (`reconcileGated`, worker/src/cron.mjs), the machine that differs is named, and Copy the triggers file settles it (issue #1359
+ * row 11, `triggers-copy`): this console's file, previewed as the change on that machine's file and written there by its worker.
+ * A machine on another clock is told what to set instead: no copy changes a clock.
  */
 export function automationSchedulesHeld(view) {
   const t = automationOf(view);
   if (t === null || t.type !== "cron") return null;
   const d = disagreement(view);
-  if (d === null) return null;
+  // Once the machines agree, a copy that settled it still has its way back: a machine whose file is a copy, its own kept.
+  if (d === null) {
+    const back = putBackActs(view);
+    return back === null ? null : wfCard({ title: ELSEWHERE_WORDS.putBackTitle, body: back });
+  }
   const counts = (hs) => [...new Set(hs.map(cronCountText))].join(" or ");
   // The worker's fingerprint takes in its clock (`cronFingerprint`), so a machine on another clock differs whatever its file
   // holds: that is said of its clock, and no copy of the file settles it. One on the same clock differs by its file.
@@ -613,7 +617,7 @@ export function automationSchedulesHeld(view) {
   return wfCard({
     title: AUTOMATION_WORDS.heldTitle,
     help: AUTOMATION_WORDS.heldHelp,
-    body: html`${ui.banner({ status: "attention", sm: true, title: AUTOMATION_WORDS.heldBanner, body })}<div class="wt-wrap"><table class="wt"><thead><tr><th scope="col">Machine</th><th scope="col">Triggers file</th><th scope="col">Clock</th></tr></thead><tbody>${rows}</tbody></table></div>${byFile.length === 0 ? null : tile(`${AUTOMATION_WORDS.copyTitle} to ${listed(byFile.map((h) => h.name))}`, AUTOMATION_WORDS.copyText)}`,
+    body: html`${ui.banner({ status: "attention", sm: true, title: AUTOMATION_WORDS.heldBanner, body })}<div class="wt-wrap"><table class="wt"><thead><tr><th scope="col">Machine</th><th scope="col">Triggers file</th><th scope="col">Clock</th></tr></thead><tbody>${rows}</tbody></table></div>${copyActs(view)}${putBackActs(view)}`,
   });
 }
 
@@ -649,7 +653,7 @@ export function automationUnserved(view) {
   const elsewhere = view.data?.triggerFireCheck?.why === "elsewhere";
   if (installed && elsewhere) {
     const names = Array.isArray(zone?.hosts) ? zone.hosts : [];
-    tiles.push(tile("Another machine serves it", html`${folder === null ? "It" : html`Its folder, ${folder},`} is on ${names.length > 0 ? listed(names) : "another machine"}, so it runs there. Fire now is given on that machine's console.`, ui.mark(), html`<div class="tk__acts"><a class="link" href="${hrefOf("trigger-history", { index: view.query.index })}">Its History</a></div>`));
+    tiles.push(tile("Another machine serves it", html`${folder === null ? "It" : html`Its folder, ${folder},`} is on ${names.length > 0 ? listed(names) : "another machine"}, so it runs there. Fire now asks ${names.length > 0 ? listed(names.map((n) => `${n}'s`)) : "that machine's"} worker.`, ui.mark(), html`<div class="tk__acts"><a class="link" href="${hrefOf("trigger-history", { index: view.query.index })}">Its History</a></div>`));
   }
   if (tiles.length === 0) return null;
   return wfCard({ title: AUTOMATION_WORDS.unservedTitle, body: html`<div class="stts">${tiles}</div>` });

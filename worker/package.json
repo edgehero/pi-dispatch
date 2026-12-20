@@ -139,6 +139,7 @@
     "./never-takes-effect": "./src/never-takes-effect.mjs",
     "./label-rule": "./src/label-rule.mjs",
     "./schedules": "./src/schedules.mjs",
+    "./fingerprint": "./src/fingerprint.mjs",
     "./env-file": "./src/env-file.mjs",
     "./service-env": "./src/service-env.mjs",
     "./podman-stack": "./src/podman-stack.mjs",

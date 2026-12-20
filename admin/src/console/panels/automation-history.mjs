@@ -10,7 +10,8 @@
  *   p-wah-fire      how it starts where it is no schedule: a label is added, a phrase is written, New task makes one;
  *   p-wah-schedule  a schedule's pattern, the machine that serves it, its next fires, its health and stalls;
  *   p-wah-fire-now  a schedule's Fire now with Run after (`trigger-fire`, its preview and its paid Confirm);
- *   p-wah-elsewhere a schedule another machine serves: Start now there is a tile until #1359's work on other machines;
+ *   p-wah-elsewhere a schedule another machine serves: Fire now there, asked of that machine's worker
+ *                   (`trigger-fire-elsewhere`, its preview and its paid Confirm), and where the last request is;
  *   p-wah-other     a one-shot, armed or spent with Arm again, and a command's generation and its follow-up;
  *   p-wah-before    what a change does to a job in line: the three words it is refused with, while something of it is in line;
  *   p-wah-gets      what its jobs get on each machine, one line that opens the table;
@@ -38,6 +39,7 @@ import { fileRefused, fileTrouble } from "./config.mjs";
 import { wordsHtml } from "./loaded-parts.mjs";
 import { SCHEDULE_UNREAD, SKEW_UNKNOWN_TEXT, STALL_CAP_UNREAD } from "./trigger.mjs";
 import { pageMarks, runMark, slotOf } from "./overview.mjs";
+import { ELSEWHERE_WORDS, askLines, elsewhereAskOf } from "./elsewhere-parts.mjs";
 
 /** The card's own words, for the ledger, the docs and the tests. */
 export const HISTORY_WORDS = Object.freeze({
@@ -69,8 +71,6 @@ export const HISTORY_WORDS = Object.freeze({
   fireUnreachable: "Fire now could not be checked: the deployment's queue did not answer. Reload the page to check again.",
   fireUnchecked: "Fire now cannot be checked here.",
   fireOff: "It is switched off, so Fire now refuses it. Switch it on in the head first.",
-  elsewhereTile: "Start now on another machine's schedule",
-  elsewhereText: "Asking that machine's worker to fire it from this page comes with #1359's part on other machines. Until then it is fired on that machine's own console, or with pi-dispatch run --trigger there.",
   getsHelp: Object.freeze({ what: "What its jobs get", body: MACHINES_WORDS.help, docs: "docs/console.md#what-a-triggers-jobs-get" }),
   beforeTitle: "When a change would refuse a job in line",
   beforeHelp: Object.freeze({ what: "Before you change it", body: "A job in line keeps what it was queued with and runs without your change, unless the automation gained something the job lacks, such as a model list, a limit or a server. Then the worker refuses it before it spends, and Run again starts it as the automation now is.", docs: "docs/reasons.md#trigger-skew" }),
@@ -335,13 +335,33 @@ export function historyFireNow(view) {
   return wfCard({ ...head, body: ui.actForm({ action: "trigger-fire", hidden, fields: after, label: HISTORY_WORDS.firePreview, kind: ["sm", "primary"], icon: "bolt" }) });
 }
 
-/** `p-wah-elsewhere`: a schedule another machine serves. Fire now there is that machine's until this page asks it (#1359's part on other machines). */
+/**
+ * `p-wah-elsewhere`: a schedule another machine serves (issue #1359 row 11). Fire now goes to that machine's worker as a request
+ * (`trigger-fire-elsewhere`): its preview is this console's row of it with its reserve and that machine's own plan, its Confirm
+ * paid, and below the button where the last request is (Sent, Taken, Done, Refused with that machine's reason, No answer). An
+ * operator's on a console that takes changes; every other role reads that an operator fires it here.
+ */
 export function historyElsewhere(view) {
   const t = automationOf(view);
   if (!drawn(view) || t.type !== "cron" || view?.data?.triggerFireCheck?.why !== "elsewhere") return null;
-  const hosts = Array.isArray(view?.data?.scheduleZone?.hosts) ? view.data.scheduleZone.hosts : [];
+  const hosts = Array.isArray(view?.data?.scheduleZone?.hosts) ? view.data.scheduleZone.hosts.filter((h) => typeof h === "string" && h !== view?.data?.snapshot?.doctorSelf) : [];
   const name = hosts.length > 0 ? listed(hosts) : "another machine";
-  return wfCard({ title: `With its folder on ${name}`, body: html`${say(html`It runs on <b>${name}</b>, so Fire now is that machine's.`)}<div class="stts">${tile(HISTORY_WORDS.elsewhereTile, HISTORY_WORDS.elsewhereText)}</div>` });
+  const title = `With its folder on ${name}`;
+  if (hosts.length === 0) return wfCard({ title, body: say(ELSEWHERE_WORDS.fireNoHost) });
+  if (!operatorOf(view)) return wfCard({ title, body: html`${say(ELSEWHERE_WORDS.fireSay(name))}${sys(ELSEWHERE_WORDS.fireViewer)}` });
+  if (t.off === true) return wfCard({ title, body: html`${say(ELSEWHERE_WORDS.fireSay(name))}${sys(HISTORY_WORDS.fireOff)}` });
+  const runs = Array.isArray(detail(view)?.history) ? detail(view).history : [];
+  const active = Array.isArray(view?.data?.snapshot?.active) ? view.data.snapshot.active : [];
+  const forms = hosts.map((host) => {
+    const ask = elsewhereAskOf(view, "cron-fire", t.id, host);
+    const job = typeof ask?.plan?.jobId === "string" ? ask.plan.jobId : null;
+    const done = job !== null && (runs.some((r) => r?.jobId === job) || active.some((r) => r?.jobId === job));
+    // The entry the page drew, as its other forms send it: a row reordered since is refused at the preview.
+    const hidden = [["host", host], ["index", view.query.index, "int"], ...(typeof view?.data?.triggerGets?.pageDigest === "string" ? [["pageDigest", view.data.triggerGets.pageDigest]] : [])];
+    const form = mayPress(view) ? ui.actForm({ action: "trigger-fire-elsewhere", hidden, label: hosts.length === 1 ? ELSEWHERE_WORDS.fireLabel : `${ELSEWHERE_WORDS.fireLabel} on ${host}`, kind: ["sm", "primary"], icon: "bolt" }) : null;
+    return html`${form}${askLines(ask, { done })}`;
+  });
+  return wfCard({ title, body: html`${say(ELSEWHERE_WORDS.fireSay(name))}${forms}` });
 }
 
 // ---- a one-shot and a command --------------------------------------------------------------------------------------------------

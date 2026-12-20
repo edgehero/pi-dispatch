@@ -1093,6 +1093,8 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
       setupGranted: () => setup?.granted?.() === true,
       // Issue #1293: the host requests this console saw applied in the last ten minutes, for a page's "asked" line.
       hostAsks: () => hostRequests?.recent?.() ?? [],
+      // Issue #1359 (row 11): the requests of work on other machines this console sent, each read again until it is answered.
+      elsewhereAsks: async () => (await hostRequests?.elsewhere?.()) ?? [],
       // PR 8: this console's release, the default target of a host's Upgrade.
       consoleVersion: ownVersion,
       // Issue #1192: the pins, for Overview's Pinned row and a file's Pin or Pinned, over the console's held client.

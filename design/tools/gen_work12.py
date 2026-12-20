@@ -535,7 +535,7 @@ def gets_body():
 
 def fire_confirm(name, skill, folder, host, at, asks=False):
     items = [f"Runs the skill {skill} in {code(folder)} on {host}, the machine with the folder" + (f", asked of {host}'s worker as a request" if asks else ""),
-             "It runs as the triggers file says now, on the model it draws from light", f"Tonight's {at} run still fires", "Audited as trigger-fire, with your name"]
+             "It runs as the triggers file says now, on the model it draws from light", f"Tonight's {at} run still fires", "Audited as trigger-fire-elsewhere, with your name" if asks else "Audited as trigger-fire, with your name"]
     return confirm("paid", f"Fire {name} once, now", items, "cancel the job on Jobs before it starts", "Fire now for up to $1.00",
                    extra='<p class="confirm__note">It holds 1 job slot and $1.00 (its own limit) in each dollar window that applies, until it settles. On a plan it bills no dollars.</p>')
 
@@ -930,12 +930,12 @@ P12 = ("**Planned (#1359).** Not built. Decided by the owner on 9 Dec: one layou
        "Drawn whole on 15 Dec, so the page can be built from this card alone.")
 BUILT12 = {"WorkAutomation": " Follow-ups (#1309) is built, on today's trigger page.", "WorkAutomationEdit": " Follow-ups (#1309) and When it asks (#1242) are built, on the Edit tab of an automation's page (#1359), with Every field and Who and what it trusts at its foot."}
 # Issue #1359: the page this card draws, in the console.
-B12A = ("**Built (#1359)**, at `/automation/triggers/<row>` with its Tasks and Merging tabs, light and dark. Not yet in the console: the chain's counts (#1310), "
-        "Copy the triggers file on a held schedule (#1359), Delivered (#1308) and What its jobs hold (#1311, #1320), each a tile that names its issue. "
+B12A = ("**Built (#1359)**, at `/automation/triggers/<row>` with its Tasks and Merging tabs, light and dark, Copy the triggers file on a held schedule with it. "
+        "Not yet in the console: the chain's counts (#1310), Delivered (#1308) and What its jobs hold (#1311, #1320), each a tile that names its issue. "
         "Its Edit tab holds the trigger page's cards until WorkAutomationEdit is built.")
 # Issue #1359 row 4: the History tab, in the console.
-B12H = ("**Built (#1359)**, at `/automation/triggers/<row>/history`, light and dark. Not yet in the console: Start now on another machine's schedule "
-        "(#1359's work on other machines) and a deleted automation's lines pasted on New automation (#1456), each a tile that names it. "
+B12H = ("**Built (#1359)**, at `/automation/triggers/<row>/history`, light and dark, Fire now on another machine's schedule with it. "
+        "Not yet in the console: a deleted automation's lines pasted on New automation (#1456), a tile that names it. "
         "The form that changes what its jobs get is on the Edit tab until WorkAutomationEdit is built.")
 HOW_TO_READ = ("The card draws the page first. Under a dashed line come its other tabs, each with its address, and then the card's own explanation: a part opened, a state, another automation, the page as another role reads it. "
                "Those are marked *For whoever builds it, not on the page*, and no page draws them together.\n\n")

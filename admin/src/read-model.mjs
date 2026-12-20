@@ -5487,6 +5487,8 @@ function hostRowOf(h) {
     // Issue #1293 (PR 5, INT-HOST-SEAL-KEY): the id of the host's seal key (the reader checked it is the key's own), null
     // for none, so a page can say a host takes no sealed secret before anything is asked.
     sealKeyId: typeof h?.sealKeyId === "string" && /^[a-f0-9]{16}$/.test(h.sealKeyId) ? h.sealKeyId : null,
+    // Issue #1359 (row 11): where its triggers file is a copy a console made, the pair a Put back takes (the reader's `parsePutBack`).
+    putBack: h?.putBack !== null && typeof h?.putBack === "object" && /^[a-f0-9]{64}$/.test(h.putBack.before ?? "") && /^[a-f0-9]{64}$/.test(h.putBack.copy ?? "") ? { before: h.putBack.before, copy: h.putBack.copy } : null,
     // Issue #1325: what its release reads of each versioned store (issue #761's registry fields, "" or null where it says
     // none), so what applies to a job can name a machine that would hold it for an upgrade.
     ...Object.fromEntries(["triggersVersion", "jobDataVersion", "settingsVersion", "pauseWindowsVersion"].map((field) => [field, typeof h?.[field] === "string" && /^\d{1,6}$/.test(h[field]) ? h[field] : null])),

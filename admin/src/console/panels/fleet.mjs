@@ -34,7 +34,8 @@ import {
   NO_BEAT_READ, registryPartText, registryReadInPart, rowLastSeen,
   SCHEDULES_PART_TEXT, WAIT_BUCKETS, WAIT_BUCKET_WORDS, hostQueuesUnasked, schedulesCount, schedulesShort, unaskedQueuesText, waitBucketOf, waitingFloor, waitingPausedUnread } from "./common.mjs";
 import { waitActionsOf, waitContextOf, waitLinksOf, waitMoreHtml, waitNeedsPerson } from "../wait-words.mjs";
-import { PAGE_PATHS } from "../addresses.mjs";
+import { PAGE_PATHS, hrefOf } from "../addresses.mjs";
+import { copyActs, copyTargetsOf, putBackActs } from "./elsewhere-parts.mjs";
 import {
   pageMarks,
   runMark,
@@ -680,8 +681,48 @@ export const fleetSchedulers = wrap(
       // Over a list read in part (issue #986) no schedule read is not no schedule registered.
       empty: schedulesShort(s) ? "No schedule was read." : "No schedule is registered.",
     }),
-  { flush: true, sub: (s) => (s ? schedulesCount(s) : null), foot: (s) => (schedulesShort(s) ? html`<p class="note pp-pad">${SCHEDULES_PART_TEXT}</p>` : null) },
+  { flush: true, sub: (s) => (s ? schedulesCount(s) : null), foot: (s, v) => html`${schedulesShort(s) ? html`<p class="note pp-pad">${SCHEDULES_PART_TEXT}</p>` : null}${schedulesApart(s, v)}` },
 );
+
+/** What Fleet's schedules say of the schedules that do not fire on their own, for the ledgers, the docs and the tests. */
+export const SCHEDULES_APART_WORDS = Object.freeze({
+  heading: "Schedules that do not fire here",
+  held: "Schedules held by a disagreement",
+  heldBody: "No schedule is added, changed or removed while the machines' triggers files or clocks differ. Those installed before keep firing.",
+  unserved: "No machine serves it",
+  unservedText: "its folder is on no machine that is up, so it never fires until one with the folder starts.",
+  elsewhere: "Another machine serves it",
+  elsewhereText: (hosts) => `it runs on ${hosts}. Fire now asks ${hosts.includes(" and ") ? "that machine's" : `${hosts}'s`} worker, from its History.`,
+});
+
+/**
+ * Issue #1359 (row 11), the WorkJobs card's part of three carry-over items: under the schedules, those that do not fire on
+ * their own here. While the machines' files or clocks differ, every schedule is held, said with Copy the triggers file to the
+ * machine that differs (`copyActs`); a schedule of this console's file that no live machine serves (none installed, over a whole
+ * read, and no disagreement to explain it); and one another machine serves (`scheduleZones`), whose Fire now that machine's
+ * worker takes from its History. Each only where the page read it; nothing where none holds.
+ */
+function schedulesApart(s, v) {
+  const lines = [];
+  const copy = copyTargetsOf(v);
+  const crons = (s?.triggers?.triggers ?? []).filter((t) => t?.type === "cron" && t.off !== true && typeof t.id === "string" && Number.isSafeInteger(t.index));
+  const whole = Array.isArray(s?.schedulers) && !schedulesShort(s) && s.schedulersUnread !== true;
+  const zones = v?.data?.scheduleZones ?? null;
+  const self = s?.doctorSelf ?? null;
+  const named = (t) => (typeof t.name === "string" && t.name !== "" ? t.name : t.id);
+  for (const t of crons) {
+    const installed = Array.isArray(s?.schedulers) && s.schedulers.some((x) => x?.key === t.id);
+    const serves = Array.isArray(zones?.[t.id]?.hosts) ? zones[t.id].hosts.filter((h) => typeof h === "string" && h !== self) : [];
+    if (!installed && whole && copy === null) lines.push(html`<li>${ui.icon("attention", { size: "sm" })}<span><b>${SCHEDULES_APART_WORDS.unserved}</b><small><a class="link" href="${hrefOf("trigger", { index: t.index })}">${named(t)}</a>: ${SCHEDULES_APART_WORDS.unservedText}</small></span></li>`);
+    else if (installed && serves.length > 0 && !(zones[t.id].hosts ?? []).includes(self)) lines.push(html`<li>${ui.icon("fleet", { size: "sm" })}<span><b>${SCHEDULES_APART_WORDS.elsewhere}</b><small><a class="link" href="${hrefOf("trigger-history", { index: t.index })}#p-wah-elsewhere">${named(t)}</a>: ${SCHEDULES_APART_WORDS.elsewhereText(listedNames(serves))}</small></span></li>`);
+  }
+  // A machine whose file is a copy a console made, its own kept: Put back, here too.
+  const back = putBackActs(v);
+  if (copy === null && lines.length === 0 && back === null) return null;
+  const held = copy === null ? null : html`${ui.banner({ status: "attention", sm: true, title: SCHEDULES_APART_WORDS.held, body: SCHEDULES_APART_WORDS.heldBody })}${copyActs(v, copy)}`;
+  return html`<div class="pp-pad"><h3 class="wf-h3">${SCHEDULES_APART_WORDS.heading}</h3>${held}${back}${lines.length > 0 ? html`<ul class="wf-next">${lines}</ul>` : null}</div>`;
+}
+const listedNames = (items) => (items.length <= 1 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`);
 
 export function failedWhy(r) {
   if (!r?.hasRecord && !r?.reason)

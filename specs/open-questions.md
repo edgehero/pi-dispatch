@@ -3230,6 +3230,20 @@ adversarial passes did.
   `PI_BACKUP_DIR` (a `local` key), and the run's record names whoever the request says asked, which a forged request
   names falsely. A restore of an old backup is the sharpest thing on the list now; the signed requests below would
   close it with the rest.
+  AMENDED 2026-12-20 (#1359 row 11): four more are built, so a writer of Valkey can also ask a host that has not opted out to
+  (1) write a triggers file of its choosing over the host's own (`triggers-copy`): only while the host's file is the one a plan
+  of that same writer just read (the plan's digest binds it), under the file's lock, and only where the host's own loader takes
+  it, which bounds what the file may hold to what an operator could write there by hand, never a cap above the host's own; the
+  host keeps the file it replaced beside it (`<file>.before-copy-<16 hex>-<16 hex>`, bound to the copy, the newest four); (2)
+  put a kept file back (`triggers-restore`), only while the host's file is still the copy the request names and only the file
+  that copy kept, so a forged pair or the `putBack` registry field can ask no older file back; (3) start a run of a schedule the host
+  serves (`cron-fire`), held to every gate a Fire now on the host's own console meets: its own run roots, a clean repository,
+  its flow's `ai-trigger: allow` at the folder's commit and one of this hour's `dispatch_run` starts, so no more runs an hour
+  than the host's own allowance, each paid within the host's own caps at pickup; (4) read the end of an always-on automation's
+  log on the host (`resident-log`), which may hold issue text, and which the host's answer keeps in Valkey for the request's two
+  minutes (`host:req:result:<host>:<id>`) and never in the queue's events stream. Each is logged on the host as `host_request`
+  with whoever the request names. A writer of Valkey can already read every job's data and run record; the log is the one text
+  these add, and the signed requests below would close all four with the rest.
 - **Question**: should a host act only on a request a console it knows signed, and seal only to a key the console has
   reason to trust, rather than on whatever a writer of Valkey puts in its queue and its registry row?
 - **Why it matters**: every worker acts on a well-formed request it finds in its own `pi-host-requests@<host>` queue,
@@ -3520,3 +3534,4 @@ adversarial passes did.
 | 2026-12-20 (Google plan retest) | `OQ-064` AMENDED, still open. Record the observed failure without inferring an exact reset or an unseen quota id. |
 | 2026-12-13 (#1357, a task's page) | **`OQ-051` AMENDED**, words only, still OPEN: the card that shows the locked step is `WorkTask` now, and the rules' page draws it. |
 | 2026-12-19 (#1397, Google AI Ultra card) | `OQ-064` AMENDED, still OPEN: compare the card's weekly estimate with the grant lifetime on a real account. |
+| 2026-12-20 (#1359 row 11, work on other machines) | **`OQ-063` AMENDED**, still OPEN: the four host requests of work on other machines and what a writer of Valkey can ask with each: a triggers file written over a host's own (bound by a plan's digest, the lock and the host's loader, the replaced file kept), a kept file put back (only over the copy), a run started (held to every gate of a Fire now on the host's own console, its hourly allowance included) and a log read (its lines in Valkey for two minutes, never in the events stream). |

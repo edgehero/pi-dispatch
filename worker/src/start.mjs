@@ -27,7 +27,7 @@ import { DRIVE_JOURNAL_MAX, compareStart, driveSkipsJob, jobIssueRefOf, makeDriv
 import { makeEditsWithLists, makeRoadmapEditOf, makeRoadmapEdits, makeRoadmapListEdits } from "./roadmap-edit.mjs";
 import { makeRoadmapLists } from "./roadmap-lists.mjs";
 import { makeDriveStarter } from "./roadmap-drive-start.mjs";
-import { SCHEDULER_JOB_PREFIX, cronRunPrefixes } from "./bullmq-internals.mjs";
+import { MANUAL_JOB_PREFIX, SCHEDULER_JOB_PREFIX, cronRunOf, cronRunPrefixes } from "./bullmq-internals.mjs";
 import { makeWatchRuntime } from "./watch-runtime.mjs";
 import { makeWatchDrainer } from "./watch-drainer.mjs";
 import { makeWatchClosePolicy, makeWatchIssuePublisher } from "./watch-issue.mjs";
@@ -85,7 +85,7 @@ import { builtinModel, checkModelsKnown } from "./model-catalog.mjs";
 import { decisionModelIn } from "./model-status.mjs";
 import { capabilityTokens, serializeCaps } from "./capabilities.mjs";
 import { cronFingerprint } from "./fingerprint.mjs";
-import { heldProviders, hostNamesField, liveHostNamesOf, makeHostRegistry, readLiveHosts } from "./host-registry.mjs";
+import { heldProviders, hostNamesField, liveHostNamesOf, makeHostRegistry, putBackField, readLiveHosts } from "./host-registry.mjs";
 import { endpointStatusFields, ENDPOINT_STATUS_VERSION } from "./endpoint-status.mjs";
 import { liveJobsFields, liveJobsOf } from "./live-jobs.mjs";
 import { makeSandboxTelemetry, parseBudgetFrom, parseCpuReserve } from "./host-telemetry.mjs";
@@ -135,6 +135,11 @@ import { startHostRequestsWorker } from "./host-requests.mjs";
 import { HOST_SEAL_KEY_FILE, hostSealOpener, loadHostSealKey } from "./host-seal.mjs";
 import { makeGithubAppHook } from "./github-app-hook.mjs";
 import { egressOps, makeHostOperations, receiverOps } from "./host-operations.mjs";
+import { makeCronFire, makeResidentLog, makeTriggersCopy, makeTriggersRestore } from "./host-elsewhere.mjs";
+import { gitDirty, localRepoProblem } from "./git-dirty.mjs";
+import { readFlowGate } from "./flow-gate.mjs";
+import { headOf } from "./folder-git.mjs";
+import { manualTriggerJobId } from "./job-id.mjs";
 import { makeAuthOperations, makeHostLogins } from "./host-auth.mjs";
 import { wiredHostUpgrade } from "./host-upgrade.mjs";
 import { makeWorkerRestart } from "./worker-restart.mjs";
@@ -177,7 +182,7 @@ import { queueReceipt } from "./terminal-receipt.mjs";
 import { makeReceiptPoster, receiptStands } from "./receipt-post.mjs";
 import { makeSessionStore } from "./session-store.mjs";
 import { scrubCredentials } from "./redact.mjs";
-import { makeCheckCouncilOff, makeCheckOnceSpent, makeCheckPortfolioFlag, makeCheckRoadmapFlag, makeCheckPrivateEndpoints, makeCheckQuotaReserve, makeCheckRetainSandbox, makeCheckSwitchedOff, makeCheckWaitSkew, makeDisarmOnce, makeSwitchedOffSince, watchSwitches, makeFindThinkingLevel, makeFindSecretBundle, makeFindLocks, declaredLocks } from "./triggers-file.mjs";
+import { makeCheckCouncilOff, makeCheckOnceSpent, makeCheckPortfolioFlag, makeCheckRoadmapFlag, makeCheckPrivateEndpoints, makeCheckQuotaReserve, makeCheckRetainSandbox, makeCheckSwitchedOff, makeCheckWaitSkew, makeDisarmOnce, makeSwitchedOffSince, watchSwitches, makeFindThinkingLevel, makeFindSecretBundle, makeFindLocks, declaredLocks, keptPutBack } from "./triggers-file.mjs";
 import { makeBundleResolver } from "./secret-bundles.mjs";
 import { WATCH_DEBOUNCE_MS, changedWhileArming, makeWatchCloser, readBeforeArming } from "./watch-closer.mjs";
 import { loadPauseWindows, PAUSE_WINDOWS_VERSION, pauseHoldOf, pauseUntilMs } from "./pause-windows.mjs";
@@ -3467,6 +3472,9 @@ export async function startWorker(
 		// here is no opinion at all, and such a host must never be able to disagree with one that has one.
 		fpCron: () => cronFingerprint(authoredCron(config), { tz: hostTz }) ?? "",
 		cronCount: () => schedules.current.length,
+		// Issue #1359 (row 11): where this host's triggers file is a copy a console made, the digests of the file that copy kept
+		// and of the copy (`before:copy`), so a console offers Put back where a person looks later; "" for none.
+		putBack: () => putBackField(keptPutBack(config.triggersFile)),
 		// Issue #501 part 6: a fingerprint of the dollar caps this host judges the SHARED dollar counters against (the four
 		// settings as a job resolves them, and the scoped-limits dollar rows), so doctor can name two hosts that would
 		// admit different jobs against one counter. A thunk for `fpCron`'s reason: the overlay and the scoped-limits file
@@ -5207,6 +5215,18 @@ export async function startWorker(
 					}
 					: null,
 			});
+			// Issue #1359 (row 11): what a copy of the triggers file and its Put back stand on, this host's own file and loader.
+			const triggersFileOps = {
+				host: config.workerName,
+				triggersPath: () => config.triggersFile,
+				fingerprint: (text) => cronFingerprint(authoredCron(config, { readFileSync: () => text, existsSync: () => true }), { tz: hostTz }),
+				tz: hostTz,
+				// What the worker's reload refuses, refused before it is written: its cron set under this host's config.
+				validate: (text) => loadSchedules(config, { readFileSync: () => text, existsSync: (p) => p === config.triggersFile || nodeFs.existsSync(p), fleet: config.workerNameDeclared }),
+				supported: TRIGGERS_FILE_VERSION,
+				log,
+				now,
+			};
 			const operations = makeHostOperations({
 				host: config.workerName,
 				doctor: () => doctorRuns,
@@ -5275,6 +5295,45 @@ export async function startWorker(
 						}
 					},
 				}),
+				// Issue #1359 (row 11): work on other machines, asked from another machine's console. A Start now queues the
+				// schedule's own job on the queue this host schedules it on, as `run --trigger` does, under the minute's latch
+				// every Fire now takes; a copy of the triggers file is written over the one this host's cron reads, where this
+				// host's loader takes it, and its watcher reloads it; a log is read through the one reader of a log's end.
+				elsewhere: {
+					"cron-fire": makeCronFire({
+						host: config.workerName,
+						triggersPath: () => config.triggersFile,
+						loadSchedules: (text) => loadSchedules(config, { readFileSync: () => text, fleet: config.workerNameDeclared }),
+						// The gates a Fire now on this host's own console meets, this host's own, as its folder tasks get them.
+						roots: config.dispatchRunRoots, perHour: config.dispatchRunPerHour,
+						count: async (key, ttl) => Number(await redis.eval(DISPATCH_RUN_COUNT_SCRIPT, 1, key, ttl)),
+						readCount: async (key) => Number((await redis.get(key)) ?? 0),
+						head: headOf,
+						flowGate: readFlowGate,
+						repoProblem: (folder) => localRepoProblem(folder, { timeoutMs: 2_000 }),
+						dirty: (folder) => gitDirty(folder, { timeoutMs: 6_000 }),
+						already: async (id) => (await cronQueue.getJobs(["active", "waiting", "prioritized", "delayed", "paused"], 0, 199)).some((job) => { const run = typeof job?.id === "string" ? cronRunOf(job.id) : null; return run?.kind === MANUAL_JOB_PREFIX && run.id === id; }),
+						latch: async (queue, jobId) => (await redis.set(`trigger-fire:${queue}:${jobId}`, "1", "EX", 120, "NX")) === "OK",
+						enqueue: (schedule, instant) => enqueueTriggerRunReporting(cronQueue, schedule, { now: instant }),
+						queueName: hostQueue ?? QUEUE,
+						jobIdOf: manualTriggerJobId,
+						now,
+					}),
+					"triggers-copy": makeTriggersCopy({
+						...triggersFileOps,
+						// The jobs in line on the queues this host takes from, each of which meets the file as it is when it starts.
+						inLine: async () => {
+							let n = 0;
+							for (const q of cronQueue === runtimeQueue ? [runtimeQueue] : [runtimeQueue, cronQueue]) {
+								const c = await q.getJobCounts("waiting", "delayed", "prioritized", "paused");
+								n += Object.values(c).reduce((a, b) => a + (Number(b) || 0), 0);
+							}
+							return n;
+						},
+					}),
+					"triggers-restore": makeTriggersRestore(triggersFileOps),
+					"resident-log": makeResidentLog({ host: config.workerName, logsDir: () => config.logsDir }),
+				},
 				now,
 			});
 			if (operations.backups) {

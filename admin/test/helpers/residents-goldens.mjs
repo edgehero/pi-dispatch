@@ -340,7 +340,7 @@ export const RESIDENT_TODO_ID = residentQuestionId("triage", TODO_BLOCK.key);
 const withPage = (read, page = LIVE_HEAD, over = {}) => Object.freeze({ ...read, residents: read.residents.map((r) => (r.name === "triage" ? { ...r, page, ...over } : r)) });
 
 /** The page's deps over the canned inputs `draw` names, and its parsed query: for a drawing, and for a test's own load. */
-async function depsFor(page, { question = null, name = "triage", read = RESIDENTS_READ, selfHost = "build3", file = RESIDENTS_FILE, fleet = null, snap = null, over = {}, egressLost = false, livingPage = null, kept = null, pins = null, fleetChat = null, thread = null, local = null, forgeReads = null, segment = null, log = null, message = null, params = null, todoDo = null } = {}) {
+async function depsFor(page, { question = null, name = "triage", read = RESIDENTS_READ, selfHost = "build3", file = RESIDENTS_FILE, fleet = null, snap = null, over = {}, egressLost = false, livingPage = null, kept = null, pins = null, fleetChat = null, thread = null, local = null, forgeReads = null, segment = null, log = null, message = null, params = null, todoDo = null, asks = null } = {}) {
   const w = world(file, { egressLost, kept });
   const residents = await readResidentsView({ triggersPath: w.triggersPath, redis: {}, now: NOW, read: async () => read });
   // Issue #1359: its open questions are the very rows Home and the board read (`readParkedRuns`' resident rows), with their
@@ -366,6 +366,8 @@ async function depsFor(page, { question = null, name = "triage", read = RESIDENT
     ...(pins === null ? {} : { pins: { read: async () => pins } }),
     // Issue #1292: the console's chat service, which says which answers were given through the fleet chat.
     ...(fleetChat === null ? {} : { fleetChat }),
+    // Issue #1359 (row 11): the requests of work on other machines this console sent, as the host request client keeps them.
+    ...(asks === null ? {} : { elsewhereAsks: async () => asks }),
   };
   return { deps, query: parsed.query };
 }
@@ -490,6 +492,16 @@ export { MESSAGES_OLDER_READ, MESSAGES_PAUSED_READ };
 const seeded = async (name) => seededThread(name);
 const noThread = async () => ({ ok: true, records: [], unreadable: 0 });
 const threadUnread = async () => ({ error: "ETIMEDOUT" });
+
+/** Issue #1359 (row 11): a read of triage's log on build3, as the host request client keeps it (`elsewhere()`). */
+const logAsk = (over = {}) => ({ host: "build3", op: "resident-log", key: "triage:current", id: "b2".repeat(16), at: NOW - 40_000, by: "ops", state: "sent", reason: "host-did-not-answer", plan: null, last: "pending", ...over });
+/** What build3's worker sent: its segment logs there and the end of the newest, its first line cut by the read's window. */
+const LOG_READ = Object.freeze({
+  name: "triage",
+  segments: [{ segment: 42, size: 217_088 }, { segment: 41, size: 3_984_588 }, { segment: 40, size: 1_153_434 }],
+  more: 0, current: 42,
+  shown: { segment: 42, lines: ["15:19:05 question export-page opened", "15:24:10 api#174 may repeat api#160, asking labeler", "15:31:20 inbox 000040 message from ops", "15:33:02 read api#171 title body comments=2", "15:35:40 api#171 -> pi:fix, sent to labeler (seq 311)", "15:38:57 page written, 2.1 KiB"], size: 217_088, cut: false, dropped: 0 },
+});
 
 export const RESIDENTS_DRAW = Object.freeze({
   // Issue #1192: Overview with its Pinned row, for both roles, and the row where the pins could not be read.
@@ -623,6 +635,13 @@ export const RESIDENTS_DRAW = Object.freeze({
   "resident-history-hold.operator": () => draw("resident-history", { file: RESIDENTS_PAIR_FILE, read: withPage(RESIDENTS_READ), log: "hold" }),
   // A console on another machine: its log, its feed and its audit are on build3, which the page names and leads to.
   "resident-history-elsewhere.operator": () => draw("resident-history", { file: RESIDENTS_PAIR_FILE, read: withPage(RESIDENTS_READ), selfHost: "mini1" }),
+  // Issue #1359 (row 11): its log read on build3, the machine that runs it, from a console on mini1: each state of the request.
+  "resident-history-elsewhere-sent.operator": () => draw("resident-history", { file: RESIDENTS_PAIR_FILE, read: withPage(RESIDENTS_READ), selfHost: "mini1", asks: [logAsk()] }),
+  "resident-history-elsewhere-read.operator": () => draw("resident-history", { file: RESIDENTS_PAIR_FILE, read: withPage(RESIDENTS_READ), selfHost: "mini1", asks: [logAsk({ state: "applied", reason: "ready", plan: LOG_READ, last: null })] }),
+  "resident-history-elsewhere-refused.operator": () => draw("resident-history", { file: RESIDENTS_PAIR_FILE, read: withPage(RESIDENTS_READ), selfHost: "mini1", asks: [logAsk({ state: "refused", reason: "logs-unreadable", last: null })] }),
+  "resident-history-elsewhere-no-answer.operator": () => draw("resident-history", { file: RESIDENTS_PAIR_FILE, read: withPage(RESIDENTS_READ), selfHost: "mini1", asks: [logAsk({ state: "no-answer", reason: "expired", at: NOW - 3 * MIN })] }),
+  "resident-history-elsewhere.viewer": () => draw("resident-history", { role: "viewer", file: RESIDENTS_PAIR_FILE, read: withPage(RESIDENTS_READ), selfHost: "mini1" }),
+  "resident-history-elsewhere-read-only.operator": () => draw("resident-history", { readOnly: true, file: RESIDENTS_PAIR_FILE, read: withPage(RESIDENTS_READ), selfHost: "mini1" }),
   // One no other entry names: Delete alone.
   "resident-history-alone.operator": () => draw("resident-history", { name: "archivist", file: RESIDENTS_PAIR_FILE, read: withPage(RESIDENTS_READ) }),
   // What its worker read for it: this hour's count against its 30, and, an operator's, each item from its machine's audit.

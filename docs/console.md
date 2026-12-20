@@ -982,6 +982,12 @@ Fleet also says when Needs you has set a retry aside because the work is in line
 newer, or the automation or its follow-ups are switched off. You can still retry or remove those jobs on Fleet.
 **Retry all includes them**, so check its preview before you confirm.
 
+Under the Schedules table, **Schedules that do not fire here** (the WorkJobs card's part of issue #1359, drawn on Fleet until
+that page is built): while the machines' triggers files or clocks differ, every schedule is held, said with **Copy the
+triggers file to** the machine whose file differs from this console's machine (as on a schedule's page, an operator's); a
+schedule of this console's file that no live machine serves, installed nowhere over a whole read; and one another machine
+serves, whose Fire now its History asks of that machine's worker.
+
 Open a host from Fleet or the System page. A stale beat, missing registry row, retained doctor result and missing history are
 separate states. Its orphan rows show the venue and failed-stop time when published. **Free the slot** opens
 that host page's Sandboxes left on the host, where each leftover has **Remove** and the list **Remove all leftovers**,
@@ -4309,10 +4315,20 @@ The Overview, in order:
   rest on Tasks. An answer here settles the item everywhere. A viewer reads its references and counts.
 - **A schedule held by a disagreement**: where two machines read different triggers files or clocks, no schedule is added,
   changed or removed until they agree. A table names each live machine with how many schedules its file holds and its clock,
-  and marks the one that differs; a machine on another clock is said by its clock, since the machines compare the clock too. Copying
-  the file to a machine that differs waits for #1359's part on other machines.
-- **A schedule no machine serves**: a schedule whose machine is not live, one served on another machine (Fire now says
-  which), or one whose clock is another time zone.
+  and marks the one that differs; a machine on another clock is said by its clock, since the machines compare the clock too.
+  **Copy the triggers file to** each machine on this console's clock whose file differs from this console's own machine
+  (`triggers-copy`, a danger confirm, an operator's): its preview is that machine's own plan of its file, said as the change
+  (its schedules before and after, the automations that come, change and go, the other blocks that change, and whether the
+  machines then agree, and the jobs in line there that may be refused as `trigger-skew`), and its worker writes the copy only
+  while its file is the one the preview read and keeps the old one beside it as `triggers.json.before-copy-<16 hex>-<16 hex>`,
+  which the preview names, with the newest four kept. Its Undo is **Put back** (`triggers-put-back`, a danger confirm): that
+  machine writes its own file back, only while its file is still the copy. Fleet's schedules and a schedule's Overview offer
+  the same Put back later, for each machine whose file is still a copy with its own kept. Under the button the request says where it is: Sent, Done, Refused with that machine's
+  reason, Not sent (not taken in 30 seconds, so taken back), No answer, or Not known (its answer gone: look at that machine's
+  file). A machine on another clock is told which `TZ` to set: a copy changes no clock. Where this console's own machine is
+  the one whose file differs, no Copy is offered: its file would spread over the others'.
+- **A schedule no machine serves**: a schedule whose machine is not live, one served on another machine (Fire now asks that
+  machine's worker, from its History), or one whose clock is another time zone.
 - **Its chain**: Plan, Build, Checks, Review, Repair and Land, each from its own fields; one it does not set is dashed and
   names the field that would set it (`run.mergeGrant`, `run.resume`, `run.followUp`). Inside Build opens the steps its
   skill declares ([What a trigger's skill does](#what-a-triggers-skill-does)). How many tasks passed each box waits for #1310.
@@ -4367,7 +4383,13 @@ would get, with Delete at its foot. In order:
   pull request, an issue and a finding each say theirs. A schedule has **Its schedule** in its place (its pattern in its
   machines' zone, the machine with its folder, its next fires, its health: On time, Overdue, Not known, Never again or Not
   installed, and its stalls of the cap) and **Fire now** with Run after (`trigger-fire`, its paid preview unchanged). A
-  schedule another machine serves says so, and Start now there waits for #1359's work on other machines.
+  schedule another machine serves has **Fire now** of that machine (`trigger-fire-elsewhere`, a person's, paid): its preview is
+  this console's row of it with its reserve and that machine's own plan over its file, and its Confirm asks that machine's
+  worker, which holds it to every gate a Fire now on its own console meets (its file holds the same automation, its folder under
+  its run roots and with no uncommitted change, its flow's `ai-trigger: allow`, one of this hour's starts, which a refusal after
+  it says was used) and queues the schedule's own job on its own queue. Under the button the request says where it is: Sent, Taken (its job on that
+  machine's queue), Done once its run shows, Refused with that machine's reason, No answer in two minutes. A worker from
+  before it says so in words. A viewer, an agent token and a read-only console draw no Fire now.
 - **A one-shot, or a command**: a spent one-shot with **Arm again** (`trigger-arm`); a command's current generation and the
   follow-up that waits for its quiet, which an operator can cancel.
 - **When a change would refuse a job in line**, while something of it is in line: the three words above, the jobs in line,

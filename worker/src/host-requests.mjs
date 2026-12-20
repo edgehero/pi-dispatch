@@ -29,7 +29,7 @@ import { assertJudgedConnection, onValkeyError } from "./connection.mjs";
 import { TOKEN_NAME_RE } from "./console-tokens.mjs";
 import { WORKER_NAME_RE, hostRequestsQueueName } from "./worker-name.mjs";
 import { RELEASE_IF_MINE } from "./fleet-lease.mjs";
-import { HOST_LIMITS, HOST_OPERATIONS, HOST_PHASES, HOST_REQUESTS_VERSION, hostInputOf, loginAnswerOp, validHostResult } from "./setup-contract.mjs";
+import { ELSEWHERE_LIMITS, HOST_LIMITS, HOST_OPERATIONS, HOST_PHASES, HOST_REQUESTS_VERSION, hostInputOf, loginAnswerOp, validHostResult } from "./setup-contract.mjs";
 
 export { hostRequestsQueueName } from "./worker-name.mjs";
 
@@ -43,12 +43,22 @@ const HEX64 = /^[a-f0-9]{64}$/;
 const is = (re, v) => typeof v === "string" && re.test(v);
 const object = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 
+/** An answer as its job returns it where the answer is kept apart: a log's lines taken out, every other field as it is. */
+export const withoutLines = (result) => (result?.plan?.shown ? { ...result, plan: { ...result.plan, shown: null } } : result);
+
 /** One pending slot's key; the family `host:*` already names (`docs/backup.md`), a request's claim and nothing else. */
 export const hostRequestSlotKey = (host, slot) => `host:req:pending:${host}:${slot}`;
 /** A sealed request's answer once its job is gone (issue #1293 PR 5), for the request's two minutes: never a value. */
 export const hostRequestResultKey = (host, id) => `host:req:result:${host}:${id}`;
 /** Whether a request carries a sealed value (a secret's set, a sign-in's answer): its job is removed when it ends, and its answer kept apart. */
 export const carriesSealed = (request) => (request?.op === "env-set" || loginAnswerOp(request?.op, request?.input)) && request?.input?.sealed !== undefined;
+/**
+ * Issue #1359 (row 11): whether a request's job is removed when it ends and its answer kept apart for its two minutes, as a
+ * sealed one's: one that carries a value, and the apply of a copy of a triggers file (it carries the file's text) and of a
+ * log's read (its answer carries the log's lines). Their plans carry neither, so a worker from before them answers a plan
+ * `unsupported` on a job that is kept, which the console reads and says; an apply follows a planned answer alone.
+ */
+export const keptApart = (request) => carriesSealed(request) || (request?.phase === "apply" && (request?.op === "triggers-copy" || request?.op === "resident-log"));
 
 /** `metaWrite` is `makeQueue`'s (issue #1036): false for a reader that writes nothing by building its queues. */
 export function makeHostRequestsQueue(connection, { host, metaWrite = true } = {}) {
@@ -112,8 +122,9 @@ export async function enqueueHostRequest(queue, raw, { now = Date.now, random = 
 		if (slot === null) return { refused: "requests-full" };
 		const stored = { ...request, requestedAt: Number(now()), slot };
 		const keep = { age: HOST_LIMITS.resultAgeSeconds, count: HOST_LIMITS.resultCount };
-		// A sealed value's job goes when it ends, completed or failed: its ciphertext is never kept past its answer.
-		const sealed = carriesSealed(request);
+		// A sealed value's job goes when it ends, completed or failed: its ciphertext is never kept past its answer. So does a
+		// copy's text and a log's lines (issue #1359).
+		const sealed = keptApart(request);
 		await bounded(queue.add("host-request", stored, { jobId: request.id, attempts: 1, removeOnComplete: sealed ? true : keep, removeOnFail: sealed ? true : keep }));
 		const saved = await bounded(queue.getJob(request.id));
 		const back = saved ? hostRequestOf(saved.data) : null;
@@ -145,7 +156,8 @@ export async function readHostRequest(queue, id, { host = null, op = null } = {}
 				const redis = await bounded(queue.client);
 				const raw = await bounded(redis.get(hostRequestResultKey(host, id)));
 				let result = null;
-				try { result = typeof raw === "string" && raw.length <= 64 * 1024 ? JSON.parse(raw) : null; } catch { result = null; }
+				// Issue #1359: a log's answer is the largest kept apart (`ELSEWHERE_LIMITS.answerKeptBytes`).
+				try { result = typeof raw === "string" && raw.length <= ELSEWHERE_LIMITS.answerKeptBytes ? JSON.parse(raw) : null; } catch { result = null; }
 				if (result !== null && validHostResult(result) && result.id === id && (op === null || result.op === null || result.op === op)) return { id, state: "done", result };
 			}
 			return { id, state: "unknown", gone: true };
@@ -222,9 +234,12 @@ export function startHostRequestsWorker({ connection, host, operations, now = Da
 			await releaseSlot(redis, data);
 		}
 		// A sealed request's job is removed as it ends, so its answer is kept apart for the console, its two minutes.
-		if (known && carriesSealed(known)) await bounded(redis.set(hostRequestResultKey(known.host, known.id), JSON.stringify(result), "PX", HOST_LIMITS.requestTtlMs)).catch(() => {});
+		if (known && keptApart(known)) await bounded(redis.set(hostRequestResultKey(known.host, known.id), JSON.stringify(result), "PX", HOST_LIMITS.requestTtlMs)).catch(() => {});
 		log("host_request", { id, op: result.op, phase: result.phase, by: known ? known.by : null, state: result.state, reason: result.reason });
-		return result;
+		// Issue #1359: what the job returns BullMQ copies into the queue's events stream, which keeps it past the job and past any
+		// two minutes. So a request whose answer is kept apart returns it without what only that answer may hold, a log's lines
+		// (`shown`): the whole answer is the one kept apart above, read by the console where the job is gone.
+		return known && keptApart(known) ? withoutLines(result) : result;
 	}, { lockDuration: 30_000, ...workerOptions, connection, concurrency: 1, maxStalledCount: 0 });
 	onValkeyError(worker, "host request worker");
 	return worker;

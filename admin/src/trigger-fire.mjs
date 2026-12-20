@@ -25,7 +25,7 @@ const changed = "The triggers file changed since the preview. Preview Fire now a
  */
 const QUEUE_UNREAD = "The deployment's queue could not be read. Nothing was queued.";
 /** What it says once the hour's allowance has counted this fire and a later step sent nothing: the count is not given back. */
-const ALLOWANCE_USED = "One start of this hour's dispatch_run allowance was used.";
+export const ALLOWANCE_USED = "One start of this hour's dispatch_run allowance was used.";
 /**
  * What a fire says when its add was started and not confirmed. The facts come first: an audit row keeps 200 characters
  * of a reason, and cut at the end it lost that the start was used.
@@ -229,4 +229,48 @@ export async function enqueueTriggerFire(plan, options = {}) {
 /** Whether a plan's `deferredStart` is one `planTriggerFire` writes: a whole-number instant from the console. */
 function datedOf(deferredStart) {
   return deferredStart !== null && typeof deferredStart === "object" && Number.isSafeInteger(deferredStart.at) && deferredStart.source === "console" && DEFERRED_START_SOURCES.includes(deferredStart.source);
+}
+
+/**
+ * Issue #1359 (row 11): Start now on a schedule another machine serves, as this console's file holds it. `{ plan } | { refusal }`:
+ * the row the page drew (`pageDigest`), validated with the whole file as Fire now's, a schedule this console's machine does not
+ * serve (one served here is Fire now's), of a kind Fire now fires (a flow on a local folder), with the reserve its run would hold
+ * judged here as Fire now's is, and the sha256 of its entry, which the machine that serves it checks against its own file before
+ * it queues anything (`cron-fire`, worker/src/host-elsewhere.mjs). Its folder is that machine's: this console never looks at it.
+ * Reads no Valkey: the request and its answer are the host request's.
+ */
+export function planTriggerFireElsewhere({
+  index, host, triggersPath, env = {}, overlay = {}, modelEndpoints = null, builtinModel = () => null, notional = null, fs = nodeFs,
+  loadSchedulesFn = loadSchedules, pageDigest = null,
+} = {}) {
+  if (!Number.isSafeInteger(index) || index < 0) return { refusal: "index must be a non-negative trigger index. Nothing was queued." };
+  if (typeof triggersPath !== "string" || triggersPath === "") return { refusal: "The triggers file is not known here (PI_TRIGGERS_FILE). Nothing was queued." };
+  let source, raw, schedule, full;
+  try {
+    source = fs.readFileSync(triggersPath, "utf8");
+    raw = JSON.parse(source)?.triggers?.[index];
+    const schedules = loadSchedulesFn({ triggersFile: triggersPath, maxCostUsd: env.PI_MAX_COST_USD || null }, { readFileSync: () => source, existsSync: (p) => fs.existsSync(p), fleet: Boolean(env.PI_WORKER_NAME) });
+    if (!raw) return { refusal: `There is no trigger at row ${index + 1}. Nothing was queued.` };
+    if (pageDigest !== null && digest(JSON.stringify(raw)) !== pageDigest) return { refusal: "This automation changed since its page was drawn, or the file was reordered: reload its page. Nothing was queued.", status: 409 };
+    if (raw.on?.type !== "cron") return { refusal: "Only a cron trigger can be started now. Nothing was queued." };
+    if (raw.off === true) return { refusal: automationOffText(raw, index) };
+    schedule = schedules.find((s) => s.schedulerId === raw.on.id);
+    // Its run as the machine that serves it would build it: its folder there, its owner that machine.
+    full = loadSchedulesFn({ triggersFile: triggersPath, maxCostUsd: env.PI_MAX_COST_USD || null, workerNameDeclared: true, workerName: host }, { readFileSync: () => source, existsSync: () => true, fleet: true }).find((s) => s.schedulerId === raw.on.id);
+  } catch (error) {
+    const fileCase = fileCaseOfError(error);
+    if (fileCase === "absent") return { refusal: `The triggers file ${FILE_WORDS.absent}. Nothing was queued.` };
+    if (fileCase === "unreadable") return { refusal: `The triggers file ${FILE_WORDS.unreadable}. Nothing was queued.` };
+    return { refusal: `The triggers file ${FILE_WORDS.refused}. Run pi-dispatch doctor and fix its named check. Nothing was queued.` };
+  }
+  if (schedule && !schedule.unserved) return { refusal: "This machine serves this schedule: Fire now starts it here. Nothing was queued." };
+  if (!full || full.unserved) return { refusal: `${host} does not serve this schedule as this console's file says it: its run.worker names another machine. Nothing was queued.` };
+  // Fire now's own refusals: a schedule fires from another machine as it would from this one.
+  if (full.data?.kind !== "local") return { refusal: "A cron run on a repository is fired by its schedule, or by a person with pi-dispatch run --trigger on its worker host. Nothing was queued." };
+  if (full.data?.command !== undefined) return { refusal: "A run.command trigger cannot be fired from the console or a tool. Nothing was queued." };
+  if (full.data?.portfolio === true) return { refusal: "A portfolio trigger can only be fired by a person with pi-dispatch run --trigger. Nothing was queued." };
+  if (full.data?.roadmap !== undefined) return { refusal: "A roadmap trigger is updated by a person with Update now on the project's Roadmap tab, or with pi-dispatch run --trigger. Nothing was queued." };
+  const reserve = estimateReserve(full.data, { overlay, env, modelEndpoints, builtinModel, notional });
+  const name = automationNameProblem(raw.name) === null ? raw.name.trim() : null;
+  return { plan: { index, ...(name === null ? {} : { name }), schedulerId: full.schedulerId, host, entry: digest(JSON.stringify(raw)), flow: full.data.flow, folder: full.data.folder, reserve, fileDigest: digest(source) } };
 }

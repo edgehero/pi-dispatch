@@ -586,6 +586,27 @@ Spend's range beside them. Spend has four
 views. Nothing is stored that was not stored before, no worker, receiver or job image needs the console's release, and rolling
 the console back brings the Flows map back at its address.
 
+## Next release: work on other machines
+
+The console asks the machine that holds something for it ([host requests](multi-host.md#host-requests)): Fire now on a
+schedule another machine serves, Copy the triggers file to a machine whose file differs while the schedules are held, its
+**Put back**, and an always-on automation's log read on the machine that runs it. Each is a host request, a person's preview
+and Confirm, audited as `trigger-fire-elsewhere`, `triggers-copy`, `triggers-put-back` and `resident-log-read`. Fire now on
+another machine is held to that machine's own `PI_DISPATCH_RUN_ROOTS`, `PI_DISPATCH_RUN_PER_HOUR` and its flow's
+`ai-trigger: allow`, as a Fire now on its own console is: set them on each machine whose schedules you fire from elsewhere.
+
+| What | Changes | An earlier release |
+|---|---|---|
+| A host request (`pi-host-requests@<host>`) | Four operations, `cron-fire`, `triggers-copy`, `triggers-restore` and `resident-log`. A copy's apply and a log's read are removed from Valkey once answered, their answer kept two minutes under `host:req:result:<host>:<id>`, as a sealed request's is, and a log's lines never reach the queue's events stream. | A worker from before them answers each plan `unsupported`, and the console says so, with how to do it on that machine: its own console's Fire now, or `pi-dispatch run --trigger <id>` there; the file copied or put back there by hand; `pi-dispatch resident logs <name>` there. Nothing waits in silence. |
+| The triggers file on a machine a copy reached | Written as the copy's bytes, under the file's lock; the file it replaced kept beside it as `triggers.json.before-copy-<16 hex>-<16 hex>` (next to whatever `PI_TRIGGERS_FILE` names), the newest four. | Reads the file as any edit it did not make, and never reads a kept file. |
+
+Upgrade the workers before you use these from a console: a console of this release asks a worker of an earlier one and is told
+it does not take them. A worker of this release takes nothing new from an older console. A worker downgraded between a person's
+preview and Confirm takes the apply as a request it does not know and answers nothing the console reads, which the console
+says as not answered in two minutes. Nothing migrates, no file or job version moves, and there is no older-state detector: a
+kept `triggers.json.before-copy-<16 hex>-<16 hex>` is read by Put back alone. Rolling back removes the four, and leaves any kept
+file where it is, for a person to put back by hand. A worker's registry row gains `putBack`, which an older console ignores.
+
 ## 5.7.8: a draft is never ready to merge, and a receipt whose post failed is tried again
 
 5.7.8 ships everything since 5.7.7: issue #1520 (pull request #1521), issue #1522 (pull request #1523) and the first part

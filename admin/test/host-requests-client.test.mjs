@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { parseConnection, makeRedisClient } from "@edgehero/pi-dispatch/connection";
 import { hostRequestSlotKey, startHostRequestsWorker } from "@edgehero/pi-dispatch/host-requests";
 import { HOST_LIMITS } from "@edgehero/pi-dispatch/setup-contract";
@@ -306,4 +306,49 @@ test("backup and restore (#1322): their plans wait a minute and their applies a 
   const own = makeHostRequestsClient({ queueFor: () => { throw new Error("no queue"); }, readRow: async () => ({ row: null }), selfHost: () => "mini1", child: { granted: () => true, operations: () => ["setup-doctor", "setup-worker-restart"] }, now: () => clock });
   assert.deepEqual(await own.askHost({ host: "mini1", op: "backup", phase: "plan", input: { jobs: "drain", sessions: false }, by: "alice" }), { state: "refused", reason: "host-not-live" });
   assert.equal(own.self(), "mini1", "the console's own host, which a backup there stops too");
+});
+
+// Issue #1359 (row 11): each apply of work on other machines is remembered with its request's id, and read again on each load until
+// its machine answered: sent and waiting, taken, its answer, or not answered in its two minutes. A log's lines are kept for the newest
+// four reads alone.
+test("work on other machines: each apply remembered by its request, read again until it is answered or its two minutes are past", async () => {
+  const sent = [];
+  const queue = { name: "pi-host-requests@mini2", client: Promise.resolve({ set: async () => "OK", eval: async () => 1, get: async () => null }), getJob: async (id) => sent.find((j) => j.id === id && !j.removed) ?? null, add: async (_n, data, opts) => { const job = { id: opts.jobId, data, opts, getState: async () => "waiting", remove: async () => { job.removed = true; } }; sent.push(job); return job; } };
+  let clock = 1_000_000;
+  let answer = { id: null, state: "pending" };
+  const client = makeHostRequestsClient({ queueFor: () => queue, readRow: async () => ({ row: { name: "mini2", hostRequests: 1 } }), now: () => clock, applyWaitMs: 1, pollMs: 1, sleep: async () => { clock += 5; }, readRequest: async (_q, id) => ({ ...answer, id }) });
+  const got = await client.askHost({ host: "mini2", op: "cron-fire", phase: "apply", input: { id: "tidy-site", entry: "a".repeat(64) }, expected: "e".repeat(64), by: "alice" });
+  assert.equal(got.state, "unknown");
+  assert.equal(got.reason, "host-did-not-answer");
+  assert.match(got.id, /^[a-f0-9]{32}$/, "it names its request, for the page to follow");
+  const one = async () => (await client.elsewhere()).find((e) => e.op === "cron-fire");
+  assert.deepEqual((({ host, op, key, state, by }) => ({ host, op, key, state, by }))(await one()), { host: "mini2", op: "cron-fire", key: "tidy-site", state: "sent", by: "alice" });
+  answer = { state: "active" };
+  assert.equal((await one()).state, "taken");
+  answer = { state: "done", result: { version: 1, id: got.id, op: "cron-fire", phase: "apply", state: "refused", reason: "folder-dirty" } };
+  assert.deepEqual([(await one()).state, (await one()).reason], ["refused", "folder-dirty"]);
+  // A copy its host never took within the wait: taken back off its queue, so no file is written late, and said not sent.
+  answer = { state: "unknown", gone: true };
+  const text = '{"triggers":[]}\n';
+  const copied = await client.askHost({ host: "mini2", op: "triggers-copy", phase: "apply", input: { digest: createHash("sha256").update(text).digest("hex"), bytes: Buffer.byteLength(text), version: 1, text }, expected: "e".repeat(64), by: "alice" });
+  assert.deepEqual([copied.state, copied.reason, copied.withdrawn], ["refused", "host-did-not-answer", true]);
+  assert.equal(sent.find((j) => j.data.op === "triggers-copy")?.removed, true, "its job, which held the file's text, was taken off the queue");
+  const copy = async () => (await client.elsewhere()).find((e) => e.op === "triggers-copy");
+  assert.equal((await copy()).state, "withdrawn");
+  // A Fire now never answered: still on its queue past its two minutes is no answer (its host refuses it as expired), but one
+  // whose job is gone with no answer kept was taken, maybe late, and is not known, never "nothing was started".
+  answer = { state: "pending" };
+  await client.askHost({ host: "mini2", op: "cron-fire", phase: "apply", input: { id: "later", entry: "b".repeat(64) }, expected: "e".repeat(64), by: "alice" });
+  const later = async () => (await client.elsewhere()).find((e) => e.key === "later");
+  assert.equal((await later()).state, "sent");
+  clock += HOST_LIMITS.requestTtlMs + 1;
+  assert.equal((await later()).state, "no-answer");
+  await client.askHost({ host: "mini2", op: "cron-fire", phase: "apply", input: { id: "gone", entry: "b".repeat(64) }, expected: "e".repeat(64), by: "alice" });
+  answer = { state: "unknown", gone: true };
+  clock += HOST_LIMITS.requestTtlMs + 1;
+  const gone = (await client.elsewhere()).find((e) => e.key === "gone");
+  assert.deepEqual([gone.state, gone.reason], ["unknown", "answer-gone"]);
+  // A plan is never remembered: only what a person confirmed.
+  await client.askHost({ host: "mini2", op: "resident-log", phase: "plan", input: { name: "triage" }, by: "alice" });
+  assert.equal((await client.elsewhere()).some((e) => e.op === "resident-log"), false);
 });

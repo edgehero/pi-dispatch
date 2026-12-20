@@ -2105,6 +2105,20 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
       }
     }
   };
+  // Issue #1359 (row 11): the requests of work on other machines this console sent (a Start now, a copy of the triggers file, a
+  // log's read), each read again until its machine answered, for the pages that ask them: an operator's load alone, since a log's
+  // read holds its lines, and never one read for the fleet chat. Fleet also reads which machine serves each schedule, as an
+  // automation's page does, for its schedules that do not fire here.
+  const elsewhereRead = async () => {
+    const operator = (who?.role === "operator" || who?.live === true && who?.role === undefined) && who?.chat !== true && who?.readOnly !== true;
+    if (operator && ["trigger", "trigger-history", "resident-history", "fleet"].includes(name) && typeof deps.elsewhereAsks === "function") {
+      data.elsewhereAsks = await askedOr(() => Promise.resolve().then(() => deps.elsewhereAsks()).then((asks) => (Array.isArray(asks) ? asks : [])).catch(() => []), []);
+    }
+    if (name === "fleet" && typeof deps.scheduleZones === "function") {
+      const crons = (data.snapshot?.triggers?.triggers ?? []).filter((t) => t?.type === "cron" && t.off !== true);
+      if (crons.length > 0) data.scheduleZones = await askedOr(() => Promise.resolve().then(() => deps.scheduleZones(crons, { within })).catch(() => null), null);
+    }
+  };
   const triggerDetailRead = async () => {
     if (onTrigger) {
       // Issue #1359: which machines serve a schedule, and on which clock: its head's sentence says its time in their zone on every
@@ -2851,7 +2865,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     if (name === "host" && typeof q.name === "string") data.hostName = q.name;
     // Issue #1359: Check an event's Never takes effect, the deployment's, over the snapshot the page read; it asks Valkey nothing.
     if (name === "trigger-check") data.never = neverOfPage(deps, data.snapshot ?? null, who);
-    await together([activeHoldsRead, setupRead, modelsRead, secretsRead, connectionsRead, async () => { await projectRead(); await projectCouncilRead(); }, triggerListRead, automationReads, triggerDetailRead, parkedChecksRead, questionChoicesRead, approvalChoicesRead, approvalEndsRead, requestTextsRead, councilsSettledRead, roadmapRead, listsRead, projectSkillsRead, triggerSkillsRead, residentItemsRead, workTitlesRead, taskProgressRead, taskRead]);
+    await together([activeHoldsRead, setupRead, modelsRead, secretsRead, connectionsRead, async () => { await projectRead(); await projectCouncilRead(); }, triggerListRead, automationReads, triggerDetailRead, elsewhereRead, parkedChecksRead, questionChoicesRead, approvalChoicesRead, approvalEndsRead, requestTextsRead, councilsSettledRead, roadmapRead, listsRead, projectSkillsRead, triggerSkillsRead, residentItemsRead, workTitlesRead, taskProgressRead, taskRead]);
     await Promise.all([taskRequestsRead(), storyTodoRead(), folderTaskRead()]);
   };
   // Issue #920: what a forge job's /artifacts folder left (the manifest only, never a file): this host's store, or since

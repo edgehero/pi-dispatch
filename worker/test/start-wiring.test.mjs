@@ -1675,6 +1675,24 @@ test("the pickup's preflight options reach the venue's preflight through the wir
 	assert.deepEqual(asked, [["github", { subscriptionAuthRequired: true }], ["github"]]);
 });
 
+test("the row publishes what a Put back of this host's triggers file would take, read on each beat (#1359 row 11)", { skip }, async () => {
+	const { beforeCopyPath } = await import("../src/triggers-file.mjs");
+	const { createHash } = await import("node:crypto");
+	const sha = (text) => createHash("sha256").update(text).digest("hex");
+	const dir = tempDir("put-back-start-");
+	const triggersPath = join(dir, "triggers.json");
+	const own = `${JSON.stringify({ triggers: [] }, null, 2)}\n`;
+	const copy = `${JSON.stringify({ triggers: [{ on: { type: "label", any: ["pi"] }, run: { kind: "github", flow: "fix" } }] }, null, 2)}\n`;
+	writeFileSync(triggersPath, copy);
+	writeFileSync(beforeCopyPath(triggersPath, sha(own), sha(copy)), own);
+	let fields = null;
+	const makeHostRegistry = (args) => ({ self: () => args.name, publish: async () => {}, livePeers: async () => ({ hosts: [] }), start: async (f) => { fields = f; }, close: async () => {} });
+	await runStart({ env: { PI_TRIGGERS_FILE: triggersPath, PI_SWEEP_INTERVAL_HOURS: "0" }, makeHostRegistry });
+	assert.equal(fields.putBack(), `${sha(own)}:${sha(copy)}`, "the file is still the copy, its own kept");
+	writeFileSync(triggersPath, own);
+	assert.equal(fields.putBack(), "", "a file that is no longer the copy offers none");
+});
+
 test("the row publishes the default image's capability tokens and the providers this host holds a key for, names only (#1155)", { skip }, async () => {
 	// Issue #1155: the console's model role edit preview asks these of each host. The image's tokens are the boot read's,
 	// then any job's preflight on the default venue's own image; the providers are the pickup's own credential gate asked

@@ -272,6 +272,7 @@ def resident_page():
         state_tile("fix", "It exited 2", "A refusal a restart would not change, so it stays stopped until a person resumes it.", btn("Resume", "", "play")),
         state_tile(None, "Restarting", "Between a missed beat and its next start, 40s from now. 2 of 5 restarts in 10 minutes."),
         state_tile(None, "Runs elsewhere", "Its lease is held by mini1 while its entry names mini2. Worker names must be unique."),
+        state_tile(None, "Its log, on another machine", "This console is on mini1 and it runs on mini2: Read its log on mini2 asks mini2's worker, after a preview, and its last lines show here for ten minutes, each segment with Open. Sent, Read, Refused with mini2's reason, No answer.", btn("Read its log on mini2", "", "eye")),
         state_tile(None, "Everything is paused", "The fleet's pause holds it. It starts again on the first beat after Resume everything."),
         state_tile("fix", "No word in a day", "Its worker has said nothing of it in the last day, so how it stands is not known. Its segments and its entry still show.", btn("Open mini2", "", "chev-r")),
         state_tile("fix", "Valkey did not answer", "Its state, questions, messages and money read Not known. Its entry still shows, from the file."),
@@ -375,8 +376,8 @@ def residentedit_page():
 
 
 B13R = ("**Built (#1359)**, at `/automation/residents/<name>` with its Messages, Edit and History tabs, light and dark, its To do with #1462: "
-        "a page of version 2 asks for one, ticked, ordered until a day and reported on this page, the report in its inbox. Its log from "
-        "another machine waits for the next part of #1359 (work on other machines), and its page names the machine that holds it.")
+        "a page of version 2 asks for one, ticked, ordered until a day and reported on this page, the report in its inbox. Its log on "
+        "another machine is read there, asked of that machine's worker after a preview (#1359, work on other machines).")
 B13E = ("**Built (#1359)**, at `/automation/residents/<name>/edit`, `/automation/residents/new` and `/automation/residents`, light and dark. "
         "A change's Confirm and an add's are paid, as drawn: its worker starts it in a new segment that may spend from its day hold, and one whose entry "
         "names no model says it spends nothing. The section's tab keeps the word Residents until the part of #1359 that renames the old ones.")
