@@ -68,3 +68,15 @@ test("cap and unmatched summaries remain visible without storing attacker eviden
 	const [row] = await store.listRules(); assert.equal(row.summary.capped, "1"); assert.equal(row.summary.unmatched, "1"); assert.equal(Number(row.summary.lastDeliveryAt), CLOCK);
 	assert.deepEqual(await store.listFindings("errors"), []);
 });
+test("the Watch page's counts of a rule are the ingest's own keys, read on the injected clock (issue #1359)", { skip }, async t => {
+	const { store, setNow } = await fixture(t); const r = rule();
+	assert.deepEqual(await store.ruleCounts("prod", "errors"), { today: 0, cooling: 0, coolingUntil: null });
+	const first = await store.ingest({ source: "prod", rule: r, finding: finding(), delivery: "one" });
+	setNow(CLOCK + 60000); await store.ingest({ source: "prod", rule: r, finding: finding("search"), delivery: "two" });
+	await store.ingest({ source: "prod", rule: r, finding: finding(), delivery: "three" });
+	const until = CLOCK + 60000 + r.windowMs + r.cooldownMs;
+	assert.deepEqual(await store.ruleCounts("prod", "errors"), { today: 2, cooling: 2, coolingUntil: until }, "a held delivery is no new finding, and the latest end is the second fingerprint's");
+	setNow(first.dueAt + r.cooldownMs + 1); assert.deepEqual(await store.ruleCounts("prod", "errors"), { today: 2, cooling: 1, coolingUntil: until }, "a cooldown that ended is no longer counted, before any delivery prunes it");
+	setNow(Date.parse("2026-01-02T00:00:00Z")); assert.equal((await store.ruleCounts("prod", "errors")).today, 0, "today is the cap's own UTC day");
+	await assert.rejects(store.ruleCounts("prod", "../x"));
+});
