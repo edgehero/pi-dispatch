@@ -12376,6 +12376,92 @@ test("issue #1358: no one but a signed-in operator makes, applies or drops one: 
   assert.deepEqual(await tasks.rows(), []);
 });
 
+// ---- an automation's Delete (issue #1359 row 4, the WorkAutomationHistory card's p-wah-delete) ----------------------------
+
+/** A deployment of two rules and what the queue holds of the first: one job in line the cancel may take, one that started since. */
+function deleteWorld({ cancelled = [], removed = () => ({ ok: true }) } = {}) {
+  const { paths } = deployment();
+  const entries = [{ name: "Fix frontend issues", on: { type: "label", any: ["pi:frontend"] }, run: { kind: "github", flow: "frontend-fix", secrets: { TOKEN: "op://vault/secret-ref-canary" } } }, { on: { type: "label", any: ["pi:docs"] }, run: { kind: "github", flow: "docs-fix" } }];
+  writeFileSync(paths.triggersPath, `${JSON.stringify({ triggers: entries }, null, 2)}\n`);
+  const line = [{ jobId: "gh-d4f0", queue: "pi-jobs", item: "github:acme/web#433" }, { jobId: "gh-e1a2", queue: "pi-jobs", item: "github:acme/web#440" }];
+  const fleet = { snapshot: async () => ({ waiting: { rows: line, truncated: false } }), triggerSkew: async (index) => ({ rows: [], queued: index === 0 ? line.map(({ jobId, queue }) => ({ jobId, queue })) : [], incomplete: false }) };
+  const rm = {
+    ...RM,
+    planCancelQueued: async ({ jobId }) => (jobId === "gh-e1a2" ? { refusal: "gh-e1a2 has started; nothing was changed", status: 409 } : { plan: { jobId, queue: "pi-jobs", state: "delayed", attemptsMade: 0, stalledCounter: 0 } }),
+    cancelQueuedJob: async (args) => { cancelled.push(args); return removed(args); },
+  };
+  return { paths, entries, a: { rm, fleet }, digest: (i) => triggerEntryDigest(entries[i]) };
+}
+
+test("an automation's Delete previews the lines it deletes and the tasks in line it cancels, writes the file, then cancels each through the queued cancel (#1359)", async () => {
+  const cancelled = [];
+  const w = deleteWorld({ cancelled });
+  const c = await start({ paths: w.paths, a: w.a });
+  const p = await c.act("automation-delete", { index: 0, pageDigest: w.digest(0) });
+  assert.equal(p.status, 200, p.text);
+  const body = p.json();
+  assert.equal(body.danger, true);
+  assert.equal(body.agent.mode, "person");
+  assert.equal(body.kind, "trigger-delete", "audited as the delete it extends");
+  assert.equal(body.confirmLabel, "Delete Fix frontend issues, row 1");
+  assert.deepEqual(body.summary.slice(0, 3), ["Delete Fix frontend issues, row 1", "Cancels the task in line: web#433 (gh-d4f0). Its issue stays open, with what started it", "web#440 (gh-e1a2) is not cancelled: gh-e1a2 has started; nothing was changed"]);
+  assert.ok(body.summary.includes("Row 2 becomes 1, so its address changes"), body.summary.join(" | "));
+  // Its lines whole, to copy back, with a secret reference taken out as the diff takes it out.
+  assert.match(body.html, /<pre class="sk-yaml" aria-label="The lines it deletes from triggers.json, whole"><code>\{\n  &quot;name&quot;: &quot;Fix frontend issues&quot;,/);
+  assert.ok(!body.html.includes("secret-ref-canary") && body.html.includes("(a secret reference, not shown)"));
+  assert.match(body.html, /data-copy hidden>Copy<\/button>/);
+  assert.match(body.html, /No undo: copy its lines first if you may want it back, and its secret references, which no preview shows/);
+  assert.deepEqual(cancelled, [], "a preview cancels nothing");
+  const done = await c.confirm("automation-delete", body.ticket);
+  assert.equal(done.status, 200, done.text);
+  assert.deepEqual(JSON.parse(readFileSync(w.paths.triggersPath, "utf8")).triggers, [w.entries[1]], "the row is gone, the next one kept as it was");
+  assert.deepEqual(cancelled.map((args) => [args.jobId, args.expect]), [["gh-d4f0", { queue: "pi-jobs", attemptsMade: 0, stalledCounter: 0 }]], "the one the preview could cancel, held to what it found");
+  assert.equal(done.json().change.summary, "Deleted Fix frontend issues, row 1 and cancelled 1 task in line");
+  assert.equal(lastWrite(c).kind, "trigger-delete", "audited as trigger-delete, with its writer's name");
+});
+
+test("an automation's Delete is refused over another entry, over a file changed since its preview, and to an agent token; a cancel that fails is said (#1359)", async () => {
+  const cancelled = [];
+  let fail = false;
+  const w = deleteWorld({ cancelled, removed: () => (fail ? { invalid: "gh-d4f0 started since the preview; nothing was changed" } : { ok: true }) });
+  const c = await start({ paths: w.paths, a: w.a });
+  // A page drawn over another entry: the second row's digest at the first row.
+  const stale = await c.act("automation-delete", { index: 0, pageDigest: w.digest(1) });
+  assert.equal(stale.status, 409, stale.text);
+  assert.match(stale.json().error, /changed since its page was drawn/);
+  assert.equal((await c.act("automation-delete", { index: 0 })).status, 400, "a delete is sent from its page, with its digest");
+  // An agent token: a person's alone.
+  const agent = await c.act("automation-delete", { index: 0, pageDigest: w.digest(0) }, await c.cookieFor(AGENT_TOKEN));
+  assert.equal(agent.status, 403, agent.text);
+  // The file changed between the preview and the Confirm: refused, nothing written and nothing cancelled.
+  const p = (await c.act("automation-delete", { index: 0, pageDigest: w.digest(0) })).json();
+  const moved = `${JSON.stringify({ triggers: [...w.entries, { on: { type: "label", any: ["pi:x"] }, run: { kind: "github", flow: "x" } }] }, null, 2)}\n`;
+  writeFileSync(w.paths.triggersPath, moved);
+  const refused = await c.confirm("automation-delete", p.ticket);
+  assert.equal(refused.status, 409, refused.text);
+  assert.equal(readFileSync(w.paths.triggersPath, "utf8"), moved);
+  assert.deepEqual(cancelled, []);
+  // A cancel the queue refuses at the Confirm: the file is written, and the banner says which task stayed.
+  writeFileSync(w.paths.triggersPath, `${JSON.stringify({ triggers: w.entries }, null, 2)}\n`);
+  fail = true;
+  const again = (await c.act("automation-delete", { index: 0, pageDigest: w.digest(0) })).json();
+  const done = await c.confirm("automation-delete", again.ticket);
+  assert.equal(done.status, 200, done.text);
+  assert.equal(done.json().change.summary, "Deleted Fix frontend issues, row 1 and cancelled 1 task in line, but web#433 (gh-d4f0) was not cancelled: gh-d4f0 started since the preview; nothing was changed");
+});
+
+test("an automation's Delete lists all it has in line or none: a line not read whole refuses it before anything is planned (#1359)", async () => {
+  const w = deleteWorld();
+  const c = await start({ paths: w.paths, a: { ...w.a, fleet: { ...w.a.fleet, triggerSkew: async () => ({ rows: [], queued: [], incomplete: true }) } } });
+  const p = await c.act("automation-delete", { index: 0, pageDigest: w.digest(0) });
+  assert.equal(p.status, 503, p.text);
+  assert.match(p.json().error, /not every job in line could be read/);
+  // The second rule has nothing in line: nothing is cancelled, and it says so.
+  const c2 = await start({ paths: w.paths, a: w.a });
+  const none = (await c2.act("automation-delete", { index: 1, pageDigest: w.digest(1) })).json();
+  assert.equal(none.summary[1], "No task of it is in line, so nothing is cancelled");
+});
+
 test("every action's preview was held to the copy rules: no arrow, no empty item", live, () => {
   assert.deepEqual(ACTIONS.map((a) => a.name).filter((n) => !seen.previewed.has(n)), [], "every action previewed through act()");
 });
@@ -13230,90 +13316,4 @@ test("issue #1254: an agent never keeps new goals as they are for the person: it
   state.proposal = proposal();
   assert.equal((await c.both("roadmap-dismiss", { project: "web" })).confirm.status, 200);
   assert.equal(state.proposal, null, "a person drops it whole");
-});
-
-// ---- an automation's Delete (issue #1359 row 4, the WorkAutomationHistory card's p-wah-delete) ----------------------------
-
-/** A deployment of two rules and what the queue holds of the first: one job in line the cancel may take, one that started since. */
-function deleteWorld({ cancelled = [], removed = () => ({ ok: true }) } = {}) {
-  const { paths } = deployment();
-  const entries = [{ name: "Fix frontend issues", on: { type: "label", any: ["pi:frontend"] }, run: { kind: "github", flow: "frontend-fix", secrets: { TOKEN: "op://vault/secret-ref-canary" } } }, { on: { type: "label", any: ["pi:docs"] }, run: { kind: "github", flow: "docs-fix" } }];
-  writeFileSync(paths.triggersPath, `${JSON.stringify({ triggers: entries }, null, 2)}\n`);
-  const line = [{ jobId: "gh-d4f0", queue: "pi-jobs", item: "github:acme/web#433" }, { jobId: "gh-e1a2", queue: "pi-jobs", item: "github:acme/web#440" }];
-  const fleet = { snapshot: async () => ({ waiting: { rows: line, truncated: false } }), triggerSkew: async (index) => ({ rows: [], queued: index === 0 ? line.map(({ jobId, queue }) => ({ jobId, queue })) : [], incomplete: false }) };
-  const rm = {
-    ...RM,
-    planCancelQueued: async ({ jobId }) => (jobId === "gh-e1a2" ? { refusal: "gh-e1a2 has started; nothing was changed", status: 409 } : { plan: { jobId, queue: "pi-jobs", state: "delayed", attemptsMade: 0, stalledCounter: 0 } }),
-    cancelQueuedJob: async (args) => { cancelled.push(args); return removed(args); },
-  };
-  return { paths, entries, a: { rm, fleet }, digest: (i) => triggerEntryDigest(entries[i]) };
-}
-
-test("an automation's Delete previews the lines it deletes and the tasks in line it cancels, writes the file, then cancels each through the queued cancel (#1359)", async () => {
-  const cancelled = [];
-  const w = deleteWorld({ cancelled });
-  const c = await start({ paths: w.paths, a: w.a });
-  const p = await c.act("automation-delete", { index: 0, pageDigest: w.digest(0) });
-  assert.equal(p.status, 200, p.text);
-  const body = p.json();
-  assert.equal(body.danger, true);
-  assert.equal(body.agent.mode, "person");
-  assert.equal(body.kind, "trigger-delete", "audited as the delete it extends");
-  assert.equal(body.confirmLabel, "Delete Fix frontend issues, row 1");
-  assert.deepEqual(body.summary.slice(0, 3), ["Delete Fix frontend issues, row 1", "Cancels the task in line: web#433 (gh-d4f0). Its issue stays open, with what started it", "web#440 (gh-e1a2) is not cancelled: gh-e1a2 has started; nothing was changed"]);
-  assert.ok(body.summary.includes("Row 2 becomes 1, so its address changes"), body.summary.join(" | "));
-  // Its lines whole, to copy back, with a secret reference taken out as the diff takes it out.
-  assert.match(body.html, /<pre class="sk-yaml" aria-label="The lines it deletes from triggers.json, whole"><code>\{\n  &quot;name&quot;: &quot;Fix frontend issues&quot;,/);
-  assert.ok(!body.html.includes("secret-ref-canary") && body.html.includes("(a secret reference, not shown)"));
-  assert.match(body.html, /data-copy hidden>Copy<\/button>/);
-  assert.match(body.html, /No undo: copy its lines first if you may want it back, and its secret references, which no preview shows/);
-  assert.deepEqual(cancelled, [], "a preview cancels nothing");
-  const done = await c.confirm("automation-delete", body.ticket);
-  assert.equal(done.status, 200, done.text);
-  assert.deepEqual(JSON.parse(readFileSync(w.paths.triggersPath, "utf8")).triggers, [w.entries[1]], "the row is gone, the next one kept as it was");
-  assert.deepEqual(cancelled.map((args) => [args.jobId, args.expect]), [["gh-d4f0", { queue: "pi-jobs", attemptsMade: 0, stalledCounter: 0 }]], "the one the preview could cancel, held to what it found");
-  assert.equal(done.json().change.summary, "Deleted Fix frontend issues, row 1 and cancelled 1 task in line");
-  assert.equal(lastWrite(c).kind, "trigger-delete", "audited as trigger-delete, with its writer's name");
-});
-
-test("an automation's Delete is refused over another entry, over a file changed since its preview, and to an agent token; a cancel that fails is said (#1359)", async () => {
-  const cancelled = [];
-  let fail = false;
-  const w = deleteWorld({ cancelled, removed: () => (fail ? { invalid: "gh-d4f0 started since the preview; nothing was changed" } : { ok: true }) });
-  const c = await start({ paths: w.paths, a: w.a });
-  // A page drawn over another entry: the second row's digest at the first row.
-  const stale = await c.act("automation-delete", { index: 0, pageDigest: w.digest(1) });
-  assert.equal(stale.status, 409, stale.text);
-  assert.match(stale.json().error, /changed since its page was drawn/);
-  assert.equal((await c.act("automation-delete", { index: 0 })).status, 400, "a delete is sent from its page, with its digest");
-  // An agent token: a person's alone.
-  const agent = await c.act("automation-delete", { index: 0, pageDigest: w.digest(0) }, await c.cookieFor(AGENT_TOKEN));
-  assert.equal(agent.status, 403, agent.text);
-  // The file changed between the preview and the Confirm: refused, nothing written and nothing cancelled.
-  const p = (await c.act("automation-delete", { index: 0, pageDigest: w.digest(0) })).json();
-  const moved = `${JSON.stringify({ triggers: [...w.entries, { on: { type: "label", any: ["pi:x"] }, run: { kind: "github", flow: "x" } }] }, null, 2)}\n`;
-  writeFileSync(w.paths.triggersPath, moved);
-  const refused = await c.confirm("automation-delete", p.ticket);
-  assert.equal(refused.status, 409, refused.text);
-  assert.equal(readFileSync(w.paths.triggersPath, "utf8"), moved);
-  assert.deepEqual(cancelled, []);
-  // A cancel the queue refuses at the Confirm: the file is written, and the banner says which task stayed.
-  writeFileSync(w.paths.triggersPath, `${JSON.stringify({ triggers: w.entries }, null, 2)}\n`);
-  fail = true;
-  const again = (await c.act("automation-delete", { index: 0, pageDigest: w.digest(0) })).json();
-  const done = await c.confirm("automation-delete", again.ticket);
-  assert.equal(done.status, 200, done.text);
-  assert.equal(done.json().change.summary, "Deleted Fix frontend issues, row 1 and cancelled 1 task in line, but web#433 (gh-d4f0) was not cancelled: gh-d4f0 started since the preview; nothing was changed");
-});
-
-test("an automation's Delete lists all it has in line or none: a line not read whole refuses it before anything is planned (#1359)", async () => {
-  const w = deleteWorld();
-  const c = await start({ paths: w.paths, a: { ...w.a, fleet: { ...w.a.fleet, triggerSkew: async () => ({ rows: [], queued: [], incomplete: true }) } } });
-  const p = await c.act("automation-delete", { index: 0, pageDigest: w.digest(0) });
-  assert.equal(p.status, 503, p.text);
-  assert.match(p.json().error, /not every job in line could be read/);
-  // The second rule has nothing in line: nothing is cancelled, and it says so.
-  const c2 = await start({ paths: w.paths, a: w.a });
-  const none = (await c2.act("automation-delete", { index: 1, pageDigest: w.digest(1) })).json();
-  assert.equal(none.summary[1], "No task of it is in line, so nothing is cancelled");
 });
