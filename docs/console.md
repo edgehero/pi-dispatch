@@ -4246,7 +4246,7 @@ Tasks, Edit, Merging and History. Every tab keeps a run's `?becauseRun=` where a
 before, `/config/trigger?index=`, still redirects to the Overview. History and Edit hold the trigger page's cards as they
 were until their own cards are built (#1359 rows 4 and 5); the Overview links to them.
 
-Its head says what it does in one sentence, as the Automations list does ("When an issue gets the label `pi:fix`, pi runs
+Its head says what it does in one sentence, as the Automations list does ("When an issue is labelled `pi:fix`, pi runs
 **fix**."), with the projects it has run in. An operator has its On switch there, which applies at once with an Undo
 (`trigger-off`), or which previews turning it on again (`trigger-on`), and Edit. A viewer, an agent token and a read-only
 console read On or Off. Off says that nothing new starts, how many of its tasks in line still run, and that questions,

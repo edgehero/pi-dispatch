@@ -34,6 +34,7 @@ import * as ui from "../kit.mjs";
 import { foldHtml, needItemHtml } from "../needs-you.mjs";
 import { boardOf } from "../task-board.mjs";
 import { canAct, changesOffered, count, exactTimeHtml, noChangeText, plural, schedulesShort, shownPath, snapshotMissingText } from "./common.mjs";
+import { ruleSentence } from "./automation.mjs";
 import { fileTrouble } from "./config.mjs";
 import { needsItemsOf, needsOf, projectSlot, projectsByJob } from "./overview.mjs";
 import { triggerStepsParts } from "./skills.mjs";
@@ -142,43 +143,12 @@ export function automationTitle(view) {
   return what === null ? `Row ${row}` : `${what}, row ${row}`;
 }
 
-/** What its sentence says a pull request's action is, each forge's spelling to one word. */
-const ACTION_WORDS = Object.freeze({ labeled: "is labelled", label_updated: "is labelled", opened: "opens", open: "opens", created: "opens", synchronize: "changes", synchronized: "changes", update: "changes", updated: "changes", reopened: "reopens", reopen: "reopens", review_submitted: "gets a review", approved: "is approved", closed: "closes", close: "closes" });
-/** A list in words: "a", "a or b", "a, b or c". */
-const either = (items, word = "or") => (items.length <= 1 ? items : [...items.slice(0, -1).flatMap((x, i) => (i === 0 ? [x] : [", ", x])), ` ${word} `, items.at(-1)]);
-
-/** A label rule's labels as a sentence says them, every list whole: "the label `a` or `b`, and `c`, and not `d`". */
-function labelsHtml(t) {
-  const list = (names, word) => either(names.map(code), word);
-  const any = Array.isArray(t.any) && t.any.length > 0 ? t.any : null;
-  const all = Array.isArray(t.all) && t.all.length > 0 ? t.all : null;
-  const none = Array.isArray(t.none) && t.none.length > 0 ? t.none : null;
-  if (any === null && all === null && none === null) return null;
-  return html`${any !== null ? html`the label ${list(any, "or")}` : all !== null ? html`the labels ${list(all, "and")}` : "a label"}${any !== null && all !== null ? html`, with ${list(all, "and")}` : null}${none !== null ? html`, and not ${list(none, "or")}` : null}`;
-}
-
 /**
- * What it does, in one sentence (the card's head): what starts it, then what it runs and where. Every value is the file's
- * own, as a viewer reads it; an agent's read holds no label, phrase or repository, so its sentence names the kind alone.
- * The same words as the Automations list's rows (#1359 row 1), which a later pull request draws from one place.
+ * What it does, in one sentence (the card's head): the Automations list's own (`ruleSentence`, #1359 row 1), what starts it, then
+ * what it runs and where, a schedule's time in the zone its machines keep (`scheduleZone`). An agent token's copy keeps no label,
+ * phrase or folder, so its sentence says the kind.
  */
-export function automationSentence(t, { agent = false } = {}) {
-  if (t === null) return null;
-  const what = typeof t.command === "string" ? html`runs the command ${code(t.command)}` : html`runs <b>${t.flow ?? "the deployment's flow"}</b>`;
-  const where = t.type === "cron" && typeof t.repository === "string" && !agent ? html` on ${t.repository}` : (t.type === "cron" || t.runKind === "local") && typeof t.folder === "string" && !agent ? html` in the folder ${shownPath(t.folder)}` : null;
-  let starts;
-  if (t.type === "cron") starts = agent ? "On its schedule" : html`On the schedule ${code(t.pattern ?? "unknown")}`;
-  else if (t.type === "comment") starts = agent ? "When a comment names its phrase" : html`When someone writes <b>${t.phrase ?? "its phrase"}</b> in a comment`;
-  else if (t.type === "label") starts = agent ? "When an issue gets its label" : html`When an issue gets ${labelsHtml(t) ?? "a label"}`;
-  else if (t.type === "issue") starts = html`When ${t.number && !agent ? html`issue <b>#${t.number}</b>` : "an issue"} closes${t.once ? ", once" : null}`;
-  else if (t.type === "watch") starts = "When its watch finds something";
-  else {
-    const item = t.forge === "gitlab" ? "merge request" : "pull request";
-    const acts = [...new Set((Array.isArray(t.action) ? t.action : []).map((a) => ACTION_WORDS[a] ?? a))];
-    starts = html`When a ${item} ${acts.length > 0 ? either(acts) : "changes"}${t.once ? ", once" : null}`;
-  }
-  return html`${starts}, pi ${what}${where}.`;
-}
+export const automationSentence = (t, zone = null) => (t === null ? null : ruleSentence(t, zone));
 
 /** The projects its runs were in, newest first, from the runs the page read. */
 function ranIn(view) {
@@ -193,7 +163,7 @@ export function automationDescription(view) {
   const projects = agentOf(view) ? [] : ranIn(view);
   const s = view?.data?.snapshot ?? null;
   const tags = projects.map((p, i) => { const slot = projectSlot(p, s); return html`${i > 0 ? " " : null}<span class="wf-ptag${slot === null ? "" : ` wf-ptag--${slot}`}">${p}</span>`; });
-  return html`${automationSentence(t, { agent: agentOf(view) })}${projects.length === 0 ? null : html` Has run in ${tags}`}`;
+  return html`${automationSentence(t, view?.data?.scheduleZone?.zone ?? null)}${projects.length === 0 ? null : html` Has run in ${tags}`}`;
 }
 
 /** Whether a person may press its switch here: an operator, on a console that takes changes, over the entry the page drew. */
