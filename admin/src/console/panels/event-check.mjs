@@ -233,7 +233,7 @@ export function resultHtml(result, { role = null } = {}) {
     lines.push(say("ready", html`<b>${ruleWords(match)}</b>, and it would run the command <b>${match.command}</b> on a machine.`, "tone-ok"));
     lines.push(say(undefined, W.command));
   } else if (match) {
-    lines.push(say("ready", html`<b>${ruleWords(match)}</b>, and it would run the skill <b>${match.flow ?? match.command ?? "its own"}</b>.`, "tone-ok"));
+    lines.push(say("ready", typeof match.flow === "string" ? html`<b>${ruleWords(match)}</b>, and it would run the skill <b>${match.flow}</b>.` : typeof match.command === "string" ? html`<b>${ruleWords(match)}</b>, and it would run the command <b>${match.command}</b>.` : html`<b>${ruleWords(match)}</b> would take it.`, "tone-ok"));
     if (match.borrowed) lines.push(say(undefined, `Its next word, ${match.flow}, is ${match.borrowed.row === undefined ? "a skill this deployment allows" : `rule ${match.borrowed.row}'s skill`}, so the task runs ${match.flow}. Everything else stays rule ${match.row}'s.`));
     const route = routeLine(match);
     if (route !== null) lines.push(route);

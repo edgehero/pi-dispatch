@@ -65,6 +65,8 @@ test("the answer's parts: the winner left out of The others and counted beside t
   assert.ok(!parts.others.includes("it would start"), "the winner is no other");
   assert.match(parts.others, /<span class="code">fix<\/span><\/td><td>rule 2 takes it first/);
   assert.match(parts.open, /href="\/automation\/triggers\/2">Open rule 2</);
+  // A rule that runs a command says the command, never a skill.
+  assert.match(eventCheckParts({ matched: { index: 1, row: 2, route: "start", command: "reconcile" }, rules }).result, /it would run the command <b>reconcile<\/b>/);
   assert.match(parts.meet, new RegExp(EVENT_CHECK_WORDS.meetUnread));
   // No winner: an operator is offered a new automation, a viewer is not.
   assert.match(eventCheckParts({ matched: null, rules }, { role: "operator" }).result, /New automation for this event/);
