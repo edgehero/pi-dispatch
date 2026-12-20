@@ -4,7 +4,7 @@
  * words and numbers alone, a running job's own (`activeFollowUpOf`) or the lane facts' (`followUp`), so every role reads them
  * and no check is ever named. Pure text: who draws it escapes it.
  */
-import { FOLLOW_UPS_KEPT, FOLLOW_UP_CAUSES, FOLLOW_UP_STOPS, FOLLOW_UP_STOP_WORDS, FOLLOW_UP_TRIES_MAX } from "@edgehero/pi-dispatch/follow-up";
+import { FOLLOW_UPS_KEPT, FOLLOW_UP_CAUSES, FOLLOW_UP_JOB_CAUSES, FOLLOW_UP_STOPS, FOLLOW_UP_STOP_WORDS, FOLLOW_UP_TRIES_MAX } from "@edgehero/pi-dispatch/follow-up";
 import { formatMicros } from "@edgehero/pi-dispatch/money";
 
 const tries = (f) => Number.isSafeInteger(f?.try) && Number.isSafeInteger(f?.of) && f.try >= 1 && f.of >= 1;
@@ -15,8 +15,9 @@ const tries = (f) => Number.isSafeInteger(f?.try) && Number.isSafeInteger(f?.of)
  * words of whoever wrote the workflow.
  */
 export function activeFollowUpOf(value) {
-  if (value === null || typeof value !== "object" || !FOLLOW_UP_CAUSES.includes(value.cause) || !tries(value)) return null;
-  return { cause: value.cause, try: value.try, of: value.of, checks: Array.isArray(value.checks) ? value.checks.length : 0 };
+  if (value === null || typeof value !== "object" || !FOLLOW_UP_JOB_CAUSES.includes(value.cause) || !tries(value)) return null;
+  // Issue #1310: a review's follow-up says how many findings it went back with, never a key or a line of them.
+  return { cause: value.cause, try: value.try, of: value.of, checks: Array.isArray(value.checks) ? value.checks.length : 0, ...(value.cause === "review" && { findings: Array.isArray(value.findings) ? value.findings.length : 0 }) };
 }
 
 /** The id of a follow-up's job, as the worker makes it (`followUpDeliveryId`): a waiting one is known by it, its data unread. */
@@ -30,10 +31,14 @@ export const followUpTryText = (f) => (!tries(f) ? null : asked(f) ? ONCE_MORE :
 /** The same within a sentence: `try 2 of 3`. */
 export const followUpNthText = (f) => (!tries(f) ? "try 1 of 3" : asked(f) ? ONCE_MORE : `try ${f.try} of ${f.of}`);
 
-/** What went wrong, as the thing it goes back for: `2 failed checks on PR #167`, `a conflict on PR #167`. */
-export function followUpProblemText({ cause, checks = null, pr = null } = {}) {
+/**
+ * What went wrong, as the thing it goes back for: `2 failed checks on PR #167`, `a conflict on PR #167`, and since issue #1310 a review's
+ * `3 findings on PR #167` (`findings` how many, where it is known).
+ */
+export function followUpProblemText({ cause, checks = null, findings = null, pr = null } = {}) {
   const on = pr === null ? "" : ` on ${pr}`;
   if (cause === "conflict") return `a conflict${on}`;
+  if (cause === "review") return `${Number.isSafeInteger(findings) && findings > 0 ? `${findings} ${findings === 1 ? "finding" : "findings"}` : "a review's findings"}${on}`;
   return `${Number.isSafeInteger(checks) && checks > 0 ? `${checks} failed ${checks === 1 ? "check" : "checks"}` : "failed checks"}${on}`;
 }
 
@@ -68,7 +73,7 @@ export function followUpStopWhyText(f) {
   if (f?.word !== "stopped" || !Object.hasOwn(FOLLOW_UP_STOP_WORDS, f.why ?? "")) return null;
   if (followUpAtMost(f)) return "One task gets no more runs than this, those refused at their pickup included.";
   if (noneUsed(f)) return "It had more runs than pi keeps of one task, so none goes by itself any more.";
-  const words = f.cause === "conflict" ? FOLLOW_UP_STOP_WORDS[f.why].conflict ?? FOLLOW_UP_STOP_WORDS[f.why] : FOLLOW_UP_STOP_WORDS[f.why];
+  const words = f.cause === "conflict" || f.cause === "review" ? FOLLOW_UP_STOP_WORDS[f.why][f.cause] ?? FOLLOW_UP_STOP_WORDS[f.why] : FOLLOW_UP_STOP_WORDS[f.why];
   // After as many as it had: its automation may allow more by now, and what a person asked for is not one of them.
   const used = usedOf(f);
   return `${words.lead(Number.isSafeInteger(f.of) ? Math.min(used ?? f.of, f.of) : FOLLOW_UP_TRIES_MAX)}${words.rest}`;
@@ -116,9 +121,11 @@ export function followUpWhyText(f) {
  * What stopped, first (issue #1309, the WorkNeedsYou card's "Stopped: PR #538 is still red after 3 tries."), from the state's own
  * reason. `pr` is the pull request's label for who may read one, null for "its pull request".
  */
-export function followUpStoppedText(f, { pr = null } = {}) {
+export function followUpStoppedText(f, { pr = null, findings = null } = {}) {
   const it = pr ?? "its pull request";
   const conflict = f.cause === "conflict";
+  // Issue #1310: the same keys at the next head, which are never sent twice.
+  if (f.cause === "review" && f.why === "follow-up-repeat") return `Stopped: the reviewer found the same ${Number.isSafeInteger(findings) && findings > 0 ? `${findings} ${findings === 1 ? "thing" : "things"}` : "things"} again on ${it}.`;
   if (followUpAtMost(f)) return "Stopped: this task had the most runs one task ever gets.";
   if (noneUsed(f)) return "Stopped: this task had more runs than pi goes on from by itself.";
   const used = usedOf(f);
@@ -138,7 +145,7 @@ export const isAsked = (f) => Number.isSafeInteger(f?.asked);
  */
 export function followUpAgainNote(f) {
   const within = Number.isSafeInteger(f?.limit) ? ", within the task's limit" : "";
-  if (f?.why === "follow-up-repeat") return `The same ${f.cause === "conflict" ? "conflict" : "failures"} once more${within}, after a preview.`;
+  if (f?.why === "follow-up-repeat") return `The same ${f.cause === "conflict" ? "conflict" : f.cause === "review" ? "findings" : "failures"} once more${within}, after a preview.`;
   const used = usedOf(f);
   if (used === 0) return `One more follow-up${within}, after a preview.`;
   return `One more than ${used !== null && used < f.of ? `the ${triesText(used)} it had` : `its ${Number.isSafeInteger(f?.of) ? triesText(f.of) : "last try"}`}${within}, after a preview.`;

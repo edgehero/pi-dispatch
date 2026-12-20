@@ -344,6 +344,9 @@ export function wideningFieldRefusal(params, tool) {
       // Issue #1309 part 3: follow-ups are paid jobs nobody asks for one by one, and on where the field is absent: whether a
       // trigger sends them, how many and how much is a person's to say, so no tool call may carry it, to turn them off either.
       if (["followup", "followups"].includes(folded)) return "run.followUp";
+      // Issue #1310: an automation's own review buys a second agent's run on every head, with nobody asking, so whether it has
+      // one and what it may cost is a person's to say, on its Edit tab: no tool call may carry it, to take one away either.
+      if (["review", "reviews", "reviewer"].includes(folded)) return "run.review";
       if (["answerrule", "answerrules", "standinganswer", "standinganswers"].includes(folded)) return folded.startsWith("standing") ? "standingAnswers" : "answerRules";
       const nested = operatorAnswerField(entry);
       if (nested) return nested;

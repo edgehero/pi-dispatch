@@ -30,8 +30,12 @@ test("every reason the gate records has words on the page, and every condition w
 	assert.ok(rows.every(([, , ok]) => ok === true), JSON.stringify(rows));
 	const stopped = mergeGateRows({ facts: { grant: "changed" } });
 	assert.deepEqual(stopped.map(([, , ok]) => ok), [false, null, null, null, null, null, null, null], "conditions not reached say so");
-	assert.equal(mergeGateRows({ facts: { review: "reject" } })[5][2], false, "a rejected review is not held");
-	assert.equal(mergeGateRows({ facts: { review: "none" } })[5][2], true, "a grant without a review holds that condition");
+	// Issue #1310: the review comes after the checks, as the gate asks it, so its row is the seventh.
+	assert.deepEqual(mergeGateRows({ facts: {} }).map(([label]) => label).slice(5, 7), ["The checks passed", "A second agent reviewed it"]);
+	assert.equal(mergeGateRows({ facts: { review: "reject" } })[6][2], false, "a rejected review is not held");
+	assert.equal(mergeGateRows({ facts: { review: "none" } })[6][2], true, "a grant without a review holds that condition");
+	assert.equal(mergeGateRows({ facts: { review: "waiting" } })[6][2], null, "a review waiting for a second look at a head with no checks is not reached yet");
+	assert.match(MERGE_GATE_FACT_WORDS.review.waiting, /no checks/);
 	assert.equal(MERGE_GATE_FACT_WORDS.checks.unreadable, "Not readable with this App's permissions, or more than one page of them");
 	assert.match(MERGE_GATE_FACT_WORDS.checks["passed-once"], /looks again/);
 });

@@ -71,6 +71,8 @@ import { artifactFileHref, artifactPageHref } from "../../artifact-links.mjs";
 import { pinControl } from "./pins.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
+import { REVIEW_WORDS, findingsCount, foundBody, rejectionWent, reviewOfAutomation, verdictMark, verdictOf, verdictWord } from "../review-part.mjs";
+import { VERDICT_REASON_WORDS } from "../../work-view.mjs";
 import { preText } from "../transcript.mjs";
 import { STEER_MAX_MESSAGES, STEER_TOTAL_MAX_BYTES } from "@edgehero/pi-dispatch/steer-inbox";
 import { NO_LIMIT_WORDS, isNoLimit } from "../../no-limit-words.mjs";
@@ -1807,6 +1809,61 @@ export function workBody(r, view, { runId = null, heading = null, now = null, as
       ${heading === null ? null : html`<h3 class="wf-h3">${heading}</h3>`}
       <ul class="wf-att">${runs.map((run) => html`<li><span class="code">${run.runId}</span><span>${workRunText(run, runId, runs)}</span><span class="muted">${moneyHtml(run.settledMicros)}${run.final === true && Number.isSafeInteger(run.endedAt) ? html` · ${when(run.endedAt)}` : null}</span></li>`)}</ul>
       ${own ? null : html`<p class="wf-sys__l">${look ?? html`Looked at ${when(r.lookedAt)}.`}</p>`}`;
+}
+
+// ---- the review (issue #1310) ------------------------------------------------------------------------------------------
+
+/**
+ * The review (the WorkRun card's `p-wr-review`): a second agent's verdict on the head this run pushed, once its checks had passed,
+ * with when, its own run and what it cost against its cap, and what it found, a key and one line each, for an operator alone. A
+ * rejection says where its findings went: back to the job as a follow-up with the cause review, or, the same keys twice, to a
+ * person. An older job image's verdict names none; one that never came back is no rejection. Before a verdict, on an automation that
+ * has a review, it says what it waits for. On an automation with none and no verdict, it is not drawn.
+ */
+export function runReview(view) {
+  const got = view.data?.work;
+  const r = got?.record;
+  if (r === null || r === undefined || typeof r !== "object") return html``;
+  const record = view.data?.run?.record ?? null;
+  const runId = got.runId ?? record?.recoveryOf ?? record?.jobId ?? view.query?.id ?? null;
+  const t = view.data?.trigger ?? null;
+  const set = reviewOfAutomation(t);
+  const v = verdictOf(r, { runId });
+  const operator = view.role === "operator";
+  const when = (ms) => timeHtml(ms, view.now);
+  const card = (body) => ui.card({ title: REVIEW_WORDS.title, sub: REVIEW_WORDS.sub, body });
+  if (v === null) {
+    if (set === null || r.pr === null || r.pr?.state !== "open" || r.pr?.ours !== true) return html``;
+    const state = r.checks?.state ?? null;
+    const said = state === "none" ? REVIEW_WORDS.noChecks : state === "passed" ? REVIEW_WORDS.next : REVIEW_WORDS.checksFirst;
+    return card(html`<dl class="wf-props"><div><dt>Verdict</dt><dd>${ui.mark()} not yet</dd></div><div><dt>Set</dt><dd>the skill ${set.flow}${set.maxCostUsd ? `, $${set.maxCostUsd} at most` : ""}${set.grant ? ", its merge grant's" : ""}</dd></div></dl><p class="wf-sys__l">${said}</p>`);
+  }
+  const head = typeof v.head === "string" ? v.head.slice(0, 7) : null;
+  const run = (Array.isArray(r.runs) ? r.runs : []).find((x) => x.runId === v.runId) ?? null;
+  const cap = typeof set?.maxCostUsd === "string" ? `$${set.maxCostUsd}` : null;
+  const checks = r.checks?.state === "passed" && Number.isSafeInteger(r.checks?.passed) ? `the ${count(r.checks.passed)} checks` : "its checks";
+  const rows = [
+    ["Verdict", html`${verdictMark(v)} ${verdictWord(v)}${head === null ? "" : `, at the head ${head}`}`],
+    ["When", Number.isSafeInteger(v.at) ? html`${when(v.at)}, once ${checks} had passed` : null],
+    ["By", v.runId === null ? (set === null ? null : `the skill ${set.flow}`) : html`<span>${set === null ? "its review" : set.flow}, in ${runLink(v.runId)}</span>`],
+    ["Cost", run === null ? null : html`${moneyHtml(run.settledMicros)}${cap === null ? "" : ` of its ${cap}`}`],
+  ].filter(([, value]) => value !== null);
+  const went = v.verdict === "reject" ? rejectionWent(r.followUps) : null;
+  const n = Number.isSafeInteger(v.count) ? v.count : null;
+  const lines = [];
+  if (v.verdict === null) lines.push(html`<p class="wf-say tone-attention"><span>Not reviewed: ${VERDICT_REASON_WORDS[v.reason] ?? "no verdict came back"}. ${REVIEW_WORDS.notReviewed}</span></p>`);
+  else if (n === null) lines.push(html`<p class="wf-say"><span>${verdictWord(v).charAt(0).toUpperCase()}${verdictWord(v).slice(1)}, and it named no finding: the job image that ran it is from before them.${v.verdict === "reject" ? " Nothing says what to fix, so nothing is sent back and the pull request waits for a person." : ""}</span></p>`);
+  else if (n === 0 && v.verdict === "reject") lines.push(html`<p class="wf-say"><span>${REVIEW_WORDS.none}</span></p>`);
+  if (went?.word === "back") lines.push(html`<p class="wf-say tone-running"><span>${operator ? `Its ${findingsCount(n)} ${REVIEW_WORDS.backToPi}: try ${went.try} of ${went.of}.` : `Rejected, ${findingsCount(n)}, follow-up ${went.try} of ${went.of}.`}</span></p>`);
+  else if (went?.word === "twice") {
+    lines.push(html`<p class="wf-say tone-attention"><span>${REVIEW_WORDS.twice}</span></p>`);
+    // A person's two levers on it, as on its task: one more try past the repeat, or no more follow-ups.
+    if (operator && canAct(view)) lines.push(html`<div class="tk__acts">${ui.actForm({ action: "follow-up-again", hidden: [["item", r.item]], label: "Try once more", kind: ["sm", "paid"] })}${ui.actForm({ action: "follow-up-stop", hidden: [["item", r.item]], label: "Stop following", kind: ["sm", "ghost"], atOnce: true })}</div>`);
+  }
+  // A viewer reads the word and how many, never a key or a line (the card's As a viewer).
+  const found = n === null || n === 0 ? null : operator ? html`<h3 class="wf-h3">${REVIEW_WORDS.found} · ${count(n)}</h3>${foundBody(view.data?.workFindings, v, operator)}` : went?.word === "back" ? null : html`<p class="wf-say"><span>${verdictWord(v).charAt(0).toUpperCase()}${verdictWord(v).slice(1)}, ${findingsCount(n)}. ${REVIEW_WORDS.viewerFound}</span></p>`;
+  const foot = html`<p class="wf-sys__l">${operator ? REVIEW_WORDS.foot : REVIEW_WORDS.footViewer}${v.by === "grant" ? html` ${REVIEW_WORDS.grant}` : null}</p>`;
+  return card(html`<dl class="wf-props">${rows.map(([k, value]) => html`<div><dt>${k}</dt><dd>${value}</dd></div>`)}</dl>${lines}${found}${foot}`);
 }
 
 // ---- artifacts (issue #920) ------------------------------------------------------------------------------------------

@@ -577,7 +577,7 @@ export function needItemHtml(item, { size = "row", now = null, viewer = false, s
     const cardActs = answer || answerLink || links || item.acts ? html`<div class="ny__acts">${answer ?? answerLink ?? links ?? item.acts}${said}</div>` : null;
     const meta = item.meta ? html`<p class="tk__meta">${item.meta}</p>` : null;
     // `data-slot-here`: the card a choice's preview is for, marked while that stands above the lanes (`script.mjs` `openSlot`).
-    return html`<article class="${cardCls}" data-slot-here>${topHtml(item, now, { kind: false, viewer })}${target}<p class="ny__s">${name}</p>${title}${back ?? leadHtml(item, { compact: true })}${effect}${detail}${beside}${advice}${suggest}${blocks}${more}${ro}${cardActs}${meta}</article>`;
+    return html`<article class="${cardCls}" data-slot-here>${topHtml(item, now, { kind: false, viewer })}${target}<p class="ny__s">${name}</p>${title}${back ?? leadHtml(item, { compact: true })}${effect}${detail}${item.fold ?? null}${beside}${advice}${suggest}${blocks}${more}${ro}${cardActs}${meta}</article>`;
   }
   if (size === "full") {
     // Issue #1462: an always-on automation's To do is its own words, so its folds are credited to it by name.

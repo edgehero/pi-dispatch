@@ -65,8 +65,11 @@ export const EDIT_WORDS = Object.freeze({
   noScript: "Changing an automation needs JavaScript: each change is counted and previewed here before it is written.",
   name: "A name is yours to leave out: without one the page reads its skill and its row.",
   startsStay: "What starts it stays as it is here: another kind, another label or another schedule is a new automation. Add that one, then delete this one under History.",
-  chainTile: "Waits for #1310",
-  chainText: "Review and Repair are switched here once a review of its own lands (run.review). Until then a person merges, or its merge grant does, on its Merging tab.",
+  // Issue #1310: Its chain, with its own review switched here (run.review), a person's field.
+  reviewedBy: "a skill of the default branch, never the change's own",
+  reviewCarries: "it carries this automation's model, venue and time limits; no packages, no keys, no forge token",
+  reviewAfter: "A review runs once a head's checks passed, or once a head with no checks stayed the same for two looks. It posts nothing on the forge, and an approval merges nothing.",
+  reviewGrant: "Under a merge grant its review is this one, once a head: it is set with the grant, on its Merging tab.",
   howMany: "How many run at a time is its project's to say, under the project's Settings.",
   watch: "A watch rule's forms are Watch's until they move here: its source, its rule and what it starts.",
   command: "A command's jobs run the command in its folder on its machine: its fields are set by hand in the file.",
@@ -310,8 +313,91 @@ function startsBody(t, view) {
   return html`${props([...rows, ["Who may start it", operator || t.type === "cron" ? triggerWhoMayFire(t) : "as its forge says"]])}${note(EDIT_WORDS.startsStay)}`;
 }
 
-/** Its chain, read, with the tile until a review of its own lands. */
-const chainLine = (t) => (t.mergeGrant ? `a merge grant, ${t.mergeGrant.mode === "on" ? "on" : "in shadow"}` : t.mayMerge === true ? "it may merge through the forge's checks" : "you merge");
+/** How its chain lands a change, in a few words. */
+const landLine = (t) => (t.mergeGrant ? `a merge grant, ${t.mergeGrant.mode === "merge" ? "on" : "in shadow"}` : t.mayMerge === true ? "it may merge through the forge's checks" : "you merge");
+
+/**
+ * Why this automation can have no review of its own (`run.review`, issue #1310), in words, or null where it can: only a run that
+ * pushes a branch of its own, whose pull request the worker finds again, is reviewed. The loader's own rule (review-stage.mjs).
+ */
+export function reviewNotOffered(t) {
+  if (typeof t?.command === "string") return "a command's jobs open no pull request of their own";
+  if (!["label", "issue", "cron"].includes(t?.type)) return "only an issue's label, its close, or a schedule on a repository opens a pull request of its own";
+  if (t.type === "cron" && typeof t.repository !== "string") return "a schedule in a folder opens no pull request";
+  if (t.runKind === "local") return "a run in a folder opens no pull request";
+  if (Number.isSafeInteger(t.replicas) && t.replicas > 1) return "each replica opens a pull request of its own";
+  return null;
+}
+
+/** The review an automation has, its grant's or its own, `{ flow, maxCostUsd?, grant }`, or null for none. */
+export function reviewOfRow(t) {
+  const grant = t?.mergeGrant?.review;
+  if (grant && typeof grant.flow === "string") return { ...grant, grant: true };
+  return t?.review && typeof t.review.flow === "string" ? { ...t.review, grant: false } : null;
+}
+
+/** What one review may cost, as Its chain says it: its own, else the automation's, else the deployment's. */
+const reviewCapWords = (r, t) => (typeof r?.maxCostUsd === "string" ? `$${r.maxCostUsd}` : typeof t?.maxCostUsd === "string" && !isNoLimit(t.maxCostUsd) ? capText(t.maxCostUsd) : "the deployment's cap");
+
+/** Its chain in a line, as the card's: "a review after the checks, $0.30 at most. You merge". */
+function chainLine(t) {
+  const r = reviewOfRow(t);
+  const land = landLine(t);
+  return `${r === null ? "no review" : `a review after the checks, ${reviewCapWords(r, t)} at most`}. ${land.charAt(0).toUpperCase()}${land.slice(1)}`;
+}
+
+/** One stage of Its chain, as the card draws it: its glyph or switch, its name, and how it is set. */
+const stageRow = ({ mark, name, small, off = false }) => html`<li class="ae-st${off ? " ae-st--off" : ""}">${mark}<span><b>${name}</b><small>${small}</small></span></li>`;
+
+/**
+ * Its chain's six stages (issue #1310, `p-wae-chain`), for the Edit tab and New automation alike: Plan, Build, Checks, Review,
+ * Repair, Land. `review` is Review's own control, a switch where it may be set here, else null with its words; `repair` Repair's.
+ */
+function chainStages(t, { review, reviewSmall, reviewOff, repair, repairOff }) {
+  return html`<ul class="ae-sts">${[
+    stageRow({ mark: ui.icon("flag"), name: "Plan", small: "not set: a goal on New task splits into tasks, and each starts here", off: true }),
+    stageRow({ mark: ui.icon("bolt"), name: "Build", small: typeof t.flow === "string" && t.flow !== "" ? `the skill ${t.flow}, always` : "its skill, always" }),
+    stageRow({ mark: ui.icon("done"), name: "Checks", small: "the repository's own CI" }),
+    stageRow({ mark: review ?? ui.icon("eye"), name: "Review", small: reviewSmall, off: reviewOff }),
+    stageRow({ mark: ui.icon("rerun"), name: "Repair", small: repair, off: repairOff }),
+    stageRow({ mark: ui.icon("pr"), name: "Land", small: t.mergeGrant ? `its merge grant, ${t.mergeGrant.mode === "merge" ? "which merges" : "in shadow: a person merges"}, on its Merging tab` : t.mayMerge === true ? "its agent may merge, through the forge's checks and approvals" : "a person merges; a merge grant is on its Merging tab" }),
+  ]}</ul>`;
+}
+
+/** The two boxes of a review: its skill and what one may cost, named as the form that holds them sends them. */
+function reviewBoxes({ flow, cap, names, disabled }) {
+  const input = (name, label, value, placeholder, short) => html`<input class="wf-box wf-box--sm${short ? " ae-n" : ""}" type="text" name="${name}" aria-label="${label}" value="${value}" placeholder="${placeholder}" maxlength="64" autocomplete="off" spellcheck="false"${disabled ? DIS : null}>`;
+  return props([
+    ["Reviewed by", html`${input(names.flow, "The review's skill", flow, "review", false)}${why(EDIT_WORDS.reviewedBy)}${errSlot(names.flow)}`],
+    ["A review at most", html`${input(names.cap, "A review at most", cap, "its automation's cap", true)}${why(EDIT_WORDS.reviewCarries)}${errSlot(names.cap)}`],
+  ]);
+}
+
+/** Repair, as Its chain says it on the Edit tab: the follow-ups the automation sends, which are changed under Follow-ups. */
+function repairWords(view, t) {
+  const line = followUpLine(view);
+  if (typeof line === "string" && line !== "") return { small: /^(on,|in shadow|off)/.test(line) ? `follow-ups ${line}; changed under Follow-ups` : line, off: !line.startsWith("on,") };
+  return { small: "not set here: follow-ups go back to a pull request only on a label's runs that keep their session", off: true };
+}
+
+/**
+ * `p-wae-chain` on the Edit tab (issue #1310): the six stages, and its own review switched here with its skill and what one may
+ * cost, a person's field (`run.review` through `trigger-run-set`, its own preview). Under a grant the grant's review is this one,
+ * set on the Merging tab; where no review can be had it says why.
+ */
+export function chainEditBody(view, t) {
+  const r = reviewOfRow(t);
+  const repair = repairWords(view, t);
+  const notOffered = reviewNotOffered(t);
+  if (r?.grant === true || notOffered !== null || !mayEdit(view)) {
+    const small = r === null ? `not set: ${notOffered ?? "no second agent reads the change"}` : `${r.grant ? "its merge grant's second agent, " : ""}after the checks: the skill ${r.flow}, ${reviewCapWords(r, t)} at most`;
+    return html`${chainStages(t, { reviewSmall: small, reviewOff: r === null, repair: repair.small, repairOff: repair.off })}${r?.grant === true ? note(html`${EDIT_WORDS.reviewGrant} <a class="link" href="${hrefOf("trigger-merging", { index: t.index })}">Merging</a>`) : null}${note(EDIT_WORDS.reviewAfter)}`;
+  }
+  const on = r !== null;
+  const sw = html`<label class="wf-sw${on ? " wf-sw--on" : ""}"><input type="checkbox" name="on" aria-label="Review"${on ? html` checked` : null}${DIS}></label>`;
+  const small = on ? `after the checks: the skill ${r.flow}, on ${t.model ? `${t.model.startsWith("role:") ? `a model from ${t.model.slice(5)}` : t.model}` : "its model"}, ${reviewCapWords(r, t)} at most` : "not set: no second agent reads the change";
+  return html`<form class="act" data-action="trigger-run-set" data-structured="review" data-slot-to="${EDIT_CHANGE_AT}" autocomplete="off"><input type="hidden" name="index" value="${String(view.query.index)}" data-type="int"><input type="hidden" name="pageDigest" value="${view.data.triggerGets.pageDigest}">${chainStages(t, { review: sw, reviewSmall: small, reviewOff: !on, repair: repair.small, repairOff: repair.off })}${reviewBoxes({ flow: r?.flow ?? "review", cap: typeof r?.maxCostUsd === "string" ? `$${r.maxCostUsd}` : "", names: { flow: "flow", cap: "maxCostUsd" }, disabled: true })}${errSlot("value")}<div class="tk__acts"><button class="btn btn--sm" type="submit"${DIS}>Preview</button></div></form>${note(EDIT_WORDS.reviewAfter)}`;
+}
 
 /** Its parts as lines, with nothing to change: what a page that takes no change still says of it. */
 function readBack(t, view) {
@@ -344,11 +430,12 @@ export function editParts(view) {
     part({ key: "start", icon: "tag", title: "Starts when", says: html`${startsHtml(t, view?.data?.scheduleZone?.zone ?? null)}`, body: startsBody(t, view) }),
     part({ key: "runs", icon: "bolt", title: "Runs", says: html`${doesHtml(t)}${typeof t.backend === "string" ? `, in ${t.backend}` : ""}`, body: gets === null ? note("What its jobs get could not be read here, so its skill and model cannot be changed now.") : runsBody(t, view, gets) }),
     part({ key: "limits", icon: "spend", title: "Limits", id: "p-wae-limits", says: limitsLine(t, view), body: limitsBody(t, view) }),
-    part({ key: "chain", icon: "chain", title: "Its chain", says: `the skill ${t.flow ?? "it runs"}. ${chainLine(t).charAt(0).toUpperCase()}${chainLine(t).slice(1)}`, body: tile(EDIT_WORDS.chainTile, EDIT_WORDS.chainText) }),
     gets === null || typeof t.command === "string" ? null : part({ key: "jobs", icon: "box", title: "Its jobs get", id: "p-wae-jobs", says: jobsLine(gets), body: jobsBody(gets, t, view) }),
   ].filter(Boolean);
   // The parts with forms of their own, each its own preview, after the one form: a form holds no other.
   const own = [
+    // Issue #1310: its own review is a person's field with its own preview, so Its chain stands with the parts that have forms.
+    part({ key: "chain", icon: "chain", title: "Its chain", id: "p-wae-chain", says: chainLine(t), body: chainEditBody(view, t) }),
     follow === null ? null : part({ key: "follow", icon: "rerun", title: "Follow-ups", id: "p-wae-follow", says: followUpLine(view) ?? "", body: follow }),
     council === null ? null : part({ key: "council", icon: "fleet", title: "When it asks", says: council.line, body: council.body }),
     typeof t.command === "string" ? null : part({ key: "person", icon: "shield", title: "Image, skills folder, locks", says: personLine(t), body: personBody(view, t) }),
@@ -514,7 +601,8 @@ export function newParts(view) {
         ["List price a run, on a plan", html`<span class="ae-lim">${newBox({ name: "maxSubscriptionUsd", label: "List price a run", placeholder: "none" })}</span>`],
         ["Turns a run", html`<span class="ae-lim">${newBox({ name: "maxTurns", label: "Turns a run", type: "turns", placeholder: `the deployment's ${turnLimitText(turns)}`, value: isNoLimit(pre.maxTurns) ? "" : shown(pre.maxTurns) })}<label class="wf-check"><input type="checkbox" name="maxTurnsNone"${checked(isNoLimit(pre.maxTurns))}> ${NO_LIMIT_WORDS.label}</label></span>`],
       ])}${stopsList(view)}${note(NO_LIMIT_WORDS.keeps)}` }),
-      part({ key: "chain", icon: "chain", title: "Its chain", says: "you merge", body: tile(EDIT_WORDS.chainTile, EDIT_WORDS.chainText) }),
+      // Issue #1310: its own review, switched with its skill and what one may cost; Save's preview says it as the widening it is.
+      part({ key: "chain", icon: "chain", title: "Its chain", id: "p-wae-chain", says: "no review. You merge", body: html`${chainStages({ flow: pre.flow, type: kind === "schedule" ? "cron" : "label" }, { review: html`<label class="wf-sw"><input type="checkbox" name="reviewOn" aria-label="Review"></label>`, reviewSmall: "after the checks, once a head: a second agent on its model, with no token", reviewOff: true, repair: "set on its Edit tab once it is saved: follow-ups go back to a pull request on a label's runs that keep their session", repairOff: true })}${reviewBoxes({ flow: "", cap: "", names: { flow: "reviewFlow", cap: "reviewMaxCostUsd" }, disabled: false })}${note(kind === "schedule" ? "A schedule in a folder opens no pull request, so it has no review: save one on a repository from its lines below." : EDIT_WORDS.reviewAfter)}` }),
       part({ key: "jobs", icon: "box", title: "Its jobs get", says: "no project keys; every staged package; no MCP server", body: note("A new automation opts out of its project's keys. Its keys, extensions, servers and tools are switched on its Edit tab once it is saved, each after a preview.") }),
     ]),
   ];

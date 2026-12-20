@@ -5,8 +5,10 @@
  * title and no text, so every role reads them.
  *
  *   checks   its pull requests, and those whose checks passed with no follow-up sent for them (passed first time);
- *   review   the merge reviews of its pull requests (`review`, a job that names no trigger, so matched by the item this automation's
- *            run worked on) and their cost; a review of its own on any automation is #1310's next part;
+ *   review   the reviews of its pull requests' heads, its grant's or its own (`run.review`), from the verdicts on the records (issue
+ *            #1310): how many, how many rejected, how many the same findings twice sent to a person, and what the review runs paid
+ *            (a job that names no trigger, so matched by the item this automation's run worked on). A record from before the
+ *            verdicts counts its review runs;
  *   repair   its follow-ups as `sumFollowUps` counts them, those that turned their pull request green, those handed to a person, and their cost;
  *   land     its pull requests that merged.
  * Build is counted from the automation's own history on its page (`chainBuildOf`), since a run on no item (a schedule's) makes no
@@ -21,7 +23,7 @@ import { FOLLOW_UP_SUM_DAYS, sumFollowUps } from "./follow-up-view.mjs";
 import { workAskedWord, workItemOfRun } from "./work-view.mjs";
 
 const DAY = 86_400_000;
-const zero = () => ({ checks: { prs: 0, passedFirst: 0 }, review: { reviewed: 0, paidMicros: 0 }, repair: { sent: 0, green: 0, toPerson: 0, paidMicros: 0 }, land: { merged: 0 } });
+const zero = () => ({ checks: { prs: 0, passedFirst: 0 }, review: { reviewed: 0, rejected: 0, toPerson: 0, paidMicros: 0 }, repair: { sent: 0, green: 0, toPerson: 0, paidMicros: 0 }, land: { merged: 0 } });
 
 /**
  * Build, from the automation's own runs over 30 days (its history as its page reads it, run records): how many started work, how many
@@ -44,13 +46,19 @@ export function sumChain(records, { index, now }) {
     const mine = recent.filter((r) => r.triggerIndex === index);
     // An item this automation's run worked on: a merge review of its pull request names no trigger, and is this automation's review.
     if (mine.length === 0) continue;
+    const verdicts = (Array.isArray(record.verdicts) ? record.verdicts : []).filter((v) => Number.isFinite(v?.at) && v.at >= since);
     for (const run of recent) {
       const paid = Number.isSafeInteger(run.settledMicros) ? run.settledMicros : 0;
       if (run.cause === "review") {
-        out.review.reviewed += 1;
+        if (!Array.isArray(record.verdicts)) out.review.reviewed += 1;
         out.review.paidMicros += paid;
       } else if (run.cause === "follow-up" && run.triggerIndex === index) out.repair.paidMicros += paid;
     }
+    out.review.reviewed += verdicts.filter((v) => v.verdict === "approve" || v.verdict === "reject").length;
+    out.review.rejected += verdicts.filter((v) => v.verdict === "reject").length;
+    // The same findings twice: the follow-ups stopped at a repeat of a review's, and the task is a person's.
+    const state = record.followUps?.state;
+    if (state?.word === "stopped" && state.cause === "review" && Number.isFinite(state.at) && state.at >= since) out.review.toPerson += 1;
     if (record.pr === null || typeof record.pr !== "object") continue;
     out.checks.prs += 1;
     const checked = followUpsOf(record).sent.some((s) => s.cause === "checks");

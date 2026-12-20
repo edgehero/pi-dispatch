@@ -1,0 +1,90 @@
+/**
+ * A review after the checks (issue #1310), as the run page (`p-wr-review`, the WorkRun card) and the board's cards (`p-wb-review`,
+ * the WorkBoard card) say it: the verdict on a head, how many findings, what they were for an operator, and where a rejection went.
+ *
+ * WHAT THE REVIEWER WROTE IS AN AGENT'S TEXT. The worker scrubs each line of secrets and keeps the keys and lines in a key of their
+ * own (`work:fd:<item>`), which an operator's page alone reads; `html` escapes every one where it is drawn. A viewer reads the word
+ * and how many, and an agent token the same on `work`, never a key or a line.
+ */
+import { html } from "./html.mjs";
+import * as ui from "./kit.mjs";
+
+/** The panel's and the card's words, for the ledger, the docs and the tests. */
+export const REVIEW_WORDS = Object.freeze({
+  title: "The review",
+  sub: "by a second agent, after the checks passed",
+  found: "What it found",
+  foot: "A second agent read the change, with no token and nothing it can write to. Its words are plain, scrubbed for secrets, and only operators read them. Nothing of it is on the pull request.",
+  footViewer: "A second agent read the change, with no token and nothing it can write to. Nothing of it is on the pull request.",
+  grant: "One review serves this and the automation's merge grant.",
+  checksFirst: "The review waits until every check of the head has passed. A head whose checks fail is not reviewed: the checks go back to pi, and no review is paid for.",
+  noChecks: "No checks on this repository: it starts once the head has stayed the same for two looks.",
+  next: "Its checks passed: its review is next.",
+  older: "It named no finding: the job image that ran it is from before them. Nothing says what to fix, so nothing is sent back and the pull request waits for a person.",
+  none: "It named no finding, so nothing says what to fix: nothing is sent back.",
+  notReviewed: "That is no rejection: the pull request waits for a person, as with no review.",
+  backToPi: "went back to the job in the same session, as a follow-up with the cause review",
+  twice: "The same findings twice: to you. The same ones are never sent twice, so the task came to a person, as it does when the same checks fail twice.",
+  unread: "What it found could not be read now. Reload to try again.",
+  gone: "What it found is no longer kept: only the newest three reviews of a task keep their words.",
+  viewerFound: "Only operators read what it found.",
+});
+
+/** A verdict as a word: approved, rejected, or not reviewed (no verdict came back). */
+export const verdictWord = (v) => (v?.verdict === "approve" ? "approved" : v?.verdict === "reject" ? "rejected" : "not reviewed");
+/** Its mark: ready for an approval, a fix for a rejection or none, none while it waits. */
+export const verdictMark = (v) => (v?.verdict === "approve" ? ui.mark("ready") : ui.mark("fix"));
+
+/** `3 findings`, `1 finding`, or null where the image named none (an older one). */
+export const findingsCount = (n) => (Number.isSafeInteger(n) ? `${n} ${n === 1 ? "finding" : "findings"}` : null);
+
+/** The review an automation's row has, its grant's or its own (`run.review`), `{ flow, maxCostUsd?, grant }`, or null. */
+export function reviewOfAutomation(t) {
+  const grant = t?.mergeGrant?.review;
+  if (grant && typeof grant.flow === "string") return { ...grant, grant: true };
+  return t?.review && typeof t.review.flow === "string" ? { ...t.review, grant: false } : null;
+}
+
+/**
+ * The newest verdict on a record for a run's head: the one whose head that run pushed (`of`), or the review's own run; else, with
+ * `head`, the newest of that head. Null for none.
+ */
+export function verdictOf(record, { runId = null, head = null } = {}) {
+  const list = Array.isArray(record?.verdicts) ? record.verdicts : [];
+  for (let i = list.length - 1; i >= 0; i--) {
+    const v = list[i];
+    if (runId !== null && (v?.of === runId || v?.runId === runId)) return v;
+    if (runId === null && head !== null && v?.head === head) return v;
+  }
+  return null;
+}
+
+/** What a review found, out of the findings read (`{ reviews }`), for the verdict `v`: its list, `unread`, or `gone`. */
+export function findingsFor(read, v) {
+  if (read === null || read === undefined || read.unread === true) return { unread: true };
+  const reviews = Array.isArray(read.reviews) ? read.reviews : [];
+  const kept = reviews.find((r) => r.runId === v?.runId && r.head === v?.head);
+  return kept === undefined ? { gone: true } : { findings: kept.findings };
+}
+
+/** The findings as the card draws them: a key and one line each, escaped. */
+export function findingsHtml(findings) {
+  return html`<ul class="fnd">${(Array.isArray(findings) ? findings : []).map((f) => html`<li><code>${f.key}</code><span>${f.line}</span></li>`)}</ul>`;
+}
+
+/** What stands for the findings: the list, or why it is not drawn. `operator` alone reads them. */
+export function foundBody(read, v, operator) {
+  if (!operator) return html`<p class="wf-sys__l">${REVIEW_WORDS.viewerFound}</p>`;
+  const got = findingsFor(read, v);
+  if (got.findings) return findingsHtml(got.findings);
+  return html`<p class="wf-sys__l">${got.unread ? REVIEW_WORDS.unread : REVIEW_WORDS.gone}</p>`;
+}
+
+/** Where a rejection's findings went, from the record's follow-ups (`workFollowUps`): back to pi, to a person, or nowhere yet. */
+export function rejectionWent(followUps) {
+  const f = followUps ?? null;
+  if (f === null || f.cause !== "review") return null;
+  if (f.word === "stopped" && f.why === "follow-up-repeat") return { word: "twice" };
+  if (f.word === "held" || f.word === "stopped") return { word: f.word === "held" ? "back" : "stopped", try: f.try, of: f.of, why: f.why };
+  return null;
+}

@@ -1657,17 +1657,21 @@ what is so now:
 - **Working**: what pi says it does, the step it is on ("step 3 of 5" for a skill that
   [declares its steps](workflows.md#say-what-a-skills-steps-are), "phase 2 of 4" for one that does not), how long, and
   its run's limit. What it spent shows once the run ends. A [follow-up](follow-ups.md) says what it went back for and which
-  try it is: "Fixing 2 failed checks on PR #167", "follow-up 1 of 3".
+  try it is: "Fixing 2 failed checks on PR #167", "follow-up 1 of 3". One that went back for a review's findings says how many
+  ("Fixing 3 findings on PR #822") and, for an operator, folds them, a key and a line each (issue #1310).
 - **Needs you**: the question or the approval with its choices, as [everywhere](#the-needs-you-item): the two a person
   needs first, and the rest in the open task. A task whose last run could not start for
   [the setup](work.md#lanes) is here with why, and its run, which has the buttons. So is a pull request its merge gate
   left to you, one whose checks failed, and one that no longer merges cleanly, each with its page on the forge and, where
   its follow-ups have a say, why none goes back to pi: every try used, the same failure again, someone else's push, what
-  its trigger may spend, a person who stopped them, or follow-ups in shadow. One whose follow-ups stopped has **Try once more**
+  its trigger may spend, a person who stopped them, or follow-ups in shadow. The same review findings twice say so ("Stopped: the
+  reviewer found the same 3 things again on PR #823") and fold what it found, twice. One whose follow-ups stopped has **Try once more**
   and **Stop following** ([below](#a-task-whose-follow-ups-stopped)). Where pi asks about a task and its checks failed or it no
   longer merges meanwhile, the question says that too, here, in the open task and in Needs you. A question answered since the
   lanes were read says that its answer is being worked on.
-- **In review**: its pull request, its checks ("7 of 9 done") and its review.
+- **In review**: its pull request, its checks ("7 of 9 done") and its review. On an automation with a review of a second agent,
+  "its review is next" once the checks passed, an approval's findings folded for an operator, and a rejection from a job image
+  from before findings said as such (issue #1310). A viewer reads the word and how many, never a finding.
 - **Ready to merge**: **Merge on GitHub** (or its forge) opens the pull request there. pi-dispatch merges nothing from
   this page. A task its merge gate is about to merge says so.
 - **Done**: what merged or closed in the last 24 hours, folded to a count; **Show** opens it.
@@ -2772,7 +2776,7 @@ Below the Outcome panel, a run on an issue or a pull request has **This work** (
 its task across every run on it, from the item's [work record](work.md). The task's pull request (open, a draft, merged or closed, and whether it
 is the job's own) with a link to it on its forge, its head's checks ("9 of 9 passed at the head"), its review, whether
 it merges cleanly, what every run on the task cost, and each run with why it started (the first run, an answer, an
-approval's deadline, a comment, a follow-up, a merge review, the roadmap's drive) and how it ended, oldest first, the page's own run marked as
+approval's deadline, a comment, a follow-up, a review, the roadmap's drive) and how it ended, oldest first, the page's own run marked as
 this attempt (a recovery's page marks the run it continues). Amounts are written to the cent, every digit on hover.
 Under them, when the task was last looked at, or what stands instead: not looked at yet, could not be read (its forge
 refused the last read), not followed (as many tasks are followed as the bounds allow), or no longer followed (nothing
@@ -2784,6 +2788,18 @@ A viewer sees the panel as an operator does: the record the console reads holds 
 token's copy of the page is rebuilt from its closed words and numbers. A cron run, a local run and a run whose item has
 no record draw no panel; a record that could not be read says so, with Reload, and
 marks the page, never as no work.
+
+### The review
+
+On an automation with a review ([a review after the checks](triggers.md#a-review-after-the-checks), issue #1310), its own or its
+merge grant's, a run page has **The review** under This work: the second agent's verdict on the head that run pushed, at which
+head, when, its own run (a link to its page) and what it cost against its cap, and what it found, a key and one line each, at most
+10. The findings are an operator's: the worker scrubbed each line of secrets, and the page escapes it. A rejection says where its
+findings went: back to the job as a follow-up of the cause `review` ("try 1 of 3"), or, the same findings twice, to a person,
+with **Try once more** and **Stop following**. An older job image's verdict names no finding and sends nothing back; a review that
+never gave a verdict says so and is no rejection. Before a verdict it says what it waits for: every check of the head, or, on a
+repository with none, a second look at the same head. Only the newest three reviews of a task keep what they found. A viewer reads
+the word and how many; an agent token's copy holds the same counts. Nothing of it is on the pull request.
 
 ### What a run loaded
 
@@ -4383,11 +4399,12 @@ The Overview, in order:
   names the field that would set it (`run.mergeGrant`, `run.resume`, `run.followUp`). Inside Build opens the steps its
   skill declares ([What a trigger's skill does](#what-a-triggers-skill-does)). Under each box, over the last 30 days (#1310),
   from the work records of the items its runs worked on: Build, how many started, how many went to you and what they paid;
-  Checks, how many of its pull requests passed first time; Review, its merge grant's reviews and what they paid; Repair, the
+  Checks, how many of its pull requests passed first time; Review, its grant's or its own (`run.review`): how many heads it reviewed
+  and rejected, the same findings twice that came to you, and what the reviews paid; Repair, the
   follow-ups sent, how many turned their pull request green and how many came to you; Land, how many merged. What went to you
   opens the Tasks tab. A count that could not be read says so, never 0, and one from a read cut short says "at least". Plan
-  leads to [a goal](#a-goal-as-several-tasks) in New task. A review of its own on an automation with no merge grant
-  (`run.review`) is #1310's next part, which a tile under the chain names.
+  leads to [a goal](#a-goal-as-several-tasks) in New task. Review, where it is not set, names `run.review`, which the Edit tab's
+  Its chain switches.
 - **What applies**, below.
 - **Follow-ups** ([follow-ups](follow-ups.md)), with Put in shadow and Turn off at once, and Change on the Edit tab.
 - **Merging** in short: its grant's mode and how often a person agreed with the gate, linked to the Merging tab.
@@ -4521,10 +4538,12 @@ own body), with the digest of the entry the page drew, so one preview and one Co
 | Starts when | Nothing here | What starts it and who may: another kind, another label or another schedule is a new automation, added on New automation, and this one deleted under History. |
 | Runs | `flow`, `backend`, `provider`, `model`, `modelSelection`, `models`, `fallbackModels`, `progress`, `statusComment`, `steer`, `recover` | Its skill, the venue among those blessed here, its model as one model, in order or drawn from a pool with each weight and its share, and the four run options as switches. How many run at a time is its project's. |
 | Limits | `maxCostUsd`, `maxSubscriptionUsd`, `maxTurns` | Dollars a run with an API key, list price a run on a plan and turns a run, each with **No limit**, and what still stops a run with No limit ticked. |
-| Its chain | Nothing here | Who merges, and a tile until a review of its own lands (#1310). |
 | Its jobs get | `mcp`, `excludeTools`, `excludeExtensionTools`, `packages`, `excludeExtensions` | A switch per MCP server and the machines that have it, a chip per tool of pi's own and of each extension, and a switch for the staged packages and each extension. |
 
-Three parts keep forms of their own, after the one form, each with its own preview: **Follow-ups** ([follow-ups](follow-ups.md)),
+Four parts keep forms of their own, after the one form, each with its own preview: **Its chain** (issue #1310: Plan, Build, Checks,
+Review, Repair and Land as this automation's fields set them, and its own review, `run.review`, switched with its skill and what
+one may cost, through `trigger-run-set`, a person's; under a merge grant the grant's review is this one and reads only, set on
+its Merging tab), **Follow-ups** ([follow-ups](follow-ups.md)),
 **When it asks** (its project's council, a switch) and **Image, skills folder, locks** (`trigger-run-set`, a person's: the job
 image, the skills folder, the locks and any other field only a person sets, as JSON). A Confirm of one of them, or of the head's
 On switch, reloads the tab, so the tab says to save a change in the one form first: one not yet saved is dropped. What its jobs

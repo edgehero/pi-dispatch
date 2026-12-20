@@ -112,6 +112,8 @@ const WIDENS = Object.freeze({
   gateBudgetRaiseUsd: (b, a) => (grew(b, a) ? `Spend: an approval may raise a job's cap by up to $${a}.` : null),
   maxMinutes: (b, a) => (a === undefined && b !== undefined ? "Time: its jobs run under the deployment's time limit." : grew(b, a) ? `Time: its jobs may run up to ${a} minutes.` : null),
   roadmapDrive: (b, a) => (a === true && b !== true ? "Starts: its roadmap's drive may start runs with no label." : null),
+  // Issue #1310: a review bought on every head once its checks passed, with nobody asking, or one that may now cost more.
+  review: (b, a) => (plain(a) && (!plain(b) || grew(b.maxCostUsd ?? null, a.maxCostUsd ?? null) || (b.maxCostUsd !== undefined && a.maxCostUsd === undefined)) ? `Spend: a second agent reviews each head of its pull requests once the checks passed, with the skill ${a.flow}, up to ${a.maxCostUsd === undefined ? "this automation's own cap" : `$${a.maxCostUsd}`} each, on its model, with nobody asking.` : null),
 });
 
 /** The sentence of a change of `run.<key>`. */
@@ -136,6 +138,26 @@ function councilWords(entry, index, before, after) {
       : ["Its requests come to you without the council, and so do those of runs they start"],
     undoWords: before === false ? `Take the council off ${name} again` : `Let the council look first at ${name} again`,
     done: `${name}: ${said}`,
+  };
+}
+
+/**
+ * The words of an automation's own review (`run.review`, issue #1310): a second agent's read of each head once its checks passed,
+ * which a person adds, changes or takes off. Null for a value that is not one, which the general words say and the loader refuses.
+ */
+function reviewWords(entry, index, before, after) {
+  if (after !== undefined && !plain(after)) return null;
+  const name = automationName(entry, index);
+  const cap = (r) => (r.maxCostUsd === undefined ? "up to this automation's own cap" : `up to $${r.maxCostUsd}`);
+  const said = (r) => `a second agent reviews each head once its checks passed, with the skill ${r.flow}, ${cap(r)} each`;
+  if (after === undefined) {
+    return { title: `Take the review off ${name}`, lines: ["No second agent reviews its changes any more: what its pull requests need is the checks and a person", "A review already asked for a head still runs and is kept"], undoWords: `Put the review back on ${name}`, done: `${name}: no review` };
+  }
+  return {
+    title: plain(before) ? `Change the review of ${name}` : `Add a review to ${name}`,
+    lines: [`${said(after).charAt(0).toUpperCase()}${said(after).slice(1)}`, "It reads the change with no token and posts nothing on the forge; what it finds is on the run page and the task, for operators", "A rejection with findings goes back to the job as a follow-up where follow-ups are on, counting toward the same tries"],
+    undoWords: plain(before) ? `Put the review of ${name} back as it was` : `Take the review off ${name} again`,
+    done: `${name}: ${said(after)}`,
   };
 }
 
@@ -262,7 +284,7 @@ const PLANNERS = {
     const follows = followUpsStart(has) && !followUpsStart(had);
     const starts = follows ? `Starts: follow-ups are on. A pull request its jobs open that goes red or stops merging goes back to its job by itself, at most ${followUpTriesText(has.maxTries)}, each a paid run. They are turned off under Follow-ups.` : null;
     // An Undo writes the old value back where it was: a key this change removes comes back in its place (`keyOrder`).
-    const words = key === "council" ? councilWords(entry, index, before, after) : null;
+    const words = key === "council" ? councilWords(entry, index, before, after) : key === "review" ? reviewWords(entry, index, before, after) : null;
     const back = SECRET_KEYS.includes(key) ? null : (afterEntry) => ({ index, pageDigest: triggerEntryDigest(afterEntry), key, ...(before === undefined ? {} : { value: before }), ...(before !== undefined && after === undefined ? { keyOrder: Object.keys(run) } : {}) });
     return {
       row,

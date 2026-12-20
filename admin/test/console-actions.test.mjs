@@ -999,7 +999,7 @@ function goldenForms() {
         for (const [, value, key, action] of rows) forms.push({ structured: null, file: `${f} (${value})`, action, names: [...shared, key, ...boxes.filter((b) => b[1] === value).flatMap((b) => [...b[2].matchAll(/\sname="([^"]+)"/g)].map((n) => n[1]))] });
         continue;
       }
-      forms.push({ structured: /data-structured="(priorities|envelope|trigger|resolver|starter|starter-upgrade)"/.exec(m[0])?.[1] ?? null, file: String(f), action: m[1], // A row of a request's form (issue #1357) is a radio named for its group: `bodyOf` sends its value under its `data-key`,
+      forms.push({ structured: /data-structured="(priorities|envelope|trigger|resolver|starter|starter-upgrade|review)"/.exec(m[0])?.[1] ?? null, file: String(f), action: m[1], // A row of a request's form (issue #1357) is a radio named for its group: `bodyOf` sends its value under its `data-key`,
       // or nothing for the row whose words are the answer.
       names: [...m[2].matchAll(/<(?:input|select|textarea|button)\b[^>]*\sname="([^"]+)"[^>]*>/g)].flatMap((n) => (/ type="radio"/.test(n[0]) ? (/ data-key="([^"]+)"/.exec(n[0])?.[1] ?? []) : [n[1]])) });
     }
@@ -1032,9 +1032,16 @@ test("every form a golden draws names a known action and sends only fields that 
         for (const n of sent) assert.ok(a.fields.includes(n), `${file}: ${action} sends ${n}, which it does not take`);
         continue;
       }
+      // Issue #1310: an automation's own review, its switch and its two boxes packed into trigger-run-set's key and value.
+      if (structured === "review") {
+        assert.equal(action, "trigger-run-set");
+        for (const name of names) assert.ok(["index", "pageDigest", "on", "flow", "maxCostUsd"].includes(name), `${file}: structured ${name} is packed by bodyOf`);
+        for (const n of ["index", "pageDigest", "key", "value"]) assert.ok(a.fields.includes(n), `${file}: ${action} sends ${n}, which it does not take`);
+        continue;
+      }
       if (structured === "resolver") assert.ok(["secret-profile-add", "secret-bundle-add"].includes(action), `${file}: the resolver picker uses an existing declaration action`);
       else assert.ok(structured === "trigger" ? ["trigger-add", "automation-add"].includes(action) : action === (structured === "priorities" ? "priorities-set" : "envelope-set"), `${file}: ${action}`);
-      for (const name of names) assert.ok(structured === "resolver" ? ["kind", "name", "path", "format"].includes(name) : structured === "trigger" ? Object.values(WP.TRIGGER_ADD_FIELDS).some(fields=>fields.includes(name)) || (action === "automation-add" && ["name", "maxCostUsd", "maxCostUsdNone", "maxSubscriptionUsd", "maxTurnsNone"].includes(name)) : structured === "priorities" ? name === "validDays" || /^weight:(?:_other|[a-z0-9-]+)$/.test(name) : ["window", "totalUsd", "enabled", "writers", "maxStepPct", "minIntervalHours", "maxPlanDays"].includes(name) || /^(?:floor|weight):(?:_other|[a-z0-9-]+)$/.test(name), `${file}: structured ${name} is packed by bodyOf`);
+      for (const name of names) assert.ok(structured === "resolver" ? ["kind", "name", "path", "format"].includes(name) : structured === "trigger" ? Object.values(WP.TRIGGER_ADD_FIELDS).some(fields=>fields.includes(name)) || (action === "automation-add" && ["name", "maxCostUsd", "maxCostUsdNone", "maxSubscriptionUsd", "maxTurnsNone", "reviewOn", "reviewFlow", "reviewMaxCostUsd"].includes(name)) : structured === "priorities" ? name === "validDays" || /^weight:(?:_other|[a-z0-9-]+)$/.test(name) : ["window", "totalUsd", "enabled", "writers", "maxStepPct", "minIntervalHours", "maxPlanDays"].includes(name) || /^(?:floor|weight):(?:_other|[a-z0-9-]+)$/.test(name), `${file}: structured ${name} is packed by bodyOf`);
     }
     for (const n of sent) assert.ok(a.fields.includes(n), `${file}: ${action} sends ${n}, which it does not take`);
   }
@@ -13965,4 +13972,41 @@ test("issue #1254: an agent never keeps new goals as they are for the person: it
   state.proposal = proposal();
   assert.equal((await c.both("roadmap-dismiss", { project: "web" })).confirm.status, 200);
   assert.equal(state.proposal, null, "a person drops it whole");
+});
+
+test("issue #1310: an automation's own review set by a person on its Edit tab, said as the spend it is, refused where no pull request of its own follows, and its Undo", async () => {
+  const body = { index: 0, pageDigest: triggerEntryDigest(FF_IMAGE), key: "review", value: { flow: "review", maxCostUsd: "0.30" } };
+  await fileFormRound("trigger-run-set", body, {
+    bad: { ...body, value: { flow: "Bad Flow" } },
+    check: (doc, preview) => {
+      assert.deepEqual(doc.triggers[0].run.review, { flow: "review", maxCostUsd: "0.30" });
+      assert.match(preview.summary.join("\n"), /A second agent reviews each head once its checks passed, with the skill review, up to \$0\.30 each/);
+      assert.ok(preview.summary.some((line) => /^This widens what its jobs may do\. Spend: a second agent reviews each head of its pull requests once the checks passed/.test(line)), "the spend is its own line");
+    },
+  });
+  const { paths, fileForms } = fileFormDeployment();
+  const comment = JSON.parse(read(paths.triggersPath)).triggers[3];
+  assert.match(fileForms.preview("trigger-run-set", { index: 3, pageDigest: triggerEntryDigest(comment), key: "review", value: { flow: "review" } }, OPERATOR_WHO).refusal, /run\.review is accepted only on a label, issue, cron trigger/);
+  assert.equal(fileForms.preview("trigger-run-set", body, { surface: "tool", role: "operator" }).status, 403, "never a tool's");
+  // A tool call that carries it, under any spelling the loader refuses, is refused before any confirm.
+  for (const params of [{ index: 0, review: { flow: "review" } }, { index: 0, run: { Reviews: { flow: "review" } } }]) assert.match(WP.wideningFieldRefusal(params, "dispatch_trigger_edit"), /run\.review/);
+});
+
+test("issue #1310: New automation with a review of its own, said with what each may cost and as the widening it is", async () => {
+  const { paths } = deployment();
+  writeFileSync(paths.triggersPath, `${JSON.stringify({ triggers: [{ on: { type: "comment", phrase: "@pi" }, run: { kind: "github", flow: "fix" } }] }, null, 2)}\n`);
+  const triggerEnvironment = createTriggerEnvironmentActions({ paths, env: { PI_EGRESS: "0", PI_MAX_COST_USD: "8.00" }, now: () => T0, readHosts: async () => ({ hosts: [{ name: "mini1", triggersVersion: "99", jobDataVersion: "99" }] }) });
+  const c = await start({ paths, a: { triggerEnvironment } });
+  const p = await c.act("automation-add", { trigger: { kind: "label", labels: ["pi:fix-refund"], flow: "fix", maxCostUsd: "2.00", reviewOn: true, reviewFlow: "review", reviewMaxCostUsd: "$0.30" } });
+  assert.equal(p.status, 200, p.text);
+  const said = p.json().summary.join("\n");
+  assert.match(said, /After its checks pass, a second agent reviews each head of its pull requests: the skill review, up to \$0\.30 each/);
+  assert.match(said, /This widens what it may spend: a review of each head, with nobody asking\./);
+  assert.equal((await c.confirm("automation-add", p.json().ticket)).status, 200);
+  assert.deepEqual(JSON.parse(read(paths.triggersPath)).triggers[1].run.review, { flow: "review", maxCostUsd: "0.30" });
+  // Its switch off writes none; a review on a comment's automation is the loader's refusal, under its box.
+  const off = await c.act("automation-add", { trigger: { kind: "label", labels: ["pi:other"], flow: "fix", reviewFlow: "review" } });
+  assert.ok(!off.json().summary.join("\n").includes("second agent"));
+  const refused = await c.act("automation-add", { trigger: { kind: "comment", phrase: "@pi-review", flow: "fix", reviewOn: true, reviewFlow: "review" } });
+  assert.match(refused.text, /run\.review is accepted only on a label, issue, cron trigger/);
 });

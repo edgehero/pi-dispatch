@@ -25,9 +25,21 @@ test("Checks, Review, Repair and Land from the items' records: a merge review na
   ];
   const c = sumChain(records, { index: 1, now: NOW });
   assert.deepEqual(c.checks, { prs: 2, passedFirst: 1 });
-  assert.deepEqual(c.review, { reviewed: 1, paidMicros: 300_000 });
+  assert.deepEqual(c.review, { reviewed: 1, rejected: 0, toPerson: 0, paidMicros: 300_000 }, "a record from before the verdicts counts its review runs");
   assert.equal(c.repair.paidMicros, 500_000);
   assert.deepEqual(c.land, { merged: 1 });
+});
+
+test("issue #1310: Review counts the verdicts on its items' records, what they rejected, and the same findings twice that came to a person", () => {
+  const verdict = (verdict, at = NOW - DAY, more = {}) => ({ head: "c".repeat(40), pr: 15, of: "gh-1", runId: "r", verdict, reason: null, count: 2, at, by: "automation", ...more });
+  const records = [
+    // Reviewed twice: rejected, sent back, rejected again with the same findings, so its follow-ups stopped for a person.
+    { item: "github:acme/web#5", runs: [run("start"), run("review", { triggerIndex: null, settledMicros: 90_000 }), run("follow-up"), run("review", { triggerIndex: null, settledMicros: 80_000 })], pr: { number: 15, state: "open" }, checks: { state: "passed" }, verdicts: [verdict("reject"), verdict("reject", NOW - DAY / 2, { head: "d".repeat(40) })], followUps: { sent: [{ cause: "review", jobId: "f1", at: NOW - DAY, pr: 15 }], state: { word: "stopped", why: "follow-up-repeat", cause: "review", at: NOW - DAY / 2 } } },
+    // Approved; one never came back, which is no review; and one older than 30 days.
+    { item: "github:acme/web#6", runs: [run("start"), run("review", { triggerIndex: null, settledMicros: 70_000 })], pr: { number: 16, state: "open" }, checks: { state: "passed" }, verdicts: [verdict("approve"), verdict(null, NOW - DAY, { reason: "timed-out" }), verdict("approve", NOW - 31 * DAY)] },
+  ];
+  const c = sumChain(records, { index: 1, now: NOW });
+  assert.deepEqual(c.review, { reviewed: 3, rejected: 2, toPerson: 1, paidMicros: 240_000 });
 });
 
 test("Build from the automation's own runs: a schedule's, which make no work record, count, and a follow-up is Repair's", () => {

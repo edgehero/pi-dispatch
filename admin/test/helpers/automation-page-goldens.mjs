@@ -163,6 +163,8 @@ const SESSIONS = Object.freeze({ operator: Object.freeze({ name: "ops", role: "o
  * merge grant's review counted where it has one.
  */
 export const CHAIN = Object.freeze({ checks: { prs: 38, passedFirst: 36 }, review: { reviewed: 35, paidMicros: 2_400_000 }, repair: { sent: 3, green: 2, toPerson: 1, paidMicros: 800_000 }, land: { merged: 33 } });
+/** Issue #1310: the same over an automation with a review of its own (`run.review`): what it rejected, and the same findings twice to a person. */
+export const CHAIN_REVIEW = Object.freeze({ ...CHAIN, review: { reviewed: 35, rejected: 4, toPerson: 1, paidMicros: 2_400_000 } });
 export const CHAIN_EMPTY = Object.freeze({ checks: { prs: 0, passedFirst: 0 }, review: { reviewed: 0, paidMicros: 0 }, repair: { sent: 0, green: 0, toPerson: 0, paidMicros: 0 }, land: { merged: 0 } });
 
 /** What the follow-ups card counts of Fix frontend issues over 30 days (`followUpTotals`). */
@@ -249,6 +251,11 @@ export const AUTOMATION_DRAW = Object.freeze({
   "automation-merging-stopped.operator": () => drawAutomation({ page: "trigger-merging", merging: { stopped: true, branch: "code-owners" } }),
   "automation-no-grant.operator": () => drawAutomation({ page: "trigger-merging", file: { grant: null } }),
   "automation-edit.operator": () => drawAutomation({ page: "trigger-edit" }),
+  // Issue #1310: an automation with no grant and a review of its own: Its chain on the Edit tab switches it, with its skill and what one
+  // may cost; its Overview's chain counts what it reviewed and rejected, and the same findings twice that came to a person.
+  "automation-edit-review.operator": () => drawAutomation({ page: "trigger-edit", file: { grant: null, run: { review: { flow: "review", maxCostUsd: "0.30" } } } }),
+  "automation-edit-no-review.operator": () => drawAutomation({ page: "trigger-edit", file: { grant: null } }),
+  "automation-review.operator": () => drawAutomation({ file: { grant: null, run: { review: { flow: "review", maxCostUsd: "0.30" } } }, chain: CHAIN_REVIEW }),
   "automation-edit.viewer": () => drawAutomation({ page: "trigger-edit", role: "viewer" }),
   // Issue #1359 row 5, the WorkAutomationEdit card: the Edit tab of a pool with servers, a schedule's, one with No limit, an agent
   // token's and a read-only console's; New automation for each kind, with and without an Assistant, and from a recipe.

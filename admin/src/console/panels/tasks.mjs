@@ -28,6 +28,7 @@ import { STEP_STATE_WORDS, stepStates, stepsFileText } from "../../skill-steps-w
 import { startedAgain, WORK_OUTCOME_WORDS, workAskedWord, workItemOfRun, workSpentTail } from "../../work-view.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
+import { findingsCount, findingsHtml, reviewOfAutomation } from "../review-part.mjs";
 import { NEED_FLAGGED, NEED_WHY, itemMark, itemWordOf, needItemHtml, onItsTask, recordAnswered, wholeWithin } from "../needs-you.mjs";
 import { folderEnded, folderFacts, folderNeed, folderSaid } from "./folder-task.mjs";
 import { TODO_WORDS, todoDayText, todoHoldText, todoListText, todoPlace, todoReleaseForm, todoReportedText, todoReturnedHtml, todoStory, todoWordsOf } from "../todo-part.mjs";
@@ -188,12 +189,51 @@ export function reviewWords(card) {
   return { approved: "approved", "changes-requested": "changes requested", none: "waits for a review" }[card.review] ?? null;
 }
 
+// ---- a second agent's review (issue #1310, `p-wb-review`) ----------------------------------------------------------------------
+
+/**
+ * The newest review verdict on a card's pull request as it stands, from its lane facts: one given for that pull request since its head
+ * last moved. Null for none, or one of an earlier head.
+ */
+export function currentVerdict(card) {
+  const v = card?.verdict;
+  if (v === null || typeof v !== "object" || !Number.isSafeInteger(card?.pr?.number) || (v.pr !== null && v.pr !== card.pr.number)) return null;
+  return Number.isSafeInteger(card.pr.movedAt) && Number.isSafeInteger(v.at) && v.at < card.pr.movedAt ? null : v;
+}
+
+/** The review its automation has, its grant's or its own, from the row of the task's last run; null for none or not known. */
+function reviewSetFor(card, view) {
+  const index = card?.last?.triggerIndex;
+  if (!Number.isSafeInteger(index)) return null;
+  const row = (Array.isArray(view.data?.snapshot?.triggers?.triggers) ? view.data.snapshot.triggers.triggers : []).find((t) => t?.index === index) ?? null;
+  return reviewOfAutomation(row);
+}
+
+/**
+ * What a card's review found, folded, as the WorkBoard card draws it: an operator's alone, a key and one line each, from the board's
+ * read of the findings (`boardFindings`). Null where it found nothing, for a viewer, or where nothing could be read of it.
+ */
+export function reviewFold(card, view, { title, open = false }) {
+  const v = card?.verdict;
+  if (!operatorOf(view) || !Number.isSafeInteger(v?.count) || v.count === 0) return null;
+  const read = view.data?.boardFindings;
+  const reviews = read?.byItem?.[card.item] ?? [];
+  const kept = [...reviews].reverse().find((r) => r.head === v.head) ?? null;
+  const body = kept !== null ? findingsHtml(kept.findings) : html`<p class="wf-sys__l">${read?.unread === true ? "What it found could not be read now." : "What it found is no longer kept."}</p>`;
+  return html`<details class="wf-fold"${open ? html` open` : null}><summary>${ui.icon("chev-r", { size: "sm" })}<b>${title}</b><span>${findingsCount(v.count)}</span></summary><div class="wf-fold__b">${body}</div></details>`;
+}
+
 /** Where a task's open pull request stands, as a card says it: an operator's names the pull request first. */
 function reviewLine(card, view) {
   const pr = pullRequestOf(card, view);
   const checks = checksWords(card.checks);
   const people = card.pr?.ours === false ? "a person's" : null;
-  const said = card.pr?.draft === true ? ["a draft", checks] : card.checks?.state === "pending" ? [checks] : [checks, reviewWords(card)];
+  // Issue #1310: a second agent's review comes once the checks passed; one from an older job image names no finding.
+  const v = currentVerdict(card);
+  const second = v === null
+    ? card.checks?.state === "passed" && card.pr?.draft !== true && card.pr?.ours === true && reviewSetFor(card, view) !== null ? "its review is next" : null
+    : v.verdict === "reject" && v.count === null ? "the reviewer rejected it and named no finding: its job image is from before them" : null;
+  const said = card.pr?.draft === true ? ["a draft", checks] : card.checks?.state === "pending" ? [checks] : [checks, second === null ? reviewWords(card) : null, second];
   const words = [people, ...said].filter((w) => w !== null && w !== undefined);
   if (words.length === 0) words.push("not looked at yet");
   return operatorOf(view) ? [...(pr === null ? [] : [pr.label]), ...words].join(" · ") : words.join(", ");
@@ -264,7 +304,7 @@ function stepBar({ at, of, words }) {
 }
 
 /** What went wrong with a card's pull request, for the follow-up words; the pull request named for an operator alone. */
-const wrongOf = (card, view, f, checks = card.checks?.failed) => ({ cause: f?.cause ?? (card.mergeable === "conflict" ? "conflict" : "checks"), checks, pr: operatorOf(view) ? pullRequestOf(card, view)?.label ?? null : null });
+const wrongOf = (card, view, f, checks = card.checks?.failed) => ({ cause: f?.cause ?? (card.mergeable === "conflict" ? "conflict" : "checks"), checks, findings: f?.findings ?? card.verdict?.count ?? null, pr: operatorOf(view) ? pullRequestOf(card, view)?.label ?? null : null });
 
 /** The follow-up a running card's job is, `{ text, tries }`, or null: the card's words for it, and which try of how many. */
 export function followUpOf(card, view) {
@@ -408,19 +448,22 @@ export function sayOf(card, view, { solid = true } = {}) {
     const step = taskStepOf(p, operator);
     const limit = view.data?.activeHolds?.[id];
     const back = followUpOf(card, view);
-    const text = back !== null ? (operator ? back.text : `${back.text}, ${back.tries}`) : operator ? doingWords(p, step) : step === null ? "Working" : `${stepWords(step)}${step.declared !== null && step.name !== null ? `: ${step.name}` : ""}`;
+    // Issue #1310: a review's findings sent back say so; a viewer reads the word and how many, never a key or a line.
+    const reviewed = back?.f?.cause === "review";
+    const text = back !== null ? (operator ? back.text : reviewed ? `the reviewer rejected it: ${findingsCount(back.f.findings ?? card.verdict?.count ?? null) ?? "its findings"}; ${back.tries}` : `${back.text}, ${back.tries}`) : operator ? doingWords(p, step) : step === null ? "Working" : `${stepWords(step)}${step.declared !== null && step.name !== null ? `: ${step.name}` : ""}`;
     // What it spent shows once the run ends (the owner's decision of 11 Dec): a running task shows its limit.
     const bar = !operator ? null : back !== null ? { at: back.f.try, of: back.f.of, words: back.tries } : step?.at ? { at: step.at, of: step.of, words: stepWords(step) } : null;
     const closed = closedWhileWorking(card);
     if (closed !== null) return { icon: "attention", tone: "attention", text: `${closed}${operator ? ": the attempt runs on unless you cancel it" : ""}`, mark: NO_MARK, under: bar?.words ?? null, prog: bar === null ? null : stepBar(bar), meta: [laneTime(card, view), Number.isSafeInteger(limit) ? html`limit ${moneyHtml(limit)}` : null] };
-    return { icon: "running", tone, text, mark: NO_MARK, under: bar?.words ?? null, prog: bar === null ? null : stepBar(bar), meta: [laneTime(card, view), Number.isSafeInteger(limit) ? html`limit ${moneyHtml(limit)}` : null] };
+    return { icon: "running", tone, text, mark: NO_MARK, under: bar?.words ?? null, prog: bar === null ? null : stepBar(bar), fold: reviewed ? reviewFold(card, view, { title: "The reviewer rejected it", open: true }) : null, meta: [laneTime(card, view), Number.isSafeInteger(limit) ? html`limit ${moneyHtml(limit)}` : null] };
   }
-  if (card.lane === "merge") return { icon: "done", tone, text: readyLine(card, view), mark: READY_MARK, acts: mergeActs(card, view, solid), meta: [laneTime(card, view), spentHtml(card)] };
+  if (card.lane === "merge") return { icon: "done", tone, text: readyLine(card, view), mark: READY_MARK, fold: currentVerdict(card)?.verdict === "approve" ? reviewFold(card, view, { title: "The reviewer approved it" }) : null, acts: mergeActs(card, view, solid), meta: [laneTime(card, view), spentHtml(card)] };
   if (card.lane === "done") {
     return { icon: "done", tone, text: endedHtml(card, view), mark: READY_MARK, meta: [spentHtml(card)] };
   }
   if (card.folder) return { ...folderSaid(card), tone, mark: card.folder.change?.undone || card.folder.change?.blocked ? FIX_MARK : NO_MARK, meta: [laneTime(card, view), spentHtml(card)] };
-  return { icon: "pr", tone, text: reviewLine(card, view), mark: NO_MARK, meta: [laneTime(card, view), spentHtml(card)] };
+  const v = currentVerdict(card);
+  return { icon: "pr", tone, text: reviewLine(card, view), mark: v?.verdict === "approve" ? READY_MARK : NO_MARK, fold: v?.verdict === "approve" ? reviewFold(card, view, { title: "The reviewer approved it" }) : null, meta: [laneTime(card, view), spentHtml(card)] };
 }
 
 /** A card's reference, which opens the task beside the board; where a title does that, the reference repeats it. */
@@ -461,7 +504,7 @@ function taskCard(card, view, say = sayOf(card, view)) {
   const s = view.data.snapshot;
   const title = titleOf(view, card.item);
   // `data-slot-here`: the card Start now's preview is for, marked while that stands above the lanes (`script.mjs` `openSlot`).
-  return html`<article class="tk${view.query?.open === card.item ? " tk--open" : ""}"${say.acts || say.tail ? html` data-slot-here` : null}><div class="tk__top">${say.mark}${ptagOf(card.project, s)}${refLink(card, view)}</div>${title === null ? null : html`<b class="tk__t"><a href="${openHref(view, card.item)}">${title}</a></b>`}<p class="tk__say tone-${say.tone}">${ui.icon(say.icon, { size: "sm" })}<span>${say.text}</span></p>${say.prog ?? null}${say.acts ?? null}${metaHtml(say.meta)}${say.tail ?? null}</article>`;
+  return html`<article class="tk${view.query?.open === card.item ? " tk--open" : ""}"${say.acts || say.tail ? html` data-slot-here` : null}><div class="tk__top">${say.mark}${ptagOf(card.project, s)}${refLink(card, view)}</div>${title === null ? null : html`<b class="tk__t"><a href="${openHref(view, card.item)}">${title}</a></b>`}<p class="tk__say tone-${say.tone}">${ui.icon(say.icon, { size: "sm" })}<span>${say.text}</span></p>${say.prog ?? null}${say.fold ?? null}${say.acts ?? null}${metaHtml(say.meta)}${say.tail ?? null}</article>`;
 }
 
 // ---- Needs you ---------------------------------------------------------------------------------------------------------------------
@@ -488,7 +531,7 @@ function pullRequestNeed(card, view, solid = true) {
   const kind = raisedKindOf(card);
   const on = operator && pr !== null ? ` on ${pr.label}` : "";
   const lead = kind === "merge-left" ? `Its merge gate left this merge to ${operator ? "you" : "a person"}.`
-    : kind === "follow-ups-stopped" ? followUpStoppedText(card.followUp, { pr: operator && pr !== null ? pr.label : null })
+    : kind === "follow-ups-stopped" ? followUpStoppedText(card.followUp, { pr: operator && pr !== null ? pr.label : null, findings: card.verdict?.count ?? null })
     : kind === "checks-failed" ? `${cap(checksWords(card.checks) ?? "a check failed")}${on}.` : `${operator && pr !== null ? pr.label : "Its pull request"} no longer merges cleanly.`;
   const link = operator && pr?.href ? ui.outLink({ href: pr.href, label: html`${ui.icon("pr", { size: "sm" })}${kind === "merge-left" ? "Merge" : "Open"} on ${pr.forge}`, btn: solid && kind !== "follow-ups-stopped" ? ["sm", "primary"] : ["sm"] }) : null;
   const follow = kind === "follow-ups-stopped" || card.followUp?.why === "person" ? followActs(card, view, solid) : null;
@@ -501,7 +544,9 @@ function pullRequestNeed(card, view, solid = true) {
   const detail = kind === "merge-left" && Object.hasOwn(MERGE_GATE_REASON_WORDS, card.gate.reason ?? "") ? `${MERGE_GATE_REASON_WORDS[card.gate.reason]}.` : kind === "merge-left" ? null : kind === "follow-ups-stopped" ? stoppedDetail(card, on) : followUpWhyText(card.followUp);
   if (kind !== "follow-ups-stopped") return { kind, lead, detail, why: NEED_WHY[kind], todo, acts };
   const why = followUpWhyYouText(card.followUp);
-  return { kind, lead, detail, why: why ?? NEED_WHY[kind], todo, acts, spent: followUpSpentText(card.followUp, card.spentMicros), ...(follow !== null && followUpMayAgain(card.followUp) ? { after: followUpAgainNote(card.followUp) } : {}) };
+  // Issue #1310: the same findings twice, folded under what stopped it, for an operator.
+  const fold = card.followUp?.cause === "review" ? reviewFold(card, view, { title: card.followUp.why === "follow-up-repeat" ? "What it found, twice" : "What it found" }) : null;
+  return { kind, lead, detail, why: why ?? NEED_WHY[kind], todo, acts, ...(fold !== null && { fold }), spent: followUpSpentText(card.followUp, card.spentMicros), ...(follow !== null && followUpMayAgain(card.followUp) ? { after: followUpAgainNote(card.followUp) } : {}) };
 }
 
 /**

@@ -1511,6 +1511,25 @@ const WORK_RECORD = () => ({
   gate: null, itemState: "open", look: null, unreadable: false, since: NOW - 60 * MIN, updatedAt: NOW - 4 * MIN, lookedAt: NOW - 4 * MIN, closedAt: null,
 });
 /**
+ * Issue #1310: the review, the WorkRun card's p-wr-review. web#516's first run, reviewed by the grant's second agent in gh-9c15 once its
+ * 9 checks had passed: approved at 3f2a1c9 with two findings, and the same task in the review's other states. The findings are an
+ * operator's read; a viewer's load has none.
+ */
+const REVIEWED_HEAD = "3f2a1c9".padEnd(40, "0");
+const REVIEW_FINDINGS = Object.freeze([{ key: "sort-not-stable", line: "Two exports of the same second can swap places between two pages. Sort by id after the date." }, { key: "no-aria-sort", line: "The sorted column has no aria-sort, so a screen reader does not say it is sorted." }]);
+const REJECT_FINDINGS = Object.freeze([{ key: "no-test-for-empty", line: "No test covers an export with no rows: the tests pass with the new text taken out." }, { key: "wrong-text-with-filter", line: "With a filter set it says You have no exports, though there are some." }, { key: "button-stays-on", line: "Download stays on for an empty export and gives a <b>file</b> of 0 bytes." }]);
+const reviewRun = (runId, micros, at = NOW - 46 * MIN) => ({ runId, flow: "review", triggerIndex: null, outcome: "completed", reason: "completed", cause: "review", endedAt: at, settledMicros: micros, attempts: ["1"], final: true });
+const verdictOn = (over = {}) => ({ head: REVIEWED_HEAD, pr: 523, of: "gh-4c2e", runId: "gh-9c15", verdict: "approve", reason: null, count: 2, by: "grant", at: NOW - 46 * MIN, ...over });
+const REVIEW_TRIGGER = (over = {}) => ({ index: 0, type: "label", any: ["pi:frontend"], flow: "frontend-fix", mergeGrant: { mode: "shadow", from: ["label"], paths: ["src/export/**"], maxFiles: 10, maxLines: 300, checksWaitMinutes: 120, review: { flow: "review", maxCostUsd: "0.30" } }, ...over });
+const reviewWork = (over = {}) => ({ record: { ...WORK_RECORD(), runs: [...WORK_RECORD().runs, reviewRun("gh-9c15", 90_000)].sort((a, b) => b.endedAt - a.endedAt), spentMicros: 980_000, verdicts: [verdictOn()], ...over }, runId: "gh-4c2e" });
+/** The same task, rejected: web#521's PR #529 at 6c1d0e2, its 3 findings sent back as try 1 of 3, by its own review (run.review). */
+const REJECTED_HEAD = "6c1d0e2".padEnd(40, "0");
+const OWN_REVIEW = () => REVIEW_TRIGGER({ mergeGrant: undefined, review: { flow: "review", maxCostUsd: "0.30" } });
+const rejectedWork = (over = {}) => reviewWork({ item: "github:acme/web#521", pr: { ...WORK_RECORD().pr, number: 529, head: REJECTED_HEAD }, review: "none", verdicts: [verdictOn({ head: REJECTED_HEAD, pr: 529, verdict: "reject", count: 3, by: "automation", runId: "gh-a19e" })], runs: [...WORK_RECORD().runs, reviewRun("gh-a19e", 110_000)].sort((a, b) => b.endedAt - a.endedAt), followUps: { word: "held", why: "in-flight", cause: "review", try: 1, of: 3, since: NOW - 40 * MIN, sent: 1, wouldSend: 0, ran: 1 }, ...over });
+const REVIEW_RUN = () => record({ jobId: "gh-4c2e", kind: "github", target: "acme/web#516", flow: "frontend-fix", triggerIndex: 0, triggerType: "label" });
+const REJECTED_RUN = () => record({ jobId: "gh-4c2e", kind: "github", target: "acme/web#521", flow: "frontend-fix", triggerIndex: 0, triggerType: "label" });
+
+/**
  * Issue #1355: the steps a run's skill declares, as the worker's steps key and its record hold them: the WorkRunLive
  * card's own run, frontend-fix on its third step of five.
  */
@@ -1557,6 +1576,18 @@ const RUN_CARD_STATES = {
   "run-work.operator": () => runCard({ rec: WORK_RUN(), work: { record: WORK_RECORD() } }),
   "run-work-unmeasured.viewer": () => runCard({ role: "viewer", rec: record({ jobId: "gl-91aa", kind: "gitlab", target: "acme/web!88", flow: "frontend-fix" }), work: { record: { ...WORK_RECORD(), item: "gitlab:acme/web!88", type: "pull_request", runs: [{ ...WORK_RECORD().runs.find((r) => r.runId === "gh-77d0"), runId: "gl-91aa", cause: "follow-up", final: false, outcome: "failed", reason: "infra" }], spentMicros: 180_000, pr: { ...WORK_RECORD().pr, number: 88, ours: null, draft: true }, checks: { state: "pending", unit: "pipeline", passed: null, failed: null, pending: null }, review: "unknown", mergeable: "unknown", measured: false, look: "capped" } } }),
   "run-work-unread.operator": () => runCard({ rec: WORK_RUN(), work: { unread: true } }),
+  // Issue #1310: the review, as the WorkRun card draws it, and in its other states: rejected and sent back as a follow-up, the same
+  // findings twice to a person, an older job image's verdict alone, one that never came back, waiting for its checks or for a
+  // second look at a head with no checks, as a viewer reads one, and what it found no longer kept.
+  "run-review.operator": () => runCard({ rec: REVIEW_RUN(), trigger: REVIEW_TRIGGER(), work: reviewWork(), workFindings: { reviews: [{ runId: "gh-9c15", head: REVIEWED_HEAD, pr: 523, at: NOW - 46 * MIN, findings: REVIEW_FINDINGS }] } }),
+  "run-review-rejected.operator": () => runCard({ rec: REJECTED_RUN(), trigger: OWN_REVIEW(), work: rejectedWork(), workFindings: { reviews: [{ runId: "gh-a19e", head: REJECTED_HEAD, pr: 529, at: NOW - 46 * MIN, findings: REJECT_FINDINGS }] } }),
+  "run-review-rejected.viewer": () => runCard({ role: "viewer", rec: REJECTED_RUN(), trigger: OWN_REVIEW(), work: rejectedWork() }),
+  "run-review-twice.operator": () => runCard({ rec: REJECTED_RUN(), trigger: OWN_REVIEW(), work: rejectedWork({ followUps: { word: "stopped", why: "follow-up-repeat", cause: "review", try: 2, of: 3, since: NOW - 3 * MIN, sent: 1, wouldSend: 0, ran: 1 } }), workFindings: { reviews: [{ runId: "gh-a19e", head: REJECTED_HEAD, pr: 529, at: NOW - 46 * MIN, findings: REJECT_FINDINGS }] } }),
+  "run-review-older.operator": () => runCard({ rec: REJECTED_RUN(), trigger: OWN_REVIEW(), work: rejectedWork({ verdicts: [verdictOn({ head: REJECTED_HEAD, pr: 529, verdict: "reject", count: null, by: "automation", runId: "gh-a19e" })], followUps: null }) }),
+  "run-review-not-reviewed.operator": () => runCard({ rec: REJECTED_RUN(), trigger: OWN_REVIEW(), work: rejectedWork({ verdicts: [verdictOn({ head: REJECTED_HEAD, pr: 529, verdict: null, reason: "not-completed", count: null, by: "automation", runId: "gh-a19e" })], followUps: null }) }),
+  "run-review-waiting.operator": () => runCard({ rec: REJECTED_RUN(), trigger: OWN_REVIEW(), work: rejectedWork({ verdicts: [], followUps: null, checks: { state: "pending", unit: "check", passed: 4, failed: 0, pending: 5 } }) }),
+  "run-review-no-checks.operator": () => runCard({ rec: REJECTED_RUN(), trigger: OWN_REVIEW(), work: rejectedWork({ verdicts: [], followUps: null, checks: { state: "none", unit: "check", passed: 0, failed: 0, pending: 0 } }) }),
+  "run-review-gone.operator": () => runCard({ rec: REJECTED_RUN(), trigger: OWN_REVIEW(), work: rejectedWork(), workFindings: { reviews: [] } }),
   "run-work-newer.operator": () => runCard({ rec: WORK_RUN(), work: { newer: true } }),
   // Issue #834, merging for real: a run its gate merged with the merge identity, in merge mode.
   "run-merge-gate-merged.operator": () => runCard({ rec: GATE_RUN(), mergeGate: { v: 1, runId: "repeat:docs:1764903600000", at: NOW - 30 * MIN, digest: "e".repeat(64), mode: "merge", head: "7e2c19a5b0d4c3e2f1a09b8c7d6e5f4a3b2c1d0e", pullRequest: 512, outcome: "merged", reason: null, mergeCommit: "9a1b2c3d4e5f60718293a4b5c6d7e8f901234567", facts: { ...GATE_FACTS, identity: "held", merge: "merged" } } }),
