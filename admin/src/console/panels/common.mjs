@@ -117,6 +117,17 @@ export function triggerNameAt(view, index, words) {
 
 export const RUN_ID_RE = /^[A-Za-z0-9._:-]{1,200}$/;
 
+// A paid retry stays available on Fleet for these rows. Only the closed reasons the reader can prove
+// remove a suggestion from Needs you. An unknown reason leaves the request in place.
+const RETRY_ASIDE = Object.freeze({
+  running: "The same work is running.",
+  queued: "The same work is in line.",
+  duplicate: "Only the latest failure of the same work needs a retry decision.",
+  off: "The automation is switched off.",
+  "follow-up-off": "Automatic follow-ups are switched off.",
+});
+export const retryAsideText = (r) => typeof r?.retryAside === "string" && Object.hasOwn(RETRY_ASIDE, r.retryAside) ? RETRY_ASIDE[r.retryAside] : null;
+
 /**
  * A link to one run's detail page. The id travels in the query string, encoded, and is escaped as text. An id outside
  * `RUN_ID_RE` (a hand-written or foreign mirror record) is shown as plain escaped text: `/run` would answer it 400.

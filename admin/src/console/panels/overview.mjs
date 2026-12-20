@@ -63,7 +63,7 @@ import { FORGE_LABELS, docsHref, outcomeKey, queueErrorsOf, recordReason, shortR
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { TIMELINE_DEFAULTS, TIMELINE_ROWS, TIMELINE_WAIT_WORDS, TIMELINE_ZOOMS, timelineHtml, timelineLegend, timelineModel } from "../timeline.mjs";
-import { triggerNameAt, utcText, NEXT_REFRESH_TEXT, snapshotMissingText, unreadCauseOf, unreadText, BEAT_FRESH_MS, HOSTS_UNREAD_TEXT, NO_BEAT_READ, PAUSED_UNKNOWN_BUCKET, SCHEDULES_PART_TEXT, WAITING_CUT_TEXT, WAIT_BUCKETS, WAIT_BUCKET_WORDS, queueErrorsText, registryPartText, registryReadInPart, rowLastSeen, schedulesShort, waitBucketOf, waitingFloor, waitingPausedUnread, RUN_ID_RE, ageText, beatAgeOf, beatFresh, canAct, count, durText, hostsUnread, killSwitchUnreadForms, pausedStateUnknown, unaskedQueuesText, moneyHtml, overlayRefused, residentQuestionHref, residentWordsOf, shownPath, timeHtml, workersOnline, hostOperation, upgradeLeverCtx, exactTimeHtml, clockHtml } from "./common.mjs";
+import { retryAsideText, triggerNameAt, utcText, NEXT_REFRESH_TEXT, snapshotMissingText, unreadCauseOf, unreadText, BEAT_FRESH_MS, HOSTS_UNREAD_TEXT, NO_BEAT_READ, PAUSED_UNKNOWN_BUCKET, SCHEDULES_PART_TEXT, WAITING_CUT_TEXT, WAIT_BUCKETS, WAIT_BUCKET_WORDS, queueErrorsText, registryPartText, registryReadInPart, rowLastSeen, schedulesShort, waitBucketOf, waitingFloor, waitingPausedUnread, RUN_ID_RE, ageText, beatAgeOf, beatFresh, canAct, count, durText, hostsUnread, killSwitchUnreadForms, pausedStateUnknown, unaskedQueuesText, moneyHtml, overlayRefused, residentQuestionHref, residentWordsOf, shownPath, timeHtml, workersOnline, hostOperation, upgradeLeverCtx, exactTimeHtml, clockHtml } from "./common.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { shortRefOf } from "../roadmap-status.mjs";
 import { cardItems, cardOf, cardOfQuestion, raisedCardsOf, raisedKindOf } from "../task-board.mjs";
@@ -285,6 +285,8 @@ export function hrefTo(view, name, query = null, fallback = null) {
 
 /** A run's page, for an id `/run?id=` takes (`RUN_ID_RE`); null for any other. */
 const runHref = (view, jobId) => (typeof jobId === "string" && RUN_ID_RE.test(jobId) ? hrefTo(view, "run", { id: jobId }) : null);
+
+const failedJobsHref = (view) => `${hrefTo(view, "fleet", null, "fleet")}#p-failed`;
 
 // ---- small words ----------------------------------------------------------------------------------------------------------
 
@@ -519,8 +521,16 @@ export function needsOf(s, { now = null, held = false } = {}) {
   // fix" and not in the headline, and the card says how many it left out. The jobs past the rows read (`more`) were not
   // judged, so they still count.
   const keptRows = failedRead ? s.failed.rows : [];
-  const failedRows = keptRows.filter((r) => !(typeof r?.supersededBy === "string" && RUN_ID_RE.test(r.supersededBy)));
-  const superseded = keptRows.length - failedRows.length;
+  const pending = keptRows.filter((r) => !(typeof r?.supersededBy === "string" && RUN_ID_RE.test(r.supersededBy)));
+  const superseded = keptRows.length - pending.length;
+  // A retry set aside is still a failure, never a success. Count each reason separately from completed work.
+  const retriesAside = new Map();
+  const failedRows = pending.filter((r) => {
+    const why = retryAsideText(r);
+    if (why === null) return true;
+    retriesAside.set(why, (retriesAside.get(why) ?? 0) + 1);
+    return false;
+  });
   const failedJobs = failedRows.length + (failedRead && Number.isSafeInteger(s.failed.more) && s.failed.more > 0 ? s.failed.more : 0);
   // A host's failing doctor counts while the host is in the registry: a gone host's record outlives it by days.
   const live = new Set(hostsOf(s).map((h) => h.name));
@@ -553,7 +563,7 @@ export function needsOf(s, { now = null, held = false } = {}) {
   // Issue #917: open questions past the read's bound still need someone; they count, and the card says so.
   const questionsMore = parkedRead ? questionsNotShown(s) : 0;
   const clear = read && !noWorker && questions.length === 0 && questionsMore === 0 && fix === 0 && merges === 0 && roadmaps.length === 0 && day.read && !day.floor && day.failed === 0 && day.refused === 0;
-  return { questions, withCouncil, onHold, councilsUnread: s?.councilsUnreachable === true, questionsMore, answering, reported, failedRows, failedJobs, superseded, failingHosts, residents, roadmaps, raised, merges, fix, unread, questionsKnown: parkedRead, fixKnown: failedRead && doctorRead && registryRead && residentsRead && waitingRead && subscriptionsRead, waits, read, day, noWorker, workerKnown: (workers.online !== null && !(workers.atLeast === true && workers.online === 0)) || workers.connected > 0, clear };
+  return { questions, withCouncil, onHold, councilsUnread: s?.councilsUnreachable === true, questionsMore, answering, reported, failedRows, failedJobs, superseded, retriesAside, failingHosts, residents, roadmaps, raised, merges, fix, unread, questionsKnown: parkedRead, fixKnown: failedRead && doctorRead && registryRead && residentsRead && waitingRead && subscriptionsRead, waits, read, day, noWorker, workerKnown: (workers.online !== null && !(workers.atLeast === true && workers.online === 0)) || workers.connected > 0, clear };
 }
 
 /** Whether a queue's active list could not be read (the snapshot's `activeUnreachable`, issue #962). */
@@ -978,13 +988,14 @@ export function needsItemsOf(need, view, projects) {
     const id = typeof j?.jobId === "string" ? j.jobId : null;
     if (id === null) continue;
     const retry = act && RUN_ID_RE.test(id) && typeof j.queue === "string";
-    const href = runHref(view, id);
-    const acts = html`${retry ? ui.actForm({ action: "retry-failed", hidden: [["jobId", id], ["queue", j.queue]], label: "Retry", kind: ["sm"], icon: "rerun" }) : null}${href === null ? null : ui.btn({ href, kind: retry ? ["sm", "ghost"] : ["sm"], icon: "chev-r", label: "Open the run" })}`;
+    const href = j.hasRecord === false ? failedJobsHref(view) : runHref(view, id);
+    const open = j.hasRecord === false ? "Open Fleet" : "Open the run";
+    const acts = html`${retry ? ui.actForm({ action: "retry-failed", hidden: [["jobId", id], ["queue", j.queue]], label: "Retry", kind: ["sm"], icon: "rerun" }) : null}${href === null ? null : ui.btn({ href, kind: retry ? ["sm", "ghost"] : ["sm"], icon: "chev-r", label: open })}`;
     const attempts = Number.isSafeInteger(j.attemptsMade) && j.attemptsMade > 0 ? `, after ${plural(j.attemptsMade, "attempt")}` : "";
     // A scheduler's run is named by its trigger and its run time, the raw id in its title (`jobIdHtml`'s words, as text).
     const run = ui.schedulerRunOf(id);
     const named = run !== null && run.at !== null ? `${run.scheduler}, ${utcText(run.at)} run` : null;
-    items.push({ kind: "failed", say: `Failed: it stopped${attempts.replace(/^,/, "")}`, rowHref: href, act: retry ? ui.actForm({ action: "retry-failed", hidden: [["jobId", id], ["queue", j.queue]], label: "Retry", kind: ["sm"], icon: "rerun" }) : href === null ? null : ui.btn({ href, kind: ["sm"], icon: "chev-r", label: "Open the run" }), jobId: id, project: projects.get(id) ?? null, at: Number.isFinite(j.endedAt) && j.endedAt > 0 ? j.endedAt : null, ref: named ?? id, refTitle: named === null ? null : id, title: typeof j.target === "string" ? j.target : "A failed job", lead: `Failed: ${id} stopped${attempts}.`, why: NEED_WHY.failed, todo: html`<b>Retry</b> it, or remove it from its queue on Fleet`, acts, after: retry ? "Retry opens a preview first, which says what it holds until it settles." : null });
+    items.push({ kind: "failed", say: `Failed: it stopped${attempts.replace(/^,/, "")}`, rowHref: href, act: retry ? ui.actForm({ action: "retry-failed", hidden: [["jobId", id], ["queue", j.queue]], label: "Retry", kind: ["sm"], icon: "rerun" }) : href === null ? null : ui.btn({ href, kind: ["sm"], icon: "chev-r", label: open }), jobId: id, project: projects.get(id) ?? null, at: Number.isFinite(j.endedAt) && j.endedAt > 0 ? j.endedAt : null, ref: named ?? id, refTitle: named === null ? null : id, title: typeof j.target === "string" ? j.target : "A failed job", lead: `Failed: ${id} stopped${attempts}.`, why: NEED_WHY.failed, todo: html`<b>Retry</b> it, or remove it from its queue on Fleet`, acts, after: retry ? "Retry opens a preview first, which says what it holds until it settles." : null });
   }
   for (const h of need.failingHosts) {
     // What its doctor found first, in the doctor's own words, and its fix where the check gives one.
@@ -1082,6 +1093,7 @@ export function needsNotes(s, view, need, items, shownCount, { whole = false } =
     ...(need.withCouncil.length > 0 && !whole ? [note(html`<a class="link" href="${`${hrefTo(view, "parked")}#p-wrq-council`}">${plural(need.withCouncil.length, "more request is", "more requests are")} with a council</a>, and not a person's yet.`)] : []),
     ...(need.councilsUnread ? [note(COUNCILS_UNREAD_TEXT)] : []),
     ...(need.superseded > 0 ? [note(html`<a class="link" href="${hrefTo(view, "fleet")}">${supersededText(need.superseded)}</a>`)] : []),
+    ...[...(need.retriesAside ?? [])].map(([why, n]) => note(html`<a class="link" href="${failedJobsHref(view)}">${plural(n, "failed job")} on Fleet</a>. ${why}`)),
     ...(need.noWorker ? [note(NO_WORKER_TEXT)] : []),
     ...need.unread.map((key) => note(unreadText(key))),
     ...(!whole && shown.some((it) => ["question", "approval", "failed"].includes(it.kind) && !it.project) ? [note(NEEDS_UNKNOWN_PROJECT_TEXT)] : []),

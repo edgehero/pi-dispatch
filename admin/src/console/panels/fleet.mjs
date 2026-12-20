@@ -25,7 +25,7 @@ import {
   hostOperation,
   restartNeededMark,
   upgradeAskedLine, upgradeButton, upgradeLeverCtx, upgradeOfferOf,
-  RUN_ID_RE,
+  RUN_ID_RE, retryAsideText,
   beatAgeOf,
   progressText,
   workersOnline, plural,
@@ -742,7 +742,7 @@ export const fleetFailed = wrap(
       rows: rows.map((r) => [
         slotOf(v, runMark(r, marks)),
         {
-          html: html`${runLink(r.jobId)}<span class="reason fl-why">${failedWhy(r)}</span>${supersededRow(r) ? html`<span class="reason fl-why">${SUPERSEDED_ROW_TEXT} ${runLink(r.supersededBy)}</span>` : null}`,
+          html: html`${runLink(r.jobId)}<span class="reason fl-why">${failedWhy(r)}</span>${supersededRow(r) ? html`<span class="reason fl-why">${SUPERSEDED_ROW_TEXT} ${runLink(r.supersededBy)}</span>` : retryAsideText(r) === null ? null : html`<span class="reason fl-why">${retryAsideText(r)}</span>`}`,
           wide: true,
         },
         r.queue,

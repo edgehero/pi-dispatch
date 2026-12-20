@@ -20747,6 +20747,22 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     a deleted row's failures would pass to whatever slid into its place; any later run, where only one that completed
     did the work; and one that started before the failure ended, which can be its sibling replica or an attempt of its
     own.
+  - **When to suggest a retry** (2026-12-20). A failure can ask nothing for now without its work being done.
+    The reader recomputes `retryAside` from the reads it already makes. A switched-off automation matches a cron
+    ID (`cronRunOf`, including roadmap and manual fires) and its job fields where available, or the worker's
+    `isForgeTriggerOf` against the loaded file's own entries. A follow-up also respects its project's opt-out and
+    its own off or shadow setting. A file the loader rejects gives no evidence of a switch. Raw job fields stay
+    inside the check. Only a fixed reason reaches the row.
+    For the other rows, `markRetryAlternatives` compares scheduler IDs or known forge item and flow pairs. It reads
+    queued flows from plain semantic window slots alone. A private weak map ties each key to its waiting row, so a
+    cached read has the same evidence without putting the slot on the row or reading a waiting job's data. A future
+    scheduled fire is outside that list. A cached job ID the failed set now holds gives no evidence of live work.
+    Where no replacement is running or queued, only the newest timed failure of each known key asks for a retry.
+    Missing identity, unrecognized reasons and jobs beyond the bound still count. `needsOf` leaves these suggestions
+    out by known reason only and counts them separately from `supersededBy`. The console points to the failed rows
+    on Fleet, also where the run record is missing. Fleet retains every row and its manual controls. The bulk
+    planner still leaves out only completed work. Treating a switch, a duplicate or a live job as completion would
+    hide a manual retry and incorrectly claim the work succeeded.
   - **One rule for what needs the person** (`needsOf`, which the headline and Needs you both read, so the two cannot
     disagree). All clear is every read behind Needs you made (the parked runs, the failed jobs, the doctor results, and
     the host registry itself, read this tick: its rows a list and `queue.fleetDegraded` unset, `registryRead`), a worker
@@ -27901,4 +27917,5 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-20 (Google plan retest) | `DES-MODEL-FAILOVER` AMENDED for a measured Google monthly refusal with a short retry hint. `DES-HOST-OWNED-SUBSCRIPTION-AUTH` UNCHANGED, checked. The adapter still uses refusal evidence. |
 | 2026-12-19 (#1490, To do confirm reads the request again) | **`DES-OPERATOR-CONSOLE` AMENDED** ("The planner refuses a second report, and the worker still does"): at confirm, both `enqueueQuestionAnswer` (`todo-report`) and `changeTodo` (`todo-hold`) read the live question record (`openTodo`) before checking `readPendingQuestionAnswer` / `reportInLine`, so a same-ask re-ask (`same`) between preview and confirm still matches another person's report in line and refuses with their name. `DES-QUESTION-RECORD-IS-THE-TRUTH`, `INT-QUESTION-STATE-CONTRACT` and `INT-CONSOLE-AUDIT-LOG` UNCHANGED, checked: no record shape, key or audit kind changes. |
 | 2026-12-19 (#1397, Google AI Ultra card) | `DES-HOST-OWNED-SUBSCRIPTION-AUTH` AMENDED: publish the owner's client kind, terms acceptance and expected end, not the client or a second credential check. `DES-DOLLAR-RESERVE-AND-SETTLE` and `DES-MODEL-FAILOVER` UNCHANGED, checked. |
+| 2026-12-20 (retry suggestions) | `DES-OPERATOR-CONSOLE` AMENDED. Recompute retry suggestions from the existing record, automation and queue reads. Keep the evidence of completed work separate. |
 | 2026-12-20 (#1359, the Automations list) | **`DES-OPERATOR-CONSOLE` AMENDED**: the Triggers list's check panel is gone with its page; the event checker is `/automation/check`, a tab of Automations. The Automations list is drawn from the reads the pages it links already made (the Triggers list's reader, the snapshot, the dispatchers' list, Needs you's items) and adds two small ones: each entry's digest for its switch, read for an operator's form alone, and the drive switches of the roadmaps that drive. The visual system: `bundle.css` gains one phone rule (a view's name keeps one line, since the row scrolls), pasted with its sha256; the Triggers list's rules leave `TRIGGERS_CSS` (`design/tools/triggers_controls.py`), which keeps the event check's and the row number's, and the dock's `OWN_COLUMNS` loses `triggers-layout`. UNCHANGED, checked: every store and contract. |

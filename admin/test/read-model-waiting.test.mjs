@@ -1345,3 +1345,108 @@ test("issue #1340 (#1297 end to end): from the queue's own lists, the chat's wai
   assert.match(card, /<span>Time or check<\/span><span class="end"><b>8<\/b><\/span>/);
   assert.match(card, /longest 8h 24m/);
 });
+
+test("failed jobs stay in Fleet while only the newest unanswered retry for the same work reaches Needs you", async (t) => {
+  const { needsOf } = await import("../src/console/panels/overview.mjs");
+  const logsDir = tempDir("pd-retry-work-");
+  const v = fakeValkey();
+  const failed = [];
+  const fail = (id, number, flow = "fix", extra = {}) => {
+    const finishedOn = AT - (failed.length + 1) * 1000;
+    failed.push({ id, finishedOn, attemptsMade: 1 });
+    if (number === null) return;
+    const run = { v: 1, jobId: id, outcome: "failed", startedAt: new Date(finishedOn - 1).toISOString(), endedAt: new Date(finishedOn).toISOString(), kind: "github", target: `Acme/Web#${number}`, flow, ...extra };
+    nodeFs.writeFileSync(join(logsDir, `${id}.json`), JSON.stringify(run));
+  };
+  fail("gh-last", 1);
+  fail("gh-earlier", 1);
+  fail("gh-other-flow", 1, "review");
+  fail("gh-running", 2);
+  fail("gh-queued", 3);
+  fail("gh-different", 3, "review");
+  fail("gh-unknown", null);
+  fail("gh-command", 3, null);
+  fail("gh-fork", 3, "fix", { fork: { id: "another" } });
+  fail("gh-replica", 3, "fix", { replica: 1 });
+  fail("gh-another-forge", 3, "fix", { kind: "gitlab" });
+  fail("gh-no-slot", 4);
+  fail("gh-dated", 5);
+  fail("gh-stale", 6);
+  fail("repeat:daily:1", null);
+  fail("manual:daily:2", null);
+  fail("roadmap-due:weekly:3", null);
+  fail("repeat:nightly:4", null);
+  const active = [{ id: "gh-live", data: { kind: "github", repo: "acme/web", flow: "fix", target: { type: "issue", number: 2, title: SECRET } } }];
+  for (const [id, deid] of [["gh-next", "acme/web#3:fix"], ["gh-no-flow", "acme/web#4:"], ["gh-date", "acme/web#5:fix:after:1"], ["gh-stale", "acme/web#6:fix"]]) {
+    addJob(v, "pi-jobs", id, { state: "waiting", fields: { deid } });
+  }
+  addJob(v, "pi-jobs", "manual:weekly:5", { state: "waiting", fields: { name: "local" } });
+  v.zadd("bull:pi-jobs:repeat", "nightly", AT + 10_000);
+  addJob(v, "pi-jobs", `repeat:nightly:${AT + 10_000}`, { dueAt: AT + 10_000, fields: { name: "local", rjk: "nightly" } });
+  const queue = { ...quietQueue(), async getActive() { return active; }, async getFailed() { return failed; } };
+  const reader = createFleetReader({ valkeyUrl: "redis://unused", logsDir }, { makeQueueFn: () => queue, parseConnectionFn: () => ({}), redisFn: () => snapshotValkey(v), readLiveHostsFn: async () => ({ hosts: [] }), discoverHostQueuesFn: async () => [], nowFn: () => AT, readOnly: true });
+  t.after(() => reader.dispose());
+  const why = (s) => Object.fromEntries(s.failed.rows.filter((r) => r.retryAside).map((r) => [r.jobId, r.retryAside]));
+  const s = await reader.snapshot(ASK);
+  assert.deepEqual(why(s), { "gh-earlier": "duplicate", "gh-running": "running", "gh-queued": "queued", "manual:daily:2": "duplicate", "roadmap-due:weekly:3": "queued" });
+  assert.equal(s.failed.rows.length, failed.length);
+  assert.equal(needsOf(s, { now: AT }).failedJobs, failed.length - 5);
+  assert.equal(s.waiting.scheduled.length, 1, "a future fire leaves the failure asking");
+  assert.doesNotMatch(JSON.stringify([s.active, s.failed, s.waiting]), /SECRET|acme\/web#3:fix/);
+  assert.ok(s.failed.rows.every((r) => r.supersededBy === null), "none of these jobs completed");
+  assert.deepEqual(why(await reader.snapshot(ASK)), why(s), "same result with cached waiting rows");
+  active.length = 0;
+  v.setList("bull:pi-jobs:wait", []);
+  const after = await reader.snapshot({ waiting: true, freshWaiting: true });
+  assert.deepEqual(why(after), { "gh-earlier": "duplicate", "manual:daily:2": "duplicate" }, "when no replacement is in flight, a retry asks again");
+});
+
+test("switches set aside only the automation and follow-up they match, without exposing job data", async (t) => {
+  const { TRIGGERS_FILE_VERSION } = await import("@edgehero/pi-dispatch/triggers");
+  const logsDir = tempDir("pd-retry-off-");
+  const triggersPath = join(tempDir("pd-retry-switch-"), "triggers.json");
+  const projectsFile = join(tempDir("pd-retry-project-"), "projects.json");
+  const cron = { off: true, on: { type: "cron", id: "roadmap-web", pattern: "0 * * * *" }, run: { kind: "local", folder: "/srv/web", command: "sync" } };
+  const rule = { on: { type: "label", any: ["pi:fix"] }, run: { kind: "github", flow: "fix", resume: true, followUp: { mode: "off" } } };
+  const write = () => nodeFs.writeFileSync(triggersPath, JSON.stringify({ version: TRIGGERS_FILE_VERSION, triggers: [cron, rule] }));
+  write();
+  const data = { kind: "github", repo: "acme/web", flow: "fix", trigger: { matched: { index: 1, type: "label", label: "pi:fix" } }, target: { type: "issue", number: 1, title: SECRET } };
+  const followUp = { cause: "conflict", try: 1, of: 3, pullRequest: 2, base: "a".repeat(40), head: "b".repeat(40), checks: [] };
+  const failed = [
+    { id: "roadmap-due:roadmap-web:123", data: { ...cron.run, trigger: { id: cron.on.id } } },
+    { id: "gh-follow-up-1", data: { ...data, followUp } },
+    { id: "gh-first", data },
+    { id: "gh-different-label", data: { ...data, followUp, trigger: { matched: { index: 1, type: "label", label: "pi:else" } } } },
+    { id: "gh-different-flow", data: { ...data, followUp, flow: "review" } },
+    { id: "gh-follow-up-2" },
+  ];
+  const queue = { ...quietQueue(), async getFailed() { return failed; } };
+  const reader = createFleetReader({ valkeyUrl: "redis://unused", logsDir, triggersPath, projectsFile }, { makeQueueFn: () => queue, parseConnectionFn: () => ({}), redisFn: () => snapshotValkey(fakeValkey()), readLiveHostsFn: async () => ({ hosts: [] }), discoverHostQueuesFn: async () => [], nowFn: () => AT, readOnly: true });
+  t.after(() => reader.dispose());
+  const why = async () => {
+    const s = await reader.snapshot(ASK);
+    assert.doesNotMatch(JSON.stringify(s.failed), /SECRET|pi:fix|pi:else/);
+    return s.failed.rows.map((r) => r.retryAside ?? null);
+  };
+  assert.deepEqual(await why(), ["off", "follow-up-off", null, null, null, null]);
+  delete cron.off;
+  rule.off = true;
+  write();
+  assert.deepEqual(await why(), [null, "off", "off", null, null, null]);
+  delete rule.off;
+  rule.run.followUp.mode = "on";
+  write();
+  assert.deepEqual(await why(), Array(failed.length).fill(null), "switching back on restores suggestions");
+  rule.run.followUp.mode = "shadow";
+  write();
+  assert.deepEqual(await why(), [null, "follow-up-off", null, null, null, null]);
+  rule.run.followUp.mode = "on";
+  write();
+  nodeFs.writeFileSync(projectsFile, JSON.stringify({ version: 3, projects: [{ id: "web", members: ["github:acme/web"], followUps: false }] }));
+  assert.deepEqual(await why(), [null, "follow-up-off", null, "follow-up-off", "follow-up-off", null], "the project switch covers every follow-up but no ordinary job");
+  nodeFs.unlinkSync(projectsFile);
+  rule.off = true;
+  cron.on.pattern = "not a schedule";
+  write();
+  assert.deepEqual(await why(), Array(failed.length).fill(null), "a file the loader refuses proves no switch");
+});

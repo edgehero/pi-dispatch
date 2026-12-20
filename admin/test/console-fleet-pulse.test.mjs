@@ -727,3 +727,19 @@ test("a fresh heartbeat cannot hide a failed consumer, and older observations st
   delete s.hostBudgets[0].consumerHealth;
   assert.match(draw(host.hostState, view(s)), /health is unknown/);
 });
+
+test("Fleet keeps each manual retry and removal for failures set aside in Needs you", () => {
+  const s = base();
+  s.failed.rows = ["running", "queued", "duplicate", "off", "follow-up-off"].map((retryAside) => ({
+    jobId: `gh-${retryAside}`, queue: "pi-jobs", hasRecord: true, retryAside,
+  }));
+  const out = draw(fleet.fleetFailed, view(s));
+  for (const r of s.failed.rows) assert.ok(out.includes(r.jobId));
+  assert.equal(out.match(/data-action="retry-failed"/g)?.length, 5);
+  assert.equal(out.match(/data-action="remove-failed"/g)?.length, 5);
+  assert.match(out, /Retry all 5/);
+  assert.match(out, /same work is running/);
+  assert.match(out, /automation is switched off/);
+  assert.doesNotMatch(out, /ran again later and completed/);
+  assert.doesNotMatch(draw(fleet.fleetFailed, view(s, "viewer")), /data-action=/);
+});

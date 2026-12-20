@@ -968,6 +968,9 @@ a record without a reason is distinct from no record. Queue error text remains s
 whose work has been done since (see Needs you, below) names the run that did it and offers Remove but no Retry, since
 a retry would do the work again and pay for it. Retry all counts only the others, and a bulk Retry leaves such jobs out
 and says how many; when the run records cannot be read it leaves none out and says it could not tell.
+Fleet also says when Needs you has set a retry aside because the work is in line or running, another failure is
+newer, or the automation or its follow-ups are switched off. You can still retry or remove those jobs on Fleet.
+**Retry all includes them**, so check its preview before you confirm.
 
 Open a host from Fleet or the System page. A stale beat, missing registry row, retained doctor result and missing history are
 separate states. Its orphan rows show the venue and failed-stop time when published. **Free the slot** opens
@@ -1455,6 +1458,16 @@ the overview's):
   that line is what happened that day. A durable run that was lost and could not be continued (`recovery-cap`,
   `recovery-checkpoint-absent`, `recovery-unsafe-extensions`) counts as failed, as the console calls it, though its
   record says `policy` ([durable-runs.md](durable-runs.md)).
+
+  **Needs you asks once about the latest failure of the same work.** It waits while another job is running or
+  in line for that work. A future scheduled run does not count as a replacement. A schedule is identified by its
+  ID, including jobs fired by hand or by a roadmap. For forge jobs the repository, forge, issue or pull request
+  number and flow must match. A review of an issue cannot stand in for the work of fixing it.
+  Needs you also leaves out retries of a switched-off automation and automatic follow-ups that the project or
+  automation has turned off or left in shadow mode. It gives the count and reason with a link to Fleet. When
+  that work stops or you turn the automation back on, the retry can appear again. If the console cannot tell
+  whether a retry belongs to the same work, it keeps the request. A failure missing from the run records opens
+  Fleet's failed jobs list. These rules change no job, question or approval.
 
   A number is a whole count, and 0 means none, only when everything behind it was read: the questions need the parked
   runs, and "to fix" the failed jobs, the doctor results and the host registry. When one could not be read, the card
