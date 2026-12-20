@@ -109,7 +109,7 @@ test("a To do's record is version 3, keeps its own object apart from the request
 	assert.deepEqual(questionRequestOf(got.record), { priority: "normal", links: [{ label: "Shop", url: "https://batteries.example/12v" }] }, "no reader of the request fields meets a To do in them");
 	for (const [why, bad] of Object.entries({
 		"the cue alone": { options: "free-text", request: { todo: undefined } }, "the options alone": { cue: "input" }, "no words": { text: undefined }, "no asking job": { continueJob: undefined },
-		"an object on a question": { cue: "input", options: "free-text" }, "nine steps": { request: { todo: { steps: Array(9).fill("x") } } }, "a resident's page": { mode: "page", resident: "ops-desk", runId: "a".repeat(64), worker: "mini1", request: undefined },
+		"an object on a question": { cue: "input", options: "free-text" }, "nine steps": { request: { todo: { steps: Array(9).fill("x") } } }, "a resident's page with a continuation job": { mode: "page", resident: "ops-desk", runId: "a".repeat(64), worker: "mini1", request: undefined },
 	})) assert.deepEqual(await store.publish(ask(repo, { key: "other", ...bad })), { refused: "question-invalid" }, why);
 	// Every part is optional but the words.
 	const plain = await store.publish(ask(repo, { key: "plain", request: undefined, ...{ request: {} } }));
@@ -131,7 +131,7 @@ test("an older build reads a To do's record as newer, and a worker of one that t
 	await runtime.sweep();
 	assert.deepEqual((await store.openOnItem(record)).records.map((r) => r.id), [record.id]);
 	// This build does the same for a record of the release after it: an ask on its item leaves it in the set.
-	await redis.set(keys.record("f".repeat(64)), JSON.stringify({ version: 4, id: "f".repeat(64), state: "open" }));
+	await redis.set(keys.record("f".repeat(64)), JSON.stringify({ version: 5, id: "f".repeat(64), state: "open" }));
 	await redis.sadd(keys.item(record), "f".repeat(64));
 	await store.publish(ask(repo, { key: "second" }));
 	assert.equal(await redis.sismember(keys.item(record), "f".repeat(64)), 1);

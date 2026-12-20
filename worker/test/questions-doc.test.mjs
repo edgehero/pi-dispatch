@@ -106,7 +106,7 @@ test("issue #1470: the rollback's delete takes an id out of every index an earli
 	const { prefix, recordPrefix, residentOpen, ...rest } = questionKeys();
 	const indexes = Object.values(rest).filter((key) => typeof key === "string").map((key) => key.slice(prefix.length));
 	assert.ok(indexes.length >= 3, indexes.join(" "));
-	assert.ok(residentOpen.startsWith(prefix), "a resident asks for no To do, and its questions are of version 2");
+	assert.ok(residentOpen.startsWith(prefix), "the 5.7.3 rollback removes v3; a resident's To do first ships at v4, removed from its page before rolling back");
 	assert.deepEqual(/for index in ([a-z ]+);/.exec(step)[1].split(" ").sort(), indexes.sort(), "an index left out keeps the id for good");
 	assert.ok(step.includes(`--pattern '${recordPrefix}*'`) && step.includes(`ZREM "${prefix}$index" "$id"`));
 	const last = step.lastIndexOf('vk DEL "$key"');

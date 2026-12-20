@@ -46,6 +46,15 @@ export function todoDayMs(day) {
 /** An instant's calendar day, `YYYY-MM-DD` in UTC. */
 export const todoDayOf = (at) => new Date(at).toISOString().slice(0, 10);
 
+/** What a continuation and a resident's inbox read alike: the work, never who ticked or reported it or a private reminder. */
+export function todoEventFields(record) {
+	const { steps = [], ...asked } = record.todo ?? {};
+	const ticked = new Set((record.ticks ?? []).map((tick) => tick.step));
+	const hold = record.hold?.kind === "ordered" ? { ordered: { until: todoDayOf(record.hold.until), ...(record.hold.note ? { note: record.hold.note } : {}) } } : {};
+	const report = record.answer?.report ? { report: { ...record.answer.report, ...(record.answer.text ? { note: record.answer.text } : {}) } } : {};
+	return { todo: { ...(steps.length > 0 ? { steps: steps.map((text, i) => ({ text, done: ticked.has(i + 1) })) } : {}), ...asked, ...hold }, ...report };
+}
+
 /**
  * One text a person wrote for a To do, cleaned as every console answer is and bounded: the text, "" for none, or null where
  * it is no text, is too long, (`line`) does not stay on one line, or holds what its writer cannot have seen: pi reads all of

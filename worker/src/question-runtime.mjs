@@ -43,7 +43,7 @@ import { ITEM_CLOSED_REASON } from "./item-closed.mjs";
 import { laneFlowOf } from "./new-task-job.mjs";
 import { isNoLimit } from "./no-limit.mjs";
 import { askStands, QUESTION_CHECKS_PER_TICK, QUESTION_PAGE_MODE, questionAskerOf, questionId, questionItemOf } from "./question-record.mjs";
-import { isTodo, normalizeTodoReport, todoDayOf, todoRecordHeld, todoReportText } from "./question-todo.mjs";
+import { isTodo, normalizeTodoReport, todoEventFields, todoRecordHeld, todoReportText } from "./question-todo.mjs";
 import { RECORD_REASON_RE } from "./record-reason.mjs";
 import { scrubModelText, scrubRequest } from "./request-fields.mjs";
 import { DRIVE_RUN_FIELDS, driveRunFields } from "./roadmap-drive-start.mjs";
@@ -260,15 +260,6 @@ const listedChoice = (record, key) => record?.options === "choice" && typeof key
 export function questionEventBlock(record) {
 	const chosen = chosenOf(record);
 	return { key: record.key, cue: record.cue, options: record.options, text: record.text ?? "", ...(record.answer?.decision ? { decision: record.answer.decision } : {}), ...(chosen ? { choice: chosen } : {}), ...(isTodo(record) ? todoEventFields(record) : {}), askedRunId: record.askedRunId };
-}
-
-/** What a To do's continuation reads of it (issue #1470): `{ todo, report? }`. */
-function todoEventFields(record) {
-	const { steps = [], ...asked } = record.todo ?? {};
-	const ticked = new Set((record.ticks ?? []).map((tick) => tick.step));
-	const hold = record.hold?.kind === "ordered" ? { ordered: { until: todoDayOf(record.hold.until), ...(record.hold.note ? { note: record.hold.note } : {}) } } : {};
-	const report = record.answer?.report ? { report: { ...record.answer.report, ...(record.answer.text ? { note: record.answer.text } : {}) } } : {};
-	return { todo: { ...(steps.length > 0 ? { steps: steps.map((text, i) => ({ text, done: ticked.has(i + 1) })) } : {}), ...asked, ...hold }, ...report };
 }
 
 /** The words a continuation reads as the comment that answered its question: the answer's, or a To do's report in words (issue #1470). */

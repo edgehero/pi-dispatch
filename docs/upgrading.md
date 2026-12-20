@@ -392,6 +392,17 @@ Then remove the ones older than a few minutes whose command is `cat /p/cpu.max` 
 `sh -c 'echo "<number> 100000" > /p/cpu.max'` with `docker rm <ID> ...`. They never ran, so removing them changes
 nothing.
 
+## Next release: a resident's To do
+
+Upgrade every worker and console **before** an [always-on automation](residents.md#its-questions) asks a To do.
+An older worker refuses a page with `action` and `todo` as `page-invalid`. A question key that asks this way uses
+`run:question:q:<id>` version 4, even if later used for a plain question. Older readers skip that record. No new keys,
+job image or migration. The existing inbox envelope carries `answer.todo` and `answer.report` for these asks only.
+Earlier records still use versions 1 to 3, which this release writes too, so no older-state detector can distinguish them.
+
+To go back, let the resident read its reports, remove those blocks while the new worker runs and wait for them to
+leave its page and inbox. Use fresh keys on the older release until the ended records expire (allow 32 days).
+
 ## Next release: one lock chosen by repository
 
 Upgrade workers, receivers, pollers and consoles before adding [`run.repositoryLock`](locks.md#choose-one-lock-by-repository).

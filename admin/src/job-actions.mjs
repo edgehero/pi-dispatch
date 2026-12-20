@@ -2630,8 +2630,8 @@ export async function planQuestionAnswer({ url, id, generation, text = "", decis
     const record = got.record;
     if (!record) return { refusal: "this question's record is gone (expired, or never written); nothing was queued" };
     // Issue #1166: a resident's question is answered on its record alone, with no job.
-    if (record.mode === "page") return planResidentAnswer(record, { who, generation, decision, choice, text, random });
     if (isTodo(record)) return { refusal: TODO_NO_ANSWER };
+    if (record.mode === "page") return planResidentAnswer(record, { who, generation, decision, choice, text, random });
     if (record.mode !== "fresh") return { refusal: "this question continues a saved conversation; answer its parked run instead" };
     if (record.state !== "open") return { refusal: `this question is no longer open (${record.state}); nothing was queued` };
     if (!askStands(record, generation)) return { refusal: "this question was asked again since the page was drawn; reload it and answer the question as it stands now" };
@@ -2804,6 +2804,10 @@ export async function planTodoReport({ url, id, generation, outcome, reference, 
     const got = await openTodo({ redis, id, generation, now, timeoutMs });
     if (got.refusal) return { refusal: got.refusal };
     const { record } = got;
+    const leftOut = report.outcome === "done" ? Object.entries(questionTodoOf(record).report).filter(([part]) => report[part] === undefined).map(([part, name]) => (name === true ? `a ${part}` : name)) : [];
+    const base = { kind: "question-answer", todo: true, id: record.id, generation: record.generation, cue: record.cue, options: record.options, report, leftOut, steps: record.todo?.steps?.length ?? 0, ticked: record.ticks?.length ?? 0 };
+    // A resident reads its inbox, never the queue. Only the record, not a form field, can select the free path.
+    if (record.mode === "page") return { ask: record.text, plan: { ...base, resident: record.resident, target: record.resident, by: who, free: true, decisionId: consoleDeliveryId(random) } };
     const inLine = await reportInLine(record, { url, queueFn, parseConnectionFn, timeoutMs });
     if (inLine.refusal) return { refusal: inLine.refusal };
     const next = nextRunOf(record, triggersPath);
@@ -2820,9 +2824,7 @@ export async function planTodoReport({ url, id, generation, outcome, reference, 
       console: { by: who },
       trigger: { event: "issue_comment", action: "created", deliveryId, sender: { id: null }, comment: { body: todoReportText(report) } },
     };
-    const leftOut = report.outcome === "done" ? Object.entries(questionTodoOf(record).report).filter(([part]) => report[part] === undefined).map(([part, name]) => (name === true ? `a ${part}` : name)) : [];
-    const steps = record.todo?.steps?.length ?? 0;
-    return { ask: record.text, plan: { kind: "question-answer", todo: true, id: record.id, generation: record.generation, ...(record.same ? { same: record.same } : {}), said: answerSaid({ what: "question", data: job }, record), forge: record.kind, deliveryId, queue: QUEUE, cue: record.cue, options: record.options, report, leftOut, steps, ticked: record.ticks?.length ?? 0, ...(inLine.unread ? { lineUnread: true } : {}), ...(todoRecordHeld(record, now()) === null ? {} : { heldUntil: record.hold.until }), target: targetFor(record.kind, record), askedRunId: record.askedRunId, job, ...(next.job ? { runFields: runFieldsSummary(next.job) } : {}), reserve: estimateReserve(next.job ?? job, { overlay, env, modelEndpoints, builtinModel, notional }) } };
+    return { ask: record.text, plan: { ...base, ...(record.same ? { same: record.same } : {}), said: answerSaid({ what: "question", data: job }, record), forge: record.kind, deliveryId, queue: QUEUE, ...(inLine.unread ? { lineUnread: true } : {}), ...(todoRecordHeld(record, now()) === null ? {} : { heldUntil: record.hold.until }), target: targetFor(record.kind, record), askedRunId: record.askedRunId, job, ...(next.job ? { runFields: runFieldsSummary(next.job) } : {}), reserve: estimateReserve(next.job ?? job, { overlay, env, modelEndpoints, builtinModel, notional }) } };
   } catch (err) {
     return { refusal: `could not read the To do (${boundedText(err?.message ?? String(err))}); nothing was queued` };
   } finally {
@@ -2852,7 +2854,7 @@ export async function planTodoChange({ url, id, generation, change, steps = null
     const got = await openTodo({ redis, id, generation, now, timeoutMs });
     if (got.refusal) return { refusal: got.refusal };
     const { record } = got;
-    const base = { kind: `todo-${change}`, change, id, generation, forge: record.kind, target: targetFor(record.kind, record), askedRunId: record.askedRunId };
+    const base = { kind: `todo-${change}`, change, id, generation, ...(record.mode === "page" ? { resident: record.resident, target: record.resident } : { forge: record.kind, target: targetFor(record.kind, record), askedRunId: record.askedRunId }) };
     if (change === "tick") {
       const listed = Array.isArray(steps) ? [...new Set(steps)] : [];
       if (listed.length === 0 || listed.some((s) => !Number.isSafeInteger(s) || s < 1) || typeof done !== "boolean") return { refusal: TODO_REFUSED["tick-invalid"] };
@@ -2869,7 +2871,7 @@ export async function planTodoChange({ url, id, generation, change, steps = null
     const unseen = todoUnseen({ note });
     if (unseen !== null) return { refusal: `the note holds ${unseen.why}. Nothing was changed` };
     const until = todoDayMs(day);
-    const inLine = await reportInLine(record, { url, queueFn, parseConnectionFn, timeoutMs });
+    const inLine = record.mode === "page" ? {} : await reportInLine(record, { url, queueFn, parseConnectionFn, timeoutMs });
     if (inLine.refusal) return { refusal: inLine.refusal };
     const why = todoHoldProblem({ kind: TODO_HOLD_KINDS.includes(holdKind) ? holdKind : null, until, note, now: now(), sessionUntil: record.sessionUntil ?? null });
     if (why !== null) return { refusal: why === "question-hold-session" ? sessionEndRefusal(record) : TODO_REFUSED[why] };
@@ -2895,7 +2897,7 @@ export async function changeTodo(plan, { url, by, redisFn = makeRedisClient, que
   if (who === null || !["tick", "hold", "release"].includes(plan?.change) || plan.kind !== `todo-${plan.change}`) return { refusal: "not a change of a To do" };
   const redis = boundedClient(redisFn, url);
   try {
-    if (plan.change === "hold") {
+    if (plan.change === "hold" && !plan.resident) {
       // Issue #1490: read the To do again and refuse a hold where a report of what pi asks now went in line since the preview.
       const got = await openTodo({ redis, id: plan.id, generation: plan.generation, now, timeoutMs });
       if (got.refusal && got.refusal !== QUESTION_UNREAD) return { invalid: got.refusal };
@@ -2922,7 +2924,7 @@ export async function answerResidentQuestion(plan, { url, redisFn = makeRedisCli
   if (plan?.kind !== "question-answer" || typeof plan.resident !== "string" || !/^[a-f0-9]{64}$/.test(plan.id ?? "") || typeof plan.by !== "string" || plan.by === "") return { refusal: "not a question-answer plan" };
   const redis = boundedClient(redisFn, url);
   try {
-    const out = await within(makeQuestionStore({ redis, now }).answer({ id: plan.id, generation: plan.generation, decisionId: plan.decisionId, actor: { kind: "operator", id: createHash("sha256").update(plan.by).digest("hex") }, by: plan.by, decision: plan.decision ?? null, choice: plan.choice?.key ?? null, text: plan.text ?? "" }), timeoutMs, () => ({ error: "timeout" }));
+    const out = await within(makeQuestionStore({ redis, now }).answer({ id: plan.id, generation: plan.generation, decisionId: plan.decisionId, actor: { kind: "operator", id: createHash("sha256").update(plan.by).digest("hex") }, by: plan.by, decision: plan.decision ?? null, choice: plan.choice?.key ?? null, text: plan.text ?? "", report: plan.report ?? null }), timeoutMs, () => ({ error: "timeout" }));
     if (out.ok) return { ok: true, jobIds: [] };
     if (out.error) return { unreachable: "the question store did not answer; whether the answer was taken is not known, reload the page" };
     if (out.refused === "question-already-answered") return { invalid: "this question was answered already (on another console, or by an earlier confirm); nothing more was sent" };

@@ -8,6 +8,7 @@ import { parseTriggers, TRIGGERS_FILE_VERSION } from "@edgehero/pi-dispatch/trig
 import { makeQuestionStore, publicQuestion, questionId, questionTodoOf } from "@edgehero/pi-dispatch/question-record";
 import { agentReadProjection } from "../src/agent-read.mjs";
 import { answerTargetForChat, parkedForChat } from "../src/chat-reads.mjs";
+import { actionNamed, previewPaid } from "../src/console/actions.mjs";
 import { questionAnswerForms } from "../src/console/kit.mjs";
 import { stateOf } from "../src/console/live.mjs";
 import { needsYouRequestIds, requestPriority } from "../src/console/needs-you.mjs";
@@ -394,6 +395,42 @@ test("pi-dispatch chat with an item's address opens the run whose To do is open 
 // ---- the planners, on the suite's Valkey ----
 const url = process.env.VALKEY_TEST_URL;
 const skip = url ? false : "VALKEY_TEST_URL not set";
+test("#1462: a resident's To do is ticked, ordered and reported on its record; its preview is free and the queue is never asked", { skip }, async () => {
+  const { makeRedisClient } = await import("@edgehero/pi-dispatch/connection");
+  const redis = makeRedisClient(url);
+  const now = () => TASKS_NOW;
+  const store = makeQuestionStore({ redis, now });
+  const resident = `triage-${randomBytes(4).toString("hex")}`;
+  const fence = { key: `test:${resident}`, value: "1:host-a:held" };
+  let queues = 0;
+  const queueFn = () => { queues++; throw new Error("a resident has no queue"); };
+  try {
+    await redis.set(fence.key, fence.value);
+    const { record: q } = await store.publish({ mode: "page", resident, worker: "host-a", key: "buy", cue: "action", options: "todo", text: "Buy batteries", request: { todo: { steps: ["Buy two"] } }, at: now(), runId: "a".repeat(64) }, { fence });
+    const at = { url, now, queueFn, id: q.id, generation: q.generation, by: "sam" };
+    assert.equal((await planQuestionAnswer({ ...at, text: "done" })).refusal, TODO_NO_ANSWER);
+    for (const change of [{ change: "tick", steps: [1] }, { change: "hold", holdKind: "ordered", day: "2026-10-20" }]) {
+      const { plan } = await planTodoChange({ ...at, ...change });
+      assert.ok((await changeTodo(plan, at)).ok);
+    }
+    const action = actionNamed("todo-report");
+    const ctx = { now, session: { name: at.by }, a: { paths: { valkeyUrl: url }, rm: { planTodoReport: (args) => planTodoReport({ ...args, queueFn }) } } };
+    const preview = await action.preview({ questionId: q.id, generation: q.generation, outcome: "done", reference: "B2" }, ctx);
+    assert.equal(previewPaid(action, preview), false);
+    assert.match(preview.summary.join(" "), /inbox.*No run starts/);
+    assert.equal(preview.reserve, null);
+    assert.deepEqual(await enqueueQuestionAnswer(preview.payload.plan, at), { ok: true, jobIds: [] });
+    assert.equal(queues, 0);
+    const { record: got } = await store.read(q.id);
+    assert.deepEqual([got.state, got.ticks[0].step, got.hold.kind, got.answer.report], ["answered", 1, "ordered", { outcome: "done", reference: "B2" }]);
+    assert.match((await planTodoReport({ ...at, outcome: "done" })).refusal, /reported already/);
+    await store.close({ id: q.id, cause: "page", fence });
+  } finally {
+    await redis.del(fence.key);
+    await redis.quit();
+  }
+});
+
 test("report, tick, hold and release: planned from the record the person saw, refused by name, and written once", { skip }, async () => {
   const { makeRedisClient } = await import("@edgehero/pi-dispatch/connection");
   const redis = makeRedisClient(url);

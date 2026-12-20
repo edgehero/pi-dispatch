@@ -49,7 +49,7 @@ test("the id is a digest of the item, flow and key: the repository's case does n
 });
 
 test("a newer record reads as newer, a broken one as nothing, and the public shape carries no text or private field", () => {
-	assert.deepEqual(exposedQuestion(JSON.stringify({ version: 4, id: "a".repeat(64) })), { newer: true, id: "a".repeat(64) });
+	assert.deepEqual(exposedQuestion(JSON.stringify({ version: 5, id: "a".repeat(64) })), { newer: true, id: "a".repeat(64) });
 	assert.equal(exposedQuestion("{"), null);
 	assert.equal(exposedQuestion(JSON.stringify({ version: 1, id: "x" })), null);
 	const record = { version: 1, id: "b".repeat(64), state: "open", mode: "fresh", kind: "github", repo: "o/r", target: { type: "issue", number: 1 }, flow: "f", key: "k", cue: "decision", options: "free-text", generation: 1, askCount: 1, askedRunId: "run-1", askedAt: AT, expiresAt: AT + 1, runs: ["run-1"], text: "PRIVATE", commentId: "42", continueJobJson: "{\"kind\":\"github\"}", sessionKey: "s" };
@@ -321,7 +321,7 @@ test("item checks are claimed across a fleet: a claimed id is not handed out aga
 test("a record of a newer version is read as newer and never changed", { skip }, async () => {
 	const { store, repo } = await setup();
 	const id = questionId(ask(repo));
-	await redis.set(keys.record(id), JSON.stringify({ version: 4, id, state: "open" }));
+	await redis.set(keys.record(id), JSON.stringify({ version: 5, id, state: "open" }));
 	assert.deepEqual(await store.read(id), { ok: true, newer: true, record: null });
 	assert.deepEqual(await store.publish(ask(repo)), { refused: "question-newer" });
 	assert.deepEqual(await store.withdraw({ id, cause: "operator", by: "h" }), { refused: "question-newer" });
@@ -408,7 +408,7 @@ test("issue #1165: the public shape carries the choice keys alone, an operator's
 		"an answer naming a key it does not list": { answer: { ...base.answer, choice: "later" } },
 	};
 	for (const [why, over] of Object.entries(broken)) assert.equal(exposedQuestion(JSON.stringify({ ...base, ...over })), null, why);
-	assert.deepEqual(exposedQuestion(JSON.stringify({ ...base, version: 4 })), { newer: true, id: base.id }, "a version above 3 is newer");
+	assert.deepEqual(exposedQuestion(JSON.stringify({ ...base, version: 5 })), { newer: true, id: base.id }, "a version above 4 is newer");
 });
 
 // --- issue #1166: a resident's question, asked by its living page and answered on a console into its /inbox ---
@@ -431,6 +431,8 @@ test("issue #1166: a resident's question is keyed by its name and key, in a subj
 	assert.deepEqual([...QUESTION_RECORD_MODES], ["resume", "fresh", "page"]);
 	assert.equal(questionRecordVersionFor({ options: "free-text", resident: "triage" }), 2);
 	assert.equal(questionRecordVersionFor({ options: "choice", resident: "triage" }), 2);
+	assert.equal(questionRecordVersionFor({ options: "todo", resident: "triage" }), 4);
+	assert.deepEqual(exposedQuestion({ version: 4, id }, 3), { newer: true, id });
 	assert.ok(QUESTION_CLOSE_CAUSES.withdrawn.includes("page") && QUESTION_CLOSE_CAUSES.closed.includes("page"));
 	const record = { version: 2, id, state: "claimed", mode: "page", resident: "triage", key: "route", cue: "decision", options: "approve-decline", generation: 2, askCount: 1, askedRunId: DIGEST("a"), askedAt: AT, expiresAt: AT + 1, runs: [], text: "PRIVATE question", item: "github:acme/api#140", worker: "mini2", answer: { decisionId: "console-1", actor: { kind: "operator", id: "h" }, by: "rob", text: "PRIVATE reason", decision: "declined", at: AT, claimBy: AT + 2, delivered: { seq: 3, at: AT + 5 } } };
 	const exposed = exposedQuestion(JSON.stringify(record));

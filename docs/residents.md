@@ -526,11 +526,27 @@ Each `question` block on `page.json` asks one question, as a skill's question do
 | Field | Rule |
 |---|---|
 | `key` | names the question: lowercase letters, digits and `-`, a letter first, at most 48; one block per key on a page |
-| `cue` | `input`, `decision`, `owner-decision` or `information`: the fixed words every console shows |
-| `options` | `free-text`, `approve-decline` or `choice` (with `choices`: 2 to 4, each a `key` and a `label` of at most 40 characters) |
+| `cue` | `input`, `decision`, `owner-decision`, `information` or `action` (only with `todo`): the fixed words every console shows |
+| `options` | `free-text`, `approve-decline`, `choice` (with `choices`: 2 to 4, each a `key` and a `label` of at most 40 characters) or `todo` (only with `action`) |
 | `question` | the question, 1 to 4,000 characters |
-| `request` | optional (issue #1495): what a job's question may say beside it, in the same fields and bounds: `summary`, `priority`, `blocks`, `effects` (what each choice does, by its key), `recommendation`, `details` and `links` ([a request that explains itself](questions.md#a-request-that-explains-itself)). A `blocks` entry names an issue or pull request on the forge of the block's `item`, so it needs one; a detail has no images, and there is no To do. Any bound it breaks refuses the page. A link or a block that held one of the automation's secrets is left out (its page says how many), as a job's is |
+| `request` | optional (issue #1495): what a job's question may say beside it, in the same fields and bounds: `summary`, `priority`, `blocks`, `effects` (what each choice does, by its key), `recommendation`, `details` and `links` ([a request that explains itself](questions.md#a-request-that-explains-itself)). A `blocks` entry names an issue or pull request on the forge of the block's `item`, so it needs one; a detail has no images. A To do can add `todo` here. Any bound it breaks refuses the page. A link or a block that held one of the automation's secrets is left out (its page says how many), as a job's is |
 | `item` | optional: the item it is about, as a table cell names one. While the question is open, that item of a project's roadmap is parked on its Roadmap tab and Timeline (On a roadmap, below), and an issue or a pull request is in Needs you as a task (On the board, below) |
+
+**A To do** asks for work outside pi-dispatch. Use the [same fields](questions.md#a-to-do) inside `request.todo`.
+For example:
+
+```json
+{ "type": "question", "key": "batteries", "cue": "action", "options": "todo",
+  "question": "Replace the batteries", "request": { "priority": "high",
+  "todo": { "steps": ["Buy two", "Fit them"], "report": { "reference": true } } } }
+```
+
+An operator ticks the steps, orders it until a day or sets a reminder, and reports it on the automation's page.
+A hold takes it out of Needs you until its day. The report (`todo-report`) starts no run and posts no comment.
+Read `content.answer.report` in the same inbox as an answer below: `outcome` is `done` or `cannot`, with the
+reference, date and note the person supplied. `content.answer.todo` includes the steps as `{text, done}` and,
+for an order, `ordered.until` and its note. You get no operator names or reminder note. Keep the block unchanged
+until you read the report: a changed block asks again. [Upgrade workers and consoles first](upgrading.md#next-release-a-residents-to-do).
 
 Up to 50 question blocks, so everything that waits for a person can be on the page (the resident that needed more than
 three waits on about 30). They do not count toward the page's 20 other blocks, and each brings 8 KiB more room to the
@@ -592,7 +608,7 @@ at once. The file:
 {"v":1,"id":"5bb1b3e0c985d3d14e4cdb9fdc20b259","mode":"answer","source":"console","content":{"key":"api-140-route","generation":1,"answer":{"choice":"fix"}}}
 ```
 
-`answer` is `{"choice": "<key>"}`, `{"approve": true}`, `{"decline": "<reason, maybe empty>"}` or `{"text": "<the
+Except for a To do above, `answer` is `{"choice": "<key>"}`, `{"approve": true}`, `{"decline": "<reason, maybe empty>"}` or `{"text": "<the
 answer>"}`, cleaned of control characters and at most 8 KiB. `generation` counts the times the block's words changed, so
 an answer is to the words with that generation. The sequence number comes from a counter the worker keeps beside the
 folder (`inbox.seq`, never mounted): no number is ever used twice, even for a file that was removed.

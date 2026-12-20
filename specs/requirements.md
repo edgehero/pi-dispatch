@@ -5485,7 +5485,8 @@ writes retain their existing interactive confirmation. This adds no unattended p
   `date`, `note`), paid, since it starts the asking trigger's run, whose reserve the preview says with what pi asked to have
   back and the report lacks, by the name pi gave it, and that the item will read who reported it and not what; the reserve is the
   asking trigger's as the file has it now, and a trigger that changed or is gone refuses the report there, as it does an answer; its
-  Undo is `answer-withdraw` until that run starts. `todo-tick` (`questionId`, `generation`, `steps`, `done`), `todo-hold` (`questionId`, `generation`, `hold`,
+  Undo is `answer-withdraw` until that run starts. AMENDED 2026-12-20 (#1462): when the record is a resident's, `todo-report` is
+  free and has no Undo: its preview says it goes to the resident's inbox, with no job and no comment. `todo-tick` (`questionId`, `generation`, `steps`, `done`), `todo-hold` (`questionId`, `generation`, `hold`,
   `day`, `note`) and `todo-release` (`questionId`, `generation`), free, queue nothing and write the record once, by the generation
   the person saw; a tick's Undo takes back the steps it changed and no other, and a hold's is its release. `parked-answer` and `question-answer` shall
   refuse a To do by name. The console's pages and `pi-dispatch chat` (`REQ-TERMINAL-CHAT`) send all four. No tool, kept page or agent
@@ -10269,7 +10270,8 @@ phrase-free reply.
     reader gets how many steps there are and are ticked, the day it is needed by, whether and until when it is held, and whether it
     was reported done. The comment on the item names who reported it and whether it was done, never the reference or the note. A
     cost outside is two strings beside the words that it is an estimate: no sum, cap or budget ever holds it.
-  - **Not yet**: an always-on automation's page takes no To do, refused by its parser and by the store, and a run on a folder
+  - **An always-on automation** (AMENDED 2026-12-20, #1462) may ask for a To do on its page. The same fields, ticks,
+    holds and days apply. Its report goes to its inbox like its other answers; no run, comment or spend. A run on a folder
     still asks nothing.
   - **Where a person does it**: in the console (`REQ-OPERATOR-CONSOLE-SCREENS`), with `pi-dispatch chat`, or by telling the fleet
     chat, whose card writes the report or the day down and which the person confirms in their own session (`REQ-FLEET-CHAT`). All three take
@@ -13676,7 +13678,8 @@ says so in its own words.
   one question store (`REQ-QUESTION-LIFECYCLE`), written behind the resident's lease: a page read again changes nothing, a
   changed block asks again with a new generation, a block that leaves the page ends its question, and a block whose
   record's life ended while it stayed on the page asks again within the hour. A person shall
-  answer it in the console through `question-answer` alone (an operator, never a tool, audited; since #1292 also on the
+  answer it in the console through `question-answer`, or for a To do (`action`, `todo`, optional `request.todo`; AMENDED
+  2026-12-20, #1462) report it through `todo-report` (an operator, never a tool, audited; since #1292 also on the
   fleet chat's card, which the operator confirms in their own session), which starts no run and
   spends nothing; it shows on Parked, in Needs you and in the Residents tab's Needs a look. The resident's lease holder
   shall write each answer into `/inbox` as a file of `INT-STEER-INBOX-CONTRACT`'s resident answer variant, once, before
@@ -15088,3 +15091,4 @@ since every value in it is the console's and the person's.
 | 2026-12-19 (#1490, To do confirm reads the request again) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED** ("One report at a time"): both `todo-report` and `todo-hold` read the question record again at the confirm before checking the queue, so a re-ask of the same thing between preview and confirm still refuses a second report or hold with who reported first, and a record that moved, closed or was already reported is refused there with no "Refused" comment on the item. `REQ-QUESTION-LIFECYCLE`, `REQ-CONSOLE-SECURITY`, `CONST-BUDGET-BEFORE-TOKENS` and `CONST-MERGE-NEVER-AUTOMATIC` UNCHANGED, checked. |
 | 2026-12-19 (#1457, mixed model pool costs) | **`REQ-OPERATOR-CONSOLE-SCREENS`, `REQ-OPERATOR-CONSOLE-ACTIONS` and `REQ-COST-ANALYTICS` AMENDED**: a random-pool job not drawn yet names its pool and each billing kind's bound on Confirm and New task rather than a single "up to $X", and a drawn job keeps and names its model and plan or key; Spend and Home never add paid dollars and plan list prices into one figure and show plan windows apart under On plans; drawn runs name their model and plan or key on Run rows, the Run page, Board cards and Needs you items; Models shows each pool candidate's plan or key, share now when one is left out, what stops it now and draws today. `REQ-MODEL-POLICY`, `REQ-SUBSCRIPTION-AUTHENTICATION`, `REQ-CONSOLE-SECURITY`, `CONST-BUDGET-BEFORE-TOKENS` and `CONST-MERGE-NEVER-AUTOMATIC` UNCHANGED, checked. **Code evidence**: `worker/src/reserve-estimate.mjs`, `worker/src/work-record.mjs`, `admin/src/pool-cost-words.mjs`, `admin/src/models-view.mjs`, `admin/src/work-view.mjs`, `admin/src/new-task-view.mjs`, `admin/src/job-actions.mjs`, `admin/src/console/actions.mjs`, `admin/src/console/panels/{spend,home,models,runs,run,tasks,new-task}.mjs`; tests in `worker/test/reserve-estimate.test.mjs` and `admin/test/pool-costs.test.mjs`. |
 | 2026-12-20 (#1359, Watch) | **`REQ-WATCH-DECISION-STEP` AMENDED**: the Watch pages as the WorkWatchLearn card draws them: the sources, the rules with their findings today and cooldowns, one rule's findings, a finding's story, the issue a finding keeps read from the publisher's keys, the board and its decision models; a board change undone by going back to the version it replaced; a watch rule's or source's Delete in red. `REQ-WATCH-TRIGGER` and `REQ-OPERATOR-CONSOLE-SCREENS` (the two addresses keep their paths and queries) UNCHANGED, checked. |
+| 2026-12-20 (#1462) | `REQ-RESIDENT-SERVICES`, `REQ-QUESTION-LIFECYCLE` and `REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED: To dos on an always-on automation's page, reported to its inbox for free. |

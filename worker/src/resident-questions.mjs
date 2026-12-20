@@ -43,7 +43,7 @@ import { residentQuestionId } from "./question-record.mjs";
 import { residentRequestForge } from "./resident-page.mjs";
 import { scrubRequest } from "./request-fields.mjs";
 import { REDACTED } from "./redact-secrets.mjs";
-import { isTodo } from "./question-todo.mjs";
+import { isTodo, normalizeTodoReport, todoEventFields } from "./question-todo.mjs";
 import { residentPaths } from "./residents.mjs";
 
 /**
@@ -167,8 +167,8 @@ export function residentAnswerFileName(seq, id) {
  * The answer an answered record carries, as its file says it, or null where the record holds none this release writes:
  * `{ choice }` on a choice question, `{ approve: true }` or `{ decline: reason }` on an approve-decline one, `{ text }`
  * on a free-text one. The text and the reason cleaned (`scrubAnswerText`) and at most `ANSWER_TEXT_MAX_BYTES`: one past
- * it is refused, never cut, since a cut answer is one the person did not give. A To do (issue #1470) is never a resident's
- * yet, and one that were here would have no such file: null, never its note taken for a text answer.
+ * it is refused, never cut, since a cut answer is one the person did not give. A To do's report and steps are the same
+ * ones a run would get (#1462), never a note mistaken for a free-text answer.
  */
 export function residentAnswerOf(record) {
 	const a = record?.answer;
@@ -177,7 +177,11 @@ export function residentAnswerOf(record) {
 		const clean = scrubAnswerText(typeof text === "string" ? text : "");
 		return Buffer.byteLength(clean, "utf8") <= ANSWER_TEXT_MAX_BYTES ? clean : null;
 	};
-	if (isTodo(record)) return null;
+	if (isTodo(record)) {
+		const { todo, report } = todoEventFields(record);
+		const clean = normalizeTodoReport(report);
+		return clean === null ? null : { todo, report: clean };
+	}
 	if (record.options === "choice") return typeof a.choice === "string" && a.choice !== "" ? { choice: a.choice } : null;
 	if (record.options === "approve-decline") {
 		if (a.decision === "approved") return { approve: true };

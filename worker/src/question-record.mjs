@@ -29,7 +29,7 @@
  *
  * A RESIDENT'S QUESTION (issue #1166): the same record, whose subject is a resident and a key (`questionResidentOf`,
  * `residentQuestionId`) in place of an item, flow and key, in the record-only mode `page` (`QUESTION_RECORD_MODES`: the
- * shared `QUESTION_MODES` and the runner's twin stay as they are), always version 2. It is asked by a `question` block on
+ * shared `QUESTION_MODES` and the runner's twin stay as they are), version 2 or 4 for a To do. It is asked by a `question` block on
  * the resident's living page, which its lease holder publishes behind the lease's fence on every read: the block's
  * normalized digest is the record's `askedRunId`, so the same block in any state changes nothing, a changed block asks
  * again with a new generation (an answer drawn on the older one is refused), and only a block that came back after it
@@ -40,7 +40,7 @@
  * holder or the sweep). An operator's withdraw is refused: a resident's question goes when it leaves its page. The
  * resident's subject set holds its open, answered and delivered records, so the holder finds them without the page.
  *
- * A TO DO (issue #1470): a question whose options are `todo`, always version 3. What it adds is `todo` (the steps, the day, the
+ * A TO DO (issue #1470): a question whose options are `todo`, version 3 on a job, 4 on a page. What it adds is `todo` (the steps, the day, the
  * cost and the rest as asked), `ticks`, `hold` and, once reported, `answer.report`. A person settles it by a report (`answer`,
  * an operator's alone), and its continuation goes on as a fresh question's does in BOTH modes: in resume mode the record keeps
  * the asking job's data too, so the report needs no comment trigger, no parked mark and no job the queue still keeps, and the
@@ -70,7 +70,7 @@ import { WORKER_NAME_RE } from "./worker-name.mjs";
  * The highest record version this build reads (DES-STORE-VERSION-WHEN-NEEDED). A record is written at the LOWEST version
  * its content needs (`questionRecordVersionFor`), so a record of today's content stays at 1 and an older build reads it.
  */
-export const QUESTION_RECORD_VERSION = 3;
+export const QUESTION_RECORD_VERSION = 4;
 /**
  * The record version each answer option needs, beside 1 for the rest (issue #1165): an older build refuses an option it
  * does not know, and one unreadable record fails a console's whole read of the store, where a newer one is skipped.
@@ -85,7 +85,8 @@ export const QUESTION_CUE_VERSIONS = Object.freeze({ action: 3 });
  * The record version each subject beside an item needs (issue #1166): a resident's question, whose fields and mode an
  * older build refuses, so it reads such a record as newer (shown, never changed) rather than as a broken store.
  */
-export const QUESTION_SUBJECT_VERSIONS = Object.freeze({ resident: 2 });
+// A v3 reader rejects the combination as a broken record, not just an unknown field (#1462).
+export const QUESTION_SUBJECT_VERSIONS = Object.freeze({ resident: 2, residentTodo: 4 });
 /**
  * The version of a record whose answer came back because its run did not start (`returned`, issue #1470): an older build would
  * answer it under the continuation id the refused run still holds in the queue, so the answer would start nothing.
@@ -101,7 +102,7 @@ export const QUESTION_LIFTED_VERSION = 3;
 /** The version a record of these fields needs: the highest its options, its cue, its subject, a returned answer and a kept job's lifted limit need, else 1. */
 export function questionRecordVersionFor({ options, cue, resident, sends, continueJob } = {}) {
 	const of = (table, value) => (typeof value === "string" && Object.hasOwn(table, value) ? table[value] : 1);
-	return Math.max(of(QUESTION_OPTION_VERSIONS, options), of(QUESTION_CUE_VERSIONS, cue), resident !== undefined && resident !== null ? QUESTION_SUBJECT_VERSIONS.resident : 1, sends !== undefined ? QUESTION_RETURNED_VERSION : 1, isNoLimit(continueJob?.maxTurns) || isNoLimit(continueJob?.maxCostUsd) ? QUESTION_LIFTED_VERSION : 1);
+	return Math.max(of(QUESTION_OPTION_VERSIONS, options), of(QUESTION_CUE_VERSIONS, cue), resident !== undefined && resident !== null ? (options === QUESTION_TODO_OPTIONS ? QUESTION_SUBJECT_VERSIONS.residentTodo : QUESTION_SUBJECT_VERSIONS.resident) : 1, sends !== undefined ? QUESTION_RETURNED_VERSION : 1, isNoLimit(continueJob?.maxTurns) || isNoLimit(continueJob?.maxCostUsd) ? QUESTION_LIFTED_VERSION : 1);
 }
 /**
  * The record-only ask mode of a resident's question (issue #1166): no run parks and no continuation runs, so it is none
@@ -289,9 +290,8 @@ export function questionStateForRun(record, asked) {
  */
 function normalizedPageAsk(ask) {
 	const subject = questionResidentOf(ask);
-	// Issue #1470: a page asks no To do yet. Its parser refuses one, and so does the store, on purpose: a resident has no run to
-	// go on with a report, and the page's format would have to say so to an older worker first.
-	if (!subject || typeof ask.key !== "string" || !QUESTION_KEY_RE.test(ask.key) || !QUESTION_CUES.includes(ask.cue) || !QUESTION_OPTIONS.includes(ask.options) || ask.cue === QUESTION_TODO_CUE || ask.options === QUESTION_TODO_OPTIONS) return null;
+	if (!subject || typeof ask.key !== "string" || !QUESTION_KEY_RE.test(ask.key) || !QUESTION_CUES.includes(ask.cue) || !QUESTION_OPTIONS.includes(ask.options)) return null;
+	if ((ask.cue === QUESTION_TODO_CUE) !== (ask.options === QUESTION_TODO_OPTIONS) || ask.continueJob !== undefined || ask.sessionUntil !== undefined) return null;
 	if (!ID.test(ask.runId ?? "") || !instant(ask.at) || !questionTextValid(ask.text) || typeof ask.worker !== "string" || !WORKER_NAME_RE.test(ask.worker)) return null;
 	if (ask.item !== undefined && (typeof ask.item !== "string" || !PAGE_ITEM.test(ask.item))) return null;
 	const choices = ask.options === "choice" ? normalizeChoices(ask.choices) : null;
@@ -307,11 +307,20 @@ function normalizedPageAsk(ask) {
 	// Issue #1495: its request fields, as a job's ask's are kept (`normalizedAsk`): PRIVATE like `text`, judged against its
 	// item's forge when its page was, scrubbed before it got here (resident-questions.mjs, `scrubRequest`), kept only as a
 	// plain object of bounded size, and with the block's digest as the ask that wrote them, so `questionRequestOf` reads them
-	// for this block's words alone. Never a To do's: a page asks none.
-	if (ask.request !== undefined) {
-		if (ask.request === null || typeof ask.request !== "object" || Array.isArray(ask.request) || Object.hasOwn(ask.request, "todo") || Buffer.byteLength(JSON.stringify(ask.request)) > QUESTION_REQUEST_MAX_BYTES) return null;
-		out.request = { ...ask.request, askedRunId: ask.runId };
+	// for this block's words alone.
+	return withRequest(out, ask);
+}
+
+// Both subjects use the same private fields. The To do is kept beside its ticks, not in the request (#1470).
+function withRequest(out, ask) {
+	if (ask.request === undefined) return out;
+	if (!isObject(ask.request) || Buffer.byteLength(JSON.stringify(ask.request)) > QUESTION_REQUEST_MAX_BYTES) return null;
+	const { todo, ...fields } = ask.request;
+	if (todo !== undefined) {
+		if (ask.options !== QUESTION_TODO_OPTIONS || !todoAsked(todo)) return null;
+		out.todo = todo;
 	}
+	if (todo === undefined || Object.keys(fields).length > 0) out.request = { ...fields, askedRunId: ask.runId };
 	return out;
 }
 
@@ -348,14 +357,7 @@ function normalizedAsk(ask) {
 	// generation's fields and never an earlier ask's. No version: a reader that does not know the field skips it. The
 	// fields carry the run that asked (`askedRunId`): a worker of an earlier release re-asking copies only its own fields
 	// and leaves this one as it was, and `questionRequestOf` then reads none rather than the earlier ask's.
-	if (ask.request !== undefined) {
-		if (ask.request === null || typeof ask.request !== "object" || Array.isArray(ask.request) || Buffer.byteLength(JSON.stringify(ask.request)) > QUESTION_REQUEST_MAX_BYTES) return null;
-		// Issue #1470: a To do's own object is the record's, beside its ticks and its hold, and no request field.
-		const { todo: asked, ...fields } = ask.request;
-		if (asked !== undefined && (!todo || !todoAsked(asked))) return null;
-		if (asked !== undefined) out.todo = asked;
-		if (asked === undefined || Object.keys(fields).length > 0) out.request = { ...fields, askedRunId: ask.runId };
-	}
+	if (!withRequest(out, ask)) return null;
 	if (ask.commentId !== undefined) out.commentId = ask.commentId;
 	if (ask.triggerIndex !== undefined) out.triggerIndex = ask.triggerIndex;
 	if (ask.configDigest !== undefined) out.configDigest = ask.configDigest;
@@ -655,7 +657,8 @@ if op == 'answer' then
  if r.mode == 'page' then
   -- Issue #1166: a person answers a resident's question on a console, and no tool, forge reply or panel does; it queues
   -- nothing. Who answered is kept by name for an operator's read. An approve-decline question takes a decision, a
-  -- free-text one its text.
+  -- free-text one its text. A report goes to the inbox too, never a continuation.
+  if p.continuation ~= nil then return {'refused', 'answer-invalid'} end
   if type(p.actor) ~= 'table' or p.actor.kind ~= 'operator' or type(p.by) ~= 'string' or p.by == '' then return {'refused', 'question-actor'} end
   if r.options == 'approve-decline' and p.decision ~= 'approved' and p.decision ~= 'declined' then return {'refused', 'answer-invalid'} end
   if r.options ~= 'approve-decline' and p.decision ~= nil and p.decision ~= '' then return {'refused', 'answer-invalid'} end
@@ -826,7 +829,7 @@ elseif op == 'tick' then
  local kept = {}
  for s = 1, count do if marks[s] then table.insert(kept, marks[s]) end end
  r.ticks = #kept > 0 and kept or nil
- save(KEYS[1], r, false)
+ save(KEYS[1], r, false); touch()
  -- Which of them this move changed, for its own undo: a step somebody else ticked before is theirs.
  return {'ok', cjson.encode(r), table.concat(changed, ',')}
 elseif op == 'hold' then
@@ -893,7 +896,7 @@ function todoFieldsOk(record) {
 	const todo = record.options === QUESTION_TODO_OPTIONS;
 	if ((record.cue === QUESTION_TODO_CUE) !== todo) return false;
 	if (!todo) return record.todo === undefined && record.ticks === undefined && record.hold === undefined && record.sessionUntil === undefined && record.answer?.report === undefined;
-	if (record.mode === QUESTION_PAGE_MODE || (record.todo !== undefined && !todoAsked(record.todo)) || (record.sessionUntil !== undefined && !instant(record.sessionUntil))) return false;
+	if ((record.mode === QUESTION_PAGE_MODE && (record.sessionUntil !== undefined || record.continueJobJson !== undefined || record.answer?.continuation !== undefined)) || (record.todo !== undefined && !todoAsked(record.todo)) || (record.sessionUntil !== undefined && !instant(record.sessionUntil))) return false;
 	const count = record.todo?.steps?.length ?? 0;
 	const ticks = record.ticks ?? [];
 	if (!Array.isArray(ticks) || ticks.length > count || ticks.some((t) => !Number.isSafeInteger(t?.step) || t.step < 1 || t.step > count || !instant(t.at) || typeof t.by !== "string" || !BY.test(t.by)) || new Set(ticks.map((t) => t.step)).size !== ticks.length) return false;
@@ -982,6 +985,7 @@ export function publicQuestion(record) {
 			...(Number.isSafeInteger(record.openedAt) ? { openedAt: record.openedAt } : {}),
 			// Issue #1495: its request's priority and counts, which every role reads of a job's request too.
 			...(pageRequestFacts(record) !== null ? { request: pageRequestFacts(record) } : {}),
+			...(todoFactsOf(record) !== null ? { todo: todoFactsOf(record) } : {}),
 			...(record.answer ? { answer: { at: record.answer.at, actorKind: record.answer.actor?.kind ?? null, ...(record.answer.decision ? { decision: record.answer.decision } : {}), ...(record.answer.choice ? { choice: record.answer.choice } : {}), ...(Number.isSafeInteger(record.answer.delivered?.at) ? { deliveredAt: record.answer.delivered.at } : {}) } } : {}),
 			...(record.closed ? { closed: { cause: record.closed.cause, at: record.closed.at } } : {}),
 		};
@@ -1188,7 +1192,7 @@ export function makeQuestionStore({ redis, now = () => Date.now(), prefix = QUES
 		 */
 		answer: ({ id, generation, decisionId, actor, decision = null, choice = null, text = "", report = null, continuation = null, by = null } = {}) => {
 			const reported = report === null ? null : normalizeTodoReport(report);
-			if (report !== null && (reported === null || decision !== null || choice !== null || text !== "" || continuation === null)) return Promise.resolve({ refused: "answer-invalid" });
+			if (report !== null && (reported === null || decision !== null || choice !== null || text !== "")) return Promise.resolve({ refused: "answer-invalid" });
 			const { note = "", ...closed } = reported ?? {};
 			if (reported !== null) text = note;
 			if (!Number.isSafeInteger(generation) || !RUN_ID.test(decisionId ?? "") || (continuation !== null && !RUN_ID.test(continuation)) || (by !== null && (typeof by !== "string" || !BY.test(by))) || !["forge", "operator", "panel"].includes(actor?.kind) || !word(actor?.id, 200) || (decision !== null && !["approved", "declined"].includes(decision)) || (choice !== null && (typeof choice !== "string" || !QUESTION_CHOICE_KEY_RE.test(choice))) || (decision !== null && choice !== null) || typeof text !== "string" || Buffer.byteLength(text) > ANSWER_TEXT_MAX_BYTES || (typeof text.isWellFormed === "function" && !text.isWellFormed())) return Promise.resolve({ refused: "answer-invalid" });

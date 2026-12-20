@@ -195,8 +195,8 @@ for operators.
 ordered, whatever the agent called it, unless it called it Blocking.
 
 A To do needs a worker of this release, which writes `PI_REQUEST_TODO` wherever it writes `PI_REQUEST_FIELDS`, and a job
-image of this release, which offers it only then. An [always-on automation](#questions-a-resident-asks) cannot ask for one
-yet, and neither can a run on a folder, which asks nothing.
+image of this release, which offers it only then. An [always-on automation](#questions-a-resident-asks) can ask on its own
+page instead. A run on a folder still asks nothing.
 
 ## Asking again, and the caps
 
@@ -335,7 +335,9 @@ its page), where it is answered, under the board's Needs you lane, and in the Re
   and an answer given meanwhile waits for the resident's next start.
 - **A request beside it.** Since issue #1495 a block may carry `request`, the same fields a job's question carries
   ([above](#a-request-that-explains-itself)) in the same bounds: a summary, a priority, what it blocks on its item's forge,
-  what each choice does, a recommendation, details and links, with no images and no To do. Every page that draws the
+  what each choice does, a recommendation, details and links, with no images. A [resident's To do](residents.md#its-questions)
+  uses `action`, `todo` and optional `request.todo`. The same ticks and days apply, but its report goes straight to the
+  resident's inbox, with no new run or forge comment. Every page that draws the
   question draws them as it draws a job's, for an operator, and the priority orders Needs you for everyone. A question that
   names a task is that task's row on Home, the board and Needs you: its reference, its project and its title, and its
   choices (or Approve and Decline) as buttons that each open the same preview its page opens. A worker of an

@@ -102,6 +102,33 @@ test.after(async () => {
 	await redis.quit();
 });
 
+test("#1462: a resident's To do keeps ticks and an order until its report reaches the inbox once, without a continuation", { skip }, async () => {
+	const w = await world();
+	const block = { type: "question", key: "buy", cue: "action", options: "todo", question: "Buy batteries", request: { priority: "high", todo: { steps: ["Buy two", "Fit them"] } } };
+	const sync = () => w.questions.sync({ name: w.name, lease: w.lease, worker: "host-a", questions: page(block) });
+	assert.equal((await sync()).opened, 1);
+	const id = residentQuestionId(w.name, block.key);
+	const at = { id, generation: 1, by: "sam" };
+	const v = await w.store.residentVersion(w.name);
+	assert.ok((await w.store.tick({ ...at, steps: [1] })).ok);
+	assert.notDeepEqual(await w.store.residentVersion(w.name), v, "a tick invalidates the resident's page cache");
+	const until = AT + 2 * 86_400_000;
+	assert.ok((await w.store.hold({ ...at, kind: "ordered", until, note: "at the shop" })).ok);
+	assert.equal((await sync()).asked, 0);
+	const open = (await w.store.read(id)).record;
+	assert.equal(open.version, 4);
+	assert.equal(publicQuestion(open).todo.hold.until, until);
+	assert.doesNotMatch(JSON.stringify(publicQuestion(open)), /sam|shop|Buy two/);
+	assert.equal((await w.answer("buy", { text: "done" })).refused, "answer-invalid");
+	const report = { outcome: "done", reference: "B2", note: "ready" };
+	assert.equal((await w.answer("buy", { report, continuation: "gh-next" })).refused, "answer-invalid");
+	assert.ok((await w.answer("buy", { report })).ok);
+	assert.equal((await w.questions.deliver(w)).delivered, 1);
+	assert.equal((await w.questions.deliver(w)).delivered, 0);
+	assert.deepEqual(w.read(w.files()[0]).content, { key: "buy", generation: 1, answer: { report, todo: { steps: [{ text: "Buy two", done: true }, { text: "Fit them", done: false }], ordered: { until: new Date(until).toISOString().slice(0, 10), note: "at the shop" } } } });
+	assert.equal((await w.store.read(id)).record.answer.continuation, undefined);
+});
+
 test("a page's questions open their records; a page read again changes nothing; a block that changed asks again; one that left goes first, open withdrawn and answered closed (#1166)", { skip }, async () => {
 	const w = await world();
 	assert.deepEqual(await w.questions.sync({ name: w.name, lease: w.lease, worker: "mini2", questions: page(ROUTE, QUEUE) }), { opened: 2, asked: 0, withdrawn: 0, closed: 0, failed: 0 });

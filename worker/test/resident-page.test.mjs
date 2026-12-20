@@ -132,7 +132,8 @@ test("a question block holds a key, a skill's cue and options (choice with its c
 		[{ ...ASK, key: "Route" }, "a key outside the question key's pattern"],
 		[{ ...ASK, cue: "urgent" }, "a cue the closed list does not hold"],
 		[{ ...ASK, options: "ranked" }, "an option the closed list does not hold"],
-		[{ ...ASK, cue: "action", options: "todo", choices: undefined }, "a To do, which a skill may ask for and a page not yet (issue #1470)"],
+		[{ ...ASK, cue: "action", choices: undefined, options: "free-text" }, "a To do's cue without its options"],
+		[{ ...ASK, options: "todo", choices: undefined }, "a To do's options without its cue"],
 		[{ ...ASK, cue: "action" }, "a To do's cue alone"],
 		[{ ...ASK, options: "todo", choices: undefined }, "a To do's options alone"],
 		[{ ...ASK, choices: undefined }, "choice without its choices"],
@@ -329,6 +330,14 @@ const REQUEST = Object.freeze({
 	recommendation: { choice: "fix", sure: "likely", why: "The report has a stack trace.", change: "A second report says it works." },
 	details: [{ title: "The two reports", body: "#140: the export fails.\n#141: the export is slow." }],
 	links: [{ label: "The export page", url: "https://example.org/export" }],
+});
+
+test("#1462: a page may ask a To do, with or without steps, but only within the job's wire bounds", () => {
+	const block = { type: "question", key: "buy", question: "Buy batteries", cue: "action", options: "todo" };
+	assert.ok(asking(block).page);
+	const request = { priority: "high", todo: { steps: ["Buy two"], report: { reference: true } } };
+	assert.deepEqual(residentPageQuestions(asking({ ...block, request }).page)[0].request, request);
+	for (const todo of [{ steps: Array(9).fill("buy") }, { report: { photo: true } }]) assert.deepEqual(asking({ ...block, request: { todo } }), { refused: "page-invalid" });
 });
 
 test("issue #1495: a question block may carry a job's request fields, judged by their contract against its item's forge, and its digest moves with them", () => {

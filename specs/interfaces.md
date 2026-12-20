@@ -2672,14 +2672,14 @@ refactor apart.
   (`RESIDENT_PAGE_QUESTIONS_MAX`; three until AMENDED 2026-12-05, since then a bound one resident at which always fits
   the console's residents' read, `OPEN_RESIDENT_QUESTIONS_MAX`, a test holding the pair), beside its 20 other blocks and
   each bringing 8 KiB to the page's bytes, each exactly `type`, `key` (`QUESTION_KEY_RE`, one block per key), `cue`
-  (`QUESTION_CUES` but `action`), `options` (`QUESTION_OPTIONS` but `todo`, `choices` with `choice` and only with it, `normalizeChoices`;
-  AMENDED 2026-12-15, #1470: a resident's page asks for no To do, refused by its parser and by the store),
+  (`QUESTION_CUES`), `options` (`QUESTION_OPTIONS`, `choices` with `choice` and only with it, `normalizeChoices`;
+  AMENDED 2026-12-20, #1462: `action` and `todo` only together, optionally with `request.todo` as a job's wire form takes it),
   `question` (1 to 4,000 characters, no control character but a line break) and an optional `item` (an item cell's
   shape); `head.counts` gains `questions`. AMENDED 2026-12-16 (#1495): and an optional `request`, a job's question's request
   fields in the wire form its runner hands the worker (`summary`, `priority`, `blocks`, `effects`, `recommendation`,
   `details`, `links`; `INT-QUESTION-STATE-CONTRACT`'s request), judged by the same contract (`requestWireProblems`) against
   the forge of the block's `item` (`residentRequestForge`: GitHub's own address, else the instance the worker is configured
-  with; none without an item, so a `blocks` entry refuses the page there), with no image and no To do; any bound it breaks
+  with; none without an item, so a `blocks` entry refuses the page there), with no image; any bound it breaks
   refuses the page, as every rule does. Stored as a job's request is (`scrubRequest`, each block with its kind), with the
   block's digest as `askedRunId`, and every reader of the record learns its priority and counts (`publicQuestion`'s
   `request`), never a word. A worker of an earlier release refuses a page with `request` (`page-invalid`), so a resident
@@ -16376,7 +16376,10 @@ panel read (part 3): never the text.
   resident's and the key's, and an expired record that is gone starts again at generation 1 when its block asks again.
   The body is exactly `{"v":1,"id":"<id>","mode":"answer","source":"console","content":{"key":"<key>","generation":<n>,
   "answer":<answer>}}`, `<answer>` one of `{"choice":"<key>"}`, `{"approve":true}`, `{"decline":"<reason>"}` and
-  `{"text":"<text>"}`, the text and the reason cleaned (`scrubAnswerText`) and at most 8 KiB, so a file is under 17 KiB.
+  `{"text":"<text>"}`, the text and the reason cleaned (`scrubAnswerText`) and at most 8 KiB, so such a file is under 17 KiB.
+  AMENDED 2026-12-20 (#1462): for a To do, `<answer>` is `{ todo, report }` under the same envelope. `todoEventFields`
+  supplies the same bounded fields as a continuation: steps with `done`, an order's day and note, the report with its note,
+  never who ticked or reported or a reminder's note. Only a resident that asks for a To do gets this variant.
   The folder holds the files of the questions still on the resident's page, answered or delivered, and nothing else:
   every file whose id names no answered or delivered record of the resident (a closed, withdrawn, expired or asked-again
   question's, or one an earlier life of the record left) is removed at the next pass that read every record of the
@@ -20622,8 +20625,8 @@ reader cannot drift on the key, a field, a reason or a bucket. The writer is `wo
 - **A resident's question (AMENDED 2026-12-01, issue #1166)**: its subject is a resident and a key
   (`questionResidentOf`; its id `residentQuestionId`, sha256 of `["resident", name, key]`, a tuple of three where an
   item's has six; its subject set `questionSubjectKey`, `run:question:item:` and sha256 of `["resident", name]`), in the
-  record-only mode `page` (`QUESTION_RECORD_MODES`, the shared `QUESTION_MODES` untouched). The record is always
-  `version: 2` (`QUESTION_SUBJECT_VERSIONS.resident`), with `resident`, `key`, `cue`, `options`, `choices`, `text`, an
+  record-only mode `page` (`QUESTION_RECORD_MODES`, the shared `QUESTION_MODES` untouched). The record starts at
+  `version: 2` (`QUESTION_SUBJECT_VERSIONS.resident`) unless it has asked for a To do (version 4, below), with `resident`, `key`, `cue`, `options`, `choices`, `text`, an
   optional `item` (the page's item, the resident's words), since AMENDED 2026-12-16 (#1495) an optional `request` (its block's
   request as a job's is stored: `storedPageRequest`, `scrubRequest` with a link or block a secret stood in held back and
   counted in `held`, its `askedRunId` the block's digest, set or cleared on every publish, no version raised since a reader
@@ -20696,7 +20699,13 @@ reader cannot drift on the key, a field, a reason or a bucket. The writer is `wo
 - **A To do (AMENDED 2026-12-15, issue #1470)**: cue `action` (`To do`) and options `todo`, in `QUESTION_CUES` and
   `QUESTION_OPTIONS`, one only with the other (`normalizeAsk` and the store refuse a half), the `question` required in both modes. What
   a To do's values mean is `@edgehero/pi-dispatch/question-todo` (`worker/src/question-todo.mjs`), a leaf every reader imports.
-  - **Record, `version: 3`** (`QUESTION_OPTION_VERSIONS.todo`, `QUESTION_CUE_VERSIONS.action`; `QUESTION_RECORD_VERSION` is 3): the ask's
+  - **A resident's To do (AMENDED 2026-12-20, #1462)**: `version: 4` (`QUESTION_SUBJECT_VERSIONS.residentTodo`, the new
+    `QUESTION_RECORD_VERSION`), since a v3 reader refuses the pair `page` and `todo` as a broken record. Its ticks, hold,
+    release and report use the same fields and generation checks as a job's. Each change raises the resident's `v`.
+    The page's digest still decides a re-ask. No session or continuation: `answer` takes only an operator's report,
+    with no continuation id, and delivery is the resident's `deliver`, not a job. Its public view carries `todoFactsOf` only
+    beside the page's ordinary fields. No other question needs a higher version; a key keeps its highest version.
+  - **Job record, `version: 3`** (`QUESTION_OPTION_VERSIONS.todo`, `QUESTION_CUE_VERSIONS.action`): the ask's
     `request.todo` is stored beside `request` as the PRIVATE `todo`, and the record adds `ticks`, `[{ step, at, by }]` by step
     number from 1, `hold`, `{ kind, until, at, by, note?, noteBy?, moved?: { at, by } }` (`noteBy` where the note is not `by`'s), and in resume mode `sessionUntil`, the last instant the saved
     conversation can be resumed, the sooner of `PI_SESSIONS_TTL_DAYS` and `PI_SESSION_MAX_AGE_DAYS` (the session store's
@@ -23178,3 +23187,4 @@ is said before a run draws it.
 | 2026-12-19 (stall during execution) | `INT-JOB-LIFECYCLE-FEED` AMENDED. Reconcile a same-process stall after settlement before publishing failure. `INT-RUN-HISTORY-FILE-CONTRACT` and both forge receipt formats UNCHANGED, checked. |
 | 2026-12-19 (repository locks) | `INT-TRIGGERS-FILE-CONTRACT` AMENDED at version 23. `INT-NAMED-LOCK-KEYS` UNCHANGED, checked. |
 | 2026-12-20 (#1359, Watch) | `INT-WATCH-BOARD-FILE` AMENDED: the versions kept as one constant, each board change's Undo, the blocks an adoption's preview draws, and the issue a finding keeps read from the publisher's keys. `INT-WATCH-EVENT-CONTRACT`, `INT-WATCH-TRACE-STREAM` and `INT-CONSOLE-AUDIT-LOG` UNCHANGED, checked. |
+| 2026-12-20 (#1462) | `INT-RESIDENT-RUNTIME-CONTRACT`, `INT-QUESTION-STATE-CONTRACT` and `INT-STEER-INBOX-CONTRACT` AMENDED: a resident can ask a To do, record v4; its report goes to the inbox, never the queue. `INT-REQUEST-FIELDS-CONTRACT` and `INT-CONSOLE-AUDIT-LOG` UNCHANGED, checked. |

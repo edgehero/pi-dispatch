@@ -76,6 +76,7 @@ import { PAUSE_WINDOW_FIELDS, heldPauseWindows, parsePauseWindows, pauseWindowsT
 import { AGENT_REFUSED, AGENT_UNCONFIRMED, auditedWrite } from "../audited-write.mjs";
 import { pauseWindowsNewerRefusal } from "../newer-release.mjs";
 import { QUESTION_TODO_CUE } from "@edgehero/pi-dispatch/question-contract";
+import { todoReportText } from "@edgehero/pi-dispatch/question-todo";
 import { todoDayText, todoStepsInner } from "./todo-part.mjs";
 import { answeredWords, erroredReadWords, fieldNamed, FORGE_LABELS, queueErrorsLead, queueErrorsOf, shortItem, shortRef, SWITCH_ERRORED_READS, switchAnsweredCodes, switchAnsweredThen, switchErroredQueue, switchShortCause, switchShortNote, switchShortThen, UNNAMED_FIELD } from "../words.mjs";
 import { HOST_SET, hostKey } from "@edgehero/pi-dispatch/host-registry";
@@ -1639,7 +1640,7 @@ const councilItem = (plan) => answeredItem(plan.item, plan.runId);
 const councilOpen = (plan) => (typeof plan.item === "string" ? { label: `Open ${shortRef(plan.item)}`, href: hrefOf("task", { item: plan.item }) } : typeof plan.runId === "string" ? { label: "Open the run that asked", href: hrefOf("run", { id: plan.runId }) } : null);
 
 /** The whole reference and its forge, a line of its own: two repositories, or two forges, can share the short name. */
-const answeredWhere = (plan) => (typeof plan.target === "string" && plan.target !== "" ? [`That is ${plan.target} on ${FORGE_LABELS[plan.forge] ?? plan.forge}.`] : []);
+const answeredWhere = (plan) => (plan.resident ? [`On ${plan.resident}'s page. No run starts.`] : typeof plan.target === "string" && plan.target !== "" ? [`That is ${plan.target} on ${FORGE_LABELS[plan.forge] ?? plan.forge}.`] : []);
 
 /** The banner after a question's answer: what was sent, or, for an always-on automation's, whose question it was. */
 const answeredQuestion = (plan) => (typeof plan.resident === "string" ? `Answered the question resident ${plan.resident} asked` : answeredWords({ item: plan.target, said: plan.said }));
@@ -2341,6 +2342,7 @@ const jobActions = [
     name: "todo-report",
     kind: "todo-report",
     paid: true,
+    mayBeFree: true,
     bulk: false,
     forgetsQuestions: true,
     answers: true,
@@ -2351,14 +2353,15 @@ const jobActions = [
       const got = planned(await ctx.a.rm.planTodoReport({ url: ctx.a.paths.valkeyUrl, id, generation: Number(body.generation), outcome, reference: words("reference"), date: words("date"), note: words("note"), by: ctx.session.name, triggersPath: ctx.a.paths.triggersPath ?? null, ...(await reserveInputsLive(ctx)), now: ctx.now }));
       if (!got.plan) return got;
       const p = got.plan;
-      const report = String(p.job?.trigger?.comment?.body ?? "");
+      const report = p.resident ? todoReportText(p.report) : String(p.job?.trigger?.comment?.body ?? "");
       const item = shortItem(p.target);
       const unticked = p.report.outcome === "done" && p.ticked < p.steps ? [`${p.ticked} of its ${p.steps} ${p.steps === 1 ? "step is" : p.ticked === 1 ? "steps is" : "steps are"} ticked; pi reads which.`] : [];
       return {
         target: p.id,
         payload: { plan: p },
-        about: askLine(got.ask, p),
+        about: p.resident ? `${p.resident} asked: “${got.ask}”` : askLine(got.ask, p),
         reserve: p.reserve ?? null,
+        ...(p.resident ? { free: true } : {}),
         afterDigest: sha256(report),
         summary: [
           p.report.outcome === "done" ? `Report the To do on ${item} as done` : `Report that the To do on ${item} cannot be done`,
@@ -2367,9 +2370,11 @@ const jobActions = [
           ...(p.lineUnread === true ? ["Whether a report of it waits in line already could not be read. The worker takes the first one alone, and refuses any other with a comment on the item."] : []),
           ...(p.leftOut.length > 0 ? [`pi asked to have back: ${p.leftOut.join(", ")}. Your report has none, and goes as it is.`] : []),
           ...unticked,
-          "The worker takes the report before it spends anything, then starts a new run of the flow that asked, under its automation as it is now, with this report and the steps as its input; that run is the one that costs money. Where a limit or a gate stops it before it starts, the To do asks again with your report kept.",
-          ...runFieldsLines(p.runFields, "It runs as its trigger says now"),
-          `Then a comment on ${item} says that ${ctx.session.name} reported it and whether it was done. What you write here goes to pi and to operators, never into that comment.`,
+          ...(p.resident ? [`The report and the steps reach ${p.resident}'s read-only /inbox while it runs, or when it next starts. No run starts, nothing is spent and no comment is posted.`] : [
+            "The worker takes the report before it spends anything, then starts a new run of the flow that asked, under its automation as it is now, with this report and the steps as its input; that run is the one that costs money. Where a limit or a gate stops it before it starts, the To do asks again with your report kept.",
+            ...runFieldsLines(p.runFields, "It runs as its trigger says now"),
+            `Then a comment on ${item} says that ${ctx.session.name} reported it and whether it was done. What you write here goes to pi and to operators, never into that comment.`,
+          ]),
           "Audited as todo-report, with your name.",
         ],
         diff: textHtml(report),
@@ -3570,7 +3575,7 @@ const WRITE_RULES = {
   "question-answer": { fields: ["questionId", "generation", "text", "decision", "choice"], danger: false, atConfirm: true, undo: (out, body, result) => (toResident(out) ? UNDO_SENTENCES.residentAnswer : answerUndo(result)), inverse: (out, body, result) => (toResident(out) ? null : answerBack(result)), confirmLabel: (out) => (out.free === true ? "Send the answer" : paidLabel("Answer", out.reserve)), done: (out) => answeredQuestion(out.payload.plan) },
   "question-withdraw": { fields: ["questionId", "generation"], danger: false, undo: (out) => (out.payload.plan?.cue === QUESTION_TODO_CUE ? UNDO_SENTENCES.todoWithdrawn : UNDO_SENTENCES.questionWithdrawn), inverse: none, confirmLabel: (out) => (out.payload.plan?.cue === QUESTION_TODO_CUE ? "Withdraw the To do" : "Withdraw the question"), done: (out) => `Withdrew the ${out.payload.plan?.cue === QUESTION_TODO_CUE ? "To do" : "question"} on ${answeredItem(out.payload.plan.target, out.payload.plan.askedRunId)}` },
   // Issue #1470: a report's Undo is Withdraw, as an answer's is; a tick's is its own opposite, and a hold's is to take it off.
-  "todo-report": { fields: ["questionId", "generation", "outcome", "reference", "date", "note"], danger: false, atConfirm: true, undo: (out, body, result) => reportUndo(result, out.payload.plan.heldUntil), inverse: (out, body, result) => answerBack(result), confirmLabel: (out) => paidLabel("Report it", out.reserve), done: (out) => `Reported the To do on ${shortItem(out.payload.plan.target)} as ${out.payload.plan.report.outcome === "done" ? "done" : "something that cannot be done"}` },
+  "todo-report": { fields: ["questionId", "generation", "outcome", "reference", "date", "note"], danger: false, atConfirm: true, undo: (out, body, result) => (toResident(out) ? UNDO_SENTENCES.residentAnswer : reportUndo(result, out.payload.plan.heldUntil)), inverse: (out, body, result) => (toResident(out) ? null : answerBack(result)), confirmLabel: (out) => (out.free === true ? "Send the report" : paidLabel("Report it", out.reserve)), done: (out) => `Reported the To do on ${shortItem(out.payload.plan.target)} as ${out.payload.plan.report.outcome === "done" ? "done" : "something that cannot be done"}` },
   // A tick's way back is its own opposite for the steps it changed, which the confirm alone knows: one somebody else ticked in
   // between, or had ticked before, is theirs. Nothing changed, nothing to take back.
   "todo-tick": {
@@ -4462,7 +4467,7 @@ export async function previewAction(ctx, action) {
 
 /**
  * Whether a preview's confirm is a paid act (issue #1166): its action's `paid`, unless the preview says `free` and the
- * action opts in to that (`mayBeFree`: `question-answer`, whose resident's question queues nothing, and `resident-message`,
+ * action opts in to that (`mayBeFree`: `question-answer` and `todo-report`, whose resident's question queues nothing, and `resident-message`,
  * whose resident with no model spends nothing on its answer). Said by an action that does not opt in, `free` changes
  * nothing: the confirm stays as its action is.
  */
