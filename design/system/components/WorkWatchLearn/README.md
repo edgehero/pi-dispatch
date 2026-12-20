@@ -1,6 +1,6 @@
 Watch and learning: the sources and rules of a watch, its findings, the issue each keeps and the rule's board; and the dispatchers, one that decides in shadow and one that follows something in steps.
 
-**Planned (#1359).** Not built. Drawn whole on 15 Dec, so the page can be built from this card: every carry-over item of the old layout's cards that belongs here is in it.
+**Built (#1359)**, at `/automation/watch`, `/automation/watch/board` and `/automation/dispatchers`, light and dark: the watch, its findings, issue and board; every dispatcher, one in shadow and one in steps, with Pause, a paid Resume and Cancel. Not yet in the console: what a dispatcher proposes, as pi suggests, and waking a workflow by its own event alone (#1268, a tile names it in their place); New automation with Learning chosen (#1359's forms), so Add one says how a dispatcher is declared; and a workflow stopped for a person in Needs you.
 
 **Where each part is.** The page comes first, as a person opens it. Below it, each behind a dashed label with its address, are its other addresses, what its buttons open, and its other states.
 
