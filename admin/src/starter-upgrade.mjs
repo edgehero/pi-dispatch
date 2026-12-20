@@ -583,8 +583,12 @@ export function createStarterChanges({ paths, fs, now, startersDir, readLedger, 
     const from = copyLabelOf({ source: ledger.source, release: ledger.release ?? null, commit: ledger.commit ?? null });
     const to = copyLabelOf(target);
     const summary = summaryOf({ kind, label, plan, from, to, recorded, ledger, answers, siblings: state.siblings, asked: ctx.asked });
-    // Named by the path in the folder, since a diff's head shows a path's last part alone and every flow is a SKILL.md.
-    const fileDiffs = plan.files.filter((f) => ["replace", "add", "remove"].includes(f.act) || (f.act === "keep" && f.after !== null)).map((f) => ({ file: `${f.path.replaceAll("/", " ")}, ${f.act === "keep" ? KEPT_WORDS[f.why] : FILE_ACT_WORDS[f.act]}`, before: f.before ?? "", after: f.after ?? "" }));
+    // Named by its flow or desk, since a diff's head shows a path's last part alone and every flow is a SKILL.md.
+    const named = (path) => {
+      const [top, name, ...rest] = path.split("/");
+      return rest.length > 0 ? `the ${top === "desk" ? "desk" : "flow"} ${name}: ${rest.join(" ")}` : path;
+    };
+    const fileDiffs = plan.files.filter((f) => ["replace", "add", "remove"].includes(f.act) || (f.act === "keep" && f.after !== null)).map((f) => ({ file: `${named(f.path)}, ${f.act === "keep" ? KEPT_WORDS[f.why] : FILE_ACT_WORDS[f.act]}`, before: f.before ?? "", after: f.after ?? "" }));
     return {
       target: paths.triggersPath,
       expect: writeInputs({ paths: [paths.triggersPath, paths.scopedLimitsPath], fs }),

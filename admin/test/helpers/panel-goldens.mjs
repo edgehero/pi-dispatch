@@ -1125,9 +1125,9 @@ const STARTERS_CONFIRM = Object.freeze({
   // A clash is refused before anything is written: dev-team's label is dev-light's already.
   "starter-apply-refused.operator": async () => openSlotAfter(await STARTERS_DRAW["starter-apply.operator"](), "p-wau-apply", { inner: await starterAnswer("starter-apply", { starters: [{ name: "dev-team" }], forge: "github", repo: "acme/api" }, { status: 409 }), lift: true }),
   // From a folder: the digest of what was read, and every file in full.
-  "starters-outside-preview.operator": async () => openSlotAfter(await STARTERS_DRAW["starters-states.operator"](), "p-wau-outside", { inner: await starterAnswer("starter-apply", { starters: [{ name: "tiny" }], source: `folder:${STARTERS_ROOT}/incoming/tiny`, folder: `${STARTERS_ROOT}/site` }) }),
+  "starters-outside-preview.operator": async () => openSlotAfter(await STARTERS_DRAW["starters-states.operator"](), "p-wau-outside", { inner: await starterAnswer("starter-apply", { starters: [{ name: "tiny" }], source: `folder:${STARTERS_ROOT}/incoming/tiny`, folder: `${STARTERS_ROOT}/site` }), here: ["form", "Read it</button>"] }),
   // A source that pins another digest: refused, and nothing is written.
-  "starters-outside-refused.operator": async () => openSlotAfter(await STARTERS_DRAW["starters-states.operator"](), "p-wau-outside", { inner: await starterAnswer("starter-apply", { starters: [{ name: "tiny" }], source: `folder:${STARTERS_ROOT}/incoming/tiny#sha256:${"9c41e07b".repeat(8)}`, folder: `${STARTERS_ROOT}/site` }, { status: 409 }) }),
+  "starters-outside-refused.operator": async () => openSlotAfter(await STARTERS_DRAW["starters-states.operator"](), "p-wau-outside", { inner: await starterAnswer("starter-apply", { starters: [{ name: "tiny" }], source: `folder:${STARTERS_ROOT}/incoming/tiny#sha256:${"9c41e07b".repeat(8)}`, folder: `${STARTERS_ROOT}/site` }, { status: 409 }), here: ["form", "Read it</button>"] }),
 });
 
 const FOLLOW_CONFIRM = Object.freeze({
