@@ -78,6 +78,23 @@ taking one back is refused too, the ledger says `partial`, and Undo finishes the
 The flows are written on this computer only. On a fleet, a worker on another host that runs one of the triggers needs the
 same `starters/` folder.
 
+### Each machine's copy
+
+Every doctor run reads each `starters/<name>/` beside its triggers file and prints one line per starter: how many files
+its copy holds and the start of their digest. It publishes the digest with what the host's jobs can load, so the Starters
+page can compare it with the console's own copy and name a machine whose copy differs ("Differs on build3"). Copy the
+folder from the console's computer to that machine, then run `pi-dispatch doctor` there to check again. A copy that does
+not read as a starter's (a link, a file outside `starter.json`, `README.md`, `skills/` and `desk/`) is a warning line, and
+a machine whose doctor has not run since its upgrade is not named: its copy is not known.
+
+The digest is the one the ledger keeps (`filesDigest`), so you can check a copy by hand in its folder:
+
+```
+find . -type f ! -name applied.json ! -path './.previous/*' | sed 's|^\./||' | LC_ALL=C sort | xargs sha256sum | sha256sum
+```
+
+(`shasum -a 256` in place of `sha256sum` on macOS.) It prints the hex after `sha256:`.
+
 ## Its desk
 
 A starter's desk is a resident whose command is `/desk <skill>`: it reads its instructions from the starter's `desk/`

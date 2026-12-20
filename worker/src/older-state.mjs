@@ -54,6 +54,20 @@ export function olderConsumerHealthFindings(hosts = []) {
 	}));
 }
 
+/**
+ * Issue #1324: a starter's ledger that 5.6.0 to 5.7.8 wrote, version 1, which keeps no digest of its files. It still reads and
+ * undoes as before; only an upgrade can tell an edit made here from the release's copy once it records them, and the console's
+ * Upgrade does (the page says Not known until then). An EXACT older reference: version 1 is what those releases wrote and no
+ * person writes a ledger. Retires once each is recorded, undone, or applied again.
+ */
+export function olderStarterLedgerFindings(names = []) {
+	return names.filter((name) => typeof name === "string" && /^[a-z][a-z0-9-]{1,23}$/.test(name)).map((name) => ({
+		store: "starter-ledger",
+		label: `Starter ${name}'s ledger (starters/${name}/applied.json) is version 1, from before pi-dispatch kept what a starter wrote, so whether its files were edited here is not known`,
+		fix: `open ${name} on the console's Starters page: it says Not known, and its Upgrade records its files, with this release's copy, after a preview (docs/starters.md)`,
+	}));
+}
+
 /** The container `up` starts Valkey as (`valkeyDockerRunArgs`), the one `valkeyContainer` gives the verdict on. */
 export const VALKEY_CONTAINER = "pi-dispatch-valkey";
 

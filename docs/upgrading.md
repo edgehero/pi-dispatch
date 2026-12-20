@@ -510,6 +510,17 @@ reads a version 2 one and undoes it the same way. A version 1 ledger has no file
 known until an upgrade records them. The console alone writes and reads the ledger: no worker, receiver or job image needs
 the console's release, nothing migrates, and rolling the console back leaves ledgers an earlier console undoes.
 
+## Next release: each machine's copy of a starter
+
+Doctor reads each applied starter's folder and publishes the digest of its files beside what the host's jobs can load
+(`doctor:loads:<name>`, [each machine's copy](starters.md#each-machines-copy)). The list is a key an earlier console does not
+read, so it reads every record as before, and the record's version stays 1. The Starters page compares a machine's digest
+only once that machine's doctor of this release has run: upgrade the workers in any order, then run `pi-dispatch doctor` on
+each (a worker whose doctor runs on its interval does it by itself). Until then that machine's copy is not known, and the
+page names no machine it has not heard from. Doctor also says, as older state, which starters still have a version 1 ledger;
+the line goes once an upgrade records the ledger. Rolling a worker back stops its list; the console then reads that machine
+as not known.
+
 ## 5.7.8: a draft is never ready to merge, and a receipt whose post failed is tried again
 
 5.7.8 ships everything since 5.7.7: issue #1520 (pull request #1521), issue #1522 (pull request #1523) and the first part

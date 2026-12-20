@@ -3,7 +3,7 @@ import { mkdirSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileS
 import { join } from "node:path";
 import { test } from "node:test";
 import { DOCTOR_RESULTS_TTL_MS } from "../src/doctor-results.mjs";
-import { buildHostLoads, FLOW_BASIS_HEX, FLOW_INPUT_FIELDS, flowBasisOf, flowInputOf, flowProbes, flowTierOf, HOST_LOADS_CAPS, HOST_LOADS_MAX_BYTES, HOST_LOADS_OLD_INTERVALS, HOST_LOADS_PARTS, HOST_LOADS_VERSION, hostLoadsKey, hostsAgree, LOADS_EXTENSION_KINDS, LOADS_FLOW_TIERS, LOADS_IGNORE_FILES, LOADS_REPO_STATES, loadsFreshness, mcpRowsOf, parseHostLoads, pathIsThere, publishHostLoads, readHostLoads, readOverlayExtensionRows, readOverlaySkillNames } from "../src/host-loads.mjs";
+import { buildHostLoads, FLOW_BASIS_HEX, FLOW_INPUT_FIELDS, flowBasisOf, flowInputOf, flowProbes, flowTierOf, HOST_LOADS_CAPS, HOST_LOADS_MAX_BYTES, HOST_LOADS_OLD_INTERVALS, HOST_LOADS_PARTS, HOST_LOADS_STARTERS_MAX, HOST_LOADS_VERSION, hostLoadsKey, hostsAgree, LOADS_EXTENSION_KINDS, LOADS_FLOW_TIERS, LOADS_IGNORE_FILES, LOADS_REPO_STATES, loadsFreshness, mcpRowsOf, parseHostLoads, pathIsThere, publishHostLoads, readHostLoads, readOverlayExtensionRows, readOverlaySkillNames } from "../src/host-loads.mjs";
 import { ABSENT_CODES, parseOverlayMcp } from "../src/mcp-config.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
@@ -640,4 +640,28 @@ test("the console reads this through the package's exports, and its idea of old 
 	assert.equal(pkg.exports["./host-loads"], "./src/host-loads.mjs");
 	const { DOCTOR_STALE_INTERVALS } = await import("../../admin/src/doctor-view.mjs");
 	assert.equal(HOST_LOADS_OLD_INTERVALS, DOCTOR_STALE_INTERVALS);
+});
+
+test("each applied starter's digest rides the record as an optional list: an earlier reader reads the record as before, and a list past its cap or charset is counted (#1324)", async () => {
+	const digest = `sha256:${"a".repeat(64)}`;
+	const at = 1_000;
+	const base = { at, every: 6, by: { uid: 1000, worker: true } };
+	const record = buildHostLoads({ ...base, starters: [{ name: "dev-light", filesDigest: digest }, { name: "docs", filesDigest: null }, { name: "Bad Name", filesDigest: digest }, { name: "x", filesDigest: "sha1:00" }] });
+	assert.deepEqual(record.starters, [{ name: "dev-light", filesDigest: digest }, { name: "docs", filesDigest: null }]);
+	assert.equal(record.startersMore, 2, "a row that fails its charset is counted, never dropped silently");
+	assert.equal("starters" in buildHostLoads(base), false, "a run that read no starters folder says nothing, which reads as not known");
+	const parsed = parseHostLoads(JSON.stringify(record));
+	assert.deepEqual([parsed.starters, parsed.startersMore], [record.starters, 2]);
+	assert.deepEqual(parsed.more, {}, "the starters are not in more, whose words an earlier reader holds closed");
+	assert.equal(parsed.unread.length, 0);
+	assert.equal(parseHostLoads(JSON.stringify({ ...record, starters: undefined, startersMore: undefined })).starters, undefined, "absent stays absent");
+	assert.equal(parseHostLoads(JSON.stringify({ ...record, starters: "dev-light" })).starters, undefined, "a list that is not one is not known");
+	// What a reader of 5.7.8 does with it: its parser takes no starters key and refuses nothing over it.
+	const earlier = JSON.parse(JSON.stringify(record));
+	assert.ok(Object.keys(earlier.more).every((part) => ["extensions", "skills", "mcp", "keys", "packages", "flows"].includes(part)));
+	assert.ok(!("unread" in earlier) || earlier.unread.every((part) => ["extensions", "skills", "mcp", "packages"].includes(part)));
+	const many = buildHostLoads({ ...base, starters: Array.from({ length: HOST_LOADS_STARTERS_MAX + 3 }, (_, i) => ({ name: `s${String(i).padStart(3, "0")}`, filesDigest: digest })) });
+	assert.equal(many.starters.length, HOST_LOADS_STARTERS_MAX);
+	assert.equal(many.startersMore, 3);
+	assert.ok(Buffer.byteLength(JSON.stringify(many)) < HOST_LOADS_MAX_BYTES);
 });

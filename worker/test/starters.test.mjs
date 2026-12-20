@@ -3,7 +3,8 @@ import * as fs from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { tempDir } from "./helpers/temp-dir.mjs";
-import { DESK_EVERY_MAX, DESK_EVERY_MIN, STARTER_LIMITS, STARTER_RESIDENT_FIELDS, STARTER_TRIGGER_RUN_FIELDS, builtinStarters, deskCommandProblem, deskNameOf, fillPlaceholders, isDeskCommand, readStarterFolder, resolveStarter, starterFromFiles, validateStarter } from "../src/starter-format.mjs";
+import { BUILTIN_STARTERS_DIR, DESK_EVERY_MAX, DESK_EVERY_MIN, STARTER_LEDGER_FILE, STARTER_LIMITS, STARTER_RESIDENT_FIELDS, STARTER_TRIGGER_RUN_FIELDS, builtinStarters, deskCommandProblem, deskNameOf, fillPlaceholders, isDeskCommand, readAppliedStarters, readStarterFolder, resolveStarter, starterFilesDigestOf, starterFromFiles, validateStarter } from "../src/starter-format.mjs";
+const { cpSync, mkdirSync, writeFileSync } = fs;
 import { parseTriggersDocument, triggersFileVersionFor } from "../src/triggers.mjs";
 
 const NINE = ["dev-light", "dev-team", "docs", "founder-weekly", "maintenance", "marketing", "research", "sales", "support"];
@@ -201,4 +202,24 @@ test("a desk's command is judged by the runner's own rule: the worker's bound is
 	for (const command of commands) assert.equal(deskCommandProblem(command) === null, runs(command), command);
 	assert.equal(deskCommandProblem("/desk decisions every=5"), "a desk's every is 10 to 1440 minutes, and every=5 is outside it");
 	assert.deepEqual(["/desk", "/desk x", "/desks x", "/triage", null].map(isDeskCommand), [true, true, false, false, false]);
+});
+
+test("an applied starter's copy is read without its ledger and .previous, and a starters folder that cannot be listed is not known (#1324)", () => {
+	const dir = tempDir("starters-copy-");
+	const copy = join(dir, "dev-light");
+	cpSync(join(BUILTIN_STARTERS_DIR, "dev-light"), copy, { recursive: true });
+	writeFileSync(join(copy, STARTER_LEDGER_FILE), "{\"version\":2,\"name\":\"dev-light\"}");
+	writeFileSync(join(copy, `${STARTER_LEDGER_FILE}.4242.tmp`), "a ledger being written");
+	mkdirSync(join(copy, ".previous"));
+	writeFileSync(join(copy, ".previous", "starter.json"), "the copy before an upgrade");
+	writeFileSync(join(dir, "notes.txt"), "not a starter");
+	const builtin = readStarterFolder(join(BUILTIN_STARTERS_DIR, "dev-light")).files;
+	assert.deepEqual(readAppliedStarters(dir), [{ name: "dev-light", filesDigest: starterFilesDigestOf(builtin), files: builtin.length, ledgerVersion: 2 }]);
+	assert.match(readStarterFolder(copy).refused, /applied\.json is outside/, "a starter's own folder never holds a ledger");
+	writeFileSync(join(copy, "skills", "fix", "notes.md"), "a file a person added");
+	assert.notEqual(readAppliedStarters(dir)[0].filesDigest, starterFilesDigestOf(builtin), "a file added is a copy that differs");
+	writeFileSync(join(copy, "stray.txt"), "outside the four places");
+	assert.deepEqual(readAppliedStarters(dir).map((r) => [r.filesDigest, r.files]), [[null, null]]);
+	assert.deepEqual(readAppliedStarters(join(dir, "nope")), []);
+	assert.equal(readAppliedStarters(dir, { fs: { readdirSync: () => { throw Object.assign(new Error("no"), { code: "EACCES" }); } } }), null);
 });

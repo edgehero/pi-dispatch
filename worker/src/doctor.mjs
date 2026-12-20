@@ -171,7 +171,8 @@ import { verifyConsoleAudit } from "./console-audit.mjs";
 import { OTHER } from "./priorities.mjs";
 import { ALLOC_PLAN_KEY, NO_ENVELOPE_FINGERPRINT } from "./allocation.mjs";
 import { assignCheckIds, buildDoctorRecord, doctorIntervalHours, publishRedactor, secretValuesIn } from "./doctor-results.mjs";
-import { olderStateFindings as olderStateFindingsReal, olderConsumerHealthFindings, VALKEY_CONTAINER } from "./older-state.mjs";
+import { olderStateFindings as olderStateFindingsReal, olderConsumerHealthFindings, olderStarterLedgerFindings, VALKEY_CONTAINER } from "./older-state.mjs";
+import { readAppliedStarters, startersDirOf } from "./starter-format.mjs";
 import { DOCTOR_PUBLISH_SKIPPED_PREFIX } from "./doctor-spawner.mjs";
 import { extensionsNotHere } from "./loaded-record.mjs";
 import { buildHostLoads, FLOW_INPUT_FIELDS, flowBasisOf, flowInputOf, flowProbes, flowTierOf, mcpRowsOf, pathIsThere, readOverlayExtensionRows, readOverlaySkillNames } from "./host-loads.mjs";
@@ -677,7 +678,8 @@ export function doctorHostLoads({ seams, env, record, fs = { readFileSync, readd
 	// still true of it. What is published is what can be said: not that the flow is nowhere, only that it was not found.
 	const blind = unread.includes("skills") || unread.includes("packages");
 	const flows = (seams.flowRows ?? []).map((row) => (blind && row.tier === "none" && row.flow !== null ? { ...row, tier: "unknown" } : row));
-	return buildHostLoads({ at: record.at, every: record.every, by: record.by, overlayExtensionsAllowed: env.PI_GLOBAL_ALLOW_EXTENSIONS !== "0", extensions, skills, mcp, packages, flows, unread });
+	// Issue #1324: each applied starter's digest, or nothing where this run read no starters folder (an absent list is not known).
+	return buildHostLoads({ at: record.at, every: record.every, by: record.by, overlayExtensionsAllowed: env.PI_GLOBAL_ALLOW_EXTENSIONS !== "0", extensions, skills, mcp, packages, flows, unread, starters: Array.isArray(seams.starterRows) ? seams.starterRows : undefined });
 }
 
 async function publishResults({ seams, publishDoctor, hostLoadsOf, writeErr, record, env }) {
@@ -2427,6 +2429,28 @@ export async function collectChecks(shellVars, seams) {
 					label: `Trigger flow "${g.flow}" resolves in NO tier visible here (${at})`,
 					fix: `checked: ${checked.join(", ") || "nothing checkable"}${unknown.length > 0 ? `; not checkable here: ${unknown.join(", ")}` : ""} -- commit .pi/skills/${g.flow}/SKILL.md, add the skill to run.skillsDir or the overlay skills/, or stage a package shipping it (one already staged must be off this trigger's run.excludeExtensions, and run.packages must not be false); a job of this trigger runs without the flow it names (the runner logs flow_not_loaded) and still exits 0`,
 				});
+			}
+		}
+	}
+
+	// Issue #1324: each applied starter's copy on this host, by the digest of the files its folder holds, for the record of what this
+	// host's jobs can load (`publishResults`), where the Starters page names a host whose copy differs from the console's. The folder
+	// is beside the triggers file, as the console writes it, and copied to every host that runs one of its triggers. No folder adds
+	// no line; one that cannot be listed says so, and publishes no list, which reads as not known, never as none applied here.
+	seams.starterRows = undefined;
+	seams.olderStarterLedgers = [];
+	if (typeof triggersFilePath === "string" && triggersFilePath !== "") {
+		const rows = readAppliedStarters(startersDirOf(triggersFilePath), { fs: seams.starterFs ?? { readdirSync, lstatSync, readFileSync } });
+		if (rows === null) {
+			seams.starterRows = null;
+			checks.push({ ok: false, warn: true, label: "The starters folder beside the triggers file could not be listed", fix: "give the worker's user read access to starters/ and every folder in it: the console's Starters page cannot say whether this host's copy of each applied starter is its own until doctor reads it" });
+		} else {
+			seams.starterRows = rows.map(({ name, filesDigest }) => ({ name, filesDigest }));
+			seams.olderStarterLedgers = rows.filter((row) => row.ledgerVersion === 1).map((row) => row.name);
+			for (const row of rows) {
+				checks.push(row.filesDigest === null
+					? { ok: false, warn: true, label: `Starter ${row.name}: its folder here does not read as a starter's, so its copy cannot be compared`, fix: `copy starters/${row.name}/ again from the computer the console runs on, links and other files left out: the Starters page names this host as one whose copy differs until it reads` }
+					: { ok: true, label: `Starter ${row.name}: ${row.files} file(s), ${row.filesDigest.slice(0, 19)}…` });
 			}
 		}
 	}
@@ -5606,7 +5630,7 @@ export async function collectChecks(shellVars, seams) {
 	const valkeyUrlRead = !upValkeyRead.error && (!Object.hasOwn(upValkeyRead.keys, "VALKEY_URL") || upValkeyRead.keys.VALKEY_URL === valkeyUrl);
 	const valkeyContainer = valkeyContainerReader({ spawn, runTimeouts, asked: localUsed && dockerCode === 0 && valkeyUrlRead, cwd, valkeyUrl });
 	const handedOver = typeof fileExists === "function" && typeof cwd === "string" && cwd !== "" ? Boolean(fileExists(join(cwd, COMPOSE_VALKEY_OVERRIDE))) : null;
-	for (const f of [...await olderStateOf(seams, { cwd, home, valkeyContainer, handedOver }), ...olderConsumerHealthFindings(fleet.hosts)]) {
+	for (const f of [...await olderStateOf(seams, { cwd, home, valkeyContainer, handedOver }), ...olderConsumerHealthFindings(fleet.hosts), ...olderStarterLedgerFindings(seams.olderStarterLedgers ?? [])]) {
 		checks.push({ id: "state.older", ok: false, warn: true, label: f.label, fix: f.fix });
 	}
 

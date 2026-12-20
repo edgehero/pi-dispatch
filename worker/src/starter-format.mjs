@@ -264,7 +264,7 @@ export const deskNameOf = (starter, desk) => `${starter}-${desk}`;
  * folders that are links), text only, within `STARTER_LIMITS`, under starter.json, README.md, skills/<name>/ and
  * desk/<name>/. Answers `{ files: [{ path, text }] }` or `{ refused }`. The starter.json among them is not parsed here.
  */
-export function readStarterFolder(dir, { fs = nodeFs } = {}) {
+export function readStarterFolder(dir, { fs = nodeFs, applied = false } = {}) {
 	const files = [];
 	let bytes = 0;
 	const walk = (rel) => {
@@ -279,6 +279,8 @@ export function readStarterFolder(dir, { fs = nodeFs } = {}) {
 		if (stat.isDirectory()) {
 			for (const name of fs.readdirSync(abs).sort()) {
 				if (name.startsWith(".")) continue;
+				// An applied copy's ledger is the console's, not the starter's (and so is its writer's temporary file).
+				if (applied && rel === "" && (name === STARTER_LEDGER_FILE || LEDGER_TMP_RE.test(name))) continue;
 				const why = walk(rel ? `${rel}/${name}` : name);
 				if (why) return why;
 			}
@@ -298,6 +300,52 @@ export function readStarterFolder(dir, { fs = nodeFs } = {}) {
 	if (why) return { refused: why };
 	if (!files.some((f) => f.path === "starter.json")) return { refused: "the folder holds no starter.json" };
 	return { files };
+}
+
+/** The ledger writer's temporary file, `applied.json.<pid>.tmp`, renamed over the ledger: never one of the starter's files. */
+const LEDGER_TMP_RE = /^applied\.json\.\d+\.tmp$/;
+
+/**
+ * An applied starter's files as they are on this host (issue #1324): `starters/<name>/` read with `readStarterFolder`'s
+ * guards, without its ledger and without `.previous/` (a dot name, which every read skips). What doctor publishes the digest
+ * of, and what the console compares with the ledger. `{ files }` or `{ refused }`.
+ */
+export const readAppliedStarterFiles = (dir, { fs = nodeFs } = {}) => readStarterFolder(dir, { fs, applied: true });
+
+/**
+ * Every applied starter's copy on this host, by name (issue #1324): `[{ name, filesDigest, files, ledgerVersion }]`.
+ * `filesDigest` is `starterFilesDigestOf` over what the folder holds now, or null where the folder does not read as a starter's
+ * (a link, a file outside the starter's four places, past its limits); `ledgerVersion` is its ledger's `version`, or null where
+ * there is none or it does not read (it is the console's, mode 0600, and doctor may run as another user). Null for the whole
+ * when the starters folder is there and cannot be listed; `[]` when it is not there.
+ */
+export function readAppliedStarters(startersDir, { fs = nodeFs } = {}) {
+	let names;
+	try {
+		names = fs.readdirSync(startersDir).filter((n) => STARTER_NAME_RE.test(n)).sort();
+	} catch (error) {
+		return error?.code === "ENOENT" || error?.code === "ENOTDIR" ? [] : null;
+	}
+	const rows = [];
+	for (const name of names) {
+		const dir = join(startersDir, name);
+		try {
+			const stat = fs.lstatSync(dir);
+			if (!stat.isDirectory() || stat.isSymbolicLink()) continue;
+		} catch {
+			continue;
+		}
+		const read = readAppliedStarterFiles(dir, { fs });
+		let ledgerVersion = null;
+		try {
+			const doc = JSON.parse(fs.readFileSync(join(dir, STARTER_LEDGER_FILE), "utf8"));
+			if (plain(doc) && doc.name === name && Number.isSafeInteger(doc.version)) ledgerVersion = doc.version;
+		} catch {
+			// no ledger, or not this user's to read: not known
+		}
+		rows.push({ name, filesDigest: read.refused ? null : starterFilesDigestOf(read.files), files: read.refused ? null : read.files.length, ledgerVersion });
+	}
+	return rows;
 }
 
 /** A starter from its files: its document validated, and that every flow and desk skill it names is among them. */

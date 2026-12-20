@@ -113,7 +113,8 @@ extension off, and loads, and the record then says it loaded, which is true. Del
 **What the host's publication says.** Each host also says what its jobs can load. Every doctor run writes
 `doctor:loads:<host>` beside its results, for 7 days (`INT-DOCTOR-RESULTS-KEY`): the overlay's extensions and skills by name;
 each MCP server's name, transport, where it runs, how its tools are reached, whether it is on and the names of the
-variables it uses; each staged package and its version; and, for each trigger that names a flow, where that flow resolves.
+variables it uses; each staged package and its version; for each trigger that names a flow, where that flow resolves; and
+each applied starter's name with the digest of its copy there ([each machine's copy](starters.md#each-machines-copy)).
 No path, no value and no tool name. It comes from reading folders with nothing run, so it says what a job
 would get, and a run's record says what a job had. The console reads it twice: a run's card compares what the run loaded from its
 host against what the other hosts publish, and a fresh sandbox says what a job would load there. A host that has published
