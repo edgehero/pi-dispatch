@@ -4733,7 +4733,7 @@ export async function previewAction(ctx, action) {
     danger: meta.danger,
     confirmLabel,
     undo: meta.undo,
-    html: String(html`<p class="agent-policy"><b>${AGENT_POLICY_TITLES[judged.policy.mode]}:</b> ${judged.policy.reason}</p>${previewBarHtml({ title: meta.title, about: session.role === "agent" ? null : out.about ?? null, lines, reserve: reserveText(out.reserve) ?? out.costNote ?? null, diff: session.role === "agent" ? null : out.diff ?? null, undo: meta.undo, undoable: meta.undoable, waits: session.role === "agent" ? null : out.waits ?? null, confirmLabel, paid, danger: meta.danger, expiresAt, now: clockOf(deps) })}`),
+    html: String(html`<p class="agent-policy"><b>${AGENT_POLICY_TITLES[judged.policy.mode]}:</b> ${judged.policy.reason}</p>${previewBarHtml({ title: meta.title, about: session.role === "agent" ? null : out.about ?? null, lines, reserve: reserveText(out.reserve) ?? out.costNote ?? null, diff: session.role === "agent" ? null : out.diff ?? null, undo: meta.undo, undoable: meta.undoable, waits: session.role === "agent" ? null : out.waits ?? null, confirmLabel, paid, danger: meta.danger, expiresAt, now: clockOf(deps), ...(out.wayOut === "Keep it" ? { wayOut: out.wayOut } : {}) })}`),
   });
 }
 

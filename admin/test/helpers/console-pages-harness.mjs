@@ -1,4 +1,5 @@
 import { WATCH_FILE, watchStoreFixture } from "./watch-fixture.mjs";
+import { dispatchersFixture, WORKFLOW_ID } from "./dispatcher-fixture.mjs";
 import { readFileFormEntries } from "../../src/file-form-fields.mjs";
 import { readStaged, readTriggersDocument, readUpdates } from "../../src/updates-view.mjs";
 import { parseSandboxOpenUrl } from "@edgehero/pi-dispatch/opener-protocol";
@@ -163,9 +164,10 @@ export const SHOTS = Object.freeze([
   ["automation-forge", "automation", "kind=forge"],
   ["watch", "watch", "rule=shop-5xx"],
   ["watch-board", "watch-board", "rule=shop-5xx&finding=finding-1"],
-  ["dispatchers", "dispatchers", "id=infra-dispatch"],
-  // Issue #789: the DispatcherWorkflow card, one workflow of a workflow dispatcher chosen.
-  ["dispatcher-workflow", "dispatchers", "id=release-watch&wf=7c1e9f30aaaaaaaaaaaaaaaaaaaaaaaa"],
+  // Issue #1359: Learning, the WorkWatchLearn card's dispatchers: every one, one in shadow, and one in steps with a workflow chosen.
+  ["dispatchers", "dispatchers", ""],
+  ["dispatcher-shadow", "dispatchers", "id=infra-dispatch"],
+  ["dispatcher-workflow", "dispatchers", `id=release-watch&wf=${WORKFLOW_ID}`],
   ["audit", "audit", ""],
 ]);
 export const ROLES = Object.freeze(["viewer", "operator"]);
@@ -678,29 +680,8 @@ async function renderInChild() {
       // environment and the fleet's own one round trip; and the merge gate's reads, the fleet reader's.
       applies: (await import("../../src/applies-view.mjs")).makeAppliesReader({ triggersPath: fleetPaths.triggersPath, now: () => NOW, readEnv: () => ({ env, unread: [], hazardLine: null }), readNow: (needs) => reader.appliesNow(needs) }),
       mergeGate: reader.mergeGate,
-      // Issue #1097: one dispatcher in shadow mode, its day and its journal, through the console's own projection.
-      dispatchers: await (async () => {
-        const { dispatcherForRole } = await import("../../src/dispatchers-view.mjs");
-        const declaration = { id: "infra-dispatch", purpose: "Decide each admitted prod-alerts event; journal only.", mode: "shadow", inputs: [{ watchRule: "shop-5xx" }], decide: { model: "openrouter/typesafe/jev-1.13", maxCostUsd: "0.001", questions: { act: { type: "choice", criteria: { investigate: "Worth a look.", ignore: "Noise." } } }, act: { investigate: 0.7, ignore: 0.9 }, fields: ["service"] }, capMicros: 1000, would: { investigate: "start triage-incident, read-only" }, limits: { decisionsPerDay: 200, maxUsdPerDay: "0.50", maxUsdPerDayMicros: 500_000 } };
-        const today = { admitted: 42, decisions: 38, heldMicros: 1000, settledMicros: 14_000, answered: 35, reviewNeeded: 2, uncertain: 1, capped: 3, paused: 0, refused: 1, lost: 0, would: { investigate: 3, ignore: 32 } };
-        const event = (minutes, fields) => ({ eventId: String(minutes).padStart(64, "0"), ruleId: "shop-5xx", source: "prod-alerts", count: 37, at: NOW - minutes * 60_000, state: { severity: "error", count: 37, service: "checkout" }, ...fields });
-        const journal = [
-          event(4, { phase: "answered", would: "investigate", probability: 0.81, proof: "answered", responseId: "gen-1733-7c1e", chargeMicros: 400 }),
-          event(12, { phase: "capped", reason: "dispatcher-day-limit" }),
-          event(26, { phase: "uncertain", would: "investigate", probability: 0.74, proof: "uncertain", chargeMicros: 1000 }),
-          event(40, { phase: "review-needed", proof: "answered", responseId: "gen-1733-19a4", reason: "decision-below-threshold", chargeMicros: 380 }),
-          event(65, { phase: "answered", would: "ignore", probability: 0.95, proof: "answered", responseId: "gen-1733-b302", chargeMicros: 350 }),
-        ];
-        const row = (role, withJournal) => dispatcherForRole({ declaration, state: { today, open: 1, paused: null }, ...(withJournal ? { journal } : {}) }, role);
-        // Issue #789: a workflow dispatcher beside it, two of its workflows kept, one stopped for a person.
-        const workflowDeclaration = { id: "release-watch", purpose: "Follow each deployment until its errors settle.", mode: "workflow", inputs: [{ watchRule: "deploys" }, { watchRule: "shop-5xx" }], workflow: { step: { task: "Read the deployment's health.", model: "openrouter/typesafe/jev-1.13", maxCostUsd: "0.10", capMicros: 100_000, maxTurns: 6, maxMinutes: 10 }, wake: { minMinutes: 5, maxMinutes: 60, events: ["shop-5xx"] }, checkpoint: { maxBytes: 4096 }, limits: { maxActive: 4, maxSteps: 8, maxAgeHours: 24, maxWakesPerHour: 6, maxUsdPerWorkflow: "0.50", maxUsdPerWorkflowMicros: 500_000 } } };
-        const workflows = [
-          { wfId: "7c1e9f30aaaaaaaaaaaaaaaaaaaaaaaa", phase: "waiting", step: 2, startedAt: NOW - 3_600_000, updatedAt: NOW - 300_000, wakeAt: NOW + 1_500_000, wakeEvents: ["shop-5xx"], spentMicros: 61_000, heldMicros: 0, pending: [{ ruleId: "shop-5xx", count: 12, at: NOW - 120_000 }], steps: [{ n: 1, endedAt: NOW - 2_400_000, next: "wait", costMicros: 29_000, minutes: 30 }, { n: 2, endedAt: NOW - 300_000, next: "wait", costMicros: 32_000, minutes: 30 }], checkpointStep: 2 },
-          { wfId: "19a4b302bbbbbbbbbbbbbbbbbbbbbbbb", phase: "review", reason: "workflow-wait-invalid", step: 1, startedAt: NOW - 7_200_000, updatedAt: NOW - 6_000_000, spentMicros: 100_000, heldMicros: 0, steps: [{ n: 1, endedAt: NOW - 6_000_000, next: "review", reason: "workflow-wait-invalid", costMicros: 100_000 }] },
-        ];
-        const workflowRow = (role, wf) => dispatcherForRole({ declaration: workflowDeclaration, state: { open: 2, paused: null }, ...(wf !== undefined ? { workflows, ...(wf ? { selected: { record: workflows.find((w) => w.wfId === wf), checkpointBytes: 912 } } : {}) } : {}) }, role);
-        return { list: async (role) => ({ rows: [row(role, false), workflowRow(role)] }), one: async (id, role, { wf = null } = {}) => (id === "infra-dispatch" ? { row: row(role, true) } : id === "release-watch" ? { row: workflowRow(role, workflows.some((w) => w.wfId === wf) ? wf : null) } : { missing: true }), block: () => ({ entries: { "infra-dispatch": declaration, "release-watch": workflowDeclaration } }) };
-      })(),
+      // Issue #1359: the card's two dispatchers through the console's own read over the card's day (`dispatcher-fixture.mjs`).
+      dispatchers: dispatchersFixture(NOW).service,
       insights: (window, opts) => assembleInsightsView(fleetPaths, window, { ...opts, pricing: { ...pricing, piAiVersion: () => "0.99.1" }, nowMs: NOW, envFn: () => env }),
       // A canned catalog of two ids and a rate of $1 in and $5 out per million tokens: the what-if's own arithmetic over
       // the fixture's real records, with nothing a pi bump can move.

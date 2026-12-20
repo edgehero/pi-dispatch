@@ -662,7 +662,7 @@ async function automationSection(section, input, d, who, load) {
     if (unreadOf(data)) return { unread: unreadOf(data), page: "/automation/dispatchers" };
     const v = data.dispatchers ?? null;
     if (v === null || v.unavailable) return { unread: "the dispatchers could not be read", page: "/automation/dispatchers" };
-    return { ...agentReadProjection({ list: v.list, one: v.one }), page: "/automation/dispatchers" };
+    return { ...(agentReadProjection({ dispatchers: { list: v.list, one: v.one } }).dispatchers ?? {}), page: "/automation/dispatchers" };
   }
   const data = await load("automation", {});
   if (data === null) return noPages;

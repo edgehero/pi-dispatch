@@ -26,7 +26,7 @@ import { readTriggerEgress } from "./read-trigger-egress.mjs";
 import { watchDurationMs, WATCH_ID_RE as WATCH_RULE_ID_RE } from "@edgehero/pi-dispatch/watch-contract";
 import { makeWatchStore } from "@edgehero/pi-dispatch/watch-store";
 // Issue #1097: the dispatchers block joined with its state (dispatchers-view.mjs).
-import { makeDispatchersService } from "./dispatchers-view.mjs";
+import { dispatcherDayCap, makeDispatchersService } from "./dispatchers-view.mjs";
 // Issue #834: the merge gate's decisions (merge-gate-view.mjs).
 import { makeMergeGateService } from "./merge-gate-view.mjs";
 import { activeFollowUpOf } from "./follow-up-words.mjs";
@@ -6658,7 +6658,9 @@ export function createFleetReader(
     // Issue #1325: what no snapshot holds of the bounds a job meets (the canary's lease, its models' cooldowns, its locks, an
     // event's ten-minute window), in one round trip of reads (`readAppliesNow`). Null where Valkey did not answer.
     appliesNow: (needs, { timeoutMs = FLEET_READ_TIMEOUT_MS } = {}) => readAppliesNow(redis, needs, { timeoutMs }),
-    dispatchers: makeDispatchersService({ redis, triggersPath: paths.triggersPath, now: nowFn }),
+    // Issue #1359: the dispatchers' overview says what they spent today against the deployment's own day cap, read as every
+    // dollar window is (its settings over its environment), and not known where either is refused.
+    dispatchers: makeDispatchersService({ redis, triggersPath: paths.triggersPath, now: nowFn, dayCap: () => dispatcherDayCap(readSettingsView({ settingsFile: paths.settingsFile, fs }), dollarEnvFn()) }),
     mergeGate: makeMergeGateService({ redis }),
     // Issue #1309: an item's work record, for the run page's This work and the agent tools' dispatch_work.
     work: makeWorkService({ redis, folderTask: async (item) => { const got = await folderTaskService.read(item); if (got.unreadable) throw new Error("the task could not be read"); return got.task; } }),
