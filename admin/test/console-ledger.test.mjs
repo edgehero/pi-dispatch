@@ -86,6 +86,8 @@ const IN_SCOPE_CARDS = Object.freeze({
   WorkAutomationEdit: 1309, WorkProjectSettings: 1309, WorkProject: 1309,
   // Issue #1359: one automation's own page, the WorkAutomation card, its Overview, Tasks and Merging tabs.
   WorkAutomation: 1359,
+  // Issue #1359: an automation's History tab, the WorkAutomationHistory card.
+  WorkAutomationHistory: 1359,
   // Issue #1242: the chat's changes of a council, the card's one built panel until #1364.
   WorkAssistant: 1242,
   // Issue #1355: a project's Skills page, with the trigger page's steps it names (`p-trigger-steps`).

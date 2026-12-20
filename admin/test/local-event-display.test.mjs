@@ -9,7 +9,7 @@ import { recordMatchesTrigger, triggerListOf } from "../src/trigger-list.mjs";
 import { triggerGetsOf } from "../src/trigger-gets-view.mjs";
 import { agentReadProjection } from "../src/agent-read.mjs";
 import { triggerSandboxHosts } from "../src/console/trigger-sandbox.mjs";
-import { triggerOn, triggerRuns } from "../src/console/panels/trigger.mjs";
+import { triggerOn } from "../src/console/panels/trigger.mjs";
 import { triggerWhoMayFire } from "../src/trigger-policy.mjs";
 import { planTriggerEdit } from "../src/write-plans.mjs";
 import { writeTriggers } from "../src/read-model.mjs";
@@ -111,26 +111,14 @@ test("local status reads are scoped to declared listeners and distinguish idle f
   assert.deepEqual(await readLocalEventStatuses({}, [t], { readStatus: async () => { throw new Error("private connection detail"); } }), { 2: { unreadable: true } });
 });
 
-test("local detail states debounce, authority and current/follow-up state, with a named unreadable fallback", () => {
+test("local detail states debounce and authority; its generations are on the History tab", () => {
   const t = display();
   const view = { role: "operator", query: { index: 2 }, data: { snapshot: { triggers: { triggers: [t] } }, triggerDetail: { trigger: t, count24h: 0, cost24hMicros: 0, lastRuns: [], localEvent: { status: { current: { jobId: "event-current", phase: "running", count: 3, dueAt: NOW }, next: { jobId: "event-next", phase: "pending", count: 2, dueAt: NOW + 10000 } } } } } };
   const on = String(triggerOn(view));
   assert.match(on, /10s quiet; at most one pending follow-up/);
   assert.match(on, /reviewer-app\[bot\]/);
   assert.match(on, /No event text is passed/);
-  const runs = String(triggerRuns(view));
-  assert.match(runs, /Pending follow-up/);
-  assert.match(runs, /3 matching events/);
-  view.data.triggerDetail.localEvent.status.current.blocked = "queue-job-missing";
-  assert.match(String(triggerRuns(view)), /Queue job missing; reconcile runtime before clearing signal state/);
-  const agentData = agentReadProjection(view.data);
-  assert.equal(agentData.triggerDetail.localEvent.status.current.phase, undefined);
-  assert.equal(agentData.triggerDetail.localEvent.status.current.blocked, undefined);
-  const agentRuns = String(triggerRuns({ ...view, role: "agent", data: agentData }));
-  assert.match(agentRuns, /not in an agent’s read, 3 matching events/);
-  assert.doesNotMatch(agentRuns, /Queue job missing|: ,|undefined/);
-  view.data.triggerDetail.localEvent = { unreadable: true };
-  assert.match(String(triggerRuns(view)), /Local command state is unavailable/);
+  // Its generations, a follow-up and what blocks one are on its History tab (#1359 row 4): automation-history.test.mjs holds them.
 });
 
 

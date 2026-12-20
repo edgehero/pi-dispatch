@@ -118,7 +118,11 @@ test("a reply to an approval its trigger parked is that trigger's job in line, q
   for (const approvalStore of [null, { find: held.find, read: async () => ({ error: "ECONNRESET" }) }]) {
     const got = await read(capped, 0, { "fj-c-5": reply }, { approvalStore });
     assert.deepEqual([got.rows, got.queued, got.incomplete], [[], [], true]);
-  }
+  }  // A delete's read by the entry (issue #1359 row 4) finds the reply by the job its request resumes, this entry's; another
+  // automation's Delete does not take it, and a request it cannot read leaves the read incomplete.
+  assert.deepEqual((await read(capped, 0, { "fj-c-5": reply }, { approvalStore: held, byEntry: true })).queued, [{ jobId: "fj-c-5", queue: "pi-jobs" }]);
+  assert.deepEqual((await read(capped, 1, { "fj-c-5": reply }, { approvalStore: held, byEntry: true })).queued, []);
+  assert.equal((await read(capped, 0, { "fj-c-5": reply }, { approvalStore: { find: held.find, read: async () => ({ error: "ECONNRESET" }) }, byEntry: true })).incomplete, true);
 });
 
 const url = process.env.VALKEY_TEST_URL;

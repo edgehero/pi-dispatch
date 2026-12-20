@@ -560,7 +560,6 @@ test("issue #1292: trigger, pause window, limit, project, pin and central list w
   const cases = [
     ["dispatch_trigger_add", { kind: "label", labels: ["pi"], flow: "triage" }, "trigger-add", "proposal", { trigger: { kind: "label", labels: ["pi"], flow: "triage" } }],
     ["dispatch_trigger_edit", { index: 0, flow: "review" }, "trigger-edit", "proposal", { index: 0, flow: "review" }],
-    ["dispatch_trigger_delete", { index: 0 }, "trigger-delete", "proposal", { index: 0 }],
     // Issue #1359: off only stops starts, so the chat makes it; on and a name are the person's to confirm.
     ["dispatch_trigger_off", { index: 0 }, "trigger-off", "done"],
     ["dispatch_trigger_on", { index: 0 }, "trigger-on", "proposal", { index: 0 }],
@@ -581,6 +580,11 @@ test("issue #1292: trigger, pause window, limit, project, pin and central list w
     ["dispatch_list_pin", { list: "q1", ref: R }, "list-pin", "done"],
     ["dispatch_list_unpin", { list: "q1", ref: R }, "list-unpin", "done"],
   ];
+  // Issue #1359 row 4: one way to delete an automation, on its History tab. The fleet chat's delete makes no card: it is told where.
+  const deleteAsked = await chat.tool({ turn: t.turn, call: "c-dispatch_trigger_delete", tool: "dispatch_trigger_delete", input: { index: 0 } });
+  assert.deepEqual([deleteAsked.ok, deleteAsked.value?.kind, deleteAsked.value?.action], [true, "person-only", "trigger-delete"]);
+  assert.match(deleteAsked.value.sentence, /^A person deletes an automation on its History tab, whose preview names the tasks in line it cancels/);
+  assert.equal(ACTION_AGENT_POLICIES["trigger-delete"].mode, "person");
   for (const [name, input, action, kind, body] of cases) {
     assert.ok(CHAT_TOOLS.some((tool) => tool.name === name && tool.kind === "write"), name);
     assert.equal(TOOL_ACTIONS[name], action, name);

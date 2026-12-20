@@ -39,7 +39,7 @@ import { NEEDS_DRAW, drawNeeds } from "./needs-goldens.mjs";
 import { ASK, ASK_TEXT, TASK_DRAW, meanwhileSnapshot } from "./task-page-goldens.mjs";
 import { NEW_TASK_DRAW } from "./new-task-goldens.mjs";
 import { FOLDER_TASK_DRAW } from "./folder-task-goldens.mjs";
-import { AUTOMATION_DRAW, automationTriggersPath } from "./automation-page-goldens.mjs";
+import { AUTOMATION_DRAW, GRANT, HISTORY_DRAW, HISTORY_RUN, automationTriggersPath, drawAutomation, historySnapshot } from "./automation-page-goldens.mjs";
 import { STARTERS_DRAW, STARTERS_ROOT, startersWorld } from "./starters-goldens.mjs";
 import { createMergeGrantModeActions } from "../../src/merge-grant-mode.mjs";
 import { ORDERED as TODO_ORDERED, REPORT_PLAN, TICKED as TODO_TICKED, TODO_ACTS_DRAW, TODO_ID, todoRecord, todoRow, todoTexts } from "./todo-acts-goldens.mjs";
@@ -1179,7 +1179,7 @@ const FILE_FORM_CONFIRM = Object.freeze({
   },
   "trigger-arm-preview.operator": async () => {
     const answer = await fileFormWorld().preview("trigger-arm", { index: 1, pageDigest: triggerEntryDigest(FF_SPENT) });
-    return openSlotAfter(String(await TRIGGER_DRAW["trigger-spent.operator"]()), "p-trigger-kinds", { inner: answerHtml(answer, 200, "a spent one-shot armed again") });
+    return openSlotAfter(String(await TRIGGER_DRAW["trigger-spent.operator"]()), "p-wah-other", { inner: answerHtml(answer, 200, "a spent one-shot armed again") });
   },
   "watch-rule-preview.operator": async () => {
     const answer = await fileFormWorld().preview("watch-rule-set", { id: "disk-full", rule: { on: { ...FF_RULE.on, id: "disk-full", fingerprint: ["host"] }, run: { kind: "local", mode: "issue", issue: { kind: "github", repo: "acme/ops" } } } });
@@ -1720,6 +1720,7 @@ const DRAW = {
   ...FOLDER_TASK_DRAW,
   // Issue #1359: one automation's page, its tabs and their states (the WorkAutomation card).
   ...AUTOMATION_DRAW,
+  ...HISTORY_DRAW,
   // Its grant's Turn shadow off, pressed: the danger preview under the grant, over the file the page drew, from the real planner.
   "automation-grant-on.operator": async () => {
     const triggersPath = await automationTriggersPath();
@@ -1731,6 +1732,39 @@ const DRAW = {
   // planner over the world the goldens draw.
   ...STARTERS_DRAW,
   ...STARTERS_CONFIRM,
+  // Issue #1359 row 4, the merge grant's detail: Back to shadow's preview, which says it is audited as merge-grant-shadow, as Turn
+  // shadow off's says merge-grant-on.
+  "automation-grant-shadow.operator": async () => {
+    const file = { grant: { ...GRANT, mode: "merge" } };
+    const triggersPath = await automationTriggersPath(file);
+    const entry = JSON.parse(nodeFs.readFileSync(triggersPath, "utf8")).triggers[1];
+    const answer = await actionWorld({ mergeGrantMode: createMergeGrantModeActions({ paths: { triggersPath }, now: () => NOW }) }).preview("merge-grant-shadow", { index: 1, pageDigest: triggerEntryDigest(entry) });
+    assert.equal(answer.status, 200, JSON.stringify(answer.body).slice(0, 400));
+    return openSlotAfter(await drawAutomation({ page: "trigger-merging", file }), "p-wa1-grant", { inner: answerHtml(answer, 200, "its grant back to shadow") });
+  },
+  // Issue #1359 row 4: an automation's Delete, its preview with the task it has in line and with none, and a schedule's Fire now.
+  ...Object.fromEntries([["automation-history-delete.operator", true], ["automation-history-delete-none.operator", false]].map(([name, inLine]) => [name, async () => {
+    const triggersPath = await automationTriggersPath({ run: HISTORY_RUN });
+    const at = inLine ? 1 : 3;
+    const entry = JSON.parse(nodeFs.readFileSync(triggersPath, "utf8")).triggers[at];
+    const line = inLine ? [{ jobId: "gh-d4f0", queue: "pi-jobs", state: "delayed", bucket: "run", why: "chained", queuedAt: NOW - 3_600_000 }] : [];
+    const world = actionWorld({
+      paths: { triggersPath },
+      // The page's own snapshot, its runs' records in it, so the preview names the run that waits for an approval (gh-7b21).
+      fleet: { snapshot: async () => ({ ...(await historySnapshot(triggersPath)), waiting: { rows: line.map((r) => ({ ...r, item: "github:acme/web#433", target: "acme/web#433" })), truncated: false } }), triggerSkew: async () => ({ rows: [], queued: line, incomplete: false }) },
+      rm: { planCancelQueued: async ({ jobId, queue }) => ({ plan: { jobId, queue: queue ?? "pi-jobs", state: "delayed", attemptsMade: 0, stalledCounter: 0 } }) },
+    });
+    const answer = await world.preview("automation-delete", { index: at, pageDigest: triggerEntryDigest(entry) });
+    assert.equal(answer.status, 200, JSON.stringify(answer.body).slice(0, 400));
+    return openSlotAfter(await HISTORY_DRAW[inLine ? "automation-history.operator" : "automation-history-never.operator"](), "p-wah-delete", { inner: answerHtml(answer, 200, "its delete") });
+  }])),
+  "automation-history-fired.operator": async () => {
+    const summary = ["Fire Tidy the site folder (cron trigger row 1, tidy-site) now, once", "Flow tidy, on queue pi-jobs; its schedule stays unchanged"];
+    const plan = { index: 0, name: "Tidy the site folder", schedulerId: "tidy-site", queue: "pi-jobs", schedule: { schedulerId: "tidy-site", data: { kind: "local", flow: "tidy" } }, reserve: { dollarsMicros: 1_000_000 }, fileDigest: "c".repeat(64), title: "Fire cron trigger now", summary, message: summary.join("\n") };
+    const answer = await actionWorld({ rm: { planTriggerFire: async () => ({ plan, already: null }) } }).preview("trigger-fire", { index: 0 });
+    assert.equal(answer.status, 200, JSON.stringify(answer.body).slice(0, 400));
+    return openSlotAfter(await HISTORY_DRAW["automation-history-schedule.operator"](), "p-wah-fire-now", { inner: answerHtml(answer, 200, "Fire now") });
+  },
   ...RUN_CARD_STATES,
   // ConfirmStates: the slot in every state, after the card that asked.
   "confirm-previewing.operator": async () => openSlotAfter(await fleetLive(), "p-fleetbar", { label: "Pause the fleet" }),

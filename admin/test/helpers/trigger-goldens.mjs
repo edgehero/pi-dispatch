@@ -143,7 +143,8 @@ export const TRIGGER_DRAW = {
   ...Object.fromEntries(["operator", "viewer"].map((role) => [`trigger-off.${role}`, () => triggerGolden({ role, ...(role === "operator" && { pageDigest: "a".repeat(64) }), trigger: { type: "label", index: 0, name: "Frontend fixes", off: true, forge: "github", flow: "fix", any: ["pi:frontend"] } })])),
   // Issue #1359: its By hand row and whom it trusts on its Edit tab; what a change does to its jobs in line on its History tab.
   "trigger-may-merge.operator": () => triggerGolden({ page: "trigger-edit", trigger: { type: "label", index: 0, forge: "github", flow: "fix", any: ["pi"], instructions: true, mayMerge: true } }),
-  "trigger-may-merge-history.operator": () => triggerGolden({ page: "trigger-history", trigger: { type: "label", index: 0, forge: "github", flow: "fix", any: ["pi"], instructions: true, mayMerge: true } }),
+  // Issue #1359 row 4: with a job in line, which is when History says what a change does to one.
+  "trigger-may-merge-history.operator": () => triggerGolden({ page: "trigger-history", trigger: { type: "label", index: 0, forge: "github", flow: "fix", any: ["pi"], instructions: true, mayMerge: true }, skew: { rows: [{ jobId: "gh-4f21", queue: "pi-jobs", reason: "merge-policy-changed" }], queued: [{ jobId: "gh-4f21", queue: "pi-jobs" }], incomplete: false } }),
   // Issue #834: a cron run on a repository with a merge grant in shadow mode, and the gate's decisions on its runs.
   "trigger-merge-grant.operator": () => triggerGolden({ page: "trigger-merging", pageDigest: "a".repeat(64), trigger: GRANTED, mergeGate: { journal: async () => ({ decisions: [], counts: { wouldMerge: 6, left: 2, waiting: 1, agreed: 5, disagreed: 1, pending: 2 }, total: 9 }), stopOf: async () => ({ row: null }) } }),
   // Issue #1228: the stop every worker reads, holding: a banner, and Resume merging for a person.

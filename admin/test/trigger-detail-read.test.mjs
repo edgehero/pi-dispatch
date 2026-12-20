@@ -124,6 +124,14 @@ const poolJob = (over = {}) => ({ kind: "github", flow: "work", models: [...POOL
 const readPool = (fs, jobs, opts = {}) => readTriggerSkew({ index: 0, waiting: { rows: Object.keys(jobs).map((jobId) => ({ queue: "q", jobId })) }, triggersPath: "/t", fs, lookupJob: async (_q, id) => ({ data: jobs[id] }), allowedModels: null, ...opts });
 const POOL_REFUSED = "model-selection-policy-changed";
 
+test("a delete's read names a job no entry matches and judges it by no gate: the entry at its number is not its own (#1359)", async () => {
+  // The row its number names holds another label, whose pool the job's would fail: by the row it reads as refused, by the entry
+  // it is no automation's, so no gate's word is said of it.
+  const other = poolFs([poolEntry({ type: "label", any: ["pi:other"] }, { modelSelection: { ...POOL, candidates: [POOL.candidates[0]] } })]);
+  assert.deepEqual((await readPool(other, { j: poolJob() })).rows, [{ jobId: "j", queue: "q", reason: POOL_REFUSED }], "the control: the read by row");
+  assert.deepEqual(await readPool(other, { j: poolJob() }, { byEntry: true }), { rows: [], queued: [{ jobId: "j", queue: "q", own: false, orphan: true }], incomplete: false });
+});
+
 test("a pool the file or the deployment no longer allows names its job by the pool check's reason, and nothing else of it", async () => {
   // The file's pool lost a candidate: only the id, the queue and the reason leave the read.
   const dropped = await readPool(poolFs([poolEntry(undefined, { modelSelection: { ...POOL, candidates: [POOL.candidates[0]] } })]), { j: poolJob() });

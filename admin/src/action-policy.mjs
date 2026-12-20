@@ -23,7 +23,13 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   "setting-unset": rule("confirm", "Unsetting can restore a larger inherited limit.", "dispatch_set"),
   "trigger-add": rule("confirm", "A trigger acts later and can widen a reviewed narrowing.", "dispatch_trigger_add"),
   "trigger-edit": rule("confirm", "Only turning existing execution flags off is unattended.", "dispatch_trigger_edit"),
-  "trigger-delete": rule("confirm", "Deleting and adding can remove a reviewed narrowing.", "dispatch_trigger_delete"),
+  // Issue #1359 row 4: one way to delete an automation, `automation-delete` on its History tab, whose preview names the tasks in
+  // line it cancels; an add's Undo opens it too, held to the entry it added. `trigger-delete` is a person's, and no button or
+  // card reaches it: the tool, which still names it, and the fleet chat are refused and told where a person deletes one.
+  "trigger-delete": rule("person", "A person deletes an automation on its History tab, whose preview names the tasks in line it cancels", "dispatch_trigger_delete"),
+  // Issue #1359 (decision 4 of 15 Dec): an automation's Delete from its History tab cancels the tasks it has in line and has no
+  // Undo, so it is a person's alone, from the page that showed them: no tool, no agent token and no card of the fleet chat.
+  "automation-delete": rule("person", "Deleting an automation cancels its tasks in line and has no Undo; a person does it from its page."),
   // Issue #1359: the switch of one automation. Off only stops new starts, as a pause does, and the evidence below holds it to
   // that; on lets its events start paid runs again, whoever switched it off, so a person confirms it. A name starts nothing
   // and is what a person reads on every later Confirm, so they confirm that too.

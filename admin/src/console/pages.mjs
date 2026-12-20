@@ -36,7 +36,9 @@ import { zeroTouchView } from "../zero-touch-view.mjs";
  * THE FRAME is shell.mjs's Pulse navigation and title bar. Pages compose panels in PAGE_LAYOUT;
  * every screen now uses the same kit (#750).
  */
-import { triggerOn, triggerRuns, triggerRun, triggerEdit, triggerKinds, triggerChange, triggerAdd, triggerKindHelp, triggerForgeWords, triggerRefusals } from "./panels/trigger.mjs";
+import { triggerOn, triggerRun, triggerEdit, triggerAdd, triggerKindHelp, triggerForgeWords, triggerRefusals } from "./panels/trigger.mjs";
+import { workItemOfRun } from "../work-view.mjs";
+import { automationHistoryForAgent, historyBefore, historyDay, historyDelete, historyElsewhere, historyFireNow, historyGets, historyLine, historyOther, historyRuns, historySchedule, historyStart } from "./panels/automation-history.mjs";
 import { automationApplies, automationBranch, automationChain, automationClasses, automationDecisions, automationDelivered, automationDescription, automationFloor, automationGrant, automationHeadEnd, automationSchedulesHeld, automationHold, automationMergeShort, automationOf, automationOff, automationRequestIds, automationStop, automationTasks, automationTasksTools, automationTitle, automationUnserved, automationYou, automationCardKeep, automationRunsOf, automationRowMissing, noRowCard, AUTOMATION_TASKS_AS, AUTOMATION_TASKS_SHOW } from "./panels/automation-page.mjs";
 import { automationSettings, automationTrust } from "./panels/automation-fields.mjs";
 import { triggerFollowUpEdit, triggerFollowUps } from "./panels/trigger-follow.mjs";
@@ -425,9 +427,13 @@ const PAGE_PANELS = Object.freeze({
   trigger: [["p-wa1-off", automationOff], ["p-wa1-you", automationYou], ["p-wa1-held", automationSchedulesHeld], ["p-wa1-unserved", automationUnserved], ["p-wa1-chain", automationChain], ["p-wa1-applies", automationApplies], ["p-wa1-follow", triggerFollowUps], ["p-wa1-merge", automationMergeShort], ["p-wa1-delivered", automationDelivered], ["p-wa1-hold", automationHold]],
   "trigger-tasks": [["p-wa1-tasks", automationTasks]],
   "trigger-merging": [["p-wa1-grant", automationGrant], ["p-wa1-decisions", automationDecisions], ["p-wa1-stop", automationStop], ["p-wa1-branch", automationBranch], ["p-wa1-floor", automationFloor], ["p-wa1-classes", automationClasses]],
-  // Issue #1359: a row past the file's end is said as the other tabs say it, and nothing else of the trigger page is drawn.
-  "trigger-history": [["p-trigger-runs", (v) => (automationRowMissing(v) ? noRowCard(v) : triggerRuns(v))], ...[["p-trigger-gets", triggerGets], ["p-trigger-gets-how", triggerGetsHow], ["p-trigger-kinds", triggerKinds], ["p-trigger-change", triggerChange]].map(([id, fn]) => [id, (v) => (automationRowMissing(v) ? null : fn(v))])],
-  "trigger-edit": [["p-trigger-on", triggerOn], ["p-trigger-follow-edit", triggerFollowUpEdit], ["p-trigger-council", triggerCouncil], ["p-trigger-run", triggerRun], ["p-trigger-edit", triggerEdit], ["p-wae-settings", automationSettings], ["p-wae-trust", automationTrust]],
+  // Issue #1359: the WorkAutomationHistory card: the day and its runs, what waits, how it starts (a schedule's hours and Fire now),
+  // a one-shot or a command, what its jobs get on each machine, and Delete at the foot. A row past the file's end is said as the
+  // other tabs say it, and nothing else is drawn.
+  "trigger-history": [["p-wah-day", historyDay], ["p-wah-runs", historyRuns], ["p-wah-other", historyOther], ["p-wah-line", historyLine], ["p-wah-before", historyBefore], ["p-wah-fire", historyStart], ["p-wah-schedule", historySchedule], ["p-wah-fire-now", historyFireNow], ["p-wah-elsewhere", historyElsewhere], ["p-wah-gets", historyGets], ["p-wah-delete", historyDelete]],
+  // The person's form of what its jobs get moved here from History (#1359 row 4), whose card draws what they get on each machine
+  // and sends Change it here, until WorkAutomationEdit draws the change (row 5).
+  "trigger-edit": [["p-trigger-on", triggerOn], ["p-trigger-follow-edit", triggerFollowUpEdit], ["p-trigger-council", triggerCouncil], ["p-trigger-run", triggerRun], ["p-trigger-gets", (v) => (automationRowMissing(v) ? null : triggerGets(v))], ["p-trigger-gets-how", (v) => (automationRowMissing(v) ? null : triggerGetsHow(v))], ["p-trigger-edit", triggerEdit], ["p-wae-settings", automationSettings], ["p-wae-trust", automationTrust]],
   "trigger-add": [["p-trigger-add", triggerAdd], ["p-kinds", triggerKindHelp], ["p-forge-words", triggerForgeWords], ["p-refusals", triggerRefusals]],
   // Issue #1359: the WorkWatchLearn card's watch half (`watch.mjs`): the sources, the rules and one rule's findings, then the
   // forms the rows' Change and Add open until the automation's own forms come; and a rule's board with one finding opened.
@@ -499,8 +505,10 @@ const PAGE_LAYOUT = Object.freeze({
   trigger: [{ cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wa1-off", "p-wa1-you", "p-wa1-held", "p-wa1-unserved", "p-wa1-chain", "p-wa1-applies"] }, { cls: "wf-stack", items: ["p-wa1-follow", "p-wa1-merge"] }] }, { cls: "cards-2", items: ["p-wa1-delivered", "p-wa1-hold"] }],
   "trigger-tasks": ["p-wa1-tasks"],
   "trigger-merging": [{ cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wa1-grant", "p-wa1-decisions"] }, { cls: "wf-stack", items: ["p-wa1-stop", "p-wa1-branch", "p-wa1-floor", "p-wa1-classes"] }] }],
-  "trigger-history": [{ cls: "cols config-layout", items: [{ cls: "stack", items: ["p-trigger-runs", "p-trigger-gets"] }, { cls: "stack", items: ["p-trigger-gets-how", "p-trigger-kinds", "p-trigger-change"] }] }],
-  "trigger-edit": [{ cls: "cols config-layout", items: [{ cls: "stack", items: ["p-trigger-on", "p-trigger-follow-edit", "p-trigger-run", "p-trigger-edit"] }, { cls: "stack", items: ["p-trigger-council"] }] }, { cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wae-settings"] }, { cls: "wf-stack", items: ["p-wae-trust"] }] }],
+  // Issue #1359, the WorkAutomationHistory card: the day, then its runs beside what waits and how it starts, then what its jobs get
+  // and Delete, each the width of the page.
+  "trigger-history": ["p-wah-day", { cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wah-runs", "p-wah-other"] }, { cls: "wf-stack", items: ["p-wah-line", "p-wah-fire", "p-wah-schedule", "p-wah-fire-now", "p-wah-elsewhere", "p-wah-before"] }] }, "p-wah-gets", "p-wah-delete"],
+  "trigger-edit": [{ cls: "cols config-layout", items: [{ cls: "stack", items: ["p-trigger-on", "p-trigger-follow-edit", "p-trigger-run", "p-trigger-gets", "p-trigger-edit"] }, { cls: "stack", items: ["p-trigger-council", "p-trigger-gets-how"] }] }, { cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wae-settings"] }, { cls: "wf-stack", items: ["p-wae-trust"] }] }],
   // Issue #1191: the FleetChat card's three columns: the conversations, the conversation, then about it and the fleet chat.
   chat: [{ cls: "fc-layout", items: ["p-chat-list", "p-chat", { cls: "stack", items: ["p-chat-about", "p-chat-resident"] }] }],
   // Issue #1359: the WorkAutomations card's starters: what is applied, the nine, then a starter from outside beside the Assistant's.
@@ -1345,7 +1353,7 @@ export const PAGE_READS = Object.freeze({
   // it draws; its Tasks tab what the board reads for the cards it draws; its History what today's trigger page read.
   trigger: ["snapshot", "waiting", "workCards", "workTitles", "parkedChecks", "questionChoices", "requestTexts"],
   "trigger-tasks": ["snapshot", "waiting", "workCards", "activeHolds", "workTitles", "taskProgress", "parkedChecks", "questionChoices", "requestTexts"],
-  "trigger-edit": ["snapshot", "waiting"],
+  "trigger-edit": ["snapshot", "waiting", "hostLoads"],
   "trigger-merging": ["snapshot"],
   "trigger-history": ["snapshot", "waiting", "hostLoads"],
   "trigger-check": ["snapshot"],
@@ -2085,9 +2093,11 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
         : askedOr(() => Promise.resolve().then(() => deps.scheduleZones([schedule], { within })).catch(() => null), null).then((zones) => {
           data.scheduleZone = zones !== null && typeof zones === "object" && Object.hasOwn(zones, schedule.id) ? zones[schedule.id] : null;
         });
-      // Which jobs in line a change would refuse: History's Before you change it.
+      // Which jobs in line a change would refuse: History's Before you change it. Its line read by the entry (`byEntry`,
+      // issue #1359 row 4), as its Delete reads it: a job of it that a row above moved is its own, and one its row's number
+      // matched that another entry queued is named apart.
       if (name === "trigger-history" && data.snapshot && typeof deps.fleet?.triggerSkew === "function") {
-        try { data.snapshot = { ...data.snapshot, triggerSkew: { [q.index]: await drawn(() => deps.fleet.triggerSkew(q.index, data.snapshot.waiting, { timeoutMs: within(TRIGGER_SKEW_READ_MS) })) } }; } catch { /* An unreadable skew check remains unknown. */ }
+        try { data.snapshot = { ...data.snapshot, triggerSkew: { [q.index]: await drawn(() => deps.fleet.triggerSkew(q.index, data.snapshot.waiting, { timeoutMs: within(TRIGGER_SKEW_READ_MS), byEntry: true })) } }; } catch { /* An unreadable skew check remains unknown. */ }
       }
       data.triggerDetail = triggerDetailOf(data.snapshot, q.index, { now });
       // Issue #834: a trigger that holds a merge grant shows the gate's decisions on its runs, read from Valkey.
@@ -2120,6 +2130,14 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
         async () => { if (name === "trigger" && data.snapshot && granted) data.applies = typeof deps.applies?.of === "function" ? await askedOr(() => Promise.resolve().then(() => deps.applies.of(q.index, data.snapshot, { role: who?.role ?? "viewer", ...(place === null ? {} : { place }) })).catch(() => ({ unavailable: true })), { unavailable: true }) : { unavailable: true }; },
         // The schedule's machines' zone, started above.
         async () => { if (zoneRead !== null) await zoneRead; },
+        // Issue #1359: the titles of the tasks History names (its runs and what waits), an operator's alone, read once its rows are known.
+        async () => {
+          if (name !== "trigger-history" || who?.chat === true || who?.role !== "operator" || data.triggerDetail === null || typeof deps.fleet?.workTitles !== "function") return;
+          const d = data.triggerDetail;
+          const byId = new Map((data.snapshot?.waiting?.rows ?? []).map((r) => [r?.jobId, r]));
+          const items = [...new Set([...(d.history ?? []).slice(0, 60).map(workItemOfRun), ...(d.queued ?? []).map((row) => { const w = byId.get(row.jobId ?? row.id) ?? row; return typeof w.item === "string" ? w.item : workItemOfRun({ kind: d.trigger?.forge ?? null, target: w.target }); })].filter((item) => typeof item === "string"))].slice(0, 40);
+          if (items.length > 0) data.workTitles = await askedOr(() => deps.fleet.workTitles(items), { unreachable: true });
+        },
       ].map((read) => read()));
       // Issue #962: which bundle a trigger's project binds is the triggers file's and the projects file's to say, so with
       // no snapshot it is read from the file views. No run is asked for: the card names the bundle, not what a run received.
@@ -3135,7 +3153,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
   // Issue #1359: what applies on an automation's Overview is already the agent's (`appliesForRole`), the same view
   // `dispatch_automation` hands an agent, so it is kept whole beside the copy, which keeps only the names it knows; and which of
   // the runs and tasks it names are this automation's, judged here over the records the copy does not keep (`automationRunsOf`).
-  return who?.role === "agent" ? { ...agentPageData(data, now), ...(name === "run" ? { runPlaces: data.runPlaces, waitingSubscriptions: undefined } : {}), ...(name === "host" && typeof data.hostName === "string" ? { hostName: data.hostName } : {}), ...(name === "setup" ? { setup: setupFacts(data.setup, { role: "agent" }) } : {}), ...(name === "trigger" && Object.hasOwn(data, "applies") ? { applies: data.applies } : {}), ...(["trigger", "trigger-tasks"].includes(name) && data.snapshot && data.triggerDetail ? automationRunsOf({ query: q, now, data }, data.triggerDetail.trigger ?? null) : {}), ...(name === "models" ? { models: modelsForAgent(data.models) } : {}), ...(name === "connections" ? { connections: null, subscriptionAuth: subscriptionAuthForAgent(data.connections?.subscriptionAuth) } : {}), ...(name === "secrets" ? { secrets: agentSecretsOf(data.secrets) } : {}), ...(Object.hasOwn(data, "projectSkills") ? { projectSkills: skillsForAgent(data.projectSkills) } : {}), ...Object.fromEntries(["councils", "councilsSettled"].filter((key) => Object.hasOwn(data, key)).map((key) => [key, councilsForAgent(data[key])])) } : data;
+  return who?.role === "agent" ? { ...agentPageData(data, now), ...(name === "run" ? { runPlaces: data.runPlaces, waitingSubscriptions: undefined } : {}), ...(name === "host" && typeof data.hostName === "string" ? { hostName: data.hostName } : {}), ...(name === "setup" ? { setup: setupFacts(data.setup, { role: "agent" }) } : {}), ...(name === "trigger" && Object.hasOwn(data, "applies") ? { applies: data.applies } : {}), ...(["trigger", "trigger-tasks"].includes(name) && data.snapshot && data.triggerDetail ? automationRunsOf({ query: q, now, data }, data.triggerDetail.trigger ?? null) : {}), ...(name === "trigger-history" && data.triggerDetail ? { automationHistory: automationHistoryForAgent(data.triggerDetail) } : {}), ...(name === "models" ? { models: modelsForAgent(data.models) } : {}), ...(name === "connections" ? { connections: null, subscriptionAuth: subscriptionAuthForAgent(data.connections?.subscriptionAuth) } : {}), ...(name === "secrets" ? { secrets: agentSecretsOf(data.secrets) } : {}), ...(Object.hasOwn(data, "projectSkills") ? { projectSkills: skillsForAgent(data.projectSkills) } : {}), ...Object.fromEntries(["councils", "councilsSettled"].filter((key) => Object.hasOwn(data, key)).map((key) => [key, councilsForAgent(data[key])])) } : data;
 }
 
 /** An agent's copy of a page's data, its snapshot with what the one number stands on and the copy would lose (`needsForAgent`). */
@@ -3348,14 +3366,12 @@ function residentDescription(view) {
 
 /**
  * Issue #1359: an automation's head on each of its tabs (the WorkAutomation card's): its name, what it does in a sentence and where
- * it has run, then On or Off and Edit. Its History tab keeps today's way to its runs on the Runs page beside them.
+ * it has run, then On or Off and Edit. Its History tab's runs card links to its runs on the Runs page (`p-wah-runs`).
  */
 function automationHead(name, ctx) {
   const view = viewOf(name, ctx);
-  const t = automationOf(view);
-  const runs = name !== "trigger-history" || t === null || (t.runKind === "local" && localEventFilterValue(t) === null) ? null : html`<a class="btn btn--sm" href="${hrefOf("runs", { trigger: String(t.runKind === "local" ? localEventFilterValue(t) : t.type === "cron" ? t.id : ctx?.query?.index) })}">Open in Runs</a>`;
   const end = automationHeadEnd(view);
-  return { title: automationTitle(view), description: automationDescription(view), end: end === null && runs === null ? null : html`${end}${runs}` };
+  return { title: automationTitle(view), description: automationDescription(view), end };
 }
 
 export async function renderPage(name, ctx) {

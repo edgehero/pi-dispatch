@@ -78,7 +78,7 @@ test("the panel's and /dispatch trigger's add, edit and delete carry the residen
   assert.equal(carried(triggersPath, "delete").triggers.length, 1);
 });
 
-test("the dispatch_trigger_add, _edit and _delete tools carry the residents block and its stamp (#1136)", async () => {
+test("the dispatch_trigger_add and _edit tools carry the residents block and its stamp, and _delete writes nothing (#1136, #1359)", async () => {
   const { triggersPath } = seeded();
   process.env.PI_TRIGGERS_FILE = triggersPath;
   try {
@@ -86,8 +86,9 @@ test("the dispatch_trigger_add, _edit and _delete tools carry the residents bloc
     assert.equal(carried(triggersPath, "tool add").triggers.length, 2);
     await toolByName("dispatch_trigger_edit").execute("id", { index: 0, flow: "review" }, undefined, undefined, toolCtx());
     assert.equal(carried(triggersPath, "tool edit").triggers[0].run.flow, "review");
-    await toolByName("dispatch_trigger_delete").execute("id", { index: 1 }, undefined, undefined, toolCtx());
-    assert.equal(carried(triggersPath, "tool delete").triggers.length, 1);
+    // Issue #1359 row 4: a person deletes an automation on its History tab; the tool says so and leaves the file as it is.
+    await assert.rejects(() => toolByName("dispatch_trigger_delete").execute("id", { index: 1 }, undefined, undefined, toolCtx()), /History tab/);
+    assert.equal(carried(triggersPath, "tool delete").triggers.length, 2);
   } finally {
     delete process.env.PI_TRIGGERS_FILE;
   }

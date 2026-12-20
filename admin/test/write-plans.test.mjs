@@ -141,7 +141,8 @@ test("each trigger plan says what its tool says: every refusal and the confirm, 
     for (const params of editCases) {
       assert.deepEqual(planSays(plans.planTriggerEdit({ params, paths, env })), await toolSays(t.dispatch_trigger_edit, params), JSON.stringify(params));
     }
-    for (const index of [0, 9]) assert.deepEqual(planSays(plans.planTriggerDelete({ index, paths })), await toolSays(t.dispatch_trigger_delete, { index }));
+    // Issue #1359 row 4: the tool deletes nothing; a person deletes an automation on its History tab, and the tool says so.
+    for (const index of [0, 9]) assert.match((await toolSays(t.dispatch_trigger_delete, { index })).refusal, /^trigger-delete is person: A person deletes an automation on its History tab/);
     // Under an EMPTY blessed set, refused too (#227).
     assert.equal(plans.planTriggerAdd({ params: { kind: "label", flow: "f", labels: ["b"], backend: "local" }, paths, env: { PI_BACKENDS: "vapour" } }).refusal, "this deployment blesses no backends, so run.backend cannot be set (see PI_BACKENDS)");
   } finally {

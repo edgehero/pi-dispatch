@@ -157,22 +157,25 @@ const REFUSED_FILES = [
   ["a value it refuses", getsFile({ ...GETS_ENTRY, run: { ...GETS_ENTRY.run, maxTurns: "many" } }), /run\.maxTurns must be a positive integer/],
   ["a duplicate key", getsFile().replace('"triggers"', '"version": 1,\n  "version": 1,\n  "triggers"'), /duplicate key/],
 ];
-const LOADS = "This console loads the triggers file.";
 const REFUSED = "The triggers file does not load; run pi-dispatch doctor for the reason.";
+/**
+ * Issue #1359 row 4: what the page says of the file, which Before you change it said beside the card: History's runs say what is
+ * wrong with it (`p-wah-runs`), and the card, on the Edit tab, says whose rows they are (`W.fileSays`, `W.fileRefused`).
+ */
+const fileLine = async (options) => textOf(panelOf(await triggerGetsPage({ ...options, page: "trigger-history" }), "p-wah-runs"));
 
 test("a file the worker's own parser refuses: the page says so, each pill reads unknown and never the same, and the form stays, so it can be fixed here", async () => {
   // The control: the same hosts over a file that loads.
   const good = await triggerGetsPage({ loads: SAME_HOSTS(), live: SAME_LIVE, records: [] });
-  assert.ok(textOf(panelOf(good, "p-trigger-change")).includes(LOADS));
+  assert.ok(!(await fileLine({ loads: SAME_HOSTS(), live: SAME_LIVE, records: [] })).includes(REFUSED));
   assert.match(textOf(panelOf(good, "p-trigger-gets")), /mini1 the same .*mini2 the same/);
   assert.ok(textOf(panelOf(good, "p-trigger-gets")).includes(W.fileSays));
   for (const [what, text, says] of REFUSED_FILES) {
     assert.throws(() => parseTriggers(text, TRIGGER_GETS_PATH), says, what);
     for (const options of [{}, { role: "viewer" }, { readOnly: true }]) {
       const page = await triggerGetsPage({ text, loads: SAME_HOSTS(), live: SAME_LIVE, records: [], ...options });
-      const change = textOf(panelOf(page, "p-trigger-change"));
+      const change = await fileLine({ text, loads: SAME_HOSTS(), live: SAME_LIVE, records: [], ...options });
       assert.ok(change.includes(REFUSED), `${what}: ${change}`);
-      assert.ok(!change.includes(LOADS), what);
       const gets = textOf(panelOf(page, "p-trigger-gets"));
       assert.match(gets, /mini1 unknown .*mini2 unknown/, what);
       assert.doesNotMatch(gets, /the same \S|\bthe only\b/, what);
@@ -242,7 +245,7 @@ test("a hand-written version 2 file beside a host that publishes it reads less: 
 });
 
 test("each golden of this card is drawn over a file the worker loads, or its pills and its sentences say nothing of a real file", async () => {
-  for (const [state, draw] of Object.entries(TRIGGER_GETS_DRAW)) assert.ok(textOf(panelOf(await draw(), "p-trigger-change")).includes(state === "trigger-gets-file-refused.operator" ? REFUSED : LOADS), state);
+  for (const [state, draw] of Object.entries(TRIGGER_GETS_DRAW)) assert.ok(textOf(panelOf(await draw(), "p-trigger-gets")).includes(state === "trigger-gets-file-refused.operator" ? W.fileRefused : W.fileSays), state);
 });
 
 test("a viewer and a read-only console read the same rows, no control, and each extension and tool says which it is", async () => {
@@ -284,7 +287,7 @@ test("a watch rule's job loads nothing a host publishes, so its card names none 
     assert.doesNotMatch(panel, /<form\b|data-gets-list|te-hosts/);
     assert.ok(textOf(panelOf(page, "p-trigger-gets-how")).includes(W.watch), "and How a change applies does not offer one");
     assert.ok(!textOf(panelOf(page, "p-trigger-gets-how")).includes("Change it in place"));
-    assert.ok(textOf(panelOf(page, "p-trigger-change")).includes(LOADS));
+    assert.ok(!(await fileLine({ text, loads, live: SAME_LIVE, records: [], ...options })).includes(REFUSED));
     const how = textOf(panelOf(page, "p-trigger-gets-how"));
     assert.ok(how.includes("This card only reads."), how);
     assert.ok(!how.includes("Read only here"), "the page's Edit form still writes what a rule takes");

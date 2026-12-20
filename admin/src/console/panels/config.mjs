@@ -211,7 +211,12 @@ export const configTriggers = fromSnapshot("Triggers", (s, view) => {
                   label: `Edit row ${i + 1}`,
                   href: `${ui.pageHref(view.pages, "trigger-edit", { index: i })}#p-trigger-edit`,
                   kind: "sm",
-                })}${rowDelete("trigger-delete", i)}`
+                })}${ui.btn({
+                  // Issue #1359 row 4: one way to delete an automation, on its History tab, whose preview names what it cancels.
+                  label: `Delete row ${i + 1}`,
+                  href: `${ui.pageHref(view.pages, "trigger-history", { index: i })}#p-wah-delete`,
+                  kind: "sm",
+                })}`
               : null}
           </div>
         </td>

@@ -158,9 +158,10 @@ test("a set of queues that may be short makes every reader of the waiting jobs s
   const project = await page("project", "id=web", QUEUES_SHORT());
   assert.match(project.words, new RegExp(`0 in line \\(at least\\) ${WAITING_QUEUES_SHORT_TEXT.replace(/[.]/g, "\\.")}`));
   const trigger = await page("trigger-history", "index=1", QUEUES_SHORT({ triggers: TRIGGERS }));
-  assert.ok(trigger.words.includes(`Jobs in line now: none found, and a job may be missing. ${WAITING_QUEUES_SHORT_TEXT}`), trigger.words.match(/Jobs in line now[^]{0,200}/)?.[0]);
+  // Issue #1359 row 4: History's In line (the WorkAutomationHistory card's `p-wah-line`) says the floor, never that nothing waits.
+  assert.ok(trigger.words.includes(`In line at least 0 None of it was found in line, and a job may be missing. ${WAITING_QUEUES_SHORT_TEXT}`), trigger.words.match(/In line[^]{0,200}/)?.[0]);
   // Issue #1073: over a check that saw none, the count is not known, never "At least 0"; and why the list is a floor is
-  // said once, under "Jobs in line now" above, not again here.
+  // said once, under In line above, not again here.
   assert.ok(trigger.words.includes(SKEW_UNKNOWN_TEXT) && !trigger.words.includes("At least 0 jobs"), trigger.words.match(/[^.]*would be refused[^.]*\./)?.[0]);
   assert.equal(trigger.words.split(WAITING_QUEUES_SHORT_TEXT).length - 1, 1, "the floor is said once");
   for (const role of ["operator", "viewer", "agent"]) {
@@ -170,7 +171,7 @@ test("a set of queues that may be short makes every reader of the waiting jobs s
   }
   // Each of them says "none" only over a read that was whole.
   const whole = { redis: healthy(ROUTED), records: [RUN], triggers: TRIGGERS };
-  assert.match((await page("trigger-history", "index=1", whole)).words, /Jobs in line now: none in view\./);
+  assert.match((await page("trigger-history", "index=1", whole)).words, /In line 0 Nothing of it waits in line\./);
   assert.match((await page("models", "", { redis: healthy(ROUTED), records: [RUN] }, "viewer")).words, /No retained jobs are waiting on model cooldown, model window or subscription quota\./);
   assert.match((await page("project", "id=web", whole)).words, /; 0 in line(?! \(at least\))/);
 });
@@ -267,11 +268,12 @@ test("a schedule list read in part is a floor: at least N schedules, more may be
   assert.match(triggers.words, /Where not known/);
   assert.doesNotMatch(triggers.words, /none is published|Scheduler next fire unavailable|timezone is not published/);
   const trigger = await page("trigger-history", "index=0", SCHEDULES_PART());
-  assert.match(trigger.words, /Next fire: not known\. Health: not known \(not every queue's schedules could be read, so this one may be registered\); stalls/);
+  // Issue #1359 row 4: on History's Its schedule, each fact under its label.
+  assert.match(trigger.words, /Next not known .*Health Not known not every queue's schedules could be read, so this one may be registered Stalls/);
   assert.doesNotMatch(trigger.words, /schedule not published/);
   // Over a list that was read whole, a schedule that is not in it is not published, as before.
   const whole = { redis: healthy(ROUTED), records: [RUN], triggers: TRIGGERS };
-  assert.match((await page("trigger-history", "index=0", whole)).words, /Health: not known \(schedule not published\)/);
+  assert.match((await page("trigger-history", "index=0", whole)).words, /Health not known \(schedule not published\)/);
   assert.match((await page("automation", "", whole)).words, /Next none is published: its machine's doctor says why/);
   assert.match(card(await page("fleet", "", whole), "p-schedules"), /Schedules 0 schedules .*No schedule is registered\./);
 });

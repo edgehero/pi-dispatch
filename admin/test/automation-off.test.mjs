@@ -32,7 +32,7 @@ import { scheduleOffInstalledText, triggerListOf } from "../src/trigger-list.mjs
 import { createTriggerEnvironmentActions } from "../src/trigger-environment-plans.mjs";
 import { loadPageData, PAGES, pageOfPath, parsePageQuery, renderPage } from "../src/console/pages.mjs";
 import { automationsList, automationsOf } from "../src/console/panels/automation.mjs";
-import { COMMENTS_OFF_TEXT, SWITCHED_OFF_TEXT, triggerKinds, triggerOn, triggerTitle } from "../src/console/panels/trigger.mjs";
+import { COMMENTS_OFF_TEXT, SWITCHED_OFF_TEXT, triggerOn, triggerTitle } from "../src/console/panels/trigger.mjs";
 import { dispatcherInputs } from "../src/console/panels/dispatchers.mjs";
 import { roadmapState } from "../src/console/panels/roadmap.mjs";
 import { makeDispatchersService } from "../src/dispatchers-view.mjs";
@@ -116,14 +116,6 @@ test("the Automations list says off and spent, never on, of one that starts noth
   assert.doesNotMatch(undrawn, /data-action="trigger-o/);
   assert.ok(!undrawn.includes('class="wf-sw'));
   assert.match(text(configTriggers({ ...view, role: "viewer", page: "config" })), /Nightly triage: .*switched off/);
-});
-
-test("a trigger's page says what is true of a schedule that is off: not installed, still installed elsewhere, or not known", () => {
-  const trigger = rowsOf([off(cron())])[0];
-  const kinds = (cronFacts, snapshot = { triggers: { triggers: [trigger] } }) => text(triggerKinds({ role: "viewer", query: { index: 0 }, data: { snapshot, snapshotFiles: { triggers: { triggers: [trigger] } }, triggerDetail: { trigger, cron: { scheduler: null, next: null, overdueMs: null, stalls: 0, stallLimit: 3, ...cronFacts } } } }));
-  assert.match(kinds({}), /Switched off, so Fire now refuses it\. Its schedule: not installed\./);
-  assert.ok(kinds({ next: NOW + 3_600_000 }).includes(scheduleOffInstalledText([])));
-  assert.match(kinds({}, { triggers: { triggers: [trigger] }, schedulersReadInPart: true }), /Its schedule: not known \(not every queue's schedules could be read/);
 });
 
 test("a trigger's page says nothing starts it only where nothing does, and what a comment still does", () => {

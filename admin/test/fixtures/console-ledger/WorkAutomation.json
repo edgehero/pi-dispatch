@@ -1,7 +1,7 @@
 {
   "card": "WorkAutomation",
   "pr": 1359,
-  "words": "4c1deba92908065076dd9aa37b48ff9252900f607391c8103bb1e15b02c9ae07",
+  "words": "6085f2493d96d3ed91c9e149a8b12e00311870c0799f45b5427af5e4b8d135cc",
   "elements": [
     {"el":"p-wa1-you","kind":"panel","status":"new","source":"admin/src/console/panels/automation-page.mjs#automationYou","golden":["panels/automation.operator","panels/automation.viewer"],"shows":"Needs you","reason":"Needs you is the same item Home and the board draw (`needItemHtml`), filtered to the requests of this automation's runs and the board's Needs you tasks it started; three shown, the rest on the Tasks tab"},
     {"el":"p-wa1-chain","kind":"panel","status":"new","source":"admin/src/console/panels/automation-page.mjs#automationChain","golden":["panels/automation.operator","panels/automation.viewer"],"shows":"Its chain","reason":"the six boxes from its own fields; their 30-day counts are #1310's, a tile until then"},
