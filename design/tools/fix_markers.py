@@ -45,6 +45,7 @@ STATUS = {
     "WorkAutomations": (BUILT, "Built by #1359, part of #1352: every kind in one list, each in one sentence, what waits on each (#1462), what never takes effect (#1325), the week and the starters with Applied and Undo. An upgrade, its roll back and the states it needs wait for #1324; a starter's own page is today's until its Apply a starter is built."),
     "WorkAutomationEdit": (PLANNED, "#1359. Its build issue, part of #1352: the one layout the owner decided on 9 Dec. Its Follow-ups (#1309) and When it asks, the council's switch (#1242), are built on today's trigger page."),
     "WorkAssistant": (PLANNED, "#1364. Its build issue, part of #1352: the one layout the owner decided on 9 Dec. Its change of a council's mandate is built in today's fleet chat by #1242."),
+    "WorkEventCheck": (BUILT, "Built by #1359, part of #1352: which automation an event would start and why not the others, what its task would meet now and what never takes effect, and a whole triggers file checked as pi-dispatch triggers check checks it. Branch protection is asked when a run starts: the console asks no forge."),
     "WorkShell": (BUILT, "Built by #1356, part of #1352: the one shell every page is drawn in, its sidebar, top bar and head; its status marks and the ? of a card head by #1325."),
     "WorkMap": (BUILT, "Built by #1356, part of #1352: every page's address, the old addresses that move to it, and Fewer words."),
     "WorkRunTimeline": (BUILT, "Built by #1356, part of #1352: the run timeline as a page of its own, from Home."),
