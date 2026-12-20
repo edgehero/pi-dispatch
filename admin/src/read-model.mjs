@@ -4413,6 +4413,9 @@ function displayByKind(entry) {
     ...(typeof run.provider === "string" && run.provider !== "" && { provider: run.provider }),
     ...(typeof run.model === "string" && run.model !== "" && { model: run.model }),
     ...(isTurnLimit(run.maxTurns) && { maxTurns: run.maxTurns }),
+    // Issue #1359: the idle, stall and time limits its jobs run under, as written (issue #888's fields), where the file sets them, so
+    // Every field says them and the Limits part's list of what still stops a run counts them before the deployment's.
+    ...Object.fromEntries(["idleTimeoutMinutes", "stallTimeoutMinutes", "maxMinutes"].filter((k) => Number.isSafeInteger(run[k]) && run[k] >= 0).map((k) => [k, run[k]])),
     // The two spend narrowings no tool can set (issue #501, part 7): the allowed-model list (a fresh copy,
     // all strings, the loader's shape; the obligation from PR #536's review) and the per-job dollar cap, as written.
     // Shown because they decide what the trigger's jobs can reach and spend, and only the file says so. Model ids and

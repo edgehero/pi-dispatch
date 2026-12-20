@@ -80,6 +80,7 @@ export const EDIT_WORDS = Object.freeze({
   sentenceFoot: "The Assistant answers beside the page with the fields it read, and a card that fills this form; a field only a person sets is left for you.",
   broken: "The worker refuses this triggers file as it stands. A change here is judged over the whole file, so it is refused unless it mends it; pi-dispatch doctor says why.",
   reloadDrops: "A Confirm of one of these, or of the head's switch, reloads the tab: save a change in the parts above first, or it is dropped.",
+  linked: "From a link's fields: they are filled in, and every one is yours to change. Nothing is saved until you preview it and press Save.",
   drafted: "From the Assistant's proposal: its fields are filled in, and every one is yours to change. Nothing is saved until you preview it and press Save.",
   offTitle: "In a sentence, with no Assistant",
   offText: "No Assistant is set up here, so the form is filled by hand: fill in the fields below. Everything on this page works without one.",
@@ -401,6 +402,29 @@ const recipeOf = (view) => TRIGGER_RECIPES[view?.query?.recipe] ?? null;
 const draftIn = (view) => (view?.query?.draft && typeof view.query.draft === "object" ? view.query.draft : null);
 /** What fills the form: the draft, else the recipe's fields, else nothing. */
 const preOf = (view) => draftIn(view) ?? recipeOf(view)?.fields ?? {};
+/** Each forge as the page names it. */
+const FORGE_NAMES = Object.freeze({ github: "GitHub", gitlab: "GitLab", forgejo: "Forgejo", azure: "Azure DevOps" });
+
+/** What starts it, as its part's line says it, from what fills the form (a draft or a recipe); null where nothing does. */
+function startsLine(pre) {
+  const words = (v) => (Array.isArray(v) ? (v.length === 0 ? null : v.join(" or ")) : typeof v === "string" && v.trim() !== "" ? v.split(/[\s,]+/).filter(Boolean).join(" or ") : null);
+  const forge = FORGE_NAMES[pre.forge] ? ` on ${FORGE_NAMES[pre.forge]}` : "";
+  if (pre.kind === "label") return words(pre.labels ?? pre.any) === null ? null : `an issue gets ${words(pre.labels ?? pre.any)}${forge}`;
+  if (pre.kind === "comment") return typeof pre.phrase === "string" && pre.phrase.trim() !== "" ? `someone writes ${pre.phrase}${forge}` : null;
+  if (pre.kind === "pull_request") return `a pull request ${words(pre.action) ?? "changes"}${forge}`;
+  if (pre.kind === "issue") return `${Number.isSafeInteger(pre.number) ? `#${pre.number}` : "an issue or a pull request"} closes${pre.once === true ? ", once" : ""}${forge}`;
+  if (pre.kind === "cron") return typeof pre.id === "string" && pre.id !== "" ? `the schedule ${pre.id}${typeof pre.pattern === "string" && pre.pattern !== "" ? `, ${pre.pattern}` : ""}` : null;
+  return null;
+}
+
+/** What runs, as its part's line says it, from what fills the form; null where nothing does. */
+function runsLine(pre) {
+  const model = typeof pre.model === "string" && pre.model !== "" ? `on ${typeof pre.provider === "string" && pre.provider !== "" ? `${pre.provider}/` : ""}${pre.model}` : null;
+  const parts = [typeof pre.flow === "string" && pre.flow !== "" ? `the skill ${pre.flow}` : null, model, typeof pre.backend === "string" && pre.backend !== "" ? `in ${pre.backend}` : null, ...["progress", "statusComment", "steer", "recover"].filter((k) => pre[k] === true).map((k) => RUN_OPTION_WORDS[k].toLowerCase())];
+  const said = parts.filter(Boolean);
+  return said.length === 0 ? null : said.join(", ");
+}
+
 /** A value as a box shows it: a list as its words, a number as its digits. */
 const shown = (value) => (Array.isArray(value) ? value.join(" ") : typeof value === "string" ? value : Number.isSafeInteger(value) ? String(value) : "");
 /** Which kind the page draws (`?starts=`), a draft's or a recipe's, else the forge's. */
@@ -446,11 +470,11 @@ function newStarts(view, kind) {
     ])}<div class="field"><span class="field__l">Its task</span><textarea class="wf-box ae-w" name="task" rows="3" aria-label="Its task" placeholder="Look for broken links in docs/ and fix them. Change nothing else.">${ui.textareaText(shown(pre.task))}</textarea>${why("A schedule has no issue, so this is its whole prompt. Only a person writes it.")}${errSlot("task")}</div>`;
   }
   // No forge set up: the list is required and holds nothing, so Save sends nothing, never a default forge.
-  const forgeSelect = forges.length === 0 ? html`<select class="select" name="forge" aria-label="Forge" required></select>${say(Array.isArray(editor.forges) ? FORGE_NONE_HINT : FORGE_UNREAD_HINT, "attention")}<div class="tk__acts">${ui.btn({ href: hrefOf("connections"), kind: ["sm"], icon: "chev-r", label: "Open Connections" })}</div>` : html`<select class="select" name="forge" aria-label="Forge">${forges.map((f) => html`<option value="${f}"${f === pre.forge ? html` selected` : null}>${{ github: "GitHub", gitlab: "GitLab", forgejo: "Forgejo", azure: "Azure DevOps" }[f] ?? f}</option>`)}</select>`;
+  const forgeSelect = forges.length === 0 ? html`<select class="select" name="forge" aria-label="Forge" required></select>${say(Array.isArray(editor.forges) ? FORGE_NONE_HINT : FORGE_UNREAD_HINT, "attention")}<div class="tk__acts">${ui.btn({ href: hrefOf("connections"), kind: ["sm"], icon: "chev-r", label: "Open Connections" })}</div>` : html`<select class="select" name="forge" aria-label="Forge">${forges.map((f) => html`<option value="${f}"${f === pre.forge ? html` selected` : null}>${FORGE_NAMES[f] ?? f}</option>`)}</select>`;
   const event = html`<select class="select" name="kind" aria-label="Event">${FORGE_EVENTS.map(([k, label]) => html`<option value="${k}"${k === chosen ? html` selected` : null}>${label}</option>`)}</select>`;
   // Each event's fields, shown and sent only while it is chosen (the script's `triggerFields`): a hidden one's controls are disabled.
   const group = (k, body) => html`<div data-trigger-kind="${k}"${k === chosen ? null : html` hidden`}>${body}</div>`;
-  const words = Object.entries(PR_ACTIONS).map(([forge, acts]) => [`On ${{ github: "GitHub", gitlab: "GitLab", forgejo: "Forgejo", azure: "Azure DevOps" }[forge] ?? forge}`, code([...acts].join(" "))]);
+  const words = Object.entries(PR_ACTIONS).map(([forge, acts]) => [`On ${FORGE_NAMES[forge] ?? forge}`, code([...acts].join(" "))]);
   return html`${kinds}${props([["Forge", forgeSelect], ["Event", event]])}
 ${group("label", props([["Labels, any of", newBox({ name: "labels", label: "Labels", type: "list", placeholder: "pi:fix-refund", value: chosen === "label" ? shown(pre.labels ?? pre.any) : "", off: chosen !== "label" })], ["Where", "in every repository pi-dispatch is connected to; on Azure DevOps, name its repository"], ["Repository", newBox({ name: "repository", label: "Repository", placeholder: "only on Azure DevOps", value: chosen === "label" ? shown(pre.repository) : "", off: chosen !== "label" })]]))}
 ${group("comment", props([["Phrase", newBox({ name: "phrase", label: "Phrase", placeholder: "@pi", value: chosen === "comment" ? shown(pre.phrase) : "", off: chosen !== "comment" })], ["Repository", newBox({ name: "repository", label: "Repository", placeholder: "only on Azure DevOps", value: chosen === "comment" ? shown(pre.repository) : "", off: chosen !== "comment" })]]))}
@@ -473,15 +497,17 @@ export function newParts(view) {
   const checked = (on) => (on === true ? html` checked` : null);
   const parts = [
     part({ key: "name", icon: "edit", title: "Called", says: "not set", open: true, body: props([["Name", newBox({ name: "name", label: "Name", placeholder: "Fix refund issues", hint: EDIT_WORDS.name })]]) }),
-    part({ key: "start", icon: "tag", title: "Starts when", says: "not set", open: true, body: newStarts(view, kind) }),
+    // A part a draft or a recipe filled says what it holds, and is closed, as the card draws a filled one; one nothing filled is open.
+    part({ key: "start", icon: "tag", title: "Starts when", says: startsLine(pre) ?? "not set", open: startsLine(pre) === null, body: newStarts(view, kind) }),
     ...(elsewhere ? [] : [
-      part({ key: "runs", icon: "bolt", title: "Runs", says: "not set", open: true, body: html`${props([
+      part({ key: "runs", icon: "bolt", title: "Runs", says: runsLine(pre) ?? "not set", open: runsLine(pre) === null, body: html`${props([
         ["Skill", html`<input class="wf-box wf-box--sm" type="text" name="flow" aria-label="Skill" list="wae-new-flows" autocomplete="off" spellcheck="false" placeholder="fix" value="${shown(pre.flow)}"><datalist id="wae-new-flows">${(editor.flows ?? []).map((f) => html`<option value="${typeof f === "string" ? f : f.name}"></option>`)}</datalist>${errSlot("flow")}`],
         ["Model", html`${newBox({ name: "model", label: "Model", placeholder: dflt.model ?? "the deployment's", value: shown(pre.model) })}`],
         ["Provider", newBox({ name: "provider", label: "Provider", placeholder: dflt.provider ?? "the deployment's", value: shown(pre.provider) })],
         [VENUE_LABEL, html`<select class="select" name="backend" aria-label="${VENUE_LABEL}"><option value="">the deployment's, ${dflt.backend ?? "local"}</option>${blessed.map((name) => html`<option value="${name}"${name === pre.backend ? html` selected` : null}>${name}</option>`)}</select>${why("only those blessed here")}${errSlot("backend")}`],
       ])}<h3 class="wf-h4">While a run goes</h3><ul class="setl ae-set">${["progress", "statusComment", "steer", "recover"].filter((k) => kind !== "schedule" || !["statusComment", "recover"].includes(k)).map((k) => setRow(RUN_OPTION_WORDS[k], `run.${k}`, html`<label class="wf-sw"><input type="checkbox" name="${k}" aria-label="${RUN_OPTION_WORDS[k]}"${checked(pre[k])}></label>${errSlot(k)}`))}</ul>${note("Its model pool, image, skills folder, servers and tools are set on its Edit tab once it is saved.")}` }),
-      part({ key: "limits", icon: "spend", title: "Limits", says: `the deployment's: ${dflt.maxCostUsd ? `$${dflt.maxCostUsd} a run` : "no dollar cap"}, ${turnLimitText(turns)} turns`, open: false, body: html`${props([
+      // A turn limit the draft sets is said, and opens the part, so it is read before it is saved.
+      part({ key: "limits", icon: "spend", title: "Limits", says: pre.maxTurns === undefined ? `the deployment's: ${dflt.maxCostUsd ? `$${dflt.maxCostUsd} a run` : "no dollar cap"}, ${turnLimitText(turns)} turns` : `${dflt.maxCostUsd ? `the deployment's $${dflt.maxCostUsd} a run` : "no dollar cap"}; ${isNoLimit(pre.maxTurns) ? "no turn limit" : `${pre.maxTurns} turns`}`, open: pre.maxTurns !== undefined, body: html`${props([
         ["Dollars a run, with an API key", html`<span class="ae-lim">${newBox({ name: "maxCostUsd", label: "Dollars a run", placeholder: dflt.maxCostUsd ? `the deployment's $${dflt.maxCostUsd}` : "none" })}<label class="wf-check"><input type="checkbox" name="maxCostUsdNone"> ${NO_LIMIT_WORDS.label}</label></span>`],
         ["List price a run, on a plan", html`<span class="ae-lim">${newBox({ name: "maxSubscriptionUsd", label: "List price a run", placeholder: "none" })}</span>`],
         ["Turns a run", html`<span class="ae-lim">${newBox({ name: "maxTurns", label: "Turns a run", type: "turns", placeholder: `the deployment's ${turnLimitText(turns)}`, value: isNoLimit(pre.maxTurns) ? "" : shown(pre.maxTurns) })}<label class="wf-check"><input type="checkbox" name="maxTurnsNone"${checked(isNoLimit(pre.maxTurns))}> ${NO_LIMIT_WORDS.label}</label></span>`],
@@ -492,7 +518,7 @@ export function newParts(view) {
   ];
   const acts = elsewhere ? null : html`<div class="tk__acts">${ui.btn({ type: "submit", kind: ["sm", "primary"], icon: "done", label: EDIT_WORDS.save })}</div>`;
   const recipe = recipeOf(view);
-  const from = draftIn(view) !== null ? say(EDIT_WORDS.drafted) : recipe === null ? null : say(html`From the recipe <b>${recipe.title}</b>: its fields are filled in, and every one is yours to change.`);
+  const from = draftIn(view) !== null ? say(view.data?.draftFromCard === true ? EDIT_WORDS.drafted : EDIT_WORDS.linked) : recipe === null ? null : say(html`From the recipe <b>${recipe.title}</b>: its fields are filled in, and every one is yours to change.`);
   return wfCard({ title: EDIT_WORDS.partsTitle, sub: EDIT_WORDS.partsSub, body: html`${from}<form class="act" id="${NEW_FORM}" data-action="automation-add" data-structured="trigger" data-field-exact data-slot-to="${NEW_CHANGE_AT}" autocomplete="off"><div class="ae-parts">${parts}</div>${acts}</form>` });
 }
 

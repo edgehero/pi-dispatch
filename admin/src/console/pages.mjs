@@ -43,7 +43,7 @@ import { automationHistoryForAgent, historyBefore, historyDay, historyDelete, hi
 import { automationApplies, automationBranch, automationChain, automationClasses, automationDecisions, automationDelivered, automationDescription, automationFloor, automationGrant, automationHeadEnd, automationSchedulesHeld, automationHold, automationMergeShort, automationOf, automationOff, automationRequestIds, automationStop, automationTasks, automationTasksTools, automationTitle, automationUnserved, automationYou, automationCardKeep, automationRunsOf, automationRowMissing, noRowCard, AUTOMATION_TASKS_AS, AUTOMATION_TASKS_SHOW } from "./panels/automation-page.mjs";
 import { automationSettings, automationTrust } from "./panels/automation-fields.mjs";
 import { DRAFT_FIELDS, draftOf, editChange, editParts, editWho, newChange, newLabels, newParts, newPaste, newReach, newSentence, newSentenceOff, newTitleLine, NEW_KINDS } from "./panels/automation-edit.mjs";
-import { CHAT_DRAFT_MAX } from "./chat-parts.mjs";
+import { CHAT_DRAFT_MAX, CHAT_FILL_FROM, draftCardHolds } from "./chat-parts.mjs";
 import { triggerFollowUpEdit, triggerFollowUps } from "./panels/trigger-follow.mjs";
 import { deploymentCapOf, followUpSettingsOf } from "../follow-up-view.mjs";
 import { triggerGets, triggerGetsHow } from "./panels/trigger-gets.mjs";
@@ -715,7 +715,7 @@ const PAGE_PARAMS = Object.freeze({
   // Issue #1359: the map's view (`map` or `list`), the rule selected by its triggers-file index, full paths, and the project
   // whose runs and money it counts, as the Flows map took it.
   "automation-map": ["view", "paths", "select", "project"],
-  "trigger-add": ["recipe", "starts", "draft"],
+  "trigger-add": ["recipe", "starts", "draft", "from"],
   watch: ["rule"],
   "watch-board": ["rule", "finding"],
   dispatchers: ["id", "wf"],
@@ -1072,7 +1072,10 @@ export function parsePageQuery(name, searchParams) {
         }
         if (draft === null) return { refusal: `draft must be a new automation's fields as JSON, at most ${CHAT_DRAFT_MAX} characters, of ${DRAFT_FIELDS.join(", ")}` };
       }
-      return { query: Object.freeze({ ...(recipe === null ? {} : { recipe }), ...(starts === null ? {} : { starts }), ...(draft === null ? {} : { draft }) }) };
+      // The card that proposed it, its conversation and call, read back in the person's own conversation (`draftCardRead`).
+      const from = one("from");
+      if (params.has("from") && (draft === null || from === null || !CHAT_FILL_FROM.test(from))) return { refusal: "from must name a card of the fleet chat, its conversation and call, beside a draft" };
+      return { query: Object.freeze({ ...(recipe === null ? {} : { recipe }), ...(starts === null ? {} : { starts }), ...(draft === null ? {} : { draft }), ...(from === null ? {} : { from }) }) };
     }
     case "audit":
       // Issue #737: the audit page's own parser (audit-view.mjs) judges every parameter, the cursor exactly as
@@ -1165,6 +1168,7 @@ export function pageQueryString(name, query) {
   if (name === "trigger-add" && q.recipe) p.set("recipe", q.recipe);
   if (name === "trigger-add" && q.starts) p.set("starts", q.starts);
   if (name === "trigger-add" && q.draft) p.set("draft", JSON.stringify(q.draft));
+  if (name === "trigger-add" && q.from) p.set("from", q.from);
   // Home's week and its run summary's window, so a live page's reconnect keeps both (issue #1476).
   if (name === "overview") for (const k of PAGE_PARAMS.overview) if (typeof q[k] === "string" && q[k] !== "") p.set(k, q[k]);
   if (name === "task") {
@@ -2992,6 +2996,18 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     const [state, conversations, conversation] = await Promise.all([settled(() => chat.state(), unread), settled(() => chat.conversations(person), []), typeof q.conv === "string" ? settled(() => chat.conversation(person, q.conv), { unread: true }) : null]);
     data.fleetChat = { state, conversations: Array.isArray(conversations) ? conversations : [], conversation, ...(typeof q.conv === "string" && conversation === null ? { missing: q.conv } : {}) };
   };
+  // Issue #1359: New automation opened from the Assistant's card (`from`): the page calls the draft the Assistant's only where the
+  // person's own conversation holds that card, proposing these very fields. Any other link's fields are a link's.
+  const draftCardRead = async () => {
+    if (name !== "trigger-add" || typeof q.from !== "string" || !q.draft) return;
+    data.draftFromCard = false;
+    const chat = deps.fleetChat ?? null;
+    const person = typeof who?.person === "string" ? who.person : null;
+    if (chat === null || person === null || typeof chat.conversation !== "function") return;
+    const [conv, call] = q.from.split(":");
+    const got = await askedOr(() => Promise.resolve().then(() => chat.conversation(person, conv)).catch(() => null), null);
+    data.draftFromCard = draftCardHolds(got, call, q.draft);
+  };
   // Issue #1358: New task: where a task may go and what may pick it up, from the files alone; for an address that names an ask,
   // what became of it instead, one read of Valkey. Read unless the load is for a viewer or an agent alone: the live hub names
   // no role where an operator's stream shows the page.
@@ -3263,7 +3279,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
   await together([
     councilsRead, watchRead, dispatchersRead, answererRead, agentWritesRead, gatewayRead, sandboxesRead, sandboxRunRead, hostLoadsRead, zeroTouchRead, snapshotReads,
     updatesRead, fireCheckRead, mergeStopRead, editorRead, hostHistoryRead, hostCapacityRead, locksRead, subscriptionsRead, runsPageRead, windowRead, recordReads,
-    transcriptRead, inboxRead, insightsRead, auditRead, parkedCountRead, residentReads, artifactEntryRead, pinsRead, weekSpendRead, fleetChatRead, startersRead, newTaskRead,
+    transcriptRead, inboxRead, insightsRead, auditRead, parkedCountRead, residentReads, artifactEntryRead, pinsRead, weekSpendRead, fleetChatRead, startersRead, newTaskRead, draftCardRead,
   ]);
   // What each place a run is kept answered (`runPlaces`), told once from the load's own reads (issue #988) and kept
   // beside an agent's copy of the data. That copy holds no transcript and no progress, and a page that judged the

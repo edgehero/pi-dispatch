@@ -3218,7 +3218,9 @@ refactor apart.
   characters), which opens New automation's form filled as a draft the person reads, changes, previews and saves there. It
   writes nothing. Opened, the bundle posts its note ("You opened the proposed automation in New automation's form.") with the
   card's `key`, so the card is drawn as opened ("Opened in New automation's form; it is saved only there.") and counts as
-  waiting no more. A preview of `trigger-add` asked by a card is refused, 403, `CHAT_FILL_REFUSAL`. The page's `draft` takes
+  waiting no more. Its link also names the card, `&from=<conv>:<call>`, which the page reads back in the signed-in person's own
+  conversation (`draftCardHolds`): only where that card proposed these very fields does the page call the draft the Assistant's,
+  and any other link's fields are said to be a link's. Its line lists the fields whole and counts the rest ("and 2 more"). A preview of `trigger-add` asked by a card is refused, 403, `CHAT_FILL_REFUSAL`. The page's `draft` takes
   only the add's own fields (`DRAFT_FIELDS`, every kind's `TRIGGER_ADD_FIELDS`), each a string, a number, true or false or a
   list of strings, and refuses anything else.
 - **A council's cards (ADDED 2026-12-13, #1242)**: a proposal may carry `card` `{ title, rows: [[name, text]], foot }` (at most 12 rows), the

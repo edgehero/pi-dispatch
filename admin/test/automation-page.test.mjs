@@ -213,3 +213,12 @@ test("a row past the file's end is said on every tab, History too, and nothing e
     assert.doesNotMatch(words, /Before you change it|What its jobs get/, page);
   }
 });
+
+test("issue #1456: the Limits part's list of what still stops a run counts the automation's own idle limit, and Every field says it", async () => {
+  const page = String(await drawAutomation({ page: "trigger-edit", file: { run: { idleTimeoutMinutes: 7 } } }));
+  const limits = page.slice(page.indexOf('data-entry-part="limits"'), page.indexOf("</details>", page.indexOf('data-entry-part="limits"')));
+  assert.match(limits, /<b>Idle for 7 minutes<\/b>/);
+  assert.match(page, /<span class="code">run\.idleTimeoutMinutes<\/span><\/td><td>7<\/td>/);
+  const plain = String(await drawAutomation({ page: "trigger-edit" }));
+  assert.match(plain.slice(plain.indexOf('data-entry-part="limits"')), /<b>Idle for 15 minutes<\/b>/, "the deployment's where it sets none");
+});

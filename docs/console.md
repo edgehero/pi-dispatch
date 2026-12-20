@@ -1254,7 +1254,7 @@ a profile are not known; a trigger's page names its bundle from the files; Updat
 is not known rather than pending or late, that the audit log (or a part of it) could not be read rather than that it
 holds nothing, and that a canary's trigger is not known when the triggers file could not be read; and a count is "not
 known", never 0, for a settings overlay, a triggers file or a staged-packages manifest that is there and could not be
-read or does not load. Add a trigger says "No forge is configured here." when the `.env` configures none.
+read or does not load. New automation says "No forge is configured here." when the `.env` configures none.
 
 A read that answered can still have left something out, and the pages say what (since 2026-11-24, #1037, #1036, #1064
 and #986). Where the waiting jobs are a floor, every page that draws them says why, in one sentence: "Not every queue
@@ -4334,7 +4334,7 @@ waits. Reload to try again."; "Valkey answered this page's read with an error, s
 read the deployment in time, so it offers no change. ..." where Valkey answered too late for the page. The rule is the page's
 alone: the console's routes answer as before. An operator still reads the instructions and the task, which the
 page takes from the file, and the image, extensions and MCP rows say the hosts could not be read rather than that no host says.
-Add a trigger, Automations (which then has no New automation button), [a project's page](#one-project) and Models follow the same
+New automation, Automations (which then has no New automation button), [a project's page](#one-project) and Models follow the same
 rule, as Configuration and Secrets do by showing their files read-only; so do the standing answer form on the answer rules' page and the
 envelope and priorities forms of the budget split. Pause and Resume on Fleet and the System page are the one exception: the kill
 switch is never withheld for this, and the event check under Automations, which only reads, stays too. When only the run history could
@@ -4565,8 +4565,11 @@ shows the change before it is saved.
 - **In a sentence**: where an Assistant is set up ([the fleet chat](fleet-chat.md)), **Fill the fields** hands the sentence to
   it beside the page, and it answers with the fields it read and a card. The card writes nothing: **Fill New automation** opens
   this page with the proposed fields filled in as a draft (`?draft=`), which the person reads, changes, previews and saves here.
-  A card for a new automation never confirms on its own, wherever the conversation is. Where none is set up, the page says the
-  form is filled by hand, with **Set up the Assistant**.
+  Each part then says what the draft set, and Limits opens where it sets a limit. The page says the draft is the Assistant's only
+  where the card it names (`from`) is in the person's own conversation and proposed these very fields; any other link's fields
+  are said to be a link's. A draft fills a fresh form, so what was typed before it opened is not kept. A card for a new
+  automation never confirms on its own, wherever the conversation is. Where none is set up, the page says the form is filled by
+  hand, with **Set up the Assistant**.
 - **Read it back**: Called, Starts when, Runs, Limits, Its chain and Its jobs get, as on the Edit tab. Starts when has a page
   for each kind (`?starts=forge`, `schedule`, `always`, `watch`, `learning`): on the forge, the forge and its event (a label, a
   phrase, a pull request in its forge's own words with review states, or a close with its number, once or every time); on a

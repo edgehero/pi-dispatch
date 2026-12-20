@@ -939,7 +939,8 @@ B12E = ("**Built (#1359)**, at `/automation/triggers/new`, each kind at its `?st
         "Not yet in the console: the watch and learning forms (#1359's next part), its chain's review (#1310), May reach (#1416) and machine labels (#1321), each a tile or a link that names it. "
         "Drawn otherwise than here: Follow-ups, When it asks and the image, skills folder and locks are parts after the bar, each its own preview, and a Confirm of one reloads the tab, which says so; "
         "Starts when reads on the Edit tab, since another start is a new automation; the model's way is a list; on New, an empty list-price box is no limit, so it has no No limit of its own; "
-        "At a plan's reserve reads only, set in the file as before; and the pool has no On column, since the editor's read does not say which sign-in each candidate is on.")
+        "At a plan's reserve reads only, set in the file as before; the pool has no On column, since the editor's read does not say which sign-in each candidate is on; "
+        "and a draft fills a fresh form: what was typed before is not kept, and the sentence is not written again from the fields.")
 HOW_TO_READ = ("The card draws the page first. Under a dashed line come its other tabs, each with its address, and then the card's own explanation: a part opened, a state, another automation, the page as another role reads it. "
                "Those are marked *For whoever builds it, not on the page*, and no page draws them together.\n\n")
 

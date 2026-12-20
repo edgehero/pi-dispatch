@@ -56,6 +56,9 @@ function deployment(key, opts) {
   return path;
 }
 
+/** The Assistant's proposal of a new automation, as its card's link carries it to New automation (the owner's decision 2). */
+const DRAFT = Object.freeze({ kind: "label", forge: "github", labels: ["pi:fix-refund"], flow: "fix", model: "claude-sonnet-5-5", provider: "anthropic", maxTurns: 60, progress: true });
+
 /** The story's file as a newer release wrote it, which does not load here: every tab draws the one card, in doctor's words. */
 function newerDeployment() {
   const dir = tempDir("pd-automation-golden-");
@@ -212,14 +215,14 @@ export const EDITOR = Object.freeze({ defaults: { backend: "local", maxTurns: 30
  * New automation (issue #1359 row 5, the WorkAutomationEdit card) at `query`, over the story's file: with the Assistant set up (`chat`)
  * its sentence, without it the line in its place.
  */
-export async function drawNew({ query = "", role = "operator", readOnly = false, chat = true, editor = EDITOR } = {}) {
+export async function drawNew({ query = "", role = "operator", readOnly = false, chat = true, editor = EDITOR, conversation = null } = {}) {
   const path = await deployment("{}", {});
   const parsed = parsePageQuery("trigger-add", new URLSearchParams(query));
   assert.ok(parsed.query, parsed.refusal);
   const base = await snapshotOf(path, {});
   const snapshot = chat ? { ...base, residents: { state: "read", rows: [{ name: "fleet-chat", entry: { console: true, worker: "build3", venue: "local" }, status: { state: "running", at: new Date(NOW).toISOString(), host: "build3", heartbeatAgeMs: 1000 } }] } } : base;
-  const deps = { fleet: tasksFleet(snapshot), now: () => NOW, deployment: { folder: "pi-dispatch" }, paths: { triggersPath: path, settingsFile: join(dirname(path), "settings.json") }, env: { PI_MAX_COST_USD: "8.00" }, triggerEditor: () => editor };
-  const data = await loadPageData("trigger-add", parsed.query, deps, { role, readOnly });
+  const deps = { fleet: tasksFleet(snapshot), now: () => NOW, deployment: { folder: "pi-dispatch" }, paths: { triggersPath: path, settingsFile: join(dirname(path), "settings.json") }, env: { PI_MAX_COST_USD: "8.00" }, triggerEditor: () => editor, ...(conversation === null ? {} : { fleetChat: { conversation: async () => conversation } }) };
+  const data = await loadPageData("trigger-add", parsed.query, deps, { role, readOnly, person: SESSIONS[role]?.name });
   const ctx = { query: parsed.query, session: SESSIONS[role], data, readOnly, theme: null, flash: null, maxStreams: 4 };
   const drawn = await renderPage("trigger-add", ctx);
   assert.equal(drawn.status, 200);
@@ -257,7 +260,8 @@ export const AUTOMATION_DRAW = Object.freeze({
   "automation-edit-read-only.operator": () => drawAutomation({ page: "trigger-edit", readOnly: true }),
   "automation-edit-because.operator": () => drawAutomation({ page: "trigger-edit", query: "becauseRun=gh-7b21" }),
   "automation-edit-broken.operator": () => drawAutomation({ page: "trigger-edit", newer: true }),
-  "automation-new-draft.operator": () => drawNew({ query: `draft=${encodeURIComponent(JSON.stringify({ kind: "label", forge: "github", labels: ["pi:fix-refund"], flow: "fix", model: "claude-sonnet-5-5", provider: "anthropic", maxTurns: 60, progress: true }))}` }),
+  "automation-new-draft.operator": () => drawNew({ query: `draft=${encodeURIComponent(JSON.stringify(DRAFT))}&from=${encodeURIComponent("c7f3a9e2:call_1")}`, conversation: { id: "c7f3a9e2", messages: [{ id: "m1", role: "assistant", parts: [{ type: "tool-dispatch_trigger_add", toolCallId: "call_1", state: "output-available", output: { kind: "proposal", action: "trigger-add", body: { trigger: DRAFT } } }] }] } }),
+  "automation-new-link.operator": () => drawNew({ query: `draft=${encodeURIComponent(JSON.stringify(DRAFT))}` }),
   "automation-new.operator": () => drawNew(),
   "automation-new-no-assistant.operator": () => drawNew({ chat: false }),
   "automation-new-schedule.operator": () => drawNew({ query: "starts=schedule" }),

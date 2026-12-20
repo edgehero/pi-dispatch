@@ -14,7 +14,7 @@
  */
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
-import { CHAT_ANSWER_DECISIONS, CHAT_ANSWER_KINDS, CHAT_ANSWER_LINE, CHAT_ANSWER_WHY, CHAT_ASKED_LINE, CHAT_ASK_CLOSED_WORDS, CHAT_ASK_ROLES_QUESTION, CHAT_CONFIRMED_WORDS, CHAT_FILLED_WORDS, CHAT_FILL_FOOT, CHAT_FILL_LABEL, CHAT_FILL_TITLE, CHAT_OUTSIDE_LABEL, CHAT_READ_ONLY_CARD, CHAT_UNDONE_WORDS, answerAskedBy, answerChoiceWords, answerSentWords, askStates, cardKey, chatStateLine, confirmedKeys, messageView, proposalLine } from "../chat-parts.mjs";
+import { CHAT_ANSWER_DECISIONS, CHAT_ANSWER_KINDS, CHAT_ANSWER_LINE, CHAT_ANSWER_WHY, CHAT_ASKED_LINE, CHAT_ASK_CLOSED_WORDS, CHAT_ASK_ROLES_QUESTION, CHAT_CONFIRMED_WORDS, CHAT_FILLED_WORDS, CHAT_FILL_FOOT, CHAT_FILL_LABEL, CHAT_FILL_TITLE, fillLine, fillLinkOf, CHAT_OUTSIDE_LABEL, CHAT_READ_ONLY_CARD, CHAT_UNDONE_WORDS, answerAskedBy, answerChoiceWords, answerSentWords, askStates, cardKey, chatStateLine, confirmedKeys, messageView, proposalLine } from "../chat-parts.mjs";
 import { consolePath, parseChatMarkdown } from "../chat-markdown.mjs";
 import { scrubDeep } from "../../chat-scrub.mjs";
 import { clockHtml, timeHtml } from "./common.mjs";
@@ -110,13 +110,13 @@ export const cardRowsHtml = (card) => html`<p class="fc-card__h">${card.title}</
 export function proposalCardHtml(proposal, conv, key, { confirmed = false, canConfirm = true, call = null } = {}) {
   // Confirmed (its note is in the conversation): said, with no Review. On a console that takes no changes: said why.
   const fill = typeof proposal.fill === "string" ? proposal.fill : null;
-  const button = fill === null ? html`<button type="button" class="btn btn--confirm btn--sm" data-chat-review>Review and confirm</button>` : html`<a class="btn btn--sm" href="${fill}" data-chat-fill>${CHAT_FILL_LABEL}</a>`;
+  const button = fill === null ? html`<button type="button" class="btn btn--confirm btn--sm" data-chat-review>Review and confirm</button>` : html`<a class="btn btn--sm" href="${fillLinkOf(fill, conv, call)}" data-chat-fill>${CHAT_FILL_LABEL}</a>`;
   const foot = fill === null ? proposal.card?.foot ?? null : CHAT_FILL_FOOT;
   const actions = confirmed || !canConfirm ? null : html`<div class="fc-card__a">${button}${foot ? html`<span class="fc-card__s">${foot}</span>` : null}</div>`;
   const said = confirmed ? html`<p class="fc-card__s" data-chat-confirmed>${fill === null ? CHAT_CONFIRMED_WORDS : CHAT_FILLED_WORDS}</p>` : !canConfirm ? html`<p class="fc-card__s" data-chat-confirmed>${CHAT_READ_ONLY_CARD}</p>` : html`<p class="fc-card__s" data-chat-confirmed hidden></p>`;
   // Issue #1310: a card bound to its very body (a goal's) asks with its call, as an answer card does.
   const asked = conv ? (proposal.bound === true ? answerAskedBy(conv, call) : `chat=${conv}`) : null;
-  return html`<div class="fc-card" data-chat-ask data-chat-key="${key}"${asked ? html` data-asked-by="${asked}"` : null}><p class="fc-appr__h">${CHAT_ASKED_LINE}</p>${proposal.card ? cardRowsHtml(proposal.card) : fill !== null ? html`<p class="fc-card__h"><span><b>${CHAT_FILL_TITLE}</b> ${proposalLine(proposal.body?.trigger)}</span></p>` : html`<p class="fc-card__h"><span><b>${proposal.action}</b> ${proposalLine(proposal.body)}</span></p>`}${proposal.why ? html`<p class="fc-card__s">${proposal.why}</p>` : null}${actions}${said}</div>`;
+  return html`<div class="fc-card" data-chat-ask data-chat-key="${key}"${asked ? html` data-asked-by="${asked}"` : null}><p class="fc-appr__h">${CHAT_ASKED_LINE}</p>${proposal.card ? cardRowsHtml(proposal.card) : fill !== null ? html`<p class="fc-card__h"><span><b>${CHAT_FILL_TITLE}</b> ${fillLine(proposal.body?.trigger)}</span></p>` : html`<p class="fc-card__h"><span><b>${proposal.action}</b> ${proposalLine(proposal.body)}</span></p>`}${proposal.why ? html`<p class="fc-card__s">${proposal.why}</p>` : null}${actions}${said}</div>`;
 }
 
 /**
