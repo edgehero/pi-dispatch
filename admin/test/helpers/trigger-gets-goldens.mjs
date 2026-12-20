@@ -68,15 +68,16 @@ const PRICED = Object.freeze(["anthropic/claude-sonnet-5-5", "anthropic/claude-o
  * The page. `records` are the trigger's runs in any order, each its own. Everything else the page reads is what `cli.mjs` wires, over
  * a file of one trigger and a snapshot that holds the same file's display: the card reads the file, and the rest of the page the snapshot.
  */
-export async function triggerGetsPage({ role = "operator", readOnly = false, entry = GETS_ENTRY, records = RUNS(), loads = getsHostLoads(), live = HOSTS_BEATING, deps = {}, text = null } = {}) {
+export async function triggerGetsPage({ role = "operator", readOnly = false, entry = GETS_ENTRY, records = RUNS(), loads = getsHostLoads(), live = HOSTS_BEATING, deps = {}, text = null, page = "trigger-history" } = {}) {
   const file = text ?? getsFile(entry);
   const fs = fileOnlyFs(file);
   const { readTriggers } = await import("../../src/read-model.mjs");
   const triggers = readTriggers({ triggersPath: TRIGGER_GETS_PATH, fs });
   const snapshot = { readAt: NOW, triggers, runs: records, waiting: { rows: [] }, schedulers: [], settings: { overlay: {} }, hostBudgets: live, overlayMcp: { servers: [], refused: [], unreadable: null } };
-  const parsed = parsePageQuery("trigger", "index=2");
-  const data = await loadPageData("trigger", parsed.query, { now: () => NOW, env: {}, paths: { triggersPath: TRIGGER_GETS_PATH }, fs, fleet: { snapshot: async () => snapshot, parkedCount: async () => 0 }, hostLoads: async () => loads, triggerEditor: () => EDITOR, pricedModels: () => PRICED, ...deps }, { role, readOnly });
-  return String((await renderPage("trigger", { query: parsed.query, session: role === "viewer" ? VIEWER : OPERATOR, data, readOnly, theme: null })).html);
+  // Issue #1359: the card is on the automation's History tab, What it runs and the Edit form on its Edit tab (`page`).
+  const parsed = parsePageQuery(page, "index=2");
+  const data = await loadPageData(page, parsed.query, { now: () => NOW, env: {}, paths: { triggersPath: TRIGGER_GETS_PATH }, fs, fleet: { snapshot: async () => snapshot, parkedCount: async () => 0 }, hostLoads: async () => loads, triggerEditor: () => EDITOR, pricedModels: () => PRICED, ...deps }, { role, readOnly });
+  return String((await renderPage(page, { query: parsed.query, session: role === "viewer" ? VIEWER : OPERATOR, data, readOnly, theme: null })).html);
 }
 
 /** `page` with the one `from` replaced by `to`: a `from` found any other number of times fails the golden. */

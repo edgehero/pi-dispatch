@@ -1,0 +1,198 @@
+/**
+ * One automation's page (issue #1359, the WorkAutomation card) in the states its card draws, through the console's own page load
+ * and render, over the Tasks board's December story (`task-goldens.mjs`: web#415's approval from Fix frontend issues, web#433 in
+ * line behind it, web#520 working) and a real triggers file in a temp folder, which the reader serve wires for What applies
+ * (`makeAppliesReader`) judges by the worker's own functions. Each golden is the page as its load leaves it: a press's preview is
+ * drawn after the card that asked, as the script leaves it.
+ *
+ * The file is written on first use, and the temp folder helper is loaded then: a module that imports it at its top starts the
+ * test runner in a process that only draws.
+ */
+import assert from "node:assert/strict";
+import { writeFileSync } from "node:fs";
+// Imported with this module, so its root hook removes the folders when the file ends, and not after the first test that made one.
+import { tempDir } from "./temp-dir.mjs";
+import { dirname, join } from "node:path";
+import { parsePauseWindows } from "@edgehero/pi-dispatch/pause-windows";
+import { triggersFileVersionFor } from "@edgehero/pi-dispatch/triggers";
+import { makeAppliesReader } from "../../src/applies-view.mjs";
+import { readTriggers } from "../../src/read-model.mjs";
+import { loadPageData, pagePanels, parsePageQuery, renderPage } from "../../src/console/pages.mjs";
+import { TASKS_NOW, tasksFleet, tasksSnapshot } from "./task-goldens.mjs";
+
+const NOW = TASKS_NOW;
+const MIN = 60_000;
+const HOUR = 60 * MIN;
+const ago = (ms) => NOW - ms;
+
+/** The Fix frontend issues grant (the card's): in shadow, its paths and limits, the review after its checks. */
+export const GRANT = Object.freeze({ mode: "shadow", from: ["label"], paths: ["docs/**", "src/export/**"], maxFiles: 10, maxLines: 300, checksWaitMinutes: 120, review: { flow: "review", maxCostUsd: "0.30" } });
+
+/** The automations of the card's story, by row: a schedule in a folder, Fix frontend issues, the comment rule, and a label rule with only its skill. */
+const entries = ({ grant = GRANT, off = false, mayMerge = false } = {}) => [
+  { name: "Tidy the site folder", on: { type: "cron", id: "tidy-site", pattern: "0 4 * * *" }, run: { kind: "local", folder: "/srv/site", flow: "tidy", task: "PRIVATE TASK CANARY" } },
+  { name: "Fix frontend issues", ...(off ? { off: true } : {}), on: { type: "label", any: ["pi:frontend"] }, run: { kind: "github", flow: "frontend-fix", resume: true, awaitInput: true, maxCostUsd: "5.00", instructions: "This repo uses pnpm. Run pnpm test:ui before you push.\nNever edit generated files under src/gen.", ...(grant === null ? {} : { mergeGrant: grant }), ...(mayMerge ? { mayMerge: true } : {}) } },
+  { name: "Answer @pi in comments", on: { type: "comment", phrase: "@pi" }, run: { kind: "github", flow: "fix", resume: true } },
+  { on: { type: "label", any: ["pi:docs"] }, run: { kind: "github", flow: "docs-fix" } },
+];
+
+const folders = new Map();
+/**
+ * A deployment's folder for one variant of the file, written once: its triggers file. The schedule's folder is a fixed path, so
+ * the entry's digest, which its forms carry, is the same on every run.
+ */
+function deployment(key, opts) {
+  if (folders.has(key)) return folders.get(key);
+  const dir = tempDir("pd-automation-golden-");
+  const doc = { triggers: entries(opts) };
+  writeFileSync(join(dir, "triggers.json"), `${JSON.stringify({ version: triggersFileVersionFor(doc), ...doc }, null, 2)}\n`);
+  const path = join(dir, "triggers.json");
+  folders.set(key, path);
+  return path;
+}
+
+/** The triggers file a golden of `file`'s variant draws, for a preview over the same bytes (the grant's Turn shadow off). */
+export const automationTriggersPath = (file = {}) => deployment(JSON.stringify(file), file);
+
+/** A run's record as the history keeps it: Fix frontend issues' runs on web, the schedule's on mini1. */
+const record = (jobId, over = {}) => ({ jobId, kind: "github", target: "acme/web#415", project: "web", flow: "frontend-fix", triggerIndex: 1, triggerType: "label", host: "mini2", outcome: "completed", reason: "ok", startedAt: new Date(ago(40 * MIN)).toISOString(), endedAt: new Date(ago(30 * MIN)).toISOString(), ...over });
+const RECORDS = Object.freeze([
+  record("gh-7b21", { reason: "awaiting-approval", approval: { requestId: "b".repeat(64), action: "budget-raise" }, endedAt: new Date(ago(12 * MIN)).toISOString() }),
+  record("gh-512", { target: "acme/web#512", startedAt: new Date(ago(9 * HOUR)).toISOString(), endedAt: new Date(ago(8 * HOUR)).toISOString() }),
+  record("gh-516", { target: "acme/web#516", startedAt: new Date(ago(2 * HOUR)).toISOString(), endedAt: new Date(ago(HOUR)).toISOString() }),
+  record("repeat:tidy-site:1759896000000", { kind: "local", target: null, project: "ops", flow: "tidy", triggerIndex: null, triggerType: null, host: "mini1", startedAt: new Date(ago(36 * HOUR)).toISOString(), endedAt: new Date(ago(35 * HOUR)).toISOString() }),
+]);
+
+/**
+ * Each machine's doctor run, with its word on the merge identity (`merge.identity`, `merge.identity-none`), as doctor publishes a
+ * check that passed: its id and level, no label (`INT-DOCTOR-RESULTS-KEY`).
+ */
+const DOCTOR = Object.freeze({ hosts: [
+  { name: "mini1", at: ago(4 * MIN), checks: [{ id: "merge.identity", level: "ok" }] },
+  { name: "mini2", at: ago(6 * MIN), checks: [{ id: "merge.identity", level: "ok" }] },
+  { name: "build3", at: ago(9 * MIN), checks: [{ id: "merge.identity-none", level: "ok" }] },
+], more: 0 });
+
+/** What a host publishes of its triggers file's schedules: the fingerprint, their count and its clock. */
+const hostCron = (fp, count, tz = "Europe/Amsterdam") => ({ fpCron: fp, cronCount: count, tz });
+
+/**
+ * The snapshot as the reader reads it: the board's story, this file's rows, the runs, the machines with what applies reads of
+ * them, and each variant's state: a quiet window now (`quiet`), every machine's network proxy down (`proxy`), Valkey not answering for the
+ * counters (`unread`), the machines' files apart (`apart`), a schedule nobody serves (`unserved`) or one another machine serves.
+ */
+async function snapshotOf(path, { quiet = false, proxy = "ok", unread = false, apart = false, zones = false, installed = false } = {}) {
+  const base = await tasksSnapshot();
+  const view = readTriggers({ triggersPath: path });
+  const hosts = base.hostBudgets.map((h, i) => ({ ...h, image: "pi-job:5.7.3", version: "5.7.3", triggersVersion: "23", jobDataVersion: "26", settingsVersion: "2", pauseWindowsVersion: "1", credProviders: ["openrouter", "anthropic"], backends: { default: "local", blessed: ["local"] }, concurrency: "2", budgetRunning: String(Array.isArray(h.jobs) ? h.jobs.length : 0), usedMemMiB: "0", usedCpuCenti: "0", ...hostCron("9f3a1c0d4b2e7a61", 1, zones && i === 1 ? "UTC" : "Europe/Amsterdam") }));
+  const all = apart ? [...hosts, { ...hosts[0], name: "build3", jobs: [], ...hostCron("0c4e8b2a6f1d3957", 0) }] : hosts;
+  return {
+    ...base,
+    readAt: NOW,
+    triggers: view,
+    triggerInstructions: { 1: "This repo uses pnpm. Run pnpm test:ui before you push.\nNever edit generated files under src/gen." },
+    triggerTasks: { 0: "PRIVATE TASK CANARY" },
+    runs: [...RECORDS],
+    recordDetails: new Map(RECORDS.map((r) => [r.jobId, r])),
+    recordsWhole: true,
+    settings: { overlay: {} },
+    hostBudgets: all,
+    doctor: { ...DOCTOR, hosts: [...DOCTOR.hosts.map((h) => (h.name !== "build3" && proxy !== "ok" ? { ...h, checks: [...h.checks, { id: "egress.proxy", level: proxy }] } : h))] },
+    doctorSelf: "mini1",
+    defaultBackend: "local",
+    pauseWindows: { windows: quiet ? parsePauseWindows(JSON.stringify({ windows: [{ scope: "github:acme/web", from: "15:00", to: "18:00", tz: "UTC" }] }), "fixture") : [] },
+    scopedLimits: { limits: [] },
+    ...(unread
+      ? { queue: { pausedState: null, pausedPartial: true, counts: {}, fleetDegraded: "registry" }, budget: null, dollars: null, scopedBudget: null }
+      : { queue: { ...base.queue, pausedState: false }, budget: { day: 19, week: 60, month: 180, tokensToday: 9_200_000 }, dollars: { rows: [{ ledger: "deployment", name: null, index: null, window: "day", counterMicros: 15_040_000 }, { ledger: "deployment", name: null, index: null, window: "week", counterMicros: 61_200_000 }] }, scopedBudget: { rows: [] } }),
+    schedulers: installed ? [{ key: "tidy-site", name: "tidy-site", pattern: "0 4 * * *", every: null, next: NOW + 12 * HOUR, overdueMs: null, project: "ops" }] : [],
+    schedulersReadInPart: false,
+    subscriptionAuth: { state: "ready", partial: false, connections: [] },
+  };
+}
+
+/** What the gate's journal holds of Fix frontend issues' runs, and the stop every worker reads. */
+const JOURNAL = Object.freeze({
+  decisions: [
+    { v: 1, runId: "gh-529", outcome: "waiting", pullRequest: 529, facts: { checks: "pending", branch: "ready" }, at: ago(10 * MIN) },
+    { v: 1, runId: "gh-523", outcome: "would-merge", pullRequest: 523, facts: { checks: "passed", branch: "ready" }, at: ago(52 * MIN) },
+    { v: 1, runId: "gh-517", outcome: "left", reason: "file-off-paths", pullRequest: 517, facts: { branch: "ready" }, at: ago(3 * HOUR) },
+    { v: 1, runId: "gh-510", outcome: "would-merge", pullRequest: 510, facts: { branch: "ready" }, agreement: { person: "merged", at: ago(5 * HOUR) }, at: ago(6 * HOUR) },
+    { v: 1, runId: "gh-505", outcome: "left", reason: "floor", pullRequest: 505, facts: { branch: "ready" }, agreement: { person: "closed", at: ago(20 * HOUR) }, at: ago(22 * HOUR) },
+  ],
+  counts: { wouldMerge: 10, merged: 0, left: 14, waiting: 1, agreed: 8, disagreed: 1, pending: 15 },
+  total: 25,
+});
+const gate = ({ stopped = false, branch = "ready", journal = JOURNAL } = {}) => ({
+  journal: async () => (branch === "ready" ? journal : { ...journal, decisions: journal.decisions.map((d) => ({ ...d, facts: { ...d.facts, branch } })) }),
+  stopOf: async () => (stopped ? { row: { by: "ops", at: Date.UTC(2026, 9, 8, 14, 20) } } : { row: null }),
+});
+
+/** The reader serve wires for What applies (`cli.mjs` `applies`), over the file and the deployment's settings. */
+const readerOf = (path, { unread = false } = {}) => makeAppliesReader({
+  triggersPath: path, now: () => NOW,
+  readEnv: () => ({ env: { PI_DAILY_CAP: "200", PI_MAX_COST_USD: "8.00", PI_DAILY_COST_USD: "25.00", PI_WEEKLY_COST_USD: "120.00", PI_PROVIDER: "openrouter", PI_MODEL: "qwen/qwen3-coder" }, unread: [], hazardLine: null }),
+  readNow: async (needs) => (unread ? null : { canary: false, cooldowns: new Map(needs.refs.map((ref) => [ref, null])), locks: new Map(), windows: [] }),
+});
+
+const SESSIONS = Object.freeze({ operator: Object.freeze({ name: "ops", role: "operator" }), viewer: Object.freeze({ name: "watcher", role: "viewer" }), agent: Object.freeze({ name: "agent-1", role: "agent" }) });
+
+/**
+ * One tab of the automation at `index` (its Overview by default) for `role`, over a variant of the story. Each panel it streams is
+ * checked to be the page's own. `file` names the triggers file's variant, `state` the snapshot's, `merging` the gate's.
+ */
+export async function drawAutomation({ page = "trigger", index = 1, role = "operator", readOnly = false, query = "", file = {}, state = {}, merging = {}, fire = null, zone = null } = {}) {
+  const path = await deployment(JSON.stringify(file), file);
+  const parsed = parsePageQuery(page, new URLSearchParams(`index=${index}${query === "" ? "" : `&${query}`}`));
+  assert.ok(parsed.query, parsed.refusal);
+  const snapshot = await snapshotOf(path, state);
+  const deps = {
+    fleet: { ...tasksFleet(snapshot), followUpTotals: async () => ({ sent: 3, green: 2, would: { checks: 0, conflict: 0 }, wouldWeek: { checks: 0, conflict: 0 }, stopped: { "follow-up-repeat": 1 }, partial: false }) },
+    now: () => NOW,
+    deployment: { folder: "pi-dispatch" },
+    // The deployment's settings beside the file (none written: the overlay is empty) and its job cap, which caps a follow-up too.
+    paths: { triggersPath: path, settingsFile: join(dirname(path), "settings.json") },
+    env: { PI_MAX_COST_USD: "8.00" },
+    mergeGate: gate(merging),
+    applies: readerOf(path, state),
+    scheduleZones: async () => (zone === null ? {} : { "tidy-site": zone }),
+    triggerFireCheck: async () => fire ?? { refusal: "Fire now could not be checked here." },
+    triggerEditor: () => ({ defaults: { backend: "local", maxTurns: 30, mayMerge: false, privateEndpoints: "none", packages: true, models: "unrestricted", maxCostUsd: "8.00" }, backends: [{ name: "local", serves: { liveTranscript: "yes", steering: "yes", recovery: "yes", sandboxShell: "yes" } }], forges: ["github"], flows: [{ name: "frontend-fix", tier: "repository" }] }),
+  };
+  const data = await loadPageData(page, parsed.query, deps, { role, readOnly });
+  // An agent's load is already its copy (`agentReadProjection`), as the console hands it.
+  const ctx = { query: parsed.query, session: SESSIONS[role], data, readOnly, theme: null, flash: null, maxStreams: 4 };
+  const drawn = await renderPage(page, ctx);
+  assert.equal(drawn.status, 200);
+  for (const { id, html } of await pagePanels(page, ctx)) assert.ok(String(drawn.html).includes(`id="${id}" data-panel>${html}</`), `${page}: panel ${id}`);
+  return String(drawn.html);
+}
+
+/** The goldens, `panels/<state>.<role>`: the card's page, its tabs and each state its card draws. */
+export const AUTOMATION_DRAW = Object.freeze({
+  "automation.operator": () => drawAutomation(),
+  "automation.viewer": () => drawAutomation({ role: "viewer" }),
+  "automation-agent.viewer": () => drawAutomation({ role: "agent" }),
+  "automation-read-only.operator": () => drawAutomation({ readOnly: true }),
+  "automation-turned-off.operator": () => drawAutomation({ file: { off: true } }),
+  "automation-held.operator": () => drawAutomation({ state: { quiet: true } }),
+  "automation-refused.operator": () => drawAutomation({ state: { proxy: "fail" } }),
+  "automation-unread.viewer": () => drawAutomation({ role: "viewer", state: { unread: true } }),
+  "automation-unset.operator": () => drawAutomation({ index: 3 }),
+  "automation-no-row.operator": () => drawAutomation({ index: 9 }),
+  "automation-tasks.operator": () => drawAutomation({ page: "trigger-tasks" }),
+  "automation-tasks.viewer": () => drawAutomation({ page: "trigger-tasks", role: "viewer" }),
+  "automation-merging.operator": () => drawAutomation({ page: "trigger-merging" }),
+  "automation-merging.viewer": () => drawAutomation({ page: "trigger-merging", role: "viewer" }),
+  "automation-merging-agent.viewer": () => drawAutomation({ page: "trigger-merging", role: "agent" }),
+  "automation-merging-stopped.operator": () => drawAutomation({ page: "trigger-merging", merging: { stopped: true, branch: "code-owners" } }),
+  "automation-no-grant.operator": () => drawAutomation({ page: "trigger-merging", file: { grant: null } }),
+  "automation-edit.operator": () => drawAutomation({ page: "trigger-edit" }),
+  "automation-edit.viewer": () => drawAutomation({ page: "trigger-edit", role: "viewer" }),
+  "automation-history.operator": () => drawAutomation({ page: "trigger-history" }),
+  "automation-schedule-unserved.operator": () => drawAutomation({ index: 0 }),
+  "automation-schedule-held.operator": () => drawAutomation({ index: 0, state: { apart: true, zones: true, installed: true } }),
+  "automation-schedule-elsewhere.operator": () => drawAutomation({ index: 0, state: { installed: true }, fire: { refusal: "This cron trigger is served on another host. Fire it from that host's console. Nothing was queued." }, zone: { zone: "Europe/Amsterdam", hosts: ["mini2"] } }),
+});
+
+export const AUTOMATION_PANEL_STATES = Object.freeze(Object.keys(AUTOMATION_DRAW));

@@ -10,7 +10,7 @@
  */
 import * as ui from "../kit.mjs";
 import { hrefOf } from "../addresses.mjs";
-import { PROJECT_TABS, sectionOf } from "../sections.mjs";
+import { AUTOMATION_TABS, PROJECT_TABS, sectionOf } from "../sections.mjs";
 
 /** The tab a page that draws a row counts as: a board as Watch, a starter as Starters; any other page as itself. */
 const COUNTS_AS = Object.freeze({ "watch-board": "watch", starter: "starters", "answer-rules": "parked" });
@@ -32,6 +32,20 @@ export function projectTabs(view) {
   const id = view?.query?.id;
   if (typeof id !== "string" || id === "") return null;
   return ui.tabs(PROJECT_TABS.map(([page, label, icon]) => ({ href: hrefOf(page, { id }), label, icon, current: view.page === page })), { label: "Project views" });
+}
+
+/**
+ * Issue #1359: one automation's tab row (the WorkAutomation card's): its Overview, its tasks, its Edit tab, its merging and its
+ * history, each at the row the page's query names. Every tab is a link with its own address, so it works with no script.
+ */
+export function automationPageTabs(view) {
+  const index = view?.query?.index;
+  if (!Number.isSafeInteger(index)) return null;
+  // A page opened from a refused run keeps that run on every tab, so a fix confirmed on its Edit or History tab is linked to it.
+  const because = typeof view.query.becauseRun === "string" ? { becauseRun: view.query.becauseRun } : {};
+  // Its Edit tab is Settings to a reader who changes nothing there (the card's viewer and read-only console).
+  const edit = view?.role === "operator" && view?.readOnly !== true ? "Edit" : "Settings";
+  return ui.tabs(AUTOMATION_TABS.map(([page, label, icon]) => ({ href: hrefOf(page, { index, ...because }), label: page === "trigger-edit" ? edit : label, icon, current: view.page === page })), { label: "Automation views" });
 }
 
 /** The panels that draw a row. */

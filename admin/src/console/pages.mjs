@@ -36,7 +36,9 @@ import { zeroTouchView } from "../zero-touch-view.mjs";
  * THE FRAME is shell.mjs's Pulse navigation and title bar. Pages compose panels in PAGE_LAYOUT;
  * every screen now uses the same kit (#750).
  */
-import { triggerOn, triggerRuns, triggerRun, triggerEdit, triggerTrust, triggerMergeGrant, triggerKinds, triggerChange, triggerAdd, triggerKindHelp, triggerForgeWords, triggerRefusals, triggerTitle } from "./panels/trigger.mjs";
+import { triggerOn, triggerRuns, triggerRun, triggerEdit, triggerKinds, triggerChange, triggerAdd, triggerKindHelp, triggerForgeWords, triggerRefusals } from "./panels/trigger.mjs";
+import { automationApplies, automationBranch, automationChain, automationClasses, automationDecisions, automationDelivered, automationDescription, automationFloor, automationGrant, automationHeadEnd, automationSchedulesHeld, automationHold, automationMergeShort, automationOf, automationOff, automationRequestIds, automationStop, automationTasks, automationTasksTools, automationTitle, automationUnserved, automationYou, automationCardKeep, AUTOMATION_TASKS_AS, AUTOMATION_TASKS_SHOW } from "./panels/automation-page.mjs";
+import { automationSettings, automationTrust } from "./panels/automation-fields.mjs";
 import { triggerFollowUpEdit, triggerFollowUps } from "./panels/trigger-follow.mjs";
 import { deploymentCapOf, followUpSettingsOf } from "../follow-up-view.mjs";
 import { triggerGets, triggerGetsHow } from "./panels/trigger-gets.mjs";
@@ -94,13 +96,13 @@ import { TIMELINE_ROWS, TIMELINE_ZOOMS } from "./timeline.mjs";
 import { auditAbout, auditChain, auditFilter } from "./panels/audit.mjs";
 import { AUDIT_PARAMS, auditQueryString, parseAuditQuery, readAuditView } from "./audit-view.mjs";
 import { SPEND_PANELS, SPEND_LAYOUTS, spendControls, spendTabs, spendTabsRow, spendDescription } from "./panels/spend.mjs";
-import { TRIGGER_STEPS_PLACES, skillOpened, skillsHeadline, skillsList, skillsToFix, skillsWhere, triggerSteps } from "./panels/skills.mjs";
+import { TRIGGER_STEPS_PLACES, skillOpened, skillsHeadline, skillsList, skillsToFix, skillsWhere } from "./panels/skills.mjs";
 import { COUNCIL_ID_RE, councilIdOfRow, councilsForAgent } from "../council-view.mjs";
 import { councilCount, councilCrumb, councilEnd, councilHeadline, councilJob, councilKnew, councilList, councilNow, councilRecords, councilRequest, councilTitle, councilVotes } from "./panels/council.mjs";
 import { projectSkillsView, skillMembersOf, skillsForAgent, triggerMembers } from "../skills-view.mjs";
 import { SKILL_NAME_RE } from "@edgehero/pi-dispatch/flow-gate";
 import { roadmapAskOf, roadmapRequestId } from "@edgehero/pi-dispatch/roadmap-request";
-import { automationTabs, fleetSectionTabs, projectTabs, projectsSectionTabs, sectionTabs, settingsTabs } from "./panels/section-tabs.mjs";
+import { automationPageTabs, automationTabs, fleetSectionTabs, projectTabs, projectsSectionTabs, sectionTabs, settingsTabs } from "./panels/section-tabs.mjs";
 import { projectsList, projectsStuck, projectWaiting, projectSettingsSummary } from "./panels/projects.mjs";
 import { nowByProject, projectGoals, projectNow, projectsTimeline, roadmapChanges, roadmapDrive, roadmapGoals, roadmapLanes, roadmapSettings, roadmapState, roadmapTimeline, roadmapWaiting } from "./panels/roadmap.mjs";
 import { listAbout, listChanges, listLanes, listsIndex, listsState } from "./panels/lists.mjs";
@@ -251,7 +253,12 @@ export const PAGES = Object.freeze({
   // Issue #1136: residents, a tab of Fleet, and one resident's page.
   residents: Object.freeze({ path: PAGE_PATHS["residents"], auth: "viewer", live: true, title: "Residents", nav: null, icon: "fleet", section: "automation" }),
   resident: Object.freeze({ path: PAGE_PATHS["resident"], auth: "viewer", live: true, title: "Resident", nav: null, icon: "fleet", section: "automation" }),
-  trigger: Object.freeze({ path: PAGE_PATHS["trigger"], auth: "viewer", live: false, title: "Trigger", nav: null, icon: "config", section: "automation" }),
+  // Issue #1359: one automation's page (the WorkAutomation card), its Overview and its four other tabs, each at its row.
+  trigger: Object.freeze({ path: PAGE_PATHS["trigger"], auth: "viewer", live: false, title: "Automation", nav: null, icon: "bolt", section: "automation" }),
+  "trigger-tasks": Object.freeze({ path: PAGE_PATHS["trigger-tasks"], auth: "viewer", live: false, title: "Automation", nav: null, icon: "bolt", section: "automation" }),
+  "trigger-edit": Object.freeze({ path: PAGE_PATHS["trigger-edit"], auth: "viewer", live: false, title: "Automation", nav: null, icon: "bolt", section: "automation" }),
+  "trigger-merging": Object.freeze({ path: PAGE_PATHS["trigger-merging"], auth: "viewer", live: false, title: "Automation", nav: null, icon: "bolt", section: "automation" }),
+  "trigger-history": Object.freeze({ path: PAGE_PATHS["trigger-history"], auth: "viewer", live: false, title: "Automation", nav: null, icon: "bolt", section: "automation" }),
   "trigger-check": Object.freeze({ path: PAGE_PATHS["trigger-check"], auth: "viewer", live: false, title: "Check an event", nav: null, icon: "bolt", section: "automation" }),
   "trigger-add": Object.freeze({ path: PAGE_PATHS["trigger-add"], auth: "operator", live: false, title: "Add a trigger", nav: null, icon: "config", section: "automation" }),
   config: Object.freeze({ path: PAGE_PATHS["config"], auth: "viewer", live: false, title: "Settings", nav: "Settings", icon: "config", section: "settings" }),
@@ -291,6 +298,9 @@ export const PAGES = Object.freeze({
 for (const name of Object.keys(PAGE_PATHS)) if (!Object.hasOwn(PAGES, name)) throw new Error(`pages: the address table names ${name}, which is no page`);
 for (const [name, spec] of Object.entries(PAGES)) if (spec.path !== PAGE_PATHS[name]) throw new Error(`pages: ${name}'s path is not the address table's`);
 
+/** Issue #1359: the pages of one automation, its Overview first: each reads its row, and draws its head and its tab row. */
+export const TRIGGER_PAGES = Object.freeze(["trigger", "trigger-tasks", "trigger-edit", "trigger-merging", "trigger-history"]);
+
 /**
  * Issue #1259: whether a project's runs name a project the projects file, read whole, does not hold: its Runs tab is then
  * the same 404 as its Overview. A file that could not be read says nothing, so the tab draws what the history holds.
@@ -318,6 +328,9 @@ function tabRowOf(name, view) {
   if (["secrets", "connections", "devices", "audit", "updates"].includes(name)) return settingsTabs(view);
   if (["automation", "trigger-check", "watch", "watch-board", "dispatchers", "starters", "starter"].includes(name)) return automationTabs(view);
   if (["project", "project-home", "project-runs", "project-roadmap", "project-skills"].includes(name)) return projectTabs(view);
+  // Issue #1359: an automation's own tabs, and on its Tasks tab what it shows and how.
+  if (name === "trigger-tasks") return html`${automationPageTabs(view)}${automationTasksTools(view)}`;
+  if (TRIGGER_PAGES.includes(name)) return automationPageTabs(view);
   if (["projects", "projects-timeline", "projects-lists"].includes(name)) return projectsSectionTabs(view);
   return null;
 }
@@ -387,7 +400,14 @@ const PAGE_PANELS = Object.freeze({
   locks: [["p-locks-tabs", locksTabs], ["p-wlk-list", locksList], ["p-wlk-line", locksLine], ["p-wlk-how", locksHow], ["p-wlk-states", locksStates]],
   venue: [["p-venue", venueSummary], ["p-venue-serves", venueServes], ["p-venue-hosts", venueHosts], ["p-venue-props", venueProperties], ["p-venue-fix", venueFix], ["p-venue-compare", venueCompare]],
   config: [["cf-navigation", configNavigation], ["cf-settings", configSettings], ["cf-triggers", configTriggers], ["cf-pause-windows", configPauseWindows], ["cf-scoped-limits", configScopedLimits], ["cf-projects", configProjects], ["cf-files", configFiles], ["cf-unset", configUnset], ["cf-mcp-servers", configMcp], ["cf-packages", configPackages], ["cf-secret-profiles", configSecretProfiles], ["cf-secret-bundles", configSecretBundles]],
-  trigger: [["p-trigger-on", triggerOn], ["p-trigger-runs", triggerRuns], ["p-trigger-gets", triggerGets], ["p-trigger-gets-how", triggerGetsHow], ["p-trigger-steps", triggerSteps], ["p-trigger-run", triggerRun], ["p-trigger-edit", triggerEdit], ["p-trigger-trust", triggerTrust], ["p-trigger-follow", triggerFollowUps], ["p-trigger-follow-edit", triggerFollowUpEdit], ["p-trigger-merge", triggerMergeGrant], ["p-trigger-council", triggerCouncil], ["p-trigger-kinds", triggerKinds], ["p-trigger-change", triggerChange]],
+  // Issue #1359: one automation's page, the WorkAutomation card: its Overview, its Tasks tab and its Merging tab, as the card
+  // draws them; its Edit and History tabs hold today's trigger page's parts until their cards are built (WorkAutomationEdit,
+  // WorkAutomationHistory), with Every field and Who and what it trusts at the Edit tab's foot.
+  trigger: [["p-wat-off", automationOff], ["p-wat-you", automationYou], ["p-wat-held", automationSchedulesHeld], ["p-wat-unserved", automationUnserved], ["p-wat-chain", automationChain], ["p-wat-applies", automationApplies], ["p-wat-follow", triggerFollowUps], ["p-wat-merge", automationMergeShort], ["p-wat-delivered", automationDelivered], ["p-wat-hold", automationHold]],
+  "trigger-tasks": [["p-wat-tasks", automationTasks]],
+  "trigger-merging": [["p-wat-grant", automationGrant], ["p-wat-decisions", automationDecisions], ["p-wat-stop", automationStop], ["p-wat-branch", automationBranch], ["p-wat-floor", automationFloor], ["p-wat-classes", automationClasses]],
+  "trigger-history": [["p-trigger-runs", triggerRuns], ["p-trigger-gets", triggerGets], ["p-trigger-gets-how", triggerGetsHow], ["p-trigger-kinds", triggerKinds], ["p-trigger-change", triggerChange]],
+  "trigger-edit": [["p-trigger-on", triggerOn], ["p-trigger-follow-edit", triggerFollowUpEdit], ["p-trigger-council", triggerCouncil], ["p-trigger-run", triggerRun], ["p-trigger-edit", triggerEdit], ["p-wae-settings", automationSettings], ["p-wae-trust", automationTrust]],
   "trigger-add": [["p-trigger-add", triggerAdd], ["p-kinds", triggerKindHelp], ["p-forge-words", triggerForgeWords], ["p-refusals", triggerRefusals]],
   // Issue #1359: the WorkWatchLearn card's watch half (`watch.mjs`): the sources, the rules and one rule's findings, then the
   // forms the rows' Change and Add open until the automation's own forms come; and a rule's board with one finding opened.
@@ -454,7 +474,13 @@ const PAGE_LAYOUT = Object.freeze({
   project: [{ cls: "cards-3 project-kpis", items: ["p-proj-spend", "p-proj-runs", "p-proj-size"] }, { cls: "cols project-layout", items: [{ cls: "stack", items: ["p-proj-council", "p-proj-loads", "p-proj-members", "p-proj-sizing", "p-proj-recent"] }, { cls: "stack", items: ["p-proj-defaults", "p-proj-alloc", "p-proj-limits", "p-proj-bundle", "p-proj-triggers", "p-proj-delete"] }] }],
   ...SPEND_LAYOUTS,
   config: [{ cls: "stack", items: ["cf-navigation"] }, { cls: "cols cols--wide-side config-layout", items: [{ cls: "stack", items: ["cf-settings", "cf-triggers", "cf-pause-windows", "cf-scoped-limits", "cf-projects", "cf-files"] }, { cls: "stack", items: ["cf-unset", "cf-mcp-servers", "cf-packages", "cf-secret-profiles", "cf-secret-bundles"] }] }],
-  trigger: [{ cls: "cols config-layout", items: [{ cls: "stack", items: ["p-trigger-on", "p-trigger-follow", "p-trigger-follow-edit", "p-trigger-steps", "p-trigger-runs", "p-trigger-gets", "p-trigger-run", "p-trigger-edit"] }, { cls: "stack", items: ["p-trigger-gets-how", "p-trigger-trust", "p-trigger-merge", "p-trigger-council", "p-trigger-kinds", "p-trigger-change"] }] }],
+  // Issue #1359, the WorkAutomation card: what is off and what needs you first, a schedule's machines above its chain, then What
+  // applies, beside them its follow-ups and its merging in short, and last the two tiles that wait.
+  trigger: [{ cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wat-off", "p-wat-you", "p-wat-held", "p-wat-unserved", "p-wat-chain", "p-wat-applies"] }, { cls: "wf-stack", items: ["p-wat-follow", "p-wat-merge"] }] }, { cls: "cards-2", items: ["p-wat-delivered", "p-wat-hold"] }],
+  "trigger-tasks": ["p-wat-tasks"],
+  "trigger-merging": [{ cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wat-grant", "p-wat-decisions"] }, { cls: "wf-stack", items: ["p-wat-stop", "p-wat-branch", "p-wat-floor", "p-wat-classes"] }] }],
+  "trigger-history": [{ cls: "cols config-layout", items: [{ cls: "stack", items: ["p-trigger-runs", "p-trigger-gets"] }, { cls: "stack", items: ["p-trigger-gets-how", "p-trigger-kinds", "p-trigger-change"] }] }],
+  "trigger-edit": [{ cls: "cols config-layout", items: [{ cls: "stack", items: ["p-trigger-on", "p-trigger-follow-edit", "p-trigger-run", "p-trigger-edit"] }, { cls: "stack", items: ["p-trigger-council"] }] }, { cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wae-settings"] }, { cls: "wf-stack", items: ["p-wae-trust"] }] }],
   // Issue #1191: the FleetChat card's three columns: the conversations, the conversation, then about it and the fleet chat.
   chat: [{ cls: "fc-layout", items: ["p-chat-list", "p-chat", { cls: "stack", items: ["p-chat-about", "p-chat-resident"] }] }],
   // Issue #1359: the WorkAutomations card's starters: what is applied, the nine, then a starter from outside beside the Assistant's.
@@ -622,6 +648,11 @@ const PAGE_PARAMS = Object.freeze({
   // Issue #1359: the list's filter by kind (`AUTOMATION_FILTERS`) and by project.
   automation: ["kind", "project"],
   trigger: ["index"],
+  // Issue #1359: one automation's tabs; its Tasks tab shows its open tasks or all of them, as lanes or a list.
+  "trigger-tasks": ["index", "show", "as"],
+  "trigger-edit": ["index"],
+  "trigger-merging": ["index"],
+  "trigger-history": ["index"],
   "trigger-check": [],
   "trigger-add": ["recipe"],
   watch: ["rule"],
@@ -731,10 +762,19 @@ export function parsePageQuery(name, searchParams) {
       if (project !== null && !PROJECT_ID_RE.test(project)) return { refusal: "project must be a project id" };
       return { query: Object.freeze({ kind, ...(project === null ? {} : { project }) }) };
     }
-    case "trigger": {
+    case "trigger":
+    case "trigger-tasks":
+    case "trigger-edit":
+    case "trigger-merging":
+    case "trigger-history": {
       const index = one("index");
       if (index === null || !/^(?:0|[1-9]\d{0,5})$/.test(index)) return { refusal: "index must be a triggers-file index" };
-      return { query: Object.freeze({ index: Number(index) }) };
+      if (name !== "trigger-tasks") return { query: Object.freeze({ index: Number(index) }) };
+      const show = one("show");
+      if (show !== null && !AUTOMATION_TASKS_SHOW.includes(show)) return { refusal: `show must be one of ${AUTOMATION_TASKS_SHOW.join(", ")}` };
+      const as = one("as");
+      if (as !== null && !AUTOMATION_TASKS_AS.includes(as)) return { refusal: `as must be one of ${AUTOMATION_TASKS_AS.join(", ")}` };
+      return { query: Object.freeze({ index: Number(index), ...(show === null || show === "open" ? {} : { show }), ...(as === null || as === "lanes" ? {} : { as }) }) };
     }
     case "connections": {
       const host = one("host");
@@ -1028,7 +1068,8 @@ export function pageQueryString(name, query) {
     if (q.goal === true) p.set("goal", "1");
   }
   if (name === "tasks") for (const k of PAGE_PARAMS.tasks) if (typeof q[k] === "string" && q[k] !== "") p.set(k, q[k]);
-  if (name === "trigger" && Number.isSafeInteger(q.index)) p.set("index", String(q.index));
+  if (TRIGGER_PAGES.includes(name) && Number.isSafeInteger(q.index)) p.set("index", String(q.index));
+  if (name === "trigger-tasks") for (const k of ["show", "as"]) if (typeof q[k] === "string" && q[k] !== "") p.set(k, q[k]);
   if (name === "sandboxes") {
     if (q.gatewaySelect) return new URLSearchParams({ gatewaySelect: "1", host: q.host }).toString();
     if (q.fromRun) p.set("fromRun", q.fromRun);
@@ -1235,7 +1276,13 @@ export const PAGE_READS = Object.freeze({
   // Issue #1359: the list reads what the Triggers list read, the starters for its templates and the drive switches of the
   // roadmaps that drive; the dispatchers' list and what never takes effect are its own reads below.
   automation: ["snapshot", "waiting", "starters", "driveStates"],
-  trigger: ["snapshot", "waiting", "hostLoads"],
+  // Issue #1359: an automation's Overview reads the lanes' cards for what needs you (#1462), with the words and checks of the rows
+  // it draws; its Tasks tab what the board reads for the cards it draws; its History what today's trigger page read.
+  trigger: ["snapshot", "waiting", "workCards", "workTitles", "parkedChecks", "questionChoices", "requestTexts"],
+  "trigger-tasks": ["snapshot", "waiting", "workCards", "activeHolds", "workTitles", "taskProgress", "parkedChecks", "questionChoices", "requestTexts"],
+  "trigger-edit": ["snapshot", "waiting"],
+  "trigger-merging": ["snapshot"],
+  "trigger-history": ["snapshot", "waiting", "hostLoads"],
   "trigger-check": ["snapshot"],
   "trigger-add": ["snapshot"],
   watch: ["parkedCount"],
@@ -1542,7 +1589,20 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
   const passed = () => { cut(); throw new PageDeadlinePassed(); };
   // Issue #1357: what the board's reads ask for, on the board and, for its one task, on that task's own page.
   // `now` with it: which of a lane's tasks a council has is judged by the load's clock, here as where they are drawn.
-  const boardQuery = onBoard ? { ...q, now } : name === "task" ? { open: q.item, only: true } : null;
+  // Issue #1359: an automation's Tasks tab reads for the cards it keeps, which its row's runs say (`automationCardKeep`), judged
+  // over the snapshot once it is read, whichever read asks first.
+  let keepOf = null;
+  const automationKeep = (card) => {
+    if (keepOf === null) {
+      const detail = data.snapshot ? triggerDetailOf(data.snapshot, q.index, { now }) : null;
+      keepOf = detail === null ? () => false : automationCardKeep({ query: q, data: { snapshot: data.snapshot, triggerDetail: detail } }, detail.trigger);
+    }
+    return keepOf(card);
+  };
+  // Issue #1462: the requests an automation's Overview draws (at most 3, `automationRequestIds`), for the reads of their words and checks.
+  let asksOf = null;
+  const automationAsks = () => (asksOf ??= automationRequestIds(data.snapshot ?? null, q.index, { now, triggerDetail: data.snapshot ? triggerDetailOf(data.snapshot, q.index, { now }) : null }));
+  const boardQuery = onBoard ? { ...q, now } : name === "task" ? { open: q.item, only: true } : name === "trigger-tasks" ? { view: q.as === "list" ? "list" : null, all: q.show === "all" ? "done" : null, keep: automationKeep, now } : null;
   const asked = (read) => deadline.settle(read, passed);
   const askedOr = (read, unread) => deadline.settle(read, () => { cut(); return typeof unread === "function" ? unread() : unread; });
   let shortened = false;
@@ -1600,18 +1660,21 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
   // of them (an editor's rename) drew a row beside "The triggers file does not exist." and "Task could not be read."
   // in one answer. Every reader of this load is handed this one reading: the first read's bytes, or its error. Not for
   // an agent, whose load reads no entry of the file at all: its page is the snapshot's.
-  const reading = name === "trigger" && who?.role !== "agent" && typeof deps.paths?.triggersPath === "string" ? oneReading(deps.fs ?? nodeFs, deps.paths.triggersPath) : null;
-  const fireCheck = name === "trigger" && formsDrawn(who)
+  // Issue #1359: every tab of an automation reads its row once, for its head's switch as much as for its parts.
+  const onTrigger = TRIGGER_PAGES.includes(name);
+  const reading = onTrigger && who?.role !== "agent" && typeof deps.paths?.triggersPath === "string" ? oneReading(deps.fs ?? nodeFs, deps.paths.triggersPath) : null;
+  // Fire now is History's; the Overview reads the same check for a schedule that another machine serves (`automationUnserved`).
+  const fireCheck = (name === "trigger" || name === "trigger-history") && formsDrawn(who)
     ? Promise.resolve().then(() => (typeof deps.triggerFireCheck === "function" ? deps.triggerFireCheck(q.index, reading ? { fs: reading } : {}) : { refusal: "Fire now is not available in this deployment." })).catch(() => ({ refusal: FIRE_CHECK_UNREAD }))
     : null;
   const reads = PAGE_READS[name];
   // Files and synchronous work, as it was: nothing here asks Valkey, so none of it is a read to start beside another.
   // Private workspace and opener configuration reads never join /api/state or a viewer's shared load.
-  const privateReads = Boolean((who?.role === "operator" || who?.live === true && who?.role === undefined) && ["sandboxes", "run", "host", "trigger"].includes(name) && deps.sandboxes);
+  const privateReads = Boolean((who?.role === "operator" || who?.live === true && who?.role === undefined) && ["sandboxes", "run", "host", "trigger-edit"].includes(name) && deps.sandboxes);
   if (privateReads) {
     try { const hosts = deps.sandboxes.hosts(); data.sandboxHosts = hosts.config ?? null; data.sandboxHostsProblem = hosts.refusal ?? null; } catch { data.sandboxHosts = null; data.sandboxHostsProblem = "Terminal host configuration could not be read. Inspect its owner, permissions and format."; }
   }
-  if (["config", "trigger", "trigger-add", "automation"].includes(name) && typeof deps.configLocations === "function") data.configLocations = deps.configLocations();
+    if ((["config", "trigger-add", "automation"].includes(name) || onTrigger) && typeof deps.configLocations === "function") data.configLocations = deps.configLocations();
   // The by-id lookups' one question for this load (see above): the hub's, or this request's, read before any of them.
   // Asked only on the two pages that look a job up by its id (issue #988): no other page's load calls the reader before
   // its reads start, so nothing can end an Insights page's load between the start of its assembly above and the reads.
@@ -1642,7 +1705,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     try { data.devices = typeof deps.devices === "function" ? deps.devices() : null; }
     catch { data.devices = null; }
   }
-  if (name === "trigger") {
+  if (onTrigger) {
     // What the card draws, read once with the digest of those same bytes (`readTriggerGetsEntry`), and the digest only where a person's
     // form is drawn, because it covers the entry's prompt and secret references. Not for an agent, whose copy of the data has neither.
     if (reading !== null) {
@@ -1786,8 +1849,8 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
         // Issue #988: a trigger's instruction and task texts are in the triggers file too, and an operator's page said
         // they could not be read. Read here for an operator's own page load alone: never for a viewer or an agent, whose
         // page shows no text, and never for the hub, whose data several sessions share. The file views above keep
-        // dropping the texts for that reason.
-        if (name === "trigger" && who?.role === "operator" && who?.live !== true && typeof deps.paths?.triggersPath === "string") {
+        // dropping the texts for that reason. Issue #1359: on an automation's Edit tab, whose Every field quotes them, and no other.
+        if (name === "trigger-edit" && who?.role === "operator" && who?.live !== true && typeof deps.paths?.triggersPath === "string") {
           try {
             const read = readTriggersWithInstructions({ triggersPath: deps.paths.triggersPath, includeTasks: true, fs: reading });
             data.fileTexts = { instructions: read.instructions ?? {}, tasks: read.tasks ?? {} };
@@ -1948,26 +2011,46 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     }
   };
   const triggerDetailRead = async () => {
-    if (name === "trigger") {
-      if (data.snapshot && typeof deps.fleet?.triggerSkew === "function") {
+    if (onTrigger) {
+      // Which jobs in line a change would refuse: History's Before you change it.
+      if (name === "trigger-history" && data.snapshot && typeof deps.fleet?.triggerSkew === "function") {
         try { data.snapshot = { ...data.snapshot, triggerSkew: { [q.index]: await drawn(() => deps.fleet.triggerSkew(q.index, data.snapshot.waiting, { timeoutMs: within(TRIGGER_SKEW_READ_MS) })) } }; } catch { /* An unreadable skew check remains unknown. */ }
       }
       data.triggerDetail = triggerDetailOf(data.snapshot, q.index, { now });
       // Issue #834: a trigger that holds a merge grant shows the gate's decisions on its runs, read from Valkey.
       const granted = data.snapshot?.triggers?.triggers?.find((t) => t.index === q.index);
       const gateKey = granted?.mergeGrant ? mergeGateKeyOf(granted) : null;
-      if (gateKey !== null && deps.mergeGate) data.mergeGateJournal = await askedOr(() => deps.mergeGate.journal(gateKey), { unread: true });
-      // Issue #1228: the stop every worker reads, for the grant's card: unreadable is said, never read as running.
-      if (gateKey !== null && deps.mergeGate?.stopOf) data.mergeGateStop = await askedOr(() => deps.mergeGate.stopOf(), { unreadable: "error" });
+      const merging = name === "trigger" || name === "trigger-merging";
       // Issue #1309: this deployment's limit, which caps a follow-up too, and what the trigger's follow-ups did. Not for an agent, whose page
       // draws no such card and whose copy of the trigger holds the settings; nor where this trigger can have none, so no other page asks Valkey for it.
-      const follows = who?.role === "agent" ? null : followUpSettingsOf(granted ?? data.triggerGets?.trigger);
-      if (follows !== null) {
-        data.followUps = {
-          deployment: deps.paths ? deploymentCapOf({ rm: { readSettingsView }, paths: deps.paths, env: deps.env, fs: deps.fs }) : null,
-          totals: follows.none || data.triggerDetail === null || typeof deps.fleet?.followUpTotals !== "function" ? { unread: true } : await askedOr(() => deps.fleet.followUpTotals(data.triggerDetail, { whole: data.snapshot?.recordsWhole === true, timeoutMs: within(FOLLOW_UPS_READ_MS) }), { unread: true }),
-        };
-      }
+      const follows = who?.role === "agent" || !["trigger", "trigger-edit"].includes(name) ? null : followUpSettingsOf(granted ?? data.triggerGets?.trigger);
+      // Issue #1325: what applies to its jobs, on its Overview, judged over this load's snapshot by the worker's own functions; a label
+      // rule that names no repository is judged for the repository it last ran in, as the card's rows are.
+      const last = granted === undefined || granted.type === "cron" || typeof granted.repository === "string" ? null : (data.triggerDetail?.lastRuns ?? []).find((r) => typeof r?.target === "string" && typeof r.kind === "string" && r.kind !== "local") ?? null;
+      const place = last === null ? null : { kind: last.kind, repo: last.target.replace(/[#!]\d+$/, "") };
+      // Issue #1359: the reads below need the snapshot alone, so they start together, each ending by its own bound or the deadline.
+      await Promise.all([
+        // Issue #834: a trigger that holds a merge grant shows the gate's decisions on its runs, read from Valkey.
+        async () => { if (merging && gateKey !== null && deps.mergeGate) data.mergeGateJournal = await askedOr(() => deps.mergeGate.journal(gateKey), { unread: true }); },
+        // Issue #1228: the stop every worker reads, for the grant's merging in short on the Overview: unreadable is said, never read
+        // as running. The Merging tab reads it beside the snapshot (`mergeStopRead`).
+        async () => { if (name === "trigger" && gateKey !== null && deps.mergeGate?.stopOf) data.mergeGateStop = await askedOr(() => deps.mergeGate.stopOf(), { unreadable: "error" }); },
+        async () => {
+          if (follows === null) return;
+          data.followUps = {
+            deployment: deps.paths ? deploymentCapOf({ rm: { readSettingsView }, paths: deps.paths, env: deps.env, fs: deps.fs }) : null,
+            totals: follows.none || name !== "trigger" || data.triggerDetail === null || typeof deps.fleet?.followUpTotals !== "function" ? { unread: true } : await askedOr(() => deps.fleet.followUpTotals(data.triggerDetail, { whole: data.snapshot?.recordsWhole === true, timeoutMs: within(FOLLOW_UPS_READ_MS) }), { unread: true }),
+          };
+        },
+        // The reader's own round trip to Valkey ends by its own bound; one that throws is not read, never a table of free rows.
+        async () => { if (name === "trigger" && data.snapshot && granted) data.applies = typeof deps.applies?.of === "function" ? await askedOr(() => Promise.resolve().then(() => deps.applies.of(q.index, data.snapshot, { role: who?.role ?? "viewer", ...(place === null ? {} : { place }) })).catch(() => ({ unavailable: true })), { unavailable: true }) : { unavailable: true }; },
+        // Issue #1359: which machines serve a schedule, for the Overview's word on one another machine serves.
+        async () => {
+          if (name !== "trigger" || granted?.type !== "cron" || typeof deps.scheduleZones !== "function") return;
+          const zones = await askedOr(() => Promise.resolve().then(() => deps.scheduleZones([granted], { within })).catch(() => null), null);
+          data.scheduleZone = zones !== null && typeof zones === "object" && Object.hasOwn(zones, granted.id) ? zones[granted.id] : null;
+        },
+      ].map((read) => read()));
       // Issue #962: which bundle a trigger's project binds is the triggers file's and the projects file's to say, so with
       // no snapshot it is read from the file views. No run is asked for: the card names the bundle, not what a run received.
       if (data.snapshot === null && Array.isArray(data.files?.triggers?.triggers)) {
@@ -1975,12 +2058,17 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
       }
     }
   };
+  // Issue #1359: the stop every worker reads, on an automation's Merging tab whether or not it holds a grant, since the stop is every
+  // grant's. It needs nothing of the snapshot, so it is read beside it.
+  const mergeStopRead = async () => {
+    if (name === "trigger-merging" && deps.mergeGate?.stopOf) data.mergeGateStop = await askedOr(() => deps.mergeGate.stopOf(), { unreadable: "error" });
+  };
   const fireCheckRead = async () => {
     // Made at the top of the load, so past the deadline its answer is taken where it has one and not waited for where it has none.
     if (fireCheck !== null) data.triggerFireCheck = await askedOr(fireCheck, () => ({ refusal: FIRE_CHECK_UNREAD }));
   };
   const editorRead = async () => {
-    if (name === "trigger" || name === "trigger-add") {
+    if (name === "trigger-edit" || name === "trigger-history" || name === "trigger-add") {
       try { data.triggerEditor = typeof deps.triggerEditor === "function" ? await deps.triggerEditor() : readTriggerEditor({ paths: deps.paths ?? {}, env: deps.env ?? {} }); } catch { data.triggerEditor = {}; }
     }
   };
@@ -2334,7 +2422,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
       // Issue #1357: on the board, the questions of the cards drawn, however many runs parked after them: the lane shows
       // the most urgent and the oldest, and the snapshot's first rows are the newest.
       // Issue #1357: and on Needs you, the rows of the page it draws; the fleet chat's read of that page names every request.
-      const rows = parkedCheckRows(data.snapshot, boardQuery !== null ? boardAsks(data.snapshot, boardQuery) : name === "parked" && who?.chat !== true ? needsReads(data.snapshot, q, now).runs : null);
+      const rows = parkedCheckRows(data.snapshot, boardQuery !== null ? boardAsks(data.snapshot, boardQuery) : name === "parked" && who?.chat !== true ? needsReads(data.snapshot, q, now).runs : name === "trigger" ? new Set(automationAsks().runs) : null);
       const isoOf = (ms) => (Number.isFinite(ms) ? new Date(ms).toISOString() : null);
       const unread = () => (typeof deps.fleet?.parkedAnswerCheck === "function" ? { unreachable: true } : null);
       // `parkedAt`, the run's own time, and never a question's `waitingSince` (issue #1461): the check of a run gone from the history
@@ -2366,7 +2454,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     // Issue #1357: the board's for the cards it draws, and the always-on automations' questions under them, in their words;
     // Needs you's list draws no choice, so its page reads those words for its rows alone, and the fleet chat's read of it all.
     const list = name === "parked" && who?.chat !== true ? needsReads(data.snapshot, q, now) : null;
-    const shown = name === "overview" ? needsYouRequestIds(data.snapshot, now).questions : boardQuery !== null ? boardRequestIds(data.snapshot, boardQuery).questions : null;
+    const shown = name === "overview" ? needsYouRequestIds(data.snapshot, now).questions : name === "trigger" ? automationAsks().questions : boardQuery !== null ? boardRequestIds(data.snapshot, boardQuery).questions : null;
     // Issue #1461: a task's own page, the always-on automations' questions that ask on it, which its card names.
     const onTask = name === "task" ? cardQuestions(cardOf(data.snapshot, q.item)).filter((id) => parkedResidentIds(data.snapshot).includes(id)) : [];
     // Issue #1462: Home's, the always-on automations' questions among the rows it draws, in their words (at most 5, so a live
@@ -2406,12 +2494,12 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     // an operator's tab may draw it, each view then drawing what its role may see. The 5 most urgent of each kind.
     if (!reads.includes("requestTexts") || !data.snapshot || typeof deps.fleet?.requestTexts !== "function") return;
     if (!(who?.role === "operator" || (who?.live === true && who?.role === undefined))) return;
-    const ids = boardQuery !== null ? boardRequestIds(data.snapshot, boardQuery) : name === "parked" ? needsReads(data.snapshot, q, now) : needsYouRequestIds(data.snapshot, now);
+    const ids = boardQuery !== null ? boardRequestIds(data.snapshot, boardQuery) : name === "parked" ? needsReads(data.snapshot, q, now) : name === "trigger" ? automationAsks() : needsYouRequestIds(data.snapshot, now);
     if (ids.questions.length + ids.approvals.length === 0) return;
     // Issue #1405: on the board the task open beside it alone draws its images (a lane's card counts them, as its words do), so
     // its run's files alone are asked after, however many cards are drawn; its requests are found as its panel finds them, by
     // its item where the lanes were not read. Needs you's list draws no image (issue #1357), so it asks no machine for one.
-    await requestWordsRead({ questions: ids.questions, approvals: ids.approvals }, name === "parked" ? [] : boardQuery !== null ? requestsOf(data.snapshot, boardQuery.open) : data.snapshot.parked);
+    await requestWordsRead({ questions: ids.questions, approvals: ids.approvals }, name === "parked" ? [] : boardQuery !== null ? requestsOf(data.snapshot, boardQuery.open) : name === "trigger" ? (data.snapshot.parked ?? []).filter((p) => ids.runs.includes(p?.jobId)) : data.snapshot.parked);
   };
   const parkedCountRead = async () => {
     // Issue #1309: the one number on every page. A page that reads the lanes' cards counts from its own snapshot (`navParkedCount`).
@@ -2550,7 +2638,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     if (who?.chat === true || !reads.includes("workTitles") || !data.snapshot || typeof deps.fleet?.workTitles !== "function") return;
     if (!(who?.role === "operator" || (who?.live === true && who?.role === undefined))) return;
     // A project's Overview names the tasks of its board in short, and no more titles are read for it.
-    const named = name === "project-home" ? Object.values(shortBoardOf(data.snapshot, q.id, now)?.lanes ?? {}).flatMap((lane) => lane.cards) : cardsToRead(data.snapshot, boardQuery);
+    const named = name === "project-home" ? Object.values(shortBoardOf(data.snapshot, q.id, now)?.lanes ?? {}).flatMap((lane) => lane.cards) : name === "trigger" ? automationAsks().items.map((item) => ({ item })) : cardsToRead(data.snapshot, boardQuery);
     const items = [...new Set([...named.map((card) => card.item), ...(typeof boardQuery?.open === "string" ? [boardQuery.open] : [])])];
     if (items.length > 0) data.workTitles = await askedOr(() => deps.fleet.workTitles(items), { unreachable: true });
   };
@@ -2941,7 +3029,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
   };
   await together([
     councilsRead, watchRead, dispatchersRead, answererRead, agentWritesRead, gatewayRead, sandboxesRead, sandboxRunRead, hostLoadsRead, zeroTouchRead, snapshotReads,
-    updatesRead, fireCheckRead, editorRead, hostHistoryRead, hostCapacityRead, locksRead, subscriptionsRead, runsPageRead, windowRead, recordReads,
+    updatesRead, fireCheckRead, mergeStopRead, editorRead, hostHistoryRead, hostCapacityRead, locksRead, subscriptionsRead, runsPageRead, windowRead, recordReads,
     transcriptRead, inboxRead, insightsRead, auditRead, parkedCountRead, residentReads, artifactEntryRead, pinsRead, weekSpendRead, fleetChatRead, startersRead, newTaskRead,
   ]);
   // What each place a run is kept answered (`runPlaces`), told once from the load's own reads (issue #988) and kept
@@ -2949,7 +3037,9 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
   // places from it read two keys it was never handed as two reads that failed: an agent's unknown run id answered
   // 503 where an operator's answers 404.
   if (name === "run") data.runPlaces = runPlaces(runPlacesOf(data));
-  return who?.role === "agent" ? { ...agentPageData(data, now), ...(name === "run" ? { runPlaces: data.runPlaces, waitingSubscriptions: undefined } : {}), ...(name === "host" && typeof data.hostName === "string" ? { hostName: data.hostName } : {}), ...(name === "setup" ? { setup: setupFacts(data.setup, { role: "agent" }) } : {}), ...(name === "models" ? { models: modelsForAgent(data.models) } : {}), ...(name === "connections" ? { connections: null, subscriptionAuth: subscriptionAuthForAgent(data.connections?.subscriptionAuth) } : {}), ...(name === "secrets" ? { secrets: agentSecretsOf(data.secrets) } : {}), ...(Object.hasOwn(data, "projectSkills") ? { projectSkills: skillsForAgent(data.projectSkills) } : {}), ...Object.fromEntries(["councils", "councilsSettled"].filter((key) => Object.hasOwn(data, key)).map((key) => [key, councilsForAgent(data[key])])) } : data;
+  // Issue #1359: what applies on an automation's Overview is already the agent's (`appliesForRole`), the same view
+  // `dispatch_automation` hands an agent, so it is kept whole beside the copy, which keeps only the names it knows.
+  return who?.role === "agent" ? { ...agentPageData(data, now), ...(name === "run" ? { runPlaces: data.runPlaces, waitingSubscriptions: undefined } : {}), ...(name === "host" && typeof data.hostName === "string" ? { hostName: data.hostName } : {}), ...(name === "setup" ? { setup: setupFacts(data.setup, { role: "agent" }) } : {}), ...(name === "trigger" && Object.hasOwn(data, "applies") ? { applies: data.applies } : {}), ...(name === "models" ? { models: modelsForAgent(data.models) } : {}), ...(name === "connections" ? { connections: null, subscriptionAuth: subscriptionAuthForAgent(data.connections?.subscriptionAuth) } : {}), ...(name === "secrets" ? { secrets: agentSecretsOf(data.secrets) } : {}), ...(Object.hasOwn(data, "projectSkills") ? { projectSkills: skillsForAgent(data.projectSkills) } : {}), ...Object.fromEntries(["councils", "councilsSettled"].filter((key) => Object.hasOwn(data, key)).map((key) => [key, councilsForAgent(data[key])])) } : data;
 }
 
 /** An agent's copy of a page's data, its snapshot with what the one number stands on and the copy would lose (`needsForAgent`). */
@@ -3155,6 +3245,18 @@ function residentDescription(view) {
   return view?.role === "operator" && typeof row?.entry?.purpose === "string" ? row.entry.purpose : "A long-running service, supervised by its worker outside the job slots.";
 }
 
+/**
+ * Issue #1359: an automation's head on each of its tabs (the WorkAutomation card's): its name, what it does in a sentence and where
+ * it has run, then On or Off and Edit. Its History tab keeps today's way to its runs on the Runs page beside them.
+ */
+function automationHead(name, ctx) {
+  const view = viewOf(name, ctx);
+  const t = automationOf(view);
+  const runs = name !== "trigger-history" || t === null || (t.runKind === "local" && localEventFilterValue(t) === null) ? null : html`<a class="btn btn--sm" href="${hrefOf("runs", { trigger: String(t.runKind === "local" ? localEventFilterValue(t) : t.type === "cron" ? t.id : ctx?.query?.index) })}">Open in Runs</a>`;
+  const end = automationHeadEnd(view);
+  return { title: automationTitle(view), description: automationDescription(view), end: end === null && runs === null ? null : html`${end}${runs}` };
+}
+
 export async function renderPage(name, ctx) {
   if (!Object.hasOwn(PAGES, name)) throw new RangeError(`no such page: ${String(name)}`);
   const meta = PAGES[name];
@@ -3208,7 +3310,7 @@ export async function renderPage(name, ctx) {
   const configOptions = name === "parked" ? { title: NEEDS_WORDS_OF_PAGE.title, description: NEEDS_WORDS_OF_PAGE.sub } : name === "connections" ? { description: connectionsDescription() } : name === "updates" ? { description: updatesDescription() } : name === "devices" ? { description: DEVICES_WORDS.description } : name === "project" ? { title: projectTitle(ctx?.data?.projectView), description: projectDescription(ctx?.data?.projectView), end: html`<a class="btn" href="${`/runs?project=${encodeURIComponent(ctx?.query?.id ?? "")}`}">Open in Runs</a>` } : name === "project-home" ? { title: projectTitle(ctx?.data?.projectView), description: projectDescription(ctx?.data?.projectView) } : name === "project-runs" ? { title: ctx?.query?.id ?? "Project", description: "Every run of this project, newest first.", end: html`<a class="btn" href="${hrefOf("runs", { project: ctx?.query?.id ?? "" })}">Filter them in Runs</a>` } : name === "project-skills" ? { title: ctx?.query?.id ?? "Project" } : name === "council" ? { title: councilTitle(viewOf(name, ctx)), crumb: councilCrumb(viewOf(name, ctx)), end: headEnd } : name === "projects" ? { description: "Every project: what waits for a person and what waits in line. A project opens on its own Overview." } : name === "automation" ? { title: AUTOMATIONS_WORDS.title, description: canAct(viewOf(name, ctx)) && !changesOffered(viewOf(name, ctx)) ? `${AUTOMATIONS_WORDS.sub}. ${noChangeText(viewOf(name, ctx))}` : AUTOMATIONS_WORDS.sub, end: automationsTitleEnd(viewOf(name, ctx)) } : null;
   // Issue #1359: Watch and a rule's board under the Automations head, as the WorkWatchLearn card draws them.
   const watchOptions = name === "watch" || name === "watch-board" ? { title: WATCH_WORDS.title, crumb: WATCH_WORDS.crumb, description: WATCH_WORDS.sub } : null;
-  const titleOptions = watchOptions ?? configOptions ?? triggerListOptions ?? (name === "task" ? { title: taskTitle(viewOf(name, ctx)), crumb: shortRef(ctx?.query?.item ?? ""), end: headEnd } : name === "overview" ? { greeting: homeGreeting(ctx?.session, ctx?.data?.now) } : name === "setup" ? { description: SETUP_DESCRIPTION } : name === "models" ? { description: "Which model each role runs, its fallbacks and cooldowns. Every role change is reviewed; this page starts no run." } : name === "sandboxes" ? { description: ctx?.query?.gatewaySelect ? "Choose an already-open shell on the workspace host. No sandbox starts here." : "A kept workspace or a fresh clone, in your own terminal. A job’s isolation, no credentials and no agent.", end: ctx?.query?.gatewaySelect || !ctx?.data?.sandboxes ? null : html`<a class="btn" href="/runs/sandboxes#p-sb-new">New sandbox</a>` } : name === "config" ? { description: configDescription(viewOf(name, ctx)) } : name === "trigger" ? { title: triggerTitle(viewOf(name, ctx)), end: ctx?.data?.triggerDetail?.trigger?.runKind === "local" && localEventFilterValue(ctx.data.triggerDetail.trigger) === null ? null : html`<a class="btn" href="${`/runs?trigger=${encodeURIComponent(String(ctx?.data?.triggerDetail?.trigger?.runKind === "local" ? localEventFilterValue(ctx.data.triggerDetail.trigger) : ctx?.data?.triggerDetail?.trigger?.type === "cron" ? ctx.data.triggerDetail.trigger.id : ctx?.query?.index))}`}">Open in Runs</a>` } : name === "venue" ? { description: BACKENDS[ctx?.query?.name]?.describe ?? null, end: seg(BACKEND_NAMES.map((venue) => ({ label: venue, href: `/fleet/venue?${new URLSearchParams({ name: venue })}`, on: venue === ctx?.query?.name })), { label: "Venues" }) } : name === "fleet" ? { description: "Queues, hosts and their health. Every pause, cancel and removal previews first." } : name === "residents" ? { description: "Long-running services you reviewed, each supervised by its worker outside the job slots, with one kind of credential." } : name === "resident" ? { description: residentDescription(viewOf(name, ctx)), end: residentTitleEnd(viewOf(name, ctx)) } : name === "dispatchers" ? { description: "What each dispatcher does with the events its watch rules admit. In shadow mode it decides each one and writes its journal, starting nothing; in workflow mode it follows each one in fresh step jobs, waiting on the host between them.", end: dispatcherTitleEnd(viewOf(name, ctx)) } : name === "artifact" ? { title: ctx?.query?.name ?? meta.title, description: artifactDescription(viewOf(name, ctx)), end: artifactTitleEnd(viewOf(name, ctx)) } : {});
+  const titleOptions = watchOptions ?? configOptions ?? triggerListOptions ?? (name === "task" ? { title: taskTitle(viewOf(name, ctx)), crumb: shortRef(ctx?.query?.item ?? ""), end: headEnd } : name === "overview" ? { greeting: homeGreeting(ctx?.session, ctx?.data?.now) } : name === "setup" ? { description: SETUP_DESCRIPTION } : name === "models" ? { description: "Which model each role runs, its fallbacks and cooldowns. Every role change is reviewed; this page starts no run." } : name === "sandboxes" ? { description: ctx?.query?.gatewaySelect ? "Choose an already-open shell on the workspace host. No sandbox starts here." : "A kept workspace or a fresh clone, in your own terminal. A job’s isolation, no credentials and no agent.", end: ctx?.query?.gatewaySelect || !ctx?.data?.sandboxes ? null : html`<a class="btn" href="/runs/sandboxes#p-sb-new">New sandbox</a>` } : name === "config" ? { description: configDescription(viewOf(name, ctx)) } : TRIGGER_PAGES.includes(name) ? automationHead(name, ctx) : name === "venue" ? { description: BACKENDS[ctx?.query?.name]?.describe ?? null, end: seg(BACKEND_NAMES.map((venue) => ({ label: venue, href: `/fleet/venue?${new URLSearchParams({ name: venue })}`, on: venue === ctx?.query?.name })), { label: "Venues" }) } : name === "fleet" ? { description: "Queues, hosts and their health. Every pause, cancel and removal previews first." } : name === "residents" ? { description: "Long-running services you reviewed, each supervised by its worker outside the job slots, with one kind of credential." } : name === "resident" ? { description: residentDescription(viewOf(name, ctx)), end: residentTitleEnd(viewOf(name, ctx)) } : name === "dispatchers" ? { description: "What each dispatcher does with the events its watch rules admit. In shadow mode it decides each one and writes its journal, starting nothing; in workflow mode it follows each one in fresh step jobs, waiting on the host between them.", end: dispatcherTitleEnd(viewOf(name, ctx)) } : name === "artifact" ? { title: ctx?.query?.name ?? meta.title, description: artifactDescription(viewOf(name, ctx)), end: artifactTitleEnd(viewOf(name, ctx)) } : {});
   // Issue #882: the run's short link beside its id, from its record or, for a running job, its live facts; none for a
   // record a newer release wrote, whose page shows its stable core alone.
   const beside = name === "run" && !fromNewerRelease(ctx?.data?.run?.record) ? runPathLink(ctx?.data?.run?.record ?? ctx?.data?.activeRun ?? null) : null;

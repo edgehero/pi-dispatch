@@ -209,7 +209,7 @@ export const configTriggers = fromSnapshot("Triggers", (s, view) => {
             ${canAct(view)
               ? html`${ui.btn({
                   label: `Edit row ${i + 1}`,
-                  href: `${ui.pageHref(view.pages, "trigger", { index: i })}#p-trigger-edit`,
+                  href: `${ui.pageHref(view.pages, "trigger-edit", { index: i })}#p-trigger-edit`,
                   kind: "sm",
                 })}${rowDelete("trigger-delete", i)}`
               : null}

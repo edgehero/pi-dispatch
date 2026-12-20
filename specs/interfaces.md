@@ -19864,7 +19864,8 @@ the worker's, exported from `@edgehero/pi-dispatch/doctor-results`, so the reade
 - **Ids** (`CHECK_ID_RE`, `<section>.<name>`): a NAMED id where the check carries one (`NAMED_CHECK_IDS`:
   `triggers.file`, `triggers.file-missing`, `settings.overlay`, `settings.overlay-dollars`, `settings.unknown-keys`,
   `fleet.store-versions` (issue #761), `fleet.versions`, `fleet.consumers` (issue #924), `fleet.consumers-none` (issue #1184), `dollars.window-reset` and `state.older` (AMENDED 2026-11-03,
-  #761, upgrade path), and for each boot file
+  #761, upgrade path), `merge.identity` and `merge.identity-none` (AMENDED 2026-12-20, #1359: whether this worker has a merge
+  identity, set or refused, and none where a GitHub grant is declared; an automation's Merging tab reads them per machine), and for each boot file
   `<scaffold name>.file`, the service's verdict on the file it reads, and `<scaffold name>.file-shell`, this shell's);
   else `<section>.<n>`, the check's place in its section on that run (`DOCTOR_SECTIONS`, `--live` read-backs in
   `live`). A repeat gets `-2`, `-3`. A reader matches on named ids only: a derived id is stable for one host's
@@ -23190,3 +23191,4 @@ is said before a run draws it.
 | 2026-12-20 (Google plan retest) | `INT-RUNNER-EXIT-CODE-PROTOCOL` AMENDED. The bounded Google plan error reader accepts the exact monthly lead sentence. `INT-SUBSCRIPTION-QUOTA-KEY` UNCHANGED, checked. |
 | 2026-12-20 (#1359, Watch) | `INT-WATCH-BOARD-FILE` AMENDED: the versions kept as one constant, each board change's Undo, the blocks an adoption's preview draws, and the issue a finding keeps read from the publisher's keys. `INT-WATCH-EVENT-CONTRACT`, `INT-WATCH-TRACE-STREAM` and `INT-CONSOLE-AUDIT-LOG` UNCHANGED, checked. |
 | 2026-12-20 (retry suggestions) | `INT-CONSOLE-STATE-API` and `INT-RUN-HISTORY-FILE-CONTRACT` UNCHANGED, checked. Temporary retry reasons stay in the internal view. Only a later completion supplies `supersededBy`. |
+| 2026-12-20 (#1359, one automation's page) | `INT-DOCTOR-RESULTS-KEY` AMENDED: two more named ids, `merge.identity` and `merge.identity-none`, on the line that says whether a worker has a merge identity; an automation's Merging tab reads them per machine. No key, TTL or record version changes. |

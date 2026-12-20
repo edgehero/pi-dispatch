@@ -16,8 +16,6 @@
  * catch. It covers the entry's prompt and secret references, so it reaches only an operator's form on a console that takes changes.
  */
 import { automationName } from "@edgehero/pi-dispatch/automation-name";
-import { councilAtOnce } from "./trigger-council.mjs";
-import { followAtOnce } from "./trigger-follow.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { forgeBaseLinkOf } from "../../read-model.mjs";
@@ -231,5 +229,5 @@ export function triggerGetsHow(v) {
   // deployment on a console that takes changes (issue #988), and a console or a role that takes none.
   const unread = canAct(v) && !changesOffered(v);
   if (!changesOffered(v) || watch) return ui.card({ title: W.how, body: html`<ul class="te-list">${line("eye", watch ? "This card only reads." : unread ? "No change from this page just now." : "Read only here.", watch ? W.watch : unread ? W.unreadHow : v.role === "operator" ? W.readOnly : W.viewer)}${noTool}</ul>` });
-  return ui.card({ title: W.how, body: html`<ul class="te-list">${line("edit", "Change it in place.", "A switch for the staged packages, each extension and each MCP server, a chip for each tool, a picker for the model and the flow.")}${line("skill", "The flow picker is not the whole list.", W.flowPicker)}${line("eye", "Nothing is written", "until you preview the change and confirm it.")}${followAtOnce(v) === null ? null : line("bolt", "Under Follow-ups,", followAtOnce(v))}${councilAtOnce(v) === null ? null : line("bolt", "Under When it asks,", councilAtOnce(v))}${noTool}${line("rerun", "Undo", "puts back the keys the change touched, as they were. Where this page could not write them, the preview says so.")}</ul>` });
+  return ui.card({ title: W.how, body: html`<ul class="te-list">${line("edit", "Change it in place.", "A switch for the staged packages, each extension and each MCP server, a chip for each tool, a picker for the model and the flow.")}${line("skill", "The flow picker is not the whole list.", W.flowPicker)}${line("eye", "Nothing is written", "until you preview the change and confirm it.")}${noTool}${line("rerun", "Undo", "puts back the keys the change touched, as they were. Where this page could not write them, the preview says so.")}</ul>` });
 }

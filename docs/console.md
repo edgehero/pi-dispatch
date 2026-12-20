@@ -929,7 +929,11 @@ opens the page it pointed at.
 | `/fleet/locks` | The named locks ([Locks](#locks)): each lock the triggers file names with the triggers naming it, its state and holder, who waits oldest first and when each gives up, how a lock is set, and every state a lock can be in. Read once, no change made here. |
 | `/automation` | Automations ([below](#the-automations-list)): everything that makes pi start on its own, each as one sentence, grouped by what starts it (on the forge, a group per forge; on a schedule; always on; watching; learning), with how many need a person and the most urgent one's mark, the week's schedules and pause windows, what can never take effect and three starters. `/automation/triggers`, the Triggers list it replaced, opens it. |
 | `/automation/check` | [Check an event](#check-an-event): which automation an event would start and why the others would not, what its task would meet now, what never takes effect, and a whole triggers file checked before it replaces the one in use. Read only, for every role and on a read-only console. |
-| `/automation/triggers/<row>` | One trigger: what starts it, [what its jobs get](#what-a-triggers-jobs-get) on each host, what else it runs, its runs and spend, and for an operator its editors, Fire now (with an optional **Run after** date) and Delete. |
+| `/automation/triggers/<row>` | One automation's Overview ([An automation's page](#an-automations-page)): what it does in a sentence with its On switch, what of it needs you, a schedule held or served nowhere, its chain, [what applies](#what-applies) to its jobs, its follow-ups and its merging in short. |
+| `/automation/triggers/<row>/tasks` | Its Tasks tab: the tasks its runs started, in lanes or as a list (`?as=list`), open ones or all (`?show=all`). |
+| `/automation/triggers/<row>/edit` | Its Edit tab: its name, what starts it, its follow-ups' form, its council, what it runs, every field and who and what it trusts; for an operator the forms. |
+| `/automation/triggers/<row>/merging` | Its Merging tab ([Its Merging tab](#its-merging-tab)): its merge grant, the gate's decisions, Stop all merging and Resume, what merging stands on, the floor. |
+| `/automation/triggers/<row>/history` | Its History tab: its runs, [what its jobs get](#what-a-triggers-jobs-get) on each host, its other kinds with Fire now (with an optional **Run after** date) and Before you change it with Delete. |
 | `/automation/triggers/new` | Operators only: add a trigger, with the forge words and venue capabilities beside the form. |
 | `/automation/watch?rule=<rule>` | Watch: the sources, the rules with their findings today and the cooldowns running, and one rule's findings with each decision, what it led to and its cooldown, read fresh with Reload ([Watch](watch.md)). |
 | `/automation/watch/board?rule=<rule>&finding=<finding>` | A rule's board, the issue a finding keeps and its decision models, and with `finding` one finding's story, how sure its decision was and, for an operator, its evidence ([Watch decisions](watch-decisions.md)). |
@@ -4157,11 +4161,11 @@ answer is said as not known. Both go through the usual preview, Confirm and audi
 
 #### An automation's follow-ups
 
-A label trigger's page says what its [follow-ups](follow-ups.md) are (issue #1309): whether they go, in shadow are only recorded, or
+A label trigger's Overview says what its [follow-ups](follow-ups.md) are (issue #1309): whether they go, in shadow are only recorded, or
 are off; what they go back for; how many tries a pull request gets; what each may cost, the smallest of its own limit, the
 trigger's and this deployment's, and whose that is; what one task may cost in all; and the four reasons they stop and hand the
 task to a person. **Last 30 days** says how many were sent and how many left their pull request green, or in shadow how many would
-have gone and for what, and **Came to you** how many tasks stopped and why. Both are summed from the
+have gone and for what, and **Came to you** how many tasks stopped and why, that number a link to its Tasks tab. Both are summed from the
 [work records](work.md) of the items its runs worked on: "at least" where the run history or a record was not read whole, and
 not known where Valkey did not answer, never 0. A project that opted out is named, with its Settings linked. A trigger with no
 limit anywhere says that nothing limits what one may cost. Where they are on, the card says what that means for someone who never
@@ -4170,7 +4174,7 @@ start lost to a crash may cost that again. Where one task may cost less than one
 One that keeps no session, runs a command or starts several runs says why it has none, and so does one that an issue's close
 starts; any other event's trigger has no such card.
 
-**Change** goes to the form under it, Change follow-ups, with every setting: On, Shadow or Off, the causes, the tries and the two limits, an empty box meaning
+**Change** goes to the form on its Edit tab, Change follow-ups, right under what starts it, with every setting: On, Shadow or Off, the causes, the tries and the two limits, an empty box meaning
 the limit it names. Its preview shows the file before and after; where it turns follow-ups on or raises a limit it is a paid
 one, which says what each may cost, the most a pull request and a task can come to, what shadow would have sent in the last 7
 days, and which projects it does not reach. The Confirm is held to the amount the preview named: where this deployment's limit was
@@ -4201,9 +4205,9 @@ Packages, MCP servers and secret profiles/bundles each keep a linked summary her
 [Secrets](#secrets) and [Connections](#connections), and each project links to [its own page](#one-project).
 Secret values and resolver references never appear.
 
-Open a trigger to see what starts it, who may fire it, its last 24 hours and last five runs, jobs in line,
-[what its jobs get](#what-a-triggers-jobs-get), the other run fields and their defaults, sandbox capabilities and the
-effect of a change on queued jobs. Before you change it names each job in line a host would refuse now, in the words of
+Open a trigger to see [its own page](#an-automations-page): its Overview, and the tabs that hold what starts it, who may
+fire it, its last 24 hours and last five runs, jobs in line, [what its jobs get](#what-a-triggers-jobs-get), the other run
+fields and their defaults, sandbox capabilities and the effect of a change on queued jobs. Before you change it names each job in line a host would refuse now, in the words of
 the edit preview: as `trigger-skew (run.mcp)` for a field it lacks, as `wait-skew (its wait conditions)` for its wait
 conditions, as `model-selection-policy-changed (its model pool)` where the file no longer holds or
 allows the random pool it was queued with, as `question-policy-changed (the trigger that asked its question)` for the run
@@ -4235,6 +4239,60 @@ entry at this row is not a usable trigger" with no other row's facts or Delete i
 A spent one-shot explains how to re-arm it. Cron health uses the configured stall threshold. An automation that is switched
 off says so first, under What starts it, and the rest of its page stays what its jobs would get.
 
+### An automation's page
+
+An automation's page (issue #1359, the WorkAutomation card) is at `/automation/triggers/<row>` and has five tabs: Overview,
+Tasks, Edit, Merging and History. Every tab keeps a run's `?becauseRun=` where a refusal sent you, and the address it had
+before, `/config/trigger?index=`, still redirects to the Overview. History and Edit hold the trigger page's cards as they
+were until their own cards are built (#1359 rows 4 and 5); the Overview links to them.
+
+Its head says what it does in one sentence, as the Automations list does ("When an issue gets the label `pi:fix`, pi runs
+**fix**."), with the projects it has run in. An operator has its On switch there, which applies at once with an Undo
+(`trigger-off`), or which previews turning it on again (`trigger-on`), and Edit. A viewer, an agent token and a read-only
+console read On or Off. Off says that nothing new starts, how many of its tasks in line still run, and that questions,
+approvals and follow-ups go on.
+
+The Overview, in order:
+
+- **Needs you**: the same items Home and Tasks draw ([Needs you](#needs-you)), only this automation's: the questions and
+  approvals of its runs, its failed runs and the tasks the board puts in Needs you, the most urgent first, three shown and the
+  rest on Tasks. An answer here settles the item everywhere. A viewer reads its references and counts.
+- **A schedule held by a disagreement**: where two machines read different triggers files or clocks, no schedule is added,
+  changed or removed until they agree. A table names each live machine with its file's fingerprint and its clock and marks
+  the one that differs. Copying the file to every machine waits for #1359 row 11.
+- **A schedule no machine serves**: a schedule whose machine is not live, one served on another machine (Fire now says
+  which), or one whose clock is another time zone.
+- **Its chain**: Plan, Build, Checks, Review, Repair and Land, each from its own fields; one it does not set is dashed and
+  names the field that would set it (`run.mergeGrant`, `run.resume`, `run.followUp`). Inside Build opens the steps its
+  skill declares ([What a trigger's skill does](#what-a-triggers-skill-does)). How many tasks passed each box waits for #1310.
+- **What applies**, below.
+- **Follow-ups** ([follow-ups](follow-ups.md)), with Put in shadow and Turn off at once, and Change on the Edit tab.
+- **Merging** in short: its grant's mode and how often a person agreed with the gate, linked to the Merging tab.
+- **Delivered** waits for #1308 and **When it holds a task** for #1311 and #1320: each is a tile that names its issue.
+
+#### What applies
+
+What applies (issue #1325) lists every bound a job of this automation meets, in the order the worker checks them: when it
+may run, slots, room on a machine, who must agree, where, money and models. Each row says what holds now and where it is
+set, linked for an operator. Where nothing holds a job the list is one closed fold, "Nothing holds a job now". The first
+bound that would hold or refuse a job is marked and its group opened, and the rows after it are folded as not reached:
+they are checked again once it lets a job through. A bound that could not be read is marked the same way, never read as
+free. It is a read: nothing is reserved. A merge grant acts after a run, so it is on the Merging tab, not in this list.
+
+#### Its Merging tab
+
+The Merging tab draws what the [merge grant](merge-grant.md) of this automation allows: its mode, what it covers, its
+paths, at most how many files and lines, whether it merges manifests, its method, how long it waits for checks and its
+second agent's review. An operator has Turn shadow off (a danger preview) or Back to shadow, and Change the grant on the
+Edit tab. In shadow, it shows what doctor says of each machine's merge identity (`merge.identity`, or
+`merge.identity-none` where a machine has none), since merging for real needs one. Then the gate's decisions on its pull
+requests, with what a person did against each; Stop all merging, which stops every grant on every worker, and Resume;
+the branch rules merging stands on, and whether the newest decision found the branch ready; and the floor no grant
+merges. An agent token reads the mode and the counts and sets nothing. With no grant, the tab says what one is and where a
+person writes it. Merge classes wait for #1315.
+
+The Tasks tab is [Tasks](#tasks) for this automation alone, with its lanes or its list.
+
 Add a trigger opens a structured editor for cron, label, comment, pull request and issue triggers. Only blessed
 venues and the forges whose events reach this deployment are offered: a forge whose webhook secret is set, and GitHub
 where a new GitHub trigger would fire, by its webhook or, under `GITHUB_INGEST=poll` or `both`, by the poller. A
@@ -4262,7 +4320,7 @@ its page (`limit-edit`, `limit-add`), and the budget split's stray key with **Re
 
 ### What a trigger's skill does
 
-**What <skill> does** (`p-trigger-steps`, under What starts it) opens the steps the trigger's skill
+**Inside Build** (on its chain, `p-wat-chain`, on an automation's Overview) opens the steps the trigger's skill
 [declares](workflows.md#say-what-a-skills-steps-are), before any run: each step, its id, the skill it calls, and the file and
 commit they were read from, in each of the first 5 places a job of this trigger can run in. They are read as
 [a project's Skills](#a-projects-skills) are, so a repository must be a member of a project, and the first look may say

@@ -117,6 +117,8 @@ const todoHref = (view, item, question, what) => todoPlace((over) => tasksHref(v
 
 /** This page's address with `over` put over the query it was asked with; a null leaves a parameter out. */
 function tasksHref(view, over = {}) {
+  // Issue #1359: a board drawn on another page (an automation's Tasks tab) says where its own links go.
+  if (typeof view?.boardHref === "function") return view.boardHref(over);
   const q = view?.query ?? {};
   return hrefTo(view, "tasks", { view: q.view ?? null, project: q.project ?? null, who: q.who ?? null, all: q.all ?? null, open: q.open ?? null, ...over });
 }
@@ -649,7 +651,7 @@ function laneHtml(lane, board, view, items) {
   const hint = council === null ? laneHint(lane, l) : own === 0 ? `${council}, and none for a person yet` : `${TASK_WORDS.hints[lane]}, ${council}`;
   // Issue #1358: a task is added where it lands. An operator's, on a console that takes changes.
   const add = lane === "line" && canAct(view) ? html`<a class="ln__add" href="${hrefTo(view, "task-new") ?? "/tasks/new"}">${ui.icon("plus", { size: "sm" })}New task</a>` : null;
-  return html`<section class="ln${lane === "you" ? " ln--you" : ""}" id="lane-${lane}" aria-label="${w.name}, ${count(own)}${council === null ? "" : `, ${council}`}"><div class="ln__h tone-${w.tone}">${ui.icon(w.icon, { size: "sm" })}<h3>${w.name}</h3><span class="ln__n">${count(own)}</span></div><p class="ln__hint">${hint}</p>${cards.length === 0 ? null : html`<div class="ln__cards">${cards}</div>`}${moreHtml(lane, l, view)}${fold}${add}${lane === "you" ? besideNeeds(view, items, board) : null}</section>`;
+  return html`<section class="ln${lane === "you" ? " ln--you" : ""}" id="lane-${lane}" aria-label="${w.name}, ${count(own)}${council === null ? "" : `, ${council}`}"><div class="ln__h tone-${w.tone}">${ui.icon(w.icon, { size: "sm" })}<h3>${w.name}</h3><span class="ln__n">${count(own)}</span></div><p class="ln__hint">${hint}</p>${cards.length === 0 ? null : html`<div class="ln__cards">${cards}</div>`}${moreHtml(lane, l, view)}${fold}${add}${lane === "you" && view.besides !== false ? besideNeeds(view, items, board) : null}</section>`;
 }
 
 

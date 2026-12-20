@@ -28,12 +28,6 @@ function settingOf(v) {
   if (projects.length === 0 && t.council !== false) return null;
   return { on: t.council !== false, projects, acts: changesOffered(v) && typeof v.data?.triggerGets?.pageDigest === "string" && Number.isSafeInteger(v.query?.index) };
 }
-/** What How a change applies says of the switch, or null where it is not drawn, or its press opens a preview. */
-export function councilAtOnce(v) {
-  const s = settingOf(v);
-  return s === null || !s.acts || !s.on ? null : "switching the council off applies at once, with an Undo: it only sends you more.";
-}
-
 export function triggerCouncil(v) {
   const s = settingOf(v);
   if (s === null) return null;

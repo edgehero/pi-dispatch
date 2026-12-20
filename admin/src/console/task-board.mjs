@@ -62,7 +62,10 @@ export function boardOf(snapshot, query = {}) {
   if (block === null || typeof block !== "object" || block.cards === null || typeof block.cards !== "object") return null;
   const project = typeof query?.project === "string" ? query.project : null;
   const who = TASK_WHO.includes(query?.who) ? query.who : null;
-  const keeps = (card) => (project === null || card.project === project) && (who === null || (who === "people") === workIsPeoples(card));
+  // Issue #1359: an automation's Tasks tab keeps the cards it can tie to that automation (`automationCards`), a predicate a
+  // page's load builds and never a query a person types.
+  const mine = typeof query?.keep === "function" ? query.keep : null;
+  const keeps = (card) => (project === null || card.project === project) && (who === null || (who === "people") === workIsPeoples(card)) && (mine === null || mine(card) === true);
   const prio = new Map((Array.isArray(snapshot.parked) ? snapshot.parked : []).filter((p) => typeof p?.jobId === "string").map((p) => [p.jobId, PRIO_RANK[todoPriority(p.question, p.request?.priority, query?.now)] ?? 2]));
   const rankOf = (card) => Math.min(2, ...(card.asks ?? []).map((id) => prio.get(id) ?? 2));
   const held = waitsForCouncil(snapshot, query?.now);

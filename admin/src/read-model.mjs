@@ -5429,6 +5429,9 @@ function hostRowOf(h) {
     name: h?.name,
     consumerHealth: h?.consumerHealth ?? consumerHealthOf(h),
     ...Object.fromEntries(["version", "startedAt", "pid", "image", "imageDigest", "piVersion", "tz", "fpCron", "fpUsd", "fpProjects", "fpEnvelope", "budgetSeed"].map((key) => [key, typeof h?.[key] === "string" || Number.isSafeInteger(h?.[key]) ? h[key] : null])),
+    // Issue #1359: how many schedules its triggers file holds (the registry's `cronCount`, beside `fpCron`), so a schedule's page
+    // can say how the machines' files differ where their fingerprints do. A count, never a schedule's name.
+    cronCount: Number.isSafeInteger(h?.cronCount) && h.cronCount >= 0 ? h.cronCount : typeof h?.cronCount === "string" && /^\d{1,6}$/.test(h.cronCount) ? Number(h.cronCount) : null,
     // Issue #1193: the job image's registry digests, which the console fills a resident's `image` with.
     imageRepoDigests: Array.isArray(h?.imageRepoDigests) ? h.imageRepoDigests.filter((d) => typeof d === "string").slice(0, 4) : [],
     // Issue #1293: the host-request version its worker answers (null for none: an older worker, or PI_HOST_REQUESTS=0), and

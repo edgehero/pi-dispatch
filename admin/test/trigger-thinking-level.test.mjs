@@ -9,7 +9,8 @@ import { triggerEntryDigest } from "../src/trigger-edit-core.mjs";
 import { normalizeTriggerForDisplay, readTriggers } from "../src/read-model.mjs";
 import { triggerListOf } from "../src/trigger-list.mjs";
 import { randomRerunFields } from "../src/job-actions.mjs";
-import { HAND_FIELDS, triggerRun } from "../src/console/panels/trigger.mjs";
+import { HAND_FIELDS } from "../src/console/panels/trigger.mjs";
+import { automationSettings } from "../src/console/panels/automation-fields.mjs";
 import { runFieldsLines } from "../src/console/actions.mjs";
 import { planRunFork } from "../src/run-fork.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
@@ -20,15 +21,16 @@ import { tempDir } from "./helpers/temp-dir.mjs";
 
 const ENTRY = { on: { type: "label", any: ["pi:build"] }, run: { kind: "github", flow: "build", thinkingLevel: "xhigh" } };
 const textOf = (markup) => String(markup?.strings ? markup.strings.join("") : markup).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
-const pageOf = (entry) => textOf(triggerRun({ data: { triggerDetail: { trigger: { index: 0, ...normalizeTriggerForDisplay(entry) } } }, query: { index: 0 }, pages: {}, who: { role: "operator" } }));
+// Issue #1359: Every field, at the automation's Edit tab's foot, lists it with the other fields only a person sets.
+const pageOf = (entry) => textOf(automationSettings({ role: "operator", data: { triggerDetail: { trigger: { index: 0, ...normalizeTriggerForDisplay(entry) } } }, query: { index: 0 }, pages: {} }));
 
-test("the trigger page says the level where the file sets one, and nothing where it does not", () => {
+test("the trigger page says the level where the file sets one, and not set where it does not", () => {
   assert.ok(HAND_FIELDS.includes("thinkingLevel") && TRIGGER_RUN_PERSON_KEYS.includes("thinkingLevel"), "set by a person here, with the other run keys");
   assert.equal(normalizeTriggerForDisplay(ENTRY).thinkingLevel, "xhigh");
   assert.equal(Object.hasOwn(normalizeTriggerForDisplay({ on: ENTRY.on, run: { kind: "github", flow: "build" } }), "thinkingLevel"), false, "a trigger that sets none keeps exactly its keys");
   assert.equal(Object.hasOwn(normalizeTriggerForDisplay({ on: ENTRY.on, run: { kind: "github", flow: "build", thinkingLevel: "ultra" } }), "thinkingLevel"), false, "never a word outside pi's seven");
-  assert.match(pageOf(ENTRY), /run\.thinkingLevel xhigh;/);
-  assert.doesNotMatch(pageOf({ on: ENTRY.on, run: { kind: "github", flow: "build" } }), /run\.thinkingLevel/);
+  assert.match(pageOf(ENTRY), /run\.thinkingLevel xhigh /);
+  assert.match(pageOf({ on: ENTRY.on, run: { kind: "github", flow: "build" } }), /run\.thinkingLevel not set /);
 });
 
 test("Change another field: a raise is said as spend on its own line, a lowering is not, and a level outside pi's seven is the loader's refusal", () => {

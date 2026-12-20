@@ -46,9 +46,13 @@ export function mergeGrantChecks({ env, grants, fileExists, modeOf = () => null 
 	let refused = null;
 	try { identity = loadMergeIdentity(env, fileExists); } catch (error) { refused = error?.message ?? "refused"; }
 	const fix = "run `pi-dispatch setup github --merge-identity` -- it makes the second App and writes MERGE_APP_* (docs/merge-grant.md)";
-	if (refused !== null) checks.push({ ok: false, label: `merge identity: ${refused} -- the worker refuses to start (exit 2)`, fix });
+	// Issue #1359: the line that says whether this worker has a merge identity carries `about` ("identity", or "identity-none" where
+	// a GitHub grant is declared and none is set up), which doctor.mjs turns into a named check id, so the console reads each worker's
+	// answer on an automation's Merging tab by its id and never by its words.
+	if (refused !== null) checks.push({ ok: false, label: `merge identity: ${refused} -- the worker refuses to start (exit 2)`, fix, about: "identity" });
+	else if (identity === null && grants.some((g) => (g.kind ?? "github") === "github")) checks.push({ ok: true, label: "merge identity: none set up; a grant in shadow mode needs none, and in merge mode its runs are left merge-identity-missing", about: "identity-none" });
 	else if (identity !== null) {
-		checks.push({ ok: true, label: `merge identity set (MERGE_APP_ID ${identity.appId}), another App than the jobs' own` });
+		checks.push({ ok: true, label: `merge identity set (MERGE_APP_ID ${identity.appId}), another App than the jobs' own`, about: "identity" });
 		if (identity.privateKeyPath !== null) {
 			const mode = modeOf(identity.privateKeyPath);
 			if (Number.isSafeInteger(mode) && (mode & 0o077) !== 0) checks.push({ ok: false, warn: true, label: `merge identity key ${identity.privateKeyPath} is readable by other local users (mode ${(mode & 0o777).toString(8)}): it approves and merges wherever that App is installed`, fix: `chmod 600 ${identity.privateKeyPath}` });

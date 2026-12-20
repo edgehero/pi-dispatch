@@ -8,16 +8,22 @@ import { planPauseWindowEdit, planLimitEdit } from "../src/write-plans.mjs";
 import { configPauseWindows, configScopedLimits } from "../src/console/panels/config.mjs";
 const NOW = Date.UTC(2026,9,30,12);
 const snap = () => ({ readAt:NOW,triggers:{triggers:[{type:"comment",forge:"github",phrase:"@pi",flow:"fix",instructions:true,task:true,index:0}]},triggerInstructions:{0:'Private instructions <script>bad()</script>'},triggerTasks:{0:"Private task text"},runs:[],waiting:{rows:[]},settings:{overlay:{}} });
-async function draw(role, readOnly=false) {
- const data=await loadPageData("trigger",{index:0},{fleet:{snapshot:async()=>snap()},now:()=>NOW,triggerEditor:()=>({defaults:{},backends:[],forges:[],flows:[]})},{role,readOnly});
- return String((await renderPage("trigger",{query:{index:0},session:{name:"ops",role},readOnly,data})).html);
+// Issue #1359: an automation's tabs, its Overview by default; its words and its forms are on its Edit tab, its Fire now and Delete
+// on its History tab.
+async function draw(role, readOnly=false, page="trigger") {
+ const data=await loadPageData(page,{index:0},{fleet:{snapshot:async()=>snap()},now:()=>NOW,triggerEditor:()=>({defaults:{},backends:[],forges:[],flows:[]})},{role,readOnly});
+ return String((await renderPage(page,{query:{index:0},session:{name:"ops",role},readOnly,data})).html);
 }
 test("trigger pages keep prompt text private, escape the operator's text, and enforce role/read-only actions",async()=>{
- const operator=await draw("operator"),viewer=await draw("viewer"),ro=await draw("operator",true);
+ const tabs=["trigger","trigger-tasks","trigger-edit","trigger-merging","trigger-history"];
+ const operator=(await Promise.all(tabs.map((page)=>draw("operator",false,page)))).join(""),viewer=(await Promise.all(tabs.map((page)=>draw("viewer",false,page)))).join(""),ro=(await Promise.all(tabs.map((page)=>draw("operator",true,page)))).join("");
  assert.match(operator,/Private instructions &lt;script&gt;/);assert.match(operator,/Private task text/);
- assert.doesNotMatch(viewer,/Private instructions|Private task text|data-action="trigger-(?:edit|delete|fire)"/);
- assert.doesNotMatch(ro,/data-action="trigger-(?:edit|delete|fire)"/);
+ assert.doesNotMatch(viewer,/Private instructions|Private task text|data-action="trigger-(?:edit|delete|fire|on|off)"/);
+ assert.doesNotMatch(ro,/data-action="trigger-(?:edit|delete|fire|on|off)"/);
  assert.match(operator,/data-action="trigger-edit"/);assert.match(operator,/name="index"\s+value="0"\s+data-type="int"/);assert.match(operator,/row 1/);
+ // Its words stand on its Edit tab alone, in Every field's fold; no other tab draws them.
+ assert.match(await draw("operator",false,"trigger-edit"),/Private instructions &lt;script&gt;/);
+ for(const page of ["trigger","trigger-tasks","trigger-merging","trigger-history"]) assert.doesNotMatch(await draw("operator",false,page),/Private instructions|Private task text/,page);
  for(const bad of ["","index=-1","index=01","index=1.5","index=9999999","index=0&index=1","index=0&task=private"])assert.ok(parsePageQuery("trigger",bad).refusal,bad);
  assert.deepEqual(parsePageQuery("trigger","index=2").query,{index:2});
  const add=await renderPage("trigger-add",{query:{},session:{name:"view",role:"viewer"},data:{now:NOW}});assert.equal(add.status,403);assert.doesNotMatch(String(add.html),/data-structured="trigger"/);
@@ -102,7 +108,9 @@ test("each refused job's row says what the edit preview says of it, one wording 
 });
 test("unloaded trigger files show the newest named doctor result and never fabricate empty queue or skew facts",async()=>{
  const { triggerGolden } = await import("./helpers/trigger-goldens.mjs");
- const page=String(await triggerGolden({invalid:true}));
+ // Its Overview says the file does not load as doctor names it, and its History draws no run, queue or skew it cannot match.
+ assert.match(String(await triggerGolden({invalid:true})),/trigger 5: once needs number/);
+ const page=String(await triggerGolden({invalid:true,page:"trigger-history"}));
  assert.match(page,/trigger 5: once needs number/);assert.match(page,/build3/);assert.match(page,/2m ago/);
  assert.doesNotMatch(page,/0 jobs in view would be refused|Jobs in line now:\s*none in view/);
  assert.doesNotMatch(page,/the queue could not be read/,"the queue read fine: it is the row that is not known");assert.doesNotMatch(page,/No runs were found|runs in the last 24 hours/,"nor of its runs, which no row can be matched to");assert.match(page,/cannot be checked here/);
@@ -129,14 +137,14 @@ test("comment detail explains the actual phrase-and-flow override syntax, escape
 
 
 test("merge permission is visible as a hand-written field and never as an input", async () => {
-  const { triggerRun } = await import("../src/console/panels/trigger.mjs");
+  // Issue #1359: Every field at the Edit tab's foot lists it among what only a person sets, set or not, with the deployment's default.
+  const { automationSettings } = await import("../src/console/panels/automation-fields.mjs");
   const base = { role: "operator", query: { index: 0 }, data: { triggerEditor: { defaults: { mayMerge: false } }, triggerDetail: { trigger: { type: "label", forge: "github", flow: "fix", mayMerge: true } } } };
-  const shown = String(triggerRun(base));
-  assert.match(shown, /run.mayMerge/);
-  assert.match(shown, /true; deployment default: false/);
+  const shown = String(automationSettings(base));
+  assert.match(shown, /<td><span class="code">run\.mayMerge<\/span><\/td><td>yes<\/td><td>no<\/td>/);
   assert.doesNotMatch(shown, /name="mayMerge"/);
   delete base.data.triggerDetail.trigger.mayMerge;
-  assert.doesNotMatch(String(triggerRun(base)), /run.mayMerge/);
+  assert.match(String(automationSettings(base)), /<td><span class="code">run\.mayMerge<\/span><\/td><td>not set<\/td><td>no<\/td>/);
 });
 
 test("a trigger whose runs keep no sandbox says so on its page, in one line and with no control (#1023)", async () => {
@@ -183,13 +191,13 @@ test("no tool sets or clears run.retainSandbox, and an edit of another field kee
   assert.match(add.refusal, /does not take retainSandbox for a cron trigger/);
 });
 
-test("auxiliary billing is visible only when authored and remains a hand-written grant", async () => {
-  const { triggerRun } = await import("../src/console/panels/trigger.mjs");
+test("auxiliary billing is visible as it is authored and remains a hand-written grant", async () => {
+  // Issue #1359: Every field says it, set or not, and no form on the page takes it.
+  const { automationSettings } = await import("../src/console/panels/automation-fields.mjs");
   const base = { role: "operator", query: { index: 0 }, data: { triggerEditor: { defaults: { auxiliaryModels: "none" } }, triggerDetail: { trigger: { type: "label", forge: "github", flow: "fix", auxiliaryModels: ["openrouter/google/gemini-4-neon"] } } } };
-  const shown = String(triggerRun(base));
-  assert.match(shown, /run.auxiliaryModels/);
-  assert.match(shown, /openrouter\/google\/gemini-4-neon/);
+  const shown = String(automationSettings(base));
+  assert.match(shown, /run\.auxiliaryModels<\/span><\/td><td>openrouter\/google\/gemini-4-neon<\/td>/);
   assert.doesNotMatch(shown, /name="auxiliaryModels"/);
   delete base.data.triggerDetail.trigger.auxiliaryModels;
-  assert.doesNotMatch(String(triggerRun(base)), /run.auxiliaryModels/);
+  assert.match(String(automationSettings(base)), /run\.auxiliaryModels<\/span><\/td><td>not set<\/td><td>none<\/td>/);
 });

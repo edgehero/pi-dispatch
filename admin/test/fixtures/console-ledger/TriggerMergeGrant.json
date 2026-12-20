@@ -7,27 +7,35 @@
    "el": "p-trigger-merge",
    "kind": "panel",
    "status": "new",
-   "source": "admin/src/console/panels/trigger.mjs#triggerMergeGrant",
+   "source": "admin/src/console/panels/automation-page.mjs#automationGrant",
    "golden": [
     "panels/trigger-merge-grant.operator",
     "panels/trigger-merge-grant.viewer"
    ],
    "shows": [
-    "Merge grant",
-    "Shadow: the gate records what it would do, and a person still merges"
-   ]
+    "Its merge grant",
+    "In shadow"
+   ],
+   "as": "p-wat-grant",
+   "reason": "Issue #1359: the grant's card on an automation's Merging tab (the WorkAutomation card's)"
   },
   {
    "el": "p-trigger-merge-on",
    "kind": "panel",
-   "status": "illustrative",
-   "reason": "Turning shadow off is previewed in the console's one confirm slot, drawn from merge-grant-mode.mjs's summary by the shared confirm view; console-actions.test.mjs holds its words through the real pipeline."
+   "status": "new",
+   "as": "p-wat-grant",
+   "source": "admin/src/console/panels/automation-page.mjs#automationGrant",
+   "golden": [
+    "panels/automation-grant-on.operator"
+   ],
+   "shows": "Turn shadow off",
+   "reason": "Issue #1359: Turn shadow off's danger preview opens under the grant on the Merging tab"
   },
   {
    "el": "p-trigger-merge-floor",
    "kind": "panel",
    "status": "new",
-   "as": "p-trigger-merge",
+   "as": "p-wat-floor",
    "source": "admin/src/merge-gate-view.mjs#MERGE_FLOOR_LINES",
    "golden": [
     "panels/trigger-merge-grant.operator",
@@ -39,8 +47,14 @@
   {
    "el": "p-trigger-merge-branch",
    "kind": "panel",
-   "status": "illustrative",
-   "reason": "What merging stands on is read by the gate before every merge, rulesets and a classic rule, and each run's page shows it (facts.branch and facts.identity); doctor's read-back of it is #1228."
+   "status": "new",
+   "as": "p-wat-branch",
+   "source": "admin/src/console/panels/automation-page.mjs#automationBranch",
+   "golden": [
+    "panels/automation-merging.operator"
+   ],
+   "shows": "What merging stands on",
+   "reason": "Issue #1359: the branch rules on the Merging tab, each with its word from the newest decision that read the branch"
   }
  ]
 }

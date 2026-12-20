@@ -316,13 +316,14 @@ stateTest(T.getsMoveCloses, async () => {
   typeIn(w, form.querySelector('input[name="flow"]'), "re");
   await w.fetch.open(`/api/act/${GETS}/preview`).answer(200, { ok: true, ticket: "tk-2", action: GETS, html: bar(), kind: "trigger-edit" });
   assert.equal(shown(slotOf(w)), false, "a late answer is about the form as it was");
-  // A move in the Edit form's preview's way is not this form's: another panel's slot stays.
-  const edit = formOf(w, "trigger-edit");
-  w.submit(edit);
-  await w.fetch.open("/api/act/trigger-edit/preview").answer(200, { ok: true, ticket: "tk-3", action: "trigger-edit", html: bar(), kind: "trigger-edit" });
+  // A move in another form's preview's way is not this form's: another panel's slot stays. Issue #1359: on the History tab
+  // that is Before you change it's Delete; the Edit form is on the Edit tab.
+  const other = formOf(w, "trigger-delete");
+  w.submit(other);
+  await w.fetch.open("/api/act/trigger-delete/preview").answer(200, { ok: true, ticket: "tk-3", action: "trigger-delete", html: bar(), kind: "trigger-delete" });
   assert.equal(shown(slotOf(w)), true);
   tick(form, "excludeTools", "edit", false);
-  assert.equal(shown(slotOf(w)), true, "the Edit form's preview does not say what this form says");
+  assert.equal(shown(slotOf(w)), true, "Delete's preview does not say what this form says");
   w.document.querySelector("[data-cancel]").click();
   // A Confirm already sent is not abandoned: its answer has to reach the person.
   await open();

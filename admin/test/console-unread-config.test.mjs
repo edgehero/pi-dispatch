@@ -182,10 +182,19 @@ function triggerFolder({ bundle = true } = {}) {
 const EDITOR = { backends: [{ name: "local", serves: { liveTranscript: "yes", steering: "yes", recovery: "yes", sandboxShell: "yes" } }], forges: ["github"], flows: [], defaults: { backend: "local" } };
 const BOUND = { schedulerStallMax: 4, triggers: { triggers: [{ index: 0, id: "nightly", type: "cron", pattern: "0 3 * * *", folder: "/srv/shop", runKind: "local", flow: "tidy" }], secretBundles: [{ id: "shop", profile: "shop", project: "shop", forkReviews: false, endpoints: [] }] }, projects: { projects: [{ id: "shop", members: ["/srv/shop"] }] }, settings: { overlay: {} } };
 
+/**
+ * An automation's Edit and History tabs (issue #1359), which hold what this file's tests read: what it runs with its bundle on
+ * the one, what its jobs get and its schedule's health on the other. The data is History's, which reads the hosts.
+ */
 async function triggerPage(deps) {
   const query = { index: 0 };
-  const data = await loadPageData("trigger", query, { now: () => NOW, env: {}, triggerEditor: () => EDITOR, paths: { triggersPath: triggerFolder() }, ...deps }, { role: "operator" });
-  return { data, words: wordsOf((await renderPage("trigger", { query, session: OP, data })).html) };
+  const words = [];
+  let data = null;
+  for (const page of ["trigger-edit", "trigger-history"]) {
+    data = await loadPageData(page, query, { now: () => NOW, env: {}, triggerEditor: () => EDITOR, paths: { triggersPath: triggerFolder() }, ...deps }, { role: "operator" });
+    words.push(wordsOf((await renderPage(page, { query, session: OP, data })).html));
+  }
+  return { data, words: words.join(" ") };
 }
 
 test("/config/trigger with no snapshot names the trigger's bundle from the files; with no files either it is not known; read and none declared stays none", async () => {

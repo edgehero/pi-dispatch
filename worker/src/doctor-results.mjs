@@ -135,6 +135,9 @@ export const DOCTOR_SECTIONS = Object.freeze([
  * `state.older-2` and on). Each is written at one site.
  * Issue #1108: `models.key-read`, a free read of a random pool candidate's key (OpenRouter's), one per key variable the
  * worker holds (`-2` and on), carrying the read as `keyRead` (`keyReadOf`) at every level, for the Models page.
+ * Issue #1359: `merge.identity`, whether this worker's merge identity loads (ok where it is set, a failure where the worker
+ * refuses it), and `merge.identity-none`, where a GitHub merge grant is declared and no identity is set up: an automation's
+ * Merging tab says each worker's answer by them (merge-doctor.mjs marks the line, doctor.mjs names it).
  * No id names a forge's credentials, because no one check holds them: the `github` section alone prints about twenty
  * lines across its three auth sources, and the other forges print theirs under `forges`. A reader judges those by the
  * section part of their derived ids, which `DOCTOR_SECTIONS` pins.
@@ -167,6 +170,8 @@ export const NAMED_CHECK_IDS = Object.freeze([
 	"provider.key",
 	"watch.sources",
 	"models.key-read",
+	"merge.identity",
+	"merge.identity-none",
 ]);
 
 /**

@@ -32,8 +32,8 @@ test("/automation, a trigger's page and a project's page count every run of a ru
       assert.ok(list.words.includes(`This week ${n + local} starts, $${usd(n + local)} paid`) && list.words.includes(`30 days ${n + local} runs`), `${where}: ${list.words.match(/This week [^.]{0,60}/)?.[0]}`);
       assert.ok(list.words.includes(`This week: ${n + local} started, $${usd(n + local)} paid.`), where);
       assert.ok(!/at least|lower bounds|not known/.test(list.words), `${where}: nothing is a floor`);
-      // The trigger's own page counts the same window: every one of them ran inside the last 24 hours.
-      const page = await drawn("trigger", "index=0", deps, "operator");
+      // The trigger's own page counts the same window: every one of them ran inside the last 24 hours (its History tab, issue #1359).
+      const page = await drawn("trigger-history", "index=0", deps, "operator");
       assert.equal(page.data.triggerDetail.count24h, n + local, where);
       assert.ok(page.words.includes(` ${n + local} runs in the last 24 hours · $${usd(n + local)} metered spend`), `${where}: ${page.words.match(/[^.]{0,20}in the last 24 hours[^.]{0,40}/)?.[0]}`);
       assert.ok(!page.words.includes("at least") && page.data.triggerDetail.historyIncomplete === false, where);

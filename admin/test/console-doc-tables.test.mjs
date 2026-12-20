@@ -793,20 +793,27 @@ test("docs/console.md's table of who reads what: each row is what the real page 
   expectRow("A watch rule", await page({ entry: { on: { type: "watch", id: "w", source: "s" }, run: { kind: "local", folder: "/x", flow: "fix", task: "T", mode: "investigate" } } }), { form: false, word: W.watch });
   expectRow("A row the file did not give back", await page({ deps: { fs: { readFileSync: () => { throw new Error("gone"); } } } }), { form: false, word: W.unreadRow });
 
-  const trigger = async ({ role = "operator", query = "index=2", fs = fileOnlyFs(getsFile()), snapshot: over = {} }) => {
+  // Issue #1359: an automation's History tab, where the card is, then its Edit tab, where what it runs and every field are.
+  const trigger = async (options) => {
+    const history = await triggerTab({ ...options, page: "trigger-history" });
+    const edit = await triggerTab({ ...options, page: "trigger-edit" });
+    return { ...history, whole: `${history.whole}${edit.whole}` };
+  };
+  const triggerTab = async ({ role = "operator", query = "index=2", fs = fileOnlyFs(getsFile()), snapshot: over = {}, page: tab }) => {
     const triggers = readTriggers({ triggersPath: TRIGGER_GETS_PATH, fs });
-    const parsed = parsePageQuery("trigger", query);
-    const data = await loadPageData("trigger", parsed.query, { now: () => PLANNER_NOW, env: {}, paths: { triggersPath: TRIGGER_GETS_PATH }, fs, fleet: { snapshot: async () => ({ readAt: PLANNER_NOW, triggers, runs: [], waiting: { rows: [] }, ...over }) }, hostLoads: async () => null, triggerEditor: () => ({}) }, { role });
-    const whole = String((await renderPage("trigger", { query: parsed.query, session: { name: "someone", role }, data })).html);
+    const parsed = parsePageQuery(tab, query);
+    const data = await loadPageData(tab, parsed.query, { now: () => PLANNER_NOW, env: {}, paths: { triggersPath: TRIGGER_GETS_PATH }, fs, fleet: { snapshot: async () => ({ readAt: PLANNER_NOW, triggers, runs: [], waiting: { rows: [] }, ...over }) }, hostLoads: async () => null, triggerEditor: () => ({}) }, { role });
+    const whole = String((await renderPage(tab, { query: parsed.query, session: { name: "someone", role }, data })).html);
     return { whole, card: panelOf(whole, "p-trigger-gets"), how: panelOf(whole, "p-trigger-gets-how") };
   };
   expectRow("A page reached from a refused run", await trigger({ query: "index=2&becauseRun=gh-1" }), { form: true, word: W.notLinked });
   const agent = await trigger({ role: "agent" });
   expectRow("An agent", agent, { form: false, card: false });
-  const agentRun = textOf(panelOf(agent.whole, "p-trigger-run"));
+  // Every field, on its Edit tab (issue #1359), lists each field the card names, and says which its read lacks.
+  const agentRun = textOf(panelOf(agent.whole, "p-wae-settings"));
   assert.ok(rows.get("An agent").gets.includes(`"${straight("not in an agent’s read")}"`));
   assert.ok(agentRun.includes(straight("not in an agent’s read")), "a field its read lacks");
-  for (const key of CARD_FIELDS) assert.ok(agentRun.includes(`run.${key}`), `What it runs lists run.${key}`);
+  for (const key of CARD_FIELDS) assert.ok(agentRun.includes(`run.${key}`), `Every field lists run.${key}`);
   const newer = await trigger({ fs: fileOnlyFs(JSON.stringify({ version: 999, triggers: JSON.parse(getsFile()).triggers })) });
   expectRow("A triggers file a newer release wrote, or one the page cannot read", newer, { form: false, card: false });
   assert.ok(textOf(panelOf(newer.whole, "p-trigger-on")).includes("The triggers file does not load; run pi-dispatch doctor for the reason."), "What starts it says why");
@@ -816,9 +823,9 @@ test("docs/console.md's table of who reads what: each row is what the real page 
   assert.match(rows.get("A triggers file a newer release wrote, or one the page cannot read").gets, /does not load, or that it cannot be read and the error's code/);
   // Valkey down: the snapshot read fails, and the file it does not need is read all the same.
   const fs = fileOnlyFs(getsFile());
-  const downParsed = parsePageQuery("trigger", "index=2");
-  const downData = await loadPageData("trigger", downParsed.query, { now: () => PLANNER_NOW, env: {}, paths: { triggersPath: TRIGGER_GETS_PATH }, fs, fleet: { snapshot: async () => { throw new Error("down"); } }, hostLoads: async () => null, triggerEditor: () => ({}) }, { role: "operator" });
-  const downWhole = String((await renderPage("trigger", { query: downParsed.query, session: { name: "someone", role: "operator" }, data: downData })).html);
+  const downParsed = parsePageQuery("trigger-history", "index=2");
+  const downData = await loadPageData("trigger-history", downParsed.query, { now: () => PLANNER_NOW, env: {}, paths: { triggersPath: TRIGGER_GETS_PATH }, fs, fleet: { snapshot: async () => { throw new Error("down"); } }, hostLoads: async () => null, triggerEditor: () => ({}) }, { role: "operator" });
+  const downWhole = String((await renderPage("trigger-history", { query: downParsed.query, session: { name: "someone", role: "operator" }, data: downData })).html);
   expectRow("A page whose Valkey read failed", { whole: downWhole, card: panelOf(downWhole, "p-trigger-gets"), how: panelOf(downWhole, "p-trigger-gets-how") }, { form: false, word: `${W.fileSays} ${W.historyUnread}` });
   assert.ok(textOf(panelOf(downWhole, "p-trigger-gets")).includes("Valkey could not be read, so this page offers no change."), "and the card says why it has no form");
   assert.ok(textOf(panelOf(downWhole, "p-trigger-change")).includes(straight(W.othersUnread)), "Before you change it says what is unread");

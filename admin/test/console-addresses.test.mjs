@@ -13,7 +13,7 @@ import { lookupRoute } from "../src/console/server.mjs";
 // this console answers.
 
 /** A subject for each page whose path carries one, as its query takes it. */
-const SUBJECTS = Object.freeze({ trigger: { index: "2" }, resident: { name: "triage" }, starter: { name: "dev-team" }, project: { id: "billing" }, task: { item: "github:acme/api#131" } });
+const SUBJECTS = Object.freeze({ trigger: { index: "2" }, "trigger-tasks": { index: "2" }, "trigger-edit": { index: "2" }, "trigger-merging": { index: "2" }, "trigger-history": { index: "2" }, resident: { name: "triage" }, starter: { name: "dev-team" }, project: { id: "billing" }, task: { item: "github:acme/api#131" } });
 
 /** A query each page needs to open at all, beyond its subject: a kept file names its run and its file. */
 const NEEDS = Object.freeze({ ...SUBJECTS, artifact: { id: "gh-1", name: "report.html" }, "watch-board": { rule: "shop-5xx" } });
@@ -24,7 +24,28 @@ test("every page takes its path from the address table, and no two pages share o
   const paths = Object.values(PAGE_PATHS);
   assert.equal(new Set(paths).size, paths.length);
   // The pages that carry their subject in the path, and nothing else.
-  assert.deepEqual(Object.keys(PAGES).filter((name) => pathParamOf(name) !== null).sort(), ["council", "project", "project-home", "project-roadmap", "project-runs", "project-skills", "resident", "starter", "task", "trigger"]);
+  assert.deepEqual(Object.keys(PAGES).filter((name) => pathParamOf(name) !== null).sort(), ["council", "project", "project-home", "project-roadmap", "project-runs", "project-skills", "resident", "starter", "task", "trigger", "trigger-edit", "trigger-history", "trigger-merging", "trigger-tasks"]);
+});
+
+test("an automation's tabs (issue #1359) are each under its row, and none is taken for a row of its own", () => {
+  for (const [page, tail] of [["trigger-tasks", "/tasks"], ["trigger-edit", "/edit"], ["trigger-merging", "/merging"], ["trigger-history", "/history"]]) {
+    assert.equal(hrefOf(page, { index: 1 }), `/automation/triggers/2${tail}`, page);
+    assert.deepEqual(matchPagePath(`/automation/triggers/2${tail}`), { name: page, key: "index", value: "1" }, page);
+    const opened = pageOfPath(`/automation/triggers/2${tail}`);
+    assert.equal(opened.name, page);
+    assert.deepEqual(parsePageQuery(page, opened.searchParams).query, { index: 1 }, page);
+    // A row that is no row, and a tab under Add a trigger's own address, are refused, never read as another row.
+    assert.ok(pageOfPath(`/automation/triggers/0${tail}`).refusal, page);
+    assert.ok(pageOfPath(`/automation/triggers/new${tail}`).refusal, page);
+  }
+  // The Tasks tab's own query: what it shows and how, each refused by its rule; the default is left out of its address.
+  assert.deepEqual(parsePageQuery("trigger-tasks", new URLSearchParams("index=1&show=all&as=list")).query, { index: 1, show: "all", as: "list" });
+  assert.deepEqual(parsePageQuery("trigger-tasks", new URLSearchParams("index=1&show=open&as=lanes")).query, { index: 1 });
+  assert.ok(parsePageQuery("trigger-tasks", new URLSearchParams("index=1&show=done")).refusal);
+  assert.ok(parsePageQuery("trigger-tasks", new URLSearchParams("index=1&as=grid")).refusal);
+  assert.ok(parsePageQuery("trigger-merging", new URLSearchParams("index=1&show=all")).refusal, "a query a tab does not take is refused");
+  // The old address of a trigger's page still moves to its Overview.
+  assert.equal(newAddressOf("/config/trigger", new URLSearchParams("index=2")), "/automation/triggers/3");
 });
 
 test("a trigger's address is its row number, its index plus one, and reads back as the index", () => {

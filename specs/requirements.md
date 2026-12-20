@@ -2877,6 +2877,22 @@ writes retain their existing interactive confirmation. This adds no unattended p
 
 ## REQ-OPERATOR-CONSOLE-SCREENS
 
+- **AMENDED 2026-12-20 (#1359), one automation's own page.** An automation shall have a page at
+  `/automation/triggers/<row>` with five tabs, each at its own address: Overview, Tasks (`/tasks`, with `show` and `as`), Edit
+  (`/edit`), Merging (`/merging`) and History (`/history`). Every tab shall keep a run's `becauseRun`. The Overview shall say
+  what the automation does in one sentence with where it has run, and give a person its On switch: Off at once with an Undo,
+  On after a preview. It shall show the Needs you items of this automation's runs and tasks, never another automation's
+  (#1462); a schedule held because machines' triggers files or clocks disagree, naming the machine that differs; a schedule
+  no live machine serves, or another machine serves; its chain with a stage that is not set naming the field that would set
+  it; what applies to its jobs in the worker's order, the first bound that would hold or refuse one marked and those after it
+  not reached, a bound not read never read as free (#1325); its follow-ups (#1309); and its merging in short. Tasks shall
+  draw the board's lanes kept to the tasks this automation's runs worked on. Merging shall draw its merge grant, with doctor's
+  merge identity per machine while it is in shadow, the gate's decisions against a person's, Stop all merging and Resume, the
+  branch rules and the floor; an agent token reads the grant's mode and the gate's counts and sets nothing. Edit and History
+  shall hold the trigger page's cards until their own cards are built, Edit with every run field and the trust model at its
+  foot. What waits on other issues (the chain's counts, #1310; Copy the triggers file; delivered work, #1308; what a job
+  holds, #1311 and #1320; merge classes, #1315) shall be a tile that names its issue, never a number.
+
 - **AMENDED 2026-12-19, what Needs you asks a person to do.** A lane counts tasks. Home's list and Tasks' Needs you list
   count requests. A card with several requests names and links the next four and links the full task for the rest.
   For an operator a request on a pull request joined to an issue shall show that pull request first and the linked task
@@ -15138,3 +15154,4 @@ since every value in it is the console's and the person's.
 | 2026-12-20 (retry suggestions) | `REQ-OPERATOR-CONSOLE-SCREENS` AMENDED, (a2). Suggest one outstanding retry per known work item and flow or schedule, with reasons and a link to Fleet. `REQ-OPERATOR-CONSOLE-ACTIONS` UNCHANGED, checked. |
 | 2026-12-20 (#1359, the Automations list) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: (g3) is the Automations list at `/automation`, the WorkAutomations card, in place of Automation's All and the Triggers list, whose address answers 308 there; what waits for a person counted on each automation (#1462), what never takes effect on the list (#1325), the switch of #1484 on each rule's row, the week's strip with refused and held starts, and `/automation/starters` in the card's layout. The section's tab row is All and Check an event, then Watch, Dispatchers, Residents and Starters until their pages are rebuilt. `REQ-CONSOLE-SECURITY`, `CONST-BUDGET-BEFORE-TOKENS`, `CONST-MERGE-NEVER-AUTOMATIC` and every `INT-*` contract UNCHANGED, checked: nothing stored moves, a viewer reads no more than before, and the switch is #1484's action. **Code evidence**: `admin/src/console/panels/automation.mjs`, `admin/src/console/panels/starters.mjs`, `admin/src/console/pages.mjs`, `admin/src/console/addresses.mjs`, `admin/src/trigger-gets-view.mjs` (`readTriggerDigests`), `admin/src/roadmap-view.mjs` (`driveStates`); tests in `admin/test/console-trigger-list-panels.test.mjs` and the goldens of `admin/test/helpers/trigger-list-goldens.mjs`. After review: a note of Never takes effect marks every rule of a scope no hour is open in (a scope of everything marks them all), and only the rule a note is about otherwise, and a rule so closed is no one's next start; a switch is drawn only where it acts, else its state is the word On or Off with its glyph; a wait check that answers unreadably is counted on its rule; a schedule no machine has published runs on a machine "not published"; a council and a merge grant are neither count of the line under the filters, which says what they are. |
 | 2026-12-20 (#1359, Check an event) | **`REQ-OPERATOR-CONSOLE-SCREENS` (g4) AMENDED**: Check an event is the WorkEventCheck card's page, and checks a whole triggers file by `pi-dispatch triggers check`'s own judge with the text in hand. **`REQ-CONSOLE-SECURITY` AMENDED**: that check is a second viewer read by JSON POST, the one route whose body may be larger than an action's (a file of 1 MiB), held for the request alone, its folder and secret checks an operator's. `REQ-WHAT-APPLIES`, `REQ-TRIGGER-AUTHOR-GATE` and the triggers file's contract are UNCHANGED, checked: no filter, bound or loader decides otherwise, and nothing is written. |
+| 2026-12-20 (#1359, one automation's page) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW top bullet "one automation's own page": its five tabs at their addresses, the Overview's sentence and On switch, its Needs you items (#1462), a held or unserved schedule, its chain, What applies in the worker's order (#1325), the Tasks tab kept to its runs' tasks, the Merging tab with doctor's merge identity per machine, and a tile for what other issues bring. |

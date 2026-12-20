@@ -120,6 +120,11 @@ export const SHOTS = Object.freeze([
   ["starter", "starter", "name=dev-team"],
   ["trigger-check", "trigger-check", ""],
   ["trigger", "trigger", "index=2"],
+  // Issue #1359: the automation's other tabs (the WorkAutomation card's).
+  ["trigger-tasks", "trigger-tasks", "index=2"],
+  ["trigger-edit", "trigger-edit", "index=2"],
+  ["trigger-merging", "trigger-merging", "index=2"],
+  ["trigger-history", "trigger-history", "index=2"],
   ["trigger-add", "trigger-add", ""],
   ["config", "config", ""],
   ["secrets", "secrets", ""],
@@ -662,6 +667,10 @@ async function renderInChild() {
       fleet: { ...reader, snapshot: async (...args) => ({ ...await reader.snapshot(...args), valkey: "redis://valkey:6379" }) },
       // Issue #1359: the watch the WorkWatchLearn card draws (`watch-fixture.mjs`).
       watch: watchStoreFixture(NOW),
+      // Issue #1359: what applies to an automation's jobs, as serve wires it (`cli.mjs` `applies`), over the fixture's file, its
+      // environment and the fleet's own one round trip; and the merge gate's reads, the fleet reader's.
+      applies: (await import("../../src/applies-view.mjs")).makeAppliesReader({ triggersPath: fleetPaths.triggersPath, now: () => NOW, readEnv: () => ({ env, unread: [], hazardLine: null }), readNow: (needs) => reader.appliesNow(needs) }),
+      mergeGate: reader.mergeGate,
       // Issue #1097: one dispatcher in shadow mode, its day and its journal, through the console's own projection.
       dispatchers: await (async () => {
         const { dispatcherForRole } = await import("../../src/dispatchers-view.mjs");
@@ -761,11 +770,11 @@ async function renderInChild() {
       // Issue #1359: Watch's shots read the file forms of the fixture's watch rules (`WATCH_FILE`), for an operator, as the page reads its own.
       const watchForms = (role, read) => (["watch", "watch-board"].includes(name) && role === "operator" && read?.fileForms ? { ...read, fileForms: readFileFormEntries({ triggersPath: "/fixture/watch-triggers.json", fs: { readFileSync: () => JSON.stringify(WATCH_FILE) } }) } : read);
       for (const role of ROLES) {
-        pages[`${shot}.${role}`] = await draw(name, { query: parsed.query, session: { name: role === "operator" ? "ops" : "watcher", role }, data: watchForms(role, ["watch", "watch-board", "zero-touch", "trigger", "resident", "dispatchers", "tasks", "task", "task-new"].includes(name) ? await P.loadPageData(name, parsed.query, deps, { role }) : data), readOnly: false });
+        pages[`${shot}.${role}`] = await draw(name, { query: parsed.query, session: { name: role === "operator" ? "ops" : "watcher", role }, data: watchForms(role, ["watch", "watch-board", "zero-touch", "trigger", "trigger-tasks", "trigger-edit", "trigger-merging", "trigger-history", "resident", "dispatchers", "tasks", "task", "task-new"].includes(name) ? await P.loadPageData(name, parsed.query, deps, { role }) : data), readOnly: false });
       }
       // The operator's page on a read-only console (serve's read-only mode, issue #737 review round 2): the frame draws
       // its chip and every write form is withheld, so it is a page of its own, held to the same rules but to no golden.
-      readOnly[shot] = await draw(name, { query: parsed.query, session: { name: "ops", role: "operator" }, data: ["watch", "watch-board", "zero-touch", "trigger", "resident", "dispatchers", "tasks", "task", "task-new"].includes(name) ? await P.loadPageData(name, parsed.query, deps, { role: "operator", readOnly: true }) : data, readOnly: true });
+      readOnly[shot] = await draw(name, { query: parsed.query, session: { name: "ops", role: "operator" }, data: ["watch", "watch-board", "zero-touch", "trigger", "trigger-tasks", "trigger-edit", "trigger-merging", "trigger-history", "resident", "dispatchers", "tasks", "task", "task-new"].includes(name) ? await P.loadPageData(name, parsed.query, deps, { role: "operator", readOnly: true }) : data, readOnly: true });
     }
     if (hostile) {
       // The hostile run's own detail page: its id is outside the run-id charset, so the query is refused before any read.

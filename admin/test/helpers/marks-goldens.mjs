@@ -50,7 +50,8 @@ export const MARKS_DRAW = Object.freeze({
   // #1037: the waiting jobs over a set of queues that may be short, on each reader of them.
   "overview-waiting-short.operator": () => draw("overview", "", "queuesShort"),
   "project-waiting-short.operator": () => draw("project", "id=web", "queuesShort"),
-  "trigger-waiting-short.operator": () => draw("trigger", "index=1", "queuesShort"),
+  // Issue #1359: an automation's jobs in line are on its History tab.
+  "trigger-waiting-short.operator": () => draw("trigger-history", "index=1", "queuesShort"),
   "models-waiting-short.viewer": () => draw("models", "", "queuesShortForge", "viewer"),
   // #1036: a list that was not read, and a paused flag that was not: the job that waits under its own reason.
   "overview-waiting-unread.operator": () => draw("overview", "", "waitingUnread"),
@@ -65,6 +66,6 @@ export const MARKS_DRAW = Object.freeze({
   // #986: a schedule list read in part.
   "fleet-schedules-short.operator": () => draw("fleet", "", "schedulesPart"),
   "automation-schedules-short.operator": () => draw("automation", "", "schedulesPart"),
-  "trigger-schedule-short.operator": () => draw("trigger", "index=0", "schedulesPart"),
+  "trigger-schedule-short.operator": () => draw("trigger-history", "index=0", "schedulesPart"),
 });
 export const MARKS_PANEL_STATES = Object.freeze(Object.keys(MARKS_DRAW));

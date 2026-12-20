@@ -39,6 +39,8 @@ export async function triggerGolden({
   // Issue #1309: what the trigger's follow-ups did (`followUpTotals`' answer), and a console that takes no changes.
   followUpTotals = null,
   readOnly = false,
+  // Issue #1359: which of the automation's tabs to draw (`TRIGGER_PAGES`), its Overview by default.
+  page = "trigger",
 } = {}) {
   const snapshot = {
     readAt: NOW,
@@ -54,7 +56,7 @@ export async function triggerGolden({
     settings: { overlay: {} },
     ...(invalid ? { doctorSelf: "build3", doctor: { hosts: [{ name: "build3", ageMs: 120000, checks: [{ id: "triggers.file", level: "fail", label: "trigger 5: once needs number", fix: "Set on.number before re-arming the trigger" }] }] } } : {}),
   };
-  const name = editor ? "trigger-add" : "trigger";
+  const name = editor ? "trigger-add" : page;
   const query = editor ? {} : { index: 0 };
   const data = await loadPageData(
     name,
@@ -98,7 +100,7 @@ export async function triggerGolden({
  * Issue #962: a trigger's page over a Valkey that does not answer, the snapshot and the hosts' doctor runs alike. The
  * row and its bundle come from the files; what only Valkey holds is said as not read, never as none.
  */
-async function triggerNoSnapshot(name = "trigger") {
+async function triggerNoSnapshot(name = "trigger-edit") {
   const entry = { on: { type: "cron", id: "nightly", pattern: "0 3 * * *" }, run: { kind: "local", folder: "/srv/shop", flow: "tidy", task: "tidy up" } };
   const text = `${JSON.stringify({ triggers: [entry], secretBundles: { shop: { profile: "shop", ref: "shop/env", project: "shop" } } }, null, 2)}\n`;
   const down = async () => { throw new Error("Valkey does not answer"); };
@@ -108,7 +110,7 @@ async function triggerNoSnapshot(name = "trigger") {
     settings: { path: "/deployment/settings.json", overlay: {} },
     schedulerStallMax: 2,
   });
-  const query = name === "trigger" ? { index: 0 } : {};
+  const query = name.startsWith("trigger-") && name !== "trigger-add" ? { index: 0 } : {};
   const data = await loadPageData(name, query, {
     now: () => NOW, env: {}, fleet: noSnapshotFleet({ fileViews }), hostLoads: down,
     paths: { triggersPath: "/deployment/triggers.json" }, fs: { readFileSync: () => text },
@@ -125,54 +127,66 @@ export const TRIGGER_DRAW = {
   "trigger-editor-no-webhook.operator": () => triggerGolden({ editor: true, forges: [] }),
   // Issue #879: the first GitHub trigger of a receiver that started without a GitHub route.
   "trigger-editor-github-restart.operator": () => triggerGolden({ editor: true, forges: ["github", "gitlab"], githubRestart: true }),
-  "trigger-cron.operator": () => triggerGolden(),
-  "trigger-local-event.operator": () => triggerGolden({
+  // Issue #1359: its schedule and Fire now on its History tab, its sandbox on its Edit tab.
+  "trigger-cron.operator": () => triggerGolden({ page: "trigger-history" }),
+  "trigger-cron-edit.operator": () => triggerGolden({ page: "trigger-edit" }),
+  // Issue #1359: what starts it and what it runs on its Edit tab; its generations, with its runs, on its History tab.
+  ...Object.fromEntries([["trigger-local-event.operator", "trigger-edit"], ["trigger-local-event-history.operator", "trigger-history"]].map(([name, page]) => [name, () => triggerGolden({
+    page,
     trigger: { type: "pull_request", index: 0, forge: "github", runKind: "local", id: "maintain-prs", action: ["review_submitted"], folder: "/srv/maintenance", command: "maintain-prs", worker: "build1", debounceSeconds: 10, reviewAuthors: ["reviewer-app[bot]"] },
     localEventStatus: { current: { jobId: "event-current", phase: "running", count: 3, dueAt: NOW - 60000 }, next: { jobId: "event-followup", phase: "pending", count: 2, dueAt: NOW + 10000 } },
-  }),
+  })])),
   // Issue #1242: whether the project's council looks at this trigger's requests first, its switch on and off, and as a viewer reads it.
-  ...Object.fromEntries([["trigger-council.operator", {}], ["trigger-council-off.operator", { council: false }]].map(([name, over]) => [name, () => triggerGolden({ pageDigest: "a".repeat(64), projects: [{ id: "api", members: ["github:acme/api"], council: councilOf() }], trigger: { type: "label", index: 0, forge: "github", flow: "fix", any: ["pi"], ...over } })])),
+  ...Object.fromEntries([["trigger-council.operator", {}], ["trigger-council-off.operator", { council: false }]].map(([name, over]) => [name, () => triggerGolden({ page: "trigger-edit", pageDigest: "a".repeat(64), projects: [{ id: "api", members: ["github:acme/api"], council: councilOf() }], trigger: { type: "label", index: 0, forge: "github", flow: "fix", any: ["pi"], ...over } })])),
   // Issue #1359: an automation with a name of its own that is switched off: the name is its title, what is off says so first, and
   // the switch is a person's on a console that takes changes.
   ...Object.fromEntries(["operator", "viewer"].map((role) => [`trigger-off.${role}`, () => triggerGolden({ role, ...(role === "operator" && { pageDigest: "a".repeat(64) }), trigger: { type: "label", index: 0, name: "Frontend fixes", off: true, forge: "github", flow: "fix", any: ["pi:frontend"] } })])),
-  "trigger-may-merge.operator": () => triggerGolden({ trigger: { type: "label", index: 0, forge: "github", flow: "fix", any: ["pi"], instructions: true, mayMerge: true } }),
+  // Issue #1359: its By hand row and whom it trusts on its Edit tab; what a change does to its jobs in line on its History tab.
+  "trigger-may-merge.operator": () => triggerGolden({ page: "trigger-edit", trigger: { type: "label", index: 0, forge: "github", flow: "fix", any: ["pi"], instructions: true, mayMerge: true } }),
+  "trigger-may-merge-history.operator": () => triggerGolden({ page: "trigger-history", trigger: { type: "label", index: 0, forge: "github", flow: "fix", any: ["pi"], instructions: true, mayMerge: true } }),
   // Issue #834: a cron run on a repository with a merge grant in shadow mode, and the gate's decisions on its runs.
-  "trigger-merge-grant.operator": () => triggerGolden({ pageDigest: "a".repeat(64), trigger: GRANTED, mergeGate: { journal: async () => ({ decisions: [], counts: { wouldMerge: 6, left: 2, waiting: 1, agreed: 5, disagreed: 1, pending: 2 }, total: 9 }), stopOf: async () => ({ row: null }) } }),
+  "trigger-merge-grant.operator": () => triggerGolden({ page: "trigger-merging", pageDigest: "a".repeat(64), trigger: GRANTED, mergeGate: { journal: async () => ({ decisions: [], counts: { wouldMerge: 6, left: 2, waiting: 1, agreed: 5, disagreed: 1, pending: 2 }, total: 9 }), stopOf: async () => ({ row: null }) } }),
   // Issue #1228: the stop every worker reads, holding: a banner, and Resume merging for a person.
-  "trigger-merge-grant-stopped.operator": () => triggerGolden({ pageDigest: "a".repeat(64), trigger: GRANTED, mergeGate: { journal: async () => ({ decisions: [], counts: { wouldMerge: 6, left: 2, waiting: 1, agreed: 5, disagreed: 1, pending: 2 }, total: 9 }), stopOf: async () => ({ row: { by: "ops", at: Date.UTC(2026, 9, 8, 15, 0) } }) } }),
-  "trigger-merge-grant.viewer": () => triggerGolden({ pageDigest: "a".repeat(64), trigger: GRANTED, role: "viewer", mergeGate: { journal: async () => ({ decisions: [], counts: { wouldMerge: 6, left: 2, waiting: 1, agreed: 5, disagreed: 1, pending: 2 }, total: 9 }) } }),
-  "trigger-merge-grant-unread.operator": () => triggerGolden({ pageDigest: "a".repeat(64), trigger: { ...GRANTED, mergeGrant: { ...GRANTED.mergeGrant, allowManifests: true, method: "squash" } }, mergeGate: { journal: async () => ({ unread: true }) } }),
+  "trigger-merge-grant-stopped.operator": () => triggerGolden({ page: "trigger-merging", pageDigest: "a".repeat(64), trigger: GRANTED, mergeGate: { journal: async () => ({ decisions: [], counts: { wouldMerge: 6, left: 2, waiting: 1, agreed: 5, disagreed: 1, pending: 2 }, total: 9 }), stopOf: async () => ({ row: { by: "ops", at: Date.UTC(2026, 9, 8, 15, 0) } }) } }),
+  "trigger-merge-grant.viewer": () => triggerGolden({ page: "trigger-merging", pageDigest: "a".repeat(64), trigger: GRANTED, role: "viewer", mergeGate: { journal: async () => ({ decisions: [], counts: { wouldMerge: 6, left: 2, waiting: 1, agreed: 5, disagreed: 1, pending: 2 }, total: 9 }) } }),
+  "trigger-merge-grant-unread.operator": () => triggerGolden({ page: "trigger-merging", pageDigest: "a".repeat(64), trigger: { ...GRANTED, mergeGrant: { ...GRANTED.mergeGrant, allowManifests: true, method: "squash" } }, mergeGate: { journal: async () => ({ unread: true }) } }),
   // Issue #1078: jobs in line the file refuses now, one by its random pool and one by a field it lacks.
   "trigger-pool-refused.operator": () => triggerGolden({
+    page: "trigger-history",
     trigger: { type: "label", index: 0, forge: "github", flow: "fix", any: ["pi"], models: ["google/gemini-2.5-flash"], modelSelection: { strategy: "random", candidates: ["google/gemini-2.5-flash"] } },
     skew: { rows: [{ jobId: "gh-4f21", queue: "pi-jobs", reason: "model-selection-policy-changed" }, { jobId: "gh-c9e1", queue: "pi-jobs", field: "mcp" }], queued: [{ jobId: "gh-4f21", queue: "pi-jobs" }, { jobId: "gh-c9e1", queue: "pi-jobs" }], incomplete: false },
   }),
   // Issue #1135: the three shapes a refused job's row takes, each worded as the edit preview words it: a field the job lacks,
   // its wait conditions, and the worker's own reason.
   "trigger-refused.operator": () => triggerGolden({
+    page: "trigger-history",
     trigger: { type: "label", index: 0, forge: "github", flow: "fix", any: ["pi"], models: ["google/gemini-2.5-flash"], modelSelection: { strategy: "random", candidates: ["google/gemini-2.5-flash"] }, mcp: ["docs"] },
     skew: { rows: [{ jobId: "gh-4f21", queue: "pi-jobs", reason: "model-selection-policy-changed" }, { jobId: "gh-7a20", queue: "pi-jobs", conditions: 2 }, { jobId: "gh-c9e1", queue: "pi-jobs", field: "mcp" }], queued: [{ jobId: "gh-4f21", queue: "pi-jobs" }, { jobId: "gh-7a20", queue: "pi-jobs" }, { jobId: "gh-c9e1", queue: "pi-jobs" }], incomplete: false },
   }),
   // Issue #1140: a continuation in line the file refuses now, by the question check's reason, beside one a field refuses.
   "trigger-question-refused.operator": () => triggerGolden({
+    page: "trigger-history",
     trigger: { type: "comment", index: 0, forge: "github", flow: "fix", phrase: "@pi", awaitInput: true },
     skew: { rows: [{ jobId: "gh-c9e1", queue: "pi-jobs", field: "mcp" }, { jobId: "gh-question-4f21a9c03b7e-1", queue: "pi-jobs", reason: "question-policy-changed" }], queued: [{ jobId: "gh-c9e1", queue: "pi-jobs" }, { jobId: "gh-question-4f21a9c03b7e-1", queue: "pi-jobs" }], incomplete: false },
   }),
   // Issue #1141: a gated trigger's job in line the file refuses now by the approval check's reason, and what a change does
   // to its approvals; a trigger that may merge, its job refused by the merge check's.
   "trigger-approval-refused.operator": () => triggerGolden({
+    page: "trigger-history",
     trigger: { type: "label", index: 0, forge: "github", flow: "deploy", any: ["pi:gate"], resume: true, gates: ["deploy:staging"], maxCostUsd: "1.5" },
     skew: { rows: [{ jobId: "gh-4f21", queue: "pi-jobs", reason: "approval-policy-changed" }], queued: [{ jobId: "gh-4f21", queue: "pi-jobs" }], incomplete: false },
   }),
   "trigger-merge-refused.operator": () => triggerGolden({
+    page: "trigger-history",
     trigger: { type: "label", index: 0, forge: "github", flow: "land", any: ["pi:merge"], mayMerge: true },
     skew: { rows: [{ jobId: "gh-4f21", queue: "pi-jobs", reason: "merge-policy-changed" }], queued: [{ jobId: "gh-4f21", queue: "pi-jobs" }], incomplete: false },
   }),
   // Issue #918: a trigger whose jobs may reach a device: the By hand row, at the end, and nothing else moves.
-  "trigger-private-endpoints.operator": () => triggerGolden({ trigger: { type: "label", index: 0, forge: "github", flow: "fix", any: ["hil"], privateEndpoints: ["dev-board"] } }),
+  "trigger-private-endpoints.operator": () => triggerGolden({ page: "trigger-edit", trigger: { type: "label", index: 0, forge: "github", flow: "fix", any: ["hil"], privateEndpoints: ["dev-board"] } }),
   // Issue #1293 (PR 7): with the digest of the entry the page drew, so Arm again and Set by a person here's forms are drawn.
   "trigger-spent.operator": () =>
     triggerGolden({
+      page: "trigger-history",
       pageDigest: "b".repeat(64),
       trigger: {
         type: "issue",
@@ -186,8 +200,8 @@ export const TRIGGER_DRAW = {
         instructions: true,
       },
     }),
-  "trigger-file-invalid.operator": () => triggerGolden({ invalid: true }),
-  "trigger-readonly.viewer": () => triggerGolden({ role: "viewer" }),
+  "trigger-file-invalid.operator": () => triggerGolden({ page: "trigger-history", invalid: true }),
+  "trigger-readonly.viewer": () => triggerGolden({ page: "trigger-history", role: "viewer" }),
   "trigger-editor-refusals.operator": async () => {
     let page = String(await triggerGolden({ editor: true }));
     const error = triggerRefusalExamples().find(e=>e.field === "maxTurns").sentence;

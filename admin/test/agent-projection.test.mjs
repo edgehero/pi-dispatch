@@ -179,9 +179,12 @@ test("an agent's and a viewer's pages over a file that cannot be read each say s
     return String((await renderPage(name, { query: parsed.query, session: { name: role, role }, data, theme: null })).html).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
   };
   for (const [role, code] of [["agent", ""], ["viewer", " (EISDIR)"]]) {
+    // Issue #1359: an automation's Overview says it once, in the place of its cards; its Edit tab in What starts it, and its History
+    // tab in Before you change it.
+    const said = async (page) => (await textOf(page, "index=2", role)).split(`The triggers file cannot be read${code}.`).length - 1;
+    assert.deepEqual([await said("trigger"), await said("trigger-edit"), await said("trigger-history")], [1, 1, 1], `${role}: its Overview, What starts it, and Before you change it`);
     const trigger = await textOf("trigger", "index=2", role);
-    assert.equal(trigger.split(`The triggers file cannot be read${code}.`).length - 1, 2, `${role}: What starts it, and Before you change it`);
-    for (const never of ["This row does not exist", "The triggers file loads.", "(true)", "undefined"]) assert.ok(!trigger.includes(never), `${role}: ${never}`);
+    for (const never of ["This row does not exist", "does not exist: the file has", "The triggers file loads.", "(true)", "undefined"]) assert.ok(!trigger.includes(never), `${role}: ${never}`);
     const config = await textOf("config", "", role);
     assert.ok(config.includes(`The triggers file cannot be read${code}.`), role);
     assert.ok(config.includes(`The projects file cannot be read${code}.`), role);
