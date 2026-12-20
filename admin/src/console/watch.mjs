@@ -44,8 +44,8 @@ export const WATCH_WORDS = Object.freeze({
   sub: "What watches, what it found, and what learns in shadow.",
   sources: "Sources",
   secret: "Whether a source's secret is set is not known here: doctor checks it on the machine that receives it.",
-  refusedTitle: "What a source refused: not there yet",
-  refused: "It needs a count for each source in the watch store, written by the receiver when it refuses a delivery that is not signed or malformed. Today only its log has them.",
+  // The card's tile for what is not counted yet, said once as a line under the sources, where it is about them.
+  refused: "What a source refused, unsigned or malformed, is not counted yet: only the receiver's log has it.",
   rules: "Watch rules",
   ruleHelp: "decides what is a finding: its match, its count, its window, its cooldown and its cap",
   never: "A finding never chooses the skill, the model, the folder or a permission.",
@@ -252,7 +252,7 @@ export function watchSources(view) {
     const takes = Number.isSafeInteger(s.maxPerDay) ? s.maxPerDay : s.verify ? WATCH_SOURCE_MAX_PER_DAY : null;
     return html`<tr><td>${ui.mark()}</td><td><span class="wt__r"><b>${s.id}</b><small>${sourceHow(s)}</small></span></td><td>${s.lastDeliveryAt ? timeHtml(s.lastDeliveryAt, view.now) : "none yet"}</td><td>${takes === null ? "not known" : `at most ${num(takes)} a day`}</td><td>${heldBack(s.suppressed, s.capped)}</td><td>${acts}</td></tr>`;
   });
-  return cardHtml({ title: WATCH_WORDS.sources, sub: num(list.length), end: add, body: html`${tableOf("Sources", [["", "Its state"], ["Source"], ["Last delivery"], ["Takes"], ["Held back so far"], ["", "What you can do"]], body)}${note(WATCH_WORDS.secret)}${tiles(tile(null, WATCH_WORDS.refusedTitle, WATCH_WORDS.refused))}` });
+  return cardHtml({ title: WATCH_WORDS.sources, sub: num(list.length), end: add, body: html`${tableOf("Sources", [["", "Its state"], ["Source"], ["Last delivery"], ["Takes"], ["Held back so far"], ["", "What you can do"]], body)}${note(WATCH_WORDS.secret)}${note(WATCH_WORDS.refused)}` });
 }
 
 /** What a rule starts, in two lines: its flow, then what it does with a finding. */
@@ -522,8 +522,12 @@ function lineChart(b) {
   const span = max - min || 1;
   const x = (i) => ui.svgNum(6 + i * 288 / Math.max(1, points.length - 1), 0, 300);
   const y = (v) => ui.svgNum(78 - (v - min) * 70 / span, 0, 84);
+  // A line holds one series and no unit field: where its title ends in a rate ("Timeouts a minute"), the top keeps it, as the card's
+  // axis says "at most 22 a minute"; any other title's top is the number alone.
+  const rate = / ((?:a|per) (?:second|minute|hour|day))$/i.exec(b.title ?? "")?.[1] ?? null;
+  const top = `at most ${num(max)}${rate === null ? "" : ` ${rate.toLowerCase()}`}`;
   const label = `${b.title ?? "A line"}, from ${points[0].x} to ${points.at(-1).x}: ${num(min)} to ${num(max)} at most, and ${num(points.at(-1).y)} at the end`;
-  return html`<svg class="wwb-line" viewBox="0 0 300 84" preserveAspectRatio="none" role="img" aria-label="${label}"><line x1="0" x2="300" y1="80" y2="80"></line><polyline points="${points.map((p, i) => `${x(i)},${y(p.y)}`).join(" ")}"></polyline></svg><p class="wwb__ax"><span>${String(points[0].x)}</span><span>at most ${num(max)}</span><span>${String(points.at(-1).x)}</span></p>`;
+  return html`<svg class="wwb-line" viewBox="0 0 300 84" preserveAspectRatio="none" role="img" aria-label="${label}"><line x1="0" x2="300" y1="80" y2="80"></line><polyline points="${points.map((p, i) => `${x(i)},${y(p.y)}`).join(" ")}"></polyline></svg><p class="wwb__ax"><span>${String(points[0].x)}</span><span>${top}</span><span>${String(points.at(-1).x)}</span></p>`;
 }
 
 /** A board's blocks, in the card's grid. */

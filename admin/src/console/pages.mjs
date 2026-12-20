@@ -389,8 +389,8 @@ const PAGE_PANELS = Object.freeze({
   "trigger-add": [["p-trigger-add", triggerAdd], ["p-kinds", triggerKindHelp], ["p-forge-words", triggerForgeWords], ["p-refusals", triggerRefusals]],
   // Issue #1359: the WorkWatchLearn card's watch half (`watch.mjs`): the sources, the rules and one rule's findings, then the
   // forms the rows' Change and Add open until the automation's own forms come; and a rule's board with one finding opened.
-  watch: [["p-wwl-viewer", watchViewer], ["p-wwl-sources", watchSources], ["p-wwl-rules", watchRules], ["p-wwl-findings", watchFindings], ["p-watch-forms", watchHandForms]],
-  "watch-board": [["p-wwl-viewer", watchViewer], ["p-wwl-finding", watchFinding], ["p-wwl-board", watchBoard], ["p-wwl-issue", watchIssue], ["p-wwl-models", watchModels]],
+  watch: [["p-wwl-sources", watchSources], ["p-wwl-viewer", watchViewer], ["p-wwl-rules", watchRules], ["p-wwl-findings", watchFindings], ["p-watch-forms", watchHandForms]],
+  "watch-board": [["p-wwl-finding", watchFinding], ["p-wwl-board", watchBoard], ["p-wwl-issue", watchIssue], ["p-wwl-models", watchModels], ["p-wwl-viewer", watchViewer]],
   dispatchers: [["p-de-banner", dispatcherBanner], ["p-de-events", dispatcherEvents], ["p-de-decisions", dispatcherDecisions], ["p-de-answered", dispatcherAnswered], ["p-de-would", dispatcherWould], ["p-de-inputs", dispatcherInputs], ["p-de-model", dispatcherModel], ["p-de-counts", dispatcherCounts], ["p-de-journal", dispatcherJournal], ["p-de-wf-how", dispatcherWorkflowHow], ["p-de-totals", dispatcherWorkflowTotals], ["p-de-checkpoint", dispatcherWorkflowCheckpoint], ["p-de-steps", dispatcherWorkflowSteps], ["p-de-workflows", dispatcherWorkflows]],
   chat: CHAT_PANELS,
   starters: STARTERS_PANELS,
@@ -478,9 +478,10 @@ const PAGE_LAYOUT = Object.freeze({
   "project-roadmap": [{ cls: "stack", items: ["p-roadmap-state"] }, { cls: "stack rm-board", items: ["p-roadmap-lanes", "p-roadmap-timeline"] }, { cls: "rm-cards", items: ["p-roadmap-waiting", "p-roadmap-drive", "p-roadmap-goals", "p-roadmap-settings"] }, { cls: "stack", items: ["p-roadmap-changes"] }],
   automation: [{ cls: "cols cols--wide-side", items: [{ cls: "stack", items: ["p-auto-all"] }, { cls: "stack", items: ["p-auto-kinds", "p-auto-held"] }] }],
   // Issue #1359, the WorkWatchLearn card: Watch one card under another; a rule's board with the finding and the board beside its
-  // issue and decision models.
-  watch: [{ cls: "wf-stack", items: ["p-wwl-viewer", "p-wwl-sources", "p-wwl-rules", "p-wwl-findings", "p-watch-forms"] }],
-  "watch-board": [{ cls: "wf-stack", items: ["p-wwl-viewer", { cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wwl-finding", "p-wwl-board"] }, { cls: "wf-stack", items: ["p-wwl-issue", "p-wwl-models"] }] }] }],
+  // issue and decision models. A viewer's line of what is theirs stands after the first data, never before it: under the sources
+  // on Watch, and under the board's columns.
+  watch: [{ cls: "wf-stack", items: ["p-wwl-sources", "p-wwl-viewer", "p-wwl-rules", "p-wwl-findings", "p-watch-forms"] }],
+  "watch-board": [{ cls: "wf-stack", items: [{ cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wwl-finding", "p-wwl-board"] }, { cls: "wf-stack", items: ["p-wwl-issue", "p-wwl-models"] }] }, "p-wwl-viewer"] }],
   fleet: [{ cls: "stack", items: ["p-fleet-tabs", "p-fleetbar", "p-active"] }, { cls: "cols cols--wide-side", items: [{ cls: "stack", items: ["p-queues", "p-held", "p-failed", "p-delayed", "p-schedules"] }, { cls: "stack", items: ["p-hosts", "p-doctor"] }] }, { cls: "stack", items: ["p-venues"] }],
   // Issue #1167: Needs a look and the cards are one slot-after stack, so a Resume opened from either previews under the
   // cards, never between Needs a look and the card it resumes.

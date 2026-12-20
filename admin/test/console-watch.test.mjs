@@ -182,7 +182,7 @@ test("sources: how each is read, its last delivery, what it takes and what it he
   assert.ok(output.includes("10 in a cooldown, 3 over a cap"));
   assert.ok(output.includes(`at most ${WATCH_SOURCE_MAX_PER_DAY.toLocaleString("en-US")} a day`), "a source that names no cap takes the contract's");
   assert.ok(output.includes("at most 200 a day") && output.includes("read from journald") && output.includes("sent to us, signed with hmac-sha256"));
-  assert.ok(says(output, WATCH_WORDS.secret) && says(output, WATCH_WORDS.refusedTitle));
+  assert.ok(says(output, WATCH_WORDS.secret) && says(output, WATCH_WORDS.refused) && !output.includes('class="stt"'), "what is not counted yet is a line, never a tile always on");
 });
 
 test("rules: findings today against the cap and the cooldowns running are the store's own counts, and an unread count is said", () => {
@@ -420,4 +420,18 @@ test("Clear's preview says that going back brings the blocks back and never the 
   assert.ok(withProposals.summary.includes("Clear leaves the older versions to go back to: going back brings the blocks back, never the proposals it takes away"));
   const without = await actionNamed("board-clear").preview({ rule: "shop", expectedVersion: 2 }, ctx(board));
   assert.ok(without.summary.includes("Clear leaves the older versions to go back to"));
+});
+
+test("a line's top keeps the rate its title names, and a viewer's line stands after the first data on both pages (review of #1359)", async () => {
+  const line = (title) => String(watchBoard(view({ board: { ...board, blocks: [{ type: "line", title, traceId: "q1", points: [{ x: "11:22", y: 2 }, { x: "11:31", y: 22 }] }] }, rules: [rule()] }, "operator")));
+  assert.ok(line("Timeouts a minute").includes("<span>at most 22 a minute</span>"));
+  assert.ok(line("Errors per Hour").includes("<span>at most 22 per hour</span>"));
+  assert.ok(line("Checkout errors").includes("<span>at most 22</span>"));
+  const { PAGES } = await import("../src/console/pages.mjs");
+  assert.ok(PAGES.watch);
+  const { renderPage } = await import("../src/console/pages.mjs");
+  const order = async (name, qs, data) => [...String((await renderPage(name, { query: Object.fromEntries(new URLSearchParams(qs)), session: { name: "watcher", role: "viewer" }, data: { now: NOW, watch: data }, readOnly: false })).html).matchAll(/id="(p-wwl-[a-z]+)" data-panel/g)].map((m) => m[1]);
+  const watchData = { rules: [rule()], sources: [{ id: "alerts", verify: "hmac-sha256" }], findings: [], selectedRule: "shop", counts: {} };
+  assert.deepEqual((await order("watch", "rule=shop", watchData)).slice(0, 2), ["p-wwl-sources", "p-wwl-viewer"]);
+  assert.equal((await order("watch-board", "rule=shop", { ...watchData, board })).at(-1), "p-wwl-viewer");
 });
