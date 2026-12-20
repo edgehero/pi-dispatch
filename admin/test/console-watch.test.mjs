@@ -108,7 +108,7 @@ test("board actions compare the version before preview, say the card's words, an
   assert.equal(plan.plan.undo, "Back to version 2");
   const result = await action.apply({ payload: plan.payload }, ctx);
   assert.deepEqual(calls, [["shop", { action: "revert", version: 1 }, 2]]);
-  assert.equal(result.invalid, "board-conflict");
+  assert.equal(result.invalid, "the board changed since this preview of version 2. Look at it again. Nothing was changed", "a race lost at the Confirm says so in words, never its reason code");
   assert.equal(action.danger, true);
   const first = { version: 0, frozen: false, blocks: [], versions: [], proposals: [] };
   const fresh = await actionNamed("board-freeze").preview({ rule: "shop", expectedVersion: 0 }, { a: { watch: { readBoard: async () => first } } });
@@ -348,4 +348,15 @@ test("a rule's board reads the rule's own form for an operator, so its issue lin
   const out = String(watchIssue({ ...view(operator.watch, "operator"), data: { ...operator, watch: operator.watch } }));
   assert.ok(out.includes('href="/automation/watch?rule=shop#wf-rule-shop">Change when it closes</a>'), out);
   for (const who of [{ role: "viewer" }, { role: "operator", readOnly: true }]) assert.equal((await loadPageData("watch-board", { rule: "shop" }, deps, who)).fileForms, undefined, JSON.stringify(who));
+});
+
+test("a board change that loses a race at its Confirm says what the board is now, in its preview's words (review of #1359)", async () => {
+  const lost = (answer) => ({ a: { watch: { readBoard: async () => board, mutateBoard: async () => answer } } });
+  const plan = await actionNamed("board-clear").preview({ rule: "shop", expectedVersion: 2 }, lost(null));
+  const said = async (answer) => (await actionNamed("board-clear").apply({ payload: plan.payload }, lost(answer))).invalid;
+  assert.equal(await said({ ok: false, reason: "board-conflict", board: { version: 3 } }), "the board is at version 3 now, and this preview was of version 2. Look at it again. Nothing was changed");
+  assert.equal(await said({ ok: false, reason: "board-frozen", board: { version: 2 } }), "the board is frozen: no proposal can be adopted until a person unfreezes it. Nothing was changed");
+  assert.equal(await said({ ok: false, reason: "board-proposal-missing" }), "the board proposal is not retained. Nothing was changed");
+  assert.equal(await said({ ok: false, reason: "board-version-missing" }), "the board version is not retained. Nothing was changed");
+  for (const reason of ["board-conflict", "board-frozen", "board-proposal-missing", "board-version-missing", "board-action-invalid"]) assert.ok(!(await said({ ok: false, reason })).includes(reason), reason);
 });

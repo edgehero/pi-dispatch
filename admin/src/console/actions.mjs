@@ -3920,6 +3920,20 @@ const deviceActions = [{
  * way the board can: a change from version v is undone by going back to version v where the board still keeps it, and a freeze
  * by an unfreeze. The board kept no version 0, so the first change has no way back but Clear.
  */
+/**
+ * Why a board change was refused, in the words its preview says it with: at the preview from the board it read, and at the Confirm
+ * from what the store's script answered (`mutateBoard`'s `reason` and the board it found), so a change that lost a race to another
+ * writer says what the board is now, never a reason code.
+ */
+const BOARD_REFUSALS = Object.freeze({
+  "board-frozen": "the board is frozen: no proposal can be adopted until a person unfreezes it. Nothing was changed",
+  "board-proposal-missing": "the board proposal is not retained. Nothing was changed",
+  "board-version-missing": "the board version is not retained. Nothing was changed",
+});
+export function boardRefusal(reason, { now = null, was = null } = {}) {
+  if (reason === "board-conflict") return Number.isSafeInteger(now) ? `the board is at version ${now} now, and this preview was of version ${was}. Look at it again. Nothing was changed` : `the board changed since this preview of version ${was}. Look at it again. Nothing was changed`;
+  return BOARD_REFUSALS[reason] ?? "the board change was refused. Nothing was changed";
+}
 const boardActions = ["freeze", "unfreeze", "clear", "revert", "adopt"].map((operation) => ({
   name: `board-${operation}`, kind: `board-${operation}`, paid: false, bulk: false, needs: ["watch"],
   async preview(body, ctx) {
@@ -3930,13 +3944,13 @@ const boardActions = ["freeze", "unfreeze", "clear", "revert", "adopt"].map((ope
     if (proposalId !== null && !WATCH_ID_RE.test(proposalId)) throw new BadRequest("proposalId must be a watch identifier (letters, digits, _ or -)");
     const expectedVersion = index(body, "expectedVersion");
     const board = await ctx.a.watch.readBoard(ruleId);
-    if (board.version !== expectedVersion) return { refusal: `the board is at version ${board.version} now, and this preview was of version ${expectedVersion}. Look at it again. Nothing was changed`, status: 409 };
+    if (board.version !== expectedVersion) return { refusal: boardRefusal("board-conflict", { now: board.version, was: expectedVersion }), status: 409 };
     const change = operation === "freeze" || operation === "unfreeze" ? { action: "freeze", frozen: operation === "freeze" } : operation === "revert" ? { action: "revert", version: revertVersion } : operation === "adopt" ? { action: "adopt", proposalId } : { action: "clear" };
     const proposal = operation === "adopt" ? (board.proposals ?? []).find((p) => p.id === proposalId) : null;
-    if (operation === "adopt" && !proposal) return { refusal: "the board proposal is not retained", status: 404 };
-    if (operation === "adopt" && board.frozen) return { refusal: "the board is frozen: no proposal can be adopted until a person unfreezes it. Nothing was changed", status: 409 };
+    if (operation === "adopt" && !proposal) return { refusal: boardRefusal("board-proposal-missing"), status: 404 };
+    if (operation === "adopt" && board.frozen) return { refusal: boardRefusal("board-frozen"), status: 409 };
     const target = operation === "revert" ? (board.versions ?? []).find((v) => v.version === change.version) ?? null : null;
-    if (operation === "revert" && target === null) return { refusal: "the board version is not retained", status: 404 };
+    if (operation === "revert" && target === null) return { refusal: boardRefusal("board-version-missing"), status: 404 };
     const v = expectedVersion;
     const blocks = (n) => `${n} ${n === 1 ? "block" : "blocks"}`;
     const now = (board.blocks ?? []).length;
@@ -3966,7 +3980,7 @@ const boardActions = ["freeze", "unfreeze", "clear", "revert", "adopt"].map((ope
   async apply(entry, ctx) {
     const p = entry.payload;
     const result = await ctx.a.watch.mutateBoard(p.ruleId, p.change, p.expectedVersion);
-    return result?.ok ? { ok: true } : { invalid: result?.reason ?? "the board change was refused" };
+    return result?.ok ? { ok: true } : { invalid: boardRefusal(result?.reason, { now: result?.board?.version, was: p.expectedVersion }) };
   },
 }));
 
