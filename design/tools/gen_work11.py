@@ -613,7 +613,8 @@ MEETS = [
         ("Venue", "podman, which build3 runs", "Rule 9"),
         ("Job image", "pi-job 5.6.1 on build3", "Fleet > Upgrade"),
         ("May reach", "<b>build3&#39;s network proxy is down.</b> Refused before it spends anything", "Fleet > Network"),
-        ("Branch protection", "not known: GitHub did not answer. It is asked again before a run", "acme/billing on GitHub")]),
+        # Issue #1359: what is true of the console, which asks no forge: the worker asks it when a run starts, and no page changes it.
+        ("Branch protection", "asked of GitHub when a run starts: its default branch must be protected", None)]),
     ("Money", "within every limit", [
         ("Tokens, everyone", "9.2M of 40M today", "Settings > General"),
         ("Jobs, acme/billing", "3 of 40 today; no week or month cap", "billing > Settings"),
@@ -631,7 +632,7 @@ def meet_rows(group_, rows):
     """A group's rows. The one that stops it is marked; the rows after it are asked again then, so they read fainter."""
     stop = [n for n, _, _ in rows].index(MEET_STOP[1]) if group_ == MEET_STOP[0] else None
     li_ = lambda i, n, now, where: (f'<li{' class="is-after"' if stop is not None and i > stop else ""}>{mark("fix" if i == stop else None)}<span><b>{n}</b><span>{now}</span></span>'
-                                    f'<a class="link" href="#">{where.replace(">", "&gt;")}</a></li>')
+                                    + (f'<a class="link" href="#">{where.replace(">", "&gt;")}</a>' if where else "") + '</li>')
     return f'<ul class="wf-meet">{"".join(li_(i, *r) for i, r in enumerate(rows))}</ul>'
 
 
@@ -654,7 +655,7 @@ def meet_opened():
 
 def whole_file_card():
     """Check a whole triggers file (pi-dispatch triggers check). Folded: a person comes here for an event."""
-    body = (say("From git, or edited by hand: check it before it replaces the one in use. It writes nothing, and tells no service.") +
+    body = (say("From git or an editor: check it before it replaces the one in use. It writes nothing, and tells no service.") +
             f"""<div class="field"><label for="wec-ft">Paste it, or choose a file</label><textarea class="textarea input--code" id="wec-ft" rows="3">{{ "version": 20, "triggers": [ … ] }}</textarea></div>
   {acts(btn("Check it", "primary", "doctor"), btn("Choose a file", "", "folder"))}""" + fold("Or in a terminal", code("pi-dispatch triggers check triggers.json.new")))
     return panel("p-wec-file", fold("Check a whole triggers file", body, sub="before you put it in place"), "Check a whole triggers file", "wf-card wf-card--fold")
@@ -666,7 +667,7 @@ def whole_file_results():
     <li>{sm("done")}<span><b>The receiver and the poller</b> take it.</span></li></ul></div>"""
     taken = f"""<div class="wf-kept" role="status"><p class="wf-h4">{mark("ready")} All 3 services take it</p>
     <ul><li>{sm("info")}<span>{len(RULES)} rules: 6 on a forge, 4 on a schedule, 2 watching and 1 spent.</span></li>
-    <li>{sm("info")}<span>Nothing was moved: put the file in place yourself, and each service reads it again.</span></li></ul></div>"""
+    <li>{sm("info")}<span>Nothing was moved, and no service was told.</span></li></ul></div>"""
     return wcard("What the whole-file check answers", f'<div class="wf-two">{refused}{taken}</div>', id_="p-wec-file-results")
 
 
@@ -705,7 +706,7 @@ def eventcheck_page11():
         (None, "A local command listens too", "Beside the rule that wins, a command on a machine may wait for the same event. It is told that something happened, never the text.", ""),
         ("run", "It would wait", "On Saturday at 04:00 the first group is the marked one: everything is quiet until 06:00 UTC, and then it starts. It spends nothing and keeps its place.", ""),
         ("run", "The queue is paused", "Paused by ops at 14:20. It waits until someone resumes it, and nothing below that row is asked.", ""),
-        (None, "A row that could not be read", "Not known, with why, as Branch protection reads above. It is never counted as passed, and the worker asks it again.", ""),
+        (None, "A row that could not be read", "Not known, with why: a machine that does not say which job image it has, say. It is never counted as passed, and the worker asks it again.", ""),
         (None, *NEVER_OTHER[0][:2], ""), (None, *NEVER_OTHER[1][:2], ""),
         ("fix", "It could not be checked", "The comment is longer than 4,096 characters. No delivery was sent or queued, and nothing was spent.", ""),
         ("fix", "The triggers file does not load", "No rule can be judged until it does.", '<a class="link" href="#">Check a whole file</a>'),
@@ -1332,21 +1333,21 @@ README11 = {
 - **Which automation would start**, on the first screen with the form: its rule number, its name, its skill, and in one line whether it would get far. **The others** each say why not.
 - **What it would meet now** (#1325): seven groups in the order the worker asks, each closed with what it comes to in a word, and the one that stops the task open. **Every row** of them is drawn under the page (`p-wec-meet-all`).
 - **The order**: when it may run (the queue, quiet hours, waits), slots (locks, the repository, the project), models, room on a machine, who must agree (gates, questions), where (the venue, the job image, the proxy, branch protection), and money: the day's tokens, the job counts from the narrowest to everyone's, the dollar windows of the day, the week, the month and one model, then one run with its turns. Room on a machine comes before the gates, since the worker holds a slot there before it looks for a person's yes.
-- **A row that could not be read** says not known and why, as Branch protection does here. It is never drawn as passed.
+- **A row that could not be read** says not known and why. It is never drawn as passed. **Branch protection** is asked of the forge when a run starts: the console asks no forge, so the row says that, with no page to change it.
 - **Never takes effect**: this deployment's one; the other two sentences are with the other answers.
 - **Check a whole triggers file** moved here from the list, folded at the foot of the page and with no answer until a person asks. It is judged by the rules each service loads it by, and writes nothing.
 - **A real delivery must also pass**: its signature, who did it, its repository, and that it is not the same one twice.
 - **Other answers**: no rule, a comment that borrows another rule's skill, a message to the task at work, an answer to a question, an earlier rule, a local command, a quiet window, a paused queue, a row that could not be read, and the two ways it cannot be checked.
 - **Behind the "?"** of What it would meet now: "Each row is one thing the worker asks before it starts this task, in its own order. What comes after the marked one is asked again once that is fixed.\"""",
         panels_of("WorkEventCheck"),
-        "The receiver's own filters over the triggers file, with no delivery (`checkTriggerEvent`); the whole-file check (`checkTriggersText`); and the limits, windows, roles and machines as the files and the fleet say them now. Nothing is reserved: the worker's own check at pickup stays the authority. Whether the default branch is protected is asked of the forge, so it can be not known.",
+        "The receiver's own filters over the triggers file, with no delivery (`checkTriggerEvent`); the whole-file check (`checkTriggersText`); and the limits, windows, roles and machines as the files and the fleet say them now. Nothing is reserved: the worker's own check at pickup stays the authority. Whether the default branch is protected is asked of the forge when a run starts: the console asks no forge.",
         "A viewer has the whole page: it reads and changes nothing. The links to change a limit open pages a viewer reads without their buttons.",
         "It answers two questions a person asked in two places: which automation is it, and would it run. The sample event is billing#260's, so the marked row is the problem the rest of the console tells: build3's proxy is down.",
         """**Added for #1359.** From the carry-over list, Automations as a viewer (this card's share), Check a whole triggers file, and every field, event and answer today's form has (`triggerCheckForm`, `renderTriggerCheckResult`).
 
 **Added for #1325.** What it would meet, in the worker's order.
 
-**Words that changed.** "its pause window covers every hour it could start" said never of a window, which only delays. "acme/api only" said of a GitHub label rule what it cannot say: Triage new api issues does not match because its label is another. Limits came first and quiet hours third; the worker asks when first and money last. "Answer with @pi" is "Answer @pi in comments", its name on the list.""" ),
+**Words that changed.** "its pause window covers every hour it could start" said never of a window, which only delays. "acme/api only" said of a GitHub label rule what it cannot say: Triage new api issues does not match because its label is another. Limits came first and quiet hours third; the worker asks when first and money last. "Answer with @pi" is "Answer @pi in comments", its name on the list. When the page was built (#1359): Branch protection read "not known: GitHub did not answer", which the console cannot say, since it asks no forge; it reads what the worker does, when a run starts. "From git, or edited by hand" is "From git or an editor", and "put the file in place yourself" went: a page sends no one to the host.""" ),
     "WorkFlowsMap": rd11(
         "Automations > Map: which automation starts which skill, what each skill calls or chains to, and what nothing reaches, as a map and as a list.",
         WHERE11["WorkFlowsMap"],

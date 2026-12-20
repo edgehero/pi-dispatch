@@ -1,4 +1,5 @@
 import { diskSpaceChecks } from "./disk-space.mjs";
+import { triggersPath } from "./triggers-path.mjs";
 import { consumerHealthOf, consumerHealthText } from "./consumer-health.mjs";
 import { readConsumerStatus } from "./consumer-status.mjs";
 import { createHash } from "node:crypto";
@@ -8226,19 +8227,8 @@ function readTriggerFacts(env, fileExists, cwd, declaredWorkerName, versionTable
 	}
 }
 
-/**
- * The triggers file the worker reads, and the path a parse failure names. Unset is `./triggers.json` in the deployment
- * folder (the receiver's default). A RELATIVE PI_TRIGGERS_FILE resolves against doctor's `cwd`, the deployment folder,
- * exactly as the worker's own read does (issue #471): `loadSchedules` hands the value to `readFileSync` as written, so
- * it lands under the process's working directory, which is the service's `WorkingDirectory=`, the deployment folder.
- * Doctor resolved it against its own process's directory instead, so a `cwd` seam aimed elsewhere judged another file.
- * An empty value stays empty: the worker refuses to boot on it (no such file), and doctor then finds no file either.
- */
-export function triggersPath(env, cwd) {
-	const raw = env.PI_TRIGGERS_FILE;
-	if (raw === undefined) return join(cwd, "triggers.json");
-	return raw === "" || isAbsolute(raw) ? raw : resolve(cwd, raw);
-}
+// Issue #1359: in a leaf of its own (triggers-path.mjs), so the triggers check finds it without loading this file.
+export { triggersPath };
 
 /**
  * EVERY LINE THIS SWEEP CAN PRINT, in one frozen table, with its tier, its fix and its wording.

@@ -400,6 +400,13 @@ status. An older console ignores them. A new console shows missing facts as not 
 refresh. No migration, new sign-in, job image or rollback step is needed for the card. The policy and credential store
 are unchanged; the status has no writer version and a missing field alone cannot identify an older release for doctor.
 
+## Next release: Check an event, and a whole triggers file in the console
+
+[Check an event](console.md#check-an-event) is drawn from its card, and checks a pasted or chosen triggers file by
+`pi-dispatch triggers check`'s own judge, which the published console carries in its own bundle: upgrade the console alone
+to get it, and no worker, receiver or job image need move with it. Nothing is stored and nothing is written: no kept state,
+backup path, migration or older-state detector changes, and a rollback is the console's package alone.
+
 ## Next release: one lock chosen by repository
 
 Upgrade workers, receivers, pollers and consoles before adding [`run.repositoryLock`](locks.md#choose-one-lock-by-repository).

@@ -14,7 +14,7 @@ Automations > Check an event: describe an event, see which automation would star
 - **Which automation would start**, on the first screen with the form: its rule number, its name, its skill, and in one line whether it would get far. **The others** each say why not.
 - **What it would meet now** (#1325): seven groups in the order the worker asks, each closed with what it comes to in a word, and the one that stops the task open. **Every row** of them is drawn under the page (`p-wec-meet-all`).
 - **The order**: when it may run (the queue, quiet hours, waits), slots (locks, the repository, the project), models, room on a machine, who must agree (gates, questions), where (the venue, the job image, the proxy, branch protection), and money: the day's tokens, the job counts from the narrowest to everyone's, the dollar windows of the day, the week, the month and one model, then one run with its turns. Room on a machine comes before the gates, since the worker holds a slot there before it looks for a person's yes.
-- **A row that could not be read** says not known and why, as Branch protection does here. It is never drawn as passed.
+- **A row that could not be read** says not known and why. It is never drawn as passed. **Branch protection** is asked of the forge when a run starts: the console asks no forge, so the row says that, with no page to change it.
 - **Never takes effect**: this deployment's one; the other two sentences are with the other answers.
 - **Check a whole triggers file** moved here from the list, folded at the foot of the page and with no answer until a person asks. It is judged by the rules each service loads it by, and writes nothing.
 - **A real delivery must also pass**: its signature, who did it, its repository, and that it is not the same one twice.
@@ -23,7 +23,7 @@ Automations > Check an event: describe an event, see which automation would star
 
 **Panels.** `p-wec-form`, `p-wec-result`, `p-wec-meet`, `p-wec-others`, `p-wec-never`, `p-wec-file`, `p-wec-meet-all`, `p-wec-file-results`, `p-wec-checks`, `p-wec-viewer`, `p-wec-states`.
 
-**The server provides.** The receiver's own filters over the triggers file, with no delivery (`checkTriggerEvent`); the whole-file check (`checkTriggersText`); and the limits, windows, roles and machines as the files and the fleet say them now. Nothing is reserved: the worker's own check at pickup stays the authority. Whether the default branch is protected is asked of the forge, so it can be not known.
+**The server provides.** The receiver's own filters over the triggers file, with no delivery (`checkTriggerEvent`); the whole-file check (`checkTriggersText`); and the limits, windows, roles and machines as the files and the fleet say them now. Nothing is reserved: the worker's own check at pickup stays the authority. Whether the default branch is protected is asked of the forge when a run starts: the console asks no forge.
 
 **Who sees what.** A viewer has the whole page: it reads and changes nothing. The links to change a limit open pages a viewer reads without their buttons.
 
@@ -33,6 +33,6 @@ Automations > Check an event: describe an event, see which automation would star
 
 **Added for #1325.** What it would meet, in the worker's order.
 
-**Words that changed.** "its pause window covers every hour it could start" said never of a window, which only delays. "acme/api only" said of a GitHub label rule what it cannot say: Triage new api issues does not match because its label is another. Limits came first and quiet hours third; the worker asks when first and money last. "Answer with @pi" is "Answer @pi in comments", its name on the list.
+**Words that changed.** "its pause window covers every hour it could start" said never of a window, which only delays. "acme/api only" said of a GitHub label rule what it cannot say: Triage new api issues does not match because its label is another. Limits came first and quiet hours third; the worker asks when first and money last. "Answer with @pi" is "Answer @pi in comments", its name on the list. When the page was built (#1359): Branch protection read "not known: GitHub did not answer", which the console cannot say, since it asks no forge; it reads what the worker does, when a run starts. "From git, or edited by hand" is "From git or an editor", and "put the file in place yourself" went: a page sends no one to the host.
 
 **Fixture note.** The thirteen rules, their numbers, skills, forges and folders are the fixture's triggers (`design/tools/fixture.py`), the same on the four Automations cards and on the sample deployment. Runs, money, findings, starters' changes and every id are sample data. Runs and money of 30 days and of this week are one table in `gen_work11.py` (`RULES`), so no two panels can disagree.

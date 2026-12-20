@@ -37,6 +37,10 @@
  * line says what was not judged.
  *
  * `run --trigger` keeps its own reading of the file: firing a cron job has nothing to do with a watch source's secret.
+ *
+ * THE CONSOLE (issue #1359) judges a file a person pasted by this same function, the text in hand (`text`), so its Check a
+ * whole triggers file says what this command says. That is why the triggers path comes from a leaf (`triggers-path.mjs`):
+ * importing doctor here would carry the model providers' SDKs into the console.
  */
 import { automationLabel } from "./automation-name.mjs";
 import { existsSync as fsExistsSync, readFileSync } from "node:fs";
@@ -46,6 +50,7 @@ import { NEVER_ENV_KEYS, neverOfFiles } from "./never-files.mjs";
 import { neverWords } from "./never-takes-effect.mjs";
 import { TRIGGERS_CHECK_ENV_KEYS, TRIGGERS_READERS, checkTriggersText, triggersCheckSecrets } from "./triggers-check.mjs";
 import { parseTriggersDocument } from "./triggers.mjs";
+import { triggersPath } from "./triggers-path.mjs";
 
 const USAGE = `pi-dispatch triggers check [file]
     judge a triggers file by the rules the worker, the receiver (serve), the poller and the watch collector load it
@@ -120,8 +125,16 @@ const rowText = ({ index, type, name }) => `row ${index + 1} (${type}${name === 
  * check` resolves every one. `status` passes none, since no secret the check asks about is a poller's (a watch
  * source's secret and WEBHOOK_SECRET are `serve`'s alone, issues #994 and #1006), and keeps only refusals that name the
  * poller, so an unset one adds nothing it reads.
+ *
+ * `text`, when given, is the file in hand (the console's Check a whole triggers file, issue #1359): it is judged as if it
+ * stood at `file`, else at the deployment's own triggers file, which it would replace, and nothing reads it from disk. The
+ * file there now is still read for one fact, whether a watch collector runs on it, since the text in hand is not it.
+ * `folders` false leaves the folders the file names unjudged on this machine (`checkTriggersText`'s), for a reader who may not
+ * learn the host's layout. `secretsJudged` false resolves no secret at all, so none can leave the file unjudged, and judges
+ * none (`checkTriggersText`'s), for a reader who may not learn which variables this deployment sets: a watch source's secret
+ * is a name the file chooses.
  */
-export async function judgeDeploymentTriggers({ file = undefined, env = process.env, cwd = process.cwd(), platform = process.platform, readEnv = (p) => readFileSync(p), readText = (p) => readFileSync(p, "utf8"), existsSync = fsExistsSync, now = Date.now, check = checkTriggersText, secrets: only = null } = {}) {
+export async function judgeDeploymentTriggers({ file = undefined, text: inHand = undefined, folders = true, secretsJudged = true, env = process.env, cwd = process.cwd(), platform = process.platform, readEnv = (p) => readFileSync(p), readText = (p) => readFileSync(p, "utf8"), existsSync = fsExistsSync, now = Date.now, check = checkTriggersText, secrets: only = null } = {}) {
 	// One read of the deployment `.env` for both halves, so the two cannot be judged from two different files.
 	const envPath = join(cwd, ".env");
 	let envRead;
@@ -152,14 +165,13 @@ export async function judgeDeploymentTriggers({ file = undefined, env = process.
 	// refusal to every reader, an absent one is ./triggers.json).
 	const settingsHere = shellOnly.filter((key) => env[key] !== "");
 	const serviceEnv = shellOnly.length === 0 ? deployment.env : Object.fromEntries(Object.entries(deployment.env).filter(([key]) => !shellOnly.includes(key)));
-	const { triggersPath } = await import("./doctor.mjs");
 	const deployed = triggersPath(serviceEnv, cwd);
 	const path = file !== undefined ? resolve(cwd, file) : deployed;
 	const one = settingsHere.length === 1;
 	const settingsProblem = `${listed(settingsHere)} ${one ? "is" : "are"} set in this shell and not in ${envPath} (no value is shown), and the services read the .env, so the file cannot be judged as they load it: add ${one ? "it" : "them"} to the .env, or unset ${one ? "it" : "them"} in this shell`;
 	if (path === "") return { problem: "PI_TRIGGERS_FILE is set to an empty value, so there is no file to judge, and every reader refuses to start on it: set it to the file, or delete the line" };
-	let text;
-	try {
+	let text = inHand;
+	if (text === undefined) try {
 		text = readText(path);
 	} catch (error) {
 		// The settings first: a file missing where the services look may be one this shell's PI_TRIGGERS_FILE points past.
@@ -169,7 +181,7 @@ export async function judgeDeploymentTriggers({ file = undefined, env = process.
 	if (settingsHere.length > 0) return { path, text, problem: settingsProblem };
 	// Whether a watch collector runs here, from the file it runs on now; nothing when that is this very file, or unread.
 	let currentCollects = false;
-	if (deployed !== "" && deployed !== path) {
+	if (deployed !== "" && (deployed !== path || inHand !== undefined)) {
 		try {
 			currentCollects = Object.values(parseTriggersDocument(readText(deployed), deployed).watchSources ?? {}).some((s) => s.pull);
 		} catch {}
@@ -177,7 +189,7 @@ export async function judgeDeploymentTriggers({ file = undefined, env = process.
 
 	const judged = Object.fromEntries(TRIGGERS_CHECK_ENV_KEYS.filter((k) => typeof serviceEnv[k] === "string").map((k) => [k, serviceEnv[k]]));
 	const asked = triggersCheckSecrets(text, path, judged);
-	const secrets = secretMarks(only === null ? asked : asked.filter((name) => only.includes(name)), { env, envPath, file: envFile });
+	const secrets = secretMarks(!secretsJudged ? [] : only === null ? asked : asked.filter((name) => only.includes(name)), { env, envPath, file: envFile });
 	if (secrets.problem) return { path, text, problem: secrets.problem };
 	// Other settings of this deployment by the same rule (issue #1325): `{ env }`, or `{ problem }` where the service might run
 	// on another value than this shell shows.
@@ -190,30 +202,44 @@ export async function judgeDeploymentTriggers({ file = undefined, env = process.
 		const here = envFile instanceof Error ? [] : resolveServiceEnv({ env, file: envFile, keys }).shellOnly.filter((key) => env[key] !== "");
 		return here.length > 0 ? { problem: `${listed(here)} ${here.length === 1 ? "is" : "are"} set in this shell and not in ${envPath}` } : { env: Object.fromEntries(keys.filter((key) => typeof read.env[key] === "string").map((key) => [key, read.env[key]])) };
 	};
-	return { path, text, settingsOf, result: check(text, path, { env: { ...judged, ...secrets.env }, existsSync, cwd, now, currentCollects }) };
+	return { path, text, settingsOf, result: check(text, path, { env: { ...judged, ...secrets.env }, existsSync, cwd, now, currentCollects, ...(folders ? {} : { folders }), ...(secretsJudged ? {} : { secretsJudged }) }) };
+}
+
+/** The files a proof of what never takes effect reads, as a sentence names each. */
+const NEVER_FILES = Object.freeze({ "pause-windows": "the pause windows file", "scoped-limits": "the scoped limits file", projects: "the projects file", settings: "the settings", "model-endpoints": "the model endpoints file" });
+
+/**
+ * What can never take effect in a file the loader takes (issue #1325), from `judgeDeploymentTriggers`' answer: `{ notes, untold }`,
+ * each note `{ reason, index or rules, title, sentence }` in `neverWords`' words with the automation named by `ruleOf(index, entry)`
+ * (the command line's own label by default) and a folder by `placeOf(scope)` (as it is by default), and `untold` the sentences
+ * naming what was not judged and why. Null for a file that
+ * does not load, of which nothing is proved. Shared with the console's whole-file check (issue #1359), which names an
+ * automation as its pages do. `settingsNamed` false says a setting that could not be told without naming it or where it is
+ * set, for a reader who may not learn which variables this deployment sets.
+ */
+export function triggersNeverOf({ text, path, settingsOf }, { env, cwd, readText, existsSync, now, ruleOf = (index, entry) => automationLabel(entry, index), placeOf = (scope) => scope, settingsNamed = true }) {
+	let triggers;
+	try {
+		triggers = parseTriggersDocument(text, path).triggers;
+	} catch {
+		return null;
+	}
+	const settings = settingsOf(NEVER_ENV_KEYS);
+	// env-internal HOME, USERPROFILE: this account's home, where the worker looks for its settings file when no setting names one.
+	const { notes, untold } = neverOfFiles(triggers, { env: settings.env ?? null, home: env.HOME ?? env.USERPROFILE, cwd, fs: { readFileSync: readText, existsSync }, now: now() });
+	const said = notes.map((note) => ({ reason: note.reason, ...(note.index === undefined ? { rules: [...note.rules] } : { index: note.index }), ...neverWords(note, { ruleOf: (index) => ruleOf(index, triggers[index]), placeOf }) }));
+	if (settings.problem) return { notes: said, untold: [`whether a job cap or a pause window keeps a trigger from ever running was not judged: ${settingsNamed ? settings.problem : "this deployment's settings could not be told here"}`] };
+	return { notes: said, untold: untold.map(({ reason, file }) => `whether ${reason === "no-open-hour" ? "its pause windows leave a place no open hour" : "a job cap is above what a window holds"} was not judged: ${NEVER_FILES[file]} could not be read here`) };
 }
 
 /**
  * What can never take effect in a file the loader takes (issue #1325), as lines: one per proof, and one naming what could not
  * be judged and why, so a file with nothing said is one with nothing found.
  */
-function neverLines({ text, path, settingsOf }, { env, cwd, readText, existsSync, now }) {
-	let triggers;
-	try {
-		triggers = parseTriggersDocument(text, path).triggers;
-	} catch {
-		return [];
-	}
-	const settings = settingsOf(NEVER_ENV_KEYS);
-	// env-internal HOME, USERPROFILE: this account's home, where the worker looks for its settings file when no setting names one.
-	const { notes, untold } = neverOfFiles(triggers, { env: settings.env ?? null, home: env.HOME ?? env.USERPROFILE, cwd, fs: { readFileSync: readText, existsSync }, now: now() });
-	const lines = notes.map((note) => {
-		const { title, sentence } = neverWords(note, { ruleOf: (index) => automationLabel(triggers[index], index) });
-		return `never takes effect: ${note.reason === "job-cap-over-window" ? `${title}. ` : ""}${sentence}`;
-	});
-	const FILES = { "pause-windows": "the pause windows file", "scoped-limits": "the scoped limits file", projects: "the projects file", settings: "the settings", "model-endpoints": "the model endpoints file" };
-	if (settings.problem) return [...lines, `note: whether a job cap or a pause window keeps a trigger from ever running was not judged: ${settings.problem}`];
-	return [...lines, ...untold.map(({ reason, file }) => `note: whether ${reason === "no-open-hour" ? "its pause windows leave a place no open hour" : "a job cap is above what a window holds"} was not judged: ${FILES[file]} could not be read here`)];
+function neverLines(judged, deps) {
+	const never = triggersNeverOf(judged, deps);
+	if (never === null) return [];
+	return [...never.notes.map(({ reason, title, sentence }) => `never takes effect: ${reason === "job-cap-over-window" ? `${title}. ` : ""}${sentence}`), ...never.untold.map((line) => `note: ${line}`)];
 }
 
 export async function runTriggers(argv = [], deps = {}) {

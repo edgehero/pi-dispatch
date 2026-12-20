@@ -16,6 +16,7 @@
         "panels/council-voting-readonly",
         "panels/devices-readonly",
         "panels/dock-read-only",
+        "panels/event-check-readonly",
         "panels/fleet-read-only",
         "panels/lists-read-only",
         "panels/models-readonly",
@@ -229,7 +230,6 @@
       "pages": [
         "error-421"
       ]
-
     }
   ]
 }

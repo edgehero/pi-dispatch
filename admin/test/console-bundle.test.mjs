@@ -59,3 +59,10 @@ test("the record-reason leaf imports nothing: the console and the panel take the
 test("the sandbox module re-exports the policy under the same names, the same functions", () => {
   for (const name of Object.keys(policy)) assert.equal(sandbox[name], policy[name], name);
 });
+
+test("the console bundles the triggers check's own judge, and never doctor, whose graph reaches the providers' SDKs (issue #1359)", async () => {
+  const inputs = await bundledInputs(join(here, "../src/console/cli.mjs"));
+  assert.ok(inputs.some((k) => k.endsWith("worker/src/triggers-cli.mjs")), "Check a whole triggers file judges by it");
+  assert.ok(inputs.some((k) => k.endsWith("worker/src/triggers-path.mjs")), "and finds the triggers file by its leaf");
+  assert.deepEqual(inputs.filter((k) => k.endsWith("worker/src/doctor.mjs")), []);
+});

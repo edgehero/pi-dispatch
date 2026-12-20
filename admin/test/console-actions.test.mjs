@@ -4490,11 +4490,11 @@ test("a one-line change in a 3000-line file previews small and shows the change;
 
 // ---- the browser script ----------------------------------------------------------------------------------------------
 
-test("the script writes markup in exactly five places: the confirm slot, the panel swap behind data-panel, the checker result, a To do's steps after a tick, and the transcript append into [data-transcript]", () => {
+test("the script writes markup in exactly seven places: the confirm slot, the panel swap behind data-panel, the checker result, Check an event's parts, a whole file's answer, a To do's steps after a tick, and the transcript append into [data-transcript]", () => {
   // Issue #737: the preview's bar goes into the page's ONE confirm slot (the answer's `html`, and the skeleton it
   // restores), never into the form or its section; a panel swap stays behind data-panel; the transcript append as before.
   const writes = CONSOLE_SCRIPT.match(/[\w.]+\.(?:innerHTML|outerHTML)\s*=|[\w.]*insertAdjacentHTML|document\.write/g) ?? [];
-  assert.deepEqual([...new Set(writes.map((w) => w.replace(/\s+/g, "")))].sort(), ["checkResult.innerHTML=", "el.innerHTML=", "part.innerHTML=", "slot.innerHTML=", "tbox.insertAdjacentHTML"]);
+  assert.deepEqual([...new Set(writes.map((w) => w.replace(/\s+/g, "")))].sort(), ["checkResult.innerHTML=", "el.innerHTML=", "fileAnswer.innerHTML=", "part.innerHTML=", "partNode.innerHTML=", "slot.innerHTML=", "tbox.insertAdjacentHTML"]);
   // Issue #1470: `part` is one the server marked for the question the tick names (a hash, checked), and takes the confirm's own steps.
   assert.match(CONSOLE_SCRIPT, /return \/\^\[a-f0-9\]\{64\}\$\/\.test\(String\(t\.body\.questionId\)\) \? document\.querySelectorAll\('\[data-todo-steps="' \+ t\.body\.questionId \+ '"\]'\) : \[\];/);
   assert.equal((CONSOLE_SCRIPT.match(/\bpart\.innerHTML/g) ?? []).length, 1);
@@ -4517,6 +4517,15 @@ test("the script writes markup in exactly five places: the confirm slot, the pan
   assert.match(CONSOLE_SCRIPT, /var form = ev\.target;\n\s+if \(!form \|\| !form\.matches \|\| !form\.matches\("form\[data-action\]"\)\) return;/);
   // The panel swap: only an element the server marked data-panel.
   assert.match(CONSOLE_SCRIPT, /if \(!el \|\| !el\.hasAttribute\("data-panel"\)\) return;/);
+  // Issue #1359: Check an event's parts and the whole-file answer. `partNode` is only ever an element the server marked
+  // `data-event-check-part`, and `fileAnswer` is bound once, to the form's `[data-triggers-file-answer]`; each takes the server's
+  // answer (a string, checked) or, for a part, the markup the page drew in it.
+  assert.equal((CONSOLE_SCRIPT.match(/\bpartNode\.innerHTML/g) ?? []).length, 1);
+  assert.match(CONSOLE_SCRIPT, /var checkPartNodes = checkResult \? \[\] : document\.querySelectorAll\("\[data-event-check-part\]"\);/);
+  assert.deepEqual(CONSOLE_SCRIPT.match(/setPart\([^)]*\)/g), ["setPart(partNode, markup)", "setPart(checkParts[name].node, checkParts[name].first)", "setPart(checkParts[named].node, given[named])"]);
+  assert.deepEqual(CONSOLE_SCRIPT.match(/\bfileAnswer\s*=(?!=)/g), ["fileAnswer ="]);
+  assert.match(CONSOLE_SCRIPT, /var fileAnswer = fileForm\.querySelector\("\[data-triggers-file-answer\]"\);/);
+  assert.match(CONSOLE_SCRIPT, /else if \(\(r\.status === 200 \|\| r\.status === 400\) && r\.body && typeof r\.body\.html === "string"\) \{\n\s+fileAnswer\.innerHTML = r\.body\.html;/);
 });
 
 // ---- a resident's pause and resume (issue #1136) ------------------------------------------------------------------------

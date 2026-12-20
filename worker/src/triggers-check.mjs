@@ -53,6 +53,7 @@ import { TRIGGER_JOB_PATH_ENV_KEYS, TRIGGER_LOADER_ENV_KEYS, githubIngestFrom, g
 import { envelopeInsideJobPathSentence, envelopeInsideJobPaths } from "./envelope.mjs";
 import { privateFolderInsideJobPathSentence, privateFoldersInsideJobPaths } from "./private-endpoints.mjs";
 import { envelopeJobPaths, loadSchedules } from "./schedules.mjs";
+import { formatMicros, optionalUsdMicros, parseUsdMicros, triggerCapAboveDeployment } from "./money.mjs";
 import { declaredRunLocks, DISARMED_TYPE, OFF_TYPE, entriesAsWritten, isOff, parseTriggersDocument, sourceForgeOf } from "./triggers.mjs";
 import { watchSecretsMissing } from "./watch-contract.mjs";
 
@@ -121,8 +122,21 @@ const DEPLOYMENT = "a setting of this deployment, whatever the file says";
  *  - `thinking` (issue #1409): `[{ index, type, name?, level }]`, each trigger that sets `run.thinkingLevel`, in file order; empty
  *    when none does, absent when the file does not parse.
  *  - `ok`: no refusal.
+ *
+ * Issue #1359, the console's Check a whole triggers file:
+ *  - A refusal of a trigger's cap above this deployment's carries `cap: { index, usd, deploymentUsd }`, the two amounts as a
+ *    person reads them, so a page can say it in its own words; the reason stays the loader's.
+ *  - `folders` false judges nothing of the folders the text names on this machine: they are taken as there, and the job paths'
+ *    containment is not judged. Whether a folder a person typed is on the console's host, or inside a job path, tells that person
+ *    the host's layout, which a viewer of the console may not learn. `foldersUnjudged` is then true wherever the worker's part was
+ *    judged, so the answer says what was left to an operator (the job paths' containment covers the deployment's own paths too).
+ *    The command line judges them always.
+ *  - `secretsJudged` false judges no secret's presence: a watch source's signing secret and `WEBHOOK_SECRET` are not asked of
+ *    `env`, and nothing is refused for one. The file names a watch source's secret itself, so a reader who could paste any name
+ *    would learn whether this deployment sets it. `secretsUnjudged` is then true where a check was left out: the file declares
+ *    a watch source, or `serve` would serve GitHub on it. The command line judges them always.
  */
-export function checkTriggersText(text, path, { env = process.env, existsSync = fsExistsSync, cwd = process.cwd(), now = Date.now, currentCollects = false } = {}) {
+export function checkTriggersText(text, path, { env = process.env, existsSync = fsExistsSync, cwd = process.cwd(), now = Date.now, currentCollects = false, folders = true, secretsJudged = true } = {}) {
 	const workerReads = env.PI_TRIGGERS_FILE !== undefined;
 	const notes = [];
 	let document;
@@ -160,9 +174,10 @@ export function checkTriggersText(text, path, { env = process.env, existsSync = 
 	if (currentCollects && !collects) notes.push(`the watch collector here refuses to start on it (exit 2, "watch: no pull sources configured"): the current file has a pull source and this one has none; one already running goes on and collects nothing. Stop it if that is what you meant`);
 	const readers = TRIGGERS_READERS.filter((r) => (r === "worker" ? workerReads : r === "watch collector" ? collects : true));
 	const refusals = [];
+	let foldersUnjudged = false;
 
 	if (workerReads) {
-		const worker = (reason) => refusals.push({ readers: ["worker"], reason });
+		const worker = (reason, more = {}) => refusals.push({ readers: ["worker"], reason, ...more });
 		let config = null;
 		try {
 			config = { ...triggerLoaderConfig(env), ...triggerJobPathConfig(env, { fileExists: existsSync }) };
@@ -172,12 +187,15 @@ export function checkTriggersText(text, path, { env = process.env, existsSync = 
 		if (config !== null) {
 			// The text in hand stands at `path`: its own existence is never the question, and the one file both loaders below
 			// read is it (`config.triggersFile`).
-			const io = { readFileSync: () => text, existsSync: (p) => p === path || existsSync(p) };
+			const io = { readFileSync: () => text, existsSync: (p) => p === path || (folders ? existsSync(p) : true) };
 			let schedules = null;
 			try {
 				schedules = loadSchedules({ ...config, triggersFile: path }, { ...io, fleet: config.workerNameDeclared });
 			} catch (error) {
-				worker(error?.message ?? String(error));
+				// The loader asks the cap before any folder, so a cap above this deployment's is this refusal when there is one.
+				const above = triggerCapAboveDeployment(written, config.maxCostUsd);
+				const cap = above === -1 ? null : { index: above, usd: formatMicros(parseUsdMicros(written[above].run.maxCostUsd, "run.maxCostUsd")), deploymentUsd: formatMicros(optionalUsdMicros(config.maxCostUsd, "maxCostUsd")) };
+				worker(error?.message ?? String(error), cap === null ? {} : { cap });
 			}
 			for (const { schedulerId, unserved, pattern } of schedules ?? []) {
 				if (unserved === "worker-mismatch") notes.push(`cron trigger "${schedulerId}" names another worker in run.worker, so the worker here does not schedule it`);
@@ -198,16 +216,18 @@ export function checkTriggersText(text, path, { env = process.env, existsSync = 
 					if (typeof next !== "number") notes.push(`cron trigger "${schedulerId}": its pattern ${JSON.stringify(pattern)} has no next run, which BullMQ takes without a word: where a schedule with this id already exists the worker leaves it on its old pattern, and where none exists nothing is installed and the trigger never fires`);
 				}
 			}
-			if (schedules !== null) judgeJobPaths({ config, path, io, cwd, worker, notes });
+			if (schedules !== null && folders) judgeJobPaths({ config, path, io, cwd, worker, notes });
+			foldersUnjudged = !folders && schedules !== null;
 		}
 	} else if (counts.cron > 0) {
 		notes.push(`the worker here reads no triggers file (PI_TRIGGERS_FILE is unset), so ${counts.cron === 1 ? "its cron trigger is not" : `none of its ${counts.cron} cron triggers is`} scheduled on this host`);
 	}
 
 	// The receiver's alone (issue #994): the poller and the watch collector load the file without the rule.
-	for (const missing of watchSecretsMissing(sources, env)) refusals.push({ readers: ["receiver"], reason: `watch source "${missing.source}" needs its signing secret ${missing.secretEnv}, which is unset or blank here` });
-	judgeServeSecret({ document, env, collects, refusals });
-	return { ok: refusals.length === 0, counts, readers, refusals, notes, locks, thinking, off };
+	if (secretsJudged) for (const missing of watchSecretsMissing(sources, env)) refusals.push({ readers: ["receiver"], reason: `watch source "${missing.source}" needs its signing secret ${missing.secretEnv}, which is unset or blank here` });
+	const servesGithub = judgeServeSecret({ document, env, collects, refusals, secretsJudged });
+	const secretsUnjudged = !secretsJudged && (Object.keys(sources).length > 0 || servesGithub);
+	return { ok: refusals.length === 0, counts, readers, refusals, notes, locks, thinking, off, ...(folders ? {} : { foldersUnjudged }), ...(secretsJudged ? {} : { secretsUnjudged }) };
 }
 
 /**
@@ -254,9 +274,10 @@ function judgeJobPaths({ config, path, io, cwd, worker, notes }) {
  * refuses to start without it, since the poller and the collector load as commands that do not listen and never read it
  * (issue #1006: the poller refused a secret of spaces, and the collector any missing one). Whether `serve` serves GitHub
  * is `githubServedByServe`, asked with the receiver's own test of the file (`hasGithubRule`). A `GITHUB_INGEST` none of
- * them takes refuses all three receiver commands (each reads it), and is said as the deployment's.
+ * them takes refuses all three receiver commands (each reads it), and is said as the deployment's. Answers whether `serve` would
+ * serve GitHub on this file; `secretsJudged` false asks nothing of the secret.
  */
-function judgeServeSecret({ document, env, collects, refusals }) {
+function judgeServeSecret({ document, env, collects, refusals, secretsJudged = true }) {
 	const receivers = ["receiver"];
 	let servedByFile;
 	let servedAlone;
@@ -265,14 +286,15 @@ function judgeServeSecret({ document, env, collects, refusals }) {
 		servedAlone = githubServedByServe(env, false);
 	} catch (error) {
 		refusals.push({ readers: ["receiver", "poller", ...(collects ? ["watch collector"] : [])], reason: `${error?.message ?? error} (${DEPLOYMENT})` });
-		return;
+		return false;
 	}
 	const secret = env.WEBHOOK_SECRET;
-	if (!servedByFile || (typeof secret === "string" && secret.trim() !== "")) return;
+	if (!servedByFile || !secretsJudged || (typeof secret === "string" && secret.trim() !== "")) return servedByFile;
 	if (servedAlone) {
 		const why = githubIngestFrom(env) !== null ? `GITHUB_INGEST=${env.GITHUB_INGEST}` : "GITHUB_AUTH_SOURCE is set";
 		refusals.push({ readers: receivers, reason: `serve serves GitHub here (${why}) and WEBHOOK_SECRET is unset or blank, so it refuses to start (${DEPLOYMENT})` });
 	} else {
 		refusals.push({ readers: receivers, reason: "this file holds a GitHub rule, and with GITHUB_INGEST and GITHUB_AUTH_SOURCE unset that makes serve serve GitHub, which needs WEBHOOK_SECRET, unset or blank here: set it, or set GITHUB_INGEST=poll where the poller brings GitHub's events" });
 	}
+	return true;
 }

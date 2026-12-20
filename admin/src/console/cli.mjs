@@ -30,7 +30,7 @@ import * as nodeFs from "node:fs";
 import { randomBytes } from "node:crypto";
 import { realpathSync } from "node:fs";
 import { hostname } from "node:os";
-import { basename, isAbsolute, resolve as resolvePath } from "node:path";
+import { basename, isAbsolute, join, resolve as resolvePath } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { deploymentServiceEnv } from "@edgehero/pi-dispatch/service-env";
@@ -142,7 +142,30 @@ export async function loadModules() {
   const githubAppActions = await import("./github-app-actions.mjs");
   // Issue #1325: what applies to a trigger's jobs, and what can never take effect.
   const appliesView = await import("../applies-view.mjs");
-  return { appliesView, deviceTrust, hostRequestsClient, privateInputs, hostSecrets, hostAuth, sealPins, githubApps, githubAppActions, updatesView, updates, tokens, audit, sessions, loginCodes, confirm, readModel, connection, server, live, pages, insights, pricing, serviceEnv, forges, writePlans, jobData, workerConfig, modelEndpoints, modelCatalog, whatif, sandboxVerdict, triggerList, triggerCheck, scheduleZones, secretsView, connectionsView, projectView, zeroTouchData, sandboxData, hostLoadsView, modelsView, modelRolePlans, residentPlans, starterPlans, triggerEnvironmentPlans, mergeGrantModePlans, fileFormPlans, setupActions, setupHostClient, consoleActions };
+  // Issue #1359: Check a whole triggers file, by `pi-dispatch triggers check`'s own judge, and the page's words for its answer.
+  const triggersCli = await import("@edgehero/pi-dispatch/triggers-cli");
+  const eventCheck = await import("./panels/event-check.mjs");
+  return { triggersCli, eventCheck, appliesView, deviceTrust, hostRequestsClient, privateInputs, hostSecrets, hostAuth, sealPins, githubApps, githubAppActions, updatesView, updates, tokens, audit, sessions, loginCodes, confirm, readModel, connection, server, live, pages, insights, pricing, serviceEnv, forges, writePlans, jobData, workerConfig, modelEndpoints, modelCatalog, whatif, sandboxVerdict, triggerList, triggerCheck, scheduleZones, secretsView, connectionsView, projectView, zeroTouchData, sandboxData, hostLoadsView, modelsView, modelRolePlans, residentPlans, starterPlans, triggerEnvironmentPlans, mergeGrantModePlans, fileFormPlans, setupActions, setupHostClient, consoleActions };
+}
+
+/**
+ * Check a whole triggers file (issue #1359): `(text, { role })` judges `text` as `pi-dispatch triggers check` judges a file, the text
+ * in hand and never written, against this deployment's settings as its services read them (this process's, else the deployment
+ * folder's `.env`, a disagreement not judged), as if it stood where the deployment's own file stands, which it would replace. The
+ * folders it names are judged on this machine for an operator alone: for anyone else what is there tells the host's layout. So
+ * is whether a secret is set, and a setting that could not be told named: a watch source's secret is a name the file chooses,
+ * so anyone else could ask it of any variable. The answer is the role's (`fileCheckAnswer`), every known path of the
+ * deployment cut to its last name.
+ */
+export function makeTriggersFileCheck({ triggersCli, eventCheck, env, dir, platform, fs, now }) {
+  return async (text, { role } = {}) => {
+    const operator = role === "operator";
+    const files = { env, cwd: dir, platform, readEnv: (p) => fs.readFileSync(p), readText: (p) => fs.readFileSync(p, "utf8"), existsSync: (p) => fs.existsSync(p), now };
+    const judged = await triggersCli.judgeDeploymentTriggers({ text, folders: operator, secretsJudged: operator, ...files });
+    const never = judged.result ? triggersCli.triggersNeverOf(judged, { ...files, ruleOf: eventCheck.neverRuleOf, placeOf: eventCheck.neverPlaceOf, settingsNamed: operator }) : null;
+    const known = [dir, join(dir, ".env"), ...(typeof judged.path === "string" ? [judged.path] : [])];
+    return eventCheck.fileCheckAnswer({ path: judged.path ?? null, result: judged.result ?? null, problem: judged.problem ?? null, never }, { role, known });
+  };
 }
 
 /** How long one insights assembly is reused per window: it walks every run record, far too much for each request. */
@@ -1114,6 +1137,8 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
         return { ...result, never: applies.never(snapshot, role), ...(event !== null ? { meets: await applies.of(event.matched.index, snapshot, { role, event }) } : {}) };
       },
       applies,
+      // Issue #1359: a whole triggers file (`makeTriggersFileCheck`).
+      triggersFileCheck: makeTriggersFileCheck({ triggersCli: m.triggersCli, eventCheck: m.eventCheck, env: shellEnv, dir: config.dir, platform: io.platform ?? process.platform, fs, now }),
       triggerList: async (snapshot, { within } = {}) => {
         const [history, zones] = await Promise.all([
           triggerHistory(),
