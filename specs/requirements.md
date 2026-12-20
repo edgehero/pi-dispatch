@@ -2053,6 +2053,14 @@ writes retain their existing interactive confirmation. This adds no unattended p
 
 ## REQ-CONSOLE-SECURITY
 
+- **AMENDED 2026-12-20 (#1359 row 11), work on other machines.** Four host requests act on another machine for a person on
+  this console: `trigger-fire-elsewhere`, `triggers-copy`, `triggers-put-back` and `resident-log-read`, each a person's alone
+  (no agent token, tool, fleet chat card or kept page), and the machine judges each by its own gates, not the console's. A
+  copy's text and a log's lines leave Valkey with their request: the apply's job is removed once answered, its answer kept two
+  minutes beside it, and the job returns nothing of a log's lines to the queue's events stream, which BullMQ keeps past the
+  job. A log's lines are loaded for an operator's page alone, never a viewer's, an agent's, the fleet chat's or a read-only
+  console's. What a writer of Valkey can ask with them is `OQ-063`'s.
+
 - **AMENDED 2026-12-15 (#1470), clause (l), a To do.** Its text, steps, reason for its day, cost, links, effects, the person it is for,
   every hold's note, and what a person reported (the reference, the date, the note) and who ticked, held or reported it are an
   OPERATOR'S, scrubbed and escaped wherever drawn, on `/api/run`'s `todo` and in `pi-dispatch chat` alone beside the pages. A viewer and
@@ -5626,23 +5634,31 @@ writes retain their existing interactive confirmation. This adds no unattended p
   - `trigger-fire-elsewhere` (fields `host`, `index`, `pageDigest`, paid): Fire now on a schedule another machine serves, from
     the automation's History and named on Fleet's schedules. Its preview is this console's row of it (the file validated whole,
     Fire now's refusals of a kind it never fires, the reserve Fire now judges) and that machine's plan over its own file
-    (`cron-fire`): the same entry, its folder a repository with no uncommitted change. The Confirm sends the plan's digest; that
-    machine's worker queues the schedule's own job on its own queue under the minute's latch, where at pickup it meets every gate
-    and cap a run of its schedule meets. It counts no `dispatch_run` start: an agent cannot ask it. Its Undo cancels that job.
+    (`cron-fire`): the same entry, held to every gate a Fire now on that machine's own console meets, by that machine's own
+    settings and disk: its folder under its `PI_DISPATCH_RUN_ROOTS`, a repository with no uncommitted change, its flow's
+    `ai-trigger: allow` at the folder's commit, and a start left in this hour's `dispatch_run` allowance. The Confirm sends the
+    plan's digest; that machine's worker takes one of this hour's starts, then the minute's latch, and queues the schedule's own
+    job on its own queue, where at pickup it meets every gate and cap a run of its schedule meets; a refusal after the start was
+    taken says it was used. Its Undo cancels that job.
   - `triggers-copy` (field `host`, a danger confirm): this console's triggers file written over another machine's whose file
     differs while the schedules are held (`cron_divergence_refused`), from the automation's Overview and Fleet's schedules. Its
     preview says the change from that machine's own plan, which names its file's rows and blocks and never a value: the schedules
     before and after, the rows that come, change and go, the blocks that change, and whether the schedules then agree, or the clock
     that still keeps them apart and what to set, since a copy changes no clock. The Confirm sends the file, which that machine
     writes only while its own is the one the preview read and only where its own loader takes the new one, keeping the old one
-    beside it (`triggers.json.before-copy`): this console never holds another machine's file, so that is its way back.
+    beside it (`triggers.json.before-copy-<16 hex>`, the first 16 hex of its digest, the newest four), which its preview names.
+    Its jobs in line on that machine are counted, each of which may be refused as `trigger-skew` when it starts. Where this
+    console's own machine is the one whose file differs, no copy is offered.
+  - `triggers-put-back` (fields `host`, `before`, `copy`, a danger confirm): Copy's way back, the banner's Undo after it: that
+    machine writes back the file it kept, only while its file is still that copy, under the same lock and loader.
   - `resident-log-read` (fields `host`, `name`, `segment`): an always-on automation's log read on the machine that runs it, from
     its History, operators only (a viewer, an agent, a read-only console and the fleet chat never read one). Its preview lists its
     segment logs there; the Confirm reads the end of one, as the page's own reader does (`readResidentLogTail`), and the page
     shows those lines, newest first, for ten minutes.
-  A worker of a release before these answers the plan `unsupported`, said in words with how to do it on that machine; a machine
-  that does not answer an apply in 30 seconds is "Sent, and not answered yet", read again on each load until it answered or its
-  two minutes passed ("No answer").
+  A worker of a release before these answers the plan `unsupported`, said in words with how to do it on that machine. A copy or
+  a log's read its machine has not taken in 30 seconds is taken back off its queue and said not sent; any other apply not
+  answered in 30 seconds is "Sent, and not answered yet", read again on each load: its answer, "No answer" where it still waits
+  past its two minutes (its machine then refuses it as expired), and "Not known" where its answer is gone, with where to look.
 
 - **AMENDED 2026-12-19, what an answer confirms.** The operator's preview shall quote the whole available question or
   approval summary, including for a resident, from the planner's checked read. Keep these words out of the audit row
@@ -6700,7 +6716,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
     actions (`cancel-active`, `cancel-held`, `cancel-all-held`, `cancel-queued`, `remove-failed`, `remove-all-failed`,
     `fleet-pause`, `folder-task-drop`, `queue-pause`, `resident-delete`, `trigger-delete`, `automation-delete`, `pause-window-delete`, `limit-delete`,
     `secret-profile-remove`, `secret-bundle-remove`, `board-freeze`, `board-clear`, `board-revert`, `sandbox-end`, `device-remove`, `sessions-end-all`, `setup-worker-stop`, `setup-worker-restart`, `setup-receiver-stop`,
-    `setup-receiver-restart`, `setup-viewer-revoke`, `setup-provider-key-replace`, `merge-grant-on`, `starter-undo`, `workflow-cancel`, `roadmap-drive-on`, `roadmap-drive-resume`, `list-delete`, `receiver-restart`, `host-secret-replace`, `project-bundle-unset`, `host-leftover-remove`, `host-auth-logout`, `host-upgrade`, `host-restore`, `triggers-copy`), and for `host-restart` where its preview
+    `setup-receiver-restart`, `setup-viewer-revoke`, `setup-provider-key-replace`, `merge-grant-on`, `starter-undo`, `workflow-cancel`, `roadmap-drive-on`, `roadmap-drive-resume`, `list-delete`, `receiver-restart`, `host-secret-replace`, `project-bundle-unset`, `host-leftover-remove`, `host-auth-logout`, `host-upgrade`, `host-restore`, `triggers-copy`, `triggers-put-back`), and for `host-restart` where its preview
     is a restart now (issue #1293), for `host-backup` where its preview interrupts running jobs (issue #1322), for `project-delete` unless it ends an opt-out of follow-ups (paid then, issue #1309), and for a preview that says so (a secret's Replace by Generate, a host whose seal key changed, a bundle bound, issue #1293 PR 5; an import that stages extensions or packages, PR 6a; a sign-in whose host's seal key changed, PR 6b), and never beside `paid`, and the bar's ring and its Confirm's
     fill follow (paid, danger or plain). `confirmLabel` says what the button does: a paid act's most ("Retry for up to
     $2.00", "Re-run (reserve
@@ -15359,3 +15375,4 @@ since every value in it is the console's and the person's.
 | 2026-12-20 (#1324, the built-in starters in the console's package) | **`REQ-STARTERS` CORRECTED**, its status: the nine ship with the console's package too, as `starters/` beside `dist/`, copied from `worker/starters/` by `admin/build.mjs` and gitignored as `dist/` is. The bundles find them at `../starters/` (`BUILTIN_STARTERS_DIR`); the package's `files` held `dist` and `skills` only, so a console installed from npm listed no built-in starter since #1193, which "the nine ship" did not say. **UNCHANGED, checked**: the worker's package (its `files` held `starters` already), the job image (a desk mounts the deployment's own copy), `INT-STARTER-FORMAT`. **Code evidence**: admin/ship-starters.mjs -> shipStarters; admin/build.mjs; admin/package.json (`files`); admin/test/console-package-starters.test.mjs (npm's own pack list, the three bundles' URL, a bundled probe run from `dist/`). |
 | 2026-12-20 (#1359, the dispatchers' pages, and #1462, a learning automation's proposals) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, a NEW bullet: Learning, the WorkWatchLearn card's dispatchers, every one at `/automation/dispatchers` with none named (it drew the first), one in shadow and one in steps with a workflow chosen, their proposals a tile naming #1268 in pi suggests' place (#1462), an agent token's page ids and counts alone; a viewer reads no purpose and no option's words (#1359's viewer line over the older card); a workflow stopped for a person is one Needs you item (#1462) on Home, the board, Needs you and its page. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, a dated bullet: a dispatcher's Pause applies at once over no pause stored since, its Resume and a workflow's are paid, a dispatcher's Resume clears only the pause it previewed, a workflow's act carries the `gen` its preview read and a record written since is refused, a workflow's Resume is refused where its next step would stop it again and says so where its dispatcher is paused, a workflow's Cancel says Keep it. `REQ-DISPATCHERS` (what a dispatcher does), `REQ-CONSOLE-SECURITY` (each act still a person's) and `CONST-BUDGET-BEFORE-TOKENS` UNCHANGED, checked: a paid preview reserves nothing, as before, and the worker's holds are where they were. |
 | 2026-12-20 (#1359 row 11, work on other machines) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, NEW top bullet "work on other machines is a request to the machine that holds it": the person-only actions `trigger-fire-elsewhere` (paid), `triggers-copy` (a danger confirm, so it joins the list of destructive actions) and `resident-log-read`, their previews from that machine's own plan, their Confirms bound to its digest, the request's state on the page from Sent to its answer, and an older worker said in words. **UNCHANGED, checked**: `REQ-CONSOLE-SECURITY` (each a person's alone, the copy's text and a log's lines kept out of Valkey past their answer, a log an operator's alone), `CONST-BUDGET-BEFORE-TOKENS` (a Start now's run meets every gate at pickup on its machine; nothing is reserved by the request), `REQ-MULTI-HOST-COORDINATION` (the workers still never pick a file: a person does, after a preview). **Code evidence**: admin/src/console/elsewhere-actions.mjs; admin/src/console/elsewhere-words.mjs; admin/src/console/panels/elsewhere-parts.mjs; admin/src/trigger-fire.mjs -> planTriggerFireElsewhere; admin/src/host-requests-client.mjs -> elsewhere; admin/src/action-policy.mjs; worker/src/host-elsewhere.mjs. |
+| 2026-12-20 (#1359 row 11, the review of work on other machines) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, its bullet of the same day: Fire now on another machine held to every gate of a Fire now on that machine's own console (its run roots, its flow's gate, one of this hour's starts, which a refusal after it says was used), where the first build counted no start; Copy's kept file named by its digest, its jobs in line counted, no copy where this console's machine is the one that differs; the NEW `triggers-put-back`; a copy or a log's read never taken withdrawn and said not sent, and a late answer said not known. **`REQ-CONSOLE-SECURITY` AMENDED**, NEW bullet "work on other machines", CORRECTING the row of the same day that called it UNCHANGED: the four person-only requests, a log's lines out of the events stream and loaded for an operator's page alone, and what a writer of Valkey can ask (`OQ-063`). |

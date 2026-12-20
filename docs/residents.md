@@ -1083,8 +1083,10 @@ and **Delete**:
   part. A console on another machine names the machine that holds the log, and offers **Read its log on** it: that
   machine's worker reads the end of the segment's log through the same reader, after a preview and a Confirm audited as
   `resident-log-read`, and its last lines show here, newest first, for ten minutes, with each segment's log there and
-  **Open** (another read). The request is said where it is: Sent, Read, Refused with that machine's reason, No answer in
-  two minutes. A worker from before this says it reads none for another machine. A page the fleet chat reads
+  **Open** (another read). Its answer holds at most 192 KiB of lines, filled from the newest back; a line longer than that
+  alone, older lines past it and a first line the read's window cut are each said, never shown as an empty log. The request
+  is said where it is: Sent, Read, Refused with that machine's reason, Not sent, No answer in two minutes. Its lines leave
+  Valkey with the request. A worker from before this says it reads none for another machine. A page the fleet chat reads
   (`dispatch_page`) holds neither its log nor its entry's text: what its program wrote may hold an item's text and what
   a person wrote it, and its entry names its secrets.
 - **More**, folded: its lifecycle feed copy, its machine's resident audit and its entry as the file holds it (a path by

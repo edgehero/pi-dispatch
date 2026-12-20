@@ -382,9 +382,14 @@ differs and offer **Copy the triggers file to** it: the file of the console's ow
 over that machine's by its own worker ([host requests](#host-requests)). You choose whose file wins, after a preview of the
 change on that machine's file: its schedules before and after, the automations that come, change and go, the other blocks
 that change, and whether the machines then agree. Its worker writes the copy only while its own file is the one the preview
-read and only where its own loader takes the new one, and keeps the file it replaced beside it as `triggers.json.before-copy`,
-which is the way back: the console never holds another machine's file. A machine on another clock gets no Copy, since a
-copy changes no clock: the page says which `TZ` to set in its `.env` before its worker restarts.
+read and only where its own loader takes the new one, and keeps the file it replaced beside it as
+`triggers.json.before-copy-<16 hex>` (the first 16 hex of its digest; the newest four are kept), which the preview names. That
+is the way back, since the console never holds another machine's file: **Put back**, the banner's Undo, asks that machine's
+worker to write it back, only while its file is still the copy. The preview also counts the jobs waiting in line on that
+machine: each meets the new file when it starts, and one whose automation the copy changed may be refused there as
+`trigger-skew`. A machine on another clock gets no Copy, since a copy changes no clock: the page says which `TZ` to set in its
+`.env` before its worker restarts. Where the console's own machine is the one whose file differs from the others', no Copy
+is offered: its file would spread over theirs; make it agree on that machine first.
 
 #### Switching a trigger off on one machine
 
@@ -674,10 +679,13 @@ overlay with its packages staged ([host operations](console.md#host-operations))
 in or out, read its usage or authorize a quota trial ([signing in from the
 browser](subscription-auth.md#signing-in-from-the-browser)), and change one of its settings (below). And the work only
 it holds, asked from another machine's console: Fire now on a schedule it serves (`cron-fire`: the schedule's own job on
-its queue, as `pi-dispatch run --trigger` queues it there, after it checked that its file holds the same automation and
-that its folder has no uncommitted change), a copy of the triggers file over its own (`triggers-copy`, [above](#2-divergent-triggers-files-freeze-cron-rather-than-fighting-over-it)),
+its queue, held to every gate a Fire now on its own console meets, by its own settings: its file holds the same automation,
+its folder is under its `PI_DISPATCH_RUN_ROOTS` and a repository with no uncommitted change, its flow says `ai-trigger:
+allow` at the folder's commit, and it takes one of this hour's `PI_DISPATCH_RUN_PER_HOUR` starts), a copy of the triggers
+file over its own and its Put back (`triggers-copy`, `triggers-restore`, [above](#2-divergent-triggers-files-freeze-cron-rather-than-fighting-over-it)),
 and the end of an always-on automation's log ([residents](#residents)). The copy's text and the log's lines are removed
-from Valkey once answered, as a sealed value is. A worker from before these says it does not take them, and the console
+from Valkey once answered, as a sealed value is, and kept out of the queue's events stream; a copy or a read its worker has
+not taken in 30 seconds is taken back off its queue. A worker from before these says it does not take them, and the console
 says so. The console asks the host for a plan, shows it, and on Confirm sends
 the plan's digest back; the host plans again and refuses if anything changed. A request lives two minutes, at most 32
 wait per host, and each is one line in the worker's log (`host_request`, with who asked; never a value). It never

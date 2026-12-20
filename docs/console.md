@@ -4319,9 +4319,13 @@ The Overview, in order:
   **Copy the triggers file to** each machine on this console's clock whose file differs from this console's own machine
   (`triggers-copy`, a danger confirm, an operator's): its preview is that machine's own plan of its file, said as the change
   (its schedules before and after, the automations that come, change and go, the other blocks that change, and whether the
-  machines then agree), and its worker writes the copy only while its file is the one the preview read and keeps the old one
-  beside it as `triggers.json.before-copy`. Under the button the request says where it is: Sent, Done, Refused with that
-  machine's reason, No answer. A machine on another clock is told which `TZ` to set: a copy changes no clock.
+  machines then agree, and the jobs in line there that may be refused as `trigger-skew`), and its worker writes the copy only
+  while its file is the one the preview read and keeps the old one beside it as `triggers.json.before-copy-<16 hex>`, which the
+  preview names. Its Undo is **Put back** (`triggers-put-back`, a danger confirm): that machine writes its own file back, only
+  while its file is still the copy. Under the button the request says where it is: Sent, Done, Refused with that machine's
+  reason, Not sent (not taken in 30 seconds, so taken back), No answer, or Not known (its answer gone: look at that machine's
+  file). A machine on another clock is told which `TZ` to set: a copy changes no clock. Where this console's own machine is
+  the one whose file differs, no Copy is offered: its file would spread over the others'.
 - **A schedule no machine serves**: a schedule whose machine is not live, one served on another machine (Fire now asks that
   machine's worker, from its History), or one whose clock is another time zone.
 - **Its chain**: Plan, Build, Checks, Review, Repair and Land, each from its own fields; one it does not set is dashed and
@@ -4380,8 +4384,9 @@ would get, with Delete at its foot. In order:
   installed, and its stalls of the cap) and **Fire now** with Run after (`trigger-fire`, its paid preview unchanged). A
   schedule another machine serves has **Fire now** of that machine (`trigger-fire-elsewhere`, a person's, paid): its preview is
   this console's row of it with its reserve and that machine's own plan over its file, and its Confirm asks that machine's
-  worker, which queues the schedule's own job on its own queue after it checked that its file holds the same automation and
-  that its folder has no uncommitted change. Under the button the request says where it is: Sent, Taken (its job on that
+  worker, which holds it to every gate a Fire now on its own console meets (its file holds the same automation, its folder under
+  its run roots and with no uncommitted change, its flow's `ai-trigger: allow`, one of this hour's starts, which a refusal after
+  it says was used) and queues the schedule's own job on its own queue. Under the button the request says where it is: Sent, Taken (its job on that
   machine's queue), Done once its run shows, Refused with that machine's reason, No answer in two minutes. A worker from
   before it says so in words. A viewer, an agent token and a read-only console draw no Fire now.
 - **A one-shot, or a command**: a spent one-shot with **Arm again** (`trigger-arm`); a command's current generation and the
