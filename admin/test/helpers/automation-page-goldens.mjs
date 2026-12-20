@@ -146,7 +146,7 @@ const SESSIONS = Object.freeze({ operator: Object.freeze({ name: "ops", role: "o
  * One tab of the automation at `index` (its Overview by default) for `role`, over a variant of the story. Each panel it streams is
  * checked to be the page's own. `file` names the triggers file's variant, `state` the snapshot's, `merging` the gate's.
  */
-export async function drawAutomation({ page = "trigger", index = 1, role = "operator", readOnly = false, query = "", file = {}, state = {}, merging = {}, fire = null, zone = null, hostLoads = null, skew = null } = {}) {
+export async function drawAutomation({ page = "trigger", index = 1, role = "operator", readOnly = false, query = "", file = {}, state = {}, merging = {}, fire = null, zone = null, hostLoads = null, skew = null, asks = null } = {}) {
   const path = await deployment(JSON.stringify(file), file);
   const parsed = parsePageQuery(page, new URLSearchParams(`index=${index}${query === "" ? "" : `&${query}`}`));
   assert.ok(parsed.query, parsed.refusal);
@@ -163,6 +163,8 @@ export async function drawAutomation({ page = "trigger", index = 1, role = "oper
     scheduleZones: async () => (zone === null ? {} : { "tidy-site": zone }),
     ...(hostLoads === null ? {} : { hostLoads: async () => hostLoads }),
     triggerFireCheck: async () => fire ?? { refusal: "Fire now could not be checked here." },
+    // Issue #1359 (row 11): the requests of work on other machines this console sent, as the host request client keeps them.
+    ...(asks === null ? {} : { elsewhereAsks: async () => asks }),
     triggerEditor: () => ({ defaults: { backend: "local", maxTurns: 30, mayMerge: false, privateEndpoints: "none", packages: true, models: "unrestricted", maxCostUsd: "8.00" }, backends: [{ name: "local", serves: { liveTranscript: "yes", steering: "yes", recovery: "yes", sandboxShell: "yes" } }], forges: ["github"], flows: [{ name: "frontend-fix", tier: "repository" }] }),
   };
   const data = await loadPageData(page, parsed.query, deps, { role, readOnly });
@@ -248,4 +250,33 @@ export const HISTORY_DRAW = Object.freeze({
   "automation-history-one-shot.operator": () => drawHistory({ index: 4, file: { once: "spent" }, skew: { rows: [], queued: [], incomplete: false } }),
 });
 
-export const AUTOMATION_PANEL_STATES = Object.freeze([...Object.keys(AUTOMATION_DRAW), ...Object.keys(HISTORY_DRAW)]);
+// ---- Work on other machines (issue #1359 row 11): each request's state on the page that asks it ---------------------------------
+
+/** A request of work on other machines as the host request client keeps it (`elsewhere()`): sent 40 seconds ago, by ops. */
+export const elsewhereAsk = (op, host, key, over = {}) => ({ host, op, key, id: "a1".repeat(16), at: NOW - 40_000, by: "ops", state: "sent", reason: "host-did-not-answer", plan: null, last: "pending", ...over });
+/** Fire now on tidy-site, which mini2 serves: its queued job, as mini2's worker answers it. */
+export const ELSEWHERE_FIRED = Object.freeze({ id: "tidy-site", flow: "tidy", queue: "pi-jobs@mini2", already: false, jobId: `manual:tidy-site:${Math.floor((NOW - 40_000) / MIN) * MIN}`, existing: false });
+const elsewhereHistory = (over = {}) => drawHistory({ index: 0, state: { installed: true }, fire: { refusal: "This cron trigger is served on another host. Fire it from that host's console. Nothing was queued.", why: "elsewhere" }, zone: { zone: "Europe/Amsterdam", hosts: ["mini2"] }, ...over });
+const fired = (over) => [elsewhereAsk("cron-fire", "mini2", "tidy-site", over)];
+/** The goldens of Fire now on a schedule another machine serves, `panels/automation-history-elsewhere-*`, each state its card draws. */
+export const ELSEWHERE_HISTORY_DRAW = Object.freeze({
+  "automation-history-elsewhere-sent.operator": () => elsewhereHistory({ asks: fired() }),
+  "automation-history-elsewhere-taken.operator": () => elsewhereHistory({ asks: fired({ state: "applied", reason: "ready", plan: ELSEWHERE_FIRED, last: null }) }),
+  "automation-history-elsewhere-refused.operator": () => elsewhereHistory({ asks: fired({ state: "refused", reason: "folder-dirty", last: null }) }),
+  "automation-history-elsewhere-no-answer.operator": () => elsewhereHistory({ asks: fired({ state: "no-answer", reason: "expired", at: NOW - 3 * MIN }) }),
+  "automation-history-elsewhere.viewer": () => elsewhereHistory({ role: "viewer" }),
+  "automation-history-elsewhere-read-only.operator": () => elsewhereHistory({ readOnly: true }),
+});
+const heldOverview = (over = {}) => drawAutomation({ index: 0, state: { apart: true, zones: true, installed: true }, ...over });
+const copied = (over) => [elsewhereAsk("triggers-copy", "build3", "build3", over)];
+/** The goldens of Copy the triggers file, `panels/automation-schedule-held-*`, each state of the request on the Overview. */
+export const ELSEWHERE_HELD_DRAW = Object.freeze({
+  "automation-schedule-held-sent.operator": () => heldOverview({ asks: copied() }),
+  "automation-schedule-held-done.operator": () => heldOverview({ asks: copied({ state: "applied", reason: "ready", plan: { file: null, tz: "Europe/Amsterdam", written: "c".repeat(64) }, last: null }) }),
+  "automation-schedule-held-refused.operator": () => heldOverview({ asks: copied({ state: "refused", reason: "triggers-invalid", last: null }) }),
+  "automation-schedule-held-no-answer.operator": () => heldOverview({ asks: copied({ state: "no-answer", reason: "expired", at: NOW - 3 * MIN }) }),
+  "automation-schedule-held.viewer": () => heldOverview({ role: "viewer" }),
+  "automation-schedule-held-read-only.operator": () => heldOverview({ readOnly: true }),
+});
+
+export const AUTOMATION_PANEL_STATES = Object.freeze([...Object.keys(AUTOMATION_DRAW), ...Object.keys(HISTORY_DRAW), ...Object.keys(ELSEWHERE_HISTORY_DRAW), ...Object.keys(ELSEWHERE_HELD_DRAW)]);

@@ -75,11 +75,12 @@ test("a schedule: its pattern in its machines' zone, the machine with its folder
   assert.match(schedule, /Then 2026-10-10 02:00 UTC 2026-10-11 02:00 UTC Health On time/);
   assert.match(panelOf(page, "p-wah-fire-now"), /data-action="trigger-fire"[^]*name="after"/);
   assert.equal(panelOf(page, "p-wah-fire").replace(/<section[^>]*>/, ""), "", "a schedule has no Start it on an issue");
-  // Served by another machine: no form here, and the tile names the work that brings it.
+  // Served by another machine (issue #1359 row 11): no Fire now of this machine's, and the one that asks mini2's worker in its place.
   const elsewhere = await HISTORY_DRAW["automation-history-elsewhere.operator"]();
   assert.doesNotMatch(elsewhere, /data-action="trigger-fire"/);
-  assert.equal(panelOf(elsewhere, "p-wah-fire-now").replace(/<section[^>]*>/, ""), "", "Fire now is that machine's: no card of it here");
-  assert.match(wordsOf(panelOf(elsewhere, "p-wah-elsewhere")), /With its folder on mini2 .*Start now on another machine's schedule .*#1359's part on other machines/);
+  assert.equal(panelOf(elsewhere, "p-wah-fire-now").replace(/<section[^>]*>/, ""), "", "this machine's Fire now: no card of it here");
+  assert.match(wordsOf(panelOf(elsewhere, "p-wah-elsewhere")), /With its folder on mini2 It runs on mini2 , so Fire now goes to that machine's worker/);
+  assert.match(panelOf(elsewhere, "p-wah-elsewhere"), /data-action="trigger-fire-elsewhere"[^]*name="host" value="mini2"[^]*name="index" value="0" data-type="int"[^]*name="pageDigest"/);
   // Refused: the planner's own sentence, and no form.
   const refused = await HISTORY_DRAW["automation-history-fire-refused.operator"]();
   assert.match(wordsOf(panelOf(refused, "p-wah-fire-now")), /allowance of 6 starts an hour is used/);

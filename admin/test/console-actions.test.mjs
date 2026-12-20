@@ -376,6 +376,8 @@ test("the action table: unique names, the audit kind charset, two generated rout
     "sandbox-prepare": "sandbox-prepare", "sandbox-pin": "sandbox-pin", "sandbox-end": "sandbox-end", "sandbox-host-set": "sandbox-host-set",
     "device-remove": "device-remove", "sessions-end-all": "sessions-end-all",
     "host-doctor": "host-doctor", "host-restart": "host-restart", "receiver-restart": "receiver-restart", "egress-start": "egress-start", "host-leftover-remove": "host-leftover-remove", "host-import-pi": "host-import-pi", "host-upgrade": "host-upgrade", "host-pi-update": "host-pi-update", "host-canary": "host-canary", "host-backup": "host-backup", "host-restore": "host-restore",
+    // Issue #1359 (row 11): work on other machines.
+    "trigger-fire-elsewhere": "trigger-fire-elsewhere", "triggers-copy": "triggers-copy", "resident-log-read": "resident-log-read",
     "host-env-set": "host-env-set", "host-env-unset": "host-env-unset", "host-setting-set": "host-setting-set", "host-setting-unset": "host-setting-unset", "console-restart": "console-restart",
     "host-secret-add": "host-secret-add", "host-secret-replace": "host-secret-replace", "host-webhook-secret": "host-webhook-secret", "project-bundle-set": "project-bundle-set", "project-bundle-unset": "project-bundle-unset",
     "host-auth-login": "host-auth-login", "host-auth-logout": "host-auth-logout", "host-auth-usage": "host-auth-usage", "host-auth-trial": "host-auth-trial",
@@ -467,7 +469,7 @@ test("the action table: unique names, the audit kind charset, two generated rout
     "package-canary": "package-canary", "package-adopt": "package-adopt", "package-undo": "package-undo",
   });
   // Issue #1359: a dispatcher's resume and a workflow's spend again (the WorkWatchLearn card's paid Resume).
-  assert.deepEqual(ACTIONS.filter((a) => a.paid).map((a) => a.name).sort(), ["dispatcher-resume", "fleet-resume", "fleet-resume-deployment", "folder-task-again", "folder-task-create", "follow-up-again", "follow-up-resume", "host-canary", "model-pool-check", "package-canary", "parked-answer", "project-delete", "project-edit", "project-follow-ups", "question-answer", "queue-resume", "rerun", "resident-add", "resident-edit", "resident-message", "resident-restart", "resident-resume", "retry-all-failed", "retry-failed", "roadmap-update-now", "run-enqueue", "run-fork", "start-now", "starter-apply", "starter-upgrade", "steer", "task-create", "task-draft", "todo-report", "trigger-environment-edit", "trigger-fire", "trigger-follow-up", "trigger-run-set", "workflow-resume", "zero-touch-group"]);
+  assert.deepEqual(ACTIONS.filter((a) => a.paid).map((a) => a.name).sort(), ["dispatcher-resume", "fleet-resume", "fleet-resume-deployment", "folder-task-again", "folder-task-create", "follow-up-again", "follow-up-resume", "host-canary", "model-pool-check", "package-canary", "parked-answer", "project-delete", "project-edit", "project-follow-ups", "question-answer", "queue-resume", "rerun", "resident-add", "resident-edit", "resident-message", "resident-restart", "resident-resume", "retry-all-failed", "retry-failed", "roadmap-update-now", "run-enqueue", "run-fork", "start-now", "starter-apply", "starter-upgrade", "steer", "task-create", "task-draft", "todo-report", "trigger-environment-edit", "trigger-fire", "trigger-fire-elsewhere", "trigger-follow-up", "trigger-run-set", "workflow-resume", "zero-touch-group"]);
   assert.deepEqual(ACTIONS.filter((a) => a.bulk).map((a) => a.name).sort(), ["cancel-all-held", "remove-all-failed", "retry-all-failed"]);
   assert.equal(BULK_MAX, RM.BULK_MAX, "the console's bulk bound is job-actions' own");
 });
@@ -484,6 +486,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "trigger-environment-edit": ["index", "pageDigest", "flow", "provider", "model", "maxCostUsd", "maxSubscriptionUsd", "models", "fallbackModels", "modelSelection", "mcp", "packages", "excludeTools", "excludeExtensions", "excludeExtensionTools", "keyOrder"],
     "sandbox-prepare": ["repo", "index", "ref", "host", "pin"], "sandbox-pin": ["host", "id"], "sandbox-end": ["host", "id", "nonce", "containerId"], "device-remove": ["id"], "sessions-end-all": [], "sandbox-host-set": ["host", "target", "deployment", "nodePath", "cliPath", "shell"],
     "host-doctor": ["host"], "host-restart": ["host", "mode", "deadlineMin"], "receiver-restart": ["host"], "egress-start": ["host"], "host-leftover-remove": ["host", "name", "all"], "host-import-pi": ["host"], "host-upgrade": ["host", "version", "undo"], "host-pi-update": ["host"], "host-canary": ["host", "role", "model", "flow", "count", "capUsd"], "host-backup": ["host", "jobs", "sessions"], "host-restore": ["host", "backup", "jobs"],
+    "trigger-fire-elsewhere": ["host", "index", "pageDigest"], "triggers-copy": ["host"], "resident-log-read": ["host", "name", "segment"],
     "host-env-set": ["host", "key", "value", "restart"], "host-env-unset": ["host", "key", "restart"], "host-setting-set": ["host", "key", "value"], "host-setting-unset": ["host", "key"], "console-restart": [],
     "host-secret-add": ["host", "key", "value", "restart"], "host-secret-replace": ["host", "key", "value", "restart"], "host-webhook-secret": ["host", "key", "mode"], "project-bundle-set": ["project", "bundle", "profile", "ref", "forkReviews"], "project-bundle-unset": ["project"],
     "host-auth-login": ["host", "connection"], "host-auth-logout": ["host", "connection"], "host-auth-usage": ["host", "connection"], "host-auth-trial": ["host", "connection"],
@@ -535,7 +538,8 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
   // Issue #1242: a council's settings, mandate, notes, the fleet chat's narrowing and its Undo.
   // Issue #1470: a To do reported, ticked, held until a day, and released. Issue #1359: an automation switched off, on, and named,
   // and deleted from its History tab with the tasks it has in line.
-  assert.equal(ACTIONS.length, 180 + SETUP_ACTION_NAMES.length);
+  // Issue #1359 (row 11): Fire now on another machine's schedule, Copy the triggers file, and a log read on its machine.
+  assert.equal(ACTIONS.length, 183 + SETUP_ACTION_NAMES.length);
   for (const name of CONFIG_FIX_ACTIONS) FIELDS[name].push("becauseRun");
   assert.deepEqual(Object.keys(FIELDS).sort(), ACTIONS.map((a) => a.name).sort());
   for (const a of ACTIONS) {
@@ -547,7 +551,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     // Issue #737: every one of the 38 says what it did, for the banner after the write.
     for (const fn of ["undo", "inverse", "confirmLabel", "done"]) assert.equal(typeof a[fn], "function", `${a.name}: ${fn}`);
   }
-  assert.deepEqual(ACTIONS.filter((a) => a.danger).map((a) => a.name).sort(), ["automation-delete", "board-clear", "board-freeze", "board-revert", "cancel-active", "cancel-all-held", "cancel-held", "cancel-queued", "device-remove", "fleet-pause", "folder-task-drop", "host-auth-logout", "host-leftover-remove", "host-restore", "host-secret-replace", "host-upgrade", "limit-delete", "list-delete", "merge-grant-on", "pause-window-delete", "project-bundle-unset", "queue-pause", "receiver-restart", "remove-all-failed", "remove-failed", "resident-delete", "roadmap-drive-on", "roadmap-drive-resume", "sandbox-end", "secret-bundle-remove", "secret-profile-remove", "sessions-end-all", "setup-provider-key-replace", "setup-receiver-restart", "setup-receiver-stop", "setup-viewer-revoke", "setup-worker-restart", "setup-worker-stop", "starter-undo", "trigger-delete", "workflow-cancel"]);
+  assert.deepEqual(ACTIONS.filter((a) => a.danger).map((a) => a.name).sort(), ["automation-delete", "board-clear", "board-freeze", "board-revert", "cancel-active", "cancel-all-held", "cancel-held", "cancel-queued", "device-remove", "fleet-pause", "folder-task-drop", "host-auth-logout", "host-leftover-remove", "host-restore", "host-secret-replace", "host-upgrade", "limit-delete", "list-delete", "merge-grant-on", "pause-window-delete", "project-bundle-unset", "queue-pause", "receiver-restart", "remove-all-failed", "remove-failed", "resident-delete", "roadmap-drive-on", "roadmap-drive-resume", "sandbox-end", "secret-bundle-remove", "secret-profile-remove", "sessions-end-all", "setup-provider-key-replace", "setup-receiver-restart", "setup-receiver-stop", "setup-viewer-revoke", "setup-worker-restart", "setup-worker-stop", "starter-undo", "trigger-delete", "triggers-copy", "workflow-cancel"]);
   assert.ok(Object.isFrozen(UNDO_SENTENCES));
   for (const [k, v] of Object.entries(UNDO_SENTENCES)) assert.match(v, /^(?:[A-Z]|pi )[^]*\.$/, `${k}: a sentence`);
 });
@@ -694,6 +698,11 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["sandbox-prepare", { payload: { params: { host: "mini1" } } }, twice("The host sweeps the prepared clone when its retention window ends. No shell starts until you open it."), null, "Prepare sandbox", "Requested sandbox preparation on mini1"],
     // Issue #1293: a host's operations; a restart cannot be taken back, and doctor changes nothing to put back.
     ["host-doctor", { target: "mini1" }, twice("Doctor changes nothing on the host, so there is nothing to put back; a later run replaces its result."), null, "Run doctor", "Started doctor on mini1; its result shows here when it publishes"],
+    // Issue #1359 (row 11): Fire now on another machine's schedule cancels the run it queued there; a copy keeps the file it
+    // replaced on that machine, never here; a log's read changes nothing.
+    ["trigger-fire-elsewhere", { target: "tidy-site@mini2", reserve: r(2_000_000), payload: { host: "mini2", plan: { schedulerId: "tidy-site", name: "Tidy the site folder" } } }, twice(U.rerunBefore), null, "Fire now for up to $2.00", "Asked mini2's worker to fire Tidy the site folder once; it queued it there"],
+    ["triggers-copy", { target: "build3", payload: { host: "build3", from: "mini1" } }, twice("build3's own file is never sent to this console: its worker keeps it beside the new one as triggers.json.before-copy until the next copy, and it is put back on that machine"), null, "Replace build3's file", "build3's worker wrote mini1's triggers file there; schedules install again once every machine agrees"],
+    ["resident-log-read", { target: "triage@build3", payload: { host: "build3", input: { name: "triage", segment: null } } }, twice("A read changes nothing to take back."), null, "Read the log", "Read the end of triage's log on build3; its History tab shows it for ten minutes"],
     ["host-restart", { target: "mini1", danger: false }, twice("A restart cannot be taken back. Jobs it interrupted are not started again by this console; a durable run recovers on its own."), null, "Restart when its jobs finish", "Asked mini1's worker to restart; Fleet shows it back when its start time changes"],
     ["host-restart", { target: "mini1", danger: true }, twice("A restart cannot be taken back. Jobs it interrupted are not started again by this console; a durable run recovers on its own."), null, "Restart now", "Asked mini1's worker to restart; Fleet shows it back when its start time changes"],
     ["receiver-restart", { target: "mini1" }, twice("A restart cannot be taken back."), null, "Restart the receiver", "mini1's service manager restarted the receiver. Connections shows its beat once it is back; one that stops again at boot drops off the list."],
@@ -914,7 +923,7 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
   }
   // A re-run's way back is the cancel of the job it queued, asked again at the confirm with the apply's answer
   // (`atConfirm`); no other rule is, and no bulk one can be (a bulk confirm asks no rule again).
-  assert.deepEqual(ACTIONS.filter((a) => a.atConfirm).map((a) => a.name), ["run-enqueue", "run-fork", "trigger-fire", "roadmap-update-now", "rerun", "parked-answer", "question-answer", "todo-report", "todo-tick", "zero-touch-instruction", "package-canary", "setup-viewer-add"]);
+  assert.deepEqual(ACTIONS.filter((a) => a.atConfirm).map((a) => a.name), ["run-enqueue", "run-fork", "trigger-fire", "roadmap-update-now", "rerun", "parked-answer", "question-answer", "todo-report", "todo-tick", "zero-touch-instruction", "package-canary", "setup-viewer-add", "trigger-fire-elsewhere"]);
   assert.ok(ACTIONS.every((a) => typeof a.atConfirm === "boolean" && !(a.atConfirm && a.bulk)), "atConfirm is a single act's, and a boolean on every action");
   const rerun = ACTIONS.find((a) => a.name === "rerun");
   const landed = { ok: true, jobId: "cron:t0:1760000000000", queue: "pi-jobs@build3" };
@@ -8564,6 +8573,126 @@ function hostRequestsFake({ answer = {}, digest = HOST_DIGEST } = {}) {
     },
   };
 }
+
+// ---- work on other machines (issue #1359 row 11, INT-HOST-REQUESTS) ------------------------------------------------------
+
+const TIDY_ELSEWHERE = Object.freeze({ name: "Tidy the site folder", on: { type: "cron", id: "tidy-site", pattern: "0 4 * * *" }, run: { kind: "local", folder: "/nonexistent-row11/site", flow: "tidy", task: "Tidy the folder." } });
+/** A host request client whose machine answers each phase of the three as `answers` says (`<op>:<phase>`), recording what was asked. */
+function elsewhereFake(answers) {
+  const asked = [];
+  return {
+    asked,
+    recent: () => [],
+    self: () => "mini1",
+    async askHost(req) {
+      asked.push(structuredClone(req));
+      const own = answers[`${req.op}:${req.phase}`];
+      const got = typeof own === "function" ? own(req) : own;
+      return { version: 1, id: "c".repeat(32), op: req.op, phase: req.phase, transport: "queue", ...got };
+    },
+  };
+}
+
+test("work on other machines over their routes: each a person's, its machine's plan in its preview, the Confirm sending its digest, audited by name (#1359)", async () => {
+  const { paths } = deployment();
+  writeFileSync(paths.triggersPath, `${JSON.stringify({ triggers: [TIDY_ELSEWHERE] }, null, 2)}\n`);
+  const entry = createHash("sha256").update(JSON.stringify(TIDY_ELSEWHERE)).digest("hex");
+  const jobId = "manual:tidy-site:1760000000000";
+  const hostRequests = elsewhereFake({
+    "cron-fire:plan": { state: "planned", reason: "ready", digest: HOST_DIGEST, plan: { id: "tidy-site", flow: "tidy", queue: "pi-jobs@mini2", already: false } },
+    "cron-fire:apply": (req) => (req.expected === HOST_DIGEST ? { state: "applied", reason: "ready", effects: ["queue-run"], plan: { id: "tidy-site", flow: "tidy", queue: "pi-jobs@mini2", already: false, jobId, existing: false } } : { state: "refused", reason: "plan-stale" }),
+    "triggers-copy:plan": { state: "planned", reason: "ready", digest: HOST_DIGEST, plan: { file: null, tz: "Europe/Amsterdam" } },
+    "triggers-copy:apply": { state: "applied", reason: "ready", effects: ["write-triggers"] },
+    "resident-log:plan": { state: "planned", reason: "ready", digest: HOST_DIGEST, plan: { name: "triage", segments: [{ segment: 42, size: 2048 }], more: 0, current: 42, shown: null } },
+    "resident-log:apply": { state: "applied", reason: "ready", effects: ["read-log"], plan: { name: "triage", segments: [{ segment: 42, size: 2048 }], more: 0, current: 42, shown: { segment: 42, lines: ["a", "b"], size: 2048, cut: false, dropped: 0 } } },
+  });
+  const c = await start({ paths, a: { hostRequests, env: { PI_WORKER_NAME: "mini1", PI_MAX_COST_USD: "2" } } });
+
+  // Fire now on mini2: this console's row of it, its reserve, mini2's own plan; the Confirm sends its digest and queues nothing here.
+  const fired = await c.both("trigger-fire-elsewhere", { host: "mini2", index: 0, pageDigest: entry });
+  assert.equal(fired.preview.agent.mode, "person");
+  assert.equal(fired.preview.paid, true);
+  assert.equal(fired.preview.summary[0], "Fire Tidy the site folder once, now");
+  assert.ok(fired.preview.summary.includes("Audited as trigger-fire-elsewhere, with your name"));
+  assert.deepEqual(hostRequests.asked.slice(0, 2).map(({ op, phase, host, input, expected }) => [op, phase, host, input, expected ?? null]), [["cron-fire", "plan", "mini2", { id: "tidy-site", entry }, null], ["cron-fire", "apply", "mini2", { id: "tidy-site", entry }, HOST_DIGEST]]);
+  assert.equal(fired.confirm.status, 200, fired.confirm.text);
+  assert.equal(fired.confirm.json().change.inverse?.action, "cancel-queued", "its Undo cancels the run it queued on mini2");
+  assert.deepEqual(fired.confirm.json().change.inverse.body, { jobId, queue: "pi-jobs@mini2" });
+  assert.deepEqual([lastWrite(c).kind, lastWrite(c).target, lastWrite(c).outcome, lastWrite(c).beforeDigest], ["trigger-fire-elsewhere", "tidy-site@mini2", "ok", HOST_DIGEST]);
+  // A page drawn from another file: refused before mini2 is asked.
+  const before = hostRequests.asked.length;
+  assert.equal((await c.act("trigger-fire-elsewhere", { host: "mini2", index: 0, pageDigest: "0".repeat(64) })).status, 409);
+  assert.equal(hostRequests.asked.length, before, "nothing asked of mini2");
+
+  // Copy the triggers file to build3: a danger confirm; the plan carries no text, the apply this console's file as the preview read it.
+  const copied = await c.both("triggers-copy", { host: "build3" });
+  assert.equal(copied.preview.danger, true);
+  assert.equal(copied.preview.summary[0], "Replace build3's triggers file with mini1's");
+  const text = readFileSync(paths.triggersPath, "utf8");
+  const plan = hostRequests.asked.find((r) => r.op === "triggers-copy" && r.phase === "plan");
+  assert.equal(plan.input.text, undefined, "a plan never carries the file's text");
+  assert.equal(plan.input.digest, createHash("sha256").update(text).digest("hex"));
+  const apply = hostRequests.asked.find((r) => r.op === "triggers-copy" && r.phase === "apply");
+  assert.equal(apply.input.text, text);
+  assert.equal(apply.expected, HOST_DIGEST);
+  assert.equal(copied.confirm.status, 200, copied.confirm.text);
+  assert.equal(lastWrite(c).kind, "triggers-copy");
+  // This console's own machine is the copy's source, never its target.
+  assert.equal((await c.act("triggers-copy", { host: "mini1" })).status, 409);
+  // A file changed between the preview and the Confirm is not sent: the copy is the one the preview read, or none.
+  const again = await c.act("triggers-copy", { host: "build3" });
+  const sentBefore = hostRequests.asked.length;
+  writeFileSync(paths.triggersPath, `${JSON.stringify({ triggers: [TIDY_ELSEWHERE, { on: { type: "label", any: ["pi"] }, run: { kind: "github", flow: "triage" } }] }, null, 2)}\n`);
+  const stale = await c.confirm("triggers-copy", again.json().ticket);
+  assert.equal(stale.status, 409);
+  assert.match(stale.json().error, /This console's triggers file changed since the preview, so nothing was sent/);
+  assert.equal(hostRequests.asked.length, sentBefore, "nothing sent to build3");
+  writeFileSync(paths.triggersPath, text);
+
+  // A log read on build3.
+  const read = await c.both("resident-log-read", { host: "build3", name: "triage" });
+  assert.equal(read.preview.summary[0], "Read the end of triage's current log on build3");
+  assert.equal(read.confirm.status, 200, read.confirm.text);
+  assert.equal(lastWrite(c).kind, "resident-log-read");
+  assert.deepEqual(hostRequests.asked.at(-1).input, { name: "triage", segment: null });
+
+  // Each a person's: an agent token is refused every one before anything is asked, as is a viewer.
+  const asked = hostRequests.asked.length;
+  for (const cookie of [await c.cookieFor(AGENT_TOKEN), await c.cookieFor(VIEW_TOKEN)]) {
+    assert.equal((await c.act("trigger-fire-elsewhere", { host: "mini2", index: 0, pageDigest: entry }, cookie)).status, 403);
+    assert.equal((await c.act("triggers-copy", { host: "build3" }, cookie)).status, 403);
+    assert.equal((await c.act("resident-log-read", { host: "build3", name: "triage" }, cookie)).status, 403);
+  }
+  assert.equal(hostRequests.asked.length, asked, "nothing asked of another machine for an agent or a viewer");
+  const ro = await start({ paths, a: { hostRequests }, readOnly: true });
+  assert.equal((await ro.act("triggers-copy", { host: "build3" })).status, 403, "a read-only console");
+});
+
+test("work on other machines: an older worker said in words, a host that did not answer, and a refusal with the machine's own reason (#1359)", async () => {
+  const { paths } = deployment();
+  writeFileSync(paths.triggersPath, `${JSON.stringify({ triggers: [TIDY_ELSEWHERE] }, null, 2)}\n`);
+  const entry = createHash("sha256").update(JSON.stringify(TIDY_ELSEWHERE)).digest("hex");
+  const older = elsewhereFake({ "cron-fire:plan": { op: null, state: "refused", reason: "unsupported", version: "5.7.3" }, "triggers-copy:plan": { op: null, state: "refused", reason: "unsupported", version: "5.7.3" }, "resident-log:plan": { op: null, state: "refused", reason: "unsupported" } });
+  const c = await start({ paths, a: { hostRequests: older, env: { PI_WORKER_NAME: "mini1", PI_MAX_COST_USD: "2" } } });
+  const fire = await c.act("trigger-fire-elsewhere", { host: "mini2", index: 0, pageDigest: entry });
+  assert.equal(fire.status, 409);
+  assert.match(fire.json().error, /^mini2's worker \(version 5\.7\.3\) is from a release before this, and answered that it takes no Start now from another machine's console, so nothing was done\. Fire it on mini2 itself: its own console's Fire now, or pi-dispatch run --trigger tidy-site there\./);
+  assert.match((await c.act("triggers-copy", { host: "build3" })).json().error, /takes no copy of a triggers file .* Copy the file on build3 itself, or upgrade its worker first\./);
+  assert.match((await c.act("resident-log-read", { host: "build3", name: "triage" })).json().error, /takes no read of a log .* pi-dispatch resident logs triage there/);
+
+  // An apply its machine did not answer in 30 seconds: not known, said so, never "nothing was changed".
+  const slow = elsewhereFake({ "cron-fire:plan": { state: "planned", reason: "ready", digest: HOST_DIGEST, plan: { id: "tidy-site", flow: "tidy", queue: "pi-jobs@mini2", already: true } }, "cron-fire:apply": { state: "unknown", reason: "host-did-not-answer" } });
+  const s = await start({ paths, a: { hostRequests: slow, env: { PI_WORKER_NAME: "mini1", PI_MAX_COST_USD: "2" } } });
+  const late = await s.both("trigger-fire-elsewhere", { host: "mini2", index: 0, pageDigest: entry });
+  assert.ok(late.preview.summary.includes("A hand-fired run of it is already queued or running on mini2"));
+  assert.equal(late.confirm.status, 409);
+  assert.match(late.confirm.json().error, /^Sent, and not answered yet: mini2's worker did not answer in 30 seconds, so whether it queued it is not known\./);
+  // Refused with the machine's own reason, at the apply.
+  const dirty = elsewhereFake({ "cron-fire:plan": { state: "planned", reason: "ready", digest: HOST_DIGEST, plan: { id: "tidy-site", flow: "tidy", queue: "pi-jobs@mini2", already: false } }, "cron-fire:apply": { state: "refused", reason: "folder-dirty" } });
+  const d = await start({ paths, a: { hostRequests: dirty, env: { PI_WORKER_NAME: "mini1", PI_MAX_COST_USD: "2" } } });
+  const refused = await d.both("trigger-fire-elsewhere", { host: "mini2", index: 0, pageDigest: entry });
+  assert.match(refused.confirm.json().error, /Its folder on mini2 has uncommitted changes/);
+});
 
 test("host operations over their routes: the host's plan in words, the ticket binding its digest, the apply sending it, an audit row each (#1293)", async () => {
   const { paths } = deployment();

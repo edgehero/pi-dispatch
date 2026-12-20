@@ -218,6 +218,13 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   // restore puts its state back to another time.
   "host-backup": rule("person", "A backup stops a host's services while it copies its secrets; only a person asks for one."),
   "host-restore": rule("person", "A restore stops a host's services and puts its state back to another time; only a person asks for it."),
+  // Issue #1359 (row 11): work on other machines, a person's from the page that holds it: Start now on a schedule another
+  // machine serves (paid), a copy of the triggers file over another machine's (it writes a file there) and an always-on
+  // automation's log read on its machine (it may hold issue text). No agent token asks for one, no tool, no fleet chat card:
+  // the fleet chat may point a person at the page.
+  "trigger-fire-elsewhere": rule("person", "Starting a schedule on another machine is a person's, from its page; no tool or agent asks another machine for a run."),
+  "triggers-copy": rule("person", "A triggers file is written over another machine's only by a person, after a preview of the change and its digest."),
+  "resident-log-read": rule("person", "An always-on automation's log may hold issue text; a person reads it, and no agent or tool asks for it."),
   "fleet-resume-deployment": rule("person", "Resuming the deployment's Valkey while this console names another starts spending; only a person decides which."),
   // Issue #1293 (PR 6b): a subscription connection's sign-in, sign-out, usage read and trial on the host that owns it, a
   // person's from its page: a sign-in hands a host a provider's credentials, and its answer may carry an authorization code.

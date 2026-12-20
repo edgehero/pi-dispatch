@@ -45,15 +45,26 @@ export const FLEET_CARD_SNAPSHOT = snapshot;
 
 const capacity = () => ({ window: { fromMs: NOW - 7 * 24 * HOUR, toMs: NOW, bucketMs: HOUR }, truncated: false, coverage: ["History from the fleet run mirror"], hosts: [{ name: "build3", slots: 3, fromMs: NOW - 6 * 24 * HOUR, truncated: false, facts: { busy: "64%", idle: "36%", missing: "14%", avg: "1.4", peak: 3, slots: 3, full: "21%", wait: "p50 9s, p95 1m (12 runs)", memory: "memory 60% of the 24 GiB budget", cpu: "CPU 58% of the 12 core budget", cpuUsed: "42% of the host's 13 CPUs", projects: ["web 32h", "billing 14h"] }, caveats: ["1 orphaned container counted as busy"], notes: "Jobs only, not a machine utilization measurement", buckets: Array.from({ length: 168 }, (_, i) => ({ fromMs: NOW - (168 - i) * HOUR, coveredMs: i < 24 ? 0 : HOUR, busyMs: i < 24 ? 0 : 35 * MIN, fullMs: i % 9 ? 0 : 10 * MIN, peak: i < 24 ? 0 : 1 + i % 3, avgMilli: i < 24 ? 0 : 500 + i % 4 * 500 })) }] });
 
-async function draw(page, { role = "operator", name = "build3", snap = snapshot(), plan = null, history = [], readOnly = false, cap = capacity(), fleet = null, asks = [], consoleVersion = null } = {}) {
+async function draw(page, { role = "operator", name = "build3", snap = snapshot(), plan = null, history = [], readOnly = false, cap = capacity(), fleet = null, asks = [], consoleVersion = null, zones = null, elsewhere = null } = {}) {
   const parsed = parsePageQuery(page, page === "fleet" ? "" : new URLSearchParams({ name }));
   assert.ok(parsed.query, parsed.refusal);
-  const data = await loadPageData(page, parsed.query, { now: () => NOW, fleet: fleet ?? { snapshot: async () => snap, runsPage: async () => ({ runs: history, mirror: "ok", next: null }), parkedCount: async () => 0 }, killSwitchPlan: () => plan, hostCapacity: async () => cap, hostAsks: () => asks, ...(consoleVersion ? { consoleVersion } : {}) });
+  const data = await loadPageData(page, parsed.query, { now: () => NOW, fleet: fleet ?? { snapshot: async () => snap, runsPage: async () => ({ runs: history, mirror: "ok", next: null }), parkedCount: async () => 0 }, killSwitchPlan: () => plan, hostCapacity: async () => cap, hostAsks: () => asks, ...(consoleVersion ? { consoleVersion } : {}), ...(zones === null ? {} : { scheduleZones: async () => zones }), ...(elsewhere === null ? {} : { elsewhereAsks: async () => elsewhere }) });
   const result = await renderPage(page, { query: parsed.query, session: { name: role === "operator" ? "ops" : "watcher", role }, data, readOnly, theme: null, maxStreams: 4 });
   assert.equal(result.status, 200, `${page}/${name}`);
   return String(result.html);
 }
+/**
+ * Issue #1359 (row 11), the WorkJobs card's part: schedules that do not fire here. Held: build3's triggers file differs from mini1's,
+ * this console's machine, so every schedule is held and Copy goes to build3. Apart: the machines agree, docs-nightly is installed
+ * nowhere (its folder on no machine that is up) and pm-weekly is build3's, whose Fire now its worker takes.
+ */
+const HELD_HOSTS = () => snapshot().hostBudgets.map((h) => (h.name === "build3" ? { ...h, fpCron: "b".repeat(16) } : h));
+const APART_TRIGGERS = Object.freeze({ triggers: [{ type: "cron", id: "nightly-tidy", index: 0, name: "Nightly tidy", folder: "/srv/web", project: "web" }, { type: "cron", id: "pm-weekly", index: 1, name: "Weekly report", folder: "/srv/ops", project: "ops" }, { type: "cron", id: "docs-nightly", index: 2, name: "Docs nightly", folder: "/srv/docs", project: "docs" }] });
+const ZONES = Object.freeze({ "nightly-tidy": { zone: "UTC", hosts: ["build3", "mini1"] }, "pm-weekly": { zone: "UTC", hosts: ["build3"] }, "docs-nightly": { zone: null, hosts: [] } });
 const states = {
+  "fleet-schedules-held.operator": () => draw("fleet", { snap: snapshot({ hostBudgets: HELD_HOSTS(), doctorSelf: "mini1", triggers: APART_TRIGGERS }), zones: ZONES, elsewhere: [] }),
+  "fleet-schedules-held.viewer": () => draw("fleet", { role: "viewer", snap: snapshot({ hostBudgets: HELD_HOSTS(), doctorSelf: "mini1", triggers: APART_TRIGGERS }), zones: ZONES }),
+  "fleet-schedules-apart.operator": () => draw("fleet", { snap: snapshot({ doctorSelf: "mini1", triggers: APART_TRIGGERS }), zones: ZONES, elsewhere: [] }),
   "fleet-running.operator": () => draw("fleet"),
   "fleet-running.viewer": () => draw("fleet", { role: "viewer" }),
   "fleet-read-only.operator": () => draw("fleet", { readOnly: true }),

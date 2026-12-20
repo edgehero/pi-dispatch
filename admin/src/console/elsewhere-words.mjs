@@ -1,0 +1,45 @@
+/**
+ * What a refusal of work on other machines says (issue #1359 row 11), by the machine's closed reason: a leaf the actions and the
+ * pages both read, so the words a preview refuses with and the words a page says of a request that was refused are one.
+ */
+import { hostReasonWords } from "./host-actions.mjs";
+
+/** What each operation is called where an older worker does not know it, and how it is done on that machine instead. */
+const OLDER_WORDS = Object.freeze({
+  "cron-fire": (host, { id }) => ["Start now", `Fire it on ${host} itself: its own console's Fire now, or pi-dispatch run --trigger ${id ?? "<id>"} there.`],
+  "triggers-copy": (host) => ["copy of a triggers file", `Copy the file on ${host} itself, or upgrade its worker first.`],
+  "resident-log": (host, { name }) => ["read of a log", `Read it on ${host}: pi-dispatch resident logs ${name ?? "<name>"} there, or its own console's page.`],
+});
+
+/**
+ * What a refusal of work on other machines says, by the machine's closed reason: what happened, and what to do. Anything
+ * else is the host operations' own words (`hostReasonWords`).
+ */
+export function elsewhereReasonWords(reason, { host = "the machine", version = null, op = null, id = null, name = null } = {}) {
+  if (reason === "unsupported" && OLDER_WORDS[op]) {
+    const [what, how] = OLDER_WORDS[op](host, { id, name });
+    return `${host}'s worker${version ? ` (version ${version})` : ""} is from a release before this, and answered that it takes no ${what} from another machine's console, so nothing was done. ${how}`;
+  }
+  const own = {
+    "cron-unknown": `${host}'s triggers file has no cron trigger with this id, so its file is not this console's. Nothing was queued. Copy the triggers file to ${host} first.`,
+    "cron-entry-differs": `${host}'s triggers file holds this automation otherwise than this console's, so what it would run is not what this preview showed. Nothing was queued. Copy the triggers file to ${host} first, or fire it from its own console.`,
+    "cron-off": `It is switched off in ${host}'s triggers file, so nothing starts it there. Nothing was queued.`,
+    "cron-elsewhere": `${host} does not serve this schedule: its folder is not on that machine, or its run.worker names another. Nothing was queued.`,
+    "cron-kind": `${host} starts only a flow on a folder this way, as Fire now does: a cron run on a repository, a command, a portfolio or a roadmap is fired there with pi-dispatch run --trigger. Nothing was queued.`,
+    "folder-not-repo": `Its folder on ${host} is not a git repository with a commit, so its run would be refused there before it starts. Nothing was queued.`,
+    "folder-dirty": `Its folder on ${host} has uncommitted changes, and a local run edits it in place with no undo. Commit or stash them there first. Nothing was queued.`,
+    "folder-unknown": `Whether its folder on ${host} has uncommitted changes could not be told in time. Nothing was queued; try again.`,
+    "cron-fired-already": `It was already fired this minute on ${host}, so nothing more was queued.`,
+    "triggers-unset": `${host} schedules no cron (its .env names no triggers file), so it has no file for this to replace. Nothing was written.`,
+    "triggers-unreadable": `${host}'s triggers file could not be read there, so nothing was done.`,
+    "triggers-invalid": `${host}'s worker would not load this file (its own loader refused it: a cap above its PI_MAX_COST_USD, or a field its release does not know), so nothing was written. Run pi-dispatch triggers check on ${host} to see why.`,
+    "triggers-newer": `This file is of a version ${host}'s release does not read, so nothing was written. Upgrade ${host} first.`,
+    "triggers-locked": `Another write held ${host}'s triggers file just then, so nothing was written. Preview it again.`,
+    "triggers-changed": `${host}'s triggers file changed since the preview, so nothing was written. Preview it again.`,
+    "resident-no-logs": `${host} keeps no log of ${name ?? "it"}: it has not run there, or its logs were taken by the reaper.`,
+    "segment-unknown": `${host} has no such segment log of ${name ?? "it"} now: the reaper may have taken it.`,
+    "logs-unreadable": `${name ?? "Its"}'s logs on ${host} could not be read: its folder, or something where a log belongs that is not a plain file, so none of it was read.`,
+  };
+  return own[reason] ?? hostReasonWords(reason, { host, version, op });
+}
+

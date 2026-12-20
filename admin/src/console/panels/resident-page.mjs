@@ -35,6 +35,7 @@ import { todoWays } from "../todo-part.mjs";
 import { isTodo } from "@edgehero/pi-dispatch/question-todo";
 import { needsItemsOf, needsOf, projectsByJob } from "./overview.mjs";
 import { pinControl } from "./pins.mjs";
+import { ELSEWHERE_WORDS, askLines, elsewhereAskOf } from "./elsewhere-parts.mjs";
 import { NEXT_REFRESH_TEXT, RESIDENT_WORDS_WHOLE, ageText, canAct, changesOffered, clockHtml, dayText, exactTimeHtml, residentWordsOf, residentWordsWhole, timeHtml, unreadText } from "./common.mjs";
 import { EGRESS_OFF_TEXT, EGRESS_STAYED_TEXT, HOLD_SPENT_TEXT, PAGE_STATE_WORDS, PAGE_TONE_VIEWER, RESIDENT_LOGIN_WORDS, RESIDENT_STATE_WORDS, residentAction, residentNotionalWords, residentRestart, residentsOf, stateSentence } from "./residents.mjs";
 
@@ -938,9 +939,9 @@ export function residentLog(view) {
   if (!operatorOf(view)) return cardHtml({ title, help, body: say(view.role === "agent" ? "An agent token reads no log." : "Its log is an operator's to read: it may hold issue text.") });
   const r = residentOf(view);
   if (!r) return cardHtml({ title, help, body: missing(view) });
-  const away = filesElsewhere(view);
-  if (away !== null) return cardHtml({ title, help, body: say(away) });
   if (localOf(view)?.forChat === true) return cardHtml({ title, help, body: say(RESIDENT_LOG_NOT_FOR_CHAT_TEXT) });
+  const away = filesElsewhere(view);
+  if (away !== null) return residentLogElsewhere(view, r, away, { title, help });
   const logs = localOf(view)?.logs ?? null;
   if (!logs || logs.unreadable) return cardHtml({ title, help, body: say(`Its logs on this machine could not be read (${logs?.unreadable ?? "not read"}).`, "attention") });
   const name = r.name;
@@ -960,6 +961,38 @@ export function residentLog(view) {
   const rows = list(logs.segments).map((l) => [l.segment === running ? `${l.segment}, now` : String(l.segment), `${name}.s${l.segment}.log`, { num: true, html: kib(l.size) }, ui.btn({ href: tabHref("resident-history", name, { segment: l.segment }), label: "Open", kind: ["sm", "ghost"], icon: "eye" })]);
   const more = logs.more > 0 ? note(`${plural(logs.more, "older log")} on this machine, not listed.`) : null;
   return cardHtml({ title, help, sub, end: seg, body: html`${tail}${rows.length ? table("Each segment's log on this machine", ["Segment", "Its log", { label: "Size", num: true }, ""], rows) : null}${more}` });
+}
+
+/**
+ * Issue #1359 (row 11): its log where another machine holds it, read on that machine (`resident-log-read`): Read its log there,
+ * a preview and Confirm, then the lines its worker sent, newest first, its segment logs there each with Open (another read),
+ * and where the last read is. An operator's on a console that takes changes; the lines come from this console's memory of the
+ * read, kept ten minutes, and never from a load of another role. The machine is the one whose files the page names.
+ */
+function residentLogElsewhere(view, r, away, { title, help }) {
+  const local = localOf(view);
+  const where = local?.block === "read" && local.known ? residentFilesHost(r, local) : null;
+  const host = where !== null && where.here === false && typeof where.host === "string" && where.host !== local?.selfHost ? where.host : null;
+  if (host === null || !changesOffered(view)) return cardHtml({ title, help, body: say(away) });
+  const name = r.name;
+  const asked = Number.isSafeInteger(view.query?.segment) ? view.query.segment : null;
+  // Its newest read on that machine, of whichever segment: an Open of an older one is shown as the read it is.
+  const ask = elsewhereAskOf(view, "resident-log", (k) => k.startsWith(`${name}:`), host);
+  const read = (segment, label, kind) => ui.actForm({ action: "resident-log-read", hidden: [["host", host], ["name", name], ...(segment === null ? [] : [["segment", segment, "int"]])], label, kind, icon: "eye" });
+  const shown = ask?.state === "applied" ? ask.plan?.shown ?? null : null;
+  const plan = ask?.state === "applied" ? ask.plan : null;
+  if (shown === null) {
+    const again = ask?.state === "applied" ? note("Its lines are no longer kept here: read it again.") : null;
+    return cardHtml({ title, help, sub: `on ${host}`, body: html`${say(away)}<div class="tk__acts">${read(asked, ELSEWHERE_WORDS.logLabel(host), ["sm", "primary"])}</div>${askLines(ask)}${again}` });
+  }
+  const count = plural(shown.lines.length, "line");
+  const sub = `segment ${shown.segment}'s last ${count} from ${host}, newest first`;
+  const cut = shown.cut && shown.lines.length === 0 ? `Its newest line is longer than the ${RESIDENT_LOG_TAIL_KIB} KiB ${host}'s worker reads of a log's end, so none of it is drawn here.` : null;
+  const dropped = shown.dropped > 0 ? note(`${plural(shown.dropped, "older line")} of what ${host} read ${shown.dropped === 1 ? "was" : "were"} left out to keep the answer within its bound.`) : null;
+  const tail = shown.lines.length === 0 ? say(cut ?? "Its log is empty so far.") : html`<pre class="rs-log" aria-label="${`The end of segment ${shown.segment}'s log on ${host}, newest first`}">${linesHtml([...shown.lines].reverse())}</pre>`;
+  const rows = list(plan?.segments).map((l) => [l.segment === plan.current ? `${l.segment}, its newest` : String(l.segment), `${name}.s${l.segment}.log`, { num: true, html: kib(l.size) }, read(l.segment, "Open", ["sm", "ghost"])]);
+  const more = plan?.more > 0 ? note(`${plural(plan.more, "older log")} on ${host}, not listed.`) : null;
+  return cardHtml({ title, help, sub, end: html`<div class="tk__acts">${read(asked, ELSEWHERE_WORDS.logAgain(host), ["sm"])}</div>`, body: html`${askLines(ask)}${tail}${dropped}${rows.length ? table(`Each segment's log on ${host}`, ["Segment", "Its log", { label: "Size", num: true }, ""], rows) : null}${more}` });
 }
 
 /** A lifecycle feed line's fields as a person reads them: ids and closed codes only, a folder by its last part. */

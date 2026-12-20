@@ -29,8 +29,8 @@
  * ten minutes (`recent()`), so a page can say a doctor run was asked until its result is published.
  */
 import { randomBytes } from "node:crypto";
-import { BACKUP_LIMITS, HOST_CHILD_OPERATIONS, HOST_LIMITS, HOST_OPERATIONS, HOST_PHASES, UPGRADE_LIMITS, hostInputOf } from "@edgehero/pi-dispatch/setup-contract";
-import { enqueueHostRequest, waitHostRequest } from "@edgehero/pi-dispatch/host-requests";
+import { BACKUP_LIMITS, ELSEWHERE_OPERATIONS, HOST_CHILD_OPERATIONS, HOST_LIMITS, HOST_OPERATIONS, HOST_PHASES, UPGRADE_LIMITS, hostInputOf } from "@edgehero/pi-dispatch/setup-contract";
+import { enqueueHostRequest, readHostRequest, waitHostRequest } from "@edgehero/pi-dispatch/host-requests";
 import { envKeyOf } from "@edgehero/pi-dispatch/env-registry";
 import { sealForHost, sealedShape } from "@edgehero/pi-dispatch/host-seal";
 import { hostLoginKey, loginSealKey, parseLoginRecord } from "@edgehero/pi-dispatch/host-auth";
@@ -54,6 +54,20 @@ const WORKER_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 /** How long an applied request is remembered for the pages, and how many. */
 export const HOST_ASKS_KEEP_MS = 10 * 60_000;
 export const HOST_ASKS_MAX = 32;
+/**
+ * Issue #1359 (row 11): the requests of work on other machines this console sent, kept for the pages as the applied ones are,
+ * each by what it is about (`elsewhereKey`): a schedule's id, the machine a copy went to, a resident's log by its name and
+ * segment. At most 32, and of those at most 4 that hold a log's lines.
+ */
+export const ELSEWHERE_ASKS_MAX = 32;
+export const ELSEWHERE_LOGS_MAX = 4;
+/** What an ask of work on other machines is about, on its page: the schedule, the machine, or the resident's log. */
+export function elsewhereKey(op, host, input) {
+  if (op === "cron-fire") return typeof input?.id === "string" ? input.id : null;
+  if (op === "triggers-copy") return host;
+  if (op === "resident-log") return typeof input?.name === "string" ? `${input.name}:${Number.isSafeInteger(input.segment) ? input.segment : "current"}` : null;
+  return null;
+}
 
 /**
  * A registry read (`readHosts`) as one host's row: `{ row }` (null where the registry holds none for it: its worker is not
@@ -104,11 +118,27 @@ async function withdraw(queue, id) {
   } catch { /* the host refuses it as expired once it takes it, and its job goes as it ends */ }
 }
 
-export function makeHostRequestsClient({ queueFor, readRow, selfHost = () => null, child = null, now = Date.now, random = randomBytes, planWaitMs = HOST_LIMITS.planWaitMs, applyWaitMs = HOST_LIMITS.applyWaitMs, upgradePlanWaitMs = UPGRADE_LIMITS.planWaitMs, backupPlanWaitMs = BACKUP_LIMITS.planWaitMs, backupApplyWaitMs = BACKUP_LIMITS.applyWaitMs, pollMs = 200, sleep } = {}) {
+export function makeHostRequestsClient({ queueFor, readRow, selfHost = () => null, child = null, now = Date.now, random = randomBytes, planWaitMs = HOST_LIMITS.planWaitMs, applyWaitMs = HOST_LIMITS.applyWaitMs, upgradePlanWaitMs = UPGRADE_LIMITS.planWaitMs, backupPlanWaitMs = BACKUP_LIMITS.planWaitMs, backupApplyWaitMs = BACKUP_LIMITS.applyWaitMs, pollMs = 200, sleep, readRequest = readHostRequest } = {}) {
   const asks = [];
   const prune = () => {
     const at = Number(now());
     while (asks.length > 0 && (at - asks[0].at > HOST_ASKS_KEEP_MS || asks.length > HOST_ASKS_MAX)) asks.shift();
+  };
+  // Issue #1359 (row 11): each apply of work on other machines, newest last, one per host, operation and what it is about.
+  const elsewhere = [];
+  const pruneElsewhere = () => {
+    const at = Number(now());
+    while (elsewhere.length > 0 && (at - elsewhere[0].at > HOST_ASKS_KEEP_MS || elsewhere.length > ELSEWHERE_ASKS_MAX)) elsewhere.shift();
+    // A log's lines are the largest thing kept: the newest few, the older ones said as read with their lines let go.
+    const logs = elsewhere.filter((e) => e.op === "resident-log" && Array.isArray(e.plan?.shown?.lines));
+    for (const old of logs.slice(0, Math.max(0, logs.length - ELSEWHERE_LOGS_MAX))) old.plan = { ...old.plan, shown: null };
+  };
+  const noteElsewhere = (entry) => {
+    if (entry.key === null) return;
+    const at = elsewhere.findIndex((e) => e.host === entry.host && e.op === entry.op && e.key === entry.key);
+    if (at >= 0) elsewhere.splice(at, 1);
+    elsewhere.push(entry);
+    pruneElsewhere();
   };
 
   /** Where a request for `host` would go now, read fresh (the registry row and the grant), before anything is asked. */
@@ -174,20 +204,48 @@ export function makeHostRequestsClient({ queueFor, readRow, selfHost = () => nul
     const backingUp = op === "backup" || op === "restore";
     const timeoutMs = phase === "plan" ? (op === "upgrade" ? upgradePlanWaitMs : backingUp ? backupPlanWaitMs : planWaitMs) : backingUp ? backupApplyWaitMs : applyWaitMs;
     const waited = await waitHostRequest(queue, id, { timeoutMs, pollMs, now, host, op, ...(sleep ? { sleep } : {}) });
+    // Issue #1359 (row 11): an apply of work on other machines is remembered with its id, so a page says where it is: sent and
+    // waiting, taken, answered, or not answered in its two minutes (`followElsewhere`).
+    if (phase === "apply" && ELSEWHERE_OPERATIONS.includes(op)) {
+      const answered = waited.state === "done" ? waited.result : null;
+      noteElsewhere({ host, op, key: elsewhereKey(op, host, input), id, at: requestedAt, by: typeof by === "string" ? by : null, state: answered ? answered.state : waited.state === "failed" ? "unknown" : waited.last === "active" ? "taken" : "sent", reason: answered ? answered.reason : waited.state === "failed" ? "process-failed" : "host-did-not-answer", plan: answered?.plan ?? null });
+    }
     // A sealed request still waiting is taken off the queue: its ciphertext never waits on for a host that is not there.
     // One its host already took is never removed here: it ends, and its job with it.
     if (secret !== null && waited.state === "timeout" && waited.last === "pending") await withdraw(queue, id);
     if (waited.state === "done") {
       // A secret's answer names the seal key id the row published when it was asked, for the preview's key line and pin.
-      const result = { ...waited.result, transport: "queue", ...(keyed ? { sealKeyId: typeof way.row?.sealKeyId === "string" ? way.row.sealKeyId : null } : {}) };
+      const result = { ...waited.result, transport: "queue", ...(keyed ? { sealKeyId: typeof way.row?.sealKeyId === "string" ? way.row.sealKeyId : null } : {}), ...(waited.result.reason === "unsupported" && typeof way.row?.version === "string" && /^[0-9A-Za-z.+-]{1,32}$/.test(way.row.version) ? { version: way.row.version } : {}) };
       if (phase === "apply" && result.state === "applied") {
         asks.push({ host, op, at: Number(now()), ...(op === "worker-restart" || op === "upgrade" ? { startedAt: typeof way.row?.startedAt === "string" || Number.isSafeInteger(way.row?.startedAt) ? Number(way.row.startedAt) : null } : {}), ...(op === "upgrade" ? { to: input.version } : {}) });
         prune();
       }
       return result;
     }
-    if (waited.state === "failed") return phase === "apply" ? { state: "unknown", reason: "process-failed", transport: "queue" } : refused("process-failed");
-    return phase === "apply" ? { state: "unknown", reason: "host-did-not-answer", transport: "queue" } : refused("host-did-not-answer");
+    // Issue #1359 (row 11): an apply of work on other machines names its request, which the page follows (`elsewhere()`).
+    const named = ELSEWHERE_OPERATIONS.includes(op) ? { id } : {};
+    if (waited.state === "failed") return phase === "apply" ? { state: "unknown", reason: "process-failed", transport: "queue", ...named } : refused("process-failed");
+    return phase === "apply" ? { state: "unknown", reason: "host-did-not-answer", transport: "queue", ...named } : refused("host-did-not-answer");
+  }
+
+  /**
+   * Issue #1359 (row 11): the asks of work on other machines, each read again where its answer was not in yet: still `sent`
+   * (waiting on its host's queue) or `taken` (its host is answering) within its two minutes, then its answer as the host gave
+   * it, or `no-answer` once its two minutes are past with none. Never throws; a read that fails leaves the ask as it was.
+   */
+  async function followElsewhere() {
+    pruneElsewhere();
+    const at = Number(now());
+    for (const e of elsewhere) {
+      if (!["sent", "taken"].includes(e.state)) continue;
+      let read = null;
+      try { read = await readRequest(queueFor(e.host), e.id, { host: e.host, op: e.op }); } catch { read = null; }
+      if (read?.state === "done") Object.assign(e, { state: read.result.state, reason: read.result.reason, plan: read.result.plan ?? null });
+      else if (read?.state === "active") e.state = "taken";
+      else if (read?.state === "failed") Object.assign(e, { state: "unknown", reason: "process-failed" });
+      else if (at - e.at > HOST_LIMITS.requestTtlMs && read?.unreachable !== true) Object.assign(e, { state: "no-answer", reason: "expired" });
+    }
+    return elsewhere.map((e) => ({ ...e, plan: e.plan === null ? null : JSON.parse(JSON.stringify(e.plan)) }));
   }
 
   /**
@@ -227,5 +285,7 @@ export function makeHostRequestsClient({ queueFor, readRow, selfHost = () => nul
       prune();
       return asks.map((a) => ({ ...a }));
     },
+    /** Issue #1359 (row 11): the asks of work on other machines, newest last, each read again until it is answered. */
+    elsewhere: followElsewhere,
   };
 }

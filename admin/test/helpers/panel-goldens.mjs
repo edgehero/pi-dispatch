@@ -42,7 +42,10 @@ import { NEEDS_DRAW, drawNeeds } from "./needs-goldens.mjs";
 import { ASK, ASK_TEXT, TASK_DRAW, meanwhileSnapshot } from "./task-page-goldens.mjs";
 import { NEW_TASK_DRAW } from "./new-task-goldens.mjs";
 import { FOLDER_TASK_DRAW } from "./folder-task-goldens.mjs";
-import { AUTOMATION_DRAW, GRANT, HISTORY_DRAW, HISTORY_RUN, automationTriggersPath, drawAutomation, historySnapshot } from "./automation-page-goldens.mjs";
+import { AUTOMATION_DRAW, ELSEWHERE_HELD_DRAW, ELSEWHERE_HISTORY_DRAW, GRANT, HISTORY_DRAW, HISTORY_RUN, automationTriggersPath, drawAutomation, historySnapshot } from "./automation-page-goldens.mjs";
+import { triggersFileFacts } from "@edgehero/pi-dispatch/triggers-file";
+import { authoredCron } from "@edgehero/pi-dispatch/schedules";
+import { cronFingerprint } from "@edgehero/pi-dispatch/fingerprint";
 import { STARTERS_DRAW, STARTERS_ROOT, startersWorld } from "./starters-goldens.mjs";
 import { createMergeGrantModeActions } from "../../src/merge-grant-mode.mjs";
 import { ORDERED as TODO_ORDERED, REPORT_PLAN, TICKED as TODO_TICKED, TODO_ACTS_DRAW, TODO_ID, todoRecord, todoRow, todoTexts } from "./todo-acts-goldens.mjs";
@@ -230,7 +233,7 @@ function counter() {
  * held job's cancel canned here): each key it names replaces that function, the real one or the canned one (a queued
  * job's plan and its removal's answer, a re-run's plan and its enqueue).
  */
-function actionWorld({ watch = null, dispatchers = null, fleet: fleetOver = {}, rm: rmOver = {}, updates = null, triggerEnvironment = null, modelRoles = null, pins = null, residents = null, chat = null, hostRequests = null, fileForms = null, residentEntries = null, mergeGrantMode = null, starters = null, projects = null, catalogHeld = null, paths: pathsOver = {} } = {}) {
+function actionWorld({ watch = null, dispatchers = null, fleet: fleetOver = {}, rm: rmOver = {}, updates = null, triggerEnvironment = null, modelRoles = null, pins = null, residents = null, chat = null, hostRequests = null, fileForms = null, residentEntries = null, mergeGrantMode = null, starters = null, projects = null, catalogHeld = null, paths: pathsOver = {}, env: envOver = {} } = {}) {
   let t = NOW;
   const now = () => t;
   const dir = tempDir("panel-goldens-");
@@ -271,7 +274,7 @@ function actionWorld({ watch = null, dispatchers = null, fleet: fleetOver = {}, 
     hub: null,
     // Issue #1191: the console's chat service, which a fleet chat card's ask is held to (the person's own conversation).
     ...(chat ? { chat } : {}),
-    actionDeps: { ...(watch ? { watch } : {}), ...(dispatchers ? { dispatchers } : {}), ...(mergeGrantMode ? { mergeGrantMode } : {}), ...(starters ? { starters } : {}), ...(hostRequests ? { hostRequests } : {}), ...(fileForms ? { fileForms } : {}), ...(residentEntries ? { residentEntries } : {}), ...(catalogHeld ? { catalogHeld } : {}), ...(pins ? { pins } : {}), ...(residents ? { residents } : {}), ...(updates ? { updates } : {}), ...(triggerEnvironment ? { triggerEnvironment } : {}), ...(modelRoles ? { modelRoles } : {}), rm, plans: WP, paths, fleet, env: { PI_MAX_COST_USD: "2" }, readJobsData: async ({ jobs }) => new Map(jobs.filter((j) => JOB_DATA.has(j.jobId)).map((j) => [j.jobId, JOB_DATA.get(j.jobId)])), urlShown: (u) => u, host: "mini1" },
+    actionDeps: { ...(watch ? { watch } : {}), ...(dispatchers ? { dispatchers } : {}), ...(mergeGrantMode ? { mergeGrantMode } : {}), ...(starters ? { starters } : {}), ...(hostRequests ? { hostRequests } : {}), ...(fileForms ? { fileForms } : {}), ...(residentEntries ? { residentEntries } : {}), ...(catalogHeld ? { catalogHeld } : {}), ...(pins ? { pins } : {}), ...(residents ? { residents } : {}), ...(updates ? { updates } : {}), ...(triggerEnvironment ? { triggerEnvironment } : {}), ...(modelRoles ? { modelRoles } : {}), rm, plans: WP, paths, fleet, env: { PI_MAX_COST_USD: "2", ...envOver }, readJobsData: async ({ jobs }) => new Map(jobs.filter((j) => JOB_DATA.has(j.jobId)).map((j) => [j.jobId, JOB_DATA.get(j.jobId)])), urlShown: (u) => u, host: "mini1" },
   };
   const ctxOf = (name, step, body) => ({
     deps,
@@ -1052,6 +1055,49 @@ const TRIGGER_GETS_CONFIRM = Object.freeze({
 });
 export const TRIGGER_GETS_CONFIRM_STATES = Object.freeze(Object.keys(TRIGGER_GETS_CONFIRM));
 
+// ---- Issue #1359 (row 11): work on other machines, previewed through the real action table -------------------------------------
+/** The host request client as the action sees it, its plan's answer `answer` (a fake: the machine is another one). */
+const askingHost = (answer, { self = "mini1" } = {}) => ({ askHost: async (req) => ({ version: 1, id: "a1".repeat(16), op: req.op, phase: req.phase, transport: "queue", ...answer }), self: () => self, recent: () => [] });
+const OLDER = Object.freeze({ state: "refused", reason: "unsupported", op: null, version: "5.7.3" });
+/** The page's triggers file, Fire now's preview of its schedule on mini2 with mini2's plan (or its refusal), and the page it is pressed on. */
+async function fireElsewherePreview(answer, label) {
+  const triggersPath = await automationTriggersPath({ run: HISTORY_RUN });
+  const entry = JSON.parse(nodeFs.readFileSync(triggersPath, "utf8")).triggers[0];
+  const out = await actionWorld({ hostRequests: askingHost(answer), paths: { triggersPath }, env: { PI_WORKER_NAME: "mini1", PI_MAX_COST_USD: "8.00" } }).preview("trigger-fire-elsewhere", { host: "mini2", index: 0, pageDigest: triggerEntryDigest(entry) });
+  return openSlotAfter(await HISTORY_DRAW["automation-history-elsewhere.operator"](), "p-wah-elsewhere", { inner: answerHtml(out, answer.state === "planned" ? 200 : 409, label) });
+}
+/** The page's triggers file, its copy's preview to build3 with build3's plan (build3's file holds no schedule), and the page. */
+async function copyPreview(answer, label) {
+  const triggersPath = await automationTriggersPath();
+  const text = nodeFs.readFileSync(triggersPath, "utf8");
+  const fp = (tz) => cronFingerprint(authoredCron({ triggersFile: "fixture" }, { readFileSync: () => text, existsSync: () => true }), { tz });
+  const hosts = [{ name: "mini1", fpCron: fp("Europe/Amsterdam"), tz: "Europe/Amsterdam" }, { name: "mini2", fpCron: fp("UTC"), tz: "UTC" }, { name: "build3", fpCron: "0c4e8b2a6f1d3957", tz: "Europe/Amsterdam" }];
+  const out = await actionWorld({ hostRequests: askingHost(answer), paths: { triggersPath }, fleet: { snapshot: async () => ({ ...SNAPSHOT, hostBudgets: hosts }) } }).preview("triggers-copy", { host: "build3" });
+  return openSlotAfter(await AUTOMATION_DRAW["automation-schedule-held.operator"](), "p-wa1-held", { inner: answerHtml(out, answer.state === "planned" ? 200 : 409, label) });
+}
+/** build3's own file as its plan says it: the same rows but the schedule, which it does not have. */
+async function build3File() {
+  const triggersPath = await automationTriggersPath();
+  const doc = JSON.parse(nodeFs.readFileSync(triggersPath, "utf8"));
+  const theirs = `${JSON.stringify({ ...doc, triggers: doc.triggers.filter((t) => t?.on?.type !== "cron") }, null, 2)}\n`;
+  return { ...triggersFileFacts(theirs), fp: "0c4e8b2a6f1d3957" };
+}
+/** triage's log read on build3 from a console on mini1: build3's plan lists its segment logs there. */
+async function logPreview(answer, label) {
+  const out = await actionWorld({ hostRequests: askingHost(answer) }).preview("resident-log-read", { host: "build3", name: "triage" });
+  return openSlotAfter(await RESIDENTS_DRAW["resident-history-elsewhere.operator"](), "p-wrs2-log", { inner: answerHtml(out, answer.state === "planned" ? 200 : 409, label) });
+}
+const LOG_PLAN = Object.freeze({ name: "triage", segments: [{ segment: 42, size: 217_088 }, { segment: 41, size: 3_984_588 }, { segment: 40, size: 1_153_434 }], more: 0, current: 42, shown: null });
+const ELSEWHERE_CONFIRM = Object.freeze({
+  "automation-history-elsewhere-preview.operator": () => fireElsewherePreview({ state: "planned", reason: "ready", digest: "4f".repeat(32), plan: { id: "tidy-site", flow: "tidy", queue: "pi-jobs@mini2", already: false } }, "Fire now on mini2"),
+  "automation-history-elsewhere-older.operator": () => fireElsewherePreview(OLDER, "Fire now on a worker from before it"),
+  "automation-schedule-held-preview.operator": async () => copyPreview({ state: "planned", reason: "ready", digest: "5e".repeat(32), plan: { file: await build3File(), tz: "Europe/Amsterdam" } }, "Copy the triggers file to build3"),
+  "automation-schedule-held-older.operator": () => copyPreview(OLDER, "a copy to a worker from before it"),
+  "resident-history-elsewhere-preview.operator": () => logPreview({ state: "planned", reason: "ready", digest: "6d".repeat(32), plan: LOG_PLAN }, "its log read on build3"),
+  "resident-history-elsewhere-older.operator": () => logPreview(OLDER, "a log read of a worker from before it"),
+});
+export const ELSEWHERE_CONFIRM_STATES = Object.freeze(Object.keys(ELSEWHERE_CONFIRM));
+
 // ---- Issue #1293 (PR 7): the triggers file's person-only forms, each previewed through the real planner and the real
 // action table against a real triggers file, and the page each form is drawn on ------------------------------------
 const FF_LABEL = Object.freeze({ on: { type: "label", any: ["pi"] }, run: { kind: "github", flow: "fix", image: "ghcr.io/acme/pi-job:5.5.0" } });
@@ -1748,6 +1794,9 @@ const DRAW = {
   // Issue #1359: one automation's page, its tabs and their states (the WorkAutomation card).
   ...AUTOMATION_DRAW,
   ...HISTORY_DRAW,
+  // Issue #1359 (row 11): each state of a request to another machine, on the page that asks it.
+  ...ELSEWHERE_HISTORY_DRAW,
+  ...ELSEWHERE_HELD_DRAW,
   // Its grant's Turn shadow off, pressed: the danger preview under the grant, over the file the page drew, from the real planner.
   "automation-grant-on.operator": async () => {
     const triggersPath = await automationTriggersPath();
@@ -1792,6 +1841,9 @@ const DRAW = {
     assert.equal(answer.status, 200, JSON.stringify(answer.body).slice(0, 400));
     return openSlotAfter(await HISTORY_DRAW["automation-history-schedule.operator"](), "p-wah-fire-now", { inner: answerHtml(answer, 200, "Fire now") });
   },
+  // Issue #1359 (row 11): work on other machines, each preview through the real action table over the page's own file, the machine's
+  // answer as its worker's plan says it; and its refusal by a worker from before it, said in words.
+  ...ELSEWHERE_CONFIRM,
   ...RUN_CARD_STATES,
   // ConfirmStates: the slot in every state, after the card that asked.
   "confirm-previewing.operator": async () => openSlotAfter(await fleetLive(), "p-fleetbar", { label: "Pause the fleet" }),
