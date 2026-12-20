@@ -18,6 +18,22 @@ async function click(t, evaluate, selector) {
 	await t.send("Input.dispatchMouseEvent", { type: "mouseReleased", button: "left", clickCount: 1, ...at });
 }
 const paused = `new Promise(resolve => setTimeout(resolve, 150))`;
+/**
+ * `expr` evaluated once the page a key or a link sent the tab to has a context to evaluate in: while it navigates, DevTools
+ * answers that the target navigated, and the read is asked again. Anything else is the check's own failure.
+ */
+async function settled(evaluate, expr, tries = 40) {
+	for (let i = 0; i < tries; i++) {
+		try {
+			const got = await evaluate(expr);
+			if (got !== undefined && got !== null) return got;
+		} catch (e) {
+			if (!/navigated|closed|context/i.test(e.message)) throw e;
+		}
+		await new Promise((resolve) => setTimeout(resolve, 150));
+	}
+	throw new Error(`the page did not settle after a navigation to read ${expr}`);
+}
 const width = `+document.querySelector(".fmap__svg").getAttribute("width")`;
 
 export async function checkMapBrowser({ browser, docs, origin, openPage, clockMs }) {
@@ -78,25 +94,22 @@ export async function checkMapBrowser({ browser, docs, origin, openPage, clockMs
 		ensure(await evaluate(`!!document.activeElement.closest("a.fmap__n")`), "Tab does not reach the first rule's chip");
 		const href = await evaluate(`document.activeElement.closest("a.fmap__n").getAttribute("href")`);
 		await key(t, "Enter", "Enter", 13);
-		await evaluate(paused, true);
-		const went = await evaluate(`location.pathname + location.search + location.hash`);
+		const went = await settled(evaluate, `location.pathname === "/automation/map" ? location.pathname + location.search + location.hash : null`);
 		ensure(went.startsWith(`${href}#fmap=`), `Enter went to ${went}, not to its chip's ${href} with the view in the fragment`);
 		ensure(/^\/automation\/map\?select=\d+#/.test(went), `a chip selects its rule by its index: ${went}`);
 		// That address is no page of the test server, whose answer is not the console's: back to the map before the run reads
 		// what the page reported.
-		await evaluate(`history.back()`);
-		await evaluate(paused, true);
-		ensure(await evaluate(`!!document.querySelector("[data-fmap]")`), "back did not bring the map back");
+		await evaluate(`setTimeout(() => history.back(), 0), true`);
+		ensure(await settled(evaluate, `document.querySelector("[data-fmap]") ? true : null`), "back did not bring the map back");
 	});
 	// Escape lets go of the rule, and keeps the view. The golden is served at its own path, so `select` is the address's, and
 	// the page Escape goes to is the same golden: its chip is still the current one, and the focus goes back to it.
 	await run("escape", docOf("panels/automation-map-selected.operator.html"), async ({ t, evaluate }) => {
 		ensure(await evaluate(`!!document.querySelector('a.fmap__n[aria-current="true"]')`), "the selected rule's chip is not marked current");
 		await key(t, "Escape", "Escape", 27);
-		await evaluate(paused, true);
-		const at = await evaluate(`({search: location.search, hash: location.hash})`);
+		const at = await settled(evaluate, `location.hash.indexOf("#fmap=") === 0 && document.querySelector("[data-fmap]") ? {search: location.search, hash: location.hash} : null`);
 		ensure(!new URLSearchParams(at.search).has("select") && at.hash.startsWith("#fmap="), `Escape left ${JSON.stringify(at)}: the rule still selected, or the view lost`);
-		ensure(await evaluate(`document.activeElement === document.querySelector('a.fmap__n[aria-current="true"]')`), "after a selection the focus is not on the chip that was pressed");
+		ensure(await settled(evaluate, `document.activeElement === document.querySelector('a.fmap__n[aria-current="true"]') ? true : null`), "after a selection the focus is not on the chip that was pressed");
 	}, { query: "?select=5" });
 	// Fit puts the whole map's width in its card where the card is narrower than the map.
 	for (const w of [1280, 1366]) {
