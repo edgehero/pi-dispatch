@@ -784,14 +784,14 @@ Evidence convention as in `constitution.md`.
   other field stay unread; nothing new crosses the exit line (`providerFailure` keeps its closed shape).
 
 - **The Google AI Ultra plan's quota details (#1397)**: the observer wraps pi 1.9.0's `google-interactions` api too
-  (`FETCH_APIS`; it calls `options.fetch ?? globalThis.fetch`), and reads a plan 429 for Google's details alone
-  (`googleInteractionsEvidence`), never Google's message, which is all pi keeps (`429 <message> <hint>`) and which the
-  bare `429` text rule read as a used-up quota with no reset. The body is read from a clone within 64 KiB and 2 s in
+  (`FETCH_APIS`, it calls `options.fetch ?? globalThis.fetch`). AMENDED 2026-12-20 against pi 1.10.0.
+  `googleInteractionsEvidence` reads a plan 429 for Google's details and one specific sentence in the
+  measured error. The terminal text (`429 <message> <hint>`) cannot set a subscription code. The body is read from a clone within 64 KiB and 2 s in
   pi's three shapes (`parseErrorBody`): a JSON object, a JSON array of `google.rpc.Status` objects (the first read), and
   an SSE `event: error` frame (its first `data:` line). The rule throughout: the runner reads no more of the answer than
   pi does, so it never pauses where pi would not say allowance. Of the error object it reads, own fields only, the
   details only beside a `message` that is a string (pi reads none otherwise, and the 429 is then its per-minute limit;
-  the type is asked, never the text), the violations of the FIRST `google.rpc.QuotaFailure` alone, as pi's
+  the nullable field is ignored), the violations of the FIRST `google.rpc.QuotaFailure` alone, as pi's
   `details.find` picks it (none when that one is not a plain object with its type as its own string or lies past the
   first 16 details, and none when a detail or a violation is `null`, on which pi throws), at most 16 of them, the first
   RetryInfo among the first 16 details, and a numeric `Retry-After` header (a date there is not read, as pi reads none).
@@ -799,7 +799,9 @@ Evidence convention as in `constitution.md`.
   `isAllowance`), else the first. Then, in this order:
   - that violation's `quotaValue` is 0 as pi reads it (a number, or a string that is not blank through `Number`, so
     `"0.0"`, `"0x0"` and `"+0"` too): `quota-exhausted` with no reset and no code, a model the plan does not include;
-  - its `quotaId` names one of those periods, with any other `quotaValue` or none: `quota-exhausted` with
+  - its `quotaId` names one of those periods, or the error's own string `message` starts with the exact sentence
+    `You've reached your monthly Google AI Ultra allowance in third-party apps.` followed by a space or end
+    of string. This also applies without a violation. Only the closed fact leaves the observer as `quota-exhausted` with
     `subscriptionCode` `plan_allowance_exhausted` and `subscriptionProvider` `google-ai-ultra`, and a `resetAt` only from
     a `Retry-After` of at least 300 seconds (pi's `MIN_RESET_SECONDS`: a shorter one is Google's default, no reset), cut
     at 32 days;
@@ -811,8 +813,8 @@ Evidence convention as in `constitution.md`.
   pass-through reader as #960's, its `error` object read the same way with no `Retry-After` (so an allowance there has
   no reset); an event pi ignores is not read. The reading ends where pi's loop ends, at `interaction.completed` and at
   data that is `null`, and at an event the reader drops unread (past its 64 KiB frame cap, or named `thread.*`), which
-  may be the one pi stops at; an error event after any of them is never read. Residual, by the rule that the message is
-  never read: pi also calls a 429 a model outside the plan from its message alone (a "limit: 0" in its words, or a
+  may be the one pi stops at; an error event after any of them is never read. Residual, outside the single agreed sentence,
+  pi also calls a 429 a model outside the plan from its message alone (a "limit: 0" in its words, or a
   tier-upgrade text with no retry and no `Retry-After`), whatever its QuotaFailure says, so a body whose first violation
   is a monthly one with a limit above 0 beside such words is read here as the allowance where pi would not. The code
   and provider are signed only for a route with an allowance on
@@ -23177,4 +23179,5 @@ is said before a run draws it.
 | 2026-12-19 (queue receipt comparison) | `INT-JOB-LIFECYCLE-FEED` AMENDED. An opt-in worker event mirrors a label receipt only after the terminal transition. `INT-ENV-REGISTRY` AMENDED to include the worker switch. `INT-FORGE-TERMINAL-RECEIPT`, `INT-FORGE-ENDED-RECEIPT`, retention, run history, approval and spend are UNCHANGED, checked. |
 | 2026-12-19 (stall during execution) | `INT-JOB-LIFECYCLE-FEED` AMENDED. Reconcile a same-process stall after settlement before publishing failure. `INT-RUN-HISTORY-FILE-CONTRACT` and both forge receipt formats UNCHANGED, checked. |
 | 2026-12-19 (repository locks) | `INT-TRIGGERS-FILE-CONTRACT` AMENDED at version 23. `INT-NAMED-LOCK-KEYS` UNCHANGED, checked. |
+| 2026-12-20 (Google plan retest) | `INT-RUNNER-EXIT-CODE-PROTOCOL` AMENDED. The bounded Google plan error reader accepts the exact monthly lead sentence. `INT-SUBSCRIPTION-QUOTA-KEY` UNCHANGED, checked. |
 | 2026-12-20 (#1359, Watch) | `INT-WATCH-BOARD-FILE` AMENDED: the versions kept as one constant, each board change's Undo, the blocks an adoption's preview draws, and the issue a finding keeps read from the publisher's keys. `INT-WATCH-EVENT-CONTRACT`, `INT-WATCH-TRACE-STREAM` and `INT-CONSOLE-AUDIT-LOG` UNCHANGED, checked. |
