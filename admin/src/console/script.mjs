@@ -3119,13 +3119,22 @@ ${FIT_JS}
     }
     if (structured === "starter") {
       // Issue #1193: one starter's apply, its parts left out (leave:<key>) and its optional parts added (include:<key>).
+      // Issue #1359: the card's Parts, a box per part ticked where it is applied (part:<key>), beside the list of each kind
+      // (parts): a required part not ticked is left out, an optional one ticked is added.
       var one = { name: out.name };
       var leave = [];
       var include = [];
+      var ticked = {};
       for (var k in out) {
         if (!Object.prototype.hasOwnProperty.call(out, k)) continue;
         if (k.indexOf("leave:") === 0) leave.push(k.slice(6));
         else if (k.indexOf("include:") === 0) include.push(k.slice(8));
+        else if (k.indexOf("part:") === 0) ticked[k.slice(5)] = true;
+      }
+      var kinds = out.parts && typeof out.parts === "object" ? out.parts : null;
+      if (kinds) {
+        (Array.isArray(kinds.required) ? kinds.required : []).forEach(function (p) { if (!ticked[p]) leave.push(p); });
+        (Array.isArray(kinds.optional) ? kinds.optional : []).forEach(function (p) { if (ticked[p]) include.push(p); });
       }
       if (leave.length > 0) one.leaveOut = leave;
       if (include.length > 0) one.include = include;
@@ -3133,6 +3142,23 @@ ${FIT_JS}
       var body = { starters: [one] };
       for (var f of ["source", "forge", "repo", "folder"]) if (out[f] !== undefined) body[f] = out[f];
       return body;
+    }
+    if (structured === "starter-upgrade") {
+      // Issue #1324: an applied starter's upgrade: the files whose edit to replace (replace:<path>) and the parts it offers to add
+      // (include:<key>), each ticked; or every one at once (replaceAll, includeAll) for an outside one, whose files are read only
+      // at the preview; and the source a person typed for it.
+      var up = { name: out.name };
+      var replace = [];
+      var adds = [];
+      for (var u in out) {
+        if (!Object.prototype.hasOwnProperty.call(out, u)) continue;
+        if (u.indexOf("replace:") === 0) replace.push(u.slice(8));
+        else if (u.indexOf("include:") === 0) adds.push(u.slice(8));
+      }
+      if (out.replaceAll === true) up.replace = true; else if (replace.length > 0) up.replace = replace;
+      if (out.includeAll === true) up.include = true; else if (adds.length > 0) up.include = adds;
+      if (out.source !== undefined) up.source = out.source;
+      return up;
     }
     if (structured === "resolver") { delete out.kind; if (form.getAttribute("data-action") === "secret-profile-add") delete out.format; return out; }
     if (structured === "trigger") { if (out.once === false) delete out.once; return { trigger: out }; }

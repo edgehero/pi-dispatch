@@ -28,7 +28,7 @@ import { parkedVerdictOf } from "@edgehero/pi-dispatch/chat-mode";
 import { isTodo } from "@edgehero/pi-dispatch/question-todo";
 import { makeRedactor } from "@edgehero/pi-dispatch/redact-secrets";
 import { REQUEST_DEFAULT_PRIORITY, REQUEST_PRIORITIES } from "@edgehero/pi-dispatch/request-contract";
-import { agentCouncilSettings, agentListBoard, agentLists, agentReadProjection, agentRoadmap, agentRoadmapSettings } from "./agent-read.mjs";
+import { agentCouncilSettings, agentListBoard, agentLists, agentReadProjection, agentRoadmap, agentRoadmapSettings, agentStarters } from "./agent-read.mjs";
 import { scrubDeep } from "./chat-scrub.mjs";
 import { needsYouOrder, requestPriority } from "./console/needs-you.mjs";
 import { councilHas, councilStateOf } from "./council-view.mjs";
@@ -646,7 +646,8 @@ async function appliesSection(input, s, d, who, dl) {
  */
 async function automationSection(section, input, d, who, load) {
   const dl = deadlineOf(who);
-  if (section === "starters") return typeof d.starters?.galleryView === "function" ? chatStartersOf(d.starters.galleryView()) : { unavailable: "this console reads no starters" };
+  // Issue #1324: an agent token reads the starters as counts alone, as its pages do (`agentStarters`).
+  if (section === "starters") return typeof d.starters?.galleryView === "function" ? (who?.role === "agent" ? agentStarters(d.starters.galleryView()) : chatStartersOf(d.starters.galleryView())) : { unavailable: "this console reads no starters" };
   if (section === "watch") {
     const data = await load("watch", {});
     if (data === null) return noPages;
@@ -726,7 +727,8 @@ export async function automationForChat(input, d, who) {
 export function chatStartersOf(view) {
   return {
     starters: (view?.builtins ?? []).map((b) => ({ name: b.name, label: b.label, does: b.summary, dayCapUsd: b.cap.dayUsd, typicalDayUsd: b.typicalDayUsd, roles: b.roles, where: b.where, parts: b.parts.map((p) => ({ key: p.key, when: p.when, flow: p.flow, role: p.role, optional: p.optional, forges: p.forges })), desks: b.residents.map((r) => ({ key: r.key, role: r.role, dayHoldUsd: r.dayHoldUsd })) })),
-    applied: (view?.applied ?? []).map((a) => ({ name: a.name, state: a.state })),
+    // Issue #1324: what its copy is, first state first, and for a built-in one with a newer copy, which release and how much differs.
+    applied: (view?.applied ?? []).map((a) => ({ name: a.name, state: a.state, ...(a.copy ? { copy: a.copy.states, ...(a.copy.newer ? { newer: a.copy.newer } : {}) } : {}) })),
   };
 }
 

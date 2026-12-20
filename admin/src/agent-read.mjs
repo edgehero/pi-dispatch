@@ -265,8 +265,35 @@ function agentTodo(view) {
   return { state: word(QUESTION_STATE_WORDS, view.state), options: "todo", cue: "action", cueWords: questionCueWords("action"), todo: { steps: count(t.steps) ?? 0, ticked: count(t.ticked) ?? 0, neededBy: /^\d{4}-\d{2}-\d{2}$/.test(t.neededBy ?? "") ? t.neededBy : null, hold }, ...(TODO_OUTCOMES.includes(view.answer?.outcome) ? { answer: { outcome: view.answer.outcome, at: count(view.answer.at) } } : {}), ...(count(view.returned?.at) !== null ? { returned: { at: view.returned.at, reason: agentReasonToken(view.returned.reason) } } : {}) };
 }
 
+/**
+ * Issue #1324: the states of an applied starter, `APPLIED_STARTER_STATES` (`starter-upgrade.mjs`, which this leaf does not
+ * import), pinned to it by `agent-projection.test.mjs`.
+ */
+export const AGENT_STARTER_STATES = Object.freeze(["differs", "newer", "edited", "current", "unknown"]);
+
+/**
+ * Issue #1324: what an agent token reads of the starters pages: counts alone, each applied starter counted under its first
+ * state's closed word. Never a name, a source, a path, a release, a digest or a file: which starters a deployment runs and what
+ * they hold is a person's to read. Before, the general rules below kept scraps of each (names, flows, caps) and dropped the rest.
+ */
+export function agentStarters(v) {
+  if (v === null || typeof v !== "object" || Array.isArray(v)) return undefined;
+  const applied = Array.isArray(v.applied) ? v.applied : [];
+  const first = (a) => (Array.isArray(a?.copy?.states) ? a.copy.states[0] : null);
+  return {
+    agent: true,
+    counts: {
+      builtins: Array.isArray(v.builtins) ? v.builtins.length : 0,
+      applied: applied.length,
+      partial: applied.filter((a) => a?.state === "partial" || a?.state === "upgrading").length,
+      ...Object.fromEntries(AGENT_STARTER_STATES.map((state) => [state, applied.filter((a) => first(a) === state).length])),
+    },
+  };
+}
+
 export function agentReadProjection(value, key = "", depth = 0) {
   if (depth > 16 || value === undefined) return undefined;
+  if (key === "starters") return agentStarters(value);
   if (ERROR_MAPS.has(key) && value !== null && typeof value === "object" && !Array.isArray(value)) {
     return Object.fromEntries(Object.entries(value).slice(0, 5000).filter(([name, code]) => ID.test(name) && typeof code === "string" && REPLY_CODE.test(code)));
   }

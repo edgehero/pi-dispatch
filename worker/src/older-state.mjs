@@ -54,6 +54,20 @@ export function olderConsumerHealthFindings(hosts = []) {
 	}));
 }
 
+/**
+ * Issue #1324: a starter's ledger from before version 2, which keeps no list of the files it wrote. It still reads and undoes as
+ * before. Of a built-in starter the console knows those files all the same (the release's frozen record of them); of one from a
+ * folder or a repository it does not. Either way its Upgrade records them, version 2, after a preview. An EXACT older reference:
+ * version 1 is what those releases wrote and no person writes a ledger. Retires once each is recorded, undone, or applied again.
+ */
+export function olderStarterLedgerFindings(names = []) {
+	return names.filter((name) => typeof name === "string" && /^[a-z][a-z0-9-]{1,23}$/.test(name)).map((name) => ({
+		store: "starter-ledger",
+		label: `Starter ${name}'s ledger (starters/${name}/applied.json) is version 1, from before pi-dispatch kept what a starter wrote`,
+		fix: `open ${name} on the console's Starters page and record it: its Upgrade writes version 2 after a preview, and changes nothing else where its copy is this release's (docs/starters.md)`,
+	}));
+}
+
 /** The container `up` starts Valkey as (`valkeyDockerRunArgs`), the one `valkeyContainer` gives the verdict on. */
 export const VALKEY_CONTAINER = "pi-dispatch-valkey";
 

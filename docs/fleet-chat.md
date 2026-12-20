@@ -279,6 +279,7 @@ Its setup tools:
 | `dispatch_ask_choice` | Asks you one question with a button for each answer (2 to 8, several allowed when it says so). Changes nothing. |
 | `dispatch_ask_roles` | Asks which of your models does each role's work (1 to 4 roles), its options the console's, from what you hold. Changes nothing. |
 | `dispatch_starter_apply` | Proposes one to four built-in starters for a repository, a folder or both, each with parts left out or added and a lower cap. |
+| `dispatch_starter_upgrade` | Proposes upgrading one applied built-in starter to this release's copy. |
 | `dispatch_starter_undo` | Proposes undoing applied starters. |
 | `dispatch_resident_add`, `_edit`, `_delete` | Propose a resident's entry, a change to its purpose, models or day hold, or its removal. |
 

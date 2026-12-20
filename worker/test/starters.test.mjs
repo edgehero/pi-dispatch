@@ -3,7 +3,8 @@ import * as fs from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { tempDir } from "./helpers/temp-dir.mjs";
-import { DESK_EVERY_MAX, DESK_EVERY_MIN, STARTER_LIMITS, STARTER_RESIDENT_FIELDS, STARTER_TRIGGER_RUN_FIELDS, builtinStarters, deskCommandProblem, deskNameOf, fillPlaceholders, isDeskCommand, readStarterFolder, resolveStarter, starterFromFiles, validateStarter } from "../src/starter-format.mjs";
+import { BUILTIN_STARTERS_DIR, DESK_EVERY_MAX, DESK_EVERY_MIN, STARTER_LEDGER_FILE, STARTER_LIMITS, STARTER_RESIDENT_FIELDS, STARTER_TRIGGER_RUN_FIELDS, builtinStarters, deskCommandProblem, deskNameOf, fillPlaceholders, isDeskCommand, caseTwinsOf, readAppliedStarters, readStarterFolder, resolveStarter, starterFilesDigestOf, starterFromFiles, starterTextOf, validateStarter } from "../src/starter-format.mjs";
+const { cpSync, mkdirSync, writeFileSync } = fs;
 import { parseTriggersDocument, triggersFileVersionFor } from "../src/triggers.mjs";
 
 const NINE = ["dev-light", "dev-team", "docs", "founder-weekly", "maintenance", "marketing", "research", "sales", "support"];
@@ -176,7 +177,7 @@ test("an outside starter folder is read with an outside source's guards: regular
 	assert.match(readStarterFolder(dir).refused, /is a link/);
 	fs.rmSync(join(dir, "skills/fix/hosts"));
 	put("skills/fix/blob.bin", Buffer.from([0, 1, 2]));
-	assert.match(readStarterFolder(dir).refused, /is not text/);
+	assert.match(readStarterFolder(dir).refused, /is not UTF-8 text/);
 	fs.rmSync(join(dir, "skills/fix/blob.bin"));
 	put("skills/fix/big.md", "x".repeat(STARTER_LIMITS.fileBytes + 1));
 	assert.match(readStarterFolder(dir).refused, /larger than/);
@@ -201,4 +202,43 @@ test("a desk's command is judged by the runner's own rule: the worker's bound is
 	for (const command of commands) assert.equal(deskCommandProblem(command) === null, runs(command), command);
 	assert.equal(deskCommandProblem("/desk decisions every=5"), "a desk's every is 10 to 1440 minutes, and every=5 is outside it");
 	assert.deepEqual(["/desk", "/desk x", "/desks x", "/triage", null].map(isDeskCommand), [true, true, false, false, false]);
+});
+
+test("an applied starter's copy is read without its ledger and .previous, and a starters folder that cannot be listed is not known (#1324)", () => {
+	const dir = tempDir("starters-copy-");
+	const copy = join(dir, "dev-light");
+	cpSync(join(BUILTIN_STARTERS_DIR, "dev-light"), copy, { recursive: true });
+	writeFileSync(join(copy, STARTER_LEDGER_FILE), "{\"version\":2,\"name\":\"dev-light\"}");
+	writeFileSync(join(copy, `${STARTER_LEDGER_FILE}.4242.tmp`), "a ledger being written");
+	mkdirSync(join(copy, ".previous"));
+	writeFileSync(join(copy, ".previous", "starter.json"), "the copy before an upgrade");
+	writeFileSync(join(dir, "notes.txt"), "not a starter");
+	const builtin = readStarterFolder(join(BUILTIN_STARTERS_DIR, "dev-light")).files;
+	assert.deepEqual(readAppliedStarters(dir), [{ name: "dev-light", filesDigest: starterFilesDigestOf(builtin), files: builtin.length, ledgerVersion: 2 }]);
+	assert.match(readStarterFolder(copy).refused, /applied\.json is outside/, "a starter's own folder never holds a ledger");
+	writeFileSync(join(copy, "skills", "fix", "notes.md"), "a file a person added");
+	assert.notEqual(readAppliedStarters(dir)[0].filesDigest, starterFilesDigestOf(builtin), "a file added is a copy that differs");
+	writeFileSync(join(copy, "stray.txt"), "outside the four places");
+	assert.deepEqual(readAppliedStarters(dir).map((r) => [r.filesDigest, r.files]), [[null, null]]);
+	assert.deepEqual(readAppliedStarters(join(dir, "nope")), []);
+	assert.equal(readAppliedStarters(dir, { fs: { readdirSync: () => { throw Object.assign(new Error("no"), { code: "EACCES" }); } } }), null);
+});
+
+test("a starter's file is UTF-8 text, never a name with a leading dot, never one path twice or in two cases, and a writer's half file is no edit (#1324)", () => {
+	assert.equal(starterTextOf(Buffer.from("hi")), "hi");
+	assert.equal(starterTextOf(Buffer.from([0x68, 0x69, 0xff])), null, "bytes decoded loosely would read as another file's text");
+	assert.equal(starterTextOf(Buffer.from([0x68, 0x69, 0xfe])), null);
+	assert.equal(caseTwinsOf([{ path: "skills/night/SKILL.md" }, { path: "skills/night/Skill.md" }]), "skills/night/SKILL.md and skills/night/Skill.md differ only in case, which a file system that ignores case keeps as one file");
+	assert.equal(caseTwinsOf([{ path: "README.md" }, { path: "README.md" }]), "README.md is there twice");
+	assert.match(starterFromFiles([{ path: "starter.json", text: "{}" }, { path: "skills/a/x.md", text: "" }, { path: "skills/a/X.md", text: "" }]).refused, /differ only in case/);
+	const dir = tempDir("starters-copy-");
+	const copy = join(dir, "dev-light");
+	cpSync(join(BUILTIN_STARTERS_DIR, "dev-light"), copy, { recursive: true });
+	const before = readAppliedStarters(dir)[0].filesDigest;
+	writeFileSync(join(copy, "skills", "fix", "SKILL.md.4242.tmp"), "half of a file an upgrade was writing when it was stopped");
+	assert.equal(readAppliedStarters(dir)[0].filesDigest, before, "an applied copy's read passes over a writer's half file");
+	assert.match(readStarterFolder(copy).refused, /^skills\/fix\/SKILL\.md\.4242\.tmp is named as a half-written file is/, "and a source's read refuses one: one name rule for every reader");
+	assert.match(starterFromFiles([{ path: "starter.json", text: "{}" }, { path: "skills/night/steps.1.tmp", text: "x" }]).refused, /steps\.1\.tmp is named as a half-written file is/);
+	writeFileSync(join(copy, "skills", "fix", ".gitkeep"), "");
+	assert.equal(readAppliedStarters(dir)[0].filesDigest, before, "a dot name is no file of a starter's, here or published");
 });

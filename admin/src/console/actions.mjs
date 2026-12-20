@@ -89,10 +89,11 @@ import { streamEndOf } from "./session-ends.mjs";
 import { deviceIdOf } from "@edgehero/pi-dispatch/console-devices";
 import { resolverTextShown } from "./secrets-privacy.mjs";
 import { delimitedList } from "@edgehero/pi-dispatch/config";
-import { html } from "./html.mjs";
+import { html, raw } from "./html.mjs";
 import { ASKED_BY_HEADER, CHAT_PERSON_REFUSAL, PAGE_ASK_AGENT_REFUSAL, PAGE_ASK_NOT_THIS, PAGE_ASK_SETUP_REFUSAL, PAGE_ASK_CHAT_NOT_YOURS, askedByOf, askedLine } from "./page-ask.mjs";
 import { triggerWhoMayFire } from "../trigger-policy.mjs";
 import { fallback, icon } from "./kit.mjs";
+import * as ui from "./kit.mjs";
 import { WATCH_ID_RE, WATCH_RULE_ID_RE, boardBlocksHtml } from "./watch.mjs";
 import { WATCH_BOARD_VERSIONS_KEPT } from "@edgehero/pi-dispatch/watch-store";
 import { PAUSED_UNKNOWN_TEXT, exactTimeHtml, utcText } from "./panels/common.mjs";
@@ -139,7 +140,7 @@ import { GITHUB_APP_ACTIONS, GITHUB_APP_ACTION_NAMES, GITHUB_APP_WRITE_RULES } f
 import { PROJECT_BUNDLE_ACTIONS, PROJECT_BUNDLE_ACTION_NAMES, PROJECT_BUNDLE_WRITE_RULES } from "./project-bundle.mjs";
 import { MODEL_ROLE_EDIT_FIELDS } from "../model-role-plans.mjs";
 import { RESIDENT_ENTRY_ACTIONS, RESIDENT_ENTRY_FIELDS } from "../resident-plans.mjs";
-import { STARTER_ACTIONS, STARTER_APPLY_FIELDS, STARTER_UNDO_FIELDS } from "../starter-apply.mjs";
+import { STARTER_ACTIONS, STARTER_APPLY_FIELDS, STARTER_ROLLBACK_FIELDS, STARTER_UNDO_FIELDS, STARTER_UPGRADE_FIELDS } from "../starter-apply.mjs";
 // The names only. `trigger-environment-plans.mjs` must stay out of this module's imports, which every tool reaches: the planner
 // arrives through `ctx.a`, which a tool's context does not carry (`trigger-environment-boundary.test.mjs`).
 import { TRIGGER_ENVIRONMENT_EDIT_FIELDS, triggerEntryDigest, triggerRowName } from "../trigger-edit-core.mjs";
@@ -3118,6 +3119,8 @@ export const UNDO_SENTENCES = Object.freeze({
   retried: "A retried job keeps the attempts it made, so the console does not remove it from its queue; once it runs, Cancel stops it.",
   rerunBefore: "Cancel the new run before it starts: the banner after it is queued offers it.",
   starterUndo: "Apply the starter again from Starters, with the answers you gave it: its own source was not a built-in one, or it was one of several undone together.",
+  // Issue #1324: an upgrade that only records what a version 1 ledger wrote changes no file and no entry, so nothing is kept to go back to.
+  starterRecord: "Nothing changes but the ledger, which now says what was written; there is nothing to roll back to.",
   rerunUnnamed: "The console could not name the run it queued, so this banner offers no Undo.",
   cancelled: "A cancelled run stays cancelled; re-run it from its run page (a re-run is paid).",
   held: "The job leaves its queue; a redelivery of the same event queues it again.",
@@ -3498,11 +3501,12 @@ const WRITE_RULES = {
     confirmLabel: () => "Switch on the fleet chat",
     done: () => "Switched on the fleet chat; its worker starts it on its next tick",
   },
+  // Issue #1359: in the WorkAutomations card's words, the starter named by its label.
   "starter-apply": {
     fields: STARTER_APPLY_FIELDS, danger: false,
-    undo: out => `Undo ${out.plan.names.join(", ")}: removes what it added, keeping anything changed since`,
+    undo: out => `Undo ${(out.plan.labels ?? out.plan.names).join(", ")}: removes what it added, and nothing else`,
     inverse: out => ({ action: "starter-undo", body: out.plan.inverseBody }),
-    confirmLabel: out => (out.plan.names.length === 1 ? "Add the starter" : `Add ${out.plan.names.length} starters`),
+    confirmLabel: out => (out.plan.names.length === 1 ? `Apply ${(out.plan.labels ?? out.plan.names)[0]}` : `Apply ${out.plan.names.length} starters`),
     done: out => `Added ${out.plan.names.join(", ")}; the worker loads its triggers and starts its desks on its next tick`,
   },
   "starter-undo": {
@@ -3511,6 +3515,21 @@ const WRITE_RULES = {
     inverse: out => (out.plan.inverseBody ? { action: "starter-apply", body: out.plan.inverseBody } : null),
     confirmLabel: () => "Undo the starter",
     done: out => `Undid ${out.plan.names.join(", ")}`,
+  },
+  // Issue #1324: an upgrade's Undo is its roll back, one step; a roll back's is the upgrade again, a new preview of the same copy.
+  "starter-upgrade": {
+    fields: STARTER_UPGRADE_FIELDS, danger: false,
+    undo: out => (out.plan.inverseBody ? "Roll back, one step" : UNDO_SENTENCES.starterRecord),
+    inverse: out => (out.plan.inverseBody ? { action: "starter-rollback", body: out.plan.inverseBody } : null),
+    confirmLabel: out => `${/^Record /.test(out.summary?.[0] ?? "") ? "Record" : "Upgrade"} ${out.plan.label}`,
+    done: out => `${/^Record /.test(out.summary?.[0] ?? "") ? "Recorded" : "Upgraded"} ${out.plan.label}; the worker loads its triggers on its next tick`,
+  },
+  "starter-rollback": {
+    fields: STARTER_ROLLBACK_FIELDS, danger: false,
+    undo: () => "Upgrade it again",
+    inverse: out => ({ action: "starter-upgrade", body: { name: out.plan.name } }),
+    confirmLabel: out => `Roll back ${out.plan.label}`,
+    done: out => `Rolled back ${out.plan.label} to ${out.plan.to}; nothing older is kept`,
   },
   "model-role-edit": {
     fields: MODEL_ROLE_EDIT_FIELDS, danger: false,
@@ -3823,15 +3842,25 @@ const residentEntryActions = RESIDENT_ENTRY_ACTIONS.map((name) => ({
 /**
  * Starters (issue #1193), one diff per file the Confirm writes. A person's Confirm; the fleet chat proposes built-in ones.
  */
+const STARTER_FIELDS_OF = Object.freeze({ "starter-apply": STARTER_APPLY_FIELDS, "starter-undo": STARTER_UNDO_FIELDS, "starter-upgrade": STARTER_UPGRADE_FIELDS, "starter-rollback": STARTER_ROLLBACK_FIELDS });
+/** Issue #1324: what an upgrade or a roll back may do more of, each on a line of its own above its diffs (the card's bar). */
+export const STARTER_WIDER_TITLE = "What it may do more of";
 const starterActions = STARTER_ACTIONS.map((name) => ({
-  name, kind: name, paid: false, bulk: false, needs: ["starters"],
+  // Issue #1324: an apply and an upgrade can spend from their first start (a schedule, a desk), so their confirm is a paid
+  // act's, as the WorkAutomations card draws both; an undo and a roll back add nothing that runs. An upgrade that only records
+  // a version 1 ledger changes no file and no entry, so it is free (`mayBeFree`, the preview's `free`).
+  name, kind: name, paid: name === "starter-apply" || name === "starter-upgrade", ...(name === "starter-upgrade" ? { mayBeFree: true } : {}), bulk: false, needs: ["starters"],
   async preview(body, ctx) {
-    const fields = name === "starter-apply" ? STARTER_APPLY_FIELDS : STARTER_UNDO_FIELDS;
+    const fields = STARTER_FIELDS_OF[name];
     const params = Object.fromEntries(fields.map((key) => [key, body[key]]).filter(([, value]) => value !== undefined));
     const out = await ctx.a.starters.preview(name, params, { surface: "console", role: ctx.session?.role, asked: ctx.asked ?? null });
     if (!out.plan) return out;
-    const { diffs, ...rest } = out;
-    return { ...rest, diff: diffs.map((d) => diffHtmlOf(d.before, d.after, { file: d.file })).join("") };
+    const { diffs, widenings, files, ...rest } = out;
+    // A fragment, never a string the bar would escape: before #1324 these diffs were joined into a string and shown as markup.
+    const wider = Array.isArray(widenings) && widenings.length > 0 ? html`<h4 class="wf-h4">${STARTER_WIDER_TITLE}</h4><ul class="confirm__list">${widenings.map((w) => html`<li>${w}</li>`)}</ul>` : null;
+    // Issue #1359: each file an apply writes, in full, folded under its path (the card's), so every one can be read before the Confirm.
+    const folds = (Array.isArray(files) ? files : []).map((f) => html`<details class="wf-fold"><summary>${ui.icon("chev-r", { size: "sm" })}<b>${f.path}</b><span>${(f.bytes / 1000).toFixed(1)} KB, new</span></summary><div class="wf-fold__b">${textHtml(f.text)}</div></details>`);
+    return { ...rest, diff: raw([...(wider ? [wider] : []), ...diffs.map((d) => diffHtmlOf(d.before, d.after, { file: d.file })), ...folds]) };
   },
   apply(entry, ctx) {
     return ctx.a.starters.apply(entry, { surface: "console", role: ctx.session?.role });

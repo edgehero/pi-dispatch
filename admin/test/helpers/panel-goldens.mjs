@@ -40,6 +40,7 @@ import { ASK, ASK_TEXT, TASK_DRAW, meanwhileSnapshot } from "./task-page-goldens
 import { NEW_TASK_DRAW } from "./new-task-goldens.mjs";
 import { FOLDER_TASK_DRAW } from "./folder-task-goldens.mjs";
 import { AUTOMATION_DRAW, automationTriggersPath } from "./automation-page-goldens.mjs";
+import { STARTERS_DRAW, STARTERS_ROOT, startersWorld } from "./starters-goldens.mjs";
 import { createMergeGrantModeActions } from "../../src/merge-grant-mode.mjs";
 import { ORDERED as TODO_ORDERED, REPORT_PLAN, TICKED as TODO_TICKED, TODO_ACTS_DRAW, TODO_ID, todoRecord, todoRow, todoTexts } from "./todo-acts-goldens.mjs";
 import * as nodeFs from "node:fs";
@@ -226,7 +227,7 @@ function counter() {
  * held job's cancel canned here): each key it names replaces that function, the real one or the canned one (a queued
  * job's plan and its removal's answer, a re-run's plan and its enqueue).
  */
-function actionWorld({ watch = null, fleet: fleetOver = {}, rm: rmOver = {}, updates = null, triggerEnvironment = null, modelRoles = null, pins = null, residents = null, chat = null, hostRequests = null, fileForms = null, residentEntries = null, mergeGrantMode = null, projects = null, catalogHeld = null, paths: pathsOver = {} } = {}) {
+function actionWorld({ watch = null, fleet: fleetOver = {}, rm: rmOver = {}, updates = null, triggerEnvironment = null, modelRoles = null, pins = null, residents = null, chat = null, hostRequests = null, fileForms = null, residentEntries = null, mergeGrantMode = null, starters = null, projects = null, catalogHeld = null, paths: pathsOver = {} } = {}) {
   let t = NOW;
   const now = () => t;
   const dir = tempDir("panel-goldens-");
@@ -267,7 +268,7 @@ function actionWorld({ watch = null, fleet: fleetOver = {}, rm: rmOver = {}, upd
     hub: null,
     // Issue #1191: the console's chat service, which a fleet chat card's ask is held to (the person's own conversation).
     ...(chat ? { chat } : {}),
-    actionDeps: { ...(watch ? { watch } : {}), ...(mergeGrantMode ? { mergeGrantMode } : {}), ...(hostRequests ? { hostRequests } : {}), ...(fileForms ? { fileForms } : {}), ...(residentEntries ? { residentEntries } : {}), ...(catalogHeld ? { catalogHeld } : {}), ...(pins ? { pins } : {}), ...(residents ? { residents } : {}), ...(updates ? { updates } : {}), ...(triggerEnvironment ? { triggerEnvironment } : {}), ...(modelRoles ? { modelRoles } : {}), rm, plans: WP, paths, fleet, env: { PI_MAX_COST_USD: "2" }, readJobsData: async ({ jobs }) => new Map(jobs.filter((j) => JOB_DATA.has(j.jobId)).map((j) => [j.jobId, JOB_DATA.get(j.jobId)])), urlShown: (u) => u, host: "mini1" },
+    actionDeps: { ...(watch ? { watch } : {}), ...(mergeGrantMode ? { mergeGrantMode } : {}), ...(starters ? { starters } : {}), ...(hostRequests ? { hostRequests } : {}), ...(fileForms ? { fileForms } : {}), ...(residentEntries ? { residentEntries } : {}), ...(catalogHeld ? { catalogHeld } : {}), ...(pins ? { pins } : {}), ...(residents ? { residents } : {}), ...(updates ? { updates } : {}), ...(triggerEnvironment ? { triggerEnvironment } : {}), ...(modelRoles ? { modelRoles } : {}), rm, plans: WP, paths, fleet, env: { PI_MAX_COST_USD: "2" }, readJobsData: async ({ jobs }) => new Map(jobs.filter((j) => JOB_DATA.has(j.jobId)).map((j) => [j.jobId, JOB_DATA.get(j.jobId)])), urlShown: (u) => u, host: "mini1" },
   };
   const ctxOf = (name, step, body) => ({
     deps,
@@ -367,7 +368,7 @@ function elementEnd(page, at, tag = "section") {
  * `here` is that part, `[its tag, words it holds]`, the last of that tag and mark that opens before them. `fold` is the
  * title of the fold the form stands in, drawn open, as the person who pressed its button had it.
  */
-function openSlotAfter(page, id, { inner = null, label = null, here = null, fold = null }) {
+function openSlotAfter(page, id, { inner = null, label = null, here = null, fold = null, lift = false }) {
   const closed = String(confirmSlotHtml());
   let out = once(page, closed, "", "the shell's closed slot");
   if (fold !== null) {
@@ -380,6 +381,12 @@ function openSlotAfter(page, id, { inner = null, label = null, here = null, fold
   const at = out.indexOf(head);
   assert.ok(at >= 0 && out.indexOf(head, at + 1) < 0, `the page holds panel ${id} once`);
   let end = elementEnd(out, at);
+  // Out of the layout grid the panel stands in, where it says so (`data-slot-after`, `slotAnchor`): after the outermost.
+  if (lift) {
+    const opens = [...out.slice(0, at).matchAll(/<div class="[^"]*" data-slot-after>/g)].filter((m) => elementEnd(out, m.index, "div") > at);
+    assert.ok(opens.length > 0, `panel ${id} stands in a grid marked data-slot-after`);
+    end = elementEnd(out, opens[0].index, "div");
+  }
   if (here !== null) {
     const [tag, words] = here;
     const held = out.indexOf(words, at);
@@ -1103,6 +1110,28 @@ function followUpWorld(entry, projects, fleet = {}) {
   nodeFs.writeFileSync(paths.projectsFile, `${JSON.stringify({ version: 3, projects }, null, 2)}\n`);
   return actionWorld({ paths, fileForms: createFileFormActions({ paths, now: () => NOW }), fleet: { snapshot: async () => ({ recordsWhole: true, recordDetails: new Map(), triggers: RM.readTriggers({ triggersPath: paths.triggersPath }) }), followUpTotals: async () => SHADOW_TOTALS, ...fleet } });
 }
+/** A starters preview over the goldens' world (`kind`), as the slot shows its answer. */
+async function starterAnswer(op, body, { kind = "start", status = 200 } = {}) {
+  const world = await startersWorld(kind);
+  return answerHtml(await actionWorld({ starters: world.actions }).preview(op, body), status, op);
+}
+const STARTERS_CONFIRM = Object.freeze({
+  // Upgrade's preview, under the card that asked: what it replaces, adds, removes and keeps, and what it may do more of.
+  "starter-upgrade-preview.operator": async () => openSlotAfter(await STARTERS_DRAW["starter-upgrade.operator"](), "p-wau-upgrade", { inner: await starterAnswer("starter-upgrade", { name: "dev-light" }), here: ["form", "Preview the upgrade</button>"] }),
+  // Roll back's, after the upgrade.
+  "starter-back-preview.operator": async () => openSlotAfter(await STARTERS_DRAW["starter-back.operator"](), "p-wau-back", { inner: await starterAnswer("starter-rollback", { name: "dev-light" }, { kind: "upgraded" }), here: ["form", "Roll back Light dev help</button>"] }),
+  // Apply's: every write, each file in full (p-wau-apply-preview).
+  "starter-apply-preview.operator": async () => openSlotAfter(await STARTERS_DRAW["starter-apply.operator"](), "p-wau-apply", { inner: await starterAnswer("starter-apply", { starters: [{ name: "marketing" }], folder: `${STARTERS_ROOT}/site` }), lift: true }),
+  // Two starters in one Confirm: every write of both in one bar.
+  "starter-apply-two-preview.operator": async () => openSlotAfter(await STARTERS_DRAW["starter-apply.operator"](), "p-wau-apply", { inner: await starterAnswer("starter-apply", { starters: [{ name: "marketing" }, { name: "research" }], folder: `${STARTERS_ROOT}/site` }), lift: true }),
+  // A clash is refused before anything is written: dev-team's label is dev-light's already.
+  "starter-apply-refused.operator": async () => openSlotAfter(await STARTERS_DRAW["starter-apply.operator"](), "p-wau-apply", { inner: await starterAnswer("starter-apply", { starters: [{ name: "dev-team" }], forge: "github", repo: "acme/api" }, { status: 409 }), lift: true }),
+  // From a folder: the digest of what was read, and every file in full.
+  "starters-outside-preview.operator": async () => openSlotAfter(await STARTERS_DRAW["starters-states.operator"](), "p-wau-outside", { inner: await starterAnswer("starter-apply", { starters: [{ name: "tiny" }], source: `folder:${STARTERS_ROOT}/incoming/tiny`, folder: `${STARTERS_ROOT}/site` }), here: ["form", "Read it</button>"] }),
+  // A source that pins another digest: refused, and nothing is written.
+  "starters-outside-refused.operator": async () => openSlotAfter(await STARTERS_DRAW["starters-states.operator"](), "p-wau-outside", { inner: await starterAnswer("starter-apply", { starters: [{ name: "tiny" }], source: `folder:${STARTERS_ROOT}/incoming/tiny#sha256:${"9c41e07b".repeat(8)}`, folder: `${STARTERS_ROOT}/site` }, { status: 409 }), here: ["form", "Read it</button>"] }),
+});
+
 const FOLLOW_CONFIRM = Object.freeze({
   "trigger-follow-up-preview.operator": async () => {
     const entry = followEntry({}, { mode: "shadow", maxItemUsd: "6.00" });
@@ -1698,6 +1727,10 @@ const DRAW = {
     const answer = await actionWorld({ mergeGrantMode: createMergeGrantModeActions({ paths: { triggersPath }, now: () => NOW }) }).preview("merge-grant-on", { index: 1, pageDigest: triggerEntryDigest(entry) });
     return openSlotAfter(await AUTOMATION_DRAW["automation-merging.operator"](), "p-wa1-grant", { inner: answerHtml(answer, 200, "its grant's shadow turned off") });
   },
+  // Issue #1359, #1324: the starters pages (the WorkAutomations card's), and what each of their buttons previews, from the real
+  // planner over the world the goldens draw.
+  ...STARTERS_DRAW,
+  ...STARTERS_CONFIRM,
   ...RUN_CARD_STATES,
   // ConfirmStates: the slot in every state, after the card that asked.
   "confirm-previewing.operator": async () => openSlotAfter(await fleetLive(), "p-fleetbar", { label: "Pause the fleet" }),

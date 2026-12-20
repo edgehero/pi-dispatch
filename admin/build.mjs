@@ -14,6 +14,7 @@ import { build } from "esbuild";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { NODE_BUNDLE_OPTIONS, NODE_REQUIRE_PRELUDE } from "./bundle-options.mjs";
+import { shipStarters } from "./ship-starters.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -54,3 +55,8 @@ await build({
 });
 
 console.log("[built admin/dist/sandbox-session-monitor.mjs]");
+
+// Issue #1324: the built-in starters, which every bundle above finds at `../starters/` (`BUILTIN_STARTERS_DIR`), copied from
+// the worker's, the one source, beside dist/ in the published tarball (`ship-starters.mjs` says why a copy and not a mirror).
+const shipped = shipStarters({ from: join(here, "../worker/starters"), to: join(here, "starters") });
+console.log(`[copied ${shipped.length} built-in starters to admin/starters]`);

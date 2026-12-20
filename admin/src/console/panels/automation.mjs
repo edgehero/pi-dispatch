@@ -68,7 +68,6 @@ export const AUTOMATIONS_WORDS = Object.freeze({
   emptyTitle: "Nothing starts on its own",
   empty: "No rule, no always-on automation and no dispatcher yet.",
   fromTemplate: "Start from a template",
-  newerCopy: "Whether it has a newer copy, and its Upgrade, wait for #1324.",
   askTitle: "Or say it",
   askFoot: "The Assistant drafts it and shows you the preview.",
   askLabel: "Describe an automation",
@@ -782,13 +781,14 @@ export function automationsTemplates(view) {
   if (builtins.length === 0) return null;
   const applied = new Set((v?.applied ?? []).map((r) => r.name));
   const three = [...builtins.filter((b) => !applied.has(b.name)), ...builtins.filter((b) => applied.has(b.name))].slice(0, 3);
-  // Where the card has one applied starter with a newer copy and its Upgrade, the tile that names the issue they wait for.
-  const first = (v?.applied ?? []).find((r) => typeof r?.name === "string") ?? null;
-  const label = first === null ? null : builtins.find((b) => b.name === first.name)?.label ?? first.name;
+  // Issue #1324: one applied starter that has a newer copy, named with its Upgrade, which opens its page's preview.
+  const newer = (v?.applied ?? []).find((r) => typeof r?.name === "string" && r.source === "builtin" && (r.copy?.states ?? []).includes("newer")) ?? null;
+  const label = newer === null ? null : builtins.find((b) => b.name === newer.name)?.label ?? newer.name;
+  const upgrade = newer === null ? null : html`<div class="wf-applied">${ui.icon("layers", { size: "sm" })}<span><b>${label}</b>, applied, has a newer copy.</span>${operatorOf(view) && !view?.readOnly ? ui.btn({ href: `${hrefOf("starter", { name: newer.name })}#p-wau-upgrade`, kind: ["sm"], label: "Upgrade" }) : null}</div>`;
   return card({
     title: AUTOMATIONS_WORDS.fromTemplate,
     end: html`<a class="link" href="${hrefOf("starters")}">All ${builtins.length}</a>`,
-    body: html`<ul class="wf-tpls wf-tpls--rows">${three.map((b) => html`<li class="wf-tpl wf-tpl--row"><span class="wf-tpl__i">${ui.icon(STARTER_ICONS[b.name] ?? "skill")}</span><div><p class="wf-tpl__t"><a href="${hrefOf("starter", { name: b.name })}">${b.label}</a></p><span class="wf-tpl__c">At most ${dollars(b.cap.dayUsd)} a day, about ${dollars(b.typicalDayUsd)}</span></div></li>`)}</ul>${label === null ? null : tile(null, `${label} is applied here`, AUTOMATIONS_WORDS.newerCopy)}`,
+    body: html`<ul class="wf-tpls wf-tpls--rows">${three.map((b) => html`<li class="wf-tpl wf-tpl--row"><span class="wf-tpl__i">${ui.icon(STARTER_ICONS[b.name] ?? "skill")}</span><div><p class="wf-tpl__t"><a href="${hrefOf("starter", { name: b.name })}">${b.label}</a></p><span class="wf-tpl__c">At most ${dollars(b.cap.dayUsd)} a day, about ${dollars(b.typicalDayUsd)}</span></div></li>`)}</ul>${upgrade}`,
   });
 }
 

@@ -34,6 +34,7 @@ import * as nodeFs from "node:fs";
 import { join, resolve, sep } from "node:path";
 import { DOCTOR_HOSTS, DOCTOR_HOSTS_MAX, DOCTOR_RESULTS_TTL_MS } from "./doctor-results.mjs";
 import { SKILL_NAME_RE } from "./flow-gate.mjs";
+import { STARTER_FILES_DIGEST_RE, STARTER_NAME_RE } from "./starter-format.mjs";
 import { ABSENT_CODES, MCP_EXPOSURES, MCP_SERVER_NAME_RE, mcpServerWhere } from "./mcp-config.mjs";
 import { parsePackageCanary } from "./package-canary-record.mjs";
 import { isPackageName } from "./package-names.mjs";
@@ -60,6 +61,24 @@ export const LOADS_TRANSPORTS = Object.freeze(["http", "stdio"]);
 /** Where a flow resolved, the run record's words, with `unknown` for a tier this host cannot see. */
 export const LOADS_FLOW_TIERS = Object.freeze(["repository", "trigger", "overlay", "package", "none", "unknown"]);
 export const LOADS_REPO_STATES = Object.freeze(["present", "absent", "unknown"]);
+/**
+ * Each applied starter's copy on this host (issue #1324): `starters`, `[{ name, filesDigest }]`, a starter's name and the
+ * digest of the files its folder holds here (`starterFilesDigestOf`), or null where they do not read as a starter's. Names
+ * and digests only, the content rule's. An OPTIONAL list of version 1: a reader of an earlier release ignores a key it does
+ * not read, so it is neither in `unread` nor in `more`, whose words an earlier reader holds closed (it would refuse the whole
+ * record over one). Absent, or null, is a host that did not say (an earlier release, or a starters folder it could not
+ * list): not known, never none. Past its cap the rest is counted in `startersMore`.
+ */
+export const HOST_LOADS_STARTERS_MAX = 64;
+const starterRowOf = (row) => (isObject(row) && typeof row.name === "string" && STARTER_NAME_RE.test(row.name) && (row.filesDigest === null || (typeof row.filesDigest === "string" && STARTER_FILES_DIGEST_RE.test(row.filesDigest))) ? { name: row.name, filesDigest: row.filesDigest } : null);
+/** The starters part of a record, built or read: `{ starters, startersMore? }`, or `{}` where the list is not there to say. */
+function startersPart(list, said = 0) {
+	if (!Array.isArray(list)) return {};
+	const { kept, rest } = within(list, starterRowOf, HOST_LOADS_STARTERS_MAX);
+	const more = rest + (count(said) ?? 0);
+	return { starters: kept, ...(more > 0 ? { startersMore: more } : {}) };
+}
+
 /** How many of a host's own doctor intervals a record may age before it reads as old (`DOCTOR_STALE_INTERVALS`, pinned). */
 export const HOST_LOADS_OLD_INTERVALS = 2;
 
@@ -197,7 +216,7 @@ export function mcpRowsOf(servers, { redact = (text) => text } = {}) {
  * since this is the same run. Bounded twice: each list by its cap, then the whole by `HOST_LOADS_MAX_BYTES`, since the
  * longest name of each kind at every cap is over it. Everything dropped, at either bound, is counted in `more`.
  */
-export function buildHostLoads({ at, every = null, by = null, overlayExtensionsAllowed = true, extensions = [], skills = [], mcp = [], packages = [], flows = [], unread = [] }) {
+export function buildHostLoads({ at, every = null, by = null, overlayExtensionsAllowed = true, extensions = [], skills = [], mcp = [], packages = [], flows = [], unread = [], starters = undefined }) {
 	const parts = {
 		extensions: within(extensions, extensionOf, HOST_LOADS_CAPS.extensions),
 		skills: within(skills, skillOf, HOST_LOADS_CAPS.skills),
@@ -219,6 +238,7 @@ export function buildHostLoads({ at, every = null, by = null, overlayExtensionsA
 		flows: parts.flows.kept,
 		...(unread.length > 0 ? { unread: HOST_LOADS_PARTS.filter((part) => unread.includes(part)) } : {}),
 		more: moreOf(more),
+		...startersPart(starters),
 	};
 	// The whole bound, from the tail of the part that can spare it, so the record that goes out always parses.
 	const size = () => Buffer.byteLength(JSON.stringify(record), "utf8");
@@ -280,6 +300,7 @@ export function parseHostLoads(text) {
 		packages: parts.packages.kept,
 		flows: parts.flows.kept,
 		unread,
+		...startersPart(doc.starters, doc.startersMore),
 		more: moreOf({ extensions: said("extensions") + parts.extensions.rest, skills: said("skills") + parts.skills.rest, mcp: said("mcp") + servers.rest, keys: said("keys") + servers.keys, packages: said("packages") + parts.packages.rest, flows: said("flows") + parts.flows.rest }),
 	};
 }

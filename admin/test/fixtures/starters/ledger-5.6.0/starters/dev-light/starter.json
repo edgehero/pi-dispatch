@@ -1,0 +1,92 @@
+{
+  "version": 1,
+  "name": "dev-light",
+  "label": "Light dev help",
+  "summary": "Fixes the issues you label, answers @pi in comments, and tidies the folder at night.",
+  "does": [
+    "Label an issue pi:fix and it opens a draft pull request, or explains its approach when the change is large.",
+    "Write @pi in a comment and it answers from the code, or makes the one small change asked for.",
+    "At night it runs your formatter and linter on its own branch, or leaves everything as it was."
+  ],
+  "typicalDayUsd": "4",
+  "cap": {
+    "dayUsd": "10"
+  },
+  "roles": [
+    "strong",
+    "cheap",
+    "explorer"
+  ],
+  "where": [
+    "repo",
+    "folder"
+  ],
+  "needs": [
+    "The GitHub App on the repository (pi-dispatch setup github), for the label and the comment",
+    "A clone of the repository on this computer, for the nightly tidy"
+  ],
+  "inputs": [
+    "repo",
+    "folder"
+  ],
+  "egressNeeds": [],
+  "parts": [
+    {
+      "key": "fix",
+      "where": "repo",
+      "trigger": {
+        "on": {
+          "type": "label",
+          "any": [
+            "pi:fix"
+          ]
+        },
+        "run": {
+          "kind": "{{forge}}",
+          "flow": "fix",
+          "skillsDir": "{{skillsDir}}",
+          "model": "role:strong",
+          "maxCostUsd": "3",
+          "progress": true,
+          "statusComment": true
+        }
+      }
+    },
+    {
+      "key": "comment",
+      "where": "repo",
+      "trigger": {
+        "on": {
+          "type": "comment",
+          "phrase": "@pi"
+        },
+        "run": {
+          "kind": "{{forge}}",
+          "flow": "answer",
+          "skillsDir": "{{skillsDir}}",
+          "model": "role:cheap",
+          "maxCostUsd": "1"
+        }
+      }
+    },
+    {
+      "key": "tidy",
+      "where": "folder",
+      "trigger": {
+        "on": {
+          "type": "cron",
+          "pattern": "0 3 * * *"
+        },
+        "run": {
+          "kind": "local",
+          "folder": "{{folder}}",
+          "flow": "tidy",
+          "task": "Nightly tidy: the project's own formatter and linter, on its own branch, or nothing.",
+          "skillsDir": "{{skillsDir}}",
+          "model": "role:cheap",
+          "maxCostUsd": "0.5"
+        }
+      }
+    }
+  ]
+}

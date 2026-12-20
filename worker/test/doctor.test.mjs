@@ -2,7 +2,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { test } from "node:test";
 import { readPackagedGrantHelper } from "../src/egress-conf-copy.mjs";
 import assert from "node:assert/strict";
-import { chmodSync, closeSync, existsSync, fstatSync, lstatSync, mkdtempSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, unlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, closeSync, cpSync, existsSync, fstatSync, lstatSync, mkdtempSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, unlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { makeWaitChecker } from "../src/wait-check.mjs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
@@ -26,6 +26,7 @@ import { OBSERVATION_FIX } from "../src/backends.mjs";
 import { PODMAN_JOB_USER_FIX } from "../src/backend-podman.mjs";
 import { loadConfig, underOsTempDir } from "../src/config.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
+import { BUILTIN_STARTERS_DIR, readStarterFolder, starterFilesDigestOf } from "../src/starter-format.mjs";
 import { grantText, grantsDirOf } from "../src/endpoint-grants.mjs";
 import { flowBasisOf } from "../src/host-loads.mjs";
 import { usdFingerprint } from "../src/dollar-fingerprint.mjs";
@@ -4225,6 +4226,44 @@ test("doctor: an automation that is off is named as that, gets no line about wha
 	assert.match(text(), /2 automation\(s\) switched off \("off": true\): cron "weekly", "Old close" \(trigger #3\) -- nothing starts them/);
 	assert.match(text(), /Trigger flow "review" .*\("Nightly review" \(trigger #1\)/, "a trigger with a name is named by it, and rows count from 1");
 	assert.doesNotMatch(text(), /Trigger flow "(tidy|after)"|ghcr\.io\/acme\/gone|one-shot/, "nothing is wrong yet with what nothing starts");
+});
+
+test("doctor: each applied starter's copy is a line and a published digest, a copy that does not read is a warning, and a version 1 ledger is older state (#1324)", async () => {
+	const dir = tempDir("pi-starters-");
+	const path = join(dir, "triggers.json");
+	writeFileSync(path, JSON.stringify({ version: 21, triggers: [] }));
+	const devLight = join(dir, "starters", "dev-light");
+	cpSync(join(BUILTIN_STARTERS_DIR, "dev-light"), devLight, { recursive: true });
+	writeFileSync(join(devLight, "applied.json"), JSON.stringify({ version: 1, name: "dev-light", state: "applied" }));
+	mkdirSync(join(devLight, ".previous", "skills", "fix"), { recursive: true });
+	writeFileSync(join(devLight, ".previous", "skills", "fix", "SKILL.md"), "the copy before an upgrade, which is not this copy");
+	const docs = join(dir, "starters", "docs");
+	mkdirSync(join(docs, "skills", "sweep"), { recursive: true });
+	writeFileSync(join(docs, "starter.json"), "{}");
+	symlinkSync("/etc/hosts", join(docs, "skills", "sweep", "SKILL.md"));
+	const { out, text } = capture();
+	const published = [];
+	const code = await runDoctor({ ...publishEnv(path), PI_GLOBAL_PI_DIR: overlay({}) }, publishDeps(out, { publish: true, fileExists: existsSync, cwd: tmpdir(), agentDir: NO_AGENT_DIR, spawn: fakeSpawn(green), publishDoctor: async (_url, _name, _record, loads) => published.push(loads) }));
+	assert.equal(code, 0, text());
+	const builtin = readStarterFolder(join(BUILTIN_STARTERS_DIR, "dev-light")).files;
+	assert.deepEqual(published[0].starters, [{ name: "dev-light", filesDigest: starterFilesDigestOf(builtin) }, { name: "docs", filesDigest: null }], "the ledger and .previous are not the copy");
+	assert.match(text(), new RegExp(`✓ Starter dev-light: ${builtin.length} file\\(s\\), ${starterFilesDigestOf(builtin).slice(0, 19)}…`));
+	assert.match(text(), /⚠ Starter docs: its folder here does not read as a starter's, so its copy cannot be compared/);
+	assert.match(text(), /⚠ Starter dev-light's ledger \(starters\/dev-light\/applied\.json\) is version 1, from before pi-dispatch kept what a starter wrote/);
+	assert.match(text(), /open dev-light on the console's Starters page and record it: its Upgrade writes version 2 after a preview/);
+	assert.doesNotMatch(text(), /Not known|5\.7\.8/, "no release range and no state the page no longer draws");
+	writeFileSync(join(devLight, "applied.json"), JSON.stringify({ version: 2, name: "dev-light", state: "applied" }));
+	const again = capture();
+	await runDoctor({ ...publishEnv(path), PI_GLOBAL_PI_DIR: overlay({}) }, publishDeps(again.out, { publish: true, fileExists: existsSync, cwd: tmpdir(), agentDir: NO_AGENT_DIR, spawn: fakeSpawn(green), publishDoctor: async () => {} }));
+	assert.doesNotMatch(again.text(), /ledger .* is version 1/, "a recorded ledger retires the finding");
+	// No starters folder: no line, and an empty list, which says no starter's copy is here (a list that is not there says not known).
+	const bare = join(tempDir("pi-starters-"), "triggers.json");
+	writeFileSync(bare, JSON.stringify({ version: 21, triggers: [] }));
+	const none = capture();
+	const loads = [];
+	await runDoctor({ ...publishEnv(bare), PI_GLOBAL_PI_DIR: overlay({}) }, publishDeps(none.out, { publish: true, fileExists: existsSync, cwd: tmpdir(), agentDir: NO_AGENT_DIR, spawn: fakeSpawn(green), publishDoctor: async (_url, _name, _record, l) => loads.push(l) }));
+	assert.doesNotMatch(none.text(), /Starter /);
+	assert.deepEqual(loads[0].starters, []);
 });
 
 test("doctor: a symlink SKILL.md at HEAD is absent, not present -- the gate and the materialiser both refuse it", async () => {

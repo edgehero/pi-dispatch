@@ -36,7 +36,7 @@ export const TOOL_ACTIONS = Object.freeze({
   dispatch_resident_add: "resident-add", dispatch_resident_edit: "resident-edit", dispatch_resident_delete: "resident-delete",
   // Issue #1242: a project's council. Narrowing is an act of its own, made at once; more to decide, and the notes, a person confirms.
   dispatch_council_narrow: "council-narrow", dispatch_council_mandate: "council-mandate", dispatch_council_notes: "council-notes",
-  dispatch_starter_apply: "starter-apply", dispatch_starter_undo: "starter-undo",
+  dispatch_starter_apply: "starter-apply", dispatch_starter_undo: "starter-undo", dispatch_starter_upgrade: "starter-upgrade",
   dispatch_artifact_pin: "artifact-pin", dispatch_artifact_unpin: "artifact-unpin",
   dispatch_merge_stop: "merge-gate-stop",
   // Issue #1254: a roadmap item moved, pinned or unpinned, and what waits applied or kept as is, by an agent at once.

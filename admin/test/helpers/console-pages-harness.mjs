@@ -654,8 +654,9 @@ async function renderInChild() {
       triggerDigests: () => readTriggerDigests({ triggersPath: fleetPaths.triggersPath, fs: { readFileSync: (file, enc) => readFileSync(file, enc).replaceAll(deployment, "/srv/fixture") } }),
       // Issue #1359: what never takes effect, over the page's own snapshot and the fixture's files, as serve builds it (`cli.mjs`).
       applies: makeAppliesReader({ triggersPath: fleetPaths.triggersPath, readEnv: () => ({ env: {}, unread: [], hazardLine: null }), now: () => NOW }),
-      // Issue #1193: the release's starters, with dev-light applied on this computer from it.
-      starters: () => starterGalleryView({ builtins: builtinStarters(), applied: [{ name: "dev-light", state: "applied", at: "2026-10-08T09:00:00.000Z", source: "builtin" }] }),
+      // Issue #1193: the release's starters, with dev-light applied on this computer from it. Issue #1324: from 5.7.9, edited here
+      // since, and this release's copy differs (`appliedStateOf`'s answer, as the console's read hands it on).
+      starters: () => starterGalleryView({ builtins: builtinStarters(), applied: [{ name: "dev-light", state: "applied", at: "2026-10-08T09:00:00.000Z", source: "builtin", ledger: { version: 2, release: "5.7.9", filesDigest: `sha256:${"9c41e07b".repeat(8)}` }, previous: false, copy: { states: ["newer", "edited"], differsOn: [], newer: { release: "5.8.0", files: 5, parts: 4 }, edited: ["skills/answer/SKILL.md"] } }] }),
       // Registry fixture workers all publish UTC. Use the actual read snapshot and its wide window, with the window's
       // own word for whether it is whole, as serve does (issue #988), rather than inventing card totals.
       triggerList: (snapshot) => triggerListOf({

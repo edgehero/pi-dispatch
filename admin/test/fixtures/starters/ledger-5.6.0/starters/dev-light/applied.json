@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "name": "dev-light",
+  "state": "applied",
+  "at": "2025-12-06T09:30:00.000Z",
+  "source": "builtin",
+  "body": {
+    "starters": [
+      {
+        "name": "dev-light"
+      }
+    ],
+    "forge": "github",
+    "repo": "acme/api",
+    "folder": "/srv/pi/web"
+  },
+  "projectId": "dev-light",
+  "triggers": [
+    "f47a480b902f0f579ca1169398eb6c9af34847cd67b49e4db4467cd716c83d4e",
+    "3744b2f9998823d3ee04e01147993196cc948d7326262742dc6e3696a64a00ee",
+    "5f605d5aaeb461a544c6d4ef3b711b25c5db45e17cc05e8a5aa68432a9973334"
+  ],
+  "residents": {},
+  "project": {
+    "id": "dev-light",
+    "digest": "016bf3d52a964ddad969ea5bd478995348f2beae6041365e58f127957751ae20"
+  },
+  "limit": {
+    "scope": "project:dev-light",
+    "digest": "ff3eb4f53177c4795d4ba7ec0ba65de4634b17601b520009ead5456b28402605"
+  }
+}

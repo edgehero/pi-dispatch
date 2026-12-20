@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "projects": [
+    {
+      "id": "dev-light",
+      "name": "Light dev help",
+      "members": [
+        "github:acme/api",
+        "/srv/pi/web"
+      ]
+    }
+  ]
+}

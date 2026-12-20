@@ -83,6 +83,28 @@ function setupConv({ answered = false } = {}) {
   };
 }
 export const CHAT_SETUP_CONV = Object.freeze(setupConv());
+/**
+ * Issue #1324, #1359: the fleet chat proposing starters as cards: a built-in one to apply on a folder, and the upgrade of one
+ * applied whose copy this release changed. Each is a card the person opens; neither is applied by the chat.
+ */
+export const CHAT_STARTERS_CONV = Object.freeze({
+  id: "c5d3a2f9e1b7c4a6d8e0",
+  title: "keep the docs true, and is dev-light out of date?",
+  outsideSince: null,
+  messages: [
+    { id: "u1", role: "user", parts: [{ type: "text", text: "keep the docs in /srv/site true, and is dev-light out of date?" }] },
+    {
+      id: "a1",
+      role: "assistant",
+      parts: [
+        { type: "tool-dispatch_starters", toolCallId: "call_1", state: "output-available", input: {}, output: { starters: [{ name: "docs", label: "Docs that stay true" }], applied: [{ name: "dev-light", state: "applied", copy: ["newer", "edited"], newer: { release: "5.8.0", files: 5, parts: 4 } }] } },
+        { type: "text", text: "**Docs that stay true** fits: a nightly sweep of the folder, at most $6 a day. **Light dev help** has a newer copy in 5.8.0: 5 files and 4 parts differ, and its upgrade keeps what you edited." },
+        { type: "tool-dispatch_starter_apply", toolCallId: "call_2", state: "output-available", input: { starters: [{ name: "docs" }], folder: "/srv/site" }, output: { kind: "proposal", action: "starter-apply", body: { starters: [{ name: "docs" }], folder: "/srv/site" }, why: "this action needs the person's confirm" } },
+        { type: "tool-dispatch_starter_upgrade", toolCallId: "call_3", state: "output-available", input: { name: "dev-light" }, output: { kind: "proposal", action: "starter-upgrade", body: { name: "dev-light" }, why: "this action needs the person's confirm" } },
+      ],
+    },
+  ],
+});
 export const CHAT_SETUP_ANSWERED_CONV = Object.freeze(setupConv({ answered: true }));
 
 /**
@@ -159,7 +181,7 @@ const CONVERSATIONS = Object.freeze([
 
 /** A canned chat service: the fleet chat running, the two conversations above (the pages harness's shot uses it too). */
 export function chatService({ state = RUNNING, conversations = CONVERSATIONS } = {}) {
-  const byId = new Map([CHAT_CONV, CHAT_ALONE_CONV, CHAT_SETUP_CONV, CHAT_SETUP_ANSWERED_CONV, CHAT_ANSWER_CONV, CHAT_COUNCIL_CONV].map((c) => [c.id, c]));
+  const byId = new Map([CHAT_CONV, CHAT_ALONE_CONV, CHAT_SETUP_CONV, CHAT_SETUP_ANSWERED_CONV, CHAT_ANSWER_CONV, CHAT_COUNCIL_CONV, CHAT_STARTERS_CONV].map((c) => [c.id, c]));
   return { state: async () => state, conversations: async () => conversations, conversation: async (_person, id) => byId.get(id) ?? null, answerCard: async (_person, conv, call) => (conv === CHAT_ANSWER_CONV.id ? CHAT_ANSWER_CARDS[call] ?? null : null) };
 }
 
@@ -197,6 +219,8 @@ export const CHAT_DRAW = Object.freeze({
   // waiting; a viewer gets no chat.
   "chat-answer.operator": () => draw(`conv=${CHAT_ANSWER_CONV.id}`),
   "chat-answer.viewer": () => draw(`conv=${CHAT_ANSWER_CONV.id}`, { role: "viewer" }),
+  // Issue #1324, #1359: starters proposed as cards, an apply and an upgrade, each opening its preview.
+  "chat-starters.operator": () => draw(`conv=${CHAT_STARTERS_CONV.id}`),
   // Issue #1242: a project's council from the chat, and the same on a console that takes no changes.
   "chat-council.operator": () => draw(`conv=${CHAT_COUNCIL_CONV.id}`),
   "chat-council-read-only.operator": () => draw(`conv=${CHAT_COUNCIL_CONV.id}`, { readOnly: true }),

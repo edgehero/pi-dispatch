@@ -3423,6 +3423,16 @@ writes retain their existing interactive confirmation. This adds no unattended p
   folder or GitHub at one commit) and `/automation/starters/<name>` (the StarterApply card: its README drawn as text with no
   link followed, its parts, its apply form and its files), both viewer pages under Configuration, their forms an
   operator's. Their data is the release's own starters and the ledgers on this computer, never a ledger's answers.
+  **AMENDED 2026-12-20 (#1324, #1359's Apply a starter)**: both pages are the WorkAutomations card's. Applied here gives each
+  applied starter one of the five states, first in this order and the next under it: Differs on a named machine (from that
+  machine's current doctor record, `INT-DOCTOR-RESULTS-KEY` `starters`), A newer copy, Edited here, Up to date, Not known (an
+  outside starter's version 1 ledger); with Upgrade, Roll back after an upgrade, and Undo. A viewer reads the plan's rows and
+  costs, never an entry, a file's text or the answers given at apply. A starter's own page draws its README, its parts, the
+  apply form (forge and repository, folder or both, a box per part, a lower day cap) and its files; one applied here draws its
+  own copy instead, with its upgrade planned file by file and part by part from a dry run (no network: a built-in starter's
+  target is this release's copy) and its roll back. From a folder or GitHub names the digest of what was read and takes a
+  newer commit of one applied. Automations' Start from a template names one applied with a newer copy, with Upgrade, and
+  Settings, Updates gives it a row beside pi and its extensions. An agent token reads counts alone (`agentStarters`).
 - **AMENDED 2026-12-01 (#1168), residents on Overview** (`REQ-RESIDENT-SERVICES`): Overview (clause (a)) shall draw,
   under its four numbers, a Residents card (`p-ov-residents`) with one chip per resident the triggers file declares,
   each a link to its page (`/automation/residents/<name>`) that shows its state as a dot and a word, how many open questions
@@ -6016,7 +6026,11 @@ writes retain their existing interactive confirmation. This adds no unattended p
   grant is never created here, and one switched since the preview writes nothing. Each is the other's Undo.
 - **Starters (2026-12-05, #1193)**: `starter-apply` and `starter-undo`, marked confirm with their tools for the fleet
   chat's card (`REQ-STARTERS`). One diff per file the Confirm writes; Undo's inverse is the apply again with the same
-  answers, for a built-in starter; a kept page asks for neither.
+  answers, for a built-in starter; a kept page asks for neither. **AMENDED 2026-12-20 (#1324)**: two more,
+  `starter-upgrade` (marked confirm, with `dispatch_starter_upgrade` for the fleet chat's card of a built-in starter; its
+  Undo is the roll back) and `starter-rollback` (a person's alone; its Undo is the upgrade again, previewed anew). An apply
+  and an upgrade are paid acts, since a schedule or a desk can spend from its first start; the apply's diffs and every file
+  in full are markup in its bar (they were escaped text before). A kept page asks for none of the four.
 - **A resident's entry (2026-12-05, #1193)**: four new actions, `resident-add`, `resident-edit`, `resident-delete`
   (marked confirm, each with its tool for the fleet chat's card) and `fleet-chat-declare` (a person's alone, on Setup),
   each a preview of the `residents` block as it will be, a ticket and an Undo (the inverse write). The console fills the
@@ -13976,10 +13990,41 @@ says so in its own words.
   changed entry and its folder, the refusals above, a shared project, a stale Confirm taken back, and both outside
   sources (`admin/test/starter-apply.test.mjs`); the console's ticket, audit and CAS path with Undo and Undo's Undo
   (`admin/test/console-actions.test.mjs`).
+- **Upgrade and roll back (LANDED 2026-12-20, #1324; the owner's answers of 9 Dec)**: an applied starter moves to this
+  release's copy of a built-in one, or to a commit (never a branch or a tag) or a folder a person types for an outside one,
+  with the answers given at apply, in one Confirm: a file or an entry still as the ledger says it was written is replaced, or
+  removed where the target drops it; one a person changed is kept and named, the new version beside it, unless they tick
+  "replace my edit" for a file; a part the target adds is added when required and offered when optional, never added unasked;
+  one a person removed stays removed, through later upgrades and roll backs too; each widening (a higher cap per run or day, a
+  new schedule or a part that becomes one, a schedule that starts more often, a new page it keeps or a higher day hold, a new
+  egress host, a new role) is a line of its own. "Replace my edit" and "add it" are a person's ticks on its own page, never a
+  card's, and replace only files the ledger lists. The closed lists hold: the target is a starter
+  `starterFromFiles` validated. What was there moves to `starters/<name>/.previous/` first, and Roll back restores it through
+  the same planner in one Confirm, one step only, taking from the record only what its own starter.json makes; a change stopped
+  half way is rolled back from its copy before anything else. A version 1 ledger's upgrade records it as version 2 (free where
+  nothing else changes); a built-in one's files are the frozen record of what the built-ins shipped, so it is judged as a
+  version 2 ledger, while of an outside one each file that differs is kept unless ticked. A file is UTF-8 text, with no name
+  that starts with a dot or is a half-written file's (`<name>.<digits>.tmp`), and no two paths that differ only in case. The fleet chat may propose upgrading a built-in starter;
+  an outside one's upgrade and every roll back are a person's.
+- **An outside starter's digest (LANDED 2026-12-20, #1324)**: its preview names `filesDigest` over the files read, which a
+  source may pin (`github:owner/repo@<commit>#sha256:<hex>`, or a folder's): a read of other files is refused, and nothing is
+  written.
+- **Acceptance (AMENDED 2026-12-20, #1324)**: every apply, upgrade and roll back writes a version 2 ledger; a 5.6.0 ledger
+  undoes as before, a release that changes its starter shows A newer copy and replaces its unedited files, and its upgrade
+  records it; a newer copy names its files and parts; an edited flow is kept unless ticked, through an upgrade, a roll back
+  and another upgrade; a part a person removed stays removed through two upgrades, a roll back and a record; a lowered cap's
+  trigger is kept and named while the rest upgrades; each widening has its line, a schedule that starts more often included;
+  Roll back restores in one Confirm, refuses a record changed by hand, and puts back a change a console stopped half way;
+  a machine whose copy differs is named; a pinned digest that differs is refused with nothing written; a viewer reads no
+  entry (`admin/test/starter-upgrade.test.mjs`, `admin/test/starter-v1-files.test.mjs`, `admin/test/starter-apply.test.mjs`,
+  `worker/test/starters.test.mjs`, `worker/test/doctor.test.mjs`).
 - **Status**: **LANDED in part** (2026-12-05, #1193): the format, the nine, the apply engine, the outside sources, the
   console actions and the Starters pages (`REQ-OPERATOR-CONSOLE-SCREENS` "Starters"), and setup's way in (`/setup`'s
   Setting up panel: a model, the fleet chat, a starter, ready). The fleet chat's setup tools and the browser sign-in land
-  in the same pull request, amending this entry.
+  in the same pull request, amending this entry. **LANDED 2026-12-20 (#1324)**: upgrade, roll back, the five states, each
+  machine's digest and the pinned digest. **CORRECTED 2026-12-20**: the nine ship with the console's package too, as
+  `starters/` beside `dist/`, where its bundles look (`BUILTIN_STARTERS_DIR`); until then a console installed from npm listed
+  none.
 
 ## REQ-FLEET-CHAT
 
@@ -14144,7 +14189,8 @@ says so in its own words.
 - **Browser sign-in (LANDED 2026-12-05, #1193)**: the SetupLogin card's sign-in, `REQ-SUBSCRIPTION-AUTHENTICATION`
   "From the browser": a person's, never the fleet chat's.
 - **Setting up (LANDED 2026-12-05, #1193)**: it leads a setup in three questions and proposes the starters as one card;
-  its tools `dispatch_starters`, `dispatch_models`, `dispatch_starter_apply`, `dispatch_starter_undo` and
+  its tools `dispatch_starters`, `dispatch_models`, `dispatch_starter_apply`, `dispatch_starter_undo`,
+  `dispatch_starter_upgrade` (#1324: a built-in starter's, with the answers it was applied with) and
   `dispatch_resident_add`, `_edit` and `_delete` (chat-only: no pi tool) take bounded lists and objects (four levels, 64
   keys, 16 items, 512 characters), and every write is a proposal the person confirms. A role it needs mapped is the
   person's, on Models.
@@ -15217,3 +15263,5 @@ since every value in it is the console's and the person's.
 | 2026-12-20 (#1359, one automation's page) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW top bullet "one automation's own page": its five tabs at their addresses, the Overview's sentence and On switch, its Needs you items (#1462), a held or unserved schedule, its chain, What applies in the worker's order (#1325), the Tasks tab kept to its runs' tasks, the Merging tab with doctor's merge identity per machine, and a tile for what other issues bring. |
 | 2026-12-20 (#1359, an always-on automation's own page) | **`REQ-OPERATOR-CONSOLE-SCREENS` and `REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: a resident's page as the WorkResident card draws it, in four views (Overview, Messages, Edit, History, each its own address); its question is Needs you's item, the one Home and the board draw (#1462); an agent token's Messages with counts and states; its log on this machine with Follow and Hold; and `resident-delete` destructive (in red) and able to take it out of the entries that name it (`unpair`), its Undo putting its name back in each of them by the names they lost alone (`partners`); its log newest first; the text of each item its worker read for it, folded for an operator on its own machine; no log, entry text or item text in a page read for the fleet chat; `resident-pause` applied at once with its Undo. `REQ-RESIDENT-SERVICES`, `REQ-RESIDENT-MESSAGES`, `REQ-RESIDENT-FORGE-READ` and `INT-TRIGGERS-FILE-CONTRACT` UNCHANGED, checked: no field of the file or store is added (`INT-CONSOLE-AUDIT-LOG`'s second row and the agent row's `messages` are in the interfaces' own row). |
 | 2026-12-20 (#1359, an always-on automation's forms, and #1462, its To do) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, a NEW bullet: an always-on automation's Edit tab in the WorkResidentEdit card's eight groups with the change beside them, New always-on automation at `/automation/residents/new` refusing the name `new`, the Residents list with its numbers, each one and Needs a look, a refused start naming a model no sign-in's catalog offers, and a resident's To do drawn, ticked, held and reported on its page. **`REQ-QUESTION-LIFECYCLE` AMENDED**, "A To do": an always-on automation's page of version 2 asks for one; its report reaches its inbox and starts no run. `REQ-OPERATOR-CONSOLE-ACTIONS` UNCHANGED but `todo-report`'s preview, free for a resident's (`mayBeFree`); `REQ-RESIDENT-SERVICES`, `REQ-CONSOLE-SECURITY` (an agent token may pause alone, as before) and `REQ-FLEET-CHAT` (no entry form read for it) UNCHANGED, checked. |
+| 2026-12-20 (#1324, starters that upgrade and roll back) | **`REQ-STARTERS` AMENDED**, NEW bullets "Upgrade and roll back" and "An outside starter's digest", "Acceptance" and its status amended: an upgrade to this release's copy or a typed commit, what is kept and what is replaced, one step back from `.previous/`, the five states, the pinned digest. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, "Starters": `starter-upgrade` and `starter-rollback`, an apply and an upgrade paid acts, the apply's diffs as markup. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, "Starters": both pages the WorkAutomations card's, the states, a starter's own page with Apply a starter and its upgrade, the template row and the Updates row, an agent's counts. **`REQ-FLEET-CHAT` AMENDED**, "Setting up": `dispatch_starter_upgrade`. **UNCHANGED, checked**: `REQ-CONSOLE-SECURITY` (every write a person's Confirm with its ticket, a viewer reads no more than before, an agent token less), `CONST-BUDGET-BEFORE-TOKENS` and `CONST-MERGE-NEVER-AUTOMATIC` (a starter still sets no authority), `REQ-SCOPED-LIMITS` (a day cap row is written by its own writer). **Found and corrected on the way**: an apply's diffs reached the bar as a string and were shown as escaped markup; an Undo after a second starter's apply kept the first one's day cap as changed, since the limits writer spells every row's amount again (`limitRowAsWritten`). **Settled in review**: a built-in starter's version 1 ledger is judged by a frozen record of the files the built-ins shipped (`STARTER_V1_FILES`); a roll back's record holds what was written and what a person removed, never the copy on the disk; a roll back takes from its record only what its own starter.json makes; a console stopped half way is rolled back from `.previous.next/`; a schedule that starts more often is a widening; a viewer reads no entry; a starter's file is UTF-8 with no dot name and no case twin; a card ticks nothing. **Code evidence**: admin/src/starter-upgrade.mjs -> planStarterChange, appliedStateOf, createStarterChanges, previousRecordOf, limitRowAsWritten, writtenOf, startsInAWeek, viewerPlanOf; admin/src/starter-v1-files.mjs -> STARTER_V1_FILES; worker/src/starter-format.mjs -> readStarterFolder, starterTextOf, caseTwinsOf; admin/src/starter-apply.mjs -> createStarterActions (loadStarter's pin, galleryView, appliedView), starterCardOf; admin/src/starter-sources.mjs -> parseStarterSource; admin/src/console/panels/starters.mjs; admin/src/console/panels/updates.mjs -> starterUpdateRows; admin/src/console/panels/automation.mjs -> automationsTemplates; admin/src/console/actions.mjs -> starterActions; admin/src/action-policy.mjs; admin/src/chat-service.mjs -> CHAT_TOOLS; admin/src/agent-read.mjs -> agentStarters. |
+| 2026-12-20 (#1324, the built-in starters in the console's package) | **`REQ-STARTERS` CORRECTED**, its status: the nine ship with the console's package too, as `starters/` beside `dist/`, copied from `worker/starters/` by `admin/build.mjs` and gitignored as `dist/` is. The bundles find them at `../starters/` (`BUILTIN_STARTERS_DIR`); the package's `files` held `dist` and `skills` only, so a console installed from npm listed no built-in starter since #1193, which "the nine ship" did not say. **UNCHANGED, checked**: the worker's package (its `files` held `starters` already), the job image (a desk mounts the deployment's own copy), `INT-STARTER-FORMAT`. **Code evidence**: admin/ship-starters.mjs -> shipStarters; admin/build.mjs; admin/package.json (`files`); admin/test/console-package-starters.test.mjs (npm's own pack list, the three bundles' URL, a bundled probe run from `dist/`). |

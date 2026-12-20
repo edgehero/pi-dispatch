@@ -5,7 +5,8 @@ them, a project with a small day cap, and the model roles they run on. Nine ship
 your own from a folder or from a GitHub repository pinned to a commit.
 
 Each starter's README says what it does, what a typical day costs, what it needs from you, and which outside tools you
-might connect. They are in `worker/starters/` in this repository and in the installed package.
+might connect. They are in `worker/starters/` in this repository, in the worker's package, and in the console's package
+beside its bundles, where the console reads them.
 
 ## The nine
 
@@ -65,7 +66,9 @@ repository or folder already in a project shares that project and its cap.
 ### What the Confirm writes
 
 1. `starters/<name>/` beside `triggers.json`: its flows in `skills/`, its desks' instructions in `desk/`, its README and
-   `starter.json`, and a ledger, `applied.json` (mode 0600), of what it added.
+   `starter.json`, and a ledger, `applied.json` (mode 0600), of what it added: each file with its sha256, one digest over
+   them (`filesDigest`), the release or the commit it came from, and each trigger and desk as it was written. A ledger
+   from before version 2 keeps only the entries' digests; it still undoes as before.
 2. A project of its repository and folder, named after the starter, with its day cap.
 3. Its triggers, each with `run.skillsDir` pointing at its `skills/` and a `"starter": "<name>"` tag, and its desks, each
    a resident with `"starter": "<name>"`. A schedule's id is `<starter>_<part>`, so two starters never collide.
@@ -75,6 +78,25 @@ taking one back is refused too, the ledger says `partial`, and Undo finishes the
 
 The flows are written on this computer only. On a fleet, a worker on another host that runs one of the triggers needs the
 same `starters/` folder.
+
+### Each machine's copy
+
+Every doctor run reads each `starters/<name>/` beside its triggers file and prints one line per starter: how many files
+its copy holds and the start of their digest. It publishes the digest with what the host's jobs can load, so the Starters
+page can compare it with the console's own copy and name a machine whose copy differs ("Differs on build3"). Copy the
+folder from the console's computer to that machine, then run `pi-dispatch doctor` there to check again. A copy that does
+not read as a starter's (a link, a file outside `starter.json`, `README.md`, `skills/` and `desk/`) is a warning line, and
+a machine whose doctor has not run since its upgrade is not named: its copy is not known.
+
+The digest is the one the ledger keeps (`filesDigest`), so you can check a copy by hand in its folder:
+
+```
+find . -type f ! -path './applied.json' ! -path '*/.*' | sed 's|^\./||' | LC_ALL=C sort | xargs sha256sum | sha256sum
+```
+
+(`shasum -a 256` in place of `sha256sum` on macOS.) It prints the hex after `sha256:`. A name that starts with a dot is never
+one of a starter's files (`.previous/` is one), so it is left out, and a starter that holds one is refused; so is one with a
+file named as a half-written file is (`<name>.<digits>.tmp`).
 
 ## Its desk
 
@@ -89,6 +111,63 @@ resident holds no forge credential. A person may give its entry `forgeRead`, and
 item's text, which it is told to use for its decisions and never to copy into its page
 ([an item's text](residents.md#an-items-text)). A desk whose starter has no `desk/` folder on its worker's host is refused as
 `starter-missing`.
+
+## Upgrading one
+
+When a release changes a built-in starter, Applied here says **A newer copy** for each deployment that applied it, with how
+many files and parts differ, and Settings, Updates lists it beside pi and its extensions. Nothing applies it by itself.
+
+**Upgrade**, on the starter's own page, shows the change before its Confirm, with the answers you gave when you applied it
+(the forge, the repository, the folder, the parts you left out or added, your lower cap):
+
+- each file that changes, as a diff; a file you edited is kept and named, unless you tick **Replace my edit** for it;
+- each trigger and desk the starter added: replaced where it is still as it was written; kept and named where you changed
+  it, with the new version beside it to copy from;
+- a part the new version adds: added if it is required, offered if it is optional (tick it to add it), never added unasked;
+  a part you removed stays removed;
+- a part the new version drops: removed where it is still as written;
+- each thing it may do more of, on a line of its own: a higher cap per run or per day, a new schedule (also a part that
+  becomes one), a schedule that starts more often, a new page it keeps or a higher day hold, a new egress host, a new role.
+
+The upgrade can carry nothing an apply could not: the new copy passes the same closed lists. Its writes check every file the
+preview read, and a refused one puts back the earlier ones.
+
+A starter from a folder or a repository is upgraded by typing its newer commit (never a branch or a tag; nothing here looks for
+one), on From a folder or GitHub or on its page. Its files are read only at the preview, so you tick **Replace my edits** and
+**Add the parts it offers** for all of them at once. Replace my edits replaces the files its ledger lists; a file you added
+yourself stays. Both are yours to tick: the fleet chat's card proposes an upgrade without them.
+
+A starter whose ledger is from before version 2 kept no digest of its files. Of a built-in starter they are known all the same:
+the built-in starters had not changed, and this release keeps a record of their files as they shipped. So its page says A
+newer copy and Edited here as for any other, its upgrade replaces what you did not edit, and where nothing else differs it
+offers **Record what it wrote**, which writes version 2 and changes nothing else. A starter from a folder or a repository says
+**Not known**: its upgrade records what it wrote, and a file that differs from the new copy is kept unless you tick it, since
+nothing can tell your edit from what was written. Doctor names each such ledger as older state until then ([upgrading a
+deployment](upgrading.md#next-release-a-starters-ledger-version-2)).
+
+### Rolling back, one step
+
+Before an upgrade writes, what is there moves to `starters/<name>/.previous/`, with the ledger as it was. **Roll back** on the
+starter's page puts it back through the same preview, in one Confirm: the files and entries the upgrade replaced, the parts it
+removed, and it removes what it added. What you changed since, and what the upgrade kept of yours, stays. One step only: a
+second upgrade replaces what is kept, and after a roll back there is nothing older to go back to. The Undo of an upgrade is its
+roll back, and the Undo of a roll back is the upgrade again. A part you removed stays removed through each of them.
+
+While an upgrade writes, what was there is in `starters/<name>/.previous.next/`, and a second change of the same starter
+waits for it. If the console stops in the middle, that copy stays and the ledger still says what was there: the page says the
+change stopped half way, and **Roll back** puts back what was there before it. Leave the folder in place; it is the only copy.
+
+### Its state
+
+| State | When it says so |
+|---|---|
+| Differs on build3 | build3's doctor read other files in its copy of the folder ([each machine's copy](#each-machines-copy)) |
+| A newer copy | this release's copy differs from the one applied |
+| Edited here | a file or an entry is not what was written; an upgrade keeps it and names it |
+| Up to date | its files and entries are this release's, or its commit's |
+| Not known | from a folder or a repository, with a ledger from before version 2: its upgrade records it first |
+
+When several are true, the first stands in the row and the next under it.
 
 ## Undoing one
 
@@ -161,8 +240,11 @@ To apply one, use the **From a folder** or **From GitHub** tab on Starters:
   link. The Confirm writes exactly the files you read; nothing is fetched again. A branch or a tag is refused, so what you
   read is what runs.
 
-The preview's first line says the starter is not part of this release, and shows every one of its files in full. Only a
-person applies one: the fleet chat proposes built-in starters only.
+The preview says the starter is not part of this release, shows every one of its files in full, and names the digest of what it
+read (`sha256:...`, the [digest a ledger keeps](#each-machines-copy)): the same digest means the same files, so a second
+reader can check they read what you read. Add it to the source, `github:owner/repo@<commit>#sha256:<hex>` (or after a
+folder's path), and a read of any other files is refused, with nothing written. Only a person applies or upgrades one: the
+fleet chat proposes built-in starters only.
 
 ## Reasons
 

@@ -13,6 +13,7 @@
  * from a folder or a pinned repository can never widen what a job may do (merge, reach a host, hold a secret, run a
  * command). Pure, apart from the folder reads in `readStarterFolder`.
  */
+import { createHash } from "node:crypto";
 import * as nodeFs from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -20,6 +21,30 @@ import { residentNameProblem } from "./container-names.mjs";
 import { noLimitRefusal } from "./no-limit.mjs";
 
 export const STARTER_FORMAT_VERSION = 1;
+/**
+ * The ledger an apply leaves in `starters/<name>/` (`INT-STARTER-LEDGER`), the console's alone. Version 2 (issue #1324) adds
+ * what was written: each file's sha256 (`files`), one digest over them (`filesDigest`), the release or the commit it came
+ * from, and each entry as written (`entries`). A version 1 ledger still reads, and its Undo is as it was.
+ */
+export const STARTER_LEDGER_FILE = "applied.json";
+export const STARTER_LEDGER_VERSION = 2;
+/** A file's digest: the sha256 of its bytes, as `sha256sum` prints it. */
+export const starterFileDigestOf = (text) => createHash("sha256").update(String(text), "utf8").digest("hex");
+/** A starter's files as a ledger lists them: `[{ path, sha256 }]`, sorted by path. Takes `{ path, text }` or `{ path, sha256 }`. */
+export function starterFilesOf(files) {
+	return files.map((f) => ({ path: f.path, sha256: typeof f.sha256 === "string" ? f.sha256 : starterFileDigestOf(f.text) })).sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+}
+/**
+ * One digest over a starter's files: the sha256 of the lines `<sha256>  <path>` in path order, each ending in a newline. It
+ * is what `sha256sum` prints for the files in that order, piped to `sha256sum` once more, so a person can check a copy by
+ * hand (docs/starters.md), and two people who read the same files read the same digest. Paths are ASCII by the format's
+ * rule, so the order is the same in every locale's byte order. Written `sha256:<hex>`.
+ */
+export function starterFilesDigestOf(files) {
+	const lines = starterFilesOf(files).map((f) => `${f.sha256}  ${f.path}\n`).join("");
+	return `sha256:${createHash("sha256").update(lines, "utf8").digest("hex")}`;
+}
+export const STARTER_FILES_DIGEST_RE = /^sha256:[0-9a-f]{64}$/;
 export const STARTER_NAME_RE = /^[a-z][a-z0-9-]{1,23}$/;
 export const STARTER_PART_KEY_RE = /^[a-z](?:[a-z0-9-]{0,30}[a-z0-9])?$/;
 export const STARTER_SKILL_RE = /^[a-z][a-z0-9-]{0,63}$/;
@@ -185,6 +210,8 @@ export function fillPlaceholders(value, answers) {
 export function resolveStarter(doc, { forge = null, repo = null, folder = null, skillsDir, project = null, leaveOut = [], include = [], roleModels = {} } = {}) {
 	const answers = { forge: forge ?? "", repo: repo ?? "", folder: folder ?? "", skillsDir, starter: doc.name, project: project ?? "" };
 	const triggers = [];
+	// Each trigger's part, in the same order: what the ledger keys an entry by, since only a schedule's id names its part.
+	const partKeys = [];
 	const leftOut = [];
 	for (const part of doc.parts) {
 		if (leaveOut.includes(part.key)) { leftOut.push({ key: part.key, why: "you left it out" }); continue; }
@@ -196,6 +223,7 @@ export function resolveStarter(doc, { forge = null, repo = null, folder = null, 
 		const trigger = fillPlaceholders(part.trigger, answers);
 		if (trigger.on.type === "cron") trigger.on.id = cronIdOf(doc.name, part.key);
 		triggers.push({ ...trigger, starter: doc.name });
+		partKeys.push(part.key);
 	}
 	const residents = {};
 	const keptCron = new Set(triggers.filter((t) => t.on.type === "cron").map((t) => t.on.id));
@@ -219,7 +247,7 @@ export function resolveStarter(doc, { forge = null, repo = null, folder = null, 
 		}
 		residents[deskNameOf(doc.name, name)] = { ...entry, models: [...new Set(models)], starter: doc.name, ...(project ? { project } : {}) };
 	}
-	return { triggers, residents, leftOut };
+	return { triggers, partKeys, residents, leftOut };
 }
 
 /**
@@ -236,7 +264,7 @@ export const deskNameOf = (starter, desk) => `${starter}-${desk}`;
  * folders that are links), text only, within `STARTER_LIMITS`, under starter.json, README.md, skills/<name>/ and
  * desk/<name>/. Answers `{ files: [{ path, text }] }` or `{ refused }`. The starter.json among them is not parsed here.
  */
-export function readStarterFolder(dir, { fs = nodeFs } = {}) {
+export function readStarterFolder(dir, { fs = nodeFs, applied = false } = {}) {
 	const files = [];
 	let bytes = 0;
 	const walk = (rel) => {
@@ -251,29 +279,130 @@ export function readStarterFolder(dir, { fs = nodeFs } = {}) {
 		if (stat.isDirectory()) {
 			for (const name of fs.readdirSync(abs).sort()) {
 				if (name.startsWith(".")) continue;
+				// An applied copy's ledger is the console's, not the starter's (and so is its writer's temporary file); and a file
+				// a writer left half way, `<name>.<pid>.tmp`, is an upgrade that was stopped, never a file someone edited.
+				if (applied && rel === "" && (name === STARTER_LEDGER_FILE || LEDGER_TMP_RE.test(name))) continue;
+				if (applied && STARTER_HALF_FILE_RE.test(name)) continue;
 				const why = walk(rel ? `${rel}/${name}` : name);
 				if (why) return why;
 			}
 			return null;
 		}
 		if (!stat.isFile()) return `${rel} is not a regular file`;
-		if (!(rel === "starter.json" || rel === "README.md" || /^(skills|desk)\/[a-z][a-z0-9-]{0,63}\/[A-Za-z0-9._-]{1,64}$/.test(rel))) return `${rel} is outside starter.json, README.md, skills/ and desk/`;
+		// A source's file is never named as a writer's half file: every read of an applied copy passes over those (issue #1324).
+		if (!applied && STARTER_HALF_FILE_RE.test(rel)) return halfFileRefusal(rel);
+		if (!STARTER_FILE_PATH_RE.test(rel)) return `${rel} is outside starter.json, README.md, skills/ and desk/`;
 		if (stat.size > STARTER_LIMITS.fileBytes) return `${rel} is larger than ${STARTER_LIMITS.fileBytes} bytes`;
 		const buf = fs.readFileSync(abs);
-		if (buf.includes(0)) return `${rel} is not text`;
+		const text = starterTextOf(buf);
+		if (text === null) return `${rel} is not UTF-8 text`;
 		bytes += buf.length;
 		if (bytes > STARTER_LIMITS.bytes || files.length >= STARTER_LIMITS.files) return "the starter is larger than its limits";
-		files.push({ path: rel, text: buf.toString("utf8") });
+		files.push({ path: rel, text });
 		return null;
 	};
 	const why = walk("");
 	if (why) return { refused: why };
 	if (!files.some((f) => f.path === "starter.json")) return { refused: "the folder holds no starter.json" };
+	const twins = caseTwinsOf(files);
+	if (twins) return { refused: twins };
 	return { files };
+}
+
+/**
+ * Where a starter's file may be (issue #1324: never a name that starts with a dot, which every read of a copy skips, so a
+ * starter that held one would read as edited from the moment it was applied): starter.json, README.md, and one level of files
+ * in a folder of skills/ or desk/.
+ */
+export const STARTER_FILE_PATH_RE = /^(starter\.json|README\.md|(skills|desk)\/[a-z][a-z0-9-]{0,63}\/[A-Za-z0-9_-][A-Za-z0-9._-]{0,63})$/;
+
+/**
+ * A starter's file as text, or null where it is not text: a NUL, or bytes that are not UTF-8 (issue #1324: decoded loosely,
+ * two different files read as one text, and so as one digest).
+ */
+export function starterTextOf(buf) {
+	if (buf.includes(0)) return null;
+	try {
+		return new TextDecoder("utf-8", { fatal: true }).decode(buf);
+	} catch {
+		return null;
+	}
+}
+
+/**
+ * Two paths a case-insensitive file system holds as one (issue #1324: macOS writes one over the other, while the digest counts
+ * both), or the same path twice: a sentence naming them, or null.
+ */
+export function caseTwinsOf(files) {
+	const seen = new Map();
+	for (const f of files) {
+		const key = String(f.path).toLowerCase();
+		if (seen.has(key)) return seen.get(key) === f.path ? `${f.path} is there twice` : `${seen.get(key)} and ${f.path} differ only in case, which a file system that ignores case keeps as one file`;
+		seen.set(key, f.path);
+	}
+	return null;
+}
+
+/** The ledger writer's temporary file, `applied.json.<pid>.tmp`, renamed over the ledger: never one of the starter's files. */
+const LEDGER_TMP_RE = /^applied\.json\.\d+\.tmp$/;
+/**
+ * A file writer's temporary file, `<name>.<pid>.tmp`, which an upgrade stopped half way can leave in an applied copy. Every
+ * read of an applied copy passes over it, so no starter may hold a file of that name: each source's read refuses one
+ * (`halfFileRefusal`), and `starterFromFiles` too, one name rule for every reader (issue #1324).
+ */
+export const STARTER_HALF_FILE_RE = /\.\d+\.tmp$/;
+/** Why a starter's file of a writer's half file's name is refused, in words. */
+export const halfFileRefusal = (path) => `${String(path).slice(0, 200)} is named as a half-written file is (<name>.<digits>.tmp), which no copy of a starter reads: rename it`;
+
+/**
+ * An applied starter's files as they are on this host (issue #1324): `starters/<name>/` read with `readStarterFolder`'s
+ * guards, without its ledger and without `.previous/` (a dot name, which every read skips). What doctor publishes the digest
+ * of, and what the console compares with the ledger. `{ files }` or `{ refused }`.
+ */
+export const readAppliedStarterFiles = (dir, { fs = nodeFs } = {}) => readStarterFolder(dir, { fs, applied: true });
+
+/**
+ * Every applied starter's copy on this host, by name (issue #1324): `[{ name, filesDigest, files, ledgerVersion }]`.
+ * `filesDigest` is `starterFilesDigestOf` over what the folder holds now, or null where the folder does not read as a starter's
+ * (a link, a file outside the starter's four places, past its limits); `ledgerVersion` is its ledger's `version`, or null where
+ * there is none or it does not read (it is the console's, mode 0600, and doctor may run as another user). Null for the whole
+ * when the starters folder is there and cannot be listed; `[]` when it is not there.
+ */
+export function readAppliedStarters(startersDir, { fs = nodeFs } = {}) {
+	let names;
+	try {
+		names = fs.readdirSync(startersDir).filter((n) => STARTER_NAME_RE.test(n)).sort();
+	} catch (error) {
+		return error?.code === "ENOENT" || error?.code === "ENOTDIR" ? [] : null;
+	}
+	const rows = [];
+	for (const name of names) {
+		const dir = join(startersDir, name);
+		try {
+			const stat = fs.lstatSync(dir);
+			if (!stat.isDirectory() || stat.isSymbolicLink()) continue;
+		} catch {
+			continue;
+		}
+		const read = readAppliedStarterFiles(dir, { fs });
+		let ledgerVersion = null;
+		try {
+			const doc = JSON.parse(fs.readFileSync(join(dir, STARTER_LEDGER_FILE), "utf8"));
+			if (plain(doc) && doc.name === name && Number.isSafeInteger(doc.version)) ledgerVersion = doc.version;
+		} catch {
+			// no ledger, or not this user's to read: not known
+		}
+		rows.push({ name, filesDigest: read.refused ? null : starterFilesDigestOf(read.files), files: read.refused ? null : read.files.length, ledgerVersion });
+	}
+	return rows;
 }
 
 /** A starter from its files: its document validated, and that every flow and desk skill it names is among them. */
 export function starterFromFiles(files) {
+	const twins = caseTwinsOf(files);
+	if (twins) return { refused: twins };
+	const half = files.find((f) => STARTER_HALF_FILE_RE.test(String(f.path)));
+	if (half) return { refused: halfFileRefusal(half.path) };
 	const json = files.find((f) => f.path === "starter.json");
 	let doc;
 	try {
@@ -306,6 +435,20 @@ export function starterDeskReady(startersDir, name, { fs = nodeFs } = {}) {
 
 /** The built-in starters' folder, shipped with this package. */
 export const BUILTIN_STARTERS_DIR = fileURLToPath(new URL("../starters/", import.meta.url));
+/**
+ * The release the built-in starters are this package's copy of (issue #1324): the version in the package.json beside the
+ * folder above, which is what a ledger's `release` records. Every published package of one release carries the same
+ * version, so the console's bundle, which reads its own, says the same. Null where it cannot be read: the ledger then
+ * names no release, and the page says Not known of which copy it is, never a release it did not read.
+ */
+export const BUILTIN_STARTERS_RELEASE = (() => {
+	try {
+		const version = JSON.parse(nodeFs.readFileSync(new URL("../package.json", import.meta.url), "utf8")).version;
+		return typeof version === "string" && /^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/.test(version) ? version : null;
+	} catch {
+		return null;
+	}
+})();
 
 /** The built-in starters, each read and validated: `[{ name, doc, files }]`, one that does not read left out with why. */
 export function builtinStarters({ dir = BUILTIN_STARTERS_DIR, fs = nodeFs } = {}) {

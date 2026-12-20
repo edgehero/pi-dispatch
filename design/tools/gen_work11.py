@@ -407,7 +407,7 @@ def outside_card():
         ("fix", "The digest differs", "Refused: the files read are sha256:77b0…, and the source names sha256:9c41…. Nothing was written.", ""),
         ("fix", "A branch or a tag", "Refused: main is not a commit. Name all 40 characters, so what you read is what runs.", ""),
         ("fix", "Not a starter", "Refused: the starter names a field it may not set, run.secrets. A starter carries instructions, roles and caps, never authority.", "")])
-    commit = f"""<h4 class="wf-h4">Once oncall is applied: a newer commit of it</h4>
+    commit = f"""<h4 class="wf-h4">oncall, applied here: a newer commit</h4>
   <div class="wf-fields">{fld("New commit of oncall", inp("wau-oc", "", "40 characters, never a branch or a tag", code_=True), "a person types it; nothing here looks for one", "wf-fields__w", "wau-oc")}</div>
   {acts(btn("Preview the upgrade", "", "eye"))}"""
     return wcard("From a folder or GitHub", say("A starter from outside this release. Its preview shows every file it would write. Only a person applies one; the Assistant proposes built-in ones only.") + form + acts(btn("Read it", "primary", "eye")) +
@@ -1220,10 +1220,9 @@ def built11(card):
 
 # Issue #1359: what a card says once its page is built, in place of P11.
 BUILT11 = {
-    "WorkAutomations": ("**Built (#1359)**, at `/automation`, which the Triggers list's old addresses open, and `/automation/starters`. Not yet in "
-                        "the console: a starter's upgrade, its roll back and the states they need (#1324), drawn as a tile naming it; a starter's own "
-                        "page in this card's layout, with Apply a starter; the Map tab, with #1359's map; and a workflow that stopped for a person "
-                        "above the Learning line, which its dispatcher's page says."),
+    "WorkAutomations": ("**Built (#1359)**, at `/automation`, which the Triggers list's old addresses open, `/automation/starters` and "
+                        "`/automation/starters/<name>`, with a starter's upgrade, its roll back and its five states (#1324). Not yet in the console: "
+                        "the Map tab, with #1359's map; and a workflow that stopped for a person above the Learning line, which its dispatcher's page says."),
 }
 
 
