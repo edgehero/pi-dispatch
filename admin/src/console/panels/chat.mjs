@@ -14,7 +14,7 @@
  */
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
-import { CHAT_ANSWER_DECISIONS, CHAT_ANSWER_KINDS, CHAT_ANSWER_LINE, CHAT_ANSWER_WHY, CHAT_ASKED_LINE, CHAT_ASK_CLOSED_WORDS, CHAT_ASK_ROLES_QUESTION, CHAT_CONFIRMED_WORDS, CHAT_OUTSIDE_LABEL, CHAT_READ_ONLY_CARD, CHAT_UNDONE_WORDS, answerAskedBy, answerChoiceWords, answerSentWords, askStates, cardKey, chatStateLine, confirmedKeys, messageView, proposalLine } from "../chat-parts.mjs";
+import { CHAT_ANSWER_DECISIONS, CHAT_ANSWER_KINDS, CHAT_ANSWER_LINE, CHAT_ANSWER_WHY, CHAT_ASKED_LINE, CHAT_ASK_CLOSED_WORDS, CHAT_ASK_ROLES_QUESTION, CHAT_CONFIRMED_WORDS, CHAT_FILLED_WORDS, CHAT_FILL_FOOT, CHAT_FILL_LABEL, CHAT_FILL_TITLE, CHAT_OUTSIDE_LABEL, CHAT_READ_ONLY_CARD, CHAT_UNDONE_WORDS, answerAskedBy, answerChoiceWords, answerSentWords, askStates, cardKey, chatStateLine, confirmedKeys, messageView, proposalLine } from "../chat-parts.mjs";
 import { consolePath, parseChatMarkdown } from "../chat-markdown.mjs";
 import { scrubDeep } from "../../chat-scrub.mjs";
 import { clockHtml, timeHtml } from "./common.mjs";
@@ -103,14 +103,20 @@ export function doneHtml(done, key, { undone = false, canConfirm = true, asked =
 /** A card's rows (issue #1242): what it adds, from when, what is never in it, and where it is written. */
 export const cardRowsHtml = (card) => html`<p class="fc-card__h">${card.title}</p><dl class="wf-props">${card.rows.map(([k, v]) => html`<div><dt>${k}</dt><dd class="fc-said">${lines(v)}</dd></div>`)}</dl>`;
 
-/** A proposal's card (FleetChatConfirm): what it does, why it waits, and Review, which opens the console's preview. */
+/**
+ * A proposal's card (FleetChatConfirm): what it does, why it waits, and Review, which opens the console's preview. A new automation's
+ * (issue #1359, the owner's decision 2) opens New automation's form filled with its fields instead (`proposal.fill`), and writes nothing.
+ */
 export function proposalCardHtml(proposal, conv, key, { confirmed = false, canConfirm = true, call = null } = {}) {
   // Confirmed (its note is in the conversation): said, with no Review. On a console that takes no changes: said why.
-  const actions = confirmed || !canConfirm ? null : html`<div class="fc-card__a"><button type="button" class="btn btn--confirm btn--sm" data-chat-review>Review and confirm</button>${proposal.card?.foot ? html`<span class="fc-card__s">${proposal.card.foot}</span>` : null}</div>`;
-  const said = confirmed ? html`<p class="fc-card__s" data-chat-confirmed>${CHAT_CONFIRMED_WORDS}</p>` : !canConfirm ? html`<p class="fc-card__s" data-chat-confirmed>${CHAT_READ_ONLY_CARD}</p>` : html`<p class="fc-card__s" data-chat-confirmed hidden></p>`;
+  const fill = typeof proposal.fill === "string" ? proposal.fill : null;
+  const button = fill === null ? html`<button type="button" class="btn btn--confirm btn--sm" data-chat-review>Review and confirm</button>` : html`<a class="btn btn--sm" href="${fill}" data-chat-fill>${CHAT_FILL_LABEL}</a>`;
+  const foot = fill === null ? proposal.card?.foot ?? null : CHAT_FILL_FOOT;
+  const actions = confirmed || !canConfirm ? null : html`<div class="fc-card__a">${button}${foot ? html`<span class="fc-card__s">${foot}</span>` : null}</div>`;
+  const said = confirmed ? html`<p class="fc-card__s" data-chat-confirmed>${fill === null ? CHAT_CONFIRMED_WORDS : CHAT_FILLED_WORDS}</p>` : !canConfirm ? html`<p class="fc-card__s" data-chat-confirmed>${CHAT_READ_ONLY_CARD}</p>` : html`<p class="fc-card__s" data-chat-confirmed hidden></p>`;
   // Issue #1310: a card bound to its very body (a goal's) asks with its call, as an answer card does.
   const asked = conv ? (proposal.bound === true ? answerAskedBy(conv, call) : `chat=${conv}`) : null;
-  return html`<div class="fc-card" data-chat-ask data-chat-key="${key}"${asked ? html` data-asked-by="${asked}"` : null}><p class="fc-appr__h">${CHAT_ASKED_LINE}</p>${proposal.card ? cardRowsHtml(proposal.card) : html`<p class="fc-card__h"><span><b>${proposal.action}</b> ${proposalLine(proposal.body)}</span></p>`}${proposal.why ? html`<p class="fc-card__s">${proposal.why}</p>` : null}${actions}${said}</div>`;
+  return html`<div class="fc-card" data-chat-ask data-chat-key="${key}"${asked ? html` data-asked-by="${asked}"` : null}><p class="fc-appr__h">${CHAT_ASKED_LINE}</p>${proposal.card ? cardRowsHtml(proposal.card) : fill !== null ? html`<p class="fc-card__h"><span><b>${CHAT_FILL_TITLE}</b> ${proposalLine(proposal.body?.trigger)}</span></p>` : html`<p class="fc-card__h"><span><b>${proposal.action}</b> ${proposalLine(proposal.body)}</span></p>`}${proposal.why ? html`<p class="fc-card__s">${proposal.why}</p>` : null}${actions}${said}</div>`;
 }
 
 /**

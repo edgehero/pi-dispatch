@@ -42,7 +42,8 @@ import { workItemOf } from "@edgehero/pi-dispatch/work-record";
 import { automationHistoryForAgent, historyBefore, historyDay, historyDelete, historyElsewhere, historyFireNow, historyGets, historyLine, historyOther, historyRuns, historySchedule, historyStart } from "./panels/automation-history.mjs";
 import { automationApplies, automationBranch, automationChain, automationClasses, automationDecisions, automationDelivered, automationDescription, automationFloor, automationGrant, automationHeadEnd, automationSchedulesHeld, automationHold, automationMergeShort, automationOf, automationOff, automationRequestIds, automationStop, automationTasks, automationTasksTools, automationTitle, automationUnserved, automationYou, automationCardKeep, automationRunsOf, automationRowMissing, noRowCard, AUTOMATION_TASKS_AS, AUTOMATION_TASKS_SHOW } from "./panels/automation-page.mjs";
 import { automationSettings, automationTrust } from "./panels/automation-fields.mjs";
-import { editChange, editParts, editWho, newChange, newLabels, newParts, newPaste, newReach, newSentence, newSentenceOff, newTitleLine, NEW_KINDS } from "./panels/automation-edit.mjs";
+import { DRAFT_FIELDS, draftOf, editChange, editParts, editWho, newChange, newLabels, newParts, newPaste, newReach, newSentence, newSentenceOff, newTitleLine, NEW_KINDS } from "./panels/automation-edit.mjs";
+import { CHAT_DRAFT_MAX } from "./chat-parts.mjs";
 import { triggerFollowUpEdit, triggerFollowUps } from "./panels/trigger-follow.mjs";
 import { deploymentCapOf, followUpSettingsOf } from "../follow-up-view.mjs";
 import { triggerGets, triggerGetsHow } from "./panels/trigger-gets.mjs";
@@ -714,7 +715,7 @@ const PAGE_PARAMS = Object.freeze({
   // Issue #1359: the map's view (`map` or `list`), the rule selected by its triggers-file index, full paths, and the project
   // whose runs and money it counts, as the Flows map took it.
   "automation-map": ["view", "paths", "select", "project"],
-  "trigger-add": ["recipe", "starts"],
+  "trigger-add": ["recipe", "starts", "draft"],
   watch: ["rule"],
   "watch-board": ["rule", "finding"],
   dispatchers: ["id", "wf"],
@@ -766,8 +767,8 @@ const todoDoOf = (value) => (value === null ? {} : TODO_DO.includes(value) ? { d
  *     role, action, outcome, q, seq }`, each absent one null.
  *   - every other screen: no parameter at all; `{}`.
  *
- * Bounded first: at most `QUERY_LIMITS.params` parameters, each value at most `QUERY_LIMITS.valueLength` characters,
- * and a parameter the screen does not take refuses, as does one given twice.
+ * Bounded first: at most `QUERY_LIMITS.params` parameters, each value at most `QUERY_LIMITS.valueLength` characters (New
+ * automation's `draft`, `CHAT_DRAFT_MAX`), and a parameter the screen does not take refuses, as does one given twice.
  */
 export function parsePageQuery(name, searchParams) {
   if (typeof name !== "string" || !Object.hasOwn(PAGES, name)) return { refusal: "there is no such page on this console" };
@@ -787,7 +788,9 @@ export function parsePageQuery(name, searchParams) {
     if (n > QUERY_LIMITS.params) return { refusal: `a query carries at most ${QUERY_LIMITS.params} parameters` };
     // The key is checked against the screen's own list before it is named, so a refusal never echoes a stranger's key.
     if (!allowed.includes(key)) return { refusal: allowed.length === 0 ? `the ${name} page takes no query parameters` : `the ${name} page takes only ${allowed.join(", ")}` };
-    if (value.length > QUERY_LIMITS.valueLength) return { refusal: `${key} is longer than ${QUERY_LIMITS.valueLength} characters` };
+    // A draft of New automation (issue #1359) carries a form's fields, a schedule's task among them, so it has a bound of its own.
+    const most = name === "trigger-add" && key === "draft" ? CHAT_DRAFT_MAX : QUERY_LIMITS.valueLength;
+    if (value.length > most) return { refusal: `${key} is longer than ${most} characters` };
   }
   for (const key of allowed) if (params.getAll(key).length > 1) return { refusal: `${key} is given more than once` };
   const one = (key) => {
@@ -1058,7 +1061,18 @@ export function parsePageQuery(name, searchParams) {
       // Issue #1359: which kind New automation draws, each at its own address (the WorkAutomationEdit card's `?starts=`).
       const starts = one("starts");
       if (starts !== null && !NEW_KINDS.some(([k]) => k === starts)) return { refusal: `starts must be one of ${NEW_KINDS.map(([k]) => k).join(", ")}` };
-      return { query: Object.freeze({ ...(recipe === null ? {} : { recipe }), ...(starts === null ? {} : { starts }) }) };
+      // The Assistant's proposal of a new automation, as its card opens this page (the owner's decision 2): form values, never a write.
+      let draft = null;
+      if (params.has("draft")) {
+        const raw = one("draft");
+        try {
+          draft = raw !== null && raw.length <= CHAT_DRAFT_MAX ? draftOf(JSON.parse(raw)) : null;
+        } catch {
+          draft = null;
+        }
+        if (draft === null) return { refusal: `draft must be a new automation's fields as JSON, at most ${CHAT_DRAFT_MAX} characters, of ${DRAFT_FIELDS.join(", ")}` };
+      }
+      return { query: Object.freeze({ ...(recipe === null ? {} : { recipe }), ...(starts === null ? {} : { starts }), ...(draft === null ? {} : { draft }) }) };
     }
     case "audit":
       // Issue #737: the audit page's own parser (audit-view.mjs) judges every parameter, the cursor exactly as
@@ -1150,6 +1164,7 @@ export function pageQueryString(name, query) {
   }
   if (name === "trigger-add" && q.recipe) p.set("recipe", q.recipe);
   if (name === "trigger-add" && q.starts) p.set("starts", q.starts);
+  if (name === "trigger-add" && q.draft) p.set("draft", JSON.stringify(q.draft));
   // Home's week and its run summary's window, so a live page's reconnect keeps both (issue #1476).
   if (name === "overview") for (const k of PAGE_PARAMS.overview) if (typeof q[k] === "string" && q[k] !== "") p.set(k, q[k]);
   if (name === "task") {

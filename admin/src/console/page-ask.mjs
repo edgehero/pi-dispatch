@@ -33,6 +33,8 @@ export const PAGE_ASK_SETUP_REFUSAL = "a kept page may not ask for a setup actio
 export const PAGE_ASK_NOT_THIS = "a kept page cannot ask for this action: it is asked from the console's own page alone; nothing was changed";
 /** Issue #1441: a fleet chat card's ask for an action that is a person's alone. */
 export const CHAT_PERSON_REFUSAL = "this action is a person's alone, so no card of the fleet chat opens it: make it on the console's own page; nothing was changed";
+/** Issue #1359 (the owner's decision 2): a new automation the fleet chat proposes fills New automation's form, and is saved only there. */
+export const CHAT_FILL_REFUSAL = "a new automation the fleet chat proposes fills New automation's form and is saved there, so its card opens that form and confirms nothing; nothing was changed";
 /** Issue #1191: a fleet chat card's ask that names no conversation id, or one that is not the person's. */
 export const PAGE_ASK_CHAT_MALFORMED = "the conversation that asked is not named as one of the fleet chat's (chat=<id>, and card=<call> for an answer card); nothing was previewed";
 export const PAGE_ASK_CHAT_NOT_YOURS = "no conversation of yours has that id, so it cannot have asked; nothing was previewed";

@@ -487,7 +487,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "model-role-edit": [...MODEL_ROLE_EDIT_FIELDS],
     "resident-add": [...RESIDENT_ENTRY_FIELDS], "resident-edit": [...RESIDENT_ENTRY_FIELDS], "resident-delete": [...RESIDENT_ENTRY_FIELDS], "fleet-chat-declare": [...RESIDENT_ENTRY_FIELDS],
     "starter-apply": [...STARTER_APPLY_FIELDS], "starter-undo": [...STARTER_UNDO_FIELDS], "starter-upgrade": [...STARTER_UPGRADE_FIELDS], "starter-rollback": [...STARTER_ROLLBACK_FIELDS],
-    "trigger-environment-edit": ["index", "pageDigest", "name", "flow", "provider", "model", "maxCostUsd", "maxSubscriptionUsd", "models", "fallbackModels", "modelSelection", "mcp", "packages", "excludeTools", "excludeExtensions", "excludeExtensionTools", "backend", "maxTurns", "progress", "statusComment", "steer", "recover", "keyOrder"],
+    "trigger-environment-edit": ["index", "pageDigest", "name", "flow", "provider", "model", "maxCostUsd", "maxSubscriptionUsd", "models", "fallbackModels", "modelSelection", "mcp", "packages", "excludeTools", "excludeExtensions", "excludeExtensionTools", "backend", "maxTurns", "progress", "statusComment", "steer", "recover", "keyOrder", "entryKeyOrder"],
     "automation-add": ["trigger", "entry"],
     "sandbox-prepare": ["repo", "index", "ref", "host", "pin"], "sandbox-pin": ["host", "id"], "sandbox-end": ["host", "id", "nonce", "containerId"], "device-remove": ["id"], "sessions-end-all": [], "sandbox-host-set": ["host", "target", "deployment", "nodePath", "cliPath", "shell"],
     "host-doctor": ["host"], "host-restart": ["host", "mode", "deadlineMin"], "receiver-restart": ["host"], "egress-start": ["host"], "host-leftover-remove": ["host", "name", "all"], "host-import-pi": ["host"], "host-upgrade": ["host", "version", "undo"], "host-pi-update": ["host"], "host-canary": ["host", "role", "model", "flow", "count", "capUsd"], "host-backup": ["host", "jobs", "sessions"], "host-restore": ["host", "backup", "jobs"],
@@ -8305,14 +8305,17 @@ test("New automation through the real pipeline: a person's add previews in words
   const { paths } = deployment();
   const original = { triggers: [{ on: { type: "comment", phrase: "@pi" }, run: { kind: "github", flow: "fix" } }] };
   writeFileSync(paths.triggersPath, `${JSON.stringify(original, null, 2)}\n`);
-  const triggerEnvironment = createTriggerEnvironmentActions({ paths, env: { PI_EGRESS: "0", PI_MAX_COST_USD: "8.00" }, now: () => T0 });
+  const triggerEnvironment = createTriggerEnvironmentActions({ paths, env: { PI_EGRESS: "0", PI_MAX_COST_USD: "8.00" }, now: () => T0, readHosts: async () => ({ hosts: [{ name: "mini1", triggersVersion: "99", jobDataVersion: "99" }] }) });
   const c = await start({ paths, a: { triggerEnvironment } });
   const p = await c.act("automation-add", { trigger: { kind: "label", labels: ["pi:fix-refund"], flow: "fix", name: "Fix refund issues", maxTurnsNone: true } });
   assert.equal(p.status, 200, p.text);
   const said = p.json().summary.join("\n");
   assert.match(said, /1 automation added, as row 2/);
   assert.match(said, /Each future run is paid\./);
-  assert.match(said, /This widens what a run may do: no limit on turns\./);
+  assert.match(said, /This widens what a run may do: turns go from 30 to no limit\./);
+  // Issue #1456: a lifted limit is the yellow Confirm, and the audit is said once.
+  assert.match(p.json().html, /class="confirm confirm--paid"/);
+  assert.equal((p.json().html.match(/[Aa]udited as trigger-add/g) ?? []).length, 1, p.json().html);
   const done = await c.confirm("automation-add", p.json().ticket);
   assert.equal(done.status, 200, done.text);
   const written = JSON.parse(read(paths.triggersPath)).triggers[1];
@@ -12041,6 +12044,35 @@ test("issue #1310: a goal's preview keeps nothing, its confirm keeps its plan fo
   assert.equal((await c.confirm("plan-close", close.json().ticket)).status, 200);
   assert.deepEqual([JSON.parse(plans.get(plan.id)).state, JSON.parse(plans.get(plan.id)).closedBy], ["closed", "alice"]);
   assert.equal((await c.act("plan-close", { project: "api", plan: plan.id })).status, 400, "closed already");
+});
+
+test("issue #1359, the owner's decision 2: no card of the fleet chat opens a new automation's Confirm; its card fills New automation's form, which only a person saves", async () => {
+  const { CHAT_FILL_REFUSAL } = await import("../src/console/page-ask.mjs");
+  const c = await chatConsole(deployment().paths);
+  const before = c.audit.rows.length;
+  for (const by of [`chat=${CHAT_CONV}`, `chat=${CHAT_CONV}&card=call_1`]) {
+    const r = await c.asks("trigger-add", { trigger: { kind: "label", labels: ["pi:x"], flow: "fix" } }, by);
+    assert.deepEqual([r.status, r.json().error], [403, CHAT_FILL_REFUSAL], by);
+  }
+  assert.deepEqual(c.audit.rows.slice(before).filter((row) => row.action === "write" && row.outcome === "ok"), [], "nothing was written");
+  // What the form posts is a person's alone: no agent token and no card reaches it.
+  assert.equal(ACTIONS.find((action) => action.name === "automation-add").agent.mode, "person");
+});
+
+test("issue #1456: the Confirm of a proposal that lifts a turn limit says the widening, what still stops a run, and whose Confirm it is", async () => {
+  const { paths } = deployment();
+  const c = await start({ paths });
+  for (const [name, body] of [["trigger-edit", { index: 0, maxTurns: "none" }], ["trigger-add", { trigger: { kind: "label", labels: ["x"], flow: "f", maxTurns: "none" } }]]) {
+    const out = (await c.act(name, body)).json();
+    const said = (out.summary ?? []).join("\n");
+    assert.match(said, /This widens what its jobs may do: with no turn limit a job goes on until it is done or something else stops it\./, `${name}: ${out.error ?? said}`);
+    assert.match(said, /Turns: no limit\. A run goes on until it is done, idle for \d+ minutes, or stopped\./, name);
+    assert.match(said, /Stop still ends it, at any time\./, name);
+    assert.match(said, /An agent's proposal of it waits for a person: this Confirm is yours\./, name);
+    assert.match(out.html, /Turns: no limit\./, `${name}: the bar says it too`);
+  }
+  const plain = (await c.act("trigger-edit", { index: 0, flow: "review" })).json();
+  assert.ok(!plain.summary.some((line) => /no limit/i.test(line)), plain.summary.join("\n"));
 });
 
 // ---- Create task (issue #1358, REQ-NEW-TASK): what a person's confirm asks a worker for, and who may never ask -------------------
