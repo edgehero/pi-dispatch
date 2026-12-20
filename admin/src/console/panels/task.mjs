@@ -188,7 +188,7 @@ function followUpTiles(view, card, record, needsFollow) {
     const index = view.data?.task?.run?.triggerIndex ?? card?.last?.triggerIndex ?? null;
     // Where its forge is not measured there is nothing to turn on; elsewhere its automation's own page turns it on, with its cost.
     const on = f.why === "forge-not-measured" || !operatorOf(view) || index === null ? null : hrefTo(view, "trigger", { index });
-    return [tile({ title: "Follow-ups in shadow", text: needsFollow ? "What they would send is recorded, and none is sent." : why ?? `None is sent: ${followUpFactText(f)}.`, acts: on === null ? null : html`<a class="link" href="${on}#p-wat-follow">Turn on, on its automation's page</a>` })];
+    return [tile({ title: "Follow-ups in shadow", text: needsFollow ? "What they would send is recorded, and none is sent." : why ?? `None is sent: ${followUpFactText(f)}.`, acts: on === null ? null : html`<a class="link" href="${on}#p-wa1-follow">Turn on, on its automation's page</a>` })];
   }
   if (f.word === "unable") return [tile({ title: "No follow-up can go", text: why ?? "A person takes it from here." })];
   return [];

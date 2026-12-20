@@ -930,7 +930,7 @@ opens the page it pointed at.
 | `/automation` | Automations ([below](#the-automations-list)): everything that makes pi start on its own, each as one sentence, grouped by what starts it (on the forge, a group per forge; on a schedule; always on; watching; learning), with how many need a person and the most urgent one's mark, the week's schedules and pause windows, what can never take effect and three starters. `/automation/triggers`, the Triggers list it replaced, opens it. |
 | `/automation/check` | [Check an event](#check-an-event): which automation an event would start and why the others would not, what its task would meet now, what never takes effect, and a whole triggers file checked before it replaces the one in use. Read only, for every role and on a read-only console. |
 | `/automation/triggers/<row>` | One automation's Overview ([An automation's page](#an-automations-page)): what it does in a sentence with its On switch, what of it needs you, a schedule held or served nowhere, its chain, [what applies](#what-applies) to its jobs, its follow-ups and its merging in short. |
-| `/automation/triggers/<row>/tasks` | Its Tasks tab: the tasks its runs started, in lanes or as a list (`?as=list`), open ones or all (`?show=all`). |
+| `/automation/triggers/<row>/tasks` | Its Tasks tab: the tasks its runs worked on, in lanes three by two with Needs you first or as a list (`?as=list`), open ones, all (`?show=all`) or those its follow-ups handed to a person (`?show=came`). |
 | `/automation/triggers/<row>/edit` | Its Edit tab: its name, what starts it, its follow-ups' form, its council, what it runs, every field and who and what it trusts; for an operator the forms. |
 | `/automation/triggers/<row>/merging` | Its Merging tab ([Its Merging tab](#its-merging-tab)): its merge grant, the gate's decisions, Stop all merging and Resume, what merging stands on, the floor. |
 | `/automation/triggers/<row>/history` | Its History tab: its runs, [what its jobs get](#what-a-triggers-jobs-get) on each host, its other kinds with Fire now (with an optional **Run after** date) and Before you change it with Delete. |
@@ -4258,8 +4258,9 @@ The Overview, in order:
   approvals of its runs, its failed runs and the tasks the board puts in Needs you, the most urgent first, three shown and the
   rest on Tasks. An answer here settles the item everywhere. A viewer reads its references and counts.
 - **A schedule held by a disagreement**: where two machines read different triggers files or clocks, no schedule is added,
-  changed or removed until they agree. A table names each live machine with its file's fingerprint and its clock and marks
-  the one that differs. Copying the file to every machine waits for #1359 row 11.
+  changed or removed until they agree. A table names each live machine with how many schedules its file holds and its clock,
+  and marks the one that differs; a machine on another clock is said by its clock, since the machines compare the clock too. Copying
+  the file to a machine that differs waits for #1359's part on other machines.
 - **A schedule no machine serves**: a schedule whose machine is not live, one served on another machine (Fire now says
   which), or one whose clock is another time zone.
 - **Its chain**: Plan, Build, Checks, Review, Repair and Land, each from its own fields; one it does not set is dashed and
@@ -4273,8 +4274,8 @@ The Overview, in order:
 #### What applies
 
 What applies (issue #1325) lists every bound a job of this automation meets, in the order the worker checks them: when it
-may run, slots, room on a machine, who must agree, where, money and models. Each row says what holds now and where it is
-set, linked for an operator. Where nothing holds a job the list is one closed fold, "Nothing holds a job now". The first
+may run, slots, models, room on a machine, who must agree, where, and money last. Each row says what holds now and where
+it is set, linked for an operator: a field of the automation's own to the card on its Edit or History tab that changes it. Where nothing holds a job the list is one closed fold, "Nothing holds a job now". The first
 bound that would hold or refuse a job is marked and its group opened, and the rows after it are folded as not reached:
 they are checked again once it lets a job through. A bound that could not be read is marked the same way, never read as
 free. It is a read: nothing is reserved. A merge grant acts after a run, so it is on the Merging tab, not in this list.
@@ -4291,7 +4292,8 @@ the branch rules merging stands on, and whether the newest decision found the br
 merges. An agent token reads the mode and the counts and sets nothing. With no grant, the tab says what one is and where a
 person writes it. Merge classes wait for #1315.
 
-The Tasks tab is [Tasks](#tasks) for this automation alone, with its lanes or its list.
+The Tasks tab is [Tasks](#tasks) for this automation alone: its lanes three by two with Needs you first, or its list. The
+Overview's Came to you opens it kept to the tasks its follow-ups handed to a person (`?show=came`).
 
 Add a trigger opens a structured editor for cron, label, comment, pull request and issue triggers. Only blessed
 venues and the forges whose events reach this deployment are offered: a forge whose webhook secret is set, and GitHub
@@ -4320,7 +4322,7 @@ its page (`limit-edit`, `limit-add`), and the budget split's stray key with **Re
 
 ### What a trigger's skill does
 
-**Inside Build** (on its chain, `p-wat-chain`, on an automation's Overview) opens the steps the trigger's skill
+**Inside Build** (on its chain, `p-wa1-chain`, on an automation's Overview) opens the steps the trigger's skill
 [declares](workflows.md#say-what-a-skills-steps-are), before any run: each step, its id, the skill it calls, and the file and
 commit they were read from, in each of the first 5 places a job of this trigger can run in. They are read as
 [a project's Skills](#a-projects-skills) are, so a repository must be a member of a project, and the first look may say

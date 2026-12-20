@@ -73,7 +73,7 @@ const DOCTOR = Object.freeze({ hosts: [
   { name: "build3", at: ago(9 * MIN), checks: [{ id: "merge.identity-none", level: "ok" }] },
 ], more: 0 });
 
-/** What a host publishes of its triggers file's schedules: the fingerprint, their count and its clock. */
+/** What a host publishes of its triggers file's schedules: the fingerprint, which takes in its clock too, their count and its clock. */
 const hostCron = (fp, count, tz = "Europe/Amsterdam") => ({ fpCron: fp, cronCount: count, tz });
 
 /**
@@ -84,7 +84,7 @@ const hostCron = (fp, count, tz = "Europe/Amsterdam") => ({ fpCron: fp, cronCoun
 async function snapshotOf(path, { quiet = false, proxy = "ok", unread = false, apart = false, zones = false, installed = false } = {}) {
   const base = await tasksSnapshot();
   const view = readTriggers({ triggersPath: path });
-  const hosts = base.hostBudgets.map((h, i) => ({ ...h, image: "pi-job:5.7.3", version: "5.7.3", triggersVersion: "23", jobDataVersion: "26", settingsVersion: "2", pauseWindowsVersion: "1", credProviders: ["openrouter", "anthropic"], backends: { default: "local", blessed: ["local"] }, concurrency: "2", budgetRunning: String(Array.isArray(h.jobs) ? h.jobs.length : 0), usedMemMiB: "0", usedCpuCenti: "0", ...hostCron("9f3a1c0d4b2e7a61", 1, zones && i === 1 ? "UTC" : "Europe/Amsterdam") }));
+  const hosts = base.hostBudgets.map((h, i) => ({ ...h, image: "pi-job:5.7.3", version: "5.7.3", triggersVersion: "23", jobDataVersion: "26", settingsVersion: "2", pauseWindowsVersion: "1", credProviders: ["openrouter", "anthropic"], backends: { default: "local", blessed: ["local"] }, concurrency: "2", budgetRunning: String(Array.isArray(h.jobs) ? h.jobs.length : 0), usedMemMiB: "0", usedCpuCenti: "0", ...(zones && i === 1 ? hostCron("5be09a7d21c4f836", 1, "UTC") : hostCron("9f3a1c0d4b2e7a61", 1)) }));
   const all = apart ? [...hosts, { ...hosts[0], name: "build3", jobs: [], ...hostCron("0c4e8b2a6f1d3957", 0) }] : hosts;
   return {
     ...base,
@@ -192,7 +192,7 @@ export const AUTOMATION_DRAW = Object.freeze({
   "automation-history.operator": () => drawAutomation({ page: "trigger-history" }),
   "automation-schedule-unserved.operator": () => drawAutomation({ index: 0 }),
   "automation-schedule-held.operator": () => drawAutomation({ index: 0, state: { apart: true, zones: true, installed: true } }),
-  "automation-schedule-elsewhere.operator": () => drawAutomation({ index: 0, state: { installed: true }, fire: { refusal: "This cron trigger is served on another host. Fire it from that host's console. Nothing was queued." }, zone: { zone: "Europe/Amsterdam", hosts: ["mini2"] } }),
+  "automation-schedule-elsewhere.operator": () => drawAutomation({ index: 0, state: { installed: true }, fire: { refusal: "This cron trigger is served on another host. Fire it from that host's console. Nothing was queued.", why: "elsewhere" }, zone: { zone: "Europe/Amsterdam", hosts: ["mini2"] } }),
 });
 
 export const AUTOMATION_PANEL_STATES = Object.freeze(Object.keys(AUTOMATION_DRAW));

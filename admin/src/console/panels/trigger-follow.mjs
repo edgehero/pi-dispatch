@@ -1,5 +1,5 @@
 /**
- * An automation's follow-ups on its page (issue #1309 part 3): the WorkAutomation card's Follow-ups (`p-wat-follow`) on its
+ * An automation's follow-ups on its page (issue #1309 part 3): the WorkAutomation card's Follow-ups (`p-wa1-follow`) on its
  * Overview, what its settings come to and what they did, and on its Edit tab, for a person who may change them, the
  * WorkAutomationEdit card's form (`p-trigger-follow-edit`, issue #1359).
  *
@@ -94,17 +94,17 @@ export const FOLLOW_HELP = Object.freeze({ what: "Follow-ups", body: "Each is a 
 const wfCard = (title, body) => html`<div class="wf-card"><div class="wf-card__h"><h2>${title}</h2>${ui.tip(FOLLOW_HELP)}</div>${body}</div>`;
 
 /**
- * How many came to a person, its count a link to the automation's Tasks tab (#1462): "1, after the same checks failed again", the
+ * How many came to a person, its count a link to the automation's Tasks tab kept to those tasks (`?show=came`, #1462): "1, after the same checks failed again", the
  * 1 a link. The words alone where none came or none was read.
  */
 function cameHtml(v, totals) {
   const text = followUpCameText(totals);
   const m = /^(at least )?(\d+)(.*)$/.exec(text);
   if (m === null || Number(m[2]) === 0 || !Number.isSafeInteger(v.query?.index)) return text;
-  return html`<span>${m[1] ?? ""}<a class="link" href="${hrefOf("trigger-tasks", { index: v.query.index })}">${m[2]}</a>${m[3]}</span>`;
+  return html`<span>${m[1] ?? ""}<a class="link" href="${hrefOf("trigger-tasks", { index: v.query.index, show: "came", ...(typeof v.query.becauseRun === "string" ? { becauseRun: v.query.becauseRun } : {}) })}">${m[2]}</a>${m[3]}</span>`;
 }
 
-/** `p-wat-follow`: the WorkAutomation card's Follow-ups, on an automation's Overview (issue #1359). */
+/** `p-wa1-follow`: the WorkAutomation card's Follow-ups, on an automation's Overview (issue #1359). */
 export function triggerFollowUps(v) {
   const s = settingsOf(v);
   if (s === null) return null;
@@ -117,7 +117,7 @@ export function triggerFollowUps(v) {
   // On a forge that only records, turning them on starts nothing until its checks are measured.
   const starts = s.why !== "forge-not-measured" && FOLLOW_UP_ACTS[t.forge] === true;
   // Change opens the form on the automation's Edit tab (issue #1359), where the page's other forms are.
-  const change = `${hrefOf("trigger-edit", { index: v.query.index })}#p-trigger-follow-edit`;
+  const change = `${hrefOf("trigger-edit", { index: v.query.index, ...(typeof v.query.becauseRun === "string" ? { becauseRun: v.query.becauseRun } : {}) })}#p-trigger-follow-edit`;
   const acts = mayChange(v)
     ? html`<div class="tk__acts">${ui.btn({ href: change, kind: ["sm"], icon: "edit", label: FOLLOW_WORDS.change })}${said !== "on" ? button("on", FOLLOW_WORDS.turnOn, starts ? ["sm", "paid"] : ["sm"], false) : atOnceLabels(s).includes(FOLLOW_WORDS.toShadow) ? button("shadow", FOLLOW_WORDS.toShadow, ["sm", "ghost"], true) : null}${said === "off" ? null : button("off", FOLLOW_WORDS.turnOff, ["sm", "ghost"], true)}</div>`
     : null;

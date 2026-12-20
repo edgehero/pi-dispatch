@@ -1069,7 +1069,7 @@ const FOLLOW_CONFIRM = Object.freeze({
     const entry = followEntry({}, { mode: "shadow", maxItemUsd: "6.00" });
     const answer = await followUpWorld(entry, [{ id: "web", members: ["github:acme/web"] }]).preview("trigger-follow-up", { index: 0, pageDigest: triggerEntryDigest(entry), mode: "on" });
     // Issue #1359: Turn on is on the Overview's Follow-ups card.
-    return openSlotAfter(String(await followPage({ entry, totals: SHADOW_TOTALS })), "p-wat-follow", { inner: answerHtml(answer, 200, "follow-ups turned on") });
+    return openSlotAfter(String(await followPage({ entry, totals: SHADOW_TOTALS })), "p-wa1-follow", { inner: answerHtml(answer, 200, "follow-ups turned on") });
   },
   "project-follow-ups-preview.operator": async () => {
     const answer = await followUpWorld(FOLLOW_ENTRY, [{ id: "billing", members: ["github:acme/billing"], followUps: false }]).preview("project-follow-ups", { project: "billing", on: true });
@@ -1601,7 +1601,7 @@ const DRAW = {
     const triggersPath = await automationTriggersPath();
     const entry = JSON.parse(nodeFs.readFileSync(triggersPath, "utf8")).triggers[1];
     const answer = await actionWorld({ mergeGrantMode: createMergeGrantModeActions({ paths: { triggersPath }, now: () => NOW }) }).preview("merge-grant-on", { index: 1, pageDigest: triggerEntryDigest(entry) });
-    return openSlotAfter(await AUTOMATION_DRAW["automation-merging.operator"](), "p-wat-grant", { inner: answerHtml(answer, 200, "its grant's shadow turned off") });
+    return openSlotAfter(await AUTOMATION_DRAW["automation-merging.operator"](), "p-wa1-grant", { inner: answerHtml(answer, 200, "its grant's shadow turned off") });
   },
   ...RUN_CARD_STATES,
   // ConfirmStates: the slot in every state, after the card that asked.

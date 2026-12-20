@@ -3108,7 +3108,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
   every role's; the frontmatter's text and the commit's author an operator's alone; an agent's copy shall hold no step's
   name and no text. Only an operator's page shall set a read going; a viewer's with nothing read yet shall say so. Where nothing
   is listed the reason shall come first, with what to do where no other try mends it. A trigger's page shall open its skill's steps with the file and the
-  commit, in up to 5 of the places its jobs run (`p-trigger-steps`), and the run page shall name the skill a step calls
+  commit, in up to 5 of the places its jobs run (Inside Build on its chain, `p-wa1-chain`, since #1359), and the run page shall name the skill a step calls
   under it, and a skill's possible calls, marked as a guess, where it declares no steps. Given a hostile `SKILL.md`, a
   repository that is too large, slow, gone, redirecting or refusing, a credential that must not leave, a folder only, no
   skill, a stopped worker and a Valkey that does not answer, each has a test: `worker/test/repository-skills.test.mjs`,
@@ -4594,6 +4594,11 @@ writes retain their existing interactive confirmation. This adds no unattended p
     `p-trigger-run`, `p-trigger-edit`, `p-trigger-trust`, `p-trigger-kinds` and `p-trigger-change` explain selectors,
     authorization, last-24-hour count and metered spend, last five runs, jobs in line, what its jobs get, every other
     run field and its fallback, trust, cron health, one-shot state and the worker's actual trigger-skew refusals.
+    **AMENDED 2026-12-20 (#1359)**: this page is an automation's own page with five tabs (the top bullet, "one automation's own
+    page"). `p-trigger-on`, `p-trigger-run` and `p-trigger-edit` are on its Edit tab (`trigger-edit`), with every run field and
+    its fallback in `p-wae-settings` and the trust model in `p-wae-trust`, which replaces `p-trigger-trust`; `p-trigger-runs`,
+    `p-trigger-gets`, `p-trigger-gets-how`, `p-trigger-kinds` and `p-trigger-change` are on its History tab (`trigger-history`),
+    until those tabs' own cards are built.
     **AMENDED 2026-11-28 (#1078)**: and its pool refusals: Before you change it (`p-trigger-change`) also names a job in line the
     worker's own pool check refuses on the file as it stands, as `model-selection-policy-changed (its model pool)`, where it read
     "trigger changed" for a row with no field. Golden: `trigger-pool-refused.operator`.

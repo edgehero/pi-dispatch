@@ -241,7 +241,7 @@ const textOf = (page) => page.replace(/<[^>]+>/g, " ").replace(/&#39;/g, "'").re
 const panel = (page, id) => page.slice(page.indexOf(`id="${id}"`), page.indexOf("data-panel", page.indexOf(`id="${id}"`) + 60));
 
 test("the page: an operator gets Change and the two stops at once, a viewer the same facts and no control, an agent no card, a read-only console no control", async () => {
-  const own = panel(String(await followPage()), "p-wat-follow");
+  const own = panel(String(await followPage()), "p-wa1-follow");
   assert.equal((own.match(/data-at-once/g) ?? []).length, 2, "Put in shadow and Turn off alone");
   assert.match(textOf(own), /Change Put in shadow Turn off Put in shadow and Turn off apply at once, with an Undo: they only stop new runs\. Change shows what it may cost first\./);
   // Issue #1359: the card that says how a change applies is on the History tab, where no follow-up press is, so it names none.
@@ -249,10 +249,10 @@ test("the page: an operator gets Change and the two stops at once, a viewer the 
   assert.doesNotMatch(how(String(await followPage({ page: "trigger-history" }))), /Under Follow-ups/);
   for (const page of [await followPage({ role: "viewer" }), await followPage({ entry: followEntry({}, { mode: "off" }) }), await followPage({ readOnly: true })]) assert.doesNotMatch(String(page), /Put in shadow and Turn off apply at once|Turn off applies at once/);
   // On GitLab they are in shadow whatever the automation says, so nothing offers to put them there, and turning them on is no paid button.
-  const gitlab = panel(String(await followPage({ entry: followEntry({ kind: "gitlab" }, { mode: "on" }) })), "p-wat-follow");
+  const gitlab = panel(String(await followPage({ entry: followEntry({ kind: "gitlab" }, { mode: "on" }) })), "p-wa1-follow");
   assert.doesNotMatch(textOf(gitlab), /Put in shadow|Each is a paid run/);
   assert.match(textOf(gitlab), /Change Turn off Turn off applies at once/);
-  assert.doesNotMatch(panel(String(await followPage({ entry: followEntry({ kind: "gitlab" }, { mode: "shadow" }) })), "p-wat-follow"), /btn--paid/);
+  assert.doesNotMatch(panel(String(await followPage({ entry: followEntry({ kind: "gitlab" }, { mode: "shadow" }) })), "p-wa1-follow"), /btn--paid/);
   // The form is named for what it does, stands right under what starts it on the Edit tab, and shows an amount as one; Change
   // on the Overview's card opens it there.
   assert.match(own, /href="\/automation\/triggers\/1\/edit#p-trigger-follow-edit"/);
@@ -268,8 +268,8 @@ test("the page: an operator gets Change and the two stops at once, a viewer the 
   assert.doesNotMatch(String(await followPage({ readOnly: true })), /data-action="trigger-follow-up"/);
   assert.doesNotMatch(String(await followPage({ role: "agent" })), /Follow-ups/);
   const { resume, followUp, ...run } = FOLLOW_ENTRY.run;
-  assert.match(textOf(panel(String(await followPage({ entry: { on: FOLLOW_ENTRY.on, run } })), "p-wat-follow")), /None: a follow-up goes on in the run's own session/);
-  assert.doesNotMatch(String(await followPage({ entry: { on: { type: "comment", phrase: "/pi" }, run: { kind: "github", flow: "fix" } } })), /id="p-wat-follow" data-panel><div/);
+  assert.match(textOf(panel(String(await followPage({ entry: { on: FOLLOW_ENTRY.on, run } })), "p-wa1-follow")), /None: a follow-up goes on in the run's own session/);
+  assert.doesNotMatch(String(await followPage({ entry: { on: { type: "comment", phrase: "/pi" }, run: { kind: "github", flow: "fix" } } })), /id="p-wa1-follow" data-panel><div/);
 });
 
 test("the four reasons are the worker's own list and words, for as many tries as the automation allows", () => {
@@ -517,7 +517,7 @@ test("this deployment's limit caps what the page and a project's switch say, and
     const snapshot = { readAt: NOW, triggers: { triggers: [{ ...rm.normalizeTriggerForDisplay(FOLLOW_ENTRY), index: 0 }] }, runs: [], waiting: { rows: [] }, schedulers: [], settings: { overlay: {} }, ...over };
     const fleet = { snapshot: async () => snapshot, followUpTotals: async (_detail, opts) => { asked.push(opts.whole); return { ...FOLLOW_TOTALS, ...(opts.whole ? {} : { partial: true }) }; } };
     const data = await loadPageData("trigger", { index: 0 }, { now: () => NOW, env: {}, paths: { settingsFile }, fs, fleet }, { role: "viewer" });
-    return textOf(panel(String((await renderPage("trigger", { query: { index: 0 }, session: { name: "watcher", role: "viewer" }, data })).html), "p-wat-follow"));
+    return textOf(panel(String((await renderPage("trigger", { query: { index: 0 }, session: { name: "watcher", role: "viewer" }, data })).html), "p-wa1-follow"));
   };
   const whole = await load({ recordsWhole: true });
   assert.match(whole, /Each may cost \$0\.75, this deployment's limit/);

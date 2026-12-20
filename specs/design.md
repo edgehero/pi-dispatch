@@ -22364,7 +22364,7 @@ file is the last problem, after every one the card orders. No golden draws it: t
 - **Three answers for a file, never one** (the card's words, corrected with it): its steps do not read and pi still loads it;
   pi skips it, whole, so a run works without it; it did not open, or the machine was too busy to
   read it, and nothing is said of what pi does, nor that a skill of another name is not there.
-- **On a trigger's page** (`p-trigger-steps`): the steps of its skill in the first 5 places its jobs run, with the file and
+- **On a trigger's page** (Inside Build on its chain, `p-wa1-chain`, since #1359): the steps of its skill in the first 5 places its jobs run, with the file and
   the commit, or the reason there are none. A repository in no project is read by nobody, and the card says so.
 - **Residuals**: a page that nobody opens reads nothing, so its first look says "Reading" for some seconds. A host that
   resolves a package or a skills folder its answer left out (a list past 1 MiB) is said to hold more. A proxy named in the

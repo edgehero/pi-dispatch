@@ -16,14 +16,14 @@
     "Its merge grant",
     "In shadow"
    ],
-   "as": "p-wat-grant",
+   "as": "p-wa1-grant",
    "reason": "Issue #1359: the grant's card on an automation's Merging tab (the WorkAutomation card's)"
   },
   {
    "el": "p-trigger-merge-on",
    "kind": "panel",
    "status": "new",
-   "as": "p-wat-grant",
+   "as": "p-wa1-grant",
    "source": "admin/src/console/panels/automation-page.mjs#automationGrant",
    "golden": [
     "panels/automation-grant-on.operator"
@@ -35,7 +35,7 @@
    "el": "p-trigger-merge-floor",
    "kind": "panel",
    "status": "new",
-   "as": "p-wat-floor",
+   "as": "p-wa1-floor",
    "source": "admin/src/merge-gate-view.mjs#MERGE_FLOOR_LINES",
    "golden": [
     "panels/trigger-merge-grant.operator",
@@ -48,7 +48,7 @@
    "el": "p-trigger-merge-branch",
    "kind": "panel",
    "status": "new",
-   "as": "p-wat-branch",
+   "as": "p-wa1-branch",
    "source": "admin/src/console/panels/automation-page.mjs#automationBranch",
    "golden": [
     "panels/automation-merging.operator"

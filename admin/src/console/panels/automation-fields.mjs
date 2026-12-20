@@ -18,6 +18,13 @@ import { foldHtml } from "../needs-you.mjs";
 import { count, shownPath } from "./common.mjs";
 import { EDIT_FIELDS, HAND_FIELDS } from "./trigger.mjs";
 
+/**
+ * How long a worker keeps a run's session by default, so a follow-up or the next run on its item can go on in it: the worker's
+ * own default (`sessionsTtlDays`, worker/src/config.mjs), held to it by a test.
+ */
+export const AUTOMATION_SESSION_DAYS = 14;
+const SESSION_DAYS = AUTOMATION_SESSION_DAYS;
+
 export const AUTOMATION_FIELDS_WORDS = Object.freeze({
   settingsTitle: "Every field",
   settingsHelp: Object.freeze({ what: "Every field", body: "Every field of this automation, as its file holds it, with what the deployment does where it sets none. What its jobs get on each machine is under History.", docs: "docs/triggers.md#optional-run-fields" }),
@@ -148,7 +155,7 @@ export function automationTrust(view) {
         check("spend", "Within the caps", "the rows of What applies, money last"),
       ];
   const session = [
-    ...(cron || local ? [] : [t.resume === true ? check("comment", "It keeps its session", "the next run on the same issue goes on where the last one stopped") : check("comment", "It keeps no session", "each run starts afresh")]),
+    ...(cron || local ? [] : [t.resume === true ? check("comment", "It keeps its session", `the next run on the same issue goes on where the last one stopped, within ${SESSION_DAYS} days by default: each machine keeps a session that long`) : check("comment", "It keeps no session", "each run starts afresh")]),
     check("pr", t.mayMerge === true ? "It may merge" : "Nothing merges by itself", t.mayMerge === true ? "its agent may land its own change through the forge's checks and approvals when its flow or instructions ask for it; a job queued before this was set does not gain it" : "a merge grant or a person merges, on the Merging tab"),
     ...(row === null ? [] : [check("runs", `It is row ${row} of the triggers file`, "a row added above it, or one deleted there, gives it another number and another address")]),
   ];

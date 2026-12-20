@@ -347,7 +347,8 @@ const page = (label, name, query = null, anchor = null) => ({ kind: "page", labe
 /** A command a person runs on a host. */
 const cli = (label, command) => ({ kind: "cli", label, command });
 
-const editTrigger = (row) => (Number.isSafeInteger(row.trigger) ? [page("Edit its trigger", "trigger", { index: row.trigger })] : []);
+// Issue #1359: its Edit tab, where the fields that make it wait are changed.
+const editTrigger = (row) => (Number.isSafeInteger(row.trigger) ? [page("Edit its trigger", "trigger-edit", { index: row.trigger })] : []);
 const hostPage = (row) => (nameOf(row.host) !== null ? [page(`Open ${row.host}`, "host", { name: row.host })] : [page("Open Fleet", "fleet")]);
 const holderRun = (row) => (nameOf(row.holder) !== null ? [page("Open the run it waits for", "run", { id: row.holder })] : []);
 const limits = page("Change the limit", "config", null, "cf-scoped-limits");

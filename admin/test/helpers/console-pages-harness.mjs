@@ -969,7 +969,8 @@ export function assertClean(key, html) {
 export function assertPanelsMatch(key, page) {
   assert.ok(page.panels.length > 0, `${key} has panels`);
   for (const { id, html } of page.panels) {
-    assert.match(id, /^(?:p|cf)-[a-z-]+$/, `${key}: panel id ${id}`);
+    // A card's ids may hold a digit (WorkAutomation's `p-wa1-`, issue #1359), as the card names them.
+    assert.match(id, /^(?:p|cf)-[a-z0-9-]+$/, `${key}: panel id ${id}`);
     const tag = SHELL_PANEL_IDS.includes(id) ? "span" : ["p-wt-head", "p-wco-head"].includes(id) ? "div" : "section";
     assert.ok(page.html.includes(`<${tag} id="${id}" data-panel>${html}</${tag}>`), `${key}: panel ${id} is the page's ${tag}, byte for byte`);
   }

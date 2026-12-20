@@ -114,7 +114,7 @@ function slotOf(page) {
   const tag = new RegExp(`<div id="${CONFIRM_SLOT_ID}" class="cslot" role="region" aria-live="polite" aria-label="Preview"( hidden)?>`).exec(page);
   if (!tag) return null;
   const before = page.slice(0, tag.index);
-  const panel = [...before.matchAll(/<section id="((?:p|cf)-[a-z-]+)" data-panel>/g)].at(-1)?.[1] ?? null;
+  const panel = [...before.matchAll(/<section id="((?:p|cf)-[a-z0-9-]+)" data-panel>/g)].at(-1)?.[1] ?? null;
   return { open: tag[1] === undefined, at: tag.index, panel, closesWrapper: before.endsWith("</section></div>"), closesPanel: before.endsWith("</section>"), body: page.slice(tag.index + tag[0].length) };
 }
 
@@ -310,8 +310,8 @@ test("the overview's states: all clear, the first run for each role, each kind o
   // A scheduler's overdue next run, named by its trigger and its run time (the raw id in its title): its cron trigger's
   // Edit, and no Cancel, which the queue would refuse.
   const due = panelOf(pages["waitlist-due.operator"], "p-waitlists");
-  // Issue #1298: its id opens its run, and the row says what a person can do (Fleet) beside its trigger's Edit.
-  assert.match(due, /<span class="code" title="repeat:hourly-sync:\d+">hourly-sync, <time[^>]*>[^<]+<\/time> run<\/span><\/a><span class="wl__t">Due since <time[^>]*>[^<]+<\/time>; no worker has taken it\. What you can do: <span class="wl__do"><a class="link" href="\/fleet">Open Fleet<\/a><\/span><\/span><a class="btn btn--sm btn--ghost" href="\/automation\/triggers\/4">Edit<\/a><\/li>/);
+  // Issue #1298: its id opens its run, and the row says what a person can do (Fleet) beside its trigger's Edit, its Edit tab (#1359).
+  assert.match(due, /<span class="code" title="repeat:hourly-sync:\d+">hourly-sync, <time[^>]*>[^<]+<\/time> run<\/span><\/a><span class="wl__t">Due since <time[^>]*>[^<]+<\/time>; no worker has taken it\. What you can do: <span class="wl__do"><a class="link" href="\/fleet">Open Fleet<\/a><\/span><\/span><a class="btn btn--sm btn--ghost" href="\/automation\/triggers\/4\/edit">Edit<\/a><\/li>/);
   assert.equal((due.match(/data-action="cancel-queued"/g) ?? []).length, 1, "Cancel for the job that never started alone");
   // The registry's notes on a host.
   assert.ok(panelOf(pages["system-host-skew.operator"], "p-hosts").includes(esc("build3's clock is about 1m 48s behind this console's: its beat says 2m ago, and Valkey last refreshed its row 12s ago.")), "the skew");

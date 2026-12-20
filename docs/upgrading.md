@@ -451,10 +451,10 @@ is one tab further. The addresses themselves, and `/config/trigger?index=` that 
 
 Doctor now names the line that says whether a worker has a merge identity: `merge.identity`, or `merge.identity-none` where
 a GitHub grant is declared and none is set up, in the results it publishes (`doctor:h:<name>`). The Merging tab reads them
-per machine. A machine whose doctor last ran on an earlier release reads "not said: its doctor ran before this release"
+per machine, for a GitHub grant. A machine whose doctor last ran on an earlier release reads "not in its last doctor run"
 until doctor runs there again after its upgrade, so upgrade workers in any order and run doctor on each. No stored state
 changes format and nothing migrates. Rolling the console back leaves the ids unread; rolling a worker back makes its row
-read as not said.
+read as not in its last doctor run.
 
 ## 5.7.8: a draft is never ready to merge, and a receipt whose post failed is tried again
 

@@ -43,7 +43,8 @@ export const CANARY_UNCONFIRMED = "A run may have been queued and one start of t
 const firedAs = (canary) => (canary ? ["the canary", "canary"] : ["Fire now", "Fire now"]);
 
 /**
- * `{ plan } | { refusal } | { unreachable }`; no hourly counter is changed by this read.
+ * `{ plan } | { refusal, why? } | { unreachable }`; no hourly counter is changed by this read. `why` is `elsewhere` where another
+ * host serves the schedule.
  *
  * Its two Valkey reads (the queue's scheduler, the hour's count) are ONE step that ends at `planTimeoutMs` (issue #961):
  * the queue is the console's bounded kind, so a read that was sent ends at the command bound, and a queue built while
@@ -78,7 +79,8 @@ export async function planTriggerFire({
     if (fileCase === "unreadable") return { refusal: `The triggers file ${FILE_WORDS.unreadable}. Nothing was queued.` };
     return { refusal: `The triggers file ${FILE_WORDS.refused}. Run pi-dispatch doctor and fix its named check. Nothing was queued.` };
   }
-  if (!schedule || schedule.unserved) return { refusal: "This cron trigger is served on another host. Fire it from that host's console. Nothing was queued." };
+  // `why` (issue #1359): an automation's page says another machine serves it by this word, never by the sentence's.
+  if (!schedule || schedule.unserved) return { refusal: "This cron trigger is served on another host. Fire it from that host's console. Nothing was queued.", why: "elsewhere" };
   // Issue #834: the admission below is a local flow's, which a cron run on a repository does not have.
   if (schedule.data?.kind !== "local") return { refusal: "A cron run on a repository is fired by its schedule, or by a person with pi-dispatch run --trigger on its worker host. Nothing was queued." };
   if (schedule.data?.command !== undefined) return { refusal: "A run.command trigger cannot be fired from the console or a tool. Nothing was queued." };

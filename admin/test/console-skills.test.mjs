@@ -87,7 +87,7 @@ test("a file the machine was too busy to read, or that did not open, may be any 
   // On the trigger's page, where pi may well load the file: not that it skips it. Inside Build on its chain (issue #1359).
   for (const [state, want] of [["busy", /acme\/web: the machine was too busy to read \.pi\/skills\/triage\/SKILL\.md \./], ["shut", /acme\/web: \.pi\/skills\/triage\/SKILL\.md did not open, or is past what is read here, so what a run does with it is not said\./]]) {
     const { data } = await load("trigger", "index=1", { role: "operator" }, { kept: leftOut(["triage"], state) });
-    const text = textOf((await pagePanels("trigger", { query: { index: 1 }, session: { name: "ops", role: "operator" }, data })).find((p) => p.id === "p-wat-chain").html);
+    const text = textOf((await pagePanels("trigger", { query: { index: 1 }, session: { name: "ops", role: "operator" }, data })).find((p) => p.id === "p-wa1-chain").html);
     assert.match(text, want);
     assert.doesNotMatch(text, /pi skips|finds no skill/);
   }
@@ -275,7 +275,7 @@ test("a trigger's page opens its skill's steps in each place its jobs run, with 
   const draw = async (index, who = { role: "operator" }, over) => {
     const { data, asked } = await load("trigger", `index=${index}`, who, over);
     const panels = await pagePanels("trigger", { query: { index }, session: { name: "ops", role: who.role }, data });
-    return { asked, text: textOf(panels.find((p) => p.id === "p-wat-chain").html), data };
+    return { asked, text: textOf(panels.find((p) => p.id === "p-wa1-chain").html), data };
   };
   const label = await draw(0);
   assert.deepEqual(label.asked, [{ members: [REPO], hosts: ["mini1", "mini2"], ask: true }]);
