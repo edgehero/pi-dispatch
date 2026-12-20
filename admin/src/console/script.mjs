@@ -2894,9 +2894,9 @@ ${FIT_JS}
       var next = boxes[i].value.trim();
       // Issue #1456: a limit's box beside its No limit sends the word while that is ticked, and its number else.
       var lifted = getsNoLimit(form, boxes[i].name);
-      if (lifted !== null && (lifted.checked !== lifted.defaultChecked || (!lifted.checked && getsTextMoved(boxes[i])))) { out[boxes[i].name] = lifted.checked ? "none" : next === "" ? null : boxes[i].getAttribute("data-gets-type") === "int" && /^\d+$/.test(next) ? Number(next) : next; continue; }
+      if (lifted !== null && (lifted.checked !== lifted.defaultChecked || (!lifted.checked && getsTextMoved(boxes[i])))) { out[boxes[i].name] = lifted.checked ? (lifted.getAttribute("data-gets-nolimit-sends") === "null" ? null : "none") : next === "" ? null : boxes[i].getAttribute("data-gets-type") === "int" && /^\\d+$/.test(next) ? Number(next) : next; continue; }
       if (lifted !== null) continue;
-      if (getsTextMoved(boxes[i])) out[boxes[i].name] = next === "" ? null : boxes[i].getAttribute("data-gets-type") === "int" && /^\d+$/.test(next) ? Number(next) : next;
+      if (getsTextMoved(boxes[i])) out[boxes[i].name] = next === "" ? null : boxes[i].getAttribute("data-gets-type") === "int" && /^\\d+$/.test(next) ? Number(next) : next;
     }
     // Issue #1359: a run option's switch is true or false as it stands once moved (\`data-gets-bool\`).
     var bools = ownedBy(form, "[data-gets-bool]");

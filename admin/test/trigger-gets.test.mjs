@@ -431,3 +431,30 @@ test("agent reads retain only the closed random pool metadata, never host state 
   assert.deepEqual(agentReadProjection({ modelSelection }), { modelSelection: { strategy: "random", candidates: ["openai/gpt-5"], previous: "anthropic/claude-haiku-4-5" } });
   assert.deepEqual(agentReadProjection({ modelSelection: { strategy: "random", candidates: ["<private>"] } }), { modelSelection: null });
 });
+
+test("issue #1359: No limit sends the word over its box, a list-price No limit takes the key away, and a run option is true or false as it stands", async () => {
+  const entry = { ...GETS_ENTRY, run: { ...GETS_ENTRY.run, maxTurns: 60, maxSubscriptionUsd: "20.00" } };
+  const w = runConsoleScript(CONSOLE_SCRIPT, await triggerGetsPage({ entry }));
+  const form = w.document.querySelector('form[data-action="trigger-environment-edit"]');
+  const change = (el) => el.dispatchEvent(new Event("change", { bubbles: true }));
+  const send = () => { w.submit(form); return w.fetch.calls.at(-1).body; };
+  const turns = form.querySelector('[data-gets-nolimit="maxTurns"]');
+  turns.checked = true;
+  change(turns);
+  assert.equal(send().maxTurns, "none", "the word, never 0");
+  assert.equal(form.querySelector("[data-gets-words]").textContent, "no limit on turns.");
+  turns.checked = false;
+  change(turns);
+  const box = form.querySelector('input[name="maxTurns"]');
+  box.value = "40";
+  box.dispatchEvent(new Event("input", { bubbles: true }));
+  assert.equal(send().maxTurns, 40, "a number, as a number");
+  const plan = form.querySelector('[data-gets-nolimit="maxSubscriptionUsd"]');
+  plan.checked = true;
+  change(plan);
+  assert.equal(send().maxSubscriptionUsd, null, "no limit on a plan is no allowance at all");
+  const steps = form.querySelector('[data-gets-bool="progress"]');
+  steps.checked = !steps.checked;
+  change(steps);
+  assert.equal(send().progress, steps.checked);
+});
