@@ -265,7 +265,9 @@ test("no golden points a person at a file, a variable or a command but those lis
  * no browser may make (REQ-SANDBOX-BROWSER-GATEWAY).
  */
 const SECTION_D_PAGES = /^(?:login|login-code|panels\/login-[a-z-]+|error-503|error-421|panels\/venue-[a-z-]+|panels\/restart-needed(?:-managed)?)$/;
-const SECTION_D_WORDS = Object.freeze(["PI_CONSOLE_READ_ONLY=1", "It is off by default and enabled by hand per host."]);
+// Issue #1359: Check a whole triggers file says where a file it checks comes from (the WorkEventCheck card's words), and sends
+// no one to edit one: the console checks it and writes nothing.
+const SECTION_D_WORDS = Object.freeze(["PI_CONSOLE_READ_ONLY=1", "It is off by default and enabled by hand per host.", "From git, or edited by hand: check it before it replaces the one in use."]);
 
 test("section D is what stays outside the browser for good, and every other entry names the pull request that removes it", () => {
   const list = readList();

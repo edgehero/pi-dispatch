@@ -10754,6 +10754,8 @@ test("doctor.mjs reads no service key from this shell outside the resolver: ever
 		// Issue #1006: serve's rule for each forge's webhook block, which reads that forge's variables alone.
 		forgeWebhookFaults: (e) => ["gitlab", "forgejo", "azure"].flatMap((kind) => cfg.forgeWebhookFaults(kind, e)),
 		forgeWebhookNamed: (e) => ["gitlab", "forgejo", "azure"].map((kind) => cfg.forgeWebhookNamed(kind, e)),
+		// Issue #1359: the triggers file's place, in a leaf of its own since the console's whole-file check finds it too.
+		triggersPath: async (e) => (await import("../src/triggers-path.mjs")).triggersPath(e, "/nonexistent-1359"),
 	};
 	assert.deepEqual([...handedEnv].filter((n) => !Object.hasOwn(probes, n)).sort(), [], "every imported helper doctor hands env to is probed here");
 	const probedReads = {};

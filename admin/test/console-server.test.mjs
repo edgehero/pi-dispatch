@@ -2565,7 +2565,9 @@ test("the whole-file check refuses what it does not take before anything reads i
     assert.equal(res.status, 400, JSON.stringify(body).slice(0, 40));
     assert.match(res.json().html, /It could not be checked/);
   }
-  assert.equal((await c.send({ method: "POST", path: "/api/triggers-file-check", headers: c.writeHeaders({ cookie }), body: "x".repeat(FILE_CHECK_BODY_BYTES + 1) })).status, 413);
+  // Refused from its declared length before a byte of it is read (writing the whole body into a socket the server closes on its
+  // answer fails the writer with EPIPE under load, which is no answer of the server's).
+  assert.equal((await c.send({ method: "POST", path: "/api/triggers-file-check", headers: c.writeHeaders({ cookie, "content-length": String(FILE_CHECK_BODY_BYTES + 1) }), body: "{}" })).status, 413);
   assert.equal(calls, 0, "nothing past the guards was asked");
   const failed = await c.post("/api/triggers-file-check", { text: "{}" }, { cookie });
   assert.equal(failed.status, 503);
