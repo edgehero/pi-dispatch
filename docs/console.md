@@ -4778,7 +4778,8 @@ disabled and says why, so nothing typed can reach the address bar.
 **Automations > Map** (`/automation/map`, the WorkFlowsMap card) draws which automation starts which skill, what each skill
 calls or chained to, and what nothing reaches, from the triggers file, the folders' skills at their newest commit and the
 last 30 days of run records. It was Spend's Flows map: `/spend/flows` and `/insights/flows` answer with a 308 to it, keeping
-`view`, `select` and `paths` and leaving Spend's `range` and `project`, which it does not take.
+`view`, `select`, `paths` and `project` and leaving Spend's `range`, which it does not take. With `project=<id>` it counts
+the runs and money of that project's records alone, says so beside the map, and links back to every project.
 
 - **The groups**: one for each forge, and for each folder this machine cannot read, whose skills are drawn not read here; one
   for each folder read here, with its newest commit and how many skills it has; and one for a starter's own skills (a rule's
@@ -4800,17 +4801,20 @@ last 30 days of run records. It was Spend's Flows map: `/spend/flows` and `/insi
   spent it, with **Open the automation** and **Its runs**. The selection is the address (`?select=<index>`), so it works
   without the script, and Escape lets go of it.
 - **Map and List**: `view=list` says the same in words, a row a rule, with what nothing reaches under it, and needs no
-  script. The map keeps its size and scrolls inside its card on a phone; the zoom buttons, Ctrl or Cmd with the wheel and a
-  drag move it, and the zoom and where it was scrolled are kept across a selection in the address's fragment.
+  script. The map keeps its size and scrolls inside its card on a phone; the zoom buttons (Fit puts the whole map's width in
+  its card), Ctrl or Cmd with the wheel and a drag move it, and the zoom, where it was scrolled and the focus on the chip
+  pressed are kept across a selection.
 - **Not on the map** counts what it does not draw: runs whose rule is no longer there, chains refused by the gate or the
   limits, chains no one folder here holds, what it left out past its bounds (16 folders, 64 skills a folder), a shared or a
   rule's skills folder that could not be read, and the always-on and learning automations, which run no skill of a
-  repository. Where the triggers file is missing or does not load, a banner says so and nothing else is drawn.
+  repository. Where the triggers file is missing or does not load, a banner says so and nothing else is drawn. Where the
+  run records could not be read, it says so, and each rule's runs and money read "not read", never none.
 
 It reads and changes nothing, so a viewer and a read-only console have the whole page. Whole folder paths are an operator's,
 with **Show full paths** (`paths=full`), for as long as the address says so; a viewer reads a folder's last name. An agent
-token's copy keeps each rule's number, runs and money, the skills and their states and the lines, and no rule's name, labels
-or folder: its rules stand in a group that says where is not said.
+token's copy keeps each rule's number, runs and money, the skills with their states and warnings, the lines, and a name of
+one plain word; never a rule's labels, phrase or actions, a name with a space in it, or a folder's path: its rules stand in a
+group that says where is not said, and a file that does not load is said in one word.
 
 ### Fire a cron trigger now
 

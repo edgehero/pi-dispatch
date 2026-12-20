@@ -579,9 +579,10 @@ wrote, and its Pause writes over no pause stored since its preview; the key keep
 ## Next release: Automations > Map
 
 Spend's Flows map is [Automations > Map](console.md#the-map), at `/automation/map`, drawn from its card. `/spend/flows`, and
-`/insights/flows` from before 5.6.0, answer with a redirect to it that keeps a link's `view`, `select` and `paths`, so a
-bookmark or a link in an issue keeps working; Spend's `range` and `project` are left out, since the map counts its runs and
-its money over one window, the last 30 days of run records, where the Flows map drew Spend's range beside them. Spend has four
+`/insights/flows` from before 5.6.0, answer with a redirect to it that keeps a link's `view`, `select`, `paths` and
+`project`, so a bookmark or a link in an issue keeps working, narrowed to its project as before; Spend's `range` is left out,
+since the map counts its runs and its money over one window, the last 30 days of run records, where the Flows map drew
+Spend's range beside them. Spend has four
 views. Nothing is stored that was not stored before, no worker, receiver or job image needs the console's release, and rolling
 the console back brings the Flows map back at its address.
 
