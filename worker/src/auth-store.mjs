@@ -52,6 +52,12 @@ function googleCredentialExtras(value) {
 	if (typeof value.clientId !== "string" || !GOOGLE_CLIENT_ID_RE.test(value.clientId)) throw authError("auth-credential-invalid");
 	if (!Number.isSafeInteger(value.grantStartedAt) || value.grantStartedAt <= 0 || value.grantStartedAt > MAX_INSTANT) throw authError("auth-credential-invalid");
 }
+/** Display only (OQ-064): Google, not this estimate, decides when the grant ends. A token refresh is not a sign-in. */
+export function estimatedGoogleGrantEnd(credential) {
+	const start = credential?.grantStartedAt;
+	const week = 7 * 24 * 60 * 60_000;
+	return Number.isSafeInteger(start) && start > 0 && start <= MAX_INSTANT - week ? start + week : null;
+}
 const CREDENTIAL_EXTRAS = Object.freeze({ "google-ai-ultra": googleCredentialExtras });
 export function validateAuthCredential(value, { provider } = {}) {
 	if (!value || typeof value !== "object" || Array.isArray(value)) throw authError("auth-credential-invalid");

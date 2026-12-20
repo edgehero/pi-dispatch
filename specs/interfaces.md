@@ -21798,8 +21798,8 @@ ceiling, and requires the job's normal dollar cap to fit. It is not a vendor cre
 extra usage or, on an `openai-chatgpt` row, ChatGPT purchased credits (issue #1057): the same bounds and the same
 meaning on either. **AMENDED 2026-12-06 (#1252)**: an `openai-chatgpt` row reaches only the chat models of pi's
 `openai-codex` catalog (`subscription-catalog.mjs`); the connection check refuses any other model named for its
-provider as `auth-model-not-offered`, by the binding alone, before the sign-in, quota or credit is read. Other adapters
-are not judged so. A connection WITHOUT it
+provider as `auth-model-not-offered`, by the binding alone, before the sign-in, quota or credit is read. Since #1397 the
+Google AI Ultra adapter has its own catalog check below. A connection WITHOUT a credit ceiling
 is notional since issue #1008: its calls bill nothing, so the worker marks the job's snapshot `notional: true` and
 those calls leave the per-job cost cap and every dollar window (`DES-DOLLAR-RESERVE-AND-SETTLE`); a connection with it
 keeps counting every call, since any of them may be billed. On ChatGPT the credit never passes an exhausted window:
@@ -21822,7 +21822,7 @@ without the field, or with any other value, is refused as `auth-policy-unpaid-te
 `acceptsGoogleUnpaidServicesTerms`; each is `auth-policy-invalid`. The parsed connection is `{ id, provider, adapter,
 ownerHost, client, acceptsGoogleUnpaidServicesTerms }`, so its binding signature moves with its client; a row of any
 other provider parses exactly as before and keeps its binding signature (goldens in `worker/test/auth-policy.test.mjs`).
-Its safe status row has empty `quotaWindows` and never the client. The client's secret is read from the policy file
+Its safe status row has empty `quotaWindows` and never the client id or secret. The client's secret is read from the policy file
 and goes nowhere else: no status, snapshot, record, Valkey key or log line carries it (Google treats a Desktop client's
 secret as non-confidential, and the file's own bounds are unchanged). A row that is
 refused fails the whole file, so every binding on that host fails closed until it is fixed: hosts and the console that
@@ -21877,6 +21877,12 @@ excess or malformed publication is reported partial/unavailable rather than sile
 since a host with a connections file publishes every 15 seconds; null for one whose value could not be read. Each host reads
 its own file, so the merged rows alone cannot say which provider runs on a plan where. The stored payload, its lifetime and
 its bounds are UNCHANGED, checked.
+**AMENDED 2026-12-19 (#1397)**: on a Google AI Ultra connection the host owns, the safe row adds `googleClientKind`
+(`pi` or `own`, from the explicit choice), `acceptsGoogleUnpaidServicesTerms` (only `true`), and `estimatedGrantEndAt`
+(UTC epoch milliseconds, sign-in plus seven days for a connected grant of the configured client, else null). No
+`client` object, client id, key, nonce or `grantStartedAt` field is published. Absent on other providers and non-owner
+rows. Missing or invalid facts in an older or partial observation cannot establish acceptance, client choice or a date.
+The estimate is not a lease deadline, a quota reset or a reason to block a job. Key, bounds and lifetime are unchanged.
 Private binding digests and generations are removed before publication. Browser presentation may bound the
 combined host rows with an explicit partial/truncated indication. A Claude connection the publishing host owns carries
 `reservePercent`, that host's `PI_QUOTA_RESERVE_PERCENT`, when one is set (AMENDED 2026-11-22, #1008); a row without
@@ -21900,7 +21906,8 @@ Refresh grants and access values are absent from queued data, history, telemetry
 **AMENDED 2026-12-10 (#1397)**: a Google AI Ultra credential also holds `dpopKey` (the P-256 JWK, `d` included, that
 Google bound the refresh token to), the last `dpopNonce` Google gave a refresh if any, the `clientId` the grant was
 issued to and `grantStartedAt`, the sign-in instant; the store refuses a row of that provider without a well-formed key,
-client and start. None of them leaves the store: a snapshot carries the access token alone.
+client and start. A snapshot carries the access token alone. The weekly estimate in safe status reveals the sign-in
+instant by subtraction, not a credential (`INT-AUTH-CONNECTIONS-FILE-CONTRACT`, #1397).
 
 A per-connection lock serializes login, renewal and logout. Atomic replacement and file/directory synchronization
 persist a replacement before the transaction completes. A durable uncertain marker precedes token rotation;
@@ -23179,5 +23186,6 @@ is said before a run draws it.
 | 2026-12-19 (queue receipt comparison) | `INT-JOB-LIFECYCLE-FEED` AMENDED. An opt-in worker event mirrors a label receipt only after the terminal transition. `INT-ENV-REGISTRY` AMENDED to include the worker switch. `INT-FORGE-TERMINAL-RECEIPT`, `INT-FORGE-ENDED-RECEIPT`, retention, run history, approval and spend are UNCHANGED, checked. |
 | 2026-12-19 (stall during execution) | `INT-JOB-LIFECYCLE-FEED` AMENDED. Reconcile a same-process stall after settlement before publishing failure. `INT-RUN-HISTORY-FILE-CONTRACT` and both forge receipt formats UNCHANGED, checked. |
 | 2026-12-19 (repository locks) | `INT-TRIGGERS-FILE-CONTRACT` AMENDED at version 23. `INT-NAMED-LOCK-KEYS` UNCHANGED, checked. |
+| 2026-12-19 (#1397, Google AI Ultra card) | `INT-AUTH-CONNECTIONS-FILE-CONTRACT` AMENDED: three safe owner status fields for Connections. `INT-SUBSCRIPTION-CREDENTIAL-STORE` clarifies the derived time; file shapes, binding signatures, `INT-CREDENTIAL-DROP` and `INT-SUBSCRIPTION-QUOTA-KEY` UNCHANGED, checked. |
 | 2026-12-20 (Google plan retest) | `INT-RUNNER-EXIT-CODE-PROTOCOL` AMENDED. The bounded Google plan error reader accepts the exact monthly lead sentence. `INT-SUBSCRIPTION-QUOTA-KEY` UNCHANGED, checked. |
 | 2026-12-20 (#1359, Watch) | `INT-WATCH-BOARD-FILE` AMENDED: the versions kept as one constant, each board change's Undo, the blocks an adoption's preview draws, and the issue a finding keeps read from the publisher's keys. `INT-WATCH-EVENT-CONTRACT`, `INT-WATCH-TRACE-STREAM` and `INT-CONSOLE-AUDIT-LOG` UNCHANGED, checked. |

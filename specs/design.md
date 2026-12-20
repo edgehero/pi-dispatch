@@ -24200,7 +24200,7 @@ read the row as invalid).
   would answer it, and `publishedAdmission` (`subscription-quota.mjs`) judges a published reading by `quotaAdmission`, the
   decision taken out of the store's `admit`. Tests hold both to the real service and store over every state they publish.
   Admission, the compare-and-swap, the trial and what is published are UNCHANGED, checked.
-- **One route table (2026-12-10, #1397)**: subscription connections exist for two providers, ChatGPT (`openai`, pi's
+- **One route table (2026-12-10, #1397)**: subscription connections originally existed for two providers, ChatGPT (`openai`, pi's
   own openai-responses route) and Claude (`anthropic`, reviewed community adapters). About fifteen places chose between
   them with a two-way test (`provider === "openai" ? x : y`), which gave every provider that was not `openai` Claude's
   values, so a third provider would have run on Claude's variable, endpoint, token shape and adapter checks without a
@@ -24296,7 +24296,18 @@ read the row as invalid).
     dropped, as every channel drops a provider's text. `https://accounts.google.com` joins the sign-in link origins.
     pi's question becomes the fixed "Paste the final callback URL", so the console asks for the address on whatever
     port the loopback took.
-  - **The weekly sign-in, and renewal.** Google ends the grant 7 days after the sign-in, and a person signs in again.
+  - **The connection card (2026-12-19, #1397).** The worker projects the client choice (`pi` or `own`) and acceptance
+    from the owner's validated policy even before sign-in. It publishes only a connected grant's estimated end, from
+    `grantStartedAt` plus seven days. Another host may have a different file, and the old grant of a replaced client
+    is no evidence about the new one. The console reads these closed fields from safe status, never a credential file.
+    It uses the sign-in's `LOGIN_NOTICES` text and link, not strings from a host. No inferred date from the hourly
+    token or last refresh: each moves during the same week. No local expiry gate either: the seven days have not
+    been measured (`OQ-064`). A past estimate prompts a person without turning an estimate into a provider refusal:
+    its value is marked for attention, and the card's state stays Connected.
+    **Code evidence**: `worker/src/auth-connections.mjs`, `worker/src/auth-store.mjs`, `admin/src/subscription-auth-view.mjs`,
+    `admin/src/console/panels/subscription-auth.mjs`, `worker/test/google-ai-ultra-connection.test.mjs`,
+    `admin/test/console-subscription-auth.test.mjs`.
+  - **The weekly sign-in, and renewal.** Google is expected to end the grant 7 days after the sign-in, and a person signs in again.
     A renewal runs only when a job's lease needs a fresh token (`prepareSnapshot`), so between jobs the access token
     reads expired an hour after its last renewal, as expected, the connection stays signed in, and the console says the
     token lives an hour and the host renews it when a job needs it (`expiredWords`), not that the host must refresh it. When a renewal runs it maps pi's outcomes to closed codes: pi's "sign in again"
@@ -27888,3 +27899,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-19 (repository locks) | `DES-STORE-VERSION-WHEN-NEEDED` AMENDED for a repository lock map with concrete queue names. |
 | 2026-12-20 (Google plan retest) | `DES-MODEL-FAILOVER` AMENDED for a measured Google monthly refusal with a short retry hint. `DES-HOST-OWNED-SUBSCRIPTION-AUTH` UNCHANGED, checked. The adapter still uses refusal evidence. |
 | 2026-12-19 (#1490, To do confirm reads the request again) | **`DES-OPERATOR-CONSOLE` AMENDED** ("The planner refuses a second report, and the worker still does"): at confirm, both `enqueueQuestionAnswer` (`todo-report`) and `changeTodo` (`todo-hold`) read the live question record (`openTodo`) before checking `readPendingQuestionAnswer` / `reportInLine`, so a same-ask re-ask (`same`) between preview and confirm still matches another person's report in line and refuses with their name. `DES-QUESTION-RECORD-IS-THE-TRUTH`, `INT-QUESTION-STATE-CONTRACT` and `INT-CONSOLE-AUDIT-LOG` UNCHANGED, checked: no record shape, key or audit kind changes. |
+| 2026-12-19 (#1397, Google AI Ultra card) | `DES-HOST-OWNED-SUBSCRIPTION-AUTH` AMENDED: publish the owner's client kind, terms acceptance and expected end, not the client or a second credential check. `DES-DOLLAR-RESERVE-AND-SETTLE` and `DES-MODEL-FAILOVER` UNCHANGED, checked. |
