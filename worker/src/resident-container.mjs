@@ -33,6 +33,7 @@ import { modelListProblem } from "./model-ref.mjs";
 import { subscriptionAuthValue } from "./env-allowlist.mjs";
 import { RESIDENT_HEARTBEAT_CONTAINER_PATH, RESIDENT_HEARTBEAT_MOUNT, mountableHostPath, residentPaths } from "./residents.mjs";
 import { RESIDENT_LOG_CAP_BYTES, residentLogPath } from "./resident-records.mjs";
+import { RESIDENT_PAGE_VERSION } from "./resident-page.mjs";
 import { authenticExitLines } from "./run-history.mjs";
 import { createChatFrameWriter, createChatRecordReader } from "./fleet-chat-channel.mjs";
 import { keyFrame } from "./steer-framing.mjs";
@@ -212,7 +213,9 @@ export function residentEnv({ name, command, heartbeat, segmentEndMs, maxTurns, 
 		...(fleetChat ? { PI_FLEET_CHAT: "1" } : {}),
 		// Issue #1193: whether its page may ask questions (`pages.questions`), so a starter's desk asks only where the worker
 		// takes a question block; its /inbox is mounted for its pins either way.
-		...(questions ? { PI_RESIDENT_QUESTIONS: "1" } : {}),
+		// Issue #1462: and the newest page version its worker reads, 2 for a page that may ask for a To do. An older worker sets
+		// none, which a resident reads as 1: a To do there would refuse its whole page (resident-page.mjs).
+		...(questions ? { PI_RESIDENT_QUESTIONS: "1", PI_RESIDENT_PAGE_VERSION: String(RESIDENT_PAGE_VERSION) } : {}),
 		// Issue #1266: whether its entry declares messages, so its runner offers the message tools and its desk reads them.
 		// What a message may say and who may send it are the worker's to judge; the runner only reads and writes files.
 		...(messages ? { PI_RESIDENT_MESSAGES: "1" } : {}),

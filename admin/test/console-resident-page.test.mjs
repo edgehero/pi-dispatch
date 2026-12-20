@@ -202,6 +202,11 @@ test("Delete of a pair's Undo is refused where a partner changed since, and neit
   assert.ok((await said({ open: 2, answered: 1 })).includes("Its 2 open questions and 1 answer its inbox has not taken are withdrawn."));
   assert.ok((await said(null)).includes("Whether a question of its waits is not known: Valkey did not answer. Its worker withdraws any that waits."));
   assert.ok(!(await said({ open: 0, answered: 0 })).some((l) => /withdrawn|withdraws/.test(l)), "none: no line");
+  // Issue #1462: a To do held until a day stays (`question-held`), and the preview says so, apart from what is withdrawn.
+  const held = await said({ open: 1, answered: 0, held: 1 });
+  assert.ok(held.includes("Its 1 open question is withdrawn."), held.join("\n"));
+  assert.ok(held.includes("Its To do held until a day stays, as it was ordered all the same: on that day it asks again, though no worker takes a report of it then, and it expires 30 days after that day."), held.join("\n"));
+  assert.ok(!(await said({ open: 0, answered: 0, held: 2 })).some((l) => /withdrawn/.test(l)), "held alone: nothing is withdrawn");
 });
 
 test("its History reads its segment logs on its own machine for an operator alone, the end of the newest or the one asked for, and none on another machine", () => {

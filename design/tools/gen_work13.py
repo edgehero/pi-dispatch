@@ -63,7 +63,8 @@ RES_TODO = dict(ref="triage", p="", title="triage has something for you", mk="to
                 effects=[("Done", "it asks labeler for the 3 labels again"), ("Can&#39;t do this", "it leaves acme/web out, and says so on its page")], fields=TODO_REPORT,
                 links=[("acme&#39;s installed Apps", "github.com")], checked=[("Asked", "14:40 UTC, on its page"), ("Cannot check", "that it was done: Done is your word")],
                 btns=[("Done…", "done"), ("Remind me…", "clock"), ("Can&#39;t do this", "comment")], after="Your report reaches its inbox. It starts no run and spends nothing.",
-                after_full="Tell pi opens a preview first. Your report reaches its inbox: it starts no run and spends nothing.", later="Remind me…", prio="high")
+                after_full="Tell triage opens a preview first. Your report reaches its inbox: it starts no run and spends nothing.", later="Remind me…", prio="high",
+                author="triage", send="Tell triage")
 
 
 def questions_part():
@@ -334,7 +335,7 @@ def residentedit_page():
         ["write 0 CPUs", "The triggers file would not load with this change (resident \"triage\": cpus: a CPU size must be at least 0.25 (got \"0\")); nothing was written."],
         ["change one side of a pair", "The triggers file would not load with this change (resident \"labeler\": exchange is not symmetric: \"triage\" must name this resident back, with out and in swapped); nothing was written."],
         ["let the Assistant set a shielded field", "The fleet chat cannot set egress on a resident: only a person can, on its page."]]), id_="p-wre-refuse", sub="said under the field, in the planner's own words")
-    who = wcard("Who may", props([("A person", "every field, with a preview and an Undo"), ("The Assistant", "may propose an add, a change or a delete of a desk; never a shielded field, never its own entry"), ("An agent token", "reads state and counts, may pause, may ask to resume or restart; changes no entry"), ("A viewer", "no Edit tab")]), id_="p-wre-who")
+    who = wcard("Who may", props([("A person", "every field, with a preview and an Undo"), ("The Assistant", "may propose an add, a change or a delete of a desk; never a shielded field, never its own entry"), ("An agent token", "reads state and counts, may pause; Resume and Restart are a person's; changes no entry"), ("A viewer", "no Edit tab")]), id_="p-wre-who")
 
     add = wcard("Add an always-on automation", links("From", ["From nothing", "A desk, from a starter"], "From nothing", "ae-kinds") +
                 '<div class="ae-forms">' +
@@ -373,6 +374,12 @@ def residentedit_page():
                   explain("After a press, and what is refused", cols2(refuse, add_confirm) + two(resume, restart) + two(model, who)) + explain("Every state an always-on automation can be in", every))
 
 
+B13R = ("**Built (#1359)**, at `/automation/residents/<name>` with its Messages, Edit and History tabs, light and dark, its To do with #1462: "
+        "a page of version 2 asks for one, ticked, ordered until a day and reported on this page, the report in its inbox. Its log from "
+        "another machine waits for the next part of #1359 (work on other machines), and its page names the machine that holds it.")
+B13E = ("**Built (#1359)**, at `/automation/residents/<name>/edit`, `/automation/residents/new` and `/automation/residents`, light and dark. "
+        "A change's Confirm and an add's are paid, as drawn: its worker starts it in a new segment that may spend from its day hold, and one whose entry "
+        "names no model says it spends nothing. The section's tab keeps the word Residents until the part of #1359 that renames the old ones.")
 P13 = ("**Planned (#1359).** Not built. Decided by the owner on 9 Dec: one layout, so this page replaces the old one where it stands. "
        "Drawn whole on 15 Dec, so the page can be built from this card alone.")
 
@@ -400,7 +407,7 @@ README13 = {
         "A person opens it because it asks something or because something is wrong, so those lead. The rest is in tabs and folds, since a thread, a log and a page in full are each long.\n\n"
         "**Who sees what.** An operator sees all of it. A viewer reads states, times, segments and spend, its models by name with their rates, its machine, size and lease, that its page asks for a look, and its messages' states; never its words, purpose, image, hosts, keys, entry, log, audit or a reason code. An agent token reads ids, times, counts and closed words. **Its Messages panel is drawn for an agent token, with its counts and states and never a word** (settled on 15 Dec: the card said counts only, the console drew no panel, and Its page already gave its counts). It may pause one, which only stops spending; Resume and Restart are a person's, and an agent token is refused both.\n\n"
         "**Added on 15 Dec**, from the carry-over list: its page in full and in each state, the folds, what a resident gets with its Model login, segments, page.json and how its page works, its log, the fleet chat acted, the viewer's and the agent token's version (#1359); talk to a resident (#1266); issue text through the worker (#1263).\n\n"
-        "**Where a newer decision changed the old words.** The old page was one long column with Waiting on you inside Its page; its questions are now the Needs you item, at the top (#1462). A question took three kinds of answer; it may also be a To do (#1470). *Residents* is *always on* to a person, and the fleet chat is *the Assistant*, except where a record's own words are quoted.", P13),
+        "**Where a newer decision changed the old words.** The old page was one long column with Waiting on you inside Its page; its questions are now the Needs you item, at the top (#1462). A question took three kinds of answer; it may also be a To do (#1470). *Residents* is *always on* to a person, and the fleet chat is *the Assistant*, except where a record's own words are quoted.", B13R),
     "WorkResidentEdit": rd("An always-on automation's Edit tab: its entry in eight groups, only the changed ones open, beside the change in words. Then adding one from nothing, and the list of all of them with what needs a look.",
         HOW_TO_READ +
         "The addresses are `/automation/residents/<name>/edit`, `/automation/residents/new` (with `?from=starter` for a desk) and `/automation/residents`, the list, as today. The page reserves `new`: no always-on automation can have that name.\n\n"
@@ -415,9 +422,9 @@ README13 = {
         ["p-wre-form", "p-wre-change", "p-wre-add", "p-wre-summary", "p-wre-list", "p-wre-look", "p-wre-groups", "p-wre-writer", "p-wre-refuse", "p-wre-add-confirm", "p-wre-resume", "p-wre-restart", "p-wre-model", "p-wre-who", "p-wre-states"],
         "The entry and its digest as the page drew it, the one planner of an add, an edit and a delete (`resident-plans.mjs`), the widenings, each sign-in's catalog, the digests each machine's worker published, the states, leases, stored pauses and day holds, the audit. **New**: the refusal of the name `new`.",
         "A form shows what a person may change; the file shows what they did. Both are here, so nobody edits JSON to add a host. Closed groups keep the first screen to the change at hand.\n\n"
-        "**Who sees what.** A person sets every field. The Assistant may propose an add, a change or a delete of a desk, as a card a person confirms, never a field with a shield and never its own entry. An agent token changes no entry. A viewer has no Edit tab and reads the list without buttons.\n\n"
+        "**Who sees what.** A person sets every field. The Assistant may propose an add, a change or a delete of a desk, as a card a person confirms, never a field with a shield and never its own entry. An agent token changes no entry, and of the list's acts may pause alone: Resume and Restart are a person's. A viewer has no Edit tab and reads the list without buttons.\n\n"
         "**Added on 15 Dec**: every entry field, adding one from nothing, the model a sign-in does not offer, who may, what is refused.\n\n"
-        "**Where a newer decision changed the old words.** The old card said the entry was read-only and changed in the triggers file; since #1293 a person changes it here. This card drew triage with two questions and claude-haiku-5-5; it now reads `RESIDENTS` in `design/tools/fixture.py`, as WorkResident does: drex-max and gpt-5, $3.00 a day with $0.84 settled, one question.", P13),
+        "**Where a newer decision changed the old words.** The old card said the entry was read-only and changed in the triggers file; since #1293 a person changes it here. This card drew triage with two questions and claude-haiku-5-5; it now reads `RESIDENTS` in `design/tools/fixture.py`, as WorkResident does: drex-max and gpt-5, $3.00 a day with $0.84 settled, one question.", B13E),
 }
 
 CARDS13 = [

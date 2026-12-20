@@ -885,8 +885,9 @@ export function needsItemsOf(need, view, projects) {
     const effects = !full || moved ? [] : approval ? (Array.isArray(request?.choices) ? request.choices.filter((c) => typeof c?.effect === "string" && c.effect !== "").map((c) => ({ label: labelOf(c.key), effect: c.effect })) : []) : request?.effects && typeof request.effects === "object" ? Object.entries(request.effects).map(([key, effect]) => ({ label: labelOf(key), effect })) : [];
     // Issue #1405: its details with their images, each from the files the run that asked kept, as this load read them.
     const details = requestDetailsOf(request, { run: p.jobId, kept: own(view.data?.requestImages, p.jobId) });
-    // Issue #1470: what pi does once a To do is reported is its own field, in the fold of every choice's on a row.
-    const todoWords = todo ? said?.todo ?? null : null;
+    // Issue #1470: what pi does once a To do is reported is its own field, in the fold of every choice's on a row. Issue #1462: an
+    // always-on automation's To do's are read with its words (`questionChoices`), a job's with its run's (`requestTexts`).
+    const todoWords = todo ? (resident ? spoken?.todo : said?.todo) ?? null : null;
     if (full && todoWords?.effects) effects.push(...[["done", TODO_WORDS.done], ["cannot", TODO_WORDS.cannot]].filter(([key]) => typeof todoWords.effects[key] === "string").map(([key, label]) => ({ label, effect: todoWords.effects[key] })));
     const more = request || effects.length > 0 ? { run: p.jobId, held: heldUnnamedOf(request), summary: approval ? null : request?.summary ?? null, details, links: request?.links, effects, change: rec?.change ?? null } : null;
     // Issue #1461: a question since it opened under its key, however often it was asked again since; the run named is the one
@@ -934,7 +935,9 @@ export function needsItemsOf(need, view, projects) {
     // Issue #1470: what a To do is drawn from in every size (`todo-part.mjs`): its words, whether this console takes its ticks and its
     // report, and its form's address with a choice picked. Its task's title stands over it where this page read that: its cue says what
     // its kind beside it says already.
-    const todoOf = !todo || !operator ? null : { question: p.question, words: todoWords, act: act && p.question.state === "open" && /^[a-f0-9]{64}$/.test(p.question.id ?? "") && Number.isSafeInteger(p.question.generation), href: (what) => todoPlace((over) => askHref(view, p, over), p.question.id, what) };
+    // Issue #1462: an always-on automation's is reported on its own page, with the question named, as its words are answered there.
+    const todoAt = resident ? (over) => hrefTo(view, "resident", { name: p.resident, question: p.question?.id, ...over }) : (over) => askHref(view, p, over);
+    const todoOf = !todo || !operator ? null : { question: p.question, words: todoWords, resident: resident ? p.resident : null, act: act && p.question.state === "open" && /^[a-f0-9]{64}$/.test(p.question.id ?? "") && Number.isSafeInteger(p.question.generation), href: (what) => todoPlace(todoAt, p.question.id, what) };
     const todoTitle = todo && operator ? own(view.data?.workTitles?.titles ?? null, askItemOf(view, p)) : null;
     // Issue #1240: what the project's council made of it, in the request's own labels where this page may show them.
     const council = p.council ?? null;
@@ -951,7 +954,7 @@ export function needsItemsOf(need, view, projects) {
     // original event, which the parked row does not carry. Never infer that policy from a PR number.
     const forge = FORGE_LABELS[p.kind];
     const result = !full || moved || typeof p.answering === "string" ? null
-      : resident ? `Your ${decision ? "decision" : "answer"} goes to ${p.resident}. No run starts.`
+      : resident ? `Your ${todo ? "report" : decision ? "decision" : "answer"} goes to ${p.resident}. No run starts.`
       : approval ? "Your decision is recorded and starts another run. Check the preview for where it is shared."
       : todo ? `Reporting starts another run.${forge ? ` Only your name and the outcome appear on ${forge}.` : ""}`
       : fresh ? `Your answer starts a new run.${forge ? ` It is posted on ${forge} with your name.` : ""}`

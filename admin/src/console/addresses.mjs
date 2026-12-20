@@ -59,6 +59,9 @@ export const PAGE_PATHS = Object.freeze({
   "watch-board": "/automation/watch/board",
   dispatchers: "/automation/dispatchers",
   residents: "/automation/residents",
+  // Issue #1359: New always-on automation (the WorkResidentEdit card), a fixed path matched before a resident's, so the name
+  // `new` is this page's, and the planner refuses it for an always-on automation (`resident-plans.mjs`).
+  "resident-new": "/automation/residents/new",
   resident: "/automation/residents/:name",
   // Issue #1359: an always-on automation's other tabs (the WorkResident card): its messages, its history and its entry.
   "resident-messages": "/automation/residents/:name/messages",

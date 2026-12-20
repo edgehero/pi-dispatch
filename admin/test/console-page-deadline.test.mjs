@@ -373,7 +373,7 @@ const CASES = [
   // A resident's run checks follow its living page (and its pages from another host its files, as `STARTS` says).
   { page: "residents" }, { page: "resident", qs: "name=triage", starts: { "fleet.runById": [1] } },
   // Issue #1359: its other views, each reading its own part beside the snapshot and its files.
-  { page: "resident-messages", qs: "name=triage" }, { page: "resident-history", qs: "name=triage" }, { page: "resident-edit", qs: "name=triage" },
+  { page: "resident-messages", qs: "name=triage" }, { page: "resident-history", qs: "name=triage" }, { page: "resident-edit", qs: "name=triage" }, { page: "resident-new", qs: "" },
   { page: "config" }, { page: "secrets" }, { page: "connections" }, { page: "updates" }, { page: "devices" }, { page: "project", qs: "id=web" },
   // Issue #1259: the Projects section and Automation's All.
   { page: "projects" }, { page: "projects-timeline" }, { page: "projects-lists" }, { page: "project-home", qs: "id=web" }, { page: "project-runs", qs: "id=web" }, { page: "project-roadmap", qs: "id=web" }, { page: "project-skills", qs: "id=web" }, { page: "council", qs: "id=web" }, { page: "council", qs: `id=web&run=${"a".repeat(64)}` }, { page: "automation" },

@@ -298,9 +298,10 @@ def ptag(p):
     return f'<span class="{slot_class("wf-ptag", p)}">{p}</span>'
 
 
-def by_agent(words):
-    """In full, a part the agent wrote ends with who wrote it, as its folds say it (#1239)."""
-    return f'{words} <span class="ny__who">· the agent</span>'
+def by_agent(words, by="the agent"):
+    """In full, a part the agent wrote ends with who wrote it, as its folds say it (#1239); an always-on automation's To do,
+    its own name (#1462)."""
+    return f'{words} <span class="ny__who">· {by}</span>'
 
 
 # ---------------------------------------------------------------- More from pi: the rest of a request (#1238, #1239)
@@ -423,17 +424,17 @@ def need_more_parts(t, short=True, effects=True, change=True, full=False):
     for i, (title, body, imgs) in enumerate(t.get("details", [])):
         figs = "".join(f"""<figure class="ny__fig"><a class="ny__img" href="#" target="_blank" rel="noopener noreferrer" aria-label="Open {f} full size, in a new tab">{shot_svg(kind)}</a>
   <figcaption>{cap}<span>{f} · {size} · kept by {t["run"]}</span></figcaption></figure>""" for f, size, kind, cap in imgs)
-        sub = "the agent" + (f" · {len(imgs)} image{'s' if len(imgs) > 1 else ''}" if imgs else "")
+        sub = t.get("author", "the agent") + (f" · {len(imgs)} image{'s' if len(imgs) > 1 else ''}" if imgs else "")
         acc.append(fold(title, f'<p class="ny__body">{body}</p>' + (f'<div class="ny__figs">{figs}</div>' if figs else ""), open_=(i == 0), sub=sub))
     if t.get("effects") and effects:
-        acc.append(fold("What each choice does", '<ul class="ny__list">' + "".join(f"<li><b>{c}</b>: {e}</li>" for c, e in t["effects"]) + "</ul>", sub="the agent"))
+        acc.append(fold("What each choice does", '<ul class="ny__list">' + "".join(f"<li><b>{c}</b>: {e}</li>" for c, e in t["effects"]) + "</ul>", sub=t.get("author", "the agent")))
     if t.get("change") and change:
-        acc.append(fold("What would change pi&#39;s mind", f'<p class="ny__body">If {t["change"]}.</p>', sub="the agent"))
+        acc.append(fold("What would change pi&#39;s mind", f'<p class="ny__body">If {t["change"]}.</p>', sub=t.get("author", "the agent")))
     if t.get("links"):
         out = f' {sm("globe")}' if full else ""
         acc.append(fold("Links", '<ul class="ny__list">' + "".join(f'<li><a class="link" href="#" rel="noopener noreferrer" target="_blank">{l}</a>{out} <span class="ny__host">{h}</span></li>' for l, h in t["links"]) + "</ul>" +
                         ('<p class="ny__s">Each opens in a new tab. The console never fetches a link, and always shows its host, so a label cannot hide where it goes.</p>' if full else ""),
-                        sub=f"the agent · {len(t['links'])}"))
+                        sub=f"{t.get('author', 'the agent')} · {len(t['links'])}"))
     if full and t["ref"] in COUNCIL:
         acc.append(council_fold(t["ref"]))
     if t.get("checked"):
@@ -505,7 +506,7 @@ def need_steps(t, who=False):
     request for everyone, with who ticked it and how long ago. A step is (words, done) or (words, done, "ops, 14m ago")."""
     n = sum(1 for x in t["steps"] if x[1])
     li = "".join(f'<li{" class=\"is-done\"" if x[1] else ""}><label><input type="checkbox"{" checked" if x[1] else ""}><span>{x[0]}</span>{f'<small class="ny__after">{x[2]}</small>' if len(x) > 2 else ""}</label></li>' for x in t["steps"])
-    tail = f'<span class="ny__who">{n} of {len(t["steps"])} done{" · the agent" if who else ""}</span>'
+    tail = f'<span class="ny__who">{n} of {len(t["steps"])} done{" · " + t.get("author", "the agent") if who else ""}</span>'
     return f'<ul class="ny__steps" aria-label="Steps, {n} of {len(t["steps"])} done">{li}</ul>{tail}'
 
 
@@ -516,7 +517,7 @@ def todo_facts(t, full=False):
     """What a To do says in place of pi suggests (#1470): its steps, when it is needed, what it costs outside pi-dispatch
     (its own line and currency, never added to Paid) and, in full, whom it is for. Each is optional: one that pi left out
     has no line. Needed by makes it High one day before, which pi-dispatch says."""
-    said = lambda w: by_agent(w) if full else w
+    said = lambda w: by_agent(w, t.get("author", "the agent")) if full else w
     rows = [("Steps", need_steps(t, who=full))] if t.get("steps") else []
     rows += [("Needed by", said(t["due"]) + (f'. {t["high"]}' if full and t.get("high") else ""))] if t.get("due") else []
     rows += [("Costs outside", said(t["outside"]) + f". {NEVER_BUYS}")] if t.get("outside") else []
@@ -534,7 +535,7 @@ def need_choose(t, pick=None, key=""):
     need_one = "" if rec else " required"
     opts = "".join(f"""<label class="ny__opt{' ny__opt--rec' if rec and c.startswith(rec) else ''}"><input type="radio" name="ans-{t["ref"]}{key}" value="{word_row(c)}"{' checked' if on(c) else ''}{need_one}>
   <span><b>{c}</b>{'<em>pi suggests</em>' if rec and c.startswith(rec) else ''}<small>{by_agent(cap(e) + ".") if t["mk"] == "ask" and c != "Something else" else cap(e) + ("" if e.endswith("?") else ".")}</small></span></label>""" for c, e in t["effects"])
-    send = {"ask": "Send answer", "todo": "Tell pi"}.get(t["mk"], "Decide")
+    send = {"ask": "Send answer", "todo": t.get("send", "Tell pi")}.get(t["mk"], "Decide")
     glyph = "comment"
     if pick and pick.startswith("Ordered"):   # nothing is told to pi yet, so its button says the day it waits for
         send, glyph = "Wait until Sat 12 Dec", "clock"
@@ -551,7 +552,7 @@ def need_full(t, top, lead):
            if t.get("suggest") else f'nothing: {t.get("reason", "")}.')
     why = t["came"] + ('. <a class="link" href="#">Their reasons</a>' if "council" in t["came"] and "did not run" not in t["came"] else "")
     first = [("What to do", t["fix"])] if t.get("fix") else todo_facts(t, full=True) if t["mk"] == "todo" else [("pi suggests", by_agent(sug))] if t.get("suggest") or t["kind"] == "Decision" else []
-    facts = [("Why you", why)] + ([("Gate", t["gate"])] if t.get("gate") else []) + first + [("Blocks", by_agent(t["blocks"])), ("Spent", t["spent"])]
+    facts = [("Why you", why)] + ([("Gate", t["gate"])] if t.get("gate") else []) + first + [("Blocks", by_agent(t["blocks"], t.get("author", "the agent"))), ("Spent", t["spent"])]
     dl = "".join(f"<div><dt>{k}</dt><dd>{v}</dd></div>" for k, v in facts)
     short = f'<p class="ny__short"><b>In short</b> {by_agent(t["short"])}</p>' if t.get("short") else ""
     more = need_more_parts(t, short=False, effects=False, change=False, full=True) if (t.get("details") or t.get("links") or t.get("checked")) else ""
@@ -1983,6 +1984,7 @@ MAP_PAGES = [
     ("Watch board", "/automation/watch/board", ["/watch/board"], "Automations &gt; Watch and learning", "WorkWatchLearn"),
     ("Dispatchers", "/automation/dispatchers", ["/dispatchers"], "Automations &gt; Watch and learning", "WorkWatchLearn"),
     ("Residents", "/automation/residents", ["/fleet/residents"], "Automations &gt; All, always on", "WorkAutomations, WorkResidentEdit"),
+    ("New always-on automation", "/automation/residents/new", [], "Automations &gt; always on &gt; New", "WorkResidentEdit"),
     ("Resident", "/automation/residents/:name", ["/fleet/resident"], "Automations &gt; an always-on automation", "WorkResident"),
     ("Messages", "/automation/residents/:name/messages", [], "Automations &gt; an always-on automation &gt; Messages", "WorkResident"),
     ("History", "/automation/residents/:name/history", [], "Automations &gt; an always-on automation &gt; History", "WorkResident"),

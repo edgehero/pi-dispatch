@@ -463,7 +463,7 @@ test("the action table: unique names, the audit kind charset, two generated rout
     "board-freeze": "board-freeze", "board-unfreeze": "board-unfreeze", "board-clear": "board-clear", "board-revert": "board-revert", "board-adopt": "board-adopt",
     "package-canary": "package-canary", "package-adopt": "package-adopt", "package-undo": "package-undo",
   });
-  assert.deepEqual(ACTIONS.filter((a) => a.paid).map((a) => a.name).sort(), ["fleet-resume", "fleet-resume-deployment", "folder-task-again", "folder-task-create", "follow-up-again", "follow-up-resume", "host-canary", "model-pool-check", "package-canary", "parked-answer", "project-delete", "project-edit", "project-follow-ups", "question-answer", "queue-resume", "rerun", "resident-message", "resident-restart", "resident-resume", "retry-all-failed", "retry-failed", "roadmap-update-now", "run-enqueue", "run-fork", "start-now", "steer", "task-create", "task-draft", "todo-report", "trigger-environment-edit", "trigger-fire", "trigger-follow-up", "trigger-run-set", "zero-touch-group"]);
+  assert.deepEqual(ACTIONS.filter((a) => a.paid).map((a) => a.name).sort(), ["fleet-resume", "fleet-resume-deployment", "folder-task-again", "folder-task-create", "follow-up-again", "follow-up-resume", "host-canary", "model-pool-check", "package-canary", "parked-answer", "project-delete", "project-edit", "project-follow-ups", "question-answer", "queue-resume", "rerun", "resident-add", "resident-edit", "resident-message", "resident-restart", "resident-resume", "retry-all-failed", "retry-failed", "roadmap-update-now", "run-enqueue", "run-fork", "start-now", "steer", "task-create", "task-draft", "todo-report", "trigger-environment-edit", "trigger-fire", "trigger-follow-up", "trigger-run-set", "zero-touch-group"]);
   assert.deepEqual(ACTIONS.filter((a) => a.bulk).map((a) => a.name).sort(), ["cancel-all-held", "remove-all-failed", "retry-all-failed"]);
   assert.equal(BULK_MAX, RM.BULK_MAX, "the console's bulk bound is job-actions' own");
 });
@@ -578,6 +578,7 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     reportWithdrawn: "If the To do still asks, it is in Needs you, where you can report it again.",
     answerWithdrawn: "If its request still asks, it is in Needs you, where you can answer it again.",
     residentAnswer: "The resident's own worker writes the answer into its /inbox, while it runs or at its next start; no run starts, so there is nothing to cancel.",
+    residentReport: "Its own worker writes the report into its /inbox, while it runs or at its next start; no run starts, so there is nothing to withdraw.",
     withdrawn: "Send the message again if you still mean it.",
     questionWithdrawn: "The flow opens the question again the next time it asks it.",
     todoReleased: "Hold it again until a day, with a note of your own: none of the old one is kept.",
@@ -613,8 +614,8 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ...["setup-provider-key", "setup-provider-key-replace"].map(name => [name, {}, twice("No previous credential is retained. Restore a key through a separately confirmed Add or Replace if needed; provider-side revocation is separate. Restarting a worker is a separate confirmed action."), null, name.endsWith("replace") ? "Replace key" : "Add key", "Saved the selected provider key; a running worker needs a separate restart"]),
     ["setup-viewer-add", {}, twice("Revoke the exact viewer entry through a fresh confirmation, or use pi-dispatch-console token revoke on the host."), null, "Create viewer invitation", "Created a viewer invitation"],
     ["setup-viewer-revoke", {}, twice("Create a new viewer invitation to restore access. The old entry and its sessions cannot be restored."), null, "Revoke viewer", "Revoked the created viewer entry"],
-    ["resident-add", { plan: { name: "desk", inverseBody: { name: "desk" } } }, twice("Delete resident desk again"), { action: "resident-delete", body: { name: "desk" } }, "Add resident", "Added resident desk; its worker starts it on its next tick"],
-    ["resident-edit", { plan: { name: "desk", inverseBody: { name: "desk", dayHoldUsd: "1", expectedDigest: "a".repeat(64) } } }, twice("Restore desk's previous entry; refused if it changed since"), { action: "resident-edit", body: { name: "desk", dayHoldUsd: "1", expectedDigest: "a".repeat(64) } }, "Change resident", "Changed resident desk; its worker restarts it"],
+    ["resident-add", { plan: { name: "desk", inverseBody: { name: "desk" } } }, twice("Delete resident desk again"), { action: "resident-delete", body: { name: "desk" } }, "Add desk", "Added resident desk; its worker starts it on its next tick"],
+    ["resident-edit", { plan: { name: "desk", inverseBody: { name: "desk", dayHoldUsd: "1", expectedDigest: "a".repeat(64) } } }, twice("Restore desk's previous entry; refused if it changed since"), { action: "resident-edit", body: { name: "desk", dayHoldUsd: "1", expectedDigest: "a".repeat(64) } }, "Change desk", "Changed resident desk; its worker restarts it"],
     ["resident-delete", { plan: { name: "desk", inverseBody: { name: "desk", purpose: "p" } } }, twice("Add resident desk back as it was"), { action: "resident-add", body: { name: "desk", purpose: "p" } }, "Delete resident", "Deleted resident desk; its worker stops it on its next tick"],
     ["starter-apply", { plan: { names: ["dev-light"], inverseBody: { names: ["dev-light"] } } }, twice("Undo dev-light: removes what it added, keeping anything changed since"), { action: "starter-undo", body: { names: ["dev-light"] } }, "Add the starter", "Added dev-light; the worker loads its triggers and starts its desks on its next tick"],
     ["starter-undo", { plan: { names: ["dev-light"], inverseBody: { starters: [{ name: "dev-light" }], folder: "/srv/web" } } }, twice("Apply dev-light again with the same answers"), { action: "starter-apply", body: { starters: [{ name: "dev-light" }], folder: "/srv/web" } }, "Undo the starter", "Undid dev-light"],
@@ -960,7 +961,7 @@ function goldenForms() {
         for (const [, value, key, action] of rows) forms.push({ structured: null, file: `${f} (${value})`, action, names: [...shared, key, ...boxes.filter((b) => b[1] === value).flatMap((b) => [...b[2].matchAll(/\sname="([^"]+)"/g)].map((n) => n[1]))] });
         continue;
       }
-      forms.push({ structured: /data-structured="(priorities|envelope|trigger|resolver|starter|entry-field)"/.exec(m[0])?.[1] ?? null, file: String(f), action: m[1], // A row of a request's form (issue #1357) is a radio named for its group: `bodyOf` sends its value under its `data-key`,
+      forms.push({ structured: /data-structured="(priorities|envelope|trigger|resolver|starter)"/.exec(m[0])?.[1] ?? null, file: String(f), action: m[1], // A row of a request's form (issue #1357) is a radio named for its group: `bodyOf` sends its value under its `data-key`,
       // or nothing for the row whose words are the answer.
       names: [...m[2].matchAll(/<(?:input|select|textarea|button)\b[^>]*\sname="([^"]+)"[^>]*>/g)].flatMap((n) => (/ type="radio"/.test(n[0]) ? (/ data-key="([^"]+)"/.exec(n[0])?.[1] ?? []) : [n[1]])) });
     }
@@ -977,13 +978,6 @@ test("every form a golden draws names a known action and sends only fields that 
     const a = ACTIONS.find((x) => x.name === action);
     assert.ok(a, `${file}: form[data-action="${action}"] is an action`);
     const sent = structured === "starter" ? ["starters", ...names.filter((n) => ["source", "forge", "repo", "folder"].includes(n))] : structured === "trigger" ? ["trigger"] : structured === "priorities" ? ["projects", "validDays"] : structured === "envelope" ? ["envelope"] : structured === "resolver" ? names.filter((n) => n !== "kind" && (action === "secret-bundle-add" || n !== "format")) : names;
-    // Issue #1293 (PR 7): one field of a resident's entry, its name and its value packed into that key (or `unset`).
-    if (structured === "entry-field") {
-      assert.equal(action, "resident-edit", `${file}: the entry's field form is resident-edit's`);
-      for (const name of names) assert.ok(["name", "expectedDigest", "field", "value"].includes(name), `${file}: structured ${name} is packed by bodyOf`);
-      for (const n of ["name", "expectedDigest", "unset"]) assert.ok(a.fields.includes(n), `${file}: ${action} takes ${n}`);
-      continue;
-    }
     if (structured) {
       // Issue #1193: a starter's form packs its name, its parts left out and added, and its cap into one starter.
       if (structured === "starter") {
@@ -2791,7 +2785,9 @@ test("trigger add, trigger edit and a resident's entry say a model this host's C
   assert.doesNotMatch(offered.json().summary.join("\n"), /not offered/);
   const desk = await c.act("resident-add", { name: "sorter", purpose: "sorts", command: "/triage --since 1h", models: ["openai/gpt-5.4-mini"], dayHoldUsd: "0.30", heartbeat: false });
   assert.equal(desk.status, 200, desk.text);
-  assert.match(desk.json().summary.join("\n"), line);
+  // Issue #1359 (the WorkResidentEdit card): an always-on automation's preview names it, the refusal its start would give and that
+  // Confirm still works.
+  assert.match(desk.json().summary.join("\n"), /sorter would be refused as auth-model-not-offered on this console's host: openai\/gpt-5\.4-mini is not offered by the ChatGPT sign-in openai is bound to there \(its Codex catalog\)\. It offers openai\/gpt-.*\. The preview says this, and Confirm still works: another machine may use a key for it\./);
   await c.both("trigger-add", { trigger: { kind: "label", labels: ["x"], flow: "f", provider: "openai", model: "gpt-5.6-luna" } });
   const edit = await c.act("trigger-edit", { index: 0, provider: "openai", model: "gpt-5.4-mini" });
   assert.equal(edit.status, 200, edit.text);
@@ -3946,7 +3942,32 @@ test("issue #1166: question-answer's two previews: a skill's question is a paid 
   assert.ok(String(doneBannerHtml(change)).includes(` No undo: ${esc(UNDO_SENTENCES.residentAnswer)}</p>`));
   assert.equal(ACTIONS.find((a) => a.name === "question-answer").paid, true, "the action itself stays paid");
   // Issue #1266: and a message to a resident, free for a writer or a side with no model.
-  assert.deepEqual(ACTIONS.filter((a) => a.mayBeFree === true).map((a) => a.name), ["question-answer", "resident-message", "task-create", "project-edit", "project-follow-ups", "project-delete", "trigger-environment-edit", "trigger-run-set", "trigger-follow-up"], "the actions that opt in");
+  assert.deepEqual(ACTIONS.filter((a) => a.mayBeFree === true).map((a) => a.name), ["question-answer", "todo-report", "resident-message", "task-create", "project-edit", "project-follow-ups", "project-delete", "resident-add", "resident-edit", "trigger-environment-edit", "trigger-run-set", "trigger-follow-up"], "the actions that opt in");
+});
+
+// Issue #1462 (fix 7 of the review): a resident's To do's report reaches its inbox and starts no run, so its Confirm is the plain one,
+// labelled Send the report: the preview's own `free` is what makes it so (`todo-report` stays a paid action, `mayBeFree`).
+test("issue #1462: a resident's To do's report is a free Confirm labelled Send the report, and its Confirm starts no run", async () => {
+  const { paths } = deployment();
+  const rid = "e".repeat(64);
+  const calls = [];
+  const plan = { kind: "question-answer", resident: "triage", id: rid, generation: 2, decisionId: "console-0303030303030303", cue: "action", options: "todo", report: { outcome: "done" }, text: "added it", by: "alice", ticked: 2, steps: 2, leftOut: [], target: null, free: true };
+  const rm = {
+    ...RM,
+    planTodoReport: async (opts) => (calls.push(["plan", opts.id]), { ask: "Add acme/web to labeler's App?", item: null, plan }),
+    enqueueQuestionAnswer: async (p) => (calls.push(["apply", p.id, p.resident ?? null]), { ok: true, jobIds: [] }),
+  };
+  const c = await start({ paths, a: { rm } });
+  const preview = (await c.act("todo-report", { questionId: rid, generation: 2, outcome: "done", note: "added it" })).json();
+  assert.deepEqual([preview.paid, preview.reserve, preview.confirmLabel, preview.danger], [false, null, "Send the report", false]);
+  assert.match(preview.html, /<div class="confirm"><p class="confirm__h">/, "a plain confirm, no paid ring");
+  assert.match(preview.html, /<button class="btn btn--confirm" type="button" data-confirm>Send the report<\/button>/);
+  assert.ok(!preview.html.includes("confirm--paid") && !preview.html.includes("btn--confirm-paid") && !preview.html.includes("$"), preview.html);
+  assert.ok(preview.html.includes("It starts no run and spends nothing."), preview.html);
+  const sent = await c.confirm("todo-report", preview.ticket);
+  assert.equal(sent.status, 200, sent.text);
+  assert.deepEqual(calls.at(-1), ["apply", rid, "triage"]);
+  assert.equal(ACTIONS.find((a) => a.name === "todo-report").paid, true, "the action itself stays paid: a task's To do's report starts its run");
 });
 
 // Issue #1175: an answer or a withdrawal this console wrote drops the fleet reader's question reads before the redraw it
@@ -10364,6 +10385,45 @@ test("artifact-unpin over its route: the pin goes and the file stays; a person's
   assert.equal(pins.removed.at(-1)[1], null);
 });
 
+// Issue #1359 (the owner's decision of 20 Dec, fix 6 of the review): an add and a change are paid confirms, as the WorkResidentEdit card
+// draws them and as Resume and Restart are, since its worker starts it in a new segment that may spend; one whose entry names
+// no model spends nothing and its Confirm is the plain one (`mayBeFree`). Its lines in the file are folded under its words.
+test("issue #1359: a resident's add and change are paid confirms named for it, free where its entry names no model, its lines in the file folded", async (t) => {
+  const { dir, paths } = deployment();
+  t.after(() => rmSync(`${dir}.residents`, { recursive: true, force: true }));
+  writeFileSync(paths.triggersPath, `${JSON.stringify({ version: 16, triggers: [], residents: {} }, null, 2)}\n`);
+  const digest = `ghcr.io/edgehero/pi-job@sha256:${"e".repeat(64)}`;
+  const residentEntries = createResidentEntryActions({ paths, now: () => T0, readHosts: async () => ({ hosts: [{ name: "mini1", imageRepoDigests: [digest] }] }), workerName: "mini1" });
+  const c = await start({ paths, a: { residentEntries } });
+  const add = { name: "triage-desk", purpose: "sorts new issues", command: "/triage --since 1h", models: ["anthropic/claude-haiku-5-5"], dayHoldUsd: "0.30", heartbeat: false };
+  const paidAdd = (await c.act("resident-add", add)).json();
+  assert.deepEqual([paidAdd.paid, paidAdd.confirmLabel, paidAdd.danger], [true, "Add triage-desk", false]);
+  assert.match(paidAdd.html, /<div class="confirm confirm--paid">/);
+  assert.match(paidAdd.html, /<button class="btn btn--confirm-paid" type="button" data-confirm>Add triage-desk<\/button>/);
+  assert.match(paidAdd.html, /<details class="wf-fold"><summary>[^]*?<b>Its lines in the file<\/b><span>1 out, 18 in<\/span><\/summary><div class="wf-fold__b"><div class="diff">/);
+  const added = await c.both("resident-add", add);
+  assert.equal(added.confirm.status, 200, added.confirm.text);
+  const entry = JSON.parse(read(paths.triggersPath)).residents["triage-desk"];
+  const change = (await c.act("resident-edit", { name: "triage-desk", dayHoldUsd: "0.50", expectedDigest: residentEntryDigestOf(entry) })).json();
+  assert.deepEqual([change.paid, change.confirmLabel], [true, "Change triage-desk"]);
+  assert.match(change.html, /<button class="btn btn--confirm-paid" type="button" data-confirm>Change triage-desk<\/button>/);
+  assert.ok(change.summary.includes("Its worker restarts it in a new segment, which may spend from its day hold."), change.summary.join("\n"));
+  assert.match(change.html, /<b>Its lines in the file<\/b><span>1 out, 1 in<\/span>/);
+  assert.ok(!change.summary.some((line) => line.startsWith("Image ")), "the image is said only where it changes");
+  // An entry that names no model spends nothing: its add and its change say so, on the plain Confirm.
+  const plain = { name: "tidy", purpose: "tidies the exchange folder", command: "/tidy", heartbeat: false };
+  const freeAdd = (await c.act("resident-add", plain)).json();
+  assert.equal(freeAdd.error, undefined, JSON.stringify(freeAdd));
+  assert.deepEqual([freeAdd.paid, freeAdd.reserve, freeAdd.confirmLabel], [false, null, "Add tidy"]);
+  assert.match(freeAdd.html, /<button class="btn btn--confirm" type="button" data-confirm>Add tidy<\/button>/);
+  assert.equal((await c.both("resident-add", plain)).confirm.status, 200);
+  const tidy = JSON.parse(read(paths.triggersPath)).residents.tidy;
+  const freeChange = (await c.act("resident-edit", { name: "tidy", purpose: "tidies it daily", expectedDigest: residentEntryDigestOf(tidy) })).json();
+  assert.deepEqual([freeChange.paid, freeChange.confirmLabel], [false, "Change tidy"]);
+  assert.ok(freeChange.summary.includes("Its worker restarts it in a new segment; it calls no model, so it spends nothing."), freeChange.summary.join("\n"));
+  assert.deepEqual(["resident-add", "resident-edit", "resident-delete"].map((name) => [name, ACTIONS.find((a) => a.name === name).paid, ACTIONS.find((a) => a.name === name).mayBeFree === true]), [["resident-add", true, true], ["resident-edit", true, true], ["resident-delete", false, false]]);
+});
+
 test("a resident's entry and the fleet chat's switch through the ticket, audit and CAS pipeline: defaults filled, exact Undo, a refused clash, person-only for the switch (issue #1193)", async (t) => {
   const { dir, paths } = deployment();
   t.after(() => rmSync(`${dir}.residents`, { recursive: true, force: true }));
@@ -10376,7 +10436,7 @@ test("a resident's entry and the fleet chat's switch through the ticket, audit a
   const p = await c.act("resident-add", add);
   assert.equal(p.status, 200, p.text);
   assert.deepEqual(JSON.parse(read(paths.triggersPath)), original, "a preview writes nothing");
-  assert.match(p.json().summary.join(" "), /Add resident triage-desk.*mini1, starts it on its next tick, holding up to \$0\.30/);
+  assert.match(p.json().summary.join(" "), /Add triage-desk.*mini1, starts it on its next tick, holding up to \$0\.30/);
   const added = await c.both("resident-add", add);
   assert.equal(added.confirm.status, 200, added.confirm.text);
   const entry = JSON.parse(read(paths.triggersPath)).residents["triage-desk"];

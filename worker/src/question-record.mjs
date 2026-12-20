@@ -70,7 +70,7 @@ import { WORKER_NAME_RE } from "./worker-name.mjs";
  * The highest record version this build reads (DES-STORE-VERSION-WHEN-NEEDED). A record is written at the LOWEST version
  * its content needs (`questionRecordVersionFor`), so a record of today's content stays at 1 and an older build reads it.
  */
-export const QUESTION_RECORD_VERSION = 3;
+export const QUESTION_RECORD_VERSION = 4;
 /**
  * The record version each answer option needs, beside 1 for the rest (issue #1165): an older build refuses an option it
  * does not know, and one unreadable record fails a console's whole read of the store, where a newer one is skipped.
@@ -87,6 +87,12 @@ export const QUESTION_CUE_VERSIONS = Object.freeze({ action: 3 });
  */
 export const QUESTION_SUBJECT_VERSIONS = Object.freeze({ resident: 2 });
 /**
+ * The version of a resident's To do (issue #1462): a record of mode `page` and options `todo`. A build of issue #1470 reads 3 and
+ * holds a To do to a job's (`todoFieldsOk` refused one of mode `page`), so it would read such a record as broken, and one broken
+ * record fails a console's whole read of the store; at 4 it is newer there, skipped and never changed.
+ */
+export const QUESTION_RESIDENT_TODO_VERSION = 4;
+/**
  * The version of a record whose answer came back because its run did not start (`returned`, issue #1470): an older build would
  * answer it under the continuation id the refused run still holds in the queue, so the answer would start nothing.
  */
@@ -98,10 +104,11 @@ export const QUESTION_RETURNED_VERSION = 3;
  */
 export const QUESTION_LIFTED_VERSION = 3;
 
-/** The version a record of these fields needs: the highest its options, its cue, its subject, a returned answer and a kept job's lifted limit need, else 1. */
+/** The version a record of these fields needs: the highest its options, its cue, its subject, a resident's To do, a returned answer and a kept job's lifted limit need, else 1. */
 export function questionRecordVersionFor({ options, cue, resident, sends, continueJob } = {}) {
 	const of = (table, value) => (typeof value === "string" && Object.hasOwn(table, value) ? table[value] : 1);
-	return Math.max(of(QUESTION_OPTION_VERSIONS, options), of(QUESTION_CUE_VERSIONS, cue), resident !== undefined && resident !== null ? QUESTION_SUBJECT_VERSIONS.resident : 1, sends !== undefined ? QUESTION_RETURNED_VERSION : 1, isNoLimit(continueJob?.maxTurns) || isNoLimit(continueJob?.maxCostUsd) ? QUESTION_LIFTED_VERSION : 1);
+	const residentOf = resident !== undefined && resident !== null;
+	return Math.max(of(QUESTION_OPTION_VERSIONS, options), of(QUESTION_CUE_VERSIONS, cue), residentOf ? QUESTION_SUBJECT_VERSIONS.resident : 1, residentOf && options === QUESTION_TODO_OPTIONS ? QUESTION_RESIDENT_TODO_VERSION : 1, sends !== undefined ? QUESTION_RETURNED_VERSION : 1, isNoLimit(continueJob?.maxTurns) || isNoLimit(continueJob?.maxCostUsd) ? QUESTION_LIFTED_VERSION : 1);
 }
 /**
  * The record-only ask mode of a resident's question (issue #1166): no run parks and no continuation runs, so it is none
@@ -289,9 +296,10 @@ export function questionStateForRun(record, asked) {
  */
 function normalizedPageAsk(ask) {
 	const subject = questionResidentOf(ask);
-	// Issue #1470: a page asks no To do yet. Its parser refuses one, and so does the store, on purpose: a resident has no run to
-	// go on with a report, and the page's format would have to say so to an older worker first.
-	if (!subject || typeof ask.key !== "string" || !QUESTION_KEY_RE.test(ask.key) || !QUESTION_CUES.includes(ask.cue) || !QUESTION_OPTIONS.includes(ask.options) || ask.cue === QUESTION_TODO_CUE || ask.options === QUESTION_TODO_OPTIONS) return null;
+	// Issue #1462: a page of version 2 may ask for a To do, its cue and its options together as a job's (issue #1470). Its report
+	// is a person's word that reaches the resident's /inbox as an answer does, and goes on with no run.
+	if (!subject || typeof ask.key !== "string" || !QUESTION_KEY_RE.test(ask.key) || !QUESTION_CUES.includes(ask.cue) || !QUESTION_OPTIONS.includes(ask.options) || (ask.cue === QUESTION_TODO_CUE) !== (ask.options === QUESTION_TODO_OPTIONS)) return null;
+	const todo = ask.options === QUESTION_TODO_OPTIONS;
 	if (!ID.test(ask.runId ?? "") || !instant(ask.at) || !questionTextValid(ask.text) || typeof ask.worker !== "string" || !WORKER_NAME_RE.test(ask.worker)) return null;
 	if (ask.item !== undefined && (typeof ask.item !== "string" || !PAGE_ITEM.test(ask.item))) return null;
 	const choices = ask.options === "choice" ? normalizeChoices(ask.choices) : null;
@@ -307,10 +315,13 @@ function normalizedPageAsk(ask) {
 	// Issue #1495: its request fields, as a job's ask's are kept (`normalizedAsk`): PRIVATE like `text`, judged against its
 	// item's forge when its page was, scrubbed before it got here (resident-questions.mjs, `scrubRequest`), kept only as a
 	// plain object of bounded size, and with the block's digest as the ask that wrote them, so `questionRequestOf` reads them
-	// for this block's words alone. Never a To do's: a page asks none.
+	// for this block's words alone. Issue #1462: a To do's own object is the record's, beside its ticks and its hold, as a job's.
 	if (ask.request !== undefined) {
-		if (ask.request === null || typeof ask.request !== "object" || Array.isArray(ask.request) || Object.hasOwn(ask.request, "todo") || Buffer.byteLength(JSON.stringify(ask.request)) > QUESTION_REQUEST_MAX_BYTES) return null;
-		out.request = { ...ask.request, askedRunId: ask.runId };
+		if (ask.request === null || typeof ask.request !== "object" || Array.isArray(ask.request) || Buffer.byteLength(JSON.stringify(ask.request)) > QUESTION_REQUEST_MAX_BYTES) return null;
+		const { todo: asked, ...fields } = ask.request;
+		if (asked !== undefined && (!todo || !todoAsked(asked))) return null;
+		if (asked !== undefined) out.todo = asked;
+		if (asked === undefined || Object.keys(fields).length > 0) out.request = { ...fields, askedRunId: ask.runId };
 	}
 	return out;
 }
@@ -575,7 +586,7 @@ if op == 'publish' then
  -- The version the ask needs (issue #1165), never lowered: a record a choice made 2 stays 2 when it is asked again
  -- without one, so a release reads the same record the same way whatever its latest ask was.
  local needed = tonumber(p.needed) or 1
- local same = role == 're-asked' and not page and sameAsk(r, p)
+ local same = role == 're-asked' and (not page or r.options == 'todo') and sameAsk(r, p)
  if r.version < needed then r.version = needed end
  for _, f in ipairs({'kind', 'repo', 'target', 'projectId', 'azure', 'flow', 'key', 'cue', 'options', 'choices', 'mode', 'text', 'commentId', 'triggerIndex', 'configDigest', 'sessionKey', 'host', 'continueJobJson', 'queue', 'resident', 'item', 'worker', 'request', 'todo', 'sessionUntil', 'asker'}) do r[f] = p[f] end
  r.askedRunId = p.runId; r.askedAt = at; r.expiresAt = at + expiry
@@ -893,7 +904,8 @@ function todoFieldsOk(record) {
 	const todo = record.options === QUESTION_TODO_OPTIONS;
 	if ((record.cue === QUESTION_TODO_CUE) !== todo) return false;
 	if (!todo) return record.todo === undefined && record.ticks === undefined && record.hold === undefined && record.sessionUntil === undefined && record.answer?.report === undefined;
-	if (record.mode === QUESTION_PAGE_MODE || (record.todo !== undefined && !todoAsked(record.todo)) || (record.sessionUntil !== undefined && !instant(record.sessionUntil))) return false;
+	// Issue #1462: a resident's To do is one too, of version 4 (`QUESTION_RESIDENT_TODO_VERSION`), with no saved conversation to bound it.
+	if ((record.mode === QUESTION_PAGE_MODE && (record.sessionUntil !== undefined || record.version < QUESTION_RESIDENT_TODO_VERSION)) || (record.todo !== undefined && !todoAsked(record.todo)) || (record.sessionUntil !== undefined && !instant(record.sessionUntil))) return false;
 	const count = record.todo?.steps?.length ?? 0;
 	const ticks = record.ticks ?? [];
 	if (!Array.isArray(ticks) || ticks.length > count || ticks.some((t) => !Number.isSafeInteger(t?.step) || t.step < 1 || t.step > count || !instant(t.at) || typeof t.by !== "string" || !BY.test(t.by)) || new Set(ticks.map((t) => t.step)).size !== ticks.length) return false;
@@ -976,13 +988,15 @@ export function publicQuestion(record) {
 		return {
 			id: record.id, state: record.state, mode: record.mode, resident: record.resident, cue: record.cue, options: record.options,
 			...(Array.isArray(record.choices) ? { choiceKeys: record.choices.map((choice) => choice.key) } : {}),
+			// Issue #1462: of a To do its counts, its day and its hold, as a job's (`todoFactsOf`); none of its words.
+			...(todoFactsOf(record) !== null ? { todo: todoFactsOf(record) } : {}),
 			generation: record.generation, askCount: record.askCount, askedRunId: record.askedRunId, askedAt: record.askedAt, firstAskedAt: record.firstAskedAt ?? record.askedAt, expiresAt: record.expiresAt, runs: [],
 			// Issue #1461: when it opened under its key, which a resident rewording it leaves as it was, so the console says how long it
 			// has waited rather than when it was last reworded. A time, never a word.
 			...(Number.isSafeInteger(record.openedAt) ? { openedAt: record.openedAt } : {}),
 			// Issue #1495: its request's priority and counts, which every role reads of a job's request too.
 			...(pageRequestFacts(record) !== null ? { request: pageRequestFacts(record) } : {}),
-			...(record.answer ? { answer: { at: record.answer.at, actorKind: record.answer.actor?.kind ?? null, ...(record.answer.decision ? { decision: record.answer.decision } : {}), ...(record.answer.choice ? { choice: record.answer.choice } : {}), ...(Number.isSafeInteger(record.answer.delivered?.at) ? { deliveredAt: record.answer.delivered.at } : {}) } } : {}),
+			...(record.answer ? { answer: { at: record.answer.at, actorKind: record.answer.actor?.kind ?? null, ...(record.answer.decision ? { decision: record.answer.decision } : {}), ...(record.answer.choice ? { choice: record.answer.choice } : {}), ...(record.answer.report ? { outcome: record.answer.report.outcome } : {}), ...(Number.isSafeInteger(record.answer.delivered?.at) ? { deliveredAt: record.answer.delivered.at } : {}) } } : {}),
 			...(record.closed ? { closed: { cause: record.closed.cause, at: record.closed.at } } : {}),
 		};
 	}
@@ -1068,7 +1082,8 @@ export function residentQuestionWordsOf(record) {
 		text: typeof record.text === "string" ? record.text : null,
 		item: typeof record.item === "string" ? record.item : null,
 		choices: questionChoicesOf(record),
-		answer: a ? { by: typeof a.by === "string" ? a.by : null, at: a.at ?? null, decision: a.decision ?? null, choice: a.choice ?? null, text: typeof a.text === "string" ? a.text : "", deliveredAt: Number.isSafeInteger(a.delivered?.at) ? a.delivered.at : null } : null,
+		// Issue #1462: a To do's report as a person gave it, its note the answer's text.
+		answer: a ? { by: typeof a.by === "string" ? a.by : null, at: a.at ?? null, decision: a.decision ?? null, choice: a.choice ?? null, text: typeof a.text === "string" ? a.text : "", deliveredAt: Number.isSafeInteger(a.delivered?.at) ? a.delivered.at : null, ...(isObject(a.report) ? { report: { ...a.report } } : {}) } : null,
 	};
 }
 
@@ -1188,7 +1203,8 @@ export function makeQuestionStore({ redis, now = () => Date.now(), prefix = QUES
 		 */
 		answer: ({ id, generation, decisionId, actor, decision = null, choice = null, text = "", report = null, continuation = null, by = null } = {}) => {
 			const reported = report === null ? null : normalizeTodoReport(report);
-			if (report !== null && (reported === null || decision !== null || choice !== null || text !== "" || continuation === null)) return Promise.resolve({ refused: "answer-invalid" });
+			// A job's report starts its run (`continuation`, which the script requires of it); a resident's (issue #1462) starts none.
+			if (report !== null && (reported === null || decision !== null || choice !== null || text !== "")) return Promise.resolve({ refused: "answer-invalid" });
 			const { note = "", ...closed } = reported ?? {};
 			if (reported !== null) text = note;
 			if (!Number.isSafeInteger(generation) || !RUN_ID.test(decisionId ?? "") || (continuation !== null && !RUN_ID.test(continuation)) || (by !== null && (typeof by !== "string" || !BY.test(by))) || !["forge", "operator", "panel"].includes(actor?.kind) || !word(actor?.id, 200) || (decision !== null && !["approved", "declined"].includes(decision)) || (choice !== null && (typeof choice !== "string" || !QUESTION_CHOICE_KEY_RE.test(choice))) || (decision !== null && choice !== null) || typeof text !== "string" || Buffer.byteLength(text) > ANSWER_TEXT_MAX_BYTES || (typeof text.isWellFormed === "function" && !text.isWellFormed())) return Promise.resolve({ refused: "answer-invalid" });

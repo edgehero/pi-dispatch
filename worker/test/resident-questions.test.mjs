@@ -55,6 +55,21 @@ test("an answer's file: the job inbox's name rule, one id per record and generat
 	assert.ok(Buffer.byteLength(file.text) < 2 * INBOX_FILE_MAX_BYTES, "the largest answer's file, every character escaped, stays bounded");
 });
 
+test("issue #1462: a reported To do's file carries its report, the steps a person ticked and an order that stands, never a reminder's note", () => {
+	const todo = (answer, over = {}) => ({ id: "c".repeat(64), key: "web-access", generation: 2, firstAskedAt: AT, options: "todo", cue: "action", todo: { steps: ["one", "two", "three"] }, answer, ...over });
+	const done = { report: { outcome: "done", reference: "acme-labeler" }, text: " added\u0007 ", by: "rob", at: AT };
+	assert.deepEqual(residentAnswerOf(todo(done, { ticks: [{ step: 3, at: AT, by: "rob" }, { step: 1, at: AT, by: "ann" }] })), { report: { outcome: "done", reference: "acme-labeler", note: "added" }, ticked: [1, 3] });
+	// Ordered until a day before it was reported: the day and its note go with the report, as a job's run reads them.
+	const ordered = { kind: "ordered", until: Date.parse("2026-12-12T00:00:00Z"), at: AT, by: "rob", note: "from the shop" };
+	assert.deepEqual(residentAnswerOf(todo(done, { hold: ordered })).ordered, { day: "2026-12-12", note: "from the shop" });
+	assert.equal(residentAnswerOf(todo(done, { hold: { ...ordered, kind: "remind", note: "mine" } })).ordered, undefined, "a reminder is the person's own");
+	assert.deepEqual(residentAnswerOf(todo({ report: { outcome: "cannot" }, text: "No owner is around", by: "rob", at: AT })), { report: { outcome: "cannot", note: "No owner is around" }, ticked: [] });
+	assert.equal(residentAnswerOf(todo({ report: { outcome: "cannot" }, text: "", by: "rob", at: AT })), null, "cannot without why is no report");
+	assert.equal(residentAnswerOf(todo({ text: "x", by: "rob", at: AT })), null, "no report, no file: never its note taken for a text answer");
+	const file = JSON.parse(residentAnswerFile(todo(done)).text);
+	assert.deepEqual(file.content, { key: "web-access", generation: 2, answer: { report: { outcome: "done", reference: "acme-labeler", note: "added" }, ticked: [] } });
+});
+
 const url = process.env.VALKEY_TEST_URL;
 if (!url && process.env.PI_DISPATCH_REQUIRE_WORKER_TESTS === "1") throw new Error("resident-questions tests REQUIRE VALKEY_TEST_URL");
 const skip = url ? false : "VALKEY_TEST_URL not set; the question store and the lease need real Valkey";
@@ -543,4 +558,31 @@ test("issue #1495: a block's request reaches its record as a job's does, scrubbe
 	const { record: plain } = await w.store.read(residentQuestionId(w.name, "queue"));
 	assert.equal(questionRequestOf(plain), null);
 	assert.equal(publicQuestion(plain).request, undefined);
+});
+
+test("issue #1462: a To do on a version 2 page opens its record, a person's tick and report reach the /inbox as one file once, and its entry stopping leaves a held one", { skip }, async () => {
+	const w = await world();
+	const TODO = { type: "question", key: "web-access", cue: "action", options: "todo", question: "Add acme/web to labeler's App?", request: { todo: { steps: ["Open acme's installed Apps", "Add acme/web"], report: { reference: "the App's name" } } } };
+	const v2 = (...blocks) => {
+		const judged = judgeResidentPage(Buffer.from(JSON.stringify({ version: 2, updatedAt: "2026-12-01T09:00:00Z", tone: "attention", summary: "A To do waits.", blocks })), { questions: true });
+		assert.ok(judged.page, JSON.stringify(judged));
+		return residentPageQuestions(judged.page);
+	};
+	assert.deepEqual(await w.questions.sync({ name: w.name, lease: w.lease, worker: "mini2", questions: v2(TODO, ROUTE) }), { opened: 2, asked: 0, withdrawn: 0, closed: 0, failed: 0 });
+	const id = residentQuestionId(w.name, "web-access");
+	const { record } = await w.store.read(id);
+	assert.deepEqual([record.version, record.options, record.todo.steps.length], [4, "todo", 2]);
+	assert.equal((await w.store.tick({ id, generation: 1, steps: [2], by: "rob" })).ok, true);
+	assert.equal((await w.answer("web-access", { report: { outcome: "done", reference: "acme-labeler" } })).ok, true);
+	w.clock.set(AT + 1000);
+	assert.deepEqual(await w.questions.deliver({ name: w.name, lease: w.lease }), { delivered: 1, removed: 0, failed: 0 });
+	const [file] = w.files();
+	assert.deepEqual(w.read(file).content, { key: "web-access", generation: 1, answer: { report: { outcome: "done", reference: "acme-labeler" }, ticked: [2] } });
+	assert.equal((await w.store.read(id)).record.state, "claimed");
+	// A held one stays when its entry stops asking, until its day; the other goes.
+	const hold = { kind: "remind", until: AT + 3 * 86_400_000 };
+	const other = { ...TODO, key: "other-access" };
+	await w.questions.sync({ name: w.name, lease: w.lease, worker: "mini2", questions: v2(TODO, other, ROUTE) });
+	assert.equal((await w.store.hold({ id: residentQuestionId(w.name, "other-access"), generation: 1, ...hold, by: "rob" })).ok, true);
+	assert.deepEqual(await w.questions.withdrawAll({ name: w.name, lease: w.lease }), { withdrawn: 1, failed: 0, held: 1 });
 });

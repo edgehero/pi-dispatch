@@ -2549,6 +2549,10 @@ refactor apart.
   `command-unregistered`.
 - **`/starter` (AMENDED 2026-12-05, #1193)**: a desk's starter folder, read-only, among `RESIDENT_MOUNT_ROOTS`, so nothing
   under it is read as configuration.
+- **`PI_RESIDENT_PAGE_VERSION` (AMENDED 2026-12-20, #1462)**: beside `PI_RESIDENT_QUESTIONS=1`, the newest version of its living
+  page its worker reads (`RESIDENT_PAGE_VERSION`, `2`), so the resident's own code knows a To do is taken ("Its questions"
+  below). An earlier worker sets none, which a resident reads as `1`. Written by the worker for the resident's code; the runner
+  neither reads nor refuses it, so an image of any release runs with it.
 
 - **A subscription session (AMENDED 2026-12-05, #1218)**: the env map gains, for a model side on a subscription, the
   snapshot's token variables (bare `-e`), `PI_SUBSCRIPTION_AUTH` (the job path's closed metadata, `subscriptionAuthValue`),
@@ -2644,7 +2648,8 @@ refactor apart.
   the worker reads it beside the other pages, whatever the file limits say, by the same rules (a plain file, never
   through a link, the open file the checked one, a file changed while read read again later; past 64 KiB not read, or
   for an entry with `pages.questions` past 464 KiB, `residentPageMaxBytes`, AMENDED 2026-12-05), and
-  judges it (`judgeResidentPage`, `worker/src/resident-page.mjs`): version 1, one object of exactly `version`, `updatedAt`
+  judges it (`judgeResidentPage`, `worker/src/resident-page.mjs`): version 1, or since AMENDED 2026-12-20 (#1462) 2, which is
+  version 1 and may hold a To do ("Its questions"), one object of exactly `version`, `updatedAt`
   (a UTC time to the second), `tone` (`ok`, `attention`, `failed`, `idle`), `summary` (one line, at most 200 characters)
   and `blocks` (at most 20 of `numbers`, `table`, `list` and `text`, each strict, the caps in `RESIDENT_PAGE_CAPS`; a cell
   a text of at most 80, an integer, `{ item }` on one of `FORGE_KINDS`, `{ job }`, `{ time }` or `{ status, text? }`; a
@@ -2675,13 +2680,16 @@ refactor apart.
   the console's residents' read, `OPEN_RESIDENT_QUESTIONS_MAX`, a test holding the pair), beside its 20 other blocks and
   each bringing 8 KiB to the page's bytes, each exactly `type`, `key` (`QUESTION_KEY_RE`, one block per key), `cue`
   (`QUESTION_CUES` but `action`), `options` (`QUESTION_OPTIONS` but `todo`, `choices` with `choice` and only with it, `normalizeChoices`;
-  AMENDED 2026-12-15, #1470: a resident's page asks for no To do, refused by its parser and by the store),
+  AMENDED 2026-12-15, #1470: a resident's page asks for no To do, refused by its parser and by the store; AMENDED 2026-12-20,
+  #1462: on a page of version 2 `action` with `todo`, the two together, a To do, its `request` carrying `todo` as a job's in its
+  bounds, `outsideCost.basis` written in as `estimate` where the page left it out; a version 1 page that holds one is refused as
+  before, and a worker of an earlier release refuses a version 2 page whole as `page-invalid`, keeping the last good page),
   `question` (1 to 4,000 characters, no control character but a line break) and an optional `item` (an item cell's
   shape); `head.counts` gains `questions`. AMENDED 2026-12-16 (#1495): and an optional `request`, a job's question's request
   fields in the wire form its runner hands the worker (`summary`, `priority`, `blocks`, `effects`, `recommendation`,
   `details`, `links`; `INT-QUESTION-STATE-CONTRACT`'s request), judged by the same contract (`requestWireProblems`) against
   the forge of the block's `item` (`residentRequestForge`: GitHub's own address, else the instance the worker is configured
-  with; none without an item, so a `blocks` entry refuses the page there), with no image and no To do; any bound it breaks
+  with; none without an item, so a `blocks` entry refuses the page there), with no image, and `todo` on a To do alone; any bound it breaks
   refuses the page, as every rule does. Stored as a job's request is (`scrubRequest`, each block with its kind), with the
   block's digest as `askedRunId`, and every reader of the record learns its priority and counts (`publicQuestion`'s
   `request`), never a word. A worker of an earlier release refuses a page with `request` (`page-invalid`), so a resident
@@ -16379,6 +16387,10 @@ panel read (part 3): never the text.
   The body is exactly `{"v":1,"id":"<id>","mode":"answer","source":"console","content":{"key":"<key>","generation":<n>,
   "answer":<answer>}}`, `<answer>` one of `{"choice":"<key>"}`, `{"approve":true}`, `{"decline":"<reason>"}` and
   `{"text":"<text>"}`, the text and the reason cleaned (`scrubAnswerText`) and at most 8 KiB, so a file is under 17 KiB.
+  AMENDED 2026-12-20 (#1462): a To do's is `{"report":{"outcome","reference"?,"date"?,"note"?},"ticked":[<step>,...],
+  "ordered"?:{"day","note"?}}` (`residentTodoAnswerOf`), its note the answer's text cleaned and bounded as above, `ticked` the steps
+  a person ticked from 1 in order, `ordered` a hold of kind `ordered` no report ended, its day `YYYY-MM-DD` and its note: what a
+  job's run reads of a To do, never a reminder's day or note. A report that is no report this release writes writes no file.
   The folder holds the files of the questions still on the resident's page, answered or delivered, and nothing else:
   every file whose id names no answered or delivered record of the resident (a closed, withdrawn, expired or asked-again
   question's, or one an earlier life of the record left) is removed at the next pass that read every record of the
@@ -20631,7 +20643,14 @@ reader cannot drift on the key, a field, a reason or a bucket. The writer is `wo
   (`questionResidentOf`; its id `residentQuestionId`, sha256 of `["resident", name, key]`, a tuple of three where an
   item's has six; its subject set `questionSubjectKey`, `run:question:item:` and sha256 of `["resident", name]`), in the
   record-only mode `page` (`QUESTION_RECORD_MODES`, the shared `QUESTION_MODES` untouched). The record is always
-  `version: 2` (`QUESTION_SUBJECT_VERSIONS.resident`), with `resident`, `key`, `cue`, `options`, `choices`, `text`, an
+  `version: 2` (`QUESTION_SUBJECT_VERSIONS.resident`), but a To do's (AMENDED 2026-12-20, #1462), which is `version: 4`
+  (`QUESTION_RESIDENT_TODO_VERSION`, `QUESTION_RECORD_VERSION` now 4): a build of #1470 holds a To do to a job's and would read
+  one of mode `page` as broken, failing a console's whole read, so it reads it as newer instead. A resident's To do keeps
+  `todo`, `ticks` and `hold` as a job's does and no `sessionUntil`; `tick`, `hold` and `release` move it as a job's, behind no
+  fence; `answer` takes its `report` from an operator with no continuation, queuing nothing, and `deliver` claims it once its
+  report's file is in `/inbox`; a reworded block that asks for the same steps, day and links keeps its ticks and hold
+  (`sameAsk`), and `withdraw` by `policy` leaves one held until its day (`question-held`). Its public shape gains `todo` (its
+  counts, day and hold) and, once reported, `answer.outcome`. With `resident`, `key`, `cue`, `options`, `choices`, `text`, an
   optional `item` (the page's item, the resident's words), since AMENDED 2026-12-16 (#1495) an optional `request` (its block's
   request as a job's is stored: `storedPageRequest`, `scrubRequest` with a link or block a secret stood in held back and
   counted in `held`, its `askedRunId` the block's digest, set or cleared on every publish, no version raised since a reader
@@ -23198,3 +23217,4 @@ is said before a run draws it.
 | 2026-12-20 (retry suggestions) | `INT-CONSOLE-STATE-API` and `INT-RUN-HISTORY-FILE-CONTRACT` UNCHANGED, checked. Temporary retry reasons stay in the internal view. Only a later completion supplies `supersededBy`. |
 | 2026-12-20 (#1359, one automation's page) | `INT-DOCTOR-RESULTS-KEY` AMENDED: two more named ids, `merge.identity` and `merge.identity-none`, on the line that says whether a worker has a merge identity; an automation's Merging tab reads them per machine. No key, TTL or record version changes. |
 | 2026-12-20 (#1359, an always-on automation's own page) | `INT-CONSOLE-AUDIT-LOG` AMENDED: a delete of a pair and its Undo name the other entries they changed on the second `ok` row of their ticket (`auditNote`), the second write to have one. `INT-CONSOLE-STATE-API` AMENDED: an agent's resident row carries `messages: true` where its entry declares messages, no key otherwise. `INT-TRIGGERS-FILE-CONTRACT`, `INT-RESIDENT-RUNTIME-CONTRACT` and `INT-STEER-INBOX-CONTRACT` UNCHANGED, checked: the console reads a resident's item files and segment logs through the worker's own readers, and writes no field the file did not hold. |
+| 2026-12-20 (#1359, an always-on automation's forms, and #1462, its To do) | **`INT-RESIDENT-RUNTIME-CONTRACT` AMENDED**: a dated bullet `PI_RESIDENT_PAGE_VERSION` (the newest page version its worker reads, `2`, beside `PI_RESIDENT_QUESTIONS`; an earlier worker sets none, read as 1); "Its living page" takes version 1 or 2, and "Its questions" a To do on a version 2 page alone (`action` with `todo`, its `request.todo` judged as a job's, `outsideCost.basis` written in as `estimate`); a version 1 page holding one is refused as before, and an earlier worker refuses a version 2 page whole as `page-invalid`, keeping the last good page. Why a version and a variable: an earlier worker refuses any page key or block it does not know, so a To do in a version 1 page, or a flag beside it, would refuse the page there as a version does while saying less; a To do in a file of its own would be read by no earlier worker and asked of nobody. **`INT-STEER-INBOX-CONTRACT` AMENDED**, "A resident's answers": a To do's answer is its report, the steps ticked and an order that stands. **`INT-QUESTION-STATE-CONTRACT` AMENDED**, "A resident's question": a resident's To do is `version: 4` (`QUESTION_RESIDENT_TODO_VERSION`, `QUESTION_RECORD_VERSION` 4), its `tick`, `hold`, `release`, report `answer` with no continuation and `deliver`, `sameAsk` keeping its ticks and hold through a reword, a held one standing through a `policy` withdraw until its day, and its public `todo` and `answer.outcome`. UNCHANGED, checked: `INT-RESIDENTS-BLOCK` and `INT-TRIGGERS-FILE-CONTRACT` (the forms write the fields the planner wrote before; the name `new` is refused by the console's planner alone, never by the loader), `INT-CONSOLE-AUDIT-LOG` (`resident-add`, `resident-edit`, `todo-report`, `todo-tick`, `todo-hold` and `todo-release` as they were), `INT-RUNNER-EXIT-CODE-PROTOCOL` and `INT-RUN-HISTORY-FILE-CONTRACT` (a resident's To do has no run), `resident:page:<name>` (it stores the page as judged). **Code evidence**: worker/src/resident-page.mjs -> RESIDENT_PAGE_VERSION, RESIDENT_PAGE_VERSIONS, RESIDENT_PAGE_TODO_VERSION, judgeResidentPage; worker/src/resident-container.mjs -> residentEnv; worker/src/question-record.mjs -> QUESTION_RESIDENT_TODO_VERSION, questionRecordVersionFor, exposedQuestion, publicQuestion, makeQuestionStore; worker/src/resident-questions.mjs -> residentAnswerOf, makeResidentQuestions (withdrawAll); admin/src/job-actions.mjs -> planTodoReport, planTodoChange, answerResidentQuestion. |

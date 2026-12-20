@@ -5,7 +5,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import { FORGE_KINDS } from "../src/forges.mjs";
 import { QUESTION_CAP_PER_FLOW, QUESTION_CAP_PER_RESIDENT, QUESTION_RESIDENT_READ_MAX } from "../src/question-record.mjs";
-import { RESIDENT_PAGE_BLOCKS, RESIDENT_PAGE_CAPS, RESIDENT_PAGE_FORGES, RESIDENT_PAGE_MAX_BYTES, RESIDENT_PAGE_QUESTION_BYTES, RESIDENT_PAGE_QUESTIONS_MAX, RESIDENT_PAGE_REFUSALS, RESIDENT_PAGE_TONES, judgeResidentPage, residentRequestForge, residentPageCounts, residentPageItemOf, residentPageMaxBytes, residentPageQuestions } from "../src/resident-page.mjs";
+import { RESIDENT_PAGE_BLOCKS, RESIDENT_PAGE_CAPS, RESIDENT_PAGE_FORGES, RESIDENT_PAGE_MAX_BYTES, RESIDENT_PAGE_QUESTION_BYTES, RESIDENT_PAGE_QUESTIONS_MAX, RESIDENT_PAGE_REFUSALS, RESIDENT_PAGE_TODO_VERSION, RESIDENT_PAGE_TONES, RESIDENT_PAGE_VERSION, RESIDENT_PAGE_VERSIONS, judgeResidentPage, residentRequestForge, residentPageCounts, residentPageItemOf, residentPageMaxBytes, residentPageQuestions } from "../src/resident-page.mjs";
 
 // A resident's living page (issue #1164): page.json judged against the format, version 1, every rule refusing the whole
 // page, a question block named apart, the strings cleaned of the resident's secrets, and the design's example taken.
@@ -53,9 +53,10 @@ test("the file: at most 64 KiB (page-too-big), valid UTF-8 JSON of one object, e
 	assert.deepEqual(judgeResidentPage("{}"), { refused: "page-invalid" }, "bytes only");
 });
 
-test("the top level: exactly version 1, a UTC time to the second, a tone, one line of at most 200 characters, at most 20 blocks (#1164)", () => {
+test("the top level: version 1 or 2, a UTC time to the second, a tone, one line of at most 200 characters, at most 20 blocks (#1164, #1462)", () => {
 	for (const [over, why] of [
-		[{ version: 2 }, "a newer version"],
+		[{ version: 3 }, "a newer version"],
+		[{ version: 0 }, "no version there is"],
 		[{ version: "1" }, "a string version"],
 		[{ updatedAt: "2026-11-30T09:00:00.000Z" }, "fractional seconds"],
 		[{ updatedAt: "2026-11-30T09:00:00+00:00" }, "an offset, not Z"],
@@ -132,7 +133,7 @@ test("a question block holds a key, a skill's cue and options (choice with its c
 		[{ ...ASK, key: "Route" }, "a key outside the question key's pattern"],
 		[{ ...ASK, cue: "urgent" }, "a cue the closed list does not hold"],
 		[{ ...ASK, options: "ranked" }, "an option the closed list does not hold"],
-		[{ ...ASK, cue: "action", options: "todo", choices: undefined }, "a To do, which a skill may ask for and a page not yet (issue #1470)"],
+		[{ ...ASK, cue: "action", options: "todo", choices: undefined }, "a To do on a version 1 page, which an older worker reads the same way (issue #1462)"],
 		[{ ...ASK, cue: "action" }, "a To do's cue alone"],
 		[{ ...ASK, options: "todo", choices: undefined }, "a To do's options alone"],
 		[{ ...ASK, choices: undefined }, "choice without its choices"],
@@ -400,4 +401,75 @@ test("issue #1495: a stored page's link is read as its worker took it: an `@` in
 	const page = (url) => judge({ ...PAGE, blocks: [{ ...ASK, item: "gitlab:acme/api#140", request: { summary: "s", links: [{ label: "x", url }] } }] }, { questions: true, stored: true });
 	for (const url of ["https://www.npmjs.com/package/@acme/tool", "HTTPS://example.org/a", "https://example.org/?q=a@b.org", "http://git.example.org/acme"]) assert.equal(page(url).refused, undefined, url);
 	for (const url of ["https://user:pw@example.org/", "ftp://example.org/", "javascript:alert(1)", "https://exa mple.org/"]) assert.deepEqual(page(url), { refused: "page-invalid" }, url);
+});
+
+// Issue #1462: a To do on a resident's page, on a page of version 2 alone, with a job's To do's fields.
+const TODO = Object.freeze({
+	type: "question",
+	key: "web-app-access",
+	cue: "action",
+	options: "todo",
+	question: "labeler's GitHub App cannot see acme/web, so my labels for it wait. Can an owner of acme add the repository to it?",
+	request: {
+		priority: "high",
+		todo: {
+			steps: ["Open acme's installed Apps on GitHub and choose acme-labeler", "Add acme/web to its repositories"],
+			neededBy: { date: "2026-12-10", why: "3 issues wait for a label" },
+			outsideCost: { amount: "0", currency: "USD", note: "nothing, an App setting" },
+			report: { reference: "the App's name", date: true, note: true },
+			for: "anyone who owns acme",
+			effects: { done: "It asks labeler for the 3 labels again.", cannot: "It leaves acme/web out, and says so on its page." },
+		},
+		links: [{ label: "acme's installed Apps", url: "https://github.com/organizations/acme/settings/installations" }],
+	},
+});
+const V2 = Object.freeze({ ...PAGE, version: 2 });
+
+test("issue #1462: a page of version 2 may ask for a To do with a job's fields, and version 1 still refuses one", () => {
+	assert.equal(RESIDENT_PAGE_VERSION, 2);
+	assert.deepEqual([...RESIDENT_PAGE_VERSIONS], [1, 2]);
+	assert.equal(RESIDENT_PAGE_TODO_VERSION, 2);
+	const got = judge({ ...V2, blocks: [...PAGE.blocks, TODO, ASK] }, { questions: true });
+	assert.equal(got.refused, undefined, JSON.stringify(got));
+	assert.equal(got.head.counts.questions, 2);
+	const [asked] = residentPageQuestions(got.page);
+	assert.equal(asked.options, "todo");
+	// The cost outside as the wire form carries it: a page that left the word out has it filled in, so the store keeps it as a job's.
+	assert.deepEqual(asked.request.todo.outsideCost, { amount: "0", currency: "USD", note: "nothing, an App setting", basis: "estimate" });
+	assert.deepEqual(asked.request.todo.steps, TODO.request.todo.steps);
+	// The same page as version 1 is refused whole, as on the worker before this one; and so is a version 2 page without questions.
+	assert.deepEqual(judge({ ...PAGE, blocks: [TODO] }, { questions: true }), { refused: "page-invalid" });
+	assert.deepEqual(judge({ ...V2, blocks: [TODO] }), { refused: "page-question-unsupported" });
+	// A version 2 page of what version 1 holds is the same page.
+	assert.deepEqual(judge(V2).page, V2);
+	for (const [block, why] of [
+		[{ ...TODO, cue: "input" }, "a To do's options with another cue"],
+		[{ ...TODO, options: "free-text" }, "a To do's cue with other options"],
+		[{ ...TODO, choices: ASK.choices }, "a To do with choices"],
+		[{ ...ASK, request: { todo: { steps: ["buy it"] } } }, "a To do's object on a question that is no To do"],
+		[{ ...TODO, request: { todo: { steps: [] } } }, "no step in a list of steps"],
+		[{ ...TODO, request: { todo: { steps: Array(9).fill("x") } } }, "nine steps"],
+		[{ ...TODO, request: { todo: { neededBy: { date: "10 Dec", why: "x" } } } }, "a day that is not one"],
+		[{ ...TODO, request: { todo: { outsideCost: { amount: "1.234", currency: "USD" } } } }, "three decimals"],
+		[{ ...TODO, request: { todo: { outsideCost: { amount: "1", currency: "USD", basis: "quote" } } } }, "a basis other than an estimate"],
+		[{ ...TODO, request: { todo: { report: { order: true } } } }, "a report part a To do has not"],
+		[{ ...TODO, request: { recommendation: { choice: "done", sure: "sure", why: "x" } } }, "a recommendation, which a To do has no choice for"],
+	]) assert.deepEqual(judge({ ...V2, blocks: [block] }, { questions: true }), { refused: "page-invalid" }, why);
+	// Only its words are a To do's must; the rest is optional, as a job's.
+	const { request, ...bare } = TODO;
+	assert.equal(judge({ ...V2, blocks: [bare] }, { questions: true }).refused, undefined);
+	// A stored page is read back as its worker judged it, the basis it filled in kept.
+	assert.equal(judgeResidentPage(Buffer.from(JSON.stringify(got.page)), { questions: true, stored: true }).refused, undefined);
+});
+
+test("issue #1462: a worker of an earlier release reads version 1 alone, refuses a version 2 page whole and keeps the last good page", () => {
+	// `reads: 1` is the earlier worker's rule (`page.version !== 1` refused it as page-invalid): the same answer for every page.
+	const older = (page) => judge(page, { questions: true, reads: 1 });
+	assert.deepEqual(older({ ...V2, blocks: [...PAGE.blocks, TODO] }), { refused: "page-invalid" }, "a page asking for a To do");
+	assert.deepEqual(older(V2), { refused: "page-invalid" }, "a version 2 page with nothing of version 2 in it is refused there too");
+	// A version 1 page reads the same on both, To do and all.
+	for (const page of [PAGE, { ...PAGE, blocks: [...PAGE.blocks, ASK] }, { ...PAGE, blocks: [TODO] }]) assert.deepEqual(older(page), judge(page, { questions: true }));
+	// So its worker tells it which versions it reads: the newest, beside the questions' flag (resident-container.mjs).
+	const source = readFileSync(new URL("../src/resident-container.mjs", import.meta.url), "utf8");
+	assert.match(source, /PI_RESIDENT_QUESTIONS: "1", PI_RESIDENT_PAGE_VERSION: String\(RESIDENT_PAGE_VERSION\)/);
 });

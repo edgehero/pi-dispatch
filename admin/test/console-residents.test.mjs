@@ -398,7 +398,8 @@ test("issue #1176: a resident's purpose is an operator's alone: a viewer's and a
     return out;
   };
   const [tab, page] = await drawn("operator");
-  assert.match(tab, new RegExp(`<p class="rs-purpose">${purpose}</p>`), "an operator's card");
+  // Issue #1359: its line in the Always on list, under its name (the WorkResidentEdit card), as a pair's.
+  assert.match(tab, new RegExp(`<span class="wt__s">a pair with labeler: ${purpose}</span>`), "an operator's row");
   assert.match(page, new RegExp(`<p class="wf-sub">${purpose}</p>`), "under an operator's page title");
   assert.equal(stateOf({ residents }, "operator", { now: NOW }).residents.rows[0].purpose, purpose);
   for (const role of ["viewer", "agent"]) {
@@ -429,7 +430,7 @@ test("a resident's purpose holding markup and quotes is escaped on its card, und
     assert.ok(!out.includes("<script>alert"), `${page}: no live markup from a purpose`);
     assert.ok(!out.includes(`"quoted"`), `${page}: no bare quote from a purpose`);
     assert.match(out, /&lt;script&gt;alert\(&quot;x&quot;\)&lt;\/script&gt; it&#39;s &quot;quoted&quot;/, page);
-    if (page === "residents") assert.match(out, /<p class="rs-purpose">&lt;script&gt;alert/, "the card");
+    if (page === "residents") assert.match(out, /<span class="wt__s">a pair with labeler: &lt;script&gt;alert/, "its row");
     if (page !== "residents") assert.match(out, /<p class="wf-sub">&lt;script&gt;alert/, "the description under the page's title");
     // Issue #1359: its entry is History's, under More.
     if (page === "resident-history") assert.match(out, /<pre class="sk-yaml"[^>]*><code>[^]*&quot;purpose&quot;: &quot;\\u003cscript|<pre class="sk-yaml"[^>]*><code>[^]*&quot;purpose&quot;: &quot;&lt;script&gt;/, "the entry");
@@ -839,10 +840,10 @@ test("the page card's read: an operator gets the blocks numbers first, an item l
 const askedRow = (name, id, over = {}) => ({ target: null, kind: null, jobId: null, resident: name, project: null, parkedAt: NOW - 600_000, ageMs: 600_000, answered: false, chainCount: null, question: { id: id.repeat(64), state: "open", resident: name, mode: "page", cue: "input", cueWords: "Awaiting input", options: "free-text", askCount: 1, generation: 1, askedRunId: "d".repeat(64), askedAt: NOW - 600_000, expiresAt: NOW + 1, runs: [] }, ...over });
 
 test("issue #1166: Needs a look names a resident that asks questions on its page, counted from the parked rows, after exits 2 and before holds spent, opening its page; one whose parked list was not read is not counted", () => {
-  const asks = residentAsks({ parked: [askedRow("labeler", "e"), askedRow("labeler", "f"), askedRow("triage", "a", { answered: true }), { jobId: "gh-1", answered: false }] });
+  const asks = residentAsks({ parked: [askedRow("labeler", "e"), askedRow("labeler", "f"), askedRow("triage", "a", { answered: true }), { jobId: "gh-1", answered: false }] }, { now: NOW });
   assert.deepEqual([asks.read, [...asks.counts]], [true, [["labeler", 2]]]);
-  assert.deepEqual(residentAsks({ parked: [askedRow("labeler", "e")], parkedUnreachable: "x" }), { read: false, counts: new Map() });
-  assert.deepEqual(residentAsks(null).read, false);
+  assert.deepEqual(residentAsks({ parked: [askedRow("labeler", "e")], parkedUnreachable: "x" }, { now: NOW }), { read: false, counts: new Map(), todos: new Map() });
+  assert.deepEqual(residentAsks(null, { now: NOW }).read, false);
   const rows = [{ name: "triage", state: "crash-loop" }, { name: "labeler", state: "running" }];
   const needs = residentNeeds(rows, asks);
   assert.deepEqual(needs.map((n) => [n.r.name, n.icon, n.act]), [["triage", "failed", "resume"], ["labeler", "parked", "open"]]);
@@ -945,8 +946,10 @@ test("issue #1167: each card says what its resident does now: its living page's 
   const page = await renderPage("residents", { query: {}, session: { name: "ops", role: "operator" }, data: { page: "residents", now: NOW, snapshot: { residents: view, parked: [] } } });
   const html = String(page.html);
   assert.equal(html.match(/without its model key/g).length, 1, "a spent hold is said once, in Needs a look");
-  assert.match(html, /<div class="stack" data-slot-after><section id="p-rs-needs" data-panel>[^]*<section id="p-rs-list" data-panel>[^]*<\/section><\/div>/, "Needs a look and the cards are one stack the preview opens after");
-  assert.doesNotMatch(html, /p-rs-count|p-rs-running|p-rs-spend|p-rs-reserved/, "no number cards");
+  // Issue #1359: the Always on list (the WorkResidentEdit card): its numbers, then each one beside Needs a look, one row of columns
+  // the preview opens after.
+  assert.match(html, /<section id="p-wre-summary" data-panel>[^]*<div class="wf-cols" data-slot-after><div class="wf-stack"><section id="p-wre-list" data-panel>[^]*<section id="p-wre-look" data-panel>/, "the list and Needs a look, the preview after both");
+  assert.doesNotMatch(html, /id="p-rs-/, "the old tab's panels are drawn no more");
 });
 
 /** A page as the resident page draws it, with its living page read (`residentLiving`) and its local read. */
@@ -1296,33 +1299,6 @@ test("issue #1168: Home's Always on (#1356) is not drawn without a resident or a
   const card = await residentsCardOf({ snapshot: { queue: {}, residents: many, parked: [] } }, "viewer");
   assert.equal((card.match(/<a class="chip /g) ?? []).length, 6);
   assert.match(card, /<a class="link" href="\/automation\/residents">\+1 in Residents<\/a>/);
-});
-
-// Issue #1293 (PR 7): a resident's entry changed on its page, one field at a time, by a person's form whose body the
-// browser packs into `resident-edit`'s own keys: the field named, its value as JSON, and empty to remove it (`unset`).
-test("issue #1293: the resident page's entry form, on its Edit tab since #1359, sends one field as resident-edit's own key, or unset for an empty value", async () => {
-  const { CONSOLE_SCRIPT } = await import("../src/console/script.mjs");
-  const { Event: _Event, runConsoleScript } = await import("./helpers/script-dom.mjs");
-  const { RESIDENTS_DRAW } = await import("./helpers/residents-goldens.mjs");
-  const page = String(await RESIDENTS_DRAW["resident-edit.operator"]());
-  for (const field of ["image", "egress", "secrets", "forge", "folder", "worker", "venue", "pages"]) assert.match(page, new RegExp(`<option\\s+value="${field}"`), `${field} is offered`);
-  const send = (field, value) => {
-    const w = runConsoleScript(CONSOLE_SCRIPT, page);
-    const form = w.document.querySelector('form[data-structured="entry-field"]');
-    // The fake DOM chooses an option by its selected mark, as a person's pick does.
-    for (const option of form.querySelector('[name="field"]').querySelectorAll("option")) option.liveSelected = option.getAttribute("value") === field;
-    form.querySelector('[name="value"]').value = value;
-    w.submit(form);
-    return w.fetch.calls.at(-1);
-  };
-  const set = send("egress", '["api.anthropic.com", "api.github.com"]');
-  assert.match(set.url, /\/api\/act\/resident-edit\/preview$/);
-  assert.deepEqual(Object.keys(set.body).sort(), ["egress", "expectedDigest", "name"]);
-  assert.deepEqual(set.body.egress, ["api.anthropic.com", "api.github.com"]);
-  assert.match(set.body.expectedDigest, /^[0-9a-f]{64}$/);
-  const removed = send("forge", "");
-  assert.deepEqual(removed.body.unset, ["forge"]);
-  assert.equal(Object.hasOwn(removed.body, "forge"), false);
 });
 
 test("issue #1495: a resident's question carries its request to an operator's page alone, and its page draws it as a job's: its priority, In short, pi suggests, Blocks and its folds", async () => {

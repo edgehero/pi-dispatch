@@ -109,8 +109,10 @@ test("a To do's record is version 3, keeps its own object apart from the request
 	assert.deepEqual(questionRequestOf(got.record), { priority: "normal", links: [{ label: "Shop", url: "https://batteries.example/12v" }] }, "no reader of the request fields meets a To do in them");
 	for (const [why, bad] of Object.entries({
 		"the cue alone": { options: "free-text", request: { todo: undefined } }, "the options alone": { cue: "input" }, "no words": { text: undefined }, "no asking job": { continueJob: undefined },
-		"an object on a question": { cue: "input", options: "free-text" }, "nine steps": { request: { todo: { steps: Array(9).fill("x") } } }, "a resident's page": { mode: "page", resident: "ops-desk", runId: "a".repeat(64), worker: "mini1", request: undefined },
+		"an object on a question": { cue: "input", options: "free-text" }, "nine steps": { request: { todo: { steps: Array(9).fill("x") } } },
 	})) assert.deepEqual(await store.publish(ask(repo, { key: "other", ...bad })), { refused: "question-invalid" }, why);
+	// Issue #1462: a resident's page asks for one too, behind its holder's lease alone (question-record.test.mjs drives it).
+	assert.deepEqual(await store.publish(ask(repo, { key: "other", mode: "page", resident: "ops-desk", runId: "a".repeat(64), worker: "mini1", request: undefined })), { refused: "question-fenced" });
 	// Every part is optional but the words.
 	const plain = await store.publish(ask(repo, { key: "plain", request: undefined, ...{ request: {} } }));
 	assert.ok(plain.ok);

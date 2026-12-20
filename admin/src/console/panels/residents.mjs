@@ -27,8 +27,9 @@
  */
 import { formatMicros } from "@edgehero/pi-dispatch/money";
 import { RESIDENT_EGRESS_UNREAD_TEXT, RESIDENT_STATES, residentEgressLostText } from "@edgehero/pi-dispatch/resident-view";
-import { RESIDENT_KEEPING_STATES, RESIDENT_NEED_KINDS, agentResidents, killSwitchOver, residentAsks, residentLastSaid, residentNeedKinds, residentPageState, residentPauseWords, residentsForRole, residentsSwitchNote } from "../../residents-view.mjs";
+import { RESIDENT_KEEPING_STATES, RESIDENT_NEED_KINDS, agentResidents, killSwitchOver, residentAsks, residentAsksText, residentLastSaid, residentNeedKinds, residentPageState, residentPauseWords, residentsForRole, residentsSwitchNote } from "../../residents-view.mjs";
 import { notionalBasisText } from "../../notional-basis.mjs";
+import { notOfferedRefs } from "../../held-models.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { NEXT_REFRESH_TEXT, ageText, canAct, clockHtml, timeHtml, unreadText } from "./common.mjs";
@@ -312,6 +313,9 @@ export function stateSentence(r, view, unsure, { running = true } = {}) {
       return { tone: "attention", icon: "pause", text: html`Paused at ${clockOf(r.paused.at)}: ${residentPauseWords(r.paused, { names: operator })}. Resume starts it from its entry.` };
     }
     case "refused": {
+      // Issue #1359: a model its sign-in does not offer is named, so the refusal says which of its models to change.
+      const unoffered = operator && r.reason === "auth-model-not-offered" ? notOfferedRefs(list(r.models).map((m) => m?.ref)) : [];
+      if (unoffered.length > 0) return { tone: "refused", icon: "refused", text: html`Refused (<span class="code">${r.reason}</span>): its sign-in does not offer ${unoffered.map((ref, i) => html`${i > 0 ? ", " : null}<span class="code">${ref}</span>`)}. Change its entry's models to ones the sign-in offers (doctor lists them). Its worker tries again on its own.` };
       const fix = operator && typeof r.reason === "string" ? RESIDENT_REFUSAL_FIX[r.reason] ?? null : null;
       if (operator && typeof r.reason === "string") return { tone: "refused", icon: "refused", text: html`Refused (<span class="code">${r.reason}</span>). ${fix ?? "A reason this console does not know: doctor on its host says more"}. Its worker tries again on its own.` };
       return { tone: "refused", icon: "refused", text: REFUSED_VIEWER_TEXT };
@@ -449,7 +453,8 @@ export function residentNeeds(rows, asks = { read: false, counts: new Map() }, {
   for (const kind of RESIDENT_NEED_KINDS) for (const r of rows) if (kinds.get(r).includes(kind)) out.push({ r, kind, ...NEED_LINES[kind](r, operator) });
   for (const r of rows) {
     const n = asks.counts.get(r.name) ?? 0;
-    if (n > 0) out.push({ r, tone: "parked", icon: "parked", said: `asks ${n === 1 ? "a question" : `${n} questions`} on its page, which a person answers there`, act: "open", question: true });
+    // Issue #1462: a To do is called a To do, reported where a question is answered.
+    if (n > 0) out.push({ r, tone: "parked", icon: "parked", said: `asks ${residentAsksText(asks, r.name)} on its page, which a person answers there`, act: "open", question: true });
   }
   // A spent hold is said only of a resident that runs or is about to (`RESIDENT_KEEPING_STATES`: starting, running or
   // restarting), whatever else is named of it: "it runs without its model key until 00:00 UTC" is not true of one whose
@@ -463,7 +468,7 @@ export const NEEDS_ORDER_TEXT = "crash loops first, then refusals, exits 2, egre
 
 export function residentsNeeds(view) {
   const rs = listedResidentsOf(view);
-  const asks = residentAsks(view?.data?.snapshot);
+  const asks = residentAsks(view?.data?.snapshot, { now: view.now });
   const needs = rs?.state === "read" ? residentNeeds(rs.rows, asks, { now: view.now, unknown: rs.unknown, operator: view.role === "operator" }) : [];
   const body = needs.length === 0
     ? html`<p class="note">${rs?.state === "read" && !rs.unknown && asks.read ? NEEDS_NONE_TEXT : rs?.state === "read" && !rs.unknown ? NEEDS_NONE_UNASKED_TEXT : rs?.state === "none" ? (rs.fleetChat ? "Nothing: there are no residents but the fleet chat." : "Nothing: there are no residents.") : "Not known: what each resident's worker last said could not be read."}</p>`
@@ -592,9 +597,9 @@ export function overviewResidentOrder(rows, asks = { read: false, counts: new Ma
   const rank = (c) => (c.asks > 0 ? 0 : c.kinds.length > 0 ? 1 + RESIDENT_NEED_KINDS.indexOf(c.kinds[0]) : 1 + RESIDENT_NEED_KINDS.length);
   const byName = (a, b) => (a.r.name < b.r.name ? -1 : a.r.name > b.r.name ? 1 : 0);
   return list(rows)
-    .map((r) => ({ r, asks: asks.read ? asks.counts.get(r.name) ?? 0 : 0, kinds: residentNeedKinds(r, { unknown }, { now }) }))
+    .map((r) => ({ r, asks: asks.read ? asks.counts.get(r.name) ?? 0 : 0, todos: asks.read ? asks.todos?.get(r.name) ?? 0 : 0, kinds: residentNeedKinds(r, { unknown }, { now }) }))
     .sort((a, b) => rank(a) - rank(b) || byName(a, b))
-    .map(({ r, asks: n, kinds }) => ({ r, asks: n, problem: kinds.length > 0 }));
+    .map(({ r, asks: n, todos, kinds }) => ({ r, asks: n, todos, problem: kinds.length > 0 }));
 }
 
 /**
@@ -604,7 +609,7 @@ export function overviewResidentOrder(rows, asks = { read: false, counts: new Ma
  * status holds and its page has a summary to show), else its state's sentence (`stateSentence`). A viewer and an agent
  * read the sentence, never the page's words or the purpose.
  */
-export function overviewResidentChip({ r, asks }, view, unsure) {
+export function overviewResidentChip({ r, asks, todos = 0 }, view, unsure) {
   const said = residentLastSaid(r, { now: view.now, unknown: unsure });
   const [tone, glyph, word] = RESIDENT_STATE_WORDS[r.state] ?? RESIDENT_STATE_WORDS.unknown;
   const st = view.role === "operator" && r.state === "running" && !said && !r.elsewhere ? pageStateOf(r, view) : null;
@@ -614,7 +619,7 @@ export function overviewResidentChip({ r, asks }, view, unsure) {
   // Issue #1356: the same line as words alone, for Home's chip (its page's summary for an operator, else the state's
   // sentence), so the chip says what the line says without its own mark.
   const text = page !== null ? html`${st.summary}${st.state === "live" ? null : ` (its page: ${PAGE_STATE_WORDS[st.state][2].toLowerCase()})`}` : sentence === null ? null : sentence.text;
-  return { name: r.name, tone: said ? "attention" : tone, glyph: said ? "clock" : glyph, word: said ? `Last said: ${word}` : word, asks, line, text, host: typeof r.host === "string" ? r.host : null };
+  return { name: r.name, tone: said ? "attention" : tone, glyph: said ? "clock" : glyph, word: said ? `Last said: ${word}` : word, asks, todos, line, text, host: typeof r.host === "string" ? r.host : null };
 }
 
 /**
@@ -632,7 +637,7 @@ export function overviewResidentsView(view) {
   if (why !== null) return { known: false, text: why };
   // A block with names reads one row per name; none at all is a read that failed whole (the read model's own catch).
   if (rs.rows.length === 0) return { known: false, text: "Not known: Valkey did not answer the read of the residents." };
-  const asks = residentAsks(view?.data?.snapshot);
+  const asks = residentAsks(view?.data?.snapshot, { now: view.now });
   const ordered = overviewResidentOrder(rs.rows, asks, { now: view.now, unknown: rs.unknown });
   const chips = ordered.slice(0, OVERVIEW_RESIDENTS_MAX).map((c) => overviewResidentChip(c, view, unsureOf(rs, c.r)));
   const hosts = [...new Set(rs.rows.map((r) => r.host).filter((h) => typeof h === "string"))].sort();

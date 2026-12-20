@@ -89,7 +89,7 @@ const ROADMAP_MEMBER_RE = /^(github|gitlab|forgejo|azure):[^#!\p{Cc}\p{Cf}]{1,25
 import { RUN_FILTER_FIELDS, parseRunFilter, localEventFilterValue } from "../run-filter.mjs";
 import { html, page } from "./html.mjs";
 import { PAGE_DEADLINE_MS, PageDeadlinePassed, pageDeadline } from "./page-deadline.mjs";
-import { icon, seg } from "./kit.mjs";
+import { btn, icon, seg } from "./kit.mjs";
 import { HEADLINE_ID, NAV_PARKED_ID, navParkedHtml, shellHtml } from "./shell.mjs";
 import { marksOf, needsCountOf, needsForAgent, needsOf } from "./panels/overview.mjs";
 import { TIMELINE_ROWS, TIMELINE_ZOOMS } from "./timeline.mjs";
@@ -109,8 +109,9 @@ import { listAbout, listChanges, listLanes, listsIndex, listsState } from "./pan
 import { isListId } from "@edgehero/pi-dispatch/roadmap-lists";
 import { ROADMAP_LOG_ROWS } from "../roadmap-view.mjs";
 import { AUTOMATION_FILTERS, AUTOMATIONS_WORDS, automationsAsk, automationsCount, automationsKinds, automationsList, automationsNever, automationsTemplates, automationsTitleEnd, automationsViewer, automationsWeek } from "./panels/automation.mjs";
-import { fleetTabs, residentsList, residentsNeeds, residentsStates, residentsSummary, residentsTabs, residentsViewer } from "./panels/residents.mjs";
-import { RESIDENT_PAGES, residentDelete, residentDid, residentEdit, residentGetsCard, residentHeadEnd, residentItsPage, residentKeptPages, residentLog, residentMessagesCard, residentMoreCard, residentNeedsYou, residentReads, residentSegmentsCard, residentSpend, residentStatusLine, residentTrail, residentViews } from "./panels/resident-page.mjs";
+import { fleetTabs } from "./panels/residents.mjs";
+import { residentAdd, residentChange, residentEditForm, residentsLook, residentsStats, residentsTable } from "./panels/resident-edit.mjs";
+import { RESIDENT_PAGES, residentDelete, residentDid, residentGetsCard, residentHeadEnd, residentItsPage, residentKeptPages, residentLog, residentMessagesCard, residentMoreCard, residentNeedsYou, residentReads, residentSegmentsCard, residentSpend, residentStatusLine, residentTrail, residentViews } from "./panels/resident-page.mjs";
 import { RESIDENTS_COMMAND_MS, readResidentLocal, residentNameRefusal, residentPageQuestionsView, residentPageView, residentThreadCounts, residentThreadView } from "../residents-view.mjs";
 import { errorPage, forbiddenContent, peopleOnlyContent } from "./error-pages.mjs";
 import {
@@ -253,6 +254,8 @@ export const PAGES = Object.freeze({
   locks: Object.freeze({ path: PAGE_PATHS["locks"], auth: "viewer", live: false, title: "Locks", nav: null, icon: "fleet", section: "fleet" }),
   // Issue #1136: residents, a tab of Fleet, and one resident's page.
   residents: Object.freeze({ path: PAGE_PATHS["residents"], auth: "viewer", live: true, title: "Residents", nav: null, icon: "fleet", section: "automation" }),
+  // Issue #1359: adding an always-on automation from nothing (the WorkResidentEdit card), a person's.
+  "resident-new": Object.freeze({ path: PAGE_PATHS["resident-new"], auth: "operator", live: false, title: "New always-on automation", nav: null, icon: "plus", section: "automation" }),
   resident: Object.freeze({ path: PAGE_PATHS["resident"], auth: "viewer", live: true, title: "Resident", nav: null, icon: "fleet", section: "automation" }),
   // Issue #1359: an always-on automation's other tabs (the WorkResident card): Messages and History live as its Overview
   // is, and Edit, its entry's form, an operator's and drawn once.
@@ -332,7 +335,7 @@ function tabRowOf(name, view) {
   if (name.startsWith("insights")) return spendTabs(view);
   if (name === "models") return spendTabsRow(view);
   if (["secrets", "connections", "devices", "audit", "updates"].includes(name)) return settingsTabs(view);
-  if (["automation", "trigger-check", "watch", "watch-board", "dispatchers", "starters", "starter"].includes(name)) return automationTabs(view);
+  if (["automation", "trigger-check", "watch", "watch-board", "dispatchers", "residents", "starters", "starter"].includes(name)) return automationTabs(view);
   // Issue #1359: an always-on automation's own views, Overview, Messages, Edit and History (the WorkResident card).
   if (RESIDENT_PAGES.includes(name)) return residentViews(view, name);
   if (["project", "project-home", "project-runs", "project-roadmap", "project-skills"].includes(name)) return projectTabs(view);
@@ -401,14 +404,17 @@ const PAGE_PANELS = Object.freeze({
   // Issue #1136: the Residents tab, and one resident's page (`panels/residents.mjs`).
   // Issue #1167: one summary line in place of four number cards, and one status line on a resident's page; its living
   // page first (issue #1164, #1166), what it gets one line per kind, its pages (issue #1162), and the rest folded.
-  residents: [["p-rs-tabs", residentsTabs], ["p-rs-viewer", residentsViewer], ["p-rs-summary", residentsSummary], ["p-rs-needs", residentsNeeds], ["p-rs-list", residentsList], ["p-rs-states", residentsStates]],
+  // Issue #1359: the Always on part of Automations, opened whole (the WorkResidentEdit card): the numbers, each one, Needs a look.
+  residents: [["p-wre-summary", residentsStats], ["p-wre-list", residentsTable], ["p-wre-look", residentsLook]],
+  "resident-new": [["p-wre-add", residentAdd]],
   // Issue #1266: Messages under its page, as WorkResident's `p-wrs2-messages` (built here until #1359 moves the page).
   // Issue #1359: the WorkResident card. Overview: how it stands, what it asks you, its page, and beside them what it did, its
   // spend, the pages it keeps and what it gets; then its Messages, its entry's form (until WorkResidentEdit) and its History.
   resident: [["p-wrs2-status", residentStatusLine], ["p-wrs2-you", residentNeedsYou], ["p-wrs2-page", residentItsPage], ["p-wrs2-feed", residentDid], ["p-wrs2-spend", residentSpend], ["p-wrs2-pages", residentKeptPages], ["p-wrs2-gets", residentGetsCard]],
   "resident-messages": [["p-wrs2-messages", residentMessagesCard], ["p-wrs2-reads", residentReads], ["p-wrs2-trail", residentTrail]],
   "resident-history": [["p-wrs2-segments", residentSegmentsCard], ["p-wrs2-log", residentLog], ["p-wrs2-more", residentMoreCard], ["p-wrs2-delete", residentDelete]],
-  "resident-edit": [["p-rd-edit", residentEdit]],
+  // Issue #1359: its entry in eight groups, and beside them the change before its one Confirm (the WorkResidentEdit card).
+  "resident-edit": [["p-wre-form", residentEditForm], ["p-wre-change", residentChange]],
   host: [["p-hoststate", hostState], ["p-hostjobs", hostJobs], ["p-hostsandboxes", hostSandboxes], ["p-hostbudget", hostBudget], ["p-hostcap", hostCapacity], ["p-hostrow", hostRow], ["p-hostops", hostOperations], ["p-hostdoctor", hostDoctor]],
   locks: [["p-locks-tabs", locksTabs], ["p-wlk-list", locksList], ["p-wlk-line", locksLine], ["p-wlk-how", locksHow], ["p-wlk-states", locksStates]],
   venue: [["p-venue", venueSummary], ["p-venue-serves", venueServes], ["p-venue-hosts", venueHosts], ["p-venue-props", venueProperties], ["p-venue-fix", venueFix], ["p-venue-compare", venueCompare]],
@@ -532,14 +538,16 @@ const PAGE_LAYOUT = Object.freeze({
   fleet: [{ cls: "stack", items: ["p-fleet-tabs", "p-fleetbar", "p-active"] }, { cls: "cols cols--wide-side", items: [{ cls: "stack", items: ["p-queues", "p-held", "p-failed", "p-delayed", "p-schedules"] }, { cls: "stack", items: ["p-hosts", "p-doctor"] }] }, { cls: "stack", items: ["p-venues"] }],
   // Issue #1167: Needs a look and the cards are one slot-after stack, so a Resume opened from either previews under the
   // cards, never between Needs a look and the card it resumes.
-  residents: [{ cls: "stack", items: ["p-rs-tabs", "p-rs-viewer", "p-rs-summary"] }, { cls: "stack", slotAfter: true, items: ["p-rs-needs", "p-rs-list"] }, { cls: "stack", items: ["p-rs-states"] }],
+  residents: ["p-wre-summary", { cls: "wf-cols", slotAfter: true, items: [{ cls: "wf-stack", items: ["p-wre-list"] }, { cls: "wf-stack", items: ["p-wre-look"] }] }],
+  "resident-new": [{ cls: "wf-stack", slotAfter: true, items: ["p-wre-add"] }],
   // Issue #1359, the WorkResident card: the status line, then Needs you and its page beside what it did, its spend, the pages
   // it keeps and what it gets; Messages beside what its worker read and who is told; History's segments across the page, then
   // its log beside More and Delete.
   resident: ["p-wrs2-status", { cls: "wf-cols", slotAfter: true, items: [{ cls: "wf-stack", items: ["p-wrs2-you", "p-wrs2-page"] }, { cls: "wf-stack", items: ["p-wrs2-feed", "p-wrs2-spend", "p-wrs2-pages", "p-wrs2-gets"] }] }],
   "resident-messages": [{ cls: "wf-cols", slotAfter: true, items: [{ cls: "wf-stack", items: ["p-wrs2-messages"] }, { cls: "wf-stack", items: ["p-wrs2-reads", "p-wrs2-trail"] }] }],
   "resident-history": [{ cls: "wf-stack", items: ["p-wrs2-segments", { cls: "wf-cols", slotAfter: true, items: [{ cls: "wf-stack", items: ["p-wrs2-log"] }, { cls: "wf-stack", items: ["p-wrs2-more", "p-wrs2-delete"] }] }] }],
-  "resident-edit": [{ cls: "wf-stack", slotAfter: true, items: ["p-rd-edit"] }],
+  // The change's preview opens in its right column (the form's `data-slot-to`), as the card draws it beside the form.
+  "resident-edit": [{ cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wre-form"] }, { cls: "wf-stack", items: ["p-wre-change"] }] }],
   host: [{ cls: "stack", items: ["p-hoststate"] }, { cls: "cols cols--wide-side", items: [{ cls: "stack", items: ["p-hostjobs", "p-hostsandboxes", "p-hostbudget", "p-hostcap"] }, { cls: "stack", items: ["p-hostrow", "p-hostops", "p-hostdoctor"] }] }],
   locks: [{ cls: "stack", items: ["p-locks-tabs", "p-wlk-list"] }, { cls: "cols", items: [{ cls: "stack", items: ["p-wlk-line"] }, { cls: "stack", items: ["p-wlk-how"] }] }, { cls: "stack", items: ["p-wlk-states"] }],
   venue: [{ cls: "cols", items: [{ cls: "stack", items: ["p-venue-props"] }, { cls: "stack", items: ["p-venue", "p-venue-serves", "p-venue-hosts", "p-venue-fix"] }] }, { cls: "stack", items: ["p-venue-compare"] }],
@@ -643,7 +651,8 @@ const PAGE_PARAMS = Object.freeze({
   "insights-flows": ["range", "project", "view", "paths", "select"],
   fleet: [],
   residents: [],
-  resident: ["name", "question"],
+  "resident-new": ["from", "fill"],
+  resident: ["name", "question", "do"],
   // Issue #1359: its message drawn whole on Messages; on History whether its log follows (`log`) and a segment's log (`segment`).
   "resident-messages": ["name", "message"],
   "resident-history": ["name", "log", "segment"],
@@ -837,6 +846,13 @@ export function parsePageQuery(name, searchParams) {
       if (!/^[a-z][a-z0-9-]{1,23}$/.test(value)) return { refusal: "name must be a starter's name" };
       return { query: Object.freeze({ name: value }) };
     }
+    case "resident-new": {
+      // Issue #1359: a desk from a starter (`from=starter`), or what is filled in opened to change (`fill=1`).
+      const from = one("from"), fill = one("fill");
+      if (from !== null && from !== "starter") return { refusal: "from must be starter" };
+      if (fill !== null && fill !== "1") return { refusal: "fill must be 1" };
+      return { query: Object.freeze({ ...(from !== null ? { from } : {}), ...(fill !== null ? { fill } : {}) }) };
+    }
     case "resident":
     case "resident-messages":
     case "resident-history":
@@ -858,7 +874,10 @@ export function parsePageQuery(name, searchParams) {
       if (log !== null && log !== "follow" && log !== "hold") return { refusal: "log must be follow or hold" };
       const segment = one("segment");
       if (segment !== null && !/^[1-9][0-9]{0,15}$/.test(segment)) return { refusal: "segment must be a segment's number" };
-      return { query: Object.freeze({ name: value, ...(question !== null ? { question } : {}), ...(message !== null ? { message } : {}), ...(log !== null ? { log } : {}), ...(segment !== null ? { segment: Number(segment) } : {}) }) };
+      // Issue #1462: what a person pressed of its To do on the way here (`TODO_DO`), with the question it is about.
+      const todo = name === "resident" ? todoDoOf(one("do")) : {};
+      if (todo.refusal) return { refusal: todo.refusal };
+      return { query: Object.freeze({ name: value, ...(question !== null ? { question } : {}), ...(message !== null ? { message } : {}), ...(log !== null ? { log } : {}), ...(segment !== null ? { segment: Number(segment) } : {}), ...todo }) };
     }
     case "watch":
     case "watch-board": return parseWatchQuery(params, { board: name === "watch-board" });
@@ -1291,6 +1310,7 @@ export const PAGE_READS = Object.freeze({
   "resident-messages": ["snapshot", "residentLocal", "residentThread", "residentItems"],
   "resident-history": ["snapshot", "residentLocal", "residentLogs"],
   "resident-edit": ["snapshot", "residentLocal"],
+  "resident-new": ["snapshot"],
   host: ["snapshot", "waiting", "hostCapacity"],
   venue: ["snapshot"],
   // Issue #1394: the named locks, with the hosts and running jobs the snapshot reads and the waiting rows' give-up times.
@@ -1738,7 +1758,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
   // Issue #1356: and the System page, whose Waitlists offer a host's upgrade where a job waits for one.
   if (["overview", "system", "fleet", "host", "run"].includes(name) && typeof deps.consoleVersion === "string") data.consoleVersion = deps.consoleVersion;
   // The run page's fix button is for a run refused on this console's own host (issue #849): what the console fixes, it fixes here.
-  if (name === "run" && typeof deps.selfHost === "function") {
+  if ((name === "run" || name === "resident-new") && typeof deps.selfHost === "function") {
     try { data.selfHost = deps.selfHost(); }
     catch { data.selfHost = null; }
   }
@@ -2981,7 +3001,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     if (reads.includes("residentLocal") && typeof deps.residentLocal === "function" && who?.role !== "agent") {
       try { data.residentLocal = await deps.residentLocal(q.name, { operator: residentOperator, now, logs: reads.includes("residentLogs") && !logHeld && !forChat, logSegment: Number.isSafeInteger(q.segment) ? q.segment : null, items: reads.includes("residentItems") && !forChat }); }
       catch { data.residentLocal = null; }
-      if (forChat && data.residentLocal?.block === "read") data.residentLocal = { ...data.residentLocal, entryText: null, logs: null, items: null, forChat: true };
+      if (forChat && data.residentLocal?.block === "read") data.residentLocal = { ...data.residentLocal, entryText: null, entryForm: null, logs: null, items: null, forChat: true };
     }
   };
   // Issue #1167: its living page (issue #1164) and its questions' records (issue #1166) from Valkey, read beside its
@@ -3293,6 +3313,11 @@ function residentAbsent(data, name) {
 /** Issue #1292: the fleet chat's page's line under its title, for every role: what it is, and why no list draws it. */
 export const FLEET_CHAT_PAGE_LINE = "The fleet chat: the console's own helper, opened with the chat button on an operator's pages, so no resident list draws it.";
 
+/** Issue #1359: New always-on automation, at the Always on list's head, for a person on a console that takes changes. */
+function residentsNewButton(view) {
+  return changesOffered(view) ? html`<div class="wf-head__end">${btn({ href: hrefOf("resident-new", {}), kind: ["sm", "primary"], icon: "plus", label: "New always-on automation" })}</div>` : null;
+}
+
 /**
  * A resident's page's line under its title: its purpose for an operator alone (issue #1176), else what a resident is;
  * for the fleet chat, what it is (issue #1292), marked as the fleet chat wherever it is shown.
@@ -3368,7 +3393,7 @@ export async function renderPage(name, ctx) {
   const configOptions = name === "parked" ? { title: NEEDS_WORDS_OF_PAGE.title, description: NEEDS_WORDS_OF_PAGE.sub } : name === "connections" ? { description: connectionsDescription() } : name === "updates" ? { description: updatesDescription() } : name === "devices" ? { description: DEVICES_WORDS.description } : name === "project" ? { title: projectTitle(ctx?.data?.projectView), description: projectDescription(ctx?.data?.projectView), end: html`<a class="btn" href="${`/runs?project=${encodeURIComponent(ctx?.query?.id ?? "")}`}">Open in Runs</a>` } : name === "project-home" ? { title: projectTitle(ctx?.data?.projectView), description: projectDescription(ctx?.data?.projectView) } : name === "project-runs" ? { title: ctx?.query?.id ?? "Project", description: "Every run of this project, newest first.", end: html`<a class="btn" href="${hrefOf("runs", { project: ctx?.query?.id ?? "" })}">Filter them in Runs</a>` } : name === "project-skills" ? { title: ctx?.query?.id ?? "Project" } : name === "council" ? { title: councilTitle(viewOf(name, ctx)), crumb: councilCrumb(viewOf(name, ctx)), end: headEnd } : name === "projects" ? { description: "Every project: what waits for a person and what waits in line. A project opens on its own Overview." } : name === "automation" ? { title: AUTOMATIONS_WORDS.title, description: canAct(viewOf(name, ctx)) && !changesOffered(viewOf(name, ctx)) ? `${AUTOMATIONS_WORDS.sub}. ${noChangeText(viewOf(name, ctx))}` : AUTOMATIONS_WORDS.sub, end: automationsTitleEnd(viewOf(name, ctx)) } : null;
   // Issue #1359: Watch and a rule's board under the Automations head, as the WorkWatchLearn card draws them.
   const watchOptions = name === "watch" || name === "watch-board" ? { title: WATCH_WORDS.title, crumb: WATCH_WORDS.crumb, description: WATCH_WORDS.sub } : null;
-  const titleOptions = watchOptions ?? configOptions ?? triggerListOptions ?? (name === "task" ? { title: taskTitle(viewOf(name, ctx)), crumb: shortRef(ctx?.query?.item ?? ""), end: headEnd } : name === "overview" ? { greeting: homeGreeting(ctx?.session, ctx?.data?.now) } : name === "setup" ? { description: SETUP_DESCRIPTION } : name === "models" ? { description: "Which model each role runs, its fallbacks and cooldowns. Every role change is reviewed; this page starts no run." } : name === "sandboxes" ? { description: ctx?.query?.gatewaySelect ? "Choose an already-open shell on the workspace host. No sandbox starts here." : "A kept workspace or a fresh clone, in your own terminal. A job’s isolation, no credentials and no agent.", end: ctx?.query?.gatewaySelect || !ctx?.data?.sandboxes ? null : html`<a class="btn" href="/runs/sandboxes#p-sb-new">New sandbox</a>` } : name === "config" ? { description: configDescription(viewOf(name, ctx)) } : TRIGGER_PAGES.includes(name) ? automationHead(name, ctx) : name === "venue" ? { description: BACKENDS[ctx?.query?.name]?.describe ?? null, end: seg(BACKEND_NAMES.map((venue) => ({ label: venue, href: `/fleet/venue?${new URLSearchParams({ name: venue })}`, on: venue === ctx?.query?.name })), { label: "Venues" }) } : name === "fleet" ? { description: "Queues, hosts and their health. Every pause, cancel and removal previews first." } : name === "residents" ? { description: "Long-running services you reviewed, each supervised by its worker outside the job slots, with one kind of credential." } : RESIDENT_PAGES.includes(name) ? { title: ctx?.query?.name ?? meta.title, description: residentDescription(viewOf(name, ctx)), end: residentHeadEnd(viewOf(name, ctx), name) } : name === "dispatchers" ? { description: "What each dispatcher does with the events its watch rules admit. In shadow mode it decides each one and writes its journal, starting nothing; in workflow mode it follows each one in fresh step jobs, waiting on the host between them.", end: dispatcherTitleEnd(viewOf(name, ctx)) } : name === "artifact" ? { title: ctx?.query?.name ?? meta.title, description: artifactDescription(viewOf(name, ctx)), end: artifactTitleEnd(viewOf(name, ctx)) } : {});
+  const titleOptions = watchOptions ?? configOptions ?? triggerListOptions ?? (name === "task" ? { title: taskTitle(viewOf(name, ctx)), crumb: shortRef(ctx?.query?.item ?? ""), end: headEnd } : name === "overview" ? { greeting: homeGreeting(ctx?.session, ctx?.data?.now) } : name === "setup" ? { description: SETUP_DESCRIPTION } : name === "models" ? { description: "Which model each role runs, its fallbacks and cooldowns. Every role change is reviewed; this page starts no run." } : name === "sandboxes" ? { description: ctx?.query?.gatewaySelect ? "Choose an already-open shell on the workspace host. No sandbox starts here." : "A kept workspace or a fresh clone, in your own terminal. A job’s isolation, no credentials and no agent.", end: ctx?.query?.gatewaySelect || !ctx?.data?.sandboxes ? null : html`<a class="btn" href="/runs/sandboxes#p-sb-new">New sandbox</a>` } : name === "config" ? { description: configDescription(viewOf(name, ctx)) } : TRIGGER_PAGES.includes(name) ? automationHead(name, ctx) : name === "venue" ? { description: BACKENDS[ctx?.query?.name]?.describe ?? null, end: seg(BACKEND_NAMES.map((venue) => ({ label: venue, href: `/fleet/venue?${new URLSearchParams({ name: venue })}`, on: venue === ctx?.query?.name })), { label: "Venues" }) } : name === "fleet" ? { description: "Queues, hosts and their health. Every pause, cancel and removal previews first." } : name === "residents" ? { description: "Always on: services that run beside the jobs, each with an image, a folder and a day's money of its own.", end: residentsNewButton(viewOf(name, ctx)) } : name === "resident-new" ? { description: "A service that runs all the time beside the jobs, with an image, a folder and a day's money of its own. Its preview says what it starts and may spend." } : RESIDENT_PAGES.includes(name) ? { title: ctx?.query?.name ?? meta.title, description: residentDescription(viewOf(name, ctx)), end: residentHeadEnd(viewOf(name, ctx), name) } : name === "dispatchers" ? { description: "What each dispatcher does with the events its watch rules admit. In shadow mode it decides each one and writes its journal, starting nothing; in workflow mode it follows each one in fresh step jobs, waiting on the host between them.", end: dispatcherTitleEnd(viewOf(name, ctx)) } : name === "artifact" ? { title: ctx?.query?.name ?? meta.title, description: artifactDescription(viewOf(name, ctx)), end: artifactTitleEnd(viewOf(name, ctx)) } : {});
   // Issue #882: the run's short link beside its id, from its record or, for a running job, its live facts; none for a
   // record a newer release wrote, whose page shows its stable core alone.
   const beside = name === "run" && !fromNewerRelease(ctx?.data?.run?.record) ? runPathLink(ctx?.data?.run?.record ?? ctx?.data?.activeRun ?? null) : null;

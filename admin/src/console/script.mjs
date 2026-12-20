@@ -1763,6 +1763,11 @@ ${FIT_JS}
     return (typeof form.closest === "function" && (form.closest("section[data-panel]") || form.closest(".banner"))) || form;
   }
   function slotAnchor(form) {
+    // Issue #1359: a form whose card draws its preview beside it, in another column (data-slot-to, the id of a place there: an
+    // always-on automation's Edit tab, where the change stands right of its groups), puts the slot in that place.
+    var to = typeof form.getAttribute === "function" ? form.getAttribute("data-slot-to") : null;
+    var there = to && typeof document.getElementById === "function" ? document.getElementById(to) : null;
+    if (there) return there;
     var here = closestOf(form, "[data-slot-here]");
     if (here) return here;
     var anchor = slotCard(form);
@@ -2708,6 +2713,9 @@ ${FIT_JS}
       var applies = active && targets.indexOf(key.toLowerCase()) >= 0;
       slots[i].textContent = applies ? refusalLine(message) : "";
       slots[i].hidden = !applies;
+      // Issue #1359: a refusal said under a field of a closed group (an always-on automation's entry) opens that group.
+      var group = applies ? closestOf(slots[i], "details") : null;
+      if (group) group.open = true;
       if (slots[i].parentElement.classList) {
         if (applies) slots[i].parentElement.classList.add("field--err");
         else slots[i].parentElement.classList.remove("field--err");
@@ -2924,6 +2932,126 @@ ${FIT_JS}
     if (said) said.textContent = dayWords(el.value);
     if (way) waySaid(way);
   });
+  // ---- an always-on automation's entry (issue #1359, WorkResidentEdit) ----
+  // Each control names its field (data-entry, "field" or "field.part") and how it is read (data-entry-type). An Edit form sends the
+  // fields whose controls moved since the page drew them, each whole from every part it has, and unsets one left empty; New sends
+  // every field given (data-entry-all). A secret's names are drawn, never its reference: a field written again replaces it.
+  var ENTRY_FORM = 'form[data-structured="resident-entry"]';
+  function entryMoved(el) {
+    if (el.type === "checkbox" || el.type === "radio") return el.checked !== el.defaultChecked;
+    return String(el.value).trim() !== String(el.defaultValue).trim();
+  }
+  function entryValue(el) {
+    var kind = el.getAttribute("data-entry-type") || "text";
+    var said = el.getAttribute("aria-label") || el.getAttribute("data-entry");
+    if (kind === "bool" || kind === "present" || kind === "asks") return el.checked === true;
+    var v = String(el.value).trim();
+    if (v === "") return undefined;
+    if (kind === "list") return v.split(/[\\s,]+/).filter(function (w) { return w !== ""; });
+    if (kind === "int") {
+      var n = Number(v);
+      if (!Number.isInteger(n)) throw new Error(said + " must be a whole number");
+      return n;
+    }
+    if (kind === "beat") {
+      if (v === "none") return false;
+      var s = Number(v);
+      if (!Number.isInteger(s)) throw new Error(said + " must be a whole number of seconds, or none");
+      return { missedAfterSeconds: s };
+    }
+    if (kind === "json") { try { return JSON.parse(v); } catch (e) { throw new Error(said + " is not valid JSON"); } }
+    return v;
+  }
+  function entryControls(form) {
+    var all = typeof form.querySelectorAll === "function" ? form.querySelectorAll("[data-entry]") : [];
+    var out = [];
+    for (var i = 0; i < all.length; i++) if (!all[i].disabled && !(all[i].type === "radio" && !all[i].checked && !all[i].defaultChecked)) out.push(all[i]);
+    return out;
+  }
+  // A field's value from its controls as they stand: a part each, an empty part left out; a group with none left, and a switch
+  // that keeps no page, is no field (undefined: unset on Edit, left out on New), never null, which the planner refuses.
+  function entryField(field, controls) {
+    var whole, parts = {}, any = false, present = null, asks = false;
+    for (var i = 0; i < controls.length; i++) {
+      var el = controls[i], path = el.getAttribute("data-entry"), kind = el.getAttribute("data-entry-type");
+      if (el.type === "radio" && !el.checked) continue;
+      if (path === field) {
+        if (kind === "present") { present = el.checked === true; continue; }
+        if (kind === "asks") { asks = el.checked === true; continue; }
+        whole = entryValue(el);
+        continue;
+      }
+      var v = entryValue(el), key = path.slice(field.length + 1);
+      if (v === undefined || v === false || (Array.isArray(v) && v.length === 0)) continue;
+      parts[key] = v;
+      any = true;
+    }
+    if (asks) return { questions: true };
+    if (present === false) return undefined;
+    if (present === true) return parts;
+    return any ? parts : whole;
+  }
+  function entryBody(form, out) {
+    var controls = entryControls(form), all = form.hasAttribute("data-entry-all"), byField = {}, order = [], unset = [];
+    for (var i = 0; i < controls.length; i++) {
+      var f = controls[i].getAttribute("data-entry").split(".")[0];
+      if (!byField[f]) { byField[f] = []; order.push(f); }
+      byField[f].push(controls[i]);
+    }
+    for (var o = 0; o < order.length; o++) {
+      var field = order[o], mine = byField[field], moved = false;
+      for (var m = 0; m < mine.length; m++) if (entryMoved(mine[m])) moved = true;
+      if (!all && !moved) continue;
+      var value = entryField(field, mine);
+      if (value === undefined) { if (!all) unset.push(field); continue; }
+      out[field] = value;
+    }
+    if (unset.length > 0) out.unset = unset;
+    return out;
+  }
+  // The bar's count and words, and each group's Changed mark, from the server's own words on each control (\`data-entry-word\`).
+  function entryRefresh(form) {
+    var controls = entryControls(form), words = [];
+    for (var i = 0; i < controls.length; i++) {
+      if (!entryMoved(controls[i])) continue;
+      var w = controls[i].getAttribute("data-entry-word");
+      if (w && words.indexOf(w) < 0) words.push(w);
+    }
+    var groups = form.querySelectorAll("[data-entry-part]");
+    for (var g = 0; g < groups.length; g++) {
+      var mark = groups[g].querySelector("[data-entry-changed]"), inside = groups[g].querySelectorAll("[data-entry]"), changed = false;
+      for (var c = 0; c < inside.length; c++) if (entryMoved(inside[c])) changed = true;
+      if (mark) mark.hidden = !changed;
+    }
+    var bar = form.querySelector("[data-entry-bar]");
+    if (!bar) return;
+    bar.hidden = words.length === 0;
+    var count = bar.querySelector("[data-entry-count]");
+    if (count) count.textContent = String(count.getAttribute(words.length === 1 ? "data-one" : "data-many")).replace("{n}", String(words.length));
+    var said = bar.querySelector("[data-entry-words]");
+    if (said) said.textContent = words.length > 0 ? words.join(", ") + "." : "";
+  }
+  function entryMovedEvent(ev) {
+    var form = ev.target && typeof ev.target.closest === "function" ? ev.target.closest(ENTRY_FORM) : null;
+    if (!form) return;
+    entryRefresh(form);
+    // A preview is of the form as it stood: one moved since would write what the page no longer shows.
+    if (slot && !slot.hidden && !slotConfirming && slotForm === form) closeSlot();
+  }
+  document.addEventListener("input", entryMovedEvent);
+  document.addEventListener("change", entryMovedEvent);
+  document.addEventListener("reset", function (ev) {
+    var form = ev.target;
+    if (!form || typeof form.matches !== "function" || !form.matches(ENTRY_FORM)) return;
+    later(function () { entryRefresh(form); }, 0);
+    if (slot && !slot.hidden && !slotConfirming && slotForm === form) closeSlot();
+  });
+  // A group's own link says what a press on its line does: Change to open it, Close to close it.
+  document.addEventListener("toggle", function (ev) {
+    var part = ev.target;
+    var link = part && typeof part.querySelector === "function" && typeof part.matches === "function" && part.matches("details[data-entry-part]") ? part.querySelector("[data-entry-toggle]") : null;
+    if (link) link.textContent = link.getAttribute(part.open ? "data-open" : "data-closed");
+  }, true);
   // \`opener\` is the button that was pressed: of a form's named buttons only that one says anything (New task's Only open
   // the issue beside Create task), where every one of them stands in the form's elements.
   function bodyOf(form, opener) {
@@ -3008,15 +3136,8 @@ ${FIT_JS}
     }
     if (structured === "resolver") { delete out.kind; if (form.getAttribute("data-action") === "secret-profile-add") delete out.format; return out; }
     if (structured === "trigger") { if (out.once === false) delete out.once; return { trigger: out }; }
-    // Issue #1293 (PR 7): one field of a resident's entry, its value as JSON; empty removes it (resident-edit's unset).
-    if (structured === "entry-field") {
-      var named = out.field;
-      var valued = out.value;
-      delete out.field; delete out.value;
-      if (typeof named !== "string" || named === "") throw new Error("choose a field");
-      if (valued === undefined) out.unset = [named]; else out[named] = valued;
-      return out;
-    }
+    // Issue #1359: an always-on automation's entry as its form (WorkResidentEdit), each moved field whole, an emptied one unset.
+    if (structured === "resident-entry") return entryBody(form, out);
     return out;
   }
   document.addEventListener("submit", function (ev) {

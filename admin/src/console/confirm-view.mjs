@@ -400,7 +400,7 @@ function redacted(value, keyName = null) {
 }
 
 /** A file's text as the diff shows it: parsed, redacted and re-indented when it is JSON, else its lines as they are. */
-function displayLines(text) {
+export function displayLines(text) {
   if (text === null || text === undefined) return [];
   try {
     return JSON.stringify(redacted(JSON.parse(text)), null, 2).split("\n");

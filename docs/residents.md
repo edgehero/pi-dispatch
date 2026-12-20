@@ -526,10 +526,10 @@ Each `question` block on `page.json` asks one question, as a skill's question do
 | Field | Rule |
 |---|---|
 | `key` | names the question: lowercase letters, digits and `-`, a letter first, at most 48; one block per key on a page |
-| `cue` | `input`, `decision`, `owner-decision` or `information`: the fixed words every console shows |
-| `options` | `free-text`, `approve-decline` or `choice` (with `choices`: 2 to 4, each a `key` and a `label` of at most 40 characters) |
+| `cue` | `input`, `decision`, `owner-decision` or `information`: the fixed words every console shows; or, on a page of version 2, `action`, a [To do](#a-to-do) |
+| `options` | `free-text`, `approve-decline` or `choice` (with `choices`: 2 to 4, each a `key` and a `label` of at most 40 characters); or `todo` with `action`, and only with it |
 | `question` | the question, 1 to 4,000 characters |
-| `request` | optional (issue #1495): what a job's question may say beside it, in the same fields and bounds: `summary`, `priority`, `blocks`, `effects` (what each choice does, by its key), `recommendation`, `details` and `links` ([a request that explains itself](questions.md#a-request-that-explains-itself)). A `blocks` entry names an issue or pull request on the forge of the block's `item`, so it needs one; a detail has no images, and there is no To do. Any bound it breaks refuses the page. A link or a block that held one of the automation's secrets is left out (its page says how many), as a job's is |
+| `request` | optional (issue #1495): what a job's question may say beside it, in the same fields and bounds: `summary`, `priority`, `blocks`, `effects` (what each choice does, by its key), `recommendation`, `details` and `links` ([a request that explains itself](questions.md#a-request-that-explains-itself)). A `blocks` entry names an issue or pull request on the forge of the block's `item`, so it needs one; a detail has no images, and a To do's own `todo` comes with a To do alone ([below](#a-to-do)). Any bound it breaks refuses the page. A link or a block that held one of the automation's secrets is left out (its page says how many), as a job's is |
 | `item` | optional: the item it is about, as a table cell names one. While the question is open, that item of a project's roadmap is parked on its Roadmap tab and Timeline (On a roadmap, below), and an issue or a pull request is in Needs you as a task (On the board, below) |
 
 Up to 50 question blocks, so everything that waits for a person can be on the page (the resident that needed more than
@@ -604,6 +604,55 @@ How a resident reads its inbox:
 - Keep the highest number it has acted on in `/state`, so a restart does not act twice.
 - Match `content.key` to its question block. Act on the answer, then take the block off its page; the worker then closes
   the question and removes the file.
+
+### A To do
+
+Since issue #1462 a resident may ask a person for what only a person can do outside pi-dispatch, as a job's agent asks for a
+[To do](questions.md#a-to-do): let an App see a repository, sign a paper, buy a part. It is a `question` block of `cue:
+"action"` and `options: "todo"`, the two together, on a page that says `"version": 2`, with the same fields as a job's To do in
+its `request`, each optional:
+
+```json
+{ "version": 2, "updatedAt": "2026-12-09T14:40:00Z", "tone": "attention", "summary": "3 issues wait for a label.",
+  "blocks": [{ "type": "question", "key": "web-app-access", "cue": "action", "options": "todo",
+    "question": "labeler's GitHub App cannot see acme/web. Can an owner of acme add the repository to it?",
+    "request": { "priority": "high", "todo": {
+      "steps": ["Open acme's installed Apps and choose acme-labeler", "Add acme/web to its repositories"],
+      "neededBy": { "date": "2026-12-10", "why": "3 issues wait for a label" },
+      "report": { "reference": "the App's name", "note": true },
+      "effects": { "done": "It asks labeler for the 3 labels again.", "cannot": "It leaves acme/web out." } },
+      "links": [{ "label": "acme's installed Apps", "url": "https://github.com/organizations/acme/settings/installations" }] } }] }
+```
+
+`todo` takes `steps` (1 to 8 lines), `neededBy`, `outsideCost` (its `basis`, `estimate`, may be left out: the worker writes
+it), `report`, `for` and `effects`, in the bounds of a job's ([questions](questions.md#a-to-do)). A version 2 page is a
+version 1 page that may hold a To do; a version 1 page that holds one is refused, as before.
+
+**Which version its worker reads.** A worker of this release sets `PI_RESIDENT_PAGE_VERSION=2` beside
+`PI_RESIDENT_QUESTIONS=1`. A worker of an earlier release sets none, so a resident reads that as 1 and asks for no To do
+there: such a worker takes version 1 alone and refuses any other number as `page-invalid`, the whole page, keeping the
+last good page and its questions as they were. A resident that writes 2 all the same sees that refusal on its page and in
+its feed, and loses nothing it asked before.
+
+**On its page.** The To do is drawn in Needs you as a task's is, its home being its page: its steps to tick, the day it is
+needed by and when it becomes High, whom it is for, and one form with **Ordered, not in yet** (a day it waits for, at most
+60 days away; it then asks nobody until that day, when it asks "Did it arrive?"), **Done** with what it asked to have back,
+and **Can't do this** with why; **Remind me…** asks again on a day. Each tick applies at once and is undone by the same
+box; a day and a report preview first. A report is free: it starts no run and spends nothing, so its confirm is not a paid
+one, and nothing is posted anywhere. A person reports it, on a console; no tool does, and the fleet chat may draft it as a
+card the person confirms. Home and the board draw it as a row and a card whose buttons lead to its form on this page.
+
+**Its report in `/inbox`.** The worker writes the report as it writes an answer, once, the `answer` holding what came of it,
+the steps a person ticked and the order they said stands:
+
+```json
+{"v":1,"id":"…","mode":"answer","source":"console","content":{"key":"web-app-access","generation":1,"answer":{"report":{"outcome":"done","reference":"acme-labeler","note":"added it"},"ticked":[1,2],"ordered":{"day":"2026-12-11","note":"on its way"}}}}
+```
+
+`outcome` is `done` (with `reference`, `date` and `note` as the person gave them) or `cannot` (with `note`, why). `ticked`
+lists the steps from 1; `ordered` is there only where a person said it was ordered until a day and reported it after; a
+reminder's day and note are the person's own and never reach the resident. A To do a person holds stays when its entry
+stops asking, until its day; taking it off the page ends it at once.
 
 The folder and its counter live on the host that runs the resident. An answer already delivered is never written again,
 on that host or another: its question is marked delivered, so a worker that takes the resident over writes only the
@@ -963,19 +1012,19 @@ pause flag the worker cannot read starts nothing.
 Residents is a tab of Fleet (`/automation/residents`), and each resident has its own page (`/automation/residents/triage`).
 Each says a fact once and folds the rest.
 
-The tab opens with one summary line: how many residents the triggers file declares and on which hosts, how many run
-now, today's money settled against the day holds, and what residents reserve from the hosts' budgets. **Needs a look**
-is the one place it says a problem: a crash loop, a refusal, an exit 2, an egress grant a check found not holding with
-what it reaches meanwhile, an egress proxy no check has read for more than a minute (two of its worker's checks; its
-page says it from the first), a worker name two workers carry with "give each host its own `PI_WORKER_NAME`",
-questions it asks on its page, and a spent hold of one that runs, in that order, each with its one action. Then each
-resident has a card, the two residents of one exchange side by side with an arrow between: its state, its purpose
-(an operator's alone: see below), its living page's summary line where it keeps one (a viewer reads the page's tone and time instead), or one sentence of
-its state ("Stopped at 15:21 UTC after 6 failures in 10 minutes. Resume starts it from its entry."; a crash loop
-whose pause is not stored yet says its worker keeps it stopped while it stores one; a refusal names what to fix, as the
-table in [Before a start](#before-a-start) does; a lease another worker holds names that worker), **Open**, and
-**Pause** or, over a stored pause, **Resume**. Resume's preview opens under the cards, never between Needs a look and
-the card. What each state means is folded at the bottom.
+The tab (issue #1359, the WorkResidentEdit card) opens with four numbers: how many the triggers file declares and on which
+machines, how many run (and how many are in a crash loop or paused), today's money settled against their day holds, and
+what they reserve outside the job slots. Then **All of them**, one row each, what needs a look first and the two of one
+exchange together: its name and what it does now (its purpose, an operator's alone; a pause and whose; a crash loop),
+its state, its machine, today's money of its day hold, and its one action, **Pause** or, over a stored pause,
+**Resume**. Beside it **Needs a look** is the one place it says a problem: a crash loop, a refusal, an exit 2, an egress
+grant a check found not holding with what it reaches meanwhile, an egress proxy no check has read for more than a minute
+(two of its worker's checks; its page says it from the first), a worker name two workers carry with "give each machine
+its own `PI_WORKER_NAME`", questions it asks on its page, a spent hold of one that runs, and then one a person paused, in
+that order, with **Resume** for the first a person resumes and **Open** for the first answered on its page. Resume's
+preview opens under both. What each state means is said under [Running, restarting and
+stopping](#running-restarting-and-stopping); a refusal names what to fix, as [Before a start](#before-a-start) does, and
+**New always-on automation** stands in the tab's head ([Adding one in the console](#adding-one-in-the-console)).
 
 The [fleet chat](fleet-chat.md), the entry with `console: true`, is a resident to its worker (its lease, its segments,
 its day hold, the kill switch), but no list of residents draws it or counts it (issue #1292): not this tab, its summary
@@ -987,8 +1036,8 @@ page names it. A need of its own, such as a crash loop or a refusal, is still in
 chat's.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="images/console/console-residents-dark.png?v=2026-12-12.3">
-  <img src="images/console/console-residents.png?v=2026-12-12.3" alt="The Residents tab: two residents on one host and today's money, then Needs a look with a crash loop and its Resume, a refused resident with what it needs, and two questions waiting, then the two residents of one exchange side by side, each saying its state in one sentence">
+  <source media="(prefers-color-scheme: dark)" srcset="images/console/console-residents-dark.png?v=2026-12-20.1">
+  <img src="images/console/console-residents.png?v=2026-12-20.1" alt="The Residents tab: four numbers (two always on, none running with one in a crash loop, today's money of the day holds, what they reserve), then each one in a row with its state, machine, day and one action, beside Needs a look with a crash loop, a refusal and two questions, and Resume and Open">
 </picture>
 
 A resident's page (issue #1359) has four views, each its own address: **Overview** (`/automation/residents/triage`),
@@ -1037,7 +1086,46 @@ and **Delete**:
 - **More**, folded: its lifecycle feed copy, its machine's resident audit and its entry as the file holds it (a path by
   its last folder, a secret by a marker), the files on its own machine alone (a console on another machine names it).
 
-**Edit** holds its entry's form: one field at a time, previewed with what it widens, confirmed and audited.
+**Edit** holds its entry's form ([Changing one in the console](#changing-one-in-the-console)).
+
+### Changing one in the console
+
+Its **Edit** tab (an operator's, on a console that takes changes) holds every field of its entry in eight groups, each a
+line that says what it holds until a person opens it: what it is (what it does, its command and project; its name is fixed),
+models and money (or, for an entry with a forge, its forge token and file secrets), where it runs (its image, machine,
+venue and folder), size and restarts, what it may reach (its hosts, its secrets by name, the profile that reads them, its
+private endpoints), what it reads and hears (its repositories, schedules, folders, issue text and messages), its exchange,
+and its page. A group only a person sets carries a shield; the fleet chat may propose a change of the others, as a card.
+A secret's reference is never shown back: its names are, and the whole of it is written again, as JSON, to change it.
+
+What a person changes is counted in a bar under the groups, in words, with **Preview the change** and **Discard**. The
+preview stands beside the groups: each change in words, each widening on its own line, then its lines in the file, folded,
+and its Undo, which puts the entry back. A field emptied is taken out of the entry, to its default, and so is a group
+emptied whole (Restarts, Reads and hears, Messages); hosts emptied leave it no host at all, not even its models'. A value the
+loader refuses is said under the field it names, in the planner's words, and nothing is written; so is an entry changed
+since the page was drawn. Its worker restarts it from the new entry in a new segment, which may reserve from its day hold,
+so the Confirm is a paid one, as Resume and Restart are; one whose entry names no model says it spends nothing, and its
+Confirm is a plain one.
+
+A model that the ChatGPT sign-in its provider is bound to on the console's host does not offer is said in the preview, with
+what that sign-in offers and the refusal its start would give there (`auth-model-not-offered`); Confirm still works, since
+its own machine may hold a key for it. Started there, its status line names each such model.
+
+### Adding one in the console
+
+**New always-on automation** on the Residents tab opens `/automation/residents/new`: six things a person says (what it
+does, its model with its provider first, its name, its command, its day's money, and whether its page may ask), and what
+is filled in for them (this release's job image on the console's machine by its digest, that machine, venue `local`, a new
+folder beside the deployment that only its owner reads, the hosts its models need, 1 GiB and 0.5 cores), each of which
+**Change what is filled in** opens to change. Its preview says what it reaches and reads and that its folder is made at the
+Confirm; its Undo deletes it and leaves its folder. The name `new` is that page's own address, so no resident is added
+under it. A desk from a starter is the other way in: Starters applies one with its entry.
+
+The Residents tab lists every one with its state, its machine, today's money of its day hold and its one action (Pause,
+or Resume over a stored pause), what needs a look first and the two of a pair together, beside **Needs a look**, which
+leads with Resume for one a person resumes and Open for one that is answered on its page. Resume and Restart preview
+first, and are a person's: an agent token may pause one (`dispatch_resident_pause`), which only stops it spending, and is
+refused both.
 
 ### Deleting one
 
@@ -1163,3 +1251,11 @@ an earlier console does not show a resident's question at all, so release them b
 Messages (`messages`) need the worker and the job image of this release together: rebuild each resident's image from
 this release's job image (it declares `residentMessages`) before its entry declares them, or its start is refused
 `image-capability` ([upgrading](upgrading.md)).
+
+A [To do](#a-to-do) (issue #1462) needs every console of this release before any worker: a worker of this release tells
+its resident it reads page version 2, and writes a To do's question at record version 4, which an earlier console reads
+as newer and does not show, so nobody could report it. Upgrade the consoles first, then each worker that runs a resident
+that asks; a worker of an earlier release tells its resident nothing, so it asks for no To do there. A resident that moves
+to a worker of an earlier release (its entry's `worker` changed, or that worker rolled back) leaves its To do open: that
+worker neither withdraws it nor reads it, and a report made of it waits, answered, until a worker of this release holds
+the resident again and puts it in its `/inbox`.

@@ -49,7 +49,7 @@ test("the id is a digest of the item, flow and key: the repository's case does n
 });
 
 test("a newer record reads as newer, a broken one as nothing, and the public shape carries no text or private field", () => {
-	assert.deepEqual(exposedQuestion(JSON.stringify({ version: 4, id: "a".repeat(64) })), { newer: true, id: "a".repeat(64) });
+	assert.deepEqual(exposedQuestion(JSON.stringify({ version: 5, id: "a".repeat(64) })), { newer: true, id: "a".repeat(64) });
 	assert.equal(exposedQuestion("{"), null);
 	assert.equal(exposedQuestion(JSON.stringify({ version: 1, id: "x" })), null);
 	const record = { version: 1, id: "b".repeat(64), state: "open", mode: "fresh", kind: "github", repo: "o/r", target: { type: "issue", number: 1 }, flow: "f", key: "k", cue: "decision", options: "free-text", generation: 1, askCount: 1, askedRunId: "run-1", askedAt: AT, expiresAt: AT + 1, runs: ["run-1"], text: "PRIVATE", commentId: "42", continueJobJson: "{\"kind\":\"github\"}", sessionKey: "s" };
@@ -321,7 +321,7 @@ test("item checks are claimed across a fleet: a claimed id is not handed out aga
 test("a record of a newer version is read as newer and never changed", { skip }, async () => {
 	const { store, repo } = await setup();
 	const id = questionId(ask(repo));
-	await redis.set(keys.record(id), JSON.stringify({ version: 4, id, state: "open" }));
+	await redis.set(keys.record(id), JSON.stringify({ version: 5, id, state: "open" }));
 	assert.deepEqual(await store.read(id), { ok: true, newer: true, record: null });
 	assert.deepEqual(await store.publish(ask(repo)), { refused: "question-newer" });
 	assert.deepEqual(await store.withdraw({ id, cause: "operator", by: "h" }), { refused: "question-newer" });
@@ -408,7 +408,7 @@ test("issue #1165: the public shape carries the choice keys alone, an operator's
 		"an answer naming a key it does not list": { answer: { ...base.answer, choice: "later" } },
 	};
 	for (const [why, over] of Object.entries(broken)) assert.equal(exposedQuestion(JSON.stringify({ ...base, ...over })), null, why);
-	assert.deepEqual(exposedQuestion(JSON.stringify({ ...base, version: 4 })), { newer: true, id: base.id }, "a version above 3 is newer");
+	assert.deepEqual(exposedQuestion(JSON.stringify({ ...base, version: 5 })), { newer: true, id: base.id }, "a version above 4 is newer");
 });
 
 // --- issue #1166: a resident's question, asked by its living page and answered on a console into its /inbox ---
@@ -562,4 +562,50 @@ test("issue #1166: status --target's read skips a resident's question, so an ite
 	assert.equal(got.ok, true, JSON.stringify(got));
 	assert.deepEqual(got.questions.map((q) => q.id), [forge.record.id]);
 	assert.equal(got.unreadable, 0);
+});
+
+// --- issue #1462: a resident's To do, asked on a version 2 page, ticked, held and reported on a console into its /inbox ---
+
+const residentTodo = (name, over = {}) => residentAsk(name, { key: "web-access", cue: "action", options: "todo", text: "Add acme/web to labeler's App?", item: undefined, request: { priority: "high", todo: { steps: ["Open acme's installed Apps", "Add acme/web"], neededBy: { date: "2026-12-10", why: "3 issues wait" }, report: { reference: "the App's name", note: true } } }, ...over });
+
+test("issue #1462: a resident's To do is a version 4 record: a reader of #1470 reads it as newer, this one as a To do whose public shape counts its steps", () => {
+	assert.equal(questionRecordVersionFor({ options: "todo", cue: "action", resident: "triage" }), 4);
+	const id = residentQuestionId("triage", "web-access");
+	const record = { version: 4, id, state: "open", mode: "page", resident: "triage", key: "web-access", cue: "action", options: "todo", generation: 1, askCount: 1, askedRunId: DIGEST("a"), askedAt: AT, expiresAt: AT + 1, runs: [], text: "PRIVATE ask", worker: "mini2", todo: { steps: ["PRIVATE step one", "PRIVATE step two"], neededBy: { date: "2026-12-10", why: "PRIVATE why" } }, ticks: [{ step: 2, at: AT, by: "rob" }] };
+	const exposed = exposedQuestion(JSON.stringify(record));
+	assert.equal(exposed.options, "todo");
+	const shown = publicQuestion(exposed);
+	assert.deepEqual(shown.todo, { steps: 2, ticked: 1, neededBy: "2026-12-10" });
+	for (const secret of ["PRIVATE", "rob"]) assert.equal(JSON.stringify(shown).includes(secret), false, secret);
+	assert.deepEqual(exposedQuestion(JSON.stringify(record), 3), { newer: true, id }, "a build of #1470 reads it as newer, never as broken");
+	for (const [why, over] of Object.entries({ "version 3": { version: 3 }, "a saved conversation's end": { sessionUntil: AT + 1 } })) assert.equal(exposedQuestion(JSON.stringify({ ...record, ...over })), null, why);
+});
+
+test("issue #1462: a resident's To do is ticked, held and reported by an operator alone, its report delivered once behind the lease, with no run", { skip }, async () => {
+	const { store, clock } = await setup();
+	const name = residentName();
+	const fenceKey = `${PREFIX}lease:${name}`;
+	await redis.set(fenceKey, "1:mini2:u");
+	const fence = { key: fenceKey, value: "1:mini2:u" };
+	const opened = await store.publish(residentTodo(name), { fence });
+	assert.equal(opened.role, "opened", JSON.stringify(opened));
+	const id = opened.record.id;
+	assert.deepEqual([opened.record.version, opened.record.options, opened.record.todo.steps.length, opened.record.request.priority, opened.record.request.todo], [4, "todo", 2, "high", undefined], "its To do's object is the record's own, beside the request");
+	assert.equal((await store.tick({ id, generation: 1, steps: [1], by: "rob" })).ok, true);
+	clock.set(AT + 1000);
+	const held = await store.hold({ id, generation: 1, kind: "ordered", until: AT + 2 * 86_400_000, note: "on its way", by: "rob" });
+	assert.equal(held.record.hold.kind, "ordered", JSON.stringify(held));
+	// The page reworded with the same steps and day keeps the tick and the hold, as a job's To do asked again does.
+	const reworded = await store.publish(residentTodo(name, { text: "Could an owner add acme/web to the App?", runId: DIGEST("b") }), { fence });
+	assert.deepEqual([reworded.role, reworded.record.ticks?.length, reworded.record.hold?.kind], ["re-asked", 1, "ordered"]);
+	// Its entry stopping asking ends it only once its day has come, as a changed trigger ends a job's.
+	assert.deepEqual(await store.withdraw({ id, cause: "policy", fence }), { refused: "question-held" });
+	assert.deepEqual(await store.answer({ id, generation: 2, decisionId: "console-r0", report: { outcome: "done" }, actor: { kind: "forge", id: "h" }, by: "rob" }), { refused: "question-actor" }, "a person reports it, at a console");
+	const reported = await store.answer({ id, generation: 2, decisionId: "console-r1", report: { outcome: "done", reference: "acme-labeler", note: "added" }, ...operator() });
+	assert.deepEqual([reported.record.state, reported.record.answer.report, reported.record.answer.text, reported.record.answer.continuation], ["answered", { outcome: "done", reference: "acme-labeler" }, "added", undefined], JSON.stringify(reported));
+	assert.deepEqual(await store.tick({ id, generation: 2, steps: [2], by: "rob" }), { refused: "question-already-answered" });
+	clock.set(AT + 3000);
+	const delivered = await store.deliver({ id, generation: 2, seq: 1, fence });
+	assert.equal(delivered.record.state, "claimed");
+	assert.deepEqual(publicQuestion(delivered.record).answer, { at: AT + 1000, actorKind: "operator", outcome: "done", deliveredAt: AT + 3000 });
 });

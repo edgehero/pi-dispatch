@@ -22,6 +22,7 @@ import { splitModelEntry } from "@edgehero/pi-dispatch/model-ref";
 import { FLEET_CHAT_PAUSE_BY, RESIDENT_PAUSE_KINDS, RESIDENT_REFUSAL_REASONS, RESIDENT_SEGMENT_REASONS, RESIDENT_STATES, RESIDENT_STATUS_STALE_MS, RESIDENT_LOG_LINES_SHOWN, askResidentRestart, clearResidentPaused, listResidentLogs, readResidentAuditRows, readResidentFeedCopy, readResidentItemFiles, readResidentLogTail, readResidentPage, readResidentPagesManifest, readResidentPauses, readResidentReadsThisHour, readResidentRestart, readResidents, residentElsewhereOf, residentEntryDigest, residentNameProblem, residentPageItemOf, residentPageQuestions, setResidentPaused } from "@edgehero/pi-dispatch/resident-view";
 import { questionCueWords } from "@edgehero/pi-dispatch/question-contract";
 import { makeQuestionStore, residentQuestionId, residentQuestionWordsOf } from "@edgehero/pi-dispatch/question-record";
+import { isTodo, todoHeld } from "@edgehero/pi-dispatch/question-todo";
 import { artifactSizeText } from "@edgehero/pi-dispatch/artifacts-record";
 import { artifactFileHref, artifactPageHref } from "./artifact-links.mjs";
 import { parseTriggersDocument } from "@edgehero/pi-dispatch/triggers";
@@ -545,14 +546,30 @@ export function residentPageView(read, { role, reads = null, runExists = () => f
 
 /**
  * How many open questions each resident asks now, from the snapshot's parked rows (`readParkedRuns`' resident rows):
- * `{ read, counts }`, `counts` a Map of name to its count, `read` false where the parked list was not read (then no
- * count is known, never 0). For Needs a look.
+ * `{ read, counts, todos }`, `counts` a Map of name to its count, `todos` of how many of those are To dos (issue #1462), `read`
+ * false where the parked list was not read (then no count is known, never 0). A To do a person holds until a day that has not
+ * come at `now` asks nobody, as Home's Needs you leaves it out (`todoHeld`). For Needs a look and Home's Always on.
  */
-export function residentAsks(snapshot) {
+export function residentAsks(snapshot, { now = null } = {}) {
   const read = Array.isArray(snapshot?.parked) && !snapshot.parkedUnreachable;
   const counts = new Map();
-  if (read) for (const p of snapshot.parked) if (typeof p?.resident === "string" && p.answered !== true) counts.set(p.resident, (counts.get(p.resident) ?? 0) + 1);
-  return { read, counts };
+  const todos = new Map();
+  if (read) {
+    for (const p of snapshot.parked) {
+      if (typeof p?.resident !== "string" || p.answered === true || todoHeld(p.question, now) !== null) continue;
+      counts.set(p.resident, (counts.get(p.resident) ?? 0) + 1);
+      if (isTodo(p.question)) todos.set(p.resident, (todos.get(p.resident) ?? 0) + 1);
+    }
+  }
+  return { read, counts, todos };
+}
+
+/** What one resident asks, in words: "a question", "2 questions and a To do" (issue #1462), from `residentAsks`' counts. */
+export function residentAsksText(asks, name) {
+  const n = asks?.counts?.get(name) ?? 0;
+  const todos = asks?.todos?.get(name) ?? 0;
+  const parts = [n - todos > 0 ? (n - todos === 1 ? "a question" : `${n - todos} questions`) : null, todos > 0 ? (todos === 1 ? "a To do" : `${todos} To dos`) : null].filter(Boolean);
+  return parts.join(" and ");
 }
 
 /**
@@ -624,7 +641,7 @@ export function residentPageQuestionsView(page, records, { role, name } = {}) {
     // or a block a secret stood in held back and counted), an operator's as its words are; none before the worker asks it.
     // Rejected: the page's own block, which held what the record holds back.
     const request = current?.request && typeof current.request === "object" ? (({ askedRunId: _a, ...r }) => r)(current.request) : null;
-    return { ...viewer, key: q.key, question: q.question, item: q.item ?? null, request, choices: Array.isArray(q.choices) ? q.choices.map((c) => ({ ...c })) : null, answer: words?.answer ? { by: words.answer.by, at: words.answer.at, decision: words.answer.decision, choice: words.answer.choice, text: words.answer.text, decisionId: typeof answer?.decisionId === "string" ? answer.decisionId : null } : null };
+    return { ...viewer, key: q.key, question: q.question, item: q.item ?? null, request, choices: Array.isArray(q.choices) ? q.choices.map((c) => ({ ...c })) : null, answer: words?.answer ? { by: words.answer.by, at: words.answer.at, decision: words.answer.decision, choice: words.answer.choice, text: words.answer.text, ...(words.answer.report ? { report: words.answer.report } : {}), decisionId: typeof answer?.decisionId === "string" ? answer.decisionId : null } : null };
   });
 }
 
@@ -904,6 +921,23 @@ export function residentEntryFormDigest(text, name) {
   return createHash("sha256").update(JSON.stringify(canonicalOf(raw))).digest("hex");
 }
 
+/**
+ * Issue #1359 (the WorkResidentEdit card): an entry's fields as its form draws them, for an operator's Edit tab: every field as
+ * the file holds it, but `secrets` and `secretFiles` by their names alone, since a reference is never shown back and is written
+ * again to change it. Null where the file holds no such entry.
+ */
+export function residentEntryFormOf(text, name) {
+  let raw;
+  try {
+    raw = JSON.parse(text)?.residents?.[name];
+  } catch {
+    return null;
+  }
+  if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const names = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === "string") : v !== null && typeof v === "object" ? Object.keys(v) : []);
+  return Object.freeze(Object.fromEntries(Object.entries(raw).map(([key, value]) => [key, key === "secrets" || key === "secretFiles" ? Object.freeze(names(value)) : structuredClone(value)])));
+}
+
 export function residentEntryText(text, name) {
   let raw;
   try {
@@ -989,6 +1023,8 @@ export function readResidentLocal({ name, triggersPath, logsDir, residentsDir, a
   // Issue #1293 (PR 7): the digest of the entry as the file holds it, which a person's form on its page carries
   // (`resident-edit`'s `expectedDigest`), so an entry changed since the page was drawn is refused at the preview.
   if (operator) out.entryDigest = residentEntryFormDigest(block.text, name);
+  // Issue #1359: and its fields as its Edit tab's form draws them, an operator's as its entry is (`residentEntryFormOf`).
+  if (operator) out.entryForm = residentEntryFormOf(block.text, name);
   // Issue #1359: the entries that name it, for its Delete of a pair, an operator's as its entry is.
   if (operator) out.namedBy = residentNamedBy(block.entries, name);
   if (here) {

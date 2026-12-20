@@ -96,8 +96,10 @@ const IN_SCOPE_CARDS = Object.freeze({
   WorkWatchLearn: 1359,
   // Issue #1359: Check an event, and a whole triggers file.
   WorkEventCheck: 1359,
-  // Issue #1359: an always-on automation's own page, the WorkResident card, all but its To do.
+  // Issue #1359: an always-on automation's own page, the WorkResident card, its To do with #1462.
   WorkResident: 1359,
+  // Issue #1359: an always-on automation's forms, New always-on automation and the Always on list, the WorkResidentEdit card.
+  WorkResidentEdit: 1359,
   Status: 1,
   SignIn: 2,
   AccessStates: 2,
