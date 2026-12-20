@@ -146,13 +146,20 @@ const SESSIONS = Object.freeze({ operator: Object.freeze({ name: "ops", role: "o
  * One tab of the automation at `index` (its Overview by default) for `role`, over a variant of the story. Each panel it streams is
  * checked to be the page's own. `file` names the triggers file's variant, `state` the snapshot's, `merging` the gate's.
  */
-export async function drawAutomation({ page = "trigger", index = 1, role = "operator", readOnly = false, query = "", file = {}, state = {}, merging = {}, fire = null, zone = null, hostLoads = null, skew = null, asks = null } = {}) {
+/**
+ * Issue #1310: what its chain counted over 30 days, as `chainTotals` answers it: the card's numbers for Fix frontend issues, with a
+ * merge grant's review counted where it has one.
+ */
+export const CHAIN = Object.freeze({ build: { started: 41, asked: 2, paidMicros: 7_100_000 }, checks: { prs: 38, passedFirst: 36 }, review: { reviewed: 35, paidMicros: 2_400_000 }, repair: { sent: 3, green: 2, toPerson: 1, paidMicros: 800_000 }, land: { merged: 33 } });
+export const CHAIN_EMPTY = Object.freeze({ build: { started: 0, asked: 0, paidMicros: 0 }, checks: { prs: 0, passedFirst: 0 }, review: { reviewed: 0, paidMicros: 0 }, repair: { sent: 0, green: 0, toPerson: 0, paidMicros: 0 }, land: { merged: 0 } });
+
+export async function drawAutomation({ page = "trigger", index = 1, role = "operator", readOnly = false, query = "", file = {}, state = {}, merging = {}, fire = null, zone = null, hostLoads = null, skew = null, asks = null, chain = CHAIN } = {}) {
   const path = await deployment(JSON.stringify(file), file);
   const parsed = parsePageQuery(page, new URLSearchParams(`index=${index}${query === "" ? "" : `&${query}`}`));
   assert.ok(parsed.query, parsed.refusal);
   const snapshot = await snapshotOf(path, state);
   const deps = {
-    fleet: { ...tasksFleet(snapshot), ...(skew === null ? {} : { triggerSkew: async (_index, _waiting, { byEntry = false } = {}) => (byEntry ? skew : { rows: [], queued: [], incomplete: true }) }), followUpTotals: async () => ({ sent: 3, green: 2, would: { checks: 0, conflict: 0 }, wouldWeek: { checks: 0, conflict: 0 }, stopped: { "follow-up-repeat": 1 }, partial: false }) },
+    fleet: { ...tasksFleet(snapshot), ...(skew === null ? {} : { triggerSkew: async (_index, _waiting, { byEntry = false } = {}) => (byEntry ? skew : { rows: [], queued: [], incomplete: true }) }), followUpTotals: async () => ({ sent: 3, green: 2, would: { checks: 0, conflict: 0 }, wouldWeek: { checks: 0, conflict: 0 }, stopped: { "follow-up-repeat": 1 }, partial: false }), chainTotals: async () => chain },
     now: () => NOW,
     deployment: { folder: "pi-dispatch" },
     // The deployment's settings beside the file (none written: the overlay is empty) and its job cap, which caps a follow-up too.
@@ -199,6 +206,9 @@ export const AUTOMATION_DRAW = Object.freeze({
   "automation-edit.viewer": () => drawAutomation({ page: "trigger-edit", role: "viewer" }),
   "automation-schedule-unserved.operator": () => drawAutomation({ index: 0 }),
   "automation-schedule-held.operator": () => drawAutomation({ index: 0, state: { apart: true, zones: true, installed: true } }),
+  // Issue #1310: its chain with no run in 30 days, and with its counts not read.
+  "automation-chain-empty.operator": () => drawAutomation({ chain: CHAIN_EMPTY }),
+  "automation-chain-unread.viewer": () => drawAutomation({ role: "viewer", chain: { unread: true } }),
   "automation-schedule-elsewhere.operator": () => drawAutomation({ index: 0, state: { installed: true }, fire: { refusal: "This cron trigger is served on another host. Fire it from that host's console. Nothing was queued.", why: "elsewhere" }, zone: { zone: "Europe/Amsterdam", hosts: ["mini2"] } }),
 });
 

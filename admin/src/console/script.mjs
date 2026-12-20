@@ -2233,6 +2233,8 @@ ${FIT_JS}
         }
         // Issue #1358: a task was asked for, and what becomes of it is on its own page, which the console draws as a worker says.
         if (slotAction === "task-create" && typeof b.taskAsk === "string" && /^[a-f0-9]{16}$/.test(b.taskAsk)) { reloadDone("/tasks/new?ask=" + b.taskAsk); return; }
+        // Issue #1310: a goal's plan, at its own address, where what became of each is drawn as the host goes.
+        if (slotAction === "plan-create" && typeof b.goalPlan === "string" && /^[a-z0-9-]{1,32}:[a-f0-9]{16}$/.test(b.goalPlan)) { goalForget(); reloadDone("/tasks/new?goal=1&project=" + b.goalPlan.split(":")[0] + "&plan=" + b.goalPlan.split(":")[1]); return; }
         // Its draft has a page of its own too, which says where it stands; pressed twice, both answers lead to the one there is.
         // A task pi-dispatch keeps itself is there at once, so its own page is where it goes on.
         if (slotAction === "folder-task-create" && typeof b.folderTask === "string" && /^local:[a-z0-9-]{1,32}#[1-9][0-9]{0,9}$/.test(b.folderTask)) { newTaskForget(); reloadDone("/tasks/" + encodeURIComponent(b.folderTask)); return; }
@@ -3917,6 +3919,124 @@ ${FIT_JS}
     else to.set(go, go === "automation" ? String(Number(list.value) + 1) : list.value);
     location.assign("/tasks/new?" + to.toString());
   });
+  // Issue #1310: a goal's form (the WorkGoal card). Its eight rows are drawn, those past the ones shown hidden and left out of what
+  // is sent; Add a task shows the next, Take out empties one and moves the rest up, Up and Down swap two, and what each needs is
+  // carried along by its number. The lane each goes to, the counts and the lines that name them follow. Another project draws
+  // the form for it, and the words go along in this tab's own storage, never in an address.
+  var goalForm = typeof document.querySelector === "function" ? document.querySelector("form[data-goal]") : null;
+  var GOAL_KEY = "pd-goal";
+  function goalForget() { try { sessionStorage.removeItem(GOAL_KEY); } catch (e) { /* nothing was kept */ } }
+  function goalRows() { return goalForm ? Array.prototype.slice.call(goalForm.querySelectorAll("li[data-goal-task]")) : []; }
+  function goalShown() { return goalRows().filter(function (li) { return !li.hidden; }); }
+  function goalNamed(li, name) { return li.querySelector('[name="' + name + '"]'); }
+  function goalRead(n) {
+    var li = goalRows()[n - 1];
+    var needs = [];
+    for (var k = 1; k < n; k++) { var box = goalNamed(li, "needs" + n + "-" + k); if (box && box.checked) needs.push(k); }
+    return { title: goalNamed(li, "title" + n).value, repo: goalNamed(li, "repository" + n).value, text: goalNamed(li, "text" + n).value, needs: needs };
+  }
+  function goalWrite(n, v) {
+    var li = goalRows()[n - 1];
+    goalNamed(li, "title" + n).value = v.title;
+    var repo = goalNamed(li, "repository" + n);
+    if (v.repo && Array.prototype.some.call(repo.querySelectorAll("option"), function (o) { return o.value === v.repo; })) repo.value = v.repo;
+    goalNamed(li, "text" + n).value = v.text;
+    for (var k = 1; k < n; k++) { var box = goalNamed(li, "needs" + n + "-" + k); if (box) box.checked = v.needs.indexOf(k) >= 0; }
+  }
+  function goalShow(li, on) {
+    li.hidden = !on;
+    var controls = li.querySelectorAll("textarea, select, input");
+    for (var i = 0; i < controls.length; i++) controls[i].disabled = !on;
+  }
+  function goalNumbers(ns) { return ns.length < 2 ? ns.join("") : ns.slice(0, -1).join(", ") + " and " + ns[ns.length - 1]; }
+  function goalTasks(ns) { return (ns.length === 1 ? "task " : "tasks ") + goalNumbers(ns); }
+  function goalSay() {
+    if (!goalForm) return;
+    var rows = goalRows();
+    var shown = goalShown().length;
+    var place = goalForm.querySelector("[data-goal-place]");
+    var room = place ? Math.max(0, Number(place.getAttribute("data-now-limit")) - Number(place.getAttribute("data-now-count"))) : 0;
+    var now = [], next = [];
+    for (var n = 1; n <= shown; n++) (n <= room ? now : next).push(n);
+    rows.forEach(function (li, i) {
+      var tag = li.querySelector("[data-goal-lane]");
+      if (tag) tag.textContent = i < room ? "Now" : "Next";
+      var up = li.querySelector('[data-goal-op="up"]'), down = li.querySelector('[data-goal-op="down"]'), out = li.querySelector('[data-goal-op="out"]');
+      if (up) up.hidden = i === 0;
+      if (down) down.hidden = i >= shown - 1;
+      if (out) out.hidden = shown < 2;
+    });
+    var each = goalForm.querySelectorAll("[data-goal-count]");
+    for (var c = 0; c < each.length; c++) each[c].textContent = String(shown);
+    var say = function (sel, words) { var el = goalForm.querySelector(sel); if (el) el.textContent = words; };
+    say("[data-goal-now]", now.length === 0 ? "none" : goalTasks(now));
+    say("[data-goal-next]", next.length === 0 ? "none" : goalTasks(next) + ", in this order, after what is there");
+    say("[data-goal-later]", next.length === 0 ? "" : ", and for " + goalNumbers(next) + " when the plan moves them into Now later");
+    // Step 2 names them by lane. Where Now is full its words never change, so only a Now with room has these parts.
+    say("[data-goal-into-now]", (now.length === 1 ? "Task " : "Tasks ") + goalNumbers(now) + (now.length === 1 ? " goes" : " go"));
+    say("[data-goal-into-next-n]", goalNumbers(next));
+    var intoNext = goalForm.querySelector("[data-goal-into-next]");
+    if (intoNext) intoNext.hidden = next.length === 0;
+    say("[data-goal-moving]", next.length === 0 ? "the next of the plan goes into Now by itself" : next.length === 1 ? next[0] + " goes into Now by itself" : next.slice(0, -1).join(", ") + " and then " + next[next.length - 1] + " go into Now by themselves");
+    var add = goalForm.querySelector('[data-goal-op="add"]');
+    if (add) add.hidden = shown >= rows.length;
+  }
+  function goalKeep() {
+    if (!goalForm) return;
+    var shown = goalShown().length, tasks = [];
+    for (var n = 1; n <= shown; n++) tasks.push(goalRead(n));
+    var by = goalForm.querySelector('[name="by"]');
+    try { sessionStorage.setItem(GOAL_KEY, JSON.stringify({ goal: goalForm.querySelector('[name="goal"]').value, by: by ? by.value : "", tasks: tasks })); } catch (e) { /* the words stay in this page */ }
+  }
+  if (goalForm) {
+    var ops = goalForm.querySelectorAll("[data-goal-op]");
+    for (var o = 0; o < ops.length; o++) ops[o].hidden = false;
+    try {
+      var kept = JSON.parse(sessionStorage.getItem(GOAL_KEY) || "null");
+      if (kept && Array.isArray(kept.tasks)) {
+        goalForm.querySelector('[name="goal"]').value = String(kept.goal || "");
+        var byBox = goalForm.querySelector('[name="by"]');
+        if (byBox) byBox.value = String(kept.by || "");
+        var rows0 = goalRows();
+        kept.tasks.slice(0, rows0.length).forEach(function (t, i) { goalShow(rows0[i], true); goalWrite(i + 1, { title: String(t.title || ""), repo: String(t.repo || ""), text: String(t.text || ""), needs: Array.isArray(t.needs) ? t.needs.filter(function (k) { return k >= 1 && k <= i; }) : [] }); });
+      }
+    } catch (e) { /* nothing was kept */ }
+    goalSay();
+    goalForm.addEventListener("click", function (ev) {
+      var op = ev.target && typeof ev.target.closest === "function" ? ev.target.closest("[data-goal-op]") : null;
+      if (!op) return;
+      ev.preventDefault();
+      var rows = goalRows(), shown = goalShown().length;
+      var li = op.closest("li[data-goal-task]");
+      var n = li ? Number(li.getAttribute("data-goal-task")) : 0;
+      var kind = op.getAttribute("data-goal-op");
+      var all = [];
+      for (var i = 1; i <= shown; i++) all.push(goalRead(i));
+      if (kind === "add" && shown < rows.length) { goalShow(rows[shown], true); goalWrite(shown + 1, { title: "", repo: "", text: "", needs: [] }); var t = goalNamed(rows[shown], "title" + (shown + 1)); if (t) t.focus(); }
+      if ((kind === "up" && n > 1) || (kind === "down" && n < shown)) {
+        var a = kind === "up" ? n - 1 : n, b = a + 1;
+        var swap = function (k) { return k === a ? b : k === b ? a : k; };
+        var moved = all.map(function (v) { return { title: v.title, repo: v.repo, text: v.text, needs: v.needs.map(swap) }; });
+        var x = moved[a - 1]; moved[a - 1] = moved[b - 1]; moved[b - 1] = x;
+        moved.forEach(function (v, i) { v.needs = v.needs.filter(function (k) { return k < i + 1; }); goalWrite(i + 1, v); });
+      }
+      if (kind === "out" && shown > 1) {
+        var left = all.filter(function (_, i) { return i !== n - 1; }).map(function (v) { return { title: v.title, repo: v.repo, text: v.text, needs: v.needs.filter(function (k) { return k !== n; }).map(function (k) { return k > n ? k - 1 : k; }) }; });
+        left.forEach(function (v, i) { goalWrite(i + 1, v); });
+        goalWrite(shown, { title: "", repo: "", text: "", needs: [] });
+        goalShow(rows[shown - 1], false);
+      }
+      goalSay();
+      goalKeep();
+    });
+    goalForm.addEventListener("input", goalKeep);
+  }
+  document.addEventListener("change", function (ev) {
+    var list = ev && ev.target && typeof ev.target.getAttribute === "function" ? ev.target : null;
+    if (!list || list.getAttribute("data-goal-go") !== "project" || list.value === "") return;
+    goalKeep();
+    location.assign("/tasks/new?goal=1&project=" + encodeURIComponent(list.value));
+  });
   // Home's composer: its sentence and its project, taken to New task. A new sentence is a new task, whatever was left there.
   document.addEventListener("submit", function (ev) {
     var from = ev.target;
@@ -3935,7 +4055,7 @@ ${FIT_JS}
     var t = ev && ev.target && typeof ev.target.closest === "function" ? ev.target : null;
     if (!t) return;
     // Cancel gives the words up; Close, and Escape, leave them in the tab for when New task is opened again.
-    if (t.closest("[data-new-task-drop]")) { newTaskForget(); return; }
+    if (t.closest("[data-new-task-drop]")) { newTaskForget(); goalForget(); return; }
     // Written by hand again, or the draft opened: with the automation the person is set on, where the two are for one repository.
     var leads = t.closest("[data-nt-own], [data-nt-use]");
     if (leads && newTaskForm) {

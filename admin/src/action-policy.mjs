@@ -121,6 +121,12 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   // Issue #1358: a task a person writes starts a paid run on a forge issue in their name: theirs alone, in their own session.
   "task-draft": rule("person", "A draft sends a person's words to a model and costs money; only a person asks for one, on New task."),
   "task-draft-stop": rule("person", "A person stops the draft they asked for, on New task."),
+  // Issue #1310: a goal opens issues recorded as the person's and places them as their moves, and its later items enter Now as their
+  // placement, so only a person confirms one: at New task, or on the fleet chat's card, in their own session with the very body
+  // the card binds. Closing a plan only stops what would still move by itself. A refused task is tried again by the person.
+  "plan-create": rule("chat-card", "A goal opens issues recorded as the person's and places them as their moves; only a person confirms it: in New task, or on the fleet chat's card, in their own session.", "dispatch_plan"),
+  "plan-close": rule("person", "A plan is the person's who confirmed it; a person closes it, on its page or the Roadmap. Closing moves nothing back."),
+  "plan-task-again": rule("person", "Trying a refused task of a plan again opens an issue recorded as the person's; only a person does it, on the plan."),
   "task-create": rule("person", "A new task opens an issue and starts a paid run; only a person makes one, on New task."),
   "folder-task-create": rule("person", "A task on a folder starts a paid run in a person's own folder's copy; only a person makes one, on New task."),
   "folder-task-again": rule("person", "Another run of a folder's task costs money; only a person asks for it, on the task."),

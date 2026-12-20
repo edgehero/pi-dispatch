@@ -78,6 +78,8 @@ const IN_SCOPE_CARDS = Object.freeze({
   WorkBoard: 1357, WorkRequests: 1357, WorkTask: 1357,
   // Issue #1358: New task, written by hand.
   WorkNewTask: 1358,
+  // Issue #1310: a goal as several tasks, its plan's page and the plan on the Roadmap.
+  WorkGoal: 1310,
   // Issue #1359: the Automations list, which replaced Automation's All, the Triggers list and the starters' page.
   WorkAutomations: 1359,
   // Issue #1309: the run page's This work, the WorkRun card's one built panel until #1360 redraws the page.

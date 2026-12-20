@@ -10,6 +10,7 @@
 import { makeDriveStore, makeDriveSwitch } from "@edgehero/pi-dispatch/roadmap-drive";
 import { makeRoadmapAudit, makeRoadmapStore } from "@edgehero/pi-dispatch/roadmap-store";
 import { makeRoadmapAsks } from "@edgehero/pi-dispatch/roadmap-asks";
+import { makePlans } from "@edgehero/pi-dispatch/goal-plan";
 import { roadmapAskOf, roadmapRequestId } from "@edgehero/pi-dispatch/roadmap-request";
 import { makeListsService } from "./list-view.mjs";
 
@@ -39,6 +40,8 @@ export function makeRoadmapService({ redis, logsDir, fs, host = "console", now =
   const driveSwitch = makeDriveSwitch({ redis });
   // Issue #1294: a person's asks of the host that keeps the roadmap (add an item the last read does not hold, make one).
   const asks = makeRoadmapAsks({ redis, now });
+  // Issue #1310: a person's goals as several tasks, each a plan the same host takes (goal-plan.mjs).
+  const plans = makePlans({ redis, now });
   let nowKept = null;
   let placeKept = null;
   let waitingKept = null;
@@ -62,8 +65,9 @@ export function makeRoadmapService({ redis, logsDir, fs, host = "console", now =
     /** Everything a Roadmap page draws for one project. */
     read(project) {
       return guarded(async () => {
-        const [current, proposal, pins, last, log, facts, journal, compared, shownBy, real, stopped, asked] = await Promise.all([store.current(project), store.proposal(project), store.pins(project), store.last(project), store.log(project, ROADMAP_LOG_ROWS), store.items(project), drive.journalRows(project, 5), drive.comparedRows(project, 10), store.view(project), driveSwitch.state(project), driveSwitch.stopped(), asks.list(project)]);
-        return { current, proposal, pins: pins ?? {}, last, log, facts, drive: { journal, compared, real, stopped }, view: shownBy, asks: asked };
+        const [current, proposal, pins, last, log, facts, journal, compared, shownBy, real, stopped, asked, planned] = await Promise.all([store.current(project), store.proposal(project), store.pins(project), store.last(project), store.log(project, ROADMAP_LOG_ROWS), store.items(project), drive.journalRows(project, 5), drive.comparedRows(project, 10), store.view(project), driveSwitch.state(project), driveSwitch.stopped(), asks.list(project), plans.rows(project)]);
+        // A plan this release does not read is left out, never drawn as none.
+        return { current, proposal, pins: pins ?? {}, last, log, facts, drive: { journal, compared, real, stopped }, view: shownBy, asks: asked, plans: planned.map((r) => r.plan).filter(Boolean) };
       });
     },
     /**
@@ -220,6 +224,22 @@ export function makeRoadmapService({ redis, logsDir, fs, host = "console", now =
      */
     ask(project, fields) {
       return guarded(() => asks.add(project, fields));
+    },
+    /**
+     * Issue #1310: a person's goal, kept as its plan for the host that keeps the roadmap: `{ outcome: "added", plan }`, `{ outcome:
+     * "full" }` (20 plans that have not ended) or `{ unreadable }`. The console's audit log holds the action's row; the roadmap's own
+     * audit file holds what the host makes of it, an issue at a time.
+     */
+    addPlan(project, plan) {
+      return guarded(() => plans.add(project, plan));
+    },
+    /** One plan, `{ id, raw, plan }`, `{ none: true }`, or `{ unreadable }`. */
+    plan(project, id) {
+      return guarded(async () => (await plans.one(project, id)) ?? { none: true });
+    },
+    /** A plan's one write, over the value it was read as: `{ outcome: "swapped" | "lost" }`, or `{ unreadable }`. */
+    swapPlan(project, id, raw, next) {
+      return guarded(async () => ({ outcome: await plans.swap(project, id, raw, next) }));
     },
     /**
      * Change the proposal under the lock (`editProposal`), its audit row first. `answered` (issue #1242), `{ choice, by }`: what the

@@ -10,6 +10,7 @@
  * item it names is the resident's own words, which only an operator's load reads (`residentQuestionItems`). What was
  * done in the last 14 days is references, closed words and times, every role's.
  */
+import { fromPlanTag, roadmapPlans } from "./goal.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { hrefOf } from "../addresses.mjs";
@@ -144,6 +145,16 @@ export function roadmapModel(view) {
   return model;
 }
 
+/**
+ * `p-roadmap-plan` (issue #1310, WorkRoadmap's `p-wrm-plan`): each plan a person confirmed in New task, in short, newest first; for an
+ * operator its words and Close plan, for a viewer its state, counts and references with their lanes. Nothing where it has none.
+ */
+export function roadmapPlan(view) {
+  const m = roadmapModel(view);
+  if (m.project === null || m.unreadable) return html``;
+  return roadmapPlans(view, m) ?? html``;
+}
+
 /** `p-roadmap-state`: what the roadmap is waiting on, each state with what is left to do. */
 export function roadmapState(view) {
   const m = roadmapModel(view);
@@ -274,6 +285,8 @@ function refHtml(m, ref) {
 function itemHtml(m, item, lane, n) {
   const marks = [
     markChips(m, item),
+    // Issue #1310: an item a plan placed, for every role (WorkRoadmap's mark).
+    fromPlanTag(m.read, item.ref),
     item.forecast ? html`<span class="muted rm-forecast">from ${item.forecast.start}, ${item.forecast.days} day${item.forecast.days === 1 ? "" : "s"}</span>` : null,
   ];
   const why = m.operator && typeof item.why === "string" ? html`<p class="rm-why">${item.why}</p>` : null;

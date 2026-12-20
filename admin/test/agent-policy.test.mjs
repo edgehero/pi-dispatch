@@ -137,7 +137,11 @@ test("parked-answer, question-answer and a To do's report and day (#1470) are ch
   assert.deepEqual([actionAgentPolicy("council-undo").mode, actionAgentPolicy("council-undo").tools], ["chat-card", []]);
   for (const [who, surface, extra] of [[{ role: "operator" }, "tool", { interactive: true }], [agent, "api", {}], [agent, "tool", { granted: true }], [{ role: "viewer" }, "api", {}]]) assert.equal(authorizeTransition({ actor: who, action: "council-undo", surface, ...extra }).ok, false, `${who.role} on ${surface}`);
   // Only these are chat-card: no other action moved, and a person-only action stays one on every surface.
-  assert.deepEqual(Object.entries(ACTION_AGENT_POLICIES).filter(([, r]) => r.mode === "chat-card").map(([n]) => n).sort(), ["council-undo", "parked-answer", "question-answer", "todo-hold", "todo-report"]);
+  // Issue #1310: and a goal, drafted by the fleet chat as a card bound to its very body (`dispatch_plan`), which no tool applies.
+  assert.deepEqual(Object.entries(ACTION_AGENT_POLICIES).filter(([, r]) => r.mode === "chat-card").map(([n]) => n).sort(), ["council-undo", "parked-answer", "plan-create", "question-answer", "todo-hold", "todo-report"]);
+  assert.deepEqual([actionAgentPolicy("plan-create").mode, actionAgentPolicy("plan-create").tools], ["chat-card", ["dispatch_plan"]]);
+  for (const [who, surface, extra] of [[{ role: "operator" }, "tool", { interactive: true }], [{ role: "operator" }, "tool", { granted: true }], [agent, "api", {}], [agent, "tool", { granted: true }], [{ role: "viewer" }, "api", {}], [{ role: "fleet-chat", name: "fleet-chat" }, "api", {}]]) assert.equal(authorizeTransition({ actor: who, action: "plan-create", surface, ...extra, transition: { persona: { approved: true }, safe: true } }).ok, false, `plan-create: ${who.role} on ${surface}`);
+  assert.equal(authorizeTransition({ actor: { role: "operator" }, action: "plan-create", surface: "api" }).ok, true, "plan-create: an operator's session");
   assert.equal(authorizeTransition({ actor: { role: "operator" }, action: "question-withdraw", surface: "tool", interactive: true }).ok, false);
   // The fleet chat's card tool names the action; a question record's id makes it question-answer, and its reason is
   // the card's alone, never the action's.

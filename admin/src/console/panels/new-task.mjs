@@ -16,7 +16,8 @@
  *
  * A PROJECT WITH NO FORGE has the same dialog on one of its folders (`folder-task.mjs`).
  *
- * WHAT IS NOT BUILT YET DRAWS NO CONTROL: a goal names #1310.
+ * A GOAL, AS SEVERAL TASKS (issue #1310, the WorkGoal card), is the dialog's second tab (`?goal=1`): its form is goal.mjs's, and on
+ * a plan's address (`&plan=`) the live panel draws what became of each and the plan's record.
  */
 import { titleMaxOf } from "@edgehero/pi-dispatch/roadmap-asks";
 import { memberRepo } from "@edgehero/pi-dispatch/roadmap-items";
@@ -31,13 +32,13 @@ import { hrefTo, projectSlot, slotsOf } from "./overview.mjs";
 import { folderBefore, folderForm } from "./folder-task.mjs";
 import { TASK_DRAFT_WORDS, draftAsk, draftFields, draftNotes, draftOffer, draftPlaced, draftShown, tile } from "./task-draft.mjs";
 import { tasksBoard, tasksHeadline, tasksTools } from "./tasks.mjs";
+import { goalAfter, goalForm } from "./goal.mjs";
 
 /** The page's own words, the card's, exported for the tests. */
 export const NEW_TASK_WORDS = Object.freeze({
   title: "New task",
   one: "One task",
   goal: "A goal, as several tasks",
-  goalText: "Waits for #1310: pi plans the goal as ordered tasks, and you confirm each issue.",
   words: "1 · In your words",
   wordsFor: "Say what should happen, in a sentence or a few.",
   kept: "Where the task is kept follows its project",
@@ -302,7 +303,9 @@ export function newTaskNext(view) {
   const nt = view.data?.newTask ?? null;
   if (!canAct(view)) return html``;
   if (typeof view.query?.ask === "string") return afterHtml(nt?.asked, view);
-  if (view.query?.goal === true || !changesOffered(view)) return html``;
+  // Issue #1310: a goal's plan, as the host writes it, at its own address; before its confirm the form says the rest itself.
+  if (view.query?.goal === true) return typeof view.query?.plan === "string" ? goalAfter(view) : html``;
+  if (!changesOffered(view)) return html``;
   return nt?.folder ? folderBefore(nt, view) : nt?.repository ? beforeHtml(nt, view) : html``;
 }
 
@@ -311,7 +314,8 @@ export function newTaskNext(view) {
 /** What stands in the form's place where there is no form to fill. */
 function insteadOf(view, nt) {
   if (!canAct(view)) return tile(NEW_TASK_WORDS.readOnlyTitle, NEW_TASK_WORDS.readOnlyText);
-  if (view.query?.goal === true) return tile(NEW_TASK_WORDS.goal, NEW_TASK_WORDS.goalText);
+  // Issue #1310: the goal's form stands in the task's place, on a console that takes changes.
+  if (view.query?.goal === true && changesOffered(view)) return typeof view.query?.plan === "string" ? html`` : goalForm(view);
   // Issue #988's rule: a page that could not read the deployment offers no change.
   if (!changesOffered(view)) return tile("Not known now", unreadText(view, { then: "so no task can be added from here now", retry: RELOAD_TEXT }), { fix: true });
   if (nt === null || nt.projects === null) return tile("Not known now", NEW_TASK_WORDS.projectsUnread, { fix: true });
@@ -335,8 +339,9 @@ export function newTaskDialog(view, next, pi, said = null) {
   const instead = asked ? null : insteadOf(view, nt);
   // The live panel is always on the page, where it has nothing to say too, so the stream finds it.
   const body = asked ? html`${pi}${next}` : instead === null ? html`${pi}${draftAsk(nt, view)}${formHtml(nt, view, next)}` : html`${pi}${instead}${next}`;
-  const seg = asked || !canAct(view) ? null : ui.seg([{ label: NEW_TASK_WORDS.one, href: newTaskHref(view), on: !goal }, { label: NEW_TASK_WORDS.goal, href: `${newTaskHref(view)}${newTaskHref(view).includes("?") ? "&" : "?"}goal=1`, on: goal }], { label: "What to add" });
-  return html`<div class="wf-scrim"><div class="wf-dlg" role="dialog" aria-modal="true" aria-labelledby="wf-dlg-t" id="p-wn-dialog"><div class="wf-dlg__h"><h2 id="wf-dlg-t">${NEW_TASK_WORDS.title}</h2>${seg}<a class="roundbtn wf-x" href="${closeHref(view)}" aria-label="Close" data-new-task-close>${ui.icon("failed", { size: "sm" })}</a></div>${said}${body}</div></div>`;
+  const one = goal ? hrefTo(view, "task-new", { project: view.query?.project ?? null }) ?? "/tasks/new" : newTaskHref(view);
+  const seg = asked || !canAct(view) ? null : ui.seg([{ label: NEW_TASK_WORDS.one, href: one, on: !goal }, { label: NEW_TASK_WORDS.goal, href: hrefTo(view, "task-new", { goal: "1", project: view.query?.project ?? null }) ?? "/tasks/new?goal=1", on: goal }], { label: "What to add" });
+  return html`<div class="wf-scrim"><div class="wf-dlg" role="dialog" aria-modal="true" aria-labelledby="wf-dlg-t" id="${goal ? "p-wg-dialog" : "p-wn-dialog"}"><div class="wf-dlg__h"><h2 id="wf-dlg-t">${NEW_TASK_WORDS.title}</h2>${seg}<a class="roundbtn wf-x" href="${closeHref(view)}" aria-label="Close" data-new-task-close>${ui.icon("failed", { size: "sm" })}</a></div>${said}${body}</div></div>`;
 }
 
 /** The board behind the dialog, as the Tasks page draws it with no filter: to look at, not to use. */

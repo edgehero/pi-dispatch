@@ -92,7 +92,20 @@ const FLAGGED = Object.freeze({ rows: [{ ...ROADMAP_FLAGGED().record, project: "
 
 const ONE_FLAGGED = Object.freeze({ roadmapsWaiting: { rows: [{ project: "web", requests: 3, proposal: false, goals: true, at: "2026-10-08T14:00:00.000Z", flagged: 1 }] } });
 
+/**
+ * Issue #1310: a plan a person confirmed in New task, its three issues on the lanes with the mark "from a plan": the first done, the
+ * second in Now, the third in Next, which it moves into Now by itself when one of it closes.
+ */
+export const ROADMAP_PLAN = Object.freeze({ v: 1, id: "0f1e2d3c4b5a6978", project: "web", goal: "Exports can be scheduled, and a link goes out by mail.", by: "2027-01-15", who: { by: "ops", via: "new-task" }, at: iso(NOW - 2 * 86_400_000), until: iso(NOW + 28 * 86_400_000), state: "open", moved: [], tasks: [
+  { n: 1, member: "github:acme/web", needs: [], state: "made", ref: R(11), lane: "now", madeAt: iso(NOW - 2 * 86_400_000), closedAt: iso(NOW - 86_400_000) },
+  { n: 2, member: "github:acme/web", needs: [1], state: "made", ref: R(12), lane: "now", madeAt: iso(NOW - 2 * 86_400_000), linked: [1] },
+  { n: 3, member: "github:acme/web", needs: [2], state: "made", ref: R(15), lane: "next", madeAt: iso(NOW - 2 * 86_400_000), linked: [2] },
+] });
+
 export const ROADMAP_DRAW = Object.freeze({
+  // Issue #1310: a plan on the lanes and in short beside them, as an operator and a viewer read it.
+  "roadmap-plan.operator": () => draw({ roadmap: { ...kept(), plans: [ROADMAP_PLAN] } }),
+  "roadmap-plan.viewer": () => draw({ roadmap: { ...kept(), plans: [ROADMAP_PLAN] }, role: "viewer" }),
   // Issue #1294: the Add box, Not on the roadmap, Make a new item, and what was asked of the host, as it stands.
   "roadmap-asks.operator": () => draw({ roadmap: asked() }),
   // What each item is doing now and what waits on what, on the lanes, and the same as a Gantt with its arrows.

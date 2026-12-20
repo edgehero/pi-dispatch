@@ -116,7 +116,7 @@ export function messageNode(message, { conv, confirmed = new Set(), canConfirm =
       if (part.personOnly) node.append(el("p", "fc-note", part.personOnly.sentence));
       if (part.done) node.append(...doneNodes(part.done, { conv, call: part.id, key: cardKey(view.id, part), confirmed, canConfirm, post }));
       if (part.proposal?.answer) node.append(answerCardNode(part.proposal, { conv, call: part.id, key: cardKey(view.id, part), confirmed, canConfirm, onConfirmed, post }));
-      else if (part.proposal) node.append(cardNode(part.proposal, { conv, key: cardKey(view.id, part), confirmed, canConfirm, onConfirmed, post }));
+      else if (part.proposal) node.append(cardNode(part.proposal, { conv, call: part.id, key: cardKey(view.id, part), confirmed, canConfirm, onConfirmed, post }));
       else if (part.ask || part.askRoles) node.append(askCardNode(part, asks.get(part.id) ?? { state: "closed" }, { canConfirm, onAnswer }));
     }
   }
@@ -234,11 +234,13 @@ function cardRowsNodes(card) {
  * A proposal's card: the action, why it waits, and the button that opens the console's own preview. Confirmed (by a
  * note in the conversation, or here), it says so and has no button; on a console that takes no changes, it says why.
  */
-function cardNode(proposal, { conv, key, confirmed, canConfirm, onConfirmed, post }) {
+function cardNode(proposal, { conv, call = null, key, confirmed, canConfirm, onConfirmed, post }) {
   const card = el("div", "fc-card");
   card.setAttribute("data-chat-ask", "");
   card.setAttribute("data-chat-key", key);
-  if (conv) card.setAttribute("data-asked-by", `chat=${conv}`);
+  // Issue #1310: a card bound to its very body (a goal's) asks with its call, as an answer card does.
+  const asked = conv ? (proposal.bound === true ? answerAskedBy(conv, call) : `chat=${conv}`) : null;
+  if (asked) card.setAttribute("data-asked-by", asked);
   const head = el("p", "fc-card__h");
   const what = el("span");
   what.append(el("b", null, proposal.action), document.createTextNode(` ${proposalLine(proposal.body)}`));

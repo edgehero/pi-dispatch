@@ -35,6 +35,8 @@ export const CHAT_TOOL_WORDS = Object.freeze({
   dispatch_resume: "Resume the fleet",
   // Issue #1292: the writes the console has, and the answer card.
   dispatch_answer: "Drafted an answer for you",
+  // Issue #1310: a goal as several tasks, as a card.
+  dispatch_plan: "Drafted a plan for you",
   dispatch_trigger_add: "Add a trigger",
   dispatch_trigger_edit: "Change a trigger",
   dispatch_trigger_delete: "Delete a trigger",
@@ -253,7 +255,8 @@ function cardOf(c) {
 function proposalOf(name, out) {
   const body = isObject(out.body) ? out.body : {};
   const card = cardOf(out.card);
-  const base = { action: out.action, body, why: card !== null && out.why === CHAT_NEEDS_CONFIRM ? "" : text(out.why), ...(card === null ? {} : { card }) };
+  // Issue #1310: a goal's card is bound to its very body, as an answer card is (`dispatch_plan`, `chat-card`): its Review asks with its call.
+  const base = { action: out.action, body, why: card !== null && out.why === CHAT_NEEDS_CONFIRM ? "" : text(out.why), ...(card === null ? {} : { card }), ...(name === "dispatch_plan" && out.action === "plan-create" && out.bound === true ? { bound: true } : {}) };
   if (!ANSWER_ACTIONS.includes(out.action)) return base;
   const answer = name === "dispatch_answer" ? answerViewOf(out.answer, out.action, body) : null;
   return answer === null ? null : { ...base, answer };

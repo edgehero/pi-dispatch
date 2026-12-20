@@ -108,6 +108,28 @@ export const CHAT_STARTERS_CONV = Object.freeze({
 export const CHAT_SETUP_ANSWERED_CONV = Object.freeze(setupConv({ answered: true }));
 
 /**
+ * Issue #1310 (the WorkGoal card's `p-wg-chat`): a goal the fleet chat drafted as a card bound to its very body, each task's text and
+ * what its Confirm does, its Review asking with its call.
+ */
+const PLAN_BODY = Object.freeze({ project: "api", goal: "A customer can schedule an export, and gets it by mail.", title1: "Keep an export schedule for each account", repository1: "github:acme/api", text1: "An account can have up to 5 schedules.", title2: "Mail a link when an export is done", repository2: "github:acme/api", text2: "One mail, with a link that works for 7 days.", title3: "Document scheduled exports", repository3: "github:acme/api-docs", text3: "One page.", "needs3-1": true, "needs3-2": true });
+export const CHAT_PLAN_CONV = Object.freeze({
+  id: "c0a1b2c3plan0001",
+  title: "Plan the scheduled exports",
+  outsideSince: null,
+  messages: [
+    { id: "u1", role: "user", parts: [{ type: "text", text: "plan this for api: a customer can schedule an export, and gets it by mail" }] },
+    {
+      id: "a1",
+      role: "assistant",
+      parts: [
+        { type: "text", text: "Three tasks: the schedules first, the mail beside them, and the page once both are done." },
+        { type: "tool-dispatch_plan", toolCallId: "call_plan", state: "output-available", input: {}, output: { kind: "proposal", action: "plan-create", body: PLAN_BODY, bound: true, why: "this action needs the person's confirm", card: { title: "A plan for api, 3 tasks: A customer can schedule an export, and gets it by mail.", rows: [["1. Keep an export schedule for each acco", "acme/api, Now\nAn account can have up to 5 schedules."], ["2. Mail a link when an export is done", "acme/api, Now\nOne mail, with a link that works for 7 days."], ["3. Document scheduled exports", "acme/api-docs, Next, after task 1 and task 2\nOne page."], ["Opens and places", "Opens 2 issues in acme/api and 1 in acme/api-docs, in this order, with pi-dispatch's own GitHub account. Puts tasks 1 and 2 into Now, which then holds 5 of its 5, and task 3 into Next"], ["Links", "Links what waits on what: task 3 is blocked by 1 and 2"], ["Starts", "Starts nothing and adds no label. api's drive is not on: start one with its label, pi:fix."], ["Audited", "an issue a row, with your name, through the fleet chat"]], foot: "Nothing is made until you confirm." } } },
+      ],
+    },
+  ],
+});
+
+/**
  * Issue #1292 (the FleetChatConfirm card's "An answer, on its card"): answers the fleet chat drafted as cards, in a
  * conversation outside text entered: a choice for gh-2f6a's question, sent (its note in the conversation), a resident's
  * question answered in words with line breaks and an injection the card shows as text, and an approval waiting.
@@ -181,7 +203,7 @@ const CONVERSATIONS = Object.freeze([
 
 /** A canned chat service: the fleet chat running, the two conversations above (the pages harness's shot uses it too). */
 export function chatService({ state = RUNNING, conversations = CONVERSATIONS } = {}) {
-  const byId = new Map([CHAT_CONV, CHAT_ALONE_CONV, CHAT_SETUP_CONV, CHAT_SETUP_ANSWERED_CONV, CHAT_ANSWER_CONV, CHAT_COUNCIL_CONV, CHAT_STARTERS_CONV].map((c) => [c.id, c]));
+  const byId = new Map([CHAT_CONV, CHAT_ALONE_CONV, CHAT_SETUP_CONV, CHAT_SETUP_ANSWERED_CONV, CHAT_ANSWER_CONV, CHAT_COUNCIL_CONV, CHAT_STARTERS_CONV, CHAT_PLAN_CONV].map((c) => [c.id, c]));
   return { state: async () => state, conversations: async () => conversations, conversation: async (_person, id) => byId.get(id) ?? null, answerCard: async (_person, conv, call) => (conv === CHAT_ANSWER_CONV.id ? CHAT_ANSWER_CARDS[call] ?? null : null) };
 }
 
@@ -221,6 +243,8 @@ export const CHAT_DRAW = Object.freeze({
   "chat-answer.viewer": () => draw(`conv=${CHAT_ANSWER_CONV.id}`, { role: "viewer" }),
   // Issue #1324, #1359: starters proposed as cards, an apply and an upgrade, each opening its preview.
   "chat-starters.operator": () => draw(`conv=${CHAT_STARTERS_CONV.id}`),
+  // Issue #1310: a goal drafted as a card bound to its body (WorkGoal's `p-wg-chat`).
+  "chat-plan.operator": () => draw(`conv=${CHAT_PLAN_CONV.id}`),
   // Issue #1242: a project's council from the chat, and the same on a console that takes no changes.
   "chat-council.operator": () => draw(`conv=${CHAT_COUNCIL_CONV.id}`),
   "chat-council-read-only.operator": () => draw(`conv=${CHAT_COUNCIL_CONV.id}`, { readOnly: true }),
