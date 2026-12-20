@@ -935,14 +935,20 @@ B12A = ("**Built (#1359)**, at `/automation/triggers/<row>` with its Tasks and M
 B12H = ("**Built (#1359)**, at `/automation/triggers/<row>/history`, light and dark, Fire now on another machine's schedule with it, "
         "and a deleted automation's lines pasted back on New automation. "
         "The form that changes what its jobs get is the Edit tab's Its jobs get, WorkAutomationEdit's.")
-# Issue #1359 row 5: New automation and the Edit tab, in the console.
+# Issue #1359 rows 5 and 6: New automation and the Edit tab, in the console, the watch and learning forms with them.
 B12E = ("**Built (#1359)**, at `/automation/triggers/new`, each kind at its `?starts=`, and `/automation/triggers/<row>/edit`, light and dark. "
-        "Its chain's review of its own (`run.review`) by #1310. Not yet in the console: the watch and learning forms (#1359's next part), May reach (#1416) and machine labels (#1321), each a tile or a link that names it. "
+        "The watch form also changes a source at `?starts=watch&source=<id>` and a watch rule on its own Edit tab, and the learning form changes one at `?starts=learning&dispatcher=<id>`. "
+        "Its chain's review of its own (`run.review`) by #1310. Not yet in the console: May reach (#1416) and machine labels (#1321), each a tile or a link that names it. "
         "Drawn otherwise than here: Its chain, Follow-ups, When it asks and the image, skills folder and locks are parts after the bar, each its own preview, and a Confirm of one reloads the tab, which says so; "
         "in Its chain, Repair is changed under Follow-ups and has no switch of its own, and under a merge grant the review reads only, set on the Merging tab; "
         "Starts when reads on the Edit tab, since another start is a new automation; the model's way is a list; on New, an empty list-price box is no limit, so it has no No limit of its own; "
         "At a plan's reserve reads only, set in the file as before; the pool has no On column, since the editor's read does not say which sign-in each candidate is on; "
-        "and a draft fills a fresh form: what was typed before is not kept, and the sentence is not written again from the fields.")
+        "and a draft fills a fresh form: what was typed before is not kept, and the sentence is not written again from the fields. "
+        "The watch and learning forms stand as wide as the page, under Starts when, with the change under them; a source that sends is a choice in its heading, beside the three of From, since one of the four is always picked; "
+        "an issue names its forge beside its repository; an investigation has its task, the job's whole prompt, which the file asks; "
+        "a decision has its own dollar limit; each answer has its word, its certainty, when it is the answer and what it would do, in the fold Change opens, and It would reads them back; "
+        "one in steps names what it reads beside what wakes it, and a step's turns and minutes and one run's bounds are boxes; "
+        "and a source, a rule or a learning automation keeps its name on its own form, since its findings, its journal and its workflows are kept by it.")
 HOW_TO_READ = ("The card draws the page first. Under a dashed line come its other tabs, each with its address, and then the card's own explanation: a part opened, a state, another automation, the page as another role reads it. "
                "Those are marked *For whoever builds it, not on the page*, and no page draws them together.\n\n")
 

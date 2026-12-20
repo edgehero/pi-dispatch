@@ -1225,9 +1225,9 @@ BUILT11 = {
                         "a workflow that stopped for a person above the Learning line, which its dispatcher's page says."),
     "WorkWatchLearn": ("**Built (#1359)**, at `/automation/watch`, `/automation/watch/board` and `/automation/dispatchers`, light and dark: the "
                        "watch, its findings, issue and board; every dispatcher, one in shadow and one in steps, with Pause, a paid Resume and "
-                       "Cancel, and a workflow stopped for a person as a Needs you item. Not yet in the console: what a dispatcher proposes, as pi "
-                       "suggests, and waking a workflow by its own event alone (#1268, a tile names it in their place); and New automation with "
-                       "Learning chosen (#1359's forms), so Add one says how a dispatcher is declared."),
+                       "Cancel, and a workflow stopped for a person as a Needs you item; a row's Change and Add open WorkAutomationEdit's watch form, Add one "
+                       "and How it runs's Change its learning form, and How it decides has a Change too. Not yet in the console: what a dispatcher "
+                       "proposes, as pi suggests, and waking a workflow by its own event alone (#1268, a tile names it in their place)."),
     "WorkFlowsMap": ("**Built (#1359)**, at `/automation/map`, which `/spend/flows` and `/insights/flows` open, keeping a selected rule, "
                      "the List view, full paths and the project it was narrowed to. Not yet on the map: the machine a folder is on (`shop, on mini2`), which the graph model does "
                      "not read, and a starter's own name over its skills, which is drawn by its folder's (`dev-light's own skills`)."),
