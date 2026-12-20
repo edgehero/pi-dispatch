@@ -71,7 +71,7 @@ STATUS = {
     "WorkIntegrations": (PLANNED, "#1323. An integration in one Confirm, in the one layout of #1352."),
     "WorkCredentials": (PLANNED, "#1311. What jobs hold, in the one layout of #1352."),
     "WorkOutcomes": (PLANNED, "#1308. Run outcomes and #1327's delivered work, in the one layout of #1352."),
-    "WorkGoal": (BUILT, "Built by #1310, part of #1352: a goal as several tasks in New task, its plan's page with Close plan, and the plan on the Roadmap. Home's date of a plan and drive waiting for what a task needs wait for later parts."),
+    "WorkGoal": (BUILT, "Built by #1310, part of #1352: a goal as several tasks in New task, its plan's page with Close plan, the plan on the Roadmap, and drive waiting for what a task needs. Home's date of a plan waits for a later part."),
     "SetupScreen": (BUILT, "Built by PR #784 (#774). Bounded local setup; browser GitHub App creation remains open."),
     "RunsScreen": (BUILT, "In main since #746."), "RunsPhone": (BUILT, "In main since #746."),
     **{n: (BUILT, "Built by #747; managed forks added by #648. Watch remains separate work.") for n in ["RunSandboxed", "RunChatStates"]},
