@@ -149,7 +149,7 @@ export function agentRoadmap(value) {
     done: (Array.isArray(f.done) ? f.done : []).slice(0, 50).filter((d) => ref(d?.ref)).map((d) => ({ ref: d.ref, member: typeof d.member === "string" && /^(github|gitlab|forgejo|azure):/.test(d.member) ? d.member : null, kind: d.kind === "pr" ? "pr" : "issue", reason: word(new Set(["completed", "merged", "not-planned", "closed"]), d.reason), closedAt: count(d.closedAt), createdAt: count(d.createdAt), entered: count(d.entered) })) } : null;
   const d = value.drive;
   const drive = d && typeof d === "object" ? {
-    journal: (Array.isArray(d.journal) ? d.journal : []).slice(0, 20).map((row) => ({ at: time(row?.at), would: ref(row?.would), reason: word(new Set(["next-in-now", "now-empty", "now-full", "nothing-to-start", "no-trigger", "queue-unread"]), row?.reason) })),
+    journal: (Array.isArray(d.journal) ? d.journal : []).slice(0, 20).map((row) => ({ at: time(row?.at), would: ref(row?.would), reason: word(new Set(["next-in-now", "now-empty", "now-full", "nothing-to-start", "waits-for-blockers", "no-trigger", "queue-unread"]), row?.reason) })),
     compared: (Array.isArray(d.compared) ? d.compared : []).slice(0, 20).map((row) => ({ at: time(row?.at), started: ref(row?.started), would: ref(row?.would), same: row?.same === true })),
   } : null;
   return { current, proposal, pins, last, log, facts, ...(drive && { drive }) };

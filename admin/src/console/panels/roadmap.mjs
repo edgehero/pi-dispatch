@@ -847,6 +847,7 @@ const DRIVE_WORDS = Object.freeze({
   "now-full": "nothing: Now already holds as many items being worked as its limit",
   "nothing-to-start": "nothing: every item in Now is being worked, is a pull request, or was not read",
   "not-placed-by-a-person": "nothing in Now that a person, an agent, a job or a resident put there: an item only the flow's update put there starts once it is pinned to Now",
+  "waits-for-blockers": "nothing yet: the first item in Now it could start waits for what blocks it to close",
   "no-trigger": "nothing: no label trigger that is switched on opts in to this project's drive (run.roadmapDrive)",
   "queue-unread": "not known: the queues could not be read",
 });
@@ -860,6 +861,7 @@ const DRIVE_START_WORDS = Object.freeze({
   "not-open": "not started: the item is not open",
   "not-in-now": "not started: the item left Now",
   "not-a-persons": "not started: no person put it in Now",
+  blocked: "not started: what blocks it is not closed",
   busy: "not started: it is being worked",
   "now-full": "not started: Now already holds as many items being worked as its limit",
   claimed: "not started: it was started once since it entered Now",
@@ -884,7 +886,9 @@ export function roadmapDrive(view) {
   const real = m.read?.drive?.real ?? null;
   const stopped = m.read?.drive?.stopped ?? null;
   const last = journal[0] ?? null;
-  const would = last ? html`${typeof last.would === "string" ? html`<span class="code">${last.would}</span>, ` : null}${DRIVE_WORDS[last.reason] ?? "not known"}` : "nothing yet: no update has been kept in drive mode";
+  // Issue #1310: which item waits for which, by their references.
+  const waits = last?.reason === "waits-for-blockers" && typeof last.waits?.ref === "string" && Array.isArray(last.waits.on) ? html`: <span class="code">${m.short(last.waits.ref)}</span> waits for ${last.waits.on.filter((r) => typeof r === "string").slice(0, 8).map((r, i) => html`${i === 0 ? null : ", "}${r.startsWith("unknown:") ? "a task of its plan whose issue is not known" : html`<span class="code">${m.short(r)}</span>`}`)}` : null;
+  const would = last ? html`${typeof last.would === "string" ? html`<span class="code">${last.would}</span>, ` : null}${DRIVE_WORDS[last.reason] ?? "not known"}${waits}` : "nothing yet: no update has been kept in drive mode";
   const rows = compared.length === 0 ? html`<p class="muted">No start with the drive trigger has been compared yet: each one a person starts is compared with what drive would have started just before it.</p>` : html`<ol class="rm-log">${compared.map((c) => html`<li><span class="code">${c.started}</span> started; drive would have started ${typeof c.would === "string" ? html`<span class="code">${c.would}</span>` : "nothing"}: ${c.same ? "the same" : "another"}</li>`)}</ol>`;
   const state = stopped ? `stopped for every project${typeof stopped.by === "string" ? ` by ${stopped.by}` : ""}; a person resumes it` : real ? `on${typeof real.by === "string" ? `, switched on by ${real.by}` : ""}` : "off: drive only records what it would start";
   const lastStart = last && typeof last.start === "string" ? html`${DRIVE_START_WORDS[last.start] ?? last.start}${typeof last.startedJob === "string" ? html`, run <a class="link code" href="${hrefOf("run", { id: last.startedJob })}">${last.startedJob}</a>` : null}` : null;

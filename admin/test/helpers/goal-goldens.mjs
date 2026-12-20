@@ -69,7 +69,8 @@ export const GOAL_DRAW = Object.freeze({
   "task-new-goal-asked.operator": planAt({ ...base, at: iso(TASKS_NOW - 30_000), state: "asked", tasks: PLAN_OPEN.tasks.map((t) => ({ n: t.n, member: t.member, needs: t.needs, state: "asked", title: TITLES[t.ref], text: "Its text." })) }),
   "task-new-goal-expired.operator": planAt({ ...base, state: "expired", endedAt: iso(TASKS_NOW - 60_000), tasks: PLAN_OPEN.tasks.map((t) => ({ n: t.n, member: t.member, needs: t.needs, state: "asked" })) }),
   "task-new-goal-making.operator": planAt(MAKING),
-  "task-new-goal-open.operator": planAt(PLAN_OPEN),
+  // Task 2 a person started with its label, its pull request open: said as started, never "Not started".
+  "task-new-goal-open.operator": planAt(PLAN_OPEN, { work: { "github:acme/api#177": { item: "github:acme/api#177", runs: [{ runId: "gh-77", cause: "start", triggerIndex: 1, endedAt: TASKS_NOW - 3_600_000 }], pr: { number: 412, state: "open", closedAt: null } } } }),
   "task-new-goal-done.operator": planAt({ ...PLAN_OPEN, state: "done", endedAt: iso(TASKS_NOW - 3_600_000), tasks: PLAN_OPEN.tasks.map((t) => ({ ...t, closedAt: t.closedAt ?? iso(TASKS_NOW - 3_600_000) })) }),
   "task-new-goal-closed.operator": planAt({ ...PLAN_OPEN, state: "closed", closedBy: "ops", endedAt: iso(TASKS_NOW - 3_600_000) }),
   "task-new-goal-gone.operator": planAt(PLAN_OPEN, { roadmap: roadmapRead() }),

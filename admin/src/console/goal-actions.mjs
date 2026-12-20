@@ -14,7 +14,7 @@
  * still move by itself, and the plan is theirs. `plan-task-again` is the person's Try this one again of a refused task, after its
  * own preview.
  */
-import { PLAN_ENDED, askedPlan, endedPlan, isPlanId, newPlanId, planIssues } from "@edgehero/pi-dispatch/goal-plan";
+import { PLAN_ENDED, PLAN_SAME_MS, askedPlan, endedPlan, isPlanId, planDigest, planIdOf, planIssues } from "@edgehero/pi-dispatch/goal-plan";
 import { memberRepo } from "@edgehero/pi-dispatch/roadmap-items";
 import { GOAL_FIELDS, GOAL_REFUSALS, clock, dateWords, forgeMembersOf, moneyWords, numbersWords, planCardOf, planGoal } from "../goal-view.mjs";
 import { FORGE_WORDS } from "../new-task-view.mjs";
@@ -63,8 +63,15 @@ export const GOAL_ACTIONS = [
     },
     async apply(entry, ctx) {
       const { project, plan } = entry.payload;
-      const record = askedPlan({ id: newPlanId(), project, goal: plan.goal, by: plan.by, tasks: plan.tasks, who: { by: byOf(ctx), via: entry.payload.via === "chat" ? "chat" : "new-task" }, at: clock(ctx) });
+      // The same goal confirmed again within 15 minutes (a second tab, a form sent again) answers with the plan the first made: its id is
+      // its words' for that time (`planIdOf`), and the one before it is looked at too, so a turn of the quarter hour makes none twice.
+      const at = clock(ctx);
+      const digest = planDigest({ project, goal: plan.goal, by: plan.by, tasks: plan.tasks });
+      const earlier = await ctx.a.roadmap.plan(project, planIdOf(digest, at - PLAN_SAME_MS));
+      if (earlier?.plan && earlier.plan.digest === digest && at - Date.parse(earlier.plan.at) < PLAN_SAME_MS) return { ok: true, goalPlan: `${project}:${earlier.plan.id}`, same: true };
+      const record = askedPlan({ id: planIdOf(digest, at), project, goal: plan.goal, by: plan.by, tasks: plan.tasks, who: { by: byOf(ctx), via: entry.payload.via === "chat" ? "chat" : "new-task" }, at, digest });
       const out = await ctx.a.roadmap.addPlan(project, record);
+      if (out?.outcome === "same") return { ok: true, goalPlan: `${project}:${out.plan.id}`, same: true };
       if (out?.unreadable) return { invalid: `Valkey did not answer keeping this plan (${out.unreadable}), so it may or may not be kept: look on ${project}'s Roadmap before asking again`, partial: true };
       if (out?.outcome === "full") return { invalid: `${project} keeps 20 plans that have not ended already, so this one was not kept: close one first` };
       if (out?.outcome !== "added") return { invalid: "this plan was not kept, so nothing was made: try again" };
@@ -82,6 +89,8 @@ export const GOAL_ACTIONS = [
       if (got.refusal) return got;
       const plan = got.row.plan;
       if (PLAN_ENDED.includes(plan.state)) return { refusal: `this plan is ${plan.state} already; nothing was changed` };
+      // While a machine makes its issues, a close would break the write that records the one it is making: wait until it is open.
+      if (plan.state === "making") return { refusal: "the machine that keeps the roadmap is making this plan's issues now, so it is not closed: close it once the page says what became of each" };
       const issues = planIssues(plan).filter((i) => !i.closedAt);
       const stay = issues.length === 0 ? "No issue of it is open" : `${issues.map((i) => `${i.ref.split(":")[1].split("/").at(-1)}${i.lane === "now" ? " in Now" : i.lane === "next" ? " in Next" : ""}`).join(", ")} stay where they are: closing moves nothing back`;
       const waiting = planIssues(plan).filter((i) => !i.closedAt && i.lane === "next" && !plan.moved.some((m) => m.ref === i.ref));
@@ -100,6 +109,7 @@ export const GOAL_ACTIONS = [
       if (got.unreadable) return { invalid: `Valkey did not answer (${got.unreadable}), so the plan may or may not be closed: look again`, partial: true };
       if (got.none || got.plan === null) return { invalid: "the plan is gone, so nothing was changed" };
       if (got.raw !== raw && PLAN_ENDED.includes(got.plan.state)) return { invalid: `the plan is ${got.plan.state} already` };
+      if (got.plan.state === "making") return { invalid: "the machine that keeps the roadmap is making this plan's issues now, so it is not closed: close it once the page says what became of each" };
       const next = endedPlan(got.plan, "closed", clock(ctx), { closedBy: byOf(ctx) });
       const out = await ctx.a.roadmap.swapPlan(project, id, got.raw, next);
       if (out?.unreadable) return { invalid: `Valkey did not answer the write (${out.unreadable}), so the plan may or may not be closed: look again`, partial: true };
@@ -122,6 +132,7 @@ export const GOAL_ACTIONS = [
       if (task === undefined) return { refusal: "name one of the plan's tasks by its number; nothing was asked" };
       if (task.state !== "refused") return { refusal: `task ${n} is not one that was refused, so it is not tried again: ${task.state === "unknown" ? "whether it was made is not known; look on the forge" : "it stands as it is"}; nothing was asked` };
       if (PLAN_ENDED.includes(plan.state)) return { refusal: `this plan is ${plan.state}, so nothing of it is made again; a new goal makes a new plan` };
+      if (plan.state === "making") return { refusal: "the machine that keeps the roadmap is making this plan's issues now, so nothing is asked of it: try again once the page says what became of each" };
       const forge = FORGE_WORDS[memberRepo(task.member).kind];
       const lines = [
         `Opens task ${n}, "${task.title}", on ${memberRepo(task.member).repo} with pi-dispatch's own ${forge} account, as your confirm of the plan said`,
@@ -137,7 +148,7 @@ export const GOAL_ACTIONS = [
       const got = await ctx.a.roadmap.plan(project, id);
       if (got.unreadable) return { invalid: `Valkey did not answer (${got.unreadable}): try again`, partial: true };
       const plan = got.plan;
-      if (got.none || plan === null || PLAN_ENDED.includes(plan.state) || plan.tasks.find((t) => t.n === n)?.state !== "refused") return { invalid: "the plan changed since this preview, so nothing was asked: look again" };
+      if (got.none || plan === null || PLAN_ENDED.includes(plan.state) || plan.state === "making" || plan.tasks.find((t) => t.n === n)?.state !== "refused") return { invalid: "the plan changed since this preview, so nothing was asked: look again" };
       const next = { ...plan, tasks: plan.tasks.map((t) => (t.n === n ? (({ why, status, ...rest }) => ({ ...rest, state: "asked", again: new Date(clock(ctx)).toISOString() }))(t) : t)) };
       const out = await ctx.a.roadmap.swapPlan(project, id, got.raw, next);
       if (out?.outcome !== "swapped") return { invalid: out?.unreadable ? `Valkey did not answer the write (${out.unreadable}): look again` : "the plan changed meanwhile, so nothing was asked: try again", ...(out?.unreadable && { partial: true }) };

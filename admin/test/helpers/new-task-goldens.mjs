@@ -68,14 +68,15 @@ const CLEAN = Object.freeze({ count: 0, files: [], filesMore: 0, left: [], leftM
 const MANY = Object.freeze({ count: 5_200, files: Array.from({ length: 50 }, (_, i) => ({ path: `assets/generated/a-rather-long-name-of-a-file-${String(i).padStart(4, "0")}.json` })), filesMore: 5_150, left: [], leftMore: 0, over: true });
 
 /** The page's data, as a load for an operator reads it. */
-export async function newTaskData({ query = "", triggers = NEW_TASK_TRIGGERS, projects = PROJECTS, snapshot = {}, asked = null, drafted = null, drafter = DRAFTER, look = LOOK, role = "operator", readOnly = false, env = {}, who = { role, readOnly }, roadmap = { unreadable: "none" }, titles = {}, chatState = null } = {}) {
+export async function newTaskData({ query = "", triggers = NEW_TASK_TRIGGERS, projects = PROJECTS, snapshot = {}, asked = null, drafted = null, drafter = DRAFTER, look = LOOK, role = "operator", readOnly = false, env = {}, who = { role, readOnly }, roadmap = { unreadable: "none" }, titles = {}, chatState = null, work = {} } = {}) {
   const parsed = parsePageQuery("task-new", new URLSearchParams(query));
   assert.ok(parsed.query, parsed.refusal);
   const s = await tasksSnapshot({ over: { ...DAY, ...(projects === null ? {} : { projects: { projects } }), ...snapshot } });
   const fs = { readFileSync: () => { if (triggers === null) throw Object.assign(new Error("x"), { code: "EACCES" }); return JSON.stringify({ version: triggersFileVersionFor({ triggers }), triggers }); } };
   const deps = {
     fleet: { ...tasksFleet(s), newTask: { read: async () => (asked === "unread" ? { unreadable: "ETIMEDOUT" } : { ask: asked }) }, taskDrafts: { read: async () => (drafted === "unread" ? { unreadable: "ETIMEDOUT" } : { draft: drafted }) } }, now: () => TASKS_NOW, deployment: { folder: "pi-dispatch" }, env,
-    work: { ofItem: async (item) => ({ none: true, item }) },
+    // Issue #1310: a work record of an item, by its item (`work`), as the plan page reads whether each of its issues started.
+    work: { ofItem: async (item) => (work[item] === "unread" ? { unread: true } : work[item] ? { record: work[item] } : { none: true, item }) },
     roadmap: { placeOf: async () => ({ lane: null }) },
     newTask: async (q) => ({ drafter, ...await withFolderLook(taskPlaces({ projects, triggers: readTaskTriggers({ path: PATH, fs }), query: q, reserveOf }), { projects, look: async () => look }) }),
     // Issue #1310: a goal's form and its plan, over the same files, a roadmap's read and the titles of its issues.

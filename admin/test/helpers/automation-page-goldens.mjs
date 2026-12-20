@@ -150,10 +150,13 @@ const SESSIONS = Object.freeze({ operator: Object.freeze({ name: "ops", role: "o
  * Issue #1310: what its chain counted over 30 days, as `chainTotals` answers it: the card's numbers for Fix frontend issues, with a
  * merge grant's review counted where it has one.
  */
-export const CHAIN = Object.freeze({ build: { started: 41, asked: 2, paidMicros: 7_100_000 }, checks: { prs: 38, passedFirst: 36 }, review: { reviewed: 35, paidMicros: 2_400_000 }, repair: { sent: 3, green: 2, toPerson: 1, paidMicros: 800_000 }, land: { merged: 33 } });
-export const CHAIN_EMPTY = Object.freeze({ build: { started: 0, asked: 0, paidMicros: 0 }, checks: { prs: 0, passedFirst: 0 }, review: { reviewed: 0, paidMicros: 0 }, repair: { sent: 0, green: 0, toPerson: 0, paidMicros: 0 }, land: { merged: 0 } });
+export const CHAIN = Object.freeze({ checks: { prs: 38, passedFirst: 36 }, review: { reviewed: 35, paidMicros: 2_400_000 }, repair: { sent: 3, green: 2, toPerson: 1, paidMicros: 800_000 }, land: { merged: 33 } });
+export const CHAIN_EMPTY = Object.freeze({ checks: { prs: 0, passedFirst: 0 }, review: { reviewed: 0, paidMicros: 0 }, repair: { sent: 0, green: 0, toPerson: 0, paidMicros: 0 }, land: { merged: 0 } });
 
-export async function drawAutomation({ page = "trigger", index = 1, role = "operator", readOnly = false, query = "", file = {}, state = {}, merging = {}, fire = null, zone = null, hostLoads = null, skew = null, asks = null, chain = CHAIN } = {}) {
+/** Issue #1310: the plans of web, the project whose goals Fix frontend issues works on, as its chain's Plan counts them. */
+export const CHAIN_PLANS = Object.freeze({ project: "web", plans: [{ id: "0f1e2d3c4b5a6978", state: "open", tasks: [{ n: 1, state: "made" }, { n: 2, state: "made" }, { n: 3, state: "made" }] }] });
+
+export async function drawAutomation({ page = "trigger", index = 1, role = "operator", readOnly = false, query = "", file = {}, state = {}, merging = {}, fire = null, zone = null, hostLoads = null, skew = null, asks = null, chain = CHAIN, chainPlans = null } = {}) {
   const path = await deployment(JSON.stringify(file), file);
   const parsed = parsePageQuery(page, new URLSearchParams(`index=${index}${query === "" ? "" : `&${query}`}`));
   assert.ok(parsed.query, parsed.refusal);
@@ -161,6 +164,7 @@ export async function drawAutomation({ page = "trigger", index = 1, role = "oper
   const deps = {
     fleet: { ...tasksFleet(snapshot), ...(skew === null ? {} : { triggerSkew: async (_index, _waiting, { byEntry = false } = {}) => (byEntry ? skew : { rows: [], queued: [], incomplete: true }) }), followUpTotals: async () => ({ sent: 3, green: 2, would: { checks: 0, conflict: 0 }, wouldWeek: { checks: 0, conflict: 0 }, stopped: { "follow-up-repeat": 1 }, partial: false }), chainTotals: async () => chain },
     now: () => NOW,
+    chainPlans: async () => chainPlans,
     deployment: { folder: "pi-dispatch" },
     // The deployment's settings beside the file (none written: the overlay is empty) and its job cap, which caps a follow-up too.
     paths: { triggersPath: path, settingsFile: join(dirname(path), "settings.json") },
@@ -208,6 +212,8 @@ export const AUTOMATION_DRAW = Object.freeze({
   "automation-schedule-held.operator": () => drawAutomation({ index: 0, state: { apart: true, zones: true, installed: true } }),
   // Issue #1310: its chain with no run in 30 days, and with its counts not read.
   "automation-chain-empty.operator": () => drawAutomation({ chain: CHAIN_EMPTY }),
+  // Its project's plans counted on Plan.
+  "automation-chain-plans.operator": () => drawAutomation({ chainPlans: CHAIN_PLANS }),
   "automation-chain-unread.viewer": () => drawAutomation({ role: "viewer", chain: { unread: true } }),
   "automation-schedule-elsewhere.operator": () => drawAutomation({ index: 0, state: { installed: true }, fire: { refusal: "This cron trigger is served on another host. Fire it from that host's console. Nothing was queued.", why: "elsewhere" }, zone: { zone: "Europe/Amsterdam", hosts: ["mini2"] } }),
 });

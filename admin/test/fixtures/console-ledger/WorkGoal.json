@@ -1,7 +1,7 @@
 {
   "card": "WorkGoal",
   "pr": 1310,
-  "words": "1622549d0dc587b2eb772a181bc17a42d253cf96de67c852dffebba69da63c68",
+  "words": "ab0c06e1fc09599096b6ecc130240b1295285c2b255a55037bd2e975b7fbaddb",
   "elements": [
     {"el":"p-wg-dialog","kind":"panel","as":"p-wn-next","status":"new","source":"admin/src/console/panels/goal.mjs#goalForm","golden":["panels/task-new-goal.operator","panels/task-new-goal-drive.operator"],"shows":["id=\"p-wg-dialog\"","1 · The goal","A goal, as several tasks"],"reason":"New task's dialog, its second tab, drawn once with the page so no live update takes a field a person is writing in; the page's one live panel, What happens (p-wn-next), stands inside it"},
     {"el":"p-wg-place","kind":"panel","as":"p-wn-next","status":"new","source":"admin/src/console/panels/goal.mjs#goalForm","golden":["panels/task-new-goal.operator"],"shows":["id=\"p-wg-place\"","Where its tasks go","so there is room for 2"],"reason":"drawn under the goal in the dialog; the browser script says it again as rows come and go"},
@@ -27,7 +27,7 @@
     {"el":"From the Assistant: the chat's card with a Confirm of its own","kind":"readme","status":"new","source":"admin/src/chat-service.mjs#makeChatService","holds":"dispatch_plan"},
     {"el":"Refused, and its other states","kind":"readme","status":"new","panel":"p-wn-next","source":"admin/src/goal-view.mjs#GOAL_REFUSALS","golden":["panels/task-new-goal-grant.operator"],"shows":["Its merge grant would leave every task to you"]},
     {"el":"No machine keeps its roadmap","kind":"readme","status":"new","panel":"p-wn-next","source":"admin/src/goal-view.mjs#GOAL_REFUSALS","golden":["panels/task-new-goal-unkept.operator"],"shows":["No machine keeps its roadmap","Open the automation"]},
-    {"el":"Now is full; GitLab and Azure DevOps; no automation for it","kind":"readme","status":"new","panel":"p-wn-next","source":"admin/src/console/panels/goal.mjs#GOAL_WORDS","golden":["panels/task-new-goal-full.operator"],"shows":["Now is full","On GitLab and Azure DevOps","No automation for it"]},
+    {"el":"Now is full; GitLab and Azure DevOps; no automation for it","kind":"readme","status":"new","panel":"p-wn-next","source":"admin/src/console/panels/goal.mjs#GOAL_WORDS","golden":["panels/task-new-goal-full.operator"],"shows":["Now is full","On GitHub, GitLab and Azure DevOps","No automation for it"],"reason":"GitHub too, by the decision of this row's review: its blocked-by link is off until it is measured on github.com, so what a task needs stands in its text there"},
     {"el":"Done and Closed","kind":"readme","status":"new","panel":"p-wn-next","source":"admin/src/console/panels/goal.mjs#planRecordHtml","golden":["panels/task-new-goal-done.operator","panels/task-new-goal-closed.operator"],"shows":["Done"]},
     {"el":"Who sees what: an operator all; a viewer the plan's state, counts and references on the Roadmap","kind":"readme","status":"new","panel":"p-roadmap-plan","source":"admin/src/console/panels/goal.mjs#roadmapPlans","golden":["panels/roadmap-plan.operator","panels/roadmap-plan.viewer"],"shows":["A plan"]},
     {"el":"The mark from a plan on the Roadmap, for every role","kind":"readme","status":"new","panel":"p-roadmap-lanes","source":"admin/src/console/panels/goal.mjs#fromPlanTag","golden":["panels/roadmap-plan.operator","panels/roadmap-plan.viewer"],"shows":["from a plan"]},

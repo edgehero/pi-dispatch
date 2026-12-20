@@ -233,6 +233,10 @@ export function makeRoadmapService({ redis, logsDir, fs, host = "console", now =
     addPlan(project, plan) {
       return guarded(() => plans.add(project, plan));
     },
+    /** A project's plans as this release reads them, `{ plans }`, or `{ unreadable }`. */
+    plansOf(project) {
+      return guarded(async () => ({ plans: (await plans.rows(project)).map((r) => r.plan).filter(Boolean) }));
+    },
     /** One plan, `{ id, raw, plan }`, `{ none: true }`, or `{ unreadable }`. */
     plan(project, id) {
       return guarded(async () => (await plans.one(project, id)) ?? { none: true });

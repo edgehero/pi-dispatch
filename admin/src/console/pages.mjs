@@ -2176,6 +2176,11 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
           if (name !== "trigger" || data.triggerDetail === null || typeof deps.fleet?.chainTotals !== "function") return;
           data.chain = await askedOr(() => deps.fleet.chainTotals(data.triggerDetail, { whole: data.snapshot?.recordsWhole === true, timeoutMs: within(FOLLOW_UPS_READ_MS) }), { unread: true });
         },
+        // And its Plan: the plans of the project whose goals it works on, if any, over 30 days (`chainPlans`).
+        async () => {
+          if (name !== "trigger" || typeof deps.chainPlans !== "function") return;
+          data.chainPlans = await askedOr(() => Promise.resolve().then(() => deps.chainPlans(q.index)).catch(() => null), null);
+        },
         // The reader's own round trip to Valkey ends by its own bound; one that throws is not read, never a table of free rows.
         async () => { if (name === "trigger" && data.snapshot && granted) data.applies = typeof deps.applies?.of === "function" ? await askedOr(() => Promise.resolve().then(() => deps.applies.of(q.index, data.snapshot, { role: who?.role ?? "viewer", ...(place === null ? {} : { place }) })).catch(() => ({ unavailable: true })), { unavailable: true }) : { unavailable: true }; },
         // The schedule's machines' zone, started above.
@@ -3016,6 +3021,12 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     const refs = plan ? plan.tasks.map((t) => t.ref).filter((r) => typeof r === "string") : [];
     const items = refs.map((ref) => /^(github|gitlab|forgejo|azure):(.+)#([0-9]+)$/.exec(ref)).filter(Boolean).map((m) => workItemOf(m[1], m[2], { type: "issue", number: Number(m[3]) })).filter(Boolean);
     const titles = items.length === 0 || who?.role !== "operator" || typeof deps.fleet?.workTitles !== "function" ? {} : (await askedOr(() => deps.fleet.workTitles(items), { unreachable: true }))?.titles ?? {};
+    // Issue #1310: whether each of its issues was started, read before a page says it was not (a person may have put its label on).
+    const work = items.length === 0 || typeof deps.work?.ofItem !== "function" ? {} : Object.fromEntries(await Promise.all(refs.map(async (ref) => {
+      const m = /^(github|gitlab|forgejo|azure):(.+)#([0-9]+)$/.exec(ref);
+      const item = m === null ? null : workItemOf(m[1], m[2], { type: "issue", number: Number(m[3]) });
+      return [ref, item === null ? { none: true } : (await askedOr(() => Promise.resolve().then(() => deps.work.ofItem(item)).catch(() => ({ unread: true })), { unread: true })) ?? { none: true }];
+    })));
     // The Assistant's button is drawn where a fleet chat is declared; its own dock says whether it answers now.
     const chat = await askedOr(() => Promise.resolve().then(() => deps.fleetChat?.state?.() ?? null).catch(() => null), null);
     data.goal = {
@@ -3024,7 +3035,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
       drive: !unread && driveStartsOf(project, read.drive),
       lanes: goalLanesMap(unread ? null : read),
       ...(plan !== undefined && { plan }), ...(unread && typeof query?.plan === "string" && { planUnread: true }),
-      titles,
+      titles, work,
     };
   };
   // Issue #1193: the starters (`starterGalleryView`): the release's own and the ledgers on this computer, no network.

@@ -39,7 +39,13 @@ function world({ projects = GOAL_PROJECTS, triggers = GOAL_TRIGGERS, read = road
         rm: { readProjects: () => ({ projects }) },
         roadmap: {
           read: async () => read,
-          addPlan: async (project, plan) => { kept.push({ project, plan }); plans.set(plan.id, JSON.stringify(plan)); return { outcome: "added", plan }; },
+          // As makePlans.add answers: a plan of the same id and words is the one already there.
+          addPlan: async (project, plan) => {
+            if (plans.has(plan.id) && planOf(plans.get(plan.id))?.digest === plan.digest) return { outcome: "same", plan: planOf(plans.get(plan.id)) };
+            kept.push({ project, plan });
+            plans.set(plan.id, JSON.stringify(plan));
+            return { outcome: "added", plan };
+          },
           plan: async (project, id) => (plans.has(id) ? { id, raw: plans.get(id), plan: planOf(plans.get(id)) } : { none: true }),
           swapPlan: async (project, id, raw, next) => (plans.get(id) === raw ? (plans.set(id, JSON.stringify(next)), { outcome: "swapped" }) : { outcome: "lost" }),
         },
@@ -79,7 +85,7 @@ test("a goal's preview: where each goes under the Now limit, the links, what mov
     "\"A customer can schedule an export, and gets it by mail.\"",
     "Opens 3 issues in acme/api and 1 in acme/api-docs, in this order, with pi-dispatch's own GitHub account",
     "Puts tasks 1 and 2 into Now, which then holds 5 of its 5, and tasks 3 and 4 into Next",
-    "Links what waits on what: task 3 is blocked by 1 and 2, task 4 by 3",
+    "Says what waits on what in the issues' own text, \"Needs #12\": task 3 is blocked by 1 and 2, task 4 by 3. GitHub's \"blocked by\" link waits until it is measured on github.com.",
     "Tasks 3 and 4 then go into Now by themselves, one each time an issue of the plan closes and Now has room: until 7 Nov at the latest, or until you close the plan",
     "Starts nothing and adds no label. api's drive is not on: start one with its label, pi:fix. If a person turns its real starts on later, drive starts what stands in Now, these too, each once what it needs has closed",
   ]);
@@ -133,7 +139,7 @@ test("GitLab and Azure DevOps: what a task needs stands in its text, and the pre
   const w = world();
   const b = goalFlatOf({ project: "billing", goal: "G", tasks: [{ title: "A", member: "gitlab:acme/billing-ui", needs: [] }, { title: "B", member: "gitlab:acme/billing-ui", needs: [1] }] });
   const out = await action("plan-create").preview(b, { ...w.ctx, a: { ...w.ctx.a, roadmap: { ...w.ctx.a.roadmap, read: async () => roadmapRead({ now: [] }) } } });
-  assert.ok(out.summary.some((l) => /For task 2 it stands in the issue's own text, "Needs #12", since GitLab's and Azure DevOps' links are not measured yet/.test(l)), out.summary.join("\n"));
+  assert.ok(out.summary.includes("Says what waits on what in the issues' own text, \"Needs #12\": task 2 is blocked by 1. GitLab's and Azure DevOps' wait for their labs (#1250, #1253)."), out.summary.join("\n"));
 });
 
 test("who: a goal is a person's, at New task or on the fleet chat's card; Close plan and Try this one again are a person's; a kept page asks for neither make", () => {
@@ -165,8 +171,8 @@ test("the fleet chat's card of a goal: each task's text and what its Confirm doe
   const planned = await planGoal(body(), w.ctx);
   const card = planCardOf(planned);
   assert.equal(card.title, "A plan for api, 4 tasks: A customer can schedule an export, and gets it by mail.");
-  assert.deepEqual(card.rows.map(([k]) => k), ["1. Keep an export schedule for each acco", "2. Mail a link when an export is done", "3. Run the exports that are due, every h", "4. Document scheduled exports", "Opens and places", "Links", "Starts", "Audited"]);
-  assert.equal(card.rows[2][1], "acme/api, Next, after task 1 and task 2\nEvery hour.");
+  assert.deepEqual(card.rows.map(([k]) => k), ["Task 1", "Task 2", "Task 3", "Task 4", "Opens and places", "Links", "Starts", "Audited"]);
+  assert.equal(card.rows[2][1], "Run the exports that are due, every hour\nacme/api, Next, after task 1 and task 2\nEvery hour.");
   // Only `dispatch_plan` binds a card to its body; the same shape from any other tool is a plain proposal.
   const part = (tool) => ({ type: `tool-${tool}`, toolCallId: "call_7", state: "output-available", output: { kind: "proposal", action: "plan-create", body: body(), bound: true, why: "x", card } });
   const shown = (tool) => messageView({ id: "m1", role: "assistant", parts: [part(tool)] }).parts[0].proposal;
@@ -223,4 +229,72 @@ test("the form's script: Add a task shows the next row, Up and Down swap two wit
   assert.deepEqual(w.document.querySelectorAll("[data-goal-lane]").slice(0, 3).map((t) => t.textContent), ["Now", "Now", "Next"]);
   assert.equal(field(w, "title4").disabled, true, "the row taken out is left out of what is sent");
   assert.equal(w.document.querySelector("[data-goal-next]").textContent, "task 3, in this order, after what is there");
+});
+
+// ---- the fixes of the reviews (issue #1310) ---------------------------------------------------------------------------------
+
+test("the same goal confirmed from two tabs is one plan: the second Confirm answers with the first", async () => {
+  const w = world();
+  const one = await action("plan-create").preview(body(), w.ctx);
+  const two = await action("plan-create").preview(body(), w.ctx);
+  const first = await action("plan-create").apply({ payload: one.payload }, w.ctx);
+  const second = await action("plan-create").apply({ payload: two.payload }, w.ctx);
+  assert.equal(w.plans.size, 1);
+  assert.deepEqual([second.goalPlan, second.same], [first.goalPlan, true]);
+  // Across the turn of a quarter hour too: the plan of the quarter before is looked at first.
+  const later = world();
+  later.ctx.now = () => TASKS_NOW - (TASKS_NOW % (15 * 60_000)) + 15 * 60_000 - 1000;
+  const a = await action("plan-create").apply({ payload: (await action("plan-create").preview(body(), later.ctx)).payload }, later.ctx);
+  later.ctx.now = () => TASKS_NOW - (TASKS_NOW % (15 * 60_000)) + 15 * 60_000 + 1000;
+  const b = await action("plan-create").apply({ payload: (await action("plan-create").preview(body(), later.ctx)).payload }, later.ctx);
+  assert.deepEqual([later.plans.size, b.goalPlan], [1, a.goalPlan]);
+});
+
+test("Close plan and Try this one again wait while a machine makes the issues; each confirm reads the plan again", async () => {
+  const w = world();
+  const making = { ...GOAL_PLAN_MAKING, state: "making" };
+  w.plans.set(making.id, JSON.stringify(making));
+  assert.match((await action("plan-close").preview({ project: "api", plan: making.id }, w.ctx)).refusal, /is making this plan's issues now, so it is not closed/);
+  assert.match((await action("plan-task-again").preview({ project: "api", plan: making.id, task: 4 }, w.ctx)).refusal, /is making this plan's issues now/);
+  // Previewed while open, confirmed after a host took it up again, or after it ended: nothing is written.
+  const open = { ...making, state: "open" };
+  w.plans.set(open.id, JSON.stringify(open));
+  const close = await action("plan-close").preview({ project: "api", plan: open.id }, w.ctx);
+  const again = await action("plan-task-again").preview({ project: "api", plan: open.id, task: 4 }, w.ctx);
+  w.plans.set(open.id, JSON.stringify(making));
+  assert.match((await action("plan-close").apply({ payload: close.payload }, w.ctx)).invalid, /is making this plan's issues now/);
+  assert.match((await action("plan-task-again").apply({ payload: again.payload }, w.ctx)).invalid, /the plan changed since this preview/);
+  w.plans.set(open.id, JSON.stringify({ ...open, tasks: open.tasks.map((t) => (t.n === 4 ? { ...t, state: "asked" } : t)) }));
+  assert.match((await action("plan-task-again").apply({ payload: again.payload }, w.ctx)).invalid, /the plan changed since this preview/, "no longer a refused one");
+  const ended = { ...open, state: "closed", closedBy: "ops", endedAt: new Date(TASKS_NOW).toISOString(), tasks: open.tasks.map(({ title, text, ...t }) => t) };
+  w.plans.set(open.id, JSON.stringify(ended));
+  assert.match((await action("plan-close").apply({ payload: close.payload }, w.ctx)).invalid, /the plan is closed already/);
+});
+
+test("the fleet chat's dispatch_plan refuses more than 8 tasks, a need on a later task, and a console that takes no changes, never cutting one", async () => {
+  const { makeChatService } = await import("../src/chat-service.mjs");
+  const w = world();
+  const kept = new Map();
+  const redis = { hsetnx: async (k, f, v) => (kept.has(k) ? 0 : (kept.set(k, v), 1)), pexpire: async () => 1 };
+  const deps = { rm: w.ctx.a.rm, paths: w.ctx.a.paths, env: {}, fleet: { roadmap: w.ctx.a.roadmap }, fs: w.ctx.fs, readOnly: () => false };
+  const chat = makeChatService({ redis, fleetChat: async () => ({ running: true, state: "running" }), deps, now: () => TASKS_NOW });
+  const draft = (input, call) => chat.draftPlanForTest({ person: "ops", conv: "conv-12345678", call, input });
+  const t = (n, needs = []) => ({ title: `T${n}`, repository: "github:acme/api", needs });
+  assert.match((await draft({ project: "api", goal: "G", tasks: Array.from({ length: 9 }, (_, i) => t(i + 1)) }, "c1")).error, /at most 8 tasks; this one has 9/);
+  assert.match((await draft({ project: "api", goal: "G", tasks: [t(1, [2]), t(2)] }, "c2")).error, /task 1 may need only tasks before it/);
+  const ok = await draft({ project: "api", goal: "G", tasks: [t(1), t(2, [1])] }, "c3");
+  assert.deepEqual([ok.ok, ok.value.bound, ok.value.body["needs2-1"]], [true, true, true]);
+  deps.readOnly = () => true;
+  assert.match((await draft({ project: "api", goal: "G", tasks: [t(1)] }, "c4")).error, /takes no changes \(read-only\), so no plan can be confirmed here/);
+});
+
+test("the plan's record reads whether each issue started before it says it did not: started, not known, and not started", async () => {
+  const plan = GOAL_PLAN_OPEN;
+  const draw = (work) => drawNewTask({ query: `goal=1&project=api&plan=${PLAN_ID}`, triggers: GOAL_TRIGGERS, projects: GOAL_PROJECTS, roadmap: roadmapRead({ now: ["github:acme/api#131", "github:acme/api#177", "github:acme/api#178"], next: ["github:acme/api#147", "github:acme/api-docs#94"], plans: [plan] }), work });
+  const text = (page) => page.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+  const started = text(await draw({ "github:acme/api#177": { item: "github:acme/api#177", runs: [{ runId: "gh-1", cause: "start" }, { runId: "gh-2", cause: "answer" }], pr: { number: 412, state: "merged" } } }));
+  assert.match(started, /api#177 Now Started: 2 runs, and its pull request #412 is merged\./);
+  const unread = text(await draw({ "github:acme/api#177": "unread" }));
+  assert.match(unread, /api#177 Now Not known whether it started: its record could not be read\./);
+  assert.match(text(await draw({})), /api#177 Now Not started\. Start it with the label pi:fix\./);
 });

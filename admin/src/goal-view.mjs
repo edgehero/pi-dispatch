@@ -5,7 +5,7 @@
  * roadmap's own read and the plan records: no forge is reached from the console, and nothing is written but the plan, which is
  * the host's to carry out (`@edgehero/pi-dispatch/goal-plan`, whose rules these are).
  */
-import { PLAN_ISSUE_MAX_BYTES, PLAN_MOVING_MS, PLAN_TASKS_MAX, goalOf, planLanes } from "@edgehero/pi-dispatch/goal-plan";
+import { PLAN_ISSUE_MAX_BYTES, PLAN_LINK_FORGES, PLAN_MOVING_MS, PLAN_TASKS_MAX, goalOf, planLanes } from "@edgehero/pi-dispatch/goal-plan";
 import { ITEM_MAKE_AZURE_UNTESTED } from "@edgehero/pi-dispatch/roadmap-asks";
 import { followUpPolicyOf } from "@edgehero/pi-dispatch/follow-up";
 import { labelsThatStart, taskMergeOf } from "@edgehero/pi-dispatch/new-task";
@@ -181,7 +181,7 @@ export function textNeeds(tasks) {
   return tasks.filter((t) => t.needs.some((k) => {
     const a = memberRepo(t.member).kind;
     const b = memberRepo(tasks[k - 1].member).kind;
-    return a !== b || !["github", "forgejo"].includes(a);
+    return a !== b || !PLAN_LINK_FORGES.includes(a);
   })).map((t) => t.n);
 }
 
@@ -228,6 +228,11 @@ export const clock = (ctx) => (typeof ctx.now === "function" ? ctx.now() : Date.
 export const dateWords = (iso) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 const tasksWord = (ns) => `${ns.length === 1 ? "task" : "tasks"} ${numbersWords(ns)}`;
 const upper = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+/** Why what a task needs stands in its text, by the forges a goal's issues go to. */
+const linkWhy = (kinds) => {
+  const why = [kinds.has("github") ? `GitHub's "blocked by" link waits until it is measured on github.com` : null, kinds.has("gitlab") || kinds.has("azure") ? "GitLab's and Azure DevOps' wait for their labs (#1250, #1253)" : null, kinds.size > 1 ? "between two forges it is always the text" : null].filter(Boolean);
+  return why.length === 0 ? "" : `${upper(why.join("; "))}.`;
+};
 
 /**
  * What a goal comes to, judged now (the preview and the fleet chat's card take the same): `{ project, entry, goal, automation,
@@ -266,7 +271,7 @@ export async function planGoal(body, ctx) {
   const lines = [
     `Opens ${opensWords(goal.tasks)}, in this order, with ${accountWords(goal.tasks, ctx.a.env)}`,
     inNow.length === 0 ? `Puts every task into Next, in order, after what is there: Now is full (${now.count ?? "?"} of ${now.limit})` : `Puts ${tasksWord(inNow)} into Now, which then holds ${(now.count ?? 0) + inNow.length} of its ${now.limit}${inNext.length === 0 ? "" : `, and ${tasksWord(inNext)} into Next`}`,
-    ...(linked === null ? [] : [`Links what waits on what: ${linked}${worded.length === 0 ? "" : `. For ${tasksWord(worded)} it stands in the issue's own text, "Needs #12", since ${kinds.has("gitlab") || kinds.has("azure") ? "GitLab's and Azure DevOps' links are not measured yet" : "no link joins two forges"}`}`]),
+    ...(linked === null ? [] : [worded.length === goal.tasks.filter((t) => t.needs.length > 0).length ? `Says what waits on what in the issues' own text, "Needs #12": ${linked}. ${linkWhy(kinds)}`.trim() : `Links what waits on what: ${linked}${worded.length === 0 ? "" : `. For ${tasksWord(worded)} it stands in the issue's own text, "Needs #12". ${linkWhy(kinds)}`}`.trim()]),
     ...(inNext.length === 0 ? [] : [drive ? `${upper(tasksWord(inNext))} ${inNext.length === 1 ? "goes" : "go"} into Now by ${inNext.length === 1 ? "itself" : "themselves"}, and drive starts each once what it needs has closed: until ${until} at the latest, or until you close the plan` : `${upper(tasksWord(inNext))} then ${inNext.length === 1 ? "goes" : "go"} into Now by ${inNext.length === 1 ? "itself" : "themselves"}, one each time an issue of the plan closes and Now has room: until ${until} at the latest, or until you close the plan`]),
     drive
       ? `Drive starts ${inNow.length === 0 ? "each" : tasksWord(inNow)} by itself, one at each update of the roadmap, with ${automationName(automation)}. No label is added`
@@ -292,9 +297,10 @@ export async function planGoal(body, ctx) {
  */
 export function planCardOf(planned) {
   const { project, goal, lanes } = planned;
-  const tasks = goal.tasks.map((t, i) => [`${t.n}. ${t.title}`.slice(0, 40), `${memberRepo(t.member).repo}, ${lanes[i] === "now" ? "Now" : "Next"}${t.needs.length === 0 ? "" : `, after ${numbersWords(t.needs.map((k) => `task ${k}`))}`}\n${t.text === "" ? "(no text)" : t.text.slice(0, 2300)}`]);
+  // A row's name is short and a label's (the card draws it small): the task's number; its title leads its words.
+  const tasks = goal.tasks.map((t, i) => [`Task ${t.n}`, `${t.title}\n${memberRepo(t.member).repo}, ${lanes[i] === "now" ? "Now" : "Next"}${t.needs.length === 0 ? "" : `, after ${numbersWords(t.needs.map((k) => `task ${k}`))}`}\n${t.text === "" ? "(no text)" : t.text.slice(0, 2150)}`]);
   const [opens, places, ...rest] = planned.lines;
-  const links = rest.find((l) => l.startsWith("Links "));
+  const links = rest.find((l) => l.startsWith("Links ") || l.startsWith("Says what waits"));
   const starts = rest.find((l) => l.startsWith("Starts nothing") || l.startsWith("Drive starts"));
   return {
     title: `A plan for ${project.id}, ${goal.tasks.length} ${goal.tasks.length === 1 ? "task" : "tasks"}: ${goal.goal}`.slice(0, 200),
@@ -302,3 +308,15 @@ export function planCardOf(planned) {
     foot: "Nothing is made until you confirm.",
   };
 }
+
+/**
+ * The project whose goals the automation at `index` works on (issue #1310, its chain's Plan): one with a roadmap that is on, whose
+ * goal automation (`goalAutomationOf`) it is. Null where it works on no project's goals.
+ */
+export function chainProjectOf({ projects, entries, index }) {
+  if (!Array.isArray(projects) || !Array.isArray(entries)) return null;
+  return projects.find((p) => p?.roadmap && p.roadmap.mode !== "off" && goalAutomationOf(p, entries)?.index === index)?.id ?? null;
+}
+
+/** Plans over 30 days at `now`: the open ones, and those confirmed or ended within them. */
+export const plansWithin = (plans, now) => (Array.isArray(plans) ? plans : []).filter((p) => p.state !== "expired" && (["asked", "making", "open"].includes(p.state) || Math.max(Date.parse(p.at), Date.parse(p.endedAt ?? p.at)) >= now - 30 * 86_400_000));

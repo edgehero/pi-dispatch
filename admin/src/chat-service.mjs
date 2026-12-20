@@ -48,6 +48,7 @@ import { CHAT_AUTOMATION_SECTIONS, CHAT_DEADLINE_UNREAD, CHAT_READ_DEADLINE_MS, 
 import { triggerRequestRefusal, wideningFieldRefusal } from "./write-plans.mjs";
 import { answerCardDigest, CHAT_CARD_CALL_RE } from "./chat-card.mjs";
 import { goalFlatOf, planCardOf, planGoal } from "./goal-view.mjs";
+import { PLAN_TASKS_MAX } from "@edgehero/pi-dispatch/goal-plan";
 import { readOperationalTool } from "./tool-reads.mjs";
 import { FLEET_QUEUE, hostQueueOf } from "./residents-view.mjs";
 import { agentWorkLanes, workForAgent } from "./work-view.mjs";
@@ -688,6 +689,10 @@ export function makeChatService({ redis, fleetChat, deps, skill = () => null, ex
     if (typeof call !== "string" || !CHAT_CARD_CALL_RE.test(call)) return { ok: false, error: "dispatch_plan: a card's call id is letters, digits and _ . : | -, at most 128" };
     if (deps.readOnly?.()) return { ok: false, error: "this console takes no changes (read-only), so no plan can be confirmed here" };
     const tasks = Array.isArray(input.tasks) ? input.tasks : [];
+    // Said, never dropped: the form's body has room for 8 tasks, and a task needs only tasks before it.
+    if (tasks.length > PLAN_TASKS_MAX) return { ok: false, error: `dispatch_plan: a goal has at most ${PLAN_TASKS_MAX} tasks; this one has ${tasks.length}` };
+    const forward = tasks.findIndex((t, i) => Array.isArray(t?.needs) && t.needs.some((k) => !Number.isSafeInteger(k) || k < 1 || k > i));
+    if (forward >= 0) return { ok: false, error: `dispatch_plan: task ${forward + 1} may need only tasks before it, by their numbers from 1` };
     const body = goalFlatOf({ project: typeof input.project === "string" ? input.project : "", goal: typeof input.goal === "string" ? input.goal : "", by: typeof input.by === "string" ? input.by : null, tasks: tasks.map((t) => ({ title: typeof t?.title === "string" ? t.title : "", member: typeof t?.repository === "string" ? t.repository : "", needs: Array.isArray(t?.needs) ? t.needs.filter((n) => Number.isSafeInteger(n)) : [], text: typeof t?.text === "string" ? t.text : "" })) });
     let planned;
     try {
@@ -727,6 +732,8 @@ export function makeChatService({ redis, fleetChat, deps, skill = () => null, ex
      * sent }` (`sent` true once a confirm took it), or null for none. The console's preview judges a card's ask against it.
      */
     answerCard,
+    /** Issue #1310: `dispatch_plan`'s drafting, for its tests (the tool runs it for a live turn of the person's conversation). */
+    draftPlanForTest: (args) => draftPlan(args),
     /**
      * Issue #1292: take a card for one confirm, before anything is written: `{ ok: true }`, or `{ refusal }` where the card
      * is gone, binds another answer than the ticket's (`digest`), or a confirm took it already. HSETNX, so two confirms

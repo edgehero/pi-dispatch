@@ -18,7 +18,7 @@
  * the plan does not hold. A viewer reads a plan as its state, its counts and its references with their lanes, never the goal's
  * words, its date, a title or a text, and no button. An agent's read of the Roadmap holds no plan's words either.
  */
-import { PLAN_ENDED, PLAN_TASKS_MAX, PLAN_TEXT_MAX, PLAN_TITLE_MAX, planCounts, planIssues, planMoving, tidiedPlan } from "@edgehero/pi-dispatch/goal-plan";
+import { PLAN_ENDED, PLAN_LINK_FORGES, PLAN_TASKS_MAX, PLAN_TEXT_MAX, PLAN_TITLE_MAX, planCounts, planIssues, planUntil, tidiedPlan } from "@edgehero/pi-dispatch/goal-plan";
 import { memberRepo } from "@edgehero/pi-dispatch/roadmap-items";
 import { workItemOf } from "@edgehero/pi-dispatch/work-record";
 import { GOAL_REFUSALS, automationName, goalLanesOf, numbersWords } from "../../goal-view.mjs";
@@ -37,7 +37,7 @@ export const GOAL_WORDS = Object.freeze({
   by: "By, if it has a date",
   assistant: "Draft its tasks with the Assistant",
   assistantLead: "Plan this goal as up to 8 tasks for New task, each with its title, its repository, what it needs first and its text: ",
-  hintAssistant: (p) => `Or write them yourself, beside this: that is free. The Assistant reads your words and ${p}, and answers with the same form, filled in. A goal is for one project: its issues go to that project's repositories and its places are on that project's roadmap.`,
+  hintAssistant: (p) => `Or write them yourself, beside this: that is free. The Assistant reads your words and ${p}, and answers in the chat with a card of the same plan, each task's text on it, which you confirm there in your own session. A goal is for one project: its issues go to that project's repositories and its places are on that project's roadmap.`,
   hintHand: "Write them yourself, beside this: that is free. A goal is for one project: its issues go to that project's repositories and its places are on that project's roadmap.",
   placeTitle: "Where its tasks go",
   tasksHead: "2 · Its tasks, in order",
@@ -62,8 +62,8 @@ export const GOAL_WORDS = Object.freeze({
   fromPlanFoot: "from a plan: a person confirmed it in New task, and the plan moves its next one into Now when one of it closes.",
   fullTitle: "Now is full",
   fullText: "Every task goes into Next, in order. The first goes into Now once there is room.",
-  textTitle: "On GitLab and Azure DevOps",
-  textText: "Which task waits on which stands in the issue's own text, \"Needs #12\", until their links are measured (#1250, #1253). GitHub and Forgejo get a blocked-by link. Between two forges it is always the text.",
+  textTitle: "On GitHub, GitLab and Azure DevOps",
+  textText: "Which task waits on which stands in the issue's own text, \"Needs #12\": on GitHub until its blocked-by link is measured on github.com, on GitLab and Azure DevOps until their labs have (#1250, #1253). Forgejo gets a blocked-by link. Between two forges it is always the text. Drive reads both.",
   driveTitle: "Where drive starts by itself",
   noneTitle: "No automation for it",
   noneText: "No automation here starts on a label. The issues are made and placed all the same, and each says that no automation takes it yet.",
@@ -185,7 +185,7 @@ export function goalForm(view, { pick = goalPick(view) } = {}) {
   const more = count >= PLAN_TASKS_MAX ? null : hrefTo(view, "task-new", { goal: "1", project: g.project.id, tasks: String(count + 1) });
   const states = [
     g.now.count !== null && g.now.count >= g.now.limit ? tile(GOAL_WORDS.fullTitle, GOAL_WORDS.fullText) : null,
-    g.members.some((m) => ["gitlab", "azure"].includes(memberRepo(m).kind)) ? tile(GOAL_WORDS.textTitle, GOAL_WORDS.textText) : null,
+    g.members.some((m) => !PLAN_LINK_FORGES.includes(memberRepo(m).kind)) ? tile(GOAL_WORDS.textTitle, GOAL_WORDS.textText) : null,
     g.automation === null ? tile(GOAL_WORDS.noneTitle, GOAL_WORDS.noneText, { acts: ui.btn({ kind: ["sm", "ghost"], icon: "plus", label: "New automation", href: hrefTo(view, "trigger-add") ?? "/automation/triggers/new" }) }) : null,
     g.drive ? tile(GOAL_WORDS.driveTitle, `With ${g.project.id}'s real starts on, drive starts each task once it is in Now and what it needs has closed, one at each update of the roadmap, the later ones too. A task in Now that still waits says for what. Its preview says up to how much.`, { run: true }) : null,
   ].filter(Boolean);
@@ -252,6 +252,15 @@ function whereNow(view, plan, t, ctx) {
   const needs = t.needs.map((k) => plan.tasks[k - 1]).filter((need) => need?.state === "made" && !need.closedAt).map((need) => short(need.ref));
   const needsWords = needs.length === 0 ? "" : ` It needs ${numbersWords(needs)}, which ${needs.length === 1 ? "is" : "are"} not closed.`;
   if (t.closedAt) return { where: ui.badge("ok", "Done", { icon: "done" }), now: `closed ${dayTime(Date.parse(t.closedAt))}` };
+  // Read before it is said not to be started: a task a person or drive started is said as started, with its pull request.
+  const work = ctx.work?.[t.ref];
+  if (work?.unread) return { where: tag(lane === "now" ? "Now" : lane === "next" ? "Next" : "Off the lanes"), now: "Not known whether it started: its record could not be read." };
+  const record = work?.record ?? null;
+  const runs = Array.isArray(record?.runs) ? record.runs.length : 0;
+  if (runs > 0 || record?.pr) {
+    const pr = record?.pr ? `its pull request #${record.pr.number} is ${record.pr.state === "merged" ? "merged" : record.pr.state === "closed" ? "closed" : "open"}` : null;
+    return { where: tag(lane === "now" ? "Now" : lane === "next" ? "Next" : "Off the lanes"), now: `Started: ${runs === 1 ? "1 run" : `${runs} runs`}${pr === null ? "" : `, and ${pr}`}.` };
+  }
   if (lane === "now") return { where: tag("Now"), now: ctx.drive ? `Drive starts it once what it needs has closed.${needsWords}` : `${needs.length === 0 ? "Not started." : `Not started.${needsWords} Once ${needs.length === 1 ? "it has" : "they have"} closed,`} ${needs.length === 0 ? "Start" : "start"} it with the label ${ctx.label ?? "of the automation that takes it"}.` };
   if (lane === "next") return { where: tag("Next"), now: plan.state === "open" ? `Goes into Now by itself when the next one of the plan closes.${needsWords}` : `In Next: moving it is yours.${needsWords}` };
   if (lane === "later" || lane === "notPlanned") return { where: tag(lane === "later" ? "Later" : "Not planned"), now: "A person moved it there, so the plan passes it over." };
@@ -267,7 +276,7 @@ export function planRecordHtml(view, plan, { g = null, lanes = new Map(), drive 
   const moved = plan.moved.length === 0 ? null : plan.moved.map((m) => `${short(m.ref)} into Now, ${dayTime(Date.parse(m.at))}`).join("; ");
   const ended = plan.state === "closed" ? (plan.closedBy ? `by ${plan.closedBy}, ${dayTime(Date.parse(plan.endedAt))}` : `by itself after 30 days, ${dayWords(Date.parse(plan.endedAt))}`) : plan.state === "done" ? `every issue of it closed, the last ${dayWords(Date.parse(plan.endedAt))}` : null;
   const rows = plan.tasks.filter((t) => t.state === "made").map((t) => {
-    const w = whereNow(view, plan, t, { lanes, drive, label });
+    const w = whereNow(view, plan, t, { lanes, drive, label, work: g?.work ?? null });
     const title = titles[itemOf(t.ref)] ?? null;
     const open = issuesHref(view, t.member, Number(/#([0-9]+)$/.exec(t.ref)?.[1]));
     const forge = FORGE_WORDS[memberRepo(t.member).kind];
@@ -275,7 +284,7 @@ export function planRecordHtml(view, plan, { g = null, lanes = new Map(), drive 
   });
   const act = canAct(view) && changesOffered(view);
   const acts = html`<div class="tk__acts">${roadmapLink ? ui.btn({ kind: ["sm"], icon: "flag", label: `Open ${plan.project}'s roadmap`, href: hrefTo(view, "project-roadmap", { id: plan.project }) ?? `/projects/${plan.project}/roadmap` }) : ui.btn({ kind: ["sm"], icon: "chev-r", label: "Open the plan", href: hrefTo(view, "task-new", { goal: "1", project: plan.project, plan: plan.id }) ?? `/tasks/new?goal=1&project=${plan.project}&plan=${plan.id}` })}${act && !PLAN_ENDED.includes(plan.state) ? ui.actForm({ action: "plan-close", hidden: [["project", plan.project], ["plan", plan.id]], label: "Close plan", kind: ["sm", "ghost"] }) : null}</div>`;
-  return html`<div class="wf-card" id="${id}"><div class="wf-card__h"><h2>${title}</h2><span class="wf-card__sub">${sub ?? `on ${plan.project}'s Roadmap, and here`}</span></div><p class="gps__goal">${plan.goal}</p>${pbar(c.done, c.made || c.tasks)}${props([["State", state], ["Project", ui.ptag(plan.project)], plan.by ? ["By", dayWords(Date.parse(plan.by))] : null, ["Confirmed", html`by ${plan.who.by}, ${exactTimeHtml(at)}${plan.who.via === "chat" ? ", through the fleet chat" : ""}`], plan.state === "open" ? ["Keeps moving", `until ${dayWords(Date.parse(plan.until))} at the latest`] : null, ended === null ? null : [plan.state === "done" ? "Done" : "Closed", ended], moved === null ? null : ["Moved by itself", moved]])}${rows.length === 0 ? null : html`<div class="wt-wrap"><table class="wt"><thead><tr><th scope="col"></th><th scope="col">Task</th><th scope="col">Where it is</th><th scope="col">What now</th><th scope="col"></th></tr></thead><tbody>${rows}</tbody></table></div>`}${acts}</div>`;
+  return html`<div class="wf-card" id="${id}"><div class="wf-card__h"><h2>${title}</h2><span class="wf-card__sub">${sub ?? `on ${plan.project}'s Roadmap, and here`}</span></div><p class="gps__goal">${plan.goal}</p>${pbar(c.done, c.tasks)}${props([["State", state], ["Project", ui.ptag(plan.project)], plan.by ? ["By", dayWords(Date.parse(plan.by))] : null, ["Confirmed", html`by ${plan.who.by}, ${exactTimeHtml(at)}${plan.who.via === "chat" ? ", through the fleet chat" : ""}`], plan.state === "open" ? ["Keeps moving", `until ${dayWords(planUntil(plan))} at the latest`] : null, ended === null ? null : [plan.state === "done" ? "Done" : "Closed", ended], moved === null ? null : ["Moved by itself", moved]])}${rows.length === 0 ? null : html`<div class="wt-wrap"><table class="wt"><thead><tr><th scope="col"></th><th scope="col">Task</th><th scope="col">Where it is</th><th scope="col">What now</th><th scope="col"></th></tr></thead><tbody>${rows}</tbody></table></div>`}${acts}</div>`;
 }
 
 /** Lanes of the roadmap's read, by reference. */
@@ -332,13 +341,13 @@ export function roadmapPlans(view, m) {
   const operator = view.role === "operator";
   const drive = m.settings?.mode === "drive" && m.read?.drive?.real?.on === true && !m.read?.drive?.stopped;
   return html`${plans.map((plan) => {
-    if (!operator) return html`<div class="wf-card" id="${`p-wg-viewer-${plan.id}`}"><div class="wf-card__h"><h2>${GOAL_WORDS.rmTitle}</h2><span class="wf-card__sub">${STATE_WORDS[plan.state]}</span></div>${viewerPlanHtml(plan, lanes)}</div>`;
+    if (!operator) return html`<div class="wf-card" id="${`p-wg-viewer-${plan.id}`}"><div class="wf-card__h"><h2>${GOAL_WORDS.rmTitle}</h2><span class="wf-card__sub">${STATE_WORDS[plan.state]}</span></div>${viewerPlanHtml(plan, lanes)}<p class="wf-sys__l">${GOAL_WORDS.viewerFoot}</p></div>`;
     const issues = planIssues(plan).filter((i) => !i.closedAt);
     const inNow = issues.filter((i) => lanes.get(i.ref) === "now").map((i) => short(i.ref));
     const next = issues.filter((i) => lanes.get(i.ref) === "next").map((i) => short(i.ref));
     const c = planCounts(plan);
     const started = drive ? "Drive starts each once it is in Now and what it needs has closed." : m.settings?.mode === "drive" ? "Drive is in shadow, so start one with its label." : "Nothing of it starts by itself: start one with its label.";
     const acts = html`<div class="tk__acts">${ui.btn({ kind: ["sm"], icon: "chev-r", label: "Open the plan", href: hrefTo(view, "task-new", { goal: "1", project: plan.project, plan: plan.id }) ?? `/tasks/new?goal=1&project=${plan.project}&plan=${plan.id}` })}${canAct(view) && changesOffered(view) && !PLAN_ENDED.includes(plan.state) ? ui.actForm({ action: "plan-close", hidden: [["project", plan.project], ["plan", plan.id]], label: "Close plan", kind: ["sm", "ghost"] }) : null}</div>`;
-    return html`<div class="wf-card" id="${`p-wrm-plan-${plan.id}`}"><div class="wf-card__h"><h2>${GOAL_WORDS.rmTitle}</h2><span class="wf-card__sub">${GOAL_WORDS.rmSub}</span></div><p class="gps__goal">${plan.goal}</p>${pbar(c.done, c.tasks)}${props([["State", ui.badge(STATE_TONES[plan.state], STATE_WORDS[plan.state], { icon: plan.state === "done" ? "done" : plan.state === "open" ? "running" : null })], ["Confirmed", html`by ${plan.who.by}, ${exactTimeHtml(Date.parse(plan.at))}`], plan.by ? ["By", dayWords(Date.parse(plan.by))] : null, planMoving(plan, Date.parse(plan.until) - 1) && plan.state === "open" ? ["Keeps moving", `until ${dayWords(Date.parse(plan.until))} at the latest`] : null, inNow.length === 0 ? null : ["In Now", inNow.join(", ")], next.length === 0 || plan.state !== "open" ? null : ["Moves into Now next", `${next.join(", then ")}, as one of the plan closes`]])}${plan.state === "open" ? html`<p class="wf-say"><span>${c.done === 0 ? html`<b>Nothing of it has closed.</b> ` : null}${started}</span></p>` : null}${acts}</div>`;
-  })}<p class="wf-sys__l">${operator ? GOAL_WORDS.rmFoot : GOAL_WORDS.viewerFoot}</p>`;
+    return html`<div class="wf-card" id="${`p-wrm-plan-${plan.id}`}"><div class="wf-card__h"><h2>${GOAL_WORDS.rmTitle}</h2><span class="wf-card__sub">${GOAL_WORDS.rmSub}</span></div><p class="gps__goal">${plan.goal}</p>${pbar(c.done, c.tasks)}${props([["State", ui.badge(STATE_TONES[plan.state], STATE_WORDS[plan.state], { icon: plan.state === "done" ? "done" : plan.state === "open" ? "running" : null })], ["Confirmed", html`by ${plan.who.by}, ${exactTimeHtml(Date.parse(plan.at))}`], plan.by ? ["By", dayWords(Date.parse(plan.by))] : null, plan.state === "open" ? ["Keeps moving", `until ${dayWords(planUntil(plan))} at the latest`] : null, inNow.length === 0 ? null : ["In Now", inNow.join(", ")], next.length === 0 || plan.state !== "open" ? null : ["Moves into Now next", `${next.join(", then ")}, as one of the plan closes`]])}${plan.state === "open" ? html`<p class="wf-say"><span>${c.done === 0 ? html`<b>Nothing of it has closed.</b> ` : null}${started}</span></p>` : null}${acts}<p class="wf-sys__l">${GOAL_WORDS.rmFoot}</p></div>`;
+  })}`;
 }
