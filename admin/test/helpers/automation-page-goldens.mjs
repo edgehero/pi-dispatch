@@ -30,12 +30,14 @@ const ago = (ms) => NOW - ms;
 export const GRANT = Object.freeze({ mode: "shadow", from: ["label"], paths: ["docs/**", "src/export/**"], maxFiles: 10, maxLines: 300, checksWaitMinutes: 120, review: { flow: "review", maxCostUsd: "0.30" } });
 
 /** The automations of the card's story, by row: a schedule in a folder, Fix frontend issues, the comment rule, and a label rule with only its skill. */
-const entries = ({ grant = GRANT, off = false, mayMerge = false, run = {}, once = null } = {}) => [
+const entries = ({ grant = GRANT, off = false, mayMerge = false, run = {}, once = null, onRepository = false } = {}) => [
   { name: "Tidy the site folder", on: { type: "cron", id: "tidy-site", pattern: "0 4 * * *" }, run: { kind: "local", folder: "/srv/site", flow: "tidy", task: "PRIVATE TASK CANARY" } },
   { name: "Fix frontend issues", ...(off ? { off: true } : {}), on: { type: "label", any: ["pi:frontend"] }, run: { kind: "github", flow: "frontend-fix", resume: true, awaitInput: true, maxCostUsd: "5.00", instructions: "This repo uses pnpm. Run pnpm test:ui before you push.\nNever edit generated files under src/gen.", ...(grant === null ? {} : { mergeGrant: grant }), ...(mayMerge ? { mayMerge: true } : {}), ...run } },
   { name: "Answer @pi in comments", on: { type: "comment", phrase: "@pi" }, run: { kind: "github", flow: "fix", resume: true } },
   { on: { type: "label", any: ["pi:docs"] }, run: { kind: "github", flow: "docs-fix" } },
   // Issue #1359 row 4: a one-shot of the story, armed or spent, for its History tab.
+  // Issue #1310: a schedule on a repository, whose chain counts its runs and no pull request.
+  ...(onRepository ? [{ name: "Weekly dependency bumps", on: { type: "cron", id: "deps-web", pattern: "0 6 * * 1" }, run: { kind: "github", repository: "acme/web", flow: "deps", task: "Bump the dependencies that have a patch release." } }] : []),
   ...(once === null ? [] : [{ name: "Write the release notes", on: { type: "issue", action: ["closed"], number: 40, once: true, ...(once === "spent" ? { disarmed: { jobId: "gh-40a1", at: "2026-10-02T09:00:00.000Z" } } : {}) }, run: { kind: "github", flow: "release-notes" } }]),
 ];
 
@@ -146,14 +148,34 @@ const SESSIONS = Object.freeze({ operator: Object.freeze({ name: "ops", role: "o
  * One tab of the automation at `index` (its Overview by default) for `role`, over a variant of the story. Each panel it streams is
  * checked to be the page's own. `file` names the triggers file's variant, `state` the snapshot's, `merging` the gate's.
  */
-export async function drawAutomation({ page = "trigger", index = 1, role = "operator", readOnly = false, query = "", file = {}, state = {}, merging = {}, fire = null, zone = null, hostLoads = null, skew = null, asks = null } = {}) {
+/**
+ * Issue #1310: what its chain counted over 30 days, as `chainTotals` answers it: the card's numbers for Fix frontend issues, with a
+ * merge grant's review counted where it has one.
+ */
+export const CHAIN = Object.freeze({ checks: { prs: 38, passedFirst: 36 }, review: { reviewed: 35, paidMicros: 2_400_000 }, repair: { sent: 3, green: 2, toPerson: 1, paidMicros: 800_000 }, land: { merged: 33 } });
+export const CHAIN_EMPTY = Object.freeze({ checks: { prs: 0, passedFirst: 0 }, review: { reviewed: 0, paidMicros: 0 }, repair: { sent: 0, green: 0, toPerson: 0, paidMicros: 0 }, land: { merged: 0 } });
+
+/** What the follow-ups card counts of Fix frontend issues over 30 days (`followUpTotals`). */
+const FOLLOW_UP_TOTALS = Object.freeze({ sent: 3, green: 2, would: { checks: 0, conflict: 0 }, wouldWeek: { checks: 0, conflict: 0 }, stopped: { "follow-up-repeat": 1 }, partial: false });
+
+/**
+ * Issue #1310: the chain's totals as the story's own records give them: Fix frontend issues' three runs on web, of which two opened
+ * a pull request, one passed its checks first time, both were reviewed and one merged; the follow-ups as its card counts them.
+ */
+export const CHAIN_STORY = Object.freeze({ checks: { prs: 2, passedFirst: 1 }, review: { reviewed: 2, paidMicros: 600_000 }, repair: { sent: 1, green: 1, toPerson: 0, paidMicros: 300_000 }, land: { merged: 1 } });
+
+/** Issue #1310: the plans of web, the project whose goals Fix frontend issues works on, as its chain's Plan counts them. */
+export const CHAIN_PLANS = Object.freeze({ project: "web", plans: [{ id: "0f1e2d3c4b5a6978", state: "open", tasks: [{ n: 1, state: "made" }, { n: 2, state: "made" }, { n: 3, state: "made" }] }] });
+
+export async function drawAutomation({ page = "trigger", index = 1, role = "operator", readOnly = false, query = "", file = {}, state = {}, merging = {}, fire = null, zone = null, hostLoads = null, skew = null, asks = null, chain = CHAIN, chainPlans = null, followUps = FOLLOW_UP_TOTALS } = {}) {
   const path = await deployment(JSON.stringify(file), file);
   const parsed = parsePageQuery(page, new URLSearchParams(`index=${index}${query === "" ? "" : `&${query}`}`));
   assert.ok(parsed.query, parsed.refusal);
   const snapshot = await snapshotOf(path, state);
   const deps = {
-    fleet: { ...tasksFleet(snapshot), ...(skew === null ? {} : { triggerSkew: async (_index, _waiting, { byEntry = false } = {}) => (byEntry ? skew : { rows: [], queued: [], incomplete: true }) }), followUpTotals: async () => ({ sent: 3, green: 2, would: { checks: 0, conflict: 0 }, wouldWeek: { checks: 0, conflict: 0 }, stopped: { "follow-up-repeat": 1 }, partial: false }) },
+    fleet: { ...tasksFleet(snapshot), ...(skew === null ? {} : { triggerSkew: async (_index, _waiting, { byEntry = false } = {}) => (byEntry ? skew : { rows: [], queued: [], incomplete: true }) }), followUpTotals: async () => followUps, chainTotals: async () => chain },
     now: () => NOW,
+    chainPlans: async () => chainPlans,
     deployment: { folder: "pi-dispatch" },
     // The deployment's settings beside the file (none written: the overlay is empty) and its job cap, which caps a follow-up too.
     paths: { triggersPath: path, settingsFile: join(dirname(path), "settings.json") },
@@ -199,6 +221,13 @@ export const AUTOMATION_DRAW = Object.freeze({
   "automation-edit.viewer": () => drawAutomation({ page: "trigger-edit", role: "viewer" }),
   "automation-schedule-unserved.operator": () => drawAutomation({ index: 0 }),
   "automation-schedule-held.operator": () => drawAutomation({ index: 0, state: { apart: true, zones: true, installed: true } }),
+  // Issue #1310: its chain with no run in 30 days, and with its counts not read.
+  "automation-chain-empty.operator": () => drawAutomation({ chain: CHAIN_EMPTY }),
+  // Its project's plans counted on Plan.
+  "automation-chain-plans.operator": () => drawAutomation({ chain: CHAIN_STORY, chainPlans: CHAIN_PLANS, followUps: { ...FOLLOW_UP_TOTALS, sent: 1, green: 1, stopped: {} } }),
+  // A schedule on a repository: Checks says its pull requests are not counted, Review and Land stand blank.
+  "automation-chain-schedule.operator": () => drawAutomation({ index: 4, file: { onRepository: true }, state: { records: [...RECORDS, record("repeat:deps-web:1759730400000", { target: "acme/web", flow: "deps", triggerIndex: null, triggerType: null, startedAt: new Date(ago(30 * HOUR)).toISOString(), endedAt: new Date(ago(29 * HOUR)).toISOString() })] } }),
+  "automation-chain-unread.viewer": () => drawAutomation({ role: "viewer", chain: { unread: true } }),
   "automation-schedule-elsewhere.operator": () => drawAutomation({ index: 0, state: { installed: true }, fire: { refusal: "This cron trigger is served on another host. Fire it from that host's console. Nothing was queued.", why: "elsewhere" }, zone: { zone: "Europe/Amsterdam", hosts: ["mini2"] } }),
 });
 

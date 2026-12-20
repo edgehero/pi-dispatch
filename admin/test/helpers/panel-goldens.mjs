@@ -41,6 +41,7 @@ import { FOLLOW_DRAW, FOLLOW_ENTRY, SHADOW_TOTALS, followEntry, followPage } fro
 import { NEEDS_DRAW, drawNeeds } from "./needs-goldens.mjs";
 import { ASK, ASK_TEXT, TASK_DRAW, meanwhileSnapshot } from "./task-page-goldens.mjs";
 import { NEW_TASK_DRAW } from "./new-task-goldens.mjs";
+import { GOAL_BODY, GOAL_DRAW, GOAL_PLAN_OPEN, GOAL_PROJECTS, GOAL_TRIGGERS, roadmapRead as goalRoadmapRead } from "./goal-goldens.mjs";
 import { FOLDER_TASK_DRAW } from "./folder-task-goldens.mjs";
 import { AUTOMATION_DRAW, ELSEWHERE_HELD_DRAW, ELSEWHERE_HISTORY_DRAW, GRANT, HISTORY_DRAW, HISTORY_RUN, automationTriggersPath, drawAutomation, historySnapshot } from "./automation-page-goldens.mjs";
 import { triggersFileFacts } from "@edgehero/pi-dispatch/triggers-file";
@@ -55,7 +56,7 @@ import { fileURLToPath } from "node:url";
 import { makeConsoleAudit, readConsoleAudit, verifyConsoleAudit } from "@edgehero/pi-dispatch/console-audit";
 import { DEFER_BUCKETS } from "@edgehero/pi-dispatch/defer-reasons";
 import { CAPABILITY_GATES } from "@edgehero/pi-dispatch/image-preflight";
-import { CRON_ID_MAX } from "@edgehero/pi-dispatch/triggers";
+import { CRON_ID_MAX, triggersFileVersionFor } from "@edgehero/pi-dispatch/triggers";
 import { NOW, RESIDENTS } from "../../../launch/fixture-deployment.mjs";
 import { SNAPSHOT_TIMEOUT_SENTENCE, actionNamed, confirmAction, previewAction } from "../../src/console/actions.mjs";
 import { makeConfirmTickets } from "../../src/console/confirm.mjs";
@@ -233,7 +234,7 @@ function counter() {
  * held job's cancel canned here): each key it names replaces that function, the real one or the canned one (a queued
  * job's plan and its removal's answer, a re-run's plan and its enqueue).
  */
-function actionWorld({ watch = null, dispatchers = null, fleet: fleetOver = {}, rm: rmOver = {}, updates = null, triggerEnvironment = null, modelRoles = null, pins = null, residents = null, chat = null, hostRequests = null, fileForms = null, residentEntries = null, mergeGrantMode = null, starters = null, projects = null, catalogHeld = null, paths: pathsOver = {}, env: envOver = {} } = {}) {
+function actionWorld({ watch = null, dispatchers = null, fleet: fleetOver = {}, rm: rmOver = {}, updates = null, triggerEnvironment = null, modelRoles = null, pins = null, residents = null, chat = null, hostRequests = null, fileForms = null, residentEntries = null, mergeGrantMode = null, starters = null, projects = null, catalogHeld = null, paths: pathsOver = {}, env: envOver = {}, roadmap = null } = {}) {
   let t = NOW;
   const now = () => t;
   const dir = tempDir("panel-goldens-");
@@ -274,7 +275,7 @@ function actionWorld({ watch = null, dispatchers = null, fleet: fleetOver = {}, 
     hub: null,
     // Issue #1191: the console's chat service, which a fleet chat card's ask is held to (the person's own conversation).
     ...(chat ? { chat } : {}),
-    actionDeps: { ...(watch ? { watch } : {}), ...(dispatchers ? { dispatchers } : {}), ...(mergeGrantMode ? { mergeGrantMode } : {}), ...(starters ? { starters } : {}), ...(hostRequests ? { hostRequests } : {}), ...(fileForms ? { fileForms } : {}), ...(residentEntries ? { residentEntries } : {}), ...(catalogHeld ? { catalogHeld } : {}), ...(pins ? { pins } : {}), ...(residents ? { residents } : {}), ...(updates ? { updates } : {}), ...(triggerEnvironment ? { triggerEnvironment } : {}), ...(modelRoles ? { modelRoles } : {}), rm, plans: WP, paths, fleet, env: { PI_MAX_COST_USD: "2", ...envOver }, readJobsData: async ({ jobs }) => new Map(jobs.filter((j) => JOB_DATA.has(j.jobId)).map((j) => [j.jobId, JOB_DATA.get(j.jobId)])), urlShown: (u) => u, host: "mini1" },
+    actionDeps: { ...(roadmap ? { roadmap } : {}), ...(watch ? { watch } : {}), ...(dispatchers ? { dispatchers } : {}), ...(mergeGrantMode ? { mergeGrantMode } : {}), ...(starters ? { starters } : {}), ...(hostRequests ? { hostRequests } : {}), ...(fileForms ? { fileForms } : {}), ...(residentEntries ? { residentEntries } : {}), ...(catalogHeld ? { catalogHeld } : {}), ...(pins ? { pins } : {}), ...(residents ? { residents } : {}), ...(updates ? { updates } : {}), ...(triggerEnvironment ? { triggerEnvironment } : {}), ...(modelRoles ? { modelRoles } : {}), rm, plans: WP, paths, fleet, env: { PI_MAX_COST_USD: "2", ...envOver }, readJobsData: async ({ jobs }) => new Map(jobs.filter((j) => JOB_DATA.has(j.jobId)).map((j) => [j.jobId, JOB_DATA.get(j.jobId)])), urlShown: (u) => u, host: "mini1" },
   };
   const ctxOf = (name, step, body) => ({
     deps,
@@ -1798,6 +1799,23 @@ const DRAW = {
     return councilSettingsPage({ council: councilOf({ dayUsd: "2.00" }), flash: done.body.change });
   },
   ...NEW_TASK_DRAW,
+  // Issue #1310: a goal as several tasks (the WorkGoal card), and what its Create, Close plan and Try this one again preview.
+  ...GOAL_DRAW,
+  ...Object.fromEntries([["plan-create-preview.operator", false], ["plan-create-drive-preview.operator", true]].map(([name, drives]) => [name, async () => {
+    const dir = tempDir("goal-goldens-");
+    const triggersPath = join(dir, "triggers.json");
+    nodeFs.writeFileSync(triggersPath, JSON.stringify({ version: triggersFileVersionFor({ triggers: GOAL_TRIGGERS }), triggers: GOAL_TRIGGERS }));
+    const projects = drives ? GOAL_PROJECTS.map((p) => (p.id === "api" ? { ...p, roadmap: { mode: "drive", nowLimit: 5 } } : p)) : GOAL_PROJECTS;
+    const read = goalRoadmapRead(drives ? { real: { on: true, by: "ops", at: new Date(NOW).toISOString() } } : {});
+    const answer = await actionWorld({ paths: { triggersPath }, rm: { readProjects: () => ({ projects }) }, roadmap: { read: async () => read } }).preview("plan-create", GOAL_BODY);
+    assert.equal(answer.status, 200, JSON.stringify(answer.body).slice(0, 400));
+    return openSlotAfter(await GOAL_DRAW[drives ? "task-new-goal-drive.operator" : "task-new-goal.operator"](), "p-wn-next", { inner: answerHtml(answer, 200, "its Create") });
+  }])),
+  "plan-close-preview.operator": async () => {
+    const answer = await actionWorld({ roadmap: { plan: async () => ({ id: GOAL_PLAN_OPEN.id, raw: JSON.stringify(GOAL_PLAN_OPEN), plan: GOAL_PLAN_OPEN }) } }).preview("plan-close", { project: "api", plan: GOAL_PLAN_OPEN.id });
+    assert.equal(answer.status, 200, JSON.stringify(answer.body).slice(0, 400));
+    return openSlotAfter(await GOAL_DRAW["task-new-goal-open.operator"](), "p-wn-next", { inner: answerHtml(answer, 200, "Close plan") });
+  },
   // Issue #1358: a task pi-dispatch keeps itself, on its own page.
   ...FOLDER_TASK_DRAW,
   // Issue #1359: one automation's page, its tabs and their states (the WorkAutomation card).

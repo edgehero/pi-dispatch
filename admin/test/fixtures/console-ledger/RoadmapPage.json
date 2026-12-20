@@ -59,6 +59,30 @@
       "reason": "drive's shadow: what it would start and how its choices compared with people's starts; its real starts come with its next part"
     },
     {
+      "el": "Drive waits for what blocks an item (#1310)",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-roadmap-drive",
+      "source": "admin/src/console/panels/roadmap.mjs#roadmapDrive",
+      "golden": [
+        "panels/roadmap-drive-waits.operator"
+      ],
+      "shows": "waits for",
+      "reason": "where every item drive could start waits for an open blocker, its last row says which waits for which, by their references; the starter's own answer, blocked, is said the same way"
+    },
+    {
+      "el": "Drive reads alone what the read could not judge (#1310)",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-roadmap-drive",
+      "source": "admin/src/console/panels/roadmap.mjs#roadmapDrive",
+      "golden": [
+        "panels/roadmap-drive-check.operator"
+      ],
+      "shows": "reads closed just before it starts",
+      "reason": "a blocker in a repository the read did not read whole, or one the project does not hold, is named beside what drive would start: the starter reads it alone before its claim"
+    },
+    {
       "el": "Waiting for you: roadmap changes the flow may not make alone, as requests on Parked",
       "kind": "readme",
       "status": "new",

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { triggersFileVersionFor } from "@edgehero/pi-dispatch/triggers";
 import { loadPageData, pagePanels, parsePageQuery, renderPage } from "../../src/console/pages.mjs";
 import { readTaskTriggers, taskPlaces, withFolderLook } from "../../src/new-task-view.mjs";
+import { goalPlaces } from "../../src/goal-view.mjs";
 import { taskAutomationsOf } from "@edgehero/pi-dispatch/new-task";
 import { TASK_DRAFT_WHY } from "@edgehero/pi-dispatch/task-draft";
 import { TASKS_NOW, tasksFleet, tasksSnapshot } from "./task-goldens.mjs";
@@ -67,16 +68,26 @@ const CLEAN = Object.freeze({ count: 0, files: [], filesMore: 0, left: [], leftM
 const MANY = Object.freeze({ count: 5_200, files: Array.from({ length: 50 }, (_, i) => ({ path: `assets/generated/a-rather-long-name-of-a-file-${String(i).padStart(4, "0")}.json` })), filesMore: 5_150, left: [], leftMore: 0, over: true });
 
 /** The page's data, as a load for an operator reads it. */
-export async function newTaskData({ query = "", triggers = NEW_TASK_TRIGGERS, projects = PROJECTS, snapshot = {}, asked = null, drafted = null, drafter = DRAFTER, look = LOOK, role = "operator", readOnly = false, env = {}, who = { role, readOnly } } = {}) {
+export async function newTaskData({ query = "", triggers = NEW_TASK_TRIGGERS, projects = PROJECTS, snapshot = {}, asked = null, drafted = null, drafter = DRAFTER, look = LOOK, role = "operator", readOnly = false, env = {}, who = { role, readOnly }, roadmap = { unreadable: "none" }, titles = {}, chatState = null, work = {} } = {}) {
   const parsed = parsePageQuery("task-new", new URLSearchParams(query));
   assert.ok(parsed.query, parsed.refusal);
   const s = await tasksSnapshot({ over: { ...DAY, ...(projects === null ? {} : { projects: { projects } }), ...snapshot } });
   const fs = { readFileSync: () => { if (triggers === null) throw Object.assign(new Error("x"), { code: "EACCES" }); return JSON.stringify({ version: triggersFileVersionFor({ triggers }), triggers }); } };
   const deps = {
     fleet: { ...tasksFleet(s), newTask: { read: async () => (asked === "unread" ? { unreadable: "ETIMEDOUT" } : { ask: asked }) }, taskDrafts: { read: async () => (drafted === "unread" ? { unreadable: "ETIMEDOUT" } : { draft: drafted }) } }, now: () => TASKS_NOW, deployment: { folder: "pi-dispatch" }, env,
-    work: { ofItem: async (item) => ({ none: true, item }) },
+    // Issue #1310: a work record of an item, by its item (`work`), as the plan page reads whether each of its issues started.
+    work: { ofItem: async (item) => (work[item] === "unread" ? { unread: true } : work[item] ? { record: work[item] } : { none: true, item }) },
     roadmap: { placeOf: async () => ({ lane: null }) },
     newTask: async (q) => ({ drafter, ...await withFolderLook(taskPlaces({ projects, triggers: readTaskTriggers({ path: PATH, fs }), query: q, reserveOf }), { projects, look: async () => look }) }),
+    // Issue #1310: a goal's form and its plan, over the same files, a roadmap's read and the titles of its issues.
+    goal: async (q) => goalPlaces({ projects, entries: readTaskTriggers({ path: PATH, fs }).entries ?? null, env, query: q }),
+    fleetChat: chatState === null ? null : { state: async () => chatState },
+  };
+  deps.fleet.roadmap = { ...deps.fleet.roadmap, read: async () => roadmap };
+  const board = deps.fleet.workTitles;
+  deps.fleet.workTitles = async (items) => {
+    const got = typeof board === "function" ? await board(items) : { titles: {}, openedBy: {} };
+    return { ...got, titles: { ...got.titles, ...titles } };
   };
   if (triggers !== null) assert.equal(readTaskTriggers({ path: PATH, fs }).unread, undefined, "the sample triggers file loads");
   return { query: parsed.query, data: await loadPageData("task-new", parsed.query, deps, who) };
@@ -138,7 +149,6 @@ export const NEW_TASK_DRAW = Object.freeze({
   "task-new-projects-unread.operator": () => drawNewTask({ projects: null }),
   "task-new-other-project.operator": () => drawNewTask({ query: "project=gone" }),
   "task-new-other-repository.operator": () => drawNewTask({ query: "project=billing&repository=github%3Aacme%2Fgone" }),
-  "task-new-goal.operator": () => drawNewTask({ query: "project=web&goal=1" }),
   // What became of one, in every state it can be in.
   "task-new-pending.operator": after({ state: "pending" }, DONE),
   "task-new-taken.operator": after({ state: "taken", ...taken }),

@@ -53,6 +53,7 @@ import { operatorLifecycleFeed } from "./lifecycle-api.mjs";
 import { residentsDirPath } from "@edgehero/pi-dispatch/config";
 import { makeResidentsService, readResidentLocal } from "../residents-view.mjs";
 import { projectsRead, readTaskTriggers, taskPlaces, withFolderLook } from "../new-task-view.mjs";
+import { chainProjectOf, goalPlaces, plansWithin } from "../goal-view.mjs";
 import { TASK_DRAFT_TYPICAL_WORDS } from "@edgehero/pi-dispatch/task-draft-cost";
 import { draftTermsOf, makeDraftNeeds } from "../task-draft-view.mjs";
 import { makePinsService } from "../pins-view.mjs";
@@ -1198,6 +1199,15 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
         query,
         reserveOf: (run) => m.readModel.estimateReserve?.(run, { overlay: m.readModel.readSettingsView({ settingsFile: side.paths.settingsFile, fs }).overlay ?? {}, env: side.env ?? {}, modelEndpoints: endpointSnapshotFn({ m, env: side.env, paths: side.paths, dir: config.dir, fs })?.() ?? null, ...(m.modelCatalog?.builtinModel ? { builtinModel: m.modelCatalog.builtinModel } : {}) }),
       }), { projects: projectsRead(m.readModel.readProjects({ projectsPath: side.paths.projectsFile, fs })), look: (path) => fleet.folderTasks.look(path) }) }),
+      // Issue #1310: an automation's chain's Plan, the plans of the project whose goals it works on (goal-view.mjs).
+      chainPlans: async (index) => {
+        const project = chainProjectOf({ projects: projectsRead(m.readModel.readProjects({ projectsPath: side.paths.projectsFile, fs })), entries: readTaskTriggers({ path: side.paths.triggersPath, fs }).entries ?? null, index });
+        if (project === null) return null;
+        const got = await fleet.roadmap.plansOf(project);
+        return got.unreadable ? { project, unread: true } : { project, plans: plansWithin(got.plans, now()) };
+      },
+      // Issue #1310: where a goal may go, from this host's projects and triggers files as they are now (goal-view.mjs).
+      goal: (query = {}) => goalPlaces({ projects: projectsRead(m.readModel.readProjects({ projectsPath: side.paths.projectsFile, fs })), entries: readTaskTriggers({ path: side.paths.triggersPath, fs }).entries ?? null, env: side.env ?? {}, query }),
       // And a task pi-dispatch keeps itself, whole, for an operator's own page of it (folder-task-view.mjs).
       folderTasks: fleet.folderTasks,
       // Issue #1355: a project folder's committed skills, off this machine's disk (the repositories' come from the workers).

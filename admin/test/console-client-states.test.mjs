@@ -2402,10 +2402,14 @@ test("the script's closed lists are written in from their one source each, never
     'location.assign("/tasks/new?" + to.toString());', 'location.assign("/tasks/new" + (of && of.value !== "" ? "?project=" + encodeURIComponent(of.value) : ""));', 'location.assign(close.getAttribute("href"));', 'location.assign(link.getAttribute("href"));',
     // Issue #1359: the map's two, each to the map itself: Escape to its own address with no rule selected, and a chip's link,
     // the map's address the server drew, each with the view kept in the fragment.
-    'location.assign(url.pathname + url.search + (box && svg ? "#" + state() : ""));', 'location.assign(href.split("#")[0] + "#" + state());'].toSorted((a, b) => CONSOLE_SCRIPT.indexOf(a) - CONSOLE_SCRIPT.indexOf(b)));
+    'location.assign(url.pathname + url.search + (box && svg ? "#" + state() : ""));', 'location.assign(href.split("#")[0] + "#" + state());',
+    // Issue #1310: a goal's project pick, to the goal's own page with a project of the page's own list.
+    'location.assign("/tasks/new?goal=1&project=" + encodeURIComponent(list.value));'].toSorted((a, b) => CONSOLE_SCRIPT.indexOf(a) - CONSOLE_SCRIPT.indexOf(b)));
   // `to` is the own page of a change that has one, an ask's checked id in it (`reloadDone`, issue #1358), or the address the server
   // drew on the form (`landsOn`, issue #1470), read only as a path of this console (`console-todo-acts.test.mjs`).
-  assert.deepEqual(CONSOLE_SCRIPT.match(/reloadDone\([^)].*?\);/g), ['reloadDone("/tasks/new?ask=" + b.taskAsk);', 'reloadDone("/tasks/" + encodeURIComponent(b.folderTask));', 'reloadDone("/tasks/new?draft=" + b.taskDraft + newTaskSet("&"));', 'reloadDone("/runs/sandboxes?request=" + encodeURIComponent(b.requestId) + "&host=" + encodeURIComponent(b.host));', "reloadDone(landsOn(slotForm));"]);
+  assert.deepEqual(CONSOLE_SCRIPT.match(/reloadDone\([^)].*?\);/g), ['reloadDone("/tasks/new?ask=" + b.taskAsk);', 'reloadDone("/tasks/" + encodeURIComponent(b.folderTask));', 'reloadDone("/tasks/new?draft=" + b.taskDraft + newTaskSet("&"));', 'reloadDone("/runs/sandboxes?request=" + encodeURIComponent(b.requestId) + "&host=" + encodeURIComponent(b.host));', "reloadDone(landsOn(slotForm));",
+    // Issue #1310: a goal's plan at its own address, its project and its id as the confirm answered them, checked in shape first.
+    'reloadDone("/tasks/new?goal=1&project=" + b.goalPlan.split(":")[0] + "&plan=" + b.goalPlan.split(":")[1]);'].toSorted((a, b) => CONSOLE_SCRIPT.indexOf(a) - CONSOLE_SCRIPT.indexOf(b)));
   assert.match(CONSOLE_SCRIPT, /if \(r\.status === 200\) location\.assign\(r\.body && r\.body\.device === "unerased" \? "\/login\?ended=device-kept" : "\/login"\);\n\s+else unconfirmed\(\);\n\s+\}, unconfirmed\);/);
   // The signed-out sentence is said as text, in the slot's message line (slotSays), never as markup.
   assert.match(CONSOLE_SCRIPT, /function signedOut\(r\) \{[^]*?slotSays\(CONFIRM_SIGNED_OUT\);/);

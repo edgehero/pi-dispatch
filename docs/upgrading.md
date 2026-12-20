@@ -607,6 +607,34 @@ says as not answered in two minutes. Nothing migrates, no file or job version mo
 kept `triggers.json.before-copy-<16 hex>-<16 hex>` is read by Put back alone. Rolling back removes the four, and leaves any kept
 file where it is, for a person to put back by hand. A worker's registry row gains `putBack`, which an older console ignores.
 
+## Next release: a goal as several tasks, and an automation's chain counted
+
+A goal ([the delivery chain](workflows.md#the-delivery-chain), issue #1310) is kept in a new key family,
+`roadmap:<project>:plans` ([backup](backup.md)), which the console writes at its Confirm and the worker that keeps the
+project's roadmap reads on its roadmap tick: it opens the plan's issues with its own forge identity, links them, places them
+and keeps the goal moving. **Upgrade the workers that keep roadmaps with the console, or first.** A plan a console keeps for a
+worker of an earlier release is taken by none: after 15 minutes it says no machine took it, and nothing was made. A worker of
+this release that meets no plan does nothing new. Each issue a plan opens gets `openedFor` on its work record, as New task's
+"Only open the issue" does, which every 5.7 worker reads, so its follow-ups stand on the person's confirm there too.
+
+GitHub's maker now answers the new issue's own `id` beside its number, for GitHub's blocked-by link; nothing stores it but the
+plan. That link is not written yet: it waits until it is measured on github.com, so on GitHub what a task needs stands in its
+text ("Needs #12"), as on GitLab and Azure DevOps.
+
+Drive now waits for what blocks an item: it starts an item of Now only once its forge's "blocked by" links and what a plan
+says it needs have closed, and the Roadmap's Drive card says which waits for which. **Upgrade every worker that keeps a
+roadmap in drive mode together**: one of an earlier release starts the next item of Now whatever blocks it, and a console of
+an earlier release says such a wait as a reason it does not know. The fleet chat gains one tool, `dispatch_plan`, whose card is bound to its very body as an answer card is, and the
+console's chat client is rebuilt for it: upgrade the console and the fleet chat's worker together, as for any new tool.
+
+An automation's chain on its page now counts each stage over 30 days: Build from its own runs, the rest from the work records
+its follow-ups are summed from, and Plan from its project's plans: a console-only change, with no stored state of its own.
+
+Rolling back: a console of an earlier release does not draw plans, and a worker of an earlier release leaves them alone;
+the key has no expiry of its own, so delete `roadmap:*:plans` by hand if you roll back for good. Issues already made stay
+on their forge and on the lanes. No migration, no older-state detector (nothing of an older shape is left behind) and no
+job image change.
+
 ## 5.7.8: a draft is never ready to merge, and a receipt whose post failed is tried again
 
 5.7.8 ships everything since 5.7.7: issue #1520 (pull request #1521), issue #1522 (pull request #1523) and the first part

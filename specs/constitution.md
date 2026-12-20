@@ -1033,6 +1033,8 @@ passing, on the record — issue #80.)
   the issue is one the console opened for a signed-in operator (AN OPERATOR START below), that operator's confirm stands for
   its author's write access, and only there: the note the opening worker wrote on the item's record (`openedFor`) and the
   author the forge names must both say it. An issue pi-dispatch's account opened any other way still gets none.
+  **AMENDED 2026-12-20 (#1310):** and an issue a goal's plan opened for the operator who confirmed it (A GOAL, below), on the
+  same two conditions: the note the opening host wrote on its record, and the author the forge names.
   **Watch exception (#735):** a signed collector finding has no human author. An operator-reviewed source/rule pairing may start only a fresh read-only investigation or a bounded deterministic decision container; it may file or update an issue in the reviewed target. Every code-changing job still requires the existing forge author gate. Direct watch fixes and watch outbox chaining are refused. A signature authenticates the collector, never a log line's author.
   **Local-command review exception (#911):** an operator-reviewed GitHub `review_submitted` listener
   with `run.kind:"local"` may add exact `on.reviewAuthors` logins to the ordinary collaborator gate.
@@ -1063,7 +1065,16 @@ passing, on the record — issue #80.)
     there (`placed`); an item only the flow's own update put there (its move into Now is a request a person or an agent
     applies), or one a writer no longer known put there, is never started until it is pinned to Now. A job's and a
     resident's word counts because being of the project is the grant a person gave them (`INT-ROADMAP-EDIT`); an agent
-    token is an operator's credential, issued and revoked by a person.
+    token is an operator's credential, issued and revoked by a person. **AMENDED 2026-12-20 (#1310), Keep the goal moving
+    (the owner's decision of 9 Dec, question 2, accepted as suggested):** a goal's plan a person confirmed is their say-so for
+    its later items too. While the plan is open, and for 30 days after its confirm at most, each of its issues found closed
+    lets its next one still in Next into Now as that person's placement, once Now holds fewer items than its limit: never past
+    it, never an item a person moved elsewhere, dropped or pinned, and never after a person closed the plan. **AMENDED
+    2026-12-20 (#1310, the second review):** and once in the plan's life, where none of its open issues stands in Now (all
+    placed in Next while Now was full), its first still in Next goes in with nothing closed, once Now has room; never a second
+    time, so a person who takes its issues out of Now again has the last word. Only an issue the plan itself placed in Next
+    moves. Its issues were opened by that person's confirm, are recorded as theirs, and are run, if drive runs them, by the
+    drive trigger's own job exactly as an item a person put in Now.
   - **The board is theirs too, the switch's bar is not.** Jobs and residents of the project move items (Now included),
     drop and restore them, pin and unpin them, and switch drive's real starts on or off for the project, judged as a
     person's change is, at most `ROADMAP_EDITS_PER_HOUR` edits an hour from all of them together.
@@ -1085,8 +1096,11 @@ passing, on the record — issue #80.)
     nothing stopped them; the trigger is still in the live file, still a label trigger opting in to this project; the
     item is open in a whole read of the forge, in Now of the roadmap just kept, an issue, in a repository the trigger
     serves, and still someone's say-so in Now (as above); no job for it is queued or running, no question is parked on
-    it, and no open pull request closes it; and Now holds fewer items being worked than its limit. Any check that fails,
-    or cannot be read, starts nothing.
+    it, and no open pull request closes it; and Now holds fewer items being worked than its limit. **AMENDED 2026-12-20
+    (#1310):** and nothing that blocks it is open: a "blocked by" link of the forge, or an issue a goal's plan says it needs
+    ("Needs #N" in its text where the forge's link is not written); one that is not known to be closed counts as open, and is
+    known closed only by a whole read of its own repository or by the forge's answer for it alone, read just before the start.
+    Any check that fails, or cannot be read, starts nothing.
   - **Spend is checked before spending.** The job passes every pickup gate a labelled job passes (the budgets, the
     allocation, pause windows, the kill switch, the cost cap, private endpoints) before any reserve or container.
   - **Provenance and audit.** The job and its run record carry `startedBy: "roadmap-drive"`, the project and the
@@ -1309,6 +1323,22 @@ passing, on the record — issue #80.)
   `newTask`; and an issue pi-dispatch's account opened any other way taken for a person's. `CONST-MERGE-NEVER-AUTOMATIC`'s
   own author check is not widened: the merge gate leaves the pull request of such an issue to a person where the issue's
   author is an account with no write access of its own.
+
+  **AMENDED 2026-12-20 (#1310): A GOAL, which opens issues and starts nothing.** A signed-in operator may confirm a goal of up
+  to 8 tasks for one project with a roadmap, in New task or on the fleet chat's card bound to its very body (`chat-card`: the
+  person's own session and ticket, never the fleet chat's or a tool's). **The say-so is the operator's**, as above. **It writes
+  the items and places them, and starts nothing**: the host that keeps the project's roadmap opens each issue once with
+  pi-dispatch's own forge identity, records on its work record who confirmed it (`openedFor`, from the forge's own answer, with
+  no run named), says what waits on what (a "blocked by" link where the forge's was measured, else "Needs #N" in its text, which
+  drive reads too and waits for), and places it as that person's move (the roadmap drive exception's say-so). It adds
+  no label, queues no job and names no trigger: the roadmap's drive or a person's label starts each, under every gate and
+  reserve as ever. Its words are the person's and stay data to every agent that reads the issue (`CONST-ISSUE-TEXT-IS-DATA`).
+  What it does NOT admit: a goal asked for by an agent token, a viewer, a tool, a kept page or the fleet chat without the
+  person's confirm of that card's body; another project, or a repository the project does not name; more than 8 issues from
+  one confirm, or the same task made twice (each is claimed before its forge is asked, and an answer that says nothing is never
+  asked again); and an issue pi-dispatch's account opened any other way taken for a person's. `CONST-MERGE-NEVER-AUTOMATIC`'s
+  author check is not widened: where pi-dispatch opens GitHub's issues as its App and the automation that works on them holds
+  a merge grant, every task would be left to a person, so the goal is refused before anything is made.
 
   **A COMMENT INTO A RUNNING RUN, added for steering (`REQ-STEER-RUNNING-JOB`, issue #646 part 2).** Since a
   steer-armed comment trigger exists, this gate also governs **which comments enter a run that is already going**,
@@ -2218,3 +2248,6 @@ passing, on the record — issue #80.)
 | 2026-12-19 (repository locks) | `CONST-BUDGET-BEFORE-TOKENS` and `CONST-RETRY-INFRA-ONLY` UNCHANGED, checked. Lock selection precedes spending. Invalid identity is a refusal. |
 | 2026-12-20 (Google plan retest) | `CONST-RETRY-INFRA-ONLY` and `CONST-BUDGET-BEFORE-TOKENS` UNCHANGED, checked. No new retry, billing authority or exit code. |
 | 2026-12-20 (retry suggestions) | `CONST-RETRY-INFRA-ONLY` and `CONST-BUDGET-BEFORE-TOKENS` UNCHANGED, checked. The web console changes which retries it suggests. The worker and paid actions are untouched. |
+| 2026-12-20 (#1310, a goal as several tasks) | **`CONST-TRIGGER-AUTHOR-GATE` AMENDED**, three places: AN OPERATOR START gains A GOAL, which opens up to 8 issues for one project, records them as the person's and places them as their moves, and starts nothing and adds no label, with what it does not admit; the roadmap drive exception's say-so gains Keep the goal moving, a confirmed plan's later items entering Now as that person's placement for 30 days at most, never past the Now limit (the owner's decision of 9 Dec, question 2); and the follow-up clause takes the confirm for the author's write access on an issue a plan opened, on the same two conditions as New task's. **UNCHANGED, checked**: `CONST-MERGE-NEVER-AUTOMATIC` (no merge or approval call; a goal whose every task a merge grant would leave to a person is refused), `CONST-BUDGET-BEFORE-TOKENS` (a plan spends nothing; a run drive starts reserves at its pickup as ever), `CONST-TOKEN-SCOPED-PER-JOB` (the issues are opened and linked with the worker's own identity, which no container sees), `CONST-ISSUE-TEXT-IS-DATA` (the person's words reach a job as the issue's text, fenced as ever), `CONST-RETRY-INFRA-ONLY` (a forge's refusal of a task is an answer, never retried; an answer that says nothing is never asked again), `CONST-HMAC-OVER-RAW-BODY` (no delivery path moves). |
+| 2026-12-20 (#1310, drive waits) | **`CONST-TRIGGER-AUTHOR-GATE` AMENDED**, the roadmap drive exception's "Checked again before every start": nothing that blocks the item is open, a forge's "blocked by" link or what a goal's plan says it needs, one not known to be closed counting as open (the issue's note of 16 Dec: drive has to wait until what a task needs is closed). A GOAL moves after New task's own list of what it does not admit, and says that what a task needs is a link only where the forge's was measured. **UNCHANGED, checked**: `CONST-BUDGET-BEFORE-TOKENS` (the blockers are read from the update's read and the plan, before any claim or reserve), `CONST-MERGE-NEVER-AUTOMATIC`. |
+| 2026-12-20 (#1310, the second review: the room rule) | **`CONST-TRIGGER-AUTHOR-GATE` AMENDED**, the roadmap drive exception's Keep the goal moving: besides one move for each issue found closed, a plan moves one issue into Now with nothing closed once in its life, where none of its open issues stands in Now (a plan placed whole into Next while Now was full), and only an issue it placed in Next itself. A person who takes its issues out of Now again is never undone. **UNCHANGED, checked**: `CONST-MERGE-NEVER-AUTOMATIC`, `CONST-BUDGET-BEFORE-TOKENS` (a move starts nothing; drive, where on, starts what stands in Now under its own checks). |

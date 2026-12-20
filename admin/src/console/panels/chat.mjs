@@ -83,7 +83,7 @@ export function messageHtml(message, conv, { confirmed = new Set(), canConfirm =
     const only = part.personOnly ? html`<p class="fc-note">${part.personOnly.sentence}</p>` : null;
     const key = cardKey(view.id, part);
     const done = part.done ? doneHtml(part.done, key, { undone: confirmed.has(key), canConfirm, asked: answerAskedBy(conv, part.id) }) : null;
-    const card = part.proposal?.answer ? answerCardHtml(part.proposal, conv, part.id, key, { confirmed: confirmed.has(key), canConfirm }) : part.proposal ? proposalCardHtml(part.proposal, conv, key, { confirmed: confirmed.has(key), canConfirm }) : part.ask || part.askRoles ? askCardHtml(part, asks.get(part.id) ?? { state: "closed" }, { canConfirm }) : null;
+    const card = part.proposal?.answer ? answerCardHtml(part.proposal, conv, part.id, key, { confirmed: confirmed.has(key), canConfirm }) : part.proposal ? proposalCardHtml(part.proposal, conv, key, { confirmed: confirmed.has(key), canConfirm, call: part.id }) : part.ask || part.askRoles ? askCardHtml(part, asks.get(part.id) ?? { state: "closed" }, { canConfirm }) : null;
     return html`${row}${error}${only}${done}${card}`;
   });
   return html`<article class="fc-msg">${parts}</article>`;
@@ -104,11 +104,13 @@ export function doneHtml(done, key, { undone = false, canConfirm = true, asked =
 export const cardRowsHtml = (card) => html`<p class="fc-card__h">${card.title}</p><dl class="wf-props">${card.rows.map(([k, v]) => html`<div><dt>${k}</dt><dd class="fc-said">${lines(v)}</dd></div>`)}</dl>`;
 
 /** A proposal's card (FleetChatConfirm): what it does, why it waits, and Review, which opens the console's preview. */
-export function proposalCardHtml(proposal, conv, key, { confirmed = false, canConfirm = true } = {}) {
+export function proposalCardHtml(proposal, conv, key, { confirmed = false, canConfirm = true, call = null } = {}) {
   // Confirmed (its note is in the conversation): said, with no Review. On a console that takes no changes: said why.
   const actions = confirmed || !canConfirm ? null : html`<div class="fc-card__a"><button type="button" class="btn btn--confirm btn--sm" data-chat-review>Review and confirm</button>${proposal.card?.foot ? html`<span class="fc-card__s">${proposal.card.foot}</span>` : null}</div>`;
   const said = confirmed ? html`<p class="fc-card__s" data-chat-confirmed>${CHAT_CONFIRMED_WORDS}</p>` : !canConfirm ? html`<p class="fc-card__s" data-chat-confirmed>${CHAT_READ_ONLY_CARD}</p>` : html`<p class="fc-card__s" data-chat-confirmed hidden></p>`;
-  return html`<div class="fc-card" data-chat-ask data-chat-key="${key}"${conv ? html` data-asked-by="chat=${conv}"` : null}><p class="fc-appr__h">${CHAT_ASKED_LINE}</p>${proposal.card ? cardRowsHtml(proposal.card) : html`<p class="fc-card__h"><span><b>${proposal.action}</b> ${proposalLine(proposal.body)}</span></p>`}${proposal.why ? html`<p class="fc-card__s">${proposal.why}</p>` : null}${actions}${said}</div>`;
+  // Issue #1310: a card bound to its very body (a goal's) asks with its call, as an answer card does.
+  const asked = conv ? (proposal.bound === true ? answerAskedBy(conv, call) : `chat=${conv}`) : null;
+  return html`<div class="fc-card" data-chat-ask data-chat-key="${key}"${asked ? html` data-asked-by="${asked}"` : null}><p class="fc-appr__h">${CHAT_ASKED_LINE}</p>${proposal.card ? cardRowsHtml(proposal.card) : html`<p class="fc-card__h"><span><b>${proposal.action}</b> ${proposalLine(proposal.body)}</span></p>`}${proposal.why ? html`<p class="fc-card__s">${proposal.why}</p>` : null}${actions}${said}</div>`;
 }
 
 /**

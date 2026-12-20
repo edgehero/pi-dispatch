@@ -1,3 +1,4 @@
+import { makeChainTotals } from "./chain-view.mjs";
 import { readConsumerStatus } from "@edgehero/pi-dispatch/consumer-status";
 import { consumerHealthOf } from "@edgehero/pi-dispatch/consumer-health";
 import { copyModelSelection, modelSelectionProblem } from "@edgehero/pi-dispatch/model-ref";
@@ -6692,6 +6693,12 @@ export function createFleetReader(
     async followUpTotals(detail, { whole = false, timeoutMs = FLEET_READ_TIMEOUT_MS } = {}) {
       if (!Array.isArray(detail?.history)) return { unread: true };
       return withTimeout(makeFollowUpTotals({ redis }).ofRuns({ runs: detail.history, whole: whole && detail.historyIncomplete !== true, index: detail.index, now: nowFn() }), timeoutMs, { unread: true }).catch(() => ({ unread: true }));
+    },
+    // Issue #1310: an automation's chain, counted over the same items and 30 days (chain-view.mjs): what passed each stage, what
+    // went to a person there and what was paid.
+    async chainTotals(detail, { whole = false, timeoutMs = FLEET_READ_TIMEOUT_MS } = {}) {
+      if (!Array.isArray(detail?.history)) return { unread: true };
+      return withTimeout(makeChainTotals({ redis }).ofRuns({ runs: detail.history, whole: whole && detail.historyIncomplete !== true, index: detail.index, now: nowFn() }), timeoutMs, { unread: true }).catch(() => ({ unread: true }));
     },
     // Issue #1355: the skills of a project's repositories and hosts, kept or asked for (skill-asks.mjs).
     skills: makeSkillReads({ redis, now: nowFn }),

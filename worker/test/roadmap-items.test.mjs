@@ -59,6 +59,10 @@ test("the item budget is handed down and kept across members, a repository past 
   const shared = async () => ({ items: [{ kind: "issue", path: "proj", number: 7 }] });
   const azure = await readRoadmapItems({ members: ["azure:proj/a", "azure:proj/b"], readerFor: () => shared , now });
   assert.deepEqual(azure.items.map((i) => i.ref), ["azure:proj#7"]);
+  // Issue #1310: a repository whose items the project's bound cut short says so on its own row, as drive judges a blocker by it.
+  const over = async () => ({ items: Array.from({ length: 4 }, (_, i) => ({ kind: "issue", number: i + 1 })) });
+  const trimmed = await readRoadmapItems({ members: ["github:a/one"], readerFor: () => over, maxItems: 3, now });
+  assert.deepEqual(trimmed.repos, [{ member: "github:a/one", state: "read", count: 3, cut: true }]);
 });
 
 test("GitHub: the issues with their parts and dependencies, and the pull requests with what they close, a page of fifty a call", async () => {

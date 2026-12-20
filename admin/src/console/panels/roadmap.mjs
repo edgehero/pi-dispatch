@@ -10,6 +10,7 @@
  * item it names is the resident's own words, which only an operator's load reads (`residentQuestionItems`). What was
  * done in the last 14 days is references, closed words and times, every role's.
  */
+import { fromPlanTag, roadmapPlans } from "./goal.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { hrefOf } from "../addresses.mjs";
@@ -21,6 +22,9 @@ import { roadmapUpdateText } from "./run.mjs";
 import { ROADMAP_DONE_DAYS, ROADMAP_DONE_MAX, ROADMAP_ESTIMATE_DAYS, doneItems, itemStatuses, scheduleRoadmap, shortRefOf, statusWordOf } from "../roadmap-status.mjs";
 import { automationName } from "@edgehero/pi-dispatch/automation-name";
 import { ROADMAP_ASK_TITLE_MAX, ROADMAP_MAKE_FORGES, tidied } from "@edgehero/pi-dispatch/roadmap-asks";
+
+/** What the worker's journal names an item's own links not read whole by (roadmap-drive.mjs `DRIVE_LINKS_UNREAD`, issue #1310). */
+export const DRIVE_LINKS_UNREAD = "its links unread";
 
 export const ROADMAP_LANE_ORDER = Object.freeze(["now", "next", "later", "notPlanned"]);
 export const ROADMAP_LANE_LABELS = Object.freeze({ now: "Now", next: "Next", later: "Later", notPlanned: "Not planned" });
@@ -142,6 +146,16 @@ export function roadmapModel(view) {
   const model = { id, operator, act, s, projects, project, settings, triggers, trigger, read, unreadable, stored, roadmap, facts, complete, pins, proposal, last, log, repo, members, short, lanes, closed, done, now, timeline, shownDefault, notOn, asks, councils, flagUnread };
   if (view) models.set(view, model);
   return model;
+}
+
+/**
+ * `p-roadmap-plan` (issue #1310, WorkRoadmap's `p-wrm-plan`): each plan a person confirmed in New task, in short, newest first; for an
+ * operator its words and Close plan, for a viewer its state, counts and references with their lanes. Nothing where it has none.
+ */
+export function roadmapPlan(view) {
+  const m = roadmapModel(view);
+  if (m.project === null || m.unreadable) return html``;
+  return roadmapPlans(view, m) ?? html``;
 }
 
 /** `p-roadmap-state`: what the roadmap is waiting on, each state with what is left to do. */
@@ -274,6 +288,8 @@ function refHtml(m, ref) {
 function itemHtml(m, item, lane, n) {
   const marks = [
     markChips(m, item),
+    // Issue #1310: an item a plan placed, for every role (WorkRoadmap's mark).
+    fromPlanTag(m.read, item.ref),
     item.forecast ? html`<span class="muted rm-forecast">from ${item.forecast.start}, ${item.forecast.days} day${item.forecast.days === 1 ? "" : "s"}</span>` : null,
   ];
   const why = m.operator && typeof item.why === "string" ? html`<p class="rm-why">${item.why}</p>` : null;
@@ -834,6 +850,7 @@ const DRIVE_WORDS = Object.freeze({
   "now-full": "nothing: Now already holds as many items being worked as its limit",
   "nothing-to-start": "nothing: every item in Now is being worked, is a pull request, or was not read",
   "not-placed-by-a-person": "nothing in Now that a person, an agent, a job or a resident put there: an item only the flow's update put there starts once it is pinned to Now",
+  "waits-for-blockers": "nothing yet: the first item in Now it could start waits for what blocks it to close",
   "no-trigger": "nothing: no label trigger that is switched on opts in to this project's drive (run.roadmapDrive)",
   "queue-unread": "not known: the queues could not be read",
 });
@@ -847,6 +864,7 @@ const DRIVE_START_WORDS = Object.freeze({
   "not-open": "not started: the item is not open",
   "not-in-now": "not started: the item left Now",
   "not-a-persons": "not started: no person put it in Now",
+  blocked: "not started: what blocks it is not closed",
   busy: "not started: it is being worked",
   "now-full": "not started: Now already holds as many items being worked as its limit",
   claimed: "not started: it was started once since it entered Now",
@@ -871,7 +889,12 @@ export function roadmapDrive(view) {
   const real = m.read?.drive?.real ?? null;
   const stopped = m.read?.drive?.stopped ?? null;
   const last = journal[0] ?? null;
-  const would = last ? html`${typeof last.would === "string" ? html`<span class="code">${last.would}</span>, ` : null}${DRIVE_WORDS[last.reason] ?? "not known"}` : "nothing yet: no update has been kept in drive mode";
+  // Issue #1310: which item waits for which, by their references.
+  const refsHtml = (refs) => refs.filter((r) => typeof r === "string").slice(0, 8).map((r, i) => html`${i === 0 ? null : ", "}${r.startsWith("unknown:") ? "a task of its plan whose issue is not known" : r === DRIVE_LINKS_UNREAD ? "its own \"blocked by\" links, which could not be read whole" : html`<span class="code">${m.short(r)}</span>`}`);
+  const waits = last?.reason === "waits-for-blockers" && typeof last.waits?.ref === "string" && Array.isArray(last.waits.on) ? html`: <span class="code">${m.short(last.waits.ref)}</span> waits for ${refsHtml(last.waits.on)}` : null;
+  // A blocker the read could not judge (another repository, a read cut short) is read alone just before a real start.
+  const check = typeof last?.would === "string" && Array.isArray(last.check) && last.check.length > 0 ? html`, once ${refsHtml(last.check)} ${last.check.length === 1 ? "reads" : "read"} closed just before it starts` : null;
+  const would = last ? html`${typeof last.would === "string" ? html`<span class="code">${last.would}</span>, ` : null}${DRIVE_WORDS[last.reason] ?? "not known"}${waits}${check}` : "nothing yet: no update has been kept in drive mode";
   const rows = compared.length === 0 ? html`<p class="muted">No start with the drive trigger has been compared yet: each one a person starts is compared with what drive would have started just before it.</p>` : html`<ol class="rm-log">${compared.map((c) => html`<li><span class="code">${c.started}</span> started; drive would have started ${typeof c.would === "string" ? html`<span class="code">${c.would}</span>` : "nothing"}: ${c.same ? "the same" : "another"}</li>`)}</ol>`;
   const state = stopped ? `stopped for every project${typeof stopped.by === "string" ? ` by ${stopped.by}` : ""}; a person resumes it` : real ? `on${typeof real.by === "string" ? `, switched on by ${real.by}` : ""}` : "off: drive only records what it would start";
   const lastStart = last && typeof last.start === "string" ? html`${DRIVE_START_WORDS[last.start] ?? last.start}${typeof last.startedJob === "string" ? html`, run <a class="link code" href="${hrefOf("run", { id: last.startedJob })}">${last.startedJob}</a>` : null}` : null;

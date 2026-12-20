@@ -392,6 +392,9 @@ function crumbsHtml(name, here, heading, query = null) {
     parts.push(html`<a href="${ui.pageHref(PAGES, "project-home", { id: query?.id }) ?? PAGES.projects.path}">${query?.id ?? "Project"}</a>`);
     if (query?.run) parts.push(html`<a href="${ui.pageHref(PAGES, "council", { id: query.id })}">${PAGES[name].title}</a>`);
     parts.push(html`<span aria-current="page">${query?.run ? heading : PAGES[name].title}</span>`);
+  } else if (name === "task-new" && query?.goal === true) {
+    // Issue #1310: a goal is New task's second tab, as the WorkGoal card's crumbs say it.
+    parts.push(html`<a href="${PAGES["task-new"].path}">${PAGES["task-new"].title}</a>`, html`<span aria-current="page">A goal</span>`);
   } else parts.push(html`<span aria-current="page">${crumb ?? view ?? heading}</span>`);
   const sep = html` <span aria-hidden="true">/</span> `;
   return html`<nav class="wf-crumbs" aria-label="Where you are">${parts.map((p, i) => (i === 0 ? p : html`${sep}${p}`))}</nav>`;

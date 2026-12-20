@@ -210,6 +210,8 @@ const KEY_FAMILIES = new Map([
 	["roadmap-rested", [["worker/src/roadmap-cadence.mjs", 'ROADMAP_RESTED_KEY = "roadmap-rested"']]],
 	// Issue #1294: a person's asks of the host that keeps a roadmap, short-lived.
 	["roadmap:*:asks", [["worker/src/roadmap-store.mjs", "asks: `roadmap:${p}:asks`"]]],
+	// Issue #1310: a person's goals as several tasks, each a plan the host that keeps the roadmap takes.
+	["roadmap:*:plans", [["worker/src/roadmap-store.mjs", "plans: `roadmap:${p}:plans`"]]],
 	// Issue #1242: what was chosen for each request of a roadmap that no longer waits, which its project's council is measured by.
 	["roadmap:*:answers", [["worker/src/roadmap-store.mjs", "answers: `roadmap:${p}:answers`"]]],
 	// Central lists: the index of every list's id, each list's declaration and roadmap, and its write's lock.

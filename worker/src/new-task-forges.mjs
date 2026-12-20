@@ -86,3 +86,38 @@ function azureLabeler({ request }) {
 
 /** Each forge's labeler: `(request) => label(repo, number, labels)`. Adding a label that is there changes nothing. */
 export const ITEM_LABELERS = Object.freeze({ github: githubLabeler, forgejo: forgejoLabeler, gitlab: gitlabLabeler, azure: azureLabeler });
+
+/**
+ * GitHub's "blocked by" link (issue #1310, a goal's tasks): `POST .../issues/{n}/dependencies/blocked_by` with the blocking
+ * issue's own `id`, never its number, so one of another repository is named the same way. Written from GitHub's documented
+ * REST API ("Issue dependencies"); no lab here has met it on github.com, which `docs/roadmaps.md` says.
+ */
+function githubLinker({ request }) {
+	return async (repo, number, blocker) => {
+		const [owner, name] = String(repo).split("/");
+		if (!Number.isSafeInteger(blocker?.id)) throw Object.assign(new Error("the issue that blocks it has no id"), { notSent: true });
+		await request("POST /repos/{owner}/{repo}/issues/{issue_number}/dependencies/blocked_by", { owner, repo: name, issue_number: number, issue_id: blocker.id });
+	};
+}
+
+/**
+ * Forgejo's dependency (issue #1310): `POST .../issues/{index}/dependencies` names the issue that blocks it by its repository
+ * and its number, so one of another repository of the same instance is named the same way. Measured on Forgejo 15 in a local
+ * container (`worker/test/fixtures/goal-lab/forgejo.json`): a 201 on a repository whose dependencies are on, and on one whose
+ * dependencies are off a refusal, which leaves the link to the issue's text.
+ */
+function forgejoLinker({ request }) {
+	return async (repo, number, blocker) => {
+		const [owner, name] = twoParts(repo);
+		const [bOwner, bName] = String(blocker?.repo ?? "").split("/");
+		if (!bOwner || !bName || !Number.isSafeInteger(blocker?.number)) throw Object.assign(new Error("the issue that blocks it is not named"), { notSent: true });
+		await request("POST", `/repos/${owner}/${name}/issues/${number}/dependencies`, { owner: bOwner, repo: bName, index: blocker.number });
+	};
+}
+
+/**
+ * Each forge's "blocked by" link (issue #1310): `(request) => link(repo, number, blocker)`, `blocker` the issue that blocks it,
+ * `{ repo, number, id? }` on the same forge. GitLab and Azure DevOps have none here: their links are not measured yet (#1250,
+ * #1253), so what a task needs stands in its text there, as it does between two forges.
+ */
+export const ITEM_LINKERS = Object.freeze({ github: githubLinker, forgejo: forgejoLinker });

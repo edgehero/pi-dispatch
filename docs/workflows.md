@@ -365,6 +365,66 @@ Two supported ways to continue work **across** jobs:
   The console's insights page ([`insights.md`](insights.md)) shows the whole picture: configured trigger edges, observed
   chain edges from the run records, and potential ones a skill's text names ([`graph.md`](graph.md)).
 
+## The delivery chain
+
+Work goes from a goal to a merged change through pieces pi-dispatch already has. The **delivery chain** (issue #1310)
+names them as one straight line, so an automation's page can show where its tasks are and how each stage did:
+
+```text
+plan -> build -> checks -> review -> repair (at most 3 tries, back to checks) -> land
+```
+
+| Stage | What runs | Set by |
+|---|---|---|
+| plan | a goal of up to 8 tasks for one project, in New task or the fleet chat's card, which a person confirms | the person's confirm |
+| build | the automation's own job, one container: its label, or drive starting an item in Now | `triggers.json` |
+| checks | the repository's own CI on the pull request's head | the repository |
+| review | a second agent, read only, with no token | `run.mergeGrant`'s review today; `run.review` on any automation is #1310's next part |
+| repair | a follow-up that goes on in the job's session, on its branch | `run.followUp` with `run.resume` ([follow-ups](follow-ups.md)) |
+| land | the merge grant, the job itself, or a person | `run.mergeGrant`, `run.mayMerge`, or nothing |
+
+**What it is.** Every stage is a boxed job or a fact of the forge. Nothing runs on the host but the decisions between
+them, which pi-dispatch already makes: when the next job runs, in which box, at what spend. The one loop is repair, which
+goes back to the checks and is bounded by its tries, by never sending the same failure twice, and by the task's dollar limit.
+Each stage's configuration is a field of the reviewed trigger, so there is no new file and no new trust boundary.
+
+**What it is not: no pipeline engine.** There is no `run.workflow`, no file of stages, no branches, no parallel stages and
+no command stages run by pi-dispatch. Deterministic steps are CI's. Stages inside one job are a skill or a staged workflow
+extension, as the rest of this page says. A dispatcher's workflow (`mode: "workflow"`) is still read-only and starts no
+child job.
+
+**A goal (the plan stage).** In New task, A goal, as several tasks: the goal in your words, one project with a roadmap,
+and 1 to 8 tasks in order, each with a title, one of the project's repositories, which earlier tasks it needs first and
+its text, which you read before anything is made. Write them by hand, or press Draft its tasks with the Assistant, whose
+card says the same and has a Confirm of its own; there is no paid draft. Confirm keeps the plan for the machine that keeps
+the project's roadmap, which:
+
+- opens the issues with pi-dispatch's own forge account, one after the other, each claimed before its forge is asked, so
+  no second press, second tab or restart makes two of one task, and an answer that says nothing is never asked again;
+- records on each issue's work record who confirmed it (`openedFor`), so its follow-ups stand on that person's confirm
+  where the forge names pi-dispatch's account as the author;
+- writes what waits on what as a "blocked by" link on Forgejo, and as "Needs #12" in the issue's text on GitHub (until its
+  link is measured on github.com), GitLab and Azure DevOps (until their labs have, #1250 and #1253), and between two forges;
+- places each issue as your own move: the first ones into Now while it has room under the project's Now limit, the rest
+  into Next, in order, after what is there;
+- starts nothing and adds no label. The roadmap's drive, or a person with the label, starts each. Drive starts one only once
+  what it needs has closed: a forge's "blocked by" link, or what the plan says it needs, which drive reads from the plan.
+
+**Keep the goal moving.** While the plan is open, and for 30 days after its confirm at most, each of its issues that
+closes lets the next one of it still in Next into Now, as the placement of the person who confirmed it, once Now has room.
+Where Now was full at the confirm and none of the plan's issues stands in Now, the first of them goes in once there is
+room, once in the plan's life: if you take its issues out of Now again, they stay out until one of them closes. It never goes past the Now limit, only moves an issue it put in Next itself, and one a person moved elsewhere,
+dropped or pinned is passed over. Close plan stops it at once, a move the machine was about to make too. A plan is done when
+every issue it made has closed, closes by itself after its 30 days, and a person may close it at any time with Close plan,
+which moves nothing back, closes no issue and stops no run. Its record, and the mark "from a plan" on each item it placed,
+are on the project's Roadmap.
+
+**On an automation's page.** Its chain draws the six stages as this automation's fields set them, a stage that is not
+set dashed with the field that would set it, and under each, over the last 30 days, how many passed it, how many went to a
+person there and what was paid. Plan counts the plans of the project whose goals the automation works on, and the issues
+they opened; Build its own runs, a schedule's included; the rest the work records of the items its runs worked on, a merge
+review by its item. A count that could not be read says so, never 0.
+
 ## What is not supported
 
 - **Installing anything at job time.** No network for the registry, by design.

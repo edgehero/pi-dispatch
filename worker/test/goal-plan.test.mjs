@@ -1,0 +1,564 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+import { GITHUB_BLOCKED_BY_MEASURED, PLAN_ASK_MS, PLAN_LINK_FORGES, PLAN_MOVING_MS, PLAN_SAME_MS, PLAN_TASKS_MAX, askedPlan, goalOf, issueTextOf, makePlans, needName, planDigest, planIdOf, planLanes, planNeedsOf, planOf, planUntil, tidiedPlan } from "../src/goal-plan.mjs";
+import { blockersOf, driveCandidate, openBlockers } from "../src/roadmap-drive.mjs";
+import { makePlanTaker } from "../src/goal-plan-taker.mjs";
+import { ITEM_LINKERS } from "../src/new-task-forges.mjs";
+import { makeRoadmapCadence } from "../src/roadmap-cadence.mjs";
+import { emptyRoadmap, roadmapId } from "../src/roadmap-plan.mjs";
+import { openedForOf, taskBegun } from "../src/new-task-job.mjs";
+import { workItemOf } from "../src/work-record.mjs";
+
+// Issue #1310 (REQ-NEW-TASK "A goal", INT-ROADMAP-STATE "Plans"): a goal of up to 8 tasks for one project, whose confirm opens
+// the issues once each, links what waits on what, places them as the person's own moves, starts nothing, and keeps the goal
+// moving while the plan is open.
+
+const T0 = Date.parse("2026-12-20T09:00:00Z");
+const MEMBERS = ["github:acme/api", "github:acme/api-docs", "gitlab:grp/ui", "forgejo:acme/web", "/srv/folder"];
+const lab = JSON.parse(readFileSync(new URL("./fixtures/goal-lab/forgejo.json", import.meta.url), "utf8"));
+
+const task = (title, member = "github:acme/api", needs = [], text = `${title}, in words.`) => ({ title, member, needs, text });
+
+test("a goal is one project's words and 1 to 8 tasks, each with a title, a repository of it on a forge, earlier tasks it needs and a text", () => {
+	const ok = goalOf({ goal: "  A customer can schedule an export.\r\n", by: "2027-01-15", tasks: [task("One"), task("Two", "github:acme/api-docs", [1]), task("Three", "gitlab:grp/ui", [2, 1])] }, { members: MEMBERS });
+	assert.equal(ok.goal, "A customer can schedule an export.");
+	assert.equal(ok.by, "2027-01-15");
+	assert.deepEqual(ok.tasks.map((t) => [t.n, t.member, t.needs]), [[1, "github:acme/api", []], [2, "github:acme/api-docs", [1]], [3, "gitlab:grp/ui", [1, 2]]]);
+	const refused = (fields, re) => assert.match(goalOf({ goal: "G", tasks: [task("One")], ...fields }, { members: MEMBERS }).refusal, re);
+	refused({ goal: "" }, /say the goal/);
+	refused({ goal: "x".repeat(601) }, /601 characters; it may hold 600/);
+	refused({ goal: "use ghp_" + "a".repeat(36) }, /looks like a key/);
+	refused({ goal: "a​b" }, /character nobody sees/);
+	refused({ by: "2027-02-30" }, /By must be a date/);
+	refused({ tasks: [] }, /at least one task/);
+	refused({ tasks: Array.from({ length: PLAN_TASKS_MAX + 1 }, (_, i) => task(`T${i}`)) }, /at most 8 tasks; this one has 9/);
+	refused({ tasks: [task("x".repeat(121))] }, /Task 1's title must be one line of 1 to 120/);
+	refused({ tasks: [task("two\nlines")] }, /Task 1's title/);
+	refused({ tasks: [task("One", "/srv/folder")] }, /Task 1's repository is not one of the project's on a forge/);
+	refused({ tasks: [task("One", "github:other/repo")] }, /repository is not one of the project's/);
+	refused({ tasks: [task("One"), task("Two", "github:acme/api", [2])] }, /Task 2 may need only tasks before it/);
+	refused({ tasks: [task("One"), task("Two", "github:acme/api", [1, 1])] }, /each once/);
+	refused({ tasks: [task("One", "github:acme/api", [], "x".repeat(4001))] }, /Task 1's text must be at most 4000/);
+	refused({ tasks: [task("One", "github:acme/api", [], "token glpat-" + "a".repeat(20))] }, /Task 1's text holds what looks like a key, so nothing was made/);
+	assert.match(goalOf({ goal: "G", tasks: [task("One", "/srv/folder")] }, { members: ["/srv/folder"] }).refusal, /no repository on a forge/);
+});
+
+test("the first tasks go into Now while it has room under its limit, the rest into Next, never past the limit", () => {
+	assert.deepEqual(planLanes(4, { nowCount: 3, nowLimit: 5 }), ["now", "now", "next", "next"]);
+	assert.deepEqual(planLanes(3, { nowCount: 0, nowLimit: 2 }), ["now", "now", "next"]);
+	assert.deepEqual(planLanes(2, { nowCount: 5, nowLimit: 5 }), ["next", "next"], "a full Now puts every one into Next");
+	assert.deepEqual(planLanes(2, { nowCount: 7, nowLimit: 5 }), ["next", "next"], "a Now already past it too");
+});
+
+test("what a task needs is Forgejo's link, and words in its text on GitHub (until its link is measured), GitLab, Azure DevOps, between two forges and of an issue nobody knows", () => {
+	assert.equal(GITHUB_BLOCKED_BY_MEASURED, false, "the owner's decision of 15 Dec: a link where it was measured first");
+	assert.deepEqual(PLAN_LINK_FORGES, ["forgejo"]);
+	const made = (n, member, number, more = {}) => ({ n, member, needs: [], state: "made", ref: `${member}#${number}`, ...more });
+	const tasks = [made(1, "github:acme/api", 176, { id: 9001 }), made(2, "gitlab:grp/ui", 12), { n: 3, member: "github:acme/api", needs: [], state: "unknown" }, made(4, "github:acme/api", 179), made(5, "forgejo:acme/web", 3)];
+	const t = (member, needs, text = "Do it.") => ({ n: 9, member, needs, text });
+	assert.deepEqual(issueTextOf(t("github:acme/api-docs", [1]), tasks), { text: "Do it.\n\nNeeds acme/api#176", linked: [] }, "GitHub's link is not measured: its text says it");
+	assert.deepEqual(issueTextOf(t("github:acme/api", [4]), tasks), { text: "Do it.\n\nNeeds #179", linked: [] });
+	assert.deepEqual(issueTextOf(t("gitlab:grp/ui", [2]), tasks), { text: "Do it.\n\nNeeds #12", linked: [] });
+	assert.deepEqual(issueTextOf(t("gitlab:grp/other", [2, 1]), tasks).text, "Do it.\n\nNeeds grp/ui#12 and acme/api#176 on GitHub");
+	assert.deepEqual(issueTextOf(t("forgejo:acme/web", [5]), tasks), { text: "Do it.", linked: [5] });
+	const unknown = issueTextOf(t("github:acme/api", [3]), [...tasks.slice(0, 2), { ...tasks[2], title: "Mail a link" }]);
+	assert.equal(unknown.text, 'Do it.\n\nNeeds task 3 of this goal, "Mail a link", whose issue is not known');
+	assert.equal(issueTextOf(t("gitlab:grp/ui", [2], ""), tasks).text, "Needs #12", "a task with no text of its own says only what it needs");
+	assert.equal(needName("azure:Proj/repo", "azure:Proj#7"), "#7", "an Azure DevOps work item is its project's");
+});
+
+test("a stored plan reads back only in its own shape; one this release does not read is left alone", () => {
+	const p = askedPlan({ id: "a".repeat(16), project: "api", goal: "G", by: null, tasks: goalOf({ goal: "G", tasks: [task("One"), task("Two", "github:acme/api", [1])] }, { members: MEMBERS }).tasks, who: { by: "ops" }, at: T0 });
+	assert.deepEqual(planOf(JSON.stringify(p)), p);
+	assert.equal(p.until, new Date(T0 + PLAN_MOVING_MS).toISOString(), "30 days after its confirm at most");
+	for (const bad of [{ ...p, v: 2 }, { ...p, state: "started" }, { ...p, who: { by: "Not A Token" , via: "new-task" } }, { ...p, tasks: [] }, { ...p, tasks: [{ ...p.tasks[0], state: "made" }] }, { ...p, tasks: [p.tasks[1]] }, { ...p, extra: 1, tasks: [{ ...p.tasks[0], label: "pi:fix" }] }]) assert.equal(planOf(JSON.stringify(bad)), null);
+	assert.equal(planOf("{"), null);
+	// No host took it: expired, nothing made, its words gone.
+	const expired = tidiedPlan(p, T0 + PLAN_ASK_MS + 1);
+	assert.equal(expired.state, "expired");
+	assert.deepEqual(expired.tasks.map((t) => [t.title, t.text]), [[undefined, undefined], [undefined, undefined]]);
+	assert.equal(tidiedPlan(p, T0 + PLAN_ASK_MS), p);
+});
+
+/** The plans hash and its one script, in memory, as SWAP_SCRIPT answers: 1 swapped, 0 not as read, -1 full. */
+function memoryPlans() {
+	const h = new Map();
+	return {
+		h,
+		async hgetall() { return Object.fromEntries(h); },
+		async hget(key, id) { return h.get(id) ?? null; },
+		async eval(script, n, key, id, before, after, max) {
+			const cur = h.get(id) ?? "";
+			if (cur !== before) return 0;
+			if (after === "") h.delete(id);
+			else {
+				if (cur === "" && h.size >= Number(max)) return -1;
+				h.set(id, after);
+			}
+			return 1;
+		},
+	};
+}
+
+/** A roadmap store over plain state: the facts, the roadmap's compare and set, the pins and the audit rows. */
+function memoryStore({ lanes = { now: [], next: [], later: [], notPlanned: [] }, facts = { at: new Date(T0 - 60_000).toISOString(), cut: false, repos: [], items: [] } } = {}) {
+	const roadmap = { ...emptyRoadmap("api"), lanes };
+	const s = { current: { id: roadmapId(roadmap), roadmap }, facts, pins: {}, audit: [], writes: [] };
+	return {
+		s,
+		async current() { return structuredClone(s.current); },
+		async pins() { return { ...s.pins }; },
+		async items() { return structuredClone(s.facts); },
+		async setItems(p, f) { s.facts = f; },
+		record(row) { s.audit.push(row); },
+		async write(p, { roadmap: next, expectedId, writer, row, touched }) {
+			if (s.current.id !== expectedId) return { outcome: "stale" };
+			s.current = { id: roadmapId(next), roadmap: next };
+			s.writes.push({ writer, row, touched });
+			return { outcome: "applied", id: s.current.id };
+		},
+	};
+}
+
+/** The work store's two writes a plan makes: who an issue was opened for, and its title. */
+function memoryWork() {
+	const records = new Map();
+	const titles = new Map();
+	return {
+		records, titles,
+		async update(item, change, { create } = {}) {
+			assert.equal(create, true);
+			const current = records.get(item) ?? {};
+			const next = change(current);
+			if (next === current) return "unchanged";
+			records.set(item, next);
+			return "ok";
+		},
+		async noteTitle(item, title) { titles.set(item, title); },
+	};
+}
+
+function world({ lanes, facts, nowLimit = 2, mode = "keep", makeItem, linkItem } = {}) {
+	let at = T0;
+	const redis = memoryPlans();
+	const plans = makePlans({ redis, now: () => at });
+	const store = memoryStore({ lanes, facts });
+	const work = memoryWork();
+	const projects = [{ id: "api", members: MEMBERS, roadmap: { mode, nowLimit } }];
+	const calls = { make: [], link: [], states: [] };
+	let number = 175;
+	const taker = makePlanTaker({
+		plans, store, work, projects: () => projects, host: "mini1", now: () => at, log: () => {},
+		makeItem: async (member, fields) => {
+			// Claimed before its forge is asked, every time.
+			const plan = JSON.parse([...redis.h.values()][0]);
+			calls.states.push(plan.tasks.map((t) => t.state).join(","));
+			calls.make.push({ member, ...fields });
+			if (makeItem) return makeItem(member, fields, calls.make.length);
+			number += 1;
+			// GitHub's maker answers the issue's own id too, which its link names; the others' do not.
+			return { number, actor: "41", ...(member.startsWith("github:") && { id: 9000 + number }) };
+		},
+		linkItem: async (member, number, blocker) => {
+			calls.link.push({ member, number, blocker });
+			if (linkItem) return linkItem(member, number, blocker);
+		},
+	});
+	const add = async (tasks, more = {}) => {
+		const got = goalOf({ goal: "A customer can schedule an export, and gets it by mail.", tasks, ...more }, { members: MEMBERS });
+		assert.equal(got.refusal, undefined);
+		const plan = askedPlan({ id: "c".repeat(16), project: "api", goal: got.goal, by: got.by, tasks: got.tasks, who: { by: "ops" }, at });
+		assert.equal((await plans.add("api", plan)).outcome, "added");
+		return plan.id;
+	};
+	const read = async () => (await plans.one("api", "c".repeat(16))).plan;
+	return { redis, plans, store, work, taker, calls, add, read, tick: (ms = 0) => { at += ms; }, at: () => at, projects };
+}
+
+const four = () => [task("Keep an export schedule"), task("Mail a link", "github:acme/api", [1]), task("Run the due exports", "github:acme/api", [1, 2]), task("Document exports", "github:acme/api-docs", [3])];
+
+test("a confirmed goal: each issue opened once, in order, claimed before its forge is asked; what it needs in its text on GitHub; placed as the person's moves; nothing started and no label", async () => {
+	const w = world({ lanes: { now: ["github:acme/api#100"], next: ["github:acme/api#101"], later: [], notPlanned: [] } });
+	await w.add(four());
+	await w.taker.take("api");
+	const plan = await w.read();
+	assert.equal(plan.state, "open");
+	assert.deepEqual(w.calls.make.map((c) => [c.member, c.title]), [["github:acme/api", "Keep an export schedule"], ["github:acme/api", "Mail a link"], ["github:acme/api", "Run the due exports"], ["github:acme/api-docs", "Document exports"]]);
+	assert.deepEqual(w.calls.states, ["taken,asked,asked,asked", "made,taken,asked,asked", "made,made,taken,asked", "made,made,made,taken"], "each claimed before its forge is asked");
+	// Until GitHub's link is measured live, what waits on what stands in the text there, by the numbers the earlier tasks got.
+	assert.deepEqual(w.calls.make.map((c) => c.body.split("\n\n").at(-1)), ["Keep an export schedule, in words.", "Needs #176", "Needs #176 and #177", "Needs acme/api#178"]);
+	assert.deepEqual(w.calls.link, [], "no link is written on GitHub");
+	// One room in Now (its limit is 2 and it holds 1): task 1 there; the rest into Next, in order, after what is there.
+	assert.deepEqual(w.store.s.current.roadmap.lanes.now, ["github:acme/api#100", "github:acme/api#176"]);
+	assert.deepEqual(w.store.s.current.roadmap.lanes.next, ["github:acme/api#101", "github:acme/api#177", "github:acme/api#178", "github:acme/api-docs#179"]);
+	assert.deepEqual(plan.tasks.map((t) => [t.ref, t.lane]), [["github:acme/api#176", "now"], ["github:acme/api#177", "next"], ["github:acme/api#178", "next"], ["github:acme/api-docs#179", "next"]]);
+	assert.ok(w.store.s.writes.every((x) => x.writer.kind === "person" && x.writer.by === "ops" && x.row.ask === "plan" && x.row.plan === plan.id && x.touched.length === 1), "each placed as the person's own move, naming the plan");
+	// Audited, one row before and one after each issue.
+	assert.deepEqual(w.store.s.audit.map((r) => `${r.outcome}:${r.task}`), ["make:1", "made:1", "make:2", "made:2", "make:3", "made:3", "make:4", "made:4"]);
+	// Whose it is: the person's confirm, for its follow-ups, and no run named, so nothing was started for it.
+	for (const t of plan.tasks) {
+		const [, kind, repo, n] = /^(\w+):(.+)#(\d+)$/.exec(t.ref);
+		const record = w.work.records.get(workItemOf(kind, repo, { type: "issue", number: Number(n) }));
+		assert.deepEqual(openedForOf(record), { by: "ops", at: Date.parse(t.madeAt), actor: "41", labels: [], jobId: null, options: [] });
+		assert.equal(taskBegun(record), false);
+	}
+	assert.equal(w.work.titles.size, 4);
+	// Its words are the forge's now; the goal's stay, for operators.
+	assert.ok(plan.tasks.every((t) => t.title === undefined && t.text === undefined));
+	assert.equal(plan.goal, "A customer can schedule an export, and gets it by mail.");
+	// A second look makes nothing again.
+	await w.taker.take("api");
+	assert.equal(w.calls.make.length, 4);
+});
+
+test("a refused task keeps its words for Try this one again; one whose answer says nothing is never asked again, and a task that needs it names it in words", async () => {
+	const w = world({ makeItem: async (member, fields, n) => {
+		if (n === 2) throw Object.assign(new Error("x"), { status: 500 });
+		if (n === 3) throw Object.assign(new Error("x"), { status: 403 });
+		return { number: 300 + n, actor: "41", id: 9300 + n };
+	} });
+	await w.add([task("One"), task("Two"), task("Three"), task("Four", "github:acme/api", [2, 3])]);
+	await w.taker.take("api");
+	const plan = await w.read();
+	assert.deepEqual(plan.tasks.map((t) => [t.state, t.why ?? null, t.status ?? null]), [["made", null, null], ["unknown", "no-answer", 500], ["refused", "forge-refused", 403], ["made", null, null]]);
+	assert.deepEqual([plan.tasks[1].title, plan.tasks[1].text], ["Two", undefined], "not known: the forge may hold its text, and its title is what a later task names it by");
+	assert.equal(plan.tasks[2].title, "Three", "refused: kept for Try this one again");
+	assert.equal(w.calls.make[3].body, 'Four, in words.\n\nNeeds task 2 of this goal, "Two", whose issue is not known and task 3 of this goal, "Three", whose issue is not known');
+	assert.deepEqual(w.calls.link, [], "no link names an issue nobody knows");
+	await w.taker.take("api");
+	assert.equal(w.calls.make.length, 4, "neither is asked again by itself");
+	// Try this one again: the console asks for it once more, and it is made as a task of the same plan.
+	const row = await w.plans.one("api", plan.id);
+	assert.equal(await w.plans.swap("api", plan.id, row.raw, { ...plan, tasks: plan.tasks.map((t) => (t.n === 3 ? { ...t, state: "asked", why: undefined, status: undefined } : t)) }), "swapped");
+	await w.taker.take("api");
+	assert.deepEqual((await w.read()).tasks.map((t) => t.state), ["made", "unknown", "made", "made"]);
+});
+
+test("GitLab and Forgejo: words where the forge has no link here, the link where it does, and a link the forge refused is said", async () => {
+	const w = world({ linkItem: async () => { throw Object.assign(new Error("x"), { status: 404 }); } });
+	await w.add([task("A", "gitlab:grp/ui"), task("B", "gitlab:grp/ui", [1]), task("C", "forgejo:acme/web"), task("D", "forgejo:acme/web", [3, 2])]);
+	await w.taker.take("api");
+	const plan = await w.read();
+	assert.equal(w.calls.make[1].body, "B, in words.\n\nNeeds #176");
+	assert.equal(w.calls.make[3].body, "D, in words.\n\nNeeds grp/ui#177 on GitLab");
+	assert.deepEqual(w.calls.link.map((l) => [l.member, l.blocker]), [["forgejo:acme/web", { repo: "acme/web", number: 178 }]]);
+	assert.deepEqual([plan.tasks[3].unlinked, plan.tasks[3].texted, plan.tasks[1].texted], [[{ n: 3, status: 404 }], [2], [1]]);
+});
+
+test("a host that took a plan and went quiet: what it was asking is not known and never asked again, and the rest is made", async () => {
+	const w = world();
+	const id = await w.add([task("One"), task("Two")]);
+	const row = await w.plans.one("api", id);
+	const stuck = { ...row.plan, state: "making", host: "mini2", takenAt: new Date(T0).toISOString(), tasks: [{ ...row.plan.tasks[0], state: "taken" }, row.plan.tasks[1]] };
+	await w.plans.swap("api", id, row.raw, stuck);
+	await w.taker.take("api");
+	assert.equal((await w.read()).state, "making", "within its window the other host may still say");
+	w.tick(15 * 60_000 + 1);
+	await w.taker.take("api");
+	const plan = await w.read();
+	assert.deepEqual(plan.tasks.map((t) => [t.state, t.why ?? null]), [["unknown", "host-stopped"], ["made", null]]);
+	assert.deepEqual(w.calls.make.map((c) => c.title), ["Two"]);
+});
+
+test("no host took it: expired, nothing made; a roadmap that is off takes nothing", async () => {
+	const w = world({ mode: "off" });
+	await w.add([task("One")]);
+	await w.taker.take("api");
+	assert.equal(w.calls.make.length, 0);
+	w.tick(PLAN_ASK_MS + 1);
+	w.projects[0].roadmap.mode = "keep";
+	await w.taker.take("api");
+	const plan = await w.read();
+	assert.equal(plan.state, "expired");
+	assert.equal(w.calls.make.length, 0);
+});
+
+/** An open plan's world: four issues made, two in Now (its limit) and two in Next, and a whole read after them. */
+async function openWorld() {
+	const w = world({ nowLimit: 2 });
+	await w.add(four().map((t) => ({ ...t, needs: [] })));
+	await w.taker.take("api");
+	assert.deepEqual(w.store.s.current.roadmap.lanes, { now: ["github:acme/api#176", "github:acme/api#177"], next: ["github:acme/api#178", "github:acme/api-docs#179"], later: [], notPlanned: [] });
+	const forge = (open) => { w.store.s.facts = { at: new Date(w.at()).toISOString(), cut: false, repos: [{ member: "github:acme/api", state: "read" }], items: open.map((ref) => ({ ref, member: "github:acme/api", kind: "issue" })) }; };
+	return { ...w, forge };
+}
+
+test("keep the goal moving: one of its issues closed and Now has room, so its next one goes into Now as the person's placement, once for each that closed", async () => {
+	const w = await openWorld();
+	w.tick(60_000);
+	// A read that began before the issues existed says nothing of them.
+	w.store.s.facts = { at: new Date(T0 - 1).toISOString(), cut: false, repos: [], items: [] };
+	await w.taker.take("api");
+	assert.equal((await w.read()).tasks.filter((t) => t.closedAt).length, 0);
+	// api#176 merged: Now holds api#177 alone.
+	w.store.s.current.roadmap.lanes.now = ["github:acme/api#177"];
+	w.store.s.current.id = roadmapId(w.store.s.current.roadmap);
+	w.forge(["github:acme/api#177", "github:acme/api#178", "github:acme/api-docs#179"]);
+	await w.taker.take("api");
+	let plan = await w.read();
+	assert.deepEqual(w.store.s.current.roadmap.lanes.now, ["github:acme/api#177", "github:acme/api#178"]);
+	assert.deepEqual(plan.moved.map((m) => m.ref), ["github:acme/api#178"]);
+	const last = w.store.s.writes.at(-1);
+	assert.deepEqual([last.writer, last.row.from, last.row.to, last.row.plan, last.row.moving, last.touched], [{ kind: "person", by: "ops" }, "next", "now", plan.id, true, ["github:acme/api#178"]]);
+	// One closed lets one in: a second look moves nothing more, even with room.
+	w.store.s.current.roadmap.lanes.now = ["github:acme/api#177"];
+	w.store.s.current.id = roadmapId(w.store.s.current.roadmap);
+	await w.taker.take("api");
+	assert.deepEqual((await w.read()).moved.length, 1);
+	// A full Now waits: api#177 closes while Now is full, and the next goes in once there is room.
+	w.store.s.current.roadmap.lanes.now = ["github:acme/api#178", "github:acme/api#300"];
+	w.store.s.current.id = roadmapId(w.store.s.current.roadmap);
+	w.forge(["github:acme/api#178", "github:acme/api-docs#179", "github:acme/api#300"]);
+	await w.taker.take("api");
+	assert.equal((await w.read()).moved.length, 1, "never past the Now limit");
+	w.store.s.current.roadmap.lanes.now = ["github:acme/api#178"];
+	w.store.s.current.id = roadmapId(w.store.s.current.roadmap);
+	await w.taker.take("api");
+	plan = await w.read();
+	assert.deepEqual(plan.moved.map((m) => m.ref), ["github:acme/api#178", "github:acme/api-docs#179"]);
+	// Every issue of it closed: done.
+	w.forge(["github:acme/api#300"]);
+	await w.taker.take("api");
+	assert.equal((await w.read()).state, "done");
+});
+
+test("keep the goal moving passes over one a person moved, dropped or pinned, and a plan closes by itself after 30 days, moving nothing back", async () => {
+	const w = await openWorld();
+	w.store.s.pins["github:acme/api#178"] = "next";
+	w.store.s.current.roadmap.lanes = { now: ["github:acme/api#177"], next: ["github:acme/api#178"], later: ["github:acme/api-docs#179"], notPlanned: [] };
+	w.store.s.current.id = roadmapId(w.store.s.current.roadmap);
+	w.tick(60_000);
+	w.forge(["github:acme/api#177", "github:acme/api#178", "github:acme/api-docs#179"]);
+	await w.taker.take("api");
+	assert.equal((await w.read()).moved.length, 0, "api#178 is pinned and api-docs#179 a person put in Later");
+	w.tick(PLAN_MOVING_MS);
+	await w.taker.take("api");
+	const plan = await w.read();
+	assert.deepEqual([plan.state, plan.closedBy], ["closed", null]);
+	assert.deepEqual(w.store.s.current.roadmap.lanes.later, ["github:acme/api-docs#179"]);
+});
+
+test("the cadence takes a project's plans on its tick, after its asks, for a roadmap this host keeps", async () => {
+	const order = [];
+	const cadence = makeRoadmapCadence({
+		redis: { zrangebyscore: async () => [], hget: async () => null, hset: async () => {}, zrem: async () => 0 },
+		projects: () => [{ id: "api", members: MEMBERS, roadmap: { mode: "keep" } }, { id: "off", members: [], roadmap: { mode: "off" } }],
+		served: () => [{ data: { roadmap: { project: "api" } } }, { data: { roadmap: { project: "off" } } }],
+		store: { last: async () => null },
+		takeAsks: async (p) => order.push(`asks:${p}`),
+		takePlans: async (p) => order.push(`plans:${p}`),
+		now: () => T0,
+	});
+	await cadence.asks();
+	await cadence.plans();
+	assert.deepEqual(order, ["asks:api", "plans:api"]);
+});
+
+test("Forgejo's link, as it answered: one of the same repository and one of another, a link that is there already, and a repository whose dependencies are off", async () => {
+	const posts = lab.calls.filter((c) => c.method === "POST" && c.path.endsWith("/dependencies"));
+	const left = [...posts];
+	const request = async (method, path, body) => {
+		const call = left.shift();
+		assert.deepEqual([method, path, body], [call.method, call.path, call.body]);
+		if (call.status >= 400) throw Object.assign(new Error("x"), { status: call.status });
+		return call.answer;
+	};
+	const link = ITEM_LINKERS.forgejo({ request });
+	await link("acme/api", 2, { repo: "acme/api", number: 1 });
+	await link("acme/api-docs", 1, { repo: "acme/api", number: 2 });
+	await assert.rejects(link("acme/api", 2, { repo: "acme/api", number: 1 }), (e) => e.status === 500, "the same link twice: Forgejo answers 500, so it is never written again");
+	await assert.rejects(link("acme/api", 2, { repo: "acme/api", number: 999 }), (e) => e.status === 404);
+	await assert.rejects(link("acme/nodeps", 1, { repo: "acme/api", number: 1 }), (e) => e.status === 404, "dependencies off");
+	// The links read back as the roadmap reads them: what blocks it, and what it blocks.
+	assert.deepEqual(lab.results.readTwo.ok.item.blockedBy, [{ path: "acme/api", number: 1 }]);
+	assert.deepEqual(lab.results.readTwo.ok.item.blocks, [{ path: "acme/api-docs", number: 1 }]);
+	assert.deepEqual(Object.keys(ITEM_LINKERS).sort(), ["forgejo", "github"], "GitLab's and Azure DevOps' wait for their labs");
+});
+
+test("GitHub's link, as its documented API has it (not measured live): the blocking issue by its own id, which it must have", async () => {
+	const sent = [];
+	const link = ITEM_LINKERS.github({ request: async (route, params) => { sent.push([route, params]); return { status: 201 }; } });
+	await link("acme/api", 177, { repo: "acme/api", number: 176, id: 9176 });
+	assert.deepEqual(sent, [["POST /repos/{owner}/{repo}/issues/{issue_number}/dependencies/blocked_by", { owner: "acme", repo: "api", issue_number: 177, issue_id: 9176 }]]);
+	await assert.rejects(link("acme/api", 177, { repo: "acme/api", number: 176 }), (e) => e.notSent === true);
+	assert.equal(sent.length, 1);
+});
+
+// ---- the fixes of the reviews (issue #1310): drive waits, a close that stops a move, a person's move kept, and the bounds --------
+
+test("drive waits for what blocks an item: task 2 needs task 1, both in Now, drive starts task 1 only; when 1 closes, 2 starts", () => {
+	const R = (n) => `github:acme/api#${n}`;
+	const roadmap = { lanes: { now: [R(176), R(177)], next: [], later: [], notPlanned: [] } };
+	const fact = (n, more = {}) => ({ ref: R(n), member: "github:acme/api", kind: "issue", closes: [], blockedBy: [], ...more });
+	const served = new Set(["github:acme/api"]);
+	// A read of acme/api that holds every open item of it, and one cut short.
+	const whole = [{ member: "github:acme/api", state: "read", count: 2 }];
+	const cut = [{ member: "github:acme/api", state: "read", count: 2, cut: true }];
+	const needs = planNeedsOf([{ id: "p".repeat(16), state: "open", tasks: [{ n: 1, state: "made", ref: R(176), needs: [] }, { n: 2, state: "made", ref: R(177), needs: [1] }] }]);
+	assert.deepEqual([...needs], [[R(177), [R(176)]]]);
+	const both = { items: [fact(176), fact(177)], repos: whole };
+	assert.deepEqual(driveCandidate({ roadmap, facts: both, servedMembers: served, needs }), { would: R(176), reason: "next-in-now" });
+	// Task 1 is worked: task 2 still waits for it, and the journal says which waits for which.
+	assert.deepEqual(driveCandidate({ roadmap, facts: both, busy: new Set([R(176)]), servedMembers: served, needs }), { would: null, reason: "waits-for-blockers", waits: { ref: R(177), on: [R(176)] } });
+	// Task 1 closed, and acme/api read whole: task 2 starts. In a read of acme/api cut short it is not known to be closed: task 2
+	// is drive's to check, and the starter reads task 1 alone before its claim.
+	assert.deepEqual(driveCandidate({ roadmap: { lanes: { now: [R(177)] } }, facts: { items: [fact(177)], repos: whole }, servedMembers: served, needs }), { would: R(177), reason: "next-in-now" });
+	assert.deepEqual(driveCandidate({ roadmap: { lanes: { now: [R(177)] } }, facts: { items: [fact(177)], repos: cut }, servedMembers: served, needs }), { would: R(177), reason: "next-in-now", check: [R(176)] });
+	assert.deepEqual(openBlockers(R(177), { facts: { items: [fact(177)], repos: cut, done: [{ ref: R(176) }] }, needs }), [], "what closed in the last 14 days is closed, a read cut short or not");
+	// The forge's own "blocked by" too, and a need whose issue nobody knows never closes.
+	assert.deepEqual(openBlockers(R(177), { facts: { items: [fact(177, { blockedBy: [R(9)] }), fact(9)], repos: whole } }), [R(9)]);
+	const unknown = planNeedsOf([{ id: "q".repeat(16), state: "open", tasks: [{ n: 1, state: "unknown", needs: [] }, { n: 2, state: "made", ref: R(177), needs: [1] }] }]);
+	assert.deepEqual(openBlockers(R(177), { facts: { items: [fact(177)], repos: whole }, needs: unknown }), [`unknown:${"q".repeat(16)}:1`]);
+	// A plan that ended says nothing of what its issues need: Close plan lets an unknown need go.
+	for (const state of ["closed", "done"]) assert.deepEqual([...planNeedsOf([{ id: "q".repeat(16), state, tasks: [{ n: 1, state: "refused", needs: [] }, { n: 2, state: "made", ref: R(177), needs: [1] }] }])], [], state);
+	assert.deepEqual(driveCandidate({ roadmap: { lanes: { now: [R(177)] } }, facts: { items: [fact(177)], repos: whole }, servedMembers: served, needs: planNeedsOf([{ id: "q".repeat(16), state: "closed", tasks: [{ n: 1, state: "unknown", needs: [] }, { n: 2, state: "made", ref: R(177), needs: [1] }] }]) }), { would: R(177), reason: "next-in-now" });
+});
+
+test("drive judges a blocker by its own repository's read: one the project does not hold is checked, one long closed in a read never whole is too", () => {
+	const fact = (ref, blockedBy = []) => ({ ref, member: "github:acme/api", kind: "issue", closes: [], blockedBy });
+	const served = new Set(["github:acme/api"]);
+	const now = (ref) => ({ lanes: { now: [ref], next: [], later: [], notPlanned: [] } });
+	// acme/api read whole, but its item is blocked by acme/lib#5, a repository the project does not hold: no read of the project
+	// sees it, so it is not closed by that read. Drive names it to check; the starter reads it alone (the next test).
+	const other = { items: [fact("github:acme/api#50", ["github:acme/lib#5"])], done: [], repos: [{ member: "github:acme/api", state: "read" }] };
+	assert.deepEqual(blockersOf("github:acme/api#50", { facts: other }), { open: [], closed: [], unknown: ["github:acme/lib#5"], many: false });
+	assert.deepEqual(driveCandidate({ roadmap: now("github:acme/api#50"), facts: other, servedMembers: served }), { would: "github:acme/api#50", reason: "next-in-now", check: ["github:acme/lib#5"] });
+	// A project whose read is never whole (200 open items): a blocker closed 20 days ago, which the forge keeps in the link and no
+	// done read holds, does not stall the item for good; it too is the starter's to read.
+	const never = { items: [fact("github:acme/api#50", ["github:acme/api#10"])], done: [], repos: [{ member: "github:acme/api", state: "read", cut: true }], cut: true };
+	assert.deepEqual(driveCandidate({ roadmap: now("github:acme/api#50"), facts: never, servedMembers: served }), { would: "github:acme/api#50", reason: "next-in-now", check: ["github:acme/api#10"] });
+	// One the starter found blocked waits, and the next of Now is tried; more than 20 blockers wait for a person.
+	assert.deepEqual(driveCandidate({ roadmap: { lanes: { now: ["github:acme/api#50", "github:acme/api#51"] } }, facts: { ...never, items: [...never.items, fact("github:acme/api#51")] }, servedMembers: served, skip: new Map([["github:acme/api#50", ["github:acme/api#10"]]]) }), { would: "github:acme/api#51", reason: "next-in-now" });
+	const many = Array.from({ length: 21 }, (_, i) => `github:acme/api#${300 + i}`);
+	assert.equal(driveCandidate({ roadmap: now("github:acme/api#50"), facts: { items: [fact("github:acme/api#50", many)], repos: [{ member: "github:acme/api", state: "read" }] }, servedMembers: served }).reason, "waits-for-blockers");
+});
+
+test("Close plan stops a move the host already read: the plan's own write comes first, and a closed plan moves nothing", async () => {
+	const w = await openWorld();
+	w.tick(60_000);
+	w.store.s.current.roadmap.lanes.now = ["github:acme/api#177"];
+	w.store.s.current.id = roadmapId(w.store.s.current.roadmap);
+	w.forge(["github:acme/api#177", "github:acme/api#178", "github:acme/api-docs#179"]);
+	// A person's Close plan lands after the host read the plans and before it moves the next one.
+	const current = w.store.current;
+	let closed = false;
+	w.store.current = async () => {
+		if (!closed) {
+			closed = true;
+			const row = await w.plans.one("api", "c".repeat(16));
+			await w.plans.swap("api", row.id, row.raw, { ...row.plan, state: "closed", closedBy: "ops", endedAt: new Date(w.at()).toISOString(), tasks: row.plan.tasks.map(({ title, text, ...t }) => t) });
+		}
+		return current();
+	};
+	await w.taker.take("api");
+	assert.deepEqual(w.store.s.current.roadmap.lanes.now, ["github:acme/api#177"], "nothing moved into Now");
+	assert.deepEqual([(await w.read()).state, (await w.read()).moved], ["closed", []]);
+});
+
+test("Keep the goal moving never puts back what a person moved: an item the plan put in Now and a person moved to Next stays there", async () => {
+	const w = await openWorld();
+	w.tick(60_000);
+	// The plan put api#176 and api#177 in Now; a person moved api#177 to Next, and api#176 closed.
+	w.store.s.current.roadmap.lanes = { now: [], next: ["github:acme/api#177", "github:acme/api#178", "github:acme/api-docs#179"], later: [], notPlanned: [] };
+	w.store.s.current.id = roadmapId(w.store.s.current.roadmap);
+	w.forge(["github:acme/api#177", "github:acme/api#178", "github:acme/api-docs#179"]);
+	await w.taker.take("api");
+	assert.deepEqual(w.store.s.current.roadmap.lanes.now, ["github:acme/api#178"], "api#178, which the plan put in Next, goes in; api#177 stays where the person put it");
+	assert.deepEqual((await w.read()).moved.map((m) => [m.ref, m.why]), [["github:acme/api#178", "closed"]]);
+});
+
+test("a plan placed whole into Next while Now was full has its first go into Now once there is room, and only one", async () => {
+	const w = world({ lanes: { now: ["github:acme/api#100", "github:acme/api#101"], next: [], later: [], notPlanned: [] } });
+	await w.add([task("One"), task("Two"), task("Three")]);
+	await w.taker.take("api");
+	assert.deepEqual((await w.read()).tasks.map((t) => t.lane), ["next", "next", "next"]);
+	w.tick(60_000);
+	w.store.s.current.roadmap.lanes.now = ["github:acme/api#100"];
+	w.store.s.current.id = roadmapId(w.store.s.current.roadmap);
+	w.store.s.facts = { at: new Date(w.at()).toISOString(), cut: false, repos: [], items: ["github:acme/api#100", "github:acme/api#176", "github:acme/api#177", "github:acme/api#178"].map((ref) => ({ ref, member: "github:acme/api", kind: "issue" })) };
+	await w.taker.take("api");
+	await w.taker.take("api");
+	assert.deepEqual(w.store.s.current.roadmap.lanes.now, ["github:acme/api#100", "github:acme/api#176"]);
+	assert.deepEqual((await w.read()).moved.map((m) => [m.ref, m.why]), [["github:acme/api#176", "room"]]);
+	// That move was the room's, not a close's: a person puts api#177 into Now, api#176 closes, and its close still moves api#178.
+	w.tick(60_000);
+	w.store.s.current.roadmap.lanes = { now: ["github:acme/api#177"], next: ["github:acme/api#178"], later: [], notPlanned: [] };
+	w.store.s.current.id = roadmapId(w.store.s.current.roadmap);
+	w.store.s.facts = { at: new Date(w.at()).toISOString(), cut: false, repos: [], items: ["github:acme/api#177", "github:acme/api#178"].map((ref) => ({ ref, member: "github:acme/api", kind: "issue" })) };
+	await w.taker.take("api");
+	assert.deepEqual(w.store.s.current.roadmap.lanes.now, ["github:acme/api#177", "github:acme/api#178"]);
+	assert.deepEqual((await w.read()).moved.map((m) => [m.ref, m.why]), [["github:acme/api#176", "room"], ["github:acme/api#178", "closed"]]);
+});
+
+test("the room rule moves one issue in a plan's life: a person who takes its issues out of Now again has said so, and nothing closed", async () => {
+	const w = world({ nowLimit: 2 });
+	await w.add([task("One"), task("Two"), task("Three"), task("Four")]);
+	await w.taker.take("api");
+	const open = ["github:acme/api#176", "github:acme/api#177", "github:acme/api#178", "github:acme/api#179"];
+	const facts = () => ({ at: new Date(w.at()).toISOString(), cut: false, repos: [{ member: "github:acme/api", state: "read" }], items: open.map((ref) => ({ ref, member: "github:acme/api", kind: "issue" })) });
+	const rounds = [];
+	for (let round = 0; round < 3; round += 1) {
+		// The person takes the plan's issues out of Now, to the end of Next: their own moves, and nothing closes.
+		const lanes = w.store.s.current.roadmap.lanes;
+		const mine = lanes.now.filter((ref) => open.includes(ref));
+		w.store.s.current.roadmap.lanes = { ...lanes, now: lanes.now.filter((ref) => !mine.includes(ref)), next: [...lanes.next.filter((ref) => !mine.includes(ref)), ...mine] };
+		w.store.s.current.id = roadmapId(w.store.s.current.roadmap);
+		w.tick(60_000);
+		w.store.s.facts = facts();
+		await w.taker.take("api");
+		rounds.push((await w.read()).moved.length);
+	}
+	assert.deepEqual(rounds, [1, 1, 1], "one room move, and none after the person took it out again");
+	assert.deepEqual((await w.read()).moved.map((m) => m.why), ["room"]);
+});
+
+test("an issue made while the plan changed under the host is never lost to it; openedFor is written first", async () => {
+	let w;
+	w = world({ makeItem: async (member, fields, n) => {
+		// Something else writes the plan while the forge makes the issue: the host's next write finds it not as read.
+		const row = await w.plans.one("api", "c".repeat(16));
+		await w.plans.swap("api", row.id, row.raw, { ...row.plan, host: "elsewhere" });
+		return { number: 400 + n, actor: "41" };
+	} });
+	await w.add([task("One")]);
+	await w.taker.take("api");
+	const plan = await w.read();
+	assert.deepEqual([plan.tasks[0].state, plan.tasks[0].ref], ["made", "github:acme/api#401"]);
+	assert.equal(w.work.records.size, 1, "whose it is, on its record");
+});
+
+test("a plan written straight into Valkey is acted on only within a confirm's bounds, and keeps the goal moving 30 days at most", () => {
+	const base = askedPlan({ id: "d".repeat(16), project: "api", goal: "G", by: null, tasks: goalOf({ goal: "G", tasks: [task("One")] }, { members: MEMBERS }).tasks, who: { by: "ops" }, at: T0 });
+	const bad = (t) => planOf(JSON.stringify({ ...base, tasks: [{ ...base.tasks[0], ...t }] }));
+	assert.notEqual(bad({}), null);
+	for (const t of [{ title: "x".repeat(121) }, { title: "two\nlines" }, { text: "ghp_" + "a".repeat(36) }, { text: "a\u0007b" }, { text: "x".repeat(4001) }, { member: "gitlab:grp/ui", text: "Fine.\n/close" }]) assert.equal(bad(t), null, JSON.stringify(t).slice(0, 60));
+	assert.equal(planOf(JSON.stringify({ ...base, tasks: Array.from({ length: 9 }, (_, i) => ({ ...base.tasks[0], n: i + 1 })) })), null, "nine tasks");
+	const long = { ...base, state: "open", until: new Date(T0 + 400 * 86_400_000).toISOString() };
+	assert.equal(planUntil(long), T0 + PLAN_MOVING_MS);
+	assert.match(goalOf({ goal: "G", tasks: [task("A", "gitlab:grp/ui", [], "Do it.\n  /assign @mona")] }, { members: MEMBERS }).refusal, /GitLab takes as a quick action/);
+});
+
+test("the same goal confirmed twice within 15 minutes is one plan: the second names the first", async () => {
+	const w = world();
+	const got = goalOf({ goal: "G", tasks: [task("One")] }, { members: MEMBERS });
+	const digest = planDigest({ project: "api", ...got });
+	assert.equal(planIdOf(digest, T0), planIdOf(digest, T0 + 1000));
+	assert.notEqual(planIdOf(digest, T0), planIdOf(digest, T0 + PLAN_SAME_MS));
+	const plan = askedPlan({ id: planIdOf(digest, T0), project: "api", goal: got.goal, by: null, tasks: got.tasks, who: { by: "ops" }, at: T0, digest });
+	assert.equal((await w.plans.add("api", plan)).outcome, "added");
+	const again = await w.plans.add("api", { ...plan, who: { by: "ops", via: "chat" } });
+	assert.deepEqual([again.outcome, again.plan.who.via], ["same", "new-task"]);
+});
+
+test("a repository that left the project since the confirm makes nothing; a read cut short closes nothing", async () => {
+	const w = world();
+	await w.add([task("One"), task("Two", "github:acme/api-docs")]);
+	w.projects[0].members = MEMBERS.filter((m) => m !== "github:acme/api-docs");
+	await w.taker.take("api");
+	assert.deepEqual((await w.read()).tasks.map((t) => [t.state, t.why ?? null]), [["made", null], ["refused", "member-gone"]]);
+	w.tick(60_000);
+	w.store.s.facts = { at: new Date(w.at()).toISOString(), cut: true, repos: [], items: [] };
+	await w.taker.take("api");
+	assert.equal((await w.read()).tasks[0].closedAt, undefined, "a read cut short says nothing of what closed");
+});

@@ -139,7 +139,7 @@ export function itemsToJudge(read, current) {
  * `readRoadmapItems` over the host's readers (read again here: an item closed since the snapshot is no longer one a plan
  * may place), `checkRoadmapFlag(job)` the live file's project for this job (triggers-file.mjs).
  */
-export function makeCollectRoadmap({ store, projects = () => [], readItems, checkRoadmapFlag = async () => null, driveStore = null, driveTriggers = () => [], busyRefs = async () => new Set(), driveStarter = null, fs = nodeFs, log = () => {}, now = () => Date.now() }) {
+export function makeCollectRoadmap({ store, projects = () => [], readItems, checkRoadmapFlag = async () => null, driveStore = null, driveTriggers = () => [], busyRefs = async () => new Set(), driveStarter = null, planNeeds = async () => new Map(), fs = nodeFs, log = () => {}, now = () => Date.now() }) {
 	return async function collectRoadmap({ job, prepared, project }) {
 		if (typeof project !== "string") return null;
 		const jobId = job?.id ?? null;
@@ -172,17 +172,27 @@ export function makeCollectRoadmap({ store, projects = () => [], readItems, chec
 				const busy = await Promise.resolve(busyRefs(p)).catch(() => null);
 				// What someone's say-so put in Now or pinned there, off the record just kept: an item only the flow put there waits.
 				const [record, pins] = await Promise.all([store.current(p), store.pins(p)]);
-				const said = busy === null ? { would: null, reason: "queue-unread" } : driveCandidate({ roadmap, facts: read, busy, nowLimit: settings.nowLimit, servedMembers: servedMembersOf(drives, entry.members), persons: personsNow(record, pins ?? {}) });
+				// Issue #1310: what each item of a goal's plan needs, which only the plan knows where its issue's text says it.
+				const needs = await Promise.resolve(planNeeds(p)).catch(() => null);
+				const skip = new Map();
+				const candidate = () => (busy === null || needs === null ? { would: null, reason: "queue-unread" } : driveCandidate({ roadmap, facts: read, busy, nowLimit: settings.nowLimit, servedMembers: servedMembersOf(drives, entry.members), persons: personsNow(record, pins ?? {}), needs, skip }));
+				let said = candidate();
 				// Drive's real starts (roadmap-drive-start.mjs): a claim whose item left Now goes, then the item drive would
-				// start is started when every check holds again. Off, stopped or refused, the journal row says so.
+				// start is started when every check holds again. Off, stopped or refused, the journal row says so. Issue #1310:
+				// one the starter finds blocked, reading its blockers alone, waits, and the next item of Now is tried.
 				let started = null;
 				if (driveStarter) {
 					await driveStarter.release(p, roadmap);
-					if (said.would !== null) started = await driveStarter.start({ project: p, would: said.would, facts: read });
+					for (let tries = 0; said.would !== null && tries < 8; tries += 1) {
+						started = await driveStarter.start({ project: p, would: said.would, facts: read });
+						if (started?.outcome !== "blocked") break;
+						skip.set(said.would, Array.isArray(started.on) ? started.on : []);
+						said = candidate();
+					}
 				}
 				// Stamped when the queues were read, not when the collection began: a start between the two is compared with
 				// the row before it, never with one whose busy set already holds the person's own issue.
-				await driveStore.journal(p, { at: new Date(now()).toISOString(), jobId, roadmap: id, would: said.would, reason: said.reason, ...(started !== null && { start: started.outcome, ...(typeof started.jobId === "string" && { startedJob: started.jobId }) }) });
+				await driveStore.journal(p, { at: new Date(now()).toISOString(), jobId, roadmap: id, would: said.would, reason: said.reason, ...(said.waits && { waits: said.waits }), ...(said.check && { check: said.check.slice(0, 8) }), ...(started !== null && { start: started.outcome, ...(typeof started.jobId === "string" && { startedJob: started.jobId }) }) });
 			} catch (error) {
 				log("roadmap_drive_unjournaled", { jobId, project: p, code: typeof error?.code === "string" ? error.code : "error" });
 			}

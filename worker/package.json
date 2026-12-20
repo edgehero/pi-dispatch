@@ -206,6 +206,7 @@
     "./envelope": "./src/envelope.mjs",
     "./allocation": "./src/allocation.mjs",
     "./roadmap-asks": "./src/roadmap-asks.mjs",
+    "./goal-plan": "./src/goal-plan.mjs",
     "./roadmap-drive": "./src/roadmap-drive.mjs",
     "./roadmap-items": "./src/roadmap-items.mjs",
     "./roadmap-lists": "./src/roadmap-lists.mjs",

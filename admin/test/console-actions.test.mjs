@@ -32,6 +32,7 @@ import { closeInbox, markState, readInbox, registerLive } from "@edgehero/pi-dis
 import { requestSandboxEnd } from "@edgehero/pi-dispatch/sandbox-sessions";
 import { ENVELOPE_EXPECTED_LINES, PACKAGE_MOVED_SENTENCE, PACKAGE_NOT_TAKEN_SENTENCE, UPDATES_UNREAD_SENTENCE } from "../src/console/actions.mjs";
 import { switchPartialWords, actionNamed, agentFailure, AGENT_QUEUES_SHORT, AGENT_QUEUES_SHORT_LASTING, agentShortWord, AGENT_REFUSED, AGENT_UNCONFIRMED, PAUSE_SNAPSHOT_TIMEOUT_MS, START_USED } from "../src/console/actions.mjs";
+import { GOAL_FIELDS } from "../src/goal-view.mjs";
 import { ACTIONS, DELETE_LINE_MOVED, SUPERSEDED_UNREAD_SENTENCE, supersededLeftOut, CONFIG_FIX_ACTIONS, atIndex, AUDIT_FAILED, BULK_MAX, CANCEL_TIMEOUT_SENTENCE, capturingAudit, confirmAction, DIFF_LINES_MAX, diffHtmlOf, dryRunFs, lineDiff, PREVIEW_AGAIN, previewAction, previewPaid, reserveText, queueErroredRefusal, queueUnreadRefusal, RESUME_WAITING_UNKNOWN, resumeManyUndo, SNAPSHOT_TIMEOUT_MS, SNAPSHOT_TIMEOUT_SENTENCE, SNAPSHOT_UNREAD_SENTENCE, SWITCH_ERRORED_LINE, SWITCH_QUEUES_NAMED, SWITCH_SILENT_LINE, SWITCH_SHORT_LINES, SWITCH_UNREAD_LINES, switchReadLine, textHtml, TRIGGER_FORM, UNDO_SENTENCES, VALKEY_UNREACHABLE, waitingLine, START_NOW_STILL_LINE, START_NOW_OLDER_LINE, COOLDOWN_CLEAR_LINE, AUTOMATION_DELETE_AFTER, AUTOMATION_DELETE_BACK } from "../src/console/actions.mjs";
 import { CONSOLE_SCRIPT } from "../src/console/script.mjs";
 import { makeConfirmTickets } from "../src/console/confirm.mjs";
@@ -404,6 +405,8 @@ test("the action table: unique names, the audit kind charset, two generated rout
     "cancel-queued": "cancel-queued",
     "start-now": "start-now",
     "task-create": "task-create",
+    // Issue #1310: a goal, its plan's close and a refused task tried again.
+    "plan-create": "plan-create", "plan-close": "plan-close", "plan-task-again": "plan-task-again",
     // pi's draft of one (issue #1358 part 2).
     "task-draft": "task-draft", "task-draft-stop": "task-draft-stop",
     // A task pi-dispatch keeps itself (issue #1358).
@@ -469,7 +472,7 @@ test("the action table: unique names, the audit kind charset, two generated rout
     "package-canary": "package-canary", "package-adopt": "package-adopt", "package-undo": "package-undo",
   });
   // Issue #1359: a dispatcher's resume and a workflow's spend again (the WorkWatchLearn card's paid Resume).
-  assert.deepEqual(ACTIONS.filter((a) => a.paid).map((a) => a.name).sort(), ["dispatcher-resume", "fleet-resume", "fleet-resume-deployment", "folder-task-again", "folder-task-create", "follow-up-again", "follow-up-resume", "host-canary", "model-pool-check", "package-canary", "parked-answer", "project-delete", "project-edit", "project-follow-ups", "question-answer", "queue-resume", "rerun", "resident-add", "resident-edit", "resident-message", "resident-restart", "resident-resume", "retry-all-failed", "retry-failed", "roadmap-update-now", "run-enqueue", "run-fork", "start-now", "starter-apply", "starter-upgrade", "steer", "task-create", "task-draft", "todo-report", "trigger-environment-edit", "trigger-fire", "trigger-fire-elsewhere", "trigger-follow-up", "trigger-run-set", "workflow-resume", "zero-touch-group"]);
+  assert.deepEqual(ACTIONS.filter((a) => a.paid).map((a) => a.name).sort(), ["dispatcher-resume", "fleet-resume", "fleet-resume-deployment", "folder-task-again", "folder-task-create", "follow-up-again", "follow-up-resume", "host-canary", "model-pool-check", "package-canary", "parked-answer", "plan-create", "project-delete", "project-edit", "project-follow-ups", "question-answer", "queue-resume", "rerun", "resident-add", "resident-edit", "resident-message", "resident-restart", "resident-resume", "retry-all-failed", "retry-failed", "roadmap-update-now", "run-enqueue", "run-fork", "start-now", "starter-apply", "starter-upgrade", "steer", "task-create", "task-draft", "todo-report", "trigger-environment-edit", "trigger-fire", "trigger-fire-elsewhere", "trigger-follow-up", "trigger-run-set", "workflow-resume", "zero-touch-group"]);
   assert.deepEqual(ACTIONS.filter((a) => a.bulk).map((a) => a.name).sort(), ["cancel-all-held", "remove-all-failed", "retry-all-failed"]);
   assert.equal(BULK_MAX, RM.BULK_MAX, "the console's bulk bound is job-actions' own");
 });
@@ -497,6 +500,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "folder-task-create": ["project", "folder", "title", "body", "doneWhen", "flow", "model", "maxTurns", "image", "uncommitted"],
     "folder-task-again": ["item", "n", "on", "note", "uncommitted"], "folder-task-apply": ["item"], "folder-task-put-back": ["item"], "folder-task-drop": ["item"],
     "task-create": ["project", "repository", "automation", "digest", "title", "body", "doneWhen", "start", "only", "flow", "model", "maxTurns", "image"],
+    "plan-create": [...GOAL_FIELDS], "plan-close": ["project", "plan"], "plan-task-again": ["project", "plan", "task"],
     "retry-failed": ["jobId", "queue"], "remove-failed": ["jobId", "queue"], "retry-all-failed": ["queue", "repo"], "remove-all-failed": ["queue", "repo"],
     "run-fork": ["jobId", "entry", "position", "point", "provider", "model", "thinking", "message"],
     "trigger-fire": ["index", "after", "pageDigest"],
@@ -539,7 +543,8 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
   // Issue #1470: a To do reported, ticked, held until a day, and released. Issue #1359: an automation switched off, on, and named,
   // and deleted from its History tab with the tasks it has in line.
   // Issue #1359 (row 11): Fire now on another machine's schedule, Copy the triggers file and its Put back, and a log read on its machine.
-  assert.equal(ACTIONS.length, 184 + SETUP_ACTION_NAMES.length);
+  // Issue #1310: a goal's plan-create, plan-close and plan-task-again.
+  assert.equal(ACTIONS.length, 187 + SETUP_ACTION_NAMES.length);
   for (const name of CONFIG_FIX_ACTIONS) FIELDS[name].push("becauseRun");
   assert.deepEqual(Object.keys(FIELDS).sort(), ACTIONS.map((a) => a.name).sort());
   for (const a of ACTIONS) {
@@ -782,6 +787,12 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["task-draft-stop", { target: "task-draft-0123456789abcdef", payload: { id: "0123456789abcdef" } }, twice("Ask for another draft on New task."), null, "Stop the draft", "Stopped pi's draft"],
     ["task-create", { target: "github:acme/web", reserve: r(2_000_000) }, twice("The issue stays on its forge, where nothing is deleted from here; cancel its run on its task."), null, "Create task for up to $2.00", "Asked a machine to open an issue on github:acme/web and start its run"],
     ["task-create", { target: "github:acme/web", free: true, reserve: null }, twice("The issue stays on its forge, where nothing is deleted from here: close it there."), null, "Open the issue", "Asked a machine to open an issue on github:acme/web"],
+    // Issue #1310: a goal with nothing that starts by itself, one drive starts with the most it may cost, and one with no amount.
+    ["plan-create", { target: "roadmap:api:plans", free: true, payload: { project: "api", n: 4, most: null } }, twice("The issues stay open on their forge, since nothing is deleted there. Close plan stops what would still move by itself, and each issue can be taken off the roadmap."), null, "Create 4 issues", "Asked the machine that keeps api's roadmap to open 4 issues and place them"],
+    ["plan-create", { target: "roadmap:api:plans", free: false, payload: { project: "api", n: 4, most: 25_200_000 } }, twice("The issues stay open on their forge, since nothing is deleted there. Close plan stops what would still move by itself, and each issue can be taken off the roadmap."), null, "Create 4 issues, for up to $25.20", "Asked the machine that keeps api's roadmap to open 4 issues and place them"],
+    ["plan-create", { target: "roadmap:api:plans", free: false, payload: { project: "api", n: 2, most: null } }, twice("The issues stay open on their forge, since nothing is deleted there. Close plan stops what would still move by itself, and each issue can be taken off the roadmap."), null, "Create 2 issues and let drive start them", "Asked the machine that keeps api's roadmap to open 2 issues and place them"],
+    ["plan-close", { target: "roadmap:api:plans", payload: { project: "api", plan: "0f1e2d3c4b5a6978" } }, twice("A closed plan stays closed. Its issues and their places are yours to move, and a new goal makes a new plan."), null, "Close plan", "Closed a plan of api"],
+    ["plan-task-again", { target: "roadmap:api:plans", payload: { project: "api", plan: "0f1e2d3c4b5a6978", task: 4 } }, twice("Once it is made, the issue stays open on its forge."), null, "Open task 4", "Asked the machine that keeps api's roadmap to open task 4 of a plan again"],
     ["folder-task-create", { target: "ops", reserve: r(2_000_000) }, twice("Cancel its run on its task, or drop the task. The folder is not changed by it."), null, "Create task for up to $2.00", "Made a task of ops; its machine starts pi on it"],
     ["folder-task-again", { target: "local:ops#15", reserve: r(2_000_000) }, twice("Cancel its run on its task. The folder is not changed by it."), null, "Run it again for up to $2.00", "ops-15 runs again"],
     ["folder-task-apply", { target: "local:ops#15" }, twice("Nothing is committed, so git in the folder shows what changed, and puts back what it had."), null, "Apply to the folder", "Asked its machine to apply ops-15 to the folder"],
@@ -3976,7 +3987,7 @@ test("issue #1166: question-answer's two previews: a skill's question is a paid 
   assert.ok(String(doneBannerHtml(change)).includes(` No undo: ${esc(UNDO_SENTENCES.residentAnswer)}</p>`));
   assert.equal(ACTIONS.find((a) => a.name === "question-answer").paid, true, "the action itself stays paid");
   // Issue #1266: and a message to a resident, free for a writer or a side with no model.
-  assert.deepEqual(ACTIONS.filter((a) => a.mayBeFree === true).map((a) => a.name), ["question-answer", "todo-report", "resident-message", "task-create", "project-edit", "project-follow-ups", "project-delete", "resident-add", "resident-edit", "starter-upgrade", "trigger-environment-edit", "trigger-run-set", "trigger-follow-up"], "the actions that opt in");
+  assert.deepEqual(ACTIONS.filter((a) => a.mayBeFree === true).map((a) => a.name), ["question-answer", "todo-report", "resident-message", "task-create", "plan-create", "project-edit", "project-follow-ups", "project-delete", "resident-add", "resident-edit", "starter-upgrade", "trigger-environment-edit", "trigger-run-set", "trigger-follow-up"], "the actions that opt in");
 });
 
 // Issue #1462 (fix 7 of the review): a resident's To do's report reaches its inbox and starts no run, so its Confirm is the plain one,
@@ -11944,6 +11955,50 @@ test("issue #1441: no card of the fleet chat opens an action that is a person's 
     assert.ok(error !== CHAT_PERSON_REFUSAL && error !== PAGE_ASK_NOT_THIS, `${name}: ${error}`);
   }
   assert.deepEqual(c.audit.rows.filter((row) => row.action === "write" && row.outcome === "ok"), [], "nothing was written");
+});
+
+// ---- A goal as several tasks (issue #1310, REQ-NEW-TASK "A goal"): kept for the host, closed, a refused task tried again --------
+
+test("issue #1310: a goal's preview keeps nothing, its confirm keeps its plan for the host as the person's, audited first; Close plan and Try this one again; no agent and no tool", async () => {
+  const { paths } = deployment();
+  writeFileSync(paths.projectsFile, JSON.stringify({ version: 2, projects: [{ id: "api", members: ["github:acme/api"], roadmap: { mode: "keep", nowLimit: 2 } }] }));
+  const goalTriggers = [{ on: { type: "cron", id: "roadmap-api", pattern: "0 6 * * *" }, run: { kind: "local", folder: "/srv/api", flow: "roadmap-keeper", task: "Keep the roadmap.", roadmap: { project: "api" } } }, { on: { type: "label", any: ["pi:fix"] }, run: { kind: "github", flow: "fix", roadmapDrive: { project: "api" } } }];
+  writeFileSync(paths.triggersPath, triggersFileText(goalTriggers, { triggers: goalTriggers }));
+  const roadmap = { version: 1, project: "api", lanes: { now: ["github:acme/api#1"], next: [], later: [], notPlanned: [] }, why: {}, forecast: {}, dependsOn: {} };
+  const plans = new Map();
+  const fake = {
+    read: async () => ({ current: { id: roadmapId(roadmap), roadmap }, drive: { real: null, stopped: null }, plans: [...plans.values()].map((raw) => JSON.parse(raw)) }),
+    addPlan: async (project, plan) => (plans.set(plan.id, JSON.stringify(plan)), { outcome: "added", plan }),
+    plan: async (project, id) => (plans.has(id) ? { id, raw: plans.get(id), plan: JSON.parse(plans.get(id)) } : { none: true }),
+    swapPlan: async (project, id, raw, next) => (plans.get(id) === raw ? (plans.set(id, JSON.stringify(next)), { outcome: "swapped" }) : { outcome: "lost" }),
+  };
+  const c = await start({ paths, a: { roadmap: fake } });
+  const body = { project: "api", goal: "Exports by mail", title1: "Keep a schedule", repository1: "github:acme/api", text1: "Five at most.", title2: "Mail a link", repository2: "github:acme/api", "needs2-1": true };
+  const p = await c.act("plan-create", body);
+  assert.equal(p.status, 200, p.text);
+  assert.deepEqual([p.json().kind, p.json().paid, p.json().confirmLabel], ["plan-create", false, "Create 2 issues"]);
+  assert.match(p.json().summary.join("\n"), /Puts task 1 into Now, which then holds 2 of its 2, and task 2 into Next/);
+  assert.equal(plans.size, 0, "a preview keeps nothing");
+  const done = await c.confirm("plan-create", p.json().ticket);
+  assert.equal(done.status, 200, done.text);
+  const [plan] = [...plans.values()].map((raw) => JSON.parse(raw));
+  assert.deepEqual([plan.state, plan.who.by, plan.tasks.map((t) => t.title)], ["asked", "alice", ["Keep a schedule", "Mail a link"]]);
+  assert.deepEqual(c.audit.rows.filter((r) => r.kind === "plan-create" && r.action.startsWith("write")).map((r) => [r.action, r.target, r.outcome]), [["write", "roadmap:api:plans", "ok"], ["write-applied", "roadmap:api:plans", "ok"]]);
+  assert.ok(!JSON.stringify(c.audit.rows).includes("Five at most"), "the words are on the plan, never in the audit log");
+  // An agent token makes no goal, and asks for no Try this one again.
+  const agent = await c.cookieFor(AGENT_TOKEN);
+  assert.equal((await c.act("plan-create", body, agent)).status, 403);
+  // Try this one again: a refused task, then Close plan, which moves nothing back.
+  plans.set(plan.id, JSON.stringify({ ...plan, state: "open", tasks: plan.tasks.map((t, i) => (i === 0 ? { ...t, state: "refused", why: "forge-refused", status: 403 } : { ...t, state: "unknown", why: "no-answer", text: undefined })) }));
+  const again = await c.act("plan-task-again", { project: "api", plan: plan.id, task: 1 });
+  assert.equal(again.status, 200, again.text);
+  assert.equal((await c.confirm("plan-task-again", again.json().ticket)).status, 200);
+  assert.equal(JSON.parse(plans.get(plan.id)).tasks[0].state, "asked");
+  const close = await c.act("plan-close", { project: "api", plan: plan.id });
+  assert.equal(close.status, 200, close.text);
+  assert.equal((await c.confirm("plan-close", close.json().ticket)).status, 200);
+  assert.deepEqual([JSON.parse(plans.get(plan.id)).state, JSON.parse(plans.get(plan.id)).closedBy], ["closed", "alice"]);
+  assert.equal((await c.act("plan-close", { project: "api", plan: plan.id })).status, 400, "closed already");
 });
 
 // ---- Create task (issue #1358, REQ-NEW-TASK): what a person's confirm asks a worker for, and who may never ask -------------------

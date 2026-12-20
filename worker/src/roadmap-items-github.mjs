@@ -26,7 +26,7 @@ export const ISSUES_QUERY = `query($owner: String!, $name: String!, $after: Stri
         number title updatedAt author { login }
         parent { number repository { nameWithOwner } }
         subIssues(first: ${ROADMAP_LINKS_MAX}) { ${LINK} }
-        blockedBy(first: ${ROADMAP_LINKS_MAX}) { ${LINK} }
+        blockedBy(first: ${ROADMAP_LINKS_MAX}) { totalCount ${LINK} }
         blocking(first: ${ROADMAP_LINKS_MAX}) { ${LINK} }
       }
     }
@@ -40,6 +40,16 @@ export const PULLS_QUERY = `query($owner: String!, $name: String!, $after: Strin
     }
   }
 }`;
+
+/**
+ * Issue #1310: whether a connection may hold more than its answer listed (`totalCount`, asked beside the first
+ * `ROADMAP_LINKS_MAX` blockers; an answer with no count and a full page may too): an issue's "blocked by" links are then not
+ * read whole, and drive waits for a person.
+ */
+const moreThanListed = (connection) => {
+	const listed = Array.isArray(connection?.nodes) ? connection.nodes.length : 0;
+	return Number.isSafeInteger(connection?.totalCount) ? connection.totalCount > listed : listed >= ROADMAP_LINKS_MAX;
+};
 
 /** GitHub's link nodes as `{ path, number }`: the other repository's `owner/name`, or the item's own. */
 const links = (connection) => (Array.isArray(connection?.nodes) ? connection.nodes : []).map((n) => ({ path: n?.repository?.nameWithOwner ?? null, number: n?.number }));
@@ -86,6 +96,7 @@ export function githubRoadmapReader({ request }) {
 				kind: "issue", number: n?.number, title: n?.title, updatedAt: n?.updatedAt, draft: false, author: n?.author?.login ?? null,
 				parent: n?.parent ? { path: n.parent.repository?.nameWithOwner ?? null, number: n.parent.number } : null,
 				children: links(n?.subIssues), blockedBy: links(n?.blockedBy), blocks: links(n?.blocking),
+				...(moreThanListed(n?.blockedBy) && { linksUnread: true }),
 			})),
 			...pulls.nodes.map((n) => ({ kind: "pr", number: n?.number, title: n?.title, updatedAt: n?.updatedAt, draft: n?.isDraft === true, author: n?.author?.login ?? null, closes: links(n?.closingIssuesReferences) })),
 		];
@@ -192,7 +203,7 @@ export const ITEM_QUERY = `query($owner: String!, $name: String!, $number: Int!)
         number state updatedAt
         parent { number repository { nameWithOwner } }
         subIssues(first: ${ROADMAP_LINKS_MAX}) { ${LINK} }
-        blockedBy(first: ${ROADMAP_LINKS_MAX}) { ${LINK} }
+        blockedBy(first: ${ROADMAP_LINKS_MAX}) { totalCount ${LINK} }
         blocking(first: ${ROADMAP_LINKS_MAX}) { ${LINK} }
       }
       ... on PullRequest { number state isDraft updatedAt closingIssuesReferences(first: ${ROADMAP_LINKS_MAX}) { ${LINK} } }
@@ -212,14 +223,14 @@ export function githubRoadmapItemReader({ request }) {
 		if (n === null || n === undefined) return { missing: true };
 		if (n.state !== "OPEN") return { closed: true };
 		if (n.__typename === "PullRequest") return { item: { kind: "pr", number: n.number, updatedAt: n.updatedAt, draft: n.isDraft === true, closes: links(n.closingIssuesReferences) } };
-		return { item: { kind: "issue", number: n.number, updatedAt: n.updatedAt, draft: false, parent: n.parent ? { path: n.parent.repository?.nameWithOwner ?? null, number: n.parent.number } : null, children: links(n.subIssues), blockedBy: links(n.blockedBy), blocks: links(n.blocking) } };
+		return { item: { kind: "issue", number: n.number, updatedAt: n.updatedAt, draft: false, parent: n.parent ? { path: n.parent.repository?.nameWithOwner ?? null, number: n.parent.number } : null, children: links(n.subIssues), blockedBy: links(n.blockedBy), blocks: links(n.blocking), ...(moreThanListed(n.blockedBy) && { linksUnread: true }) } };
 	};
 }
 
 /**
  * MAKE ONE (issue #1294): a new issue on `repo`, `POST /repos/{owner}/{repo}/issues` with the person's title and
  * description, made with the worker's own identity (the App's token, minted with Issues write for that repository).
- * Answers `{ number, actor }`, `actor` the id of the account that opened it, as text; a refusal throws with GitHub's HTTP
+ * Answers `{ number, actor, id }`, `actor` the id of the account that opened it, as text, `id` the issue's own id; a refusal throws with GitHub's HTTP
  * `status`, and anything that is not an answer (a timeout, which Octokit throws as a 500) throws too: the caller never
  * asks again (roadmap-asks.mjs, new-task-taker.mjs). Measured on github.com, 2026-12-08: a 201 whose body's `number` is
  * the new issue's.
@@ -229,6 +240,7 @@ export function githubRoadmapMaker({ request }) {
 		const parts = String(repo).split("/");
 		if (parts.length !== 2 || parts.some((p) => p === "")) throw Object.assign(new Error("not an owner/name repository"), { notSent: true });
 		const res = await request("POST /repos/{owner}/{repo}/issues", { owner: parts[0], repo: parts[1], title, ...(typeof body === "string" && body !== "" && { body }) });
-		return { number: res?.data?.number, ...openedBy(res?.data?.user?.id) };
+		// Its own id too (issue #1310): GitHub's blocked-by link names the issue that blocks by that id, never by its number.
+		return { number: res?.data?.number, ...openedBy(res?.data?.user?.id), ...(Number.isSafeInteger(res?.data?.id) && { id: res.data.id }) };
 	};
 }

@@ -21,6 +21,8 @@
  * said as not known, never as none. A viewer reads every field and number with no button; an agent token reads ids, counts
  * and closed words, may stop all merging, and cannot set a grant or resume merging.
  */
+import { formatMicros } from "@edgehero/pi-dispatch/money";
+import { chainBuildOf } from "../../chain-view.mjs";
 import { automationNameProblem } from "@edgehero/pi-dispatch/automation-name";
 import { APPLIES_GROUPS, APPLIES_ON_WORDS, APPLIES_STATE_WORDS } from "../../applies-view.mjs";
 import { followUpSettingsOf } from "../../follow-up-view.mjs";
@@ -33,7 +35,7 @@ import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { foldHtml, needItemHtml } from "../needs-you.mjs";
 import { boardOf } from "../task-board.mjs";
-import { canAct, changesOffered, count, exactTimeHtml, noChangeText, plural, schedulesShort, shownPath, snapshotMissingText } from "./common.mjs";
+import { canAct, changesOffered, count, exactTimeHtml, noChangeText, plural, runCost, schedulesShort, shownPath, snapshotMissingText } from "./common.mjs";
 import { ELSEWHERE_WORDS, copyActs, putBackActs } from "./elsewhere-parts.mjs";
 import { ruleSentence } from "./automation.mjs";
 import { fileTrouble } from "./config.mjs";
@@ -50,8 +52,10 @@ export const AUTOMATION_WORDS = Object.freeze({
   itsTasks: "Its tasks",
   chainTitle: "Its chain",
   chainHelp: Object.freeze({ what: "Its chain", body: "The line a task follows. The boxes are this automation's fields; one that is not set is dashed and names what would set it. The steps inside Build are the repository's, read at the commit each job pins: labels that add no tool, stage or permission.", docs: "docs/workflows.md#say-what-a-skills-steps-are" }),
-  chainCounts: "Counts wait for #1310",
-  chainCountsText: "How many passed each stage over 30 days, how many went to a person and what was paid show here once the chain's counts land. A review of its own on any automation, run.review, comes with it too. What it ran and paid is under History.",
+  chainCounts: "A review of its own waits for #1310's next part",
+  chainCountsText: "This automation holds no merge grant, so no second agent reads its changes. A review on any automation (run.review), with what it found and what it sent to a person, comes with #1310's next part, and is counted here then. What its runs did and paid is under History.",
+  chainUnread: "not known now",
+  chainSchedule: "not counted for a schedule: its runs work on no issue, so no pull request is tied to it",
   folderNeeds: "needs a repository",
   mergeNotHere: "it opens no pull request: it works in a folder",
   appliesTitle: "What applies to its jobs",
@@ -329,6 +333,64 @@ function modelWords(t) {
   return typeof t.provider === "string" ? `${model}, on ${t.provider}` : model;
 }
 
+/**
+ * What stands under a box of the chain (issue #1310): its counts over 30 days from the page's read of the items' records
+ * (`chain-view.mjs`), with what went to a person there leading to its Tasks tab. Not known is said, never 0; a read cut short says
+ * "at least". Null where the page made no read of them.
+ */
+function chainUnder(view, t, stage) {
+  if (stage === "build") return buildUnder(view, t);
+  // A schedule on a repository: its runs start on no issue, so no work record ties a pull request, its review or its merge to it.
+  // Checks says so; Review and Land stand blank beside it.
+  if (t.type === "cron" && ["checks", "review", "land"].includes(stage)) return stage === "checks" ? AUTOMATION_WORDS.chainSchedule : null;
+  const c = view.data?.chain ?? null;
+  if (c === null || c === undefined) return null;
+  if (c.unread) return AUTOMATION_WORDS.chainUnread;
+  const least = c.partial ? "at least " : "";
+  const paid = (micros) => (micros > 0 ? ` · $${formatMicros(micros)} paid` : "");
+  const toYou = (n, words) => toYouHtml(view, t, n, words);
+  if (stage === "checks") return c.checks.prs === 0 ? "no pull request in 30 days" : `${least}${c.checks.passedFirst} of ${c.checks.prs} passed first time`;
+  if (stage === "review") return c.review.reviewed === 0 ? null : `${least}${c.review.reviewed} reviewed${paid(c.review.paidMicros)}`;
+  if (stage === "repair") return c.repair.sent === 0 && c.repair.toPerson === 0 ? null : html`${least}${c.repair.sent} sent · ${c.repair.green} turned green${toYou(c.repair.toPerson, (w) => `came to ${w}`)}${paid(c.repair.paidMicros)}`;
+  if (stage === "land") return c.land.merged === 0 ? null : `${least}${c.land.merged} merged`;
+  return null;
+}
+
+/** What went to a person, leading to the Tasks tab with what stands there. */
+function toYouHtml(view, t, n, words) {
+  if (n === 0) return null;
+  const href = hrefOf("trigger-tasks", { index: t.index, show: "open" });
+  const said = `${n} ${words(operatorOf(view) ? "you" : "a person")}`;
+  return href === null ? html` · ${said}` : html` · <a class="link" href="${href}">${said}</a>`;
+}
+
+/**
+ * Build's counts (issue #1310): the automation's own runs over 30 days, from the history its page reads (`chainBuildOf`), so a
+ * schedule's runs, which make no work record, count too. Not known where the history was not read; at least where it was cut short.
+ */
+function buildUnder(view, t) {
+  const d = view.data?.triggerDetail ?? null;
+  if (d === null || d.historyUnread === true || !Array.isArray(d.history) || agentOf(view)) return agentOf(view) ? null : AUTOMATION_WORDS.chainUnread;
+  const subs = Array.isArray(view.data?.subscriptions) ? view.data.subscriptions : [];
+  const b = chainBuildOf(d.history, { now: Number.isFinite(view.now) ? view.now : Number.isFinite(view.data?.now) ? view.data.now : Date.now(), costOf: (r) => runCost(r, subs) });
+  // A floor where the history was cut short, or the fleet's window of runs (the newest 1,000) may not hold them all.
+  const least = d.historyIncomplete === true || view.data?.snapshot?.recordsWhole !== true ? "at least " : "";
+  if (b.started === 0) return least === "" ? "nothing started in 30 days" : AUTOMATION_WORDS.chainUnread;
+  return html`${least}${b.started} started${toYouHtml(view, t, b.asked, (w) => `went to ${w}`)}${b.paidMicros > 0 ? ` · $${formatMicros(b.paidMicros)} paid` : ""}`;
+}
+
+/**
+ * Plan (issue #1310): a goal on New task plans tasks for the project whose goals this automation works on, and its plans over 30
+ * days are counted; an automation that works on no project's goals has no Plan of its own.
+ */
+function planBox(view) {
+  const p = view.data?.chainPlans ?? null;
+  const goal = canAct(view) && changesOffered(view) ? html`<a class="link" href="${hrefOf("task-new", { goal: "1", ...(typeof p?.project === "string" ? { project: p.project } : {}) })}">Plan a goal</a>` : null;
+  if (p === null || typeof p.project !== "string") return box({ icon: "flag", name: "Plan", small: "Not set: a goal on New task plans its tasks", under: goal, off: true });
+  const said = p.unread ? AUTOMATION_WORDS.chainUnread : p.plans.length === 0 ? "no plan in 30 days" : `${p.plans.length} ${p.plans.length === 1 ? "plan" : "plans"} · ${p.plans.reduce((n, plan) => n + plan.tasks.filter((t) => t.state === "made").length, 0)} issues opened`;
+  return box({ icon: "flag", name: "Plan", small: `a goal on New task plans its tasks for ${p.project}`, under: goal === null ? said : html`${said} · ${goal}` });
+}
+
 /** One box of the chain: its icon, name, how it is set, and what stands under it. */
 const box = ({ icon, name, small, under = null, off = false }) => html`<li class="ch${off ? " ch--off" : ""}">${ui.icon(icon, { size: "sm" })}<b>${name}</b><small>${small}</small>${under === null ? null : html`<span>${under}</span>`}</li>`;
 
@@ -347,7 +409,8 @@ function insideBuild(view) {
 /**
  * `p-wa1-chain`: Plan, Build, Checks, Review, Repair, Land (#1310), each as this automation's fields set it, one that is not
  * set dashed with the field that would set it. On a schedule in a folder, the four that need a repository say so and name no
- * field. Each box's counts over 30 days wait for #1310, which a tile under them names.
+ * field. Under each box its counts over 30 days (`chainUnder`, issue #1310): how many passed it, how many went to a person there and
+ * what was paid. A review of its own on an automation with no merge grant (`run.review`) is #1310's next part, which a tile names.
  */
 export function automationChain(view) {
   const t = automationOf(view);
@@ -356,31 +419,30 @@ export function automationChain(view) {
   const folder = t.type === "cron" && typeof t.repository !== "string";
   const grant = t.mergeGrant && typeof t.mergeGrant === "object" ? t.mergeGrant : null;
   const settings = agentOf(view) ? null : followUpSettingsOf(t, { deployment: view.data?.followUps?.deployment ?? null });
-  const goal = canAct(view) && changesOffered(view) ? html`<a class="link" href="${hrefOf("task-new", { goal: "1" })}">Plan a goal</a>` : null;
   const needs = (icon, name) => box({ icon, name, small: `Not here: it ${AUTOMATION_WORDS.folderNeeds}, and this one works in a folder`, off: true });
-  const build = box({ icon: "bolt", name: "Build", small: typeof t.command === "string" ? html`the command ${code(t.command)}` : html`the skill ${t.flow ?? "the deployment's flow"}, on ${modelWords(t)}` });
+  const build = box({ icon: "bolt", name: "Build", small: typeof t.command === "string" ? html`the command ${code(t.command)}` : html`the skill ${t.flow ?? "the deployment's flow"}, on ${modelWords(t)}`, under: chainUnder(view, t, "build") });
   const review = grant?.review
-    ? box({ icon: "eye", name: "Review", small: `its merge grant's second agent: the skill ${grant.review.flow}, read only${grant.review.maxCostUsd ? `, $${grant.review.maxCostUsd} at most` : ""}` })
+    ? box({ icon: "eye", name: "Review", small: `its merge grant's second agent: the skill ${grant.review.flow}, read only${grant.review.maxCostUsd ? `, $${grant.review.maxCostUsd} at most` : ""}`, under: chainUnder(view, t, "review") })
     : box({ icon: "eye", name: "Review", small: "Not set: no second agent reads the change", under: span("run.mergeGrant"), off: true });
   // An agent's copy of the row holds no follow-up settings (`agentReadProjection`), so its box claims neither way.
   const repair = agentOf(view)
     ? box({ icon: "rerun", name: "Repair", small: "its follow-ups are not in an agent’s read" })
     : settings !== null && settings.none === undefined && settings.mode === "on"
-    ? box({ icon: "rerun", name: "Repair", small: `follow-ups, back to checks: at most ${plural(settings.maxTries, "try", "tries")} a pull request` })
+    ? box({ icon: "rerun", name: "Repair", small: `follow-ups, back to checks: at most ${plural(settings.maxTries, "try", "tries")} a pull request`, under: chainUnder(view, t, "repair") })
     : settings !== null && settings.none === undefined && settings.mode === "shadow"
       ? box({ icon: "rerun", name: "Repair", small: "follow-ups in shadow: what they would send is recorded, and nothing is sent", under: span("run.followUp"), off: true })
       : box({ icon: "rerun", name: "Repair", small: settings?.none === "session" ? "Not set: follow-ups go on in its session, and it keeps none" : "Not set: no follow-up goes back to a pull request", under: settings?.none === "session" ? html`${span("run.resume")} ${span("run.followUp")}` : span("run.followUp"), off: true });
   const land = grant?.mode === "merge"
-    ? box({ icon: "pr", name: "Land", small: "its merge grant merges, once every condition holds" })
+    ? box({ icon: "pr", name: "Land", small: "its merge grant merges, once every condition holds", under: chainUnder(view, t, "land") })
     : grant !== null
-      ? box({ icon: "pr", name: "Land", small: `${you === "you" ? "you merge" : "a person merges"}; the merge grant is in shadow` })
+      ? box({ icon: "pr", name: "Land", small: `${you === "you" ? "you merge" : "a person merges"}; the merge grant is in shadow`, under: chainUnder(view, t, "land") })
       : t.mayMerge === true
-        ? box({ icon: "pr", name: "Land", small: "its agent may merge, through the forge's checks and approvals" })
-        : box({ icon: "pr", name: "Land", small: `Not set: ${you} merge${you === "you" ? "" : "s"}, on the forge`, under: span("run.mergeGrant"), off: true });
+        ? box({ icon: "pr", name: "Land", small: "its agent may merge, through the forge's checks and approvals", under: chainUnder(view, t, "land") })
+        : box({ icon: "pr", name: "Land", small: `Not set: ${you} merge${you === "you" ? "" : "s"}, on the forge`, under: html`${span("run.mergeGrant")}${chainUnder(view, t, "land") === null ? null : html` · ${chainUnder(view, t, "land")}`}`, off: true });
   const boxes = [
-    box({ icon: "flag", name: "Plan", small: "Not set: a goal on New task plans its tasks", under: goal, off: true }),
+    planBox(view),
     build,
-    folder ? needs("done", "Checks") : box({ icon: "done", name: "Checks", small: "the repository's own CI" }),
+    folder ? needs("done", "Checks") : box({ icon: "done", name: "Checks", small: "the repository's own CI", under: chainUnder(view, t, "checks") }),
     folder ? needs("eye", "Review") : review,
     folder ? needs("rerun", "Repair") : repair,
     folder ? needs("pr", "Land") : land,
@@ -388,7 +450,9 @@ export function automationChain(view) {
   const fold = insideBuild(view);
   // A page that could not read the deployment offers no change (issue #988), its switch among them: said once, at its head's card.
   const none = canAct(view) && !changesOffered(view) ? html`<p class="wf-sys__l">${noChangeText(view)}</p>` : null;
-  return wfCard({ title: AUTOMATION_WORDS.chainTitle, help: AUTOMATION_WORDS.chainHelp, sub: "last 30 days", body: html`${none}<ol class="chs">${boxes}</ol>${fold}${tile(AUTOMATION_WORDS.chainCounts, AUTOMATION_WORDS.chainCountsText)}` });
+  // Review's own counts on an automation with no merge grant wait for #1310's review on any trigger (`run.review`): a tile names it.
+  const reviewTile = folder || grant?.review ? null : tile(AUTOMATION_WORDS.chainCounts, AUTOMATION_WORDS.chainCountsText);
+  return wfCard({ title: AUTOMATION_WORDS.chainTitle, help: AUTOMATION_WORDS.chainHelp, sub: "last 30 days", body: html`${none}<ol class="chs">${boxes}</ol>${fold}${reviewTile}` });
 }
 
 /** The page of a row the file does not hold: the card's "No such row", with the way back to Automations. */

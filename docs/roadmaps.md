@@ -192,6 +192,36 @@ Your title and description are kept only until the host has made the issue (or t
 shows them. While something is being added or made, the page draws the board again every few seconds, never while you
 type in its boxes.
 
+### A plan from a goal
+
+A goal of up to 8 tasks for this project, written in [New task](console.md#a-goal-as-several-tasks) or drafted by the fleet
+chat, becomes a **plan** once a person confirms it (issue #1310, [the delivery chain](workflows.md#the-delivery-chain)). The
+host that keeps the roadmap takes it on its next tick, as it takes an add or a make: it opens each issue with pi-dispatch's own
+identity, says what waits on what ("blocked by" on Forgejo, "Needs #12" in the text on GitHub, GitLab and Azure DevOps),
+and places each as the confirming person's move: into Now while it has room under its limit, else into Next. A plan never
+puts an item past the Now limit, and it starts nothing and adds no label.
+
+While the plan is open, for 30 days after its confirm at most, each of its issues that a whole read finds closed lets the next
+one of it still in Next into Now, once Now has room, as that same person's placement (the log row names the plan). An item a
+person moved to Later, dropped or pinned is passed over. Every item a plan placed carries the mark **from a plan** on the
+lanes, and the plan stands beside them in short: its words (an operator's alone), how many of it are done, its state, who
+confirmed it and when, until when it keeps moving, what stands in Now and what goes there next, with **Open the plan** and
+**Close plan**, which moves nothing back. A viewer reads its state, its counts and its references with their lanes.
+
+Drive starts an item of Now only once nothing that blocks it is open: a "blocked by" link the read found, or an issue a plan
+says the item needs, which drive reads from the plan wherever it stands in the text (a plan that ended says nothing more). A
+blocker counts as closed only where its own repository was read whole and no longer holds it, or the forge says so when drive
+reads it alone just before a start: one in a repository the project does not hold, one reopened since, one added since the
+read and one a task of the plan whose issue nobody knows all wait. An item with more than 20 blockers waits for you, and so
+does one whose own links could not be read whole just before the start. The Drive
+card says which item waits for which, and drive tries the next item of Now meanwhile.
+
+GitHub's "blocked by" link is written from GitHub's documented REST API (`POST .../dependencies/blocked_by`, naming the
+blocking issue by its own id) and has not been measured on github.com, so it is off (`GITHUB_BLOCKED_BY_MEASURED`): until a
+person measures it there, what a task needs stands in its text on GitHub too. Forgejo's was measured on Forgejo 15. A link the
+forge refuses (a repository with dependencies switched off answers 404) is said on the plan's page, and its issue is there
+all the same.
+
 ### What holds an item, and what depends on what
 
 Each item on the lanes says what it is doing now:

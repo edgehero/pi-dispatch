@@ -49,6 +49,9 @@ export const TOOL_ACTIONS = Object.freeze({
   // record, `question-answer` (issue #1470: for a To do, `todo-report` or `todo-hold`). Policy `chat-card`: no tool applies it (`executeToolAction` refuses it first); the fleet
   // chat only drafts the card, which the person confirms in their own session (`chat-service.mjs`).
   dispatch_answer: "parked-answer",
+  // Issue #1310: a goal as several tasks, a card bound to its very body the person confirms in their own session (`chat-card`); no
+  // tool applies it, and the fleet chat drafts it (`chat-service.mjs`, `draftPlan`).
+  dispatch_plan: "plan-create",
 });
 
 /**

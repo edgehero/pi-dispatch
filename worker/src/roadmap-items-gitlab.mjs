@@ -196,11 +196,14 @@ export function gitlabRoadmapItemReader({ request }) {
 		if (pull) return { item: { kind: "pr", number: got.iid, updatedAt: got.updated_at, draft: got.draft === true || got.work_in_progress === true, closes: closesOfBranch(got.source_branch) } };
 		let blocks = [];
 		let blockedBy = [];
+		// Issue #1310: links that went unread are said, never taken for none: drive waits.
+		let linksUnread = true;
 		try {
 			const linked = await request("GET", `${project(repo)}/issues/${Number(number)}/links`);
 			if (Array.isArray(linked)) {
 				blocks = linked.filter((e) => e?.link_type === "blocks").map(linkOf).filter(Boolean);
 				blockedBy = linked.filter((e) => e?.link_type === "is_blocked_by").map(linkOf).filter(Boolean);
+				linksUnread = false;
 			}
 		} catch {
 			// Its links unread: the item still is.
@@ -208,7 +211,7 @@ export function gitlabRoadmapItemReader({ request }) {
 		// Its parent and children as the list reads them (issue #1301); one that went unread leaves it with none.
 		const iid = Number(got.iid);
 		const family = Number.isSafeInteger(iid) && iid > 0 ? (await readHierarchy(request, repo, [iid]))?.of?.get(iid) : undefined;
-		return { item: { kind: "issue", number: got.iid, updatedAt: got.updated_at, draft: false, blockedBy, blocks, parent: family?.parent ?? null, children: family?.children ?? [] } };
+		return { item: { kind: "issue", number: got.iid, updatedAt: got.updated_at, draft: false, blockedBy, blocks, parent: family?.parent ?? null, children: family?.children ?? [], ...(linksUnread && { linksUnread: true }) } };
 	};
 }
 

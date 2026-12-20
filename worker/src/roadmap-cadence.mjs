@@ -30,6 +30,9 @@
  * person's add of an item the last read does not hold, or a make of a new issue, which only the serving host can read
  * and write on the forge. A host that does not serve a project leaves its asks alone; one no host takes expires.
  *
+ * PLANS (issue #1310). Then the plans of the same projects (`takePlans`, goal-plan-taker.mjs): a goal a person confirmed,
+ * whose issues only the serving host can open, and every open plan's next issue moved into Now as one of it closes.
+ *
  * Every read and write here is Valkey's or the forge's own; a fault is logged with its code and never thrown: a due
  * that could not be fired stays due, for the next tick.
  */
@@ -84,10 +87,10 @@ const keptAtOf = (last) => (last && !last.corrupt ? Date.parse(last.keptAt ?? ""
  * projects.json, `served()` the cron schedules this host serves, `store` the roadmap store, `readItems(members)` the
  * forge read, `enqueue(schedule, jobId)` the trigger's job, `pending(schedule)` whether a run of that trigger is queued
  * or running (true when it could not be told: a due waits rather than risk a second paid run), `takeAsks(project)` the
- * asks' taker (roadmap-asks.mjs), or null. `resting()` the projects whose roadmap schedule is switched off here (issue
+ * asks' taker (roadmap-asks.mjs), or null, and `takePlans(project)` the plans' (goal-plan-taker.mjs). `resting()` the projects whose roadmap schedule is switched off here (issue
  * #1359, `offRoadmapsOf`): `all` by this host's file, `here` those this host would serve.
  */
-export function makeRoadmapCadence({ redis, projects = () => [], served = () => [], resting = () => ({ here: [], all: [] }), store, readItems, enqueue, pending = async () => false, takeAsks = null, now = () => Date.now(), log = () => {} }) {
+export function makeRoadmapCadence({ redis, projects = () => [], served = () => [], resting = () => ({ here: [], all: [] }), store, readItems, enqueue, pending = async () => false, takeAsks = null, takePlans = null, now = () => Date.now(), log = () => {} }) {
 	const polled = new Map();
 	let running = false;
 	const entryOf = (project) => {
@@ -116,12 +119,13 @@ export function makeRoadmapCadence({ redis, projects = () => [], served = () => 
 				return false;
 			}
 		},
-		/** One pass: the asks, what rests, the daily dues, then every due this host serves, then the forge's closed items (bounded). */
+		/** One pass: the asks, the plans, what rests, the daily dues, then every due this host serves, then the forge's closed items (bounded). */
 		async tick() {
 			if (running) return;
 			running = true;
 			try {
 				await this.asks();
+				await this.plans();
 				await this.rest();
 				await this.daily();
 				await this.fire();
@@ -141,6 +145,23 @@ export function makeRoadmapCadence({ redis, projects = () => [], served = () => 
 					await takeAsks(project);
 				} catch (error) {
 					log("roadmap_asks_failed", { project, code: codeOf(error) });
+				}
+			}
+		},
+		/**
+		 * The plans of each project whose roadmap this host serves and is on (issue #1310, goal-plan-taker.mjs): a goal a person
+		 * confirmed, its issues to open and place, and each open plan kept moving.
+		 */
+		async plans() {
+			if (typeof takePlans !== "function") return;
+			const seen = new Set();
+			for (const { project } of roadmapSchedulesOf(served())) {
+				if (seen.has(project) || !entryOf(project)) continue;
+				seen.add(project);
+				try {
+					await takePlans(project);
+				} catch (error) {
+					log("roadmap_plans_failed", { project, code: codeOf(error) });
 				}
 			}
 		},

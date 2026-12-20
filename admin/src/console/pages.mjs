@@ -38,6 +38,7 @@ import { zeroTouchView } from "../zero-touch-view.mjs";
  */
 import { triggerOn, triggerRun, triggerEdit, triggerAdd, triggerKindHelp, triggerForgeWords, triggerRefusals } from "./panels/trigger.mjs";
 import { workItemOfRun } from "../work-view.mjs";
+import { workItemOf } from "@edgehero/pi-dispatch/work-record";
 import { automationHistoryForAgent, historyBefore, historyDay, historyDelete, historyElsewhere, historyFireNow, historyGets, historyLine, historyOther, historyRuns, historySchedule, historyStart } from "./panels/automation-history.mjs";
 import { automationApplies, automationBranch, automationChain, automationClasses, automationDecisions, automationDelivered, automationDescription, automationFloor, automationGrant, automationHeadEnd, automationSchedulesHeld, automationHold, automationMergeShort, automationOf, automationOff, automationRequestIds, automationStop, automationTasks, automationTasksTools, automationTitle, automationUnserved, automationYou, automationCardKeep, automationRunsOf, automationRowMissing, noRowCard, AUTOMATION_TASKS_AS, AUTOMATION_TASKS_SHOW } from "./panels/automation-page.mjs";
 import { automationSettings, automationTrust } from "./panels/automation-fields.mjs";
@@ -107,10 +108,12 @@ import { SKILL_NAME_RE } from "@edgehero/pi-dispatch/flow-gate";
 import { roadmapAskOf, roadmapRequestId } from "@edgehero/pi-dispatch/roadmap-request";
 import { automationPageTabs, automationTabs, fleetSectionTabs, projectTabs, projectsSectionTabs, sectionTabs, settingsTabs } from "./panels/section-tabs.mjs";
 import { projectsList, projectsStuck, projectWaiting, projectSettingsSummary } from "./panels/projects.mjs";
-import { nowByProject, projectGoals, projectNow, projectsTimeline, roadmapChanges, roadmapDrive, roadmapGoals, roadmapLanes, roadmapSettings, roadmapState, roadmapTimeline, roadmapWaiting } from "./panels/roadmap.mjs";
+import { nowByProject, projectGoals, projectNow, projectsTimeline, roadmapChanges, roadmapDrive, roadmapGoals, roadmapLanes, roadmapPlan, roadmapSettings, roadmapState, roadmapTimeline, roadmapWaiting } from "./panels/roadmap.mjs";
 import { listAbout, listChanges, listLanes, listsIndex, listsState } from "./panels/lists.mjs";
 import { isListId } from "@edgehero/pi-dispatch/roadmap-lists";
 import { ROADMAP_LOG_ROWS } from "../roadmap-view.mjs";
+import { driveStartsOf, nowOf } from "../goal-view.mjs";
+import { lanesOf as goalLanesMap } from "./panels/goal.mjs";
 import { AUTOMATION_FILTERS, AUTOMATIONS_WORDS, automationsAsk, automationsCount, automationsKinds, automationsList, automationsNever, automationsTemplates, automationsTitleEnd, automationsViewer, automationsWeek } from "./panels/automation.mjs";
 import { fleetTabs } from "./panels/residents.mjs";
 import { residentAdd, residentChange, residentEditForm, residentsLook, residentsStats, residentsTable } from "./panels/resident-edit.mjs";
@@ -376,7 +379,7 @@ const PAGE_PANELS = Object.freeze({
   "project-home": [["p-project-board", projectBoard], ["p-project-now", projectNow], ["p-project-waiting", projectWaiting], ["p-project-spend", projectSpend], ["p-project-runs", projectRecent], ["p-project-goals", projectGoals], ["p-project-settings-sum", projectSettingsSummary]],
   // A project's runs: the runs table alone, its pager on this tab; the filters stay on Runs (the title bar links there).
   "project-runs": [["p-runs", runsTable]],
-  "project-roadmap": [["p-roadmap-state", roadmapState], ["p-roadmap-lanes", roadmapLanes], ["p-roadmap-timeline", roadmapTimeline], ["p-roadmap-waiting", roadmapWaiting], ["p-roadmap-drive", roadmapDrive], ["p-roadmap-goals", roadmapGoals], ["p-roadmap-settings", roadmapSettings], ["p-roadmap-changes", roadmapChanges]],
+  "project-roadmap": [["p-roadmap-state", roadmapState], ["p-roadmap-lanes", roadmapLanes], ["p-roadmap-plan", roadmapPlan], ["p-roadmap-timeline", roadmapTimeline], ["p-roadmap-waiting", roadmapWaiting], ["p-roadmap-drive", roadmapDrive], ["p-roadmap-goals", roadmapGoals], ["p-roadmap-settings", roadmapSettings], ["p-roadmap-changes", roadmapChanges]],
   // Issue #1355 (`panels/skills.mjs`).
   "project-skills": [["p-wsk-list", skillsList], ["p-wsk-bad", skillsToFix], ["p-wsk-where", skillsWhere], ["p-wsk-skill", skillOpened]],
   // Issue #1240 (`panels/council.mjs`): one council's panels, and the list without one.
@@ -545,7 +548,7 @@ const PAGE_LAYOUT = Object.freeze({
   "trigger-check": [{ cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wec-form", "p-wec-result", "p-wec-meet"] }, { cls: "wf-stack", items: ["p-wec-others", "p-wec-never", "p-wec-checks"] }] }, "p-wec-file", "p-wec-viewer"],
   // The WorkCouncil card, what the council does now above it.
   council: [{ cls: "wf-stack", items: ["p-wco-states", { cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wco-request", "p-wco-votes"] }, { cls: "wf-stack", items: ["p-wco-count", "p-wco-knew"] }] }, { cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wco-records"] }, { cls: "wf-stack", items: ["p-wco-run"] }] }, "p-wco-list"] }],
-  "project-roadmap": [{ cls: "stack", items: ["p-roadmap-state"] }, { cls: "stack rm-board", items: ["p-roadmap-lanes", "p-roadmap-timeline"] }, { cls: "rm-cards", items: ["p-roadmap-waiting", "p-roadmap-drive", "p-roadmap-goals", "p-roadmap-settings"] }, { cls: "stack", items: ["p-roadmap-changes"] }],
+  "project-roadmap": [{ cls: "stack", items: ["p-roadmap-state"] }, { cls: "stack rm-board", items: ["p-roadmap-lanes", "p-roadmap-plan", "p-roadmap-timeline"] }, { cls: "rm-cards", items: ["p-roadmap-waiting", "p-roadmap-drive", "p-roadmap-goals", "p-roadmap-settings"] }, { cls: "stack", items: ["p-roadmap-changes"] }],
   // Issue #1359: the WorkAutomations card: what a viewer reads, the filters and the line under them, then the list beside the
   // sentence box, what never takes effect, the week and the templates.
   automation: ["p-wau-viewer", "p-wau-kinds", "p-wau-count", { cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wau-list"] }, { cls: "wf-stack", items: ["p-wau-ask", "p-wau-never", "p-wau-week", "p-wau-templates"] }] }],
@@ -659,7 +662,7 @@ const PAGE_PARAMS = Object.freeze({
   task: ["item", "draft", "change", "do"],
   // Issue #1358: what the form is for, or the ask whose outcome the page shows. `options`: the automation the person's options were
   // set for, which they did not pick.
-  "task-new": ["project", "repository", "folder", "automation", "options", "goal", "ask", "draft"],
+  "task-new": ["project", "repository", "folder", "automation", "options", "goal", "ask", "draft", "plan", "tasks"],
   // Issue #1357: which page of the list; never `page`, which the event stream's own address takes.
   parked: ["part"],
   "answer-rules": [],
@@ -1110,7 +1113,12 @@ export function parsePageQuery(name, searchParams) {
       if (options !== null && !/^[1-9]\d{0,3}$/.test(options)) return { refusal: "options must be a trigger's row, as its page numbers it, from 1" };
       const goal = one("goal");
       if (goal !== null && goal !== "1") return { refusal: "goal must be 1, or left out" };
-      return { query: Object.freeze({ ...(project === null ? {} : { project }), ...(repository === null ? {} : { repository }), ...(folder === null ? {} : { folder: Number(folder) - 1 }), ...(automation === null ? {} : { automation: Number(automation) - 1 }), ...(options === null ? {} : { options: Number(options) - 1 }), ...(goal === null ? {} : { goal: true }), ...(ask === null ? {} : { ask }), ...(draft === null ? {} : { draft }) }) };
+      // Issue #1310: a goal's plan by its id, on its project; and how many task rows its form shows at first.
+      const plan = one("plan");
+      if (plan !== null && (!/^[a-f0-9]{16}$/.test(plan) || goal === null || project === null)) return { refusal: "plan must be a plan's id (16 of 0-9 and a-f), with goal=1 and its project" };
+      const tasks = one("tasks");
+      if (tasks !== null && !/^[1-8]$/.test(tasks)) return { refusal: "tasks must be how many tasks the form shows, 1 to 8" };
+      return { query: Object.freeze({ ...(plan === null ? {} : { plan }), ...(tasks === null ? {} : { tasks: Number(tasks) }), ...(project === null ? {} : { project }), ...(repository === null ? {} : { repository }), ...(folder === null ? {} : { folder: Number(folder) - 1 }), ...(automation === null ? {} : { automation: Number(automation) - 1 }), ...(options === null ? {} : { options: Number(options) - 1 }), ...(goal === null ? {} : { goal: true }), ...(ask === null ? {} : { ask }), ...(draft === null ? {} : { draft }) }) };
     }
     case "parked": {
       const part = one("part");
@@ -1142,9 +1150,10 @@ export function pageQueryString(name, query) {
     if (q.change === true) p.set("change", "1");
   }
   if (name === "task-new") {
-    for (const k of ["project", "repository", "ask", "draft"]) if (typeof q[k] === "string" && q[k] !== "") p.set(k, q[k]);
+    for (const k of ["project", "repository", "ask", "draft", "plan"]) if (typeof q[k] === "string" && q[k] !== "") p.set(k, q[k]);
     for (const k of ["folder", "automation", "options"]) if (Number.isSafeInteger(q[k])) p.set(k, String(q[k] + 1));
     if (q.goal === true) p.set("goal", "1");
+    if (Number.isSafeInteger(q.tasks)) p.set("tasks", String(q.tasks));
   }
   if (name === "tasks") for (const k of PAGE_PARAMS.tasks) if (typeof q[k] === "string" && q[k] !== "") p.set(k, q[k]);
   if (TRIGGER_PAGES.includes(name) && Number.isSafeInteger(q.index)) p.set("index", String(q.index));
@@ -2162,6 +2171,16 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
             totals: follows.none || name !== "trigger" || data.triggerDetail === null || typeof deps.fleet?.followUpTotals !== "function" ? { unread: true } : await askedOr(() => deps.fleet.followUpTotals(data.triggerDetail, { whole: data.snapshot?.recordsWhole === true, timeoutMs: within(FOLLOW_UPS_READ_MS) }), { unread: true }),
           };
         },
+        // Issue #1310: its chain's counts over 30 days, for every role (counts and money, no words), from the same items' records.
+        async () => {
+          if (name !== "trigger" || data.triggerDetail === null || typeof deps.fleet?.chainTotals !== "function") return;
+          data.chain = await askedOr(() => deps.fleet.chainTotals(data.triggerDetail, { whole: data.snapshot?.recordsWhole === true, timeoutMs: within(FOLLOW_UPS_READ_MS) }), { unread: true });
+        },
+        // And its Plan: the plans of the project whose goals it works on, if any, over 30 days (`chainPlans`).
+        async () => {
+          if (name !== "trigger" || typeof deps.chainPlans !== "function") return;
+          data.chainPlans = await askedOr(() => Promise.resolve().then(() => deps.chainPlans(q.index)).catch(() => null), null);
+        },
         // The reader's own round trip to Valkey ends by its own bound; one that throws is not read, never a table of free rows.
         async () => { if (name === "trigger" && data.snapshot && granted) data.applies = typeof deps.applies?.of === "function" ? await askedOr(() => Promise.resolve().then(() => deps.applies.of(q.index, data.snapshot, { role: who?.role ?? "viewer", ...(place === null ? {} : { place }) })).catch(() => ({ unavailable: true })), { unavailable: true }) : { unavailable: true }; },
         // The schedule's machines' zone, started above.
@@ -2960,6 +2979,8 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     if (who?.role === "viewer" || who?.role === "agent") return;
     // Not on a read-only console, which shows no task's end and writes nothing: a read may write that an ask is over.
     const ask = who?.readOnly === true ? undefined : query?.ask;
+    // Issue #1310: a goal, as several tasks: where one may go, the roadmap it is placed on, and its plan once confirmed.
+    if (query?.goal === true && who?.readOnly !== true) await goalRead();
     if (typeof ask === "string") data.newTask = { asked: await askedOr(() => Promise.resolve().then(() => deps.fleet.newTask.read(ask)).catch(() => ({ unreadable: "error" })), { unreadable: "timeout" }) };
     else {
       // pi's draft, by its id: the form is for its repository, filled with it once it is done, with the automation it suggests.
@@ -2975,6 +2996,47 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
       const places = await Promise.resolve().then(() => deps.newTask?.(d === null ? query ?? {} : { ...query, ...own, ...(folder !== null && { draftOf: { project: d.project, folder } }), ...(here && d.automation ? { suggested: d.automation } : {}), ...(here && d.state === "drafted" ? { placed: false } : {}) }) ?? null).catch(() => null);
       data.newTask = places === null || drafted === null ? places : { ...places, drafted: folder === null ? drafted : { draft: draftOnFolder(d, places.draftOf ?? null) } };
     }
+  };
+  /**
+   * Issue #1310: a goal's form and its plan. What the files say of the projects (`deps.goal`), then, for the project the address
+   * names, the roadmap's read (how full Now is, whether drive starts by itself, its plans), and for a plan's address that plan and
+   * its issues' titles, an operator's alone. A read that did not answer is said, never taken for an empty roadmap.
+   */
+  const goalRead = async () => {
+    const base = await Promise.resolve().then(() => deps.goal?.(query ?? {}) ?? null).catch(() => null);
+    if (base === null) {
+      data.goal = { unread: true };
+      return;
+    }
+    const at = typeof deps.now === "function" ? deps.now() : Date.now();
+    const project = base.project;
+    if (project === null || project === undefined) {
+      data.goal = { ...base, project: null, at };
+      return;
+    }
+    const read = await askedOr(() => Promise.resolve().then(() => deps.fleet?.roadmap?.read?.(project.id) ?? { unreadable: "none" }).catch(() => ({ unreadable: "error" })), { unreadable: "timeout" });
+    const unread = read?.unreadable !== undefined;
+    const plans = unread || !Array.isArray(read?.plans) ? [] : read.plans;
+    const plan = typeof query?.plan === "string" ? plans.find((p) => p?.id === query.plan) ?? null : undefined;
+    const refs = plan ? plan.tasks.map((t) => t.ref).filter((r) => typeof r === "string") : [];
+    const items = refs.map((ref) => /^(github|gitlab|forgejo|azure):(.+)#([0-9]+)$/.exec(ref)).filter(Boolean).map((m) => workItemOf(m[1], m[2], { type: "issue", number: Number(m[3]) })).filter(Boolean);
+    const titles = items.length === 0 || who?.role !== "operator" || typeof deps.fleet?.workTitles !== "function" ? {} : (await askedOr(() => deps.fleet.workTitles(items), { unreachable: true }))?.titles ?? {};
+    // Issue #1310: whether each of its issues was started, read before a page says it was not (a person may have put its label on).
+    const work = items.length === 0 || typeof deps.work?.ofItem !== "function" ? {} : Object.fromEntries(await Promise.all(refs.map(async (ref) => {
+      const m = /^(github|gitlab|forgejo|azure):(.+)#([0-9]+)$/.exec(ref);
+      const item = m === null ? null : workItemOf(m[1], m[2], { type: "issue", number: Number(m[3]) });
+      return [ref, item === null ? { none: true } : (await askedOr(() => Promise.resolve().then(() => deps.work.ofItem(item)).catch(() => ({ unread: true })), { unread: true })) ?? { none: true }];
+    })));
+    // The Assistant's button is drawn where a fleet chat is declared; its own dock says whether it answers now.
+    const chat = await askedOr(() => Promise.resolve().then(() => deps.fleetChat?.state?.() ?? null).catch(() => null), null);
+    data.goal = {
+      ...base, at, chat: chat !== null && !["none", "unknown"].includes(chat?.state),
+      now: nowOf(project, unread ? null : read),
+      drive: !unread && driveStartsOf(project, read.drive),
+      lanes: goalLanesMap(unread ? null : read),
+      ...(plan !== undefined && { plan }), ...(unread && typeof query?.plan === "string" && { planUnread: true }),
+      titles, work,
+    };
   };
   // Issue #1193: the starters (`starterGalleryView`): the release's own and the ledgers on this computer, no network.
   // Issue #1324: on the two starters pages, with each machine's published copy, so a row names a machine whose copy differs, and on

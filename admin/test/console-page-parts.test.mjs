@@ -355,6 +355,11 @@ const LONG_SUBS = [
   [/^Put the public URL of this deployment's pi-dispatch-receiver, /, "what a person has to type; #1365 redraws the page"],
   [/^Replace <cap-usd> with the new experiment's total dollar cap /, "what a person has to type; #1361 redraws the page"],
   [/^Preparing, pinning, ending a shell and saving terminal targets require JavaScript /, "what does not work here and what does; #1360 redraws the page"],
+  // Issue #1310: the WorkGoal card's own lines, each beside what it is about.
+  [/^(?:Or write|Write) them yourself, beside this: that is free\. /, "the WorkGoal card's words beside the goal: writing its tasks is free, and what the Assistant does with them"],
+  [/^The first ones go into Now while it has room, up to /, "the WorkGoal card's words under where its tasks go: whose say-so each move is, beside the Confirm that gives it"],
+  [/^They are made one after the other, in order, and each is claimed before its forge is asked/, "the WorkGoal card's words while a plan's issues are made: why a second press makes nothing twice"],
+  [/^Close plan shows a preview first\. It moves nothing back/, "the WorkGoal card's words beside Close plan: what it does not undo"],
 ];
 
 test("over every golden: no row of a list shows three chips, no card's line is longer than 160 characters but the listed ones, and a ? is shut as drawn, in its head", () => {

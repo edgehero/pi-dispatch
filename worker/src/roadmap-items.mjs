@@ -150,7 +150,7 @@ export function memberRepo(member) {
 
 /**
  * One reader's item, `{ kind: "issue"|"pr", number, path?, title, updatedAt, draft, author, blockedBy, blocks, parent,
- * children, closes }` (links as `{ path?, number, pull? }`; `path` where the item's own path is not its repository's,
+ * children, closes, linksUnread? }` (links as `{ path?, number, pull? }`; `path` where the item's own path is not its repository's,
  * as an Azure work item's project), as the item a roadmap keeps, or null for one that is not an item.
  */
 function itemOf(kind, repo, raw) {
@@ -173,6 +173,8 @@ function itemOf(kind, repo, raw) {
 		parent,
 		children: linkRefs(kind, path, raw.children),
 		closes: linkRefs(kind, path, raw.closes),
+		// Issue #1310: its "blocked by" links not read whole (a links read that failed, or more than the forge's answer held).
+		...(raw.linksUnread === true && { linksUnread: true }),
 	};
 }
 
@@ -308,9 +310,13 @@ export async function readRoadmapItems({ members, readerFor, doneReaderFor = nul
 			continue;
 		}
 		let count = 0;
+		// Issue #1310: a repository whose items the project's bound cut short is said cut on its own row, since drive judges
+		// a blocker closed only by a read of its own repository that holds every open item.
+		let trimmed = false;
 		for (const raw of Array.isArray(got?.items) ? got.items : []) {
 			if (items.length >= maxItems) {
 				cut = true;
+				trimmed = true;
 				break;
 			}
 			const item = itemOf(m.kind, m.repo, raw);
@@ -320,7 +326,7 @@ export async function readRoadmapItems({ members, readerFor, doneReaderFor = nul
 			count += 1;
 		}
 		if (got?.cut === true) cut = true;
-		const row = { member, state: "read", count, ...(got?.cut === true && { cut: true }) };
+		const row = { member, state: "read", count, ...((got?.cut === true || trimmed) && { cut: true }) };
 		if (withDone) doneOf.push({ m, row });
 		repos.push(row);
 	}
