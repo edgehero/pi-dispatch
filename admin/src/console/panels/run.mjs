@@ -1921,7 +1921,8 @@ export const runAnswerDraft = (view) => (offeredAnswerDraft(view)?.meta.runId ==
 export function runNoLimit(view) {
   const r = recordOf(view) ?? null;
   if (r === null || !isNoLimit(r.maxTurns)) return null;
-  const cap = Number.isSafeInteger(r.tokens?.costCapMicros) ? r.tokens.costCapMicros : null;
+  // The cap it was held to, as its cost card reads it: what it reserved, else the cap its exit line names.
+  const cap = capMicrosOf(r);
   const paid = Number.isFinite(r.tokens?.cost) ? `$${Number(r.tokens.cost).toFixed(2)}` : "not known";
   const limits = r.limits ?? {};
   const minutes = (n) => (n === 1 ? "1 minute" : `${n} minutes`);

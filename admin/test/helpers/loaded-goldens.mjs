@@ -153,5 +153,5 @@ export const LOADED_STATE_GOLDENS = Object.freeze({
  * stop it (the WorkRun card's p-wr-nolimit). A run page's own golden, not one of what a run loaded.
  */
 export const RUN_NO_LIMIT_DRAW = Object.freeze({
-  "run-no-limit.operator": () => runPage({ ...SAMPLES.everything(), maxTurns: "none", turns: 74, tokens: { ...SAMPLES.everything().tokens, cost: 3.12, costCapMicros: 10_000_000 }, limits: { idleMinutes: 15, stallMinutes: 0, maxMinutes: null, basis: "deployment" } }),
+  "run-no-limit.operator": () => runPage({ ...SAMPLES.everything(), maxTurns: "none", turns: 74, tokens: { ...SAMPLES.everything().tokens, cost: 1.84 }, limits: { idleMinutes: 15, stallMinutes: 0, maxMinutes: null, basis: "deployment" } }),
 });
