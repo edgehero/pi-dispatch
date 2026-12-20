@@ -4319,7 +4319,8 @@ would get, with Delete at its foot. In order:
   word (`trigger-skew`, `wait-skew`, `model-selection-policy-changed` and the worker's other reasons, as the edit preview words
   them), and a floor where the queues were not all read. Its jobs are found by what queued them, as its Delete finds them, so
   one queued before a row above it was deleted is still its own; one its row's number matched that another entry queued (or
-  this one before an edit) is named apart, out of the count, and its Delete does not cancel it.
+  this one before an edit), or one another automation alike matches as well, is named apart, out of the count, and its Delete
+  does not cancel it.
 - **How it starts**: a label automation starts when its label is added, and New task makes a task with it; a comment, a
   pull request, an issue and a finding each say theirs. A schedule has **Its schedule** in its place (its pattern in its
   machines' zone, the machine with its folder, its next fires, its health: On time, Overdue, Not known, Never again or Not
@@ -4340,7 +4341,8 @@ would get, with Delete at its foot. In order:
   card, an add's Undo opens its preview held to the entry it added, and the pi tool and the fleet chat say where it is and
   delete nothing.
   It has no Undo, so its preview holds every line it deletes, with Copy, and names the tasks in line it cancels (each held to
-  the entry that queued it, never only to its row's number), what each cancel ends, the runs waiting on a person whose
+  the entry that queued it, never only to its row's number; a job another automation alike matches as well is named and
+  kept, and may still run), what each cancel ends, the runs waiting on a person whose
   question or approval ends with it, the rows it renumbers, that the later rows' questions and approvals end too, and its
   merge grant, audited as `trigger-delete`. A page drawn over another entry, a file changed since the preview, or a line that
   holds another job than the preview listed is refused before anything is written. Its Confirm writes the file, then cancels

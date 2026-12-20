@@ -219,7 +219,8 @@ export function historyLine(view) {
   const others = all.filter((q) => q?.own === false);
   const floor = d.queuedIncomplete === true ? waitingFloor(view?.data?.snapshot?.waiting) : null;
   const subN = `${d.queuedIncomplete === true ? "at least " : ""}${count(queued.length)}`;
-  const kept = others.length > 0 ? sys(`${plural(others.length, "other job")} in line ${others.length === 1 ? "carries" : "carry"} this row's number but ${others.length === 1 ? "was" : "were"} queued by another entry, or by this one before an edit: ${others.slice(0, 3).map((q) => q.jobId ?? q.id).join(", ")}${others.length > 3 ? " and more" : ""}. Its Delete does not cancel ${others.length === 1 ? "it" : "them"}.`) : null;
+  // One this entry and another alike both match (`alike`) may be either's: named the same way, and never counted.
+  const kept = others.length > 0 ? sys(`${plural(others.length, "other job")} in line may be another automation's: queued by the entry that stood at this row before, by this one before an edit, or by one alike: ${others.slice(0, 3).map((q) => q.jobId ?? q.id).join(", ")}${others.length > 3 ? " and more" : ""}. Its Delete does not cancel ${others.length === 1 ? "it" : "them"}.`) : null;
   if (queued.length === 0) return wfCard({ title: HISTORY_WORDS.lineTitle, sub: subN, body: html`${sys(d.queuedIncomplete === true ? `${HISTORY_WORDS.lineFloor}${floor === null ? "" : ` ${floor.text}`}` : HISTORY_WORDS.lineNone)}${kept}` });
   const rows = new Map((view?.data?.snapshot?.waiting?.rows ?? []).map((r) => [r?.jobId, r]));
   const skewed = new Map((Array.isArray(d.skewed) ? d.skewed : []).map((r) => [r.jobId, r]));

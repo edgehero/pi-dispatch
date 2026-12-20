@@ -12581,10 +12581,50 @@ test("an automation's Delete finds its own jobs by what queued them after a row 
   assert.ok(q.summary.includes("gh-a was queued by an entry this row no longer holds, as it stood before an edit or before a row above it was deleted: it is not cancelled"), q.summary.join(" | "));
   assert.equal((await ch.confirm("automation-delete", q.ticket)).status, 200);
   assert.deepEqual(h.cancelled, ["gh-b"]);
-  // Two entries alike: a job its own row still holds is that row's, never the other's.
+  // Two entries alike: a job both match may be either's, so it is named and never cancelled for the one deleted.
   const twin = identityWorld([labelRule("b"), labelRule("x"), labelRule("b")], { "gh-b3": labelJob("b", 2, 4) });
   const ct = await start({ paths: twin.paths, a: twin.a });
-  assert.equal((await ct.act("automation-delete", { index: 0, pageDigest: twin.digest(0) })).json().summary[1], "No task of it is in line, so nothing is cancelled");
+  const tp = (await ct.act("automation-delete", { index: 0, pageDigest: twin.digest(0) })).json();
+  assert.equal(tp.summary[1], "No task of it is in line, so nothing is cancelled");
+  assert.ok(tp.summary.includes("gh-b3 matches this automation and another one alike, so it may be the other's: it is not cancelled, and may still run"), tp.summary.join(" | "));
+});
+
+test("an automation's Delete never cancels a job another automation alike may own: [A, B, A2], Delete B then A; [A, A2] reordered by hand (#1359)", async () => {
+  const A = { name: "A", on: { type: "label", any: ["pi:fix"] }, run: { kind: "github", flow: "fix", model: "m-one" } };
+  const A2 = { name: "A2", on: { type: "label", any: ["pi:fix"] }, run: { kind: "github", flow: "fix", model: "m-two" } };
+  const fixJob = (index, number) => ({ ...labelJob("x", index, number), flow: "fix", trigger: { ...labelJob("x", index, number).trigger, matched: { index, type: "label", label: "pi:fix" } } });
+  const w = identityWorld([A, labelRule("b"), A2], { "gh-a": fixJob(0, 1), "gh-b": labelJob("b", 1, 2), "gh-a2": fixJob(2, 3) });
+  const c = await start({ paths: w.paths, a: w.a });
+  let p = (await c.act("automation-delete", { index: 1, pageDigest: w.digest(1) })).json();
+  assert.equal((await c.confirm("automation-delete", p.ticket)).status, 200);
+  p = (await c.act("automation-delete", { index: 0, pageDigest: w.digest(0) })).json();
+  assert.equal(p.summary[1], "No task of it is in line, so nothing is cancelled", p.summary.join(" | "));
+  for (const id of ["gh-a", "gh-a2"]) assert.ok(p.summary.includes(`${id} matches this automation and another one alike, so it may be the other's: it is not cancelled, and may still run`), p.summary.join(" | "));
+  assert.equal((await c.confirm("automation-delete", p.ticket)).status, 200);
+  assert.deepEqual([w.file().map((t) => t.name), w.cancelled, [...w.line.keys()].sort()], [["A2"], ["gh-b"], ["gh-a", "gh-a2"]], "A2 stays, and so does its job");
+  // [A, A2] reordered by hand to [A2, A]: Delete row 1, A2, takes neither job, since either may be A's.
+  const m = identityWorld([A, A2], { "gh-a": fixJob(0, 1), "gh-a2": fixJob(1, 2) });
+  writeFileSync(m.paths.triggersPath, `${JSON.stringify({ triggers: [A2, A] }, null, 2)}\n`);
+  const cm = await start({ paths: m.paths, a: m.a });
+  const q = (await cm.act("automation-delete", { index: 0, pageDigest: m.digest(0) })).json();
+  assert.equal((await cm.confirm("automation-delete", q.ticket)).status, 200);
+  assert.deepEqual([m.file().map((t) => t.name), m.cancelled], [["A"], []]);
+});
+
+test("a comment rule's Delete takes its comment jobs whatever flow they chose, after the rule that routed that flow is gone (#1359)", async () => {
+  const L = { name: "L", on: { type: "label", any: ["pi:fix"] }, run: { kind: "github", flow: "fix" } };
+  const C = { name: "C", on: { type: "comment", phrase: "/pi" }, run: { kind: "github", flow: "triage" } };
+  const comment = (flow, index, number) => ({ kind: "github", repo: "acme/web", flow, target: { type: "issue", number }, trigger: { event: "issue_comment", action: "created", deliveryId: `d-${number}`, matched: { index, type: "comment", phrase: "/pi" } } });
+  const w = identityWorld([L, C], { "gh-l": { ...labelJob("x", 0, 1), flow: "fix", trigger: { ...labelJob("x", 0, 1).trigger, matched: { index: 0, type: "label", label: "pi:fix" } } }, "gh-cfix": comment("fix", 1, 2), "gh-c": comment("triage", 1, 3) });
+  const c = await start({ paths: w.paths, a: w.a });
+  let p = (await c.act("automation-delete", { index: 0, pageDigest: w.digest(0) })).json();
+  assert.equal(p.summary[1], "Cancels the task in line: gh-l. Its issue stays open, with what started it", p.summary.join(" | "));
+  assert.equal((await c.confirm("automation-delete", p.ticket)).status, 200);
+  // [C]: its two comment jobs carry index 1, where no entry stands, and one chose fix, which no rule routes now.
+  p = (await c.act("automation-delete", { index: 0, pageDigest: w.digest(0) })).json();
+  assert.equal(p.summary[1], "Cancels the 2 tasks in line: gh-c, gh-cfix. Each issue stays open, with what started it", p.summary.join(" | "));
+  assert.equal((await c.confirm("automation-delete", p.ticket)).status, 200);
+  assert.deepEqual([w.file(), [...w.cancelled].sort()], [[], ["gh-c", "gh-cfix", "gh-l"]]);
 });
 
 test("an add's Undo is the automation's Delete held to the entry it added: it names and cancels the job in line, and a row the file moved since is refused (#1359)", async () => {

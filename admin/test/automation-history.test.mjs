@@ -256,7 +256,7 @@ test("In line counts its own jobs: one its row's number matched that another ent
   const page = await drawHistory({ skew });
   const line = wordsOf(panelOf(page, "p-wah-line"));
   assert.match(line, /^In line 1 /, line);
-  assert.match(line, /1 other job in line carries this row's number but was queued by another entry, or by this one before an edit: gh-b999\. Its Delete does not cancel it\./);
+  assert.match(line, /1 other job in line may be another automation's: queued by the entry that stood at this row before, by this one before an edit, or by one alike: gh-b999\. Its Delete does not cancel it\./);
   assert.match(wordsOf(panelOf(page, "p-wah-delete")), /The one in line is cancelled/);
   // Only another's: nothing of its own in line, and the other named.
   const only = await drawHistory({ skew: { ...skew, queued: skew.queued.slice(1) } });
