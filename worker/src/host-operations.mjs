@@ -71,7 +71,8 @@
  *   cron-fire         (issue #1359 row 11) Start now on a schedule this host serves, asked from another machine's console:
  *   triggers-copy     the schedule's own job queued here as `run --trigger` queues it; another machine's triggers file written
  *   resident-log      over this one's, byte for byte, where this host's loader takes it; an always-on automation's log read
- *                     here. Each `host-elsewhere.mjs`'s plan and apply; the log is read whatever else runs, as doctor is.
+ *   triggers-restore  here; and this host's own file put back after a copy. Each `host-elsewhere.mjs`'s plan and apply; the
+ *                     log is read whatever else runs, as doctor is.
  *
  * The two that change the host's services take the deployment's setup lock (`setup-lock.mjs`), so they and the console's
  * own setup child never act at once.
@@ -153,7 +154,7 @@ export function makeHostOperations({
 	// `makeHostBackup`), built once here with the running jobs, the boot identity, the lock and the two "something else
 	// runs" checks this module holds. Null where this worker runs none (`unsupported`).
 	backup = null,
-	// Issue #1359 (row 11): work on other machines, `{ "cron-fire", "triggers-copy", "resident-log" }`, each `{ plan(input),
+	// Issue #1359 (row 11): work on other machines, `{ "cron-fire", "triggers-copy", "resident-log", "triggers-restore" }`, each `{ plan(input),
 	// apply(input, expected) }` (`host-elsewhere.mjs`). One absent answers `unsupported`.
 	elsewhere = null,
 	now = Date.now,

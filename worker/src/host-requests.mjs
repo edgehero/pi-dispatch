@@ -43,6 +43,9 @@ const HEX64 = /^[a-f0-9]{64}$/;
 const is = (re, v) => typeof v === "string" && re.test(v);
 const object = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 
+/** An answer as its job returns it where the answer is kept apart: a log's lines taken out, every other field as it is. */
+export const withoutLines = (result) => (result?.plan?.shown ? { ...result, plan: { ...result.plan, shown: null } } : result);
+
 /** One pending slot's key; the family `host:*` already names (`docs/backup.md`), a request's claim and nothing else. */
 export const hostRequestSlotKey = (host, slot) => `host:req:pending:${host}:${slot}`;
 /** A sealed request's answer once its job is gone (issue #1293 PR 5), for the request's two minutes: never a value. */
@@ -233,7 +236,10 @@ export function startHostRequestsWorker({ connection, host, operations, now = Da
 		// A sealed request's job is removed as it ends, so its answer is kept apart for the console, its two minutes.
 		if (known && keptApart(known)) await bounded(redis.set(hostRequestResultKey(known.host, known.id), JSON.stringify(result), "PX", HOST_LIMITS.requestTtlMs)).catch(() => {});
 		log("host_request", { id, op: result.op, phase: result.phase, by: known ? known.by : null, state: result.state, reason: result.reason });
-		return result;
+		// Issue #1359: what the job returns BullMQ copies into the queue's events stream, which keeps it past the job and past any
+		// two minutes. So a request whose answer is kept apart returns it without what only that answer may hold, a log's lines
+		// (`shown`): the whole answer is the one kept apart above, read by the console where the job is gone.
+		return known && keptApart(known) ? withoutLines(result) : result;
 	}, { lockDuration: 30_000, ...workerOptions, connection, concurrency: 1, maxStalledCount: 0 });
 	onValkeyError(worker, "host request worker");
 	return worker;

@@ -135,8 +135,10 @@ import { startHostRequestsWorker } from "./host-requests.mjs";
 import { HOST_SEAL_KEY_FILE, hostSealOpener, loadHostSealKey } from "./host-seal.mjs";
 import { makeGithubAppHook } from "./github-app-hook.mjs";
 import { egressOps, makeHostOperations, receiverOps } from "./host-operations.mjs";
-import { makeCronFire, makeResidentLog, makeTriggersCopy } from "./host-elsewhere.mjs";
+import { makeCronFire, makeResidentLog, makeTriggersCopy, makeTriggersRestore } from "./host-elsewhere.mjs";
 import { gitDirty, localRepoProblem } from "./git-dirty.mjs";
+import { readFlowGate } from "./flow-gate.mjs";
+import { headOf } from "./folder-git.mjs";
 import { manualTriggerJobId } from "./job-id.mjs";
 import { makeAuthOperations, makeHostLogins } from "./host-auth.mjs";
 import { wiredHostUpgrade } from "./host-upgrade.mjs";
@@ -5210,6 +5212,18 @@ export async function startWorker(
 					}
 					: null,
 			});
+			// Issue #1359 (row 11): what a copy of the triggers file and its Put back stand on, this host's own file and loader.
+			const triggersFileOps = {
+				host: config.workerName,
+				triggersPath: () => config.triggersFile,
+				fingerprint: (text) => cronFingerprint(authoredCron(config, { readFileSync: () => text, existsSync: () => true }), { tz: hostTz }),
+				tz: hostTz,
+				// What the worker's reload refuses, refused before it is written: its cron set under this host's config.
+				validate: (text) => loadSchedules(config, { readFileSync: () => text, existsSync: (p) => p === config.triggersFile || nodeFs.existsSync(p), fleet: config.workerNameDeclared }),
+				supported: TRIGGERS_FILE_VERSION,
+				log,
+				now,
+			};
 			const operations = makeHostOperations({
 				host: config.workerName,
 				doctor: () => doctorRuns,
@@ -5287,6 +5301,12 @@ export async function startWorker(
 						host: config.workerName,
 						triggersPath: () => config.triggersFile,
 						loadSchedules: (text) => loadSchedules(config, { readFileSync: () => text, fleet: config.workerNameDeclared }),
+						// The gates a Fire now on this host's own console meets, this host's own, as its folder tasks get them.
+						roots: config.dispatchRunRoots, perHour: config.dispatchRunPerHour,
+						count: async (key, ttl) => Number(await redis.eval(DISPATCH_RUN_COUNT_SCRIPT, 1, key, ttl)),
+						readCount: async (key) => Number((await redis.get(key)) ?? 0),
+						head: headOf,
+						flowGate: readFlowGate,
 						repoProblem: (folder) => localRepoProblem(folder, { timeoutMs: 2_000 }),
 						dirty: (folder) => gitDirty(folder, { timeoutMs: 6_000 }),
 						already: async (id) => (await cronQueue.getJobs(["active", "waiting", "prioritized", "delayed", "paused"], 0, 199)).some((job) => { const run = typeof job?.id === "string" ? cronRunOf(job.id) : null; return run?.kind === MANUAL_JOB_PREFIX && run.id === id; }),
@@ -5297,16 +5317,18 @@ export async function startWorker(
 						now,
 					}),
 					"triggers-copy": makeTriggersCopy({
-						host: config.workerName,
-						triggersPath: () => config.triggersFile,
-						fingerprint: (text) => cronFingerprint(authoredCron(config, { readFileSync: () => text, existsSync: () => true }), { tz: hostTz }),
-						tz: hostTz,
-						// What the worker's reload refuses, refused before it is written: its cron set under this host's config.
-						validate: (text) => loadSchedules(config, { readFileSync: () => text, existsSync: (p) => p === config.triggersFile || nodeFs.existsSync(p), fleet: config.workerNameDeclared }),
-						supported: TRIGGERS_FILE_VERSION,
-						log,
-						now,
+						...triggersFileOps,
+						// The jobs in line on the queues this host takes from, each of which meets the file as it is when it starts.
+						inLine: async () => {
+							let n = 0;
+							for (const q of cronQueue === runtimeQueue ? [runtimeQueue] : [runtimeQueue, cronQueue]) {
+								const c = await q.getJobCounts("waiting", "delayed", "prioritized", "paused");
+								n += Object.values(c).reduce((a, b) => a + (Number(b) || 0), 0);
+							}
+							return n;
+						},
 					}),
+					"triggers-restore": makeTriggersRestore(triggersFileOps),
 					"resident-log": makeResidentLog({ host: config.workerName, logsDir: () => config.logsDir }),
 				},
 				now,

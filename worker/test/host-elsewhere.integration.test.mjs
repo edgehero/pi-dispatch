@@ -69,4 +69,9 @@ test("a copy and a log's read through a host's own consumer: the plan kept, the 
 	assert.deepEqual(read.got.result.plan.shown.lines, ["first", "LOG-LINE-CANARY"]);
 	assert.equal(await queue.getJob(read.id), undefined, "the read's job, whose answer held the lines, is gone");
 	assert.ok((await redis.pttl(hostRequestResultKey(host, read.id))) <= HOST_LIMITS.requestTtlMs, "its lines live no longer than the request");
+	// BullMQ copies what a job returns into the queue's events stream, which outlives the job: none of the lines is there.
+	const events = await redis.xrange(queue.keys.events, "-", "+");
+	assert.ok(events.length > 0, "the stream the queue writes was read");
+	assert.doesNotMatch(JSON.stringify(events), /LOG-LINE-CANARY/, "no log line in the events stream");
+	assert.doesNotMatch(JSON.stringify(events), /"docs"/, "nor the copy's text");
 });

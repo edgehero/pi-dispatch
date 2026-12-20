@@ -7,8 +7,8 @@ export const SETUP_VERSION = 1;
 export const SETUP_LIMITS = Object.freeze({ inputBytes: 64 * 1024, outputBytes: 256 * 1024, keyBytes: 4096, serviceMs: 60_000, doctorMs: 120_000, killGraceMs: 2000, readinessMs: 90_000 });
 export const SETUP_OPERATIONS = Object.freeze(["setup-worker-install", "setup-worker-start", "setup-worker-stop", "setup-worker-restart", "setup-receiver-install", "setup-receiver-start", "setup-receiver-stop", "setup-receiver-restart", "setup-egress-start", "setup-doctor", "setup-provider-key", "setup-provider-key-replace", "setup-env-set", "setup-env-unset"]);
 export const SETUP_STATES = Object.freeze(["planned", "unchanged", "applied", "refused", "partial", "unknown"]);
-export const SETUP_REASONS = Object.freeze(["ready", "invalid-request", "unsupported", "unavailable", "unsafe-deployment", "unsafe-entry", "foreign-service", "missing-service", "missing-receiver", "service-exists", "manager-unavailable", "unsafe-dependencies", "plan-stale", "setup-busy", "process-failed", "process-timeout", "readback-unavailable", "already-running", "egress-off", "gateway-egress", "remote-runtime", "unsafe-proxy", "proxy-refresh-required", "provider-unsupported", "provider-host-auth", "provider-shadowed", "provider-managed", "key-present", "key-missing", "key-invalid", "env-unsafe", "doctor-incomplete", "doctor-published", "expired", "wrong-host", "running", "restarting", "not-managed", "requests-full", "host-takes-no-requests", "host-not-live", "host-did-not-answer", "registry-unread", "key-unknown", "key-never", "key-local", "key-secret", "invalid-value", "settings-invalid", "seal-invalid", "key-not-secret", "no-seal-key", "seal-key-changed", "app-hook-failed", "leftover-gone", "leftover-held", "no-pi-setup", "pi-literal-secret", "no-overlay-dir", "auth-unconfigured", "auth-connection-unknown", "auth-other-host", "auth-connection-inactive", "auth-usage-unsupported", "usage-unavailable", "trial-not-needed", "login-busy", "login-gone", "login-not-asking", "worker-stopping", "not-npm-install", "not-published", "not-newer", "foreign-package", "upgrading", "npm-unavailable", "no-lockfile", "no-own-pi", "canary-venue", "canary-model", "canary-no-sources", "canary-busy", "no-backup-dir", "no-detached-run", "backup-running", "backup-unknown", "backup-newer", "backup-unreadable", "checksum-mismatch", "valkey-absent", "valkey-unknown", "writer-system-unit", "writer-unknown", "folder-in-store", "backup-dir-unsafe", "setup-lock-stale", "entry-unsafe", "key-path-refused", "tokens-unreadable", "manifest-changed", "cron-unknown", "cron-off", "cron-elsewhere", "cron-kind", "cron-entry-differs", "cron-fired-already", "folder-not-repo", "folder-dirty", "folder-unknown", "triggers-unset", "triggers-unreadable", "triggers-invalid", "triggers-newer", "triggers-locked", "triggers-changed", "resident-no-logs", "segment-unknown", "logs-unreadable"]);
-export const SETUP_EFFECTS = Object.freeze(["write-worker-unit", "write-receiver-unit", "start-worker", "start-receiver", "stop-worker", "stop-receiver", "restart-worker", "restart-receiver", "write-stack-files", "start-valkey", "start-proxy", "start-keeper", "write-provider-key", "publish-doctor", "start-doctor", "restart-scheduled", "write-env", "write-settings", "set-app-hook", "remove-leftover", "start-import", "start-login", "send-login-answer", "stop-login", "sign-out", "read-usage", "grant-trial", "start-upgrade", "start-pi-update", "start-canary", "start-backup", "start-restore", "queue-run", "write-triggers", "read-log"]);
+export const SETUP_REASONS = Object.freeze(["ready", "invalid-request", "unsupported", "unavailable", "unsafe-deployment", "unsafe-entry", "foreign-service", "missing-service", "missing-receiver", "service-exists", "manager-unavailable", "unsafe-dependencies", "plan-stale", "setup-busy", "process-failed", "process-timeout", "readback-unavailable", "already-running", "egress-off", "gateway-egress", "remote-runtime", "unsafe-proxy", "proxy-refresh-required", "provider-unsupported", "provider-host-auth", "provider-shadowed", "provider-managed", "key-present", "key-missing", "key-invalid", "env-unsafe", "doctor-incomplete", "doctor-published", "expired", "wrong-host", "running", "restarting", "not-managed", "requests-full", "host-takes-no-requests", "host-not-live", "host-did-not-answer", "registry-unread", "key-unknown", "key-never", "key-local", "key-secret", "invalid-value", "settings-invalid", "seal-invalid", "key-not-secret", "no-seal-key", "seal-key-changed", "app-hook-failed", "leftover-gone", "leftover-held", "no-pi-setup", "pi-literal-secret", "no-overlay-dir", "auth-unconfigured", "auth-connection-unknown", "auth-other-host", "auth-connection-inactive", "auth-usage-unsupported", "usage-unavailable", "trial-not-needed", "login-busy", "login-gone", "login-not-asking", "worker-stopping", "not-npm-install", "not-published", "not-newer", "foreign-package", "upgrading", "npm-unavailable", "no-lockfile", "no-own-pi", "canary-venue", "canary-model", "canary-no-sources", "canary-busy", "no-backup-dir", "no-detached-run", "backup-running", "backup-unknown", "backup-newer", "backup-unreadable", "checksum-mismatch", "valkey-absent", "valkey-unknown", "writer-system-unit", "writer-unknown", "folder-in-store", "backup-dir-unsafe", "setup-lock-stale", "entry-unsafe", "key-path-refused", "tokens-unreadable", "manifest-changed", "cron-unknown", "cron-off", "cron-elsewhere", "cron-kind", "cron-entry-differs", "cron-fired-already", "folder-not-repo", "folder-dirty", "folder-unknown", "triggers-unset", "triggers-unreadable", "triggers-invalid", "triggers-newer", "triggers-locked", "triggers-changed", "resident-no-logs", "segment-unknown", "logs-unreadable", "run-roots", "run-allowance", "flow-not-allowed", "kept-missing"]);
+export const SETUP_EFFECTS = Object.freeze(["write-worker-unit", "write-receiver-unit", "start-worker", "start-receiver", "stop-worker", "stop-receiver", "restart-worker", "restart-receiver", "write-stack-files", "start-valkey", "start-proxy", "start-keeper", "write-provider-key", "publish-doctor", "start-doctor", "restart-scheduled", "write-env", "write-settings", "set-app-hook", "remove-leftover", "start-import", "start-login", "send-login-answer", "stop-login", "sign-out", "read-usage", "grant-trial", "start-upgrade", "start-pi-update", "start-canary", "start-backup", "start-restore", "queue-run", "write-triggers", "read-log", "count-start"]);
 const object = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 const keys = (value, allowed) => object(value) && Object.keys(value).every((key) => allowed.includes(key));
 const short = (value, max = 128) => typeof value === "string" && value.length > 0 && value.length <= max && !/[\u0000-\u001f\u007f]/.test(value);
@@ -71,7 +71,7 @@ export { validSetupRequest as validateSetupRequest, validSetupResult as validate
  * worker installs beside itself and then restarts.
  */
 export const HOST_REQUESTS_VERSION = 1;
-export const HOST_OPERATIONS = Object.freeze(["doctor", "worker-restart", "receiver-restart", "egress-start", "env-set", "env-unset", "overlay-set", "overlay-unset", "leftover-remove", "import-pi", "auth-login", "auth-logout", "auth-usage", "auth-trial", "upgrade", "pi-update", "canary", "backup", "restore", "cron-fire", "triggers-copy", "resident-log"]);
+export const HOST_OPERATIONS = Object.freeze(["doctor", "worker-restart", "receiver-restart", "egress-start", "env-set", "env-unset", "overlay-set", "overlay-unset", "leftover-remove", "import-pi", "auth-login", "auth-logout", "auth-usage", "auth-trial", "upgrade", "pi-update", "canary", "backup", "restore", "cron-fire", "triggers-copy", "resident-log", "triggers-restore"]);
 /**
  * Issue #1293 (PR 6c): updating the host's own pi, and a model canary run by the host's worker.
  *
@@ -477,15 +477,18 @@ export function backupPlanOk(op, p) {
  * holds something another machine runs, asked of that machine's own worker, each a person's preview and Confirm on the
  * console (never an agent token's, a tool's, the fleet chat's or a kept page's):
  *
- *   cron-fire      Start now on a schedule this host serves: `{ id, entry }`, the cron trigger's id and the sha256 of its
+ *   cron-fire      Fire now on a schedule this host serves: `{ id, entry }`, the cron trigger's id and the sha256 of its
  *                  entry as the console's file holds it (`JSON.stringify` of the entry). The plan reads this host's own
  *                  triggers file through the worker's loader: the schedule must be this host's (`cron-elsewhere`), on
  *                  (`cron-off`), the same entry (`cron-entry-differs`), a flow on a local folder (`cron-kind`: a cron run on
- *                  a repository, a command, a portfolio or a roadmap is fired as Fire now refuses it), its folder a
- *                  repository with a commit (`folder-not-repo`) and no uncommitted change (`folder-dirty`). Its digest binds
- *                  the file and the entry. The apply queues the schedule's own job on this host's queue as `pi-dispatch run
- *                  --trigger` does (`manual:<id>:<minute>`), under the minute's latch every Fire now takes
- *                  (`cron-fired-already`); its run then meets every gate and cap a scheduled run meets at pickup.
+ *                  a repository, a command, a portfolio or a roadmap is fired as Fire now refuses it); then every gate of a
+ *                  Fire now on this host's own console: its folder under this host's `PI_DISPATCH_RUN_ROOTS` (`run-roots`),
+ *                  a repository with a commit (`folder-not-repo`) and no uncommitted change (`folder-dirty`), its flow's
+ *                  `ai-trigger: allow` at that commit (`flow-not-allowed`), and a start left in this hour's dispatch_run
+ *                  allowance (`run-allowance`, read and never taken). Its digest binds the file, the entry and the commit.
+ *                  The apply takes one of this hour's starts (an answer after it says `count-start`), then the minute's
+ *                  latch every Fire now takes (`cron-fired-already`), and queues the schedule's own job on this host's queue
+ *                  as `pi-dispatch run --trigger` does (`manual:<id>:<minute>`).
  *   triggers-copy  Copy a triggers file over this host's. The plan takes the copy's `{ digest, bytes, version }` and never its
  *                  text: it answers this host's own file as rows (each row's key, type, cron id and name, never a field's
  *                  value), the other blocks' keys, its cron fingerprint and its clock, so the console says the change, and
@@ -493,6 +496,9 @@ export function backupPlanOk(op, p) {
  *                  is written only while this host's file still has the digest the plan bound (`triggers-changed`), only
  *                  where this host's loader takes it (`triggers-invalid`), under the triggers file's lock
  *                  (`triggers-locked`), and never where this host schedules no cron (`triggers-unset`).
+ *   triggers-restore  Put this host's own file back after a copy: `{ before, copy }`, the file's sha256 before the copy and
+ *                  the copy's. Refused unless the file is still the copy (`triggers-changed`) and the kept file is there with
+ *                  that digest (`kept-missing`); written as a copy is. Its plan answers the kept file as a copy's plan does.
  *   resident-log   An always-on automation's log on this host: `{ name, segment }` (`segment` null for its newest). The
  *                  plan lists its segment logs here, each with its size; the apply reads the end of one through the one
  *                  reader of a segment log's end (`readResidentLogTail`: a regular file alone, never a link or a FIFO, a
@@ -502,7 +508,7 @@ export function backupPlanOk(op, p) {
  * answered, its answer kept apart for two minutes (`keptApart` in host-requests.mjs), as a sealed value's is. A worker of a
  * release before these answers each plan `unsupported`, which the console says in words; the apply follows a plan alone.
  */
-export const ELSEWHERE_OPERATIONS = Object.freeze(["cron-fire", "triggers-copy", "resident-log"]);
+export const ELSEWHERE_OPERATIONS = Object.freeze(["cron-fire", "triggers-copy", "resident-log", "triggers-restore"]);
 /**
  * The bounds: a copy of at most 512 KiB, a file's rows listed up to 400 with their count past it, 16 other blocks, a
  * log's last 100 lines within 192 KiB of answer, 12 segment logs listed, and an answer kept apart read up to 512 KiB.
@@ -530,7 +536,7 @@ const fileFacts = (f) => f === null || (keys(f, ["digest", "version", "rows", "r
 /** A segment log's listing: its number and its size in bytes. */
 const logRow = (l) => keys(l, ["segment", "size"]) && count(l.segment) && l.segment >= 1 && count(l.size);
 /** The end of a log as its host read it: whole lines, at most `logLines`, within `logAnswerBytes`. */
-const shownLog = (v) => v === null || (keys(v, ["segment", "lines", "size", "cut", "dropped"]) && count(v.segment) && v.segment >= 1 && Array.isArray(v.lines) && v.lines.length <= ELSEWHERE_LIMITS.logLines && v.lines.every((l) => typeof l === "string" && !l.includes("\n")) && Buffer.byteLength(JSON.stringify(v.lines), "utf8") <= ELSEWHERE_LIMITS.logAnswerBytes && count(v.size) && bool(v.cut) && count(v.dropped, ELSEWHERE_LIMITS.logLines));
+const shownLog = (v) => v === null || (keys(v, ["segment", "lines", "size", "cut", "dropped", "long"]) && count(v.segment) && v.segment >= 1 && Array.isArray(v.lines) && v.lines.length <= ELSEWHERE_LIMITS.logLines && v.lines.every((l) => typeof l === "string" && !l.includes("\n")) && Buffer.byteLength(JSON.stringify(v.lines), "utf8") <= ELSEWHERE_LIMITS.logAnswerBytes && count(v.size) && bool(v.cut) && count(v.dropped, ELSEWHERE_LIMITS.logLines) && (v.long === undefined || count(v.long, ELSEWHERE_LIMITS.logLines)));
 
 /** An operation of work on other machines' input, rebuilt from its closed fields, or null. */
 function elsewhereInputOf(op, input) {
@@ -542,6 +548,7 @@ function elsewhereInputOf(op, input) {
 		if (typeof input.text !== "string" || Buffer.byteLength(input.text, "utf8") !== input.bytes || createHash("sha256").update(input.text).digest("hex") !== input.digest) return null;
 		return { digest: input.digest, bytes: input.bytes, version: input.version, text: input.text };
 	}
+	if (op === "triggers-restore") return keys(input, ["before", "copy"]) && hex64(input.before) && hex64(input.copy) && input.before !== input.copy ? { before: input.before, copy: input.copy } : null;
 	if (op === "resident-log") return keys(input, ["name", "segment"]) && residentName(input.name) && (input.segment === undefined || input.segment === null || (count(input.segment) && input.segment >= 1)) ? { name: input.name, segment: Number.isSafeInteger(input.segment) ? input.segment : null } : null;
 	return null;
 }
@@ -549,7 +556,7 @@ function elsewhereInputOf(op, input) {
 /** What a plan of work on other machines says it saw. */
 function elsewherePlanOk(op, plan) {
 	if (op === "cron-fire") return keys(plan, ["id", "flow", "queue", "already", "jobId", "existing"]) && cronIdShape(plan.id) && (plan.flow === null || canaryFlow(plan.flow)) && jobQueueName(plan.queue) && bool(plan.already) && (plan.jobId === undefined || queuedJobId(plan.jobId)) && (plan.existing === undefined || bool(plan.existing));
-	if (op === "triggers-copy") return keys(plan, ["file", "tz", "written"]) && fileFacts(plan.file) && (plan.tz === null || zoneName(plan.tz)) && (plan.written === undefined || hex64(plan.written));
+	if (op === "triggers-copy" || op === "triggers-restore") return keys(plan, ["file", "tz", "written", "inLine"]) && fileFacts(plan.file) && (plan.tz === null || zoneName(plan.tz)) && (plan.written === undefined || hex64(plan.written)) && (plan.inLine === undefined || plan.inLine === null || count(plan.inLine));
 	if (op === "resident-log") return keys(plan, ["name", "segments", "more", "current", "shown"]) && residentName(plan.name) && Array.isArray(plan.segments) && plan.segments.length <= ELSEWHERE_LIMITS.logSegmentsListed && plan.segments.every(logRow) && new Set(plan.segments.map((l) => l.segment)).size === plan.segments.length && count(plan.more) && (plan.current === null || (count(plan.current) && plan.current >= 1)) && shownLog(plan.shown);
 	return false;
 }

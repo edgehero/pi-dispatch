@@ -73,8 +73,9 @@ test("the vocabulary is one list, checked both ways: every reason and effect the
 	// worker's host has no worker to ask. Nor PR 6c's two, each the running worker's own bounded child too: a pi update
 	// and a model canary. Nor PR 11's backup and restore: the worker starts each as a run its service manager keeps, which
 	// the setup child has no manager's unit to stand in for. Nor issue #1359's three: each is asked of ANOTHER machine's worker
-	// for what only that machine holds (its schedule, its file, its log), and the setup child is this console's own host alone.
-	assert.deepEqual(Object.keys(HOST_CHILD_OPERATIONS).sort(), HOST_OPERATIONS.filter((op) => !HOST_OVERLAY_OPERATIONS.includes(op) && !["leftover-remove", "import-pi", "auth-login", "auth-logout", "auth-usage", "auth-trial", "upgrade", "pi-update", "canary", "backup", "restore", "cron-fire", "triggers-copy", "resident-log"].includes(op)).sort());
+	// for what only that machine holds (its schedule, its file and its kept file, its log), and the setup child is this console's
+	// own host alone.
+	assert.deepEqual(Object.keys(HOST_CHILD_OPERATIONS).sort(), HOST_OPERATIONS.filter((op) => !HOST_OVERLAY_OPERATIONS.includes(op) && !["leftover-remove", "import-pi", "auth-login", "auth-logout", "auth-usage", "auth-trial", "upgrade", "pi-update", "canary", "backup", "restore", "cron-fire", "triggers-copy", "resident-log", "triggers-restore"].includes(op)).sort());
 	for (const op of Object.values(HOST_CHILD_OPERATIONS)) assert.ok(SETUP_OPERATIONS.includes(op));
 	// The consumer's switch is the list: the operations module answers each, and nothing else.
 	const ops = src("host-operations.mjs");
