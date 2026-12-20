@@ -252,6 +252,10 @@ test("the writer refuses under its lock: a live writer's lock, a file changed af
 	nodeFs.writeFileSync(path, before);
 	const text = fileOf([LABEL]);
 	nodeFs.writeFileSync(`${path}.lock`, "");
+	// The lock's age is judged by the clock the writer reads: stamp it through that same clock, so a run with the clock
+	// moved ahead (the 399-day check, #284) still sees a live writer's lock.
+	const at = Date.now() / 1000;
+	nodeFs.utimesSync(`${path}.lock`, at, at);
 	assert.deepEqual(replaceTriggersText({ triggersPath: path, text, expectDigest: sha(before), now: () => Date.now() }), { refused: "locked" });
 	nodeFs.rmSync(`${path}.lock`);
 	assert.deepEqual(replaceTriggersText({ triggersPath: path, text, expectDigest: sha("another") }), { refused: "changed" });
