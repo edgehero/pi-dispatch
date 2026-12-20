@@ -56,6 +56,7 @@ export const STARTERS_WORDS = Object.freeze({
   commitTitle: "A newer commit",
   commitNone: "Once a starter from a repository is applied, a newer commit of it is typed here: never a branch or a tag, and nothing here looks for one.",
   upgradeSay: "What is still as it was written is replaced. What you changed is kept and named, with the new version beside it.",
+  upgradeViewerSay: "What is still as it was written is replaced; what was changed here is kept. An operator upgrades it, and reads each change first.",
   upgradeSub: "preview, nothing is written yet",
   backSay: "Offered after an upgrade, beside Undo. It restores what the last upgrade replaced, through the same preview.",
   oneStepTitle: "One step only",
@@ -63,6 +64,7 @@ export const STARTERS_WORDS = Object.freeze({
   neverTitle: "Never upgraded",
   never: "Roll back is not offered: nothing is kept yet.",
   unknownSay: "Not known: it was applied before pi-dispatch kept what it wrote. Its upgrade records it first.",
+  recordSay: "Its ledger is from before version 2, which kept no list of its files. They are this release's, so its record writes that list and changes nothing else.",
   outsideUpgradeSay: "A starter from outside this release: its upgrade is a newer commit you type, read once at the preview.",
 });
 /** The five states of an applied starter (`APPLIED_STARTER_STATES`), as the badge says each: tone, glyph, word; and the card's table. */
@@ -203,8 +205,10 @@ function startersApplied(view) {
   const undo = (r) => html`<form class="act" data-action="starter-undo" autocomplete="off"><input type="hidden" name="names" value="${JSON.stringify([r.name])}" data-type="json">${ui.btn({ type: "submit", kind: ["sm", "ghost"], icon: "rerun", label: "Undo" })}<p class="field__err" data-form-error hidden role="alert"></p></form>`;
   const offers = (r) => {
     const s = r.copy?.states ?? [];
+    // A built-in starter's ledger from before version 2 with nothing newer is offered its record (issue #1324).
+    const record = r.source === "builtin" && !s.includes("newer") && Number.isSafeInteger(r.version) && r.version < 2;
     return [
-      ...(s.includes("newer") || s.includes("unknown") || (r.source !== "builtin" && r.source !== null) ? [ui.btn({ href: `${starterHref(r.name)}#p-wau-upgrade`, kind: ["sm"], label: "Upgrade" })] : []),
+      ...(s.includes("newer") || s.includes("unknown") || record || (r.source !== "builtin" && r.source !== null) ? [ui.btn({ href: `${starterHref(r.name)}#p-wau-upgrade`, kind: ["sm"], label: record ? "Record" : "Upgrade" })] : []),
       ...(r.previous ? [ui.btn({ href: `${starterHref(r.name)}#p-wau-back`, kind: ["sm", "ghost"], label: "Roll back" })] : []),
     ];
   };
@@ -234,7 +238,7 @@ function newCommitForm(r, id) {
   const field = r.source === "folder"
     ? ui.field({ id, label: `Read ${r.name} again from`, hint: "folder:/absolute/path, as it was applied or another", control: ui.input({ id, name: "source", code: true, required: true }) })
     : ui.field({ id, label: `New commit of ${r.name}`, hint: "github:owner/repo@ and all 40 characters, the same repository; never a branch or a tag", control: ui.input({ id, name: "source", code: true, required: true, placeholder: "40 characters, never a branch or a tag" }) });
-  return html`<form class="act" data-action="starter-upgrade" data-structured="starter-upgrade" autocomplete="off" data-slot-here><fieldset data-config-controls disabled><input type="hidden" name="name" value="${r.name}"><div class="wf-fields"><div class="wf-fields__w">${field}</div></div><label class="wf-check"><input type="checkbox" name="replaceAll"> Replace my edits <span class="muted">every file you edited, else each is kept and named</span></label><label class="wf-check"><input type="checkbox" name="includeAll"> Add the parts it offers <span class="muted">else each is named, and left out</span></label><div class="tk__acts">${ui.btn({ label: "Preview the upgrade", type: "submit", kind: ["sm"], icon: "eye" })}</div></fieldset><noscript><p>Upgrading a starter requires JavaScript.</p></noscript><p class="field__err" data-form-error hidden role="alert"></p></form>`;
+  return html`<form class="act wf-cardform" data-action="starter-upgrade" data-structured="starter-upgrade" autocomplete="off" data-slot-here><fieldset data-config-controls disabled><input type="hidden" name="name" value="${r.name}"><div class="wf-fields"><div class="wf-fields__w">${field}</div></div><label class="wf-check"><input type="checkbox" name="replaceAll"> Replace my edits <span class="muted">every file you edited, else each is kept and named</span></label><label class="wf-check"><input type="checkbox" name="includeAll"> Add the parts it offers <span class="muted">else each is named, and left out</span></label><div class="tk__acts">${ui.btn({ label: "Preview the upgrade", type: "submit", kind: ["sm"], icon: "eye" })}</div></fieldset><noscript><p>Upgrading a starter requires JavaScript.</p></noscript><p class="field__err" data-form-error hidden role="alert"></p></form>`;
 }
 
 function startersOutside(view) {
@@ -242,7 +246,7 @@ function startersOutside(view) {
   const id = "st-out";
   const outside = (viewOf(view)?.applied ?? []).filter((r) => r.source === "github" || r.source === "folder");
   const refused = html`<div class="stts">${tile("The digest differs", "Refused when the files read are not the digest the source names after #sha256:. Nothing is written.", "fix")}${tile("A branch or a tag", "Refused: name all 40 characters of a commit, so what you read is what runs.", "fix")}${tile("Not a starter", "Refused when it names a field a starter may not set. A starter carries instructions, roles and caps, never authority.", "fix")}</div>`;
-  const commits = outside.length === 0 ? note(STARTERS_WORDS.commitNone) : outside.map((r, i) => html`<h4 class="wf-h4">Once ${r.name} is applied: a newer ${r.source === "folder" ? "read of it" : "commit of it"}</h4>${newCommitForm(r, `st-up-${i}`)}`);
+  const commits = outside.length === 0 ? note(STARTERS_WORDS.commitNone) : outside.map((r, i) => html`<h4 class="wf-h4">${r.name}, applied here: a newer ${r.source === "folder" ? "read of its folder" : "commit"}</h4>${newCommitForm(r, `st-up-${i}`)}`);
   return wfCard({
     title: STARTERS_WORDS.outside,
     body: html`${say(STARTER_OUTSIDE_WORDS)}${applyForm({ id, name: null, parts: [], residents: [], outside: true })}${tile(STARTERS_WORDS.digestTitle, STARTERS_WORDS.digest)}${refused}${commits}`,
@@ -277,7 +281,7 @@ function applyForm({ id, name, parts: parts_, residents, outside = false, cap = 
   const all = [...parts_, ...residents];
   const parts = all.length > 0 ? html`<fieldset class="wf-fields__set"><legend class="wf-h4">Parts</legend><input type="hidden" name="parts" value="${JSON.stringify({ required: all.filter((p) => !p.optional).map((p) => p.key), optional: all.filter((p) => p.optional).map((p) => p.key) })}" data-type="json">${all.map((p) => html`<label class="wf-check"><input type="checkbox" name="part:${p.key}"${p.optional ? null : html` checked`}> ${p.key}${p.optional ? html` <span class="muted">optional${p.where === "repo" ? ", needs a repository" : p.where === "folder" ? ", needs a folder" : ""}</span>` : p.skill ? html` <span class="muted">its page</span>` : null}</label>`)}</fieldset>` : null;
   // An outside starter's preview opens under its own form, inside its card, where the card draws what was read.
-  return html`<form class="act" data-action="starter-apply" data-structured="starter" autocomplete="off"${outside ? html` data-slot-here` : null}><fieldset data-config-controls disabled>${named}${where}${parts}<div class="tk__acts">${ui.btn({ label: outside ? "Read it" : "Preview", type: "submit", kind: ["sm", "primary"], icon: "eye" })}</div></fieldset><noscript><p>Applying a starter requires JavaScript.</p></noscript><p class="field__err" data-form-error hidden role="alert"></p></form>`;
+  return html`<form class="act wf-cardform" data-action="starter-apply" data-structured="starter" autocomplete="off"${outside ? html` data-slot-here` : null}><fieldset data-config-controls disabled>${named}${where}${parts}<div class="tk__acts">${ui.btn({ label: outside ? "Read it" : "Preview", type: "submit", kind: ["sm", "primary"], icon: "eye" })}</div></fieldset><noscript><p>Applying a starter requires JavaScript.</p></noscript><p class="field__err" data-form-error hidden role="alert"></p></form>`;
 }
 
 /**
@@ -338,9 +342,15 @@ function starterFiles(view) {
 
 const FILE_WORDS = Object.freeze({ replace: "replaced", add: "new", remove: "removed", keep: "kept" });
 const KEPT_FILE = Object.freeze({ edited: "kept: you edited it", "not-known": "kept: it differs, and whether you edited it is not known", yours: "kept: yours, not one of its files", used: "kept: an entry you changed runs it" });
+// A viewer's words: what happens, never whose edit it is, and nothing to tick (issue #1324).
+const KEPT_FILE_VIEWER = Object.freeze({ edited: "kept: edited here", "not-known": "kept: it differs, and whether it was edited here is not known", yours: "kept: not one of its files", used: "kept: a rule changed here runs it" });
 
-/** One file row of a plan: a fold, open where the person has something to decide or read first. */
-function fileFold(f, { to, tick }) {
+/** One file row of a plan: a fold, open where the person has something to decide or read first. A viewer's has no text. */
+function fileFold(f, { to, tick, viewer }) {
+  if (viewer) {
+    const why = f.act === "keep" ? KEPT_FILE_VIEWER[f.why] ?? "kept" : FILE_WORDS[f.act];
+    return fold(f.path, html`<p>${why}. An operator reads what changes in it.</p>`, { sub: why });
+  }
   const mine = f.act === "keep" && f.after !== null && (f.why === "edited" || f.why === "not-known");
   const body = f.act === "replace"
     ? diffHtmlOf(f.before, f.after, { file: f.mine ? "Your edit, replaced by what it has" : "What changes" })
@@ -353,11 +363,13 @@ function fileFold(f, { to, tick }) {
   return fold(f.path, body, { open: (f.act === "replace" && flow) || mine, sub: f.act === "keep" ? KEPT_FILE[f.why] ?? "kept" : f.mine ? "replaced: your edit" : FILE_WORDS[f.act] });
 }
 
-/** What happens to one part or page in a plan, in the card's words. */
-function partSentence(p, to) {
+/** What happens to one part or page in a plan, in the card's words; a viewer's say what happens, never whose change it is. */
+function partSentence(p, to, viewer = false) {
   const was = Number(p.before?.run?.maxCostUsd);
   const now = Number(p.after?.run?.maxCostUsd);
   const page = p.kind === "desk";
+  if (viewer && p.act === "offer") return `offered: optional in ${to}${p.part?.maxCostUsd ? `, up to ${money(p.part.maxCostUsd)} a run` : ""}. An operator may add it`;
+  if (viewer && p.act === "keep") return p.why === "changed" ? "kept: changed here" : p.why === "changed-dropped" ? `kept: changed here, and ${to} drops it` : p.why === "removed" ? "kept as it was left: removed here, so it is not added again" : "kept: not one of its parts";
   switch (p.act) {
     case "replace": return page ? `replaced${Number(p.after?.dayHoldUsd) !== Number(p.before?.dayHoldUsd) ? `. Its day may cost ${money(p.after.dayHoldUsd)}, was ${money(p.before.dayHoldUsd)}` : ""}` : `replaced${Number.isFinite(was) && Number.isFinite(now) && was !== now ? `. Its cap goes from ${money(was)} to ${money(now)}` : ""}`;
     case "add": return page ? `added, since ${to} has it: a page it keeps all day, holding ${money(p.after?.dayHoldUsd ?? 0)}` : p.optional ? "added, as you chose it" : `added, since ${to} needs it${p.after?.on?.type === "cron" ? `: on the schedule ${p.after.on.pattern}` : ""}`;
@@ -379,13 +391,22 @@ function partCell(p) {
   return html`<span class="wt__r"><b>${p.key}</b>${where === null ? null : html`<small>${where}</small>`}</span>`;
 }
 
-/** The plan of an upgrade or a roll back as the card draws it: the files, then the parts, then what a person changed beside the new. */
-function planHtml(plan, { to, tick }) {
+/**
+ * The plan of an upgrade or a roll back as the card draws it: the files, then the parts, then what a person changed beside the new.
+ * A viewer's draws what happens to each, and no entry's or file's text: those hold an operator's words (issue #1324).
+ */
+function planHtml(plan, { to, tick, viewer = false }) {
   const files = plan.files ?? [];
   const parts = (plan.parts ?? []).filter((p) => p.key !== null);
-  const kept = parts.filter((p) => p.act === "keep" && p.why === "changed" && p.before && p.after);
+  const kept = viewer ? [] : parts.filter((p) => p.act === "keep" && p.why === "changed" && p.before && p.after);
   const pretty = (v) => `${JSON.stringify(v, null, 2)}\n`;
-  return html`<h4 class="wf-h4">Its files, ${files.length}${plan.same > 0 ? html` <span class="muted">and ${plural(plan.same, "file")} the same</span>` : null}</h4>${files.map((f) => fileFold(f, { to, tick }))}${parts.length > 0 ? html`<h4 class="wf-h4">Its parts, ${parts.length}</h4><div class="wt-wrap"><table class="wt"><thead><tr><th scope="col">Part</th><th scope="col">What happens</th><th scope="col" aria-label="Choose"></th></tr></thead><tbody>${parts.map((p) => html`<tr><td>${partCell(p)}</td><td>${partSentence(p, to)}</td><td>${p.act === "offer" && tick ? html`<label class="wf-check"><input type="checkbox" name="include:${p.key}"> Add it</label>` : null}</td></tr>`)}</tbody></table></div>` : null}${kept.map((p) => diffHtmlOf(pretty(p.before), pretty(p.after), { file: `${p.key}${p.index !== null ? `, rule ${p.index + 1}` : ""}: yours, and what ${to} has` }))}${plan.limit ? (plan.limit.act === "replace" ? diffHtmlOf(pretty(plan.limit.before), pretty(plan.limit.after), { file: "scoped-limits.json: its day cap" }) : note(`Its day cap ${plan.limit.why === "shared" ? `stays as it is: ${listed(plan.limit.siblings ?? [])} share${(plan.limit.siblings ?? []).length === 1 ? "s" : ""} the project` : "stays as you changed it"}.`)) : null}`;
+  const filesHead = files.length === 0 ? html`<h4 class="wf-h4">Its files: ${plan.same === 1 ? "its one file is" : `all ${plan.same} are`} the same</h4>` : html`<h4 class="wf-h4">Its files, ${files.length}${plan.same > 0 ? html` <span class="muted">and ${plural(plan.same, "file")} the same</span>` : null}</h4>`;
+  const limit = plan.limit
+    ? plan.limit.act === "replace"
+      ? viewer ? note(`Its day cap goes from ${money(plan.limit.before?.dayUsd)} to ${money(plan.limit.after?.dayUsd)}.`) : diffHtmlOf(pretty(plan.limit.before), pretty(plan.limit.after), { file: "scoped-limits.json: its day cap" })
+      : note(`Its day cap ${plan.limit.why === "shared" ? `stays as it is: ${listed(plan.limit.siblings ?? [])} share${(plan.limit.siblings ?? []).length === 1 ? "s" : ""} the project` : viewer ? "stays as it was changed here" : "stays as you changed it"}.`)
+    : null;
+  return html`${filesHead}${files.map((f) => fileFold(f, { to, tick, viewer }))}${parts.length > 0 ? html`<h4 class="wf-h4">Its parts, ${parts.length}</h4><div class="wt-wrap"><table class="wt"><thead><tr><th scope="col">Part</th><th scope="col">What happens</th><th scope="col" aria-label="Choose"></th></tr></thead><tbody>${parts.map((p) => html`<tr><td>${partCell(p)}</td><td>${partSentence(p, to, viewer)}</td><td>${p.act === "offer" && tick ? html`<label class="wf-check"><input type="checkbox" name="include:${p.key}"> Add it</label>` : null}</td></tr>`)}</tbody></table></div>` : null}${kept.map((p) => diffHtmlOf(pretty(p.before), pretty(p.after), { file: `${p.key}${p.index !== null ? `, rule ${p.index + 1}` : ""}: yours, and what ${to} has` }))}${limit}`;
 }
 
 function starterUpgrade(view) {
@@ -395,23 +416,24 @@ function starterUpgrade(view) {
   if (r === null || a === null) return null;
   const label = starterOf(view)?.label ?? r.name;
   const may = acts(view);
-  const form = (inner, button) => (may ? html`<form class="act" data-action="starter-upgrade" data-structured="starter-upgrade" autocomplete="off" data-slot-here><fieldset data-config-controls disabled><input type="hidden" name="name" value="${r.name}">${inner}<div class="tk__acts">${ui.btn({ label: button, type: "submit", kind: ["sm", "primary"], icon: "eye" })}</div></fieldset><noscript><p>Upgrading a starter requires JavaScript.</p></noscript><p class="field__err" data-form-error hidden role="alert"></p></form>` : inner);
+  const form = (inner, button) => (may ? html`<form class="act wf-cardform" data-action="starter-upgrade" data-structured="starter-upgrade" autocomplete="off" data-slot-here><fieldset data-config-controls disabled><input type="hidden" name="name" value="${r.name}">${inner}<div class="tk__acts">${ui.btn({ label: button, type: "submit", kind: ["sm", "primary"], icon: "eye" })}</div></fieldset><noscript><p>Upgrading a starter requires JavaScript.</p></noscript><p class="field__err" data-form-error hidden role="alert"></p></form>` : inner);
   if (r.source === "github" || r.source === "folder") {
-    return wfCard({ title: `Upgrade ${label}`, sub: r.commit ? `at ${r.commit.slice(0, 7)}` : "from a folder", body: html`${say(STARTERS_WORDS.outsideUpgradeSay)}${props([["Its digest", html`<code>${r.filesDigest ?? "not known"}</code>`], ["Applied from", r.source === "github" ? `a GitHub repository, at ${r.commit ? r.commit.slice(0, 7) : "a commit"}` : "a folder on this computer"]])}${may ? newCommitForm(r, "st-up-own") : say(STARTERS_VIEWER_WORDS)}` });
+    return wfCard({ title: `Upgrade ${label}`, sub: r.commit ? `at ${r.commit.slice(0, 7)}` : "from a folder", body: html`${say(STARTERS_WORDS.outsideUpgradeSay)}${(a.states ?? []).includes("unknown") ? say(STARTERS_WORDS.unknownSay) : null}${props([["Its digest", html`<code>${r.filesDigest ?? "not known"}</code>`], ["Applied from", r.source === "github" ? `a GitHub repository, at ${r.commit ? r.commit.slice(0, 7) : "a commit"}` : "a folder on this computer"]])}${may ? newCommitForm(r, "st-up-own") : say(STARTERS_VIEWER_WORDS)}` });
   }
   const up = a.upgrade;
   if (up === null || up === undefined) {
     const states = a.states ?? [];
-    return wfCard({ title: `Upgrade ${label}`, body: html`${say(`Up to date with ${a.ledger?.release ?? "this release"}: its files and its entries are this release's${states.includes("edited") ? ", but for what you changed here" : ""}.`)}${states.includes("edited") ? note(`Edited here: ${listed(a.edited ?? [])}. An upgrade keeps each and names it.`) : null}` });
+    return wfCard({ title: `Upgrade ${label}`, body: html`${say(`Up to date with ${a.ledger?.release ?? "this release"}: its files and its entries are this release's${states.includes("edited") ? `, but for what ${operator(view) ? "you changed" : "was changed"} here` : ""}.`)}${states.includes("edited") ? note(`Edited here: ${listed(a.edited ?? [])}. An upgrade keeps each and names it.`) : null}` });
   }
   if (up.refusal) return wfCard({ title: `Upgrade ${label}`, body: html`<div class="stts">${tile("Not now", up.refusal, "fix")}</div>` });
   if (up.unchanged) return wfCard({ title: `Upgrade ${label}`, body: say(up.unchanged) });
   const unknown = (a.states ?? []).includes("unknown");
-  const title = unknown && up.summary?.[0]?.startsWith("Record ") ? `Record what ${label} wrote` : `Upgrade ${label}, ${up.from ?? a.from} to ${up.to}`;
+  const viewer = up.viewer === true || !operator(view);
+  const title = up.recordOnly ? `Record what ${label} wrote` : `Upgrade ${label}, ${up.from ?? a.from} to ${up.to}`;
   return wfCard({
     title,
     sub: STARTERS_WORDS.upgradeSub,
-    body: form(html`${say(unknown ? STARTERS_WORDS.unknownSay : STARTERS_WORDS.upgradeSay)}${planHtml(up, { to: up.to, tick: may })}`, unknown && up.summary?.[0]?.startsWith("Record ") ? "Preview the record" : "Preview the upgrade"),
+    body: form(html`${say(viewer ? STARTERS_WORDS.upgradeViewerSay : up.recordOnly ? STARTERS_WORDS.recordSay : unknown ? STARTERS_WORDS.unknownSay : STARTERS_WORDS.upgradeSay)}${planHtml(up, { to: up.to, tick: may && !viewer, viewer })}`, up.recordOnly ? "Preview the record" : "Preview the upgrade"),
   });
 }
 

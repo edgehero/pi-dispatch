@@ -11,7 +11,7 @@
  */
 
 /** The sha256 of `PULSE_CSS` as UTF-8, which is the sha256 of `components/bundle.css` itself. */
-export const PULSE_CSS_SHA256 = "5e69907f209080f298250d59fe1fd9198432d52b63e68469ce6383ea2f29ebcd";
+export const PULSE_CSS_SHA256 = "2601eda4807045c54d6deaf8c29a3656950653cd5858e5200c0cc37e6c31996f";
 
 /** `components/bundle.css`, every byte. */
 export const PULSE_CSS = `/* pi-dispatch console, Pulse. One stylesheet for every page.
@@ -1116,6 +1116,8 @@ input.wf-box.wf-box--field::placeholder { color: var(--ink-faint); font-weight: 
 .wf-set { display: grid; gap: 14px; align-content: start; min-width: 0; }  /* settings with their line above and their note under them, and a form of them with its button */
 .wf-set > .act { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); }
 .wf-set > .act > .btn { justify-self: start; }
+.wf-cardform, .wf-cardform > fieldset { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-content: start; min-width: 0; }  /* a form in a card whose controls a fieldset holds (an upgrade's plan, a newer commit): its parts keep the card's gap */
+.wf-cardform > fieldset { margin: 0; padding: 0; border: 0; }
 .seg input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }  /* a choice in a form: the whole pill is its control, and a keyboard reads it as one */
 .seg label:has(input:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
 input.wf-box { width: 230px; max-width: 100%; height: 30px; border: 0; background: var(--surface); color: var(--ink); font-size: 13.5px; font-weight: 600; }  /* a setting written beside its name */

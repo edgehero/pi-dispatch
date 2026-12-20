@@ -323,9 +323,9 @@ test("dispatch_automation's starters section is counts for an agent token, and t
 test("the starters pages, loaded for an agent token, say how many are applied and in which state, and name none (#1324)", async () => {
   const { startersPage } = await import("./helpers/starters-goldens.mjs");
   const page = await startersPage("starters", { role: "agent" });
-  assert.ok(page.includes("An agent token reads counts only: 4 starters applied here of 9 built in; 1 differs on a machine, 2 up to date and 1 not known."));
+  assert.ok(page.includes("An agent token reads counts only: 5 starters applied here of 9 built in; 1 differs on a machine, 3 up to date and 1 not known."));
   const shown = page.slice(page.indexOf('id="p-wau-applied"'));
-  assert.doesNotMatch(shown, /Light dev help|dev-light|oncall|founder-weekly|build3|sha256:/);
+  assert.doesNotMatch(shown, /Light dev help|dev-light|oncall|nightly|founder-weekly|build3|sha256:/);
   const one = await startersPage("starter", { role: "agent", query: "name=dev-light" });
   assert.match(one, /An agent token reads counts only/);
   assert.doesNotMatch(one.slice(one.indexOf('id="p-wau-upgrade"')), /Upgrade Light dev help|skills\/fix|Roll back Light/);

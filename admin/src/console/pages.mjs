@@ -2937,7 +2937,10 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
         hosts = [];
       }
     }
-    try { data.starters = typeof deps.starters === "function" ? await drawn(() => deps.starters({ name: name === "starter" && typeof q?.name === "string" ? q.name : null, hosts })) : null; }
+    // The role, so a viewer's plan of an upgrade holds no operator's words (issue #1324): an operator's load, or a live one that
+    // names none, as every operator read here.
+    const role = who?.role === "operator" || (who?.live === true && who?.role === undefined) ? "operator" : "viewer";
+    try { data.starters = typeof deps.starters === "function" ? await drawn(() => deps.starters({ name: name === "starter" && typeof q?.name === "string" ? q.name : null, hosts, role })) : null; }
     catch { data.starters = null; }
   };
   // Issue #1192: the pins (`INT-ARTIFACT-PINS-KEY`), one HGETALL, for Overview's Pinned row and a file's Pin or Pinned.

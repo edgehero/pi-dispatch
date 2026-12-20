@@ -68,7 +68,7 @@ repository or folder already in a project shares that project and its cap.
 1. `starters/<name>/` beside `triggers.json`: its flows in `skills/`, its desks' instructions in `desk/`, its README and
    `starter.json`, and a ledger, `applied.json` (mode 0600), of what it added: each file with its sha256, one digest over
    them (`filesDigest`), the release or the commit it came from, and each trigger and desk as it was written. A ledger
-   from 5.6.0 to 5.7.8 is version 1 and keeps only the entries' digests; it still undoes as before.
+   from before version 2 keeps only the entries' digests; it still undoes as before.
 2. A project of its repository and folder, named after the starter, with its day cap.
 3. Its triggers, each with `run.skillsDir` pointing at its `skills/` and a `"starter": "<name>"` tag, and its desks, each
    a resident with `"starter": "<name>"`. A schedule's id is `<starter>_<part>`, so two starters never collide.
@@ -91,10 +91,11 @@ a machine whose doctor has not run since its upgrade is not named: its copy is n
 The digest is the one the ledger keeps (`filesDigest`), so you can check a copy by hand in its folder:
 
 ```
-find . -type f ! -name applied.json ! -path './.previous/*' | sed 's|^\./||' | LC_ALL=C sort | xargs sha256sum | sha256sum
+find . -type f ! -name applied.json ! -path '*/.*' | sed 's|^\./||' | LC_ALL=C sort | xargs sha256sum | sha256sum
 ```
 
-(`shasum -a 256` in place of `sha256sum` on macOS.) It prints the hex after `sha256:`.
+(`shasum -a 256` in place of `sha256sum` on macOS.) It prints the hex after `sha256:`. A name that starts with a dot is never
+one of a starter's files (`.previous/` is one), so it is left out, and a starter that holds one is refused.
 
 ## Its desk
 
@@ -124,19 +125,23 @@ many files and parts differ, and Settings, Updates lists it beside pi and its ex
 - a part the new version adds: added if it is required, offered if it is optional (tick it to add it), never added unasked;
   a part you removed stays removed;
 - a part the new version drops: removed where it is still as written;
-- each thing it may do more of, on a line of its own: a higher cap per run or per day, a new schedule, a new page it keeps or
-  a higher day hold, a new egress host, a new role.
+- each thing it may do more of, on a line of its own: a higher cap per run or per day, a new schedule (also a part that
+  becomes one), a schedule that starts more often, a new page it keeps or a higher day hold, a new egress host, a new role.
 
 The upgrade can carry nothing an apply could not: the new copy passes the same closed lists. Its writes check every file the
 preview read, and a refused one puts back the earlier ones.
 
 A starter from a folder or a repository is upgraded by typing its newer commit (never a branch or a tag; nothing here looks for
 one), on From a folder or GitHub or on its page. Its files are read only at the preview, so you tick **Replace my edits** and
-**Add the parts it offers** for all of them at once.
+**Add the parts it offers** for all of them at once. Replace my edits replaces the files its ledger lists; a file you added
+yourself stays. Both are yours to tick: the fleet chat's card proposes an upgrade without them.
 
-A starter applied by 5.6.0 to 5.7.8 has a ledger that kept no digest of its files, so it says **Not known**. Its upgrade records
-what it wrote first; a file that differs from this release's copy is kept unless you tick it, since nothing can tell your
-edit from an older release's copy. Doctor names each such ledger as older state until then ([upgrading a
+A starter whose ledger is from before version 2 kept no digest of its files. Of a built-in starter they are known all the same:
+the built-in starters had not changed, and this release keeps a record of their files as they shipped. So its page says A
+newer copy and Edited here as for any other, its upgrade replaces what you did not edit, and where nothing else differs it
+offers **Record what it wrote**, which writes version 2 and changes nothing else. A starter from a folder or a repository says
+**Not known**: its upgrade records what it wrote, and a file that differs from the new copy is kept unless you tick it, since
+nothing can tell your edit from what was written. Doctor names each such ledger as older state until then ([upgrading a
 deployment](upgrading.md#next-release-a-starters-ledger-version-2)).
 
 ### Rolling back, one step
@@ -145,7 +150,11 @@ Before an upgrade writes, what is there moves to `starters/<name>/.previous/`, w
 starter's page puts it back through the same preview, in one Confirm: the files and entries the upgrade replaced, the parts it
 removed, and it removes what it added. What you changed since, and what the upgrade kept of yours, stays. One step only: a
 second upgrade replaces what is kept, and after a roll back there is nothing older to go back to. The Undo of an upgrade is its
-roll back, and the Undo of a roll back is the upgrade again.
+roll back, and the Undo of a roll back is the upgrade again. A part you removed stays removed through each of them.
+
+While an upgrade writes, what was there is in `starters/<name>/.previous.next/`, and a second change of the same starter
+waits for it. If the console stops in the middle, that copy stays and the ledger still says what was there: the page says the
+change stopped half way, and **Roll back** puts back what was there before it. Leave the folder in place; it is the only copy.
 
 ### Its state
 
@@ -155,7 +164,7 @@ roll back, and the Undo of a roll back is the upgrade again.
 | A newer copy | this release's copy differs from the one applied |
 | Edited here | a file or an entry is not what was written; an upgrade keeps it and names it |
 | Up to date | its files and entries are this release's, or its commit's |
-| Not known | applied by 5.6.0 to 5.7.8: its upgrade records it first |
+| Not known | from a folder or a repository, with a ledger from before version 2: its upgrade records it first |
 
 When several are true, the first stands in the row and the next under it.
 

@@ -3847,8 +3847,9 @@ const STARTER_FIELDS_OF = Object.freeze({ "starter-apply": STARTER_APPLY_FIELDS,
 export const STARTER_WIDER_TITLE = "What it may do more of";
 const starterActions = STARTER_ACTIONS.map((name) => ({
   // Issue #1324: an apply and an upgrade can spend from their first start (a schedule, a desk), so their confirm is a paid
-  // act's, as the WorkAutomations card draws both; an undo and a roll back add nothing that runs.
-  name, kind: name, paid: name === "starter-apply" || name === "starter-upgrade", bulk: false, needs: ["starters"],
+  // act's, as the WorkAutomations card draws both; an undo and a roll back add nothing that runs. An upgrade that only records
+  // a version 1 ledger changes no file and no entry, so it is free (`mayBeFree`, the preview's `free`).
+  name, kind: name, paid: name === "starter-apply" || name === "starter-upgrade", ...(name === "starter-upgrade" ? { mayBeFree: true } : {}), bulk: false, needs: ["starters"],
   async preview(body, ctx) {
     const fields = STARTER_FIELDS_OF[name];
     const params = Object.fromEntries(fields.map((key) => [key, body[key]]).filter(([, value]) => value !== undefined));

@@ -4579,10 +4579,13 @@ Applied here gives each applied starter one state, the first of these that is tr
 | A newer copy | this release's copy of a built-in starter differs from the one applied: so many files and parts | Upgrade, after its preview |
 | Edited here | a file or an entry is not what the ledger says was written | nothing: an upgrade keeps your edit and names it |
 | Up to date | its files and entries are this release's, or its commit's | nothing |
-| Not known | its ledger is from 5.6.0 to 5.7.8 and keeps no digest of its files | Upgrade records it first |
+| Not known | a starter from a folder or a repository whose ledger is from before version 2, which keeps no digest of its files | Upgrade records it first |
 
-A machine whose record is old, or whose doctor has not run since its upgrade, is not named: its copy is not known. A starter's
-own page plans its upgrade from what is on this computer alone (a built-in starter's target is this release's copy), so it
+A built-in starter whose ledger is from before version 2 is judged by the files the built-in starters shipped, which this
+release keeps a record of, so it says one of the four others; its row offers Record, which writes version 2 and changes
+nothing else. A machine whose record is old, or whose doctor has not run since its upgrade, is not named: its copy is not
+known. A viewer reads an upgrade's files and parts and what happens to each, never an entry, a file's text or the answers
+given at apply. A starter's own page plans its upgrade from what is on this computer alone (a built-in starter's target is this release's copy), so it
 reads no network; an outside starter's upgrade is a newer commit you type, read once at its preview. Settings, Updates gives
 a built-in starter with a newer copy a row beside pi and its extensions. An agent token reads only how many are applied and
 how many are in each state.

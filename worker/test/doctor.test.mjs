@@ -4250,6 +4250,8 @@ test("doctor: each applied starter's copy is a line and a published digest, a co
 	assert.match(text(), new RegExp(`✓ Starter dev-light: ${builtin.length} file\\(s\\), ${starterFilesDigestOf(builtin).slice(0, 19)}…`));
 	assert.match(text(), /⚠ Starter docs: its folder here does not read as a starter's, so its copy cannot be compared/);
 	assert.match(text(), /⚠ Starter dev-light's ledger \(starters\/dev-light\/applied\.json\) is version 1, from before pi-dispatch kept what a starter wrote/);
+	assert.match(text(), /open dev-light on the console's Starters page and record it: its Upgrade writes version 2 after a preview/);
+	assert.doesNotMatch(text(), /Not known|5\.7\.8/, "no release range and no state the page no longer draws");
 	writeFileSync(join(devLight, "applied.json"), JSON.stringify({ version: 2, name: "dev-light", state: "applied" }));
 	const again = capture();
 	await runDoctor({ ...publishEnv(path), PI_GLOBAL_PI_DIR: overlay({}) }, publishDeps(again.out, { publish: true, fileExists: existsSync, cwd: tmpdir(), agentDir: NO_AGENT_DIR, spawn: fakeSpawn(green), publishDoctor: async () => {} }));

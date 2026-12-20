@@ -8571,18 +8571,26 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   lines `<sha256>  <path>\n` in path order (what `sha256sum` prints for those files, digested once more, so a person can
   check a copy by hand: `starterFilesDigestOf`); and `entries`, `{ triggers: [{ part, entry }], residents: { <name>:
   { desk, entry } } }`, each trigger and desk as it was written with the part key or desk key it came from (`part` is null
-  for a ticket an older console planned). A version 1 ledger (5.6.0 to 5.7.8) still reads and undoes as before; it has no
-  file digests, so what its files were is not known until an upgrade records them.
-- **An upgrade and a roll back (AMENDED 2026-12-20, #1324)**: each writes the ledger whole, version 2: `upgrading` before
-  its first file, then `applied`, with `files`, `filesDigest`, `release` or `commit`, `entries` and version 1's digests of
-  what the target writes (an entry a person changed and the upgrade kept is recorded as the target has it, so it stays
-  edited, and Undo keeps it). `.previous.next/` is made exclusively first (the lock) and holds the files as they are with the
-  record a roll back restores (`.previous/applied.json`: the ledger as it was, version 2, its `entries` only those in the file
-  then, so a roll back never adds back what a person removed; of a version 1 ledger the files as they were, recorded as
-  written). An upgrade that changes something moves it to `.previous/`, replacing the one before; a roll back removes both
-  and writes the previous record back, its `files` those that record says were written. A write refused after another puts
-  the files and the day cap back from `.previous.next/`; a take back that is refused leaves the ledger `partial` and the
-  copy as `.previous/`. `limit` may carry `row`, the row as the file held it; a row is still as written when its amount is,
+  for a ticket an older console planned). `entries` also keeps a part or desk a person removed since it was written, which an
+  upgrade then leaves out. A version 1 ledger still reads and undoes as before; it has no file digests. Of a built-in starter
+  they are `STARTER_V1_FILES` (`admin/src/starter-v1-files.mjs`), a frozen record of the nine built-ins' files as every
+  release that wrote version 1 shipped them, unchanged among those releases; of an outside one they are not known until an
+  upgrade records them.
+- **An upgrade and a roll back (AMENDED 2026-12-20, #1324)**: `.previous.next/` is made exclusively first (the lock) and holds
+  the files as they are with the record a roll back restores (`.previous/applied.json`, made at the Confirm: the ledger as it
+  was, version 2, its `entries` those as written in the file then and those a person removed, never one a person changed; its
+  `files` those the ledger says were written, never the copy on the disk, and none where they are not known). Then the ledger
+  as it was, `upgrading`, with `next`, the ledger the change writes (its day cap row as written); then the files, the day cap
+  and the triggers file; last the ledger whole, version 2, `applied`, with `files`, `filesDigest`, `release` or `commit`,
+  `entries` (a kept change recorded as the target has it, so it stays edited, and Undo keeps it; a removed part kept as
+  removed) and version 1's digests. An upgrade that changes something then moves `.previous.next/` to `.previous/`, replacing
+  the one before; a roll back removes both and writes the previous record back, on the ledger's own `limit.scope`. A roll back
+  takes a record's entry only where it equals what `resolveStarter` makes of `.previous/starter.json` with the answers given
+  at apply (a desk's place as the ledger has it), and its day cap within that starter's: otherwise it is refused whole. A
+  write refused after another puts the files and the day cap back from `.previous.next/`; a take back that is refused leaves
+  the ledger `partial`, with `next`, and the copy. A console stopped in the middle leaves the ledger `upgrading` and the copy:
+  an upgrade is refused while `.previous.next/` is there, and Roll back reads it first (moved to `.previous.stopped/` while it
+  works), planning from `next`, so what the change wrote goes back and what it had not reached is the same. `limit` may carry `row`, the row as the file held it; a row is still as written when its amount is,
   however the limits writer spells it (`limitRowAsWritten`).
 - **Read by the worker**: never the ledger; `starters/<name>/skills` through a trigger's `skillsDir`, and
   `starters/<name>/desk` mounted at `/starter` for a desk (`INT-RESIDENTS-BLOCK`).

@@ -279,31 +279,72 @@ export function readStarterFolder(dir, { fs = nodeFs, applied = false } = {}) {
 		if (stat.isDirectory()) {
 			for (const name of fs.readdirSync(abs).sort()) {
 				if (name.startsWith(".")) continue;
-				// An applied copy's ledger is the console's, not the starter's (and so is its writer's temporary file).
+				// An applied copy's ledger is the console's, not the starter's (and so is its writer's temporary file); and a file
+				// a writer left half way, `<name>.<pid>.tmp`, is an upgrade that was stopped, never a file someone edited.
 				if (applied && rel === "" && (name === STARTER_LEDGER_FILE || LEDGER_TMP_RE.test(name))) continue;
+				if (applied && WRITER_TMP_RE.test(name)) continue;
 				const why = walk(rel ? `${rel}/${name}` : name);
 				if (why) return why;
 			}
 			return null;
 		}
 		if (!stat.isFile()) return `${rel} is not a regular file`;
-		if (!(rel === "starter.json" || rel === "README.md" || /^(skills|desk)\/[a-z][a-z0-9-]{0,63}\/[A-Za-z0-9._-]{1,64}$/.test(rel))) return `${rel} is outside starter.json, README.md, skills/ and desk/`;
+		if (!STARTER_FILE_PATH_RE.test(rel)) return `${rel} is outside starter.json, README.md, skills/ and desk/`;
 		if (stat.size > STARTER_LIMITS.fileBytes) return `${rel} is larger than ${STARTER_LIMITS.fileBytes} bytes`;
 		const buf = fs.readFileSync(abs);
-		if (buf.includes(0)) return `${rel} is not text`;
+		const text = starterTextOf(buf);
+		if (text === null) return `${rel} is not UTF-8 text`;
 		bytes += buf.length;
 		if (bytes > STARTER_LIMITS.bytes || files.length >= STARTER_LIMITS.files) return "the starter is larger than its limits";
-		files.push({ path: rel, text: buf.toString("utf8") });
+		files.push({ path: rel, text });
 		return null;
 	};
 	const why = walk("");
 	if (why) return { refused: why };
 	if (!files.some((f) => f.path === "starter.json")) return { refused: "the folder holds no starter.json" };
+	const twins = caseTwinsOf(files);
+	if (twins) return { refused: twins };
 	return { files };
+}
+
+/**
+ * Where a starter's file may be (issue #1324: never a name that starts with a dot, which every read of a copy skips, so a
+ * starter that held one would read as edited from the moment it was applied): starter.json, README.md, and one level of files
+ * in a folder of skills/ or desk/.
+ */
+export const STARTER_FILE_PATH_RE = /^(starter\.json|README\.md|(skills|desk)\/[a-z][a-z0-9-]{0,63}\/[A-Za-z0-9_-][A-Za-z0-9._-]{0,63})$/;
+
+/**
+ * A starter's file as text, or null where it is not text: a NUL, or bytes that are not UTF-8 (issue #1324: decoded loosely,
+ * two different files read as one text, and so as one digest).
+ */
+export function starterTextOf(buf) {
+	if (buf.includes(0)) return null;
+	try {
+		return new TextDecoder("utf-8", { fatal: true }).decode(buf);
+	} catch {
+		return null;
+	}
+}
+
+/**
+ * Two paths a case-insensitive file system holds as one (issue #1324: macOS writes one over the other, while the digest counts
+ * both), or the same path twice: a sentence naming them, or null.
+ */
+export function caseTwinsOf(files) {
+	const seen = new Map();
+	for (const f of files) {
+		const key = String(f.path).toLowerCase();
+		if (seen.has(key)) return seen.get(key) === f.path ? `${f.path} is there twice` : `${seen.get(key)} and ${f.path} differ only in case, which a file system that ignores case keeps as one file`;
+		seen.set(key, f.path);
+	}
+	return null;
 }
 
 /** The ledger writer's temporary file, `applied.json.<pid>.tmp`, renamed over the ledger: never one of the starter's files. */
 const LEDGER_TMP_RE = /^applied\.json\.\d+\.tmp$/;
+/** A file writer's temporary file, `<name>.<pid>.tmp`, which an upgrade stopped half way can leave in an applied copy. */
+const WRITER_TMP_RE = /\.\d+\.tmp$/;
 
 /**
  * An applied starter's files as they are on this host (issue #1324): `starters/<name>/` read with `readStarterFolder`'s
@@ -350,6 +391,8 @@ export function readAppliedStarters(startersDir, { fs = nodeFs } = {}) {
 
 /** A starter from its files: its document validated, and that every flow and desk skill it names is among them. */
 export function starterFromFiles(files) {
+	const twins = caseTwinsOf(files);
+	if (twins) return { refused: twins };
 	const json = files.find((f) => f.path === "starter.json");
 	let doc;
 	try {

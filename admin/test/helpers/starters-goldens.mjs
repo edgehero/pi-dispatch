@@ -6,8 +6,11 @@
  *   dev-light       applied from 5.7.9, then edited here (a flow and the comment part's cap); this release is 5.8.0, whose copy
  *                   differs (fix costs more, tidy goes, ci-note comes, review is offered); build3's doctor read other files
  *   docs            applied on the folder alone, up to date
- *   founder-weekly  applied by 5.6.0's writer: a version 1 ledger, Not known
+ *   founder-weekly  applied by 5.6.0's writer: a version 1 ledger, whose files the frozen record knows, so it offers its record
  *   oncall          from a GitHub repository at one commit
+ *   nightly         from a folder, by 5.6.0's writer: a version 1 ledger of an outside starter, Not known
+ *
+ * The world `desk` is the same with a person's own words in the page docs keeps, and a release whose docs changes that page.
  *
  * The world is made on first use, and the temp folder helper is loaded then: a module that imports it at its top starts the test
  * runner in a process that only draws.
@@ -80,6 +83,24 @@ function tarOf(files, root = "starters-4f21a9e") {
 }
 export const oncallFetch = async () => new Response(gzipSync(tarOf(ONCALL)), { status: 200 });
 
+/** nightly, a starter in a folder of its own: one schedule on a folder. */
+const NIGHTLY = Object.freeze({
+  "starter.json": `${JSON.stringify({ version: 1, name: "nightly", label: "Nightly notes", summary: "A note of the day's changes, each night.", typicalDayUsd: "0.1", cap: { dayUsd: "1" }, roles: ["cheap"], where: ["folder"], parts: [{ key: "note", where: "folder", trigger: { on: { type: "cron", pattern: "0 22 * * *" }, run: { kind: "local", folder: "{{folder}}", flow: "note", task: "The day's changes, in one note.", skillsDir: "{{skillsDir}}", model: "role:cheap", maxCostUsd: "0.1" } } }] }, null, 2)}\n`,
+  "skills/note/SKILL.md": "---\nname: note\ndescription: One note of the day's changes in the folder.\n---\n\nWrite one note.\n",
+});
+/** The words a person gave the page docs keeps, which a viewer never reads. */
+export const DOCS_DESK_WORDS = "Our own words for the steward: release notes first, and nothing goes out on a Friday.";
+/** docs as a later release ships it: its page holds more a day, in words of its own. */
+function laterDocs() {
+  const files = readStarterFolder(join(BUILTIN_STARTERS_DIR, "docs")).files.map((f) => ({ ...f }));
+  const doc = JSON.parse(files.find((f) => f.path === "starter.json").text);
+  doc.residents.steward.entry = { ...doc.residents.steward.entry, purpose: "A page of the docs sweeps, audits and the pages that link nowhere.", dayHoldUsd: "0.30" };
+  files.find((f) => f.path === "starter.json").text = `${JSON.stringify(doc, null, 2)}\n`;
+  const got = starterFromFiles(files);
+  assert.ok(got.doc, got.refused);
+  return { name: "docs", doc: got.doc, files: got.files };
+}
+
 const worlds = new Map();
 /**
  * The deployment, made once per `kind`: `start` as above; `upgraded`, the same after dev-light's upgrade to 5.8.0 (its `.previous/`
@@ -91,7 +112,11 @@ export async function startersWorld(kind = "start") {
   const dir = tempDir("pd-starters-golden-");
   const rooted = rootedFs(dir, STARTERS_ROOT);
   fs.mkdirSync(join(dir, "deploy"));
-  for (const folder of ["web", "docs", "notes", "ops", "site"]) fs.mkdirSync(join(dir, folder, ".git"), { recursive: true });
+  for (const folder of ["web", "docs", "notes", "ops", "site", "lab"]) fs.mkdirSync(join(dir, folder, ".git"), { recursive: true });
+  for (const [path, text] of Object.entries(NIGHTLY)) {
+    fs.mkdirSync(join(dir, "incoming", "nightly", path, ".."), { recursive: true });
+    fs.writeFileSync(join(dir, "incoming", "nightly", path), text);
+  }
   // A starter in a folder of its own, not applied: what From a folder or GitHub previews.
   fs.mkdirSync(join(dir, "incoming", "tiny", "skills", "night"), { recursive: true });
   fs.writeFileSync(join(dir, "incoming", "tiny", "starter.json"), `${JSON.stringify({ version: 1, name: "tiny", label: "Tiny nights", summary: "A nightly pass over the folder.", typicalDayUsd: "0.1", cap: { dayUsd: "1" }, roles: ["cheap"], where: ["folder"], parts: [{ key: "night", where: "folder", trigger: { on: { type: "cron", pattern: "0 3 * * *" }, run: { kind: "local", folder: "{{folder}}", flow: "night", task: "A nightly pass.", skillsDir: "{{skillsDir}}", model: "role:cheap", maxCostUsd: "0.1" } } }] }, null, 2)}\n`);
@@ -120,13 +145,21 @@ export async function startersWorld(kind = "start") {
   await confirm(before, "starter-apply", { starters: [{ name: "docs" }], folder: `${STARTERS_ROOT}/docs` });
   t += 24 * HOUR;
   await confirm(createStarterActions({ ...base, release: "5.7.9", fetchFn: oncallFetch }), "starter-apply", { starters: [{ name: "oncall" }], source: `github:acme/starters@${ONCALL_COMMIT}`, folder: `${STARTERS_ROOT}/ops` });
+  // nightly from a folder, by 5.6.0's writer too: an outside starter's version 1 ledger, whose files nothing knows.
+  t += 3 * HOUR;
+  await confirm(before, "starter-apply", { starters: [{ name: "nightly" }], source: `folder:${STARTERS_ROOT}/incoming/nightly`, folder: `${STARTERS_ROOT}/lab` });
+  const nightlyPath = `${STARTERS_ROOT}/deploy/starters/nightly/applied.json`;
+  const { release: _r2, files: _f2, filesDigest: _d2, entries: _e2, ...nightlyV1 } = JSON.parse(rooted.readFileSync(nightlyPath, "utf8"));
+  rooted.writeFileSync(nightlyPath, `${JSON.stringify({ ...nightlyV1, version: 1, at: new Date(NOW - 35 * 24 * HOUR).toISOString() }, null, 2)}\n`);
   // dev-light, edited here since: a line of its answer flow, and the comment part's cap lowered.
   rooted.appendFileSync(`${STARTERS_ROOT}/deploy/starters/dev-light/skills/answer/SKILL.md`, "\nKeep it under 200 words unless the comment asks for more.\n");
   const file = JSON.parse(rooted.readFileSync(paths.triggersPath, "utf8"));
   const comment = file.triggers.findIndex((x) => x.starter === "dev-light" && x.on.type === "comment");
   file.triggers[comment].run.maxCostUsd = "0.5";
+  if (kind === "desk") file.residents["docs-steward"].purpose = DOCS_DESK_WORDS;
   rooted.writeFileSync(paths.triggersPath, `${JSON.stringify(file, null, 2)}\n`);
-  const shipped = () => [...builtinStarters().filter((s) => s.name !== "dev-light"), laterDevLight()];
+  const later = kind === "desk" ? ["dev-light", "docs"] : ["dev-light"];
+  const shipped = () => [...builtinStarters().filter((s) => !later.includes(s.name)), laterDevLight(), ...(kind === "desk" ? [laterDocs()] : [])];
   t = NOW - 2 * HOUR;
   const actions = createStarterActions({ ...base, release: "5.8.0", builtins: shipped, fetchFn: oncallFetch });
   if (kind === "upgraded") await confirm(actions, "starter-upgrade", { name: "dev-light" });
@@ -136,13 +169,14 @@ export async function startersWorld(kind = "start") {
   const digestOf = (name) => starterFilesDigestOf(readAppliedStarterFiles(`${STARTERS_ROOT}/deploy/starters/${name}`, { fs: rooted }).files);
   const hosts = [
     { name: "build3", state: "current", ageMs: 14 * 60_000, starters: [{ name: "dev-light", filesDigest: `sha256:77b0${"3".repeat(60)}` }, { name: "docs", filesDigest: digestOf("docs") }] },
-    { name: "mini1", state: "current", ageMs: 4 * 60_000, starters: ["dev-light", "docs", "founder-weekly", "oncall"].map((name) => ({ name, filesDigest: digestOf(name) })) },
+    { name: "mini1", state: "current", ageMs: 4 * 60_000, starters: ["dev-light", "docs", "founder-weekly", "nightly", "oncall"].map((name) => ({ name, filesDigest: digestOf(name) })) },
     { name: "mini2", state: "old", ageMs: 30 * HOUR, starters: [] },
   ];
-  const starters = async ({ name = null, hosts: h = hosts } = {}) => {
+  // As `cli.mjs` reads it, with the reader's role.
+  const starters = async ({ name = null, hosts: h = hosts, role = null } = {}) => {
     const view = actions.galleryView({ hosts: h });
     if (typeof name !== "string" || !view.applied.some((a) => a.name === name)) return view;
-    return { ...view, appliedView: await actions.appliedView(name, { hosts: h }) };
+    return { ...view, appliedView: await actions.appliedView(name, { hosts: h, role }) };
   };
   const world = { actions, fs: rooted, paths, starters, hosts, hostLoads: async () => ({ hosts }) };
   worlds.set(kind, world);
@@ -170,8 +204,13 @@ export const STARTERS_DRAW = Object.freeze({
   "starter-upgrade.viewer": () => startersPage("starter", { query: "name=dev-light", role: "viewer" }),
   // After the upgrade: Roll back, one step.
   "starter-back.operator": () => startersPage("starter", { kind: "upgraded", query: "name=dev-light" }),
-  // A version 1 ledger: Not known, and its upgrade records it.
-  "starter-unknown.operator": () => startersPage("starter", { query: "name=founder-weekly" }),
+  // An outside starter's version 1 ledger: Not known.
+  "starter-unknown.operator": () => startersPage("starter", { query: "name=nightly" }),
+  // A built-in one's: its files are the frozen record's, so it is up to date, and offers its record.
+  "starter-record.operator": () => startersPage("starter", { query: "name=founder-weekly" }),
+  // A page a person gave words of their own, which a newer copy changes: the operator reads both, a viewer neither.
+  "starter-desk.operator": () => startersPage("starter", { kind: "desk", query: "name=docs" }),
+  "starter-desk.viewer": () => startersPage("starter", { kind: "desk", query: "name=docs", role: "viewer" }),
   // One from a repository: its digest and a newer commit typed here.
   "starter-outside.operator": () => startersPage("starter", { query: "name=oncall" }),
   // Not applied: its README, parts, the apply form and its files.

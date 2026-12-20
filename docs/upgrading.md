@@ -505,9 +505,10 @@ then the resident does not have it.
 Every apply now writes a starter's ledger, `starters/<name>/applied.json`, at version 2
 ([what the Confirm writes](starters.md#what-the-confirm-writes)): beside what version 1 kept, each file it wrote with its
 sha256, one digest over them, the release or the commit it came from, and each trigger and desk as it was written. A
-version 1 ledger, which 5.6.0 to 5.7.8 wrote, keeps working: Undo reads it as before, and a console of an earlier release
-reads a version 2 one and undoes it the same way. A version 1 ledger has no file digests, so what its files were is not
-known until an upgrade records them. The console alone writes and reads the ledger: no worker, receiver or job image needs
+version 1 ledger, which every earlier release wrote, keeps working: Undo reads it as before, and a console of an earlier
+release reads a version 2 one and undoes it the same way. A version 1 ledger has no file digests. Of a built-in starter the
+console knows its files all the same: no release had changed the built-in starters, and this one keeps a frozen record of their
+files as they shipped. Of a starter from a folder or a repository they are not known until its upgrade records them. The console alone writes and reads the ledger: no worker, receiver or job image needs
 the console's release, nothing migrates, and rolling the console back leaves ledgers an earlier console undoes.
 
 ## Next release: each machine's copy of a starter
@@ -525,18 +526,20 @@ as not known.
 
 An applied starter has a state, and Upgrade and Roll back on its own page ([starters](starters.md#upgrading-one)); Apply a
 starter is drawn from the WorkAutomations card. All of it is the console's: no worker, receiver or job image needs its release,
-and nothing changes for a starter until a person confirms an upgrade. An upgrade writes the ledger at version 2 with the state
-`upgrading` while it works, and keeps what it replaced in `starters/<name>/.previous/`, which no worker reads (a dot folder,
-skipped by every read of a starter's files). Rolling the console back leaves both: an earlier console reads the ledger, says
-its state word as it is, and its Undo removes the starter with its `.previous/`. An upgrade's preview and an apply's are paid
-acts now, as a schedule or a page it keeps can spend from its first start, and the audit log names them `starter-upgrade` and
+and nothing changes for a starter until a person confirms an upgrade. While an upgrade works, the ledger
+keeps what it said before, with the state `upgrading` and what the upgrade writes (`next`), and `starters/<name>/.previous.next/`
+holds what was there; at the end the ledger is the new one at version 2, and that copy becomes `starters/<name>/.previous/`.
+No worker reads either folder (a dot folder, skipped by every read of a starter's files). A console stopped in the middle
+leaves the copy, and Roll back puts it back. Rolling the console back leaves them: an earlier console reads the ledger, says
+its state word as it is, and its Undo removes the starter with its folders. An upgrade's preview and an apply's are paid
+acts now, as a schedule or a page it keeps can spend from its first start (a record that changes nothing else is not), and the audit log names them `starter-upgrade` and
 `starter-rollback` under the rows it already has. Undo now takes back a starter's day cap after another starter's apply
 rewrote the limits file, where it kept it as changed before.
 
 The built-in starters now ship with the console's package (`@edgehero/pi-dispatch-admin`, its `starters/` beside `dist/`).
 The console's bundles look for them there, and the package shipped none before, so a console installed from npm listed no
-built-in starter, applied none and could upgrade none; one run from a checkout of this repository was not affected. Upgrade
-the console's package to get them; nothing else moves for it. The worker's package already ships them (doctor reads an applied
+built-in starter, applied none and could upgrade none. So did one run from a checkout of this repository, which runs the same
+build (`admin/dist/console.mjs`); a checkout's build now copies them there too. Upgrade the console's package to get them; nothing else moves for it. The worker's package already ships them (doctor reads an applied
 copy, never these), and the job image needs none: a starter's desk mounts the deployment's own `starters/<name>/desk`.
 
 ## 5.7.8: a draft is never ready to merge, and a receipt whose post failed is tried again
@@ -3606,7 +3609,7 @@ refusal reasons are described [above](#533-trigger-merge-permission); no existin
   [Updates](console.md#updates).
 - [zero-touch.md](zero-touch.md#what-the-numbers-can-prove): tracking starts with the release that records it.
 - [notifications.md](notifications.md): what changes with nothing configured.
-- [starters.md](starters.md#upgrading-one): a ledger from 5.6.0 to 5.7.8, which its upgrade records, and
+- [starters.md](starters.md#upgrading-one): a ledger from before version 2, which its upgrade records, and
   [each machine's copy](starters.md#each-machines-copy), which a machine's doctor names once it runs this release.
 - [lifecycle-feed.md](lifecycle-feed.md#upgrading): the worker, the receiver and the console together.
 - [work.md](work.md#upgrading): a mixed fleet lists only the runs that ended on upgraded hosts.

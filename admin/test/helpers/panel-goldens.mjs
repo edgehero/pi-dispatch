@@ -1122,6 +1122,8 @@ const STARTERS_CONFIRM = Object.freeze({
   "starter-back-preview.operator": async () => openSlotAfter(await STARTERS_DRAW["starter-back.operator"](), "p-wau-back", { inner: await starterAnswer("starter-rollback", { name: "dev-light" }, { kind: "upgraded" }), here: ["form", "Roll back Light dev help</button>"] }),
   // Apply's: every write, each file in full (p-wau-apply-preview).
   "starter-apply-preview.operator": async () => openSlotAfter(await STARTERS_DRAW["starter-apply.operator"](), "p-wau-apply", { inner: await starterAnswer("starter-apply", { starters: [{ name: "marketing" }], folder: `${STARTERS_ROOT}/site` }), lift: true }),
+  // Two starters in one Confirm: every write of both in one bar.
+  "starter-apply-two-preview.operator": async () => openSlotAfter(await STARTERS_DRAW["starter-apply.operator"](), "p-wau-apply", { inner: await starterAnswer("starter-apply", { starters: [{ name: "marketing" }, { name: "research" }], folder: `${STARTERS_ROOT}/site` }), lift: true }),
   // A clash is refused before anything is written: dev-team's label is dev-light's already.
   "starter-apply-refused.operator": async () => openSlotAfter(await STARTERS_DRAW["starter-apply.operator"](), "p-wau-apply", { inner: await starterAnswer("starter-apply", { starters: [{ name: "dev-team" }], forge: "github", repo: "acme/api" }, { status: 409 }), lift: true }),
   // From a folder: the digest of what was read, and every file in full.

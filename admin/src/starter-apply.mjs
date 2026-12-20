@@ -40,7 +40,7 @@ import { triggersFileText, writeTriggers } from "@edgehero/pi-dispatch/triggers-
 import { planProjectsWrite, writeInputs, writeProjects, writeScopedLimits } from "./read-model.mjs";
 import { defaultFolderOf, defaultImageOf, defaultEgressOf } from "./resident-plans.mjs";
 import { fetchGithubStarter, parseStarterSource } from "./starter-sources.mjs";
-import { PREVIOUS_DIR, STARTER_ROLLBACK_FIELDS, STARTER_UPGRADE_FIELDS, appliedStateOf, createStarterChanges, limitRowAsWritten } from "./starter-upgrade.mjs";
+import { PREVIOUS_DIR, PREVIOUS_NEXT_DIR, STARTER_ROLLBACK_FIELDS, STARTER_UPGRADE_FIELDS, appliedStateOf, createStarterChanges, limitRowAsWritten } from "./starter-upgrade.mjs";
 
 export { STARTER_ROLLBACK_FIELDS, STARTER_UPGRADE_FIELDS };
 /** Issue #1324: an applied starter's upgrade and its roll back, one step, beside the apply and the undo. */
@@ -717,12 +717,15 @@ export function createStarterActions({ paths, env = {}, fs = nodeFs, now = Date.
     }
     const applied = listApplied().map((a) => {
       if (!a.ledger) return a;
-      let previous = false;
-      try {
-        previous = fs.lstatSync(join(startersDir(), a.name, PREVIOUS_DIR)).isDirectory();
-      } catch {
-        previous = false;
-      }
+      // Roll back is offered after an upgrade, and after a change that stopped half way (its copy in `.previous.next/`).
+      const isDir = (at) => {
+        try {
+          return fs.lstatSync(at).isDirectory();
+        } catch {
+          return false;
+        }
+      };
+      const previous = isDir(join(startersDir(), a.name, PREVIOUS_DIR)) || isDir(join(startersDir(), a.name, PREVIOUS_NEXT_DIR));
       const builtin = a.ledger.source === "builtin" ? list.find((b) => b.name === a.name && !b.refused) ?? null : null;
       return { ...a, previous, copy: appliedStateOf({ name: a.name, ledger: a.ledger, copy: readAppliedStarterFiles(join(startersDir(), a.name), { fs }), builtin, raw, hosts, release }) };
     });

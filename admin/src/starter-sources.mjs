@@ -11,7 +11,7 @@
  * bytes the person read, and nothing is fetched again. A commit, never a branch or a tag, so what was read is what runs.
  */
 import { gunzipSync } from "node:zlib";
-import { STARTER_LIMITS } from "@edgehero/pi-dispatch/starter-format";
+import { STARTER_FILE_PATH_RE, STARTER_LIMITS, caseTwinsOf, starterTextOf } from "@edgehero/pi-dispatch/starter-format";
 
 export const GITHUB_STARTER_MAX_BYTES = 5 * 1024 * 1024;
 export const GITHUB_STARTER_UNPACKED_MAX_BYTES = 16 * 1024 * 1024;
@@ -21,7 +21,8 @@ const SOURCE_RE = /^github:([A-Za-z0-9_.-]{1,100})\/([A-Za-z0-9_.-]{1,100})@([0-
 const PIN_RE = /#sha256:([0-9a-f]{64})$/;
 /** What came after the `@` where it is not a commit: a branch, a tag or a short sha, named in the refusal. */
 const NOT_A_COMMIT_RE = /^github:[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}@([^:#\s]{1,100})/;
-const STARTER_PATH_RE = /^(starter\.json|README\.md|(skills|desk)\/[a-z][a-z0-9-]{0,63}\/[A-Za-z0-9._-]{1,64})$/;
+/** A file in a starter's own folder whose name starts with a dot (issue #1324): refused, since a read of the copy skips it. */
+const DOT_FILE_RE = /^(skills|desk)\/[a-z][a-z0-9-]{0,63}\/\./;
 
 /**
  * `{ kind: "folder", path, digest }`, `{ kind: "github", owner, repo, sha, subpath, digest }`, or `{ refused }`. `digest` is the
@@ -115,13 +116,18 @@ export function starterFilesFromTar(tar, subpath = "") {
     if (type !== "0") return { refused: `the archive holds a ${type === "1" || type === "2" ? "link" : "special file"}, ${name.slice(0, 120)}` };
     const rel = name.split("/").slice(1).join("/");
     const inside = subpath === "" ? rel : rel.startsWith(`${subpath}/`) ? rel.slice(subpath.length + 1) : null;
-    if (inside === null || !STARTER_PATH_RE.test(inside)) continue;
+    if (inside !== null && DOT_FILE_RE.test(inside)) return { refused: `${inside.slice(0, 120)} starts with a dot, which no copy of a starter reads` };
+    if (inside === null || !STARTER_FILE_PATH_RE.test(inside)) continue;
     if (size > STARTER_LIMITS.fileBytes) return { refused: `${inside} is larger than ${STARTER_LIMITS.fileBytes} bytes` };
-    if (body.includes(0)) return { refused: `${inside} is not text` };
+    const text = starterTextOf(body);
+    if (text === null) return { refused: `${inside} is not UTF-8 text` };
     total += size;
     if (total > STARTER_LIMITS.bytes || files.length >= STARTER_LIMITS.files) return { refused: "the starter is larger than its limits" };
-    files.push({ path: inside, text: body.toString("utf8") });
+    files.push({ path: inside, text });
   }
+  // Issue #1324: a path twice, or two that differ only in case: what is written is not what the digest covers.
+  const twins = caseTwinsOf(files);
+  if (twins) return { refused: twins };
   if (!files.some((f) => f.path === "starter.json")) return { refused: `there is no starter.json${subpath ? ` in ${subpath}` : ""} at that commit` };
   return { files: files.sort((a, b) => (a.path < b.path ? -1 : 1)) };
 }
