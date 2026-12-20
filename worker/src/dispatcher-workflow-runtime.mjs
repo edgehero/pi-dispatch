@@ -32,6 +32,7 @@ import { readJobFile } from "./job-file.mjs";
 import { parseTriggersDocument } from "./triggers.mjs";
 import { projectWatchDecisionState } from "./watch-decision.mjs";
 import { WORKFLOW_PENDING_MAX, WORKFLOW_STEPS_KEPT, workflowIdOf } from "./dispatcher-workflow-store.mjs";
+import { findingOf } from "./dispatcher-store.mjs";
 
 const policy = (reason) => ({ outcome: "policy", reason, budgetReserved: false });
 const digest = (value) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
@@ -150,7 +151,9 @@ export function makeWorkflowRuntime({ store, triggersPath, readFile = nodeFs.rea
 						continue;
 					}
 					const wfId = workflowIdOf(dispatcher.id, findingId);
-					const created = await store.transition(dispatcher.id, wfId, 0, { phase: "starting", step: 0, startedAt: now(), configDigest: workflowConfigDigest(dispatcher), pending: [event], wakeEvents: [], wakes: [], spentMicros: 0, heldMicros: 0, steps: [], startedBy: rule.on.id }, { maxActive: dispatcher.workflow.limits.maxActive });
+					// Issue #1359: the record names the finding that started it, as a shadow dispatcher's event does, so the dispatchers'
+					// page tells an event several of them took.
+					const created = await store.transition(dispatcher.id, wfId, 0, { phase: "starting", step: 0, startedAt: now(), configDigest: workflowConfigDigest(dispatcher), pending: [event], wakeEvents: [], wakes: [], spentMicros: 0, heldMicros: 0, steps: [], startedBy: rule.on.id, ...findingOf(findingId) }, { maxActive: dispatcher.workflow.limits.maxActive });
 					if (created === "ok") await enqueue({ dispatcherId: dispatcher.id, wfId, step: 1, attempt: 0 });
 					log("dispatcher_workflow_admit", { dispatcher: dispatcher.id, verdict: created === "ok" ? "started" : created === "stale" ? "replay" : created });
 				} catch {
@@ -290,7 +293,10 @@ export function makeWorkflowRuntime({ store, triggersPath, readFile = nodeFs.rea
 			const charge = completed && costMicros !== null ? costMicros : ref.capMicros;
 			const out = await update(ref.dispatcherId, ref.wfId, (r) => {
 				if (!r || r.phase !== "running" || r.step !== ref.step) return null;
-				const base = { ...r, heldMicros: Math.max(0, (r.heldMicros ?? 0) - ref.capMicros), spentMicros: (r.spentMicros ?? 0) + charge, steps: stepEntry(r, { n: ref.step, endedAt: now(), next: decided.next, ...(decided.reason ? { reason: decided.reason } : {}), costMicros: charge, ...(decided.minutes ? { minutes: decided.minutes } : {}) }), ...(decided.checkpoint ? { checkpointStep: ref.step } : {}) };
+				// Issue #1359: a step keeps when it started (its hold's time) and its attempt, so the dispatcher's page draws it as the fresh
+				// job it was, from its start to its end, and links its run: the job's id is `workflowStepJobId(wfId, n, attempt)`.
+				const began = Number.isSafeInteger(r.stepStartedAt) ? { startedAt: r.stepStartedAt } : {};
+				const base = { ...r, heldMicros: Math.max(0, (r.heldMicros ?? 0) - ref.capMicros), spentMicros: (r.spentMicros ?? 0) + charge, steps: stepEntry(r, { n: ref.step, ...began, endedAt: now(), attempt: ref.attempt, next: decided.next, ...(decided.reason ? { reason: decided.reason } : {}), costMicros: charge, ...(decided.minutes ? { minutes: decided.minutes } : {}) }), ...(decided.checkpoint ? { checkpointStep: ref.step } : {}) };
 				// An event it now listens to that came while the step ran wakes it at once: the race of an event before its checkpoint.
 				if (decided.next === "wait" && (r.pending ?? []).some((p) => decided.events.includes(p.ruleId))) return { ...base, phase: "woken", wokenBy: "event", wakeAt: null, wakeEvents: decided.events, reason: null, wakes: [...(r.wakes ?? []), now()].slice(-12) };
 				if (decided.next === "wait") return { ...base, phase: "waiting", wakeAt: now() + decided.minutes * 60_000, wakeEvents: decided.events, reason: null };

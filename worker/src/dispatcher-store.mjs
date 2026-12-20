@@ -33,6 +33,11 @@ export const dispatcherEventId = (dispatcherId, findingId) => createHash("sha256
 /** The UTC day of an instant, the day key's suffix. */
 export const utcDay = (at) => new Date(at).toISOString().slice(0, 10);
 
+/** The watch store's id rule (`watch-store.mjs` validId): an id it keeps a finding under. */
+export const FINDING_ID_RE = /^[a-zA-Z0-9_-]{1,128}$/;
+/** `{ findingId }` for an id of the watch store's shape, else nothing: an event or a workflow names the finding it came from (issue #1359). */
+export const findingOf = (findingId) => (typeof findingId === "string" && FINDING_ID_RE.test(findingId) ? { findingId } : {});
+
 const EVENT_ID_RE = /^[a-f0-9]{64}$/;
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 const checkId = (id) => {
@@ -99,6 +104,11 @@ if redis.call('EXISTS', KEYS[2]) == 1 then
 end
 return 'settled'`;
 
+// A resume's clear (issue #1359): the pause the preview read, and no other.
+const CLEAR_PAUSE_SCRIPT = `
+if redis.call('GET', KEYS[1]) ~= ARGV[1] then return 0 end
+return redis.call('DEL', KEYS[1])`;
+
 /**
  * The store. `redis` is an ioredis client (or a fake with `eval`, `get`, `mget`, `set`, `del`, `exists`, `hgetall`,
  * `smembers`, `scard`, `zrevrange`).
@@ -125,9 +135,11 @@ export function makeDispatcherStore(redis, { now = Date.now, prefix = "dispatche
 		 * Journal one event once: `admitted` (queue its reference), `paused`, `refused` (`dispatcher-backlog-full`: as many
 		 * events as the open bound wait already) or `replay` (it exists).
 		 */
-		async admit({ dispatcherId, eventId, ruleId, source, count, state }) {
+		async admit({ dispatcherId, eventId, findingId = null, ruleId, source, count, state }) {
 			const at = now();
-			const base = { v: 1, eventId: checkEvent(eventId), dispatcherId: checkId(dispatcherId), ruleId, source, count, at, state };
+			// Issue #1359: the watch store's id for the event, so the dispatchers' page tells which events several of them took
+			// (`findingOf`). An id of another shape is left out rather than stored.
+			const base = { v: 1, eventId: checkEvent(eventId), dispatcherId: checkId(dispatcherId), ...findingOf(findingId), ruleId, source, count, at, state };
 			const result = await redis.eval(ADMIT_SCRIPT, 5, eventKey(dispatcherId, eventId), journalKey(dispatcherId), openKey(dispatcherId), dayKey(dispatcherId, utcDay(at)), pauseKey(dispatcherId),
 				encode({ ...base, phase: "admitted" }), encode({ ...base, phase: "paused", reason: "dispatcher-paused" }), encode({ ...base, phase: "refused", reason: "dispatcher-backlog-full" }),
 				at, DISPATCHER_STATE_LIMITS.eventTtlMs, DISPATCHER_STATE_LIMITS.open, eventId, DISPATCHER_STATE_LIMITS.dayTtlMs, DISPATCHER_STATE_LIMITS.journal);
@@ -201,10 +213,31 @@ export function makeDispatcherStore(redis, { now = Date.now, prefix = "dispatche
 		async pause(dispatcherId) {
 			return parse(await redis.get(pauseKey(dispatcherId)));
 		},
-		async setPause(dispatcherId, { by, at = now() }) {
-			await redis.set(pauseKey(dispatcherId), JSON.stringify({ by, at }));
+		/**
+		 * The pause as stored, `{ row, raw }` (both null for none): `raw` is what a resume previewed, so its confirm clears
+		 * that pause and no other (`clearPause`'s `expect`).
+		 */
+		async pauseRaw(dispatcherId) {
+			const raw = await redis.get(pauseKey(dispatcherId));
+			return { row: parse(raw), raw: typeof raw === "string" ? raw : null };
 		},
-		async clearPause(dispatcherId) {
+		/**
+		 * Pause it. `onlyIfNone` (the console's, issue #1359) writes nothing over a pause stored since the preview, whoever made
+		 * it, and answers false: a person's pause keeps who made it and when.
+		 */
+		async setPause(dispatcherId, { by, at = now(), onlyIfNone = false }) {
+			if (!onlyIfNone) {
+				await redis.set(pauseKey(dispatcherId), JSON.stringify({ by, at }));
+				return true;
+			}
+			return (await redis.set(pauseKey(dispatcherId), JSON.stringify({ by, at }), "NX")) === "OK";
+		},
+		/**
+		 * Clear the pause. With `expect` (the bytes a preview read), only that pause, in one script: a pause stored since the
+		 * preview (another person resumed and paused it again) is left, and the answer is false.
+		 */
+		async clearPause(dispatcherId, { expect = null } = {}) {
+			if (typeof expect === "string") return Number(await redis.eval(CLEAR_PAUSE_SCRIPT, 1, pauseKey(dispatcherId), expect)) === 1;
 			return Number(await redis.del(pauseKey(dispatcherId))) === 1;
 		},
 	};

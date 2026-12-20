@@ -61,7 +61,7 @@ export function makeDispatcherRuntime({ store, triggersPath, readFile = nodeFs.r
 				try {
 					const eventId = dispatcherEventId(dispatcher.id, findingId);
 					const state = projectWatchDecisionState({ ...finding, window: rule.on.window }, dispatcher.decide.fields);
-					const admitted = await store.admit({ dispatcherId: dispatcher.id, eventId, ruleId: rule.on.id, source: rule.on.source, count: Number.isSafeInteger(finding?.count) ? finding.count : null, state });
+					const admitted = await store.admit({ dispatcherId: dispatcher.id, eventId, findingId, ruleId: rule.on.id, source: rule.on.source, count: Number.isSafeInteger(finding?.count) ? finding.count : null, state });
 					if (admitted === "admitted") await enqueue({ dispatcherId: dispatcher.id, eventId });
 					log("dispatcher_admit", { dispatcher: dispatcher.id, verdict: admitted });
 				} catch {
