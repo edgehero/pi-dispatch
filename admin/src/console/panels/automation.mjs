@@ -179,7 +179,7 @@ function labelsHtml(t) {
 }
 
 /** What starts a rule, as the first half of its sentence. */
-function startsHtml(t, zone) {
+export function startsHtml(t, zone) {
   if (t.type === "cron") {
     // An agent token's copy keeps no pattern: a schedule, and no "unknown" where its time is held back.
     if (typeof t.pattern !== "string") return "On a schedule";
@@ -198,7 +198,7 @@ function startsHtml(t, zone) {
 }
 
 /** What a rule then does, the second half: the skill it runs, where a schedule's folder or repository is. */
-function doesHtml(t) {
+export function doesHtml(t) {
   // An agent token's copy says that a rule runs a command (`hasCommand`) and never which: a command, never the deployment's flow.
   const what = typeof t.command === "string" ? html`runs the command ${code(t.command)}` : t.hasCommand === true ? "runs a command" : html`runs <b>${t.flow ?? "the deployment's flow"}</b>`;
   if (t.type === "cron" && typeof t.repository === "string") return html`pi ${what} on ${t.repository}`;
@@ -393,7 +393,7 @@ function ruleRows(view, list, waiting, never) {
         if (!changesOffered(v)) return open;
         const hidden = switchHidden(v, r.index);
         if (spent) return html`${hidden === null ? ui.btn({ href: hrefOf("trigger", { index: r.index }), kind: ["sm"], icon: "rerun", label: "Arm again" }) : ui.actForm({ action: "trigger-arm", hidden, label: "Arm again", icon: "rerun" })}${ui.btn({ href: hrefOf("trigger", { index: r.index }), kind: ["sm", "ghost"], label: "Open" })}`;
-        return html`${open}${ui.btn({ href: `${hrefOf("trigger", { index: r.index })}#p-trigger-edit`, kind: ["sm", "ghost"], icon: "edit", label: "Edit" })}`;
+        return html`${open}${ui.btn({ href: `${hrefOf("trigger-edit", { index: r.index })}#p-wae-it`, kind: ["sm", "ghost"], icon: "edit", label: "Edit" })}`;
       },
     });
   }
@@ -760,7 +760,7 @@ function neverAct(note) {
   if (index === null) return null;
   // Opening a rule changes nothing, so only Change its cap carries the edit glyph.
   if (note.reason !== "job-cap-over-window") return ui.btn({ href: hrefOf("trigger", { index }), kind: ["sm"], label: `Open rule ${index + 1}` });
-  return ui.btn({ href: `${hrefOf("trigger", { index })}#p-trigger-edit`, kind: ["sm"], icon: "edit", label: "Change its cap" });
+  return ui.btn({ href: `${hrefOf("trigger-edit", { index })}#p-wae-limits`, kind: ["sm"], icon: "edit", label: "Change its cap" });
 }
 
 /** `p-wau-never`: what the files prove can never take effect, only where they prove it, each with the way to change it. */

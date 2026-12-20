@@ -57,13 +57,18 @@ import { PROVIDER_KEY_NAMES, providerKeyNames } from "./provider-key-names.mjs";
 import { followUpSettingsOf } from "./follow-up-view.mjs";
 import { followUpCapStarts, followUpCapText } from "./follow-up-words.mjs";
 import { erroredReadWords, normalizeTriggerForDisplay, writeInputs } from "./read-model.mjs";
-import { CARD_FIELDS, TRIGGER_ENVIRONMENT_EDIT_FIELDS, planTriggerEditCore, triggerEntryDigest, triggerRowName } from "./trigger-edit-core.mjs";
+import { CARD_FIELDS, PAGE_RUN_FIELDS, RUN_OPTION_WORDS, TRIGGER_ENVIRONMENT_EDIT_FIELDS, backendRefusal, planTriggerEditCore, progressRefusal, recoverVenueRefusal, triggerEntryDigest, triggerRowName } from "./trigger-edit-core.mjs";
+import { automationNameProblem } from "@edgehero/pi-dispatch/automation-name";
+import { DEFAULT_MAX_TURNS, isTurnLimit } from "@edgehero/pi-dispatch/no-limit";
+import { noLimitConfirmLines, noLimitFacts, turnLimitText } from "./no-limit-words.mjs";
+import { planTriggerAdd } from "./write-plans.mjs";
 import { alsoNaming } from "./trigger-gets-view.mjs";
 import { fieldNamed, listed, refusedJobWords } from "./words.mjs";
 
 const plain = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-const refuse = (refusal, status = 400, state = null) => ({ refusal, status, ...(state ? { state } : {}) });
+// `field` (issue #1359): the control a refusal is said under, by its key, so the page never guesses it from the words.
+const refuse = (refusal, status = 400, state = null, field = null) => ({ refusal, status, ...(state ? { state } : {}), ...(field ? { field } : {}) });
 const denied = { refusal: "Only a person in the operator console can change what a trigger's jobs get.", status: 403 };
 const unreadableFile = () => refuse("The triggers file could not be read, so this change could not be judged. Nothing is written over a file this page cannot read.", 409, "changed");
 const authority = (ctx) => ctx?.surface === "console" && ctx?.role === "operator";
@@ -88,6 +93,18 @@ const NOTHING_AGAINST = "nothing-against";
 /** The fields that decide which models a job has. An edit of any of them changes what the others mean to a job. */
 const MODEL_FIELDS = Object.freeze(["provider", "model", "models", "fallbackModels", "modelSelection"]);
 
+/**
+ * Every key of `run` this planner writes (issue #1359): the card's, and the venue, the turn limit and the four run options the
+ * Edit tab changes in the same form (`PAGE_RUN_FIELDS`).
+ */
+const RUN_FIELDS = Object.freeze([...CARD_FIELDS, ...PAGE_RUN_FIELDS]);
+/** The four run options, each a switch: `true`, `false`, or `null` for what the deployment says. */
+const FLAG_FIELDS = Object.freeze(["progress", "statusComment", "steer", "recover"]);
+/** Said beside a lifted limit (issue #1456): only a person sets one; an agent's proposal of it waits for them. */
+const NO_LIMIT_AGENT_LINE = "Only a person lifts a limit: an agent's proposal of No limit waits for a person.";
+/** The refusal of a turn limit that is not one, under its field (`run.maxTurns`, which the page's script places it by). */
+export const TURNS_REFUSED = "Refused: turns is a whole number of 1 or more, or No limit";
+
 /** A built-in tool no job has unless an extension turns it on: `DEFAULT_ON_TOOL_NAMES`' other half. */
 const offByDefault = (name) => EXCLUDABLE_TOOL_NAMES.has(name) && !DEFAULT_ON_TOOL_NAMES.has(name);
 
@@ -99,6 +116,13 @@ function shapeProblem(body) {
   if (!Number.isSafeInteger(body.index) || body.index < 0) return "index must be a whole number, 0 or more.";
   if (typeof body.pageDigest !== "string" || !/^[a-f0-9]{64}$/.test(body.pageDigest)) return "The page did not say what it saw (pageDigest). Reload it and make the change again.";
   if (body.flow === null) return "A trigger's flow cannot be removed: choose another flow.";
+  // Issue #1359: what it is called, a person's word; empty or null takes the name away, and the rule is the writer's own.
+  if (body.name !== undefined && body.name !== null && typeof body.name !== "string") return "name must be a string, or null to take the name away.";
+  if (typeof body.name === "string" && body.name.trim() !== "" && automationNameProblem(body.name) !== null) return { text: `Refused: its name ${automationNameProblem(body.name)}`, field: "name" };
+  // Issue #1456: a turn limit is a whole number or the word, and null leaves it to the deployment. 0 and every other word fail closed.
+  if (body.maxTurns !== undefined && body.maxTurns !== null && !isTurnLimit(body.maxTurns)) return { text: TURNS_REFUSED, field: "maxTurns" };
+  if (body.backend !== undefined && body.backend !== null && (typeof body.backend !== "string" || body.backend.trim() === "")) return { text: "backend must be a venue's name, or null to use the deployment's", field: "backend" };
+  for (const key of FLAG_FIELDS) if (body[key] !== undefined && body[key] !== null && typeof body[key] !== "boolean") return { text: `${key} must be true or false, or null to use the deployment's`, field: key };
   if (body.flow !== undefined && typeof body.flow !== "string") return "flow must be a string.";
   // Blank is what a text box sends for "no value", and the shared body reads blank as not sent: here that would be a change
   // that silently is not one, so removing a key says so with null.
@@ -272,6 +296,29 @@ function changeWords(key, before, after, facts, effective = null) {
       const moved = [...d.added.map((name) => `${name} off`), ...d.removed.map((name) => `${name} on`)];
       if (moved.length === 0) return { line: "Extension tools: the empty list the file held removed." };
       return { line: `Extension tools: ${moved.join(", ")}.`, ...(d.removed.length > 0 ? { widening: `This widens what its jobs can do: ${listed(d.removed)} back on, wherever something a job loads brings ${d.removed.length === 1 ? "it" : "them"}.` } : {}) };
+    }
+    case "maxTurns": {
+      // Issue #1456: the word is a widening whatever the numbers come to, and so is a higher number, or none where the deployment's
+      // is higher. Where the entry sets none, the deployment's applies, which `facts` read (`limitFacts`).
+      const deployment = facts?.deploymentTurns;
+      const said = (value) => (value === undefined ? (deployment === undefined ? "the deployment's" : `the deployment's ${turnLimitText(deployment)}`) : turnLimitText(value));
+      const bound = (value) => (value === undefined ? (deployment === undefined ? null : deployment) : value);
+      const [was, will] = [bound(before), bound(after)];
+      const higher = (a, b) => (isNoLimit(b) ? !isNoLimit(a) : !isNoLimit(a) && Number.isSafeInteger(a) && Number.isSafeInteger(b) && b > a);
+      const widened = was !== null && will !== null && higher(was, will);
+      return {
+        line: `Turns: ${said(before)} to ${said(after)}.`,
+        ...(widened ? { widening: isNoLimit(will) ? `This widens what a run may do: turns go from ${turnLimitText(was)} to no limit. Idle, a full plan, its limits and Stop still end one.` : `This widens what a run may do: turns go from ${turnLimitText(was)} to ${will}.` } : {}),
+      };
+    }
+    case "backend":
+      return { line: `Venue: ${before ?? "the deployment's"} to ${after ?? "the deployment's"}.` };
+    case "progress":
+    case "statusComment":
+    case "steer":
+    case "recover": {
+      const word = (value) => (value === true ? "on" : value === false ? "off" : "the deployment's");
+      return { line: `${RUN_OPTION_WORDS[key]} (run.${key}): ${word(before)} to ${word(after)}.` };
     }
     default:
       throw new RangeError(`no words for ${key}`);
@@ -470,6 +517,28 @@ function modelFacts({ paths, readHostEnv, fs }) {
     return refuse("The deployment's job cap could not be read; correct it before changing a trigger's model or cap.", 409);
   }
   return { deployment, deploymentCap, ceiling, envList, note, capOf: (value) => effectiveCostCapMicros(value, deployment.maxCostUsd) };
+}
+
+/**
+ * What still stops a run, as the deployment says it (issue #1456): its turn limit (the settings over `PI_MAX_TURNS`, else 30), its
+ * idle, stall and time limits, its cap for one run and its day's windows (`noLimitFacts`). A read that fails says not known.
+ */
+function limitFacts({ paths, readHostEnv, fs }) {
+  let env = {};
+  let overlay = {};
+  try {
+    env = readHostEnv()?.env ?? {};
+  } catch {
+    env = {};
+  }
+  try {
+    overlay = paths.settingsFile ? readOverlay(paths.settingsFile, { fs })?.overlay ?? {} : {};
+  } catch {
+    overlay = {};
+  }
+  const raw = overlay.maxTurns ?? env.PI_MAX_TURNS;
+  const deploymentTurns = raw === undefined || raw === "" ? DEFAULT_MAX_TURNS : isNoLimit(raw) ? raw : /^\d+$/.test(String(raw)) ? Number(raw) : undefined;
+  return { deploymentTurns, ...noLimitFacts(env, overlay) };
 }
 
 export function createTriggerEnvironmentActions({ paths, env = {}, fs = nodeFs, now = Date.now, checkModelsKnown = catalogCheck, builtinModel = catalogModel, builtinChatModels = catalogChatModels, readHosts = async () => ({ unreachable: "the live hosts are not wired" }), readHostLoads = async () => ({ hosts: [] }), readSkew = async () => ({ rows: [], incomplete: true }), readQuestionsAsked = async () => ({ unreachable: true }), readParkedApprovals = async () => ({ unreachable: true }), readRunRecords = async () => null, versionTables = {}, jobsReadMs = JOBS_READ_MS, deploymentDir = ".", readHostEnv = () => ({ env, unread: [] }), readEndpoints = () => [], readSubscriptionStatus = async () => null } = {}) {
@@ -887,7 +956,8 @@ export function createTriggerEnvironmentActions({ paths, env = {}, fs = nodeFs, 
   async function judge(rawBody) {
     const body = plain(rawBody) ? { ...rawBody, ...(typeof rawBody.index === "string" && /^\d{1,6}$/.test(rawBody.index) ? { index: Number(rawBody.index) } : {}) } : rawBody;
     const problem = shapeProblem(body);
-    if (problem) return refuse(problem);
+    if (problem) return typeof problem === "string" ? refuse(problem) : refuse(problem.text, 400, null, problem.field);
+    if (typeof body.backend === "string") body.backend = body.backend.trim();
     if (!paths?.triggersPath) return refuse("This console does not name its triggers file.", 409);
     const expect = writeInputs({ paths: [paths.triggersPath], fs });
     let doc;
@@ -914,8 +984,26 @@ export function createTriggerEnvironmentActions({ paths, env = {}, fs = nodeFs, 
     if (body.modelSelection !== undefined && body.modelSelection !== null) {
       for (const key of ["provider", "model", "fallbackModels"]) if (body[key] === undefined) body[key] = null;
     }
-    const sent = CARD_FIELDS.filter((key) => body[key] !== undefined && !sameToAJob(key, entry.run[key], body[key]));
-    if (sent.length === 0) return { unchanged: `${row} already says this.` };
+    const sent = RUN_FIELDS.filter((key) => body[key] !== undefined && !sameToAJob(key, entry.run[key], body[key]));
+    // Issue #1359: what it is called, beside its `run`. Blank takes the name away, as the name's own form does.
+    const nameBefore = typeof entry.name === "string" ? entry.name : null;
+    const nameNext = body.name === undefined ? undefined : typeof body.name === "string" && body.name.trim() !== "" ? body.name.trim() : null;
+    const nameSent = nameNext !== undefined && nameNext !== nameBefore;
+    if (sent.length === 0 && !nameSent) return { unchanged: `${row} already says this.` };
+    // The venue and the run options, as the trigger edit's own body judges them, against the entry as it would be after: an edit that
+    // sends neither is not refused over a pairing nobody touched (the worker refuses that one per delivery, by name, as before).
+    const after = (key) => (sent.includes(key) ? (body[key] ?? undefined) : entry.run[key]);
+    if (sent.includes("backend") && body.backend !== null) {
+      const venue = backendRefusal(body.backend.trim(), env);
+      if (venue !== null) return refuse(venue, 400, null, "backend");
+    }
+    if (sent.some((key) => FLAG_FIELDS.includes(key) || key === "backend")) {
+      const flags = Object.fromEntries(FLAG_FIELDS.filter((key) => sent.includes(key) && body[key] !== null).map((key) => [key, body[key]]));
+      const flagFault = progressRefusal(flags, entry.on?.type, row, paths.triggersPath, entry.run.command);
+      if (flagFault !== null) return refuse(flagFault, 400, null, Object.keys(flags).find((key) => flagFault.includes(key)) ?? Object.keys(flags)[0] ?? null);
+      const recoverVenue = recoverVenueRefusal({ recover: after("recover"), backend: after("backend"), env });
+      if (recoverVenue !== null) return refuse(recoverVenue, 400, null, sent.includes("recover") ? "recover" : "backend");
+    }
     const coreKeys = ["flow", "provider", "model"].filter((key) => typeof body[key] === "string");
     const restKeys = sent.filter((key) => !coreKeys.includes(key));
     const withRest = (run) => {
@@ -938,7 +1026,13 @@ export function createTriggerEnvironmentActions({ paths, env = {}, fs = nodeFs, 
       if (!same([...body.keyOrder].sort(), Object.keys(next).sort())) return null;
       return Object.fromEntries(body.keyOrder.map((key) => [key, next[key]]));
     };
-    const mutate = (raw) => (core ? core.mutate(raw) : raw).map((tr, i) => (i === body.index ? { ...tr, run: finish(tr.run) } : tr));
+    // A name taken away, given where there was none (first, as the writer puts it), or changed in its place.
+    const named = (tr) => {
+      if (!nameSent) return tr;
+      const { name: _was, ...rest } = tr;
+      return nameNext === null ? rest : Object.hasOwn(tr, "name") ? { ...tr, name: nameNext } : { name: nameNext, ...tr };
+    };
+    const mutate = (raw) => (core ? core.mutate(raw) : raw).map((tr, i) => (i === body.index ? { ...named(tr), run: finish(tr.run) } : tr));
     if (finish(core ? core.mutate(doc.triggers)[body.index].run : entry.run) === null) return refuse("This trigger's keys changed since the edit being undone. Reload the page and make the change again.", 409, "changed");
 
     // The funnel itself, against a file system that keeps every write in memory: the bytes the Confirm will write, or its own
@@ -957,8 +1051,9 @@ export function createTriggerEnvironmentActions({ paths, env = {}, fs = nodeFs, 
     const afterDoc = JSON.parse(afterText);
     const nextEntry = afterDoc.triggers[body.index];
     // By value, key by key: a reorder alone moves nothing a job reads, and the writer's own formatting is not a change.
-    const touched = CARD_FIELDS.filter((key) => !same(entry.run[key], nextEntry.run[key]));
-    if (touched.length === 0) return { unchanged: `${row} already says this.` };
+    const touched = RUN_FIELDS.filter((key) => !same(entry.run[key], nextEntry.run[key]));
+    const nameTouched = !same(entry.name ?? null, nextEntry.name ?? null);
+    if (touched.length === 0 && !nameTouched) return { unchanged: `${row} already says this.` };
 
     // Each side's `run` as the loader keeps it, which is what a job gets. The old side is one the loader may refuse, since a person
     // can come here to fix it: then what the file held is all there is to compare with, and it has no way back.
@@ -1010,9 +1105,10 @@ export function createTriggerEnvironmentActions({ paths, env = {}, fs = nodeFs, 
     }
     let inverse = null;
     if (beforeLoads && heldNull === undefined && backRefused === null) {
-      const fields = Object.fromEntries(touched.map((key) => [key, entry.run[key] ?? null]));
+      const fields = { ...(nameTouched ? { name: entry.name ?? null } : {}), ...Object.fromEntries(touched.map((key) => [key, entry.run[key] ?? null])) };
       const replayed = { ...nextEntry.run };
       for (const [key, value] of Object.entries(fields)) {
+        if (key === "name") continue;
         if (value === null) delete replayed[key];
         else replayed[key] = value;
       }
@@ -1029,7 +1125,12 @@ export function createTriggerEnvironmentActions({ paths, env = {}, fs = nodeFs, 
     const undo = !beforeLoads ? `Edit ${row} back by hand: the file did not load as it was, and this page will not write that back` : inverse !== null ? (comesBack ? `Put ${row} back as it was` : `Put ${row}'s values back; the file stays in the form the writer gives it`) : heldNull !== undefined ? `Edit ${row} back by hand: the file held run.${heldNull} as null, which this page cannot write` : `Edit ${row} back by hand: this page would refuse what it said before. ${backRefused}`;
 
     const effectiveTools = wasLoaded ? { before: wasRun.excludeTools ?? [], after: nowRun.excludeTools ?? [] } : null;
-    const changes = touched.map((key) => ({ key, ...changeWords(key, entry.run[key] ?? undefined, nextEntry.run[key] ?? undefined, facts, key === "excludeTools" ? effectiveTools : ["packages", "excludeExtensions", "provider", "model"].includes(key) ? nowRun : null) }));
+    // The turn limit's words read what the deployment says where the entry sets none (issue #1456).
+    const limits = touched.includes("maxTurns") || touched.includes("maxCostUsd") ? limitFacts({ paths, readHostEnv, fs }) : null;
+    const changes = [
+      ...(nameTouched ? [{ key: "name", line: nameNext === null ? `Called: ${nameBefore} taken away, so pages name it by its skill and its row.` : nameBefore === null ? `Called: ${nameNext}, where it had no name.` : `Called: ${nameBefore} to ${nameNext}.` }] : []),
+      ...touched.map((key) => ({ key, ...changeWords(key, entry.run[key] ?? undefined, nextEntry.run[key] ?? undefined, key === "maxTurns" ? limits : facts, key === "excludeTools" ? effectiveTools : ["packages", "excludeExtensions", "provider", "model"].includes(key) ? nowRun : null) })),
+    ];
     if (sent.some((key) => MODEL_OR_CAP.includes(key))) {
       const before = policyOf({ entry, text: afterText, facts });
       const after = policyOf({ entry: nextEntry, text: afterText, facts });
@@ -1256,6 +1357,9 @@ export function createTriggerEnvironmentActions({ paths, env = {}, fs = nodeFs, 
     const gate = await versionGate(judged.need);
     if (gate.refusal) return gate;
     const { row, changes, unjudged, thin } = judged;
+    const lifted = (key) => isNoLimit(judged.nextRun?.[key]) && !isNoLimit(judged.wasRun?.[key]);
+    const [liftsTurns, liftsDollars] = [lifted("maxTurns"), lifted("maxCostUsd")];
+    const liftFacts = liftsTurns || liftsDollars ? limitFacts({ paths, readHostEnv, fs }) : null;
     let { undo, inverse } = judged;
     const added = changes.flatMap((change) => change.addedServers ?? []);
     // `forge` is the job's own forge and its own token (DES-FORGE-MCP), in no overlay, so no host lacks it and no host publishes it.
@@ -1343,6 +1447,9 @@ export function createTriggerEnvironmentActions({ paths, env = {}, fs = nodeFs, 
     const readBy = { approvals: beforeOrAfter((run) => Array.isArray(run.gates)), once: judged.once, merges: beforeOrAfter((run) => run.mayMerge === true), privates: beforeOrAfter((run) => Array.isArray(run.privateEndpoints) && run.privateEndpoints.length > 0) };
     const lines = [
       ...said.flatMap((change) => [change.line, ...(change.takes ? [change.takes] : []), ...(change.widening ? [change.widening] : [])]),
+      // Issue #1456: a change that lifts a limit says what still stops a run (the card's No limit, in the Confirm).
+      ...noLimitConfirmLines({ turns: liftsTurns, dollars: liftsDollars, facts: liftFacts ?? {}, own: judged.nextRun ?? {} }),
+      ...(liftsTurns || liftsDollars ? [NO_LIMIT_AGENT_LINE] : []),
       ...(judged.keepsLayout ? [] : ["This file is not in the writer's layout, so this write also rewrites all of it: spacing and line breaks move in lines this change does not touch, and what each key says does not. Undo puts the values back, not that layout."]),
       ...warnings,
       ...thin,
@@ -1394,5 +1501,140 @@ export function createTriggerEnvironmentActions({ paths, env = {}, fs = nodeFs, 
     return writeTriggers({ triggersPath: paths.triggersPath, mutate: judged.mutate, expect: Array.isArray(entry.expect) ? entry.expect : judged.expect, fs, now, ...triggersTables });
   }
 
-  return { preview, apply };
+  // ---- New automation (issue #1359, the WorkAutomationEdit card) ------------------------------------------------------------
+
+  /**
+   * A person's new automation: the form's fields, which the add tool's own planner judges and builds (`planTriggerAdd`, so a form and
+   * a tool make one shape of entry), with what only a person sets on top (its name, its dollar limits, No limit); or a whole entry
+   * pasted as JSON, a Delete's lines among them, which the file's own loader judges. Either way the file's funnel has the last word,
+   * dry-run first, and the preview says each part in words, what it widens on its own line, and that Undo deletes it again.
+   */
+  async function judgeAdd(rawBody) {
+    if (!plain(rawBody)) return refuse("The new automation must be an object of its fields.");
+    if (!paths?.triggersPath) return refuse("This console does not name its triggers file.", 409);
+    const expect = writeInputs({ paths: [paths.triggersPath], fs });
+    let doc;
+    let beforeText;
+    try {
+      beforeText = fs.readFileSync(paths.triggersPath, "utf8");
+      doc = JSON.parse(beforeText);
+    } catch (error) {
+      // No file yet is a first automation: the funnel writes it.
+      if (error?.code !== "ENOENT") return unreadableFile();
+      beforeText = null;
+      doc = { triggers: [] };
+    }
+    const newer = triggersFileVersionProblem(doc, { supported: triggersTables.supported });
+    if (newer?.newer) return refuse(`${newer.message}, so nothing was written; add it with that release.`, 409);
+    let entry;
+    let pasted = false;
+    if (rawBody.entry !== undefined) {
+      // Lines copied back, a Delete's or the file's: one entry, as the file holds it.
+      const given = rawBody.entry;
+      if (!plain(given) || !plain(given.on) || !plain(given.run)) return refuse("Refused: paste one automation, as its lines in the file: an object with \"on\" and \"run\"", 400, null, "entry");
+      entry = structuredClone(given);
+      pasted = true;
+    } else {
+      const fields = plain(rawBody.trigger) ? { ...rawBody.trigger } : null;
+      if (fields === null) return refuse("The new automation's fields are missing; fill the form again.");
+      const person = {};
+      for (const key of ["name", "maxCostUsd", "maxSubscriptionUsd", "maxCostUsdNone", "maxTurnsNone"]) {
+        if (fields[key] !== undefined) person[key] = fields[key];
+        delete fields[key];
+      }
+      if (person.maxTurnsNone === true) fields.maxTurns = "none";
+      if (fields.maxTurns !== undefined && fields.maxTurns !== "none" && !isTurnLimit(fields.maxTurns)) return refuse(TURNS_REFUSED, 400, null, "maxTurns");
+      const planned = planTriggerAdd({ params: fields, paths, env, tool: "this form", surface: "console", fs });
+      if (planned.refusal) return refuse(planned.refusal, 400, null, fieldOfAdd(planned.refusal));
+      const { on, run } = planned.plan.entry;
+      const name = typeof person.name === "string" && person.name.trim() !== "" ? person.name.trim() : null;
+      if (name !== null && automationNameProblem(name) !== null) return refuse(`Refused: its name ${automationNameProblem(name)}`, 400, null, "name");
+      const amount = (value) => (typeof value === "string" ? value.trim().replace(/^\$/, "") : value);
+      const cap = person.maxCostUsdNone === true ? "none" : amount(person.maxCostUsd);
+      const plan = amount(person.maxSubscriptionUsd);
+      entry = { ...(name === null ? {} : { name }), on, run: { ...run, ...(cap === undefined || cap === "" ? {} : { maxCostUsd: cap }), ...(plan === undefined || plan === "" ? {} : { maxSubscriptionUsd: plan }) } };
+    }
+    const index = Array.isArray(doc?.triggers) ? doc.triggers.length : 0;
+    const dry = dryRunFs(fs);
+    let result;
+    try {
+      result = writeTriggers({ triggersPath: paths.triggersPath, mutate: (list) => [...list, entry], expect, fs: dry, now, ...triggersTables });
+    } catch (error) {
+      return refuse(`the new automation could not be checked (${typeof error?.code === "string" ? error.code : "error"}); nothing was changed`);
+    }
+    if (result?.unreadable) return unreadableFile();
+    if (result?.invalid) return refuse(`Refused: ${result.invalid}`, result.newer ? 409 : 400, null, pasted ? "entry" : null);
+    const afterText = dry.files.get(paths.triggersPath);
+    const written = JSON.parse(afterText).triggers[index];
+    return { entry: written, index, pasted, expect, beforeText: beforeText ?? "", afterText };
+  }
+
+  async function previewAdd(body, ctx) {
+    if (!authority(ctx)) return denied;
+    const judged = await judgeAdd(body);
+    if (judged.refusal) return judged;
+    const { entry, index, pasted } = judged;
+    const row = triggerRowName(entry, index, "console");
+    const run = entry.run;
+    const facts = limitFacts({ paths, readHostEnv, fs });
+    const capWords = isNoLimit(run.maxCostUsd) ? `no limit of its own${facts.capUsd ? `: the deployment's $${facts.capUsd} a run still applies` : ""}` : run.maxCostUsd !== undefined ? `up to ${dollars(run.maxCostUsd)} with an API key, held before it starts` : facts.capUsd ? `up to the deployment's $${facts.capUsd} with an API key, held before it starts` : "with an API key, no cap of its own or the deployment's";
+    // What a pasted entry carries that only a person sets, each a grant or a widening, said on a line of its own.
+    const grants = PERSON_GRANT_KEYS.filter((key) => run[key] !== undefined && !(key === "secretBundle" && run[key] === false));
+    const lines = [
+      `1 automation added, as row ${index + 1}: ${startsWords(entry)}. Nothing else in the file changes.`,
+      `Each run may cost ${capWords}; on a plan, no dollars${run.maxSubscriptionUsd === undefined ? "" : `, up to ${dollars(run.maxSubscriptionUsd)} at list price`}.`,
+      ...(isNoLimit(run.maxTurns) ? ["This widens what a run may do: no limit on turns."] : []),
+      ...(isNoLimit(run.maxCostUsd) ? ["This widens what a run may spend: no dollar cap of its own."] : []),
+      ...noLimitConfirmLines({ turns: isNoLimit(run.maxTurns), dollars: isNoLimit(run.maxCostUsd), facts, own: run }),
+      ...(isNoLimit(run.maxTurns) || isNoLimit(run.maxCostUsd) ? [NO_LIMIT_AGENT_LINE] : []),
+      ...(grants.length > 0 ? [`This widens what its jobs may do: it carries what only a person sets, ${listed(grants.map((key) => `run.${key}`))}.`] : []),
+      ...(run.secretBundle === false ? ["Its jobs hold no project keys: a new automation opts out of its project's bundle, and a person turns them on under Every field once it is saved."] : []),
+      ...(pasted ? ["Pasted lines make it again with a new record, at the end of the file: its row is new, and so is its address."] : []),
+      "The services reading this file use it from their next reload. A host with its own copy of this file keeps what it has until that copy changes.",
+      `Written to ${basename(paths.triggersPath)} on this host and audited as trigger-add, by ${typeof ctx.name === "string" && ctx.name !== "" ? ctx.name : "the operator"} at the console. Undo deletes it again.`,
+    ];
+    return {
+      target: paths.triggersPath,
+      expect: judged.expect,
+      beforeText: judged.beforeText,
+      afterText: judged.afterText,
+      summary: [`Save ${automationNameProblem(entry.name) === null ? entry.name : `a new automation, row ${index + 1}`}`, ...lines],
+      plan: { index, row, entry, pasted, undo: `Delete ${row} again`, inverse: { action: "automation-delete", body: { index, pageDigest: triggerEntryDigest(entry) } } },
+      payload: { body: structuredClone(body) },
+      beforeDigest: sha(judged.beforeText),
+      afterDigest: sha(judged.afterText),
+    };
+  }
+
+  async function applyAdd(stored, ctx) {
+    if (!authority(ctx)) return { invalid: denied.refusal };
+    if (!stored?.payload?.body) return { invalid: "This confirmation holds no automation; preview it again." };
+    const judged = await judgeAdd(stored.payload.body);
+    if (judged.refusal) return { invalid: judged.refusal };
+    return writeTriggers({ triggersPath: paths.triggersPath, mutate: (list) => [...list, judged.entry], expect: Array.isArray(stored.expect) ? stored.expect : judged.expect, fs, now, ...triggersTables });
+  }
+
+  return { preview, apply, add: { preview: previewAdd, apply: applyAdd } };
+}
+
+/** The `run` keys only a person sets that a pasted entry may carry, each said as a widening (`TRIGGER_RUN_PERSON_KEYS`' grants). */
+const PERSON_GRANT_KEYS = Object.freeze(["mayMerge", "mergeGrant", "privateEndpoints", "mcp", "secrets", "secretFiles", "secretsProfile", "secretBundle", "resume", "quotaReserve", "auxiliaryModels", "image", "packages", "models", "modelSelection", "followUp", "instructions"]);
+
+/** The control a refusal of the add's own planner is about, by the field it names (`run.<field>` or the field's name first), else none. */
+function fieldOfAdd(refusal) {
+  const named = /\b(?:run|on)\.([A-Za-z]+)/.exec(refusal) ?? /^([a-z][A-Za-z]+) /.exec(refusal);
+  const field = named?.[1] ?? null;
+  return field !== null && ["name", "flow", "backend", "maxTurns", "labels", "phrase", "action", "reviewState", "number", "once", "id", "pattern", "folder", "task", "repository", "forge", "model", "provider", "progress", "statusComment", "steer", "recover"].includes(field) ? field : null;
+}
+
+/** What starts an entry, in a few words, for the add's first line. */
+function startsWords(entry) {
+  const on = entry.on ?? {};
+  const words = (list) => (Array.isArray(list) ? list.join(", ") : "");
+  if (on.type === "label") return `an issue labelled ${words(on.any)} starts it`;
+  if (on.type === "comment") return `a comment with ${on.phrase} starts it`;
+  if (on.type === "pull_request") return `a pull request that is ${words(on.action)} starts it`;
+  if (on.type === "issue") return `${on.number ? `#${on.number} closing` : "an issue closing"} starts it${on.once === true ? ", once" : ""}`;
+  if (on.type === "cron") return `the schedule ${on.id} (${on.pattern}) starts it`;
+  return `a ${on.type ?? "new"} event starts it`;
 }

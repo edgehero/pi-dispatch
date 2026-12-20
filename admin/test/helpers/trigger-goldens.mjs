@@ -1,7 +1,7 @@
 /** #750: trigger states outside the fixture deployment, drawn by production renderers. */
 import { councilOf } from "./council-settings-goldens.mjs";
 import assert from "node:assert/strict";
-import { triggerRefusalExamples } from "../../src/console/panels/trigger.mjs";
+import { TURNS_REFUSED } from "../../src/trigger-environment-plans.mjs";
 import { html } from "../../src/console/html.mjs";
 import { NOW } from "../../../launch/fixture-deployment.mjs";
 import { loadPageData, renderPage } from "../../src/console/pages.mjs";
@@ -205,10 +205,12 @@ export const TRIGGER_DRAW = {
   "trigger-readonly.viewer": () => triggerGolden({ page: "trigger-history", role: "viewer" }),
   "trigger-editor-refusals.operator": async () => {
     let page = String(await triggerGolden({ editor: true }));
-    const error = triggerRefusalExamples().find(e=>e.field === "maxTurns").sentence;
-    const errorField = /<div class="field">(?:(?!<div class="field">)[^])*?name="maxTurns"/g;
-    assert.equal([...page.matchAll(errorField)].length, 1, "one field wrapper to mark");
-    page = page.replace(errorField, field => field.replace('class="field"', 'class="field field--err"'));
+    // Issue #1359: New automation's own planner refuses a turn limit that is none, in the card's words, under its field.
+    const error = `${TURNS_REFUSED}.`;
+    // Issue #1359: New automation's Limits part, opened, as a refusal under its field opens it (the script's `fieldErrors`).
+    const limits = /<details class="ae-part" data-entry-part="limits"/g;
+    assert.equal([...page.matchAll(limits)].length, 1, "one Limits part to open");
+    page = page.replace(limits, '<details class="ae-part" data-entry-part="limits" open');
     const control = /<input\b[^>]*name="maxTurns"[^>]*>/g;
     assert.equal([...page.matchAll(control)].length, 1, "one maxTurns control to refuse");
     page = page.replace(control, tag => tag.replace(/value="[^"]*"/, 'value="0"').replace(/<input/, '<input aria-invalid="true" aria-describedby="trigger-turns-error"'));

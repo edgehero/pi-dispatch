@@ -12,7 +12,7 @@ import { tempDir } from "./helpers/temp-dir.mjs";
 import { authorizeTransition, actionAgentPolicy, evaluateAgentAction } from "../src/action-policy.mjs";
 import { ACTIONS, actionNamed } from "../src/console/actions.mjs";
 import { executeToolAction, TOOL_ACTIONS, toolActionRequest } from "../src/tool-actions.mjs";
-import { CARD_FIELDS, TRIGGER_ENVIRONMENT_EDIT_FIELDS, triggerEntryDigest } from "../src/trigger-edit-core.mjs";
+import { CARD_FIELDS, PAGE_RUN_FIELDS, TRIGGER_ENVIRONMENT_EDIT_FIELDS, triggerEntryDigest } from "../src/trigger-edit-core.mjs";
 import * as plans from "../src/write-plans.mjs";
 
 const ACTION = "trigger-environment-edit";
@@ -219,7 +219,10 @@ test("a tool's adapter handed the action by a wrong lookup still writes nothing:
 });
 
 test("the action's field list is the one field list: every key, once, and the table reads it", () => {
-  assert.deepEqual([...TRIGGER_ENVIRONMENT_EDIT_FIELDS].sort(), ["index", "pageDigest", "keyOrder", ...CARD_FIELDS].sort());
+  // Issue #1359: the Edit tab's one form takes its name, the venue, the turn limit and the four run options too, which
+  // `dispatch_trigger_edit` sets as well, so one preview says every change a person made.
+  assert.deepEqual([...TRIGGER_ENVIRONMENT_EDIT_FIELDS].sort(), ["index", "pageDigest", "keyOrder", "name", ...CARD_FIELDS, ...PAGE_RUN_FIELDS].sort());
+  assert.deepEqual([...PAGE_RUN_FIELDS].sort(), ["backend", "maxTurns", "progress", "recover", "statusComment", "steer"]);
   assert.equal(new Set(TRIGGER_ENVIRONMENT_EDIT_FIELDS).size, TRIGGER_ENVIRONMENT_EDIT_FIELDS.length);
   assert.deepEqual([...actionNamed(ACTION).fields], [...TRIGGER_ENVIRONMENT_EDIT_FIELDS]);
   // The two the tool keeps, and the rest, which no tool may send. Held both ways so a new card field must choose a side here.

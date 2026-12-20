@@ -19,6 +19,7 @@
  */
 
 import { effectiveCostCapMicros } from "./money.mjs";
+import { isNoLimit } from "./no-limit.mjs";
 import { modelSelectionProblem, splitModelEntry, subscriptionRoutes } from "./model-ref.mjs";
 import { zeroRatedVerdict } from "./model-endpoints.mjs";
 import { DEFAULT_MODEL, DEFAULT_PROVIDER, allowedModelsFrom } from "./config.mjs";
@@ -194,7 +195,14 @@ function poolReserveOf(data, job, { notional, modelEndpoints, builtinModel }) {
 	};
 }
 
-export function estimateReserve(jobData, { overlay = {}, env = {}, modelEndpoints = null, builtinModel = () => null, notional = null, drawn = null } = {}) {
+export function estimateReserve(jobData, options = {}) {
+	const r = estimateReserveOf(jobData, options);
+	// Issue #1456: a job whose automation says No limit for dollars holds the deployment's cap, or nothing where none is set, and
+	// a Confirm says so in its own words (the WorkConfirm card's No limit), so the estimate carries that it is lifted.
+	return isNoLimit(jobData?.maxCostUsd) && r && !r.invalid ? { ...r, noLimit: true } : r;
+}
+
+function estimateReserveOf(jobData, { overlay = {}, env = {}, modelEndpoints = null, builtinModel = () => null, notional = null, drawn = null } = {}) {
 	const data = jobData ?? {};
 	const o = overlay ?? {};
 	// The deployment's allowed-model list (PI_ALLOWED_MODELS, env only, never the overlay), the worker's `effectiveJobOf`

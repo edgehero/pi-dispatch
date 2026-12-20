@@ -7,40 +7,35 @@
       "el": "p-trigger-gets-preview",
       "kind": "panel",
       "status": "new",
-      "as": "p-trigger-gets",
-      "source": "admin/src/trigger-environment-plans.mjs#createTriggerEnvironmentActions",
+      "as": "p-wae-it",
+      "source": "admin/src/console/panels/automation-edit.mjs#editParts",
       "golden": [
         "panels/trigger-gets-preview.operator"
       ],
-      "shows": [
-        "Change trigger row 3",
-        "Confirm: change trigger row 3",
-        "Put trigger row 3 back as it was"
-      ],
-      "reason": "On the page the preview is the confirm slot, after this card."
+      "reason": "On the page the preview is the confirm slot, after this card.; moved to an automation's Edit tab, the WorkAutomationEdit card's parts (#1359 row 5): its words are that card's now, and what its jobs get on each machine is History's"
     },
     {
       "el": "p-trigger-gets-refuses",
       "kind": "panel",
       "status": "new",
-      "as": "p-trigger-gets",
-      "source": "admin/src/trigger-environment-plans.mjs#createTriggerEnvironmentActions",
+      "as": "p-wae-it",
+      "source": "admin/src/console/panels/automation-edit.mjs#editParts",
       "golden": [
         "panels/trigger-gets-refused-cost.operator",
         "panels/trigger-gets-refused-stale.operator"
       ],
-      "reason": "On the page a refusal is the confirm slot's bar, after this card, in the planner's own words."
+      "reason": "On the page a refusal is the confirm slot's bar, after this card, in the planner's own words.; moved to an automation's Edit tab, the WorkAutomationEdit card's parts (#1359 row 5): its words are that card's now, and what its jobs get on each machine is History's"
     },
     {
       "el": "p-trigger-gets-viewer",
       "kind": "panel",
       "status": "new",
-      "as": "p-trigger-gets",
-      "source": "admin/src/console/panels/trigger-gets.mjs#triggerGets",
+      "as": "p-wae-it",
+      "source": "admin/src/console/panels/automation-edit.mjs#editParts",
       "golden": [
         "panels/trigger-gets.viewer"
       ],
-      "reason": "On the page a viewer reads this card's own rows, drawn with no controls."
+      "reason": "On the page a viewer reads this card's own rows, drawn with no controls.; moved to an automation's Edit tab, the WorkAutomationEdit card's parts (#1359 row 5): its words are that card's now, and what its jobs get on each machine is History's"
     },
     {
       "el": "Each change in words, never an arrow, a widening said as one",

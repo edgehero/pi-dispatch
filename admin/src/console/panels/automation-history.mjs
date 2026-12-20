@@ -466,7 +466,7 @@ export function historyGets(view) {
   const lastHead = m.lastRun === null ? MACHINES_WORDS.lastRun : html`${MACHINES_WORDS.lastRun}, ${span(m.lastRun)}`;
   const table = m.hosts.length === 0 && m.lastRun === null ? null : html`<div class="wt-wrap"><table class="wt wt--top"><thead><tr><th scope="col"></th><th scope="col">${MACHINES_WORDS.fileSays}</th>${m.hosts.map((h) => html`<th scope="col">${h}</th>`)}<th scope="col">${lastHead}</th></tr></thead><tbody>${m.rows.map((r) => html`<tr>${head(r)}<td>${cellHtml({ says: r.file.says, sub: r.file.sub ?? null }, { badge: r.file.badge ?? null })}</td>${r.cells.map((c) => html`<td>${cellHtml(c)}</td>`)}<td><span class="wt__v">${wordsHtml(r.last)}</span></td></tr>`)}</tbody></table></div>`;
   const acts = [
-    operatorOf(view) && changesOffered(view) && t.type !== "watch" ? ui.btn({ kind: ["sm"], icon: "edit", label: HISTORY_WORDS.changeIt, href: `${automationTabHref(view, "trigger-edit")}#p-trigger-gets` }) : null,
+    operatorOf(view) && changesOffered(view) && t.type !== "watch" ? ui.btn({ kind: ["sm"], icon: "edit", label: HISTORY_WORDS.changeIt, href: `${automationTabHref(view, "trigger-edit")}#p-wae-jobs` }) : null,
     operatorOf(view) && changesOffered(view) ? ui.btn({ kind: ["sm", "ghost"], icon: "doctor", label: HISTORY_WORDS.askAgain, href: hrefOf("fleet") }) : null,
     operatorOf(view) && t.runKind !== "local" && t.type !== "watch" ? ui.btn({ kind: ["sm", "ghost"], icon: "terminal", label: HISTORY_WORDS.sandbox, href: `/runs/sandboxes?${new URLSearchParams({ index: String(view.query.index) })}` }) : null,
   ].filter((b) => b !== null);

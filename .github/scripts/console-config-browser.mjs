@@ -67,8 +67,25 @@ export async function checkConfigBrowser({
       if (target) await target.close().catch(() => {});
     }
   };
-  // Issue #1359: an automation's Edit tab holds the trigger page's configuration cards and forms; its Overview is the card's.
-  for (const pageName of ["config", "trigger-edit", "trigger-add"]) for (const width of [390, 800, 1440])
+  // Configuration's own page keeps the Pulse configuration cards.
+  for (const width of [390, 800, 1440])
+    for (const theme of ["light", "dark"])
+      await run(
+        `paint-config-${width}-${theme}`,
+        "config",
+        async ({ evaluate }) => {
+          ensure(
+            await evaluate(
+              `(()=>{const card=document.querySelector('.card'),select=document.querySelector('.config-form select');const outlineLinks=[...document.querySelectorAll('.config-sections>.btn')];const outlined=outlineLinks.length===5&&outlineLinks.every(e=>{const s=getComputedStyle(e);return s.borderTopStyle==='solid'&&parseFloat(s.borderTopWidth)>=1;});const main=document.querySelector('main'),ms=getComputedStyle(main),inner=main.clientWidth-parseFloat(ms.paddingLeft)-parseFloat(ms.paddingRight);return outlined&&card&&(${width}>${windowWas(1100)}||card.getBoundingClientRect().width>=inner*.8)&&[...document.querySelectorAll('.facts dd')].every(e=>e.getBoundingClientRect().width>=60)&&parseFloat(getComputedStyle(card).borderRadius)>=10&&select&&getComputedStyle(select).fontFamily!=='Times New Roman'&&document.scrollingElement.scrollWidth<=${width};})()`,
+            ),
+            "Pulse configuration styling or responsive layout is absent",
+          );
+        },
+        { width, theme },
+      );
+  // Issue #1359 (row 5): an automation's Edit tab and New automation are the WorkAutomationEdit card's: each part a line that opens
+  // in place, in the card's frame, its lists in the console's font, and nothing wider than the window.
+  for (const pageName of ["trigger-edit", "trigger-add"]) for (const width of [390, 800, 1440])
     for (const theme of ["light", "dark"])
       await run(
         `paint-${pageName}-${width}-${theme}`,
@@ -76,59 +93,48 @@ export async function checkConfigBrowser({
         async ({ evaluate }) => {
           ensure(
             await evaluate(
-              `(()=>{const card=document.querySelector('.card'),select=document.querySelector('.config-form select');const outlineLinks=[...document.querySelectorAll('.config-sections>.btn')];const outlined=${JSON.stringify(pageName)}!=='config'||(outlineLinks.length===5&&outlineLinks.every(e=>{const s=getComputedStyle(e);return s.borderTopStyle==='solid'&&parseFloat(s.borderTopWidth)>=1;}));const main=document.querySelector('main'),ms=getComputedStyle(main),inner=main.clientWidth-parseFloat(ms.paddingLeft)-parseFloat(ms.paddingRight);return outlined&&card&&(${width}>${windowWas(1100)}||card.getBoundingClientRect().width>=inner*.8)&&[...document.querySelectorAll('.facts dd')].every(e=>e.getBoundingClientRect().width>=60)&&parseFloat(getComputedStyle(card).borderRadius)>=10&&select&&getComputedStyle(select).fontFamily!=='Times New Roman'&&document.scrollingElement.scrollWidth<=${width};})()`,
+              `(()=>{const card=document.querySelector('.wf-card'),parts=[...document.querySelectorAll('details.ae-part')],select=document.querySelector('.ae-part select');parts.forEach(d=>{d.open=true;});const summary=parts[0]&&parts[0].querySelector('summary');const main=document.querySelector('main'),ms=getComputedStyle(main),inner=main.clientWidth-parseFloat(ms.paddingLeft)-parseFloat(ms.paddingRight);return card&&parts.length>=4&&summary&&getComputedStyle(summary).display==='grid'&&(${width}>${windowWas(1100)}||card.getBoundingClientRect().width>=inner*.8)&&parseFloat(getComputedStyle(card).borderRadius)>=10&&select&&getComputedStyle(select).fontFamily!=='Times New Roman'&&document.scrollingElement.scrollWidth<=${width};})()`,
             ),
-            "Pulse configuration styling or responsive layout is absent",
+            "The WorkAutomationEdit card's parts, frame or responsive layout is absent",
           );
         },
         { width, theme },
       );
+  // No forge set up: the forge list is required and holds nothing, so Save sends nothing, never a default forge.
   await run("no-webhook-blocks-submit", "trigger-add", async ({evaluate}) => {
-    ensure(await evaluate(`(()=>{const f=document.querySelector('form[data-structured="trigger"]');f.querySelector('[name="flow"]').value='triage';const forge=f.querySelector('[data-trigger-kind="label"] [name="forge"]');let submits=0;f.addEventListener('submit',()=>submits++);f.requestSubmit();return forge.options.length===0&&forge.validity.valueMissing&&submits===0;})()`), "An absent webhook still permits an implicit default forge submission");
+    ensure(await evaluate(`(()=>{const f=document.querySelector('form[data-action="automation-add"][data-structured="trigger"]');f.querySelector('[name="flow"]').value='triage';const forge=f.querySelector('[name="forge"]');let submits=0;f.addEventListener('submit',()=>submits++);f.requestSubmit();return forge.options.length===0&&forge.validity.valueMissing&&submits===0;})()`), "An absent webhook still permits an implicit default forge submission");
   }, {docOverride:docs.find(d=>d.file.endsWith("trigger-editor-no-webhook.operator.html"))});
+  const mockPosts = `(()=>{const original=window.fetch;window.__configPosts=[];window.fetch=(url,opts)=>{if(String(url).startsWith('/api/act/')){window.__configPosts.push({url:String(url),body:JSON.parse(opts.body)});return Promise.resolve({ok:false,status:400,json:async()=>({error:'flow must name an available skill. Nothing was changed.',field:'flow'})});}return original(url,opts);};})()`;
+  // Each event of a forge on New automation shows its own fields alone and posts the person's add with them, the turn limit a number.
   await run("kind-forge-and-preview", "trigger-add", async ({ evaluate }) => {
-    await evaluate(
-      `(()=>{const original=window.fetch;window.__configPosts=[];window.fetch=(url,opts)=>{if(String(url).startsWith('/api/act/')){window.__configPosts.push({url:String(url),body:JSON.parse(opts.body)});return Promise.resolve({ok:false,status:400,json:async()=>({refusal:'flow must name an available skill. Nothing was changed.'})});}return original(url,opts);};})()`,
-    );
-    for (const kind of ["cron", "label", "comment", "pull_request", "issue"]) {
+    await evaluate(mockPosts);
+    for (const kind of ["label", "comment", "pull_request", "issue"]) {
       const answer = await evaluate(
-        `(()=>{const f=document.querySelector('form[data-structured="trigger"]'),set=(n,v)=>{const es=[...f.elements].filter(e=>e.name===n&&!e.disabled&&!e.closest('fieldset[disabled]'));if(es[0])es[0].value=v;};set('kind',${JSON.stringify(kind)});f.querySelector('[name="kind"]').dispatchEvent(new Event('change',{bubbles:true}));set('flow','triage');set('id','nightly');set('pattern','0 3 * * *');set('folder','/allowed/repo');set('task','Review');set('phrase','@pi');set('labels','pi');set('number','42');set('once','false');f.requestSubmit();return [...f.querySelectorAll('[data-trigger-kind]')].filter(e=>!e.hidden).map(e=>e.dataset.triggerKind);})()`,
+        `(()=>{const f=document.querySelector('form[data-action="automation-add"][data-structured="trigger"]'),set=(n,v)=>{const es=[...f.elements].filter(e=>e.name===n&&!e.disabled);if(es[0])es[0].value=v;};set('kind',${JSON.stringify(kind)});f.querySelector('[name="kind"]').dispatchEvent(new Event('change',{bubbles:true}));set('flow','triage');set('phrase','@pi');set('labels','pi');set('action','opened');set('number','42');set('maxTurns','40');f.requestSubmit();return [...f.querySelectorAll('[data-trigger-kind]')].filter(e=>!e.hidden).map(e=>e.dataset.triggerKind);})()`,
       );
-      ensure(
-        answer.length === 1 && answer[0] === kind,
-        `${kind}: unrelated kind fields remain visible`,
-      );
+      ensure(answer.length === 1 && answer[0] === kind, `${kind}: unrelated kind fields remain visible`);
       await evaluate(`new Promise(r=>setTimeout(r,60))`, true);
       const posted = await evaluate(`window.__configPosts.at(-1)`);
-      ensure(
-        posted?.url === "/api/act/trigger-add/preview" &&
-          posted.body.trigger?.kind === kind,
-        `${kind}: fields were not packed as the add contract`,
-      );
-      ensure(
-        typeof posted.body.trigger.maxTurns !== "string",
-        `${kind}: maxTurns lost its numeric type`,
-      );
-      if (kind !== "cron")
-        ensure(
-          !("folder" in posted.body.trigger) &&
-            !("task" in posted.body.trigger),
-          `${kind}: disabled cron fields leaked into add`,
-        );
-      else
-        ensure(
-          !("statusComment" in posted.body.trigger) &&
-            !("recover" in posted.body.trigger),
-          "cron sent unsupported flags",
-        );
+      ensure(posted?.url === "/api/act/automation-add/preview" && posted.body.trigger?.kind === kind, `${kind}: fields were not packed as the add contract`);
+      ensure(posted.body.trigger.maxTurns === 40, `${kind}: maxTurns lost its numeric type`);
+      ensure(!("folder" in posted.body.trigger) && !("task" in posted.body.trigger) && !("id" in posted.body.trigger), `${kind}: a schedule's fields leaked into the add`);
+      for (const other of ["phrase", "action", "number", "reviewState"]) if (({ comment: ["phrase"], pull_request: ["action", "reviewState"], issue: ["number"] })[kind]?.includes(other) !== true) ensure(!(other in posted.body.trigger) || posted.body.trigger[other] === undefined, `${kind}: ${other} of another event leaked into the add`);
     }
+    // The planner names the field it refuses, and the page says it there, opened, and focuses it.
     ensure(
-      await evaluate(
-        `(()=>{const f=document.querySelector('form[data-structured="trigger"]'),c=f.querySelector('[name="flow"]');const h=getComputedStyle(document.documentElement).getPropertyValue('--failed').trim(),hex=/^#([a-f0-9]{6})$/i.exec(h);const color=hex?'rgb('+[0,2,4].map(i=>parseInt(hex[1].slice(i,i+2),16)).join(', ')+')':h;return c.getAttribute('aria-invalid')==='true'&&!!document.getElementById(c.getAttribute('aria-describedby'))&&document.activeElement===c&&c.closest('.field').classList.contains('field--err')&&getComputedStyle(c).boxShadow.includes(color);})()`,
-      ),
+      await evaluate(`(()=>{const f=document.querySelector('form[data-action="automation-add"][data-structured="trigger"]'),c=f.querySelector('[name="flow"]');return c.getAttribute('aria-invalid')==='true'&&!!document.getElementById(c.getAttribute('aria-describedby'))&&document.activeElement===c&&c.closest('details').open;})()`),
       "Refusal was not associated with and focused on its field",
     );
   });
+  // A schedule is its own page: its name in the file, its pattern, its folder and its task, and no flag a schedule cannot take.
+  await run("schedule-preview", "trigger-add", async ({ evaluate }) => {
+    await evaluate(mockPosts);
+    await evaluate(`(()=>{const f=document.querySelector('form[data-action="automation-add"][data-structured="trigger"]'),set=(n,v)=>{const e=[...f.elements].find(x=>x.name===n);if(e)e.value=v;};set('flow','tidy');set('id','nightly');set('pattern','0 3 * * *');set('folder','/allowed/repo');set('task','Review');f.requestSubmit();})()`);
+    await evaluate(`new Promise(r=>setTimeout(r,60))`, true);
+    const posted = await evaluate(`window.__configPosts.at(-1)`);
+    ensure(posted?.url === "/api/act/automation-add/preview" && posted.body.trigger?.kind === "cron" && posted.body.trigger.pattern === "0 3 * * *" && posted.body.trigger.task === "Review", "a schedule's fields were not packed as the add contract");
+    ensure(!("statusComment" in posted.body.trigger) && !("recover" in posted.body.trigger), "a schedule sent a flag it cannot take");
+  }, {docOverride:docs.find(d=>d.file.endsWith("automation-new-schedule.operator.html"))});
   await run(
     "facts-without-javascript",
     "config",

@@ -485,16 +485,16 @@ export function noRowCard(view) {
  */
 const RULE_FORMS = Object.freeze({
   off: null,
-  // Issue #1359 row 4: a one-shot's Arm again on History (`p-wah-other`); the form of what its jobs get, and Set by a person here,
-  // on the Edit tab.
-  once: ["trigger-history", "p-wah-other"], "one-run": ["trigger-edit", "p-trigger-gets"], image: ["trigger-edit", "p-trigger-run"], secrets: ["trigger-edit", "p-trigger-run"],
-  venue: ["trigger-edit", "p-trigger-edit"],
+  // Issue #1359: a one-shot's Arm again on History (`p-wah-other`); its limits, its runs and what its jobs get each a part of the
+  // Edit tab (row 5), opened where the address names it.
+  once: ["trigger-history", "p-wah-other"], "one-run": ["trigger-edit", "p-wae-limits"], image: ["trigger-edit", "p-wae-it"], secrets: ["trigger-edit", "p-wae-jobs"],
+  venue: ["trigger-edit", "p-wae-it"],
 });
 function setInHtml(view, setIn, key = null) {
   if (!setIn || typeof setIn.label !== "string") return null;
   if (!operatorOf(view) || setIn.page === null || setIn.page === undefined) return setIn.label;
   if (setIn.page === "trigger") {
-    const to = Object.hasOwn(RULE_FORMS, key) ? RULE_FORMS[key] : ["trigger-edit", "p-trigger-run"];
+    const to = Object.hasOwn(RULE_FORMS, key) ? RULE_FORMS[key] : ["trigger-edit", "p-wae-it"];
     if (to === null) return setIn.label;
     const href = hrefOf(to[0], setIn.query ?? null);
     return href === null ? setIn.label : html`<a class="link" href="${href}#${to[1]}">${setIn.label}</a>`;
@@ -821,7 +821,7 @@ export function automationGrant(view) {
   if (t === null) return noRowCard(view);
   const g = grantOf(view);
   const head = { title: AUTOMATION_WORDS.grantTitle, help: AUTOMATION_WORDS.grantHelp };
-  const change = mayGrant(view) ? ui.btn({ kind: ["sm"], icon: "edit", label: "Change the grant", href: `${automationTabHref(view, "trigger-edit")}#p-trigger-run` }) : null;
+  const change = mayGrant(view) ? ui.btn({ kind: ["sm"], icon: "edit", label: "Change the grant", href: `${automationTabHref(view, "trigger-edit")}#p-wae-it` }) : null;
   if (g === null && opensNoPullRequest(t)) return wfCard({ ...head, body: tile(AUTOMATION_WORDS.grantNone, `${AUTOMATION_WORDS.mergeNotHere[0].toUpperCase()}${AUTOMATION_WORDS.mergeNotHere.slice(1)}: a merge grant covers the pull requests a job on a repository opens.`) });
   if (g === null) {
     return wfCard({ ...head, body: html`${tile(AUTOMATION_WORDS.grantNone, `${operatorOf(view) ? "You merge" : "A person merges"} each pull request it opens, on the forge. A grant lets the worker merge them under conditions it checks itself; a person writes one in its fields (run.mergeGrant), in shadow first.`)}${change === null ? null : html`<div class="tk__acts">${change}</div>`}` });

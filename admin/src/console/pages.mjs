@@ -42,6 +42,7 @@ import { workItemOf } from "@edgehero/pi-dispatch/work-record";
 import { automationHistoryForAgent, historyBefore, historyDay, historyDelete, historyElsewhere, historyFireNow, historyGets, historyLine, historyOther, historyRuns, historySchedule, historyStart } from "./panels/automation-history.mjs";
 import { automationApplies, automationBranch, automationChain, automationClasses, automationDecisions, automationDelivered, automationDescription, automationFloor, automationGrant, automationHeadEnd, automationSchedulesHeld, automationHold, automationMergeShort, automationOf, automationOff, automationRequestIds, automationStop, automationTasks, automationTasksTools, automationTitle, automationUnserved, automationYou, automationCardKeep, automationRunsOf, automationRowMissing, noRowCard, AUTOMATION_TASKS_AS, AUTOMATION_TASKS_SHOW } from "./panels/automation-page.mjs";
 import { automationSettings, automationTrust } from "./panels/automation-fields.mjs";
+import { editChange, editParts, editWho, newChange, newLabels, newParts, newPaste, newReach, newSentence, newSentenceOff, newTitleLine, NEW_KINDS } from "./panels/automation-edit.mjs";
 import { triggerFollowUpEdit, triggerFollowUps } from "./panels/trigger-follow.mjs";
 import { deploymentCapOf, followUpSettingsOf } from "../follow-up-view.mjs";
 import { triggerGets, triggerGetsHow } from "./panels/trigger-gets.mjs";
@@ -194,7 +195,7 @@ import { SPEND_TITLE, VENUE_LABEL, recordReason, shortRef } from "../words.mjs";
 import { LOCKS_READ_MS, RUN_MIRROR_READ_MS, RUN_RECORD_UNREAD, runPlaces, TRIGGER_SKEW_READ_MS } from "../read-model.mjs";
 import { fromNewerRelease } from "../newer-release.mjs";
 import { agentReadProjection } from "../agent-read.mjs";
-import { runAnswerDraft } from "./panels/run.mjs";
+import { runNoLimit, runAnswerDraft } from "./panels/run.mjs";
 import { HOME_RUNS_ZOOMS, HOME_WORK_MAX, homeActivity, homeFlow, homeGreeting, homeNext, homePins, homeResidentIds, homeRuns, homeSuggest, homeWeek, homeWork, homeYou } from "./panels/home.mjs";
 import { projectBoard, taskPanel, tasksBoard, tasksHeadline, tasksTools } from "./panels/tasks.mjs";
 import { homeComposer, newTaskDialog, newTaskNext, newTaskUnder } from "./panels/new-task.mjs";
@@ -276,7 +277,7 @@ export const PAGES = Object.freeze({
   "trigger-check": Object.freeze({ path: PAGE_PATHS["trigger-check"], auth: "viewer", live: false, title: "Check an event", nav: null, icon: "bolt", section: "automation" }),
   // Issue #1359: Automations > Map, which starts which skill (the WorkFlowsMap card), Spend's Flows map until then. Read-only.
   "automation-map": Object.freeze({ path: PAGE_PATHS["automation-map"], auth: "viewer", live: false, title: "Map", nav: null, icon: "bolt", section: "automation" }),
-  "trigger-add": Object.freeze({ path: PAGE_PATHS["trigger-add"], auth: "operator", live: false, title: "Add a trigger", nav: null, icon: "config", section: "automation" }),
+  "trigger-add": Object.freeze({ path: PAGE_PATHS["trigger-add"], auth: "operator", live: false, title: "New automation", nav: null, icon: "plus", section: "automation" }),
   config: Object.freeze({ path: PAGE_PATHS["config"], auth: "viewer", live: false, title: "Settings", nav: "Settings", icon: "config", section: "settings" }),
   secrets: Object.freeze({ path: PAGE_PATHS["secrets"], auth: "viewer", live: false, title: "Secrets", nav: null, icon: "config", section: "settings" }),
   connections: Object.freeze({ path: PAGE_PATHS["connections"], auth: "viewer", live: false, title: "Connections", nav: null, icon: "config", section: "settings" }),
@@ -397,7 +398,7 @@ const PAGE_PANELS = Object.freeze({
   system: [["p-waiting", overviewWaiting], ["p-active", overviewActive], ["p-caps", overviewCaps], ["p-waitlists", overviewWaitlists], ["p-hosts", overviewHosts]],
   runs: [["p-filters", runsFilters], ["p-summary", runsSummary], ["p-runs", runsTable]],
   artifact: [["p-artifact", artifactPanel]],
-  run: [["p-viewer", runViewer], ["p-outcome", runOutcome], ["p-question", runQuestion], ["p-workspace", runWorkspace], ["p-progress", runProgress], ["p-wr-work", runWork], ["p-recovery", runRecovery], ["p-transcript", runTranscriptState], ["p-record", runRecord], ["p-rest", runRest], ["p-chat", runChat], ["p-answer-draft", runAnswerDraft], ["p-terminal", runTerminal], ["p-inbox", runInbox], ["p-run", runSummary], ["p-loaded", runLoaded], ["p-artifacts", runArtifacts], ["p-run-merge", runMergeGate], ["p-sandbox", runSandbox], ["p-secrets", runSecrets], ["p-actions", runActionsPanel], ["p-why", runWhy], ["p-host", runHost], ["p-cost", runCostPanel], ["p-models", runModels], ["p-resources", runResources], ["p-session", runSession], ["p-chain", runChain], ["p-tail", runTail]],
+  run: [["p-viewer", runViewer], ["p-outcome", runOutcome], ["p-question", runQuestion], ["p-workspace", runWorkspace], ["p-progress", runProgress], ["p-wr-work", runWork], ["p-recovery", runRecovery], ["p-transcript", runTranscriptState], ["p-record", runRecord], ["p-rest", runRest], ["p-chat", runChat], ["p-answer-draft", runAnswerDraft], ["p-terminal", runTerminal], ["p-inbox", runInbox], ["p-run", runSummary], ["p-loaded", runLoaded], ["p-artifacts", runArtifacts], ["p-run-merge", runMergeGate], ["p-sandbox", runSandbox], ["p-secrets", runSecrets], ["p-actions", runActionsPanel], ["p-why", runWhy], ["p-host", runHost], ["p-cost", runCostPanel], ["p-wr-nolimit", runNoLimit], ["p-models", runModels], ["p-resources", runResources], ["p-session", runSession], ["p-chain", runChain], ["p-tail", runTail]],
   // Issue #1357: the board (or the list), and the task open beside it, which the shell draws in its side panel.
   tasks: [["p-wb-board", tasksBoard], ["p-wb-panel", taskPanel]],
   // Issue #1357, the WorkTask card: what it needs now, its story and its facts, then how a request is written and travels.
@@ -439,10 +440,12 @@ const PAGE_PANELS = Object.freeze({
   // a one-shot or a command, what its jobs get on each machine, and Delete at the foot. A row past the file's end is said as the
   // other tabs say it, and nothing else is drawn.
   "trigger-history": [["p-wah-day", historyDay], ["p-wah-runs", historyRuns], ["p-wah-other", historyOther], ["p-wah-line", historyLine], ["p-wah-before", historyBefore], ["p-wah-fire", historyStart], ["p-wah-schedule", historySchedule], ["p-wah-fire-now", historyFireNow], ["p-wah-elsewhere", historyElsewhere], ["p-wah-gets", historyGets], ["p-wah-delete", historyDelete]],
-  // The person's form of what its jobs get moved here from History (#1359 row 4), whose card draws what they get on each machine
-  // and sends Change it here, until WorkAutomationEdit draws the change (row 5).
-  "trigger-edit": [["p-trigger-on", triggerOn], ["p-trigger-follow-edit", triggerFollowUpEdit], ["p-trigger-council", triggerCouncil], ["p-trigger-run", triggerRun], ["p-trigger-gets", (v) => (automationRowMissing(v) ? null : triggerGets(v))], ["p-trigger-gets-how", (v) => (automationRowMissing(v) ? null : triggerGetsHow(v))], ["p-trigger-edit", triggerEdit], ["p-wae-settings", automationSettings], ["p-wae-trust", automationTrust]],
-  "trigger-add": [["p-trigger-add", triggerAdd], ["p-kinds", triggerKindHelp], ["p-forge-words", triggerForgeWords], ["p-refusals", triggerRefusals]],
+  // Issue #1359 (row 5): the WorkAutomationEdit card. Its Edit tab: every part as a line that opens in place, one form and one
+  // Confirm beside them, an agent token's Who may, then Every field and Who and what it trusts; a viewer and a read-only console read
+  // the last two alone, as Settings. A row past the file's end is said as the other tabs say it.
+  "trigger-edit": [["p-wae-it", (v) => (automationOf(v) === null || automationRowMissing(v) ? noRowCard(v) : editParts(v))], ["p-wae-change", editChange], ["p-wae-who", editWho], ["p-wae-settings", (v) => (automationRowMissing(v) ? null : automationSettings(v))], ["p-wae-trust", (v) => (automationRowMissing(v) ? null : automationTrust(v))]],
+  // New automation: the sentence or its place with no Assistant, the parts of each kind, the change, pasted lines, and the two tiles.
+  "trigger-add": [["p-wae-sentence", newSentence], ["p-wae-sentence-off", newSentenceOff], ["p-wae-parts", newParts], ["p-wae-paste", newPaste], ["p-wae-preview", newChange], ["p-wae-reach", newReach], ["p-wae-labels", newLabels]],
   // Issue #1359: the WorkWatchLearn card's watch half (`watch.mjs`): the sources, the rules and one rule's findings, then the
   // forms the rows' Change and Add open until the automation's own forms come; and a rule's board with one finding opened.
   watch: [["p-wwl-sources", watchSources], ["p-wwl-viewer", watchViewer], ["p-wwl-rules", watchRules], ["p-wwl-findings", watchFindings], ["p-watch-forms", watchHandForms]],
@@ -518,7 +521,7 @@ const PAGE_LAYOUT = Object.freeze({
   // Issue #1359, the WorkAutomationHistory card: the day, then its runs beside what waits and how it starts, then what its jobs get
   // and Delete, each the width of the page.
   "trigger-history": ["p-wah-day", { cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wah-runs", "p-wah-other"] }, { cls: "wf-stack", items: ["p-wah-line", "p-wah-fire", "p-wah-schedule", "p-wah-fire-now", "p-wah-elsewhere", "p-wah-before"] }] }, "p-wah-gets", "p-wah-delete"],
-  "trigger-edit": [{ cls: "cols config-layout", items: [{ cls: "stack", items: ["p-trigger-on", "p-trigger-follow-edit", "p-trigger-run", "p-trigger-gets", "p-trigger-edit"] }, { cls: "stack", items: ["p-trigger-council", "p-trigger-gets-how"] }] }, { cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wae-settings"] }, { cls: "wf-stack", items: ["p-wae-trust"] }] }],
+  "trigger-edit": [{ cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wae-it"] }, { cls: "wf-stack", items: ["p-wae-change", "p-wae-who"] }] }, { cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wae-settings"] }, { cls: "wf-stack", items: ["p-wae-trust"] }] }],
   // Issue #1191: the FleetChat card's three columns: the conversations, the conversation, then about it and the fleet chat.
   chat: [{ cls: "fc-layout", items: ["p-chat-list", "p-chat", { cls: "stack", items: ["p-chat-about", "p-chat-resident"] }] }],
   // Issue #1359: the WorkAutomations card's starters: what is applied, the nine, then a starter from outside beside the Assistant's.
@@ -527,7 +530,7 @@ const PAGE_LAYOUT = Object.freeze({
   // Issue #1359, #1324: a starter's own page in the WorkAutomations card's layout; one that is applied leads with its upgrade
   // and its roll back (`starterLayoutOf`).
   starter: STARTER_LAYOUT,
-  "trigger-add": [{ cls: "cols cols--wide-side config-layout", items: [{ cls: "stack", items: ["p-trigger-add"] }, { cls: "stack", items: ["p-kinds", "p-forge-words", "p-refusals"] }] }],
+  "trigger-add": [{ cls: "wf-cols wf-cols--task", items: [{ cls: "wf-stack", items: ["p-wae-sentence", "p-wae-sentence-off", "p-wae-parts", "p-wae-paste"] }, { cls: "wf-stack", items: ["p-wae-preview"] }] }, { cls: "cards-2", items: ["p-wae-reach", "p-wae-labels"] }],
   // Issue #1259: the ProjectsScreen, ProjectHome and AutomationScreen cards: the list beside what sums it.
   projects: [{ cls: "cols cols--wide-side", items: [{ cls: "stack", items: ["p-projects-list"] }, { cls: "stack", items: ["p-projects-stuck", "p-roadmap-now"] }] }],
   "projects-timeline": [{ cls: "stack", items: ["p-projects-timeline"] }],
@@ -573,7 +576,7 @@ const PAGE_LAYOUT = Object.freeze({
   host: [{ cls: "stack", items: ["p-hoststate"] }, { cls: "cols cols--wide-side", items: [{ cls: "stack", items: ["p-hostjobs", "p-hostsandboxes", "p-hostbudget", "p-hostcap"] }, { cls: "stack", items: ["p-hostrow", "p-hostops", "p-hostdoctor"] }] }],
   locks: [{ cls: "stack", items: ["p-locks-tabs", "p-wlk-list"] }, { cls: "cols", items: [{ cls: "stack", items: ["p-wlk-line"] }, { cls: "stack", items: ["p-wlk-how"] }] }, { cls: "stack", items: ["p-wlk-states"] }],
   venue: [{ cls: "cols", items: [{ cls: "stack", items: ["p-venue-props"] }, { cls: "stack", items: ["p-venue", "p-venue-serves", "p-venue-hosts", "p-venue-fix"] }] }, { cls: "stack", items: ["p-venue-compare"] }],
-  run: [{ cls: "stack", items: ["p-viewer"] }, { cls: "cols", items: [{ cls: "stack run-main", items: ["p-outcome", "p-question", "p-workspace", "p-wr-work", "p-run", "p-loaded", "p-artifacts", "p-run-merge", "p-progress", "p-recovery", "p-transcript", "p-record", "p-rest", "p-sandbox", "p-secrets", "p-actions", "p-why", "p-host"] }, { cls: "stack run-side", items: ["p-chat", "p-answer-draft", "p-terminal", "p-inbox", "p-cost", "p-models", "p-resources", "p-session", "p-chain", "p-tail"] }] }],
+  run: [{ cls: "stack", items: ["p-viewer"] }, { cls: "cols", items: [{ cls: "stack run-main", items: ["p-outcome", "p-question", "p-workspace", "p-wr-work", "p-run", "p-loaded", "p-artifacts", "p-run-merge", "p-progress", "p-recovery", "p-transcript", "p-record", "p-rest", "p-sandbox", "p-secrets", "p-actions", "p-why", "p-host"] }, { cls: "stack run-side", items: ["p-chat", "p-answer-draft", "p-terminal", "p-inbox", "p-cost", "p-wr-nolimit", "p-models", "p-resources", "p-session", "p-chain", "p-tail"] }] }],
   overview: Object.freeze([
     Object.freeze({ cls: "cols", items: Object.freeze(["p-setup", Object.freeze({ cls: "stack", items: Object.freeze(["p-setup-pi", "p-setup-empty"]) })]) }),
     // Issue #1356: the WorkHome card's layout: the lanes across, then new work, Needs you and what runs on the left, and
@@ -711,7 +714,7 @@ const PAGE_PARAMS = Object.freeze({
   // Issue #1359: the map's view (`map` or `list`), the rule selected by its triggers-file index, full paths, and the project
   // whose runs and money it counts, as the Flows map took it.
   "automation-map": ["view", "paths", "select", "project"],
-  "trigger-add": ["recipe"],
+  "trigger-add": ["recipe", "starts"],
   watch: ["rule"],
   "watch-board": ["rule", "finding"],
   dispatchers: ["id", "wf"],
@@ -1052,7 +1055,10 @@ export function parsePageQuery(name, searchParams) {
     case "trigger-add": {
       const recipe = one("recipe");
       if (params.has("recipe") && (recipe === null || !Object.hasOwn(TRIGGER_RECIPES, recipe))) return { refusal: `recipe must be one of ${Object.keys(TRIGGER_RECIPES).join(", ")}` };
-      return { query: Object.freeze(recipe === null ? {} : { recipe }) };
+      // Issue #1359: which kind New automation draws, each at its own address (the WorkAutomationEdit card's `?starts=`).
+      const starts = one("starts");
+      if (starts !== null && !NEW_KINDS.some(([k]) => k === starts)) return { refusal: `starts must be one of ${NEW_KINDS.map(([k]) => k).join(", ")}` };
+      return { query: Object.freeze({ ...(recipe === null ? {} : { recipe }), ...(starts === null ? {} : { starts }) }) };
     }
     case "audit":
       // Issue #737: the audit page's own parser (audit-view.mjs) judges every parameter, the cursor exactly as
@@ -1143,6 +1149,7 @@ export function pageQueryString(name, query) {
     if (q.scope) p.set("scope", q.scope);
   }
   if (name === "trigger-add" && q.recipe) p.set("recipe", q.recipe);
+  if (name === "trigger-add" && q.starts) p.set("starts", q.starts);
   // Home's week and its run summary's window, so a live page's reconnect keeps both (issue #1476).
   if (name === "overview") for (const k of PAGE_PARAMS.overview) if (typeof q[k] === "string" && q[k] !== "") p.set(k, q[k]);
   if (name === "task") {
@@ -3532,7 +3539,7 @@ export async function renderPage(name, ctx) {
   // Issue #1359: Watch and a rule's board under the Automations head, as the WorkWatchLearn card draws them.
   // Issue #1359: Watch and the dispatchers are one card's pages, under its one head.
   const watchOptions = name === "watch" || name === "watch-board" || name === "dispatchers" ? { title: WATCH_WORDS.title, crumb: WATCH_WORDS.crumb, description: WATCH_WORDS.sub } : null;
-  const titleOptions = watchOptions ?? configOptions ?? triggerListOptions ?? (name === "task" ? { title: taskTitle(viewOf(name, ctx)), crumb: shortRef(ctx?.query?.item ?? ""), end: headEnd } : name === "overview" ? { greeting: homeGreeting(ctx?.session, ctx?.data?.now) } : name === "setup" ? { description: SETUP_DESCRIPTION } : name === "models" ? { description: "Which model each role runs, its fallbacks and cooldowns. Every role change is reviewed; this page starts no run." } : name === "sandboxes" ? { description: ctx?.query?.gatewaySelect ? "Choose an already-open shell on the workspace host. No sandbox starts here." : "A kept workspace or a fresh clone, in your own terminal. A job’s isolation, no credentials and no agent.", end: ctx?.query?.gatewaySelect || !ctx?.data?.sandboxes ? null : html`<a class="btn" href="/runs/sandboxes#p-sb-new">New sandbox</a>` } : name === "config" ? { description: configDescription(viewOf(name, ctx)) } : TRIGGER_PAGES.includes(name) ? automationHead(name, ctx) : name === "venue" ? { description: BACKENDS[ctx?.query?.name]?.describe ?? null, end: seg(BACKEND_NAMES.map((venue) => ({ label: venue, href: `/fleet/venue?${new URLSearchParams({ name: venue })}`, on: venue === ctx?.query?.name })), { label: "Venues" }) } : name === "fleet" ? { description: "Queues, hosts and their health. Every pause, cancel and removal previews first." } : name === "residents" ? { description: "Always on: services that run beside the jobs, each with an image, a folder and a day's money of its own.", end: residentsNewButton(viewOf(name, ctx)) } : name === "resident-new" ? { description: "A service that runs all the time beside the jobs, with an image, a folder and a day's money of its own. Its preview says what it starts and may spend." } : RESIDENT_PAGES.includes(name) ? { title: ctx?.query?.name ?? meta.title, description: residentDescription(viewOf(name, ctx)), end: residentHeadEnd(viewOf(name, ctx), name) } : name === "artifact" ? { title: ctx?.query?.name ?? meta.title, description: artifactDescription(viewOf(name, ctx)), end: artifactTitleEnd(viewOf(name, ctx)) } : {});
+  const titleOptions = watchOptions ?? configOptions ?? triggerListOptions ?? (name === "task" ? { title: taskTitle(viewOf(name, ctx)), crumb: shortRef(ctx?.query?.item ?? ""), end: headEnd } : name === "overview" ? { greeting: homeGreeting(ctx?.session, ctx?.data?.now) } : name === "setup" ? { description: SETUP_DESCRIPTION } : name === "models" ? { description: "Which model each role runs, its fallbacks and cooldowns. Every role change is reviewed; this page starts no run." } : name === "sandboxes" ? { description: ctx?.query?.gatewaySelect ? "Choose an already-open shell on the workspace host. No sandbox starts here." : "A kept workspace or a fresh clone, in your own terminal. A job’s isolation, no credentials and no agent.", end: ctx?.query?.gatewaySelect || !ctx?.data?.sandboxes ? null : html`<a class="btn" href="/runs/sandboxes#p-sb-new">New sandbox</a>` } : name === "config" ? { description: configDescription(viewOf(name, ctx)) } : TRIGGER_PAGES.includes(name) ? automationHead(name, ctx) : name === "venue" ? { description: BACKENDS[ctx?.query?.name]?.describe ?? null, end: seg(BACKEND_NAMES.map((venue) => ({ label: venue, href: `/fleet/venue?${new URLSearchParams({ name: venue })}`, on: venue === ctx?.query?.name })), { label: "Venues" }) } : name === "fleet" ? { description: "Queues, hosts and their health. Every pause, cancel and removal previews first." } : name === "residents" ? { description: "Always on: services that run beside the jobs, each with an image, a folder and a day's money of its own.", end: residentsNewButton(viewOf(name, ctx)) } : name === "trigger-add" ? { description: newTitleLine(viewOf(name, ctx)) } : name === "resident-new" ? { description: "A service that runs all the time beside the jobs, with an image, a folder and a day's money of its own. Its preview says what it starts and may spend." } : RESIDENT_PAGES.includes(name) ? { title: ctx?.query?.name ?? meta.title, description: residentDescription(viewOf(name, ctx)), end: residentHeadEnd(viewOf(name, ctx), name) } : name === "artifact" ? { title: ctx?.query?.name ?? meta.title, description: artifactDescription(viewOf(name, ctx)), end: artifactTitleEnd(viewOf(name, ctx)) } : {});
   // Issue #882: the run's short link beside its id, from its record or, for a running job, its live facts; none for a
   // record a newer release wrote, whose page shows its stable core alone.
   const beside = name === "run" && !fromNewerRelease(ctx?.data?.run?.record) ? runPathLink(ctx?.data?.run?.record ?? ctx?.data?.activeRun ?? null) : null;

@@ -13,7 +13,9 @@ import { EDIT_FIELDS } from "../src/console/panels/trigger.mjs";
 import { PAGES, loadPageData, parsePageQuery, renderPage } from "../src/console/pages.mjs";
 import { readHostLoadsView } from "../src/host-loads-view.mjs";
 import { readTriggers } from "../src/read-model.mjs";
-import { CARD_FIELDS, triggerEntryDigest } from "../src/trigger-edit-core.mjs";
+import { CARD_FIELDS, PAGE_RUN_FIELDS, triggerEntryDigest } from "../src/trigger-edit-core.mjs";
+import { EDIT_WORDS } from "../src/console/panels/automation-edit.mjs";
+import { drawAutomation } from "./helpers/automation-page-goldens.mjs";
 import { createTriggerEnvironmentActions } from "../src/trigger-environment-plans.mjs";
 import { TRIGGER_GETS_WORDS as W, triggerGetsOf } from "../src/trigger-gets-view.mjs";
 import { ERROR_KINDS, errorPage } from "../src/console/error-pages.mjs";
@@ -359,6 +361,15 @@ const NOT_IN_THE_TABLE = Object.freeze({
   "The live hosts could not be read": "version",
   "Not every live host could be read": "version",
   "This change needs": "version",
+  // Issue #1359: New automation's own sentences (`judgeAdd`), each said under the field it names, or the loader's own words
+  // after "Refused: ": docs/console.md's New automation section says what it refuses, and this table is the Edit tab's.
+  "The new automation must be an object of its fields": "new",
+  "The new automation's fields are missing": "new",
+  "Refused: paste one automation": "new",
+  "Refused: ${": "new",
+  "${newer.message}, so nothing was written; add it": "version",
+  "the new automation could not be checked": "unreachable",
+  "Refused: its name": "field",
 });
 
 /**
@@ -539,7 +550,7 @@ test("every refusal the planner can say is in that table or named here with why:
   assert.match(edit(9), /^no trigger at row 10 \(have 2\)$/);
   assert.match((await stale.preview({ packages: false }, { index: 0 })).refusal, /^There is no usable trigger at row 1\./);
   // Why a page never meets "flow must be non-empty": a blank box goes as null, and null is refused in the row the table has.
-  assert.match(read("admin/src/console/script.mjs"), /out\[boxes\[i\]\.name\] = next === "" \? null : next/);
+  assert.match(read("admin/src/console/script.mjs"), /out\[boxes\[i\]\.name\] = next === "" \? null : /);
   assert.match((await plannerWorld().preview({ flow: null })).refusal, /^A trigger's flow cannot be removed/);
 });
 
@@ -618,8 +629,8 @@ test("the sentences the docs quote of the preview are the real preview's, and a 
   const back = await on.preview({ packages: null });
   assert.equal(back.plan.changes[0].line, "Staged packages: on.");
   assert.doesNotMatch(back.afterText, /"packages"/, "on removes the key");
-  const overTrue = panelOf(await triggerGetsPage({ entry: { on: COMMENT_ON, run: { kind: "github", flow: "fix", packages: true } } }), "p-trigger-gets");
-  assert.match(overTrue, /<input type="checkbox" checked data-gets-flag="packages"/, "drawn on over true");
+  const overTrue = panelOf(await triggerGetsPage({ entry: { on: COMMENT_ON, run: { kind: "github", flow: "fix", packages: true } } }), "p-wae-it");
+  assert.match(overTrue, /<input type="checkbox"[^>]*data-gets-flag="packages"[^>]* checked/, "drawn on over true");
   assert.match(consoleDoc, /switch writes `"packages": false` when it goes off, and removes that when it goes on\. It is drawn on over a file that says `true`/);
   assert.match(consoleDoc, /`true` and no key are not one value: a job loads the staged packages under either, and doctor fails a host with none staged while any trigger says `true`/);
   assert.match(read("worker/src/doctor.mjs"), /\$\{requiring\} trigger\(s\) require staged packages \(run\.packages: true\) but nothing is staged/);
@@ -716,39 +727,21 @@ test("docs/console.md's table of the hosts' pills: a row for every word the pill
 });
 
 test("docs/console.md's table of the card's rows: its rows are the page's, in order, and each names exactly the controls that row draws", async () => {
-  const rows = tableRows(read("docs/console.md"), "| Row | What a person changes | What it shows and leaves |");
-  const panel = panelOf(await triggerGetsPage(), "p-trigger-gets");
-  const sections = panel.split('<div class="te-sec">').slice(1);
-  const titleOf = (section) => /class="te-sec__k">[\s\S]*?<span>([^<]+)<small>/.exec(section)[1].replaceAll("’", "'");
-  assert.deepEqual(rows.map(([row]) => row), sections.map(titleOf));
-  for (const section of sections) {
-    const drawn = new Set([...section.matchAll(/\bname="([A-Za-z]+)"|data-gets-(?:list|add|flag)="([A-Za-z]+)"/g)].map((m) => (m[1] ?? m[2]) === "randomCandidates" ? "modelSelection" : m[1] ?? m[2]));
-    const row = rows.find(([label]) => label === titleOf(section));
+  // Issue #1359: the Edit tab's parts (the WorkAutomationEdit card), each a line that opens in place, and the fields each holds.
+  const rows = tableRows(read("docs/console.md"), "| Part | What a person changes here | What it says |");
+  const panel = panelOf(await triggerGetsPage(), "p-wae-it");
+  const form = panel.slice(panel.indexOf('id="wae-edit"'), panel.indexOf("</form>", panel.indexOf('id="wae-edit"')));
+  const parts = form.split('<details class="ae-part"').slice(1);
+  const titleOf = (part) => /<b>([^<]+)<\/b>/.exec(part)[1];
+  assert.deepEqual(rows.map(([row]) => row), parts.map(titleOf));
+  for (const part of parts) {
+    const drawn = new Set([...part.matchAll(/\bname="([A-Za-z]+)"|data-gets-(?:list|add|flag|bool)="([A-Za-z]+)"/g)].map((m) => ((m[1] ?? m[2]) === "randomCandidates" ? "modelSelection" : m[1] ?? m[2])).filter((key) => !["wae-model-mode"].includes(key)));
+    const row = rows.find(([label]) => label === titleOf(part));
     assert.deepEqual(spans(row[1]).sort(), [...drawn].sort(), row[0]);
   }
-  assert.deepEqual(rows.flatMap(([, changes]) => spans(changes)).sort(), [...CARD_FIELDS].sort(), "every field the card writes has its row");
-  assert.equal(rows.at(-1)[1], "Nothing here");
-  // The words the paragraphs around the table quote of the card.
+  assert.deepEqual(rows.flatMap(([, changes]) => spans(changes)).sort(), ["name", ...CARD_FIELDS, ...PAGE_RUN_FIELDS].sort(), "every field the one form writes has its part");
   const doc = flat(read("docs/console.md"));
-  assert.ok(doc.includes(`"${W.noRun.replace(/\.$/, "")}"`), W.noRun);
-  assert.ok(doc.includes(`*2 changes, not written yet*`) && W.barMany === "{n} changes, not written yet:");
-  for (const label of ["Preview the change", "Discard"]) assert.ok(panel.includes(label) && doc.includes(`**${label}**`), label);
-  // A cell's own quotes of what the rows draw.
-  const row = (label) => flat(rows.find(([name]) => name === label)[2]);
-  assert.ok(row("Flow and skills").includes(`"${straight(W.flowPicker)}"`), "the picker's list is not whole");
-  assert.ok(textOf(panelOf(await triggerGetsPage(), "p-trigger-gets-how")).includes(straight(W.flowPicker)), "and the page says so");
-  const servers = (where) => ({ name: "linear", transport: "http", where, exposure: "codemode", enabled: true, keys: [] });
-  const defined = await published({ one: { mcp: [servers("a.example")] }, two: { mcp: [servers("b.example")] } });
-  const subOf = (trigger) => triggerGetsOf({ trigger, hostLoads: defined, liveHosts: ["one", "two"] }).mcp.items.find((item) => item.name === "linear").sub;
-  assert.ok(row("MCP servers").includes(`one it does not reads "${subOf(PILL_TRIGGER)}"`), subOf(PILL_TRIGGER));
-  assert.ok(row("MCP servers").includes(`one it names reads "${subOf({ ...PILL_TRIGGER, mcp: ["linear"] })}"`));
-  const noCap = triggerGetsOf({ trigger: PILL_TRIGGER, defaults: { maxCostUsd: "no per-job dollar cap" } }).model.capHint;
-  assert.equal(noCap, "Blank means no cap of its own.");
-  assert.ok(row("Model").includes("a blank cap means no cap of its own"));
-  // Hosts doctor found no flow on: the row warns, in the card's own words.
-  const lacking = await published({ one: { flows: [{ trigger: 2, flow: "fix", tier: "none", package: null, repo: "absent" }] } });
-  assert.match(triggerGetsOf({ trigger: { index: 2, type: "cron", flow: "fix", packages: true, folder: "/srv/web" }, hostLoads: lacking, liveHosts: ["one"] }).flow.lacking, /^As doctor last read it, a job on one would not find fix/);
-  assert.ok(row("Flow and skills").includes("with a warning where it found the flow nowhere"));
+  for (const label of ["Change", "Changed", "No limit"]) assert.ok(doc.includes(`**${label}**`), label);
 });
 
 test("docs/console.md's actions table has the card's action, by the button a person presses, with a plain name for each field it changes", () => {
@@ -774,71 +767,28 @@ test("what a trigger's jobs get stays Built, and its old card names the Work fir
 
 test("docs/console.md's table of who reads what: each row is what the real page draws in that state, in the card's own words", async () => {
   const rows = new Map(tableRows(read("docs/console.md"), "| Who, or which row | What they get | What it says |").map(([who, gets, says]) => [who, { gets, says }]));
-  const page = async (options) => {
-    const whole = await triggerGetsPage(options);
-    return { card: panelOf(whole, "p-trigger-gets"), how: panelOf(whole, "p-trigger-gets-how") };
-  };
-  const expectRow = (who, drawn, { form, word = null, card = true }) => {
+  // Issue #1359: the Edit tab, as each reader gets it: the one form with its digest, or the tab as Settings, or what it says instead.
+  const expectRow = async (who, options, { form, word = null }) => {
     const row = rows.get(who);
     assert.ok(row, who);
-    assert.equal(/<form\b/.test(drawn.card), form, `${who}: a form`);
-    assert.equal(drawn.card.includes("pageDigest"), form, `${who}: the digest`);
-    assert.equal(drawn.card.replace(/<section[^>]*>/, "") !== "", card, `${who}: a card`);
+    const whole = await triggerGetsPage(options);
+    const card = panelOf(whole, "p-wae-it");
+    assert.equal(/data-action="trigger-environment-edit"/.test(card), form, `${who}: a form`);
+    assert.equal(card.includes("pageDigest"), form, `${who}: the digest`);
     assert.equal(row.says, word === null ? "" : straight(word), `${who}: the table's words`);
-    if (word !== null) assert.ok(textOf(`${drawn.card} ${drawn.how}`).includes(straight(word)), `${who}: the page says ${word}`);
+    if (word !== null) assert.ok(textOf(whole).includes(straight(word)), `${who}: the page says ${word}`);
   };
-  expectRow("An operator, on a console that takes changes", await page(), { form: true });
-  expectRow("An operator, on a read-only console", await page({ readOnly: true }), { form: false, word: W.readOnly });
-  expectRow("A viewer", await page({ role: "viewer" }), { form: false, word: W.viewer });
-  expectRow("A watch rule", await page({ entry: { on: { type: "watch", id: "w", source: "s" }, run: { kind: "local", folder: "/x", flow: "fix", task: "T", mode: "investigate" } } }), { form: false, word: W.watch });
-  expectRow("A row the file did not give back", await page({ deps: { fs: { readFileSync: () => { throw new Error("gone"); } } } }), { form: false, word: W.unreadRow });
-
-  // Issue #1359: an automation's Edit tab, where the card's form is with what it runs and every field (row 4 moved it there), and its
-  // History tab, whose card draws what its jobs get on each machine and says what is wrong with the file.
-  const trigger = async (options) => {
-    const history = await triggerTab({ ...options, page: "trigger-history" });
-    const edit = await triggerTab({ ...options, page: "trigger-edit" });
-    return { ...edit, history: history.whole, whole: `${history.whole}${edit.whole}` };
-  };
-  const triggerTab = async ({ role = "operator", query = "index=2", fs = fileOnlyFs(getsFile()), snapshot: over = {}, page: tab }) => {
-    const triggers = readTriggers({ triggersPath: TRIGGER_GETS_PATH, fs });
-    const parsed = parsePageQuery(tab, query);
-    const data = await loadPageData(tab, parsed.query, { now: () => PLANNER_NOW, env: {}, paths: { triggersPath: TRIGGER_GETS_PATH }, fs, fleet: { snapshot: async () => ({ readAt: PLANNER_NOW, triggers, runs: [], waiting: { rows: [] }, ...over }) }, hostLoads: async () => null, triggerEditor: () => ({}) }, { role });
-    const whole = String((await renderPage(tab, { query: parsed.query, session: { name: "someone", role }, data })).html);
-    return { whole, card: panelOf(whole, "p-trigger-gets"), how: panelOf(whole, "p-trigger-gets-how") };
-  };
-  expectRow("A page reached from a refused run", await trigger({ query: "index=2&becauseRun=gh-1" }), { form: true, word: W.notLinked });
-  const agent = await trigger({ role: "agent" });
-  expectRow("An agent", agent, { form: false, card: false });
-  // Every field, on its Edit tab (issue #1359), lists each field the card names, and says which its read lacks.
-  const agentRun = textOf(panelOf(agent.whole, "p-wae-settings"));
+  await expectRow("An operator, on a console that takes changes", {}, { form: true });
+  await expectRow("An operator, on a read-only console", { readOnly: true }, { form: false });
+  await expectRow("A viewer", { role: "viewer" }, { form: false });
+  await expectRow("A watch rule", { entry: { on: { type: "watch", id: "w", source: "s" }, run: { kind: "local", folder: "/x", flow: "fix", task: "T", mode: "investigate" } } }, { form: false, word: EDIT_WORDS.watch });
+  await expectRow("A row the file did not give back", { deps: { fs: { readFileSync: () => { throw new Error("gone"); } } } }, { form: false, word: "This row could not be read whole, so it cannot be changed here. Reload the page." });
+  // An agent token reads Who may, and Every field as its read holds it.
+  const agent = await drawAutomation({ page: "trigger-edit", role: "agent" });
+  assert.equal(rows.get("An agent").says, straight(EDIT_WORDS.agent));
+  assert.ok(textOf(panelOf(agent, "p-wae-who")).includes(straight(EDIT_WORDS.agent)));
+  assert.ok(!/data-action="trigger-environment-edit"/.test(agent));
   assert.ok(rows.get("An agent").gets.includes(`"${straight("not in an agent’s read")}"`));
-  assert.ok(agentRun.includes(straight("not in an agent’s read")), "a field its read lacks");
-  for (const key of CARD_FIELDS) assert.ok(agentRun.includes(`run.${key}`), `Every field lists run.${key}`);
-  const newer = await trigger({ fs: fileOnlyFs(JSON.stringify({ version: 999, triggers: JSON.parse(getsFile()).triggers })) });
-  expectRow("A triggers file a newer release wrote, or one the page cannot read", newer, { form: false, card: false });
-  assert.ok(textOf(panelOf(newer.whole, "p-trigger-on")).includes("The triggers file does not load; run pi-dispatch doctor for the reason."), "What starts it says why");
-  const denied = await trigger({ fs: { readFileSync: () => { throw Object.assign(new Error("no"), { code: "EACCES" }); }, existsSync: () => true } });
-  assert.equal(denied.card.replace(/<section[^>]*>/, ""), "", "a file it cannot read draws no card either");
-  assert.ok(textOf(panelOf(denied.whole, "p-trigger-on")).includes("The triggers file cannot be read (EACCES)."), "and says so, by the error's code");
-  assert.match(rows.get("A triggers file a newer release wrote, or one the page cannot read").gets, /does not load, or that it cannot be read and the error's code/);
-  // Valkey down: the snapshot read fails, and the file it does not need is read all the same.
-  const fs = fileOnlyFs(getsFile());
-  const downParsed = parsePageQuery("trigger-edit", "index=2");
-  const downData = await loadPageData("trigger-edit", downParsed.query, { now: () => PLANNER_NOW, env: {}, paths: { triggersPath: TRIGGER_GETS_PATH }, fs, fleet: { snapshot: async () => { throw new Error("down"); } }, hostLoads: async () => null, triggerEditor: () => ({}) }, { role: "operator" });
-  const downWhole = String((await renderPage("trigger-edit", { query: downParsed.query, session: { name: "someone", role: "operator" }, data: downData })).html);
-  const downHistoryData = await loadPageData("trigger-history", downParsed.query, { now: () => PLANNER_NOW, env: {}, paths: { triggersPath: TRIGGER_GETS_PATH }, fs, fleet: { snapshot: async () => { throw new Error("down"); } }, hostLoads: async () => null, triggerEditor: () => ({}) }, { role: "operator" });
-  const downHistory = String((await renderPage("trigger-history", { query: downParsed.query, session: { name: "someone", role: "operator" }, data: downHistoryData })).html);
-  expectRow("A page whose Valkey read failed", { whole: downWhole, card: panelOf(downWhole, "p-trigger-gets"), how: panelOf(downWhole, "p-trigger-gets-how") }, { form: false, word: `${W.fileSays} ${W.historyUnread}` });
-  assert.ok(textOf(panelOf(downWhole, "p-trigger-gets")).includes("Valkey could not be read, so this page offers no change."), "and the card says why it has no form");
-  assert.ok(textOf(panelOf(downHistory, "p-wah-runs")).includes(straight(W.othersUnread)), "History's runs say what is unread");
-  // A file the worker refuses, and the page can still read: the card stays, so the row can be fixed, and the pills are unknown.
-  const refused = await trigger({ fs: fileOnlyFs(getsFile({ on: { type: "comment", phrase: "@pi" }, run: { kind: "github", flow: "fix", maxTurns: "many" } })) });
-  expectRow("A triggers file the worker refuses that the page can still read: a key with no stamp, a row that is no trigger, a value the loader refuses", refused, { form: true, word: W.fileRefused });
-  assert.ok(textOf(panelOf(refused.history, "p-wah-runs")).includes("The triggers file does not load; run pi-dispatch doctor for the reason."), "History's runs say so");
-  const refusedAgent = await trigger({ role: "agent", fs: fileOnlyFs(getsFile({ on: { type: "comment", phrase: "@pi" }, run: { kind: "github", flow: "fix", maxTurns: "many" } })) });
-  assert.ok(textOf(panelOf(refusedAgent.history, "p-wah-runs")).includes("The triggers file does not load; run pi-dispatch doctor for the reason."), "and to an agent, whose copy holds that yes or no");
-  assert.equal(rows.size, 10, "and no state the table names goes untried");
 });
 
 test("docs/console.md says what a tool cannot reach, and names the fields a tool may not set and how many it keeps", () => {

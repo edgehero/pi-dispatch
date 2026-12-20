@@ -103,7 +103,8 @@ for (const [id, recipe] of Object.entries(TRIGGER_RECIPES)) test(`recipe ${id}: 
   form.querySelector('[name="flow"]').value = "review";
   if (recipe.fields.kind === "cron") { form.querySelector('[name="folder"]').value = dir; form.querySelector('[name="task"]').value = "Review repository maintenance"; }
   w.submit(form);
-  const request = w.fetch.open("/api/act/trigger-add/preview");
+  // Issue #1359: New automation's one form posts the person's add, whose fields the add tool's own planner judges.
+  const request = w.fetch.open("/api/act/automation-add/preview");
   const params = request.body.trigger;
   assert.equal(params.flow, "review", "edits override the recipe");
   assert.equal(params.kind, recipe.fields.kind);

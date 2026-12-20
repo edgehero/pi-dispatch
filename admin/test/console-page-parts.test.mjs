@@ -336,6 +336,9 @@ const CHIP_TABLES = new Map([
  * and not behind a ?. A sentence of a refusal or of a failed read stays where the refusal is (the owner's decision of 9 Dec).
  */
 const LONG_SUBS = [
+  // Issue #1359: where what its jobs get is switched, on an automation's Edit tab, each machine's last doctor run by name and time.
+  [/^What each host’s last doctor run published: /, "each machine's last doctor run, by name and its time, which the switches below are read from"],
+  [/^\S+(?: and \S+)* (?:has|have) published none, so (?:it reads|they read) unknown, never the same\./, "which machines said nothing of what its jobs get, and why each reads unknown, beside the switches"],
   [/^Not offered for a re-run: /, "a refusal's sentence"],
   [/^Optional, each: a priority, what it blocks, an effect for each choice, /, "a question's own fields in the fold of how an always-on automation's page works, the WorkResident card's words"],
   [/^Valkey answered this page's read with [A-Z]+, /, "a failed read's sentence: what it was and what ends it"],

@@ -68,7 +68,7 @@ import { createHash } from "node:crypto";
 import { usd2 } from "../panel.mjs";
 import { partsHtml, partsText, waitWhy } from "./wait-words.mjs";
 import { formatMicros } from "@edgehero/pi-dispatch/money";
-import { isNoLimit, turnsText } from "../no-limit-words.mjs";
+import { NO_LIMIT_CONFIRM, isNoLimit, turnsText } from "../no-limit-words.mjs";
 import { hostQueueName } from "@edgehero/pi-dispatch/queue";
 import { deferredStartMaxOf, requestedAfter } from "@edgehero/pi-dispatch/deferred-start";
 import { parseTriggersDocument, sourceForgeOf } from "@edgehero/pi-dispatch/triggers";
@@ -417,6 +417,9 @@ export function reserveText(r) {
   if (r.drawn) return drawnReserveText(r);
   if (r.zeroRated) return "It holds 1 job slot and $0.00: every model it may call is zero-rated.";
   if (r.unreserved) return `It holds 1 job slot and $0.00 in the dollar windows: every model it may call runs on a subscription with no paid extra usage, which bills nothing (as the hosts publish their connections now). Its ${Number.isSafeInteger(r.capMicros) ? `$${formatMicros(r.capMicros)} ` : ""}job cap still applies to any call that could be billed.`;
+  // Issue #1456 (the WorkConfirm card's No limit): its automation lifted its own dollar cap, and what still stops it is said.
+  if (r.noLimit && !Number.isSafeInteger(r.dollarsMicros)) return `It holds 1 job slot. ${NO_LIMIT_CONFIRM.noCap}`;
+  if (r.noLimit) return `It holds 1 job slot and $${formatMicros(r.dollarsMicros)} (this deployment's cap, PI_MAX_COST_USD) in each dollar window that applies, until it settles. ${NO_LIMIT_CONFIRM.lifts} What can still stop it: that $${formatMicros(r.dollarsMicros)}, ${NO_LIMIT_CONFIRM.rest}`;
   if (!Number.isSafeInteger(r.dollarsMicros)) return "It holds 1 job slot. No per-job dollar cap is set, so nothing is held for it in dollars, and the worker refuses it before it starts where a dollar window applies to it.";
   return `It holds 1 job slot and $${formatMicros(r.dollarsMicros)} (the per-job cap) in each dollar window that applies, until it settles.`;
 }
@@ -3719,6 +3722,13 @@ const WRITE_RULES = {
     confirmLabel: (out) => `Back to shadow for ${out.plan.row}`,
     done: (out) => `${out.plan.row}'s merge grant is back in shadow mode; nothing merges`,
   },
+  "automation-add": {
+    fields: ["trigger", "entry"], danger: false,
+    undo: (out) => out.plan.undo,
+    inverse: (out) => out.plan.inverse,
+    confirmLabel: () => "Save automation",
+    done: (out) => `Saved ${out.plan.row}; no run was started`,
+  },
   "trigger-environment-edit": {
     fields: TRIGGER_ENVIRONMENT_EDIT_FIELDS, danger: false,
     undo: (out) => out.plan.undo,
@@ -4070,6 +4080,23 @@ const modelRoleActions = [{
  * `cli.mjs`: a tool's `ctx.a` does not carry it, so `needs` refuses there too, behind the policy's own refusal.
  */
 const triggerEnvironmentActions = [{
+  // Issue #1359: New automation, a person's (the WorkAutomationEdit card): the form's fields or pasted lines, through the add tool's
+  // own planner and the file's loader, with what only a person sets on top. Audited as `trigger-add`, as the tool's add is.
+  name: "automation-add", kind: "trigger-add", paid: false, bulk: false, needs: ["triggerEnvironment"],
+  async preview(body, ctx) {
+    const params = { ...(body.trigger !== undefined ? { trigger: body.trigger } : {}), ...(body.entry !== undefined ? { entry: body.entry } : {}) };
+    const out = await ctx.a.triggerEnvironment.add.preview(params, { surface: "console", role: ctx.session?.role, name: ctx.session?.name });
+    if (!out.plan) return out;
+    // Each future run is paid: what one holds before it starts, as the add tool's preview says it.
+    let reserve;
+    try { reserve = ctx.a.rm.estimateReserve(out.plan.entry.run, reserveInputs(ctx)); } catch { reserve = { unknown: true }; }
+    const held = `Each future run is paid. ${reserveText(reserve) ?? "The per-run reserve could not be estimated here."}`;
+    return { ...out, summary: [out.summary[0], ...out.summary.slice(1, 3), held, ...out.summary.slice(3), ...runCatalogNotes(out.plan.entry.run, ctx)], diff: diffHtmlOf(out.beforeText, out.afterText, { file: out.target }) };
+  },
+  apply(entry, ctx) {
+    return ctx.a.triggerEnvironment.add.apply(entry, { surface: "console", role: ctx.session?.role });
+  },
+}, {
   // Paid where its job cap lets follow-ups start that none of its tasks got before (issue #1309), and free as any other edit.
   name: "trigger-environment-edit", kind: "trigger-edit", paid: true, mayBeFree: true, bulk: false, needs: ["triggerEnvironment"],
   async preview(body, ctx) {
@@ -4686,7 +4713,8 @@ export async function previewAction(ctx, action) {
   }
   // A refusal names its bar's state only where its status cannot (the snapshot's timeout, a 503 that is not Valkey's),
   // and only one of the slot's own states: a planner's answer may carry a field of that name for something else.
-  if (out?.refusal) return refuse(ctx, "preview", out.status ?? 400, out.refusal, typeof out.state === "string" && Object.hasOwn(REFUSAL_STATES, out.state) ? out.state : null, out.refusalHtml ?? null);
+  // Issue #1359: a planner that names the control its refusal is about (`field`, a key) has it said there, under that control.
+  if (out?.refusal) return refuse(ctx, "preview", out.status ?? 400, out.refusal, typeof out.state === "string" && Object.hasOwn(REFUSAL_STATES, out.state) ? out.state : null, out.refusalHtml ?? null, false, typeof out.field === "string" && /^[A-Za-z][A-Za-z0-9]{0,40}$/.test(out.field) ? { field: out.field } : null);
   if (out?.unchanged) {
     const summary = [session.role === "agent" ? `${action.name}: no change needed` : String(out.unchanged)];
     return ctx.json(200, { unchanged: true, action: action.name, summary, ...(session.role === "agent" ? {} : out.extra ?? {}), html: String(unchangedBarHtml({ summary, sentenceHtml: session.role === "agent" ? null : out.unchangedHtml ?? null })) });

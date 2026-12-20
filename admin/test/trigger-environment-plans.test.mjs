@@ -2971,3 +2971,96 @@ test("issue #1309: raising a label trigger's job cap says what its follow-ups ma
   assert.match(said, /Its follow-ups, paid runs that start by themselves, may each cost up to \$1\.50 too, where it was \$1\.00: at most \$4\.50 for 3 tries a pull request\./);
   assert.doesNotMatch(await raised({}), /follow-ups/);
 });
+
+// ---- issue #1359: the Edit tab's one form, and New automation (the WorkAutomationEdit card) -----------------------------------
+
+test("the Edit tab's one form names it, sets its venue, its turns and its run options in one preview, and Undo puts them back as they were", async () => {
+  const f = fixture({ env: { PI_BACKENDS: "local,podman" } });
+  const out = await write(f, { name: "Answer in comments", backend: "podman", maxTurns: 60, progress: true, steer: true });
+  assert.equal(f.entry().name, "Answer in comments");
+  assert.deepEqual(Object.keys(f.entry()), ["name", "on", "run"], "a name is written first, as the writer puts it");
+  assert.deepEqual({ backend: f.entry().run.backend, maxTurns: f.entry().run.maxTurns, progress: f.entry().run.progress, steer: f.entry().run.steer }, { backend: "podman", maxTurns: 60, progress: true, steer: true });
+  const said = out.summary.join("\n");
+  for (const line of ["Called: Answer in comments, where it had no name.", "Venue: the deployment's to podman.", "Turns: the deployment's 30 to 60.", "Say its steps (run.progress): the deployment's to on.", "Take messages (run.steer): the deployment's to on."]) assert.ok(said.includes(line), line);
+  assert.match(said, /This widens what a run may do: turns go from 30 to 60\./);
+  // Undo, as the banner sends it: the name taken off again and every run key gone, in its place.
+  const back = await f.service.preview(undoBody(out.plan.inverse), operator);
+  assert.ok(back.plan, JSON.stringify(back));
+  assert.deepEqual(await f.service.apply(back, operator), { ok: true });
+  assert.equal(f.read(), text(f.original));
+});
+
+test("No limit on turns is a widening said on its own line, with what still stops a run, and an agent's proposal of it waits for a person", async () => {
+  const f = fixture({ run: { maxTurns: 60 }, env: { PI_MAX_COST_USD: "10.00", PI_DAILY_CAP: "200", PI_DAILY_COST_USD: "25.00" }, deps: { readHosts: async () => ({ hosts: [{ name: "mini1", triggersVersion: "99", jobDataVersion: "99" }] }) } });
+  const out = await write(f, { maxTurns: "none" });
+  assert.equal(f.entry().run.maxTurns, "none");
+  const said = out.summary.join("\n");
+  assert.match(said, /Turns: 60 to no limit\./);
+  assert.match(said, /This widens what a run may do: turns go from 60 to no limit\. Idle, a full plan, its limits and Stop still end one\./);
+  assert.match(said, /Turns: no limit\. A run goes on until it is done, idle for 15 minutes, or stopped\. No stall limit and no time limit is set\./);
+  assert.match(said, /No further run starts past the day's windows: 200 jobs, \$25\.00\./);
+  assert.match(said, /an agent's proposal of No limit waits for a person/);
+});
+
+test("No limit on dollars lifts the automation's own cap and says the deployment's still applies", async () => {
+  const f = fixture({ run: { maxCostUsd: "5.00" }, env: { PI_MAX_COST_USD: "10.00" }, deps: { readHosts: async () => ({ hosts: [{ name: "mini1", triggersVersion: "99", jobDataVersion: "99" }] }) } });
+  const out = await f.service.preview(ask(f, { maxCostUsd: "none" }), operator);
+  assert.ok(out.plan, JSON.stringify(out));
+  assert.match(out.summary.join("\n"), /Dollars: no limit of its own\. The deployment's \$10\.00 a run still applies \(PI_MAX_COST_USD\)\./);
+});
+
+test("a refusal names the control it is about, and 0, a word it does not know and a venue not blessed here are refused before anything is written", async () => {
+  const f = fixture({ env: { PI_BACKENDS: "local" } });
+  for (const [change, field] of [[{ maxTurns: 0 }, "maxTurns"], [{ maxTurns: "unlimited" }, "maxTurns"], [{ maxTurns: -1 }, "maxTurns"], [{ backend: "podman" }, "backend"], [{ statusComment: "yes" }, "statusComment"], [{ name: "x".repeat(200) }, "name"]]) {
+    const out = await refusal(f, change);
+    assert.equal(out.field, field, JSON.stringify(change));
+  }
+  assert.equal((await refusal(f, { maxTurns: 0 })).refusal, "Refused: turns is a whole number of 1 or more, or No limit");
+  // A schedule takes no status comment: the loader's own words, said under that switch.
+  assert.equal((await refusal(f, { statusComment: true }, 0)).field, "statusComment");
+  assert.equal(f.read(), text(f.original));
+});
+
+test("a page out of date is refused, whatever the Edit tab sends", async () => {
+  const f = fixture();
+  const out = await f.service.preview({ index: 1, pageDigest: "0".repeat(64), maxTurns: 40 }, operator);
+  assert.equal(out.state, "changed");
+  assert.match(out.refusal, /changed since the page drew it/);
+});
+
+test("New automation: the form's fields go through the add tool's own planner, with its name and its limits a person's, and Undo deletes it", async () => {
+  const f = fixture({ env: { PI_MAX_COST_USD: "10.00" } });
+  const body = { trigger: { kind: "label", forge: "github", labels: ["pi:fix-refund"], flow: "fix", name: "Fix refund issues", maxCostUsd: "$3.00", maxTurnsNone: true, progress: true } };
+  const out = await f.service.add.preview(body, operator);
+  assert.ok(out.plan, JSON.stringify(out));
+  assert.deepEqual(out.plan.entry, { name: "Fix refund issues", on: { type: "label", any: ["pi:fix-refund"] }, run: { kind: "github", flow: "fix", maxTurns: "none", progress: true, secretBundle: false, maxCostUsd: "3.00" } });
+  const said = out.summary.join("\n");
+  assert.match(said, /1 automation added, as row 3: an issue labelled pi:fix-refund starts it\./);
+  assert.match(said, /This widens what a run may do: no limit on turns\./);
+  assert.match(said, /audited as trigger-add, by ops at the console\. Undo deletes it again\./);
+  assert.deepEqual(out.plan.inverse, { action: "automation-delete", body: { index: 2, pageDigest: triggerEntryDigest(out.plan.entry) } });
+  assert.deepEqual(await f.service.add.apply(out, operator), { ok: true });
+  assert.deepEqual(f.entry(2), out.plan.entry);
+});
+
+test("New automation refuses what the add tool refuses, under its field, and a person only", async () => {
+  const f = fixture({ env: { PI_BACKENDS: "local" } });
+  assert.equal((await f.service.add.preview({ trigger: { kind: "label", labels: ["pi:x"], flow: "fix", maxTurns: 0 } }, operator)).field, "maxTurns");
+  assert.equal((await f.service.add.preview({ trigger: { kind: "label", labels: ["pi:x"], flow: "fix", backend: "podman" } }, operator)).refusal.includes("not blessed"), true);
+  assert.equal((await f.service.add.preview({ trigger: { kind: "label", labels: ["pi:x"], flow: "fix" } }, { surface: "console", role: "agent" })).status, 403);
+  assert.equal(f.read(), text(f.original));
+});
+
+test("lines pasted back, a Delete's, are previewed whole, each grant only a person sets said as a widening", async () => {
+  const f = fixture();
+  const entry = { name: "Fix frontend issues", on: { type: "label", any: ["pi:frontend"] }, run: { kind: "github", flow: "frontend-fix", resume: true, mayMerge: true, instructions: "Use pnpm." } };
+  const out = await f.service.add.preview({ entry }, operator);
+  assert.ok(out.plan, JSON.stringify(out));
+  assert.deepEqual(out.plan.entry, entry);
+  assert.match(out.summary.join("\n"), /it carries what only a person sets, run\.mayMerge, run\.resume and run\.instructions\./);
+  assert.match(out.summary.join("\n"), /Pasted lines make it again with a new record/);
+  const bad = await f.service.add.preview({ entry: { on: { type: "label" } } }, operator);
+  assert.equal(bad.field, "entry");
+  const refusedByLoader = await f.service.add.preview({ entry: { on: { type: "label", any: [] }, run: { kind: "github", flow: "x" } } }, operator);
+  assert.ok(refusedByLoader.refusal, "the loader's own words");
+});

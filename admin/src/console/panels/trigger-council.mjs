@@ -29,6 +29,12 @@ function settingOf(v) {
   return { on: t.council !== false, projects, acts: changesOffered(v) && typeof v.data?.triggerGets?.pageDigest === "string" && Number.isSafeInteger(v.query?.index) };
 }
 export function triggerCouncil(v) {
+  const body = councilBody(v);
+  return body === null ? null : ui.card({ title: TRIGGER_COUNCIL_WORDS.title, body });
+}
+
+/** The switch and its foot, the card's body, or null where it is not drawn. */
+function councilBody(v) {
   const s = settingOf(v);
   if (s === null) return null;
   const { on, acts, projects } = s;
@@ -38,5 +44,18 @@ export function triggerCouncil(v) {
   const label = "The council looks first";
   const sw = acts ? ui.switchHtml({ action: "trigger-run-set", hidden: [["index", v.query.index, "int"], ["pageDigest", digest], ["key", "council"], ["value", on ? "false" : "true", "json"]], on, label }) : ui.switchHtml({ on, label });
   const W = TRIGGER_COUNCIL_WORDS;
-  return ui.card({ title: W.title, body: html`<ul class="setl"><li class="setr"><span><b>${whose}</b><small>${operator ? W.what : W.whatViewer}</small></span>${sw}</li></ul><p class="wf-sys__l">${operator ? W.foot : W.footViewer}</p>` });
+  return html`<ul class="setl"><li class="setr"><span><b>${whose}</b><small>${operator ? W.what : W.whatViewer}</small></span>${sw}</li></ul><p class="wf-sys__l">${operator ? W.foot : W.footViewer}</p>`;
+}
+
+/**
+ * When it asks as the Edit tab's part draws it (issue #1359): its line and its body, or null where the card is not drawn. The switch
+ * stays its own press, at once or after a preview, as on the card above.
+ */
+export function triggerCouncilPart(v) {
+  const s = settingOf(v);
+  if (s === null) return null;
+  const body = councilBody(v);
+  const { on, projects } = s;
+  const whose = projects.length === 0 || projects.length > 3 ? "its project's council" : `${listed(projects.map((id) => `${id}'s`))} council${projects.length === 1 ? "" : "s"}`;
+  return { line: on ? `${whose} looks first` : "every request comes straight to you", body };
 }

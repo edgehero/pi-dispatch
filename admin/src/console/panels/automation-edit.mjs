@@ -1,0 +1,465 @@
+/**
+ * New automation and an automation's Edit tab (issue #1359, the WorkAutomationEdit card; #1456's No limit): every part a line with
+ * what it holds and Change, which opens it in place, then the change in words beside them before one Confirm.
+ *
+ *   Edit  `/automation/triggers/<row>/edit`
+ *     p-wae-it       the automation's parts: Called, Starts when, Runs, Limits, Its chain, Follow-ups, When it asks, Its jobs get,
+ *                    and the bar that counts what is changed and not written yet, with Preview the change and Discard;
+ *     p-wae-change   the change: where its preview opens, each change in words, each widening on its own line, when it takes
+ *                    effect, what a host's own copy keeps, the job in line it refuses, Undo "as it was", its lines folded;
+ *     p-wae-who      an agent token's page: what it may propose, and the nine fields only a person sets, out of every tool's reach.
+ *   New   `/automation/triggers/new`, `?starts=forge|schedule|always|watch|learning`
+ *     p-wae-sentence the sentence the Assistant reads (`data-chat-say`), whose proposal fills nothing by itself; with no Assistant
+ *                    set up, `p-wae-sentence-off` stands in its place and the form is filled by hand;
+ *     p-wae-parts    the parts of a new one, by kind: what starts it, what it runs, its limits with No limit;
+ *     p-wae-preview  the change: Save automation, whose preview says it in words with the per-run reserve and Undo;
+ *     p-wae-paste    lines pasted as JSON, a Delete's among them, previewed as they are;
+ *     p-wae-reach, p-wae-labels   tiles until #1416 and #1321.
+ *
+ * ONE FORM, ONE CONFIRM. The Edit tab's controls belong to one form (`trigger-environment-edit`, the person's planner over
+ * `planTriggerEditCore`), which carries the digest of the entry the page drew (`pageDigest`), so a page out of date is refused at
+ * the preview. The parts stand around that form (`data-owned-by`, the script's `ownedBy`), because Follow-ups and When it asks keep
+ * forms of their own, as do the job image, the skills folder and the locks (`trigger-run-set`), each judged on its own. A refusal
+ * is said under the control it names (`field`) and ends "Nothing was changed.".
+ *
+ * WHO MAY. A person sets every field here. A viewer and a read-only console read the tab as Settings: Every field and Who and what
+ * it trusts, below, with nothing to change. An agent token changes nothing here: it may propose a skill, a venue, a model, turns and
+ * the four run options through `dispatch_trigger_edit`, which a person confirms.
+ */
+import { BACKENDS } from "@edgehero/pi-dispatch/backends";
+import { PR_ACTIONS } from "@edgehero/pi-dispatch/triggers";
+import { AUTOMATION_NAME_MAX } from "@edgehero/pi-dispatch/automation-name";
+import { NO_LIMIT_WORDS, capText, isNoLimit, noLimitFacts, noLimitStopItems, turnLimitText } from "../../no-limit-words.mjs";
+import { RUN_OPTION_WORDS } from "../../trigger-edit-core.mjs";
+import { triggerWhoMayFire } from "../../trigger-policy.mjs";
+import { TRIGGER_RECIPES } from "../../trigger-recipes.mjs";
+import { VENUE_LABEL, docsHref, listed } from "../../words.mjs";
+import { hrefOf } from "../addresses.mjs";
+import { html } from "../html.mjs";
+import * as ui from "../kit.mjs";
+import { foldHtml } from "../needs-you.mjs";
+import { automationOf, automationRowMissing, automationTitle, props, tile, wfCard } from "./automation-page.mjs";
+import { doesHtml, startsHtml } from "./automation.mjs";
+import { canAct, changesOffered, noChangeText, shownPath } from "./common.mjs";
+import { listedResidentsOf } from "./residents.mjs";
+import { getsOf } from "./trigger-gets.mjs";
+import { TRIGGER_GETS_WORDS as W_GETS } from "../../trigger-gets-view.mjs";
+import { followUpLine, triggerFollowUpForm } from "./trigger-follow.mjs";
+import { triggerCouncilPart } from "./trigger-council.mjs";
+import { BUNDLE_UNREAD, FORGE_NONE_HINT, FORGE_UNREAD_HINT, personForms } from "./trigger.mjs";
+import { triggerBundleOf } from "../../read-model.mjs";
+import { wordsHtml } from "./loaded-parts.mjs";
+
+/** The card's own words, for the ledger, the docs and the tests. */
+export const EDIT_WORDS = Object.freeze({
+  help: Object.freeze({ what: "Its parts", body: "Each part says what it holds. Change opens it in place, and only what you change is open. Nothing is written until you preview the change and confirm it; Undo puts the fields back as they were.", docs: "docs/console.md#an-automations-edit-tab" }),
+  open: "only what you change is open",
+  barOne: "1 change, not written yet:",
+  barMany: "{n} changes, not written yet:",
+  preview: "Preview the change",
+  discard: "Discard",
+  changeTitle: "The change",
+  changeSub: "one Confirm",
+  changeHere: "Preview the change: each change stands here in words, each widening on its own line, then its lines in the file, before one Confirm.",
+  noScript: "Changing an automation needs JavaScript: each change is counted and previewed here before it is written.",
+  name: "A name is yours to leave out: without one the page reads its skill and its row.",
+  startsStay: "What starts it stays as it is here: another kind, another label or another schedule is a new automation. Add that one, then delete this one under History.",
+  chainTile: "Waits for #1310",
+  chainText: "Review and Repair are switched here once a review of its own lands (run.review). Until then a person merges, or its merge grant does, on its Merging tab.",
+  personNote: "Each of these changes after its own preview, as only a person sets it; no tool and no agent token can.",
+  howMany: "How many run at a time is its project's to say, under the project's Settings.",
+  watch: "A watch rule's forms are Watch's until they move here: its source, its rule and what it starts.",
+  command: "A command's jobs run the command in its folder on its machine: its fields are set by hand in the file.",
+  agentTitle: "Who may",
+  agent: "An agent token may propose a skill, a venue, a model, turns and the four run options through dispatch_trigger_edit; a person confirms each. Anything else is refused as a person's.",
+  agentFields: "Out of every dispatch_* tool's reach, whatever the call: its dollar cap, its models, pool and fallbacks, its servers, tools, packages and extensions.",
+  sentenceTitle: "In a sentence",
+  sentenceHelp: Object.freeze({ what: "In a sentence", body: "The Assistant reads the sentence and proposes an automation beside the page, as a card. Nothing is saved until you press Save, here or on its card.", docs: "docs/fleet-chat.md#what-it-changes" }),
+  sentenceLead: "Draft this automation, as New automation's fields, and propose it: ",
+  sentenceFill: "Fill the fields",
+  sentenceFoot: "The Assistant answers beside the page with the fields it read, and a card you confirm; a field only a person sets is left for you.",
+  offTitle: "In a sentence, with no Assistant",
+  offText: "No Assistant is set up here, so fill in the fields below. Everything on this page works without one.",
+  offFoot: "The fields start empty, and every one is yours to fill.",
+  setUp: "Set up the Assistant",
+  partsTitle: "Read it back",
+  partsSub: "each part opens with Change",
+  newChangeTitle: "The change",
+  newChangeFoot: "Save previews the automation in words, with what each run may hold before it starts, and its lines in the file. Undo deletes it again.",
+  save: "Save automation",
+  pasteTitle: "Or paste it as JSON",
+  pasteSub: "from git, or a Delete",
+  pastePreview: "Preview these lines",
+  pasteFoot: "Its lines, as the file holds one automation: the preview says each part in words before anything is saved, and what it cannot read stands under the box.",
+  reachTitle: "May reach",
+  reachTile: "Waits for #1416",
+  reachText: "Hosts for this automation alone show here once that lands. Until then its jobs reach everyone's list, under Fleet > Network.",
+  labelsTitle: "Machine labels",
+  labelsTile: "Waits for #1321",
+  labelsText: "Choosing machines by label shows here once that lands. Until then a job goes to the first machine that runs its venue.",
+  restart: "A first GitHub automation takes webhooks only after the receiver restarts, since it arms GitHub when it starts.",
+  restartButton: "Restart the receiver",
+  learningLink: "Learning automations",
+  watchLink: "Watch something",
+  alwaysLink: "Add an always-on automation",
+  readOnly: "This console is read-only, so New automation is not drawn.",
+});
+
+/** The kinds New automation starts from, each at its own address (`?starts=`). */
+export const NEW_KINDS = Object.freeze([["forge", "On the forge"], ["schedule", "On a schedule"], ["always", "Always on"], ["watch", "Watch something"], ["learning", "Learning"]]);
+/** The events of a forge automation, as the form names them, each the add's kind. */
+const FORGE_EVENTS = Object.freeze([["label", "An issue gets a label"], ["comment", "Someone writes a phrase"], ["pull_request", "A pull request changes"], ["issue", "An issue or a pull request closes"]]);
+
+/** The form an automation's Edit tab posts through, by its id, which the parts around it name (`data-owned-by`). */
+export const EDIT_FORM = "wae-edit";
+/** Where its preview opens, beside the parts (`data-slot-to`). */
+export const EDIT_CHANGE_AT = "wae-change-at";
+const NEW_FORM = "wae-new";
+const NEW_CHANGE_AT = "wae-new-at";
+
+const operatorOf = (view) => view?.role === "operator";
+const say = (words, tone = null) => html`<p class="${tone === null ? "wf-say" : `wf-say tone-${tone}`}"><span>${words}</span></p>`;
+const note = (words) => html`<p class="wf-sys__l">${words}</p>`;
+const why = (words) => html`<small class="ae-why">${words}</small>`;
+const code = (text) => html`<span class="code">${text}</span>`;
+const errSlot = (field) => html`<p class="field__err" data-field-error="${field}" hidden></p>`;
+/**
+ * Every control of the Edit tab's form starts disabled, as every action form's does, so a page with no script offers nothing that
+ * does nothing; the script enables each (`data-enable`). Not `data-config-controls`, which a fieldset carries and the stylesheet
+ * lays out as its contents.
+ */
+const DIS = html` disabled data-enable`;
+
+/** One part, as the card draws it: its glyph, its name, what it holds, a Changed mark the script shows, and Change or Close. */
+function part({ key, icon, title, says, body, id = null, open = false }) {
+  return html`<details class="ae-part" data-entry-part="${key}" data-gets-part${id === null ? null : html` id="${id}"`}${open ? html` open` : null}><summary>${ui.icon(icon, { size: "sm" })}<b>${title}</b><span>${says}</span><span class="badge tone-attention" data-gets-changed hidden>${ui.icon("attention", { size: "sm" })}Changed</span><span class="link" data-entry-toggle data-open="Close" data-closed="Change">${open ? "Close" : "Change"}</span></summary><div class="ae-part__b">${body}</div></details>`;
+}
+
+/** A text box of the form: its name, the words the bar says when it moves, its value as the file holds it. */
+function box({ name, label, value = "", word, placeholder = null, short = false, amount = false, int = false, list = null }) {
+  return html`<input class="wf-box wf-box--sm${short ? " ae-n" : ""}" type="text" name="${name}" aria-label="${label}" value="${value === null || value === undefined ? "" : String(value)}" data-gets-word="${word}" maxlength="256" autocomplete="off" spellcheck="false"${placeholder === null ? null : html` placeholder="${placeholder}"`}${amount ? html` data-gets-amount` : null}${int ? html` data-gets-type="int"` : null}${list === null ? null : html` list="${list}"`}${DIS}>`;
+}
+
+/** A limit's No limit, beside its box (#1456): ticked sends the word, or `null` where no limit is the key gone (`sends`). */
+const noLimit = ({ name, on, onWord, offWord, sends = "none" }) => html`<label class="wf-check"><input type="checkbox" data-gets-nolimit="${name}"${sends === "null" ? html` data-gets-nolimit-sends="null"` : null} data-gets-on="${onWord}" data-gets-off="${offWord}"${on ? html` checked` : null}${DIS}> ${NO_LIMIT_WORDS.label}</label>`;
+
+/** A switch of a list's member or a run option, sent as the form reads it. */
+const switchBox = (attrs, label, on) => html`<label class="wf-sw${on ? " wf-sw--on" : ""}"><input type="checkbox" aria-label="${label}"${attrs}${on ? html` checked` : null}${DIS}></label>`;
+const setRow = (name, sub, control, tag = null) => html`<li class="setr"><span>${tag === null ? html`<b>${name}</b>` : html`<span class="setr__t"><b>${name}</b>${tag}</span>`}${sub === null ? null : html`<small>${sub}</small>`}</span>${control}</li>`;
+const chip = (attrs, label, on) => html`<label class="ae-tool"><input type="checkbox"${attrs}${on ? html` checked` : null}${DIS}>${label}</label>`;
+
+// ---- the Edit tab ------------------------------------------------------------------------------------------------------------
+
+/** Whether a person may change it here: an operator, on a console that takes changes, over the entry the page drew. */
+const mayEdit = (view) => canAct(view) && changesOffered(view) && Number.isSafeInteger(view?.query?.index) && typeof view?.data?.triggerGets?.pageDigest === "string";
+
+/** What the deployment says of its limits, from the editor's read of the settings and `.env` (`readTriggerEditor`). */
+function deploymentLimits(view) {
+  const d = view?.data?.triggerEditor?.defaults ?? {};
+  const facts = view?.data?.triggerEditor?.limits ?? noLimitFacts({}, {});
+  return { turns: d.maxTurns ?? 30, cap: typeof d.maxCostUsd === "string" ? d.maxCostUsd : null, facts };
+}
+
+/** Its limits in a line, as the card's: "$5.00 a run, $20.00 at list price on a plan, no limit on turns". */
+function limitsLine(t, view) {
+  const dep = deploymentLimits(view);
+  const dollars = isNoLimit(t.maxCostUsd) ? "no dollar limit of its own" : t.maxCostUsd !== undefined && t.maxCostUsd !== null ? `${capText(t.maxCostUsd)} a run` : dep.cap === null ? "no dollar cap" : `the deployment's $${dep.cap} a run`;
+  const plan = t.maxSubscriptionUsd !== undefined && t.maxSubscriptionUsd !== null ? `$${t.maxSubscriptionUsd} at list price on a plan` : "no list-price limit on a plan";
+  const turns = isNoLimit(t.maxTurns) ? "no limit on turns" : Number.isSafeInteger(t.maxTurns) ? `${t.maxTurns} turns` : `the deployment's ${turnLimitText(dep.turns)} turns`;
+  return `${dollars}, ${plan}, ${turns}`;
+}
+
+/** What still stops a run, the card's list under Limits. */
+function stopsList(view, own = {}) {
+  return html`<h3 class="wf-h4">${NO_LIMIT_WORDS.stopsTitle}</h3><ul class="ny__list">${noLimitStopItems(deploymentLimits(view).facts, own).map(([b, rest]) => html`<li><b>${b}</b>: ${rest}</li>`)}</ul>`;
+}
+
+/** The Limits part's controls: dollars, list price and turns, each with No limit. */
+function limitsBody(t, view) {
+  const dep = deploymentLimits(view);
+  const cap = isNoLimit(t.maxCostUsd) ? "" : t.maxCostUsd ?? "";
+  const turns = isNoLimit(t.maxTurns) ? "" : t.maxTurns ?? "";
+  return html`${props([
+    ["Dollars a run, with an API key", html`<span class="ae-lim">${box({ name: "maxCostUsd", label: "Dollars a run", value: cap, word: "dollars a run changed", placeholder: dep.cap === null ? "the deployment's: none" : `the deployment's $${dep.cap}`, amount: true })}${noLimit({ name: "maxCostUsd", on: isNoLimit(t.maxCostUsd), onWord: "no dollar limit of its own", offWord: "a dollar limit" })}</span>${why(dep.cap === null ? "a pool that mixes plans and keys needs a limit, or No limit said out loud" : `it can only lower the deployment's $${dep.cap}; No limit lifts this automation's own, and that one still applies`)}${errSlot("maxCostUsd")}`],
+    ["List price a run, on a plan", html`<span class="ae-lim">${box({ name: "maxSubscriptionUsd", label: "List price a run", value: t.maxSubscriptionUsd ?? "", word: "list price a run changed", placeholder: "none", amount: true })}${noLimit({ name: "maxSubscriptionUsd", on: t.maxSubscriptionUsd === undefined || t.maxSubscriptionUsd === null, onWord: "no list-price limit", offWord: "a list-price limit", sends: "null" })}</span>${why("no dollars are billed; it stops a run that would use a plan up")}${errSlot("maxSubscriptionUsd")}`],
+    ["Turns a run", html`<span class="ae-lim">${box({ name: "maxTurns", label: "Turns a run", value: turns, word: "turns changed", placeholder: `the deployment's ${turnLimitText(dep.turns)}`, short: true, int: true })}${noLimit({ name: "maxTurns", on: isNoLimit(t.maxTurns), onWord: "no limit on turns", offWord: "a limit on turns" })}</span>${why(`the deployment's own is ${turnLimitText(dep.turns)}`)}${errSlot("maxTurns")}`],
+  ])}${stopsList(view, t)}${t.type === "cron" ? note(NO_LIMIT_WORDS.schedule) : null}${note(NO_LIMIT_WORDS.keeps)}`;
+}
+
+/** The venues blessed here, each with the machines that run it where the registry says, the deployment's first. */
+function venueSelect(t, view) {
+  const editor = view?.data?.triggerEditor ?? {};
+  const blessed = (Array.isArray(editor.backends) ? editor.backends : []).map((b) => (typeof b === "string" ? b : b?.name)).filter((name) => typeof name === "string");
+  const dflt = editor.defaults?.backend ?? "local";
+  const current = typeof t.backend === "string" ? t.backend : "";
+  const names = [...new Set([...blessed, ...(current === "" ? [] : [current])])];
+  return html`<select class="select" name="backend" aria-label="${VENUE_LABEL}" data-gets-word="venue changed" data-gets-was="${current}"${DIS}><option value=""${current === "" ? html` selected` : null}>the deployment's, ${dflt}</option>${names.map((name) => html`<option value="${name}"${current === name ? html` selected` : null}>${name}${BACKENDS[name] ? "" : ", not a venue this release knows"}${blessed.includes(name) ? "" : ", not blessed here"}</option>`)}</select>${errSlot("backend")}`;
+}
+
+/** The Model part of Runs: one model, in order, or drawn from a pool, with the pool's weights. */
+function modelBody(gets) {
+  const m = gets.model;
+  const mode = (value, label) => html`<option value="${value}"${m.mode === value ? html` selected` : null}>${label}</option>`;
+  const listChip = (key, ref, what, weight = null) => chip(html` data-gets-list="${key}" data-gets-value="${ref}" data-gets-on="${ref} back on ${what}" data-gets-off="${ref} off ${what}"${weight === null ? null : html` data-gets-weight="${weight}"`}`, ref, true);
+  const add = (key, label, word) => html`<input class="wf-box wf-box--sm" type="text" aria-label="${label}" placeholder="provider/model, separated by spaces" list="wae-model-refs" maxlength="2048" autocomplete="off" spellcheck="false" data-gets-add="${key}" data-gets-word="${word}"${DIS}>`;
+  const share = (ref) => (m.sharesText ? (new RegExp(`${ref.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} (\\d+%)`).exec(m.sharesText)?.[1] ?? "") : "");
+  const pool = m.candidates.length === 0 ? note("Add 1 to 16 exact provider/model references.") : html`<div class="wt-wrap"><table class="wt"><thead><tr><th scope="col">Model</th><th scope="col">Weight</th><th scope="col" class="num">Share</th></tr></thead><tbody>${m.candidates.map((ref, i) => html`<tr><td>${listChip("randomCandidates", ref, "the pool", m.weights && Object.hasOwn(m.weights, ref) ? m.weights[ref] : null)}</td><td><input class="wf-box wf-box--sm ae-n" type="text" inputmode="numeric" aria-label="${`Weight of ${ref}`}" value="${m.weights && Object.hasOwn(m.weights, ref) ? String(m.weights[ref]) : ""}" placeholder="1" data-gets-weight-for="${ref}" data-gets-word="pool weights changed" id="${`wae-weight-${i}`}"${DIS}></td><td class="num">${share(ref)}</td></tr>`)}</tbody></table></div>`;
+  // A list, where the card draws three pressed buttons: the form's one handler reads its value, and a keyboard reaches it the same.
+  return html`<select class="select" aria-label="Model" data-gets-mode data-gets-was="${m.mode}"${DIS}>${mode("fixed", "One model")}${mode("fallback", "In order")}${mode("random", "Drawn from a pool")}</select>
+<div data-gets-fixed${m.mode === "random" ? html` hidden` : null}>${props([
+    ["Provider", box({ name: "provider", label: "Provider", value: m.provider, word: "provider changed", placeholder: m.deployment.provider ?? "the deployment's", list: "wae-providers" })],
+    ["Model", box({ name: "model", label: "Model", value: m.model, word: "model changed", placeholder: m.deployment.model ?? "the deployment's", list: "wae-models" })],
+  ])}</div>
+<div data-gets-fallback${m.mode !== "fallback" ? html` hidden` : null}><h3 class="wf-h4">If it is rate limited</h3><div class="ae-tools">${m.fallbacks.map((ref) => listChip("fallbackModels", ref, "the fallbacks"))}</div>${add("fallbackModels", "Add a fallback", "fallbacks changed")}</div>
+<div data-gets-random${m.mode !== "random" ? html` hidden` : null}>${pool}${add("randomCandidates", "Add candidates", "the pool changed")}${note(m.sharesText === undefined ? "Each eligible model has an equal chance; a weight from 1 to 100 beside it changes its share." : "Each eligible model's chance follows its weight, as a share of the whole pool, beside it.")}${note("One with no weight weighs 1, and the allowed list still applies.")}</div>
+<h3 class="wf-h4">Allowed models</h3>${m.allowed.length > 0 ? html`<div class="ae-tools">${m.allowed.map((ref) => listChip("models", ref, "the allowed list"))}</div>` : note(m.allowedNone)}${add("models", m.allowed.length > 0 ? "Add a model" : "Limit to a list", "allowed models changed")}
+<datalist id="wae-providers">${m.providers.map((p) => html`<option value="${p}"></option>`)}</datalist><datalist id="wae-models">${m.models.map((p) => html`<option value="${p}"></option>`)}</datalist><datalist id="wae-model-refs">${m.refs.map((p) => html`<option value="${p}"></option>`)}</datalist>`;
+}
+
+/** The four run options as switches (`data-gets-bool`), but those a schedule or a command cannot take. */
+function optionsBody(t, view) {
+  const d = view?.data?.triggerEditor?.defaults ?? {};
+  const local = t.type === "cron" || t.runKind === "local";
+  const rows = [["progress", "the run page and the task show where it is"], ["statusComment", "numbers only, never its words"], ["steer", "you can message it while it runs"], ["recover", "from its last checkpoint, at most twice"]].filter(([key]) => !local || !["statusComment", "recover"].includes(key));
+  return html`<h3 class="wf-h4">While a run goes</h3><ul class="setl ae-set">${rows.map(([key, sub]) => {
+    const on = typeof t[key] === "boolean" ? t[key] : d[key] === true;
+    return setRow(RUN_OPTION_WORDS[key], html`run.${key}: ${sub}${typeof t[key] === "boolean" ? "" : ", as the deployment says"}`, html`${switchBox(html` data-gets-bool="${key}" data-gets-on="${RUN_OPTION_WORDS[key].toLowerCase()} on" data-gets-off="${RUN_OPTION_WORDS[key].toLowerCase()} off"`, RUN_OPTION_WORDS[key], on)}${errSlot(key)}`);
+  })}</ul>`;
+}
+
+/** Runs: its skill, its model, its venue, then what only a person sets beside them, and the four run options. */
+function runsBody(t, view, gets) {
+  if (typeof t.command === "string") return html`${props([["Command", code(t.command)], ["Folder", typeof t.folder === "string" ? code(shownPath(t.folder)) : "not set"]])}${note(EDIT_WORDS.command)}`;
+  const f = gets.flow;
+  return html`${props([
+    ["Skill", html`${box({ name: "flow", label: "Skill", value: f.flow, word: "skill changed", list: "wae-flows" })}<datalist id="wae-flows">${f.choices.map((c) => html`<option value="${c.name}" label="${c.from}"></option>`)}</datalist>${why("one a job can find: the repository's, the overlay's or a staged package's")}${errSlot("flow")}`],
+    [VENUE_LABEL, venueSelect(t, view)],
+    ["How many at a time", html`${EDIT_WORDS.howMany} <a class="link" href="${hrefOf("projects")}">Projects</a>`],
+    ["At a plan's reserve", t.quotaReserve === true ? "it starts all the same (run.quotaReserve)" : "it waits, as new work does (run.quotaReserve, under Every field)"],
+  ])}<h3 class="wf-h4">Model</h3>${modelBody(gets)}${optionsBody(t, view)}${note("Its job image, skills folder and locks are each changed under Image, skills folder, locks, below, after a preview of their own.")}`;
+}
+
+/** What only a person sets beside Runs, in a line: its image, its skills folder and its locks (`trigger-run-set`, each its own preview). */
+const personLine = (t) => [typeof t.image === "string" ? `the image ${t.image}` : "each machine's own image", typeof t.skillsDir === "string" ? `skills from ${shownPath(t.skillsDir)}` : "no skills folder", Array.isArray(t.locks) && t.locks.length > 0 ? `one at a time with ${listed(t.locks)}` : "no lock"].join(", ");
+
+/** Its project's keys in a word, from the snapshot's bundles or with no snapshot the files' own (issue #962); neither read is not none. */
+function bundleWord(t, view) {
+  if (t.secretBundle === false) return "opted out";
+  if (!view?.data?.snapshot && !view?.data?.fileBundles) return BUNDLE_UNREAD;
+  const bundles = view.data.snapshot ? view.data.snapshot.secretBundles : view.data.fileBundles;
+  const names = (bundles?.bundles ?? []).map((b) => `${b.project ?? "project"}: ${b.id}`).join(", ");
+  return triggerBundleOf(t, bundles)?.id ?? (names ? `By event project: ${names}` : "no declared project bundle");
+}
+
+/** Its jobs get: the servers per machine, pi's own tools and each extension's as chips, the extensions as switches. */
+function jobsBody(gets, t, view) {
+  const m = gets.mcp;
+  const tools = gets.tools;
+  const e = gets.extensions;
+  const servers = m.none ? note(m.noneWord) : html`<ul class="setl ae-set">${m.items.map((entry) => setRow(entry.name, entry.tag && !entry.lacks ? `on ${entry.tag} · ${entry.sub}` : entry.sub, switchBox(html` data-gets-list="mcp" data-gets-value="${entry.name}" data-gets-on="${entry.name} on" data-gets-off="${entry.name} off"`, entry.name, entry.on), entry.tag && entry.lacks ? html`<span class="badge tone-attention">${ui.icon("attention", { size: "sm" })}${entry.tag}</span>` : null))}</ul>`;
+  const toolChip = (key, entry) => chip(html` data-gets-list="${key}" data-gets-value="${entry.name ?? entry.value}" data-gets-inverse data-gets-on="${entry.label} on" data-gets-off="${entry.label} off"`, entry.label, entry.on);
+  const fromExtensions = tools.fromExtensions.map((group) => html`<h3 class="wf-h4">From ${group.heading}</h3><div class="ae-tools" role="group" aria-label="${`Tools from ${group.heading}`}">${group.chips.map((entry) => (entry.switched === false ? html`<span class="ae-tool">${entry.label}</span>` : toolChip("excludeExtensionTools", entry)))}</div>`);
+  const extensions = html`<ul class="setl ae-set">${setRow("Staged packages", 'off writes packages: false, and none load, nor their tools and skills', html`<label class="wf-sw${e.packagesOn ? " wf-sw--on" : ""}"><input type="checkbox" aria-label="Staged packages" data-gets-flag="packages" data-gets-on="staged packages on" data-gets-off="staged packages off"${e.packagesOn ? html` checked` : null}${DIS}></label>`)}${e.items.filter((entry) => !(entry.moot && entry.on)).map((entry) => setRow(entry.name, entry.sub, entry.moot ? mootBox(entry) : switchBox(html` data-gets-list="excludeExtensions" data-gets-value="${entry.value}" data-gets-inverse data-gets-on="${entry.backOn}" data-gets-off="${entry.value} left out"`, entry.name, entry.on)))}</ul>`;
+  // Where the machines' facts come from, and a read that did not answer said as such, never as no machine.
+  return html`<p class="wf-sys__l">${wordsHtml(gets.hostsNote)}</p><h3 class="wf-h4">MCP servers</h3>${servers}<h3 class="wf-h4">pi's own tools</h3><div class="ae-tools" role="group" aria-label="pi's own tools">${tools.own.map((entry) => toolChip("excludeTools", entry))}</div>${fromExtensions}${tools.serverChips.length > 0 ? html`<h3 class="wf-h4">From ${tools.servers.join(", ")}</h3><div class="ae-tools">${tools.serverChips.map((entry) => toolChip("excludeTools", entry))}</div>` : null}${tools.other.length > 0 || tools.otherTools.length > 0 ? html`<h3 class="wf-h4">Also in the file</h3><div class="ae-tools">${[...tools.other.map((entry) => toolChip("excludeTools", entry)), ...tools.otherTools.map((entry) => (entry.switched === false ? html`<span class="ae-tool">${entry.label}</span>` : toolChip("excludeExtensionTools", entry)))]}</div>` : null}<h3 class="wf-h4">Extensions</h3>${extensions}${!e.packagesOn && e.items.some((entry) => entry.moot) ? note(W_GETS.extensionsMoot) : null}${e.more > 0 ? note(`And ${e.more} more past what the machines publish.`) : null}<p class="wf-sys__l">Secrets: ${gets.secrets.count > 0 ? `${gets.secrets.count} named` : "none named"}. Bundle: ${bundleWord(t, view)}. <a class="link" href="${hrefOf("secrets")}">Open Secrets</a></p>`;
+}
+
+/**
+ * A package the file names under its "packages": false: no switch of its own, since none load, and its box kept, disabled, so what the
+ * file says stays in the list an edit of the rest sends (`getsLists`).
+ */
+const mootBox = (entry) => html`<label class="wf-sw"><input type="checkbox" disabled aria-label="${entry.name}" data-gets-list="excludeExtensions" data-gets-value="${entry.value}" data-gets-inverse data-gets-on="${entry.backOn}" data-gets-off="${entry.value} left out"></label>`;
+
+/** Its jobs get in a line, as the card's: "sentry and linear, every staged package, no bash". */
+function jobsLine(gets) {
+  const servers = gets.mcp.none ? "no MCP server" : gets.mcp.items.filter((entry) => entry.on).map((entry) => entry.name);
+  const off = gets.tools.own.filter((entry) => !entry.on && entry.defaultOn !== false).map((entry) => entry.label);
+  return [Array.isArray(servers) ? (servers.length === 0 ? "no MCP server" : listed(servers)) : servers, gets.extensions.packagesOn ? "every staged package" : "no staged package", ...(off.length === 0 ? [] : [`no ${listed(off)}`])].join(", ");
+}
+
+/** Starts when, read: what starts it, and the facts of its kind, with who may start it. */
+function startsBody(t, view) {
+  const operator = operatorOf(view);
+  const rows = t.type === "cron"
+    ? [["Its name in the file", code(t.id ?? "")], ["Pattern", code(t.pattern ?? "")], [typeof t.repository === "string" ? "Repository" : "Folder", code(t.repository ?? shownPath(t.folder ?? ""))], ...(typeof t.worker === "string" ? [["Machine", t.worker]] : [])]
+    : t.type === "label" ? [["Labels, any of", code((t.any ?? []).join(", "))], ["Where", t.repository ?? "in every repository pi-dispatch is connected to"]]
+    : t.type === "comment" ? [["Phrase", code(t.phrase ?? "")], ["On", "an issue or a pull request"]]
+    : t.type === "pull_request" ? [["Actions", code((t.action ?? []).join(", "))], ...(Array.isArray(t.reviewState) ? [["Review says", code(t.reviewState.join(", "))]] : []), ...(Array.isArray(t.any) ? [["Labels, any of", code(t.any.join(", "))]] : [])]
+    : t.type === "issue" ? [["Its number", t.number ? `#${t.number}` : "any"], ["How often", t.once ? "once" : "every time"]]
+    : [];
+  return html`${props([...rows, ["Who may start it", operator || t.type === "cron" ? triggerWhoMayFire(t) : "as its forge says"]])}${note(EDIT_WORDS.startsStay)}`;
+}
+
+/** Its chain, read, with the tile until a review of its own lands. */
+const chainLine = (t) => (t.mergeGrant ? `a merge grant, ${t.mergeGrant.mode === "on" ? "on" : "in shadow"}` : t.mayMerge === true ? "it may merge through the forge's checks" : "you merge");
+
+/** Its parts as lines, with nothing to change: what a page that takes no change still says of it. */
+function readBack(t, view) {
+  return props([
+    ["Called", typeof t.name === "string" ? t.name : "no name: its skill and its row name it"],
+    ["Starts when", startsHtml(t, view?.data?.scheduleZone?.zone ?? null)],
+    ["Runs", doesHtml(t)],
+    ["Limits", limitsLine(t, view)],
+    ["Its jobs get", `Bundle: ${bundleWord(t, view)}.`],
+  ]);
+}
+
+/** `p-wae-it`: the automation's parts as one form, for a person who may change it. */
+export function editParts(view) {
+  const t = automationOf(view);
+  if (t === null || automationRowMissing(view) || !canAct(view)) return null;
+  const title = automationTitle(view);
+  // A page that could not read the deployment offers no change (issue #988), and still says what the file holds: each part's line,
+  // and its project's keys, from the files where the snapshot was not read.
+  if (!changesOffered(view)) return wfCard({ title, help: EDIT_WORDS.help, body: html`${say(noChangeText(view), "attention")}${readBack(t, view)}` });
+  if (t.type === "watch") return wfCard({ title, help: EDIT_WORDS.help, body: html`${say(EDIT_WORDS.watch)}<div class="tk__acts">${ui.btn({ href: hrefOf("watch"), kind: ["sm"], icon: "eye", label: "Open Watch" })}</div>` });
+  if (!mayEdit(view)) return wfCard({ title, help: EDIT_WORDS.help, body: say("This row could not be read whole, so it cannot be changed here. Reload the page.", "attention") });
+  const got = getsOf(view);
+  const gets = got?.gets ?? null;
+  const index = view.query.index;
+  const follow = triggerFollowUpForm(view);
+  const council = triggerCouncilPart(view);
+  const parts = [
+    part({ key: "name", icon: "edit", title: "Called", says: typeof t.name === "string" ? t.name : "no name: its skill and its row name it", body: html`${props([["Name", html`${box({ name: "name", label: "Name", value: t.name ?? "", word: "its name changed", placeholder: "its skill and its row" })}${why(`at most ${AUTOMATION_NAME_MAX} characters. ${EDIT_WORDS.name}`)}${errSlot("name")}`]])}` }),
+    part({ key: "start", icon: "tag", title: "Starts when", says: html`${startsHtml(t, view?.data?.scheduleZone?.zone ?? null)}`, body: startsBody(t, view) }),
+    part({ key: "runs", icon: "bolt", title: "Runs", says: html`${doesHtml(t)}${typeof t.backend === "string" ? `, in ${t.backend}` : ""}`, body: gets === null ? note("What its jobs get could not be read here, so its skill and model cannot be changed now.") : runsBody(t, view, gets) }),
+    part({ key: "limits", icon: "spend", title: "Limits", id: "p-wae-limits", says: limitsLine(t, view), body: limitsBody(t, view) }),
+    part({ key: "chain", icon: "chain", title: "Its chain", says: `the skill ${t.flow ?? "it runs"}. ${chainLine(t).charAt(0).toUpperCase()}${chainLine(t).slice(1)}`, body: tile(EDIT_WORDS.chainTile, EDIT_WORDS.chainText) }),
+    gets === null || typeof t.command === "string" ? null : part({ key: "jobs", icon: "box", title: "Its jobs get", id: "p-wae-jobs", says: jobsLine(gets), body: jobsBody(gets, t, view) }),
+  ].filter(Boolean);
+  // The parts with forms of their own, each its own preview, after the one form: a form holds no other.
+  const own = [
+    follow === null ? null : part({ key: "follow", icon: "rerun", title: "Follow-ups", id: "p-wae-follow", says: followUpLine(view) ?? "", body: follow }),
+    council === null ? null : part({ key: "council", icon: "fleet", title: "When it asks", says: council.line, body: council.body }),
+    typeof t.command === "string" ? null : part({ key: "person", icon: "shield", title: "Image, skills folder, locks", says: personLine(t), body: personForms(view, t) }),
+  ].filter(Boolean);
+  const bar = html`<div class="ae-bar" role="status" data-gets-bar hidden>${ui.icon("edit", { size: "sm" })}<span><b data-gets-count data-one="${EDIT_WORDS.barOne}" data-many="${EDIT_WORDS.barMany}"></b> <span data-gets-words></span></span>${ui.btn({ type: "submit", kind: ["sm", "primary"], icon: "eye", label: EDIT_WORDS.preview })}<button class="btn btn--sm btn--ghost" type="reset">${EDIT_WORDS.discard}</button></div>`;
+  const form = html`<form class="act" id="${EDIT_FORM}" data-action="trigger-environment-edit" data-structured="trigger-gets" data-field-exact data-slot-to="${EDIT_CHANGE_AT}" autocomplete="off"><input type="hidden" name="index" value="${String(index)}" data-type="int"><input type="hidden" name="pageDigest" value="${view.data.triggerGets.pageDigest}"><div class="ae-parts">${parts}</div>${bar}<noscript>${note(EDIT_WORDS.noScript)}</noscript></form>`;
+  // The page's banner promises a link to the refusal that sent a person here, for the actions that keep one; this one does not.
+  const unlinked = typeof view.query?.becauseRun === "string" ? say(W_GETS.notLinked, "attention") : null;
+  return wfCard({ title, help: EDIT_WORDS.help, sub: EDIT_WORDS.open, body: html`${unlinked}${form}${own.length === 0 ? null : html`<div class="ae-parts">${own}</div>`}` });
+}
+
+/** `p-wae-change`: where the change's preview opens, beside the parts, and its one Confirm. */
+export function editChange(view) {
+  if (!mayEdit(view) || automationOf(view)?.type === "watch") return null;
+  return wfCard({ title: EDIT_WORDS.changeTitle, sub: EDIT_WORDS.changeSub, body: html`${note(EDIT_WORDS.changeHere)}<div id="${EDIT_CHANGE_AT}"></div>` });
+}
+
+/** `p-wae-who`: on an agent token's page, what it may do here and what it never reaches. */
+export function editWho(view) {
+  if (view?.role !== "agent" || automationOf(view) === null) return null;
+  return wfCard({ title: EDIT_WORDS.agentTitle, body: html`${say(EDIT_WORDS.agent)}${note(EDIT_WORDS.agentFields)}` });
+}
+
+// ---- New automation ----------------------------------------------------------------------------------------------------------
+
+/** A recipe's fields, where the page was opened from one (`?recipe=`, Setup's): form defaults, never a write. */
+const recipeOf = (view) => TRIGGER_RECIPES[view?.query?.recipe] ?? null;
+/** Which kind the page draws (`?starts=`), a recipe's, else the forge's. */
+const kindOf = (view) => (NEW_KINDS.some(([k]) => k === view?.query?.starts) ? view.query.starts : recipeOf(view)?.fields?.kind === "cron" ? "schedule" : "forge");
+/** Whether a person may add one here. */
+const mayAdd = (view) => canAct(view) && changesOffered(view);
+
+/** `p-wae-sentence`: the sentence the Assistant reads, where one is set up. */
+export function newSentence(view) {
+  if (!mayAdd(view)) return null;
+  if ((listedResidentsOf(view)?.fleetChat ?? null) === null) return null;
+  return wfCard({ title: EDIT_WORDS.sentenceTitle, help: EDIT_WORDS.sentenceHelp, body: html`<textarea class="wf-box" id="wae-say" rows="3" maxlength="2000" aria-label="Describe the automation" placeholder="When an issue gets the label pi:fix, fix it and open a pull request."></textarea><div class="tk__acts"><button class="btn btn--sm" type="button" data-chat-say="${EDIT_WORDS.sentenceLead}" data-chat-say-field="wae-say">${ui.icon("comment", { size: "sm" })}${EDIT_WORDS.sentenceFill}</button></div>${note(EDIT_WORDS.sentenceFoot)}` });
+}
+
+/** `p-wae-sentence-off`: where no Assistant is set up, in place of the box. */
+export function newSentenceOff(view) {
+  if (!mayAdd(view)) return null;
+  if ((listedResidentsOf(view)?.fleetChat ?? null) !== null) return null;
+  return wfCard({ title: EDIT_WORDS.offTitle, sub: "in place of the box", body: html`${say(EDIT_WORDS.offText)}<div class="tk__acts">${ui.outLink({ href: docsHref("docs/fleet-chat.md#declaring-it"), label: EDIT_WORDS.setUp, btn: ["sm"] })}</div>${note(EDIT_WORDS.offFoot)}` });
+}
+
+/** A field of New automation, read by the form's own handler (`data-structured="trigger"`), with its error slot. */
+function newBox({ name, label, placeholder = null, type = null, value = "", hint = null, wide = false, off = false }) {
+  return html`<input class="wf-box wf-box--sm${wide ? " ae-w" : ""}" type="text" name="${name}" aria-label="${label}" value="${value}" autocomplete="off" spellcheck="false"${placeholder === null ? null : html` placeholder="${placeholder}"`}${type === null ? null : html` data-type="${type}"`}${off ? html` disabled` : null}>${hint === null ? null : why(hint)}${errSlot(name)}`;
+}
+
+/** What starts a new one, by kind: the forge's events, a schedule, or a link to the forms that are elsewhere. */
+function newStarts(view, kind) {
+  const editor = view?.data?.triggerEditor ?? {};
+  const pre = recipeOf(view)?.fields ?? {};
+  const chosen = FORGE_EVENTS.some(([k]) => k === pre.kind) ? pre.kind : "label";
+  const forges = Array.isArray(editor.forges) ? editor.forges : [];
+  const kinds = html`<nav class="seg ae-kinds" aria-label="Starts when">${NEW_KINDS.map(([k, label]) => html`<a href="${hrefOf("trigger-add", k === "forge" ? {} : { starts: k })}"${k === kind ? html` aria-current="page"` : null}>${label}</a>`)}</nav>`;
+  if (kind === "always") return html`${kinds}${props([["Runs", "all the time, beside the job slots"], ["Its form", html`<a class="link" href="${hrefOf("resident-new")}">${EDIT_WORDS.alwaysLink}</a>`]])}${note("A service of its own, with an image, a folder and a day's money.")}`;
+  if (kind === "watch") return html`${kinds}${say("A watch source and a rule on it are added on Watch for now; their form moves here with the rest of the watch.")}<div class="tk__acts">${ui.btn({ href: hrefOf("watch"), kind: ["sm"], icon: "eye", label: "Open Watch" })}</div>`;
+  if (kind === "learning") return html`${kinds}${say("A learning automation is added on Learning for now; its form moves here with the rest of it.")}<div class="tk__acts">${ui.btn({ href: hrefOf("dispatchers"), kind: ["sm"], icon: "flows", label: "Open Learning" })}</div>`;
+  if (kind === "schedule") {
+    return html`${kinds}<input type="hidden" name="kind" value="cron">${props([
+      ["Its name in the file", newBox({ name: "id", label: "Its name in the file", placeholder: "docs-links", value: pre.id ?? "" })],
+      ["Pattern", newBox({ name: "pattern", label: "Pattern", placeholder: "0 2 * * *", value: pre.pattern ?? "", hint: "5 or 6 fields, in the machines' own time" })],
+      ["Folder", newBox({ name: "folder", label: "Folder", placeholder: "/srv/docs", hint: "a git folder on the machine that serves it" })],
+    ])}<div class="field"><span class="field__l">Its task</span><textarea class="wf-box ae-w" name="task" rows="3" aria-label="Its task" placeholder="Look for broken links in docs/ and fix them. Change nothing else."></textarea>${why("A schedule has no issue, so this is its whole prompt. Only a person writes it.")}${errSlot("task")}</div>`;
+  }
+  // No forge set up: the list is required and holds nothing, so Save sends nothing, never a default forge.
+  const forgeSelect = forges.length === 0 ? html`<select class="select" name="forge" aria-label="Forge" required></select>${say(Array.isArray(editor.forges) ? FORGE_NONE_HINT : FORGE_UNREAD_HINT, "attention")}<div class="tk__acts">${ui.btn({ href: hrefOf("connections"), kind: ["sm"], icon: "chev-r", label: "Open Connections" })}</div>` : html`<select class="select" name="forge" aria-label="Forge">${forges.map((f) => html`<option value="${f}">${{ github: "GitHub", gitlab: "GitLab", forgejo: "Forgejo", azure: "Azure DevOps" }[f] ?? f}</option>`)}</select>`;
+  const event = html`<select class="select" name="kind" aria-label="Event">${FORGE_EVENTS.map(([k, label]) => html`<option value="${k}"${k === chosen ? html` selected` : null}>${label}</option>`)}</select>`;
+  // Each event's fields, shown and sent only while it is chosen (the script's `triggerFields`): a hidden one's controls are disabled.
+  const group = (k, body) => html`<div data-trigger-kind="${k}"${k === chosen ? null : html` hidden`}>${body}</div>`;
+  const words = Object.entries(PR_ACTIONS).map(([forge, acts]) => [`On ${{ github: "GitHub", gitlab: "GitLab", forgejo: "Forgejo", azure: "Azure DevOps" }[forge] ?? forge}`, code([...acts].join(" "))]);
+  return html`${kinds}${props([["Forge", forgeSelect], ["Event", event]])}
+${group("label", props([["Labels, any of", newBox({ name: "labels", label: "Labels", type: "list", placeholder: "pi:fix-refund", value: pre.labels ?? "", off: chosen !== "label" })], ["Where", "in every repository pi-dispatch is connected to; on Azure DevOps, name its repository"], ["Repository", newBox({ name: "repository", label: "Repository", placeholder: "only on Azure DevOps", off: chosen !== "label" })]]))}
+${group("comment", props([["Phrase", newBox({ name: "phrase", label: "Phrase", placeholder: "@pi", value: pre.phrase ?? "", off: chosen !== "comment" })], ["Repository", newBox({ name: "repository", label: "Repository", placeholder: "only on Azure DevOps", off: chosen !== "comment" })]]))}
+${group("pull_request", html`${props([["Actions, in its forge's words", newBox({ name: "action", label: "Actions", type: "list", placeholder: "opened synchronize", off: chosen !== "pull_request" })], ["Review says", newBox({ name: "reviewState", label: "Review states", type: "list", placeholder: "every verdict, unless you narrow it", off: chosen !== "pull_request" })], ["Labels, any of", newBox({ name: "labels", label: "Labels", type: "list", placeholder: "needed for labeled", off: chosen !== "pull_request" })], ...words])}`)}
+${group("issue", props([["Its number", newBox({ name: "number", label: "Its number", type: "int", placeholder: "any", off: chosen !== "issue" })], ["How often", html`<label class="wf-check"><input type="checkbox" name="once"${chosen === "issue" ? null : html` disabled`}> Once</label>${why("once needs a number, and is spent after one run")}`], ["Who may close it", "someone with write access"]]))}
+${note("A label names no repository on GitHub, GitLab or Forgejo: it starts in every repository pi-dispatch is connected to, and two automations need two labels.")}${editor.githubRestart === true ? tile(EDIT_WORDS.restartButton, EDIT_WORDS.restart) : null}`;
+}
+
+/** `p-wae-parts`: the parts of a new one, as one form whose Save previews it. */
+export function newParts(view) {
+  if (!canAct(view)) return null;
+  if (!changesOffered(view)) return wfCard({ title: EDIT_WORDS.partsTitle, body: say(noChangeText(view), "attention") });
+  const kind = kindOf(view);
+  const elsewhere = ["always", "watch", "learning"].includes(kind);
+  const editor = view?.data?.triggerEditor ?? {};
+  const blessed = (Array.isArray(editor.backends) ? editor.backends : []).map((b) => (typeof b === "string" ? b : b?.name)).filter((n) => typeof n === "string");
+  const dflt = editor.defaults ?? {};
+  const turns = dflt.maxTurns ?? 30;
+  const parts = [
+    part({ key: "name", icon: "edit", title: "Called", says: "not set", open: true, body: props([["Name", newBox({ name: "name", label: "Name", placeholder: "Fix refund issues", hint: EDIT_WORDS.name })]]) }),
+    part({ key: "start", icon: "tag", title: "Starts when", says: "not set", open: true, body: newStarts(view, kind) }),
+    ...(elsewhere ? [] : [
+      part({ key: "runs", icon: "bolt", title: "Runs", says: "not set", open: true, body: html`${props([
+        ["Skill", html`<input class="wf-box wf-box--sm" type="text" name="flow" aria-label="Skill" list="wae-new-flows" autocomplete="off" spellcheck="false" placeholder="fix" value="${recipeOf(view)?.fields?.flow ?? ""}"><datalist id="wae-new-flows">${(editor.flows ?? []).map((f) => html`<option value="${typeof f === "string" ? f : f.name}"></option>`)}</datalist>${errSlot("flow")}`],
+        ["Model", html`${newBox({ name: "model", label: "Model", placeholder: dflt.model ?? "the deployment's" })}`],
+        ["Provider", newBox({ name: "provider", label: "Provider", placeholder: dflt.provider ?? "the deployment's" })],
+        [VENUE_LABEL, html`<select class="select" name="backend" aria-label="${VENUE_LABEL}"><option value="">the deployment's, ${dflt.backend ?? "local"}</option>${blessed.map((name) => html`<option value="${name}">${name}</option>`)}</select>${why("only those blessed here")}${errSlot("backend")}`],
+      ])}<h3 class="wf-h4">While a run goes</h3><ul class="setl ae-set">${["progress", "statusComment", "steer", "recover"].filter((k) => kind !== "schedule" || !["statusComment", "recover"].includes(k)).map((k) => setRow(RUN_OPTION_WORDS[k], `run.${k}`, html`<label class="wf-sw"><input type="checkbox" name="${k}" aria-label="${RUN_OPTION_WORDS[k]}"></label>${errSlot(k)}`))}</ul>${note("Its model pool, image, skills folder, servers and tools are set on its Edit tab once it is saved.")}` }),
+      part({ key: "limits", icon: "spend", title: "Limits", says: `the deployment's: ${dflt.maxCostUsd ? `$${dflt.maxCostUsd} a run` : "no dollar cap"}, ${turnLimitText(turns)} turns`, open: false, body: html`${props([
+        ["Dollars a run, with an API key", html`<span class="ae-lim">${newBox({ name: "maxCostUsd", label: "Dollars a run", placeholder: dflt.maxCostUsd ? `the deployment's $${dflt.maxCostUsd}` : "none" })}<label class="wf-check"><input type="checkbox" name="maxCostUsdNone"> ${NO_LIMIT_WORDS.label}</label></span>`],
+        ["List price a run, on a plan", html`<span class="ae-lim">${newBox({ name: "maxSubscriptionUsd", label: "List price a run", placeholder: "none" })}</span>`],
+        ["Turns a run", html`<span class="ae-lim">${newBox({ name: "maxTurns", label: "Turns a run", type: "turns", placeholder: `the deployment's ${turnLimitText(turns)}` })}<label class="wf-check"><input type="checkbox" name="maxTurnsNone"> ${NO_LIMIT_WORDS.label}</label></span>`],
+      ])}${stopsList(view)}${note(NO_LIMIT_WORDS.keeps)}` }),
+      part({ key: "chain", icon: "chain", title: "Its chain", says: "you merge", body: tile(EDIT_WORDS.chainTile, EDIT_WORDS.chainText) }),
+      part({ key: "jobs", icon: "box", title: "Its jobs get", says: "no project keys; every staged package; no MCP server", body: note("A new automation opts out of its project's keys. Its keys, extensions, servers and tools are switched on its Edit tab once it is saved, each after a preview.") }),
+    ]),
+  ];
+  const acts = elsewhere ? null : html`<div class="tk__acts">${ui.btn({ type: "submit", kind: ["sm", "primary"], icon: "done", label: EDIT_WORDS.save })}</div>`;
+  const recipe = recipeOf(view);
+  return wfCard({ title: EDIT_WORDS.partsTitle, sub: EDIT_WORDS.partsSub, body: html`${recipe === null ? null : say(html`From the recipe <b>${recipe.title}</b>: its fields are filled in, and every one is yours to change.`)}<form class="act" id="${NEW_FORM}" data-action="automation-add" data-structured="trigger" data-field-exact data-slot-to="${NEW_CHANGE_AT}" autocomplete="off"><div class="ae-parts">${parts}</div>${acts}</form>` });
+}
+
+/** `p-wae-preview`: where Save's preview opens, with what it says. */
+export function newChange(view) {
+  if (!mayAdd(view) || ["always", "watch", "learning"].includes(kindOf(view))) return null;
+  return wfCard({ title: EDIT_WORDS.newChangeTitle, sub: shownPath("triggers.json"), body: html`${note(EDIT_WORDS.newChangeFoot)}<div id="${NEW_CHANGE_AT}"></div>` });
+}
+
+/** `p-wae-paste`: lines pasted as JSON, previewed as they are. */
+export function newPaste(view) {
+  if (!mayAdd(view)) return null;
+  return wfCard({ title: EDIT_WORDS.pasteTitle, sub: EDIT_WORDS.pasteSub, body: html`<form class="act" data-action="automation-add" data-field-exact data-slot-to="${NEW_CHANGE_AT}" autocomplete="off"><div class="field"><textarea class="wf-box ae-w" name="entry" data-type="json" rows="4" aria-label="Its lines, as JSON" placeholder='{"on": {"type": "label", "any": ["pi:fix-refund"]}, "run": {"kind": "github", "flow": "fix"}}'></textarea>${errSlot("entry")}</div><div class="tk__acts">${ui.btn({ type: "submit", kind: ["sm"], icon: "edit", label: EDIT_WORDS.pastePreview })}</div></form>${note(EDIT_WORDS.pasteFoot)}` });
+}
+
+/** `p-wae-reach` and `p-wae-labels`: the two tiles of what comes later. */
+export const newReach = (view) => (mayAdd(view) ? wfCard({ title: EDIT_WORDS.reachTitle, body: tile(EDIT_WORDS.reachTile, EDIT_WORDS.reachText) }) : null);
+export const newLabels = (view) => (mayAdd(view) ? wfCard({ title: EDIT_WORDS.labelsTitle, body: tile(EDIT_WORDS.labelsTile, EDIT_WORDS.labelsText) }) : null);
+
+/** New automation's line under its title, or why it is not drawn. */
+export const newTitleLine = (view) => (canAct(view) ? "Say it in a sentence or fill it in; you see the change before it is saved." : EDIT_WORDS.readOnly);

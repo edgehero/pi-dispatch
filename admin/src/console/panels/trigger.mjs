@@ -199,7 +199,7 @@ export const KIND_STAYS_TEXT = "Its kind (run.kind) stays as it is: it follows w
  * an operator on a console that takes changes, on a row the page read whole; a viewer, an agent and a read-only console
  * see the rows above and no form. Secret references are written here and never drawn back into a box.
  */
-function personForms(v, t) {
+export function personForms(v, t) {
   const digest = v.data?.triggerGets?.pageDigest;
   if (!changesOffered(v) || typeof digest !== "string" || !Number.isSafeInteger(v.query?.index)) return html`<p class="muted">${KIND_STAYS_TEXT}</p>`;
   const hidden = (key) => [["index", v.query.index, "int"], ["pageDigest", digest], ...(key === null ? [] : [["key", key]])];

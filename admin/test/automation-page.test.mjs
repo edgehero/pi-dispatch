@@ -113,9 +113,10 @@ test("an agent token reads which items and tasks are this automation's, judged b
 test("What applies links a field of the automation's own to the card on its Edit or History tab that changes it, never to the page it is on", async () => {
   const links = [...panelOf(await drawAutomation(), "p-wa1-applies").matchAll(/<a class="link" href="([^"]+)">Rule 2<\/a>/g)].map((m) => m[1]);
   assert.ok(links.length >= 4, links.join(" "));
-  // Issue #1359 row 4: the form of what its jobs get is on the Edit tab, and a one-shot's Arm again on History's `p-wah-other`.
-  for (const href of links) assert.match(href, /^\/automation\/triggers\/2\/(?:edit#p-trigger-(?:run|edit|gets)|history#p-wah-other)$/, href);
-  assert.ok(links.includes("/automation/triggers/2/edit#p-trigger-run") && links.includes("/automation/triggers/2/edit#p-trigger-gets"));
+  // Issue #1359: each field is a part of the Edit tab (row 5), the part the address names opened, and a one-shot's Arm again on
+  // History's `p-wah-other`.
+  for (const href of links) assert.match(href, /^\/automation\/triggers\/2\/(?:edit#p-wae-(?:it|limits|jobs)|history#p-wah-other)$/, href);
+  assert.ok(links.includes("/automation/triggers/2/edit#p-wae-it") && links.includes("/automation/triggers/2/edit#p-wae-limits"));
 });
 
 test("the mark goes to the bound that holds a job, not to one that could not be read before it", () => {

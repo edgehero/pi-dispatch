@@ -7,293 +7,238 @@
       "el": "p-trigger-gets",
       "kind": "panel",
       "status": "new",
-      "source": "admin/src/console/panels/trigger-gets.mjs#triggerGets",
+      "source": "admin/src/console/panels/automation-edit.mjs#editParts",
       "golden": [
         "panels/trigger-gets.operator",
         "panels/trigger-gets.viewer"
       ],
-      "shows": [
-        "What its jobs get",
-        "as a job of trigger 3 would start, from each host’s last doctor run"
-      ]
+      "as": "p-wae-it",
+      "reason": "moved to an automation's Edit tab, the WorkAutomationEdit card's parts (#1359 row 5): its words are that card's now, and what its jobs get on each machine is History's"
     },
     {
       "el": "p-trigger-gets-how",
       "kind": "panel",
       "status": "new",
-      "source": "admin/src/console/panels/trigger-gets.mjs#triggerGetsHow",
+      "source": "admin/src/console/panels/automation-edit.mjs#editParts",
       "golden": [
         "panels/trigger-gets.operator",
         "panels/trigger-gets.viewer"
       ],
-      "shows": "No tool reaches this action; dispatch_trigger_edit keeps today’s scope."
+      "as": "p-wae-it",
+      "reason": "moved to an automation's Edit tab, the WorkAutomationEdit card's parts (#1359 row 5): its words are that card's now, and what its jobs get on each machine is History's"
     },
     {
       "el": "p-trigger-gets-states",
       "kind": "panel",
       "status": "new",
-      "as": "p-trigger-gets",
-      "source": "admin/src/console/panels/trigger-gets.mjs#triggerGets",
+      "as": "p-wae-it",
+      "source": "admin/src/console/panels/automation-edit.mjs#editParts",
       "golden": [
         "panels/trigger-gets-no-run.operator",
         "panels/trigger-gets-no-flow.operator",
         "panels/trigger-gets-flow-stale.operator"
       ],
-      "reason": "The card draws the other states in one panel. On the page each is the same panel, with its own file and record.",
-      "shows": [
-        "what it brings is known once a run has loaded it"
-      ]
+      "reason": "The card draws the other states in one panel. On the page each is the same panel, with its own file and record.; moved to an automation's Edit tab, the WorkAutomationEdit card's parts (#1359 row 5): its words are that card's now, and what its jobs get on each machine is History's"
     },
     {
       "el": "The hosts: one pill per host, whether its jobs get the same there",
       "kind": "readme",
       "status": "new",
-      "panel": "p-trigger-gets",
-      "source": "admin/src/trigger-gets-view.mjs#triggerGetsOf",
+      "panel": "p-wae-it",
+      "source": "admin/src/console/panels/automation-edit.mjs#editParts",
       "golden": [
         "panels/trigger-gets.operator"
       ],
-      "shows": [
-        "also git-guard, from its overlay",
-        "without git-guard",
-        "unknown"
-      ]
+      "reason": "moved to an automation's Edit tab, the WorkAutomationEdit card's parts (#1359 row 5): its words are that card's now, and what its jobs get on each machine is History's"
     },
     {
       "el": "A host with no publication reads unknown, never the same",
       "kind": "readme",
       "status": "new",
-      "panel": "p-trigger-gets",
-      "source": "admin/src/trigger-gets-view.mjs#triggerGetsOf",
+      "panel": "p-wae-it",
+      "source": "admin/src/console/panels/automation-edit.mjs#editParts",
       "golden": [
         "panels/trigger-gets-unknown-host.operator"
       ],
-      "shows": "has published none, so it reads unknown, never the same."
+      "reason": "moved to an automation's Edit tab, the WorkAutomationEdit card's parts (#1359 row 5): its words are that card's now, and what its jobs get on each machine is History's"
     },
     {
       "el": "A host whose worker publishes that it reads less of the triggers file than the file says holds this file's jobs, and its pill and the note under the pills say so; on such a file, one that publishes no version reads unknown",
       "kind": "readme",
       "status": "new",
-      "panel": "p-trigger-gets",
+      "panel": "p-wae-it",
       "source": "admin/src/trigger-gets-view.mjs#TRIGGER_GETS_WORDS",
       "holds": "pillHolds",
       "golden": [
         "panels/trigger-gets-host-holds.operator"
       ],
-      "shows": [
-        "holds this file’s jobs",
-        "mini1 reads this file only below version 2, so it holds this file’s jobs until it is upgraded.",
-        "Unknown, because nothing says which version of this file it reads: mini2."
-      ]
+      "reason": "moved to an automation's Edit tab, the WorkAutomationEdit card's parts (#1359 row 5): its words are that card's now, and what its jobs get on each machine is History's"
     },
     {
       "el": "Under each row, what the last run had, naming its host, and why it quotes that run",
       "kind": "readme",
       "status": "new",
-      "panel": "p-trigger-gets",
-      "source": "admin/src/loaded-words.mjs#triggerLastRun",
+      "panel": "p-wae-it",
+      "source": "admin/src/console/panels/automation-edit.mjs#editParts",
       "golden": [
         "panels/trigger-gets.operator"
       ],
-      "shows": [
-        "The rows say what the next job gets, from the triggers file.",
-        "Last run on mini1",
-        "Nothing loaded: it was refused before its container started."
-      ]
+      "reason": "moved to an automation's Edit tab, the WorkAutomationEdit card's parts (#1359 row 5): its words are that card's now, and what its jobs get on each machine is History's"
     },
     {
       "el": "Model: provider, model, job cap, allowed models and fallbacks",
       "kind": "readme",
       "status": "new",
-      "panel": "p-trigger-gets",
-      "source": "admin/src/console/panels/trigger-gets.mjs#triggerGets",
+      "panel": "p-wae-it",
+      "source": "admin/src/console/panels/automation-edit.mjs#editParts",
       "golden": [
         "panels/trigger-gets.operator"
       ],
-      "shows": [
-        "Job cap, in dollars",
-        "Blank uses the deployment’s $2; a trigger can only lower it.",
-        "Any model is allowed.",
-        "Add a fallback"
-      ]
+      "reason": "moved to an automation's Edit tab, the WorkAutomationEdit card's parts (#1359 row 5): its words are that card's now, and what its jobs get on each machine is History's"
     },
     {
       "el": "Allowed models and a fallback as chips",
       "kind": "readme",
       "status": "new",
-      "panel": "p-trigger-gets",
-      "source": "admin/src/console/panels/trigger-gets.mjs#triggerGets",
+      "panel": "p-wae-it",
+      "source": "admin/src/console/panels/automation-edit.mjs#editParts",
       "golden": [
         "panels/trigger-gets-long-names.operator"
       ],
-      "shows": "data-gets-list=\"fallbackModels\""
+      "reason": "moved to an automation's Edit tab, the WorkAutomationEdit card's parts (#1359 row 5): its words are that card's now, and what its jobs get on each machine is History's"
     },
     {
       "el": "Flow and skills: a picker and doctor's answer on each host",
       "kind": "readme",
       "status": "new",
-      "panel": "p-trigger-gets",
-      "source": "admin/src/trigger-gets-view.mjs#triggerGetsOf",
+      "panel": "p-wae-it",
+      "source": "admin/src/console/panels/automation-edit.mjs#editParts",
       "golden": [
         "panels/trigger-gets.operator"
       ],
-      "shows": [
-        "name=\"flow\"",
-        "Doctor’s answer:",
-        "A forge’s repository is not on a host, so for that tier read the last run."
-      ]
+      "reason": "moved to an automation's Edit tab, the WorkAutomationEdit card's parts (#1359 row 5): its words are that card's now, and what its jobs get on each machine is History's"
     },
     {
       "el": "A warning when a run went without its flow",
       "kind": "readme",
       "status": "new",
-      "panel": "p-trigger-gets",
-      "source": "admin/src/loaded-words.mjs#triggerLastRun",
+      "panel": "p-wae-it",
+      "source": "admin/src/console/panels/automation-edit.mjs#editParts",
       "golden": [
         "panels/trigger-gets-no-flow.operator"
       ],
-      "shows": "Ran without its flow."
+      "reason": "moved to an automation's Edit tab, the WorkAutomationEdit card's parts (#1359 row 5): its words are that card's now, and what its jobs get on each machine is History's"
     },
     {
       "el": "A warning when doctor found the flow nowhere, before a run has paid to show it",
       "kind": "readme",
       "status": "new",
-      "panel": "p-trigger-gets",
-      "source": "admin/src/trigger-gets-view.mjs#triggerGetsOf",
+      "panel": "p-wae-it",
+      "source": "admin/src/console/panels/automation-edit.mjs#editParts",
       "golden": [
         "panels/trigger-gets-flow-absent.operator"
       ],
-      "shows": [
-        "its flow in no tier",
-        "would not find fix: it is not at the repository’s HEAD, nor in any other tier this trigger loads from."
-      ]
+      "reason": "moved to an automation's Edit tab, the WorkAutomationEdit card's parts (#1359 row 5): its words are that card's now, and what its jobs get on each machine is History's"
     },
     {
       "el": "An answer doctor gave for another version of the triggers file, a renamed flow included, reads unknown and promises no later answer, and no warning stands on it",
       "kind": "readme",
       "status": "new",
-      "panel": "p-trigger-gets",
+      "panel": "p-wae-it",
       "source": "admin/src/trigger-gets-view.mjs#TRIGGER_GETS_WORDS",
       "holds": "answered for another version of the triggers file, so it is unknown there",
       "golden": [
         "panels/trigger-gets-flow-stale.operator"
       ],
-      "shows": [
-        "mini1 answered for another version of the triggers file, so it is unknown there;",
-        "no answer for its flow"
-      ],
-      "reason": "Issue #869. The card draws this state in the states panel; on the page it is the flow row's Doctor’s answer, beside build3's answer for the file as it is."
+      "reason": "Issue #869. The card draws this state in the states panel; on the page it is the flow row's Doctor’s answer, beside build3's answer for the file as it is.; moved to an automation's Edit tab, the WorkAutomationEdit card's parts (#1359 row 5): its words are that card's now, and what its jobs get on each machine is History's"
     },
     {
       "el": "Extensions: the all-off switch for staged packages, a switch per extension, the repository's own shown",
       "kind": "readme",
       "status": "new",
-      "panel": "p-trigger-gets",
-      "source": "admin/src/console/panels/trigger-gets.mjs#triggerGets",
+      "panel": "p-wae-it",
+      "source": "admin/src/console/panels/automation-edit.mjs#editParts",
       "golden": [
         "panels/trigger-gets.operator"
       ],
-      "shows": [
-        "data-gets-flag=\"packages\"",
-        "data-gets-list=\"excludeExtensions\"",
-        "Off leaves it out of these jobs by name: a staged package with its tools, skills, prompt templates and themes, an overlay extension before its code runs. A host without that name loads nothing for it.",
-        "The repository’s own"
-      ]
+      "reason": "moved to an automation's Edit tab, the WorkAutomationEdit card's parts (#1359 row 5): its words are that card's now, and what its jobs get on each machine is History's"
     },
     {
       "el": "MCP servers: a switch per server, with each host, a server some hosts lack flagged",
       "kind": "readme",
       "status": "new",
-      "panel": "p-trigger-gets",
-      "source": "admin/src/trigger-gets-view.mjs#triggerGetsOf",
+      "panel": "p-wae-it",
+      "source": "admin/src/console/panels/automation-edit.mjs#editParts",
       "golden": [
         "panels/trigger-gets-host-lacks.operator"
       ],
-      "shows": [
-        "off on mini1; not on build3; unknown on mini2",
-        "mcp-server-unknown",
-        "mcp-config-invalid",
-        "mcp-secret-unmapped"
-      ]
+      "reason": "moved to an automation's Edit tab, the WorkAutomationEdit card's parts (#1359 row 5): its words are that card's now, and what its jobs get on each machine is History's"
     },
     {
       "el": "Tools: pi's own, a server's and an extension's as chips, report_progress shown",
       "kind": "readme",
       "status": "new",
-      "panel": "p-trigger-gets",
-      "source": "admin/src/trigger-gets-view.mjs#triggerGetsOf",
+      "panel": "p-wae-it",
+      "source": "admin/src/console/panels/automation-edit.mjs#editParts",
       "golden": [
         "panels/trigger-gets.operator"
       ],
-      "shows": [
-        "data-gets-inverse",
-        "data-gets-list=\"excludeExtensionTools\"",
-        "Off removes that tool from these jobs by name, on whichever host brings it.",
-        "report_progress comes with run.progress, in the Edit form: no list removes it."
-      ]
+      "reason": "moved to an automation's Edit tab, the WorkAutomationEdit card's parts (#1359 row 5): its words are that card's now, and what its jobs get on each machine is History's"
     },
     {
       "el": "Removing the last way to a server is refused at pickup as mcp-excluded; the preview refuses it where the file alone decides it, and warns where this host routes it so",
       "kind": "readme",
       "status": "new",
-      "panel": "p-trigger-gets",
-      "source": "admin/src/console/panels/trigger-gets.mjs#triggerGets",
+      "panel": "p-wae-it",
+      "source": "admin/src/console/panels/automation-edit.mjs#editParts",
       "golden": [
         "panels/trigger-gets-long-names.operator"
       ],
-      "shows": "The preview refuses that where the file alone decides it, and warns where this host’s overlay routes it so; another host’s may route it another way."
+      "reason": "moved to an automation's Edit tab, the WorkAutomationEdit card's parts (#1359 row 5): its words are that card's now, and what its jobs get on each machine is History's"
     },
     {
       "el": "Image and secrets, shown and changed where they are",
       "kind": "readme",
       "status": "new",
-      "panel": "p-trigger-gets",
-      "source": "admin/src/trigger-gets-view.mjs#triggerGetsOf",
+      "panel": "p-wae-it",
+      "source": "admin/src/console/panels/automation-edit.mjs#editParts",
       "golden": [
         "panels/trigger-gets.operator"
       ],
-      "shows": [
-        "pi-job:4.3.1 with pi 1.5.0",
-        "Open Secrets"
-      ]
+      "reason": "moved to an automation's Edit tab, the WorkAutomationEdit card's parts (#1359 row 5): its words are that card's now, and what its jobs get on each machine is History's"
     },
     {
       "el": "The bar collects the changes, with Preview the change and Discard",
       "kind": "state",
       "status": "new",
-      "panel": "p-trigger-gets",
-      "source": "admin/src/console/panels/trigger-gets.mjs#triggerGets",
+      "panel": "p-wae-it",
+      "source": "admin/src/console/panels/automation-edit.mjs#editParts",
       "golden": [
         "panels/trigger-gets-changed.operator"
       ],
-      "shows": [
-        "2 changes, not written yet:",
-        "linear on, bash off.",
-        "Preview the change",
-        "Discard"
-      ]
+      "reason": "moved to an automation's Edit tab, the WorkAutomationEdit card's parts (#1359 row 5): its words are that card's now, and what its jobs get on each machine is History's"
     },
     {
       "el": "Discard is the form's reset, and takes a preview of it away",
       "kind": "state",
       "status": "new",
-      "panel": "p-trigger-gets",
-      "source": "admin/src/console/panels/trigger-gets.mjs#triggerGets",
+      "panel": "p-wae-it",
+      "source": "admin/src/console/panels/automation-edit.mjs#editParts",
       "golden": [
         "panels/trigger-gets-changed.operator"
       ],
-      "shows": "type=\"reset\""
+      "reason": "moved to an automation's Edit tab, the WorkAutomationEdit card's parts (#1359 row 5): its words are that card's now, and what its jobs get on each machine is History's"
     },
     {
       "el": "Each change is sent, and nothing else",
       "kind": "state",
       "status": "new",
-      "panel": "p-trigger-gets",
-      "source": "admin/src/console/panels/trigger-gets.mjs#triggerGets",
+      "panel": "p-wae-it",
+      "source": "admin/src/console/panels/automation-edit.mjs#editParts",
       "golden": [
         "panels/trigger-gets.operator"
       ],
-      "shows": "data-structured=\"trigger-gets\""
+      "reason": "moved to an automation's Edit tab, the WorkAutomationEdit card's parts (#1359 row 5): its words are that card's now, and what its jobs get on each machine is History's"
     },
     {
       "el": "Any move of a control closes a preview it no longer matches",
@@ -313,45 +258,45 @@
       "el": "A Confirm elsewhere on the page drops what the card holds, and says so first",
       "kind": "readme",
       "status": "new",
-      "panel": "p-trigger-gets",
-      "source": "admin/src/trigger-gets-view.mjs#TRIGGER_GETS_WORDS",
+      "panel": "p-wae-it",
+      "source": "admin/src/console/panels/automation-edit.mjs#editParts",
       "golden": [
         "panels/trigger-gets-changed.operator"
       ],
-      "shows": "A Confirm elsewhere on this page reloads it, and drops any change not yet written in What its jobs get."
+      "reason": "moved to an automation's Edit tab, the WorkAutomationEdit card's parts (#1359 row 5): its words are that card's now, and what its jobs get on each machine is History's"
     },
     {
       "el": "A viewer reads the same rows with no controls",
       "kind": "readme",
       "status": "new",
-      "source": "admin/src/console/panels/trigger-gets.mjs#triggerGets",
+      "source": "admin/src/console/panels/automation-edit.mjs#editParts",
       "golden": [
         "panels/trigger-gets.viewer"
       ],
-      "panel": "p-trigger-gets",
-      "shows": "An operator changes these on this page, with one preview and one Confirm."
+      "panel": "p-wae-it",
+      "reason": "moved to an automation's Edit tab, the WorkAutomationEdit card's parts (#1359 row 5): its words are that card's now, and what its jobs get on each machine is History's"
     },
     {
       "el": "A read-only console offers no form",
       "kind": "readme",
       "status": "new",
-      "panel": "p-trigger-gets",
-      "source": "admin/src/console/panels/trigger-gets.mjs#triggerGets",
+      "panel": "p-wae-it",
+      "source": "admin/src/console/panels/automation-edit.mjs#editParts",
       "golden": [
         "panels/trigger-gets-read-only.operator"
       ],
-      "shows": "Forms are off on this read-only console."
+      "reason": "moved to an automation's Edit tab, the WorkAutomationEdit card's parts (#1359 row 5): its words are that card's now, and what its jobs get on each machine is History's"
     },
     {
       "el": "No script: the page reads the same and no control works",
       "kind": "readme",
       "status": "new",
-      "panel": "p-trigger-gets",
-      "source": "admin/src/console/panels/trigger-gets.mjs#triggerGets",
+      "panel": "p-wae-it",
+      "source": "admin/src/console/panels/automation-edit.mjs#editParts",
       "golden": [
         "panels/trigger-gets.operator"
       ],
-      "shows": "Enable JavaScript to preview and confirm a change. Reading and navigation work without it."
+      "reason": "moved to an automation's Edit tab, the WorkAutomationEdit card's parts (#1359 row 5): its words are that card's now, and what its jobs get on each machine is History's"
     },
     {
       "el": "The server provides the digest of the entry, read with what the page draws",
@@ -391,83 +336,95 @@
       "el": "One extension left out, in the bar, with its switch off and marked",
       "kind": "readme",
       "status": "new",
-      "panel": "p-trigger-gets",
-      "source": "admin/src/console/panels/trigger-gets.mjs#triggerGets",
+      "panel": "p-wae-it",
+      "source": "admin/src/console/panels/automation-edit.mjs#editParts",
       "golden": [
         "panels/trigger-gets-one-extension-off.operator"
       ],
-      "shows": [
-        "pi-lint left out."
-      ]
+      "reason": "moved to an automation's Edit tab, the WorkAutomationEdit card's parts (#1359 row 5): its words are that card's now, and what its jobs get on each machine is History's"
     },
     {
       "el": "One of an extension's tools off, in the bar, with its chip off",
       "kind": "readme",
       "status": "new",
-      "panel": "p-trigger-gets",
-      "source": "admin/src/console/panels/trigger-gets.mjs#triggerGets",
+      "panel": "p-wae-it",
+      "source": "admin/src/console/panels/automation-edit.mjs#editParts",
       "golden": [
         "panels/trigger-gets-extension-tool-off.operator"
       ],
-      "shows": [
-        "lint_file off."
-      ]
+      "reason": "moved to an automation's Edit tab, the WorkAutomationEdit card's parts (#1359 row 5): its words are that card's now, and what its jobs get on each machine is History's"
     },
     {
       "el": "A name in the file no host shows keeps its row and its switch; a tool the file removes stays a chip",
       "kind": "readme",
       "status": "new",
-      "panel": "p-trigger-gets",
+      "panel": "p-wae-it",
       "source": "admin/src/trigger-gets-view.mjs#TRIGGER_GETS_WORDS",
-      "holds": "named in the file"
+      "holds": "named in the file",
+      "golden": [
+        "panels/automation-edit.operator"
+      ],
+      "reason": "moved to an automation's Edit tab, the WorkAutomationEdit card's parts (#1359 row 5): its words are that card's now, and what its jobs get on each machine is History's"
     },
     {
       "el": "Under \"packages\": false a package's switch is moot, and the row says so",
       "kind": "readme",
       "status": "new",
-      "panel": "p-trigger-gets",
+      "panel": "p-wae-it",
       "source": "admin/src/trigger-gets-view.mjs#TRIGGER_GETS_WORDS",
-      "holds": "off with them"
+      "holds": "off with them",
+      "golden": [
+        "panels/automation-edit.operator"
+      ],
+      "reason": "moved to an automation's Edit tab, the WorkAutomationEdit card's parts (#1359 row 5): its words are that card's now, and what its jobs get on each machine is History's"
     },
     {
       "el": "Two names in the file that mean one entry: a row each, each saying the file also names the other",
       "kind": "readme",
       "status": "new",
-      "panel": "p-trigger-gets",
+      "panel": "p-wae-it",
       "source": "admin/src/trigger-gets-view.mjs#alsoNaming",
-      "holds": "overlayEntryNamed"
+      "holds": "overlayEntryNamed",
+      "golden": [
+        "panels/automation-edit.operator"
+      ],
+      "reason": "moved to an automation's Edit tab, the WorkAutomationEdit card's parts (#1359 row 5): its words are that card's now, and what its jobs get on each machine is History's"
     },
     {
       "el": "A watch rule's job loads nothing a host publishes: no pills, its model and flow, one sentence for what it can use, its image",
       "kind": "readme",
       "status": "new",
-      "panel": "p-trigger-gets",
+      "panel": "p-wae-it",
       "source": "admin/src/trigger-gets-view.mjs#TRIGGER_GETS_WORDS",
       "holds": "watchLoads",
       "golden": [
         "panels/trigger-gets-watch.operator"
       ],
-      "shows": "loads no staged package, no extension of the overlay"
+      "reason": "moved to an automation's Edit tab, the WorkAutomationEdit card's parts (#1359 row 5): its words are that card's now, and what its jobs get on each machine is History's"
     },
     {
       "el": "A rule that only files an issue starts no agent and no container, and says that",
       "kind": "readme",
       "status": "new",
-      "panel": "p-trigger-gets",
+      "panel": "p-wae-it",
       "source": "admin/src/trigger-gets-view.mjs#TRIGGER_GETS_WORDS",
-      "holds": "files an issue with no agent and no container"
+      "holds": "files an issue with no agent and no container",
+      "golden": [
+        "panels/automation-edit.operator"
+      ],
+      "reason": "moved to an automation's Edit tab, the WorkAutomationEdit card's parts (#1359 row 5): its words are that card's now, and what its jobs get on each machine is History's"
     },
     {
       "el": "A file the worker's own parser refuses keeps the form, so the row can be fixed, and every pill reads unknown",
       "kind": "readme",
       "status": "new",
-      "panel": "p-trigger-gets",
+      "panel": "p-wae-it",
       "source": "admin/src/trigger-gets-view.mjs#TRIGGER_GETS_WORDS",
       "holds": "fileRefused",
       "golden": [
         "panels/trigger-gets-file-refused.operator"
       ],
-      "shows": "The worker refuses this file as it stands"
+      "reason": "moved to an automation's Edit tab, the WorkAutomationEdit card's parts (#1359 row 5): its words are that card's now, and what its jobs get on each machine is History's"
     },
     {
       "el": "Trigger 3, its hosts, gh-9575, gh-e9a0, gh-03a9, linear, docs, git-guard, pi-lint and pi-test-runner",
@@ -485,15 +442,12 @@
       "el": "Random model pool",
       "kind": "readme",
       "status": "new",
-      "panel": "p-trigger-gets",
-      "source": "admin/src/console/panels/trigger-gets.mjs#triggerGets",
+      "panel": "p-wae-it",
+      "source": "admin/src/console/panels/automation-edit.mjs#editParts",
       "golden": [
         "panels/trigger-gets-random.operator"
       ],
-      "shows": [
-        "Random candidate pool",
-        "No model is chosen by this preview."
-      ]
+      "reason": "moved to an automation's Edit tab, the WorkAutomationEdit card's parts (#1359 row 5): its words are that card's now, and what its jobs get on each machine is History's"
     }
   ]
 }
