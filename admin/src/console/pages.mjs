@@ -2923,16 +2923,19 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     }
   };
   // Issue #1193: the starters (`starterGalleryView`): the release's own and the ledgers on this computer, no network.
-  // Issue #1324: with each machine's published copy, so a row names a machine whose copy differs, and on a starter's own page its
-  // upgrade and roll back. The machines' read is the one the trigger page makes, cached; one that fails names no machine.
+  // Issue #1324: on the two starters pages, with each machine's published copy, so a row names a machine whose copy differs, and on
+  // a starter's own page its upgrade and roll back. The machines' read is the one the trigger page makes, cached; one that fails
+  // names no machine. Setup, Automations and Updates draw no machine's copy, so their read waits for none.
   const startersRead = async () => {
     if (!reads.includes("starters")) return;
     let hosts = [];
-    try {
-      const got = typeof deps.hostLoads === "function" ? await asked(() => deps.hostLoads()) : null;
-      hosts = Array.isArray(got?.hosts) ? got.hosts : [];
-    } catch {
-      hosts = [];
+    if (name === "starters" || name === "starter") {
+      try {
+        const got = typeof deps.hostLoads === "function" ? await asked(() => deps.hostLoads()) : null;
+        hosts = Array.isArray(got?.hosts) ? got.hosts : [];
+      } catch {
+        hosts = [];
+      }
     }
     try { data.starters = typeof deps.starters === "function" ? await drawn(() => deps.starters({ name: name === "starter" && typeof q?.name === "string" ? q.name : null, hosts })) : null; }
     catch { data.starters = null; }

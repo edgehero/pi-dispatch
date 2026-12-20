@@ -100,7 +100,9 @@ test("an upgrade replaces what is as written, keeps a file and a part a person c
   assert.deepEqual(out.summary.slice(0, 3), ["Upgrade Light dev help to 5.8.0", "Replaces 2 files, adds 2, removes 1; keeps skills/answer/SKILL.md, which you edited", "Replaces fix, adds ci-note, removes tidy; keeps comment, which you changed"]);
   assert.match(out.summary.join(" "), /Offers review, which 5.8.0 adds as optional/);
   assert.match(out.summary.join(" "), /Uses the answers you gave when you applied it: GitHub, acme\/api, the folder .*web\. It runs in project dev-light, whose day cap stays as it is/);
-  assert.ok(out.diffs.some((x) => x.file === "comment: yours, and what 5.8.0 has" && x.before.includes("\"maxCostUsd\": \"0.5\"") && x.after.includes("\"maxCostUsd\": \"1\"")), "the new version beside the person's");
+  const comment = out.plan.view.parts.find((x) => x.key === "comment");
+  assert.deepEqual([comment.before.run.maxCostUsd, comment.after.run.maxCostUsd], ["0.5", "1"], "the new version beside the person's");
+  assert.deepEqual(out.diffs.map((x) => x.file), ["triggers.json"], "a built-in starter's files and parts are on the card that asked; its bar holds the file it writes");
   assert.equal(out.plan.inverseBody.name, "dev-light");
 
   const res = await a.apply(out, PERSON);

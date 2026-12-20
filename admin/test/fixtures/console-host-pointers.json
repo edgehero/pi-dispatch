@@ -33,6 +33,7 @@
         "panels/sandboxes-readonly",
         "panels/secrets-readonly",
         "panels/setup-readonly",
+        "panels/starter-readonly",
         "panels/task-council-read-only",
         "panels/task-folder-change-read-only",
         "panels/task-folder-kept-read-only",

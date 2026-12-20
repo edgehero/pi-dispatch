@@ -368,7 +368,7 @@ function elementEnd(page, at, tag = "section") {
  * `here` is that part, `[its tag, words it holds]`, the last of that tag and mark that opens before them. `fold` is the
  * title of the fold the form stands in, drawn open, as the person who pressed its button had it.
  */
-function openSlotAfter(page, id, { inner = null, label = null, here = null, fold = null }) {
+function openSlotAfter(page, id, { inner = null, label = null, here = null, fold = null, lift = false }) {
   const closed = String(confirmSlotHtml());
   let out = once(page, closed, "", "the shell's closed slot");
   if (fold !== null) {
@@ -381,6 +381,12 @@ function openSlotAfter(page, id, { inner = null, label = null, here = null, fold
   const at = out.indexOf(head);
   assert.ok(at >= 0 && out.indexOf(head, at + 1) < 0, `the page holds panel ${id} once`);
   let end = elementEnd(out, at);
+  // Out of the layout grid the panel stands in, where it says so (`data-slot-after`, `slotAnchor`): after the outermost.
+  if (lift) {
+    const opens = [...out.slice(0, at).matchAll(/<div class="[^"]*" data-slot-after>/g)].filter((m) => elementEnd(out, m.index, "div") > at);
+    assert.ok(opens.length > 0, `panel ${id} stands in a grid marked data-slot-after`);
+    end = elementEnd(out, opens[0].index, "div");
+  }
   if (here !== null) {
     const [tag, words] = here;
     const held = out.indexOf(words, at);
@@ -1115,9 +1121,9 @@ const STARTERS_CONFIRM = Object.freeze({
   // Roll back's, after the upgrade.
   "starter-back-preview.operator": async () => openSlotAfter(await STARTERS_DRAW["starter-back.operator"](), "p-wau-back", { inner: await starterAnswer("starter-rollback", { name: "dev-light" }, { kind: "upgraded" }), here: ["form", "Roll back Light dev help</button>"] }),
   // Apply's: every write, each file in full (p-wau-apply-preview).
-  "starter-apply-preview.operator": async () => openSlotAfter(await STARTERS_DRAW["starter-apply.operator"](), "p-wau-apply", { inner: await starterAnswer("starter-apply", { starters: [{ name: "marketing" }], folder: `${STARTERS_ROOT}/site` }) }),
+  "starter-apply-preview.operator": async () => openSlotAfter(await STARTERS_DRAW["starter-apply.operator"](), "p-wau-apply", { inner: await starterAnswer("starter-apply", { starters: [{ name: "marketing" }], folder: `${STARTERS_ROOT}/site` }), lift: true }),
   // A clash is refused before anything is written: dev-team's label is dev-light's already.
-  "starter-apply-refused.operator": async () => openSlotAfter(await STARTERS_DRAW["starter-apply.operator"](), "p-wau-apply", { inner: await starterAnswer("starter-apply", { starters: [{ name: "dev-team" }], forge: "github", repo: "acme/api" }, { status: 409 }) }),
+  "starter-apply-refused.operator": async () => openSlotAfter(await STARTERS_DRAW["starter-apply.operator"](), "p-wau-apply", { inner: await starterAnswer("starter-apply", { starters: [{ name: "dev-team" }], forge: "github", repo: "acme/api" }, { status: 409 }), lift: true }),
   // From a folder: the digest of what was read, and every file in full.
   "starters-outside-preview.operator": async () => openSlotAfter(await STARTERS_DRAW["starters-states.operator"](), "p-wau-outside", { inner: await starterAnswer("starter-apply", { starters: [{ name: "tiny" }], source: `folder:${STARTERS_ROOT}/incoming/tiny`, folder: `${STARTERS_ROOT}/site` }) }),
   // A source that pins another digest: refused, and nothing is written.

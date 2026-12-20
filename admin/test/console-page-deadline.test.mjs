@@ -394,7 +394,8 @@ const CASES = [
   { page: "artifact", qs: "resident=triage&name=decisions.html&host=build3", label: "a resident's page", starts: { "fleet.residentPages": [0] } },
   { page: "artifact", qs: "id=gh-1&name=report.html", label: "a run's file" },
   { page: "chat", qs: "conv=c0123456789abcdef", label: "a conversation" },
-  { page: "starters" }, { page: "starter", qs: "name=dev-team" },
+  // Issue #1324: the starters pages read each machine's published copy first, which a row names when it differs.
+  { page: "starters", starts: { starters: [1] } }, { page: "starter", qs: "name=dev-team", starts: { starters: [1] } },
 ];
 const queryOf = (c) => {
   const parsed = parsePageQuery(c.page, new URLSearchParams(c.qs ?? ""));

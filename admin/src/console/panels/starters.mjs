@@ -449,6 +449,7 @@ export const STARTER_PANELS = Object.freeze([
  * The starter page's layout: the card's two columns, README and parts beside the form and its files; for one that is applied,
  * its upgrade beside its roll back above them (the card's `wf-two wf-two--wide`).
  */
-export const STARTER_LAYOUT = Object.freeze([{ cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wau-readme", "p-wau-parts"] }, { cls: "wf-stack", items: ["p-wau-apply", "p-wau-files"] }] }, { cls: "wf-stack", items: ["p-wau-upgrade", "p-wau-back"] }]);
-export const STARTER_APPLIED_LAYOUT = Object.freeze([{ cls: "wf-two wf-two--wide", items: ["p-wau-upgrade", { cls: "wf-stack", items: ["p-wau-back"] }] }, { cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wau-readme", "p-wau-parts"] }, { cls: "wf-stack", items: ["p-wau-files", "p-wau-apply"] }] }]);
+// The apply's preview is as wide as the page, under both columns, as the card draws it (`slotAfter`).
+export const STARTER_LAYOUT = Object.freeze([{ cls: "wf-cols", slotAfter: true, items: [{ cls: "wf-stack", items: ["p-wau-readme", "p-wau-parts"] }, { cls: "wf-stack", items: ["p-wau-apply", "p-wau-files"] }] }, { cls: "wf-stack", items: ["p-wau-upgrade", "p-wau-back"] }]);
+export const STARTER_APPLIED_LAYOUT = Object.freeze([{ cls: "wf-two wf-two--wide", items: ["p-wau-upgrade", { cls: "wf-stack", items: ["p-wau-back"] }] }, { cls: "wf-cols", slotAfter: true, items: [{ cls: "wf-stack", items: ["p-wau-readme", "p-wau-parts"] }, { cls: "wf-stack", items: ["p-wau-files", "p-wau-apply"] }] }]);
 export const starterLayoutOf = (view) => (appliedOf(view) !== null && viewOf(view)?.appliedView ? STARTER_APPLIED_LAYOUT : STARTER_LAYOUT);
