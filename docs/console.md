@@ -4176,8 +4176,10 @@ checkpoint); its checkpoint, by the step that wrote it and its size, never its w
 states; and **What it would change**, the tile naming #1268. A paused workflow says that the events it waits for start
 nothing until a person resumes or cancels it. A workflow that stopped for a person is a **Needs you** item (*Workflow
 stopped*, a decision): the one record Home, the Tasks board's Needs you lane, Needs you and its own page draw where Waiting
-would stand, with why in the reason catalog's words, what it spent, that the events it waits for start nothing, and Resume
-and Cancel; its dispatcher's row on Automations counts it. The snapshot reads them from each workflow dispatcher's open
+would stand, with why in the reason catalog's words (one a later worker wrote is said as a reason this console does not
+know), what it spent, that the events it waits for start nothing, and Resume and Cancel. Where its Resume would be refused or
+stop it again at once (its dispatcher's step changed, or its steps, dollars, age or wakes this hour spent), it says what to
+raise or do and offers Cancel alone, by the rule the Resume's preview refuses by. Its dispatcher's row on Automations counts it. The snapshot reads them from each workflow dispatcher's open
 workflows (`workflowsStopped`); a read that failed is a read Needs you says it could not make, never All clear.
 
 A viewer reads every count, each event's rule, the option it answered (by its id), proof and cost, and a workflow's steps,

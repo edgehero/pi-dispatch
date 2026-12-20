@@ -17569,6 +17569,8 @@ activate when registered. `image/runner/test/loader.test.mjs` verifies these cas
   (`workflowStoppedItem`, kind `workflow-stopped`), built once from the snapshot's `workflowsStopped` (the service's
   `stopped()`, each workflow dispatcher's open set, bounded beside the residents' read) and drawn by `needItemHtml` on Home,
   the board's Needs you lane, Needs you and, from its own record, its page; the dispatcher's row on Automations counts it.
+  Where its resume would be refused or stop it again at once (`workflowResumeHold`, the one rule the Resume's preview refuses
+  by), the item says what to raise or do and offers Cancel alone.
   A workflow act's ticket keeps the record's `gen` its preview read, which `controlWorkflow` compares. REJECTED: telling the
   events several dispatchers took from the watch store's findings of today, which costs a read of every finding of every
   shared rule on each page load, and leaves a shadow event that names none unmatched anyway. REJECTED: reading the whole

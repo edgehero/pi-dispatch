@@ -198,3 +198,46 @@ test("Where they meet over an event an earlier worker wrote, which names no find
   const meet = words(panel(await drawDispatchers("", f), "p-wwl-meet"));
   assert.match(meet, /1 event of today names no finding \(a worker of an earlier release wrote it\), so whether another dispatcher took it too is not known\./);
 });
+
+test("a stopped workflow's item never offers a Resume its preview refuses: it says what to raise or do, and offers Cancel alone", async () => {
+  // Each hold the preview refuses by (`workflowResumeHold`), as the snapshot's row reads it.
+  const holdOf = async (workflow) => (await dispatchersFixture(NOW, { over: { workflow: { phase: "review", wakeAt: null, ...workflow } } }).service.stopped()).rows[0].hold?.hold ?? null;
+  assert.equal(await holdOf({ reason: "workflow-steps-spent", step: 6 }), "steps");
+  assert.equal(await holdOf({ reason: "workflow-spend-bound", spentMicros: 950_000 }), "spend");
+  assert.equal(await holdOf({ reason: "workflow-step-failed", startedAt: NOW - 25 * 3_600_000 }), "age");
+  assert.equal(await holdOf({ reason: "workflow-wakes-bound", wakes: [NOW - 50 * 60_000, NOW - 40 * 60_000, NOW - 30 * 60_000, NOW - 20 * 60_000] }), "wakes");
+  assert.equal(await holdOf({ reason: "workflow-step-failed", configDigest: "0".repeat(64) }), "config");
+  assert.equal(await holdOf({ reason: "workflow-steps-spent" }), null, "step 2 of 6: Resume runs step 3");
+  // Steps spent, 6 of 6: on its page, on Home and on the board, what to raise, Cancel, and no Resume.
+  const spent = dispatchersFixture(NOW, { over: { workflow: { phase: "review", reason: "workflow-steps-spent", step: 6, wakeAt: null } } });
+  const page = await drawDispatchers(`id=release-watch&wf=${WORKFLOW_ID}`, spent);
+  const item = panel(page, "p-wwl-steps");
+  assert.match(words(item), /What to do It has run 6 of its 6 steps, so its next step would stop it for a person again: raise maxSteps in its workflow block and resume it, or cancel it/);
+  assert.doesNotMatch(item, /data-action="workflow-resume"|runs step 7/);
+  assert.match(item, /data-action="workflow-cancel"/);
+  assert.match(words(item), /Cancel opens a preview first\./);
+  const snapshot = { queue: {}, parked: [], work: { read: "whole", cards: { you: [], now: [], next: [], done: [] } }, workflowsStopped: await spent.service.stopped() };
+  for (const name of ["overview", "tasks"]) {
+    const home = String((await renderPage(name, { query: {}, session: { name: "ops", role: "operator" }, data: { page: name, now: NOW, snapshot } })).html);
+    assert.doesNotMatch(home, /data-action="workflow-resume"/, `${name}: no Resume that cannot run`);
+    assert.match(home, /data-action="workflow-cancel"/, `${name}: Cancel`);
+  }
+  // The agent's copy keeps the hold's closed word, and its page says it in words of its own.
+  assert.deepEqual(agentReadProjection({ workflowsStopped: snapshot.workflowsStopped }).workflowsStopped.rows[0].hold, { hold: "steps" });
+  // A reason a later worker wrote, which this console's catalog does not know: said as that, never as a step that asked.
+  const later = words(panel(await drawDispatchers(`id=release-watch&wf=${WORKFLOW_ID}`, dispatchersFixture(NOW, { over: { workflow: { phase: "review", reason: "workflow-something-new", wakeAt: null } } })), "p-wwl-steps"));
+  assert.match(later, /It stopped for a person for a reason this console does not know: a worker of a later release wrote it\. It stopped after step 2/);
+  assert.doesNotMatch(later, /asked for a person|workflow-something-new/);
+});
+
+test("a viewer reads what waits for a person as a person's, and a shadow card's options by their ids in words", async () => {
+  const review = dispatchersFixture(NOW, { over: { workflow: { phase: "review", reason: "workflow-steps-spent", wakeAt: null } } });
+  const viewer = words(panel(await drawDispatchers(`id=release-watch&wf=${WORKFLOW_ID}`, review, { role: "viewer" }), "p-wwl-steps"));
+  assert.match(viewer, /Until a person resumes or cancels it, new events of deploys start nothing\./);
+  assert.doesNotMatch(viewer, /Until you/);
+  const paused = words(panel(await drawDispatchers(`id=release-watch&wf=${WORKFLOW_ID}`, dispatchersFixture(NOW, { over: { workflow: { phase: "paused", wakeAt: null } } }), { role: "viewer" }), "p-wwl-steps"));
+  assert.match(paused, /Until a person resumes or cancels it/);
+  const card = words(panel(await drawDispatchers("id=infra-dispatch", dispatchersFixture(NOW), { role: "viewer" }), "p-wwl-learn"));
+  assert.match(card, /May start nothing yet\. Later, only what its file says to do on an answer of investigate/);
+  assert.match(words(panel(await drawDispatchers("id=infra-dispatch"), "p-wwl-learn")), /May start nothing yet\. Later, only what its file says: start triage-incident, read-only/);
+});

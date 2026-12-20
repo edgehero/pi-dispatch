@@ -19,7 +19,7 @@ import { asWritten, isOff, parseTriggersDocument } from "@edgehero/pi-dispatch/t
 import { FINDING_ID_RE, makeDispatcherStore, utcDay } from "@edgehero/pi-dispatch/dispatcher-store";
 import { DISPATCHER_ID_RE } from "@edgehero/pi-dispatch/dispatcher-contract";
 import { makeWorkflowStore, workflowStepJobId } from "@edgehero/pi-dispatch/dispatcher-workflow-store";
-import { controlWorkflow } from "@edgehero/pi-dispatch/dispatcher-workflow-runtime";
+import { controlWorkflow, workflowConfigDigest } from "@edgehero/pi-dispatch/dispatcher-workflow-runtime";
 import { deploymentDollarCaps } from "./dollar-windows.mjs";
 
 /** A workflow id as a query names it: 32 lowercase hex characters. */
@@ -108,6 +108,30 @@ export function workflowForRole(record, role, { checkpointBytes } = {}) {
   return out;
 }
 
+/** What may hold a stopped or paused workflow's resume: a closed word each (`workflowResumeHold`). */
+export const WORKFLOW_RESUME_HOLDS = Object.freeze(["config", "steps", "spend", "age", "wakes"]);
+
+/**
+ * Issue #1359: what would refuse a person's resume of a workflow or stop it for a person again at once, before its next step
+ * spends, by the worker's own rules (`controlWorkflow`, the runtime's pickup), as the triggers file reads now: its dispatcher's
+ * step, waits or inputs changed since it started (`config`), or its steps, dollars, age or wakes this hour spent. `null`, or
+ * `{ hold, words }`: `hold` one of `WORKFLOW_RESUME_HOLDS`, `words` what to raise or do, in pi-dispatch's words and the file's
+ * numbers. The one rule a Resume's preview refuses by and the Needs you item says, so the item never offers a resume that
+ * cannot run.
+ */
+export function workflowResumeHold(record, declaration, now) {
+  const w = declaration?.workflow;
+  if (!w || !record) return null;
+  if (workflowConfigDigest(declaration) !== record.configDigest) return { hold: "config", words: `the step, waits or inputs of ${declaration.id} changed since it started, so it cannot be resumed under them: cancel it, and the next event its watch rules admit starts a new one` };
+  const L = w.limits;
+  if ((record.step ?? 0) + 1 > L.maxSteps) return { hold: "steps", words: `it has run ${L.maxSteps} of its ${L.maxSteps} steps, so its next step would stop it for a person again: raise maxSteps in its workflow block and resume it, or cancel it` };
+  if ((record.spentMicros ?? 0) + (record.heldMicros ?? 0) + (w.step.capMicros ?? 0) > L.maxUsdPerWorkflowMicros) return { hold: "spend", words: `its next step's cap would pass its $${L.maxUsdPerWorkflow}, so it would stop for a person again: raise maxUsdPerWorkflow and resume it, or cancel it` };
+  if (Number.isSafeInteger(record.startedAt) && now - record.startedAt > L.maxAgeHours * 3_600_000) return { hold: "age", words: `it is older than its ${L.maxAgeHours} hours, so its next step would expire it: cancel it, and the next event starts a new one` };
+  const wakes = (Array.isArray(record.wakes) ? record.wakes : []).filter((t) => Number.isSafeInteger(t) && now - t < 3_600_000).length;
+  if (wakes + 1 > L.maxWakesPerHour) return { hold: "wakes", words: `it woke ${wakes} times in the last hour, its limit of ${L.maxWakesPerHour}, so waking it now would stop it for a person again: resume it once an hour has passed, or cancel it` };
+  return null;
+}
+
 /** The watch rules a dispatcher reads, and which of them are switched off now (issue #1359) and so admit no event. */
 function inputsOf({ declaration, rulesOff = [] }) {
   const inputs = declaration.inputs.map((input) => input.watchRule);
@@ -136,7 +160,7 @@ function workflowDispatcherForRole(row, role) {
     },
     ...(row.state ? { open: row.state.open, paused: row.state.paused ? (role === "operator" ? row.state.paused : { by: null, at: row.state.paused.at ?? null }) : null } : { unavailable: true }),
     ...(row.workflows ? { workflows: row.workflows.map((record) => workflowForRole(record, role)) } : {}),
-    ...(row.selected ? { selected: workflowForRole(row.selected.record, role, { checkpointBytes: row.selected.checkpointBytes }) } : {}),
+    ...(row.selected ? { selected: { ...workflowForRole(row.selected.record, role, { checkpointBytes: row.selected.checkpointBytes }), ...(row.selected.hold ? { resumeHold: row.selected.hold } : {}) } } : {}),
   };
 }
 
@@ -301,7 +325,11 @@ export function makeDispatchersService({ redis, triggersPath, now = Date.now, re
       let unread = false;
       for (const d of flows) {
         try {
-          for (const r of await workflows.open(d.id)) if (r?.phase === "review") rows.push({ dispatcher: d.id, wf: r.wfId, reason: typeof r.reason === "string" ? r.reason : null, step: Number.isSafeInteger(r.step) ? r.step : 0, at: Number.isSafeInteger(r.updatedAt) ? r.updatedAt : null, spentMicros: Number.isSafeInteger(r.spentMicros) ? r.spentMicros : 0, wakeEvents: ids(r.wakeEvents).slice(0, 16) });
+          for (const r of await workflows.open(d.id)) {
+            if (r?.phase !== "review") continue;
+            const hold = workflowResumeHold(r, d, now());
+            rows.push({ dispatcher: d.id, wf: r.wfId, reason: typeof r.reason === "string" ? r.reason : null, step: Number.isSafeInteger(r.step) ? r.step : 0, at: Number.isSafeInteger(r.updatedAt) ? r.updatedAt : null, spentMicros: Number.isSafeInteger(r.spentMicros) ? r.spentMicros : 0, wakeEvents: ids(r.wakeEvents).slice(0, 16), ...(hold ? { hold } : {}) });
+          }
         } catch { unread = true; }
       }
       rows.sort((a, b) => (b.at ?? 0) - (a.at ?? 0));
@@ -347,7 +375,8 @@ export function makeDispatchersService({ redis, triggersPath, now = Date.now, re
             recent = await workflows.recent(id, { limit: DISPATCHER_WORKFLOW_ROWS });
             if (wf !== null) {
               const record = await workflows.read(id, wf);
-              if (record) selected = { record, checkpointBytes: await workflows.checkpointBytes(id, wf) };
+              // What would hold its resume (`workflowResumeHold`), for the one stopped for a person or paused, as its Needs you item says.
+              if (record) selected = { record, checkpointBytes: await workflows.checkpointBytes(id, wf), hold: ["review", "paused"].includes(record.phase) ? workflowResumeHold(record, declaration, now()) : null };
               else wfMissing = true;
             }
           } catch { recent = null; selected = null; }
@@ -412,7 +441,7 @@ function agentEvent(e) {
 
 function agentWorkflow(w) {
   const steps = (Array.isArray(w?.steps) ? w.steps : []).map((s) => kept({ n: n(s?.n), startedAt: n(s?.startedAt), endedAt: n(s?.endedAt), next: word(s?.next, ["wait", "finish", "review"]), reason: word(s?.reason), costMicros: n(s?.costMicros), minutes: n(s?.minutes), runId: id(s?.runId) }));
-  return kept({ wfId: typeof w?.wfId === "string" && WORKFLOW_ID_RE.test(w.wfId) ? w.wfId : null, phase: word(w?.phase, WORKFLOW_PHASES), step: n(w?.step), startedAt: n(w?.startedAt), updatedAt: n(w?.updatedAt), wakeAt: n(w?.wakeAt), wokenBy: word(w?.wokenBy, ["event", "timer"]), reason: word(w?.reason), spentMicros: n(w?.spentMicros), heldMicros: n(w?.heldMicros), wakeEvents: ids(w?.wakeEvents), waiting: n(w?.waiting), steps, checkpointStep: n(w?.checkpointStep), checkpointBytes: n(w?.checkpointBytes), stepStartedAt: n(w?.stepStartedAt), startedBy: id(w?.startedBy), findingId: id(w?.findingId), wakes: (Array.isArray(w?.wakes) ? w.wakes : []).filter((t) => Number.isSafeInteger(t)) });
+  return kept({ wfId: typeof w?.wfId === "string" && WORKFLOW_ID_RE.test(w.wfId) ? w.wfId : null, phase: word(w?.phase, WORKFLOW_PHASES), step: n(w?.step), startedAt: n(w?.startedAt), updatedAt: n(w?.updatedAt), wakeAt: n(w?.wakeAt), wokenBy: word(w?.wokenBy, ["event", "timer"]), reason: word(w?.reason), spentMicros: n(w?.spentMicros), heldMicros: n(w?.heldMicros), wakeEvents: ids(w?.wakeEvents), waiting: n(w?.waiting), steps, checkpointStep: n(w?.checkpointStep), checkpointBytes: n(w?.checkpointBytes), stepStartedAt: n(w?.stepStartedAt), startedBy: id(w?.startedBy), findingId: id(w?.findingId), wakes: (Array.isArray(w?.wakes) ? w.wakes : []).filter((t) => Number.isSafeInteger(t)), resumeHold: word(w?.resumeHold?.hold, WORKFLOW_RESUME_HOLDS) ? { hold: w.resumeHold.hold } : null });
 }
 
 /** One dispatcher as an agent token reads it: its ids, numbers, amounts and closed words, never a person's or an event's words. */
@@ -449,6 +478,8 @@ export function agentWorkflowsStopped(value) {
   if (value.none === true) return { none: true };
   const rows = (Array.isArray(value.rows) ? value.rows : []).slice(0, 200).filter((r) => DISPATCHER_ID_RE.test(r?.dispatcher ?? "") && WORKFLOW_ID_RE.test(r?.wf ?? "")).map((r) => ({
     dispatcher: r.dispatcher, wf: r.wf, reason: word(r.reason), step: n(r.step) ?? 0, at: n(r.at), spentMicros: n(r.spentMicros) ?? 0, wakeEvents: ids(r.wakeEvents),
+    // What holds its resume, as its closed word alone: the item says it in words of its own.
+    ...(word(r.hold?.hold, WORKFLOW_RESUME_HOLDS) ? { hold: { hold: r.hold.hold } } : {}),
   }));
   return { rows, ...(typeof value.unreadable === "string" ? { unreadable: true } : {}) };
 }

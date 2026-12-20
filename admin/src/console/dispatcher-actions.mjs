@@ -27,7 +27,7 @@
  * Each is one compare-and-set on the workflow's record (the worker's `controlWorkflow`), so a race with a step or a wake
  * changes nothing and says so.
  */
-import { dispatcherIdRefusal, WORKFLOW_ID_RE } from "../dispatchers-view.mjs";
+import { dispatcherIdRefusal, WORKFLOW_ID_RE, workflowResumeHold } from "../dispatchers-view.mjs";
 import { workflowConfigDigest } from "@edgehero/pi-dispatch/dispatcher-workflow-runtime";
 import { usdText, utcText } from "./panels/common.mjs";
 
@@ -103,23 +103,6 @@ function applyControl(action) {
     if (out?.changed) return { invalid: `Workflow ${shortWorkflowId(wf)} of ${id} changed since the preview (a step ran or ended, it woke, or another person acted), so nothing was changed: preview it again to see it as it is` };
     return { invalid: `${out?.refusal ?? "The workflow could not be changed."} Nothing was changed.` };
   };
-}
-
-/**
- * Issue #1359: what would hold a resumed workflow's next step before it spends, read before its paid preview promises the step:
- * its own bounds as the triggers file reads now (steps, dollars, age, wakes this hour), each a refusal, since the worker would stop
- * it for a person again at once, and its dispatcher's pause, a line, since the step then waits until a person resumes the dispatcher.
- */
-function resumeHolds(record, entry, now) {
-  const L = entry.workflow.limits;
-  const step = (record.step ?? 0) + 1;
-  const cap = entry.workflow.step.capMicros ?? 0;
-  if (step > L.maxSteps) return { refusal: `it has run ${L.maxSteps} of its ${L.maxSteps} steps, so its next step would stop it for a person again: raise maxSteps in its workflow block and resume it, or cancel it` };
-  if ((record.spentMicros ?? 0) + (record.heldMicros ?? 0) + cap > L.maxUsdPerWorkflowMicros) return { refusal: `its next step's cap would pass its $${L.maxUsdPerWorkflow} (${usdText(record.spentMicros ?? 0)} spent), so it would stop for a person again: raise maxUsdPerWorkflow and resume it, or cancel it` };
-  if (Number.isSafeInteger(record.startedAt) && now - record.startedAt > L.maxAgeHours * 3_600_000) return { refusal: `it is older than its ${L.maxAgeHours} hours, so its next step would expire it: cancel it, and the next event starts a new one` };
-  const wakes = (Array.isArray(record.wakes) ? record.wakes : []).filter((t) => Number.isSafeInteger(t) && now - t < 3_600_000).length;
-  if (wakes + 1 > L.maxWakesPerHour) return { refusal: `it woke ${wakes} times in the last hour, its limit of ${L.maxWakesPerHour}, so waking it now would stop it for a person again: resume it once an hour has passed` };
-  return {};
 }
 
 export const DISPATCHER_ACTIONS = [
@@ -253,8 +236,9 @@ export const DISPATCHER_ACTIONS = [
       const short = shortWorkflowId(t.wf);
       if (!["paused", "review"].includes(t.record.phase)) return { unchanged: `Workflow ${short} of ${t.id} is ${phaseWords(t.record)}: it is neither paused nor stopped for review; nothing was changed` };
       if (workflowConfigDigest(t.entry) !== t.record.configDigest) return { refusal: `The step, waits or inputs of ${t.id} changed since workflow ${short} started, so it cannot be resumed under them: cancel it, and the next event its inputs admit starts a new one; nothing was changed`, status: 409 };
-      const held = resumeHolds(t.record, t.entry, typeof ctx.now === "function" ? ctx.now() : Date.now());
-      if (held.refusal) return { refusal: `Workflow ${short} of ${t.id} is not resumed: ${held.refusal}; nothing was changed`, status: 409 };
+      // The rule its Needs you item says (`workflowResumeHold`): a resume that would stop it for a person again at once is refused.
+      const held = workflowResumeHold(t.record, t.entry, typeof ctx.now === "function" ? ctx.now() : Date.now());
+      if (held) return { refusal: `Workflow ${short} of ${t.id} is not resumed: ${held.words}; nothing was changed`, status: 409 };
       const pause = await ctx.a.dispatchers.pauseOf(t.id);
       if (pause.unreadable) return { refusal: DISPATCHER_PAUSE_UNREAD, status: 503, state: "valkey" };
       const L = t.entry.workflow.limits;

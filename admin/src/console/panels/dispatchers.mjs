@@ -544,7 +544,9 @@ export function dispatcherLearn(view) {
   const inputs = rows(row.inputs);
   const off = rows(row.inputsOff);
   const reads = html`the watch ${inputs.length === 1 ? "rule" : "rules"} ${inputs.map((rule, i) => html`${i === 0 ? null : i === inputs.length - 1 ? " and " : ", "}<a class="link" href="${watchHref(rule)}">${rule}</a>${off.includes(rule) ? " (switched off: it admits no event until it is on again)" : null}`)}`;
-  const may = acting.length ? `nothing yet. Later, only what its file says: ${andList(acting.map((o) => (typeof row.would?.[o] === "string" ? row.would[o] : `for ${o}`)))}` : "nothing yet";
+  // An operator reads the file's words for each option; every other role which options have them, by their ids.
+  const words = acting.filter((o) => typeof row.would?.[o] === "string").map((o) => row.would[o]);
+  const may = !acting.length ? "nothing yet" : words.length === acting.length ? `nothing yet. Later, only what its file says: ${andList(words)}` : `nothing yet. Later, only what its file says to do on an answer of ${andList(acting)}`;
   const end = pauseForm(view, row, { kind: ["sm"] });
   return cardHtml({ title: `${row.id}, learning`, sub: row.paused ? "paused" : "in shadow", end, body: html`${stats([
     ["Events admitted", t ? num(n(t.admitted)) : "not known", t ? `today, by ${plural(inputs.length, "watch rule")}` : "its counts could not be read"],
@@ -615,7 +617,7 @@ export function dispatcherSteps(view) {
   const L = row.workflow?.limits ?? {};
   if (wf.phase === "running") items.push(html`<li class="wf-step wf-step--now">${ui.icon("running", { size: "sm" })}<span><b>Step ${num(n(wf.step))} at work${Number.isSafeInteger(wf.stepStartedAt) ? html` since ${clockHtml(wf.stepStartedAt, view.now)}` : null}</b><span class="wf-stepnote">A fresh read-only job, at most $${row.maxCostUsd}; ${usdText(n(wf.heldMicros))} held for it</span></span></li>`);
   else if (wf.phase === "waiting") items.push(html`<li class="wf-step wf-step--now">${ui.icon("hourglass", { size: "sm" })}<span><b>Waiting${steps.length ? html` since ${clockHtml(steps.at(-1).endedAt, view.now)}` : null}</b><span class="wf-stepnote">${Number.isSafeInteger(wf.wakeAt) ? html`Until ${clockHtml(wf.wakeAt, view.now)}` : "Until its time"}${wf.wakeEvents.length ? `, or an event of ${andList(wf.wakeEvents)}, whichever comes first` : ""}. No container, no slot, no credential; no model runs</span></span></li>`);
-  else if (wf.phase === "paused") items.push(html`<li class="wf-step wf-step--now">${ui.icon("pause", { size: "sm" })}<span><b>Paused</b><span class="wf-stepnote">No time and no event wakes it until a person resumes it, and a step in line is refused before it holds anything.${startsNothing(wf)}</span></span></li>`);
+  else if (wf.phase === "paused") items.push(html`<li class="wf-step wf-step--now">${ui.icon("pause", { size: "sm" })}<span><b>Paused</b><span class="wf-stepnote">No time and no event wakes it until a person resumes it, and a step in line is refused before it holds anything.${startsNothing(wf, view?.role === "operator")}</span></span></li>`);
   else if (wf.phase === "starting" || wf.phase === "woken") items.push(html`<li class="wf-step wf-step--now">${ui.icon("running", { size: "sm" })}<span><b>Step ${num(next)} in line</b><span class="wf-stepnote">${wf.phase === "woken" ? (wf.wokenBy === "event" ? "An event woke it. " : "Its time came. ") : ""}It is let in again through every gate before it holds anything</span></span></li>`);
   if (["waiting", "paused"].includes(wf.phase)) items.push(html`<li class="wf-step wf-step--next">${ui.icon("minus", { size: "sm" })}<span><b>Step ${num(next)}${Number.isSafeInteger(L.maxSteps) ? ` of at most ${num(L.maxSteps)}` : ""}</b><span class="wf-stepnote">A fresh job, let in again when it wakes</span></span></li>`);
   const ended = ENDED.includes(wf.phase) ? say(html`${workflowPhaseBadge(wf)} ${wf.reason && REASONS[wf.reason] ? REASONS[wf.reason].sentence : WORKFLOW_STATES.find((x) => x.phases.includes(wf.phase))?.means ?? ""}`) : null;
@@ -627,47 +629,69 @@ export function dispatcherSteps(view) {
   return cardHtml({ title: `Workflow ${workflowName(wf.wfId)}`, sub: html`started by an event of ${wf.startedBy ?? "its watch rules"}${start}`, body: html`${stopped}${ended}<ol class="wf-steps">${items}</ol>${waits}` });
 }
 
-/** Where a workflow stopped for a person: what asked, that the events it waits for start nothing meanwhile, and Resume and Cancel. */
+/** What holds a resume, in words, where only its closed word was handed (an agent token's copy): `workflowResumeHold`'s, shorter. */
+const RESUME_HOLD_WORDS = Object.freeze({
+  config: "its dispatcher's step, waits or inputs changed since it started, so it cannot be resumed under them: cancel it",
+  steps: "it has run all the steps its limit allows, so it would stop again at once: raise maxSteps and resume it, or cancel it",
+  spend: "its next step would pass its dollar limit, so it would stop again at once: raise maxUsdPerWorkflow and resume it, or cancel it",
+  age: "it is older than its age limit, so its next step would expire it: cancel it",
+  wakes: "it woke as often in the last hour as its limit allows: resume it once an hour has passed, or cancel it",
+});
+
 /**
  * Issue #1359 (#1462): a workflow that stopped for a person as the Needs you item (`needs-you.mjs`), the one record Home, the board's
  * Needs you lane and its own page draw: `r` is the snapshot's row (`stopped()`: `{ dispatcher, wf, reason, step, at, spentMicros,
- * wakeEvents }`). Its words are pi-dispatch's own (an id, a step, an amount, the catalog's sentence, the rules it waits for), so a
- * viewer reads them all; Resume (paid) and Cancel are an operator's on a console that takes changes, each with its preview.
+ * wakeEvents, hold }`). Its words are pi-dispatch's own (an id, a step, an amount, the catalog's sentence, the rules it waits for, a
+ * limit's name and number), so a viewer reads them all; Resume (paid) and Cancel are an operator's on a console that takes changes,
+ * each with its preview. Where its resume would be refused or stop it again at once (`hold`, `workflowResumeHold`, the preview's own
+ * rule), it says what to raise or do and offers Cancel alone, never a Resume that cannot run. `here`: drawn on its own page, so no
+ * link to it.
  */
-export function workflowStoppedItem(view, r) {
+export function workflowStoppedItem(view, r, { here = false } = {}) {
   const act = canAct(view);
+  const you = view?.role === "operator";
   const short = workflowName(r.wf);
   const page = pageHref(r.dispatcher, r.wf);
   const step = n(r.step) ?? 0;
-  // The catalog's sentence of its reason, never the code; a step that asked for a person itself has none.
-  const why = typeof r.reason === "string" && REASONS[r.reason] ? REASONS[r.reason].sentence : step > 0 ? `Its step ${num(step)} asked for a person.` : "It stopped before its first step.";
-  const holds = startsNothing({ wakeEvents: r.wakeEvents });
+  // The catalog's sentence of its reason, never the code; a reason a newer worker wrote, which the catalog here does not know, is
+  // said as that; a step that asked for a person itself has none.
+  const why = typeof r.reason === "string" && r.reason !== ""
+    ? REASONS[r.reason]?.sentence ?? "It stopped for a person for a reason this console does not know: a worker of a later release wrote it."
+    : step > 0 ? `Its step ${num(step)} asked for a person.` : "It stopped before its first step.";
+  const holds = startsNothing({ wakeEvents: r.wakeEvents }, you);
+  const held = r.hold && typeof r.hold.hold === "string" ? (typeof r.hold.words === "string" ? r.hold.words : RESUME_HOLD_WORDS[r.hold.hold] ?? null) : null;
   const form = (action, label, kind, icon) => ui.actForm({ action, hidden: [["id", r.dispatcher], ["wf", r.wf]], label, kind, icon });
+  const open = here ? null : ui.btn({ href: page, kind: act ? ["sm", "ghost"] : ["sm"], icon: "chev-r", label: "Open its page" });
+  const todo = held !== null
+    ? `${held.charAt(0).toUpperCase()}${held.slice(1)}`
+    : act ? html`<b>Resume</b> it, which runs step ${num(step + 1)}, or <b>Cancel</b> it` : you ? "resume or cancel it on a console that takes changes" : "a person resumes or cancels it on its page";
+  const acts = !act ? (here ? null : ui.btn({ href: page, kind: ["sm"], icon: "chev-r", label: "Open its page" }))
+    : held !== null ? html`${form("workflow-cancel", `Cancel ${short}`, ["sm", "danger"], "cancel")}${open}`
+      : html`${form("workflow-resume", `Resume ${short}`, ["sm", "primary"], "play")}${form("workflow-cancel", `Cancel ${short}`, ["sm", "danger"], "cancel")}`;
   return {
     kind: "workflow-stopped", dispatcher: r.dispatcher, wf: r.wf, ...(Number.isSafeInteger(r.at) ? { at: r.at } : {}),
-    ref: `${r.dispatcher} ${short}`, refHref: page, rowHref: page,
-    title: `Workflow ${short} of ${r.dispatcher} stopped for ${view?.role === "operator" ? "you" : "a person"}`,
+    ref: `${r.dispatcher} ${short}`, refHref: here ? null : page, rowHref: here ? null : page,
+    title: `Workflow ${short} of ${r.dispatcher} stopped for ${you ? "you" : "a person"}`,
     lead: `${why} It stopped after step ${num(step)}, with ${usdText(n(r.spentMicros) ?? 0)} spent.${holds}`,
     // Its first sentence, for the list's one line: "workflow.limits.maxSteps" is no sentence's end.
     say: why.split(/\.\s/)[0].replace(/\.$/, ""), why: NEED_WHY["workflow-stopped"],
-    todo: act ? html`<b>Resume</b> it, which runs step ${num(step + 1)}, or <b>Cancel</b> it` : view?.role === "operator" ? "resume or cancel it on a console that takes changes" : "a person resumes or cancels it on its page",
-    acts: act ? html`${form("workflow-resume", `Resume ${short}`, ["sm", "primary"], "play")}${form("workflow-cancel", `Cancel ${short}`, ["sm", "danger"], "cancel")}` : ui.btn({ href: page, kind: ["sm"], icon: "chev-r", label: "Open its page" }),
-    after: act ? "Each opens a preview first; Resume is paid." : null,
+    todo, acts,
+    after: act ? (held !== null ? "Cancel opens a preview first." : "Each opens a preview first; Resume is paid.") : null,
   };
 }
 
 /** The Needs you item of the workflow its page draws, stopped for a person, in full (`needItemHtml`): on its own page it leads nowhere. */
 function stoppedHtml(view, row, wf) {
-  const item = workflowStoppedItem(view, { dispatcher: row.id, wf: wf.wfId, reason: wf.reason, step: wf.step, at: wf.updatedAt, spentMicros: wf.spentMicros, wakeEvents: wf.wakeEvents });
-  const here = { ...item, refHref: null, rowHref: null, ...(canAct(view) ? {} : { acts: null }) };
-  return needItemHtml(here, { size: "full", now: view.now, viewer: view?.role !== "operator", solid: true });
+  const item = workflowStoppedItem(view, { dispatcher: row.id, wf: wf.wfId, reason: wf.reason, step: wf.step, at: wf.updatedAt, spentMicros: wf.spentMicros, wakeEvents: wf.wakeEvents, hold: wf.resumeHold ?? null }, { here: true });
+  return needItemHtml(item, { size: "full", now: view.now, viewer: view?.role !== "operator", solid: true });
 }
 
 /**
  * What an open workflow holds back while a person decides it (`admitEvents`: an open workflow that waits for an event's rule takes
  * it, so no new workflow starts for it): said beside Resume where it stopped for a person and where it is paused, as the card asks.
+ * `you`: an operator reads it as theirs to do; every other role, as a person's.
  */
-const startsNothing = (wf) => (Array.isArray(wf.wakeEvents) && wf.wakeEvents.length ? ` Until you resume or cancel it, new events of ${andList(wf.wakeEvents)} start nothing.` : "");
+const startsNothing = (wf, you = true) => (Array.isArray(wf.wakeEvents) && wf.wakeEvents.length ? ` Until ${you ? "you resume or cancel" : "a person resumes or cancels"} it, new events of ${andList(wf.wakeEvents)} start nothing.` : "");
 
 const controlForm = (row, wf, action, label, kind, icon) => ui.actForm({ action, hidden: [["id", row.id], ["wf", wf.wfId]], label, kind, icon });
 
