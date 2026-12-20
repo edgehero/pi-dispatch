@@ -578,6 +578,7 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     reportWithdrawn: "If the To do still asks, it is in Needs you, where you can report it again.",
     answerWithdrawn: "If its request still asks, it is in Needs you, where you can answer it again.",
     residentAnswer: "The resident's own worker writes the answer into its /inbox, while it runs or at its next start; no run starts, so there is nothing to cancel.",
+    residentReport: "Its own worker writes the report into its /inbox, while it runs or at its next start; no run starts, so there is nothing to withdraw.",
     withdrawn: "Send the message again if you still mean it.",
     questionWithdrawn: "The flow opens the question again the next time it asks it.",
     todoReleased: "Hold it again until a day, with a note of your own: none of the old one is kept.",
@@ -2791,7 +2792,9 @@ test("trigger add, trigger edit and a resident's entry say a model this host's C
   assert.doesNotMatch(offered.json().summary.join("\n"), /not offered/);
   const desk = await c.act("resident-add", { name: "sorter", purpose: "sorts", command: "/triage --since 1h", models: ["openai/gpt-5.4-mini"], dayHoldUsd: "0.30", heartbeat: false });
   assert.equal(desk.status, 200, desk.text);
-  assert.match(desk.json().summary.join("\n"), line);
+  // Issue #1359 (the WorkResidentEdit card): an always-on automation's preview names it, the refusal its start would give and that
+  // Confirm still works.
+  assert.match(desk.json().summary.join("\n"), /sorter would be refused as auth-model-not-offered on this console's host: openai\/gpt-5\.4-mini is not offered by the ChatGPT sign-in openai is bound to there \(its Codex catalog\)\. It offers openai\/gpt-.*\. The preview says this, and Confirm still works: another machine may use a key for it\./);
   await c.both("trigger-add", { trigger: { kind: "label", labels: ["x"], flow: "f", provider: "openai", model: "gpt-5.6-luna" } });
   const edit = await c.act("trigger-edit", { index: 0, provider: "openai", model: "gpt-5.4-mini" });
   assert.equal(edit.status, 200, edit.text);
@@ -3946,7 +3949,7 @@ test("issue #1166: question-answer's two previews: a skill's question is a paid 
   assert.ok(String(doneBannerHtml(change)).includes(` No undo: ${esc(UNDO_SENTENCES.residentAnswer)}</p>`));
   assert.equal(ACTIONS.find((a) => a.name === "question-answer").paid, true, "the action itself stays paid");
   // Issue #1266: and a message to a resident, free for a writer or a side with no model.
-  assert.deepEqual(ACTIONS.filter((a) => a.mayBeFree === true).map((a) => a.name), ["question-answer", "resident-message", "task-create", "project-edit", "project-follow-ups", "project-delete", "trigger-environment-edit", "trigger-run-set", "trigger-follow-up"], "the actions that opt in");
+  assert.deepEqual(ACTIONS.filter((a) => a.mayBeFree === true).map((a) => a.name), ["question-answer", "todo-report", "resident-message", "task-create", "project-edit", "project-follow-ups", "project-delete", "trigger-environment-edit", "trigger-run-set", "trigger-follow-up"], "the actions that opt in");
 });
 
 // Issue #1175: an answer or a withdrawal this console wrote drops the fleet reader's question reads before the redraw it

@@ -44,6 +44,9 @@ export const RESIDENT_ENTRY_FIELDS = Object.freeze(["name", "purpose", "command"
 // (issue #1359) change other entries' exchange and messages, which are a person's to change.
 export const RESIDENT_PERSON_ONLY_FIELDS = Object.freeze(["image", "egress", "secrets", "secretsProfile", "forge", "folder", "worker", "venue", "console", "exchange", "privateEndpoints", "secretFiles", "reads", "messages", "forgeRead", "unset", "unpair", "partners"]);
 const NAME_RE = /^[a-z][a-z0-9-]{0,22}[a-z0-9]$/;
+/** Issue #1359: the name the console's own page of adding one holds (`PAGE_PATHS["resident-new"]`), refused to an added entry. */
+export const RESIDENT_NEW_PAGE_NAME = "new";
+export const RESIDENT_NEW_NAME_REFUSAL = "The name new is this page's own address, so no automation can have it; choose another name.";
 const DIGEST_RE = /^[a-z0-9][a-z0-9._/:-]{0,255}@sha256:[0-9a-f]{64}$/;
 /** The registry the project publishes its job image to: its digest is preferred among a host's. */
 const RELEASE_IMAGE = "ghcr.io/edgehero/pi-job@";
@@ -259,6 +262,44 @@ export function residentWidenings(before = {}, after = {}) {
   return lines;
 }
 
+/** Issue #1359: each field of an entry as a preview names it (the WorkResidentEdit card's groups' words). */
+const FIELD_WORDS = Object.freeze({
+  purpose: "What it does", command: "Command", project: "Project", models: "Models", dayHoldUsd: "A day at most", image: "Image", worker: "Machine",
+  venue: "Venue", folder: "Folder", memory: "Memory", cpus: "CPUs", heartbeat: "Heartbeat", restart: "Restarts", egress: "Hosts it may reach",
+  secrets: "Secrets", secretsProfile: "Secrets profile", privateEndpoints: "Private endpoints", reads: "What it reads", forgeRead: "Issue text",
+  messages: "Messages", exchange: "Exchange", pages: "Its page", forge: "Forge token", secretFiles: "File secrets", starter: "Starter", console: "The Assistant",
+});
+
+/** A field's value in a preview's words: a list by its members, a day's money in dollars, a secret by its names alone, never its reference. */
+function valueWords(key, value) {
+  if (value === undefined) return "left to its default";
+  if ((key === "secrets" || key === "secretFiles") && value !== null && typeof value === "object") return `by name ${namesOf(value).join(", ") || "none"}`;
+  if (key === "dayHoldUsd") return `$${value}`;
+  if (key === "purpose") return "its words";
+  if (key === "image" && typeof value === "string") return value.replace(/@sha256:([0-9a-f]{12})[0-9a-f]+$/, "@sha256:$1…");
+  if (Array.isArray(value)) return value.length === 0 ? "none" : value.join(", ");
+  if (value !== null && typeof value === "object") return JSON.stringify(canonical(value)).replace(/"/g, "").replace(/,/g, ", ").replace(/:/g, ": ");
+  return String(value);
+}
+
+/**
+ * Issue #1359 (the WorkResidentEdit card): each change of an edit in words, one line a field, in the card's order of its groups, before
+ * the widenings, which say on their own line what it may now do that it could not. A secret's reference never stands in it.
+ */
+export function residentChanges(before = {}, after = {}) {
+  const same = (a, b) => JSON.stringify(canonical(a ?? null)) === JSON.stringify(canonical(b ?? null));
+  const keys = Object.keys(FIELD_WORDS).filter((k) => !same(before[k], after[k]));
+  return keys.map((k) => (k === "purpose" ? "What it does: in new words" : (k === "secrets" || k === "secretFiles") && namesOf(before[k]).join() === namesOf(after[k]).join() ? `${FIELD_WORDS[k]}: written again, the same names` : `${FIELD_WORDS[k]}: ${valueWords(k, before[k])} to ${valueWords(k, after[k])}`));
+}
+
+/** What an added entry reaches, reads and makes, in a preview's words: its hosts, its keys by its worker, the repositories it reads, its folder. */
+function addedLines(entry) {
+  const hosts = namesOf(entry.egress);
+  const repos = namesOf(entry.reads?.repos);
+  const keys = Array.isArray(entry.models) && entry.models.length > 0 ? `, with the keys its worker, ${entry.worker}, holds for it` : "";
+  return [`It reaches ${hosts.length === 0 ? "no host but what its model endpoints grant" : `${hosts.join(", ")} only`}${keys}, and ${repos.length === 0 ? "reads no repository" : `reads ${repos.join(", ")}`}.`, `Its folder ${entry.folder} is made now, 0700, and stays when it is deleted.`];
+}
+
 const residentsText = (raw) => `${JSON.stringify({ residents: raw.residents ?? {} }, null, 2)}\n`;
 
 /**
@@ -288,6 +329,8 @@ export function createResidentEntryActions({ paths, fs = nodeFs, now = Date.now,
     const consoleEntry = Object.keys(block).find((n) => block[n]?.console === true) ?? null;
     const name = op === "fleet-chat-declare" ? "fleet-chat" : body.name;
     if (typeof name !== "string" || !NAME_RE.test(name) || name.includes("pi-")) return refuse("A resident's name is 2 to 24 of a-z, 0-9 and -, starting with a letter, never holding pi-.");
+    // Issue #1359: `new` is the address of New always-on automation (`/automation/residents/new`), so no automation added here takes it.
+    if (op === "resident-add" && name === RESIDENT_NEW_PAGE_NAME) return refuse(RESIDENT_NEW_NAME_REFUSAL);
     const exists = Object.hasOwn(block, name);
     if (chat && (name === consoleEntry || body.console !== undefined)) return refuse("The fleet chat never changes its own entry.", 403);
     let entry = null;
@@ -396,13 +439,17 @@ export function createResidentEntryActions({ paths, fs = nodeFs, now = Date.now,
       op === "resident-delete" ? `Its worker stops it on its next tick; its folder ${block[name]?.folder ?? ""} and its pages stay.` : op === "resident-edit" ? "Its worker restarts it in a new segment, which may spend from its day hold." : `Its worker, ${entry.worker}, starts it on its next tick${entry.dayHoldUsd ? `, holding up to $${entry.dayHoldUsd} of the day` : ""}.`,
       ...(op === "resident-delete" && partners.length > 0 ? [`${losesText(partners, name)}. ${partners.length === 1 ? "It stays" : "Each stays"}, and no longer names ${name}.`, restartsText(partners)] : []),
       ...(op === "resident-delete" ? withdrawnText(waiting) : []),
+      // Issue #1359 (the WorkResidentEdit card): what one added from nothing reaches and reads, and that its folder is made now.
+      ...(op === "resident-add" && partners.length === 0 ? addedLines(entry) : []),
       ...(op === "resident-add" && partners.length > 0 ? [`${gainsText(partners, name)}, as before the delete. Nothing else of ${partners.length === 1 ? "it" : "them"} changes.`, restartsText(partners), ...partners.filter((p) => p.lost.exchange).map((p) => exchangeBackText(p.name, name, p.entry.exchange))] : []),
       ...(entry?.image ? [`Image ${entry.image.replace(/@sha256:([0-9a-f]{12})[0-9a-f]+$/, "@sha256:$1…")}`] : []),
-      // Issue #1293 (PR 7): what the change lets it reach or run that it could not, each on its own line.
-      ...(op === "resident-edit" ? residentWidenings(block[name], entry) : []),
+      // Issue #1359: each change in words (the WorkResidentEdit card); issue #1293 (PR 7): then what the change lets it reach or
+      // run that it could not, each on its own line.
+      ...(op === "resident-edit" ? [...residentChanges(block[name], entry), ...residentWidenings(block[name], entry)] : []),
       ...(chat ? ["Asked by the fleet chat, in your conversation: read every field before you confirm."] : []),
       // Issue #1252: a model this host's ChatGPT sign-in does not offer is said here, before the resident starts and fails.
-      ...(op === "resident-delete" || typeof ctx.catalogNotes !== "function" ? [] : ctx.catalogNotes((Array.isArray(entry?.models) ? entry.models : []).map((m) => (typeof m === "string" ? m : m?.ref)))),
+      // Issue #1359: in the words of an always-on automation's preview (the WorkResidentEdit card), naming it.
+      ...(op === "resident-delete" || typeof ctx.catalogNotes !== "function" ? [] : ctx.catalogNotes((Array.isArray(entry?.models) ? entry.models : []).map((m) => (typeof m === "string" ? m : m?.ref)), name)),
     ];
     const created = op === "resident-add" || op === "fleet-chat-declare" ? entry.folder : null;
     return {

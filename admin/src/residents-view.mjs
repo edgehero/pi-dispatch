@@ -624,7 +624,7 @@ export function residentPageQuestionsView(page, records, { role, name } = {}) {
     // or a block a secret stood in held back and counted), an operator's as its words are; none before the worker asks it.
     // Rejected: the page's own block, which held what the record holds back.
     const request = current?.request && typeof current.request === "object" ? (({ askedRunId: _a, ...r }) => r)(current.request) : null;
-    return { ...viewer, key: q.key, question: q.question, item: q.item ?? null, request, choices: Array.isArray(q.choices) ? q.choices.map((c) => ({ ...c })) : null, answer: words?.answer ? { by: words.answer.by, at: words.answer.at, decision: words.answer.decision, choice: words.answer.choice, text: words.answer.text, decisionId: typeof answer?.decisionId === "string" ? answer.decisionId : null } : null };
+    return { ...viewer, key: q.key, question: q.question, item: q.item ?? null, request, choices: Array.isArray(q.choices) ? q.choices.map((c) => ({ ...c })) : null, answer: words?.answer ? { by: words.answer.by, at: words.answer.at, decision: words.answer.decision, choice: words.answer.choice, text: words.answer.text, ...(words.answer.report ? { report: words.answer.report } : {}), decisionId: typeof answer?.decisionId === "string" ? answer.decisionId : null } : null };
   });
 }
 
@@ -904,6 +904,23 @@ export function residentEntryFormDigest(text, name) {
   return createHash("sha256").update(JSON.stringify(canonicalOf(raw))).digest("hex");
 }
 
+/**
+ * Issue #1359 (the WorkResidentEdit card): an entry's fields as its form draws them, for an operator's Edit tab: every field as
+ * the file holds it, but `secrets` and `secretFiles` by their names alone, since a reference is never shown back and is written
+ * again to change it. Null where the file holds no such entry.
+ */
+export function residentEntryFormOf(text, name) {
+  let raw;
+  try {
+    raw = JSON.parse(text)?.residents?.[name];
+  } catch {
+    return null;
+  }
+  if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const names = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === "string") : v !== null && typeof v === "object" ? Object.keys(v) : []);
+  return Object.freeze(Object.fromEntries(Object.entries(raw).map(([key, value]) => [key, key === "secrets" || key === "secretFiles" ? Object.freeze(names(value)) : structuredClone(value)])));
+}
+
 export function residentEntryText(text, name) {
   let raw;
   try {
@@ -989,6 +1006,8 @@ export function readResidentLocal({ name, triggersPath, logsDir, residentsDir, a
   // Issue #1293 (PR 7): the digest of the entry as the file holds it, which a person's form on its page carries
   // (`resident-edit`'s `expectedDigest`), so an entry changed since the page was drawn is refused at the preview.
   if (operator) out.entryDigest = residentEntryFormDigest(block.text, name);
+  // Issue #1359: and its fields as its Edit tab's form draws them, an operator's as its entry is (`residentEntryFormOf`).
+  if (operator) out.entryForm = residentEntryFormOf(block.text, name);
   // Issue #1359: the entries that name it, for its Delete of a pair, an operator's as its entry is.
   if (operator) out.namedBy = residentNamedBy(block.entries, name);
   if (here) {

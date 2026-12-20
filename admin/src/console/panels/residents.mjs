@@ -29,6 +29,7 @@ import { formatMicros } from "@edgehero/pi-dispatch/money";
 import { RESIDENT_EGRESS_UNREAD_TEXT, RESIDENT_STATES, residentEgressLostText } from "@edgehero/pi-dispatch/resident-view";
 import { RESIDENT_KEEPING_STATES, RESIDENT_NEED_KINDS, agentResidents, killSwitchOver, residentAsks, residentLastSaid, residentNeedKinds, residentPageState, residentPauseWords, residentsForRole, residentsSwitchNote } from "../../residents-view.mjs";
 import { notionalBasisText } from "../../notional-basis.mjs";
+import { notOfferedRefs } from "../../held-models.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { NEXT_REFRESH_TEXT, ageText, canAct, clockHtml, timeHtml, unreadText } from "./common.mjs";
@@ -312,6 +313,9 @@ export function stateSentence(r, view, unsure, { running = true } = {}) {
       return { tone: "attention", icon: "pause", text: html`Paused at ${clockOf(r.paused.at)}: ${residentPauseWords(r.paused, { names: operator })}. Resume starts it from its entry.` };
     }
     case "refused": {
+      // Issue #1359: a model its sign-in does not offer is named, so the refusal says which of its models to change.
+      const unoffered = operator && r.reason === "auth-model-not-offered" ? notOfferedRefs(list(r.models).map((m) => m?.ref)) : [];
+      if (unoffered.length > 0) return { tone: "refused", icon: "refused", text: html`Refused (<span class="code">${r.reason}</span>): its sign-in does not offer ${unoffered.map((ref, i) => html`${i > 0 ? ", " : null}<span class="code">${ref}</span>`)}. Change its entry's models to ones the sign-in offers (doctor lists them). Its worker tries again on its own.` };
       const fix = operator && typeof r.reason === "string" ? RESIDENT_REFUSAL_FIX[r.reason] ?? null : null;
       if (operator && typeof r.reason === "string") return { tone: "refused", icon: "refused", text: html`Refused (<span class="code">${r.reason}</span>). ${fix ?? "A reason this console does not know: doctor on its host says more"}. Its worker tries again on its own.` };
       return { tone: "refused", icon: "refused", text: REFUSED_VIEWER_TEXT };

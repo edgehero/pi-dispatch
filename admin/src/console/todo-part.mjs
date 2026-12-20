@@ -73,6 +73,10 @@ export const TODO_WORDS = Object.freeze({
   stops: "What stops you",
   agent: "the agent",
   waits: "Until then it waits in In line and holds no slot. Follow-ups on this task wait too, until it is reported.",
+  // Issue #1462: an always-on automation's, which nothing waits behind but the automation itself.
+  waitsHere: "Until then it asks nobody, and nothing starts.",
+  inbox: "Your report reaches its inbox: no run starts.",
+  noScriptHere: "Reading works without JavaScript. Ticking a step, a day and a report need it.",
   followUps: "Follow-ups on it wait too, until this is reported.",
   noSlot: "no slot held",
   fails: "The run of a report did not start",
@@ -306,7 +310,7 @@ export function todoLinks(question, { href, now = null, solid = false, most = 3 
 }
 
 /** What follows them on a row: where Done leads, what does not settle it and, for one person, who may. */
-export const todoAfterText = (item, todo) => `Done asks what to tell pi. A comment on ${item} does not settle it.${typeof todo?.for === "string" ? ` For ${todo.for}: every operator sees it, and any may report it.` : ""}`;
+export const todoAfterText = (item, todo, { resident = null } = {}) => `${resident !== null ? `Done asks what to tell ${resident}. Your report reaches its inbox: it starts no run.` : `Done asks what to tell pi. A comment on ${item} does not settle it.`}${typeof todo?.for === "string" ? ` For ${todo.for}: every operator sees it, and any may report it.` : ""}`;
 
 /**
  * The days a hold may name at `now`, `{ first, last, session }`: from tomorrow, at most `TODO_HOLD_MAX_MS` ahead, and where the run
@@ -351,6 +355,8 @@ const orderNote = (todo) => (todo?.hold?.kind === "ordered" ? todo.hold.note ?? 
  */
 function reportForm(p, view, todo, { id, at, lands, limits, picked, days: open, solid, hold }) {
   const q = p.question;
+  // Issue #1462: an always-on automation's To do: no run goes on with its report, which reaches its inbox, and nothing waits in In line.
+  const resident = typeof p.resident === "string" ? p.resident : null;
   const days = hold?.kind === "ordered" ? null : open;
   const kept = todo?.returned ?? null;
   const cameBack = todoCameBack(q, view.now)?.kind === "ordered";
@@ -358,11 +364,11 @@ function reportForm(p, view, todo, { id, at, lands, limits, picked, days: open, 
   const pis = (words) => html`${words} <span class="ny__who">· ${TODO_WORDS.agent}</span>. `;
   const effects = todo?.effects ?? {};
   const options = [
-    ...(days === null ? [] : [{ value: "_wait", action: "todo-hold", send: "hold", posts: "ordered", picked: picked === "ordered", label: cameBack ? TODO_WORDS.notYet : TODO_WORDS.ordered, effect: `It ${hold !== null ? "goes on waiting in In line" : `leaves Needs you${cameBack ? " again" : " and waits in In line"}`} until the day you give, ${boundText(days)}, and holds no slot; that day it asks you: Did it arrive?` }]),
-    { value: "_done", action: "todo-report", send: "outcome", posts: "done", picked: picked === "done", label: TODO_WORDS.done, effect: html`${effects.done ? pis(effects.done) : "pi goes on with your report. "}${runText(limits, "One more run")}` },
-    { value: "_words", action: "todo-report", send: "outcome", posts: "cannot", picked: picked === "cannot", label: TODO_WORDS.cannot, effect: html`${effects.cannot ? pis(effects.cannot) : null}${runText(limits, effects.cannot ? "Your words go to pi: one more run" : "Your words go to pi, which plans again: one more run")}` },
+    ...(days === null ? [] : [{ value: "_wait", action: "todo-hold", send: "hold", posts: "ordered", picked: picked === "ordered", label: cameBack ? TODO_WORDS.notYet : TODO_WORDS.ordered, effect: resident !== null ? `It ${hold !== null ? "goes on waiting" : `leaves Needs you${cameBack ? " again" : ""}`} until the day you give, ${boundText(days)}, and asks nobody; that day it asks you: Did it arrive?` : `It ${hold !== null ? "goes on waiting in In line" : `leaves Needs you${cameBack ? " again" : " and waits in In line"}`} until the day you give, ${boundText(days)}, and holds no slot; that day it asks you: Did it arrive?` }]),
+    { value: "_done", action: "todo-report", send: "outcome", posts: "done", picked: picked === "done", label: TODO_WORDS.done, effect: resident !== null ? html`${effects.done ? pis(effects.done) : `${resident} goes on with your report. `}${TODO_WORDS.inbox}` : html`${effects.done ? pis(effects.done) : "pi goes on with your report. "}${runText(limits, "One more run")}` },
+    { value: "_words", action: "todo-report", send: "outcome", posts: "cannot", picked: picked === "cannot", label: TODO_WORDS.cannot, effect: resident !== null ? html`${effects.cannot ? pis(effects.cannot) : `Your words go to ${resident}, which plans again. `}${TODO_WORDS.inbox}` : html`${effects.cannot ? pis(effects.cannot) : null}${runText(limits, effects.cannot ? "Your words go to pi: one more run" : "Your words go to pi, which plans again: one more run")}` },
   ];
-  const note = (label, value) => ({ name: "note", label, control: (cell) => ui.textarea({ id: cell, name: "note", rows: 2, maxlength: TODO_NOTE_MAX, placeholder: "Anything pi should know", value }) });
+  const note = (label, value) => ({ name: "note", label, control: (cell) => ui.textarea({ id: cell, name: "note", rows: 2, maxlength: TODO_NOTE_MAX, placeholder: `Anything ${resident ?? "pi"} should know`, value }) });
   const ofDone = kept?.outcome === "done" ? kept : {};
   const back = [
     ...(asks.reference ? [{ name: "reference", label: named(asks.reference, "a number to find it by"), control: (cell) => ui.input({ id: cell, name: "reference", maxlength: TODO_REFERENCE_MAX, value: ofDone.reference ?? null }) }] : []),
@@ -373,25 +379,27 @@ function reportForm(p, view, todo, { id, at, lands, limits, picked, days: open, 
     ...(back.length === 0 ? [] : [{ with: "_done", cells: back }]),
     // A note is always taken, named or not: a person may have done it another way than pi thought.
     { with: "_done", cells: [note(asks.note ? "Note" : "Note, if any", ofDone.note ?? "")] },
-    { with: "_words", cells: [{ name: "note", label: TODO_WORDS.stops, control: (cell) => ui.textarea({ id: cell, name: "note", rows: 2, maxlength: TODO_NOTE_MAX, placeholder: "pi plans again with your words", needed: true, value: kept?.outcome === "cannot" ? kept.note ?? "" : "" }) }] },
+    { with: "_words", cells: [{ name: "note", label: TODO_WORDS.stops, control: (cell) => ui.textarea({ id: cell, name: "note", rows: 2, maxlength: TODO_NOTE_MAX, placeholder: `${resident ?? "pi"} plans again with your words`, needed: true, value: kept?.outcome === "cannot" ? kept.note ?? "" : "" }) }] },
   ];
   const never = open === null ? html`<p class="ny__s">It cannot wait for a later day: pi goes on in the conversation it saved, which can be resumed until ${todoDayText(todo?.sessionUntil)}.</p>` : null;
   const remind = days === null || cameBack || hold !== null ? null : ui.btn({ href: at("remind"), kind: ["sm", "ghost"], icon: "clock", label: TODO_WORDS.remind });
-  return ui.requestForm({ action: "todo-report", id, anchor: todoAnchor(q.id), hidden: idsOf(q), options, fields, above: never, icon: picked === "ordered" && days !== null ? "clock" : "comment", submit: html`<span data-way-said data-tell="${TODO_WORDS.send}" data-wait="${TODO_WORDS.wait}">${picked === "ordered" && days !== null ? `${TODO_WORDS.wait} that day` : TODO_WORDS.send}</span>`, solid, also: remind, lands, unscripted: TODO_WORDS.noScript, after: html`It opens a preview first. Report it here, or with <span class="code">pi-dispatch chat ${p.jobId}</span>: a comment on ${itemText(p)} does not settle it.` });
+  const after = resident !== null ? `Tell pi opens a preview first. Your report reaches ${resident}'s inbox: it starts no run and spends nothing.` : html`It opens a preview first. Report it here, or with <span class="code">pi-dispatch chat ${p.jobId}</span>: a comment on ${itemText(p)} does not settle it.`;
+  return ui.requestForm({ action: "todo-report", id, anchor: todoAnchor(q.id), hidden: idsOf(q), options, fields, above: never, icon: picked === "ordered" && days !== null ? "clock" : "comment", submit: html`<span data-way-said data-tell="${TODO_WORDS.send}" data-wait="${TODO_WORDS.wait}">${picked === "ordered" && days !== null ? `${TODO_WORDS.wait} that day` : TODO_WORDS.send}</span>`, solid, also: remind, lands, unscripted: resident !== null ? TODO_WORDS.noScriptHere : TODO_WORDS.noScript, after });
 }
 
 /** A day to be asked again on: a reminder, or another day for one that is ordered. */
 function dayForm(p, view, todo, { id, at, lands, kind, days, hold }) {
   const q = p.question;
+  const resident = typeof p.resident === "string" ? p.resident : null;
   const ordered = kind === "ordered";
   // Another day for what was said before keeps who said it and when, in the store too.
   const moves = (hold ?? todoCameBack(q, view.now))?.kind === kind;
   const value = ordered ? null : todoRemindDay(view.now, todo?.neededBy?.date, days);
   const said = html`<span data-day-said>${value === null ? "that day" : dayOf(value)}</span>`;
   return ui.requestForm({
-    action: "todo-hold", id, anchor: todoAnchor(q.id), hidden: [...idsOf(q), ["hold", kind]], icon: "clock", solid: false, lands, unscripted: TODO_WORDS.noScript,
-    above: html`<p class="ny__s">It ${hold === null ? "leaves Needs you and waits" : "goes on waiting"} in In line until that day, ${boundText(days)}, and holds no slot. Follow-ups on this task wait too. That day it asks ${ordered ? "you: Did it arrive?" : "again."}${moves ? ` ${todo?.hold?.by ?? "Who said it"} stays the one who ${ordered ? "ordered it" : "asked"}, and it says that you moved the day.` : null}</p>`,
-    fields: [{ cells: [dayCell(ordered ? TODO_WORDS.comes : TODO_WORDS.askAgain, { days, value, required: true }), holdNoteCell(ordered ? "Note, if any" : "A note, if you want one", ordered ? "Order number" : "Operators read it on its task", moves ? todo?.hold?.note ?? null : null)] }],
+    action: "todo-hold", id, anchor: todoAnchor(q.id), hidden: [...idsOf(q), ["hold", kind]], icon: "clock", solid: false, lands, unscripted: resident !== null ? TODO_WORDS.noScriptHere : TODO_WORDS.noScript,
+    above: html`<p class="ny__s">${resident !== null ? `It ${hold === null ? "leaves Needs you and waits" : "goes on waiting"} until that day, ${boundText(days)}, and asks nobody.` : `It ${hold === null ? "leaves Needs you and waits" : "goes on waiting"} in In line until that day, ${boundText(days)}, and holds no slot. Follow-ups on this task wait too.`} That day it asks ${ordered ? "you: Did it arrive?" : "again."}${moves ? ` ${todo?.hold?.by ?? "Who said it"} stays the one who ${ordered ? "ordered it" : "asked"}, and it says that you moved the day.` : null}</p>`,
+    fields: [{ cells: [dayCell(ordered ? TODO_WORDS.comes : TODO_WORDS.askAgain, { days, value, required: true }), holdNoteCell(ordered ? "Note, if any" : "A note, if you want one", ordered ? "Order number" : `Operators read it on its ${resident !== null ? "page" : "task"}`, moves ? todo?.hold?.note ?? null : null)] }],
     // One element, since a button lays its parts out with a gap between them.
     submit: html`<span>${ordered ? TODO_WORDS.wait : "Remind me on"} ${said}</span>`,
     also: ui.btn({ href: at(null), kind: ["sm", "ghost"], label: "Cancel" }), after: "Opens a preview first.",
@@ -410,7 +418,7 @@ function heldTile(p, todo, hold, { now, at, lands, act }) {
   const says = ordered ? html`Ordered by ${by}, ${when}${moved === null ? "" : `, and ${moved}`}. It asks again on ${day}: Did it arrive?` : html`Asked by ${by}, ${when}${moved === null ? "" : `, and ${moved}`}. It asks again on ${day}.`;
   const note = holdNoteText(todo);
   const acts = !act ? null : html`${ui.btn({ href: at("done"), kind: ["sm"], icon: "done", label: ordered ? TODO_WORDS.early : TODO_WORDS.more })}${ui.btn({ href: at("day"), kind: ["sm"], icon: "clock", label: TODO_WORDS.another })}${todoReleaseForm(p.question, lands, ordered ? TODO_WORDS.back : TODO_WORDS.show)}`;
-  return tile(ui.mark(), ordered ? "Ordered" : "Reminded later", html`${says} ${TODO_WORDS.waits}${note === null ? "" : ` ${note}.`}`, acts);
+  return tile(ui.mark(), ordered ? "Ordered" : "Reminded later", html`${says} ${typeof p.resident === "string" ? TODO_WORDS.waitsHere : TODO_WORDS.waits}${note === null ? "" : ` ${note}.`}`, acts);
 }
 
 /** Make a held one ask again now: free, and its preview says that nothing starts. `lands` is the page read again after it. */

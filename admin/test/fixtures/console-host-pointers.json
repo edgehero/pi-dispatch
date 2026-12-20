@@ -26,6 +26,7 @@
         "panels/project-council-read-only",
         "panels/project-readonly",
         "panels/read-only",
+        "panels/resident-edit-read-only",
         "panels/roadmap-read-only",
         "panels/run-workspace-readonly",
         "panels/sandboxes-browser-readonly",

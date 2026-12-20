@@ -9,7 +9,8 @@
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { residentQuestionId } from "../../../worker/src/question-record.mjs";
+import { questionTodoOf, residentQuestionId } from "../../../worker/src/question-record.mjs";
+import { todoFactsOf } from "../../../worker/src/question-todo.mjs";
 import { questionCueWords } from "../../../worker/src/question-contract.mjs";
 import { RESIDENT_PAGES } from "../../src/console/panels/resident-page.mjs";
 import { judgeResidentPage, residentPageQuestions } from "../../../worker/src/resident-page.mjs";
@@ -243,7 +244,11 @@ const STALE_HEAD = Object.freeze({ head: EXAMPLE.head, readAt: iso(NOW - 12 * MI
 
 /** A question record of the page's block `q`, as the worker's store keeps it. */
 /** A record as the worker writes it for block `q`, its request as stored (issue #1495: each block with its kind, the ask that wrote it). */
-const record = (q, over = {}) => ({ id: residentQuestionId("triage", q.key), state: "open", mode: "page", resident: "triage", key: q.key, cue: q.cue, options: q.options, ...(q.choices ? { choices: q.choices } : {}), ...(q.request ? { request: { ...q.request, ...(q.request.blocks ? { blocks: q.request.blocks.map((b) => ({ ...b, kind: "item" })) } : {}), askedRunId: q.digest } } : {}), generation: 1, askCount: 1, askedRunId: q.digest, askedAt: NOW - 25 * MIN, expiresAt: NOW + 30 * 24 * HOUR, runs: [], text: q.question, ...(q.item ? { item: q.item } : {}), ...over });
+const record = (q, over = {}) => {
+  // Issue #1462: a To do's own object is the record's, beside its request, as the store keeps it.
+  const { todo, ...request } = q.request ?? {};
+  return { id: residentQuestionId("triage", q.key), state: "open", mode: "page", resident: "triage", key: q.key, cue: q.cue, options: q.options, ...(q.choices ? { choices: q.choices } : {}), ...(Object.keys(request).length > 0 ? { request: { ...request, ...(request.blocks ? { blocks: request.blocks.map((b) => ({ ...b, kind: "item" })) } : {}), askedRunId: q.digest } } : {}), ...(todo ? { version: 4, todo } : {}), generation: 1, askCount: 1, askedRunId: q.digest, askedAt: NOW - 25 * MIN, expiresAt: NOW + 30 * 24 * HOUR, runs: [], text: q.question, ...(q.item ? { item: q.item } : {}), ...over };
+};
 const OPEN_RECORDS = new Map([[ROUTE.key, record(ROUTE)], [REPRO.key, record(REPRO)]]);
 /** Route answered by ops and in triage's /inbox; needs-repro approved and waiting for triage. */
 const ANSWERED_RECORDS = new Map([
@@ -301,26 +306,58 @@ const REQUEST_PAGE = judgeResidentPage(Buffer.from(JSON.stringify({ ...EXAMPLE.p
 const [REQUEST_ROUTE] = residentPageQuestions(REQUEST_PAGE);
 const REQUEST_RECORDS = new Map([[REQUEST_ROUTE.key, record(REQUEST_ROUTE)], [REPRO.key, record(REPRO)]]);
 
+/**
+ * Issue #1462: triage's page of version 2, asking for a To do beside its questions: labeler's App cannot see acme/web, which only
+ * an owner of acme can change, with two steps, the day it is needed by, what it wants back and what it does next.
+ */
+const TODO_BLOCK = Object.freeze({
+  type: "question", key: "web-app-access", cue: "action", options: "todo",
+  question: "labeler's GitHub App cannot see acme/web, so my labels for it wait. Can an owner of acme add the repository to it?",
+  request: {
+    priority: "high",
+    todo: {
+      steps: ["Open acme's installed Apps on GitHub and choose acme-labeler", "Add acme/web to its repositories"],
+      neededBy: { date: "2026-10-10", why: "3 issues wait for a label" },
+      report: { reference: "the App's name", date: "the day it was added", note: true },
+      for: "anyone who owns acme",
+      effects: { done: "It asks labeler for the 3 labels again.", cannot: "It leaves acme/web out, and says so on its page." },
+    },
+    links: [{ label: "acme's installed Apps", url: "https://github.com/organizations/acme/settings/installations" }],
+  },
+});
+const TODO_PAGE = judgeResidentPage(Buffer.from(JSON.stringify({ ...EXAMPLE.page, version: 2, blocks: [...EXAMPLE.page.blocks, TODO_BLOCK] })), { questions: true }).page;
+const TODO_QUESTIONS = residentPageQuestions(TODO_PAGE);
+const TODO_Q = TODO_QUESTIONS.find((q) => q.options === "todo");
+const TODO_RECORDS = (over = {}) => new Map([[ROUTE.key, record(ROUTE)], [REPRO.key, record(REPRO)], [TODO_Q.key, record(TODO_Q, over)]]);
+/** Its first step ticked by ops, a minute ago. */
+const TODO_TICKED = Object.freeze({ ticks: [{ step: 1, at: NOW - 60_000, by: "ops" }] });
+/** Reported done by ops three minutes ago, both steps ticked, in triage's /inbox since. */
+const TODO_REPORTED = Object.freeze({ state: "claimed", ticks: [{ step: 1, at: NOW - 9 * MIN, by: "ops" }, { step: 2, at: NOW - 4 * MIN, by: "ops" }], answer: { decisionId: "c-todo", actor: { kind: "operator", id: "h" }, by: "ops", text: "added it for web only", report: { outcome: "done", reference: "acme-labeler" }, at: NOW - 3 * MIN, delivered: { seq: 3, at: NOW - 3 * MIN + 2000 } } });
+/** The id of triage's To do, for a test of its form. */
+export const RESIDENT_TODO_ID = residentQuestionId("triage", TODO_BLOCK.key);
+
 /** The snapshot's read with triage's page head on its row (`readResidents`' `page`). */
 const withPage = (read, page = LIVE_HEAD, over = {}) => Object.freeze({ ...read, residents: read.residents.map((r) => (r.name === "triage" ? { ...r, page, ...over } : r)) });
 
 /** The page's deps over the canned inputs `draw` names, and its parsed query: for a drawing, and for a test's own load. */
-async function depsFor(page, { question = null, name = "triage", read = RESIDENTS_READ, selfHost = "build3", file = RESIDENTS_FILE, fleet = null, snap = null, over = {}, egressLost = false, livingPage = null, kept = null, pins = null, fleetChat = null, thread = null, local = null, forgeReads = null, segment = null, log = null, message = null } = {}) {
+async function depsFor(page, { question = null, name = "triage", read = RESIDENTS_READ, selfHost = "build3", file = RESIDENTS_FILE, fleet = null, snap = null, over = {}, egressLost = false, livingPage = null, kept = null, pins = null, fleetChat = null, thread = null, local = null, forgeReads = null, segment = null, log = null, message = null, params = null, todoDo = null } = {}) {
   const w = world(file, { egressLost, kept });
   const residents = await readResidentsView({ triggersPath: w.triggersPath, redis: {}, now: NOW, read: async () => read });
   // Issue #1359: its open questions are the very rows Home and the board read (`readParkedRuns`' resident rows), with their
   // words and requests from the one read of the question store an operator's load makes (`questionChoices`).
   const open = livingPage ? [...((await livingPage())?.questions?.records?.values?.() ?? [])].filter((r) => r?.state === "open") : [];
-  const asked = open.map((r) => ({ target: null, kind: null, jobId: null, resident: r.resident, project: null, parkedAt: r.askedAt, ageMs: NOW - r.askedAt, answered: false, chainCount: null, question: { id: r.id, state: "open", resident: r.resident, runs: [], mode: "page", cue: r.cue, cueWords: questionCueWords(r.cue), options: r.options, ...(r.choices ? { choiceKeys: r.choices.map((c) => c.key) } : {}), askCount: 1, generation: r.generation, askedRunId: r.askedRunId, askedAt: r.askedAt, firstAskedAt: r.askedAt, expiresAt: r.expiresAt }, ...(r.request?.priority ? { request: { priority: r.request.priority } } : {}) }));
-  const questionChoices = async (ids) => ({ choices: Object.fromEntries(open.filter((r) => ids.includes(r.id) && r.choices).map((r) => [r.id, r.choices])), words: Object.fromEntries(open.filter((r) => ids.includes(r.id)).map((r) => [r.id, { text: r.text, item: r.item ?? null, ...(r.request ? { request: (({ askedRunId: _a, ...rest }) => rest)(r.request) } : {}) }])) });
+  const asked = open.map((r) => ({ target: null, kind: null, jobId: null, resident: r.resident, project: null, parkedAt: r.askedAt, ageMs: NOW - r.askedAt, answered: false, chainCount: null, question: { id: r.id, state: "open", resident: r.resident, runs: [], mode: "page", cue: r.cue, cueWords: questionCueWords(r.cue), options: r.options, ...(r.choices ? { choiceKeys: r.choices.map((c) => c.key) } : {}), ...(todoFactsOf(r) !== null ? { todo: todoFactsOf(r) } : {}), askCount: 1, generation: r.generation, askedRunId: r.askedRunId, askedAt: r.askedAt, firstAskedAt: r.askedAt, expiresAt: r.expiresAt }, ...(r.request?.priority ? { request: { priority: r.request.priority } } : {}) }));
+  const questionChoices = async (ids) => ({ choices: Object.fromEntries(open.filter((r) => ids.includes(r.id) && r.choices).map((r) => [r.id, r.choices])), words: Object.fromEntries(open.filter((r) => ids.includes(r.id)).map((r) => [r.id, { text: r.text, item: r.item ?? null, ...(r.request ? { request: (({ askedRunId: _a, ...rest }) => rest)(r.request) } : {}), ...(questionTodoOf(r) !== null ? { todo: questionTodoOf(r) } : {}) }])) });
   const snapshot = snap ?? FLEET_CARD_SNAPSHOT({ residents, hostBudgets: FLEET_CARD_SNAPSHOT().hostBudgets.map((h) => (h.name === "build3" ? { ...h, residentMemMiB: "1536", residentCpuCenti: "75", residentCount: "2" } : h)), ...over, ...(asked.length > 0 ? { parked: [...(over.parked ?? []), ...asked] } : {}) });
-  const own = { name: page === "host" ? "build3" : name, ...(question === null ? {} : { question }), ...(segment === null ? {} : { segment: String(segment) }), ...(log === null ? {} : { log }), ...(message === null ? {} : { message }) };
-  const parsed = parsePageQuery(page, page === "host" || RESIDENT_PAGES.includes(page) ? new URLSearchParams(own) : "");
+  const own = { name: page === "host" ? "build3" : name, ...(question === null ? {} : { question }), ...(segment === null ? {} : { segment: String(segment) }), ...(log === null ? {} : { log }), ...(message === null ? {} : { message }), ...(todoDo === null ? {} : { do: todoDo }) };
+  const parsed = parsePageQuery(page, params !== null ? new URLSearchParams(params) : page === "host" || RESIDENT_PAGES.includes(page) ? new URLSearchParams(own) : "");
   assert.ok(parsed.query, parsed.refusal);
   const deps = {
     now: () => NOW,
     fleet: fleet ?? { snapshot: async () => snapshot, runsPage: async () => ({ runs: [], mirror: "ok", next: null }), parkedCount: async () => 0, ...(livingPage ? { residentLivingPage: livingPage, runById: async (id) => (id === "gh-03a9" ? { record: { jobId: id }, source: "local" } : { record: null }) } : {}), ...(open.length > 0 ? { questionChoices } : {}), ...(thread ? { residentThread: thread } : {}), ...(forgeReads ? { residentForgeReads: forgeReads } : {}) },
     killSwitchPlan: () => null,
+    // Issue #1359: the console's own machine, which New always-on automation fills in.
+    selfHost: () => selfHost,
     // Issue #1266: `local` stands for the page's own read of the file where a drawing needs it to differ from the
     // snapshot's (the two are read apart, so a file can turn unreadable, or be rewritten, between them).
     residentLocal: local ? async () => local : (n, { operator, logs = false, logSegment = null, items = false }) => readResidentLocal({ name: n, triggersPath: w.triggersPath, logsDir: w.logsDir, residentsDir: w.residentsDir, artifactsDir: w.artifactsDir, selfHost, operator, logs, logSegment, items, now: NOW }),
@@ -591,8 +628,19 @@ export const RESIDENTS_DRAW = Object.freeze({
   // What its worker read for it: this hour's count against its 30, and, an operator's, each item from its machine's audit.
   "resident-reads.operator": () => draw("resident-messages", { file: FORGE_READ_FILE, read: withPage(RESIDENTS_READ), forgeReads: async () => ({ count: 4 }) }),
   "resident-reads.viewer": () => draw("resident-messages", { role: "viewer", file: FORGE_READ_FILE, read: withPage(RESIDENTS_READ), forgeReads: async () => ({ count: 4 }) }),
-  // Its Edit tab: today's form of its entry, until the WorkResidentEdit card's groups.
+  // Issue #1359, the WorkResidentEdit card: its Edit tab, every field of its entry in eight groups; a writer's, whose second group is
+  // its forge; one on a read-only console; and New always-on automation, from nothing, with what is filled in opened, and a desk.
   "resident-edit.operator": () => draw("resident-edit", { file: MESSAGES_FILE, read: withPage(RESIDENTS_READ) }),
+  "resident-edit-writer.operator": () => draw("resident-edit", { name: "labeler", file: MESSAGES_FILE, read: withPage(RESIDENTS_READ) }),
+  "resident-edit-read-only.operator": () => draw("resident-edit", { readOnly: true, file: MESSAGES_FILE, read: withPage(RESIDENTS_READ) }),
+  "resident-new.operator": () => draw("resident-new", { file: MESSAGES_FILE, read: withPage(RESIDENTS_READ), params: {} }),
+  "resident-new-fill.operator": () => draw("resident-new", { file: MESSAGES_FILE, read: withPage(RESIDENTS_READ), params: { fill: "1" } }),
+  "resident-new-starter.operator": () => draw("resident-new", { file: MESSAGES_FILE, read: withPage(RESIDENTS_READ), params: { from: "starter" } }),
+  // Issue #1462: triage asks for a To do on its page (version 2), drawn in Needs you as a task's is, with its steps and its form; its
+  // first step ticked and Done pressed on a row, which opens the form with Done picked; and reported, in its inbox since.
+  "resident-page-todo.operator": () => draw("resident", { file: PAGES_FILE, read: withPage(RESIDENTS_READ), livingPage: living(LIVE_HEAD, TODO_RECORDS(), TODO_PAGE), kept: 10 }),
+  "resident-page-todo-ticked.operator": () => draw("resident", { file: PAGES_FILE, read: withPage(RESIDENTS_READ), livingPage: living(LIVE_HEAD, TODO_RECORDS(TODO_TICKED), TODO_PAGE), kept: 10, question: RESIDENT_TODO_ID, todoDo: "done" }),
+  "resident-page-todo-reported.operator": () => draw("resident", { file: PAGES_FILE, read: withPage(RESIDENTS_READ), livingPage: living(LIVE_HEAD, TODO_RECORDS(TODO_REPORTED), TODO_PAGE), kept: 10 }),
   // Issue #1263: a resident whose worker reads items for it: What it gets names its repositories (an operator's) and the
   // items read this UTC hour against its 30; a count Valkey did not give is not known, never 0.
   "resident-forge-read.operator": () => draw("resident", { file: FORGE_READ_FILE, read: withPage(RESIDENTS_READ), livingPage: living(), kept: 10, forgeReads: async () => ({ count: 4 }) }),

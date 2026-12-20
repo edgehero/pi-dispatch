@@ -7655,7 +7655,9 @@ export function createFleetReader(
           const resident = residentQuestionWordsOf(record);
           // Issue #1495: and its request fields, an operator's as its words are, where its latest ask wrote any.
           const request = resident !== null ? questionRequestOf(record) : null;
-          if (resident !== null) words[id] = { text: resident.text, item: resident.item, ...(request !== null ? { request } : {}) };
+          // Issue #1462: and a To do's steps, day, cost, ticks, hold and report, an operator's as a job's To do's are (`questionTodoOf`).
+          const todo = resident !== null ? questionTodoOf(record) : null;
+          if (resident !== null) words[id] = { text: resident.text, item: resident.item, ...(request !== null ? { request } : {}), ...(todo !== null ? { todo } : {}) };
         }
         return { choices, words };
       } catch {

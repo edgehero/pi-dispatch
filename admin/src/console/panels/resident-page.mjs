@@ -5,7 +5,7 @@
  *   Overview  `/automation/residents/<name>`           how it stands, what it asks you (#1462), its page, and beside them
  *                                                       what it did, its spend, the pages it keeps and what it gets
  *   Messages  `/automation/residents/<name>/messages`  the box, the thread, what its worker read for it, who is told
- *   Edit      `/automation/residents/<name>/edit`      its entry's form, until the WorkResidentEdit card is built
+ *   Edit      `/automation/residents/<name>/edit`      its entry as a form (`resident-edit.mjs`, the WorkResidentEdit card)
  *   History   `/automation/residents/<name>/history`   its segments, its log on this host, More, and Delete
  *
  * A person opens it because it asks something or because something is wrong, so those lead: the status line first, then
@@ -31,9 +31,10 @@ import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { needItemHtml, onItsTask, wholeWithin } from "../needs-you.mjs";
+import { todoWays } from "../todo-part.mjs";
+import { isTodo } from "@edgehero/pi-dispatch/question-todo";
 import { needsItemsOf, needsOf, projectsByJob } from "./overview.mjs";
 import { pinControl } from "./pins.mjs";
-import { actForm, area, editor, field } from "./config-ui.mjs";
 import { NEXT_REFRESH_TEXT, RESIDENT_WORDS_WHOLE, ageText, canAct, changesOffered, clockHtml, dayText, exactTimeHtml, residentWordsOf, residentWordsWhole, timeHtml, unreadText } from "./common.mjs";
 import { EGRESS_OFF_TEXT, EGRESS_STAYED_TEXT, HOLD_SPENT_TEXT, PAGE_STATE_WORDS, PAGE_TONE_VIEWER, RESIDENT_LOGIN_WORDS, RESIDENT_STATE_WORDS, residentAction, residentNotionalWords, residentRestart, residentsOf, stateSentence } from "./residents.mjs";
 
@@ -187,8 +188,11 @@ export function residentNeedsYou(view) {
     const open = canAct(view) && q.state === "open" && /^[a-f0-9]{64}$/.test(q.id ?? "") && Number.isSafeInteger(q.generation);
     // Its home: a question in words is answered here, in its own form; a choice keeps the item's buttons, each with its preview.
     const words = open && q.options === "free-text" ? ui.questionAnswerForms({ questionId: q.id, generation: q.generation, options: "free-text", id: `lp-question-${i + 1}`, hint: NEEDS_YOU_AFTER_TEXT }) : null;
+    // Issue #1462: a To do is ticked, held and reported here, its home, as a job's is on its task (`todoWays`): its report reaches its
+    // inbox and starts no run. Its form's address is this page's with the question named, so a row's Done… lands on it.
+    const todo = isTodo(q) && it.todoOf ? todoWays(it.request, view, it.todoOf.words, { id: `lp-todo-${i + 1}`, address: (over) => tabHref("resident", name, { question: q.id, ...over }), solid: i === 0 }) : null;
     // On its own page its reference names it and leads nowhere: this is where it leads.
-    const here = { ...onItsTask(it), refHref: null, title: `${name} asks`, answerHref: null, ...(words !== null ? { acts: null, ways: words, after: null } : it.residentAnswer ? { after: `Each opens a preview first. ${NEEDS_YOU_AFTER_TEXT}` } : {}) };
+    const here = { ...onItsTask(it), refHref: null, title: todo !== null ? `${name} has something for you` : `${name} asks`, answerHref: null, ...(todo !== null ? { acts: null, ways: todo, after: null } : words !== null ? { acts: null, ways: words, after: null } : it.residentAnswer ? { after: `Each opens a preview first. ${NEEDS_YOU_AFTER_TEXT}` } : {}) };
     const part = needItemHtml(here, { size: "full", now: view.now, viewer: !operator, solid: i === 0 });
     return /^[a-f0-9]{64}$/.test(q.id ?? "") ? html`<div id="lp-q-${q.id.slice(0, 12)}" tabindex="-1">${part}</div>` : part;
   });
@@ -210,6 +214,8 @@ export const RESIDENT_ANSWERED_THROUGH_CHAT = "on the Assistant's card";
 function answerWords(q) {
   const a = q.answer;
   if (!a) return null;
+  // Issue #1462: a To do's report, what came of it and what was sent back.
+  if (a.report) return a.report.outcome === "done" ? `reported done${a.report.reference ? `, ${a.report.reference}` : ""}${a.text ? `: ${a.text}` : ""}` : `reported that it cannot be done${a.text ? `: ${a.text}` : ""}`;
   if (typeof a.choice === "string" && a.choice !== "") return list(q.choices).find((c) => c.key === a.choice)?.label ?? a.choice;
   if (a.decision === "approve") return "approve";
   if (a.decision === "decline") return a.text ? `decline: ${a.text}` : "decline";
@@ -238,7 +244,8 @@ function answeredToday(view) {
   };
   const rows = done.map((q) => {
     const title = operator && typeof q.question === "string" ? residentWordsOf(q.question).text : q.cueWords ?? "Its question";
-    const who = operator && q.answer ? html`answered: ${answerWords(q)}, by ${q.answer.by ?? "a person"}${through(q) ? ` ${RESIDENT_ANSWERED_THROUGH_CHAT}` : ""} at ${clockHtml(at(q))}` : html`answered at ${clockHtml(at(q))}`;
+    const verb = q.answer?.report ? "" : "answered: ";
+    const who = operator && q.answer ? html`${verb}${answerWords(q)}, by ${q.answer.by ?? "a person"}${through(q) ? ` ${RESIDENT_ANSWERED_THROUGH_CHAT}` : ""} at ${clockHtml(at(q))}` : html`answered at ${clockHtml(at(q))}`;
     const where = q.state === "claimed" ? `${name} took it off its page` : Number.isFinite(q.deliveredAt) ? html`in ${name}'s inbox since ${clockHtml(q.deliveredAt)}` : "its worker writes it to its inbox within a few seconds";
     return [q.state === "claimed" ? "done" : "clock", title, html`${who} · ${where}`];
   });
@@ -1031,30 +1038,3 @@ export function residentDelete(view) {
   return cardHtml({ title: "Delete this automation", sub: `${plural(named.length, "other entry", "other entries")} ${named.length === 1 ? "names" : "name"} it`, body: html`${say(stays)}${say(html`<b>What to do.</b> ${how}. Alone it would leave ${named.length === 1 ? "that entry" : "them"} naming no entry, so the file would not load: they come apart in one change, or not at all.`)}<div class="tk__acts">${ui.actForm({ action: "resident-delete", hidden: [["name", name], ["unpair", "true", "json"]], label, kind: ["sm", "danger"] })}</div>` });
 }
 
-// ---- Edit, until the WorkResidentEdit card --------------------------------------------------------------------------
-
-/** Issue #1293 (PR 7): who changes its entry, and where. */
-export const RESIDENT_ENTRY_PERSON_TEXT = "Only a person changes this, here.";
-export const RESIDENT_ENTRY_HOW_TEXT = "Each change is previewed, with a line of its own for one that widens what it may reach or run, then confirmed and audited, and its worker restarts it from the new entry. The Assistant may propose a change, never one of its image, egress, secrets, forge, folder, worker or venue.";
-/** The fields of its entry a person's form changes: every field but its name, the Assistant's own `console` flag and a starter's mark. */
-export const RESIDENT_FORM_FIELDS = Object.freeze(["purpose", "command", "models", "dayHoldUsd", "image", "egress", "secrets", "secretsProfile", "secretFiles", "forge", "forgeRead", "folder", "worker", "venue", "memory", "cpus", "project", "reads", "pages", "heartbeat", "restart", "privateEndpoints", "exchange", "messages"]);
-
-/**
- * Edit (`p-rd-edit`): today's form of its entry (issue #1293 PR 7), on its own tab until the WorkResidentEdit card's groups
- * replace it: its entry as the file holds it, one field at a time as JSON, empty to remove it, and pages switched on or off,
- * each carrying the digest of the entry the page drew. An operator's, on a console that takes changes.
- */
-export function residentEdit(view) {
-  const r = residentOf(view);
-  const local = localOf(view);
-  const text = typeof local?.entryText === "string" ? local.entryText : null;
-  const name = view.query?.name;
-  if (local?.forChat === true) return cardHtml({ title: "Its entry", sub: "as the triggers file holds it", body: html`${say(html`<b>${RESIDENT_ENTRY_PERSON_TEXT}</b> ${RESIDENT_ENTRY_HOW_TEXT}`)}${say(RESIDENT_ENTRY_NOT_FOR_CHAT_TEXT)}` });
-  const head = html`${say(html`<b>${RESIDENT_ENTRY_PERSON_TEXT}</b> ${RESIDENT_ENTRY_HOW_TEXT}`)}${text === null ? say("Its entry could not be read from the triggers file.", "attention") : html`<pre class="sk-yaml" aria-label="${`${name}'s entry`}"><code>${linesHtml(text.split("\n"))}</code></pre>`}`;
-  if (!r || text === null || !changesOffered(view) || typeof local?.entryDigest !== "string") return cardHtml({ title: "Its entry", sub: "as the triggers file holds it", body: head });
-  const hidden = [["name", name], ["expectedDigest", local.entryDigest]];
-  const pagesOn = local.entryPages !== null && local.entryPages !== undefined;
-  const pages = pagesOn ? actForm("resident-edit", { hidden: [...hidden, ["unset", JSON.stringify(["pages"]), "json"]], label: "Preview switching its page off" }) : actForm("resident-edit", { hidden: [...hidden, ["pages", "{}", "json"]], label: "Preview switching its page on" });
-  const fields = html`${field("field", "Field", { id: `rd-entry-field-${name}`, options: RESIDENT_FORM_FIELDS })}${area("value", "Its value, as JSON: a string in quotes, a number, true or false, a list or an object. Empty removes the field.", { type: "json", rows: 3 })}`;
-  return cardHtml({ title: "Its entry", sub: "as the triggers file holds it", body: html`${head}<div class="stack rd-entry-forms">${pages}${editor("Change a field of its entry", actForm("resident-edit", { hidden, structured: "entry-field", fields, label: "Preview the change" }))}</div>` });
-}

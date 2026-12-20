@@ -18,6 +18,7 @@ import { createHash } from "node:crypto";
 import { SPEND_DRAW } from "./spend-goldens.mjs";
 import { FLEET_DRAW } from "./fleet-goldens.mjs";
 import { OVERVIEW_PINS, RESIDENTS_DRAW, RESIDENTS_PAIR_FILE } from "./residents-goldens.mjs";
+import { RESIDENT_CHANGE_AT } from "../../src/console/panels/resident-edit.mjs";
 import { ARTIFACT_DRAW } from "./artifact-goldens.mjs";
 import { CHAT_ANSWER_CONV, CHAT_CONV, CHAT_DRAW, chatService } from "./chat-goldens.mjs";
 import { MARKS_DRAW } from "./marks-goldens.mjs";
@@ -225,7 +226,7 @@ function counter() {
  * held job's cancel canned here): each key it names replaces that function, the real one or the canned one (a queued
  * job's plan and its removal's answer, a re-run's plan and its enqueue).
  */
-function actionWorld({ watch = null, fleet: fleetOver = {}, rm: rmOver = {}, updates = null, triggerEnvironment = null, modelRoles = null, pins = null, residents = null, chat = null, hostRequests = null, fileForms = null, residentEntries = null, mergeGrantMode = null, projects = null, paths: pathsOver = {} } = {}) {
+function actionWorld({ watch = null, fleet: fleetOver = {}, rm: rmOver = {}, updates = null, triggerEnvironment = null, modelRoles = null, pins = null, residents = null, chat = null, hostRequests = null, fileForms = null, residentEntries = null, mergeGrantMode = null, projects = null, catalogHeld = null, paths: pathsOver = {} } = {}) {
   let t = NOW;
   const now = () => t;
   const dir = tempDir("panel-goldens-");
@@ -266,7 +267,7 @@ function actionWorld({ watch = null, fleet: fleetOver = {}, rm: rmOver = {}, upd
     hub: null,
     // Issue #1191: the console's chat service, which a fleet chat card's ask is held to (the person's own conversation).
     ...(chat ? { chat } : {}),
-    actionDeps: { ...(watch ? { watch } : {}), ...(mergeGrantMode ? { mergeGrantMode } : {}), ...(hostRequests ? { hostRequests } : {}), ...(fileForms ? { fileForms } : {}), ...(residentEntries ? { residentEntries } : {}), ...(pins ? { pins } : {}), ...(residents ? { residents } : {}), ...(updates ? { updates } : {}), ...(triggerEnvironment ? { triggerEnvironment } : {}), ...(modelRoles ? { modelRoles } : {}), rm, plans: WP, paths, fleet, env: { PI_MAX_COST_USD: "2" }, readJobsData: async ({ jobs }) => new Map(jobs.filter((j) => JOB_DATA.has(j.jobId)).map((j) => [j.jobId, JOB_DATA.get(j.jobId)])), urlShown: (u) => u, host: "mini1" },
+    actionDeps: { ...(watch ? { watch } : {}), ...(mergeGrantMode ? { mergeGrantMode } : {}), ...(hostRequests ? { hostRequests } : {}), ...(fileForms ? { fileForms } : {}), ...(residentEntries ? { residentEntries } : {}), ...(catalogHeld ? { catalogHeld } : {}), ...(pins ? { pins } : {}), ...(residents ? { residents } : {}), ...(updates ? { updates } : {}), ...(triggerEnvironment ? { triggerEnvironment } : {}), ...(modelRoles ? { modelRoles } : {}), rm, plans: WP, paths, fleet, env: { PI_MAX_COST_USD: "2" }, readJobsData: async ({ jobs }) => new Map(jobs.filter((j) => JOB_DATA.has(j.jobId)).map((j) => [j.jobId, JOB_DATA.get(j.jobId)])), urlShown: (u) => u, host: "mini1" },
   };
   const ctxOf = (name, step, body) => ({
     deps,
@@ -465,6 +466,16 @@ async function screen(name, { session = OPERATOR, readOnly = false, flash = null
 const fleetLive = async (opts) => markLive(await screen("fleet", opts), "on");
 
 /** A slot answer's `html`, from a `{ status, body }` the pipeline answered with the status expected. */
+/**
+ * Issue #1359: the slot opened inside the place a form names (`data-slot-to`, the script's `slotAnchor`): an always-on automation's
+ * Edit tab, whose change stands in its right column. `at` is that place's own markup, which the slot follows.
+ */
+function openSlotIn(page, at, inner) {
+  const out = once(page, String(confirmSlotHtml()), "", "the shell's closed slot");
+  const empty = String(confirmSlotHtml({ open: true, inner: html`` }));
+  return once(out, at, `${at}${empty.slice(0, -"</div>".length)}${inner}</div>`, "the place the form names");
+}
+
 function answerHtml(answer, status, what) {
   assert.equal(answer.status, status, `${what}: ${JSON.stringify(answer.body).slice(0, 300)}`);
   assert.equal(typeof answer.body.html, "string", `${what} answers html`);
@@ -1039,14 +1050,16 @@ const FF_RULE = Object.freeze({ on: { type: "watch", id: "checkout-errors", sour
 const FF_SOURCE = Object.freeze({ verify: "hmac-sha256", secretEnv: "WATCH_PROD_LOGS_SECRET" });
 const FF_ANSWER = Object.freeze({ id: "known-conventions", projects: ["web", "api"], categories: ["convention", "how-to", "decided"], confidence: 0.8, mode: "draft", flow: "draft-answer", model: "example/drafter", decisionModel: "example/decision", maxCostUsd: "0.05" });
 const FF_RESIDENT = Object.freeze({ purpose: "Triage", image: `ghcr.io/acme/r@sha256:${"d".repeat(64)}`, command: "/triage", folder: "/srv/triage", worker: "build3", venue: "local", models: ["anthropic/claude-haiku-4-5"], egress: ["api.anthropic.com"], dayHoldUsd: "4.00" });
-function fileFormWorld() {
+function fileFormWorld({ catalogHeld = null } = {}) {
   const dir = tempDir("panel-goldens-forms-");
   const triggersPath = join(dir, "triggers.json");
   // The writer's own text, so the file carries the version its blocks need.
   const doc = { triggers: [FF_LABEL, FF_SPENT, FF_RULE], watchSources: { "prod-logs": FF_SOURCE }, answerRules: [FF_ANSWER], residents: { triage: FF_RESIDENT } };
   nodeFs.writeFileSync(triggersPath, triggersFileText(doc.triggers, doc));
   const paths = { triggersPath };
-  return actionWorld({ fileForms: createFileFormActions({ paths, now: () => NOW }), residentEntries: createResidentEntryActions({ paths, now: () => NOW }) });
+  // Issue #1359: build3's worker published this release's job image by its digest, which an added always-on automation runs.
+  const readHosts = async () => ({ hosts: [{ name: "build3", imageRepoDigests: [`ghcr.io/edgehero/pi-job@sha256:${"e".repeat(64)}`] }] });
+  return actionWorld({ catalogHeld, fileForms: createFileFormActions({ paths, now: () => NOW }), residentEntries: createResidentEntryActions({ paths, now: () => NOW, readHosts, workerName: "build3" }) });
 }
 /**
  * Issue #1359: triage and labeler, a pair by their exchange and their messages, ops-desk which triage may message, and
@@ -1157,9 +1170,49 @@ const FILE_FORM_CONFIRM = Object.freeze({
     const answer = await fileFormWorld().preview("answer-rule-set", { id: FF_ANSWER.id, expectedDigest: fileFormValueDigest(FF_ANSWER), rule: { ...FF_ANSWER, maxCostUsd: "0.10" } });
     return openSlotAfter(await renderAnswererState("rules", "operator", { now: NOW }), "p-wt-rule", { inner: answerHtml(answer, 200, "an answer rule's cap raised"), here: ["div", "Preview the change"], fold: "Change the rule" });
   },
+  // Issue #1359, the WorkResidentEdit card: its Edit tab's change beside the form, a day at most and a host it may reach, the host
+  // a widening on its own line; a value the loader refuses, in the planner's words; a model its sign-in does not offer, said and
+  // still confirmable; and adding one from nothing, its preview under the form, and the name the page holds refused.
   "resident-edit-preview.operator": async () => {
-    const answer = await fileFormWorld().preview("resident-edit", { name: "triage", egress: ["api.anthropic.com", "api.github.com"], expectedDigest: residentEntryDigestOf(FF_RESIDENT) });
-    return openSlotAfter(String(await RESIDENTS_DRAW["resident-edit.operator"]()), "p-rd-edit", { inner: answerHtml(answer, 200, "a resident's egress widened") });
+    const answer = await fileFormWorld().preview("resident-edit", { name: "triage", dayHoldUsd: "5.00", egress: ["api.anthropic.com", "api.github.com"], expectedDigest: residentEntryDigestOf(FF_RESIDENT) });
+    return openSlotIn(String(await RESIDENTS_DRAW["resident-edit.operator"]()), `<div id="${RESIDENT_CHANGE_AT}"></div>`, answerHtml(answer, 200, "a resident's egress widened"));
+  },
+  "resident-edit-refused.operator": async () => {
+    const answer = await fileFormWorld().preview("resident-edit", { name: "triage", cpus: "0", expectedDigest: residentEntryDigestOf(FF_RESIDENT) });
+    return openSlotIn(String(await RESIDENTS_DRAW["resident-edit.operator"]()), `<div id="${RESIDENT_CHANGE_AT}"></div>`, answerHtml(answer, 409, "a size the loader refuses"));
+  },
+  "resident-model-not-offered.operator": async () => {
+    const answer = await fileFormWorld({ catalogHeld: () => [{ provider: "openai", kind: "subscription" }] }).preview("resident-edit", { name: "triage", models: ["openai/gpt-5-nano"], egress: ["api.openai.com"], expectedDigest: residentEntryDigestOf(FF_RESIDENT) });
+    return openSlotIn(String(await RESIDENTS_DRAW["resident-edit.operator"]()), `<div id="${RESIDENT_CHANGE_AT}"></div>`, answerHtml(answer, 200, "a model its sign-in does not offer"));
+  },
+  "resident-add-preview.operator": async () => {
+    const answer = await fileFormWorld().preview("resident-add", { name: "release-notes", purpose: "Keep the release notes up to date", models: ["openrouter/deepseek/deepseek-v3.2"], command: "/release-notes", dayHoldUsd: "2.00", pages: { questions: true }, folder: "/srv/pi/residents/release-notes" });
+    return openSlotAfter(String(await RESIDENTS_DRAW["resident-new.operator"]()), "p-wre-add", { inner: answerHtml(answer, 200, "adding one from nothing") });
+  },
+  // Resume from the list's Needs a look, and Restart at its page's head: what each preview says before its Confirm.
+  "residents-resume-preview.operator": async () => {
+    const at = new Date(NOW - 40 * 60_000).toISOString();
+    const residents = {
+      block: () => ({ entries: { labeler: { ...RESIDENTS.labeler, side: "writer" } } }),
+      stored: async () => ({ row: { kind: "crash-loop", by: "build3", at, raw: JSON.stringify({ kind: "crash-loop", by: "build3", at }) } }),
+      read: async () => ({ residents: [] }),
+    };
+    const answer = await actionWorld({ residents, fleet: { snapshot: async () => ({ ...SNAPSHOT, queue: { ...SNAPSHOT.queue, paused: false, queues: [] } }) } }).preview("resident-resume", { name: "labeler" });
+    return openSlotAfter(String(await RESIDENTS_DRAW["residents-needs.operator"]()), "p-wre-look", { inner: answerHtml(answer, 200, "Resume from Needs a look") });
+  },
+  "resident-restart-preview.operator": async () => {
+    const residents = {
+      block: () => ({ entries: { labeler: { ...RESIDENTS.labeler, side: "writer" } } }),
+      stored: async () => ({ row: null }),
+      restartAsked: async () => ({ row: null }),
+      read: async () => ({ residents: [{ name: "labeler", status: { state: "running", at: new Date(NOW - 4000).toISOString() } }] }),
+    };
+    const answer = await actionWorld({ residents, fleet: { snapshot: async () => ({ ...SNAPSHOT, queue: { ...SNAPSHOT.queue, paused: false, queues: [] } }) } }).preview("resident-restart", { name: "labeler" });
+    return openSlotAfter(String(await RESIDENTS_DRAW["resident-edit-writer.operator"]()), "p-wre-form", { inner: answerHtml(answer, 200, "Restart at its head") });
+  },
+  "resident-add-new-refused.operator": async () => {
+    const answer = await fileFormWorld().preview("resident-add", { name: "new", purpose: "Keep the release notes up to date", models: ["openrouter/deepseek/deepseek-v3.2"], command: "/release-notes", dayHoldUsd: "2.00" });
+    return openSlotAfter(String(await RESIDENTS_DRAW["resident-new.operator"]()), "p-wre-add", { inner: answerHtml(answer, 400, "the name new") });
   },
   // Issue #1359: Delete of a pair, one preview and one Confirm that also takes it out of each entry that names it, with an Undo
   // that puts every entry back; one that stands alone; and a plain delete of a pair's, refused in the planner's words.

@@ -76,6 +76,7 @@ import { PAUSE_WINDOW_FIELDS, heldPauseWindows, parsePauseWindows, pauseWindowsT
 import { AGENT_REFUSED, AGENT_UNCONFIRMED, auditedWrite } from "../audited-write.mjs";
 import { pauseWindowsNewerRefusal } from "../newer-release.mjs";
 import { QUESTION_TODO_CUE } from "@edgehero/pi-dispatch/question-contract";
+import { todoReportText } from "@edgehero/pi-dispatch/question-todo";
 import { todoDayText, todoStepsInner } from "./todo-part.mjs";
 import { answeredWords, erroredReadWords, fieldNamed, FORGE_LABELS, queueErrorsLead, queueErrorsOf, shortItem, shortRef, SWITCH_ERRORED_READS, switchAnsweredCodes, switchAnsweredThen, switchErroredQueue, switchShortCause, switchShortNote, switchShortThen, UNNAMED_FIELD } from "../words.mjs";
 import { HOST_SET, hostKey } from "@edgehero/pi-dispatch/host-registry";
@@ -853,11 +854,11 @@ function deploymentLimits(ctx) {
  * Issue #1252: a preview's lines for the models a change names that this console's host binds to a ChatGPT sign-in whose
  * Codex catalog does not offer them (`catalogNotes`); none when nothing here is bound so, or the inventory is unread.
  */
-function catalogNotesOf(refs, ctx, candidates = [], scopeWide = []) {
+function catalogNotesOf(refs, ctx, candidates = [], scopeWide = [], resident = null) {
   if (refs.length === 0 && candidates.length === 0 && scopeWide.length === 0) return [];
   // `a.catalogHeld` replaces the inventory read in the tests, as the console's other reads are replaced.
   const held = typeof ctx.a?.catalogHeld === "function" ? ctx.a.catalogHeld() : heldForNotes({ deploymentDir: ctx.config?.dir ?? null, env: ctx.a?.env ?? {}, fs: ctx.fs });
-  return catalogNotes(refs, { held, candidates, scopeWide });
+  return catalogNotes(refs, { held, candidates, scopeWide, resident });
 }
 /** A trigger's run: its main model, allowed list and fallbacks, as `provider/model` refs. */
 function runCatalogNotes(run, ctx) {
@@ -1477,6 +1478,38 @@ const stepsHtmlOf = ({ id, generation }, todo, ctx) => {
   const steps = (full) => String(todoStepsInner({ id, generation }, todo, { now: typeof ctx.now === "function" ? ctx.now() : Date.now(), act: true, full }) ?? "");
   return { row: steps(false), full: steps(true) };
 };
+/** Issue #1462: a To do as a preview names it: on its item, or the one an always-on automation asked on its page. */
+const todoNamed = (p) => (typeof p.resident === "string" ? `the To do ${p.resident} asked` : `the To do on ${shortItem(p.target)}`);
+const todoOn = (p) => (typeof p.resident === "string" ? `of the To do ${p.resident} asked` : `on ${shortItem(p.target)}`);
+/** Who reads what a person said of it once it is reported: pi, or the always-on automation, from its inbox. */
+const todoReader = (p) => (typeof p.resident === "string" ? p.resident : "pi");
+
+/**
+ * Issue #1462: the preview of a resident's To do's report: what is reported, what it asked to have back and does not get, and that
+ * it reaches its /inbox, starting no run and spending nothing, as a resident's answer does. Its words in the preview alone.
+ */
+function residentReportPreview(p, got, ctx) {
+  const unticked = p.report.outcome === "done" && p.ticked < p.steps ? [`${p.ticked} of its ${p.steps} ${p.steps === 1 ? "step is" : p.ticked === 1 ? "steps is" : "steps are"} ticked; ${p.resident} reads which.`] : [];
+  return {
+    target: p.id,
+    payload: { plan: p },
+    about: got.ask ? `${p.resident} asked${got.item ? ` on ${got.item}` : ""}: “${got.ask}”` : null,
+    reserve: null,
+    free: true,
+    afterDigest: sha256(todoReportText(p.report)),
+    summary: [
+      p.report.outcome === "done" ? `Report the To do ${p.resident} asked on its page as done, as ${ctx.session.name}` : `Report that the To do ${p.resident} asked on its page cannot be done, as ${ctx.session.name}`,
+      `pi-dispatch cannot check it: ${p.resident} goes on with your word.`,
+      ...(p.leftOut.length > 0 ? [`${p.resident} asked to have back: ${p.leftOut.join(", ")}. Your report has none, and goes as it is.`] : []),
+      ...unticked,
+      `Your report reaches ${p.resident} as a file in its read-only /inbox, written by its own worker: within seconds while it runs, or when it next starts.`,
+      "It starts no run and spends nothing.",
+      "Audited as todo-report, with your name.",
+    ],
+    diff: textHtml(todoReportText(p.report)),
+  };
+}
+
 const todoChange = (name, change, read, words) => ({
   name,
   kind: name,
@@ -2341,6 +2374,8 @@ const jobActions = [
     name: "todo-report",
     kind: "todo-report",
     paid: true,
+    // Issue #1462: a resident's To do queues no run, so its report is no paid act (`free`, as a resident's answer is).
+    mayBeFree: true,
     bulk: false,
     forgetsQuestions: true,
     answers: true,
@@ -2351,6 +2386,7 @@ const jobActions = [
       const got = planned(await ctx.a.rm.planTodoReport({ url: ctx.a.paths.valkeyUrl, id, generation: Number(body.generation), outcome, reference: words("reference"), date: words("date"), note: words("note"), by: ctx.session.name, triggersPath: ctx.a.paths.triggersPath ?? null, ...(await reserveInputsLive(ctx)), now: ctx.now }));
       if (!got.plan) return got;
       const p = got.plan;
+      if (typeof p.resident === "string") return residentReportPreview(p, got, ctx);
       const report = String(p.job?.trigger?.comment?.body ?? "");
       const item = shortItem(p.target);
       const unticked = p.report.outcome === "done" && p.ticked < p.steps ? [`${p.ticked} of its ${p.steps} ${p.steps === 1 ? "step is" : p.ticked === 1 ? "steps is" : "steps are"} ticked; pi reads which.`] : [];
@@ -2381,25 +2417,26 @@ const jobActions = [
     },
   },
   // Issue #1470: the three changes that leave a To do open, each a person's, free, and queuing nothing: a step ticked or not,
+  // a hold until a day, and a hold taken off. Issue #1462: a resident's To do the same, named by its automation (`todoNamed`).
   // a hold until a day, and a hold taken off. The record's compare-and-set is the one judge, so a report that came first wins.
   todoChange("todo-tick", "tick", (body) => ({ steps: (Array.isArray(body.steps) ? body.steps : [body.steps]).map((s) => (typeof s === "number" ? s : typeof s === "string" && /^[1-9]$/.test(s) ? Number(s) : null)), done: body.done === undefined ? true : body.done }), (p) => [
-    `${p.done ? "Tick" : "Take back the tick of"} ${p.steps.length === 1 ? `step ${p.steps[0]} of ${p.of}` : `steps ${p.steps.join(", ")} of ${p.of}`} on ${shortItem(p.target)}`,
+    `${p.done ? "Tick" : "Take back the tick of"} ${p.steps.length === 1 ? `step ${p.steps[0]} of ${p.of}` : `steps ${p.steps.join(", ")} of ${p.of}`} ${todoOn(p)}`,
     ...p.words.filter((w) => w !== null).map((w) => `It says: ${w}`),
-    "Every operator sees it, with your name, and pi reads which steps were ticked once the To do is reported.",
+    `Every operator sees it, with your name, and ${todoReader(p)} reads which steps were ticked once the To do is reported.`,
   ]),
   todoChange("todo-hold", "hold", (body) => ({ holdKind: str(body, "hold", { required: true, max: 16 }), day: str(body, "day", { required: true, max: 10 }), ...(typeof body.note === "string" ? { note: body.note } : {}) }), (p) => [
-    p.holdKind === "ordered" ? p.first ? `Wait for the To do on ${shortItem(p.target)} until ${todoDayText(p.until)}` : `Say that the To do on ${shortItem(p.target)} is ordered, until ${todoDayText(p.until)}` : `Ask again about the To do on ${shortItem(p.target)} on ${todoDayText(p.until)}`,
+    p.holdKind === "ordered" ? p.first ? `Wait for ${todoNamed(p)} until ${todoDayText(p.until)}` : `Say that ${todoNamed(p)} is ordered, until ${todoDayText(p.until)}` : `Ask again about ${todoNamed(p)} on ${todoDayText(p.until)}`,
     // Another day for what was said before: the order stays the one that was placed, by the person who placed it.
     ...(p.first ? [`${p.first.by} stays the one who ${p.holdKind === "ordered" ? "ordered it" : "asked"}; it says beside that who moved the day.`] : []),
     ...(p.pastNeeded ? [`pi needs it by ${todoDayText(Date.parse(`${p.pastNeeded}T00:00:00Z`))}, which is before that day.`] : []),
     // Issue #1470: what was ordered is in pi's plan once it goes on; why a person put one off is theirs.
-    ...(p.note === "" ? [] : [`${p.first ? "The" : "Your"} note, for operators${p.holdKind === "ordered" ? ", and for pi once the To do is reported" : ""}: ${p.note}`]),
-    ...(p.holdKind === "ordered" ? ["pi reads that day too, once the To do is reported."] : []),
-    ...(p.note === "" ? [] : [`The note never stands in a comment on ${shortItem(p.target)}.`]),
-    `Until that day its task waits in In line and asks nobody: no run starts and no slot is held. On that day it asks ${p.holdKind === "ordered" ? "you: Did it arrive?" : "again."}`,
-    "No follow-up goes on the task meanwhile, and its issue or pull request closing ends the To do, as it ends any question.",
+    ...(p.note === "" ? [] : [`${p.first ? "The" : "Your"} note, for operators${p.holdKind === "ordered" ? `, and for ${todoReader(p)} once the To do is reported` : ""}: ${p.note}`]),
+    ...(p.holdKind === "ordered" ? [`${todoReader(p)} reads that day too, once the To do is reported.`] : []),
+    ...(typeof p.resident === "string"
+      ? [`Until that day it asks nobody, and nothing starts. On that day it asks ${p.holdKind === "ordered" ? "you: Did it arrive?" : "again."}`, `${p.resident} taking it off its page ends it, held or not.`]
+      : [...(p.note === "" ? [] : [`The note never stands in a comment on ${shortItem(p.target)}.`]), `Until that day its task waits in In line and asks nobody: no run starts and no slot is held. On that day it asks ${p.holdKind === "ordered" ? "you: Did it arrive?" : "again."}`, "No follow-up goes on the task meanwhile, and its issue or pull request closing ends the To do, as it ends any question."]),
   ]),
-  todoChange("todo-release", "release", () => ({}), (p) => [`Stop waiting for ${todoDayText(p.until)}: the To do on ${shortItem(p.target)} asks again now`, "Nothing starts: it stands in Needs you, to be reported."]),
+  todoChange("todo-release", "release", () => ({}), (p) => [`Stop waiting for ${todoDayText(p.until)}: ${todoNamed(p)} asks again now`, "Nothing starts: it stands in Needs you, to be reported."]),
   {
     // Issue #917, writer 4 of REQ-QUESTION-LIFECYCLE: an operator says an item no longer needs a question. Person-only and
     // audited (the funnel's row); free, and it starts nothing. The record keeps the operator's token name as a digest.
@@ -3094,6 +3131,8 @@ export const UNDO_SENTENCES = Object.freeze({
   reportWithdrawn: "If the To do still asks, it is in Needs you, where you can report it again.",
   answerWithdrawn: "If its request still asks, it is in Needs you, where you can answer it again.",
   residentAnswer: "The resident's own worker writes the answer into its /inbox, while it runs or at its next start; no run starts, so there is nothing to cancel.",
+  // Issue #1462: a resident's To do's report, likewise.
+  residentReport: "Its own worker writes the report into its /inbox, while it runs or at its next start; no run starts, so there is nothing to withdraw.",
   withdrawn: "Send the message again if you still mean it.",
   questionWithdrawn: "The flow opens the question again the next time it asks it.",
   councilTaken: "The council is not asked about this request again. The votes it had stay on its page.",
@@ -3573,7 +3612,7 @@ const WRITE_RULES = {
   "question-answer": { fields: ["questionId", "generation", "text", "decision", "choice"], danger: false, atConfirm: true, undo: (out, body, result) => (toResident(out) ? UNDO_SENTENCES.residentAnswer : answerUndo(result)), inverse: (out, body, result) => (toResident(out) ? null : answerBack(result)), confirmLabel: (out) => (out.free === true ? "Send the answer" : paidLabel("Answer", out.reserve)), done: (out) => answeredQuestion(out.payload.plan) },
   "question-withdraw": { fields: ["questionId", "generation"], danger: false, undo: (out) => (out.payload.plan?.cue === QUESTION_TODO_CUE ? UNDO_SENTENCES.todoWithdrawn : UNDO_SENTENCES.questionWithdrawn), inverse: none, confirmLabel: (out) => (out.payload.plan?.cue === QUESTION_TODO_CUE ? "Withdraw the To do" : "Withdraw the question"), done: (out) => `Withdrew the ${out.payload.plan?.cue === QUESTION_TODO_CUE ? "To do" : "question"} on ${answeredItem(out.payload.plan.target, out.payload.plan.askedRunId)}` },
   // Issue #1470: a report's Undo is Withdraw, as an answer's is; a tick's is its own opposite, and a hold's is to take it off.
-  "todo-report": { fields: ["questionId", "generation", "outcome", "reference", "date", "note"], danger: false, atConfirm: true, undo: (out, body, result) => reportUndo(result, out.payload.plan.heldUntil), inverse: (out, body, result) => answerBack(result), confirmLabel: (out) => paidLabel("Report it", out.reserve), done: (out) => `Reported the To do on ${shortItem(out.payload.plan.target)} as ${out.payload.plan.report.outcome === "done" ? "done" : "something that cannot be done"}` },
+  "todo-report": { fields: ["questionId", "generation", "outcome", "reference", "date", "note"], danger: false, atConfirm: true, undo: (out, body, result) => (toResident(out) ? UNDO_SENTENCES.residentReport : reportUndo(result, out.payload.plan.heldUntil)), inverse: (out, body, result) => (toResident(out) ? null : answerBack(result)), confirmLabel: (out) => (out.free === true ? "Send the report" : paidLabel("Report it", out.reserve)), done: (out) => `Reported ${todoNamed(out.payload.plan)} as ${out.payload.plan.report.outcome === "done" ? "done" : "something that cannot be done"}` },
   // A tick's way back is its own opposite for the steps it changed, which the confirm alone knows: one somebody else ticked in
   // between, or had ticked before, is theirs. Nothing changed, nothing to take back.
   "todo-tick": {
@@ -3581,10 +3620,10 @@ const WRITE_RULES = {
     undo: (out, body, result) => (result && (result.changed ?? []).length === 0 ? "Nothing to take back: somebody had done it already" : out.payload.plan.done ? "Take the tick back" : "Tick it again"),
     inverse: (out, body, result) => { const p = out.payload.plan; const steps = result ? result.changed ?? [] : p.steps; return steps.length === 0 ? null : { action: "todo-tick", body: { questionId: p.id, generation: p.generation, steps, done: !p.done } }; },
     confirmLabel: (out) => (out.payload.plan.done ? "Tick" : "Take it back"),
-    done: (out) => `${out.payload.plan.done ? "Ticked" : "Took back the tick of"} step ${out.payload.plan.steps.join(", ")} on ${shortItem(out.payload.plan.target)}`,
+    done: (out) => `${out.payload.plan.done ? "Ticked" : "Took back the tick of"} step ${out.payload.plan.steps.join(", ")} ${todoOn(out.payload.plan)}`,
   },
-  "todo-hold": { fields: ["questionId", "generation", "hold", "day", "note"], danger: false, undo: say("Take it back, so that it asks again now"), inverse: (out) => ({ action: "todo-release", body: { questionId: out.payload.plan.id, generation: out.payload.plan.generation } }), confirmLabel: (out) => `Wait until ${todoDayText(out.payload.plan.until)}`, done: (out) => `The To do on ${shortItem(out.payload.plan.target)} waits until ${todoDayText(out.payload.plan.until)}` },
-  "todo-release": { fields: ["questionId", "generation"], danger: false, undo: say(UNDO_SENTENCES.todoReleased), inverse: none, confirmLabel: () => "Ask again now", done: (out) => `The To do on ${shortItem(out.payload.plan.target)} asks again` },
+  "todo-hold": { fields: ["questionId", "generation", "hold", "day", "note"], danger: false, undo: say("Take it back, so that it asks again now"), inverse: (out) => ({ action: "todo-release", body: { questionId: out.payload.plan.id, generation: out.payload.plan.generation } }), confirmLabel: (out) => `Wait until ${todoDayText(out.payload.plan.until)}`, done: (out) => `${todoNamed(out.payload.plan).replace(/^t/, "T")} waits until ${todoDayText(out.payload.plan.until)}` },
+  "todo-release": { fields: ["questionId", "generation"], danger: false, undo: say(UNDO_SENTENCES.todoReleased), inverse: none, confirmLabel: () => "Ask again now", done: (out) => `${todoNamed(out.payload.plan).replace(/^t/, "T")} asks again` },
   "council-take-over": { fields: ["council"], danger: false, undo: say(UNDO_SENTENCES.councilTaken), inverse: none, confirmLabel: () => "Decide now", done: (out) => `You decide ${councilItem(out.payload.plan)} now, in place of ${out.payload.plan.project}'s council` },
   "approval-end": { fields: ["requestId"], danger: false, undo: say(UNDO_SENTENCES.approvalEnded), inverse: none, confirmLabel: () => "End this request", done: (out) => `Ended the request of ${answeredItem(out.payload.plan.target, out.payload.plan.jobId)}` },
   // Issue #1357: an answer's Undo is Withdraw, of the job the confirm queued, until its run starts.
@@ -3750,7 +3789,7 @@ const residentEntryActions = RESIDENT_ENTRY_ACTIONS.map((name) => ({
   name, kind: name, paid: false, bulk: false, needs: ["residentEntries"],
   async preview(body, ctx) {
     const params = Object.fromEntries(RESIDENT_ENTRY_FIELDS.map((key) => [key, body[key]]).filter(([, value]) => value !== undefined));
-    const out = await ctx.a.residentEntries.preview(name, params, { surface: "console", role: ctx.session?.role, asked: ctx.asked ?? null, catalogNotes: (refs) => catalogNotesOf(refs, ctx), ...(name === "resident-delete" ? { questionsWaiting: (n) => residentQuestionsWaiting(ctx, n) } : {}) });
+    const out = await ctx.a.residentEntries.preview(name, params, { surface: "console", role: ctx.session?.role, asked: ctx.asked ?? null, catalogNotes: (refs, resident = null) => catalogNotesOf(refs, ctx, [], [], resident), ...(name === "resident-delete" ? { questionsWaiting: (n) => residentQuestionsWaiting(ctx, n) } : {}) });
     return out.plan ? { ...out, diff: diffHtmlOf(out.beforeText, out.afterText, { file: "triggers.json (residents)" }) } : out;
   },
   apply(entry, ctx) {

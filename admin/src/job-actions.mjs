@@ -2550,6 +2550,8 @@ export async function planParkedAnswer({
 }
 
 /** Issue #1470: a To do where an answer was sent: words are none of its settlements, so nothing is queued and it stays. */
+ /** Issue #1462: a resident's To do is reported on its page, never answered as a question. */
+export const RESIDENT_TODO_NO_ANSWER = "this is a To do, which a person reports rather than answers: tick its steps, say that it is ordered, done, or that you cannot do it, on its always-on automation's page; nothing was sent";
 export const TODO_NO_ANSWER = "this is a To do, which a person reports rather than answers: tick its steps, say that it is ordered, done, or that you cannot do it, on its task in the console or with pi-dispatch chat and its run; nothing was queued";
 
 /** Issue #917: a question record that could not be read; nothing is ever decided on the later-run rule instead. */
@@ -2563,6 +2565,8 @@ export const QUESTION_UNREAD = "the question's record could not be read (the que
  * delivers it to its /inbox. `decisionId` is this answer's own id, so a confirm sent twice is one answer.
  */
 function planResidentAnswer(record, { who, generation, decision, choice, text, random }) {
+  // Issue #1462: a resident's To do is reported, on its page, as a job's is on its task.
+  if (isTodo(record)) return { refusal: RESIDENT_TODO_NO_ANSWER };
   if (record.state === "answered" || record.state === "claimed") return { refusal: "this question was answered already; nothing was sent" };
   if (record.state !== "open") return { refusal: `this question is no longer open (${record.state}); nothing was sent` };
   if (record.generation !== generation) return { refusal: "this question was asked again since the page was drawn; reload it and answer the question as it stands now" };
@@ -2802,6 +2806,8 @@ export async function planTodoReport({ url, id, generation, outcome, reference, 
     const got = await openTodo({ redis, id, generation, now, timeoutMs });
     if (got.refusal) return { refusal: got.refusal };
     const { record } = got;
+    // Issue #1462: a resident's To do is settled on its record alone: the report reaches its /inbox, and no job is queued.
+    if (record.mode === "page") return planResidentReport(record, { who, report, random });
     const inLine = await reportInLine(record, { url, queueFn, parseConnectionFn, timeoutMs });
     if (inLine.refusal) return { refusal: inLine.refusal };
     const next = nextRunOf(record, triggersPath);
@@ -2828,6 +2834,18 @@ export async function planTodoReport({ url, id, generation, outcome, reference, 
   }
 }
 
+/**
+ * Issue #1462: a person's report of a resident's To do, `{ ask, plan }`: the answer plan `answerResidentQuestion` writes, with the
+ * report as the store keeps it (`answer.report`, its note as the answer's text), what the resident asked to have back that it
+ * leaves out, and how many steps are ticked. Free: nothing is queued and nothing spends. Its words in the preview alone.
+ */
+function planResidentReport(record, { who, report, random }) {
+  const asks = questionTodoOf(record)?.report ?? {};
+  const leftOut = report.outcome === "done" ? Object.entries(asks).filter(([part]) => report[part] === undefined).map(([part, name]) => (name === true ? `a ${part}` : name)) : [];
+  const { note = "", ...closed } = report;
+  return { ask: record.text, item: record.item, plan: { kind: "question-answer", todo: true, resident: record.resident, id: record.id, generation: record.generation, decisionId: consoleDeliveryId(random), cue: record.cue, options: record.options, report, closed, text: note, leftOut, steps: record.todo?.steps?.length ?? 0, ticked: record.ticks?.length ?? 0, by: who, target: null, free: true } };
+}
+
 /** Close a bounded client whose reads are over; one that is gone already stays gone. */
 function dropClient(redis) {
   try {
@@ -2850,7 +2868,9 @@ export async function planTodoChange({ url, id, generation, change, steps = null
     const got = await openTodo({ redis, id, generation, now, timeoutMs });
     if (got.refusal) return { refusal: got.refusal };
     const { record } = got;
-    const base = { kind: `todo-${change}`, change, id, generation, forge: record.kind, target: targetFor(record.kind, record), askedRunId: record.askedRunId };
+    // Issue #1462: a resident's To do names its automation in place of an item, and no report of it waits in any queue.
+    const resident = record.mode === "page" ? record.resident : null;
+    const base = { kind: `todo-${change}`, change, id, generation, forge: record.kind, target: resident === null ? targetFor(record.kind, record) : null, ...(resident !== null ? { resident } : {}), askedRunId: record.askedRunId };
     if (change === "tick") {
       const listed = Array.isArray(steps) ? [...new Set(steps)] : [];
       if (listed.length === 0 || listed.some((s) => !Number.isSafeInteger(s) || s < 1) || typeof done !== "boolean") return { refusal: TODO_REFUSED["tick-invalid"] };
@@ -2867,7 +2887,7 @@ export async function planTodoChange({ url, id, generation, change, steps = null
     const unseen = todoUnseen({ note });
     if (unseen !== null) return { refusal: `the note holds ${unseen.why}. Nothing was changed` };
     const until = todoDayMs(day);
-    const inLine = await reportInLine(record, { url, queueFn, parseConnectionFn, timeoutMs });
+    const inLine = resident !== null ? {} : await reportInLine(record, { url, queueFn, parseConnectionFn, timeoutMs });
     if (inLine.refusal) return { refusal: inLine.refusal };
     const why = todoHoldProblem({ kind: TODO_HOLD_KINDS.includes(holdKind) ? holdKind : null, until, note, now: now(), sessionUntil: record.sessionUntil ?? null });
     if (why !== null) return { refusal: why === "question-hold-session" ? sessionEndRefusal(record) : TODO_REFUSED[why] };
@@ -2897,7 +2917,7 @@ export async function changeTodo(plan, { url, by, redisFn = makeRedisClient, que
       // Issue #1490: read the To do again and refuse a hold where a report of what pi asks now went in line since the preview.
       const got = await openTodo({ redis, id: plan.id, generation: plan.generation, now, timeoutMs });
       if (got.refusal && got.refusal !== QUESTION_UNREAD) return { invalid: got.refusal };
-      if (got.record) {
+      if (got.record && got.record.mode !== "page") {
         const inLine = await reportInLine(got.record, { url, queueFn, parseConnectionFn, timeoutMs });
         if (inLine.refusal) return { invalid: inLine.refusal };
       }
@@ -2922,7 +2942,9 @@ export async function answerResidentQuestion(plan, { url, redisFn = makeRedisCli
   if (plan?.kind !== "question-answer" || typeof plan.resident !== "string" || !/^[a-f0-9]{64}$/.test(plan.id ?? "") || typeof plan.by !== "string" || plan.by === "") return { refusal: "not a question-answer plan" };
   const redis = boundedClient(redisFn, url);
   try {
-    const out = await within(makeQuestionStore({ redis, now }).answer({ id: plan.id, generation: plan.generation, decisionId: plan.decisionId, actor: { kind: "operator", id: createHash("sha256").update(plan.by).digest("hex") }, by: plan.by, decision: plan.decision ?? null, choice: plan.choice?.key ?? null, text: plan.text ?? "" }), timeoutMs, () => ({ error: "timeout" }));
+    // Issue #1462: a To do's report, its note the answer's text as a job's report keeps it.
+    const report = plan.todo === true ? { ...plan.report } : null;
+    const out = await within(makeQuestionStore({ redis, now }).answer({ id: plan.id, generation: plan.generation, decisionId: plan.decisionId, actor: { kind: "operator", id: createHash("sha256").update(plan.by).digest("hex") }, by: plan.by, decision: plan.decision ?? null, choice: plan.choice?.key ?? null, ...(report !== null ? { report } : { text: plan.text ?? "" }) }), timeoutMs, () => ({ error: "timeout" }));
     if (out.ok) return { ok: true, jobIds: [] };
     if (out.error) return { unreachable: "the question store did not answer; whether the answer was taken is not known, reload the page" };
     if (out.refused === "question-already-answered") return { invalid: "this question was answered already (on another console, or by an earlier confirm); nothing more was sent" };

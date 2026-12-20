@@ -114,6 +114,8 @@ export const SHOTS = Object.freeze([
   ["resident-messages", "resident-messages", "name=triage"],
   ["resident-history", "resident-history", "name=triage"],
   ["resident-edit", "resident-edit", "name=triage"],
+  // Issue #1359: New always-on automation, the WorkResidentEdit card's way to add one from nothing.
+  ["resident-new", "resident-new", ""],
   // Issue #1192: a run's kept HTML report inside the console, its scripts on (the fixture keeps no file, so the shot's
   // manifest is canned: `ARTIFACT_SHOT`).
   ["artifact", "artifact", "id=gh-2f6a&name=report.html"],

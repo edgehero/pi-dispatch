@@ -331,7 +331,7 @@ test("issue #1165: the fleet reader hands a choice question's keys to every view
 test("issue #1165: an older console's read of a version 2 record skips it as newer, never failing the whole read", async () => {
   // A console of this release reads it; a record of a version above what it reads is skipped, and the rest still read.
   const other = "1".repeat(64);
-  const redis = { async get() { return null; }, async zrevrange(k) { return k.endsWith("open:resident") ? [] : [QID, other]; }, async zcard(k) { return k.endsWith("open:resident") ? 0 : 2; }, async mget(...names) { return names.map((key) => (key.endsWith(QID) ? choiceRaw({ id: QID }) : JSON.stringify({ version: 4, id: other }))); } };
+  const redis = { async get() { return null; }, async zrevrange(k) { return k.endsWith("open:resident") ? [] : [QID, other]; }, async zcard(k) { return k.endsWith("open:resident") ? 0 : 2; }, async mget(...names) { return names.map((key) => (key.endsWith(QID) ? choiceRaw({ id: QID }) : JSON.stringify({ version: 5, id: other }))); } };
   const got = await readOpenQuestions({ redis });
   assert.equal(got.unreachable, null);
   assert.deepEqual(got.open.map((q) => [q.id, q.choiceKeys]), [[QID, ["fix", "review"]]]);

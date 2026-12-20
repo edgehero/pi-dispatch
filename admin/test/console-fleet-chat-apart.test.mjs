@@ -58,7 +58,8 @@ test("the drawn pages: the Residents tab and its summary, Home's Always on, Auto
   const text = (s) => s.replace(/<[^>]*>/g, " ").replace(/&#39;/g, "'").replace(/\s+/g, " ");
   const tab = await RESIDENTS_DRAW["residents-fleet-chat.operator"]();
   assert.doesNotMatch(tab, /id="rs-fleet-chat"|href="\/automation\/residents\/fleet-chat"/, "no card, no link");
-  assert.match(text(tab), /2 residents on build3 2 running \$3\.89 of \$4\.00 settled today 2\.5 GiB and 1\.25 cores reserved on build3 before any job, no job slot, the fleet chat's share included/);
+  // Issue #1359: the Always on list's numbers (the WorkResidentEdit card), the Assistant's share of what build3 reserves said.
+  assert.match(text(tab), /Always on 2 on build3 Running 2 none held Settled today \$3\.89 of \$4\.00 in day holds Reserved on build3 2\.5 GiB 1\.25 cores, outside the job slots, the Assistant's share included/);
   assert.match(text(await RESIDENTS_DRAW["residents-only-chat.operator"]()), /No residents but the fleet chat, the console's own helper: its state is in the chat's header and under Settings\./);
   const overview = await RESIDENTS_DRAW["overview-residents-fleet-chat.operator"]();
   // Issue #1356: Home's Always on, under What pi did.

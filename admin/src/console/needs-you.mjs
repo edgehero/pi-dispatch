@@ -548,7 +548,7 @@ export function needItemHtml(item, { size = "row", now = null, viewer = false, s
   const cameBack = todo === null || item.answered === true ? null : todoReturnedHtml(todo.question, todo.words, now);
   const came = todo === null || item.answered === true ? null : cameBack ?? todoBackText(todo.question, todo.words, now);
   const back = came === null ? null : html`<p class="ny__lead">${came}</p>${cameBack === null ? todoHoldNoteHtml(todo.words) : null}`;
-  const after = item.readOnly ? null : links !== null ? todoAfterText(item.ref, todo.words) : item.after;
+  const after = item.readOnly ? null : links !== null ? todoAfterText(item.ref, todo.words, { resident: todo.resident ?? null }) : item.after;
   // In full, an Answer that leads elsewhere is the one thing to press there, so it may be the solid one.
   const own = size === "full" && solid && !answer && !item.readOnly && typeof item.answerHref === "string" ? ui.btn({ href: item.answerHref, kind: ["sm", "answer"], icon: "comment", label: "Answer" }) : links ?? item.acts ?? null;
   const acts = answer || own || after ? html`<div class="ny__acts">${answer}${own}${after ? html`<span class="ny__after">${after}</span>` : null}</div>` : null;
