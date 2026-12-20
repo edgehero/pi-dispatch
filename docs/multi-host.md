@@ -153,6 +153,7 @@ whoever enqueues it. Everything else stays on the shared queue and any host can 
 | A chained child | the host that ran its parent | it continues that working tree |
 | `pi-dispatch run <folder>` | the host you ran the command on | it checked that folder against its own disk |
 | `pi-dispatch run --trigger <id>` | the host you ran the command on, which must own a named `run.worker` and have the trigger's `run.folder` | a different named owner is refused; this command does not dispatch remotely |
+| Fire now on a schedule another machine serves, from the console | that machine's own queue, asked of its worker as a [host request](#host-requests) | the console's row of it is checked against that machine's file before anything is queued, and its folder there |
 | `/dispatch run` from the panel | the host the panel is running beside | its `PI_DISPATCH_RUN_ROOTS` resolved the folder |
 | A forge delivery producing a forge job | the shared queue | its workspace is a fresh clone, so any host can build it |
 | A forge delivery binding a secret or wait profile | a host that declares that profile | the resolver or check script is on one machine's disk |
@@ -376,6 +377,15 @@ Syncing the file is yours to do. The workers detect the disagreement; they do no
 resolving it means choosing whose file wins, and a stale file winning silently is worse than a stalemate
 that names both hosts.
 
+**Copy the triggers file from the console.** A schedule's page (its Overview) and Fleet's schedules name the machine that
+differs and offer **Copy the triggers file to** it: the file of the console's own machine, the one the console edits, written
+over that machine's by its own worker ([host requests](#host-requests)). You choose whose file wins, after a preview of the
+change on that machine's file: its schedules before and after, the automations that come, change and go, the other blocks
+that change, and whether the machines then agree. Its worker writes the copy only while its own file is the one the preview
+read and only where its own loader takes the new one, and keeps the file it replaced beside it as `triggers.json.before-copy`,
+which is the way back: the console never holds another machine's file. A machine on another clock gets no Copy, since a
+copy changes no clock: the page says which `TZ` to set in its `.env` before its worker restarts.
+
 #### Switching a trigger off on one machine
 
 `"off": true` in one machine's `triggers.json` ([switching one off](triggers.md#a-name-and-switching-one-off)) is a
@@ -474,7 +484,9 @@ after a worker takes a lease, a container of that name still on its runtime is s
 resident starts. Give each host its own `PI_WORKER_NAME` and none of this arises.
 
 A resident's records, its log and its feed copy stay on its host. Its status and its newest segments are in Valkey, so
-`pi-dispatch resident list` on any host shows them and names the host that holds the rest. The feed it reads is its
+`pi-dispatch resident list` on any host shows them and names the host that holds the rest. A console on another machine
+reads its log there: its History asks that machine's worker for the end of a segment's log, after a preview, and shows
+the lines for ten minutes ([residents](residents.md#running-restarting-and-stopping)). The feed it reads is its
 own host's: a job that ran on another host is not in it.
 
 ## What the panel and doctor show you
@@ -660,7 +672,13 @@ restart the worker (once its jobs finish, or now), restart the receiver, start t
 containers (what its runtimes list in the job namespace that no job of its own holds), import its own pi setup into its
 overlay with its packages staged ([host operations](console.md#host-operations)), sign a subscription connection it owns
 in or out, read its usage or authorize a quota trial ([signing in from the
-browser](subscription-auth.md#signing-in-from-the-browser)), and change one of its settings (below). The console asks the host for a plan, shows it, and on Confirm sends
+browser](subscription-auth.md#signing-in-from-the-browser)), and change one of its settings (below). And the work only
+it holds, asked from another machine's console: Fire now on a schedule it serves (`cron-fire`: the schedule's own job on
+its queue, as `pi-dispatch run --trigger` queues it there, after it checked that its file holds the same automation and
+that its folder has no uncommitted change), a copy of the triggers file over its own (`triggers-copy`, [above](#2-divergent-triggers-files-freeze-cron-rather-than-fighting-over-it)),
+and the end of an always-on automation's log ([residents](#residents)). The copy's text and the log's lines are removed
+from Valkey once answered, as a sealed value is. A worker from before these says it does not take them, and the console
+says so. The console asks the host for a plan, shows it, and on Confirm sends
 the plan's digest back; the host plans again and refuses if anything changed. A request lives two minutes, at most 32
 wait per host, and each is one line in the worker's log (`host_request`, with who asked; never a value). It never
 enters the paid job processor: no run slot, no reservation, no record. A paused fleet still answers it.

@@ -1080,7 +1080,11 @@ and **Delete**:
   (**Follow**), or held still (**Hold**), and each segment's log with its size and **Open**, its last lines read from at
   most its last 256 KiB, as `pi-dispatch resident logs` reads them (which writes out any character that would drive a
   terminal). One line longer than that window is not drawn at all. A log is kept per segment to 16 MiB, its newest
-  part. A console on another machine names the machine that holds the log, with a link. A page the fleet chat reads
+  part. A console on another machine names the machine that holds the log, and offers **Read its log on** it: that
+  machine's worker reads the end of the segment's log through the same reader, after a preview and a Confirm audited as
+  `resident-log-read`, and its last lines show here, newest first, for ten minutes, with each segment's log there and
+  **Open** (another read). The request is said where it is: Sent, Read, Refused with that machine's reason, No answer in
+  two minutes. A worker from before this says it reads none for another machine. A page the fleet chat reads
   (`dispatch_page`) holds neither its log nor its entry's text: what its program wrote may hold an item's text and what
   a person wrote it, and its entry names its secrets.
 - **More**, folded: its lifecycle feed copy, its machine's resident audit and its entry as the file holds it (a path by

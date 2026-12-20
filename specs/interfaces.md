@@ -17818,6 +17818,50 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
   Every other operation below stays ADOPTED and lands with the pull request `DES-BROWSER-MANAGED-DEPLOYMENT` names for it,
   but `resume`, which is no host request (AMENDED below). **`upgrade` IMPLEMENTED** (PR 8, the same day, its bullet below).
   **`backup` and `restore` IMPLEMENTED** (issue #1322, PR 11, the same day, their bullet below).
+- **AMENDED 2026-12-20 (#1359 row 11), work on other machines: `cron-fire`, `triggers-copy` and `resident-log` IMPLEMENTED**
+  (`worker/src/host-elsewhere.mjs`, handed on by `host-operations.mjs`, wired in `start.mjs`; the console's
+  `admin/src/console/elsewhere-actions.mjs`). Each asked of another machine's worker for what only that machine holds:
+  - **`cron-fire`** takes `{ id, entry }`, a cron trigger's id (the loader's charset, at most `CRON_ID_MAX`) and the sha256 of
+    its entry as the console's file holds it. Its plan reads this host's own triggers file through the worker's loader
+    (`loadSchedules` with this host's config) and refuses: `triggers-unset`, `triggers-unreadable`, `triggers-invalid`,
+    `cron-unknown`, `cron-entry-differs` (this host's entry is not the one the console's page drew), `cron-off`,
+    `cron-elsewhere` (not served here), `cron-kind` (a cron run on a repository, a command, a portfolio or a roadmap: Fire
+    now's own refusals), `folder-not-repo` (`localRepoProblem`), `folder-dirty` and `folder-unknown` (`gitDirty`, bounded at
+    6 seconds). Its plan `{ id, flow, queue, already }`, its digest binding the file's bytes, the entry and the queue. The apply
+    plans again (`plan-stale`), takes the minute's latch every Fire now takes (`trigger-fire:<queue>:<manual id>`,
+    `cron-fired-already`) and queues the schedule's own job on this host's cron queue as `run --trigger` does
+    (`enqueueTriggerRunReporting`, `manual:<id>:<minute>`), answering `applied`/`queue-run` with `jobId` and `existing`.
+  - **`triggers-copy`**: the plan takes `{ digest, bytes, version }` of the copy, never its text (at most 512 KiB), and refuses
+    `triggers-unset`, `triggers-unreadable` and `triggers-newer` (a version this build does not read); it answers this host's
+    file as `{ file, tz }`: `file` null where there is none, else `{ digest, version, rows, rowsMore, cron, blocks, blocksMore,
+    fp }`, each row `{ row, key, type, id, name }` (its key the first 16 hex of the sha256 of its JSON) and each other block
+    `{ name, key }`, never a field's value (`triggersFileFacts`, the console's own reader of its file too), `fp` this host's
+    cron fingerprint; `unchanged` where the bytes are the copy's. Its digest binds this file's sha256 and the copy's. The apply
+    carries `text` too, which must be the copy the facts name, plans again, and writes it byte for byte under the triggers file's
+    lock (`replaceTriggersText`) only while the file is the one the plan read (`triggers-changed`), only where this host's own
+    `parseTriggers` and loader take it (`triggers-invalid`, `triggers-newer`), and never past a live writer's lock
+    (`triggers-locked`); the file it replaces is kept beside it, `<file>.before-copy`, one at a time. Answers
+    `applied`/`write-triggers` with `written`, the copy's digest.
+  - **`resident-log`** takes `{ name, segment }` (a resident's name; `segment` null for its newest). The plan lists its segment
+    logs on this host (`listResidentLogs`: regular files alone), at most 12, `{ name, segments, more, current, shown: null }`,
+    refusing `logs-unreadable`, `resident-no-logs` and `segment-unknown`; its digest binds the name and the segment. The apply
+    reads the end of that log through `readResidentLogTail` (a regular file opened without following a link and without
+    blocking, never a FIFO, a cut first line dropped and `cut` said), its last 100 lines kept within 192 KiB of answer, the lines
+    past it counted in `dropped`, and answers `applied`/`read-log`. It is read whatever else runs here, as doctor is; the other two
+    wait for a backup (`backup-running`).
+  - **Kept apart** (`keptApart`, `host-requests.mjs`): the apply of a copy (its text) and of a log's read (its lines) is removed
+    from Valkey when it ends, its answer kept for two minutes under `host:req:result:<host>:<id>` (read up to 512 KiB), as a sealed
+    request's is. Their plans carry neither and are kept as every other, so a worker from before these, which answers a plan
+    `unsupported` with no operation, is read and said; an apply follows a planned answer alone.
+  - **No setup child operation** for any of the three (`HOST_CHILD_OPERATIONS`): each is another machine's.
+  - **The console's side**: the host request client remembers each apply of the three, its request's id and how it ended, for ten
+    minutes (`elsewhere()`), reading one not yet answered again on each page load (`readHostRequest`): `sent`, `taken`, its answer,
+    or `no-answer` once its two minutes passed with none. An older worker's `unsupported` answer names the version its row publishes.
+  - **The vocabulary** gains the operations `cron-fire`, `triggers-copy` and `resident-log` (`ELSEWHERE_OPERATIONS`,
+    `ELSEWHERE_LIMITS`), the reasons `cron-unknown`, `cron-off`, `cron-elsewhere`, `cron-kind`, `cron-entry-differs`,
+    `cron-fired-already`, `folder-not-repo`, `folder-dirty`, `folder-unknown`, `triggers-unset`, `triggers-unreadable`,
+    `triggers-invalid`, `triggers-newer`, `triggers-locked`, `triggers-changed`, `resident-no-logs`, `segment-unknown` and
+    `logs-unreadable`, and the effects `queue-run`, `write-triggers` and `read-log`.
 - **AMENDED 2026-12-10 (#1322, #1293 PR 11), `backup` and `restore` as built** (`worker/src/host-backup.mjs`, the
   record and the key in `worker/src/backup-record.mjs`, wired through `host-operations.mjs` and `start.mjs`):
   - **Their inputs** carry no path: `backup` `{ jobs, sessions }` (`jobs` `drain` or `interrupt`, `sessions` a boolean);
@@ -23273,3 +23317,4 @@ is said before a run draws it.
 | 2026-12-20 (#1324, each machine's copy of a starter) | **`INT-DOCTOR-RESULTS-KEY` AMENDED**, NEW bullet "`starters`": `doctor:loads:<name>` gains an optional list of each applied starter's name and `filesDigest`, with `startersMore`, outside `unread` and `more` so a reader of an earlier release reads the record as before; absent is not known; not part of `hostsAgree`. Doctor prints one line per applied starter, a warning for a copy that does not read or a starters folder it cannot list, and a `state.older` finding for a version 1 ledger (`olderStarterLedgerFindings`), which retires once the ledger is recorded. **UNCHANGED, checked**: `v` stays 1, the worst case and the caps of the five lists (the starters' 64 rows of at most 110 bytes each are not among the measured lists, and the fit still drops flows first), the doctor record itself and `--json`. **Code evidence**: worker/src/host-loads.mjs -> HOST_LOADS_STARTERS_MAX, buildHostLoads, parseHostLoads (startersPart); worker/src/starter-format.mjs -> readAppliedStarterFiles, readAppliedStarters; worker/src/doctor.mjs -> collectChecks (seams.starterRows), doctorHostLoads; worker/src/older-state.mjs -> olderStarterLedgerFindings. |
 | 2026-12-20 (#1324, an upgrade and a roll back) | **`INT-STARTER-LEDGER` AMENDED**, NEW bullet "An upgrade and a roll back": the states `upgrading` and `partial`, what is recorded of a kept entry, `.previous.next/` as the lock, `.previous/` and its record, the take back, and a day cap row judged by its amount. **UNCHANGED, checked**: `INT-STARTER-FORMAT` (an upgrade's target passes `starterFromFiles`, so it carries nothing an apply could not), `INT-TRIGGERS-FILE-CONTRACT` and `INT-RESIDENTS-BLOCK` (entries written through the file's own writer and lock, judged by its loader before), `INT-CONSOLE-AUDIT-LOG` (two more action kinds under the `write` and `write-applied` rows it has), `INT-CONSOLE-CHAT-API` (one more write tool of the fleet chat's, a proposal). **Code evidence**: admin/src/starter-upgrade.mjs -> createStarterChanges (applyChange), previousRecordOf, limitRowAsWritten. |
 | 2026-12-20 (#1359, the dispatchers' pages) | **`INT-DISPATCHER-STATE` AMENDED**: a shadow dispatcher's event and a workflow's record name the watch store's id of their event (`findingId`), a workflow's record already named its rule (`startedBy`, now said), and a step keeps its `startedAt` and its `attempt`, from which the console names its run; the console pauses over no pause stored since its preview and clears only the pause its preview read; a person's workflow act carries the `gen` its preview read (`controlWorkflow`'s `expectGen`), and a record written since is refused with nothing written; the console's snapshot reads the open workflows stopped for a person. Every field is additive and read only where it is there. `INT-CONSOLE-AUDIT-LOG` (the same five action names), `INT-DISPATCHERS-BLOCK` (no field of the file) and `INT-DISPATCHER-WAIT-FILE` UNCHANGED, checked. **Code evidence**: `worker/src/dispatcher-store.mjs` (`findingOf`, `pauseRaw`, `setPause`, `clearPause`), `worker/src/dispatcher-runtime.mjs`, `worker/src/dispatcher-workflow-runtime.mjs` (`admitEvents`, `collect`), `admin/src/dispatchers-view.mjs`; tests in `worker/test/dispatcher-engine.integration.test.mjs`, `worker/test/dispatcher-workflow.integration.test.mjs` and `admin/test/dispatchers-view.test.mjs`. |
+| 2026-12-20 (#1359 row 11, work on other machines) | **`INT-HOST-REQUESTS` AMENDED**, NEW bullet: `cron-fire`, `triggers-copy` and `resident-log` IMPLEMENTED, their inputs, plans, refusals, digests and applies; a copy's and a log's apply kept apart as a sealed request's, their plans kept as every other so an older worker's `unsupported` is read; no setup child operation; the client's memory of each apply; the reasons and effects they add. **UNCHANGED, checked**: `INT-TRIGGERS-FILE-CONTRACT` (a copy is written through the same lock and validated by the same parser, byte for byte; its version is never lowered: a newer one is refused), `INT-HOST-REGISTRY-CONTRACT` (no new row field: an older worker is told by its answer, and its version is the row's), `INT-CONSOLE-AUDIT-LOG` (three new kinds through the existing funnel, no new field), `INT-RESIDENT-RUNTIME-CONTRACT` (the log is read by its one reader, unchanged). **Code evidence**: worker/src/setup-contract.mjs -> ELSEWHERE_OPERATIONS, ELSEWHERE_LIMITS, hostInputOf, validHostResult, SETUP_REASONS, SETUP_EFFECTS; worker/src/host-elsewhere.mjs -> makeCronFire, makeTriggersCopy, makeResidentLog; worker/src/triggers-file.mjs -> triggersFileFacts, replaceTriggersText, beforeCopyPath; worker/src/host-requests.mjs -> keptApart; worker/src/host-operations.mjs; worker/src/start.mjs; admin/src/host-requests-client.mjs -> elsewhereKey, elsewhere. |
