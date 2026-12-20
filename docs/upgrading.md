@@ -500,6 +500,16 @@ To do open: that worker neither withdraws the version 4 record nor reads it. The
 of it is kept, answered, until a worker of this release holds the resident again and puts the report in its `/inbox`; till
 then the resident does not have it.
 
+## Next release: a starter's ledger, version 2
+
+Every apply now writes a starter's ledger, `starters/<name>/applied.json`, at version 2
+([what the Confirm writes](starters.md#what-the-confirm-writes)): beside what version 1 kept, each file it wrote with its
+sha256, one digest over them, the release or the commit it came from, and each trigger and desk as it was written. A
+version 1 ledger, which 5.6.0 to 5.7.8 wrote, keeps working: Undo reads it as before, and a console of an earlier release
+reads a version 2 one and undoes it the same way. A version 1 ledger has no file digests, so what its files were is not
+known until an upgrade records them. The console alone writes and reads the ledger: no worker, receiver or job image needs
+the console's release, nothing migrates, and rolling the console back leaves ledgers an earlier console undoes.
+
 ## 5.7.8: a draft is never ready to merge, and a receipt whose post failed is tried again
 
 5.7.8 ships everything since 5.7.7: issue #1520 (pull request #1521), issue #1522 (pull request #1523) and the first part

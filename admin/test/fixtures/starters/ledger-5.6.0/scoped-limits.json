@@ -1,0 +1,9 @@
+{
+  "version": 2,
+  "limits": [
+    {
+      "scope": "project:dev-light",
+      "dayUsd": "10"
+    }
+  ]
+}

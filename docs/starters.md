@@ -65,7 +65,9 @@ repository or folder already in a project shares that project and its cap.
 ### What the Confirm writes
 
 1. `starters/<name>/` beside `triggers.json`: its flows in `skills/`, its desks' instructions in `desk/`, its README and
-   `starter.json`, and a ledger, `applied.json` (mode 0600), of what it added.
+   `starter.json`, and a ledger, `applied.json` (mode 0600), of what it added: each file with its sha256, one digest over
+   them (`filesDigest`), the release or the commit it came from, and each trigger and desk as it was written. A ledger
+   from 5.6.0 to 5.7.8 is version 1 and keeps only the entries' digests; it still undoes as before.
 2. A project of its repository and folder, named after the starter, with its day cap.
 3. Its triggers, each with `run.skillsDir` pointing at its `skills/` and a `"starter": "<name>"` tag, and its desks, each
    a resident with `"starter": "<name>"`. A schedule's id is `<starter>_<part>`, so two starters never collide.

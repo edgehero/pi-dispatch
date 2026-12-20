@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import * as fs from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { gzipSync } from "node:zlib";
 import { tempDir } from "./helpers/temp-dir.mjs";
+import { rootedFs } from "./helpers/rooted-fs.mjs";
+import { builtinStarters, starterFilesDigestOf } from "@edgehero/pi-dispatch/starter-format";
 import { createStarterActions, roleModelOf, starterEntryDigestOf, starterProposalRefusal } from "../src/starter-apply.mjs";
 import { parseStarterSource, starterFilesFromTar } from "../src/starter-sources.mjs";
 import { planProjectsWrite } from "../src/read-model.mjs";
@@ -270,4 +273,96 @@ test("a starter named as one of the console's own pages makes no project of that
   assert.equal(add.invalid, "lists is the address of the Projects section's Lists tab (/projects/lists); give the project another id");
   const edit = planProjectsWrite({ projectsPath: d.paths.projectsFile, mutate: (list) => list.map((p) => ({ ...p, name: "Kept" })) });
   assert.equal(edit.invalid, undefined, "an edit of a project already named so applies");
+});
+
+/** A digest as `sha256sum` would print it for these files, piped to `sha256sum` again (docs/starters.md). */
+const byHand = (files) => `sha256:${createHash("sha256").update([...files].sort((a, b) => (a.path < b.path ? -1 : 1)).map((f) => `${createHash("sha256").update(f.text).digest("hex")}  ${f.path}\n`).join("")).digest("hex")}`;
+
+test("every apply writes a version 2 ledger: each file and one digest over them, the release or the commit, and each entry as written with its part (#1324)", async () => {
+  const d = deployment();
+  const a = d.actions({ release: "5.7.9" });
+  await confirm(a, "starter-apply", { starters: [{ name: "dev-team" }], forge: "github", repo: "acme/web", folder: d.work });
+  const ledger = d.read(join(d.deploy, "starters", "dev-team", "applied.json"));
+  const builtin = builtinStarters().find((s) => s.name === "dev-team");
+  assert.equal(ledger.version, 2);
+  assert.equal(ledger.release, "5.7.9");
+  assert.equal(ledger.commit, undefined);
+  assert.deepEqual(ledger.files, builtin.files.map((f) => ({ path: f.path, sha256: createHash("sha256").update(f.text).digest("hex") })).sort((x, y) => (x.path < y.path ? -1 : 1)));
+  assert.equal(ledger.filesDigest, byHand(builtin.files));
+  const file = d.read(d.paths.triggersPath);
+  assert.deepEqual(ledger.entries.triggers.map((e) => e.entry), file.triggers, "each trigger as it was written");
+  assert.deepEqual(ledger.entries.triggers.map((e) => e.part), builtin.doc.parts.map((p) => p.key).filter((k) => file.triggers.some((t) => t.run.flow === builtin.doc.parts.find((p) => p.key === k).trigger.run.flow)), "with the part each came from, in order");
+  assert.deepEqual(ledger.entries.residents, { "dev-team-triage": { desk: "triage", entry: file.residents["dev-team-triage"] } });
+  // Version 1's fields stay, so an older console's Undo reads this ledger as it read its own.
+  assert.deepEqual(ledger.triggers, file.triggers.map(starterEntryDigestOf));
+  assert.equal(ledger.residents["dev-team-triage"], starterEntryDigestOf(file.residents["dev-team-triage"]));
+  assert.deepEqual(Object.keys(ledger).slice(0, 7), ["version", "name", "state", "at", "source", "body", "projectId"]);
+});
+
+test("the 5.6.0 copy of dev-light has the digest a person computes by hand with sha256sum (#1324)", () => {
+  const dir = join(FIXTURE_560, "starters", "dev-light");
+  const files = ["README.md", "skills/answer/SKILL.md", "skills/fix/SKILL.md", "skills/tidy/SKILL.md", "starter.json"].map((path) => ({ path, text: fs.readFileSync(join(dir, path), "utf8") }));
+  // `find . -type f ! -name applied.json | sed 's|^\./||' | LC_ALL=C sort | xargs sha256sum | sha256sum` in that folder.
+  assert.equal(starterFilesDigestOf(files), "sha256:223d024c6f3b796bce6a8a0343a1b61f3527e7d1f4608064b097fd4b353fb0ee");
+  assert.equal(starterFilesDigestOf(files), byHand(files));
+  assert.equal(starterFilesDigestOf([...files].reverse()), starterFilesDigestOf(files), "in path order, whatever order they were read in");
+});
+
+test("an outside starter's ledger names its commit, and a folder's names neither a release nor a commit (#1324)", async () => {
+  const d = deployment();
+  const src = join(d.dir, "tiny");
+  const tiny = { version: 1, name: "tiny", label: "Tiny", summary: "One schedule.", typicalDayUsd: "0.1", cap: { dayUsd: "1" }, roles: ["cheap"], where: ["folder"], parts: [{ key: "night", where: "folder", trigger: { on: { type: "cron", pattern: "0 3 * * *" }, run: { kind: "local", folder: "{{folder}}", flow: "night", task: "A night pass.", skillsDir: "{{skillsDir}}", model: "role:cheap", maxCostUsd: "0.1" } } }] };
+  const skill = "---\nname: night\ndescription: a night pass over the folder for the test\n---\n";
+  fs.mkdirSync(join(src, "skills", "night"), { recursive: true });
+  fs.writeFileSync(join(src, "starter.json"), JSON.stringify(tiny));
+  fs.writeFileSync(join(src, "skills", "night", "SKILL.md"), skill);
+  await confirm(d.actions({ release: "5.7.9" }), "starter-apply", { starters: [{ name: "tiny" }], source: `folder:${src}`, folder: d.work });
+  const folder = d.read(join(d.deploy, "starters", "tiny", "applied.json"));
+  assert.deepEqual([folder.version, folder.release, folder.commit, folder.source], [2, undefined, undefined, `folder:${src}`]);
+  assert.equal(folder.filesDigest, byHand([{ path: "starter.json", text: JSON.stringify(tiny) }, { path: "skills/night/SKILL.md", text: skill }]));
+  assert.deepEqual(folder.entries.triggers.map((e) => [e.part, e.entry.on.id]), [["night", "tiny_night"]]);
+  const e = deployment();
+  const sha = "b".repeat(40);
+  const tar = tarOf([["r/starter.json", JSON.stringify(tiny)], ["r/skills/night/SKILL.md", skill]]);
+  await confirm(e.actions({ release: "5.7.9", fetchFn: async () => new Response(gzipSync(tar), { status: 200 }) }), "starter-apply", { starters: [{ name: "tiny" }], source: `github:acme/starters@${sha}`, folder: e.work });
+  const repo = e.read(join(e.deploy, "starters", "tiny", "applied.json"));
+  assert.deepEqual([repo.release, repo.commit, repo.filesDigest], [undefined, sha, folder.filesDigest], "the same files read from a commit have the same digest");
+});
+
+/** The deployment 5.6.0 left after applying dev-light on acme/api and its clone /srv/pi/web, at /srv/pi, kept under a test folder. */
+const FIXTURE_560 = new URL("./fixtures/starters/ledger-5.6.0/", import.meta.url).pathname;
+function deployment560() {
+  const dir = tempDir("starter-560-");
+  fs.cpSync(FIXTURE_560, join(dir, "deploy"), { recursive: true });
+  fs.mkdirSync(join(dir, "web", ".git"), { recursive: true });
+  const rooted = rootedFs(dir);
+  const paths = { triggersPath: "/srv/pi/deploy/triggers.json", projectsFile: "/srv/pi/deploy/projects.json", scopedLimitsPath: "/srv/pi/deploy/scoped-limits.json" };
+  const actions = (over = {}) => createStarterActions({ paths, fs: rooted, now: () => T0, readHosts: async () => ({ hosts: [] }), workerName: "mini1", release: "5.7.9", ...over });
+  return { dir, paths, actions, at: (p) => join(dir, p.replace(/^\/srv\/pi\//, "")), read: (p) => JSON.parse(rooted.readFileSync(p, "utf8")) };
+}
+
+test("a version 1 ledger, as 5.6.0 wrote it, still undoes as before: what is as it was written goes, and a changed entry stays (#1324)", async () => {
+  const d = deployment560();
+  const a = d.actions();
+  const ledger = d.read("/srv/pi/deploy/starters/dev-light/applied.json");
+  assert.equal(ledger.version, 1, "the fixture is the ledger 5.6.0 wrote");
+  assert.equal(ledger.files, undefined);
+  assert.deepEqual(a.listApplied().map((x) => [x.name, x.state, x.source]), [["dev-light", "applied", "builtin"]]);
+  const { out, res } = await confirm(a, "starter-undo", { names: ["dev-light"] });
+  assert.match(out.summary.join(" "), /Removes 3 triggers, the project dev-light and its day cap, and starters\/dev-light\./);
+  assert.deepEqual(out.plan.inverseBody, ledger.body, "and its Undo applies it again with the answers 5.6.0 kept");
+  assert.deepEqual(res, { ok: true, undone: ["dev-light"] });
+  assert.deepEqual(d.read(d.paths.triggersPath).triggers, []);
+  assert.deepEqual(d.read(d.paths.projectsFile).projects, []);
+  assert.deepEqual(d.read(d.paths.scopedLimitsPath).limits, []);
+  assert.equal(fs.existsSync(d.at("/srv/pi/deploy/starters/dev-light")), false);
+
+  const e = deployment560();
+  const changed = e.read(e.paths.triggersPath);
+  changed.triggers[1].run.maxCostUsd = "0.5";
+  fs.writeFileSync(e.at(e.paths.triggersPath), `${JSON.stringify(changed, null, 2)}\n`);
+  const kept = await confirm(e.actions(), "starter-undo", { names: ["dev-light"] });
+  assert.match(kept.out.summary.join(" "), /Removes 2 triggers.*Kept: trigger 2 \(changed since dev-light added it\); starters\/dev-light\/, which a kept entry still uses/);
+  assert.deepEqual(e.read(e.paths.triggersPath).triggers.map((t) => t.run.flow), ["answer"]);
+  assert.ok(fs.existsSync(e.at("/srv/pi/deploy/starters/dev-light/skills/answer/SKILL.md")));
 });

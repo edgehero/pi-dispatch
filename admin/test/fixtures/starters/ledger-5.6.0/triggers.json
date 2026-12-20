@@ -1,0 +1,67 @@
+{
+  "version": 17,
+  "modelRoles": {
+    "default": {
+      "strong": {
+        "model": "anthropic/claude-sonnet-5-5"
+      },
+      "cheap": {
+        "candidates": [
+          "openrouter/qwen/qwen3-coder",
+          "ollama/qwen3:8b"
+        ]
+      }
+    }
+  },
+  "triggers": [
+    {
+      "on": {
+        "type": "label",
+        "any": [
+          "pi:fix"
+        ]
+      },
+      "run": {
+        "kind": "github",
+        "flow": "fix",
+        "skillsDir": "/srv/pi/deploy/starters/dev-light/skills",
+        "model": "role:strong",
+        "maxCostUsd": "3",
+        "progress": true,
+        "statusComment": true
+      },
+      "starter": "dev-light"
+    },
+    {
+      "on": {
+        "type": "comment",
+        "phrase": "@pi"
+      },
+      "run": {
+        "kind": "github",
+        "flow": "answer",
+        "skillsDir": "/srv/pi/deploy/starters/dev-light/skills",
+        "model": "role:cheap",
+        "maxCostUsd": "1"
+      },
+      "starter": "dev-light"
+    },
+    {
+      "on": {
+        "type": "cron",
+        "pattern": "0 3 * * *",
+        "id": "dev-light_tidy"
+      },
+      "run": {
+        "kind": "local",
+        "folder": "/srv/pi/web",
+        "flow": "tidy",
+        "task": "Nightly tidy: the project's own formatter and linter, on its own branch, or nothing.",
+        "skillsDir": "/srv/pi/deploy/starters/dev-light/skills",
+        "model": "role:cheap",
+        "maxCostUsd": "0.5"
+      },
+      "starter": "dev-light"
+    }
+  ]
+}

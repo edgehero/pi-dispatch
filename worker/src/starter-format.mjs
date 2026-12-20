@@ -13,6 +13,7 @@
  * from a folder or a pinned repository can never widen what a job may do (merge, reach a host, hold a secret, run a
  * command). Pure, apart from the folder reads in `readStarterFolder`.
  */
+import { createHash } from "node:crypto";
 import * as nodeFs from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -20,6 +21,30 @@ import { residentNameProblem } from "./container-names.mjs";
 import { noLimitRefusal } from "./no-limit.mjs";
 
 export const STARTER_FORMAT_VERSION = 1;
+/**
+ * The ledger an apply leaves in `starters/<name>/` (`INT-STARTER-LEDGER`), the console's alone. Version 2 (issue #1324) adds
+ * what was written: each file's sha256 (`files`), one digest over them (`filesDigest`), the release or the commit it came
+ * from, and each entry as written (`entries`). A version 1 ledger still reads, and its Undo is as it was.
+ */
+export const STARTER_LEDGER_FILE = "applied.json";
+export const STARTER_LEDGER_VERSION = 2;
+/** A file's digest: the sha256 of its bytes, as `sha256sum` prints it. */
+export const starterFileDigestOf = (text) => createHash("sha256").update(String(text), "utf8").digest("hex");
+/** A starter's files as a ledger lists them: `[{ path, sha256 }]`, sorted by path. Takes `{ path, text }` or `{ path, sha256 }`. */
+export function starterFilesOf(files) {
+	return files.map((f) => ({ path: f.path, sha256: typeof f.sha256 === "string" ? f.sha256 : starterFileDigestOf(f.text) })).sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+}
+/**
+ * One digest over a starter's files: the sha256 of the lines `<sha256>  <path>` in path order, each ending in a newline. It
+ * is what `sha256sum` prints for the files in that order, piped to `sha256sum` once more, so a person can check a copy by
+ * hand (docs/starters.md), and two people who read the same files read the same digest. Paths are ASCII by the format's
+ * rule, so the order is the same in every locale's byte order. Written `sha256:<hex>`.
+ */
+export function starterFilesDigestOf(files) {
+	const lines = starterFilesOf(files).map((f) => `${f.sha256}  ${f.path}\n`).join("");
+	return `sha256:${createHash("sha256").update(lines, "utf8").digest("hex")}`;
+}
+export const STARTER_FILES_DIGEST_RE = /^sha256:[0-9a-f]{64}$/;
 export const STARTER_NAME_RE = /^[a-z][a-z0-9-]{1,23}$/;
 export const STARTER_PART_KEY_RE = /^[a-z](?:[a-z0-9-]{0,30}[a-z0-9])?$/;
 export const STARTER_SKILL_RE = /^[a-z][a-z0-9-]{0,63}$/;
@@ -185,6 +210,8 @@ export function fillPlaceholders(value, answers) {
 export function resolveStarter(doc, { forge = null, repo = null, folder = null, skillsDir, project = null, leaveOut = [], include = [], roleModels = {} } = {}) {
 	const answers = { forge: forge ?? "", repo: repo ?? "", folder: folder ?? "", skillsDir, starter: doc.name, project: project ?? "" };
 	const triggers = [];
+	// Each trigger's part, in the same order: what the ledger keys an entry by, since only a schedule's id names its part.
+	const partKeys = [];
 	const leftOut = [];
 	for (const part of doc.parts) {
 		if (leaveOut.includes(part.key)) { leftOut.push({ key: part.key, why: "you left it out" }); continue; }
@@ -196,6 +223,7 @@ export function resolveStarter(doc, { forge = null, repo = null, folder = null, 
 		const trigger = fillPlaceholders(part.trigger, answers);
 		if (trigger.on.type === "cron") trigger.on.id = cronIdOf(doc.name, part.key);
 		triggers.push({ ...trigger, starter: doc.name });
+		partKeys.push(part.key);
 	}
 	const residents = {};
 	const keptCron = new Set(triggers.filter((t) => t.on.type === "cron").map((t) => t.on.id));
@@ -219,7 +247,7 @@ export function resolveStarter(doc, { forge = null, repo = null, folder = null, 
 		}
 		residents[deskNameOf(doc.name, name)] = { ...entry, models: [...new Set(models)], starter: doc.name, ...(project ? { project } : {}) };
 	}
-	return { triggers, residents, leftOut };
+	return { triggers, partKeys, residents, leftOut };
 }
 
 /**
@@ -306,6 +334,20 @@ export function starterDeskReady(startersDir, name, { fs = nodeFs } = {}) {
 
 /** The built-in starters' folder, shipped with this package. */
 export const BUILTIN_STARTERS_DIR = fileURLToPath(new URL("../starters/", import.meta.url));
+/**
+ * The release the built-in starters are this package's copy of (issue #1324): the version in the package.json beside the
+ * folder above, which is what a ledger's `release` records. Every published package of one release carries the same
+ * version, so the console's bundle, which reads its own, says the same. Null where it cannot be read: the ledger then
+ * names no release, and the page says Not known of which copy it is, never a release it did not read.
+ */
+export const BUILTIN_STARTERS_RELEASE = (() => {
+	try {
+		const version = JSON.parse(nodeFs.readFileSync(new URL("../package.json", import.meta.url), "utf8")).version;
+		return typeof version === "string" && /^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/.test(version) ? version : null;
+	} catch {
+		return null;
+	}
+})();
 
 /** The built-in starters, each read and validated: `[{ name, doc, files }]`, one that does not read left out with why. */
 export function builtinStarters({ dir = BUILTIN_STARTERS_DIR, fs = nodeFs } = {}) {

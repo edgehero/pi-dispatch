@@ -12,6 +12,10 @@
  *   4. its triggers and desks in triggers.json, each tagged `starter: <name>`, through the file's own writer and lock;
  *   5. the ledger says `applied`, with the digest of every entry it added, and each desk's folder is made (0700).
  *
+ * The ledger is version 2 since issue #1324 (`ledgerFilesOf`): what was written, each file and entry and where it came
+ * from, beside version 1's digests, which Undo reads as it did. A version 1 ledger, from 5.6.0 to this release, undoes as
+ * it always did.
+ *
  * Each write re-checks the file it read at the preview, so an edit made between the preview and the Confirm refuses
  * it. A write refused after an earlier one is taken back in reverse by the same writers; a take-back that is refused
  * leaves the ledger `partial`, and Undo finishes from it.
@@ -30,7 +34,7 @@ import { join } from "node:path";
 import { roleEntriesFor } from "@edgehero/pi-dispatch/model-roles";
 import { RESERVED_PROJECT_IDS, parseProjects } from "@edgehero/pi-dispatch/projects";
 import { parseScopedLimits } from "@edgehero/pi-dispatch/scoped-limits";
-import { STARTER_NAME_RE, builtinStarters, readStarterFolder, resolveStarter, starterFromFiles, startersDirOf } from "@edgehero/pi-dispatch/starter-format";
+import { BUILTIN_STARTERS_RELEASE, STARTER_LEDGER_FILE, STARTER_LEDGER_VERSION, STARTER_NAME_RE, builtinStarters, readStarterFolder, resolveStarter, starterFilesDigestOf, starterFilesOf, starterFromFiles, startersDirOf } from "@edgehero/pi-dispatch/starter-format";
 import { parseTriggersDocument } from "@edgehero/pi-dispatch/triggers";
 import { triggersFileText, writeTriggers } from "@edgehero/pi-dispatch/triggers-file";
 import { planProjectsWrite, writeInputs, writeProjects, writeScopedLimits } from "./read-model.mjs";
@@ -46,7 +50,7 @@ const FORGES = Object.freeze(["github", "gitlab", "forgejo", "azure"]);
 const REPO_RE = /^[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/;
 const PART_RE = /^[a-z][a-z0-9-]{0,31}$/;
 const USD_RE = /^(0|[1-9][0-9]{0,4})(\.[0-9]{1,2})?$/;
-const LEDGER = "applied.json";
+const LEDGER = STARTER_LEDGER_FILE;
 
 const sha = (text) => createHash("sha256").update(text).digest("hex");
 const plain = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
@@ -62,6 +66,25 @@ export function roleModelOf(entry) {
   if (plain(entry) && typeof entry.model === "string") return entry.model;
   if (plain(entry) && Array.isArray(entry.candidates) && typeof entry.candidates[0] === "string") return entry.candidates[0];
   return null;
+}
+
+/**
+ * What a version 2 ledger records of what was written (issue #1324, `INT-STARTER-LEDGER`): the release for a built-in starter
+ * or the commit for one from a repository (a folder has neither), each file with its sha256, one digest over them, and each
+ * trigger and desk as written with the part or desk it came from. `s` is a planned starter: `{ name, source, release,
+ * commit, files, triggers, parts, residents }`. A ticket an older console planned has no `parts`: its entries say `null`.
+ */
+export function ledgerFilesOf(s) {
+  return {
+    ...(s.source === "builtin" && typeof s.release === "string" ? { release: s.release } : {}),
+    ...(typeof s.commit === "string" ? { commit: s.commit } : {}),
+    files: starterFilesOf(s.files),
+    filesDigest: starterFilesDigestOf(s.files),
+    entries: {
+      triggers: s.triggers.map((entry, i) => ({ part: s.parts?.[i] ?? null, entry })),
+      residents: Object.fromEntries(Object.entries(s.residents ?? {}).map(([name, entry]) => [name, { desk: name.startsWith(`${s.name}-`) ? name.slice(s.name.length + 1) : null, entry }])),
+    },
+  };
 }
 
 /** Why a fleet chat card may not carry this apply, or null: a source other than the built-in starters is a person's. */
@@ -130,7 +153,7 @@ function folderRefusal(fs, folder) {
  * `createStarterActions({ paths, fs, now, readHosts, workerName, fetchFn, builtins })` -> `{ preview(op, body, ctx),
  * apply(entry, ctx), listApplied() }`. `ctx`: `{ surface, role, asked }`.
  */
-export function createStarterActions({ paths, env = {}, fs = nodeFs, now = Date.now, readHosts = async () => ({ hosts: [] }), workerName = null, fetchFn = globalThis.fetch, builtins = () => builtinStarters(), versions = {} } = {}) {
+export function createStarterActions({ paths, env = {}, fs = nodeFs, now = Date.now, readHosts = async () => ({ hosts: [] }), workerName = null, fetchFn = globalThis.fetch, builtins = () => builtinStarters(), release = BUILTIN_STARTERS_RELEASE, versions = {} } = {}) {
   const startersDir = () => startersDirOf(paths.triggersPath);
   const ledgerPath = (name) => join(startersDir(), name, LEDGER);
   const readLedger = (name) => {
@@ -161,7 +184,7 @@ export function createStarterActions({ paths, env = {}, fs = nodeFs, now = Date.
       const found = builtins().find((s) => s.name === item.name);
       if (!found) return refuse(`No built-in starter is named ${item.name}.`, 404);
       if (found.refused) return refuse(`The built-in starter ${item.name} does not read (${found.refused}).`, 409);
-      return { doc: found.doc, files: found.files, source: "builtin" };
+      return { doc: found.doc, files: found.files, source: "builtin", release };
     }
     const parsed = parseStarterSource(source);
     if (parsed.refused) return refuse(parsed.refused);
@@ -170,7 +193,7 @@ export function createStarterActions({ paths, env = {}, fs = nodeFs, now = Date.
     const got = starterFromFiles(read.files);
     if (got.refused) return refuse(`The starter from ${source} was refused: ${got.refused}.`, 409);
     if (got.doc.name !== item.name) return refuse(`The starter from ${source} is named ${got.doc.name}, not ${item.name}.`, 409);
-    return { doc: got.doc, files: got.files, source };
+    return { doc: got.doc, files: got.files, source, ...(parsed.kind === "github" ? { commit: parsed.sha } : {}) };
   }
 
   async function previewApply(body, ctx) {
@@ -294,7 +317,7 @@ export function createStarterActions({ paths, env = {}, fs = nodeFs, now = Date.
       }
       if (sharedProject) notes.push(`${doc.label} shares project ${sharedProject.id} and its cap: its repository or folder is in it already.`);
       if (!paths.projectsFile) notes.push(`No project day cap for ${doc.label}: this deployment reads no projects file. Each run keeps its own cap.`);
-      planned.push({ name: doc.name, label: doc.label, source: loaded.source, files: loaded.files, item, triggers: r.triggers, residents: Object.keys(r.residents), leftOut: r.leftOut, projectId, created: Boolean(projectId && !sharedProject), cap, egressNeeds: doc.egressNeeds ?? [] });
+      planned.push({ name: doc.name, label: doc.label, source: loaded.source, release: loaded.release ?? null, commit: loaded.commit ?? null, files: loaded.files, item, triggers: r.triggers, parts: r.partKeys, residents: Object.keys(r.residents), leftOut: r.leftOut, projectId, created: Boolean(projectId && !sharedProject), cap, egressNeeds: doc.egressNeeds ?? [] });
     }
     if (planned.length > 1 && newProjects.length > 1 && members.length > 0) {
       // Two starters on one repository share one project: the first's, with the larger cap.
@@ -361,7 +384,7 @@ export function createStarterActions({ paths, env = {}, fs = nodeFs, now = Date.
       payload: {
         op: "starter-apply",
         body: structuredClone(body),
-        starters: planned.map((p) => ({ name: p.name, label: p.label, source: p.source, files: p.files, triggers: p.triggers, residents: Object.fromEntries(p.residents.map((n) => [n, addedResidents[n]])), projectId: p.projectId, created: p.created })),
+        starters: planned.map((p) => ({ name: p.name, label: p.label, source: p.source, release: p.release, commit: p.commit, files: p.files, triggers: p.triggers, parts: p.parts, residents: Object.fromEntries(p.residents.map((n) => [n, addedResidents[n]])), projectId: p.projectId, created: p.created })),
         projects: newProjects,
         limits: newLimits,
         projectsText,
@@ -505,13 +528,17 @@ export function createStarterActions({ paths, env = {}, fs = nodeFs, now = Date.
       const project = p.projects.find((x) => x.id === s.projectId && s.created);
       const limit = p.limits.find((l) => l.scope === `project:${s.projectId}` && s.created);
       const own = plain(p.body) && Array.isArray(p.body.starters) ? { ...p.body, starters: p.body.starters.filter((x) => x?.name === s.name) } : p.body;
+      // Version 2 (issue #1324): version 1's fields as they were, which Undo reads, then what was written: each file and one
+      // digest over them, the release or the commit it came from, and each entry as written with its part, so an upgrade can
+      // say what changed and find what a person changed since.
       return {
-        version: 1, name: s.name, state, at: new Date(now()).toISOString(), source: s.source, body: own,
+        version: STARTER_LEDGER_VERSION, name: s.name, state, at: new Date(now()).toISOString(), source: s.source, body: own,
         ...(s.projectId ? { projectId: s.projectId } : {}),
         triggers: s.triggers.map(starterEntryDigestOf),
         residents: Object.fromEntries(Object.entries(s.residents).map(([n, e]) => [n, starterEntryDigestOf(e)])),
         ...(project ? { project: { id: project.id, digest: starterEntryDigestOf({ id: project.id, name: project.name ?? null, members: project.members }) } } : {}),
         ...(limit ? { limit: { scope: limit.scope, digest: starterEntryDigestOf(limit) } } : {}),
+        ...ledgerFilesOf(s),
       };
     };
     const takeBack = (stage) => {
