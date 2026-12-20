@@ -106,3 +106,18 @@ test("the console's read of one resident's feed copy: newest first from its two 
 	assert.equal(refused.lines, null, "a day file that is a link is never read through");
 	assert.equal(typeof refused.unreadable, "string");
 });
+
+test("issue #1359: a FIFO named as a feed copy's day file is left out at once, never waited on (a resident's page reads this on every load)", async () => {
+	const { execFileSync, spawnSync } = await import("node:child_process");
+	const residentsDir = tempDir("resident-feed-fifo-");
+	const feed = join(residentsDir, "triage", "feed");
+	fs.mkdirSync(feed, { recursive: true });
+	fs.writeFileSync(join(feed, "2026-11-28.jsonl"), `${JSON.stringify({ v: 1, ts: "2026-11-28T10:00:00.000Z", event: "started", writer: "worker", host: "mini2", jobId: "job-1", trigger: "nightly", target: null })}\n`);
+	execFileSync("mkfifo", [join(feed, "2026-11-29.jsonl")]);
+	// In a child with a deadline: a blocking open would hang this whole file, where the child's timeout says so.
+	const reader = new URL("../src/resident-feed-filter.mjs", import.meta.url).href;
+	const run = spawnSync(process.execPath, ["--input-type=module", "-e", `const m = await import(${JSON.stringify(reader)}); const r = m.readResidentFeedCopy(${JSON.stringify(residentsDir)}, "triage"); console.log(JSON.stringify({ jobs: r.lines.map((l) => l.jobId), days: r.days }));`], { encoding: "utf8", timeout: 10_000 });
+	assert.equal(run.error?.code ?? null, null, "it answered before its deadline");
+	assert.equal(run.status, 0, run.stderr);
+	assert.deepEqual(JSON.parse(run.stdout), { jobs: ["job-1"], days: 2 }, "the FIFO left out, the other day read");
+});
