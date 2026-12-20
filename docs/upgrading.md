@@ -552,7 +552,8 @@ themselves keep working. Delete from History is a new console action, `automatio
 holds the lines it deletes and the tasks in line it cancels, and its Confirm writes the triggers file and then cancels each
 through the queued cancel every console already makes, audited as `trigger-delete`, a word every earlier audit page reads.
 It is the one way to delete an automation: Settings' Delete opens it, and `dispatch_trigger_delete` (the operator's pi tool) and
-the fleet chat now delete nothing and say where a person does it; `trigger-delete` stays only as the Undo of an add.
+the fleet chat now delete nothing and say where a person does it. An add's Undo opens the same Delete, held to the entry it
+added, so a row the file moved since is refused rather than another automation deleted in its place.
 Nothing is stored that was not stored before, no worker, receiver or job image needs the console's release, and rolling the
 console back removes the action and the tab's new parts.
 

@@ -154,9 +154,14 @@ test("When a change would refuse a job in line stands only where one would be re
 
 test("the lines Delete holds to copy back are the entry's own: a character a reader cannot see is written as its JSON escape", async () => {
   const { entryLinesText } = await import("../src/console/confirm-view.mjs");
-  const entry = { name: "a b­c​d‮e⁦f﻿", run: { flow: "fix" } };
+  const { hasControls, scrubControlsPerLine } = await import("../src/panel.mjs");
+  // Each one the html builder takes out of a value, a review's list among them: odd spaces, fillers, braille blank, a
+  // specials' slot, tag characters, a musical format mark, NEL and DEL, beside the bidi and zero-width ones.
+  const points = [0xa0, 0xad, 0x200b, 0x202e, 0x2066, 0xfeff, 0x202f, 0x2000, 0x2005, 0x200a, 0x205f, 0x3164, 0xffa0, 0x2800, 0xfff0, 0xe0001, 0xe0041, 0xe007f, 0x1d173, 0x85, 0x7f, 0x1b, 0x9b];
+  const entry = { name: points.map((cp) => `x${String.fromCodePoint(cp)}`).join(""), run: { flow: "fix" } };
   const text = entryLinesText(entry);
-  assert.ok(!/[ ­​‮⁦﻿]/.test(text), text);
+  assert.ok(![...text].some((ch) => ch !== "\n" && hasControls(ch)), text);
+  assert.equal(scrubControlsPerLine(text), text, "the html builder leaves the text as it is");
   assert.deepEqual(JSON.parse(text), entry, "parsed, they are the entry to the character");
 });
 
@@ -244,4 +249,17 @@ test("a command's state on History: its generation, a follow-up and what blocks 
   assert.doesNotMatch(agent, /queue job is missing|running|undefined/);
   view.data.triggerDetail.localEvent = { unreadable: true };
   assert.match(wordsOf(String(historyOther(view))), /its generations could not be read, so no idle state is inferred/);
+});
+
+test("In line counts its own jobs: one its row's number matched that another entry queued is named apart, and its Delete keeps it (#1359)", async () => {
+  const skew = { rows: [], queued: [{ jobId: "gh-d4f0", queue: "pi-jobs", state: "delayed", bucket: "run", why: "chained" }, { jobId: "gh-b999", queue: "pi-jobs", own: false }], incomplete: false };
+  const page = await drawHistory({ skew });
+  const line = wordsOf(panelOf(page, "p-wah-line"));
+  assert.match(line, /^In line 1 /, line);
+  assert.match(line, /1 other job in line carries this row's number but was queued by another entry, or by this one before an edit: gh-b999\. Its Delete does not cancel it\./);
+  assert.match(wordsOf(panelOf(page, "p-wah-delete")), /The one in line is cancelled/);
+  // Only another's: nothing of its own in line, and the other named.
+  const only = await drawHistory({ skew: { ...skew, queued: skew.queued.slice(1) } });
+  assert.match(wordsOf(panelOf(only, "p-wah-line")), /^In line 0 Nothing of it waits in line\. 1 other job/);
+  assert.match(wordsOf(panelOf(only, "p-wah-delete")), /Nothing of it is in line\./);
 });

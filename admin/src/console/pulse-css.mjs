@@ -11,7 +11,7 @@
  */
 
 /** The sha256 of `PULSE_CSS` as UTF-8, which is the sha256 of `components/bundle.css` itself. */
-export const PULSE_CSS_SHA256 = "83cbe6cbf48d1625002308616e422ab795da12fd1aeb322d6b07411c4aacff06";
+export const PULSE_CSS_SHA256 = "c5a69e14e176fb7e31bf773a885c0dc6a14722afd404fdeaf219209ae9ae0a13";
 
 /** `components/bundle.css`, every byte. */
 export const PULSE_CSS = `/* pi-dispatch console, Pulse. One stylesheet for every page.
@@ -218,6 +218,7 @@ time:not([data-time="exact"]), time > span { white-space: nowrap; }
 .tbl .tgt a { font-weight: 600; text-decoration: none; }
 .tbl .tgt a:hover { text-decoration: underline; }
 .tbl .reason { display: block; margin-top: 3px; color: var(--ink-muted); font-size: 12px; line-height: 16px; max-width: 360px; }
+.wt .reason { display: block; margin-top: 3px; color: var(--ink-muted); font-size: 12px; line-height: 16px; max-width: 360px; }  /* an outcome's reason under its badge, as in .tbl */
 .tbl tbody tr:hover td { background: var(--surface-2); }
 .tbl tr.row--attention td, .tbl tbody tr.row--attention:hover td { background: var(--attention-tint); }
 .tbl tr.row--failed td, .tbl tbody tr.row--failed:hover td { background: var(--failed-tint); }
@@ -624,6 +625,8 @@ time:not([data-time="exact"]), time > span { white-space: nowrap; }
 .wf-card { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-content: start; min-width: 0; padding: 20px; border-radius: var(--radius-lg); background: var(--surface); }
 .wf-card__h { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .wf-card__h h2 { font-size: 16px; line-height: 22px; font-weight: 750; }
+.wf-card__h:not(:has(.wf-card__sub, .wf-card__end)) { flex-wrap: nowrap; }  /* a head of a title and its ? alone: a long title wraps inside itself and keeps its ? beside it */
+.wf-card__h:not(:has(.wf-card__sub, .wf-card__end)) > h2 { min-width: 0; }
 .wf-card__sub { color: var(--ink-muted); font-size: 13px; }
 .wf-card__end { margin-left: auto; display: flex; gap: 8px; align-items: center; }
 .wf-h3 { margin-top: 4px; font-size: 12px; font-weight: 750; letter-spacing: .05em; text-transform: uppercase; color: var(--ink-faint); }

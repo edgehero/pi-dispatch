@@ -211,11 +211,16 @@ export function historyLine(view) {
   const t = automationOf(view);
   if (!drawn(view) || t.runKind === "local") return null;
   const d = detail(view);
-  const queued = Array.isArray(d?.queued) ? d.queued : null;
-  if (queued === null) return wfCard({ title: HISTORY_WORDS.lineTitle, body: sys(matched(view) ? HISTORY_WORDS.lineUnread : HISTORY_WORDS.lineUnmatched) });
+  const all = Array.isArray(d?.queued) ? d.queued : null;
+  if (all === null) return wfCard({ title: HISTORY_WORDS.lineTitle, body: sys(matched(view) ? HISTORY_WORDS.lineUnread : HISTORY_WORDS.lineUnmatched) });
+  // Its own jobs, counted; one its row's number matched that another entry queued (`own: false`: the automation that stood
+  // at this row before a row above it was deleted, or this one before an edit) is named apart, and its Delete keeps it.
+  const queued = all.filter((q) => q?.own !== false);
+  const others = all.filter((q) => q?.own === false);
   const floor = d.queuedIncomplete === true ? waitingFloor(view?.data?.snapshot?.waiting) : null;
   const subN = `${d.queuedIncomplete === true ? "at least " : ""}${count(queued.length)}`;
-  if (queued.length === 0) return wfCard({ title: HISTORY_WORDS.lineTitle, sub: subN, body: sys(d.queuedIncomplete === true ? `${HISTORY_WORDS.lineFloor}${floor === null ? "" : ` ${floor.text}`}` : HISTORY_WORDS.lineNone) });
+  const kept = others.length > 0 ? sys(`${plural(others.length, "other job")} in line ${others.length === 1 ? "carries" : "carry"} this row's number but ${others.length === 1 ? "was" : "were"} queued by another entry, or by this one before an edit: ${others.slice(0, 3).map((q) => q.jobId ?? q.id).join(", ")}${others.length > 3 ? " and more" : ""}. Its Delete does not cancel ${others.length === 1 ? "it" : "them"}.`) : null;
+  if (queued.length === 0) return wfCard({ title: HISTORY_WORDS.lineTitle, sub: subN, body: html`${sys(d.queuedIncomplete === true ? `${HISTORY_WORDS.lineFloor}${floor === null ? "" : ` ${floor.text}`}` : HISTORY_WORDS.lineNone)}${kept}` });
   const rows = new Map((view?.data?.snapshot?.waiting?.rows ?? []).map((r) => [r?.jobId, r]));
   const skewed = new Map((Array.isArray(d.skewed) ? d.skewed : []).map((r) => [r.jobId, r]));
   const items = queued.slice(0, 10).map((q) => {
@@ -231,7 +236,7 @@ export function historyLine(view) {
     return nextLine(refused ? ui.mark("fix") : "queue", name, why);
   });
   const more = queued.length > items.length ? sys(`And ${count(queued.length - items.length)} more, on Tasks.`) : null;
-  return wfCard({ title: HISTORY_WORDS.lineTitle, sub: subN, body: html`<ul class="wf-next">${items}</ul>${more}${floor === null ? null : sys(floor.text)}` });
+  return wfCard({ title: HISTORY_WORDS.lineTitle, sub: subN, body: html`<ul class="wf-next">${items}</ul>${more}${floor === null ? null : sys(floor.text)}${kept}` });
 }
 
 // ---- how it starts -------------------------------------------------------------------------------------------------------------
@@ -413,7 +418,7 @@ export function historyBefore(view) {
   const refusedNow = Array.isArray(d.skewed) && d.skewed.length > 0;
   const unknown = t.runKind !== "local" && (queued === null || d.queuedIncomplete === true || (d.skewIncomplete === true && queued.length > 0));
   if (!refusedNow && !unknown) return null;
-  const ids = queued === null ? [] : queued.map((q) => q.jobId ?? q.id).filter((id) => typeof id === "string");
+  const ids = queued === null ? [] : queued.filter((q) => q?.own !== false).map((q) => q.jobId ?? q.id).filter((id) => typeof id === "string");
   const line = t.runKind === "local"
     ? "Each queued generation of its command is bound to this entry. A change or a delete retires it before another container starts; a running command finishes."
     : queued === null ? (matched(view) ? "Which jobs are in line is not known: the queue could not be read." : HISTORY_WORDS.beforeUnmatched)
@@ -462,7 +467,8 @@ export function historyDelete(view) {
   // A page that could not read the deployment offers no change (issue #988), and says so once, where Delete would be.
   if (canAct(view) && !changesOffered(view)) return wfCard({ title: HISTORY_WORDS.deleteTitle, body: sys(noChangeText(view)) });
   if (!mayPress(view)) return null;
-  const queued = Array.isArray(detail(view)?.queued) ? detail(view).queued.length : null;
+  // Its own jobs: one its row's number matched that another entry queued (`own: false`, issue #1359 row 4) its Delete keeps.
+  const queued = Array.isArray(detail(view)?.queued) ? detail(view).queued.filter((q) => q?.own !== false).length : null;
   const inLine = t.runKind === "local" ? "A generation of its command in line is retired." : queued === null ? "What it has in line is read again by its preview, and cancelled." : queued === 0 ? "Nothing of it is in line." : queued === 1 ? "The one in line is cancelled." : `The ${count(queued)} in line are cancelled.`;
   // Bringing one back (the card's `p-wah-back`): a tile until New automation takes pasted lines (#1456).
   return wfCard({ title: HISTORY_WORDS.deleteTitle, body: html`${say(`Tasks that started finish. ${inLine} There is no Undo: its preview holds the lines to copy back.`)}<div class="tk__acts">${ui.actForm({ action: "automation-delete", hidden: [["index", view.query.index, "int"], ["pageDigest", view.data.triggerGets.pageDigest]], label: HISTORY_WORDS.deleteLabel, kind: ["sm", "danger"] })}</div><div class="stts">${tile(HISTORY_WORDS.backTile, HISTORY_WORDS.backText)}</div>` });

@@ -4317,7 +4317,9 @@ would get, with Delete at its foot. In order:
   gives the page its row, and the card says no run can be matched to it.
 - **In line**: each job in line with the worker's own sentence for why it waits, a job a change already refuses with its
   word (`trigger-skew`, `wait-skew`, `model-selection-policy-changed` and the worker's other reasons, as the edit preview words
-  them), and a floor where the queues were not all read.
+  them), and a floor where the queues were not all read. Its jobs are found by what queued them, as its Delete finds them, so
+  one queued before a row above it was deleted is still its own; one its row's number matched that another entry queued (or
+  this one before an edit) is named apart, out of the count, and its Delete does not cancel it.
 - **How it starts**: a label automation starts when its label is added, and New task makes a task with it; a comment, a
   pull request, an issue and a finding each say theirs. A schedule has **Its schedule** in its place (its pattern in its
   machines' zone, the machine with its folder, its next fires, its health: On time, Overdue, Not known, Never again or Not
@@ -4335,7 +4337,8 @@ would get, with Delete at its foot. In order:
   Change it opens the form on the Edit tab, Ask each machine again opens Fleet, and Prepare a sandbox as this automation
   opens Sandboxes with it chosen.
 - **Delete this automation** (`automation-delete`), the one way to delete one, a person's alone: Settings' Delete opens this
-  card, and the pi tool and the fleet chat say where it is and delete nothing (`trigger-delete` is only the Undo of an add).
+  card, an add's Undo opens its preview held to the entry it added, and the pi tool and the fleet chat say where it is and
+  delete nothing.
   It has no Undo, so its preview holds every line it deletes, with Copy, and names the tasks in line it cancels (each held to
   the entry that queued it, never only to its row's number), what each cancel ends, the runs waiting on a person whose
   question or approval ends with it, the rows it renumbers, that the later rows' questions and approvals end too, and its

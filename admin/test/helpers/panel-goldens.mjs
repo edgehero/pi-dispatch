@@ -39,7 +39,7 @@ import { NEEDS_DRAW, drawNeeds } from "./needs-goldens.mjs";
 import { ASK, ASK_TEXT, TASK_DRAW, meanwhileSnapshot } from "./task-page-goldens.mjs";
 import { NEW_TASK_DRAW } from "./new-task-goldens.mjs";
 import { FOLDER_TASK_DRAW } from "./folder-task-goldens.mjs";
-import { AUTOMATION_DRAW, GRANT, HISTORY_DRAW, HISTORY_RUN, automationTriggersPath, drawAutomation } from "./automation-page-goldens.mjs";
+import { AUTOMATION_DRAW, GRANT, HISTORY_DRAW, HISTORY_RUN, automationTriggersPath, drawAutomation, historySnapshot } from "./automation-page-goldens.mjs";
 import { STARTERS_DRAW, STARTERS_ROOT, startersWorld } from "./starters-goldens.mjs";
 import { createMergeGrantModeActions } from "../../src/merge-grant-mode.mjs";
 import { ORDERED as TODO_ORDERED, REPORT_PLAN, TICKED as TODO_TICKED, TODO_ACTS_DRAW, TODO_ID, todoRecord, todoRow, todoTexts } from "./todo-acts-goldens.mjs";
@@ -1750,7 +1750,8 @@ const DRAW = {
     const line = inLine ? [{ jobId: "gh-d4f0", queue: "pi-jobs", state: "delayed", bucket: "run", why: "chained", queuedAt: NOW - 3_600_000 }] : [];
     const world = actionWorld({
       paths: { triggersPath },
-      fleet: { snapshot: async () => ({ ...SNAPSHOT, waiting: { rows: line.map((r) => ({ ...r, item: "github:acme/web#433", target: "acme/web#433" })), truncated: false } }), triggerSkew: async () => ({ rows: [], queued: line, incomplete: false }) },
+      // The page's own snapshot, its runs' records in it, so the preview names the run that waits for an approval (gh-7b21).
+      fleet: { snapshot: async () => ({ ...(await historySnapshot(triggersPath)), waiting: { rows: line.map((r) => ({ ...r, item: "github:acme/web#433", target: "acme/web#433" })), truncated: false } }), triggerSkew: async () => ({ rows: [], queued: line, incomplete: false }) },
       rm: { planCancelQueued: async ({ jobId, queue }) => ({ plan: { jobId, queue: queue ?? "pi-jobs", state: "delayed", attemptsMade: 0, stalledCounter: 0 } }) },
     });
     const answer = await world.preview("automation-delete", { index: at, pageDigest: triggerEntryDigest(entry) });

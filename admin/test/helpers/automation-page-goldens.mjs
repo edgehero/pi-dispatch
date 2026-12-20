@@ -152,7 +152,7 @@ export async function drawAutomation({ page = "trigger", index = 1, role = "oper
   assert.ok(parsed.query, parsed.refusal);
   const snapshot = await snapshotOf(path, state);
   const deps = {
-    fleet: { ...tasksFleet(snapshot), ...(skew === null ? {} : { triggerSkew: async () => skew }), followUpTotals: async () => ({ sent: 3, green: 2, would: { checks: 0, conflict: 0 }, wouldWeek: { checks: 0, conflict: 0 }, stopped: { "follow-up-repeat": 1 }, partial: false }) },
+    fleet: { ...tasksFleet(snapshot), ...(skew === null ? {} : { triggerSkew: async (_index, _waiting, { byEntry = false } = {}) => (byEntry ? skew : { rows: [], queued: [], incomplete: true }) }), followUpTotals: async () => ({ sent: 3, green: 2, would: { checks: 0, conflict: 0 }, wouldWeek: { checks: 0, conflict: 0 }, stopped: { "follow-up-repeat": 1 }, partial: false }) },
     now: () => NOW,
     deployment: { folder: "pi-dispatch" },
     // The deployment's settings beside the file (none written: the overlay is empty) and its job cap, which caps a follow-up too.
@@ -228,6 +228,8 @@ const historySkew = (refused = []) => ({ rows: refused, queued: [{ jobId: "gh-d4
 
 /** The History tab of Fix frontend issues (or, `index` 0, of the schedule) over the story with its runs, its machines and its line. */
 export const HISTORY_RUN = Object.freeze({ mcp: ["sentry"], maxSubscriptionUsd: "20.00", modelSelection: { strategy: "random", candidates: ["anthropic/claude-sonnet-5-5", "openai/gpt-5.5", "openrouter/qwen/qwen3-coder"], weights: { "anthropic/claude-sonnet-5-5": 3, "openai/gpt-5.5": 2, "openrouter/qwen/qwen3-coder": 1 } } });
+/** The snapshot the History tab is drawn from, its runs' records in it: the one its Delete's preview reads. */
+export const historySnapshot = (path) => snapshotOf(path, { records: HISTORY_RECORDS });
 export const drawHistory = ({ state = {}, file = {}, hostLoads = historyHostLoads(), skew = historySkew(), ...over } = {}) => drawAutomation({ page: "trigger-history", file: { run: HISTORY_RUN, ...file }, state: { records: HISTORY_RECORDS, ...state }, hostLoads, skew, ...over });
 
 /** The goldens of the History tab, `panels/automation-history*.<role>`, each a state its card draws. */

@@ -797,8 +797,8 @@ const keptWhy = (text) => String(text).replace(/;?\s*nothing was changed\.?$/i, 
 
 /**
  * What waits in line for the automation at `at`, read as the worker would judge it: the snapshot's line through the skew read
- * (`readTriggerSkew`, by its row and, for a schedule, its id), each job held to the entry that queued it (`own`, the worker's
- * `isForgeTriggerOf` and `isCronTriggerOf`), since a row an earlier delete moved matched another entry's job by its index alone.
+ * (`readTriggerSkew` by the entry, `byEntry`: a job of it wherever its row number now points, and one its row's number matched
+ * that another entry queued named apart, by the worker's `isForgeTriggerOf` and `isCronTriggerOf`).
  * `{ local }` for a command on a forge event, whose generations its worker retires; `{ refusal }` where the line was not read
  * whole; else `{ rows, mine, others }`, each row with what the queue says of it.
  */
@@ -809,7 +809,7 @@ async function deleteLineOf(ctx, at, entry) {
   const waiting = s.snapshot.waiting;
   if (!waiting || waiting.unreachable) return { refusal: DELETE_LINE_UNREAD, status: 503 };
   let skew = null;
-  try { skew = typeof ctx.a.fleet.triggerSkew === "function" ? await ctx.a.fleet.triggerSkew(at, waiting, { timeoutMs: DELETE_LINE_READ_MS }) : null; } catch { skew = null; }
+  try { skew = typeof ctx.a.fleet.triggerSkew === "function" ? await ctx.a.fleet.triggerSkew(at, waiting, { timeoutMs: DELETE_LINE_READ_MS, byEntry: true }) : null; } catch { skew = null; }
   if (skew === null || skew.incomplete === true || !Array.isArray(skew.queued)) return { refusal: DELETE_LINE_UNREAD, status: 503 };
   const byId = new Map((waiting.rows ?? []).map((r) => [r?.jobId, r]));
   const rows = skew.queued.filter((r) => typeof r?.jobId === "string").map((r) => ({ ...byId.get(r.jobId), ...r }));
@@ -3822,7 +3822,9 @@ const WRITE_RULES = {
   "queue-pause": { fields: ["queue"], danger: true, undo: (out) => `Resume queue ${out.payload.queue}`, inverse: (out) => ({ action: "queue-resume", body: { queue: out.payload.queue } }), confirmLabel: (out) => `Pause queue ${out.payload.queue}`, done: (out) => `Paused queue ${out.payload.queue}` },
   "queue-resume": { fields: ["queue"], danger: false, undo: (out) => `Pause queue ${out.payload.queue} again`, inverse: (out) => ({ action: "queue-pause", body: { queue: out.payload.queue } }), confirmLabel: () => "Resume", done: (out) => `Resumed queue ${out.payload.queue}` },
   "pause-windows": { fields: ["windows"], danger: false, undo: (out) => pauseListBack(out).undo, inverse: (out) => pauseListBack(out).inverse, confirmLabel: confirmWord, done: say("Replaced the pause windows") },
-  "trigger-add": { fields: ["trigger"], danger: false, undo: (out) => `Delete ${atIndex("trigger", listBefore(out, "triggers").length)}`, inverse: (out) => ({ action: "trigger-delete", body: { index: listBefore(out, "triggers").length } }), confirmLabel: confirmWord, done: (out) => `Added ${atIndex("trigger", listBefore(out, "triggers").length)} (${out.plan?.entry?.on?.type ?? "a trigger"})` },
+  // Issue #1359 row 4: an add's Undo is the automation's Delete, held to the entry it added (its digest): a row the file moved
+  // since is refused, never another entry deleted in its place, and what waits in line for it is named and cancelled.
+  "trigger-add": { fields: ["trigger"], danger: false, undo: (out) => `Delete ${atIndex("trigger", listBefore(out, "triggers").length)}`, inverse: (out) => ({ action: "automation-delete", body: { index: listBefore(out, "triggers").length, pageDigest: triggerEntryDigest(out.plan.entry) } }), confirmLabel: confirmWord, done: (out) => `Added ${atIndex("trigger", listBefore(out, "triggers").length)} (${out.plan?.entry?.on?.type ?? "a trigger"})` },
   "trigger-edit": { fields: ["index", "flow", "backend", "provider", "model", "maxTurns", "progress", "statusComment", "recover", "steer"], danger: false, undo: (out) => triggerEditBack(out).undo, inverse: (out) => triggerEditBack(out).inverse, confirmLabel: confirmWord, done: (out) => `Changed ${triggerAt(out)}: ${(out.plan.changes ?? []).map(([k, a, b]) => `${k} from ${a} to ${b}`).join(", ")}` },
   "trigger-delete": { fields: ["index"], danger: true, undo: triggerDeleteBack, inverse: none, confirmLabel: (out) => `Delete ${triggerAt(out)}`, done: (out) => `Deleted ${triggerAt(out)}` },
   // Issue #1359: an automation's Delete, from its History tab. No Undo: its preview holds its lines, to copy back.

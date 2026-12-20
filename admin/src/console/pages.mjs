@@ -2093,9 +2093,11 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
         : askedOr(() => Promise.resolve().then(() => deps.scheduleZones([schedule], { within })).catch(() => null), null).then((zones) => {
           data.scheduleZone = zones !== null && typeof zones === "object" && Object.hasOwn(zones, schedule.id) ? zones[schedule.id] : null;
         });
-      // Which jobs in line a change would refuse: History's Before you change it.
+      // Which jobs in line a change would refuse: History's Before you change it. Its line read by the entry (`byEntry`,
+      // issue #1359 row 4), as its Delete reads it: a job of it that a row above moved is its own, and one its row's number
+      // matched that another entry queued is named apart.
       if (name === "trigger-history" && data.snapshot && typeof deps.fleet?.triggerSkew === "function") {
-        try { data.snapshot = { ...data.snapshot, triggerSkew: { [q.index]: await drawn(() => deps.fleet.triggerSkew(q.index, data.snapshot.waiting, { timeoutMs: within(TRIGGER_SKEW_READ_MS) })) } }; } catch { /* An unreadable skew check remains unknown. */ }
+        try { data.snapshot = { ...data.snapshot, triggerSkew: { [q.index]: await drawn(() => deps.fleet.triggerSkew(q.index, data.snapshot.waiting, { timeoutMs: within(TRIGGER_SKEW_READ_MS), byEntry: true })) } }; } catch { /* An unreadable skew check remains unknown. */ }
       }
       data.triggerDetail = triggerDetailOf(data.snapshot, q.index, { now });
       // Issue #834: a trigger that holds a merge grant shows the gate's decisions on its runs, read from Valkey.

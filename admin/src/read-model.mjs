@@ -156,7 +156,7 @@ import { FORGES, RUN_KINDS, isForgeKind, parseSemanticItem, semanticItemOfId } f
 import { hasControls, scrubControls } from "./panel.mjs";
 import { RUN_MODEL_RE, RUN_PROVIDER_RE, parseRunFilter, runMatches, runVenueOf, triggerFilterValueOf, triggerValueOf } from "./run-filter.mjs";
 import { recordMatchesTrigger } from "./trigger-match.mjs";
-import { isCronTriggerOf, isForgeTriggerOf, recordTypeMatches } from "@edgehero/pi-dispatch/trigger-identity";
+import { cronJobId, isCronTriggerOf, isForgeTriggerOf, recordTypeMatches } from "@edgehero/pi-dispatch/trigger-identity";
 // The two pure text scanners live in graph-model.mjs (the pure side of the graph feature); this module
 // supplies them bytes, never the other way around -- the dependency points read-model -> graph-model.
 import { parseSkillMeta, findSiblingMentions, findLoopHints, triggerMatchLabel } from "./graph-model.mjs";
@@ -3956,7 +3956,7 @@ const SKEW_JOBS_MAX = 200;
  * question and approval stores (`makeQuestionStore`, `makeApprovalStore`) over the reader's client, read and never
  * written: without one a job its check reads is not judged, and the read is incomplete.
  */
-export async function readTriggerSkew({ index, waiting, triggersPath, lookupJob, allowedModels, questionStore = null, approvalStore = null, fs = nodeFs, timeoutMs = 2500 } = {}) {
+export async function readTriggerSkew({ index, waiting, triggersPath, lookupJob, allowedModels, questionStore = null, approvalStore = null, fs = nodeFs, timeoutMs = 2500, byEntry = false } = {}) {
   if (!Array.isArray(waiting?.rows) || typeof lookupJob !== "function") return { rows: [], incomplete: true };
   let entries;
   try {
@@ -3984,7 +3984,9 @@ export async function readTriggerSkew({ index, waiting, triggersPath, lookupJob,
       // check answers `ok` for them too. So is a console answer, which names its question and no trigger. A reply to an
       // approval request this trigger parked is this trigger's as well (issue #1141, `isTriggersJob`): its comment rule
       // queued it, and the worker checks it against this trigger, so its request is read, inside the same end.
-      const ours = await withTimeout(isTriggersJob(job.data, { index, cronId, approvalStore: approvalStore ? { read: approvalStore.read } : null }), Math.max(0, endsAt - Date.now()), null);
+      // A delete's read (`byEntry`, issue #1359 row 4) finds the entry's jobs by what queued them, wherever their row
+      // number now points (`entrysJob`); every other read by the row, as the worker's pickup does.
+      const ours = await withTimeout(byEntry ? entrysJob(job.data, { entries, index, cronId, approvalStore }) : isTriggersJob(job.data, { index, cronId, approvalStore: approvalStore ? { read: approvalStore.read } : null }), Math.max(0, endsAt - Date.now()), null);
       if (ours === null) { incomplete = true; return; }
       if (!ours) return;
       // Issue #1359 row 4: whether the entry at this row is still the one that queued the job, by the worker's own identity
@@ -3993,7 +3995,7 @@ export async function readTriggerSkew({ index, waiting, triggersPath, lookupJob,
       // job this row matched itself: a reply to an approval this entry parked is its own through the request. Marked only
       // where it is not (`own: false`), never with the job's data.
       const matched = job.data?.trigger?.matched;
-      const own = matched === undefined ? cronId === null || isCronTriggerOf(entries[index], job.data) : matched?.index !== index || isForgeTriggerOf(entries, entries[index], job.data);
+      const own = byEntry ? ours === "own" : matched === undefined ? cronId === null || isCronTriggerOf(entries[index], job.data) : matched?.index !== index || isForgeTriggerOf(entries, entries[index], job.data);
       queued.push({ ...Object.fromEntries(["jobId", "queue", "state", "bucket", "why", "dueAt", "queuedAt", "project", "host", "holder"].filter((k) => Object.hasOwn(row, k)).map((k) => [k, row[k]])), ...(own ? {} : { own: false }) });
       // The worker's gates in its order: a job two of them refuse is named once, by the earlier. One a gate settles (an
       // answer the question check binds) ends there and is no row; one a gate cannot answer for (a read that failed, a file
@@ -4010,6 +4012,32 @@ export async function readTriggerSkew({ index, waiting, triggersPath, lookupJob,
   rows.sort((a, b) => a.jobId.localeCompare(b.jobId));
   queued.sort((a, b) => a.jobId.localeCompare(b.jobId));
   return { rows, queued, incomplete };
+}
+
+/**
+ * Whether a job in line is the entry at `index`'s, by what queued it (a delete's read, issue #1359 row 4): `"own"`, `"other"`
+ * for one this row's number matched that another entry queued (one that stood here before a row above it was deleted, or
+ * this entry before an edit), false for none of its, null where a record it needs could not be read. A row's number moves
+ * when a row above it is deleted, so a job of this entry may carry a number that is no longer its row: it is this entry's
+ * where it matches this entry (`isForgeTriggerOf`) and the row its number names now holds no entry that matches it. A
+ * schedule's job is found by its id (`isCronTriggerOf`), and a reply to an approval by the job its request resumes.
+ */
+async function entrysJob(data, { entries, index, cronId, approvalStore }) {
+  const entry = entries[index] ?? null;
+  const claims = (d) => {
+    const m = d?.trigger?.matched;
+    if (m === null || typeof m !== "object" || !Number.isSafeInteger(m.index)) return false;
+    const mine = isForgeTriggerOf(entries, entry, d);
+    if (m.index === index) return mine ? "own" : "other";
+    return mine && !isForgeTriggerOf(entries, entries[m.index] ?? null, d) ? "own" : false;
+  };
+  if (data?.trigger?.matched === undefined) return cronId !== null && cronJobId(data) === cronId ? (isCronTriggerOf(entry, data) ? "own" : "other") : false;
+  const direct = claims(data);
+  if (direct !== false || typeof data?.approvalRequestId !== "string") return direct;
+  if (typeof approvalStore?.read !== "function") return null;
+  const got = await approvalStore.read(data.approvalRequestId);
+  if (got?.ok !== true) return null;
+  return claims(got.request?.resumeJob);
 }
 
 /**
@@ -6761,14 +6789,14 @@ export function createFleetReader(
     // `allowedModelsFn` (issue #1078) is read once per check: the pool check's ceiling where a trigger has no `run.models`.
     // The question and approval stores (issues #1140 and #1141) are this reader's client, read by the checks' own reads and
     // never written.
-    async triggerSkew(index, waiting, { fs: viaFs = fs, timeoutMs = TRIGGER_SKEW_READ_MS } = {}) {
+    async triggerSkew(index, waiting, { fs: viaFs = fs, timeoutMs = TRIGGER_SKEW_READ_MS, byEntry = false } = {}) {
       let allowedModels;
       try { allowedModels = allowedModelsFn(); } catch { allowedModels = undefined; }
       let questionStore = null;
       try { questionStore = makeQuestionStore({ redis }); } catch { /* No client: a question job is not judged, and the read says so. */ }
       let approvalStore = null;
       try { approvalStore = makeApprovalStore({ redis }); } catch { /* The same for a job the approval check reads. */ }
-      return readTriggerSkew({ index, waiting, triggersPath: paths.triggersPath, fs: viaFs, allowedModels, questionStore, approvalStore, lookupJob: async (name, id) => {
+      return readTriggerSkew({ index, waiting, triggersPath: paths.triggersPath, fs: viaFs, allowedModels, questionStore, approvalStore, byEntry, lookupJob: async (name, id) => {
         const queues = await fleetQueues();
         const q = queues.find((q) => q.name === name) ?? (pool.has(name) ? queueNamed(name) : null);
         return q ? q.getJob(id) : null;

@@ -19,6 +19,7 @@
  * table is read inside the functions only, never at load, since `pages.mjs` reaches this module back through the shell.
  */
 import { capitalised, SAYS_NOTHING_CHANGED, stopped } from "../words.mjs";
+import { hasControls } from "../panel.mjs";
 import { html } from "./html.mjs";
 import * as ui from "./kit.mjs";
 import { PAGES } from "./pages.mjs";
@@ -404,10 +405,12 @@ function redacted(value, keyName = null) {
  * back): two-space JSON with every secret reference and resolver path taken out, as `displayLines` takes them out of a file.
  */
 export function entryLinesText(entry) {
-  // A character a reader cannot see, and the html builder would take out (a no-break space, a soft hyphen, a zero-width or a
-  // bidi mark, a line or paragraph separator, a byte-order mark), is written as JSON's own escape, so the lines copied back are
-  // the entry's to the byte once parsed.
-  return JSON.stringify(redacted(entry), null, 2).replace(/[\u00a0\u00ad\u061c\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
+  // Every character the html builder would take out of a value (`hasControls`, the panel's one class: a control byte, a
+  // no-break or other odd space, a zero-width, bidi or tag character, a filler, a byte-order mark) is written as JSON's own
+  // escape, a character past U+FFFF as its two halves, so the lines copied back are the entry's to the byte once parsed. The
+  // newlines between the lines are the text's own.
+  const escape = (ch) => Array.from({ length: ch.length }, (_, i) => `\\u${ch.charCodeAt(i).toString(16).padStart(4, "0")}`).join("");
+  return Array.from(JSON.stringify(redacted(entry), null, 2), (ch) => (ch !== "\n" && hasControls(ch) ? escape(ch) : ch)).join("");
 }
 
 /** A file's text as the diff shows it: parsed, redacted and re-indented when it is JSON, else its lines as they are. */
