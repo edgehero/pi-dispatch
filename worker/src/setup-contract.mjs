@@ -1,4 +1,5 @@
 /** Data-only wire vocabulary for the explicitly granted local setup child (#774). */
+import { createHash } from "node:crypto";
 import { automationNameProblem } from "./automation-name.mjs";
 import { isForgeKind } from "./forges.mjs";
 import { SUBSCRIPTION_ROUTE_PROVIDERS } from "./subscription-routes.mjs";
@@ -6,8 +7,8 @@ export const SETUP_VERSION = 1;
 export const SETUP_LIMITS = Object.freeze({ inputBytes: 64 * 1024, outputBytes: 256 * 1024, keyBytes: 4096, serviceMs: 60_000, doctorMs: 120_000, killGraceMs: 2000, readinessMs: 90_000 });
 export const SETUP_OPERATIONS = Object.freeze(["setup-worker-install", "setup-worker-start", "setup-worker-stop", "setup-worker-restart", "setup-receiver-install", "setup-receiver-start", "setup-receiver-stop", "setup-receiver-restart", "setup-egress-start", "setup-doctor", "setup-provider-key", "setup-provider-key-replace", "setup-env-set", "setup-env-unset"]);
 export const SETUP_STATES = Object.freeze(["planned", "unchanged", "applied", "refused", "partial", "unknown"]);
-export const SETUP_REASONS = Object.freeze(["ready", "invalid-request", "unsupported", "unavailable", "unsafe-deployment", "unsafe-entry", "foreign-service", "missing-service", "missing-receiver", "service-exists", "manager-unavailable", "unsafe-dependencies", "plan-stale", "setup-busy", "process-failed", "process-timeout", "readback-unavailable", "already-running", "egress-off", "gateway-egress", "remote-runtime", "unsafe-proxy", "proxy-refresh-required", "provider-unsupported", "provider-host-auth", "provider-shadowed", "provider-managed", "key-present", "key-missing", "key-invalid", "env-unsafe", "doctor-incomplete", "doctor-published", "expired", "wrong-host", "running", "restarting", "not-managed", "requests-full", "host-takes-no-requests", "host-not-live", "host-did-not-answer", "registry-unread", "key-unknown", "key-never", "key-local", "key-secret", "invalid-value", "settings-invalid", "seal-invalid", "key-not-secret", "no-seal-key", "seal-key-changed", "app-hook-failed", "leftover-gone", "leftover-held", "no-pi-setup", "pi-literal-secret", "no-overlay-dir", "auth-unconfigured", "auth-connection-unknown", "auth-other-host", "auth-connection-inactive", "auth-usage-unsupported", "usage-unavailable", "trial-not-needed", "login-busy", "login-gone", "login-not-asking", "worker-stopping", "not-npm-install", "not-published", "not-newer", "foreign-package", "upgrading", "npm-unavailable", "no-lockfile", "no-own-pi", "canary-venue", "canary-model", "canary-no-sources", "canary-busy", "no-backup-dir", "no-detached-run", "backup-running", "backup-unknown", "backup-newer", "backup-unreadable", "checksum-mismatch", "valkey-absent", "valkey-unknown", "writer-system-unit", "writer-unknown", "folder-in-store", "backup-dir-unsafe", "setup-lock-stale", "entry-unsafe", "key-path-refused", "tokens-unreadable", "manifest-changed"]);
-export const SETUP_EFFECTS = Object.freeze(["write-worker-unit", "write-receiver-unit", "start-worker", "start-receiver", "stop-worker", "stop-receiver", "restart-worker", "restart-receiver", "write-stack-files", "start-valkey", "start-proxy", "start-keeper", "write-provider-key", "publish-doctor", "start-doctor", "restart-scheduled", "write-env", "write-settings", "set-app-hook", "remove-leftover", "start-import", "start-login", "send-login-answer", "stop-login", "sign-out", "read-usage", "grant-trial", "start-upgrade", "start-pi-update", "start-canary", "start-backup", "start-restore"]);
+export const SETUP_REASONS = Object.freeze(["ready", "invalid-request", "unsupported", "unavailable", "unsafe-deployment", "unsafe-entry", "foreign-service", "missing-service", "missing-receiver", "service-exists", "manager-unavailable", "unsafe-dependencies", "plan-stale", "setup-busy", "process-failed", "process-timeout", "readback-unavailable", "already-running", "egress-off", "gateway-egress", "remote-runtime", "unsafe-proxy", "proxy-refresh-required", "provider-unsupported", "provider-host-auth", "provider-shadowed", "provider-managed", "key-present", "key-missing", "key-invalid", "env-unsafe", "doctor-incomplete", "doctor-published", "expired", "wrong-host", "running", "restarting", "not-managed", "requests-full", "host-takes-no-requests", "host-not-live", "host-did-not-answer", "registry-unread", "key-unknown", "key-never", "key-local", "key-secret", "invalid-value", "settings-invalid", "seal-invalid", "key-not-secret", "no-seal-key", "seal-key-changed", "app-hook-failed", "leftover-gone", "leftover-held", "no-pi-setup", "pi-literal-secret", "no-overlay-dir", "auth-unconfigured", "auth-connection-unknown", "auth-other-host", "auth-connection-inactive", "auth-usage-unsupported", "usage-unavailable", "trial-not-needed", "login-busy", "login-gone", "login-not-asking", "worker-stopping", "not-npm-install", "not-published", "not-newer", "foreign-package", "upgrading", "npm-unavailable", "no-lockfile", "no-own-pi", "canary-venue", "canary-model", "canary-no-sources", "canary-busy", "no-backup-dir", "no-detached-run", "backup-running", "backup-unknown", "backup-newer", "backup-unreadable", "checksum-mismatch", "valkey-absent", "valkey-unknown", "writer-system-unit", "writer-unknown", "folder-in-store", "backup-dir-unsafe", "setup-lock-stale", "entry-unsafe", "key-path-refused", "tokens-unreadable", "manifest-changed", "cron-unknown", "cron-off", "cron-elsewhere", "cron-kind", "cron-entry-differs", "cron-fired-already", "folder-not-repo", "folder-dirty", "folder-unknown", "triggers-unset", "triggers-unreadable", "triggers-invalid", "triggers-newer", "triggers-locked", "triggers-changed", "resident-no-logs", "segment-unknown", "logs-unreadable"]);
+export const SETUP_EFFECTS = Object.freeze(["write-worker-unit", "write-receiver-unit", "start-worker", "start-receiver", "stop-worker", "stop-receiver", "restart-worker", "restart-receiver", "write-stack-files", "start-valkey", "start-proxy", "start-keeper", "write-provider-key", "publish-doctor", "start-doctor", "restart-scheduled", "write-env", "write-settings", "set-app-hook", "remove-leftover", "start-import", "start-login", "send-login-answer", "stop-login", "sign-out", "read-usage", "grant-trial", "start-upgrade", "start-pi-update", "start-canary", "start-backup", "start-restore", "queue-run", "write-triggers", "read-log"]);
 const object = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 const keys = (value, allowed) => object(value) && Object.keys(value).every((key) => allowed.includes(key));
 const short = (value, max = 128) => typeof value === "string" && value.length > 0 && value.length <= max && !/[\u0000-\u001f\u007f]/.test(value);
@@ -70,7 +71,7 @@ export { validSetupRequest as validateSetupRequest, validSetupResult as validate
  * worker installs beside itself and then restarts.
  */
 export const HOST_REQUESTS_VERSION = 1;
-export const HOST_OPERATIONS = Object.freeze(["doctor", "worker-restart", "receiver-restart", "egress-start", "env-set", "env-unset", "overlay-set", "overlay-unset", "leftover-remove", "import-pi", "auth-login", "auth-logout", "auth-usage", "auth-trial", "upgrade", "pi-update", "canary", "backup", "restore"]);
+export const HOST_OPERATIONS = Object.freeze(["doctor", "worker-restart", "receiver-restart", "egress-start", "env-set", "env-unset", "overlay-set", "overlay-unset", "leftover-remove", "import-pi", "auth-login", "auth-logout", "auth-usage", "auth-trial", "upgrade", "pi-update", "canary", "backup", "restore", "cron-fire", "triggers-copy", "resident-log"]);
 /**
  * Issue #1293 (PR 6c): updating the host's own pi, and a model canary run by the host's worker.
  *
@@ -287,6 +288,8 @@ export function hostInputOf(op, input) {
 	// alone, never a path, which the host judges against its own list.
 	if (op === "backup") return keys(input, ["jobs", "sessions"]) && BACKUP_JOB_MODES.includes(input.jobs) && typeof input.sessions === "boolean" ? { jobs: input.jobs, sessions: input.sessions } : null;
 	if (op === "restore") return keys(input, ["backup", "jobs"]) && typeof input.backup === "string" && BACKUP_ID_RE.test(input.backup) && BACKUP_JOB_MODES.includes(input.jobs) ? { backup: input.backup, jobs: input.jobs } : null;
+	// Issue #1359 (row 11): work on other machines.
+	if (ELSEWHERE_OPERATIONS.includes(op)) return elsewhereInputOf(op, input);
 	return HOST_OPERATIONS.includes(op) && (input === undefined || keys(input, [])) ? {} : null;
 }
 
@@ -331,6 +334,7 @@ function hostPlanOk(op, plan) {
 	if (op === "egress-start") return keys(plan, ["running", "engine", "effects"]) && bool(plan.running) && ["docker", "podman"].includes(plan.engine) && Array.isArray(plan.effects) && plan.effects.length <= SETUP_EFFECTS.length && plan.effects.every((e) => SETUP_EFFECTS.includes(e));
 	if (op === "upgrade") return upgradePlanOk(plan);
 	if (op === "backup" || op === "restore") return backupPlanOk(op, plan);
+	if (ELSEWHERE_OPERATIONS.includes(op)) return elsewherePlanOk(op, plan);
 	return false;
 }
 
@@ -466,6 +470,88 @@ export function backupPlanOk(op, p) {
 		&& (p.followUps === undefined ? p.followUpsMore === undefined : Array.isArray(p.followUps) && p.followUps.length > 0 && p.followUps.length <= HOST_LIMITS.jobsListed && p.followUps.every((f) => keys(f, ["row", "flow", "forge", "name"]) && (f.name === undefined || automationNameProblem(f.name) === null) && count(f.row) && f.row >= 1 && (f.flow === null || canaryFlow(f.flow)) && isForgeKind(f.forge)) && count(p.followUpsMore))
 		&& Array.isArray(p.windows) && p.windows.length <= BACKUP_WINDOWS.length && new Set(p.windows.map((w) => w?.window)).size === p.windows.length && p.windows.every((w) => keys(w, ["window", "shortMicros"]) && BACKUP_WINDOWS.includes(w.window) && count(w.shortMicros))
 		&& Array.isArray(p.held) && p.held.length <= HOST_LIMITS.jobsListed && p.held.every(jobIdText) && count(p.heldMore) && count(p.newer) && names(p.notes, (n) => BACKUP_NOTES.includes(n), BACKUP_NOTES.length);
+}
+
+/**
+ * Issue #1359 (row 11, `INT-HOST-REQUESTS`): work on other machines. What a person asks from the console of a machine that
+ * holds something another machine runs, asked of that machine's own worker, each a person's preview and Confirm on the
+ * console (never an agent token's, a tool's, the fleet chat's or a kept page's):
+ *
+ *   cron-fire      Start now on a schedule this host serves: `{ id, entry }`, the cron trigger's id and the sha256 of its
+ *                  entry as the console's file holds it (`JSON.stringify` of the entry). The plan reads this host's own
+ *                  triggers file through the worker's loader: the schedule must be this host's (`cron-elsewhere`), on
+ *                  (`cron-off`), the same entry (`cron-entry-differs`), a flow on a local folder (`cron-kind`: a cron run on
+ *                  a repository, a command, a portfolio or a roadmap is fired as Fire now refuses it), its folder a
+ *                  repository with a commit (`folder-not-repo`) and no uncommitted change (`folder-dirty`). Its digest binds
+ *                  the file and the entry. The apply queues the schedule's own job on this host's queue as `pi-dispatch run
+ *                  --trigger` does (`manual:<id>:<minute>`), under the minute's latch every Fire now takes
+ *                  (`cron-fired-already`); its run then meets every gate and cap a scheduled run meets at pickup.
+ *   triggers-copy  Copy a triggers file over this host's. The plan takes the copy's `{ digest, bytes, version }` and never its
+ *                  text: it answers this host's own file as rows (each row's key, type, cron id and name, never a field's
+ *                  value), the other blocks' keys, its cron fingerprint and its clock, so the console says the change, and
+ *                  refuses a copy of a version this host does not read (`triggers-newer`). The apply carries the text: it
+ *                  is written only while this host's file still has the digest the plan bound (`triggers-changed`), only
+ *                  where this host's loader takes it (`triggers-invalid`), under the triggers file's lock
+ *                  (`triggers-locked`), and never where this host schedules no cron (`triggers-unset`).
+ *   resident-log   An always-on automation's log on this host: `{ name, segment }` (`segment` null for its newest). The
+ *                  plan lists its segment logs here, each with its size; the apply reads the end of one through the one
+ *                  reader of a segment log's end (`readResidentLogTail`: a regular file alone, never a link or a FIFO, a
+ *                  cut first line dropped and said), its last 100 lines kept to `logAnswerBytes`.
+ *
+ * A request that carries the copy's text, or an answer that carries a log's lines, is removed from Valkey when it is
+ * answered, its answer kept apart for two minutes (`keptApart` in host-requests.mjs), as a sealed value's is. A worker of a
+ * release before these answers each plan `unsupported`, which the console says in words; the apply follows a plan alone.
+ */
+export const ELSEWHERE_OPERATIONS = Object.freeze(["cron-fire", "triggers-copy", "resident-log"]);
+/**
+ * The bounds: a copy of at most 512 KiB, a file's rows listed up to 400 with their count past it, 16 other blocks, a
+ * log's last 100 lines within 192 KiB of answer, 12 segment logs listed, and an answer kept apart read up to 512 KiB.
+ */
+export const ELSEWHERE_LIMITS = Object.freeze({ triggersBytes: 512 * 1024, rowsListed: 400, blocksListed: 16, logLines: 100, logSegmentsListed: 12, logAnswerBytes: 192 * 1024, answerKeptBytes: 512 * 1024 });
+/** A cron trigger's id as the loader takes it (`[A-Za-z0-9._-]`, at most `CRON_ID_MAX`, 176; pinned by the contract test). */
+const cronIdShape = (v) => typeof v === "string" && /^[A-Za-z0-9._-]{1,176}$/.test(v);
+const hex64 = (v) => typeof v === "string" && /^[a-f0-9]{64}$/.test(v);
+const hex16 = (v) => typeof v === "string" && /^[a-f0-9]{16}$/.test(v);
+/** A host queue's name, `pi-jobs` or `pi-jobs@<worker name>`. */
+const jobQueueName = (v) => typeof v === "string" && /^pi-jobs(?:@[A-Za-z0-9][A-Za-z0-9._-]{0,63})?$/.test(v);
+/** A job id as a hand fire makes it (`manual:<id>:<millis>`), or any id the published job ids take. */
+const queuedJobId = (v) => typeof v === "string" && /^[A-Za-z0-9._:-]{1,220}$/.test(v);
+/** A resident's name (`RESIDENT_NAME_RE`, pinned by the contract test against `residentNameProblem`). */
+const residentName = (v) => typeof v === "string" && /^[a-z][a-z0-9-]{0,22}[a-z0-9]$/.test(v) && !v.includes("--") && !v.includes("pi-");
+/** A time zone as a host publishes it: an IANA name, never a path. */
+const zoneName = (v) => typeof v === "string" && /^[A-Za-z0-9_+-]{1,32}(?:\/[A-Za-z0-9_+-]{1,32}){0,2}$/.test(v);
+const TRIGGER_TYPES = Object.freeze(["cron", "label", "comment", "pull_request", "issue", "watch"]);
+/** One row of a triggers file as a copy's plan names it: its number, its key (16 hex of its text), its type, cron id and name. */
+const fileRow = (r) => keys(r, ["row", "key", "type", "id", "name"]) && count(r.row) && r.row >= 1 && hex16(r.key) && (r.type === null || TRIGGER_TYPES.includes(r.type)) && (r.id === null || cronIdShape(r.id)) && (r.name === null || automationNameProblem(r.name) === null);
+/** A top-level block of a triggers file other than `triggers`, by its key and the key of its text. */
+const fileBlock = (b) => keys(b, ["name", "key"]) && typeof b.name === "string" && /^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(b.name) && hex16(b.key);
+/** A triggers file as a copy's plan says it: none, or its digest, its version, its rows and blocks, and its cron fingerprint. */
+const fileFacts = (f) => f === null || (keys(f, ["digest", "version", "rows", "rowsMore", "cron", "blocks", "blocksMore", "fp"]) && hex64(f.digest) && count(f.version, 1_000_000) && Array.isArray(f.rows) && f.rows.length <= ELSEWHERE_LIMITS.rowsListed && f.rows.every(fileRow) && new Set(f.rows.map((r) => r.row)).size === f.rows.length && count(f.rowsMore) && count(f.cron) && Array.isArray(f.blocks) && f.blocks.length <= ELSEWHERE_LIMITS.blocksListed && f.blocks.every(fileBlock) && new Set(f.blocks.map((b) => b.name)).size === f.blocks.length && count(f.blocksMore) && (f.fp === null || hex16(f.fp)));
+/** A segment log's listing: its number and its size in bytes. */
+const logRow = (l) => keys(l, ["segment", "size"]) && count(l.segment) && l.segment >= 1 && count(l.size);
+/** The end of a log as its host read it: whole lines, at most `logLines`, within `logAnswerBytes`. */
+const shownLog = (v) => v === null || (keys(v, ["segment", "lines", "size", "cut", "dropped"]) && count(v.segment) && v.segment >= 1 && Array.isArray(v.lines) && v.lines.length <= ELSEWHERE_LIMITS.logLines && v.lines.every((l) => typeof l === "string" && !l.includes("\n")) && Buffer.byteLength(JSON.stringify(v.lines), "utf8") <= ELSEWHERE_LIMITS.logAnswerBytes && count(v.size) && bool(v.cut) && count(v.dropped, ELSEWHERE_LIMITS.logLines));
+
+/** An operation of work on other machines' input, rebuilt from its closed fields, or null. */
+function elsewhereInputOf(op, input) {
+	if (op === "cron-fire") return keys(input, ["id", "entry"]) && cronIdShape(input.id) && hex64(input.entry) ? { id: input.id, entry: input.entry } : null;
+	if (op === "triggers-copy") {
+		// The plan takes the copy's facts; the apply its text too, which must be them.
+		if (!keys(input, ["digest", "bytes", "version", "text"]) || !hex64(input.digest) || !count(input.bytes, ELSEWHERE_LIMITS.triggersBytes) || input.bytes < 2 || !count(input.version, 1_000_000)) return null;
+		if (input.text === undefined) return { digest: input.digest, bytes: input.bytes, version: input.version };
+		if (typeof input.text !== "string" || Buffer.byteLength(input.text, "utf8") !== input.bytes || createHash("sha256").update(input.text).digest("hex") !== input.digest) return null;
+		return { digest: input.digest, bytes: input.bytes, version: input.version, text: input.text };
+	}
+	if (op === "resident-log") return keys(input, ["name", "segment"]) && residentName(input.name) && (input.segment === undefined || input.segment === null || (count(input.segment) && input.segment >= 1)) ? { name: input.name, segment: Number.isSafeInteger(input.segment) ? input.segment : null } : null;
+	return null;
+}
+
+/** What a plan of work on other machines says it saw. */
+function elsewherePlanOk(op, plan) {
+	if (op === "cron-fire") return keys(plan, ["id", "flow", "queue", "already", "jobId", "existing"]) && cronIdShape(plan.id) && (plan.flow === null || canaryFlow(plan.flow)) && jobQueueName(plan.queue) && bool(plan.already) && (plan.jobId === undefined || queuedJobId(plan.jobId)) && (plan.existing === undefined || bool(plan.existing));
+	if (op === "triggers-copy") return keys(plan, ["file", "tz", "written"]) && fileFacts(plan.file) && (plan.tz === null || zoneName(plan.tz)) && (plan.written === undefined || hex64(plan.written));
+	if (op === "resident-log") return keys(plan, ["name", "segments", "more", "current", "shown"]) && residentName(plan.name) && Array.isArray(plan.segments) && plan.segments.length <= ELSEWHERE_LIMITS.logSegmentsListed && plan.segments.every(logRow) && new Set(plan.segments.map((l) => l.segment)).size === plan.segments.length && count(plan.more) && (plan.current === null || (count(plan.current) && plan.current >= 1)) && shownLog(plan.shown);
+	return false;
 }
 
 /**

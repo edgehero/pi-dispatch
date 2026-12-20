@@ -58,6 +58,9 @@ import { isLockList, lockUnion } from "./named-locks.mjs";
 import { isNoLimit } from "./no-limit.mjs";
 import { FORK_THINKING_LEVELS } from "./fork-job.mjs";
 import { expectRefusal } from "./file-expect.mjs";
+import { createHash } from "node:crypto";
+import { automationNameProblem } from "./automation-name.mjs";
+import { ELSEWHERE_LIMITS } from "./setup-contract.mjs";
 
 /**
  * A lock older than this is a crashed writer's, not a live one's: every write under it is a read,
@@ -1492,4 +1495,96 @@ export function readDisarmState({ triggersPath, index, number, flow, command, fs
 		return { state: "disarmed", at: typeof d?.at === "string" ? d.at : null, jobId: typeof d?.jobId === "string" ? d.jobId : null };
 	}
 	return { state: "armed" };
+}
+
+// ---- Issue #1359 (row 11): a triggers file copied from another machine --------------------------------------------------
+
+const sha256 = (text) => createHash("sha256").update(text).digest("hex");
+const ROW_TYPES = Object.freeze(["cron", "label", "comment", "pull_request", "issue", "watch"]);
+
+/**
+ * What a copy of a triggers file is compared by, on both sides of it (`INT-HOST-REQUESTS`, `triggers-copy`): its sha256
+ * (`digest`), its `version` (1 where it names none), each row as `{ row, key, type, id, name }` (its key the first 16 hex of
+ * the sha256 of its JSON, so a row whose text differs is another row; its type and its cron id where they have the loader's
+ * shapes; its name where it is a name), at most `rowsListed` with the count past it, how many are cron rows, and each other
+ * top-level block by its key and the key of its text. Never a field's value: what the console and a plan carry is which rows
+ * and blocks differ, never what they hold. Null for a text that is not a JSON object.
+ */
+export function triggersFileFacts(text) {
+	let doc;
+	try {
+		doc = JSON.parse(text);
+	} catch {
+		return null;
+	}
+	if (doc === null || typeof doc !== "object" || Array.isArray(doc)) return null;
+	const entries = Array.isArray(doc.triggers) ? doc.triggers : [];
+	const rows = entries.map((t, i) => {
+		const on = t !== null && typeof t === "object" ? t.on : null;
+		const type = ROW_TYPES.includes(on?.type) ? on.type : null;
+		const id = type === "cron" && typeof on.id === "string" && /^[A-Za-z0-9._-]{1,176}$/.test(on.id) ? on.id : null;
+		const name = typeof t?.name === "string" && automationNameProblem(t.name) === null ? t.name : null;
+		return { row: i + 1, key: sha256(JSON.stringify(t ?? null)).slice(0, 16), type, id, name };
+	});
+	const blocks = Object.keys(doc).filter((k) => k !== "triggers" && k !== "version" && /^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(k)).sort().map((name) => ({ name, key: sha256(JSON.stringify(doc[name] ?? null)).slice(0, 16) }));
+	const version = Number.isSafeInteger(doc.version) && doc.version >= 1 && doc.version <= 1_000_000 ? doc.version : 1;
+	return {
+		digest: sha256(text), version,
+		rows: rows.slice(0, ELSEWHERE_LIMITS.rowsListed), rowsMore: Math.max(0, rows.length - ELSEWHERE_LIMITS.rowsListed),
+		cron: rows.filter((r) => r.type === "cron").length,
+		blocks: blocks.slice(0, ELSEWHERE_LIMITS.blocksListed), blocksMore: Math.max(0, blocks.length - ELSEWHERE_LIMITS.blocksListed),
+	};
+}
+
+/** Where a copy keeps the file it replaced: beside it, `<file>.before-copy`, one at a time. */
+export const beforeCopyPath = (triggersPath) => `${triggersPath}.before-copy`;
+
+/**
+ * Write `text` over the triggers file as it is, byte for byte (issue #1359, `triggers-copy`), under the file's lock, and only
+ * while the file still has `expectDigest` (null: it is not there): the copy a person previewed of another machine's file, which
+ * this one writes through the same lock and the same tmp and rename as every other writer, never through `writeTriggers`, whose
+ * serializer would write the copy's rows in this writer's own layout and so not be the file the other machine has. Refused, with
+ * nothing written: a text this host's loader refuses, through its own `parseTriggers` with this host's version rules
+ * (`invalid`), one a newer pi-dispatch wrote (`newer`), a file a live writer holds (`locked`), and one that changed since the
+ * plan (`changed`). Returns `{ ok: true }` or `{ refused: <reason> }`; a failure of the lock, the tmp file or the rename throws, as
+ * `writeTriggers`'s does, the file whole after each. The file it replaces is kept beside it (`beforeCopyPath`).
+ */
+export function replaceTriggersText({ triggersPath, text, expectDigest, fs = nodeFs, log = () => {}, now = () => Date.now(), supported = undefined, validate = null }) {
+	if (findDuplicateKey(text)) return { refused: "invalid" };
+	if (triggersFileNewer(text, { supported })) return { refused: "newer" };
+	try {
+		parseTriggers(text, triggersPath, { supported });
+		if (typeof validate === "function") validate(text);
+	} catch {
+		return { refused: "invalid" };
+	}
+	const fd = takeLock(triggersPath, fs, log, now);
+	if (fd === null) return { refused: "locked" };
+	try {
+		const tmp = tmpPathFor(triggersPath);
+		try {
+			fs.writeFileSync(tmp, text, { mode: 0o644 });
+			// The file as it is now, under the lock, right before the rename: the one this host's plan bound, or nothing is written.
+			let current = null;
+			try {
+				current = sha256(fs.readFileSync(triggersPath));
+			} catch (err) {
+				if (err?.code !== "ENOENT") throw err;
+			}
+			if (current !== expectDigest) {
+				discardTmp(fs, tmp);
+				return { refused: "changed" };
+			}
+			// The file it replaces, kept beside it until the next copy (`<file>.before-copy`): the console never holds this
+			// machine's file, so this is the way back, on this machine.
+			if (current !== null) fs.copyFileSync(triggersPath, beforeCopyPath(triggersPath));
+			renameIntoPlace(fs, tmp, triggersPath);
+		} catch (err) {
+			discardTmp(fs, tmp);
+			throw err;
+		}
+		return { ok: true };
+	} finally {
+		releaseLock(fd, triggersPath, fs, log);
+	}
 }

@@ -68,11 +68,16 @@
  *                     keeps apart from this worker (the command stops it). While one is starting or running, every other
  *                     operation but doctor is refused `backup-running`, a second backup or restore too.
  *
+ *   cron-fire         (issue #1359 row 11) Start now on a schedule this host serves, asked from another machine's console:
+ *   triggers-copy     the schedule's own job queued here as `run --trigger` queues it; another machine's triggers file written
+ *   resident-log      over this one's, byte for byte, where this host's loader takes it; an always-on automation's log read
+ *                     here. Each `host-elsewhere.mjs`'s plan and apply; the log is read whatever else runs, as doctor is.
+ *
  * The two that change the host's services take the deployment's setup lock (`setup-lock.mjs`), so they and the console's
  * own setup child never act at once.
  */
 import { createHash, randomBytes } from "node:crypto";
-import { HOST_AUTH_OPERATIONS, HOST_ENV_OPERATIONS, HOST_LIMITS, HOST_OPERATIONS, HOST_OVERLAY_OPERATIONS, HOST_SECRET_MODES, leftoverName } from "./setup-contract.mjs";
+import { ELSEWHERE_OPERATIONS, HOST_AUTH_OPERATIONS, HOST_ENV_OPERATIONS, HOST_LIMITS, HOST_OPERATIONS, HOST_OVERLAY_OPERATIONS, HOST_SECRET_MODES, leftoverName } from "./setup-contract.mjs";
 import { envDigestInputs, envFacts, planEnvChange, planOverlayChange, writeEnvChange, writeOverlayChange } from "./host-env-ops.mjs";
 import { EXIT_WORKER_RESTART } from "./exit-code.mjs";
 import { publishedJobId } from "./live-jobs.mjs";
@@ -148,6 +153,9 @@ export function makeHostOperations({
 	// `makeHostBackup`), built once here with the running jobs, the boot identity, the lock and the two "something else
 	// runs" checks this module holds. Null where this worker runs none (`unsupported`).
 	backup = null,
+	// Issue #1359 (row 11): work on other machines, `{ "cron-fire", "triggers-copy", "resident-log" }`, each `{ plan(input),
+	// apply(input, expected) }` (`host-elsewhere.mjs`). One absent answers `unsupported`.
+	elsewhere = null,
 	now = Date.now,
 } = {}) {
 	const manager = managed ? managerOf(platform) : null;
@@ -458,7 +466,11 @@ export function makeHostOperations({
 		async plan(op, input) {
 			if (!HOST_OPERATIONS.includes(op)) return refused("unsupported");
 			if (op === "backup" || op === "restore") return backuper ? backuper.plan(op, input) : refused("unsupported");
+			// A log is read whatever runs here, as doctor is: it changes nothing.
+			if (op === "resident-log") return elsewhere?.[op] ? elsewhere[op].plan(input) : refused("unsupported");
 			if (op !== "doctor" && backingUp()) return refused("backup-running");
+			// Issue #1359 (row 11): a Start now and a copy of the triggers file, each its module's plan.
+			if (ELSEWHERE_OPERATIONS.includes(op)) return elsewhere?.[op] ? elsewhere[op].plan(input) : refused("unsupported");
 			if (HOST_AUTH_OPERATIONS.includes(op)) return planOf[op](input);
 			if (op === "upgrade") return upgrader ? upgrader.plan(input) : refused("unsupported");
 			if ((op === "worker-restart" || op === "import-pi" || op === "pi-update" || op === "canary") && upgrading()) return refused("upgrading");
@@ -473,7 +485,9 @@ export function makeHostOperations({
 		async apply(op, input, expected, meta = {}) {
 			if (!HOST_OPERATIONS.includes(op)) return refused("unsupported");
 			if (op === "backup" || op === "restore") return backuper ? backuper.apply(op, input, expected, meta) : refused("unsupported");
+			if (op === "resident-log") return elsewhere?.[op] ? elsewhere[op].apply(input, expected) : refused("unsupported");
 			if (op !== "doctor" && backingUp()) return refused("backup-running");
+			if (ELSEWHERE_OPERATIONS.includes(op)) return elsewhere?.[op] ? elsewhere[op].apply(input, expected) : refused("unsupported");
 			if (HOST_AUTH_OPERATIONS.includes(op)) return auth ? auth.apply(op, input, expected, meta) : refused("unsupported");
 			if (op === "upgrade") return upgrader ? upgrader.apply(input, expected, { lock }) : refused("unsupported");
 			if ((op === "worker-restart" || op === "import-pi" || op === "pi-update" || op === "canary") && upgrading()) return refused("upgrading");

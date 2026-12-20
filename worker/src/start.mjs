@@ -27,7 +27,7 @@ import { DRIVE_JOURNAL_MAX, compareStart, driveSkipsJob, jobIssueRefOf, makeDriv
 import { makeEditsWithLists, makeRoadmapEditOf, makeRoadmapEdits, makeRoadmapListEdits } from "./roadmap-edit.mjs";
 import { makeRoadmapLists } from "./roadmap-lists.mjs";
 import { makeDriveStarter } from "./roadmap-drive-start.mjs";
-import { SCHEDULER_JOB_PREFIX, cronRunPrefixes } from "./bullmq-internals.mjs";
+import { MANUAL_JOB_PREFIX, SCHEDULER_JOB_PREFIX, cronRunOf, cronRunPrefixes } from "./bullmq-internals.mjs";
 import { makeWatchRuntime } from "./watch-runtime.mjs";
 import { makeWatchDrainer } from "./watch-drainer.mjs";
 import { makeWatchClosePolicy, makeWatchIssuePublisher } from "./watch-issue.mjs";
@@ -135,6 +135,9 @@ import { startHostRequestsWorker } from "./host-requests.mjs";
 import { HOST_SEAL_KEY_FILE, hostSealOpener, loadHostSealKey } from "./host-seal.mjs";
 import { makeGithubAppHook } from "./github-app-hook.mjs";
 import { egressOps, makeHostOperations, receiverOps } from "./host-operations.mjs";
+import { makeCronFire, makeResidentLog, makeTriggersCopy } from "./host-elsewhere.mjs";
+import { gitDirty, localRepoProblem } from "./git-dirty.mjs";
+import { manualTriggerJobId } from "./job-id.mjs";
 import { makeAuthOperations, makeHostLogins } from "./host-auth.mjs";
 import { wiredHostUpgrade } from "./host-upgrade.mjs";
 import { makeWorkerRestart } from "./worker-restart.mjs";
@@ -5275,6 +5278,37 @@ export async function startWorker(
 						}
 					},
 				}),
+				// Issue #1359 (row 11): work on other machines, asked from another machine's console. A Start now queues the
+				// schedule's own job on the queue this host schedules it on, as `run --trigger` does, under the minute's latch
+				// every Fire now takes; a copy of the triggers file is written over the one this host's cron reads, where this
+				// host's loader takes it, and its watcher reloads it; a log is read through the one reader of a log's end.
+				elsewhere: {
+					"cron-fire": makeCronFire({
+						host: config.workerName,
+						triggersPath: () => config.triggersFile,
+						loadSchedules: (text) => loadSchedules(config, { readFileSync: () => text, fleet: config.workerNameDeclared }),
+						repoProblem: (folder) => localRepoProblem(folder, { timeoutMs: 2_000 }),
+						dirty: (folder) => gitDirty(folder, { timeoutMs: 6_000 }),
+						already: async (id) => (await cronQueue.getJobs(["active", "waiting", "prioritized", "delayed", "paused"], 0, 199)).some((job) => { const run = typeof job?.id === "string" ? cronRunOf(job.id) : null; return run?.kind === MANUAL_JOB_PREFIX && run.id === id; }),
+						latch: async (queue, jobId) => (await redis.set(`trigger-fire:${queue}:${jobId}`, "1", "EX", 120, "NX")) === "OK",
+						enqueue: (schedule, instant) => enqueueTriggerRunReporting(cronQueue, schedule, { now: instant }),
+						queueName: hostQueue ?? QUEUE,
+						jobIdOf: manualTriggerJobId,
+						now,
+					}),
+					"triggers-copy": makeTriggersCopy({
+						host: config.workerName,
+						triggersPath: () => config.triggersFile,
+						fingerprint: (text) => cronFingerprint(authoredCron(config, { readFileSync: () => text, existsSync: () => true }), { tz: hostTz }),
+						tz: hostTz,
+						// What the worker's reload refuses, refused before it is written: its cron set under this host's config.
+						validate: (text) => loadSchedules(config, { readFileSync: () => text, existsSync: (p) => p === config.triggersFile || nodeFs.existsSync(p), fleet: config.workerNameDeclared }),
+						supported: TRIGGERS_FILE_VERSION,
+						log,
+						now,
+					}),
+					"resident-log": makeResidentLog({ host: config.workerName, logsDir: () => config.logsDir }),
+				},
 				now,
 			});
 			if (operations.backups) {
