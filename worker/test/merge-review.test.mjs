@@ -223,6 +223,7 @@ test("a review already settled, or asked of a switched-off gate, is not run; onl
 	const twice = harness();
 	await twice.runtime.collect({ job: { kind: "local", purpose: "merge-review", mergeReview: ref }, prepared: { outboxDir: tempDir("pi-merge-review-out-") }, completed: true });
 	await twice.runtime.refused({ kind: "local", purpose: "merge-review", mergeReview: ref });
-	assert.equal(twice.reviews.length, 2);
+	// Issue #1310: a review that ran (here with no verdict) is stored under its run and its head; the refused hook under its run alone.
+	assert.deepEqual(twice.reviews.map((r) => r.runId.startsWith("stage-") ? "head" : "run"), ["run", "head", "run"]);
 	assert.equal(twice.steps.length, 1, "the refused hook after collect stored nothing, so it queues nothing");
 });

@@ -89,7 +89,7 @@ const LOADED = Object.freeze({ runner: "reported", at: "ready", flow: { tier: "r
 const record = (over = {}) => ({ jobId: "gh-7", outcome: "completed", endedAt: "2026-12-05T03:10:00.000Z", loaded: LOADED, ...over });
 const labelJob = { id: "gh-7", data: { kind: "github", repo: "acme/web", flow: "fix", resume: true, target: { type: "issue", number: 12 }, trigger: { event: "issues", action: "labeled", matched: { index: 0, type: "label", label: "pi:fix" } } } };
 
-function harness({ entries = [LABEL], reads = {}, review = null, now = Date.parse("2026-12-05T03:12:00Z"), stopped = false } = {}) {
+function harness({ entries = [LABEL], reads = {}, review = null, now = Date.parse("2026-12-05T03:12:00Z"), stopped = false, keyed = null } = {}) {
 	const dir = tempDir("pi-review-stage-");
 	const triggersPath = join(dir, "triggers.json");
 	writeFileSync(triggersPath, fileOf(entries));
@@ -115,8 +115,10 @@ function harness({ entries = [LABEL], reads = {}, review = null, now = Date.pars
 		triggersPath, read, now: () => now, selfId: () => 42, stopped: () => stopped,
 		reads: async () => ({ request: async () => { throw new Error("the reads are faked"); }, token: "t" }),
 		store: {
-			record: async (r) => (recorded.push(r), true), agreement: async () => {}, reviewOf: async () => stored.review,
-			setReview: async ({ runId, review: r }) => stored.review === null ? ((stored.review = { ...r, key: runId }), true) : false,
+			record: async (r) => (recorded.push(r), true), agreement: async () => {},
+			// `keyed`: a Map of key to verdict, the store's own SET NX by key; else one slot every key reads.
+			reviewOf: async (key) => (keyed === null ? stored.review : keyed.get(key) ?? null),
+			setReview: async ({ runId, review: r }) => (keyed === null ? (stored.review === null ? ((stored.review = { ...r, key: runId }), true) : false) : keyed.has(runId) ? false : (keyed.set(runId, r), true)),
 			decisionOf: async () => null,
 		},
 		enqueue: async (step, subject, opts) => queued.push({ step, subject, ...opts }),
@@ -239,7 +241,7 @@ test("under a grant the review comes after the checks: none is bought while they
 
 // -- the review job ---------------------------------------------------------------------------------------------------
 
-function reviewHarness({ entries = [LABEL], review = null } = {}) {
+function reviewHarness({ entries = [LABEL], review = null, keyed = null, ownOptions = undefined } = {}) {
 	const dir = tempDir("pi-review-job-");
 	const triggersPath = join(dir, "triggers.json");
 	writeFileSync(triggersPath, fileOf(entries));
@@ -248,7 +250,11 @@ function reviewHarness({ entries = [LABEL], review = null } = {}) {
 	const noted = [];
 	const runtime = makeMergeReview({
 		triggersPath,
-		store: { reviewOf: async () => stored.review, setReview: async ({ runId, review: r }) => stored.review === null ? ((stored.review = { ...r, key: runId }), true) : false },
+		store: {
+			reviewOf: async (key) => (keyed === null ? stored.review : keyed.get(key) ?? null),
+			setReview: async ({ runId, review: r }) => (keyed === null ? (stored.review === null ? ((stored.review = { ...r, key: runId }), true) : false) : keyed.has(runId) ? false : (keyed.set(runId, r), true)),
+		},
+		...(ownOptions !== undefined && { ownOptions }),
 		enqueueStep: async (step, subject) => steps.push({ step, subject }),
 		mint: async () => "token",
 		onReview: (note) => noted.push(note),
@@ -338,6 +344,83 @@ test("a grant's review still queues its gate's look, and notes its verdict on th
 	writeFileSync(join(outboxDir, "merge-verdict.json"), JSON.stringify({ v: 2, verdict: "approve", head: SHA, findings: [] }));
 	await h.runtime.collect({ job: data, prepared: { outboxDir, findings: true }, completed: true });
 	assert.deepEqual(h.steps.map((s) => s.step), ["check-review"]);
-	assert.deepEqual([h.noted[0].verdict, h.noted[0].findings, h.noted[0].runId], ["approve", [], mergeReviewJobId("gh-7", SHA)]);
+	assert.deepEqual([h.noted[0].verdict, h.noted[0].findings, h.noted[0].runId], ["approve", [], mergeReviewJobId(stageReviewKey("github", "acme/web", SHA), SHA)], "its job is the head's, whichever kind");
 	assert.equal(h.stored.review.key, "gh-7");
 });
+
+// -- once per head under a grant, and a grant's review on every check (issue #1310, the review round's blockers) -------------
+
+const GRANTED_LABEL = { ...LABEL, run: { ...LABEL.run, review: undefined, mergeGrant: { ...GRANT, from: ["label"], review: REVIEW } } };
+const runOf = (jobId) => ({ ...labelJob, id: jobId });
+const headKey = stageReviewKey("github", "acme/web", SHA);
+
+test("under a grant a head is reviewed once whichever run asks: a later run of the same head takes its verdict and buys none", async () => {
+	const keyed = new Map();
+	const first = harness({ entries: [GRANTED_LABEL], keyed });
+	const a = { ...gateSubjectOf(runOf("gh-7"), record({ jobId: "gh-7" })), head: SHA, pin: "push" };
+	assert.deepEqual(await first.gate.check(a, 0), { outcome: "waiting", step: 0, review: "requested" });
+	// Its review job settles: under its run, and, since it ran, under the head too (merge-review.mjs `settle`).
+	const job = reviewHarness({ entries: [GRANTED_LABEL], keyed });
+	const data = (await job.runtime.resolve({ kind: "merge-review", mergeReview: first.reviews[0] })).data;
+	const outboxDir = join(job.dir, "outbox-head");
+	mkdirSync(outboxDir, { recursive: true });
+	writeFileSync(join(outboxDir, "merge-verdict.json"), JSON.stringify({ v: 2, verdict: "approve", head: SHA, findings: [] }));
+	await job.runtime.collect({ job: data, prepared: { outboxDir, findings: true }, completed: true });
+	assert.deepEqual([keyed.get("gh-7")?.verdict, keyed.get(headKey)?.verdict], ["approve", "approve"]);
+	assert.equal(reviewJobIdOf(reviewReferenceOf({ mergeReview: first.reviews[0] })), mergeReviewJobId(headKey, SHA), "the job is the head's, so two runs asking at once make one");
+	// A follow-up that pushed nothing, a relabel, a force-push back: another run of the same head.
+	const later = harness({ entries: [GRANTED_LABEL], keyed });
+	const b = { ...gateSubjectOf(runOf("gh-8"), record({ jobId: "gh-8" })), head: SHA, pin: "push" };
+	assert.deepEqual(await later.gate.check(b, 0), { outcome: "would-merge", reason: null });
+	assert.equal(later.reviews.length, 0, "no second review of the head");
+	assert.equal(later.recorded.at(-1).decision.facts.review, "approve");
+	// A run whose ask was the other's job decides at its deadline, with the head's verdict and no timed-out note.
+	const waited = harness({ entries: [GRANTED_LABEL], keyed });
+	assert.deepEqual(await waited.gate.reviewDeadline({ ...gateSubjectOf(runOf("gh-9"), record({ jobId: "gh-9" })), head: SHA, reviewStep: 0, reviewPr: 5 }), { outcome: "would-merge", reason: null });
+	assert.deepEqual([keyed.get("gh-9")?.verdict, waited.noted.length], ["approve", 0]);
+});
+
+test("a grant's review that never ran stays its run's, and one that never settled says so for its head too", async () => {
+	const keyed = new Map();
+	const job = reviewHarness({ entries: [{ ...GRANTED_LABEL, run: { ...GRANTED_LABEL.run, mergeGrant: { ...GRANT, from: ["label"] } } }], keyed });
+	const ref = { kind: "merge-review", mergeReview: { subject: { ...gateSubjectOf(labelJob, record()), head: SHA, reviewStep: 0 }, head: SHA, base: BASE, pullRequest: 5 } };
+	await job.runtime.resolve(ref);
+	assert.equal(keyed.get("gh-7")?.reason, "grant-changed");
+	assert.equal(keyed.has(headKey), false, "a review that did not run reviews no head");
+	const lost = new Map();
+	const h = harness({ entries: [GRANTED_LABEL], keyed: lost });
+	await h.gate.reviewDeadline({ ...gateSubjectOf(labelJob, record()), head: SHA, reviewStep: 0, reviewPr: 5 });
+	assert.deepEqual([lost.get("gh-7")?.reason, lost.get(headKey)?.reason], ["timed-out", "timed-out"]);
+});
+
+test("a shadow grant with a review asks it on every check of the head, so a failed check the branch does not require buys none", async () => {
+	const GRANTED = { ...LABEL, run: { ...LABEL.run, review: undefined, mergeGrant: { ...GRANT, from: ["label"], review: REVIEW } } };
+	const subject = { ...gateSubjectOf(labelJob, record()), head: SHA, pin: "push" };
+	// The ruleset requires "test", which passed; "lint", which it does not require, failed or still runs.
+	for (const [every, outcome] of [["failed", { outcome: "left", reason: "checks-failed" }], ["pending", { outcome: "waiting", step: 0 }]]) {
+		const h = harness({ entries: [GRANTED], reads: { checksStateOf: async ({ required }) => (required === null ? { state: every, names: ["test", "lint"] } : { state: "passed", names: ["test"] }) } });
+		assert.deepEqual(await h.gate.check(subject, 0), outcome, every);
+		assert.equal(h.reviews.length, 0, `${every}: no review of a red or running build`);
+	}
+	// A grant with no review in shadow still decides on what the branch requires, as before.
+	const plain = harness({ entries: [{ ...GRANTED, run: { ...GRANTED.run, mergeGrant: { ...GRANT, from: ["label"] } } }], reads: { checksStateOf: async ({ required }) => (required === null ? { state: "failed", names: ["lint"] } : { state: "passed", names: ["test"] }) } });
+	assert.deepEqual(await plain.gate.check(subject, 0), { outcome: "would-merge", reason: null });
+});
+
+test("an automation's own review is not paid for a task a person gave an option of its own, nor one whose options are not known", async () => {
+	for (const own of [async () => true, async () => null, async () => { throw new Error("down"); }]) {
+		const h = reviewHarness({ ownOptions: own });
+		const got = await h.runtime.resolve(stageRef());
+		assert.equal(got.result.reason, "merge-review-not-needed");
+		assert.equal(h.stored.review.reason, "refused");
+	}
+	const ok = reviewHarness({ ownOptions: async () => false });
+	assert.equal((await ok.runtime.resolve(stageRef())).data.flow, "review");
+});
+
+test("the worker hands the review its own redactor, so a line of a finding loses this host's secrets", () => {
+	const start = readFileSync(new URL("../src/start.mjs", import.meta.url), "utf8");
+	const block = start.slice(start.indexOf("mergeReview = makeMergeReview({"), start.indexOf("});", start.indexOf("mergeReview = makeMergeReview({")));
+	assert.match(block, /\n\t\tonReview: reviewNote,\n\t\tredact: publishRedactor\(secretValuesIn\(env\)\),\n/);
+});
+

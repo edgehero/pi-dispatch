@@ -1064,6 +1064,11 @@ checks passed (issue #1310):
   must name one. It is reserved against the day, week and month windows before its first token, as every job is.
 - **Who sets it.** A person, by hand or on the Edit tab's Its chain or New automation. No tool and no agent token can, also not
   to take one away. An older release drops the field and reviews nothing.
+- **Stopping them at once.** Stop all merging stops a merge grant's reviews, and not these: they merge nothing. To stop an
+  automation's own reviews, switch the automation off, or take its review away on its Edit tab. A review already running ends
+  as any run does.
+- **Once per head.** A head is reviewed once, whichever of the automation's runs asks: a later run on the same head takes its
+  verdict and buys none.
 
 ## Firing a cron trigger by hand
 

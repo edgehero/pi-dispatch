@@ -72,7 +72,9 @@ export function laneOf(facts, live = {}, now = Date.now()) {
 	// Or that a person asked for once more: the next look sends it, or says why not and drops the ask. It waits since they did.
 	const asked = at(facts?.followUp?.asked);
 	const goesBack = (facts?.followUp?.word === "held" || asked !== null) && facts.look !== "stopped" && facts.look !== "capped";
-	if (open && gate?.mode === "merge" && gate.outcome === "left" && !(goesBack && gate.reason === "checks-failed")) return { lane: "you", since: at(gate.at) ?? pushed };
+	// Issue #1310: so does one it left for a review's rejection, while that rejection's findings go back to the job.
+	const backFor = (reason) => goesBack && (reason === "checks-failed" || (reason === "review-rejected" && facts.followUp?.cause === "review"));
+	if (open && gate?.mode === "merge" && gate.outcome === "left" && !backFor(gate.reason)) return { lane: "you", since: at(gate.at) ?? pushed };
 	if (open && isRed(facts)) return goesBack ? { lane: "line", since: asked ?? pushed } : { lane: "you", since: pushed };
 	// Issue #1310: a review's rejection that goes back to its job waits in line with it; one whose follow-ups stopped (the same
 	// findings twice) is a person's. Any other rejection stands in review, where the card says it.

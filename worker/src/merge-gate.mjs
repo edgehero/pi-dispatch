@@ -304,8 +304,9 @@ export function makeMergeGate({ triggersPath, fs = nodeFs, reads, read, store, o
 			const checks = await f.read.checksStateOf({ request, repo: subject.repo, sha: head, required, pullRequest: pr.number });
 			let state = checks.state;
 			// Merge mode counts every check reported on the head, required or not: a failing scan the branch does not
-			// require still stops a merge, and one still running is waited for.
-			if (grant.mode === "merge" && required !== null && state !== "failed" && state !== "unreadable") {
+			// require still stops a merge, and one still running is waited for. So does a grant with a review in shadow
+			// (issue #1310): its review is asked on every check, as an automation's own is, so a red build buys none.
+			if ((grant.mode === "merge" || grant.review !== undefined) && required !== null && state !== "failed" && state !== "unreadable") {
 				const every = await f.read.checksStateOf({ request, repo: subject.repo, sha: head, required: null, pullRequest: pr.number });
 				if (every.state === "failed" || every.state === "unreadable") state = every.state;
 				else if (every.state === "pending" && state === "passed") state = "pending";
@@ -349,7 +350,11 @@ export function makeMergeGate({ triggersPath, fs = nodeFs, reads, read, store, o
 			}
 			if (grant.review === undefined) facts.review = "none";
 			else if ((reasons.length === 0 || (noChecks && subject.noneSeen === head)) && stop === "clear") {
-				const review = await store.reviewOf(subject.runId);
+				// Once per head (issue #1310): the run's own verdict, else the one any run's review gave this head, a grant's or an
+				// automation's own (`stageReviewKey`), so a follow-up that pushed nothing, a relabel or a force-push back to an old
+				// head buys no second review.
+				const own = await store.reviewOf(subject.runId);
+				const review = own !== null && own.head === head ? own : await store.reviewOf(stageReviewKey(subject.kind ?? "github", subject.repo, head));
 				if (review !== null && review.head === head) {
 					facts.review = review.verdict ?? "missing";
 					if (review.verdict === "reject") reasons.push("review-rejected");
@@ -425,11 +430,16 @@ export function makeMergeGate({ triggersPath, fs = nodeFs, reads, read, store, o
 	 */
 	async function reviewDeadline(subject) {
 		if (subject?.stage === true) return stageDeadline(subject);
-		const stored = await store.setReview({ runId: subject.runId, review: { v: 1, head: subject.head, verdict: null, reason: "timed-out", at: now() } });
+		// A review of this head that another run asked for (its job is one a head, issue #1310) is this run's verdict too.
+		const byHead = typeof subject.head === "string" && typeof subject.repo === "string" ? await store.reviewOf(stageReviewKey(subject.kind ?? "github", subject.repo, subject.head)) : null;
+		const timedOut = { v: 1, head: subject.head, verdict: null, reason: "timed-out", at: now() };
+		const stored = await store.setReview({ runId: subject.runId, review: byHead !== null && byHead.head === subject.head ? byHead : timedOut });
+		// The head's job is one a head: a later run of it would wait for this deadline again, so the head says it too.
+		if (stored && (byHead === null || byHead.head !== subject.head) && typeof subject.repo === "string") await store.setReview({ runId: stageReviewKey(subject.kind ?? "github", subject.repo, subject.head), review: timedOut });
 		if (!stored) {
 			const current = await store.decisionOf(subject.runId);
 			if (current?.outcome !== "waiting" || current?.facts?.review !== "requested") return { outcome: null };
-		} else {
+		} else if (byHead === null || byHead.head !== subject.head) {
 			log("merge_review_timed_out", { runId: subject.runId });
 			// Issue #1310: the item's work record says the head was not reviewed, which is no rejection.
 			await Promise.resolve(onReview({ subject, head: subject.head, pullRequest: subject.reviewPr ?? null, verdict: null, reason: "timed-out", runId: null, at: now() })).catch(() => {});

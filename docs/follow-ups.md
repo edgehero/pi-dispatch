@@ -25,7 +25,9 @@ conflict it is told the two commits. It is told never to make a check pass by we
 
 **A review's findings** (issue #1310). On an automation with a review, its own `run.review` or its merge grant's, a rejection
 that names at least one finding goes back as a follow-up of the cause `review` whenever the mode is `on`, counting toward the same
-tries as checks and conflicts. `on` lists only `checks` and `conflict`: a review's rejection follows the mode. The job is told how
+tries as checks and conflicts. `on` lists only `checks` and `conflict`: a review's rejection follows the mode, so `"on":
+["conflict"]` still sends a review's findings back. To keep a review and send none of its findings back, set the mode to
+`off` (which sends nothing back for checks or conflicts either) or `shadow`. The job is told how
 many findings and at which commit, and each finding's key and line below that, marked as data: a second agent wrote them. Its
 signature is the sha256 of the sorted keys, so the same keys at the next head stop with `follow-up-repeat` and the task comes to a
 person. A rejection with no finding, or one from a job image from before findings, says nothing to fix and sends nothing back.

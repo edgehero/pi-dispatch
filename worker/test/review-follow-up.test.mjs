@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { test } from "node:test";
-import { FOLLOW_UP_STOP_WORDS, causesOf, followUpFindingsOf, followUpOfJob, followUpPolicyOf, judgeFollowUp, verdictAt } from "../src/follow-up.mjs";
+import { FOLLOW_UP_STOP_WORDS, causesOf, followUpFindingsOf, followUpOfJob, followUpPolicyOf, judgeFollowUp, pastItemLimit, verdictAt } from "../src/follow-up.mjs";
+import { laneOf } from "../src/work-lanes.mjs";
+import { MIN, followUpWorld } from "./helpers/follow-up-world.mjs";
 import { followUpLines, withFollowUp } from "../src/follow-up-prompt.mjs";
 import { reviewSignature } from "../src/review-stage.mjs";
 import { WORK_FINDINGS_REVIEWS_KEPT, WORK_VERDICTS_KEPT, makeWorkReviewNote, makeWorkStore, workFactsOf, workFindingsKey, workFindingsOf, workRecordKey } from "../src/work-record.mjs";
@@ -164,4 +166,67 @@ test("the job is told what the reviewer found below its own words, fenced as dat
 	assert.ok(prompt.indexOf("Download stays on") > prompt.indexOf("## What the reviewer found"));
 	assert.match(prompt, /no-test-for-empty: No test covers an export with no rows\./);
 	assert.equal(withFollowUp("x\n", { ...job, findings: [] }), "x\n", "none, nothing added");
+});
+
+// -- the review round's fixes (issue #1310) --------------------------------------------------------------------------
+
+test("a merge-mode grant that left a pull request for its review's rejection keeps it in line while the findings go back", () => {
+	const now = AT;
+	const facts = (followUp) => ({ item: ITEM, pr: { number: 5, state: "open", movedAt: now - 10 }, checks: { state: "passed" }, mergeable: "clean", review: "none", since: now - 20, gate: { outcome: "left", reason: "review-rejected", mode: "merge", at: now - 5 }, followUp });
+	assert.equal(laneOf(facts({ word: "held", why: "in-flight", cause: "review" }), {}, now).lane, "line");
+	assert.equal(laneOf(facts({ word: "stopped", why: "follow-up-repeat", cause: "review" }), {}, now).lane, "you");
+	assert.equal(laneOf(facts({ word: "held", why: "in-flight", cause: "checks" }), {}, now).lane, "you", "a follow-up for another cause is no answer to the review's word");
+	assert.equal(laneOf({ ...facts(null), gate: { outcome: "left", reason: "checks-failed", mode: "merge", at: now - 5 }, checks: { state: "failed" }, followUp: { word: "held", why: "in-flight", cause: "checks" } }, {}, now).lane, "line", "as a failed check's");
+});
+
+test("the item's limit counts the review of the head a follow-up pushes, at its cap", () => {
+	const entry = (maxItemUsd, review = { flow: "review", maxCostUsd: "0.30" }) => ({ ...LABEL_ENTRY, run: { ...LABEL_ENTRY.run, review, followUp: { maxCostUsd: "1.00", maxItemUsd } } });
+	assert.equal(followUpPolicyOf(entry("6.00")).reviewCapMicros, 300_000);
+	assert.equal(followUpPolicyOf(entry("6.00", { flow: "review" })).reviewCapMicros, 2_000_000, "the automation's cap where the review names none");
+	// $4.80 spent: a $1.00 follow-up fits under $6.00 alone, and with its head's $0.30 review it does not.
+	assert.equal(pastItemLimit({ spentMicros: 4_800_000 }, followUpPolicyOf(entry("6.00"))), true);
+	assert.equal(pastItemLimit({ spentMicros: 4_600_000 }, followUpPolicyOf(entry("6.00"))), false);
+	assert.equal(pastItemLimit({ spentMicros: 4_800_000 }, followUpPolicyOf({ ...LABEL_ENTRY, run: { ...LABEL_ENTRY.run, review: undefined, followUp: { maxCostUsd: "1.00", maxItemUsd: "6.00" } } })), false, "no review, no review's cap");
+});
+
+test("a review follow-up is asked again at its pickup: a verdict at the head that is not the one it was sent for refuses it", async () => {
+	const w = followUpWorld({ run: { review: { flow: "review", maxCostUsd: "0.30" } } });
+	await w.endRun();
+	w.openPr();
+	w.wait(5 * MIN);
+	const head = w.forge.tips["pi/issue-12"];
+	const found = [{ key: "no-test", line: "No test covers it." }];
+	w.store.findingsOf = async () => ({ findings: { [w.item]: [{ runId: "gh-rv", head, pr: 40, at: w.at, findings: found }] } });
+	const rec = w.records.get(w.item);
+	w.records.set(w.item, { ...rec, verdicts: [{ head, pr: 40, of: "x", runId: "gh-rv", verdict: "reject", reason: null, count: 1, sig: reviewSignature(["no-test"]), at: w.at, by: "automation" }] });
+	await w.look();
+	assert.equal(w.queued.length, 1);
+	const job = w.queued[0];
+	assert.deepEqual([job.data.followUp.cause, job.data.followUp.findings], ["review", found]);
+	// The record now holds another verdict for the same head (anything with the Valkey's URL can write it): not what was sent.
+	const now = w.records.get(w.item);
+	w.records.set(w.item, { ...now, verdicts: [{ ...now.verdicts[0], sig: reviewSignature(["other"]) }] });
+	assert.deepEqual(await w.pickup(job), { refused: "follow-up-stale" });
+});
+
+test("a review follow-up reads the record again before its claim: a verdict noted since the look judged it is not the one it would send", async () => {
+	const w = followUpWorld({ run: { review: { flow: "review", maxCostUsd: "0.30" } } });
+	await w.endRun();
+	w.openPr();
+	w.wait(5 * MIN);
+	const head = w.forge.tips["pi/issue-12"];
+	w.store.findingsOf = async () => ({ findings: { [w.item]: [{ runId: "gh-rv", head, pr: 40, at: w.at, findings: [{ key: "no-test", line: "No test covers it." }] }] } });
+	const v = (keys) => ({ head, pr: 40, of: "x", runId: "gh-rv", verdict: "reject", reason: null, count: keys.length, sig: reviewSignature(keys), at: w.at, by: "automation" });
+	// A look with no verdict yet fills the pull request and its checks, and sends nothing.
+	await w.look();
+	assert.equal(w.queued.length, 0);
+	// The look judged a record that held the first verdict; the store holds another by the time it reads again.
+	const judged = { ...structuredClone(w.records.get(w.item)), verdicts: [v(["no-test"])] };
+	w.records.set(w.item, { ...w.records.get(w.item), verdicts: [v(["other"])] });
+	await w.engine.consider({ item: w.item, record: judged, forge: w.forgeOfLook });
+	assert.equal(w.queued.length, 0, "nothing is sent for a verdict the record no longer holds");
+	// The same look over a record that still holds it sends it: the test is of the read, and not of a world that sends nothing.
+	w.records.set(w.item, { ...w.records.get(w.item), verdicts: [v(["no-test"])] });
+	await w.engine.consider({ item: w.item, record: judged, forge: w.forgeOfLook });
+	assert.equal(w.queued.length, 1);
 });

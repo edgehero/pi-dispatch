@@ -17,11 +17,15 @@ export const runKey = (runId, prefix = MERGE_GATE_PREFIX) => `${prefix}:run:${ru
 export const triggerKey = (key, prefix = MERGE_GATE_PREFIX) => `${prefix}:trigger:${key}`;
 /**
  * The stop that reaches every worker (issue #1228): `{ v: 1, by, at }`, no expiry. Set, the gate merges nothing and asks
- * for no review on any worker, at its next look and right before a merge. Any value at all is a stop, so a value an older
- * or newer build wrote in another shape still stops: the safe reading.
+ * for no grant's review on any worker, at its next look and right before a merge. Any value at all is a stop, so a value an
+ * older or newer build wrote in another shape still stops: the safe reading. It does not stop an automation's own review
+ * (`run.review`, issue #1310), which merges nothing: switching that automation off, or taking its review away, does.
  */
 export const stopKey = (prefix = MERGE_GATE_PREFIX) => `${prefix}:stop`;
-/** A run's review verdict (issue #834, the review): `{ v: 1, head, verdict, reason, at }`, `verdict` approve, reject or null. */
+/**
+ * A run's review verdict (issue #834, the review): `{ v: 1, head, verdict, reason, at }`, `verdict` approve, reject or null.
+ * Issue #1310: the same key holds a head's, under its `stageReviewKey`, so a head is reviewed once whichever run asks.
+ */
 export const reviewKey = (runId, prefix = MERGE_GATE_PREFIX) => `${prefix}:review:${runId}`;
 
 // A merged decision is final (issue #834): no later write replaces it, so a step replayed after the merge, or a second

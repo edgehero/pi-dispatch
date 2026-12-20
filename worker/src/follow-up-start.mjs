@@ -217,8 +217,11 @@ export function makeFollowUps({ store, entries, optedOut = () => false, forges, 
 		let findings = null;
 		if (cause === "review") {
 			// Issue #1310: the review's rejection of this very head, with the same findings, and what it found as the findings key
-			// keeps it: the record holds their signature, never their words. A later attempt is past the head it was sent for.
-			const v = verdictAt({ ...record, pr: { ...record.pr, head: tip } });
+			// keeps it: the record holds their signature, never their words. A later attempt is past the head it was sent for. The
+			// record is read again, as a check is: a review's note may have landed on it since the look judged it.
+			const fresh = await store.read(record.item);
+			if (fresh.error !== undefined || fresh.newer || fresh.record === null || fresh.record === undefined) return { why: "unread" };
+			const v = verdictAt({ ...fresh.record, pr: { ...record.pr, head: tip } });
 			if (v === null || v.verdict !== "reject" || (!under && v.sig !== sig)) return { why: "moved" };
 			const got = typeof store.findingsOf === "function" ? await store.findingsOf([record.item]) : { error: "unwired" };
 			if (got.error !== undefined) return { why: "unread" };

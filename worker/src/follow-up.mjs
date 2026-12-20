@@ -16,7 +16,7 @@
 import { createHash } from "node:crypto";
 import { parseUsdMicros } from "./money.mjs";
 import { isNoLimit, noLimitRefusal } from "./no-limit.mjs";
-import { REVIEW_FINDINGS_MAX, REVIEW_FINDING_KEY_RE, REVIEW_FINDING_LINE_MAX, reviewOfEntry } from "./review-stage.mjs";
+import { REVIEW_FINDINGS_MAX, REVIEW_FINDING_KEY_RE, REVIEW_FINDING_LINE_MAX, reviewCapOf, reviewOfEntry } from "./review-stage.mjs";
 
 export const FOLLOW_UP_MODES = Object.freeze(["off", "shadow", "on"]);
 /** What a follow-up may be about, in the order they are looked for: checks seldom run on a branch that does not merge. */
@@ -147,8 +147,11 @@ export function followUpPolicyOf(entry, { optedOut = false, acts = FOLLOW_UP_ACT
 	const said = run.followUp ?? { mode: "on", on: FOLLOW_UP_CAUSES, maxTries: FOLLOW_UP_TRIES_MAX };
 	// "none" is the trigger's own cap lifted, never a follow-up's (issue #1456): with no number of its own it names none.
 	const cap = said.maxCostUsd ?? (isNoLimit(run.maxCostUsd) ? undefined : run.maxCostUsd);
-	// Issue #1310: whether a review's rejection goes back too: the automation's review, its grant's or its own.
-	const policy = { mode: said.mode, why: null, on: said.on, ...(reviewOfEntry(entry) !== undefined && { review: true }), maxTries: said.maxTries, ...(cap !== undefined && { cap: String(cap) }), capMicros: cap === undefined ? null : parseUsdMicros(cap, "maxCostUsd"), maxItemMicros: said.maxItemUsd === undefined ? null : parseUsdMicros(said.maxItemUsd, "maxItemUsd") };
+	// Issue #1310: whether a review's rejection goes back too: the automation's review, its grant's or its own, and what one review
+	// of the head a follow-up pushes may cost, which the item's limit counts beside the follow-up's own cap.
+	const reviewed = reviewOfEntry(entry);
+	const reviewCap = reviewed === undefined ? undefined : reviewCapOf(reviewed, run);
+	const policy = { mode: said.mode, why: null, on: said.on, ...(reviewed !== undefined && { review: true, reviewCapMicros: reviewCap === undefined ? null : parseUsdMicros(reviewCap, "maxCostUsd") }), maxTries: said.maxTries, ...(cap !== undefined && { cap: String(cap) }), capMicros: cap === undefined ? null : parseUsdMicros(cap, "maxCostUsd"), maxItemMicros: said.maxItemUsd === undefined ? null : parseUsdMicros(said.maxItemUsd, "maxItemUsd") };
 	if (optedOut) return { ...policy, mode: "off", why: "project" };
 	if (policy.mode === "on" && acts[run.kind] !== true) return { ...policy, mode: "shadow", why: "forge-not-measured" };
 	return policy;
@@ -348,7 +351,10 @@ export function judgeFollowUp(record, policy, { at, except = null, inFlight = fa
 export function pastItemLimit(record, policy, jobCapMicros = undefined) {
 	if (policy.maxItemMicros === null) return false;
 	const bound = (cap) => cap ?? Number.POSITIVE_INFINITY;
-	return (record.spentMicros ?? 0) + Math.max(bound(policy.capMicros), jobCapMicros === undefined ? 0 : bound(jobCapMicros)) > policy.maxItemMicros;
+	// Issue #1310: where the automation has a review, the head the follow-up pushes is reviewed too, at up to its cap. A review
+	// with no cap of its own or the automation's runs under the deployment's, which this rule does not read: it counts as none.
+	const review = policy.review === true && Number.isSafeInteger(policy.reviewCapMicros) ? policy.reviewCapMicros : 0;
+	return (record.spentMicros ?? 0) + Math.max(bound(policy.capMicros), jobCapMicros === undefined ? 0 : bound(jobCapMicros)) + review > policy.maxItemMicros;
 }
 
 /**
