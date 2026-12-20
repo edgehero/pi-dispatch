@@ -1,6 +1,6 @@
 An automation's History tab: the last 24 hours and its last runs, the jobs in line, how to start it, one line that says whether a machine differs in what its jobs get, and Delete. The same tab for a schedule has its hours and Fire now.
 
-**Built (#1359)**, at `/automation/triggers/<row>/history`, light and dark. Not yet in the console: Start now on another machine's schedule (#1359's work on other machines) and a deleted automation's lines pasted on New automation (#1456), each a tile that names it. The form that changes what its jobs get is on the Edit tab until WorkAutomationEdit is built.
+**Built (#1359)**, at `/automation/triggers/<row>/history`, light and dark, Fire now on another machine's schedule with it. Not yet in the console: a deleted automation's lines pasted on New automation (#1456), a tile that names it. The form that changes what its jobs get is on the Edit tab until WorkAutomationEdit is built.
 
 **How a person uses it.**
 The card draws the page first. Under a dashed line come its other tabs, each with its address, and then the card's own explanation: a part opened, a state, another automation, the page as another role reads it. Those are marked *For whoever builds it, not on the page*, and no page draws them together.
