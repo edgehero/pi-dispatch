@@ -4619,7 +4619,10 @@ none, and when no live host is listed.
 
 **On the Edit tab** (issue #1359) its controls are the parts of [the Edit tab](#an-automations-edit-tab): the model and the flow
 under Runs, the dollars under Limits, and the servers, tools and extensions under Its jobs get. History draws what each machine
-gives them, row by row, with what the newest run that kept a record had.
+gives them, row by row, with what the newest run that kept a record had. Its flow row is doctor's answer for each host, which
+cannot see a forge's repository, for the triggers file as that host's last doctor run read it: after an edit to `run.flow`,
+`run.folder`, `run.skillsDir`, `run.packages` or `run.excludeExtensions`, or where that host's own triggers file differs, the host
+"answered for another version of the triggers file, so it is unknown there".
 
 **Changes collect in one bar** (*2 changes, not written yet*), with **Preview the change** and **Discard**. The browser sends
 the digest and only what differs from what the page drew, and judges nothing: whether a model fits a cap or a server would be
