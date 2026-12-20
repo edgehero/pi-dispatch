@@ -11,7 +11,7 @@
  */
 
 /** The sha256 of `PULSE_CSS` as UTF-8, which is the sha256 of `components/bundle.css` itself. */
-export const PULSE_CSS_SHA256 = "473c0091114e251689d4c13bbcdadc4ec59df43854b505b1d570e3031fcc9830";
+export const PULSE_CSS_SHA256 = "5e69907f209080f298250d59fe1fd9198432d52b63e68469ce6383ea2f29ebcd";
 
 /** `components/bundle.css`, every byte. */
 export const PULSE_CSS = `/* pi-dispatch console, Pulse. One stylesheet for every page.
@@ -755,6 +755,7 @@ a.tk__ref:hover, .tk__t a:hover, .ny--card a.ny__ref:hover, .ny--card .ny__t a:h
   .wf-top { display: none; }
   .wf-head h1 { font-size: 28px; line-height: 34px; }
   .wf-views { gap: 16px; overflow-x: auto; }
+  .wf-views a { flex: none; white-space: nowrap; }
   .wf-tools__f { flex-wrap: nowrap; overflow-x: auto; }
   .wf-tools__f > .projseg, .wf-tools__f > .seg { flex: none; max-width: none; overflow-x: visible; }  /* the row scrolls, one scroller, not one inside another */
   .wf-tools__f > .search { flex: none; width: 240px; }  /* and the search keeps a usable width in it */
