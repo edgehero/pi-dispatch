@@ -18,7 +18,7 @@
  */
 import { issueBranch } from "./branch.mjs";
 import { labelsMatchRequires, requiresOf } from "./deferred-start.mjs";
-import { FOLLOW_UPS_KEPT, FOLLOW_UP_AGAIN_MS, FOLLOW_UP_CHECKS_WAIT_MS, FOLLOW_UP_HELD, FOLLOW_UP_OFF_REASON, FOLLOW_UP_STALE_REASON, FOLLOW_UP_STOPS, checksSignature, conflictSignature, followUpChecksOf, followUpDeliveryId, followUpPolicyOf, followUpsOf, isFixable, judgeFollowUp, pastItemLimit } from "./follow-up.mjs";
+import { FOLLOW_UPS_KEPT, FOLLOW_UP_AGAIN_MS, FOLLOW_UP_CHECKS_WAIT_MS, FOLLOW_UP_HELD, FOLLOW_UP_OFF_REASON, FOLLOW_UP_STALE_REASON, FOLLOW_UP_STOPS, checksSignature, conflictSignature, followUpChecksOf, followUpDeliveryId, followUpFindingsOf, followUpPolicyOf, followUpsOf, isFixable, judgeFollowUp, pastItemLimit, verdictAt } from "./follow-up.mjs";
 import { ITEM_CLOSED_REASON } from "./item-closed.mjs";
 import { forgeDeliveryJobId } from "./job-id.mjs";
 import { parseUsdMicros } from "./money.mjs";
@@ -214,7 +214,18 @@ export function makeFollowUps({ store, entries, optedOut = () => false, forges, 
 		if (by !== self) return { why: "head-taken" };
 		let checks = [];
 		let base = null;
-		if (cause === "checks") {
+		let findings = null;
+		if (cause === "review") {
+			// Issue #1310: the review's rejection of this very head, with the same findings, and what it found as the findings key
+			// keeps it: the record holds their signature, never their words. A later attempt is past the head it was sent for.
+			const v = verdictAt({ ...record, pr: { ...record.pr, head: tip } });
+			if (v === null || v.verdict !== "reject" || (!under && v.sig !== sig)) return { why: "moved" };
+			const got = typeof store.findingsOf === "function" ? await store.findingsOf([record.item]) : { error: "unwired" };
+			if (got.error !== undefined) return { why: "unread" };
+			const kept = (got.findings?.[record.item] ?? []).find((r) => r.runId === v.runId && r.head === tip);
+			findings = kept === undefined ? null : followUpFindingsOf(kept.findings);
+			if (findings === null || findings.length === 0) return { why: "unread" };
+		} else if (cause === "checks") {
 			const got = await read.checkCountsOf({ request, repo, sha: tip, etags: {} });
 			if (got.state === "unreadable") return { why: got.tooMany === true ? "too-many-checks" : "unread" };
 			if (under) {
@@ -235,7 +246,7 @@ export function makeFollowUps({ store, entries, optedOut = () => false, forges, 
 		}
 		const can = await saidSoOn({ kind, read, request, repo, number, record, self });
 		if (can !== true) return { why: can === false ? "author-not-writer" : "author-unread" };
-		return { ok: true, item, followUp: { cause, head: tip, ...(base !== null && { base }), checks } };
+		return { ok: true, item, followUp: { cause, head: tip, ...(base !== null && { base }), checks, ...(findings !== null && { findings }) } };
 	}
 
 	/** The issue and its pull request, as the queue's jobs name them. */
@@ -310,7 +321,7 @@ export function makeFollowUps({ store, entries, optedOut = () => false, forges, 
 			});
 			if (mine === null) return written;
 		}
-		const followUp = { cause: got.followUp.cause, try: mine.try, of: policy.maxTries, pullRequest: mine.pr, head: got.followUp.head, ...(got.followUp.base !== undefined && { base: got.followUp.base }), checks: got.followUp.checks };
+		const followUp = { cause: got.followUp.cause, try: mine.try, of: policy.maxTries, pullRequest: mine.pr, head: got.followUp.head, ...(got.followUp.base !== undefined && { base: got.followUp.base }), checks: got.followUp.checks, ...(got.followUp.findings !== undefined && { findings: got.followUp.findings }) };
 		// The entry's place among those sent for its pull request, which no entry ever leaves (`FOLLOW_UPS_KEPT`), gives the id back.
 		const deliveryId = followUpDeliveryId(item, mine.pr, sent.filter((s) => s.pr === mine.pr).findIndex((s) => s.jobId === mine.jobId) + 1);
 		await enqueue(kind, followUpJobFields({ found, made, number, item: got.item, policy, followUp, deliveryId }));

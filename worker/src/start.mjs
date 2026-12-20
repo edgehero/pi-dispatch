@@ -220,11 +220,11 @@ import { forgejoRemoteUrl } from "./forgejo-host.mjs";
 import { makeMergeGateStore } from "./merge-gate-store.mjs";
 import { makeAskTimes } from "./ask-time.mjs";
 import { makeItemClosedCheck } from "./item-closed.mjs";
-import { makeWorkGateNote, makeWorkRecorder, makeWorkStore, makeWorkTitleNote, workItemOf } from "./work-record.mjs";
+import { makeWorkGateNote, makeWorkRecorder, makeWorkReviewNote, makeWorkStore, makeWorkTitleNote, workItemOf } from "./work-record.mjs";
 import { WORK_LOOK_LIMITS, limitedWorkReads, makeWorkLook } from "./pr-look.mjs";
 import { makeFollowUps, makeItemAsked, makeItemBusy } from "./follow-up-start.mjs";
 import { azureGateAdapter, forgejoGateAdapter, githubGateAdapter, gitlabGateAdapter } from "./merge-gate-forges.mjs";
-import { makeMergeReview, mergeReviewJobId } from "./merge-review.mjs";
+import { makeMergeReview, reviewJobIdOf } from "./merge-review.mjs";
 import { makeCouncilStore } from "./council-record.mjs";
 import { makeCouncilRuntime } from "./council-runtime.mjs";
 import { makeRoadmapRequests } from "./council-roadmap.mjs";
@@ -2671,6 +2671,7 @@ export async function startWorker(
 	const cloneUrlFor = (repo, kind) => (kind === "forgejo" ? forgejoRemoteUrl(config.forgejo?.apiUrl, repo) : kind === "gitlab" ? gitlabRemoteUrl(config.gitlab?.apiUrl, repo) : kind === "azure" ? azureRepoUrl(repo) : `https://github.com/${repo}.git`);
 	// Issue #834: a grant's review by a second agent. Its fetch mints a token read only for the run's one repository, on
 	// the host: the review's container gets none.
+	const reviewNote = makeWorkReviewNote({ store: workStore, log });
 	mergeReview = makeMergeReview({
 		triggersPath: onceTriggersFile,
 		store: mergeGateStore,
@@ -2681,6 +2682,9 @@ export async function startWorker(
 		mint: (repo, kind = "github") => readTokenFor(repo, kind, "the merge review"),
 		remoteUrlFor: (repo, kind = "github") => cloneUrlFor(repo, kind),
 		ownOptions: ownOptionsOn,
+		// Issue #1310: the verdict and what the reviewer found, on the item's work record, its lines scrubbed of this host's secrets.
+		onReview: reviewNote,
+		redact: publishRedactor(secretValuesIn(env)),
 		now, log,
 	});
 	// Issue #1358: pi's draft of a task, from a person's kept words and their repository's newest commit. The fetch's token reads
@@ -2798,12 +2802,14 @@ export async function startWorker(
 		triggersPath: onceTriggersFile,
 		store: mergeGateStore,
 		enqueue: (step, subject, { delayMs }) => enqueueMergeGateJob(runtimeQueue, step, subject, { delayMs, jobId: mergeGateJobId(subject.runId, step) }),
-		enqueueReview: (reference) => enqueueMergeReviewJob(runtimeQueue, reference, { jobId: mergeReviewJobId(reference.subject.runId, reference.head) }),
+		// Issue #1310: an automation's own review is queued under its head's key, so a head is reviewed once whichever run pushed it.
+		enqueueReview: (reference) => enqueueMergeReviewJob(runtimeQueue, reference, { jobId: reviewJobIdOf(reference) }),
 		// Issue #1228: the boot switch of this worker, or the stop every worker reads; a read that fails throws, and each reader fails closed.
 		stopped: async () => config.mergeGate === false || (await mergeGateStore.stopOf()) !== null,
 		forges: gateForges,
 		ownOptions: ownOptionsOn,
 		onDecision: makeWorkGateNote({ store: workStore, log }),
+		onReview: reviewNote,
 		now, log,
 	});
 	// Issue #1309: the pull request look. Every minute this worker takes a few due items of each forge it holds credentials

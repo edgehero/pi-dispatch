@@ -6,6 +6,7 @@
  *   work:i:<item>                  the record, JSON, `v` 1, `<item>` as `workItemOf` spells it (`github:acme/web#12`)
  *   work:pr:<item>                 a pull request's join to its issue's record, written by the look (`joinPullRequest`)
  *   work:t:<item>                  the item's title, for operators alone (issue #1357), beside the record and never in it
+ *   work:fd:<item>                 what a review found (issue #1310), its keys and lines, for operators alone, beside the record
  *
  * The record holds no string a stranger chose but one, named: references, ids, numbers, closed words, hashes and times.
  * The flow is the operator's own name from the triggers file, the reason one of the run record's closed words, the base
@@ -18,6 +19,11 @@
  *
  * `followUps` (issue #1309 part 3) is written here by no one: the follow-ups' own state (follow-up-start.mjs), carried by
  * every other write as it is.
+ *
+ * `verdicts` (issue #1310): a review's verdict on each head of the item's pull request, the newest `WORK_VERDICTS_KEPT`, each
+ * `{ head, pr, of, runId, verdict, reason, count, sig, at, by }`: the word, how many findings and their signature (the sha256 of
+ * their sorted keys, review-stage.mjs), never a key or a line. What the reviewer wrote is the agent's text, so it has a key of
+ * its own (`workFindingsKey`), as a title has, read by an operator's page and by the follow-up that carries it to the job.
  */
 import { followUpNumbers } from "./follow-up.mjs";
 import { isForgeKind, semanticItemOf } from "./forges.mjs";
@@ -26,6 +32,7 @@ import { splitModelEntry } from "./model-ref.mjs";
 import { LOCAL_ITEM_RE, folderTaskOfJob, parseLocalItem } from "./local-item.mjs";
 import { isProjectId } from "./project-id.mjs";
 import { makeRedactor } from "./redact-secrets.mjs";
+import { reviewFindingsOf, reviewSignature } from "./review-stage.mjs";
 import { WORK_KEPT_MS } from "./retention.mjs";
 
 export const WORK_RECORD_VERSION = 1;
@@ -76,6 +83,31 @@ export const workAliasKey = (pullRequest, prefix = WORK_PREFIX) => `${prefix}pr:
  * that does, an operator's page, asks for it by name. Who opened the item stands in it too (`workLoginOf`).
  */
 export const workTitleKey = (item, prefix = WORK_PREFIX) => `${prefix}t:${item}`;
+/**
+ * What the reviews of an item found (issue #1310): `{ v: 1, reviews: [{ runId, head, pr, at, findings }] }`, the newest
+ * `WORK_FINDINGS_REVIEWS_KEPT`, each finding a key and one line as review-stage.mjs keeps them. The agent's own words, so like a
+ * title they are in neither the record nor the lane facts, and only an operator's page and a follow-up read them.
+ */
+export const workFindingsKey = (item, prefix = WORK_PREFIX) => `${prefix}fd:${item}`;
+/** The newest verdicts a record keeps, and the newest reviews whose findings are kept. */
+export const WORK_VERDICTS_KEPT = 6;
+export const WORK_FINDINGS_REVIEWS_KEPT = 3;
+const SHA_RE = /^[0-9a-f]{40}$/;
+const VERDICT_REASON_RE = /^[a-z][a-z-]{0,31}$/;
+
+/** A stored findings value read back, `[{ runId, head, pr, at, findings }]`, each judged again: anything with the Valkey's URL can write it. */
+export function workFindingsOf(raw) {
+	if (typeof raw !== "string") return [];
+	let parsed;
+	try { parsed = JSON.parse(raw); } catch { return []; }
+	if (parsed === null || typeof parsed !== "object" || parsed.v !== 1 || !Array.isArray(parsed.reviews)) return [];
+	return parsed.reviews.slice(-WORK_FINDINGS_REVIEWS_KEPT).flatMap((r) => {
+		const findings = reviewFindingsOf(r?.findings);
+		if (findings === null || typeof r.runId !== "string" || !RUN_ID_RE.test(r.runId) || !SHA_RE.test(r.head ?? "") || !Number.isSafeInteger(r.at)) return [];
+		return [{ runId: r.runId, head: r.head, pr: Number.isSafeInteger(r.pr) ? r.pr : null, at: r.at, findings }];
+	});
+}
+
 /** A title's most characters, counted as a person counts them (code points), the mark of a cut one among them. */
 export const WORK_TITLE_MAX = 200;
 /** Control characters, and the line and paragraph separators: each a space, so a title is one line. */
@@ -584,6 +616,33 @@ export function makeWorkStore({ redis, now = Date.now, prefix = WORK_PREFIX, red
 			}
 		},
 		/**
+		 * What a review of `item` found (issue #1310), added to the newest kept: "ok", or `{ error }`. Written before the verdict
+		 * the record gets, so a follow-up that reads the record finds what it carries; a review whose findings are already kept is
+		 * kept once.
+		 */
+		async noteFindings(item, review) {
+			if (typeof item !== "string" || !WORK_FORGE_ITEM_RE.test(item)) return { error: "item-invalid" };
+			try {
+				const kept = workFindingsOf(await redis.get(workFindingsKey(item, prefix))).filter((r) => r.runId !== review.runId);
+				const reviews = [...kept, review].slice(-WORK_FINDINGS_REVIEWS_KEPT);
+				await redis.set(workFindingsKey(item, prefix), JSON.stringify({ v: 1, reviews }), "PX", WORK_KEPT_MS);
+				return "ok";
+			} catch (error) {
+				return { error: error?.code ?? "valkey" };
+			}
+		},
+		/** What the reviews of `items` found, `{ findings: { [item]: [{ runId, head, pr, at, findings }] } }`, or `{ error }`. */
+		async findingsOf(items) {
+			const asked = [...new Set(Array.isArray(items) ? items : [items])].filter((item) => typeof item === "string" && WORK_ITEM_RE.test(item)).slice(0, WORK_RECORDS_READ);
+			if (asked.length === 0) return { findings: {} };
+			try {
+				const got = await redis.mget(...asked.map((item) => workFindingsKey(item, prefix)));
+				return { findings: Object.fromEntries(asked.map((item, i) => [item, workFindingsOf(got?.[i])]).filter(([, reviews]) => reviews.length > 0)) };
+			} catch (error) {
+				return { error: error?.code ?? "valkey" };
+			}
+		},
+		/**
 		 * The records of `items`, `{ records }` by item (none for one that has no record or one this release cannot read, which
 		 * `unread` counts), or `{ error }`: at most `WORK_RECORDS_READ`, the first ones, in one command. For a reader that sums
 		 * many items and shows none whole.
@@ -658,12 +717,17 @@ export function workFactsOf(record) {
 		// Issue #1309 part 3: whether a failed check or a conflict goes back to its job or waits for a person (`laneOf`), and
 		// since issue #1357 for what and which try of how many, which the board says; how many went, what one task may cost, and
 		// when a person asked for one more. Closed words, numbers and a time, no signature and no check.
+		// Issue #1310: the newest review's word and how many it found, for every role; its keys and lines are the findings key's.
+		verdict: Array.isArray(record.verdicts) && record.verdicts.length > 0 ? verdictFacts(record.verdicts.at(-1)) : null,
 		followUp: record.followUps?.state ? { word: record.followUps.state.word ?? null, why: record.followUps.state.why ?? null, cause: record.followUps.state.cause ?? null, try: record.followUps.state.try ?? null, of: record.followUps.state.of ?? null, ...(Number.isSafeInteger(record.followUps.state.limit) && { limit: record.followUps.state.limit }), ...followUpNumbers(record.followUps), ...(Number.isSafeInteger(record.followUps.again?.at) && { asked: record.followUps.again.at }) } : null,
 		spentMicros: record.spentMicros ?? 0,
 		since: record.since ?? null,
 		lookedAt: record.lookedAt ?? null,
 	};
 }
+
+/** A verdict entry as the lane facts carry it: no signature, no run of its own, nothing an agent wrote. */
+const verdictFacts = (v) => ({ head: v?.head ?? null, pr: v?.pr ?? null, verdict: v?.verdict ?? null, reason: v?.reason ?? null, count: Number.isSafeInteger(v?.count) ? v.count : null, by: v?.by ?? null, at: v?.at ?? null });
 
 /**
  * `target` with `source`'s runs folded in: a run `target` does not list is added whole, with its spend; the total is
@@ -779,6 +843,50 @@ export function makeWorkGateNote({ store, log = () => {} }) {
 			if (answer !== "ok" && answer !== "unchanged" && answer !== "gone") log("work_gate_skipped", { reason: typeof answer === "string" ? answer : `valkey-${answer?.error ?? "error"}` });
 		} catch {
 			log("work_gate_skipped", { reason: "error" });
+		}
+	};
+}
+
+/**
+ * A review's verdict on an item (issue #1310): the merge grant's or an automation's own (merge-review.mjs `onReview`), on the
+ * item's record with how many findings and their signature, and what it found in the findings key first. The item is the run's
+ * issue, or a schedule's pull request; a pull request joined to its issue is written to the issue's. A verdict makes a record
+ * where none is, since the review's own run writes one beside it. Never throws; logs a code.
+ */
+export function makeWorkReviewNote({ store, log = () => {} }) {
+	return async ({ subject, head, pullRequest = null, verdict = null, reason = null, findings = undefined, runId = null, at }) => {
+		try {
+			const item = subject?.type === "cron"
+				? (Number.isSafeInteger(pullRequest) ? workItemOf(subject?.kind, subject?.repo, { type: "pull_request", number: pullRequest }) : null)
+				: workItemOf(subject?.kind, subject?.repo, subject?.target);
+			if (item === null || !SHA_RE.test(head ?? "") || !Number.isSafeInteger(at) || ![null, "approve", "reject"].includes(verdict)) return;
+			const target = (await store.aliasOf(item)) ?? item;
+			const own = typeof runId === "string" && RUN_ID_RE.test(runId) ? runId : null;
+			if (Array.isArray(findings) && findings.length > 0 && own !== null) {
+				const answer = await store.noteFindings(target, { runId: own, head, pr: Number.isSafeInteger(pullRequest) ? pullRequest : null, at, findings });
+				if (answer !== "ok") log("work_review_skipped", { reason: `findings-${answer?.error ?? "error"}` });
+			}
+			const entry = {
+				head,
+				pr: Number.isSafeInteger(pullRequest) ? pullRequest : null,
+				of: typeof subject.runId === "string" && RUN_ID_RE.test(subject.runId) ? subject.runId : null,
+				runId: own,
+				verdict,
+				reason: typeof reason === "string" && VERDICT_REASON_RE.test(reason) ? reason : null,
+				// Null: the image was not asked for findings (an older image), which is no rejection with findings.
+				count: Array.isArray(findings) ? findings.length : null,
+				sig: Array.isArray(findings) && findings.length > 0 ? reviewSignature(findings.map((f) => f.key)) : null,
+				at,
+				by: subject.stage === true ? "automation" : "grant",
+			};
+			const answer = await store.update(target, (current) => {
+				const list = Array.isArray(current.verdicts) ? current.verdicts : [];
+				if (list.some((v) => v?.head === head && v?.runId === entry.runId && v?.verdict === entry.verdict && v?.reason === entry.reason)) return current;
+				return { ...current, verdicts: [...list.filter((v) => !(v?.head === head && v?.of === entry.of)), entry].slice(-WORK_VERDICTS_KEPT) };
+			}, { create: true });
+			if (answer !== "ok" && answer !== "unchanged") log("work_review_skipped", { reason: typeof answer === "string" ? answer : `valkey-${answer?.error ?? "error"}` });
+		} catch {
+			log("work_review_skipped", { reason: "error" });
 		}
 	};
 }

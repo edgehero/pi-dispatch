@@ -74,6 +74,9 @@ export function laneOf(facts, live = {}, now = Date.now()) {
 	const goesBack = (facts?.followUp?.word === "held" || asked !== null) && facts.look !== "stopped" && facts.look !== "capped";
 	if (open && gate?.mode === "merge" && gate.outcome === "left" && !(goesBack && gate.reason === "checks-failed")) return { lane: "you", since: at(gate.at) ?? pushed };
 	if (open && isRed(facts)) return goesBack ? { lane: "line", since: asked ?? pushed } : { lane: "you", since: pushed };
+	// Issue #1310: a review's rejection that goes back to its job waits in line with it; one whose follow-ups stopped (the same
+	// findings twice) is a person's. Any other rejection stands in review, where the card says it.
+	if (open && facts?.followUp?.cause === "review" && (goesBack || facts.followUp.word === "stopped")) return goesBack ? { lane: "line", since: asked ?? pushed } : { lane: "you", since: pushed };
 	// A draft is never ready to merge, whatever its checks, its review or the gate say: no forge merges one as it is, and a
 	// job may keep its pull request a draft until its work is done, so an approval of its head is not the last word. It
 	// waits in review (issue #1520). The gate itself never decides `would-merge` or `waiting` on a draft; its word meets

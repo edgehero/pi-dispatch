@@ -115,7 +115,7 @@ test("a trigger's run.followUp needs no job data version: it is the file's word,
 });
 
 test("the job data tables hold the rule", () => {
-	assert.equal(JOB_DATA_VERSION, 26, "a job with a limit lifted (issue #1456) and a To do's report (issue #1470) at 26, a run of a task on a folder at 25 (issue #1358), a draft of a task at 24 (issue #1358), a task a person made in the console at 23 (issue #1358), a council at 22 (issue #1240), a follow-up at 21 (issue #1309), a carried thinking level at 20 (issue #1409), a carried lock list at 19 (issue #1394), drive's real starts at 18 (issue #1254), a merge gate step at 17 and a cron run on a repository at 16 (issue #834), a question's answer and continuation at 15 (issue #917), a dated request at 14 (issue #1126), a random pool's weights at 13");
+	assert.equal(JOB_DATA_VERSION, 27, "an automation's own review, its looks and a follow-up for what it found at 27 (issue #1310), a job with a limit lifted (issue #1456) and a To do's report (issue #1470) at 26, a run of a task on a folder at 25 (issue #1358), a draft of a task at 24 (issue #1358), a task a person made in the console at 23 (issue #1358), a council at 22 (issue #1240), a follow-up at 21 (issue #1309), a carried thinking level at 20 (issue #1409), a carried lock list at 19 (issue #1394), drive's real starts at 18 (issue #1254), a merge gate step at 17 and a cron run on a repository at 16 (issue #834), a question's answer and continuation at 15 (issue #917), a dated request at 14 (issue #1126), a random pool's weights at 13");
 	assert.equal(JOB_DATA_VERSION_FIELD, "dataVersion");
 	const known = jobDataFields();
 	assert.ok(known.includes("waitFor") && known.includes("models"), "the job data fields were found");
@@ -123,10 +123,17 @@ test("the job data tables hold the rule", () => {
 	// the value that needs it joins the field table here, and the largest of them all must be the version.
 	const weightedPool = JOB_DATA_VALUE_VERSIONS.modelSelection({ strategy: "random", candidates: ["openai/a", "openai/b"], weights: { "openai/a": 3 } });
 	const gateStep = JOB_DATA_VALUE_VERSIONS.kind("merge-gate");
-	assert.deepEqual(versionTableProblems(Object.freeze({ ...JOB_DATA_FIELD_VERSIONS, modelSelection: Math.max(JOB_DATA_FIELD_VERSIONS.modelSelection, weightedPool), kind: gateStep, startedBy: JOB_DATA_VALUE_VERSIONS.startedBy("new-task"), maxTurns: JOB_DATA_VALUE_VERSIONS.maxTurns("none"), maxCostUsd: JOB_DATA_VALUE_VERSIONS.maxCostUsd("none") }), { known, version: JOB_DATA_VERSION }), []);
+	assert.deepEqual(versionTableProblems(Object.freeze({ ...JOB_DATA_FIELD_VERSIONS, modelSelection: Math.max(JOB_DATA_FIELD_VERSIONS.modelSelection, weightedPool), kind: gateStep, startedBy: JOB_DATA_VALUE_VERSIONS.startedBy("new-task"), maxTurns: JOB_DATA_VALUE_VERSIONS.maxTurns("none"), maxCostUsd: JOB_DATA_VALUE_VERSIONS.maxCostUsd("none"), mergeGate: JOB_DATA_VALUE_VERSIONS.mergeGate({ step: "check-0", subject: { stage: true } }), followUp: Math.max(JOB_DATA_FIELD_VERSIONS.followUp, JOB_DATA_VALUE_VERSIONS.followUp({ cause: "review" })) }), { known, version: JOB_DATA_VERSION }), []);
 	assert.deepEqual(valueTableProblems(JOB_DATA_VALUE_VERSIONS, { known, version: JOB_DATA_VERSION }), []);
 	// Every value rule, named and probed (issue #996: a weighted pool at 13, one without weights at the field table's 7).
-	assert.deepEqual(Object.keys(JOB_DATA_VALUE_VERSIONS), ["modelSelection", "kind", "startedBy", "maxTurns", "maxCostUsd"]);
+	assert.deepEqual(Object.keys(JOB_DATA_VALUE_VERSIONS), ["modelSelection", "kind", "startedBy", "maxTurns", "maxCostUsd", "mergeGate", "mergeReview", "followUp"]);
+	// Issue #1310: a subject marked `stage` (an automation's own review), and a follow-up of the cause `review`, at 27; a grant's
+	// look, review and every other follow-up keep their stamps.
+	assert.deepEqual([{ step: "check-0", subject: { stage: true } }, { step: "check-0", subject: {} }, null, undefined].map(JOB_DATA_VALUE_VERSIONS.mergeGate), [27, 1, 1, 1]);
+	assert.deepEqual([{ subject: { stage: true } }, { subject: { runId: "gh-1" } }, null].map(JOB_DATA_VALUE_VERSIONS.mergeReview), [27, 1, 1]);
+	assert.deepEqual([{ cause: "review" }, { cause: "checks" }, { cause: "conflict" }, null].map(JOB_DATA_VALUE_VERSIONS.followUp), [27, 1, 1, 1]);
+	assert.equal(jobDataVersionFor({ kind: "merge-review", mergeReview: { subject: { stage: true } } }), 27);
+	assert.equal(jobDataVersionFor({ kind: "merge-review", mergeReview: { subject: { runId: "gh-1" } } }), 17);
 	// Issue #1456: only the word; a number, whatever it is, and an absent field keep the stamp they had.
 	for (const field of ["maxTurns", "maxCostUsd"]) assert.deepEqual(["none", 30, "5.00", 0, null, undefined, "None"].map(JOB_DATA_VALUE_VERSIONS[field]), [26, 1, 1, 1, 1, 1, 1], field);
 	assert.equal(jobDataVersionFor({ kind: "github", maxTurns: 40, maxCostUsd: "5.00" }), 1);

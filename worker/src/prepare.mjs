@@ -115,7 +115,7 @@ export function makePrepareWorkspace({
 	ensureDir(jobsDir);
 	// `pin` (issue #645) is a recovery job's `{ sha, from }`: clone from the checkpoint store at the checkpoint's base
 	// commit (prepare-github.mjs). Forge jobs only; a local job works on its folder in place and has no clone to pin.
-	return async function prepareWorkspace(job, token, { queueJobId, piVersion = null, jobUser = null, podmanStore = null, portfolio = false, roadmap = null, size = null, mcp = null, pin = null, watchSecrets = null, localWorkspace = null, responseId = false } = {}) {
+	return async function prepareWorkspace(job, token, { queueJobId, piVersion = null, jobUser = null, podmanStore = null, portfolio = false, roadmap = null, size = null, mcp = null, pin = null, watchSecrets = null, localWorkspace = null, responseId = false, capabilities = [] } = {}) {
 		ensureDir(jobsDir);
 		const placement = checkSecretFilesPlacement(job, { jobsDir, globalPiDir });
 		if (placement?.unavailable) throw new InfraRetry("the file secret placement boundary could not be read");
@@ -128,7 +128,7 @@ export function makePrepareWorkspace({
 		// covers the thrown ones, in one place for every kind, rather than in each preparer that can throw.
 		// A retry makes a fresh directory, so nothing is lost by removing this one.
 		try {
-			return await prepareInto(job, token, jobDir, { queueJobId, piVersion, jobUser, podmanStore, portfolio, roadmap, size, mcp, pin, watchSecrets, localWorkspace, responseId });
+			return await prepareInto(job, token, jobDir, { queueJobId, piVersion, jobUser, podmanStore, portfolio, roadmap, size, mcp, pin, watchSecrets, localWorkspace, responseId, capabilities });
 		} catch (error) {
 			// GUARDED: a removal that fails (a busy mount, a permission flipped mid-job) must never replace the error
 			// that is the job's actual outcome. The directory is then left, which is what happened before this catch.
@@ -141,12 +141,13 @@ export function makePrepareWorkspace({
 
 	// `responseId` (issue #1097, the #1094 leftover): the image declares `decisionResponseId`, so a grouping or answer draft
 	// job may ask its runner for each classify answer's provider id (processor.mjs reads the label).
-	async function prepareInto(job, token, jobDir, { queueJobId, piVersion, jobUser, podmanStore, portfolio, roadmap, size, mcp, pin, watchSecrets, localWorkspace, responseId }) {
+	// `capabilities` (issue #1310): the job image's, which a review reads to ask for findings only of a runner that records them.
+	async function prepareInto(job, token, jobDir, { queueJobId, piVersion, jobUser, podmanStore, portfolio, roadmap, size, mcp, pin, watchSecrets, localWorkspace, responseId, capabilities }) {
 		if (job.questionGrouping) return prepareQuestionGrouping(job, { jobDir, responseId });
 		if (job.modelPoolCheck) return prepareModelPoolCheck(job, { jobDir });
 		// Issue #1097: a dispatcher decision, an empty workspace and the watch decision gate.
 		if (job.dispatcherDecision) return prepareDispatcherDecision(job, { jobDir });
-		if (job.purpose === "merge-review") return mergeReview ? discardOnPolicy(await mergeReview.prepare(job, { jobDir }), jobDir) : discardOnPolicy({ outcome: "policy", reason: "merge-review-invalid", budgetReserved: false }, jobDir);
+		if (job.purpose === "merge-review") return mergeReview ? discardOnPolicy(await mergeReview.prepare(job, { jobDir, capabilities }), jobDir) : discardOnPolicy({ outcome: "policy", reason: "merge-review-invalid", budgetReserved: false }, jobDir);
 		if (job.council) return councilRuntime ? discardOnPolicy(await councilRuntime.prepare(job, { jobDir }), jobDir) : discardOnPolicy({ outcome: "policy", reason: "council-unavailable", budgetReserved: false }, jobDir);
 		// Issue #1358: a draft of a task, its repository's newest commit and the person's words (task-draft-runtime.mjs).
 		if (job.taskDraft) return discardOnPolicy(taskDrafts ? await taskDrafts.prepare(job, { jobDir }) : { outcome: "policy", reason: "task-draft-invalid", budgetReserved: false }, jobDir);

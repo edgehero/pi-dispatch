@@ -272,5 +272,5 @@ test("the image's own proof of the capability holds here, and the conformance sc
 	await verifyCouncil(() => tempDir("pd-council-smoke-"), { ownProcesses: true });
 	const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
 	assert.match(read("../../verify-image.sh"), /\n\t\t\tcouncil\)[\s\S]*?--network none[\s\S]*?\/fixtures\/council-smoke\.mjs[\s\S]*?'\^council capability holds\$'[\s\S]*?\|\| fail "the image declares 'council'/);
-	assert.match(read("../../Dockerfile"), /LABEL dev\.pi-dispatch\.capabilities="[^"]*,council"/);
+	assert.match(read("../../Dockerfile"), /LABEL dev\.pi-dispatch\.capabilities="[^"]*,council[,"]/);
 });

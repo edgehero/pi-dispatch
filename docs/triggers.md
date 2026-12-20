@@ -108,7 +108,8 @@ A trigger's page has three editors, and no key has two:
   `secretBundle`, `resume`, `awaitInput`, `waitFor`, `replicas`, `instructions`, `task`, `folder`, `repository`, `command`,
   `worker`, `github`, `mayMerge`, `mergeGrant`, `portfolio`, `roadmap`, `roadmapDrive`, `gates`, `gateTimeout`,
   `gateBudgetRaiseUsd`, `idleTimeoutMinutes`, `stallTimeoutMinutes`, `maxMinutes`, `privateEndpoints`, `locks`, `repositoryLock`,
-  `thinkingLevel`, `auxiliaryModels` and `retainSandbox` in one more, its value as JSON (empty removes the key). It is `trigger-run-set`,
+  `thinkingLevel`, `auxiliaryModels`, `retainSandbox` and `review` in one more, its value as JSON (empty removes the key). Its
+  own review is switched on the Edit tab's Its chain too, with its skill and what one may cost. It is `trigger-run-set`,
   a person's alone: no tool, no agent token and no page a job wrote reaches it. Its preview says a change that widens what
   the jobs may do on a line of its own (the image always, what they run with their credentials inside), the loader's
   refusal in its own words, and its Undo puts the key back where it was. A merge grant's mode stays the two buttons on its
@@ -853,6 +854,9 @@ how a run is followed or picked up, and that page's Edit form and `dispatch_trig
   repository, a label trigger or an issue trigger, and never beside `mayMerge`. See
   [merge-grant.md](merge-grant.md).
 
+- `"review": { "flow": "review", "maxCostUsd": "0.30" }` has a second agent review each head of the pull request its runs
+  open, once that head's checks passed (issue #1310). See [a review after the checks](#a-review-after-the-checks).
+
 - `"followUp": { "mode": "off" }` stops this trigger's follow-ups (issue #1309). **They are on when the field is absent**, on a
   label trigger with `"resume": true`: when a pull request its job opened goes red or no longer merges, the work
   goes back to that job, up to 3 paid jobs for each pull request. `"shadow"` records what would be sent. `maxTries`, `maxCostUsd`,
@@ -1030,6 +1034,36 @@ described in [the upgrade guide](upgrading.md#533-trigger-merge-permission). The
 `mergePolicy` capability; an older image refuses an enabled job before spending. The file needs version 4 and its
 enabled jobs use data version 5. Do not lower either version to make an older service accept them. Triggers that
 omit the setting keep their previous behavior and image requirements.
+
+## A review after the checks
+
+`run.review` asks a second agent to read each head of the pull request this automation's runs open, once that head's
+checks passed (issue #1310):
+
+```json
+"run": { "kind": "github", "flow": "fix", "resume": true, "review": { "flow": "review", "maxCostUsd": "0.30" } }
+```
+
+- **Where.** A label, issue or cron trigger on a repository, on GitHub, Forgejo, GitLab or Azure DevOps. It is refused on a
+  comment, pull request, watch or local trigger, on a schedule in a folder, beside `command` and `replicas`, and beside
+  `mergeGrant`: under a grant, its review is the grant's `review`, the same review once a head
+  ([merge-grant.md](merge-grant.md#a-second-agents-review)).
+- **What runs.** The merge grant's review container: the head checked out read only beside its base, the `flow` skill from the
+  default branch's `.pi/`, no forge token, and this automation's model, image, venue and time limits. Its packages, keys,
+  MCP servers and private endpoints never reach it.
+- **When.** Once per head, after the head's checks passed, seen the same at two looks five minutes apart, so a red build buys
+  no review. On a repository with no checks, once the head stayed the same for two looks. Checks still running after two hours
+  from the run's end leave that head unreviewed; the next run's head is reviewed.
+- **What it gives.** `approve` or `reject` and, on a job image that declares `reviewFindings`, at most 10 findings, a key and
+  one line each. They go on the task's work record: operators read them on the run page and the board's card, scrubbed and
+  escaped; a viewer and an agent token read the word and how many. Nothing is posted on the forge, and an approval merges nothing.
+- **A rejection.** Where follow-ups are on (a label trigger with `"resume": true`), a rejection with findings goes back to the job
+  as one [follow-up](follow-ups.md) of the cause `review`, counting toward the same 3 tries. The same findings twice (the same
+  keys) are never sent again: the task comes to a person. A rejection that names no finding sends nothing back.
+- **What it costs.** `maxCostUsd`, at most the automation's own cap, else the automation's; where that is `"none"` the review
+  must name one. It is reserved against the day, week and month windows before its first token, as every job is.
+- **Who sets it.** A person, by hand or on the Edit tab's Its chain or New automation. No tool and no agent token can, also not
+  to take one away. An older release drops the field and reviews nothing.
 
 ## Firing a cron trigger by hand
 

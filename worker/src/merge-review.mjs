@@ -13,7 +13,14 @@
  *   - its flow is the grant's `review.flow`, its cap the grant's `review.maxCostUsd` or the trigger's;
  *   - the runner arms `merge_verdict` from `/job/merge-review.json` (image capability `mergeReview`).
  * After the container, the worker reads `/outbox/merge-verdict.json`, accepts it only for the head the review was asked
- * about, stores the verdict and queues the gate's next look. A review refused, failed or ended with no verdict stores
+ * about, stores the verdict and queues the gate's next look.
+ *
+ * ISSUE #1310: THE SAME JOB FOR AN AUTOMATION'S OWN REVIEW (`run.review`, review-stage.mjs). Its reference's subject is marked
+ * `stage` and names the head's once-per-head key (`stageReviewKey`); it is resolved against the automation's `run.review`, and
+ * its verdict queues no look, since no gate waits on it. Either kind's verdict, with what the reviewer found, goes on the item's
+ * work record (`onReview`, work-record.mjs `makeWorkReviewNote`). An image that declares `reviewFindings` is asked for findings
+ * (`/job/merge-review.json` version 2) and its `merge_verdict` returns them; an older image gets version 1 and its verdict carries
+ * none, which nothing reads as a rejection with findings. A review refused, failed or ended with no verdict stores
  * none, and the gate leaves the pull request `review-missing`. A review that never settles (its worker lost mid-container,
  * a store write that failed) is ended by the gate's deadline look, `MERGE_REVIEW_DEADLINE_MS` after it was asked, which
  * stores no verdict first; a review picked up after that is not run.
@@ -23,8 +30,9 @@ import * as nodeFs from "node:fs";
 import { join } from "node:path";
 import { createAskpassHelper, defaultHostGit, hardenedCloneArgs, hostCloneEnvironment } from "./host-clone.mjs";
 import { materializePiDir } from "./materialize.mjs";
-import { grantEntryOf } from "./merge-gate.mjs";
+import { grantEntryOf, stageEntryOf } from "./merge-gate.mjs";
 import { isNoLimit } from "./no-limit.mjs";
+import { REVIEW_FINDINGS_CAPABILITY, reviewFindingsOf } from "./review-stage.mjs";
 import { entriesAsWritten, parseTriggersDocument } from "./triggers.mjs";
 import { readWatchOutput } from "./watch-runtime.mjs";
 
@@ -32,6 +40,8 @@ export const MERGE_REVIEW_KIND = "merge-review";
 const SHA = /^[0-9a-f]{40}$/;
 const VERDICTS = Object.freeze(["approve", "reject"]);
 const GIT_MS = 120_000;
+/** The most a verdict file is read: ten findings of 300 characters, each up to four bytes, and their keys, with room. */
+const MERGE_VERDICT_BYTES = 32 * 1024;
 // Issue #1409: and its thinking level, model routing that holds the review as it holds the trigger's own jobs.
 export const REVIEW_CARRIED = Object.freeze(["image", "backend", "models", "fallbackModels", "modelSelection", "maxSubscriptionUsd", "idleTimeoutMinutes", "stallTimeoutMinutes", "maxMinutes", "thinkingLevel"]);
 
@@ -47,8 +57,16 @@ export function mergeReviewJobId(runId, head) {
 export function reviewReferenceOf(value) {
 	const r = value?.mergeReview;
 	if (r === null || typeof r !== "object" || !SHA.test(r.head ?? "") || !SHA.test(r.base ?? "") || !Number.isSafeInteger(r.pullRequest) || r.subject === null || typeof r.subject !== "object" || typeof r.subject.runId !== "string" || typeof r.subject.repo !== "string") return null;
+	// Issue #1310: an automation's own review names the head's once-per-head key, which must be that head's.
+	if (r.subject.stage === true && (typeof r.subject.reviewKey !== "string" || !STAGE_KEY.test(r.subject.reviewKey) || !r.subject.reviewKey.endsWith(`-${r.head}`))) return null;
 	return { subject: r.subject, head: r.head, base: r.base, pullRequest: r.pullRequest };
 }
+
+const STAGE_KEY = /^stage-[0-9a-f]{16}-[0-9a-f]{40}$/;
+/** What a review's verdict is stored under: the grant's run, or the head of an automation's own review (issue #1310). */
+export const reviewStoreKeyOf = (ref) => (ref.subject.stage === true ? ref.subject.reviewKey : ref.subject.runId);
+/** The review job's own id, which its run record is written under: what the work record's verdict names as its run. */
+export const reviewJobIdOf = (ref) => mergeReviewJobId(reviewStoreKeyOf(ref), ref.head);
 
 /**
  * The review's prompt: the skill to use (as every local job's prompt names its flow), what to read, how to answer, and
@@ -75,18 +93,22 @@ export function reviewPrompt({ flow, base, head, pullRequest }) {
  * The review runtime. `mint(repo)` answers a read-only token for that one repository (a throw is retried); `store` is the
  * merge gate store's; `enqueueStep(step, subject)` queues the gate's next look.
  */
-export function makeMergeReview({ triggersPath, fs = nodeFs, store, enqueueStep, mint, git = defaultHostGit, askpass = createAskpassHelper, env = process.env, remoteUrlFor = (repo) => `https://github.com/${repo}.git`, materialize = materializePiDir, stopped = () => false, ownOptions = async () => false, now = () => Date.now(), log = () => {} }) {
+export function makeMergeReview({ triggersPath, fs = nodeFs, store, enqueueStep, mint, git = defaultHostGit, askpass = createAskpassHelper, env = process.env, remoteUrlFor = (repo) => `https://github.com/${repo}.git`, materialize = materializePiDir, stopped = () => false, ownOptions = async () => false, onReview = () => {}, redact = (text) => text, now = () => Date.now(), log = () => {} }) {
 	/** The reference resolved against the file now: the local job, or the result that ends it (recorded as missing). */
 	async function resolve(data) {
 		const ref = reviewReferenceOf(data);
 		if (ref === null) return { result: policy("merge-review-invalid") };
 		// Already settled (its deadline passed while it waited for a slot, or a resolved job picked up again): nothing to buy.
-		if (await store.reviewOf(ref.subject.runId) !== null) return { result: policy("merge-review-not-needed") };
-		let stop;
-		try { stop = await stopped(); } catch { stop = true; }
-		if (stop !== false) {
-			await missing(ref, "stopped");
-			return { result: policy("merge-review-not-needed") };
+		if (await store.reviewOf(reviewStoreKeyOf(ref)) !== null) return { result: policy("merge-review-not-needed") };
+		const stage = ref.subject.stage === true;
+		// Stop all merging stops what a merge stands on. An automation's own review merges nothing, so it is not one of them.
+		if (!stage) {
+			let stop;
+			try { stop = await stopped(); } catch { stop = true; }
+			if (stop !== false) {
+				await missing(ref, "stopped");
+				return { result: policy("merge-review-not-needed") };
+			}
 		}
 		// Issue #1358: the item's task was started with an option of a person's own, or whether it was is not known: no gate merges
 		// its pull request, so no review of it is paid for.
@@ -100,13 +122,13 @@ export function makeMergeReview({ triggersPath, fs = nodeFs, store, enqueueStep,
 			if (error?.newer === true) return { newer: "the triggers file" };
 			throw error;
 		}
-		const found = grantEntryOf(entries, ref.subject);
-		if (found === null || found.grant.review === undefined) {
+		const found = stage ? stageEntryOf(entries, ref.subject) : grantEntryOf(entries, ref.subject);
+		const review = stage ? found?.review : found?.grant.review;
+		if (found === null || review === undefined) {
 			await missing(ref, "grant-changed");
 			return { result: policy("merge-review-grant-changed") };
 		}
 		const { run } = found.entry;
-		const review = found.grant.review;
 		// Issue #1456: the trigger's "none" is never its review's. Left out here, the review takes the deployment's turns, or 30
 		// where those are lifted too (effective-job.mjs), and its dollars are the number the loader asks of it (merge-grant.mjs).
 		const maxTurns = isNoLimit(run.maxTurns) ? undefined : run.maxTurns;
@@ -125,8 +147,12 @@ export function makeMergeReview({ triggersPath, fs = nodeFs, store, enqueueStep,
 		};
 	}
 
-	/** The job folder: the head checked out read only, the base beside it, the base's `.pi/`, the prompt and the input. */
-	async function prepare(job, { jobDir }) {
+	/**
+	 * The job folder: the head checked out read only, the base beside it, the base's `.pi/`, the prompt and the input.
+	 * `capabilities` the job image's: one that declares `reviewFindings` is asked for findings (input version 2), and an older
+	 * one gets the input it reads, version 1, so it runs the review as before and its verdict names none.
+	 */
+	async function prepare(job, { jobDir, capabilities = [] }) {
 		const ref = reviewReferenceOf(job);
 		if (ref === null) return policy("merge-review-invalid");
 		const workspace = join(jobDir, "workspace");
@@ -152,8 +178,9 @@ export function makeMergeReview({ triggersPath, fs = nodeFs, store, enqueueStep,
 		if (pi?.outcome === "policy") return pi;
 		fs.writeFileSync(join(jobDir, "prompt.md"), reviewPrompt({ ...ref, flow: job.flow }), { mode: 0o444 });
 		fs.writeFileSync(join(jobDir, "event.json"), JSON.stringify({ source: MERGE_REVIEW_KIND, repository: { full_name: ref.subject.repo }, pullRequest: ref.pullRequest, head: ref.head, base: ref.base }), { mode: 0o444 });
-		fs.writeFileSync(join(jobDir, "merge-review.json"), `${JSON.stringify({ version: 1, head: ref.head })}\n`, { mode: 0o444 });
-		return { workspace, jobDir, outboxDir, sha: ref.head, materialised: pi.written ?? [], workspaceReadOnly: true };
+		const findings = Array.isArray(capabilities) && capabilities.includes(REVIEW_FINDINGS_CAPABILITY);
+		fs.writeFileSync(join(jobDir, "merge-review.json"), `${JSON.stringify({ version: findings ? 2 : 1, head: ref.head })}\n`, { mode: 0o444 });
+		return { workspace, jobDir, outboxDir, sha: ref.head, materialised: pi.written ?? [], workspaceReadOnly: true, findings };
 	}
 
 	/**
@@ -164,13 +191,21 @@ export function makeMergeReview({ triggersPath, fs = nodeFs, store, enqueueStep,
 		const ref = reviewReferenceOf(job);
 		if (ref === null) return { verdict: null };
 		let verdict = null;
+		// Undefined: the image was not asked for findings (an older image), so the verdict names none. An array: what it found.
+		let findings;
 		if (completed === true) try {
-			const raw = JSON.parse(readWatchOutput(join(prepared.outboxDir, "merge-verdict.json"), 4096, fs));
+			const raw = JSON.parse(readWatchOutput(join(prepared.outboxDir, "merge-verdict.json"), MERGE_VERDICT_BYTES, fs));
 			const keys = raw !== null && typeof raw === "object" ? Object.keys(raw).sort().join(",") : "";
-			if (keys === "head,v,verdict" && raw.v === 1 && raw.head === ref.head && VERDICTS.includes(raw.verdict)) verdict = raw.verdict;
+			if (keys === "head,v,verdict" && raw.v === 1 && raw.head === ref.head && VERDICTS.includes(raw.verdict) && prepared.findings !== true) verdict = raw.verdict;
+			// A runner asked for findings answers version 2 with its list, which is read whole or not at all: the outbox is the
+			// container's to write, so a list the tool would never have written is no verdict, and the pull request a person's.
+			else if (keys === "findings,head,v,verdict" && raw.v === 2 && raw.head === ref.head && VERDICTS.includes(raw.verdict) && prepared.findings === true) {
+				const got = reviewFindingsOf(raw.findings, redact);
+				if (got !== null) { verdict = raw.verdict; findings = got; }
+			}
 		} catch {}
-		await settle(ref, verdict, verdict === null ? (completed === true ? "no-verdict" : "not-completed") : null);
-		return { verdict };
+		await settle(ref, verdict, verdict === null ? (completed === true ? "no-verdict" : "not-completed") : null, findings);
+		return { verdict, ...(findings !== undefined && { findings: findings.length }) };
 	}
 
 	/** A review refused or failed before its collect: no verdict, so the gate leaves the pull request for a person. */
@@ -181,11 +216,18 @@ export function makeMergeReview({ triggersPath, fs = nodeFs, store, enqueueStep,
 
 	async function missing(ref, reason) { await settle(ref, null, reason); }
 	// Only the settle whose verdict was stored queues the look: a later one (a refused hook after collect, a review that
-	// ended after its deadline) would judge the run again over a decision already made.
-	async function settle(ref, verdict, reason) {
-		const stored = await store.setReview({ runId: ref.subject.runId, review: { v: 1, head: ref.head, verdict, reason, at: now() } });
-		if (stored) await enqueueStep("check-review", { ...ref.subject, head: ref.head });
-		log("merge_review_settled", { runId: ref.subject.runId, verdict, reason, stored });
+	// ended after its deadline) would judge the run again over a decision already made. An automation's own review has no
+	// look to queue. Either goes on the item's work record, once, with what it found (issue #1310).
+	async function settle(ref, verdict, reason, findings = undefined) {
+		const at = now();
+		const stored = await store.setReview({ runId: reviewStoreKeyOf(ref), review: { v: 1, head: ref.head, verdict, reason, at } });
+		if (stored) {
+			try {
+				await onReview({ subject: ref.subject, head: ref.head, pullRequest: ref.pullRequest, verdict, reason, findings, runId: reviewJobIdOf(ref), at });
+			} catch {}
+			if (ref.subject.stage !== true) await enqueueStep("check-review", { ...ref.subject, head: ref.head });
+		}
+		log("merge_review_settled", { runId: ref.subject.runId, verdict, reason, stored, ...(findings !== undefined && { findings: findings.length }) });
 	}
 
 	return { resolve, prepare, collect, refused };

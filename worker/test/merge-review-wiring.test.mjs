@@ -39,8 +39,10 @@ test("pickup resolves a review before the boundaries and the slot, and both pick
 
 test("the review prepares its own folder, skips the folder project, runs read only with nothing forwarded, and is collected with whether it completed", () => {
 	const prepare = source("prepare.mjs");
-	assert.match(prepare, /if \(job\.purpose === "merge-review"\) return mergeReview \? discardOnPolicy\(await mergeReview\.prepare\(job, \{ jobDir \}\), jobDir\) : discardOnPolicy\(/, "a refused prepare leaves no clone behind");
+	assert.match(prepare, /if \(job\.purpose === "merge-review"\) return mergeReview \? discardOnPolicy\(await mergeReview\.prepare\(job, \{ jobDir, capabilities \}\), jobDir\) : discardOnPolicy\(/, "a refused prepare leaves no clone behind");
 	const processor = source("processor.mjs");
+	// Issue #1310: the job image's capabilities reach the review alone, so it asks for findings only of a runner that records them.
+	assert.match(processor, /prepareWorkspace\(stagedJob, token, \{ piVersion, \.\.\.\(job\.purpose === "merge-review" \? \{ capabilities: img\.capabilities \?\? \[\] \} : \{\}\),/);
 	assert.match(processor, /!job\.dispatcherDecision && job\.purpose !== "merge-review" && !job\.taskDraft && typeof folderProject === "function"/);
 	assert.match(processor, /await deps\.mergeReview\?\.collect\(\{ job, prepared, completed: watchCompleted \}\)/);
 	assert.match(processor, /const chain = job\.answerDraft \|\| job\.council \|\| job\.purpose === "merge-review" \|\| job\.taskDraft \|\| folderTaskOfJob\(job\) !== null \? \{ enqueued: 0, refused: 0 \} : await collectChain/, "a review's outbox queues no child");
@@ -56,7 +58,9 @@ test("start wires one store into the gate and the review, a read-only token for 
 	const start = source("start.mjs");
 	assert.match(start, /const mergeGateStore = makeMergeGateStore\(\{ redis \}\);/);
 	assert.match(start, /permissions: \{ contents: "read", metadata: "read" \}/, "the review's fetch can read one repository and nothing more");
-	assert.match(start, /enqueueReview: \(reference\) => enqueueMergeReviewJob\(runtimeQueue, reference, \{ jobId: mergeReviewJobId\(reference\.subject\.runId, reference\.head\) \}\)/);
+	// Issue #1310: under the head's own key for an automation's own review, the run's for a grant's (`reviewJobIdOf`).
+	assert.match(start, /enqueueReview: \(reference\) => enqueueMergeReviewJob\(runtimeQueue, reference, \{ jobId: reviewJobIdOf\(reference\) \}\)/);
+	assert.equal([...start.matchAll(/onReview: reviewNote,/g)].length, 2, "the gate's deadline and the review's verdict note the same work record (issue #1310)");
 	assert.match(start, /enqueueStep: \(step, subject\) => enqueueMergeGateJob\(runtimeQueue, step, subject, \{ jobId: mergeGateJobId\(subject\.runId, step\) \}\)/);
 	assert.match(start, /store: mergeGateStore,\n\t\t\/\/[^\n]*\n\t\tstopped: async \(\) => config\.mergeGate === false \|\| \(await mergeGateStore\.stopOf\(\)\) !== null,\n\t\tenqueueStep:/, "a switched-off gate's review is not run, nor one under the stop every worker reads");
 	assert.equal([...start.matchAll(/stopped: async \(\) => config\.mergeGate === false \|\| \(await mergeGateStore\.stopOf\(\)\) !== null,/g)].length, 2, "the gate and the review read the same stop (issue #1228)");

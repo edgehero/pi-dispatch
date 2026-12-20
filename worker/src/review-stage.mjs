@@ -1,0 +1,118 @@
+/**
+ * A review after the checks, on any automation (issue #1310, `REQ-DELEGATED-MERGE` "the review", `INT-TRIGGERS-FILE-CONTRACT`
+ * `run.review`): the merge grant's second agent, asked by an automation that holds no grant. Pure and fs-free: the loader
+ * imports it, so the receiver and the console judge the field by the same rule.
+ *
+ *   "run": { "kind": "github", "flow": "fix", "review": { "flow": "review", "maxCostUsd": "0.30" } }
+ *
+ * ONE REVIEW A HEAD, AFTER ITS CHECKS. It runs the grant's review container on all four forges (merge-review.mjs): the pull
+ * request's head read only beside its base, the `flow` skill from the default branch, no token, the automation's model. The
+ * gate's own look (merge-gate.mjs `checkStage`) asks for it once the head's checks passed, seen the same at two looks, or
+ * once a head with no checks at all stayed the same for two looks, so a red build buys no review.
+ *
+ * UNDER A GRANT THE TWO ARE ONE. A grant names its review in `run.mergeGrant.review`, and `run.review` is refused beside a
+ * grant: the gate asks the grant's after the checks too, and a second field for the same review would let the two disagree.
+ * The work record holds either's verdict the same way, and a rejection goes back to the job as a follow-up (cause `review`)
+ * where the automation's follow-ups are on.
+ *
+ * WHAT IT FOUND is the one text of an agent's the review keeps: at most 10 findings, each a key (`[a-z0-9-]`, 40 characters)
+ * and one line (300 characters), written by the job image's `merge_verdict` where it declares `reviewFindings`. An older image
+ * records the word alone, which is never a rejection with findings, so nothing is sent back for it. The record keeps how many
+ * and their signature (`reviewSignature`, the sha256 of the sorted keys); the keys and lines are kept apart, for operators
+ * alone (work-record.mjs `workFindingsKey`).
+ */
+import { createHash } from "node:crypto";
+import { GRANT_FORGES, reviewFieldOf } from "./merge-grant.mjs";
+import { parseUsdMicros } from "./money.mjs";
+import { isNoLimit } from "./no-limit.mjs";
+
+/** The trigger types whose runs a review may follow: those whose run pushes to a branch the worker can find again. */
+export const REVIEW_RUN_TYPES = Object.freeze(["label", "issue", "cron"]);
+/** The most findings one verdict carries, a key's shape and a line's most characters. */
+export const REVIEW_FINDINGS_MAX = 10;
+export const REVIEW_FINDING_KEY_RE = /^[a-z0-9-]{1,40}$/;
+export const REVIEW_FINDING_LINE_MAX = 300;
+/** The job image capability whose runner's `merge_verdict` takes findings (image/runner/src/merge-verdict.mjs). */
+export const REVIEW_FINDINGS_CAPABILITY = "reviewFindings";
+/**
+ * How long the stage waits for a head's checks after its run ended, at most: the grant's own default. A head whose checks
+ * run longer is not reviewed, and the next run's head is.
+ */
+export const REVIEW_CHECKS_WAIT_MINUTES = 120;
+
+/**
+ * The normalized `run.review`, or undefined when the trigger names none. Throws a plain Error naming the first problem,
+ * which the loader wraps with the entry and the file (`validateMergeGrant`'s arrangement).
+ *
+ * A NEAR MISS IS REFUSED BY NAME: a `run.reviews` the loader dropped would read as a review on every head while none ran.
+ *
+ * ITS CAP IS INSIDE THE AUTOMATION'S, as the grant's review's is: nobody presses for a review, so where the automation lifted
+ * its own cap (`"none"`, issue #1456) the review names one, and a review cap above the automation's is a typo, not a raise.
+ */
+export function validateReview(run, onType) {
+	for (const key of Object.keys(run ?? {})) {
+		if (key !== "review" && ["review", "reviews", "reviewer"].includes(key.replace(/[^a-z0-9]/gi, "").toLowerCase())) throw new Error(`run.${key} is not a field: did you mean run.review? A review the loader dropped would read as one on every head while none runs, so a near miss is refused rather than dropped`);
+	}
+	const raw = run?.review;
+	if (raw === undefined) return undefined;
+	if (!REVIEW_RUN_TYPES.includes(onType)) throw new Error(`run.review is accepted only on a ${REVIEW_RUN_TYPES.join(", ")} trigger: only their runs push a branch of their own whose pull request the worker finds again`);
+	if (onType === "cron" && typeof run.repository !== "string") throw new Error("run.review on a cron trigger needs a cron run on a repository (run.repository): a run in a folder opens no pull request");
+	if (!GRANT_FORGES.includes(run.kind)) throw new Error(`run.review is built for GitHub, Forgejo, GitLab and Azure DevOps only (run.kind ${GRANT_FORGES.join(", ")})`);
+	if (run.mergeGrant !== undefined) throw new Error("run.review is not accepted beside run.mergeGrant: under a grant its review is this one, once per head, so name it in run.mergeGrant.review");
+	if (run.command !== undefined) throw new Error("run.review needs a flow, not run.command");
+	if (run.replicas !== undefined) throw new Error("run.review is not accepted beside run.replicas: each replica opens a pull request of its own");
+	const review = reviewFieldOf(raw, "run.review");
+	if (review.maxCostUsd === undefined && isNoLimit(run.maxCostUsd)) throw new Error('run.review.maxCostUsd is required beside run.maxCostUsd "none": a review starts with nobody asking, so it keeps a dollar cap of its own');
+	if (review.maxCostUsd !== undefined && run.maxCostUsd !== undefined && !isNoLimit(run.maxCostUsd) && parseUsdMicros(review.maxCostUsd, "run.review.maxCostUsd") > parseUsdMicros(run.maxCostUsd, "run.maxCostUsd")) throw new Error("run.review.maxCostUsd must be at most run.maxCostUsd");
+	return review;
+}
+
+/** The review an automation's runs get, `{ flow, maxCostUsd? }`: its merge grant's, else its own `run.review`; undefined for none. */
+export const reviewOfEntry = (entry) => entry?.run?.mergeGrant?.review ?? entry?.run?.review;
+
+/**
+ * The cap a review of `run` runs under, as a dollar string, or undefined for none: its own `maxCostUsd`, else the automation's,
+ * never the automation's `"none"` (issue #1456), which the loader already refused beside a review with no cap of its own.
+ */
+export const reviewCapOf = (review, run) => review?.maxCostUsd ?? (isNoLimit(run?.maxCostUsd) ? undefined : run?.maxCostUsd);
+
+/** The once-per-head key of a review of an automation's own (`run.review`): the forge, the repository and the head. */
+export function stageReviewKey(kind, repo, head) {
+	return `stage-${createHash("sha256").update(`${kind}:${String(repo).toLowerCase()}`).digest("hex").slice(0, 16)}-${head}`;
+}
+
+/** A finding's line as one line: no control, format or separator character, its runs of space one space, trimmed. */
+const LINE_CONTROLS = /[\p{Cc}\p{Zl}\p{Zp}]/gu;
+const LINE_INVISIBLE = /[\p{Cf}\p{Cs}]/gu;
+
+/**
+ * Findings as they may be kept, `[{ key, line }]`, or null when `raw` is not a list of them. Each key is kept as the agent
+ * wrote it or the whole list is refused: a key is what the follow-up's signature is taken over, so one that a rule would have
+ * to change is not one key. Each line is made one line, its secrets taken out by `redact` (the worker's redactor), and cut to
+ * 300 characters after that, so a cut never leaves the start of a value the redactor would have taken whole. Distinct keys,
+ * 10 at most; an empty list is a verdict that named none.
+ */
+export function reviewFindingsOf(raw, redact = (text) => text) {
+	if (!Array.isArray(raw) || raw.length > REVIEW_FINDINGS_MAX) return null;
+	const seen = new Set();
+	const out = [];
+	for (const finding of raw) {
+		if (finding === null || typeof finding !== "object" || Array.isArray(finding) || Object.keys(finding).sort().join(",") !== "key,line") return null;
+		const { key, line } = finding;
+		if (typeof key !== "string" || !REVIEW_FINDING_KEY_RE.test(key) || seen.has(key) || typeof line !== "string") return null;
+		// The runner's tool takes at most 300 characters; past four times that it is nobody's line, and no rule should walk it.
+		if ([...line].length > REVIEW_FINDING_LINE_MAX * 4) return null;
+		seen.add(key);
+		const one = String(redact(line.replace(LINE_INVISIBLE, "").replace(LINE_CONTROLS, " "))).replace(/\s+/gu, " ").trim();
+		if (one === "") return null;
+		const chars = [...one];
+		out.push({ key, line: chars.length <= REVIEW_FINDING_LINE_MAX ? one : `${chars.slice(0, REVIEW_FINDING_LINE_MAX - 1).join("").trimEnd()}…` });
+	}
+	return out;
+}
+
+/** The signature of a set of findings (issue #1310): the sha256 of its sorted, distinct keys. The same keys twice are one. */
+export function reviewSignature(keys) {
+	const sorted = [...new Set((Array.isArray(keys) ? keys : []).map(String))].sort();
+	return createHash("sha256").update(JSON.stringify(["review", sorted])).digest("hex");
+}

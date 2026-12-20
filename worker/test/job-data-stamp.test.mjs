@@ -43,7 +43,7 @@ function fakeQueue(request = null) {
 const FORGE = { repo: "acme/web", target: { type: "issue", number: 7 }, flow: "fix", trigger: { deliveryId: "d-761", sender: { id: 1 } } };
 const LOCAL = { folder: "/srv/site", flow: "tidy", task: "t", now: new Date("2026-11-02T09:00:00Z") };
 
-test("the shipped table names what an older worker would misread, and this build reads version 26", () => {
+test("the shipped table names what an older worker would misread, and this build reads version 27", () => {
 	// Issue #796: an older worker would run a plain paid job in a canary's place. Issue #800: it would run the job with what its trigger takes away.
 	// Issue #888: it would run the job under its own fixed 30 minutes, past a ceiling the trigger set or short of a long run it allowed.
 	assert.deepEqual(JOB_DATA_FIELD_VERSIONS, { packageCanary: 2, excludeExtensions: 3, excludeExtensionTools: 3, idleTimeoutMinutes: 4, stallTimeoutMinutes: 4, maxMinutes: 4, mayMerge: 5, mayMergePolicy: 5, localEvent: 6, worker: 6, modelSelection: 7, modelSelectionGeneration: 7, privateEndpoints: 8, secretFiles: 9, duplicateOf: 10, windowEndsAt: 10, auxiliaryModels: 11, maxSubscriptionUsd: 12, deferredStart: 14, deferredStartWake: 14, questionAnswer: 15, questionContinuation: 15, cron: 16, mergeReview: 17, startedBy: 18, roadmapDrive: 18, locks: 19, thinkingLevel: 20, followUp: 21, council: 22, newTask: 23, taskDraft: 24, folderTask: 25, todoReport: 26 });
@@ -73,7 +73,9 @@ test("the shipped table names what an older worker would misread, and this build
 	// Issue #1358: the run of a task with no forge needs 25: an older worker would run it in the person's own folder, with no task to read.
 	// Issue #1456: a limit at "none" needs 26, by a value rule: an older worker would hand its container a word for a number of turns.
 	// Issue #1470: a To do's report needs 26: an older worker would quote the order number and the note it holds on the item.
-	assert.equal(JOB_DATA_VERSION, 26);
+	// Issue #1310: an automation's own review, its looks and a follow-up for what it found need 27, by value rules: an older
+	// worker would record a grant's decision for a run no grant covers, or rebuild no follow-up of the cause review.
+	assert.equal(JOB_DATA_VERSION, 27);
 	assert.equal(JOB_DATA_VERSION_FIELD, "dataVersion");
 });
 

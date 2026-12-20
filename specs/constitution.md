@@ -1014,10 +1014,14 @@ passing, on the record — issue #80.)
   gate unchanged: only an author the comment trigger admits can answer on the forge (`OQ-059`), and the continuation it
   starts is a job of the asking trigger, which that trigger's own gate admitted when it asked. The console's answer is
   the operator's, person-only, under this entry's operator clause.
-  **Merge review (#834):** a merge grant's review is a stage of a run this gate already admitted, not a new start: only
-  the worker's merge gate queues it, on the pull request that run opened, after every earlier condition held, and only
-  while the reviewed triggers file still grants it. It has no new target, holds no forge token, writes nothing to the
-  forge, and its one output is a verdict the gate reads as one condition among the others.
+  **Merge review (#834; AMENDED 2026-12-21, #1310):** a review stage of a run this gate admitted, a merge grant's review
+  or an automation's own (`run.review`), is a stage of that run, not a new start: only the worker's merge gate queues it, on
+  the pull request that run opened, once per head and only after that head's checks passed (or, on a repository with none,
+  once the head stayed the same for two looks), and only while the reviewed triggers file still names that review. Under a
+  grant it also waits for every earlier condition. It has no new target, holds no forge token, writes nothing to the forge,
+  and its output is a verdict with at most 10 findings: the gate reads the verdict as one condition among the others, and
+  the findings are an operator's to read on the item's work record. A rejection with findings goes back to the admitted run's
+  own job only as a follow-up, under the follow-up clause below.
   **Follow-up (#1309, accepted by the owner on 9 Dec):** a follow-up is a continuation of a run this gate already admitted,
   not a new start: only the worker's look queues it, on the pull request that run opened, when that pull request's checks
   failed or it no longer merges, and only while the reviewed triggers file and the project still send follow-ups. It is the
@@ -1457,7 +1461,8 @@ passing, on the record — issue #80.)
   fully known. The per-job cost cap is enforced inside the container before each provider call, against a bound
   of each call's worst cost, so what a job under a cap can spend is bounded before it runs; the residuals where a charge can
   pass that bound are named in `DES-DOLLAR-RESERVE-AND-SETTLE`. This constraint governs the **ordering**, which is
-  the same for both ledgers.
+  the same for both ledgers. A review stage (an automation's own `run.review`, issue #1310, as a merge grant's review) is a job
+  like any other: its cap, at most the automation's own, is reserved against every dollar window before its first token.
   **What an operator may lift, by one explicit word (AMENDED 2026-12-15, #1456).** A person may write `"none"` for a
   trigger's own dollar cap (`run.maxCostUsd`), for its turns (`run.maxTurns`) and for the deployment's turns
   (`PI_MAX_TURNS`, the settings file's `maxTurns`). Nothing else reads as no limit: an absent cap is what it always was, and
@@ -2251,3 +2256,4 @@ passing, on the record — issue #80.)
 | 2026-12-20 (#1310, a goal as several tasks) | **`CONST-TRIGGER-AUTHOR-GATE` AMENDED**, three places: AN OPERATOR START gains A GOAL, which opens up to 8 issues for one project, records them as the person's and places them as their moves, and starts nothing and adds no label, with what it does not admit; the roadmap drive exception's say-so gains Keep the goal moving, a confirmed plan's later items entering Now as that person's placement for 30 days at most, never past the Now limit (the owner's decision of 9 Dec, question 2); and the follow-up clause takes the confirm for the author's write access on an issue a plan opened, on the same two conditions as New task's. **UNCHANGED, checked**: `CONST-MERGE-NEVER-AUTOMATIC` (no merge or approval call; a goal whose every task a merge grant would leave to a person is refused), `CONST-BUDGET-BEFORE-TOKENS` (a plan spends nothing; a run drive starts reserves at its pickup as ever), `CONST-TOKEN-SCOPED-PER-JOB` (the issues are opened and linked with the worker's own identity, which no container sees), `CONST-ISSUE-TEXT-IS-DATA` (the person's words reach a job as the issue's text, fenced as ever), `CONST-RETRY-INFRA-ONLY` (a forge's refusal of a task is an answer, never retried; an answer that says nothing is never asked again), `CONST-HMAC-OVER-RAW-BODY` (no delivery path moves). |
 | 2026-12-20 (#1310, drive waits) | **`CONST-TRIGGER-AUTHOR-GATE` AMENDED**, the roadmap drive exception's "Checked again before every start": nothing that blocks the item is open, a forge's "blocked by" link or what a goal's plan says it needs, one not known to be closed counting as open (the issue's note of 16 Dec: drive has to wait until what a task needs is closed). A GOAL moves after New task's own list of what it does not admit, and says that what a task needs is a link only where the forge's was measured. **UNCHANGED, checked**: `CONST-BUDGET-BEFORE-TOKENS` (the blockers are read from the update's read and the plan, before any claim or reserve), `CONST-MERGE-NEVER-AUTOMATIC`. |
 | 2026-12-20 (#1310, the second review: the room rule) | **`CONST-TRIGGER-AUTHOR-GATE` AMENDED**, the roadmap drive exception's Keep the goal moving: besides one move for each issue found closed, a plan moves one issue into Now with nothing closed once in its life, where none of its open issues stands in Now (a plan placed whole into Next while Now was full), and only an issue it placed in Next itself. A person who takes its issues out of Now again is never undone. **UNCHANGED, checked**: `CONST-MERGE-NEVER-AUTOMATIC`, `CONST-BUDGET-BEFORE-TOKENS` (a move starts nothing; drive, where on, starts what stands in Now under its own checks). |
+| 2026-12-21 (#1310, a review after the checks on any automation) | **`CONST-TRIGGER-AUTHOR-GATE` AMENDED**, its merge review clause: from "a merge grant's review" to "a review stage of a run this gate admitted", on the pull request that run opened, once per head and only after that head's checks passed, with no token and no forge write; its findings are an operator's to read, and a rejection goes back only as a follow-up. **`CONST-BUDGET-BEFORE-TOKENS` AMENDED** by one sentence: such a review reserves its cap, at most the automation's, before its first token, as every job does. `CONST-MERGE-NEVER-AUTOMATIC` UNCHANGED, checked: an approval merges nothing, and a rejection blocks no person. |

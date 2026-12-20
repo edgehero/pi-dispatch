@@ -18,7 +18,7 @@ import { isNoLimit } from "./no-limit.mjs";
 import { neededVersion, valueNeededVersion } from "./store-version.mjs";
 
 /** The highest job data version this build reads. */
-export const JOB_DATA_VERSION = 26;
+export const JOB_DATA_VERSION = 27;
 
 /**
  * Each job data field that needs a version above 1, with the version that introduced it.
@@ -98,6 +98,14 @@ export const JOB_DATA_VALUE_VERSIONS = Object.freeze({
 	// cap as a malformed one, a cap of 0 that refuses the first paid call. Stamped, the job waits for a worker that reads it.
 	maxTurns: (turns) => isNoLimit(turns) ? 26 : 1,
 	maxCostUsd: (usd) => isNoLimit(usd) ? 26 : 1,
+	// Issue #1310: an automation's own review (`run.review`), its gate's looks and its review job, each a subject marked `stage`,
+	// at 27. An older worker finds no grant on the trigger and records a left decision, `grant-changed`, for a run no grant
+	// covers, or ends the review with no verdict; stamped, both wait for a worker that runs the stage.
+	mergeGate: (gate) => gate !== null && typeof gate === "object" && gate.subject?.stage === true ? 27 : 1,
+	mergeReview: (review) => review !== null && typeof review === "object" && review.subject?.stage === true ? 27 : 1,
+	// Issue #1310: a follow-up for a review's findings, at 27. An older worker rebuilds no follow-up of the cause `review` and
+	// refuses the job at its queue; stamped, it waits for a worker that tells the job what the reviewer found.
+	followUp: (followUp) => followUp !== null && typeof followUp === "object" && followUp.cause === "review" ? 27 : 1,
 });
 
 /** The field that carries the version. */

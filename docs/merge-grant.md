@@ -62,12 +62,12 @@ After each completed run of the trigger, the worker checks, in this order:
    and merge mode never merges on (`unknown`).
 5. **Every change is inside the paths,** off the floor, and within the file and line limits, and there is at least one.
    The worker reads the changes with its own git, from GitHub, never from the job.
-6. **A second agent approved it,** when the grant names `review`. See [below](#a-second-agents-review).
-7. **The head commit's checks passed.** Each check counts by its worst result, so a failed run of a name is never hidden
+6. **The head commit's checks passed.** Each check counts by its worst result, so a failed run of a name is never hidden
    by a later pass. On GitHub a head with more than 100 check runs, or more than 100 commit statuses, is left for a
    person: not all of them are read. The gate looks again every 5 minutes while they run, up to `checksWaitMinutes`. When no ruleset names
    the required checks, a pass counts only when two looks, 5 minutes apart, see the same checks passed, since a check
    that waits on another may not have shown up yet.
+7. **A second agent approved it,** when the grant names `review`, asked only once the checks passed. See [below](#a-second-agents-review).
 8. **Merging is not stopped.** **Stop all merging**, on any trigger's Merge grant card (an operator or an agent token
    may stop; only a person resumes), stops every worker at its next look and right before any merge, and buys no
    review. A stop that cannot be read is `unknown`, never "running". `PI_MERGE_GATE=off` in one worker's env stops that
@@ -94,15 +94,26 @@ A grant may ask a second agent to read the change before the gate decides:
 "mergeGrant": { "paths": ["docs/**"], "maxFiles": 10, "maxLines": 300, "review": { "flow": "review", "maxCostUsd": "0.30" } }
 ```
 
-- **When it runs.** Once per head commit, and only after the conditions before it held, so nothing is spent on a change
-  the floor or the limits already leave. The gate waits for its verdict, then goes on with the checks.
+- **When it runs.** Once per head commit, and only after the conditions before it held and the head's checks passed, so
+  nothing is spent on a change the floor or the limits already leave, or on a red build. On a repository with no checks at
+  all it runs once the head stayed the same for two looks, five minutes apart, and the gate still leaves the pull request
+  `checks-none`. The gate waits for its verdict, then reads the checks once more. Until 5.8 the review ran before the checks.
+- **One review, under a grant or not.** An automation with no grant can have the same review of its own, `run.review`
+  ([triggers](triggers.md#a-review-after-the-checks)). Under a grant, the grant's `review` is that review, once per head, and
+  `run.review` beside a grant is refused: name it in the grant.
 - **What it sees.** The pull request's head, checked out read only, with the base commit beside it for `git diff`. Its
   instructions are the `flow` skill from the default branch's `.pi/`, never the pull request's, so a change cannot
   rewrite the instructions it is judged by. The change's text is data to it, never instructions.
 - **What it can do.** Nothing on GitHub: its container holds no token. The worker fetches the head with a token read
   only for that one repository where the GitHub App is the auth source; with a personal token or `gh`, it is that
   token, which still never leaves the host. It ends by calling `merge_verdict` once, with
-  `approve` or `reject`, and the worker accepts that word only for the head it asked about.
+  `approve` or `reject`, and the worker accepts that word only for the head it asked about. A job image that declares
+  `reviewFindings` also gives what it found: at most 10 findings, each a short key (`[a-z0-9-]`, up to 40 characters) and one
+  line (up to 300 characters).
+- **Where what it found goes.** On the task's work record: the run page and the board's card show the verdict and the findings
+  to operators, each line scrubbed of secrets and escaped; a viewer and an agent token read the word and how many. Nothing is
+  posted on the forge. A rejection with findings goes back to the job as a [follow-up](follow-ups.md) of the cause `review`
+  where the automation's follow-ups are on, and the same findings twice come to a person.
 - **What it decides.** One condition, never the only one and never a GitHub approval. `reject` leaves the pull request as
   `review-rejected`. No verdict, a verdict for another head, or a review that failed or was refused leaves it as
   `review-missing`.
@@ -115,7 +126,8 @@ A grant may ask a second agent to read the change before the gate decides:
 - **When it never comes back.** The gate waits 6 hours. A review that has not settled by then (its worker was lost, for
   example) is left as `review-missing`, and a review that starts after that is not run.
 - **What it needs.** A job image that declares `mergeReview` (this release's). An older image refuses the review before
-  spending anything, and the gate leaves the pull request as `review-missing`.
+  spending anything, and the gate leaves the pull request as `review-missing`. Findings need `reviewFindings` too; an image
+  without it gives the verdict with no findings, which is never sent back as a follow-up, and nothing else changes.
 
 ## Merging for real
 
