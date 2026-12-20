@@ -307,9 +307,11 @@ export async function checkChatBrowser({ chrome, sandbox = process.env.GITHUB_AC
 		assert.ok(typeof againBundleBytes === "number" && againBundleBytes < 1024, `the next page took ${againBundleBytes} bytes for the bundle, not its ${STATIC_ASSETS["/static/chat.js"].body.length}`);
 		// The dock is the window's height on the right, its log scrolled to the newest message, the page not grown by it.
 		await new Promise((resolve) => setTimeout(resolve, 300));
-		const place = await evaluate(`(() => { const d = document.getElementById("fc-dock").getBoundingClientRect(); const log = document.querySelector("#fc-dock [data-chat-log]"); const box = document.querySelector("#fc-dock textarea").getBoundingClientRect(); return { top: d.top, bottom: d.bottom, h: innerHeight, page: document.scrollingElement.scrollHeight, atEnd: log.scrollTop + log.clientHeight >= log.scrollHeight - 4, box: box.bottom }; })()`);
+		// Issue #1359: the page under the dock is Check an event, taller than the window by its own panels, so the page is held to
+		// its own content (the bottom of the last thing in <main>), never to the window: a dock that grew with its log would pass it.
+		const place = await evaluate(`(() => { const d = document.getElementById("fc-dock").getBoundingClientRect(); const log = document.querySelector("#fc-dock [data-chat-log]"); const box = document.querySelector("#fc-dock textarea").getBoundingClientRect(); const own = Math.ceil(Math.max(0, ...[...document.getElementById("main").children].map((c) => c.getBoundingClientRect().bottom)) + scrollY); return { top: d.top, bottom: d.bottom, h: innerHeight, page: document.scrollingElement.scrollHeight, own, atEnd: log.scrollTop + log.clientHeight >= log.scrollHeight - 4, box: box.bottom }; })()`);
 		assert.ok(place.top <= 1 && place.bottom <= place.h + 1, `the dock fits the window: ${JSON.stringify(place)}`);
-		assert.ok(place.page <= place.h + 200, `the page does not grow with the conversation: ${JSON.stringify(place)}`);
+		assert.ok(place.page <= Math.max(place.h, place.own) + 200, `the page does not grow with the conversation: ${JSON.stringify(place)}`);
 		assert.ok(place.atEnd, `the log opens on its newest message: ${JSON.stringify(place)}`);
 		assert.ok(place.box <= place.h, `the box is in view: ${JSON.stringify(place)}`);
 		assert.equal(await evaluate(`document.querySelector("[data-chat-page-link]").getAttribute("href")`), `/chat?conv=${CONV}`, "Page opens the conversation the dock shows");
