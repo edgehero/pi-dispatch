@@ -524,8 +524,9 @@ export function planTriggerAdd({ params, paths, env, tool = "dispatch_trigger_ad
   // Issue #704: a trigger a MODEL-CALLABLE tool writes is kept out of its project's secret bundle. Its task text (cron)
   // or its flow is the model's choice, and a bundle is the project's whole environment, granted to the triggers the
   // operator reviewed; an operator confirm on one entry does not review what that entry's jobs would hold. The
-  // operator removes the flag by hand in triggers.json when they mean it (docs/secrets.md). The console's
-  // structured and JSON forms use this same entry, so switching surfaces cannot silently grant the bundle.
+  // operator removes the flag by hand in triggers.json when they mean it (docs/secrets.md). New automation's form
+  // uses this same entry, and its pasted lines are written with `secretBundle: false` unless they name the key, where
+  // `true` is said as a widening of its own (issue #1359), so switching surfaces cannot silently grant the bundle.
   // The TUI's operator dialogs still build their entries directly with buildTriggerEntry.
   const entry = { ...built, run: { ...built.run, secretBundle: false } };
   return {

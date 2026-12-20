@@ -37,7 +37,7 @@ export const RUN_OPTION_WORDS = Object.freeze({ progress: "Say its steps", statu
  * Every key `trigger-environment-edit` takes: which row, what the page saw (`pageDigest`), what it is called (`name`, issue
  * #1359), the fields, and the key order an Undo puts back (`keyOrder`, which only an Undo sends).
  */
-export const TRIGGER_ENVIRONMENT_EDIT_FIELDS = Object.freeze(["index", "pageDigest", "name", ...CARD_FIELDS, ...PAGE_RUN_FIELDS, "keyOrder"]);
+export const TRIGGER_ENVIRONMENT_EDIT_FIELDS = Object.freeze(["index", "pageDigest", "name", ...CARD_FIELDS, ...PAGE_RUN_FIELDS, "keyOrder", "entryKeyOrder"]);
 
 /**
  * What a page proves it saw: the sha256 of one raw entry as the file holds it. Captured when the page draws its form and
@@ -276,6 +276,8 @@ export function planTriggerEditCore({ params, paths, env, surface, fs = nodeFs, 
       // Why its new turn limit lets its jobs do more, or null (issue #1456). An entry with none runs under the deployment's,
       // which this file does not say.
       widens: ref.maxTurns === undefined ? null : capWidens("maxTurns", rawRun.maxTurns ?? undefined, ref.maxTurns),
+      // Its `run` as this edit leaves it, for what a Confirm says still stops a run with No limit (issue #1456).
+      runAfter: { ...rawRun, ...(flow !== undefined && { flow }), ...(backend !== undefined && { backend }), ...ref, ...flags },
       mutate: (raw) => raw.map((tr, i) => (i === index ? { ...tr, run: { ...tr.run, ...(flow !== undefined && { flow }), ...(backend !== undefined && { backend }), ...ref, ...flags } } : tr)),
       target: paths.triggersPath,
       expect,
