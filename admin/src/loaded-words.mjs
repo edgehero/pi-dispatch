@@ -179,7 +179,7 @@ function factsOf(record) {
  */
 function triggerFix({ index = null, cron = null }) {
   if (index !== null) return { kind: "trigger", label: `Open trigger ${index + 1}`, icon: "config", href: hrefOf("trigger", { index: index }) };
-  return cron === null ? null : { kind: "trigger", label: `Find ${cron} in Triggers`, icon: "config", href: hrefOf("triggers", { kind: "schedule" }) };
+  return cron === null ? null : { kind: "trigger", label: `Find ${cron} in Automations`, icon: "config", href: hrefOf("automation", { kind: "schedule" }) };
 }
 const repositoryFix = (facts, baseSha = null) => (facts.forge ? { kind: "repository", label: typeof baseSha === "string" ? `Open the base commit ${baseSha.slice(0, 7)}` : "Open the repository", icon: "git", href: null } : null);
 const CONNECTIONS_FIX = Object.freeze({ kind: "connections", label: "Open Connections", icon: "plug", href: hrefOf("connections") });

@@ -47,7 +47,6 @@ export const PAGE_PATHS = Object.freeze({
   host: "/fleet/host",
   venue: "/fleet/venue",
   locks: "/fleet/locks",
-  triggers: "/automation/triggers",
   trigger: "/automation/triggers/:index",
   "trigger-add": "/automation/triggers/new",
   "trigger-check": "/automation/check",
@@ -219,7 +218,9 @@ export const OLD_ADDRESSES = Object.freeze({
   "/insights/flows": "insights-flows",
   "/fleet/residents": "residents",
   "/fleet/resident": "resident",
-  "/triggers": "triggers",
+  // Issue #1359: the Triggers list is the Automations list now, a rule's page still under it.
+  "/triggers": "automation",
+  "/automation/triggers": "automation",
   "/triggers/check": "trigger-check",
   "/config/trigger": "trigger",
   "/config/trigger-add": "trigger-add",

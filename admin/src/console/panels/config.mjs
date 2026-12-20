@@ -175,7 +175,7 @@ export const configTriggers = fromSnapshot("Triggers", (s, view) => {
     return html`<p class="warn">${trouble}</p>
       ${triggersEditor(view)}`;
   const list = Array.isArray(v.triggers) ? v.triggers : [];
-  return html`<p><a class="btn" href="${hrefOf("triggers")}">Read trigger rules and check an event</a></p>${list.some((t) => t.type === "watch")
+  return html`<p><a class="btn" href="${hrefOf("automation")}">Read the automations and check an event</a></p>${list.some((t) => t.type === "watch")
     ? html`<p><a href="${hrefOf("watch")}">Watch findings and boards</a></p>`
     : null}${table(
     "Triggers",

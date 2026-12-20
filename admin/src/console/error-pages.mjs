@@ -140,7 +140,7 @@ function backTo(page) {
 }
 
 /** The screen each page without a query of its own goes back to: the run detail to Runs, a subject's page to its list. */
-const BACK_TO = Object.freeze({ run: "runs", project: "config", trigger: "triggers", resident: "residents", starter: "starters" });
+const BACK_TO = Object.freeze({ run: "runs", project: "config", trigger: "automation", resident: "residents", starter: "starters" });
 
 /**
  * A refusal's leading parameter name, or the two of a pair ("seq and before do not go together"): one lower-case word

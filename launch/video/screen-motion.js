@@ -281,26 +281,24 @@
 		/** Three rules, as the page reads them: when this happens, it runs that. */
 		rules: {
 			setup() {
-				const schedule = one("#p-tr-schedule");
-				const github = one("#p-tr-github");
-				const keep = [all(".tr", schedule)[0], ...all(".tr", github).slice(0, 2)];
-				for (const section of [schedule, github]) {
-					// Narrow, so the same width of frame holds larger type.
-					section.style.width = "690px";
-					hide(one(".card__head", section));
-					for (const row of all(".tr", section)) if (!keep.includes(row)) hide(row);
-				}
+				// Issue #1359: the Automations list, each rule one sentence; two on GitHub and the first on a schedule.
+				const list = one("#p-wau-list");
+				const groups = all(".wf-autog", list);
+				const forge = groups.find((g) => one(".wf-h3", g)?.textContent === "On GitHub");
+				const schedule = groups.find((g) => one(".wf-h3", g)?.textContent === "On a schedule");
+				const keep = [...all(".wf-auto", forge).slice(0, 2), all(".wf-auto", schedule)[0]].filter(Boolean);
+				// Narrow, so the same width of frame holds larger type.
+				list.style.width = "690px";
+				hide(one(".wf-card__h", list), ...all(".wf-sys__l", list));
+				for (const g of groups) if (g !== forge && g !== schedule) hide(g);
+				for (const row of all(".wf-auto", list)) if (!keep.includes(row)) hide(row);
 				for (const row of keep) {
-					hide(one(".tr-n", row), one(".tr-status", row), one(".tr-open", row), ...all(".tr-sub, .tr-chips, .tr-note, .tr-k", row));
-					row.style.display = "flex";
-					row.style.alignItems = "center";
-					row.style.gap = "18px";
+					hide(one(".wf-auto__s", row), one(".wf-auto__d", row), one(".tk__top .badge", row));
 					row.style.padding = "22px 26px";
-					one(".tr-then", row).style.marginLeft = "auto";
 				}
-				only(schedule, github);
+				only(list);
 				this.rows = keep;
-				this.view = aim([schedule, github], 1240);
+				this.view = aim([list], 1240);
 			},
 			seek(b) {
 				camera(this.view, 1 + 0.004 * b);
