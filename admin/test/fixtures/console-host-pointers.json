@@ -230,15 +230,6 @@
       "pages": [
         "error-421"
       ]
-    },
-    {
-      "kind": "env",
-      "snippet": "PI_CONSOLE_READ_ONLY=1",
-      "until": "?",
-      "reason": "?",
-      "pages": [
-        "panels/event-check-readonly"
-      ]
     }
   ]
 }
