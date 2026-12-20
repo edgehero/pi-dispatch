@@ -199,8 +199,13 @@ function partnerRestored(current, lost, { name, other, restored }) {
   return entry;
 }
 
-/** What a pair delete's Undo may say of a partner: the names it lost, each a place, and the digest it was left with. */
-const PARTNER_UNDO_KEYS = Object.freeze(["exchange", "to", "from", "expectedDigest"]);
+/**
+ * What a pair delete's Undo may say of a partner: the names it lost, each a place, the digest it was left with
+ * (`expectedDigest`, so one changed since is refused) and the digest it had before the delete (`beforeDigest`, so what the
+ * Undo rebuilds must be exactly that entry: an exchange's folders, which it mirrors from the restored entry the form sends
+ * whole, and a name it never had, are refused unless they are what the partner held). Digests alone: no path, no entry.
+ */
+const PARTNER_UNDO_KEYS = Object.freeze(["exchange", "to", "from", "expectedDigest", "beforeDigest"]);
 const placeOk = (v) => v === undefined || (Number.isSafeInteger(v) && v >= 0 && v < 1000);
 
 /** "labeler loses triage from its exchange and its messages; ops-desk loses triage from its messages": what a pair delete takes from each. */
@@ -318,15 +323,15 @@ export function createResidentEntryActions({ paths, fs = nodeFs, now = Date.now,
       // each partner says only the names it lost (`exchange`, its place in `to` and `from`) and the digest the delete
       // left it with, refused where it changed since. Its entry itself comes from this file, never from the form.
       if (body.partners !== undefined) {
-        const shape = "partners names the entries to put back, each with the names it lost (exchange, to, from) and the digest the delete left it with.";
+        const shape = "partners names the entries to put back, each with the names it lost (exchange, to, from), the digest the delete left it with and the one it had before.";
         if (!plain(body.partners) || Object.keys(body.partners).length === 0) return refuse(shape);
         for (const [other, p] of Object.entries(body.partners)) {
-          if (other === name || !NAME_RE.test(other) || !plain(p) || Object.keys(p).some((k) => !PARTNER_UNDO_KEYS.includes(k)) || typeof p.expectedDigest !== "string") return refuse(shape);
+          if (other === name || !NAME_RE.test(other) || !plain(p) || Object.keys(p).some((k) => !PARTNER_UNDO_KEYS.includes(k)) || typeof p.expectedDigest !== "string" || typeof p.beforeDigest !== "string") return refuse(shape);
           if ((p.exchange !== undefined && p.exchange !== true) || !placeOk(p.to) || !placeOk(p.from) || (p.exchange === undefined && p.to === undefined && p.from === undefined)) return refuse(shape);
           if (!Object.hasOwn(block, other)) return refuse(`${other} is no longer an entry of the block; nothing was written.`, 409);
           if (residentEntryDigestOf(block[other]) !== p.expectedDigest) return refuse(`${other}'s entry changed after the delete; nothing was written. Put the pair back by hand on its page.`, 409);
           const lost = { ...(p.exchange === true ? { exchange: true } : {}), ...(p.to !== undefined ? { to: p.to } : {}), ...(p.from !== undefined ? { from: p.from } : {}) };
-          partners.push({ name: other, lost, fields: [...(lost.exchange ? ["exchange"] : []), ...(lost.to !== undefined || lost.from !== undefined ? ["messages"] : [])], entry: null });
+          partners.push({ name: other, lost, beforeDigest: p.beforeDigest, fields: [...(lost.exchange ? ["exchange"] : []), ...(lost.to !== undefined || lost.from !== undefined ? ["messages"] : [])], entry: null });
         }
       }
       const fields = entryFieldsOf(body);
@@ -362,6 +367,9 @@ export function createResidentEntryActions({ paths, fs = nodeFs, now = Date.now,
         const back = partnerRestored(block[p.name], p.lost, { name, other: p.name, restored: entry });
         const again = back === null ? null : residentPartnersOf({ ...block, [name]: entry, [p.name]: back }, name).find((q) => q.name === p.name);
         if (back === null || !again || residentEntryDigestOf(again.entry) !== residentEntryDigestOf(block[p.name])) return refuse(`${p.name} cannot take ${name} back as the delete took it; nothing was written. Put the pair back by hand on its page.`, 409);
+        // And what it rebuilds is the very entry the partner had before the delete: the exchange's folders the restored
+        // entry carries, and every name, are that entry's or nothing is written.
+        if (residentEntryDigestOf(back) !== p.beforeDigest) return refuse(`${p.name} would not come back as it was before the delete (its exchange or its messages differ); nothing was written. Put the pair back by hand on its page.`, 409);
         p.entry = back;
       }
       inverseBody = { name };
@@ -380,7 +388,7 @@ export function createResidentEntryActions({ paths, fs = nodeFs, now = Date.now,
     const others = partners.length === 1 ? "1 other entry" : `${partners.length} other entries`;
     // Issue #1359: its Undo, for a delete of a pair: each entry it changed put back as it was, refused where one changed since.
     // Each partner by the names it lost alone: no entry of another resident, no secret reference and no folder rides the form.
-    if (op === "resident-delete" && partners.length > 0) inverseBody.partners = Object.fromEntries(partners.map((p) => [p.name, { ...p.lost, expectedDigest: residentEntryDigestOf(p.entry) }]));
+    if (op === "resident-delete" && partners.length > 0) inverseBody.partners = Object.fromEntries(partners.map((p) => [p.name, { ...p.lost, expectedDigest: residentEntryDigestOf(p.entry), beforeDigest: residentEntryDigestOf(block[p.name]) }]));
     // Issue #1359 (S1): what a delete withdraws, asked of Valkey where the console can (`ctx.questionsWaiting`).
     const waiting = op === "resident-delete" && typeof ctx.questionsWaiting === "function" ? await Promise.resolve().then(() => ctx.questionsWaiting(name)).catch(() => null) : undefined;
     const summary = [

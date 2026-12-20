@@ -180,7 +180,8 @@ export function readResidentLogTail(logsDir, name, segment, { lines = 100, fs = 
 	const path = residentLogPath(logsDir, name, segment);
 	let fd;
 	try {
-		fd = fs.openSync(path, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0));
+		// O_NONBLOCK: a FIFO where a log belongs would hold a blocking open for ever; it opens at once, and is refused below.
+		fd = fs.openSync(path, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0) | (fs.constants.O_NONBLOCK ?? 0));
 	} catch (error) {
 		if (error?.code === "ENOENT") return null;
 		throw error;
@@ -438,7 +439,9 @@ export function readResidentAuditRows(logsDir, name, { limit = 50, fs = nodeFs, 
 	for (const m of months) {
 		let fd;
 		try {
-			fd = fs.openSync(join(dir, `${m}.jsonl`), fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0));
+			// Issue #1359: O_NONBLOCK, as a resident's page reads this on every load: a FIFO named as a month's file opens at
+			// once and is refused by the fstat below, where a blocking open would hold the page for ever.
+			fd = fs.openSync(join(dir, `${m}.jsonl`), fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0) | (fs.constants.O_NONBLOCK ?? 0));
 		} catch (error) {
 			if (error?.code === "ENOENT") continue;
 			return { rows: null, unreadable: typeof error?.code === "string" ? error.code : "error" };

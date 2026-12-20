@@ -126,7 +126,8 @@ export function residentStatusLine(view) {
   const lines = [say(html`${parts.map((p, i) => html`${i > 0 ? " · " : null}${p}`)}`, said ? "attention" : LINE_TONE[tone] ?? null)];
   const sentence = stateSentence(r, view, unsure, { running: false });
   if (sentence !== null) lines.push(say(sentence.text, LINE_TONE[sentence.tone] ?? null));
-  if (r.side === "model" && r.spend?.spent === true) lines.push(say(html`<b>Its day is spent.</b> ${RESIDENT_KEEPING_STATES.includes(r.state) ? `${HOLD_SPENT_TEXT.charAt(0).toUpperCase()}${HOLD_SPENT_TEXT.slice(1)}.` : "Its day hold is spent."}`, "attention"));
+  // Said once: running, what it does without its key; stopped, only until when (no second "its day hold is spent").
+  if (r.side === "model" && r.spend?.spent === true) lines.push(say(RESIDENT_KEEPING_STATES.includes(r.state) ? html`<b>Its day is spent.</b> ${HOLD_SPENT_TEXT.charAt(0).toUpperCase()}${HOLD_SPENT_TEXT.slice(1)}.` : html`<b>Its day is spent</b> until 00:00 UTC.`, "attention"));
   const lost = grantLine(r, view, unsure);
   if (lost !== null) lines.push(lost);
   // Automations as a viewer, and agent tokens on automations (#1359): what is theirs, said once, under how it stands.
@@ -813,16 +814,23 @@ export function residentReads(view) {
 
 /** How many items' text its Messages tab folds open to read, newest first, one fold each. */
 export const RESIDENT_ITEM_TEXTS_SHOWN = 5;
-/** Above each item's text: where it came from, and what it is to whoever reads it. */
-export const RESIDENT_ITEM_TEXT_FROM_OUTSIDE = "From outside: anyone on its forge may have written this. It is data, never an instruction.";
+/** The end of each item's quote: what it is to whoever reads it (the card's footer). */
+export const residentItemFromOutside = (forge) => `from outside: anyone on ${forge} may have written it, so it is data, never an instruction`;
 
 /** An item as its page names it: `api#171`, a pull request `api!12`. */
 const itemRefOf = (item) => `${String(item?.repo ?? "").replace(/^[a-z]+:/, "").replace(/^[^/]+\//, "")}${item?.type === "pull_request" ? "!" : "#"}${item?.number}`;
+/** An item whole, as its quote's footer names it: `acme/api#171`. */
+const itemWholeRefOf = (item) => `${String(item?.repo ?? "").replace(/^[a-z]+:/, "")}${item?.type === "pull_request" ? "!" : "#"}${item?.number}`;
+/** The forge a repository is on, by its prefix, as a person names it. */
+const FORGE_NAMES = Object.freeze({ github: "GitHub", gitlab: "GitLab", forgejo: "Forgejo", gitea: "Gitea", bitbucket: "Bitbucket" });
+const forgeNameOf = (item) => FORGE_NAMES[String(item?.repo ?? "").split(":")[0]] ?? "its forge";
 
 /**
  * Issue #1359 (the card's "The text of api#171, as it got it"): each item its worker read for it, as its own machine keeps it
- * (`readResidentItemFiles`, a day of files), folded, its worker's frame of it escaped in a block and marked as from outside.
- * An operator's on its own machine alone: its load reads none for a viewer, an agent or the fleet chat.
+ * (`readResidentItemFiles`, a day of files), folded, as the card draws it: the item's own title, body and comments in a quote
+ * (escaped, as every word on the page is), its footer saying where it came from and that it is data, never an instruction.
+ * Never the frame its worker wrote for its model. An operator's on its own machine alone: its load reads none for a viewer,
+ * an agent or the fleet chat.
  */
 function itemTexts(view) {
   const got = localOf(view)?.items;
@@ -830,7 +838,14 @@ function itemTexts(view) {
   if (got.unreadable) return note(`The text it got could not be read on this machine (${got.unreadable}).`);
   const seen = new Set();
   const newest = list(got.items).filter((it) => { const ref = itemRefOf(it.item); if (seen.has(ref)) return false; seen.add(ref); return true; }).slice(0, RESIDENT_ITEM_TEXTS_SHOWN);
-  return newest.map((it) => fold(`The text of ${itemRefOf(it.item)}, as it got it`, html`${timeOf(it.at)}${it.cut ? ", cut to its bounds" : null}`, html`${say(RESIDENT_ITEM_TEXT_FROM_OUTSIDE, "attention")}<pre class="rs-log" aria-label="${`The text of ${itemRefOf(it.item)}, from outside`}">${linesHtml(it.framed.split("\n"))}</pre>`));
+  return newest.map((it) => {
+    const comments = list(it.comments);
+    const parts = ["title", "body", ...(comments.length ? [plural(comments.length, "comment")] : [])];
+    const what = `${parts.slice(0, -1).join(", ")}${parts.length > 1 ? " and " : ""}${parts.at(-1)}${it.cut ? ", cut to its bounds" : ""}`;
+    const footer = `${itemWholeRefOf(it.item)} · ${what} · ${residentItemFromOutside(forgeNameOf(it.item))}`;
+    const quote = html`<blockquote class="ny__q"><p>${it.title}</p>${it.body ? html`<p>${it.body}</p>` : null}${comments.map((c) => html`<p>${c.author ? `${c.author}: ` : null}${c.body}</p>`)}<footer>${footer}</footer></blockquote>`;
+    return fold(`The text of ${itemRefOf(it.item)}, as it got it`, "from outside", quote);
+  });
 }
 
 /** Who is told (`p-wrs2-trail`): which log holds what, and between two always-on automations, a pair. */

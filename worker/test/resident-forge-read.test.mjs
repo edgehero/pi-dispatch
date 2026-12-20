@@ -473,11 +473,26 @@ test("issue #1359: an operator's page reads the items its worker read for it, ne
 	fs.writeFileSync(join(items, "a5.json"), "{ not json");
 	const got = readResidentItemFiles(dir, "triage");
 	assert.deepEqual(got.items.map((i) => [i.id, i.item.number, i.cut]), [["a2", 172, true], ["a1", 171, false]], "newest first; a refusal, a link and a broken file are not read");
-	assert.match(got.items[1].framed, /Export fails/);
+	assert.deepEqual([got.items[1].title, got.items[1].body, got.items[1].comments, got.items[1].framed], ["Export fails", "Steps: press Export.", [], undefined], "its own words, never its frame");
 	assert.equal(readResidentItemFiles(dir, "triage", { limit: 1 }).items.length, 1);
 	// A folder that is a link reads as none.
 	const other = tempDir("resident-items-link-");
 	fs.mkdirSync(join(other, "labeler", "inbox"), { recursive: true });
 	fs.symlinkSync(items, join(other, "labeler", "inbox", "items"));
 	assert.deepEqual(readResidentItemFiles(other, "labeler"), { absent: true });
+});
+
+test("issue #1359: a FIFO named as an item file is left out at once, never waited on (the console's page reads this folder)", async () => {
+	const { execFileSync, spawnSync } = await import("node:child_process");
+	const dir = tempDir("resident-items-fifo-");
+	const items = join(dir, "triage", "inbox", "items");
+	fs.mkdirSync(items, { recursive: true });
+	fs.writeFileSync(join(items, "a1.json"), residentItemFileOf({ id: "a1", target: { repo: "github:acme/api", type: "issue", number: 171 }, at: Date.UTC(2026, 9, 8, 15, 0), fields: { title: "Export fails", itemState: "open", body: "b", comments: [], commentsLeftOut: 0, cut: false } }));
+	execFileSync("mkfifo", [join(items, "f1.json")]);
+	// In a child with a deadline: a blocking open would hang this whole file, where the child's timeout says so.
+	const reader = new URL("../src/resident-forge-read.mjs", import.meta.url).href;
+	const run = spawnSync(process.execPath, ["--input-type=module", "-e", `const m = await import(${JSON.stringify(reader)}); console.log(JSON.stringify(m.readResidentItemFiles(${JSON.stringify(dir)}, "triage").items.map((i) => i.id)));`], { encoding: "utf8", timeout: 10_000 });
+	assert.equal(run.error?.code ?? null, null, "it answered before its deadline");
+	assert.equal(run.status, 0, run.stderr);
+	assert.deepEqual(JSON.parse(run.stdout), ["a1"]);
 });

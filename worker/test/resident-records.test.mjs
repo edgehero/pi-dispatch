@@ -273,3 +273,21 @@ test("issue #1359: a resident's segment logs on this host, newest first with the
 	assert.equal(RESIDENT_LOG_LINES_SHOWN, 100);
 	assert.equal(RESIDENT_LOG_CAP_BYTES, 16 * 1024 * 1024);
 });
+
+test("issue #1359: a FIFO where a segment's log or a month's audit file belongs is refused at once, never waited on", async () => {
+	const { execFileSync, spawnSync } = await import("node:child_process");
+	const logs = tempDir("resident-logs-fifo-");
+	fs.mkdirSync(join(logs, "residents"), { recursive: true });
+	execFileSync("mkfifo", [residentLogPath(logs, "triage", 50)]);
+	const audit = join(logs, "residents", "audit");
+	fs.mkdirSync(audit, { recursive: true });
+	const month = new Date(Date.UTC(2026, 9, 8)).toISOString().slice(0, 7);
+	execFileSync("mkfifo", [join(audit, `${month}.jsonl`)]);
+	// In a child with a deadline: a blocking open would hang this whole file, where the child's timeout says so.
+	const records = new URL("../src/resident-records.mjs", import.meta.url).href;
+	const script = `const m = await import(${JSON.stringify(records)}); let tail; try { m.readResidentLogTail(${JSON.stringify(logs)}, "triage", 50); tail = "read"; } catch (e) { tail = e.code; } const rows = m.readResidentAuditRows(${JSON.stringify(logs)}, "triage", { now: () => Date.UTC(2026, 9, 8, 12) }); console.log(JSON.stringify({ tail, audit: rows.unreadable ?? "read" }));`;
+	const run = spawnSync(process.execPath, ["--input-type=module", "-e", script], { encoding: "utf8", timeout: 10_000 });
+	assert.equal(run.error?.code ?? null, null, "it answered before its deadline");
+	assert.equal(run.status, 0, run.stderr);
+	assert.deepEqual(JSON.parse(run.stdout), { tail: "ENOTFILE", audit: "ENOTFILE" });
+});

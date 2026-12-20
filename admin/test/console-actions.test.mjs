@@ -10443,7 +10443,7 @@ test("a delete of a pair through the ticket, audit and CAS pipeline: unpair in o
   // Its Undo, as the banner carries it: each partner by the names it lost, never its entry.
   const back = gone.confirm.json().change.inverse;
   assert.equal(back.action, "resident-add");
-  assert.deepEqual(Object.keys(back.body.partners.labeler).sort(), ["exchange", "expectedDigest", "from", "to"]);
+  assert.deepEqual(Object.keys(back.body.partners.labeler).sort(), ["beforeDigest", "exchange", "expectedDigest", "from", "to"]);
   assert.ok(!JSON.stringify(back.body.partners).includes(dir), "no partner's folder");
   const undone = await c.both(back.action, back.body);
   assert.equal(undone.confirm.status, 200, undone.confirm.text);

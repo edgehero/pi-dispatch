@@ -1056,7 +1056,11 @@ function pairWorld() {
   const dir = tempDir("panel-goldens-pair-");
   const triggersPath = join(dir, "triggers.json");
   nodeFs.writeFileSync(triggersPath, triggersFileText([], RESIDENTS_PAIR_FILE));
-  return actionWorld({ residentEntries: createResidentEntryActions({ paths: { triggersPath }, now: () => NOW }) });
+  // Issue #1359: triage's questions as its page's read gives them, one open, one answered and not yet in its inbox, so the
+  // delete's preview says what its worker withdraws (the action's own count, `residentQuestionsWaiting`).
+  const questions = new Map([["q1", { id: "q1", state: "open" }], ["q2", { id: "q2", state: "answered" }], ["q3", { id: "q3", state: "delivered" }]]);
+  const fleet = { residentLivingPage: async (name) => ({ read: { page: null }, questions: name === "triage" ? { records: questions } : null }) };
+  return actionWorld({ fleet, residentEntries: createResidentEntryActions({ paths: { triggersPath }, now: () => NOW }) });
 }
 
 /** Watch for an operator, with the file's own read of its rules and sources, so each form is drawn. */

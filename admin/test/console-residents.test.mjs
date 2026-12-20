@@ -1193,7 +1193,8 @@ test("issue #1359: its status line says its state, how long, its machine, its be
   // Paused by a person on a spent day: spent, and never "it runs without its model key".
   const paused = await readResidentsView({ triggersPath: deployment().triggersPath, redis: {}, now: NOW, read: async () => ({ ...RESIDENTS_READ, residents: [{ ...RESIDENTS_READ.residents[0], status: { ...RESIDENTS_READ.residents[0].status, state: "paused", reason: "paused", segment: null }, paused: { by: "ops", at: new Date(NOW).toISOString(), kind: "person" } }, RESIDENTS_READ.residents[1]] }) });
   const stopped = textOf(residentStatusLine(viewOf(paused)));
-  assert.match(stopped, /Its day is spent\. Its day hold is spent\./);
+  assert.match(stopped, /Its day is spent until 00:00 UTC\./);
+  assert.equal(stopped.match(/spent/g).length, 1, "said once");
   assert.doesNotMatch(stopped, /runs without its model key/);
   assert.match(stopped, /Paused at 2026-10-08 15:39 UTC: a person's pause, by ops\. Resume starts it from its entry\./);
   assert.match(textOf(residentStatusLine(viewOf(paused, { role: "viewer" }))), /Paused at 2026-10-08 15:39 UTC: a person's pause\./, "a viewer reads no one's name");

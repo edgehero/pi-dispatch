@@ -3011,10 +3011,10 @@ writes retain their existing interactive confirmation. This adds no unattended p
   entries name in their `exchange` or `messages` says which and how, and offers `resident-delete` with `unpair`, which
   takes it out of each of them in the same write (its preview says each of them restarts in a new segment and how many
   open questions are withdrawn; its audit's second row names them), its Undo (`resident-add` with `partners`) carrying
-  each of them by the names it lost and the digest the delete left it with alone, never its entry, and merging the name
-  back, refused where one changed since. Its log is drawn newest first, and a window of its end with no whole line in
+  each of them by the names it lost, the digest the delete left it with and the digest it had before alone, never its
+  entry, and merging the name back, refused where one changed since or would not come back exactly as it was. Its log is drawn newest first, and a window of its end with no whole line in
   it draws none. Messages folds, for an operator on its own machine, the text of each item its worker read for it as it
-  got it, marked as from outside. A page read for the fleet chat (`dispatch_page`) holds no log, no entry text and no
+  got it, its own title, body and comments quoted, marked as from outside. A page read for the fleet chat (`dispatch_page`) holds no log, no entry text and no
   item text. Pause applies at once with its Undo (`atOnce`). Spend's week is "at least" where its newest segments all
   started after Monday. An agent token's Messages for an entry that declares none says so. Acceptance:
   `admin/test/console-residents.test.mjs`,

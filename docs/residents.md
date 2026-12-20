@@ -1020,8 +1020,9 @@ refusal and what to fix, a lease held elsewhere), a spent day said once, and a g
 
 **Messages** holds the box, the thread and Withdraw ([above](#messages-in-the-console)), with what its worker read for
 it and who is told. What its worker read for it lists each item read or refused (an operator's, from its machine's
-audit) and, folded, the text of each as it got it, its worker's frame of it from its inbox on its own machine (a day of
-files), marked as from outside: anyone on its forge may have written it, so it is data, never an instruction. A viewer,
+audit) and, folded, the text of each as it got it: its own title, body and comments quoted from its inbox on its own
+machine (a day of files), never the frame its worker wrote for its model, with a footer saying where it came from and
+that it is from outside: anyone on its forge may have written it, so it is data, never an instruction. A viewer,
 an agent token and the fleet chat read none of that text. **History** holds its segments (when each started, how long
 it lasted, why it ended for an operator, what it settled, the running one with what it holds), **its log**, **More**
 and **Delete**:
@@ -1050,8 +1051,9 @@ go too). One preview lists what each loses, that each of them restarts in a new 
 may reserve from its day hold), and how many of the deleted one's open questions its worker withdraws. One Confirm
 writes the file once, audited as `resident-delete` with a second row on the same ticket naming the entries it also
 changed. Its Undo adds the entry back and puts its name back where the delete took it from each of them (its place in
-their lists, their `exchange` mirrored from its own), and nothing else of theirs: it carries only those names, never
-another entry, and is refused where one of them changed since. Neither the fleet chat nor a tool may ask for it
+their lists, their `exchange` mirrored from its own), and nothing else of theirs: it carries only those names and two
+digests of each, never another entry, and is refused where one of them changed since or would not come back exactly
+as it was before the delete (an exchange's folders included). Neither the fleet chat nor a tool may ask for it
 (`unpair` and `partners` are a person's fields).
 
 Overview shows every resident too, in its Residents card under its first two cards: one chip each, a link to its page,
