@@ -362,13 +362,16 @@ export function makeWorkflowRuntime({ store, triggersPath, readFile = nodeFs.rea
 /**
  * A person's control of one workflow (the console's `workflow-pause`, `-resume`, `-cancel`): pause stops its wakes,
  * resume wakes it at once where its configuration is unchanged (a changed one is refused, never re-armed), cancel ends
- * it and deletes its checkpoint. `{ ok, phase }` or `{ refusal }`.
+ * it and deletes its checkpoint. `{ ok, phase }` or `{ refusal }`. `expectGen` (issue #1359) is the record's `gen` the
+ * person's preview read: a record written since (a step, a wake, another person) is refused with `changed`, never acted
+ * on as it is now, so a paid resume cannot pay for a step its preview did not name.
  */
-export async function controlWorkflow(store, { dispatcher, wfId, action, now = Date.now }) {
+export async function controlWorkflow(store, { dispatcher, wfId, action, now = Date.now, expectGen = null }) {
 	const id = dispatcher?.id;
 	for (let attempt = 0; attempt < 4; attempt += 1) {
 		const r = await store.read(id, wfId);
 		if (!r) return { refusal: "No workflow has that id." };
+		if (expectGen !== null && (r.gen ?? 0) !== expectGen) return { refusal: "The workflow changed since the preview.", changed: true };
 		let next = null;
 		let checkpoint;
 		if (action === "pause") {
@@ -387,6 +390,7 @@ export async function controlWorkflow(store, { dispatcher, wfId, action, now = D
 		const written = await store.transition(id, wfId, r.gen ?? 0, next, checkpoint === undefined ? {} : { checkpoint });
 		if (written === "ok") return { ok: true, phase: next.phase, from: r.phase };
 		if (written !== "stale") return { refusal: "The workflow could not be changed." };
+		if (expectGen !== null) return { refusal: "The workflow changed since the preview.", changed: true };
 	}
 	return { refusal: "The workflow kept changing; try again." };
 }

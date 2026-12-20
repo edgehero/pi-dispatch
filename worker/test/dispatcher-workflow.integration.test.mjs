@@ -194,8 +194,17 @@ test("issue #789: the whole-workflow bounds hold: its dollars, its steps and its
 	// Raising the bound it stopped at is no configuration change: a person may resume it under the new bound.
 	const raised = { ...dispatcher, workflow: { ...dispatcher.workflow, limits: { ...dispatcher.workflow.limits, maxUsdPerWorkflow: "0.50", maxUsdPerWorkflowMicros: 500000 } } };
 	assert.equal(workflowConfigDigest(raised), workflowConfigDigest(dispatcher));
-	assert.deepEqual(await controlWorkflow(e.store, { dispatcher: raised, wfId, action: "resume", now: e.at }), { ok: true, phase: "waiting", from: "review" });
-	assert.deepEqual(await controlWorkflow(e.store, { dispatcher, wfId, action: "cancel", now: e.at }), { ok: true, phase: "cancelled", from: "waiting" });
+	// Issue #1359: a person's act carries the record's `gen` its preview read, and a record written since is refused, never acted
+	// on as it is now: each of the three acts, the record unchanged by the refusal.
+	const previewed = (await e.store.read("release-watch", wfId)).gen;
+	for (const action of ["pause", "resume", "cancel"]) assert.deepEqual(await controlWorkflow(e.store, { dispatcher: raised, wfId, action, now: e.at, expectGen: previewed - 1 }), { refusal: "The workflow changed since the preview.", changed: true }, action);
+	assert.equal((await e.store.read("release-watch", wfId)).phase, "review");
+	assert.equal((await e.store.read("release-watch", wfId)).gen, previewed);
+	assert.deepEqual(await controlWorkflow(e.store, { dispatcher: raised, wfId, action: "resume", now: e.at, expectGen: previewed }), { ok: true, phase: "waiting", from: "review" });
+	const resumedGen = (await e.store.read("release-watch", wfId)).gen;
+	assert.equal(resumedGen > previewed, true);
+	assert.deepEqual(await controlWorkflow(e.store, { dispatcher, wfId, action: "pause", now: e.at, expectGen: previewed }), { refusal: "The workflow changed since the preview.", changed: true }, "a pause previewed before the resume");
+	assert.deepEqual(await controlWorkflow(e.store, { dispatcher, wfId, action: "cancel", now: e.at, expectGen: resumedGen }), { ok: true, phase: "cancelled", from: "waiting" });
 	assert.equal(await e.store.readCheckpoint("release-watch", wfId), null);
 	// Age: past maxAgeHours the next step expires the workflow.
 	await e.runtime.admitEvents({ doc, rule: ruleOf(doc, "deploys"), findingId: "f-b2", finding: finding("deploys") });
