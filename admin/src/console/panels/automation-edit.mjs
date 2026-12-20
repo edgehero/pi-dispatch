@@ -83,7 +83,7 @@ export const EDIT_WORDS = Object.freeze({
   linked: "From a link's fields: they are filled in, and every one is yours to change. Nothing is saved until you preview it and press Save.",
   drafted: "From the Assistant's proposal: its fields are filled in, and every one is yours to change. Nothing is saved until you preview it and press Save.",
   offTitle: "In a sentence, with no Assistant",
-  offText: "No Assistant is set up here, so the form is filled by hand: fill in the fields below. Everything on this page works without one.",
+  offText: "No Assistant is set up here, so you fill in the form yourself: the fields below. Everything on this page works without one.",
   offFoot: "The fields start empty, and every one is yours to fill.",
   setUp: "Set up the Assistant",
   partsTitle: "Read it back",
