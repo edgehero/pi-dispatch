@@ -4334,12 +4334,15 @@ would get, with Delete at its foot. In order:
   each machine's own answer marked the same, only here, differs or unknown, and what its newest run that kept a record had.
   Change it opens the form on the Edit tab, Ask each machine again opens Fleet, and Prepare a sandbox as this automation
   opens Sandboxes with it chosen.
-- **Delete this automation** (`automation-delete`, a person's alone: no tool, no agent token, no card of the fleet chat). It
-  has no Undo, so its preview holds every line it deletes, with Copy, and names the tasks in line it cancels, what finishes,
-  the rows it renumbers and its merge grant, audited as `trigger-delete`. A page drawn over another entry, or a file changed
-  since the preview, is refused before anything is written. Its Confirm writes the file and then cancels each task in line
-  through the queued cancel's own check, each held to what the preview found; one that started since is said and not
-  cancelled. Pasting its lines on New automation waits for #1456.
+- **Delete this automation** (`automation-delete`), the one way to delete one, a person's alone: Settings' Delete opens this
+  card, and the pi tool and the fleet chat say where it is and delete nothing (`trigger-delete` is only the Undo of an add).
+  It has no Undo, so its preview holds every line it deletes, with Copy, and names the tasks in line it cancels (each held to
+  the entry that queued it, never only to its row's number), what each cancel ends, the runs waiting on a person whose
+  question or approval ends with it, the rows it renumbers, that the later rows' questions and approvals end too, and its
+  merge grant, audited as `trigger-delete`. A page drawn over another entry, a file changed since the preview, or a line that
+  holds another job than the preview listed is refused before anything is written. Its Confirm writes the file, then cancels
+  each task through the queued cancel's own check, and says how many of how many it cancelled: one it could not cancel may
+  still run, since a worker does not refuse a job whose row is gone. Pasting its lines on New automation waits for #1456.
 
 A viewer reads the runs, their outcomes and costs and every row of what its jobs get, with no reason code, title or button.
 An agent token reads ids, outcomes, times and counts, and no row of what its jobs get. A read-only console draws no button.

@@ -39,7 +39,8 @@ const read = (fs, jobs, { index = 0, ...opts } = {}) => readTriggerSkew({ index,
 test("a continuation whose asker's flow the file changed is named by the question check's reason, and nothing else of it leaves the read", async () => {
   const store = storeOf({ records: { [QID]: record() } });
   const changed = await read(fileFs(withRun(0, { flow: "triage" })), { [CONTINUATION_ID]: { data: continuation(), timestamp: AT + 1 } }, { questionStore: store });
-  assert.deepEqual(changed, { rows: [{ jobId: CONTINUATION_ID, queue: "pi-jobs", reason: "question-policy-changed" }], queued: [{ jobId: CONTINUATION_ID, queue: "pi-jobs" }], incomplete: false });
+  // Queued under the flow the file no longer holds: not this entry's as it stands (issue #1359 row 4), so a Delete keeps it.
+  assert.deepEqual(changed, { rows: [{ jobId: CONTINUATION_ID, queue: "pi-jobs", reason: "question-policy-changed" }], queued: [{ jobId: CONTINUATION_ID, queue: "pi-jobs", own: false }], incomplete: false });
   assert.doesNotMatch(JSON.stringify(changed), /PRIVATE|review|triage/);
   // The control: the file as it stands keeps the asker, so the continuation claims its record and runs.
   assert.deepEqual((await read(fileFs(LIVE), { [CONTINUATION_ID]: { data: continuation() } }, { questionStore: store })).rows, []);

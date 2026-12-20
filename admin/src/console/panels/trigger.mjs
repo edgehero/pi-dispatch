@@ -4,35 +4,23 @@ import { triggerWhoMayFire } from "../../trigger-policy.mjs";
 import { TRIGGER_GETS_WORDS } from "../../trigger-gets-view.mjs";
 import { triggerGetsDrawn, triggerGetsHolds } from "./trigger-gets.mjs";
 import { hrefOf } from "../addresses.mjs";
-import { outcomeWord, reasonWords, recordReason, refusalLine, refusedJobWords } from "../../words.mjs";
+import { refusalLine } from "../../words.mjs";
 import { planTriggerAdd } from "../../write-plans.mjs";
 import { triggerBundleOf } from "../../read-model.mjs";
 import { BACKENDS } from "@edgehero/pi-dispatch/backends";
 import { triggerSandboxHosts } from "../trigger-sandbox.mjs";
-import { reserveText } from "../actions.mjs";
 import { PR_ACTIONS } from "@edgehero/pi-dispatch/triggers";
 import { AUTOMATION_NAME_MAX } from "@edgehero/pi-dispatch/automation-name";
-import { scheduleOffInstalledText } from "../../trigger-list.mjs";
-import { fileRefused, fileTrouble } from "./config.mjs";
+import { fileTrouble } from "./config.mjs";
 import { html as escapedHtml } from "../html.mjs";
 // Keep indented source readable without emitting whitespace-only lines when an optional fragment is absent.
 const html = (strings, ...values) => escapedHtml(strings.map(s => s.replace(/[ \t]*\n[ \t]*/g, "\n")), ...values);
 import * as ui from "../kit.mjs";
-import { noChangeText, canAct, changesOffered, shownPath, runLink, moneyHtml, exactTimeHtml, schedulesShort, waitingFloor } from "./common.mjs";
-import { actForm, field, area, table, facts, editor } from "./config-ui.mjs";
+import { noChangeText, canAct, changesOffered, schedulesShort } from "./common.mjs";
+import { actForm, field, area, facts, editor } from "./config-ui.mjs";
 import { TRIGGER_RUN_PERSON_KEYS } from "../../file-form-fields.mjs";
 const card = (title, body) => ui.card({ title, body });
 const detail = (v) => v.data?.triggerDetail ?? {};
-/**
- * Why this trigger's jobs in line are a floor, in the waiting read's own words (issue #1037: a list not read, a set of
- * queues that may be short, a bound), or nothing over a read that is whole. The page said "none in view" and a bare
- * count of jobs that would be refused over each of them.
- */
-const queuedFloorText = (v, d) => {
-  if (d?.queuedIncomplete !== true) return "";
-  const floor = waitingFloor(v.data?.snapshot?.waiting);
-  return floor === null ? "" : ` ${floor.text}`;
-};
 // The row at this place in the file, as the snapshot's detail found it by the index each row carries, or with Valkey down the row the card read from the
 // file itself, since nothing about that row needs Valkey. REJECTED: the display list's place, which skips an entry it cannot use: with one above it, this
 // page drew the next row's facts and its Delete under this row's number, while the action refused this row.
@@ -72,15 +60,6 @@ export const FORGE_UNREAD_HINT = "Which forges are configured here could not be 
 export const SCHEDULE_UNREAD = "not known (the schedule could not be read)";
 /** The stall cap where neither a snapshot nor the file views hold it. */
 export const STALL_CAP_UNREAD = "a cap that could not be read";
-/**
- * A schedule's stall cap: the detail's own, else from whichever of the snapshot and the file views was read (it is a
- * deployment setting, `schedulerStallMax`, which the Triggers page counts the same way), else not read.
- */
-const stallCapOf = (v, d) => {
-  if (Number.isFinite(d.cron?.stallLimit)) return d.cron.stallLimit;
-  const held = v.data?.snapshot ?? v.data?.files ?? null;
-  return held === null ? STALL_CAP_UNREAD : (Number.isSafeInteger(held.schedulerStallMax) ? held.schedulerStallMax : 2) + 1;
-};
 /** The trigger's bundle where neither the snapshot nor the files could say: never "no declared project bundle". */
 export const BUNDLE_UNREAD = "not known: the project bundles could not be read";
 // Issue #879: said beside the offer where a GitHub trigger added now would be the one that makes the receiver serve
@@ -150,61 +129,7 @@ export function triggerOn(v) {
     ])}${t.type === "comment" && t.runKind !== "local" ? t.off === true ? html`<p>${COMMENTS_OFF_TEXT}</p>` : html`<p>Write ${t.phrase ? html`<code>${`${t.phrase} <flow>`}</code>` : "its phrase and a flow"} to choose another flow named by a trigger in this file. Otherwise this trigger's default flow runs.</p>` : null}${switchAndName(v, t)}`,
   );
 }
-function tLocalEventState(v, d) {
-  const t = trigger(v);
-  if (t?.runKind !== "local") return null;
-  if (d.localEvent?.unreadable || d.localEvent === undefined) return html`<p>Local command state is unavailable; no idle state is inferred.</p>`;
-  const state = d.localEvent.status;
-  if (!state) return html`<p>No local command generation is pending or active.</p>`;
-  return html`${facts([
-    ["Current generation", state.current ? html`${runLink(state.current.jobId)}: ${isAgent(v) ? AGENT_UNREAD : state.current.blocked === "queue-job-missing" ? "Queue job missing; reconcile runtime before clearing signal state" : state.current.cancelled ? "cancelled" : state.current.phase}, ${state.current.count} matching events; due ${exactTimeHtml(state.current.dueAt)}` : "none"],
-    ["Pending follow-up", state.next ? html`${runLink(state.next.jobId)}: ${state.next.count} matching events; due ${exactTimeHtml(state.next.dueAt)}` : "none"],
-  ])}`;
-}
 
-export function triggerRuns(v) {
-  // Runs are matched by what the row says, so with no row in the snapshot neither "no runs" nor "the queue could not be read" is known, whatever the
-  // history and the queue hold: the file failed, or the row is not there. REJECTED: drawing the card's zeroes, which denied a run that exists. A file
-  // that does not load still gives the page its row, so that one says it. Valkey down is `othersUnread`, and those words are the card's own below.
-  if (!v.data?.triggerDetail && !othersUnread(v)) return trigger(v) ? card("Runs it started", html`<p>This page could not match runs to this row, so it says nothing of them.</p>`) : null;
-  const d = detail(v);
-  const rows = d.lastRuns ?? [];
-  return card(
-    "Runs it started",
-    html`<p>
-        <b
-          >${d.historyIncomplete ? "at least " : ""}${d.count24h ??
-          "unknown"}</b
-        >
-        ${d.count24h === 1 ? "run" : "runs"} in the last 24 hours · ${d.historyIncomplete ? "at least " : ""}${moneyHtml(d.cost24hMicros)} metered
-        spend${d.costIncomplete
-          ? " (metered portion only; some runs have no cost)"
-          : ""}.
-      </p>${tLocalEventState(v, d)}
-      ${table(
-        "Last five trigger runs",
-        ["Run", "Project", "Outcome", "Reason"],
-        rows.map(
-          (r) =>
-            html`<tr>
-              <td>${runLink(r.jobId)}</td>
-              <td>${r.project ?? r.target ?? "-"}</td>
-              <td>${outcomeWord(r.outcome, recordReason(r)).word ?? r.outcome ?? "-"}</td>
-              <td>${recordReason(r) ? reasonWords(recordReason(r)).sentence ?? `No explanation is available for ${recordReason(r)}.` : "No reason was recorded."}</td>
-            </tr>`,
-        ),
-        // A mirror that did not answer (`historyUnread`, issue #988) is a history not read, as with Valkey down: never "no runs".
-        (Array.isArray(d.history) || !othersUnread(v)) && d.historyUnread !== true ? "No runs were found in the available history." : TRIGGER_GETS_WORDS.historyUnread,
-      )}
-      ${trigger(v)?.runKind === "local" ? null : html`<p>
-        Jobs in line now:
-        ${(d.queued ?? []).map((j) => runLink(j.jobId ?? j.id))}${d.queued
-          ?.length
-          ? d.queuedIncomplete ? " and there may be more" : null
-          : d.queued == null ? "unavailable; the queue could not be read" : d.queuedIncomplete ? "none found, and a job may be missing" : "none in view"}.${queuedFloorText(v, d)}
-      </p>`}`,
-  );
-}
 /**
  * The fields of a trigger's `run`, in three groups, and each key has one editor: `CARD_FIELDS` on What its jobs get (`p-trigger-gets`),
  * `EDIT_FIELDS` on the Edit form (`p-trigger-edit`), and `HAND_FIELDS` under Set by a person here (issue #1293: it said "By hand", which
@@ -420,99 +345,12 @@ export function triggerEdit(v) {
  * schedule was not published, which nobody read.
  */
 const schedulePartUnread = (v, d) => d.cron?.next == null && schedulesShort(v.data?.snapshot);
-const SCHEDULE_PART_UNREAD = "not known (not every queue's schedules could be read, so this one may be registered)";
-export function triggerKinds(v) {
-  const t = trigger(v);
-  if (!t) return null;
-  const d = detail(v);
-  return card(
-    "Other kinds",
-    html`${t.type === "cron" && t.off === true && d.cron?.next == null
-      ? html`<p>Switched off, so Fire now refuses it. Its schedule: ${!v.data?.snapshot ? SCHEDULE_UNREAD : schedulePartUnread(v, d) ? SCHEDULE_PART_UNREAD : "not installed"}.</p>`
-      : t.type === "cron"
-      ? html`<p>
-            ${t.off === true ? `${scheduleOffInstalledText(v.data?.snapshot?.hostBudgets)} ` : null}Next fire: ${schedulePartUnread(v, d) ? "not known" : exactTimeHtml(d.cron?.next ?? t.next)}. Health:
-            ${d.cron?.next == null ? (v.data?.snapshot ? (schedulePartUnread(v, d) ? SCHEDULE_PART_UNREAD : "not known (schedule not published)") : SCHEDULE_UNREAD) : d.cron.overdueMs > 0 ? "overdue" : "on time"}; stalls
-            ${t.stalls ?? d.cron?.stalls ?? "not known"} of ${stallCapOf(v, d)}.
-          </p>
-          ${changesOffered(v)
-            ? v.data?.triggerFireCheck?.refusal
-              ? html`<p>${v.data.triggerFireCheck.refusal}</p>`
-              : v.data?.triggerFireCheck?.plan
-                ? html`<p>
-                      ${v.data.triggerFireCheck.plan.summary ?? "Fire this schedule once."}
-                      Paid: ${reserveText(v.data.triggerFireCheck.plan.reserve)}
-                    </p>
-                    ${actForm("trigger-fire", {
-                      hidden: [["index", v.query.index, "int"]],
-                      // Issue #1126: optional; left empty, the trigger fires now, as before.
-                      fields: field("after", "Run after (optional)", { placeholder: "2026-12-01 or 2026-12-01T08:00Z", max: 64, hint: "Holds this run until then (a bare date is 00:00 UTC). At that moment the worker reads the trigger again. Empty fires now." }),
-                      label: "Fire now",
-                    })}`
-                : html`<p>${v.data?.triggerFireCheck?.unreachable ? "Fire now could not be checked: the deployment's queue did not answer. Reload the page to check again." : "Fire now cannot be checked here."}</p>`
-            : null}`
-      : html`<p>
-          ${t.once
-            ? t.disarmed
-              ? `Spent by ${t.disarmed.jobId ?? "a run"}: it matches nothing until a person arms it again, and keeps its row.`
-              : "One-shot armed."
-            : "This trigger is not a schedule or a one-shot."}
-        </p>${t.once && t.disarmed && changesOffered(v) && typeof v.data?.triggerGets?.pageDigest === "string" && Number.isSafeInteger(v.query?.index)
-          ? actForm("trigger-arm", { hidden: [["index", v.query.index, "int"], ["pageDigest", v.data.triggerGets.pageDigest]], label: "Arm again" })
-          : null}`}`,
-  );
-}
 /**
  * How many jobs in line this trigger's change would refuse (issue #1073). Over a queue check that was incomplete and saw
  * none, the count is not known, where it said "At least 0 jobs"; a count agrees with its noun; and why the check was
  * incomplete is said once, under "Jobs in line now", where it was said there and again here.
  */
 export const SKEW_UNKNOWN_TEXT = "Whether a job in line would be refused now is not known: the queue check was incomplete.";
-function skewText(d) {
-  const n = d.skewed?.length ?? 0;
-  const jobs = `${n} ${n === 1 ? "job" : "jobs"} in view would be refused now.`;
-  if (d.skewIncomplete !== true) return jobs;
-  return n === 0 ? SKEW_UNKNOWN_TEXT : `At least ${jobs} The queue check was incomplete.`;
-}
-/**
- * What a change does to the questions a trigger that asks in fresh mode asked (issue #1140): the question check holds each
- * to the trigger's event type, forge, flow and ask mode, and to what started the run that asked (`askerEntryOf`), at its next check for an open one and at
- * the pickup of the run an answer queued.
- */
-export const QUESTION_RECHECK_TEXT = "A question this trigger asked is withdrawn at its next check, and the run its answer queued is refused, once this trigger's event, forge, flow or ask mode changes, or the label or phrase that started the run is taken off it.";
-/**
- * What a change does to a gated trigger's approvals (issue #1141): the approval check holds a queued job and a parked
- * request to the trigger's gates, their deadline and raise, and its job cap (`approvalConfigDigest`).
- */
-export const APPROVAL_RECHECK_TEXT = "A change to this trigger's gates, their deadline or raise, or its job cap refuses its queued jobs, and cancels each parked approval when it is answered or reaches its deadline.";
-export function triggerChange(v) {
-  const t = trigger(v);
-  return card(
-    "Before you change it",
-    html`<p>
-        ${t?.runKind === "local" ? "Each queued generation is bound to this reviewed trigger definition. Changing or deleting it retires the old generation before another container starts. Running commands finish; later events use the new definition." : t?.mayMerge === true ? "A queued job with merge permission runs only while its reviewed trigger remains unchanged. A job queued without it does not gain permission from a later edit." : html`A job already in line keeps what it was queued with and runs without a
-        change here, unless this trigger has gained a narrowing field the job
-        lacks, such as a list of models, a cap or a server: then it is refused.`}
-        Random jobs recheck this trigger's current pool and allowed-model list before starting.
-        A changed pool or a candidate no longer allowed refuses the old queued policy.${t?.awaitInput === true && t?.resume !== true ? ` ${QUESTION_RECHECK_TEXT}` : ""}${Array.isArray(t?.gates) ? ` ${APPROVAL_RECHECK_TEXT}` : ""}
-        Adding or deleting a row renumbers the rows after it.
-      </p>
-      <p>
-        ${t?.runKind === "local" ? "Current and pending generation state is shown in Runs it started." : !t || detail(v).skewed == null
-          ? (detail(v).skewReason ??
-            "Jobs that would be refused cannot be checked here.")
-          : skewText(detail(v))}
-      </p>
-      <p>${othersUnread(v) ? TRIGGER_GETS_WORDS.othersUnread : fileTrouble(v.data?.snapshot?.triggers, "triggers file", v.data?.snapshot) ?? fileRefused(v.data?.snapshot?.triggers, "triggers file", v.data?.snapshot) ?? (t ? "This console loads the triggers file." : null)}</p>
-      ${(detail(v).skewed ?? []).map(job => html`<p>${runLink(job.jobId)} ${refusedJobWords(job)}</p>`)}
-      ${t && changesOffered(v)
-        ? actForm("trigger-delete", {
-            hidden: [["index", v.query.index, "int"]],
-            label: `Delete row ${v.query.index + 1}`,
-          })
-        : null}`,
-  );
-}
 export function triggerAdd(v) {
   if (v.readOnly)
     return card(

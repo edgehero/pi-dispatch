@@ -23,7 +23,10 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   "setting-unset": rule("confirm", "Unsetting can restore a larger inherited limit.", "dispatch_set"),
   "trigger-add": rule("confirm", "A trigger acts later and can widen a reviewed narrowing.", "dispatch_trigger_add"),
   "trigger-edit": rule("confirm", "Only turning existing execution flags off is unattended.", "dispatch_trigger_edit"),
-  "trigger-delete": rule("confirm", "Deleting and adding can remove a reviewed narrowing.", "dispatch_trigger_delete"),
+  // Issue #1359 row 4 (the coordinator's decision of 20 Dec): one way to delete an automation, `automation-delete` on its History
+  // tab, whose preview names the tasks in line it cancels. `trigger-delete` stays only as the Undo of `trigger-add`, a person's;
+  // the tool and the fleet chat are told where a person deletes one.
+  "trigger-delete": rule("person", "A person deletes an automation on its History tab, whose preview names the tasks in line it cancels"),
   // Issue #1359 (decision 4 of 15 Dec): an automation's Delete from its History tab cancels the tasks it has in line and has no
   // Undo, so it is a person's alone, from the page that showed them: no tool, no agent token and no card of the fleet chat.
   "automation-delete": rule("person", "Deleting an automation cancels its tasks in line and has no Undo; a person does it from its page."),

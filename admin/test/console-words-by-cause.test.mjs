@@ -5,7 +5,6 @@ import { DEPLOYMENT_UNREAD_WORDS, SNAPSHOT_MISSING, UNREAD_FAULT_TEXT, noChangeT
 import { OVERVIEW_UNREAD_HEADLINE, OVERVIEW_UNREAD_TEXT } from "../src/console/panels/overview.mjs";
 import { FILES_ONLY_TEXT } from "../src/console/panels/config-ui.mjs";
 import { SECRETS_FILES_ONLY_TEXT } from "../src/console/panels/secrets.mjs";
-import { SKEW_UNKNOWN_TEXT, triggerChange } from "../src/console/panels/trigger.mjs";
 import { RUNS_TRIGGER_ROW_ONLY, runsTableModel } from "../src/console/panels/runs.mjs";
 import { parseRunFilter, runMatches, triggerFilterValueOf, triggerIdentityOf } from "../src/run-filter.mjs";
 import { agentReadProjection } from "../src/agent-read.mjs";
@@ -103,15 +102,6 @@ test("an agent's copy keeps the cause and the code, so its page says what an ope
   assert.deepEqual(agentReadProjection({ snapshotFailure: { kind: "error", code: "WRONGTYPE" } }).snapshotFailure, { kind: "error", code: "WRONGTYPE" });
   assert.deepEqual(agentReadProjection({ snapshotFailure: { kind: "fault", code: "<b>" } }).snapshotFailure, { kind: "fault", code: null });
   assert.equal(agentReadProjection({ snapshotFailure: { kind: "anything" } }).snapshotFailure, undefined);
-});
-
-test("a trigger's skew: not known over a check that saw none, a floor over one that saw some, and a count that agrees with its noun", () => {
-  const change = (skewed, skewIncomplete) => wordsOf(triggerChange({ query: { index: 0 }, role: "viewer", data: { snapshot: { triggers: { triggers: [] } }, triggerDetail: { trigger: { type: "label", index: 0 }, skewed, skewIncomplete } } }));
-  assert.ok(change([], true).includes(SKEW_UNKNOWN_TEXT) && !change([], true).includes("At least 0"));
-  assert.ok(change([{ jobId: "gh-1" }], true).includes("At least 1 job in view would be refused now. The queue check was incomplete."));
-  assert.ok(change([{ jobId: "gh-1" }, { jobId: "gh-2" }], false).includes("2 jobs in view would be refused now."));
-  assert.ok(change([{ jobId: "gh-1" }], false).includes("1 job in view would be refused now."));
-  assert.ok(change([], false).includes("0 jobs in view would be refused now."), "a check read whole that saw none: zero");
 });
 
 test("?trigger= finds a forge trigger's runs by its row and its identity, and a row alone still finds by row and says so", () => {

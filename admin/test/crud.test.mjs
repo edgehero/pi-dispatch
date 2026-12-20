@@ -564,13 +564,14 @@ test("dispatch_trigger_add: a webhook trigger keeps the model it was given (#502
   assert.equal(read(path).triggers.length, 1);
 });
 
-test("dispatch_trigger_delete: out-of-range index throws and writes nothing", async () => {
+// Issue #1359 row 4: one way to delete an automation, on its History tab; the tool says where, and deletes nothing.
+test("dispatch_trigger_delete deletes nothing: it says a person deletes an automation on its History tab", async () => {
   const path = tmpTriggers({ triggers: [{ on: { type: "label", any: ["a"] }, run: { kind: "github", flow: "f" } }] });
   process.env.PI_TRIGGERS_FILE = path;
   const { ctx } = toolCtx({ answer: true });
-  await assert.rejects(
-    () => toolByName("dispatch_trigger_delete").execute("id", { index: 9 }, undefined, undefined, ctx),
-    /no trigger at index/,
+  for (const index of [0, 9]) await assert.rejects(
+    () => toolByName("dispatch_trigger_delete").execute("id", { index }, undefined, undefined, ctx),
+    /A person deletes an automation on its History tab/,
   );
   assert.equal(read(path).triggers.length, 1);
 });

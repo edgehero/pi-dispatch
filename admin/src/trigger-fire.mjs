@@ -54,7 +54,7 @@ export async function planTriggerFire({
   index, triggersPath, url, env = {}, grantsEnv = process.env, overlay = {}, modelEndpoints = null,
   builtinModel = () => null, notional = null, fs = nodeFs, queueFn = makeQueue, parseConnectionFn = parseConnection,
   loadSchedulesFn = loadSchedules, admissionFn = checkDispatchRun, now = Date.now, planTimeoutMs = PAID_PLAN_TIMEOUT_MS, lookAlready = false,
-  after = null, allowRoadmap = false,
+  after = null, allowRoadmap = false, pageDigest = null,
 } = {}) {
   if (!Number.isSafeInteger(index) || index < 0) return { refusal: "index must be a non-negative trigger index. Nothing was queued." };
   if (typeof triggersPath !== "string" || triggersPath === "") return { refusal: "The triggers file is not known here (PI_TRIGGERS_FILE). Nothing was queued." };
@@ -66,6 +66,9 @@ export async function planTriggerFire({
     // invalid deployment into a partial list of runnable schedules.
     const schedules = loadSchedulesFn({ triggersFile: triggersPath, maxCostUsd: env.PI_MAX_COST_USD || null }, { readFileSync: () => source, existsSync: (p) => fs.existsSync(p), fleet: Boolean(env.PI_WORKER_NAME) });
     if (!raw) return { refusal: `There is no trigger at row ${index + 1}. Nothing was queued.` };
+    // Issue #1359 row 4: a page's Fire now names the entry it drew (`triggerEntryDigest`, the sha256 of its JSON), so a row
+    // reordered since is refused, as the page's other forms refuse it; a tool names a row and sends none.
+    if (pageDigest !== null && digest(JSON.stringify(raw)) !== pageDigest) return { refusal: "This automation changed since its page was drawn, or the file was reordered: reload its page. Nothing was queued.", status: 409 };
     if (raw.on?.type !== "cron") return { refusal: "Only a cron trigger can be fired now. Nothing was queued." };
     if (raw.off === true) return { refusal: automationOffText(raw, index) };
     schedule = schedules.find((s) => s.schedulerId === raw.on.id);

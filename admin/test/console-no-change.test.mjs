@@ -270,7 +270,7 @@ test("no page of the console draws a form that changes something over a deployme
   assert.ok(unreadPages >= 60, `${unreadPages} pages were drawn over a deployment that was not read`);
   assert.deepEqual([...found].filter(([form]) => !DRAWN_UNREAD.has(form)), [], "a form drawn over a deployment that was not read, and not on the list");
   // The walk sees the forms it must not find: where the deployment was read the same pages draw them.
-  for (const form of ["trigger-edit", "trigger-delete", "trigger-environment-edit", "trigger-add", "project-edit", "project-delete", "model-role-edit", "task-create", "data-trigger-check", "data-triggers-file-check"]) assert.ok(offered.has(form), `${form} is drawn where the deployment was read`);
+  for (const form of ["trigger-edit", "automation-delete", "trigger-environment-edit", "trigger-add", "project-edit", "project-delete", "model-role-edit", "task-create", "data-trigger-check", "data-triggers-file-check"]) assert.ok(offered.has(form), `${form} is drawn where the deployment was read`);
   assert.deepEqual([...DRAWN_UNREAD.keys()], ["data-trigger-check", "data-triggers-file-check", "data-new-task-from", "fleet-pause", "fleet-resume", "queue-pause", "queue-resume"]);
   for (const [form, why] of DRAWN_UNREAD) assert.ok(typeof why === "string" && why.length > 30, form);
 });

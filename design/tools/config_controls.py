@@ -18,8 +18,8 @@ CONFIG_CONTROLS_CSS = """
 [data-config-controls]{display:contents!important;border:0!important;padding:0!important;margin:0!important}
 .config-form fieldset{border:1px solid var(--line);border-radius:var(--radius-md);min-width:0;padding:16px;display:grid;gap:12px}
 .config-form fieldset[hidden]{display:none}
-[data-page="config"] section,[data-page="trigger-edit"] section,[data-page="trigger-history"] section,[data-page="trigger-add"] section{margin-bottom:20px;min-width:0}
-[data-page="config"] .card,[data-page="trigger-edit"] .card,[data-page="trigger-history"] .card,[data-page="trigger-add"] .card{overflow-wrap:anywhere}
+[data-page="config"] section,[data-page="trigger-edit"] section,[data-page="trigger-add"] section{margin-bottom:20px;min-width:0}
+[data-page="config"] .card,[data-page="trigger-edit"] .card,[data-page="trigger-add"] .card{overflow-wrap:anywhere}
 [data-page="config"] .tbl{min-width:680px;overflow-wrap:normal}
 [data-page="config"] .tbl td{min-width:65px}
 [data-page="config"] .tbl .config-editor{min-width:220px}
@@ -27,6 +27,6 @@ CONFIG_CONTROLS_CSS = """
 [data-page="config"] .tbl .acts{display:flex;gap:8px;align-items:center;flex-wrap:nowrap}
 [data-page="config"] .tbl .btn{white-space:nowrap}
 [data-page="config"] .tbl td:first-child{min-width:40px}
-[data-page="trigger-edit"] pre,[data-page="trigger-history"] pre{white-space:pre-wrap;overflow-wrap:anywhere}
+[data-page="trigger-edit"] pre{white-space:pre-wrap;overflow-wrap:anywhere}
 @media(min-width:1000px){[data-page="trigger-add"] .config-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}[data-page="trigger-add"] .config-form h3,[data-page="trigger-add"] .config-form fieldset,[data-page="trigger-add"] .config-form>p{grid-column:1/-1}}
 """

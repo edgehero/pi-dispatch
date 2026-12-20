@@ -1324,8 +1324,8 @@ function registerTools(pi: ExtensionAPI): void {
     name: "dispatch_trigger_delete",
     label: "pi-dispatch delete trigger",
     description:
-      "Removes a trigger from triggers.json (by array index from dispatch_triggers) and applies it live. The " +
-      "operator must confirm deletion in UI; a headless session cannot delete triggers.",
+      "Deletes nothing: an automation is deleted by a person on its History tab in the console, whose preview names " +
+      "the tasks in line it cancels and holds its lines to copy back. Answers with where that is.",
     executionMode: "sequential",
     parameters: Type.Object({ index: Type.Integer({ minimum: 0 }) }),
   });

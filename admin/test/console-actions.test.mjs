@@ -495,7 +495,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "task-create": ["project", "repository", "automation", "digest", "title", "body", "doneWhen", "start", "only", "flow", "model", "maxTurns", "image"],
     "retry-failed": ["jobId", "queue"], "remove-failed": ["jobId", "queue"], "retry-all-failed": ["queue", "repo"], "remove-all-failed": ["queue", "repo"],
     "run-fork": ["jobId", "entry", "position", "point", "provider", "model", "thinking", "message"],
-    "trigger-fire": ["index", "after"],
+    "trigger-fire": ["index", "after", "pageDigest"],
     "package-canary": ["index", "name", "version"], "package-adopt": ["name", "version"], "package-undo": ["name"],
     rerun: ["jobId", "after"], "parked-answer": ["jobId", "text", "decision", "choice", "draftRunId", "draftDigest"], steer: ["jobId", "mode", "text"], "steer-withdraw": ["jobId", "id"],
     "question-answer": ["questionId", "generation", "text", "decision", "choice"], "question-withdraw": ["questionId", "generation"],
@@ -865,7 +865,7 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     // Issue #1359: by its name where it has one, from the file as the act found it.
     ["trigger-delete", { beforeText: json({ triggers: [{ name: "Triage desk", run: { flow: "triage" } }] }), plan: { index: 0 } }, DEL, null, "Delete Triage desk (trigger row 1)", "Deleted Triage desk (trigger row 1)"],
     // Issue #1359: an automation's Delete from its History tab: no Undo, its lines are the way back; one that names secrets says where theirs are.
-    ["automation-delete", { plan: { index: 1, name: "Fix frontend issues, row 2", entry: { run: { flow: "frontend-fix" } } }, payload: { cancels: [{ jobId: "gh-d4f0" }] } }, [AUTOMATION_DELETE_BACK, AUTOMATION_DELETE_AFTER], null, "Delete Fix frontend issues, row 2", "Deleted Fix frontend issues, row 2 and cancelled 1 task in line"],
+    ["automation-delete", { plan: { index: 1, name: "Fix frontend issues, row 2", entry: { run: { flow: "frontend-fix" } } }, payload: { cancels: [{ jobId: "gh-d4f0" }] } }, [AUTOMATION_DELETE_BACK, AUTOMATION_DELETE_AFTER], null, "Delete Fix frontend issues, row 2", "Deleted Fix frontend issues, row 2"],
     ["automation-delete", { plan: { index: 0, name: "trigger row 1", entry: { run: { flow: "fix", secrets: { T: "op://v/r" } } } }, payload: { cancels: [] } }, [`${AUTOMATION_DELETE_BACK}, and its secret references, which no preview shows`, AUTOMATION_DELETE_AFTER], null, "Delete trigger row 1", "Deleted trigger row 1"],
     ["trigger-fire", { target: "daily", reserve: r(2_000_000), payload: { plan: { name: "Daily docs" } } }, twice(U.rerunBefore), null, "Fire now for up to $2.00", "Fired Daily docs once"],
     // A trigger that names secret references, which the preview's diff hides, is put back from the operator's copy.
@@ -12378,19 +12378,29 @@ test("issue #1358: no one but a signed-in operator makes, applies or drops one: 
 
 // ---- an automation's Delete (issue #1359 row 4, the WorkAutomationHistory card's p-wah-delete) ----------------------------
 
-/** A deployment of two rules and what the queue holds of the first: one job in line the cancel may take, one that started since. */
-function deleteWorld({ cancelled = [], removed = () => ({ ok: true }) } = {}) {
+const LABEL_A = Object.freeze({ name: "Fix frontend issues", on: { type: "label", any: ["pi:frontend"] }, run: { kind: "github", flow: "frontend-fix", secrets: { TOKEN: "op://vault/secret-ref-canary" } } });
+const LABEL_B = Object.freeze({ on: { type: "label", any: ["pi:docs"] }, run: { kind: "github", flow: "docs-fix" } });
+
+/**
+ * A deployment of `entries` and what waits in line, as the skew read answers it for each row: `line[index]` the jobs it finds at
+ * that row, each `own` or not (`readTriggerSkew` judges that by the worker's identity rules). `lineAt` may change between the
+ * preview and the Confirm. One job, gh-e1a2, has started, so the queued cancel will not take it.
+ */
+function deleteWorld({ entries = [LABEL_A, LABEL_B], line = { 0: [{ jobId: "gh-d4f0", own: true, item: "github:acme/web#433" }, { jobId: "gh-e1a2", own: true, item: "github:acme/web#440" }] }, cancelled = [], removed = () => ({ ok: true }), plan = null, skewIncomplete = false } = {}) {
   const { paths } = deployment();
-  const entries = [{ name: "Fix frontend issues", on: { type: "label", any: ["pi:frontend"] }, run: { kind: "github", flow: "frontend-fix", secrets: { TOKEN: "op://vault/secret-ref-canary" } } }, { on: { type: "label", any: ["pi:docs"] }, run: { kind: "github", flow: "docs-fix" } }];
   writeFileSync(paths.triggersPath, `${JSON.stringify({ triggers: entries }, null, 2)}\n`);
-  const line = [{ jobId: "gh-d4f0", queue: "pi-jobs", item: "github:acme/web#433" }, { jobId: "gh-e1a2", queue: "pi-jobs", item: "github:acme/web#440" }];
-  const fleet = { snapshot: async () => ({ waiting: { rows: line, truncated: false } }), triggerSkew: async (index) => ({ rows: [], queued: index === 0 ? line.map(({ jobId, queue }) => ({ jobId, queue })) : [], incomplete: false }) };
+  const world = { line };
+  const rows = () => Object.values(world.line).flat().map((r) => ({ jobId: r.jobId, queue: "pi-jobs", item: r.item }));
+  const fleet = {
+    snapshot: async () => ({ waiting: { rows: rows(), truncated: false } }),
+    triggerSkew: async (index) => ({ rows: [], queued: (world.line[index] ?? []).map(({ jobId, own }) => ({ jobId, queue: "pi-jobs", own })), incomplete: skewIncomplete }),
+  };
   const rm = {
     ...RM,
-    planCancelQueued: async ({ jobId }) => (jobId === "gh-e1a2" ? { refusal: "gh-e1a2 has started; nothing was changed", status: 409 } : { plan: { jobId, queue: "pi-jobs", state: "delayed", attemptsMade: 0, stalledCounter: 0 } }),
+    planCancelQueued: plan ?? (async ({ jobId }) => (jobId === "gh-e1a2" ? { refusal: "gh-e1a2 has started; nothing was changed", status: 409 } : { plan: { jobId, queue: "pi-jobs", state: "delayed", attemptsMade: 0, stalledCounter: 0 } })),
     cancelQueuedJob: async (args) => { cancelled.push(args); return removed(args); },
   };
-  return { paths, entries, a: { rm, fleet }, digest: (i) => triggerEntryDigest(entries[i]) };
+  return { paths, entries, world, a: { rm, fleet }, digest: (i) => triggerEntryDigest(entries[i]) };
 }
 
 test("an automation's Delete previews the lines it deletes and the tasks in line it cancels, writes the file, then cancels each through the queued cancel (#1359)", async () => {
@@ -12400,66 +12410,126 @@ test("an automation's Delete previews the lines it deletes and the tasks in line
   const p = await c.act("automation-delete", { index: 0, pageDigest: w.digest(0) });
   assert.equal(p.status, 200, p.text);
   const body = p.json();
-  assert.equal(body.danger, true);
-  assert.equal(body.agent.mode, "person");
-  assert.equal(body.kind, "trigger-delete", "audited as the delete it extends");
-  assert.equal(body.confirmLabel, "Delete Fix frontend issues, row 1");
-  assert.deepEqual(body.summary.slice(0, 3), ["Delete Fix frontend issues, row 1", "Cancels the task in line: web#433 (gh-d4f0). Its issue stays open, with what started it", "web#440 (gh-e1a2) is not cancelled: gh-e1a2 has started; nothing was changed"]);
-  assert.ok(body.summary.includes("Row 2 becomes 1, so its address changes"), body.summary.join(" | "));
+  assert.deepEqual([body.danger, body.agent.mode, body.kind, body.confirmLabel], [true, "person", "trigger-delete", "Delete Fix frontend issues, row 1"]);
+  assert.deepEqual(body.summary.slice(0, 3), ["Delete Fix frontend issues, row 1", "Cancels the task in line: web#433 (gh-d4f0). Its issue stays open, with what started it", "web#440 (gh-e1a2) is not cancelled: gh-e1a2 has started"]);
+  assert.ok(body.summary.includes("Row 2 becomes 1, so its address changes") && body.summary.includes("Questions and approvals that the later rows' runs wait for end too: they name the row their automation stood at"), body.summary.join(" | "));
+  assert.ok(!body.summary.some((l) => /go on/.test(l)), "nothing says questions and approvals go on: they end");
   // Its lines whole, to copy back, with a secret reference taken out as the diff takes it out.
   assert.match(body.html, /<pre class="sk-yaml" aria-label="The lines it deletes from triggers.json, whole"><code>\{\n  &quot;name&quot;: &quot;Fix frontend issues&quot;,/);
   assert.ok(!body.html.includes("secret-ref-canary") && body.html.includes("(a secret reference, not shown)"));
   assert.match(body.html, /data-copy hidden>Copy<\/button>/);
-  assert.match(body.html, /No undo: copy its lines first if you may want it back, and its secret references, which no preview shows/);
   assert.deepEqual(cancelled, [], "a preview cancels nothing");
   const done = await c.confirm("automation-delete", body.ticket);
   assert.equal(done.status, 200, done.text);
   assert.deepEqual(JSON.parse(readFileSync(w.paths.triggersPath, "utf8")).triggers, [w.entries[1]], "the row is gone, the next one kept as it was");
   assert.deepEqual(cancelled.map((args) => [args.jobId, args.expect]), [["gh-d4f0", { queue: "pi-jobs", attemptsMade: 0, stalledCounter: 0 }]], "the one the preview could cancel, held to what it found");
-  assert.equal(done.json().change.summary, "Deleted Fix frontend issues, row 1 and cancelled 1 task in line");
-  assert.equal(lastWrite(c).kind, "trigger-delete", "audited as trigger-delete, with its writer's name");
+  assert.deepEqual([done.json().change.summary, done.json().change.says], ["Deleted Fix frontend issues, row 1", "Cancelled 1 of 1 task in line."]);
+  assert.equal(lastWrite(c).kind, "trigger-delete");
+  assert.ok(c.audit.rows.some((r) => r.kind === "trigger-delete" && r.outcome === "ok" && r.reason === "cancelled 1 of 1 task in line"), "the count is the audit row's");
 });
 
-test("an automation's Delete is refused over another entry, over a file changed since its preview, and to an agent token; a cancel that fails is said (#1359)", async () => {
+test("an automation's Delete is refused over another entry, over a line or a file changed since its preview, and to an agent token; a cancel that fails is said (#1359)", async () => {
   const cancelled = [];
   let fail = false;
   const w = deleteWorld({ cancelled, removed: () => (fail ? { invalid: "gh-d4f0 started since the preview; nothing was changed" } : { ok: true }) });
   const c = await start({ paths: w.paths, a: w.a });
-  // A page drawn over another entry: the second row's digest at the first row.
   const stale = await c.act("automation-delete", { index: 0, pageDigest: w.digest(1) });
   assert.equal(stale.status, 409, stale.text);
   assert.match(stale.json().error, /changed since its page was drawn/);
   assert.equal((await c.act("automation-delete", { index: 0 })).status, 400, "a delete is sent from its page, with its digest");
-  // An agent token: a person's alone.
-  const agent = await c.act("automation-delete", { index: 0, pageDigest: w.digest(0) }, await c.cookieFor(AGENT_TOKEN));
-  assert.equal(agent.status, 403, agent.text);
-  // The file changed between the preview and the Confirm: refused, nothing written and nothing cancelled.
-  const p = (await c.act("automation-delete", { index: 0, pageDigest: w.digest(0) })).json();
-  const moved = `${JSON.stringify({ triggers: [...w.entries, { on: { type: "label", any: ["pi:x"] }, run: { kind: "github", flow: "x" } }] }, null, 2)}\n`;
-  writeFileSync(w.paths.triggersPath, moved);
-  const refused = await c.confirm("automation-delete", p.ticket);
-  assert.equal(refused.status, 409, refused.text);
-  assert.equal(readFileSync(w.paths.triggersPath, "utf8"), moved);
+  assert.equal((await c.act("automation-delete", { index: 0, pageDigest: w.digest(0) }, await c.cookieFor(AGENT_TOKEN))).status, 403, "a person's alone");
+  // A job queued between the preview and the Confirm: refused, nothing written and nothing cancelled.
+  let p = (await c.act("automation-delete", { index: 0, pageDigest: w.digest(0) })).json();
+  w.world.line = { 0: [...w.world.line[0], { jobId: "gh-9a9a", own: true, item: "github:acme/web#450" }] };
+  const moved = await c.confirm("automation-delete", p.ticket);
+  assert.equal(moved.status, 409, moved.text);
+  assert.match(moved.json().error, /what waits in line for it changed since the preview/);
+  assert.equal(JSON.parse(readFileSync(w.paths.triggersPath, "utf8")).triggers.length, 2);
   assert.deepEqual(cancelled, []);
-  // A cancel the queue refuses at the Confirm: the file is written, and the banner says which task stayed.
+  w.world.line = { 0: w.world.line[0].slice(0, 2) };
+  // The file changed between the preview and the Confirm: refused, nothing written and nothing cancelled.
+  p = (await c.act("automation-delete", { index: 0, pageDigest: w.digest(0) })).json();
+  const changedFile = `${JSON.stringify({ triggers: [...w.entries, { on: { type: "label", any: ["pi:x"] }, run: { kind: "github", flow: "x" } }] }, null, 2)}\n`;
+  writeFileSync(w.paths.triggersPath, changedFile);
+  assert.equal((await c.confirm("automation-delete", p.ticket)).status, 409);
+  assert.equal(readFileSync(w.paths.triggersPath, "utf8"), changedFile);
+  assert.deepEqual(cancelled, []);
+  // A cancel the queue refuses at the Confirm: the file is written, and the banner says it was not cancelled and may still run.
   writeFileSync(w.paths.triggersPath, `${JSON.stringify({ triggers: w.entries }, null, 2)}\n`);
   fail = true;
   const again = (await c.act("automation-delete", { index: 0, pageDigest: w.digest(0) })).json();
   const done = await c.confirm("automation-delete", again.ticket);
   assert.equal(done.status, 200, done.text);
-  assert.equal(done.json().change.summary, "Deleted Fix frontend issues, row 1 and cancelled 1 task in line, but web#433 (gh-d4f0) was not cancelled: gh-d4f0 started since the preview; nothing was changed");
+  assert.equal(done.json().change.summary, "Deleted Fix frontend issues, row 1, but cancelled 0 of 1 task in line: web#433 (gh-d4f0) was not cancelled (gh-d4f0 started since the preview) and may still run");
+  assert.ok(c.audit.rows.some((r) => r.kind === "trigger-delete" && r.outcome === "ok" && r.reason === "cancelled 0 of 1 task in line"), "the count is the audit row's");
 });
 
-test("an automation's Delete lists all it has in line or none: a line not read whole refuses it before anything is planned (#1359)", async () => {
-  const w = deleteWorld();
-  const c = await start({ paths: w.paths, a: { ...w.a, fleet: { ...w.a.fleet, triggerSkew: async () => ({ rows: [], queued: [], incomplete: true }) } } });
+test("an automation's Delete cancels only its own jobs: one its row matched for the entry a delete moved there is named and kept (#1359)", async () => {
+  // Rows A, B, C; A was deleted before, so B stands at row 1, and a job of A's matched row 1 by its index alone.
+  const C = { on: { type: "label", any: ["pi:c"] }, run: { kind: "github", flow: "c" } };
+  const cancelled = [];
+  const w = deleteWorld({ entries: [LABEL_B, C], line: { 0: [{ jobId: "gh-a111", own: false, item: "github:acme/web#1" }, { jobId: "gh-b222", own: true, item: "github:acme/web#2" }], 1: [{ jobId: "gh-c333", own: true, item: "github:acme/web#3" }] }, cancelled });
+  const c = await start({ paths: w.paths, a: w.a });
+  const p = (await c.act("automation-delete", { index: 0, pageDigest: w.digest(0) })).json();
+  assert.equal(p.summary[1], "Cancels the task in line: web#2 (gh-b222). Its issue stays open, with what started it");
+  assert.ok(p.summary.includes("web#1 (gh-a111) was queued by an entry this row no longer holds, as it stood before an edit or before a row above it was deleted: it is not cancelled"), p.summary.join(" | "));
+  assert.equal((await c.confirm("automation-delete", p.ticket)).status, 200);
+  assert.deepEqual(cancelled.map((args) => args.jobId), ["gh-b222"], "its own job alone; C's, a row below, untouched");
+});
+
+test("a schedule's, a command's and a one-shot's Delete cancel what waits for them, read by the skew read, never by a queue row's index (#1359)", async () => {
+  const schedule = { name: "Tidy the site folder", on: { type: "cron", id: "tidy-site", pattern: "0 4 * * *" }, run: { kind: "local", folder: "/srv/site", flow: "tidy", task: "Tidy" } };
+  const command = { on: { type: "cron", id: "sweep", pattern: "0 5 * * *" }, run: { kind: "local", folder: "/srv/site", command: "sweep" } };
+  const once = { on: { type: "issue", action: ["closed"], number: 40, once: true }, run: { kind: "github", flow: "release-notes" } };
+  for (const [what, entry, job] of [["a schedule", schedule, "manual:tidy-site:1790000000000"], ["a command", command, "manual:sweep:1790000000000"], ["a one-shot", once, "gh-40aa"]]) {
+    const cancelled = [];
+    const w = deleteWorld({ entries: [entry, LABEL_B], line: { 0: [{ jobId: job, own: true }] }, cancelled });
+    const c = await start({ paths: w.paths, a: w.a });
+    const p = (await c.act("automation-delete", { index: 0, pageDigest: w.digest(0) })).json();
+    assert.equal(p.summary[1].startsWith(`Cancels the task in line: ${job}`), true, `${what}: ${p.summary[1]}`);
+    assert.equal((await c.confirm("automation-delete", p.ticket)).status, 200, what);
+    assert.deepEqual(cancelled.map((args) => args.jobId), [job], what);
+  }
+  // A schedule's line not read whole is refused, as any other's.
+  const part = deleteWorld({ entries: [schedule, LABEL_B], line: { 0: [] }, skewIncomplete: true });
+  const c = await start({ paths: part.paths, a: part.a });
+  assert.equal((await c.act("automation-delete", { index: 0, pageDigest: part.digest(0) })).status, 503);
+});
+
+test("an automation's Delete lists all it has in line or none: a line not read whole, or a cancel plan nobody answered, refuses it; a command on a forge event is its worker's (#1359)", async () => {
+  const w = deleteWorld({ skewIncomplete: true });
+  const c = await start({ paths: w.paths, a: w.a });
   const p = await c.act("automation-delete", { index: 0, pageDigest: w.digest(0) });
   assert.equal(p.status, 503, p.text);
   assert.match(p.json().error, /not every job in line could be read/);
-  // The second rule has nothing in line: nothing is cancelled, and it says so.
-  const c2 = await start({ paths: w.paths, a: w.a });
-  const none = (await c2.act("automation-delete", { index: 1, pageDigest: w.digest(1) })).json();
-  assert.equal(none.summary[1], "No task of it is in line, so nothing is cancelled");
+  // A cancel's plan that did not answer is no job to keep: the preview cannot say what the Confirm would do.
+  for (const plan of [async () => ({ unreachable: "timeout" }), async () => { throw new Error("socket closed"); }, async () => null]) {
+    const u = deleteWorld({ plan });
+    const cu = await start({ paths: u.paths, a: u.a });
+    assert.equal((await cu.act("automation-delete", { index: 0, pageDigest: u.digest(0) })).status, 503);
+  }
+  // Nothing in line: nothing cancelled, and it says so.
+  const n = deleteWorld({ line: {} });
+  const cn = await start({ paths: n.paths, a: n.a });
+  assert.equal((await cn.act("automation-delete", { index: 1, pageDigest: n.digest(1) })).json().summary[1], "No task of it is in line, so nothing is cancelled");
+  // A forge event that runs a local command: its generations are its worker's, and the skew read is not asked for them.
+  const local = { on: { type: "pull_request", action: ["review_submitted"] }, run: { kind: "local", folder: "/srv/maintenance", command: "maintain-prs", worker: "build1" } };
+  const l = deleteWorld({ entries: [local, LABEL_B], line: { 0: [{ jobId: "gh-not-its", own: true }] } });
+  const cl = await start({ paths: l.paths, a: l.a });
+  const lp = (await cl.act("automation-delete", { index: 0, pageDigest: l.digest(0) })).json();
+  assert.equal(lp.summary[1], "A generation of its command in line is retired by its worker before another container starts");
+  assert.ok(!lp.summary.join(" ").includes("gh-not-its"));
+});
+
+test("an automation's Delete says what each cancel ends, and names the runs that wait on a person, whose question or approval ends with it (#1359)", async () => {
+  const w = deleteWorld({ line: { 0: [{ jobId: "gh-d4f0", own: true, item: "github:acme/web#433" }] }, plan: async ({ jobId }) => ({ plan: { jobId, queue: "pi-jobs", state: "delayed", attemptsMade: 0, stalledCounter: 0, approval: "waits" } }) });
+  const triggers = RM.readTriggers({ triggersPath: w.paths.triggersPath });
+  const asking = { jobId: "gh-7b21", kind: "github", target: "acme/web#415", project: "web", flow: "frontend-fix", triggerIndex: 0, triggerType: "label", outcome: "completed", reason: "awaiting-approval", approval: { requestId: "b".repeat(64), action: "budget-raise" }, startedAt: new Date(T0 - 3_600_000).toISOString(), endedAt: new Date(T0 - 1_800_000).toISOString() };
+  const snapshot = async () => ({ readAt: T0, triggers, runs: [asking], recordDetails: new Map([[asking.jobId, asking]]), waiting: { rows: [{ jobId: "gh-d4f0", queue: "pi-jobs", item: "github:acme/web#433" }], truncated: false } });
+  const c = await start({ paths: w.paths, a: { ...w.a, fleet: { ...w.a.fleet, snapshot } } });
+  const p = (await c.act("automation-delete", { index: 0, pageDigest: w.digest(0) })).json();
+  assert.ok(p.summary.includes("The approval request it answers waits for a person again."), p.summary.join(" | "));
+  assert.ok(p.summary.includes("web#415 (gh-7b21) waits for a person: its question or approval ends with the automation, and an answer starts no run"), p.summary.join(" | "));
 });
 
 test("every action's preview was held to the copy rules: no arrow, no empty item", live, () => {

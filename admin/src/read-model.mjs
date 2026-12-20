@@ -3987,7 +3987,14 @@ export async function readTriggerSkew({ index, waiting, triggersPath, lookupJob,
       const ours = await withTimeout(isTriggersJob(job.data, { index, cronId, approvalStore: approvalStore ? { read: approvalStore.read } : null }), Math.max(0, endsAt - Date.now()), null);
       if (ours === null) { incomplete = true; return; }
       if (!ours) return;
-      queued.push(Object.fromEntries(["jobId", "queue", "state", "bucket", "why", "dueAt", "queuedAt", "project", "host", "holder"].filter((k) => Object.hasOwn(row, k)).map((k) => [k, row[k]])));
+      // Issue #1359 row 4: whether the entry at this row is still the one that queued the job, by the worker's own identity
+      // rules (`isCronTriggerOf`, `isForgeTriggerOf`): a row a delete moved holds another entry, and its index alone matched
+      // a job of the entry that stood there before, as it matches one queued by this entry before an edit. Judged only for a
+      // job this row matched itself: a reply to an approval this entry parked is its own through the request. Marked only
+      // where it is not (`own: false`), never with the job's data.
+      const matched = job.data?.trigger?.matched;
+      const own = matched === undefined ? cronId === null || isCronTriggerOf(entries[index], job.data) : matched?.index !== index || isForgeTriggerOf(entries, entries[index], job.data);
+      queued.push({ ...Object.fromEntries(["jobId", "queue", "state", "bucket", "why", "dueAt", "queuedAt", "project", "host", "holder"].filter((k) => Object.hasOwn(row, k)).map((k) => [k, row[k]])), ...(own ? {} : { own: false }) });
       // The worker's gates in its order: a job two of them refuse is named once, by the earlier. One a gate settles (an
       // answer the question check binds) ends there and is no row; one a gate cannot answer for (a read that failed, a file
       // or record a newer release wrote) is retried or held there: the read is incomplete, and the job is not named. The

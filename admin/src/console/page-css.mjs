@@ -851,7 +851,18 @@ const TIMELINE_PAGE_CSS = `
 `;
 
 /** Each page's own rules, by page name, unscoped as written; `pageCss()` confines them. */
-export const PAGE_CSS = Object.freeze({ "sandbox-gateway": GATEWAY_CONSOLE_CSS, "project-roadmap": ROADMAP_CSS, "projects-timeline": ROADMAP_CSS, "projects-lists": `${ROADMAP_CSS}${LISTS_CSS}`, setup: `${SETUP_CSS}${SETUP_WAY_CSS}`, sandboxes: SANDBOX_CSS, "zero-touch": ZERO_TOUCH_CSS, insights: SPEND_CSS, "insights-budget-split": SPEND_CSS, "insights-capacity": SPEND_CSS, "insights-breakdown": SPEND_CSS, "insights-flows": SPEND_CSS, login: SIGN_IN_CSS, "login-code": SIGN_IN_CSS, error: ERROR_CSS, audit: `${AUDIT_CSS}${ERROR_CSS}`, overview: `${OVERVIEW_CSS}${HOME_CSS}`, system: OVERVIEW_CSS, timeline: `${OVERVIEW_CSS}${HISTORY_CSS}${TIMELINE_PAGE_CSS}`, run: `${RUN_CSS}${ANSWERER_CSS}${PINNED_CSS}${LOADED_CSS}`, project: LOADED_CSS, "trigger-history": LOADED_CSS, "trigger-edit": `${LOADED_CSS}
+/**
+ * The History tab (issue #1359 row 4). Its runs table: an outcome's reason sentence stands under its badge in a bounded line,
+ * as the Runs table's does (`.tbl .reason`), where beside a Failed badge it took the row's width and pressed Task to four
+ * lines; its last column's head may take two lines, and Task keeps room for a title. Its long card title in a narrow column wraps inside itself and keeps its ? beside it, where the ? wrapped alone.
+ */
+const AUTOMATION_HISTORY_CSS = `.wt .reason{display:block;margin-top:3px;color:var(--ink-muted);font-size:12px;line-height:16px;max-width:200px}
+#p-wah-runs .wt th.num{white-space:normal;min-width:64px}
+#p-wah-runs .wt td:nth-child(3){min-width:136px}
+#p-wah-before .wf-card__h{flex-wrap:nowrap}
+#p-wah-before .wf-card__h h2{min-width:0}
+#p-wah-before .wf-card__h>:not(h2){flex-shrink:0}`;
+export const PAGE_CSS = Object.freeze({ "sandbox-gateway": GATEWAY_CONSOLE_CSS, "project-roadmap": ROADMAP_CSS, "projects-timeline": ROADMAP_CSS, "projects-lists": `${ROADMAP_CSS}${LISTS_CSS}`, setup: `${SETUP_CSS}${SETUP_WAY_CSS}`, sandboxes: SANDBOX_CSS, "zero-touch": ZERO_TOUCH_CSS, insights: SPEND_CSS, "insights-budget-split": SPEND_CSS, "insights-capacity": SPEND_CSS, "insights-breakdown": SPEND_CSS, "insights-flows": SPEND_CSS, login: SIGN_IN_CSS, "login-code": SIGN_IN_CSS, error: ERROR_CSS, audit: `${AUDIT_CSS}${ERROR_CSS}`, overview: `${OVERVIEW_CSS}${HOME_CSS}`, system: OVERVIEW_CSS, timeline: `${OVERVIEW_CSS}${HISTORY_CSS}${TIMELINE_PAGE_CSS}`, run: `${RUN_CSS}${ANSWERER_CSS}${PINNED_CSS}${LOADED_CSS}`, project: LOADED_CSS, "trigger-history": `${LOADED_CSS}${AUTOMATION_HISTORY_CSS}`, "trigger-edit": `${LOADED_CSS}
 ${TRIGGER_GETS_CSS}`, runs: RUNS_CSS, "answer-rules": ANSWERER_CSS, fleet: FLEET_CSS, residents: RESIDENTS_CSS, resident: `${RESIDENT_CSS}${PINNED_CSS}`, artifact: ARTIFACT_CSS, chat: CHAT_CSS, host: `${HOST_DETAIL_CSS}
 ${FLEET_CSS}`, venue: VENUE_CSS });
 

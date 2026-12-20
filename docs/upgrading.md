@@ -551,7 +551,8 @@ History (`/automation/triggers/3/history#p-trigger-gets`) opens History, whose C
 themselves keep working. Delete from History is a new console action, `automation-delete`, a person's alone: its preview
 holds the lines it deletes and the tasks in line it cancels, and its Confirm writes the triggers file and then cancels each
 through the queued cancel every console already makes, audited as `trigger-delete`, a word every earlier audit page reads.
-`trigger-delete` itself, which the operator's pi tools and the fleet chat's card reach, is unchanged and cancels nothing.
+It is the one way to delete an automation: Settings' Delete opens it, and `dispatch_trigger_delete` (the operator's pi tool) and
+the fleet chat now delete nothing and say where a person does it; `trigger-delete` stays only as the Undo of an add.
 Nothing is stored that was not stored before, no worker, receiver or job image needs the console's release, and rolling the
 console back removes the action and the tab's new parts.
 

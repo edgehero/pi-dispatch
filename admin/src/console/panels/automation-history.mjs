@@ -294,7 +294,8 @@ export function historySchedule(view) {
   // The stall cap is a deployment setting (`schedulerStallMax`): the snapshot's, else the file views', else not read.
   const held = view?.data?.snapshot ?? view?.data?.files ?? null;
   const cap = Number.isSafeInteger(d?.cron?.stallLimit) ? d.cron.stallLimit : held === null ? null : (Number.isSafeInteger(held.schedulerStallMax) ? held.schedulerStallMax : 2) + 1;
-  const off = t.off === true ? html`<p class="wf-sys__l">${d?.cron?.next == null ? "Switched off, so its schedule is not installed and Fire now refuses it." : scheduleOffInstalledText(view?.data?.snapshot?.hostBudgets)}</p>` : null;
+  // Switched off over a read of the schedules in part: whether its schedule is still installed is not known, never "not installed".
+  const off = t.off === true ? html`<p class="wf-sys__l">${d?.cron?.next != null ? scheduleOffInstalledText(view?.data?.snapshot?.hostBudgets) : view?.data?.snapshot == null || schedulePartUnread(view, d) ? "Switched off, so Fire now refuses it. Whether its schedule is still installed is not known: not every queue's schedules could be read." : "Switched off, so its schedule is not installed and Fire now refuses it."}</p>` : null;
   return wfCard({
     title: HISTORY_WORDS.scheduleTitle,
     body: html`${props([
@@ -319,7 +320,9 @@ export function historyFireNow(view) {
   if (typeof check?.refusal === "string") return wfCard({ ...head, body: say(check.refusal) });
   if (check?.plan === undefined || check?.plan === null) return wfCard({ ...head, body: sys(check?.unreachable ? HISTORY_WORDS.fireUnreachable : HISTORY_WORDS.fireUnchecked) });
   const after = ui.field({ label: HISTORY_WORDS.fireAfter, id: "wah-after", control: ui.input({ id: "wah-after", name: "after", placeholder: "2026-12-10 or 2026-12-10T08:00Z", maxlength: 64, autocomplete: "off", spellcheck: false }), hint: HISTORY_WORDS.fireAfterHint });
-  return wfCard({ ...head, body: ui.actForm({ action: "trigger-fire", hidden: [["index", view.query.index, "int"]], fields: after, label: HISTORY_WORDS.firePreview, kind: ["sm", "primary"], icon: "bolt" }) });
+  // The entry the page drew, as its other forms send it: a row reordered since is refused at the preview.
+  const hidden = [["index", view.query.index, "int"], ...(typeof view?.data?.triggerGets?.pageDigest === "string" ? [["pageDigest", view.data.triggerGets.pageDigest]] : [])];
+  return wfCard({ ...head, body: ui.actForm({ action: "trigger-fire", hidden, fields: after, label: HISTORY_WORDS.firePreview, kind: ["sm", "primary"], icon: "bolt" }) });
 }
 
 /** `p-wah-elsewhere`: a schedule another machine serves. Fire now there is that machine's until this page asks it (#1359's part on other machines). */
@@ -402,7 +405,11 @@ export function historyBefore(view) {
   if (!drawn(view) || agentOf(view) || t.type === "watch") return null;
   const d = detail(view) ?? {};
   const queued = t.runKind === "local" ? null : Array.isArray(d.queued) ? d.queued : null;
-  if (t.runKind !== "local" && queued !== null && queued.length === 0 && d.queuedIncomplete !== true) return null;
+  // Only where it says something a person must know before a change: a job a change refuses now, or a line that was not read
+  // whole, so that one may be there. A command's generations are its worker's, and its Delete's preview says so.
+  const refusedNow = Array.isArray(d.skewed) && d.skewed.length > 0;
+  const unknown = t.runKind !== "local" && (queued === null || d.queuedIncomplete === true || (d.skewIncomplete === true && queued.length > 0));
+  if (!refusedNow && !unknown) return null;
   const ids = queued === null ? [] : queued.map((q) => q.jobId ?? q.id).filter((id) => typeof id === "string");
   const line = t.runKind === "local"
     ? "Each queued generation of its command is bound to this entry. A change or a delete retires it before another container starts; a running command finishes."
@@ -416,8 +423,8 @@ export function historyBefore(view) {
     Array.isArray(t.gates) ? "A change to its gates, their deadline or raise, or its job cap refuses its jobs in line, and ends each approval when it is answered or due." : null,
   ].filter(Boolean);
   // Over a check that saw none, whether one would be refused now is not known, never "at least 0" (issue #1073).
-  const unknown = t.runKind !== "local" && d.skewIncomplete === true && (Array.isArray(d.skewed) ? d.skewed.length : 0) === 0 ? sys(SKEW_UNKNOWN_TEXT) : null;
-  return wfCard({ title: HISTORY_WORDS.beforeTitle, help: HISTORY_WORDS.beforeHelp, body: html`<ul class="wf-next">${BEFORE_WORDS.map(([word, means]) => nextLine("refused", span(word), means))}</ul>${sys(line)}${unknown}${notes.map((n) => sys(n))}` });
+  const notJudged = t.runKind !== "local" && d.skewIncomplete === true && (Array.isArray(d.skewed) ? d.skewed.length : 0) === 0 ? sys(SKEW_UNKNOWN_TEXT) : null;
+  return wfCard({ title: HISTORY_WORDS.beforeTitle, help: HISTORY_WORDS.beforeHelp, body: html`<ul class="wf-next">${BEFORE_WORDS.map(([word, means]) => nextLine("refused", span(word), means))}</ul>${sys(line)}${notJudged}${notes.map((n) => sys(n))}` });
 }
 
 /** `p-wah-gets`: what its jobs get on each machine, one line that opens the table, then what a change does and the ways to act. */
