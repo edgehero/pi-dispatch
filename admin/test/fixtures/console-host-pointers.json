@@ -40,6 +40,7 @@
         "panels/trigger-gets-read-only",
         "panels/triggers-readonly",
         "panels/updates-readonly",
+        "panels/watch-board-read-only",
         "panels/zero-touch-readonly"
       ]
     },

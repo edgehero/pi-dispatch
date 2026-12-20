@@ -1,21 +1,32 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { loadWatchData, parseWatchQuery, publicBoardSummary, watchPanel, watchBoardPanel, getWatchTrace, sourceSummaries, cooldownLeft, decisionTotals } from "../src/console/watch.mjs";
+import { loadWatchData, parseWatchQuery, publicBoardSummary, watchSources, watchRules, watchFindings, watchHandForms, watchViewer, watchFinding, watchBoard, watchIssue, watchModels, getWatchTrace, sourceSummaries, cooldownLeft, decisionTotals, WATCH_WORDS, FINDINGS_SHOWN } from "../src/console/watch.mjs";
 import { parsePageQuery, loadPageData, PAGES } from "../src/console/pages.mjs";
 import { lookupRoute } from "../src/console/server.mjs";
 import { actionNamed } from "../src/console/actions.mjs";
+import { WATCH_SOURCE_MAX_PER_DAY } from "@edgehero/pi-dispatch/watch-contract";
+import { html } from "../src/console/html.mjs";
+
+/** Whether a page says `text`, as the `html` template escapes it. */
+const says = (out, text) => String(out).includes(String(html`${text}`));
 
 const PRIVATE = "PRIVATE-WATCH-SAMPLE-6c20<script>alert(1)</script>";
-const board = { version: 2, frozen: false, blocks: [{ type: "number", value: 37, title: PRIVATE }, { type: "note", text: PRIVATE }], versions: [{ version: 1, blocks: [] }] };
+const NOW = Date.UTC(2026, 9, 8, 15, 39, 8);
+const H = 3_600_000;
+const FP = "b".repeat(64);
+const board = { version: 2, frozen: false, blocks: [{ type: "number", value: 37, title: PRIVATE, traceId: "q1" }, { type: "note", text: PRIVATE, traceId: "q2" }], versions: [{ version: 1, blocks: [] }, { version: 2, blocks: [] }] };
 const store = (calls = []) => ({
-  async listRules() { return [{ id: "shop", source: "alerts" }]; },
-  async listFindings(rule) { calls.push(["findings", rule]); return [{ id: "f1", count: 37, severity: "error", status: "queued", samples: [PRIVATE] }]; },
+  async listRules() { return [{ id: "shop", index: 2, source: "alerts", fingerprint: ["service"], mode: "investigate", flow: "triage", maxPerDay: 4, cooldownMs: 6 * H, issue: { kind: "github", repo: "acme/shop", closeAfter: "6h", closeAfterMs: 6 * H } }]; },
+  async listFindings(rule) { calls.push(["findings", rule]); return [{ id: "f1", ruleId: "shop", source: "alerts", fingerprint: FP, count: 37, severity: "error", status: "issue", createdAt: NOW - H, dueAt: NOW - H }]; },
   async readBoard(rule) { calls.push(["board", rule]); return board; },
-  async readFinding(id, opts) { calls.push(["finding", id, opts]); return opts.private ? { id, samples: [PRIVATE] } : { id }; },
+  async readFinding(id, opts) { calls.push(["finding", id, opts]); return opts.private ? { id, ruleId: "shop", source: "alerts", fingerprint: FP, fields: { service: PRIVATE }, samples: [PRIVATE] } : { id, ruleId: "shop", source: "alerts", fingerprint: FP }; },
   async readTrace(id, opts) { calls.push(["trace", id, opts]); return [{ kind: "decide", option: "investigate", state: PRIVATE }]; },
+  async ruleCounts(source, rule) { calls.push(["counts", source, rule]); return { today: 3, cooling: 2, coolingUntil: NOW + 5 * H + 48 * 60_000 }; },
+  async readIssue(ask) { calls.push(["issue", ask]); return { state: "mapped", issueId: "91", closeAfterMs: 6 * H, lastEventAt: NOW - 12 * 60_000 }; },
 });
 
-function view(data, role = "viewer", readOnly = false) { return { query: { rule: "shop", finding: "f1" }, role, readOnly, data: { watch: data } }; }
+function view(data, role = "viewer", readOnly = false, query = { rule: "shop", finding: "f1" }) { return { query, role, readOnly, now: NOW, env: {}, data: { watch: data, now: NOW } }; }
+const rule = (over = {}) => ({ id: "shop", index: 2, source: "alerts", mode: "investigate", flow: "triage", maxPerDay: 4, cooldownMs: 6 * H, summary: {}, ...over });
 
 test("watch queries refuse unknown, duplicate, malformed and missing identifiers before reads", () => {
   for (const query of ["rule=shop&rule=shop", "rule=../secret", "rule=shop&sample=private"]) assert.ok(parseWatchQuery(new URLSearchParams(query)).refusal);
@@ -30,20 +41,25 @@ test("shared page loading asks only for public finding and trace projections", a
   const data = await loadPageData("watch-board", { rule: "shop", finding: "f1" }, { watch: store(calls), now: () => 100 });
   assert.deepEqual(calls.filter((c) => c[0] === "finding" || c[0] === "trace"), [["finding", "f1", { private: false }], ["trace", "f1", { private: false }]]);
   for (const role of ["viewer", "operator"]) {
-    const out = String(watchBoardPanel(view(data.watch, role)));
+    const out = [watchFinding, watchBoard, watchIssue, watchModels].map((panel) => String(panel(view(data.watch, role)))).join("");
     assert.ok(!out.includes("PRIVATE-WATCH"), "a shared/public load contains no private board content");
     assert.ok(!out.includes("<script>"), "agent text is escaped");
     assert.equal(out.includes("/api/watch-trace"), role === "operator");
   }
-  assert.deepEqual(publicBoardSummary(board), { version: 2, frozen: false, blockCount: 2, proposalCount: 0, versionCount: 1 });
+  assert.deepEqual(publicBoardSummary(board), { version: 2, frozen: false, blockCount: 2, proposalCount: 0, versionCount: 2 });
 });
 
-test("unavailable is explicit; empty differs; every collector string is escaped", async () => {
+test("unavailable is explicit, by its cause; no watch at all differs from a watch with no finding; every collector string is escaped", async () => {
   assert.equal((await loadWatchData(null, {})).unavailable, true);
   assert.equal((await loadWatchData({ listRules() { throw Error(PRIVATE); } }, {})).unavailable, true);
-  assert.match(String(watchPanel(view({ unavailable: true }))), /could not be read/);
-  assert.match(String(watchPanel(view({ rules: [], findings: [] }))), /No watch rules/);
-  const out = String(watchPanel(view({ rules: [{ id: "shop", source: PRIVATE }], findings: [] })));
+  assert.match(String(watchSources(view({ unavailable: true }))), new RegExp(WATCH_WORDS.storeTitle));
+  assert.match(String(watchSources(view({ unavailable: true, triggersFile: "does not load" }))), new RegExp(WATCH_WORDS.fileTitle));
+  for (const panel of [watchRules, watchFindings]) assert.equal(panel(view({ unavailable: true })), null, "the page says it once");
+  const none = String(watchSources(view({ rules: [], sources: [], findings: [] })));
+  assert.ok(none.includes(WATCH_WORDS.noneTitle) && !none.includes("Add a source"), "a viewer is offered no form");
+  const first = String(watchFindings(view({ rules: [rule()], sources: [{ id: "alerts", verify: "hmac-sha256" }], findings: [], selectedRule: "shop", counts: {} })));
+  assert.ok(first.includes(WATCH_WORDS.firstTitle));
+  const out = String(watchRules(view({ rules: [rule({ source: PRIVATE })], sources: [], findings: [], selectedRule: "shop", counts: {} })));
   assert.ok(out.includes("&lt;script&gt;"));
   assert.ok(!out.includes("<script>"));
 });
@@ -65,56 +81,79 @@ test("private evidence route is operator-only and never echoes backend error tex
 
 test("board controls are operator-only and absent on a read-only console", () => {
   for (const [role, readOnly, present] of [["operator", false, true], ["operator", true, false], ["viewer", false, false]]) {
-    const out = String(watchBoardPanel(view({ board }, role, readOnly)));
+    const out = String(watchBoard(view({ board, rules: [rule()] }, role, readOnly)));
     assert.equal(out.includes('data-action="board-freeze"'), present);
     assert.equal(out.includes('data-action="board-clear"'), present);
     assert.equal(out.includes('data-action="board-revert"'), present);
   }
+  const frozen = String(watchBoard(view({ board: { ...board, frozen: true, proposals: [{ id: "p1", blocks: [] }] }, rules: [rule()] }, "operator")));
+  assert.ok(frozen.includes('data-action="board-unfreeze"') && !frozen.includes('data-action="board-adopt"'), "a frozen board offers Unfreeze in Freeze's place, and no adoption");
+  assert.ok(frozen.includes(WATCH_WORDS.frozen));
 });
 
-test("board actions compare the version before preview and preserve it for atomic confirmation", async () => {
+test("board actions compare the version before preview, say the card's words, and go back the way the board can (issue #1359)", async () => {
   const calls = [];
   const watch = { async readBoard() { return board; }, async mutateBoard(...args) { calls.push(args); return { ok: false, reason: "board-conflict" }; } };
   const ctx = { a: { watch } };
   const action = actionNamed("board-revert");
   const stale = await action.preview({ rule: "shop", expectedVersion: 1, version: 1 }, ctx);
   assert.equal(stale.status, 409);
+  assert.equal(stale.refusal, "the board is at version 2 now, and this preview was of version 1. Look at it again. Nothing was changed");
   const missing = await action.preview({ rule: "shop", expectedVersion: 2, version: 9 }, ctx);
   assert.equal(missing.status, 404);
   const plan = await action.preview({ rule: "shop", expectedVersion: 2, version: 1 }, ctx);
   assert.equal(plan.target, "shop");
+  assert.deepEqual(plan.summary, ["Go back to version 1 of shop's board", "Replaces the 2 blocks with version 1's 0. The board goes from version 2 to 3", "Version 2 is kept, as the last 20 are, so you can go back to it", "Audited as board-revert, before it changes"]);
+  assert.deepEqual(plan.plan.inverse, { action: "board-revert", body: { rule: "shop", expectedVersion: 3, version: 2 } }, "its Undo goes back to the version it replaced");
+  assert.equal(plan.plan.undo, "Back to version 2");
   const result = await action.apply({ payload: plan.payload }, ctx);
   assert.deepEqual(calls, [["shop", { action: "revert", version: 1 }, 2]]);
-  assert.equal(result.invalid, "board-conflict");
+  assert.equal(result.invalid, "the board changed since this preview of version 2. Look at it again. Nothing was changed", "a race lost at the Confirm says so in words, never its reason code");
   assert.equal(action.danger, true);
+  const first = { version: 0, frozen: false, blocks: [], versions: [], proposals: [] };
+  const fresh = await actionNamed("board-freeze").preview({ rule: "shop", expectedVersion: 0 }, { a: { watch: { readBoard: async () => first } } });
+  assert.deepEqual(fresh.plan.inverse, { action: "board-unfreeze", body: { rule: "shop", expectedVersion: 1 } });
+  const cleared = await actionNamed("board-clear").preview({ rule: "shop", expectedVersion: 0 }, { a: { watch: { readBoard: async () => first } } });
+  assert.equal(cleared.plan.inverse, null, "the board kept no version 0, so there is none to go back to");
+  assert.match(cleared.plan.undo, /no version before this one/);
 });
 
-test("adoption previews proposed content, refuses frozen or missing proposals and preserves atomic version", async () => {
-  const proposal = { id: "p1", blocks: [{ type: "number", value: 37, title: PRIVATE }] };
+test("adoption previews the proposal's blocks escaped, refuses frozen or missing proposals and preserves atomic version", async () => {
+  const proposal = { id: "p1", runId: "f1abcdef99f1abcdef99", blocks: [{ type: "number", value: 37, title: PRIVATE, traceId: "q1" }] };
   const b = { ...board, proposals: [proposal] };
   const calls = [];
   const ctx = { a: { watch: { readBoard: async () => b, mutateBoard: async (...args) => (calls.push(args), { ok: true }) } } };
   const action = actionNamed("board-adopt");
   assert.equal(action.danger, false);
   const plan = await action.preview({ rule: "shop", expectedVersion: 2, proposalId: "p1" }, ctx);
-  assert.ok(plan.summary.some((s) => s.includes("PRIVATE-WATCH")), "the operator sees what adoption would keep");
+  assert.equal(plan.summary[0], "Adopt the proposal of f1abcdef on shop's board");
+  assert.equal(plan.summary[1], "Replaces the 2 blocks with this one. The board goes from version 2 to 3");
+  assert.ok(String(plan.diff).includes("PRIVATE-WATCH") && String(plan.diff).includes("&lt;script&gt;") && !String(plan.diff).includes("<script>"), "the operator sees what adoption would keep, escaped");
+  assert.equal(plan.plan.confirm, "Adopt this board");
   assert.deepEqual(await action.apply({ payload: plan.payload }, ctx), { ok: true });
   assert.deepEqual(calls, [["shop", { action: "adopt", proposalId: "p1" }, 2]]);
   b.frozen = true;
   assert.equal((await action.preview({ rule: "shop", expectedVersion: 2, proposalId: "p1" }, ctx)).status, 409);
   b.frozen = false;
   assert.equal((await action.preview({ rule: "shop", expectedVersion: 2, proposalId: "missing" }, ctx)).status, 404);
-  const output = String(watchBoardPanel(view({ board: b }, "viewer")));
+  const output = String(watchBoard(view({ board: publicBoardSummary(b), rules: [rule()] }, "viewer")));
   assert.ok(!output.includes("PRIVATE-WATCH") && !output.includes("p1"), "proposal text is never public");
+  assert.ok(output.includes("2 blocks, 1 proposal and 2 versions kept"));
 });
 
-test("watch trigger display includes configured rules before any delivery and omits secret references", async () => {
+test("watch trigger display includes configured rules before any delivery, the page's fields, and omits secret references and match labels", async () => {
   const { readTriggers } = await import("../src/read-model.mjs");
-  const got = readTriggers({ triggersPath: "/fake", fs: { readFileSync() { return JSON.stringify({ version: 1, watchSources: { alerts: { secretEnv: "PRIVATE_SECRET_REFERENCE" } }, triggers: [{ on: { type: "watch", id: "shop", source: "alerts", maxPerDay: 4 }, run: { kind: "local", folder: "/shop", flow: "triage", mode: "investigate" } }] }); } } });
-  assert.equal(got.triggers[0].type, "watch");
-  assert.equal(got.triggers[0].source, "alerts");
-  assert.equal(got.triggers[0].maxPerDay, 4);
-  assert.ok(!JSON.stringify(got).includes("PRIVATE_SECRET_REFERENCE"));
+  const got = readTriggers({ triggersPath: "/fake", fs: { readFileSync() { return JSON.stringify({ version: 1, watchSources: { alerts: { secretEnv: "PRIVATE_SECRET_REFERENCE" } }, triggers: [{ on: { type: "watch", id: "shop", source: "alerts", maxPerDay: 4, fingerprint: ["service", "error.type"], window: "10m", minCount: 5, match: { labels: { service: ["PRIVATE_LABEL"] } } }, decide: { model: "openrouter/typesafe/jev-1.13", maxCostUsd: "0.001", act: { investigate: 0.7, ignore: 0.9 }, questions: { act: { type: "choice" } } }, run: { kind: "local", folder: "/shop", flow: "triage", mode: "investigate", issue: { kind: "github", repo: "acme/shop", closeAfter: "6h" } } }] }); } } });
+  const t = got.triggers[0];
+  assert.equal(t.type, "watch");
+  assert.equal(t.source, "alerts");
+  assert.equal(t.maxPerDay, 4);
+  assert.deepEqual([t.fingerprint, t.window, t.windowMs, t.minCount], [["service", "error.type"], "10m", 600_000, 5]);
+  assert.deepEqual(t.issue, { kind: "github", repo: "acme/shop", closeAfter: "6h", closeAfterMs: 6 * H });
+  assert.deepEqual(t.decide, { model: "openrouter/typesafe/jev-1.13", act: { investigate: 0.7, ignore: 0.9 }, shadow: true });
+  assert.ok(!JSON.stringify(got).includes("PRIVATE_SECRET_REFERENCE") && !JSON.stringify(got).includes("PRIVATE_LABEL"));
+  const plain = readTriggers({ triggersPath: "/fake", fs: { readFileSync() { return JSON.stringify({ version: 1, triggers: [{ on: { type: "watch", id: "deploys", source: "hook" }, run: { kind: "local", mode: "issue" } }] }); } } }).triggers[0];
+  for (const key of ["fingerprint", "window", "minCount", "issue", "decide"]) assert.ok(!(key in plain), `${key} only where the file says it`);
 });
 
 test("a chart is fixed SVG with numeric geometry and escaped labels, and all six board kinds are inert", () => {
@@ -122,24 +161,64 @@ test("a chart is fixed SVG with numeric geometry and escaped labels, and all six
     { type: "line", title: PRIVATE, traceId: "q1", points: [{ x: "start", y: 2 }, { x: "end", y: 5 }] },
     { type: "table", title: PRIVATE, traceId: "q2", columns: [PRIVATE], rows: [[PRIVATE]] },
     { type: "hypotheses", traceId: "q3", items: [PRIVATE] },
-    { type: "timeline", traceId: "q4", items: [{ at: "now", text: PRIVATE }] },
+    { type: "timeline", traceId: "q4", items: [{ at: "2026-10-08T11:22:00Z", text: PRIVATE }] },
+    { type: "number", traceId: "q5", value: 112, unit: PRIVATE },
+    { type: "note", traceId: "q6", text: PRIVATE },
   ];
-  const output = String(watchBoardPanel(view({ board: { ...board, blocks } }, "operator")));
-  assert.match(output, /<polyline fill="none" stroke="currentColor" points="10,90 290,10">/);
+  const output = String(watchBoard(view({ board: { ...board, blocks }, rules: [rule()] }, "operator")));
+  assert.match(output, /<svg class="wwb-line" viewBox="0 0 300 84" preserveAspectRatio="none" role="img" aria-label="[^"]*"><line x1="0" x2="300" y1="80" y2="80"><\/line><polyline points="6.0,50.0 294.0,8.0"><\/polyline><\/svg>/);
   assert.ok(output.includes("&lt;script&gt;"));
   assert.ok(!output.includes("<script>"));
   assert.ok(!output.includes("<style") && !output.includes("<iframe") && !output.includes("<img"));
-  assert.ok(!String(watchBoardPanel(view({ board: { ...board, blocks } }, "viewer"))).includes("PRIVATE-WATCH"));
+  assert.ok(output.includes("11:22 ") && output.includes("Trace q6"));
+  assert.ok(!String(watchBoard(view({ board: publicBoardSummary({ ...board, blocks }), rules: [rule()] }, "viewer"))).includes("PRIVATE-WATCH"));
 });
 
+test("sources: how each is read, its last delivery, what it takes and what it held back, and its secret said to be not known here", () => {
+  const data = { sources: [{ id: "alerts", verify: "hmac-sha256" }, { id: "logs", verify: "hmac-sha256", pull: "journald", maxPerDay: 200 }], rules: [{ id: "shop", source: "alerts", summary: { lastDeliveryAt: String(NOW - 12 * 60_000), suppressed: "7", capped: "2" } }, { id: "other", source: "alerts", summary: { lastDeliveryAt: "200000", suppressed: "3", capped: "1" } }], findings: [] };
+  assert.deepEqual(sourceSummaries(data)[0], { id: "alerts", verify: "hmac-sha256", lastDeliveryAt: NOW - 12 * 60_000, suppressed: 10, capped: 3 });
+  const output = String(watchSources(view(data)));
+  assert.ok(output.includes("12m ago"));
+  assert.ok(output.includes("10 in a cooldown, 3 over a cap"));
+  assert.ok(output.includes(`at most ${WATCH_SOURCE_MAX_PER_DAY.toLocaleString("en-US")} a day`), "a source that names no cap takes the contract's");
+  assert.ok(output.includes("at most 200 a day") && output.includes("read from journald") && output.includes("sent to us, signed with hmac-sha256"));
+  assert.ok(says(output, WATCH_WORDS.secret) && says(output, WATCH_WORDS.refused) && !output.includes('class="stt"'), "what is not counted yet is a line, never a tile always on");
+});
 
-test("source delivery and refusal summaries preserve numeric strings and name unknown credential health", () => {
-  const data = { sources: [{ id: "alerts", verify: "hmac-sha256" }], rules: [{ id: "shop", source: "alerts", summary: { lastDeliveryAt: "100000", suppressed: "7", capped: "2" } }, { id: "other", source: "alerts", summary: { lastDeliveryAt: "200000", suppressed: "3", capped: "1" } }], findings: [] };
-  assert.deepEqual(sourceSummaries(data), [{ id: "alerts", verify: "hmac-sha256", lastDeliveryAt: 200000, suppressed: 10, capped: 3 }]);
-  const output = String(watchPanel(view(data)));
-  assert.match(output, /1970-01-01T00:03:20.000Z/);
-  assert.match(output, /10 suppressed, 3 capped/);
-  assert.match(output, /Credential health is unknown/);
+test("rules: findings today against the cap and the cooldowns running are the store's own counts, and an unread count is said", () => {
+  const data = { rules: [rule({ summary: { suppressed: "24", capped: "0" } }), rule({ id: "deploys", index: 3, mode: "issue", issue: { kind: "github", repo: "acme/shop" }, maxPerDay: 20 })], sources: [], findings: [], selectedRule: "shop", counts: { shop: { today: 9, cooling: 6, coolingUntil: NOW + 5 * H + 48 * 60_000 }, deploys: null } };
+  const output = String(watchRules(view(data)));
+  for (const text of ["9 of 4 today", "6 running, the longest 5h 48m", "24 in a cooldown", "rule 3, from alerts", "keeps an issue in acme/shop", "looks into it, read-only", "not known", WATCH_WORDS.never]) assert.ok(says(output, text), text);
+  const one = String(watchRules(view({ ...data, counts: { shop: { today: 0, cooling: 1, coolingUntil: NOW + 5 * H + 33 * 60_000 } } })));
+  assert.ok(one.includes("1 running, 5h 33m") && one.includes("0 of 4 today"));
+  assert.ok(!output.includes('data-action="watch-rule-set"'), "a viewer gets no Delete");
+});
+
+test("a row's Change and Delete are an operator's, from the file's own read, with the digest the page drew", () => {
+  const data = { rules: [rule()], sources: [{ id: "alerts", verify: "hmac-sha256" }], findings: [], selectedRule: "shop", counts: {} };
+  const fileForms = { watchRules: [{ id: "shop", index: 2, entry: { on: { type: "watch", id: "shop" } }, digest: "d".repeat(64) }], watchSources: [{ id: "alerts", source: {}, digest: "e".repeat(64) }] };
+  const operator = (readOnly) => ({ ...view(data, "operator", readOnly), data: { watch: data, now: NOW, fileForms } });
+  const rules = String(watchRules(operator(false)));
+  assert.ok(rules.includes('data-action="watch-rule-set"') && rules.includes(`value="${"d".repeat(64)}"`) && rules.includes('href="#wf-rule-shop"'));
+  assert.ok(String(watchSources(operator(false))).includes('data-action="watch-source-set"'));
+  assert.ok(String(watchHandForms(operator(false))).includes('id="wf-rule-shop"'), "Change opens the rule's own form");
+  assert.equal(watchHandForms(operator(true)), null);
+  assert.ok(!String(watchRules(operator(true))).includes("data-action"), "a read-only console draws no button");
+});
+
+test("findings: an operator's are named by their fields, a viewer's by their fingerprint; each with its decision, result and cooldown", async () => {
+  const calls = [];
+  const operator = await loadWatchData(store(calls), { rule: "shop" }, { privateRead: true });
+  assert.deepEqual(calls.find((c) => c[0] === "issue"), ["issue", { target: { kind: "github", repo: "acme/shop" }, source: "alerts", ruleId: "shop", fingerprint: FP }], "the issue is asked by the rule's reviewed target, never the finding's");
+  const mine = String(watchFindings({ ...view(operator, "operator"), query: { rule: "shop" } }));
+  assert.ok(mine.includes("PRIVATE-WATCH") && !mine.includes("<script>"), "a field's value is shown to the operator, escaped");
+  assert.ok(mine.includes('href="https://github.com/acme/shop/issues/91"') && mine.includes("acme/shop#91"));
+  const viewerData = await loadWatchData(store(), { rule: "shop" });
+  assert.deepEqual(viewerData.names, {}, "a shared read reads no finding whole");
+  const theirs = String(watchFindings({ ...view(viewerData), query: { rule: "shop" } }));
+  assert.ok(!theirs.includes("PRIVATE-WATCH") && theirs.includes(`finding ${FP.slice(0, 12)}`));
+  assert.ok(says(theirs, "investigate, its rule's") && theirs.includes("5h 0m left") && theirs.includes("3 today, 1 of them here"));
+  assert.ok(FINDINGS_SHOWN >= 1);
 });
 
 test("cooldown uses the injected snapshot clock and never invents an expiry", () => {
@@ -152,43 +231,43 @@ test("cooldown uses the injected snapshot clock and never invents an expiry", ()
 test("model totals count retained decisions, distinguish unrecorded prices and declare truncation floors", () => {
   const findings = [{ decision: { model: "openrouter/classifier", action: "ignore", costUsd: 0.001 } }, { decision: { model: "openrouter/classifier", action: "file_issue" } }, { decision: { model: "bad model text", action: "ignore", costUsd: 100 } }];
   assert.deepEqual(decisionTotals(findings), [{ model: "openrouter/classifier", count: 2, costUsd: 0.001, unpriced: 1, investigate: 0, file_issue: 1, ignore: 1 }]);
-  const output = String(watchBoardPanel(view({ board, findings: [...findings, ...Array.from({ length: 997 }, () => ({}))] })));
-  assert.match(output, /This is a floor/);
-  assert.match(output, /known spend \$0.001000/);
-  assert.match(output, /1 without a recorded cost/);
+  const output = String(watchModels(view({ board, findings })));
+  for (const text of ["classifier, on OpenRouter", "investigate 0, an issue 1, ignore 1", "$0.001", "1 of the 2", WATCH_WORDS.modelsFloor]) assert.ok(says(output, text), text);
+  assert.ok(String(watchModels(view({ board, findings: [] }))).includes("No decision is kept"));
 });
-
 
 test("viewer trace shows deterministic checks and counts, with no arbitrary check fields or private state", () => {
-  const data = { board, findings: [], trace: [{ kind: "stream", source: "alerts", signature: "verified", count: 37 }, { kind: "rule", checks: { match: "passed", threshold: "at-window-end", cooldown: "active", cap: "passed" }, state: PRIVATE }] };
-  const output = String(watchBoardPanel(view(data)));
-  assert.match(output, /signature verified/);
-  assert.match(output, /37 events/);
-  assert.match(output, /cooldown: active/);
+  const data = { board, rules: [rule({ windowMs: 600_000, minCount: 5 })], finding: { id: "f1", count: 37, status: "completed", runId: "local-7f21" }, findings: [], trace: [{ kind: "stream", source: "alerts", signature: "verified", count: 37 }, { kind: "rule", checks: { match: "passed", threshold: "at-window-end", cooldown: "active", cap: "passed" }, state: PRIVATE }] };
+  const output = String(watchFinding(view(data)));
+  assert.ok(output.includes("alerts sent it, and its signature holds"));
+  assert.ok(output.includes("The rule matched: 37 events in 10 minutes, it asks 5. In a cooldown, so it is held back"));
+  assert.ok(output.includes("local-7f21</span> completed"));
   assert.ok(!output.includes("PRIVATE-WATCH"));
 });
-
 
 test("only an explicit operator page load reads private samples and query state", async () => {
   for (const role of ["viewer", "operator", undefined]) {
     const calls = [];
     const data = await loadPageData("watch-board", { rule: "shop", finding: "f1" }, { watch: store(calls), now: () => 100 }, { role });
-    assert.deepEqual(calls.filter((c) => c[0] === "finding" || c[0] === "trace").map((c) => c[2]), [{ private: role === "operator" }, { private: role === "operator" }]);
-    const output = String(watchBoardPanel(view(data.watch, role ?? "viewer")));
+    assert.deepEqual(calls.filter((c) => c[0] === "trace").map((c) => c[2]), [{ private: role === "operator" }]);
+    const output = String(watchFinding(view(data.watch, role ?? "viewer")));
     assert.equal(output.includes("PRIVATE-WATCH"), role === "operator");
     assert.ok(!output.includes("<script>"));
   }
 });
 
-test("quiet issue state is visible but arbitrary stored status and reasons are omitted", () => {
-  const data = { rules: [{ id: "shop", source: "alerts", summary: { lastIssueStatus: "uncertain", lastIssueReason: "watch-issue-close-raced" } }], findings: [] };
-  assert.match(String(watchPanel(view(data))), /issue uncertain \(watch-issue-close-raced\)/);
-  data.rules[0].summary = { lastIssueStatus: "closed", lastIssueReason: PRIVATE };
-  const closed = String(watchPanel(view(data)));
-  assert.match(closed, /issue closed/);
-  assert.ok(!closed.includes("PRIVATE-WATCH"));
+test("the issue a finding keeps: its number, what it says, its last event, when it closes, and the close that did not go well", () => {
+  const data = { rules: [rule({ issue: { kind: "github", repo: "acme/shop", closeAfter: "6h", closeAfterMs: 6 * H }, summary: {} })], findings: [{ id: "f1", fingerprint: FP, severity: "warning", count: 6, status: "issue", createdAt: NOW - 12 * 60_000 }], issueFinding: "f1", issues: { [FP]: { state: "mapped", issueId: "91", closeAfterMs: 6 * H, lastEventAt: NOW - 12 * 60_000 } } };
+  const output = String(watchIssue(view(data)));
+  for (const text of ["acme/shop#91", "warning, 6 events: the latest count", "after 6 hours with no new event", "open", "At most 4,096 issues a source"]) assert.ok(output.includes(text), text);
+  const uncertain = String(watchIssue(view({ ...data, rules: [rule({ issue: data.rules[0].issue, summary: { lastIssueStatus: "uncertain", lastIssueReason: "watch-issue-close-uncertain" } })] })));
+  assert.ok(uncertain.includes(WATCH_WORDS.uncertainTitle) && uncertain.includes("Uncertain: GitHub did not answer while the worker closed it. Look at acme/shop."));
+  const raced = String(watchIssue(view({ ...data, rules: [rule({ issue: data.rules[0].issue, summary: { lastIssueStatus: "active", lastIssueReason: "watch-issue-close-raced" } })] })));
+  assert.ok(raced.includes("It opened again at once."));
+  const odd = String(watchIssue(view({ ...data, rules: [rule({ issue: data.rules[0].issue, summary: { lastIssueStatus: "closed", lastIssueReason: PRIVATE } })] })));
+  assert.ok(!odd.includes("PRIVATE-WATCH"), "an arbitrary stored reason is never shown");
+  assert.ok(String(watchIssue(view({ rules: [rule()], findings: [] }))).includes("This rule keeps no issue"));
 });
-
 
 test("a shared live read stays public even when its caller names an operator", async () => {
   const calls = [];
@@ -196,45 +275,163 @@ test("a shared live read stays public even when its caller names an operator", a
   assert.deepEqual(calls.filter((c) => c[0] === "finding" || c[0] === "trace").map((c) => c[2]), [{ private: false }, { private: false }]);
 });
 
-
 test("viewers get structural board counts and no agent-authored numeric values", async () => {
   const b = { version: 3, frozen: false, blocks: [{ type: "number", value: 123456789, title: PRIVATE }], proposals: [{ id: "proposal", blocks: [{ type: "number", value: 987654321 }] }], versions: [{ version: 2, blocks: [{ type: "note", text: PRIVATE }] }] };
   const service = store(); service.readBoard = async () => b;
   const loaded = await loadWatchData(service, { rule: "shop" }, { board: true });
   assert.deepEqual(loaded.board, { version: 3, frozen: false, blockCount: 1, proposalCount: 1, versionCount: 1 });
   assert.ok(!JSON.stringify(loaded.board).includes("123456789") && !JSON.stringify(loaded.board).includes("PRIVATE-WATCH"));
-  const output = String(watchBoardPanel(view({ board: b }, "viewer")));
-  assert.match(output, /Board blocks: 1; proposals: 1; retained versions: 1/);
+  const output = String(watchBoard(view(loaded, "viewer")));
+  assert.ok(output.includes("1 block, 1 proposal and 1 version kept"));
   assert.ok(!output.includes("123456789") && !output.includes("987654321"));
+  assert.ok(says(watchViewer(view(loaded, "viewer")), WATCH_WORDS.held));
+  assert.equal(watchViewer(view(loaded, "operator")), null);
 });
 
-test("trace shows a chosen action beside status, reviewed model, actual cost, time and query counts", () => {
-  const data = { board, trace: [{ kind: "decide", status: "answered", action: "investigate", model: "openrouter/typesafe/jev-1.13", modelReviewed: true, costUsd: 0.00002, at: 1000 }, { kind: "query", status: "completed", rows: 37, usage: { cost: 0.001 } }] };
-  const viewer = String(watchBoardPanel(view(data)));
-  for (const text of ["answered; chose investigate", "model openrouter/typesafe/jev-1.13", "cost $0.000020", "1970-01-01T00:00:01.000Z", "37 rows"]) assert.ok(viewer.includes(text), text);
-  assert.ok(!viewer.includes("usage"));
-  const operator = String(watchBoardPanel(view(data, "operator")));
-  assert.ok(operator.includes("usage") && operator.includes("0.001"));
-});
-
-test("a decision the provider billed says so to every role, and only the operator sees the provider's id (pi 1.6.1)", () => {
-  const data = { board, trace: [{ kind: "decide", status: "answered", action: "ignore", model: "openrouter/typesafe/jev-1.13", modelReviewed: true, costUsd: 0.000004, billed: true, responseId: "gen-1764081234-AbCdEf", at: 1000 }] };
-  const viewer = String(watchBoardPanel(view(data)));
-  assert.ok(viewer.includes("cost $0.000004; billed by the provider"), viewer);
-  assert.ok(!viewer.includes("gen-1764081234-AbCdEf"));
-  const operator = String(watchBoardPanel(view(data, "operator")));
-  assert.ok(operator.includes("gen-1764081234-AbCdEf"), "the private entry names it");
-  const unbilled = String(watchBoardPanel(view({ board, trace: [{ ...data.trace[0], billed: "yes" }] })));
+test("a finding's story: the decision, its model, its cost and whether the provider billed it, and the provider's id for an operator alone", () => {
+  const trace = [{ kind: "decide", status: "answered", action: "ignore", model: "openrouter/typesafe/jev-1.13", modelReviewed: true, costUsd: 0.000004, billed: true, responseId: "gen-1764081234-AbCdEf", confidence: 0.93, at: NOW - H }, { kind: "query", status: "completed", rows: 37, query: PRIVATE }];
+  const data = { board, rules: [rule()], finding: { id: "f1", status: "ignored" }, findings: [], trace };
+  const viewer = String(watchFinding(view(data)));
+  assert.ok(viewer.includes("openrouter/typesafe/jev-1.13 decided <b>ignore</b>, sure 0.93, for $0.000004, billed by the provider"), viewer);
+  assert.ok(viewer.includes("It asked a reviewed query: 37 rows") && viewer.includes("It was ignored, so nothing more"));
+  assert.ok(!viewer.includes("gen-1764081234-AbCdEf") && !viewer.includes("PRIVATE-WATCH"));
+  const operator = String(watchFinding(view(data, "operator")));
+  assert.ok(operator.includes("gen-1764081234-AbCdEf") && operator.includes("&lt;script&gt;"), "the operator's evidence names it, escaped");
+  const unbilled = String(watchFinding(view({ ...data, trace: [{ ...trace[0], billed: "yes" }] })));
   assert.ok(!unbilled.includes("billed by the provider"));
 });
 
 test("public trace rendering rejects malformed scalar metadata even from a private-loaded entry", () => {
-  const data = { board, trace: [{ kind: "decide", status: PRIVATE, action: PRIVATE, model: "PRIVATE-MODEL", modelReviewed: false, costUsd: PRIVATE, rows: PRIVATE, at: PRIVATE, confidence: PRIVATE, probabilities: { secret: PRIVATE } }] };
+  const data = { board, rules: [rule()], finding: { id: "f1" }, findings: [], trace: [{ kind: "decide", status: PRIVATE, action: PRIVATE, model: "PRIVATE-MODEL", modelReviewed: false, costUsd: PRIVATE, rows: PRIVATE, at: PRIVATE, confidence: PRIVATE, probabilities: { secret: PRIVATE } }] };
   for (const role of ["viewer", "operator"]) {
-    const output = String(watchBoardPanel(view(data, role)));
+    const output = String(watchFinding(view(data, role)));
     assert.ok(!output.includes("PRIVATE-MODEL"));
-    // The operator's adopted note remains private by role; the malformed trace metadata adds none.
-    const withoutBoard = String(watchBoardPanel(view({ ...data, board: { blocks: [] } }, role)));
-    assert.ok(!withoutBoard.includes("PRIVATE-WATCH"), role);
+    assert.ok(!output.includes("PRIVATE-WATCH"), role);
   }
+});
+
+test("a watch rule's or a source's Delete previews in red and names what it deletes on its button; adding one does not (issue #1359)", async () => {
+  const { FILE_FORM_WRITE_RULES } = await import("../src/console/file-form-actions.mjs");
+  const fileForms = { preview: async (name, body) => ({ target: "triggers.json", beforeText: "{}\n", afterText: "{ }\n", summary: ["x"], plan: { title: `${body.rule === null || body.source === null ? "Delete" : "Add"} watch ${name === "watch-rule-set" ? "rule" : "source"} ${body.id}` } }) };
+  const ctx = { a: { fileForms }, session: { role: "operator" } };
+  for (const [name, key] of [["watch-rule-set", "rule"], ["watch-source-set", "source"]]) {
+    const gone = await actionNamed(name).preview({ id: "shop-5xx", [key]: null, expectedDigest: "d".repeat(64) }, ctx);
+    assert.equal(gone.danger, true, `${name}: a Delete is red`);
+    assert.equal(FILE_FORM_WRITE_RULES[name].confirmLabel(gone), "Delete shop-5xx");
+    const added = await actionNamed(name).preview({ id: "shop-5xx", [key]: { on: { type: "watch" } } }, ctx);
+    assert.equal(added.danger, undefined, `${name}: an add is not`);
+    assert.equal(FILE_FORM_WRITE_RULES[name].confirmLabel(added), `Confirm: add watch ${key} shop-5xx`);
+  }
+});
+
+test("a finding's story counts each later delivery by what its rule made of it: joined, or held back by the cooldown or the cap (review of #1359)", () => {
+  const pair = (status, cooldown = "passed", cap = "passed") => [{ kind: "stream", source: "alerts", signature: "verified", count: 1 }, { kind: "rule", status, checks: { match: "passed", threshold: "at-window-end", cooldown, cap } }];
+  const trace = [...pair("held"), ...pair("held"), ...pair("suppressed", "active"), ...pair("suppressed", "active"), ...pair("capped", "passed", "refused")];
+  const out = String(watchFinding(view({ board, rules: [rule()], finding: { id: "f1", count: 2 }, findings: [], trace })));
+  assert.ok(out.includes("1 more delivery joined it before its window ended"), "only the delivery inside the window joined it");
+  assert.ok(out.includes("2 later deliveries of it were held back by its cooldown") && out.includes("1 later delivery of it was held back by its cap"));
+  assert.equal(out.match(/sent it, and its signature holds/g).length, 1, "the first delivery is the story's, once");
+});
+
+test("each admit names its own run: the decision's job is not the investigation's the finding keeps (review of #1359)", () => {
+  const trace = [{ id: "local-dec1:admit", kind: "rule", status: "decision" }, { id: "local-inv2:admit", kind: "rule", status: "investigate" }];
+  const out = String(watchFinding(view({ board, rules: [rule()], finding: { id: "f1", runId: "local-inv2", status: "running" }, findings: [], trace })));
+  assert.ok(out.includes('It asked its decision model, in <span class="code">local-dec1</span>'), out);
+  assert.ok(out.includes('It started triage, read-only, in <span class="code">local-inv2</span>'));
+});
+
+test("a rule's board reads the rule's own form for an operator, so its issue links Change when it closes; a viewer's and a read-only page's read none (review of #1359)", async () => {
+  const doc = { triggers: [{ on: { type: "watch", id: "shop", source: "alerts" }, run: { kind: "local", mode: "issue", issue: { kind: "github", repo: "acme/shop" } } }] };
+  const deps = { watch: store(), now: () => NOW, paths: { triggersPath: "/watch-triggers.json" }, fs: { readFileSync: () => JSON.stringify(doc) } };
+  const operator = await loadPageData("watch-board", { rule: "shop", finding: "f1" }, deps, { role: "operator" });
+  assert.deepEqual(operator.fileForms.watchRules.map((r) => r.id), ["shop"]);
+  const out = String(watchIssue({ ...view(operator.watch, "operator"), data: { ...operator, watch: operator.watch } }));
+  assert.ok(out.includes('href="/automation/watch?rule=shop#wf-rule-shop">Change when it closes</a>'), out);
+  for (const who of [{ role: "viewer" }, { role: "operator", readOnly: true }]) assert.equal((await loadPageData("watch-board", { rule: "shop" }, deps, who)).fileForms, undefined, JSON.stringify(who));
+});
+
+test("a board change that loses a race at its Confirm says what the board is now, in its preview's words (review of #1359)", async () => {
+  const lost = (answer) => ({ a: { watch: { readBoard: async () => board, mutateBoard: async () => answer } } });
+  const plan = await actionNamed("board-clear").preview({ rule: "shop", expectedVersion: 2 }, lost(null));
+  const said = async (answer) => (await actionNamed("board-clear").apply({ payload: plan.payload }, lost(answer))).invalid;
+  assert.equal(await said({ ok: false, reason: "board-conflict", board: { version: 3 } }), "the board is at version 3 now, and this preview was of version 2. Look at it again. Nothing was changed");
+  assert.equal(await said({ ok: false, reason: "board-frozen", board: { version: 2 } }), "the board is frozen: no proposal can be adopted until a person unfreezes it. Nothing was changed");
+  assert.equal(await said({ ok: false, reason: "board-proposal-missing" }), "the board proposal is not retained. Nothing was changed");
+  assert.equal(await said({ ok: false, reason: "board-version-missing" }), "the board version is not retained. Nothing was changed");
+  for (const reason of ["board-conflict", "board-frozen", "board-proposal-missing", "board-version-missing", "board-action-invalid"]) assert.ok(!(await said({ ok: false, reason })).includes(reason), reason);
+});
+
+test("a finding refused because its automation is off says so, and one being decided says that, not that it is not known (review of #1359)", () => {
+  const row = (f) => String(watchFindings({ ...view({ rules: [rule()], sources: [], findings: [{ id: "f1", fingerprint: FP, severity: "error", count: 3, createdAt: NOW - H, ...f }], selectedRule: "shop", counts: {} }), query: { rule: "shop" } }));
+  assert.ok(row({ status: "refused", reason: "automation-off" }).includes("nothing: its automation is off"));
+  assert.ok(row({ status: "refused", reason: "watch-config-changed" }).includes("refused: its rule changed"));
+  const deciding = row({ status: "deciding", runId: "local-dec1" });
+  assert.ok(deciding.includes("being decided in") && deciding.includes("local-dec1") && !deciding.includes("not known</td><td>"), deciding);
+  const story = String(watchFinding(view({ board, rules: [rule()], finding: { id: "f1", status: "refused", reason: "automation-off" }, findings: [], trace: [] })));
+  assert.ok(story.includes("Nothing started: its automation was switched off"));
+});
+
+test("a row's Change opens the fold it names, on the page it lands on and when the fragment moves (review of #1359)", async () => {
+  const { CONSOLE_SCRIPT } = await import("../src/console/script.mjs");
+  const { runConsoleScript } = await import("./helpers/script-dom.mjs");
+  const markup = '<!doctype html><html><body data-page="watch"><a href="#wf-rule-shop">Change</a><details class="wf-fold" id="wf-rule-shop"><summary>Change rule shop</summary></details><details class="wf-fold" id="wf-source-alerts"><summary>Change source alerts</summary></details></body></html>';
+  const landed = runConsoleScript(CONSOLE_SCRIPT, markup, { url: "/automation/watch?rule=shop#wf-rule-shop" });
+  assert.equal(landed.document.getElementById("wf-rule-shop").open, true, "the page a link lands on opens the fold its fragment names");
+  assert.notEqual(landed.document.getElementById("wf-source-alerts").open, true, "and no other");
+  const here = runConsoleScript(CONSOLE_SCRIPT, markup, { url: "/automation/watch?rule=shop" });
+  assert.notEqual(here.document.getElementById("wf-source-alerts").open, true);
+  here.hash("#wf-source-alerts");
+  assert.equal(here.document.getElementById("wf-source-alerts").open, true, "a Change pressed on the same page opens its fold");
+});
+
+test("a rule's Delete while dispatchers read it, and a source's while rules read it, are refused in the card's words (review of #1359)", async () => {
+  const { createFileFormActions } = await import("../src/file-forms.mjs");
+  const { fileFormValueDigest } = await import("../src/file-form-fields.mjs");
+  const rule = (id, source) => ({ on: { type: "watch", id, source, fingerprint: ["service"], window: "10m", cooldown: "1h", maxPerDay: 5 }, run: { kind: "local", mode: "issue", issue: { kind: "github", repo: "acme/shop" } } });
+  const doc = { triggers: [rule("deploys", "release-hook"), rule("shop-5xx", "release-hook")], watchSources: { "release-hook": { verify: "hmac-sha256", secretEnv: "WATCH_RELEASE_SECRET" } }, dispatchers: { "infra-dispatch": { inputs: [{ watchRule: "deploys" }] }, "release-watch": { inputs: [{ watchRule: "deploys" }, { watchRule: "shop-5xx" }] } } };
+  const fs = { readFileSync: () => JSON.stringify(doc), statSync: () => ({ mtimeMs: 0, size: 1 }), existsSync: () => true };
+  const forms = createFileFormActions({ paths: { triggersPath: "/watch-triggers.json" }, now: () => NOW, fs });
+  const who = { surface: "console", role: "operator" };
+  const del = (name, id, key, value) => forms.preview(name, { id, [key]: null, expectedDigest: fileFormValueDigest(value) }, who);
+  const both = await del("watch-rule-set", "deploys", "rule", doc.triggers[0]);
+  assert.deepEqual([both.refusal, both.status], ["infra-dispatch and release-watch read the rule deploys. Take it out of both first. Nothing was changed", 409]);
+  assert.equal((await del("watch-rule-set", "shop-5xx", "rule", doc.triggers[1])).refusal, "release-watch reads the rule shop-5xx. Take it out of release-watch first. Nothing was changed");
+  assert.equal((await del("watch-source-set", "release-hook", "source", doc.watchSources["release-hook"])).refusal, "the rules deploys and shop-5xx take their findings from release-hook. Delete those rules first, or point them at another source. Nothing was changed");
+});
+
+test("a finding opened under another rule's board says whose it is, and its issue closes by the quiet time it opened with (review of #1359)", async () => {
+  const other = { ...store(), readFinding: async (id, opts) => ({ id, ruleId: "deploys", source: "alerts", fingerprint: FP, ...(opts.private ? { samples: [PRIVATE] } : {}) }) };
+  for (const role of ["viewer", "operator"]) {
+    const data = await loadPageData("watch-board", { rule: "shop", finding: "f1" }, { watch: other, now: () => NOW }, { role });
+    assert.ok(!data.watch.unavailable, "another rule's finding is not a store that could not be read");
+    const out = String(watchFinding(view(data.watch, role)));
+    assert.ok(says(out, "This finding is another rule's") && out.includes('href="/automation/watch/board?rule=deploys&amp;finding=f1"') && !out.includes("PRIVATE-WATCH"), out);
+  }
+  const data = { rules: [rule({ issue: { kind: "github", repo: "acme/shop", closeAfter: "1h", closeAfterMs: H } })], findings: [{ id: "f1", fingerprint: FP, severity: "warning", count: 6, status: "issue", createdAt: NOW - H }], issueFinding: "f1" };
+  const closes = (issue) => String(watchIssue(view({ ...data, issues: { [FP]: issue } })));
+  assert.ok(closes({ state: "mapped", issueId: "91", closeAfterMs: H }).includes("after 1 hour with no new event"));
+  assert.ok(closes({ state: "mapped", issueId: "91", closeAfterMs: 6 * H }).includes("not by itself: it opened with 6 hours of quiet, and its rule asks 1 hour now"), "the sweep closes it only while the file still asks what it opened with");
+  assert.ok(closes({ state: "mapped", issueId: "91", closeAfterMs: null }).includes("never by itself: no quiet time was set when it opened"));
+});
+
+test("Clear's preview says that going back brings the blocks back and never the proposals it takes away (review of #1359)", async () => {
+  const ctx = (b) => ({ a: { watch: { readBoard: async () => b } } });
+  const withProposals = await actionNamed("board-clear").preview({ rule: "shop", expectedVersion: 2 }, ctx({ ...board, proposals: [{ id: "p1", blocks: [] }] }));
+  assert.ok(withProposals.summary.includes("Clear leaves the older versions to go back to: going back brings the blocks back, never the proposals it takes away"));
+  const without = await actionNamed("board-clear").preview({ rule: "shop", expectedVersion: 2 }, ctx(board));
+  assert.ok(without.summary.includes("Clear leaves the older versions to go back to"));
+});
+
+test("a line's top keeps the rate its title names, and a viewer's line stands after the first data on both pages (review of #1359)", async () => {
+  const line = (title) => String(watchBoard(view({ board: { ...board, blocks: [{ type: "line", title, traceId: "q1", points: [{ x: "11:22", y: 2 }, { x: "11:31", y: 22 }] }] }, rules: [rule()] }, "operator")));
+  assert.ok(line("Timeouts a minute").includes("<span>at most 22 a minute</span>"));
+  assert.ok(line("Errors per Hour").includes("<span>at most 22 per hour</span>"));
+  assert.ok(line("Checkout errors").includes("<span>at most 22</span>"));
+  const { PAGES } = await import("../src/console/pages.mjs");
+  assert.ok(PAGES.watch);
+  const { renderPage } = await import("../src/console/pages.mjs");
+  const order = async (name, qs, data) => [...String((await renderPage(name, { query: Object.fromEntries(new URLSearchParams(qs)), session: { name: "watcher", role: "viewer" }, data: { now: NOW, watch: data }, readOnly: false })).html).matchAll(/id="(p-wwl-[a-z]+)" data-panel/g)].map((m) => m[1]);
+  const watchData = { rules: [rule()], sources: [{ id: "alerts", verify: "hmac-sha256" }], findings: [], selectedRule: "shop", counts: {} };
+  assert.deepEqual((await order("watch", "rule=shop", watchData)).slice(0, 2), ["p-wwl-sources", "p-wwl-viewer"]);
+  assert.equal((await order("watch-board", "rule=shop", { ...watchData, board })).at(-1), "p-wwl-viewer");
 });

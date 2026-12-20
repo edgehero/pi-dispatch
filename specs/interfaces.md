@@ -21146,6 +21146,8 @@ Board audit `beforeDigest` hashes the read snapshot. The request-backed `afterDi
 
 Proposals are retained separately from adopted blocks. Board updates compare expectedVersion atomically, retain at most twenty versions/proposals and expire after seven days without a store refresh. A frozen board refuses adoption. Audited operator actions board-freeze, board-unfreeze, board-adopt, board-revert and board-clear use the existing preview/confirm mechanism; freeze, revert and clear are destructive. `INT-CONSOLE-AUDIT-LOG` is extended by these action kinds with the same audit-before-write and failed-write correlation semantics. A stale preview refuses rather than adopting onto changed state. Viewer board projections exclude private text/query/proposal data.
 
+
+AMENDED 2026-12-20 (#1359): the twenty versions are `WATCH_BOARD_VERSIONS_KEPT` (`worker/src/watch-store.mjs`), which the board script and the console's previews both read. A change from version v names its Undo as `board-revert` to version v with `expectedVersion` v + 1, where the store keeps version v; the store keeps no version 0, so the first change has none. A freeze's Undo is an unfreeze, and an unfreeze's a freeze. An adoption's and a revert's preview draws the blocks they put on the board, escaped like every block. The issue a finding keeps is read by `readWatchIssue` (`worker/src/watch-issue.mjs`) from `watch:issue:<identity>` and its activity key, the keys the publisher writes: a read that writes nothing and never asks the forge.
 ## INT-TOUCH-INDEX
 
 **Worker, CLI and admin → fleet readers**, issue #770 (`REQ-ZERO-TOUCH-RATE`).
@@ -23175,3 +23177,4 @@ is said before a run draws it.
 | 2026-12-19 (queue receipt comparison) | `INT-JOB-LIFECYCLE-FEED` AMENDED. An opt-in worker event mirrors a label receipt only after the terminal transition. `INT-ENV-REGISTRY` AMENDED to include the worker switch. `INT-FORGE-TERMINAL-RECEIPT`, `INT-FORGE-ENDED-RECEIPT`, retention, run history, approval and spend are UNCHANGED, checked. |
 | 2026-12-19 (stall during execution) | `INT-JOB-LIFECYCLE-FEED` AMENDED. Reconcile a same-process stall after settlement before publishing failure. `INT-RUN-HISTORY-FILE-CONTRACT` and both forge receipt formats UNCHANGED, checked. |
 | 2026-12-19 (repository locks) | `INT-TRIGGERS-FILE-CONTRACT` AMENDED at version 23. `INT-NAMED-LOCK-KEYS` UNCHANGED, checked. |
+| 2026-12-20 (#1359, Watch) | `INT-WATCH-BOARD-FILE` AMENDED: the versions kept as one constant, each board change's Undo, the blocks an adoption's preview draws, and the issue a finding keeps read from the publisher's keys. `INT-WATCH-EVENT-CONTRACT`, `INT-WATCH-TRACE-STREAM` and `INT-CONSOLE-AUDIT-LOG` UNCHANGED, checked. |

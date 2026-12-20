@@ -984,6 +984,20 @@ export const CONSOLE_SCRIPT = `"use strict";
       if (control) control.focus();
     });
   })(modelEdits[mi]);
+  // Issue #1359: a link to a fold by its id opens that fold, on the page it lands on and when the address's fragment moves on the
+  // same page (Watch's Change and Add, a rule's board's Change when it closes): a details element opens only by a press or by
+  // script, so without this the page scrolled to a closed form. Without the script the fold stays closed, one press away.
+  function openNamedFold() {
+    var id = location.hash.length > 1 ? location.hash.slice(1) : "";
+    var fold = id ? document.getElementById(id) : null;
+    if (!fold || String(fold.tagName).toLowerCase() !== "details") return;
+    fold.open = true;
+    if (typeof fold.scrollIntoView === "function") fold.scrollIntoView({ block: "nearest" });
+  }
+  try { openNamedFold(); } catch (e) { /* the fold stays closed */ }
+  if (typeof window !== "undefined" && window && typeof window.addEventListener === "function") window.addEventListener("hashchange", function () {
+    try { openNamedFold(); } catch (e) { /* the fold stays closed */ }
+  });
   // ---- issue #1193: a subscription's sign-in from the browser (the SetupLogin card) ----
   // Each [data-login-box] starts its connection's login on the console's host, then reads its frames every 2 s: the
   // provider's page as a link, a code to type there, a notice by its id (issue #1397), a question answered in a small

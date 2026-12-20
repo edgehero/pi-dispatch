@@ -45,7 +45,6 @@ const OUTSIDE_LEDGERS = Object.freeze({
   WorkGoal: "Planned by #1310: a goal as several tasks; its ledger arrives when it is built.",
   WorkKeptPage: "Planned by #1360, part of #1352: a kept page in the one layout, kept whole; its ledger arrives when it is built.",
   WorkResident: "Planned by #1359, part of #1352: an always-on automation's page, kept whole; its ledger arrives when it is built.",
-  WorkWatchLearn: "Planned by #1359, part of #1352: a watch and a learning automation, kept whole; its ledger arrives when it is built.",
   WorkSpendViews: "Planned by #1361, part of #1352: Spend's views, kept whole; its ledger arrives when it is built.",
   WorkFlowsMap: "Planned by #1359, part of #1352: the flows map, kept whole; its ledger arrives when it is built.",
   WorkSandboxes: "Planned by #1360, part of #1352: Sandboxes, kept whole; its ledger arrives when it is built.",
