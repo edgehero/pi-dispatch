@@ -48,6 +48,11 @@ export const PAGE_PATHS = Object.freeze({
   venue: "/fleet/venue",
   locks: "/fleet/locks",
   trigger: "/automation/triggers/:index",
+  // Issue #1359: one automation's other tabs (the WorkAutomation card), each under its row.
+  "trigger-tasks": "/automation/triggers/:index/tasks",
+  "trigger-edit": "/automation/triggers/:index/edit",
+  "trigger-merging": "/automation/triggers/:index/merging",
+  "trigger-history": "/automation/triggers/:index/history",
   "trigger-add": "/automation/triggers/new",
   "trigger-check": "/automation/check",
   watch: "/automation/watch",
@@ -87,10 +92,10 @@ export const PAGE_PATHS = Object.freeze({
  * written into it (`BECAUSE_RUN_PATH_SOURCE`) rather than a prefix: since issue #1259 they live under Settings,
  * Automation and Projects.
  */
-export const BECAUSE_RUN_PAGES = Object.freeze(["config", "trigger", "trigger-add", "secrets", "connections", "updates", "project"]);
+export const BECAUSE_RUN_PAGES = Object.freeze(["config", "trigger", "trigger-tasks", "trigger-edit", "trigger-merging", "trigger-history", "trigger-add", "secrets", "connections", "updates", "project"]);
 
 /** What a page's path parameter shows beyond its value: a trigger's row number is its index plus one. */
-const PATH_OFFSETS = Object.freeze({ trigger: 1 });
+const PATH_OFFSETS = Object.freeze({ trigger: 1, "trigger-tasks": 1, "trigger-edit": 1, "trigger-merging": 1, "trigger-history": 1 });
 
 /**
  * Issue #1285: the project ids the console's own addresses take, restated from `RESERVED_PROJECT_IDS`

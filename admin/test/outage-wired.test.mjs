@@ -716,9 +716,10 @@ test("a sandbox pin on a real console whose Valkey stops answering: at the reque
 const UNREAD = /could not be read|could not be reached|did not answer|not read this time|Valkey could not be read/;
 
 test("a console started while Valkey does not answer reads a trigger's page once it answers, with no restart, and offers its forms again (#1073)", live, async () => {
-  // Measured live in #988 and held by no named test until now: a console whose first reads fell in a freeze.
+  // Measured live in #988 and held by no named test until now: a console whose first reads fell in a freeze. Issue #1359: its
+  // History tab, where Delete is; its Overview's What applies also reads what no worker of this console has published.
   await withConsole(async (c) => {
-    const frozen = await c.page("/automation/triggers/1");
+    const frozen = await c.page("/automation/triggers/1/history");
     assert.equal(frozen.status, 200, frozen.text.slice(0, 300));
     assert.ok(frozen.ms < 8_500, `drawn inside the page's deadline (${Math.round(frozen.ms)} ms)`);
     assert.match(wordsOf(frozen.text), UNREAD, "it says what it could not read");
@@ -727,7 +728,7 @@ test("a console started while Valkey does not answer reads a trigger's page once
     const thawed = performance.now();
     let page = null;
     while (performance.now() - thawed < 20_000) {
-      page = await c.page("/automation/triggers/1");
+      page = await c.page("/automation/triggers/1/history");
       if (page.status === 200 && !UNREAD.test(wordsOf(page.text))) break;
       await sleep(250);
     }

@@ -32,12 +32,18 @@ const TRIGGERS = { triggers: [
 ] };
 /** A run the first row started, so a project's page has a trigger to count. */
 const STARTED = { ...RUN, triggerIndex: 0, triggerType: "label" };
-/** The pages that offer a change to the files, each with the file its sentence names. */
-const CHANGE_PAGES = [["trigger", "index=0", "triggers file"], ["trigger", "index=1", "triggers file"], ["trigger-add", "", "triggers file"], ["automation", "", "triggers file"], ["project", "id=web", "projects file"], ["models", "", "triggers file"]];
+/**
+ * The pages that offer a change to the files, each with the file its sentence names. An automation's switch is on each of its
+ * tabs, its Overview here, and the forms that change its fields are on its Edit tab (issue #1359).
+ */
+const CHANGE_PAGES = [["trigger", "index=0", "triggers file"], ["trigger-edit", "index=0", "triggers file"], ["trigger-edit", "index=1", "triggers file"], ["trigger-history", "index=0", "triggers file"], ["trigger-history", "index=1", "triggers file"], ["trigger-add", "", "triggers file"], ["automation", "", "triggers file"], ["project", "id=web", "projects file"], ["models", "", "triggers file"]];
 /** What an operator is offered where every read answers: each page's change forms by their action, and the Add button. */
-const OFFERED = { "trigger?index=0": ["trigger-delete", "trigger-edit", "trigger-environment-edit", "trigger-name", "trigger-off", "trigger-run-set", "trigger-run-set", "trigger-run-set", "trigger-run-set"], "trigger?index=1": ["trigger-delete", "trigger-edit", "trigger-environment-edit", "trigger-name", "trigger-off", "trigger-run-set", "trigger-run-set", "trigger-run-set", "trigger-run-set"], "trigger-add?": ["trigger-add", "trigger-add"], "automation?": ["trigger-off", "trigger-off", "trigger-off"], "project?id=web": ["council-settings", "limit-add", "project-delete", "project-edit", "project-follow-ups"], "models?": ["model-role-edit"] };
+const EDIT_FORMS = ["trigger-edit", "trigger-name", "trigger-off", "trigger-run-set", "trigger-run-set", "trigger-run-set", "trigger-run-set"];
+/** Its History tab: what its jobs get, changed in place, and Before you change it, which deletes its row. */
+const HISTORY_FORMS = ["trigger-delete", "trigger-environment-edit", "trigger-off"];
+const OFFERED = { "trigger?index=0": ["trigger-off"], "trigger-edit?index=0": EDIT_FORMS, "trigger-edit?index=1": EDIT_FORMS, "trigger-history?index=0": HISTORY_FORMS, "trigger-history?index=1": HISTORY_FORMS, "trigger-add?": ["trigger-add", "trigger-add"], "automation?": ["trigger-off", "trigger-off", "trigger-off"], "project?id=web": ["council-settings", "limit-add", "project-delete", "project-edit", "project-follow-ups"], "models?": ["model-role-edit"] };
 /** How often a page says it offers no change: once where each form, or group of forms, would have been. */
-const SAID = { trigger: 2, "trigger-add": 1, automation: 1, project: 2, models: 1 };
+const SAID = { trigger: 1, "trigger-edit": 1, "trigger-history": 1, "trigger-add": 1, automation: 1, project: 2, models: 1 };
 const between = (words, from, to) => { const at = words.indexOf(from); const end = at < 0 ? -1 : words.indexOf(to, at); return at < 0 ? "" : words.slice(at, end < 0 ? at + 600 : end); };
 const actionsOf = (whole) => [...whole.matchAll(/data-action="([a-z-]+)"/g)].map((m) => m[1]).sort();
 const addButton = (whole) => /<a class="btn btn--primary" href="\/automation\/triggers\/new">/.test(whole);
@@ -114,27 +120,29 @@ test("the kill switch is not under the rule: neither Fleet nor the overview asks
 test("an operator's trigger page with no snapshot reads the instructions and the task from the triggers file; a viewer's, an agent's and a live load do not", async () => {
   const text = { 0: INSTRUCTIONS, 1: TASK };
   for (const index of [0, 1]) {
-    const operator = await drawn("trigger", `index=${index}`, on(DOWN()), "operator");
+    // Issue #1359: an automation's Edit tab, whose Every field quotes them.
+    const operator = await drawn("trigger-edit", `index=${index}`, on(DOWN()), "operator");
     assert.deepEqual(operator.data.fileTexts, { instructions: { 0: INSTRUCTIONS }, tasks: { 1: TASK, 2: "Tidy." } });
     assert.ok(operator.words.includes(text[index]) && !operator.words.includes("Instructions could not be read") && !operator.words.includes("Task could not be read"), `row ${index + 1}: the text is the file's`);
     // The file views every role's page is drawn from keep dropping the texts: they ride beside them, for this page alone.
     assert.ok(!JSON.stringify(operator.data.files).includes(INSTRUCTIONS) && !JSON.stringify(operator.data.files).includes(TASK));
     for (const role of ["viewer", "agent"]) {
-      const other = await drawn("trigger", `index=${index}`, on(DOWN()), role);
+      const other = await drawn("trigger-edit", `index=${index}`, on(DOWN()), role);
       assert.ok(!Object.hasOwn(other.data, "fileTexts") && !other.words.includes(INSTRUCTIONS) && !other.words.includes(TASK), `${role}, row ${index + 1}`);
     }
     // Where the snapshot is read the texts are its own, and the loader reads no file for them.
-    const live = await drawn("trigger", `index=${index}`, on({ redis: healthy(HOST) }), "operator");
+    const live = await drawn("trigger-edit", `index=${index}`, on({ redis: healthy(HOST) }), "operator");
     assert.ok(!Object.hasOwn(live.data, "fileTexts") && live.words.includes(text[index]), `row ${index + 1}, every read answering`);
   }
   // No other page takes the texts, and neither does a load the live stream makes.
-  const query = parsePageQuery("trigger", "index=0").query;
-  assert.ok(!Object.hasOwn(await loadPageData("trigger", query, on(DOWN()), { name: "ada", role: "operator", live: true }), "fileTexts"), "a live load");
+  const query = parsePageQuery("trigger-edit", "index=0").query;
+  assert.ok(!Object.hasOwn(await loadPageData("trigger-edit", query, on(DOWN()), { name: "ada", role: "operator", live: true }), "fileTexts"), "a live load");
   assert.ok(!Object.hasOwn((await drawn("automation", "", on(DOWN()), "operator")).data, "fileTexts"), "another page");
+  assert.ok(!Object.hasOwn((await drawn("trigger", "index=0", on(DOWN()), "operator")).data, "fileTexts"), "its Overview");
   // A file nobody may read gives no text and no row: the page says that of the file, in its own word.
-  const shut = await drawn("trigger", "index=1", on({ ...DOWN(), files: { triggers: "unreadable" } }), "operator");
+  const shut = await drawn("trigger-edit", "index=1", on({ ...DOWN(), files: { triggers: "unreadable" } }), "operator");
   assert.deepEqual(shut.data.fileTexts, { instructions: {}, tasks: {} });
-  assert.ok(shut.words.includes("What starts it The triggers file could not be read.") && !shut.words.includes(TASK) && !shut.words.includes("Trust model"));
+  assert.ok(shut.words.includes("What starts it The triggers file could not be read.") && !shut.words.includes(TASK) && !shut.words.includes("Who and what it trusts"));
 });
 
 test("the trigger card's image, extensions and MCP rows say the hosts were not read; hosts that were read and are none keep their own words", async () => {
@@ -144,35 +152,35 @@ test("the trigger card's image, extensions and MCP rows say the hosts were not r
   // Valkey down: the doctor runs and the live hosts could not be read. The local row has no forge server, so its MCP
   // row is the sentence; the same for a viewer, whose card is the same view.
   for (const role of ["operator", "viewer"]) {
-    const down = await drawn("trigger", "index=1", on(DOWN()), role);
+    const down = await drawn("trigger-history", "index=1", on(DOWN()), role);
     assert.deepEqual([said(down, UNREAD), said(down, NO_HOST)], [[true, true, true], [false, false, false]], role);
     // A server the row names: how it is defined is the hosts' to say, and they were not read.
-    const named = await drawn("trigger", "index=2", on(DOWN()), role);
+    const named = await drawn("trigger-history", "index=2", on(DOWN()), role);
     assert.deepEqual(said(named, [W.serverUnread, "no host says how it is defined"]), [true, false], role);
   }
   // Every read answering, and no host: "no host says" is the read's answer.
-  const none = await drawn("trigger", "index=1", on({ redis: healthy() }), "operator");
+  const none = await drawn("trigger-history", "index=1", on({ redis: healthy() }), "operator");
   assert.deepEqual([said(none, UNREAD), said(none, NO_HOST)], [[false, false, false], [true, true, true]]);
-  assert.deepEqual(said(await drawn("trigger", "index=2", on({ redis: healthy() }), "operator"), [W.serverUnread, "no host says how it is defined"]), [false, true]);
+  assert.deepEqual(said(await drawn("trigger-history", "index=2", on({ redis: healthy() }), "operator"), [W.serverUnread, "no host says how it is defined"]), [false, true]);
 });
 
 test("a run mirror that did not answer makes a trigger's and a project's counts floors and its history unread; a mirror that answered, or is off, does not", async () => {
   // The mirror did not answer: this host's one run is a floor, and so is its spend.
-  const cut = await drawn("trigger", "index=0", on(MIRROR_ONLY()), "operator");
+  const cut = await drawn("trigger-history", "index=0", on(MIRROR_ONLY()), "operator");
   assert.deepEqual([cut.data.triggerDetail.historyIncomplete, cut.data.triggerDetail.historyUnread, cut.data.triggerDetail.count24h], [true, true, 1]);
   assert.match(cut.words, /at least 1 run in the last 24 hours · at least \$0\.00 metered spend/);
   // With no run found the card and its table say the history was not read, never that no runs were found.
-  const none = await drawn("trigger", "index=1", on(MIRROR_ONLY()), "operator");
+  const none = await drawn("trigger-history", "index=1", on(MIRROR_ONLY()), "operator");
   assert.match(none.words, /at least 0 runs in the last 24 hours/);
   assert.ok(none.words.split(W.historyUnread).length - 1 >= 2 && !none.words.includes("No runs were found in the available history."), "what its jobs get, and the runs it started");
   // A mirror that stops answering between two loads: the day's fold is kept from the load before, read whole, and
   // the list beside it is the one read that says the mirror did not answer. The counts are floors all the same.
   const mirror = { down: false };
   const stopping = on({ redis: new Proxy(mirroring([FAR]), { get: (client, key) => (key === "zrevrangebyscore" && mirror.down ? () => Promise.reject(new Error("Command timed out")) : client[key]) }) });
-  const before = await drawn("trigger", "index=1", stopping, "operator");
+  const before = await drawn("trigger-history", "index=1", stopping, "operator");
   assert.deepEqual([before.data.snapshot.runMirror, before.data.triggerDetail.historyIncomplete], ["ok", false]);
   mirror.down = true;
-  const after = await drawn("trigger", "index=1", stopping, "operator");
+  const after = await drawn("trigger-history", "index=1", stopping, "operator");
   assert.match(after.data.snapshot.runMirror, /^unreachable/);
   assert.equal(after.data.snapshot.parkedUnreachable ?? null, null, "the fold is the one read before");
   assert.deepEqual([after.data.triggerDetail.historyIncomplete, after.data.triggerDetail.historyUnread], [true, true]);
@@ -183,14 +191,14 @@ test("a run mirror that did not answer makes a trigger's and a project's counts 
   assert.match(project.words, /github:acme\/web repository at least 1 run this week/, "a member's count agrees with its noun");
   // A mirror that answered, and one that is off: the counts are themselves.
   for (const [name, state] of [["the mirror answered", { redis: mirroring([FAR]) }], ["the mirror is off", { redis: healthy(HOST) }]]) {
-    const whole = await drawn("trigger", "index=0", on(state), "operator");
+    const whole = await drawn("trigger-history", "index=0", on(state), "operator");
     assert.deepEqual([whole.data.triggerDetail.historyIncomplete, whole.data.triggerDetail.historyUnread], [false, false], name);
     assert.match(whole.words, / 1 run in the last 24 hours · \$0\.00 metered spend/, name);
     assert.ok(!whole.words.includes(W.historyUnread) && !/at least 1 run in the last 24 hours/.test(whole.words), name);
     const page = await drawn("project", "id=web", on(state), "operator");
     assert.match(page.words, /Trigger 1 .{0,80} 1 run /, name);
     assert.ok(!/Trigger 1 .{0,80}at least/.test(page.words), name);
-    const empty = await drawn("trigger", "index=1", on(state), "operator");
+    const empty = await drawn("trigger-history", "index=1", on(state), "operator");
     assert.ok(empty.words.includes("No runs were found in the available history.") && / 0 runs in the last 24 hours/.test(empty.words) && !/at least 0 runs/.test(empty.words), name);
   }
 });
@@ -200,7 +208,7 @@ test("Fire now is offered only where its check read what it rests on: the schedu
   // host has: the row the check can fire.
   const fireable = { triggers: [TRIGGERS.triggers[0], { on: { type: "cron", id: "nightly", pattern: "0 3 * * *" }, run: { kind: "local", folder: process.cwd(), flow: "tidy", task: TASK } }] };
   const page = async (state, role = "operator", files = {}) => {
-    const got = await drawn("trigger", "index=1", consoleOn({ records: [STARTED], redis: healthy(HOST), ...state, triggers: fireable, files }), role);
+    const got = await drawn("trigger-history", "index=1", consoleOn({ records: [STARTED], redis: healthy(HOST), ...state, triggers: fireable, files }), role);
     return { ...got, fire: actionsOf(got.whole).includes("trigger-fire"), check: got.data.triggerFireCheck ?? null };
   };
   const queueWith = (getJobScheduler) => (connection, opts) => ({ ...quietQueue()(connection, opts), getJobScheduler });
@@ -239,7 +247,7 @@ const DRAWN_UNREAD = new Map([
 ]);
 /** Every form and action control of a page: a form by its action, else by the attribute that names it. */
 const formsOf = (whole) => [...new Set([...[...whole.matchAll(/<form\b[^>]*>/g)].map(([tag]) => tag.match(/data-action="([^"]+)"/)?.[1] ?? tag.match(/\b(data-[a-z-]+)\b/)?.[1] ?? tag), ...[...whole.matchAll(/data-action="([a-z-]+)"/g)].map(([, action]) => action)])];
-const QUERIES = { run: "id=gh-1", host: "name=build3", venue: "name=local", trigger: "index=0", project: "id=web" };
+const QUERIES = { run: "id=gh-1", host: "name=build3", venue: "name=local", trigger: "index=0", "trigger-tasks": "index=0", "trigger-edit": "index=0", "trigger-merging": "index=0", "trigger-history": "index=0", project: "id=web" };
 
 test("no page of the console draws a form that changes something over a deployment it could not read: every page of the page table, in every state", { timeout: 240_000 }, async () => {
   const found = new Map(), offered = new Set();
@@ -295,18 +303,18 @@ test("the sentence is true of its cause: a Valkey that did not answer, one that 
   // Issue #1073: an error names its code and its class, and a code whose cause waiting does not end asks for no reload.
   const saysCode = (code, file = "triggers file") => `Valkey answered this page's read with ${code}, so this page offers no change. ${code} is a key of another type: the key holds another kind of value. Waiting does not change that: an operator has to remove or repair that key first. What a change to the ${file} would meet is not known: the hosts that read it, what runs and what waits.`;
   // Nothing answered.
-  const silent = await drawn("trigger", "index=0", on(DOWN()), "operator");
-  assert.deepEqual([deploymentUnreadWhy({ data: silent.data }), silent.words.split(says("silent")).length - 1], ["silent", 2]);
+  const silent = await drawn("trigger-edit", "index=0", on(DOWN()), "operator");
+  assert.deepEqual([deploymentUnreadWhy({ data: silent.data }), silent.words.split(says("silent")).length - 1], ["silent", 1]);
   // Valkey answered, with an error (a key of another type): the same rule, and its own words.
-  const error = await drawn("trigger", "index=0", on({ redis: failingKey(healthy(HOST), /^budget:/) }), "operator");
-  assert.deepEqual([error.data.snapshotFailure, deploymentUnreadWhy({ data: error.data }), error.words.split(saysCode("WRONGTYPE")).length - 1, error.words.includes("Valkey could not be read, so this page offers no change")], [{ kind: "error", code: "WRONGTYPE" }, "error", 2, false]);
+  const error = await drawn("trigger-edit", "index=0", on({ redis: failingKey(healthy(HOST), /^budget:/) }), "operator");
+  assert.deepEqual([error.data.snapshotFailure, deploymentUnreadWhy({ data: error.data }), error.words.split(saysCode("WRONGTYPE")).length - 1, error.words.includes("Valkey could not be read, so this page offers no change")], [{ kind: "error", code: "WRONGTYPE" }, "error", 1, false]);
   assert.ok(!error.words.includes(`${saysCode("WRONGTYPE")} Reload to try again.`), "no reload over a cause that waiting does not end");
   assert.deepEqual(actionsOf(error.whole), [], "no form either");
   // The page's deadline cut the read of a Valkey that answers late: it could not read the deployment IN TIME.
   // (The snapshot answers a quarter of a second on, whole; the page's deadline here is 40 ms.)
   const slow = on({ redis: healthy(HOST) });
   const late = (...args) => new Promise((resolve, reject) => { setTimeout(() => slow.fleet.snapshot(...args).then(resolve, reject), 250); });
-  for (const [page, qs, file] of [["trigger", "index=0", "triggers file"], ["automation", "", "triggers file"], ["project", "id=web", "projects file"], ["models", "", "triggers file"]]) {
+  for (const [page, qs, file] of [["trigger", "index=0", "triggers file"], ["trigger-edit", "index=0", "triggers file"], ["automation", "", "triggers file"], ["project", "id=web", "projects file"], ["models", "", "triggers file"]]) {
     const query = parsePageQuery(page, new URLSearchParams(qs)).query;
     const data = await loadPageData(page, query, { ...slow, fleet: { ...slow.fleet, snapshot: late, fileViews: slow.fleet.fileViews }, deadline: { ms: 40 } }, { role: "operator" });
     assert.deepEqual([data.snapshot, data.readFailed, data.snapshotFailure, deploymentUnreadWhy({ data })], [null, true, { kind: "late" }, "late"], page);
@@ -320,11 +328,11 @@ test("the sentence is true of its cause: a Valkey that did not answer, one that 
 
 test("the card that says how a change applies has its own words for a page that could not read the deployment, and never calls a console that takes changes read-only", async () => {
   const how = (got) => between(got.words, "How a change applies", "A person, at the console.");
-  const down = await drawn("trigger", "index=0", on(DOWN()), "operator");
+  const down = await drawn("trigger-history", "index=0", on(DOWN()), "operator");
   assert.ok(how(down).includes(`No change from this page just now. ${W.unreadHow}`) && !how(down).includes("Read only here") && !down.words.includes(W.readOnly), how(down));
   // A console that takes no change still says that, and a page that read the deployment says how to change it.
-  const well = await drawn("trigger", "index=0", on({ redis: healthy(HOST) }), "operator");
+  const well = await drawn("trigger-history", "index=0", on({ redis: healthy(HOST) }), "operator");
   assert.ok(how(well).includes("Change it in place.") && !well.words.includes(W.unreadHow));
-  const viewer = await drawn("trigger", "index=0", on(DOWN()), "viewer");
+  const viewer = await drawn("trigger-history", "index=0", on(DOWN()), "viewer");
   assert.ok(how(viewer).includes("Read only here.") && !viewer.words.includes(W.unreadHow));
 });

@@ -104,11 +104,11 @@ Nothing here is regenerated: `design/tools/build.py` deletes any of these a gene
 | StarterApply | WorkAutomations | a starter's own page |
 | StarterGallery | WorkAutomations | Starters, Applied here, From a folder or GitHub |
 | TopologyScreen | WorkFlowsMap | the whole page |
-| TriggerDetail | WorkAutomationHistory | Fire now, its runs, other kinds |
+| TriggerDetail | WorkAutomation | its tabs: History's Fire now, runs and other kinds; Edit's every field and trust |
 | TriggerEditor | WorkAutomationEdit | the whole page |
 | TriggerEnvironment | WorkAutomationHistory | What its jobs get, on each machine |
 | TriggerEnvironmentChange | WorkAutomationEdit | the change and what it refuses |
-| TriggerMergeGrant | WorkAutomationHistory | Merging, by what a change touches |
+| TriggerMergeGrant | WorkAutomation | its Merging tab |
 | TriggersPhone | none | the phone is not designed now (#1352) |
 | TriggersScreen | WorkAutomations | the list; Which rule would run on WorkEventCheck |
 | TriggersViewer | WorkAutomations | as a viewer |

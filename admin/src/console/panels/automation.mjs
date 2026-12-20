@@ -182,6 +182,8 @@ function labelsHtml(t) {
 /** What starts a rule, as the first half of its sentence. */
 function startsHtml(t, zone) {
   if (t.type === "cron") {
+    // An agent token's copy keeps no pattern: a schedule, and no "unknown" where its time is held back.
+    if (typeof t.pattern !== "string") return "On a schedule";
     const said = cronWords(t.pattern, zone);
     return said === null ? html`On the schedule ${code(t.pattern ?? "unknown")}` : html`<b>${said}</b>`;
   }
@@ -198,7 +200,8 @@ function startsHtml(t, zone) {
 
 /** What a rule then does, the second half: the skill it runs, where a schedule's folder or repository is. */
 function doesHtml(t) {
-  const what = typeof t.command === "string" ? html`runs the command ${code(t.command)}` : html`runs <b>${t.flow ?? "the deployment's flow"}</b>`;
+  // An agent token's copy says that a rule runs a command (`hasCommand`) and never which: a command, never the deployment's flow.
+  const what = typeof t.command === "string" ? html`runs the command ${code(t.command)}` : t.hasCommand === true ? "runs a command" : html`runs <b>${t.flow ?? "the deployment's flow"}</b>`;
   if (t.type === "cron" && typeof t.repository === "string") return html`pi ${what} on ${t.repository}`;
   if (t.type === "cron" || t.runKind === "local") return html`pi ${what}${typeof t.folder === "string" ? html` in the folder ${shownPath(t.folder)}` : null}`;
   return html`pi ${what}`;

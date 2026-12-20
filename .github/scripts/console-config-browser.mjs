@@ -67,7 +67,8 @@ export async function checkConfigBrowser({
       if (target) await target.close().catch(() => {});
     }
   };
-  for (const pageName of ["config", "trigger", "trigger-add"]) for (const width of [390, 800, 1440])
+  // Issue #1359: an automation's Edit tab holds the trigger page's configuration cards and forms; its Overview is the card's.
+  for (const pageName of ["config", "trigger-edit", "trigger-add"]) for (const width of [390, 800, 1440])
     for (const theme of ["light", "dark"])
       await run(
         `paint-${pageName}-${width}-${theme}`,

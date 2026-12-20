@@ -1,7 +1,7 @@
 /**
- * An automation's follow-ups on its page (issue #1309 part 3): the WorkAutomation card's Follow-ups (`p-wa1-follow`), what its
- * settings come to and what they did, and under it, for a person who may change them, the WorkAutomationEdit card's form
- * (`p-wae-follow`). Built on today's trigger page, whose card frames them until #1359 draws the page whole.
+ * An automation's follow-ups on its page (issue #1309 part 3): the WorkAutomation card's Follow-ups (`p-wa1-follow`) on its
+ * Overview, what its settings come to and what they did, and on its Edit tab, for a person who may change them, the
+ * WorkAutomationEdit card's form (`p-trigger-follow-edit`, issue #1359).
  *
  * TURNING THEM ON, OR RAISING A LIMIT, SHOWS WHAT IT MAY COST FIRST: every such change is a preview and a Confirm. Put in
  * shadow and Turn off only stop paid runs, so they apply at once with an Undo (`atOnce`); the server says which a change is,
@@ -52,11 +52,6 @@ const rowOf = (v) => v.data?.triggerDetail?.trigger ?? v.data?.triggerGets?.trig
  * nothing (GitLab, Azure DevOps) they are in shadow whatever the automation says, so Put in shadow would change nothing there.
  */
 const atOnceLabels = (s) => [s.said.mode === "on" && s.why !== "forge-not-measured" ? FOLLOW_WORDS.toShadow : null, s.said.mode === "off" ? null : FOLLOW_WORDS.turnOff].filter((label) => label !== null);
-/** What How a change applies says of them, or null for a trigger, a role or a page with no such press. */
-export function followAtOnce(v) {
-  const s = settingsOf(v);
-  return s === null || s.none || !mayChange(v) ? null : atOnceText(atOnceLabels(s));
-}
 /** The settings of the page's trigger, or null for one that can have no follow-ups, and for an agent's page. */
 const settingsOf = (v) => {
   const t = rowOf(v);
@@ -89,35 +84,54 @@ function sayHtml(s, t) {
   return html`<p class="wf-say"><span>${FOLLOW_WORDS.what} <b>${word}</b>${rest}${most === null ? null : ` ${most}`}</span></p>`;
 }
 
-/** `p-trigger-follow`: the WorkAutomation card's Follow-ups. */
+/**
+ * What Follow-ups means, behind the ? of its head. The card's ? also says which presses apply at once; here that is said under the
+ * presses, where they are drawn, so a viewer's ? names none.
+ */
+export const FOLLOW_HELP = Object.freeze({ what: "Follow-ups", body: "Each is a run that starts by itself, in the same session and on the model its task drew, within the tries and the limits below. A start lost to a crash may be paid for again.", docs: "docs/follow-ups.md#what-it-does" });
+
+/** The card's frame: its head with the ? and its body. */
+const wfCard = (title, body) => html`<div class="wf-card"><div class="wf-card__h"><h2>${title}</h2>${ui.tip(FOLLOW_HELP)}</div>${body}</div>`;
+
+/**
+ * How many came to a person, its count a link to the automation's Tasks tab kept to those tasks (`?show=came`, #1462): "1, after the same checks failed again", the
+ * 1 a link. The words alone where none came or none was read.
+ */
+function cameHtml(v, totals) {
+  const text = followUpCameText(totals);
+  const m = /^(at least )?(\d+)(.*)$/.exec(text);
+  if (m === null || Number(m[2]) === 0 || !Number.isSafeInteger(v.query?.index)) return text;
+  return html`<span>${m[1] ?? ""}<a class="link" href="${hrefOf("trigger-tasks", { index: v.query.index, show: "came", ...(typeof v.query.becauseRun === "string" ? { becauseRun: v.query.becauseRun } : {}) })}">${m[2]}</a>${m[3]}</span>`;
+}
+
+/** `p-wa1-follow`: the WorkAutomation card's Follow-ups, on an automation's Overview (issue #1359). */
 export function triggerFollowUps(v) {
   const s = settingsOf(v);
   if (s === null) return null;
   const t = rowOf(v);
   const viewer = v.role !== "operator";
-  if (s.none) return ui.card({ title: FOLLOW_WORDS.title, body: html`<p class="wf-sys__l">${FOLLOW_UP_NONE_WORDS[s.none]}</p>` });
+  if (s.none) return wfCard(FOLLOW_WORDS.title, html`<p class="wf-sys__l">${FOLLOW_UP_NONE_WORDS[s.none]}</p>`);
   const totals = v.data?.followUps?.totals;
   const button = (mode, label, kind, atOnce) => ui.actForm({ action: "trigger-follow-up", hidden: hiddenOf(v, [["mode", mode]]), label, kind, atOnce });
   const said = s.said.mode;
   // On a forge that only records, turning them on starts nothing until its checks are measured.
   const starts = s.why !== "forge-not-measured" && FOLLOW_UP_ACTS[t.forge] === true;
+  // Change opens the form on the automation's Edit tab (issue #1359), where the page's other forms are.
+  const change = `${hrefOf("trigger-edit", { index: v.query.index, ...(typeof v.query.becauseRun === "string" ? { becauseRun: v.query.becauseRun } : {}) })}#p-trigger-follow-edit`;
   const acts = mayChange(v)
-    ? html`<div class="tk__acts">${ui.btn({ href: "#p-trigger-follow-edit", kind: ["sm"], icon: "edit", label: FOLLOW_WORDS.change })}${said !== "on" ? button("on", FOLLOW_WORDS.turnOn, starts ? ["sm", "paid"] : ["sm"], false) : atOnceLabels(s).includes(FOLLOW_WORDS.toShadow) ? button("shadow", FOLLOW_WORDS.toShadow, ["sm", "ghost"], true) : null}${said === "off" ? null : button("off", FOLLOW_WORDS.turnOff, ["sm", "ghost"], true)}</div>`
+    ? html`<div class="tk__acts">${ui.btn({ href: change, kind: ["sm"], icon: "edit", label: FOLLOW_WORDS.change })}${said !== "on" ? button("on", FOLLOW_WORDS.turnOn, starts ? ["sm", "paid"] : ["sm"], false) : atOnceLabels(s).includes(FOLLOW_WORDS.toShadow) ? button("shadow", FOLLOW_WORDS.toShadow, ["sm", "ghost"], true) : null}${said === "off" ? null : button("off", FOLLOW_WORDS.turnOff, ["sm", "ghost"], true)}</div>`
     : null;
   const quick = acts === null ? null : atOnceText(atOnceLabels(s));
   const unbound = s.mode === "on" && s.fits && s.each.unread !== true && s.each.micros === null;
   const warning = (s.mode === "on" ? followUpNoneFitsText(s) : null) ?? (unbound ? FOLLOW_WORDS.noLimit : null);
-  return ui.card({
-    title: FOLLOW_WORDS.title,
-    body: html`<div class="wf-set">${sayHtml(s, t)}${optedOutHtml(v)}${props([
+  return wfCard(FOLLOW_WORDS.title, html`<div class="wf-set">${sayHtml(s, t)}${optedOutHtml(v)}${props([
       ["For", followUpCausesText(s.on)],
       ["At most", followUpAtMostText(s)],
       ["Each may cost", followUpEachText(s.each)],
       ["One task in all", followUpItemText(s.itemMicros)],
       ["Last 30 days", followUpLastText(totals)],
-      [viewer ? "Came to a person" : "Came to you", followUpCameText(totals)],
-    ])}${warning === null ? null : html`<p class="tk__say tone-attention">${ui.icon("attention", { size: "sm" })}<span>${warning}</span></p>`}${stopsHtml(s, viewer, true)}${acts}${quick === null ? null : html`<p class="wf-sys__l">${quick} ${said === "on" ? FOLLOW_WORDS.cost : FOLLOW_WORDS.costOn}</p>`}<p class="wf-sys__l">${FOLLOW_WORDS.forges}</p></div>`,
-  });
+      [viewer ? "Came to a person" : "Came to you", cameHtml(v, totals)],
+    ])}${warning === null ? null : html`<p class="tk__say tone-attention">${ui.icon("attention", { size: "sm" })}<span>${warning}</span></p>`}${stopsHtml(s, viewer, true)}${acts}${quick === null ? null : html`<p class="wf-sys__l">${quick} ${said === "on" ? FOLLOW_WORDS.cost : FOLLOW_WORDS.costOn}</p>`}<p class="wf-sys__l">${FOLLOW_WORDS.forges}</p></div>`);
 }
 
 /** `p-trigger-follow-edit`: the WorkAutomationEdit card's Follow-ups, every setting in one form with one preview. */

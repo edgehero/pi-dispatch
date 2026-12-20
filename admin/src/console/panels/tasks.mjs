@@ -117,6 +117,8 @@ const todoHref = (view, item, question, what) => todoPlace((over) => tasksHref(v
 
 /** This page's address with `over` put over the query it was asked with; a null leaves a parameter out. */
 function tasksHref(view, over = {}) {
+  // Issue #1359: a board drawn on another page (an automation's Tasks tab) says where its own links go.
+  if (typeof view?.boardHref === "function") return view.boardHref(over);
   const q = view?.query ?? {};
   return hrefTo(view, "tasks", { view: q.view ?? null, project: q.project ?? null, who: q.who ?? null, all: q.all ?? null, open: q.open ?? null, ...over });
 }
@@ -648,8 +650,8 @@ function laneHtml(lane, board, view, items) {
   const council = withCouncilText(own, l.council ?? 0);
   const hint = council === null ? laneHint(lane, l) : own === 0 ? `${council}, and none for a person yet` : `${TASK_WORDS.hints[lane]}, ${council}`;
   // Issue #1358: a task is added where it lands. An operator's, on a console that takes changes.
-  const add = lane === "line" && canAct(view) ? html`<a class="ln__add" href="${hrefTo(view, "task-new") ?? "/tasks/new"}">${ui.icon("plus", { size: "sm" })}New task</a>` : null;
-  return html`<section class="ln${lane === "you" ? " ln--you" : ""}" id="lane-${lane}" aria-label="${w.name}, ${count(own)}${council === null ? "" : `, ${council}`}"><div class="ln__h tone-${w.tone}">${ui.icon(w.icon, { size: "sm" })}<h3>${w.name}</h3><span class="ln__n">${count(own)}</span></div><p class="ln__hint">${hint}</p>${cards.length === 0 ? null : html`<div class="ln__cards">${cards}</div>`}${moreHtml(lane, l, view)}${fold}${add}${lane === "you" ? besideNeeds(view, items, board) : null}</section>`;
+  const add = lane === "line" && canAct(view) && view.grid !== true ? html`<a class="ln__add" href="${hrefTo(view, "task-new") ?? "/tasks/new"}">${ui.icon("plus", { size: "sm" })}New task</a>` : null;
+  return html`<section class="ln${lane === "you" ? " ln--you" : ""}" id="lane-${lane}" aria-label="${w.name}, ${count(own)}${council === null ? "" : `, ${council}`}"><div class="ln__h tone-${w.tone}">${ui.icon(w.icon, { size: "sm" })}<h3>${w.name}</h3><span class="ln__n">${count(own)}</span></div><p class="ln__hint">${hint}</p>${cards.length === 0 ? null : html`<div class="ln__cards">${cards}</div>`}${moreHtml(lane, l, view)}${fold}${add}${lane === "you" && view.besides !== false ? besideNeeds(view, items, board) : null}</section>`;
 }
 
 
@@ -701,9 +703,13 @@ export function tasksBoard(view) {
   const none = board.total > 0 || partial !== null ? null : board.of > 0
     ? html`<article class="stt">${NO_MARK}<div><b>${TASK_WORDS.filteredTitle}</b><p>${TASK_WORDS.filteredText} <a class="link" href="${tasksHref(view, { project: null, who: null, all: null })}">${TASK_WORDS.showEvery}</a></p></div></article>`
     : html`<article class="stt">${NO_MARK}<div><b>${TASK_WORDS.emptyTitle}</b><p>${TASK_WORDS.emptyText}</p></div></article>`;
+  // Issue #1359: an automation's Tasks tab draws its lanes as its card does, three by two with Needs you first, and adds no task
+  // (`grid`); the board scrolls its six lanes in one row.
   const body = view.query?.view === "list"
     ? listHtml(board, view, items)
-    : html`<div class="lanes" role="region" aria-label="The board, by lane" tabindex="0" data-slot-above>${WORK_LANES.map((lane) => laneHtml(lane, board, view, items))}</div>`;
+    : view.grid === true
+      ? html`<div class="stts" role="region" aria-label="${view.gridLabel ?? "Its tasks, by lane"}" data-slot-above>${["you", ...WORK_LANES.filter((lane) => lane !== "you")].map((lane) => laneHtml(lane, board, view, items))}</div>`
+      : html`<div class="lanes" role="region" aria-label="The board, by lane" tabindex="0" data-slot-above>${WORK_LANES.map((lane) => laneHtml(lane, board, view, items))}</div>`;
   const untitled = operatorOf(view) && view.data?.workTitles?.unreachable === true ? html`<p class="wf-sys__l">${TASK_WORDS.titlesUnread}</p>` : null;
   // What was not read is said over the board, where a reader looks first: a tall lane would put it screens below.
   // A stack with nothing else in it too: a preview the script puts above the lanes stands off them by its gap.

@@ -1556,8 +1556,8 @@ const heldSlot = (row, orphans) => row.bucket === "slot" && (row.why === "host-s
  */
 const cancellable = (row) => row.attemptsMade === 0 && row.stalled === 0 && row.recovery !== true && row.schedulerNext !== true && RUN_ID_RE.test(String(row.jobId)) && typeof row.queue === "string";
 
-/** A trigger's Edit link: the trigger's page by its name once that page exists, Configuration until then. */
-const editTrigger = (view, index) => ui.btn({ kind: ["sm", "ghost"], label: "Edit", href: hrefTo(view, "trigger", { index }, "config") });
+/** A trigger's Edit link: its Edit tab (issue #1359) by its name once that page exists, Configuration until then. */
+const editTrigger = (view, index) => ui.btn({ kind: ["sm", "ghost"], label: "Edit", href: hrefTo(view, "trigger-edit", { index }, "config") });
 
 /** The triggers file's index of the cron trigger whose scheduler minted `jobId` (the snapshot's `triggers`), or null. */
 function schedulerTriggerOf(s, jobId) {

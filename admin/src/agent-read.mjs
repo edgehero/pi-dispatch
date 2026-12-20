@@ -377,6 +377,9 @@ export function agentReadProjection(value, key = "", depth = 0) {
     if (field === "question" && isTodo(v)) { out.question = agentTodo(v); continue; }
     // A run page's own read of it holds the view one deeper.
     if (field === "question" && isTodo(v?.question)) { out.question = { question: agentTodo(v.question) }; continue; }
+    // Issue #1359: whether a rule runs a command, a yes alone and never its words: without it an agent's copy of a command rule
+    // read as one that runs the deployment's flow, which is false.
+    if (field === "command" && typeof v === "string" && v !== "") { out.hasCommand = true; continue; }
     if (PRIVATE.has(field)) continue;
     if (field === "invalid" && Array.isArray(v)) { out.invalid = v.filter((name) => ["maxCostUsd", "dailyCostUsd", "weeklyCostUsd", "monthlyCostUsd"].includes(name)); continue; }
     // A yes or no about a read, in place of what it said. `unreadable` holds an OS code or a sentence about a record, and with it dropped a file that

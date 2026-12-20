@@ -1139,6 +1139,8 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
       applies,
       // Issue #1359: a whole triggers file (`makeTriggersFileCheck`).
       triggersFileCheck: makeTriggersFileCheck({ triggersCli: m.triggersCli, eventCheck: m.eventCheck, env: shellEnv, dir: config.dir, platform: io.platform ?? process.platform, fs, now }),
+      // Issue #1359: which machines serve a schedule, for an automation's Overview (the zones read the Triggers list makes).
+      scheduleZones: (triggers, { within } = {}) => m.scheduleZones.readTriggerScheduleZones({ url: side.paths.valkeyUrl, triggers, now, ...(within ? { timeoutMs: within(SCHEDULE_ZONES_TIMEOUT_MS) } : {}) }),
       triggerList: async (snapshot, { within } = {}) => {
         const [history, zones] = await Promise.all([
           triggerHistory(),

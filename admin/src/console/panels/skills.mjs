@@ -361,13 +361,10 @@ ${operator ? frontHtml(row) : stepsHtml(view, row)}
 ${bounds}${cannot}</aside>`;
 }
 
-/** What a declared step is, behind the ? of the card that lists them on a trigger's page (issue #1325). */
-const STEPS_HELP = Object.freeze({ what: "Steps", body: "Each job reads them before pi runs, at the commit it pins where its skill is in a repository or a folder. They are labels: they add no tool, stage or permission.", docs: "docs/console.md#what-a-triggers-skill-does" });
-
 /** How many places one trigger's page draws its skill's steps for; the rest are counted, and each project's Skills page has them. */
 export const TRIGGER_STEPS_PLACES = 5;
 
-/** The steps of one place's skill, as the WorkAutomation card opens Build to them; there is no Build on a page until #1359 draws one. */
+/** The steps of one place's skill, as the WorkAutomation card opens Build to them (issue #1359, `automationChain`). */
 function insideHtml(view, row, projects) {
   const { place, skill, hosts } = row;
   const project = projects[place.id] ?? null;
@@ -380,14 +377,15 @@ function insideHtml(view, row, projects) {
 }
 
 /**
- * `p-trigger-steps` on a trigger's page (issue #1355): what its skill declares in each place its jobs run, with the file and
- * the commit, before any run. Where the skill declares none, does not read or is not found, that place says so in a line.
+ * What a trigger's skill declares in each place its jobs run (issue #1355), with the file and the commit, before any run: since
+ * issue #1359 the WorkAutomation card's Inside Build, folded in an automation's chain (`automationChain`). Where the skill
+ * declares none, does not read or is not found, that place says so in a line. `{ flow, steps, skill, body }`, `steps` the count
+ * of the first place's steps where one declares them, or null for an agent's page, which draws none.
  */
-export function triggerSteps(view) {
+export function triggerStepsParts(view) {
   const t = view?.data?.triggerSkills ?? null;
-  if (t === null || view.role === "agent") return html``;
-  const title = `What ${t.flow} does`;
-  if (t.view === null) return ui.card({ title, body: line("No project names a repository this trigger runs in, so its skill's steps are read only as a job starts.") });
+  if (t === null || view.role === "agent") return null;
+  if (t.view === null) return { flow: t.flow, steps: null, skill: null, body: line("No project names a repository this trigger runs in, so its skill's steps are read only as a job starts.") };
   const v = t.view;
   const rows = v.rows.filter((row) => row.startedBy.some((s) => s.kind === "trigger" && s.index === t.index));
   const said = [];
@@ -405,5 +403,11 @@ export function triggerSteps(view) {
   for (const p of v.places) if (v.starts.some((s) => s.place === p.id && s.found === false) && !rows.some((row) => row.place === p)) said.push(`${p.kind === "folder" ? `The folder ${p.label}` : p.label}: pi finds no skill named ${t.flow} here, so a run starts without one.`);
   const waiting = v.places.some((p) => p.state === "reading") || (!v.known && v.hostsAsked) ? ["Reload in a few seconds to read them."] : [];
   const more = t.more > 0 ? [`${plural(t.more, "more place")} this trigger runs in ${t.more === 1 ? "is" : "are"} on the Skills page of ${t.more === 1 ? "its project" : "their projects"}.`] : [];
-  return ui.card({ title, help: STEPS_HELP, sub: "the steps its skill declares", body: html`<div class="wf-stack">${rows.filter((r) => r.skill.state === "loads" && r.skill.steps).map((row) => insideHtml(view, row, t.projects))}${said.map(line)}${notes(view, v, { members: v.starts.every((s) => s.found !== null || v.places.some((p) => p.id === s.place && p.list === null)), again: RELOAD_TEXT }).map(noteLine)}${[...waiting, ...more].map(line)}</div>` });
+  const declared = rows.filter((r) => r.skill.state === "loads" && r.skill.steps);
+  return {
+    flow: t.flow,
+    steps: declared[0]?.skill.steps.length ?? null,
+    skill: declared[0]?.skill.name ?? null,
+    body: html`<div class="wf-stack">${declared.map((row) => insideHtml(view, row, t.projects))}${said.map(line)}${notes(view, v, { members: v.starts.every((s) => s.found !== null || v.places.some((p) => p.id === s.place && p.list === null)), again: RELOAD_TEXT }).map(noteLine)}${[...waiting, ...more].map(line)}</div>`,
+  };
 }

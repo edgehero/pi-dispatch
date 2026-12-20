@@ -288,7 +288,8 @@ test("a watch rule's job loads nothing a host publishes, so its card names none 
     const how = textOf(panelOf(page, "p-trigger-gets-how"));
     assert.ok(how.includes("This card only reads."), how);
     assert.ok(!how.includes("Read only here"), "the page's Edit form still writes what a rule takes");
-    const runs = textOf(panelOf(page, "p-trigger-run"));
+    // Issue #1359: What it runs is on the automation's Edit tab.
+    const runs = textOf(panelOf(await triggerGetsPage({ text, loads, live: SAME_LIVE, records: [], ...options, page: "trigger-edit" }), "p-trigger-run"));
     assert.ok(runs.includes(W.holdsWatch), runs.slice(0, 300));
     assert.ok(!runs.includes(W.holdsRows), "the card has no row for the packages, the servers or the tools");
     // A watch job carries no `trigger`, so the worker's bundle read passes it over as manual.
@@ -320,7 +321,7 @@ test("a watch rule that only files an issue starts no agent and no container, so
   assert.ok(words.includes(W.watchIssue), words);
   assert.ok(words.includes("files an issue with no agent and no container"), words);
   for (const never of [...GOT, "Model", "Image and secrets", "What it can use", W.fileSays]) assert.ok(!words.includes(never), `${never}: ${words}`);
-  const runs = textOf(panelOf(page, "p-trigger-run"));
+  const runs = textOf(panelOf(await triggerGetsPage({ text, loads: SAME_HOSTS(), live: SAME_LIVE, records: [], page: "trigger-edit" }), "p-trigger-run"));
   assert.ok(runs.includes(W.holdsIssue), runs.slice(0, 300));
   assert.ok(runs.includes("this rule starts no agent and no container"), runs.slice(0, 300));
   assert.ok(!runs.includes(W.holdsWatch) && !runs.includes(W.holdsRows), "the card has none of those rows");

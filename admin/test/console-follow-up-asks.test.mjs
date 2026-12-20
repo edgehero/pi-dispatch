@@ -421,7 +421,7 @@ test("a task's page says where its follow-ups stand, once, with a person's acts 
   assert.match(textOf(askOf(asked)), /In line Goes back to pi once more, as a person asked, in a few minutes/);
   assert.match(textOf(statesOf(await TASK_DRAW["task-follow-held.operator"]())), /Following up Its checks failed: it goes back to pi in the same session, try 2 of 3, within the task's limit\./);
   const shadow = await TASK_DRAW["task-follow-shadow.operator"]();
-  assert.match(statesOf(shadow), /<a class="link" href="\/automation\/triggers\/\d+#p-trigger-follow">Turn on, on its automation's page<\/a>/);
+  assert.match(statesOf(shadow), /<a class="link" href="\/automation\/triggers\/\d+#p-wa1-follow">Turn on, on its automation's page<\/a>/);
   assert.equal(textOf(shadow).split("one would go back to pi now").length, 2, "said once");
 });
 

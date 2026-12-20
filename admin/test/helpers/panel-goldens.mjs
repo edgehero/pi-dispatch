@@ -38,6 +38,8 @@ import { NEEDS_DRAW, drawNeeds } from "./needs-goldens.mjs";
 import { ASK, ASK_TEXT, TASK_DRAW, meanwhileSnapshot } from "./task-page-goldens.mjs";
 import { NEW_TASK_DRAW } from "./new-task-goldens.mjs";
 import { FOLDER_TASK_DRAW } from "./folder-task-goldens.mjs";
+import { AUTOMATION_DRAW, automationTriggersPath } from "./automation-page-goldens.mjs";
+import { createMergeGrantModeActions } from "../../src/merge-grant-mode.mjs";
 import { ORDERED as TODO_ORDERED, REPORT_PLAN, TICKED as TODO_TICKED, TODO_ACTS_DRAW, TODO_ID, todoRecord, todoRow, todoTexts } from "./todo-acts-goldens.mjs";
 import * as nodeFs from "node:fs";
 import { join } from "node:path";
@@ -223,7 +225,7 @@ function counter() {
  * held job's cancel canned here): each key it names replaces that function, the real one or the canned one (a queued
  * job's plan and its removal's answer, a re-run's plan and its enqueue).
  */
-function actionWorld({ watch = null, fleet: fleetOver = {}, rm: rmOver = {}, updates = null, triggerEnvironment = null, modelRoles = null, pins = null, residents = null, chat = null, hostRequests = null, fileForms = null, residentEntries = null, projects = null, paths: pathsOver = {} } = {}) {
+function actionWorld({ watch = null, fleet: fleetOver = {}, rm: rmOver = {}, updates = null, triggerEnvironment = null, modelRoles = null, pins = null, residents = null, chat = null, hostRequests = null, fileForms = null, residentEntries = null, mergeGrantMode = null, projects = null, paths: pathsOver = {} } = {}) {
   let t = NOW;
   const now = () => t;
   const dir = tempDir("panel-goldens-");
@@ -264,7 +266,7 @@ function actionWorld({ watch = null, fleet: fleetOver = {}, rm: rmOver = {}, upd
     hub: null,
     // Issue #1191: the console's chat service, which a fleet chat card's ask is held to (the person's own conversation).
     ...(chat ? { chat } : {}),
-    actionDeps: { ...(watch ? { watch } : {}), ...(hostRequests ? { hostRequests } : {}), ...(fileForms ? { fileForms } : {}), ...(residentEntries ? { residentEntries } : {}), ...(pins ? { pins } : {}), ...(residents ? { residents } : {}), ...(updates ? { updates } : {}), ...(triggerEnvironment ? { triggerEnvironment } : {}), ...(modelRoles ? { modelRoles } : {}), rm, plans: WP, paths, fleet, env: { PI_MAX_COST_USD: "2" }, readJobsData: async ({ jobs }) => new Map(jobs.filter((j) => JOB_DATA.has(j.jobId)).map((j) => [j.jobId, JOB_DATA.get(j.jobId)])), urlShown: (u) => u, host: "mini1" },
+    actionDeps: { ...(watch ? { watch } : {}), ...(mergeGrantMode ? { mergeGrantMode } : {}), ...(hostRequests ? { hostRequests } : {}), ...(fileForms ? { fileForms } : {}), ...(residentEntries ? { residentEntries } : {}), ...(pins ? { pins } : {}), ...(residents ? { residents } : {}), ...(updates ? { updates } : {}), ...(triggerEnvironment ? { triggerEnvironment } : {}), ...(modelRoles ? { modelRoles } : {}), rm, plans: WP, paths, fleet, env: { PI_MAX_COST_USD: "2" }, readJobsData: async ({ jobs }) => new Map(jobs.filter((j) => JOB_DATA.has(j.jobId)).map((j) => [j.jobId, JOB_DATA.get(j.jobId)])), urlShown: (u) => u, host: "mini1" },
   };
   const ctxOf = (name, step, body) => ({
     deps,
@@ -1066,7 +1068,8 @@ const FOLLOW_CONFIRM = Object.freeze({
   "trigger-follow-up-preview.operator": async () => {
     const entry = followEntry({}, { mode: "shadow", maxItemUsd: "6.00" });
     const answer = await followUpWorld(entry, [{ id: "web", members: ["github:acme/web"] }]).preview("trigger-follow-up", { index: 0, pageDigest: triggerEntryDigest(entry), mode: "on" });
-    return openSlotAfter(String(await followPage({ entry, totals: SHADOW_TOTALS })), "p-trigger-follow", { inner: answerHtml(answer, 200, "follow-ups turned on") });
+    // Issue #1359: Turn on is on the Overview's Follow-ups card.
+    return openSlotAfter(String(await followPage({ entry, totals: SHADOW_TOTALS })), "p-wa1-follow", { inner: answerHtml(answer, 200, "follow-ups turned on") });
   },
   "project-follow-ups-preview.operator": async () => {
     const answer = await followUpWorld(FOLLOW_ENTRY, [{ id: "billing", members: ["github:acme/billing"], followUps: false }]).preview("project-follow-ups", { project: "billing", on: true });
@@ -1097,13 +1100,13 @@ const FILE_FORM_CONFIRM = Object.freeze({
   // The job image changed on the trigger's page: its own line says what its jobs will run, with their credentials inside.
   "trigger-image-preview.operator": async () => {
     const answer = await fileFormWorld().preview("trigger-run-set", { index: 0, pageDigest: triggerEntryDigest(FF_LABEL), key: "image", value: "ghcr.io/acme/pi-job:5.6.0" });
-    const page = String(await triggerGolden({ pageDigest: triggerEntryDigest(FF_LABEL), trigger: { type: "label", index: 0, forge: "github", flow: "fix", any: ["pi"], image: "ghcr.io/acme/pi-job:5.5.0" } }));
+    const page = String(await triggerGolden({ page: "trigger-edit", pageDigest: triggerEntryDigest(FF_LABEL), trigger: { type: "label", index: 0, forge: "github", flow: "fix", any: ["pi"], image: "ghcr.io/acme/pi-job:5.5.0" } }));
     return openSlotAfter(page, "p-trigger-run", { inner: answerHtml(answer, 200, "the job image changed") });
   },
   // A file refuses an image the loader refuses, in the loader's words, before any ticket.
   "trigger-image-refused.operator": async () => {
     const answer = await fileFormWorld().preview("trigger-run-set", { index: 0, pageDigest: triggerEntryDigest(FF_LABEL), key: "image", value: "-pi-job" });
-    const page = String(await triggerGolden({ pageDigest: triggerEntryDigest(FF_LABEL), trigger: { type: "label", index: 0, forge: "github", flow: "fix", any: ["pi"], image: "ghcr.io/acme/pi-job:5.5.0" } }));
+    const page = String(await triggerGolden({ page: "trigger-edit", pageDigest: triggerEntryDigest(FF_LABEL), trigger: { type: "label", index: 0, forge: "github", flow: "fix", any: ["pi"], image: "ghcr.io/acme/pi-job:5.5.0" } }));
     return openSlotAfter(page, "p-trigger-run", { inner: answerHtml(answer, 400, "an image the loader refuses") });
   },
   "trigger-arm-preview.operator": async () => {
@@ -1591,6 +1594,15 @@ const DRAW = {
   ...NEW_TASK_DRAW,
   // Issue #1358: a task pi-dispatch keeps itself, on its own page.
   ...FOLDER_TASK_DRAW,
+  // Issue #1359: one automation's page, its tabs and their states (the WorkAutomation card).
+  ...AUTOMATION_DRAW,
+  // Its grant's Turn shadow off, pressed: the danger preview under the grant, over the file the page drew, from the real planner.
+  "automation-grant-on.operator": async () => {
+    const triggersPath = await automationTriggersPath();
+    const entry = JSON.parse(nodeFs.readFileSync(triggersPath, "utf8")).triggers[1];
+    const answer = await actionWorld({ mergeGrantMode: createMergeGrantModeActions({ paths: { triggersPath }, now: () => NOW }) }).preview("merge-grant-on", { index: 1, pageDigest: triggerEntryDigest(entry) });
+    return openSlotAfter(await AUTOMATION_DRAW["automation-merging.operator"](), "p-wa1-grant", { inner: answerHtml(answer, 200, "its grant's shadow turned off") });
+  },
   ...RUN_CARD_STATES,
   // ConfirmStates: the slot in every state, after the card that asked.
   "confirm-previewing.operator": async () => openSlotAfter(await fleetLive(), "p-fleetbar", { label: "Pause the fleet" }),

@@ -442,6 +442,20 @@ a bookmark or a link in an issue keeps working. A rule's own page stays at `/aut
 changes: the switch on each row is the `off` field 5.7.3 added, and no worker, receiver or job image needs the console's
 release. Rolling the console back brings the Triggers list back at its address.
 
+## Next release: an automation's own page
+
+Issue #1359 gives each automation a page with five tabs at `/automation/triggers/<row>`: Overview, Tasks, Edit, Merging
+and History ([An automation's page](console.md#an-automations-page)). The trigger page's cards move to its Edit and History
+tabs, so a link to one of them by its anchor (`/automation/triggers/3#p-trigger-edit`) now opens the Overview, and the card
+is one tab further. The addresses themselves, and `/config/trigger?index=` that redirects to them, keep working.
+
+Doctor now names the line that says whether a worker has a merge identity: `merge.identity`, or `merge.identity-none` where
+a GitHub grant is declared and none is set up, in the results it publishes (`doctor:h:<name>`). The Merging tab reads them
+per machine, for a GitHub grant. A machine whose doctor last ran on an earlier release reads "not in its last doctor run"
+until doctor runs there again after its upgrade, so upgrade workers in any order and run doctor on each. No stored state
+changes format and nothing migrates. Rolling the console back leaves the ids unread; rolling a worker back makes its row
+read as not in its last doctor run.
+
 ## 5.7.8: a draft is never ready to merge, and a receipt whose post failed is tried again
 
 5.7.8 ships everything since 5.7.7: issue #1520 (pull request #1521), issue #1522 (pull request #1523) and the first part

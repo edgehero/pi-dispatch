@@ -2618,7 +2618,8 @@ export async function collectChecks(shellVars, seams) {
 		}
 	}
 	// Issue #834: the merge identity's settings, and every merge grant in merge mode this deployment cannot honor.
-	checks.push(...mergeGrantChecks({ env, grants: parseError ? [] : mergeGrants, fileExists, modeOf: (path) => { try { return statSync(path).mode; } catch { return null; } } }));
+	// Issue #1359: its identity line by a named id (`about`, merge-doctor.mjs), which an automation's Merging tab reads per worker.
+	checks.push(...mergeGrantChecks({ env, grants: parseError ? [] : mergeGrants, fileExists, modeOf: (path) => { try { return statSync(path).mode; } catch { return null; } } }).map(({ about, ...check }) => (about === "identity" ? { ...check, id: "merge.identity" } : about === "identity-none" ? { ...check, id: "merge.identity-none" } : check)));
 	// Issue #1228: with a merge identity set up, what GitHub says of each merge-mode grant's repository and of every
 	// repository the file names, bounded (merge-doctor.mjs). `seams.mergeNetwork` replaces it in the tests.
 	checks.push(...(await (seams.mergeNetwork ?? mergeGrantNetworkChecks)({ env, grants: parseError ? [] : mergeGrants, repositories: parseError ? [] : repositories, fileExists })));

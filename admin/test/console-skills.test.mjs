@@ -84,10 +84,10 @@ test("a file the machine was too busy to read, or that did not open, may be any 
   }
   const shut = textOf(await drawSkills({ kept: leftOut(["triage"], "shut"), query: "&skill=triage" }));
   assert.match(shut, /triage: did not open/);
-  // On the trigger's page, where pi may well load the file: not that it skips it.
+  // On the trigger's page, where pi may well load the file: not that it skips it. Inside Build on its chain (issue #1359).
   for (const [state, want] of [["busy", /acme\/web: the machine was too busy to read \.pi\/skills\/triage\/SKILL\.md \./], ["shut", /acme\/web: \.pi\/skills\/triage\/SKILL\.md did not open, or is past what is read here, so what a run does with it is not said\./]]) {
     const { data } = await load("trigger", "index=1", { role: "operator" }, { kept: leftOut(["triage"], state) });
-    const text = textOf((await pagePanels("trigger", { query: { index: 1 }, session: { name: "ops", role: "operator" }, data })).find((p) => p.id === "p-trigger-steps").html);
+    const text = textOf((await pagePanels("trigger", { query: { index: 1 }, session: { name: "ops", role: "operator" }, data })).find((p) => p.id === "p-wa1-chain").html);
     assert.match(text, want);
     assert.doesNotMatch(text, /pi skips|finds no skill/);
   }
@@ -275,7 +275,7 @@ test("a trigger's page opens its skill's steps in each place its jobs run, with 
   const draw = async (index, who = { role: "operator" }, over) => {
     const { data, asked } = await load("trigger", `index=${index}`, who, over);
     const panels = await pagePanels("trigger", { query: { index }, session: { name: "ops", role: who.role }, data });
-    return { asked, text: textOf(panels.find((p) => p.id === "p-trigger-steps").html), data };
+    return { asked, text: textOf(panels.find((p) => p.id === "p-wa1-chain").html), data };
   };
   const label = await draw(0);
   assert.deepEqual(label.asked, [{ members: [REPO], hosts: ["mini1", "mini2"], ask: true }]);
@@ -287,7 +287,8 @@ test("a trigger's page opens its skill's steps in each place its jobs run, with 
   assert.deepEqual([none.asked, /No project names a repository this trigger runs in/.test(none.text)], [[], true]);
   assert.match((await draw(1)).text, /acme\/web: steps unreadable, line 9 of \.pi\/skills\/triage\/SKILL\.md : a step has name but no id \. Its runs show the phases pi names\./);
   const agent = await draw(0, { role: "agent" });
-  assert.deepEqual([agent.asked, agent.data.triggerSkills, agent.text.trim()], [[], undefined, ""]);
+  // Issue #1359: the steps are folded inside Build on the automation's chain, which an agent's page draws with no fold.
+  assert.deepEqual([agent.asked, agent.data.triggerSkills, /declares|Inside Build/.test(agent.text)], [[], undefined, false]);
   // A trigger of many places draws the first few, and says how many more there are.
   const members = Array.from({ length: TRIGGER_STEPS_PLACES + 2 }, (_, i) => `github:acme/r${i}`);
   const wide = await draw(0, { role: "viewer" }, { snapshot: { projects: { projects: [{ id: "web", members }] } } });

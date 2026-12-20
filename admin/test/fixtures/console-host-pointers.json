@@ -8,6 +8,7 @@
       "reason": "The read-only switch: a safety switch a browser must not lift, so a read-only console names it as it is (issue #1293, section D).",
       "pages": [
         "panels/answerer-readonly",
+        "panels/automation-read-only",
         "panels/automation-readonly",
         "panels/chat-council-read-only",
         "panels/chat-read-only",

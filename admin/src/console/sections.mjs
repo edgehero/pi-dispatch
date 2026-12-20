@@ -43,6 +43,9 @@ export const SIDEBAR = Object.freeze({
 /** A project's own tabs, on each of its pages, each with its mark (the WorkSkills card's row): `[page, label, icon]`. */
 export const PROJECT_TABS = Object.freeze([["project-home", "Overview", "home"], ["project-roadmap", "Roadmap", "flag"], ["project-runs", "Runs", "runs"], ["project-skills", "Skills", "skill"], ["project", "Settings", "config"]]);
 
+/** Issue #1359: one automation's own tabs, on each of its pages (the WorkAutomation card's row): `[page, label, icon]`. */
+export const AUTOMATION_TABS = Object.freeze([["trigger", "Overview", "home"], ["trigger-tasks", "Tasks", null], ["trigger-edit", "Edit", null], ["trigger-merging", "Merging", null], ["trigger-history", "History", null]]);
+
 /** The section `id` names, or null. */
 export function sectionOf(id) {
   return SECTIONS.find((s) => s.id === id) ?? null;

@@ -838,12 +838,12 @@ test("Waitlists: every reason's jobs in the worker's order, each with its projec
   assert.match(out, /<span class="ptag">billing<\/span><a href="\/run\?id=gh-c9e1"><span class="code">gh-c9e1<\/span><\/a><span class="wl__t">build3 has no free job slot\. <span class="code">gh-4a7e<\/span> still holds one of its slots\. What you can do: <span class="wl__do"><a class="link" href="\/settings#cf-settings">Change the slots<\/a><\/span><\/span><a class="btn btn--sm btn--ghost" href="\/fleet">Open Fleet<\/a>/);
   assert.ok(!out.includes("Free slot") && !out.includes("btn--danger\" href"), "no write, and no link drawn as one");
   assert.equal(out.split(esc(FREE_SLOT_TEXT)).length, 2, "said once, under the slot group");
-  // Chain: the run it waits for. Edit: its trigger, on the configuration page until a trigger page exists.
+  // Chain: the run it waits for. Edit: its trigger's Edit tab (issue #1359), on the configuration page until that page exists.
   assert.match(out, /Chained after gh-b3d7; starts when its folder is free<\/span><a class="btn btn--sm btn--ghost" href="\/run\?id=gh-b3d7">Chain<\/a>/);
   assert.match(out, /<a class="btn btn--sm btn--ghost" href="\/settings">Edit<\/a>/);
-  const pages = { ...OVERVIEW_LINKS, trigger: { path: "/automation/triggers/:index" }, host: { path: "/fleet/host" } };
+  const pages = { ...OVERVIEW_LINKS, trigger: { path: "/automation/triggers/:index" }, "trigger-edit": { path: "/automation/triggers/:index/edit" }, host: { path: "/fleet/host" } };
   const later = draw(overviewWaitlists, snapshot(), { pages });
-  assert.match(later, /href="\/automation\/triggers\/3">Edit</);
+  assert.match(later, /href="\/automation\/triggers\/3\/edit">Edit</, "its Edit tab (issue #1359)");
   assert.match(later, /<a class="btn btn--sm btn--ghost" href="\/fleet\/host\?name=build3">Open build3<\/a>/, "the host's page by its name, once it exists");
   // Held: how long, and an operator reads the profiles' last answers.
   assert.match(out, /Held until <time datetime="2026-10-09T07:00:00\.000Z" data-time="exact">2026-10-09 07:00 UTC<\/time>\. Held 2h 14m; last answers: <span class="code">ci-green<\/span> not yet/);
@@ -862,7 +862,7 @@ test("Waitlists: every reason's jobs in the worker's order, each with its projec
   assert.match(out, /<span class="code">gh-ff06<\/span><\/a><span class="wl__t">Due since <time datetime="2026-10-08T15:36:08\.000Z" data-time="exact">2026-10-08 15:36 UTC<\/time>; no worker has taken it\. What you can do: <span class="wl__do"><a class="link" href="\/fleet">Open Fleet<\/a><\/span><\/span><form class="act" data-action="cancel-queued"/);
   assert.ok(out.includes(`${schedId}</a><span class="wl__t">Due since <time datetime="2026-10-08T15:30:00.000Z" data-time="exact">2026-10-08 15:30 UTC</time>; no worker has taken it. What you can do: <span class="wl__do"><a class="link" href="/fleet">Open Fleet</a></span></span><a class="btn btn--sm btn--ghost" href="/settings">Edit</a></li>`));
   assert.ok(!out.includes(`value="${sched}"`), "no Cancel for a scheduler's next run");
-  assert.ok(later.includes(schedId) && later.includes('href="/automation/triggers/1">Edit<'), "its trigger by index, once the page exists");
+  assert.ok(later.includes(schedId) && later.includes('href="/automation/triggers/1/edit">Edit<'), "its trigger by index, once the page exists");
   assert.match(out, /<div class="qrow"><span class="card__sub">Queues<\/span><span class="qp"><b class="code">pi-jobs<\/b>1 waiting, 8 delayed<\/span>/);
   assert.match(out, /<span class="qp"><b class="code">@mini2<\/b>paused, 1 held by the pause<\/span>/);
   assert.match(out, /Scheduled: <span class="code">nightly-tidy<\/span> <time/);
@@ -952,10 +952,10 @@ test("Waitlists: each action only where its rule holds: the held slot's link, Ch
   // it, its own index.
   const other = row({ jobId: `repeat:hourly-sync:${NOW - M}`, bucket: "due", schedulerNext: true, dueAt: NOW - M });
   assert.ok(!list([other]).includes(">Edit<"), "nightly-tidy's trigger is not hourly-sync's");
-  const pages = { ...OVERVIEW_LINKS, trigger: { path: "/automation/triggers/:index" } };
+  const pages = { ...OVERVIEW_LINKS, trigger: { path: "/automation/triggers/:index" }, "trigger-edit": { path: "/automation/triggers/:index/edit" } };
   const both = { triggers: { triggers: [...snapshot().triggers.triggers, { type: "cron", id: "hourly-sync", index: 3 }] } };
-  assert.ok(list([other], both, { pages }).includes('href="/automation/triggers/4">Edit<'));
-  assert.ok(list([sched], both, { pages }).includes('href="/automation/triggers/1">Edit<'));
+  assert.ok(list([other], both, { pages }).includes('href="/automation/triggers/4/edit">Edit<'));
+  assert.ok(list([sched], both, { pages }).includes('href="/automation/triggers/1/edit">Edit<'));
 });
 
 test("Waitlists on a read-only console: an operator reads every row and its sentence, and gets no action, link or form", () => {

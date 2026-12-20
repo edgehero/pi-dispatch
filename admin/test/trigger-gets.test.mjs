@@ -60,15 +60,18 @@ test("no key has two editors: the card takes CARD_FIELDS, the Edit form EDIT_FIE
   assert.deepEqual(EDIT_FIELDS.filter((key) => CARD_FIELDS.includes(key)), []);
   assert.deepEqual(HAND_FIELDS.filter((key) => CARD_FIELDS.includes(key) || EDIT_FIELDS.includes(key)), []);
   for (const stays of ["image", "secrets", "skillsDir"]) assert.ok(HAND_FIELDS.includes(stays) && !CARD_FIELDS.includes(stays), `${stays} stays where it is`);
-  const page = await triggerGetsPage({ entry: { ...GETS_ENTRY, run: { ...GETS_ENTRY.run, mcp: ["linear"] } } });
-  const edit = namesIn(panelOf(page, "p-trigger-edit"));
+  // Issue #1359: the card is on the automation's History tab, the Edit form and What it runs on its Edit tab.
+  const entry = { ...GETS_ENTRY, run: { ...GETS_ENTRY.run, mcp: ["linear"] } };
+  const page = await triggerGetsPage({ entry });
+  const editPage = await triggerGetsPage({ entry, page: "trigger-edit" });
+  const edit = namesIn(panelOf(editPage, "p-trigger-edit"));
   const gets = panelOf(page, "p-trigger-gets");
   for (const key of CARD_FIELDS) assert.ok(!edit.includes(key), `the Edit form does not offer ${key}`);
   for (const key of EDIT_FIELDS) assert.ok(!namesIn(gets).includes(key), `the card does not offer ${key}`);
   assert.deepEqual(namesIn(gets).filter((name) => name !== "index" && name !== "pageDigest").sort(), ["flow", "maxCostUsd", "maxSubscriptionUsd", "model", "provider"], "a card's text fields, each once");
   for (const key of ["models", "fallbackModels"]) assert.ok(gets.includes(`data-gets-add="${key}"`), key);
   assert.ok(gets.includes('data-gets-list="mcp"') && gets.includes('data-gets-list="excludeTools"') && gets.includes('data-gets-flag="packages"'));
-  const run = panelOf(page, "p-trigger-run");
+  const run = panelOf(editPage, "p-trigger-run");
   for (const key of CARD_FIELDS) assert.ok(!run.includes(`run.${key}`), `What it runs no longer lists run.${key}`);
   assert.ok(run.includes("are in What its jobs get"), "and says where they went");
 });
@@ -105,17 +108,17 @@ test("the digest is the entry's, from the read that drew the form, in an operato
   assert.equal(readTriggerGetsEntry({ triggersPath: TRIGGER_GETS_PATH, index: 0, withDigest: true, fs: fileOnlyFs(JSON.stringify({ triggers: [null] })) }), null, "a row that is no trigger has nothing to draw");
   // What a viewer's or a read-only console's page is drawn from holds none of it either, whoever draws it next.
   for (const who of [{ role: "viewer" }, { role: "operator", readOnly: true }]) {
-    const parsed = parsePageQuery("trigger", "index=2");
-    const data = await loadPageData("trigger", parsed.query, { now: () => NOW, env: {}, paths: { triggersPath: TRIGGER_GETS_PATH }, fs, fleet: { snapshot: async () => ({ readAt: NOW, triggers: { triggers: [] }, runs: [] }) }, triggerEditor: () => ({}), pricedModels: () => ["a/b"] }, who);
+    const parsed = parsePageQuery("trigger-history", "index=2");
+    const data = await loadPageData("trigger-history", parsed.query, { now: () => NOW, env: {}, paths: { triggersPath: TRIGGER_GETS_PATH }, fs, fleet: { snapshot: async () => ({ readAt: NOW, triggers: { triggers: [] }, runs: [] }) }, triggerEditor: () => ({}), pricedModels: () => ["a/b"] }, who);
     assert.ok(data.triggerGets.trigger);
     assert.equal(data.triggerGets.pageDigest, undefined, JSON.stringify(who));
     assert.equal(data.modelChoices, undefined, JSON.stringify(who));
   }
   // And a viewer drawn from an operator's data, which no route does, gets no form.
-  const parsedOp = parsePageQuery("trigger", "index=2");
-  const operatorData = await loadPageData("trigger", parsedOp.query, { now: () => NOW, env: {}, paths: { triggersPath: TRIGGER_GETS_PATH }, fs, fleet: { snapshot: async () => ({ readAt: NOW, triggers: { triggers: [] }, runs: [] }) }, triggerEditor: () => ({}) }, { role: "operator" });
+  const parsedOp = parsePageQuery("trigger-history", "index=2");
+  const operatorData = await loadPageData("trigger-history", parsedOp.query, { now: () => NOW, env: {}, paths: { triggersPath: TRIGGER_GETS_PATH }, fs, fleet: { snapshot: async () => ({ readAt: NOW, triggers: { triggers: [] }, runs: [] }) }, triggerEditor: () => ({}) }, { role: "operator" });
   assert.ok(operatorData.triggerGets.pageDigest);
-  const crossed = String((await renderPage("trigger", { query: parsedOp.query, session: { name: "watcher", role: "viewer" }, data: operatorData })).html);
+  const crossed = String((await renderPage("trigger-history", { query: parsedOp.query, session: { name: "watcher", role: "viewer" }, data: operatorData })).html);
   assert.ok(!crossed.includes("pageDigest") && !crossed.includes(operatorData.triggerGets.pageDigest));
   // The values beside it are that same read's, not the snapshot's, which can be older.
   const newer = { ...GETS_ENTRY, run: { ...GETS_ENTRY.run, flow: "review" } };
@@ -136,9 +139,9 @@ test("a row the file does not give back offers no form, and says so; the rows st
   assert.ok(textOf(panel).includes(W.unreadRow));
   // A snapshot that failed: the card still reads the file, and does not call the history empty.
   const fs = fileOnlyFs(getsFile());
-  const parsed = parsePageQuery("trigger", "index=2");
-  const data = await loadPageData("trigger", parsed.query, { now: () => NOW, env: {}, paths: { triggersPath: TRIGGER_GETS_PATH }, fs, fleet: { snapshot: async () => { throw new Error("down"); } }, hostLoads: async () => null, triggerEditor: () => ({}) }, { role: "operator" });
-  const down = panelOf(String((await renderPage("trigger", { query: parsed.query, session: { name: "ops", role: "operator" }, data })).html), "p-trigger-gets");
+  const parsed = parsePageQuery("trigger-history", "index=2");
+  const data = await loadPageData("trigger-history", parsed.query, { now: () => NOW, env: {}, paths: { triggersPath: TRIGGER_GETS_PATH }, fs, fleet: { snapshot: async () => { throw new Error("down"); } }, hostLoads: async () => null, triggerEditor: () => ({}) }, { role: "operator" });
+  const down = panelOf(String((await renderPage("trigger-history", { query: parsed.query, session: { name: "ops", role: "operator" }, data })).html), "p-trigger-gets");
   assert.ok(textOf(down).includes(W.historyUnread));
   assert.ok(!textOf(down).includes(W.noRun));
 });
@@ -148,20 +151,20 @@ test("a file a newer release wrote draws no card: its entries may use fields thi
   assert.equal(readTriggerGetsEntry({ triggersPath: TRIGGER_GETS_PATH, index: 2, withDigest: true, fs: fileOnlyFs(text) }), null);
   const { readTriggers } = await import("../src/read-model.mjs");
   const snapshot = { readAt: NOW, triggers: readTriggers({ triggersPath: TRIGGER_GETS_PATH, fs: fileOnlyFs(text) }), runs: [], waiting: { rows: [] } };
-  const parsed = parsePageQuery("trigger", "index=2");
-  const data = await loadPageData("trigger", parsed.query, { now: () => NOW, env: {}, paths: { triggersPath: TRIGGER_GETS_PATH }, fs: fileOnlyFs(text), fleet: { snapshot: async () => snapshot }, hostLoads: async () => null, triggerEditor: () => ({}) }, { role: "operator" });
-  const page = String((await renderPage("trigger", { query: parsed.query, session: { name: "ops", role: "operator" }, data })).html);
+  const parsed = parsePageQuery("trigger-history", "index=2");
+  const data = await loadPageData("trigger-history", parsed.query, { now: () => NOW, env: {}, paths: { triggersPath: TRIGGER_GETS_PATH }, fs: fileOnlyFs(text), fleet: { snapshot: async () => snapshot }, hostLoads: async () => null, triggerEditor: () => ({}) }, { role: "operator" });
+  const page = String((await renderPage("trigger-history", { query: parsed.query, session: { name: "ops", role: "operator" }, data })).html);
   assert.equal(panelOf(page, "p-trigger-gets").replace(/<section[^>]*>/, ""), "");
   // One reading of the file for the whole load (issue #988): where the snapshot read a file that did not load and
   // the load's own reading takes it, the page is drawn from the reading, row and card alike. It drew a row from one
   // read beside "does not load" from the other.
-  const bad = await loadPageData("trigger", parsed.query, { now: () => NOW, env: {}, paths: { triggersPath: TRIGGER_GETS_PATH }, fs: fileOnlyFs(getsFile()), fleet: { snapshot: async () => ({ ...snapshot, triggers: { invalid: "broken" } }) }, hostLoads: async () => null, triggerEditor: () => ({}) }, { role: "operator" });
-  const badPage = String((await renderPage("trigger", { query: parsed.query, session: { name: "ops", role: "operator" }, data: bad })).html);
+  const bad = await loadPageData("trigger-history", parsed.query, { now: () => NOW, env: {}, paths: { triggersPath: TRIGGER_GETS_PATH }, fs: fileOnlyFs(getsFile()), fleet: { snapshot: async () => ({ ...snapshot, triggers: { invalid: "broken" } }) }, hostLoads: async () => null, triggerEditor: () => ({}) }, { role: "operator" });
+  const badPage = String((await renderPage("trigger-history", { query: parsed.query, session: { name: "ops", role: "operator" }, data: bad })).html);
   assert.ok(Array.isArray(bad.snapshot.triggers.triggers) && panelOf(badPage, "p-trigger-gets").includes("What its jobs get") && !textOf(badPage).includes("The triggers file does not load"), "the reading's word, everywhere on the page");
   // And the other way: the snapshot holds the row, and the load's reading finds the file gone. The row is the last
   // read, the card says so, and nothing on the page says anything else of the file.
-  const gone = await loadPageData("trigger", parsed.query, { now: () => NOW, env: {}, paths: { triggersPath: TRIGGER_GETS_PATH }, fs: { readFileSync: () => { throw Object.assign(new Error("no such file"), { code: "ENOENT" }); }, existsSync: () => false }, fleet: { snapshot: async () => ({ ...snapshot, triggers: readTriggers({ triggersPath: TRIGGER_GETS_PATH, fs: fileOnlyFs(getsFile()) }) }) }, hostLoads: async () => null, triggerEditor: () => ({}) }, { role: "operator" });
-  const gonePage = textOf(String((await renderPage("trigger", { query: parsed.query, session: { name: "ops", role: "operator" }, data: gone })).html));
+  const gone = await loadPageData("trigger-history", parsed.query, { now: () => NOW, env: {}, paths: { triggersPath: TRIGGER_GETS_PATH }, fs: { readFileSync: () => { throw Object.assign(new Error("no such file"), { code: "ENOENT" }); }, existsSync: () => false }, fleet: { snapshot: async () => ({ ...snapshot, triggers: readTriggers({ triggersPath: TRIGGER_GETS_PATH, fs: fileOnlyFs(getsFile()) }) }) }, hostLoads: async () => null, triggerEditor: () => ({}) }, { role: "operator" });
+  const gonePage = textOf(String((await renderPage("trigger-history", { query: parsed.query, session: { name: "ops", role: "operator" }, data: gone })).html));
   assert.ok(gonePage.includes("This page could not read this trigger's row from the file, so it shows the last read and offers no change.") || gonePage.includes("This page could not read this trigger’s row from the file, so it shows the last read and offers no change."), gonePage.match(/[^.]{0,60}last read[^.]{0,60}/)?.[0]);
   assert.ok(!gonePage.includes("The triggers file does not exist") && !gonePage.includes("The triggers file does not load"));
 });
@@ -170,10 +173,10 @@ test("a page that came from a refused run says a change here is not linked to it
   const fs = fileOnlyFs(getsFile());
   const { readTriggers } = await import("../src/read-model.mjs");
   const snapshot = { readAt: NOW, triggers: readTriggers({ triggersPath: TRIGGER_GETS_PATH, fs }), runs: [], waiting: { rows: [] } };
-  const parsed = parsePageQuery("trigger", "index=2&becauseRun=gh-1");
+  const parsed = parsePageQuery("trigger-history", "index=2&becauseRun=gh-1");
   assert.equal(parsed.query.becauseRun, "gh-1");
-  const data = await loadPageData("trigger", parsed.query, { now: () => NOW, env: {}, paths: { triggersPath: TRIGGER_GETS_PATH }, fs, fleet: { snapshot: async () => snapshot }, hostLoads: async () => null, triggerEditor: () => ({}) }, { role: "operator" });
-  const page = String((await renderPage("trigger", { query: parsed.query, session: { name: "ops", role: "operator" }, data })).html);
+  const data = await loadPageData("trigger-history", parsed.query, { now: () => NOW, env: {}, paths: { triggersPath: TRIGGER_GETS_PATH }, fs, fleet: { snapshot: async () => snapshot }, hostLoads: async () => null, triggerEditor: () => ({}) }, { role: "operator" });
+  const page = String((await renderPage("trigger-history", { query: parsed.query, session: { name: "ops", role: "operator" }, data })).html);
   assert.ok(textOf(panelOf(page, "p-trigger-gets")).includes(W.notLinked));
   assert.ok(!textOf(panelOf(await triggerGetsPage(), "p-trigger-gets")).includes(W.notLinked));
 });
@@ -190,8 +193,8 @@ test("an agent's page has no card, and its data holds nothing of the card: no re
   const reads = [];
   const fs = { readFileSync: (...args) => { reads.push(args[0]); return file; } };
   const snapshot = { readAt: Date.parse("2026-10-08T15:39:08Z"), triggers: { triggers: [{ ...COMMENT }], count: 3 }, runs: [S.everything()], waiting: { rows: [] }, hostBudgets: [] };
-  const parsed = parsePageQuery("trigger", "index=2");
-  const data = await loadPageData("trigger", parsed.query, { now: () => snapshot.readAt, env: {}, paths: { triggersPath: TRIGGER_GETS_PATH }, fs, fleet: { snapshot: async () => snapshot }, hostLoads: async () => getsHostLoads(), triggerEditor: () => ({}), pricedModels: () => ["anthropic/x"] }, { role: "agent" });
+  const parsed = parsePageQuery("trigger-history", "index=2");
+  const data = await loadPageData("trigger-history", parsed.query, { now: () => snapshot.readAt, env: {}, paths: { triggersPath: TRIGGER_GETS_PATH }, fs, fleet: { snapshot: async () => snapshot }, hostLoads: async () => getsHostLoads(), triggerEditor: () => ({}), pricedModels: () => ["anthropic/x"] }, { role: "agent" });
   assert.deepEqual(reads, [], "it never reads the entry for an agent");
   for (const key of ["triggerGets", "hostLoads", "modelChoices"]) assert.equal(data[key], undefined, key);
   const held = JSON.stringify(data);
@@ -199,7 +202,7 @@ test("an agent's page has no card, and its data holds nothing of the card: no re
   assert.equal(data.triggerDetail.history, undefined, "the run list a person's card reads");
   // The belt: however it arrives, the projection drops them.
   assert.deepEqual(agentReadProjection({ triggerGets: { pageDigest: "a" }, modelChoices: ["x"], history: [{ jobId: "gh-1" }] }), {});
-  const page = String((await renderPage("trigger", { query: parsed.query, session: { name: "bot", role: "agent" }, data })).html);
+  const page = String((await renderPage("trigger-history", { query: parsed.query, session: { name: "bot", role: "agent" }, data })).html);
   assert.equal(panelOf(page, "p-trigger-gets").replace(/<section[^>]*>/, ""), "");
   assert.equal(panelOf(page, "p-trigger-gets-how").replace(/<section[^>]*>/, ""), "");
 });
@@ -386,11 +389,13 @@ test("the flow row says each host's answer, reads no answer from a doctor run ab
   assert.equal((await view({ a: flow("none") }, { ...COMMENT, forge: null })).forge, false, "a local trigger's repository is on its host");
 });
 
-test("the card sits above What it runs, in the main column, and its How beside it", async () => {
+test("the card sits under its runs on the History tab, in the main column, and its How beside it", async () => {
+  // Issue #1359: an automation's History tab holds today's runs, this card and Fire now and Delete until its own card is built.
   const page = await triggerGetsPage();
   const at = (id) => page.indexOf(`<section id="${id}" data-panel>`);
-  assert.ok(at("p-trigger-runs") < at("p-trigger-gets") && at("p-trigger-gets") < at("p-trigger-run"));
-  assert.ok(at("p-trigger-edit") < at("p-trigger-gets-how") && at("p-trigger-gets-how") < at("p-trigger-trust"));
+  assert.ok(at("p-trigger-runs") < at("p-trigger-gets") && at("p-trigger-gets") < at("p-trigger-gets-how"));
+  assert.ok(at("p-trigger-gets-how") < at("p-trigger-kinds") && at("p-trigger-kinds") < at("p-trigger-change"));
+  assert.equal(at("p-trigger-run"), -1, "What it runs is the Edit tab's");
   assert.ok(textOf(panelOf(page, "p-trigger-gets-how")).includes(W.noTool));
   assert.equal(W.noTool, "No tool reaches this action; dispatch_trigger_edit keeps today’s scope.");
   // Whoever has no form is not told to change it in place.
@@ -406,8 +411,8 @@ test("the page CSS is the exact published generator source, served on the trigge
   const css = /\nTRIGGER_GETS_CSS = """([\s\S]*?)"""/.exec(generator)?.[1];
   assert.equal(TRIGGER_GETS_CSS, css);
   assert.equal(TRIGGER_GETS_CSS_SHA256, createHash("sha256").update(css).digest("hex"));
-  assert.ok(PAGE_CSS.trigger.endsWith(TRIGGER_GETS_CSS));
-  assert.ok(PAGE_CSS.trigger.includes(".ld-st"), "a problem's line is the loaded card's own");
+  assert.ok(PAGE_CSS["trigger-history"].endsWith(TRIGGER_GETS_CSS), "served on the History tab, where the card is");
+  assert.ok(PAGE_CSS["trigger-history"].includes(".ld-st"), "a problem's line is the loaded card's own");
   assert.doesNotMatch(TRIGGER_GETS_CSS, /\.c2-/, "nothing of the sample pages' stylesheet: the console ships none of it");
 });
 
@@ -473,18 +478,20 @@ test("an agent's page does not point at a card it does not draw", async () => {
   const fs = fileOnlyFs(getsFile());
   const { readTriggers } = await import("../src/read-model.mjs");
   const snapshot = { readAt: NOW, triggers: readTriggers({ triggersPath: TRIGGER_GETS_PATH, fs }), runs: [], waiting: { rows: [] } };
-  const parsed = parsePageQuery("trigger", "index=2");
+  // Issue #1359: What it runs, which points at the card, is on the automation's Edit tab.
+  const parsed = parsePageQuery("trigger-edit", "index=2");
   const draw = async (role) => {
-    const data = await loadPageData("trigger", parsed.query, { now: () => NOW, env: {}, paths: { triggersPath: TRIGGER_GETS_PATH }, fs, fleet: { snapshot: async () => snapshot }, hostLoads: async () => null, triggerEditor: () => ({}) }, { role });
-    return String((await renderPage("trigger", { query: parsed.query, session: { name: role, role }, data })).html);
+    const data = await loadPageData("trigger-edit", parsed.query, { now: () => NOW, env: {}, paths: { triggersPath: TRIGGER_GETS_PATH }, fs, fleet: { snapshot: async () => snapshot }, hostLoads: async () => null, triggerEditor: () => ({}) }, { role });
+    return String((await renderPage("trigger-edit", { query: parsed.query, session: { name: role, role }, data })).html);
   };
   assert.ok(!(await draw("agent")).includes("are in What its jobs get"));
   assert.ok((await draw("viewer")).includes("are in What its jobs get"));
 });
 
 test("a Confirm elsewhere on the page drops what the card holds, and the page says so before it happens", async () => {
+  // Issue #1359: the Edit form is on the automation's Edit tab, the card on its History tab, and each says it.
   const page = await triggerGetsPage();
-  assert.ok(textOf(panelOf(page, "p-trigger-edit")).includes(W.reloadDrops), "where the other Confirm is");
+  assert.ok(textOf(panelOf(await triggerGetsPage({ page: "trigger-edit" }), "p-trigger-edit")).includes(W.reloadDrops), "where the other Confirm is");
   assert.ok(textOf(panelOf(page, "p-trigger-gets").slice(panelOf(page, "p-trigger-gets").indexOf("data-gets-bar"))).includes(W.reloadDrops), "and in the bar, where the changes are");
   assert.ok(!textOf(panelOf(await triggerGetsPage({ role: "viewer" }), "p-trigger-gets")).includes(W.reloadDrops), "a viewer holds no change");
 });
@@ -500,23 +507,29 @@ test("with Valkey down, the real reader's page says what is unread: the file was
   const paths = { triggersPath: join(dir, "triggers.json"), settingsFile: join(dir, "settings.json"), logsDir: join(dir, "logs"), globalPiDir: join(dir, "overlay"), valkeyUrl: "redis://127.0.0.1:1/0" };
   nodeFs.writeFileSync(paths.triggersPath, getsFile());
   nodeFs.writeFileSync(paths.settingsFile, "{}");
-  const parsed = parsePageQuery("trigger", "index=2");
-  const data = await loadPageData("trigger", parsed.query, { now: () => NOW, env: {}, paths, fleet: { snapshot: async () => { throw new Error("connect ECONNREFUSED"); } }, hostLoads: async () => ({ unreachable: true, hosts: [] }), triggerEditor: () => ({}) }, { role: "operator" });
-  const page = String((await renderPage("trigger", { query: parsed.query, session: { name: "ops", role: "operator" }, data })).html);
+  const parsed = parsePageQuery("trigger-history", "index=2");
+  const data = await loadPageData("trigger-history", parsed.query, { now: () => NOW, env: {}, paths, fleet: { snapshot: async () => { throw new Error("connect ECONNREFUSED"); } }, hostLoads: async () => ({ unreachable: true, hosts: [] }), triggerEditor: () => ({}) }, { role: "operator" });
+  const page = String((await renderPage("trigger-history", { query: parsed.query, session: { name: "ops", role: "operator" }, data })).html);
   assert.ok(!page.includes("could not be read.</p>") || !textOf(page).includes("The triggers file could not be read"), "the file was read");
   assert.ok(!textOf(page).includes("The triggers file could not be read"));
   assert.ok(!textOf(page).includes("This row does not exist"));
   // A page that could not read the deployment offers no change (issue #988): it drew the form the file gave, and
   // could not show what the change would meet.
   assert.ok(!panelOf(page, "p-trigger-gets").includes('name="pageDigest"') && !/<form\b/.test(panelOf(page, "p-trigger-gets")), "no form over a deployment that was not read");
-  assert.equal(textOf(page).split("Valkey could not be read, so this page offers no change. What a change to the triggers file would meet is not known: the hosts that read it, what runs and what waits. Reload to try again.").length - 1, 2, "said by the card and in place of Edit");
+  // Issue #1359: said by the card on the History tab, and in place of Edit on the Edit tab, once each.
+  const unreadWords = "Valkey could not be read, so this page offers no change. What a change to the triggers file would meet is not known: the hosts that read it, what runs and what waits. Reload to try again.";
+  assert.equal(textOf(page).split(unreadWords).length - 1, 1, "said by the card");
+  const editQuery = parsePageQuery("trigger-edit", "index=2").query;
+  const editData = await loadPageData("trigger-edit", editQuery, { now: () => NOW, env: {}, paths, fleet: { snapshot: async () => { throw new Error("connect ECONNREFUSED"); } }, hostLoads: async () => ({ unreachable: true, hosts: [] }), triggerEditor: () => ({}) }, { role: "operator" });
+  const editPage = String((await renderPage("trigger-edit", { query: editQuery, session: { name: "ops", role: "operator" }, data: editData })).html);
+  assert.equal(textOf(editPage).split(unreadWords).length - 1, 1, "and in place of Edit");
   assert.ok(textOf(panelOf(page, "p-trigger-change")).includes(W.othersUnread));
   assert.ok(textOf(panelOf(page, "p-trigger-runs")).includes(W.historyUnread), "and the history is unread, not empty");
   assert.ok(!textOf(panelOf(page, "p-trigger-runs")).includes("No runs were found"));
-  assert.ok(textOf(panelOf(page, "p-trigger-on")).includes("comment"), "What starts it is the file's");
+  assert.ok(textOf(panelOf(editPage, "p-trigger-on")).includes("comment"), "What starts it is the file's");
   // A file that truly cannot be read still says so.
-  const gone = await loadPageData("trigger", parsed.query, { now: () => NOW, env: {}, paths: { ...paths, triggersPath: join(dir, "nope.json") }, fleet: { snapshot: async () => { throw new Error("down"); } }, hostLoads: async () => null, triggerEditor: () => ({}) }, { role: "operator" });
-  const gonePage = String((await renderPage("trigger", { query: parsed.query, session: { name: "ops", role: "operator" }, data: gone })).html);
+  const gone = await loadPageData("trigger-history", parsed.query, { now: () => NOW, env: {}, paths: { ...paths, triggersPath: join(dir, "nope.json") }, fleet: { snapshot: async () => { throw new Error("down"); } }, hostLoads: async () => null, triggerEditor: () => ({}) }, { role: "operator" });
+  const gonePage = String((await renderPage("trigger-history", { query: parsed.query, session: { name: "ops", role: "operator" }, data: gone })).html);
   assert.ok(textOf(gonePage).includes("The triggers file could not be read"));
   assert.ok(!textOf(gonePage).includes(W.othersUnread), "and does not say it read it");
 });
@@ -569,9 +582,9 @@ async function fileShownTo(role, entry) {
   const fs = fileOnlyFs(file);
   const { readTriggers } = await import("../src/read-model.mjs");
   const snapshot = { readAt: NOW, triggers: readTriggers({ triggersPath: TRIGGER_GETS_PATH, fs }), runs: [], waiting: { rows: [] }, hostBudgets: [] };
-  const parsed = parsePageQuery("trigger", "index=2");
-  const data = await loadPageData("trigger", parsed.query, { now: () => NOW, env: {}, paths: { triggersPath: TRIGGER_GETS_PATH }, fs, fleet: { snapshot: async () => snapshot }, hostLoads: async () => null, triggerEditor: () => ({ defaults: { backend: "docker", maxCostUsd: "no per-job dollar cap" } }) }, { role });
-  const page = String((await renderPage("trigger", { query: parsed.query, session: { name: role, role }, data })).html);
+  const parsed = parsePageQuery("trigger-edit", "index=2");
+  const data = await loadPageData("trigger-edit", parsed.query, { now: () => NOW, env: {}, paths: { triggersPath: TRIGGER_GETS_PATH }, fs, fleet: { snapshot: async () => snapshot }, hostLoads: async () => null, triggerEditor: () => ({ defaults: { backend: "docker", maxCostUsd: "no per-job dollar cap" } }) }, { role });
+  const page = String((await renderPage("trigger-edit", { query: parsed.query, session: { name: role, role }, data })).html);
   return { page, data, text: textOf(page).replace(/&lt;/g, "<").replace(/&gt;/g, ">") };
 }
 const FULL_ENTRY = Object.freeze({ on: { type: "comment", phrase: "@pi please" }, run: { kind: "gitlab", flow: "fix", provider: "anthropic", model: "claude-sonnet-5-5", maxCostUsd: "1.50", models: ["anthropic/claude-sonnet-5-5"], fallbackModels: ["anthropic/claude-haiku-4-5"], mcp: ["linear"], excludeTools: ["bash", "mcp__linear__*"], excludeExtensions: ["pi-secret-ext"], excludeExtensionTools: ["secret_tool"], packages: false, progress: true, statusComment: true, image: "registry.example/secret image:1", instructions: "Standing words of the operator.", secrets: { SOME_KEY: "op://vault/item" } } });
@@ -584,25 +597,26 @@ test("an agent's page has the rows no card draws for it, each as its read holds 
   row("run.provider", "anthropic");
   row("run.model", "claude-sonnet-5-5");
   row("run.maxCostUsd", "1.50");
-  row("run.models", '["anthropic/claude-sonnet-5-5"]');
-  row("run.fallbackModels", '["anthropic/claude-haiku-4-5"]');
+  row("run.models", "anthropic/claude-sonnet-5-5");
+  row("run.fallbackModels", "anthropic/claude-haiku-4-5");
   // Set, and the names stay out: no server's name reaches an agent, and a tool pattern holds one. `[]` is what the read holds, and what the page said.
   row("run.mcp", "set, and its names are not in an agent’s read");
   row("run.excludeTools", "set, and its names are not in an agent’s read");
-  row("run.packages", "false");
+  row("run.packages", "no");
   row("run.excludeExtensions", "set, and its names are not in an agent’s read");
   row("run.excludeExtensionTools", "set, and its names are not in an agent’s read");
   // What the read withholds is said to be, and is not there. Each of these read as a fact of the file: "not set", "local" or a forge's rule.
   assert.deepEqual(["forge", "phrase", "progress", "secrets", "instructions", "image"].filter((key) => data.snapshot.triggers.triggers[2][key] !== undefined && data.snapshot.triggers.triggers[2][key] !== null), [], "the premise: the read holds none of them");
   for (const key of ["Forge", "Phrase or schedule", "Who may fire it", "run.kind", "run.progress", "run.secrets", "run.instructions", "run.image"]) row(key, "not in an agent’s read");
-  assert.ok(text.includes("Whether it has instructions is not in an agent’s read."));
-  for (const never of ["No instructions are set.", "This trigger has instructions.", "set (operator only)", "GitHub association", "The actor must be", "Hosts missing its required secret"]) assert.ok(!text.includes(never), never);
+  // Issue #1359: Every field says so of its instructions too, and Who and what it trusts names no forge's rule it cannot read.
+  for (const never of ["No instructions are set.", "set, for operators only", "set, quoted above", "GitHub association", "The actor must be", "Hosts missing its required secret"]) assert.ok(!text.includes(never), never);
+  assert.ok(text.includes("From someone who may the forge's own rule, which an agent's read does not hold"));
   assert.ok(text.includes("Write its phrase and a flow to choose another flow"));
   assert.doesNotMatch(text, /undefined/);
   for (const held of ["@pi please", "secret image", "Standing words", "SOME_KEY", "op://", "linear", "bash", "pi-secret-ext", "secret_tool"]) assert.ok(!text.includes(held) && !page.includes(`>${held}<`), held);
   assert.ok(!page.includes("mcp__linear"), "a server's name in a tool pattern is a server's name");
   // Whatever the deployment's defaults are, this read has none of them, so it says none of them.
-  assert.ok(!text.includes("deployment default:"), "the editor's defaults are withheld whole");
+  assert.ok(!text.includes("deployment default:") && !/run\.maxTurns not set \d/.test(text), "the editor's defaults are withheld whole");
   assert.ok(!text.includes("docker") && !text.includes("(deployment default)"), "nor which venue is the deployment's");
   assert.ok(text.includes("The deployment’s default venue is not in an agent’s read."));
   assert.ok(!text.includes("Secret profile:"), "the secret bundles are withheld whole, so what they would say is not said");
@@ -614,11 +628,11 @@ test("an agent's page has the rows no card draws for it, each as its read holds 
   assert.ok(bare.text.includes("run.image not set"));
   assert.ok(bare.text.includes("run.excludeTools not set"), "the display holds null for no list, so it is known not set");
   assert.ok(bare.text.includes("run.command not in an agent’s read"));
-  assert.ok(bare.text.includes("→ not in an agent’s read") && !bare.text.includes("→ deployment default"));
+  assert.ok(!bare.text.includes("deployment default"), "its head names no flow of the deployment's");
   // A schedule's rule holds whatever its forge, so it is still said.
   const schedule = await fileShownTo("agent", { on: { type: "cron", pattern: "0 9 * * *" }, run: { kind: "local", folder: "/srv/web", flow: "fix", task: "Run it." } });
   assert.ok(schedule.text.includes("Who may fire it This deployment's scheduler starts it"), "the facts");
-  assert.ok(schedule.text.includes("deployment's scheduler starts it on its schedule; an operator may start it now with Fire now on its page. Each forge delivery"), "the trust model");
+  assert.ok(schedule.text.includes("On its schedule the deployment's own clock starts it, with no event from outside"), "the trust model");
   assert.ok(schedule.text.includes("The schedule's owning host runs a cron trigger's local folder"));
   const pull = await fileShownTo("agent", { on: { type: "pull_request", action: ["opened"] }, run: { kind: "github", flow: "fix" } });
   assert.ok(pull.text.includes('Phrase or schedule ["opened"]') || pull.page.includes("&quot;opened&quot;"));
@@ -627,13 +641,14 @@ test("an agent's page has the rows no card draws for it, each as its read holds 
 test("a person's page keeps one editor for each key and says where the rows went, and with no card to point at it draws them", async () => {
   const { page, text } = await fileShownTo("viewer", FULL_ENTRY);
   assert.ok(text.includes("are in What its jobs get."));
-  assert.ok(!page.includes("<dt>run.flow</dt>") && !text.includes("run.flow fix"), "the card has it");
+  // Issue #1359: Every field lists each key read only, with the deployment's default beside it; the card stays its one editor.
+  assert.ok(!page.includes('name="flow"') && text.includes("run.flow fix"), "listed, and no form takes it here");
   assert.ok(text.includes("Write @pi please <flow> to choose another flow"));
-  assert.ok(text.includes("deployment default: "), "this view reads the defaults, so it says them");
+  assert.ok(text.includes("The deployment's default") && text.includes("run.backend not set docker"), "this view reads the defaults, so it says them");
   assert.ok(text.includes("docker") && text.includes("(deployment default)"));
   assert.ok(text.includes("Secret profile:"));
   assert.ok(!text.includes("not in an agent’s read"));
-  for (const says of ["This trigger has instructions.", "Forge gitlab", "Who may fire it The actor must be a GitLab project member", "run.kind gitlab", "run.progress true", "Hosts missing its required secret"]) assert.ok(text.includes(says), says);
+  for (const says of ["run.instructions set, for operators only", "Forge gitlab", "Who may fire it The actor must be a GitLab project member", "run.kind gitlab", "run.progress yes", "Hosts missing its required secret"]) assert.ok(text.includes(says), says);
   // No card over a file that does not load, and the rows it would have drawn are not lost with it. The file is one
   // whose row can be read and whose list cannot (`triggers` is no array): what the snapshot says of it and what the
   // load's own reading says are one thing.
@@ -641,15 +656,16 @@ test("a person's page keeps one editor for each key and says where the rows went
   const { readTriggers } = await import("../src/read-model.mjs");
   const snapshot = { readAt: NOW, triggers: readTriggers({ triggersPath: TRIGGER_GETS_PATH, fs }), runs: [], waiting: { rows: [] } };
   assert.equal(typeof snapshot.triggers.invalid, "string");
-  const parsed = parsePageQuery("trigger", "index=2");
-  const data = await loadPageData("trigger", parsed.query, { now: () => NOW, env: {}, paths: { triggersPath: TRIGGER_GETS_PATH }, fs, fleet: { snapshot: async () => snapshot }, hostLoads: async () => null, triggerEditor: () => ({}) }, { role: "viewer" });
-  const invalid = textOf(String((await renderPage("trigger", { query: parsed.query, session: VIEWER_SESSION, data })).html));
+  const parsed = parsePageQuery("trigger-history", "index=2");
+  const editTab = parsePageQuery("trigger-edit", "index=2");
+  const data = await loadPageData("trigger-edit", editTab.query, { now: () => NOW, env: {}, paths: { triggersPath: TRIGGER_GETS_PATH }, fs, fleet: { snapshot: async () => snapshot }, hostLoads: async () => null, triggerEditor: () => ({}) }, { role: "viewer" });
+  const invalid = textOf(String((await renderPage("trigger-edit", { query: editTab.query, session: VIEWER_SESSION, data })).html));
   assert.ok(!invalid.includes("are in What its jobs get."), "no card, so nothing points at one");
   assert.ok(invalid.includes("run.flow"));
   // And each reader of the load was handed that one reading: the file is opened once.
   let opens = 0;
   const counting = { ...fs, readFileSync: (...args) => { opens += 1; return fs.readFileSync(...args); } };
-  await loadPageData("trigger", parsed.query, { now: () => NOW, env: {}, paths: { triggersPath: TRIGGER_GETS_PATH }, fs: counting, fleet: { snapshot: async () => { throw new Error("down"); } }, hostLoads: async () => null, triggerEditor: () => ({}), triggerFireCheck: (index, { fs: reading } = {}) => { reading.readFileSync(TRIGGER_GETS_PATH, "utf8"); return { refusal: "checked" }; } }, { role: "operator" });
+  await loadPageData("trigger-history", parsed.query, { now: () => NOW, env: {}, paths: { triggersPath: TRIGGER_GETS_PATH }, fs: counting, fleet: { snapshot: async () => { throw new Error("down"); } }, hostLoads: async () => null, triggerEditor: () => ({}), triggerFireCheck: (index, { fs: reading } = {}) => { reading.readFileSync(TRIGGER_GETS_PATH, "utf8"); return { refusal: "checked" }; } }, { role: "operator" });
   assert.equal(opens, 1, "the card's entry, the texts, the row and Fire now's check read one reading");
 });
 
@@ -694,9 +710,9 @@ test("a page with no live host reads the pills of what published, and says no ho
 test("a page that cannot match runs to a row says nothing of its runs, while the run and the queue read fine", async () => {
   const run = { ...S.everything(), jobId: "gh-aaa1" };
   const draw = async (triggers, { snapshot = { readAt: NOW, triggers, runs: [run], waiting: { rows: [] }, hostBudgets: [] }, role = "operator", fs = fileOnlyFs("") } = {}) => {
-    const parsed = parsePageQuery("trigger", "index=2");
-    const data = await loadPageData("trigger", parsed.query, { now: () => NOW, env: {}, paths: { triggersPath: TRIGGER_GETS_PATH }, fs, fleet: { snapshot: async () => snapshot }, hostLoads: async () => null, triggerEditor: () => ({}) }, { role });
-    return String((await renderPage("trigger", { query: parsed.query, session: { name: role, role }, data })).html);
+    const parsed = parsePageQuery("trigger-history", "index=2");
+    const data = await loadPageData("trigger-history", parsed.query, { now: () => NOW, env: {}, paths: { triggersPath: TRIGGER_GETS_PATH }, fs, fleet: { snapshot: async () => snapshot }, hostLoads: async () => null, triggerEditor: () => ({}) }, { role });
+    return String((await renderPage("trigger-history", { query: parsed.query, session: { name: role, role }, data })).html);
   };
   const dir = tempDir("pd-800-runs-");
   const failed = join(dir, "triggers.json");
@@ -741,14 +757,20 @@ test("a bad row reads the same on the page and to the action, first, middle and 
     } };
   };
   const BAD = "The file’s entry at this row is not a usable trigger, so this page has nothing to show or change. Return to Automations.";
+  // Issue #1359: the automation's Overview says it in the card's No such row, its Edit tab in What starts it, as before.
+  const BAD_HERE = (row) => `The file's entry at row ${row} is not a usable automation, so this page has nothing to show.`;
   for (const [what, list, index] of [["first", [null, good("next"), good("last")], 0], ["middle", [good("first"), null, good("last")], 1], ["last", [good("first"), good("next"), null], 2]]) {
     const { fs, draw } = drawn("trigger", `index=${index}`, list);
+    const { draw: drawEdit } = drawn("trigger-edit", `index=${index}`, list);
     for (const role of ["operator", "viewer", "agent"]) {
-      const page = await draw(role);
-      const text = textOf(page);
-      assert.ok(text.includes(BAD), `${what}, ${role}: ${text.slice(0, 200)}`);
-      assert.ok(text.includes("Trigger unavailable"), `${what}, ${role}: the title names no other row's flow`);
-      for (const never of ["This row does not exist", `→ next`, `→ last`, `→ first`, "Delete row", "The triggers file loads.", "Edit here"]) assert.ok(!text.includes(never), `${what}, ${role}: ${never}`);
+      const text = textOf(await draw(role));
+      const editText = textOf(await drawEdit(role));
+      assert.ok(text.includes(BAD_HERE(index + 1)), `${what}, ${role}: ${text.slice(0, 200)}`);
+      assert.ok(editText.includes(BAD), `${what}, ${role}: ${editText.slice(0, 200)}`);
+      for (const t of [text, editText]) {
+        assert.ok(t.includes(`Row ${index + 1}`), `${what}, ${role}: the title names no other row's flow`);
+        for (const never of ["This row does not exist", "next, row", "last, row", "first, row", "Delete row", "The triggers file loads.", "Edit here"]) assert.ok(!t.includes(never), `${what}, ${role}: ${never}`);
+      }
     }
     // The action says the same of the same row, for an edit and a delete.
     const edit = planTriggerEdit({ params: { index, flow: "x" }, paths: { triggersPath: TRIGGER_GETS_PATH }, env: {}, surface: "console", fs });
@@ -757,10 +779,11 @@ test("a bad row reads the same on the page and to the action, first, middle and 
   }
   // A row past the end is another thing, and the page says that one.
   const past = textOf(await drawn("trigger", "index=7", [good("first")]).draw());
-  assert.ok(past.includes("This row does not exist. Return to Automations.") && !past.includes(BAD), past.slice(0, 200));
-  // A good row beside a bad one is still itself, with its own Delete.
-  const beside = textOf(await drawn("trigger", "index=1", [null, good("next")]).draw());
-  assert.ok(beside.includes("→ next") && beside.includes("row 2") && beside.includes("Delete row 2"), beside.slice(0, 200));
+  assert.ok(past.includes("Row 8 does not exist: the file has 1.") && !past.includes(BAD_HERE(8)), past.slice(0, 200));
+  assert.ok(textOf(await drawn("trigger-edit", "index=7", [good("first")]).draw()).includes("This row does not exist. Return to Automations."));
+  // A good row beside a bad one is still itself, with its own Delete on its History tab.
+  const beside = textOf(await drawn("trigger-history", "index=1", [null, good("next")]).draw());
+  assert.ok(beside.includes("next, row 2") && beside.includes("Delete row 2"), beside.slice(0, 200));
   // The lists link by the file's index: nothing points at the bad row, and each good row at its own.
   for (const name of ["automation", "config"]) {
     const page = await drawn(name, "", [null, good("next"), good("last")]).draw();

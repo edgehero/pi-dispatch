@@ -578,16 +578,17 @@ test("the trigger page asks its Fire now check beside its snapshot, and says so 
     fleet: { snapshot: async () => (await sleep(60), order.push("snapshot read"), snapshot), parkedCount: async () => 0 },
     triggerFireCheck: async () => (order.push("check asked"), { unreachable: "The deployment's queue could not be read. Nothing was queued." }),
   };
-  const { query } = parsePageQuery("trigger", "index=0");
-  const loaded = await loadPageData("trigger", query, deps, { role: "operator", readOnly: false });
+  // Issue #1359: Fire now is on an automation's History tab.
+  const { query } = parsePageQuery("trigger-history", "index=0");
+  const loaded = await loadPageData("trigger-history", query, deps, { role: "operator", readOnly: false });
   assert.deepEqual(order, ["check asked", "snapshot read"], "one after the other, the page waited for both bounds");
-  const drawn = await pagePanels("trigger", { query, session: { name: "ops", role: "operator" }, data: loaded });
+  const drawn = await pagePanels("trigger-history", { query, session: { name: "ops", role: "operator" }, data: loaded });
   const kinds = drawn.find((p) => p.id === "p-trigger-kinds").html;
   assert.match(kinds, /Fire now could not be checked: the deployment&#39;s queue did not answer\. Reload the page to check again\./);
   assert.doesNotMatch(kinds, /data-action="trigger-fire"/, "no form is drawn for a check that was not answered");
   // A viewer's page draws no form and asks no check.
   order.length = 0;
-  await loadPageData("trigger", query, deps, { role: "viewer", readOnly: false });
+  await loadPageData("trigger-history", query, deps, { role: "viewer", readOnly: false });
   assert.deepEqual(order, ["snapshot read"]);
 });
 

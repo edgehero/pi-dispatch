@@ -132,6 +132,12 @@ const READS = {
   "newTask.read": ["valkey", () => ({ ask: null })],
   // Issue #1193: the starters, from the release's files and the ledgers on this computer.
   starters: ["files", () => ({ builtins: [], applied: [] })],
+  // Issue #1359: an automation's What applies (one round trip, bounded by the reader), which machines serve its schedule (handed the
+  // page's deadline, as the trigger list's zones are), and the merge gate's journal and stop.
+  "applies.of": ["valkey", () => ({ index: 0, rows: [], groups: [], first: null, bound: null, verdict: "clear", unread: [], depends: [], later: [], without: [], aside: [] })],
+  scheduleZones: ["bound", () => ({})],
+  "mergeGate.journal": ["valkey", () => ({ decisions: [], counts: { wouldMerge: 0, merged: 0, left: 0, waiting: 0, agreed: 0, disagreed: 0, pending: 0 }, total: 0 })],
+  "mergeGate.stopOf": ["valkey", () => ({ row: null })],
 };
 const kindOf = (name) => READS[name][0];
 
@@ -161,6 +167,7 @@ const BOUNDS = {
   projectView: asks(ALLOCATION_READ_MS, 2),
   triggerList: asks(SCHEDULE_ZONES_TIMEOUT_MS, 1),
   hostCapacity: asks(HOST_CAPACITY_TIMEOUT_MS, 1),
+  scheduleZones: asks(SCHEDULE_ZONES_TIMEOUT_MS, 1),
   // A resident's pages from another host take the page's `within` and ask it first for the whole deadline (whether that
   // host's worker runs), then for the manifest's own bound.
   "fleet.residentPages": [ARTIFACTS_READ_MS, (name, host, opts) => opts?.within?.(Infinity), Infinity],
@@ -203,6 +210,9 @@ function outageAnswers() {
     "sandboxes.workspace": (record) => sandboxes.workspace(record),
     zeroTouch: (query) => zeroTouch.read(query),
     zeroTouchRuns: (query) => zeroTouch.runs(query),
+    // Issue #1359: the merge gate's service catches its own reads, in these words (merge-gate-view.mjs).
+    "mergeGate.journal": () => ({ unread: true }),
+    "mergeGate.stopOf": () => ({ unreadable: "error" }),
   };
   return (name) => {
     if (Object.hasOwn(real, name)) return real[name];
@@ -286,6 +296,10 @@ function probe(time, { how = () => "answer", answers = {}, without = [], takes =
     fleetChat: { state: read("fleetChat.state"), conversations: read("fleetChat.conversations"), conversation: read("fleetChat.conversation") },
     starters: read("starters"),
     newTask: read("newTask"),
+    applies: { of: read("applies.of") },
+    scheduleZones: read("scheduleZones"),
+    // A run's decision is the run page's own read, which these cases leave as before: no decision.
+    mergeGate: { journal: read("mergeGate.journal"), stopOf: read("mergeGate.stopOf"), decision: async () => null },
     setupGranted: () => false,
     selfHost: () => "build3",
     killSwitchPlan: () => ({ disagreement: null, refused: null }),
@@ -362,9 +376,14 @@ const CASES = [
   // Issue #1259: the Projects section and Automation's All.
   { page: "projects" }, { page: "projects-timeline" }, { page: "projects-lists" }, { page: "project-home", qs: "id=web" }, { page: "project-runs", qs: "id=web" }, { page: "project-roadmap", qs: "id=web" }, { page: "project-skills", qs: "id=web" }, { page: "council", qs: "id=web" }, { page: "council", qs: `id=web&run=${"a".repeat(64)}` }, { page: "automation" },
   // Issue #1309: a label trigger that keeps its session has follow-ups, whose sums take the trigger's own runs, so they are asked
-  // for once the snapshot and the skew check answered.
-  { page: "trigger", qs: "index=0", label: "a trigger with follow-ups", answers: { "fleet.snapshot": () => ({ ...READS["fleet.snapshot"][1](), triggers: { triggers: [{ index: 0, type: "label", forge: "github", flow: "fix", resume: true }] } }) }, starts: { "fleet.followUpTotals": [2] } },
+  // for once the snapshot answered, beside what applies (issue #1359).
+  { page: "trigger", qs: "index=0", label: "a trigger with follow-ups", answers: { "fleet.snapshot": () => ({ ...READS["fleet.snapshot"][1](), triggers: { triggers: [{ index: 0, type: "label", forge: "github", flow: "fix", resume: true }] } }) }, starts: { "fleet.followUpTotals": [1] } },
   { page: "trigger", qs: "index=0" }, { page: "trigger-check" }, { page: "trigger-add" },
+  // Issue #1359: an automation's other tabs; a schedule's Overview asks which machines serve it, and one with a merge grant reads
+  // the gate's journal and its stop beside what applies, all once the snapshot answered.
+  { page: "trigger", qs: "index=0", label: "a schedule with a merge grant", answers: { "fleet.snapshot": () => ({ ...READS["fleet.snapshot"][1](), triggers: { triggers: [{ index: 0, type: "cron", id: "docs", flow: "tidy", forge: "github", repository: "acme/web", mergeGrant: { mode: "shadow", from: ["cron"], paths: ["docs/**"], maxFiles: 10, maxLines: 300 } }] } }) }, starts: { "mergeGate.stopOf": [1] } },
+  { page: "trigger-merging", qs: "index=0", label: "a grant", answers: { "fleet.snapshot": () => ({ ...READS["fleet.snapshot"][1](), triggers: { triggers: [{ index: 0, type: "cron", id: "docs", flow: "tidy", forge: "github", repository: "acme/web", mergeGrant: { mode: "shadow", from: ["cron"], paths: ["docs/**"], maxFiles: 10, maxLines: 300 } }] } }) } },
+  { page: "trigger-tasks", qs: "index=0" }, { page: "trigger-edit", qs: "index=0" }, { page: "trigger-merging", qs: "index=0" }, { page: "trigger-history", qs: "index=0" },
   { page: "watch" }, { page: "watch-board", qs: "rule=r1&finding=f1" }, { page: "audit" },
   // Issue #1097: one dispatcher's page, the triggers file's block and its state.
   { page: "dispatchers", qs: "id=infra-dispatch" },
@@ -488,8 +507,9 @@ test("two shapes of not read are one drawing: a run's page and a trigger's page 
   assert.deepEqual(await drawings("run", "id=gh-1", theirs), await drawings("run", "id=gh-1", pages), "a run's page");
   const sandboxes = (await loaded("sandboxes", {}, OP, {})).data;
   assert.deepEqual(await drawings("sandboxes", "", { ...sandboxes, hostLoads: loads }), await drawings("sandboxes", "", { ...sandboxes, hostLoads: null, hostLoadsUnread: true }), "the Sandboxes page");
-  const trigger = (await loaded("trigger", { index: 0 }, OP, {})).data;
-  assert.deepEqual(await drawings("trigger", "index=0", { ...trigger, hostLoads: loads }), await drawings("trigger", "index=0", { ...trigger, hostLoads: null, hostLoadsUnread: true }), "a trigger's page");
+  // Issue #1359: an automation's History tab, where what its jobs get on each machine is.
+  const trigger = (await loaded("trigger-history", { index: 0 }, OP, {})).data;
+  assert.deepEqual(await drawings("trigger-history", "index=0", { ...trigger, hostLoads: loads }), await drawings("trigger-history", "index=0", { ...trigger, hostLoads: null, hostLoadsUnread: true }), "a trigger's page");
 });
 
 test("each read that takes a bound is handed what is left of the page's deadline, and its own bound whole while there is time", async () => {
@@ -505,7 +525,8 @@ test("each read that takes a bound is handed what is left of the page's deadline
     { read: "fleet.runById", page: "run", qs: "id=gh-1" }, { read: "fleet.runById", page: "sandboxes", qs: "id=gh-1" },
     { read: "setup", page: "setup", after: "fleet.snapshot" }, { read: "setup", page: "connections", after: "fleet.snapshot" }, { read: "connections", page: "connections", after: "fleet.snapshot" },
     { read: "modelsView", page: "models", after: "fleet.snapshot" }, { read: "projectView", page: "project", qs: "id=web", after: "fleet.snapshot" }, { read: "triggerList", page: "automation", after: "fleet.snapshot" },
-    { read: "fleet.triggerSkew", page: "trigger", qs: "index=0", after: "fleet.snapshot" },
+    { read: "fleet.triggerSkew", page: "trigger-history", qs: "index=0", after: "fleet.snapshot" },
+    { read: "scheduleZones", page: "trigger", qs: "index=0", after: "fleet.snapshot", answers: { "fleet.snapshot": () => ({ ...READS["fleet.snapshot"][1](), triggers: { triggers: [{ index: 0, type: "cron", id: "docs", flow: "tidy", folder: "/srv/site" }] } }) } },
     { read: "fleet.runsPage", page: "run", qs: "id=gh-1", after: "fleet.runById", answers: recovered.answers }, { read: "fleet.runById", page: "run", qs: "id=gh-1", after: "fleet.runById", answers: recovered.answers, nth: 1 },
     { read: "fleet.runsWindow", page: "run", qs: "id=gh-1", after: "fleet.runById", answers: refusedRun.answers, own: D },
     // Issue #1167: a resident's run check after its living page, and its pages from another host after its files.
@@ -542,7 +563,7 @@ test("the three pages issue #987 measured, each read ending at its own bound: a 
   const pages = [
     // The trigger page's three reads (the hosts, the snapshot, the Fire now check) end beside each other, at one
     // bound, and the skew check that needs the snapshot is not made without one: nothing waits for the deadline.
-    { page: "trigger", qs: "index=0", took: bound, cut: false, unbounded: bound },
+    { page: "trigger-history", qs: "index=0", took: bound, cut: false, unbounded: bound },
     // The snapshot, then the views that take it: the second of the chain is what the deadline ends, with its grace.
     { page: "connections", qs: "", took: D + G, cut: true, unbounded: null },
     // The record, then what is keyed on it, which only Valkey answers: ended at the deadline.
@@ -712,7 +733,9 @@ const STARTS = {
   // What waits for a resident's files (issue #1167): its pages from another host, which its entry says it keeps.
   "fleet.residentPages": [1],
   // What takes the snapshot.
-  setup: [1], modelsView: [1], connections: [1], projectView: [1], triggerList: [1], "skills.read": [1], "councils.ofProject": [0], "councils.one": [0], "fleet.triggerSkew": [1], "fleet.parkedAnswerCheck": [1], "fleet.approvalEnds": [1],
+  setup: [1], modelsView: [1], connections: [1], projectView: [1], triggerList: [1], "applies.of": [1], scheduleZones: [1], "mergeGate.journal": [1],
+  // Issue #1359: the merge stop needs nothing of the snapshot on the Merging tab; its Overview reads it for a grant the snapshot names.
+  "mergeGate.stopOf": [0], "skills.read": [1], "councils.ofProject": [0], "councils.one": [0], "fleet.triggerSkew": [1], "fleet.parkedAnswerCheck": [1], "fleet.approvalEnds": [1],
   // What is keyed on a run's record.
   "fleet.progressOfRun": [1], "fleet.progress": [1], "fleet.jobStatus": [1], "fleet.rerunCheck": [1], "sandboxes.workspace": [1], "fleet.runHolds": [1],
   // Issue #1357: what the board reads for the tasks it draws, which the snapshot names.
@@ -798,7 +821,7 @@ test("the Insights assembly is started as soon as the load has read its clock, b
     // The whole list, page by page: the question is a keyspace scan's worth, and it is the run page's and Parked's
     // alone. Asked on Sandboxes or the overview it would cost every load of theirs a scan nothing there reads; and a
     // load the live stream makes asks none, whatever its page.
-    const QUERIES = { run: { id: "gh-1" }, host: { name: "build3" }, venue: { name: "local" }, trigger: { index: 0 }, project: { id: "web" } };
+    const QUERIES = { run: { id: "gh-1" }, host: { name: "build3" }, venue: { name: "local" }, trigger: { index: 0 }, "trigger-tasks": { index: 0 }, "trigger-edit": { index: 0 }, "trigger-merging": { index: 0 }, "trigger-history": { index: 0 }, project: { id: "web" } };
     const asks = async (page, who) => {
       const { deps } = probe(time, {});
       let asked = 0;
@@ -834,7 +857,8 @@ test("what a read needs is in its hand when it is started: the snapshot for its 
     ["connections", "", "setup", (args) => args[0].snapshot],
     ["project", "id=web", "projectView", (args) => args[1]],
     ["automation", "", "triggerList", (args) => args[0]],
-    ["trigger", "index=0", "fleet.triggerSkew", (args) => args[1]],
+    ["trigger-history", "index=0", "fleet.triggerSkew", (args) => args[1]],
+    ["trigger", "index=0", "applies.of", (args) => args[1]],
   ]) {
     const seen = [];
     const got = await loaded(page, parsePageQuery(page, new URLSearchParams(qs)).query, OP, { takes: slow("fleet.snapshot"), answers: { "fleet.snapshot": () => snapshot, [view]: (...args) => { seen.push(handed(args)); return READS[view][1](); } } });
@@ -1306,7 +1330,7 @@ test("a read that ends by itself a moment after the deadline is still the page's
   const skew = { rows: [], queued: [], incomplete: true };
   const { deps } = probe(time, { takes: (name) => (name === "fleet.snapshot" ? D - 10 : 0), answers: { "fleet.triggerSkew": () => new Promise((resolve) => { time.timers.setTimeout(() => resolve(skew), 60); }) } });
   let data = null;
-  loadPageData("trigger", { index: 0 }, deps, OP).then((got) => { data = got; });
+  loadPageData("trigger-history", { index: 0 }, deps, OP).then((got) => { data = got; });
   await time.advance(D + 49);
   assert.equal(data, null);
   await time.advance(1);

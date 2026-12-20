@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { forwardEnvList, loadForgejoMergeIdentity, loadMergeIdentity, WORKER_ONLY_SECRET_VARS } from "../src/config.mjs";
 import { parseTriggers } from "../src/triggers.mjs";
@@ -21,6 +22,20 @@ test("unset is no identity; set needs its installation and exactly one key, and 
 		[{ MERGE_APP_ID: "77", MERGE_APP_INSTALLATION_ID: "88", MERGE_APP_PRIVATE_KEY_PATH: "/keys/gone.pem" }, "does not exist"],
 		[{ MERGE_APP_ID: "77", MERGE_APP_INSTALLATION_ID: "88", MERGE_APP_PRIVATE_KEY_PATH: "/keys/merge.pem", GITHUB_APP_ID: "77" }, "must be a second App"],
 	]) assert.throws(() => load(env), (e) => e.piDispatchConfig === true && e.message.includes(words), words);
+});
+
+test("the line that says whether a worker has a merge identity names it by its id, set, refused or none, and doctor publishes it so (issue #1359)", async () => {
+	const { mergeGrantChecks } = await import("../src/merge-doctor.mjs");
+	const shadow = [{ label: "label trigger #1", kind: "github", mode: "shadow", from: ["label"], repo: null }];
+	const ids = { MERGE_APP_ID: "77", MERGE_APP_INSTALLATION_ID: "88", MERGE_APP_PRIVATE_KEY_PATH: "/keys/merge.pem" };
+	const about = (env, grants = shadow) => mergeGrantChecks({ env, grants, fileExists: exists, modeOf: () => 0o100600 }).filter((c) => c.about !== undefined).map((c) => [c.about, c.ok]);
+	assert.deepEqual(about({ GITHUB_AUTH_SOURCE: "app", ...ids }), [["identity", true]]);
+	assert.deepEqual(about({ GITHUB_AUTH_SOURCE: "app" }), [["identity-none", true]], "a GitHub grant in shadow needs none: an ok line, by its own id");
+	assert.deepEqual(about({ GITHUB_AUTH_SOURCE: "app", MERGE_APP_ID: "77" }), [["identity", false]], "an identity the worker refuses is the identity's line");
+	assert.deepEqual(about({ GITHUB_AUTH_SOURCE: "app" }, [{ label: "label trigger #1", kind: "forgejo", mode: "shadow", from: ["label"], repo: null }]), [], "a Forgejo grant has its own token's lines");
+	// doctor.mjs turns the word into the named id it publishes, the one the console reads per machine.
+	const src = readFileSync(new URL("../src/doctor.mjs", import.meta.url), "utf8");
+	assert.match(src, /about === "identity" \? \{ \.\.\.check, id: "merge\.identity" \} : about === "identity-none" \? \{ \.\.\.check, id: "merge\.identity-none" \} : check/);
 });
 
 test("the merge identity's key never reaches a job: not forwarded, not a trigger's secret, not a resident's", async () => {

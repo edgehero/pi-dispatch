@@ -2,12 +2,11 @@ import { TRIGGER_RECIPES } from "../../trigger-recipes.mjs";
 /** Trigger pages keep prompt text private and use the same add/edit contracts as the tools (#750). */
 import { triggerWhoMayFire } from "../../trigger-policy.mjs";
 import { TRIGGER_GETS_WORDS } from "../../trigger-gets-view.mjs";
-import { CARD_FIELDS } from "../../trigger-edit-core.mjs";
 import { triggerGetsDrawn, triggerGetsHolds } from "./trigger-gets.mjs";
+import { hrefOf } from "../addresses.mjs";
 import { outcomeWord, reasonWords, recordReason, refusalLine, refusedJobWords } from "../../words.mjs";
 import { planTriggerAdd } from "../../write-plans.mjs";
 import { triggerBundleOf } from "../../read-model.mjs";
-import { MERGE_FLOOR_LINES } from "../../merge-gate-view.mjs";
 import { BACKENDS } from "@edgehero/pi-dispatch/backends";
 import { triggerSandboxHosts } from "../trigger-sandbox.mjs";
 import { reserveText } from "../actions.mjs";
@@ -88,21 +87,6 @@ export const BUNDLE_UNREAD = "not known: the project bundles could not be read";
 // GitHub, which it does only from its next start (`githubRestart`, read-model.mjs).
 export const FORGE_RESTART_NOTE = "A first GitHub trigger takes GitHub webhooks only after a restart: restart the receiver once it is added, since the receiver arms GitHub when it starts.";
 const isAgent = (v) => v.role === "agent";
-/** One row of what the file says of `run.<k>`, beside the deployment's default where this view can read that. */
-function fieldRow(v, t, k) {
-  const value = isAgent(v) && t[k] === undefined
-    ? AGENT_UNREAD
-    // The display holds these lists only where the file names something, so an empty one is names the read dropped: no server's name reaches an agent.
-    : isAgent(v) && Array.isArray(t[k]) && t[k].length === 0
-      ? `set, and its names are ${AGENT_UNREAD}`
-    : ["instructions", "task"].includes(k)
-      ? (t[k] ? "set (operator only)" : "not set")
-      : ["folder", "skillsDir"].includes(k)
-        ? show(shownPath(t[k]))
-        : show(k === "kind" ? t.runKind ?? t.forge ?? "local" : t[k]);
-  if (k === "locks" && t.lockByRepository) return ["run.repositoryLock", `One lock by repository from ${value}`];
-  return [`run.${k}`, isAgent(v) ? value : `${value}; deployment default: ${show(defaults(v)[k])}`];
-}
 const gateText = triggerWhoMayFire;
 /** Who may fire it, where this view can say. Its forge decides that for all but a schedule, and with none to read the rule would read as GitHub's. */
 const whoMayFire = (v, t) => (isAgent(v) && t.type !== "cron" ? null : gateText(t));
@@ -122,13 +106,13 @@ export const COMMENTS_OFF_TEXT = "A comment still reaches a run that takes comme
 export const SCHEDULE_STILL_TEXT = "Its schedule is still installed, so a machine whose file has it on can still start a run: see Other kinds. Jobs it queued before go on, and so do their questions, approvals and follow-ups.";
 
 /**
- * An automation's switch and its name (issue #1359), an operator's: off applies at once with its Undo, since it only stops
- * starts, and on and a name are previewed. Held to the entry this page drew (`pageDigest`), as Arm again is.
+ * An automation's name (issue #1359), an operator's, previewed. Held to the entry this page drew (`pageDigest`), as Arm again is.
+ * Its switch stands in its head on every tab (`automationHeadEnd`).
  */
 function switchAndName(v, t) {
   if (!changesOffered(v) || typeof v.data?.triggerGets?.pageDigest !== "string" || !Number.isSafeInteger(v.query?.index)) return null;
   const hidden = [["index", v.query.index, "int"], ["pageDigest", v.data.triggerGets.pageDigest]];
-  return html`${t.off === true ? ui.actForm({ action: "trigger-on", hidden, label: "Switch on" }) : ui.actForm({ action: "trigger-off", hidden, label: "Switch off", atOnce: true })}${actForm("trigger-name", {
+  return html`${actForm("trigger-name", {
     hidden,
     fields: field("name", "Name", { value: t.name ?? "", max: 2 * AUTOMATION_NAME_MAX, hint: `What every page and message calls it, at most ${AUTOMATION_NAME_MAX} characters. Empty takes the name away.` }),
     label: "Preview the name",
@@ -327,15 +311,10 @@ export function triggerRun(v) {
   const bundleNames = (bundles?.bundles ?? []).map(b=>`${b.project ?? "project"}: ${b.id}`).join(", ");
   return card(
     "What it runs",
-    // Each key has one editor, and a view with no card has none of these in a form: so their rows go where the card's would have been, read-only.
-    html`${triggerGetsDrawn(v) ? html`<p>${triggerGetsHolds(v)}</p>` : html`<h3>What its jobs get</h3>${facts(CARD_FIELDS.map((k) => fieldRow(v, t, k)))}`}<h3>Edit here</h3>
-      ${facts(
-        EDIT_FIELDS.filter(
-          (k) => (t.type !== "cron" && t.runKind !== "local") || !["statusComment", "recover"].includes(k),
-        ).map((k) => fieldRow(v, t, k)),
-      )}
-      <h3>Set by a person here</h3>
-      ${facts(HAND_FIELDS.filter((k) => (k !== "secretFiles" || t.secretFiles > 0) && (k !== "mayMerge" || t.mayMerge === true) && k !== "mergeGrant" && k !== "followUp" && (k !== "worker" || t.worker) && (k !== "privateEndpoints" || Array.isArray(t.privateEndpoints)) && (k !== "locks" || Array.isArray(t.locks)) && (k !== "thinkingLevel" || typeof t.thinkingLevel === "string") && (k !== "auxiliaryModels" || Array.isArray(t.auxiliaryModels))).map((k) => fieldRow(v, t, k)))}
+    // Issue #1359: every field with its value and the deployment's default is Every field at the Edit tab's foot (`p-wae-settings`),
+    // and what its jobs get on each machine is History's: this card keeps the person's forms and where its runs go, and says where
+    // the rows went.
+    html`${triggerGetsDrawn(v) ? html`<p>${triggerGetsHolds(v)} ${Number.isSafeInteger(v.query?.index) ? html`<a class="link" href="${`${hrefOf("trigger-history", { index: v.query.index })}#p-trigger-gets`}">History</a> draws it` : "History draws it"}, and Every field below lists each field.</p>` : null}<h3>Set by a person here</h3>
       ${personForms(v, t)}
       <h3>Its runs' sandbox</h3>${t.retainSandbox === false ? facts([["Sandbox", "not kept after a run"]]) : null}
       ${hostRows.length ? facts(hostRows.map((h) => [h.name, `${h.backend ?? "venue not published"}${h.deploymentDefault ? " (that host's deployment default)" : " (trigger override)"}; ${h.blessed === null ? "blessing not published" : h.blessed ? "blessed" : "not blessed"}${h.capabilityUnknown ? "; required profile capabilities not published" : ""}${h.backend && BACKENDS[h.backend] ? `; ${Object.entries(BACKENDS[h.backend].serves).map(([key, value]) => `${key}: ${value === "image" ? "with the image" : value}`).join(", ")}` : ""}`])) : html`<p>No live host blessing facts are available.</p>`}
@@ -434,108 +413,6 @@ export function triggerEdit(v) {
         })}`,
       );
 }
-export function triggerTrust(v) {
-  const t = trigger(v);
-  if (!t) return null;
-  return card(
-    "Trust model",
-    html`<p>
-        ${whoMayFire(v, t)} ${t.runKind === "local" ? "Each authenticated, admitted forge event wakes the reviewed command on its named worker. The command receives no event text or actor identity. Each local listener matches independently; a comment cannot replace its command or arguments. Applicable local quiet hours, image and spend caps still gate execution." : html`Each forge delivery is checked against its configured authentication, bot-loop guard, sender permissions and duplicate protection, then applicable quiet hours, image, repository protection and spend caps. Cron starts from the deployment schedule instead of a webhook. A comment may select another flow; only one
-        comment trigger per forge may be declared.`}
-      </p>
-      <p>
-        ${t.runKind === "local" ? "The command runs inside the existing container boundary against its configured local folder." : "Keeping a session continues its retained conversation on the same issue."}
-        ${t.mayMerge === true ? "This trigger permits merging through the forge’s checks and approvals when its flow or operator instructions ask for it." : "Nothing merges by itself."}
-      </p>
-      ${isAgent(v) ? html`<p>Whether it has instructions is ${AGENT_UNREAD}.</p>` : t.instructions
-        ? v.role === "operator"
-          ? html`<h3>Instructions</h3>
-              <blockquote>
-                <pre>
-${v.data?.snapshot?.triggerInstructions?.[v.query.index] ?? v.data?.fileTexts?.instructions?.[v.query.index] ??
-                  "Instructions could not be read. Reload to try again."}</pre
-                >
-              </blockquote>`
-          : html`<p>
-              This trigger has instructions. Their text is available to an
-              operator only.
-            </p>`
-        : html`<p>No instructions are set.</p>`}${t.task &&
-      v.role === "operator"
-        ? html`<h3>Task</h3>
-            <pre>
-${v.data?.snapshot?.triggerTasks?.[v.query.index] ?? v.data?.fileTexts?.tasks?.[v.query.index] ??
-              "Task could not be read."}</pre
-            >`
-        : null}`,
-  );
-}
-/**
- * The stop every worker reads (issue #1228), on the grant's card: a banner while it holds, with Resume merging for an
- * operator (a person's action; an agent token is refused it), and Stop all merging otherwise, which an operator or an
- * agent may take. A stop Valkey did not answer is said as not known, never as merging.
- */
-function mergeStopHtml(v) {
-  const s = v.data?.mergeGateStop;
-  if (s === undefined || s === null) return null;
-  const act = canAct(v) && changesOffered(v);
-  if (s.unreadable) return html`<p class="muted">Whether merging is stopped is not known: Valkey did not answer. Reload to try again.</p>`;
-  if (s.row) {
-    return html`${ui.banner({ status: "attention", sm: true, icon: "pause", title: "All merging is stopped, on every worker", body: html`Stopped by ${s.row.by}${Number.isFinite(s.row.at) ? html` at ${exactTimeHtml(s.row.at)}` : ""}. The gate merges nothing and asks for no review until a person resumes it.` })}${act ? ui.actForm({ action: "merge-gate-resume", hidden: [], label: "Resume merging", kind: ["sm"] }) : null}`;
-  }
-  return act ? ui.actForm({ action: "merge-gate-stop", hidden: [], label: "Stop all merging", kind: ["sm", "ghost"] }) : null;
-}
-
-/** The grant's mode as the trigger page says it (issue #834). */
-const GRANT_MODE_WORDS = Object.freeze({ shadow: "Shadow: the gate records what it would do, and a person still merges", merge: "Merge: the gate merges with the merge identity once every condition holds" });
-
-/**
- * A trigger's merge grant (issue #834, `REQ-DELEGATED-MERGE`): what it allows, the floor no grant overrides, and the gate's
- * decisions on this trigger's runs with how often a person agreed. Written by hand in the reviewed file; no tool can write
- * it. An operator switches its mode here (`merge-grant-on`, `merge-grant-shadow`, merge-grant-mode.mjs), a person's
- * action a viewer never sees. Nothing at all for a trigger with no grant.
- */
-export function triggerMergeGrant(v) {
-  const t = trigger(v);
-  const g = t?.mergeGrant;
-  if (!g) return null;
-  const journal = v.data?.mergeGateJournal;
-  const c = journal?.counts;
-  const decided = c ? c.wouldMerge + (c.merged ?? 0) + c.left : 0;
-  return card(
-    "Merge grant",
-    html`${ui.facts([
-        ["Mode", GRANT_MODE_WORDS[g.mode] ?? g.mode],
-        ["Runs it covers", g.from.join(", ")],
-        ["Paths", g.paths.join(", ")],
-        ["Limits", `${g.maxFiles} files, ${g.maxLines} lines`],
-        ["Manifests and lockfiles", g.allowManifests ? "Allowed by this grant" : "On the floor"],
-        ["Merge method", g.method ?? "The repository's default"],
-        ["Waits for checks", `Up to ${g.checksWaitMinutes} minutes`],
-        ["A second agent's review", g.review ? `Flow ${g.review.flow}, read only, on the head commit${g.review.maxCostUsd ? `, up to $${g.review.maxCostUsd}` : ""}` : "None in this grant"],
-      ], { cols: 1 })}
-      <h3>Never merged, whatever the paths say</h3>
-      <ul class="plain">${MERGE_FLOOR_LINES.map((line) => html`<li>${line}</li>`)}${g.allowManifests ? null : html`<li>Manifests and lockfiles</li>`}</ul>
-      <h3>Its decisions</h3>
-      ${journal === undefined || journal === null ? html`<p>No run of this trigger has been through the gate yet.</p>`
-        : journal.unread ? html`<p>Valkey could not be read, so the gate's decisions are not known. Reload to try again.</p>`
-        : decided === 0 && c.waiting === 0 ? html`<p>No run of this trigger has been through the gate yet.</p>`
-        : facts([
-            ...(g.mode === "merge" || (c.merged ?? 0) > 0 ? [["Merged", String(c.merged ?? 0)]] : []),
-            ["Would merge", String(c.wouldMerge)],
-            ["Left for a person", String(c.left)],
-            ["Waiting for checks", String(c.waiting)],
-            ["A person agreed", String(c.agreed)],
-            ["A person disagreed", String(c.disagreed)],
-            ["No verdict yet", String(c.pending)],
-          ])}${mergeStopHtml(v)}${canAct(v) && changesOffered(v) && Number.isSafeInteger(v.query?.index) && typeof v.data?.triggerGets?.pageDigest === "string"
-        ? g.mode === "merge"
-          ? ui.actForm({ action: "merge-grant-shadow", hidden: [["index", v.query.index, "int"], ["pageDigest", v.data.triggerGets.pageDigest]], label: "Back to shadow", kind: ["sm"] })
-          : ui.actForm({ action: "merge-grant-on", hidden: [["index", v.query.index, "int"], ["pageDigest", v.data.triggerGets.pageDigest]], label: "Turn shadow off", kind: ["sm", "danger"] })
-        : null}`,
-  );
-}
-
 /**
  * Whether this cron trigger's schedule is missing from a list that was read in part (issue #986,
  * `schedulersReadInPart`): a host queue's schedules were not read, or a host's own queue was not asked, so a schedule

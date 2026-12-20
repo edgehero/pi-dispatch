@@ -17,9 +17,9 @@ export const FOLLOW_TOTALS = Object.freeze({ sent: 3, green: 2, would: { checks:
 export const SHADOW_TOTALS = Object.freeze({ sent: 0, green: 0, would: { checks: 2, conflict: 1 }, wouldWeek: { checks: 2, conflict: 1 }, stopped: NONE });
 export const FOLLOW_DIGEST = "f".repeat(64);
 
-/** One automation's page. */
-export const followPage = ({ entry = FOLLOW_ENTRY, totals = FOLLOW_TOTALS, role = "operator", projects = null, readOnly = false, flash = null } = {}) =>
-  triggerGolden({ pageDigest: role === "operator" ? FOLLOW_DIGEST : null, role, projects, readOnly, flash, trigger: { ...normalizeTriggerForDisplay(entry), index: 0 }, followUpTotals: totals });
+/** One automation's page: its Overview, where its follow-ups stand, or (issue #1359) its Edit tab, where their form is (`page`). */
+export const followPage = ({ entry = FOLLOW_ENTRY, totals = FOLLOW_TOTALS, role = "operator", projects = null, readOnly = false, flash = null, page = "trigger" } = {}) =>
+  triggerGolden({ page, pageDigest: role === "operator" ? FOLLOW_DIGEST : null, role, projects, readOnly, flash, trigger: { ...normalizeTriggerForDisplay(entry), index: 0 }, followUpTotals: totals });
 
 /** A project's Settings, its follow-ups on or off. */
 async function settingsPage(followUps, { role = "operator", readOnly = false } = {}) {
@@ -38,11 +38,16 @@ export async function overviewPage({ id = "api", role = "operator", over = {}, t
   return String((await renderPage("project-home", { session: { name: role === "viewer" ? "watcher" : "ops", role }, query: { id }, data, readOnly: false, theme: null, maxStreams: 4 })).html);
 }
 
+/** The projects of the shadow state: one that opted out, which wins over whatever the automation says. */
+const SHADOW_PROJECTS = [{ id: "web", members: ["github:acme/web"] }, { id: "billing", members: ["github:acme/billing"], followUps: false }];
 export const FOLLOW_DRAW = {
   "trigger-follow-up.operator": () => followPage(),
   "trigger-follow-up.viewer": () => followPage({ role: "viewer" }),
   // In shadow, with a project that opted out: what it would have sent, and Turn on, which previews its cost.
-  "trigger-follow-up-shadow.operator": () => followPage({ entry: followEntry({}, { mode: "shadow", on: ["checks"], maxTries: 2, maxCostUsd: "1.00", maxItemUsd: "6.00" }), totals: SHADOW_TOTALS, projects: [{ id: "web", members: ["github:acme/web"] }, { id: "billing", members: ["github:acme/billing"], followUps: false }] }),
+  "trigger-follow-up-shadow.operator": () => followPage({ entry: followEntry({}, { mode: "shadow", on: ["checks"], maxTries: 2, maxCostUsd: "1.00", maxItemUsd: "6.00" }), totals: SHADOW_TOTALS, projects: SHADOW_PROJECTS }),
+  // Issue #1359: Change follow-ups, right under what starts it on the automation's Edit tab, on and in shadow.
+  "trigger-follow-up-edit.operator": () => followPage({ page: "trigger-edit" }),
+  "trigger-follow-up-shadow-edit.operator": () => followPage({ page: "trigger-edit", entry: followEntry({}, { mode: "shadow", on: ["checks"], maxTries: 2, maxCostUsd: "1.00", maxItemUsd: "6.00" }), totals: SHADOW_TOTALS, projects: SHADOW_PROJECTS }),
   "trigger-follow-up-off.operator": () => followPage({ entry: followEntry({}, { mode: "off" }), totals: { ...FOLLOW_TOTALS, sent: 0, green: 0, stopped: NONE } }),
   // No limit anywhere, and the work records unread: what each may cost has no bound, and what they did is not known.
   "trigger-follow-up-unbound.operator": () => { const { maxCostUsd, followUp, ...run } = FOLLOW_ENTRY.run; return followPage({ entry: { on: FOLLOW_ENTRY.on, run }, totals: { unread: true } }); },
