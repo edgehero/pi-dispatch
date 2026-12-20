@@ -1308,7 +1308,7 @@ README11 = {
 - **Check a whole triggers file** moved to Check an event (`p-wec-file`).
 - **Behind the "?"** of The next 7 days: "A pause window makes work wait until it ends. It never refuses it. A window on a repository holds forge tasks, one on a folder holds schedules, and one on everything holds both.\"""",
         panels_of("WorkAutomations"),
-        "Every row of the triggers file with its chips, its last run, its runs in 30 days and its spend since Monday (`triggerListOf`, `automationRows`); each schedule's next start, machine and stalls; the pause windows; always-on automations, dispatchers, roadmap drive, councils and merge grants with their state; how many requests wait on each (#1462); the starters and the ledgers of what is applied, with each machine's digest from its doctor (#1324).",
+        "Every row of the triggers file with its chips, its last run, its runs in 30 days and its spend since Monday (`triggerListOf`, `automationsOf`); each schedule's next start, machine and stalls; the pause windows; always-on automations, dispatchers, roadmap drive, councils and merge grants with their state; how many requests wait on each (#1462); the starters and the ledgers of what is applied, with each machine's digest from its doctor (#1324).",
         "An operator switches, edits, arms, applies, upgrades, rolls back and undoes. A viewer reads every row, the week, the counts, the starters and what is applied, and runs the event check; the purpose of an always-on automation, its page's words and the place of the triggers file are held back.",
         """Rules, always-on automations, watches and dispatchers are kinds of one thing to a person: a reason pi starts. Their own pages keep their exact words.
 
