@@ -65,6 +65,8 @@ const states = {
   "fleet-schedules-held.operator": () => draw("fleet", { snap: snapshot({ hostBudgets: HELD_HOSTS(), doctorSelf: "mini1", triggers: APART_TRIGGERS }), zones: ZONES, elsewhere: [] }),
   "fleet-schedules-held.viewer": () => draw("fleet", { role: "viewer", snap: snapshot({ hostBudgets: HELD_HOSTS(), doctorSelf: "mini1", triggers: APART_TRIGGERS }), zones: ZONES }),
   "fleet-schedules-apart.operator": () => draw("fleet", { snap: snapshot({ doctorSelf: "mini1", triggers: APART_TRIGGERS }), zones: ZONES, elsewhere: [] }),
+  // build3's triggers file is still a copy a console made, its own kept: Put back on Fleet's schedules too.
+  "fleet-schedules-put-back.operator": () => draw("fleet", { snap: snapshot({ doctorSelf: "mini1", triggers: APART_TRIGGERS, hostBudgets: snapshot().hostBudgets.map((h) => (h.name === "build3" ? { ...h, putBack: { before: "a3".repeat(32), copy: "c4".repeat(32) } } : h)) }), zones: ZONES, elsewhere: [] }),
   "fleet-running.operator": () => draw("fleet"),
   "fleet-running.viewer": () => draw("fleet", { role: "viewer" }),
   "fleet-read-only.operator": () => draw("fleet", { readOnly: true }),

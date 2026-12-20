@@ -3234,8 +3234,9 @@ adversarial passes did.
   (1) write a triggers file of its choosing over the host's own (`triggers-copy`): only while the host's file is the one a plan
   of that same writer just read (the plan's digest binds it), under the file's lock, and only where the host's own loader takes
   it, which bounds what the file may hold to what an operator could write there by hand, never a cap above the host's own; the
-  host keeps the file it replaced beside it (`<file>.before-copy-<16 hex>`, the newest four); (2) put a kept file back
-  (`triggers-restore`), only while the host's file is still the copy the request names; (3) start a run of a schedule the host
+  host keeps the file it replaced beside it (`<file>.before-copy-<16 hex>-<16 hex>`, bound to the copy, the newest four); (2)
+  put a kept file back (`triggers-restore`), only while the host's file is still the copy the request names and only the file
+  that copy kept, so a forged pair or the `putBack` registry field can ask no older file back; (3) start a run of a schedule the host
   serves (`cron-fire`), held to every gate a Fire now on the host's own console meets: its own run roots, a clean repository,
   its flow's `ai-trigger: allow` at the folder's commit and one of this hour's `dispatch_run` starts, so no more runs an hour
   than the host's own allowance, each paid within the host's own caps at pickup; (4) read the end of an always-on automation's

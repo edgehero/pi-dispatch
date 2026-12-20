@@ -4320,9 +4320,10 @@ The Overview, in order:
   (`triggers-copy`, a danger confirm, an operator's): its preview is that machine's own plan of its file, said as the change
   (its schedules before and after, the automations that come, change and go, the other blocks that change, and whether the
   machines then agree, and the jobs in line there that may be refused as `trigger-skew`), and its worker writes the copy only
-  while its file is the one the preview read and keeps the old one beside it as `triggers.json.before-copy-<16 hex>`, which the
-  preview names. Its Undo is **Put back** (`triggers-put-back`, a danger confirm): that machine writes its own file back, only
-  while its file is still the copy. Under the button the request says where it is: Sent, Done, Refused with that machine's
+  while its file is the one the preview read and keeps the old one beside it as `triggers.json.before-copy-<16 hex>-<16 hex>`,
+  which the preview names, with the newest four kept. Its Undo is **Put back** (`triggers-put-back`, a danger confirm): that
+  machine writes its own file back, only while its file is still the copy. Fleet's schedules and a schedule's Overview offer
+  the same Put back later, for each machine whose file is still a copy with its own kept. Under the button the request says where it is: Sent, Done, Refused with that machine's
   reason, Not sent (not taken in 30 seconds, so taken back), No answer, or Not known (its answer gone: look at that machine's
   file). A machine on another clock is told which `TZ` to set: a copy changes no clock. Where this console's own machine is
   the one whose file differs, no Copy is offered: its file would spread over the others'.

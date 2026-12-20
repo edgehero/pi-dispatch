@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { defaultWorkerName, loadConfig, sanitizeWorkerName, WORKER_NAME_RE } from "../src/config.mjs";
-import { HOST_BEAT_MS, HOST_NAMES_MAX, heldProviders, HOST_SET, HOST_SKEW_CLAIM_MS, HOST_TTL_MS, hostKey, hostNamesField, liveHostNamesOf, makeHostRegistry, parseHostNames, readLiveHosts, UNREAD_HOSTS_MAX, hostErrorsShown } from "../src/host-registry.mjs";
+import { HOST_BEAT_MS, HOST_NAMES_MAX, heldProviders, HOST_SET, HOST_SKEW_CLAIM_MS, HOST_TTL_MS, hostKey, hostNamesField, liveHostNamesOf, makeHostRegistry, parsePutBack, parseHostNames, putBackField, readLiveHosts, UNREAD_HOSTS_MAX, hostErrorsShown } from "../src/host-registry.mjs";
 import { replyErrorCode } from "../src/connection.mjs";
 
 // A fake Valkey: a Map of hashes plus one set, recording every call so the ORDER and the SHAPE of what
@@ -861,4 +861,29 @@ test("a row whose HGETALL fails at once leaves no PTTL bound running once the re
 	const read = await readLiveHosts(redis, { now: () => NOW, timeoutMs: 5_000 });
 	assert.equal(read.incomplete, "1 of 1 host rows not read");
 	assert.equal(timers(), before, "the PTTL's five-second bound was cleared, so it holds nothing open");
+});
+
+test("issue #1359 row 11: a row's putBack is the pair a Put back takes, read on each beat, and anything else reads as none", async () => {
+	const before = "a3".repeat(32);
+	const copy = "c4".repeat(32);
+	assert.equal(putBackField({ before, copy }), `${before}:${copy}`);
+	for (const none of [null, undefined, {}, { before, copy: before }, { before: "A3".repeat(32), copy }, { before, copy: "c4" }]) assert.equal(putBackField(none), "");
+	assert.deepEqual(parsePutBack(`${before}:${copy}`), { before, copy });
+	for (const raw of ["", null, 42, `${before}:${before}`, `${before}:${copy}:x`, `${before}-${copy}`, ` ${before}:${copy}`]) assert.equal(parsePutBack(raw), null, String(raw));
+	const redis = fakeRedis();
+	let kept = { before, copy };
+	const reg = makeHostRegistry({ redis, name: "mini2", now: () => NOW });
+	await reg.start({ putBack: () => putBackField(kept) });
+	assert.deepEqual((await readLiveHosts(redis, { now: () => NOW })).hosts[0].putBack, { before, copy });
+	kept = null; // the file changed since the copy, or its kept file went
+	await reg.publish();
+	assert.equal(redis.hashes.get(hostKey("mini2")).putBack, "");
+	assert.equal((await readLiveHosts(redis, { now: () => NOW })).hosts[0].putBack, null);
+	await reg.close();
+	// A worker from before the field, and a forged value: none.
+	const old = fakeRedis();
+	await makeHostRegistry({ redis: old, name: "old", now: () => NOW }).start({ version: "5.7.8" });
+	assert.equal((await readLiveHosts(old, { now: () => NOW })).hosts[0].putBack, null);
+	await old.hset(hostKey("old"), "putBack", `${before}:${copy}\n`);
+	assert.equal((await readLiveHosts(old, { now: () => NOW })).hosts[0].putBack, null);
 });

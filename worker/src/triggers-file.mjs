@@ -215,8 +215,25 @@ function tmpPathFor(triggersPath) {
 	return `${triggersPath}.${process.pid}.${tmpSeq++}.tmp`;
 }
 
+/**
+ * Write a tmp file this writer makes itself (issue #1359): created exclusively (`wx`), so a link or a file at its predictable
+ * name is never written through. Something already there (a crashed writer's leftover, or a planted link) is removed by its name
+ * alone (`unlink` takes the link, never what it points at) and the file made exclusively once more; something there again throws
+ * (EEXIST) and nothing is written. Its caller removes the tmp only once it made it.
+ */
+function writeTmp(fs, tmp, text, mode) {
+	try {
+		fs.writeFileSync(tmp, text, { mode, flag: "wx" });
+	} catch (err) {
+		if (err?.code !== "EEXIST") throw err;
+		fs.unlinkSync(tmp);
+		fs.writeFileSync(tmp, text, { mode, flag: "wx" });
+	}
+}
+
 /** Best-effort cleanup of this writer's own tmp after a failed write; the file either renamed away
- * (unlink finds nothing, fine) or must not be left as litter. Never throws over the real failure. */
+ * (unlink finds nothing, fine) or must not be left as litter. By its name alone: `unlink` removes a link, never what it
+ * points at. Called only for a tmp this writer made. Never throws over the real failure. */
 function discardTmp(fs, tmp) {
 	try {
 		fs.unlinkSync(tmp);
@@ -317,8 +334,10 @@ export function writeTriggers({ triggersPath, mutate, mutateDocument = null, exp
 			return { invalid: e?.message ?? String(e) };
 		}
 		const tmp = tmpPathFor(triggersPath);
+		let made = false;
 		try {
-			fs.writeFileSync(tmp, text, { mode: 0o644 });
+			writeTmp(fs, tmp, text, 0o644);
+			made = true;
 			// After the tmp is written and before the rename, under the lock: nothing between this read and the rename
 			// can change the file except a writer that broke the lock (the stale-takeover residual in the header).
 			const changed = expectRefusal(fs, expect);
@@ -328,7 +347,7 @@ export function writeTriggers({ triggersPath, mutate, mutateDocument = null, exp
 			}
 			renameIntoPlace(fs, tmp, triggersPath);
 		} catch (err) {
-			discardTmp(fs, tmp);
+			if (made) discardTmp(fs, tmp);
 			throw err; // the writer's contract: fs failures throw
 		}
 		return { ok: true };
@@ -444,11 +463,13 @@ export async function disarmTrigger({ triggersPath, index, number, flow, command
 				if (e?.newer !== true) return { invalid: e?.message ?? String(e) };
 			}
 			const tmp = tmpPathFor(triggersPath);
+			let made = false;
 			try {
-				fs.writeFileSync(tmp, text, { mode: 0o644 });
+				writeTmp(fs, tmp, text, 0o644);
+				made = true;
 				renameIntoPlace(fs, tmp, triggersPath);
 			} catch (err) {
-				discardTmp(fs, tmp);
+				if (made) discardTmp(fs, tmp);
 				return { invalid: `triggers file write failed (${err?.code ?? "write-error"}): ${triggersPath}` };
 			}
 			return { ok: true };
@@ -1537,29 +1558,27 @@ export function triggersFileFacts(text) {
 }
 
 /**
- * Where a copy keeps the file it replaced (issue #1359): beside it, `<file>.before-copy-<16 hex>`, the first 16 hex of that file's
- * sha256, one per copy. At most `KEPT_COPIES_MAX` are kept, the oldest by its time going first, so copies back and forth never fill
- * the folder; a Put back reads the one its copy kept (`readKeptCopy`), held to its whole digest.
+ * Where a copy keeps the file it replaced (issue #1359): beside it, `<file>.before-copy-<16 hex>-<16 hex>`, the first 16 hex of
+ * that file's sha256 and then of the copy's that replaced it, one per copy. The pair binds the kept file to its copy: a Put back
+ * reads the one THIS copy kept (`readKeptCopy`, held to its whole digest), and never an earlier copy's file while the file is a
+ * later copy. At most `KEPT_COPIES_MAX` are kept, the oldest by its time going first, so copies back and forth never fill the
+ * folder.
  */
-export const beforeCopyPath = (triggersPath, digest) => `${triggersPath}.before-copy-${String(digest).slice(0, 16)}`;
+export const beforeCopyPath = (triggersPath, before, copy) => `${triggersPath}.before-copy-${String(before).slice(0, 16)}-${String(copy).slice(0, 16)}`;
 export const KEPT_COPIES_MAX = 4;
+const KEPT_NAME_RE = /^([a-f0-9]{16})-([a-f0-9]{16})$/;
 
-/**
- * The file a copy kept, `before` its sha256: read without following a link and without blocking, a regular file alone, and only
- * where its bytes are that digest. Null for anything else: a link, a FIFO, another file, one gone.
- */
-export function readKeptCopy(triggersPath, before, { fs = nodeFs } = {}) {
-	if (typeof before !== "string" || !/^[a-f0-9]{64}$/.test(before)) return null;
+/** A regular file read without following a link and without blocking, or null. */
+function readPlain(fs, path) {
 	let fd;
 	try {
-		fd = fs.openSync(beforeCopyPath(triggersPath, before), fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0) | (fs.constants.O_NONBLOCK ?? 0));
+		fd = fs.openSync(path, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0) | (fs.constants.O_NONBLOCK ?? 0));
 	} catch {
 		return null;
 	}
 	try {
 		if (!fs.fstatSync(fd).isFile()) return null;
-		const text = fs.readFileSync(fd, "utf8");
-		return sha256(text) === before ? text : null;
+		return fs.readFileSync(fd, "utf8");
 	} catch {
 		return null;
 	} finally {
@@ -1567,30 +1586,77 @@ export function readKeptCopy(triggersPath, before, { fs = nodeFs } = {}) {
 	}
 }
 
-/** Keep `text` as the copy of the file it was, through a tmp file and a rename (which replaces a link, never follows one), and the newest `KEPT_COPIES_MAX` alone. */
-function keepBeforeCopy(fs, triggersPath, text) {
-	const kept = beforeCopyPath(triggersPath, sha256(text));
-	const tmp = tmpPathFor(triggersPath);
-	try {
-		fs.writeFileSync(tmp, text, { mode: 0o600, flag: "wx" });
-		renameIntoPlace(fs, tmp, kept);
-	} catch (err) {
-		discardTmp(fs, tmp);
-		throw err;
-	}
+/**
+ * The file the copy `copy` kept when it replaced the file `before`, each a sha256: a regular file, read without following a
+ * link, and only where its bytes are `before`. Null for anything else: a link, a FIFO, another file, one gone, or a file another
+ * copy kept.
+ */
+export function readKeptCopy(triggersPath, before, copy, { fs = nodeFs } = {}) {
+	if (typeof before !== "string" || !/^[a-f0-9]{64}$/.test(before) || typeof copy !== "string" || !/^[a-f0-9]{64}$/.test(copy)) return null;
+	const text = readPlain(fs, beforeCopyPath(triggersPath, before, copy));
+	return text !== null && sha256(text) === before ? text : null;
+}
+
+/** The kept files beside `triggersPath`, newest first: `{ name, before16, copy16, at }`. */
+function keptFiles(fs, triggersPath) {
 	const prefix = `${basename(triggersPath)}.before-copy-`;
 	const all = [];
 	for (const name of fs.readdirSync(dirname(triggersPath))) {
-		if (!name.startsWith(prefix) || !/^[a-f0-9]{16}$/.test(name.slice(prefix.length))) continue;
+		const m = name.startsWith(prefix) ? KEPT_NAME_RE.exec(name.slice(prefix.length)) : null;
+		if (m === null) continue;
 		try {
 			const st = fs.lstatSync(`${dirname(triggersPath)}/${name}`);
-			all.push({ name, at: st.mtimeMs });
+			if (st.isFile()) all.push({ name, before16: m[1], copy16: m[2], at: st.mtimeMs });
 		} catch {
 			// gone since the listing
 		}
 	}
-	all.sort((a, b) => b.at - a.at || a.name.localeCompare(b.name));
-	for (const old of all.slice(KEPT_COPIES_MAX)) {
+	return all.sort((a, b) => b.at - a.at || a.name.localeCompare(b.name));
+}
+
+/**
+ * What a Put back of this host's file would take now (issue #1359), for its registry row: `{ before, copy }`, the whole digests
+ * of the file the newest copy kept and of that copy, where the file is still that copy; null where it is not, or none is kept.
+ * Never throws.
+ */
+export function keptPutBack(triggersPath, { fs = nodeFs } = {}) {
+	try {
+		if (typeof triggersPath !== "string" || triggersPath === "") return null;
+		// A listing first: on a host no copy ever reached, a beat reads no file.
+		const kept = keptFiles(fs, triggersPath);
+		if (kept.length === 0) return null;
+		const current = readPlain(fs, triggersPath);
+		if (current === null) return null;
+		const copy = sha256(current);
+		for (const k of kept) {
+			if (k.copy16 !== copy.slice(0, 16)) continue;
+			const text = readPlain(fs, `${dirname(triggersPath)}/${k.name}`);
+			const before = text === null ? null : sha256(text);
+			if (before !== null && before.startsWith(k.before16) && before !== copy) return { before, copy };
+		}
+		return null;
+	} catch {
+		return null;
+	}
+}
+
+/**
+ * Keep `text`, the file the copy `copy` replaces, through a tmp file made exclusively and a rename (which replaces a link, never
+ * follows one), and the newest `KEPT_COPIES_MAX` alone.
+ */
+function keepBeforeCopy(fs, triggersPath, text, copy) {
+	const kept = beforeCopyPath(triggersPath, sha256(text), copy);
+	const tmp = tmpPathFor(triggersPath);
+	let made = false;
+	try {
+		writeTmp(fs, tmp, text, 0o600);
+		made = true;
+		renameIntoPlace(fs, tmp, kept);
+	} catch (err) {
+		if (made) discardTmp(fs, tmp);
+		throw err;
+	}
+	for (const old of keptFiles(fs, triggersPath).slice(KEPT_COPIES_MAX)) {
 		if (`${dirname(triggersPath)}/${old.name}` === kept) continue;
 		try { fs.unlinkSync(`${dirname(triggersPath)}/${old.name}`); } catch { /* another writer took it */ }
 	}
@@ -1606,9 +1672,9 @@ function keepBeforeCopy(fs, triggersPath, text) {
  * (`invalid`), one a newer pi-dispatch wrote (`newer`), a file a live writer holds (`locked`), and one that changed since the
  * plan (`changed`). Returns `{ ok: true }` or `{ refused: <reason> }`; a failure of the lock, the tmp file or the rename throws, as
  * `writeTriggers`'s does, the file whole after each. The file it replaces is kept beside it (`beforeCopyPath`), and `kept`
- * answers its digest (null where there was none).
+ * answers its digest (null where there was none); a Put back passes `keep: false`, since what it replaces is the copy itself.
  */
-export function replaceTriggersText({ triggersPath, text, expectDigest, fs = nodeFs, log = () => {}, now = () => Date.now(), supported = undefined, validate = null }) {
+export function replaceTriggersText({ triggersPath, text, expectDigest, fs = nodeFs, log = () => {}, now = () => Date.now(), supported = undefined, validate = null, keep = true }) {
 	if (findDuplicateKey(text)) return { refused: "invalid" };
 	if (triggersFileNewer(text, { supported })) return { refused: "newer" };
 	try {
@@ -1622,8 +1688,10 @@ export function replaceTriggersText({ triggersPath, text, expectDigest, fs = nod
 	let keptDigest = null;
 	try {
 		const tmp = tmpPathFor(triggersPath);
+		let made = false;
 		try {
-			fs.writeFileSync(tmp, text, { mode: 0o644 });
+			writeTmp(fs, tmp, text, 0o644);
+			made = true;
 			// The file as it is now, under the lock, right before the rename: the one this host's plan bound, or nothing is written.
 			let currentText = null;
 			try {
@@ -1638,11 +1706,12 @@ export function replaceTriggersText({ triggersPath, text, expectDigest, fs = nod
 			}
 			// The file it replaces, kept beside it (`beforeCopyPath`): the console never holds this machine's file, so this is the
 			// way back, on this machine, which Put back reads. Kept before the rename, so a copy that lands always has its way back.
-			if (currentText !== null) keepBeforeCopy(fs, triggersPath, currentText);
+			// Not where this write IS a Put back (`keep` false): what it replaces is the copy, and its way back is the copy again.
+			if (currentText !== null && keep) keepBeforeCopy(fs, triggersPath, currentText, sha256(text));
 			keptDigest = current;
 			renameIntoPlace(fs, tmp, triggersPath);
 		} catch (err) {
-			discardTmp(fs, tmp);
+			if (made) discardTmp(fs, tmp);
 			throw err;
 		}
 		return { ok: true, kept: keptDigest };

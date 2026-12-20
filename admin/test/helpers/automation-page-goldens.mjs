@@ -84,10 +84,10 @@ const hostCron = (fp, count, tz = "Europe/Amsterdam") => ({ fpCron: fp, cronCoun
  * them, and each variant's state: a quiet window now (`quiet`), every machine's network proxy down (`proxy`), Valkey not answering for the
  * counters (`unread`), the machines' files apart (`apart`), a schedule nobody serves (`unserved`) or one another machine serves.
  */
-async function snapshotOf(path, { quiet = false, proxy = "ok", unread = false, apart = false, zones = false, minority = false, installed = false, records = null, history = true } = {}) {
+async function snapshotOf(path, { quiet = false, proxy = "ok", unread = false, apart = false, zones = false, minority = false, putBack = false, installed = false, records = null, history = true } = {}) {
   const base = await tasksSnapshot();
   const view = readTriggers({ triggersPath: path });
-  const hosts = base.hostBudgets.map((h, i) => ({ ...h, image: "pi-job:5.7.3", version: "5.7.3", triggersVersion: "23", jobDataVersion: "26", settingsVersion: "2", pauseWindowsVersion: "1", credProviders: ["openrouter", "anthropic"], backends: { default: "local", blessed: ["local"] }, concurrency: "2", budgetRunning: String(Array.isArray(h.jobs) ? h.jobs.length : 0), usedMemMiB: "0", usedCpuCenti: "0", ...(zones && i === 1 ? hostCron("5be09a7d21c4f836", 1, "UTC") : minority && i === 1 ? hostCron("0c4e8b2a6f1d3957", 0) : hostCron("9f3a1c0d4b2e7a61", 1)) }));
+  const hosts = base.hostBudgets.map((h, i) => ({ ...h, image: "pi-job:5.7.3", version: "5.7.3", triggersVersion: "23", jobDataVersion: "26", settingsVersion: "2", pauseWindowsVersion: "1", credProviders: ["openrouter", "anthropic"], backends: { default: "local", blessed: ["local"] }, concurrency: "2", budgetRunning: String(Array.isArray(h.jobs) ? h.jobs.length : 0), usedMemMiB: "0", usedCpuCenti: "0", ...(zones && i === 1 ? hostCron("5be09a7d21c4f836", 1, "UTC") : minority && i === 1 ? hostCron("0c4e8b2a6f1d3957", 0) : hostCron("9f3a1c0d4b2e7a61", 1)), ...(putBack && i === 1 ? { putBack: ELSEWHERE_PUT_BACK } : {}) }));
   const all = apart ? [...hosts, { ...hosts[0], name: "build3", jobs: [], ...hostCron("0c4e8b2a6f1d3957", 0) }] : hosts;
   return {
     ...base,
@@ -269,6 +269,8 @@ export const ELSEWHERE_HISTORY_DRAW = Object.freeze({
   "automation-history-elsewhere-read-only.operator": () => elsewhereHistory({ readOnly: true }),
 });
 const heldOverview = (over = {}) => drawAutomation({ index: 0, state: { apart: true, zones: true, installed: true }, ...over });
+/** mini2's triggers file is a copy a console made, its own kept beside it: what its registry row says for Put back. */
+export const ELSEWHERE_PUT_BACK = Object.freeze({ before: "a3".repeat(32), copy: "c4".repeat(32) });
 const copied = (over) => [elsewhereAsk("triggers-copy", "build3", "build3", over)];
 /** The goldens of Copy the triggers file, `panels/automation-schedule-held-*`, each state of the request on the Overview. */
 export const ELSEWHERE_HELD_DRAW = Object.freeze({
@@ -278,6 +280,9 @@ export const ELSEWHERE_HELD_DRAW = Object.freeze({
   "automation-schedule-held-no-answer.operator": () => heldOverview({ asks: copied({ state: "no-answer", reason: "expired", at: NOW - 3 * MIN }) }),
   "automation-schedule-held-not-sent.operator": () => heldOverview({ asks: copied({ state: "withdrawn", reason: "host-did-not-answer" }) }),
   "automation-schedule-held-not-known.operator": () => heldOverview({ asks: copied({ state: "unknown", reason: "answer-gone", at: NOW - 3 * MIN }) }),
+  // The machines agree after a copy, and mini2's file is still that copy: Put back where a person looks later.
+  "automation-schedule-put-back-offered.operator": () => drawAutomation({ index: 0, state: { putBack: true, installed: true } }),
+  "automation-schedule-put-back-offered.viewer": () => drawAutomation({ index: 0, role: "viewer", state: { putBack: true, installed: true } }),
   // This console's own machine is the one whose file differs: no Copy, which would spread its file over the others'.
   "automation-schedule-held-minority.operator": () => drawAutomation({ index: 0, state: { apart: true, minority: true, installed: true } }),
   "automation-schedule-held.viewer": () => heldOverview({ role: "viewer" }),

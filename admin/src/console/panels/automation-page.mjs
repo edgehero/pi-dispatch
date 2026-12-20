@@ -34,7 +34,7 @@ import * as ui from "../kit.mjs";
 import { foldHtml, needItemHtml } from "../needs-you.mjs";
 import { boardOf } from "../task-board.mjs";
 import { canAct, changesOffered, count, exactTimeHtml, noChangeText, plural, schedulesShort, shownPath, snapshotMissingText } from "./common.mjs";
-import { copyActs } from "./elsewhere-parts.mjs";
+import { ELSEWHERE_WORDS, copyActs, putBackActs } from "./elsewhere-parts.mjs";
 import { ruleSentence } from "./automation.mjs";
 import { fileTrouble } from "./config.mjs";
 import { needsItemsOf, needsOf, projectSlot, projectsByJob } from "./overview.mjs";
@@ -595,7 +595,11 @@ export function automationSchedulesHeld(view) {
   const t = automationOf(view);
   if (t === null || t.type !== "cron") return null;
   const d = disagreement(view);
-  if (d === null) return null;
+  // Once the machines agree, a copy that settled it still has its way back: a machine whose file is a copy, its own kept.
+  if (d === null) {
+    const back = putBackActs(view);
+    return back === null ? null : wfCard({ title: ELSEWHERE_WORDS.putBackTitle, body: back });
+  }
   const counts = (hs) => [...new Set(hs.map(cronCountText))].join(" or ");
   // The worker's fingerprint takes in its clock (`cronFingerprint`), so a machine on another clock differs whatever its file
   // holds: that is said of its clock, and no copy of the file settles it. One on the same clock differs by its file.
@@ -613,7 +617,7 @@ export function automationSchedulesHeld(view) {
   return wfCard({
     title: AUTOMATION_WORDS.heldTitle,
     help: AUTOMATION_WORDS.heldHelp,
-    body: html`${ui.banner({ status: "attention", sm: true, title: AUTOMATION_WORDS.heldBanner, body })}<div class="wt-wrap"><table class="wt"><thead><tr><th scope="col">Machine</th><th scope="col">Triggers file</th><th scope="col">Clock</th></tr></thead><tbody>${rows}</tbody></table></div>${copyActs(view)}`,
+    body: html`${ui.banner({ status: "attention", sm: true, title: AUTOMATION_WORDS.heldBanner, body })}<div class="wt-wrap"><table class="wt"><thead><tr><th scope="col">Machine</th><th scope="col">Triggers file</th><th scope="col">Clock</th></tr></thead><tbody>${rows}</tbody></table></div>${copyActs(view)}${putBackActs(view)}`,
   });
 }
 

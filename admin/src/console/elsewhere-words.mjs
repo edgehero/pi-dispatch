@@ -20,7 +20,7 @@ const applyWords = (reason, { host }) => (APPLY_WORDS[reason] ?? ((h) => `${h} a
 const OLDER_WORDS = Object.freeze({
   "cron-fire": (host, { id }) => ["Fire now", `Fire it on ${host} itself: its own console's Fire now, or pi-dispatch run --trigger ${id ?? "<id>"} there.`],
   "triggers-copy": (host) => ["copy of a triggers file", `Copy the file on ${host} itself, or upgrade its worker first.`],
-  "triggers-restore": (host) => ["Put back", `Put its file back on ${host} itself: the file it kept is beside its triggers file, as triggers.json.before-copy and the first 16 hex of its digest.`],
+  "triggers-restore": (host) => ["Put back", `Put its file back on ${host} itself: the file it kept is beside its triggers file, as triggers.json.before-copy and the first 16 hex of its digest, then of the copy's.`],
   "resident-log": (host, { name }) => ["read of a log", `Read it on ${host}: pi-dispatch resident logs ${name ?? "<name>"} there, or its own console's page.`],
 });
 

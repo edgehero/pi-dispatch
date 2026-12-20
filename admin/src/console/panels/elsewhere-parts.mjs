@@ -26,6 +26,10 @@ export const ELSEWHERE_WORDS = Object.freeze({
   fireLabel: "Preview Fire now",
   fireViewer: "An operator fires it from this page: the request goes to that machine's worker.",
   fireNoHost: "Which machine serves it is not known here, so Fire now cannot be asked of one. Its schedule still fires there.",
+  putBackTitle: "A copy of the triggers file",
+  putBackSay: (host) => `${host}'s triggers file is a copy a console made, and ${host} keeps its own beside it: Put back writes it back, while ${host}'s file is still that copy.`,
+  putBackLabel: (host) => `Put ${host}'s own file back`,
+  putBackViewer: "An operator puts a machine's own file back from this page, after a preview.",
   logLabel: (host) => `Read its log on ${host}`,
   logAgain: (host) => `Read it again on ${host}`,
 });
@@ -129,4 +133,22 @@ export function copyActs(view, copy = copyTargetsOf(view)) {
     return askLines(a !== null && b !== null ? (a.at >= b.at ? a : b) : a ?? b);
   });
   return html`<div class="tk__acts">${copy.targets.map((host, i) => ui.actForm({ action: "triggers-copy", hidden: [["host", host]], label: ELSEWHERE_WORDS.copyLabel(host), kind: i === 0 ? ["sm", "primary"] : ["sm"], icon: "box" }))}</div>${asks}${clock}<p class="wf-sys__l">${ELSEWHERE_WORDS.copyFrom(copy.from)}</p>`;
+}
+
+/** The live machines, this console's own aside, whose triggers file is a copy a console made with their own kept: `{ name, before, copy }`. */
+export function putBackHostsOf(view) {
+  const hosts = view?.data?.snapshot?.hostBudgets;
+  const self = view?.data?.snapshot?.doctorSelf ?? null;
+  return (Array.isArray(hosts) ? hosts : []).filter((h) => typeof h?.name === "string" && h.name !== self && h.putBack && /^[a-f0-9]{64}$/.test(h.putBack.before ?? "") && /^[a-f0-9]{64}$/.test(h.putBack.copy ?? "")).map((h) => ({ name: h.name, before: h.putBack.before, copy: h.putBack.copy }));
+}
+
+/**
+ * Put back where a person looks later (issue #1359 row 11), not only on the banner after a copy: each machine whose file is still
+ * a copy a console made, with its own file kept (its registry row's `putBack`), says so with Put back (`triggers-put-back`, its
+ * preview and Confirm), an operator's on a console that takes changes, and where its last request is. Null where none is.
+ */
+export function putBackActs(view, hosts = putBackHostsOf(view)) {
+  if (hosts.length === 0) return null;
+  const may = view?.role === "operator" && changesOffered(view);
+  return html`${hosts.map((h) => html`<p class="wf-sys__l">${ELSEWHERE_WORDS.putBackSay(h.name)}</p>${may ? html`<div class="tk__acts">${ui.actForm({ action: "triggers-put-back", hidden: [["host", h.name], ["before", h.before], ["copy", h.copy]], label: ELSEWHERE_WORDS.putBackLabel(h.name), kind: ["sm"], icon: "rerun" })}</div>${askLines(elsewhereAskOf(view, "triggers-restore", h.name, h.name))}` : null}`)}${may ? null : view?.role === "operator" ? null : html`<p class="wf-sys__l">${ELSEWHERE_WORDS.putBackViewer}</p>`}`;
 }

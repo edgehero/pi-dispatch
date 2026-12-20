@@ -8,7 +8,7 @@ import { ELSEWHERE_LIMITS, ELSEWHERE_OPERATIONS, HOST_OPERATIONS, SETUP_EFFECTS,
 import { makeCronFire, makeResidentLog, makeTriggersCopy, makeTriggersRestore } from "../src/host-elsewhere.mjs";
 import { makeHostOperations } from "../src/host-operations.mjs";
 import { keptApart, withoutLines } from "../src/host-requests.mjs";
-import { KEPT_COPIES_MAX, beforeCopyPath, readKeptCopy, replaceTriggersText, triggersFileFacts } from "../src/triggers-file.mjs";
+import { KEPT_COPIES_MAX, beforeCopyPath, keptPutBack, readKeptCopy, replaceTriggersText, triggersFileFacts, writeTriggers } from "../src/triggers-file.mjs";
 import { CRON_ID_MAX } from "../src/triggers.mjs";
 import { residentNameProblem } from "../src/container-names.mjs";
 import { residentLogPath } from "../src/resident-records.mjs";
@@ -229,7 +229,7 @@ test("a copy is written byte for byte, under the lock, only over the file the pl
 	assert.deepEqual(done.effects, ["write-triggers"]);
 	assert.equal(done.plan.written, sha(theirs));
 	assert.equal(nodeFs.readFileSync(path, "utf8"), theirs, "the bytes the person previewed");
-	assert.equal(nodeFs.readFileSync(beforeCopyPath(path, sha(fileOf([TIDY]))), "utf8"), fileOf([TIDY]), "the file it replaced, kept beside it by its digest: the way back");
+	assert.equal(nodeFs.readFileSync(beforeCopyPath(path, sha(fileOf([TIDY])), sha(theirs)), "utf8"), fileOf([TIDY]), "the file it replaced, kept beside it by its digest and the copy's: the way back");
 	assert.equal(validHostResult({ version: 1, id: "1".repeat(32), op: "triggers-copy", phase: "apply", ...done }), true);
 	// A file this host's loader refuses is not written.
 	const bad = copyWorld();
@@ -329,13 +329,13 @@ test("the host operations hand the three on, a log read whatever else runs; one 
 	for (const op of ELSEWHERE_OPERATIONS) assert.equal((await none.plan(op, {})).reason, "unsupported", op);
 });
 
-test("the file a copy replaced is kept by its digest, through a rename that never follows a link, one per copy and at most four", async () => {
+test("the file a copy replaced is kept by its digest and the copy's, through a rename that never follows a link, one per copy and at most four", async () => {
 	const { copy, path } = copyWorld();
 	const dir = join(path, "..");
 	// A link planted where the kept file of this host's file would go: replaced, never written through.
 	const victim = join(dir, "victim.txt");
 	nodeFs.writeFileSync(victim, "untouched\n");
-	nodeFs.symlinkSync(victim, beforeCopyPath(path, sha(fileOf([TIDY]))));
+	nodeFs.symlinkSync(victim, beforeCopyPath(path, sha(fileOf([TIDY])), sha(fileOf([LABEL]))));
 	const texts = [fileOf([LABEL]), fileOf([TIDY, LABEL]), fileOf([LABEL, TIDY]), fileOf([]), fileOf([TIDY]), fileOf([LABEL, LABEL])];
 	const seen = [fileOf([TIDY])];
 	for (const theirs of texts) {
@@ -346,13 +346,14 @@ test("the file a copy replaced is kept by its digest, through a rename that neve
 		seen.push(theirs);
 	}
 	assert.equal(nodeFs.readFileSync(victim, "utf8"), "untouched\n", "the link's target is never written");
-	assert.equal(nodeFs.lstatSync(beforeCopyPath(path, sha(fileOf([TIDY])))).isSymbolicLink(), false, "the link itself was replaced by the kept file");
+	assert.ok(!nodeFs.existsSync(beforeCopyPath(path, sha(fileOf([TIDY])), sha(fileOf([LABEL]))) ) || !nodeFs.lstatSync(beforeCopyPath(path, sha(fileOf([TIDY])), sha(fileOf([LABEL])))).isSymbolicLink(), "the link itself was replaced by the kept file");
 	const kept = nodeFs.readdirSync(dir).filter((n) => n.startsWith("triggers.json.before-copy-"));
 	assert.ok(kept.length <= KEPT_COPIES_MAX, `at most ${KEPT_COPIES_MAX}: ${kept.join(", ")}`);
 	// The newest copy's own way back is always there, and read only at its whole digest.
 	const last = seen.at(-2);
-	assert.equal(readKeptCopy(path, sha(last)), last);
-	assert.equal(readKeptCopy(path, sha("another")), null);
+	assert.equal(readKeptCopy(path, sha(last), sha(seen.at(-1))), last);
+	assert.equal(readKeptCopy(path, sha("another"), sha(seen.at(-1))), null);
+	assert.equal(readKeptCopy(path, sha(last), sha("another copy")), null, "only for the copy that kept it");
 });
 
 test("Put back writes the file a copy kept, only while this host's file is still that copy, through the same lock and loader", async () => {
@@ -380,7 +381,7 @@ test("Put back writes the file a copy kept, only while this host's file is still
 	const t2 = fileOf([LABEL]);
 	const p2 = await other.copy.plan(factsOf(t2));
 	await other.copy.apply({ ...factsOf(t2), text: t2 }, p2.digest);
-	nodeFs.writeFileSync(beforeCopyPath(other.path, sha(mine)), "tampered\n");
+	nodeFs.writeFileSync(beforeCopyPath(other.path, sha(mine), sha(t2)), "tampered\n");
 	const back2 = makeTriggersRestore({ host: "build3", triggersPath: () => other.path, supported: 23 });
 	assert.equal((await back2.plan({ before: sha(mine), copy: sha(t2) })).reason, "kept-missing");
 });
@@ -415,4 +416,66 @@ test("an answer kept apart is returned to its job without a log's lines, which B
 	assert.equal(withoutLines(result).plan.shown, null);
 	assert.equal(validHostResult(withoutLines(result)), true);
 	assert.equal(withoutLines({ state: "refused", reason: "plan-stale" }).reason, "plan-stale");
+});
+
+test("Put back takes only the file the copy it names kept: after two copies, the first copy's kept file never comes back over the second", async () => {
+	// The recheck's repro (zz-attack-putback.mjs): A, then copy C1, then copy C2. C2 kept C1, never A.
+	const { copy, path } = copyWorld({ text: fileOf([TIDY]) });
+	const A = fileOf([TIDY]);
+	const C1 = fileOf([LABEL]);
+	const C2 = fileOf([TIDY, LABEL]);
+	for (const text of [C1, C2]) {
+		const planned = await copy.plan(factsOf(text));
+		assert.equal((await copy.apply({ ...factsOf(text), text }, planned.digest)).state, "applied");
+	}
+	const back = makeTriggersRestore({ host: "build3", triggersPath: () => path, supported: 23 });
+	assert.equal((await back.plan({ before: sha(A), copy: sha(C2) })).reason, "kept-missing", "A was kept by C1, not by C2");
+	assert.equal(nodeFs.readFileSync(path, "utf8"), C2, "nothing put back");
+	// What C2 kept, C1, is the one Put back takes, and what the host publishes for it.
+	assert.deepEqual(keptPutBack(path), { before: sha(C1), copy: sha(C2) });
+	const plan = await back.plan({ before: sha(C1), copy: sha(C2) });
+	assert.equal((await back.apply({ before: sha(C1), copy: sha(C2) }, plan.digest)).state, "applied");
+	assert.equal(nodeFs.readFileSync(path, "utf8"), C1);
+	// The file is C1 now, the first copy: its own kept file (A, by C1) is what is offered next, never C2 again.
+	assert.deepEqual(keptPutBack(path), { before: sha(A), copy: sha(C1) });
+	nodeFs.writeFileSync(path, fileOf([]));
+	assert.equal(keptPutBack(path), null, "a file no copy made offers no Put back");
+});
+
+test("a writer's tmp file is made exclusively: a link at its name is removed by name and never written through", async () => {
+	const dir = tempDir("elsewhere-tmp-");
+	const path = join(dir, "triggers.json");
+	const before = fileOf([TIDY]);
+	nodeFs.writeFileSync(path, before);
+	const victim = join(dir, "victim.txt");
+	nodeFs.writeFileSync(victim, "untouched\n");
+	// An fs that plants a link at the tmp name a writer is about to make, right before it makes it: once, or every time.
+	const planting = (always) => {
+		let planted = 0;
+		return { ...nodeFs, constants: nodeFs.constants, writeFileSync: (p, data, opts) => {
+			if (String(p).endsWith(".tmp") && (always || planted === 0)) {
+				planted += 1;
+				nodeFs.symlinkSync(victim, p);
+			}
+			return nodeFs.writeFileSync(p, data, opts);
+		} };
+	};
+	// A link there each time it looks: nothing is written, through the link or over the file.
+	assert.throws(() => replaceTriggersText({ triggersPath: path, text: fileOf([LABEL]), expectDigest: sha(before), fs: planting(true) }), /EEXIST/);
+	assert.throws(() => writeTriggers({ triggersPath: path, fs: planting(true), mutate: (list) => [...list, LABEL] }), /EEXIST/);
+	assert.equal(nodeFs.readFileSync(victim, "utf8"), "untouched\n", "the link's target is never written");
+	assert.equal(nodeFs.readFileSync(path, "utf8"), before, "the file is whole");
+	const left = nodeFs.readdirSync(dir).filter((n) => n.endsWith(".tmp"));
+	assert.equal(left.length, 2, "a tmp this writer did not make is never removed as its own");
+	for (const n of left) assert.ok(nodeFs.lstatSync(join(dir, n)).isSymbolicLink());
+	// A link there once (or a crashed writer's leftover): removed by its name, the write made exclusively, the target untouched.
+	const done = replaceTriggersText({ triggersPath: path, text: fileOf([LABEL]), expectDigest: sha(before), fs: planting(false) });
+	assert.equal(done.ok, true, JSON.stringify(done));
+	assert.equal(nodeFs.readFileSync(path, "utf8"), fileOf([LABEL]));
+	assert.equal(nodeFs.readFileSync(victim, "utf8"), "untouched\n");
+	assert.equal(nodeFs.readdirSync(dir).filter((n) => n.endsWith(".tmp")).length, 2, "the link at its own name went, by name");
+	const wrote = writeTriggers({ triggersPath: path, fs: planting(false), mutate: (list) => [...list, TIDY] });
+	assert.equal(wrote.ok, true, JSON.stringify(wrote));
+	assert.equal(nodeFs.readFileSync(victim, "utf8"), "untouched\n");
+	assert.deepEqual(JSON.parse(nodeFs.readFileSync(path, "utf8")).triggers.map((t) => t.on.type), ["label", "cron"]);
 });

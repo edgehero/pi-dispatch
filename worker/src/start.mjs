@@ -85,7 +85,7 @@ import { builtinModel, checkModelsKnown } from "./model-catalog.mjs";
 import { decisionModelIn } from "./model-status.mjs";
 import { capabilityTokens, serializeCaps } from "./capabilities.mjs";
 import { cronFingerprint } from "./fingerprint.mjs";
-import { heldProviders, hostNamesField, liveHostNamesOf, makeHostRegistry, readLiveHosts } from "./host-registry.mjs";
+import { heldProviders, hostNamesField, liveHostNamesOf, makeHostRegistry, putBackField, readLiveHosts } from "./host-registry.mjs";
 import { endpointStatusFields, ENDPOINT_STATUS_VERSION } from "./endpoint-status.mjs";
 import { liveJobsFields, liveJobsOf } from "./live-jobs.mjs";
 import { makeSandboxTelemetry, parseBudgetFrom, parseCpuReserve } from "./host-telemetry.mjs";
@@ -182,7 +182,7 @@ import { queueReceipt } from "./terminal-receipt.mjs";
 import { makeReceiptPoster, receiptStands } from "./receipt-post.mjs";
 import { makeSessionStore } from "./session-store.mjs";
 import { scrubCredentials } from "./redact.mjs";
-import { makeCheckCouncilOff, makeCheckOnceSpent, makeCheckPortfolioFlag, makeCheckRoadmapFlag, makeCheckPrivateEndpoints, makeCheckQuotaReserve, makeCheckRetainSandbox, makeCheckSwitchedOff, makeCheckWaitSkew, makeDisarmOnce, makeSwitchedOffSince, watchSwitches, makeFindThinkingLevel, makeFindSecretBundle, makeFindLocks, declaredLocks } from "./triggers-file.mjs";
+import { makeCheckCouncilOff, makeCheckOnceSpent, makeCheckPortfolioFlag, makeCheckRoadmapFlag, makeCheckPrivateEndpoints, makeCheckQuotaReserve, makeCheckRetainSandbox, makeCheckSwitchedOff, makeCheckWaitSkew, makeDisarmOnce, makeSwitchedOffSince, watchSwitches, makeFindThinkingLevel, makeFindSecretBundle, makeFindLocks, declaredLocks, keptPutBack } from "./triggers-file.mjs";
 import { makeBundleResolver } from "./secret-bundles.mjs";
 import { WATCH_DEBOUNCE_MS, changedWhileArming, makeWatchCloser, readBeforeArming } from "./watch-closer.mjs";
 import { loadPauseWindows, PAUSE_WINDOWS_VERSION, pauseHoldOf, pauseUntilMs } from "./pause-windows.mjs";
@@ -3472,6 +3472,9 @@ export async function startWorker(
 		// here is no opinion at all, and such a host must never be able to disagree with one that has one.
 		fpCron: () => cronFingerprint(authoredCron(config), { tz: hostTz }) ?? "",
 		cronCount: () => schedules.current.length,
+		// Issue #1359 (row 11): where this host's triggers file is a copy a console made, the digests of the file that copy kept
+		// and of the copy (`before:copy`), so a console offers Put back where a person looks later; "" for none.
+		putBack: () => putBackField(keptPutBack(config.triggersFile)),
 		// Issue #501 part 6: a fingerprint of the dollar caps this host judges the SHARED dollar counters against (the four
 		// settings as a job resolves them, and the scoped-limits dollar rows), so doctor can name two hosts that would
 		// admit different jobs against one counter. A thunk for `fpCron`'s reason: the overlay and the scoped-limits file

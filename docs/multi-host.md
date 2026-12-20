@@ -383,9 +383,11 @@ over that machine's by its own worker ([host requests](#host-requests)). You cho
 change on that machine's file: its schedules before and after, the automations that come, change and go, the other blocks
 that change, and whether the machines then agree. Its worker writes the copy only while its own file is the one the preview
 read and only where its own loader takes the new one, and keeps the file it replaced beside it as
-`triggers.json.before-copy-<16 hex>` (the first 16 hex of its digest; the newest four are kept), which the preview names. That
-is the way back, since the console never holds another machine's file: **Put back**, the banner's Undo, asks that machine's
-worker to write it back, only while its file is still the copy. The preview also counts the jobs waiting in line on that
+`triggers.json.before-copy-<16 hex>-<16 hex>` (the first 16 hex of its digest, then of the copy's), which the preview names.
+Only the newest four are kept: a fifth copy lets the oldest go, and the preview says so. That is the way back, since the
+console never holds another machine's file: **Put back**, the banner's Undo, asks that machine's worker to write it back,
+only while its file is still the copy, and only the file that copy kept. Later, Fleet's schedules and a schedule's Overview
+offer Put back for each machine whose file is still a copy with its own kept, which its worker publishes on each beat. The preview also counts the jobs waiting in line on that
 machine: each meets the new file when it starts, and one whose automation the copy changed may be refused there as
 `trigger-skew`. A machine on another clock gets no Copy, since a copy changes no clock: the page says which `TZ` to set in its
 `.env` before its worker restarts. Where the console's own machine is the one whose file differs from the others', no Copy

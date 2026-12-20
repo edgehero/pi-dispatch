@@ -23,6 +23,7 @@
  */
 import { createHash } from "node:crypto";
 import { ELSEWHERE_LIMITS } from "@edgehero/pi-dispatch/setup-contract";
+import { KEPT_COPIES_MAX } from "@edgehero/pi-dispatch/triggers-file";
 import { triggersFileFacts } from "@edgehero/pi-dispatch/triggers-file";
 import { authoredCron } from "@edgehero/pi-dispatch/schedules";
 import { cronFingerprint } from "@edgehero/pi-dispatch/fingerprint";
@@ -166,7 +167,7 @@ export function copyLines({ host, from, theirs, mine, tz, fpAfter, others, inLin
   else if (inLine > 0) lines.push(`${plural(inLine, "job")} in line on ${host} ${inLine === 1 ? "meets" : "meet"} the new file when ${inLine === 1 ? "it starts" : "each starts"}: one whose automation the copy changes may be refused there (trigger-skew) and is run again as the automation now is`);
   if (theirs?.rowsMore > 0 || mine.rowsMore > 0) lines.push(`Only the first ${ELSEWHERE_LIMITS.rowsListed} rows of each file were compared by name; the copy writes every row`);
   lines.push(`${host}'s worker does it as a request: it writes the file only while its own is the one this preview read, and only where its own loader takes the new one`);
-  if (theirs !== null) lines.push(`It keeps its own file beside the new one, as triggers.json.before-copy-${theirs.digest.slice(0, 16)}, which Put back writes back while its file is still this copy`);
+  if (theirs !== null) lines.push(`It keeps its own file beside the new one, as ${keptName(theirs.digest, mine.digest)}, which Put back writes back while its file is still this copy. It keeps the newest ${KEPT_COPIES_MAX} such files: a copy that would keep one more lets its oldest go`);
   // What its schedules do after it: the fingerprint the copy gives that machine, on its own clock, against every other machine's.
   const clocks = [...new Set(others.map((h) => h.tz).filter((z) => typeof z === "string" && z !== ""))];
   const agree = fpAfter !== null && others.length > 0 && others.every((h) => h.fpCron === fpAfter);
@@ -224,15 +225,15 @@ function triggersCopyAction({ hostsRead }) {
 // ---- Put a machine's own triggers file back after a copy ----------------------------------------------------------------------
 
 const DIGEST_RE = /^[a-f0-9]{64}$/;
-const keptName = (before) => `triggers.json.before-copy-${before.slice(0, 16)}`;
+const keptName = (before, copy) => `triggers.json.before-copy-${before.slice(0, 16)}-${copy.slice(0, 16)}`;
 
 /** Put back's preview words: what comes back, from where, and only while the copy stands. */
-export function putBackLines(host, plan, before) {
+export function putBackLines(host, plan, before, copy) {
   const file = plan.file;
   return [
     `Put ${host}'s own triggers file back`,
-    `${host}'s worker writes back the file it kept when this console's was copied there, ${keptName(before)}: ${plural(file.cron, "schedule")} and ${plural(file.rows.length + file.rowsMore, "row")}`,
-    `Only while ${host}'s file is still that copy, under the same lock, and only where its own loader takes the file it kept; the copy is kept in its turn`,
+    `${host}'s worker writes back the file it kept when this copy replaced it, ${keptName(before, copy)}: ${plural(file.cron, "schedule")} and ${plural(file.rows.length + file.rowsMore, "row")}`,
+    `Only while ${host}'s file is still that copy, under the same lock, and only where its own loader takes the file it kept`,
     "Its worker reads the file at once; schedules install again once every machine agrees",
     "Audited as triggers-put-back, with your name",
   ];
@@ -249,7 +250,7 @@ function putBackAction() {
       const got = await ctx.a.hostRequests.askHost({ host, op: "triggers-restore", phase: "plan", input, by: byOf(ctx) });
       if (got?.state === "unchanged") return { unchanged: `${host}'s own triggers file is back already. Nothing to put back.` };
       if (got?.state !== "planned" || !got.plan?.file || !got.digest) return refusedAt(got, { host, op: "triggers-restore" });
-      return { target: host, payload: { host, op: "triggers-restore", input, digest: got.digest }, beforeDigest: copy, afterDigest: before, summary: putBackLines(host, got.plan, before), danger: true };
+      return { target: host, payload: { host, op: "triggers-restore", input, digest: got.digest }, beforeDigest: copy, afterDigest: before, summary: putBackLines(host, got.plan, before, copy), danger: true };
     },
     async apply(entry, ctx) {
       const p = entry.payload;
@@ -336,7 +337,7 @@ export function elsewhereWriteRules({ paidLabel, rerunCancel, undoBefore }) {
     "triggers-copy": {
       fields: ["host"], danger: true,
       // Its way back is a button: Put back, the file that machine kept, while its file is still this copy.
-      undo: (out) => (DIGEST_RE.test(out.payload?.before ?? "") ? `Put ${out.payload.host}'s own file back (${keptName(out.payload.before)}, kept there), while its file is still this copy` : `${out.payload?.host ?? "That machine"} had no triggers file before: take it out on that machine to go back`),
+      undo: (out) => (DIGEST_RE.test(out.payload?.before ?? "") && DIGEST_RE.test(out.payload?.input?.digest ?? "") ? `Put ${out.payload.host}'s own file back (${keptName(out.payload.before, out.payload.input.digest)}, kept there), while its file is still this copy` : `${out.payload?.host ?? "That machine"} had no triggers file before: take it out on that machine to go back`),
       inverse: (out) => (DIGEST_RE.test(out.payload?.before ?? "") && DIGEST_RE.test(out.payload?.input?.digest ?? "") ? { action: "triggers-put-back", body: { host: out.payload.host, before: out.payload.before, copy: out.payload.input.digest } } : null),
       confirmLabel: (out) => (typeof out.payload?.host === "string" ? `Replace ${out.payload.host}'s file` : "Replace the file"),
       done: (out) => `${out.payload?.host ?? "The machine"}'s worker wrote ${out.payload?.from ?? "this console"}'s triggers file there; schedules install again once every machine agrees`,

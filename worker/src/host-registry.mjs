@@ -76,6 +76,17 @@ export function parseHostRequests(raw) {
 }
 
 /**
+ * Issue #1359 (row 11): a row's `putBack`, `<before>:<copy>`, two sha256 digests: the file a console's copy of the triggers file
+ * kept on this host and that copy, which the host's file still is. Written by `putBackField`, read back by `parsePutBack` as
+ * `{ before, copy }`, null for "" (none: no copy, or the file changed since), anything else, or a worker before the field.
+ */
+export const putBackField = (kept) => (kept && /^[a-f0-9]{64}$/.test(kept.before ?? "") && /^[a-f0-9]{64}$/.test(kept.copy ?? "") && kept.before !== kept.copy ? `${kept.before}:${kept.copy}` : "");
+export function parsePutBack(raw) {
+	const m = typeof raw === "string" ? /^([a-f0-9]{64}):([a-f0-9]{64})$/.exec(raw) : null;
+	return m === null || m[1] === m[2] ? null : { before: m[1], copy: m[2] };
+}
+
+/**
  * Issue #1293 (PR 5): a row's `sealKey` and `sealKeyId` read back, `{ sealKey, sealKeyId }`: both null unless the key is
  * 32 raw bytes in base64url and the id is the first 16 hex of their SHA-256, so a reader never seals to a key whose
  * published id is another key's. Here rather than in `host-seal.mjs` to keep this module's graph free of the filesystem.
@@ -503,6 +514,8 @@ export async function readLiveHosts(redis, { now = () => Date.now(), timeoutMs =
 				restartNeeded: parseHostNames(row.restartNeeded, "envKey"),
 				// Issue #1293 (PR 5): the host's seal key and its id, a pair, both null for none or for an id not the key's own.
 				...parseSealKey(row.sealKey, row.sealKeyId),
+				// Issue #1359 (row 11): what a Put back of its triggers file would take, null for none.
+				putBack: parsePutBack(row.putBack),
 				// Derived rather than stored, so the panel can say "stale 2m" about a row that still lives.
 				// A row whose clock is AHEAD of ours reads as 0 rather than negative: the difference is the
 				// skew between two machines, which is its own signal and not this field's to report (`skewMs` is).

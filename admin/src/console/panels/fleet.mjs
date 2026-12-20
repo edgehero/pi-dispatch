@@ -35,7 +35,7 @@ import {
   SCHEDULES_PART_TEXT, WAIT_BUCKETS, WAIT_BUCKET_WORDS, hostQueuesUnasked, schedulesCount, schedulesShort, unaskedQueuesText, waitBucketOf, waitingFloor, waitingPausedUnread } from "./common.mjs";
 import { waitActionsOf, waitContextOf, waitLinksOf, waitMoreHtml, waitNeedsPerson } from "../wait-words.mjs";
 import { PAGE_PATHS, hrefOf } from "../addresses.mjs";
-import { copyActs, copyTargetsOf } from "./elsewhere-parts.mjs";
+import { copyActs, copyTargetsOf, putBackActs } from "./elsewhere-parts.mjs";
 import {
   pageMarks,
   runMark,
@@ -716,9 +716,11 @@ function schedulesApart(s, v) {
     if (!installed && whole && copy === null) lines.push(html`<li>${ui.icon("attention", { size: "sm" })}<span><b>${SCHEDULES_APART_WORDS.unserved}</b><small><a class="link" href="${hrefOf("trigger", { index: t.index })}">${named(t)}</a>: ${SCHEDULES_APART_WORDS.unservedText}</small></span></li>`);
     else if (installed && serves.length > 0 && !(zones[t.id].hosts ?? []).includes(self)) lines.push(html`<li>${ui.icon("fleet", { size: "sm" })}<span><b>${SCHEDULES_APART_WORDS.elsewhere}</b><small><a class="link" href="${hrefOf("trigger-history", { index: t.index })}#p-wah-elsewhere">${named(t)}</a>: ${SCHEDULES_APART_WORDS.elsewhereText(listedNames(serves))}</small></span></li>`);
   }
-  if (copy === null && lines.length === 0) return null;
+  // A machine whose file is a copy a console made, its own kept: Put back, here too.
+  const back = putBackActs(v);
+  if (copy === null && lines.length === 0 && back === null) return null;
   const held = copy === null ? null : html`${ui.banner({ status: "attention", sm: true, title: SCHEDULES_APART_WORDS.held, body: SCHEDULES_APART_WORDS.heldBody })}${copyActs(v, copy)}`;
-  return html`<div class="pp-pad"><h3 class="wf-h3">${SCHEDULES_APART_WORDS.heading}</h3>${held}${lines.length > 0 ? html`<ul class="wf-next">${lines}</ul>` : null}</div>`;
+  return html`<div class="pp-pad"><h3 class="wf-h3">${SCHEDULES_APART_WORDS.heading}</h3>${held}${back}${lines.length > 0 ? html`<ul class="wf-next">${lines}</ul>` : null}</div>`;
 }
 const listedNames = (items) => (items.length <= 1 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`);
 

@@ -175,8 +175,9 @@ export function makeTriggersCopy({ host, triggersPath = () => null, fs = nodeFs,
 /**
  * Put this host's own triggers file back after a copy (`triggers-restore`): `{ before, copy }`, the file it had before the copy (its
  * sha256, the name it is kept by) and the copy's. Only while this host's file is still that copy (`triggers-changed` otherwise),
- * from the kept file alone, read without following a link and held to its digest (`kept-missing`), written as a copy is: under
- * the lock, through this host's own loader, the copy it replaces kept in its turn. The same dependencies as a copy.
+ * from the file THIS copy kept alone (named by both digests), read without following a link and held to its digest
+ * (`kept-missing`), written as a copy is: under the lock, through this host's own loader. The copy it replaces is not kept: its
+ * way back is the copy again. The same dependencies as a copy.
  */
 export function makeTriggersRestore({ host, triggersPath = () => null, fs = nodeFs, fingerprint = () => null, tz = null, validate = null, supported = undefined, log = () => {}, now = Date.now }) {
 	function plan(input) {
@@ -191,7 +192,8 @@ export function makeTriggersRestore({ host, triggersPath = () => null, fs = node
 		const current = text === null ? null : sha256(text);
 		if (current === input.before) return { state: "unchanged", reason: "ready" };
 		if (current !== input.copy) return refused("triggers-changed");
-		const kept = readKeptCopy(path, input.before, { fs });
+		// The file THIS copy kept: a kept file another copy left is never put back over this one.
+		const kept = readKeptCopy(path, input.before, input.copy, { fs });
 		if (kept === null) return refused("kept-missing");
 		const facts = triggersFileFacts(kept);
 		if (facts === null) return refused("kept-missing");
@@ -209,7 +211,7 @@ export function makeTriggersRestore({ host, triggersPath = () => null, fs = node
 			if (got.state === "refused") return got;
 			if (got.state === "unchanged") return { state: "unchanged", reason: "ready" };
 			if (got.digest !== expected) return refused("plan-stale");
-			const done = replaceTriggersText({ triggersPath: triggersPath(), text: got.kept, expectDigest: input.copy, fs, log, now, supported, validate });
+			const done = replaceTriggersText({ triggersPath: triggersPath(), text: got.kept, expectDigest: input.copy, fs, log, now, supported, validate, keep: false });
 			if (done.ok) return { state: "applied", reason: "ready", effects: ["write-triggers"], plan: { ...got.plan, written: input.before } };
 			return refused({ invalid: "triggers-invalid", newer: "triggers-newer", locked: "triggers-locked", changed: "triggers-changed" }[done.refused] ?? "unavailable");
 		},
