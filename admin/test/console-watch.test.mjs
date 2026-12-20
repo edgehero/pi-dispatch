@@ -339,3 +339,13 @@ test("each admit names its own run: the decision's job is not the investigation'
   assert.ok(out.includes('It asked its decision model, in <span class="code">local-dec1</span>'), out);
   assert.ok(out.includes('It started triage, read-only, in <span class="code">local-inv2</span>'));
 });
+
+test("a rule's board reads the rule's own form for an operator, so its issue links Change when it closes; a viewer's and a read-only page's read none (review of #1359)", async () => {
+  const doc = { triggers: [{ on: { type: "watch", id: "shop", source: "alerts" }, run: { kind: "local", mode: "issue", issue: { kind: "github", repo: "acme/shop" } } }] };
+  const deps = { watch: store(), now: () => NOW, paths: { triggersPath: "/watch-triggers.json" }, fs: { readFileSync: () => JSON.stringify(doc) } };
+  const operator = await loadPageData("watch-board", { rule: "shop", finding: "f1" }, deps, { role: "operator" });
+  assert.deepEqual(operator.fileForms.watchRules.map((r) => r.id), ["shop"]);
+  const out = String(watchIssue({ ...view(operator.watch, "operator"), data: { ...operator, watch: operator.watch } }));
+  assert.ok(out.includes('href="/automation/watch?rule=shop#wf-rule-shop">Change when it closes</a>'), out);
+  for (const who of [{ role: "viewer" }, { role: "operator", readOnly: true }]) assert.equal((await loadPageData("watch-board", { rule: "shop" }, deps, who)).fileForms, undefined, JSON.stringify(who));
+});

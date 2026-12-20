@@ -1,4 +1,5 @@
-import { watchStoreFixture } from "./watch-fixture.mjs";
+import { WATCH_FILE, watchStoreFixture } from "./watch-fixture.mjs";
+import { readFileFormEntries } from "../../src/file-form-fields.mjs";
 import { readStaged, readTriggersDocument, readUpdates } from "../../src/updates-view.mjs";
 import { parseSandboxOpenUrl } from "@edgehero/pi-dispatch/opener-protocol";
 import { zeroTouchFixture } from "./zero-touch-goldens.mjs";
@@ -750,8 +751,10 @@ async function renderInChild() {
         assert.ok(data.connections.providerKeys.rows.some(row => row.provider === "anthropic" && row.usage.includes("default")));
         assert.ok(data.connections.providerKeys.rows.some(row => row.provider === "kimi-coding" && row.usage.includes("trigger")));
       }
+      // Issue #1359: Watch's shots read the file forms of the fixture's watch rules (`WATCH_FILE`), for an operator, as the page reads its own.
+      const watchForms = (role, read) => (["watch", "watch-board"].includes(name) && role === "operator" && read?.fileForms ? { ...read, fileForms: readFileFormEntries({ triggersPath: "/fixture/watch-triggers.json", fs: { readFileSync: () => JSON.stringify(WATCH_FILE) } }) } : read);
       for (const role of ROLES) {
-        pages[`${shot}.${role}`] = await draw(name, { query: parsed.query, session: { name: role === "operator" ? "ops" : "watcher", role }, data: ["watch", "watch-board", "zero-touch", "trigger", "resident", "dispatchers", "tasks", "task", "task-new"].includes(name) ? await P.loadPageData(name, parsed.query, deps, { role }) : data, readOnly: false });
+        pages[`${shot}.${role}`] = await draw(name, { query: parsed.query, session: { name: role === "operator" ? "ops" : "watcher", role }, data: watchForms(role, ["watch", "watch-board", "zero-touch", "trigger", "resident", "dispatchers", "tasks", "task", "task-new"].includes(name) ? await P.loadPageData(name, parsed.query, deps, { role }) : data), readOnly: false });
       }
       // The operator's page on a read-only console (serve's read-only mode, issue #737 review round 2): the frame draws
       // its chip and every write form is withheld, so it is a page of its own, held to the same rules but to no golden.

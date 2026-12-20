@@ -1630,8 +1630,9 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
   }
   // Issue #1293 (PR 7): the watch rules, watch sources and answer rules as the file holds them, with the digest each form
   // carries, for an operator's form alone: a rule names secrets and queries no other role's page shows. The live hub's
-  // load for an operator's page reads them too (`answererRead`'s rule), so a redraw keeps them.
-  if (["watch", "answer-rules"].includes(name) && typeof deps.paths?.triggersPath === "string" && (who?.role === "operator" || who?.live === true && who?.role === undefined) && who?.readOnly !== true) {
+  // load for an operator's page reads them too (`answererRead`'s rule), so a redraw keeps them. Issue #1359: a rule's board too,
+  // whose issue links the rule's own form ("Change when it closes").
+  if (["watch", "watch-board", "answer-rules"].includes(name) && typeof deps.paths?.triggersPath === "string" && (who?.role === "operator" || who?.live === true && who?.role === undefined) && who?.readOnly !== true) {
     data.fileForms = readFileFormEntries({ triggersPath: deps.paths.triggersPath, fs: deps.fs ?? nodeFs });
   }
   if (name === "fleet") {

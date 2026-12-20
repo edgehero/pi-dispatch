@@ -48,6 +48,19 @@ export function watchStoreFixture(now, over = {}) {
   return store;
 }
 
+/**
+ * The fixture's two watch rules and their sources as a triggers file holds them, so an operator's Watch draws each row's Change
+ * and Delete: the page harness gives Watch's shots the file forms of this document alone, and leaves the fixture deployment's
+ * triggers file, which every other list draws, as it is.
+ */
+export const WATCH_FILE = Object.freeze({
+  watchSources: { "prod-alerts": { verify: "hmac-sha256", secretEnv: "WATCH_PROD_ALERTS_SECRET", maxPerDay: 1000 }, "release-hook": { verify: "hmac-sha256", secretEnv: "WATCH_RELEASE_HOOK_SECRET", maxPerDay: 200 } },
+  triggers: [
+    { on: { type: "watch", id: "shop-5xx", source: "prod-alerts", fingerprint: ["service", "error.type"], minCount: 5, window: "10m", cooldown: "6h", maxPerDay: 12 }, decide: { model: JEV, maxCostUsd: "0.001", act: { investigate: 0.7, ignore: 0.9 }, shadow: false }, run: { kind: "local", mode: "investigate", folder: "/srv/shop", flow: "triage-incident", maxCostUsd: "0.40", issue: { kind: "github", repo: "acme/shop", closeAfter: "6h" } } },
+    { on: { type: "watch", id: "deploys", source: "release-hook", fingerprint: ["release"], window: "5m", cooldown: "6h", maxPerDay: 20 }, run: { kind: "local", mode: "issue", issue: { kind: "github", repo: "acme/shop" } } },
+  ],
+});
+
 /** The board shop-5xx keeps: one block of each kind the store takes. */
 export const BOARD_BLOCKS = Object.freeze([
   { id: "count", type: "number", title: "Payment timeouts", value: 112, unit: "in 10 minutes", traceId: "q1" },
