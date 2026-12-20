@@ -8,13 +8,13 @@ informs; it changes nothing — no port, no database, no new dependency.
 
 ## Where it renders
 
-![The flows map: a cron trigger wired to the flow it starts, with its re-arm loop, a possible call read from that skill's text, dashed, a declared call labelled with its step, a skill nothing reaches dimmed, and a forge trigger whose flow this host cannot verify](images/console/console-flows.png?v=2026-12-13)
+![The map: rules down the left wired to the skills they start, grouped by forge and folder, a chain the run records hold drawn thick with how often, a possible call dashed, a step's call to a skill not found here, a skill nothing reaches faint, and each schedule's loop](images/console/console-flows.png?v=2026-12-20)
 
-The Flows map is `/spend/flows` on the [operator console](console.md), one of the five [Spend views](insights.md). It draws trigger nodes, flows, the calls a skill's steps declare, observed chains and possible calls, grouped folders and forges, unresolved targets and spend badges. Map runs cover 30 days; spend follows `range=7d|30d|mtd`, with both windows stated.
+The map is Automations > Map, `/automation/map` on the [operator console](console.md#the-map) (it was Spend's Flows map, and `/spend/flows` answers with it). It draws each rule, the skill it starts, the calls a skill's steps declare, observed chains and possible calls, grouped by forge and folder, with unresolved targets in their own outlines. Its runs and its money are one window, the last 30 days of run records, said beside the map.
 
-Drag to pan; use the wheel, zoom buttons and Fit. Tab and Enter select a chip; Escape clears it. The selected side card is also server-rendered from `select=<trigger index>`, so Breakdown links and scripts-disabled pages can select a trigger. A spent one-shot links to its run. The map retains its size on a phone and scrolls inside its card.
+Drag to move it; use the zoom buttons and Fit, or Ctrl or Cmd with the wheel. Tab reaches a rule's chip and Enter selects it; Escape lets go. A chip is a link to the same page with `select=<trigger index>`, and the side card is drawn by the server, so Breakdown links and pages with no script select a rule. A spent one-shot links to its run. The map keeps its size on a phone and scrolls inside its card.
 
-Choose `view=list` for a server-rendered table over the same graph model, including trigger facts and unreachable flows, with no map node data or script dependency. Viewer paths remain basenames even with `paths=full`. The map names missing inputs, unverifiable skills, unattributed runs and bounded scans instead of inventing edges. Its trigger file is validated by the worker’s loader from the same bytes used for display: an invalid entry refuses the entire map with the loader’s explanation, rather than drawing a plausible partial set. Read failures are named separately from missing files.
+Choose `view=list` for a server-rendered table over the same graph model, a row a rule with its skill and its state, and what nothing reaches under it, with no script. Viewer paths remain basenames even with `paths=full`. The map names missing inputs, unverifiable skills, unattributed runs and bounded scans instead of inventing edges. Its trigger file is validated by the worker’s loader from the same bytes used for display: an invalid entry refuses the entire map with the loader’s explanation, rather than drawing a plausible partial set. Read failures are named separately from missing files.
 
 This document explains the semantics behind what that pane draws.
 
