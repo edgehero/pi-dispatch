@@ -360,3 +360,13 @@ test("a board change that loses a race at its Confirm says what the board is now
   assert.equal(await said({ ok: false, reason: "board-version-missing" }), "the board version is not retained. Nothing was changed");
   for (const reason of ["board-conflict", "board-frozen", "board-proposal-missing", "board-version-missing", "board-action-invalid"]) assert.ok(!(await said({ ok: false, reason })).includes(reason), reason);
 });
+
+test("a finding refused because its automation is off says so, and one being decided says that, not that it is not known (review of #1359)", () => {
+  const row = (f) => String(watchFindings({ ...view({ rules: [rule()], sources: [], findings: [{ id: "f1", fingerprint: FP, severity: "error", count: 3, createdAt: NOW - H, ...f }], selectedRule: "shop", counts: {} }), query: { rule: "shop" } }));
+  assert.ok(row({ status: "refused", reason: "automation-off" }).includes("nothing: its automation is off"));
+  assert.ok(row({ status: "refused", reason: "watch-config-changed" }).includes("refused: its rule changed"));
+  const deciding = row({ status: "deciding", runId: "local-dec1" });
+  assert.ok(deciding.includes("being decided in") && deciding.includes("local-dec1") && !deciding.includes("not known</td><td>"), deciding);
+  const story = String(watchFinding(view({ board, rules: [rule()], finding: { id: "f1", status: "refused", reason: "automation-off" }, findings: [], trace: [] })));
+  assert.ok(story.includes("Nothing started: its automation was switched off"));
+});

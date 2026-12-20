@@ -306,10 +306,13 @@ function resultHtml(view, data, finding) {
     case "capped": return "nothing: over a cap";
     case "held": return "waits for its window";
     case "ready": case "decision-pending": case "running": return run ? html`running in ${run}` : "starting";
+    // The decision's job has started and not answered yet (`watch-runtime.mjs` started()).
+    case "deciding": return run ? html`being decided in ${run}` : "being decided";
     case "decided": return "decided: its action is next";
     case "completed": return run ?? "completed";
     case "failed": return run ? html`${run} failed` : "failed";
-    case "refused": return "refused: its rule changed";
+    // The two reasons the worker refuses a finding it took: its automation was switched off, or its rule changed under it.
+    case "refused": return finding.reason === "automation-off" ? "nothing: its automation is off" : "refused: its rule changed";
     case "unavailable": return "its output could not be read";
     default: return "not known";
   }
@@ -418,7 +421,7 @@ function endLine(finding, proposed) {
     case "ignored": return { at: null, icon: "done", words: "It was ignored, so nothing more" };
     case "issue": return { at: null, icon: "done", words: "Its issue was opened or updated" };
     case "issue-uncertain": return { at: null, icon: "attention", words: "Whether its issue was filed is not known: the forge did not answer" };
-    case "refused": return { at: null, icon: "refused", words: "Refused: its rule changed while it ran" };
+    case "refused": return { at: null, icon: "refused", words: finding.reason === "automation-off" ? "Nothing started: its automation was switched off" : "Refused: its rule changed while it ran" };
     default: return null;
   }
 }
