@@ -3,6 +3,9 @@ import { test } from "node:test";
 import { NOW } from "../../launch/fixture-deployment.mjs";
 import { loadPageData, parsePageQuery, renderPage } from "../src/console/pages.mjs";
 import { cardText } from "./helpers/card-structure.mjs";
+import { agentDispatchers } from "../src/dispatchers-view.mjs";
+import { agentReadProjection } from "../src/agent-read.mjs";
+import { needsCountOf, needsOf } from "../src/console/panels/overview.mjs";
 import { drawDispatchers } from "./helpers/dispatcher-goldens.mjs";
 import { dispatchersDocument, dispatchersFixture, WORKFLOW_ID } from "./helpers/dispatcher-fixture.mjs";
 
@@ -27,7 +30,7 @@ test("every dispatcher: their numbers today against the deployment's day, a lane
   assert.match(count, /Decided today 8 of 8 infra-dispatch, for \$0\.0038/);
   assert.match(count, /Steps today 2 release-watch, for \$0\.09/);
   assert.match(count, /All of it \$0\.0938 of the deployment's \$25\.00 today/);
-  assert.match(count, /Proposals none yet they wait for #1268/);
+  assert.match(count, /Proposals waits for #1268 what a dispatcher would change/, "no dispatcher may propose before #1268, so none is not said");
   const today = panel(page, "p-wwl-today");
   assert.match(today, /a lane each, 06:00 to 18:00 UTC/);
   assert.equal((today.match(/class="aw-next"/g) ?? []).length, 3, "three events it would have started something for");
@@ -50,10 +53,19 @@ test("a viewer reads the counts and outcomes, never an event's fields, a respons
     const page = await drawDispatchers(qs, dispatchersFixture(NOW, paused), { role: "viewer" });
     assert.doesNotMatch(page, /data-action=/, `${qs}: no button`);
     assert.doesNotMatch(page, /service=|gen-…|by ops|What waits for its next step/, `${qs}: nothing of an operator's`);
-    assert.match(words(panel(page, "p-wwl-viewer")), /As a viewer .* Held back what the decision model saw, an event's fields, response ids, who paused it/);
+    assert.match(words(panel(page, "p-wwl-viewer")), /As a viewer .* Held back its purpose and its file's words for each option, what the decision model saw, an event's fields, response ids, who paused it/);
+    // #1359's "Automations as a viewer": a purpose and the file's words for an option are an operator's (the old card showed them).
+    assert.doesNotMatch(page, /Decides each event|After a release, looks|start triage-incident/, `${qs}: no purpose and no option's words`);
   }
-  const shadow = await drawDispatchers("id=infra-dispatch", dispatchersFixture(NOW, paused), { role: "viewer" });
-  assert.match(words(panel(shadow, "p-wwl-journal")), /act: investigate 0\.81 start triage-incident, read-only answered/);
+  const shadow = await drawDispatchers("id=infra-dispatch", dispatchersFixture(NOW, { ...paused, over: { ...paused.over, events: [["f-shop-1530", "shop-5xx", 15, 30, 2, "cart", { phase: "refused", reason: "dispatcher-backlog-full" }]] } }), { role: "viewer" });
+  assert.match(words(panel(shadow, "p-wwl-journal")), /act: investigate 0\.81 what its file says for investigate answered/, "a viewer reads which option, never what the file says it does");
+  // A reason is said in the catalog's words, never as its code.
+  assert.match(words(panel(shadow, "p-wwl-journal")), /nothing: As many of the dispatcher's events wait for a decision as it may hold open/);
+  assert.doesNotMatch(cardText(panel(shadow, "p-wwl-journal")), /dispatcher-backlog-full/);
+  // The agent's copy keeps no event's fields even where two dispatchers took one finding: Where they meet is rebuilt from ids.
+  const meetAgent = agentDispatchers({ list: { rows: [{ id: "a", mode: "shadow", journal: [{ findingId: "f-1", at: NOW - 60_000, phase: "answered", ruleId: "deploys", state: { service: "api" }, would: "ignore" }] }, { id: "b", mode: "shadow", journal: [{ findingId: "f-1", at: NOW - 30_000, phase: "answered", ruleId: "deploys", state: { service: "api" } }] }], meet: [{ findingId: "f-1", took: [{ event: { state: { service: "api" } } }] }], now: NOW } });
+  assert.doesNotMatch(JSON.stringify(meetAgent), /service|api"/, "no field of an event in the agent's Where they meet");
+  assert.equal(meetAgent.list.meet.length, 1, "rebuilt from the agent's own rows, the meeting still stands");
   // An agent token's page is drawn from its own copy: ids, numbers and closed words.
   const parsed = parsePageQuery("dispatchers", new URLSearchParams("id=infra-dispatch"));
   const data = await loadPageData("dispatchers", parsed.query, { dispatchers: dispatchersFixture(NOW, paused).service, now: () => NOW }, { role: "agent" });
@@ -79,11 +91,25 @@ test("Pause, Resume and Cancel: a person's on a console that takes changes, at o
   assert.match(totals, /data-action="workflow-pause"(?! data-at-once)/, "a workflow's Pause previews too");
   assert.match(totals, /data-action="workflow-cancel"/);
   assert.match(panel(flow, "p-wwl-workflows"), /data-action="dispatcher-pause" data-at-once/);
-  // Stopped for a person: why, that the events it waits for start nothing, and Resume and Cancel there, once.
-  const stopped = await drawDispatchers(`id=release-watch&wf=${WORKFLOW_ID}`, dispatchersFixture(NOW, { over: { workflow: { phase: "review", wakeAt: null } } }));
-  assert.match(words(panel(stopped, "p-wwl-steps")), /stopped for a person wf-2c055a stopped at 15:31 UTC\. Until you resume or cancel it, new events of deploys start nothing\./);
+  // Stopped for a person: its Needs you item (#1462), why in the catalog's words, that the events it waits for start nothing, and
+  // Resume and Cancel there, once.
+  const review = { over: { workflow: { phase: "review", reason: "workflow-steps-spent", wakeAt: null } } };
+  const stopped = await drawDispatchers(`id=release-watch&wf=${WORKFLOW_ID}`, dispatchersFixture(NOW, review));
+  const item = words(panel(stopped, "p-wwl-steps"));
+  assert.match(item, /Workflow stopped .*Workflow wf-2c055a of release-watch stopped for you The workflow ran as many steps as workflow\.limits\.maxSteps allows, so it stopped for a person before another\. It stopped after step 2, with \$0\.09 spent\. Until you resume or cancel it, new events of deploys start nothing\./);
+  assert.match(item, /Why you a workflow that stopped for a person starts no step until one resumes or cancels it/);
+  assert.doesNotMatch(item, /\(workflow-steps-spent\)|\breview\b/, "no phase or reason code");
   assert.equal((stopped.match(/data-action="workflow-resume"/g) ?? []).length, 1);
   assert.equal((stopped.match(/data-action="workflow-cancel"/g) ?? []).length, 1);
+  // A viewer's and a read-only console's copy of it: the same item, with no act.
+  for (const who of [{ role: "viewer" }, { readOnly: true }]) {
+    const page = await drawDispatchers(`id=release-watch&wf=${WORKFLOW_ID}`, dispatchersFixture(NOW, review), who);
+    assert.doesNotMatch(page, /data-action=/, `${JSON.stringify(who)}: no Resume and no Cancel on a stopped workflow`);
+    assert.match(words(panel(page, "p-wwl-steps")), who.role === "viewer" ? /Workflow wf-2c055a of release-watch stopped for a person .* a person resumes or cancels it on its page/ : /stopped for you .* resume or cancel it on a console that takes changes/);
+  }
+  // Paused: the card's row says that the events it waits for start nothing, beside Resume.
+  const pausedFlow = await drawDispatchers(`id=release-watch&wf=${WORKFLOW_ID}`, dispatchersFixture(NOW, { over: { workflow: { phase: "paused", wakeAt: null } } }));
+  assert.match(words(panel(pausedFlow, "p-wwl-steps")), /Paused No time and no event wakes it .* Until you resume or cancel it, new events of deploys start nothing\./);
   for (const qs of ["", "id=infra-dispatch", `id=release-watch&wf=${WORKFLOW_ID}`]) assert.doesNotMatch(await drawDispatchers(qs, dispatchersFixture(NOW), { readOnly: true }), /data-action=/, `${qs}: a read-only console offers no act`);
 });
 
@@ -108,9 +134,67 @@ test("a workflow's steps are the jobs they were: each its run, from the attempt 
   assert.match(steps, new RegExp(`href="/run\\?id=dispatcher-step-${WORKFLOW_ID}-1-0">its run</a>`));
   assert.match(words(steps), /Step 1 · 15:14 UTC to 15:18 UTC its run, read-only, \$0\.05\. It chose to wait 10 minutes/);
   assert.match(words(steps), /Woke at 15:28 UTC/);
+  // A woken workflow's wake is drawn once its step runs: while it is in line no gate has been passed, and its step is one row.
+  const woken = panel(await drawDispatchers(`id=release-watch&wf=${WORKFLOW_ID}`, dispatchersFixture(NOW, { over: { workflow: { phase: "woken", wokenBy: "event", wakeAt: null, wakes: [at(15, 28), at(15, 50)] } } })), "p-wwl-steps");
+  assert.doesNotMatch(words(woken), /Woke at 15:50 UTC/);
+  assert.equal((words(woken).match(/Step 3\b/g) ?? []).length, 1, "one row for the step in line");
+  assert.match(words(woken), /Step 3 in line An event woke it\./);
   assert.match(words(steps), /Waiting since 15:31 UTC Until 15:46 UTC, or an event of deploys, whichever comes first/);
   const older = await drawDispatchers(`id=release-watch&wf=${WORKFLOW_ID}`, dispatchersFixture(NOW, { over: { workflow: { steps: [{ n: 1, endedAt: at(15, 18), next: "wait", costMicros: 50_000, minutes: 10 }] } } }));
   assert.doesNotMatch(panel(older, "p-wwl-steps"), /its run/);
   assert.match(words(panel(older, "p-wwl-steps")), /Step 1 · ended 15:18 UTC read-only/);
   assert.match(words(panel(flow, "p-wwl-checkpoint")), /Written by step 2, at 15:31 UTC Size 1\.2 KB of 16 KB .* Its words not shown/);
+});
+
+test("a workflow stopped for a person is one Needs you item: on Home, the board, Needs you, its dispatcher's row and its own page, read from Valkey for every role (#1462)", async () => {
+  const review = dispatchersFixture(NOW, { over: { workflow: { phase: "review", reason: "workflow-steps-spent", wakeAt: null } } });
+  // The snapshot's read: the open workflows whose records say review, ids, numbers and the catalog's reason.
+  const got = await review.service.stopped();
+  assert.deepEqual(got, { rows: [{ dispatcher: "release-watch", wf: WORKFLOW_ID, reason: "workflow-steps-spent", step: 2, at: at(15, 31), spentMicros: 90_000, wakeEvents: ["deploys"] }] });
+  assert.deepEqual(await dispatchersFixture(NOW).service.stopped(), { rows: [] }, "a waiting workflow needs no one");
+  assert.deepEqual(await dispatchersFixture(NOW, { document: () => JSON.stringify({ ...dispatchersDocument(), dispatchers: { "infra-dispatch": dispatchersDocument().dispatchers["infra-dispatch"] } }) }).service.stopped(), { none: true });
+  const down = async () => { throw new Error("valkey did not answer"); };
+  assert.equal((await dispatchersFixture(NOW, { redis: { get: down, smembers: down } }).service.stopped()).unreadable, "valkey");
+  // An agent's copy: ids, numbers and closed words.
+  assert.deepEqual(agentReadProjection({ workflowsStopped: { rows: [{ ...got.rows[0], reason: "not a code we know!", extra: "x" }] } }).workflowsStopped, { rows: [{ dispatcher: "release-watch", wf: WORKFLOW_ID, reason: null, step: 2, at: at(15, 31), spentMicros: 90_000, wakeEvents: ["deploys"] }] });
+  const snapshot = { queue: {}, parked: [], work: { read: "whole", cards: { you: [], now: [], next: [], done: [] } }, workflowsStopped: got };
+  const need = needsOf(snapshot, { now: NOW });
+  assert.equal(need.workflows.length, 1);
+  assert.equal(needsCountOf(need).count, 1, "it counts in the one number");
+  assert.equal(need.clear, false);
+  const draw = async (name, role = "operator") => String((await renderPage(name, { query: {}, session: { name: role === "operator" ? "ops" : "watcher", role }, data: { page: name, now: NOW, snapshot } })).html);
+  for (const name of ["overview", "tasks", "parked"]) {
+    const page = await draw(name);
+    assert.match(words(page), /release-watch wf-2c055a/, `${name} lists it`);
+    assert.match(page, new RegExp(`data-action="workflow-resume"[^>]*>[\\s\\S]*?name="wf" value="${WORKFLOW_ID}"|name="wf" value="${WORKFLOW_ID}"[\\s\\S]*?data-action="workflow-resume"`), `${name}: Resume, previewed`);
+    const viewer = await draw(name, "viewer");
+    assert.match(words(viewer), /release-watch wf-2c055a/, `${name}: a viewer reads it`);
+    assert.doesNotMatch(viewer, /data-action="workflow-/, `${name}: a viewer is offered no act`);
+  }
+  assert.match(words(await draw("tasks")), /And 1 workflow stopped for you/);
+  assert.match(words(await draw("overview")), /Needs you: 1 workflow to decide|1 workflow to decide/);
+  // Its dispatcher's row on Automations counts it, as a rule's row counts its runs' requests.
+  const parsed = parsePageQuery("automation", new URLSearchParams(""));
+  const data = await loadPageData("automation", parsed.query, { dispatchers: review.service, now: () => NOW }, { role: "operator" });
+  const list = String((await renderPage("automation", { query: parsed.query, session: { name: "ops", role: "operator" }, data: { ...data, snapshot: { ...(data.snapshot ?? {}), ...snapshot } } })).html);
+  assert.match(words(list), /! release-watch 1 needs you When a watch finds something/);
+});
+
+test("a workflow dispatcher's numbers of today are a floor where its last 50 workflows were read and all changed today", async () => {
+  const more = Array.from({ length: 50 }, (_, i) => ({ v: 1, id: "release-watch", wfId: (i + 1).toString(16).padStart(32, "a"), gen: 2, phase: "finished", step: 1, attempt: 0, startedAt: at(1, i), updatedAt: at(2, i), configDigest: "0".repeat(64), pending: [], wakeEvents: [], wakes: [], heldMicros: 0, spentMicros: 10_000, startedBy: "deploys", steps: [{ n: 1, startedAt: at(1, i), endedAt: at(2, i), attempt: 0, next: "finish", costMicros: 10_000 }] }));
+  const page = await drawDispatchers("", dispatchersFixture(NOW, { over: { more } }));
+  assert.match(words(panel(page, "p-wwl-count")), /Steps today at least \d+ release-watch, for at least \$/);
+  assert.match(words(panel(page, "p-wwl-each")), /Paid today at least \$/);
+  assert.match(words(panel(page, "p-wwl-today")), /release-watch draws its last 50 workflows, all changed today: an older one may have run a step today too\./);
+  // Under 50, or an oldest one of yesterday: the whole day, no floor.
+  assert.doesNotMatch(words(await drawDispatchers("")), /at least/);
+});
+
+test("Where they meet over an event an earlier worker wrote, which names no finding: not known, never none", async () => {
+  const f = dispatchersFixture(NOW);
+  const eventId = "e".repeat(64);
+  f.redis.kv.set(`dispatcher:event:infra-dispatch:${eventId}`, JSON.stringify({ v: 1, eventId, dispatcherId: "infra-dispatch", ruleId: "deploys", source: "release-hook", count: 1, at: at(15, 40), state: { severity: "info", count: 1, service: "api" }, phase: "answered", would: "ignore", probability: 0.9, proof: "answered", chargeMicros: 400 }));
+  f.redis.zsets.get("dispatcher:journal:infra-dispatch").set(eventId, at(15, 40));
+  const meet = words(panel(await drawDispatchers("", f), "p-wwl-meet"));
+  assert.match(meet, /1 event of today names no finding \(a worker of an earlier release wrote it\), so whether another dispatcher took it too is not known\./);
 });

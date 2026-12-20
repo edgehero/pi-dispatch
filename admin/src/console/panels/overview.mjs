@@ -65,6 +65,7 @@ import * as ui from "../kit.mjs";
 import { TIMELINE_DEFAULTS, TIMELINE_ROWS, TIMELINE_WAIT_WORDS, TIMELINE_ZOOMS, timelineHtml, timelineLegend, timelineModel } from "../timeline.mjs";
 import { retryAsideText, triggerNameAt, utcText, NEXT_REFRESH_TEXT, snapshotMissingText, unreadCauseOf, unreadText, BEAT_FRESH_MS, HOSTS_UNREAD_TEXT, NO_BEAT_READ, PAUSED_UNKNOWN_BUCKET, SCHEDULES_PART_TEXT, WAITING_CUT_TEXT, WAIT_BUCKETS, WAIT_BUCKET_WORDS, queueErrorsText, registryPartText, registryReadInPart, rowLastSeen, schedulesShort, waitBucketOf, waitingFloor, waitingPausedUnread, RUN_ID_RE, ageText, beatAgeOf, beatFresh, canAct, count, durText, hostsUnread, killSwitchUnreadForms, pausedStateUnknown, unaskedQueuesText, moneyHtml, overlayRefused, residentQuestionHref, residentWordsOf, shownPath, timeHtml, workersOnline, hostOperation, upgradeLeverCtx, exactTimeHtml, clockHtml } from "./common.mjs";
 import { hrefOf } from "../addresses.mjs";
+import { workflowStoppedItem } from "./dispatchers.mjs";
 import { shortRefOf } from "../roadmap-status.mjs";
 import { cardItems, cardOf, cardOfQuestion, raisedCardsOf, raisedKindOf } from "../task-board.mjs";
 import { meanwhileText } from "../../follow-up-words.mjs";
@@ -389,6 +390,8 @@ export const NEEDS_READS = Object.freeze([
   ["lanes", "the tasks"],
   // And an approval a worker of an earlier release asked, which no list holds once its run has left the run history.
   ["requests", "an older machine's approvals"],
+  // Issue #1359 (#1462): a workflow that stopped for a person needs one, so workflows nobody read are no All clear.
+  ["workflows", "the workflows that stopped for a person"],
 ]);
 
 /** A live machine's release keeps no list of open approvals (`APPROVAL_OPEN_SINCE`): every read answered, and one may still be missing. */
@@ -541,7 +544,7 @@ export function needsOf(s, { now = null, held = false } = {}) {
   const waitingNow = waitingOf(s);
   const waitingRead = waitingNow !== null && (waitingFloor(waitingNow)?.failedText ?? null) === null;
   const subscriptionsRead = subscriptionsReadFor(s, waitingNow);
-  const unread = NEEDS_READS.map(([key]) => key).filter((key) => !{ parked: parkedRead, failed: failedRead, doctor: doctorRead, registry: registryRead, residents: residentsRead, waiting: waitingRead, subscriptions: subscriptionsRead, roadmaps: !s?.roadmapsWaiting?.unreadable, lanes: s?.work === undefined || s.work?.read === "whole", requests: !(Array.isArray(s?.olderWorkers) && s.olderWorkers.length > 0) }[key]);
+  const unread = NEEDS_READS.map(([key]) => key).filter((key) => !{ parked: parkedRead, failed: failedRead, doctor: doctorRead, registry: registryRead, residents: residentsRead, waiting: waitingRead, subscriptions: subscriptionsRead, roadmaps: !s?.roadmapsWaiting?.unreadable, lanes: s?.work === undefined || s.work?.read === "whole", requests: !(Array.isArray(s?.olderWorkers) && s.olderWorkers.length > 0), workflows: !(typeof s?.workflowsStopped?.unreadable === "string" || s?.workflowsStopped?.unreadable === true) }[key]);
   // Issue #1136: a resident stopped in a crash loop, refused, or stopped after an exit 2 needs a person too; issue
   // #1157: and one whose egress grant is lost, or unconfirmed for longer than `RESIDENT_EGRESS_UNREAD_NEED_MS`, while
   // it runs (judged against `now`, as its card is), or whose worker name two workers carry. Each need is one to fix.
@@ -556,14 +559,17 @@ export function needsOf(s, { now = null, held = false } = {}) {
   // Issue #1357: the roadmaps that wait for a person (the snapshot's `roadmapsWaiting`, counts and a time), one need each.
   // A snapshot without the field has no project that keeps one.
   const roadmaps = !unread.includes("roadmaps") && Array.isArray(s?.roadmapsWaiting?.rows) ? s.roadmapsWaiting.rows.filter((r) => projectId(r?.project) !== null) : [];
+  // Issue #1359 (#1462): the workflows that stopped for a person (the snapshot's `workflowsStopped`), one to decide each: Resume or
+  // Cancel. A read in part keeps the ones it read; a snapshot without the field declares no workflow dispatcher.
+  const workflows = Array.isArray(s?.workflowsStopped?.rows) ? s.workflowsStopped.rows.filter((r) => typeof r?.dispatcher === "string" && typeof r?.wf === "string") : [];
   const dayRead = Number.isSafeInteger(s?.failures24h) && s.failures24h >= 0;
   const day = { read: dayRead, floor: dayRead && s.failures24hFloor === true, failed: dayRead ? s.failures24h : 0, refused: dayRead && Number.isSafeInteger(s.refusals24h?.count) && s.refusals24h.count > 0 ? s.refusals24h.count : 0 };
   const read = unread.length === 0;
   const noWorker = workers.none;
   // Issue #917: open questions past the read's bound still need someone; they count, and the card says so.
   const questionsMore = parkedRead ? questionsNotShown(s) : 0;
-  const clear = read && !noWorker && questions.length === 0 && questionsMore === 0 && fix === 0 && merges === 0 && roadmaps.length === 0 && day.read && !day.floor && day.failed === 0 && day.refused === 0;
-  return { questions, withCouncil, onHold, councilsUnread: s?.councilsUnreachable === true, questionsMore, answering, reported, failedRows, failedJobs, superseded, retriesAside, failingHosts, residents, roadmaps, raised, merges, fix, unread, questionsKnown: parkedRead, fixKnown: failedRead && doctorRead && registryRead && residentsRead && waitingRead && subscriptionsRead, waits, read, day, noWorker, workerKnown: (workers.online !== null && !(workers.atLeast === true && workers.online === 0)) || workers.connected > 0, clear };
+  const clear = read && !noWorker && questions.length === 0 && questionsMore === 0 && fix === 0 && merges === 0 && roadmaps.length === 0 && workflows.length === 0 && day.read && !day.floor && day.failed === 0 && day.refused === 0;
+  return { questions, withCouncil, onHold, councilsUnread: s?.councilsUnreachable === true, questionsMore, answering, reported, failedRows, failedJobs, superseded, retriesAside, failingHosts, residents, roadmaps, workflows, raised, merges, fix, unread, questionsKnown: parkedRead, fixKnown: failedRead && doctorRead && registryRead && residentsRead && waitingRead && subscriptionsRead, waits, read, day, noWorker, workerKnown: (workers.online !== null && !(workers.atLeast === true && workers.online === 0)) || workers.connected > 0, clear };
 }
 
 /** Whether a queue's active list could not be read (the snapshot's `activeUnreachable`, issue #962). */
@@ -620,7 +626,7 @@ const andList = (items) => (items.length <= 1 ? items.join("") : `${items.slice(
  */
 export function needsCountOf(need) {
   if (need === null || !need.questionsKnown) return null;
-  return { count: need.questions.length + need.questionsMore + need.roadmaps.length + need.merges + need.fix, atLeast: need.unread.length > 0 };
+  return { count: need.questions.length + need.questionsMore + need.roadmaps.length + need.workflows.length + need.merges + need.fix, atLeast: need.unread.length > 0 };
 }
 
 /**
@@ -706,7 +712,7 @@ export function overviewHeadline(view) {
   // A To do is no question a person answers (issue #1470), so it is counted by its own name.
   const todos = need.questions.filter((p) => isTodo(p.question)).length;
   const asked = need.questions.length - todos + need.questionsMore;
-  const parts = [...(asked > 0 ? [plural(asked, "question")] : []), ...(todos > 0 ? [plural(todos, "To do")] : []), ...(need.roadmaps.length > 0 ? [`${plural(need.roadmaps.length, "roadmap")} to decide`] : []), ...(need.merges > 0 ? [`${plural(need.merges, "merge")} to decide`] : []), ...(need.fix > 0 ? [`${count(need.fix)} to fix`] : [])];
+  const parts = [...(asked > 0 ? [plural(asked, "question")] : []), ...(todos > 0 ? [plural(todos, "To do")] : []), ...(need.roadmaps.length > 0 ? [`${plural(need.roadmaps.length, "roadmap")} to decide`] : []), ...(need.workflows.length > 0 ? [`${plural(need.workflows.length, "workflow")} to decide`] : []), ...(need.merges > 0 ? [`${plural(need.merges, "merge")} to decide`] : []), ...(need.fix > 0 ? [`${count(need.fix)} to fix`] : [])];
   // With no worker online the line leads with it: nothing in line runs until one starts, which needs the person first.
   const lead = `${need.noWorker ? `${NO_WORKER_TEXT} ` : ""}${parts.length > 0 ? `Needs you: ${andList(parts)}. ` : ""}`;
   if (!need.read) {
@@ -1034,6 +1040,8 @@ export function needsItemsOf(need, view, projects) {
     const page = hrefTo(view, "resident", { name: r.name }, "fleet");
     items.push({ kind: "resident", say: RESIDENT_NEED_SAYS[r.need](r), rowHref: page, act: resume ? ui.actForm({ action: "resident-resume", hidden: [["name", r.name]], label: "Resume", kind: ["sm"], icon: "play" }) : ui.btn({ href: page, kind: ["sm"], icon: "chev-r", label: "Open its page" }), ...(Number.isSafeInteger(r.at) ? { at: r.at } : {}), ref: r.name, refHref: page, title: `${r.name} ${words(r, r.fleetChat ? "fleet chat" : "resident")}`, why: NEED_WHY.resident, todo: resume ? html`<b>Resume</b> it once the cause is fixed` : "its page says what to change", acts: html`${resume ? ui.actForm({ action: "resident-resume", hidden: [["name", r.name]], label: "Resume", kind: ["sm"], icon: "play" }) : null}${ui.btn({ href: page, kind: resume ? ["sm", "ghost"] : ["sm"], icon: "chev-r", label: "Open its page" })}`, after: resume ? "Resume opens a preview first." : null });
   }
+  // Issue #1359 (#1462): a workflow that stopped for a person, the one record its page draws too (`workflowStoppedItem`).
+  for (const r of need.workflows ?? []) items.push(workflowStoppedItem(view, r));
   // Issue #1357: a roadmap that waits for a person (#1254): the move it asks for or the proposal to apply, with the flow's own
   // reason for an operator, whose page alone reads them (`roadmapWaiting`'s `first`); every role reads how much waits.
   const asked = operator && Array.isArray(view.data?.roadmapWaiting?.rows) ? new Map(view.data.roadmapWaiting.rows.map((r) => [r?.project, r?.first ?? null])) : new Map();

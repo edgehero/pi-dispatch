@@ -159,6 +159,12 @@ test("issue #1359: the events several dispatchers took today, from what each jou
   const met = meetingsOf(rows, { now: NOW });
   assert.deepEqual(met.map((m) => [m.findingId, m.ruleId, m.at, m.took.map((t) => [t.id, t.mode])]), [["f-both", "deploys", NOW - 30_000, [["infra-dispatch", "shadow"], ["release-watch", "workflow"]]]]);
   assert.deepEqual(meetingsOf([rows[0], { id: "infra-dispatch-2", mode: "shadow", journal: [ev("f-alone", NOW - 60_000)] }], { now: NOW }).map((m) => m.findingId), ["f-alone"], "two shadow dispatchers that took one event");
+  // Acted on is decided: an event written down as paused or capped made no call, so it meets nothing.
+  assert.deepEqual(meetingsOf([rows[0], { id: "infra-dispatch-2", mode: "shadow", journal: [ev("f-alone", NOW - 60_000, { phase: "paused", would: undefined }), ev("f-both", NOW - 50_000, { phase: "capped", would: undefined })] }], { now: NOW }), []);
+  // An event of today a worker of an earlier release wrote names no finding: whether another took it is not known, and said so.
+  const { meetingsRead } = await import("../src/dispatchers-view.mjs");
+  const older = meetingsRead([{ id: "infra-dispatch", mode: "shadow", journal: [ev("f-x", NOW - 60_000, { findingId: undefined })] }, { id: "night", mode: "shadow", journal: [] }], { now: NOW });
+  assert.deepEqual(older, { met: [], unnamed: 1 });
 });
 
 test("issue #1359: an agent token's copy of the dispatchers is ids, numbers and closed words: no purpose, no file words, no event field, no response id, no who", async () => {

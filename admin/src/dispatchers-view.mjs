@@ -3,9 +3,11 @@
  * the triggers file this console reads, each joined with its state in Valkey (`INT-DISPATCHER-STATE`): today's counts,
  * its pause and, on its own page, its journal.
  *
- * What each role is handed (`dispatcherForRole`): a viewer the declaration's words, the counts and each event's outcome
- * (its phase, the rule, the answer's option and probability, the proof word, the cost); an operator also the event's
- * bounded fields and a response id shortened for display. Nothing here writes; the pause and resume are
+ * What each role is handed (`dispatcherForRole`): a viewer the counts and each event's outcome (its phase, the rule, the
+ * answer's option and probability, the proof word, the cost), and the ids of the options its file gives words for; an operator
+ * also the declaration's own words (its purpose, what each option would do), the event's bounded fields and a response id
+ * shortened for display. Issue #1359: #1359's "Automations as a viewer" holds a purpose and a file's words back from a viewer,
+ * which the old DispatchersScreen card had shown. Nothing here writes; the pause and resume are
  * `console/dispatcher-actions.mjs`.
  *
  * Issue #789: a workflow dispatcher's page lists its last workflows (`INT-DISPATCHER-STATE` "Workflows") and, with
@@ -119,7 +121,7 @@ function workflowDispatcherForRole(row, role) {
   const w = d.workflow;
   return {
     id: d.id,
-    purpose: d.purpose,
+    ...(role === "operator" ? { purpose: d.purpose } : {}),
     mode: "workflow",
     ...inputsOf(row),
     model: w.step.model,
@@ -144,7 +146,7 @@ export function dispatcherForRole(row, role) {
   if (d.mode === "workflow") return workflowDispatcherForRole(row, role);
   return {
     id: d.id,
-    purpose: d.purpose,
+    ...(role === "operator" ? { purpose: d.purpose } : {}),
     mode: d.mode,
     ...inputsOf(row),
     model: d.decide.model,
@@ -154,7 +156,9 @@ export function dispatcherForRole(row, role) {
     sees: Array.isArray(d.decide.fields) ? d.decide.fields.filter((f) => typeof f === "string") : [],
     options: Object.keys(d.decide.questions.act.criteria),
     thresholds: { ...d.decide.act },
-    would: { ...d.would },
+    // The file's words for each option are an operator's; every role reads which options have them (`acting`), by their ids.
+    ...(role === "operator" ? { would: { ...d.would } } : {}),
+    acting: Object.keys(d.would ?? {}),
     limits: { decisionsPerDay: d.limits.decisionsPerDay, maxUsdPerDay: d.limits.maxUsdPerDay, maxUsdPerDayMicros: d.limits.maxUsdPerDayMicros },
     capMicros: d.capMicros,
     ...(row.state ? { today: row.state.today, open: row.state.open, paused: row.state.paused ? (role === "operator" ? row.state.paused : { by: null, at: row.state.paused.at ?? null }) : null } : { unavailable: true }),
@@ -183,7 +187,27 @@ export function dispatcherDayCap(settings, env) {
  * that woke it only until its next step (`INT-DISPATCHER-STATE`).
  */
 export function meetingsOf(rows, { now }) {
+  return meetingsRead(rows, { now }).met;
+}
+
+/** The phases of an event a dispatcher decided, a call made: what "acted on" counts. */
+const DECIDED_PHASES = Object.freeze(["answered", "review-needed", "uncertain"]);
+
+/**
+ * `meetingsOf` with what it could not tell (`unnamed`): how many of today's decided events and started workflows name no finding,
+ * which a worker of an earlier release wrote, so whether another dispatcher took the same event is not known for them.
+ */
+export function meetingsRead(rows, { now }) {
   const since = dayStartOf(now);
+  let unnamed = 0;
+  for (const row of Array.isArray(rows) ? rows : []) {
+    const items = row?.mode === "workflow" ? (Array.isArray(row.workflows) ? row.workflows : []).filter((wf) => Number.isSafeInteger(wf.startedAt) && wf.startedAt >= since) : (Array.isArray(row?.journal) ? row.journal : []).filter((e) => Number.isSafeInteger(e.at) && e.at >= since && DECIDED_PHASES.includes(e.phase));
+    unnamed += items.filter((x) => typeof x.findingId !== "string").length;
+  }
+  return { met: meetingsOfNamed(rows, since), unnamed };
+}
+
+function meetingsOfNamed(rows, since) {
   const byFinding = new Map();
   const take = (findingId, at, ruleId, entry) => {
     if (typeof findingId !== "string") return;
@@ -196,7 +220,8 @@ export function meetingsOf(rows, { now }) {
     if (row?.mode === "workflow") {
       for (const wf of Array.isArray(row.workflows) ? row.workflows : []) if (Number.isSafeInteger(wf.startedAt) && wf.startedAt >= since) take(wf.findingId, wf.startedAt, wf.startedBy, { id: row.id, mode: "workflow", workflow: wf });
     } else {
-      for (const event of Array.isArray(row?.journal) ? row.journal : []) if (Number.isSafeInteger(event.at) && event.at >= since) take(event.findingId, event.at, event.ruleId, { id: row.id, mode: row?.mode ?? "shadow", event });
+      // Acted on: decided, a call made. An event written down as paused, capped or refused at the door was not acted on.
+      for (const event of Array.isArray(row?.journal) ? row.journal : []) if (Number.isSafeInteger(event.at) && event.at >= since && DECIDED_PHASES.includes(event.phase)) take(event.findingId, event.at, event.ruleId, { id: row.id, mode: row?.mode ?? "shadow", event });
     }
   }
   return [...byFinding.values()].filter((m) => new Set(m.took.map((t) => t.id)).size > 1).sort((a, b) => b.at - a.at);
@@ -223,16 +248,24 @@ export function makeDispatchersService({ redis, triggersPath, now = Date.now, re
     }
     catch (error) { return { invalid: true, ...(error?.newer === true ? { newer: true } : {}) }; }
   }
+  /**
+   * The pause as the worker judges it, by the key being there (issue #1359): one whose record does not parse still pauses the
+   * dispatcher, so it reads as paused with no one and no time (`unreadable`), never as not paused.
+   */
+  async function pausedOf(id) {
+    const { row, raw } = await store.pauseRaw(id);
+    return row ?? (raw !== null ? { by: null, at: null, unreadable: true } : null);
+  }
   async function stateOf(id, mode = "shadow") {
     if (!store) return null;
     if (mode === "workflow") {
       try {
-        const [open, paused] = await Promise.all([workflows.open(id), store.pause(id)]);
+        const [open, paused] = await Promise.all([workflows.open(id), pausedOf(id)]);
         return { open: open.length, paused };
       } catch { return null; }
     }
     try {
-      const [today, open, paused] = await Promise.all([store.day(id, utcDay(now())), store.openCount(id), store.pause(id)]);
+      const [today, open, paused] = await Promise.all([store.day(id, utcDay(now())), store.openCount(id), pausedOf(id)]);
       return { today, open, paused };
     } catch { return null; }
   }
@@ -252,6 +285,28 @@ export function makeDispatchersService({ redis, triggersPath, now = Date.now, re
   const capOf = () => { try { return dayCap() ?? { unread: true }; } catch { return { unread: true }; } };
   return {
     block,
+    /**
+     * Issue #1359 (#1462): the workflows that stopped for a person, for Needs you, one need each, read as the worker keeps them
+     * (each workflow dispatcher's open set, whose records say `review`). `{ rows: [{ dispatcher, wf, reason, step, at,
+     * spentMicros }] }` the newest first; `{ none: true }` where no workflow dispatcher is declared; `unreadable` where the file
+     * or a dispatcher's set could not be read, its rows then the ones that were. Ids, numbers, an amount and a closed reason.
+     */
+    async stopped() {
+      const read = block();
+      if (read.unreadable || read.invalid) return { rows: [], unreadable: "file" };
+      const flows = Object.values(read.entries ?? {}).filter((d) => d?.mode === "workflow");
+      if (flows.length === 0) return { none: true };
+      if (!workflows) return { rows: [], unreadable: "no-valkey" };
+      const rows = [];
+      let unread = false;
+      for (const d of flows) {
+        try {
+          for (const r of await workflows.open(d.id)) if (r?.phase === "review") rows.push({ dispatcher: d.id, wf: r.wfId, reason: typeof r.reason === "string" ? r.reason : null, step: Number.isSafeInteger(r.step) ? r.step : 0, at: Number.isSafeInteger(r.updatedAt) ? r.updatedAt : null, spentMicros: Number.isSafeInteger(r.spentMicros) ? r.spentMicros : 0, wakeEvents: ids(r.wakeEvents).slice(0, 16) });
+        } catch { unread = true; }
+      }
+      rows.sort((a, b) => (b.at ?? 0) - (a.at ?? 0));
+      return { rows, ...(unread ? { unreadable: "valkey" } : {}) };
+    },
     async list(role) {
       const read = block();
       if (!read.entries) return { ...read, rows: [] };
@@ -272,7 +327,8 @@ export function makeDispatchersService({ redis, triggersPath, now = Date.now, re
         const row = dispatcherForRole({ declaration, rulesOff: read.rulesOff, state, ...(today ?? {}) }, role);
         return { ...row, ...(today === null ? { todayUnread: true } : {}), ...(today?.journalCut ? { journalCut: true } : {}) };
       }));
-      return { rows, dayCap: capOf(), meet: meetingsOf(rows, { now: now() }), now: now(), ...(store ? {} : { stateUnavailable: true }) };
+      const { met, unnamed } = meetingsRead(rows, { now: now() });
+      return { rows, dayCap: capOf(), meet: met, meetUnnamed: unnamed, now: now(), ...(store ? {} : { stateUnavailable: true }) };
     },
     async one(id, role, { wf = null } = {}) {
       const why = dispatcherIdRefusal(id);
@@ -322,10 +378,13 @@ export function makeDispatchersService({ redis, triggersPath, now = Date.now, re
       if (!workflows) return { unreadable: "no-valkey" };
       try { return { row: await workflows.read(id, wfId) }; } catch { return { unreadable: "error" }; }
     },
-    /** A person's pause, resume or cancel of one workflow (the worker's `controlWorkflow`, one compare-and-set). */
-    async controlWorkflow(declaration, wfId, action) {
+    /**
+     * A person's pause, resume or cancel of one workflow (the worker's `controlWorkflow`, one compare-and-set), on the record
+     * as its preview read it (`expectGen`, issue #1359): one written since is refused with `changed`.
+     */
+    async controlWorkflow(declaration, wfId, action, { expectGen = null } = {}) {
       if (!workflows) return { unreadable: "no-valkey" };
-      try { return await controlWorkflow(workflows, { dispatcher: declaration, wfId, action, now }); } catch { return { unreadable: "error" }; }
+      try { return await controlWorkflow(workflows, { dispatcher: declaration, wfId, action, now, expectGen }); } catch { return { unreadable: "error" }; }
     },
   };
 }
@@ -381,6 +440,19 @@ function agentRow(r) {
  * counts and phases, its events by their ids, numbers and closed words, and its workflows the same way. Never its purpose, the
  * words its file gives an option, an event's fields, a response id, who paused it or what waits for a step.
  */
+/**
+ * An agent token's copy of the workflows that stopped for a person (`stopped()`, the snapshot's `workflowsStopped`): ids, step
+ * numbers, times, an amount and the catalog's reason codes, each checked, never a word of the triggers file.
+ */
+export function agentWorkflowsStopped(value) {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) return undefined;
+  if (value.none === true) return { none: true };
+  const rows = (Array.isArray(value.rows) ? value.rows : []).slice(0, 200).filter((r) => DISPATCHER_ID_RE.test(r?.dispatcher ?? "") && WORKFLOW_ID_RE.test(r?.wf ?? "")).map((r) => ({
+    dispatcher: r.dispatcher, wf: r.wf, reason: word(r.reason), step: n(r.step) ?? 0, at: n(r.at), spentMicros: n(r.spentMicros) ?? 0, wakeEvents: ids(r.wakeEvents),
+  }));
+  return { rows, ...(typeof value.unreadable === "string" ? { unreadable: true } : {}) };
+}
+
 export function agentDispatchers(value) {
   if (value === null || typeof value !== "object" || Array.isArray(value)) return undefined;
   const yes = (v) => (v === undefined || v === null || v === false ? null : true);
@@ -388,7 +460,7 @@ export function agentDispatchers(value) {
     const rows = (Array.isArray(value.list.rows) ? value.list.rows : []).map(agentRow).filter(Boolean);
     const cap = value.list.dayCap;
     const at = n(value.list.now);
-    return kept({ rows, unreadable: yes(value.list.unreadable), invalid: yes(value.list.invalid), newer: yes(value.list.newer), stateUnavailable: yes(value.list.stateUnavailable), now: at, dayCap: cap && typeof cap === "object" ? kept({ capMicros: n(cap.capMicros), unset: yes(cap.unset), invalid: yes(cap.invalid), unread: yes(cap.unread) }) : null, ...(Array.isArray(value.list.meet) && at !== null ? { meet: meetingsOf(rows, { now: at }) } : {}) });
+    return kept({ rows, unreadable: yes(value.list.unreadable), invalid: yes(value.list.invalid), newer: yes(value.list.newer), stateUnavailable: yes(value.list.stateUnavailable), now: at, dayCap: cap && typeof cap === "object" ? kept({ capMicros: n(cap.capMicros), unset: yes(cap.unset), invalid: yes(cap.invalid), unread: yes(cap.unread) }) : null, ...(Array.isArray(value.list.meet) && at !== null ? (() => { const { met, unnamed } = meetingsRead(rows, { now: at }); return { meet: met, meetUnnamed: unnamed }; })() : {}) });
   })() : null;
   const one = value.one && typeof value.one === "object" ? kept({ row: agentRow(value.one.row), refusal: yes(value.one.refusal), missing: yes(value.one.missing), unreadable: yes(value.one.unreadable), invalid: yes(value.one.invalid), journalUnavailable: yes(value.one.journalUnavailable), workflowsUnavailable: yes(value.one.workflowsUnavailable), wfMissing: yes(value.one.wfMissing) }) : null;
   return kept({ unavailable: yes(value.unavailable), list, one });

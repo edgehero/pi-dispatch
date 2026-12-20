@@ -6651,6 +6651,11 @@ export function createFleetReader(
     return { rows, ...(told === null ? { councilsUnread: true } : {}) };
   };
 
+  // Issue #1359: the dispatchers' overview says what they spent today against the deployment's own day cap, read as every
+  // dollar window is (its settings over its environment), and not known where either is refused. One service, for the
+  // pages and for the snapshot's read of the workflows that stopped for a person (Needs you, #1462).
+  const dispatchersService = makeDispatchersService({ redis, triggersPath: paths.triggersPath, now: nowFn, dayCap: () => dispatcherDayCap(readSettingsView({ settingsFile: paths.settingsFile, fs }), dollarEnvFn()) });
+
   return {
     watch,
     // Issue #1394: the named locks the triggers file names, who holds each and who waits (`readLocks`).
@@ -6658,9 +6663,7 @@ export function createFleetReader(
     // Issue #1325: what no snapshot holds of the bounds a job meets (the canary's lease, its models' cooldowns, its locks, an
     // event's ten-minute window), in one round trip of reads (`readAppliesNow`). Null where Valkey did not answer.
     appliesNow: (needs, { timeoutMs = FLEET_READ_TIMEOUT_MS } = {}) => readAppliesNow(redis, needs, { timeoutMs }),
-    // Issue #1359: the dispatchers' overview says what they spent today against the deployment's own day cap, read as every
-    // dollar window is (its settings over its environment), and not known where either is refused.
-    dispatchers: makeDispatchersService({ redis, triggersPath: paths.triggersPath, now: nowFn, dayCap: () => dispatcherDayCap(readSettingsView({ settingsFile: paths.settingsFile, fs }), dollarEnvFn()) }),
+    dispatchers: dispatchersService,
     mergeGate: makeMergeGateService({ redis }),
     // Issue #1309: an item's work record, for the run page's This work and the agent tools' dispatch_work.
     work: makeWorkService({ redis, folderTask: async (item) => { const got = await folderTaskService.read(item); if (got.unreadable) throw new Error("the task could not be read"); return got.task; } }),
@@ -6834,6 +6837,8 @@ export function createFleetReader(
       // Issue #1136: the residents the triggers file declares, each joined with what its worker keeps in Valkey, started
       // here beside the other reads and bounded on its own (`RESIDENTS_READ_MS`); a file with no residents reads nothing.
       const residentsRead = readResidentsView({ triggersPath: paths.triggersPath, redis, fs, now: nowFn() }).catch(() => ({ state: "read", rows: [], unreadable: "error" }));
+      // Issue #1359 (#1462): the workflows that stopped for a person, one need each, bounded on their own beside the residents'.
+      const stoppedRead = withTimeout(dispatchersService.stopped(), FLEET_READ_TIMEOUT_MS, { rows: [], unreadable: "timeout" }).catch(() => ({ rows: [], unreadable: "error" }));
       const preview = opts?.switchQueues === true ? await switchPreviewQueues(opts?.queue, { lookupBound: opts?.switchLookupBound === true, stopUnanswered: opts?.stopUnanswered === true }) : null;
       // The registry as THIS snapshot's own read saw it (`fleetRead`'s view, issue #1036), beside the queues that read
       // named. Every mark below that speaks of the registry is this value's, never the reader's variables, which
@@ -7231,6 +7236,8 @@ export function createFleetReader(
         // Issue #1136: the residents (`readResidentsView`): `{ state, rows, unreadable }`, each row its entry's facts beside
         // its status, stored pause, lease holder, newest segments and a model side's day spend.
         residents: await residentsRead,
+        // Issue #1359 (#1462): the workflows that stopped for a person (`stopped()`), Needs you's; absent where none is declared.
+        ...(await stoppedRead.then((got) => (got?.none === true ? {} : { workflowsStopped: got }))),
         // Issue #712: each host's last published doctor run, `{ hosts, more }` or `{ unreachable }`, through the worker's
         // own allowlist (`readDoctorResults`). Labels are another host's redacted text: every surface escapes them.
         doctor: await doctorResults(),

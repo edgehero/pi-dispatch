@@ -4149,13 +4149,16 @@ live: Reload reads them again.
 
 **Every dispatcher**, with none chosen: their numbers (how many, by mode; what each does now: at work, waits, waits for a person,
 reads its rules, paused; decisions and steps today; what they all spent today against the deployment's own day cap where it
-sets one; proposals, which wait for #1268), then **Today**, a lane each from the first thing of the day to the hours after
+sets one; proposals, which wait for #1268; a floor, "at least", where a workflow dispatcher's last 50 workflows all changed
+today), then **Today**, a lane each from the first thing of the day to the hours after
 now in UTC (a decision that would have started something, one that started nothing, a step at work, a wait or the pause now),
-**Each one** (its purpose, what it reads, its model, its day or its workflows, its newest line, Open, and for an operator Pause
+**Each one** (for an operator its purpose; what it reads, its model, its day or its workflows, its newest line, Open, and for an operator Pause
 or Resume) with **How to add one** (a person writes it in the triggers file's `dispatchers` block, until New automation offers
 Learning), and **Where they meet**: which watch rule each reads, the events two or more of them took today (each names the
-watch store's id of its event, so the event's own finding is linked), and the proposals they would both make, a tile naming
-#1268. An event that only woke a workflow is not counted: a workflow keeps what woke it until its next step.
+watch store's id of its event, so the event's own finding is linked; an event written down as paused or capped made no call
+and is not counted, and one a worker of an earlier release wrote names no finding, which is said as not known), and the
+proposals they would both make, a tile naming #1268. An event that only woke a workflow is not counted: a workflow keeps what
+woke it until its next step.
 
 **One in shadow** (`?id=`): **Its journal**, newest first, each event with its rule and matches, what was asked and the
 answer, what it would have done in the file's words, the proof (*answered* with the provider's response id, or *uncertain*,
@@ -4169,12 +4172,18 @@ naming #1268 in the place pi suggests will take once a dispatcher may propose (#
 steps, next wake, spend and when it last changed; the chosen one's steps, each the fresh job it was with its run linked (a
 step a worker of an earlier release wrote names none), each wake between them, the wait now and the step to come, and for an
 operator what waits for its next step; how it runs; its totals against its limits (steps, age, spend, wakes this hour,
-checkpoint); its checkpoint, by the step that wrote it and its size, never its words; and what a workflow can be, its eight
-states. A workflow that stopped for a person says why where Waiting would stand, that the events it waits for start nothing
-until a person resumes or cancels it, with Resume and Cancel beside it.
+checkpoint); its checkpoint, by the step that wrote it and its size, never its words; what a workflow can be, its eight
+states; and **What it would change**, the tile naming #1268. A paused workflow says that the events it waits for start
+nothing until a person resumes or cancels it. A workflow that stopped for a person is a **Needs you** item (*Workflow
+stopped*, a decision): the one record Home, the Tasks board's Needs you lane, Needs you and its own page draw where Waiting
+would stand, with why in the reason catalog's words, what it spent, that the events it waits for start nothing, and Resume
+and Cancel; its dispatcher's row on Automations counts it. The snapshot reads them from each workflow dispatcher's open
+workflows (`workflowsStopped`); a read that failed is a read Needs you says it could not make, never All clear.
 
-A viewer reads every count, each event's rule, answer, proof and cost, and a workflow's steps, waits and totals; an event's
-fields, a response id, who paused a dispatcher, what waits for a step and every button are an operator's. An agent token's
+A viewer reads every count, each event's rule, the option it answered (by its id), proof and cost, and a workflow's steps,
+waits and totals; a dispatcher's purpose, the triggers file's words for each option, an event's fields, a response id, who
+paused a dispatcher, what waits for a step and every button are an operator's (#1359's "Automations as a viewer", which the
+older DispatchersScreen card, showing the purpose, gave way to). An agent token's
 page, and the fleet chat's read, hold ids, numbers, amounts and closed words alone: never a dispatcher's purpose or its
 file's words for an option.
 
@@ -4183,7 +4192,12 @@ usual preview, Confirm and audit-before-write pipeline; the fleet chat can only 
 so its press applies it at once with its Undo, and it never writes over a pause stored since its preview. Its Resume, and a
 workflow's, spend again, so each is a paid preview: a dispatcher's says what it may decide and spend a day and clears only
 the pause it read, and a workflow's says what its next step may cost and where its totals go on from. A workflow's Pause
-previews too. Cancel is red, its way out says Keep it, and it has no Undo: its checkpoint is deleted. A workflow is named
+previews too. Each workflow act carries the record's `gen` its preview read, and the worker refuses a record written since
+(a step that ran, a wake, another person): nothing is changed and the confirm says so. A workflow's Resume is refused where
+its next step would stop it for a person again at once (its steps, dollars, age or wakes this hour spent), and says so where
+its dispatcher is paused: the step then waits until a person resumes the dispatcher. A paid Confirm names what it may spend.
+A pause whose stored record does not parse still pauses the dispatcher, as the worker judges it; the page says so, and its
+Resume clears it. Cancel is red, its way out says Keep it, and it has no Undo: its checkpoint is deleted. A workflow is named
 `wf-` and the first six characters of its id. None of them writes the `dispatchers` block, which is edited by hand.
 
 A trigger page's **Merge grant** card (issue #834, [merge grants](merge-grant.md)) offers an operator one button:

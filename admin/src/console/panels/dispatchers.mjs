@@ -18,9 +18,10 @@ import * as ui from "../kit.mjs";
 import { canAct, clockHtml, exactTimeHtml, usdText } from "./common.mjs";
 import { REASONS } from "@edgehero/pi-dispatch/reason-catalog";
 import { hrefOf } from "../addresses.mjs";
-import { DISPATCHER_JOURNAL_ROWS, dayStartOf } from "../../dispatchers-view.mjs";
+import { DISPATCHER_JOURNAL_ROWS, DISPATCHER_WORKFLOW_ROWS, dayStartOf } from "../../dispatchers-view.mjs";
 import { providerPlanOrKey } from "../../pool-cost-words.mjs";
 import { shortWorkflowId } from "../dispatcher-actions.mjs";
+import { NEED_WHY, needItemHtml } from "../needs-you.mjs";
 
 /** The words of the card the pages draw, in one place: the ledger cites them, and a test holds the pages to them. */
 export const DISPATCHER_WORDS = Object.freeze({
@@ -30,8 +31,9 @@ export const DISPATCHER_WORDS = Object.freeze({
   steps: "Steps today",
   all: "All of it",
   proposals: "Proposals",
-  proposalsNone: "none yet",
-  proposalsWait: "they wait for #1268",
+  // #1462: no dispatcher may propose before #1268, so the number is not "none", which would be a fact about proposals.
+  proposalsNone: "waits for #1268",
+  proposalsWait: "what a dispatcher would change",
   today: "Today",
   keyNext: "would have started something",
   keyTick: "did nothing",
@@ -78,9 +80,9 @@ export const DISPATCHER_WORDS = Object.freeze({
   fileTitle: "The triggers file does not load",
   file: "Its watch rules, sources and dispatchers are not shown. This is not an empty list.",
   fileUnreadTitle: "The triggers file could not be read",
-  viewer: "You read what each dispatcher decided and what its workflows did. The words of an event, and of a job, are an operator's.",
-  stays: "every count; the journal's rule, answer, proof and cost; a workflow's steps, waits and totals",
-  held: "what the decision model saw, an event's fields, response ids, who paused it, what waits for a step, and every button",
+  viewer: "You read what each dispatcher decided and what its workflows did. The words of its file, of an event and of a job are an operator's.",
+  stays: "every count; the journal's rule, the option it answered, its proof and cost; a workflow's steps, waits and totals",
+  held: "its purpose and its file's words for each option, what the decision model saw, an event's fields, response ids, who paused it, what waits for a step, and every button",
   agent: "An agent token reads ids and counts only: each dispatcher's id, its rules, models, numbers and phases. Its purpose, what it would do in its file's words and who paused it are held back. Pause, Resume and Cancel are a person's.",
 });
 
@@ -89,7 +91,7 @@ export const WORKFLOW_STATES = Object.freeze([
   Object.freeze({ phases: ["waiting"], tone: "idle", icon: "hourglass", word: "Waiting", means: "For a time, an event, or the first of both. No container and no slot." }),
   Object.freeze({ phases: ["starting", "woken", "running"], tone: "running", icon: "running", word: "Running a step", means: "A fresh, read-only job, with a hold and credentials of its own." }),
   Object.freeze({ phases: ["review"], tone: "attention", icon: "attention", word: "Stopped for a person", means: "A step failed, asked for a person, or ended without proof of what it cost. Until you resume or cancel it, the events it waits for start nothing." }),
-  Object.freeze({ phases: ["paused"], tone: "attention", icon: "pause", word: "Paused", means: "No wake starts a step. Resume wakes it at once." }),
+  Object.freeze({ phases: ["paused"], tone: "attention", icon: "pause", word: "Paused", means: "No wake starts a step, and the events it waits for start nothing. Resume wakes it at once." }),
   Object.freeze({ phases: ["refused"], tone: "refused", icon: "refused", word: "Refused on wake", means: "It was not let in again, before any spend: its dispatcher's step, waits or inputs had changed. The workflow ends." }),
   Object.freeze({ phases: ["finished"], tone: "ok", icon: "done", word: "Finished", means: "Its last step said so. Its checkpoint and its steps' records stay." }),
   Object.freeze({ phases: ["expired"], tone: "idle", icon: "clock", word: "Expired", means: "It passed its age limit. Its checkpoint is deleted; its steps keep their records." }),
@@ -186,6 +188,12 @@ function spentToday(row, since) {
   }
   return micros;
 }
+/**
+ * Whether a workflow dispatcher's numbers of today are a floor (issue #1359): its page reads its last `DISPATCHER_WORKFLOW_ROWS`
+ * workflows, so where that many were read and the oldest of them changed today, an older one may have run a step today too.
+ */
+const todayCut = (row, since) => row?.mode === "workflow" && Array.isArray(row.workflows) && row.workflows.length >= DISPATCHER_WORKFLOW_ROWS && n(row.workflows.at(-1)?.updatedAt) >= since;
+const atLeast = (cut, words) => (cut ? `at least ${words}` : words);
 const stepsToday = (row, since) => rows(row.workflows).reduce((sum, w) => sum + rows(w.steps).filter((s) => n(s.endedAt) >= since).length + (w.phase === "running" ? 1 : 0), 0);
 
 /** The Pause or Resume form of one dispatcher, an operator's on a console that takes changes, or null. */
@@ -203,6 +211,7 @@ function pauseForm(view, row, { kind = ["sm", "ghost"], named = false } = {}) {
 function pausedWords(view, row, { whole = false } = {}) {
   const at = Number.isSafeInteger(row.paused?.at) ? row.paused.at : null;
   const who = typeof row.paused?.by === "string" && row.paused.by !== "" ? row.paused.by : null;
+  if (row.paused?.unreadable === true) return html`Paused, by a pause whose record this console cannot read. ${DISPATCHER_WORDS.pausedWords}`;
   return html`Paused${who ? ` by ${who}` : ""}${at ? html` at ${whole ? exactTimeHtml(at) : clockHtml(at, view.now)}` : null}. ${DISPATCHER_WORDS.pausedWords}`;
 }
 
@@ -229,9 +238,9 @@ export function dispatchersCount(view) {
   const nowBig = paused > 0 ? `${num(paused)} paused` : parts[0] ?? "none";
   const nowSmall = [...(paused > 0 ? parts : parts.slice(1)), paused > 0 ? null : "none paused"].filter(Boolean).join(", ");
   const spends = all.map((r) => spentToday(r, since));
-  const known = spends.every((s) => s !== null);
+  const known = spends.every((s) => s !== null) && !all.some((r) => todayCut(r, since));
   const sum = spends.reduce((a, s) => a + (s ?? 0), 0);
-  const whose = (group, micros) => `${group.length === 1 ? group[0].id : `${plural(group.length, "dispatcher")}`}, for ${usdText(micros)}`;
+  const whose = (group, micros, cut = false) => `${group.length === 1 ? group[0].id : `${plural(group.length, "dispatcher")}`}, for ${atLeast(cut, usdText(micros))}`;
   const decided = shadow.length === 0 ? null : (() => {
     const read = shadow.filter((r) => r.today);
     if (read.length < shadow.length) return [DISPATCHER_WORDS.decided, "not known", "its counts could not be read"];
@@ -241,7 +250,8 @@ export function dispatchersCount(view) {
   })();
   const steps = flows.length === 0 ? null : (() => {
     if (flows.some((r) => !Array.isArray(r.workflows))) return [DISPATCHER_WORDS.steps, "not known", "its workflows could not be read"];
-    return [DISPATCHER_WORDS.steps, num(flows.reduce((a, r) => a + stepsToday(r, since), 0)), whose(flows, flows.reduce((a, r) => a + spentToday(r, since), 0))];
+    const cut = flows.some((r) => todayCut(r, since));
+    return [DISPATCHER_WORDS.steps, atLeast(cut, num(flows.reduce((a, r) => a + stepsToday(r, since), 0))), whose(flows, flows.reduce((a, r) => a + spentToday(r, since), 0), cut)];
   })();
   const cap = list.dayCap ?? { unread: true };
   const against = Number.isSafeInteger(cap.capMicros) ? `of the deployment's ${usdText(cap.capMicros)} today` : cap.unset ? "today; the deployment sets no day cap" : cap.invalid ? "today; the deployment's day cap does not load" : "today; the deployment's day cap is not known here";
@@ -341,8 +351,9 @@ export function dispatchersToday(view) {
   const labels = html`<ul class="aw-l">${lanes.map(({ row }) => html`<li>${ui.icon("flows", { size: "sm" })}<b>${row.id}</b><small>${row.paused ? "paused" : row.mode === "workflow" ? "in steps" : "in shadow"}</small></li>`)}</ul>`;
   const key = html`<p class="aw-key"><span><i class="aw-k aw-k--next"></i>${DISPATCHER_WORDS.keyNext}</span><span><i class="aw-k aw-k--tick"></i>${DISPATCHER_WORDS.keyTick}</span><span><i class="aw-k aw-k--step"></i>${DISPATCHER_WORDS.keyStep}</span><span><i class="aw-k aw-k--quiet"></i>${DISPATCHER_WORDS.keyQuiet}</span></p>`;
   const cut = all.filter((r) => r.journalCut).map((r) => r.id);
+  const flowCut = all.filter((r) => todayCut(r, dayStartOf(now))).map((r) => r.id);
   const unread = all.filter((r) => r.todayUnread || r.unavailable).map((r) => r.id);
-  const notes = [cut.length ? note(`${andList(cut)} ${cut.length === 1 ? "draws" : "draw"} its newest events of today; its counts above are the whole day's.`) : null, unread.length ? note(`What ${andList(unread)} did today could not be read: ${unread.length === 1 ? "its lane is" : "their lanes are"} empty for that reason, not for having done nothing.`) : null];
+  const notes = [cut.length ? note(`${andList(cut)} ${cut.length === 1 ? "draws" : "draw"} its newest events of today; its counts above are the whole day's.`) : null, flowCut.length ? note(`${andList(flowCut)} ${flowCut.length === 1 ? "draws" : "draw"} its last ${DISPATCHER_WORKFLOW_ROWS} workflows, all changed today: an older one may have run a step today too.`) : null, unread.length ? note(`What ${andList(unread)} did today could not be read: ${unread.length === 1 ? "its lane is" : "their lanes are"} empty for that reason, not for having done nothing.`) : null];
   return cardHtml({ title: DISPATCHER_WORDS.today, sub: `a lane each, ${utcClock(start)} to ${utcClock(end)} UTC`, body: html`<div class="aw">${labels}${svg}</div>${key}${notes}` });
 }
 
@@ -356,7 +367,7 @@ export function dispatchersEach(view) {
   const cards = all.map((row) => {
     const s = stateOf(row);
     const pairs = row.mode === "workflow"
-      ? [["Reads", andList(rows(row.inputs))], ["Model", `${modelName(row.model)}, at most $${row.maxCostUsd} a step`], ["Workflows", row.unavailable ? "not known" : `${num(n(row.open))} open, at most ${num(n(row.workflow?.limits?.maxActive))}`], ["Paid today", spentToday(row, since) === null ? "not known" : usdText(spentToday(row, since))]]
+      ? [["Reads", andList(rows(row.inputs))], ["Model", `${modelName(row.model)}, at most $${row.maxCostUsd} a step`], ["Workflows", row.unavailable ? "not known" : `${num(n(row.open))} open, at most ${num(n(row.workflow?.limits?.maxActive))}`], ["Paid today", spentToday(row, since) === null ? "not known" : atLeast(todayCut(row, since), usdText(spentToday(row, since)))]]
       : [["Reads", andList(rows(row.inputs))], ["Model", `${modelName(row.model)}, a fresh container a decision`], ["Decisions today", row.today ? `${num(n(row.today.decisions))} of ${num(n(row.limits?.decisionsPerDay))}` : "not known"], ["Paid today", row.today ? `${usdText(spentToday(row, since))} of $${row.limits?.maxUsdPerDay}` : "not known"]];
     const last = lastWords(row, view);
     const open = ui.btn({ href: pageHref(row.id), kind: "sm", label: "Open" });
@@ -414,11 +425,16 @@ export function dispatchersMeet(view) {
   };
   const items = met.slice(0, 8).map((m) => html`<li><span class="wf-act__t">${clockHtml(m.at, view.now)}</span>${ui.icon("box", { size: "sm" })}<span><b>${m.ruleId ?? "an event"}</b>${fields(m)}. ${took(m)}${m.ruleId && m.findingId ? html`. <a class="link" href="${hrefOf("watch-board", { rule: m.ruleId, finding: m.findingId })}">Its finding</a>` : null}</span></li>`);
   const unread = all.some((r) => r.todayUnread || r.unavailable);
+  // Events a worker of an earlier release wrote name no finding: whether another dispatcher took them is not known (#1359).
+  const unnamed = n(list.meetUnnamed);
+  const older = unnamed > 0 ? note(`${plural(unnamed, "event")} of today ${unnamed === 1 ? "names" : "name"} no finding (a worker of an earlier release wrote ${unnamed === 1 ? "it" : "them"}), so whether another dispatcher took ${unnamed === 1 ? "it" : "them"} too is not known.`) : null;
   const right = all.length < 2
     ? html`<h4 class="wf-h4">Events ${several} acted on today</h4>${say("There is one dispatcher, so no event meets another.")}`
     : unread && met.length === 0
       ? html`<h4 class="wf-h4">Events ${several} acted on today</h4>${say("Not known: what each did today could not be read. This is not none.")}`
-    : html`<h4 class="wf-h4">Events ${several} acted on today: ${num(met.length)}</h4>${met.length ? html`<ol class="wf-act">${items}</ol>${met.length > 8 ? note(`The newest 8 of ${num(met.length)}.`) : null}` : say("None yet today.")}${note("An event that only woke a workflow is not counted: a workflow keeps what woke it until its next step.")}`;
+      : unnamed > 0 && met.length === 0
+        ? html`<h4 class="wf-h4">Events ${several} acted on today</h4>${say("Not known yet.")}${older}`
+    : html`<h4 class="wf-h4">Events ${several} acted on today: ${num(met.length)}</h4>${met.length ? html`<ol class="wf-act">${items}</ol>${met.length > 8 ? note(`The newest 8 of ${num(met.length)}.`) : null}` : say("None yet today.")}${older}${note("An event that only woke a workflow is not counted: a workflow keeps what woke it until its next step.")}`;
   return cardHtml({ title: DISPATCHER_WORDS.meet, body: html`<div class="wf-two"><div><h4 class="wf-h4">${DISPATCHER_WORDS.reads}</h4>${table}</div><div>${right}</div></div>${tile(null, DISPATCHER_WORDS.merged, DISPATCHER_WORDS.mergedWords)}` });
 }
 
@@ -448,7 +464,8 @@ function wouldOf(event, row) {
   if (event.phase === "review-needed") return "nothing, left for a person";
   if (event.phase === "capped") return "nothing: its day limit held it";
   if (event.phase === "paused") return "nothing: paused";
-  if (event.phase === "refused" || event.phase === "lost") return `nothing: ${REASONS[event.reason]?.sentence ? event.reason : "not decided"}`;
+  // A reason is said in the catalog's words, never as its code (issue #1359).
+  if (event.phase === "refused" || event.phase === "lost") return `nothing: ${REASONS[event.reason]?.sentence ?? "not decided"}`;
   return "nothing";
 }
 
@@ -527,7 +544,7 @@ export function dispatcherLearn(view) {
   const inputs = rows(row.inputs);
   const off = rows(row.inputsOff);
   const reads = html`the watch ${inputs.length === 1 ? "rule" : "rules"} ${inputs.map((rule, i) => html`${i === 0 ? null : i === inputs.length - 1 ? " and " : ", "}<a class="link" href="${watchHref(rule)}">${rule}</a>${off.includes(rule) ? " (switched off: it admits no event until it is on again)" : null}`)}`;
-  const may = acting.length ? `nothing yet. What it would do: ${andList(acting.map((o) => (typeof row.would?.[o] === "string" ? row.would[o] : `what its file says for ${o}`)))}` : "nothing yet";
+  const may = acting.length ? `nothing yet. Later, only what its file says: ${andList(acting.map((o) => (typeof row.would?.[o] === "string" ? row.would[o] : `for ${o}`)))}` : "nothing yet";
   const end = pauseForm(view, row, { kind: ["sm"] });
   return cardHtml({ title: `${row.id}, learning`, sub: row.paused ? "paused" : "in shadow", end, body: html`${stats([
     ["Events admitted", t ? num(n(t.admitted)) : "not known", t ? `today, by ${plural(inputs.length, "watch rule")}` : "its counts could not be read"],
@@ -591,15 +608,16 @@ export function dispatcherSteps(view) {
   steps.forEach((s, i) => {
     items.push(stepItem(view, wf, s));
     const woke = rows(wf.wakes).find((t) => t >= n(s.endedAt) && (i === steps.length - 1 || t <= n(steps[i + 1].startedAt ?? steps[i + 1].endedAt)));
-    if (Number.isSafeInteger(woke) && (i < steps.length - 1 || ["woken", "running", "starting"].includes(wf.phase))) items.push(html`<li class="wf-step wf-step--done">${ui.icon("clock", { size: "sm" })}<span><b>Woke at ${clockHtml(woke, view.now)}</b><span class="wf-stepnote">It was let in again through every gate: the same step, its limits, no pause</span></span></li>`);
+    // A wake is drawn as let in once its step runs or has run: while it is still in line, no gate has been passed yet.
+    if (Number.isSafeInteger(woke) && (i < steps.length - 1 || wf.phase === "running")) items.push(html`<li class="wf-step wf-step--done">${ui.icon("clock", { size: "sm" })}<span><b>Woke at ${clockHtml(woke, view.now)}</b><span class="wf-stepnote">It was let in again through every gate: the same step, its limits, no pause</span></span></li>`);
   });
   const next = n(wf.step) + (wf.phase === "running" ? 0 : 1);
   const L = row.workflow?.limits ?? {};
   if (wf.phase === "running") items.push(html`<li class="wf-step wf-step--now">${ui.icon("running", { size: "sm" })}<span><b>Step ${num(n(wf.step))} at work${Number.isSafeInteger(wf.stepStartedAt) ? html` since ${clockHtml(wf.stepStartedAt, view.now)}` : null}</b><span class="wf-stepnote">A fresh read-only job, at most $${row.maxCostUsd}; ${usdText(n(wf.heldMicros))} held for it</span></span></li>`);
   else if (wf.phase === "waiting") items.push(html`<li class="wf-step wf-step--now">${ui.icon("hourglass", { size: "sm" })}<span><b>Waiting${steps.length ? html` since ${clockHtml(steps.at(-1).endedAt, view.now)}` : null}</b><span class="wf-stepnote">${Number.isSafeInteger(wf.wakeAt) ? html`Until ${clockHtml(wf.wakeAt, view.now)}` : "Until its time"}${wf.wakeEvents.length ? `, or an event of ${andList(wf.wakeEvents)}, whichever comes first` : ""}. No container, no slot, no credential; no model runs</span></span></li>`);
-  else if (wf.phase === "paused") items.push(html`<li class="wf-step wf-step--now">${ui.icon("pause", { size: "sm" })}<span><b>Paused</b><span class="wf-stepnote">No time and no event wakes it until a person resumes it, and a step in line is refused before it holds anything</span></span></li>`);
+  else if (wf.phase === "paused") items.push(html`<li class="wf-step wf-step--now">${ui.icon("pause", { size: "sm" })}<span><b>Paused</b><span class="wf-stepnote">No time and no event wakes it until a person resumes it, and a step in line is refused before it holds anything.${startsNothing(wf)}</span></span></li>`);
   else if (wf.phase === "starting" || wf.phase === "woken") items.push(html`<li class="wf-step wf-step--now">${ui.icon("running", { size: "sm" })}<span><b>Step ${num(next)} in line</b><span class="wf-stepnote">${wf.phase === "woken" ? (wf.wokenBy === "event" ? "An event woke it. " : "Its time came. ") : ""}It is let in again through every gate before it holds anything</span></span></li>`);
-  if (["waiting", "paused", "starting", "woken", "review"].includes(wf.phase)) items.push(html`<li class="wf-step wf-step--next">${ui.icon("minus", { size: "sm" })}<span><b>Step ${num(next)}${Number.isSafeInteger(L.maxSteps) ? ` of at most ${num(L.maxSteps)}` : ""}</b><span class="wf-stepnote">A fresh job, let in again when it wakes</span></span></li>`);
+  if (["waiting", "paused"].includes(wf.phase)) items.push(html`<li class="wf-step wf-step--next">${ui.icon("minus", { size: "sm" })}<span><b>Step ${num(next)}${Number.isSafeInteger(L.maxSteps) ? ` of at most ${num(L.maxSteps)}` : ""}</b><span class="wf-stepnote">A fresh job, let in again when it wakes</span></span></li>`);
   const ended = ENDED.includes(wf.phase) ? say(html`${workflowPhaseBadge(wf)} ${wf.reason && REASONS[wf.reason] ? REASONS[wf.reason].sentence : WORKFLOW_STATES.find((x) => x.phases.includes(wf.phase))?.means ?? ""}`) : null;
   const stopped = wf.phase === "review" ? stoppedHtml(view, row, wf) : null;
   const operator = operatorOf(view);
@@ -610,13 +628,46 @@ export function dispatcherSteps(view) {
 }
 
 /** Where a workflow stopped for a person: what asked, that the events it waits for start nothing meanwhile, and Resume and Cancel. */
-function stoppedHtml(view, row, wf) {
-  const last = rows(wf.steps).at(-1);
-  const why = wf.reason && REASONS[wf.reason] ? ` ${REASONS[wf.reason].sentence}` : last && last.next === "review" && !last.reason ? ` Its step ${num(n(last.n))} asked for a person.` : "";
-  const blocks = wf.wakeEvents.length ? html` <b>Until you resume or cancel it, new events of ${andList(wf.wakeEvents)} start nothing.</b>` : null;
-  const acts = canAct(view) ? html`<div class="tk__acts">${controlForm(row, wf, "workflow-resume", `Resume ${workflowName(wf.wfId)}`, ["sm", "primary"], "play")}${controlForm(row, wf, "workflow-cancel", `Cancel ${workflowName(wf.wfId)}`, ["sm", "danger"], "cancel")}</div>` : null;
-  return html`${say(html`${ui.badge("attention", "stopped for a person", { icon: "attention" })} ${workflowName(wf.wfId)} stopped${Number.isSafeInteger(wf.updatedAt) ? html` at ${clockHtml(wf.updatedAt, view.now)}` : null}.${why}${blocks}`)}${acts}`;
+/**
+ * Issue #1359 (#1462): a workflow that stopped for a person as the Needs you item (`needs-you.mjs`), the one record Home, the board's
+ * Needs you lane and its own page draw: `r` is the snapshot's row (`stopped()`: `{ dispatcher, wf, reason, step, at, spentMicros,
+ * wakeEvents }`). Its words are pi-dispatch's own (an id, a step, an amount, the catalog's sentence, the rules it waits for), so a
+ * viewer reads them all; Resume (paid) and Cancel are an operator's on a console that takes changes, each with its preview.
+ */
+export function workflowStoppedItem(view, r) {
+  const act = canAct(view);
+  const short = workflowName(r.wf);
+  const page = pageHref(r.dispatcher, r.wf);
+  const step = n(r.step) ?? 0;
+  // The catalog's sentence of its reason, never the code; a step that asked for a person itself has none.
+  const why = typeof r.reason === "string" && REASONS[r.reason] ? REASONS[r.reason].sentence : step > 0 ? `Its step ${num(step)} asked for a person.` : "It stopped before its first step.";
+  const holds = startsNothing({ wakeEvents: r.wakeEvents });
+  const form = (action, label, kind, icon) => ui.actForm({ action, hidden: [["id", r.dispatcher], ["wf", r.wf]], label, kind, icon });
+  return {
+    kind: "workflow-stopped", dispatcher: r.dispatcher, wf: r.wf, ...(Number.isSafeInteger(r.at) ? { at: r.at } : {}),
+    ref: `${r.dispatcher} ${short}`, refHref: page, rowHref: page,
+    title: `Workflow ${short} of ${r.dispatcher} stopped for ${view?.role === "operator" ? "you" : "a person"}`,
+    lead: `${why} It stopped after step ${num(step)}, with ${usdText(n(r.spentMicros) ?? 0)} spent.${holds}`,
+    // Its first sentence, for the list's one line: "workflow.limits.maxSteps" is no sentence's end.
+    say: why.split(/\.\s/)[0].replace(/\.$/, ""), why: NEED_WHY["workflow-stopped"],
+    todo: act ? html`<b>Resume</b> it, which runs step ${num(step + 1)}, or <b>Cancel</b> it` : view?.role === "operator" ? "resume or cancel it on a console that takes changes" : "a person resumes or cancels it on its page",
+    acts: act ? html`${form("workflow-resume", `Resume ${short}`, ["sm", "primary"], "play")}${form("workflow-cancel", `Cancel ${short}`, ["sm", "danger"], "cancel")}` : ui.btn({ href: page, kind: ["sm"], icon: "chev-r", label: "Open its page" }),
+    after: act ? "Each opens a preview first; Resume is paid." : null,
+  };
 }
+
+/** The Needs you item of the workflow its page draws, stopped for a person, in full (`needItemHtml`): on its own page it leads nowhere. */
+function stoppedHtml(view, row, wf) {
+  const item = workflowStoppedItem(view, { dispatcher: row.id, wf: wf.wfId, reason: wf.reason, step: wf.step, at: wf.updatedAt, spentMicros: wf.spentMicros, wakeEvents: wf.wakeEvents });
+  const here = { ...item, refHref: null, rowHref: null, ...(canAct(view) ? {} : { acts: null }) };
+  return needItemHtml(here, { size: "full", now: view.now, viewer: view?.role !== "operator", solid: true });
+}
+
+/**
+ * What an open workflow holds back while a person decides it (`admitEvents`: an open workflow that waits for an event's rule takes
+ * it, so no new workflow starts for it): said beside Resume where it stopped for a person and where it is paused, as the card asks.
+ */
+const startsNothing = (wf) => (Array.isArray(wf.wakeEvents) && wf.wakeEvents.length ? ` Until you resume or cancel it, new events of ${andList(wf.wakeEvents)} start nothing.` : "");
 
 const controlForm = (row, wf, action, label, kind, icon) => ui.actForm({ action, hidden: [["id", row.id], ["wf", wf.wfId]], label, kind, icon });
 
@@ -648,7 +699,7 @@ export function dispatcherHow(view) {
     ["Checkpoint", `at most ${bytes(n(w.checkpointMaxBytes))} of notes, handed to the next step as data`],
     ["Bounds", `at most ${num(n(L.maxActive))} open at once; each at most ${plural(n(L.maxSteps), "step")}, $${L.maxUsdPerWorkflow}, ${num(n(L.maxAgeHours))} hours and ${plural(n(L.maxWakesPerHour), "wake")} an hour`],
     ["Jobs it started", "none: a step only reads"],
-  ])}${events.length ? tile(null, DISPATCHER_WORDS.wakeOwn, `Today a new event of ${andList(events)} wakes every workflow that waits for it.`) : null}` });
+  ])}${events.length ? tile(null, DISPATCHER_WORDS.wakeOwn, `Today a new event of ${andList(events)} wakes every workflow that waits for it.`) : null}${tile(null, DISPATCHER_WORDS.wouldChange, DISPATCHER_WORDS.wouldChangeWords)}` });
 }
 
 /** `p-wwl-totals`: one workflow's steps, age, spend, wakes and checkpoint against its limits, and its Pause, Resume and Cancel. */

@@ -161,13 +161,16 @@ watch rules each reads, and the events two or more of them took today). Each car
 
 A shadow dispatcher's page shows its journal, newest first, how it decides, its day against its limits, and what it is and
 may do. What it would propose waits for issue #1268: until then its page says so where its proposals will stand. Viewers see
-the counts and what each event's outcome was; operators also see the event's fields and a shortened response id to find the
-call in the provider's records. An agent token reads ids and counts only.
+the counts and what each event's outcome was, the option by its id; operators also see its purpose, what the file says each
+option would do, the event's fields and a shortened response id to find the call in the provider's records. An agent token
+reads ids and counts only.
 
 A workflow dispatcher's page shows its last 50 workflows, how its steps run and what a workflow can be; for the one you open,
 its steps, each with its run, its waits, its totals against its limits and its checkpoint's size and the step that wrote it.
 The checkpoint's words are never shown: a model wrote them. Operators also see the events waiting for the next step, and
-Pause, Resume and Cancel.
+Pause, Resume and Cancel. A workflow that stops for a person is listed in **Needs you** on Home and the Tasks board, as the
+same item its page draws: Resume or Cancel it there or on its page. Each act works on the workflow as its preview showed it:
+if a step ran or ended in between, nothing is changed and the console says so.
 
 Pause applies at once and spends nothing. Resume, of a dispatcher or a workflow, opens a paid preview of what it may spend,
 and clears only the pause you saw in it. Cancel is red and cannot be undone. Each is yours alone: an agent token cannot, and

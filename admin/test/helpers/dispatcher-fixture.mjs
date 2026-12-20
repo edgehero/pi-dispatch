@@ -61,7 +61,8 @@ export function fakeValkey() {
 
 /**
  * The card's day at `now`, written into `redis`: `over` changes it (`paused`, a pause `{ by, at }` of infra-dispatch; `workflow`,
- * fields laid on the waiting workflow; `capped`, infra-dispatch's day at its limit; `releasePaused` a pause of release-watch).
+ * fields laid on the waiting workflow; `capped`, infra-dispatch's day at its limit; `releasePaused` a pause of release-watch; `events`,
+ * more of infra-dispatch's events, as the card's are written; `more`, more of release-watch's workflows).
  */
 export function seedDispatchers(redis, now, over = {}) {
   const at = (hh, mm) => Date.UTC(new Date(now).getUTCFullYear(), new Date(now).getUTCMonth(), new Date(now).getUTCDate(), hh, mm);
@@ -78,6 +79,7 @@ export function seedDispatchers(redis, now, over = {}) {
     ["f-shop-1410", "shop-5xx", 14, 10, 37, "checkout", { phase: "answered", would: "investigate", probability: 0.81, proof: "answered", responseId: "gen-1791-7c1e", chargeMicros: 400 }],
     [RELEASE_FINDING, "deploys", 15, 12, 1, "api", { phase: "answered", would: "ignore", probability: 0.95, proof: "answered", responseId: "gen-1791-b302", chargeMicros: 400 }],
     ["f-shop-1527", "shop-5xx", 15, 27, 6, "search", { phase: "capped", reason: "dispatcher-day-limit" }],
+    ...(over.events ?? []),
   ];
   const journal = new Map();
   for (const [findingId, ruleId, hh, mm, count, service, fields] of events) {

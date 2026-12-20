@@ -41,6 +41,7 @@ import { APPLIES_NOTICE } from "./applies-view.mjs";
 import { heldForAgent, hostsForAgent } from "./tool-reads.mjs";
 import { hrefOf, timelineAddressOf } from "./console/addresses.mjs";
 import { waitingSinceOf } from "./work-view.mjs";
+import { agentWorkflowsStopped } from "./dispatchers-view.mjs";
 
 /**
  * The most bytes one read's answer takes, as JSON: the runner's `CHAT_MESSAGE_MAX_BYTES`, under its record bound
@@ -352,6 +353,10 @@ export async function parkedForChat(_input, d, who) {
     more: count(s.parkedQuestionsMore) ?? 0,
     ...(s.councilsUnreachable ? { councilsUnread: true } : {}),
     items,
+    // Issue #1359 (#1462): the workflows that stopped for a person, ids and numbers (`agentWorkflowsStopped`), for every role:
+    // Resume and Cancel are a person's on the page, so the chat may only say they wait.
+    workflows: agentWorkflowsStopped(s.workflowsStopped)?.rows ?? [],
+    ...(s.workflowsStopped?.unreadable ? { workflowsUnread: true } : {}),
     roadmaps: waiting === undefined ? [] : Array.isArray(waiting?.rows) ? waiting.rows.map((r) => ({ project: project(r.project), requests: count(r.requests) ?? 0, proposal: r.proposal === true, goals: r.goals === true, ...(count(r.flagged) > 0 ? { flagged: count(r.flagged) } : {}), page: `/projects/${encodeURIComponent(r.project)}/roadmap` })) : null,
     ...(roadmaps.unread ? { holdsUpUnread: roadmaps.unread } : {}),
     page: "/parked",

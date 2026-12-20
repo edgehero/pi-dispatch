@@ -841,7 +841,7 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["dispatcher-resume", { payload: { id: "infra-dispatch", expect: "{}" } }, twice("Pause infra-dispatch again"), { action: "dispatcher-pause", body: { id: "infra-dispatch" } }, "Resume infra-dispatch", "Resumed dispatcher infra-dispatch"],
     ["workflow-pause", { payload: { id: "release-watch", wf: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" } }, twice("Resume workflow wf-aaaaaa, with Confirm"), { action: "workflow-resume", body: { id: "release-watch", wf: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" } }, "Pause workflow wf-aaaaaa", "Paused workflow wf-aaaaaa of release-watch"],
     ["workflow-resume", { payload: { id: "release-watch", wf: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" } }, twice("Pause it again, until its step starts"), { action: "workflow-pause", body: { id: "release-watch", wf: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" } }, "Resume workflow wf-aaaaaa", "Resumed workflow wf-aaaaaa of release-watch"],
-    ["workflow-cancel", { payload: { id: "release-watch", wf: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" } }, twice("A cancelled workflow cannot be brought back: its checkpoint is gone. The next event its watch rules admit starts a new workflow."), null, "Cancel workflow wf-aaaaaa", "Cancelled workflow wf-aaaaaa of release-watch"],
+    ["workflow-cancel", { payload: { id: "release-watch", wf: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" } }, twice("a cancelled workflow cannot be brought back: its checkpoint is gone. The next event its watch rules admit starts a new workflow."), null, "Cancel workflow wf-aaaaaa", "Cancelled workflow wf-aaaaaa of release-watch"],
     ["resident-restart", { payload: { name: "triage" } }, twice("A restart cannot be taken back: the stopped container is gone. Pause it to keep it stopped."), null, "Restart triage", "Asked resident triage to restart"],
     // Issue #1266: a person's message to a resident, and its withdrawal, which says a delivered message may have been read.
     ["resident-message", { payload: { name: "triage", id: "c".repeat(32), text: "x" } }, twice(`Withdraw message ${"c".repeat(32)} while it is queued or delivered; once delivered, triage may have read it`), { action: "resident-message-withdraw", body: { name: "triage", id: "c".repeat(32) } }, "Send to triage", "Sent a message to resident triage"],
@@ -8493,6 +8493,7 @@ test("dispatcher-pause and dispatcher-resume over their routes: a person's previ
   assert.ok(resumed.preview.summary.includes("Clears only this pause: a paused fleet or a pause window stays"));
   assert.equal(resumed.preview.summary.at(-1), "Audited as dispatcher-resume");
   assert.match(resumed.preview.html, /confirm confirm--paid/);
+  assert.match(resumed.preview.html, />Resume infra-dispatch, up to \$0\.50 a day</, "a paid Confirm names what it may spend");
   assert.equal(resumed.confirm.status, 200, resumed.confirm.text);
   assert.equal(pause, null);
   assert.deepEqual([lastWrite(c).kind, lastWrite(c).target, lastWrite(c).outcome], ["dispatcher-resume", "infra-dispatch", "ok"]);
@@ -8514,6 +8515,17 @@ test("dispatcher-pause and dispatcher-resume over their routes: a person's previ
   assert.match(kept.json().error, /was paused since the preview, by ann/);
   assert.deepEqual(pause, { by: "ann", at: T0 });
   pause = null;
+  // A pause whose record does not parse still pauses it, as the worker judges it: Pause says so, and Resume clears that one.
+  const readPause = dispatchers.pauseOf;
+  let raw = "{not json";
+  dispatchers.pauseOf = async () => ({ row: null, raw });
+  dispatchers.clearPause = async (_id, { expect = null } = {}) => { if (raw === null || expect !== raw) return { ok: false }; raw = null; return { ok: true }; };
+  assert.match((await c.act("dispatcher-pause", { id: "infra-dispatch" })).json().summary[0], /is already paused, by a pause whose record this console cannot read; Resume clears it/);
+  const unreadable = await c.both("dispatcher-resume", { id: "infra-dispatch" });
+  assert.ok(unreadable.preview.summary.includes("It is paused by a pause whose record this console cannot read: it clears that one"), unreadable.preview.summary.join("\n"));
+  assert.equal(unreadable.confirm.status, 200, unreadable.confirm.text);
+  assert.equal(raw, null);
+  dispatchers.pauseOf = readPause;
   assert.equal((await c.act("dispatcher-pause", { id: "billing" })).status, 404, "a dispatcher the file does not declare");
   assert.equal((await c.act("dispatcher-pause", { id: "Bad Id" })).status, 400, "an id the worker's rule refuses");
   // An agent token is refused both, and nothing is stored.
@@ -10332,21 +10344,27 @@ test("console-restart: a managed console answers, then restarts; one no manager 
   assert.match(refused.json().error, /^No service manager runs this console/);
 });
 
-test("workflow-pause, workflow-resume and workflow-cancel over their routes: a person's, each one compare-and-set; a changed step refuses a resume, a raised bound does not; an agent is refused (#789)", async () => {
+test("workflow-pause, workflow-resume and workflow-cancel over their routes: a person's, each one compare-and-set on the record its preview read; a changed step refuses a resume, a raised bound does not; an agent is refused (#789)", async () => {
   const { workflowConfigDigest } = await import("@edgehero/pi-dispatch/dispatcher-workflow-runtime");
   const { paths } = deployment();
   const wf = "b".repeat(32);
   const workflow = { step: { model: "openrouter/typesafe/jev-1.13", maxCostUsd: "0.10", capMicros: 100_000, maxTurns: 6, maxMinutes: 10, task: "t" }, wake: { minMinutes: 5, maxMinutes: 60, events: ["checkout-errors"] }, checkpoint: { maxBytes: 1024 }, limits: { maxActive: 2, maxSteps: 4, maxAgeHours: 24, maxWakesPerHour: 6, maxUsdPerWorkflow: "0.25", maxUsdPerWorkflowMicros: 250_000 } };
   const entries = { "release-watch": { id: "release-watch", mode: "workflow", inputs: [{ watchRule: "deploys" }, { watchRule: "checkout-errors" }], workflow }, "infra-dispatch": { id: "infra-dispatch", mode: "shadow", inputs: [{ watchRule: "checkout-errors" }], limits: { decisionsPerDay: 200, maxUsdPerDay: "0.50" }, decide: { maxCostUsd: "0.001" } } };
-  let record = { wfId: wf, phase: "waiting", step: 1, spentMicros: 30_000, configDigest: workflowConfigDigest(entries["release-watch"]) };
+  let record = { wfId: wf, gen: 3, phase: "waiting", step: 1, spentMicros: 30_000, configDigest: workflowConfigDigest(entries["release-watch"]), steps: [{ n: 1 }] };
+  let pause = null;
+  let refuse = null;
   const calls = [];
+  // As the worker answers (`controlWorkflow`): one compare-and-set on the record's `gen` its preview read, a refusal said as it is.
   const dispatchers = {
     block: () => ({ entries }),
     workflowOf: async (_id, w) => ({ row: w === wf ? record : null }),
-    controlWorkflow: async (declaration, w, action) => {
-      calls.push([declaration.id, w, action]);
+    pauseOf: async () => ({ row: pause, raw: pause === null ? null : JSON.stringify(pause) }),
+    controlWorkflow: async (declaration, w, action, { expectGen = null } = {}) => {
+      calls.push([declaration.id, w, action, expectGen]);
+      if (refuse !== null) return refuse;
+      if (expectGen !== null && expectGen !== record.gen) return { refusal: "The workflow changed since the preview.", changed: true };
       const phase = { pause: "paused", resume: "waiting", cancel: "cancelled" }[action];
-      record = { ...record, phase };
+      record = { ...record, phase, gen: record.gen + 1 };
       return { ok: true, phase };
     },
   };
@@ -10356,7 +10374,7 @@ test("workflow-pause, workflow-resume and workflow-cancel over their routes: a p
   assert.deepEqual([paused.preview.summary[0], paused.preview.summary[1].startsWith("It is waiting, after step 1. "), paused.preview.paid, paused.preview.atOnce], ["Pause workflow wf-bbbbbb of release-watch", true, false, undefined], "issue #1359: Pause previews too");
   assert.equal(paused.preview.summary.at(-1), "Audited as workflow-pause");
   assert.equal(paused.confirm.status, 200, paused.confirm.text);
-  assert.deepEqual(calls.at(-1), ["release-watch", wf, "pause"]);
+  assert.deepEqual(calls.at(-1), ["release-watch", wf, "pause", 3], "the confirm acts on the record its preview read");
   assert.deepEqual([lastWrite(c).kind, lastWrite(c).target, lastWrite(c).outcome], ["workflow-pause", "release-watch/wf-bbbbbb", "ok"]);
   assert.match((await c.act("workflow-pause", { id: "release-watch", wf })).json().summary[0], /is already paused/);
   // A changed step refuses the resume; a raised bound is no change.
@@ -10367,13 +10385,45 @@ test("workflow-pause, workflow-resume and workflow-cancel over their routes: a p
   const resumed = await c.both("workflow-resume", { id: "release-watch", wf });
   assert.ok(resumed.preview.summary.includes("It is paused, after step 1. It wakes at once and runs step 2, at most $0.10, in a fresh container"), resumed.preview.summary.join("\n"));
   assert.ok(resumed.preview.summary.some((line) => line.startsWith("Its totals go on from $0.03 of $0.50 and 1 of 4 steps")), resumed.preview.summary.join("\n"));
-  // Issue #1359: its next step spends, so the resume is a paid preview.
+  // Issue #1359: its next step spends, so the resume is a paid preview, and its Confirm names what it may spend.
   assert.deepEqual([resumed.preview.summary[0], resumed.preview.paid], ["Resume workflow wf-bbbbbb of release-watch", true]);
+  assert.match(resumed.preview.html, />Resume workflow wf-bbbbbb for up to \$0\.10</);
   assert.equal(resumed.confirm.status, 200, resumed.confirm.text);
-  assert.deepEqual(calls.at(-1), ["release-watch", wf, "resume"]);
+  assert.deepEqual(calls.at(-1), ["release-watch", wf, "resume", 4]);
+  // A waiting workflow is offered no paid resume: there is nothing to resume.
+  const waiting = await c.act("workflow-resume", { id: "release-watch", wf });
+  assert.equal(waiting.json().unchanged, true, waiting.text);
+  assert.match(waiting.json().summary[0], /is waiting, after step 1: it is neither paused nor stopped for review/);
+  // A record written between a preview and its confirm (a step started and holds $0.10) is refused, never acted on as it is now.
+  const stale = await c.act("workflow-cancel", { id: "release-watch", wf });
+  record = { ...record, phase: "running", step: 2, heldMicros: 100_000, gen: record.gen + 1 };
+  const refused = await c.confirm("workflow-cancel", stale.json().ticket);
+  assert.equal(refused.status, 409, refused.text);
+  assert.match(refused.json().error, /Workflow wf-bbbbbb of release-watch changed since the preview .* so nothing was changed/);
+  assert.equal(record.phase, "running");
+  // The worker's own refusal is the confirm's: never an ok row for a change that never happened.
+  record = { ...record, phase: "waiting", heldMicros: 0 };
+  const asked = await c.act("workflow-pause", { id: "release-watch", wf });
+  refuse = { refusal: "A waiting workflow is not paused or waiting for review." };
+  const noChange = await c.confirm("workflow-pause", asked.json().ticket);
+  assert.equal(noChange.status, 409, noChange.text);
+  assert.match(noChange.json().error, /A waiting workflow is not paused or waiting for review\. Nothing was changed\./);
+  assert.notEqual(lastWrite(c).outcome, "ok");
+  refuse = null;
+  // Issue #1359: a resume that would stop for a person again at once is refused, and one whose dispatcher is paused says it waits.
+  record = { ...record, phase: "review", reason: "workflow-steps-spent", step: 4 };
+  const spent = await c.act("workflow-resume", { id: "release-watch", wf });
+  assert.equal(spent.status, 409, spent.text);
+  assert.match(spent.json().error, /has run 4 of its 4 steps/);
+  record = { ...record, step: 2, steps: [{ n: 1 }, { n: 2 }] };
+  pause = { by: "ann", at: T0 };
+  const held = await c.act("workflow-resume", { id: "release-watch", wf });
+  assert.ok(held.json().summary.some((line) => /^It is stopped for a person, after step 2\. It wakes at once, and its step 3 waits while release-watch is paused \(by ann at /.test(line)), held.json().summary.join("\n"));
+  pause = null;
   const cancelled = await c.both("workflow-cancel", { id: "release-watch", wf });
-  assert.ok(cancelled.preview.summary.includes("It is waiting, after step 1, with $0.03 spent: no wake starts a step after this"), cancelled.preview.summary.join("\n"));
-  assert.ok(cancelled.preview.summary.includes("Its checkpoint is deleted."));
+  assert.ok(cancelled.preview.summary.includes("It is stopped for a person, after step 2, with $0.03 spent: no wake starts a step after this"), cancelled.preview.summary.join("\n"));
+  assert.ok(cancelled.preview.summary.includes("Its checkpoint is deleted. Steps 1 and 2 keep their run records"));
+  assert.doesNotMatch(cancelled.preview.summary.join("\n"), /review|workflow-steps-spent/, "no phase or reason code");
   // Issue #1359: a red bar whose way out says Keep it, never a second Cancel, and no Undo.
   assert.equal(cancelled.preview.danger, true);
   assert.match(cancelled.preview.html, /data-cancel>Keep it</);
@@ -10384,8 +10434,9 @@ test("workflow-pause, workflow-resume and workflow-cancel over their routes: a p
   assert.equal((await c.act("workflow-pause", { id: "release-watch", wf: "NOT-HEX" })).status, 400);
   assert.equal((await c.act("workflow-pause", { id: "infra-dispatch", wf })).status, 409, "a shadow dispatcher has no workflows");
   const agent = await c.cookieFor(AGENT_TOKEN);
+  const before = calls.length;
   for (const action of ["workflow-pause", "workflow-resume", "workflow-cancel"]) assert.equal((await c.act(action, { id: "release-watch", wf }, agent)).status, 403, action);
-  assert.equal(calls.length, 3);
+  assert.equal(calls.length, before);
 });
 
 test("artifact-pin over its route: the file found where its page would find it, the pin written with who pinned it; already pinned is no change; a ninth, a name not kept and a run not known are refused (#1192)", async () => {

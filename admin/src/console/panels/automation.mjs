@@ -264,7 +264,7 @@ function waitingByAutomation(view, s, rules) {
   const byKey = new Map();
   for (const it of items) {
     // A wait check that answers unreadably names its rule by its row, and holds no run of its own.
-    const key = it.kind === "resident-question" ? `resident:${it.asker}` : it.kind === "resident" ? `resident:${it.ref}` : it.kind === "roadmap" ? `roadmap:${it.project}` : it.kind === "wait-unclear" ? (Number.isSafeInteger(it.trigger) ? `rule:${it.trigger}` : null) : typeof it.jobId === "string" ? ruleOf(it.jobId) : typeof it.runId === "string" ? ruleOf(it.runId) : null;
+    const key = it.kind === "resident-question" ? `resident:${it.asker}` : it.kind === "resident" ? `resident:${it.ref}` : it.kind === "roadmap" ? `roadmap:${it.project}` : it.kind === "workflow-stopped" ? `dispatcher:${it.dispatcher}` : it.kind === "wait-unclear" ? (Number.isSafeInteger(it.trigger) ? `rule:${it.trigger}` : null) : typeof it.jobId === "string" ? ruleOf(it.jobId) : typeof it.runId === "string" ? ruleOf(it.runId) : null;
     if (key === null) continue;
     if (!byKey.has(key)) byKey.set(key, []);
     byKey.get(key).push(it);
@@ -471,10 +471,12 @@ function learningRows(view, waiting) {
   for (const row of Array.isArray(d?.list?.rows) ? d.list.rows : []) {
     if (typeof row?.id !== "string") continue;
     const workflow = row.mode === "workflow";
+    // Issue #1359 (#1462): its workflows that stopped for a person, the Needs you items Home lists, counted on its row.
+    const items = waiting.byKey.get(`dispatcher:${row.id}`) ?? [];
     const state = row.unavailable ? { word: "Not known", icon: "attention", tone: "attention" } : row.paused ? { word: "Paused", icon: "pause", tone: "attention" } : workflow ? { word: "At work", icon: "running", tone: "running" } : { word: "Shadow", icon: "eye", tone: "idle" };
     rows.push({
       key: `dispatcher:${row.id}`, kind: "dispatcher", group: "learning", name: row.id, href: hrefOf("dispatchers", { id: row.id }),
-      project: null, needs: 0, mark: null, off: false, spent: false, canStart: workflow && !row.paused && !row.unavailable,
+      project: null, needs: items.length, mark: items.length > 0 ? markOfItem(items[0]) : null, off: false, spent: false, canStart: workflow && !row.paused && !row.unavailable,
       sentence: workflow ? "When a watch finds something, pi follows it in short steps until it settles." : "When a watch finds something, a decision model says what it would start.",
       last: "not known", state,
       props: [["Mode", workflow ? "workflow: fresh step jobs, waiting between them" : "shadow: it decides and starts nothing"]],
