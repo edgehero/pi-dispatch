@@ -15,7 +15,7 @@
  */
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
-import { canAct, clockHtml, usdText } from "./common.mjs";
+import { canAct, clockHtml, exactTimeHtml, usdText } from "./common.mjs";
 import { REASONS } from "@edgehero/pi-dispatch/reason-catalog";
 import { hrefOf } from "../addresses.mjs";
 import { DISPATCHER_JOURNAL_ROWS, dayStartOf } from "../../dispatchers-view.mjs";
@@ -39,7 +39,7 @@ export const DISPATCHER_WORDS = Object.freeze({
   keyQuiet: "a wait, or a pause",
   each: "Each one",
   addTitle: "How to add one",
-  add: "A person writes a learning automation in the triggers file's dispatchers block: what it reads (its watch rules), its model, its questions, what it would do, and its limits. New automation offers Learning once its form is built.",
+  add: "A person declares one with what it reads (its watch rules), its model, its questions, what it would do, and its limits. New automation offers Learning once its form is built; until then Declaring one says how.",
   meet: "Where they meet",
   reads: "What each reads",
   merged: "Proposals they both make: waits for #1268",
@@ -196,11 +196,14 @@ function pauseForm(view, row, { kind = ["sm", "ghost"], named = false } = {}) {
     : ui.actForm({ action: "dispatcher-pause", hidden: [["id", row.id]], label: named ? `Pause ${row.id}` : "Pause", kind, icon: "pause", atOnce: true });
 }
 
-/** The pause as its role reads it: who and when for an operator, when alone for the rest. */
-function pausedWords(view, row) {
+/**
+ * The pause as its role reads it: who and when for an operator, when alone for the rest. `whole` for a banner, a region read aloud
+ * once (`role="status"`), which holds a whole instant and never a clock that would go stale (#1325).
+ */
+function pausedWords(view, row, { whole = false } = {}) {
   const at = Number.isSafeInteger(row.paused?.at) ? row.paused.at : null;
   const who = typeof row.paused?.by === "string" && row.paused.by !== "" ? row.paused.by : null;
-  return html`Paused${who ? ` by ${who}` : ""}${at ? html` at ${clockHtml(at, view.now)}` : null}. ${DISPATCHER_WORDS.pausedWords}`;
+  return html`Paused${who ? ` by ${who}` : ""}${at ? html` at ${whole ? exactTimeHtml(at) : clockHtml(at, view.now)}` : null}. ${DISPATCHER_WORDS.pausedWords}`;
 }
 
 // ---- /automation/dispatchers ---------------------------------------------------------------------------------------------
@@ -360,8 +363,9 @@ export function dispatchersEach(view) {
     return html`<article class="wf-tpl"><p class="wf-tpl__t"><a href="${pageHref(row.id)}">${row.id}</a>${s.badge}</p>${typeof row.purpose === "string" ? html`<small>${row.purpose}</small>` : null}${props(pairs)}${last === null ? null : html`<span class="wf-tpl__c">${last}</span>`}<div class="tk__acts">${open}${pauseForm(view, row)}</div></article>`;
   });
   const add = html`<article class="wf-tpl"><p class="wf-tpl__t"><b>${ui.icon("plus", { size: "sm" })} ${DISPATCHER_WORDS.addTitle}</b></p><small>${DISPATCHER_WORDS.add}</small><div class="tk__acts">${ui.outLink({ href: docsAdd, label: "Declaring one", btn: "sm" })}</div></article>`;
-  const limits = all.map((r) => (r.mode === "workflow" ? `${r.id} has a limit for each workflow` : `${r.id} has a day limit of its own`));
-  return cardHtml({ title: DISPATCHER_WORDS.each, sub: num(all.length), body: html`<div class="wf-tpls wf-tpls--3">${cards}${add}</div>${note(`${limits.join("; ")}. ${all.length === 1 ? "It counts" : all.length === 2 ? "Both count" : "All count"} against the deployment's day.`)}` });
+  // The card names each dispatcher in this line; past two names and with long ones it outgrew a line a person reads, so it names the modes.
+  const modes = [all.some((r) => r.mode !== "workflow") ? "One in shadow has a day limit of its own" : null, all.some((r) => r.mode === "workflow") ? `${all.some((r) => r.mode !== "workflow") ? "one" : "One"} in steps has a limit for each workflow` : null].filter(Boolean);
+  return cardHtml({ title: DISPATCHER_WORDS.each, sub: num(all.length), body: html`<div class="wf-tpls wf-tpls--3">${cards}${add}</div>${note(`${modes.join("; ")}. ${all.length === 1 ? "It counts" : all.length === 2 ? "Both count" : "Each counts"} against the deployment's day.`)}` });
 }
 
 /** The newest thing a dispatcher did, in a line: its newest event, or its newest step. */
@@ -528,7 +532,7 @@ export function dispatcherLearn(view) {
     ["Would have started", would === null ? "not known" : num(would), "in shadow"],
     ["Answered", t ? `${num(n(t.answered))} of ${num(decided)}` : "not known", t ? [n(t.uncertain) ? `${num(n(t.uncertain))} uncertain` : null, n(t.reviewNeeded) ? `${num(n(t.reviewNeeded))} left for a person` : null].filter(Boolean).join(", ") || "all with proof" : null],
     ["Spent", t ? usdText(n(t.heldMicros) + n(t.settledMicros)) : "not known", `of its $${row.limits?.maxUsdPerDay} a day`],
-  ])}${row.paused ? ui.banner({ status: "attention", icon: "pause", title: "Paused", body: pausedWords(view, row), sm: true }) : null}${ui.banner({ status: "idle", icon: "eye", title: DISPATCHER_WORDS.shadow, body: DISPATCHER_WORDS.shadowWords, sm: true })}${nexts([["eye", "Reads", reads], ["bolt", "May start", may]])}${tile(null, DISPATCHER_WORDS.wouldChange, DISPATCHER_WORDS.wouldChangeWords)}` });
+  ])}${row.paused ? ui.banner({ status: "attention", icon: "pause", title: "Paused", body: pausedWords(view, row, { whole: true }), sm: true }) : null}${ui.banner({ status: "idle", icon: "eye", title: DISPATCHER_WORDS.shadow, body: DISPATCHER_WORDS.shadowWords, sm: true })}${nexts([["eye", "Reads", reads], ["bolt", "May start", may]])}${tile(null, DISPATCHER_WORDS.wouldChange, DISPATCHER_WORDS.wouldChangeWords)}` });
 }
 
 // ---- /automation/dispatchers?id=, one in steps ---------------------------------------------------------------------------
@@ -553,7 +557,7 @@ export function dispatcherWorkflows(view) {
   const title = `${row.id}: its workflows`;
   if (one.workflowsUnavailable) return cardHtml({ title, help: helpHtml, end, body: tiles(tile("fix", "Its workflows could not be read", "Valkey did not answer. This is not an empty list.")) });
   const list = rows(row.workflows);
-  const paused = row.paused ? ui.banner({ status: "attention", icon: "pause", title: "Paused", body: html`${pausedWords(view, row)} While it is paused a new event starts no workflow, and a step in line waits.`, sm: true }) : null;
+  const paused = row.paused ? ui.banner({ status: "attention", icon: "pause", title: "Paused", body: html`${pausedWords(view, row, { whole: true })} While it is paused a new event starts no workflow, and a step in line waits.`, sm: true }) : null;
   if (!list.length) return cardHtml({ title, help: helpHtml, end, body: html`${paused}${say("No workflow yet: the next event its watch rules admit starts one.")}${note(DISPATCHER_WORDS.workflows)}` });
   const selected = row.selected?.wfId ?? null;
   const body = list.map((wf) => {
