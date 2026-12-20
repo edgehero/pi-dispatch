@@ -12,7 +12,7 @@
  * starter (`/automation/residents/triage`), a project (`/projects/billing/settings`). The path names the parameter the
  * page's query already takes (`:index`, `:name`, `:id`), so `parsePageQuery`, the live stream's `data-query` and every
  * panel see the same query as before; only the address changes. A trigger's segment is the row number a person sees, its
- * index plus one (the Triggers page numbers its rows from 1, and a link reading "Trigger 3" opens `/automation/triggers/3`).
+ * index plus one (the Automations list numbers its rows from 1, and a link reading "Trigger 3" opens `/automation/triggers/3`).
  *
  * OLD ADDRESSES answer for good with a 308 to the page they moved to, the query kept (`newAddressOf`), so a bookmark, a
  * link in an issue comment, a canary report written before the move and a sign-in link's `next` keep working.

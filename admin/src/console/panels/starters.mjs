@@ -39,7 +39,8 @@ export const STARTERS_WORDS = Object.freeze({
   proposalNone: "This deployment has no Assistant, so nothing proposes a starter: choose one above.",
   ask: "Which starter fits this deployment?",
   statesTitle: "The five states",
-  states: "Waits for #1324: whether its files are this release's, a newer copy, an edit made here, and what each machine holds of it, with Upgrade and Roll back.",
+  statesWait: "Waits for #1324",
+  states: "Whether its files are this release's, a newer copy, an edit made here, and what each machine holds of it, with Upgrade and Roll back.",
   undoTitle: "Undo",
   undo: "Removes only what the starter added and is still as it added it: an entry you changed since stays and is named, and so does a folder a kept rule uses. Its preview lists each.",
   partialTitle: "After a partial write",
@@ -123,7 +124,7 @@ function startersApplied(view) {
   const v = viewOf(view);
   if (v === null) return wfCard({ title: STARTERS_WORDS.applied, body: html`<div class="stts">${tile("Starters could not be read", "Reload to try again.")}</div>` });
   const rows = v.applied ?? [];
-  const states = html`<details class="wf-fold"><summary>${ui.icon("chev-r", { size: "sm" })}<b>${STARTERS_WORDS.statesTitle}</b></summary><div class="wf-fold__b"><div class="stts">${tile(STARTERS_WORDS.statesTitle, STARTERS_WORDS.states)}</div></div></details>`;
+  const states = html`<details class="wf-fold"><summary>${ui.icon("chev-r", { size: "sm" })}<b>${STARTERS_WORDS.statesTitle}</b></summary><div class="wf-fold__b"><div class="stts">${tile(STARTERS_WORDS.statesWait, STARTERS_WORDS.states)}</div></div></details>`;
   if (rows.length === 0) return wfCard({ title: STARTERS_WORDS.applied, body: html`<p class="wf-say">${STARTERS_EMPTY_WORDS}</p>` });
   const label = (name) => (v.builtins ?? []).find((b) => b.name === name)?.label ?? name;
   const undo = (r) => html`<form class="act" data-action="starter-undo" autocomplete="off"><input type="hidden" name="names" value="${JSON.stringify([r.name])}" data-type="json">${ui.btn({ type: "submit", kind: ["sm", "ghost"], icon: "rerun", label: "Undo" })}<p class="field__err" data-form-error hidden role="alert"></p></form>`;

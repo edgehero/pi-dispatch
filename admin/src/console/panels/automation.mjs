@@ -68,6 +68,7 @@ export const AUTOMATIONS_WORDS = Object.freeze({
   emptyTitle: "Nothing starts on its own",
   empty: "No rule, no always-on automation and no dispatcher yet.",
   fromTemplate: "Start from a template",
+  newerCopy: "Whether it has a newer copy, and its Upgrade, wait for #1324.",
   askTitle: "Or say it",
   askFoot: "The Assistant drafts it and shows you the preview.",
   askLabel: "Describe an automation",
@@ -260,7 +261,8 @@ function waitingByAutomation(view, s, rules) {
   };
   const byKey = new Map();
   for (const it of items) {
-    const key = it.kind === "resident-question" ? `resident:${it.asker}` : it.kind === "resident" ? `resident:${it.ref}` : it.kind === "roadmap" ? `roadmap:${it.project}` : typeof it.jobId === "string" ? ruleOf(it.jobId) : typeof it.runId === "string" ? ruleOf(it.runId) : null;
+    // A wait check that answers unreadably names its rule by its row, and holds no run of its own.
+    const key = it.kind === "resident-question" ? `resident:${it.asker}` : it.kind === "resident" ? `resident:${it.ref}` : it.kind === "roadmap" ? `roadmap:${it.project}` : it.kind === "wait-unclear" ? (Number.isSafeInteger(it.trigger) ? `rule:${it.trigger}` : null) : typeof it.jobId === "string" ? ruleOf(it.jobId) : typeof it.runId === "string" ? ruleOf(it.runId) : null;
     if (key === null) continue;
     if (!byKey.has(key)) byKey.set(key, []);
     byKey.get(key).push(it);
@@ -317,10 +319,14 @@ function nextHtml(r) {
   return html`${exactTimeHtml(n.at)}, ${how}`;
 }
 
-/** Where a rule's jobs run: a schedule's machines, or any machine, with its venue where the file names one. */
+/**
+ * Where a rule's jobs run: a schedule's machines, or any machine for a forge rule, with its venue where the file names one. A
+ * schedule no machine has published runs nowhere yet, whatever its machines disagree on, as the Triggers list said it.
+ */
 function whereText(r) {
   const hosts = r.nextFire?.hosts ?? [];
-  const place = hosts.length > 0 ? either(hosts).join("") : r.trigger.type === "cron" && r.trigger.off !== true && (r.nextFire?.unread || r.nextFire?.part) ? "not known" : "any machine";
+  const cron = r.trigger.type === "cron";
+  const place = hosts.length > 0 ? either(hosts).join("") : !cron ? "any machine" : r.trigger.off === true ? "not scheduled on any machine" : r.nextFire?.unread || r.nextFire?.part ? "not known" : "not published";
   return typeof r.trigger.backend === "string" ? `${place}, ${r.trigger.backend}` : place;
 }
 
@@ -329,6 +335,13 @@ const switchHidden = (view, index) => {
   const digest = view?.data?.triggerDigests?.[index];
   return typeof digest === "string" ? [["index", index, "int"], ["pageDigest", digest]] : null;
 };
+
+/**
+ * The rules a note of Never takes effect is about (`neverForRole`'s `rows`, numbered from 1): every rule of a scope no hour is open
+ * in, since that scope holds them all; of any other, its first alone, since the rows after it are the rules that cause it (an
+ * earlier rule that takes its events), which do take effect.
+ */
+const neverSubjects = (note) => (!Array.isArray(note?.rows) ? [] : note.reason === "no-open-hour" ? note.rows : note.rows.slice(0, 1));
 
 /** Rows of the triggers file's rules that start jobs (`triggerListOf`'s rows), each as the list draws it. */
 function ruleRows(view, list, waiting, never) {
@@ -340,7 +353,7 @@ function ruleRows(view, list, waiting, never) {
     const t = r.trigger;
     const key = `rule:${r.index}`;
     const items = waiting.byKey.get(key) ?? [];
-    const neverNote = never.find((n) => n.rows[0] === r.index + 1) ?? null;
+    const neverNote = never.find((n) => neverSubjects(n).includes(r.index + 1)) ?? null;
     const spent = Boolean(t.disarmed);
     const off = t.off === true;
     const slipped = r.nextFire && (r.nextFire.problem || r.nextFire.health === "stalled" || r.nextFire.health === "overdue");
@@ -593,30 +606,44 @@ const FLOOR_LEAD = "Counts and spend are lower bounds: ";
 export function automationsCount(view) {
   const m = automationsOf(view);
   if (m === null) return html`<p class="wf-sys"><span>${snapshotMissingText(view)}</span></p>`;
-  const can = m.rows.filter((r) => r.canStart).length;
-  const cannot = m.rows.length - can;
+  // A council and a merge grant start nothing by themselves (one votes before a question reaches a person, the other lands what a
+  // job made), so they are neither of the counts, and the line says what they are.
+  const starters = m.rows.filter((r) => r.kind !== "council" && r.kind !== "merge");
+  const can = starters.filter((r) => r.canStart).length;
+  const cannot = starters.length - can;
+  const councils = m.rows.filter((r) => r.kind === "council").length;
+  const merges = m.rows.filter((r) => r.kind === "merge").length;
+  const others = [...(councils > 0 ? [plural(councils, "council")] : []), ...(merges > 0 ? [plural(merges, "merge grant")] : [])];
+  const besides = others.length === 0 ? null : ` ${others.join(" and ")} ${councils + merges === 1 ? "starts" : "start"} nothing by ${councils + merges === 1 ? "itself" : "themselves"}.`;
   const floor = m.unread.size > 0;
-  const next = m.list?.next ?? null;
-  const nextRow = next === null ? null : m.rows.find((r) => r.key === `rule:${next.index}`) ?? null;
+  const listed = m.list?.next ?? null;
+  const nextRow = listed === null ? null : m.rows.find((r) => r.key === `rule:${listed.index}`) ?? null;
+  // A schedule the files prove never starts (a pause window over every hour of its week) is no one's next start.
+  const next = nextRow !== null && !nextRow.canStart ? null : listed;
   const stats = m.list?.stats ?? null;
   const started = stats === null || stats.weekRuns === null || stats.weekRuns === undefined || (stats.unread && stats.weekRuns === 0) ? null : stats.weekRuns;
   const paid = paidText(stats);
   // A floor says its cause, in the list reader's own clause ("a side of the fleet's run records could not be read").
   const cause = (Array.isArray(m.list?.problems) ? m.list.problems : []).find((p) => p.startsWith(FLOOR_LEAD))?.slice(FLOOR_LEAD.length).replace(/\.$/, "") ?? AUTOMATIONS_WORDS.floor;
   const week = started === null ? "This week: not known." : `This week: ${stats.incomplete ? "at least " : ""}${started} started${paid === null ? "" : `, ${paid}`}${stats.incomplete ? `: ${cause}.` : "."}`;
-  return html`<p class="wf-sys"><span><b>${floor ? "At least " : ""}${can} can start work</b>, ${cannot} cannot now.${next === null ? null : html` Next: ${nextRow?.name ?? `rule ${next.index + 1}`}, ${exactTimeHtml(next.at)}.`} ${week}</span></p>`;
+  return html`<p class="wf-sys"><span><b>${floor ? "At least " : ""}${can} can start work</b>, ${cannot} cannot now.${besides}${next === null ? null : html` Next: ${nextRow?.name ?? `rule ${next.index + 1}`}, ${exactTimeHtml(next.at)}.`} ${week}</span></p>`;
 }
 
 // ---- the list -----------------------------------------------------------------------------------------------------------------
 
-/** A row's state at its end: the switch where it has one (a form of one press for an operator), else its word and glyph. */
+/**
+ * A row's state at its end: the switch where it acts (a form of one press for an operator on a console that takes changes, with
+ * the entry this page drew), else its word and glyph, as Spent is drawn. A switch that cannot be pressed would look like one that
+ * can, beside a page that says a viewer has none.
+ */
 function stateHtml(row, view) {
-  if (row.state.switch === true) {
-    const hidden = changesOffered(view) && (row.kind === "rule" || row.kind === "watch") ? switchHidden(view, row.index) : null;
-    const sw = hidden === null ? ui.switchHtml({ on: row.state.on, label: row.name }) : ui.switchHtml({ action: row.state.on ? "trigger-off" : "trigger-on", hidden, on: row.state.on, label: row.name });
+  const hidden = row.state.switch === true && changesOffered(view) && (row.kind === "rule" || row.kind === "watch") ? switchHidden(view, row.index) : null;
+  if (hidden !== null) {
+    const sw = ui.switchHtml({ action: row.state.on ? "trigger-off" : "trigger-on", hidden, on: row.state.on, label: row.name });
     return html`<span class="wf-auto__x">${sw}<small>${row.state.on ? "On" : "Off"}</small></span>`;
   }
-  return html`<span class="wf-auto__x tone-${row.state.tone}">${ui.icon(row.state.icon, { size: "sm" })}<small>${row.state.word}</small></span>`;
+  const state = row.state.switch === true ? (row.state.on ? { word: "On", icon: "play", tone: "ok" } : { word: "Off", icon: "pause", tone: "idle" }) : row.state;
+  return html`<span class="wf-auto__x tone-${state.tone}">${ui.icon(state.icon, { size: "sm" })}<small>${state.word}</small></span>`;
 }
 
 /** One row: its slot, name, project and what waits, its sentence, its last start, its state, and the rest behind its arrow. */
@@ -727,7 +754,9 @@ function neverAct(note) {
   if (note.reason === "no-open-hour") return ui.btn({ href: `${hrefOf("config")}#cf-pause-windows`, kind: ["sm"], icon: "edit", label: "Change the pause windows" });
   const index = Number.isSafeInteger(note.rows?.[0]) ? note.rows[0] - 1 : null;
   if (index === null) return null;
-  return ui.btn({ href: `${hrefOf("trigger", { index })}${note.reason === "job-cap-over-window" ? "#p-trigger-edit" : ""}`, kind: ["sm"], icon: "edit", label: note.reason === "job-cap-over-window" ? "Change its cap" : `Open rule ${index + 1}` });
+  // Opening a rule changes nothing, so only Change its cap carries the edit glyph.
+  if (note.reason !== "job-cap-over-window") return ui.btn({ href: hrefOf("trigger", { index }), kind: ["sm"], label: `Open rule ${index + 1}` });
+  return ui.btn({ href: `${hrefOf("trigger", { index })}#p-trigger-edit`, kind: ["sm"], icon: "edit", label: "Change its cap" });
 }
 
 /** `p-wau-never`: what the files prove can never take effect, only where they prove it, each with the way to change it. */
@@ -750,10 +779,13 @@ export function automationsTemplates(view) {
   if (builtins.length === 0) return null;
   const applied = new Set((v?.applied ?? []).map((r) => r.name));
   const three = [...builtins.filter((b) => !applied.has(b.name)), ...builtins.filter((b) => applied.has(b.name))].slice(0, 3);
+  // Where the card has one applied starter with a newer copy and its Upgrade, the tile that names the issue they wait for.
+  const first = (v?.applied ?? []).find((r) => typeof r?.name === "string") ?? null;
+  const label = first === null ? null : builtins.find((b) => b.name === first.name)?.label ?? first.name;
   return card({
     title: AUTOMATIONS_WORDS.fromTemplate,
     end: html`<a class="link" href="${hrefOf("starters")}">All ${builtins.length}</a>`,
-    body: html`<ul class="wf-tpls wf-tpls--rows">${three.map((b) => html`<li class="wf-tpl wf-tpl--row"><span class="wf-tpl__i">${ui.icon(STARTER_ICONS[b.name] ?? "skill")}</span><div><p class="wf-tpl__t"><a href="${hrefOf("starter", { name: b.name })}">${b.label}</a></p><span class="wf-tpl__c">At most ${dollars(b.cap.dayUsd)} a day, about ${dollars(b.typicalDayUsd)}</span></div></li>`)}</ul>`,
+    body: html`<ul class="wf-tpls wf-tpls--rows">${three.map((b) => html`<li class="wf-tpl wf-tpl--row"><span class="wf-tpl__i">${ui.icon(STARTER_ICONS[b.name] ?? "skill")}</span><div><p class="wf-tpl__t"><a href="${hrefOf("starter", { name: b.name })}">${b.label}</a></p><span class="wf-tpl__c">At most ${dollars(b.cap.dayUsd)} a day, about ${dollars(b.typicalDayUsd)}</span></div></li>`)}</ul>${label === null ? null : tile(null, `${label} is applied here`, AUTOMATIONS_WORDS.newerCopy)}`,
   });
 }
 
@@ -790,6 +822,22 @@ function laneSub(row, rule) {
 }
 
 /**
+ * A lane's label, its name and its short words on one line of SVG text, which neither wraps nor ellipsises by itself: a name past
+ * `LANE_NAME` characters, and short words past `LANE_TEXT` together, are cut with an ellipsis, the whole label then its title. The
+ * budgets keep the longest label of a whole name and its words inside the panel at 390 wide (measured on "portfolio-manager
+ * (Trigger 6)" with "rule 6, Mondays at 06:00"); the svg's own label always says each whole.
+ */
+const LANE_NAME = 30;
+const LANE_TEXT = 54;
+function laneLabel(l, y) {
+  const name = l.name.length > LANE_NAME ? `${l.name.slice(0, LANE_NAME - 1).trimEnd()}…` : l.name;
+  const room = LANE_TEXT - name.length - 1;
+  const sub = l.sub.length <= room ? l.sub : room >= 8 ? `${l.sub.slice(0, room - 1).trimEnd()}…` : "";
+  const whole = name === l.name && sub === l.sub;
+  return html`<text class="aw-t" x="0" y="${y}">${whole ? null : html`<title>${l.name}, ${l.sub}</title>`}${name}${sub === "" ? null : html`<tspan class="aw-ax" dx="6">${sub}</tspan>`}</text>`;
+}
+
+/**
  * Why the schedules could not be read, in the words of the cause (issue #1073): a Valkey that said nothing, one that answered with
  * an error (its code and what that means), a read the page's deadline cut, or the console's own fault.
  */
@@ -804,7 +852,7 @@ export function automationsWeek(view) {
   const m = automationsOf(view);
   const w = m?.list?.week ?? null;
   if (m === null || w === null) return card({ title: AUTOMATIONS_WORDS.weekTitle, sub: "UTC", body: html`<p class="wf-say">${snapshotMissingText(view)}</p>` });
-  const refused = new Set(m.never.filter((n) => n.reason === "job-cap-over-window").map((n) => n.rows[0] - 1));
+  const refused = new Set(m.never.filter((n) => n.reason === "job-cap-over-window").flatMap((n) => neverSubjects(n).map((row) => row - 1)));
   const schedules = w.lanes.map((l) => {
     const rule = (m.list.rows ?? []).find((r) => r.index === l.index) ?? null;
     const row = m.rows.find((r) => r.key === `rule:${l.index}`);
@@ -858,7 +906,7 @@ export function automationsWeek(view) {
     }
     label.push(`${l.name}, ${l.sub}: ${l.off ? "switched off" : `${ran} ran today, ${coming} ${l.refused ? "will be refused" : "to come"}`}`);
   });
-  const svg = html`<svg class="aw-svg" height="${height}" role="img" aria-label="${`The next 7 days in UTC. ${label.join(". ")}.`}">${lanes.map((l, i) => html`<rect class="aw-bed" x="0" y="${i * LANE + 20}" width="100%" height="18" rx="9"/>`)}${lanes.map((l, i) => html`<text class="aw-t" x="0" y="${i * LANE + 14}">${l.name}<tspan class="aw-ax" dx="6">${l.sub}</tspan></text>`)}${days.slice(1).flatMap((d) => lanes.map((l, i) => html`<line class="aw-day" x1="${pct(d, w)}%" x2="${pct(d, w)}%" y1="${i * LANE + 20}" y2="${i * LANE + 38}"/>`))}${marks}${Number.isFinite(view.now) && view.now >= w.start && view.now < w.end ? lanes.map((l, i) => html`<line class="aw-now" x1="${pct(view.now, w)}%" x2="${pct(view.now, w)}%" y1="${i * LANE + 18}" y2="${i * LANE + 40}"/>`) : null}${days.map((d, i) => html`<text class="aw-ax" x="${pct(d + DAY / 2, w)}%" y="${lanes.length * LANE + 14}" text-anchor="middle">${i === 0 ? "Today" : WEEK_DAYS[new Date(d).getUTCDay()]}</text>`)}</svg>`;
+  const svg = html`<svg class="aw-svg" height="${height}" role="img" aria-label="${`The next 7 days in UTC. ${label.join(". ")}.`}">${lanes.map((l, i) => html`<rect class="aw-bed" x="0" y="${i * LANE + 20}" width="100%" height="18" rx="9"/>`)}${lanes.map((l, i) => laneLabel(l, i * LANE + 14))}${days.slice(1).flatMap((d) => lanes.map((l, i) => html`<line class="aw-day" x1="${pct(d, w)}%" x2="${pct(d, w)}%" y1="${i * LANE + 20}" y2="${i * LANE + 38}"/>`))}${marks}${Number.isFinite(view.now) && view.now >= w.start && view.now < w.end ? lanes.map((l, i) => html`<line class="aw-now" x1="${pct(view.now, w)}%" x2="${pct(view.now, w)}%" y1="${i * LANE + 18}" y2="${i * LANE + 40}"/>`) : null}${days.map((d, i) => html`<text class="aw-ax" x="${pct(d + DAY / 2, w)}%" y="${lanes.length * LANE + 14}" text-anchor="middle">${i === 0 ? "Today" : WEEK_DAYS[new Date(d).getUTCDay()]}</text>`)}</svg>`;
   const key = html`<p class="aw-key"><span><i class="aw-k aw-k--ran"></i>ran</span><span><i class="aw-k aw-k--next"></i>will start</span><span><svg class="aw-k aw-k--no" width="10" height="10" viewBox="-5 -5 10 10" aria-hidden="true"><path d="M-4 -4 L4 4 M4 -4 L-4 4"/></svg>refused</span><span><i class="aw-k aw-k--quiet"></i>quiet</span></p>`;
   const cut = [...(w.lanesCut > 0 ? [`${plural(w.lanesCut, "more schedule")} not drawn`] : []), ...(w.quietCut > 0 ? [`${plural(w.quietCut, "more pause window")} not drawn`] : [])];
   // What a lane cannot draw, in the list's own words (its zone not published or not read, a pattern too dense to draw whole).

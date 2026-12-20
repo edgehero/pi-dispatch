@@ -59,7 +59,9 @@ test("viewer and deployment read-only retain facts/check but cannot add, edit or
     assert.ok(!/data-action="trigger-(?:add|edit|delete|fire|off|on|arm)"/.test(page));
     assert.equal(panel(page, "p-wau-ask"), '<section id="p-wau-ask" data-panel></section>', "the sentence box is an operator's on a console that takes changes");
     assert.match(page, /href="\/automation\/check"/, "Check an event stays");
-    assert.match(page, /class="wf-sw wf-sw--on" role="img"/, "the state is read, with no switch to press");
+    // The state is read as a word and its glyph, as Spent is: nothing that looks like a switch where none can be pressed.
+    assert.ok(!page.includes('class="wf-sw'), "no switch drawn");
+    assert.match(panel(page, "p-wau-list"), /<span class="wf-auto__x tone-ok"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-play"><\/use><\/svg><small>On<\/small><\/span>/);
   }
   assert.match(text(panel(await triggerListGolden({ role: "viewer" }), "p-wau-viewer")), /Viewer\. You read every automation.* Stays every rule .* Held back New automation, the switches/);
   assert.match(text(panel(await triggerListGolden({ readOnly: true }), "p-wau-viewer")), /On a read-only console Every row, the week and the starters, with no switch, no button and no form\. The event check stays\./);
@@ -124,6 +126,45 @@ test("a roadmap that drives is a learning automation, in shadow until its drive 
   const page = await triggerListGolden({ state: "drive", whole: true });
   assert.match(text(group(page, "Learning")), /1 that learn, or work in steps 1 in shadow web roadmap web When a Now slot on web's roadmap frees, pi would start the next item\. not known Shadow/);
   assert.match(group(page, "Learning"), /href="\/projects\/web\/roadmap"/);
+  // Its switch on: it starts the next item, and is one of those that can start work.
+  const on = await triggerListGolden({ state: "drive-on", whole: true });
+  assert.match(text(group(on, "Learning")), /1 on web roadmap web When a Now slot on web's roadmap frees, pi starts the next item\. not known On/);
+  assert.match(text(panel(on, "p-wau-count")), /^5 can start work ?, 0 cannot now\./);
+  // Its switch not read: never On, whatever the failed read carried, and not one that can start.
+  const unread = await triggerListGolden({ state: "drive-unread", whole: true });
+  assert.match(text(group(unread, "Learning")), /web roadmap web When a Now slot on web's roadmap frees, pi would start the next item\. not known Not known/);
+  assert.doesNotMatch(text(group(unread, "Learning")), / On /);
+  assert.match(text(panel(unread, "p-wau-count")), /^4 can start work ?, 1 cannot now\./);
+});
+
+test("a watch rule's row has the switch every rule has, a form of one press held to the entry the page drew", async () => {
+  const watch = { index: 4, type: "watch", id: "shop-5xx", source: "sentry:shop", flow: "triage", mode: "flow" };
+  const page = await triggerListGolden({ whole: true, extraTriggers: [watch] });
+  const row = group(page, "Watching");
+  assert.match(text(row), /shop-5xx When sentry:shop reports something, pi looks into it with triage \. not known On Rule 5/);
+  assert.match(row, /<form class="act" data-action="trigger-off" data-at-once autocomplete="off"><input type="hidden" name="index" value="4" data-type="int"><input type="hidden" name="pageDigest" value="[0-9a-f]{64}"><button class="wf-sw wf-sw--on" type="submit" role="switch" aria-checked="true" aria-label="shop-5xx">/);
+  // A viewer reads the same state with nothing to press.
+  const viewer = group(await triggerListGolden({ role: "viewer", whole: true, extraTriggers: [watch] }), "Watching");
+  assert.doesNotMatch(viewer, /<form|wf-sw/);
+  assert.match(text(viewer), /shop-5xx .* On Rule 5/);
+});
+
+test("where a schedule runs: its machines, not published where none has published it, and nowhere while it is off", async () => {
+  const where = (page, name) => /Where ([a-z ,]+?) (?:Last run|Who may start it)/.exec(text(group(page, "On a schedule")).slice(text(group(page, "On a schedule")).indexOf(name)))?.[1];
+  assert.equal(where(await triggerListGolden({ whole: true }), "tidy"), "not published");
+  assert.equal(where(await triggerListGolden({ state: "machines-differ", whole: true }), "tidy"), "not published");
+  assert.equal(where(await triggerListGolden({ state: "off", whole: true }), "Tidy the site folder"), "not scheduled on any machine");
+  assert.match(text(group(await triggerListGolden({ whole: true }), "On GitHub")), /Where any machine/, "a forge rule runs on any machine");
+});
+
+test("a council and a merge grant start nothing by themselves: neither can nor cannot start work, and the line says what they are", async () => {
+  const { normalizeTriggerForDisplay } = await import("../src/read-model.mjs");
+  const grant = { mode: "shadow", from: ["label"], paths: ["docs/**"], maxFiles: 5, maxLines: 200 };
+  const merging = { ...normalizeTriggerForDisplay({ on: { type: "label", any: ["ship"] }, run: { kind: "github", flow: "fix", mayMerge: true, mergeGrant: grant } }), index: 4 };
+  assert.equal(merging.mergeGrant?.mode, "shadow", "the display carries the grant");
+  const page = await triggerListGolden({ whole: true, extraTriggers: [merging] });
+  assert.match(text(group(page, "Learning")), /, merging/);
+  assert.match(text(panel(page, "p-wau-count")), /^5 can start work ?, 0 cannot now\. 1 merge grant starts nothing by itself\. Next:/);
 });
 
 test("Triggers stylesheet is byte-identical to its published generator source", () => {
@@ -172,14 +213,36 @@ test("label conjunctions remain complete and PR selectors apply only to labeled 
 test("long names, labels, phrases and folders wrap in their rows: every word whole, nothing pushed aside", async () => {
   const page = await triggerListGolden({ state: "long-names", whole: true });
   for (const said of ["Tidy every documentation folder before each nightly release", "pi:frontend-design-system-tokens-and-the-components-that-use-them", "@pi-please-look-at-this-comment-and-do-what-it-asks-of-you-today"]) assert.ok(text(panel(page, "p-wau-list")).includes(said), said);
-  assert.match(text(panel(page, "p-wau-week")), /Tidy every documentation folder before each nightly release/);
+  // The week's lane label is one line of SVG text: a name past its room is cut with an ellipsis and said whole in its title.
+  const week = panel(page, "p-wau-week");
+  assert.match(week, /<text class="aw-t" x="0" y="14"><title>Tidy every documentation folder before each nightly release, rule 1, daily at 03:00<\/title>Tidy every documentation fold…<tspan class="aw-ax" dx="6">rule 1, daily at 03:00<\/tspan><\/text>/);
+  assert.match(week, /aria-label="The next 7 days in UTC\. Tidy every documentation folder before each nightly release, rule 1, daily at 03:00:/);
+  // A short one is drawn as it is, with no title.
+  assert.match(panel(await triggerListGolden({ whole: true }), "p-wau-week"), /<text class="aw-t" x="0" y="14">tidy \(Trigger 1\)<tspan class="aw-ax" dx="6">rule 1, daily at 03:00<\/tspan><\/text>/);
 });
 
 test("what never takes effect stands on the list only where the files prove it, with the way to change it", async () => {
   const page = await triggerListGolden({ state: "never", whole: true });
   assert.match(text(panel(page, "p-wau-never")), /Never takes effect 1 An earlier rule always takes it Rule 5 never starts: rule 2 is earlier and takes every issue labelled go\. Open rule 5/);
   assert.match(panel(page, "p-wau-list"), /class="mk mk--fix" role="img" aria-label="Needs a fix" title="Needs a fix">.*?fix \(Trigger 5\)/s, "its row says it needs a fix");
+  // Opening a rule changes nothing: its button has no edit glyph.
+  assert.match(panel(page, "p-wau-never"), /<a class="btn btn--sm" href="\/automation\/triggers\/5">Open rule 5<\/a>/);
+  // The rule that causes it, rule 2, does take effect: only the rule a note is about is marked.
+  assert.equal([...panel(page, "p-wau-list").matchAll(/class="mk mk--fix"/g)].length, 1);
+  // A viewer reads the same notes with no way to change them.
+  const viewer = panel(await triggerListGolden({ role: "viewer", state: "never", whole: true }), "p-wau-never");
+  assert.match(text(viewer), /An earlier rule always takes it Rule 5 never starts/);
+  assert.doesNotMatch(viewer, /class="btn|<form/);
   assert.equal(panel(await triggerListGolden({ whole: true }), "p-wau-never"), '<section id="p-wau-never" data-panel></section>', "nothing proven, no card");
+});
+
+test("pause windows over everything that cover the whole week: every rule says it never takes effect, and none is next (#1325)", async () => {
+  const page = await triggerListGolden({ state: "closed-week", whole: true });
+  assert.match(text(panel(page, "p-wau-never")), /No open hour in the week Nothing starts anywhere: the 2 pause windows together cover the whole week\./);
+  const list = panel(page, "p-wau-list");
+  assert.equal([...list.matchAll(/class="wf-auto[ "]/g)].length, 4);
+  assert.equal([...list.matchAll(/class="mk mk--fix"/g)].length, 4, "every rule of the scope is marked, not its first alone");
+  assert.equal(text(panel(page, "p-wau-count")), "0 can start work , 4 cannot now. This week: 1 started, $0.01 paid.");
 });
 
 test("what waits for a person is counted on the automation it came from, and Needs you narrows the list to them (#1462)", async () => {
@@ -190,4 +253,13 @@ test("what waits for a person is counted on the automation it came from, and Nee
   assert.equal([...list.matchAll(/class="wf-auto[ "]/g)].length, 1, "Needs you holds the one that waits");
   assert.match(list, /class="mk mk--ask" role="img" aria-label="Asks you"/);
   assert.match(list, /class="badge tone-parked" href="\/parked"/);
+  // A wait check that answers unreadably names its rule by its row and holds no run: it is counted on that rule.
+  const unclear = await triggerListGolden({ state: "wait-unclear", whole: true });
+  assert.match(text(panel(unclear, "p-wau-kinds")), /Needs you 1 All 4/);
+  assert.match(text(group(unclear, "On GitHub")), /fix \(Trigger 2\) 1 needs you When an issue is labelled go/);
+  // An always-on automation's question is counted on it, by its name.
+  const asks = await triggerListGolden({ state: "resident-asks", whole: true });
+  assert.match(text(panel(asks, "p-wau-kinds")), /Needs you 1 All 5 .* Always on 1/);
+  assert.match(text(group(asks, "Always on")), /triage 1 needs you Always on: Sorts new issues/);
+  assert.match(group(asks, "Always on"), /class="mk mk--ask"/);
 });

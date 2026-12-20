@@ -107,8 +107,14 @@ test("the Automations list says off and spent, never on, of one that starts noth
   assert.match(list, /data-action="trigger-off" data-at-once autocomplete="off"><input type="hidden" name="index" value="2" data-type="int"><input type="hidden" name="pageDigest" value="c{64}"><button class="wf-sw wf-sw--on" type="submit" role="switch" aria-checked="true"/);
   assert.match(text(list), /Nightly triage .* Off .* Next nothing: it is off/);
   // A viewer reads the same state with no form, and a page that could not draw the entry's digest offers none.
-  assert.match(String(automationsList({ ...view, role: "viewer" })), /<span class="wf-sw" role="img" aria-label="Nightly triage: off"><\/span>/);
-  assert.doesNotMatch(String(automationsList({ ...view, data: { ...view.data, triggerDigests: null } })), /data-action="trigger-o/);
+  // A viewer reads the same state as a word and its glyph, with no switch drawn, and a page that could not draw the entry's
+  // digest offers none either.
+  const viewerList = String(automationsList({ ...view, role: "viewer" }));
+  assert.match(viewerList, /<span class="wf-auto__x tone-idle"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-pause"><\/use><\/svg><small>Off<\/small><\/span>/);
+  assert.ok(!viewerList.includes('class="wf-sw'));
+  const undrawn = String(automationsList({ ...view, data: { ...view.data, triggerDigests: null } }));
+  assert.doesNotMatch(undrawn, /data-action="trigger-o/);
+  assert.ok(!undrawn.includes('class="wf-sw'));
   assert.match(text(configTriggers({ ...view, role: "viewer", page: "config" })), /Nightly triage: .*switched off/);
 });
 

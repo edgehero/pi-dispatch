@@ -101,10 +101,19 @@ export async function triggerListGolden({ role = "operator", state = "history-cu
   if (state === "machines-differ") snapshot.hostBudgets = [{ name: "mini1", fpCron: "a1" }, { name: "build3", fpCron: "b2" }];
   // Two windows on the folder of the schedule that together cover every hour of the week.
   if (state === "no-open-hour") snapshot.pauseWindows = { windows: parsePauseWindows(JSON.stringify({ windows: [{ scope: "/srv/web", from: "00:00", to: "12:00", tz: "UTC" }, { scope: "/srv/web", from: "12:00", to: "00:00", tz: "UTC" }] }), "fixture") };
+  // Two windows on everything that cover every hour of the week: one note names every rule, and each rule's row says so.
+  if (state === "closed-week") snapshot.pauseWindows = { windows: parsePauseWindows(JSON.stringify({ windows: [{ scope: "*", from: "00:00", to: "12:00", tz: "UTC" }, { scope: "*", from: "12:00", to: "00:00", tz: "UTC" }] }), "fixture") };
+  // Issue #1462: a wait check that answers unreadably names its rule (the second) and holds no run of its own.
+  if (state === "wait-unclear") Object.assign(snapshot, { parked: [], personWaits: [{ kind: "wait-unclear", trigger: 1, count: 2, streak: 3, since: NOW - 60_000 }] });
+  // Issue #1462: an always-on automation that asks a person, counted on it by its name.
+  if (state === "resident-asks") {
+    snapshot.residents = { state: "read", rows: [{ name: "triage", entry: { purpose: "Sorts new issues" }, status: { state: "running" } }] };
+    snapshot.parked = [{ target: null, kind: null, jobId: null, resident: "triage", questionId: "r".repeat(64), project: null, parkedAt: NOW - 60_000, ageMs: 60_000, answered: false, question: { id: "r".repeat(64), state: "open", mode: "page", resident: "triage", cue: "input", cueWords: "Awaiting input", options: "free-text", askCount: 1, generation: 1 } }];
+  }
   // A window on the schedule's folder over its 03:00 start: the start stands where the window ends, at 04:00.
   if (state === "held") snapshot.pauseWindows = { windows: parsePauseWindows(JSON.stringify({ windows: [{ scope: "/srv/web", from: "02:00", to: "04:00", tz: "UTC" }] }), "fixture") };
-  // A project whose roadmap drives, in shadow: its drive switch is off.
-  if (state === "drive") snapshot.projects = { projects: [{ id: "web", members: ["github:acme/web"], roadmap: { mode: "drive" } }] };
+  // A project whose roadmap drives, in shadow: its drive switch is off; with it on; and where the switch could not be read.
+  if (state === "drive" || state === "drive-on" || state === "drive-unread") snapshot.projects = { projects: [{ id: "web", members: ["github:acme/web"], roadmap: { mode: "drive" } }] };
   // Issue #1462: what waits for a person, counted on the rule whose run asked: one question of rule 2's run.
   if (state === "needs") snapshot.parked = [{ jobId: "gh-list", kind: "github", target: "acme/web#12", project: "web", parkedAt: NOW - 60_000, ageMs: 60_000, answered: false, question: { id: "q".repeat(64), state: "open", mode: "fresh", options: "free", generation: 1 } }];
   const records = recordsOverride !== undefined ? recordsOverride : state === "history-unknown" ? null : [{ jobId: "gh-list", kind: "github", triggerIndex: 1, triggerType: "label", flow: "fix", outcome: "completed", startedAt: new Date(NOW - 120000).toISOString(), endedAt: new Date(NOW - 60000).toISOString(), tokens: { metered: true, cost: 0.01, calls: 1, input: 1, output: 1, total: 2 } }];
@@ -115,8 +124,10 @@ export async function triggerListGolden({ role = "operator", state = "history-cu
     now: () => NOW,
     triggerDigests: () => digests,
     dispatchers: state === "residents-unread" ? null : { list: async () => ({ rows: [] }) },
-    ...(state === "never" || state === "no-open-hour" ? { applies: neverReader() } : {}),
-    ...(state === "drive" ? { roadmap: { driveStates: async (projects) => ({ stopped: null, byProject: Object.fromEntries(projects.map((id) => [id, null])) }) } } : {}),
+    ...(state === "never" || state === "no-open-hour" || state === "closed-week" ? { applies: neverReader() } : {}),
+    ...(state === "drive" || state === "drive-on" ? { roadmap: { driveStates: async (projects) => ({ stopped: null, byProject: Object.fromEntries(projects.map((id) => [id, state === "drive-on" ? { on: true } : null])) }) } } : {}),
+    // The roadmap reader's answer where Valkey refused the read (`guarded`), whose byProject a careless page would take as read.
+    ...(state === "drive-unread" ? { roadmap: { driveStates: async () => ({ unreadable: "ECONNREFUSED", byProject: { web: { on: true } } }) } } : {}),
     // `no-snapshot` (issue #844): Valkey does not answer, so the list is built over the reader's file views alone.
     fleet: state === "no-snapshot" ? noSnapshotFleet() : { snapshot: async () => snapshot, parkedCount: async () => 0 },
     triggerList: snap => triggerListOf({ snapshot: snap, now: NOW, records, coverage, scheduleZones: state === "zone-unknown" ? {} : { nightly: "UTC" } }),
@@ -163,6 +174,7 @@ export const TRIGGER_LIST_DRAW = Object.freeze({
   "automation-slipped.operator": () => triggerListGolden({ state: "slipped", whole: true }),
   "automation-machines-differ.operator": () => triggerListGolden({ state: "machines-differ", whole: true }),
   "automation-no-open-hour.operator": () => triggerListGolden({ state: "no-open-hour", whole: true }),
+  "automation-closed-week.operator": () => triggerListGolden({ state: "closed-week", whole: true }),
   "automation-drive.operator": () => triggerListGolden({ state: "drive", whole: true }),
   "trigger-check-match.viewer": () => triggerListGolden({ role: "viewer", check: "match" }),
   "trigger-check-meets.operator": () => triggerListGolden({ check: "meets" }),
