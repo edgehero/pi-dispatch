@@ -1187,13 +1187,13 @@ file that does not exist means no project (a project's page is then not found, a
 file), and a host's page says
 there is no capacity history for it only when the host registry and the run mirror both answered. A file that is
 there has one of two words wherever a page words it: it could not be read where nobody could read it, and it does
-not load where it was read and is refused. That holds on Triggers, a project's page, Secrets, Configuration, the answer rules,
+not load where it was read and is refused. That holds on Automations, a project's page, Secrets, Configuration, the answer rules,
 Watch, Sandboxes, Models, Zero touch, Connections, the System page's Caps card and the flows page. Sandboxes names the
 file that stopped a preparation, and says a projects file the deployment names does not exist when it is absent. A
-file that does not load is not a read that failed, so a live page's pill stays Live over it. Triggers says a rule had 0 runs where
-the run history was read, and "unknown" only where a side of it was not. A count of a trigger's runs, on Triggers, on
+file that does not load is not a read that failed, so a live page's pill stays Live over it. Automations says a rule had 0 runs where
+the run history was read, and "unknown" only where a side of it was not. A count of a trigger's runs, on Automations, on
 the trigger's own page and on a project's page, is said as it is only where the history was read whole (the fleet's
-newest 1,000 runs, when it holds fewer); otherwise it is "at least", and Triggers says why in one line ("Counts and
+newest 1,000 runs, when it holds fewer); otherwise it is "at least", and Automations says why in one line ("Counts and
 spend are lower bounds: ..."). The three pages count the same runs for a trigger, each over its own window. A refused run's page says its host has no
 live registry row, published no doctor result or has no queue listed where the hosts were read and that is so, and
 "could not be read" only of what was not read. Where the registry answered before and does not now, it says "not
@@ -1250,7 +1250,7 @@ jobs in line and the Models page all follow it, and none says that nothing waits
 could not be read is listed under "A free slot or a pause: the queue's paused flag could not be read", with the queue
 and what Valkey answered: it waits, and which of the two it waits for is not known. A schedule list that was read in
 part says "at least N schedules" (or "no schedule was read") and "Not every queue's schedules could be read, so more
-may be registered."; a cron rule whose schedule is not in it has a next fire that is "not known", on Triggers and on
+may be registered."; a cron rule whose schedule is not in it has a next fire that is "not known", on Automations and on
 its own page. A queue Valkey answered with an error is a row of Fleet's Queues card that says so, and is named on the
 System page's queue row and Hosts card, and its host's page. A host whose row was not read is named with its row's key
 and what Valkey answered, and with what that asks: a key that holds another kind of value, or a permission, stays
@@ -4117,7 +4117,7 @@ See [Watch findings](watch.md) and [Watch decisions and boards](watch-decisions.
 
 ## Dispatchers
 
-Triggers' **Dispatchers** tab opens `/automation/dispatchers`: one dispatcher in shadow mode, the first the triggers file declares
+Automations' **Dispatchers** tab opens `/automation/dispatchers`: one dispatcher in shadow mode, the first the triggers file declares
 unless `?id=` names another, with the others as links above it ([Dispatchers](dispatchers.md)). It shows what the
 dispatcher reads (its watch rules), how it decides (its model, cap and thresholds), today's numbers and day counts
 against its own limits, and its journal of decisions, newest first, each with its proof: *answered* with the provider's
@@ -4211,10 +4211,10 @@ waits. Reload to try again."; "Valkey answered this page's read with an error, s
 read the deployment in time, so it offers no change. ..." where Valkey answered too late for the page. The rule is the page's
 alone: the console's routes answer as before. An operator still reads the instructions and the task, which the
 page takes from the file, and the image, extensions and MCP rows say the hosts could not be read rather than that no host says.
-Add a trigger, Triggers (which then has no Add a trigger button), [a project's page](#one-project) and Models follow the same
+Add a trigger, Automations (which then has no New automation button), [a project's page](#one-project) and Models follow the same
 rule, as Configuration and Secrets do by showing their files read-only; so do the standing answer form on the answer rules' page and the
 envelope and priorities forms of the budget split. Pause and Resume on Fleet and the System page are the one exception: the kill
-switch is never withheld for this, and the event check on Triggers, which only reads, stays too. When only the run history could
+switch is never withheld for this, and the event check under Automations, which only reads, stays too. When only the run history could
 not be read every form is offered, since the page still shows the hosts, what runs and what waits; a trigger's counts are then "at least", and its page says the run history could not be read rather
 than that no runs were found.
 A row is found by its place in the file, as a change finds it, so an entry the file holds but no trigger can use reads "The file's

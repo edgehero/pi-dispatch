@@ -155,7 +155,7 @@ back). Pausing the dispatcher itself starts no workflow and holds every queued s
 
 ## In the console
 
-**Triggers**, then **Dispatchers**, lists each dispatcher with today's numbers. A dispatcher's page shows its inputs,
+**Automations**, then **Dispatchers**, lists each dispatcher with today's numbers. A dispatcher's page shows its inputs,
 its model, its day counts and its journal, newest first. Viewers see the counts and what each event's outcome was;
 operators also see the event's fields and a shortened response id to find the call in the provider's records.
 
