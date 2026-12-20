@@ -86,6 +86,8 @@ test("issue #1097: each event a watch rule admits is journaled once and queued o
 	assert.deepEqual(e.queued, [{ dispatcherId: "infra-dispatch", eventId }], "one reference queued for two admissions of the same event");
 	const event = await e.store.read("infra-dispatch", eventId);
 	assert.equal(event.phase, "admitted");
+	// Issue #1359: the event names the finding it came from, so the dispatchers' page tells one several of them took.
+	assert.equal(event.findingId, "f".repeat(64));
 	assert.deepEqual(event.state, { severity: "error", count: 37, firstSeen: "2030-01-15T23:50:00Z", lastSeen: "2030-01-15T23:58:00Z", window: "10m", service: "checkout" }, "the bounded projection, never a sample");
 	assert.ok(!JSON.stringify(event).includes("private-hostile-sample"));
 	assert.equal((await e.store.day("infra-dispatch")).admitted, 1);
@@ -211,6 +213,14 @@ test("issue #1097: a pause stops admission, pickup and the hold, a changed file 
 	await e.runtime.admitEvents({ doc: e.doc, rule, findingId: "c".repeat(64), finding: watched });
 	assert.equal(e.queued.length, 1, "paused: journaled, nothing queued");
 	assert.equal((await e.store.read("infra-dispatch", dispatcherEventId("infra-dispatch", "c".repeat(64)))).phase, "paused");
+	// Issue #1359: the console's pause writes over no other pause, and its resume clears only the one it previewed.
+	assert.equal(await e.store.setPause("infra-dispatch", { by: "ann", onlyIfNone: true }), false, "a pause stored since the preview is kept");
+	const seen = await e.store.pauseRaw("infra-dispatch");
+	assert.equal(seen.row.by, "rob");
+	assert.equal(await e.store.clearPause("infra-dispatch", { expect: seen.raw.replace("rob", "ann") }), false, "another pause is not cleared");
+	assert.equal((await e.store.pause("infra-dispatch")).by, "rob");
+	assert.equal(await e.store.clearPause("infra-dispatch", { expect: seen.raw }), true);
+	assert.equal(await e.store.setPause("infra-dispatch", { by: "ann", onlyIfNone: true }), true);
 	assert.equal(await e.store.clearPause("infra-dispatch"), true);
 	assert.equal((await e.store.day("infra-dispatch")).paused, 2);
 	// The file changed after the event was queued: the dispatcher no longer names the rule.

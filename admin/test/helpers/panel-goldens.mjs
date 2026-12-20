@@ -26,6 +26,8 @@ import { ROADMAP_DRAW } from "./roadmap-goldens.mjs";
 import { SKILLS_DRAW } from "./skills-goldens.mjs";
 import { WATCH_DRAW, drawWatch } from "./watch-goldens.mjs";
 import { watchStoreFixture } from "./watch-fixture.mjs";
+import { DISPATCHER_DRAW, drawDispatchers } from "./dispatcher-goldens.mjs";
+import { dispatchersFixture, WORKFLOW_ID } from "./dispatcher-fixture.mjs";
 import { CARD_REASONS, COUNCIL_DRAW } from "./council-goldens.mjs";
 import { CAME, COUNCIL_REQUEST_DRAW } from "./council-requests.mjs";
 import { LISTS_DRAW } from "./list-goldens.mjs";
@@ -227,7 +229,7 @@ function counter() {
  * held job's cancel canned here): each key it names replaces that function, the real one or the canned one (a queued
  * job's plan and its removal's answer, a re-run's plan and its enqueue).
  */
-function actionWorld({ watch = null, fleet: fleetOver = {}, rm: rmOver = {}, updates = null, triggerEnvironment = null, modelRoles = null, pins = null, residents = null, chat = null, hostRequests = null, fileForms = null, residentEntries = null, mergeGrantMode = null, starters = null, projects = null, catalogHeld = null, paths: pathsOver = {} } = {}) {
+function actionWorld({ watch = null, dispatchers = null, fleet: fleetOver = {}, rm: rmOver = {}, updates = null, triggerEnvironment = null, modelRoles = null, pins = null, residents = null, chat = null, hostRequests = null, fileForms = null, residentEntries = null, mergeGrantMode = null, starters = null, projects = null, catalogHeld = null, paths: pathsOver = {} } = {}) {
   let t = NOW;
   const now = () => t;
   const dir = tempDir("panel-goldens-");
@@ -268,7 +270,7 @@ function actionWorld({ watch = null, fleet: fleetOver = {}, rm: rmOver = {}, upd
     hub: null,
     // Issue #1191: the console's chat service, which a fleet chat card's ask is held to (the person's own conversation).
     ...(chat ? { chat } : {}),
-    actionDeps: { ...(watch ? { watch } : {}), ...(mergeGrantMode ? { mergeGrantMode } : {}), ...(starters ? { starters } : {}), ...(hostRequests ? { hostRequests } : {}), ...(fileForms ? { fileForms } : {}), ...(residentEntries ? { residentEntries } : {}), ...(catalogHeld ? { catalogHeld } : {}), ...(pins ? { pins } : {}), ...(residents ? { residents } : {}), ...(updates ? { updates } : {}), ...(triggerEnvironment ? { triggerEnvironment } : {}), ...(modelRoles ? { modelRoles } : {}), rm, plans: WP, paths, fleet, env: { PI_MAX_COST_USD: "2" }, readJobsData: async ({ jobs }) => new Map(jobs.filter((j) => JOB_DATA.has(j.jobId)).map((j) => [j.jobId, JOB_DATA.get(j.jobId)])), urlShown: (u) => u, host: "mini1" },
+    actionDeps: { ...(watch ? { watch } : {}), ...(dispatchers ? { dispatchers } : {}), ...(mergeGrantMode ? { mergeGrantMode } : {}), ...(starters ? { starters } : {}), ...(hostRequests ? { hostRequests } : {}), ...(fileForms ? { fileForms } : {}), ...(residentEntries ? { residentEntries } : {}), ...(catalogHeld ? { catalogHeld } : {}), ...(pins ? { pins } : {}), ...(residents ? { residents } : {}), ...(updates ? { updates } : {}), ...(triggerEnvironment ? { triggerEnvironment } : {}), ...(modelRoles ? { modelRoles } : {}), rm, plans: WP, paths, fleet, env: { PI_MAX_COST_USD: "2" }, readJobsData: async ({ jobs }) => new Map(jobs.filter((j) => JOB_DATA.has(j.jobId)).map((j) => [j.jobId, JOB_DATA.get(j.jobId)])), urlShown: (u) => u, host: "mini1" },
   };
   const ctxOf = (name, step, body) => ({
     deps,
@@ -1681,6 +1683,8 @@ const DRAW = {
   ...SKILLS_DRAW,
   // Issue #1359: Watch and a rule's board in their other states (the WorkWatchLearn card).
   ...WATCH_DRAW,
+  // Issue #1359: Learning, the same card's dispatchers, in their other states.
+  ...DISPATCHER_DRAW,
   ...COUNCIL_DRAW,
   ...COUNCIL_REQUEST_DRAW,
   // Central lists: Projects > Lists in the states no seeded deployment holds at once (the RoadmapLists card).
@@ -1695,6 +1699,27 @@ const DRAW = {
   ...TODO_ACTS_DRAW,
   "task-todo-report-preview.operator": async () => openSlotAfter(String(await TODO_ACTS_DRAW["task-todo-done.operator"]()), "p-wt-ask", { inner: ANSWER_PREVIEWS.report, here: ["form", "Tell pi</span></button>"] }),
   "task-todo-order-preview.operator": async () => openSlotAfter(String(await TODO_ACTS_DRAW["task-todo-order.operator"]()), "p-wt-ask", { inner: ANSWER_PREVIEWS.order, here: ["form", "Wait until that day</span></button>"] }),
+  // Issue #1359: a paused dispatcher's Resume is a paid preview of what it may spend; a workflow's Cancel is red and says Keep it; a
+  // stopped workflow's Resume is paid too, and one whose dispatcher's step changed since it started is refused, nothing changed.
+  "dispatcher-resume-preview.operator": async () => {
+    const paused = { over: { paused: { by: "ops", at: Date.UTC(2026, 9, 8, 7, 10) } } };
+    const answer = await actionWorld({ dispatchers: dispatchersFixture(NOW, paused).service }).preview("dispatcher-resume", { id: "infra-dispatch" });
+    return openSlotAfter(await drawDispatchers("id=infra-dispatch", dispatchersFixture(NOW, paused)), "p-wwl-learn", { inner: answerHtml(answer, 200, "a paused dispatcher resumed") });
+  },
+  "workflow-cancel-preview.operator": async () => {
+    const answer = await actionWorld({ dispatchers: dispatchersFixture(NOW).service }).preview("workflow-cancel", { id: "release-watch", wf: WORKFLOW_ID });
+    return openSlotAfter(await drawDispatchers(`id=release-watch&wf=${WORKFLOW_ID}`), "p-wwl-totals", { inner: answerHtml(answer, 200, "a waiting workflow cancelled") });
+  },
+  "workflow-resume-preview.operator": async () => {
+    const stopped = { over: { workflow: { phase: "review", wakeAt: null } } };
+    const answer = await actionWorld({ dispatchers: dispatchersFixture(NOW, stopped).service }).preview("workflow-resume", { id: "release-watch", wf: WORKFLOW_ID });
+    return openSlotAfter(await drawDispatchers(`id=release-watch&wf=${WORKFLOW_ID}`, dispatchersFixture(NOW, stopped)), "p-wwl-steps", { inner: answerHtml(answer, 200, "a stopped workflow resumed") });
+  },
+  "workflow-resume-refused.operator": async () => {
+    const stopped = { over: { workflow: { phase: "review", wakeAt: null, configDigest: "0".repeat(64) } } };
+    const answer = await actionWorld({ dispatchers: dispatchersFixture(NOW, stopped).service }).preview("workflow-resume", { id: "release-watch", wf: WORKFLOW_ID });
+    return openSlotAfter(await drawDispatchers(`id=release-watch&wf=${WORKFLOW_ID}`, dispatchersFixture(NOW, stopped)), "p-wwl-steps", { inner: answerHtml(answer, 409, "a workflow whose step changed") });
+  },
   ...NEEDS_DRAW,
   ...FOLLOW_HOME,
   ...COUNCIL_SETTINGS_DRAW,

@@ -17552,6 +17552,29 @@ activate when registered. `image/runner/test/loader.test.mjs` verifies these cas
   outcome; an operator also each event's fields and a response id shortened to its first and last four characters.
   Pause or Resume sits in the title bar for an operator on a writable console. DispatchersScreen and DispatcherScreen
   stay Proposed: they draw children, proposals and other inputs, none built.
+- **AMENDED 2026-12-20 (#1359), Learning.** The Dispatchers tab draws the WorkWatchLearn card's dispatchers (`panels/dispatchers.mjs`),
+  under Watch's head, in three layouts the page chooses from what it read (`dispatchersPageKind`, `DISPATCHER_LAYOUTS`), each
+  placing the others' empty panels last: every dispatcher with none named, one in shadow, one in steps. The `p-de-*` panels and
+  their page stylesheet are gone; every part is bundle.css's. The read is still `dispatchers-view.mjs`: with no id the page asks
+  `overview(role)`, which reads each dispatcher's state and what it did today on its own (a shadow one's newest 100 events, a
+  workflow one's last 50 workflows), so one that fails is said and the others stand; the deployment's day cap from its settings
+  and environment, as every dollar window is read; and the events two or more took today (`meetingsOf`), matched by the watch
+  store's id each now keeps of its event (`INT-DISPATCHER-STATE`), never by time or rule. With an id it asks `list` for the
+  others' links and `one`. A step's run is named from its attempt (`workflowStepJobId`), so the page links the job it was. An
+  agent token's copy is rebuilt by `agentDispatchers` (ids, numbers, amounts, closed words) where the generic projection dropped an
+  event's phase and rule as words it does not know and would have kept nothing safer; the fleet chat's dispatchers read is the
+  same copy. What #1268 brings (a dispatcher's proposals, as pi suggests, and waking a workflow by its own event) is a tile naming
+  it, as the owner decided for #1462. The preview bar takes a way out other than Cancel (`wayOut`) for an act that is itself a
+  cancel, so a workflow's Cancel reads Keep it beside Confirm. A workflow stopped for a person is Needs you's item
+  (`workflowStoppedItem`, kind `workflow-stopped`), built once from the snapshot's `workflowsStopped` (the service's
+  `stopped()`, each workflow dispatcher's open set, bounded beside the residents' read) and drawn by `needItemHtml` on Home,
+  the board's Needs you lane, Needs you and, from its own record, its page; the dispatcher's row on Automations counts it.
+  Where its resume would be refused or stop it again at once (`workflowResumeHold`, the one rule the Resume's preview refuses
+  by), the item says what to raise or do and offers Cancel alone.
+  A workflow act's ticket keeps the record's `gen` its preview read, which `controlWorkflow` compares. REJECTED: telling the
+  events several dispatchers took from the watch store's findings of today, which costs a read of every finding of every
+  shared rule on each page load, and leaves a shadow event that names none unmatched anyway. REJECTED: reading the whole
+  snapshot on a dispatcher's page to draw its stopped workflow, when its own record read makes the same item.
 - **AMENDED 2026-12-04 (#1108), pool candidates checked.** Models gains `p-model-pools`, "Random model pools", in the
   left column under the roles: one table per random pool (its row, flow and candidate count), each candidate with its
   check line and how and when it was checked (`DES-MODEL-FAILOVER` "Checked before a run draws them"), the line's tone
@@ -27935,3 +27958,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-20 (#1359, Check an event) | **`DES-OPERATOR-CONSOLE` AMENDED**: Check an event drawn from the WorkEventCheck card, its answer's panels filled from one answer, and the whole-file check by `judgeDeploymentTriggers` with the text in hand; the triggers path in a leaf so the console's bundle carries no doctor. `DES-PICKUP-ORDER-AS-DATA` and `DES-AUTOMATION-OFF-BESIDE-AS-WRITTEN` UNCHANGED, checked: the rows and the switch are read as before. |
 | 2026-12-20 (#1359, one automation's page) | `DES-SKILLS-PAGE` wording: a trigger's declared steps are drawn inside Build on its chain (`p-wa1-chain`), on an automation's Overview, where `p-trigger-steps` stood. |
 | 2026-12-20 (#1359, an always-on automation's own page) | **`DES-OPERATOR-CONSOLE` AMENDED** (the section's tab row): a resident's page draws its own views from `tabRowOf` (`residentViews`), Overview, Messages, Edit and History, and the `p-rd-tabs` panel is gone. Its log is read by the worker's own readers (`listResidentLogs`, `readResidentLogTail` in `resident-records.mjs`, which `pi-dispatch resident logs` now uses too), so the console and the CLI read a segment's end one way. `DES-RESIDENT-SUPERVISOR` UNCHANGED, checked: the log's cap moves into `resident-records.mjs` as the same number, the container runner reading it from there. |
+| 2026-12-20 (#1359, the dispatchers' pages) | **`DES-OPERATOR-CONSOLE` AMENDED**, a dated bullet "Learning": the dispatchers' three layouts from the WorkWatchLearn card, the overview's read (`overview`, its day cap and `meetingsOf`), a step's run from its attempt, an agent token's own copy (`agentDispatchers`), #1268's tiles (a workflow dispatcher's page too), a stopped workflow as one Needs you item, a workflow act's previewed `gen`, and a preview's way out that says Keep it; the old `p-de-*` panels and their stylesheet gone. `DES-DISPATCHER-ADMISSION`, `DES-DISPATCHER-DECISION-ENGINE` and `DES-DISPATCHER-WORKFLOWS` UNCHANGED, checked: what a worker admits, decides, holds and runs is as it was; it only keeps the event's watch id and a step's start and attempt. |

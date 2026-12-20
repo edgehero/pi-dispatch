@@ -9,6 +9,7 @@ import { MEMORY_REASONS, CPU_REASONS } from "@edgehero/pi-dispatch/size-suggest"
 import { NEWER_RECORD_MODEL_NOTE, NEWER_RECORD_SENTENCE } from "./newer-release.mjs";
 import { isOutcomeNote, outcomeNote } from "./loaded-words.mjs";
 import { agentResidents } from "./residents-view.mjs";
+import { agentDispatchers, agentWorkflowsStopped } from "./dispatchers-view.mjs";
 import { ROADMAP_LANES, ROADMAP_MIRROR_OUTCOMES, ROADMAP_REF_RE } from "@edgehero/pi-dispatch/roadmap-plan";
 import { agentWork } from "./work-view.mjs";
 import { COUNCIL_MANDATE_CLASSES, COUNCIL_MANDATE_GATES, COUNCIL_MEMBERS_MAX, COUNCIL_MODES, COUNCIL_ROLE_RE } from "@edgehero/pi-dispatch/council-settings";
@@ -330,6 +331,11 @@ export function agentReadProjection(value, key = "", depth = 0) {
   // Issue #1136: the residents, rebuilt by name from ids, times, counts and closed words (`agentResidents`), never by the
   // rules below: a resident's purpose, entry, folder and exchange paths, egress hosts and credential names reach no agent.
   if (key === "residents") return value !== null && typeof value === "object" && !Array.isArray(value) ? agentResidents(value) : undefined;
+  // Issue #1359: the dispatchers' pages, rebuilt from ids, numbers, amounts and closed words (`agentDispatchers`): by the rules below an
+  // event's phase and rule were dropped as strings they do not know, while a purpose or an option's words must reach no agent.
+  if (key === "dispatchers") return agentDispatchers(value);
+  // And the workflows that stopped for a person, a snapshot's Needs you read: ids, numbers and closed words (`agentWorkflowsStopped`).
+  if (key === "workflowsStopped") return agentWorkflowsStopped(value);
   // Issue #1394: the named locks, rebuilt from names, row numbers, run ids, host names, times and counts (`agentLocks`):
   // a lock's name and a host's are the console's own words for them, as a trigger's id is.
   if (key === "locks") return agentLocks(value);

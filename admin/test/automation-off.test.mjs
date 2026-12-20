@@ -33,7 +33,7 @@ import { createTriggerEnvironmentActions } from "../src/trigger-environment-plan
 import { loadPageData, PAGES, pageOfPath, parsePageQuery, renderPage } from "../src/console/pages.mjs";
 import { automationsList, automationsOf } from "../src/console/panels/automation.mjs";
 import { COMMENTS_OFF_TEXT, SWITCHED_OFF_TEXT, triggerOn, triggerTitle } from "../src/console/panels/trigger.mjs";
-import { dispatcherInputs } from "../src/console/panels/dispatchers.mjs";
+import { dispatcherLearn } from "../src/console/panels/dispatchers.mjs";
 import { roadmapState } from "../src/console/panels/roadmap.mjs";
 import { makeDispatchersService } from "../src/dispatchers-view.mjs";
 import { projectSkillsView } from "../src/skills-view.mjs";
@@ -148,7 +148,8 @@ test("a skill, a roadmap and a dispatcher say that what starts, keeps or feeds t
   writeFileSync(path, JSON.stringify({ version: 21, watchSources: { prod: { verify: "hmac-sha256", secretEnv: "WATCH_SECRET" } }, triggers: [off(watch("disk")), watch("cpu")], dispatchers: { night: { purpose: "Decide each admitted event.", mode: "shadow", inputs: [{ watchRule: "disk" }, { watchRule: "cpu" }], decide, would: { investigate: "start triage" }, limits: { decisionsPerDay: 200, maxUsdPerDay: "0.50" } } } }));
   const { row } = await makeDispatchersService({ redis: null, triggersPath: path, now: () => NOW }).one("night", "viewer");
   assert.deepEqual([row.inputs, row.inputsOff], [["disk", "cpu"], ["disk"]]);
-  assert.match(text(dispatcherInputs({ pages: PAGES, data: { dispatchers: { one: { row } } } })), /disk a watch rule, switched off: it admits no event until it is on again cpu a watch rule: each event it admits/);
+  // Issue #1359: what it reads stands in its learning card (the WorkWatchLearn card's `p-wwl-learn`), a rule switched off said so.
+  assert.match(text(dispatcherLearn({ pages: PAGES, data: { dispatchers: { one: { row } } } })), /Reads the watch rules disk \(switched off: it admits no event until it is on again\) and cpu/);
 
   const keeper = (entry) => rowsOf([{ name: "Morning plan", ...entry }])[0];
   const roadmap = (entry) => text(roadmapState({ role: "operator", query: { id: "web" }, data: { now: NOW, snapshot: { triggers: { triggers: [keeper(entry)] }, projects: { projects: [{ id: "web", members: ["github:acme/web"], roadmap: { mode: "keep" } }] } }, } }));

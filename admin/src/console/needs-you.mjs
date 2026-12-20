@@ -57,6 +57,8 @@ export const NEED_KINDS = Object.freeze({
   "subscription-used": Object.freeze({ mark: "fix", word: "Used up", request: false, since: "Waiting since" }),
   "wait-unclear": Object.freeze({ mark: "fix", word: "A wait check unread", request: false, since: "Waiting since" }),
   resident: Object.freeze({ mark: "fix", word: "Always on", request: false, since: "Stopped" }),
+  // Issue #1359 (#1462): a dispatcher's workflow that stopped for a person, who resumes or cancels it.
+  "workflow-stopped": Object.freeze({ mark: "decide", word: "Workflow stopped", request: false, since: "Stopped" }),
   // Issue #1357: a project's roadmap whose flow may not make a change alone (#1254).
   roadmap: Object.freeze({ mark: "decide", word: "Roadmap", request: false, since: "Asked" }),
   // Issue #1357: what puts a task with an open pull request in Needs you, pi-dispatch's own words on the board's card.
@@ -91,6 +93,7 @@ export const NEED_WHY = Object.freeze({
   "subscription-used": "the jobs wait until the subscription resets or a person changes what they run on",
   "wait-unclear": "a wait check nobody can read keeps its jobs waiting until a person looks",
   resident: "an always-on automation that needs a person stays as it is until one acts",
+  "workflow-stopped": "a workflow that stopped for a person starts no step until one resumes or cancels it",
   roadmap: "only a person makes this change to a roadmap",
   "merge-left": "its trigger's merge grant does not cover this change, so merging it is a person's",
   // Issue #1309: in place of the stop's own reason (`followUpStopWhyText`), where a later release's is not known here.

@@ -106,6 +106,7 @@ test("issue #789: a deployment starts a workflow; step 1 waits, the worker resta
 	assert.deepEqual(step1.collected, { phase: "waiting" });
 	let record = await e.store.read("release-watch", wfId);
 	assert.deepEqual([record.phase, record.step, record.heldMicros, record.spentMicros, record.wakeAt], ["waiting", 1, 0, 30000, T0 + 30 * 60_000]);
+	assert.equal(record.findingId, "f-deploy-1", "issue #1359: the record names the finding that started it");
 	assert.deepEqual(await e.store.readCheckpoint("release-watch", wfId), { notes: "Deploy 512 looked healthy at 22:00.", facts: ["p95 210ms"] });
 
 	// The worker restarts: a new runtime over the same Valkey finds the waiting workflow, and nothing runs meanwhile.
@@ -122,6 +123,8 @@ test("issue #789: a deployment starts a workflow; step 1 waits, the worker resta
 	assert.notEqual(step2.prepared.jobDir, step1.prepared.jobDir);
 	record = await e.store.read("release-watch", wfId);
 	assert.deepEqual([record.phase, record.step, record.spentMicros, record.steps.map((s) => s.next)], ["finished", 2, 60000, ["wait", "finish"]]);
+	// Issue #1359: each step keeps when its hold was taken and its attempt, from which the console names its run.
+	assert.deepEqual(record.steps.map((s) => [s.n, s.startedAt, s.endedAt, s.attempt]), [[1, T0, T0, 0], [2, T0 + 10 * 60_000, T0 + 10 * 60_000, 0]]);
 	assert.deepEqual(await e.store.open("release-watch"), [], "a finished workflow leaves the open set");
 	assert.deepEqual((await e.store.recent("release-watch")).map((r) => [r.wfId, r.phase]), [[wfId, "finished"]], "and stays in the recent index the console lists");
 	assert.ok(await e.store.checkpointBytes("release-watch", wfId) > 20, "its checkpoint's size, read without its words");
@@ -191,8 +194,17 @@ test("issue #789: the whole-workflow bounds hold: its dollars, its steps and its
 	// Raising the bound it stopped at is no configuration change: a person may resume it under the new bound.
 	const raised = { ...dispatcher, workflow: { ...dispatcher.workflow, limits: { ...dispatcher.workflow.limits, maxUsdPerWorkflow: "0.50", maxUsdPerWorkflowMicros: 500000 } } };
 	assert.equal(workflowConfigDigest(raised), workflowConfigDigest(dispatcher));
-	assert.deepEqual(await controlWorkflow(e.store, { dispatcher: raised, wfId, action: "resume", now: e.at }), { ok: true, phase: "waiting", from: "review" });
-	assert.deepEqual(await controlWorkflow(e.store, { dispatcher, wfId, action: "cancel", now: e.at }), { ok: true, phase: "cancelled", from: "waiting" });
+	// Issue #1359: a person's act carries the record's `gen` its preview read, and a record written since is refused, never acted
+	// on as it is now: each of the three acts, the record unchanged by the refusal.
+	const previewed = (await e.store.read("release-watch", wfId)).gen;
+	for (const action of ["pause", "resume", "cancel"]) assert.deepEqual(await controlWorkflow(e.store, { dispatcher: raised, wfId, action, now: e.at, expectGen: previewed - 1 }), { refusal: "The workflow changed since the preview.", changed: true }, action);
+	assert.equal((await e.store.read("release-watch", wfId)).phase, "review");
+	assert.equal((await e.store.read("release-watch", wfId)).gen, previewed);
+	assert.deepEqual(await controlWorkflow(e.store, { dispatcher: raised, wfId, action: "resume", now: e.at, expectGen: previewed }), { ok: true, phase: "waiting", from: "review" });
+	const resumedGen = (await e.store.read("release-watch", wfId)).gen;
+	assert.equal(resumedGen > previewed, true);
+	assert.deepEqual(await controlWorkflow(e.store, { dispatcher, wfId, action: "pause", now: e.at, expectGen: previewed }), { refusal: "The workflow changed since the preview.", changed: true }, "a pause previewed before the resume");
+	assert.deepEqual(await controlWorkflow(e.store, { dispatcher, wfId, action: "cancel", now: e.at, expectGen: resumedGen }), { ok: true, phase: "cancelled", from: "waiting" });
 	assert.equal(await e.store.readCheckpoint("release-watch", wfId), null);
 	// Age: past maxAgeHours the next step expires the workflow.
 	await e.runtime.admitEvents({ doc, rule: ruleOf(doc, "deploys"), findingId: "f-b2", finding: finding("deploys") });
@@ -272,6 +284,14 @@ test("issue #789 (#1226's read): a resume after a stop before the hold queues th
 	const picked = await e.runtime.resolve({ workflowStep: { dispatcherId: "release-watch", wfId, step: 1, attempt: 1 } });
 	assert.equal(picked.data.workflowStep.attempt, 1);
 	assert.deepEqual(await e.runtime.hold(picked.data), {});
+	// Issue #1359: the step it ran is kept under the attempt it ran as, the run the console links (`workflowStepJobId`).
+	const jobDir = join(e.file.dir, "job-attempt-1");
+	mkdirSync(jobDir, { recursive: true });
+	const prepared = prepareWorkflowStep(picked.data, { jobDir });
+	const bytes = Buffer.from(JSON.stringify({ next: "wait", minutes: 5 }));
+	writeFileSync(join(prepared.outboxDir, "wait.json"), bytes);
+	assert.deepEqual(await e.runtime.collect({ job: picked.data, prepared, completed: true, usage: { costUsd: 0.01 }, exitFields: { waitDigest: createHash("sha256").update(bytes).digest("hex") } }), { phase: "waiting" });
+	assert.deepEqual((await e.store.read("release-watch", wfId)).steps.map((s) => [s.n, s.attempt]), [[1, 1]]);
 	// Open, its record and checkpoint carry no expiry; ended, they expire.
 	const key = `${e.prefix}:release-watch:${wfId}`;
 	assert.equal(await e.redis.pttl(key), -1, "an open workflow is kept until it ends");

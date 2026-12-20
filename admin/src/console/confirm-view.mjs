@@ -135,18 +135,20 @@ export function countdownText(ms) {
  *     `textHtml`), and the Undo line (`undoLineHtml`);
  *   - `waits`, hidden until Confirm is pressed: what its answer then waits for, where that can take seconds;
  *   - Confirm in the act's fill with `confirmLabel` ("Retry for up to $2.00", "Pause the fleet"), Cancel, and the expiry.
+ *     An act that is itself a cancel (a workflow's, issue #1359) names its way out `wayOut` ("Keep it"), so the bar never
+ *     holds two buttons that say Cancel.
  *
  * THE EXPIRY IS A DURATION. `data-expires` holds the milliseconds the ticket had left when the server drew the bar
  * (`expiresAt - now`), and the script counts down from that: a browser whose clock differs from the console host's
  * (a tunnel from a laptop) still counts the same five minutes. The script disables Confirm at 0:00; the server refuses
  * an expired ticket whatever the page says.
  */
-export function previewBarHtml({ title, about = null, lines = [], reserve = null, diff = null, undo = null, undoable = true, waits = null, confirmLabel = "Confirm", paid = false, danger = false, expiresAt = null, now = null }) {
+export function previewBarHtml({ title, about = null, lines = [], reserve = null, diff = null, undo = null, undoable = true, waits = null, confirmLabel = "Confirm", paid = false, danger = false, expiresAt = null, now = null, wayOut = "Cancel" }) {
   if (paid && danger) throw new RangeError("confirm-view: an act is paid or destructive, never both");
   const ring = paid ? "confirm confirm--paid" : danger ? "confirm confirm--danger" : "confirm";
   const fill = paid ? "confirm-paid" : danger ? "confirm-danger" : "confirm";
   const left = Number.isFinite(expiresAt) && Number.isFinite(now) ? Math.max(0, expiresAt - now) : null;
-  return html`<div class="${ring}"><p class="confirm__h">${ui.icon(paid ? "spend" : danger ? "attention" : "done")}${title}</p>${about === null ? null : html`<p class="confirm__note">${about}</p>`}${lines.length > 0 ? html`<ul class="confirm__list">${lines.map((l) => html`<li>${l}</li>`)}</ul>` : null}${reserve ? html`<p class="confirm__note">${reserve}</p>` : null}${diff ?? null}${undo ? undoLineHtml(undo, undoable) : null}${waits === null ? null : html`<p class="confirm__note" data-waits hidden>${waits}</p>`}<div class="confirm__act">${actBtn({ kind: fill, attr: "data-confirm", label: confirmLabel })}${actBtn({ kind: "ghost", attr: "data-cancel", label: "Cancel" })}${left === null ? null : html`<span class="ticket">Preview expires in <b data-expires="${String(left)}">${countdownText(left)}</b></span>`}</div></div>`;
+  return html`<div class="${ring}"><p class="confirm__h">${ui.icon(paid ? "spend" : danger ? "attention" : "done")}${title}</p>${about === null ? null : html`<p class="confirm__note">${about}</p>`}${lines.length > 0 ? html`<ul class="confirm__list">${lines.map((l) => html`<li>${l}</li>`)}</ul>` : null}${reserve ? html`<p class="confirm__note">${reserve}</p>` : null}${diff ?? null}${undo ? undoLineHtml(undo, undoable) : null}${waits === null ? null : html`<p class="confirm__note" data-waits hidden>${waits}</p>`}<div class="confirm__act">${actBtn({ kind: fill, attr: "data-confirm", label: confirmLabel })}${actBtn({ kind: "ghost", attr: "data-cancel", label: wayOut })}${left === null ? null : html`<span class="ticket">Preview expires in <b data-expires="${String(left)}">${countdownText(left)}</b></span>`}</div></div>`;
 }
 
 /**

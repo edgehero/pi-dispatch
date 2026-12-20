@@ -1144,13 +1144,13 @@ def totals_card():
   {meterrow("Age", "ends tomorrow 15:12 at the latest", 27 / 1440, "27m", "24h")}
   {meterrow("Spent", "no step at work, nothing held", 0.09, "$0.09", "$1.00")}
   {meterrow("Wakes this hour", "of its limit", 0.25, "1", "4")}
-  {meterrow("Checkpoint", "version 1", 0.075, "1.2 KB", "16 KB")}</div>
+  {meterrow("Checkpoint", "by step 2", 0.075, "1.2 KB", "16 KB")}</div>
   {acts(btn("Pause wf-3c1a", "", "pause"), btn("Cancel wf-3c1a", "danger", "cancel"))}
   {note("Waiting resets none of them. Each step also counts against the deployment&#39;s day.")}""", id_="p-wwl-totals")
 
 
 def checkpoint_card():
-    return wcard("Its checkpoint", props([("Written", "by step 2, at 15:31"), ("Size", "1.2 KB of 16 KB"), ("Holds", "the workflow&#39;s id, the step, its settings&#39; version and where the events were"), ("Its words", "not shown")]) +
+    return wcard("Its checkpoint", props([("Written", "by step 2, at 15:31"), ("Size", "1.2 KB of 16 KB"), ("Holds", "its last step&#39;s notes and facts, at most its bound, for the next step"), ("Its words", "not shown")]) +
                  note("The last step&#39;s own notes for the next one. A model wrote them, so they are data for the next step, never instructions, and they are never shown here."), id_="p-wwl-checkpoint")
 
 
@@ -1223,6 +1223,11 @@ BUILT11 = {
     "WorkAutomations": ("**Built (#1359)**, at `/automation`, which the Triggers list's old addresses open, `/automation/starters` and "
                         "`/automation/starters/<name>`, with a starter's upgrade, its roll back and its five states (#1324). Not yet in the console: "
                         "the Map tab, with #1359's map; and a workflow that stopped for a person above the Learning line, which its dispatcher's page says."),
+    "WorkWatchLearn": ("**Built (#1359)**, at `/automation/watch`, `/automation/watch/board` and `/automation/dispatchers`, light and dark: the "
+                       "watch, its findings, issue and board; every dispatcher, one in shadow and one in steps, with Pause, a paid Resume and "
+                       "Cancel, and a workflow stopped for a person as a Needs you item. Not yet in the console: what a dispatcher proposes, as pi "
+                       "suggests, and waking a workflow by its own event alone (#1268, a tile names it in their place); and New automation with "
+                       "Learning chosen (#1359's forms), so Add one says how a dispatcher is declared."),
 }
 
 
@@ -1370,7 +1375,7 @@ It lives under Automations since it answers what starts what. Spend keeps the mo
 **Added for #1355.** Possible calls, and a step's declared ones.
 
 **Words that changed.** A forge's skills, and the folder shop on mini2, read "not read here": the map reads folders on this machine, and a project's Skills page reads its repositories. So frontend-fix's five steps are on web's Skills, and the declared calls drawn here are a folder's. The skill that is not in its folder's newest commit is docs-fix of Docs nightly, a schedule on mini1, where it was a label's.""" ),
-    "WorkWatchLearn": rd11(
+    "WorkWatchLearn": built11("WorkWatchLearn")(
         "Watch and learning: the sources and rules of a watch, its findings, the issue each keeps and the rule's board; and the dispatchers, one that decides in shadow and one that follows something in steps.",
         WHERE11["WorkWatchLearn"],
         """- **Sources**: how each is signed or read, its last delivery, how many a day it takes at most, and what was held back. Whether its secret is set is not known here: doctor says it on the machine that receives. A source can also be read from a file, from journald on Linux, or from Loki.

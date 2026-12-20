@@ -619,14 +619,17 @@ function besideNeeds(view, items, board) {
   const cards = WORK_LANES.flatMap((lane) => view.data.snapshot.work?.cards?.[lane] ?? []);
   const asking = new Set(cards.flatMap(cardQuestions));
   const residents = items.filter((it) => it.kind === "resident-question" && !asking.has(residentQuestionIdOf(it.request)));
+  // Issue #1359 (#1462): a workflow that stopped for a person is no task, so it stands here, the one item its page and Home draw.
+  const stopped = items.filter((it) => it.kind === "workflow-stopped");
   const onBoard = new Set(cards.flatMap((card) => card.asks));
   const need = needsOf(view.data.snapshot, { now: view.now });
   const { count: inAll = null, atLeast: unread = true } = needsCountOf(need) ?? {};
-  const rest = items.filter((it) => it.kind !== "resident-question" && it.raised !== true && !asksNobodyNow(it) && !onBoard.has(it.jobId)).length
+  const rest = items.filter((it) => it.kind !== "resident-question" && it.kind !== "workflow-stopped" && it.raised !== true && !asksNobodyNow(it) && !onBoard.has(it.jobId)).length
     // And what counts and no row could be drawn for: the questions and the failed jobs past the ones read.
     + Math.max(0, (inAll ?? 0) - items.filter((it) => !asksNobodyNow(it)).length);
   const all = hrefTo(view, "parked");
-  return html`${residents.length === 0 ? null : html`<p class="ln__hint">And ${plural(residents.length, "question")} from ${residents.length === 1 ? "an automation that is" : "automations that are"} always on</p><div class="ln__cards">${residents.map((it) => needItemHtml({ ...it, title: `${it.ref} asks` }, { size: "card", now: view.now, viewer: !operatorOf(view), solid: true }))}</div>`}${rest === 0 ? null : html`<p class="ln__hint">And ${unread ? "at least " : ""}${count(rest)} more ${rest === 1 ? "thing needs" : "things need"} you and ${rest === 1 ? "is" : "are"} not on the board: see <a class="link" href="${all}">Needs you</a>${inAll === null ? null : `, ${unread ? "at least " : ""}${plural(inAll, "request")} in all`}</p>`}${rest > 0 || inAll === null || inAll === board.lanes.you.total - board.lanes.you.council ? null : html`<p class="ln__hint"><a class="link" href="${all}">Needs you</a> lists ${unread ? "at least " : ""}${plural(inAll, "request")} in all</p>`}${needsUnreadText(need) === null ? null : html`<p class="ln__hint">${needsUnreadText(need)}</p>`}`;
+  const flows = stopped.length === 0 ? null : html`<p class="ln__hint">And ${plural(stopped.length, "workflow")} stopped for ${operatorOf(view) ? "you" : "a person"}</p><div class="ln__cards">${stopped.map((it) => needItemHtml(it, { size: "card", now: view.now, viewer: !operatorOf(view), solid: true }))}</div>`;
+  return html`${flows}${residents.length === 0 ? null : html`<p class="ln__hint">And ${plural(residents.length, "question")} from ${residents.length === 1 ? "an automation that is" : "automations that are"} always on</p><div class="ln__cards">${residents.map((it) => needItemHtml({ ...it, title: `${it.ref} asks` }, { size: "card", now: view.now, viewer: !operatorOf(view), solid: true }))}</div>`}${rest === 0 ? null : html`<p class="ln__hint">And ${unread ? "at least " : ""}${count(rest)} more ${rest === 1 ? "thing needs" : "things need"} you and ${rest === 1 ? "is" : "are"} not on the board: see <a class="link" href="${all}">Needs you</a>${inAll === null ? null : `, ${unread ? "at least " : ""}${plural(inAll, "request")} in all`}</p>`}${rest > 0 || inAll === null || inAll === board.lanes.you.total - board.lanes.you.council ? null : html`<p class="ln__hint"><a class="link" href="${all}">Needs you</a> lists ${unread ? "at least " : ""}${plural(inAll, "request")} in all</p>`}${needsUnreadText(need) === null ? null : html`<p class="ln__hint">${needsUnreadText(need)}</p>`}`;
 }
 
 // ---- the lanes ---------------------------------------------------------------------------------------------------------------------

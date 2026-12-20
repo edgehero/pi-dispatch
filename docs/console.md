@@ -941,8 +941,9 @@ opens the page it pointed at.
 | `/automation/triggers/new` | Operators only: add a trigger, with the forge words and venue capabilities beside the form. |
 | `/automation/watch?rule=<rule>` | Watch: the sources, the rules with their findings today and the cooldowns running, and one rule's findings with each decision, what it led to and its cooldown, read fresh with Reload ([Watch](watch.md)). |
 | `/automation/watch/board?rule=<rule>&finding=<finding>` | A rule's board, the issue a finding keeps and its decision models, and with `finding` one finding's story, how sure its decision was and, for an operator, its evidence ([Watch decisions](watch-decisions.md)). |
-| `/automation/dispatchers?id=<id>` | One dispatcher in shadow mode, the first the triggers file declares unless `id` names another: what it reads, how it decides, its day counts and its journal of decisions with their proof; for an operator its events' fields, a shortened response id, and Pause or Resume ([Dispatchers](dispatchers.md)). |
-| `/automation/dispatchers?id=<id>&wf=<workflow>` | A workflow dispatcher: how its steps run and its last workflows; with `wf`, one workflow's steps, totals against its limits and its checkpoint's size (never its words); for an operator the events waiting for its next step, and Pause, Resume and Cancel ([workflow mode](dispatchers.md#workflow-mode)). |
+| `/automation/dispatchers` | Every dispatcher ([Dispatchers](#dispatchers)): their numbers today against their own limits and the deployment's day, a lane each for today, a card each with Pause (and a paid Resume), how to add one, and where they meet: what each reads and the events several took. |
+| `/automation/dispatchers?id=<id>` | One dispatcher in shadow mode: its journal of decisions with their proof, how it decides, its day against its own limits, and what it is and may do, its proposals a tile naming #1268; for an operator its events' fields, a shortened response id, and Pause or a paid Resume ([Dispatchers](dispatchers.md)). |
+| `/automation/dispatchers?id=<id>&wf=<workflow>` | A workflow dispatcher: its last workflows, how its steps run and what a workflow can be; with `wf`, one workflow's steps as the jobs they were, its waits, totals against its limits and its checkpoint's size (never its words); for an operator the events waiting for its next step, and Pause, a paid Resume and Cancel ([workflow mode](dispatchers.md#workflow-mode)). |
 | `/settings` | Under the section links, where a [fleet chat](fleet-chat.md) is declared, one line for it (issue #1292): its name linked to its resident page, its state and today's spend against its day hold, since no resident list draws it. Then the triggers, the settings overlay, the pause windows, the scoped limits, the projects, the envelope and allocation, the MCP servers, the staged packages, the secret profiles (their names only, never where a secret comes from or its value; those `PI_SECRET_PROFILES` declares are listed beside the overlay's, and a name in both is marked ambiguous; a "Secret profiles in use" table gives each profile's source, where its resolver stands against `PI_SECRET_RESOLVER_ROOTS`, the triggers and projects that use it, the last resolve a run recorded and the live hosts that advertise it, still with no path: [`secrets.md`](secrets.md#from-the-panel)), and the secret bundles: each project bundle in `triggers.json` with its project, its profile and whether this deployment declares it, fork reviews, its endpoint names and hosts, the triggers that opt out and the variable names the newest run received, plus the bundle resolvers by name and format ([`secrets.md`](secrets.md#from-the-panel)). Never a bundle's reference or a value. |
 | `/settings/secrets` | Secret profiles and bundles by name, never a value ([Secrets](secrets.md)). |
 | `/settings/connections` | Forges, the receiver, model endpoints, provider keys, MCP servers and the egress rules. |
@@ -4142,16 +4143,64 @@ See [Watch findings](watch.md) and [Watch decisions and boards](watch-decisions.
 
 ## Dispatchers
 
-Automations' **Dispatchers** tab opens `/automation/dispatchers`: one dispatcher in shadow mode, the first the triggers file declares
-unless `?id=` names another, with the others as links above it ([Dispatchers](dispatchers.md)). It shows what the
-dispatcher reads (its watch rules), how it decides (its model, cap and thresholds), today's numbers and day counts
-against its own limits, and its journal of decisions, newest first, each with its proof: *answered* with the provider's
-response id, or *uncertain* with its hold kept. A viewer reads the counts and each event's rule, answer, proof word and
-cost, and so does an agent; an operator also reads each event's fields and a shortened response id.
+Automations' **Dispatchers** tab opens `/automation/dispatchers`, the WorkWatchLearn card's Learning (issue #1359), under the
+same head as Watch: what watches, what it found, and what learns in shadow ([Dispatchers](dispatchers.md)). These pages are not
+live: Reload reads them again.
 
-`dispatcher-pause` and `dispatcher-resume` are a person's, in the page's title bar, through the usual preview, Confirm
-and audit-before-write pipeline: a pause journals new events as paused and refuses a queued decision before its hold;
-a resume clears that dispatcher's pause alone. Neither writes the `dispatchers` block, which is edited by hand.
+**Every dispatcher**, with none chosen: their numbers (how many, by mode; what each does now: at work, waits, waits for a person,
+reads its rules, paused; decisions and steps today; what they all spent today against the deployment's own day cap where it
+sets one; proposals, which wait for #1268; a floor, "at least", where a workflow dispatcher's last 50 workflows all changed
+today), then **Today**, a lane each from the first thing of the day to the hours after
+now in UTC (a decision that would have started something, one that started nothing, a step at work, a wait or the pause now),
+**Each one** (for an operator its purpose; what it reads, its model, its day or its workflows, its newest line, Open, and for an operator Pause
+or Resume) with **How to add one** (a person writes it in the triggers file's `dispatchers` block, until New automation offers
+Learning), and **Where they meet**: which watch rule each reads, the events two or more of them took today (each names the
+watch store's id of its event, so the event's own finding is linked; an event written down as paused or capped made no call
+and is not counted, and one a worker of an earlier release wrote names no finding, which is said as not known), and the
+proposals they would both make, a tile naming #1268. An event that only woke a workflow is not counted: a workflow keeps what
+woke it until its next step.
+
+**One in shadow** (`?id=`): **Its journal**, newest first, each event with its rule and matches, what was asked and the
+answer, what it would have done in the file's words, the proof (*answered* with the provider's response id, or *uncertain*,
+its hold kept) and the cost, and a link to each other dispatcher; **How it decides** (its model, a fresh container a decision
+at most its cap, the fields it sees and never a sample, the one question it asks and each option's threshold); **Its day**
+(decisions and dollars against its own limits, the events over its limit and those while it was paused, none of them
+called); and its card: four numbers, the shadow banner, what it reads and may start, and **What it would change**, a tile
+naming #1268 in the place pi suggests will take once a dispatcher may propose (#1462).
+
+**One in steps** (`?id=` of a workflow dispatcher, and `&wf=` for one workflow): its last 50 workflows, each with its phase,
+steps, next wake, spend and when it last changed; the chosen one's steps, each the fresh job it was with its run linked (a
+step a worker of an earlier release wrote names none), each wake between them, the wait now and the step to come, and for an
+operator what waits for its next step; how it runs; its totals against its limits (steps, age, spend, wakes this hour,
+checkpoint); its checkpoint, by the step that wrote it and its size, never its words; what a workflow can be, its eight
+states; and **What it would change**, the tile naming #1268. A paused workflow says that the events it waits for start
+nothing until a person resumes or cancels it. A workflow that stopped for a person is a **Needs you** item (*Workflow
+stopped*, a decision): the one record Home, the Tasks board's Needs you lane, Needs you and its own page draw where Waiting
+would stand, with why in the reason catalog's words (one a later worker wrote is said as a reason this console does not
+know), what it spent, that the events it waits for start nothing, and Resume and Cancel. Where its Resume would be refused or
+stop it again at once (its dispatcher's step changed, or its steps, dollars, age or wakes this hour spent), it says what to
+raise or do and offers Cancel alone, by the rule the Resume's preview refuses by. Its dispatcher's row on Automations counts it. The snapshot reads them from each workflow dispatcher's open
+workflows (`workflowsStopped`); a read that failed is a read Needs you says it could not make, never All clear.
+
+A viewer reads every count, each event's rule, the option it answered (by its id), proof and cost, and a workflow's steps,
+waits and totals; a dispatcher's purpose, the triggers file's words for each option, an event's fields, a response id, who
+paused a dispatcher, what waits for a step and every button are an operator's (#1359's "Automations as a viewer", which the
+older DispatchersScreen card, showing the purpose, gave way to). An agent token's
+page, and the fleet chat's read, hold ids, numbers, amounts and closed words alone: never a dispatcher's purpose or its
+file's words for an option.
+
+`dispatcher-pause`, `dispatcher-resume`, `workflow-pause`, `workflow-resume` and `workflow-cancel` are a person's, through the
+usual preview, Confirm and audit-before-write pipeline; the fleet chat can only say so. A dispatcher's Pause spends nothing,
+so its press applies it at once with its Undo, and it never writes over a pause stored since its preview. Its Resume, and a
+workflow's, spend again, so each is a paid preview: a dispatcher's says what it may decide and spend a day and clears only
+the pause it read, and a workflow's says what its next step may cost and where its totals go on from. A workflow's Pause
+previews too. Each workflow act carries the record's `gen` its preview read, and the worker refuses a record written since
+(a step that ran, a wake, another person): nothing is changed and the confirm says so. A workflow's Resume is refused where
+its next step would stop it for a person again at once (its steps, dollars, age or wakes this hour spent), and says so where
+its dispatcher is paused: the step then waits until a person resumes the dispatcher. A paid Confirm names what it may spend.
+A pause whose stored record does not parse still pauses the dispatcher, as the worker judges it; the page says so, and its
+Resume clears it. Cancel is red, its way out says Keep it, and it has no Undo: its checkpoint is deleted. A workflow is named
+`wf-` and the first six characters of its id. None of them writes the `dispatchers` block, which is edited by hand.
 
 A trigger page's **Merge grant** card (issue #834, [merge grants](merge-grant.md)) offers an operator one button:
 **Turn shadow off** (`merge-grant-on`, destructive) while the grant is in shadow mode, and **Back to shadow**
@@ -4195,14 +4244,6 @@ Keeping a session (`resume`) on a label trigger turns its follow-ups on too, sin
 so does taking `replicas` away, or moving the trigger's own `maxCostUsd` so that a try first fits the task's limit. That field's
 own preview says so on a line of its own, names what each may cost and is a paid Confirm. A task's limit of exactly one try starts
 none once the task cost anything, which the preview and the page say.
-
-A workflow dispatcher's page (#789) draws how its steps run (its model, cap, waits and limits), its last 50
-workflows, each with its phase, step, next wake and spend, and, with `?wf=`, that workflow's steps (when each ended,
-what it said, why it stopped, what it cost), its totals against its limits and its checkpoint's size and the step that
-wrote it. The console reads the checkpoint's length and never its words. An operator also reads the events waiting for
-the next step and gets `workflow-pause`, `workflow-resume` and `workflow-cancel` at the foot of the totals, as the
-workflow's phase allows, each a person's through the same pipeline: a resume is refused when the dispatcher's step,
-waits or inputs changed since the workflow started, and a cancel deletes its checkpoint and cannot be taken back.
 
 ## Configuration and trigger pages
 

@@ -6,10 +6,13 @@
  *
  *   dispatcher-pause   stores `dispatcher:pause:<id>` (`INT-DISPATCHER-STATE`). From then on a new event is journaled
  *                      as paused and a queued decision is refused at pickup, before its hold; a decision already
- *                      running finishes. It spends nothing.
- *   dispatcher-resume  clears that key alone. The dispatcher decides again as the triggers file reads then; one removed
- *                      from the file stays removed, and nothing broader (a fleet pause, a deployment's pause window)
- *                      is cleared.
+ *                      running finishes. It spends nothing, so its press applies it at once with its Undo (`atOnce`, the
+ *                      WorkWatchLearn card's "Pause needs no Confirm", issue #1359), and it never writes over a pause stored
+ *                      since its preview: that one keeps who made it.
+ *   dispatcher-resume  clears that key alone, and only the pause its preview read (a pause stored since is left, and the
+ *                      confirm says so). The dispatcher decides again as the triggers file reads then, which spends, so its
+ *                      preview is a paid one (issue #1359); one removed from the file stays removed, and nothing broader (a
+ *                      fleet pause, a deployment's pause window) is cleared.
  *
  * Neither writes the `dispatchers` block, which only a person changes, in the triggers file.
  *
@@ -17,13 +20,14 @@
  *
  *   workflow-pause    a waiting or woken workflow takes no wake; a step queued for it is refused before it holds anything.
  *   workflow-resume   a paused workflow, or one stopped for review, wakes at once, if its dispatcher's step, waits and
- *                     inputs are what it started with (its bounds may have been raised: they are read at every hold).
+ *                     inputs are what it started with (its bounds may have been raised: they are read at every hold). Its next
+ *                     step spends, so its preview is a paid one (issue #1359).
  *   workflow-cancel   ends it and deletes its checkpoint; it cannot be taken back.
  *
  * Each is one compare-and-set on the workflow's record (the worker's `controlWorkflow`), so a race with a step or a wake
  * changes nothing and says so.
  */
-import { dispatcherIdRefusal, WORKFLOW_ID_RE } from "../dispatchers-view.mjs";
+import { dispatcherIdRefusal, WORKFLOW_ID_RE, workflowResumeHold } from "../dispatchers-view.mjs";
 import { workflowConfigDigest } from "@edgehero/pi-dispatch/dispatcher-workflow-runtime";
 import { usdText, utcText } from "./panels/common.mjs";
 
@@ -54,8 +58,8 @@ function byOf(ctx) {
   return name !== "" && name.length <= 128 && !/[\u0000-\u001f\u007f-\u009f]/.test(name) ? name : "console";
 }
 
-/** A workflow as the console names it: the first eight characters of its id. */
-export const shortWorkflowId = (wfId) => (typeof wfId === "string" ? wfId.slice(0, 8) : "");
+/** A workflow as the console names it (issue #1359, the card's `wf-3c1a`): `wf-` and the first six characters of its id. */
+export const shortWorkflowId = (wfId) => (typeof wfId === "string" ? `wf-${wfId.slice(0, 6)}` : "a workflow");
 
 /** The workflow a body names, read for a preview: `{ id, wf, entry, record }` or the refusal. */
 async function workflowTarget(body, ctx) {
@@ -72,17 +76,31 @@ async function workflowTarget(body, ctx) {
   return { id, wf: body.wf, entry: found.entry, record: stored.row };
 }
 
-const phaseWords = (record) => `${record.phase}${record.phase === "review" && record.reason ? ` (${record.reason})` : ""}, after step ${record.step ?? 0}`;
+/** A workflow's phase in the page's words (issue #1359): never its phase or reason codes. */
+const PHASE_WORDS = Object.freeze({ starting: "starting, its first step in line", woken: "woken, its step in line", running: "running a step", waiting: "waiting", paused: "paused", review: "stopped for a person", finished: "finished", expired: "expired", cancelled: "cancelled", refused: "refused on wake" });
+const phaseWords = (record) => `${PHASE_WORDS[record.phase] ?? "in a state this console does not know"}, after step ${record.step ?? 0}`;
+/** "Steps 1 and 2", "Step 1": the steps a record keeps, by their numbers. */
+const stepsWords = (record) => {
+  const ns = (Array.isArray(record.steps) ? record.steps : []).map((x) => x?.n).filter((x) => Number.isSafeInteger(x));
+  return ns.length === 0 ? null : ns.length === 1 ? `Step ${ns[0]} keeps its run record` : `Steps ${ns.slice(0, -1).join(", ")} and ${ns.at(-1)} keep their run records`;
+};
+/** The record's `gen` the preview read, which its confirm acts on and no other (issue #1359). */
+const genOf = (record) => (Number.isSafeInteger(record?.gen) ? record.gen : 0);
 
-/** One control's confirm: the worker's compare-and-set, its refusal said as it is. */
+/**
+ * One control's confirm: the worker's compare-and-set on the record as its preview read it (`gen`), its refusal said as it is.
+ * A record written since (a step that ran, a wake, another person) is refused: a paid resume previewed after step 1 never pays
+ * for step 3, nor a cancel previewed while it waited lands on a step at work.
+ */
 function applyControl(action) {
   return async (entry, ctx) => {
-    const { id, wf } = entry.payload;
+    const { id, wf, gen } = entry.payload;
     const found = entryOf(ctx, id);
     if (found.refusal) return { invalid: found.refusal };
-    const out = await ctx.a.dispatchers.controlWorkflow(found.entry, wf, action);
-    if (out?.ok) return { ok: true };
+    const out = await ctx.a.dispatchers.controlWorkflow(found.entry, wf, action, { expectGen: Number.isSafeInteger(gen) ? gen : null });
+    if (out?.ok === true) return { ok: true };
     if (out?.unreadable) return { invalid: `Valkey did not answer (${codeOf(out.unreadable)}), so workflow ${shortWorkflowId(wf)} may or may not have changed: look at its page before trying again`, partial: true };
+    if (out?.changed) return { invalid: `Workflow ${shortWorkflowId(wf)} of ${id} changed since the preview (a step ran or ended, it woke, or another person acted), so nothing was changed: preview it again to see it as it is` };
     return { invalid: `${out?.refusal ?? "The workflow could not be changed."} Nothing was changed.` };
   };
 }
@@ -103,35 +121,46 @@ export const DISPATCHER_ACTIONS = [
       const stored = await ctx.a.dispatchers.pauseOf(id);
       if (stored.unreadable) return { refusal: DISPATCHER_PAUSE_UNREAD, status: 503, state: "valkey" };
       if (stored.row) return { unchanged: `${id} is already paused, by ${stored.row.by} at ${utcText(stored.row.at)}; nothing was changed` };
+      // A pause key whose record does not parse still pauses it, as the worker judges it (issue #1359): Resume clears it.
+      if (stored.raw !== null && stored.raw !== undefined) return { unchanged: `${id} is already paused, by a pause whose record this console cannot read; Resume clears it; nothing was changed` };
       return {
         target: id,
         payload: { id },
         summary: found.entry.mode === "workflow" ? [
-          `Pause dispatcher ${id}: a new event its watch rules admit starts no workflow, and a step queued for one of its workflows waits, looking again every five minutes`,
+          `Pause ${id}`,
+          "A new event its watch rules admit starts no workflow, and a step queued for one of its workflows waits, looking again every five minutes",
           "A step already running finishes; its workflows keep their records and checkpoints; a pause spends nothing",
           `Its watch rules (${found.entry.inputs.map((input) => input.watchRule).join(", ")}) keep running as they do`,
-          "Resume clears this pause alone",
+          "Resume clears this pause alone, after a Confirm that says what it may spend",
           "Audited as dispatcher-pause",
         ] : [
-          `Pause dispatcher ${id}: a new event its watch rules admit is journaled as paused, and a decision already queued is refused before it holds anything`,
-          "A decision already running finishes and is journaled; a pause spends nothing",
+          `Pause ${id}`,
+          "A new event its watch rules admit is written down as paused, and a decision already queued is refused before it holds anything",
+          "A decision already running finishes and is written down; a pause spends nothing",
           `Its watch rules (${found.entry.inputs.map((input) => input.watchRule).join(", ")}) keep running as they do`,
-          "Resume clears this pause alone",
+          "Resume clears this pause alone, after a Confirm that says what it may spend",
           "Audited as dispatcher-pause",
         ],
+        // Issue #1359 (the WorkWatchLearn card): a pause only stops it and spends nothing, so a press applies it at once, with its
+        // Undo (Resume, a paid Confirm), as an always-on automation's pause does.
+        extra: { atOnce: true },
       };
     },
     async apply(entry, ctx) {
       const { id } = entry.payload;
       const out = await ctx.a.dispatchers.setPause(id, byOf(ctx));
       if (out?.ok) return { ok: true };
+      if (out?.exists) {
+        const stored = await ctx.a.dispatchers.pauseOf(id);
+        return { invalid: `${id} was paused since the preview${stored.row ? `, by ${stored.row.by} at ${utcText(stored.row.at)}` : ""}, and that pause is kept; nothing was changed` };
+      }
       return { invalid: `Valkey did not answer the pause (${codeOf(out?.unreadable)}), so ${id} may or may not be paused: look at its page before trying again`, partial: true };
     },
   },
   {
     name: "dispatcher-resume",
     kind: "dispatcher-resume",
-    paid: false,
+    paid: true,
     bulk: false,
     needs: NEEDS,
     async preview(body, ctx) {
@@ -142,26 +171,30 @@ export const DISPATCHER_ACTIONS = [
       if (found.refusal) return found;
       const stored = await ctx.a.dispatchers.pauseOf(id);
       if (stored.unreadable) return { refusal: DISPATCHER_PAUSE_UNREAD, status: 503, state: "valkey" };
-      if (!stored.row) return { unchanged: `${id} has no stored pause; nothing was changed` };
+      if (!stored.row && (stored.raw === null || stored.raw === undefined)) return { unchanged: `${id} has no stored pause; nothing was changed` };
       const { entry } = found;
       return {
         target: id,
-        payload: { id },
+        // The pause as the preview read it: the confirm clears that one, never one stored since (issue #1359).
+        payload: { id, expect: stored.raw },
+        ...(entry.mode === "workflow" ? {} : { confirmCost: `$${entry.limits.maxUsdPerDay}` }),
         summary: [
-          `Resume dispatcher ${id}, paused by ${stored.row.by} at ${utcText(stored.row.at)}`,
+          `Resume ${id}`,
+          stored.row ? `It was paused by ${stored.row.by} at ${utcText(stored.row.at)}` : "It is paused by a pause whose record this console cannot read: it clears that one",
           entry.mode === "workflow"
-            ? `Its watch rules start workflows again, and its waiting steps run, as the triggers file reads then: each step at most $${entry.workflow.step.maxCostUsd}, each workflow at most $${entry.workflow.limits.maxUsdPerWorkflow}`
+            ? `Its watch rules start workflows again, and its waiting steps run, as the triggers file reads then: each step at most $${entry.workflow.step.maxCostUsd}, each workflow at most $${entry.workflow.limits.maxUsdPerWorkflow}, at most ${entry.workflow.limits.maxActive} open at once`
             : `It decides again each event its watch rules admit, as the triggers file reads then: at most ${entry.limits.decisionsPerDay} decisions and $${entry.limits.maxUsdPerDay} a day, each at most $${entry.decide.maxCostUsd}`,
-          "Events journaled while it was paused stay paused; it decides only what its rules admit from now on",
-          "Clears only this dispatcher's pause; a fleet pause or a pause window is unchanged",
+          entry.mode === "workflow" ? "An event that came while it was paused started nothing, and is not started now" : "Events written down while it was paused stay paused",
+          "Clears only this pause: a paused fleet or a pause window stays",
           "Audited as dispatcher-resume",
         ],
       };
     },
     async apply(entry, ctx) {
-      const { id } = entry.payload;
-      const out = await ctx.a.dispatchers.clearPause(id);
+      const { id, expect } = entry.payload;
+      const out = await ctx.a.dispatchers.clearPause(id, { expect: typeof expect === "string" ? expect : null });
       if (out?.unreadable) return { invalid: `Valkey did not answer the resume (${codeOf(out.unreadable)}), so ${id} may or may not be resumed: look at its page before trying again`, partial: true };
+      if (out?.ok !== true) return { invalid: `${id}'s pause changed since the preview (another person resumed it, or paused it again), so nothing was cleared: preview the resume again to see it` };
       return { ok: true };
     },
   },
@@ -179,11 +212,11 @@ export const DISPATCHER_ACTIONS = [
       if (!["waiting", "woken", "starting"].includes(t.record.phase)) return { refusal: `Workflow ${short} of ${t.id} is ${phaseWords(t.record)}, and only a waiting or woken one can be paused; nothing was changed`, status: 409 };
       return {
         target: `${t.id}/${short}`,
-        payload: { id: t.id, wf: t.wf },
+        payload: { id: t.id, wf: t.wf, gen: genOf(t.record) },
         summary: [
-          `Pause workflow ${short} of dispatcher ${t.id}, now ${phaseWords(t.record)}`,
-          "No timer or event wakes it while it is paused, and a step already queued for it is refused before it holds anything",
-          "Its checkpoint and spend are kept; a pause spends nothing",
+          `Pause workflow ${short} of ${t.id}`,
+          `It is ${phaseWords(t.record)}. No time and no event wakes it while it is paused, and a step already in line for it is refused before it holds anything`,
+          "Its checkpoint and its spend are kept; a pause spends nothing",
           "Resume wakes it at once, as long as its dispatcher's step, waits and inputs are what it started with",
           "Audited as workflow-pause",
         ],
@@ -194,7 +227,7 @@ export const DISPATCHER_ACTIONS = [
   {
     name: "workflow-resume",
     kind: "workflow-resume",
-    paid: false,
+    paid: true,
     bulk: false,
     needs: NEEDS,
     async preview(body, ctx) {
@@ -203,14 +236,23 @@ export const DISPATCHER_ACTIONS = [
       const short = shortWorkflowId(t.wf);
       if (!["paused", "review"].includes(t.record.phase)) return { unchanged: `Workflow ${short} of ${t.id} is ${phaseWords(t.record)}: it is neither paused nor stopped for review; nothing was changed` };
       if (workflowConfigDigest(t.entry) !== t.record.configDigest) return { refusal: `The step, waits or inputs of ${t.id} changed since workflow ${short} started, so it cannot be resumed under them: cancel it, and the next event its inputs admit starts a new one; nothing was changed`, status: 409 };
+      // The rule its Needs you item says (`workflowResumeHold`): a resume that would stop it for a person again at once is refused.
+      const held = workflowResumeHold(t.record, t.entry, typeof ctx.now === "function" ? ctx.now() : Date.now());
+      if (held) return { refusal: `Workflow ${short} of ${t.id} is not resumed: ${held.words}; nothing was changed`, status: 409 };
+      const pause = await ctx.a.dispatchers.pauseOf(t.id);
+      if (pause.unreadable) return { refusal: DISPATCHER_PAUSE_UNREAD, status: 503, state: "valkey" };
       const L = t.entry.workflow.limits;
+      const step = (t.record.step ?? 0) + 1;
       return {
         target: `${t.id}/${short}`,
-        payload: { id: t.id, wf: t.wf },
+        payload: { id: t.id, wf: t.wf, gen: genOf(t.record) },
+        confirmCost: `$${t.entry.workflow.step.maxCostUsd}`,
         summary: [
-          `Resume workflow ${short} of dispatcher ${t.id}, now ${phaseWords(t.record)}`,
-          `It wakes at once and runs step ${(t.record.step ?? 0) + 1}, at most $${t.entry.workflow.step.maxCostUsd}, in a fresh container`,
-          `Its bounds as the triggers file reads now: ${usdText(t.record.spentMicros ?? 0)} of $${L.maxUsdPerWorkflow} spent, step ${t.record.step ?? 0} of ${L.maxSteps}, at most ${L.maxAgeHours} hours from its start`,
+          `Resume workflow ${short} of ${t.id}`,
+          pause.row
+            ? `It is ${phaseWords(t.record)}. It wakes at once, and its step ${step} waits while ${t.id} is paused (by ${pause.row.by} at ${utcText(pause.row.at)}), looking again every five minutes: it runs, at most $${t.entry.workflow.step.maxCostUsd}, only once a person resumes ${t.id}`
+            : `It is ${phaseWords(t.record)}. It wakes at once and runs step ${step}, at most $${t.entry.workflow.step.maxCostUsd}, in a fresh container`,
+          `Its totals go on from ${usdText(t.record.spentMicros ?? 0)} of $${L.maxUsdPerWorkflow} and ${t.record.step ?? 0} of ${L.maxSteps} steps, at most ${L.maxAgeHours} hours from its start, as the triggers file reads now`,
           "Audited as workflow-resume",
         ],
       };
@@ -228,16 +270,20 @@ export const DISPATCHER_ACTIONS = [
       if (t.refusal) return t;
       const short = shortWorkflowId(t.wf);
       if (["finished", "expired", "cancelled", "refused"].includes(t.record.phase)) return { unchanged: `Workflow ${short} of ${t.id} is ${t.record.phase} already; nothing was changed` };
+      const kept = stepsWords(t.record);
       return {
         target: `${t.id}/${short}`,
-        payload: { id: t.id, wf: t.wf },
+        payload: { id: t.id, wf: t.wf, gen: genOf(t.record) },
         summary: [
-          `Cancel workflow ${short} of dispatcher ${t.id}, now ${phaseWords(t.record)}, ${usdText(t.record.spentMicros ?? 0)} spent`,
-          "Its checkpoint is deleted and no later step runs; a cancel cannot be taken back",
+          `Cancel workflow ${short} of ${t.id}`,
+          `It is ${phaseWords(t.record)}, with ${usdText(t.record.spentMicros ?? 0)} spent: no wake starts a step after this`,
+          `Its checkpoint is deleted.${kept ? ` ${kept}` : ""}`,
           ...(t.record.phase === "running" ? ["Its step already running finishes; what it decides is dropped, and its hold stays counted"] : []),
-          "The next event its dispatcher's inputs admit starts a new workflow",
+          "The next event its watch rules admit starts a new workflow",
           "Audited as workflow-cancel",
         ],
+        // The card's: an act that is itself a cancel says its way out in other words (issue #1359).
+        wayOut: "Keep it",
       };
     },
     apply: applyControl("cancel"),
@@ -247,8 +293,9 @@ export const DISPATCHER_ACTIONS = [
 export const DISPATCHER_WRITE_RULES = {
   "dispatcher-pause": {
     fields: ["id"],
+    // Issue #1359: applied at once by its press (`atOnce`), so never a red preview a person waits on.
     danger: false,
-    undo: (out) => `Resume ${out.payload.id}`,
+    undo: (out) => `Resume ${out.payload.id}, with Confirm`,
     inverse: (out) => ({ action: "dispatcher-resume", body: { id: out.payload.id } }),
     confirmLabel: (out) => `Pause ${out.payload.id}`,
     done: (out) => `Paused dispatcher ${out.payload.id}`,
@@ -258,13 +305,14 @@ export const DISPATCHER_WRITE_RULES = {
     danger: false,
     undo: (out) => `Pause ${out.payload.id} again`,
     inverse: (out) => ({ action: "dispatcher-pause", body: { id: out.payload.id } }),
-    confirmLabel: (out) => `Resume ${out.payload.id}`,
+    confirmLabel: (out) => `Resume ${out.payload.id}${out.confirmCost ? `, up to ${out.confirmCost} a day` : ""}`,
     done: (out) => `Resumed dispatcher ${out.payload.id}`,
   },
   "workflow-pause": {
+    // `gen` rides the ticket's payload, never the body: the record as the preview read it (issue #1359).
     fields: ["id", "wf"],
     danger: false,
-    undo: (out) => `Resume workflow ${shortWorkflowId(out.payload.wf)}`,
+    undo: (out) => `Resume workflow ${shortWorkflowId(out.payload.wf)}, with Confirm`,
     inverse: (out) => ({ action: "workflow-resume", body: { id: out.payload.id, wf: out.payload.wf } }),
     confirmLabel: (out) => `Pause workflow ${shortWorkflowId(out.payload.wf)}`,
     done: (out) => `Paused workflow ${shortWorkflowId(out.payload.wf)} of ${out.payload.id}`,
@@ -272,15 +320,15 @@ export const DISPATCHER_WRITE_RULES = {
   "workflow-resume": {
     fields: ["id", "wf"],
     danger: false,
-    undo: (out) => `Pause workflow ${shortWorkflowId(out.payload.wf)} again`,
+    undo: () => "Pause it again, until its step starts",
     inverse: (out) => ({ action: "workflow-pause", body: { id: out.payload.id, wf: out.payload.wf } }),
-    confirmLabel: (out) => `Resume workflow ${shortWorkflowId(out.payload.wf)}`,
+    confirmLabel: (out) => `Resume workflow ${shortWorkflowId(out.payload.wf)}${out.confirmCost ? ` for up to ${out.confirmCost}` : ""}`,
     done: (out) => `Resumed workflow ${shortWorkflowId(out.payload.wf)} of ${out.payload.id}`,
   },
   "workflow-cancel": {
     fields: ["id", "wf"],
     danger: true,
-    undo: () => "A cancel cannot be taken back: the checkpoint is gone. The next event its dispatcher's inputs admit starts a new workflow.",
+    undo: () => "a cancelled workflow cannot be brought back: its checkpoint is gone. The next event its watch rules admit starts a new workflow.",
     inverse: () => null,
     confirmLabel: (out) => `Cancel workflow ${shortWorkflowId(out.payload.wf)}`,
     done: (out) => `Cancelled workflow ${shortWorkflowId(out.payload.wf)} of ${out.payload.id}`,
