@@ -95,6 +95,9 @@ const agentOf = (view) => view?.role === "agent";
 const DAY_MS = 86_400_000;
 const detail = (view) => view?.data?.triggerDetail ?? null;
 const span = (text) => html`<span class="code">${text}</span>`;
+// A run's id in the runs table: a schedule's (`repeat:tidy-site:1759896000000`) may break after each colon, never inside a
+// part, so a long one keeps the table in its card and a short one (`gh-7b21`) stays whole.
+const runIdHtml = (id) => html`${String(id).split(/(?<=:)/).map((part, i) => html`${i > 0 ? html`<wbr>` : ""}${span(part)}`)}`;
 const say = (text) => html`<p class="wf-say"><span>${text}</span></p>`;
 const sys = (text) => html`<p class="wf-sys__l">${text}</p>`;
 const startedAt = (r) => { const t = Date.parse(r?.startedAt ?? r?.endedAt ?? ""); return Number.isFinite(t) ? t : null; };
@@ -196,7 +199,7 @@ export function historyRuns(view) {
     const mark = marks === null ? ui.mark() : slotOf(view, runMark(r, marks));
     const outcome = operatorOf(view) ? outcomeCell(r) : agentOf(view) ? (typeof r.key === "string" ? r.key : "-") : ui.outcomeBadge(r?.outcome, recordReason(r));
     const paid = agentOf(view) ? "-" : costText(runCost(r, subs));
-    return html`<tr><td>${mark}</td><td>${span(r.jobId)}</td><td>${agentOf(view) ? "-" : taskCell(view, r)}</td><td>${outcome}</td><td>${startedAt(r) === null ? "-" : timeHtml(startedAt(r), view.now)}</td><td class="num">${paid}</td></tr>`;
+    return html`<tr><td>${mark}</td><td>${runIdHtml(r.jobId)}</td><td>${agentOf(view) ? "-" : taskCell(view, r)}</td><td>${outcome}</td><td>${startedAt(r) === null ? "-" : timeHtml(startedAt(r), view.now)}</td><td class="num">${paid}</td></tr>`;
   });
   return wfCard({ title: HISTORY_WORDS.runsTitle, sub: day ? null : HISTORY_WORDS.runsOlder, end, body: html`<div class="wt-wrap"><table class="wt"><thead><tr><th scope="col"></th><th scope="col">Run</th><th scope="col">Task</th><th scope="col">Outcome</th><th scope="col">Started</th><th scope="col" class="num">Paid, or the plan</th></tr></thead><tbody>${rows}</tbody></table></div>${foot}` });
 }
@@ -283,7 +286,7 @@ export function historySchedule(view) {
   if (!drawn(view) || t.type !== "cron") return null;
   const d = detail(view);
   const zone = view?.data?.scheduleZone ?? null;
-  const pattern = typeof t.pattern === "string" ? html`${span(t.pattern)}${typeof zone?.zone === "string" ? `, in the machines' time, ${zone.zone}` : ""}` : agentOf(view) ? "not in an agent's read" : "not known";
+  const pattern = typeof t.pattern === "string" ? html`${span(t.pattern)}${typeof zone?.zone === "string" ? ` in the machines' time, ${zone.zone}` : ""}` : agentOf(view) ? "not in an agent's read" : "not known";
   const hosts = Array.isArray(zone?.hosts) ? zone.hosts : [];
   const folder = typeof t.folder === "string" ? shownPath(t.folder) : null;
   const where = hosts.length > 0 ? `${listed(hosts)}, which ${hosts.length === 1 ? "has" : "have"} ${folder === null ? "it" : `the folder ${folder}`}` : typeof t.repository === "string" ? "the worker its run.worker names, or any" : "not known: no live machine says it has the folder";
@@ -302,7 +305,7 @@ export function historySchedule(view) {
       ["Pattern", pattern],
       ["Runs on", where],
       ["Next", next !== null ? exactTimeHtml(next) : view?.data?.snapshot == null || schedulePartUnread(view, d) ? "not known" : "not installed"],
-      ...(then.length > 0 ? [["Then", html`${then.map((o, i) => html`${i > 0 ? "; " : ""}${exactTimeHtml(o.at)}`)}`]] : []),
+      ...(then.length > 0 ? [["Then", html`${then.map((o, i) => html`${i > 0 ? " " : ""}${exactTimeHtml(o.at)}`)}`]] : []),
       ["Health", html`${health.mark}${health.text === null ? null : html`${health.mark === null ? "" : " "}${health.text}`}${health.what ? html` <a class="link" href="${hrefOf("trigger", { index: view.query.index })}#p-wa1-unserved">What to do</a>` : null}`],
       ["Stalls", Number.isSafeInteger(stalls) && Number.isSafeInteger(cap) ? `${stalls} of ${cap} in a row` : `not known of ${Number.isSafeInteger(cap) ? cap : STALL_CAP_UNREAD}`],
     ])}${off}`,

@@ -71,8 +71,8 @@ test("a job in line a change already refuses is said with its word, and the card
 test("a schedule: its pattern in its machines' zone, the machine with its folder, its next fires, and Fire now with Run after", async () => {
   const page = await HISTORY_DRAW["automation-history-schedule.operator"]();
   const schedule = wordsOf(panelOf(page, "p-wah-schedule"));
-  assert.match(schedule, /Pattern 0 4 \* \* \* , in the machines' time, Europe\/Amsterdam Runs on mini1, which has the folder \.\.\.\/site/);
-  assert.match(schedule, /Then .*; .*Health On time/);
+  assert.match(schedule, /Pattern 0 4 \* \* \* in the machines' time, Europe\/Amsterdam Runs on mini1, which has the folder \.\.\.\/site/);
+  assert.match(schedule, /Then 2026-10-10 02:00 UTC 2026-10-11 02:00 UTC Health On time/);
   assert.match(panelOf(page, "p-wah-fire-now"), /data-action="trigger-fire"[^]*name="after"/);
   assert.equal(panelOf(page, "p-wah-fire").replace(/<section[^>]*>/, ""), "", "a schedule has no Start it on an issue");
   // Served by another machine: no form here, and the tile names the work that brings it.
