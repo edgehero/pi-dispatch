@@ -720,7 +720,7 @@ async function renderInChild() {
       subscriptions: () => RM.readSubscriptions({ subscriptionsPath: paths.subs }),
       configLocations: () => RM.configLocationsOf({ paths: fleetPaths, deploymentDir: work }),
       // Issue #1136: a resident's page's own reads as serve wires them (`cli.mjs`), this host the residents' own.
-      residentLocal: async (name, { operator, now, logs = false, logSegment = null }) => (await import("../../src/residents-view.mjs")).readResidentLocal({ name, triggersPath: fleetPaths.triggersPath, logsDir: paths.logs, residentsDir: paths.residents, selfHost: LOCAL_HOST, operator, logs, logSegment, now }),
+      residentLocal: async (name, { operator, now, logs = false, logSegment = null, items = false }) => (await import("../../src/residents-view.mjs")).readResidentLocal({ name, triggersPath: fleetPaths.triggersPath, logsDir: paths.logs, residentsDir: paths.residents, selfHost: LOCAL_HOST, operator, logs, logSegment, items, now }),
       env: { ...env, GITLAB_URL: "https://gitlab.example.com" },
       now: () => NOW,
     };

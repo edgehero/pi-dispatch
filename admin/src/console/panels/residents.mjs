@@ -234,7 +234,8 @@ export function residentAction(r, view, { small = true, head = false } = {}) {
   if ((kill.held?.length ?? 0) > 0 || (!r.paused && r.state === "paused" && r.reason === "kill-switch")) return ui.btn({ kind: [...kind, "ghost"], label: "Open Fleet", href: "/fleet", icon: "fleet" });
   if (r.paused) return ui.actForm({ action: "resident-resume", hidden: [["name", r.name]], label: "Resume", kind: [...kind, "paid"], icon: "play" });
   // Issue #1359: at its own page's head Pause is a plain button beside Message it and Restart (the WorkResident card).
-  return ui.actForm({ action: "resident-pause", hidden: [["name", r.name]], label: "Pause", kind: head ? kind : [...kind, "ghost"], icon: "pause" });
+  // Issue #1359: a pause applies at once with its Undo (`atOnce`); the server's preview says so, and the script confirms it.
+  return ui.actForm({ action: "resident-pause", hidden: [["name", r.name]], label: "Pause", kind: head ? kind : [...kind, "ghost"], icon: "pause", atOnce: true });
 }
 
 /** The states a person's restart acts on (issue #1191): one its worker runs, is starting, or waits to start after a crash. */

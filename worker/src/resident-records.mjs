@@ -173,7 +173,7 @@ export function listResidentLogs(logsDir, name, { fs = nodeFs } = {}) {
 /**
  * The last `lines` lines of segment `segment`'s log, from at most its last `RESIDENT_LOG_TAIL_BYTES`, opened without
  * following a link: `{ lines, size, cut }` (`cut` where the read started past its first byte, its first partial line
- * dropped), or null where the log is not there. Anything that is not a regular file throws `ENOTFILE`. The one reader of a
+ * dropped: no line at all where the window holds no newline), or null where the log is not there. Anything that is not a regular file throws `ENOTFILE`. The one reader of a
  * segment log's end, for `pi-dispatch resident logs` and the console's resident page (issue #1359).
  */
 export function readResidentLogTail(logsDir, name, segment, { lines = 100, fs = nodeFs } = {}) {
@@ -193,8 +193,12 @@ export function readResidentLogTail(logsDir, name, segment, { lines = 100, fs = 
 		const buffer = Buffer.alloc(length);
 		fs.readSync(fd, buffer, 0, length, size - length);
 		let text = buffer.toString("utf8");
-		// A read that started inside a line drops that partial first line.
-		if (length < size) text = text.slice(text.indexOf("\n") + 1);
+		// A read that started inside a line drops that partial first line; a window with no newline in it is all one partial
+		// line, dropped too, so no line of the window's whole size is ever handed on (issue #1359).
+		if (length < size) {
+			const at = text.indexOf("\n");
+			text = at < 0 ? "" : text.slice(at + 1);
+		}
 		const all = text.split("\n");
 		if (all.at(-1) === "") all.pop();
 		return { lines: all.slice(-lines), size, cut: length < size };

@@ -19,7 +19,7 @@ import { createHash } from "node:crypto";
 import * as nodeFs from "node:fs";
 import { builtinClassifier, builtinModel } from "@edgehero/pi-dispatch/model-catalog";
 import { splitModelEntry } from "@edgehero/pi-dispatch/model-ref";
-import { FLEET_CHAT_PAUSE_BY, RESIDENT_PAUSE_KINDS, RESIDENT_REFUSAL_REASONS, RESIDENT_SEGMENT_REASONS, RESIDENT_STATES, RESIDENT_STATUS_STALE_MS, RESIDENT_LOG_LINES_SHOWN, askResidentRestart, clearResidentPaused, listResidentLogs, readResidentAuditRows, readResidentFeedCopy, readResidentLogTail, readResidentPage, readResidentPagesManifest, readResidentPauses, readResidentReadsThisHour, readResidentRestart, readResidents, residentElsewhereOf, residentEntryDigest, residentNameProblem, residentPageItemOf, residentPageQuestions, setResidentPaused } from "@edgehero/pi-dispatch/resident-view";
+import { FLEET_CHAT_PAUSE_BY, RESIDENT_PAUSE_KINDS, RESIDENT_REFUSAL_REASONS, RESIDENT_SEGMENT_REASONS, RESIDENT_STATES, RESIDENT_STATUS_STALE_MS, RESIDENT_LOG_LINES_SHOWN, askResidentRestart, clearResidentPaused, listResidentLogs, readResidentAuditRows, readResidentFeedCopy, readResidentItemFiles, readResidentLogTail, readResidentPage, readResidentPagesManifest, readResidentPauses, readResidentReadsThisHour, readResidentRestart, readResidents, residentElsewhereOf, residentEntryDigest, residentNameProblem, residentPageItemOf, residentPageQuestions, setResidentPaused } from "@edgehero/pi-dispatch/resident-view";
 import { questionCueWords } from "@edgehero/pi-dispatch/question-contract";
 import { makeQuestionStore, residentQuestionId, residentQuestionWordsOf } from "@edgehero/pi-dispatch/question-record";
 import { artifactSizeText } from "@edgehero/pi-dispatch/artifacts-record";
@@ -125,6 +125,8 @@ export function residentEntryFacts(entry) {
     // living page may ask questions.
     pages: entry.pages ? { maxFiles: entry.pages.maxFiles ?? null, maxFileMb: entry.pages.maxFileMb ?? null, questions: entry.pages.questions === true } : null,
     digest: residentEntryDigest(entry),
+    // Issue #1359: whether it declares messages, a closed fact an agent's Messages tab reads (its load reads no file).
+    declaresMessages: Boolean(entry.messages),
     // Issue #1292: the fleet chat (the one entry with `console: true`), which the resident lists leave out.
     ...(entry.console === true ? { console: true } : {}),
   };
@@ -396,6 +398,9 @@ export function agentResidents(value) {
       page: agentPageOf(entry ? residentPageHeadFor(row, "operator") : row.page),
       // Issue #1292: whether it is the fleet chat, a boolean from the entry or the document's own answer.
       ...((entry ? entry.console === true : row.fleetChat === true) ? { fleetChat: true } : {}),
+      // Issue #1359: whether its entry declares messages, a boolean the same way, so its Messages tab says it declares none
+      // rather than counting a thread it cannot have.
+      ...((entry ? entry.declaresMessages === true : row.messages === true) ? { messages: true } : {}),
     };
   });
   return { state: word(value?.state) ?? "none", unknown: Boolean(value?.unreadable ?? value?.unknown), rows };
@@ -963,7 +968,7 @@ export const RESIDENT_LOGS_LISTED_MAX = 12;
  * `pages`; another host's are `fleet.residentPages`' to ask. Read for an operator's and a viewer's load alike, since an
  * agent's page reads nothing here. Never throws.
  */
-export function readResidentLocal({ name, triggersPath, logsDir, residentsDir, artifactsDir = null, selfHost = null, operator = false, logs = false, logSegment = null, fs = nodeFs, now = Date.now(), feedRead = readResidentFeedCopy, auditRead = readResidentAuditRows, pagesRead = readResidentPagesManifest, logsRead = listResidentLogs, tailRead = readResidentLogTail } = {}) {
+export function readResidentLocal({ name, triggersPath, logsDir, residentsDir, artifactsDir = null, selfHost = null, operator = false, logs = false, logSegment = null, items = false, fs = nodeFs, now = Date.now(), feedRead = readResidentFeedCopy, auditRead = readResidentAuditRows, pagesRead = readResidentPagesManifest, logsRead = listResidentLogs, tailRead = readResidentLogTail, itemsRead = readResidentItemFiles } = {}) {
   const block = readResidentsBlock({ triggersPath, fs });
   if (block.unreadable) return { block: "unreadable", code: block.unreadable };
   if (block.invalid) return { block: "invalid", newer: block.newer === true };
@@ -1001,6 +1006,15 @@ export function readResidentLocal({ name, triggersPath, logsDir, residentsDir, a
         }
       } catch (error) {
         out.logs = { unreadable: codeOf(error) };
+      }
+    }
+    // Issue #1359: the items its worker read for it, as it got them, for an operator's Messages tab alone (`items`): text
+    // from outside, which its page fences and never draws for a viewer, an agent or the fleet chat.
+    if (operator && items && entry.forgeRead === true) {
+      try {
+        out.items = typeof residentsDir === "string" && residentsDir !== "" ? itemsRead(residentsDir, name, { fs }) : { unreadable: "unset" };
+      } catch (error) {
+        out.items = { unreadable: codeOf(error) };
       }
     }
     try {

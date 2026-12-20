@@ -222,6 +222,9 @@ export const RESIDENT_ACTIONS = [
           "Resume needs Confirm, and starts it again from its entry as the triggers file reads then",
           "Audited as resident-pause",
         ],
+        // Issue #1359 (the WorkResident card): a pause only stops it and spends nothing, so a press applies it at once, with
+        // its Undo (Resume, which waits for a Confirm), as an automation's switch off does.
+        extra: { atOnce: true },
       };
     },
     async apply(entry, ctx) {
@@ -480,7 +483,8 @@ export const RESIDENT_ACTIONS = [
 export const RESIDENT_WRITE_RULES = {
   "resident-pause": {
     fields: ["name"],
-    danger: true,
+    // Issue #1359: applied at once by its press (`atOnce`), so never a red preview a person waits on.
+    danger: false,
     undo: (out) => `Resume ${out.payload.name}, with Confirm`,
     inverse: (out) => ({ action: "resident-resume", body: { name: out.payload.name } }),
     confirmLabel: (out) => `Pause ${out.payload.name}`,

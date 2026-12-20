@@ -35,6 +35,7 @@ import { parseArgs } from "node:util";
 import { logsDirPath, workerName } from "./config.mjs";
 import { residentNameProblem } from "./container-names.mjs";
 import { formatMicros } from "./money.mjs";
+import { escapeControls } from "./projects.mjs";
 import { RESIDENT_LOG_LINES_SHOWN, makeResidentAudit, currentResidentSegment, readResidentLogTail } from "./resident-records.mjs";
 import { readResidentLease } from "./resident-lease.mjs";
 import { RESIDENT_EGRESS_UNREAD_TEXT, askResidentRestart, residentPauseWords, clearResidentPaused, readResidentPause, readResidentPauses, readResidentRestart, readResidents, residentEgressLostText, residentElsewhereOf, setResidentPaused } from "./resident-state.mjs";
@@ -183,7 +184,9 @@ export async function runResident(args, { env = process.env, cwd = process.cwd()
 			try {
 				const segment = currentResidentSegment(logsDir, name, { fs });
 				const read = segment === null ? null : readResidentLogTail(logsDir, name, segment, { lines, fs });
-				text = read === null ? null : read.lines.join("\n");
+				// Issue #1359: what its program wrote reaches a person's terminal, so each character that would change what they
+				// see (an escape sequence, a bidi mark) is written out, as every operator text bound for a terminal is.
+				text = read === null ? null : read.lines.map(escapeControls).join("\n");
 			} catch (error) {
 				// A link where the log belongs (ELOOP) or anything that is not a file is never read.
 				return fail(`the segment log of ${name} on this host could not be read (${typeof error?.code === "string" ? error.code : "error"})`);

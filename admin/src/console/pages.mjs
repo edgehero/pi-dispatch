@@ -1288,7 +1288,7 @@ export const PAGE_READS = Object.freeze({
   // Issue #1359: its Overview reads its questions' words for Needs you (`questionChoices`) and the pages it keeps; Messages
   // its thread; History its segment logs on this host; Edit its entry alone.
   resident: ["snapshot", "residentLocal", "residentLiving", "residentPages", "pins", "questionChoices"],
-  "resident-messages": ["snapshot", "residentLocal", "residentThread"],
+  "resident-messages": ["snapshot", "residentLocal", "residentThread", "residentItems"],
   "resident-history": ["snapshot", "residentLocal", "residentLogs"],
   "resident-edit": ["snapshot", "residentLocal"],
   host: ["snapshot", "waiting", "hostCapacity"],
@@ -2974,10 +2974,14 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
   // Issue #1359: History's log holds still on a live tick where its page says so (`?log=hold`): not read again, and its panel kept.
   const logHeld = reads.includes("residentLogs") && who?.live === true && q.log === "hold";
   if (logHeld) data.residentLogHeld = true;
+  // Issue #1359: a page read for the fleet chat (`who.chat`, `dispatch_page`) reads no log (what its program wrote may hold
+  // an item's text and what a person wrote it) and keeps no entry text (its secrets' names), so neither reaches the model.
+  const forChat = who?.chat === true;
   const residentLocalRead = async () => {
     if (reads.includes("residentLocal") && typeof deps.residentLocal === "function" && who?.role !== "agent") {
-      try { data.residentLocal = await deps.residentLocal(q.name, { operator: residentOperator, now, logs: reads.includes("residentLogs") && !logHeld, logSegment: Number.isSafeInteger(q.segment) ? q.segment : null }); }
+      try { data.residentLocal = await deps.residentLocal(q.name, { operator: residentOperator, now, logs: reads.includes("residentLogs") && !logHeld && !forChat, logSegment: Number.isSafeInteger(q.segment) ? q.segment : null, items: reads.includes("residentItems") && !forChat }); }
       catch { data.residentLocal = null; }
+      if (forChat && data.residentLocal?.block === "read") data.residentLocal = { ...data.residentLocal, entryText: null, logs: null, items: null, forChat: true };
     }
   };
   // Issue #1167: its living page (issue #1164) and its questions' records (issue #1166) from Valkey, read beside its

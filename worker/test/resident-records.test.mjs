@@ -265,6 +265,11 @@ test("issue #1359: a resident's segment logs on this host, newest first with the
 	fs.writeFileSync(residentLogPath(logs, "triage", 45), long);
 	const tail = readResidentLogTail(logs, "triage", 45);
 	assert.deepEqual([tail.lines, tail.cut, tail.size], [["last one"], true, Buffer.byteLength(long)]);
+	// One line of 600 KiB: the window holds no newline, so no partial line of its whole size is handed on.
+	fs.writeFileSync(residentLogPath(logs, "triage", 46), "y".repeat(600 * 1024));
+	assert.deepEqual(readResidentLogTail(logs, "triage", 46), { lines: [], size: 600 * 1024, cut: true });
+	fs.writeFileSync(residentLogPath(logs, "triage", 47), `${"z".repeat(600 * 1024)}\n`);
+	assert.deepEqual(readResidentLogTail(logs, "triage", 47).lines, [], "its one newline the last byte: still no line");
 	assert.equal(RESIDENT_LOG_LINES_SHOWN, 100);
 	assert.equal(RESIDENT_LOG_CAP_BYTES, 16 * 1024 * 1024);
 });

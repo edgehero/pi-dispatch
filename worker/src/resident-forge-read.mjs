@@ -285,6 +285,50 @@ export function residentItemFileOf({ id, target, at, fields = null, reason = nul
 	return `${JSON.stringify({ ...head, state: "read", title: fields.title, itemState: fields.itemState, body: fields.body, comments: fields.comments, commentsLeftOut: left, cut: fields.cut, framed })}\n`;
 }
 
+/** How many of a resident's item files its page reads (issue #1359), newest first. */
+export const RESIDENT_ITEMS_SHOWN = 12;
+
+/**
+ * Issue #1359: the items its worker read for it, as its own machine keeps them (`<residentsDir>/<name>/inbox/items/`), for
+ * an operator's page there: `{ items }`, newest first by `at`, at most `limit`, each `{ id, item, at, cut, framed }` (the
+ * worker's frame, what it got), a read file alone (a refusal has no text); `{ absent: true }` where the folder is not
+ * there. A folder that is a link reads as none and a file is opened without following one, as the feed is. Throws on
+ * any other failure of the folder, for the caller's `unreadable`.
+ */
+export function readResidentItemFiles(residentsDir, name, { fs = nodeFs, limit = RESIDENT_ITEMS_SHOWN } = {}) {
+	const dir = residentPaths(residentsDir, name).items;
+	let st;
+	try {
+		st = fs.lstatSync(dir);
+	} catch (error) {
+		if (error?.code === "ENOENT") return { absent: true };
+		throw error;
+	}
+	if (!st.isDirectory()) return { absent: true };
+	const items = [];
+	for (const file of fs.readdirSync(dir)) {
+		if (!ITEM_FILE_RE.test(file)) continue;
+		let fd;
+		try {
+			fd = fs.openSync(join(dir, file), fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0));
+		} catch {
+			continue;
+		}
+		try {
+			const fst = fs.fstatSync(fd);
+			if (!fst.isFile() || fst.size > ITEM_FILE_READ_MAX) continue;
+			const doc = JSON.parse(fs.readFileSync(fd, "utf8"));
+			if (!isPlain(doc) || doc.v !== RESIDENT_ITEM_FILE_VERSION || doc.kind !== "item" || doc.state !== "read" || typeof doc.framed !== "string" || !isPlain(doc.item) || typeof doc.at !== "string" || !Number.isFinite(Date.parse(doc.at))) continue;
+			items.push({ id: doc.id, item: { repo: doc.item.repo, type: doc.item.type, number: doc.item.number }, at: doc.at, cut: doc.cut === true, framed: doc.framed });
+		} catch {
+			// A file being written, or not one of the worker's: not an item it read.
+		} finally {
+			fs.closeSync(fd);
+		}
+	}
+	return { items: items.sort((a, b) => Date.parse(b.at) - Date.parse(a.at)).slice(0, limit) };
+}
+
 /**
  * The forge seam start.mjs wires (`{ configured, read }`): `configured(kind)` whether this worker has that forge at all
  * (free, bound 6), and `read({ repo, type, number, signal })` the item and its newest comments with this worker's own
