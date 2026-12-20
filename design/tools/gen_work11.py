@@ -407,7 +407,7 @@ def outside_card():
         ("fix", "The digest differs", "Refused: the files read are sha256:77b0…, and the source names sha256:9c41…. Nothing was written.", ""),
         ("fix", "A branch or a tag", "Refused: main is not a commit. Name all 40 characters, so what you read is what runs.", ""),
         ("fix", "Not a starter", "Refused: the starter names a field it may not set, run.secrets. A starter carries instructions, roles and caps, never authority.", "")])
-    commit = f"""<h4 class="wf-h4">Once oncall is applied: a newer commit of it</h4>
+    commit = f"""<h4 class="wf-h4">oncall, applied here: a newer commit</h4>
   <div class="wf-fields">{fld("New commit of oncall", inp("wau-oc", "", "40 characters, never a branch or a tag", code_=True), "a person types it; nothing here looks for one", "wf-fields__w", "wau-oc")}</div>
   {acts(btn("Preview the upgrade", "", "eye"))}"""
     return wcard("From a folder or GitHub", say("A starter from outside this release. Its preview shows every file it would write. Only a person applies one; the Assistant proposes built-in ones only.") + form + acts(btn("Read it", "primary", "eye")) +
