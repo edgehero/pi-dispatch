@@ -551,9 +551,17 @@ under the field they name, and No limit with what still stops a run. The person'
 name's own form are gone from the tab; the operator's pi tools keep `dispatch_trigger_edit` and `dispatch_trigger_name` as they
 were. New automation posts a new console action, `automation-add`, a person's: the add tool's own planner with a name and dollar
 limits on top, audited as `trigger-add`, a word every earlier audit page reads. A link kept to an old part of the tab
-(`#p-trigger-gets`, `#p-trigger-edit`) opens the tab at its top. Nothing is stored that was not stored before: the reserve estimate
-only says, for a Confirm, that a job's automation lifted its own dollar cap. No worker, receiver or job image needs the console's
-release, and rolling the console back brings the old tab back.
+(`#p-trigger-gets`, `#p-trigger-edit`) opens the tab at its top. New automation is judged as the Edit tab judges a change, so a
+machine whose release reads less than the new automation needs makes it wait, as it makes a change wait. Lines pasted on New
+automation are written with `"secretBundle": false` unless they name the key, as the form's entry always was. The fleet chat's
+card for a new automation no longer confirms on its own: it opens New automation filled with its fields, and the console refuses a
+card's ask of `trigger-add`; a conversation from before draws its card that way too.
+
+A run's record keeps one new key, `maxCostUsd: "none"`, for a run whose automation lifted its own dollar cap, so its page says No
+limit beside what it paid; every other record is as it was, and `v` stays 1. A worker from before writes no such key, so the page
+of a run it recorded says No limit for its turns alone, as before. Upgrade the worker with the console to have it; neither needs the
+other, and nothing else is stored that was not stored before: the reserve estimate only says, for a Confirm, that a job's automation
+lifted its own dollar cap. No receiver or job image needs this release, and rolling the console back brings the old tab back.
 
 ## Next release: an automation's History tab
 

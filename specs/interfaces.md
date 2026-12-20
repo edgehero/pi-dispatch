@@ -3212,6 +3212,15 @@ refactor apart.
   to a model, so the card is drawn confirmed, with no Review, on every later load. A redraw keeps the console's one
   confirm slot on the page, after the same card drawn again. On a console that takes no changes a card says it cannot
   be confirmed there, with no Review.
+  AMENDED 2026-12-20 (#1359 row 5, the owner's decision 2): a new automation's card (`trigger-add`) has no Review. It is
+  "New automation" with the proposed fields, and Fill New automation, a link to `/automation/triggers/new?draft=<the
+  proposal's trigger fields as JSON>` (`fillHrefOf`; the page alone, empty, where they are more than `CHAT_DRAFT_MAX`, 4096
+  characters), which opens New automation's form filled as a draft the person reads, changes, previews and saves there. It
+  writes nothing. Opened, the bundle posts its note ("You opened the proposed automation in New automation's form.") with the
+  card's `key`, so the card is drawn as opened ("Opened in New automation's form; it is saved only there.") and counts as
+  waiting no more. A preview of `trigger-add` asked by a card is refused, 403, `CHAT_FILL_REFUSAL`. The page's `draft` takes
+  only the add's own fields (`DRAFT_FIELDS`, every kind's `TRIGGER_ADD_FIELDS`), each a string, a number, true or false or a
+  list of strings, and refuses anything else.
 - **A council's cards (ADDED 2026-12-13, #1242)**: a proposal may carry `card` `{ title, rows: [[name, text]], foot }` (at most 12 rows), the
   console's own words, drawn in place of the action's name and fields; and a write made at once may carry `said`, the lines of what it did, and
   `undo` `{ action: "council-undo", body, note }`, which the page opens as a preview that names the conversation and the call, and
@@ -11343,6 +11352,10 @@ item's work record lists it (`WORK_UNFOLLOWED_PURPOSES`). The votes, the count a
   alone, the console refuses to re-run it, and a lost lock's replay of it pages nobody; given every released shape in
   the fixtures, then every reader reads it whole.
 
+- **AMENDED 2026-12-20 (#1456, #1359 row 5).** `maxCostUsd`, the word `"none"`, for a run whose automation lifted its own dollar
+  cap (its job data's `maxCostUsd`), so its page can say No limit and the cap it ran under; absent from every other record, which
+  is byte for byte what it was. An older reader drops it, so `v` stays 1. Never an amount: the cap a run was held to stays
+  `tokens.costCapMicros` and the reservation's.
 - **AMENDED 2026-12-15 (#1456).** `maxTurns` is `"none"` for a run that had no turn limit. `v` stays 1, though the field gains a type:
   every reader since #747 takes it only as a whole number and reads anything else as not recorded, so an older console shows such
   a run's turns alone and no reader adds the field up. Raising `v` would make each of them leave the whole record out of its totals.
@@ -17553,6 +17566,10 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
     the console's configuration actions write the kind of their action's own name, plus `pause-windows-set` for the
     whole-list replace. `trigger-environment-edit` (issue #800, AMENDED 2026-11-04) writes `trigger-edit`: the same write
     of the same file by a wider hand, so a reader groups a trigger's changes by one word and the row's `actor` says who.
+    AMENDED 2026-12-20 (#1359 row 5): it takes the automation's name too, so a name changed on the Edit tab is a `trigger-edit`
+    row, beside its other changes in the one Confirm; `trigger-name` stays the kind of the name's own action (`dispatch_trigger_name`
+    and the head's), so a reader who wants every change of a name reads both. New automation's `automation-add` writes
+    `trigger-add`, as the tool's add does, `target` the triggers file.
     Since issue #849 the console writes `device-remove` (`target` the remembered browser's 12-character id) and
     `sessions-end-all` (`target` `everyone`); the CLI's `sessions end-all` keeps its own action, `sessions-ended`.
   - `reserve` (optional, issue #642): the micro-dollars a paid action (a re-run, an answer to a parked run) will
@@ -23420,3 +23437,4 @@ is said before a run draws it.
 | 2026-12-20 (#1310, the reviews' fixes: drive waits, GitHub's text, a close that stops a move) | **`INT-ROADMAP-DRIVE` AMENDED**: drive starts an item only once nothing that blocks it is open, the forge's "blocked by" links and a goal's plan's needs, and journals `waits-for-blockers` with which waits for which; the starter answers `blocked`. **`INT-ROADMAP-STATE` CORRECTED**, the plans bullet: a plan's id is its words' for each quarter hour, so the same goal confirmed twice is one plan; its record keeps its `digest`; a move it made says why (`closed` or `room`, one more where none of its open issues stands in Now); it keeps the goal moving until its `until` but never past 30 days after its confirm; and a record is acted on only within a confirm's bounds. **`INT-ROADMAP-EDIT` CORRECTED**, a plan's moves: its own write comes first, so a plan a person closed moves nothing, and only an issue it put in Next itself moves. GitHub's "blocked by" link is off until it is measured on github.com (`GITHUB_BLOCKED_BY_MEASURED`): there what a task needs stands in its text. |
 | 2026-12-20 (#1310, the second review: drive's judgement of a blocker) | **`INT-ROADMAP-DRIVE` CORRECTED**: a blocker is closed only by a read of its own repository that holds every open item of it, or by the last 14 days' done read; one in a repository read in part, unread or not of the project is not known, and the starter reads it alone before its claim, with the item's own links as they are now and every blocker the read judged closed, so a reopened one waits too; more than 20 blockers wait for a person; a blocked item lets the collector try the next of Now; a plan that ended adds no needs. **`INT-ROADMAP-ITEMS` CORRECTED**: a repository whose items the project's bound cut short says `cut` on its own row. |
 | 2026-12-20 (#1310, the final recheck: links not read whole) | **`INT-ROADMAP-ITEMS` CORRECTED**: GitHub's item queries ask for the blockers' `totalCount`, and an item whose "blocked by" links were not read whole (more than listed, or a Forgejo or GitLab links read that failed) says `linksUnread` instead of no links. **`INT-ROADMAP-DRIVE` CORRECTED**: the starter waits on such an item (`its links unread`). |
+| 2026-12-20 (#1359 row 5, New automation and an automation's Edit tab; #1456 on a run's page) | **`INT-CONSOLE-CHAT-API` AMENDED** in "A proposal's card": a new automation's card fills New automation's form (`?draft=`) and confirms nothing, its note, and a card's ask of `trigger-add` refused (`CHAT_FILL_REFUSAL`). **`INT-CONSOLE-AUDIT-LOG` AMENDED**: a name changed on the Edit tab is a `trigger-edit` row, beside `trigger-name`, the name's own action's kind; New automation writes `trigger-add`. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: `maxCostUsd`, the word, for a run whose automation lifted its own dollar cap; `v` stays 1. UNCHANGED, checked: `INT-TRIGGERS-FILE-CONTRACT` (no field added: pasted lines are written with `secretBundle: false`, as the add tool's entry is, and `name` as before), the job data (its `maxCostUsd` as before), `INT-HOST-REGISTRY-CONTRACT` (New automation reads each host's versions as the Edit tab does). |

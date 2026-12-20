@@ -2695,11 +2695,13 @@ open per job, never in a list row.
 ### A run with No limit
 
 A run whose turns had no limit (#1456) reads its turns as taken, "74, No limit", never "of" a number, and a card, **A run with No
-limit**, says what could still have stopped it: the deployment's cap for one run where its record holds one (`PI_MAX_COST_USD`,
-which applies wherever it is set), the idle limit and the stall and time limits it ran under, a plan's window for a run on a plan,
-and Stop. A run record holds no word for a dollar cap its automation lifted, so a run that lifted only that reads the cap it ran
-under in its cost. A paid Confirm of such a job says it holds the deployment's cap, or, where none is set, that a dollar window
-refuses it before it starts, and lists what can still stop it.
+limit**, says what could still have stopped it: the cap it ran under, the idle limit and the stall and time limits it ran under, a
+plan's window for a run on a plan, and Stop. A run whose automation lifted its own dollar cap has the card too (its record keeps
+the word, `maxCostUsd`): its Paid says No limit of its own, its turns are "of" their number, and the cap it ran under is the
+deployment's (`PI_MAX_COST_USD`), or none. A run that kept its own cap reads that cap and never names `PI_MAX_COST_USD` for it:
+the cap may be its automation's. A paid Confirm of such a job says it holds the deployment's cap, or, where none is set, that a
+dollar window refuses it before it starts, and lists what can still stop it. On New task, an automation with No limit says so
+under Limit, with what is left to stop its run.
 
 The settings page reads `maxTurns` set to `none` as No limit, and says that it holds for a run whose automation sets no number
 of its own, while always-on automations, reviews and follow-ups use 30 turns.
@@ -4473,23 +4475,22 @@ would get, with Delete at its foot. In order:
 A viewer reads the runs, their outcomes and costs and every row of what its jobs get, with no reason code, title or button.
 An agent token reads ids, outcomes, times and counts, and no row of what its jobs get. A read-only console draws no button.
 
-Add a trigger opens a structured editor for cron, label, comment, pull request and issue triggers. Only blessed
-venues and the forges whose events reach this deployment are offered: a forge whose webhook secret is set, and GitHub
-where a new GitHub trigger would fire, by its webhook or, under `GITHUB_INGEST=poll` or `both`, by the poller. A
+An automation is added on [New automation](#new-automation), for cron, label, comment, pull request and issue triggers.
+Only blessed venues and the forges whose events reach this deployment are offered: a forge whose webhook secret is set, and
+GitHub where a new GitHub trigger would fire, by its webhook or, under `GITHUB_INGEST=poll` or `both`, by the poller. A
 `GITHUB_INGEST` the receiver refuses offers no GitHub, and the forge field says why. Where a GitHub trigger added now
-would be the first to make the receiver serve GitHub, the field says to restart the receiver once it is added: the
-receiver arms GitHub only when it starts. Forge actions use that forge's own
-words.
-The JSON fallback accepts the same add-tool fields. Both forms retain the add tool's `run.secretBundle: false`;
-only a reviewed file edit can grant a project's bundle. The editor explains which fields are set by hand.
+would be the first to make the receiver serve GitHub, the page says to restart the receiver once it is added: the
+receiver arms GitHub only when it starts. Forge actions use that forge's own words. Its form writes the add tool's
+`run.secretBundle: false`, and so do lines pasted as JSON unless they name the key; lines that name it `true` grant the
+project's bundle, said as a widening on a line of its own.
 
 Every edit previews a diff before confirmation, with where it is written, when it applies, the five-minute
-ticket and Undo. Refused fields keep their input and show the reason beside the field. A read-only console
-says forms are off. A trigger's Edit form takes its venue (`backend`), `maxTurns` and the progress, statusComment, steer
-and recover flags; cron does not offer statusComment or recover. Its flow, model, cap, servers and tools are on
-[What its jobs get](#what-a-triggers-jobs-get). What it runs lists the rest under Set by a person here (issue #1293): the
-job image and the skills folder each have a box, every other key but `run.kind` is in one more form as JSON, and each is
-`trigger-run-set`, a person's alone, with a widening said on its own line and an Undo ([triggers](triggers.md#editing-and-firing-from-the-console)).
+ticket and Undo. A refusal keeps the input and stands under the field it names. A read-only console says forms are off.
+Everything a person changes on an automation is on its [Edit tab](#an-automations-edit-tab): its name, venue (`backend`),
+`maxTurns`, the progress, statusComment, steer and recover switches (cron offers neither statusComment nor recover), its
+flow, model, caps, servers and tools in the one form, and under **Image, skills folder, locks** the job image, the skills
+folder, its locks and every other key but `run.kind`, as JSON, each `trigger-run-set`, a person's alone, with a widening said on
+its own line and an Undo ([triggers](triggers.md#editing-and-firing-from-the-console)).
 A trigger's thinking level (`run.thinkingLevel`) shows there only where the file sets one; raising it is said as more
 spend, and a re-run's preview names it ([thinking level](triggers.md#thinking-level)).
 A spent one-shot has **Arm again** on its History tab (`trigger-arm`). A random pool's weights are typed beside each
@@ -4525,15 +4526,24 @@ own body), with the digest of the entry the page drew, so one preview and one Co
 
 Three parts keep forms of their own, after the one form, each with its own preview: **Follow-ups** ([follow-ups](follow-ups.md)),
 **When it asks** (its project's council, a switch) and **Image, skills folder, locks** (`trigger-run-set`, a person's: the job
-image, the skills folder, the locks and any other field only a person sets). What its jobs get on each machine is History's
-([What a trigger's jobs get](#what-a-triggers-jobs-get)); Every field and Who and what it trusts stand at the tab's foot.
+image, the skills folder, the locks and any other field only a person sets, as JSON). A Confirm of one of them, or of the head's
+On switch, reloads the tab, so the tab says to save a change in the one form first: one not yet saved is dropped. What its jobs
+get on each machine is History's ([What a trigger's jobs get](#what-a-triggers-jobs-get)); Every field and Who and what it trusts
+stand at the tab's foot. Over a triggers file the worker refuses, the tab says so first: a change here is judged over the whole
+file, so it is refused unless it mends it, and its write puts the version the file needs; `pi-dispatch doctor` says why. A file that
+does not load here at all, a newer release's or one that cannot be read, draws the card every tab draws, in doctor's words, and no form.
 
 **No limit** (issue #1456) is a word, never 0. On turns it lets a run go on until it is done, on a schedule too; on dollars it
 lifts this automation's own cap and nothing else, so the deployment's `PI_MAX_COST_USD` still applies where it is set. What still
 stops a run is listed under Limits and said again in the preview: the idle limit, the stall and time limits where they are set, a
 plan's window and its reserve, the day's windows, the deployment's cap and Stop. A review, a follow-up and an always-on automation
-keep 30 turns and their own caps. Setting No limit is said as a widening on its own line, and only a person sets it here: an
-agent's proposal of it, through `dispatch_trigger_edit`, waits for a person's Confirm.
+keep 30 turns and their own caps. Setting No limit is said as a widening on its own line, on the yellow Confirm a paid act has,
+and only a person sets it here: an agent's proposal of it, through `dispatch_trigger_edit`, waits for a person's Confirm, which
+says the same. Taking the automation's own number away where the deployment's turns are No limit lifts its limit too, and says so.
+No limit on dollars where neither the automation nor the deployment sets a cap for one run and a dollar row of
+`scoped-limits.json` would hold a job is refused: every job it reached would be refused before it spends. A higher turn limit,
+and **Go on after a machine stops** turned on (a lost run is continued, at most twice, each recovery holding a cap of its own),
+are widenings too.
 
 **A refusal stands under its field** and ends "Nothing was changed.": the planner names the control it is about (`field`), and the
 page puts the words there and nowhere else, never by reading them. A turn limit of 0, or a word it does not know, says "Refused:
@@ -4544,8 +4554,8 @@ the page drew it`). The rest of what it refuses and warns of is [below](#what-a-
 **Who reads what.** A viewer and a read-only console read the tab as Settings: Every field and Who and what it trusts, with their
 values and nothing to change. A watch rule's forms are Watch's until they move here. An agent token's page says what it may do: it
 may propose a skill, a venue, a model, turns and the four run options through `dispatch_trigger_edit`, which a person confirms, and
-its dollar cap, its models, pool and fallbacks, its servers, tools, packages and extensions are out of every `dispatch_*` tool's
-reach. A page reached from a refused run says a change here is not linked to that run.
+its dollar and list-price limits, its models, pool and fallbacks, its servers, tools, packages and extensions are out of every
+`dispatch_*` tool's reach. A page reached from a refused run says a change here is not linked to that run.
 
 ### New automation
 
@@ -4553,8 +4563,10 @@ New automation (`/automation/triggers/new`, issue #1359, the WorkAutomationEdit 
 shows the change before it is saved.
 
 - **In a sentence**: where an Assistant is set up ([the fleet chat](fleet-chat.md)), **Fill the fields** hands the sentence to
-  it beside the page, and it answers with the fields it read and a card the person confirms; nothing is written by the sentence.
-  Where none is set up, a line and **Set up the Assistant** stand in its place, and every field is filled by hand.
+  it beside the page, and it answers with the fields it read and a card. The card writes nothing: **Fill New automation** opens
+  this page with the proposed fields filled in as a draft (`?draft=`), which the person reads, changes, previews and saves here.
+  A card for a new automation never confirms on its own, wherever the conversation is. Where none is set up, the page says the
+  form is filled by hand, with **Set up the Assistant**.
 - **Read it back**: Called, Starts when, Runs, Limits, Its chain and Its jobs get, as on the Edit tab. Starts when has a page
   for each kind (`?starts=forge`, `schedule`, `always`, `watch`, `learning`): on the forge, the forge and its event (a label, a
   phrase, a pull request in its forge's own words with review states, or a close with its number, once or every time); on a
@@ -4563,16 +4575,21 @@ shows the change before it is saved.
 - **Save automation** previews it (`automation-add`, a person's): one automation added as the next row, in words, what each run
   may cost and what it holds before it starts, No limit and what still stops a run, each widening on its own line, and its lines
   in the file; Undo deletes it again. Its fields go through the add tool's own planner, so a form and `dispatch_trigger_add` make
-  one shape of entry, with its name and its dollar limits on top; a new one opts out of its project's keys.
+  one shape of entry, with its name and its dollar limits on top; a new one opts out of its project's keys. It is judged as the
+  Edit tab judges a change, every key it sets counted as new: a machine whose release reads less waits it, a cap above the
+  deployment's and a model whose first call does not fit its cap are refused under their fields, and a server a machine may lack
+  is said.
 - **Or paste it as JSON**: one automation's lines, a Delete's among them, previewed as they are, each field only a person sets
-  said as a widening. What the file's loader refuses stands under the box.
+  said as a widening on a line of its own, and a venue this deployment does not bless refused. Lines that do not name
+  `secretBundle` opt out of the project's keys, as the form's entry does; lines that name it `true` say that widening on its own
+  line. What the file's loader refuses stands under the box, with the file's name and never this host's path to it.
 - **May reach** and **Machine labels** are tiles until #1416 and #1321.
 
 A viewer and a read-only console have no New automation.
 
 ### What a trigger's jobs get
 
-**What its jobs get** (`p-trigger-gets`, on the Edit tab under What it runs since #1359 row 4; History draws it on each machine
+**What its jobs get** (the Edit tab's **Its jobs get** part, `p-wae-jobs`, since #1359 row 5; History draws it on each machine
 as a table, `p-wah-gets`) says what a job of this trigger would start with on each host
 it runs on, and it is where a person changes that. It reads three sources and never lets one read as another: the triggers
 file says what the next job gets, what each host's last doctor run published (`doctor:loads:<name>`) says what that host
