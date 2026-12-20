@@ -17,8 +17,10 @@ A watch rule stays the right tool for one source and one investigation ([watch](
 
 ## Declaring one
 
-Dispatchers live in `triggers.json`, beside `watchSources`, and you write them by hand. No console form or tool writes
-them, and every writer keeps the block as you wrote it.
+Dispatchers live in `triggers.json`, beside `watchSources`. A person adds or changes one on New automation's learning form in
+the console ([new automation](console.md#new-automation)), after a preview, a Confirm and an audit row, with an Undo, or writes
+it by hand. No tool writes them, and every other writer keeps the block as you wrote it; the form keeps what it does not draw
+(another question, `decide.fields`).
 
 ```json
 {
@@ -169,7 +171,8 @@ A workflow dispatcher's page shows its last 50 workflows, how its steps run and 
 its steps, each with its run, its waits, its totals against its limits and its checkpoint's size and the step that wrote it.
 The checkpoint's words are never shown: a model wrote them. Operators also see the events waiting for the next step, and
 Pause, Resume and Cancel. A workflow that stops for a person is listed in **Needs you** on Home and the Tasks board, as the
-same item its page draws: Resume or Cancel it there or on its page. Each act works on the workflow as its preview showed it:
+same item its page draws: Resume or Cancel it there or on its page. **Add one** on the list, and **Change** on How it decides
+and How it runs, open the learning form. Each act works on the workflow as its preview showed it:
 if a step ran or ended in between, nothing is changed and the console says so.
 
 Pause applies at once and spends nothing. Resume, of a dispatcher or a workflow, opens a paid preview of what it may spend,

@@ -392,6 +392,14 @@ Then remove the ones older than a few minutes whose command is `cat /p/cpu.max` 
 `sh -c 'echo "<number> 100000" > /p/cpu.max'` with `docker rm <ID> ...`. They never ran, so removing them changes
 nothing.
 
+## Next release: a watch and a learning automation as forms
+
+New automation's Watch something and Learning are forms ([new automation](console.md#new-automation)): a watch source and the
+rule on it, and a dispatcher, each added or changed by a person after a preview. Watch's forms of JSON are gone; its Change and
+Add open these. Upgrade the console alone: the forms write the triggers file through its one funnel, which puts the version a
+workflow dispatcher needs (17), and a worker older than that holds its jobs until it is upgraded, as for a dispatcher written by
+hand. Nothing stored changes shape, and no worker, receiver or job image needs this release.
+
 ## Next release: the Google AI Ultra connection card
 
 Update the console and the connection's owning worker in either order. The worker adds the client kind, terms

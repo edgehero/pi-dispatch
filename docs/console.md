@@ -4226,8 +4226,8 @@ sets one; proposals, which wait for #1268; a floor, "at least", where a workflow
 today), then **Today**, a lane each from the first thing of the day to the hours after
 now in UTC (a decision that would have started something, one that started nothing, a step at work, a wait or the pause now),
 **Each one** (for an operator its purpose; what it reads, its model, its day or its workflows, its newest line, Open, and for an operator Pause
-or Resume) with **How to add one** (a person writes it in the triggers file's `dispatchers` block, until New automation offers
-Learning), and **Where they meet**: which watch rule each reads, the events two or more of them took today (each names the
+or Resume) with **Add one**, which opens [New automation](#new-automation) with Learning chosen (an operator's, on a console
+that takes changes; a viewer and a read-only console draw none), and **Where they meet**: which watch rule each reads, the events two or more of them took today (each names the
 watch store's id of its event, so the event's own finding is linked; an event written down as paused or capped made no call
 and is not counted, and one a worker of an earlier release wrote names no finding, which is said as not known), and the
 proposals they would both make, a tile naming #1268. An event that only woke a workflow is not counted: a workflow keeps what
@@ -4512,8 +4512,9 @@ A trigger's thinking level (`run.thinkingLevel`) shows there only where the file
 spend, and a re-run's preview names it ([thinking level](triggers.md#thinking-level)).
 A spent one-shot has **Arm again** on its History tab (`trigger-arm`). A random pool's weights are typed beside each
 candidate on What its jobs get. Elsewhere, a person changes the role map on Models (`model-role-edit`), a resident's entry
-one field at a time on its page and its pages with one button (`resident-edit`), watch rules and sources on Watch
-(`watch-rule-set`, `watch-source-set`), the answer rules on their own page (`answer-rule-set`, never a tool), a project's limits on
+one field at a time on its page and its pages with one button (`resident-edit`), a watch source and the rule on it on New
+automation's watch form and a watch rule's own Edit tab (`watch-set`), a learning automation on New automation's learning form
+(`dispatcher-set`), a rule's or a source's Delete on Watch (`watch-rule-set`, `watch-source-set`), the answer rules on their own page (`answer-rule-set`, never a tool), a project's limits on
 its page (`limit-edit`, `limit-add`), and the budget split's stray key with **Re-base** (`envelope-rebase`).
 
 ### What a trigger's skill does
@@ -4571,7 +4572,7 @@ under its switch, a name the writer refuses under Called. A page out of date is 
 the page drew it`). The rest of what it refuses and warns of is [below](#what-a-triggers-jobs-get).
 
 **Who reads what.** A viewer and a read-only console read the tab as Settings: Every field and Who and what it trusts, with their
-values and nothing to change. A watch rule's forms are Watch's until they move here. An agent token's page says what it may do: it
+values and nothing to change. A watch rule's tab is its watch form, below, with its source. An agent token's page says what it may do: it
 may propose a skill, a venue, a model, turns and the four run options through `dispatch_trigger_edit`, which a person confirms, and
 its dollar and list-price limits, its models, pool and fallbacks, its servers, tools, packages and extensions are out of every
 `dispatch_*` tool's reach. A page reached from a refused run says a change here is not linked to that run.
@@ -4593,7 +4594,7 @@ shows the change before it is saved.
   for each kind (`?starts=forge`, `schedule`, `always`, `watch`, `learning`): on the forge, the forge and its event (a label, a
   phrase, a pull request in its forge's own words with review states, or a close with its number, once or every time); on a
   schedule, its name in the file, its 5 or 6 field pattern, its folder and its task. Always on leads to New always-on automation,
-  and Watch and Learning to their own pages until their forms move here. A recipe Setup offers (`?recipe=`) fills the fields.
+  and Watch something and Learning draw their own forms, below. A recipe Setup offers (`?recipe=`) fills the fields.
 - **Save automation** previews it (`automation-add`, a person's): one automation added as the next row, in words, what each run
   may cost and what it holds before it starts, No limit and what still stops a run, each widening on its own line, and its lines
   in the file; Undo deletes it again. Its fields go through the add tool's own planner, so a form and `dispatch_trigger_add` make
@@ -4608,6 +4609,37 @@ shows the change before it is saved.
 - **May reach** and **Machine labels** are tiles until #1416 and #1321.
 
 A viewer and a read-only console have no New automation.
+
+**Watch something** (`?starts=watch`, issue #1359 row 6) is one form of a source, the rule on it and what it starts, with one
+preview (`watch-set`, a person's):
+
+- **A source that sends**: its name, the environment variable on the receiver that holds its signing secret (its name, never its
+  value: a box that holds anything else is refused, in words that never repeat it), how large a finding and how many a day.
+  **Or a source pi-dispatch reads**, picked in From: a log file (its whole path and the words a line holds), journald (its unit)
+  or Loki (its address, its query and the variable that holds its read key), each with how often and the fields each finding
+  says. A source of a name the file holds is used as it is where its boxes are left empty.
+- **The rule**: its name, what it matches (`severity error, service checkout`), the fields one finding is, how many events
+  within how long, how long it is quiet after, and how many a day.
+- **What it starts**: an issue, on a forge and in a repository, closed after a quiet time where one is given; or an
+  investigation, with its skill, its folder, its task (the job's whole prompt) and its dollar limit, which No limit never lifts.
+
+`&source=<id>` draws one source filled in, to change it, and a rule on it is the form's to add; a watch rule's own Edit tab is
+the same form filled in with its source, the rule's name and its source fixed there. Watch's Change and Add open these.
+
+**Learning** (`?starts=learning`) is one form of a learning automation, a dispatcher ([dispatchers](dispatchers.md)), with one
+preview (`dispatcher-set`, a person's): **It decides, in shadow** (the watch rules it reads, the decision model it asks, what a
+decision may cost, its answers, each with when it is the answer, from what certainty it is acted on and what it would do, in the
+fold **Change** opens, and its decisions and dollars a day) or **Or it follows something, step by step** (each step's model,
+task, dollars, turns and minutes, the watch rules it reads and those that wake it, its waits, what a step hands on, and one run's
+steps, hours, wakes an hour, dollars and how many at once), then its name and what it is for. `&dispatcher=<id>` draws one filled
+in; Add one and Change on Learning open these.
+
+Each form carries the digest of each part its page drew, so a page out of date is refused, and lays the boxes over what it drew:
+a box left as it was keeps the file's value, even one its words cannot say. Each refusal stands under its box and ends "Nothing
+was changed."; a decision model the catalog does not admit is said under Asks. The preview says the change in words, each
+widening on its own line (a new source, a read, a paid look or an issue, a higher cap, steps instead of shadow, a rule it did not
+read, another model), then its lines in the file; Undo puts them back. The Assistant's proposal of either (`dispatch_trigger_add`
+of kind `watch` or `learning`, the form's boxes by name) fills the form and writes nothing. No tool writes either.
 
 ### What a trigger's jobs get
 
@@ -4785,7 +4817,7 @@ this write takes the stamp off." A `"version": 1`, or one the loader cannot read
 | An operator, on a read-only console | The tab as Settings: Every field and Who and what it trusts, no control and no digest. | |
 | A viewer | The tab as Settings, as on a read-only console: every value, no control and no digest. | |
 | An agent | Who may, on the Edit tab: what it may propose and what no tool reaches. Every field lists the same fields as read-only facts, each as its read holds it, and a field its read lacks reads "not in an agent's read". | An agent token may propose a skill, a venue, a model, turns and the four run options through dispatch_trigger_edit; a person confirms each. Anything else is refused as a person's. |
-| A watch rule | No form: its forms are Watch's. | A watch rule's forms are Watch's until they move here: its source, its rule and what it starts. |
+| A watch rule | Its watch form (Watch something), with the digests of its source and of itself, and no parts' form. | A change of its source here is a change for every rule that reads it. |
 | A row the file did not give back | No form. | This row could not be read whole, so it cannot be changed here. Reload the page. |
 | A triggers file a newer release wrote, or one the page cannot read | No card. What starts it says that the file does not load, or that it cannot be read and the error's code. | |
 | A triggers file the worker refuses that the page can still read: a key with no stamp, a row that is no trigger, a value the loader refuses | The card, from what the file holds, with its form, so the row can be fixed here, and every pill `unknown`. Before you change it says the file does not load, by what doctor last published of it or that doctor names why. | The worker refuses this file as it stands, so the rows say what it holds, not what a job gets. |
