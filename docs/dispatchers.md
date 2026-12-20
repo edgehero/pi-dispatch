@@ -155,13 +155,23 @@ back). Pausing the dispatcher itself starts no workflow and holds every queued s
 
 ## In the console
 
-**Automations**, then **Dispatchers**, lists each dispatcher with today's numbers. A dispatcher's page shows its inputs,
-its model, its day counts and its journal, newest first. Viewers see the counts and what each event's outcome was;
-operators also see the event's fields and a shortened response id to find the call in the provider's records.
+**Automations**, then **Dispatchers** ([the console](console.md#dispatchers)), draws every dispatcher: what they spent today
+against their own limits and the deployment's day, a lane each for today, a card each with Pause, and where they meet (which
+watch rules each reads, and the events two or more of them took today). Each card opens its page.
 
-A workflow dispatcher's page shows how its steps run, its last 50 workflows and, for the one you open, its steps, its
-totals against its limits and its checkpoint's size and the step that wrote it. The checkpoint's words are never shown:
-a model wrote them. Operators also see the events waiting for the next step, and Pause, Resume and Cancel.
+A shadow dispatcher's page shows its journal, newest first, how it decides, its day against its limits, and what it is and
+may do. What it would propose waits for issue #1268: until then its page says so where its proposals will stand. Viewers see
+the counts and what each event's outcome was; operators also see the event's fields and a shortened response id to find the
+call in the provider's records. An agent token reads ids and counts only.
+
+A workflow dispatcher's page shows its last 50 workflows, how its steps run and what a workflow can be; for the one you open,
+its steps, each with its run, its waits, its totals against its limits and its checkpoint's size and the step that wrote it.
+The checkpoint's words are never shown: a model wrote them. Operators also see the events waiting for the next step, and
+Pause, Resume and Cancel.
+
+Pause applies at once and spends nothing. Resume, of a dispatcher or a workflow, opens a paid preview of what it may spend,
+and clears only the pause you saw in it. Cancel is red and cannot be undone. Each is yours alone: an agent token cannot, and
+the fleet chat can only say so.
 
 ## What it costs and where it is kept
 

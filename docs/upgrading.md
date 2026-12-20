@@ -556,6 +556,25 @@ the fleet chat now delete nothing and say where a person does it. An add's Undo 
 added, so a row the file moved since is refused rather than another automation deleted in its place.
 Nothing is stored that was not stored before, no worker, receiver or job image needs the console's release, and rolling the
 console back removes the action and the tab's new parts.
+## Next release: the dispatchers' pages
+
+`/automation/dispatchers` with no dispatcher named draws every dispatcher ([Dispatchers](console.md#dispatchers)), where it
+drew the first one the triggers file declares: a bookmark of it opens the overview, and each dispatcher's card opens its page,
+whose address (`?id=`, and `&wf=` for one workflow) is unchanged, as is `/dispatchers`, which redirects there.
+
+Three fields join what a worker stores, each read only where it is there:
+
+| What | Changes | An earlier release |
+|---|---|---|
+| A shadow dispatcher's event (`dispatcher:event:*`) | `findingId`, the watch store's id of the event it decides. | A console reads the fields it knows and leaves it. An event an earlier worker admitted has none, so the overview cannot tell that another dispatcher took it too. |
+| A workflow's record (`dispatcher:wf:*`) | `findingId`, the event that started it. | As above. |
+| A workflow's step | `startedAt` and `attempt`, from which the console names the step's run. | A worker keeps the steps it reads as they are; a step it writes has neither, and its page shows when it ended and no run. |
+
+Upgrade workers and the console in either order: nothing is read that an earlier release refuses, and nothing migrates. An
+event expires after 30 days and an ended workflow after 15, so the older shape leaves by itself, and there is no older-state
+detector to register. Rolling back loses the run of each step and the events several dispatchers took, nothing else. A
+dispatcher's Resume in the console now clears the pause it previewed and no other, by a script over the pause key it already
+wrote, and its Pause writes over no pause stored since its preview; the key keeps its format.
 
 ## 5.7.8: a draft is never ready to merge, and a receipt whose post failed is tried again
 
