@@ -63,7 +63,8 @@ RES_TODO = dict(ref="triage", p="", title="triage has something for you", mk="to
                 effects=[("Done", "it asks labeler for the 3 labels again"), ("Can&#39;t do this", "it leaves acme/web out, and says so on its page")], fields=TODO_REPORT,
                 links=[("acme&#39;s installed Apps", "github.com")], checked=[("Asked", "14:40 UTC, on its page"), ("Cannot check", "that it was done: Done is your word")],
                 btns=[("Done…", "done"), ("Remind me…", "clock"), ("Can&#39;t do this", "comment")], after="Your report reaches its inbox. It starts no run and spends nothing.",
-                after_full="Tell pi opens a preview first. Your report reaches its inbox: it starts no run and spends nothing.", later="Remind me…", prio="high")
+                after_full="Tell triage opens a preview first. Your report reaches its inbox: it starts no run and spends nothing.", later="Remind me…", prio="high",
+                author="triage", send="Tell triage")
 
 
 def questions_part():
@@ -377,8 +378,8 @@ B13R = ("**Built (#1359)**, at `/automation/residents/<name>` with its Messages,
         "a page of version 2 asks for one, ticked, ordered until a day and reported on this page, the report in its inbox. Its log from "
         "another machine waits for the next part of #1359 (work on other machines), and its page names the machine that holds it.")
 B13E = ("**Built (#1359)**, at `/automation/residents/<name>/edit`, `/automation/residents/new` and `/automation/residents`, light and dark. "
-        "The change's Confirm is the console's plain one: nothing is reserved at a change, and its worker's next segment reserves from its day hold, "
-        "which the preview says. The section's tab keeps the word Residents until the last part of #1359 renames the old ones.")
+        "A change's Confirm and an add's are paid, as drawn: its worker starts it in a new segment that may spend from its day hold, and one whose entry "
+        "names no model says it spends nothing. The section's tab keeps the word Residents until the part of #1359 that renames the old ones.")
 P13 = ("**Planned (#1359).** Not built. Decided by the owner on 9 Dec: one layout, so this page replaces the old one where it stands. "
        "Drawn whole on 15 Dec, so the page can be built from this card alone.")
 
