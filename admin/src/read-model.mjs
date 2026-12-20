@@ -78,7 +78,7 @@ import { danglingProjectRows, dollarKeyPrefixFor, isModelScope, isProjectScope, 
 // The projects parser, for the same anti-drift reason: a `project:<id>` row is written only when the id is a project the
 // worker would load (issue #499 part B).
 import { compareVersions } from "@edgehero/pi-dispatch/updates";
-import { PROJECT_ID_RE, RESERVED_PROJECT_IDS, followUpsBackOn, parseProjects, projectOf, projectsVersionFor, projectWordsUnseen, storedCouncil, storedRoadmap } from "@edgehero/pi-dispatch/projects";
+import { PROJECT_ID_RE, RESERVED_PROJECT_IDS, followUpsBackOn, followUpsOptedOut, parseProjects, projectOf, projectsVersionFor, projectWordsUnseen, storedCouncil, storedRoadmap } from "@edgehero/pi-dispatch/projects";
 import { BUNDLE_FORMATS, parseSecretBundleProfiles, parseSecretProfiles, withinRoots } from "@edgehero/pi-dispatch/secret-profiles";
 import { ABSENT, BACKEND_NAMES, BACKENDS, CREDENTIAL_CUSTODY, OBSERVATIONS, OPENSHELL_BACKENDS, PROPERTY_NAMES, SERVES, UNATTRIBUTED_BACKEND, declarationOf, effectiveWord, meets, isDeclaration, parseBackendList, parseHostBackends, servesOf } from "@edgehero/pi-dispatch/backends";
 import { localEventDigest } from "@edgehero/pi-dispatch/local-event";
@@ -152,11 +152,11 @@ import { PACKAGES_SUBDIR, STAGE_MANIFEST, readStageManifest, readStagedSkills } 
 // keepOnlyDeclaredSkills drops a subtree that declares no SKILL.md -- re-deriving either here is how
 // the graph would show a skill the job path can never materialise.
 import { checkLimits, selectEntries, keepOnlyDeclaredSkills, PI_LIMITS } from "@edgehero/pi-dispatch/materialize";
-import { FORGES, RUN_KINDS, isForgeKind, semanticItemOfId } from "@edgehero/pi-dispatch/forges";
+import { FORGES, RUN_KINDS, isForgeKind, parseSemanticItem, semanticItemOfId } from "@edgehero/pi-dispatch/forges";
 import { hasControls, scrubControls } from "./panel.mjs";
 import { RUN_MODEL_RE, RUN_PROVIDER_RE, parseRunFilter, runMatches, runVenueOf, triggerFilterValueOf, triggerValueOf } from "./run-filter.mjs";
 import { recordMatchesTrigger } from "./trigger-match.mjs";
-import { recordTypeMatches } from "@edgehero/pi-dispatch/trigger-identity";
+import { isCronTriggerOf, isForgeTriggerOf, recordTypeMatches } from "@edgehero/pi-dispatch/trigger-identity";
 // The two pure text scanners live in graph-model.mjs (the pure side of the graph feature); this module
 // supplies them bytes, never the other way around -- the dependency points read-model -> graph-model.
 import { parseSkillMeta, findSiblingMentions, findLoopHints, triggerMatchLabel } from "./graph-model.mjs";
@@ -4177,7 +4177,7 @@ const watchConfigurationError = (configuration) => Object.assign(new Error(`watc
 /** Whether the snapshot's word for the fleet's run mirror says it was on and did not answer: "unreachable (why)". */
 const mirrorDidNotAnswer = (word) => mirrorUnread(word);
 
-export function readTriggersWithInstructions({ triggersPath, fs = nodeFs, includeTasks = false }) {
+export function readTriggersWithInstructions({ triggersPath, fs = nodeFs, includeTasks = false, onEntries = null }) {
   let text = null;
   const capture = { readFileSync: (p, enc) => (text = fs.readFileSync(p, enc)) };
   const view = readTriggers({ triggersPath, fs: capture });
@@ -4185,6 +4185,9 @@ export function readTriggersWithInstructions({ triggersPath, fs = nodeFs, includ
   const tasks = {};
   if (Array.isArray(view?.triggers) && typeof text === "string") {
     const entries = JSON.parse(text).triggers;
+    // Inspect the same bytes as the display, never a partial file a loader would reject. The raw entries, including
+    // trigger match fields, must not ride in the public view or the snapshot.
+    if (!view.doesNotLoad) onEntries?.(entries);
     for (const t of view.triggers) {
       const raw = entries?.[t.index]?.run?.instructions;
       if (typeof raw === "string" && raw.trim() !== "") instructions[t.index] = raw;
@@ -6792,7 +6795,10 @@ export function createFleetReader(
       // `wait:held` and `host:h:*` because the panel reads every second and a scan walks hardest when nothing is
       // registered. With the instructions TEXT beside the view rather than inside it (issue #482): the view's records
       // are the model-callable `dispatch_triggers` result, and the words belong to the overlay alone.
-      const { view: triggersView, instructions: triggerInstructions, tasks: triggerTasks } = readTriggersWithInstructions({ triggersPath: paths.triggersPath, includeTasks: true });
+      let triggerEntries = null;
+      const { view: triggersView, instructions: triggerInstructions, tasks: triggerTasks } = readTriggersWithInstructions({
+        triggersPath: paths.triggersPath, includeTasks: true, onEntries: (entries) => { triggerEntries = entries; },
+      });
       const localEventStatusesRead = readLocalEventStatuses(redis, triggersView?.triggers);
       const cronIds = Array.isArray(triggersView?.triggers)
         ? triggersView.triggers.filter((t) => t?.type === "cron" && typeof t?.id === "string" && t.id !== "").map((t) => t.id)
@@ -6883,6 +6889,7 @@ export function createFleetReader(
       // showed none).
       const steerRows = [];
       const runIds = [];
+      const underway = new Map();
       const active = activeLists.flatMap((list, qi) =>
         (Array.isArray(list) ? list : []).map((j) => {
           const row = {
@@ -6899,6 +6906,8 @@ export function createFleetReader(
           const named = isForgeKind(j?.data?.kind) && j.data.cron !== true ? targetFor(j.data.kind, j.data) : j?.data?.kind === "local" ? itemOfFolderJob(row.jobId) : null;
           const forgeTarget = typeof named === "string" && /^[A-Za-z0-9._:/#! -]{1,300}$/.test(named) ? named : null;
           if (forgeTarget) Object.assign(row, { kind: j.data.kind, target: forgeTarget });
+          const key = retryWorkKey(row, j?.data);
+          if (key !== null) underway.set(row.jobId, key);
           // Issue #1514: when the job was asked for, and whether that time cannot say it. The queue time is the pickup's own
           // first ask time (item-closed.mjs), and a retry keeps it: BullMQ writes `timestamp` only when it stores a job
           // (storeJob.lua), so a later attempt is judged by its first queue time like any job, and `attemptsMade` is not
@@ -6969,7 +6978,8 @@ export function createFleetReader(
 
       // The failed set's first surface (issue #289). Each Job lives for one statement and ONLY host-chosen fields enter
       // the snapshot -- id, attempt count, the worker's own scrubbed throw message, the queue name and the finish
-      // instant. `.data` (issue title/body/username) never crosses; a key-set pin holds the projection closed. Caught
+      // instant. Only a fixed reason for setting a retry aside can come out of checking a trigger against the job's
+      // data. No match value or item text crosses. A key-set pin holds the projection closed. Caught
       // as a unit like `held` above, so an unreadable failed set degrades one section, never the snapshot.
       const failed = await (async () => {
         const lists = await Promise.all(queues.map((q) => q.getFailed(0, FAILED_PER_QUEUE - 1)));
@@ -6982,6 +6992,7 @@ export function createFleetReader(
               failedReason: scrubReason(j?.failedReason),
               queue: queues[qi]?.name ?? "-",
               endedAt: Number(j?.finishedOn ?? 0),
+              ...retryOff(j, triggerEntries, projectsView?.projects),
             })),
           )
           .sort((a, b) => b.endedAt - a.endedAt)
@@ -7112,6 +7123,7 @@ export function createFleetReader(
       });
 
       const waitingJobs = waitingRead === null ? null : await waitingRead;
+      if (Array.isArray(failed?.rows)) markRetryAlternatives(failed.rows, fold.windowRuns, underway, waitingJobs?.rows);
       if (Array.isArray(waitingJobs?.rows)) for (const row of waitingJobs.rows) row.size = resolveJobSize({ project: row.project, limits: limitRows, env: dollarEnvFn() ?? {} });
       if (waitingJobs && Array.isArray(held?.rows)) for (const row of held.rows) row.project = waitingJobs.rows?.find((job) => job.jobId === row.jobId)?.project ?? null;
       // Issue #1309 part 2: the lanes of work in flight, only on a call that asked (Home, `/api/state`, dispatch_work),
@@ -8451,6 +8463,77 @@ export function supersededFailures(rows, runs) {
   return out;
 }
 
+// A waiting row can stay in the reader's cache. Its work key stays here for exactly that long, never in the
+// snapshot, /api/state or the agent's copy. In particular no consumer gets the raw dedup id or the job's data.
+const waitingWork = new WeakMap();
+
+// A live job or another failure can stand in for an ordinary flow, never a command without a recorded name or
+// a particular task, child, fork or replica. A scheduler id names the work directly, including a roadmap cadence.
+function retryWorkKey(record, source = record) {
+  if (typeof record?.jobId !== "string" || !RUN_ID_RE.test(record.jobId)) return null;
+  if (cronRunOf(record.jobId) !== null) return workKeyOf(record);
+  const target = parseSemanticItem(record.target);
+  if (target === null || !WORK_FORGE_ITEM_RE.test(`${record.kind}:${target}`)) return null;
+  if (typeof source?.flow !== "string" || !SKILL_NAME_RE.test(source.flow)) return null;
+  if (source.replica != null || source.fork != null || source.newTask != null || source.parentJobId != null) return null;
+  return workKeyOf({ kind: record.kind, target, flow: source.flow });
+}
+
+// Turning an automation off leaves existing jobs alone. Stop *suggesting* a paid retry while the switch is off,
+// using the worker's own trigger match (a forge entry's position alone can name a different rule after an edit).
+function retryOff(job, entries, projects) {
+  const data = job?.data;
+  const cron = cronRunOf(job?.id);
+  if (cron !== null) {
+    const entry = entries?.find((e) => e?.on?.type === "cron" && e.on.id === cron.id);
+    return entry?.off === true && (!data || isCronTriggerOf(entry, data)) ? { retryAside: "off" } : null;
+  }
+  if (!isForgeKind(data?.kind)) return null;
+  const followUp = activeFollowUpOf(data.followUp) !== null;
+  if (followUp && followUpsOptedOut(data, projects)) return { retryAside: "follow-up-off" };
+  const index = data.trigger?.matched?.index;
+  const entry = Number.isSafeInteger(index) && index >= 0 ? entries?.[index] : null;
+  if (!entry || !isForgeTriggerOf(entries, entry, data)) return null;
+  if (entry.off === true) return { retryAside: "off" };
+  return followUp && ["off", "shadow"].includes(entry.run?.followUp?.mode) ? { retryAside: "follow-up-off" } : null;
+}
+
+// Presentation only. Recompute from the current snapshot so a failed replacement or a switch turned back on
+// can ask again. A future scheduler slot lives in waiting.scheduled and must never quiet a failed run.
+function markRetryAlternatives(rows, runs, underway, waiting) {
+  // These reads are not atomic. A cached waiting row might itself have just failed.
+  const failed = new Set(rows.map((r) => r.jobId));
+  const running = new Set();
+  for (const [id, key] of underway) if (!failed.has(id)) running.add(key);
+  const queued = new Set();
+  for (const row of Array.isArray(waiting) ? waiting : []) {
+    if (failed.has(row.jobId)) continue;
+    const key = waitingWork.get(row) ?? retryWorkKey(row);
+    if (key !== null) queued.add(key);
+  }
+  const records = new Map();
+  for (const r of Array.isArray(runs) ? runs : []) if (r?.jobId && !records.has(r.jobId)) records.set(r.jobId, r);
+  const latest = new Map();
+  for (const row of rows) {
+    if (row.supersededBy || row.retryAside) continue;
+    const record = records.get(row.jobId) ?? row;
+    const key = retryWorkKey(record);
+    if (key === null) continue;
+    if (running.has(key)) row.retryAside = "running";
+    else if (queued.has(key)) row.retryAside = "queued";
+    else {
+      const at = Number.isSafeInteger(row.endedAt) && row.endedAt > 0 ? row.endedAt : msOf(record.endedAt);
+      if (at === null) continue;
+      const previous = latest.get(key);
+      if (previous && previous.at >= at) row.retryAside = "duplicate";
+      else {
+        if (previous) previous.row.retryAside = "duplicate";
+        latest.set(key, { row, at });
+      }
+    }
+  }
+}
+
 function newestReasonsOf(runs) {
   const out = new Map();
   for (const r of Array.isArray(runs) ? runs : []) {
@@ -9050,6 +9133,15 @@ async function hydrateWaiting(redis, entries, { heldIds, projectList, triggerLis
       // Only on a row whose bucket rests on a paused flag that was not read (`readWaiting`'s `pausedUnread`).
       ...(bucket === "unknown" && e.queuePaused === null && e.state !== "delayed" ? { pausedUnknown: true } : {}),
     });
+    // The short hash fields already read include the semantic window. Only its plain flow slot is unambiguous. A
+    // command, fork, replica, dated or close slot carries another part and cannot stand in for the ordinary flow.
+    if (isForgeKind(kind) && typeof deid === "string" && deid.length <= DEID_MAX) {
+      const target = semanticItemOfId(deid);
+      if (target !== null) {
+        const key = retryWorkKey({ jobId: e.jobId, kind, target, flow: deid.slice(target.length + 1) });
+        if (key !== null) waitingWork.set(rows.at(-1), key);
+      }
+    }
   }
   return { rows, scheduled };
 }
