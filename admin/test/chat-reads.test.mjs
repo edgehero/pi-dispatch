@@ -500,9 +500,10 @@ test("dispatch_automation's watch section: each source, rule and finding the vie
   const viewer = await automationForChat({ section: "watch" }, d, { role: "viewer" });
   const text = await pageText("/automation/watch", "viewer", d);
   assert.deepEqual(viewer.rules.map((r) => [r.id, r.source, r.maxPerDay, r.flow, r.mode, r.lastIssue]), [["errors", "sentry", 5, "triage", "issue", "active"]]);
-  assert.ok(text.includes("errors (/automation/watch/board?rule=errors): sentry, at most 5 findings per day, flow triage, issue; issue active"), "the page's rule line");
+  // Issue #1359: the page draws the WorkWatchLearn card's rows: a rule's name opens its findings, then where it comes from and what it starts.
+  assert.ok(text.includes("errors (/automation/watch?rule=errors)") && text.includes("from sentry") && text.includes("keeps an issue in"), "the page's rule row");
   assert.deepEqual(viewer.sources, [{ id: "sentry", verify: "hmac", maxPerDay: 50, lastDeliveryAt: NOW - H, suppressed: 2, capped: 1 }]);
-  assert.ok(text.includes("sentry: hmac, daily cap 50"), "the page's source line");
+  assert.ok(text.includes("sent to us, signed with hmac") && text.includes("at most 50 a day"), "the page's source row");
   assert.deepEqual([viewer.selectedRule, viewer.findings], ["errors", [{ id: "f1", severity: "high", count: 3, outcome: "open", run: "gh-w9" }]]);
   assert.equal(JSON.stringify(viewer).includes("private sample") || JSON.stringify(viewer).includes("secretHeader"), false);
   const agent = await automationForChat({ section: "watch" }, d, { role: "agent" });

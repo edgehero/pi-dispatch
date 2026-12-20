@@ -1,3 +1,4 @@
+import { watchStoreFixture } from "./watch-fixture.mjs";
 import { readStaged, readTriggersDocument, readUpdates } from "../../src/updates-view.mjs";
 import { parseSandboxOpenUrl } from "@edgehero/pi-dispatch/opener-protocol";
 import { zeroTouchFixture } from "./zero-touch-goldens.mjs";
@@ -651,14 +652,8 @@ async function renderInChild() {
       // The transport endpoint comes from the test environment, not the fixture deployment. Keep its display
       // deterministic across local/CI ports; read-model tests separately assert the real urlShown projection.
       fleet: { ...reader, snapshot: async (...args) => ({ ...await reader.snapshot(...args), valkey: "redis://valkey:6379" }) },
-      watch: {
-        listSources: async () => [{ id: "prod-alerts", verify: "hmac-sha256", maxPerDay: 1000 }],
-        listRules: async () => [{ id: "shop-5xx", source: "prod-alerts", flow: "triage-incident", mode: "investigate", maxPerDay: 4, cooldownMs: 6 * 3600000, summary: { lastDeliveryAt: String(NOW), suppressed: "24", capped: "2" } }],
-        listFindings: async () => [{ id: "finding-1", ruleId: "shop-5xx", fingerprint: "a9b31c", severity: "error", count: 37, firstSeen: NOW - 600000, lastSeen: NOW, dueAt: NOW, status: "queued", runId: "local-7f21", decision: { model: "openrouter/typesafe/jev-1.13", action: "investigate", costUsd: 0.00002 } }],
-        readFinding: async (id, opts) => ({ id: "finding-1", ruleId: "shop-5xx", count: 37, status: "queued", ...(opts.private ? { samples: ["Checkout TimeoutError: pool acquire exceeded the wait limit."] } : {}) }),
-        readTrace: async (id, opts) => [{ kind: "stream", signature: "verified", source: "prod-alerts", count: 37, at: NOW }, { kind: "rule", status: "held", checks: { match: "passed", threshold: "at-window-end", cooldown: "passed", cap: "passed" }, at: NOW }, { kind: "decide", status: "answered", action: "investigate", model: "openrouter/typesafe/jev-1.13", modelReviewed: true, costUsd: 0.00002, at: NOW, confidence: 0.82, probabilities: { investigate: 0.82, file_issue: 0.15, ignore: 0.03 }, ...(opts.private ? { state: { severity: "error", count: 37 }, questions: { act: { type: "choice" } }, usage: { cost: 0.00002 } } : {}) }, { kind: "query", status: "completed", rows: 37, at: NOW, ...(opts.private ? { query: "sum(rate(checkout_errors[5m]))" } : {}) }],
-        readBoard: async () => ({ version: 2, frozen: false, blocks: [{ id: "count", type: "number", title: "Checkout errors", value: 37, traceId: "q1" }, { id: "note", type: "note", title: "Investigation", text: "Pool saturation needs a person to review the follow-up issue.", traceId: "q2" }], versions: [{ version: 1, blocks: [] }], proposals: [{ id: "proposal-1", blocks: [{ id: "trend", type: "line", title: "Errors per minute", traceId: "q3", points: [{ x: "12:00", y: 2 }, { x: "12:01", y: 8 }, { x: "12:02", y: 3 }] }] }] }),
-      },
+      // Issue #1359: the watch the WorkWatchLearn card draws (`watch-fixture.mjs`).
+      watch: watchStoreFixture(NOW),
       // Issue #1097: one dispatcher in shadow mode, its day and its journal, through the console's own projection.
       dispatchers: await (async () => {
         const { dispatcherForRole } = await import("../../src/dispatchers-view.mjs");
@@ -756,11 +751,11 @@ async function renderInChild() {
         assert.ok(data.connections.providerKeys.rows.some(row => row.provider === "kimi-coding" && row.usage.includes("trigger")));
       }
       for (const role of ROLES) {
-        pages[`${shot}.${role}`] = await draw(name, { query: parsed.query, session: { name: role === "operator" ? "ops" : "watcher", role }, data: ["watch-board", "zero-touch", "trigger", "resident", "dispatchers", "tasks", "task", "task-new"].includes(name) ? await P.loadPageData(name, parsed.query, deps, { role }) : data, readOnly: false });
+        pages[`${shot}.${role}`] = await draw(name, { query: parsed.query, session: { name: role === "operator" ? "ops" : "watcher", role }, data: ["watch", "watch-board", "zero-touch", "trigger", "resident", "dispatchers", "tasks", "task", "task-new"].includes(name) ? await P.loadPageData(name, parsed.query, deps, { role }) : data, readOnly: false });
       }
       // The operator's page on a read-only console (serve's read-only mode, issue #737 review round 2): the frame draws
       // its chip and every write form is withheld, so it is a page of its own, held to the same rules but to no golden.
-      readOnly[shot] = await draw(name, { query: parsed.query, session: { name: "ops", role: "operator" }, data: ["watch-board", "zero-touch", "trigger", "resident", "dispatchers", "tasks", "task", "task-new"].includes(name) ? await P.loadPageData(name, parsed.query, deps, { role: "operator", readOnly: true }) : data, readOnly: true });
+      readOnly[shot] = await draw(name, { query: parsed.query, session: { name: "ops", role: "operator" }, data: ["watch", "watch-board", "zero-touch", "trigger", "resident", "dispatchers", "tasks", "task", "task-new"].includes(name) ? await P.loadPageData(name, parsed.query, deps, { role: "operator", readOnly: true }) : data, readOnly: true });
     }
     if (hostile) {
       // The hostile run's own detail page: its id is outside the run-id charset, so the query is refused before any read.

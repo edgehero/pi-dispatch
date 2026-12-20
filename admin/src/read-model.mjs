@@ -4253,6 +4253,27 @@ export function normalizeTriggerForDisplay(entry) {
   return row === null ? null : { ...row, ...(automationNameProblem(entry.name) === null && { name: entry.name.trim() }), ...(entry.off === true && { off: true }) };
 }
 
+/**
+ * What the Watch page draws of a rule beyond its row (issue #1359): the fields its fingerprint is made of, its window and the
+ * count it asks, where it keeps its issue and after how long a quiet issue closes, and the decision model with the probability
+ * each option acts from. The file's own words, each only where the file says it in the shape the loader takes, so every
+ * other reader keeps exactly its keys; never a label to match, a query or a question's words, which stay in the file.
+ */
+function watchShown(on, run, entry) {
+  const ms = (value) => { try { return watchDurationMs(value); } catch { return null; } };
+  const name = (value) => typeof value === "string" && /^[A-Za-z0-9_.:-]{1,64}$/.test(value);
+  const issue = run.issue !== null && typeof run.issue === "object" && typeof run.issue.kind === "string" && typeof run.issue.repo === "string" ? run.issue : null;
+  const decide = entry.decide !== null && typeof entry.decide === "object" && typeof entry.decide.model === "string" ? entry.decide : null;
+  const act = decide !== null && decide.act !== null && typeof decide.act === "object" ? Object.entries(decide.act).filter(([option, p]) => ["investigate", "file_issue", "ignore"].includes(option) && Number.isFinite(p) && p >= 0 && p <= 1) : [];
+  return {
+    ...(Array.isArray(on.fingerprint) && on.fingerprint.length > 0 && on.fingerprint.length <= 8 && on.fingerprint.every(name) && { fingerprint: [...on.fingerprint] }),
+    ...(typeof on.window === "string" && ms(on.window) !== null && { window: on.window, windowMs: ms(on.window) }),
+    ...(Number.isSafeInteger(on.minCount) && on.minCount >= 1 && { minCount: on.minCount }),
+    ...(issue !== null && { issue: { kind: issue.kind, repo: issue.repo, ...(typeof issue.closeAfter === "string" && ms(issue.closeAfter) !== null && { closeAfter: issue.closeAfter, closeAfterMs: ms(issue.closeAfter) }) } }),
+    ...(decide !== null && { decide: { model: decide.model, act: Object.fromEntries(act), shadow: decide.shadow !== false } }),
+  };
+}
+
 /** The row by its kind, whatever the entry says of itself beside `on` and `run`. */
 function displayByKind(entry) {
   if (entry === null || typeof entry !== "object") return null;
@@ -4390,7 +4411,7 @@ function displayByKind(entry) {
   switch (on.type) {
     case "watch":
       // `packages: false` whatever the file says, as the loader and the watch's dispatch both write it: a watch rule's job loads no staged package, and the file takes no such key.
-      return { type: "watch", id: typeof on.id === "string" ? on.id : null, source: typeof on.source === "string" ? on.source : null, mode: typeof run.mode === "string" ? run.mode : "investigate", maxPerDay: Number.isSafeInteger(on.maxPerDay) ? on.maxPerDay : null, cooldownMs: (() => { try { return watchDurationMs(on.cooldown); } catch { return null; } })(), folder: typeof run.folder === "string" ? run.folder : null, flow, command, ...modelRef, packages: false, image, backend, excludeTools, skillsDir, instructions, resume, secrets, secretsProfile, forge: null };
+      return { type: "watch", id: typeof on.id === "string" ? on.id : null, source: typeof on.source === "string" ? on.source : null, mode: typeof run.mode === "string" ? run.mode : "investigate", maxPerDay: Number.isSafeInteger(on.maxPerDay) ? on.maxPerDay : null, cooldownMs: (() => { try { return watchDurationMs(on.cooldown); } catch { return null; } })(), folder: typeof run.folder === "string" ? run.folder : null, flow, command, ...modelRef, packages: false, image, backend, excludeTools, skillsDir, instructions, resume, secrets, secretsProfile, forge: null, ...watchShown(on, run, entry) };
     case "cron":
       return {
         type: "cron",
@@ -5716,7 +5737,9 @@ export function createFleetReader(
         throw watchConfigurationError(fileCaseOfError(err) === "unreadable" ? "unreadable" : "invalid");
       }
       const sources = config.watchSources ?? {};
-      return Object.entries(sources).slice(0, 256).map(([id, source]) => ({ id, verify: source.verify, maxBodyBytes: source.maxBodyBytes, maxPerDay: source.maxPerDay }));
+      // Issue #1359: how each is read where it is pulled (a file, journald or Loki), by its kind alone: the path, the unit and the
+      // address stay in the file, as its secret's name does.
+      return Object.entries(sources).slice(0, 256).map(([id, source]) => ({ id, verify: source.verify, maxBodyBytes: source.maxBodyBytes, maxPerDay: source.maxPerDay, ...(["file", "journald", "loki"].includes(source?.pull?.kind) && { pull: source.pull.kind }) }));
     },
     async listRules() {
     const configured = readTriggers({ triggersPath: paths.triggersPath, fs });

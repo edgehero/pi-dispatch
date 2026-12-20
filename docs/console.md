@@ -932,8 +932,8 @@ opens the page it pointed at.
 | `/automation/check` | Which rule a hypothetical event would start, read only. |
 | `/automation/triggers/<row>` | One trigger: what starts it, [what its jobs get](#what-a-triggers-jobs-get) on each host, what else it runs, its runs and spend, and for an operator its editors, Fire now (with an optional **Run after** date) and Delete. |
 | `/automation/triggers/new` | Operators only: add a trigger, with the forge words and venue capabilities beside the form. |
-| `/automation/watch?rule=<rule>` | Watch sources, rules and the retained findings for a rule, read fresh with Reload ([Watch](watch.md)). |
-| `/automation/watch/board?rule=<rule>&finding=<finding>` | A finding's board, its evidence and each decision ([Watch decisions](watch-decisions.md)). |
+| `/automation/watch?rule=<rule>` | Watch: the sources, the rules with their findings today and the cooldowns running, and one rule's findings with each decision, what it led to and its cooldown, read fresh with Reload ([Watch](watch.md)). |
+| `/automation/watch/board?rule=<rule>&finding=<finding>` | A rule's board, the issue a finding keeps and its decision models, and with `finding` one finding's story, how sure its decision was and, for an operator, its evidence ([Watch decisions](watch-decisions.md)). |
 | `/automation/dispatchers?id=<id>` | One dispatcher in shadow mode, the first the triggers file declares unless `id` names another: what it reads, how it decides, its day counts and its journal of decisions with their proof; for an operator its events' fields, a shortened response id, and Pause or Resume ([Dispatchers](dispatchers.md)). |
 | `/automation/dispatchers?id=<id>&wf=<workflow>` | A workflow dispatcher: how its steps run and its last workflows; with `wf`, one workflow's steps, totals against its limits and its checkpoint's size (never its words); for an operator the events waiting for its next step, and Pause, Resume and Cancel ([workflow mode](dispatchers.md#workflow-mode)). |
 | `/settings` | Under the section links, where a [fleet chat](fleet-chat.md) is declared, one line for it (issue #1292): its name linked to its resident page, its state and today's spend against its day hold, since no resident list draws it. Then the triggers, the settings overlay, the pause windows, the scoped limits, the projects, the envelope and allocation, the MCP servers, the staged packages, the secret profiles (their names only, never where a secret comes from or its value; those `PI_SECRET_PROFILES` declares are listed beside the overlay's, and a name in both is marked ambiguous; a "Secret profiles in use" table gives each profile's source, where its resolver stands against `PI_SECRET_RESOLVER_ROOTS`, the triggers and projects that use it, the last resolve a run recorded and the live hosts that advertise it, still with no path: [`secrets.md`](secrets.md#from-the-panel)), and the secret bundles: each project bundle in `triggers.json` with its project, its profile and whether this deployment declares it, fork reviews, its endpoint names and hosts, the triggers that opt out and the variable names the newest run received, plus the bundle resolvers by name and format ([`secrets.md`](secrets.md#from-the-panel)). Never a bundle's reference or a value. |
@@ -4083,18 +4083,37 @@ describes tested exact package compatibility, not vendor endorsement. No read st
 
 ## Watch and rule boards
 
-When watch rules are configured, Configuration, Triggers links to `/automation/watch`. Select a rule for its findings and
-`/automation/watch/board?rule=<id>` for its board. A finding selection shows public stages and choice probabilities; an expired
-or failed store read says unavailable. The panel's Watch view reads the same store. Rules and sources are written
-by hand; these pages do not edit trigger authority.
+Watch (`/automation/watch`) is the WorkWatchLearn card's first page, under the Automations head: **Sources**, how each is signed
+or read, its last delivery, how many it takes a day and what it held back (in a cooldown, over a cap); whether its secret is set
+is not known there, since doctor checks it on the machine that receives. No count is kept yet of what a source refused (unsigned
+or malformed), and the card says so. **Watch rules**, what each starts, its findings today against its daily cap and the
+cooldowns running (the store's own counters, read and never written), and what it held back. A rule's name opens **its
+findings**, the newest 20, each with its decision and how sure it was, what it led to (its issue, its job, or nothing) and its
+cooldown. A finding is named by its fingerprint's fields for an operator; those are an event's words, so a viewer reads its
+fingerprint instead. Before the first finding, with no watch at all, with a store that could not be read and with a triggers
+file that does not load, the page says which, and none of them is an empty list.
 
-Operators can inspect private evidence at `/api/watch-trace?finding=<id>`. This includes samples, query text and
-decision state, and the route refuses viewers. Viewer pages and snapshots contain only approved public summaries
-and numeric board data. Agent-authored strings are escaped, and no agent HTML is served.
+A row's **Change** and the cards' **Add** open the person's forms on the same page (each rule and source as JSON, previewed,
+confirmed and audited); **Delete** previews in red, keeps the rule's findings and renumbers the rows after it. Only a person
+makes these changes, and a read-only console draws no button.
 
-Board proposals wait for operator adoption. `board-adopt`, `board-freeze`, `board-unfreeze`, `board-revert` and
-`board-clear` use the existing preview, Confirm and audit-before-write pipeline. Freeze, clear and revert are
-destructive actions. A frozen board refuses adoption; stale expected versions refuse any conflicting mutation.
+A rule's board (`/automation/watch/board?rule=<id>`) holds **its board**, **the issue a finding keeps** and the **decision
+models**; with `finding=<id>`, **one finding**: its story from the trace (who sent it, what the rule checked, what the decision
+model chose and for how much, the job it started), how sure the decision was against the probability each option acts from, and
+for an operator its evidence: samples with secrets taken out, what the decision model saw, what the job asked, the provider's id
+for its answer and Download as JSON (`/api/watch-trace?finding=<id>`, which refuses viewers). The issue panel reads the
+publisher's own keys: the issue's number, linked on its forge, its latest count and severity, its last event (held back or
+admitted, which its quiet time counts from), when it closes and whether it is open now; a close the forge did not answer, or one
+an event raced, says so. Nothing keeps an issue's history, so none is drawn.
+
+Board proposals wait for an operator. **Preview adoption**, **Freeze the board** (Unfreeze in its place while frozen), **Back to
+version N** and **Clear the board** use the preview, Confirm and audit-before-write pipeline (`board-adopt`, `board-freeze`,
+`board-unfreeze`, `board-revert`, `board-clear`). Each preview says what it does to the board and draws the blocks it puts
+there; its Undo goes back to the version it replaced where the store keeps it (the last 20), and a freeze's is an unfreeze.
+Freeze, clear and revert are destructive. A frozen board refuses adoption; a board that moved since its preview refuses any
+change. A viewer reads every count, each finding's checks, chosen option and probabilities, and how many blocks, proposals and
+versions a board keeps; samples, queries, an event's fields, the board's own values, response ids and every button are an
+operator's. Agent-authored strings are escaped, and no agent HTML is served.
 See [Watch findings](watch.md) and [Watch decisions and boards](watch-decisions.md).
 
 ## Dispatchers

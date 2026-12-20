@@ -92,7 +92,8 @@ import { html } from "./html.mjs";
 import { ASKED_BY_HEADER, CHAT_PERSON_REFUSAL, PAGE_ASK_AGENT_REFUSAL, PAGE_ASK_NOT_THIS, PAGE_ASK_SETUP_REFUSAL, PAGE_ASK_CHAT_NOT_YOURS, askedByOf, askedLine } from "./page-ask.mjs";
 import { triggerWhoMayFire } from "../trigger-policy.mjs";
 import { fallback } from "./kit.mjs";
-import { WATCH_ID_RE, WATCH_RULE_ID_RE } from "./watch.mjs";
+import { WATCH_ID_RE, WATCH_RULE_ID_RE, boardBlocksHtml } from "./watch.mjs";
+import { WATCH_BOARD_VERSIONS_KEPT } from "@edgehero/pi-dispatch/watch-store";
 import { PAUSED_UNKNOWN_TEXT, exactTimeHtml, utcText } from "./panels/common.mjs";
 import { FLASH_MAX_BYTES } from "./sessions.mjs";
 import { actionAgentPolicy, authorizeTransition, evaluateActionPolicy, PERSON_MODES } from "../action-policy.mjs";
@@ -3515,7 +3516,8 @@ const WRITE_RULES = {
   "zero-touch-instruction": { fields: ["runId", "groupId", "index", "sentence"], danger: false, atConfirm: true, undo: () => "Remove this sentence while the trigger still matches the confirmed change.", inverse: (out, body, result) => result?.fixId ? { action: "zero-touch-undo", body: { fixId: result.fixId } } : null, confirmLabel: () => "Add instruction sentence", done: () => "Added the instruction sentence and linked its cause" },
   "zero-touch-undo": { fields: ["fixId"], danger: false, undo: () => "Add a new reviewed sentence from the same cause.", inverse: none, confirmLabel: () => "Remove instruction sentence", done: () => "Removed the instruction sentence" },
   "zero-touch-settle": { fields: [], danger: false, undo: () => "Settled accounting stays recorded until its retention ends; no action ran again.", inverse: none, confirmLabel: () => "Settle pending accounting", done: () => "Settled the pending Zero touch accounting" },
-  ...Object.fromEntries(["freeze", "unfreeze", "clear", "revert", "adopt"].map((op) => [`board-${op}`, { fields: ["rule", "expectedVersion", ...(op === "revert" ? ["version"] : []), ...(op === "adopt" ? ["proposalId"] : [])], danger: op !== "unfreeze" && op !== "adopt", undo: () => "Restore a retained board version, or change its freeze state.", inverse: () => null, confirmLabel: () => `${op[0].toUpperCase() + op.slice(1)} board`, done: (out) => `Changed board ${out.target}` }])),
+  // Issue #1359: each board change's Undo, Confirm and banner are its preview's (`boardActions`).
+  ...Object.fromEntries(["freeze", "unfreeze", "clear", "revert", "adopt"].map((op) => [`board-${op}`, { fields: ["rule", "expectedVersion", ...(op === "revert" ? ["version"] : []), ...(op === "adopt" ? ["proposalId"] : [])], danger: op !== "unfreeze" && op !== "adopt", undo: (out) => out.plan.undo, inverse: (out) => out.plan.inverse, confirmLabel: (out) => out.plan.confirm, done: (out) => out.plan.done }])),
   "cancel-active": { fields: ["jobId"], danger: true, undo: say(UNDO_SENTENCES.cancelled), inverse: none, confirmLabel: () => "Cancel the run", done: (out) => `Cancelled running job ${out.payload.jobId}` },
   "cancel-held": { fields: ["jobId"], danger: true, undo: say(UNDO_SENTENCES.held), inverse: none, confirmLabel: () => "Cancel the held job", done: (out) => `Cancelled held job ${out.payload.jobId}` },
   "cancel-all-held": { fields: [], danger: true, undo: say(UNDO_SENTENCES.held), inverse: none, confirmLabel: (out) => `Cancel ${plural(out.targets?.length ?? 0, "held job")}`, done: bulkDone("Cancelled", "held job") },
@@ -3912,7 +3914,12 @@ const deviceActions = [{
   },
 }];
 
-/** Board writes use the same ticket and audit-before-write path as every other console change. */
+/**
+ * Board writes use the same ticket and audit-before-write path as every other console change. Issue #1359: each says what it does
+ * to the board in the WorkWatchLearn card's words, draws the blocks it puts there (an adoption's, a version's), and goes back the
+ * way the board can: a change from version v is undone by going back to version v where the board still keeps it, and a freeze
+ * by an unfreeze. The board kept no version 0, so the first change has no way back but Clear.
+ */
 const boardActions = ["freeze", "unfreeze", "clear", "revert", "adopt"].map((operation) => ({
   name: `board-${operation}`, kind: `board-${operation}`, paid: false, bulk: false, needs: ["watch"],
   async preview(body, ctx) {
@@ -3923,13 +3930,38 @@ const boardActions = ["freeze", "unfreeze", "clear", "revert", "adopt"].map((ope
     if (proposalId !== null && !WATCH_ID_RE.test(proposalId)) throw new BadRequest("proposalId must be a watch identifier (letters, digits, _ or -)");
     const expectedVersion = index(body, "expectedVersion");
     const board = await ctx.a.watch.readBoard(ruleId);
-    if (board.version !== expectedVersion) return { refusal: "the board changed; preview it again", status: 409 };
+    if (board.version !== expectedVersion) return { refusal: `the board is at version ${board.version} now, and this preview was of version ${expectedVersion}. Look at it again. Nothing was changed`, status: 409 };
     const change = operation === "freeze" || operation === "unfreeze" ? { action: "freeze", frozen: operation === "freeze" } : operation === "revert" ? { action: "revert", version: revertVersion } : operation === "adopt" ? { action: "adopt", proposalId } : { action: "clear" };
     const proposal = operation === "adopt" ? (board.proposals ?? []).find((p) => p.id === proposalId) : null;
     if (operation === "adopt" && !proposal) return { refusal: "the board proposal is not retained", status: 404 };
-    if (operation === "adopt" && board.frozen) return { refusal: "the board is frozen", status: 409 };
-    if (operation === "revert" && !(board.versions ?? []).some((v) => v.version === change.version)) return { refusal: "the board version is not retained", status: 404 };
-    return { target: ruleId, payload: { ruleId, change, expectedVersion }, beforeDigest: sha256(JSON.stringify(board)), afterDigest: sha256(JSON.stringify({ change, blocks: proposal?.blocks ?? null })), summary: [`${operation[0].toUpperCase() + operation.slice(1)} the board for ${ruleId}`, `Current version ${expectedVersion}; the change is refused if another writer replaces it first`, ...(proposal ? [`Proposed blocks: ${JSON.stringify(proposal.blocks)}`] : [])] };
+    if (operation === "adopt" && board.frozen) return { refusal: "the board is frozen: no proposal can be adopted until a person unfreezes it. Nothing was changed", status: 409 };
+    const target = operation === "revert" ? (board.versions ?? []).find((v) => v.version === change.version) ?? null : null;
+    if (operation === "revert" && target === null) return { refusal: "the board version is not retained", status: 404 };
+    const v = expectedVersion;
+    const blocks = (n) => `${n} ${n === 1 ? "block" : "blocks"}`;
+    const now = (board.blocks ?? []).length;
+    const moves = `The board goes from version ${v} to ${v + 1}`;
+    const kept = (board.versions ?? []).some((x) => x.version === v);
+    const keeps = kept ? [`Version ${v} is kept, as the last ${WATCH_BOARD_VERSIONS_KEPT} are, so you can go back to it`] : [];
+    const audited = `Audited as board-${operation}, before it changes`;
+    const of = typeof proposal?.runId === "string" ? (proposal.runId.length > 12 ? proposal.runId.slice(0, 8) : proposal.runId) : "a job";
+    const summary = {
+      adopt: () => [`Adopt the proposal of ${of} on ${ruleId}'s board`, `Replaces the ${blocks(now)} with these ${(proposal.blocks ?? []).length}. ${moves}`, ...keeps, "Its values are the job's: they are data, and the next look at a finding reads them as data. Adopting runs nothing", audited],
+      revert: () => [`Go back to version ${change.version} of ${ruleId}'s board`, `Replaces the ${blocks(now)} with version ${change.version}'s ${(target.blocks ?? []).length}. ${moves}`, ...keeps, audited],
+      clear: () => [`Clear ${ruleId}'s board`, `Takes its ${blocks(now)} and ${(board.proposals ?? []).length} ${(board.proposals ?? []).length === 1 ? "proposal" : "proposals"} away. ${moves}`, "Clear leaves the older versions to go back to", audited],
+      freeze: () => [`Freeze ${ruleId}'s board`, `No proposal can be adopted until a person unfreezes it; its blocks stay. ${moves}`, audited],
+      unfreeze: () => [`Unfreeze ${ruleId}'s board`, `A proposal can be adopted again, each after its own preview. ${moves}`, audited],
+    }[operation]();
+    const back = operation === "freeze" ? { action: "board-unfreeze", body: { rule: ruleId, expectedVersion: v + 1 } } : operation === "unfreeze" ? { action: "board-freeze", body: { rule: ruleId, expectedVersion: v + 1 } } : kept ? { action: "board-revert", body: { rule: ruleId, expectedVersion: v + 1, version: v } } : null;
+    const plan = {
+      undo: operation === "freeze" ? "Unfreeze the board" : operation === "unfreeze" ? "Freeze the board again" : kept ? `Back to version ${v}` : "the board kept no version before this one to go back to; Clear takes its blocks away",
+      inverse: back,
+      confirm: { adopt: "Adopt this board", revert: `Back to version ${change.version}`, clear: "Clear the board", freeze: "Freeze the board", unfreeze: "Unfreeze the board" }[operation],
+      done: { adopt: `Adopted the proposal on ${ruleId}'s board: version ${v + 1}`, revert: `${ruleId}'s board is version ${change.version}'s again, as version ${v + 1}`, clear: `Cleared ${ruleId}'s board: version ${v + 1}`, freeze: `Froze ${ruleId}'s board: version ${v + 1}`, unfreeze: `Unfroze ${ruleId}'s board: version ${v + 1}` }[operation],
+    };
+    // The blocks it puts on the board, drawn as the board draws them, every value escaped: an operator reads what they adopt.
+    const drawn = operation === "adopt" ? proposal.blocks : operation === "revert" ? target.blocks : null;
+    return { target: ruleId, payload: { ruleId, change, expectedVersion }, beforeDigest: sha256(JSON.stringify(board)), afterDigest: sha256(JSON.stringify({ change, blocks: proposal?.blocks ?? null })), summary, plan, ...(drawn && drawn.length ? { diff: boardBlocksHtml(drawn) } : {}) };
   },
   async apply(entry, ctx) {
     const p = entry.payload;

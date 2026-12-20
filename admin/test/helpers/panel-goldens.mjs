@@ -22,6 +22,8 @@ import { CHAT_ANSWER_CONV, CHAT_CONV, CHAT_DRAW, chatService } from "./chat-gold
 import { MARKS_DRAW } from "./marks-goldens.mjs";
 import { ROADMAP_DRAW } from "./roadmap-goldens.mjs";
 import { SKILLS_DRAW } from "./skills-goldens.mjs";
+import { WATCH_DRAW, drawWatch } from "./watch-goldens.mjs";
+import { watchStoreFixture } from "./watch-fixture.mjs";
 import { CARD_REASONS, COUNCIL_DRAW } from "./council-goldens.mjs";
 import { CAME, COUNCIL_REQUEST_DRAW } from "./council-requests.mjs";
 import { LISTS_DRAW } from "./list-goldens.mjs";
@@ -220,7 +222,7 @@ function counter() {
  * held job's cancel canned here): each key it names replaces that function, the real one or the canned one (a queued
  * job's plan and its removal's answer, a re-run's plan and its enqueue).
  */
-function actionWorld({ fleet: fleetOver = {}, rm: rmOver = {}, updates = null, triggerEnvironment = null, modelRoles = null, pins = null, residents = null, chat = null, hostRequests = null, fileForms = null, residentEntries = null, projects = null, paths: pathsOver = {} } = {}) {
+function actionWorld({ watch = null, fleet: fleetOver = {}, rm: rmOver = {}, updates = null, triggerEnvironment = null, modelRoles = null, pins = null, residents = null, chat = null, hostRequests = null, fileForms = null, residentEntries = null, projects = null, paths: pathsOver = {} } = {}) {
   let t = NOW;
   const now = () => t;
   const dir = tempDir("panel-goldens-");
@@ -261,7 +263,7 @@ function actionWorld({ fleet: fleetOver = {}, rm: rmOver = {}, updates = null, t
     hub: null,
     // Issue #1191: the console's chat service, which a fleet chat card's ask is held to (the person's own conversation).
     ...(chat ? { chat } : {}),
-    actionDeps: { ...(hostRequests ? { hostRequests } : {}), ...(fileForms ? { fileForms } : {}), ...(residentEntries ? { residentEntries } : {}), ...(pins ? { pins } : {}), ...(residents ? { residents } : {}), ...(updates ? { updates } : {}), ...(triggerEnvironment ? { triggerEnvironment } : {}), ...(modelRoles ? { modelRoles } : {}), rm, plans: WP, paths, fleet, env: { PI_MAX_COST_USD: "2" }, readJobsData: async ({ jobs }) => new Map(jobs.filter((j) => JOB_DATA.has(j.jobId)).map((j) => [j.jobId, JOB_DATA.get(j.jobId)])), urlShown: (u) => u, host: "mini1" },
+    actionDeps: { ...(watch ? { watch } : {}), ...(hostRequests ? { hostRequests } : {}), ...(fileForms ? { fileForms } : {}), ...(residentEntries ? { residentEntries } : {}), ...(pins ? { pins } : {}), ...(residents ? { residents } : {}), ...(updates ? { updates } : {}), ...(triggerEnvironment ? { triggerEnvironment } : {}), ...(modelRoles ? { modelRoles } : {}), rm, plans: WP, paths, fleet, env: { PI_MAX_COST_USD: "2" }, readJobsData: async ({ jobs }) => new Map(jobs.filter((j) => JOB_DATA.has(j.jobId)).map((j) => [j.jobId, JOB_DATA.get(j.jobId)])), urlShown: (u) => u, host: "mini1" },
   };
   const ctxOf = (name, step, body) => ({
     deps,
@@ -1045,7 +1047,7 @@ function fileFormWorld() {
 }
 /** Watch for an operator, with the file's own read of its rules and sources, so each form is drawn. */
 async function watchFormsPage() {
-  const data = { now: NOW, watch: { rules: [{ id: "checkout-errors", source: "prod-logs", maxPerDay: 5, mode: "issue", summary: {} }], findings: [], selectedRule: "checkout-errors", sources: [{ id: "prod-logs", verify: "hmac-sha256", maxPerDay: 1000 }] }, fileForms: { watchRules: [{ id: "checkout-errors", index: 2, entry: FF_RULE, digest: fileFormValueDigest(FF_RULE) }], watchSources: [{ id: "prod-logs", source: FF_SOURCE, digest: fileFormValueDigest(FF_SOURCE) }], answerRules: [] } };
+  const data = { now: NOW, watch: { rules: [{ id: "checkout-errors", index: 2, source: "prod-logs", maxPerDay: 5, mode: "issue", issue: { kind: "github", repo: "acme/shop" }, summary: {} }], findings: [], selectedRule: "checkout-errors", sources: [{ id: "prod-logs", verify: "hmac-sha256", maxPerDay: 1000 }] }, fileForms: { watchRules: [{ id: "checkout-errors", index: 2, entry: FF_RULE, digest: fileFormValueDigest(FF_RULE) }], watchSources: [{ id: "prod-logs", source: FF_SOURCE, digest: fileFormValueDigest(FF_SOURCE) }], answerRules: [] } };
   return String((await renderPage("watch", { session: OPERATOR, query: {}, data })).html);
 }
 /**
@@ -1109,7 +1111,23 @@ const FILE_FORM_CONFIRM = Object.freeze({
   },
   "watch-rule-preview.operator": async () => {
     const answer = await fileFormWorld().preview("watch-rule-set", { id: "disk-full", rule: { on: { ...FF_RULE.on, id: "disk-full", fingerprint: ["host"] }, run: { kind: "local", mode: "issue", issue: { kind: "github", repo: "acme/ops" } } } });
-    return openSlotAfter(await watchFormsPage(), "p-watch", { inner: answerHtml(answer, 200, "a watch rule added") });
+    return openSlotAfter(await watchFormsPage(), "p-watch-forms", { inner: answerHtml(answer, 200, "a watch rule added") });
+  },
+  // Issue #1359: a rule's Delete, in red, from its row: its findings are kept, and Undo adds it back at its row.
+  "watch-delete-preview.operator": async () => {
+    const answer = await fileFormWorld().preview("watch-rule-set", { id: "checkout-errors", rule: null, expectedDigest: fileFormValueDigest(FF_RULE) });
+    return openSlotAfter(await watchFormsPage(), "p-wwl-rules", { inner: answerHtml(answer, 200, "a watch rule deleted") });
+  },
+  // Issue #1359: Preview adoption opens the proposal's blocks under what adopting does, and a board that moved meanwhile refuses it.
+  "watch-adopt-preview.operator": async () => {
+    const answer = await actionWorld({ watch: watchStoreFixture(NOW) }).preview("board-adopt", { rule: "shop-5xx", expectedVersion: 2, proposalId: "proposal-1" });
+    return openSlotAfter(await drawWatch("watch-board", "rule=shop-5xx&finding=finding-1", watchStoreFixture(NOW)), "p-wwl-board", { inner: answerHtml(answer, 200, "a proposal adopted") });
+  },
+  "watch-adopt-changed.operator": async () => {
+    const store = watchStoreFixture(NOW);
+    const board = await store.readBoard();
+    const answer = await actionWorld({ watch: { ...store, readBoard: async () => ({ ...board, version: 3 }) } }).preview("board-adopt", { rule: "shop-5xx", expectedVersion: 2, proposalId: "proposal-1" });
+    return openSlotAfter(await drawWatch("watch-board", "rule=shop-5xx&finding=finding-1", store), "p-wwl-board", { inner: answerHtml(answer, 409, "a board that moved") });
   },
   "answer-rule-preview.operator": async () => {
     const answer = await fileFormWorld().preview("answer-rule-set", { id: FF_ANSWER.id, expectedDigest: fileFormValueDigest(FF_ANSWER), rule: { ...FF_ANSWER, maxCostUsd: "0.10" } });
@@ -1527,6 +1545,8 @@ const DRAW = {
   ...MARKS_DRAW,
   ...ROADMAP_DRAW,
   ...SKILLS_DRAW,
+  // Issue #1359: Watch and a rule's board in their other states (the WorkWatchLearn card).
+  ...WATCH_DRAW,
   ...COUNCIL_DRAW,
   ...COUNCIL_REQUEST_DRAW,
   // Central lists: Projects > Lists in the states no seeded deployment holds at once (the RoadmapLists card).

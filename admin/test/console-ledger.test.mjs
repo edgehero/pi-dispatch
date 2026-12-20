@@ -89,6 +89,8 @@ const IN_SCOPE_CARDS = Object.freeze({
   WorkSkills: 1355,
   // Issue #1240: a project's council and its latest ones.
   WorkCouncil: 1240,
+  // Issue #1359: Watch and a rule's board, the WorkWatchLearn card's watch half; its dispatchers' half is the next row's.
+  WorkWatchLearn: 1359,
   Status: 1,
   SignIn: 2,
   AccessStates: 2,

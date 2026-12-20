@@ -86,12 +86,17 @@ const fileActions = Object.keys(FIELDS).filter((name) => !["trigger-follow-up", 
   async preview(body, ctx) {
     const out = await ctx.a.fileForms.preview(name, pick(name, body), who(ctx));
     if (out.afterText === undefined) return out;
-    return { ...out, diff: diffHtmlOf(out.beforeText, out.afterText, { file: out.target }) };
+    // Issue #1359: a watch rule's or a source's Delete takes it away, so its preview is red, as the WorkWatchLearn card draws it;
+    // the same action adding or changing one is not.
+    return { ...out, diff: diffHtmlOf(out.beforeText, out.afterText, { file: out.target }), ...(watchDelete(name, body) ? { danger: true } : {}) };
   },
   apply(entry, ctx) {
     return ctx.a.fileForms.apply(name, entry, who(ctx));
   },
 }));
+
+/** Whether a watch form's body deletes its rule or its source: the one value it sends for that is null. */
+const watchDelete = (name, body) => (name === "watch-rule-set" && body?.rule === null) || (name === "watch-source-set" && body?.source === null);
 
 /**
  * The preview of an automation that leaves its project's council out (issue #1242). It only sends a person more, so its switch applies at
@@ -263,6 +268,8 @@ export const FILE_FORM_WRITE_RULES = {
     // The council's switch applies without its preview, so what it ended is the banner's to say (issue #1242).
     bannerLines: (out) => out.plan.councilEnds ?? [],
   },
+  // Issue #1359: Delete's button names what it deletes, "Delete shop-5xx", as the WorkWatchLearn card's preview does.
+  ...Object.fromEntries(["watch-rule-set", "watch-source-set"].map((name) => [name, { ...fileRule(name), confirmLabel: (out) => (/^Delete watch (?:rule|source) /.test(out.plan.title) ? out.plan.title.replace(/^Delete watch (?:rule|source) /, "Delete ") : fileRule(name).confirmLabel(out)) }])),
   "trigger-follow-up": {
     ...fileRule("trigger-follow-up"),
     // The card's words: what it may cost is on the button where it turns them on or raises a limit.
