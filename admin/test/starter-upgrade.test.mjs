@@ -537,3 +537,27 @@ test("a viewer reads an upgrade's rows and costs, never an operator's words: no 
   assert.ok(view.upgrade.files.every((f) => f.before === null && f.after === null));
   assert.ok(JSON.stringify(await world.actions.appliedView("docs", { role: "operator" })).includes("release notes first"));
 });
+
+test("an outside starter's version 1 ledger: upgrade, Roll back and upgrade again keep a person's edit, which stays not known (#1324)", async () => {
+  const d = deployment();
+  const src = join(d.dir, "incoming", "tiny");
+  fs.mkdirSync(join(src, "skills", "night"), { recursive: true });
+  fs.writeFileSync(join(src, "starter.json"), `${JSON.stringify({ version: 1, name: "tiny", label: "Tiny nights", summary: "A nightly pass over the folder.", typicalDayUsd: "0.1", cap: { dayUsd: "1" }, roles: ["cheap"], where: ["folder"], parts: [{ key: "night", where: "folder", trigger: { on: { type: "cron", pattern: "0 3 * * *" }, run: { kind: "local", folder: "{{folder}}", flow: "night", task: "A nightly pass.", skillsDir: "{{skillsDir}}", model: "role:cheap", maxCostUsd: "0.1" } } }] }, null, 2)}\n`);
+  fs.writeFileSync(join(src, "skills", "night", "SKILL.md"), "---\nname: night\ndescription: a night pass over the folder for the test\n---\n");
+  const source = `folder:${src}`;
+  await confirm(d.actions(), "starter-apply", { starters: [{ name: "tiny" }], source, folder: d.work });
+  const at = (...p) => join(d.deploy, "starters", "tiny", ...p);
+  const { release: _r, commit: _c, files: _f, filesDigest: _d, entries: _e, ...v1 } = d.read(at("applied.json"));
+  d.write(at("applied.json"), { ...v1, version: 1 });
+  fs.appendFileSync(at("skills", "night", "SKILL.md"), "\nMy own line.\n");
+  fs.writeFileSync(join(src, "README.md"), "# Tiny nights\n");
+  await confirm(d.actions(), "starter-upgrade", { name: "tiny", source });
+  assert.equal("files" in d.read(at(".previous", "applied.json")), false, "what the version 1 ledger wrote is not known");
+  await confirm(d.actions(), "starter-rollback", { name: "tiny" });
+  assert.equal("files" in d.read(at("applied.json")), false, "and stays not known after the roll back");
+  const again = await d.actions().preview("starter-upgrade", { name: "tiny", source }, PERSON);
+  assert.ok(again.payload, again.refusal);
+  assert.equal(again.plan.view.files.find((f) => f.path === "skills/night/SKILL.md").why, "not-known");
+  await d.actions().apply(again, PERSON);
+  assert.match(fs.readFileSync(at("skills", "night", "SKILL.md"), "utf8"), /My own line/);
+});
