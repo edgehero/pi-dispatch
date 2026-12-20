@@ -1,7 +1,7 @@
 {
   "card": "WorkAutomationHistory",
   "pr": 1359,
-  "words": "14d836475c9d20d11a378ee6798e738caa1b301f845e4a1163ac3a68b622da48",
+  "words": "52d54d3d82257bf76d360d4104c53d237e171d1096be70f9c7414e0465a78329",
   "elements": [
     {"el":"p-wah-day","kind":"panel","status":"new","source":"admin/src/console/panels/automation-history.mjs#historyDay","golden":["panels/automation-history.operator","panels/automation-history.viewer"],"shows":["Last 24 hours","runs started","Still open"],"reason":"four numbers, each the sum of the ended runs the card lists under them: those that started in the last 24 hours, by their start; Completed says finished where the card says each with a pull request, since a run record holds no pull request's state (#1308); Paid says how many paid and how many ran on plans, where the card names each provider, which a run's cost read does not group by"},
     {"el":"p-wah-runs","kind":"panel","status":"new","source":"admin/src/console/panels/automation-history.mjs#historyRuns","golden":["panels/automation-history.operator","panels/automation-history.viewer"],"shows":["Its last runs","Paid, or the plan","in Runs"],"reason":"the Runs page's own cells over the ended runs' records: an operator reads the outcome with its reason's sentence, where the card writes a pull request's state, which no run record holds (#1308); a viewer reads the outcome alone. A run still working has no record yet: it is on Tasks, its task's page and its run page, and Still open counts the runs that ask a person, not those working"},
