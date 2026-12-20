@@ -521,7 +521,7 @@ const PAGE_LAYOUT = Object.freeze({
   // Issue #1359, the WorkAutomationHistory card: the day, then its runs beside what waits and how it starts, then what its jobs get
   // and Delete, each the width of the page.
   "trigger-history": ["p-wah-day", { cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wah-runs", "p-wah-other"] }, { cls: "wf-stack", items: ["p-wah-line", "p-wah-fire", "p-wah-schedule", "p-wah-fire-now", "p-wah-elsewhere", "p-wah-before"] }] }, "p-wah-gets", "p-wah-delete"],
-  "trigger-edit": [{ cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wae-it"] }, { cls: "wf-stack", items: ["p-wae-change", "p-wae-who"] }] }, { cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wae-settings"] }, { cls: "wf-stack", items: ["p-wae-trust"] }] }],
+  "trigger-edit": [{ cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wae-it", "p-wae-who"] }, { cls: "wf-stack", items: ["p-wae-change"] }] }, { cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wae-settings"] }, { cls: "wf-stack", items: ["p-wae-trust"] }] }],
   // Issue #1191: the FleetChat card's three columns: the conversations, the conversation, then about it and the fleet chat.
   chat: [{ cls: "fc-layout", items: ["p-chat-list", "p-chat", { cls: "stack", items: ["p-chat-about", "p-chat-resident"] }] }],
   // Issue #1359: the WorkAutomations card's starters: what is applied, the nine, then a starter from outside beside the Assistant's.
