@@ -458,3 +458,76 @@ test("issue #1359: No limit sends the word over its box, a list-price No limit t
   change(steps);
   assert.equal(send().progress, steps.checked);
 });
+
+// ---- the row's review (issue #1359): what the Edit tab's parts replaced, held again ------------------------------------------
+
+test("a file the worker refuses says so above its form, which can mend it; one that does not load draws the card every tab draws, and no form", async () => {
+  const refused = await triggerGetsPage({ text: getsFile({ ...GETS_ENTRY, run: { ...GETS_ENTRY.run, excludeExtensions: ["pi-lint"] } }), records: [] });
+  const it = panelOf(refused, "p-wae-it");
+  assert.ok(it.includes('id="wae-edit"'), "the form, whose write puts the version the file needs");
+  assert.ok(it.indexOf(EDIT_WORDS.broken.replace(/'/g, "&#39;")) >= 0 && it.indexOf(EDIT_WORDS.broken.replace(/'/g, "&#39;")) < it.indexOf('id="wae-edit"'), "said first");
+  assert.ok(!panelOf(await triggerGetsPage(), "p-wae-it").includes(EDIT_WORDS.broken), "and only there");
+  const text = JSON.stringify({ version: 999, triggers: JSON.parse(getsFile()).triggers });
+  assert.equal(readTriggerGetsEntry({ triggersPath: TRIGGER_GETS_PATH, index: 2, withDigest: true, fs: fileOnlyFs(text) }), null);
+  const { readTriggers } = await import("../src/read-model.mjs");
+  const snapshot = { readAt: NOW, triggers: readTriggers({ triggersPath: TRIGGER_GETS_PATH, fs: fileOnlyFs(text) }), runs: [], waiting: { rows: [] } };
+  const parsed = parsePageQuery("trigger-edit", "index=2");
+  const data = await loadPageData("trigger-edit", parsed.query, { now: () => NOW, env: {}, paths: { triggersPath: TRIGGER_GETS_PATH }, fs: fileOnlyFs(text), fleet: { snapshot: async () => snapshot }, hostLoads: async () => null, triggerEditor: () => ({}) }, { role: "operator" });
+  const page = String((await renderPage("trigger-edit", { query: parsed.query, session: { name: "ops", role: "operator" }, data })).html);
+  assert.ok(!panelOf(page, "p-wae-it").includes("<form"), "no form over a file a newer release wrote");
+  assert.match(textOf(panelOf(page, "p-wae-it")), /No such row/);
+  // The snapshot read a file that did not load, and the load's own reading takes it: the page is the reading's, form and all.
+  const bad = await loadPageData("trigger-edit", parsed.query, { now: () => NOW, env: {}, paths: { triggersPath: TRIGGER_GETS_PATH }, fs: fileOnlyFs(getsFile()), fleet: { snapshot: async () => ({ ...snapshot, triggers: { invalid: "broken" } }) }, hostLoads: async () => null, triggerEditor: () => ({}) }, { role: "operator" });
+  const badPage = String((await renderPage("trigger-edit", { query: parsed.query, session: { name: "ops", role: "operator" }, data: bad })).html);
+  assert.ok(Array.isArray(bad.snapshot.triggers.triggers) && panelOf(badPage, "p-wae-it").includes('id="wae-edit"') && !textOf(badPage).includes("The triggers file does not load"), "the reading's word, everywhere on the page");
+});
+
+test("an agent's Edit tab never reads the entry, and its data holds nothing of the form: no digest, no list of runs, no publication", async () => {
+  const file = getsFile();
+  const reads = [];
+  const fs = { readFileSync: (...args) => { reads.push(args[0]); return file; } };
+  const snapshot = { readAt: Date.parse("2026-10-08T15:39:08Z"), triggers: { triggers: [{ ...COMMENT }], count: 3 }, runs: [S.everything()], waiting: { rows: [] }, hostBudgets: [] };
+  const parsed = parsePageQuery("trigger-edit", "index=2");
+  const data = await loadPageData("trigger-edit", parsed.query, { now: () => snapshot.readAt, env: {}, paths: { triggersPath: TRIGGER_GETS_PATH }, fs, fleet: { snapshot: async () => snapshot }, hostLoads: async () => getsHostLoads(), triggerEditor: () => ({}), pricedModels: () => ["anthropic/x"] }, { role: "agent" });
+  assert.deepEqual(reads, [], "it never reads the entry for an agent");
+  for (const key of ["triggerGets", "hostLoads", "modelChoices"]) assert.equal(data[key], undefined, key);
+  const held = JSON.stringify(data);
+  for (const word of ["pageDigest", "lint_file", "pi-lint"]) assert.ok(!held.includes(word), word);
+  assert.equal(data.triggerDetail.history, undefined, "the run list a person's form reads");
+  // The belt: however it arrives, the projection drops them.
+  assert.deepEqual(agentReadProjection({ triggerGets: { pageDigest: "a" }, modelChoices: ["x"], history: [{ jobId: "gh-1" }] }), {});
+  const page = String((await renderPage("trigger-edit", { query: parsed.query, session: { name: "bot", role: "agent" }, data })).html);
+  assert.ok(!panelOf(page, "p-wae-it").includes("<form"), "no form");
+  assert.ok(!page.includes("pageDigest"));
+  assert.match(panelOf(page, "p-wae-who"), /Who may/);
+});
+
+test("a Confirm of Follow-ups, the image or the head's switch reloads the tab, and the tab says the bar's changes go with it", async () => {
+  const page = await triggerGetsPage();
+  assert.ok(textOf(panelOf(page, "p-wae-it")).includes(EDIT_WORDS.reloadDrops));
+});
+
+test("a select moved is a change: the venue and the model's way each mark their part Changed and count in the bar, and moved back they do not", async () => {
+  const w = runConsoleScript(CONSOLE_SCRIPT, await triggerGetsPage());
+  const form = w.document.querySelector('form[data-action="trigger-environment-edit"]');
+  const change = (el) => el.dispatchEvent(new Event("change", { bubbles: true }));
+  const runs = form.querySelector('[data-entry-part="runs"]');
+  const marked = () => runs.querySelector("[data-gets-changed]").hidden === false;
+  const venue = form.querySelector('select[name="backend"]');
+  assert.equal(marked(), false);
+  venue.value = "local";
+  change(venue);
+  assert.equal(marked(), true, "the venue moved");
+  assert.equal(form.querySelector("[data-gets-bar]").hidden, false);
+  assert.match(form.querySelector("[data-gets-words]").textContent, /venue changed/);
+  venue.value = "";
+  change(venue);
+  assert.equal(marked(), false, "back as the file has it");
+  const mode = form.querySelector("[data-gets-mode]");
+  mode.value = "fallback";
+  change(mode);
+  assert.equal(marked(), true, "the model's way moved");
+  mode.value = "fixed";
+  change(mode);
+  assert.equal(marked(), false);
+});

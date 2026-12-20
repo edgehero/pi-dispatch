@@ -2753,24 +2753,16 @@ ${FIT_JS}
   function refusalLine(message) {
     return message + (/[.!?]$/.test(message) ? "" : ".") + (/${SAYS_NOTHING_CHANGED.source}/i.test(message) ? "" : " Nothing was changed.");
   }
-  // Issue #1359: the controls a form owns by its id (the \`form\` attribute), which stand outside it, as an automation's Edit tab
-  // draws its parts around the forms of its follow-ups and its council. A form with no id owns only what it holds.
-  function ownedBy(form, selector) {
+  // The controls a form holds that match \`selector\`, as a list.
+  function inForm(form, selector) {
     var out = [];
     var inside = typeof form.querySelectorAll === "function" ? form.querySelectorAll(selector) : [];
     for (var i = 0; i < inside.length; i++) out.push(inside[i]);
-    if (!form.id || typeof document.querySelectorAll !== "function") return out;
-    var outside = document.querySelectorAll('[data-owned-by="' + form.id + '"]');
-    for (var j = 0; j < outside.length; j++) {
-      if (out.indexOf(outside[j]) < 0 && typeof outside[j].matches === "function" && outside[j].matches(selector)) out.push(outside[j]);
-      var within = outside[j].querySelectorAll(selector);
-      for (var k = 0; k < within.length; k++) if (out.indexOf(within[k]) < 0) out.push(within[k]);
-    }
     return out;
   }
   // \`field\` (issue #1359): the control the planner named, by its key, said there and nowhere else, never found from the words.
   function fieldErrors(form, message, field) {
-    var slots = ownedBy(form, "[data-field-error]");
+    var slots = inForm(form, "[data-field-error]");
     var matched = false;
     var tokens = typeof message === "string" ? message.toLowerCase().split(/[^a-z0-9_]+/) : [];
     // A validator's "run.provider ... provider id" names provider, not the separate scheduler id field.
@@ -2826,7 +2818,7 @@ ${FIT_JS}
   // that held a value is null, which deletes the key: the planner refuses a blank rather than read it as not sent.
   // Issue #1456: the No limit beside a limit's box, by the box's name, or null.
   function getsNoLimit(form, name) {
-    var ticks = ownedBy(form, "[data-gets-nolimit]");
+    var ticks = inForm(form, "[data-gets-nolimit]");
     for (var i = 0; i < ticks.length; i++) if (ticks[i].getAttribute("data-gets-nolimit") === name) return ticks[i];
     return null;
   }
@@ -2841,7 +2833,7 @@ ${FIT_JS}
   function getsLists(form) {
     var lists = Object.create(null);
     function listOf(key) { return lists[key] || (lists[key] = { was: [], now: [], weights: {} }); }
-    var chips = ownedBy(form, "[data-gets-list]");
+    var chips = inForm(form, "[data-gets-list]");
     for (var i = 0; i < chips.length; i++) {
       var inverse = chips[i].hasAttribute("data-gets-inverse");
       var row = listOf(chips[i].getAttribute("data-gets-list"));
@@ -2855,7 +2847,7 @@ ${FIT_JS}
     }
     // Issue #1293 (PR 7): a pool candidate's weight, typed beside it; empty is no weight. A box moved from what the page
     // drew is a change of the pool, so the pool is sent with the weights of the candidates that stay.
-    var weightBoxes = ownedBy(form, "[data-gets-weight-for]");
+    var weightBoxes = inForm(form, "[data-gets-weight-for]");
     for (var w = 0; w < weightBoxes.length; w++) {
       var pooled = listOf("randomCandidates");
       var ref = weightBoxes[w].getAttribute("data-gets-weight-for");
@@ -2864,7 +2856,7 @@ ${FIT_JS}
       else pooled.weights[ref] = Number(typedWeight);
       if (typedWeight !== weightBoxes[w].defaultValue.trim()) pooled.weightsMoved = true;
     }
-    var adds = ownedBy(form, "[data-gets-add]");
+    var adds = inForm(form, "[data-gets-add]");
     for (var j = 0; j < adds.length; j++) {
       var into = listOf(adds[j].getAttribute("data-gets-add"));
       var typed = adds[j].value.split(/[\\s,]+/);
@@ -2889,7 +2881,7 @@ ${FIT_JS}
     var out = {};
     var hidden = form.querySelectorAll("input[type=hidden]");
     for (var h = 0; h < hidden.length; h++) out[hidden[h].name] = hidden[h].getAttribute("data-type") === "int" ? Number(hidden[h].value) : hidden[h].value;
-    var boxes = ownedBy(form, "[name][data-gets-word]");
+    var boxes = inForm(form, "[name][data-gets-word]");
     for (var i = 0; i < boxes.length; i++) {
       var next = boxes[i].value.trim();
       // Issue #1456: a limit's box beside its No limit sends the word while that is ticked, and its number else.
@@ -2899,14 +2891,14 @@ ${FIT_JS}
       if (getsTextMoved(boxes[i])) out[boxes[i].name] = next === "" ? null : boxes[i].getAttribute("data-gets-type") === "int" && /^\\d+$/.test(next) ? Number(next) : next;
     }
     // Issue #1359: a run option's switch is true or false as it stands once moved (\`data-gets-bool\`).
-    var bools = ownedBy(form, "[data-gets-bool]");
+    var bools = inForm(form, "[data-gets-bool]");
     for (var bo = 0; bo < bools.length; bo++) if (bools[bo].checked !== bools[bo].defaultChecked) out[bools[bo].getAttribute("data-gets-bool")] = bools[bo].checked;
-    var flags = ownedBy(form, "[data-gets-flag]");
+    var flags = inForm(form, "[data-gets-flag]");
     // On is the key's default, so on from a drawn off takes the file's false away. REJECTED: writing true over it, which leaves a line in the file saying what no key would.
     for (var f = 0; f < flags.length; f++) if (flags[f].checked !== flags[f].defaultChecked) out[flags[f].getAttribute("data-gets-flag")] = flags[f].checked ? null : false;
     var lists = getsLists(form);
     for (var key in lists) if (JSON.stringify(lists[key].now) !== JSON.stringify(lists[key].was)) out[key] = lists[key].now.length > 0 ? lists[key].now : null;
-    var mode = ownedBy(form, "[data-gets-mode]")[0];
+    var mode = inForm(form, "[data-gets-mode]")[0];
     if (mode) {
       var wasMode = mode.getAttribute("data-gets-was");
       var pool = lists.randomCandidates || { was: [], now: [], weights: {} };
@@ -2933,24 +2925,24 @@ ${FIT_JS}
   // The bar's count and words, each from the server's own text on the control that changed (\`data-gets-*\`), through \`textContent\`.
   function getsRefresh(form) {
     var words = [];
-    var mode = ownedBy(form, "[data-gets-mode]")[0];
+    var mode = inForm(form, "[data-gets-mode]")[0];
     if (mode) {
-      var fixed = ownedBy(form, "[data-gets-fixed]")[0];
-      var random = ownedBy(form, "[data-gets-random]")[0];
-      var fallback = ownedBy(form, "[data-gets-fallback]")[0];
+      var fixed = inForm(form, "[data-gets-fixed]")[0];
+      var random = inForm(form, "[data-gets-random]")[0];
+      var fallback = inForm(form, "[data-gets-fallback]")[0];
       if (fixed) fixed.hidden = mode.value === "random";
       if (random) random.hidden = mode.value !== "random";
       if (fallback) fallback.hidden = mode.value !== "fallback";
       if (mode.value !== mode.getAttribute("data-gets-was")) words.push("model selection mode changed");
     }
     var lists = getsLists(form);
-    var boxes = ownedBy(form, "[data-gets-word]");
+    var boxes = inForm(form, "[data-gets-word]");
     for (var i = 0; i < boxes.length; i++) {
       // An add box is a change only for a name not on its list already: the same name again is what the file says.
       var addsTo = boxes[i].getAttribute("data-gets-add");
       if (addsTo ? lists[addsTo].added : getsTextMoved(boxes[i])) words.push(boxes[i].getAttribute("data-gets-word"));
     }
-    var ticks = ownedBy(form, "[data-gets-list], [data-gets-flag], [data-gets-bool], [data-gets-nolimit]");
+    var ticks = inForm(form, "[data-gets-list], [data-gets-flag], [data-gets-bool], [data-gets-nolimit]");
     for (var t = 0; t < ticks.length; t++) {
       var moved = ticks[t].checked !== ticks[t].defaultChecked;
       if (moved) words.push(ticks[t].getAttribute(ticks[t].checked ? "data-gets-on" : "data-gets-off"));
@@ -2961,9 +2953,9 @@ ${FIT_JS}
       if (pend) pend.hidden = !moved;
     }
     // Issue #1359: each part of an automation's Edit tab says Changed while a control in it differs from how the page drew it.
-    var parts = ownedBy(form, "[data-gets-part]");
+    var parts = inForm(form, "[data-gets-part]");
     for (var pa = 0; pa < parts.length; pa++) {
-      var mark = parts[pa].querySelector("[data-gets-changed]"), inner = parts[pa].querySelectorAll("[data-gets-word], [data-gets-list], [data-gets-flag], [data-gets-bool], [data-gets-nolimit], [data-gets-weight-for]"), any = false;
+      var mark = parts[pa].querySelector("[data-gets-changed]"), inner = parts[pa].querySelectorAll("[data-gets-word], [data-gets-mode], [data-gets-list], [data-gets-flag], [data-gets-bool], [data-gets-nolimit], [data-gets-weight-for]"), any = false;
       for (var pi = 0; pi < inner.length; pi++) if (getsControlMoved(inner[pi])) any = true;
       if (mark) mark.hidden = !any;
     }
@@ -2982,13 +2974,9 @@ ${FIT_JS}
     // Of this form, not of its panel (issue #1359): on an automation's Edit tab the job image's own form stands in the same panel.
     if (slot && !slot.hidden && !slotConfirming && slotForm === form) closeSlot();
   }
-  // The gets form a control belongs to: the one around it, or the one whose id its parts name (\`data-owned-by\`, issue #1359).
+  // The gets form a control belongs to: the one around it.
   function getsFormOf(el) {
-    var form = el && typeof el.closest === "function" ? el.closest(GETS_FORM) : null;
-    if (form) return form;
-    var owner = el && typeof el.closest === "function" ? el.closest("[data-owned-by]") : null;
-    var named = owner ? document.getElementById(owner.getAttribute("data-owned-by")) : null;
-    return named && typeof named.matches === "function" && named.matches(GETS_FORM) && !(el.form && el.form !== named) ? named : null;
+    return el && typeof el.closest === "function" ? el.closest(GETS_FORM) : null;
   }
   function getsMoved(ev) {
     var form = getsFormOf(ev.target);
@@ -3002,17 +2990,6 @@ ${FIT_JS}
   document.addEventListener("reset", function (ev) {
     var form = ev.target;
     if (!form || typeof form.matches !== "function" || !form.matches(GETS_FORM)) return;
-    // A form's own reset leaves the controls it owns outside it as they are (issue #1359): each goes back as the page drew it.
-    if (form.id) {
-      var owned = ownedBy(form, "input, select, textarea");
-      for (var oi = 0; oi < owned.length; oi++) {
-        var c = owned[oi];
-        if (c.form) continue;
-        if (c.type === "checkbox" || c.type === "radio") c.checked = c.defaultChecked;
-        else if (c.tagName === "SELECT") c.value = c.getAttribute("data-gets-was") || "";
-        else c.value = c.defaultValue;
-      }
-    }
     later(function () { getsRefresh(form); }, 0);
     getsPreviewGone(form);
   });

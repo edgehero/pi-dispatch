@@ -189,7 +189,7 @@ export const HAND_FIELDS = Object.freeze([
   "thinkingLevel",
 ]);
 /** The keys of Set by a person here that the page's own two forms do not hold: the third form's choices. */
-const OTHER_PERSON_KEYS = Object.freeze(TRIGGER_RUN_PERSON_KEYS.filter((k) => k !== "image" && k !== "skillsDir"));
+export const OTHER_PERSON_KEYS = Object.freeze(TRIGGER_RUN_PERSON_KEYS.filter((k) => k !== "image" && k !== "skillsDir"));
 /** Why `run.kind` has no form, in words. */
 export const KIND_STAYS_TEXT = "Its kind (run.kind) stays as it is: it follows what starts this trigger, and a trigger of another kind is a new trigger. Add that one, then delete this one.";
 /**
@@ -199,7 +199,7 @@ export const KIND_STAYS_TEXT = "Its kind (run.kind) stays as it is: it follows w
  * an operator on a console that takes changes, on a row the page read whole; a viewer, an agent and a read-only console
  * see the rows above and no form. Secret references are written here and never drawn back into a box.
  */
-export function personForms(v, t) {
+function personForms(v, t) {
   const digest = v.data?.triggerGets?.pageDigest;
   if (!changesOffered(v) || typeof digest !== "string" || !Number.isSafeInteger(v.query?.index)) return html`<p class="muted">${KIND_STAYS_TEXT}</p>`;
   const hidden = (key) => [["index", v.query.index, "int"], ["pageDigest", digest], ...(key === null ? [] : [["key", key]])];

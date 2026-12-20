@@ -107,7 +107,8 @@ const unique = (items) => [...new Set(items)];
  * file changed between two reads cannot put a digest beside values the person never saw. The digest covers the entry's prompt and
  * secret references, so it is asked for only for an operator's form. Null where there is no row, the file cannot be read, or a newer
  * release wrote it: its entries may use fields this build cannot read, and the planner would refuse any change to it. `fileRefused`: the
- * loaders' own parser refuses those bytes, and the row still draws, since a person can come here to fix it. Of the one read, so it holds with Valkey down too.
+ * loaders' own parser refuses those bytes, and the row still draws, since a person can come here to fix it: the write puts the version the
+ * file needs. The Edit tab says first that the worker refuses it (issue #1359). Of the one read, so it holds with Valkey down too.
  * `trigger.flowBasis`: the basis of this entry as the loaders parse it (`flowBasisOf`, issue #869), which a doctor's flow row must carry to
  * answer for it, or null where they refuse the file, since then no doctor has judged this file as it stands.
  */
