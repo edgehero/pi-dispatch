@@ -1,7 +1,7 @@
 {
   "card": "WorkWatchLearn",
   "pr": 1359,
-  "words": "72ad6864ef459f0d9634fc7f56faea1f30b71f77210907af74080745065cd38a",
+  "words": "23e4c19f7b16da313bef20323f48e20d1e746e0a710341e5a341d40f067f1c6d",
   "elements": [
     {"el":"p-wwl-sources","kind":"panel","status":"new","source":"admin/src/console/watch.mjs#watchSources","golden":["watch.operator","watch.viewer"],"shows":["Sources","sent to us, signed with hmac-sha256","at most 1,000 a day","24 in a cooldown, none over a cap"],"reason":"a source that is read rather than sent says how (a file or journald on the machine that receives, or Loki); its Change and Delete stand in a row only where the triggers file holds it (panels/watch-delete-preview.operator)"},
     {"el":"p-wwl-rules","kind":"panel","status":"new","source":"admin/src/console/watch.mjs#watchRules","golden":["watch.operator","watch.viewer"],"shows":["Watch rules","rule 10, from prod-alerts","9 of 12 today","6 running, the longest 5h 58m","keeps an issue in acme/shop","A finding never chooses the skill, the model, the folder or a permission."],"reason":"a rule's name opens its findings below (the bundle's plain name link, `sk-name`); a rule switched off says so in its second line, and one the store still counts but the file no longer holds says that, with no button"},

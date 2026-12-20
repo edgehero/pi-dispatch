@@ -1225,9 +1225,9 @@ BUILT11 = {
                         "the Map tab, with #1359's map; and a workflow that stopped for a person above the Learning line, which its dispatcher's page says."),
     "WorkWatchLearn": ("**Built (#1359)**, at `/automation/watch`, `/automation/watch/board` and `/automation/dispatchers`, light and dark: the "
                        "watch, its findings, issue and board; every dispatcher, one in shadow and one in steps, with Pause, a paid Resume and "
-                       "Cancel. Not yet in the console: what a dispatcher proposes, as pi suggests, and waking a workflow by its own event alone "
-                       "(#1268, a tile names it in their place); New automation with Learning chosen (#1359's forms), so Add one says how a "
-                       "dispatcher is declared; and a workflow stopped for a person in Needs you."),
+                       "Cancel, and a workflow stopped for a person as a Needs you item. Not yet in the console: what a dispatcher proposes, as pi "
+                       "suggests, and waking a workflow by its own event alone (#1268, a tile names it in their place); and New automation with "
+                       "Learning chosen (#1359's forms), so Add one says how a dispatcher is declared."),
 }
 
 
