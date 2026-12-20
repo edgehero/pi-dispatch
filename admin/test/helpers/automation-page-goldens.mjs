@@ -56,6 +56,13 @@ function deployment(key, opts) {
   return path;
 }
 
+/** The story's file as a newer release wrote it, which does not load here: every tab draws the one card, in doctor's words. */
+function newerDeployment() {
+  const dir = tempDir("pd-automation-golden-");
+  writeFileSync(join(dir, "triggers.json"), `${JSON.stringify({ version: 999, triggers: entries({}) }, null, 2)}\n`);
+  return join(dir, "triggers.json");
+}
+
 /** The triggers file a golden of `file`'s variant draws, for a preview over the same bytes (the grant's Turn shadow off). */
 export const automationTriggersPath = (file = {}) => deployment(JSON.stringify(file), file);
 
@@ -167,8 +174,8 @@ export const CHAIN_STORY = Object.freeze({ checks: { prs: 2, passedFirst: 1 }, r
 /** Issue #1310: the plans of web, the project whose goals Fix frontend issues works on, as its chain's Plan counts them. */
 export const CHAIN_PLANS = Object.freeze({ project: "web", plans: [{ id: "0f1e2d3c4b5a6978", state: "open", tasks: [{ n: 1, state: "made" }, { n: 2, state: "made" }, { n: 3, state: "made" }] }] });
 
-export async function drawAutomation({ page = "trigger", index = 1, role = "operator", readOnly = false, query = "", file = {}, state = {}, merging = {}, fire = null, zone = null, hostLoads = null, skew = null, asks = null, chain = CHAIN, chainPlans = null, followUps = FOLLOW_UP_TOTALS } = {}) {
-  const path = await deployment(JSON.stringify(file), file);
+export async function drawAutomation({ page = "trigger", index = 1, role = "operator", readOnly = false, query = "", file = {}, state = {}, merging = {}, fire = null, zone = null, hostLoads = null, skew = null, asks = null, chain = CHAIN, chainPlans = null, followUps = FOLLOW_UP_TOTALS, newer = false } = {}) {
+  const path = newer ? newerDeployment() : await deployment(JSON.stringify(file), file);
   const parsed = parsePageQuery(page, new URLSearchParams(`index=${index}${query === "" ? "" : `&${query}`}`));
   assert.ok(parsed.query, parsed.refusal);
   const snapshot = await snapshotOf(path, state);
@@ -244,10 +251,13 @@ export const AUTOMATION_DRAW = Object.freeze({
   // token's and a read-only console's; New automation for each kind, with and without an Assistant, and from a recipe.
   "automation-edit-pool.operator": () => drawAutomation({ page: "trigger-edit", file: { run: HISTORY_RUN }, hostLoads: historyHostLoads() }),
   "automation-edit-schedule.operator": () => drawAutomation({ page: "trigger-edit", index: 0 }),
-  "automation-edit-no-limit.operator": () => drawAutomation({ page: "trigger-edit", file: { run: { maxTurns: "none", maxCostUsd: "none" } } }),
+  // Follow-ups off: with its own cap lifted the loader asks a follow-up for one of its own, or none to start.
+  "automation-edit-no-limit.operator": () => drawAutomation({ page: "trigger-edit", file: { run: { maxTurns: "none", maxCostUsd: "none", followUp: { mode: "off" } } } }),
   "automation-edit-agent.viewer": () => drawAutomation({ page: "trigger-edit", role: "agent" }),
   "automation-edit-read-only.operator": () => drawAutomation({ page: "trigger-edit", readOnly: true }),
   "automation-edit-because.operator": () => drawAutomation({ page: "trigger-edit", query: "becauseRun=gh-7b21" }),
+  "automation-edit-broken.operator": () => drawAutomation({ page: "trigger-edit", newer: true }),
+  "automation-new-draft.operator": () => drawNew({ query: `draft=${encodeURIComponent(JSON.stringify({ kind: "label", forge: "github", labels: ["pi:fix-refund"], flow: "fix", model: "claude-sonnet-5-5", provider: "anthropic", maxTurns: 60, progress: true }))}` }),
   "automation-new.operator": () => drawNew(),
   "automation-new-no-assistant.operator": () => drawNew({ chat: false }),
   "automation-new-schedule.operator": () => drawNew({ query: "starts=schedule" }),
