@@ -391,7 +391,9 @@ export function dispatchersMeet(view) {
   const list = listOf(view);
   const all = rows(list.rows);
   const inputs = [...new Set(all.flatMap((r) => rows(r.inputs)))];
-  const yes = html`${ui.icon("done", { size: "sm" })}<span class="sr">reads it</span>`;
+  // The card's mark with its word for a screen reader, as one image: a visually hidden span is positioned against the page, not
+  // the table's scrolling frame, so in a table wider than a phone it widened the page past its edge.
+  const yes = html`<span role="img" aria-label="reads it">${ui.icon("done", { size: "sm" })}</span>`;
   const table = tableOf("What each reads", [["Input"], ...all.map((r) => [r.id])], inputs.map((rule) => html`<tr><td><a class="link" href="${watchHref(rule)}">${rule}</a></td>${all.map((r) => html`<td>${rows(r.inputs).includes(rule) ? yes : null}</td>`)}</tr>`));
   const met = rows(list.meet);
   const several = all.length === 2 ? "both" : "several";
