@@ -936,10 +936,10 @@ opens the page it pointed at.
 | `/automation/map` | [The map](#the-map): which automation starts which skill, what each skill calls or chained to, and what nothing reaches, as a map and as a list (`view=list`), a rule selected by `select=<index>`, runs and money of the last 30 days; `/spend/flows` and `/insights/flows` answer with it. Read only, for every role; whole folder paths an operator's (`paths=full`). |
 | `/automation/triggers/<row>` | One automation's Overview ([An automation's page](#an-automations-page)): what it does in a sentence with its On switch, what of it needs you, a schedule held or served nowhere, its chain, [what applies](#what-applies) to its jobs, its follow-ups and its merging in short. |
 | `/automation/triggers/<row>/tasks` | Its Tasks tab: the tasks its runs worked on, in lanes three by two with Needs you first or as a list (`?as=list`), open ones, all (`?show=all`) or those its follow-ups handed to a person (`?show=came`). |
-| `/automation/triggers/<row>/edit` | Its Edit tab: its name, what starts it, its follow-ups' form, its council, what it runs, the form of [what its jobs get](#what-a-triggers-jobs-get), every field and who and what it trusts; for an operator the forms. |
+| `/automation/triggers/<row>/edit` | Its Edit tab ([its parts](#an-automations-edit-tab)): called, starts when, runs, limits, its chain and what its jobs get as one form with one preview, its follow-ups, its council and its image, skills folder and locks after it, then every field and who and what it trusts; a viewer reads it as Settings, with no form. |
 | `/automation/triggers/<row>/merging` | Its Merging tab ([Its Merging tab](#its-merging-tab)): its merge grant, the gate's decisions, Stop all merging and Resume, what merging stands on, the floor. |
 | `/automation/triggers/<row>/history` | Its History tab ([Its History tab](#its-history-tab)): its last 24 hours and its runs, what waits in line, how it starts (a schedule's hours and Fire now, with an optional **Run after** date), a one-shot or a command, what a change does to a job in line, what its jobs get on each machine, and Delete. |
-| `/automation/triggers/new` | Operators only: add a trigger, with the forge words and venue capabilities beside the form. |
+| `/automation/triggers/new` | Operators only: [New automation](#new-automation), a page for each kind (`?starts=`), from a sentence through the Assistant or by hand, or pasted lines. |
 | `/automation/watch?rule=<rule>` | Watch: the sources, the rules with their findings today and the cooldowns running, and one rule's findings with each decision, what it led to and its cooldown, read fresh with Reload ([Watch](watch.md)). |
 | `/automation/watch/board?rule=<rule>&finding=<finding>` | A rule's board, the issue a finding keeps and its decision models, and with `finding` one finding's story, how sure its decision was and, for an operator, its evidence ([Watch decisions](watch-decisions.md)). |
 | `/automation/dispatchers` | Every dispatcher ([Dispatchers](#dispatchers)): their numbers today against their own limits and the deployment's day, a lane each for today, a card each with Pause (and a paid Resume), how to add one, and where they meet: what each reads and the events several took. |
@@ -1956,9 +1956,10 @@ phone and Home's composer. An operator's alone, on a console that takes changes.
   you write the task yourself, which is free.
 - **The task**: its title, where it is kept (an issue on the project's forge), the automation that picks it up with its
   label, its skill and its limit, what today has left, and Done when, one line for each thing that is then true.
-- **Options for this one task**: the model (`provider/model`), the turns at most (a number, or `none` for
+- **Options for this one task**: the model (`provider/model`), the turns at most (a number, or **No limit** beside it,
   [no limit](triggers.md#no-limit)), the skill and the image. An empty one is the automation's own. A model needs a known
-  price and an image a pinned name. With any of its own, a task gets no follow-ups and its merge is yours.
+  price and an image a pinned name. With any of its own, a task gets no follow-ups and its merge is yours. No limit lifts this
+  task's own turn limit and no other: its dollar limit, the idle limit and Stop still stop it (#1456).
 - **What happens when you create it**, step by step: when it starts, as the machines are now, and who merges its pull request,
   which is you unless the automation lets pi, or pi-dispatch by a [merge grant](merge-grant.md), do it. The steps change as
   you fill the form: with **Let pi start right away** off nothing starts and no cost is named, and with an option of the
@@ -2690,6 +2691,18 @@ store, so the console can read it only when `PI_SESSIONS_DIR` is on its own host
 is the worker's own message, trimmed and cleaned, but it can still carry a fragment of something a job touched, so
 only the operator role sees it, on the fleet page, in a "Why each failed" element below the failed jobs that you
 open per job, never in a list row.
+
+### A run with No limit
+
+A run whose turns had no limit (#1456) reads its turns as taken, "74, No limit", never "of" a number, and a card, **A run with No
+limit**, says what could still have stopped it: the deployment's cap for one run where its record holds one (`PI_MAX_COST_USD`,
+which applies wherever it is set), the idle limit and the stall and time limits it ran under, a plan's window for a run on a plan,
+and Stop. A run record holds no word for a dollar cap its automation lifted, so a run that lifted only that reads the cap it ran
+under in its cost. A paid Confirm of such a job says it holds the deployment's cap, or, where none is set, that a dollar window
+refuses it before it starts, and lists what can still stop it.
+
+The settings page reads `maxTurns` set to `none` as No limit, and says that it holds for a run whose automation sets no number
+of its own, while always-on automations, reviews and follow-ups use 30 turns.
 
 ### The run page's outcome
 
@@ -4494,6 +4507,69 @@ commit they were read from, in each of the first 5 places a job of this trigger 
 "Reading acme/web now": reload in a few seconds. A place whose skill declares no steps, does not read, is skipped by pi or is
 not there says that in a line. Viewers read it too.
 
+### An automation's Edit tab
+
+An automation's Edit tab (`/automation/triggers/<row>/edit`, issue #1359, the WorkAutomationEdit card) draws every part of it as
+one line with what it holds and **Change**, which opens the part in place; only what a person changes is open, and a part a
+change touches says **Changed**. The parts are one form (`trigger-environment-edit`, the person's planner over the trigger edit's
+own body), with the digest of the entry the page drew, so one preview and one Confirm say every change a person made:
+
+| Part | What a person changes here | What it says |
+|---|---|---|
+| Called | `name` | Its name, or that its skill and its row name it. A name is a person's to leave out. |
+| Starts when | Nothing here | What starts it and who may: another kind, another label or another schedule is a new automation, added on New automation, and this one deleted under History. |
+| Runs | `flow`, `backend`, `provider`, `model`, `modelSelection`, `models`, `fallbackModels`, `progress`, `statusComment`, `steer`, `recover` | Its skill, the venue among those blessed here, its model as one model, in order or drawn from a pool with each weight and its share, and the four run options as switches. How many run at a time is its project's. |
+| Limits | `maxCostUsd`, `maxSubscriptionUsd`, `maxTurns` | Dollars a run with an API key, list price a run on a plan and turns a run, each with **No limit**, and what still stops a run with No limit ticked. |
+| Its chain | Nothing here | Who merges, and a tile until a review of its own lands (#1310). |
+| Its jobs get | `mcp`, `excludeTools`, `excludeExtensionTools`, `packages`, `excludeExtensions` | A switch per MCP server and the machines that have it, a chip per tool of pi's own and of each extension, and a switch for the staged packages and each extension. |
+
+Three parts keep forms of their own, after the one form, each with its own preview: **Follow-ups** ([follow-ups](follow-ups.md)),
+**When it asks** (its project's council, a switch) and **Image, skills folder, locks** (`trigger-run-set`, a person's: the job
+image, the skills folder, the locks and any other field only a person sets). What its jobs get on each machine is History's
+([What a trigger's jobs get](#what-a-triggers-jobs-get)); Every field and Who and what it trusts stand at the tab's foot.
+
+**No limit** (issue #1456) is a word, never 0. On turns it lets a run go on until it is done, on a schedule too; on dollars it
+lifts this automation's own cap and nothing else, so the deployment's `PI_MAX_COST_USD` still applies where it is set. What still
+stops a run is listed under Limits and said again in the preview: the idle limit, the stall and time limits where they are set, a
+plan's window and its reserve, the day's windows, the deployment's cap and Stop. A review, a follow-up and an always-on automation
+keep 30 turns and their own caps. Setting No limit is said as a widening on its own line, and only a person sets it here: an
+agent's proposal of it, through `dispatch_trigger_edit`, waits for a person's Confirm.
+
+**A refusal stands under its field** and ends "Nothing was changed.": the planner names the control it is about (`field`), and the
+page puts the words there and nowhere else, never by reading them. A turn limit of 0, or a word it does not know, says "Refused:
+turns is a whole number of 1 or more, or No limit"; a venue not blessed here is refused under Venue, a run option a kind cannot take
+under its switch, a name the writer refuses under Called. A page out of date is refused at the preview (`This trigger changed since
+the page drew it`). The rest of what it refuses and warns of is [below](#what-a-triggers-jobs-get).
+
+**Who reads what.** A viewer and a read-only console read the tab as Settings: Every field and Who and what it trusts, with their
+values and nothing to change. A watch rule's forms are Watch's until they move here. An agent token's page says what it may do: it
+may propose a skill, a venue, a model, turns and the four run options through `dispatch_trigger_edit`, which a person confirms, and
+its dollar cap, its models, pool and fallbacks, its servers, tools, packages and extensions are out of every `dispatch_*` tool's
+reach. A page reached from a refused run says a change here is not linked to that run.
+
+### New automation
+
+New automation (`/automation/triggers/new`, issue #1359, the WorkAutomationEdit card) adds one, from a sentence or by hand, and
+shows the change before it is saved.
+
+- **In a sentence**: where an Assistant is set up ([the fleet chat](fleet-chat.md)), **Fill the fields** hands the sentence to
+  it beside the page, and it answers with the fields it read and a card the person confirms; nothing is written by the sentence.
+  Where none is set up, a line and **Set up the Assistant** stand in its place, and every field is filled by hand.
+- **Read it back**: Called, Starts when, Runs, Limits, Its chain and Its jobs get, as on the Edit tab. Starts when has a page
+  for each kind (`?starts=forge`, `schedule`, `always`, `watch`, `learning`): on the forge, the forge and its event (a label, a
+  phrase, a pull request in its forge's own words with review states, or a close with its number, once or every time); on a
+  schedule, its name in the file, its 5 or 6 field pattern, its folder and its task. Always on leads to New always-on automation,
+  and Watch and Learning to their own pages until their forms move here. A recipe Setup offers (`?recipe=`) fills the fields.
+- **Save automation** previews it (`automation-add`, a person's): one automation added as the next row, in words, what each run
+  may cost and what it holds before it starts, No limit and what still stops a run, each widening on its own line, and its lines
+  in the file; Undo deletes it again. Its fields go through the add tool's own planner, so a form and `dispatch_trigger_add` make
+  one shape of entry, with its name and its dollar limits on top; a new one opts out of its project's keys.
+- **Or paste it as JSON**: one automation's lines, a Delete's among them, previewed as they are, each field only a person sets
+  said as a widening. What the file's loader refuses stands under the box.
+- **May reach** and **Machine labels** are tiles until #1416 and #1321.
+
+A viewer and a read-only console have no New automation.
+
 ### What a trigger's jobs get
 
 **What its jobs get** (`p-trigger-gets`, on the Edit tab under What it runs since #1359 row 4; History draws it on each machine
@@ -4521,18 +4597,9 @@ none, and when no live host is listed.
 | `holds this file's jobs` | Its worker publishes that it reads the triggers file only below the version this file says, so it holds every job of this file (`newer-release`) until it is upgraded, whatever else it published. The page refuses a change that would do this, and a hand edit is not stopped. The note under the pills says so too. |
 | `unknown` | It published nothing, its record is old or could not be read (one a newer release wrote reads so), or it left out part of what this trigger loads from. On a file above version 1, also when nothing says which version of the file it reads. Silence never reads as the same. Every pill reads this over a triggers file the worker refuses, whatever each host published. |
 
-**Then one row per kind.** Each row's control comes from the file, read once with the digest of that entry. Under it is what a
-run had, in that run's own past words, by its id and host: the newest run whose record says what it loaded, and when a
-newer one could not say, that run and why. A row with nothing to quote reads "No run in the available history".
-
-| Row | What a person changes | What it shows and leaves |
-|---|---|---|
-| Model | `provider`, `model`, `maxCostUsd`, `maxSubscriptionUsd`, `models`, `fallbackModels`, `modelSelection` | Blank uses the deployment's, and where the deployment has no amount for the cap, a blank cap means no cap of its own. The subscription allowance (issue #1008) is the trigger's alone, the list price its subscription calls may use, so a blank one means no allowance, and removing or raising it is said as a widening. The pickers offer the catalog's priced models for the providers in use, and anything else can be typed, for the preview to judge. A random pool's [weights](triggers.md#weighting-the-pool) (issue #996) are set by hand in the file: the row names each candidate's share of the whole pool, where a pool without weights says each has an equal chance, and a pool edit keeps the weight of each candidate that stays, drops a removed one's and adds a candidate with none. |
-| Flow and skills | `flow` | Doctor's answer for each host, which cannot see a forge's repository, with a warning where it found the flow nowhere, and `run.skillsDir`, a folder on each host, set in the file. Each answer is for the triggers file as that host's last doctor run read it: after an edit to `run.flow`, `run.folder`, `run.skillsDir`, `run.packages` or `run.excludeExtensions`, or where that host's own triggers file differs, the host "answered for another version of the triggers file, so it is unknown there", and no warning stands on that answer. A later doctor run need not answer either: doctor publishes none for a spent one-shot or a file the worker refuses, and a host whose own triggers file differs answers for its own. Each published answer carries a short digest of those fields, which the page compares with its own reading of the file. A `run.command` is shown, set in the file. The picker is not the whole list: "It leaves out what is in a skills folder, or in a repository not on this host, and any other name can be typed." The skills it offers from the overlay and staged packages are those of the console's own host, so another host may hold different ones, which Doctor's answer shows. |
-| Extensions | `packages`, `excludeExtensions` | One switch for all the staged packages, then one per name, for each staged package and overlay extension a host publishes, with where it is, and a host that lacks it says so. Each row quotes what the newest run that loaded it brought, "as gh-9575 loaded it", also when it is switched off; one no run has loaded says what it brings is known once a run has loaded it, since hosts publish no counts of a package's contents, and an overlay entry has no manifest at all. Off leaves it out of these jobs by name: a package with its tools, skills, prompt templates and themes, an overlay extension before its code runs. A name means every extension of that name, so a package and an overlay entry of one name, or two versions on two hosts, are one row. Two names in the file that mean one entry (`git-guard` and `git-guard.ts`) are a row each, and each says the file also names the other. A name the file holds that no host shows keeps its row, so it can be turned back on, and turning the last one back on removes the key. Under `"packages": false` a package has no switch of its own, and one the file names stays listed, off. The repository's own are shown too, with no switch: merge-gated, changed in the repository. A new extension, or another version, goes through [Updates](#updates). |
-| MCP servers | `mcp` | A switch per server a host publishes, this host's overlay offers or the trigger names, with its transport, where it is, its exposure and its key by name, and which hosts have it, lack it, have it off or have not said. Where hosts define a server two ways, one it names reads "defined differently by host" and one it does not reads "not on for these jobs; turning it on would differ by host". `forge` is the job's own, in no overlay. |
-| Tools | `excludeTools`, `excludeExtensionTools` | A chip per tool of pi's own, and for a server the trigger names, its tools as a whole and the MCP tools, each on meaning not removed. A tool an extension adds is a chip too, named as a run loaded it, by its id and host, because no host publishes a tool's name, so there is none until a run has recorded it or the file names it. Off removes the tool, and its extension's code still runs: to stop that, leave the extension out. It is not offered once the file withholds or leaves out what it came with. A name the file holds that no chip offers stays under Also in the file, so it can be turned back on, and a name the file would refuse (pi's own, a server's, one pi-dispatch gives some jobs) is shown and not switched. A repository's stay a count. `report_progress` is shown where the file sets `run.progress`, in the Edit form. |
-| Image and secrets | Nothing here | The image is each host's `PI_JOB_IMAGE` or `run.image` in the file, and secrets are on [Secrets](#secrets). |
+**On the Edit tab** (issue #1359) its controls are the parts of [the Edit tab](#an-automations-edit-tab): the model and the flow
+under Runs, the dollars under Limits, and the servers, tools and extensions under Its jobs get. History draws what each machine
+gives them, row by row, with what the newest run that kept a record had.
 
 **Changes collect in one bar** (*2 changes, not written yet*), with **Preview the change** and **Discard**. The browser sends
 the digest and only what differs from what the page drew, and judges nothing: whether a model fits a cap or a server would be
@@ -4672,12 +4739,12 @@ this write takes the stamp off." A `"version": 1`, or one the loader cannot read
 
 | Who, or which row | What they get | What it says |
 |---|---|---|
-| An operator, on a console that takes changes | The form, with the digest of the entry it drew. | |
-| An operator, on a read-only console | The same rows, no control and no digest. | Forms are off on this read-only console. |
-| A viewer | The same rows, no control and no digest: names, versions, counts and states, and each server's key by its name, never a value. | An operator changes these on this page, with one preview and one Confirm. |
-| An agent | No card: its copy of the page's data holds none of it. What it runs lists the same fields as read-only facts, each as its read holds it, and a field its read lacks reads "not in an agent's read". | |
-| A watch rule | Its model, its flow, what it can use and its image, and no form and no pills. Its job loads nothing a host's publication lists, so no host differs over it: no staged package (`packages: false`), no extension of the overlay's or the repository's, no skill of the overlay's, and no MCP server. Its tools are read, grep, find and ls, less what the file removes, and the watch's own. One that only files an issue starts no agent and no container, and says so instead of the rows. | What this card shows of a watch rule is changed with the rule itself, on Watch, so it offers no change. |
-| A row the file did not give back | The last read, and no form. | This page could not read this trigger's row from the file, so it shows the last read and offers no change. Reload to try again. |
+| An operator, on a console that takes changes | The parts as one form on the Edit tab, with the digest of the entry it drew. | |
+| An operator, on a read-only console | The tab as Settings: Every field and Who and what it trusts, no control and no digest. | |
+| A viewer | The tab as Settings, as on a read-only console: every value, no control and no digest. | |
+| An agent | Who may, on the Edit tab: what it may propose and what no tool reaches. Every field lists the same fields as read-only facts, each as its read holds it, and a field its read lacks reads "not in an agent's read". | An agent token may propose a skill, a venue, a model, turns and the four run options through dispatch_trigger_edit; a person confirms each. Anything else is refused as a person's. |
+| A watch rule | No form: its forms are Watch's. | A watch rule's forms are Watch's until they move here: its source, its rule and what it starts. |
+| A row the file did not give back | No form. | This row could not be read whole, so it cannot be changed here. Reload the page. |
 | A triggers file a newer release wrote, or one the page cannot read | No card. What starts it says that the file does not load, or that it cannot be read and the error's code. | |
 | A triggers file the worker refuses that the page can still read: a key with no stamp, a row that is no trigger, a value the loader refuses | The card, from what the file holds, with its form, so the row can be fixed here, and every pill `unknown`. Before you change it says the file does not load, by what doctor last published of it or that doctor names why. | The worker refuses this file as it stands, so the rows say what it holds, not what a job gets. |
 | A page whose Valkey read failed | The card, from the file it read, and no form: it says Valkey could not be read, so the page offers no change. History's runs say what is unread. | The rows say what the next job gets, from the triggers file. The run history could not be read just now, so this says nothing of what its runs had. |

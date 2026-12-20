@@ -542,6 +542,19 @@ built-in starter, applied none and could upgrade none. So did one run from a che
 build (`admin/dist/console.mjs`); a checkout's build now copies them there too. Upgrade the console's package to get them; nothing else moves for it. The worker's package already ships them (doctor reads an applied
 copy, never these), and the job image needs none: a starter's desk mounts the deployment's own `starters/<name>/desk`.
 
+## Next release: New automation and an automation's Edit tab
+
+New automation and an automation's Edit tab ([An automation's Edit tab](console.md#an-automations-edit-tab), [New automation](console.md#new-automation))
+are drawn from their card: each part a line that opens in place, one form and one preview for the Edit tab's changes, refusals said
+under the field they name, and No limit with what still stops a run. The person's change of what a trigger's jobs get
+(`trigger-environment-edit`) now also takes its name, its venue, its turn limit and the four run options, so the Edit form and the
+name's own form are gone from the tab; the operator's pi tools keep `dispatch_trigger_edit` and `dispatch_trigger_name` as they
+were. New automation posts a new console action, `automation-add`, a person's: the add tool's own planner with a name and dollar
+limits on top, audited as `trigger-add`, a word every earlier audit page reads. A link kept to an old part of the tab
+(`#p-trigger-gets`, `#p-trigger-edit`) opens the tab at its top. Nothing is stored that was not stored before: the reserve estimate
+only says, for a Confirm, that a job's automation lifted its own dollar cap. No worker, receiver or job image needs the console's
+release, and rolling the console back brings the old tab back.
+
 ## Next release: an automation's History tab
 
 An automation's History tab ([Its History tab](console.md#its-history-tab)) is drawn from its card: its day and runs, what
