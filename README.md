@@ -350,8 +350,8 @@ it, and starts nothing that costs money. The switch that stops new work everywhe
 ([residents](docs/residents.md)).
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-resident-dark.png?v=2026-12-12.3">
-  <img src="docs/images/console/console-resident.png?v=2026-12-12.3" alt="A resident's page: one line on how long it has run and what it spent today, then its own page in its words, with its numbers, two questions waiting on you (one with a button for each choice, one to approve or decline), and the issues it sorted, beside what it gets: its image, its models with their prices, what it reaches and reads, and the files it keeps">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-resident-dark.png?v=2026-12-20.1">
+  <img src="docs/images/console/console-resident.png?v=2026-12-20.1" alt="An always-on automation's page: one line on how long it has run and what it spent today, two questions waiting on you (one with a button for each choice, one to approve or decline), then its own page in its words, with its numbers and the issues it sorted, beside what it did, what it spent this week, the files it keeps and what it gets">
 </picture>
 
 **Models and fallbacks:** name a job for what it needs (a planner, an editor) and choose the model per project, with fallbacks in

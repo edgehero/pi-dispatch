@@ -704,8 +704,11 @@ const PAGE_UNREAD = Object.freeze({
   // page its files on its host where they were there and could not be read; issue #1167: its living page and its
   // questions' records where Valkey did not answer them (its card says so).
   residents: (d) => residentsUnread(d.snapshot),
-  // Issue #1266: and its message thread where Valkey did not answer it (its Messages card says Not known).
-  resident: (d) => residentsUnread(d.snapshot) || d.residentLocal?.block === "unreadable" || d.residentLocal?.feed?.lines === null || d.residentLocal?.audit?.rows === null || d.residentLiving?.unreadable === true || d.residentLiving?.questionsUnread === true || d.residentThread?.state === "unknown",
+  // Issue #1359: its Overview what it did stands on its audit rows; its Messages its thread, where Valkey did not answer it
+  // (its Messages card says Not known), and this hour's count of what its worker read; its History its files and its logs.
+  resident: (d) => residentsUnread(d.snapshot) || d.residentLocal?.block === "unreadable" || d.residentLocal?.feed?.lines === null || d.residentLocal?.audit?.rows === null || d.residentLiving?.unreadable === true || d.residentLiving?.questionsUnread === true,
+  "resident-messages": (d) => residentsUnread(d.snapshot) || d.residentLocal?.block === "unreadable" || d.residentThread?.state === "unknown" || Boolean(d.residentForgeReads?.unreadable),
+  "resident-history": (d) => residentsUnread(d.snapshot) || d.residentLocal?.block === "unreadable" || d.residentLocal?.feed?.lines === null || d.residentLocal?.audit?.rows === null || Boolean(d.residentLocal?.logs?.unreadable),
   parked: (d, operator) => {
     // Issue #1357: what the list of everything that waits for a person stands on (Home's reads of it, the lanes and the
     // roadmaps), each said under the list where it was not read, and an operator's read of the requests' words.
@@ -823,6 +826,8 @@ const PAGE_PARTS = Object.freeze({
   sandboxes: [],
   residents: [],
   resident: [],
+  "resident-messages": [],
+  "resident-history": [],
   "project-skills": [],
   council: [],
 });

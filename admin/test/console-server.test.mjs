@@ -864,7 +864,7 @@ test("every page: signed out it redirects to /login; signed in it loads its data
     assert.equal(anon.headers.location, returnsTo === null || returnsTo === "/" ? "/login" : `/login?next=${encodeURIComponent(returnsTo)}`, spec.path);
     // `run` needs an id; every other page renders bare.
     // Issue #1259: each page at its address, a page whose path carries its subject with one.
-    const path = hrefOf(name, { project: { id: "billing" }, "project-home": { id: "billing" }, "project-runs": { id: "billing" }, "project-roadmap": { id: "billing" }, "project-skills": { id: "billing" }, council: { id: "billing" }, task: { item: "github:acme/api#131" }, run: { id: "job-1" }, "watch-board": { rule: "shop" }, host: { name: "build3" }, venue: { name: "local" }, resident: { name: "triage" }, trigger: { index: 0 }, "trigger-tasks": { index: 0 }, "trigger-edit": { index: 0 }, "trigger-merging": { index: 0 }, "trigger-history": { index: 0 }, artifact: { id: "job-1", name: "report.html" }, starter: { name: "dev-team" } }[name] ?? null);
+    const path = hrefOf(name, { project: { id: "billing" }, "project-home": { id: "billing" }, "project-runs": { id: "billing" }, "project-roadmap": { id: "billing" }, "project-skills": { id: "billing" }, council: { id: "billing" }, task: { item: "github:acme/api#131" }, run: { id: "job-1" }, "watch-board": { rule: "shop" }, host: { name: "build3" }, venue: { name: "local" }, resident: { name: "triage" }, "resident-messages": { name: "triage" }, "resident-history": { name: "triage" }, "resident-edit": { name: "triage" }, trigger: { index: 0 }, "trigger-tasks": { index: 0 }, "trigger-edit": { index: 0 }, "trigger-merging": { index: 0 }, "trigger-history": { index: 0 }, artifact: { id: "job-1", name: "report.html" }, starter: { name: "dev-team" } }[name] ?? null);
     const res = await c.send({ path, headers: { cookie } });
     assert.equal(res.status, 200, `${path}: ${res.text.slice(0, 200)}`);
     assert.equal(c.loads.at(-1).name, name);
@@ -881,7 +881,7 @@ test("a viewer is refused an operator page 403, and gets every viewer page", asy
   const { cookie } = await c.login(VIEW_TOKEN);
   for (const [name, spec] of Object.entries(realPages.PAGES)) {
     // Issue #1259: each page at its address, a page whose path carries its subject with one.
-    const path = hrefOf(name, { project: { id: "billing" }, "project-home": { id: "billing" }, "project-runs": { id: "billing" }, "project-roadmap": { id: "billing" }, "project-skills": { id: "billing" }, council: { id: "billing" }, task: { item: "github:acme/api#131" }, run: { id: "job-1" }, "watch-board": { rule: "shop" }, host: { name: "build3" }, venue: { name: "local" }, resident: { name: "triage" }, trigger: { index: 0 }, "trigger-tasks": { index: 0 }, "trigger-edit": { index: 0 }, "trigger-merging": { index: 0 }, "trigger-history": { index: 0 }, artifact: { id: "job-1", name: "report.html" }, starter: { name: "dev-team" } }[name] ?? null);
+    const path = hrefOf(name, { project: { id: "billing" }, "project-home": { id: "billing" }, "project-runs": { id: "billing" }, "project-roadmap": { id: "billing" }, "project-skills": { id: "billing" }, council: { id: "billing" }, task: { item: "github:acme/api#131" }, run: { id: "job-1" }, "watch-board": { rule: "shop" }, host: { name: "build3" }, venue: { name: "local" }, resident: { name: "triage" }, "resident-messages": { name: "triage" }, "resident-history": { name: "triage" }, "resident-edit": { name: "triage" }, trigger: { index: 0 }, "trigger-tasks": { index: 0 }, "trigger-edit": { index: 0 }, "trigger-merging": { index: 0 }, "trigger-history": { index: 0 }, artifact: { id: "job-1", name: "report.html" }, starter: { name: "dev-team" } }[name] ?? null);
     const res = await c.send({ path, headers: { cookie } });
     assert.equal(res.status, spec.auth === "operator" ? 403 : 200, path);
   }
@@ -2143,7 +2143,7 @@ test("ERROR_SENTENCES: one per kind, frozen, each tile a STATUS_KINDS status and
   // The host sentence never claims 127.0.0.1 alone, since PI_CONSOLE_ALLOWED_HOSTS may add names.
   assert.ok(!/127\.0\.0\.1 only/.test(ERROR_SENTENCES.host.sentence));
   // Every operator-only screen uses the generic role refusal; pin the protected set so new pages need review.
-  assert.deepEqual(Object.entries(realPages.PAGES).filter(([, p]) => p.auth === "operator").map(([n]) => n), ["sandboxes", "task-new", "answer-rules", "trigger-add", "audit", "chat"]);
+  assert.deepEqual(Object.entries(realPages.PAGES).filter(([, p]) => p.auth === "operator").map(([n]) => n), ["sandboxes", "task-new", "answer-rules", "resident-edit", "trigger-add", "audit", "chat"]);
 });
 
 const SOMEONE = Object.freeze({ name: "alice-nav-mark", role: "operator" });
@@ -2397,6 +2397,11 @@ test("an old address answers 308 to the page it moved to before any sign-in, its
     assert.equal(moved.headers.location, `/timeline?${qs}`, qs);
   }
   assert.equal((await c.send({ path: "/", headers: { cookie } })).status, 200, "the overview with no query");
+  // Issue #1359: a resident's message drawn whole, from before its Messages tab, answers 308 there, its name and message kept.
+  const message = "ab".repeat(16);
+  const movedMessage = await c.send({ path: `/automation/residents/triage?message=${message}`, headers: { cookie } });
+  assert.equal(movedMessage.status, 308);
+  assert.equal(movedMessage.headers.location, `/automation/residents/triage/messages?message=${message}`);
   assert.equal((await c.send({ path: "/timeline?rows=host", headers: { cookie } })).status, 200);
   const refused = await c.send({ path: "/timeline?rows=queue", headers: { cookie, accept: "text/html" } });
   assert.equal(refused.status, 400);

@@ -35,7 +35,7 @@ import { parseArgs } from "node:util";
 import { logsDirPath, workerName } from "./config.mjs";
 import { residentNameProblem } from "./container-names.mjs";
 import { formatMicros } from "./money.mjs";
-import { makeResidentAudit, currentResidentSegment, residentLogPath } from "./resident-records.mjs";
+import { RESIDENT_LOG_LINES_SHOWN, makeResidentAudit, currentResidentSegment, readResidentLogTail } from "./resident-records.mjs";
 import { readResidentLease } from "./resident-lease.mjs";
 import { RESIDENT_EGRESS_UNREAD_TEXT, askResidentRestart, residentPauseWords, clearResidentPaused, readResidentPause, readResidentPauses, readResidentRestart, readResidents, residentEgressLostText, residentElsewhereOf, setResidentPaused } from "./resident-state.mjs";
 import { parseTriggersDocument } from "./triggers.mjs";
@@ -43,11 +43,8 @@ import { parseTriggersDocument } from "./triggers.mjs";
 /** The deployment keys this command reads beside the Valkey URL. */
 export const RESIDENT_CLI_ENV_KEYS = Object.freeze(["PI_TRIGGERS_FILE", "PI_LOGS_DIR", "PI_WORKER_NAME"]);
 /** How many lines `logs` prints by default, and at most. */
-export const RESIDENT_LOG_LINES_DEFAULT = 100;
+export const RESIDENT_LOG_LINES_DEFAULT = RESIDENT_LOG_LINES_SHOWN;
 export const RESIDENT_LOG_LINES_MAX = 2000;
-/** How much of a segment log's end `logs` reads: the lines come from its last 256 KiB at most. */
-const LOG_TAIL_BYTES = 256 * 1024;
-
 const USAGE = "usage: pi-dispatch resident list [--json] | pause <name> | resume <name> [--yes] | restart <name> [--yes] | logs <name> [--lines <n>]  [--valkey-url <url>]";
 
 /** The `residents` block of the deployment's triggers file: `{ residents, path }`, or `{ problem }`. A file without the block holds none. */
@@ -105,33 +102,6 @@ function listLine(entry, row, now) {
 	if (away?.why === "lease") parts.push(`lease held by ${away.host}, not ${entry.worker}`);
 	else if (away?.why === "twin") parts.push(`lease held by ${away.host}, and two workers carry that name`);
 	return parts.join("  ");
-}
-
-/** The last `lines` lines of a file, from at most its last 256 KiB, without following a link. `null` when it is not there. */
-function tail(path, lines, fs) {
-	let fd;
-	try {
-		fd = fs.openSync(path, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0));
-	} catch (error) {
-		if (error?.code === "ENOENT") return null;
-		throw error;
-	}
-	try {
-		const st = fs.fstatSync(fd);
-		if (!st.isFile()) throw Object.assign(new Error("not a regular file"), { code: "ENOTFILE" });
-		const size = st.size;
-		const length = Math.min(size, LOG_TAIL_BYTES);
-		const buffer = Buffer.alloc(length);
-		fs.readSync(fd, buffer, 0, length, size - length);
-		let text = buffer.toString("utf8");
-		// A read that started inside a line drops that partial first line.
-		if (length < size) text = text.slice(text.indexOf("\n") + 1);
-		const all = text.split("\n");
-		if (all.at(-1) === "") all.pop();
-		return all.slice(-lines).join("\n");
-	} finally {
-		fs.closeSync(fd);
-	}
 }
 
 /**
@@ -212,7 +182,8 @@ export async function runResident(args, { env = process.env, cwd = process.cwd()
 			let text = null;
 			try {
 				const segment = currentResidentSegment(logsDir, name, { fs });
-				text = segment === null ? null : tail(residentLogPath(logsDir, name, segment), lines, fs);
+				const read = segment === null ? null : readResidentLogTail(logsDir, name, segment, { lines, fs });
+				text = read === null ? null : read.lines.join("\n");
 			} catch (error) {
 				// A link where the log belongs (ELOOP) or anything that is not a file is never read.
 				return fail(`the segment log of ${name} on this host could not be read (${typeof error?.code === "string" ? error.code : "error"})`);

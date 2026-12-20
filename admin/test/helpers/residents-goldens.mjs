@@ -10,6 +10,8 @@ import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { residentQuestionId } from "../../../worker/src/question-record.mjs";
+import { questionCueWords } from "../../../worker/src/question-contract.mjs";
+import { RESIDENT_PAGES } from "../../src/console/panels/resident-page.mjs";
 import { judgeResidentPage, residentPageQuestions } from "../../../worker/src/resident-page.mjs";
 import { keepResidentPages } from "../../../worker/src/resident-pages.mjs";
 import { makeResidentAudit } from "../../../worker/src/resident-records.mjs";
@@ -187,6 +189,16 @@ function world(file = RESIDENTS_FILE, { egressLost = false, kept = null } = {}) 
   at = NOW - 47 * MIN;
   audit.append({ event: "stop", name: "triage", by: "build3", segment: 41, reason: "hold-spent", generation: 7 });
   audit.append({ event: "start", name: "triage", by: "build3", segment: 42, generation: 7 });
+  // Issue #1359: what its worker read for it and sent its partner, as its worker's audit rows say it.
+  at = NOW - 6 * MIN;
+  audit.append({ event: "item-read", name: "triage", by: "build3", item: "github:acme/api#171" });
+  at = NOW - 4 * MIN;
+  audit.append({ event: "message-sent", name: "triage", by: "build3", peer: "labeler", message: "a".repeat(32), digest: "b".repeat(64) });
+  // Issue #1359: triage's two segment logs on build3, as its container runner writes them: the current one and the last.
+  const records = join(logsDir, "residents");
+  mkdirSync(records, { recursive: true });
+  writeFileSync(join(records, "triage.s41.log"), `${Array.from({ length: 40 }, (_, i) => `06:${String(10 + i).padStart(2, "0")}:00 sorted api#${100 + i}`).join("\n")}\n`);
+  writeFileSync(join(records, "triage.s42.log"), ["15:19:05 question export-page opened", "15:24:10 api#174 may repeat api#160, asking labeler", "15:31:20 inbox 000040 message from ops", "15:33:02 read api#171 title body comments=2", "15:35:40 api#171 -> pi:fix, sent to labeler (seq 311)", "15:38:57 page written, 2.1 KiB", ""].join("\n"));
   if (egressLost) {
     at = NOW - 90_000;
     audit.append({ event: "egress-lost", name: "labeler", by: "build3", segment: 9, reason: "grant-unreadable", kind: "blocked", generation: 3 });
@@ -285,19 +297,25 @@ const REQUEST_RECORDS = new Map([[REQUEST_ROUTE.key, record(REQUEST_ROUTE)], [RE
 const withPage = (read, page = LIVE_HEAD, over = {}) => Object.freeze({ ...read, residents: read.residents.map((r) => (r.name === "triage" ? { ...r, page, ...over } : r)) });
 
 /** The page's deps over the canned inputs `draw` names, and its parsed query: for a drawing, and for a test's own load. */
-async function depsFor(page, { question = null, name = "triage", read = RESIDENTS_READ, selfHost = "build3", file = RESIDENTS_FILE, fleet = null, snap = null, over = {}, egressLost = false, livingPage = null, kept = null, pins = null, fleetChat = null, thread = null, local = null, forgeReads = null } = {}) {
+async function depsFor(page, { question = null, name = "triage", read = RESIDENTS_READ, selfHost = "build3", file = RESIDENTS_FILE, fleet = null, snap = null, over = {}, egressLost = false, livingPage = null, kept = null, pins = null, fleetChat = null, thread = null, local = null, forgeReads = null, segment = null, log = null, message = null } = {}) {
   const w = world(file, { egressLost, kept });
   const residents = await readResidentsView({ triggersPath: w.triggersPath, redis: {}, now: NOW, read: async () => read });
-  const snapshot = snap ?? FLEET_CARD_SNAPSHOT({ residents, hostBudgets: FLEET_CARD_SNAPSHOT().hostBudgets.map((h) => (h.name === "build3" ? { ...h, residentMemMiB: "1536", residentCpuCenti: "75", residentCount: "2" } : h)), ...over });
-  const parsed = parsePageQuery(page, ["host", "resident"].includes(page) ? new URLSearchParams({ name: page === "host" ? "build3" : name, ...(question === null ? {} : { question }) }) : "");
+  // Issue #1359: its open questions are the very rows Home and the board read (`readParkedRuns`' resident rows), with their
+  // words and requests from the one read of the question store an operator's load makes (`questionChoices`).
+  const open = livingPage ? [...((await livingPage())?.questions?.records?.values?.() ?? [])].filter((r) => r?.state === "open") : [];
+  const asked = open.map((r) => ({ target: null, kind: null, jobId: null, resident: r.resident, project: null, parkedAt: r.askedAt, ageMs: NOW - r.askedAt, answered: false, chainCount: null, question: { id: r.id, state: "open", resident: r.resident, runs: [], mode: "page", cue: r.cue, cueWords: questionCueWords(r.cue), options: r.options, ...(r.choices ? { choiceKeys: r.choices.map((c) => c.key) } : {}), askCount: 1, generation: r.generation, askedRunId: r.askedRunId, askedAt: r.askedAt, firstAskedAt: r.askedAt, expiresAt: r.expiresAt }, ...(r.request?.priority ? { request: { priority: r.request.priority } } : {}) }));
+  const questionChoices = async (ids) => ({ choices: Object.fromEntries(open.filter((r) => ids.includes(r.id) && r.choices).map((r) => [r.id, r.choices])), words: Object.fromEntries(open.filter((r) => ids.includes(r.id)).map((r) => [r.id, { text: r.text, item: r.item ?? null, ...(r.request ? { request: (({ askedRunId: _a, ...rest }) => rest)(r.request) } : {}) }])) });
+  const snapshot = snap ?? FLEET_CARD_SNAPSHOT({ residents, hostBudgets: FLEET_CARD_SNAPSHOT().hostBudgets.map((h) => (h.name === "build3" ? { ...h, residentMemMiB: "1536", residentCpuCenti: "75", residentCount: "2" } : h)), ...over, ...(asked.length > 0 ? { parked: [...(over.parked ?? []), ...asked] } : {}) });
+  const own = { name: page === "host" ? "build3" : name, ...(question === null ? {} : { question }), ...(segment === null ? {} : { segment: String(segment) }), ...(log === null ? {} : { log }), ...(message === null ? {} : { message }) };
+  const parsed = parsePageQuery(page, page === "host" || RESIDENT_PAGES.includes(page) ? new URLSearchParams(own) : "");
   assert.ok(parsed.query, parsed.refusal);
   const deps = {
     now: () => NOW,
-    fleet: fleet ?? { snapshot: async () => snapshot, runsPage: async () => ({ runs: [], mirror: "ok", next: null }), parkedCount: async () => 0, ...(livingPage ? { residentLivingPage: livingPage, runById: async (id) => (id === "gh-03a9" ? { record: { jobId: id }, source: "local" } : { record: null }) } : {}), ...(thread ? { residentThread: thread } : {}), ...(forgeReads ? { residentForgeReads: forgeReads } : {}) },
+    fleet: fleet ?? { snapshot: async () => snapshot, runsPage: async () => ({ runs: [], mirror: "ok", next: null }), parkedCount: async () => 0, ...(livingPage ? { residentLivingPage: livingPage, runById: async (id) => (id === "gh-03a9" ? { record: { jobId: id }, source: "local" } : { record: null }) } : {}), ...(open.length > 0 ? { questionChoices } : {}), ...(thread ? { residentThread: thread } : {}), ...(forgeReads ? { residentForgeReads: forgeReads } : {}) },
     killSwitchPlan: () => null,
     // Issue #1266: `local` stands for the page's own read of the file where a drawing needs it to differ from the
     // snapshot's (the two are read apart, so a file can turn unreadable, or be rewritten, between them).
-    residentLocal: local ? async () => local : (n, { operator }) => readResidentLocal({ name: n, triggersPath: w.triggersPath, logsDir: w.logsDir, residentsDir: w.residentsDir, artifactsDir: w.artifactsDir, selfHost, operator, now: NOW }),
+    residentLocal: local ? async () => local : (n, { operator, logs = false, logSegment = null }) => readResidentLocal({ name: n, triggersPath: w.triggersPath, logsDir: w.logsDir, residentsDir: w.residentsDir, artifactsDir: w.artifactsDir, selfHost, operator, logs, logSegment, now: NOW }),
     hostCapacity: async () => null,
     // Issue #1192: the pins as the worker's reader answers them, where a drawing names some.
     ...(pins === null ? {} : { pins: { read: async () => pins } }),
@@ -395,6 +413,11 @@ const CHAT_BUDGETS = () => FLEET_CARD_SNAPSHOT().hostBudgets.map((h) => (h.name 
  */
 export const MESSAGES_FILE = Object.freeze({ ...PAGES_FILE, version: 18, residents: { ...PAGES_FILE.residents, triage: { ...PAGES_FILE.residents.triage, messages: { people: true, to: ["labeler"], from: ["labeler"] } }, labeler: { ...PAGES_FILE.residents.labeler, pages: {}, messages: { to: ["triage"], from: ["triage"] } } } });
 /**
+ * Issue #1359: a pair (triage and labeler, by their exchange and their messages), ops-desk, which triage may message, and
+ * archivist, which no entry names: for Delete of a pair and Delete alone.
+ */
+export const RESIDENTS_PAIR_FILE = Object.freeze({ ...MESSAGES_FILE, residents: { ...MESSAGES_FILE.residents, triage: { ...MESSAGES_FILE.residents.triage, messages: { people: true, to: ["labeler", "ops-desk"], from: ["labeler"] } }, "ops-desk": { purpose: "Answers the ops team's alerts", image: IMAGE, command: "/ops-desk", folder: "/srv/residents/ops-desk", worker: "build3", venue: "local", memory: "512m", cpus: 0.25, pages: {}, messages: { from: ["triage"] } }, archivist: { purpose: "Keeps the archivist work moving", image: IMAGE, command: "/archivist", folder: "/srv/residents/archivist", worker: "build3", venue: "local", memory: "512m", cpus: 0.25 } } });
+/**
  * Labeler stopped in a crash loop at 15:21, its pause stored and segment 9 closed by it (the seed's story; a writer holds
  * no model money); its worker delivers its messages.
  */
@@ -413,9 +436,9 @@ const MESSAGES_OLDER_READ = withPage(Object.freeze({ residents: [{ ...RESIDENTS_
  * Issue #1266: the resident page's deps and query with messages (`MESSAGES_FILE`, triage running and labeler in its crash
  * loop) and `thread` as the read model's `residentThread`, for a test's own loads, drawings and live ticks.
  */
-export const messagesPageDeps = ({ thread, read = MESSAGES_READ, name = "triage", local = null } = {}) => depsFor("resident", { name, file: MESSAGES_FILE, read, livingPage: living(), kept: 10, thread, local });
-/** Issue #1266: the resident page drawn with messages, as `messagesPageDeps` reads it, for `role`, on a console that may be read-only. */
-export const drawMessages = ({ role = "operator", readOnly = false, read = MESSAGES_READ, thread = seeded, file = MESSAGES_FILE, local = null } = {}) => draw("resident", { role, readOnly, file, read, livingPage: living(), kept: 10, thread, local });
+export const messagesPageDeps = ({ thread, read = MESSAGES_READ, name = "triage", local = null, page = "resident-messages" } = {}) => depsFor(page, { name, file: MESSAGES_FILE, read, livingPage: living(), kept: 10, thread, local });
+/** Issue #1266: its Messages tab (issue #1359), as `messagesPageDeps` reads it, for `role`, on a console that may be read-only; `page` another of its tabs. */
+export const drawMessages = ({ role = "operator", readOnly = false, read = MESSAGES_READ, thread = seeded, file = MESSAGES_FILE, local = null, page = "resident-messages" } = {}) => draw(page, { role, readOnly, file, read, livingPage: living(), kept: 10, thread, local });
 export { MESSAGES_OLDER_READ, MESSAGES_PAUSED_READ };
 
 /** The seed's threads, read by the store's own reader (`seededThread`); none yet; and a Valkey that did not answer. */
@@ -524,24 +547,40 @@ export const RESIDENTS_DRAW = Object.freeze({
   "host-fleet-chat.operator": () => draw("host", { file: CHAT_FILE, read: CHAT_READ, over: { hostBudgets: CHAT_BUDGETS() } }),
   "config-fleet-chat.operator": () => draw("config", { file: CHAT_FILE, read: CHAT_READ }),
   "config-fleet-chat.viewer": () => draw("config", { role: "viewer", file: CHAT_FILE, read: CHAT_READ }),
-  // Issue #1266: Messages under its page. Every state a thread holds: queued for it and for its partner, delivered,
+  // Issue #1266, on its Messages tab since #1359. Every state a thread holds: queued for it and for its partner, delivered,
   // answered with the answer under it, withdrawn before and after its delivery, refused and expired; for a viewer, the
   // same thread as counts and states, with no word, no name and no box.
-  "resident-messages.operator": () => draw("resident", { file: MESSAGES_FILE, read: MESSAGES_READ, livingPage: living(), kept: 10, thread: seeded }),
-  "resident-messages.viewer": () => draw("resident", { role: "viewer", file: MESSAGES_FILE, read: MESSAGES_READ, livingPage: living(), kept: 10, thread: seeded }),
+  "resident-messages.operator": () => draw("resident-messages", { file: MESSAGES_FILE, read: MESSAGES_READ, livingPage: living(), kept: 10, thread: seeded }),
+  "resident-messages.viewer": () => draw("resident-messages", { role: "viewer", file: MESSAGES_FILE, read: MESSAGES_READ, livingPage: living(), kept: 10, thread: seeded }),
   // Paused by a person: what waits, and that Withdraw takes it back.
-  "resident-messages-paused.operator": () => draw("resident", { file: MESSAGES_FILE, read: MESSAGES_PAUSED_READ, livingPage: living(LIVE_HEAD, ANSWERED_RECORDS), kept: 10, thread: seeded }),
+  "resident-messages-paused.operator": () => draw("resident-messages", { file: MESSAGES_FILE, read: MESSAGES_PAUSED_READ, livingPage: living(LIVE_HEAD, ANSWERED_RECORDS), kept: 10, thread: seeded }),
   // Its entry takes no message from people: no box, and its pair's messages still drawn (labeler's page, its own thread).
-  "resident-messages-off.operator": () => draw("resident", { name: "labeler", file: MESSAGES_FILE, read: MESSAGES_READ, thread: seeded }),
+  "resident-messages-off.operator": () => draw("resident-messages", { name: "labeler", file: MESSAGES_FILE, read: MESSAGES_READ, thread: seeded }),
   // Its worker is of an earlier release, which refuses its start and delivers nothing: said, with no box.
-  "resident-messages-older-worker.operator": () => draw("resident", { file: MESSAGES_FILE, read: MESSAGES_OLDER_READ, livingPage: living(STALE_HEAD), kept: 10, thread: noThread }),
+  "resident-messages-older-worker.operator": () => draw("resident-messages", { file: MESSAGES_FILE, read: MESSAGES_OLDER_READ, livingPage: living(STALE_HEAD), kept: 10, thread: noThread }),
   // Valkey did not answer the thread's read: Not known, never none.
-  "resident-messages-unknown.operator": () => draw("resident", { file: MESSAGES_FILE, read: MESSAGES_READ, livingPage: living(), kept: 10, thread: threadUnread }),
+  "resident-messages-unknown.operator": () => draw("resident-messages", { file: MESSAGES_FILE, read: MESSAGES_READ, livingPage: living(), kept: 10, thread: threadUnread }),
   // None yet.
-  "resident-messages-none.operator": () => draw("resident", { file: MESSAGES_FILE, read: MESSAGES_READ, livingPage: living(), kept: 10, thread: noThread }),
+  "resident-messages-none.operator": () => draw("resident-messages", { file: MESSAGES_FILE, read: MESSAGES_READ, livingPage: living(), kept: 10, thread: noThread }),
   // The page's own read of the triggers file failed after the snapshot's (EACCES): its thread drawn by its worker's
   // status, whether people may message it said to be not known, and no box, no Message it and no Withdraw.
-  "resident-messages-file-unread.operator": () => draw("resident", { file: MESSAGES_FILE, read: MESSAGES_READ, livingPage: living(), kept: 10, thread: seeded, local: { block: "unreadable", code: "EACCES" } }),
+  "resident-messages-file-unread.operator": () => draw("resident-messages", { file: MESSAGES_FILE, read: MESSAGES_READ, livingPage: living(), kept: 10, thread: seeded, local: { block: "unreadable", code: "EACCES" } }),
+  // Issue #1359: its History tab: its segments, the end of its current log as it comes, each segment's log on build3, More
+  // and Delete; for a viewer, segments without why each ended, no log, no audit, no entry and no button.
+  "resident-history.operator": () => draw("resident-history", { file: RESIDENTS_PAIR_FILE, read: withPage(RESIDENTS_READ) }),
+  "resident-history.viewer": () => draw("resident-history", { role: "viewer", file: RESIDENTS_PAIR_FILE, read: withPage(RESIDENTS_READ) }),
+  // One segment's log opened (`?segment=41`), and the current one held still (`?log=hold`).
+  "resident-history-segment.operator": () => draw("resident-history", { file: RESIDENTS_PAIR_FILE, read: withPage(RESIDENTS_READ), segment: 41 }),
+  "resident-history-hold.operator": () => draw("resident-history", { file: RESIDENTS_PAIR_FILE, read: withPage(RESIDENTS_READ), log: "hold" }),
+  // A console on another machine: its log, its feed and its audit are on build3, which the page names and leads to.
+  "resident-history-elsewhere.operator": () => draw("resident-history", { file: RESIDENTS_PAIR_FILE, read: withPage(RESIDENTS_READ), selfHost: "mini1" }),
+  // One no other entry names: Delete alone.
+  "resident-history-alone.operator": () => draw("resident-history", { name: "archivist", file: RESIDENTS_PAIR_FILE, read: withPage(RESIDENTS_READ) }),
+  // What its worker read for it: this hour's count against its 30, and, an operator's, each item from its machine's audit.
+  "resident-reads.operator": () => draw("resident-messages", { file: FORGE_READ_FILE, read: withPage(RESIDENTS_READ), forgeReads: async () => ({ count: 4 }) }),
+  "resident-reads.viewer": () => draw("resident-messages", { role: "viewer", file: FORGE_READ_FILE, read: withPage(RESIDENTS_READ), forgeReads: async () => ({ count: 4 }) }),
+  // Its Edit tab: today's form of its entry, until the WorkResidentEdit card's groups.
+  "resident-edit.operator": () => draw("resident-edit", { file: MESSAGES_FILE, read: withPage(RESIDENTS_READ) }),
   // Issue #1263: a resident whose worker reads items for it: What it gets names its repositories (an operator's) and the
   // items read this UTC hour against its 30; a count Valkey did not give is not known, never 0.
   "resident-forge-read.operator": () => draw("resident", { file: FORGE_READ_FILE, read: withPage(RESIDENTS_READ), livingPage: living(), kept: 10, forgeReads: async () => ({ count: 4 }) }),

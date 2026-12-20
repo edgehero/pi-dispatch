@@ -2988,6 +2988,31 @@ writes retain their existing interactive confirmation. This adds no unattended p
   `resident-messages-file-unread.operator`,
   drawn from threads the store's own writes made (`admin/test/fixtures/resident-messages-seed.json`), and the
   ResidentPage ledger.
+- **AMENDED 2026-12-20 (#1359), an always-on automation's own page** (`REQ-RESIDENT-SERVICES`, the WorkResident card):
+  a resident's page shall have four views, each a link with its own address: Overview (`/automation/residents/<name>`,
+  live), Messages (`.../messages`, live), Edit (`.../edit`, operators, drawn once) and History (`.../history`, live). The
+  Overview draws its status line (`p-wrs2-status`: its state, how long, its machine, its beat and the day's money, then
+  the sentence its state needs, a spent day once and a grant that does not hold), Needs you (`p-wrs2-you`), Its page
+  (`p-wrs2-page`, its questions no longer among its blocks), What it did, Spend (today against its day hold, this week
+  since Monday UTC, what its running segment holds), Pages it keeps and What it gets (folded, with its beat's window and
+  its restarts under Where it runs). Needs you shall be drawn only while one of its questions waits or one was answered
+  today, and each question shall be the item Home, the board and a task draw for it (`needItemHtml` over
+  `needsItemsOf`, its words read with `questionChoices` for its own questions alone), so one record is answered on any
+  of them (#1462); a question in words is answered in its own form there. Messages (`p-wrs2-messages`, the #1266 panel
+  above in the card's look) moves to its own tab beside What its worker read for it (an operator's items from its
+  machine's audit) and Who is told; a `?message=` on the Overview answers 308 to Messages; an agent token's page draws
+  Messages with its counts by state and how many wait, never a word, a name or a box (the owner's decision of 15 Dec;
+  `residentThreadCounts`), its load reading the thread for that alone. History draws its segments, its log on this
+  machine for an operator (`p-wrs2-log`: the current segment's last `RESIDENT_LOG_LINES_SHOWN` lines as they come, or
+  held still with `?log=hold`, where a live tick neither reads it again nor sends the panel; each segment's log with its
+  size and Open, `?segment=<n>`; read with the worker's own `listResidentLogs` and `readResidentLogTail`, never past a
+  link; another machine's named, with a link), More (its feed copy, its machine's audit and its entry with a path by its
+  last folder and a secret by a marker) and Delete: one no other entry names previews in red with its Undo; one other
+  entries name in their `exchange` or `messages` says which and how, and offers `resident-delete` with `unpair`, which
+  takes it out of each of them in the same write, its Undo (`resident-add` with `partners`) putting every entry back as it
+  was, refused where one changed since. Acceptance: `admin/test/console-residents.test.mjs`,
+  `console-resident-messages.test.mjs`, `console-resident-page.test.mjs`, the panel goldens `resident-*` and the
+  WorkResident ledger.
 - **AMENDED 2026-12-08 (central lists, the console half), Projects > Lists**: Projects shall carry a third tab, Lists
   (`/projects/lists`, viewer, not live), beside All projects and Timeline (`REQ-ROADMAPS` "Acceptance (central lists,
   the console half)"). It shall list every declared central list with its name, its projects and its Now limit, and a
@@ -6540,7 +6565,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
     `danger`, `confirmLabel`, `undo` and `html`, the escaped bar the page shows, which replaced `diffHtml`; a no-change
     answer and every refusal carry `html` too, a refusal beside its `error`. `danger` is true for the destructive
     actions (`cancel-active`, `cancel-held`, `cancel-all-held`, `cancel-queued`, `remove-failed`, `remove-all-failed`,
-    `fleet-pause`, `folder-task-drop`, `queue-pause`, `resident-pause`, `trigger-delete`, `pause-window-delete`, `limit-delete`,
+    `fleet-pause`, `folder-task-drop`, `queue-pause`, `resident-pause`, `resident-delete`, `trigger-delete`, `pause-window-delete`, `limit-delete`,
     `secret-profile-remove`, `secret-bundle-remove`, `board-freeze`, `board-clear`, `board-revert`, `sandbox-end`, `device-remove`, `sessions-end-all`, `setup-worker-stop`, `setup-worker-restart`, `setup-receiver-stop`,
     `setup-receiver-restart`, `setup-viewer-revoke`, `setup-provider-key-replace`, `merge-grant-on`, `starter-undo`, `workflow-cancel`, `roadmap-drive-on`, `roadmap-drive-resume`, `list-delete`, `receiver-restart`, `host-secret-replace`, `project-bundle-unset`, `host-leftover-remove`, `host-auth-logout`, `host-upgrade`, `host-restore`), and for `host-restart` where its preview
     is a restart now (issue #1293), for `host-backup` where its preview interrupts running jobs (issue #1322), for `project-delete` unless it ends an opt-out of follow-ups (paid then, issue #1309), and for a preview that says so (a secret's Replace by Generate, a host whose seal key changed, a bundle bound, issue #1293 PR 5; an import that stages extensions or packages, PR 6a; a sign-in whose host's seal key changed, PR 6b), and never beside `paid`, and the bar's ring and its Confirm's
@@ -15160,3 +15185,4 @@ since every value in it is the console's and the person's.
 | 2026-12-20 (#1359, the Automations list) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: (g3) is the Automations list at `/automation`, the WorkAutomations card, in place of Automation's All and the Triggers list, whose address answers 308 there; what waits for a person counted on each automation (#1462), what never takes effect on the list (#1325), the switch of #1484 on each rule's row, the week's strip with refused and held starts, and `/automation/starters` in the card's layout. The section's tab row is All and Check an event, then Watch, Dispatchers, Residents and Starters until their pages are rebuilt. `REQ-CONSOLE-SECURITY`, `CONST-BUDGET-BEFORE-TOKENS`, `CONST-MERGE-NEVER-AUTOMATIC` and every `INT-*` contract UNCHANGED, checked: nothing stored moves, a viewer reads no more than before, and the switch is #1484's action. **Code evidence**: `admin/src/console/panels/automation.mjs`, `admin/src/console/panels/starters.mjs`, `admin/src/console/pages.mjs`, `admin/src/console/addresses.mjs`, `admin/src/trigger-gets-view.mjs` (`readTriggerDigests`), `admin/src/roadmap-view.mjs` (`driveStates`); tests in `admin/test/console-trigger-list-panels.test.mjs` and the goldens of `admin/test/helpers/trigger-list-goldens.mjs`. After review: a note of Never takes effect marks every rule of a scope no hour is open in (a scope of everything marks them all), and only the rule a note is about otherwise, and a rule so closed is no one's next start; a switch is drawn only where it acts, else its state is the word On or Off with its glyph; a wait check that answers unreadably is counted on its rule; a schedule no machine has published runs on a machine "not published"; a council and a merge grant are neither count of the line under the filters, which says what they are. |
 | 2026-12-20 (#1359, Check an event) | **`REQ-OPERATOR-CONSOLE-SCREENS` (g4) AMENDED**: Check an event is the WorkEventCheck card's page, and checks a whole triggers file by `pi-dispatch triggers check`'s own judge with the text in hand. **`REQ-CONSOLE-SECURITY` AMENDED**: that check is a second viewer read by JSON POST, the one route whose body may be larger than an action's (a file of 1 MiB), held for the request alone, its folder and secret checks an operator's. `REQ-WHAT-APPLIES`, `REQ-TRIGGER-AUTHOR-GATE` and the triggers file's contract are UNCHANGED, checked: no filter, bound or loader decides otherwise, and nothing is written. |
 | 2026-12-20 (#1359, one automation's page) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW top bullet "one automation's own page": its five tabs at their addresses, the Overview's sentence and On switch, its Needs you items (#1462), a held or unserved schedule, its chain, What applies in the worker's order (#1325), the Tasks tab kept to its runs' tasks, the Merging tab with doctor's merge identity per machine, and a tile for what other issues bring. |
+| 2026-12-20 (#1359, an always-on automation's own page) | **`REQ-OPERATOR-CONSOLE-SCREENS` and `REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: a resident's page as the WorkResident card draws it, in four views (Overview, Messages, Edit, History, each its own address); its question is Needs you's item, the one Home and the board draw (#1462); an agent token's Messages with counts and states; its log on this machine with Follow and Hold; and `resident-delete` destructive (in red) and able to take it out of the entries that name it (`unpair`), its Undo putting them all back (`partners`). `REQ-RESIDENT-SERVICES`, `REQ-RESIDENT-MESSAGES`, `INT-TRIGGERS-FILE-CONTRACT` and `INT-CONSOLE-AUDIT-LOG` UNCHANGED, checked: no field of the file, store or audit word is added. |

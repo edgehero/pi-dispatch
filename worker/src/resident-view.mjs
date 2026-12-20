@@ -29,9 +29,9 @@
 
 export { RESIDENT_NAME_RE, residentNameProblem } from "./container-names.mjs";
 export { RESIDENT_REFUSAL_REASONS, residentEntryDigest } from "./residents.mjs";
-export { RESIDENT_AUDIT_EVENTS, RESIDENT_HOLD_BASES, RESIDENT_SEGMENT_REASONS, readResidentAuditRows } from "./resident-records.mjs";
+export { RESIDENT_AUDIT_EVENTS, RESIDENT_HOLD_BASES, RESIDENT_LOG_CAP_BYTES, RESIDENT_LOG_LINES_SHOWN, RESIDENT_SEGMENT_REASONS, listResidentLogs, readResidentAuditRows, readResidentLogTail } from "./resident-records.mjs";
 export { readResidentFeedCopy } from "./resident-feed-filter.mjs";
 export { FLEET_CHAT_PAUSE_BY, RESIDENT_EGRESS_UNREAD_TEXT, RESIDENT_PAUSE_KINDS, RESIDENT_RESTART_TTL_MS, RESIDENT_STATES, RESIDENT_STATUS_STALE_MS, askResidentRestart, clearResidentPaused, parsePausedRow, readResidentPage, readResidentPauses, readResidentRestart, readResidents, residentEgressLostText, residentPauseKindWords, residentPauseWords, residentElsewhereOf, setResidentPaused } from "./resident-state.mjs";
 export { readResidentPagesManifest } from "./resident-pages.mjs";
-export { RESIDENT_PAGE_REFUSALS, residentPageItemOf, residentPageQuestions } from "./resident-page.mjs";
+export { RESIDENT_PAGE_BLOCKS, RESIDENT_PAGE_CAPS, RESIDENT_PAGE_MAX_BYTES, RESIDENT_PAGE_QUESTION_BYTES, RESIDENT_PAGE_QUESTIONS_MAX, RESIDENT_PAGE_REFUSALS, RESIDENT_PAGE_TONES, residentPageItemOf, residentPageQuestions } from "./resident-page.mjs";
 export { RESIDENT_READS_HOUR_MAX, readResidentReadsThisHour } from "./resident-messages.mjs";

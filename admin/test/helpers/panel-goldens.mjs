@@ -17,7 +17,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { SPEND_DRAW } from "./spend-goldens.mjs";
 import { FLEET_DRAW } from "./fleet-goldens.mjs";
-import { OVERVIEW_PINS, RESIDENTS_DRAW } from "./residents-goldens.mjs";
+import { OVERVIEW_PINS, RESIDENTS_DRAW, RESIDENTS_PAIR_FILE } from "./residents-goldens.mjs";
 import { ARTIFACT_DRAW } from "./artifact-goldens.mjs";
 import { CHAT_ANSWER_CONV, CHAT_CONV, CHAT_DRAW, chatService } from "./chat-goldens.mjs";
 import { MARKS_DRAW } from "./marks-goldens.mjs";
@@ -1048,6 +1048,17 @@ function fileFormWorld() {
   const paths = { triggersPath };
   return actionWorld({ fileForms: createFileFormActions({ paths, now: () => NOW }), residentEntries: createResidentEntryActions({ paths, now: () => NOW }) });
 }
+/**
+ * Issue #1359: triage and labeler, a pair by their exchange and their messages, ops-desk which triage may message, and
+ * archivist alone, as one triggers file (`RESIDENTS_PAIR_FILE`), previewed through the real planner and action table.
+ */
+function pairWorld() {
+  const dir = tempDir("panel-goldens-pair-");
+  const triggersPath = join(dir, "triggers.json");
+  nodeFs.writeFileSync(triggersPath, triggersFileText([], RESIDENTS_PAIR_FILE));
+  return actionWorld({ residentEntries: createResidentEntryActions({ paths: { triggersPath }, now: () => NOW }) });
+}
+
 /** Watch for an operator, with the file's own read of its rules and sources, so each form is drawn. */
 async function watchFormsPage() {
   const data = { now: NOW, watch: { rules: [{ id: "checkout-errors", index: 2, source: "prod-logs", maxPerDay: 5, mode: "issue", issue: { kind: "github", repo: "acme/shop" }, summary: {} }], findings: [], selectedRule: "checkout-errors", sources: [{ id: "prod-logs", verify: "hmac-sha256", maxPerDay: 1000 }] }, fileForms: { watchRules: [{ id: "checkout-errors", index: 2, entry: FF_RULE, digest: fileFormValueDigest(FF_RULE) }], watchSources: [{ id: "prod-logs", source: FF_SOURCE, digest: fileFormValueDigest(FF_SOURCE) }], answerRules: [] } };
@@ -1144,7 +1155,21 @@ const FILE_FORM_CONFIRM = Object.freeze({
   },
   "resident-edit-preview.operator": async () => {
     const answer = await fileFormWorld().preview("resident-edit", { name: "triage", egress: ["api.anthropic.com", "api.github.com"], expectedDigest: residentEntryDigestOf(FF_RESIDENT) });
-    return openSlotAfter(String(await RESIDENTS_DRAW["resident.operator"]()), "p-lp-more", { inner: answerHtml(answer, 200, "a resident's egress widened") });
+    return openSlotAfter(String(await RESIDENTS_DRAW["resident-edit.operator"]()), "p-rd-edit", { inner: answerHtml(answer, 200, "a resident's egress widened") });
+  },
+  // Issue #1359: Delete of a pair, one preview and one Confirm that also takes it out of each entry that names it, with an Undo
+  // that puts every entry back; one that stands alone; and a plain delete of a pair's, refused in the planner's words.
+  "resident-delete-pair-preview.operator": async () => {
+    const answer = await pairWorld().preview("resident-delete", { name: "triage", unpair: true });
+    return openSlotAfter(String(await RESIDENTS_DRAW["resident-history.operator"]()), "p-wrs2-delete", { inner: answerHtml(answer, 200, "a pair's delete") });
+  },
+  "resident-delete-alone-preview.operator": async () => {
+    const answer = await pairWorld().preview("resident-delete", { name: "archivist" });
+    return openSlotAfter(String(await RESIDENTS_DRAW["resident-history-alone.operator"]()), "p-wrs2-delete", { inner: answerHtml(answer, 200, "a delete alone") });
+  },
+  "resident-delete-refused.operator": async () => {
+    const answer = await pairWorld().preview("resident-delete", { name: "triage" });
+    return openSlotAfter(String(await RESIDENTS_DRAW["resident-history.operator"]()), "p-wrs2-delete", { inner: answerHtml(answer, 409, "a plain delete of a pair's") });
   },
   "spend-rebase-preview.operator": async () => {
     const file = `89abcdef${"0".repeat(56)}`;

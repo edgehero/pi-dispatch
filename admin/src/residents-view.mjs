@@ -19,7 +19,7 @@ import { createHash } from "node:crypto";
 import * as nodeFs from "node:fs";
 import { builtinClassifier, builtinModel } from "@edgehero/pi-dispatch/model-catalog";
 import { splitModelEntry } from "@edgehero/pi-dispatch/model-ref";
-import { FLEET_CHAT_PAUSE_BY, RESIDENT_PAUSE_KINDS, RESIDENT_REFUSAL_REASONS, RESIDENT_SEGMENT_REASONS, RESIDENT_STATES, RESIDENT_STATUS_STALE_MS, askResidentRestart, clearResidentPaused, readResidentAuditRows, readResidentFeedCopy, readResidentPage, readResidentPagesManifest, readResidentPauses, readResidentReadsThisHour, readResidentRestart, readResidents, residentElsewhereOf, residentEntryDigest, residentNameProblem, residentPageItemOf, residentPageQuestions, setResidentPaused } from "@edgehero/pi-dispatch/resident-view";
+import { FLEET_CHAT_PAUSE_BY, RESIDENT_PAUSE_KINDS, RESIDENT_REFUSAL_REASONS, RESIDENT_SEGMENT_REASONS, RESIDENT_STATES, RESIDENT_STATUS_STALE_MS, RESIDENT_LOG_LINES_SHOWN, askResidentRestart, clearResidentPaused, listResidentLogs, readResidentAuditRows, readResidentFeedCopy, readResidentLogTail, readResidentPage, readResidentPagesManifest, readResidentPauses, readResidentReadsThisHour, readResidentRestart, readResidents, residentElsewhereOf, residentEntryDigest, residentNameProblem, residentPageItemOf, residentPageQuestions, setResidentPaused } from "@edgehero/pi-dispatch/resident-view";
 import { questionCueWords } from "@edgehero/pi-dispatch/question-contract";
 import { makeQuestionStore, residentQuestionId, residentQuestionWordsOf } from "@edgehero/pi-dispatch/question-record";
 import { artifactSizeText } from "@edgehero/pi-dispatch/artifacts-record";
@@ -624,7 +624,7 @@ export function residentPageQuestionsView(page, records, { role, name } = {}) {
 }
 
 /**
- * Issue #1266: a resident's message thread as its page carries it (`p-lp-messages`), PURE over the store's `thread`
+ * Issue #1266: a resident's message thread as its Messages tab carries it (`p-wrs2-messages`, #1359), PURE over the store's `thread`
  * answer: `{ state: "unknown" }` where Valkey did not answer (never none), else `{ state: "read", records, unreadable,
  * words }`, newest first. `words` true keeps each record's text and the session name of the person who sent it, an
  * operator's page's alone; otherwise (a viewer, and an operator's page read for the fleet chat) a record keeps its
@@ -648,6 +648,26 @@ export function residentThreadView(read, { words = false } = {}) {
     ...(words ? { text: typeof r.text === "string" ? r.text : "" } : {}),
   }));
   return { state: "read", records, unreadable: Number.isSafeInteger(read.unreadable) ? read.unreadable : 0, words: words === true };
+}
+
+/** The states a message is counted in for an agent's page (issue #1359): the store's own, in the order a thread says them. */
+export const RESIDENT_MESSAGE_COUNTED_STATES = Object.freeze(["queued", "delivered", "answered", "refused", "withdrawn", "expired"]);
+
+/**
+ * Issue #1359 (the owner's decision of 15 Dec): a thread as an agent token's page draws it, counts and states and never a
+ * word, a name or a party: `{ state: "read", total, waits, counts }`, `waits` the messages from people still waiting for
+ * their one answer, `counts` by `RESIDENT_MESSAGE_COUNTED_STATES` (a state this release does not know is counted in
+ * `total` alone), or `{ state: "unknown" }` where Valkey did not answer. PURE over the store's `thread` answer.
+ */
+export function residentThreadCounts(read) {
+  if (!read?.ok || !Array.isArray(read.records)) return { state: "unknown" };
+  const counts = Object.fromEntries(RESIDENT_MESSAGE_COUNTED_STATES.map((s) => [s, 0]));
+  let waits = 0;
+  for (const r of read.records) {
+    if (Object.hasOwn(counts, r?.state)) counts[r.state] += 1;
+    if (r?.from?.kind === "person" && (r.state === "queued" || r.state === "delivered")) waits += 1;
+  }
+  return { state: "read", total: read.records.length, waits, counts };
 }
 
 /** Whether `name` is a resident's name by the worker's rule: the page and the actions refuse any other before a read. */
@@ -887,9 +907,45 @@ export function residentEntryText(text, name) {
     return null;
   }
   if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return null;
-  const shown = Object.fromEntries(Object.entries(raw).map(([key, value]) => [key, (key === "secrets" || key === "secretFiles") && value !== null && typeof value === "object" ? Object.fromEntries(Object.keys(value).map((k) => [k, SECRET_SHOWN])) : value]));
+  // Issue #1359 (the WorkResident card's More): a path shows its last folder, and a secret that one is there, never which.
+  const plain = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+  const shownOf = (key, value) => {
+    if ((key === "secrets" || key === "secretFiles") && plain(value)) return Object.fromEntries(Object.keys(value).map((k) => [k, SECRET_SHOWN]));
+    if (key === "folder") return lastFolderOf(value);
+    if (key === "exchange" && plain(value)) return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, k === "out" || k === "in" ? lastFolderOf(v) : v]));
+    if (key === "reads" && plain(value) && Array.isArray(value.folders)) return { ...value, folders: value.folders.map(lastFolderOf) };
+    return value;
+  };
+  const shown = Object.fromEntries(Object.entries(raw).map(([key, value]) => [key, shownOf(key, value)]));
   return JSON.stringify({ [name]: shown }, null, 2);
 }
+
+/** A path as a resident's entry is shown (issue #1359): `…/` and its last folder; anything that is not a path as it is. */
+export function lastFolderOf(value) {
+  if (typeof value !== "string" || !value.includes("/")) return value;
+  const last = value.split("/").filter(Boolean).at(-1);
+  return last === undefined ? value : `…/${last}`;
+}
+
+/**
+ * Issue #1359: the other entries of the block that name `name` (`{ name, fields }`, `fields` of `exchange` and `messages`,
+ * by name), each a pair the loader holds both sides of: a delete of `name` alone would leave each naming no entry, so the
+ * file would not load, and the planner's delete of a pair takes it out of each of them in the same write.
+ */
+export function residentNamedBy(entries, name) {
+  const out = [];
+  for (const [other, entry] of Object.entries(entries ?? {})) {
+    if (other === name || entry === null || typeof entry !== "object") continue;
+    const fields = [];
+    if (entry.exchange?.with === name) fields.push("exchange");
+    if ((entry.messages?.to ?? []).includes(name) || (entry.messages?.from ?? []).includes(name)) fields.push("messages");
+    if (fields.length > 0) out.push({ name: other, fields });
+  }
+  return out.sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** How many of a resident's segment logs its History lists (issue #1359), newest first: the rest are said as a count. */
+export const RESIDENT_LOGS_LISTED_MAX = 12;
 
 /**
  * What a resident's own page reads beside the snapshot (issue #1136, `INT-CONSOLE-STATE-API`): the block from the
@@ -907,7 +963,7 @@ export function residentEntryText(text, name) {
  * `pages`; another host's are `fleet.residentPages`' to ask. Read for an operator's and a viewer's load alike, since an
  * agent's page reads nothing here. Never throws.
  */
-export function readResidentLocal({ name, triggersPath, logsDir, residentsDir, artifactsDir = null, selfHost = null, operator = false, fs = nodeFs, now = Date.now(), feedRead = readResidentFeedCopy, auditRead = readResidentAuditRows, pagesRead = readResidentPagesManifest } = {}) {
+export function readResidentLocal({ name, triggersPath, logsDir, residentsDir, artifactsDir = null, selfHost = null, operator = false, logs = false, logSegment = null, fs = nodeFs, now = Date.now(), feedRead = readResidentFeedCopy, auditRead = readResidentAuditRows, pagesRead = readResidentPagesManifest, logsRead = listResidentLogs, tailRead = readResidentLogTail } = {}) {
   const block = readResidentsBlock({ triggersPath, fs });
   if (block.unreadable) return { block: "unreadable", code: block.unreadable };
   if (block.invalid) return { block: "invalid", newer: block.newer === true };
@@ -928,7 +984,25 @@ export function readResidentLocal({ name, triggersPath, logsDir, residentsDir, a
   // Issue #1293 (PR 7): the digest of the entry as the file holds it, which a person's form on its page carries
   // (`resident-edit`'s `expectedDigest`), so an entry changed since the page was drawn is refused at the preview.
   if (operator) out.entryDigest = residentEntryFormDigest(block.text, name);
+  // Issue #1359: the entries that name it, for its Delete of a pair, an operator's as its entry is.
+  if (operator) out.namedBy = residentNamedBy(block.entries, name);
   if (here) {
+    // Issue #1359: its segment logs on this host and the end of one (`logSegment`, else the newest), for an operator's
+    // History alone (`logs`): what its program wrote may hold an item's text.
+    if (operator && logs) {
+      try {
+        if (typeof logsDir !== "string" || logsDir === "") out.logs = { unreadable: "unset" };
+        else {
+          const all = logsRead(logsDir, name, { fs });
+          const current = all[0]?.segment ?? null;
+          const want = Number.isSafeInteger(logSegment) ? logSegment : current;
+          const tail = want !== null && all.some((l) => l.segment === want) ? tailRead(logsDir, name, want, { fs, lines: RESIDENT_LOG_LINES_SHOWN }) : null;
+          out.logs = { segments: all.slice(0, RESIDENT_LOGS_LISTED_MAX), more: Math.max(0, all.length - RESIDENT_LOGS_LISTED_MAX), current, asked: Number.isSafeInteger(logSegment) ? logSegment : null, shown: tail === null ? null : { segment: want, ...tail } };
+        }
+      } catch (error) {
+        out.logs = { unreadable: codeOf(error) };
+      }
+    }
     try {
       out.feed = typeof residentsDir === "string" && residentsDir !== "" ? feedRead(residentsDir, name, { limit: 50, fs }) : { lines: null, unreadable: "unset" };
     } catch (error) {

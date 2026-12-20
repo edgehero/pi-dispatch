@@ -34,12 +34,15 @@ export const RESIDENT_ENTRY_ACTIONS = Object.freeze(["resident-add", "resident-e
 /** The entry's own fields a form or a proposal may send (the loader judges each), plus the edit's guard. */
 // Issue #1266: `messages` and `forgeRead` are fields of the entry too, so a person's edit and a delete's Undo carry them
 // through as the file holds them; the loader judges them.
-export const RESIDENT_ENTRY_FIELDS = Object.freeze(["name", "purpose", "command", "models", "dayHoldUsd", "reads", "pages", "heartbeat", "restart", "memory", "cpus", "project", "starter", "image", "folder", "worker", "venue", "egress", "secrets", "secretsProfile", "privateEndpoints", "exchange", "forge", "secretFiles", "console", "messages", "forgeRead", "expectedDigest", "unset"]);
+// Issue #1359: `unpair`, a delete that also takes the resident out of every entry that names it, and `partners`, the entries
+// its Undo puts back as they were beside it; neither is a field of the entry.
+export const RESIDENT_ENTRY_FIELDS = Object.freeze(["name", "purpose", "command", "models", "dayHoldUsd", "reads", "pages", "heartbeat", "restart", "memory", "cpus", "project", "starter", "image", "folder", "worker", "venue", "egress", "secrets", "secretsProfile", "privateEndpoints", "exchange", "forge", "secretFiles", "console", "messages", "forgeRead", "expectedDigest", "unset", "unpair", "partners"]);
 /** What only a person's own form may set: a chat proposal setting any of them, at any depth, is refused. */
 // `reads` widens which repositories', folders' and triggers' job lines its feed holds; `unset` removes fields (#1226's read).
 // `messages` (issue #1266) opens a channel between two residents' populations, or from people, and `forgeRead` (issue
-// #1263) has the worker read a forge for it: each crosses a population as an exchange does.
-export const RESIDENT_PERSON_ONLY_FIELDS = Object.freeze(["image", "egress", "secrets", "secretsProfile", "forge", "folder", "worker", "venue", "console", "exchange", "privateEndpoints", "secretFiles", "reads", "messages", "forgeRead", "unset"]);
+// #1263) has the worker read a forge for it: each crosses a population as an exchange does. `unpair` and `partners`
+// (issue #1359) change other entries' exchange and messages, which are a person's to change.
+export const RESIDENT_PERSON_ONLY_FIELDS = Object.freeze(["image", "egress", "secrets", "secretsProfile", "forge", "folder", "worker", "venue", "console", "exchange", "privateEndpoints", "secretFiles", "reads", "messages", "forgeRead", "unset", "unpair", "partners"]);
 const NAME_RE = /^[a-z][a-z0-9-]{0,22}[a-z0-9]$/;
 const DIGEST_RE = /^[a-z0-9][a-z0-9._/:-]{0,255}@sha256:[0-9a-f]{64}$/;
 /** The registry the project publishes its job image to: its digest is preferred among a host's. */
@@ -114,18 +117,62 @@ export function defaultFolderOf(triggersPath, name) {
   return join(dirname(deployment), `${basename(deployment)}.residents`, name);
 }
 
-const ENTRY_KEYS = RESIDENT_ENTRY_FIELDS.filter((k) => k !== "name" && k !== "expectedDigest" && k !== "unset");
+const ENTRY_KEYS = RESIDENT_ENTRY_FIELDS.filter((k) => !["name", "expectedDigest", "unset", "unpair", "partners"].includes(k));
 const entryFieldsOf = (body) => Object.fromEntries(ENTRY_KEYS.filter((k) => body[k] !== undefined).map((k) => [k, structuredClone(body[k])]));
 
-/** The document as it would be: `op` on `name` with `entry` (the whole entry for add and edit). */
-function proposed(raw, { op, name, entry }) {
+/**
+ * The document as it would be: `op` on `name` with `entry` (the whole entry for add and edit), and each of `partners`
+ * (issue #1359, `{ <name>: <its whole entry> }`) written as given: a delete of a pair's, each without `name`; its Undo's,
+ * each as it was.
+ */
+function proposed(raw, { op, name, entry, partners = null }) {
   const next = structuredClone(raw);
   const block = plain(next.residents) ? { ...next.residents } : {};
   if (op === "delete") delete block[name];
   else block[name] = structuredClone(entry);
+  for (const [other, value] of Object.entries(partners ?? {})) block[other] = structuredClone(value);
   next.residents = block;
   return next;
 }
+
+/**
+ * Issue #1359: the entries of a raw block that name `name`, each `{ name, fields, entry }`: `fields` of `exchange` and
+ * `messages`, and `entry` its whole entry without `name` (its exchange gone where it names it, `name` out of its messages'
+ * `to` and `from`, an emptied list and an emptied `messages` left out, as the loader refuses either). The loader holds both
+ * sides of a pair, so a delete of `name` alone would leave each of these naming no entry.
+ */
+export function residentPartnersOf(block, name) {
+  const out = [];
+  for (const [other, raw] of Object.entries(plain(block) ? block : {})) {
+    if (other === name || !plain(raw)) continue;
+    const entry = structuredClone(raw);
+    const fields = [];
+    if (plain(entry.exchange) && entry.exchange.with === name) {
+      fields.push("exchange");
+      delete entry.exchange;
+    }
+    if (plain(entry.messages)) {
+      const m = { ...entry.messages };
+      let named = false;
+      for (const key of ["to", "from"]) {
+        if (!Array.isArray(m[key]) || !m[key].includes(name)) continue;
+        named = true;
+        m[key] = m[key].filter((x) => x !== name);
+        if (m[key].length === 0) delete m[key];
+      }
+      if (named) {
+        fields.push("messages");
+        if (Object.keys(m).length === 0) delete entry.messages;
+        else entry.messages = m;
+      }
+    }
+    if (fields.length > 0) out.push({ name: other, fields, entry });
+  }
+  return out.sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** "labeler's entry loses its exchange and its messages; ops-desk's loses its messages": what a pair delete takes from each. */
+const losesText = (partners) => partners.map((p, i) => `${p.name}'s${i === 0 ? " entry" : ""} loses ${p.fields.map((f) => `its ${f}`).join(" and ")}`).join("; ");
 
 const namesOf = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === "string") : plain(v) ? Object.keys(v) : []);
 const gained = (before, after) => namesOf(after).filter((x) => !namesOf(before).includes(x));
@@ -185,8 +232,16 @@ export function createResidentEntryActions({ paths, fs = nodeFs, now = Date.now,
     if (chat && (name === consoleEntry || body.console !== undefined)) return refuse("The fleet chat never changes its own entry.", 403);
     let entry = null;
     let inverseBody = null;
+    // Issue #1359: the entries a delete of a pair takes it out of, or its Undo puts back, `{ name, fields, entry }`.
+    let partners = [];
+    if (op !== "resident-delete" && body.unpair !== undefined) return refuse("unpair goes with a delete.");
+    if (op !== "resident-add" && body.partners !== undefined) return refuse("partners goes with an add, a delete's Undo.");
     if (op === "resident-delete") {
       if (!exists) return { unchanged: `No resident is named ${name}.` };
+      if (body.unpair !== undefined && body.unpair !== true) return refuse("unpair is true, or left out.");
+      // Issue #1359: a delete of a pair, a person's (`unpair`): one write, which also takes it out of every entry that names
+      // it. Without it, a resident another entry names is refused below, as the loader refuses that file.
+      if (body.unpair === true) partners = residentPartnersOf(block, name);
       inverseBody = { name, ...structuredClone(block[name]) };
     } else if (op === "resident-edit") {
       if (!exists) return refuse(`No resident is named ${name}; add it instead.`, 404);
@@ -204,6 +259,16 @@ export function createResidentEntryActions({ paths, fs = nodeFs, now = Date.now,
     } else {
       if (op === "fleet-chat-declare" && consoleEntry !== null) return { unchanged: `The fleet chat is declared already, as ${consoleEntry}.` };
       if (exists) return refuse(`A resident is named ${name} already; choose another name, or edit it.`, 409);
+      // Issue #1359: a delete of a pair's Undo puts each entry it changed back as it was, refused where one changed since.
+      if (body.partners !== undefined) {
+        if (!plain(body.partners) || Object.keys(body.partners).length === 0) return refuse("partners names the entries to put back, each with its entry and the digest it had.");
+        for (const [other, p] of Object.entries(body.partners)) {
+          if (other === name || !NAME_RE.test(other) || !plain(p) || !plain(p.entry) || typeof p.expectedDigest !== "string") return refuse("partners names the entries to put back, each with its entry and the digest it had.");
+          if (!Object.hasOwn(block, other)) return refuse(`${other} is no longer an entry of the block; nothing was written.`, 409);
+          if (residentEntryDigestOf(block[other]) !== p.expectedDigest) return refuse(`${other}'s entry changed after the delete; nothing was written. Put the pair back by hand on its page.`, 409);
+          partners.push({ name: other, fields: [], entry: structuredClone(p.entry) });
+        }
+      }
       const fields = entryFieldsOf(body);
       if (op === "fleet-chat-declare") {
         if (!Array.isArray(fields.models) || fields.models.length === 0) return refuse("Choose the model the fleet chat answers with.");
@@ -220,7 +285,9 @@ export function createResidentEntryActions({ paths, fs = nodeFs, now = Date.now,
       }
       const image = fields.image ?? defaultImageOf(hosts, workerName);
       if (typeof image !== "string") return refuse(`The job image on ${workerName ?? "this host"} has no registry digest yet: run pi-dispatch up (it pulls the release) or name the image by its digest on the resident's form.`, 409);
-      entry = {
+      // Issue #1359: a delete of a pair's Undo (`partners`) writes its entry back as it was, with no default added: an egress
+      // its entry left to its worker would otherwise come back written out, as hosts it was never given in the file.
+      entry = partners.length > 0 ? { ...fields, image } : {
         purpose: fields.purpose ?? `${name}, added in the console`,
         ...fields,
         image,
@@ -232,7 +299,8 @@ export function createResidentEntryActions({ paths, fs = nodeFs, now = Date.now,
       if (typeof entry.worker !== "string") return refuse("Name the worker that runs it; this console knows no worker of its own host.", 409);
       inverseBody = { name };
     }
-    const next = proposed(raw, { op: op === "resident-delete" ? "delete" : "set", name, entry });
+    const partnerEntries = partners.length === 0 ? null : Object.fromEntries(partners.map((p) => [p.name, p.entry]));
+    const next = proposed(raw, { op: op === "resident-delete" ? "delete" : "set", name, entry, partners: partnerEntries });
     let nextText;
     try {
       nextText = triggersFileText(next.triggers ?? [], next, versions);
@@ -242,9 +310,14 @@ export function createResidentEntryActions({ paths, fs = nodeFs, now = Date.now,
       return refuse(`The triggers file would not load with this change (${said || "the entry is invalid"}); nothing was written.`, 409);
     }
     const word = { "resident-add": "Add", "resident-edit": "Change", "resident-delete": "Delete", "fleet-chat-declare": "Switch on" }[op];
+    const others = partners.length === 1 ? "1 other entry" : `${partners.length} other entries`;
+    // Issue #1359: its Undo, for a delete of a pair: each entry it changed put back as it was, refused where one changed since.
+    if (op === "resident-delete" && partners.length > 0) inverseBody.partners = Object.fromEntries(partners.map((p) => [p.name, { entry: structuredClone(block[p.name]), expectedDigest: residentEntryDigestOf(p.entry) }]));
     const summary = [
-      op === "fleet-chat-declare" ? "Switch on the fleet chat" : `${word} resident ${name}`,
+      op === "fleet-chat-declare" ? "Switch on the fleet chat" : partners.length > 0 ? `${word} ${name}, and ${op === "resident-delete" ? `take it out of ${others}` : `put ${others} back as ${partners.length === 1 ? "it was" : "they were"}`}` : `${word} resident ${name}`,
       op === "resident-delete" ? `Its worker stops it on its next tick; its folder ${block[name]?.folder ?? ""} and its pages stay.` : op === "resident-edit" ? "Its worker restarts it in a new segment, which may spend from its day hold." : `Its worker, ${entry.worker}, starts it on its next tick${entry.dayHoldUsd ? `, holding up to $${entry.dayHoldUsd} of the day` : ""}.`,
+      ...(op === "resident-delete" && partners.length > 0 ? [`${losesText(partners)}. ${partners.length === 1 ? "It stays" : "Each stays"}, and no longer names ${name}.`] : []),
+      ...(op === "resident-add" && partners.length > 0 ? [`${partners.map((p) => p.name).join(" and ")} ${partners.length === 1 ? "names" : "name"} ${name} again, as before the delete.`] : []),
       ...(entry?.image ? [`Image ${entry.image.replace(/@sha256:([0-9a-f]{12})[0-9a-f]+$/, "@sha256:$1…")}`] : []),
       // Issue #1293 (PR 7): what the change lets it reach or run that it could not, each on its own line.
       ...(op === "resident-edit" ? residentWidenings(block[name], entry) : []),
@@ -261,8 +334,8 @@ export function createResidentEntryActions({ paths, fs = nodeFs, now = Date.now,
       beforeDigest: sha(text),
       afterDigest: sha(nextText),
       summary,
-      plan: { op, name, inverseBody, created },
-      payload: { op, name, entry, created },
+      plan: { op, name, inverseBody, created, partners: partners.map((p) => p.name) },
+      payload: { op, name, entry, created, ...(partnerEntries === null ? {} : { partners: partnerEntries }) },
     };
   }
 
@@ -278,7 +351,7 @@ export function createResidentEntryActions({ paths, fs = nodeFs, now = Date.now,
         return { invalid: `The resident's folder ${payload.created} could not be made (${error?.code ?? "error"}); nothing was written.` };
       }
     }
-    return writeTriggers({ triggersPath: paths.triggersPath, mutate: (entries) => entries, mutateDocument: (doc) => proposed(doc, { op: payload.op === "resident-delete" ? "delete" : "set", name: payload.name, entry: payload.entry }), expect: expected, fs, now, ...versions });
+    return writeTriggers({ triggersPath: paths.triggersPath, mutate: (entries) => entries, mutateDocument: (doc) => proposed(doc, { op: payload.op === "resident-delete" ? "delete" : "set", name: payload.name, entry: payload.entry, partners: plain(payload.partners) ? payload.partners : null }), expect: expected, fs, now, ...versions });
   }
 
   return { preview: (op, body, ctx) => plan(op, body, ctx), apply };

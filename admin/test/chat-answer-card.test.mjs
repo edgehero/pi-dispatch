@@ -234,8 +234,8 @@ test("the line follows that answer alone: a question asked again, answered in Ne
   const runView = (chat) => String(runChat({ role: "operator", now: NOW, query: { id: PARKED.jobId }, data: { run: { record: PARKED }, chat: { state: "answered", mode: null, says: "answered", ...chat }, chatAnswered: { run: given, question: null } } }));
   assert.match(runView({ newer: { known: true, jobId: TOOK } }), new RegExp(CHAT_ANSWERED_WORDS));
   assert.doesNotMatch(runView({ newer: { known: true, jobId: "gh-console-ffffffffffffffff" } }), new RegExp(CHAT_ANSWERED_WORDS));
-  // A resident's page: its approved question's answer is c-2 at generation 1.
-  const through = /by ops through the fleet chat/;
+  // A resident's page: its approved question's answer is c-2 at generation 1, said under After an answer (#1359).
+  const through = /by ops on the Assistant(?:'|&#39;)s card/;
   assert.match(await residentPageAnsweredThrough({ [RESIDENT_REPRO_ID]: { by: "ops", at: NOW, decisions: ["c-2"], generation: 1 } }), through);
   assert.doesNotMatch(await residentPageAnsweredThrough({ [RESIDENT_REPRO_ID]: { by: "ops", at: NOW, decisions: ["c-2"], generation: 2 } }), through, "the card answered another generation");
   assert.doesNotMatch(await residentPageAnsweredThrough({ [RESIDENT_REPRO_ID]: { by: "ops", at: NOW, decisions: ["c-9"], generation: 1 } }), through, "another answer of the same generation");

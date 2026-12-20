@@ -337,6 +337,7 @@ const CHIP_TABLES = new Map([
  */
 const LONG_SUBS = [
   [/^Not offered for a re-run: /, "a refusal's sentence"],
+  [/^Optional, each: a priority, what it blocks, an effect for each choice, /, "a question's own fields in the fold of how an always-on automation's page works, the WorkResident card's words"],
   [/^Valkey answered this page's read with [A-Z]+, /, "a failed read's sentence: what it was and what ends it"],
   [/^Agent writes today on .* The read is partial /, "a read that is short says so beside its count"],
   [/^What is not committed in the folder (?:could not be listed|is more than a copy takes)/, "a refusal's sentence: what cannot go along, and what to do"],
