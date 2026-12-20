@@ -200,6 +200,7 @@ page shows the answer):
 | `dispatch_artifact_pin`, `dispatch_artifact_unpin` | Pins a kept file or page to Overview, or takes a pin off. | At once |
 | `dispatch_list_move`, `dispatch_list_pin`, `dispatch_list_unpin` | Moves a central list's items, pins or unpins one. | At once |
 | `dispatch_answer` | Drafts an answer to a parked question or a decision on an approval, or writes down what became of a To do ([above](#answering-for-you)). | A card |
+| `dispatch_plan` | Drafts a goal of up to 8 tasks for one project, each with its text, as New task's goal ([a goal](console.md#a-goal-as-several-tasks)): its card says what Confirm opens, places and links, and that it starts nothing. Bound to its very body, as an answer card is; there is no paid draft. | A card |
 
 Adding, changing or deleting a central list is yours: the chat says so and links Projects > Lists (`/projects/lists`). So are a
 council's members, their models, a higher cap or mode, and starting one: those are on the project's Settings.

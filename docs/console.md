@@ -1975,8 +1975,41 @@ What you write is kept in this browser tab until the issue is there: Close, Esca
 automation keep it, **Cancel** and signing out drop it (Escape closes an open preview first), and another person who signs in on the tab does not see it. It is in no address.
 
 An automation edited or removed after the page was drawn refuses the preview, and one edited after the confirm starts
-nothing: the worker holds the automation to the one you saw. **A goal, as several tasks** (#1310) says what it waits for. `?project=<id>`, `?repository=<forge:owner/name>` and `?automation=<row>` choose what the
+nothing: the worker holds the automation to the one you saw. `?project=<id>`, `?repository=<forge:owner/name>` and `?automation=<row>` choose what the
 form starts with, and `?ask=<id>` shows what became of one, for a day.
+
+#### A goal, as several tasks
+
+New task's second tab, `/tasks/new?goal=1` (issue #1310, the WorkGoal card): the goal in your words, up to 600 characters, for
+one project with a roadmap, a date it is for if it has one, and 1 to 8 tasks in order. Each has a title (120 characters), one of
+the project's repositories, the earlier tasks it needs first, and its text (4,000 characters), folded but for the first, to read and
+change before anything is made. **Up**, **Down** and **Take out** change the order, and what each needs follows it by its number;
+**Add a task** adds one at the end. `?project=<id>` opens it on a project, and `?tasks=<n>` with that many rows.
+
+- **Where its tasks go**: the first ones into Now while it has room, up to the project's Now limit, the rest into Next, in
+  order, after what is there. Each row says Now or Next as the order changes.
+- **Draft its tasks with the Assistant** opens the fleet chat with your words. Its card holds the same plan and has a Confirm of
+  its own, bound to the very plan on the card ([fleet chat](fleet-chat.md)). There is no paid draft: writing them by hand is free.
+- **What happens when you create them**: the issues opened and linked, placed as your own moves, and the later ones going into Now
+  by themselves as others close; that nothing starts by itself where the project's drive is in shadow or off, or that drive starts
+  each where its real starts are on; and the automation that works on them, with its review, its follow-ups and who merges, which
+  are its own and have no switch here.
+
+**Create N issues** shows a preview: how many issues in which repositories, opened by which account, the places, the links, which
+tasks go into Now by themselves and until when, what starts, that the project's own goals stay, and each task's text. Where drive's
+real starts are on it is the yellow one, and names the most the tasks may cost. There is no undo: an issue is never deleted on a
+forge. It is refused where the project has no roadmap, where no machine keeps its roadmap, where a text holds what looks like a key,
+and where the automation's merge grant would leave every task to a person (`author-not-writer`) because pi-dispatch opens GitHub's
+issues as its App.
+
+After **Confirm** the page is the plan's, at `/tasks/new?goal=1&project=<id>&plan=<id>`: what became of each task as the machine
+that keeps the roadmap makes them (made, with its number and its place; not known, never asked again, with **Look on GitHub** and
+**Add it by its number**; refused, with **Try this one again** after its own preview), then the plan's record: the goal, how many
+are done, its state (open, done, closed), who confirmed it and when, what it moved by itself, and each issue with where it is and
+what starts it. **Close plan** shows its preview: it moves nothing back, closes no issue and stops no run. The plan stands on the
+project's Roadmap too, in short, and each item it placed carries the mark **from a plan**. A viewer reads it there as its state, its
+counts and its references with their lanes: never the goal's words, its date, a title or a text. [Workflows](workflows.md#the-delivery-chain)
+says what a plan does on the roadmap.
 
 #### On a folder
 
@@ -4331,7 +4364,13 @@ The Overview, in order:
   machine's worker, from its History), or one whose clock is another time zone.
 - **Its chain**: Plan, Build, Checks, Review, Repair and Land, each from its own fields; one it does not set is dashed and
   names the field that would set it (`run.mergeGrant`, `run.resume`, `run.followUp`). Inside Build opens the steps its
-  skill declares ([What a trigger's skill does](#what-a-triggers-skill-does)). How many tasks passed each box waits for #1310.
+  skill declares ([What a trigger's skill does](#what-a-triggers-skill-does)). Under each box, over the last 30 days (#1310),
+  from the work records of the items its runs worked on: Build, how many started, how many went to you and what they paid;
+  Checks, how many of its pull requests passed first time; Review, its merge grant's reviews and what they paid; Repair, the
+  follow-ups sent, how many turned their pull request green and how many came to you; Land, how many merged. What went to you
+  opens the Tasks tab. A count that could not be read says so, never 0, and one from a read cut short says "at least". Plan
+  leads to [a goal](#a-goal-as-several-tasks) in New task. A review of its own on an automation with no merge grant
+  (`run.review`) is #1310's next part, which a tile under the chain names.
 - **What applies**, below.
 - **Follow-ups** ([follow-ups](follow-ups.md)), with Put in shadow and Turn off at once, and Change on the Edit tab.
 - **Merging** in short: its grant's mode and how often a person agreed with the gate, linked to the Merging tab.

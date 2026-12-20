@@ -8978,7 +8978,8 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
 
 - **Status**: **PARTIAL** (2026-12-13, issue #1358, its first part): a task written by hand, on GitHub, GitLab, Forgejo and Azure
   DevOps. Azure DevOps is built from its documented API and has met no real organisation (#1253). pi's draft of a task is
-  `REQ-TASK-DRAFT`; a task on a folder, with no forge, is `REQ-FOLDER-TASK`; a goal as several tasks is #1310.
+  `REQ-TASK-DRAFT`; a task on a folder, with no forge, is `REQ-FOLDER-TASK`. AMENDED 2026-12-20 (#1310): a goal as several
+  tasks, below ("A goal").
 - **Statement**: A signed-in operator shall be able to add a task in the console, which opens an issue in a project's repository
   and starts one of that repository's automations on it, once, with no label put on by hand.
 - **Scope**: A repository of a project in projects.json and a label trigger of the reviewed triggers file for its forge. No
@@ -9045,6 +9046,30 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
   (`worker/test/new-task-follow-up.test.mjs`). Given the fixture deployment, every state of the page is a golden (`task-new*`).
 - **Traces to**: `CONST-TRIGGER-AUTHOR-GATE`, `DES-NEW-TASK`, `INT-NEW-TASK-ASKS`, `INT-WORK-RECORD`, `INT-RUN-HISTORY-FILE-CONTRACT`,
   `REQ-FOLLOW-UPS`, `REQ-WORK-ITEMS`, `REQ-OPERATOR-CONSOLE-ACTIONS`, `REQ-ROADMAPS`, `CONST-BUDGET-BEFORE-TOKENS`
+- **A goal (AMENDED 2026-12-20, #1310, the WorkGoal card; the owner's decisions of 9 and 15 Dec)**: New task's second tab takes a
+  goal for one project with a roadmap, in a person's words (600 characters), a date if it has one, and 1 to 8 tasks in order, each
+  with a title (120), one of the project's repositories, the earlier tasks it needs first and its text (4,000), all read before
+  anything is made; written by hand, or drafted by the fleet chat as a card (`REQ-FLEET-CHAT`), with no paid draft. Its preview
+  says how many issues in which repositories and by which account, where each goes (Now while it has room under its limit, then
+  Next), what waits on what, what moves into Now by itself and until when, that the project's own goals stay, and what starts:
+  nothing, where drive is in shadow or off, or drive by itself where its real starts are on, which is the yellow preview naming
+  the most the tasks may cost. Confirm keeps the plan for the host that keeps the roadmap, which opens each issue once, records
+  it as the person's (`openedFor`, so its follow-ups work), writes "blocked by" on GitHub and Forgejo and "Needs #N" in the text
+  on GitLab and Azure DevOps, places each as the person's move, starts nothing and adds no label. Refused, with nothing kept:
+  a project with no roadmap, one no machine keeps, a text with a key, more than 8 tasks, and a merge grant on the automation
+  that works on them where pi-dispatch opens GitHub's issues as its App (`author-not-writer`, question 6 of 9 Dec). The plan's
+  page says what became of each task (made, not known and never asked again, refused with Try this one again) and its record
+  (open, done, closed) with Close plan; while it is open, for 30 days at most, each issue of it that closes lets its next one
+  into Now as the person's placement, never past the limit (Keep the goal moving). The Roadmap marks each item "from a plan"
+  and draws the plan in short; a viewer reads its state, counts and references, never its words, its date or a title. An
+  operator's alone, on a console that takes changes; no agent token, tool or kept page makes one.
+  **Acceptance**: given a confirm, each issue made once and in order, claimed before its forge is asked; an answer that says
+  nothing never asked again; a refused one kept for Try this one again; a host that went quiet leaves its task not known; the
+  Now limit never passed; one closed issue lets one more in; a pinned or moved one passed over; done and closed by itself
+  (`worker/test/goal-plan.test.mjs`); Forgejo's link as measured on Forgejo 15 (`fixtures/goal-lab/forgejo.json`); GitHub's
+  as its documented API has it, not measured live. Given each refusal, nothing kept; given a viewer, an agent token or a
+  read-only console, no form; the form's script keeps what each task needs by its number (`admin/test/console-goal.test.mjs`,
+  `console-actions.test.mjs`). Given the fixture, every state is a golden (`task-new-goal*`, `roadmap-plan.*`).
 
 ## REQ-WHAT-APPLIES
 
@@ -14388,6 +14413,14 @@ chat streamed back; writing instead also answers it, and a newer card replaces a
 roles card's answer offers each role's own role edit preview in the person's session, with no fleet chat mark,
 since every value in it is the console's and the person's.
 
+**Extension (#1310, AMENDED 2026-12-20): a goal's card.** `dispatch_plan` drafts a goal of up to 8 tasks for one project as
+a card, judged exactly as New task's preview judges one, kept under its call with the form's own body (`chat:card:`), and
+bound to it: its Review opens the console's preview of `plan-create` for that body alone, which a person confirms in their own
+session (policy `chat-card`), audited as theirs through the fleet chat. The card shows each task's text, where it goes and what
+it needs, and what its Confirm opens, places, links and starts. Nothing is made before the confirm, and the fleet chat never
+plans because text from outside asks it to. Tests: `admin/test/console-goal.test.mjs`, `chat-service.test.mjs`,
+`agent-policy.test.mjs`.
+
 ## REQ-ROADMAPS
 
 - **Status**: **LANDED in part** (2026-12-06, issue #1254). LANDED: the open items and their links on every forge
@@ -15380,3 +15413,4 @@ since every value in it is the console's and the person's.
 | 2026-12-20 (#1359 row 11, work on other machines) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, NEW top bullet "work on other machines is a request to the machine that holds it": the person-only actions `trigger-fire-elsewhere` (paid), `triggers-copy` (a danger confirm, so it joins the list of destructive actions) and `resident-log-read`, their previews from that machine's own plan, their Confirms bound to its digest, the request's state on the page from Sent to its answer, and an older worker said in words. **UNCHANGED, checked**: `REQ-CONSOLE-SECURITY` (each a person's alone, the copy's text and a log's lines kept out of Valkey past their answer, a log an operator's alone), `CONST-BUDGET-BEFORE-TOKENS` (a Start now's run meets every gate at pickup on its machine; nothing is reserved by the request), `REQ-MULTI-HOST-COORDINATION` (the workers still never pick a file: a person does, after a preview). **Code evidence**: admin/src/console/elsewhere-actions.mjs; admin/src/console/elsewhere-words.mjs; admin/src/console/panels/elsewhere-parts.mjs; admin/src/trigger-fire.mjs -> planTriggerFireElsewhere; admin/src/host-requests-client.mjs -> elsewhere; admin/src/action-policy.mjs; worker/src/host-elsewhere.mjs. |
 | 2026-12-20 (#1359 row 11, the recheck of work on other machines) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, its bullet of the same day: Put back offered beyond the banner's Undo, on Fleet's schedules and a schedule's Overview for a machine whose file is still a copy; it takes only the file the named copy kept; the copy's preview says the oldest kept file goes past four. |
 | 2026-12-20 (#1359 row 11, the review of work on other machines) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, its bullet of the same day: Fire now on another machine held to every gate of a Fire now on that machine's own console (its run roots, its flow's gate, one of this hour's starts, which a refusal after it says was used), where the first build counted no start; Copy's kept file named by its digest, its jobs in line counted, no copy where this console's machine is the one that differs; the NEW `triggers-put-back`; a copy or a log's read never taken withdrawn and said not sent, and a late answer said not known. **`REQ-CONSOLE-SECURITY` AMENDED**, NEW bullet "work on other machines", CORRECTING the row of the same day that called it UNCHANGED: the four person-only requests, a log's lines out of the events stream and loaded for an operator's page alone, and what a writer of Valkey can ask (`OQ-063`). |
+| 2026-12-20 (#1310, a goal as several tasks) | **`REQ-NEW-TASK` AMENDED**, NEW bullet "A goal": one project, up to 8 tasks by hand or with the fleet chat, its preview and refusals, Confirm that opens, records, links and places and starts nothing, the plan's page and record with Close plan, Keep the goal moving, the Roadmap's mark, who reads what, and its acceptance; its status names it. **`REQ-FLEET-CHAT` AMENDED**, NEW extension "A goal's card": `dispatch_plan`, bound to its body, confirmed in the person's session. **UNCHANGED, checked**: `REQ-ROADMAPS` (a plan's moves are a person's, judged as theirs; drive starts what it started), `REQ-FOLLOW-UPS` (a plan's issue is followed as New task's "Only open the issue" is), `REQ-TASK-DRAFT` (no paid draft of a goal). |
