@@ -4,10 +4,17 @@ import { FORGE_KINDS } from "@edgehero/pi-dispatch/triggers";
 import { CHECK_ACTORS, CHECK_EVENTS, CHECK_FORGE_WORDS, CHECK_PR_AUTHORS, CHECK_REVIEW_BODIES, CHECK_REVIEW_STATES } from "../src/trigger-check.mjs";
 import { loadPageData, renderPage } from "../src/console/pages.mjs";
 import { CONSOLE_SCRIPT } from "../src/console/script.mjs";
+import * as eventCheck from "../src/console/panels/event-check.mjs";
 import {
-  ACTOR_WORDS, AUTHOR_WORDS, EVENT_CHECK_WORDS, EVENT_WORDS, FILE_CHECK_BODY_BYTES, FILE_CHECK_TEXT_BYTES, REVIEW_BODY_WORDS, REVIEW_STATE_WORDS,
-  eventCheckParts, fileAnswerHtml, fileCheckAnswer, parseFileCheckInput, withoutPaths,
+  ACTOR_WORDS, AUTHOR_WORDS, CONSOLE_REFUSALS, EVENT_CHECK_WORDS, EVENT_WORDS, FILE_CHECK_BODY_BYTES, FILE_CHECK_TEXT_BYTES, FILE_FOLD_ID, REVIEW_BODY_WORDS, REVIEW_STATE_WORDS, SETTING_WORDS,
+  eventCheckParts, fileAnswerHtml, fileCheckAnswer, inConsoleWords, parseFileCheckInput, withoutPaths,
 } from "../src/console/panels/event-check.mjs";
+import * as triggersCli from "@edgehero/pi-dispatch/triggers-cli";
+import { TRIGGERS_CHECK_ENV_KEYS } from "../../worker/src/triggers-check.mjs";
+import { makeTriggersFileCheck } from "../src/console/cli.mjs";
+import * as nodeFs from "node:fs";
+import { join } from "node:path";
+import { tempDir } from "./helpers/temp-dir.mjs";
 import { Event, runConsoleScript } from "./helpers/script-dom.mjs";
 
 // Issue #1359: Check an event, the WorkEventCheck card. What these hold beside the goldens (`helpers/event-check-goldens.mjs`): the
@@ -15,7 +22,7 @@ import { Event, runConsoleScript } from "./helpers/script-dom.mjs";
 // role reads of a whole-file check, and the script that fills the panels and sends a file.
 
 const NOW = Date.UTC(2026, 11, 20, 12, 0, 0);
-const PANELS = ["p-wec-form", "p-wec-result", "p-wec-meet", "p-wec-others", "p-wec-never", "p-wec-file", "p-wec-checks", "p-wec-viewer"];
+const PANELS = ["p-wec-form", "p-wec-result", "p-wec-meet", "p-wec-others", "p-wec-never", "p-wec-checks", "p-wec-file", "p-wec-viewer"];
 const flush = async () => { for (let i = 0; i < 8; i++) await Promise.resolve(); };
 
 async function pageFor(role, { readOnly = false, never = { notes: [], untold: [] } } = {}) {
@@ -55,6 +62,19 @@ test("the page draws the card's panels in its order, a viewer's line for a viewe
   assert.ok(controls.length >= 14 && controls.every((tag) => / disabled[ >]/.test(tag)), controls.filter((tag) => !/ disabled[ >]/.test(tag)).join("\n"));
   // A reader that throws, or none, is said as not read, never as nothing.
   assert.ok((await pageFor("viewer", { never: "throws" })).page.includes(EVENT_CHECK_WORDS.neverUnread));
+  // A never with no list of notes is never read as one: not read, and on an agent's page whose it is.
+  assert.ok((await pageFor("viewer", { never: { untold: [] } })).page.includes(EVENT_CHECK_WORDS.neverUnread));
+});
+
+test("an agent's session opens the page: its copy of the data keeps no note's words, so Never takes effect says whose they are, and its card lists what it keeps", async () => {
+  const never = { notes: [{ reason: "earlier-rule", rows: [8], title: "An earlier rule always takes it", sentence: "Rule 8 never starts: rule 7 is earlier.", setIn: { label: "Rule 8", page: "trigger", query: { index: 7 } } }], untold: [] };
+  const { data, page } = await pageFor("agent", { never });
+  assert.ok(!Array.isArray(data.never?.notes), "an agent's copy holds no list of notes (agentReadProjection)");
+  assert.ok(page.includes(EVENT_CHECK_WORDS.neverAgent.replace("'", "&#39;")) && !page.includes("Rule 8 never starts"));
+  const viewer = page.slice(page.indexOf('id="p-wec-viewer" data-panel'));
+  assert.match(viewer, new RegExp(`<b>Stays</b><small>${EVENT_CHECK_WORDS.agentStays}`));
+  assert.match(viewer, /<b>Held back<\/b><small>why a service refuses a file/);
+  assert.ok(viewer.includes("Agent."));
 });
 
 test("the answer's parts: the winner left out of The others and counted beside them, its rule to open, and a refusal that judges none", () => {
@@ -76,7 +96,7 @@ test("the answer's parts: the winner left out of The others and counted beside t
   assert.match(refused.result, /It could not be checked/);
   assert.match(refused.others, /No rule was judged/);
   assert.equal(refused.open, "");
-  assert.match(eventCheckParts({ refusal: { code: "triggers-unavailable", sentence: "x" } }).result, /The triggers file does not load.*href="#p-wec-file"/s);
+  assert.match(eventCheckParts({ refusal: { code: "triggers-unavailable", sentence: "x" } }).result, /The triggers file does not load.*href="#wec-file"/s);
 });
 
 test("a whole-file check's body is closed and bounded before anything reads it, and its refusals quote nothing of it", () => {
@@ -89,35 +109,61 @@ test("a whole-file check's body is closed and bounded before anything reads it, 
   assert.ok(!parseFileCheckInput({ text: "{}", secret: "marker" }).refusal.includes("marker"));
 });
 
-test("a loader's words keep no host path: every absolute path is cut to its last name, and nothing else is touched", () => {
+test("a loader's words keep no host path: the deployment's own paths cut whole first, then every other absolute path, and nothing else touched", () => {
   assert.equal(withoutPaths("triggers file is not valid JSON: /srv/pi/triggers.json (Unexpected end)"), "triggers file is not valid JSON: .../triggers.json (Unexpected end)");
   assert.equal(withoutPaths('PI_TRIGGERS_FILE is "/srv/pi/t.json" here: make them agree.'), 'PI_TRIGGERS_FILE is ".../t.json" here: make them agree.');
   assert.equal(withoutPaths("cron trigger \"n\": run.folder does not exist: /srv/site/one."), "cron trigger \"n\": run.folder does not exist: .../one.");
-  assert.equal(withoutPaths("C:\\deploy\\triggers.json is refused"), ".../triggers.json is refused");
+  // A folder's name with a space is cut whole where the answer knows it; after a backtick, a bracket, a colon or `<`; a drive's either way; a share; a home.
+  assert.equal(withoutPaths("no triggers file at /p/My Deploy 7BEzFT/triggers.json", ["/p/My Deploy 7BEzFT", "/p/My Deploy 7BEzFT/triggers.json"]), "no triggers file at .../triggers.json");
+  assert.equal(withoutPaths("read /p/My Deploy 7BEzFT/.env", ["/p/My Deploy 7BEzFT"]), "read .../.env", "a file below a known folder is cut as one path");
+  assert.equal(withoutPaths("at /p/My Deploy 7BEzFT/triggers.json: /p/My Deploy 7BEzFT.", ["/p/My Deploy 7BEzFT"]), "at .../triggers.json: .../My Deploy 7BEzFT.", "the folder itself by its own last name");
+  for (const [text, cut] of [["`/srv/pi/triggers.json`", "`.../triggers.json`"], ["[/srv/pi/x]", "[.../x]"], ["at:/srv/x/y", "at:.../y"], ["</srv/pi/x>", "<.../x>"], ["C:/deploy/x.json", ".../x.json"], ["C:\\deploy\\x.json", ".../x.json"], ["\\\\server\\share\\x", ".../x"], ["~/deploy/.env", ".../.env"]]) assert.equal(withoutPaths(text), cut, text);
   for (const kept of ["see https://github.com/acme/web/settings", "a pattern 0 */2 * * *", "on 2026/12/20", "rule 1/2"]) assert.equal(withoutPaths(kept), kept);
 });
 
-test("what a role reads of a whole-file check: a person every reason with its paths cut, an agent which services take it and the counts", () => {
+test("a loader's reason in the page's words: a rule by the number a person reads, a setting by what it is, the console's own environment, and a cap in the card's words", () => {
+  assert.deepEqual(Object.keys(SETTING_WORDS).sort(), [...TRIGGERS_CHECK_ENV_KEYS, "WEBHOOK_SECRET"].sort(), "every setting the check reads, worded");
+  const said = inConsoleWords("trigger row 10 (index 9): run.maxCostUsd is above this deployment's PI_MAX_COST_USD. Lower it (.../triggers.json)", { file: ".../triggers.json" });
+  assert.equal(said, "rule 10: run.maxCostUsd is above this deployment's cap per job. Lower it");
+  assert.doesNotMatch(inConsoleWords("PI_WORKER_NAME is set in this shell and not in .../.env: unset it in this shell, or set GITHUB_INGEST=poll, or SOME_OTHER_KEY"), /[A-Z]+_[A-Z]+|this shell|index/);
+  assert.equal(inConsoleWords("this file holds a GitHub rule, and with GITHUB_INGEST and GITHUB_AUTH_SOURCE unset that makes serve serve GitHub, which needs WEBHOOK_SECRET"), CONSOLE_REFUSALS.githubRule);
+  assert.equal(inConsoleWords('watch source "prod" needs its signing secret WATCH_SIGNING, which is unset or blank here'), 'watch source "prod" needs its signing secret, which is unset or blank here');
+  const answer = fileCheckAnswer({ path: "/d/triggers.json", result: { readers: ["worker"], refusals: [{ readers: ["worker"], reason: "trigger row 12 (index 11): run.maxCostUsd is above this deployment's PI_MAX_COST_USD (/d/triggers.json)", cap: { index: 11, usd: "9.00", deploymentUsd: "8.00" } }], counts: { triggers: 12, cron: 0, forge: 12, watch: 0 }, notes: [] }, never: null }, { role: "operator", known: ["/d", "/d/triggers.json"] });
+  assert.equal(answer.refusals[0].words, "Rule 12's cap, $9.00, is above this deployment's $8.00.");
+  assert.equal(answer.refusals[0].said, "trigger row 12 (index 11): run.maxCostUsd is above this deployment's PI_MAX_COST_USD (.../triggers.json)", "the command's words, for the operator's fold");
+  const drawn = String(fileAnswerHtml(answer));
+  assert.ok(drawn.includes("Rule 12&#39;s cap, $9.00, is above this deployment&#39;s $8.00. With this file it would not start again."));
+  assert.match(drawn, new RegExp(`<b>${EVENT_CHECK_WORDS.saidFold}</b>`), "the command's words folded, an operator's");
+  const shown = drawn.slice(0, drawn.indexOf("<details"));
+  assert.doesNotMatch(shown, /index 11|PI_MAX_COST_USD/, "no zero-based index and no variable on the page outside the fold");
+  assert.ok(!String(fileAnswerHtml(fileCheckAnswer({ path: "/d/triggers.json", result: answer.refusals.length ? { readers: ["worker"], refusals: [{ readers: ["worker"], reason: "x PI_MAX_COST_USD" }], counts: null, notes: [] } : null }, { role: "viewer" }))).includes("<details"), "a viewer gets no fold of the command's words");
+});
+
+test("what a role reads of a whole-file check: a person each reason in the page's words with its paths cut, an agent which services take it and the counts", () => {
   const judged = {
-    result: { ok: false, readers: ["worker", "receiver", "poller"], refusals: [{ readers: ["worker"], reason: "cron trigger \"n\": run.folder does not exist: /srv/private-folder" }], counts: { triggers: 3, cron: 1, forge: 2, watch: 0 }, off: [{ index: 2, type: "label" }], notes: ["the worker here reads /srv/pi/x"] },
+    path: "/srv/pi/triggers.json",
+    result: { ok: false, readers: ["worker", "receiver", "poller"], refusals: [{ readers: ["worker"], reason: "cron trigger \"n\": run.folder does not exist: /srv/private-folder (/srv/pi/triggers.json)" }], counts: { triggers: 3, cron: 1, forge: 2, watch: 0 }, off: [{ index: 2, type: "label" }], notes: ["the worker here reads /srv/pi/x"], foldersUnjudged: false },
     never: { notes: [{ reason: "earlier-rule", index: 1, title: "An earlier rule always takes it", sentence: "Rule 2 never starts: rule 1 is earlier." }], untold: [] },
     problem: null,
   };
-  const viewer = fileCheckAnswer(judged, { role: "viewer" });
-  assert.equal(viewer.refusals[0].reason, "cron trigger \"n\": run.folder does not exist: .../private-folder");
-  assert.deepEqual(viewer.notes, ["the worker here reads .../x"]);
+  const viewer = fileCheckAnswer(judged, { role: "viewer", known: ["/srv/pi", "/srv/pi/triggers.json"] });
+  assert.equal(viewer.refusals[0].words, "Cron trigger \"n\": run.folder does not exist: .../private-folder");
+  assert.equal(viewer.refusals[0].said, null, "the command's words are an operator's");
+  assert.deepEqual(viewer.notes.map((n) => n.words), ["The worker here reads .../x"]);
   assert.equal(viewer.counts.off, 1);
   assert.equal(viewer.never.notes.length, 1);
   const agent = fileCheckAnswer(judged, { role: "agent" });
-  assert.deepEqual(agent.refusals, [{ readers: ["worker"], reason: null }]);
+  assert.deepEqual(agent.refusals, [{ readers: ["worker"], words: null, said: null }]);
   assert.deepEqual(agent.notes, []);
   assert.equal(agent.never, null);
   assert.equal(agent.counts.triggers, 3);
   const drawn = String(fileAnswerHtml(agent));
   assert.match(drawn, /<b>The worker<\/b> refuses it\./);
   assert.ok(!drawn.includes("private-folder"));
-  assert.match(fileCheckAnswer({ result: null, problem: "PI_MAX_COST_USD is \"8\" in this shell and \"9\" in /srv/pi/.env" }, { role: "viewer" }).problem, /in \.\.\.\/\.env/);
-  assert.doesNotMatch(fileCheckAnswer({ result: null, problem: "x /srv/pi/.env" }, { role: "agent" }).problem, /srv|\.env/);
+  assert.match(fileCheckAnswer({ result: null, problem: "PI_MAX_COST_USD is \"8\" in this shell and \"9\" in /srv/pi/.env" }, { role: "viewer", known: ["/srv/pi", "/srv/pi/.env"] }).problem.words, /in the console's own environment and "9" in \.\.\.\/\.env/);
+  assert.doesNotMatch(fileCheckAnswer({ result: null, problem: "x /srv/pi/.env" }, { role: "agent" }).problem.words, /srv|\.env/);
+  // A viewer's answer was judged without the file's folders, and says whose they are.
+  assert.ok(String(fileAnswerHtml(fileCheckAnswer({ ...judged, result: { ...judged.result, refusals: [], foldersUnjudged: true } }, { role: "viewer" }))).includes(EVENT_CHECK_WORDS.foldersOperator.replaceAll("'", "&#39;")));
 });
 
 test("the script arms the form, fills the three panels from one answer, and puts them back when the description changes", async () => {
@@ -195,4 +241,75 @@ test("the whole-file check sends the box's text in a POST body alone, refuses on
   await flush();
   assert.match(answer.textContent, /too large to send/);
   assert.deepEqual(w.history.states, []);
+});
+
+test("an answer goes once the box is edited, and a file refused for its size can be chosen again", async () => {
+  const { page } = await pageFor("viewer");
+  const w = runConsoleScript(CONSOLE_SCRIPT, page, { url: "/automation/check" });
+  const form = w.document.querySelector("form[data-triggers-file-check]");
+  const box = form.querySelector('textarea[name="text"]');
+  const answer = form.querySelector("[data-triggers-file-answer]");
+  box.value = '{ "triggers": [] }';
+  w.submit(form);
+  w.fetch.calls[0].answer(200, { html: '<div class="wf-kept" role="status"><p class="wf-h4">All 3 services take it</p></div>' });
+  await flush();
+  assert.match(answer.textContent, /All 3 services take it/);
+  box.value = '{ "triggers": [ {} ] }';
+  box.dispatchEvent(new Event("input", { bubbles: true }));
+  assert.ok(!answer.textContent.includes("All 3 services take it"), "the answer was of another file");
+  assert.match(answer.textContent, /changed since its check/);
+  // A refused choice clears the picker, so choosing the same file again is a change again.
+  const pick = form.querySelector('input[type="file"]');
+  pick.value = "C:\\fakepath\\triggers.json";
+  pick.files = [{ size: FILE_CHECK_TEXT_BYTES + 1, text: async () => "" }];
+  pick.dispatchEvent(new Event("change", { bubbles: true }));
+  assert.match(answer.textContent, /so it was not read/);
+  assert.equal(pick.value, "");
+});
+
+test("the Check a whole file link opens the fold it names: the fold carries the id the link points at", async () => {
+  const { page } = await pageFor("operator");
+  assert.ok(page.includes(`<details class="wf-fold" id="${FILE_FOLD_ID}">`));
+  const refused = eventCheckParts({ refusal: { code: "triggers-unavailable", sentence: "x" } });
+  assert.ok(refused.result.includes(`href="#${FILE_FOLD_ID}"`));
+  const w = runConsoleScript(CONSOLE_SCRIPT, page, { url: `/automation/check#${FILE_FOLD_ID}` });
+  assert.equal(w.document.getElementById(FILE_FOLD_ID).open, true, "the script opens the fold the address names (#1533)");
+});
+
+/** A deployment folder whose name holds a space, its .env and its triggers file, for the function serve wires. */
+function deploymentOf(env = "") {
+  const dir = join(tempDir("pd-1359-file-check-"), "My Deploy");
+  nodeFs.mkdirSync(dir);
+  nodeFs.writeFileSync(join(dir, "triggers.json"), JSON.stringify({ triggers: [] }));
+  nodeFs.writeFileSync(join(dir, ".env"), `PI_TRIGGERS_FILE="${join(dir, "triggers.json")}"\nPI_MAX_COST_USD=8.00\nGITHUB_INGEST=poll\n${env}`);
+  return dir;
+}
+const check = (dir) => makeTriggersFileCheck({ triggersCli, eventCheck, env: { HOME: dir }, dir, platform: "linux", fs: nodeFs, now: () => NOW });
+
+test("the console's whole-file check (cli.mjs) judges the text it is handed, by the role it is handed, and names no host path", async () => {
+  const dir = deploymentOf();
+  const folderFile = JSON.stringify({ triggers: [{ on: { type: "cron", id: "nightly", pattern: "0 3 * * *" }, run: { kind: "local", folder: "/no/such/dir", flow: "tidy", task: "t" } }] });
+  // The operator: the folder is looked for on this machine, and its refusal said with the command's words folded.
+  const operator = await check(dir)(folderFile, { role: "operator" });
+  assert.equal(operator.refusals.length, 1);
+  assert.match(operator.refusals[0].words, /run\.folder does not exist: \.\.\.\/dir/);
+  assert.equal(operator.foldersUnjudged, false);
+  assert.match(operator.refusals[0].said, /run\.folder does not exist/, "an operator's answer keeps the command's words");
+  // A viewer: the same file's folders are no question this machine answers, and the answer says whose they are.
+  const viewer = await check(dir)(folderFile, { role: "viewer" });
+  assert.deepEqual(viewer.refusals, []);
+  assert.equal(viewer.foldersUnjudged, true);
+  // No role handed is no operator.
+  assert.equal((await check(dir)(folderFile, {})).foldersUnjudged, true);
+  // An agent: which services, never why.
+  const agent = await check(dir)(JSON.stringify({ triggers: [{ on: { type: "label", any: ["x"] }, run: { kind: "github", flow: "fix", maxCostUsd: 9 } }] }), { role: "agent" });
+  assert.deepEqual(agent.refusals, [{ readers: ["worker"], words: null, said: null }]);
+  // The text handed is the one judged, never the file on disk (which loads).
+  const broken = await check(dir)("{ \"triggers\": [", { role: "operator" });
+  assert.deepEqual(broken.refusals.map((r) => r.readers), [["worker", "receiver", "poller"]]);
+  // The deployment's folder, its name with a space, is in no word of any answer.
+  for (const answer of [operator, viewer, broken]) assert.ok(!JSON.stringify(answer).includes("My Deploy"), JSON.stringify(answer));
+  // A cap above this deployment's, in the card's words with its two amounts.
+  const capped = await check(dir)(JSON.stringify({ triggers: [{ on: { type: "label", any: ["x"] }, run: { kind: "github", flow: "fix" } }, { on: { type: "label", any: ["y"] }, run: { kind: "github", flow: "fix", maxCostUsd: 9 } }] }), { role: "viewer" });
+  assert.equal(capped.refusals[0].words, "Rule 2's cap, $9.00, is above this deployment's $8.00.");
 });

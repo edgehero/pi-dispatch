@@ -314,7 +314,7 @@ test("a comment that names another rule's skill runs that skill with its own rul
   // Its own skill borrows nothing; nor does a label rule.
   assert.equal(said("@pi please").borrowed, undefined);
   assert.equal(f.check({ ...base, labels: ["pi:triage"] }).matched.borrowed, undefined);
-  // The rule's skill names no other rule: the skill is one this deployment allows, and no rule is named.
+  // A skill a later rule runs is said with that rule, a rule of another kind too: here the comment rule is first.
   const alone = setup([comment("github"), { ...label("github", "audit", { any: ["x"] }), on: { type: "label", any: ["x"] } }]);
   assert.deepEqual(alone.check({ forge: "github", event: "issue-comment", repository: "acme/web", actor: "write", comment: "@pi audit" }).matched.borrowed, { row: 2 });
 });

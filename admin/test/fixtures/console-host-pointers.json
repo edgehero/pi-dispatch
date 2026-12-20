@@ -47,33 +47,6 @@
     },
     {
       "kind": "by-hand",
-      "snippet": "From git, or edited by hand: check it before it replaces the one in use.",
-      "until": "D",
-      "reason": "Check a whole triggers file is for a file made outside the console, from git or an editor, before it replaces the one in use (issue #1359, the WorkEventCheck card): the check reads it and writes nothing, and sends no one to the file.",
-      "pages": [
-        "panels/dock-closed",
-        "panels/dock-closed-waiting",
-        "panels/dock-open",
-        "panels/dock-overlay",
-        "panels/dock-paused",
-        "panels/dock-read-only",
-        "panels/dock-state-unread",
-        "panels/event-check-comment",
-        "panels/event-check-file-invalid",
-        "panels/event-check-file-refused",
-        "panels/event-check-file-taken",
-        "panels/event-check-match",
-        "panels/event-check-no-file",
-        "panels/event-check-none",
-        "panels/event-check-off",
-        "panels/event-check-readonly",
-        "panels/event-check-refused",
-        "panels/event-check-wait",
-        "trigger-check"
-      ]
-    },
-    {
-      "kind": "by-hand",
       "snippet": "It is off by default and enabled by hand per host.",
       "until": "D",
       "reason": "The sandbox gateway's browser terminal stays a host step (section D, issue #1293 PR 6c): enabling it needs the gateway's own HTTPS origin, a hostname apart from the console's with a certificate and a TLS front a browser cannot make, a separate program installed on the host with its runtime socket, and an enrollment in the console's protected sandbox-gateways.json that names the origins the console takes a sign-in from, which REQ-SANDBOX-BROWSER-GATEWAY says no browser request may change. The page says so after the sentence.",
@@ -265,33 +238,6 @@
       "reason": "?",
       "pages": [
         "panels/event-check-readonly"
-      ]
-    },
-    {
-      "kind": "by-hand",
-      "snippet": "From git, or edited by hand: check it before it replaces the one in use.",
-      "until": "?",
-      "reason": "?",
-      "pages": [
-        "panels/dock-closed",
-        "panels/dock-closed-waiting",
-        "panels/dock-open",
-        "panels/dock-overlay",
-        "panels/dock-paused",
-        "panels/dock-read-only",
-        "panels/dock-state-unread",
-        "panels/event-check-comment",
-        "panels/event-check-file-invalid",
-        "panels/event-check-file-refused",
-        "panels/event-check-file-taken",
-        "panels/event-check-match",
-        "panels/event-check-no-file",
-        "panels/event-check-none",
-        "panels/event-check-off",
-        "panels/event-check-readonly",
-        "panels/event-check-refused",
-        "panels/event-check-wait",
-        "trigger-check"
       ]
     }
   ]

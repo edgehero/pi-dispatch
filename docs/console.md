@@ -4566,19 +4566,24 @@ run ([why](triggers.md#rules-that-never-take-effect)), each with a button to the
 also pass** at the page's foot says what a described event is never checked for: its signature, who did it, its repository,
 and that it is not the same delivery twice.
 
-**Check a whole triggers file**, folded at the foot of the page, checks a file from git or edited by hand before it replaces
-the one in use. Paste it or choose it (at most 1 MiB) and press **Check it**. It is judged exactly as
+**Check a whole triggers file**, folded at the foot of the page, checks a file from git or an editor before it replaces the
+one in use. Paste it or choose it (at most 1 MiB) and press **Check it**. It is judged exactly as
 [`pi-dispatch triggers check`](triggers.md#check-a-file-before-you-swap-it-in) judges it, by the rules the worker, the
 receiver, the poller and the watch collector load it by, against this deployment's settings as its services read them (the
 console's own settings, else the deployment folder's `.env`; where the two disagree it says it cannot judge the file), as if
 it stood where the deployment's own file stands. The answer names each service that would refuse it and why, which take it,
-its rules by kind, its notes and what in it can never take effect. Nothing is written and no service is told: put the file
-in place yourself, and each service reads it again. A path in a reason is shown by its last name, as everywhere in the
-console.
+its rules by kind, its notes and what in it can never take effect, in the page's words: a rule by its number, a cap with its
+two amounts, a setting by what it is. An operator also has the command's own words, folded under the answer. Nothing is
+written and no service is told. A path in a reason is shown by its last name, as everywhere in the console.
+
+Whether the folders a file names are on this machine, and whether a job's paths hold a folder this deployment keeps private,
+is judged for an operator alone: for anyone else those checks would tell the host's layout, so a viewer's answer leaves them
+out and says they are an operator's to see.
 
 Everyone who may open the page has the whole of it, a viewer too: both checks only read, so a read-only console keeps them.
-The names of a lock and of a wait check stay an operator's. An agent's session reads which services take a file and its
-counts, never a loader's reason, which can name this deployment's settings and folders. Without JavaScript the form stays
+The names of a lock and of a wait check stay an operator's, and so do the file's folder checks. An agent's session reads
+which services take a file and its counts, never a loader's reason, which can name this deployment's settings and folders,
+nor what never takes effect. Without JavaScript the form stays
 disabled and says why, so nothing typed can reach the address bar.
 
 ### Fire a cron trigger now

@@ -336,7 +336,7 @@ const PAGE_PANELS = Object.freeze({
   project: [["p-proj-spend", projectSpend], ["p-proj-runs", projectRuns], ["p-proj-size", projectSize], ["p-proj-council", projectCouncil], ["p-proj-loads", projectLoads], ["p-proj-members", projectMembers], ["p-proj-sizing", projectSizing], ["p-proj-recent", projectRecent], ["p-proj-defaults", projectDefaults], ["p-proj-alloc", projectAllocation], ["p-proj-limits", projectLimits], ["p-proj-bundle", projectBundle], ["p-proj-triggers", projectTriggers], ["p-proj-delete", projectDelete]],
   // Issue #1359 (`panels/event-check.mjs`): the event and its answer's three panels, what never takes effect, a whole file, what a
   // real delivery must also pass, and what a viewer has.
-  "trigger-check": [["p-wec-form", eventCheckForm], ["p-wec-result", eventCheckResult], ["p-wec-meet", eventCheckMeet], ["p-wec-others", eventCheckOthers], ["p-wec-never", eventCheckNever], ["p-wec-file", eventCheckFile], ["p-wec-checks", eventCheckDelivery], ["p-wec-viewer", eventCheckViewer]],
+  "trigger-check": [["p-wec-form", eventCheckForm], ["p-wec-result", eventCheckResult], ["p-wec-meet", eventCheckMeet], ["p-wec-others", eventCheckOthers], ["p-wec-never", eventCheckNever], ["p-wec-checks", eventCheckDelivery], ["p-wec-file", eventCheckFile], ["p-wec-viewer", eventCheckViewer]],
   // Issue #1259: the Projects section and Automation's All (`panels/projects.mjs`, `panels/automation.mjs`).
   projects: [["p-projects-list", projectsList], ["p-projects-stuck", projectsStuck], ["p-roadmap-now", nowByProject]],
   "projects-timeline": [["p-projects-timeline", projectsTimeline]],
@@ -475,9 +475,9 @@ const PAGE_LAYOUT = Object.freeze({
   task: ["p-wt-states", { cls: "wf-cols wf-cols--task", items: [{ cls: "wf-stack", items: ["p-wt-ask", "p-wt-story"] }, "p-wt-props"] }, "p-wt-parts", "p-wt-journey"],
   "answer-rules": [{ cls: "wf-cols", items: ["p-wt-rule", "p-wt-standing"] }],
   "project-skills": [{ cls: "wf-cols wf-cols--task", items: [{ cls: "wf-stack", items: ["p-wsk-list", "p-wsk-bad", "p-wsk-where"] }, "p-wsk-skill"] }],
-  // Issue #1359, the WorkEventCheck card: the event, which automation and what it meets beside the others and what never takes
-  // effect, the whole file folded at the foot, then what a real delivery must also pass beside what a viewer has.
-  "trigger-check": [{ cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wec-form", "p-wec-result", "p-wec-meet"] }, { cls: "wf-stack", items: ["p-wec-others", "p-wec-never"] }] }, "p-wec-file", { cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wec-checks"] }, { cls: "wf-stack", items: ["p-wec-viewer"] }] }],
+  // Issue #1359, the WorkEventCheck card: the event, which automation and what it meets beside the others, what never takes effect
+  // and what a real delivery must also pass, the whole file folded at the foot, then what a viewer has.
+  "trigger-check": [{ cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wec-form", "p-wec-result", "p-wec-meet"] }, { cls: "wf-stack", items: ["p-wec-others", "p-wec-never", "p-wec-checks"] }] }, "p-wec-file", "p-wec-viewer"],
   // The WorkCouncil card, what the council does now above it.
   council: [{ cls: "wf-stack", items: ["p-wco-states", { cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wco-request", "p-wco-votes"] }, { cls: "wf-stack", items: ["p-wco-count", "p-wco-knew"] }] }, { cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wco-records"] }, { cls: "wf-stack", items: ["p-wco-run"] }] }, "p-wco-list"] }],
   "project-roadmap": [{ cls: "stack", items: ["p-roadmap-state"] }, { cls: "stack rm-board", items: ["p-roadmap-lanes", "p-roadmap-timeline"] }, { cls: "rm-cards", items: ["p-roadmap-waiting", "p-roadmap-drive", "p-roadmap-goals", "p-roadmap-settings"] }, { cls: "stack", items: ["p-roadmap-changes"] }],

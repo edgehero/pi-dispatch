@@ -56,6 +56,7 @@ export const EVENT_CHECK_WORDS = Object.freeze({
   never: "Never takes effect",
   neverNone: "Nothing: every automation here can start and run.",
   neverUnread: "What never takes effect could not be read here.",
+  neverAgent: "What never takes effect is read on a person's page.",
   nothing: "No automation would start",
   nothingSays: "Each rule says why under The others. Nothing would happen.",
   newOne: "New automation for this event",
@@ -66,20 +67,25 @@ export const EVENT_CHECK_WORDS = Object.freeze({
   wholeFile: "Check a whole file",
   file: "Check a whole triggers file",
   fileSub: "before you put it in place",
-  fileSays: "From git, or edited by hand: check it before it replaces the one in use. It writes nothing, and tells no service.",
+  fileSays: "From git or an editor: check it before it replaces the one in use. It writes nothing, and tells no service.",
   fileLabel: "Paste it, or choose a file",
   fileCheck: "Check it",
   fileChoose: "Choose a file",
   terminal: "Or in a terminal",
   fileBefore: "No answer yet: paste a file, or choose one, and press Check it.",
-  moved: "Nothing was moved: put the file in place yourself, and each service reads it again.",
+  moved: "Nothing was moved, and no service was told.",
+  notAgain: "With this file it would not start again.",
+  notAgainMany: "With this file they would not start again.",
+  saidFold: "As pi-dispatch triggers check says it",
+  foldersOperator: "Whether this file's folders are on this machine, and whether a job's paths hold a folder this deployment keeps private, is an operator's to see.",
   unjudged: "It could not be judged here",
   checks: "A real delivery must also pass",
   viewer: "As a viewer",
   viewerSays: "You may check an event too: it reads the files and changes nothing.",
   stays: "the whole page: the form, the rule that would match, the others, what the task would meet, what never takes effect, and the whole-file check",
-  held: "nothing of the check; the links to change a limit open pages a viewer reads without their buttons",
-  agentFile: "Which services take a file, and its counts. Why one refuses it is a person's to read.",
+  held: "whether the folders a file names are on this machine, which is an operator's; the links to change a limit open pages a viewer reads without their buttons",
+  agentStays: "the form, the rule that would match, the others, what the task would meet, and which services take a whole file, with its counts",
+  agentHeld: "why a service refuses a file, its notes and what never takes effect: a person's to read, as are the folders a file names",
   // What a matched route adds (the card's Other answers): the check asks no queue, so each says what happens where a task is
   // at work or pi waits for an answer, never that one is.
   atWork: "If a task is at work on this item, the comment goes to that attempt as a message instead, or starts one when it ends. It starts no second task.",
@@ -223,7 +229,7 @@ export function resultHtml(result, { role = null } = {}) {
   if (result === null || result === undefined) return say(undefined, W.resultBefore);
   if (result.refusal) {
     const file = ["triggers-unavailable", "triggers-too-large", "trigger-limit"].includes(result.refusal.code);
-    if (file) return html`${say("fix", html`<b>${W.noFile}.</b> ${W.noFileSays}${result.refusal.code === "triggers-unavailable" ? null : ` ${result.refusal.sentence}`}`)}<div class="tk__acts"><a class="link" href="#p-wec-file">${W.wholeFile}</a></div>`;
+    if (file) return html`${say("fix", html`<b>${W.noFile}.</b> ${W.noFileSays}${result.refusal.code === "triggers-unavailable" ? null : ` ${result.refusal.sentence}`}`)}<div class="tk__acts"><a class="link" href="#${FILE_FOLD_ID}">${W.wholeFile}</a></div>`;
     return say("fix", html`<b>${W.unchecked}.</b> ${result.refusal.sentence} ${W.notSent}`);
   }
   const lines = [];
@@ -344,8 +350,11 @@ function neverAct(note) {
 export function eventCheckNever(v) {
   const W = EVENT_CHECK_WORDS;
   const never = v.data?.never ?? null;
-  if (never === null) return card({ title: W.never, body: say(undefined, W.neverUnread) });
-  const untold = never.untold.length === 0 ? null : html`<li>${ui.mark(null)}<span><b>Not judged</b><small>${[...new Set(never.untold.map((u) => UNTOLD_WORDS[u.file] ?? UNTOLD_WORDS.limits))].join(" ")}</small></span></li>`;
+  // An agent's copy of the page's data keeps no note's words (`agentReadProjection`), so it has no list to draw: said as whose it
+  // is, as a list nobody could read is said as not read, never as nothing.
+  if (never === null || typeof never !== "object" || !Array.isArray(never.notes)) return card({ title: W.never, body: say(undefined, v.role === "agent" ? W.neverAgent : W.neverUnread) });
+  const unjudged = Array.isArray(never.untold) ? never.untold : [];
+  const untold = unjudged.length === 0 ? null : html`<li>${ui.mark(null)}<span><b>Not judged</b><small>${[...new Set(unjudged.map((u) => UNTOLD_WORDS[u.file] ?? UNTOLD_WORDS.limits))].join(" ")}</small></span></li>`;
   if (never.notes.length === 0 && untold === null) return card({ title: W.never, sub: "0", body: say(undefined, W.neverNone) });
   const notes = never.notes.map((n) => html`<li>${ui.mark("fix")}<span><b>${n.title}</b><small>${n.sentence}</small></span></li>`);
   const acts = never.notes.length === 0 ? null : html`<div class="tk__acts">${never.notes.map(neverAct)}</div>`;
@@ -353,6 +362,9 @@ export function eventCheckNever(v) {
 }
 
 // ── A whole triggers file ────────────────────────────────────────────────────────────────────────────────────────────────
+
+/** The whole-file check's fold, by the id a link opens it by (the script opens a fold the address's fragment names). */
+export const FILE_FOLD_ID = "wec-file";
 
 /** The largest file the whole-file check takes, the event check's own bound on the file it reads (1 MiB). */
 export const FILE_CHECK_TEXT_BYTES = CHECK_LIMITS.fileBytes;
@@ -372,7 +384,7 @@ export function eventCheckFile(v) {
   const answer = v?.data?.fileCheck ?? null;
   const form = html`<form class="wf-stack" data-triggers-file-check data-max-bytes="${String(FILE_CHECK_TEXT_BYTES)}" autocomplete="off"><div class="field"><label for="wec-ft">${W.fileLabel}</label><textarea class="textarea input--code" id="wec-ft" name="text" rows="3" spellcheck="false" placeholder="{ &quot;version&quot;: 23, &quot;triggers&quot;: [ … ] }" disabled>${ui.textareaText(v?.data?.fileCheckText ?? "")}</textarea></div><input id="wec-ff" type="file" accept=".json,application/json,text/plain" hidden><div class="tk__acts"><button class="btn btn--sm btn--primary" type="submit" disabled>${ui.icon("doctor", { size: "sm" })}${W.fileCheck}</button><button class="btn btn--sm" type="button" data-file-choose disabled>${ui.icon("folder", { size: "sm" })}${W.fileChoose}</button></div><div class="wf-stack" data-triggers-file-answer role="region" aria-label="${W.file}" aria-live="polite" tabindex="-1">${answer === null ? say(undefined, W.fileBefore) : fileAnswerHtml(answer)}</div><noscript><p class="wf-say">${W.noScript}</p></noscript></form>`;
   const terminal = html`<details class="wf-fold"><summary>${ui.icon("chev-r", { size: "sm" })}<b>${W.terminal}</b></summary><div class="wf-fold__b"><p><span class="code">pi-dispatch triggers check triggers.json.new</span></p></div></details>`;
-  return html`<div class="wf-card wf-card--fold"><details class="wf-fold"${answer === null ? null : html` open`}><summary>${ui.icon("chev-r", { size: "sm" })}<b>${W.file}</b><span>${W.fileSub}</span></summary><div class="wf-fold__b">${say(undefined, W.fileSays)}${form}${terminal}</div></details></div>`;
+  return html`<div class="wf-card wf-card--fold"><details class="wf-fold" id="${FILE_FOLD_ID}"${answer === null ? null : html` open`}><summary>${ui.icon("chev-r", { size: "sm" })}<b>${W.file}</b><span>${W.fileSub}</span></summary><div class="wf-fold__b">${say(undefined, W.fileSays)}${form}${terminal}</div></details></div>`;
 }
 
 /**
@@ -388,30 +400,94 @@ export function parseFileCheckInput(body) {
 }
 
 /**
- * A loader's words with every absolute path cut to its last name (`shownPath`), as every page shows a path: a reason may
- * name the deployment's triggers file, a cron folder or a private endpoint folder, and a page carries no host path.
+ * A loader's words with every path cut to its last name (`shownPath`), as every page shows a path: a reason may name the
+ * deployment's folder, its `.env`, its triggers file, a cron folder or a private endpoint folder, and a page carries no host
+ * path. `known` are the paths the answer is made from (the deployment folder, its `.env`, the triggers file), replaced whole and
+ * longest first, since a folder's name may hold a space the pattern below stops at. Then every other absolute path: after a
+ * space, a quote, a bracket, a backtick, `=`, `:` or `<`, a POSIX path (never `//`), one under `~`, a drive's (`C:\` or `C:/`) and
+ * a share's (`\\host\share`).
  */
-export function withoutPaths(text) {
-  return String(text).replace(/(^|[\s"'(=])(\/(?!\/)[^\s"'(),;]*|[A-Za-z]:\\[^\s"'(),;]*)/g, (_, lead, path) => `${lead}${shownPath(path.replace(/[.:]+$/, ""))}${path.match(/[.:]+$/)?.[0] ?? ""}`);
+export function withoutPaths(text, known = []) {
+  const cut = (path) => {
+    const end = path.match(/[.:]+$/)?.[0] ?? "";
+    const bare = end === "" ? path : path.slice(0, -end.length);
+    return `.../${bare.split(/[\\/]/).filter(Boolean).pop() ?? ""}${end}`;
+  };
+  let out = String(text);
+  // A known path, and whatever path goes on below it, cut as one: a file in the deployment's folder is cut to its own name.
+  for (const path of [...known].filter((p) => typeof p === "string" && p.length > 1).sort((a, b) => b.length - a.length)) {
+    out = out.replace(new RegExp(`${path.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?:[\\\\/][^\\s"'(),;\\]\`<>]*)?`, "g"), cut);
+  }
+  return out.replace(/(^|[\s"'(=[`:<])(\/(?!\/)[^\s"'(),;\]`<>]*|~\/[^\s"'(),;\]`<>]*|[A-Za-z]:[\\/][^\s"'(),;\]`<>]*|\\\\[^\s"'(),;\]`<>]*)/g, (_, lead, path) => `${lead}${cut(path)}`);
 }
 
 /**
- * The check's answer for one role (`judgeDeploymentTriggers`' and `triggersNeverOf`'s, the text left out): `{ readers,
- * refusals, counts, off, notes, never, problem }`, every reason with its paths cut (`withoutPaths`). An agent's has the
- * readers, which of them refuse and the counts: never a loader's reason, a note or a problem's words.
+ * The settings the check can name, in a person's words (issue #1359): a page says what, never the variable, which stays in the
+ * command's own words folded under the answer and in the docs. One whose name is not here is "a setting of this deployment".
  */
-export function fileCheckAnswer(judged, { role = "viewer" } = {}) {
+export const SETTING_WORDS = Object.freeze({
+  PI_TRIGGERS_FILE: "the triggers file's setting", PI_WORKER_NAME: "this machine's worker name", PI_MAX_COST_USD: "this deployment's cap per job",
+  PI_DISPATCH_RUN_ROOTS: "the run roots", PI_GLOBAL_PI_DIR: "the pi setup folder", PI_ENVELOPE_FILE: "the envelope file",
+  GITHUB_INGEST: "how GitHub's events come in", GITHUB_AUTH_SOURCE: "GitHub's sign-in", WEBHOOK_SECRET: "the webhook secret",
+});
+const settingWord = (name) => SETTING_WORDS[name] ?? "a setting of this deployment";
+
+/**
+ * A loader's reason in the page's words (its paths already cut): a rule by the number a person reads ("rule 10", never "trigger row
+ * 10 (index 9)"), a setting by what it is, never its variable, the console's own environment where the command says "this shell",
+ * and no trailing name of the file being judged, which is the one pasted. The command's own words stay in the fold.
+ */
+export function inConsoleWords(text, { file = null } = {}) {
+  let t = String(text);
+  if (typeof file === "string" && file !== "") t = t.split(` (${file})`).join("").split(`: ${file}`).join("");
+  t = t.replace(/\btrigger row (\d+) \(index \d+\)/gi, "rule $1");
+  t = t.replace(/\bthis shell\b/g, "the console's own environment");
+  t = t.replace(/ \(pi-dispatch doctor names the line\)/g, "");
+  // The receiver's two refusals of a GitHub webhook with no secret, which the command words by four variables.
+  if (/^this file holds a GitHub rule, and with GITHUB_INGEST and GITHUB_AUTH_SOURCE unset/.test(t)) return CONSOLE_REFUSALS.githubRule;
+  if (/^serve serves GitHub here \(/.test(t)) return CONSOLE_REFUSALS.githubHere;
+  t = t.replace(/\bits signing secret [A-Z][A-Z0-9_]*/g, "its signing secret");
+  t = t.replace(/\bset ([A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+)=([^\s,;:)]+)/g, (_, name, value) => `set ${settingWord(name)} to ${value}`);
+  t = t.replace(/\b([A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+)=([^\s,;:)]+)/g, (_, name, value) => `${settingWord(name)} set to ${value}`);
+  t = t.replace(/\bthis deployment's ([A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+)\b/g, (_, name) => (settingWord(name).startsWith("this deployment's ") ? settingWord(name) : `this deployment's ${settingWord(name)}`));
+  return t.replace(/\b[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+\b/g, settingWord);
+}
+
+/** The refusals the command words by its variables alone, each in the page's words. */
+export const CONSOLE_REFUSALS = Object.freeze({
+  githubRule: "This file holds a GitHub rule, so the receiver would take GitHub's webhooks, and no webhook secret is set here. Set one, or let the poller bring GitHub's events.",
+  githubHere: "The receiver takes GitHub's webhooks here and no webhook secret is set, so it would not start, whatever the file says.",
+});
+
+/** A refusal in the card's words: a cap above this deployment's with its two amounts, any other in the loader's, made plain. */
+function refusalWords({ reason, cap }, file) {
+  if (cap) return `Rule ${cap.index + 1}'s cap, $${cap.usd}, is above this deployment's $${cap.deploymentUsd}.`;
+  return upper(inConsoleWords(reason, { file }));
+}
+
+/**
+ * The check's answer for one role (`judgeDeploymentTriggers`' and `triggersNeverOf`'s, the text left out): `{ operator, readers,
+ * refusals, counts, notes, never, foldersUnjudged, problem }`. Each refusal and note is `{ words, said }`: the page's words and the
+ * command's (`said`, an operator's alone, for the fold), every path cut to its last name with `known` replaced whole. A viewer's
+ * answer was judged without the file's folders (`foldersUnjudged`). An agent's has the readers, which refuse and the counts: never a
+ * loader's reason, a note, what never takes effect or a problem's words.
+ */
+export function fileCheckAnswer(judged, { role = "viewer", known = [] } = {}) {
   const agent = role === "agent";
-  if (judged === null || typeof judged !== "object") return { problem: "The check did not answer." };
-  if (typeof judged.problem === "string" && !judged.result) return { problem: agent ? "This deployment's settings could not be told, so the file was not judged." : withoutPaths(judged.problem) };
+  const operator = role === "operator";
+  if (judged === null || typeof judged !== "object") return { problem: { words: "The check did not answer.", said: null } };
+  const file = typeof judged.path === "string" ? withoutPaths(judged.path, known) : null;
+  const cut = (text) => withoutPaths(text, known);
+  if (typeof judged.problem === "string" && !judged.result) return { operator, problem: agent ? { words: "This deployment's settings could not be told, so the file was not judged.", said: null } : { words: upper(inConsoleWords(cut(judged.problem), { file })), said: operator ? cut(judged.problem) : null } };
   const r = judged.result;
-  const refusals = r.refusals.map(({ readers, reason }) => ({ readers: [...readers], reason: agent ? null : withoutPaths(reason) }));
   return {
+    operator,
     readers: [...r.readers],
-    refusals,
+    refusals: r.refusals.map((refusal) => ({ readers: [...refusal.readers], words: agent ? null : refusalWords({ ...refusal, reason: cut(refusal.reason) }, file), said: operator ? cut(refusal.reason) : null })),
     counts: r.counts === null ? null : { ...r.counts, off: (r.off ?? []).length },
-    notes: agent ? [] : r.notes.map(withoutPaths),
-    never: agent || judged.never === null || judged.never === undefined ? null : { notes: judged.never.notes.map(({ reason, title, sentence }) => ({ reason, title: withoutPaths(title), sentence: withoutPaths(sentence) })), untold: judged.never.untold.map(withoutPaths) },
+    notes: agent ? [] : r.notes.map((note) => ({ words: upper(inConsoleWords(cut(note), { file })), said: operator ? cut(note) : null })),
+    never: agent || judged.never === null || judged.never === undefined ? null : { notes: judged.never.notes.map(({ reason, title, sentence }) => ({ reason, title: cut(title), sentence: cut(sentence) })), untold: judged.never.untold.map((line) => upper(inConsoleWords(cut(line), { file }))) },
+    foldersUnjudged: r.foldersUnjudged === true,
     problem: null,
   };
 }
@@ -429,29 +505,33 @@ function countsWords({ triggers, cron, forge, watch, off }) {
   return `${plural(triggers, "rule")}${kinds.length > 0 ? `: ${listed(kinds)}` : ""}.`;
 }
 
-/** The whole-file check's answer, drawn where the panel waits for it: refused or taken, by each service that reads it. */
+/**
+ * The whole-file check's answer, drawn where the panel waits for it: refused or taken, by each service that reads it, in the
+ * card's words, and for an operator the command's own words folded under it.
+ */
 export function fileAnswerHtml(answer) {
   const W = EVENT_CHECK_WORDS;
   const li = (icon, body) => html`<li>${ui.icon(icon, { size: "sm" })}<span>${body}</span></li>`;
   const moved = li("info", W.moved);
+  const fold = (lines) => (lines.length === 0 ? null : html`<details class="wf-fold"><summary>${ui.icon("chev-r", { size: "sm" })}<b>${W.saidFold}</b></summary><div class="wf-fold__b">${lines.map((line) => html`<p><span class="code">${line}</span></p>`)}</div></details>`);
   if (typeof answer?.refusal === "string") return html`<div class="wf-kept" role="status"><p class="wf-h4">${ui.mark("fix")} ${W.unchecked}</p><ul>${li("info", answer.refusal)}</ul></div>`;
-  if (answer?.problem) return html`<div class="wf-kept" role="status"><p class="wf-h4">${ui.mark("fix")} ${W.unjudged}</p><ul>${li("info", answer.problem)}${moved}</ul></div>`;
+  if (answer?.problem) return html`<div class="wf-kept" role="status"><p class="wf-h4">${ui.mark("fix")} ${W.unjudged}</p><ul>${li("info", answer.problem.words)}${moved}</ul></div>${fold(answer.problem.said === null || answer.problem.said === undefined ? [] : [`error: ${answer.problem.said}`])}`;
   const refusing = [...new Set(answer.refusals.flatMap((r) => r.readers))];
   const taking = answer.readers.filter((r) => !refusing.includes(r));
   const named = (readers) => upper(listed(readers.map((r) => READER_WORDS[r] ?? r)));
   const head = refusing.length > 0 ? html`${ui.mark("fix")} Refused by ${refusing.length} of the ${plural(answer.readers.length, "service")} that read it` : html`${ui.mark("ready")} ${answer.readers.length === 1 ? "The 1 service that reads it takes it" : `All ${answer.readers.length} services take it`}`;
   const items = [
-    ...answer.refusals.map((r) => li("failed", html`<b>${named(r.readers)}</b> ${r.reason === null ? `${r.readers.length === 1 ? "refuses" : "refuse"} it.` : upper(r.reason)}`)),
-    // What a start on it would do, as \`pi-dispatch triggers check\` ends a refusal.
-    ...(refusing.length > 0 ? [li("info", `${named(refusing)} started on this file would refuse to start, and would not be restarted; one already running keeps the last copy that loaded.`)] : []),
+    ...answer.refusals.map((r) => li("failed", html`<b>${named(r.readers)}</b> ${r.words === null ? `${r.readers.length === 1 ? "refuses" : "refuse"} it.` : r.words} ${r.readers.length === 1 ? W.notAgain : W.notAgainMany}`)),
     ...(refusing.length > 0 && taking.length > 0 ? [li("done", html`<b>${named(taking)}</b> ${taking.length === 1 ? "takes" : "take"} it.`)] : []),
     ...(answer.counts === null ? [] : [li("info", countsWords(answer.counts))]),
-    ...answer.notes.map((note) => li("info", upper(note))),
+    ...answer.notes.map((note) => li("info", note.words)),
+    ...(answer.foldersUnjudged ? [li("eye", W.foldersOperator)] : []),
     ...(answer.never?.notes ?? []).map((n) => li("attention", html`<b>${W.never}: ${n.title}.</b> ${n.sentence}`)),
-    ...(answer.never?.untold ?? []).map((line) => li("info", upper(line))),
+    ...(answer.never?.untold ?? []).map((line) => li("info", line)),
     moved,
   ];
-  return html`<div class="wf-kept" role="status"><p class="wf-h4">${head}</p><ul>${items}</ul></div>`;
+  const said = [...answer.refusals.filter((r) => typeof r.said === "string").map((r) => `error: ${listed(r.readers.map((reader) => READER_WORDS[reader] ?? reader))} ${r.readers.length === 1 ? "refuses" : "refuse"} it: ${r.said}`), ...answer.notes.filter((n) => typeof n.said === "string").map((n) => `note: ${n.said}`)];
+  return html`<div class="wf-kept" role="status"><p class="wf-h4">${head}</p><ul>${items}</ul></div>${fold(said)}`;
 }
 
 // ── What the check leaves out, and as a viewer ───────────────────────────────────────────────────────────────────────────
@@ -466,7 +546,7 @@ export function eventCheckViewer(v) {
   const W = EVENT_CHECK_WORDS;
   if (canAct(v) || v.role === "operator") return html``;
   const agent = v.role === "agent";
-  return card({ title: W.viewer, body: html`<p class="wf-say"><span>${ui.icon("eye", { size: "sm" })} <b>${agent ? "Agent." : "Viewer."}</b> ${W.viewerSays}</span></p><ul class="wf-next"><li>${ui.icon("done", { size: "sm" })}<span><b>Stays</b><small>${W.stays}</small></span></li><li>${ui.icon("slot-held", { size: "sm" })}<span><b>Held back</b><small>${agent ? W.agentFile : W.held}</small></span></li></ul>` });
+  return card({ title: W.viewer, body: html`<p class="wf-say"><span>${ui.icon("eye", { size: "sm" })} <b>${agent ? "Agent." : "Viewer."}</b> ${W.viewerSays}</span></p><ul class="wf-next"><li>${ui.icon("done", { size: "sm" })}<span><b>Stays</b><small>${agent ? W.agentStays : W.stays}</small></span></li><li>${ui.icon("slot-held", { size: "sm" })}<span><b>Held back</b><small>${agent ? W.agentHeld : W.held}</small></span></li></ul>` });
 }
 
 /** The head's words: the section's title, this view's crumb, and the card's sub line. */

@@ -2522,13 +2522,18 @@ test("the event check answers Check an event's three panels from the same answer
   assert.match(parts.others, /its label is pi:fix-billing/);
   assert.equal(parts.othersSub, "1");
   assert.equal(parts.open, "", "no rule to open where none would start");
+  // The parts are the session's: a viewer is offered no automation to make, an operator is.
+  assert.ok(!parts.result.includes("New automation for this event"));
+  const operator = await c.login(OP_TOKEN);
+  const asOperator = await c.post("/api/trigger-check", { forge: "github", event: "issue-labeled", repository: "acme/web", actor: "write" }, { cookie: operator.cookie, [PERSON_HEADER]: "alice.operator" });
+  assert.match(asOperator.json().parts.result, /New automation for this event/);
 });
 
 test("a whole triggers file is a viewer read on a read-only console: bounded, never logged, audited or written, its answer escaped", async () => {
   const texts = [];
   const roles = [];
   const privateText = '{ "triggers": [ { "run": { "task": "private-file-text-must-not-be-logged <b>" } } ] }';
-  const c = await start({ config: { readOnly: true }, pageDeps: { triggersFileCheck: (text, { role }) => (texts.push(text), roles.push(role), { readers: ["receiver"], refusals: [{ readers: ["receiver"], reason: "its reason <script>" }], counts: null, notes: [], never: null, problem: null }) } });
+  const c = await start({ config: { readOnly: true }, pageDeps: { triggersFileCheck: (text, { role }) => (texts.push(text), roles.push(role), { readers: ["receiver"], refusals: [{ readers: ["receiver"], words: "Its reason <script>", said: null }], counts: null, notes: [], never: null, problem: null }) } });
   const { cookie } = await c.login(VIEW_TOKEN);
   const before = c.audit.rows.length;
   const res = await c.post("/api/triggers-file-check", { text: privateText }, { cookie, [PERSON_HEADER]: "vic.viewer" });

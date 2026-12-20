@@ -9,15 +9,17 @@
  * test runner in a process that only draws.
  */
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { NOW } from "../../../launch/fixture-deployment.mjs";
 import { parsePauseWindows } from "@edgehero/pi-dispatch/pause-windows";
-import { judgeDeploymentTriggers, triggersNeverOf } from "@edgehero/pi-dispatch/triggers-cli";
+import * as triggersCli from "@edgehero/pi-dispatch/triggers-cli";
+import * as nodeFs from "node:fs";
 import { makeAppliesReader } from "../../src/applies-view.mjs";
 import { matchTriggerEvent } from "../../src/trigger-check.mjs";
 import { loadPageData, renderPage } from "../../src/console/pages.mjs";
-import { fileCheckAnswer, neverPlaceOf, neverRuleOf } from "../../src/console/panels/event-check.mjs";
+import * as eventCheck from "../../src/console/panels/event-check.mjs";
+import { makeTriggersFileCheck } from "../../src/console/cli.mjs";
 
 /** The automations of the Automations cards' fixture, those an event on a forge can meet, and one an earlier rule always takes. */
 export const EVENT_CHECK_TRIGGERS = Object.freeze([
@@ -79,12 +81,9 @@ async function answerOf(input, { role, snapshot, path }) {
   return { ...result, never: reader.never(snapshot, role), ...(event !== null ? { meets: await reader.of(event.matched.index, snapshot, { role, event }) } : {}) };
 }
 
-/** A whole file judged as serve judges it (`cli.mjs` `triggersFileCheck`), in the deployment's folder. */
+/** A whole file judged by the function serve wires (`cli.mjs` `makeTriggersFileCheck`), in the deployment's folder. */
 export async function fileAnswerOf(text, { role = "operator", dir } = {}) {
-  const files = { env: { HOME: dir }, cwd: dir, platform: "linux", readEnv: (p) => readFileSync(p), readText: (p) => readFileSync(p, "utf8"), existsSync, now: () => NOW };
-  const judged = await judgeDeploymentTriggers({ text, ...files });
-  const never = judged.result ? triggersNeverOf(judged, { ...files, ruleOf: neverRuleOf, placeOf: neverPlaceOf }) : null;
-  return fileCheckAnswer({ result: judged.result ?? null, problem: judged.problem ?? null, never }, { role });
+  return makeTriggersFileCheck({ triggersCli, eventCheck, env: { HOME: dir }, dir, platform: "linux", fs: nodeFs, now: () => NOW })(text, { role });
 }
 
 /** The page for `role`, drawn by the console's own load, with an answer of each check where one is given. */
@@ -98,7 +97,7 @@ export async function eventCheckGolden({ role = "operator", readOnly = false, in
     // The box shows the file with its folders under /srv/pi, where the temp folder stands: a golden is the same on every run.
     Object.assign(data, { fileCheck: await fileAnswerOf(text, { role, dir }), fileCheckText: text.replaceAll(dir, "/srv/pi") });
   }
-  const rendered = await renderPage("trigger-check", { query: {}, session: { name: role === "operator" ? "ops" : "watcher", role }, data, readOnly });
+  const rendered = await renderPage("trigger-check", { query: {}, session: { name: role === "operator" ? "ops" : role === "agent" ? "agent-1" : "watcher", role }, data, readOnly });
   assert.equal(rendered.status, 200);
   const page = String(rendered.html);
   // Never in what the server answers; the box holds the person's own paste, which a browser keeps there and no answer echoes.
@@ -132,5 +131,10 @@ export const EVENT_CHECK_DRAW = Object.freeze({
   "event-check-file-refused.operator": () => eventCheckGolden({ file: REFUSED_FILE }),
   "event-check-file-taken.viewer": () => eventCheckGolden({ role: "viewer", file: TAKEN_FILE }),
   "event-check-file-invalid.viewer": () => eventCheckGolden({ role: "viewer", file: '{ "version": 21, "triggers": [ { "on": ' }),
+  // A viewer's whole file names a folder the console's host does not have: the worker's folder checks are an operator's.
+  "event-check-file-folders.viewer": () => eventCheckGolden({ role: "viewer", file: (dir) => triggersText(dir, [{ name: "Docs folder", on: { type: "cron", id: "docs-folder", pattern: "0 5 * * *" }, run: { kind: "local", folder: "/no/such/dir", flow: "docs", task: "PRIVATE TASK CANARY" } }]) }),
+  "event-check-file-folders.operator": () => eventCheckGolden({ file: (dir) => triggersText(dir, [{ name: "Docs folder", on: { type: "cron", id: "docs-folder", pattern: "0 5 * * *" }, run: { kind: "local", folder: "/no/such/dir", flow: "docs", task: "PRIVATE TASK CANARY" } }]) }),
+  // An agent's session: the page, an event's answer, and a whole file's (its readers and counts, never a reason).
+  "event-check-agent.viewer": () => eventCheckGolden({ role: "agent", input: LABEL(["pi:fix-billing"]), file: REFUSED_FILE }),
 });
 export const EVENT_CHECK_PANEL_STATES = Object.freeze(Object.keys(EVENT_CHECK_DRAW));

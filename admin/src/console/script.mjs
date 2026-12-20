@@ -4091,7 +4091,10 @@ ${FIT_JS}
     var fileMax = Number(fileForm.getAttribute("data-max-bytes")) || 0;
     var fileSeq = 0;
     var fileBusy = false;
+    // Whether the box's text is the one the answer below it is of: an edit makes it another file's.
+    var fileAnswered = false;
     function fileSay(text) {
+      fileAnswered = false;
       var line = document.createElement("p");
       line.className = "wf-say";
       line.textContent = text;
@@ -4124,6 +4127,7 @@ ${FIT_JS}
         else if (r.status === 413) fileSay("The file is too large to send here. The file is still in the box.");
         else if ((r.status === 200 || r.status === 400) && r.body && typeof r.body.html === "string") {
           fileAnswer.innerHTML = r.body.html;
+          fileAnswered = true;
           if (typeof fileAnswer.focus === "function") fileAnswer.focus();
         } else fileSay("The check is unavailable. The file is still in the box; try again.");
       }).catch(function () {
@@ -4135,19 +4139,23 @@ ${FIT_JS}
       });
     }
     fileForm.addEventListener("submit", function (ev) { ev.preventDefault(); fileSend(); });
-    if (fileText) fileText.addEventListener("input", function () { if (!fileBusy) return; fileSeq++; fileBusy = false; fileForm.removeAttribute("aria-busy"); fileSay("The file changed. Check it again."); });
+    if (fileText) fileText.addEventListener("input", function () {
+      if (fileBusy) { fileSeq++; fileBusy = false; fileForm.removeAttribute("aria-busy"); fileSay("The file changed. Check it again."); }
+      else if (fileAnswered) fileSay("The file changed since its check. Check it again.");
+    });
     if (fileChoose && filePick) {
       fileChoose.addEventListener("click", function () { filePick.click(); });
       filePick.addEventListener("change", function () {
         var chosen = filePick.files && filePick.files[0];
         if (!chosen) return;
-        if (fileMax > 0 && chosen.size > fileMax) { fileSay("The file is larger than " + (fileMax / 1048576) + " MiB, so it was not read."); return; }
-        if (typeof chosen.text !== "function") { fileSay("This browser cannot read a chosen file. Paste it instead."); return; }
+        // Cleared each time, so the same file chosen again (smaller now, or read at last) is a change again.
+        if (fileMax > 0 && chosen.size > fileMax) { filePick.value = ""; fileSay("The file is larger than " + (fileMax / 1048576) + " MiB, so it was not read."); return; }
+        if (typeof chosen.text !== "function") { filePick.value = ""; fileSay("This browser cannot read a chosen file. Paste it instead."); return; }
         chosen.text().then(function (text) {
           if (fileText) fileText.value = text;
           filePick.value = "";
           fileSend();
-        }).catch(function () { fileSay("The file could not be read. Paste it instead."); });
+        }).catch(function () { filePick.value = ""; fileSay("The file could not be read. Paste it instead."); });
       });
     }
     var fileControls = fileForm.querySelectorAll("textarea, button");
