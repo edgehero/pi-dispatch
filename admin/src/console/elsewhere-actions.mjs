@@ -23,11 +23,13 @@ import { triggersFileFacts } from "@edgehero/pi-dispatch/triggers-file";
 import { authoredCron } from "@edgehero/pi-dispatch/schedules";
 import { cronFingerprint } from "@edgehero/pi-dispatch/fingerprint";
 import { planTriggerFireElsewhere } from "../trigger-fire.mjs";
-import { elsewhereReasonWords } from "./elsewhere-words.mjs";
+import { elsewhereReasonWords as wordsOf } from "./elsewhere-words.mjs";
+import { hostReasonWords } from "./host-actions.mjs";
 import { plural } from "./confirm-view.mjs";
 import { shownPath } from "./panels/common.mjs";
 
-export { elsewhereReasonWords };
+/** What a refusal says in a preview or a Confirm: this work's own words, else the host operations' (`hostReasonWords`). */
+export const elsewhereReasonWords = (reason, ctx = {}) => wordsOf(reason, ctx, (r, c) => hostReasonWords(r, c));
 export const ELSEWHERE_ACTION_NAMES = Object.freeze(["trigger-fire-elsewhere", "triggers-copy", "resident-log-read"]);
 const OP_OF = Object.freeze({ "trigger-fire-elsewhere": "cron-fire", "triggers-copy": "triggers-copy", "resident-log-read": "resident-log" });
 const WORKER_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;

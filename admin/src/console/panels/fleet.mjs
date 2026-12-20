@@ -718,7 +718,7 @@ function schedulesApart(s, v) {
   }
   if (copy === null && lines.length === 0) return null;
   const held = copy === null ? null : html`${ui.banner({ status: "attention", sm: true, title: SCHEDULES_APART_WORDS.held, body: SCHEDULES_APART_WORDS.heldBody })}${copyActs(v, copy)}`;
-  return html`<div class="pp-pad"><h3 class="run-sub">${SCHEDULES_APART_WORDS.heading}</h3>${held}${lines.length > 0 ? html`<ul class="wf-next">${lines}</ul>` : null}</div>`;
+  return html`<div class="pp-pad"><h3 class="wf-h3">${SCHEDULES_APART_WORDS.heading}</h3>${held}${lines.length > 0 ? html`<ul class="wf-next">${lines}</ul>` : null}</div>`;
 }
 const listedNames = (items) => (items.length <= 1 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`);
 

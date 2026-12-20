@@ -1,8 +1,20 @@
 /**
  * What a refusal of work on other machines says (issue #1359 row 11), by the machine's closed reason: a leaf the actions and the
- * pages both read, so the words a preview refuses with and the words a page says of a request that was refused are one.
+ * pages both read, so the words a preview refuses with and the words a page says of a request that was refused are one. A leaf
+ * on purpose: the panels import it, and the host operations' words (`host-actions.mjs`) reach the page table through the action
+ * table, so the actions hand those in as `fallback` and a page says the few an apply can meet itself (`APPLY_WORDS`).
  */
-import { hostReasonWords } from "./host-actions.mjs";
+
+/** What an apply of one of these can meet besides their own reasons, said on the page that follows it. */
+const APPLY_WORDS = Object.freeze({
+  "plan-stale": (host) => `${host} changed since the preview, so nothing was done. Preview it again.`,
+  expired: (host) => `The request waited too long before ${host}'s worker took it, so it did nothing. Preview it again.`,
+  "wrong-host": () => "The request reached another host's worker, which did nothing. Preview it again.",
+  "backup-running": (host) => `A backup or a restore is running on ${host} now, so nothing was done. Try again once it has ended.`,
+  unavailable: (host) => `${host}'s worker could not do it just now. Nothing was changed; try again.`,
+  "invalid-request": () => "The request did not hold to the host request contract, so nothing was done.",
+});
+const applyWords = (reason, { host }) => (APPLY_WORDS[reason] ?? ((h) => `${h} answered ${reason}; nothing was changed.`))(host);
 
 /** What each operation is called where an older worker does not know it, and how it is done on that machine instead. */
 const OLDER_WORDS = Object.freeze({
@@ -13,9 +25,9 @@ const OLDER_WORDS = Object.freeze({
 
 /**
  * What a refusal of work on other machines says, by the machine's closed reason: what happened, and what to do. Anything
- * else is the host operations' own words (`hostReasonWords`).
+ * else is `fallback`'s: the host operations' own words (`hostReasonWords`) where the actions ask, a page's few where it does.
  */
-export function elsewhereReasonWords(reason, { host = "the machine", version = null, op = null, id = null, name = null } = {}) {
+export function elsewhereReasonWords(reason, { host = "the machine", version = null, op = null, id = null, name = null } = {}, fallback = applyWords) {
   if (reason === "unsupported" && OLDER_WORDS[op]) {
     const [what, how] = OLDER_WORDS[op](host, { id, name });
     return `${host}'s worker${version ? ` (version ${version})` : ""} is from a release before this, and answered that it takes no ${what} from another machine's console, so nothing was done. ${how}`;
@@ -40,6 +52,6 @@ export function elsewhereReasonWords(reason, { host = "the machine", version = n
     "segment-unknown": `${host} has no such segment log of ${name ?? "it"} now: the reaper may have taken it.`,
     "logs-unreadable": `${name ?? "Its"}'s logs on ${host} could not be read: its folder, or something where a log belongs that is not a plain file, so none of it was read.`,
   };
-  return own[reason] ?? hostReasonWords(reason, { host, version, op });
+  return own[reason] ?? fallback(reason, { host, version, op });
 }
 
