@@ -10436,7 +10436,7 @@ test("a resident's entry and the fleet chat's switch through the ticket, audit a
   const p = await c.act("resident-add", add);
   assert.equal(p.status, 200, p.text);
   assert.deepEqual(JSON.parse(read(paths.triggersPath)), original, "a preview writes nothing");
-  assert.match(p.json().summary.join(" "), /Add resident triage-desk.*mini1, starts it on its next tick, holding up to \$0\.30/);
+  assert.match(p.json().summary.join(" "), /Add triage-desk.*mini1, starts it on its next tick, holding up to \$0\.30/);
   const added = await c.both("resident-add", add);
   assert.equal(added.confirm.status, 200, added.confirm.text);
   const entry = JSON.parse(read(paths.triggersPath)).residents["triage-desk"];

@@ -17,7 +17,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { SPEND_DRAW } from "./spend-goldens.mjs";
 import { FLEET_DRAW } from "./fleet-goldens.mjs";
-import { OVERVIEW_PINS, RESIDENTS_DRAW, RESIDENTS_PAIR_FILE } from "./residents-goldens.mjs";
+import { MESSAGES_FILE, OVERVIEW_PINS, RESIDENTS_DRAW, RESIDENTS_PAIR_FILE } from "./residents-goldens.mjs";
 import { RESIDENT_CHANGE_AT } from "../../src/console/panels/resident-edit.mjs";
 import { ARTIFACT_DRAW } from "./artifact-goldens.mjs";
 import { CHAT_ANSWER_CONV, CHAT_CONV, CHAT_DRAW, chatService } from "./chat-goldens.mjs";
@@ -1062,6 +1062,17 @@ function fileFormWorld({ catalogHeld = null } = {}) {
   return actionWorld({ catalogHeld, fileForms: createFileFormActions({ paths, now: () => NOW }), residentEntries: createResidentEntryActions({ paths, now: () => NOW, readHosts, workerName: "build3" }) });
 }
 /**
+ * Issue #1359: the triggers file the Edit tab's page draws triage from (`resident-edit.operator`, `MESSAGES_FILE`), previewed
+ * through the real planner, so the form and its change are of the one entry, with the digest the page drew.
+ */
+function residentFormWorld({ catalogHeld = null } = {}) {
+  const dir = tempDir("panel-goldens-resident-form-");
+  const triggersPath = join(dir, "triggers.json");
+  nodeFs.writeFileSync(triggersPath, triggersFileText([], MESSAGES_FILE));
+  return actionWorld({ catalogHeld, residentEntries: createResidentEntryActions({ paths: { triggersPath }, now: () => NOW, workerName: "build3" }) });
+}
+const TRIAGE_DIGEST = residentEntryDigestOf(MESSAGES_FILE.residents.triage);
+/**
  * Issue #1359: triage and labeler, a pair by their exchange and their messages, ops-desk which triage may message, and
  * archivist alone, as one triggers file (`RESIDENTS_PAIR_FILE`), previewed through the real planner and action table.
  */
@@ -1174,15 +1185,15 @@ const FILE_FORM_CONFIRM = Object.freeze({
   // a widening on its own line; a value the loader refuses, in the planner's words; a model its sign-in does not offer, said and
   // still confirmable; and adding one from nothing, its preview under the form, and the name the page holds refused.
   "resident-edit-preview.operator": async () => {
-    const answer = await fileFormWorld().preview("resident-edit", { name: "triage", dayHoldUsd: "5.00", egress: ["api.anthropic.com", "api.github.com"], expectedDigest: residentEntryDigestOf(FF_RESIDENT) });
+    const answer = await residentFormWorld().preview("resident-edit", { name: "triage", dayHoldUsd: "5.00", egress: ["openrouter.ai", "api.openai.com", "api.github.com"], expectedDigest: TRIAGE_DIGEST });
     return openSlotIn(String(await RESIDENTS_DRAW["resident-edit.operator"]()), `<div id="${RESIDENT_CHANGE_AT}"></div>`, answerHtml(answer, 200, "a resident's egress widened"));
   },
   "resident-edit-refused.operator": async () => {
-    const answer = await fileFormWorld().preview("resident-edit", { name: "triage", cpus: "0", expectedDigest: residentEntryDigestOf(FF_RESIDENT) });
+    const answer = await residentFormWorld().preview("resident-edit", { name: "triage", cpus: "0", expectedDigest: TRIAGE_DIGEST });
     return openSlotIn(String(await RESIDENTS_DRAW["resident-edit.operator"]()), `<div id="${RESIDENT_CHANGE_AT}"></div>`, answerHtml(answer, 409, "a size the loader refuses"));
   },
   "resident-model-not-offered.operator": async () => {
-    const answer = await fileFormWorld({ catalogHeld: () => [{ provider: "openai", kind: "subscription" }] }).preview("resident-edit", { name: "triage", models: ["openai/gpt-5-nano"], egress: ["api.openai.com"], expectedDigest: residentEntryDigestOf(FF_RESIDENT) });
+    const answer = await residentFormWorld({ catalogHeld: () => [{ provider: "openai", kind: "subscription" }] }).preview("resident-edit", { name: "triage", models: ["openai/gpt-5-nano"], egress: ["api.openai.com"], expectedDigest: TRIAGE_DIGEST });
     return openSlotIn(String(await RESIDENTS_DRAW["resident-edit.operator"]()), `<div id="${RESIDENT_CHANGE_AT}"></div>`, answerHtml(answer, 200, "a model its sign-in does not offer"));
   },
   "resident-add-preview.operator": async () => {

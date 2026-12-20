@@ -1101,7 +1101,7 @@ A secret's reference is never shown back: its names are, and the whole of it is 
 What a person changes is counted in a bar under the groups, in words, with **Preview the change** and **Discard**. The
 preview stands beside the groups: each change in words, each widening on its own line, then its lines in the file, folded,
 and its Undo, which puts the entry back. A field emptied is taken out of the entry, to its default, and so is a group
-emptied whole (Restarts, Reads and hears, Messages); hosts emptied leave it no host at all, its models' neither. A value the
+emptied whole (Restarts, Reads and hears, Messages); hosts emptied leave it no host at all, not even its models'. A value the
 loader refuses is said under the field it names, in the planner's words, and nothing is written; so is an entry changed
 since the page was drawn. Its worker restarts it from the new entry in a new segment, which may reserve from its day hold,
 so the Confirm is a paid one, as Resume and Restart are; one whose entry names no model says it spends nothing, and its
