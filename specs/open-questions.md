@@ -3280,7 +3280,10 @@ adversarial passes did.
     allowance, and one on a model outside the plan, are read from Google's structured answer as pi 1.9.0's own
     classifier reads it (`INT-RUNNER-EXIT-CODE-PROTOCOL`, "The Google AI Ultra plan's quota details"): a QuotaFailure
     limit of 0 is a model outside the plan, a quota id naming a month, 30 days, a week or a day is the allowance, and a
-    `Retry-After` of 300 seconds or more is a reset. Measured against pi's code and stubbed bodies only. Not measured:
+    `Retry-After` of 300 seconds or more is a reset. AMENDED 2026-12-20. Live terminal evidence showed
+    the monthly third-party allowance sentence alongside a short retry time and no recognized allowance id.
+    The body was not retained. Reproduced with stubbed responses against pi 1.10.0 and covered by
+    `image/runner/test/provider-failure-plan.test.mjs`. Still unmeasured:
     the quota ids Google names (the stubs use ids such as `GenerateRequestsPerMonthPerUser`, which match pi's pattern
     and are not Google's known ids), whether a zero limit is how Google answers a model outside the plan, whether a
     `Retry-After` comes with the allowance and how far ahead (with none, one job retests the connection every six
@@ -3514,5 +3517,6 @@ adversarial passes did.
 | 2026-12-10 (#1397: the Google AI Ultra plan's quota evidence) | **`OQ-064` AMENDED**, its quota item: the allowance and a model outside the plan are now read from Google's structured answer as pi's classifier reads it (a zero limit, a month to day quota id, a `Retry-After` of at least 300 s), against stubs only; what stays unmeasured: Google's real quota ids, whether a zero limit is its answer for a model outside the plan, whether and how far ahead a `Retry-After` comes with the allowance (with none, a six-hour retest until the month turns), the allowance in a 200 stream, and the per-minute answer beside it. Status UNCHANGED, OPEN. |
 | 2026-12-10 (#1397: the plan's calls at the Gemini API list price) | **`OQ-064` AMENDED**, its allowance item: a plan call is now counted at the Gemini API list price of the same model id, applied to the counts the plan's answer reports, so `run.maxSubscriptionUsd` and a resident's day hold hold the plan; the refusal `auth-allowance-unmeasured` is gone. What a live account would still settle: whether the plan reports the same counts as the Gemini API for one request (its thinking tokens included), and whether the two price lists move apart. UNCHANGED, checked: the other items and what would close it. |
 | 2026-12-13 (#1309 part 4, closed items) | **`OQ-060` AMENDED**, still OPEN: an Azure DevOps work item's close is not seen at pickup either, so a job that waited on one starts, with a log line that says so, and so does one whose work item is gone. |
+| 2026-12-20 (Google plan retest) | `OQ-064` AMENDED, still open. Record the observed failure without inferring an exact reset or an unseen quota id. |
 | 2026-12-13 (#1357, a task's page) | **`OQ-051` AMENDED**, words only, still OPEN: the card that shows the locked step is `WorkTask` now, and the rules' page draws it. |
 | 2026-12-19 (#1397, Google AI Ultra card) | `OQ-064` AMENDED, still OPEN: compare the card's weekly estimate with the grant lifetime on a real account. |

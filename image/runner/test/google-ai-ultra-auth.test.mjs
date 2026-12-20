@@ -542,9 +542,9 @@ test("the real runner to admission: the plan's monthly allowance pauses the Goog
 		const blocked = await world.runtime.check({ ...PLAN_JOB, model, models: [`${PROVIDER}/${model}`] });
 		assert.deepEqual([blocked.ok, blocked.managed, blocked.reason, blocked.wait, blocked.until, blocked.connection], [false, true, "subscription-quota", "subscription-quota", failure.resetAt, "ultra"], `${model}: the whole connection waits for the reset, every plan model with it`);
 	}
-	// The same refusal with only Google's short default Retry-After names no reset: the connection is retested by one job
+	// The monthly sentence alone with a short default Retry-After names no reset: the connection is retested by one job
 	// six hours later, the model cooldown's ceiling.
-	const unreset = await googleRunnerJob(tempDir("google-ai-ultra-allowance-"), { refusal: planRefusal([planViolation("GenerateRequestsPerMonthPerUser", "1000")], { "retry-after": "30" }) });
+	const unreset = await googleRunnerJob(tempDir("google-ai-ultra-allowance-"), { refusal: planRefusal([], { "retry-after": "30" }) });
 	const open = parseExitProviderFailure(unreset.exitText);
 	assert.deepEqual(open, { kind: "quota-exhausted", subscriptionCode: "plan_allowance_exhausted", subscriptionProvider: PROVIDER });
 	const later = Date.now();

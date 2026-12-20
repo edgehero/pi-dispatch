@@ -1,7 +1,7 @@
 // Issue #1397: the Google AI Ultra plan's quota evidence. pi 1.9.0's google-interactions api tells a per-minute limit, the
 // plan's monthly allowance (one pool every plan model shares) and a model outside the plan apart from Google's answer,
-// and keeps only Google's message on the terminal message. The observer reads the same answer's structured details, never
-// the message. Every Google body here is a stub in the three shapes pi parses (google-interactions-errors.js
+// and keeps only Google's message on the terminal message. The observer accepts one exact lead sentence in the measured
+// error beside the structured details. Every Google body here is a stub in the three shapes pi parses (google-interactions-errors.js
 // `parseErrorBody`); the quota ids and Retry-After values a live account sends are not measured (OQ-064).
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -22,9 +22,9 @@ const DAY = 86_400_000;
 const PROVIDER = "google-ai-ultra";
 const MODEL = "gemini-4-hydrogen";
 const PLAN = { subscriptionCode: PLAN_ALLOWANCE_CODE, subscriptionProvider: PROVIDER };
-// Google's words, which no evidence may carry or be read from: the allowance sentence pi matches
-// (`ALLOWANCE_MESSAGE`), so a reader of the message would take every body below as the allowance.
-const WORDS = "You've reached your monthly Google AI Ultra allowance in third-party apps. (never read)";
+// The pin's broader matcher accepts the quote too. Only the exact first sentence marks a plan refusal here.
+const MONTHLY_MESSAGE = "You've reached your monthly Google AI Ultra allowance in third-party apps.";
+const WORDS = `Example: ${MONTHLY_MESSAGE} (never read)`;
 const quotaFailure = (...violations) => ({ "@type": "type.googleapis.com/google.rpc.QuotaFailure", violations });
 const violation = (quotaId, quotaValue) => ({ quotaMetric: "generativelanguage.googleapis.com/per_user_requests", quotaId, ...(quotaValue === undefined ? {} : { quotaValue }) });
 const RETRY_37S = { "@type": "type.googleapis.com/google.rpc.RetryInfo", retryDelay: "37s" };
@@ -87,8 +87,8 @@ const TABLE = [
 	["a per-minute violation with a retry delay", status([quotaFailure(PER_MINUTE), RETRY_37S]), { retryAfter: "20" }, { kind: "rate-limited", resetAt: NOW + 37 * SECOND }],
 	["a retry delay alone", status([RETRY_37S]), {}, { kind: "rate-limited", resetAt: NOW + 37 * SECOND }],
 	["a short Retry-After alone", status(), { retryAfter: "20" }, { kind: "rate-limited", resetAt: NOW + 20 * SECOND }],
-	// The message is never read: Google's allowance sentence with no details is no allowance.
-	["the allowance sentence and nothing else", status(), {}, { kind: "quota-exhausted" }],
+	// A quotation in another message is not enough.
+	["an embedded quotation without details", status(), {}, { kind: "quota-exhausted" }],
 	// A refused credential is no evidence: it stays a credential refusal by pi's message (outcome.mjs).
 	["a 401", { code: 401, message: "Request had invalid authentication credentials.", status: "UNAUTHENTICATED" }, { code: 401 }, null],
 	["a 403", { code: 403, message: "Request had insufficient authentication scopes.", status: "PERMISSION_DENIED", details: [quotaFailure(MONTHLY)] }, { code: 403 }, null],
@@ -126,7 +126,7 @@ test("issue #1397: every row of the plan's evidence table, in each of pi's three
 	}
 });
 
-test("issue #1397: a forged body with Google's allowance sentence and no details pauses nothing: provider prose is never evidence", { skip }, async () => {
+test("issue #1397: quoting the allowance sentence inside another message cannot pause the connection", { skip }, async () => {
 	assert.deepEqual(googleInteractionsEvidence(status(), { now }), { googleQuota: "short" });
 	assert.deepEqual(googleInteractionsEvidence({ code: 429, message: WORDS }, { status: 429, retryAfter: 20, now }), { googleQuota: "short", resetAt: NOW + 20 * SECOND });
 	const plan = await planRuntime();
@@ -135,6 +135,30 @@ test("issue #1397: a forged body with Google's allowance sentence and no details
 		assert.match(got.terminal.errorMessage, /monthly Google AI Ultra allowance/, "pi itself reads the sentence as the allowance");
 		assert.deepEqual(got.failure, expected, `${shape} ${JSON.stringify(options)}: the model's limit alone, no code, no provider`);
 	}
+});
+
+test("a measured Ultra monthly refusal survives a short retry hint and a missing quota id", { skip }, async () => {
+	const plan = await planRuntime();
+	const error = status([RETRY_37S], `${MONTHLY_MESSAGE} Switch to a Gemini API key.`);
+	for (const shape of Object.keys(SHAPES)) {
+		const got = await planCall(plan, refusal(shape, error, { retryAfter: "30" }));
+		assert.deepEqual(got.failure, { kind: "quota-exhausted", ...PLAN }, shape);
+		assert.equal(JSON.stringify(got.measured).includes(MONTHLY_MESSAGE), false);
+	}
+	const streamed = await planCall(plan, streamFailing(error));
+	assert.deepEqual(streamed.failure, { kind: "quota-exhausted", ...PLAN });
+});
+
+test("only the exact monthly lead sentence on a measured quota response can supply the missing evidence", () => {
+	const read = (message, details = [], retryAfter = 30) => googleInteractionsEvidence(status(details, message), { now, retryAfter });
+	assert.deepEqual(read(MONTHLY_MESSAGE), { googleQuota: "allowance" });
+	assert.deepEqual(read(MONTHLY_MESSAGE, [], 300), { googleQuota: "allowance", resetAt: NOW + 300 * SECOND });
+	assert.deepEqual(read(MONTHLY_MESSAGE, [quotaFailure(violation("PerMinute", 0))]), { googleQuota: "not-on-plan" });
+	for (const other of [WORDS, MONTHLY_MESSAGE.slice(0, -1), MONTHLY_MESSAGE + "fake", "Monthly limit reached", { message: MONTHLY_MESSAGE }]) {
+		assert.deepEqual(read(other), { googleQuota: "short", resetAt: NOW + 30 * SECOND });
+	}
+	assert.equal(googleInteractionsEvidence({ code: 403, message: MONTHLY_MESSAGE }, { now }), null);
+	assert.deepEqual(googleInteractionsEvidence(Object.assign(Object.create({ message: MONTHLY_MESSAGE }), { code: 429 }), { now }), { googleQuota: "short" });
 });
 
 test("issue #1397: the plan's 200 stream is read for the error event pi fails the call on, with no reset", { skip }, async () => {
@@ -185,7 +209,7 @@ test("issue #1397: a plan 429 whose body cannot be read keeps no reset and pause
 	}
 });
 
-test("issue #1397: googleInteractionsEvidence reads a quota's details alone, within bounds, and never the message", () => {
+test("issue #1397: googleInteractionsEvidence bounds quota details and rejects unrelated wording", () => {
 	const read = (error, extra = {}) => googleInteractionsEvidence(error, { now, ...extra });
 	assert.equal(GOOGLE_PLAN_RESET_MIN_SECONDS, 300, "pi's MIN_RESET_SECONDS");
 	assert.equal(read(null), null);
@@ -216,7 +240,7 @@ test("issue #1397: googleInteractionsEvidence reads a quota's details alone, wit
 	// Own fields only: a parsed body is the provider's.
 	assert.equal(read(Object.create(status([quotaFailure(MONTHLY)]))), null);
 	assert.deepEqual(read(status([Object.assign(Object.create({ "@type": "type.googleapis.com/google.rpc.QuotaFailure" }), { violations: [MONTHLY] })])), { googleQuota: "short" });
-	// The message is never read, whatever it says.
+	// A generic upgrade hint alone still cannot pause the plan.
 	assert.deepEqual(read(status([], "Rate limit exceeded for model gemini-4-hydrogen (limit: 0 requests per month). Please upgrade your tier.")), { googleQuota: "short" });
 });
 
@@ -230,7 +254,7 @@ test("issue #1397: a plan 429 is read from a clone, within 64 KiB, in pi's three
 	assert.equal(await googleInteractionsFailureFromResponse(new Response(body, { status: 503 }), { now }), null, "only a 429");
 	assert.equal(await googleInteractionsFailureFromResponse(new Response(JSON.stringify({ error: status([], "m".repeat(65_536)) }), { status: 429 }), { now }), null, "past 64 KiB: not read");
 	assert.equal(await googleInteractionsFailureFromResponse(new Response("event: error\n\n", { status: 429 }), { now }), null);
-	// The details are read only beside a string message, as pi reads them; its type is asked, never its text.
+	// The details are read only beside a string message, as pi reads them.
 	for (const message of [undefined, 42, null, ["x"], { text: WORDS }]) {
 		const error = { code: 429, status: "RESOURCE_EXHAUSTED", ...(message === undefined ? {} : { message }), details: [quotaFailure(MONTHLY)] };
 		assert.deepEqual(await googleInteractionsFailureFromResponse(new Response(JSON.stringify({ error }), { status: 429, headers: { "retry-after": "900" } }), { now }), { googleQuota: "short", resetAt: NOW + 900 * SECOND }, JSON.stringify(message));
