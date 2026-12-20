@@ -3996,7 +3996,9 @@ export async function readTriggerSkew({ index, waiting, triggersPath, lookupJob,
       // where it is not (`own: false`), never with the job's data.
       const matched = job.data?.trigger?.matched;
       const own = byEntry ? ours === "own" : matched === undefined ? cronId === null || isCronTriggerOf(entries[index], job.data) : matched?.index !== index || isForgeTriggerOf(entries, entries[index], job.data);
-      queued.push({ ...Object.fromEntries(["jobId", "queue", "state", "bucket", "why", "dueAt", "queuedAt", "project", "host", "holder"].filter((k) => Object.hasOwn(row, k)).map((k) => [k, row[k]])), ...(own ? {} : { own: false }), ...(ours === "alike" ? { alike: true } : {}) });
+      queued.push({ ...Object.fromEntries(["jobId", "queue", "state", "bucket", "why", "dueAt", "queuedAt", "project", "host", "holder"].filter((k) => Object.hasOwn(row, k)).map((k) => [k, row[k]])), ...(own ? {} : { own: false }), ...(ours === "alike" ? { alike: true } : {}), ...(ours === "orphan" ? { orphan: true } : {}) });
+      // A job no entry matches is named, never judged: no change to this entry's row could refuse it.
+      if (ours === "orphan") return;
       // The worker's gates in its order: a job two of them refuse is named once, by the earlier. One a gate settles (an
       // answer the question check binds) ends there and is no row; one a gate cannot answer for (a read that failed, a file
       // or record a newer release wrote) is retried or held there: the read is incomplete, and the job is not named. The
@@ -4018,7 +4020,9 @@ export async function readTriggerSkew({ index, waiting, triggersPath, lookupJob,
  * Whether a job in line is the entry at `index`'s, by what queued it (a delete's read, issue #1359 row 4): `"own"`; `"alike"`
  * for one this entry and another in the file both match, which may be either's (two entries alike, or one moved by hand);
  * `"other"` for one this row's number matched that another entry queued (one that stood here before a row above it was
- * deleted, or this entry before an edit); false for none of its; null where a record it needs could not be read. A row's
+ * deleted, or this entry before an edit); `"orphan"` for a forge job no entry in the file matches (its entry deleted, or
+ * edited since it was queued), which every delete names, since nothing else will; false for another entry's; null where a
+ * record it needs could not be read. A row's
  * number moves when a row above it is deleted, so the entries that match a job are looked for in the whole file, by the
  * worker's identity rules (`forgeTriggerMismatch`), a comment entry owning a comment job by its type and phrase whatever flow
  * the comment chose (a flow another rule routed may be gone). A schedule's job is found by its id (`isCronTriggerOf`), and a
@@ -4034,12 +4038,14 @@ async function entrysJob(data, { entries, index, cronId, approvalStore }) {
     const m = d?.trigger?.matched;
     if (m === null || typeof m !== "object" || !Number.isSafeInteger(m.index)) return false;
     const owners = entries.flatMap((e, i) => (owns(e, d) ? [i] : []));
+    if (owners.length === 0) return "orphan";
     if (!owners.includes(index)) return m.index === index ? "other" : false;
     return owners.length === 1 ? "own" : "alike";
   };
   if (data?.trigger?.matched === undefined) return cronId !== null && cronJobId(data) === cronId ? (isCronTriggerOf(entry, data) ? "own" : "other") : false;
   const direct = claims(data);
-  if (direct !== false || typeof data?.approvalRequestId !== "string") return direct;
+  // A reply to an approval is its request's job's, whatever comment rule queued it, or whether one still matches it.
+  if ((direct !== false && direct !== "orphan") || typeof data?.approvalRequestId !== "string") return direct;
   if (typeof approvalStore?.read !== "function") return null;
   const got = await approvalStore.read(data.approvalRequestId);
   if (got?.ok !== true) return null;

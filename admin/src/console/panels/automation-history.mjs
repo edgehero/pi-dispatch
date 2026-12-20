@@ -216,7 +216,8 @@ export function historyLine(view) {
   // Its own jobs, counted; one its row's number matched that another entry queued (`own: false`: the automation that stood
   // at this row before a row above it was deleted, or this one before an edit) is named apart, and its Delete keeps it.
   const queued = all.filter((q) => q?.own !== false);
-  const others = all.filter((q) => q?.own === false);
+  // A job no entry matches is on every Delete's preview, and no automation's In line.
+  const others = all.filter((q) => q?.own === false && q?.orphan !== true);
   const floor = d.queuedIncomplete === true ? waitingFloor(view?.data?.snapshot?.waiting) : null;
   const subN = `${d.queuedIncomplete === true ? "at least " : ""}${count(queued.length)}`;
   // One this entry and another alike both match (`alike`) may be either's: named the same way, and never counted.

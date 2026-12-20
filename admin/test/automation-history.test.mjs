@@ -262,4 +262,8 @@ test("In line counts its own jobs: one its row's number matched that another ent
   const only = await drawHistory({ skew: { ...skew, queued: skew.queued.slice(1) } });
   assert.match(wordsOf(panelOf(only, "p-wah-line")), /^In line 0 Nothing of it waits in line\. 1 other job/);
   assert.match(wordsOf(panelOf(only, "p-wah-delete")), /Nothing of it is in line\./);
+  // A job no automation in the file matches is every Delete's to name, and no automation's In line.
+  const orphan = await drawHistory({ skew: { ...skew, queued: [skew.queued[0], { jobId: "gh-o1", queue: "pi-jobs", own: false, orphan: true }] } });
+  assert.match(wordsOf(panelOf(orphan, "p-wah-line")), /^In line 1 /);
+  assert.doesNotMatch(wordsOf(panelOf(orphan, "p-wah-line")), /gh-o1|other job/);
 });

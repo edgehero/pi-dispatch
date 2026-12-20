@@ -803,7 +803,7 @@ const keptWhy = (text) => String(text).replace(/;?\s*nothing was changed\.?$/i, 
  * whole; else `{ rows, mine, others }`, each row with what the queue says of it.
  */
 async function deleteLineOf(ctx, at, entry) {
-  if (entry?.run?.kind === "local" && entry?.on?.type !== "cron") return { local: true, rows: [], mine: [], others: [], alike: [] };
+  if (entry?.run?.kind === "local" && entry?.on?.type !== "cron") return { local: true, rows: [], mine: [], others: [], alike: [], orphans: [] };
   const s = await snapshotOf(ctx);
   if (!s.snapshot) return s;
   const waiting = s.snapshot.waiting;
@@ -813,7 +813,7 @@ async function deleteLineOf(ctx, at, entry) {
   if (skew === null || skew.incomplete === true || !Array.isArray(skew.queued)) return { refusal: DELETE_LINE_UNREAD, status: 503 };
   const byId = new Map((waiting.rows ?? []).map((r) => [r?.jobId, r]));
   const rows = skew.queued.filter((r) => typeof r?.jobId === "string").map((r) => ({ ...byId.get(r.jobId), ...r }));
-  return { snapshot: s.snapshot, rows, mine: rows.filter((r) => r.own !== false), others: rows.filter((r) => r.own === false && r.alike !== true), alike: rows.filter((r) => r.alike === true) };
+  return { snapshot: s.snapshot, rows, mine: rows.filter((r) => r.own !== false), others: rows.filter((r) => r.own === false && r.alike !== true && r.orphan !== true), alike: rows.filter((r) => r.alike === true), orphans: rows.filter((r) => r.orphan === true) };
 }
 
 /** The runs of the automation that wait for a person now: a question or an approval its deletion ends (`triggerDetailOf`). */
@@ -874,6 +874,8 @@ function automationDeleteAction() {
         ...line.others.map((r) => `${lineJobName(r)} was queued by an entry this row no longer holds, as it stood before an edit or before a row above it was deleted: it is not cancelled`),
         // Issue #1359 row 4: a job this automation and another alike both match may be either's: never cancelled for it.
         ...line.alike.map((r) => `${lineJobName(r)} matches this automation and another one alike, so it may be the other's: it is not cancelled, and may still run`),
+        // A job no entry in the file matches (its entry deleted, or edited since it was queued): every delete names it.
+        ...line.orphans.map((r) => `${lineJobName(r)} matches no automation in the file; it is not cancelled and may still run`),
         "Tasks that started finish",
         ...asking.map((r) => `${typeof r.target === "string" ? `${shortItem(r.target)} (${r.jobId})` : r.jobId} waits for a person: its question or approval ends with the automation, and an answer starts no run`),
         renumberedLine(p.index, p.count),

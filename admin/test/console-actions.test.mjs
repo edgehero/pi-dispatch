@@ -32,7 +32,7 @@ import { closeInbox, markState, readInbox, registerLive } from "@edgehero/pi-dis
 import { requestSandboxEnd } from "@edgehero/pi-dispatch/sandbox-sessions";
 import { ENVELOPE_EXPECTED_LINES, PACKAGE_MOVED_SENTENCE, PACKAGE_NOT_TAKEN_SENTENCE, UPDATES_UNREAD_SENTENCE } from "../src/console/actions.mjs";
 import { switchPartialWords, actionNamed, agentFailure, AGENT_QUEUES_SHORT, AGENT_QUEUES_SHORT_LASTING, agentShortWord, AGENT_REFUSED, AGENT_UNCONFIRMED, PAUSE_SNAPSHOT_TIMEOUT_MS, START_USED } from "../src/console/actions.mjs";
-import { ACTIONS, SUPERSEDED_UNREAD_SENTENCE, supersededLeftOut, CONFIG_FIX_ACTIONS, atIndex, AUDIT_FAILED, BULK_MAX, CANCEL_TIMEOUT_SENTENCE, capturingAudit, confirmAction, DIFF_LINES_MAX, diffHtmlOf, dryRunFs, lineDiff, PREVIEW_AGAIN, previewAction, previewPaid, reserveText, queueErroredRefusal, queueUnreadRefusal, RESUME_WAITING_UNKNOWN, resumeManyUndo, SNAPSHOT_TIMEOUT_MS, SNAPSHOT_TIMEOUT_SENTENCE, SNAPSHOT_UNREAD_SENTENCE, SWITCH_ERRORED_LINE, SWITCH_QUEUES_NAMED, SWITCH_SILENT_LINE, SWITCH_SHORT_LINES, SWITCH_UNREAD_LINES, switchReadLine, textHtml, TRIGGER_FORM, UNDO_SENTENCES, VALKEY_UNREACHABLE, waitingLine, START_NOW_STILL_LINE, START_NOW_OLDER_LINE, COOLDOWN_CLEAR_LINE, AUTOMATION_DELETE_AFTER, AUTOMATION_DELETE_BACK } from "../src/console/actions.mjs";
+import { ACTIONS, DELETE_LINE_MOVED, SUPERSEDED_UNREAD_SENTENCE, supersededLeftOut, CONFIG_FIX_ACTIONS, atIndex, AUDIT_FAILED, BULK_MAX, CANCEL_TIMEOUT_SENTENCE, capturingAudit, confirmAction, DIFF_LINES_MAX, diffHtmlOf, dryRunFs, lineDiff, PREVIEW_AGAIN, previewAction, previewPaid, reserveText, queueErroredRefusal, queueUnreadRefusal, RESUME_WAITING_UNKNOWN, resumeManyUndo, SNAPSHOT_TIMEOUT_MS, SNAPSHOT_TIMEOUT_SENTENCE, SNAPSHOT_UNREAD_SENTENCE, SWITCH_ERRORED_LINE, SWITCH_QUEUES_NAMED, SWITCH_SILENT_LINE, SWITCH_SHORT_LINES, SWITCH_UNREAD_LINES, switchReadLine, textHtml, TRIGGER_FORM, UNDO_SENTENCES, VALKEY_UNREACHABLE, waitingLine, START_NOW_STILL_LINE, START_NOW_OLDER_LINE, COOLDOWN_CLEAR_LINE, AUTOMATION_DELETE_AFTER, AUTOMATION_DELETE_BACK } from "../src/console/actions.mjs";
 import { CONSOLE_SCRIPT } from "../src/console/script.mjs";
 import { makeConfirmTickets } from "../src/console/confirm.mjs";
 import { CONFIRM_SLOT_ID, doneBannerHtml, PARTIAL_NOTE } from "../src/console/confirm-view.mjs";
@@ -12578,7 +12578,14 @@ test("an automation's Delete finds its own jobs by what queued them after a row 
   const ch = await start({ paths: h.paths, a: h.a });
   const q = (await ch.act("automation-delete", { index: 0, pageDigest: h.digest(0) })).json();
   assert.equal(q.summary[1], "Cancels the task in line: gh-b. Its issue stays open, with what started it", q.summary.join(" | "));
-  assert.ok(q.summary.includes("gh-a was queued by an entry this row no longer holds, as it stood before an edit or before a row above it was deleted: it is not cancelled"), q.summary.join(" | "));
+  assert.ok(q.summary.includes("gh-a matches no automation in the file; it is not cancelled and may still run"), q.summary.join(" | "));
+  // [A, B, C] with A taken out by hand: B's job, number 1, is where C now stands; C's Delete names it as another entry's.
+  const o = identityWorld([labelRule("a"), labelRule("b"), labelRule("c")], { "gh-b": labelJob("b", 1, 2), "gh-c": labelJob("c", 2, 3) });
+  writeFileSync(o.paths.triggersPath, `${JSON.stringify({ triggers: [labelRule("b"), labelRule("c")] }, null, 2)}\n`);
+  const co = await start({ paths: o.paths, a: o.a });
+  const r = (await co.act("automation-delete", { index: 1, pageDigest: o.digest(1) })).json();
+  assert.equal(r.summary[1], "Cancels the task in line: gh-c. Its issue stays open, with what started it", r.summary.join(" | "));
+  assert.ok(r.summary.includes("gh-b was queued by an entry this row no longer holds, as it stood before an edit or before a row above it was deleted: it is not cancelled"), r.summary.join(" | "));
   assert.equal((await ch.confirm("automation-delete", q.ticket)).status, 200);
   assert.deepEqual(h.cancelled, ["gh-b"]);
   // Two entries alike: a job both match may be either's, so it is named and never cancelled for the one deleted.
@@ -12625,6 +12632,33 @@ test("a comment rule's Delete takes its comment jobs whatever flow they chose, a
   assert.equal(p.summary[1], "Cancels the 2 tasks in line: gh-c, gh-cfix. Each issue stays open, with what started it", p.summary.join(" | "));
   assert.equal((await c.confirm("automation-delete", p.ticket)).status, 200);
   assert.deepEqual([w.file(), [...w.cancelled].sort()], [[], ["gh-c", "gh-cfix", "gh-l"]]);
+});
+
+test("every Delete names a job in line no automation in the file matches, and its Confirm holds the same list: [A, B], B's label edited by hand, Delete A then B (#1359)", async () => {
+  const edited = { ...labelRule("b"), on: { type: "label", any: ["pi:b2"] } };
+  const w = identityWorld([labelRule("a"), labelRule("b")], { "gh-a": labelJob("a", 0, 1), "gh-b": labelJob("b", 1, 2) });
+  writeFileSync(w.paths.triggersPath, `${JSON.stringify({ triggers: [labelRule("a"), edited] }, null, 2)}\n`);
+  const c = await start({ paths: w.paths, a: w.a });
+  const unmatched = "gh-b matches no automation in the file; it is not cancelled and may still run";
+  let p = (await c.act("automation-delete", { index: 0, pageDigest: w.digest(0) })).json();
+  assert.equal(p.summary[1], "Cancels the task in line: gh-a. Its issue stays open, with what started it");
+  assert.ok(p.summary.includes(unmatched), p.summary.join(" | "));
+  // Another job no entry matches, queued between the preview and the Confirm: the line differs, nothing is written.
+  w.line.set("gh-z", labelJob("z", 5, 9));
+  assert.equal((await c.confirm("automation-delete", p.ticket)).json().error, DELETE_LINE_MOVED);
+  assert.deepEqual([w.file().length, w.cancelled], [2, []]);
+  w.line.delete("gh-z");
+  p = (await c.act("automation-delete", { index: 0, pageDigest: w.digest(0) })).json();
+  assert.equal((await c.confirm("automation-delete", p.ticket)).status, 200);
+  p = (await c.act("automation-delete", { index: 0, pageDigest: w.digest(0) })).json();
+  assert.equal(p.summary[1], "No task of it is in line, so nothing is cancelled", p.summary.join(" | "));
+  assert.ok(p.summary.includes(unmatched), p.summary.join(" | "));
+  assert.equal((await c.confirm("automation-delete", p.ticket)).status, 200);
+  assert.deepEqual([w.file(), w.cancelled, [...w.line.keys()]], [[], ["gh-a"], ["gh-b"]], "named on both previews, never cancelled");
+  // On History it is no automation's: not in In line, not counted.
+  const { triggerSkew } = w.a.fleet;
+  const read = await triggerSkew(0, { rows: [{ jobId: "gh-b", queue: "pi-jobs" }] }, { byEntry: true });
+  assert.deepEqual(read.queued, [{ jobId: "gh-b", queue: "pi-jobs", own: false, orphan: true }]);
 });
 
 test("an add's Undo is the automation's Delete held to the entry it added: it names and cancels the job in line, and a row the file moved since is refused (#1359)", async () => {
