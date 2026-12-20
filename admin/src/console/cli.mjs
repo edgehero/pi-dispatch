@@ -1384,7 +1384,13 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
     const setupLogins = setupEnabled ? (await import("../setup-login.mjs")).makeSetupLogins({ cliPath: setupEntry.entry, deployment: config.dir, env: shellEnv }) : null;
     pageDeps.browserLogin = () => (setupLogins ? { host: side.env?.PI_WORKER_NAME ?? null } : null);
     // Issue #1193: the Starters pages read the starters the console's own starter actions know.
-    pageDeps.starters = () => actionDeps.starters?.galleryView?.() ?? null;
+    // Issue #1324: each applied starter's state against the machines' published copies, and one applied starter's upgrade and
+    // roll back as its own page draws them (a built-in one's reads no network).
+    pageDeps.starters = async ({ name = null, hosts = [] } = {}) => {
+      const view = actionDeps.starters?.galleryView?.({ hosts }) ?? null;
+      if (view === null || typeof name !== "string" || !view.applied.some((a) => a.name === name)) return view;
+      return { ...view, appliedView: (await actionDeps.starters.appliedView?.(name, { hosts })) ?? null };
+    };
     server = m.server.createConsoleServer({
       writes,
       config,

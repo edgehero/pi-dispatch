@@ -6,6 +6,7 @@ import { canaryTriggersFor } from "../../updates-view.mjs";
 import { actForm } from "./config-ui.mjs";
 import { ageText, hostAskOf, hostOperation, hostSettingForm, settingHosts, exactTimeHtml, timeHtml } from "./common.mjs";
 import { lastRunHtml, sizeText } from "../backup-words.mjs";
+import { hrefOf } from "../addresses.mjs";
 
 const data = (view) => view.data?.updates ?? null;
 const operator = (view) => view.role === "operator" && !view.readOnly;
@@ -163,6 +164,23 @@ export function updatesProblems(view) {
 	return html`${shown}`;
 }
 
+/**
+ * Issue #1324: a built-in starter applied here whose copy this release changed, as a row beside pi and its extensions: which
+ * release it came from and which it would go to, what differs, and its Upgrade on its own page. Never applied by itself (the
+ * owner's decision of 9 Dec): its page previews it first.
+ */
+export function starterUpdateRows(view) {
+	const v = view.data?.starters ?? null;
+	const label = (name) => (v?.builtins ?? []).find((b) => b.name === name)?.label ?? name;
+	return (v?.applied ?? []).filter((a) => a.source === "builtin" && (a.copy?.states ?? []).includes("newer") && a.copy.newer).map((a) => {
+		const n = a.copy.newer;
+		const parts = Number.isSafeInteger(n.parts) ? ` and ${n.parts} part${n.parts === 1 ? "" : "s"}` : "";
+		const sentence = line("attention", "layers", `A newer copy: ${n.files} file${n.files === 1 ? "" : "s"}${parts} differ in ${n.release ?? "this release"}. Nothing applies it by itself; its page previews the upgrade.`);
+		const act = operator(view) ? ui.btn({ href: `${hrefOf("starter", { name: a.name })}#p-wau-upgrade`, kind: ["sm"], label: "Upgrade" }) : null;
+		return { cells: [what(label(a.name), "starter, applied here"), versions(a.release ?? "an earlier release", n.release ?? "this release"), lineCell(sentence), actCell(act)] };
+	});
+}
+
 export function updatesJobs(view) {
 	const v = data(view);
 	if (!v) return ui.card({ title: "What jobs run", body: unreadable() });
@@ -171,9 +189,11 @@ export function updatesJobs(view) {
 		const [version, sentence, action] = packageCells(row, view);
 		rows.push({ cells: [what(row.name, row.from === "host" ? "extension, staged from a pi setup" : "extension, staged"), version, lineCell(sentence), actCell(action)] });
 	}
+	const starters = starterUpdateRows(view);
+	rows.push(...starters);
 	const body = ui.tbl({ label: "What jobs run, and what is available", heads: ["What", "Version", "Checks", { label: "" }], rows, stack: true });
 	const foot = html`<p class="up-foot">${ui.icon("info", { size: "sm" })}<span>${v.state === "not-looking" ? "Not looking yet." : "Checked daily once enabled."} Nothing here changes a job until someone adopts it.</span></p>`;
-	return ui.card({ title: "What jobs run", sub: "pi and its extensions", flush: true, body: html`${body}${foot}` });
+	return ui.card({ title: "What jobs run", sub: starters.length > 0 ? "pi, its extensions and the starters a release changed" : "pi and its extensions", flush: true, body: html`${body}${foot}` });
 }
 
 const HOST_CELLS = Object.freeze({

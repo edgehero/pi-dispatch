@@ -960,8 +960,8 @@ opens the page it pointed at.
 | `/spend/models` | Scoped model roles and ordered fallbacks, actionable policy banners, observed cooldowns and model windows, published proposals and retained canary comparisons. Not live; Reload reads again. Operators review role-map changes through preview, diff and confirm. No page action starts a run. |
 | `/settings/audit` | The console's audit log, newest first. Operator only, a tab of Settings. How far its hash chain is verified, which rows it does not vouch for, filters and a search ([The audit log](#the-audit-log)). A line that is not a valid row is shown as damaged in its place, never skipped. |
 | `/chat` | The [fleet chat](fleet-chat.md), operators only, where a fleet chat is declared opened from Ask pi in the sidebar and the top line too (which also docks the chat beside every page, its state and today's spend under the dock's title): your conversations, the one open (its messages, its answers in a small safe markdown subset, each tool call it made, a read that held text from outside marked on its row, and a card for each change waiting for your confirm, which opens the console's own preview), what this conversation did alone and whether its changes wait for you, and the fleet chat's state as a resident. A viewer is refused it. |
-| `/automation/starters` | The [starters](starters.md): the ones applied on this computer, each with its state, when, from where and Undo for an operator; the nine this release ships, each with what it does, its day cap and a typical day, where it works and its roles; a starter from a folder or a GitHub repository at one commit, an operator's alone; and the Assistant, which proposes a built-in one. An upgrade and its states wait for #1324. |
-| `/automation/starters/<name>` | One starter: its README, what it sets up (each part, when it runs, its flow, its role and its cap per run, and its desk), its files, and for an operator the form whose preview shows every file the Confirm writes. |
+| `/automation/starters` | The [starters](starters.md): the ones applied on this computer, each with its state (Differs on a named machine, A newer copy, Edited here, Up to date or Not known, [below](#a-starters-state)), when and from where, and for an operator Upgrade, Roll back after an upgrade, and Undo; the nine this release ships, each with what it does, its day cap and a typical day, where it works and its roles; a starter from a folder or a GitHub repository at one commit, with the digest of what was read and a newer commit of one applied, an operator's alone; and the Assistant, which proposes a built-in one, or its upgrade. |
+| `/automation/starters/<name>` | One starter: its README, what it sets up (each part, when it runs, its skill, its role and its cap per run, and the page it keeps), its files, and for an operator the form whose preview shows every write and every file in full. For one applied here, its own copy, its upgrade file by file and part by part, and Roll back, one step. |
 
 ### Fleet, host and venue detail
 
@@ -3205,7 +3205,8 @@ banner and without reading the page again, so it drops nothing you are typing. E
 | Run | Sandbox | Opens the operator’s terminal through its checked local handler, or copies the host command ([below](#opening-a-sandbox)). |
 | A resident's page | Message it, Preview, Withdraw | Sends a message to a resident whose entry takes messages from people, or takes a person's message back while it is queued or delivered (`resident-message`, `resident-message-withdraw`; [residents](residents.md#messages-in-the-console)). It goes to the resident's read-only inbox through its worker, as data, and a paused or stopped resident gets it at its next start. A model side's answer spends from its own day hold, with no new reserve; any other side's spends nothing. The audit log keeps its sha256, never its words. A person's action, which no tool reaches. |
 | Residents, a resident's page | Add, Change, Delete | A resident's entry in the triggers file (#1193), each previewed as the `residents` block will be, with an Undo. The console fills what the form leaves out: the image by the digest its host's worker published, that worker, venue `local`, a folder beside the deployment folder and the models' provider hosts as `egress`. The fleet chat may propose one as a card, never a field that widens what the resident reaches or runs and never its own entry ([residents](residents.md#the-entry)). |
-| Starters, a starter's page | Add the starter, Undo | Applies one to four starters in one Confirm, or takes one back out ([starters](starters.md)). The preview shows a diff of each file it writes: the triggers and desks, the project, its cap and the starter's files. Undo removes only what is still as the starter added it, and its own Undo applies a built-in starter again. The fleet chat may propose a built-in starter as a card; a folder or a repository is a person's alone. |
+| Starters, a starter's page | Apply, Undo | Applies one to four starters in one Confirm, or takes one back out ([starters](starters.md)). The preview says what each adds and when it can first spend, with a diff of each file it writes (the triggers and desks, the project, its cap) and every one of the starter's files in full. Undo removes only what is still as the starter added it, and its own Undo applies a built-in starter again. The fleet chat may propose a built-in starter as a card; a folder or a repository is a person's alone. |
+| A starter's page | Upgrade, Roll back | Moves an applied starter to this release's copy, or to a commit you type for an outside one, with the answers you gave it ([starters](starters.md#upgrading-one)): what is as it was written is replaced, what you changed is kept and named, each thing it may do more of is a line. Its Undo is Roll back, one step from `starters/<name>/.previous`, whose own Undo is the upgrade again. The fleet chat may propose upgrading a built-in starter; a roll back is a person's alone. |
 | Setup | Switch on the fleet chat | Adds the fleet chat's entry (`fleet-chat-declare`) with the model you chose and a $2 day hold; a person's alone. Its Undo deletes the entry. |
 | A project's Settings | Preview changes, Undo | Its [council](council.md#change-it-in-the-console): the mode, the members and their models, the caps, the decision model, what it may decide and your decision notes, in one form with one preview (`council-settings`). Turning the council off applies at once, with an Undo, and so does what only narrows, unless it also starts its record again or ends a vote; that and anything else waits for your Confirm. A person's action, which no tool reaches. |
 | The fleet chat | Review and confirm, Undo, on a council's card | What a project's council may decide, or your decision notes as the chat drafted them (`council-mandate`, `council-notes`), confirmed in your session; and the Undo (`council-undo`) of a narrowing the chat made at once (`council-narrow`) ([fleet chat](fleet-chat.md#what-it-changes)). |
@@ -4565,7 +4566,26 @@ opens it, its filters with it (a schedule's kind as On a schedule, every forge's
   that will be refused, and a start inside a pause window that holds it stands where the window ends. A window on a
   repository holds forge tasks, one on a folder its schedules, and one on everything both, as its "?" says. If a zone is
   unknown the lane says so; a published next start can still be drawn.
-- **Start from a template**: three starters, and All 9 opens `/automation/starters`.
+- **Start from a template**: three starters, and All 9 opens `/automation/starters`. A built-in starter applied here whose copy
+  this release changed is named under them, with Upgrade to its own page.
+
+### A starter's state
+
+Applied here gives each applied starter one state, the first of these that is true, and names the next under it:
+
+| State | When it says so | What you can do |
+|---|---|---|
+| Differs on build3 | build3's current doctor record gives the starter's folder another digest than this computer's copy has, or says it does not read | copy the folder from this computer to that machine, then run doctor there |
+| A newer copy | this release's copy of a built-in starter differs from the one applied: so many files and parts | Upgrade, after its preview |
+| Edited here | a file or an entry is not what the ledger says was written | nothing: an upgrade keeps your edit and names it |
+| Up to date | its files and entries are this release's, or its commit's | nothing |
+| Not known | its ledger is from 5.6.0 to 5.7.8 and keeps no digest of its files | Upgrade records it first |
+
+A machine whose record is old, or whose doctor has not run since its upgrade, is not named: its copy is not known. A starter's
+own page plans its upgrade from what is on this computer alone (a built-in starter's target is this release's copy), so it
+reads no network; an outside starter's upgrade is a newer commit you type, read once at its preview. Settings, Updates gives
+a built-in starter with a newer copy a row beside pi and its extensions. An agent token reads only how many are applied and
+how many are in each state.
 
 What could not be read is said where it would be drawn, never as none: the triggers file that could not be read or does
 not load, the always-on automations, the learning ones, the schedules, the pause windows, and machines whose triggers
