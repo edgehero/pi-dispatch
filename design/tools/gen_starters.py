@@ -13,7 +13,6 @@ Six cards:
 - SetupChat: the fleet chat sets up the rest: what it is for, where the work lives, which model does what, and the
   starters, applied with one approval.
 - SetupQuestions: the same questions as forms, for anyone who would rather not chat.
-- StarterGallery: the starters, what each does, what a typical day costs, what it needs from you.
 - StarterApply: Apply Marketing as one preview, a clash refused, and Undo.
 - SetupReady: what is ready after the three questions, the one terminal step left, and the fleet chat beside it."""
 from pulse import *
@@ -34,29 +33,6 @@ def sm(glyph):
 
 def line(tone, glyph, text):
     return f'<span class="st-st tone-{tone}">{sm(glyph)}<span>{text}</span></span>'
-
-
-STARTERS = [
-    ("dev-light", "Development, light", "git", "first",
-     ["Fix an issue labelled pi:fix", "Answer @pi in comments", "Tidy every night"],
-     "$1 to $3", "A forge repository", False),
-    ("marketing", "Marketing", "comment", "first",
-     ["Draft a post from an issue labelled pi:draft", "Each week, draft release notes and a newsletter from what merged",
-      "A resident page with the drafts waiting; it asks before anything is final"],
-     "$1 to $2", "A forge repository for drafts. Optional: your social or mail tool as an MCP server", False),
-    ("sales", "Sales", "flag", "first",
-     ["Research notes from an issue per lead", "Follow-up email drafts", "A weekly pipeline summary on a resident page; nothing is sent"],
-     "$1 to $2", "A forge repository with an issue per lead. Optional: your CRM as an MCP server", False),
-    ("dev-team", "Development, team", "fleet", "later",
-     ["The light set", "A check on every pull request", "A resident that sorts new issues", "Approval before a pull request opens"],
-     "$4 to $10", "A forge repository", False),
-    ("support", "Support", "parked", "later", ["Answer questions in a support repository", "Sort and label new issues", "Hand anything unsure to a person"],
-     "$1 to $4", "A support repository", False),
-    ("docs", "Documentation", "skill", "later", ["After each merge, check the docs still say what the code does, and open a fix"],
-     "$1 to $3", "A forge repository", False),
-    ("research", "Research", "search", "later", ["A nightly digest of the sources you list, on a resident page"],
-     "under $1", "The sources you list", False),
-]
 
 
 # ---------------------------------------------------------------- SetupQuestions
@@ -185,31 +161,6 @@ def setup_chat():
                 sub="4 of 6", id_="p-setup-progress")
     inner = f'<div class="cols sc-cols"><div class="stack">{chat}</div><div class="stack">{prog}{done_card()}</div></div>'
     return with_chat_button(shell("Overview", inner, "Set up pi-dispatch", sub="With the fleet chat, on the model you signed in with.", parked=0), on=True)
-
-
-# ---------------------------------------------------------------- StarterGallery
-def starter_card(key, name, icon, when, does, cost, needs, applied):
-    tagc = '<span class="chip tone-running">First</span>' if when == "first" else '<span class="chip">Later</span>'
-    st = line("ok", "done", "Applied") if key == "dev-light" else ""
-    lis = "".join(f"<li>{d}</li>" for d in does)
-    act = btn("Undo", "ghost") if key == "dev-light" else btn("Preview", "primary" if key == "marketing" else "")
-    return f"""<li class="st-card{' st-card--later' if when == 'later' else ''}">
-  <p class="st-card__h"><span class="tile tile--sm">{ic(icon)}</span><b>{name}</b>{tagc}{st}</p>
-  <ul class="st-does">{lis}</ul>
-  <dl class="st-meta"><div><dt>A typical day</dt><dd>{cost}</dd></div><div><dt>Needs</dt><dd>{needs}</dd></div><div><dt>Roles</dt><dd>{code('strong')} {code('cheap')}</dd></div></dl>
-  <div class="st-card__a">{act}<a class="link" href="#">Its README</a></div>
-</li>"""
-
-
-def gallery():
-    first = "".join(starter_card(*s) for s in STARTERS if s[3] == "first")
-    later = "".join(starter_card(*s) for s in STARTERS if s[3] == "later")
-    body = (f'<p class="st-lead">A starter adds triggers, flows, a resident, a project and its day cap at once, using the models you choose for its two roles. It ships with no outside tool wired in: it drafts, and a person sends.</p>'
-            f'<h3 class="st-h">First</h3><ul class="st-cards">{first}</ul><h3 class="st-h">Later</h3><ul class="st-cards">{later}</ul>')
-    applied = card("Applied here", '<ul class="rows">' + f'<li class="rowpill">{sm("done")}<b>Development, light</b><span>applied 2 Dec, from this release</span><span class="rowpill__act">{btn("Undo", "ghost")}</span></li>' + '</ul>', sub="1 starter", id_="p-starters-applied")
-    outside = card("From a folder or GitHub", '<p class="st-small">A starter from outside this release: a folder on this computer, or a GitHub repository at one full commit. Its preview shows every file it would write.</p>' + cmd("github:acme/starters@4f21a9e0d3b7c6e5a10b2c8d9e7f6a5b4c3d2e1f"), id_="p-starters-outside")
-    inner = applied + card("Starters", body, sub="each sets up one kind of work in one Confirm", id_="p-starters-gallery") + outside
-    return shell("Automation", automation_tabs("Starters") + inner, "Starters", sub="Ready-made setups for what you do, applied with your own models.")
 
 
 # ---------------------------------------------------------------- StarterApply
@@ -454,26 +405,6 @@ README = {
 
 **Fixture note.** build3, the login, the chosen starters and models are sample data for a new deployment, as on SetupScreen.
 """,
-"StarterGallery": f"""The starters: ready-made setups for what a person does, each with what it does, what a typical day costs, what it needs, and the roles it uses.
-
-**How a person uses it.**
-- **Applied here**, first: each starter applied on this computer, its state, when and from where, with Undo.
-- **Nine starters**, each a card: what it does in a sentence, its day cap and a typical day's cost, its roles, and whether it works on a repository, a folder or both. Its name opens StarterApply, with its README.
-- **From a folder or GitHub**: a starter from outside this release, a folder on this computer or a GitHub repository at one full commit. Its preview shows every file.
-- **Elsewhere**: the fleet chat proposes a built-in starter as a card a person confirms.
-
-**Panels.** `p-starters-applied`, `p-starters-gallery`, `p-starters-outside`.
-
-**The server provides.** The starters shipped with this version (`worker/starters/<name>/`: `starter.json`, its flows, its desks and its README), and the ledgers of what is applied here (`starters/<name>/applied.json`).
-
-**Who sees what.** Operators see Undo and the outside form. Viewers see the cards and what is applied.
-
-**Why it works this way.** The pieces a starter needs already exist (model roles, residents with pages and questions, projects and limits). A starter only puts them together, so a person gets useful work without writing a trigger, a flow or a triggers file first.
-
-**Decided** (Rob, 5 Dec): all nine starters ship; a starter comes from this release, a folder or a GitHub repository pinned to a commit, the last two a person's alone; the fleet chat proposes and a person confirms.
-
-**Fixture note.** Which starter is applied is sample data.
-""",
 "StarterApply": f"""One starter's page: its README, what it sets up, its files, and the form whose preview shows every file the Confirm writes.
 
 **How a person uses it.**
@@ -524,8 +455,6 @@ if __name__ == "__main__":
           "Set up pi-dispatch, with the fleet chat", setup_chat(), CSS)
     write("SetupQuestions", card_marker("Overview", 1300, 1440, "Setup without the chat: the same questions as forms, after the model login"),
           "Set up without the chat", setup_questions(), CSS)
-    write("StarterGallery", card_marker("Configuration", 1400, 1440, "Starters for what you do: what each does, a typical day's cost, what it needs, and its two roles"),
-          "Starters", gallery(), CSS)
     write("StarterApply", card_marker("Configuration", 1700, 1440, "Apply a starter: every file and entry as one diff, one Confirm, a clash refused, and Undo"),
           "Apply Marketing", apply_page(), CSS)
     write("SetupReady", card_marker("Overview", 1100, 1440, "After setup: what is ready, the one terminal step left and why, and the fleet chat docked beside it"),

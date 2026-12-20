@@ -45,7 +45,7 @@ const read = (css) => new Set([...css.matchAll(/var\(\s*(--[\w-]+)/g)].map((m) =
 const declarationsOf = (css) => cssBlocks(css).flatMap(({ prelude, body }) => (prelude.startsWith("@") ? declarationsOf(body) : [body]));
 
 test("bundle.css and tokens.json are pasted verbatim: each module's text hashes to the design file's", () => {
-  assert.equal(PULSE_CSS_SHA256, "473c0091114e251689d4c13bbcdadc4ec59df43854b505b1d570e3031fcc9830", "the pin is the file's, measured when it was pasted");
+  assert.equal(PULSE_CSS_SHA256, "5e69907f209080f298250d59fe1fd9198432d52b63e68469ce6383ea2f29ebcd", "the pin is the file's, measured when it was pasted");
   assert.equal(sha256(PULSE_CSS), PULSE_CSS_SHA256, "PULSE_CSS is bundle.css, every byte");
   assert.equal(PULSE_TOKENS_SHA256, "23a272327010840ed86e4138c3d2c904831b7a33a24d7a9dcb67a58cb1c1c868");
   assert.equal(sha256(JSON.stringify(PULSE_TOKENS, null, 1)), PULSE_TOKENS_SHA256, "PULSE_TOKENS is tokens.json, every value");

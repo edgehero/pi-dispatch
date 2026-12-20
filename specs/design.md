@@ -17517,7 +17517,8 @@ activate when registered. `image/runner/test/loader.test.mjs` verifies these cas
   snapshot's projects file, parked runs and waiting rows), `project-home` (`projectWaiting`, `projectSettingsSummary`
   and the project page's `projectSpend` and `projectRecent` over the same `projectView`), `project-runs` (the runs
   table over the runs page's reads, filtered to the project) and `automation` (`panels/automation.mjs`
-  `automationRows`, `automationAll`, `automationKinds`, `automationHeld`, from the snapshot and the dispatchers' list).
+  `automationRows`, `automationAll`, `automationKinds`, `automationHeld`, from the snapshot and the dispatchers' list; since
+  #1359 `automationsOf` and the `p-wau-*` panels).
   The width check's script-off run no longer needs a More menu to open.
 - **AMENDED 2026-12-06 (#1259), one table of addresses.** `admin/src/console/addresses.mjs` is a leaf that holds
   every page's path (`PAGE_PATHS`), and `PAGES` takes its paths from it (checked as `pages.mjs` loads). A path with a
@@ -17984,7 +17985,7 @@ capture. Every published card is accounted for as implemented, a family variant,
 so completing these three pages cannot silently imply unrelated proposed pages were built.
 
 **AMENDED 2026-10-30 (#750, trigger list).** TriggersScreen, TriggersViewer and TriggersPhone are built
-on `/automation/triggers`; the checker also has `/automation/check` for a phone. The console reuses the receiver's pure
+on `/automation/triggers` until #1359, whose Automations list took that page; the checker is `/automation/check`, a tab of Automations. The console reuses the receiver's pure
 trigger grouping and actual forge filters for hypothetical event checks rather than maintaining a second
 matching algorithm. The server accepts their bounded inputs as a same-origin JSON POST read, with viewer
 and session-person guards, separately from writes. A GET carrying comment text was rejected because it
@@ -27917,3 +27918,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-19 (#1490, To do confirm reads the request again) | **`DES-OPERATOR-CONSOLE` AMENDED** ("The planner refuses a second report, and the worker still does"): at confirm, both `enqueueQuestionAnswer` (`todo-report`) and `changeTodo` (`todo-hold`) read the live question record (`openTodo`) before checking `readPendingQuestionAnswer` / `reportInLine`, so a same-ask re-ask (`same`) between preview and confirm still matches another person's report in line and refuses with their name. `DES-QUESTION-RECORD-IS-THE-TRUTH`, `INT-QUESTION-STATE-CONTRACT` and `INT-CONSOLE-AUDIT-LOG` UNCHANGED, checked: no record shape, key or audit kind changes. |
 | 2026-12-19 (#1397, Google AI Ultra card) | `DES-HOST-OWNED-SUBSCRIPTION-AUTH` AMENDED: publish the owner's client kind, terms acceptance and expected end, not the client or a second credential check. `DES-DOLLAR-RESERVE-AND-SETTLE` and `DES-MODEL-FAILOVER` UNCHANGED, checked. |
 | 2026-12-20 (retry suggestions) | `DES-OPERATOR-CONSOLE` AMENDED. Recompute retry suggestions from the existing record, automation and queue reads. Keep the evidence of completed work separate. |
+| 2026-12-20 (#1359, the Automations list) | **`DES-OPERATOR-CONSOLE` AMENDED**: the Triggers list's check panel is gone with its page; the event checker is `/automation/check`, a tab of Automations. The Automations list is drawn from the reads the pages it links already made (the Triggers list's reader, the snapshot, the dispatchers' list, Needs you's items) and adds two small ones: each entry's digest for its switch, read for an operator's form alone, and the drive switches of the roadmaps that drive. The visual system: `bundle.css` gains one phone rule (a view's name keeps one line, since the row scrolls), pasted with its sha256; the Triggers list's rules leave `TRIGGERS_CSS` (`design/tools/triggers_controls.py`), which keeps the event check's and the row number's, and the dock's `OWN_COLUMNS` loses `triggers-layout`. UNCHANGED, checked: every store and contract. |

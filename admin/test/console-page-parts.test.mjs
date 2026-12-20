@@ -11,7 +11,7 @@ import { NEED_KINDS, markOfItem } from "../src/console/needs-you.mjs";
 import { countNeeds } from "../src/console/pages.mjs";
 import { fleetDelayed, fleetFailed, fleetHeld } from "../src/console/panels/fleet.mjs";
 import { projectWaiting, projectsList } from "../src/console/panels/projects.mjs";
-import { triggersGithub } from "../src/console/panels/triggers.mjs";
+import { automationsList } from "../src/console/panels/automation.mjs";
 import { CONSOLE_SCRIPT } from "../src/console/script.mjs";
 import { shellHtml } from "../src/console/shell.mjs";
 import { NEEDS_NOW, raisedSnapshot } from "./helpers/needs-goldens.mjs";
@@ -81,8 +81,10 @@ test("today's lists mark a row by what waits for a person, for an operator, a vi
     const rule = (index, over = {}) => ({ index, group: "github", trigger: { type: "comment", index }, stats: {}, lastRun: null, nextFire: null, chips: [], unknown: [], ...over });
     const last = (jobId) => ({ lastRun: { jobId, outcome: "completed", endedAt: new Date(NOW).toISOString() } });
     const rows = [rule(0, last("gh-ask")), rule(1, last("gh-raise")), rule(2, last("gh-done")), rule(3, { nextFire: { at: NOW + 1, health: "on-time", problem: "Two hosts disagree." } }), rule(4, { nextFire: { at: NOW + 1, health: "stalled", problem: null } }), rule(5, { nextFire: { at: NOW + 1, health: "on-time", problem: null } })];
-    const drawn = String(triggersGithub({ ...view, data: { ...view.data, triggerList: { rows, groups: [], problems: [], now: NOW } } }));
-    assert.deepEqual([...drawn.matchAll(/<div class="tr-lead">[^]*?<span class="mk(?: mk--([a-z]+))?"/g)].map((m) => m[1] ?? null), ["ask", "decide", null, "fix", "fix", null], role);
+    // Issue #1359: on the Automations list, each rule by its row's link, whatever place its mark gives it in its group.
+    const drawn = String(automationsList({ ...view, page: "automation", data: { ...view.data, triggerList: { rows, groups: [], problems: [], now: NOW } } }));
+    const marked = Object.fromEntries([...drawn.matchAll(/<li class="wf-auto[^"]*" data-slot-here>\s*<span class="mk(?: mk--([a-z]+))?"[^]*?href="\/automation\/triggers\/(\d+)"/g)].map((m) => [Number(m[2]) - 1, m[1] ?? null]));
+    assert.deepEqual(marked, { 0: "ask", 1: "decide", 2: null, 3: "fix", 4: "fix", 5: null }, role);
   }
 });
 

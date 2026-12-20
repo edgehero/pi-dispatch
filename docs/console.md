@@ -927,8 +927,7 @@ opens the page it pointed at.
 | `/fleet/host?name=build3` | One host's heartbeat, running and waiting jobs, leftover containers with Remove and Remove all, retained workspaces, slots and budgets, seven-day capacity, registry and doctor. The host facts update live; capacity is read when the page opens. |
 | `/fleet/venue?name=podman` | One venue's capabilities, all fourteen isolation declarations and asserters, every published applicable floor, host observations, credential custody and four-venue comparison. Read once, with no runtime probes. |
 | `/fleet/locks` | The named locks ([Locks](#locks)): each lock the triggers file names with the triggers naming it, its state and holder, who waits oldest first and when each gives up, how a lock is set, and every state a lock can be in. Read once, no change made here. |
-| `/automation` | Automation's All: everything that starts work on its own in one list (the triggers, the watch rules, the merge grants, the residents but the [fleet chat](fleet-chat.md), which acts only while a person is in the chat, and the dispatchers), each with what starts it and its state and a link to its page; how many of each kind, and Check an event; what is in shadow or paused, and the kill switch on Fleet that stops them all. |
-| `/automation/triggers` | Every rule as "when this happens, run that", with filters, a week of schedules, spend by rule and tabs for Rules, Watch and Dispatchers. |
+| `/automation` | Automations ([below](#the-automations-list)): everything that makes pi start on its own, each as one sentence, grouped by what starts it (on the forge, a group per forge; on a schedule; always on; watching; learning), with how many need a person and the most urgent one's mark, the week's schedules and pause windows, what can never take effect and three starters. `/automation/triggers`, the Triggers list it replaced, opens it. |
 | `/automation/check` | Which rule a hypothetical event would start, read only. |
 | `/automation/triggers/<row>` | One trigger: what starts it, [what its jobs get](#what-a-triggers-jobs-get) on each host, what else it runs, its runs and spend, and for an operator its editors, Fire now (with an optional **Run after** date) and Delete. |
 | `/automation/triggers/new` | Operators only: add a trigger, with the forge words and venue capabilities beside the form. |
@@ -953,7 +952,7 @@ opens the page it pointed at.
 | `/spend/models` | Scoped model roles and ordered fallbacks, actionable policy banners, observed cooldowns and model windows, published proposals and retained canary comparisons. Not live; Reload reads again. Operators review role-map changes through preview, diff and confirm. No page action starts a run. |
 | `/settings/audit` | The console's audit log, newest first. Operator only, a tab of Settings. How far its hash chain is verified, which rows it does not vouch for, filters and a search ([The audit log](#the-audit-log)). A line that is not a valid row is shown as damaged in its place, never skipped. |
 | `/chat` | The [fleet chat](fleet-chat.md), operators only, where a fleet chat is declared opened from Ask pi in the sidebar and the top line too (which also docks the chat beside every page, its state and today's spend under the dock's title): your conversations, the one open (its messages, its answers in a small safe markdown subset, each tool call it made, a read that held text from outside marked on its row, and a card for each change waiting for your confirm, which opens the console's own preview), what this conversation did alone and whether its changes wait for you, and the fleet chat's state as a resident. A viewer is refused it. |
-| `/automation/starters` | The [starters](starters.md): the nine this release ships, each with what it does, its day cap and a typical day, its roles and where it works; the ones applied on this computer, with Undo for an operator; and a starter from a folder or a GitHub repository at one commit, an operator's alone. Under Configuration. |
+| `/automation/starters` | The [starters](starters.md): the ones applied on this computer, each with its state, when, from where and Undo for an operator; the nine this release ships, each with what it does, its day cap and a typical day, where it works and its roles; a starter from a folder or a GitHub repository at one commit, an operator's alone; and the Assistant, which proposes a built-in one. An upgrade and its states wait for #1324. |
 | `/automation/starters/<name>` | One starter: its README, what it sets up (each part, when it runs, its flow, its role and its cap per run, and its desk), its files, and for an operator the form whose preview shows every file the Confirm writes. |
 
 ### Fleet, host and venue detail
@@ -1166,7 +1165,7 @@ as in any outage, beside what the deployment's files hold. A page's reads go out
 still answers is read as before: a page takes its longest chain of reads, and only a chain that is itself longer than
 those 6 seconds is cut. While Valkey stays down, a page says "not known" for what it could not read and still shows what the
 deployment's files hold: a host page says the hosts could not be read rather than that the host has gone, Set up counts
-the steps it could not judge as not known, Triggers lists the file's rules without their next fires, Configuration shows
+the steps it could not judge as not known, Automations lists the file's rules without their next starts, Configuration shows
 its files read-only, its two secret cards counted from the files too, Connections shows the triggers, the MCP servers
 and the staged packages the files hold and says the hosts' doctor results and the subscription status are not known,
 Needs you says which read failed and counts only what was read, as "at least", and Sandboxes shows no count of what it did not read. Runs lists what the fleet's run mirror holds where
@@ -1191,13 +1190,13 @@ file that does not exist means no project (a project's page is then not found, a
 file), and a host's page says
 there is no capacity history for it only when the host registry and the run mirror both answered. A file that is
 there has one of two words wherever a page words it: it could not be read where nobody could read it, and it does
-not load where it was read and is refused. That holds on Triggers, a project's page, Secrets, Configuration, the answer rules,
+not load where it was read and is refused. That holds on Automations, a project's page, Secrets, Configuration, the answer rules,
 Watch, Sandboxes, Models, Zero touch, Connections, the System page's Caps card and the flows page. Sandboxes names the
 file that stopped a preparation, and says a projects file the deployment names does not exist when it is absent. A
-file that does not load is not a read that failed, so a live page's pill stays Live over it. Triggers says a rule had 0 runs where
-the run history was read, and "unknown" only where a side of it was not. A count of a trigger's runs, on Triggers, on
+file that does not load is not a read that failed, so a live page's pill stays Live over it. Automations says a rule had 0 runs where
+the run history was read, and "unknown" only where a side of it was not. A count of a trigger's runs, on Automations, on
 the trigger's own page and on a project's page, is said as it is only where the history was read whole (the fleet's
-newest 1,000 runs, when it holds fewer); otherwise it is "at least", and Triggers says why in one line ("Counts and
+newest 1,000 runs, when it holds fewer); otherwise it is "at least", and Automations says why in one line ("Counts and
 spend are lower bounds: ..."). The three pages count the same runs for a trigger, each over its own window. A refused run's page says its host has no
 live registry row, published no doctor result or has no queue listed where the hosts were read and that is so, and
 "could not be read" only of what was not read. Where the registry answered before and does not now, it says "not
@@ -1254,7 +1253,7 @@ jobs in line and the Models page all follow it, and none says that nothing waits
 could not be read is listed under "A free slot or a pause: the queue's paused flag could not be read", with the queue
 and what Valkey answered: it waits, and which of the two it waits for is not known. A schedule list that was read in
 part says "at least N schedules" (or "no schedule was read") and "Not every queue's schedules could be read, so more
-may be registered."; a cron rule whose schedule is not in it has a next fire that is "not known", on Triggers and on
+may be registered."; a cron rule whose schedule is not in it has a next fire that is "not known", on Automations and on
 its own page. A queue Valkey answered with an error is a row of Fleet's Queues card that says so, and is named on the
 System page's queue row and Hosts card, and its host's page. A host whose row was not read is named with its row's key
 and what Valkey answered, and with what that asks: a key that holds another kind of value, or a permission, stays
@@ -2781,7 +2780,7 @@ line is one of these states:
 | `everything` | Everything the trigger asks for loaded, and each MCP server that connected. | Nothing. |
 | `left-out` | Everything loaded, and what the trigger's `run.excludeTools`, `run.excludeExtensionTools`, `run.excludeExtensions` or `"packages": false`, this job's overlay switch or this kind of run left out, in green, as a choice and never as missing. A name the trigger gave that this host does not hold, or a tool's that no staged package or overlay extension brought, is said on its own line and is not counted as left out, and the Tools line says "no package or overlay extension brought it" of a tool's. | Nothing, unless you did not mean it: change the trigger, or `PI_GLOBAL_ALLOW_EXTENSIONS` on the host. |
 | `host-differs` | This run loaded something from its host's overlay or staged packages that its host still publishes and another host's publication lacks, and which hosts have published nothing. A past run whose name every host has moved past is no difference. | A button opens the host that has it and up to 3 of the hosts that lack it, by name, and the sentence names the rest. If they should match, run `import-pi` on the one that is behind, or Adopt the version on [Updates](#updates). A host that has published nothing has no button, since nothing shows it is behind. A trigger's own choice and a canary's candidate are never counted as a difference. |
-| `no-flow` | pi found no skill named for its flow in any tier it looked in. A skill with no description is not loaded and `name` in its frontmatter renames it, so this says what pi found, not what the repository holds. The line says it ran without them only where the record shows the run went on: it completed, took a turn that got an answer, or holds a metered call on a line with no count of turns that is no policy exit. | Read what it did before you trust it. Open the trigger and correct `run.flow` (a scheduled run keeps no row, so its button opens the Triggers list, under its id), open the base commit to read what it held, or add the skill to the repository's default branch, the overlay, the skills folder or a staged package. |
+| `no-flow` | pi found no skill named for its flow in any tier it looked in. A skill with no description is not loaded and `name` in its frontmatter renames it, so this says what pi found, not what the repository holds. The line says it ran without them only where the record shows the run went on: it completed, took a turn that got an answer, or holds a metered call on a line with no count of turns that is no policy exit. | Read what it did before you trust it. Open the trigger and correct `run.flow` (a scheduled run keeps no row, so its button opens the Automations list on its schedules, where it stands under its name), open the base commit to read what it held, or add the skill to the repository's default branch, the overlay, the skills folder or a staged package. |
 | `extension-failed` | An extension failed to load, by whose it was, and, only where the record shows the run went on, that it did. Its path and a fixed kind (`load`, `conflict` or `manifest-dir`) are in the job's log, and pi's error text is not. An overlay held back whole, because pi's ignore matcher could not be loaded while an ignore file was present, also counts as a failure, and logs `overlay_extensions_withheld` with the reason `ignore-matcher-unavailable` and a `root`. The record cannot tell that from the overlay's one entry failing under a name it would not carry, so one failure with no name and nothing loaded reads "failed to load or was held back, and the job's log says which". An ignore file that cannot be read holds nothing back and logs nothing. | The button goes where it is fixed: a repository's opens the base commit, an overlay's the host's page, a package's [Updates](#updates), a skills folder's the trigger. |
 | `mcp-stopped` | An MCP server did not answer in time, so the run stopped before the agent started. The queue retries it as any infrastructure failure. The line says it was retried only where the queue holds the job again or the record is a later attempt, and that the queue has stopped retrying only where it says the job failed. | Open Connections, and check that the server answers from that host. |
 | `mcp-failed` | An MCP server could not be used, so the run stopped before the agent started. It is not retried, because the next attempt would find it the same ([`mcp-unavailable`](reasons.md#mcp-unavailable)). | Open Connections, and check that the server starts and accepts its credentials. |
@@ -4131,7 +4130,7 @@ See [Watch findings](watch.md) and [Watch decisions and boards](watch-decisions.
 
 ## Dispatchers
 
-Triggers' **Dispatchers** tab opens `/automation/dispatchers`: one dispatcher in shadow mode, the first the triggers file declares
+Automations' **Dispatchers** tab opens `/automation/dispatchers`: one dispatcher in shadow mode, the first the triggers file declares
 unless `?id=` names another, with the others as links above it ([Dispatchers](dispatchers.md)). It shows what the
 dispatcher reads (its watch rules), how it decides (its model, cap and thresholds), today's numbers and day counts
 against its own limits, and its journal of decisions, newest first, each with its proof: *answered* with the provider's
@@ -4225,10 +4224,10 @@ waits. Reload to try again."; "Valkey answered this page's read with an error, s
 read the deployment in time, so it offers no change. ..." where Valkey answered too late for the page. The rule is the page's
 alone: the console's routes answer as before. An operator still reads the instructions and the task, which the
 page takes from the file, and the image, extensions and MCP rows say the hosts could not be read rather than that no host says.
-Add a trigger, Triggers (which then has no Add a trigger button), [a project's page](#one-project) and Models follow the same
+Add a trigger, Automations (which then has no New automation button), [a project's page](#one-project) and Models follow the same
 rule, as Configuration and Secrets do by showing their files read-only; so do the standing answer form on the answer rules' page and the
 envelope and priorities forms of the budget split. Pause and Resume on Fleet and the System page are the one exception: the kill
-switch is never withheld for this, and the event check on Triggers, which only reads, stays too. When only the run history could
+switch is never withheld for this, and the event check under Automations, which only reads, stays too. When only the run history could
 not be read every form is offered, since the page still shows the hosts, what runs and what waits; a trigger's counts are then "at least", and its page says the run history could not be read rather
 than that no runs were found.
 A row is found by its place in the file, as a change finds it, so an entry the file holds but no trigger can use reads "The file's
@@ -4465,24 +4464,48 @@ caps, behind a confirm wherever a cap could rise. A tool call carrying `run.maxC
 `run.mcp`, `run.excludeTools`, `run.packages`, `run.excludeExtensions` or `run.excludeExtensionTools`, or a near miss of one, is refused by name before anything is confirmed. Those
 ten are the operator's to write, and a person at the console is the operator while a model's call is not.
 
-### The rules page and event checker
+### The Automations list
 
-Triggers (`/automation/triggers`) groups schedules and forge rules. One that is switched off stays in its place with the chip
-"switched off", and its schedule has no next fire. Where the schedule is still there the row says why: the machines whose files differ, by name, or its own worker, which takes it away a moment after the file changed. Each row says when it matches, who may start it,
-which flow it runs and what its options add. Kind filters work as ordinary links. A row opens its trigger
-page; an operator can add a trigger. Viewers see the same rule facts, history and checker without write controls.
-The Watch tab opens the existing Watch page. Dispatchers is marked proposed and has no route.
+Automations (`/automation`, issue #1359, the WorkAutomations card) is everything that makes pi start on its own, in one
+list, each as one sentence: what starts it, then the skill it runs ("When an issue is labelled `pi:triage`, pi runs
+triage."; "Every night at 03:00 UTC, pi runs tidy in the folder site."). It replaced the Triggers list, whose address
+opens it, its filters with it (a schedule's kind as On a schedule, every forge's as On the forge).
 
-The summary and rows distinguish retained 30-day run counts from metered spend since Monday 00:00 UTC.
-History limits, unreadable records, missing prices and ambiguous attribution are disclosed rather than
-turned into zero. A row index or shared flow alone cannot prove that an old run belongs to the current rule.
+- **By kind** counts the list and narrows it, each a link: Needs you, All, On the forge, On a schedule, Always on,
+  Watching and Learning, then a project. A kind that was not read has no count, and All has none then either.
+- **The line under it** says how many can start work and how many cannot now (switched off, a spent one-shot, one that
+  never takes effect, paused, in shadow), the next start and what this week's starts paid, since Monday 00:00 UTC. A
+  count that is a floor says why, in the list reader's own clause.
+- **Your automations**: a group per forge, then on a schedule, always on, watching and learning. In each the rows that
+  need a person come first. A row has its status mark (what waits on it, the most urgent first, as Needs you counts it,
+  #1462; a schedule that slipped or a rule that never takes effect needs a fix; nothing where nothing does), its name,
+  its project (where its last run was) and "1 needs you", its sentence, its last start and its state. Its arrow opens
+  the rest: its rule number, this week, the skill and model, where it runs, who may start it and in which repositories,
+  its last run, its next start and whether it slipped, its runs in 30 days, what its options add (costs more, reaches,
+  writes, asks, narrows, spent) and a line where its forge would surprise a person, then Open and Edit, or Arm again
+  for a spent one-shot. The always-on ones that need nobody are folded behind their count, and so is every learning one:
+  the dispatchers, a roadmap that drives, a council and a merge grant, each in shadow or at work.
+- **The switch** is the rule's `off` field (#1484): Off applies at once, with the done banner and its Undo, and stops
+  new starts only; On opens its preview under its row. An always-on automation is paused and resumed on its own page.
+  A viewer reads each state with no switch, and a console that takes no changes draws none.
+- **Or say it** hands a sentence to the Assistant, the [fleet chat](fleet-chat.md), beside the page, which drafts it and
+  shows its preview. With no Assistant the card says so and leads to the form.
+- **Never takes effect** stands only where the files prove it (`neverTakesEffect`, [Triggers](triggers.md#rules-that-never-take-effect)):
+  a rule an earlier one always takes first, labels that rule each other out, a schedule with no next run, a job cap
+  above a dollar window it is held to, pause windows that together cover the whole week. Each names the way to change it.
+- **The next 7 days**: a lane a schedule and a lane a pause window, from today in UTC. Recurrences follow the owning
+  worker's published timezone. A filled mark is a run the history holds, an outlined one a start to come, a cross a start
+  that will be refused, and a start inside a pause window that holds it stands where the window ends. A window on a
+  repository holds forge tasks, one on a folder its schedules, and one on everything both, as its "?" says. If a zone is
+  unknown the lane says so; a published next start can still be drawn.
+- **Start from a template**: three starters, and All 9 opens `/automation/starters`.
 
-The schedule strip covers seven UTC dates starting today. Recurrences follow the owning worker's published
-timezone, then appear as UTC instants. If that zone is unknown or conflicting, the page says projection is
-unavailable; a published next fire can still be shown. Filled run marks require observed matching history.
-Future fires use outlined marks, and dense projections disclose their bound. Quiet windows use the worker's
-scope, timezone and date rules: forge/repository windows leave local cron runs alone; folder/global windows
-can hold them too. On a phone, a readable next-fire list replaces the chart.
+What could not be read is said where it would be drawn, never as none: the triggers file that could not be read or does
+not load, the always-on automations, the learning ones, the schedules, the pause windows, and machines whose triggers
+files differ, by name. A viewer reads every row, the week, the counts and the starters, and a line saying what is an
+operator's and what is held back (an always-on automation's purpose, the triggers file's place).
+
+### The event checker
 
 **Which rule would run?** describes an event and applies the same grouping and filters as the receiver.
 The result identifies a match, special steering or parked routing, first-wins precedence and why the other

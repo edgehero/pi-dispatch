@@ -40,7 +40,7 @@ import { triggerOn, triggerRuns, triggerRun, triggerEdit, triggerTrust, triggerM
 import { triggerFollowUpEdit, triggerFollowUps } from "./panels/trigger-follow.mjs";
 import { deploymentCapOf, followUpSettingsOf } from "../follow-up-view.mjs";
 import { triggerGets, triggerGetsHow } from "./panels/trigger-gets.mjs";
-import { readTriggerGetsEntry } from "../trigger-gets-view.mjs";
+import { readTriggerDigests, readTriggerGetsEntry } from "../trigger-gets-view.mjs";
 import { configNavigation, configFiles, configUnset, configDescription } from "./panels/config.mjs";
 import { modelSecrets, secretsView } from "../secrets-view.mjs";
 import { secretsHeadline, secretsProblems, secretsProfiles, secretsBundles, secretsAdd, secretsHelp } from "./panels/secrets.mjs";
@@ -57,8 +57,8 @@ import { isTodo } from "@edgehero/pi-dispatch/question-todo";
 import { councilCostOf } from "@edgehero/pi-dispatch/council-cost";
 import { councilOn } from "@edgehero/pi-dispatch/council-settings";
 import { projectTitle, projectDescription, projectSpend, projectRuns, projectSize, projectLoads, projectMembers, projectSizing, projectRecent, projectDefaults, projectAllocation, projectLimits, projectBundle, projectTriggers, projectDelete } from "./panels/project.mjs";
-import { triggersNavigation, triggersViewer, triggersCount, triggersNext, triggersSpend, triggersFilters, triggersWeek, triggersSchedules, triggersGithub, triggersGitlab, triggersForgejo, triggersAzure, triggersUnknown, triggersCheck, triggerCheckPage, triggersDescription } from "./panels/triggers.mjs";
-import { triggerListOf, TRIGGER_LIST_KINDS } from "../trigger-list.mjs";
+import { triggerCheckPage } from "./panels/triggers.mjs";
+import { triggerListOf } from "../trigger-list.mjs";
 import { WATCH_WORDS, loadWatchData, parseWatchQuery, watchBoard, watchFinding, watchFindings, watchHandForms, watchIssue, watchModels, watchRules, watchSources, watchViewer } from "./watch.mjs";
 import { readFileFormEntries } from "../file-form-fields.mjs";
 // Issue #1097: the Dispatchers tab of Triggers, one dispatcher's page in shadow mode.
@@ -105,7 +105,7 @@ import { nowByProject, projectGoals, projectNow, projectsTimeline, roadmapChange
 import { listAbout, listChanges, listLanes, listsIndex, listsState } from "./panels/lists.mjs";
 import { isListId } from "@edgehero/pi-dispatch/roadmap-lists";
 import { ROADMAP_LOG_ROWS } from "../roadmap-view.mjs";
-import { automationAll, automationHeld, automationKinds } from "./panels/automation.mjs";
+import { AUTOMATION_FILTERS, AUTOMATIONS_WORDS, automationsAsk, automationsCount, automationsKinds, automationsList, automationsNever, automationsTemplates, automationsTitleEnd, automationsViewer, automationsWeek } from "./panels/automation.mjs";
 import { fleetTabs, residentGets, residentLivingPage, residentMessages, residentMore, residentPagesCard, residentSegments, residentStatus, residentTabs, residentTitleEnd, residentsList, residentsNeeds, residentsStates, residentsSummary, residentsTabs, residentsViewer } from "./panels/residents.mjs";
 import { RESIDENTS_COMMAND_MS, readResidentLocal, residentNameRefusal, residentPageQuestionsView, residentPageView, residentThreadView } from "../residents-view.mjs";
 import { errorPage, forbiddenContent, peopleOnlyContent } from "./error-pages.mjs";
@@ -251,7 +251,6 @@ export const PAGES = Object.freeze({
   residents: Object.freeze({ path: PAGE_PATHS["residents"], auth: "viewer", live: true, title: "Residents", nav: null, icon: "fleet", section: "automation" }),
   resident: Object.freeze({ path: PAGE_PATHS["resident"], auth: "viewer", live: true, title: "Resident", nav: null, icon: "fleet", section: "automation" }),
   trigger: Object.freeze({ path: PAGE_PATHS["trigger"], auth: "viewer", live: false, title: "Trigger", nav: null, icon: "config", section: "automation" }),
-  triggers: Object.freeze({ path: PAGE_PATHS["triggers"], auth: "viewer", live: false, title: "Triggers", nav: null, icon: "bolt", section: "automation" }),
   "trigger-check": Object.freeze({ path: PAGE_PATHS["trigger-check"], auth: "viewer", live: false, title: "Check an event", nav: null, icon: "bolt", section: "automation" }),
   "trigger-add": Object.freeze({ path: PAGE_PATHS["trigger-add"], auth: "operator", live: false, title: "Add a trigger", nav: null, icon: "config", section: "automation" }),
   config: Object.freeze({ path: PAGE_PATHS["config"], auth: "viewer", live: false, title: "Settings", nav: "Settings", icon: "config", section: "settings" }),
@@ -284,7 +283,7 @@ export const PAGES = Object.freeze({
   // Issue #1240: one council of a project with `?run=`, its latest without (the WorkCouncil card); live, since it votes meanwhile.
   council: Object.freeze({ path: PAGE_PATHS["council"], auth: "viewer", live: true, title: "Council", nav: null, icon: "fleet", section: "projects" }),
   // Issue #1259: the Automation section's All: everything that starts work on its own, in one list.
-  automation: Object.freeze({ path: PAGE_PATHS["automation"], auth: "viewer", live: false, title: "Automation", nav: "Automation", icon: "bolt", section: "automation" }),
+  automation: Object.freeze({ path: PAGE_PATHS["automation"], auth: "viewer", live: false, title: "Automations", nav: "Automation", icon: "bolt", section: "automation" }),
 });
 
 // Issue #1259: every page takes its path from the address table, and the table names no page the console lacks.
@@ -316,7 +315,7 @@ function tabRowOf(name, view) {
   if (name.startsWith("insights")) return spendTabs(view);
   if (name === "models") return spendTabsRow(view);
   if (["secrets", "connections", "devices", "audit", "updates"].includes(name)) return settingsTabs(view);
-  if (["automation", "watch", "watch-board", "dispatchers", "starters", "starter"].includes(name)) return automationTabs(view);
+  if (["automation", "trigger-check", "watch", "watch-board", "dispatchers", "starters", "starter"].includes(name)) return automationTabs(view);
   if (["project", "project-home", "project-runs", "project-roadmap", "project-skills"].includes(name)) return projectTabs(view);
   if (["projects", "projects-timeline", "projects-lists"].includes(name)) return projectsSectionTabs(view);
   return null;
@@ -334,7 +333,6 @@ const PAGE_PANELS = Object.freeze({
   devices: [["p-dev-this", devicesThis], ["p-dev-list", devicesList], ["p-dev-invite", devicesInvite], ["p-dev-all", devicesEndAll]],
   connections: [["p-connection-problems", connectionsProblems], ["p-provider-keys", connectionsProviderKeys], ["p-forges", connectionsForges], ["p-egress", connectionsEgress], ["p-endpoints", connectionsEndpoints], ["p-private-endpoints", connectionsPrivateEndpoints], ["p-subscription-auth", connectionsSubscriptionAuth], ["p-notify", connectionsNotify], ["p-mcp", connectionsMcp], ["p-env", connectionsEnvironment], ["p-packages", connectionsPackages]],
   project: [["p-proj-spend", projectSpend], ["p-proj-runs", projectRuns], ["p-proj-size", projectSize], ["p-proj-council", projectCouncil], ["p-proj-loads", projectLoads], ["p-proj-members", projectMembers], ["p-proj-sizing", projectSizing], ["p-proj-recent", projectRecent], ["p-proj-defaults", projectDefaults], ["p-proj-alloc", projectAllocation], ["p-proj-limits", projectLimits], ["p-proj-bundle", projectBundle], ["p-proj-triggers", projectTriggers], ["p-proj-delete", projectDelete]],
-  triggers: [["p-tr-tabs", triggersNavigation], ["p-tr-viewer", triggersViewer], ["p-tr-count", triggersCount], ["p-tr-next", triggersNext], ["p-tr-spend", triggersSpend], ["p-tr-filters", triggersFilters], ["p-tr-week", triggersWeek], ["p-tr-schedule", triggersSchedules], ["p-tr-github", triggersGithub], ["p-tr-gitlab", triggersGitlab], ["p-tr-forgejo", triggersForgejo], ["p-tr-azure", triggersAzure], ["p-tr-unknown", triggersUnknown], ["p-tr-check", triggersCheck]],
   "trigger-check": [["p-tr-check", triggerCheckPage]],
   // Issue #1259: the Projects section and Automation's All (`panels/projects.mjs`, `panels/automation.mjs`).
   projects: [["p-projects-list", projectsList], ["p-projects-stuck", projectsStuck], ["p-roadmap-now", nowByProject]],
@@ -349,7 +347,8 @@ const PAGE_PANELS = Object.freeze({
   "project-skills": [["p-wsk-list", skillsList], ["p-wsk-bad", skillsToFix], ["p-wsk-where", skillsWhere], ["p-wsk-skill", skillOpened]],
   // Issue #1240 (`panels/council.mjs`): one council's panels, and the list without one.
   council: [["p-wco-states", councilNow], ["p-wco-request", councilRequest], ["p-wco-votes", councilVotes], ["p-wco-count", councilCount], ["p-wco-knew", councilKnew], ["p-wco-records", councilRecords], ["p-wco-run", councilJob], ["p-wco-list", councilList], ["p-wco-head", councilEnd]],
-  automation: [["p-auto-all", automationAll], ["p-auto-kinds", automationKinds], ["p-auto-held", automationHeld]],
+  // Issue #1359, the WorkAutomations card (`panels/automation.mjs`).
+  automation: [["p-wau-viewer", automationsViewer], ["p-wau-kinds", automationsKinds], ["p-wau-count", automationsCount], ["p-wau-list", automationsList], ["p-wau-ask", automationsAsk], ["p-wau-never", automationsNever], ["p-wau-week", automationsWeek], ["p-wau-templates", automationsTemplates]],
   // Issue #737: the first run's checklist (empty once the deployment runs), then what needs a person first, what waits,
   // what runs and what it costs, the timeline and the caps, then the waitlists and the hosts. Every one of the eleven is
   // on the page in both states (`panels/overview.mjs`'s header), so the stream moves a first run to the overview by
@@ -450,14 +449,14 @@ const PAGE_LAYOUT = Object.freeze({
   updates: [{ cls: "stack", items: ["p-up-problems"] }, { cls: "cols updates-layout", items: [{ cls: "stack", items: ["p-up-jobs", "p-up-hosts", "p-up-backup"] }, { cls: "stack", items: ["p-up-how", "p-up-recent"] }] }],
   connections: [{ cls: "stack", items: ["p-connection-problems"] }, { cls: "cols connections-layout", items: [{ cls: "stack", items: ["p-provider-keys", "p-forges", "p-egress", "p-endpoints", "p-private-endpoints", "p-subscription-auth"] }, { cls: "stack", items: ["p-notify", "p-mcp", "p-env", "p-packages"] }] }],
   project: [{ cls: "cards-3 project-kpis", items: ["p-proj-spend", "p-proj-runs", "p-proj-size"] }, { cls: "cols project-layout", items: [{ cls: "stack", items: ["p-proj-council", "p-proj-loads", "p-proj-members", "p-proj-sizing", "p-proj-recent"] }, { cls: "stack", items: ["p-proj-defaults", "p-proj-alloc", "p-proj-limits", "p-proj-bundle", "p-proj-triggers", "p-proj-delete"] }] }],
-  triggers: [{ cls: "stack", items: ["p-tr-tabs", "p-tr-viewer"] }, { cls: "cards-3 triggers-kpis", items: ["p-tr-count", "p-tr-next", "p-tr-spend"] }, { cls: "cols triggers-layout", items: [{ cls: "stack triggers-rules", items: ["p-tr-filters", "p-tr-week", "p-tr-schedule", "p-tr-github", "p-tr-gitlab", "p-tr-forgejo", "p-tr-azure", "p-tr-unknown"] }, { cls: "stack triggers-check-side", items: ["p-tr-check"] }] }],
   ...SPEND_LAYOUTS,
   config: [{ cls: "stack", items: ["cf-navigation"] }, { cls: "cols cols--wide-side config-layout", items: [{ cls: "stack", items: ["cf-settings", "cf-triggers", "cf-pause-windows", "cf-scoped-limits", "cf-projects", "cf-files"] }, { cls: "stack", items: ["cf-unset", "cf-mcp-servers", "cf-packages", "cf-secret-profiles", "cf-secret-bundles"] }] }],
   trigger: [{ cls: "cols config-layout", items: [{ cls: "stack", items: ["p-trigger-on", "p-trigger-follow", "p-trigger-follow-edit", "p-trigger-steps", "p-trigger-runs", "p-trigger-gets", "p-trigger-run", "p-trigger-edit"] }, { cls: "stack", items: ["p-trigger-gets-how", "p-trigger-trust", "p-trigger-merge", "p-trigger-council", "p-trigger-kinds", "p-trigger-change"] }] }],
   // Issue #1191: the FleetChat card's three columns: the conversations, the conversation, then about it and the fleet chat.
   chat: [{ cls: "fc-layout", items: ["p-chat-list", "p-chat", { cls: "stack", items: ["p-chat-about", "p-chat-resident"] }] }],
-  // Issue #1193: the StarterGallery card, applied first; the StarterApply card, the README beside its parts and form.
-  starters: [{ cls: "stack", items: ["p-starters-applied", "p-starters-gallery", "p-starters-outside"] }],
+  // Issue #1359: the WorkAutomations card's starters: what is applied, the nine, then a starter from outside beside the Assistant's.
+  starters: ["p-wau-applied", "p-wau-gallery", { cls: "wf-cols", items: ["p-wau-outside", "p-wau-proposal"] }],
+  // Issue #1193: the StarterApply card, the README beside its parts and form.
   starter: [{ cls: "cols cols--wide-side", items: [{ cls: "stack", items: ["p-starter-readme"] }, { cls: "stack", items: ["p-starter-parts", "p-starter-apply", "p-starter-files"] }] }],
   "trigger-add": [{ cls: "cols cols--wide-side config-layout", items: [{ cls: "stack", items: ["p-trigger-add"] }, { cls: "stack", items: ["p-kinds", "p-forge-words", "p-refusals"] }] }],
   // Issue #1259: the ProjectsScreen, ProjectHome and AutomationScreen cards: the list beside what sums it.
@@ -476,7 +475,9 @@ const PAGE_LAYOUT = Object.freeze({
   // The WorkCouncil card, what the council does now above it.
   council: [{ cls: "wf-stack", items: ["p-wco-states", { cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wco-request", "p-wco-votes"] }, { cls: "wf-stack", items: ["p-wco-count", "p-wco-knew"] }] }, { cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wco-records"] }, { cls: "wf-stack", items: ["p-wco-run"] }] }, "p-wco-list"] }],
   "project-roadmap": [{ cls: "stack", items: ["p-roadmap-state"] }, { cls: "stack rm-board", items: ["p-roadmap-lanes", "p-roadmap-timeline"] }, { cls: "rm-cards", items: ["p-roadmap-waiting", "p-roadmap-drive", "p-roadmap-goals", "p-roadmap-settings"] }, { cls: "stack", items: ["p-roadmap-changes"] }],
-  automation: [{ cls: "cols cols--wide-side", items: [{ cls: "stack", items: ["p-auto-all"] }, { cls: "stack", items: ["p-auto-kinds", "p-auto-held"] }] }],
+  // Issue #1359: the WorkAutomations card: what a viewer reads, the filters and the line under them, then the list beside the
+  // sentence box, what never takes effect, the week and the templates.
+  automation: ["p-wau-viewer", "p-wau-kinds", "p-wau-count", { cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wau-list"] }, { cls: "wf-stack", items: ["p-wau-ask", "p-wau-never", "p-wau-week", "p-wau-templates"] }] }],
   // Issue #1359, the WorkWatchLearn card: Watch one card under another; a rule's board with the finding and the board beside its
   // issue and decision models. A viewer's line of what is theirs stands after the first data, never before it: under the sources
   // on Watch, and under the board's columns.
@@ -604,9 +605,9 @@ const PAGE_PARAMS = Object.freeze({
   "project-skills": ["id", "skill", "of"],
   // Issue #1240: the council drawn, by its own id; none, the project's latest.
   council: ["id", "run"],
-  automation: [],
+  // Issue #1359: the list's filter by kind (`AUTOMATION_FILTERS`) and by project.
+  automation: ["kind", "project"],
   trigger: ["index"],
-  triggers: ["kind"],
   "trigger-check": [],
   "trigger-add": ["recipe"],
   watch: ["rule"],
@@ -706,10 +707,15 @@ export function parsePageQuery(name, searchParams) {
       if (request !== null && !/^sb-[0-9a-f]{32}$/.test(request)) return { refusal: "request must be a sandbox preparation id" };
       return { query: Object.freeze({ id, repo, index: rawIndex === null ? null : Number(rawIndex), ref, host, pin: pin === "1", request, ...(fromRun ? { fromRun } : {}) }) };
     }
-    case "triggers": {
-      const kind = one("kind") ?? "all";
-      if (!TRIGGER_LIST_KINDS.includes(kind)) return { refusal: `kind must be one of ${TRIGGER_LIST_KINDS.join(", ")}` };
-      return { query: Object.freeze({ kind }) };
+    case "automation": {
+      // Issue #1359: the list narrowed to a kind and a project. The Triggers list's own kinds, which its old address carries here,
+      // are the kinds they are of: a schedule's, and every forge's as On the forge.
+      const raw = one("kind") ?? "all";
+      const kind = raw === "label" || raw === "comment" || raw === "pull_request" || raw === "issue" ? "forge" : raw;
+      if (!AUTOMATION_FILTERS.some(([key]) => key === kind)) return { refusal: `kind must be one of ${AUTOMATION_FILTERS.map(([key]) => key).join(", ")}` };
+      const project = one("project");
+      if (project !== null && !PROJECT_ID_RE.test(project)) return { refusal: "project must be a project id" };
+      return { query: Object.freeze({ kind, ...(project === null ? {} : { project }) }) };
     }
     case "trigger": {
       const index = one("index");
@@ -1015,7 +1021,10 @@ export function pageQueryString(name, query) {
     for (const k of ["id", "repo", "index", "ref", "host", "request"]) if (q[k] !== null && q[k] !== undefined) p.set(k, String(q[k]));
     if (q.pin) p.set("pin", "1");
   }
-  if (name === "triggers" && q.kind && q.kind !== "all") p.set("kind", q.kind);
+  if (name === "automation") {
+    if (q.kind && q.kind !== "all") p.set("kind", q.kind);
+    if (q.project) p.set("project", q.project);
+  }
   if (name === "watch" || name === "watch-board") {
     for (const k of ["rule", "finding"]) if (q[k]) p.set(k, q[k]);
   } else if (name === "project-roadmap") {
@@ -1209,9 +1218,10 @@ export const PAGE_READS = Object.freeze({
   "project-skills": ["snapshot", "projectSkills"],
   // Issue #1240: the snapshot for the project, its council's settings and whether a request still waits, and the councils.
   council: ["snapshot", "councils"],
-  automation: ["snapshot"],
+  // Issue #1359: the list reads what the Triggers list read, the starters for its templates and the drive switches of the
+  // roadmaps that drive; the dispatchers' list and what never takes effect are its own reads below.
+  automation: ["snapshot", "waiting", "starters", "driveStates"],
   trigger: ["snapshot", "waiting", "hostLoads"],
-  triggers: ["snapshot", "waiting"],
   "trigger-check": ["parkedCount"],
   "trigger-add": ["snapshot"],
   watch: ["parkedCount"],
@@ -1587,7 +1597,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
   if (privateReads) {
     try { const hosts = deps.sandboxes.hosts(); data.sandboxHosts = hosts.config ?? null; data.sandboxHostsProblem = hosts.refusal ?? null; } catch { data.sandboxHosts = null; data.sandboxHostsProblem = "Terminal host configuration could not be read. Inspect its owner, permissions and format."; }
   }
-  if (["config", "trigger", "trigger-add", "triggers"].includes(name) && typeof deps.configLocations === "function") data.configLocations = deps.configLocations();
+  if (["config", "trigger", "trigger-add", "automation"].includes(name) && typeof deps.configLocations === "function") data.configLocations = deps.configLocations();
   // The by-id lookups' one question for this load (see above): the hub's, or this request's, read before any of them.
   // Asked only on the two pages that look a job up by its id (issue #988): no other page's load calls the reader before
   // its reads start, so nothing can end an Insights page's load between the start of its assembly above and the reads.
@@ -1661,6 +1671,20 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
       if (name === "automation") return { list, one: null };
       return { list, one: id === null ? null : await deps.dispatchers.one(id, role, { wf }) };
     }, { unavailable: true });
+  };
+  // Issue #1359: what the Automations list reads beside the snapshot: what never takes effect (`applies.never`, over this load's
+  // snapshot, which asks Valkey nothing), the drive switch of each roadmap that drives, and for an operator's switches on a console
+  // that takes changes the digest of each entry as the file holds it (`readTriggerDigests`).
+  const automationReads = async () => {
+    if (name !== "automation") return;
+    const role = who?.role === "agent" ? "agent" : who?.role === "operator" ? "operator" : "viewer";
+    if (typeof deps.applies?.never === "function") {
+      try { data.never = deps.applies.never(data.snapshot, role); } catch { data.never = null; }
+    }
+    const drives = (Array.isArray(data.snapshot?.projects?.projects) ? data.snapshot.projects.projects : []).filter((p) => p?.roadmap?.mode === "drive" && typeof p.id === "string").map((p) => p.id);
+    if (reads.includes("driveStates") && drives.length > 0) data.driveStates = typeof deps.roadmap?.driveStates === "function" ? await askedOr(() => deps.roadmap.driveStates(drives), { unreadable: "error" }) : { unreadable: "error" };
+    // A caller may hand its own reader (`deps.triggerDigests`, the goldens' stand-in for a file whose folders are a temporary path).
+    if (formsDrawn(who)) data.triggerDigests = typeof deps.triggerDigests === "function" ? deps.triggerDigests() : typeof deps.paths?.triggersPath === "string" ? readTriggerDigests({ triggersPath: deps.paths.triggersPath, fs: deps.fs ?? nodeFs }) : null;
   };
   const answererRead = async () => {
     // Issue #1357: and the task open beside the board, whose question a rule may have drafted an answer for.
@@ -1897,7 +1921,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     if (ids.length > 0) data.residentItems = await askedOr(() => deps.fleet.residentQuestionItems(ids), { unreachable: true });
   };
   const triggerListRead = async () => {
-    if (name === "triggers") {
+    if (name === "automation") {
       // Issue #844: with no snapshot the rules still come from the files; what only Valkey says of them is marked unread.
       // Issue #962: with no file views either, the schedulers are as unread as with them. A list that only lacks its
       // rules would say "No next fire is published" of a Valkey nobody read.
@@ -2611,7 +2635,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     // reads its own queue's waiting jobs and the shared queue's, with or without a registry row, so a mark of another
     // host's queue is none of its page's. The query's own name, which `parsePageQuery` holds to a worker's name.
     if (name === "host" && typeof q.name === "string") data.hostName = q.name;
-    await together([activeHoldsRead, setupRead, modelsRead, secretsRead, connectionsRead, async () => { await projectRead(); await projectCouncilRead(); }, triggerListRead, triggerDetailRead, parkedChecksRead, questionChoicesRead, approvalChoicesRead, approvalEndsRead, requestTextsRead, councilsSettledRead, roadmapRead, listsRead, projectSkillsRead, triggerSkillsRead, residentItemsRead, workTitlesRead, taskProgressRead, taskRead]);
+    await together([activeHoldsRead, setupRead, modelsRead, secretsRead, connectionsRead, async () => { await projectRead(); await projectCouncilRead(); }, triggerListRead, automationReads, triggerDetailRead, parkedChecksRead, questionChoicesRead, approvalChoicesRead, approvalEndsRead, requestTextsRead, councilsSettledRead, roadmapRead, listsRead, projectSkillsRead, triggerSkillsRead, residentItemsRead, workTitlesRead, taskProgressRead, taskRead]);
     await Promise.all([taskRequestsRead(), storyTodoRead(), folderTaskRead()]);
   };
   // Issue #920: what a forge job's /artifacts folder left (the manifest only, never a file): this host's store, or since
@@ -3164,8 +3188,9 @@ export async function renderPage(name, ctx) {
   const headEnd = Object.hasOwn(HEAD_PANELS, name) ? html`<div class="wf-head__end"><div id="${HEAD_PANELS[name]}" data-panel>${panels.find(({ id }) => id === HEAD_PANELS[name]).fragment}</div></div>` : null;
   const inner = Object.hasOwn(PAGE_LAYOUT, name) ? layoutHtml(name === "run" ? runLayoutOf(ctx?.data) : name === "zero-touch" ? zeroTouchLayout(role, zeroTouchStateOf(viewOf(name, ctx))) : name === "dispatchers" ? dispatchersLayout(viewOf(name, ctx)) : name === "council" && !ctx?.query?.run ? COUNCIL_LIST_LAYOUT : PAGE_LAYOUT[name], sections) : html`${[...sections.values()]}`;
   const headline = headlineOf(name, ctx);
-  const triggerListOptions = name === "triggers" ? { description: canAct(viewOf(name, ctx)) && !changesOffered(viewOf(name, ctx)) ? `${triggersDescription(viewOf(name, ctx))} ${noChangeText(viewOf(name, ctx))}` : triggersDescription(viewOf(name, ctx)), end: changesOffered(viewOf(name, ctx)) ? html`<a class="btn btn--primary" href="${PAGES["trigger-add"].path}">Add a trigger</a>` : null } : name === "trigger-check" ? { description: "Describe a hypothetical event. Nothing is sent or spent.", end: html`<a class="btn" href="${PAGES.triggers.path}">Back to Triggers</a>` } : null;
-  const configOptions = name === "parked" ? { title: NEEDS_WORDS_OF_PAGE.title, description: NEEDS_WORDS_OF_PAGE.sub } : name === "connections" ? { description: connectionsDescription() } : name === "updates" ? { description: updatesDescription() } : name === "devices" ? { description: DEVICES_WORDS.description } : name === "project" ? { title: projectTitle(ctx?.data?.projectView), description: projectDescription(ctx?.data?.projectView), end: html`<a class="btn" href="${`/runs?project=${encodeURIComponent(ctx?.query?.id ?? "")}`}">Open in Runs</a>` } : name === "project-home" ? { title: projectTitle(ctx?.data?.projectView), description: projectDescription(ctx?.data?.projectView) } : name === "project-runs" ? { title: ctx?.query?.id ?? "Project", description: "Every run of this project, newest first.", end: html`<a class="btn" href="${hrefOf("runs", { project: ctx?.query?.id ?? "" })}">Filter them in Runs</a>` } : name === "project-skills" ? { title: ctx?.query?.id ?? "Project" } : name === "council" ? { title: councilTitle(viewOf(name, ctx)), crumb: councilCrumb(viewOf(name, ctx)), end: headEnd } : name === "projects" ? { description: "Every project: what waits for a person and what waits in line. A project opens on its own Overview." } : name === "automation" ? { description: "Everything that starts work on its own: the triggers, the watch rules, the merge grants, the residents and the dispatchers." } : null;
+  // Issue #1359: Check an event is a tab of Automations, beside the list it checks, so it needs no way back.
+  const triggerListOptions = name === "trigger-check" ? { description: "Describe a hypothetical event. Nothing is sent or spent." } : null;
+  const configOptions = name === "parked" ? { title: NEEDS_WORDS_OF_PAGE.title, description: NEEDS_WORDS_OF_PAGE.sub } : name === "connections" ? { description: connectionsDescription() } : name === "updates" ? { description: updatesDescription() } : name === "devices" ? { description: DEVICES_WORDS.description } : name === "project" ? { title: projectTitle(ctx?.data?.projectView), description: projectDescription(ctx?.data?.projectView), end: html`<a class="btn" href="${`/runs?project=${encodeURIComponent(ctx?.query?.id ?? "")}`}">Open in Runs</a>` } : name === "project-home" ? { title: projectTitle(ctx?.data?.projectView), description: projectDescription(ctx?.data?.projectView) } : name === "project-runs" ? { title: ctx?.query?.id ?? "Project", description: "Every run of this project, newest first.", end: html`<a class="btn" href="${hrefOf("runs", { project: ctx?.query?.id ?? "" })}">Filter them in Runs</a>` } : name === "project-skills" ? { title: ctx?.query?.id ?? "Project" } : name === "council" ? { title: councilTitle(viewOf(name, ctx)), crumb: councilCrumb(viewOf(name, ctx)), end: headEnd } : name === "projects" ? { description: "Every project: what waits for a person and what waits in line. A project opens on its own Overview." } : name === "automation" ? { title: AUTOMATIONS_WORDS.title, description: canAct(viewOf(name, ctx)) && !changesOffered(viewOf(name, ctx)) ? `${AUTOMATIONS_WORDS.sub}. ${noChangeText(viewOf(name, ctx))}` : AUTOMATIONS_WORDS.sub, end: automationsTitleEnd(viewOf(name, ctx)) } : null;
   // Issue #1359: Watch and a rule's board under the Automations head, as the WorkWatchLearn card draws them.
   const watchOptions = name === "watch" || name === "watch-board" ? { title: WATCH_WORDS.title, crumb: WATCH_WORDS.crumb, description: WATCH_WORDS.sub } : null;
   const titleOptions = watchOptions ?? configOptions ?? triggerListOptions ?? (name === "task" ? { title: taskTitle(viewOf(name, ctx)), crumb: shortRef(ctx?.query?.item ?? ""), end: headEnd } : name === "overview" ? { greeting: homeGreeting(ctx?.session, ctx?.data?.now) } : name === "setup" ? { description: SETUP_DESCRIPTION } : name === "models" ? { description: "Which model each role runs, its fallbacks and cooldowns. Every role change is reviewed; this page starts no run." } : name === "sandboxes" ? { description: ctx?.query?.gatewaySelect ? "Choose an already-open shell on the workspace host. No sandbox starts here." : "A kept workspace or a fresh clone, in your own terminal. A job’s isolation, no credentials and no agent.", end: ctx?.query?.gatewaySelect || !ctx?.data?.sandboxes ? null : html`<a class="btn" href="/runs/sandboxes#p-sb-new">New sandbox</a>` } : name === "config" ? { description: configDescription(viewOf(name, ctx)) } : name === "trigger" ? { title: triggerTitle(viewOf(name, ctx)), end: ctx?.data?.triggerDetail?.trigger?.runKind === "local" && localEventFilterValue(ctx.data.triggerDetail.trigger) === null ? null : html`<a class="btn" href="${`/runs?trigger=${encodeURIComponent(String(ctx?.data?.triggerDetail?.trigger?.runKind === "local" ? localEventFilterValue(ctx.data.triggerDetail.trigger) : ctx?.data?.triggerDetail?.trigger?.type === "cron" ? ctx.data.triggerDetail.trigger.id : ctx?.query?.index))}`}">Open in Runs</a>` } : name === "venue" ? { description: BACKENDS[ctx?.query?.name]?.describe ?? null, end: seg(BACKEND_NAMES.map((venue) => ({ label: venue, href: `/fleet/venue?${new URLSearchParams({ name: venue })}`, on: venue === ctx?.query?.name })), { label: "Venues" }) } : name === "fleet" ? { description: "Queues, hosts and their health. Every pause, cancel and removal previews first." } : name === "residents" ? { description: "Long-running services you reviewed, each supervised by its worker outside the job slots, with one kind of credential." } : name === "resident" ? { description: residentDescription(viewOf(name, ctx)), end: residentTitleEnd(viewOf(name, ctx)) } : name === "dispatchers" ? { description: "What each dispatcher does with the events its watch rules admit. In shadow mode it decides each one and writes its journal, starting nothing; in workflow mode it follows each one in fresh step jobs, waiting on the host between them.", end: dispatcherTitleEnd(viewOf(name, ctx)) } : name === "artifact" ? { title: ctx?.query?.name ?? meta.title, description: artifactDescription(viewOf(name, ctx)), end: artifactTitleEnd(viewOf(name, ctx)) } : {});

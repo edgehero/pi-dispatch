@@ -255,25 +255,24 @@ test("a schedule list read in part is a floor: at least N schedules, more may be
   assert.equal(schedulesCount({ schedulersReadInPart: true, schedulers: [{}, {}] }), "at least 2 schedules");
   assert.equal(schedulesCount({ schedulersReadInPart: true, schedulers: [{}] }, "cron schedule"), "at least 1 cron schedule");
   assert.equal(schedulesCount({ schedulersReadInPart: false, schedulers: [{}, {}] }), "2 schedules");
-  // The overview's scheduled line, the Triggers page and the trigger's own page.
+  // The overview's scheduled line, the Automations list and the trigger's own page.
   // Issue #1356: the machinery's cards, on the System page.
   const overview = await page("system", "", SCHEDULES_PART());
   assert.ok(card(overview, "p-waitlists").includes(`Scheduled: not known. ${SCHEDULES_PART_TEXT}`));
   assert.deepEqual([overview.pill, overview.marked], [true, true]);
-  const triggers = await page("triggers", "", SCHEDULES_PART());
+  const triggers = await page("automation", "", SCHEDULES_PART());
   assert.equal(triggers.data.triggerList.schedulesReadInPart, true);
-  assert.ok(triggers.words.includes(SCHEDULES_PART_TEXT));
-  assert.match(triggers.words, /Next fire not known: not every queue's schedules could be read · stalls 0 of 3/);
-  assert.match(triggers.words, /Next to fire Not known\. Not every queue's schedules could be read, so more may be registered\./);
-  assert.match(triggers.words, /owning host not known/);
-  assert.doesNotMatch(triggers.words, /No next fire is published|Scheduler next fire unavailable|owning host not published|timezone is not published/);
+  assert.ok(triggers.words.includes(`Not every queue's schedules were read ${SCHEDULES_PART_TEXT}`));
+  assert.match(triggers.words, /Next not known: not every queue's schedules could be read/);
+  assert.match(triggers.words, /Where not known/);
+  assert.doesNotMatch(triggers.words, /none is published|Scheduler next fire unavailable|timezone is not published/);
   const trigger = await page("trigger", "index=0", SCHEDULES_PART());
   assert.match(trigger.words, /Next fire: not known\. Health: not known \(not every queue's schedules could be read, so this one may be registered\); stalls/);
   assert.doesNotMatch(trigger.words, /schedule not published/);
   // Over a list that was read whole, a schedule that is not in it is not published, as before.
   const whole = { redis: healthy(ROUTED), records: [RUN], triggers: TRIGGERS };
   assert.match((await page("trigger", "index=0", whole)).words, /Health: not known \(schedule not published\)/);
-  assert.match((await page("triggers", "", whole)).words, /No next fire is published/);
+  assert.match((await page("automation", "", whole)).words, /Next none is published: its machine's doctor says why/);
   assert.match(card(await page("fleet", "", whole), "p-schedules"), /Schedules 0 schedules .*No schedule is registered\./);
 });
 

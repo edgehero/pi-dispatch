@@ -3797,7 +3797,7 @@ ${FIT_JS}
   //     on it as the layout moves, and one ask is open at a time. A viewer, or a read-only console, has no slot: the
   //     page's box says what it asked for and that nothing was sent.
   var ASKABLE = ${JSON.stringify(PAGE_ASKABLE_ACTIONS)};
-  var OPEN_PAGES = ${JSON.stringify({ overview: "/", runs: "/runs", parked: "/parked", fleet: "/fleet", spend: hrefOf("insights"), triggers: hrefOf("triggers"), models: hrefOf("models") })};
+  var OPEN_PAGES = ${JSON.stringify({ overview: "/", runs: "/runs", parked: "/parked", fleet: "/fleet", spend: hrefOf("insights"), triggers: hrefOf("automation"), models: hrefOf("models") })};
   var ASK_RUN_RE = new RegExp(${JSON.stringify(RUN_ID_RE.source)});
   var ASK_RESIDENT_RE = new RegExp(${JSON.stringify(RESIDENT_NAME_RE.source)});
   var ASK_HOST_RE = new RegExp(${JSON.stringify(WORKER_NAME_RE.source)});
@@ -3817,7 +3817,7 @@ ${FIT_JS}
     if (d.open === "run" && typeof id === "string" && ASK_RUN_RE.test(id)) return "/run?id=" + encodeURIComponent(id);
     // A resident's name by the worker's whole rule (\`residentNameProblem\`): its pattern, no "--" and no "pi-".
     if (d.open === "resident" && typeof id === "string" && ASK_RESIDENT_RE.test(id) && id.indexOf("--") < 0 && id.indexOf("pi-") < 0) return ${JSON.stringify(`${hrefOf("residents")}/`)} + encodeURIComponent(id);
-    if (d.open === "trigger" && typeof id === "number" && id >= 0 && id < 1000000 && Math.floor(id) === id) return ${JSON.stringify(`${hrefOf("triggers")}/`)} + (id + 1);
+    if (d.open === "trigger" && typeof id === "number" && id >= 0 && id < 1000000 && Math.floor(id) === id) return ${JSON.stringify(`${hrefOf("automation")}/triggers/`)} + (id + 1);
     if (d.open === "host" && typeof id === "string" && ASK_HOST_RE.test(id)) return "/fleet/host?name=" + encodeURIComponent(id);
     if (d.open === "page" && typeof id === "string" && Object.prototype.hasOwnProperty.call(OPEN_PAGES, id)) return OPEN_PAGES[id];
     return null;
@@ -4775,7 +4775,12 @@ ${FIT_JS}
       // A press that asks for another tab is the link's own.
       if (!t || e.metaKey || e.ctrlKey || e.shiftKey) return;
       e.preventDefault();
-      dockWords = t.getAttribute("data-chat-say");
+      // A box's words go with it (issue #1359, Automations' Or say it): the field the button names, after the button's own lead.
+      // An empty box opens nothing: the keyboard goes to it.
+      var sayField = t.hasAttribute("data-chat-say-field") ? document.getElementById(t.getAttribute("data-chat-say-field")) : null;
+      var typed = sayField && typeof sayField.value === "string" ? sayField.value.trim() : "";
+      if (t.hasAttribute("data-chat-say-field") && typed === "") { if (sayField && typeof sayField.focus === "function") sayField.focus(); return; }
+      dockWords = t.getAttribute("data-chat-say") + typed;
       if (chatDock.getAttribute("data-mode") === "closed") dockMode("open");
       dockOpener = t;
       dockShown(true);

@@ -1012,7 +1012,8 @@ export function needsItemsOf(need, view, projects) {
     if (w.kind === "wait-unclear") {
       const page = w.trigger === null ? null : hrefTo(view, "trigger", { index: w.trigger });
       const name = w.trigger === null ? "A wait check" : triggerNameAt(view, w.trigger, `Trigger #${w.trigger + 1}`);
-      items.push({ ...row, kind: "wait-unclear", say: `answers its wait check unreadably, ${count(w.streak)} times in a row`, rowHref: page, ref: name, title: `${name} answers its wait check unreadably; ${jobs}`, why: NEED_WHY["wait-unclear"], todo: "fix its wait check, or what it reads", acts: ui.btn({ href: page ?? `${hrefTo(view, "system")}#wl-check`, kind: ["sm"], icon: "chev-r", label: page === null ? "See it in Waitlists" : "Open the trigger" }), after: page === null ? null : "Its wait check is changed on the trigger's page." });
+      // `trigger`, its row in the triggers file, so the Automations list counts it on that rule (#1462).
+      items.push({ ...row, kind: "wait-unclear", trigger: w.trigger, say: `answers its wait check unreadably, ${count(w.streak)} times in a row`, rowHref: page, ref: name, title: `${name} answers its wait check unreadably; ${jobs}`, why: NEED_WHY["wait-unclear"], todo: "fix its wait check, or what it reads", acts: ui.btn({ href: page ?? `${hrefTo(view, "system")}#wl-check`, kind: ["sm"], icon: "chev-r", label: page === null ? "See it in Waitlists" : "Open the trigger" }), after: page === null ? null : "Its wait check is changed on the trigger's page." });
       continue;
     }
     const page = hrefTo(view, "connections");

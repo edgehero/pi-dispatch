@@ -50,7 +50,6 @@ const IN_SCOPE_CARDS = Object.freeze({
   RunLoaded: 800, LoadedStates: 800, ProjectLoads: 800, TriggerEnvironment: 800, TriggerEnvironmentChange: 800,
   ZeroTouchScreen: 777, ZeroTouchViewer: 777, ZeroTouchPhone: 777,
   SecretsScreen: 751, ConnectionsScreen: 784, ProjectDetail: 751, UpdatesScreen: 790, DevicesScreen: 849,
-  TriggersScreen: 750, TriggersViewer: 750, TriggersPhone: 750,
   ConfigScreen: 750, TriggerDetail: 750, TriggerEditor: 750,
   SpendScreen: 749, SpendBudgetSplit: 749, SpendCapacity: 749, SpendBreakdown: 749, TopologyScreen: 749, SpendPhone: 749,
   FleetScreen: 6, FleetPartPaused: 6, HostDetail: 6, VenueDetail: 6,
@@ -63,9 +62,9 @@ const IN_SCOPE_CARDS = Object.freeze({
   ArtifactStates: 1192,
   TriggerMergeGrant: 834, RunMergeGate: 834,
   FleetChat: 1191, FleetChatConfirm: 1191, FleetChatStates: 1191, FleetChatEngine: 1191, FleetChatSidebar: 1191, FleetChatOverlay: 1191,
-  StarterGallery: 1193, StarterApply: 1193,
+  StarterApply: 1193,
   // Issue #1259: the Projects section and Automation's All.
-  ProjectsScreen: 1259, ProjectHome: 1259, AutomationScreen: 1259,
+  ProjectsScreen: 1259, ProjectHome: 1259,
   // Issue #1254: a project's Roadmap tab, its states, its phone layout and its settings.
   RoadmapPage: 1254, RoadmapStates: 1254, RoadmapPhone: 1254, RoadmapSettings: 1254, RoadmapGantt: 1254, ProjectsTimeline: 1254,
   // Central lists: Projects > Lists, built by their console half after #1332 (their backend).
@@ -78,6 +77,8 @@ const IN_SCOPE_CARDS = Object.freeze({
   WorkBoard: 1357, WorkRequests: 1357, WorkTask: 1357,
   // Issue #1358: New task, written by hand.
   WorkNewTask: 1358,
+  // Issue #1359: the Automations list, which replaced Automation's All, the Triggers list and the starters' page.
+  WorkAutomations: 1359,
   // Issue #1309: the run page's This work, the WorkRun card's one built panel until #1360 redraws the page.
   WorkRun: 1309,
   // Issue #1309 part 3: the follow-up settings of an automation and a project's opt-out, and a project's board, each a built
@@ -434,8 +435,9 @@ test("every Spend state is evidenced by its card ledger with visible state-speci
 
 // A list claim needs the actual facts/result state in its panel. A named export or a matching heading alone
 // cannot establish receiver parity, bounded schedule projection, truthful history or viewer policy.
-test("Triggers cards cite visible list/check evidence for every behavior and exceptional state", () => {
-  const cards = new Set(["TriggersScreen", "TriggersViewer", "TriggersPhone"]);
+// Issue #1359: the Triggers list is the Automations list, and its card's ledger holds this rule now.
+test("the Automations card cites visible list/check evidence for every behavior and exceptional state", () => {
+  const cards = new Set(["WorkAutomations"]);
   const entries = ELEMENTS.filter(({ card, e }) => cards.has(card) && ["new", "real"].includes(e.status));
   for (const { card, e } of entries) {
     assert.ok(e.golden?.length, `${card}/${e.el}: rendered evidence`);

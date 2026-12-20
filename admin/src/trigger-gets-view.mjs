@@ -126,6 +126,23 @@ export function readTriggerGetsEntry({ triggersPath, index, withDigest = false, 
   }
 }
 
+/**
+ * Issue #1359: the digest of every entry of the triggers file, by its index, for the switches of the Automations list, each held to
+ * its entry as a trigger's own page holds its switch (`pageDigest`). One read of the file for the whole list. The list's rows are
+ * the snapshot's, read a moment before, so a file changed in between gives a switch the digest of what it is now: the switch writes
+ * `off` alone, and its planner reads the entry again. Null where the file cannot be read, is not a list of entries, or a newer
+ * release wrote it. The digests cover each entry's prompt and secret references, so they are read for an operator's forms alone.
+ */
+export function readTriggerDigests({ triggersPath, fs = nodeFs }) {
+  try {
+    const doc = JSON.parse(fs.readFileSync(triggersPath, "utf8"));
+    if (triggersFileVersionProblem(doc)?.newer === true || !Array.isArray(doc?.triggers)) return null;
+    return Object.fromEntries(doc.triggers.map((entry, index) => [index, triggerEntryDigest(entry)]));
+  } catch {
+    return null;
+  }
+}
+
 // ---- the hosts -------------------------------------------------------------------------------------------------------
 
 /**

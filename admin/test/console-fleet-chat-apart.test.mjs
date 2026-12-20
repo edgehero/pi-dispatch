@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { agentResidents, residentsForRole, residentsNeedingAPerson } from "../src/residents-view.mjs";
 import { fleetResidentsNote, hostResidentsLine, isFleetChat, listedResidentsOf, overviewResidentsView, residentsOf } from "../src/console/panels/residents.mjs";
-import { automationRows } from "../src/console/panels/automation.mjs";
+import { automationsOf } from "../src/console/panels/automation.mjs";
 import { CHAT_STATE_WORDS, chatMoneyText, chatStateLine, messageView } from "../src/console/chat-parts.mjs";
 import { chatDockHtml, chatStateHtml } from "../src/console/chat-dock.mjs";
 import { chatStateOf } from "../src/console/chat-api.mjs";
@@ -46,11 +46,11 @@ test("the one helper: the lists read the residents without the fleet chat, besid
   assert.equal(listedResidentsOf({ role: "operator", data: {} }), null);
 });
 
-test("Overview's Residents card and Automation's All count and draw no fleet chat", () => {
+test("Overview's Residents card and the Automations list count and draw no fleet chat", () => {
   const ov = overviewResidentsView(view());
   assert.deepEqual([ov.total, ov.chips.map((c) => c.name)], [2, ["labeler", "triage"]]);
   assert.equal(overviewResidentsView(view("operator", { ...SNAP, rows: [SNAP.rows[1]] })), null, "the chat alone draws no card");
-  const auto = automationRows({ ...view(), data: { snapshot: { residents: SNAP, triggers: { triggers: [] } }, dispatchers: { list: { rows: [] } } } });
+  const auto = automationsOf({ ...view(), data: { snapshot: { residents: SNAP, triggers: { triggers: [] } }, dispatchers: { list: { rows: [] } } } });
   assert.deepEqual(auto.rows.filter((r) => r.kind === "resident").map((r) => r.name), ["triage", "labeler"]);
 });
 
@@ -69,8 +69,8 @@ test("the drawn pages: the Residents tab and its summary, Home's Always on, Auto
   assert.match(text(overview), /fleet-chat fleet chat refused Why you [^]*? Open/, "its need is in Needs you, named as the fleet chat's");
   assert.doesNotMatch(await RESIDENTS_DRAW["overview-residents-only-chat.operator"](), /<h3 class="wf-h3">Always on<\/h3>/, "the chat alone: no Always on");
   const auto = await RESIDENTS_DRAW["automation-fleet-chat.operator"]();
-  assert.doesNotMatch(auto, /\/automation\/residents\/fleet-chat/, "Automation's All lists no fleet chat");
-  assert.match(text(auto), /Resident triage runs all the time, on its host Running Resident labeler/);
+  assert.doesNotMatch(auto, /\/automation\/residents\/fleet-chat/, "the Automations list lists no fleet chat");
+  assert.match(text(auto), /Always on All of them .*\btriage\b.* Running .*\blabeler\b.* Running/, "its two always-on automations");
   assert.match(text(await RESIDENTS_DRAW["host-fleet-chat.operator"]()), /3 residents reserve 2\.5 GiB and 1\.25 cores[^]* fleet-chat on this host is the fleet chat, the console's own helper: counted among them while it runs, and in no resident list\./);
   const page = await RESIDENTS_DRAW["resident-fleet-chat.operator"]();
   assert.match(page, /<h1>fleet-chat<\/h1>/, "its own page keeps working");

@@ -118,8 +118,6 @@ export const SHOTS = Object.freeze([
   // Issue #1193: the StarterGallery card, with one starter applied, and the StarterApply card for dev-team.
   ["starters", "starters", ""],
   ["starter", "starter", "name=dev-team"],
-  ["triggers", "triggers", ""],
-  ["triggers-filtered", "triggers", "kind=comment"],
   ["trigger-check", "trigger-check", ""],
   ["trigger", "trigger", "index=2"],
   ["trigger-add", "trigger-add", ""],
@@ -149,7 +147,9 @@ export const SHOTS = Object.freeze([
   ["project-skills", "project-skills", "id=web"],
   // Issue #1240: a project's latest councils; one council is drawn over the panel goldens (council-goldens.mjs).
   ["council", "council", "id=web"],
+  // Issue #1359: the Automations list (the WorkAutomations card), and narrowed to one kind, as its old Triggers address leads.
   ["automation", "automation", ""],
+  ["automation-forge", "automation", "kind=forge"],
   ["watch", "watch", "rule=shop-5xx"],
   ["watch-board", "watch-board", "rule=shop-5xx&finding=finding-1"],
   ["dispatchers", "dispatchers", "id=infra-dispatch"],
@@ -503,6 +503,8 @@ async function renderInChild() {
     residentState: await import("../../../worker/src/resident-state.mjs"),
   };
   const RM = await import("../../src/read-model.mjs");
+  const { makeAppliesReader } = await import("../../src/applies-view.mjs");
+  const { readTriggerDigests } = await import("../../src/trigger-gets-view.mjs");
   const { triggerListOf } = await import("../../src/trigger-list.mjs");
   const { secretsView } = await import("../../src/secrets-view.mjs");
   const { readConnections } = await import("../../src/connections-view.mjs");
@@ -636,6 +638,11 @@ async function renderInChild() {
       roadmap: reader.roadmap,
       newTask: async (query) => ({ drafter: { capMicros: 50_000, provider: "anthropic", model: "claude-sonnet-5-5" }, ...taskPlaces({ projects: projectsRead(RM.readProjects({ projectsPath: fleetPaths.projectsFile })), triggers: readTaskTriggers({ path: fleetPaths.triggersPath, fs: { readFileSync } }), query, reserveOf: (run) => RM.estimateReserve(run, { env }) }) }),
       paths: fleetPaths,
+      // Issue #1359: the switches' digests, of the file with its folders at one path whatever this run's temporary folder is, so
+      // the goldens hold the same bytes on every machine.
+      triggerDigests: () => readTriggerDigests({ triggersPath: fleetPaths.triggersPath, fs: { readFileSync: (file, enc) => readFileSync(file, enc).replaceAll(deployment, "/srv/fixture") } }),
+      // Issue #1359: what never takes effect, over the page's own snapshot and the fixture's files, as serve builds it (`cli.mjs`).
+      applies: makeAppliesReader({ triggersPath: fleetPaths.triggersPath, readEnv: () => ({ env: {}, unread: [], hazardLine: null }), now: () => NOW }),
       // Issue #1193: the release's starters, with dev-light applied on this computer from it.
       starters: () => starterGalleryView({ builtins: builtinStarters(), applied: [{ name: "dev-light", state: "applied", at: "2026-10-08T09:00:00.000Z", source: "builtin" }] }),
       // Registry fixture workers all publish UTC. Use the actual read snapshot and its wide window, with the window's

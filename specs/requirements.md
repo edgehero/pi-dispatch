@@ -2983,8 +2983,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
   word and today's spend against its day hold, from the snapshot's residents as the page's role reads them. The kill
   switch's lines still name it among the residents a fleet pause stops, since it does.
 - **AMENDED 2026-12-06 (#1259), every page at the address of its section**: each screen shall answer on the address
-  of the section #1257 put it in: what starts work on its own under `/automation` (`/automation/triggers`,
-  `/automation/triggers/<row>`, `/automation/triggers/new`, `/automation/check`, `/automation/watch`,
+  of the section #1257 put it in: what starts work on its own under `/automation` (`/automation/triggers/<row>`, `/automation/triggers/new`, `/automation/check`, `/automation/watch`,
   `/automation/watch/board`, `/automation/dispatchers`, `/automation/residents`, `/automation/residents/<name>`,
   `/automation/starters`, `/automation/starters/<name>`), a project's page under `/projects/<id>/settings`, Spend's
   views and Models under `/spend`, Configuration and its pages under `/settings` (`/settings/access` for the
@@ -3006,10 +3005,9 @@ writes retain their existing interactive confirmation. This adds no unattended p
   2026-12-06 by #1254's Roadmap tab, `REQ-ROADMAPS`). Projects (`/projects`, viewer, not live)
   shall list every project with its members and what of it is parked and waits in line; a project's Overview
   (`/projects/<id>`, viewer, not live) shall show what of it waits for a person, its recent runs, its spend and its
-  settings in short, and its runs (`/projects/<id>/runs`) the runs table filtered to it. Automation's All (`/automation`,
-  viewer, not live) shall list everything that starts work on its own (the triggers file's rules, a watch rule and a
-  merge grant named as such, the residents and the dispatchers) with what starts each and its state, how many of each
-  kind, and what of them is in shadow or paused. Kept pages (#1271), the timeline and a project's roadmap (#1254) and
+  settings in short, and its runs (`/projects/<id>/runs`) the runs table filtered to it. Automations (`/automation`,
+  viewer, not live; AMENDED 2026-12-20 by #1359, in (g3) below) shall list everything that starts work on its own with
+  what starts each and its state. Kept pages (#1271), the timeline and a project's roadmap (#1254) and
   council (#1242) join their rows when built.
 - **AMENDED 2026-12-11 (#1356), the one shell**: every page shall be drawn in the one shell the owner decided on 9 Dec
   (#1352, the WorkShell card), with no other layout and no switch between layouts. A sidebar shall hold pi-dispatch, Work
@@ -3341,7 +3339,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
   preview its page opens (`question-answer`), pi's suggestion first and solid; a free-text question keeps Answer, which opens
   its page. Tests: `admin/test/console-home-resident-words.test.mjs`, the panel goldens
   `overview-question-resident-request.operator` and `resident-page-request.operator`.
-- **Starters (2026-12-05, #1193)**: `/automation/starters` (the StarterGallery card: applied here with Undo, the nine, a starter from a
+- **Starters (2026-12-05, #1193)**: `/automation/starters` (since #1359 the WorkAutomations card's starters page: applied here with Undo, the nine, a starter from a
   folder or GitHub at one commit) and `/automation/starters/<name>` (the StarterApply card: its README drawn as text with no
   link followed, its parts, its apply form and its files), both viewer pages under Configuration, their forms an
   operator's. Their data is the release's own starters and the ledgers on this computer, never a ledger's answers.
@@ -4230,7 +4228,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
     could not be read, never as absent and never raw. A record a newer release wrote draws no card (`RUN_NEWER_PANELS`).
     What a trigger or a host left out on purpose (`leftOut`) is said as chosen, in the ok tone, never as missing, and a name in `run.excludeExtensionTools` that no staged package or overlay extension brought (`tools.unmatched`) is said as that, and never as left out, removed or as matching nothing: it may have taken a repository's tool of that name, which no record holds. Given a
     problem, the line names it and offers each way to where it is fixed: a missing flow, its trigger and the base commit (a scheduled
-    run keeps no row, only its id, so it offers the Triggers list under that id); a
+    run keeps no row, only its id, so it offers the Automations list on its schedules, where it stands under its name); a
     repository's extension, the base commit the record names (`forgeBaseLinkOf`), or the repository for a record that names
     none; an MCP server, Connections; an overlay extension, its host's page; a staged package's, Updates; a skills folder's, its
     trigger; failures in two tiers, one way per tier. A missing flow says what pi found, not what the repository holds: a skill
@@ -4658,19 +4656,27 @@ writes retain their existing interactive confirmation. This adds no unattended p
     the add tool's fields. Both forms persist exactly the tool-built entry, including `run.secretBundle: false`.
     The preview shows added lines, who may fire, per-run reserve, destination and Undo. Inline refusals change nothing.
     Read-only operators see forms are off; viewers cannot open the editor. Existing overview page-name links resolve.
-  - (g3) **Triggers** (`/automation/triggers`, page `triggers`, viewer, not live; #750). TriggersScreen,
-    TriggersViewer and TriggersPhone share one read: kind-filtered rules grouped into schedules and each forge,
-    with one-based row numbers, sentence selectors, described authority, flow/model/venue, option chips,
-    the latest outcome, retained 30-day counts and UTC-calendar-week metered spend. Spent one-shots say how to
-    re-arm them. Counts and spend distinguish complete, bounded, unreadable and unpriced history; a stale index
-    or same flow alone is not proof that a historical run belongs to today's rule. All roles can open detail;
-    only writable operators see Add. Existing Watch links work; proposed Dispatchers has no pretend route.
-    The seven-day strip starts at UTC midnight today, separate from Monday's statistics window. Future fires
-    expand the worker's cron semantics in its published timezone, then plot UTC instants; missing or conflicting
-    timezone evidence is unknown. Only observed matching runs get ran dots. Dense projections are bounded and
-    labelled. Quiet intervals use the worker's window evaluator, including DST, dates and overnight spill:
-    forge/repository scopes do not hold local cron runs; folder/global scopes can. Phone layouts replace the
-    strip with next-fire and quiet-window facts. Rules, filters and disclosures remain usable without scripts.
+  - (g3) **Automations** (`/automation`, page `automation`, viewer, not live; #750's Triggers list, AMENDED 2026-12-20 by
+    #1359, the WorkAutomations card). Everything that makes pi start on its own, in one list, each as one sentence (what
+    starts it, then the skill it runs), grouped by what starts it: a group per forge, on a schedule, always on, watching and
+    learning (the dispatchers, a roadmap that drives, a council, a merge grant). The Triggers list it replaced answers 308
+    there (`/automation/triggers`, and `/triggers` before #1259), its kinds read as the list's. By kind counts and narrows
+    it, Needs you first, then a project, each a link; a kind that was not read has no count. A line says how many can
+    start work and cannot now, the next start and what this week's starts paid, a floor saying why. A row has its status
+    mark, its name, its project and how many things wait on it for a person (#1462: Needs you's own items, each counted on
+    the automation it came from), its sentence, its last start and its state; its arrow opens its one-based rule number,
+    this week, what it runs with which model and where, who may start it and in which repositories, its last run, its
+    next start and whether it slipped, its runs in 30 days, what its options add and where its forge would surprise a
+    person. Counts and spend distinguish complete, bounded and unreadable history, as before. A rule's switch writes its
+    `off` (#1484): off at once with its Undo, on through its preview, held to the digest of the entry the page drew; an
+    always-on or learning automation has no switch. What can never take effect stands only where the files prove it
+    (#1325). The seven-day strip starts at UTC midnight today: a lane a schedule and a lane a pause window, observed runs,
+    starts to come in the worker's cron semantics and its published zone, starts that will be refused, and a start a
+    window holds where the window ends; quiet intervals keep the worker's window evaluator and scopes, as before. Three
+    starters lead to `/automation/starters`, whose page shows what is applied with Undo, the nine, a starter from outside
+    and the Assistant's proposal. A viewer reads every row, the week and the starters with no switch, no form and no
+    always-on automation's purpose; a read-only console draws no write. What could not be read is said where it would
+    be drawn, in the words of its cause. Rows, filters and folds work without scripts.
   - (g4) **Check an event** (`/automation/check`, viewer, not live, and the desktop rules panel; #750).
     The bounded described-event form posts privately to `/api/trigger-check`, outside the action/ticket funnel.
     Both roles and a read-only console may use it. The whole triggers file must validate before any winner is
@@ -5476,14 +5482,14 @@ writes retain their existing interactive confirmation. This adds no unattended p
   - Each is audited under its own kind, so a row says which way the switch went. Undo of each is one of the three, held to the entry
     as the write left it. The operator extension has `dispatch_trigger_off`, `dispatch_trigger_on` and `dispatch_trigger_name`, and the
     fleet chat the same three: off made at once on a clean, watched conversation, the other two proposed on a card.
-  - Every page says the truth of one that is off: the list and Automation's All say so and count it, its schedule has no next fire and
+  - Every page says the truth of one that is off: the Automations list (Automation's All and the Triggers list until #1359) says so and counts it, its schedule has no next fire and
     no fault, and one that is still installed says what still starts it and why: the machines whose files differ, by name, of which one
     that has it off refuses its runs and one that has it on starts them, or its own worker, which takes it away as it reads the
     file and refuses a run that comes due before; Fire now, a re-run, a fork and New task refuse it by its name; the
     trigger check, the map, `/dispatch` and the fleet chat's read mark it; a skill's Started by, a roadmap's state and a
     dispatcher's inputs say it of the automation, the keeper and the watch rule they name. A watch rule's JSON form whose rule
-    leaves `off` out says that it starts runs, as `trigger-on` does. A spent one-shot reads as spent on Automation's All, where it
-    read as on.
+    leaves `off` out says that it starts runs, as `trigger-on` does. A spent one-shot reads as spent on the Automations list, where
+    Automation's All read it as on.
   - Its name is what a page, a preview, a banner and a command say of it, with its row where that matters, an agent's copy
     included; the Runs filter and a run's page only of the trigger of the same row, forge and kind. What one run loaded is said by
     the row its record kept.
@@ -15109,3 +15115,4 @@ since every value in it is the console's and the person's.
 | 2026-12-20 (Google plan retest) | `REQ-SUBSCRIPTION-AUTHENTICATION` AMENDED. Recognize an explicit Ultra monthly refusal even without a matching quota id. `REQ-TOKEN-ACCOUNTING-AND-CAPS` UNCHANGED, checked. |
 | 2026-12-20 (#1359, Watch) | **`REQ-WATCH-DECISION-STEP` AMENDED**: the Watch pages as the WorkWatchLearn card draws them: the sources, the rules with their findings today and cooldowns, one rule's findings, a finding's story, the issue a finding keeps read from the publisher's keys, the board and its decision models; a board change undone by going back to the version it replaced; a watch rule's or source's Delete in red. `REQ-WATCH-TRIGGER` and `REQ-OPERATOR-CONSOLE-SCREENS` (the two addresses keep their paths and queries) UNCHANGED, checked. |
 | 2026-12-20 (retry suggestions) | `REQ-OPERATOR-CONSOLE-SCREENS` AMENDED, (a2). Suggest one outstanding retry per known work item and flow or schedule, with reasons and a link to Fleet. `REQ-OPERATOR-CONSOLE-ACTIONS` UNCHANGED, checked. |
+| 2026-12-20 (#1359, the Automations list) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: (g3) is the Automations list at `/automation`, the WorkAutomations card, in place of Automation's All and the Triggers list, whose address answers 308 there; what waits for a person counted on each automation (#1462), what never takes effect on the list (#1325), the switch of #1484 on each rule's row, the week's strip with refused and held starts, and `/automation/starters` in the card's layout. The section's tab row is All and Check an event, then Watch, Dispatchers, Residents and Starters until their pages are rebuilt. `REQ-CONSOLE-SECURITY`, `CONST-BUDGET-BEFORE-TOKENS`, `CONST-MERGE-NEVER-AUTOMATIC` and every `INT-*` contract UNCHANGED, checked: nothing stored moves, a viewer reads no more than before, and the switch is #1484's action. **Code evidence**: `admin/src/console/panels/automation.mjs`, `admin/src/console/panels/starters.mjs`, `admin/src/console/pages.mjs`, `admin/src/console/addresses.mjs`, `admin/src/trigger-gets-view.mjs` (`readTriggerDigests`), `admin/src/roadmap-view.mjs` (`driveStates`); tests in `admin/test/console-trigger-list-panels.test.mjs` and the goldens of `admin/test/helpers/trigger-list-goldens.mjs`. After review: a note of Never takes effect marks every rule of a scope no hour is open in (a scope of everything marks them all), and only the rule a note is about otherwise, and a rule so closed is no one's next start; a switch is drawn only where it acts, else its state is the word On or Off with its glyph; a wait check that answers unreadably is counted on its rule; a schedule no machine has published runs on a machine "not published"; a council and a merge grant are neither count of the line under the filters, which says what they are. |

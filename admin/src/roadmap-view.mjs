@@ -180,6 +180,18 @@ export function makeRoadmapService({ redis, logsDir, fs, host = "console", now =
       });
     },
     /**
+     * Issue #1359: the drive switches the Automations list draws a roadmap that drives by: every project's stop, and each of
+     * `projects`' own switch (`{ on, by, at }` where its real starts are on, else null). One round of reads, no audit, no write;
+     * `{ unreadable }` where Valkey did not answer, so a row says its state is not known, never that it is in shadow.
+     */
+    driveStates(projects) {
+      return guarded(async () => {
+        const ids = (Array.isArray(projects) ? projects : []).filter((p) => typeof p === "string");
+        const [stopped, ...states] = await Promise.all([driveSwitch.stopped(), ...ids.map((p) => driveSwitch.state(p))]);
+        return { stopped: stopped ?? null, byProject: Object.fromEntries(ids.map((p, i) => [p, states[i] ?? null])) };
+      });
+    },
+    /**
      * Drive's real starts (issue #1254): the switch, each change's audit row first, as every roadmap write. `on` and `off`
      * are one project's, `stop` and `resume` every project's.
      */

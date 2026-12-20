@@ -3,9 +3,11 @@
  * applied on this computer with their Undo, and a starter from a folder or a pinned repository; `/automation/starters/<name>`,
  * one starter's README, its parts, its files and the form that previews `starter-apply`.
  *
- *   p-starters-applied   what is applied here: state, when, from where, and Undo (an operator's);
- *   p-starters-gallery   each built-in starter: what it does, its day cap and typical day, its roles, a link to its page;
- *   p-starters-outside   a starter from a folder or GitHub at a commit (an operator's alone);
+ *   p-wau-applied        what is applied here: state, when, from where, and Undo (an operator's); the states an upgrade
+ *                        needs wait for #1324 (issue #1359, the WorkAutomations card, as every panel of this page);
+ *   p-wau-gallery        each built-in starter: what it does, its day cap and typical day, where it works, its roles;
+ *   p-wau-outside        a starter from a folder or GitHub at a commit (an operator's alone);
+ *   p-wau-proposal       the Assistant proposes a built-in starter, for a person to confirm;
  *   p-starter-readme     its README, drawn as text with no link followed;
  *   p-starter-parts      its parts and desks: when each runs, its flow, its role and its cap per run;
  *   p-starter-apply      the form: where the work lives, what to leave out or add, a lower cap (an operator's);
@@ -18,10 +20,42 @@ import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { canAct, timeHtml } from "./common.mjs";
 import { hrefOf } from "../addresses.mjs";
+import { docsHref } from "../../words.mjs";
+import { STARTER_ICONS } from "./automation.mjs";
+import { listedResidentsOf } from "./residents.mjs";
 
 export const STARTERS_EMPTY_WORDS = "No starter is applied on this computer yet. Choose one below, or ask the fleet chat what fits.";
 export const STARTERS_VIEWER_WORDS = "A viewer reads the starters; an operator applies and undoes them.";
 export const STARTER_OUTSIDE_WORDS = "A starter from outside this release: a folder on this computer, or a GitHub repository at one full commit. Its preview shows every file it would write; read them before you confirm.";
+/** Issue #1359: the words of the WorkAutomations card's starters page that a test and the ledger hold. */
+export const STARTERS_WORDS = Object.freeze({
+  applied: "Applied here",
+  gallery: "Starters",
+  galleryFoot: "Each sets up one kind of work in one Confirm, with your own models. Its name opens its page.",
+  outside: "From a folder or GitHub",
+  proposal: "In the Assistant",
+  proposalSay: "Ask it what fits, and it answers with a card that opens the starter's own preview. The Confirm is yours.",
+  proposalFoot: "It proposes applying a built-in starter. Never one from a folder or a repository.",
+  proposalNone: "This deployment has no Assistant, so nothing proposes a starter: choose one above.",
+  ask: "Which starter fits this deployment?",
+  statesTitle: "The five states",
+  statesWait: "Waits for #1324",
+  states: "Whether its files are this release's, a newer copy, an edit made here, and what each machine holds of it, with Upgrade and Roll back.",
+  undoTitle: "Undo",
+  undo: "Removes only what the starter added and is still as it added it: an entry you changed since stays and is named, and so does a folder a kept rule uses. Its preview lists each.",
+  partialTitle: "After a partial write",
+  partial: "Partial: a later write was refused, and an earlier one could not be taken back. Undo finishes it.",
+  digestTitle: "Its digest, and a newer commit",
+  digest: "Waits for #1324: the digest of what was read, which a second reader can hold it to, and a newer commit of one you applied.",
+});
+
+const wfCard = ({ title, sub = null, end = null, body }) => html`<div class="wf-card"><div class="wf-card__h"><h2>${title}</h2>${sub === null ? null : html`<span class="wf-card__sub">${sub}</span>`}${end === null ? null : html`<span class="wf-card__end">${end}</span>`}</div>${body}</div>`;
+const tile = (title, text, mark = null) => html`<article class="stt">${ui.mark(mark)}<div><b>${title}</b><p>${text}</p></div></article>`;
+/** Where a starter works, in words: "On a repository or a folder, or both". */
+const whereWords = (where) => `On ${where.map((w) => (w === "repo" ? "a repository" : "a folder")).join(" or ")}${where.length > 1 ? ", or both" : ""}`;
+/** An applied starter's state, as a badge: applied, or a partial write Undo finishes. */
+const APPLIED_STATES = Object.freeze({ applied: ["ok", "done", "Applied"], partial: ["attention", "attention", "Partial"], applying: ["running", "running", "Applying"] });
+
 export const STARTER_ROLES_WORDS = Object.freeze({ strong: "writes code and final text", cheap: "reads, sorts and drafts", explorer: "sizes and searches; uses cheap unless mapped" });
 
 const viewOf = (view) => view?.data?.starters ?? null;
@@ -88,15 +122,20 @@ export function readmeHtml(text) {
 
 function startersApplied(view) {
   const v = viewOf(view);
-  if (v === null) return ui.card({ title: "Applied here", body: ui.empty({ status: "idle", title: "Starters could not be read", body: "Reload to try again." }) });
+  if (v === null) return wfCard({ title: STARTERS_WORDS.applied, body: html`<div class="stts">${tile("Starters could not be read", "Reload to try again.")}</div>` });
   const rows = v.applied ?? [];
-  if (rows.length === 0) return ui.card({ title: "Applied here", body: html`<p class="collapsed">${STARTERS_EMPTY_WORDS}</p>` });
+  const states = html`<details class="wf-fold"><summary>${ui.icon("chev-r", { size: "sm" })}<b>${STARTERS_WORDS.statesTitle}</b></summary><div class="wf-fold__b"><div class="stts">${tile(STARTERS_WORDS.statesWait, STARTERS_WORDS.states)}</div></div></details>`;
+  if (rows.length === 0) return wfCard({ title: STARTERS_WORDS.applied, body: html`<p class="wf-say">${STARTERS_EMPTY_WORDS}</p>` });
   const label = (name) => (v.builtins ?? []).find((b) => b.name === name)?.label ?? name;
-  return ui.card({
-    title: "Applied here",
+  const undo = (r) => html`<form class="act" data-action="starter-undo" autocomplete="off"><input type="hidden" name="names" value="${JSON.stringify([r.name])}" data-type="json">${ui.btn({ type: "submit", kind: ["sm", "ghost"], icon: "rerun", label: "Undo" })}<p class="field__err" data-form-error hidden role="alert"></p></form>`;
+  const body = rows.map((r) => {
+    const [tone, icon, word] = APPLIED_STATES[r.state] ?? ["idle", "info", r.state ?? "Not known"];
+    return html`<tr><td>${ui.mark(r.state === "partial" ? "fix" : null, { you: operator(view) })}</td><td><span class="wt__r"><b>${label(r.name)}</b><small>${r.name}</small></span></td><td><span class="badge tone-${tone}">${ui.icon(icon)}${word}</span></td><td>${r.at ? timeHtml(Date.parse(r.at), view.now) : html`<span class="muted">not known</span>`}</td><td>${r.source === "builtin" ? "built in" : r.source ?? "not known"}</td><td>${acts(view) ? html`<span class="tk__acts">${undo(r)}</span>` : null}</td></tr>`;
+  });
+  return wfCard({
+    title: STARTERS_WORDS.applied,
     sub: `${rows.length} starter${rows.length === 1 ? "" : "s"}`,
-    flush: true,
-    body: html`<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Starter</th><th>State</th><th>Applied</th><th>From</th>${acts(view) ? html`<th></th>` : null}</tr></thead><tbody>${rows.map((r) => html`<tr><td>${label(r.name)} <code>${r.name}</code></td><td>${ui.chip(r.state, { status: r.state === "applied" ? "ok" : "attention" })}</td><td>${r.at ? timeHtml(Date.parse(r.at)) : html`<span class="muted">unknown</span>`}</td><td>${r.source === "builtin" ? "this release" : r.source ?? "unknown"}</td>${acts(view) ? html`<td><form class="act" data-action="starter-undo" autocomplete="off"><input type="hidden" name="names" value="${JSON.stringify([r.name])}" data-type="json">${ui.btn({ type: "submit", kind: ["sm", "ghost"], label: "Undo" })}<p class="field__err" data-form-error hidden role="alert"></p></form></td>` : null}</tr>`)}</tbody></table></div>`,
+    body: html`<div class="wt-wrap" role="region" aria-label="${STARTERS_WORDS.applied}" tabindex="0" data-slot-above><table class="wt wt--slot"><thead><tr><th scope="col" aria-label="What waits"></th><th scope="col">Starter</th><th scope="col">State</th><th scope="col">Applied</th><th scope="col">From</th><th scope="col" aria-label="What you can do"></th></tr></thead><tbody>${body}</tbody></table></div>${states}<div class="stts stts--2">${tile(STARTERS_WORDS.undoTitle, STARTERS_WORDS.undo)}${tile(STARTERS_WORDS.partialTitle, STARTERS_WORDS.partial)}</div>`,
   });
 }
 
@@ -104,20 +143,28 @@ function startersGallery(view) {
   const v = viewOf(view);
   const builtins = v?.builtins ?? [];
   const applied = new Set((v?.applied ?? []).map((r) => r.name));
-  return ui.card({
-    title: "Starters",
-    sub: "each sets up one kind of work in one Confirm",
-    body: html`${operator(view) ? null : html`<p class="collapsed">${STARTERS_VIEWER_WORDS}</p>`}<div class="st-grid">${builtins.map((b) => html`<article class="st-card"><h3><a class="link" href="${starterHref(b.name)}">${b.label}</a>${applied.has(b.name) ? html` ${ui.chip("applied", { status: "ok" })}` : null}</h3><p>${b.summary}</p><p class="st-money">Day cap ${dollars(b.cap.dayUsd)}, a typical day about ${dollars(b.typicalDayUsd)}</p><p class="muted">Roles ${b.roles.join(", ")}. On ${b.where.map((w) => (w === "repo" ? "a repository" : "a folder")).join(" or ")}.</p></article>`)}</div>`,
+  return wfCard({
+    title: STARTERS_WORDS.gallery,
+    sub: String(builtins.length),
+    body: html`${operator(view) ? null : html`<p class="wf-say">${STARTERS_VIEWER_WORDS}</p>`}<ul class="wf-tpls wf-tpls--rows">${builtins.map((b) => html`<li class="wf-tpl wf-tpl--row"><span class="wf-tpl__i">${ui.icon(STARTER_ICONS[b.name] ?? "skill")}</span><div><p class="wf-tpl__t"><a href="${starterHref(b.name)}">${b.label}</a>${applied.has(b.name) ? html`<span class="chip tone-ok">${ui.icon("done")}Applied</span>` : null}</p><small>${b.summary}</small><span class="wf-tpl__c">At most ${dollars(b.cap.dayUsd)} a day, about ${dollars(b.typicalDayUsd)}</span><small>${whereWords(b.where)} · ${b.roles.join(", ")}</small></div></li>`)}</ul><p class="wf-sys__l">${STARTERS_WORDS.galleryFoot}</p>`,
   });
 }
 
 function startersOutside(view) {
   if (!acts(view)) return null;
   const id = "st-out";
-  return ui.card({
-    title: "From a folder or GitHub",
-    body: html`<p>${STARTER_OUTSIDE_WORDS}</p>${applyForm({ id, name: null, parts: [], residents: [], outside: true })}`,
+  return wfCard({
+    title: STARTERS_WORDS.outside,
+    body: html`<p class="wf-say"><span>${STARTER_OUTSIDE_WORDS}</span></p>${applyForm({ id, name: null, parts: [], residents: [], outside: true })}${tile(STARTERS_WORDS.digestTitle, STARTERS_WORDS.digest)}`,
   });
+}
+
+/** `p-wau-proposal`: the Assistant proposes a built-in starter, as a card a person opens and confirms; asked from here. */
+function startersProposal(view) {
+  if (!acts(view)) return null;
+  const chat = listedResidentsOf(view)?.fleetChat ?? null;
+  if (chat === null) return wfCard({ title: STARTERS_WORDS.proposal, body: html`<p class="wf-say"><span>${STARTERS_WORDS.proposalNone}</span></p><p class="wf-sys__l">${ui.outLink({ href: docsHref("docs/fleet-chat.md"), label: "Set up the Assistant" })}</p>` });
+  return wfCard({ title: STARTERS_WORDS.proposal, body: html`<p class="wf-say"><span>${STARTERS_WORDS.proposalSay}</span></p><div class="tk__acts">${ui.btn({ href: hrefOf("chat"), kind: ["sm", "primary"], icon: "comment", label: "Ask it", say: STARTERS_WORDS.ask })}</div><p class="wf-sys__l">${STARTERS_WORDS.proposalFoot}</p>` });
 }
 
 function partRows(b) {
@@ -128,9 +175,13 @@ function partRows(b) {
 }
 
 /** The apply form: where, what to leave out or add, a lower cap; `data-structured="starter"` builds the action's body. */
-function applyForm({ id, name, parts, residents, outside = false }) {
+function applyForm({ id, name, parts: parts_, residents, outside = false }) {
   const forges = [{ value: "", label: "No forge" }, { value: "github", label: "GitHub" }, { value: "gitlab", label: "GitLab" }, { value: "forgejo", label: "Forgejo" }, { value: "azure", label: "Azure DevOps" }];
-  return html`<form class="act st-form" data-action="starter-apply" data-structured="starter" autocomplete="off"><fieldset data-config-controls disabled>${outside ? html`${ui.field({ id: `${id}-name`, label: "Its name", hint: "As its starter.json names it.", control: ui.input({ id: `${id}-name`, name: "name", code: true, required: true }) })}${ui.field({ id: `${id}-source`, label: "Source", hint: "folder:/absolute/path, or github:owner/repo@<40 character commit>, with :folder when the starter is in one.", control: ui.input({ id: `${id}-source`, name: "source", code: true, required: true }) })}` : html`<input type="hidden" name="name" value="${name}">`}${ui.field({ id: `${id}-forge`, label: "Forge", hint: "Where its repository is. Leave it at No forge for a folder alone.", control: ui.select({ id: `${id}-forge`, name: "forge", value: "", options: forges }) })}${ui.field({ id: `${id}-repo`, label: "Repository", hint: "owner/name on that forge.", control: ui.input({ id: `${id}-repo`, name: "repo", code: true, placeholder: "acme/web" }) })}${ui.field({ id: `${id}-folder`, label: "Folder on this computer", hint: "A git repository with a commit, for the parts that run on a schedule. A clone of the repository will do.", control: ui.input({ id: `${id}-folder`, name: "folder", code: true, placeholder: "/srv/web" }) })}${parts.length + residents.length > 0 ? html`<fieldset class="st-parts"><legend>Parts</legend>${[...parts, ...residents].map((p) => p.optional ? html`<label class="check"><input type="checkbox" name="include:${p.key}"> Add ${p.key}</label>` : html`<label class="check"><input type="checkbox" name="leave:${p.key}"> Leave out ${p.key}</label>`)}</fieldset>` : null}${ui.field({ id: `${id}-cap`, label: "A lower day cap", hint: "Dollars; blank keeps the starter's.", control: ui.input({ id: `${id}-cap`, name: "capUsd", code: true, placeholder: "blank: the starter's" }) })}${ui.btn({ label: "Preview the starter", type: "submit", kind: "primary" })}</fieldset><noscript><p>Applying a starter requires JavaScript.</p></noscript><p class="field__err" data-form-error hidden role="alert"></p></form>`;
+  // Issue #1359: in the card's two-up fields (`wf-fields`), the source across both; a smaller button with what it does.
+  const named = outside ? html`<div class="wf-fields">${ui.field({ id: `${id}-name`, label: "Its name", hint: "As its starter.json names it.", control: ui.input({ id: `${id}-name`, name: "name", code: true, required: true }) })}<div class="wf-fields__w">${ui.field({ id: `${id}-source`, label: "Source", hint: "folder:/absolute/path, or github:owner/repo@<40 character commit>, with :folder when the starter is in one.", control: ui.input({ id: `${id}-source`, name: "source", code: true, required: true }) })}</div></div>` : html`<input type="hidden" name="name" value="${name}">`;
+  const where = html`<div class="wf-fields">${ui.field({ id: `${id}-forge`, label: "Forge", hint: "Where its repository is. Leave it at No forge for a folder alone.", control: ui.select({ id: `${id}-forge`, name: "forge", value: "", options: forges }) })}${ui.field({ id: `${id}-repo`, label: "Repository", hint: "owner/name on that forge.", control: ui.input({ id: `${id}-repo`, name: "repo", code: true, placeholder: "acme/web" }) })}${ui.field({ id: `${id}-folder`, label: "Folder on this computer", hint: "A git repository with a commit, for the parts that run on a schedule. A clone of the repository will do.", control: ui.input({ id: `${id}-folder`, name: "folder", code: true, placeholder: "/srv/web" }) })}${ui.field({ id: `${id}-cap`, label: "A lower day cap", hint: "Dollars; blank keeps the starter's.", control: ui.input({ id: `${id}-cap`, name: "capUsd", code: true, placeholder: "blank: the starter's" }) })}</div>`;
+  const parts = parts_.length + residents.length > 0 ? html`<fieldset class="st-parts"><legend>Parts</legend>${[...parts_, ...residents].map((p) => p.optional ? html`<label class="check"><input type="checkbox" name="include:${p.key}"> Add ${p.key}</label>` : html`<label class="check"><input type="checkbox" name="leave:${p.key}"> Leave out ${p.key}</label>`)}</fieldset>` : null;
+  return html`<form class="act st-form" data-action="starter-apply" data-structured="starter" autocomplete="off"><fieldset data-config-controls disabled>${named}${where}${parts}<div class="tk__acts">${ui.btn({ label: outside ? "Read it" : "Preview the starter", type: "submit", kind: ["sm", "primary"], icon: "eye" })}</div></fieldset><noscript><p>Applying a starter requires JavaScript.</p></noscript><p class="field__err" data-form-error hidden role="alert"></p></form>`;
 }
 
 const starterOf = (view) => {
@@ -171,9 +222,10 @@ function starterFiles(view) {
 }
 
 export const STARTERS_PANELS = Object.freeze([
-  ["p-starters-applied", startersApplied],
-  ["p-starters-gallery", startersGallery],
-  ["p-starters-outside", startersOutside],
+  ["p-wau-applied", startersApplied],
+  ["p-wau-gallery", startersGallery],
+  ["p-wau-outside", startersOutside],
+  ["p-wau-proposal", startersProposal],
 ]);
 
 export const STARTER_PANELS = Object.freeze([

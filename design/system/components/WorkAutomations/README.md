@@ -1,6 +1,6 @@
 Automations: everything that makes pi start on its own, each as one sentence, grouped by what starts it, with the week's schedules, what can never take effect and the starters. Below the page: the starters' own pages.
 
-**Planned (#1359).** Not built. Drawn whole on 15 Dec, so the page can be built from this card: every carry-over item of the old layout's cards that belongs here is in it.
+**Built (#1359)**, at `/automation`, which the Triggers list's old addresses open, and `/automation/starters`. Not yet in the console: a starter's upgrade, its roll back and the states they need (#1324), drawn as a tile naming it; a starter's own page in this card's layout, with Apply a starter; the Map tab, with #1359's map; and a workflow that stopped for a person above the Learning line, which its dispatcher's page says.
 
 **Where each part is.** The page comes first, as a person opens it. Below it, each behind a dashed label with its address, are its other addresses, what its buttons open, and its other states.
 
@@ -36,7 +36,7 @@ Automations: everything that makes pi start on its own, each as one sentence, gr
 
 **Panels.** `p-wau-kinds`, `p-wau-count`, `p-wau-list`, `p-wau-ask`, `p-wau-never`, `p-wau-week`, `p-wau-templates`, `p-wau-rows`, `p-wau-folded`, `p-wau-switch`, `p-wau-viewer`, `p-wau-states`, `p-wau-applied`, `p-wau-gallery`, `p-wau-outside`, `p-wau-proposal`, `p-wau-readme`, `p-wau-parts`, `p-wau-apply`, `p-wau-files`, `p-wau-apply-preview`, `p-wau-upgrade`, `p-wau-back`, `p-wau-upgrade-more`.
 
-**The server provides.** Every row of the triggers file with its chips, its last run, its runs in 30 days and its spend since Monday (`triggerListOf`, `automationRows`); each schedule's next start, machine and stalls; the pause windows; always-on automations, dispatchers, roadmap drive, councils and merge grants with their state; how many requests wait on each (#1462); the starters and the ledgers of what is applied, with each machine's digest from its doctor (#1324).
+**The server provides.** Every row of the triggers file with its chips, its last run, its runs in 30 days and its spend since Monday (`triggerListOf`, `automationsOf`); each schedule's next start, machine and stalls; the pause windows; always-on automations, dispatchers, roadmap drive, councils and merge grants with their state; how many requests wait on each (#1462); the starters and the ledgers of what is applied, with each machine's digest from its doctor (#1324).
 
 **Who sees what.** An operator switches, edits, arms, applies, upgrades, rolls back and undoes. A viewer reads every row, the week, the counts, the starters and what is applied, and runs the event check; the purpose of an always-on automation, its page's words and the place of the triggers file are held back.
 

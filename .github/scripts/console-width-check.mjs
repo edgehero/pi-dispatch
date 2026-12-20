@@ -2255,7 +2255,8 @@ export async function checkPageLane({ chrome, docs, shellDocs: sweep = [], contr
 		};
 		await extra("spend", "insights-flows", checkSpendBrowser);
 		await extra("config", "trigger-add", checkConfigBrowser);
-		await extra("triggers", "triggers", checkTriggersBrowser);
+		// Issue #1359: the Automations list, which took the Triggers list, and the event checker beside it.
+		await extra("triggers", "automation", checkTriggersBrowser);
 		await extra("zero-touch", "zero-touch", checkZeroTouchBrowser);
 		// Issues #1289 and #1291: the Roadmap tab's references, chart labels and board at desktop widths.
 		await extra("roadmap", "project-roadmap", checkRoadmapBrowser);

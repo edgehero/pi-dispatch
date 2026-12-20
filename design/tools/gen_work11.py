@@ -1212,12 +1212,26 @@ def watchlearn_page11():
 
 
 # ---------------------------------------------------------------- README
-def rd11(lead, where, how, panels, server, who, why, added):
+def built11(card):
+    """rd11 for a card whose page is built: its README says so (`BUILT11`)."""
+    return lambda *args: rd11(*args, card=card)
+
+
+# Issue #1359: what a card says once its page is built, in place of P11.
+BUILT11 = {
+    "WorkAutomations": ("**Built (#1359)**, at `/automation`, which the Triggers list's old addresses open, and `/automation/starters`. Not yet in "
+                        "the console: a starter's upgrade, its roll back and the states they need (#1324), drawn as a tile naming it; a starter's own "
+                        "page in this card's layout, with Apply a starter; the Map tab, with #1359's map; and a workflow that stopped for a person "
+                        "above the Learning line, which its dispatcher's page says."),
+}
+
+
+def rd11(lead, where, how, panels, server, who, why, added, card=None):
     """A card's README: where each part is and what changed are sections of their own, so a page's builder finds both."""
     rows = "\n".join(f"| {a} | {', '.join(f'`{p}`' for p in ps)} |" for a, ps in where)
     return f"""{lead}
 
-{P11}
+{BUILT11.get(card, P11)}
 
 **Where each part is.** The page comes first, as a person opens it. Below it, each behind a dashed label with its address, are its other addresses, what its buttons open, and its other states.
 
@@ -1270,7 +1284,7 @@ def panels_of(name):
 
 
 README11 = {
-    "WorkAutomations": rd11(
+    "WorkAutomations": built11("WorkAutomations")(
         "Automations: everything that makes pi start on its own, each as one sentence, grouped by what starts it, with the week's schedules, what can never take effect and the starters. Below the page: the starters' own pages.",
         WHERE11["WorkAutomations"],
         """- **The first screen** answers four things: what starts by itself, whether it is on, whether one needs you, and how to add one (New automation, a sentence, or a template).
@@ -1294,7 +1308,7 @@ README11 = {
 - **Check a whole triggers file** moved to Check an event (`p-wec-file`).
 - **Behind the "?"** of The next 7 days: "A pause window makes work wait until it ends. It never refuses it. A window on a repository holds forge tasks, one on a folder holds schedules, and one on everything holds both.\"""",
         panels_of("WorkAutomations"),
-        "Every row of the triggers file with its chips, its last run, its runs in 30 days and its spend since Monday (`triggerListOf`, `automationRows`); each schedule's next start, machine and stalls; the pause windows; always-on automations, dispatchers, roadmap drive, councils and merge grants with their state; how many requests wait on each (#1462); the starters and the ledgers of what is applied, with each machine's digest from its doctor (#1324).",
+        "Every row of the triggers file with its chips, its last run, its runs in 30 days and its spend since Monday (`triggerListOf`, `automationsOf`); each schedule's next start, machine and stalls; the pause windows; always-on automations, dispatchers, roadmap drive, councils and merge grants with their state; how many requests wait on each (#1462); the starters and the ledgers of what is applied, with each machine's digest from its doctor (#1324).",
         "An operator switches, edits, arms, applies, upgrades, rolls back and undoes. A viewer reads every row, the week, the counts, the starters and what is applied, and runs the event check; the purpose of an always-on automation, its page's words and the place of the triggers file are held back.",
         """Rules, always-on automations, watches and dispatchers are kinds of one thing to a person: a reason pi starts. Their own pages keep their exact words.
 

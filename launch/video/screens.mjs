@@ -26,7 +26,7 @@ export const SCREENS = Object.freeze({
 	zero: { golden: "zero-touch.operator" },
 	machines: { golden: "fleet.operator" },
 	models: { golden: "panels/models-populated.operator" },
-	rules: { golden: "triggers.operator" },
+	rules: { golden: "automation.operator" },
 });
 
 /** The console's desktop layout, at the film's width. */

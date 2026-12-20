@@ -343,10 +343,10 @@ test("a scheduled run's flow not found opens the list its trigger is on, from th
   const record = { ...S.noFlow(), jobId: "repeat:nightly-report:1791000000000", kind: "local", target: "local:site", triggerIndex: null, triggerType: null };
   const page = await pageOf(record);
   const panel = page.slice(page.indexOf('id="p-loaded" data-panel'), page.indexOf("</section>", page.indexOf('id="p-loaded" data-panel')));
-  assert.ok(panel.includes('href="/automation/triggers?kind=schedule"') && panel.includes("Find nightly-report in Triggers"));
+  assert.ok(panel.includes('href="/automation?kind=schedule"') && panel.includes("Find nightly-report in Automations"));
   const banner = page.slice(page.indexOf('id="p-outcome" data-panel'), page.indexOf('id="p-workspace" data-panel'));
-  assert.ok(banner.includes('href="/automation/triggers?kind=schedule"'));
-  assert.equal(parsePageQuery("triggers", "kind=schedule").refusal, undefined, "the query the link holds is one the page takes");
+  assert.ok(banner.includes('href="/automation?kind=schedule"'));
+  assert.equal(parsePageQuery("automation", "kind=schedule").refusal, undefined, "the query the link holds is one the page takes");
 });
 
 test("every way a line offers is a button: a flow not found has two, failures in two tiers one each, on the card and in the banner", async () => {

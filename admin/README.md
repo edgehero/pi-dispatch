@@ -410,8 +410,8 @@ as `dispatch_run`. Interactive callers confirm; headless callers need the proces
 paid-start grant values in the pi or console process environment.
 Viewers see trigger facts and runs without private prompt text or write controls.
 
-The Triggers page groups rules by schedule and forge, with retained history, spend and a timezone-aware
-schedule view. Its phone and viewer layouts keep the same facts readable. **Check an event** uses the
+The Automations list says every automation in one sentence, grouped by what starts it, with retained history, spend
+and the week's schedules. Its phone and viewer layouts keep the same facts readable. **Check an event** uses the
 receiver filters to explain a hypothetical match without a forge call, queue write or spend. It is a
 viewer read, available even on a read-only console; entered permissions remain assumptions and comment
 text is neither saved nor logged. Rules and filters still work without JavaScript.

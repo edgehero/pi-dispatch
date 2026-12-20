@@ -364,7 +364,7 @@ const CASES = [
   // Issue #1309: a label trigger that keeps its session has follow-ups, whose sums take the trigger's own runs, so they are asked
   // for once the snapshot and the skew check answered.
   { page: "trigger", qs: "index=0", label: "a trigger with follow-ups", answers: { "fleet.snapshot": () => ({ ...READS["fleet.snapshot"][1](), triggers: { triggers: [{ index: 0, type: "label", forge: "github", flow: "fix", resume: true }] } }) }, starts: { "fleet.followUpTotals": [2] } },
-  { page: "trigger", qs: "index=0" }, { page: "triggers" }, { page: "trigger-check" }, { page: "trigger-add" },
+  { page: "trigger", qs: "index=0" }, { page: "trigger-check" }, { page: "trigger-add" },
   { page: "watch" }, { page: "watch-board", qs: "rule=r1&finding=f1" }, { page: "audit" },
   // Issue #1097: one dispatcher's page, the triggers file's block and its state.
   { page: "dispatchers", qs: "id=infra-dispatch" },
@@ -504,7 +504,7 @@ test("each read that takes a bound is handed what is left of the page's deadline
     { read: "zeroTouch", page: "zero-touch" }, { read: "answerer.read", page: "parked" }, { read: "updates", page: "updates" }, { read: "hostCapacity", page: "host", qs: "name=build3" },
     { read: "fleet.runById", page: "run", qs: "id=gh-1" }, { read: "fleet.runById", page: "sandboxes", qs: "id=gh-1" },
     { read: "setup", page: "setup", after: "fleet.snapshot" }, { read: "setup", page: "connections", after: "fleet.snapshot" }, { read: "connections", page: "connections", after: "fleet.snapshot" },
-    { read: "modelsView", page: "models", after: "fleet.snapshot" }, { read: "projectView", page: "project", qs: "id=web", after: "fleet.snapshot" }, { read: "triggerList", page: "triggers", after: "fleet.snapshot" },
+    { read: "modelsView", page: "models", after: "fleet.snapshot" }, { read: "projectView", page: "project", qs: "id=web", after: "fleet.snapshot" }, { read: "triggerList", page: "automation", after: "fleet.snapshot" },
     { read: "fleet.triggerSkew", page: "trigger", qs: "index=0", after: "fleet.snapshot" },
     { read: "fleet.runsPage", page: "run", qs: "id=gh-1", after: "fleet.runById", answers: recovered.answers }, { read: "fleet.runById", page: "run", qs: "id=gh-1", after: "fleet.runById", answers: recovered.answers, nth: 1 },
     { read: "fleet.runsWindow", page: "run", qs: "id=gh-1", after: "fleet.runById", answers: refusedRun.answers, own: D },
@@ -833,7 +833,7 @@ test("what a read needs is in its hand when it is started: the snapshot for its 
     ["connections", "", "connections", (args) => args[0]],
     ["connections", "", "setup", (args) => args[0].snapshot],
     ["project", "id=web", "projectView", (args) => args[1]],
-    ["triggers", "", "triggerList", (args) => args[0]],
+    ["automation", "", "triggerList", (args) => args[0]],
     ["trigger", "index=0", "fleet.triggerSkew", (args) => args[1]],
   ]) {
     const seen = [];

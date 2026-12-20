@@ -663,9 +663,9 @@ async function automationSection(section, input, d, who, load) {
     if (v === null || v.unavailable) return { unread: "the dispatchers could not be read", page: "/automation/dispatchers" };
     return { ...agentReadProjection({ list: v.list, one: v.one }), page: "/automation/dispatchers" };
   }
-  const data = await load("triggers", {});
+  const data = await load("automation", {});
   if (data === null) return noPages;
-  const page = section === "held" ? "/fleet" : "/automation/triggers";
+  const page = section === "held" ? "/fleet" : "/automation";
   if (unreadOf(data)) return { unread: unreadOf(data), page };
   const s = data.snapshot ?? null;
   if (section === "held") {

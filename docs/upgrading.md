@@ -426,6 +426,15 @@ Upgrade the job image to get the fix; an older image still has the metadata-only
 console coupling, kept state, backup path or migration changes. These files never survive their container, so
 there is no older-state detector to register and nothing to undo on rollback.
 
+## Next release: the Automations list
+
+The console's Automations page ([the Automations list](console.md#the-automations-list)) shows every kind of automation in
+one list, and takes the place of the Triggers list. `/automation/triggers`, and `/triggers` from before 5.6.0, answer with a
+redirect to `/automation`, their `kind` read as the list's (a schedule's as On a schedule, every forge's as On the forge), so
+a bookmark or a link in an issue keeps working. A rule's own page stays at `/automation/triggers/<row>`. Nothing it stores
+changes: the switch on each row is the `off` field 5.7.3 added, and no worker, receiver or job image needs the console's
+release. Rolling the console back brings the Triggers list back at its address.
+
 ## 5.7.8: a draft is never ready to merge, and a receipt whose post failed is tried again
 
 5.7.8 ships everything since 5.7.7: issue #1520 (pull request #1521), issue #1522 (pull request #1523) and the first part

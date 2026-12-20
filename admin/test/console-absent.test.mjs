@@ -7,7 +7,6 @@ import { ANSWERER_FILE_REFUSED, ANSWERER_READ_FAILURE, ANSWERER_VIEWER_UNREAD, A
 import { readHostLoadsView } from "../src/host-loads-view.mjs";
 import { parkedAnswerRefusalOf } from "../src/job-actions.mjs";
 import { SANDBOX_CONFIG_UNREAD, SANDBOX_NO_TRIGGERS_FILE, sandboxConfigRefusal } from "../src/sandbox-data.mjs";
-import { TRIGGERS_FILE_ABSENT_TEXT } from "../src/trigger-list.mjs";
 import { downQueue, downRedis, registryKeys } from "./helpers/fleet-reader-fakes.mjs";
 import { HOST_SET, hostKey } from "@edgehero/pi-dispatch/host-registry";
 import { readSandboxSessions, sandboxNoticeKey, sandboxSessionKey, sandboxSessionMember, SANDBOX_NOTICE_INDEX, SANDBOX_SESSION_INDEX, SANDBOX_SESSION_MAX } from "@edgehero/pi-dispatch/sandbox-sessions";
@@ -213,49 +212,49 @@ test("a triggers file that does not exist is an empty document on Needs you, the
   }
 });
 
-test("/triggers: a zero that was read is 0, a side of the history unread is unknown or a floor, and the triggers file has one word per case", async () => {
+test("/automation: a zero that was read is 0, a side of the history unread is unknown or a floor, and the triggers file has one word per case (#1359)", async () => {
   // A run the first rule made, so that its count is its own.
   const made = { ...RUN, jobId: "gh-7", triggerIndex: 0, triggerType: "label" };
-  const page = async (make) => (await drawn("triggers", "kind=all", consoleOn(make), "operator")).words;
-  const rule = (words) => words.match(/.{0,100}\bruns? in 30 days.{0,90}/)?.[0] ?? "";
-  const week = (words) => words.match(/\S+ attributed to these rules [^.]*since/)?.[0] ?? "";
+  const page = async (make) => (await drawn("automation", "kind=forge", consoleOn(make), "operator")).words;
+  // The first rule's row, from its week to its 30 days; and the line under the filters, from its week to its end.
+  const rule = (words) => words.match(/This week .{0,40}?(?:starts?|not known).{0,600}?30 days (?:not known|(?:at least )?\d+ runs?)/)?.[0] ?? "";
+  const week = (words) => words.match(/This week: [^.]*\./)?.[0] ?? "";
 
   // Read, and holding nothing: 0. This said "unknown" on every deployment, an empty one included.
   for (const [what, make] of [["an empty history", { redis: healthy(HOST) }], ["a Valkey that holds nothing", { redis: healthy() }]]) {
     const words = await page(make);
-    assert.match(rule(words), /No run in retained history 0 runs in 30 days · \$0 this UTC week/, what);
-    assert.match(week(words), /\$0 attributed to these rules 0 run records since/, what);
-    assert.ok(!/unknown runs|unknown run records|at least|lower bounds/.test(words), what);
+    assert.match(rule(words), /^This week 0 starts, \$0(?:\.00)? paid .* 30 days 0 runs$/, what);
+    assert.match(week(words), /^This week: 0 started, \$0(?:\.00)? paid\.$/, what);
+    assert.ok(!/not known|at least/.test(rule(words) + week(words)), what);
   }
   // Read, and holding one: its noun agrees.
   const one = await page({ redis: healthy(HOST), records: [made] });
-  assert.match(rule(one), /1 run in 30 days/);
-  assert.match(week(one), /1 run record since/);
-  assert.ok(!/at least|unknown runs|\b1 runs\b|\b1 run records\b/.test(one));
+  assert.match(rule(one), /^This week 1 start, .* 30 days 1 run$/);
+  assert.match(week(one), /^This week: 1 started/);
+  assert.ok(!/at least|\b1 starts\b|\b1 runs\b/.test(rule(one) + week(one)));
 
   // The fleet's mirror did not answer: a count is a floor, a zero is not known, and neither is the last run.
   const mirrorDown = (records) => ({ redis: failing(healthy(HOST), ["zrevrangebyscore"]), records });
   const floor = await page(mirrorDown([made]));
-  assert.match(rule(floor), /at least 1 run in 30 days/);
-  assert.match(week(floor), /at least 1 run record since/);
+  assert.match(rule(floor), /^This week at least 1 start, .* 30 days at least 1 run$/);
+  assert.match(week(floor), /^This week: at least 1 started/);
   const notKnown = await page(mirrorDown([]));
-  assert.match(rule(notKnown), /Last run not known: the fleet's run records could not be read\. unknown runs in 30 days · unknown spend this UTC week/);
-  assert.match(week(notKnown), /unknown attributed to these rules unknown run records since/);
-  assert.ok(!notKnown.includes("No run in retained history"));
+  assert.match(rule(notKnown), /^This week not known .* Last run not known: the run history was not read .* 30 days not known$/);
+  assert.equal(week(notKnown), "This week: not known.");
   // This host's run files could not be listed, and nothing is answered at all: the same.
   for (const [what, make] of [["this host's scan failed", { redis: healthy(HOST), logs: "file" }], ["nothing is answered", { redis: downRedis(), queue: downQueue() }]]) {
     const words = await page(make);
-    assert.match(rule(words), /Last run not known: the fleet's run records could not be read\. unknown runs in 30 days/, what);
-    assert.ok(!/\b0 runs in 30 days|No run in retained history/.test(words), what);
+    assert.match(rule(words), /Last run not known: the run history was not read .* 30 days not known$/, what);
+    assert.ok(!/30 days 0 runs/.test(words), what);
   }
 
   // The file itself: absent holds no rule; unreadable could not be read; not JSON does not load.
-  const said = { absent: TRIGGERS_FILE_ABSENT_TEXT, unreadable: "The triggers file could not be read; rule facts are unknown.", invalid: "The triggers file does not load; rule facts are unknown." };
+  const said = { unreadable: "The triggers file could not be read The rules on the forge", invalid: "The triggers file does not load The rules on the forge" };
   for (const state of FILE_STATES) {
     const words = await page({ redis: healthy(HOST), files: { triggers: state } });
     for (const [other, sentence] of Object.entries(said)) assert.equal(words.includes(sentence), other === state, `${state}: ${sentence}`);
     assert.ok(!words.includes("The triggers file is not available"), state);
-    assert.equal(/All 0\b/.test(words), state === "absent", `${state}: a count of 0 only for a file that holds none`);
+    assert.equal(/On the forge 0\b/.test(words), state === "absent", `${state}: a count of 0 only for a file that holds none`);
   }
   assert.ok(!Object.values(said).some((sentence) => one.includes(sentence)));
 });
