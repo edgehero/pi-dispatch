@@ -24,9 +24,13 @@ const GOOGLE_APIS = new Set(["google-generative-ai", "google-vertex"]);
  * things pi tells apart: a per-minute limit, which pi retries; the plan's monthly allowance, one pool every plan model
  * shares; or a model the plan does not include. pi keeps only Google's message and a hint on the terminal message
  * (`429 <message> <hint>`), which the bare `429` text rule read as a used-up quota with no reset, all three alike. So a
- * 429 on this api, and an error event in its 200 stream, are read for Google's details alone (googleInteractionsEvidence).
+ * 429 on this api, and an error event in its 200 stream, are read for Google's details and one exact monthly refusal (googleInteractionsEvidence).
  */
 const GOOGLE_PLAN_API = "google-interactions";
+// pi 1.10.0's classifyRateLimit recognizes the monthly refusal even without a QuotaFailure. A short
+// Retry-After can accompany it. Match only the measured error's first sentence, never the terminal
+// message (which can include hints added by pi), the model output or a replayed log line.
+const GOOGLE_PLAN_MONTHLY = "You've reached your monthly Google AI Ultra allowance in third-party apps.";
 /**
  * The closed subscription quota codes, exported so the worker's copy (worker/src/model-failover-protocol.mjs) is pinned to
  * this list. The two `subscription_sharing_*_limit_exceeded` codes are a ChatGPT subscription's own usage limit and a
@@ -210,14 +214,14 @@ function piViolations(error) {
 /**
  * The closed evidence of one error object of the Google AI Ultra plan (issue #1397, GOOGLE_PLAN_API), or null when it is
  * not a quota refusal (no 429 status, no code 429, no status RESOURCE_EXHAUSTED). It reads what pi's own classifier
- * reads of a 429 (google-interactions-errors.js `classifyRateLimit`) except Google's message, which it never reads: the
+ * reads of a 429 (google-interactions-errors.js `classifyRateLimit`), with a narrower rule for the message: the
  * violations of the first QuotaFailure, as pi reads them (piViolations), the first RetryInfo of at most 16 `details`, and
  * a numeric `Retry-After` the caller read (`retryAfter`, seconds; none in a stream). The violation read is pi's: the first
  * of those whose quota id names the allowance, else the first. Never more than pi: where pi's message rules make a
  * monthly violation a model outside the plan (a "limit: 0" in its words, a tier-upgrade text with no retry), this reads
  * the violation alone, a residual named in INT-RUNNER-EXIT-CODE-PROTOCOL.
  * - Its `quotaValue` is 0: the model is not on the plan, `not-on-plan`, with no reset. Only that model is used up.
- * - Its quota id names the allowance: the plan's allowance is used up, `allowance`, with a reset only from a
+ * - Its quota id or the exact monthly sentence names the allowance: `allowance`, with a reset only from a
  *   `Retry-After` of at least GOOGLE_PLAN_RESET_MIN_SECONDS (cut at 32 days); a shorter one is Google's default, no reset.
  * - Otherwise a `Retry-After` of at least that long is a limit until then, `short` with that reset cut at six hours; a
  *   shorter wait is a per-minute limit, `short`, until the first RetryInfo `retryDelay` that parses (as googleEvidence
@@ -234,7 +238,9 @@ export function googleInteractionsEvidence(error, { status = null, retryAfter = 
 	const at = now();
 	const wait = Number.isFinite(retryAfter) && retryAfter >= 0 ? retryAfter * 1000 : null;
 	const reset = wait !== null && wait >= GOOGLE_PLAN_RESET_MIN_SECONDS * 1000;
-	if (violation !== undefined && allowance(violation)) return { googleQuota: "allowance", ...(reset ? { resetAt: Math.ceil(at + Math.min(wait, ALLOWANCE_RESET_MAX_MS)) } : {}) };
+	const message = ownField(error, "message");
+	const monthly = typeof message === "string" && (message === GOOGLE_PLAN_MONTHLY || message.startsWith(GOOGLE_PLAN_MONTHLY + " "));
+	if (monthly || (violation !== undefined && allowance(violation))) return { googleQuota: "allowance", ...(reset ? { resetAt: Math.ceil(at + Math.min(wait, ALLOWANCE_RESET_MAX_MS)) } : {}) };
 	if (reset) return { googleQuota: "short", resetAt: Math.ceil(at + Math.min(wait, MAX_RESET_MS)) };
 	const delay = retryDelayMs(typed("google.rpc.RetryInfo"));
 	if (delay !== null) return { googleQuota: "short", resetAt: at + delay };
@@ -258,7 +264,7 @@ export async function googleInteractionsFailureFromResponse(response, { now = Da
 	const error = ownField(Array.isArray(parsed) ? parsed[0] : parsed, "error");
 	if (error === null || typeof error !== "object" || Array.isArray(error)) return null;
 	// pi reads the details only beside a string `message` (`parseErrorBody`); without one it reads none, and a 429 is then
-	// its per-minute limit, so only the type is asked here, never the text, and the details stay unread.
+	// its per-minute limit, so ignore the details when that field is missing or malformed.
 	return googleInteractionsEvidence(typeof ownField(error, "message") === "string" ? error : {}, { status: 429, retryAfter: retryAfterSeconds(response.headers), now });
 }
 
@@ -606,7 +612,7 @@ export function installProviderFailureObserver({ ModelRuntime, now = Date.now, f
 					}
 					const resetAt = resetFromHeaders(response.headers, now());
 					const plan = model.api === GOOGLE_PLAN_API;
-					// A route whose models share an allowance, and the plan's api, are read for Google's details below, never for a
+					// A route whose models share an allowance, and the plan's api, are read for quota evidence below, never for a
 					// code in the error body: such a route signs the plan's code alone (model-failover-protocol.mjs `providerFailureOf`).
 					const subscription = routeOf(model.provider)?.quota.allowance === null && !plan ? await subscriptionFailureFromResponse(response, { now }) : null;
 					const google = GOOGLE_APIS.has(model.api) ? await googleFailureFromResponse(response, { now }) : null;

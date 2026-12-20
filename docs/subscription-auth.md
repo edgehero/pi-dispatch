@@ -530,9 +530,10 @@ answers, its quota answers, whether pi's client is accepted) is in
 
 ### The plan's monthly allowance
 
-The plan's four models share one monthly allowance, and Google publishes no usage for it, so the connection knows its
-quota only from Google's refusals. The runner reads each refusal from Google's structured answer, never from the
-sentence Google writes:
+The plan models share a [third-party coding allowance](https://ai.dev/connect) separate from the Gemini app's
+usage meters. This adapter learns its quota from Google's refusals. A quota id or the exact monthly
+third-party allowance sentence at the start of Google's measured error identifies that limit. A short retry
+hint by itself cannot reopen the plan. A zero quota value still takes priority.
 
 - **The allowance is used up.** The job ends with `providerFailure.kind` `quota-exhausted` and the code
   `plan_allowance_exhausted`, and the whole connection waits: every job on any of the four models is held as
