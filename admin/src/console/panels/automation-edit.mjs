@@ -67,7 +67,6 @@ export const EDIT_WORDS = Object.freeze({
   startsStay: "What starts it stays as it is here: another kind, another label or another schedule is a new automation. Add that one, then delete this one under History.",
   chainTile: "Waits for #1310",
   chainText: "Review and Repair are switched here once a review of its own lands (run.review). Until then a person merges, or its merge grant does, on its Merging tab.",
-  personNote: "Each of these changes after its own preview, as only a person sets it; no tool and no agent token can.",
   howMany: "How many run at a time is its project's to say, under the project's Settings.",
   watch: "A watch rule's forms are Watch's until they move here: its source, its rule and what it starts.",
   command: "A command's jobs run the command in its folder on its machine: its fields are set by hand in the file.",
@@ -100,8 +99,6 @@ export const EDIT_WORDS = Object.freeze({
   labelsText: "Choosing machines by label shows here once that lands. Until then a job goes to the first machine that runs its venue.",
   restart: "A first GitHub automation takes webhooks only after the receiver restarts, since it arms GitHub when it starts.",
   restartButton: "Restart the receiver",
-  learningLink: "Learning automations",
-  watchLink: "Watch something",
   alwaysLink: "Add an always-on automation",
   readOnly: "This console is read-only, so New automation is not drawn.",
 });
