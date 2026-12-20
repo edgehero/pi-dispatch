@@ -17981,7 +17981,7 @@ capture. Every published card is accounted for as implemented, a family variant,
 so completing these three pages cannot silently imply unrelated proposed pages were built.
 
 **AMENDED 2026-10-30 (#750, trigger list).** TriggersScreen, TriggersViewer and TriggersPhone are built
-on `/automation/triggers`; the checker also has `/automation/check` for a phone. The console reuses the receiver's pure
+on `/automation/triggers` until #1359, whose Automations list took that page; the checker is `/automation/check`, a tab of Automations. The console reuses the receiver's pure
 trigger grouping and actual forge filters for hypothetical event checks rather than maintaining a second
 matching algorithm. The server accepts their bounded inputs as a same-origin JSON POST read, with viewer
 and session-person guards, separately from writes. A GET carrying comment text was rejected because it
@@ -27881,3 +27881,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-19 (Needs you) | **`DES-OPERATOR-CONSOLE` and `DES-WORK-LANES` AMENDED** for question types, linked pull requests, task and request counts, evidence and full previews. **`INT-WORK-RECORD`, `INT-QUESTION-STATE-CONTRACT` and `INT-RESIDENT-RUNTIME-CONTRACT` UNCHANGED, checked**. No new stored state. |
 | 2026-12-19 (stall during execution) | `DES-RECOVERY-ROUTED-TO-CHECKPOINT-HOST` AMENDED. A local processor can outlive a terminal queue stall. Cross-host record validation, storage and scheduler rules UNCHANGED, checked. |
 | 2026-12-19 (repository locks) | `DES-STORE-VERSION-WHEN-NEEDED` AMENDED for a repository lock map with concrete queue names. |
+| 2026-12-20 (#1359, the Automations list) | **`DES-OPERATOR-CONSOLE` AMENDED**: the Triggers list's check panel is gone with its page; the event checker is `/automation/check`, a tab of Automations. The Automations list is drawn from the reads the pages it links already made (the Triggers list's reader, the snapshot, the dispatchers' list, Needs you's items) and adds two small ones: each entry's digest for its switch, read for an operator's form alone, and the drive switches of the roadmaps that drive. UNCHANGED, checked: the visual system (the console pastes `bundle.css`, its rules already there), every store and contract. |

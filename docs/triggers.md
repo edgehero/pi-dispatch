@@ -134,7 +134,7 @@ These extra gates do not change ordinary scheduled ticks or the CLI's `run --tri
 
 ## Reading and checking rules in the browser
 
-The [Triggers page](console.md#the-rules-page-and-event-checker) groups rules by schedule and forge,
+The [Automations list](console.md#the-automations-list) groups rules by schedule and forge,
 with their selectors, option chips, latest outcomes, retained run counts and metered spend. The schedule
 view plots UTC instants using each worker's published timezone; it says when a projection or history is
 unknown. Forge/repository quiet windows do not hold local cron runs, while folder/global windows can.
