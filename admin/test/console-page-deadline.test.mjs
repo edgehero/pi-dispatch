@@ -98,6 +98,8 @@ const READS = {
   "watch.readBoard": ["valkey", () => ({ rule: "r1" })],
   "watch.readFinding": ["valkey", () => ({ id: "f1", ruleId: "r1" })],
   "watch.readTrace": ["valkey", () => []],
+  // Issue #1359: a rule's findings today and its cooldowns, the ingest's own keys.
+  "watch.ruleCounts": ["valkey", () => ({ today: 0, cooling: 0, coolingUntil: null })],
   setup: ["bound", () => ({ enabled: false, reason: "host-setup-disabled", actions: [], providerKey: null, progress: [], allowlistCount: 3 })],
   modelsView: ["bound", () => ({ state: "ready", roles: [] })],
   connections: ["bound", () => ({ environmentUnknown: false, forges: [], snapshotUnreadable: false })],
@@ -264,7 +266,7 @@ function probe(time, { how = () => "answer", answers = {}, without = [], takes =
     zeroTouch: read("zeroTouch"),
     zeroTouchRuns: read("zeroTouchRuns"),
     triggerFireCheck: read("triggerFireCheck"),
-    watch: Object.fromEntries(["listRules", "listFindings", "listSources", "readBoard", "readFinding", "readTrace"].map((method) => [method, read(`watch.${method}`)])),
+    watch: Object.fromEntries(["listRules", "listFindings", "listSources", "readBoard", "readFinding", "readTrace", "ruleCounts"].map((method) => [method, read(`watch.${method}`)])),
     setup: read("setup"),
     modelsView: read("modelsView"),
     connections: read("connections"),
@@ -561,7 +563,7 @@ test("the three pages issue #987 measured, each read ending at its own bound: a 
 test("a Valkey that takes a whole second for every read is not called unread: each page is the one a quick Valkey gives", async () => {
   // One after another a page of twelve such reads met its deadline at the sixth. Beside each other a page takes its
   // longest chain, and the longest of any page here is five reads: a parked run's record, then its chat's three reads
-  // and the answer check, and the five the watch board's one read makes of Valkey.
+  // and the answer check. The watch board's one read is three rounds since issue #1359, each of reads beside each other.
   let longest = 0;
   for (const c of CASES) {
     const query = queryOf(c);
@@ -718,8 +720,9 @@ const STARTS = {
   // The live facts of a run with no record look the job up by its id, as the chat facts do: after them, so that the
   // one lookup answers both (issue #988).
   "fleet.runLiveFacts": [2],
-  // The watch pages' one read makes its own one after another: each says what the next is asked for.
-  "watch.listRules": [0], "watch.listFindings": [1], "watch.listSources": [2], "watch.readBoard": [3], "watch.readFinding": [4], "watch.readTrace": [5],
+  // The watch pages' one read (issue #1359): the rules, the sources and what the board's query names at once, then the chosen
+  // rule's findings beside every rule's counts, which need the rules.
+  "watch.listRules": [0], "watch.listSources": [0], "watch.readBoard": [0], "watch.readFinding": [0], "watch.readTrace": [0], "watch.listFindings": [1], "watch.ruleCounts": [1],
   // What the files answer is started beside the rest: nothing waits behind a slow disk either.
   agentWrites: [0], subscriptions: [0], insights: [0], triggerEditor: [0],
   // The audit page's one read checks the log's chain, then reads its page; a run's actions are one read too: after

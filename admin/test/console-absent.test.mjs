@@ -1,3 +1,4 @@
+import { WATCH_WORDS } from "../src/console/watch.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { loadPageData, parsePageQuery, renderPage } from "../src/console/pages.mjs";
@@ -158,16 +159,17 @@ test("a triggers file that does not exist is an empty document on Needs you, the
   }
 
   // Watch: the sources are the file's, and a file that is not there names none.
-  const WATCH_UNREAD = "The watch store could not be read. This is not an empty list.";
+  // Issue #1359: the WorkWatchLearn card's words for each case.
+  const WATCH_UNREAD = WATCH_WORDS.storeTitle;
   for (const files of [{}, { triggers: "absent" }]) {
     const deps = on(files);
     assert.deepEqual(await deps.watch.listSources(), [], JSON.stringify(files));
     assert.deepEqual(await deps.watch.listRules(), [], JSON.stringify(files));
     const got = await drawn("watch", "", deps, "operator");
-    assert.ok(!got.words.includes(WATCH_UNREAD) && got.words.includes("No watch rules have received findings."), JSON.stringify(files));
+    assert.ok(!got.words.includes(WATCH_UNREAD) && got.words.includes(WATCH_WORDS.noneTitle) && got.words.includes(WATCH_WORDS.none), JSON.stringify(files));
   }
   // Neither is a store that could not be read: the file is named, with the word of its case.
-  const WATCH_FILE = { unreadable: "The triggers file could not be read, so its watch rules and sources are not shown. This is not an empty list.", invalid: "The triggers file does not load, so its watch rules and sources are not shown. This is not an empty list." };
+  const WATCH_FILE = { unreadable: WATCH_WORDS.fileUnreadTitle, invalid: WATCH_WORDS.fileTitle };
   for (const state of ["unreadable", "invalid"]) {
     const deps = on({ triggers: state });
     const thrown = state === "unreadable" ? /watch configuration unreadable/ : /watch configuration does not load/;

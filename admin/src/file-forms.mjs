@@ -376,6 +376,12 @@ const PLANNERS = {
     const next = rule === null ? undefined : rule;
     const guard = guardOf("watch rule", id, current, expectedDigest, next);
     if (guard) return guard;
+    // Issue #1359: a rule a dispatcher reads is not deleted from under it, refused in the WorkWatchLearn card's words before the
+    // loader's dry run would refuse the whole file in its own.
+    if (next === undefined && current !== undefined) {
+      const readers = plain(doc.dispatchers) ? Object.entries(doc.dispatchers).filter(([, d]) => Array.isArray(d?.inputs) && d.inputs.some((input) => input?.watchRule === id)).map(([name]) => name) : [];
+      if (readers.length > 0) return refuse(`${listed(readers)} ${readers.length === 1 ? "reads" : "read"} the rule ${id}. Take it out of ${readers.length === 1 ? readers[0] : readers.length === 2 ? "both" : "each of them"} first. Nothing was changed`, 409);
+    }
     if (next !== undefined) {
       // The watch contract judges the rule inside the funnel's own loader (`normalizeWatchRule`, `normalizeWatchSources`,
       // watch-contract.mjs), in its own words, and the preview dry-runs that loader. REJECTED: calling the contract here
@@ -434,6 +440,12 @@ const PLANNERS = {
     const next = source === null ? undefined : source;
     const guard = guardOf("watch source", id, current, expectedDigest, next);
     if (guard) return guard;
+    // Issue #1359: a source a rule still reads is not deleted from under it, refused in the WorkWatchLearn card's words before the
+    // loader's dry run would refuse the whole file in its own.
+    if (next === undefined && current !== undefined) {
+      const readers = (Array.isArray(doc.triggers) ? doc.triggers : []).filter((t) => t?.on?.type === "watch" && t.on.source === id && typeof t.on.id === "string").map((t) => t.on.id);
+      if (readers.length > 0) return refuse(readers.length === 1 ? `the rule ${readers[0]} takes its findings from ${id}. Delete that rule first, or point it at another source. Nothing was changed` : `the rules ${listed(readers)} take their findings from ${id}. Delete those rules first, or point them at another source. Nothing was changed`, 409);
+    }
     const edit = (d) => {
       const block = { ...(plain(d.watchSources) ? d.watchSources : {}) };
       if (next === undefined) delete block[id];

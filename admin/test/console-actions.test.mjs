@@ -739,7 +739,12 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["zero-touch-instruction", {}, twice("Remove this sentence while the trigger still matches the confirmed change."), null, "Add instruction sentence", "Added the instruction sentence and linked its cause"],
     ["zero-touch-undo", {}, twice("Add a new reviewed sentence from the same cause."), null, "Remove instruction sentence", "Removed the instruction sentence"],
     ["zero-touch-settle", {}, twice("Settled accounting stays recorded until its retention ends; no action ran again."), null, "Settle pending accounting", "Settled the pending Zero touch accounting"],
-    ...["freeze", "unfreeze", "clear", "revert", "adopt"].map((op) => [`board-${op}`, { target: "shop" }, twice("Restore a retained board version, or change its freeze state."), null, `${op[0].toUpperCase() + op.slice(1)} board`, "Changed board shop"]),
+    // Issue #1359: a board change's words are its preview's (`plan`), which console-watch.test.mjs holds to the board it read.
+    ["board-adopt", { target: "shop", plan: { undo: "Back to version 2", inverse: { action: "board-revert", body: { rule: "shop", expectedVersion: 3, version: 2 } }, confirm: "Adopt this board", done: "Adopted the proposal on shop's board: version 3" } }, twice("Back to version 2"), { action: "board-revert", body: { rule: "shop", expectedVersion: 3, version: 2 } }, "Adopt this board", "Adopted the proposal on shop's board: version 3"],
+    ["board-revert", { target: "shop", plan: { undo: "Back to version 2", inverse: { action: "board-revert", body: { rule: "shop", expectedVersion: 3, version: 2 } }, confirm: "Back to version 1", done: "shop's board is version 1's again, as version 3" } }, twice("Back to version 2"), { action: "board-revert", body: { rule: "shop", expectedVersion: 3, version: 2 } }, "Back to version 1", "shop's board is version 1's again, as version 3"],
+    ["board-clear", { target: "shop", plan: { undo: "the board kept no version before this one to go back to; Clear takes its blocks away", inverse: null, confirm: "Clear the board", done: "Cleared shop's board: version 1" } }, twice("the board kept no version before this one to go back to; Clear takes its blocks away"), null, "Clear the board", "Cleared shop's board: version 1"],
+    ["board-freeze", { target: "shop", plan: { undo: "Unfreeze the board", inverse: { action: "board-unfreeze", body: { rule: "shop", expectedVersion: 3 } }, confirm: "Freeze the board", done: "Froze shop's board: version 3" } }, twice("Unfreeze the board"), { action: "board-unfreeze", body: { rule: "shop", expectedVersion: 3 } }, "Freeze the board", "Froze shop's board: version 3"],
+    ["board-unfreeze", { target: "shop", plan: { undo: "Freeze the board again", inverse: { action: "board-freeze", body: { rule: "shop", expectedVersion: 3 } }, confirm: "Unfreeze the board", done: "Unfroze shop's board: version 3" } }, twice("Freeze the board again"), { action: "board-freeze", body: { rule: "shop", expectedVersion: 3 } }, "Unfreeze the board", "Unfroze shop's board: version 3"],
     ["run-fork", { target: "gh-f", reserve: r(2_000_000) }, twice(U.rerunBefore), null, "Fork for up to $2.00", "Queued a fork of gh-f"],
     ["cancel-active", { payload: { jobId: "gh-1" } }, twice(U.cancelled), null, "Cancel the run", "Cancelled running job gh-1"],
     ["cancel-held", { payload: { jobId: "gh-2" } }, twice(U.held), null, "Cancel the held job", "Cancelled held job gh-2"],
@@ -10688,8 +10693,8 @@ test("issue #1293: a watch rule added, changed and deleted on Watch, judged by t
 test("issue #1293: a watch source added and deleted on Watch, each with its Undo", async () => {
   await fileFormRound("watch-source-set", { id: "edge-logs", source: { verify: "hmac-sha256", secretEnv: "WATCH_EDGE_SECRET" } }, { bad: { id: "edge-logs", source: { verify: "none", secretEnv: "WATCH_EDGE_SECRET" } }, check: (doc) => assert.equal(doc.watchSources["edge-logs"].secretEnv, "WATCH_EDGE_SECRET") });
   const { fileForms } = fileFormDeployment();
-  // A source a rule still names: the loader's refusal, in its words.
-  assert.match(fileForms.preview("watch-source-set", { id: "prod-logs", source: null, expectedDigest: fileFormValueDigest(FF_SOURCE) }, OPERATOR_WHO).refusal, /^rejected: /);
+  // A source a rule still names: refused before the loader's dry run, in the WorkWatchLearn card's words (issue #1359).
+  assert.equal(fileForms.preview("watch-source-set", { id: "prod-logs", source: null, expectedDigest: fileFormValueDigest(FF_SOURCE) }, OPERATOR_WHO).refusal, "the rule checkout-errors takes its findings from prod-logs. Delete that rule first, or point it at another source. Nothing was changed");
 });
 
 test("issue #1293: an answer rule set by a person on the rules' page, never a tool, its cap raised on its own line, and its Undo", async () => {

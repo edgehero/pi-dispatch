@@ -608,7 +608,7 @@ const WATCH_ISSUE_STATUSES = ["closed", "active", "uncertain", "suppressed"];
 const WATCH_ISSUE_REASONS = ["watch-issue-close-uncertain", "watch-issue-close-raced", "watch-issue-close-policy-changed"];
 
 /**
- * The Watch page's facts, picked by name as its panel draws them (`watchPanel`): each source (its check, its daily cap,
+ * The Watch page's facts, picked by name as its panels draw them (`watchSources`, `watchRules`, `watchFindings`): each source (its check, its daily cap,
  * its last delivery, what it suppressed and capped: `sourceSummaries`, the panel's own), each rule (its source, its daily
  * cap, its flow and mode, its last issue's state), and the selected rule's findings (severity, count, outcome, job).
  * By name, never through the agent copy, which drops a `rules` or `sources` field whole as private.

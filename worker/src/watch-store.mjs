@@ -1,9 +1,12 @@
 import { publicWatchTrace } from "./watch-trace.mjs";
 import { recordedWatchDecision } from "./watch-record.mjs";
-import { noteWatchIssueActivity } from "./watch-issue.mjs";
+import { noteWatchIssueActivity, readWatchIssue } from "./watch-issue.mjs";
+// The console reads this store through `@edgehero/pi-dispatch/watch-store` alone: how many issues a source keeps at most, which its
+// Watch page says (issue #1359).
+export { WATCH_ISSUES_PER_SOURCE_MAX } from "./watch-issue.mjs";
 import { createHash } from "node:crypto";
 import { validateWatchBoard as checkBoard } from "./watch-board.mjs";
-import { watchFingerprint, matchesWatchFinding, watchDurationMs } from "./watch-contract.mjs";
+import { watchFingerprint, matchesWatchFinding, watchDurationMs, WATCH_SOURCE_MAX_PER_DAY } from "./watch-contract.mjs";
 
 const TTL_MS = 7 * 86400000;
 // One script owns replay, digest and caps: a receiver crash between separate writes must never
@@ -59,6 +62,8 @@ end
 redis.call('SET', KEYS[1], result, 'PX', ttl)
 return result
 `;
+/** How many versions of a board the store keeps, the newest last: the Watch page says so of a change it previews (issue #1359). */
+export const WATCH_BOARD_VERSIONS_KEPT = 20;
 const BOARD_SCRIPT = `
 local raw=redis.call('GET',KEYS[1]); local b
 if raw then b=cjson.decode(raw) else b=cjson.decode(ARGV[1]) end
@@ -78,7 +83,7 @@ elseif change.action=='revert' then
 else return cjson.encode({ok=false,reason='board-action-invalid',board=b}) end
 b.version=b.version+1
 table.insert(b.versions,{version=b.version,blocks=b.blocks})
-while #b.versions>20 do table.remove(b.versions,1) end
+while #b.versions>${WATCH_BOARD_VERSIONS_KEPT} do table.remove(b.versions,1) end
 redis.call('SET',KEYS[1],cjson.encode(b),'PX',ARGV[4])
 return cjson.encode({ok=true,board=b})
 `;
@@ -92,6 +97,26 @@ export function makeWatchStore(redis, { now = () => Date.now(), prefix = "watch"
 	const emptyBoard = ruleId => ({ ruleId, version: 0, frozen: false, blocks: [], versions: [], proposals: [] });
 	return {
 		async noteIssueActivity(args) { return noteWatchIssueActivity(redis, args, { now }); },
+		/** The issue a finding keeps, as the Watch page reads it (issue #1359): `readWatchIssue`, at the keys `noteIssueActivity` writes. */
+		async readIssue(args) { return readWatchIssue(redis, args); },
+		/**
+		 * What the Watch page counts of one rule (issue #1359), read and never written: the findings it admitted today, the day
+		 * cap's own counter on the store's clock and in UTC as the cap counts it, and the fingerprints still held now, in their
+		 * window or their cooldown, with the latest end among them. The same keys the ingest script keeps, so the page says what
+		 * the cap and the cooldown will do and no count of its own.
+		 */
+		async ruleCounts(source, ruleId) {
+			validId(source); validId(ruleId);
+			const clock = now(); const day = new Date(clock).toISOString().slice(0, 10); const ruleKey = `${source}:${ruleId}`;
+			const [today, held, last] = await Promise.all([
+				redis.get(key(`rule-day:${ruleKey}:${day}`)),
+				redis.zcount(key(`fingerprints:${ruleKey}`), `(${clock}`, "+inf"),
+				redis.zrevrangebyscore(key(`fingerprints:${ruleKey}`), "+inf", `(${clock}`, "WITHSCORES", "LIMIT", 0, 1),
+			]);
+			const count = value => { const n = Number(value ?? 0); return Number.isSafeInteger(n) && n >= 0 ? n : 0; };
+			const until = Array.isArray(last) && last.length === 2 ? Number(last[1]) : null;
+			return { today: count(today), cooling: count(held), coolingUntil: Number.isSafeInteger(until) ? until : null };
+		},
 		async recordIssueOutcome(ruleId, outcome) {
 			validId(ruleId);
 			if (!["closed", "active", "uncertain", "suppressed"].includes(outcome.status) || (outcome.reason !== undefined && !["watch-issue-close-uncertain", "watch-issue-close-raced", "watch-issue-close-policy-changed"].includes(outcome.reason))) throw new Error("invalid watch issue outcome");
@@ -115,7 +140,7 @@ export function makeWatchStore(redis, { now = () => Date.now(), prefix = "watch"
 			const ruleKey = `${source}:${rule.id}`;
 			const result = await redis.eval(WATCH_INGEST_SCRIPT, 7,
 				key(`delivery:${source}:${rule.id}:${delivery}`), key(`source-day:${source}:${day}`), key(`active:${ruleKey}:${fingerprint}`), key(`fingerprints:${ruleKey}`), key(`rule-day:${ruleKey}:${day}`), key(`findings:${rule.id}`), key("rules"),
-				clock, TTL_MS, sourceMaxPerDay ?? sourceCaps[source] ?? 1000, rule.maxFingerprints ?? 256, rule.maxPerDay, rule.windowMs ?? watchDurationMs(rule.window), rule.cooldownMs ?? watchDurationMs(rule.cooldown), JSON.stringify(finding), fingerprint, id, source, prefix, rule.id, JSON.stringify({ id: rule.id, source, maxPerDay: rule.maxPerDay }), rule.minCount ?? 1);
+				clock, TTL_MS, sourceMaxPerDay ?? sourceCaps[source] ?? WATCH_SOURCE_MAX_PER_DAY, rule.maxFingerprints ?? 256, rule.maxPerDay, rule.windowMs ?? watchDurationMs(rule.window), rule.cooldownMs ?? watchDurationMs(rule.cooldown), JSON.stringify(finding), fingerprint, id, source, prefix, rule.id, JSON.stringify({ id: rule.id, source, maxPerDay: rule.maxPerDay }), rule.minCount ?? 1);
 			return parse(result);
 		},
 		async takeFinding(id) {

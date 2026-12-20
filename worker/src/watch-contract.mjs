@@ -26,6 +26,8 @@ export function watchDurationMs(value) {
 	if (ms > 30 * 86400000) fail("duration exceeds 30 days");
 	return ms;
 }
+/** How many deliveries a day a source takes where it names no `maxPerDay`, which the Watch page says of it too (issue #1359). */
+export const WATCH_SOURCE_MAX_PER_DAY = 1000;
 export function normalizeWatchSources(value = {}) {
 	object(value, "watchSources");
 	if (Object.keys(value).length > 64) fail("too many sources");
@@ -35,7 +37,7 @@ export function normalizeWatchSources(value = {}) {
 		if (source.verify !== "hmac-sha256") fail("source requires hmac-sha256");
 		if (typeof source.secretEnv !== "string" || !/^[A-Z][A-Z0-9_]{0,127}$/.test(source.secretEnv)) fail("invalid source secretEnv");
 		if (source.project !== undefined && !isProjectId(source.project)) fail("invalid source project id");
-		sources[name] = { verify: source.verify, secretEnv: source.secretEnv, maxBodyBytes: integer(source.maxBodyBytes ?? 65536, 1, 65536, "maxBodyBytes"), maxPerDay: integer(source.maxPerDay ?? 1000, 1, 100000, "source maxPerDay"), ...(source.project !== undefined ? { project: source.project } : {}), ...(source.pull !== undefined ? { pull: normalizeWatchPullConfig(source.pull) } : {}) };
+		sources[name] = { verify: source.verify, secretEnv: source.secretEnv, maxBodyBytes: integer(source.maxBodyBytes ?? 65536, 1, 65536, "maxBodyBytes"), maxPerDay: integer(source.maxPerDay ?? WATCH_SOURCE_MAX_PER_DAY, 1, 100000, "source maxPerDay"), ...(source.project !== undefined ? { project: source.project } : {}), ...(source.pull !== undefined ? { pull: normalizeWatchPullConfig(source.pull) } : {}) };
 	}
 	return sources;
 }

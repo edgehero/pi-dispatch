@@ -20,6 +20,25 @@ export async function noteWatchIssueActivity(redis, { target, source, ruleId, fi
 	const identity = issueIdentity(target, source, ruleId, fingerprint);
 	return JSON.parse(await redis.eval(WATCH_ISSUE_ACTIVITY_SCRIPT, 3, `${prefix}:activity:${identity}`, `${prefix}:${identity}`, `${prefix}:quiet`, now(), identity));
 }
+/**
+ * What the Watch page reads of the issue a finding keeps (issue #1359): the mapping the publisher wrote (whether it is being
+ * opened, open or closed, its number and its quiet time) and when its last event came, from the same two keys. A read and
+ * never a write, and never the forge: whether the forge still has it open is the forge's to say. Null where none is kept, and
+ * where a value is not of the shape `makeWatchIssuePublisher` writes (a number it would refuse to update is no number).
+ */
+export async function readWatchIssue(redis, { target, source, ruleId, fingerprint }, { prefix = "watch:issue" } = {}) {
+	const identity = issueIdentity(target, source, ruleId, fingerprint);
+	const [mappingText, activityText] = await Promise.all([redis.get(`${prefix}:${identity}`), redis.get(`${prefix}:activity:${identity}`)]);
+	const parsed = text => { try { return text ? JSON.parse(text) : null; } catch { return null; } };
+	const mapping = parsed(mappingText); const activity = parsed(activityText);
+	if (!mapping || typeof mapping !== "object" || !["pending", "mapped", "closed"].includes(mapping.state)) return null;
+	return {
+		state: mapping.state,
+		issueId: typeof mapping.issueId === "string" && /^[1-9][0-9]{0,14}$/.test(mapping.issueId) ? mapping.issueId : null,
+		closeAfterMs: Number.isSafeInteger(mapping.closeAfterMs) && mapping.closeAfterMs > 0 ? mapping.closeAfterMs : null,
+		lastEventAt: Number.isSafeInteger(activity?.at) && activity.at > 0 ? activity.at : null,
+	};
+}
 const RESERVE = `-- watch-issue-reserve
 local existing=redis.call('GET',KEYS[1]); if existing then return cjson.encode({owner=false,mapping=cjson.decode(existing)}) end
 if redis.call('ZCARD',KEYS[2])>=tonumber(ARGV[1]) then return cjson.encode({capped=true}) end
