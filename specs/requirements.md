@@ -14004,7 +14004,7 @@ says so in its own words.
   half way is rolled back from its copy before anything else. A version 1 ledger's upgrade records it as version 2 (free where
   nothing else changes); a built-in one's files are the frozen record of what the built-ins shipped, so it is judged as a
   version 2 ledger, while of an outside one each file that differs is kept unless ticked. A file is UTF-8 text, with no name
-  that starts with a dot and no two paths that differ only in case. The fleet chat may propose upgrading a built-in starter;
+  that starts with a dot or is a half-written file's (`<name>.<digits>.tmp`), and no two paths that differ only in case. The fleet chat may propose upgrading a built-in starter;
   an outside one's upgrade and every roll back are a person's.
 - **An outside starter's digest (LANDED 2026-12-20, #1324)**: its preview names `filesDigest` over the files read, which a
   source may pin (`github:owner/repo@<commit>#sha256:<hex>`, or a folder's): a read of other files is refused, and nothing is

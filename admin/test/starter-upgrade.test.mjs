@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { tempDir } from "./helpers/temp-dir.mjs";
 import { rootedFs } from "./helpers/rooted-fs.mjs";
-import { BUILTIN_STARTERS_DIR, readStarterFolder, starterFilesDigestOf, starterFromFiles } from "@edgehero/pi-dispatch/starter-format";
+import { BUILTIN_STARTERS_DIR, readStarterFolder, resolveStarter, starterFilesDigestOf, starterFromFiles } from "@edgehero/pi-dispatch/starter-format";
 import { createStarterActions, starterEntryDigestOf } from "../src/starter-apply.mjs";
 import { APPLIED_STARTER_STATES, appliedStateOf, limitRowAsWritten, planStarterChange, previousRecordOf, startsInAWeek, writtenOf } from "../src/starter-upgrade.mjs";
 
@@ -406,6 +406,8 @@ test("a console killed half way through an upgrade: the ledger still says what w
     assert.deepEqual([fs.existsSync(d.at(".previous.next")), fs.existsSync(d.at(".previous.stopped"))], [false, false]);
     const ledger = d.read(d.at("applied.json"));
     assert.deepEqual([ledger.state, "next" in ledger], ["applied", false], where);
+    const halves = fs.readdirSync(d.at(), { recursive: true }).filter((p) => !String(p).startsWith(".") && /\.\d+\.tmp$/.test(String(p)));
+    assert.deepEqual(halves, [], `${where}: a half file the stopped change left is taken away once Roll back is made`);
     const again = await d.actions(two).preview("starter-upgrade", { name: "dev-light" }, PERSON);
     assert.ok(again.payload, `${where}: and the upgrade can be made again: ${again.refusal}`);
   }
@@ -469,6 +471,7 @@ test("Replace my edits replaces the files the ledger lists, never one a person a
   assert.ok(out.payload, out.refusal);
   const rows = Object.fromEntries(out.plan.view.files.map((f) => [f.path, f.why ? `${f.act}:${f.why}` : f.act]));
   assert.equal(rows["skills/fix/house-rules.md"], "keep:yours");
+  assert.match(out.summary.join(" "), /keeps skills\/fix\/house-rules\.md, which you added/, "a file the person added is not called edited");
   await a.apply(out, PERSON);
   assert.ok(fs.existsSync(d.at("skills", "fix", "house-rules.md")), "the person's own file stays");
   assert.doesNotMatch(fs.readFileSync(d.at("skills", "answer", "SKILL.md"), "utf8"), /Keep it short/, "an edit of a listed file is replaced, as ticked");
@@ -560,4 +563,29 @@ test("an outside starter's version 1 ledger: upgrade, Roll back and upgrade agai
   assert.equal(again.plan.view.files.find((f) => f.path === "skills/night/SKILL.md").why, "not-known");
   await d.actions().apply(again, PERSON);
   assert.match(fs.readFileSync(at("skills", "night", "SKILL.md"), "utf8"), /My own line/);
+});
+
+test("Roll back resolves with the parts the ledger's answers name: a record that lists an optional part nobody added is refused (#1324)", async () => {
+  const d = deployment();
+  await confirm(d.actions(), "starter-apply", { starters: [{ name: "docs" }], forge: "github", repo: "acme/api", folder: d.work });
+  const docsAt = (...p) => join(d.deploy, "starters", "docs", ...p);
+  const laterDocs = (() => {
+    const files = readStarterFolder(join(BUILTIN_STARTERS_DIR, "docs")).files.map((f) => ({ ...f }));
+    const doc = JSON.parse(files.find((f) => f.path === "starter.json").text);
+    doc.parts = doc.parts.map((p) => (p.key === "docs-sweep" ? { ...p, trigger: { ...p.trigger, run: { ...p.trigger.run, maxCostUsd: "1.5" } } } : p));
+    files.find((f) => f.path === "starter.json").text = `${JSON.stringify(doc, null, 2)}\n`;
+    return { name: "docs", ...starterFromFiles(files) };
+  })();
+  await confirm(d.actions({ builtins: () => [laterDocs] }), "starter-upgrade", { name: "docs" });
+  const record = d.read(docsAt(".previous", "applied.json"));
+  assert.ok(!record.entries.triggers.some((e) => e.part === "docs-impact"), "docs-impact is optional, and was never added");
+  // What the record's own starter.json makes of docs-impact, as a hand would add it.
+  const old = starterFromFiles(readStarterFolder(docsAt(".previous"), { applied: true }).files).doc;
+  const made = resolveStarter(old, { forge: "github", repo: "acme/api", folder: d.work, skillsDir: docsAt("skills"), project: "docs", include: ["docs-impact"], roleModels: ROLES.default });
+  const entry = made.triggers[made.partKeys.indexOf("docs-impact")];
+  assert.ok(entry, "the part resolves when it is asked for");
+  record.entries.triggers.push({ part: "docs-impact", entry });
+  d.write(docsAt(".previous", "applied.json"), record);
+  const out = await d.actions({ builtins: () => [laterDocs] }).preview("starter-rollback", { name: "docs" }, PERSON);
+  assert.match(out.refusal ?? "", /^Roll back is refused: what starters\/docs\/\.previous keeps of docs-impact is not what its starter\.json makes of it/, out.refusal ?? JSON.stringify(out.summary));
 });

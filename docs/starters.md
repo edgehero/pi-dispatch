@@ -91,11 +91,12 @@ a machine whose doctor has not run since its upgrade is not named: its copy is n
 The digest is the one the ledger keeps (`filesDigest`), so you can check a copy by hand in its folder:
 
 ```
-find . -type f ! -name applied.json ! -path '*/.*' | sed 's|^\./||' | LC_ALL=C sort | xargs sha256sum | sha256sum
+find . -type f ! -path './applied.json' ! -path '*/.*' | sed 's|^\./||' | LC_ALL=C sort | xargs sha256sum | sha256sum
 ```
 
 (`shasum -a 256` in place of `sha256sum` on macOS.) It prints the hex after `sha256:`. A name that starts with a dot is never
-one of a starter's files (`.previous/` is one), so it is left out, and a starter that holds one is refused.
+one of a starter's files (`.previous/` is one), so it is left out, and a starter that holds one is refused; so is one with a
+file named as a half-written file is (`<name>.<digits>.tmp`).
 
 ## Its desk
 

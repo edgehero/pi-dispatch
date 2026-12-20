@@ -237,7 +237,8 @@ test("a starter's file is UTF-8 text, never a name with a leading dot, never one
 	const before = readAppliedStarters(dir)[0].filesDigest;
 	writeFileSync(join(copy, "skills", "fix", "SKILL.md.4242.tmp"), "half of a file an upgrade was writing when it was stopped");
 	assert.equal(readAppliedStarters(dir)[0].filesDigest, before, "an applied copy's read passes over a writer's half file");
-	assert.ok(readStarterFolder(copy).files.some((f) => f.path === "skills/fix/SKILL.md.4242.tmp"), "only an applied copy's read passes over it");
+	assert.match(readStarterFolder(copy).refused, /^skills\/fix\/SKILL\.md\.4242\.tmp is named as a half-written file is/, "and a source's read refuses one: one name rule for every reader");
+	assert.match(starterFromFiles([{ path: "starter.json", text: "{}" }, { path: "skills/night/steps.1.tmp", text: "x" }]).refused, /steps\.1\.tmp is named as a half-written file is/);
 	writeFileSync(join(copy, "skills", "fix", ".gitkeep"), "");
 	assert.equal(readAppliedStarters(dir)[0].filesDigest, before, "a dot name is no file of a starter's, here or published");
 });

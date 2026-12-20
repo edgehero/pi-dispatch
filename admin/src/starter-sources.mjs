@@ -11,7 +11,7 @@
  * bytes the person read, and nothing is fetched again. A commit, never a branch or a tag, so what was read is what runs.
  */
 import { gunzipSync } from "node:zlib";
-import { STARTER_FILE_PATH_RE, STARTER_LIMITS, caseTwinsOf, starterTextOf } from "@edgehero/pi-dispatch/starter-format";
+import { STARTER_FILE_PATH_RE, STARTER_HALF_FILE_RE, STARTER_LIMITS, caseTwinsOf, halfFileRefusal, starterTextOf } from "@edgehero/pi-dispatch/starter-format";
 
 export const GITHUB_STARTER_MAX_BYTES = 5 * 1024 * 1024;
 export const GITHUB_STARTER_UNPACKED_MAX_BYTES = 16 * 1024 * 1024;
@@ -117,6 +117,7 @@ export function starterFilesFromTar(tar, subpath = "") {
     const rel = name.split("/").slice(1).join("/");
     const inside = subpath === "" ? rel : rel.startsWith(`${subpath}/`) ? rel.slice(subpath.length + 1) : null;
     if (inside !== null && DOT_FILE_RE.test(inside)) return { refused: `${inside.slice(0, 120)} starts with a dot, which no copy of a starter reads` };
+    if (inside !== null && STARTER_FILE_PATH_RE.test(inside) && STARTER_HALF_FILE_RE.test(inside)) return { refused: halfFileRefusal(inside) };
     if (inside === null || !STARTER_FILE_PATH_RE.test(inside)) continue;
     if (size > STARTER_LIMITS.fileBytes) return { refused: `${inside} is larger than ${STARTER_LIMITS.fileBytes} bytes` };
     const text = starterTextOf(body);

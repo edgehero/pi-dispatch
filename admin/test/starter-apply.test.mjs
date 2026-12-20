@@ -194,6 +194,7 @@ test("an outside starter is a person's: a folder is read with its guards, a repo
   assert.match(starterFilesFromTar(tarOf([json, ["r/skills/night/SKILL.md", "a"], ["r/skills/night/SKILL.md", "b"]]), "").refused, /^skills\/night\/SKILL\.md is there twice$/);
   assert.match(starterFilesFromTar(tarOf([json, ["r/skills/night/SKILL.md", "a"], ["r/skills/night/Skill.md", "b"]]), "").refused, /differ only in case/);
   assert.match(starterFilesFromTar(tarOf([json, ["r/skills/night/.gitkeep", ""]]), "").refused, /starts with a dot/);
+  assert.match(starterFilesFromTar(tarOf([json, ["r/skills/night/steps.1.tmp", "x"]]), "").refused, /steps\.1\.tmp is named as a half-written file is/, "a name every read of a copy passes over");
   assert.match(starterFilesFromTar(tarOf([json, ["r/skills/night/SKILL.md", Buffer.from([0x68, 0x69, 0xff])]]), "").refused, /is not UTF-8 text/);
   assert.ok(starterFilesFromTar(tarOf([json, ["r/.github/workflows/ci.yml", "x"], ["r/skills/night/SKILL.md", "a"]]), "").files, "a dot folder of the repository's, outside the starter's own places, is passed over as before");
   const seen = [];

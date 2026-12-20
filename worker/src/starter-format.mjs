@@ -282,13 +282,15 @@ export function readStarterFolder(dir, { fs = nodeFs, applied = false } = {}) {
 				// An applied copy's ledger is the console's, not the starter's (and so is its writer's temporary file); and a file
 				// a writer left half way, `<name>.<pid>.tmp`, is an upgrade that was stopped, never a file someone edited.
 				if (applied && rel === "" && (name === STARTER_LEDGER_FILE || LEDGER_TMP_RE.test(name))) continue;
-				if (applied && WRITER_TMP_RE.test(name)) continue;
+				if (applied && STARTER_HALF_FILE_RE.test(name)) continue;
 				const why = walk(rel ? `${rel}/${name}` : name);
 				if (why) return why;
 			}
 			return null;
 		}
 		if (!stat.isFile()) return `${rel} is not a regular file`;
+		// A source's file is never named as a writer's half file: every read of an applied copy passes over those (issue #1324).
+		if (!applied && STARTER_HALF_FILE_RE.test(rel)) return halfFileRefusal(rel);
 		if (!STARTER_FILE_PATH_RE.test(rel)) return `${rel} is outside starter.json, README.md, skills/ and desk/`;
 		if (stat.size > STARTER_LIMITS.fileBytes) return `${rel} is larger than ${STARTER_LIMITS.fileBytes} bytes`;
 		const buf = fs.readFileSync(abs);
@@ -343,8 +345,14 @@ export function caseTwinsOf(files) {
 
 /** The ledger writer's temporary file, `applied.json.<pid>.tmp`, renamed over the ledger: never one of the starter's files. */
 const LEDGER_TMP_RE = /^applied\.json\.\d+\.tmp$/;
-/** A file writer's temporary file, `<name>.<pid>.tmp`, which an upgrade stopped half way can leave in an applied copy. */
-const WRITER_TMP_RE = /\.\d+\.tmp$/;
+/**
+ * A file writer's temporary file, `<name>.<pid>.tmp`, which an upgrade stopped half way can leave in an applied copy. Every
+ * read of an applied copy passes over it, so no starter may hold a file of that name: each source's read refuses one
+ * (`halfFileRefusal`), and `starterFromFiles` too, one name rule for every reader (issue #1324).
+ */
+export const STARTER_HALF_FILE_RE = /\.\d+\.tmp$/;
+/** Why a starter's file of a writer's half file's name is refused, in words. */
+export const halfFileRefusal = (path) => `${String(path).slice(0, 200)} is named as a half-written file is (<name>.<digits>.tmp), which no copy of a starter reads: rename it`;
 
 /**
  * An applied starter's files as they are on this host (issue #1324): `starters/<name>/` read with `readStarterFolder`'s
@@ -393,6 +401,8 @@ export function readAppliedStarters(startersDir, { fs = nodeFs } = {}) {
 export function starterFromFiles(files) {
 	const twins = caseTwinsOf(files);
 	if (twins) return { refused: twins };
+	const half = files.find((f) => STARTER_HALF_FILE_RE.test(String(f.path)));
+	if (half) return { refused: halfFileRefusal(half.path) };
 	const json = files.find((f) => f.path === "starter.json");
 	let doc;
 	try {

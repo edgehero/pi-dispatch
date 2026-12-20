@@ -37,7 +37,7 @@ import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { roleEntriesFor } from "@edgehero/pi-dispatch/model-roles";
 import { parseScopedLimits } from "@edgehero/pi-dispatch/scoped-limits";
-import { STARTER_LEDGER_FILE, STARTER_LEDGER_VERSION, STARTER_NAME_RE, readAppliedStarterFiles, readStarterFolder, resolveStarter, starterFileDigestOf, starterFilesDigestOf, starterFilesOf, starterFromFiles } from "@edgehero/pi-dispatch/starter-format";
+import { STARTER_HALF_FILE_RE, STARTER_LEDGER_FILE, STARTER_LEDGER_VERSION, STARTER_NAME_RE, readAppliedStarterFiles, readStarterFolder, resolveStarter, starterFileDigestOf, starterFilesDigestOf, starterFilesOf, starterFromFiles } from "@edgehero/pi-dispatch/starter-format";
 import { parseTriggersDocument } from "@edgehero/pi-dispatch/triggers";
 import { triggersFileText, writeTriggers } from "@edgehero/pi-dispatch/triggers-file";
 import { writeInputs, writeScopedLimits } from "./read-model.mjs";
@@ -305,7 +305,9 @@ export function planStarterChange({ kind, stopped = false, name, label, ledger, 
     // refused whole, never written (issue #1324).
     if (newDoc === null) return refuse(`starters/${name}/.previous does not hold a starter that reads, so Roll back is refused. Nothing was written; Undo it, or upgrade it again.`, 409);
     const prior = writtenOf(record);
-    const r = resolveStarter(newDoc, { forge: answers.forge ?? null, repo: answers.repo ?? null, folder: answers.folder ?? null, skillsDir, project: answers.project ?? null, leaveOut: answers.leaveOut ?? [], include: [...(prior.entries ?? new Map()).keys()], roleModels });
+    // With the answers given at apply and the parts added since, as the ledger's body has them, never the record's own keys: a
+    // record that lists an optional part nobody added is a record changed by hand (issue #1324).
+    const r = resolveStarter(newDoc, { forge: answers.forge ?? null, repo: answers.repo ?? null, folder: answers.folder ?? null, skillsDir, project: answers.project ?? null, leaveOut: answers.leaveOut ?? [], include: answers.include ?? [], roleModels });
     r.triggers.forEach((t) => {
       if (!roleModels[t.run.model.slice(5)] && t.run.model === "role:explorer" && roleModels.cheap) t.run.model = "role:cheap";
     });
@@ -823,6 +825,34 @@ export function createStarterChanges({ paths, fs, now, startersDir, readLedger, 
       }
     };
     const removeTree = (at) => fs.rmSync(at, { recursive: true, force: true });
+    // A file this writer left half way when a console was stopped in a change (`<name>.<pid>.tmp`, which no read of the copy
+    // sees): taken away once a change of the starter is made, never in its kept copies (issue #1324).
+    const sweepHalfFiles = (at) => {
+      let names = [];
+      try {
+        names = fs.readdirSync(at);
+      } catch {
+        return;
+      }
+      for (const n of names) {
+        if (n.startsWith(".")) continue;
+        const path = join(at, n);
+        let st = null;
+        try {
+          st = fs.lstatSync(path);
+        } catch {
+          continue;
+        }
+        if (st.isDirectory()) sweepHalfFiles(path);
+        else if (st.isFile() && STARTER_HALF_FILE_RE.test(n)) {
+          try {
+            fs.rmSync(path, { force: true });
+          } catch {
+            // it stays, and every read passes over it
+          }
+        }
+      }
+    };
     // Put a stopped change's copy back where it was, when this one changed nothing.
     const unclaim = () => {
       if (!fromStopped) return;
@@ -960,6 +990,7 @@ export function createStarterChanges({ paths, fs, now, startersDir, readLedger, 
       // the triggers are written: the `upgrading` ledger's `next` says what was, and Roll back reads `.previous.next/`
       return { ok: true, [p.op === "starter-rollback" ? "rolledBack" : "upgraded"]: name };
     }
+    sweepHalfFiles(dir);
     try {
       if (p.op === "starter-upgrade" && p.keepsStep) {
         removeTree(join(dir, PREVIOUS_DIR));
@@ -1065,7 +1096,14 @@ function summaryOf({ kind, label, plan, from, to, recorded, ledger, answers, sib
   if (recorded && !plan.changes) lines.push(`Its files and entries are ${to}'s: nothing else changes. From now on an upgrade can tell what you edited`);
   else {
     const fileWords = [f.replace > 0 ? `replaces ${n(f.replace, "file")}` : null, f.add > 0 ? `adds ${f.add}` : null, f.remove > 0 ? `removes ${f.remove}` : null].filter(Boolean);
-    if (fileWords.length > 0 || keptFiles.length > 0) lines.push(`${fileWords.length > 0 ? `${fileWords.join(", ").replace(/^./, (c) => c.toUpperCase())}` : "Changes no file"}${keptFiles.length > 0 ? `; keeps ${list(keptFiles)}, ${keptFiles.length === 1 ? "which you edited" : "which you edited or are yours"}` : ""}`);
+    // Each kept file under why it is kept: one a person edited, one they added, one whose edit cannot be told, one a kept rule runs.
+    const keptBy = (why) => plan.files.filter((x) => x.act === "keep" && x.why === why).map((x) => x.path);
+    const keptWords = [["edited", "you edited"], ["yours", "you added"], ["not-known", "may be yours: whether you edited", "it is not known"], ["used", "a rule you changed still runs"]].flatMap(([why, words, tail]) => {
+      const paths = keptBy(why);
+      if (paths.length === 0) return [];
+      return [`keeps ${list(paths)}, which ${tail ? `${paths.length === 1 ? "differs and" : "differ and"} ${words} ${paths.length === 1 ? tail : tail.replace("it is", "each is")}` : words}`];
+    });
+    if (fileWords.length > 0 || keptFiles.length > 0) lines.push(`${fileWords.length > 0 ? `${fileWords.join(", ").replace(/^./, (c) => c.toUpperCase())}` : "Changes no file"}${keptWords.length > 0 ? `; ${keptWords.join("; ")}` : ""}`);
     const partWords = [by("replace").length > 0 ? `replaces ${list(by("replace"))}` : null, by("add").length > 0 ? `adds ${list(by("add"))}` : null, by("remove").length > 0 ? `removes ${list(by("remove"))}` : null].filter(Boolean);
     if (partWords.length > 0 || keptParts.length > 0) lines.push(`${partWords.length > 0 ? partWords.join(", ").replace(/^./, (c) => c.toUpperCase()) : "Changes no part"}${keptParts.length > 0 ? `; keeps ${list(keptParts)}, which you changed` : ""}`);
     const offered = by("offer");
