@@ -3231,7 +3231,10 @@ still checks every cap when it picks the job up: a job the budget does not admit
 bulk retry shows each job's reserve and the sum, and "reserve unknown" for a job whose data cannot be read, never $0.
 Resuming the fleet or a queue shows how many jobs are waiting to start, each of which reserves up to its own cap. A
 message to a running job is paid too, but reserves nothing new: it spends from what its run already holds, and the
-run's turn, dollar and token caps still bind, so its preview says so instead of showing a figure.
+run's turn, dollar and token caps still bind, so its preview says so instead of showing a figure. Adding or changing an
+always-on automation is paid the same way as resuming or restarting one (issue #1359): its worker starts it in a new segment
+that may spend from its day hold, and reserves nothing at the confirm; one whose entry names no model spends nothing, and
+its Confirm is the plain one.
 
 **Configuration edits** change the same files the panel writes (`triggers.json`, the settings overlay, the money
 files) and nothing else. Nothing is committed to git: if you keep the deployment folder in git, commit the change

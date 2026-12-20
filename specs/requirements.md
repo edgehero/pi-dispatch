@@ -3026,9 +3026,12 @@ writes retain their existing interactive confirmation. This adds no unattended p
   exchange, its page), each closed on a line that says what it holds, a shield on a group only a person sets, its secrets by
   their names alone (written again whole to change them), a bar counting what is changed and not written yet, Preview and
   Discard; the change (`p-wre-change`) beside it, its preview there: each change in words (`residentChanges`), each widening
-  on its own line, its lines in the file and its Undo, a model its host's sign-in does not offer said with its refusal and
-  Confirm still working; a planner's refusal said under the field it names. Only moved fields are sent, each whole, an
-  emptied one unset, with the digest of the entry the page drew. `/automation/residents/new` (operators, `p-wre-add`) adds one
+  on its own line, its lines in the file, folded, and its Undo, a model its host's sign-in does not offer said with its
+  refusal and Confirm still working; a planner's refusal said under the field it names. A change's Confirm and an add's are
+  paid, as Resume and Restart are (its worker starts it in a new segment that may spend), and free where the entry names no
+  model (`mayBeFree`). Only moved fields are sent, each whole, an emptied one or a whole group emptied unset (a page
+  switched off on New left out), with the digest of the entry the page drew. A To do held until a day that has not come
+  asks nobody: Needs a look and Home's Always on leave it out, as Needs you does, and say a To do as one. `/automation/residents/new` (operators, `p-wre-add`) adds one
   from nothing (six things a person says, six filled in, each changeable), refusing the name `new`, its address. Residents
   (`/automation/residents`) shall draw the numbers (`p-wre-summary`), each one with what it does now, its machine, its day and
   its one action, a pair together and what needs a look first (`p-wre-list`), and Needs a look (`p-wre-look`) with Resume and

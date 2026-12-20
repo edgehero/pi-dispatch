@@ -495,6 +495,11 @@ there anyway is refused whole and keeps its last good page. To roll back, take t
 withdraws it), then roll the worker back, then the console: a version 4 record left open is skipped by the earlier
 release and lapses at its expiry, 30 days after it was asked or its day.
 
+A resident that moves to a worker of an earlier release, its entry's `worker` changed or that worker rolled back, leaves its
+To do open: that worker neither withdraws the version 4 record nor reads it. The console still shows it, and a report made
+of it is kept, answered, until a worker of this release holds the resident again and puts the report in its `/inbox`; till
+then the resident does not have it.
+
 ## 5.7.8: a draft is never ready to merge, and a receipt whose post failed is tried again
 
 5.7.8 ships everything since 5.7.7: issue #1520 (pull request #1521), issue #1522 (pull request #1523) and the first part

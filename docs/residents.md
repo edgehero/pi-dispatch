@@ -1100,9 +1100,12 @@ A secret's reference is never shown back: its names are, and the whole of it is 
 
 What a person changes is counted in a bar under the groups, in words, with **Preview the change** and **Discard**. The
 preview stands beside the groups: each change in words, each widening on its own line, then its lines in the file, folded,
-and its Undo, which puts the entry back. A field emptied is taken out of the entry, to its default. A value the loader
-refuses is said under the field it names, in the planner's words, and nothing is written; so is an entry changed since
-the page was drawn. Its worker restarts it from the new entry in a new segment, which may reserve from its day hold.
+and its Undo, which puts the entry back. A field emptied is taken out of the entry, to its default, and so is a group
+emptied whole (Restarts, Reads and hears, Messages); hosts emptied leave it no host at all, its models' neither. A value the
+loader refuses is said under the field it names, in the planner's words, and nothing is written; so is an entry changed
+since the page was drawn. Its worker restarts it from the new entry in a new segment, which may reserve from its day hold,
+so the Confirm is a paid one, as Resume and Restart are; one whose entry names no model says it spends nothing, and its
+Confirm is a plain one.
 
 A model that the ChatGPT sign-in its provider is bound to on the console's host does not offer is said in the preview, with
 what that sign-in offers and the refusal its start would give there (`auth-model-not-offered`); Confirm still works, since
@@ -1252,4 +1255,7 @@ this release's job image (it declares `residentMessages`) before its entry decla
 A [To do](#a-to-do) (issue #1462) needs every console of this release before any worker: a worker of this release tells
 its resident it reads page version 2, and writes a To do's question at record version 4, which an earlier console reads
 as newer and does not show, so nobody could report it. Upgrade the consoles first, then each worker that runs a resident
-that asks; a worker of an earlier release tells its resident nothing, so it asks for no To do there.
+that asks; a worker of an earlier release tells its resident nothing, so it asks for no To do there. A resident that moves
+to a worker of an earlier release (its entry's `worker` changed, or that worker rolled back) leaves its To do open: that
+worker neither withdraws it nor reads it, and a report made of it waits, answered, until a worker of this release holds
+the resident again and puts it in its `/inbox`.
