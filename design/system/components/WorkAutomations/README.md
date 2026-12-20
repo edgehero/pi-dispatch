@@ -1,6 +1,6 @@
 Automations: everything that makes pi start on its own, each as one sentence, grouped by what starts it, with the week's schedules, what can never take effect and the starters. Below the page: the starters' own pages.
 
-**Built (#1359)**, at `/automation`, which the Triggers list's old addresses open, and `/automation/starters`. Not yet in the console: a starter's upgrade, its roll back and the states they need (#1324), drawn as a tile naming it; a starter's own page in this card's layout, with Apply a starter; the Map tab, with #1359's map; and a workflow that stopped for a person above the Learning line, which its dispatcher's page says.
+**Built (#1359)**, at `/automation`, which the Triggers list's old addresses open, `/automation/starters` and `/automation/starters/<name>`, with a starter's upgrade, its roll back and its five states (#1324). Not yet in the console: the Map tab, with #1359's map; and a workflow that stopped for a person above the Learning line, which its dispatcher's page says.
 
 **Where each part is.** The page comes first, as a person opens it. Below it, each behind a dashed label with its address, are its other addresses, what its buttons open, and its other states.
 
