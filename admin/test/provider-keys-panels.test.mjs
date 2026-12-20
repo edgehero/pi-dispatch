@@ -127,6 +127,10 @@ test("the management destination survives an entirely Ready setup and subscripti
     assert.ok(guide.querySelector("ol li"));
     assert.equal(guide.querySelector(".cmd"), null, "a viewer reads help without host command controls");
   }
+  // #1397: Google's link is to its terms, not to a provider's guidance, and says so; the others keep theirs.
+  const terms = sub.querySelector('[data-subscription-help="google-ai-ultra"] a[href="https://ai.google.dev/gemini-api/terms#unpaid-services"]');
+  assert.match(terms.textContent, /^Google('|&#39;)s Unpaid Services terms$/);
+  assert.match(sub.querySelector('[data-subscription-help="openai"] .pk-links').textContent, /Official provider guidance/);
   assert.doesNotMatch(subscription, /type="password"|<input|data-action=/);
 });
 

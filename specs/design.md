@@ -24300,7 +24300,8 @@ read the row as invalid).
     is no evidence about the new one. The console reads these closed fields from safe status, never a credential file.
     It uses the sign-in's `LOGIN_NOTICES` text and link, not strings from a host. No inferred date from the hourly
     token or last refresh: each moves during the same week. No local expiry gate either: the seven days have not
-    been measured (`OQ-064`). A past estimate prompts a person without turning an estimate into a provider refusal.
+    been measured (`OQ-064`). A past estimate prompts a person without turning an estimate into a provider refusal:
+    its value is marked for attention, and the card's state stays Connected.
     **Code evidence**: `worker/src/auth-connections.mjs`, `worker/src/auth-store.mjs`, `admin/src/subscription-auth-view.mjs`,
     `admin/src/console/panels/subscription-auth.mjs`, `worker/test/google-ai-ultra-connection.test.mjs`,
     `admin/test/console-subscription-auth.test.mjs`.

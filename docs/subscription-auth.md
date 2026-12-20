@@ -518,7 +518,9 @@ and link as sign-in. **Weekly sign-in** gives the expected end in your time zone
 not after the last token refresh. Sign in again then. An older worker or a missing owner report leaves these facts
 unpublished. The console never guesses the date from **Access token expiry**.
 
-The date is a reminder, not a check with Google. Within the week the owner host renews the access token whenever a
+The date is a reminder, not a check with Google. Once it has passed, **Weekly sign-in** is marked for attention and
+reads "Expected end reached", while the card stays **Connected**: only Google's refusal of a renewal ends the grant on
+this page. Within the week the owner host renews the access token whenever a
 job needs a fresh one, signing every renewal with a key made at sign-in that never leaves the host's store (DPoP). The
 access token lives an hour, so between jobs the console shows it expired, as expected, and the connection stays signed
 in; the token is renewed when a job next needs it. When Google reports that the grant ended, the connection reads

@@ -128,7 +128,7 @@ function empty(view) {
 }
 
 export function subscriptionGuides(view) {
-  return html`<div class="pk-help">${Object.entries(PROVIDER_AUTH_GUIDES).map(([provider, guide]) => html`<details class="pk-guide" data-subscription-help="${provider}"><summary>${guide.label}</summary><div class="pk-links">${ui.outLink({ href: guide.docsUrl, label: "Host connection guide", btn: "sm" })}${ui.outLink({ href: guide.officialUrl, label: "Official provider guidance" })}</div><ol>${guide.steps.map(step => html`<li>${step}</li>`)}</ol><p class="pk-note pk-notice">${guide.notice}</p>${allowed(view) && guide.command ? html`<p class="pk-note pk-notice">Each connection below has its own Sign in, run by the worker of the host that owns it. On that host, the command takes the connection's name.</p>${ui.fallback([guide.command.split(" ")])}` : null}</details>`)}</div>`;
+  return html`<div class="pk-help">${Object.entries(PROVIDER_AUTH_GUIDES).map(([provider, guide]) => html`<details class="pk-guide" data-subscription-help="${provider}"><summary>${guide.label}</summary><div class="pk-links">${ui.outLink({ href: guide.docsUrl, label: "Host connection guide", btn: "sm" })}${ui.outLink({ href: guide.officialUrl, label: guide.officialLabel ?? "Official provider guidance" })}</div><ol>${guide.steps.map(step => html`<li>${step}</li>`)}</ol><p class="pk-note pk-notice">${guide.notice}</p>${allowed(view) && guide.command ? html`<p class="pk-note pk-notice">Each connection below has its own Sign in, run by the worker of the host that owns it. On that host, the command takes the connection's name.</p>${ui.fallback([guide.command.split(" ")])}` : null}</details>`)}</div>`;
 }
 
 /**
@@ -142,16 +142,19 @@ function expiredWords(row) {
   return row.state === "connected" ? " (access token expired, as expected: it lives an hour, and the host renews it when a job needs it)" : null;
 }
 
-// The week is an estimate, not a credential check. Only a refusal from Google changes a connected grant's state.
+// The week is an estimate, not a credential check. Only a refusal from Google changes a connected grant's state, so a
+// passed end keeps the card's Connected and marks this one value for attention, as the Compatibility row marks its own.
+// The words are one span: a badge lays out its children as flex items, which would set the time apart as a column.
 function weeklySignIn(row, now) {
   if (row.state === "disconnected" || row.state === "reauth-required") return "Not signed in";
   if (row.estimatedGrantEndAt == null) return "End not published";
   const end = exactTimeHtml(row.estimatedGrantEndAt);
   return row.estimatedGrantEndAt <= now
-    ? html`Expected end reached at ${end}. Sign in again.`
+    ? ui.badge("attention", html`<span>Expected end reached at ${end}. Sign in again.</span>`)
     : html`Expected to end ${end}, 7 days after sign-in. Sign in again then.`;
 }
 
+// The terms' link sits in the value, after Google's notice, as the sign-in shows it: a label is a name, not a way out.
 function googleFacts(row, now) {
   if (row.provider !== "google-ai-ultra") return [];
   const { text, label, url } = GOOGLE_TERMS;
@@ -159,7 +162,7 @@ function googleFacts(row, now) {
     : row.googleClientKind === "own" ? "Your own client" : "Not published";
   return [
     ["Google client", client],
-    [ui.outLink({ href: url, label }), html`${row.acceptsGoogleUnpaidServicesTerms === true ? "Accepted" : "Acceptance not published"}. ${text}`],
+    ["Google terms", html`${row.acceptsGoogleUnpaidServicesTerms === true ? "Accepted" : "Acceptance not published"}. ${text} ${ui.outLink({ href: url, label })}`],
     ["Weekly sign-in", weeklySignIn(row, now)],
   ];
 }

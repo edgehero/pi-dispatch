@@ -223,19 +223,24 @@ test("#1397: Connections shows the Google client, terms and weekly estimate befo
     const doc = account(role === "agent" ? subscriptionAuthForAgent({ ...value, now: NOW }) : value, role);
     const words = text(doc).replaceAll("&#39;", "'");
     assert.match(words, /Google client pi's client.*Google approved it for pi only/);
-    assert.ok(words.includes(`${notice.label} Accepted`));
-    assert.ok(words.includes(notice.text));
+    // The notice and its link, as sign-in shows them, in the value: no label is a link.
+    assert.ok(words.includes(`Google terms Accepted. ${notice.text} ${notice.label}`));
     assert.ok(doc.includes(`href="${notice.url}" rel="noreferrer noopener" target="_blank"`));
+    assert.doesNotMatch(doc, /<dt>(?:(?!<\/dt>)[^])*<a /);
     assert.match(words, /Weekly sign-in Expected to end 2026-11-02 12:00 UTC/);
+    assert.match(doc, /<dt>Weekly sign-in<\/dt><dd>Expected to end /, "an end still ahead is not marked");
     assert.match(words, /Access token expiry 2026-10-31 11:59 UTC \(access token expired, as expected/);
     if (role === "operator") assert.ok(doc.indexOf(notice.url) < doc.indexOf("data-host-login-box"));
     else assert.doesNotMatch(doc, /data-host-login-box|<form/);
   }
-  const own = text(account({ connections: [{ ...plan, googleClientKind: "own", estimatedGrantEndAt: NOW }] }));
+  const ownDoc = account({ connections: [{ ...plan, googleClientKind: "own", estimatedGrantEndAt: NOW }] }), own = text(ownDoc);
   assert.match(own, /Google client Your own client/);
   assert.doesNotMatch(own, /approved it for pi only/);
   assert.match(own, /Weekly sign-in Expected end reached at 2026-10-31 12:00 UTC\. Sign in again/);
-  assert.match(own, /Connected/);
+  // A passed end is marked for attention, and it stays an estimate: the card keeps its Connected.
+  // Its words are one item of the badge, so the time does not stand apart as a column of its own on a phone.
+  assert.match(ownDoc, /<dt>Weekly sign-in<\/dt><dd><span class="badge tone-attention"><svg(?:(?!<\/svg>)[^])*<\/svg><span>Expected end reached at <time(?:(?!<\/span>)[^])*<\/time>\. Sign in again\.<\/span><\/span><\/dd>/);
+  assert.match(ownDoc, /<div class="sa-title">(?:(?!<\/div>)[^])*<span class="badge tone-ok">(?:(?!<\/span>)[^])*<\/svg>Connected<\/span>/);
   assert.doesNotMatch(own, /Sign-in required/);
   assert.doesNotMatch(account(consoleSubscriptionFixture(NOW)), /Google client|Weekly sign-in|Unpaid Services/);
 });
@@ -247,12 +252,23 @@ test("#1397: a missing, foreign, malformed or obsolete observation is not eviden
     {}, { googleClientKind: "sentinel", acceptsGoogleUnpaidServicesTerms: "true", estimatedGrantEndAt: 1e20 },
     { googleClientKind: { secret: "sentinel" }, estimatedGrantEndAt: "sentinel" }, { estimatedGrantEndAt: 0 },
     { ...facts, state: "other-host" }, { ...facts, adapter: "openai-chatgpt" }, { ...facts, ownerHost: null },
+    // A state this console does not know is no owner's report, so nothing it carries speaks for the policy.
+    { ...facts, state: "sentinel" },
   ]) {
     const value = { now: NOW, connections: [{ ...plan, ...fields, client: { id: "sentinel", secret: "sentinel" }, grantStartedAt: NOW, notice: "sentinel" }] };
     const doc = account(value);
     assert.doesNotMatch(JSON.stringify(subscriptionAuthForAgent(value)) + doc, /sentinel|grantStartedAt/);
-    assert.match(text(doc), /Google client Not published.*Unpaid Services terms Acceptance not published.*Weekly sign-in End not published/);
+    assert.match(text(doc), /Google client Not published.*Google terms Acceptance not published.*Weekly sign-in End not published/);
     assert.match(doc, /Google may log and review prompts and responses/);
+  }
+  // Only a connected grant's date is shown: the owner's other states publish the client and the terms, never a week
+  // that a refresh left uncertain or an unavailable adapter cannot vouch for.
+  for (const state of ["refresh-uncertain", "adapter-unavailable"]) {
+    const value = { now: NOW, connections: [{ ...plan, ...facts, state, estimatedGrantEndAt: NOW + 86_400_000 }] };
+    const words = text(account(value)).replaceAll("&#39;", "'");
+    assert.match(words, /Google client pi's client.*Google terms Accepted.*Weekly sign-in End not published/, state);
+    assert.doesNotMatch(words, /Expected to end|Expected end reached/, state);
+    assert.equal(subscriptionAuthForAgent(value).connections[0].estimatedGrantEndAt, null, state);
   }
   for (const state of ["disconnected", "reauth-required"]) {
     const words = text(account({ connections: [{ ...plan, state, estimatedGrantEndAt: NOW + 60_000, expiresAt: NOW - 1 }] }));
