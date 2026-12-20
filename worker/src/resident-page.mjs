@@ -3,10 +3,11 @@
  * folder, which the worker reads beside its other pages (resident-pages.mjs) and judges here, PURE, before it is
  * published for every console (`resident:page:<name>`, resident-state.mjs).
  *
- * THE FORMAT, version 1, and every rule is a refusal of the WHOLE page (`page-invalid`), the last good page staying:
+ * THE FORMAT, version 1 or 2 (issue #1462: 2 is 1 and a To do), and every rule is a refusal of the WHOLE page
+ * (`page-invalid`), the last good page staying:
  *   - the file at most `RESIDENT_PAGE_MAX_BYTES` (64 KiB) and `RESIDENT_PAGE_QUESTION_BYTES` (8 KiB) more for each
  *     `question` block it holds, the page without them at most 64 KiB written compactly (else `page-too-big`), valid
- *     UTF-8 JSON, one object of exactly `version` (1), `updatedAt`
+ *     UTF-8 JSON, one object of exactly `version` (1, or 2 where it asks for a To do), `updatedAt`
  *     (a UTC time to the second, `...Z`), `tone` (one of `RESIDENT_PAGE_TONES`), `summary` (one line of at most 200
  *     characters) and `blocks` (at most 20 besides its question blocks, which have their own cap);
  *   - a block is `numbers` (1 to 6 items of `label` at most 40 characters, an integer `value` and an optional `tone`),
@@ -20,7 +21,21 @@
  *     to 4,000 characters), an optional `item` (an item cell's shape) and, since issue #1495, an optional `request` (a
  *     job's question's request fields, judged by its contract against the item's forge: `questionBlockOk`). More than
  *     `RESIDENT_PAGE_QUESTIONS_MAX` (50) refuses the page as `page-questions-too-many`;
+ *   - a To do (issue #1462) is a `question` block of `cue: "action"` and `options: "todo"`, the two together, on a page of
+ *     version 2 alone; its `request` may carry `todo`, a job's To do's object in its bounds (steps, the day it is needed by,
+ *     a cost outside, what it wants back, whom it is for, what it does next), and no choice. A version 1 page that holds one
+ *     is refused as before, so version 1 means on this worker what it meant on the one before;
  *   - every key strict (a field no block holds refuses it), no control character but a text block's line breaks.
+ *
+ * VERSION 2 AND AN OLDER WORKER (issue #1462). A worker before this one takes version 1 alone and refuses any other number
+ * as `page-invalid`, keeping the last good page, so a page that asks for a To do is refused WHOLE there, its other questions
+ * with it. Its worker therefore says which versions it reads: `PI_RESIDENT_PAGE_VERSION` in the resident's environment
+ * (resident-container.mjs) is the newest, 2 here, set beside `PI_RESIDENT_QUESTIONS`; an older worker sets none, which a
+ * resident reads as 1 and asks no To do. A resident that writes 2 all the same meets that older worker's refusal, said on its
+ * page and its feed like any other, and nothing it asked before is lost: the last good page's questions stay open.
+ * REJECTED: a To do in its own file beside page.json, which an older worker never reads, so the To do would be asked of
+ * nobody and the resident would wait in silence; and a page-level flag inside version 1, which an older worker refuses
+ * exactly as it refuses a new version, while saying less.
  * Where issue #1164 leaves a rule open, the design's example checker fills it (no fractional seconds, a text cell of at
  * most 80 characters, items on the four forges), and a title is at most 80 characters and a column's name 40.
  *
@@ -38,7 +53,7 @@ import { createHash } from "node:crypto";
 import { FORGE_KINDS } from "./forges.mjs";
 import { normalizeChoices, QUESTION_CUES, QUESTION_KEY_RE, QUESTION_OPTIONS, QUESTION_TODO_CUE, QUESTION_TODO_OPTIONS, questionTextValid } from "./question-contract.mjs";
 import { makeRedactor } from "./redact-secrets.mjs";
-import { REQUEST_BLOCKS_MAX, REQUEST_LINK_LABEL_MAX, REQUEST_LINK_URL_MAX, REQUEST_LINKS_MAX, REQUEST_REF_MAX, REQUEST_WHY_MAX, requestForge, requestWireProblems } from "./request-contract.mjs";
+import { REQUEST_BLOCKS_MAX, REQUEST_LINK_LABEL_MAX, REQUEST_LINK_URL_MAX, REQUEST_LINKS_MAX, REQUEST_REF_MAX, REQUEST_TODO_BASIS, REQUEST_WHY_MAX, requestForge, requestWireProblems } from "./request-contract.mjs";
 import { redactAsRead } from "./unseen.mjs";
 
 /**
@@ -55,7 +70,12 @@ export const RESIDENT_PAGE_MAX_BYTES = 65536;
  * its other blocks (which a console draws whole) take the room its questions bring.
  */
 export const RESIDENT_PAGE_QUESTION_BYTES = 8192;
-export const RESIDENT_PAGE_VERSION = 1;
+/** The newest page version this worker reads (issue #1462), which it tells its residents (`PI_RESIDENT_PAGE_VERSION`). */
+export const RESIDENT_PAGE_VERSION = 2;
+/** The versions a page may declare, each a superset of the one before it. */
+export const RESIDENT_PAGE_VERSIONS = Object.freeze([1, 2]);
+/** The first version a To do may stand on (issue #1462). */
+export const RESIDENT_PAGE_TODO_VERSION = 2;
 /** A page's tones, and a number's or a status cell's. */
 export const RESIDENT_PAGE_TONES = Object.freeze(["ok", "attention", "failed", "idle"]);
 /**
@@ -144,12 +164,14 @@ function cellOk(c) {
 }
 
 /**
- * The cues and options a page's question may name: a skill's, but for a To do's (issue #1470), refused here ON PURPOSE though
- * the vocabulary is shared. A page that asked for one would be refused whole by an older worker, so the format needs a flag
- * first, and a resident has no run that would go on with the report.
+ * The cues and options a page's question may name, by the page's version: a skill's, but for a To do's (issue #1470) on a
+ * version 1 page, which an older worker reads the same way; version 2 (issue #1462) takes the To do too. Its report reaches
+ * the resident's /inbox as an answer does, and starts no run (resident-questions.mjs).
  */
-const PAGE_CUES = Object.freeze(QUESTION_CUES.filter((cue) => cue !== QUESTION_TODO_CUE));
-const PAGE_OPTIONS = Object.freeze(QUESTION_OPTIONS.filter((options) => options !== QUESTION_TODO_OPTIONS));
+const PAGE_CUES_V1 = Object.freeze(QUESTION_CUES.filter((cue) => cue !== QUESTION_TODO_CUE));
+const PAGE_OPTIONS_V1 = Object.freeze(QUESTION_OPTIONS.filter((options) => options !== QUESTION_TODO_OPTIONS));
+const pageCues = (version) => (version >= RESIDENT_PAGE_TODO_VERSION ? QUESTION_CUES : PAGE_CUES_V1);
+const pageOptions = (version) => (version >= RESIDENT_PAGE_TODO_VERSION ? QUESTION_OPTIONS : PAGE_OPTIONS_V1);
 
 /** The web base of GitHub's own pages; the other forges' are the instances the worker is configured with (`forgeHosts`). */
 const GITHUB_BASE = "https://github.com";
@@ -173,12 +195,15 @@ export function residentRequestForge(item, forgeHosts = {}) {
  * character but a line break) and an item of a cell's shape. Issue #1495: and an optional `request`, the request fields of a
  * job's question in the form its runner hands the worker (`summary`, `priority`, `blocks`, `effects`, `recommendation`,
  * `details`, `links`), judged by the same contract (`requestWireProblems`) against its item's forge, with no image (a
- * resident keeps no `/artifacts` the console serves) and no To do (its options are never `todo`).
+ * resident keeps no `/artifacts` the console serves). Issue #1462: on a version 2 page a To do too, its `request.todo` judged
+ * by the same contract as a job's.
  */
-function questionBlockOk(b, { forgeHosts = {}, stored = false } = {}) {
+function questionBlockOk(b, { forgeHosts = {}, stored = false, version = 1 } = {}) {
 	if (!keysOk(b, ["type", "key", "cue", "options", "question", "item", "choices", "request"], ["type", "key", "cue", "options", "question"])) return false;
 	// The text by the page's own rule too: no control character but a line break, as a text block's.
-	if (typeof b.key !== "string" || !QUESTION_KEY_RE.test(b.key) || !PAGE_CUES.includes(b.cue) || !PAGE_OPTIONS.includes(b.options) || !questionTextValid(b.question) || TEXT_CONTROL.test(b.question)) return false;
+	if (typeof b.key !== "string" || !QUESTION_KEY_RE.test(b.key) || !pageCues(version).includes(b.cue) || !pageOptions(version).includes(b.options) || !questionTextValid(b.question) || TEXT_CONTROL.test(b.question)) return false;
+	// Issue #1462: a To do is its cue and its options together, as a job's is (`normalizedAsk`).
+	if ((b.cue === QUESTION_TODO_CUE) !== (b.options === QUESTION_TODO_OPTIONS)) return false;
 	if (b.item !== undefined && residentPageItemOf(b.item) === null) return false;
 	const choices = b.options === "choice" ? normalizeChoices(b.choices) : null;
 	if ((b.options === "choice") !== (choices !== null) || (b.options !== "choice" && b.choices !== undefined)) return false;
@@ -210,10 +235,10 @@ function questionBlockOk(b, { forgeHosts = {}, stored = false } = {}) {
 	return requestWireProblems(b.request, { kind: "question", options: b.options, choices: choices ?? [], forge: residentRequestForge(b.item, forgeHosts), images: false }).length === 0;
 }
 
-/** Why `b` is not a block this release takes: `page-question-unsupported`, `page-invalid`, or null. */
-function blockProblem(b, { questions = false, forgeHosts = {}, stored = false } = {}) {
+/** Why `b` is not a block this release takes on a page of `version`: `page-question-unsupported`, `page-invalid`, or null. */
+function blockProblem(b, { questions = false, forgeHosts = {}, stored = false, version = 1 } = {}) {
 	if (!isPlainObject(b) || typeof b.type !== "string") return "page-invalid";
-	if (b.type === "question") return !questions ? "page-question-unsupported" : questionBlockOk(b, { forgeHosts, stored }) ? null : "page-invalid";
+	if (b.type === "question") return !questions ? "page-question-unsupported" : questionBlockOk(b, { forgeHosts, stored, version }) ? null : "page-invalid";
 	const C = RESIDENT_PAGE_CAPS;
 	if (b.type === "numbers") {
 		if (!keysOk(b, ["type", "items"]) || !Array.isArray(b.items) || b.items.length < 1 || b.items.length > C.numbers) return "page-invalid";
@@ -268,7 +293,7 @@ export function residentPageQuestions(page) {
  * `RESIDENT_PAGE_MAX_BYTES`. `questions` (issue #1166): whether the entry asks
  * questions (`pages.questions`), without which a `question` block refuses the page. PURE, never throws.
  */
-export function judgeResidentPage(bytes, { secretValues = [], questions = false, forgeHosts = {}, stored = false } = {}) {
+export function judgeResidentPage(bytes, { secretValues = [], questions = false, forgeHosts = {}, stored = false, reads = RESIDENT_PAGE_VERSION } = {}) {
 	if (!Buffer.isBuffer(bytes)) return { refused: "page-invalid" };
 	if (bytes.length > residentPageMaxBytes({ questions })) return { refused: RESIDENT_PAGE_TOO_BIG };
 	let raw;
@@ -277,15 +302,17 @@ export function judgeResidentPage(bytes, { secretValues = [], questions = false,
 	} catch {
 		return { refused: "page-invalid" };
 	}
-	const page = cleaned(raw, makeRedactor({ values: secretValues }));
+	const page = withTodoBasis(cleaned(raw, makeRedactor({ values: secretValues })));
 	if (!isPlainObject(page) || !keysOk(page, ["version", "updatedAt", "tone", "summary", "blocks"])) return { refused: "page-invalid" };
-	if (page.version !== RESIDENT_PAGE_VERSION || !timeOk(page.updatedAt) || !RESIDENT_PAGE_TONES.includes(page.tone) || !lineOk(page.summary, RESIDENT_PAGE_CAPS.summary)) return { refused: "page-invalid" };
+	// Issue #1462: a version this reader does not read (`reads`, the newest it takes; an older worker's is 1) is `page-invalid`,
+	// as every worker before this one refuses a number other than 1.
+	if (!RESIDENT_PAGE_VERSIONS.includes(page.version) || page.version > reads || !timeOk(page.updatedAt) || !RESIDENT_PAGE_TONES.includes(page.tone) || !lineOk(page.summary, RESIDENT_PAGE_CAPS.summary)) return { refused: "page-invalid" };
 	if (!Array.isArray(page.blocks)) return { refused: "page-invalid" };
 	// Issue #1166: a question block counts toward its own cap, never toward the other blocks' 20.
 	const asked = page.blocks.filter((b) => isPlainObject(b) && b.type === "question");
 	if (page.blocks.length - asked.length > RESIDENT_PAGE_CAPS.blocks) return { refused: "page-invalid" };
 	// A question anywhere names its own reason, whatever else the page holds; any other problem is `page-invalid`.
-	const problems = page.blocks.map((b) => blockProblem(b, { questions, forgeHosts, stored }));
+	const problems = page.blocks.map((b) => blockProblem(b, { questions, forgeHosts, stored, version: page.version }));
 	if (problems.includes("page-question-unsupported")) return { refused: "page-question-unsupported" };
 	// Issue #1166: too many questions names its own reason too, before any one of them is judged; and so do the page's
 	// bytes past the room its questions bring, so a page of fewer questions stays as small as its count says.
@@ -298,6 +325,20 @@ export function judgeResidentPage(bytes, { secretValues = [], questions = false,
 	if (new Set(asked.map((b) => b.key)).size !== asked.length) return { refused: "page-invalid" };
 	const frozen = deepFreeze(page);
 	return { page: frozen, head: Object.freeze({ tone: page.tone, summary: page.summary, updatedAt: page.updatedAt, counts: Object.freeze(residentPageCounts(page)) }) };
+}
+
+/**
+ * Issue #1462: a To do's cost outside as its wire form carries it, `basis: "estimate"` beside the amount, where the page left
+ * the word out: a runner adds it for a job's agent, and a resident writes its page by hand. A page that names another basis is
+ * judged as it is, and refused.
+ */
+function withTodoBasis(page) {
+	if (!isPlainObject(page) || !Array.isArray(page.blocks)) return page;
+	for (const b of page.blocks) {
+		const cost = isPlainObject(b) && b.type === "question" && b.options === QUESTION_TODO_OPTIONS && isPlainObject(b.request) && isPlainObject(b.request.todo) ? b.request.todo.outsideCost : null;
+		if (isPlainObject(cost) && cost.basis === undefined) cost.basis = REQUEST_TODO_BASIS;
+	}
+	return page;
 }
 
 function deepFreeze(value) {

@@ -30,7 +30,10 @@
  * "answer","source":"console","content":{"key","generation","answer"}}`, `id` the first 32 hex of
  * `sha256("<record id>:<firstAskedAt>:<generation>")` (`residentAnswerId`) and `answer` one of `{"choice": key}`,
  * `{"approve": true}`, `{"decline": reason}` and `{"text": text}`, the text and the reason cleaned as every answer is
- * (`scrubAnswerText`) and at most `ANSWER_TEXT_MAX_BYTES` (8 KiB). The runner's steer reader never reads it: a
+ * (`scrubAnswerText`) and at most `ANSWER_TEXT_MAX_BYTES` (8 KiB). Issue #1462: a To do's is its report, `{"report":
+ * {"outcome", "reference"?, "date"?, "note"?}, "ticked": [<step>, ...], "ordered"?: {"day", "note"?}}`, `ticked` the steps a
+ * person ticked (from 1, in order), `ordered` the day a person said it is ordered until and their note, where they said so
+ * before reporting it: what a job's run reads of a To do, never a reminder's note. The runner's steer reader never reads it: a
  * resident's container refuses `PI_STEER`, and only the resident's own code reads its `/inbox`.
  *
  * Never throws for the store or the disk: a pass that fails is logged with a closed code and tried again on the next.
@@ -43,7 +46,7 @@ import { residentQuestionId } from "./question-record.mjs";
 import { residentRequestForge } from "./resident-page.mjs";
 import { scrubRequest } from "./request-fields.mjs";
 import { REDACTED } from "./redact-secrets.mjs";
-import { isTodo } from "./question-todo.mjs";
+import { isTodo, normalizeTodoReport, todoDayOf, todoHoldStands } from "./question-todo.mjs";
 import { residentPaths } from "./residents.mjs";
 
 /**
@@ -167,8 +170,8 @@ export function residentAnswerFileName(seq, id) {
  * The answer an answered record carries, as its file says it, or null where the record holds none this release writes:
  * `{ choice }` on a choice question, `{ approve: true }` or `{ decline: reason }` on an approve-decline one, `{ text }`
  * on a free-text one. The text and the reason cleaned (`scrubAnswerText`) and at most `ANSWER_TEXT_MAX_BYTES`: one past
- * it is refused, never cut, since a cut answer is one the person did not give. A To do (issue #1470) is never a resident's
- * yet, and one that were here would have no such file: null, never its note taken for a text answer.
+ * it is refused, never cut, since a cut answer is one the person did not give. A To do (issue #1462) carries its report, its
+ * ticks and an order a person said stands (`residentTodoAnswerOf`), never its note taken for a text answer.
  */
 export function residentAnswerOf(record) {
 	const a = record?.answer;
@@ -177,7 +180,7 @@ export function residentAnswerOf(record) {
 		const clean = scrubAnswerText(typeof text === "string" ? text : "");
 		return Buffer.byteLength(clean, "utf8") <= ANSWER_TEXT_MAX_BYTES ? clean : null;
 	};
-	if (isTodo(record)) return null;
+	if (isTodo(record)) return residentTodoAnswerOf(record, bounded);
 	if (record.options === "choice") return typeof a.choice === "string" && a.choice !== "" ? { choice: a.choice } : null;
 	if (record.options === "approve-decline") {
 		if (a.decision === "approved") return { approve: true };
@@ -187,6 +190,24 @@ export function residentAnswerOf(record) {
 	}
 	const text = bounded(a.text);
 	return text === null || text.trim() === "" ? null : { text };
+}
+
+/**
+ * Issue #1462: a reported To do as its file says it: its report as the store kept it (the note is the answer's text, cleaned
+ * and bounded as every answer's), the steps a person ticked, and the order they said stands: a hold of kind `ordered` that a
+ * report did not end, with its day and its note. A reminder is the person's own and never reaches the resident. Null for a
+ * record whose report is not one this release writes.
+ */
+function residentTodoAnswerOf(record, bounded) {
+	const a = record.answer;
+	const note = bounded(typeof a.text === "string" ? a.text : "");
+	if (note === null) return null;
+	const report = normalizeTodoReport({ ...(a.report ?? {}), ...(note.trim() !== "" ? { note } : {}) });
+	if (report === null) return null;
+	const ticked = (Array.isArray(record.ticks) ? record.ticks : []).map((t) => t?.step).filter((step) => Number.isSafeInteger(step)).sort((x, y) => x - y);
+	const hold = record.hold;
+	const ordered = hold && hold.kind === "ordered" && todoHoldStands(record) && Number.isSafeInteger(hold.until) ? { day: todoDayOf(hold.until), ...(typeof hold.note === "string" && hold.note !== "" ? { note: hold.note } : {}) } : null;
+	return { report, ticked, ...(ordered !== null ? { ordered } : {}) };
 }
 
 /** The file of an answered record: `{ id, text }` (its bytes, one JSON line), or null where `residentAnswerOf` has none. */
@@ -415,7 +436,9 @@ export function makeResidentQuestions({ store, residentsDir, forgeHosts = {}, on
 				if (record.state !== "open" && record.state !== "answered") continue;
 				const out = await store.withdraw({ id: record.id, cause: "policy", fence });
 				if (out.refused === "question-fenced") return { ...counts, fenced: true };
-				if (out.ok) counts.withdrawn++;
+				// Issue #1462: a To do a person holds was ordered all the same: it goes once its day came, as a job's does.
+				if (out.refused === "question-held") counts.held = (counts.held ?? 0) + 1;
+				else if (out.ok) counts.withdrawn++;
 				else counts.failed++;
 			}
 			return counts;
