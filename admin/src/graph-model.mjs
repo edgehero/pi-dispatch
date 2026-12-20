@@ -439,6 +439,9 @@ export function buildGraphModel({ triggers, schedulers, folderSkills, injectedSk
       cronId: isCron ? (t.id ?? null) : null,
       pattern: isCron ? (t.pattern ?? null) : null,
       label: triggerMatchLabel(t),
+      // Issue #1359: what starts it, the display reader's own match fields, so the map can say it in words ("label pi:fix",
+      // "#40 closes") where `label` is the rule's name. The same facts `label` already spells for a rule with no name.
+      match: matchFactsOf(t),
       // Issue #1359: switched off, a fact like the two below, and only where it is. Its edges stay: they are what switching it
       // on brings back.
       ...(t.off === true && { off: true }),
@@ -712,6 +715,17 @@ function matchSideLabel(t) {
     default:
       return "(unknown)";
   }
+}
+
+/** A rule's match fields as the display reader holds them (issue #1359), only those it has: labels, a phrase, actions, a number, a watch's id. */
+function matchFactsOf(t) {
+  const out = {};
+  for (const key of ["any", "all", "none", "action"]) if (Array.isArray(t?.[key]) && t[key].length > 0) out[key] = t[key].filter((x) => typeof x === "string");
+  if (typeof t?.phrase === "string") out.phrase = t.phrase;
+  if (Number.isInteger(t?.number)) out.number = t.number;
+  // A watch rule is called by its id, as the Watch page calls it.
+  if (t?.type === "watch" && typeof t.id === "string") out.id = t.id;
+  return out;
 }
 
 function selectorLabel(t) {

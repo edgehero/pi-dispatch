@@ -368,7 +368,7 @@ const CASES = [
   { page: "task", qs: "item=github:acme/web%237", label: "a task that asks", answers: { "fleet.snapshot": () => ({ ...READS["fleet.snapshot"][1](), parked: [{ jobId: "gh-7", kind: "github", target: "acme/web#7", parkedAt: NOW, answered: false, pendingScan: { jobId: null }, question: { id: "e".repeat(64), state: "open", mode: "resume", options: "free-text", generation: 1 } }], work: { read: "whole", lanes: {}, items: [], cards: { line: [], work: [], you: [{ item: "github:acme/web#7", lane: "you", since: NOW, project: "web", jobs: [], waits: [], asks: ["gh-7"] }], review: [], merge: [], done: [] } } }) }, starts: { "fleet.runById": [1, 2], "answerer.read": [2], "fleet.answerBackCheck": [2] } },
   // Issue #1358: the same board behind New task, with its form, and with what became of one.
   { page: "task-new" }, { page: "task-new", qs: "ask=0123456789abcdef", label: "what became of one" },
-  { page: "insights" }, { page: "insights-budget-split" }, { page: "insights-capacity" }, { page: "insights-breakdown" }, { page: "insights-flows" },
+  { page: "insights" }, { page: "insights-budget-split" }, { page: "insights-capacity" }, { page: "insights-breakdown" }, { page: "automation-map" },
   { page: "fleet" }, { page: "host", qs: "name=build3" }, { page: "venue", qs: "name=local" }, { page: "locks" },
   // A resident's run checks follow its living page (and its pages from another host its files, as `STARTS` says).
   { page: "residents" }, { page: "resident", qs: "name=triage", starts: { "fleet.runById": [1] } },
@@ -781,7 +781,7 @@ test("the Insights assembly is started as soon as the load has read its clock, b
   // pages that look a job up by its id ask, is not asked on these pages at all. The
   // assembly is asked for through the console's own cache, as a console asks: that cache starts it one turn of the
   // microtask queue later, and a load that went on without giving that turn would put all its setup in between.
-  for (const page of ["insights", "insights-budget-split", "insights-capacity", "insights-breakdown", "insights-flows"]) {
+  for (const page of ["insights", "insights-budget-split", "insights-capacity", "insights-breakdown", "automation-map"]) {
     const order = [];
     const { data } = await loaded(page, {}, OP, {}, { wire: (deps) => {
       const insights = deps.insights;

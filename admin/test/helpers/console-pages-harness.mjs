@@ -100,9 +100,6 @@ export const SHOTS = Object.freeze([
   ["insights-budget-split", "insights-budget-split", "range=7d"],
   ["insights-capacity", "insights-capacity", "range=24h"],
   ["insights-breakdown", "insights-breakdown", "range=7d"],
-  ["insights-flows", "insights-flows", "range=7d"],
-  ["insights-flows-list", "insights-flows", "range=7d&view=list"],
-  ["insights-flows-selected", "insights-flows", "range=7d&select=0"],
   ["fleet", "fleet", ""],
   ["host", "host", "name=build3"],
   ["venue", "venue", "name=podman"],
@@ -126,6 +123,10 @@ export const SHOTS = Object.freeze([
   ["starters", "starters", ""],
   ["starter", "starter", "name=dev-team"],
   ["trigger-check", "trigger-check", ""],
+  // Issue #1359: Automations > Map over the fixture's triggers file (the WorkFlowsMap card), its list, and a rule selected.
+  ["automation-map", "automation-map", ""],
+  ["automation-map-list", "automation-map", "view=list"],
+  ["automation-map-selected", "automation-map", "select=0"],
   ["trigger", "trigger", "index=2"],
   // Issue #1359: the automation's other tabs (the WorkAutomation card's).
   ["trigger-tasks", "trigger-tasks", "index=2"],

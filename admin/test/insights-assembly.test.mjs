@@ -131,9 +131,8 @@ test("a triggers file that could not be read leaves the spend by trigger not com
   // The insights page's own words hold for this shape as for a caller that wired no join.
   const REASON = "not computed (no list of triggers to join its runs to)";
   assert.ok(html.breakdownHtml(html.normFold(failed.fold), new Map(), []).includes(REASON));
-  const flows = await assembleInsightsView(paths, "7d", { view: "flows", role: "operator", nowMs, pricing: PRICING, envFn: () => env, reads: { graph: async () => null } });
-  assert.equal(flows.costByTrigger, null);
-  assert.equal((await assembleInsightsView(deployment().paths, "7d", { view: "flows", role: "operator", nowMs, pricing: PRICING, envFn: () => env, reads: { graph: async () => null } })).costByTrigger === null, false, "the control");
+  // Issue #1359: the map's view folds no Spend window, a file it reads or not: its money is the graph's own, of 30 days.
+  for (const at of [paths, deployment().paths]) assert.equal(Object.hasOwn(await assembleInsightsView(at, "7d", { view: "flows", role: "operator", nowMs, pricing: PRICING, envFn: () => env, reads: { graph: async () => null } }), "costByTrigger"), false);
 });
 
 test("assembleInsights runs in a process without pi, over a small deployment, and its sections render", async () => {
@@ -702,4 +701,38 @@ test("console Capacity coverage preserves actual zero counts and unknowns withou
   assert.equal("coverageCounts" in shared, false);
   assert.equal("hostCount" in shared, false);
   assert.equal(shared.hosts.some((host) => "venues" in host), false);
+});
+
+// Issue #1359: the map (Automations > Map) counts a rule's runs and its money over one window, the graph's 30 days of run
+// records, and says where those records could not be read rather than draw a rule with no runs.
+test("the map counts a rule's runs and money over its 30 days of records, and says when they could not be read", async () => {
+  const { env, paths } = deployment();
+  const nowMs = Date.now();
+  const DAY = 86_400_000;
+  const run = (daysAgo, cost) => {
+    const ms = nowMs - daysAgo * DAY;
+    const tokens = { input: 10, output: 10, total: 20, cost, metered: true, calls: 1, unpriced: 0, unresolved: 0 };
+    writeFileSync(join(env.PI_LOGS_DIR, `repeat-n-${daysAgo}.json`), JSON.stringify({ jobId: `repeat:n:${ms}`, target: "local:repo", flow: "tidy", outcome: "completed", startedAt: new Date(ms - 60_000).toISOString(), endedAt: new Date(ms).toISOString(), provider: "anthropic", model: "claude-sonnet-4", tokens }));
+  };
+  run(20, 0.25);
+  run(31, 7);
+  const graph = await ia.assembleGraph(paths, { pricing: PRICING, nowMs, readSchedulersFn: async () => [] });
+  const rule = graph.nodes.find((n) => n.id === "trigger:0");
+  assert.equal(graph.caps.windowDays, 30);
+  assert.equal(rule.runs, 1, "the run of 20 days ago, and not the one of 31");
+  assert.ok(rule.cost.usd < 7, `the money of the same window: ${JSON.stringify(rule.cost)}`);
+  const v = { page: "automation-map", role: "operator", now: nowMs, query: {}, data: { insights: { nowMs, graph } } };
+  const { mapPanel } = await import("../src/console/panels/automation-map.mjs");
+  assert.match(String(mapPanel(v)), /Runs and money of the last 30 days/);
+  // A scan that did not read the records: the assembly says so, and the map draws no run as none.
+  const asked = [];
+  const unread = await ia.assembleGraph(paths, { pricing: PRICING, nowMs, readSchedulersFn: async () => [], scanFn: () => ({ unreachable: "EACCES" }), recordsUnreadFn: () => asked.push("unread") });
+  assert.deepEqual(asked, ["unread"]);
+  const view = await assembleInsightsView(paths, "30d", { view: "flows", pricing: PRICING, nowMs, envFn: () => env, reads: { graph: (at, opts) => ia.assembleGraph(at, { ...opts, readSchedulersFn: async () => [], scanFn: () => null }) } });
+  assert.deepEqual([view.recordsUnread, view.partsUnread], [true, true]);
+  const page = String((await renderPage("automation-map", { query: parsePageQuery("automation-map", "").query, session: { name: "ops", role: "operator" }, data: { now: nowMs, insights: view }, readOnly: false })).html);
+  assert.match(page, /The run records could not be read/);
+  assert.match(page, /rule 1 · runs not read/);
+  assert.doesNotMatch(page, /rule 1 · 0 runs/);
+  assert.equal(unread.nodes.find((n) => n.id === "trigger:0").runs, 0, "the model itself holds none: the page is what says why");
 });

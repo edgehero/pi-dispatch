@@ -2790,8 +2790,9 @@ writes retain their existing interactive confirmation. This adds no unattended p
     `admin/test/console-pages.test.mjs` ("the run page's children carry a reason only when it is a token"),
     `admin/test/job-actions.test.mjs` ("a parked answer's refusal for a run that is not parked names how it ended only
     in tokens: a reason or an outcome that is no token reaches no refusal").
-  - (m) **The five Spend views’ reads** (2026-10-18, insights move to the console). Given a viewer's session, then
-    the five routes in `REQ-OPERATOR-CONSOLE-SCREENS` (e), their map/list and what-if queries are answered as a read (a GET, no ticket, no audit row, no write)
+  - (m) **The Spend views’ reads** (2026-10-18, insights move to the console; AMENDED 2026-12-20 by #1359: four views, and
+    the map, (g5), whose read this is too). Given a viewer's session, then
+    the routes in `REQ-OPERATOR-CONSOLE-SCREENS` (e) and (g5), their map/list and what-if queries are answered as a read (a GET, no ticket, no audit row, no write)
     and its record scan is bounded by the 92-day scan ceiling and cached 30 s, at most 64 answers; given `paths=full`
     from a viewer, then the page still draws basenames and says full paths are for operators; given the same from an
     operator, then the topology's group labels and the budget split's problem text carry full local paths; given either
@@ -3122,7 +3123,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
   section's page, with no More menu. Every page shall be in exactly one section and light its pill; the fleet chat is a
   button on every page and in none. Each section's pages shall be tabs under the page's title: Runs (Runs, Sandboxes for
   an operator, Zero touch), Automation (All, Triggers, Watch, Dispatchers, Residents, Starters), Fleet (Hosts, Venues),
-  Spend (its five views and Models) and Settings (Secrets, Connections, Access, the audit log for an operator, Updates),
+  Spend (its views and Models) and Settings (Secrets, Connections, Access, the audit log for an operator, Updates),
   and a project's pages shall carry its own tabs (Overview, Runs, Settings; Roadmap joins them second, AMENDED
   2026-12-06 by #1254's Roadmap tab, `REQ-ROADMAPS`). Projects (`/projects`, viewer, not live)
   shall list every project with its members and what of it is parked and waits in line; a project's Overview
@@ -4580,8 +4581,8 @@ writes retain their existing interactive confirmation. This adds no unattended p
     along"),
     `admin/test/console-run-outcome.test.mjs` ("the checks are reused for 15 s per run id while the record is the same,
     an unreadable one as long as a good one").
-  - (e) **Spend, five views** (#749). `/spend`, `/spend/budget-split`, `/spend/capacity`,
-    `/spend/breakdown` and `/spend/flows` are viewer-readable, non-live Pulse pages, all titled Spend.
+  - (e) **Spend, four views** (#749; AMENDED 2026-12-20 by #1359: its Flows map is Automations > Map, (g5)). `/spend`,
+    `/spend/budget-split`, `/spend/capacity` and `/spend/breakdown` are viewer-readable, non-live Pulse pages, all titled Spend.
     Their server-rendered tab links keep supported range, project and paths choices; tabs and chips scroll inside
     themselves at 375 px. Range is 7d, 30d (default), mtd, with 24h additionally on Capacity. Unknown keys and invalid
     values refuse by field name. Each view reads only its own slices, cached for 30 seconds by view, window, project,
@@ -4622,12 +4623,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
       below host cards until the project page takes them.
     - Breakdown draws the classified cost fold, daily/cumulative and per-flow series, trigger/repository/model
       breakdowns, plan comparisons, provenance and per-flow what-if with window-scoped totals. Trigger links open the
-      Flows map selected by the stable trigger index. Saved `/spend?whatif=...&flow=...` links redirect here.
-    - Flows map has a server-rendered selected-node side card, map/list toggle, zoom/fit controls and keyboard
-      selection (Tab/Enter, Escape clears). The list uses the same graph model without node data or a script
-      dependency; spent one-shots link to runs. Map records cover 30 days and spend uses the selected range, both
-      windows named. Missing/invalid triggers produce the loader's error and no graph; bounded scans and
-      unverifiable inputs are named. Full local paths remain operator opt-in on every route.
+      map, (g5), selected by the stable trigger index. Saved `/spend?whatif=...&flow=...` links redirect here.
     - Every view draws explicit empty, unreadable and invalid-input states, labels unknown money with the unknown
       word and icon, and uses escaped hidden chart tooltip/node lists without inline script/style. The six card
       ledgers, page/panel goldens, real browser CSP/width checks and interaction tests hold the design and behavior.
@@ -4814,6 +4810,22 @@ writes retain their existing interactive confirmation. This adds no unattended p
     and the Assistant's proposal. A viewer reads every row, the week and the starters with no switch, no form and no
     always-on automation's purpose; a read-only console draws no write. What could not be read is said where it would
     be drawn, in the words of its cause. Rows, filters and folds work without scripts.
+  - (g5) **Automations > Map** (`/automation/map`, viewer, not live; #1359, the WorkFlowsMap card). Which automation starts
+    which skill, what each skill calls or chained to, and what nothing reaches, as a map and as a list (`view=list`), from
+    the graph model (`buildGraphModel`, `REQ-TOPOLOGY-GRAPH`): a group a forge, a folder read here at its newest commit, a
+    folder this machine cannot read, or a starter's, the shared or a staged package's own skills; a rule a pill saying what
+    starts it, its number, runs and money; a skill a box whose outline is its state, in words too; a line a kind of fact,
+    each kind drawn apart (`DES-GRAPH-EDGE-DERIVATION`). Its runs and its money are one window, the last 30 days of run
+    records. A chip selects its rule through the address (`select=<index>`), so the side card, the selection and the list
+    need no script; the script adds zoom, drag, Ctrl or Cmd with the wheel, and Escape. The key, What the map finds and Not
+    on the map stand beside it; a triggers file that is missing or does not load draws its banner and nothing else. It acts
+    on nothing: a viewer and a read-only console have the whole page, whole folder paths are an operator's opt-in
+    (`paths=full`), and an agent token reads its copy of the data (`agentReadProjection`, which keeps the graph's warnings
+    by node and flag and an invalid file as one word), no rule's labels or a folder's path. `project=<id>` narrows its runs
+    and money to that project's records, as on the Flows map. Run records that could not be read are said, and no rule's
+    runs read as none. `/spend/flows` and `/insights/flows` answer 308 to it, keeping `view`, `select`, `paths` and
+    `project`. Tests:
+    `admin/test/automation-map.test.mjs`, the ledger `WorkFlowsMap.json` and `.github/scripts/console-map-browser.mjs`.
   - (g4) **Check an event** (`/automation/check`, viewer, not live, and the desktop rules panel; #750).
     The bounded described-event form posts privately to `/api/trigger-check`, outside the action/ticket funnel.
     Both roles and a read-only console may use it. The whole triggers file must validate before any winner is
@@ -15314,6 +15326,7 @@ since every value in it is the console's and the person's.
 | 2026-12-20 (retry suggestions) | `REQ-OPERATOR-CONSOLE-SCREENS` AMENDED, (a2). Suggest one outstanding retry per known work item and flow or schedule, with reasons and a link to Fleet. `REQ-OPERATOR-CONSOLE-ACTIONS` UNCHANGED, checked. |
 | 2026-12-20 (#1359, the Automations list) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: (g3) is the Automations list at `/automation`, the WorkAutomations card, in place of Automation's All and the Triggers list, whose address answers 308 there; what waits for a person counted on each automation (#1462), what never takes effect on the list (#1325), the switch of #1484 on each rule's row, the week's strip with refused and held starts, and `/automation/starters` in the card's layout. The section's tab row is All and Check an event, then Watch, Dispatchers, Residents and Starters until their pages are rebuilt. `REQ-CONSOLE-SECURITY`, `CONST-BUDGET-BEFORE-TOKENS`, `CONST-MERGE-NEVER-AUTOMATIC` and every `INT-*` contract UNCHANGED, checked: nothing stored moves, a viewer reads no more than before, and the switch is #1484's action. **Code evidence**: `admin/src/console/panels/automation.mjs`, `admin/src/console/panels/starters.mjs`, `admin/src/console/pages.mjs`, `admin/src/console/addresses.mjs`, `admin/src/trigger-gets-view.mjs` (`readTriggerDigests`), `admin/src/roadmap-view.mjs` (`driveStates`); tests in `admin/test/console-trigger-list-panels.test.mjs` and the goldens of `admin/test/helpers/trigger-list-goldens.mjs`. After review: a note of Never takes effect marks every rule of a scope no hour is open in (a scope of everything marks them all), and only the rule a note is about otherwise, and a rule so closed is no one's next start; a switch is drawn only where it acts, else its state is the word On or Off with its glyph; a wait check that answers unreadably is counted on its rule; a schedule no machine has published runs on a machine "not published"; a council and a merge grant are neither count of the line under the filters, which says what they are. |
 | 2026-12-20 (#1359, Check an event) | **`REQ-OPERATOR-CONSOLE-SCREENS` (g4) AMENDED**: Check an event is the WorkEventCheck card's page, and checks a whole triggers file by `pi-dispatch triggers check`'s own judge with the text in hand. **`REQ-CONSOLE-SECURITY` AMENDED**: that check is a second viewer read by JSON POST, the one route whose body may be larger than an action's (a file of 1 MiB), held for the request alone, its folder and secret checks an operator's. `REQ-WHAT-APPLIES`, `REQ-TRIGGER-AUTHOR-GATE` and the triggers file's contract are UNCHANGED, checked: no filter, bound or loader decides otherwise, and nothing is written. |
+| 2026-12-20 (#1359, the map) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: (e) is Spend's four views, and a NEW item (g5) is Automations > Map at `/automation/map`, the WorkFlowsMap card, in place of Spend's Flows map, whose `/spend/flows` and `/insights/flows` answer 308 there keeping `view`, `select`, `paths` and `project`; its runs and its money are one window, the last 30 days of run records, where the Flows map drew Spend's range beside them; Breakdown's rule links open it. The section's tab row is All, Map and Check an event, then the pages rows 9 to 10 rebuild. (m) names four Spend views and the map. `REQ-TOPOLOGY-GRAPH` and `DES-GRAPH-EDGE-DERIVATION` UNCHANGED, checked: the model's edges, flags and node kinds are byte the same, and a rule node carries its match fields (`match`), facts its label already spelled. `REQ-CONSOLE-SECURITY` AMENDED: an agent token's copy of the graph keeps its warnings, each by its node id and its flag (`GRAPH_FLAGS`) and never their detail, and an invalid triggers file as one word, never the loader's sentence, so its map no longer says a skill that could not be read declares no steps or an invalid file holds no rule; a viewer and an agent token read no more than on the Flows map otherwise, whole paths stay an operator's opt-in, and the page acts on nothing. Every `INT-*` contract UNCHANGED, checked: nothing stored moves. **Code evidence**: `admin/src/console/panels/automation-map.mjs`, `admin/src/console/addresses.mjs`, `admin/src/console/pages.mjs`, `admin/src/insights-assembly.mjs`, `admin/src/graph-model.mjs`; tests in `admin/test/automation-map.test.mjs`, the goldens of `admin/test/helpers/automation-map-goldens.mjs` and `.github/scripts/console-map-browser.mjs`. |
 | 2026-12-20 (#1359, one automation's page) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW top bullet "one automation's own page": its five tabs at their addresses, the Overview's sentence and On switch, its Needs you items (#1462), a held or unserved schedule, its chain, What applies in the worker's order (#1325), the Tasks tab kept to its runs' tasks, the Merging tab with doctor's merge identity per machine, and a tile for what other issues bring. |
 | 2026-12-20 (#1359 row 4, an automation's History tab) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW bullet "an automation's History tab": the WorkAutomationHistory card's day, runs, line, how it starts, a schedule's Fire now, a one-shot and a command, what a change does to a job in line, what its jobs get on each machine and Delete; the form of what its jobs get moves to the Edit tab. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: `automation-delete` joins the destructive actions, a person's alone, audited as `trigger-delete`, its preview holding the lines it deletes and the tasks in line it cancels through `planCancelQueued`, its Confirm refusing a stale entry (`pageDigest`), file (`expect`) or line (read again, each job held to its entry by the worker's identity rules) before it writes the file and cancels each through `cancelQueuedJob`. `trigger-delete` AMENDED: a person's alone, and an add's Undo is the Delete above, held to the entry it added; `dispatch_trigger_delete` and the fleet chat delete nothing and say where a person does, so an automation has one Delete. A job left in line whose row is gone is not refused by its worker, so the Confirm says how many it cancelled and that one it could not may still run. A job no entry matches is named on every Delete's preview and never cancelled; one two alike entries match is named and kept. Left as it is: of two entries alike, one edited after its job was queued no longer matches it, and the other's Delete cancels it, named in its preview, since a job carries nothing that tells them apart. **`CONST-MERGE-NEVER-AUTOMATIC` UNCHANGED, checked**: nothing here merges or approves. |
 | 2026-12-20 (#1359, an always-on automation's own page) | **`REQ-OPERATOR-CONSOLE-SCREENS` and `REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: a resident's page as the WorkResident card draws it, in four views (Overview, Messages, Edit, History, each its own address); its question is Needs you's item, the one Home and the board draw (#1462); an agent token's Messages with counts and states; its log on this machine with Follow and Hold; and `resident-delete` destructive (in red) and able to take it out of the entries that name it (`unpair`), its Undo putting its name back in each of them by the names they lost alone (`partners`); its log newest first; the text of each item its worker read for it, folded for an operator on its own machine; no log, entry text or item text in a page read for the fleet chat; `resident-pause` applied at once with its Undo. `REQ-RESIDENT-SERVICES`, `REQ-RESIDENT-MESSAGES`, `REQ-RESIDENT-FORGE-READ` and `INT-TRIGGERS-FILE-CONTRACT` UNCHANGED, checked: no field of the file or store is added (`INT-CONSOLE-AUDIT-LOG`'s second row and the agent row's `messages` are in the interfaces' own row). |

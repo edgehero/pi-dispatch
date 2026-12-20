@@ -62,6 +62,7 @@ import { councilCostOf } from "@edgehero/pi-dispatch/council-cost";
 import { councilOn } from "@edgehero/pi-dispatch/council-settings";
 import { projectTitle, projectDescription, projectSpend, projectRuns, projectSize, projectLoads, projectMembers, projectSizing, projectRecent, projectDefaults, projectAllocation, projectLimits, projectBundle, projectTriggers, projectDelete } from "./panels/project.mjs";
 // Issue #1359: Check an event, the WorkEventCheck card.
+import { MAP_LAYOUT, MAP_PANELS, mapHead, mapLayoutOf } from "./panels/automation-map.mjs";
 import { eventCheckDelivery, eventCheckFile, eventCheckForm, eventCheckHead, eventCheckMeet, eventCheckNever, eventCheckOthers, eventCheckResult, eventCheckViewer } from "./panels/event-check.mjs";
 import { triggerListOf } from "../trigger-list.mjs";
 import { WATCH_WORDS, loadWatchData, parseWatchQuery, watchBoard, watchFinding, watchFindings, watchHandForms, watchIssue, watchModels, watchRules, watchSources, watchViewer } from "./watch.mjs";
@@ -248,7 +249,6 @@ export const PAGES = Object.freeze({
   "insights-budget-split": Object.freeze({ path: PAGE_PATHS["insights-budget-split"], auth: "viewer", live: false, title: SPEND_TITLE, nav: null, icon: "spend", section: "spend" }),
   "insights-capacity": Object.freeze({ path: PAGE_PATHS["insights-capacity"], auth: "viewer", live: false, title: SPEND_TITLE, nav: null, icon: "spend", section: "spend" }),
   "insights-breakdown": Object.freeze({ path: PAGE_PATHS["insights-breakdown"], auth: "viewer", live: false, title: SPEND_TITLE, nav: null, icon: "spend", section: "spend" }),
-  "insights-flows": Object.freeze({ path: PAGE_PATHS["insights-flows"], auth: "viewer", live: false, title: SPEND_TITLE, nav: null, icon: "spend", section: "spend" }),
   fleet: Object.freeze({ path: PAGE_PATHS["fleet"], auth: "viewer", live: true, title: "Fleet", nav: "Fleet", icon: "fleet", section: "fleet" }),
   host: Object.freeze({ path: PAGE_PATHS["host"], auth: "viewer", live: true, title: "Host", nav: null, icon: "fleet", section: "fleet" }),
   venue: Object.freeze({ path: PAGE_PATHS["venue"], auth: "viewer", live: false, title: VENUE_LABEL, nav: null, icon: "fleet", section: "fleet" }),
@@ -271,6 +271,8 @@ export const PAGES = Object.freeze({
   "trigger-merging": Object.freeze({ path: PAGE_PATHS["trigger-merging"], auth: "viewer", live: false, title: "Automation", nav: null, icon: "bolt", section: "automation" }),
   "trigger-history": Object.freeze({ path: PAGE_PATHS["trigger-history"], auth: "viewer", live: false, title: "Automation", nav: null, icon: "bolt", section: "automation" }),
   "trigger-check": Object.freeze({ path: PAGE_PATHS["trigger-check"], auth: "viewer", live: false, title: "Check an event", nav: null, icon: "bolt", section: "automation" }),
+  // Issue #1359: Automations > Map, which starts which skill (the WorkFlowsMap card), Spend's Flows map until then. Read-only.
+  "automation-map": Object.freeze({ path: PAGE_PATHS["automation-map"], auth: "viewer", live: false, title: "Map", nav: null, icon: "bolt", section: "automation" }),
   "trigger-add": Object.freeze({ path: PAGE_PATHS["trigger-add"], auth: "operator", live: false, title: "Add a trigger", nav: null, icon: "config", section: "automation" }),
   config: Object.freeze({ path: PAGE_PATHS["config"], auth: "viewer", live: false, title: "Settings", nav: "Settings", icon: "config", section: "settings" }),
   secrets: Object.freeze({ path: PAGE_PATHS["secrets"], auth: "viewer", live: false, title: "Secrets", nav: null, icon: "config", section: "settings" }),
@@ -337,7 +339,7 @@ function tabRowOf(name, view) {
   if (name.startsWith("insights")) return spendTabs(view);
   if (name === "models") return spendTabsRow(view);
   if (["secrets", "connections", "devices", "audit", "updates"].includes(name)) return settingsTabs(view);
-  if (["automation", "trigger-check", "watch", "watch-board", "dispatchers", "residents", "starters", "starter"].includes(name)) return automationTabs(view);
+  if (["automation", "automation-map", "trigger-check", "watch", "watch-board", "dispatchers", "residents", "starters", "starter"].includes(name)) return automationTabs(view);
   // Issue #1359: an always-on automation's own views, Overview, Messages, Edit and History (the WorkResident card).
   if (RESIDENT_PAGES.includes(name)) return residentViews(view, name);
   if (["project", "project-home", "project-runs", "project-roadmap", "project-skills"].includes(name)) return projectTabs(view);
@@ -362,6 +364,9 @@ const PAGE_PANELS = Object.freeze({
   project: [["p-proj-spend", projectSpend], ["p-proj-runs", projectRuns], ["p-proj-size", projectSize], ["p-proj-council", projectCouncil], ["p-proj-loads", projectLoads], ["p-proj-members", projectMembers], ["p-proj-sizing", projectSizing], ["p-proj-recent", projectRecent], ["p-proj-defaults", projectDefaults], ["p-proj-alloc", projectAllocation], ["p-proj-limits", projectLimits], ["p-proj-bundle", projectBundle], ["p-proj-triggers", projectTriggers], ["p-proj-delete", projectDelete]],
   // Issue #1359 (`panels/event-check.mjs`): the event and its answer's three panels, what never takes effect, a whole file, what a
   // real delivery must also pass, and what a viewer has.
+  // Issue #1359 (`panels/automation-map.mjs`): the map or its list, the key, the selected rule, what the map finds, what it does
+  // not draw, and what a viewer has.
+  "automation-map": MAP_PANELS,
   "trigger-check": [["p-wec-form", eventCheckForm], ["p-wec-result", eventCheckResult], ["p-wec-meet", eventCheckMeet], ["p-wec-others", eventCheckOthers], ["p-wec-never", eventCheckNever], ["p-wec-checks", eventCheckDelivery], ["p-wec-file", eventCheckFile], ["p-wec-viewer", eventCheckViewer]],
   // Issue #1259: the Projects section and Automation's All (`panels/projects.mjs`, `panels/automation.mjs`).
   projects: [["p-projects-list", projectsList], ["p-projects-stuck", projectsStuck], ["p-roadmap-now", nowByProject]],
@@ -535,6 +540,8 @@ const PAGE_LAYOUT = Object.freeze({
   "project-skills": [{ cls: "wf-cols wf-cols--task", items: [{ cls: "wf-stack", items: ["p-wsk-list", "p-wsk-bad", "p-wsk-where"] }, "p-wsk-skill"] }],
   // Issue #1359, the WorkEventCheck card: the event, which automation and what it meets beside the others, what never takes effect
   // and what a real delivery must also pass, the whole file folded at the foot, then what a viewer has.
+  // Issue #1359, the WorkFlowsMap card: the map and its key beside the selected rule, what it finds and what it does not draw.
+  "automation-map": MAP_LAYOUT,
   "trigger-check": [{ cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wec-form", "p-wec-result", "p-wec-meet"] }, { cls: "wf-stack", items: ["p-wec-others", "p-wec-never", "p-wec-checks"] }] }, "p-wec-file", "p-wec-viewer"],
   // The WorkCouncil card, what the council does now above it.
   council: [{ cls: "wf-stack", items: ["p-wco-states", { cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wco-request", "p-wco-votes"] }, { cls: "wf-stack", items: ["p-wco-count", "p-wco-knew"] }] }, { cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wco-records"] }, { cls: "wf-stack", items: ["p-wco-run"] }] }, "p-wco-list"] }],
@@ -660,7 +667,6 @@ const PAGE_PARAMS = Object.freeze({
   "insights-budget-split": ["range", "project", "paths"],
   "insights-capacity": ["range", "paths"],
   "insights-breakdown": ["range", "project", "whatif", "flow", "paths"],
-  "insights-flows": ["range", "project", "view", "paths", "select"],
   fleet: [],
   residents: [],
   "resident-new": ["from", "fill"],
@@ -699,6 +705,9 @@ const PAGE_PARAMS = Object.freeze({
   "trigger-merging": ["index"],
   "trigger-history": ["index"],
   "trigger-check": [],
+  // Issue #1359: the map's view (`map` or `list`), the rule selected by its triggers-file index, full paths, and the project
+  // whose runs and money it counts, as the Flows map took it.
+  "automation-map": ["view", "paths", "select", "project"],
   "trigger-add": ["recipe"],
   watch: ["rule"],
   "watch-board": ["rule", "finding"],
@@ -991,7 +1000,6 @@ export function parsePageQuery(name, searchParams) {
     case "insights-budget-split":
     case "insights-capacity":
     case "insights-breakdown":
-    case "insights-flows":
     case "insights": {
       const range = one("range") ?? INSIGHTS_DEFAULT_RANGE;
       const ranges = name === "insights-capacity" ? ["24h", ...INSIGHTS_RANGES] : INSIGHTS_RANGES;
@@ -1008,13 +1016,21 @@ export function parsePageQuery(name, searchParams) {
       if (project !== null && !PROJECT_ID_RE.test(project)) return { refusal: "project must be a project id (lowercase letters, digits and '-', at most 32 characters)" };
       const runs = one("runs");
       if (runs !== null && !["24h", "week"].includes(runs)) return { refusal: "runs must be 24h or week" };
+      const query = { range, paths };
+      for (const [key, value] of Object.entries({ project, whatif, flow, runs })) if (allowed.includes(key)) query[key] = value;
+      return { query: Object.freeze(query) };
+    }
+    case "automation-map": {
+      // Issue #1359: one window, the last 30 days, so no range; a rule is selected by its index in the file, as on the Flows map.
+      const paths = one("paths");
+      if (paths !== null && paths !== "full") return { refusal: "paths must be full (or left out for folder names)" };
       const mode = one("view");
       if (mode !== null && !["map", "list"].includes(mode)) return { refusal: "view must be map or list" };
       const select = one("select");
       if (select !== null && !/^(?:0|[1-9]\d{0,5})$/.test(select)) return { refusal: "select must be a triggers-file index" };
-      const query = { range, paths };
-      for (const [key, value] of Object.entries({ project, whatif, flow, runs, view: mode, select })) if (allowed.includes(key)) query[key] = value;
-      return { query: Object.freeze(query) };
+      const project = one("project");
+      if (project !== null && !PROJECT_ID_RE.test(project)) return { refusal: "project must be a project id (lowercase letters, digits and '-', at most 32 characters)" };
+      return { query: Object.freeze({ paths, view: mode, select, project }) };
     }
 
     case "timeline": {
@@ -1180,7 +1196,7 @@ export function pageQueryString(name, query) {
     if (q.name) p.set("name", q.name);
     if (q.host) p.set("host", q.host);
   }
-  else if (name.startsWith("insights")) {
+  else if (name.startsWith("insights") || name === "automation-map") {
     for (const k of PAGE_PARAMS[name]) if (typeof q[k] === "string" && q[k] !== "") p.set(k, q[k]);
   }
   else if (name === "audit") return auditQueryString(q);
@@ -1313,7 +1329,8 @@ export const PAGE_READS = Object.freeze({
   "insights-budget-split": ["insights", "parkedCount"],
   "insights-capacity": ["insights", "parkedCount"],
   "insights-breakdown": ["insights", "parkedCount"],
-  "insights-flows": ["insights", "parkedCount"],
+  // Issue #1359: the map reads the graph through the Insights assembly's flows view, as Spend's Flows map did.
+  "automation-map": ["insights", "parkedCount"],
   fleet: ["snapshot", "waiting"],
   residents: ["snapshot"],
   // Issue #1359: its Overview reads its questions' words for Needs you (`questionChoices`) and the pages it keeps; Messages
@@ -1694,7 +1711,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
   // the load that draws it, and a capacity bar whose window ends after the instant it is drawn against was drawn with
   // part of it missing.
   const insightsStarted = PAGE_READS[name].includes("insights")
-    ? (async () => deps.insights(q.range ?? INSIGHTS_DEFAULT_RANGE, { fullPaths: q.paths === "full" && who?.role === "operator", project: q.project ?? null, role: who?.role ?? "viewer", view: name === "insights" ? "spend" : name.slice("insights-".length), within }))()
+    ? (async () => deps.insights(name === "automation-map" ? "30d" : q.range ?? INSIGHTS_DEFAULT_RANGE, { fullPaths: q.paths === "full" && who?.role === "operator", project: q.project ?? null, role: who?.role ?? "viewer", view: name === "insights" ? "spend" : name === "automation-map" ? "flows" : name.slice("insights-".length), within }))()
     : null;
   // Its rejection is taken where the page awaits it; until then it must not be one nobody handles.
   insightsStarted?.catch(() => {});
@@ -3432,9 +3449,9 @@ export async function renderPage(name, ctx) {
   // A task's own page has its buttons at the head's end (the WorkTask card), a panel as its other parts are: Message pi
   // stands there only while the run takes a message, and a council's Answer only while its request waits for one.
   const headEnd = Object.hasOwn(HEAD_PANELS, name) ? html`<div class="wf-head__end"><div id="${HEAD_PANELS[name]}" data-panel>${panels.find(({ id }) => id === HEAD_PANELS[name]).fragment}</div></div>` : null;
-  const inner = Object.hasOwn(PAGE_LAYOUT, name) ? layoutHtml(name === "run" ? runLayoutOf(ctx?.data) : name === "zero-touch" ? zeroTouchLayout(role, zeroTouchStateOf(viewOf(name, ctx))) : name === "dispatchers" ? dispatchersLayout(viewOf(name, ctx)) : name === "starter" ? starterLayoutOf(viewOf(name, ctx)) : name === "council" && !ctx?.query?.run ? COUNCIL_LIST_LAYOUT : PAGE_LAYOUT[name], sections) : html`${[...sections.values()]}`;
+  const inner = Object.hasOwn(PAGE_LAYOUT, name) ? layoutHtml(name === "run" ? runLayoutOf(ctx?.data) : name === "zero-touch" ? zeroTouchLayout(role, zeroTouchStateOf(viewOf(name, ctx))) : name === "dispatchers" ? dispatchersLayout(viewOf(name, ctx)) : name === "starter" ? starterLayoutOf(viewOf(name, ctx)) : name === "automation-map" ? mapLayoutOf(viewOf(name, ctx)) : name === "council" && !ctx?.query?.run ? COUNCIL_LIST_LAYOUT : PAGE_LAYOUT[name], sections) : html`${[...sections.values()]}`;
   const headline = headlineOf(name, ctx);
-  const triggerListOptions = name === "trigger-check" ? eventCheckHead() : null;
+  const triggerListOptions = name === "trigger-check" ? eventCheckHead() : name === "automation-map" ? mapHead() : null;
   const configOptions = name === "parked" ? { title: NEEDS_WORDS_OF_PAGE.title, description: NEEDS_WORDS_OF_PAGE.sub } : name === "connections" ? { description: connectionsDescription() } : name === "updates" ? { description: updatesDescription() } : name === "devices" ? { description: DEVICES_WORDS.description } : name === "project" ? { title: projectTitle(ctx?.data?.projectView), description: projectDescription(ctx?.data?.projectView), end: html`<a class="btn" href="${`/runs?project=${encodeURIComponent(ctx?.query?.id ?? "")}`}">Open in Runs</a>` } : name === "project-home" ? { title: projectTitle(ctx?.data?.projectView), description: projectDescription(ctx?.data?.projectView) } : name === "project-runs" ? { title: ctx?.query?.id ?? "Project", description: "Every run of this project, newest first.", end: html`<a class="btn" href="${hrefOf("runs", { project: ctx?.query?.id ?? "" })}">Filter them in Runs</a>` } : name === "project-skills" ? { title: ctx?.query?.id ?? "Project" } : name === "council" ? { title: councilTitle(viewOf(name, ctx)), crumb: councilCrumb(viewOf(name, ctx)), end: headEnd } : name === "projects" ? { description: "Every project: what waits for a person and what waits in line. A project opens on its own Overview." } : name === "automation" ? { title: AUTOMATIONS_WORDS.title, description: canAct(viewOf(name, ctx)) && !changesOffered(viewOf(name, ctx)) ? `${AUTOMATIONS_WORDS.sub}. ${noChangeText(viewOf(name, ctx))}` : AUTOMATIONS_WORDS.sub, end: automationsTitleEnd(viewOf(name, ctx)) } : null;
   // Issue #1359: Watch and a rule's board under the Automations head, as the WorkWatchLearn card draws them.
   // Issue #1359: Watch and the dispatchers are one card's pages, under its one head.

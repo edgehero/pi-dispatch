@@ -1259,22 +1259,16 @@ const FOLD = () => ({
 });
 const PAYLOAD = () => ({ graph: buildGraphModel(GRAPH_INPUTS()), fold: FOLD(), window: "30d", costsUnreachable: null, costByTrigger: { "trigger:0": { cost: usd(1.5), runs: 2 } } });
 
-test("Spend opens on 30d and the separate Flows page states both windows and uses stable cross-page selection", async () => {
+test("Spend opens on 30d, draws no map, and Breakdown selects a rule on the map by its stable index", async () => {
   const q = parsePageQuery("insights", "").query;
   assert.equal(q.range, "30d");
   const page = String((await renderPage("insights", ctxOf("viewer", { insights: PAYLOAD(), pricedModels: [] }, q))).html);
   assert.match(page, /Spend window: last 30d/);
   assert.match(page, /92-day scan cap/);
   assert.doesNotMatch(page, /id="graph-nodes"|data-node=/, "Spend does not load or draw a topology");
-  const flows = String((await renderPage("insights-flows", ctxOf("viewer", { insights: PAYLOAD() }, parsePageQuery("insights-flows", "range=7d&select=0").query))).html);
-  assert.match(flows, /Map window: the last 30 days of run records/);
-  assert.match(flows, /Spend window: last 7d/);
-  assert.match(flows, /<ol id="graph-nodes" class="hidden-tips" hidden>/);
-  assert.match(flows, /data-trigger-index="0"/);
-  assert.match(flows, /aria-pressed="true"/);
-  assert.match(flows, /Trigger 1/);
+  // Issue #1359: the map is Automations > Map now, its runs and its money of one window (`automation-map.test.mjs`).
   const breakdown = String((await renderPage("insights-breakdown", ctxOf("viewer", { insights: PAYLOAD() }, q))).html);
-  assert.match(breakdown, /href="\/spend\/flows\?range=30d&amp;select=0"/, "a trigger row links by its stable triggers-file index");
+  assert.match(breakdown, /href="\/automation\/map\?select=0"/, "a trigger row links by its stable triggers-file index");
   assert.doesNotMatch(breakdown, /data-node=/);
 });
 

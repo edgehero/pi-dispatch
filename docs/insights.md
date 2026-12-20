@@ -1,12 +1,13 @@
 # Spend and insights
 
-Spend has five views on the [operator console](console.md), all readable by operators and viewers. Each is drawn once per load. The tabs preserve the range, project and path choices the destination supports.
+Spend has four views on the [operator console](console.md), all readable by operators and viewers. Each is drawn once per load. The tabs preserve the range, project and path choices the destination supports.
 
 - `/spend`: weekly and daily money, tokens today, average metered cost over 24 hours, settled daily spend with today's actual running-job holds, cost by flow/model/project, job-cost histogram, caps, run-set what-if, metered and plan runs, and a budget split summary.
 - `/spend/budget-split`: the envelope, allocation, spent amount, current plan, project rows, history and host envelope digests. The amounts and refusal counts use the envelope's window; the range is carried for navigation. Operators can preview and confirm priorities, envelope changes and history reverts here.
 - `/spend/capacity`: fleet utilization, simultaneous peak, wait percentiles and promised memory, followed by each host's charts and coverage. Choose 24 hours, 7 days or 30 days; a carried `mtd` link is supported too. Project memory/CPU sizing remains here until the project page replaces it.
 - `/spend/breakdown`: settled window spend, ledger coverage, plan comparisons, daily charts, trigger/repository/model breakdowns and per-flow what-if estimates.
-- `/spend/flows`: the graph and its selected-node details, or a server-rendered list with `view=list`. The map's runs cover 30 days; its spend follows the selected spend range. Both windows are named.
+
+The Flows map was a fifth view until #1359. It is [Automations > Map](console.md#the-map) now, at `/automation/map`, and `/spend/flows` answers with it: it answers what starts what, and counts its runs and its money over one window, the last 30 days of run records.
 
 ## Ranges and projects
 
@@ -42,11 +43,11 @@ History row numbers start at 1. Revert previews the target weights and writer `o
 
 Changing the envelope writes this host's file and re-bases the split without a step. Other hosts must receive the same file or their governed jobs refuse with `envelope-mismatch`.
 
-## Flows map and paths
+## Breakdown's rules and paths
 
-Drag to pan, use the wheel or zoom buttons, and choose Fit to reset the view. Tab reaches chips, Enter selects one and Escape clears selection. A Breakdown trigger opens `/spend/flows?select=<index>` with that chip selected by its stable trigger index. A spent one-shot links to its run. Selection and the list are usable without JavaScript.
+A Breakdown trigger opens the map (`/automation/map?select=<index>`) with that rule selected by its stable trigger index.
 
-Charts fit the phone viewport. Tabs, project chips and the map scroll inside their own containers. Both themes retain readable labels and keyboard focus.
+Charts fit the phone viewport. Tabs and project chips scroll inside their own containers. Both themes retain readable labels and keyboard focus.
 
 Local folders are shown by their last folder. Only an operator asking for `paths=full` receives full local paths; a viewer always receives basenames. No inline script or style is used. Chart tooltips and map node data are escaped hidden lists, and list view carries no map node data.
 

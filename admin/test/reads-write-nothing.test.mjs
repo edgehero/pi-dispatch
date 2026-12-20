@@ -145,7 +145,7 @@ test("a page view writes nothing: the trigger page's Fire now check, the trigger
   const zones = recordingFleet();
   await readTriggerScheduleZones({ url: "redis://unit", triggers: [], readHostsFn: async () => ({ hosts: [{ name: "hosta", routes: "true" }], complete: true }), makeQueueFn: zones.queueFn, parseConnectionFn: zones.parseConnectionFn });
   assertRead("readTriggerScheduleZones", zones);
-  // GET /insights/flows: the resident schedulers, asked for read-only.
+  // GET /automation/map (Spend's Flows map until issue #1359): the resident schedulers, asked for read-only.
   const asked = [];
   const paths = { triggersPath: d.triggersPath, logsDir: d.logsDir, valkeyUrl: "redis://unit" };
   const pricing = { piAiVersion: () => "test", listPricedModels: () => [], getPricedModel: () => ({}), isZeroRated: () => false, reprice: () => ({ usd: 0 }) };

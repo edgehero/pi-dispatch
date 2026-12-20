@@ -13,8 +13,6 @@ import {
   responsiveInsightsSvg,
   SPEND_PANELS,
   SPEND_VIEWS,
-  flowsMap,
-  flowsSelected,
   splitHistory,
   splitEnvelope,
   splitStates,
@@ -122,7 +120,7 @@ const allocation = {
   ],
 };
 const view = (over = {}) => ({
-  page: "insights-flows",
+  page: "insights-breakdown",
   role: "operator",
   now: NOW,
   query: { range: "7d", project: "web" },
@@ -130,8 +128,9 @@ const view = (over = {}) => ({
   ...over,
 });
 
-test("five Spend pages are viewer reads, non-live and outside the legacy layer", () => {
-  assert.equal(SPEND_VIEWS.length, 5);
+// Issue #1359: four, since the Flows map moved to Automations, Map (`automation-map.test.mjs`).
+test("four Spend pages are viewer reads, non-live and outside the legacy layer", () => {
+  assert.equal(SPEND_VIEWS.length, 4);
   for (const [name, path] of SPEND_VIEWS) {
     assert.equal(PAGES[name].path, path);
     assert.equal(PAGES[name].auth, "viewer");
@@ -146,7 +145,6 @@ test("queries validate by view, bound select, accept old what-if and canonicaliz
     ["insights", "whatif=p%2Fm&flow=fix"],
     ["insights-capacity", "range=24h"],
     ["insights-budget-split", "range=mtd&project=web"],
-    ["insights-flows", "range=7d&select=3&view=list&paths=full"],
     ["insights-breakdown", "whatif=p%2Fm&flow=fix"],
   ];
   for (const [name, search] of cases) {
@@ -163,9 +161,8 @@ test("queries validate by view, bound select, accept old what-if and canonicaliz
   for (const [name, search] of [
     ["insights", "range=24h"],
     ["insights-capacity", "project=web"],
-    ["insights-flows", "select=-1"],
-    ["insights-flows", "select=1e9"],
-    ["insights-flows", "view=other"],
+    ["insights-breakdown", "select=3"],
+    ["insights-breakdown", "view=list"],
     ["insights-breakdown", "whatif=p%2Fm"],
     ["insights", "runs=month"],
     ["insights", "project=../../private"],
@@ -229,22 +226,6 @@ test("tab links retain only destination-supported filters and keep 24h off spend
     /href="\/spend\?range=30d&amp;project=web&amp;paths=full"/,
   );
   assert.match(text, /href="\/spend\/capacity\?range=24h&amp;paths=full"/);
-});
-
-test("server-selected map is accessible, links spent run and script-free list has no hidden node data", () => {
-  const v = view({ query: { range: "7d", project: "web", select: "3" } });
-  const map = String(flowsMap(v));
-  const selected = String(flowsSelected(v));
-  assert.match(map, /tabindex="0" role="button"/);
-  assert.match(map, /data-trigger-index="3" aria-pressed="true"/);
-  assert.match(map, /data-graph-zoom="fit"/);
-  assert.match(selected, /Trigger 4/);
-  assert.match(selected, /\/run\?id=run-one/);
-  assert.match(selected, /\/runs\?trigger=weekly/);
-  const list = String(flowsMap({ ...v, query: { ...v.query, view: "list" } }));
-  assert.match(list, /Flows list/);
-  assert.match(list, /4\. cron Weekly/);
-  assert.doesNotMatch(list, /id="graph-nodes"|id="graph"|script/);
 });
 
 test("the budget split says the envelope file's state in the word of its case, on its card and in its banner", () => {
@@ -358,7 +339,7 @@ for (const [cardName, hash] of Object.entries(SPEND_CARD_CSS_HASHES))
     );
   });
 
-test("all five pages render clean HTML from the real slice assembler, across roles", async () => {
+test("all four pages render clean HTML from the real slice assembler, across roles", async () => {
   const pricing = {
     listPricedModels: () => [],
     piAiVersion: () => "test",
@@ -503,23 +484,6 @@ test("every link from every Spend fixture reaches a page whose query parser acce
   }
   assert.ok(checked > 100, `${checked} links were actually inspected`);
 });
-test("a cron id beyond the runs filter bound falls back to its stable trigger index", () => {
-  const p = {
-    graph: {
-      ...graph,
-      nodes: graph.nodes.map((n) =>
-        n.kind === "trigger" ? { ...n, cronId: "a".repeat(176) } : n,
-      ),
-    },
-  };
-  const text = String(
-    flowsSelected(
-      view({ query: { range: "7d", select: "3" }, data: { insights: p } }),
-    ),
-  );
-  assert.match(text, /href="\/runs\?trigger=3"/);
-});
-
 test("Caps says Full from the reader's next-reservation decision before the dollar counter reaches its cap", () => {
   const view = {
     role: "viewer",
@@ -630,7 +594,6 @@ test("sidebar and KPI facts keep one label/value pair per row at desktop widths"
   for (const [name, ids] of [
     ["insights", ["week", "today", "avg", "plan"]],
     ["insights-budget-split", ["envelope", "plan-reasons", "split-counts"]],
-    ["insights-flows", ["flows-selected"]],
   ]) {
     const out = await renderPage(name, {
       session: { role: "operator" },
@@ -650,32 +613,6 @@ test("sidebar and KPI facts keep one label/value pair per row at desktop widths"
     }
   }
 });
-test("cron rearm stays a wire and is never described as a target skill or observed skill chain", () => {
-  const p = {
-    graph: {
-      ...graph,
-      edges: [
-        ...graph.edges,
-        {
-          from: "trigger:3",
-          to: "trigger:3",
-          kind: "cron-rearm",
-          label: "0 0 * * *",
-        },
-      ],
-    },
-  };
-  const v = view({
-    query: { range: "7d", select: "3", view: "list" },
-    data: { insights: p },
-  });
-  const list = String(flowsMap(v));
-  assert.match(list, /fix\s+skill/);
-  assert.doesNotMatch(list, /skill,\s*trigger/);
-  const details = String(flowsSelected(v));
-  assert.doesNotMatch(details, /cron-rearm/);
-});
-
 test("allocation history facts stay visible to viewers while only operators get Revert", () => {
   const id = "a".repeat(64);
   const p = {

@@ -22,7 +22,7 @@ import { locksList } from "../src/console/panels/locks.mjs";
 import { modelsPools } from "../src/console/panels/models.mjs";
 import { runsFiltersModel } from "../src/console/panels/runs.mjs";
 import { sandboxFreshLine, wordsText } from "../src/loaded-words.mjs";
-import { flowsMap } from "../src/console/panels/spend.mjs";
+import { listPanel, mapPanel, selectedPanel } from "../src/console/panels/automation-map.mjs";
 import { planRunFork } from "../src/run-fork.mjs";
 import { createFileFormActions, fileFormValueDigest } from "../src/file-forms.mjs";
 import { createStarterActions } from "../src/starter-apply.mjs";
@@ -338,15 +338,22 @@ test("a trigger's page is titled by its name and its row, and the map marks one 
   assert.match(drawn, /Nightly triage/);
 });
 
-test("the flows map draws whatever a person named an automation or chose as its phrase, as the words they are", () => {
+test("the map draws whatever a person named an automation or chose as its phrase, as the words they are", () => {
   const names = ["Check style = airbnb", "Retry once=true runs", "Costs $& and $' more", '"><img src=x onerror=alert(1)>'];
   const rows = rowsOf([...names.map((name, i) => ({ name, on: { type: "label", any: [`pi:${i}`] }, run: { kind: "github", flow: "fix" } })), { on: { type: "comment", phrase: "@pi style=brief onload=x" }, run: { kind: "github", flow: "fix" } }, { name: "Deploy $& once", ...spent(), on: { ...spent().on, disarmed: { at: "2026-12-01T00:00:00.000Z", jobId: "gh-9" } } }]);
   const graph = buildGraphModel({ triggers: { triggers: rows }, schedulers: [], folderSkills: [], injectedSkills: [], runs: [] });
-  const map = String(flowsMap({ page: "insights-flows", role: "operator", now: NOW, query: { range: "7d" }, data: { insights: { graph, allocation: {} } } }));
-  const labels = [...map.matchAll(/role="button" aria-label="([^"]*)"/g)].map((m) => m[1]);
-  for (const name of [...names, "@pi style=brief onload=x", "Deploy $& once (spent)"]) assert.ok(labels.some((l) => l.includes(name.replaceAll("&", "&amp;").replaceAll('"', "&quot;").replaceAll("<", "&lt;").replaceAll(">", "&gt;"))), `${name}: ${labels.join(" | ")}`);
-  assert.ok(map.includes('aria-label="Run that spent Deploy $&amp; once"'));
-  assert.doesNotMatch(map, /<img/);
+  const view = (query) => ({ page: "automation-map", role: "operator", now: NOW, query, data: { insights: { graph } } });
+  const map = String(mapPanel(view({})));
+  const escaped = (name) => name.replaceAll("&", "&amp;").replaceAll('"', "&quot;").replaceAll("'", "&#39;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+  // A rule's chip says what starts it, and its title its name; the list says each phrase whole.
+  const titles = [...map.matchAll(/<title>([^<]*)<\/title>/g)].map((m) => m[1]);
+  for (const name of [...names, "Deploy $& once"]) assert.ok(titles.some((t) => t.startsWith(escaped(name))), `${name}: ${titles.join(" | ")}`);
+  assert.ok(String(listPanel(view({ view: "list" }))).includes(escaped("@pi style=brief onload=x in a comment")));
+  const spentAt = rows.findIndex((r) => r.name === "Deploy $& once");
+  const side = String(selectedPanel(view({ select: String(spentAt) })));
+  assert.ok(side.includes('aria-label="Run that spent this one-shot">gh-9</a>'), side);
+  assert.ok(side.includes(`<h2>${escaped("Deploy $& once")}</h2>`));
+  for (const drawn of [map, side]) assert.doesNotMatch(drawn, /<img/);
 });
 
 test("New task names one that is off and does not offer it, and refuses a person who picked it before it was", () => {

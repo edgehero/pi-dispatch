@@ -853,7 +853,7 @@ pi-dispatch, for an operator **New task** ([below](#new-task)), then the work: *
 questions that wait for a person), **Projects** (what each project works toward) and **Automations** (what starts work on
 its own); then **System**: **Runs**, **Fleet** (where work runs), **Spend** and **Settings**. At its foot are **Ask
 pi**, for an operator where a fleet chat is declared, and who is signed in. Every page is in exactly one section, and a
-section's other pages are views under the page's head (Tasks' Board and Needs you; Spend's five views
+section's other pages are views under the page's head (Tasks' Board and Needs you; Spend's four views
 and Models; Settings' Secrets, Connections,
 Access, the audit log and Updates; Automation's triggers, watch rules, dispatchers, residents and starters). There is
 no More menu: Models is a view of Spend, and the audit log a view of Settings for operators.
@@ -920,7 +920,7 @@ opens the page it pointed at.
 | `/runs/kept?id=<job id>&name=<file>` | One kept file inside the console ([A kept file inside the console](#a-kept-file-inside-the-console)): a run's (`?id=`) or a resident's page (`?resident=<name>`), with `&host=<host>` where another host keeps it. Text and HTML pages are drawn in a sealed frame under a strip that says what the frame allows; an image is drawn whole; anything else is a Download. A person's page: an agent token is refused it. |
 | `/parked` | Tasks' Needs you: everything that waits for a person, the most urgent first, in one list: questions, approvals, an always-on automation's questions, roadmaps, failed jobs, machines, subscriptions and the board's own Needs you tasks, 20 to a page (`?part=2` is the next). A row's reference opens its task, where every way to answer is ([Needs you](#needs-you)). |
 | `/parked/rules` | Operators only: each [answer rule](answer-rules.md) with what it drafts, how its drafts did in 30 days, how much it may do, today's answers sent from a draft and the rule as `triggers.json` holds it; and the standing answers. A person changes, narrows, adds or deletes a rule here, and adds a standing answer, each through a preview. Needs you links it where it says how a request reaches you. |
-| `/spend?range=30d` | Spend's five linked views: Spend, Budget split (`/spend/budget-split`), Capacity (`/spend/capacity`), Breakdown (`/spend/breakdown`) and Flows map (`/spend/flows`, also `view=list`). All are viewer-readable, drawn once per load, with supported range/project/path choices preserved. Budget split actions and plan reasons are operator-only. See [Spend views](insights.md). |
+| `/spend?range=30d` | Spend's four linked views: Spend, Budget split (`/spend/budget-split`), Capacity (`/spend/capacity`) and Breakdown (`/spend/breakdown`); its Flows map is Automations > Map (`/automation/map`), where `/spend/flows` answers. All are viewer-readable, drawn once per load, with supported range/project/path choices preserved. Budget split actions and plan reasons are operator-only. See [Spend views](insights.md). |
 | `/fleet` | Pulse fleet state and queue switches, active and orphaned jobs, held conditions, failed jobs and bulk actions, all waiting jobs within the bounded read, schedules, hosts, doctor and a short venue comparison. Part paused names which queues still start jobs. The heading says the fleet is paused only when every queue was read and is paused: a queue Valkey answered with an error is counted as not read and named with what Valkey answered ("Part paused: 2 of 3 queues are paused, 1 not read", "No queue that was read is paused: 1 of 3 not read"), never taken as paused or as running. Over a host registry that was not read whole the heading claims nothing of the whole fleet either, since a host's own queue may exist that nobody read: "No queue that was read is paused: the host registry was not read whole", or "Every queue that was read is paused: ...", where it said "The fleet is running" or "The fleet is paused". Pause the fleet is offered unless the whole fleet is known paused, Resume the fleet once any of it is, and both whenever some queue's state is not known: a queue answered with an error, no queue read, or a host registry not read whole. With nothing read at all the bar still offers an operator both ([The overview](#the-overview)). Differing console and deployment Valkeys are disclosed on page load. |
 | `/automation/residents` | Residents, the Always on part of Automations opened whole (issue #1359, the WorkResidentEdit card; [residents](residents.md#adding-one-in-the-console)), every always-on automation but the [fleet chat](fleet-chat.md) (issue #1292: its state is in the chat's header and under Settings): four numbers (how many and on which machines, how many run and how many are in a crash loop or paused, today's money settled against the day holds, what they reserve outside the job slots, the fleet chat's share said where it is in it); **All of them**, what needs a look first and the two of one exchange together, each with what it does now (its purpose an operator's alone, a pause and whose, a crash loop), its state, its machine, today's money of its day hold and its one action (Pause, or Resume over a stored pause); beside it **Needs a look** (a crash loop, a refusal, an exit 2, an egress grant that does not hold or is unconfirmed, a worker name two machines carry, questions it asks, a spent day, then one a person paused), with Resume for the first a person resumes and Open for the first answered on its page. Resume's preview opens under both. **New always-on automation** in its head, an operator's. A Valkey that did not answer every read draws each it could not read as Not known. Viewers see no purpose, reason code or button. The facts update live. |
 | `/automation/residents/new` | New always-on automation (issue #1359), operators only: from nothing, what it does, its model with its provider first, its name (never `new`, this page's own), its command, its day's money and whether its page may ask, beside what is filled in (this release's job image on the console's machine by its digest, that machine, venue `local`, a new folder beside the deployment, its models' hosts, 1 GiB and 0.5 cores), each of which `?fill=1` opens to change; Preview it shows what it reaches and reads and that its folder is made at the Confirm. `?from=starter` leads to Starters, where a desk is applied. |
@@ -933,6 +933,7 @@ opens the page it pointed at.
 | `/fleet/locks` | The named locks ([Locks](#locks)): each lock the triggers file names with the triggers naming it, its state and holder, who waits oldest first and when each gives up, how a lock is set, and every state a lock can be in. Read once, no change made here. |
 | `/automation` | Automations ([below](#the-automations-list)): everything that makes pi start on its own, each as one sentence, grouped by what starts it (on the forge, a group per forge; on a schedule; always on; watching; learning), with how many need a person and the most urgent one's mark, the week's schedules and pause windows, what can never take effect and three starters. `/automation/triggers`, the Triggers list it replaced, opens it. |
 | `/automation/check` | [Check an event](#check-an-event): which automation an event would start and why the others would not, what its task would meet now, what never takes effect, and a whole triggers file checked before it replaces the one in use. Read only, for every role and on a read-only console. |
+| `/automation/map` | [The map](#the-map): which automation starts which skill, what each skill calls or chained to, and what nothing reaches, as a map and as a list (`view=list`), a rule selected by `select=<index>`, runs and money of the last 30 days; `/spend/flows` and `/insights/flows` answer with it. Read only, for every role; whole folder paths an operator's (`paths=full`). |
 | `/automation/triggers/<row>` | One automation's Overview ([An automation's page](#an-automations-page)): what it does in a sentence with its On switch, what of it needs you, a schedule held or served nowhere, its chain, [what applies](#what-applies) to its jobs, its follow-ups and its merging in short. |
 | `/automation/triggers/<row>/tasks` | Its Tasks tab: the tasks its runs worked on, in lanes three by two with Needs you first or as a list (`?as=list`), open ones, all (`?show=all`) or those its follow-ups handed to a person (`?show=came`). |
 | `/automation/triggers/<row>/edit` | Its Edit tab: its name, what starts it, its follow-ups' form, its council, what it runs, the form of [what its jobs get](#what-a-triggers-jobs-get), every field and who and what it trusts; for an operator the forms. |
@@ -1200,7 +1201,7 @@ file), and a host's page says
 there is no capacity history for it only when the host registry and the run mirror both answered. A file that is
 there has one of two words wherever a page words it: it could not be read where nobody could read it, and it does
 not load where it was read and is refused. That holds on Automations, a project's page, Secrets, Configuration, the answer rules,
-Watch, Sandboxes, Models, Zero touch, Connections, the System page's Caps card and the flows page. Sandboxes names the
+Watch, Sandboxes, Models, Zero touch, Connections, the System page's Caps card and the map. Sandboxes names the
 file that stopped a preparation, and says a projects file the deployment names does not exist when it is absent. A
 file that does not load is not a read that failed, so a live page's pill stays Live over it. Automations says a rule had 0 runs where
 the run history was read, and "unknown" only where a side of it was not. A count of a trigger's runs, on Automations, on
@@ -4771,6 +4772,49 @@ The names of a lock and of a wait check stay an operator's, and so do the file's
 which services take a file and its counts, never a loader's reason, which can name this deployment's settings and folders,
 nor what never takes effect. Without JavaScript the form stays
 disabled and says why, so nothing typed can reach the address bar.
+
+### The map
+
+**Automations > Map** (`/automation/map`, the WorkFlowsMap card) draws which automation starts which skill, what each skill
+calls or chained to, and what nothing reaches, from the triggers file, the folders' skills at their newest commit and the
+last 30 days of run records. It was Spend's Flows map: `/spend/flows` and `/insights/flows` answer with a 308 to it, keeping
+`view`, `select`, `paths` and `project` and leaving Spend's `range`, which it does not take. With `project=<id>` it counts
+the runs and money of that project's records alone, says so beside the map, and links back to every project.
+
+- **The groups**: one for each forge, and for each folder this machine cannot read, whose skills are drawn not read here; one
+  for each folder read here, with its newest commit and how many skills it has; and one for a starter's own skills (a rule's
+  `run.skillsDir`), the shared skills and each staged package, which only a rule starts. A group says a folder by its last
+  name; the machine a folder is on is not drawn.
+- **A rule** is a pill: what starts it ("label pi:fix", "every night 03:00", "#40 closes"), and under it its rule number, its
+  runs and what it paid in 30 days. A spent one-shot, or one that is off, is faint; an armed one-shot says once.
+- **A skill** is a box whose outline is its state, said in words under its name too: read, not read here, not in that
+  commit or not found here (a place it could be in could not be read), missing (every place was read), and faint where
+  nothing reaches it or every rule that starts it is spent or off. A skill that holds skills of its own has a second outline.
+- **The lines**: what a rule starts; a step's `uses` ([declared steps](workflows.md#say-what-a-skills-steps-are)); a chain
+  the run records hold, thicker, with how many times and the day of the last under its target; a possible call, dashed,
+  guessed from the text of a skill that declares no steps; and under each schedule that it starts itself again. A dot is a
+  warning, a ring says other runs may chain to it; each says itself in the chip's title, in the **Key** and in **What the
+  map finds**.
+- **Selecting a rule** (a click, or Tab and Enter) fills its chip and its skill and puts its lines in blue, and the side card
+  says its schedule, skill, folder, runs and last outcome in 30 days, its next start, what it paid, what it chained to,
+  calls and may call, whether it may be chained to, the loops in its skill's text and, for a spent one-shot, the run that
+  spent it, with **Open the automation** and **Its runs**. The selection is the address (`?select=<index>`), so it works
+  without the script, and Escape lets go of it.
+- **Map and List**: `view=list` says the same in words, a row a rule, with what nothing reaches under it, and needs no
+  script. The map keeps its size and scrolls inside its card on a phone; the zoom buttons (Fit puts the whole map's width in
+  its card), Ctrl or Cmd with the wheel and a drag move it, and the zoom, where it was scrolled and the focus on the chip
+  pressed are kept across a selection.
+- **Not on the map** counts what it does not draw: runs whose rule is no longer there, chains refused by the gate or the
+  limits, chains no one folder here holds, what it left out past its bounds (16 folders, 64 skills a folder), a shared or a
+  rule's skills folder that could not be read, and the always-on and learning automations, which run no skill of a
+  repository. Where the triggers file is missing or does not load, a banner says so and nothing else is drawn. Where the
+  run records could not be read, it says so, and each rule's runs and money read "not read", never none.
+
+It reads and changes nothing, so a viewer and a read-only console have the whole page. Whole folder paths are an operator's,
+with **Show full paths** (`paths=full`), for as long as the address says so; a viewer reads a folder's last name. An agent
+token's copy keeps each rule's number, runs and money, the skills with their states and warnings, the lines, and a name of
+one plain word; never a rule's labels, phrase or actions, a name with a space in it, or a folder's path: its rules stand in a
+group that says where is not said, and a file that does not load is said in one word.
 
 ### Fire a cron trigger now
 
