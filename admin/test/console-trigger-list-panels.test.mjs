@@ -215,7 +215,7 @@ test("long names, labels, phrases and folders wrap in their rows: every word who
   for (const said of ["Tidy every documentation folder before each nightly release", "pi:frontend-design-system-tokens-and-the-components-that-use-them", "@pi-please-look-at-this-comment-and-do-what-it-asks-of-you-today"]) assert.ok(text(panel(page, "p-wau-list")).includes(said), said);
   // The week's lane label is one line of SVG text: a name past its room is cut with an ellipsis and said whole in its title.
   const week = panel(page, "p-wau-week");
-  assert.match(week, /<text class="aw-t" x="0" y="14"><title>Tidy every documentation folder before each nightly release, rule 1, daily at 03:00<\/title>Tidy every documentation fold…<tspan class="aw-ax" dx="6">rule 1, daily at 03:00<\/tspan><\/text>/);
+  assert.match(week, /<text class="aw-t" x="0" y="14"><title>Tidy every documentation folder before each nightly release, rule 1, daily at 03:00<\/title>Tidy every documentation fold…<tspan class="aw-ax" dx="6">rule 1, dail…<\/tspan><\/text>/);
   assert.match(week, /aria-label="The next 7 days in UTC\. Tidy every documentation folder before each nightly release, rule 1, daily at 03:00:/);
   // A short one is drawn as it is, with no title.
   assert.match(panel(await triggerListGolden({ whole: true }), "p-wau-week"), /<text class="aw-t" x="0" y="14">tidy \(Trigger 1\)<tspan class="aw-ax" dx="6">rule 1, daily at 03:00<\/tspan><\/text>/);

@@ -823,15 +823,16 @@ function laneSub(row, rule) {
 
 /**
  * A lane's label, its name and its short words on one line of SVG text, which neither wraps nor ellipsises by itself: a name past
- * `LANE_NAME` characters, and short words past `LANE_TEXT` together, are cut with an ellipsis, the whole label then its title. The
- * budgets keep the longest label of a whole name and its words inside the panel at 390 wide (measured on "portfolio-manager
- * (Trigger 6)" with "rule 6, Mondays at 06:00"); the svg's own label always says each whole.
+ * `LANE_NAME` characters, and short words past the room `LANE_TEXT` leaves them, are cut with an ellipsis, the whole label then its
+ * title. The room is in the short words' characters, a bold character of the name counting 1.2 of them: measured with the Linux
+ * fonts the width check draws in (DejaVu Sans, wider than a Mac's), where "portfolio-manager (Trigger 6) rule 6, Mondays at 06:00"
+ * ran 40 px past the panel at 375 wide and 50 leaves the widest letters a margin. The svg's own label always says each whole.
  */
 const LANE_NAME = 30;
-const LANE_TEXT = 54;
+const LANE_TEXT = 50;
 function laneLabel(l, y) {
   const name = l.name.length > LANE_NAME ? `${l.name.slice(0, LANE_NAME - 1).trimEnd()}…` : l.name;
-  const room = LANE_TEXT - name.length - 1;
+  const room = Math.floor(LANE_TEXT - name.length * 1.2 - 1);
   const sub = l.sub.length <= room ? l.sub : room >= 8 ? `${l.sub.slice(0, room - 1).trimEnd()}…` : "";
   const whole = name === l.name && sub === l.sub;
   return html`<text class="aw-t" x="0" y="${y}">${whole ? null : html`<title>${l.name}, ${l.sub}</title>`}${name}${sub === "" ? null : html`<tspan class="aw-ax" dx="6">${sub}</tspan>`}</text>`;
