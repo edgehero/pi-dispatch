@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
-import { writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { makeRedisClient } from "@edgehero/pi-dispatch/connection";
@@ -170,7 +170,10 @@ test("a page switched off on New is left out, and a group emptied whole on its E
   const body = w.fetch.calls.at(-1).body;
   assert.ok(!Object.hasOwn(body, "pages"), JSON.stringify(body));
   assert.ok(!Object.values(body).includes(null), JSON.stringify(body));
-  const dir = tempDir("resident-edit-empty-");
+  // The deployment folder sits inside the test's own directory: an added resident's folder is made beside the
+  // deployment folder (`defaultFolderOf`), and beside the temp directory itself it would outlive the test (#351).
+  const dir = join(tempDir("resident-edit-empty-"), "deploy");
+  mkdirSync(dir);
   const triggersPath = join(dir, "triggers.json");
   writeFileSync(triggersPath, triggersFileText([], { triggers: [], residents: {} }));
   const plans = createResidentEntryActions({ paths: { triggersPath }, readHosts: async () => ({ hosts: [{ name: "mini1", imageRepoDigests: [`ghcr.io/edgehero/pi-job@sha256:${"a".repeat(64)}`] }] }), workerName: "mini1" });
