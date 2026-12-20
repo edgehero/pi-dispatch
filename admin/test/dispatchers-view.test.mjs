@@ -171,7 +171,7 @@ test("issue #1359: an agent token's copy of the dispatchers is ids, numbers and 
   const text = JSON.stringify(out);
   for (const secret of ["Private purpose", "private words", "Also private", "gen-", "checkout", "ops"]) assert.equal(text.includes(secret), false, `an agent never reads ${secret}`);
   assert.deepEqual(out.list.rows[0].journal[0], { eventId: "e".repeat(64), findingId: "f-1", ruleId: "shop-5xx", source: "prod", count: 37, at: NOW, phase: "answered", would: "investigate", probability: 0.81, proof: "answered", chargeMicros: 400, reason: "decision-below-threshold" });
-  assert.deepEqual([out.list.rows[0].paused, out.list.rows[0].options, out.list.rows[0].today], [{ by: null, at: NOW }, ["investigate", "ignore"], { admitted: 9, decisions: 8, would: { investigate: 3 } }]);
+  assert.deepEqual([out.list.rows[0].paused, out.list.rows[0].options, out.list.rows[0].acting, out.list.rows[0].today], [{ by: null, at: NOW }, ["investigate", "ignore"], ["investigate"], { admitted: 9, decisions: 8, would: { investigate: 3 } }]);
   assert.equal(out.one.row.selected.events, undefined, "what waits for a step is an operator's");
   assert.deepEqual([out.one.row.selected.steps[0].runId, out.one.wfMissing, out.list.dayCap], ["dispatcher-step-x-1-0", true, { capMicros: 25_000_000 }]);
   // The page's own projection reaches it: an agent's page data holds this copy.

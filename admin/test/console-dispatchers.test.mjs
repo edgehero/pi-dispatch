@@ -58,7 +58,9 @@ test("a viewer reads the counts and outcomes, never an event's fields, a respons
   const data = await loadPageData("dispatchers", parsed.query, { dispatchers: dispatchersFixture(NOW, paused).service, now: () => NOW }, { role: "agent" });
   const agent = String((await renderPage("dispatchers", { query: parsed.query, session: { id: "s-agent", name: "bot", role: "agent" }, data })).html);
   assert.doesNotMatch(agent, /Decides each event|start triage-incident|service=|gen-…|by ops|data-action=/);
-  assert.match(words(panel(agent, "p-wwl-journal")), /act: investigate 0\.81 nothing answered/, "the option an answer chose is an id; what it would do is the file's words");
+  assert.match(words(panel(agent, "p-wwl-journal")), /act: investigate 0\.81 what its file says for investigate answered/, "the option an answer chose is an id; what it would do is the file's words");
+  assert.match(words(panel(agent, "p-wwl-journal")), /act: ignore 0\.95 nothing/, "an option the file gives no words does nothing");
+  assert.match(words(panel(agent, "p-wwl-learn")), /Would have started 3 in shadow/);
   assert.match(words(panel(agent, "p-wwl-learn")), /6 of 8/);
   assert.match(words(panel(agent, "p-wwl-viewer")), /As an agent token .* ids and counts only/);
 });

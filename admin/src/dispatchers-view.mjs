@@ -363,7 +363,8 @@ function agentRow(r) {
   return kept({
     id: id(r.id), mode: word(r.mode, ["shadow", "workflow"]), inputs: ids(r.inputs), ...(Array.isArray(r.inputsOff) ? { inputsOff: ids(r.inputsOff) } : {}),
     model: typeof r.model === "string" && AGENT_MODEL_RE.test(r.model) ? r.model : null, maxCostUsd: usd(r.maxCostUsd), capMicros: n(r.capMicros),
-    sees: ids(r.sees), options: ids(r.options), thresholds: r.thresholds && typeof r.thresholds === "object" ? Object.fromEntries(Object.entries(r.thresholds).filter(([k, v]) => AGENT_ID_RE.test(k) && Number.isFinite(v))) : null,
+    // The options its file gives words for, by their ids alone: which answer would have started something, never what.
+    sees: ids(r.sees), options: ids(r.options), ...(r.would && typeof r.would === "object" ? { acting: ids(Object.keys(r.would)) } : Array.isArray(r.acting) ? { acting: ids(r.acting) } : {}), thresholds: r.thresholds && typeof r.thresholds === "object" ? Object.fromEntries(Object.entries(r.thresholds).filter(([k, v]) => AGENT_ID_RE.test(k) && Number.isFinite(v))) : null,
     limits: r.limits && typeof r.limits === "object" ? kept({ decisionsPerDay: n(r.limits.decisionsPerDay), maxUsdPerDay: usd(r.limits.maxUsdPerDay), maxUsdPerDayMicros: n(r.limits.maxUsdPerDayMicros) }) : null,
     workflow,
     today: r.today && typeof r.today === "object" ? { ...counts(Object.fromEntries(Object.entries(r.today).filter(([k]) => k !== "would"))), would: counts(r.today.would) } : null,

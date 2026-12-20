@@ -154,6 +154,12 @@ function emptyTile(view, which = "list") {
 }
 const docsAdd = "https://github.com/edgehero/pi-dispatch/blob/main/docs/dispatchers.md#declaring-one";
 
+/**
+ * Whether an option's answer would have started something: the file gives it words (`would`), or, on an agent token's copy, which
+ * holds no file words, its id is among those that have them (`acting`).
+ */
+const acts = (row, option) => typeof option === "string" && (typeof row?.would?.[option] === "string" || rows(row?.acting).includes(option));
+
 /** What a dispatcher is doing now, for its badge and the overview's Now: paused, at work, waiting, reading its rules, or not known. */
 function stateOf(row) {
   if (!row || row.unavailable) return { key: "unknown", badge: ui.badge("attention", "not known", { icon: "attention" }) };
@@ -266,8 +272,8 @@ function laneOf(row, now, view) {
   if (row.mode !== "workflow") {
     for (const e of rows(row.journal)) {
       if (!Number.isSafeInteger(e.at) || e.at < since) continue;
-      const words = typeof row.would?.[e.would] === "string" && e.phase === "answered" ? row.would[e.would] : null;
-      if (e.phase === "answered" && (words || (e.would && !row.would))) out.next.push({ at: e.at, words: `${utcClock(e.at)} ${e.ruleId ?? "an event"}: would have ${words ?? "acted"}` });
+      const words = typeof row.would?.[e.would] === "string" ? row.would[e.would] : null;
+      if (e.phase === "answered" && acts(row, e.would)) out.next.push({ at: e.at, words: `${utcClock(e.at)} ${e.ruleId ?? "an event"}: would have ${words ?? `acted on ${e.would}`}` });
       else out.tick.push({ at: e.at, words: `${utcClock(e.at)} ${tickWords(e)}` });
     }
     return out;
@@ -432,7 +438,7 @@ function askedOf(event) {
 
 /** What it would have done, in the operator's words where the file gives them. */
 function wouldOf(event, row) {
-  if (event.would && event.phase === "answered") return typeof row.would?.[event.would] === "string" ? html`<b>${row.would[event.would]}</b>` : "nothing";
+  if (event.would && event.phase === "answered") return typeof row.would?.[event.would] === "string" ? html`<b>${row.would[event.would]}</b>` : acts(row, event.would) ? html`<b>what its file says for ${event.would}</b>` : "nothing";
   if (event.phase === "review-needed") return "nothing, left for a person";
   if (event.phase === "capped") return "nothing: its day limit held it";
   if (event.phase === "paused") return "nothing: paused";
@@ -474,7 +480,7 @@ export function dispatcherEngine(view) {
   const sees = [...rows(row.sees), "count", "severity"];
   const options = rows(row.options).map((option) => {
     const at = row.thresholds?.[option];
-    const does = typeof row.would?.[option] === "string" ? `would ${row.would[option]}` : row.would ? "does nothing" : "acts as its file says";
+    const does = typeof row.would?.[option] === "string" ? `would ${row.would[option]}` : acts(row, option) ? "acts as its file says" : "does nothing";
     return [option, Number.isFinite(at) ? `${does}, from ${at.toFixed(2)}` : `${does}; never acted on: it has no threshold`];
   });
   return cardHtml({ title: DISPATCHER_WORDS.engine, body: props([
@@ -509,13 +515,13 @@ export function dispatcherLearn(view) {
   const row = shadowRowOf(view);
   if (!row) return null;
   const t = row.today;
-  const acting = rows(row.options).filter((o) => typeof row.would?.[o] === "string");
+  const acting = rows(row.options).filter((o) => acts(row, o));
   const would = t ? acting.reduce((sum, o) => sum + n(t.would?.[o]), 0) : null;
   const decided = t ? n(t.answered) + n(t.uncertain) + n(t.reviewNeeded) : null;
   const inputs = rows(row.inputs);
   const off = rows(row.inputsOff);
   const reads = html`the watch ${inputs.length === 1 ? "rule" : "rules"} ${inputs.map((rule, i) => html`${i === 0 ? null : i === inputs.length - 1 ? " and " : ", "}<a class="link" href="${watchHref(rule)}">${rule}</a>${off.includes(rule) ? " (switched off: it admits no event until it is on again)" : null}`)}`;
-  const may = acting.length ? `nothing yet. What it would do: ${andList(acting.map((o) => row.would[o]))}` : "nothing yet";
+  const may = acting.length ? `nothing yet. What it would do: ${andList(acting.map((o) => (typeof row.would?.[o] === "string" ? row.would[o] : `what its file says for ${o}`)))}` : "nothing yet";
   const end = pauseForm(view, row, { kind: ["sm"] });
   return cardHtml({ title: `${row.id}, learning`, sub: row.paused ? "paused" : "in shadow", end, body: html`${stats([
     ["Events admitted", t ? num(n(t.admitted)) : "not known", t ? `today, by ${plural(inputs.length, "watch rule")}` : "its counts could not be read"],
