@@ -35,9 +35,10 @@ export async function checkTriggersBrowser({ browser, docs, origin, openPage, cl
         const rows=[...document.querySelectorAll('#p-wau-list .wf-auto')];
         if(!rows.length)problems.push('rows absent');
         for(const row of rows){
-          const col=row.querySelector('.wf-auto__m'),name=row.querySelector('.wf-auto__n'),said=row.querySelector('.wf-auto__m > p'),state=row.querySelector('.wf-auto__x'),arrow=row.querySelector('.wf-auto__d > summary');
-          // A name is a link as wide as its words, so the column that holds it and the sentence is what must not be squeezed.
-          for(const [what,e,min] of [['name',name,14],['sentence',said,13]]){if(!visible(e)||parseFloat(getComputedStyle(e).fontSize)<min||!col||col.getBoundingClientRect().width<${width<=PAGE_PHONE_MAX?120:200})problems.push(what+' compressed or unreadable: '+(col&&Math.round(col.getBoundingClientRect().width)));}
+          const name=row.querySelector('.wf-auto__n'),said=row.querySelector('.wf-auto__m > p'),state=row.querySelector('.wf-auto__x'),arrow=row.querySelector('.wf-auto__d > summary');
+          // A name is a link as wide as its words, and the column that holds it is display: contents on a narrow page (its parts
+          // join the row's grid), so the sentence, a block as wide as the room the row gives them, is what must not be squeezed.
+          for(const [what,e,min] of [['name',name,14],['sentence',said,13]]){if(!visible(e)||parseFloat(getComputedStyle(e).fontSize)<min||!said||said.getBoundingClientRect().width<${width<=PAGE_PHONE_MAX?120:200})problems.push(what+' compressed or unreadable: '+(said&&Math.round(said.getBoundingClientRect().width)));}
           if(!visible(state)||!visible(arrow))problems.push('state or arrow hidden');
           if(name&&state&&visible(name)&&visible(state)&&name.getBoundingClientRect().right>state.getBoundingClientRect().left+1&&name.getBoundingClientRect().top<state.getBoundingClientRect().bottom-1&&name.getBoundingClientRect().bottom>state.getBoundingClientRect().top+1)problems.push('a name runs under its state');
           for(const dd of row.querySelectorAll('.wf-props dd'))if(dd.scrollWidth>dd.clientWidth+1)problems.push('a fact overflows its row');
