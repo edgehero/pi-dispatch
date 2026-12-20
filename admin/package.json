@@ -38,7 +38,8 @@
   },
   "files": [
     "dist",
-    "skills"
+    "skills",
+    "starters"
   ],
   "pi": {
     "extensions": [

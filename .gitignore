@@ -52,6 +52,8 @@ current.jsonl
 # Node
 node_modules/
 dist/
+# Issue #1324: the built-in starters the console's package ships, copied from worker/starters by admin/build.mjs.
+admin/starters/
 build/
 *.log
 *.tsbuildinfo

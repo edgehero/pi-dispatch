@@ -533,6 +533,12 @@ acts now, as a schedule or a page it keeps can spend from its first start, and t
 `starter-rollback` under the rows it already has. Undo now takes back a starter's day cap after another starter's apply
 rewrote the limits file, where it kept it as changed before.
 
+The built-in starters now ship with the console's package (`@edgehero/pi-dispatch-admin`, its `starters/` beside `dist/`).
+The console's bundles look for them there, and the package shipped none before, so a console installed from npm listed no
+built-in starter, applied none and could upgrade none; one run from a checkout of this repository was not affected. Upgrade
+the console's package to get them; nothing else moves for it. The worker's package already ships them (doctor reads an applied
+copy, never these), and the job image needs none: a starter's desk mounts the deployment's own `starters/<name>/desk`.
+
 ## 5.7.8: a draft is never ready to merge, and a receipt whose post failed is tried again
 
 5.7.8 ships everything since 5.7.7: issue #1520 (pull request #1521), issue #1522 (pull request #1523) and the first part

@@ -5,7 +5,8 @@ them, a project with a small day cap, and the model roles they run on. Nine ship
 your own from a folder or from a GitHub repository pinned to a commit.
 
 Each starter's README says what it does, what a typical day costs, what it needs from you, and which outside tools you
-might connect. They are in `worker/starters/` in this repository and in the installed package.
+might connect. They are in `worker/starters/` in this repository, in the worker's package, and in the console's package
+beside its bundles, where the console reads them.
 
 ## The nine
 
