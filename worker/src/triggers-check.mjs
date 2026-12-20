@@ -53,6 +53,7 @@ import { TRIGGER_JOB_PATH_ENV_KEYS, TRIGGER_LOADER_ENV_KEYS, githubIngestFrom, g
 import { envelopeInsideJobPathSentence, envelopeInsideJobPaths } from "./envelope.mjs";
 import { privateFolderInsideJobPathSentence, privateFoldersInsideJobPaths } from "./private-endpoints.mjs";
 import { envelopeJobPaths, loadSchedules } from "./schedules.mjs";
+import { formatMicros, optionalUsdMicros, parseUsdMicros, triggerCapAboveDeployment } from "./money.mjs";
 import { declaredRunLocks, DISARMED_TYPE, OFF_TYPE, entriesAsWritten, isOff, parseTriggersDocument, sourceForgeOf } from "./triggers.mjs";
 import { watchSecretsMissing } from "./watch-contract.mjs";
 
@@ -121,8 +122,17 @@ const DEPLOYMENT = "a setting of this deployment, whatever the file says";
  *  - `thinking` (issue #1409): `[{ index, type, name?, level }]`, each trigger that sets `run.thinkingLevel`, in file order; empty
  *    when none does, absent when the file does not parse.
  *  - `ok`: no refusal.
+ *
+ * Issue #1359, the console's Check a whole triggers file:
+ *  - A refusal of a trigger's cap above this deployment's carries `cap: { index, usd, deploymentUsd }`, the two amounts as a
+ *    person reads them, so a page can say it in its own words; the reason stays the loader's.
+ *  - `folders` false judges nothing of the folders the text names on this machine: they are taken as there, and the job paths'
+ *    containment is not judged. Whether a folder a person typed is on the console's host, or inside a job path, tells that person
+ *    the host's layout, which a viewer of the console may not learn. `foldersUnjudged` is then true wherever the worker's part was
+ *    judged, so the answer says what was left to an operator (the job paths' containment covers the deployment's own paths too).
+ *    The command line judges them always.
  */
-export function checkTriggersText(text, path, { env = process.env, existsSync = fsExistsSync, cwd = process.cwd(), now = Date.now, currentCollects = false } = {}) {
+export function checkTriggersText(text, path, { env = process.env, existsSync = fsExistsSync, cwd = process.cwd(), now = Date.now, currentCollects = false, folders = true } = {}) {
 	const workerReads = env.PI_TRIGGERS_FILE !== undefined;
 	const notes = [];
 	let document;
@@ -160,9 +170,10 @@ export function checkTriggersText(text, path, { env = process.env, existsSync = 
 	if (currentCollects && !collects) notes.push(`the watch collector here refuses to start on it (exit 2, "watch: no pull sources configured"): the current file has a pull source and this one has none; one already running goes on and collects nothing. Stop it if that is what you meant`);
 	const readers = TRIGGERS_READERS.filter((r) => (r === "worker" ? workerReads : r === "watch collector" ? collects : true));
 	const refusals = [];
+	let foldersUnjudged = false;
 
 	if (workerReads) {
-		const worker = (reason) => refusals.push({ readers: ["worker"], reason });
+		const worker = (reason, more = {}) => refusals.push({ readers: ["worker"], reason, ...more });
 		let config = null;
 		try {
 			config = { ...triggerLoaderConfig(env), ...triggerJobPathConfig(env, { fileExists: existsSync }) };
@@ -172,12 +183,15 @@ export function checkTriggersText(text, path, { env = process.env, existsSync = 
 		if (config !== null) {
 			// The text in hand stands at `path`: its own existence is never the question, and the one file both loaders below
 			// read is it (`config.triggersFile`).
-			const io = { readFileSync: () => text, existsSync: (p) => p === path || existsSync(p) };
+			const io = { readFileSync: () => text, existsSync: (p) => p === path || (folders ? existsSync(p) : true) };
 			let schedules = null;
 			try {
 				schedules = loadSchedules({ ...config, triggersFile: path }, { ...io, fleet: config.workerNameDeclared });
 			} catch (error) {
-				worker(error?.message ?? String(error));
+				// The loader asks the cap before any folder, so a cap above this deployment's is this refusal when there is one.
+				const above = triggerCapAboveDeployment(written, config.maxCostUsd);
+				const cap = above === -1 ? null : { index: above, usd: formatMicros(parseUsdMicros(written[above].run.maxCostUsd, "run.maxCostUsd")), deploymentUsd: formatMicros(optionalUsdMicros(config.maxCostUsd, "maxCostUsd")) };
+				worker(error?.message ?? String(error), cap === null ? {} : { cap });
 			}
 			for (const { schedulerId, unserved, pattern } of schedules ?? []) {
 				if (unserved === "worker-mismatch") notes.push(`cron trigger "${schedulerId}" names another worker in run.worker, so the worker here does not schedule it`);
@@ -198,7 +212,8 @@ export function checkTriggersText(text, path, { env = process.env, existsSync = 
 					if (typeof next !== "number") notes.push(`cron trigger "${schedulerId}": its pattern ${JSON.stringify(pattern)} has no next run, which BullMQ takes without a word: where a schedule with this id already exists the worker leaves it on its old pattern, and where none exists nothing is installed and the trigger never fires`);
 				}
 			}
-			if (schedules !== null) judgeJobPaths({ config, path, io, cwd, worker, notes });
+			if (schedules !== null && folders) judgeJobPaths({ config, path, io, cwd, worker, notes });
+			foldersUnjudged = !folders && schedules !== null;
 		}
 	} else if (counts.cron > 0) {
 		notes.push(`the worker here reads no triggers file (PI_TRIGGERS_FILE is unset), so ${counts.cron === 1 ? "its cron trigger is not" : `none of its ${counts.cron} cron triggers is`} scheduled on this host`);
@@ -207,7 +222,7 @@ export function checkTriggersText(text, path, { env = process.env, existsSync = 
 	// The receiver's alone (issue #994): the poller and the watch collector load the file without the rule.
 	for (const missing of watchSecretsMissing(sources, env)) refusals.push({ readers: ["receiver"], reason: `watch source "${missing.source}" needs its signing secret ${missing.secretEnv}, which is unset or blank here` });
 	judgeServeSecret({ document, env, collects, refusals });
-	return { ok: refusals.length === 0, counts, readers, refusals, notes, locks, thinking, off };
+	return { ok: refusals.length === 0, counts, readers, refusals, notes, locks, thinking, off, ...(folders ? {} : { foldersUnjudged }) };
 }
 
 /**

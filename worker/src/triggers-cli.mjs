@@ -129,8 +129,10 @@ const rowText = ({ index, type, name }) => `row ${index + 1} (${type}${name === 
  * `text`, when given, is the file in hand (the console's Check a whole triggers file, issue #1359): it is judged as if it
  * stood at `file`, else at the deployment's own triggers file, which it would replace, and nothing reads it from disk. The
  * file there now is still read for one fact, whether a watch collector runs on it, since the text in hand is not it.
+ * `folders` false leaves the folders the file names unjudged on this machine (`checkTriggersText`'s), for a reader who may not
+ * learn the host's layout.
  */
-export async function judgeDeploymentTriggers({ file = undefined, text: inHand = undefined, env = process.env, cwd = process.cwd(), platform = process.platform, readEnv = (p) => readFileSync(p), readText = (p) => readFileSync(p, "utf8"), existsSync = fsExistsSync, now = Date.now, check = checkTriggersText, secrets: only = null } = {}) {
+export async function judgeDeploymentTriggers({ file = undefined, text: inHand = undefined, folders = true, env = process.env, cwd = process.cwd(), platform = process.platform, readEnv = (p) => readFileSync(p), readText = (p) => readFileSync(p, "utf8"), existsSync = fsExistsSync, now = Date.now, check = checkTriggersText, secrets: only = null } = {}) {
 	// One read of the deployment `.env` for both halves, so the two cannot be judged from two different files.
 	const envPath = join(cwd, ".env");
 	let envRead;
@@ -198,7 +200,7 @@ export async function judgeDeploymentTriggers({ file = undefined, text: inHand =
 		const here = envFile instanceof Error ? [] : resolveServiceEnv({ env, file: envFile, keys }).shellOnly.filter((key) => env[key] !== "");
 		return here.length > 0 ? { problem: `${listed(here)} ${here.length === 1 ? "is" : "are"} set in this shell and not in ${envPath}` } : { env: Object.fromEntries(keys.filter((key) => typeof read.env[key] === "string").map((key) => [key, read.env[key]])) };
 	};
-	return { path, text, settingsOf, result: check(text, path, { env: { ...judged, ...secrets.env }, existsSync, cwd, now, currentCollects }) };
+	return { path, text, settingsOf, result: check(text, path, { env: { ...judged, ...secrets.env }, existsSync, cwd, now, currentCollects, ...(folders ? {} : { folders }) }) };
 }
 
 /** The files a proof of what never takes effect reads, as a sentence names each. */

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { judgeDeploymentTriggers, triggersNeverOf } from "../src/triggers-cli.mjs";
@@ -79,4 +79,44 @@ test("the judge finds the triggers file by a leaf: doctor re-exports the same fu
 	assert.doesNotMatch(source, /["']\.\/doctor\.mjs["']/);
 	const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
 	assert.equal(pkg.exports["./triggers-cli"], "./src/triggers-cli.mjs");
+});
+
+test("with folders off, nothing of the folders a file names is looked for on this machine, and the answer says so", async () => {
+	const cwd = deployment({ "triggers.json": { triggers: [LABEL] }, ".env": "GITHUB_INGEST=poll\nPOLL_REPOS=o/r\nPI_TRIGGERS_FILE=triggers.json\n" });
+	const text = JSON.stringify({ triggers: [{ on: { type: "cron", id: "nightly", pattern: "0 3 * * *" }, run: { kind: "local", folder: "/no/such/folder-1359", flow: "tidy", task: "t" } }] });
+	const looked = [];
+	const existsSync = (p) => (looked.push(p), false);
+	const judge = (folders) => judgeDeploymentTriggers({ text, folders, env: { HOME: cwd }, cwd, platform: "linux", now, existsSync, readText: (p) => readFileSync(p, "utf8"), readEnv: (p) => readFileSync(p) });
+	const judgedHere = await judge(true);
+	assert.match(judgedHere.result.refusals.map((r) => r.reason).join("\n"), /run\.folder does not exist: \/no\/such\/folder-1359/);
+	assert.equal(judgedHere.result.foldersUnjudged, undefined, "the command line's answer is as it was");
+	looked.length = 0;
+	const unjudged = await judge(false);
+	assert.deepEqual(unjudged.result.refusals, []);
+	assert.equal(unjudged.result.foldersUnjudged, true);
+	assert.ok(!looked.includes("/no/such/folder-1359"), "the folder the text names is not looked for");
+});
+
+test("with folders off, a job path is not judged against the folders this deployment keeps private", async () => {
+	const cwd = deployment({ "triggers.json": { triggers: [LABEL] }, ".env": "GITHUB_INGEST=poll\nPOLL_REPOS=o/r\nPI_TRIGGERS_FILE=triggers.json\n" });
+	mkdirSync(join(cwd, "egress-private"));
+	// A local run in the deployment's own folder: its job path holds the private endpoint folders.
+	const text = JSON.stringify({ triggers: [{ on: { type: "cron", id: "nightly", pattern: "0 3 * * *" }, run: { kind: "local", folder: cwd, flow: "tidy", task: "t" } }] });
+	const judge = (folders) => judgeDeploymentTriggers({ text, folders, env: { HOME: cwd }, cwd, platform: "linux", now, readText: (p) => readFileSync(p, "utf8"), readEnv: (p) => readFileSync(p) });
+	assert.match((await judge(true)).result.refusals.map((r) => r.reason).join("\n"), /egress-private/);
+	const unjudged = await judge(false);
+	assert.deepEqual(unjudged.result.refusals, []);
+	assert.equal(unjudged.result.foldersUnjudged, true);
+});
+
+test("a cap above this deployment's carries the rule and the two amounts, as a page says them", async () => {
+	const cwd = deployment({ "triggers.json": { triggers: [LABEL] }, ".env": "GITHUB_INGEST=poll\nPOLL_REPOS=o/r\nPI_TRIGGERS_FILE=triggers.json\nPI_MAX_COST_USD=8\n" });
+	const text = JSON.stringify({ triggers: [LABEL, { ...LABEL, on: { type: "label", any: ["pi:big"] }, run: { ...LABEL.run, maxCostUsd: 9 } }] });
+	const { answer } = await judged(cwd, text);
+	const refusal = answer.result.refusals.find((r) => r.readers.includes("worker"));
+	assert.match(refusal.reason, /index 1/, "the reason stays the loader's");
+	assert.deepEqual(refusal.cap, { index: 1, usd: "9.00", deploymentUsd: "8.00" });
+	// Any other refusal carries none.
+	const other = await judged(cwd, "{");
+	assert.ok(other.answer.result.refusals.every((r) => r.cap === undefined));
 });
