@@ -1,6 +1,6 @@
 New task, as a goal: the goal in a person's words for one project, its tasks in order with each text to read, where each goes on the roadmap, the preview, what became of each, and the plan's record.
 
-**Planned (#1310).** Not built. Drawn in the one layout #1352 decided on 9 Dec.
+**Built (#1310)**, at `/tasks/new?goal=1` and, after Confirm, the plan's own address (`&project=<id>&plan=<id>`), light and dark, with the plan in short and the mark from a plan on the project's Roadmap (today's Roadmap tab, until WorkRoadmap is built). Not yet in the console: Home's Coming up naming a plan's date (WorkHome), Change it in the form on the Assistant's card, and drive waiting until what a task needs has closed, which is #1310's next part with the review on any automation.
 
 **How a person uses it.**
 - **Where**: `/tasks/new?goal=1`, the second tab of New task (WorkNewTask). `?project=` opens it on a project, and after Confirm the address keeps the plan, so a reload and a link show what became of it.

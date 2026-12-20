@@ -1745,7 +1745,7 @@ def newtask_states(id_="p-wn-states"):
         state_tile(None, "Its automation has No limit", "Limit says No limit, and what is left: this deployment&#39;s cap for one run, $10.00 (PI_MAX_COST_USD), which applies wherever it is set; a plan&#39;s window; the idle limit; Stop. No limit lifts only the automation&#39;s own cap and turns (#1456).", ""),
         state_tile("fix", "Not a git folder", "The folder billing-jobs is not a git folder, so there is nothing to copy or to compare. Run git init there and commit, or keep the task on a forge.", ""),
         state_tile(None, "A viewer, or a read-only console", "New task is not drawn: only an operator adds one, on a console that takes changes.", ""),
-        state_tile(None, "A goal, as several tasks", "Waits for #1310: a goal for one project, as up to 8 tasks in order, written by hand or with the Assistant. One Confirm makes their issues and places them; you start each, or the project&#39;s drive does where its real starts are on (WorkGoal).", "")])
+        state_tile(None, "A goal, as several tasks", "The second tab (#1310, WorkGoal): a goal for one project, as up to 8 tasks in order, written by hand or with the Assistant. One Confirm makes their issues and places them; you start each, or the project&#39;s drive does where its real starts are on.", "")])
     return wcard("New task in its other states", f'<div class="stts">{tiles}</div>', id_=id_)
 
 

@@ -930,8 +930,8 @@ P12 = ("**Planned (#1359).** Not built. Decided by the owner on 9 Dec: one layou
        "Drawn whole on 15 Dec, so the page can be built from this card alone.")
 BUILT12 = {"WorkAutomation": " Follow-ups (#1309) is built, on today's trigger page.", "WorkAutomationEdit": " Follow-ups (#1309) and When it asks (#1242) are built, on the Edit tab of an automation's page (#1359), with Every field and Who and what it trusts at its foot."}
 # Issue #1359: the page this card draws, in the console.
-B12A = ("**Built (#1359)**, at `/automation/triggers/<row>` with its Tasks and Merging tabs, light and dark, Copy the triggers file on a held schedule with it. "
-        "Not yet in the console: the chain's counts (#1310), Delivered (#1308) and What its jobs hold (#1311, #1320), each a tile that names its issue. "
+B12A = ("**Built (#1359)**, at `/automation/triggers/<row>` with its Tasks and Merging tabs, light and dark, Copy the triggers file on a held schedule with it, and its chain's counts over 30 days by #1310. Not yet in the console: "
+        "a review of its own on an automation with no merge grant (`run.review`, #1310's next part), Delivered (#1308) and What its jobs hold (#1311, #1320), each a tile that names its issue. "
         "Its Edit tab holds the trigger page's cards until WorkAutomationEdit is built.")
 # Issue #1359 row 4: the History tab, in the console.
 B12H = ("**Built (#1359)**, at `/automation/triggers/<row>/history`, light and dark, Fire now on another machine's schedule with it. "
