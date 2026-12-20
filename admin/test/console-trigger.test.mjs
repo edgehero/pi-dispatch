@@ -113,7 +113,9 @@ test("unloaded trigger files show the newest named doctor result and never fabri
  const page=String(await triggerGolden({invalid:true,page:"trigger-history"}));
  assert.match(page,/trigger 5: once needs number/);assert.match(page,/build3/);assert.match(page,/2m ago/);
  assert.doesNotMatch(page,/0 jobs in view would be refused|Jobs in line now:\s*none in view/);
- assert.doesNotMatch(page,/the queue could not be read/,"the queue read fine: it is the row that is not known");assert.doesNotMatch(page,/No runs were found|runs in the last 24 hours/,"nor of its runs, which no row can be matched to");assert.match(page,/cannot be checked here/);
+ assert.doesNotMatch(page,/the queue could not be read/,"the queue read fine: it is the row that is not known");assert.doesNotMatch(page,/No runs were found|runs in the last 24 hours|Last 24 hours/,"nor of its runs, which no row can be matched to");
+ // Issue #1359 row 4: History draws the one card every tab draws for a row it cannot show, and nothing of a queue it cannot match.
+ assert.match(page,/No such row/);assert.doesNotMatch(page,/In line|When a change would refuse a job in line/);
 });
 test("editor refusal examples are the shared planner's exact sentences and the refusal golden marks the actual field",async()=>{
  const { triggerRefusalExamples }=await import("../src/console/panels/trigger.mjs");

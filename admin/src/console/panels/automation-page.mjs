@@ -111,10 +111,10 @@ const agentOf = (view) => view?.role === "agent";
 const code = (text) => html`<code class="wf-mono">${text}</code>`;
 const span = (text) => html`<span class="code">${text}</span>`;
 /** A card in the WorkAutomation card's frame: its head (title, its ?, a sub line, an end) and its body. */
-const wfCard = ({ title, help = null, sub = null, end = null, body }) => html`<div class="wf-card"><div class="wf-card__h"><h2>${title}</h2>${help === null ? null : ui.tip(help)}${sub === null ? null : html`<span class="wf-card__sub">${sub}</span>`}${end === null ? null : html`<span class="wf-card__end">${end}</span>`}</div>${body}</div>`;
+export const wfCard = ({ title, help = null, sub = null, end = null, body }) => html`<div class="wf-card"><div class="wf-card__h"><h2>${title}</h2>${help === null ? null : ui.tip(help)}${sub === null ? null : html`<span class="wf-card__sub">${sub}</span>`}${end === null ? null : html`<span class="wf-card__end">${end}</span>`}</div>${body}</div>`;
 /** A state tile: its mark, its word and its sentence, and what may follow it. */
-const tile = (title, text, mark = ui.mark(), more = null) => html`<article class="stt">${mark}<div><b>${title}</b><p>${text}</p>${more}</div></article>`;
-const props = (rows) => html`<dl class="wf-props">${rows.map(([k, v]) => html`<div><dt>${k}</dt><dd>${v}</dd></div>`)}</dl>`;
+export const tile = (title, text, mark = ui.mark(), more = null) => html`<article class="stt">${mark}<div><b>${title}</b><p>${text}</p>${more}</div></article>`;
+export const props = (rows) => html`<dl class="wf-props">${rows.map(([k, v]) => html`<div><dt>${k}</dt><dd>${v}</dd></div>`)}</dl>`;
 
 // ---- which automation -------------------------------------------------------------------------------------------------------
 
@@ -417,12 +417,14 @@ export function noRowCard(view) {
 
 /**
  * Where a row of What applies is changed: a link for an operator, its words for anyone else. A row the automation's own entry
- * sets (#1359): its forms are on its Edit and History tabs now, not on the
+ * sets (#1359): its forms are on its Edit tab and a one-shot's Arm again on History, not on the
  * Overview, the reader's "the rule itself". Each row by its key, to the card that holds its form; its switch is in every tab's head.
  */
 const RULE_FORMS = Object.freeze({
   off: null,
-  once: ["trigger-history", "p-trigger-kinds"], "one-run": ["trigger-history", "p-trigger-gets"], image: ["trigger-history", "p-trigger-gets"], secrets: ["trigger-history", "p-trigger-gets"],
+  // Issue #1359 row 4: a one-shot's Arm again on History (`p-wah-other`); the form of what its jobs get, and Set by a person here,
+  // on the Edit tab.
+  once: ["trigger-history", "p-wah-other"], "one-run": ["trigger-edit", "p-trigger-gets"], image: ["trigger-edit", "p-trigger-run"], secrets: ["trigger-edit", "p-trigger-run"],
   venue: ["trigger-edit", "p-trigger-edit"],
 });
 function setInHtml(view, setIn, key = null) {

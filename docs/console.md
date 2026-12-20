@@ -935,9 +935,9 @@ opens the page it pointed at.
 | `/automation/check` | [Check an event](#check-an-event): which automation an event would start and why the others would not, what its task would meet now, what never takes effect, and a whole triggers file checked before it replaces the one in use. Read only, for every role and on a read-only console. |
 | `/automation/triggers/<row>` | One automation's Overview ([An automation's page](#an-automations-page)): what it does in a sentence with its On switch, what of it needs you, a schedule held or served nowhere, its chain, [what applies](#what-applies) to its jobs, its follow-ups and its merging in short. |
 | `/automation/triggers/<row>/tasks` | Its Tasks tab: the tasks its runs worked on, in lanes three by two with Needs you first or as a list (`?as=list`), open ones, all (`?show=all`) or those its follow-ups handed to a person (`?show=came`). |
-| `/automation/triggers/<row>/edit` | Its Edit tab: its name, what starts it, its follow-ups' form, its council, what it runs, every field and who and what it trusts; for an operator the forms. |
+| `/automation/triggers/<row>/edit` | Its Edit tab: its name, what starts it, its follow-ups' form, its council, what it runs, the form of [what its jobs get](#what-a-triggers-jobs-get), every field and who and what it trusts; for an operator the forms. |
 | `/automation/triggers/<row>/merging` | Its Merging tab ([Its Merging tab](#its-merging-tab)): its merge grant, the gate's decisions, Stop all merging and Resume, what merging stands on, the floor. |
-| `/automation/triggers/<row>/history` | Its History tab: its runs, [what its jobs get](#what-a-triggers-jobs-get) on each host, its other kinds with Fire now (with an optional **Run after** date) and Before you change it with Delete. |
+| `/automation/triggers/<row>/history` | Its History tab ([Its History tab](#its-history-tab)): its last 24 hours and its runs, what waits in line, how it starts (a schedule's hours and Fire now, with an optional **Run after** date), a one-shot or a command, what a change does to a job in line, what its jobs get on each machine, and Delete. |
 | `/automation/triggers/new` | Operators only: add a trigger, with the forge words and venue capabilities beside the form. |
 | `/automation/watch?rule=<rule>` | Watch: the sources, the rules with their findings today and the cooldowns running, and one rule's findings with each decision, what it led to and its cooldown, read fresh with Reload ([Watch](watch.md)). |
 | `/automation/watch/board?rule=<rule>&finding=<finding>` | A rule's board, the issue a finding keeps and its decision models, and with `finding` one finding's story, how sure its decision was and, for an operator, its evidence ([Watch decisions](watch-decisions.md)). |
@@ -4215,7 +4215,7 @@ Secret values and resolver references never appear.
 
 Open a trigger to see [its own page](#an-automations-page): its Overview, and the tabs that hold what starts it, who may
 fire it, its last 24 hours and last five runs, jobs in line, [what its jobs get](#what-a-triggers-jobs-get), the other run
-fields and their defaults, sandbox capabilities and the effect of a change on queued jobs. Before you change it names each job in line a host would refuse now, in the words of
+fields and their defaults, sandbox capabilities and the effect of a change on queued jobs. History's In line names each job in line a host would refuse now, in the words of
 the edit preview: as `trigger-skew (run.mcp)` for a field it lacks, as `wait-skew (its wait conditions)` for its wait
 conditions, as `model-selection-policy-changed (its model pool)` where the file no longer holds or
 allows the random pool it was queued with, as `question-policy-changed (the trigger that asked its question)` for the run
@@ -4251,8 +4251,8 @@ off says so first, under What starts it, and the rest of its page stays what its
 
 An automation's page (issue #1359, the WorkAutomation card) is at `/automation/triggers/<row>` and has five tabs: Overview,
 Tasks, Edit, Merging and History. Every tab keeps a run's `?becauseRun=` where a refusal sent you, and the address it had
-before, `/config/trigger?index=`, still redirects to the Overview. History and Edit hold the trigger page's cards as they
-were until their own cards are built (#1359 rows 4 and 5); the Overview links to them.
+before, `/config/trigger?index=`, still redirects to the Overview. Edit holds the trigger page's cards as they were until
+its own card is built (#1359 row 5), with the form of what its jobs get; the Overview links to both.
 
 Its head says what it does in one sentence, as the Automations list does ("When an issue is labelled `pi:fix`, pi runs
 **fix**."), with the projects it has run in. An operator has its On switch there, which applies at once with an Undo
@@ -4303,6 +4303,47 @@ person writes it. Merge classes wait for #1315.
 The Tasks tab is [Tasks](#tasks) for this automation alone: its lanes three by two with Needs you first, or its list. The
 Overview's Came to you opens it kept to the tasks its follow-ups handed to a person (`?show=came`).
 
+#### Its History tab
+
+The History tab (the WorkAutomationHistory card) answers "why did it do that?" in two halves, what happened and what a job
+would get, with Delete at its foot. In order:
+
+- **The last 24 hours** in four numbers, each the sum of the runs listed under them: the runs that started in the day,
+  completed, still asking a person, and what they paid with how many ran on plans. A run history that was not read reads
+  Not known, never none; a fleet mirror that did not answer beside runs this machine read makes each a floor ("at least").
+- **Its last runs**: the runs that started in the day, newest first, else its last five, each with its task (an operator
+  reads its title), how it ended with its reason's sentence (a viewer reads the outcome alone), when it started, and what it
+  paid or which plan carried it; All in Runs opens them by the filter Runs takes for it. A file the snapshot could not use
+  gives the page its row, and the card says no run can be matched to it.
+- **In line**: each job in line with the worker's own sentence for why it waits, a job a change already refuses with its
+  word (`trigger-skew`, `wait-skew`, `model-selection-policy-changed` and the worker's other reasons, as the edit preview words
+  them), and a floor where the queues were not all read.
+- **How it starts**: a label automation starts when its label is added, and New task makes a task with it; a comment, a
+  pull request, an issue and a finding each say theirs. A schedule has **Its schedule** in its place (its pattern in its
+  machines' zone, the machine with its folder, its next fires, its health: On time, Overdue, Not known, Never again or Not
+  installed, and its stalls of the cap) and **Fire now** with Run after (`trigger-fire`, its paid preview unchanged). A
+  schedule another machine serves says so, and Start now there waits for #1359's work on other machines.
+- **A one-shot, or a command**: a spent one-shot with **Arm again** (`trigger-arm`); a command's current generation and the
+  follow-up that waits for its quiet, which an operator can cancel.
+- **When a change would refuse a job in line**, while something of it is in line: the three words above, the jobs in line,
+  and what holds a queued job to its automation as it stands (merge permission, a random pool, a question, its gates).
+- **What its jobs get, on each machine**: one line, a machine that would refuse its jobs first (`mcp-server-unknown` for a
+  server it names that is not on, `backend-unblessed` for a venue a machine does not run), else one that differs and how,
+  else the same on all of them; opened, a row per kind (pi and the image, the model with its pool's kind, cap and allowance,
+  the skill with doctor's answer, extensions, MCP servers, tools, secrets as a count, its sandbox) with what the file says,
+  each machine's own answer marked the same, only here, differs or unknown, and what its newest run that kept a record had.
+  Change it opens the form on the Edit tab, Ask each machine again opens Fleet, and Prepare a sandbox as this automation
+  opens Sandboxes with it chosen.
+- **Delete this automation** (`automation-delete`, a person's alone: no tool, no agent token, no card of the fleet chat). It
+  has no Undo, so its preview holds every line it deletes, with Copy, and names the tasks in line it cancels, what finishes,
+  the rows it renumbers and its merge grant, audited as `trigger-delete`. A page drawn over another entry, or a file changed
+  since the preview, is refused before anything is written. Its Confirm writes the file and then cancels each task in line
+  through the queued cancel's own check, each held to what the preview found; one that started since is said and not
+  cancelled. Pasting its lines on New automation waits for #1456.
+
+A viewer reads the runs, their outcomes and costs and every row of what its jobs get, with no reason code, title or button.
+An agent token reads ids, outcomes, times and counts, and no row of what its jobs get. A read-only console draws no button.
+
 Add a trigger opens a structured editor for cron, label, comment, pull request and issue triggers. Only blessed
 venues and the forges whose events reach this deployment are offered: a forge whose webhook secret is set, and GitHub
 where a new GitHub trigger would fire, by its webhook or, under `GITHUB_INGEST=poll` or `both`, by the poller. A
@@ -4322,7 +4363,7 @@ job image and the skills folder each have a box, every other key but `run.kind` 
 `trigger-run-set`, a person's alone, with a widening said on its own line and an Undo ([triggers](triggers.md#editing-and-firing-from-the-console)).
 A trigger's thinking level (`run.thinkingLevel`) shows there only where the file sets one; raising it is said as more
 spend, and a re-run's preview names it ([thinking level](triggers.md#thinking-level)).
-A spent one-shot has **Arm again** on its Other kinds card (`trigger-arm`). A random pool's weights are typed beside each
+A spent one-shot has **Arm again** on its History tab (`trigger-arm`). A random pool's weights are typed beside each
 candidate on What its jobs get. Elsewhere, a person changes the role map on Models (`model-role-edit`), a resident's entry
 one field at a time on its page and its pages with one button (`resident-edit`), watch rules and sources on Watch
 (`watch-rule-set`, `watch-source-set`), the answer rules on their own page (`answer-rule-set`, never a tool), a project's limits on
@@ -4339,7 +4380,8 @@ not there says that in a line. Viewers read it too.
 
 ### What a trigger's jobs get
 
-**What its jobs get** (`p-trigger-gets`, above What it runs) says what a job of this trigger would start with on each host
+**What its jobs get** (`p-trigger-gets`, on the Edit tab under What it runs since #1359 row 4; History draws it on each machine
+as a table, `p-wah-gets`) says what a job of this trigger would start with on each host
 it runs on, and it is where a person changes that. It reads three sources and never lets one read as another: the triggers
 file says what the next job gets, what each host's last doctor run published (`doctor:loads:<name>`) says what that host
 can load, and a run's record says what that run had ([What a run loaded](#what-a-run-loaded)). The repository's part is
@@ -4522,7 +4564,7 @@ this write takes the stamp off." A `"version": 1`, or one the loader cannot read
 | A row the file did not give back | The last read, and no form. | This page could not read this trigger's row from the file, so it shows the last read and offers no change. Reload to try again. |
 | A triggers file a newer release wrote, or one the page cannot read | No card. What starts it says that the file does not load, or that it cannot be read and the error's code. | |
 | A triggers file the worker refuses that the page can still read: a key with no stamp, a row that is no trigger, a value the loader refuses | The card, from what the file holds, with its form, so the row can be fixed here, and every pill `unknown`. Before you change it says the file does not load, by what doctor last published of it or that doctor names why. | The worker refuses this file as it stands, so the rows say what it holds, not what a job gets. |
-| A page whose Valkey read failed | The card, from the file it read, and no form: it says Valkey could not be read, so the page offers no change. Before you change it says what is unread. | The rows say what the next job gets, from the triggers file. The run history could not be read just now, so this says nothing of what its runs had. |
+| A page whose Valkey read failed | The card, from the file it read, and no form: it says Valkey could not be read, so the page offers no change. History's runs say what is unread. | The rows say what the next job gets, from the triggers file. The run history could not be read just now, so this says nothing of what its runs had. |
 | A page reached from a refused run | The form and this line, because the page's banner links other changes to that refusal. | A change made on this card is not linked to that run's refusal. |
 
 **What a tool cannot reach.** `trigger-environment-edit` is a person's action (`rule("person", ...)`): only the console's own

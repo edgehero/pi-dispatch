@@ -38,12 +38,13 @@ const STARTED = { ...RUN, triggerIndex: 0, triggerType: "label" };
  */
 const CHANGE_PAGES = [["trigger", "index=0", "triggers file"], ["trigger-edit", "index=0", "triggers file"], ["trigger-edit", "index=1", "triggers file"], ["trigger-history", "index=0", "triggers file"], ["trigger-history", "index=1", "triggers file"], ["trigger-add", "", "triggers file"], ["automation", "", "triggers file"], ["project", "id=web", "projects file"], ["models", "", "triggers file"]];
 /** What an operator is offered where every read answers: each page's change forms by their action, and the Add button. */
-const EDIT_FORMS = ["trigger-edit", "trigger-name", "trigger-off", "trigger-run-set", "trigger-run-set", "trigger-run-set", "trigger-run-set"];
-/** Its History tab: what its jobs get, changed in place, and Before you change it, which deletes its row. */
-const HISTORY_FORMS = ["trigger-delete", "trigger-environment-edit", "trigger-off"];
+/** Its Edit tab: its fields, and what its jobs get, changed in place (moved here from History by #1359 row 4). */
+const EDIT_FORMS = ["trigger-edit", "trigger-environment-edit", "trigger-name", "trigger-off", "trigger-run-set", "trigger-run-set", "trigger-run-set", "trigger-run-set"];
+/** Its History tab: Delete at its foot (the WorkAutomationHistory card), and its switch in the head. */
+const HISTORY_FORMS = ["automation-delete", "trigger-off"];
 const OFFERED = { "trigger?index=0": ["trigger-off"], "trigger-edit?index=0": EDIT_FORMS, "trigger-edit?index=1": EDIT_FORMS, "trigger-history?index=0": HISTORY_FORMS, "trigger-history?index=1": HISTORY_FORMS, "trigger-add?": ["trigger-add", "trigger-add"], "automation?": ["trigger-off", "trigger-off", "trigger-off"], "project?id=web": ["council-settings", "limit-add", "project-delete", "project-edit", "project-follow-ups"], "models?": ["model-role-edit"] };
 /** How often a page says it offers no change: once where each form, or group of forms, would have been. */
-const SAID = { trigger: 1, "trigger-edit": 1, "trigger-history": 1, "trigger-add": 1, automation: 1, project: 2, models: 1 };
+const SAID = { trigger: 1, "trigger-edit": 2, "trigger-history": 1, "trigger-add": 1, automation: 1, project: 2, models: 1 };
 const between = (words, from, to) => { const at = words.indexOf(from); const end = at < 0 ? -1 : words.indexOf(to, at); return at < 0 ? "" : words.slice(at, end < 0 ? at + 600 : end); };
 const actionsOf = (whole) => [...whole.matchAll(/data-action="([a-z-]+)"/g)].map((m) => m[1]).sort();
 const addButton = (whole) => /<a class="btn btn--primary" href="\/automation\/triggers\/new">/.test(whole);
@@ -152,26 +153,28 @@ test("the trigger card's image, extensions and MCP rows say the hosts were not r
   // Valkey down: the doctor runs and the live hosts could not be read. The local row has no forge server, so its MCP
   // row is the sentence; the same for a viewer, whose card is the same view.
   for (const role of ["operator", "viewer"]) {
-    const down = await drawn("trigger-history", "index=1", on(DOWN()), role);
+    const down = await drawn("trigger-edit", "index=1", on(DOWN()), role);
     assert.deepEqual([said(down, UNREAD), said(down, NO_HOST)], [[true, true, true], [false, false, false]], role);
     // A server the row names: how it is defined is the hosts' to say, and they were not read.
-    const named = await drawn("trigger-history", "index=2", on(DOWN()), role);
+    const named = await drawn("trigger-edit", "index=2", on(DOWN()), role);
     assert.deepEqual(said(named, [W.serverUnread, "no host says how it is defined"]), [true, false], role);
   }
   // Every read answering, and no host: "no host says" is the read's answer.
-  const none = await drawn("trigger-history", "index=1", on({ redis: healthy() }), "operator");
+  const none = await drawn("trigger-edit", "index=1", on({ redis: healthy() }), "operator");
   assert.deepEqual([said(none, UNREAD), said(none, NO_HOST)], [[false, false, false], [true, true, true]]);
-  assert.deepEqual(said(await drawn("trigger-history", "index=2", on({ redis: healthy() }), "operator"), [W.serverUnread, "no host says how it is defined"]), [false, true]);
+  assert.deepEqual(said(await drawn("trigger-edit", "index=2", on({ redis: healthy() }), "operator"), [W.serverUnread, "no host says how it is defined"]), [false, true]);
 });
 
 test("a run mirror that did not answer makes a trigger's and a project's counts floors and its history unread; a mirror that answered, or is off, does not", async () => {
   // The mirror did not answer: this host's one run is a floor, and so is its spend.
   const cut = await drawn("trigger-history", "index=0", on(MIRROR_ONLY()), "operator");
   assert.deepEqual([cut.data.triggerDetail.historyIncomplete, cut.data.triggerDetail.historyUnread, cut.data.triggerDetail.count24h], [true, true, 1]);
-  assert.match(cut.words, /at least 1 run in the last 24 hours · at least \$0\.00 metered spend/);
+  // Issue #1359 row 4: History's day (`p-wah-day`), each number a floor.
+  assert.match(cut.words, /Last 24 hours at least 1 run started .*Paid at least \$0\.00/);
   // With no run found the card and its table say the history was not read, never that no runs were found.
   const none = await drawn("trigger-history", "index=1", on(MIRROR_ONLY()), "operator");
-  assert.match(none.words, /at least 0 runs in the last 24 hours/);
+  // The card's "The run history is unread": with no run of it read, the day is not known, never none.
+  assert.match(none.words, /Last 24 hours Not known runs started/);
   assert.ok(none.words.split(W.historyUnread).length - 1 >= 2 && !none.words.includes("No runs were found in the available history."), "what its jobs get, and the runs it started");
   // A mirror that stops answering between two loads: the day's fold is kept from the load before, read whole, and
   // the list beside it is the one read that says the mirror did not answer. The counts are floors all the same.
@@ -184,7 +187,7 @@ test("a run mirror that did not answer makes a trigger's and a project's counts 
   assert.match(after.data.snapshot.runMirror, /^unreachable/);
   assert.equal(after.data.snapshot.parkedUnreachable ?? null, null, "the fold is the one read before");
   assert.deepEqual([after.data.triggerDetail.historyIncomplete, after.data.triggerDetail.historyUnread], [true, true]);
-  assert.match(after.words, /at least 0 runs in the last 24 hours · at least \$0\.00 metered spend/);
+  assert.match(after.words, /Last 24 hours Not known runs started/);
   const project = await drawn("project", "id=web", on(MIRROR_ONLY()), "operator");
   assert.equal(project.data.projectView.historyIncomplete, true);
   assert.match(project.words, /Trigger 1 .{0,80}at least 1 run /);
@@ -193,13 +196,13 @@ test("a run mirror that did not answer makes a trigger's and a project's counts 
   for (const [name, state] of [["the mirror answered", { redis: mirroring([FAR]) }], ["the mirror is off", { redis: healthy(HOST) }]]) {
     const whole = await drawn("trigger-history", "index=0", on(state), "operator");
     assert.deepEqual([whole.data.triggerDetail.historyIncomplete, whole.data.triggerDetail.historyUnread], [false, false], name);
-    assert.match(whole.words, / 1 run in the last 24 hours · \$0\.00 metered spend/, name);
-    assert.ok(!whole.words.includes(W.historyUnread) && !/at least 1 run in the last 24 hours/.test(whole.words), name);
+    assert.match(whole.words, /Last 24 hours 1 run started .*Paid \$0\.00/, name);
+    assert.ok(!whole.words.includes(W.historyUnread) && !/Last 24 hours at least/.test(whole.words), name);
     const page = await drawn("project", "id=web", on(state), "operator");
     assert.match(page.words, /Trigger 1 .{0,80} 1 run /, name);
     assert.ok(!/Trigger 1 .{0,80}at least/.test(page.words), name);
     const empty = await drawn("trigger-history", "index=1", on(state), "operator");
-    assert.ok(empty.words.includes("No runs were found in the available history.") && / 0 runs in the last 24 hours/.test(empty.words) && !/at least 0 runs/.test(empty.words), name);
+    assert.ok(empty.words.includes("It never ran: no run of it is in the available history.") && /Last 24 hours 0 runs started/.test(empty.words) && !/Last 24 hours at least/.test(empty.words), name);
   }
 });
 
@@ -304,10 +307,11 @@ test("the sentence is true of its cause: a Valkey that did not answer, one that 
   const saysCode = (code, file = "triggers file") => `Valkey answered this page's read with ${code}, so this page offers no change. ${code} is a key of another type: the key holds another kind of value. Waiting does not change that: an operator has to remove or repair that key first. What a change to the ${file} would meet is not known: the hosts that read it, what runs and what waits.`;
   // Nothing answered.
   const silent = await drawn("trigger-edit", "index=0", on(DOWN()), "operator");
-  assert.deepEqual([deploymentUnreadWhy({ data: silent.data }), silent.words.split(says("silent")).length - 1], ["silent", 1]);
+  // Issue #1359 row 4: the Edit tab says it twice, where its fields' form and what its jobs get's form would be.
+  assert.deepEqual([deploymentUnreadWhy({ data: silent.data }), silent.words.split(says("silent")).length - 1], ["silent", 2]);
   // Valkey answered, with an error (a key of another type): the same rule, and its own words.
   const error = await drawn("trigger-edit", "index=0", on({ redis: failingKey(healthy(HOST), /^budget:/) }), "operator");
-  assert.deepEqual([error.data.snapshotFailure, deploymentUnreadWhy({ data: error.data }), error.words.split(saysCode("WRONGTYPE")).length - 1, error.words.includes("Valkey could not be read, so this page offers no change")], [{ kind: "error", code: "WRONGTYPE" }, "error", 1, false]);
+  assert.deepEqual([error.data.snapshotFailure, deploymentUnreadWhy({ data: error.data }), error.words.split(saysCode("WRONGTYPE")).length - 1, error.words.includes("Valkey could not be read, so this page offers no change")], [{ kind: "error", code: "WRONGTYPE" }, "error", 2, false]);
   assert.ok(!error.words.includes(`${saysCode("WRONGTYPE")} Reload to try again.`), "no reload over a cause that waiting does not end");
   assert.deepEqual(actionsOf(error.whole), [], "no form either");
   // The page's deadline cut the read of a Valkey that answers late: it could not read the deployment IN TIME.
@@ -328,11 +332,11 @@ test("the sentence is true of its cause: a Valkey that did not answer, one that 
 
 test("the card that says how a change applies has its own words for a page that could not read the deployment, and never calls a console that takes changes read-only", async () => {
   const how = (got) => between(got.words, "How a change applies", "A person, at the console.");
-  const down = await drawn("trigger-history", "index=0", on(DOWN()), "operator");
+  const down = await drawn("trigger-edit", "index=0", on(DOWN()), "operator");
   assert.ok(how(down).includes(`No change from this page just now. ${W.unreadHow}`) && !how(down).includes("Read only here") && !down.words.includes(W.readOnly), how(down));
   // A console that takes no change still says that, and a page that read the deployment says how to change it.
-  const well = await drawn("trigger-history", "index=0", on({ redis: healthy(HOST) }), "operator");
+  const well = await drawn("trigger-edit", "index=0", on({ redis: healthy(HOST) }), "operator");
   assert.ok(how(well).includes("Change it in place.") && !well.words.includes(W.unreadHow));
-  const viewer = await drawn("trigger-history", "index=0", on(DOWN()), "viewer");
+  const viewer = await drawn("trigger-edit", "index=0", on(DOWN()), "viewer");
   assert.ok(how(viewer).includes("Read only here.") && !viewer.words.includes(W.unreadHow));
 });

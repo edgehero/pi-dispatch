@@ -723,7 +723,7 @@ test("a console started while Valkey does not answer reads a trigger's page once
     assert.equal(frozen.status, 200, frozen.text.slice(0, 300));
     assert.ok(frozen.ms < 8_500, `drawn inside the page's deadline (${Math.round(frozen.ms)} ms)`);
     assert.match(wordsOf(frozen.text), UNREAD, "it says what it could not read");
-    assert.doesNotMatch(frozen.text, /data-action="trigger-delete"/, "and offers no change over a deployment it could not read");
+    assert.doesNotMatch(frozen.text, /data-action="automation-delete"/, "and offers no change over a deployment it could not read");
     c.front.thaw();
     const thawed = performance.now();
     let page = null;
@@ -735,7 +735,7 @@ test("a console started while Valkey does not answer reads a trigger's page once
     const ms = performance.now() - thawed;
     assert.doesNotMatch(wordsOf(page.text), UNREAD, `read whole after the thaw: ${(wordsOf(page.text).match(new RegExp(`[^.]{0,80}(?:${UNREAD.source})[^.]{0,60}`)) ?? [""])[0]}`);
     assert.ok(ms < 8_000, `within a few seconds of Valkey answering (${Math.round(ms)} ms)`);
-    assert.match(page.text, /data-action="trigger-delete"/, "with its forms again");
+    assert.match(page.text, /data-action="automation-delete"/, "with its forms again");
   }, {
     startFrozen: true,
     realClock: true,

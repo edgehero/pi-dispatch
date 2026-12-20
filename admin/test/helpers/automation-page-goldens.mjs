@@ -19,6 +19,7 @@ import { makeAppliesReader } from "../../src/applies-view.mjs";
 import { readTriggers } from "../../src/read-model.mjs";
 import { loadPageData, pagePanels, parsePageQuery, renderPage } from "../../src/console/pages.mjs";
 import { TASKS_NOW, tasksFleet, tasksSnapshot } from "./task-goldens.mjs";
+import { loadedField } from "./loaded-samples.mjs";
 
 const NOW = TASKS_NOW;
 const MIN = 60_000;
@@ -29,11 +30,13 @@ const ago = (ms) => NOW - ms;
 export const GRANT = Object.freeze({ mode: "shadow", from: ["label"], paths: ["docs/**", "src/export/**"], maxFiles: 10, maxLines: 300, checksWaitMinutes: 120, review: { flow: "review", maxCostUsd: "0.30" } });
 
 /** The automations of the card's story, by row: a schedule in a folder, Fix frontend issues, the comment rule, and a label rule with only its skill. */
-const entries = ({ grant = GRANT, off = false, mayMerge = false } = {}) => [
+const entries = ({ grant = GRANT, off = false, mayMerge = false, run = {}, once = null } = {}) => [
   { name: "Tidy the site folder", on: { type: "cron", id: "tidy-site", pattern: "0 4 * * *" }, run: { kind: "local", folder: "/srv/site", flow: "tidy", task: "PRIVATE TASK CANARY" } },
-  { name: "Fix frontend issues", ...(off ? { off: true } : {}), on: { type: "label", any: ["pi:frontend"] }, run: { kind: "github", flow: "frontend-fix", resume: true, awaitInput: true, maxCostUsd: "5.00", instructions: "This repo uses pnpm. Run pnpm test:ui before you push.\nNever edit generated files under src/gen.", ...(grant === null ? {} : { mergeGrant: grant }), ...(mayMerge ? { mayMerge: true } : {}) } },
+  { name: "Fix frontend issues", ...(off ? { off: true } : {}), on: { type: "label", any: ["pi:frontend"] }, run: { kind: "github", flow: "frontend-fix", resume: true, awaitInput: true, maxCostUsd: "5.00", instructions: "This repo uses pnpm. Run pnpm test:ui before you push.\nNever edit generated files under src/gen.", ...(grant === null ? {} : { mergeGrant: grant }), ...(mayMerge ? { mayMerge: true } : {}), ...run } },
   { name: "Answer @pi in comments", on: { type: "comment", phrase: "@pi" }, run: { kind: "github", flow: "fix", resume: true } },
   { on: { type: "label", any: ["pi:docs"] }, run: { kind: "github", flow: "docs-fix" } },
+  // Issue #1359 row 4: a one-shot of the story, armed or spent, for its History tab.
+  ...(once === null ? [] : [{ name: "Write the release notes", on: { type: "issue", action: ["closed"], number: 40, once: true, ...(once === "spent" ? { disarmed: { jobId: "gh-40a1", at: "2026-10-02T09:00:00.000Z" } } : {}) }, run: { kind: "github", flow: "release-notes" } }]),
 ];
 
 const folders = new Map();
@@ -81,7 +84,7 @@ const hostCron = (fp, count, tz = "Europe/Amsterdam") => ({ fpCron: fp, cronCoun
  * them, and each variant's state: a quiet window now (`quiet`), every machine's network proxy down (`proxy`), Valkey not answering for the
  * counters (`unread`), the machines' files apart (`apart`), a schedule nobody serves (`unserved`) or one another machine serves.
  */
-async function snapshotOf(path, { quiet = false, proxy = "ok", unread = false, apart = false, zones = false, installed = false } = {}) {
+async function snapshotOf(path, { quiet = false, proxy = "ok", unread = false, apart = false, zones = false, installed = false, records = null, history = true } = {}) {
   const base = await tasksSnapshot();
   const view = readTriggers({ triggersPath: path });
   const hosts = base.hostBudgets.map((h, i) => ({ ...h, image: "pi-job:5.7.3", version: "5.7.3", triggersVersion: "23", jobDataVersion: "26", settingsVersion: "2", pauseWindowsVersion: "1", credProviders: ["openrouter", "anthropic"], backends: { default: "local", blessed: ["local"] }, concurrency: "2", budgetRunning: String(Array.isArray(h.jobs) ? h.jobs.length : 0), usedMemMiB: "0", usedCpuCenti: "0", ...(zones && i === 1 ? hostCron("5be09a7d21c4f836", 1, "UTC") : hostCron("9f3a1c0d4b2e7a61", 1)) }));
@@ -92,8 +95,10 @@ async function snapshotOf(path, { quiet = false, proxy = "ok", unread = false, a
     triggers: view,
     triggerInstructions: { 1: "This repo uses pnpm. Run pnpm test:ui before you push.\nNever edit generated files under src/gen." },
     triggerTasks: { 0: "PRIVATE TASK CANARY" },
-    runs: [...RECORDS],
-    recordDetails: new Map(RECORDS.map((r) => [r.jobId, r])),
+    runs: [...(records ?? RECORDS)],
+    recordDetails: new Map((records ?? RECORDS).map((r) => [r.jobId, r])),
+    // A run mirror that did not answer: the run history is not read (issue #988).
+    ...(history ? {} : { runMirror: "unreachable (timeout)" }),
     recordsWhole: true,
     settings: { overlay: {} },
     hostBudgets: all,
@@ -141,13 +146,13 @@ const SESSIONS = Object.freeze({ operator: Object.freeze({ name: "ops", role: "o
  * One tab of the automation at `index` (its Overview by default) for `role`, over a variant of the story. Each panel it streams is
  * checked to be the page's own. `file` names the triggers file's variant, `state` the snapshot's, `merging` the gate's.
  */
-export async function drawAutomation({ page = "trigger", index = 1, role = "operator", readOnly = false, query = "", file = {}, state = {}, merging = {}, fire = null, zone = null } = {}) {
+export async function drawAutomation({ page = "trigger", index = 1, role = "operator", readOnly = false, query = "", file = {}, state = {}, merging = {}, fire = null, zone = null, hostLoads = null, skew = null } = {}) {
   const path = await deployment(JSON.stringify(file), file);
   const parsed = parsePageQuery(page, new URLSearchParams(`index=${index}${query === "" ? "" : `&${query}`}`));
   assert.ok(parsed.query, parsed.refusal);
   const snapshot = await snapshotOf(path, state);
   const deps = {
-    fleet: { ...tasksFleet(snapshot), followUpTotals: async () => ({ sent: 3, green: 2, would: { checks: 0, conflict: 0 }, wouldWeek: { checks: 0, conflict: 0 }, stopped: { "follow-up-repeat": 1 }, partial: false }) },
+    fleet: { ...tasksFleet(snapshot), ...(skew === null ? {} : { triggerSkew: async () => skew }), followUpTotals: async () => ({ sent: 3, green: 2, would: { checks: 0, conflict: 0 }, wouldWeek: { checks: 0, conflict: 0 }, stopped: { "follow-up-repeat": 1 }, partial: false }) },
     now: () => NOW,
     deployment: { folder: "pi-dispatch" },
     // The deployment's settings beside the file (none written: the overlay is empty) and its job cap, which caps a follow-up too.
@@ -156,6 +161,7 @@ export async function drawAutomation({ page = "trigger", index = 1, role = "oper
     mergeGate: gate(merging),
     applies: readerOf(path, state),
     scheduleZones: async () => (zone === null ? {} : { "tidy-site": zone }),
+    ...(hostLoads === null ? {} : { hostLoads: async () => hostLoads }),
     triggerFireCheck: async () => fire ?? { refusal: "Fire now could not be checked here." },
     triggerEditor: () => ({ defaults: { backend: "local", maxTurns: 30, mayMerge: false, privateEndpoints: "none", packages: true, models: "unrestricted", maxCostUsd: "8.00" }, backends: [{ name: "local", serves: { liveTranscript: "yes", steering: "yes", recovery: "yes", sandboxShell: "yes" } }], forges: ["github"], flows: [{ name: "frontend-fix", tier: "repository" }] }),
   };
@@ -189,10 +195,55 @@ export const AUTOMATION_DRAW = Object.freeze({
   "automation-no-grant.operator": () => drawAutomation({ page: "trigger-merging", file: { grant: null } }),
   "automation-edit.operator": () => drawAutomation({ page: "trigger-edit" }),
   "automation-edit.viewer": () => drawAutomation({ page: "trigger-edit", role: "viewer" }),
-  "automation-history.operator": () => drawAutomation({ page: "trigger-history" }),
   "automation-schedule-unserved.operator": () => drawAutomation({ index: 0 }),
   "automation-schedule-held.operator": () => drawAutomation({ index: 0, state: { apart: true, zones: true, installed: true } }),
   "automation-schedule-elsewhere.operator": () => drawAutomation({ index: 0, state: { installed: true }, fire: { refusal: "This cron trigger is served on another host. Fire it from that host's console. Nothing was queued.", why: "elsewhere" }, zone: { zone: "Europe/Amsterdam", hosts: ["mini2"] } }),
 });
 
-export const AUTOMATION_PANEL_STATES = Object.freeze(Object.keys(AUTOMATION_DRAW));
+
+// ---- the History tab (issue #1359 row 4, the WorkAutomationHistory card) -----------------------------------------------------
+
+/** What a run of Fix frontend issues loaded, as its record keeps it (`loaded`), on the machine it ran on. */
+const loadedOn = (image, pi) => loadedField({ image, imagePi: pi, pi });
+/** Its runs in the last day and before it, each with what it paid. */
+const HISTORY_RECORDS = Object.freeze([
+  record("gh-7b21", { reason: "awaiting-approval", approval: { requestId: "b".repeat(64), action: "budget-raise" }, startedAt: new Date(ago(33 * MIN)).toISOString(), endedAt: new Date(ago(12 * MIN)).toISOString(), tokens: { input: 610_000, output: 120_000, total: 730_000, calls: 31, cost: 4.71 } }),
+  record("gh-4d71", { target: "acme/web#521", startedAt: new Date(ago(41 * MIN)).toISOString(), endedAt: new Date(ago(20 * MIN)).toISOString(), tokens: { input: 82_000, output: 14_000, total: 96_000, calls: 12, cost: 0.49 }, loaded: loadedOn("pi-job:5.6.0", "1.8.0") }),
+  record("gh-4c2e", { target: "acme/web#516", startedAt: new Date(ago(HOUR)).toISOString(), endedAt: new Date(ago(40 * MIN)).toISOString(), tokens: { input: 40_000, output: 9_000, total: 49_000, calls: 8, cost: 0.31 } }),
+  record("gh-5a77", { target: "acme/web#512", startedAt: new Date(ago(7 * HOUR)).toISOString(), endedAt: new Date(ago(6 * HOUR)).toISOString(), tokens: { input: 50_000, output: 8_000, total: 58_000, calls: 9, cost: 0.36 } }),
+  record("gh-2b6e", { target: "acme/web#499", startedAt: new Date(ago(20 * HOUR)).toISOString(), endedAt: new Date(ago(19 * HOUR)).toISOString(), outcome: "failed", reason: "idle", tokens: { input: 30_000, output: 4_000, total: 34_000, calls: 5, cost: 0.12 } }),
+  record("repeat:tidy-site:1759896000000", { kind: "local", target: null, project: "ops", flow: "tidy", triggerIndex: null, triggerType: null, host: "mini1", startedAt: new Date(ago(36 * HOUR)).toISOString(), endedAt: new Date(ago(35 * HOUR)).toISOString() }),
+]);
+
+/** What each machine's last doctor run published: mini2 on an older job image, git-guard in mini1's overlay alone, sentry on both or not on mini2. */
+export function historyHostLoads({ sentryOnMini2 = true } = {}) {
+  const sentry = { name: "sentry", transport: "http", where: "mcp.sentry.dev", exposure: "codemode", enabled: true, keys: ["SENTRY_TOKEN"] };
+  const flows = [{ trigger: 1, flow: "frontend-fix", tier: "unknown", package: null, repo: "unknown" }];
+  const row = (name, at, over) => ({ name, state: "current", ageMs: at, at: ago(at), every: 24, by: { uid: 1000, worker: true }, triggersVersion: "23", overlayExtensionsAllowed: true, extensions: [], skills: [], mcp: [sentry], packages: [{ name: "pi-lint", version: "1.4.2" }], flows, ...over });
+  return { more: 0, hosts: [row("mini1", 4 * MIN, { image: "pi-job:5.7.3", piVersion: "1.9.0", extensions: [{ name: "git-guard", kind: "dir" }] }), row("mini2", 6 * MIN, { image: "pi-job:5.6.0", piVersion: "1.8.0", ...(sentryOnMini2 ? {} : { mcp: [] }) })] };
+}
+
+/** The skew read of Fix frontend issues' jobs in line: web#433 behind web#415, and `refused` the words a change would refuse them with now. */
+const historySkew = (refused = []) => ({ rows: refused, queued: [{ jobId: "gh-d4f0", queue: "pi-jobs", state: "delayed", bucket: "run", why: "chained", queuedAt: ago(HOUR) }, ...refused.filter((r) => r.jobId !== "gh-d4f0").map((r) => ({ jobId: r.jobId, queue: "pi-jobs", state: "waiting", bucket: "slot", queuedAt: ago(30 * MIN) }))], incomplete: false });
+
+/** The History tab of Fix frontend issues (or, `index` 0, of the schedule) over the story with its runs, its machines and its line. */
+export const HISTORY_RUN = Object.freeze({ mcp: ["sentry"], maxSubscriptionUsd: "20.00", modelSelection: { strategy: "random", candidates: ["anthropic/claude-sonnet-5-5", "openai/gpt-5.5", "openrouter/qwen/qwen3-coder"], weights: { "anthropic/claude-sonnet-5-5": 3, "openai/gpt-5.5": 2, "openrouter/qwen/qwen3-coder": 1 } } });
+export const drawHistory = ({ state = {}, file = {}, hostLoads = historyHostLoads(), skew = historySkew(), ...over } = {}) => drawAutomation({ page: "trigger-history", file: { run: HISTORY_RUN, ...file }, state: { records: HISTORY_RECORDS, ...state }, hostLoads, skew, ...over });
+
+/** The goldens of the History tab, `panels/automation-history*.<role>`, each a state its card draws. */
+export const HISTORY_DRAW = Object.freeze({
+  "automation-history.operator": () => drawHistory(),
+  "automation-history.viewer": () => drawHistory({ role: "viewer" }),
+  "automation-history-agent.viewer": () => drawHistory({ role: "agent" }),
+  "automation-history-read-only.operator": () => drawHistory({ readOnly: true }),
+  "automation-history-refused.operator": () => drawHistory({ hostLoads: historyHostLoads({ sentryOnMini2: false }) }),
+  "automation-history-skew.operator": () => drawHistory({ skew: historySkew([{ jobId: "gh-d4f0", queue: "pi-jobs", field: "mcp" }, { jobId: "gh-e1a2", queue: "pi-jobs", conditions: true }, { jobId: "gh-f3b4", queue: "pi-jobs", reason: "model-selection-policy-changed" }]) }),
+  "automation-history-never.operator": () => drawHistory({ index: 3, skew: { rows: [], queued: [], incomplete: false } }),
+  "automation-history-unread.viewer": () => drawHistory({ role: "viewer", state: { history: false, records: [] } }),
+  "automation-history-schedule.operator": () => drawHistory({ index: 0, state: { installed: true }, zone: { zone: "Europe/Amsterdam", hosts: ["mini1"] }, fire: { plan: { index: 0, schedulerId: "tidy-site", queue: "pi-jobs", reserve: { dollarsMicros: 1_000_000 } } } }),
+  "automation-history-fire-refused.operator": () => drawHistory({ index: 0, state: { installed: true }, zone: { zone: "Europe/Amsterdam", hosts: ["mini1"] }, fire: { refusal: "Fire now holds no run this hour: the dispatch_run allowance of 6 starts an hour is used. Nothing was queued." } }),
+  "automation-history-elsewhere.operator": () => drawHistory({ index: 0, state: { installed: true }, fire: { refusal: "This cron trigger is served on another host. Fire it from that host's console. Nothing was queued.", why: "elsewhere" }, zone: { zone: "Europe/Amsterdam", hosts: ["mini2"] } }),
+  "automation-history-one-shot.operator": () => drawHistory({ index: 4, file: { once: "spent" }, skew: { rows: [], queued: [], incomplete: false } }),
+});
+
+export const AUTOMATION_PANEL_STATES = Object.freeze([...Object.keys(AUTOMATION_DRAW), ...Object.keys(HISTORY_DRAW)]);

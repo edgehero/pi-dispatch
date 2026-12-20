@@ -399,6 +399,14 @@ function redacted(value, keyName = null) {
   return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, redacted(v, k)]));
 }
 
+/**
+ * One entry's lines as the diff would show them, whole (issue #1359: a delete's preview holds the lines it deletes, to copy
+ * back): two-space JSON with every secret reference and resolver path taken out, as `displayLines` takes them out of a file.
+ */
+export function entryLinesText(entry) {
+  return JSON.stringify(redacted(entry), null, 2);
+}
+
 /** A file's text as the diff shows it: parsed, redacted and re-indented when it is JSON, else its lines as they are. */
 export function displayLines(text) {
   if (text === null || text === undefined) return [];

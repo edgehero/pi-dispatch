@@ -68,7 +68,7 @@ const PRICED = Object.freeze(["anthropic/claude-sonnet-5-5", "anthropic/claude-o
  * The page. `records` are the trigger's runs in any order, each its own. Everything else the page reads is what `cli.mjs` wires, over
  * a file of one trigger and a snapshot that holds the same file's display: the card reads the file, and the rest of the page the snapshot.
  */
-export async function triggerGetsPage({ role = "operator", readOnly = false, entry = GETS_ENTRY, records = RUNS(), loads = getsHostLoads(), live = HOSTS_BEATING, deps = {}, text = null, page = "trigger-history" } = {}) {
+export async function triggerGetsPage({ role = "operator", readOnly = false, entry = GETS_ENTRY, records = RUNS(), loads = getsHostLoads(), live = HOSTS_BEATING, deps = {}, text = null, page = "trigger-edit" } = {}) {
   const file = text ?? getsFile(entry);
   const fs = fileOnlyFs(file);
   const { readTriggers } = await import("../../src/read-model.mjs");

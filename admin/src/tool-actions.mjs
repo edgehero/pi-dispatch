@@ -106,8 +106,9 @@ async function cancelActionById(fleet, jobId, snapshot) {
 // Issue #1293 (PR 6a): `resumeDeployment` too, the deployment's own resume where two Valkeys disagree: every method an
 // action asks its fleet for is on the adapter, and the action that asks it is a person's (`fleet-resume-deployment`), which
 // no tool runs.
-// Issue #1359: `residentLivingPage` too, the questions a resident's delete withdraws, which its preview counts.
-export const TOOL_FLEET_METHODS = Object.freeze(["snapshot", "pause", "resume", "resumeDeployment", "knownSilent", "cancelActive", "pauseQueue", "jobStatus", "supersededOf", "councilRecord", "residentLivingPage"]);
+// Issue #1359: `residentLivingPage` too, the questions a resident's delete withdraws, which its preview counts; and
+// `triggerSkew`, which of the jobs in line are an automation's, which its Delete cancels (`automation-delete`, a person's).
+export const TOOL_FLEET_METHODS = Object.freeze(["snapshot", "pause", "resume", "resumeDeployment", "knownSilent", "cancelActive", "pauseQueue", "jobStatus", "supersededOf", "councilRecord", "residentLivingPage", "triggerSkew"]);
 
 /** The tool's vocabulary is translated once; all validation and writes belong to the action. */
 export async function toolActionRequest(name, params = {}, { fleet } = {}) {

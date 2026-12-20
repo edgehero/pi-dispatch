@@ -150,7 +150,7 @@ export function readTriggerDigests({ triggersPath, fs = nodeFs }) {
  * publishes: the planner stops a change that needs more than a live worker reads, and a hand edit is not stopped, so a host can sit behind a file with every other fact agreeing. `holds`:
  * it reads less, and holds this file's jobs (`newer-release`). `noVersion`: nothing says, a worker from before the field or one not on the live list. Nothing to ask of a file at 1, which every release reads.
  */
-function cannotSay(row, trigger, fileVersion) {
+export function cannotSay(row, trigger, fileVersion) {
   if (fileVersion > 1) {
     if (row.triggersVersion === undefined || row.triggersVersion === null || row.triggersVersion === "") return "noVersion";
     if (!(Number(row.triggersVersion) >= fileVersion)) return "holds";
@@ -167,12 +167,12 @@ function cannotSay(row, trigger, fileVersion) {
 }
 
 /** The servers this trigger names that an overlay must define: `forge` is the job's own, on no host's list. */
-const overlayServersOf = (trigger) => (trigger.mcp ?? []).filter((name) => name !== FORGE_MCP_SERVER_NAME);
+export const overlayServersOf = (trigger) => (trigger.mcp ?? []).filter((name) => name !== FORGE_MCP_SERVER_NAME);
 
 /** Which of this host's packages a job of this trigger loads: none where it withholds them, and never one it leaves out by name. */
-const packagesLoaded = (row, trigger) => (trigger.packages === false ? [] : (row.packages ?? []).filter((pkg) => !(trigger.excludeExtensions ?? []).includes(pkg.name)));
+export const packagesLoaded = (row, trigger) => (trigger.packages === false ? [] : (row.packages ?? []).filter((pkg) => !(trigger.excludeExtensions ?? []).includes(pkg.name)));
 /** Which of this host's overlay entries a job of this trigger loads, by the runner's own reading of a name (`overlayEntryNamed`). */
-const overlayLoaded = (row, trigger) => (row.overlayExtensionsAllowed === true ? (row.extensions ?? []).filter((entry) => !(trigger.excludeExtensions ?? []).some((name) => overlayEntryNamed(name, entry.name))) : []);
+export const overlayLoaded = (row, trigger) => (row.overlayExtensionsAllowed === true ? (row.extensions ?? []).filter((entry) => !(trigger.excludeExtensions ?? []).some((name) => overlayEntryNamed(name, entry.name))) : []);
 
 /** What a job of this trigger gets on this host, each fact keyed so two hosts can be compared and worded so a pill can say it. */
 function hostFacts(row, trigger) {
@@ -432,7 +432,7 @@ function flowRow({ trigger, rows, editor }) {
 }
 
 /** Whether this host's row lists this part whole, so a name not on it is one the host does not have. */
-const listsWhole = (row, part) => row.state === "current" && !(row.unread ?? []).includes(part) && !((row.more?.[part] ?? 0) > 0);
+export const listsWhole = (row, part) => row.state === "current" && !(row.unread ?? []).includes(part) && !((row.more?.[part] ?? 0) > 0);
 
 /** Which hosts have this, as a person reads it: `staged on a and b, unknown on c`, or `said` in place of the first part. A list cut short still proves what is on it. */
 function whereWords(rows, part, holds, word, said = null) {

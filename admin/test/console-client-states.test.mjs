@@ -316,14 +316,14 @@ stateTest(T.getsMoveCloses, async () => {
   typeIn(w, form.querySelector('input[name="flow"]'), "re");
   await w.fetch.open(`/api/act/${GETS}/preview`).answer(200, { ok: true, ticket: "tk-2", action: GETS, html: bar(), kind: "trigger-edit" });
   assert.equal(shown(slotOf(w)), false, "a late answer is about the form as it was");
-  // A move in another form's preview's way is not this form's: another panel's slot stays. Issue #1359: on the History tab
-  // that is Before you change it's Delete; the Edit form is on the Edit tab.
-  const other = formOf(w, "trigger-delete");
+  // A move in another form's preview's way is not this form's: another panel's slot stays. Issue #1359: this card is on the
+  // Edit tab, beside the Edit form (row 4 moved it there from History, whose card draws what its jobs get on each machine).
+  const other = formOf(w, "trigger-edit");
   w.submit(other);
-  await w.fetch.open("/api/act/trigger-delete/preview").answer(200, { ok: true, ticket: "tk-3", action: "trigger-delete", html: bar(), kind: "trigger-delete" });
+  await w.fetch.open("/api/act/trigger-edit/preview").answer(200, { ok: true, ticket: "tk-3", action: "trigger-edit", html: bar(), kind: "trigger-edit" });
   assert.equal(shown(slotOf(w)), true);
   tick(form, "excludeTools", "edit", false);
-  assert.equal(shown(slotOf(w)), true, "Delete's preview does not say what this form says");
+  assert.equal(shown(slotOf(w)), true, "the Edit form's preview does not say what this form says");
   w.document.querySelector("[data-cancel]").click();
   // A Confirm already sent is not abandoned: its answer has to reach the person.
   await open();
@@ -2423,7 +2423,8 @@ test("the 2 s the script waits is the stream's own retry and what the sentences 
 test("the script writes markup in exactly seven places: the slot's answer or skeleton, the panel swap, a To do's steps after a tick, Check an event's parts, the checker result, a whole file's answer, and the transcript append", () => {
   const writes = CONSOLE_SCRIPT.match(/[\w.]+\.(?:innerHTML|outerHTML)\s*=(?!=)|[\w.]*insertAdjacentHTML|document\.write/g) ?? [];
   assert.deepEqual(writes.map((x) => x.replace(/\s+/g, "")), ["slot.innerHTML=", "el.innerHTML=", "part.innerHTML=", "partNode.innerHTML=", "checkResult.innerHTML=", "fileAnswer.innerHTML=", "tbox.insertAdjacentHTML"]);
-  assert.match(CONSOLE_SCRIPT, /function fillSlot\(markup\) \{\n\s+slot\.innerHTML = markup;\n\s+try \{ localTimes\(slot\); \} catch \(e\) \{ \/\* the times stay UTC \*\/ \}\n\s+\}/, "the slot's one write, in one function, its times shown as the page's");
+  // Issue #1359: and a Copy the bar holds (an automation's Delete holds the lines it deletes) is shown where the browser can copy.
+  assert.match(CONSOLE_SCRIPT, /function fillSlot\(markup\) \{\n\s+slot\.innerHTML = markup;\n\s+try \{ localTimes\(slot\); \} catch \(e\) \{ \/\* the times stay UTC \*\/ \}\n\s+try \{ copyButtons\(slot\); \} catch \(e\) \{ \/\* the bar's Copy stays hidden \*\/ \}\n\s+\}/, "the slot's one write, in one function, its times shown as the page's");
   assert.match(CONSOLE_SCRIPT, /var slot = document\.getElementById\(CONFIRM_SLOT_ID\);/);
   assert.deepEqual(CONSOLE_SCRIPT.match(/\bslot\s*=(?!=)/g), ["slot ="], "bound once, to the server's slot");
   assert.match(CONSOLE_SCRIPT, /var checkResult = document\.querySelector\("\[data-trigger-check-result\]"\);/);

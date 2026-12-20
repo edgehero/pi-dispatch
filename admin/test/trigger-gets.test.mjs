@@ -108,17 +108,17 @@ test("the digest is the entry's, from the read that drew the form, in an operato
   assert.equal(readTriggerGetsEntry({ triggersPath: TRIGGER_GETS_PATH, index: 0, withDigest: true, fs: fileOnlyFs(JSON.stringify({ triggers: [null] })) }), null, "a row that is no trigger has nothing to draw");
   // What a viewer's or a read-only console's page is drawn from holds none of it either, whoever draws it next.
   for (const who of [{ role: "viewer" }, { role: "operator", readOnly: true }]) {
-    const parsed = parsePageQuery("trigger-history", "index=2");
-    const data = await loadPageData("trigger-history", parsed.query, { now: () => NOW, env: {}, paths: { triggersPath: TRIGGER_GETS_PATH }, fs, fleet: { snapshot: async () => ({ readAt: NOW, triggers: { triggers: [] }, runs: [] }) }, triggerEditor: () => ({}), pricedModels: () => ["a/b"] }, who);
+    const parsed = parsePageQuery("trigger-edit", "index=2");
+    const data = await loadPageData("trigger-edit", parsed.query, { now: () => NOW, env: {}, paths: { triggersPath: TRIGGER_GETS_PATH }, fs, fleet: { snapshot: async () => ({ readAt: NOW, triggers: { triggers: [] }, runs: [] }) }, triggerEditor: () => ({}), pricedModels: () => ["a/b"] }, who);
     assert.ok(data.triggerGets.trigger);
     assert.equal(data.triggerGets.pageDigest, undefined, JSON.stringify(who));
     assert.equal(data.modelChoices, undefined, JSON.stringify(who));
   }
   // And a viewer drawn from an operator's data, which no route does, gets no form.
-  const parsedOp = parsePageQuery("trigger-history", "index=2");
-  const operatorData = await loadPageData("trigger-history", parsedOp.query, { now: () => NOW, env: {}, paths: { triggersPath: TRIGGER_GETS_PATH }, fs, fleet: { snapshot: async () => ({ readAt: NOW, triggers: { triggers: [] }, runs: [] }) }, triggerEditor: () => ({}) }, { role: "operator" });
+  const parsedOp = parsePageQuery("trigger-edit", "index=2");
+  const operatorData = await loadPageData("trigger-edit", parsedOp.query, { now: () => NOW, env: {}, paths: { triggersPath: TRIGGER_GETS_PATH }, fs, fleet: { snapshot: async () => ({ readAt: NOW, triggers: { triggers: [] }, runs: [] }) }, triggerEditor: () => ({}) }, { role: "operator" });
   assert.ok(operatorData.triggerGets.pageDigest);
-  const crossed = String((await renderPage("trigger-history", { query: parsedOp.query, session: { name: "watcher", role: "viewer" }, data: operatorData })).html);
+  const crossed = String((await renderPage("trigger-edit", { query: parsedOp.query, session: { name: "watcher", role: "viewer" }, data: operatorData })).html);
   assert.ok(!crossed.includes("pageDigest") && !crossed.includes(operatorData.triggerGets.pageDigest));
   // The values beside it are that same read's, not the snapshot's, which can be older.
   const newer = { ...GETS_ENTRY, run: { ...GETS_ENTRY.run, flow: "review" } };
@@ -139,9 +139,9 @@ test("a row the file does not give back offers no form, and says so; the rows st
   assert.ok(textOf(panel).includes(W.unreadRow));
   // A snapshot that failed: the card still reads the file, and does not call the history empty.
   const fs = fileOnlyFs(getsFile());
-  const parsed = parsePageQuery("trigger-history", "index=2");
-  const data = await loadPageData("trigger-history", parsed.query, { now: () => NOW, env: {}, paths: { triggersPath: TRIGGER_GETS_PATH }, fs, fleet: { snapshot: async () => { throw new Error("down"); } }, hostLoads: async () => null, triggerEditor: () => ({}) }, { role: "operator" });
-  const down = panelOf(String((await renderPage("trigger-history", { query: parsed.query, session: { name: "ops", role: "operator" }, data })).html), "p-trigger-gets");
+  const parsed = parsePageQuery("trigger-edit", "index=2");
+  const data = await loadPageData("trigger-edit", parsed.query, { now: () => NOW, env: {}, paths: { triggersPath: TRIGGER_GETS_PATH }, fs, fleet: { snapshot: async () => { throw new Error("down"); } }, hostLoads: async () => null, triggerEditor: () => ({}) }, { role: "operator" });
+  const down = panelOf(String((await renderPage("trigger-edit", { query: parsed.query, session: { name: "ops", role: "operator" }, data })).html), "p-trigger-gets");
   assert.ok(textOf(down).includes(W.historyUnread));
   assert.ok(!textOf(down).includes(W.noRun));
 });
@@ -151,20 +151,20 @@ test("a file a newer release wrote draws no card: its entries may use fields thi
   assert.equal(readTriggerGetsEntry({ triggersPath: TRIGGER_GETS_PATH, index: 2, withDigest: true, fs: fileOnlyFs(text) }), null);
   const { readTriggers } = await import("../src/read-model.mjs");
   const snapshot = { readAt: NOW, triggers: readTriggers({ triggersPath: TRIGGER_GETS_PATH, fs: fileOnlyFs(text) }), runs: [], waiting: { rows: [] } };
-  const parsed = parsePageQuery("trigger-history", "index=2");
-  const data = await loadPageData("trigger-history", parsed.query, { now: () => NOW, env: {}, paths: { triggersPath: TRIGGER_GETS_PATH }, fs: fileOnlyFs(text), fleet: { snapshot: async () => snapshot }, hostLoads: async () => null, triggerEditor: () => ({}) }, { role: "operator" });
-  const page = String((await renderPage("trigger-history", { query: parsed.query, session: { name: "ops", role: "operator" }, data })).html);
+  const parsed = parsePageQuery("trigger-edit", "index=2");
+  const data = await loadPageData("trigger-edit", parsed.query, { now: () => NOW, env: {}, paths: { triggersPath: TRIGGER_GETS_PATH }, fs: fileOnlyFs(text), fleet: { snapshot: async () => snapshot }, hostLoads: async () => null, triggerEditor: () => ({}) }, { role: "operator" });
+  const page = String((await renderPage("trigger-edit", { query: parsed.query, session: { name: "ops", role: "operator" }, data })).html);
   assert.equal(panelOf(page, "p-trigger-gets").replace(/<section[^>]*>/, ""), "");
   // One reading of the file for the whole load (issue #988): where the snapshot read a file that did not load and
   // the load's own reading takes it, the page is drawn from the reading, row and card alike. It drew a row from one
   // read beside "does not load" from the other.
-  const bad = await loadPageData("trigger-history", parsed.query, { now: () => NOW, env: {}, paths: { triggersPath: TRIGGER_GETS_PATH }, fs: fileOnlyFs(getsFile()), fleet: { snapshot: async () => ({ ...snapshot, triggers: { invalid: "broken" } }) }, hostLoads: async () => null, triggerEditor: () => ({}) }, { role: "operator" });
-  const badPage = String((await renderPage("trigger-history", { query: parsed.query, session: { name: "ops", role: "operator" }, data: bad })).html);
+  const bad = await loadPageData("trigger-edit", parsed.query, { now: () => NOW, env: {}, paths: { triggersPath: TRIGGER_GETS_PATH }, fs: fileOnlyFs(getsFile()), fleet: { snapshot: async () => ({ ...snapshot, triggers: { invalid: "broken" } }) }, hostLoads: async () => null, triggerEditor: () => ({}) }, { role: "operator" });
+  const badPage = String((await renderPage("trigger-edit", { query: parsed.query, session: { name: "ops", role: "operator" }, data: bad })).html);
   assert.ok(Array.isArray(bad.snapshot.triggers.triggers) && panelOf(badPage, "p-trigger-gets").includes("What its jobs get") && !textOf(badPage).includes("The triggers file does not load"), "the reading's word, everywhere on the page");
   // And the other way: the snapshot holds the row, and the load's reading finds the file gone. The row is the last
   // read, the card says so, and nothing on the page says anything else of the file.
-  const gone = await loadPageData("trigger-history", parsed.query, { now: () => NOW, env: {}, paths: { triggersPath: TRIGGER_GETS_PATH }, fs: { readFileSync: () => { throw Object.assign(new Error("no such file"), { code: "ENOENT" }); }, existsSync: () => false }, fleet: { snapshot: async () => ({ ...snapshot, triggers: readTriggers({ triggersPath: TRIGGER_GETS_PATH, fs: fileOnlyFs(getsFile()) }) }) }, hostLoads: async () => null, triggerEditor: () => ({}) }, { role: "operator" });
-  const gonePage = textOf(String((await renderPage("trigger-history", { query: parsed.query, session: { name: "ops", role: "operator" }, data: gone })).html));
+  const gone = await loadPageData("trigger-edit", parsed.query, { now: () => NOW, env: {}, paths: { triggersPath: TRIGGER_GETS_PATH }, fs: { readFileSync: () => { throw Object.assign(new Error("no such file"), { code: "ENOENT" }); }, existsSync: () => false }, fleet: { snapshot: async () => ({ ...snapshot, triggers: readTriggers({ triggersPath: TRIGGER_GETS_PATH, fs: fileOnlyFs(getsFile()) }) }) }, hostLoads: async () => null, triggerEditor: () => ({}) }, { role: "operator" });
+  const gonePage = textOf(String((await renderPage("trigger-edit", { query: parsed.query, session: { name: "ops", role: "operator" }, data: gone })).html));
   assert.ok(gonePage.includes("This page could not read this trigger's row from the file, so it shows the last read and offers no change.") || gonePage.includes("This page could not read this trigger’s row from the file, so it shows the last read and offers no change."), gonePage.match(/[^.]{0,60}last read[^.]{0,60}/)?.[0]);
   assert.ok(!gonePage.includes("The triggers file does not exist") && !gonePage.includes("The triggers file does not load"));
 });
@@ -173,10 +173,10 @@ test("a page that came from a refused run says a change here is not linked to it
   const fs = fileOnlyFs(getsFile());
   const { readTriggers } = await import("../src/read-model.mjs");
   const snapshot = { readAt: NOW, triggers: readTriggers({ triggersPath: TRIGGER_GETS_PATH, fs }), runs: [], waiting: { rows: [] } };
-  const parsed = parsePageQuery("trigger-history", "index=2&becauseRun=gh-1");
+  const parsed = parsePageQuery("trigger-edit", "index=2&becauseRun=gh-1");
   assert.equal(parsed.query.becauseRun, "gh-1");
-  const data = await loadPageData("trigger-history", parsed.query, { now: () => NOW, env: {}, paths: { triggersPath: TRIGGER_GETS_PATH }, fs, fleet: { snapshot: async () => snapshot }, hostLoads: async () => null, triggerEditor: () => ({}) }, { role: "operator" });
-  const page = String((await renderPage("trigger-history", { query: parsed.query, session: { name: "ops", role: "operator" }, data })).html);
+  const data = await loadPageData("trigger-edit", parsed.query, { now: () => NOW, env: {}, paths: { triggersPath: TRIGGER_GETS_PATH }, fs, fleet: { snapshot: async () => snapshot }, hostLoads: async () => null, triggerEditor: () => ({}) }, { role: "operator" });
+  const page = String((await renderPage("trigger-edit", { query: parsed.query, session: { name: "ops", role: "operator" }, data })).html);
   assert.ok(textOf(panelOf(page, "p-trigger-gets")).includes(W.notLinked));
   assert.ok(!textOf(panelOf(await triggerGetsPage(), "p-trigger-gets")).includes(W.notLinked));
 });
@@ -193,8 +193,8 @@ test("an agent's page has no card, and its data holds nothing of the card: no re
   const reads = [];
   const fs = { readFileSync: (...args) => { reads.push(args[0]); return file; } };
   const snapshot = { readAt: Date.parse("2026-10-08T15:39:08Z"), triggers: { triggers: [{ ...COMMENT }], count: 3 }, runs: [S.everything()], waiting: { rows: [] }, hostBudgets: [] };
-  const parsed = parsePageQuery("trigger-history", "index=2");
-  const data = await loadPageData("trigger-history", parsed.query, { now: () => snapshot.readAt, env: {}, paths: { triggersPath: TRIGGER_GETS_PATH }, fs, fleet: { snapshot: async () => snapshot }, hostLoads: async () => getsHostLoads(), triggerEditor: () => ({}), pricedModels: () => ["anthropic/x"] }, { role: "agent" });
+  const parsed = parsePageQuery("trigger-edit", "index=2");
+  const data = await loadPageData("trigger-edit", parsed.query, { now: () => snapshot.readAt, env: {}, paths: { triggersPath: TRIGGER_GETS_PATH }, fs, fleet: { snapshot: async () => snapshot }, hostLoads: async () => getsHostLoads(), triggerEditor: () => ({}), pricedModels: () => ["anthropic/x"] }, { role: "agent" });
   assert.deepEqual(reads, [], "it never reads the entry for an agent");
   for (const key of ["triggerGets", "hostLoads", "modelChoices"]) assert.equal(data[key], undefined, key);
   const held = JSON.stringify(data);
@@ -202,7 +202,7 @@ test("an agent's page has no card, and its data holds nothing of the card: no re
   assert.equal(data.triggerDetail.history, undefined, "the run list a person's card reads");
   // The belt: however it arrives, the projection drops them.
   assert.deepEqual(agentReadProjection({ triggerGets: { pageDigest: "a" }, modelChoices: ["x"], history: [{ jobId: "gh-1" }] }), {});
-  const page = String((await renderPage("trigger-history", { query: parsed.query, session: { name: "bot", role: "agent" }, data })).html);
+  const page = String((await renderPage("trigger-edit", { query: parsed.query, session: { name: "bot", role: "agent" }, data })).html);
   assert.equal(panelOf(page, "p-trigger-gets").replace(/<section[^>]*>/, ""), "");
   assert.equal(panelOf(page, "p-trigger-gets-how").replace(/<section[^>]*>/, ""), "");
 });
@@ -389,13 +389,16 @@ test("the flow row says each host's answer, reads no answer from a doctor run ab
   assert.equal((await view({ a: flow("none") }, { ...COMMENT, forge: null })).forge, false, "a local trigger's repository is on its host");
 });
 
-test("the card sits under its runs on the History tab, in the main column, and its How beside it", async () => {
-  // Issue #1359: an automation's History tab holds today's runs, this card and Fire now and Delete until its own card is built.
+test("the card sits under What it runs on the Edit tab, in the main column, and its How beside it", async () => {
+  // Issue #1359 row 4: History draws what its jobs get on each machine as its card does (`p-wah-gets`), and its Change it opens this
+  // form on the Edit tab, under What it runs and above the Edit form, with its How in the side column, until WorkAutomationEdit.
   const page = await triggerGetsPage();
   const at = (id) => page.indexOf(`<section id="${id}" data-panel>`);
-  assert.ok(at("p-trigger-runs") < at("p-trigger-gets") && at("p-trigger-gets") < at("p-trigger-gets-how"));
-  assert.ok(at("p-trigger-gets-how") < at("p-trigger-kinds") && at("p-trigger-kinds") < at("p-trigger-change"));
-  assert.equal(at("p-trigger-run"), -1, "What it runs is the Edit tab's");
+  assert.ok(at("p-trigger-run") < at("p-trigger-gets") && at("p-trigger-gets") < at("p-trigger-edit") && at("p-trigger-edit") < at("p-trigger-gets-how"));
+  assert.equal(at("p-wah-gets"), -1, "the table on each machine is History's");
+  const history = await triggerGetsPage({ page: "trigger-history" });
+  assert.ok(history.includes('id="p-wah-gets" data-panel') && !history.includes('id="p-trigger-gets" data-panel'), "and History draws the table, not the form");
+  assert.ok(history.includes(`href="/automation/triggers/3/edit#p-trigger-gets"`), "whose Change it opens the form, at its row");
   assert.ok(textOf(panelOf(page, "p-trigger-gets-how")).includes(W.noTool));
   assert.equal(W.noTool, "No tool reaches this action; dispatch_trigger_edit keeps today’s scope.");
   // Whoever has no form is not told to change it in place.
@@ -411,8 +414,10 @@ test("the page CSS is the exact published generator source, served on the trigge
   const css = /\nTRIGGER_GETS_CSS = """([\s\S]*?)"""/.exec(generator)?.[1];
   assert.equal(TRIGGER_GETS_CSS, css);
   assert.equal(TRIGGER_GETS_CSS_SHA256, createHash("sha256").update(css).digest("hex"));
-  assert.ok(PAGE_CSS["trigger-history"].endsWith(TRIGGER_GETS_CSS), "served on the History tab, where the card is");
-  assert.ok(PAGE_CSS["trigger-history"].includes(".ld-st"), "a problem's line is the loaded card's own");
+  // Issue #1359 row 4: on the Edit tab, where the card's form is; History draws what its jobs get on each machine in bundle.css alone.
+  assert.ok(PAGE_CSS["trigger-edit"].endsWith(TRIGGER_GETS_CSS), "served on the Edit tab, where the card is");
+  assert.ok(PAGE_CSS["trigger-edit"].includes(".ld-st"), "a problem's line is the loaded card's own");
+  assert.ok(!PAGE_CSS["trigger-history"].includes(TRIGGER_GETS_CSS), "and not on History, which no longer draws it");
   assert.doesNotMatch(TRIGGER_GETS_CSS, /\.c2-/, "nothing of the sample pages' stylesheet: the console ships none of it");
 });
 
@@ -507,29 +512,33 @@ test("with Valkey down, the real reader's page says what is unread: the file was
   const paths = { triggersPath: join(dir, "triggers.json"), settingsFile: join(dir, "settings.json"), logsDir: join(dir, "logs"), globalPiDir: join(dir, "overlay"), valkeyUrl: "redis://127.0.0.1:1/0" };
   nodeFs.writeFileSync(paths.triggersPath, getsFile());
   nodeFs.writeFileSync(paths.settingsFile, "{}");
-  const parsed = parsePageQuery("trigger-history", "index=2");
-  const data = await loadPageData("trigger-history", parsed.query, { now: () => NOW, env: {}, paths, fleet: { snapshot: async () => { throw new Error("connect ECONNREFUSED"); } }, hostLoads: async () => ({ unreachable: true, hosts: [] }), triggerEditor: () => ({}) }, { role: "operator" });
-  const page = String((await renderPage("trigger-history", { query: parsed.query, session: { name: "ops", role: "operator" }, data })).html);
+  const parsed = parsePageQuery("trigger-edit", "index=2");
+  const data = await loadPageData("trigger-edit", parsed.query, { now: () => NOW, env: {}, paths, fleet: { snapshot: async () => { throw new Error("connect ECONNREFUSED"); } }, hostLoads: async () => ({ unreachable: true, hosts: [] }), triggerEditor: () => ({}) }, { role: "operator" });
+  const page = String((await renderPage("trigger-edit", { query: parsed.query, session: { name: "ops", role: "operator" }, data })).html);
   assert.ok(!page.includes("could not be read.</p>") || !textOf(page).includes("The triggers file could not be read"), "the file was read");
   assert.ok(!textOf(page).includes("The triggers file could not be read"));
   assert.ok(!textOf(page).includes("This row does not exist"));
   // A page that could not read the deployment offers no change (issue #988): it drew the form the file gave, and
   // could not show what the change would meet.
   assert.ok(!panelOf(page, "p-trigger-gets").includes('name="pageDigest"') && !/<form\b/.test(panelOf(page, "p-trigger-gets")), "no form over a deployment that was not read");
-  // Issue #1359: said by the card on the History tab, and in place of Edit on the Edit tab, once each.
+  // Issue #1359: said by the card and in place of Edit, both on the Edit tab since row 4, once each.
   const unreadWords = "Valkey could not be read, so this page offers no change. What a change to the triggers file would meet is not known: the hosts that read it, what runs and what waits. Reload to try again.";
-  assert.equal(textOf(page).split(unreadWords).length - 1, 1, "said by the card");
+  assert.equal(textOf(page).split(unreadWords).length - 1, 2, "said by the card and in place of Edit");
   const editQuery = parsePageQuery("trigger-edit", "index=2").query;
   const editData = await loadPageData("trigger-edit", editQuery, { now: () => NOW, env: {}, paths, fleet: { snapshot: async () => { throw new Error("connect ECONNREFUSED"); } }, hostLoads: async () => ({ unreachable: true, hosts: [] }), triggerEditor: () => ({}) }, { role: "operator" });
   const editPage = String((await renderPage("trigger-edit", { query: editQuery, session: { name: "ops", role: "operator" }, data: editData })).html);
-  assert.equal(textOf(editPage).split(unreadWords).length - 1, 1, "and in place of Edit");
-  assert.ok(textOf(panelOf(page, "p-trigger-change")).includes(W.othersUnread));
-  assert.ok(textOf(panelOf(page, "p-trigger-runs")).includes(W.historyUnread), "and the history is unread, not empty");
-  assert.ok(!textOf(panelOf(page, "p-trigger-runs")).includes("No runs were found"));
+  assert.equal(textOf(editPage).split(unreadWords).length - 1, 2, "the same on a second load");
+  // Issue #1359 row 4: History's runs say what is unread (`p-wah-runs`), never that it never ran.
+  const historyQuery = parsePageQuery("trigger-history", "index=2").query;
+  const historyData = await loadPageData("trigger-history", historyQuery, { now: () => NOW, env: {}, paths, fleet: { snapshot: async () => { throw new Error("connect ECONNREFUSED"); } }, hostLoads: async () => ({ unreachable: true, hosts: [] }), triggerEditor: () => ({}) }, { role: "operator" });
+  const historyRuns = textOf(panelOf(String((await renderPage("trigger-history", { query: historyQuery, session: { name: "ops", role: "operator" }, data: historyData })).html), "p-wah-runs"));
+  assert.ok(historyRuns.includes(W.othersUnread), historyRuns);
+  assert.ok(historyRuns.includes("The run history could not be read just now"), "and the history is unread, not empty");
+  assert.ok(!historyRuns.includes("It never ran"));
   assert.ok(textOf(panelOf(editPage, "p-trigger-on")).includes("comment"), "What starts it is the file's");
   // A file that truly cannot be read still says so.
-  const gone = await loadPageData("trigger-history", parsed.query, { now: () => NOW, env: {}, paths: { ...paths, triggersPath: join(dir, "nope.json") }, fleet: { snapshot: async () => { throw new Error("down"); } }, hostLoads: async () => null, triggerEditor: () => ({}) }, { role: "operator" });
-  const gonePage = String((await renderPage("trigger-history", { query: parsed.query, session: { name: "ops", role: "operator" }, data: gone })).html);
+  const gone = await loadPageData("trigger-edit", parsed.query, { now: () => NOW, env: {}, paths: { ...paths, triggersPath: join(dir, "nope.json") }, fleet: { snapshot: async () => { throw new Error("down"); } }, hostLoads: async () => null, triggerEditor: () => ({}) }, { role: "operator" });
+  const gonePage = String((await renderPage("trigger-edit", { query: parsed.query, session: { name: "ops", role: "operator" }, data: gone })).html);
   assert.ok(textOf(gonePage).includes("The triggers file could not be read"));
   assert.ok(!textOf(gonePage).includes(W.othersUnread), "and does not say it read it");
 });
@@ -656,7 +665,7 @@ test("a person's page keeps one editor for each key and says where the rows went
   const { readTriggers } = await import("../src/read-model.mjs");
   const snapshot = { readAt: NOW, triggers: readTriggers({ triggersPath: TRIGGER_GETS_PATH, fs }), runs: [], waiting: { rows: [] } };
   assert.equal(typeof snapshot.triggers.invalid, "string");
-  const parsed = parsePageQuery("trigger-history", "index=2");
+  const parsed = parsePageQuery("trigger-edit", "index=2");
   const editTab = parsePageQuery("trigger-edit", "index=2");
   const data = await loadPageData("trigger-edit", editTab.query, { now: () => NOW, env: {}, paths: { triggersPath: TRIGGER_GETS_PATH }, fs, fleet: { snapshot: async () => snapshot }, hostLoads: async () => null, triggerEditor: () => ({}) }, { role: "viewer" });
   const invalid = textOf(String((await renderPage("trigger-edit", { query: editTab.query, session: VIEWER_SESSION, data })).html));
@@ -665,7 +674,7 @@ test("a person's page keeps one editor for each key and says where the rows went
   // And each reader of the load was handed that one reading: the file is opened once.
   let opens = 0;
   const counting = { ...fs, readFileSync: (...args) => { opens += 1; return fs.readFileSync(...args); } };
-  await loadPageData("trigger-history", parsed.query, { now: () => NOW, env: {}, paths: { triggersPath: TRIGGER_GETS_PATH }, fs: counting, fleet: { snapshot: async () => { throw new Error("down"); } }, hostLoads: async () => null, triggerEditor: () => ({}), triggerFireCheck: (index, { fs: reading } = {}) => { reading.readFileSync(TRIGGER_GETS_PATH, "utf8"); return { refusal: "checked" }; } }, { role: "operator" });
+  await loadPageData("trigger-edit", parsed.query, { now: () => NOW, env: {}, paths: { triggersPath: TRIGGER_GETS_PATH }, fs: counting, fleet: { snapshot: async () => { throw new Error("down"); } }, hostLoads: async () => null, triggerEditor: () => ({}), triggerFireCheck: (index, { fs: reading } = {}) => { reading.readFileSync(TRIGGER_GETS_PATH, "utf8"); return { refusal: "checked" }; } }, { role: "operator" });
   assert.equal(opens, 1, "the card's entry, the texts, the row and Fire now's check read one reading");
 });
 
@@ -723,22 +732,26 @@ test("a page that cannot match runs to a row says nothing of its runs, while the
   for (const [what, triggers] of [["a failed read", unreadable], ["no file", readTriggers({ triggersPath: join(dir, "absent.json") })]]) {
     for (const role of ["operator", "agent"]) {
       const page = textOf(await draw(triggers, { role, fs: { readFileSync: () => { throw Object.assign(new Error("x"), { code: "EISDIR" }); } } }));
-      for (const never of ["No runs were found", "the queue could not be read", "Jobs in line now", "runs in the last 24 hours"]) assert.ok(!page.includes(never), `${what}, ${role}: ${never}`);
+      for (const never of ["No runs were found", "the queue could not be read", "In line", "Last 24 hours"]) assert.ok(!page.includes(never), `${what}, ${role}: ${never}`);
     }
   }
   // A file that does not load still gives the page its row, and the runs cannot be matched to it.
   // (A file whose row can be read and whose list cannot: `triggers` is no array. One reading says both.)
-  const invalid = textOf(panelOf(await draw({ invalid: "triggers file must have a \"triggers\" array" }, { fs: fileOnlyFs(JSON.stringify({ triggers: { ...JSON.parse(getsFile()).triggers } })) }), "p-trigger-runs"));
+  // Issue #1359 row 4: History's Its last runs (`p-wah-runs`) and In line (`p-wah-line`) say so, each of what it holds.
+  const invalidPage = await draw({ invalid: "triggers file must have a \"triggers\" array" }, { fs: fileOnlyFs(JSON.stringify({ triggers: { ...JSON.parse(getsFile()).triggers } })) });
+  const invalid = textOf(panelOf(invalidPage, "p-wah-runs"));
   assert.ok(invalid.includes("This page could not match runs to this row, so it says nothing of them."), invalid);
-  for (const never of ["No runs were found", "the queue could not be read", "runs in the last 24 hours"]) assert.ok(!invalid.includes(never), never);
+  assert.ok(textOf(panelOf(invalidPage, "p-wah-line")).includes("Which jobs in line are its own cannot be checked here."));
+  for (const never of ["It never ran", "the queue could not be read", "Last 24 hours"]) assert.ok(!invalid.includes(never), never);
   // The file read: the same run is its row's, no run is what it says where none is, and the queue is what the queue is.
   const read = readTriggers({ triggersPath: TRIGGER_GETS_PATH, fs: fileOnlyFs(getsFile()) });
-  const fine = textOf(panelOf(await draw(read, { fs: fileOnlyFs(getsFile()) }), "p-trigger-runs"));
+  const finePage = await draw(read, { fs: fileOnlyFs(getsFile()) });
+  const fine = textOf(panelOf(finePage, "p-wah-runs"));
   assert.ok(fine.includes("gh-aaa1"), fine);
-  assert.ok(fine.includes("none in view"), fine);
-  const noRuns = textOf(panelOf(await draw(read, { fs: fileOnlyFs(getsFile()), snapshot: { readAt: NOW, triggers: read, runs: [], waiting: { rows: [] }, hostBudgets: [] } }), "p-trigger-runs"));
-  assert.ok(noRuns.includes("No runs were found in the available history."), noRuns);
-  const queueDown = textOf(panelOf(await draw(read, { fs: fileOnlyFs(getsFile()), snapshot: { readAt: NOW, triggers: read, runs: [], waiting: { unreachable: "down" }, hostBudgets: [] } }), "p-trigger-runs"));
+  assert.ok(textOf(panelOf(finePage, "p-wah-line")).includes("Nothing of it waits in line."));
+  const noRuns = textOf(panelOf(await draw(read, { fs: fileOnlyFs(getsFile()), snapshot: { readAt: NOW, triggers: read, runs: [], waiting: { rows: [] }, hostBudgets: [] } }), "p-wah-runs"));
+  assert.ok(noRuns.includes("It never ran: no run of it is in the available history."), noRuns);
+  const queueDown = textOf(panelOf(await draw(read, { fs: fileOnlyFs(getsFile()), snapshot: { readAt: NOW, triggers: read, runs: [], waiting: { unreachable: "down" }, hostBudgets: [] } }), "p-wah-line"));
   assert.ok(queueDown.includes("the queue could not be read"), "the sentence stands where it is so");
 });
 
@@ -782,8 +795,11 @@ test("a bad row reads the same on the page and to the action, first, middle and 
   assert.ok(past.includes("Row 8 does not exist: the file has 1.") && !past.includes(BAD_HERE(8)), past.slice(0, 200));
   assert.ok(textOf(await drawn("trigger-edit", "index=7", [good("first")]).draw()).includes("This row does not exist. Return to Automations."));
   // A good row beside a bad one is still itself, with its own Delete on its History tab.
-  const beside = textOf(await drawn("trigger-history", "index=1", [null, good("next")]).draw());
-  assert.ok(beside.includes("next, row 2") && beside.includes("Delete row 2"), beside.slice(0, 200));
+  // Issue #1359 row 4: Delete at the foot of its History tab (`p-wah-delete`), held to this row and the entry its page drew.
+  const besidePage = await drawn("trigger-history", "index=1", [null, good("next")]).draw();
+  const beside = textOf(besidePage);
+  const deleteForm = /<form class="act" data-action="automation-delete"[^]*?<\/form>/.exec(besidePage)?.[0] ?? "";
+  assert.ok(beside.includes("next, row 2") && deleteForm.includes('name="index" value="1"') && deleteForm.includes('name="pageDigest"'), beside.slice(0, 200));
   // The lists link by the file's index: nothing points at the bad row, and each good row at its own.
   for (const name of ["automation", "config"]) {
     const page = await drawn(name, "", [null, good("next"), good("last")]).draw();

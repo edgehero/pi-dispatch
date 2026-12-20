@@ -35,7 +35,8 @@ test("/automation, a trigger's page and a project's page count every run of a ru
       // The trigger's own page counts the same window: every one of them ran inside the last 24 hours (its History tab, issue #1359).
       const page = await drawn("trigger-history", "index=0", deps, "operator");
       assert.equal(page.data.triggerDetail.count24h, n + local, where);
-      assert.ok(page.words.includes(` ${n + local} runs in the last 24 hours · $${usd(n + local)} metered spend`), `${where}: ${page.words.match(/[^.]{0,20}in the last 24 hours[^.]{0,40}/)?.[0]}`);
+      // Its day's four numbers are the sum of the runs it lists under them (the WorkAutomationHistory card's `p-wah-day`).
+      assert.ok(page.words.includes(`Last 24 hours ${n + local} runs started`) && page.words.includes(`Paid $${usd(n + local)}`), `${where}: ${page.words.match(/Last 24 hours.{0,120}/)?.[0]}`);
       assert.ok(!page.words.includes("at least") && page.data.triggerDetail.historyIncomplete === false, where);
       // And so does the project's page, over its own read of the fleet's day.
       const project = await drawn("project", "id=web", deps, "operator");

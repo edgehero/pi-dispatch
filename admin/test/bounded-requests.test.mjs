@@ -583,7 +583,8 @@ test("the trigger page asks its Fire now check beside its snapshot, and says so 
   const loaded = await loadPageData("trigger-history", query, deps, { role: "operator", readOnly: false });
   assert.deepEqual(order, ["check asked", "snapshot read"], "one after the other, the page waited for both bounds");
   const drawn = await pagePanels("trigger-history", { query, session: { name: "ops", role: "operator" }, data: loaded });
-  const kinds = drawn.find((p) => p.id === "p-trigger-kinds").html;
+  // Issue #1359 row 4: a schedule's Fire now is its own card on the History tab (the WorkAutomationHistory card's `p-wah-fire-now`).
+  const kinds = drawn.find((p) => p.id === "p-wah-fire-now").html;
   assert.match(kinds, /Fire now could not be checked: the deployment&#39;s queue did not answer\. Reload the page to check again\./);
   assert.doesNotMatch(kinds, /data-action="trigger-fire"/, "no form is drawn for a check that was not answered");
   // A viewer's page draws no form and asks no check.

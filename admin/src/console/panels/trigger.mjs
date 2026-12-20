@@ -312,9 +312,9 @@ export function triggerRun(v) {
   return card(
     "What it runs",
     // Issue #1359: every field with its value and the deployment's default is Every field at the Edit tab's foot (`p-wae-settings`),
-    // and what its jobs get on each machine is History's: this card keeps the person's forms and where its runs go, and says where
-    // the rows went.
-    html`${triggerGetsDrawn(v) ? html`<p>${triggerGetsHolds(v)} ${Number.isSafeInteger(v.query?.index) ? html`<a class="link" href="${`${hrefOf("trigger-history", { index: v.query.index })}#p-trigger-gets`}">History</a> draws it` : "History draws it"}, and Every field below lists each field.</p>` : null}<h3>Set by a person here</h3>
+    // the form of what its jobs get is on this tab too (row 4), and what they get on each machine is History's: this card keeps the
+    // person's forms and where its runs go, and says where the rows went.
+    html`${triggerGetsDrawn(v) ? html`<p>${triggerGetsHolds(v)} Its form is on this tab, ${Number.isSafeInteger(v.query?.index) ? html`<a class="link" href="${`${hrefOf("trigger-history", { index: v.query.index })}#p-wah-gets`}">History</a> says what each machine gives them` : "History says what each machine gives them"}, and Every field below lists each field.</p>` : null}<h3>Set by a person here</h3>
       ${personForms(v, t)}
       <h3>Its runs' sandbox</h3>${t.retainSandbox === false ? facts([["Sandbox", "not kept after a run"]]) : null}
       ${hostRows.length ? facts(hostRows.map((h) => [h.name, `${h.backend ?? "venue not published"}${h.deploymentDefault ? " (that host's deployment default)" : " (trigger override)"}; ${h.blessed === null ? "blessing not published" : h.blessed ? "blessed" : "not blessed"}${h.capabilityUnknown ? "; required profile capabilities not published" : ""}${h.backend && BACKENDS[h.backend] ? `; ${Object.entries(BACKENDS[h.backend].serves).map(([key, value]) => `${key}: ${value === "image" ? "with the image" : value}`).join(", ")}` : ""}`])) : html`<p>No live host blessing facts are available.</p>`}

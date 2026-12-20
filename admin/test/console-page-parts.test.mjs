@@ -344,6 +344,7 @@ const LONG_SUBS = [
   [/^(?:assets\/generated\/a-rather-long-name-of-a-file-\d+\.json(?:, | and )?)+/, "the names of a person's own files"],
   [/^\S+ copied \d+ files? \(.*\) before the Apply that did not go in\./, "where a person's own files are kept"],
   [/^Scheduled: /, "the schedules themselves, by name and next run"],
+  [/^The triggers file does not load\. pi-dispatch doctor on this host \(/, "doctor's own named check of the file, quoted whole on a row's No such row card, which History now draws where it drew Before you change it (#1359 row 4)"],
   [/^Put them back makes the folder what it was before the Apply, /, "what a press does to a person's own files, beside that press"],
   [/^Without the first, pi starts from the folder's last commit\./, "what each of two boxes does to a person's own files, beside them"],
   [/^pi reads only these words and acme\/a-repository-whose-name-goes-on-/, "a repository's name as long as a forge allows"],

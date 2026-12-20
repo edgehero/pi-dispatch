@@ -913,7 +913,8 @@ export const CONSOLE_SCRIPT = `"use strict";
     var label = btn.textContent;
     btn.hidden = false;
     btn.addEventListener("click", function () {
-      var box = btn.closest ? btn.closest(".cmd") : null;
+      // A command's box, or a preview's: an automation's Delete holds the lines it deletes in the bar, to copy back (issue #1359).
+      var box = btn.closest ? (btn.closest(".cmd") || btn.closest(".confirm")) : null;
       var code = box ? box.querySelector("code") : null;
       if (!code) return;
       var said = function (text) {
@@ -1648,6 +1649,7 @@ ${FIT_JS}
   function fillSlot(markup) {
     slot.innerHTML = markup;
     try { localTimes(slot); } catch (e) { /* the times stay UTC */ }
+    try { copyButtons(slot); } catch (e) { /* the bar's Copy stays hidden */ }
   }
   // The slot's title takes the focus (issue #737): wherever slotAnchor put the slot, which on a page of laid-out cards
   // can be a screen away from the button that asked, a keyboard and a screen reader go on from the slot, never from the

@@ -542,6 +542,19 @@ built-in starter, applied none and could upgrade none. So did one run from a che
 build (`admin/dist/console.mjs`); a checkout's build now copies them there too. Upgrade the console's package to get them; nothing else moves for it. The worker's package already ships them (doctor reads an applied
 copy, never these), and the job image needs none: a starter's desk mounts the deployment's own `starters/<name>/desk`.
 
+## Next release: an automation's History tab
+
+An automation's History tab ([Its History tab](console.md#its-history-tab)) is drawn from its card: its day and runs, what
+waits in line, how it starts with a schedule's Fire now, what a change does to a job in line, what its jobs get on each
+machine as a table, and Delete. The form that changes what its jobs get moved to the Edit tab, so a link kept to it on
+History (`/automation/triggers/3/history#p-trigger-gets`) opens History, whose Change it opens the form; the addresses
+themselves keep working. Delete from History is a new console action, `automation-delete`, a person's alone: its preview
+holds the lines it deletes and the tasks in line it cancels, and its Confirm writes the triggers file and then cancels each
+through the queued cancel every console already makes, audited as `trigger-delete`, a word every earlier audit page reads.
+`trigger-delete` itself, which the operator's pi tools and the fleet chat's card reach, is unchanged and cancels nothing.
+Nothing is stored that was not stored before, no worker, receiver or job image needs the console's release, and rolling the
+console back removes the action and the tab's new parts.
+
 ## 5.7.8: a draft is never ready to merge, and a receipt whose post failed is tried again
 
 5.7.8 ships everything since 5.7.7: issue #1520 (pull request #1521), issue #1522 (pull request #1523) and the first part

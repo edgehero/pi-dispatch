@@ -83,7 +83,7 @@ import { HOST_SET, hostKey } from "@edgehero/pi-dispatch/host-registry";
 import { PREVIEW_AGAIN } from "./confirm.mjs";
 import { councilStands } from "../council-view.mjs";
 import { hrefOf } from "./addresses.mjs";
-import { bulkResultsHtml, diffHtmlOf, displayLines, lineDiff, plural, previewBarHtml, REFUSAL_STATES, refusalHtml, textHtml, unchangedBarHtml } from "./confirm-view.mjs";
+import { bulkResultsHtml, diffHtmlOf, displayLines, entryLinesText, lineDiff, plural, previewBarHtml, REFUSAL_STATES, refusalHtml, textHtml, unchangedBarHtml } from "./confirm-view.mjs";
 import { bindingFailure } from "./device-trust.mjs";
 import { streamEndOf } from "./session-ends.mjs";
 import { deviceIdOf } from "@edgehero/pi-dispatch/console-devices";
@@ -144,6 +144,7 @@ import { STARTER_ACTIONS, STARTER_APPLY_FIELDS, STARTER_ROLLBACK_FIELDS, STARTER
 // The names only. `trigger-environment-plans.mjs` must stay out of this module's imports, which every tool reaches: the planner
 // arrives through `ctx.a`, which a tool's context does not carry (`trigger-environment-boundary.test.mjs`).
 import { TRIGGER_ENVIRONMENT_EDIT_FIELDS, triggerEntryDigest, triggerRowName } from "../trigger-edit-core.mjs";
+import { planAutomationDelete, renumberedLine } from "../automation-delete.mjs";
 import { PAGE_DEADLINE_MS, PAGE_VIEW_GRACE_MS } from "./page-deadline.mjs";
 
 /** The diff moved to the confirm view with the rest of the bar's markup (issue #737); re-exported where it always was. */
@@ -775,6 +776,106 @@ function allocHost(ctx) {
   return typeof name === "string" && name !== "" ? name : String(ctx.a.host ?? "console");
 }
 
+/** How long a delete's preview waits for the read of which jobs in line are its automation's (`readTriggerSkew`'s own bound). */
+export const DELETE_LINE_READ_MS = 2500;
+
+/** What a delete's preview says when the jobs in line could not all be read: it cancels what it lists, so it lists them all or none. */
+export const DELETE_LINE_UNREAD = "not every job in line could be read, so the tasks this delete would cancel are not all known; nothing was changed. Try again";
+
+/** A newline in markup: a line break the html builder keeps, since it takes control bytes out of every value. */
+const NEWLINE = html`\n`;
+
+/** A job in line as a delete's preview names it: its task where the queue says one, else its id. */
+const lineJobName = (row) => { const target = typeof row.target === "string" && row.target !== "" ? row.target : typeof row.item === "string" && row.item.includes(":") ? row.item.slice(row.item.indexOf(":") + 1) : null; return target === null ? row.jobId : `${shortItem(target)} (${row.jobId})`; };
+
+/**
+ * Delete an automation from its History tab (issue #1359, the owner's decision 4 of 15 Dec): no Undo, so its preview holds the lines
+ * it deletes, to copy back, and lists the tasks in line it cancels; its Confirm writes the file and then cancels each of them through
+ * the queued cancel's own planner and confirm (`planCancelQueued`, `cancelQueuedJob`), each held to what the preview found. A
+ * person's alone: no tool, no agent token and no card of the fleet chat (`action-policy.mjs`). Audited as `trigger-delete`, as the
+ * delete it extends is, so the audit log keeps one word for a deleted automation.
+ *
+ * The file is written first. A cancel that fails after it leaves a job whose automation is gone, which its worker refuses before it
+ * spends (`trigger-skew`); the other order would leave cancelled tasks under an automation a stale file kept.
+ */
+function automationDeleteAction() {
+  return {
+    name: "automation-delete",
+    kind: "trigger-delete",
+    paid: false,
+    bulk: false,
+    movesTask: true,
+    forgetsQuestions: true,
+    needs: Object.freeze([...FILE_NEEDS, "fleet"]),
+    async preview(body, ctx) {
+      const at = index(body);
+      const got = planned(planAutomationDelete({ index: at, pageDigest: str(body, "pageDigest", { required: true, max: 64 }), paths: ctx.a.paths, fs: ctx.fs }));
+      if (!got.plan) return got;
+      const p = got.plan;
+      const s = await snapshotOf(ctx);
+      if (!s.snapshot) return s;
+      const snapshot = s.snapshot;
+      const local = p.entry?.run?.kind === "local" && p.type !== "cron";
+      let queued = [];
+      if (!local) {
+        const waiting = snapshot.waiting;
+        if (!waiting || waiting.unreachable) return { refusal: DELETE_LINE_UNREAD, status: 503 };
+        let rows = null;
+        if (p.type === "cron") {
+          const id = p.entry?.on?.id;
+          if (waiting.truncated || waiting.queuesShort) return { refusal: DELETE_LINE_UNREAD, status: 503 };
+          rows = (waiting.rows ?? []).filter((r) => r?.trigger === id);
+        } else {
+          let skew = null;
+          try { skew = typeof ctx.a.fleet.triggerSkew === "function" ? await ctx.a.fleet.triggerSkew(at, waiting, { timeoutMs: DELETE_LINE_READ_MS }) : null; } catch { skew = null; }
+          if (skew === null || skew.incomplete === true || !Array.isArray(skew.queued)) return { refusal: DELETE_LINE_UNREAD, status: 503 };
+          rows = skew.queued;
+        }
+        const byId = new Map((waiting.rows ?? []).map((r) => [r?.jobId, r]));
+        queued = rows.filter((r) => typeof r?.jobId === "string").map((r) => ({ ...byId.get(r.jobId), ...r }));
+      }
+      // Each job as the queued cancel finds it now: cancelled at the Confirm when it may be, else said with why not.
+      const cancels = [];
+      const kept = [];
+      for (const row of queued) {
+        const res = await ctx.a.rm.planCancelQueued({ url: ctx.a.paths.valkeyUrl, jobId: row.jobId, queue: typeof row.queue === "string" ? row.queue : null });
+        if (res?.unreachable !== undefined) return { refusal: DELETE_LINE_UNREAD, status: 503 };
+        if (res?.plan && typeof res.plan.queue === "string") cancels.push({ jobId: row.jobId, queue: res.plan.queue, name: lineJobName(row), expect: { queue: res.plan.queue, attemptsMade: res.plan.attemptsMade, stalledCounter: res.plan.stalledCounter } });
+        else kept.push({ name: lineJobName(row), why: typeof res?.refusal === "string" ? res.refusal : "it could not be judged" });
+      }
+      const forge = p.type !== "cron" && !local;
+      const lines = [
+        cancels.length > 0 ? `Cancels ${cancels.length === 1 ? "the task" : `the ${cancels.length} tasks`} in line: ${cancels.map((c) => c.name).join(", ")}.${forge ? ` ${cancels.length === 1 ? "Its issue stays open" : "Each issue stays open"}, with what started it` : ""}` : local ? "A generation of its command in line is retired by its worker before another container starts" : "No task of it is in line, so nothing is cancelled",
+        ...kept.map((k) => `${k.name} is not cancelled: ${k.why}`),
+        "Tasks that started finish, and their questions, approvals and follow-ups go on",
+        renumberedLine(p.index, p.count),
+        p.grant ? "Its merge grant goes with it" : null,
+        "Audited as trigger-delete, with your name",
+      ].filter((line) => line !== null);
+      const res = await fileChange(ctx, { target: ctx.a.paths.triggersPath, expect: p.expect, summary: [p.title, ...lines], run: (fs, exp) => writeTriggersOf(p, ctx, { fs, expect: exp }), payload: { cancels }, plan: p });
+      if (res.refusal || res.unchanged) return res;
+      // The lines it deletes, whole, in place of the file's diff: the preview's way back, with a Copy where the browser can copy.
+      // Each line a text of its own with a newline between, written in the markup itself: a newline inside a value is a control
+      // byte, which every value the console draws has taken out.
+      const shown = entryLinesText(p.entry).split("\n").map((line, i) => html`${i > 0 ? NEWLINE : null}${line}`);
+      return { ...res, diff: html`<pre class="sk-yaml" aria-label="The lines it deletes from triggers.json, whole"><code>${shown}</code></pre><div class="tk__acts"><button class="btn btn--sm" type="button" data-copy hidden>Copy</button></div>` };
+    },
+    async apply(entry, ctx) {
+      const res = await applyFile({ ...entry, action: "automation-delete" }, ctx);
+      if (!res.ok) return res;
+      const missed = [];
+      let done = 0;
+      for (const c of entry.payload.cancels ?? []) {
+        let out;
+        try { out = await ctx.a.rm.cancelQueuedJob({ url: ctx.a.paths.valkeyUrl, jobId: c.jobId, expect: c.expect }); } catch { out = { unreachable: true }; }
+        if (out?.ok) done += 1;
+        else missed.push(`${c.name} ${typeof out?.invalid === "string" ? `was not cancelled: ${out.invalid}` : "may not have been cancelled: Valkey did not answer"}`);
+      }
+      return { ok: true, cancelled: done, ...(missed.length > 0 ? { note: missed.join("; ") } : {}) };
+    },
+  };
+}
+
 // ---- the actions -------------------------------------------------------------------------------------------------------
 
 const FILE_NEEDS = Object.freeze(["rm", "plans", "paths"]);
@@ -1148,6 +1249,7 @@ const configActions = [
     target: (ctx) => ctx.a.paths.triggersPath,
     write: writeTriggersOf,
   }),
+  automationDeleteAction(),
   triggerSwitch("trigger-off", true),
   triggerSwitch("trigger-on", false),
   // Issue #1359: what a person calls the automation. A blank one takes the name away.
@@ -3348,6 +3450,20 @@ function triggerEditBack(out) {
 }
 
 /**
+ * What an automation's Delete says where an Undo would be (issue #1359, decision 4): its lines are the way back, so copy them first; and
+ * after it, that the console kept no copy of them.
+ */
+export const AUTOMATION_DELETE_BACK = "copy its lines first if you may want it back";
+export const AUTOMATION_DELETE_AFTER = "Add it back from the lines you copied: the console kept no copy of them.";
+
+/** An automation's Delete's way back: its lines, and for one that names secrets, their references from your own copy, which no preview shows. */
+function automationDeleteBack(out) {
+  const run = out.plan?.entry?.run;
+  const named = [run?.secrets, run?.secretFiles].some((secrets) => secrets !== null && typeof secrets === "object" && Object.keys(secrets).length > 0);
+  return twice(named ? `${AUTOMATION_DELETE_BACK}, and its secret references, which no preview shows` : AUTOMATION_DELETE_BACK, AUTOMATION_DELETE_AFTER);
+}
+
+/**
  * A trigger delete's way back, by hand (no inverse can carry a secret reference): the removed lines from the preview,
  * and, for a trigger that names secrets (`run.secrets`, which the diff hides), its references from the operator's own
  * copy of the file (issue #737), since "copy them from this preview" would copy the marker the diff shows.
@@ -3670,6 +3786,8 @@ const WRITE_RULES = {
   "trigger-add": { fields: ["trigger"], danger: false, undo: (out) => `Delete ${atIndex("trigger", listBefore(out, "triggers").length)}`, inverse: (out) => ({ action: "trigger-delete", body: { index: listBefore(out, "triggers").length } }), confirmLabel: confirmWord, done: (out) => `Added ${atIndex("trigger", listBefore(out, "triggers").length)} (${out.plan?.entry?.on?.type ?? "a trigger"})` },
   "trigger-edit": { fields: ["index", "flow", "backend", "provider", "model", "maxTurns", "progress", "statusComment", "recover", "steer"], danger: false, undo: (out) => triggerEditBack(out).undo, inverse: (out) => triggerEditBack(out).inverse, confirmLabel: confirmWord, done: (out) => `Changed ${triggerAt(out)}: ${(out.plan.changes ?? []).map(([k, a, b]) => `${k} from ${a} to ${b}`).join(", ")}` },
   "trigger-delete": { fields: ["index"], danger: true, undo: triggerDeleteBack, inverse: none, confirmLabel: (out) => `Delete ${triggerAt(out)}`, done: (out) => `Deleted ${triggerAt(out)}` },
+  // Issue #1359: an automation's Delete, from its History tab. No Undo: its preview holds its lines, to copy back.
+  "automation-delete": { fields: ["index", "pageDigest"], danger: true, undo: automationDeleteBack, inverse: none, confirmLabel: (out) => `Delete ${out.plan?.name ?? "it"}`, done: (out) => `Deleted ${out.plan?.name ?? "it"}${(out.payload?.cancels ?? []).length > 0 ? ` and cancelled ${plural(out.payload.cancels.length, "task")} in line` : ""}` },
   "trigger-off": { fields: ["index", "pageDigest"], danger: false, undo: (out) => `Switch ${out.plan.row} on again`, inverse: switchBack("trigger-on"), confirmLabel: () => "Switch off", done: (out) => [`Switched off ${out.plan.row}; jobs it queued before go on`, ...(out.plan.notes ?? [])].join(". ") },
   "trigger-on": { fields: ["index", "pageDigest"], danger: false, undo: (out) => `Switch ${out.plan.row} off again`, inverse: switchBack("trigger-off"), confirmLabel: () => "Switch on", done: (out) => `Switched on ${out.plan.row}; no run was started` },
   "trigger-name": { fields: ["index", "name", "pageDigest"], danger: false, undo: (out) => (out.plan.before === null ? `Take the name off ${out.plan.row} again` : `Call ${out.plan.row} ${out.plan.before} again`), inverse: switchBack("trigger-name", (out) => ({ name: out.plan.before ?? "" })), confirmLabel: (out) => (out.plan?.after === null ? "Take the name off" : "Name it"), done: (out) => (out.plan.after === null ? `Took the name off ${out.plan.row}` : `${out.plan.row.charAt(0).toUpperCase()}${out.plan.row.slice(1)} is called ${out.plan.after}`) },
