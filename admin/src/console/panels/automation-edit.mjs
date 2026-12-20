@@ -16,11 +16,12 @@
  *     p-wae-paste    lines pasted as JSON, a Delete's among them, previewed as they are;
  *     p-wae-reach, p-wae-labels   tiles until #1416 and #1321.
  *
- * ONE FORM, ONE CONFIRM. The Edit tab's controls belong to one form (`trigger-environment-edit`, the person's planner over
+ * ONE FORM, ONE CONFIRM. The Edit tab's parts are one form (`trigger-environment-edit`, the person's planner over
  * `planTriggerEditCore`), which carries the digest of the entry the page drew (`pageDigest`), so a page out of date is refused at
- * the preview. The parts stand around that form (`data-owned-by`, the script's `ownedBy`), because Follow-ups and When it asks keep
- * forms of their own, as do the job image, the skills folder and the locks (`trigger-run-set`), each judged on its own. A refusal
- * is said under the control it names (`field`) and ends "Nothing was changed.".
+ * the preview. Follow-ups, When it asks and the job image, skills folder and locks keep forms of their own, each judged on its own,
+ * so they stand after the one form and its bar: a form holds no other. A refusal is said under the control it names (`field`) and
+ * ends "Nothing was changed.". REJECTED: the parts around the form, owned by its id (the script's `ownedBy` still reads such
+ * controls), which let those three stand in the card's order but left the browser's own reset and lookups blind to them.
  *
  * WHO MAY. A person sets every field here. A viewer and a read-only console read the tab as Settings: Every field and Who and what
  * it trusts, below, with nothing to change. An agent token changes nothing here: it may propose a skill, a venue, a model, turns and
