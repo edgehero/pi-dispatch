@@ -1,7 +1,7 @@
 {
   "card": "WorkAutomations",
   "pr": 1359,
-  "words": "81f1ae8305b69bb5f86aed8972847adb4da7ac56b077b1cb78ef1d9a54d25e96",
+  "words": "2fe575f956e1c64ed31d216e7f9b68c76e82a393fcbee2fd00a717bc4dd206e3",
   "elements": [
     {"el":"p-wau-kinds","kind":"panel","status":"new","source":"admin/src/console/panels/automation.mjs#automationsKinds","golden":["automation.operator","automation.viewer"],"shows":["Needs you","On the forge","On a schedule","Always on","Watching","Learning","Every project"],"reason":"each a link, as the board's filters are, so no script filters: the project is a row of links in place of the card's select. A kind that was not read has no count, and All has none then"},
     {"el":"p-wau-count","kind":"panel","status":"new","source":"admin/src/console/panels/automation.mjs#automationsCount","golden":["automation.operator","automation.viewer","panels/automation-history-cut.operator"],"shows":["can start work","cannot now","This week:"],"reason":"the next start is an instant, as every future time is (#1325), and what this week paid is Spend's own words for it"},
