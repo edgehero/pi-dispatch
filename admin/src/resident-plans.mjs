@@ -232,9 +232,14 @@ function withdrawnText(waiting) {
   if (waiting === null) return ["Whether a question of its waits is not known: Valkey did not answer. Its worker withdraws any that waits."];
   const open = Number.isSafeInteger(waiting.open) ? waiting.open : 0;
   const answered = Number.isSafeInteger(waiting.answered) ? waiting.answered : 0;
-  if (open + answered === 0) return [];
+  // Issue #1462: a To do a person holds until a day was ordered all the same, so the withdrawal leaves it (`question-held`): on that
+  // day it asks again with no worker to take a report, and it expires 30 days after that day.
+  const held = Number.isSafeInteger(waiting.held) ? waiting.held : 0;
   const parts = [open > 0 ? `${open} open ${open === 1 ? "question" : "questions"}` : null, answered > 0 ? `${answered} ${answered === 1 ? "answer" : "answers"} its inbox has not taken` : null].filter(Boolean);
-  return [`Its ${parts.join(" and ")} ${open + answered === 1 ? "is" : "are"} withdrawn.`];
+  return [
+    ...(parts.length > 0 ? [`Its ${parts.join(" and ")} ${open + answered === 1 ? "is" : "are"} withdrawn.`] : []),
+    ...(held > 0 ? [`${held === 1 ? "Its To do held until a day stays, as it was ordered all the same" : `Its ${held} To dos held until a day stay, as each was ordered all the same`}: on that day ${held === 1 ? "it asks" : "each asks"} again, though no worker takes a report of ${held === 1 ? "it" : "them"} then, and ${held === 1 ? "it expires" : "each expires"} 30 days after that day.`] : []),
+  ];
 }
 
 const namesOf = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === "string") : plain(v) ? Object.keys(v) : []);
@@ -272,6 +277,8 @@ const FIELD_WORDS = Object.freeze({
 
 /** A field's value in a preview's words: a list by its members, a day's money in dollars, a secret by its names alone, never its reference. */
 function valueWords(key, value) {
+  // An entry without `egress` reaches no host (`INT-RESIDENTS-BLOCK`): emptied, it is cut off from its models' too.
+  if (key === "egress" && (value === undefined || (Array.isArray(value) && value.length === 0))) return "no host";
   if (value === undefined) return "left to its default";
   if ((key === "secrets" || key === "secretFiles") && value !== null && typeof value === "object") return `by name ${namesOf(value).join(", ") || "none"}`;
   if (key === "dayHoldUsd") return `$${value}`;
@@ -436,13 +443,13 @@ export function createResidentEntryActions({ paths, fs = nodeFs, now = Date.now,
     const waiting = op === "resident-delete" && typeof ctx.questionsWaiting === "function" ? await Promise.resolve().then(() => ctx.questionsWaiting(name)).catch(() => null) : undefined;
     const summary = [
       op === "fleet-chat-declare" ? "Switch on the fleet chat" : partners.length > 0 ? `${word} ${name}, and ${op === "resident-delete" ? `take it out of ${others}` : `put it back in ${others}`}` : `${word} resident ${name}`,
-      op === "resident-delete" ? `Its worker stops it on its next tick; its folder ${block[name]?.folder ?? ""} and its pages stay.` : op === "resident-edit" ? "Its worker restarts it in a new segment, which may spend from its day hold." : `Its worker, ${entry.worker}, starts it on its next tick${entry.dayHoldUsd ? `, holding up to $${entry.dayHoldUsd} of the day` : ""}.`,
+      op === "resident-delete" ? `Its worker stops it on its next tick; its folder ${block[name]?.folder ?? ""} and its pages stay.` : op === "resident-edit" ? (Array.isArray(entry?.models) && entry.models.length > 0 ? "Its worker restarts it in a new segment, which may spend from its day hold." : "Its worker restarts it in a new segment; it calls no model, so it spends nothing.") : `Its worker, ${entry.worker}, starts it on its next tick${entry.dayHoldUsd ? `, holding up to $${entry.dayHoldUsd} of the day` : ""}.`,
       ...(op === "resident-delete" && partners.length > 0 ? [`${losesText(partners, name)}. ${partners.length === 1 ? "It stays" : "Each stays"}, and no longer names ${name}.`, restartsText(partners)] : []),
       ...(op === "resident-delete" ? withdrawnText(waiting) : []),
       // Issue #1359 (the WorkResidentEdit card): what one added from nothing reaches and reads, and that its folder is made now.
       ...(op === "resident-add" && partners.length === 0 ? addedLines(entry) : []),
       ...(op === "resident-add" && partners.length > 0 ? [`${gainsText(partners, name)}, as before the delete. Nothing else of ${partners.length === 1 ? "it" : "them"} changes.`, restartsText(partners), ...partners.filter((p) => p.lost.exchange).map((p) => exchangeBackText(p.name, name, p.entry.exchange))] : []),
-      ...(entry?.image ? [`Image ${entry.image.replace(/@sha256:([0-9a-f]{12})[0-9a-f]+$/, "@sha256:$1…")}`] : []),
+      ...(entry?.image && op !== "resident-edit" ? [`Image ${entry.image.replace(/@sha256:([0-9a-f]{12})[0-9a-f]+$/, "@sha256:$1…")}`] : []),
       // Issue #1359: each change in words (the WorkResidentEdit card); issue #1293 (PR 7): then what the change lets it reach or
       // run that it could not, each on its own line.
       ...(op === "resident-edit" ? [...residentChanges(block[name], entry), ...residentWidenings(block[name], entry)] : []),

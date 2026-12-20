@@ -842,7 +842,7 @@ const askedRow = (name, id, over = {}) => ({ target: null, kind: null, jobId: nu
 test("issue #1166: Needs a look names a resident that asks questions on its page, counted from the parked rows, after exits 2 and before holds spent, opening its page; one whose parked list was not read is not counted", () => {
   const asks = residentAsks({ parked: [askedRow("labeler", "e"), askedRow("labeler", "f"), askedRow("triage", "a", { answered: true }), { jobId: "gh-1", answered: false }] });
   assert.deepEqual([asks.read, [...asks.counts]], [true, [["labeler", 2]]]);
-  assert.deepEqual(residentAsks({ parked: [askedRow("labeler", "e")], parkedUnreachable: "x" }), { read: false, counts: new Map() });
+  assert.deepEqual(residentAsks({ parked: [askedRow("labeler", "e")], parkedUnreachable: "x" }), { read: false, counts: new Map(), todos: new Map() });
   assert.deepEqual(residentAsks(null).read, false);
   const rows = [{ name: "triage", state: "crash-loop" }, { name: "labeler", state: "running" }];
   const needs = residentNeeds(rows, asks);

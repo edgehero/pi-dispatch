@@ -172,8 +172,8 @@ function parts(name, e) {
     ]),
   }));
   out.push(part({
-    key: "reach", icon: "globe", title: "May reach", says: `${e.egress === undefined ? "its models' hosts" : plural(list(e.egress).length, "host")}${writer ? "" : `, ${plural(list(e.secrets).length, "key")} by name`}`, shield: true,
-    body: html`<div class="field"><span class="field__l">Hosts</span>${box({ field: "egress", type: "list", value: words(e.egress), label: "Hosts", word: "a host it may reach", wide: true, rows: 1, placeholder: "its models' providers" })}${errSlot("egress")}</div>${writer ? null : html`<div class="field"><span class="field__l">Secrets, by name</span>${list(e.secrets).length > 0 ? html`<span class="code">${words(e.secrets)}</span>` : html`<span>none</span>`}${box({ field: "secrets", type: "json", label: "Secrets, written again", word: "its secrets", wide: true, placeholder: "write them again to change them" })}${errSlot("secrets")}</div>`}${props([
+    key: "reach", icon: "globe", title: "May reach", says: `${list(e.egress).length === 0 ? "no host" : plural(list(e.egress).length, "host")}${writer ? "" : `, ${plural(list(e.secrets).length, "key")} by name`}`, shield: true,
+    body: html`<div class="field"><span class="field__l">Hosts</span>${box({ field: "egress", type: "list", value: words(e.egress), label: "Hosts", word: "a host it may reach", wide: true, rows: 1, placeholder: "none: it reaches no host, its models' neither" })}${errSlot("egress")}</div>${writer ? null : html`<div class="field"><span class="field__l">Secrets, by name</span>${list(e.secrets).length > 0 ? html`<span class="code">${words(e.secrets)}</span>` : html`<span>none</span>`}${box({ field: "secrets", type: "json", label: "Secrets, written again", word: "its secrets", wide: true, placeholder: "write them again to change them" })}${errSlot("secrets")}</div>`}${props([
       writer ? null : ["Read with", html`${box({ field: "secretsProfile", value: e.secretsProfile, label: "Secrets profile", word: "its secrets profile", placeholder: "the host's own" })}${errSlot("secretsProfile")}`],
       ["Private endpoints", html`${box({ field: "privateEndpoints", type: "list", value: words(e.privateEndpoints), label: "Private endpoints", word: "a private endpoint", placeholder: "none" })}${errSlot("privateEndpoints")}`],
     ])}${note(RESIDENT_EDIT_WORDS.secretNever)}`,
@@ -373,7 +373,7 @@ export function residentsTable(view) {
     const p = r.exchange?.with ? byName.get(r.exchange.with) : null;
     if (p && p.exchange?.with === r.name) pairs.set(r.name, p.name);
   }
-  const needs = residentNeeds(rs.rows, residentAsks(view.data?.snapshot), { now: view.now, unknown: rs.unknown, operator: view.role === "operator" });
+  const needs = residentNeeds(rs.rows, residentAsks(view.data?.snapshot, { now: view.now }), { now: view.now, unknown: rs.unknown, operator: view.role === "operator" });
   const first = [...new Set(needs.map((n) => n.r.name))];
   const order = [...first, ...rs.rows.map((r) => r.name).filter((n) => !first.includes(n))];
   const placed = [];
@@ -397,7 +397,7 @@ function lookLine(n, view) {
   const name = n.r.name;
   const operator = view.role === "operator";
   const at = typeof n.r.at === "string" && Number.isFinite(Date.parse(n.r.at)) ? html`, at ${clockHtml(Date.parse(n.r.at))}` : null;
-  if (n.question) return ["parked", html`${name} ${n.said.replace(/^asks /, "asks ").replace(/ on its page, which a person answers there$/, "")}`, "on its page, and on Home"];
+  if (n.question) return ["parked", html`${name} ${n.said.replace(/ on its page, which a person answers there$/, "")}`, "on its page, and on Home"];
   if (n.kind === "crash-loop") return ["failed", html`${name}: crash loop${at}`, `on ${n.r.host ?? "its machine"}: it failed more often than its restart window allows`];
   if (n.kind === "refused") return ["refused", html`${name}: refused${operator && n.r.reason ? html` <span class="code">${n.r.reason}</span>` : null}`, "its entry or its machine cannot serve it now"];
   if (n.kind === "exit-2") return ["pause", html`${name}: stopped by an exit 2`, "a refusal a restart would not change: it waits for a person"];
@@ -416,7 +416,7 @@ export function residentsLook(view) {
   const rs = listedResidentsOf(view);
   if (rs === null || rs.state !== "read") return null;
   const help = tip("Needs a look", "Crash loops first, then refusals, an exit 2, an egress grant that does not hold, a shared worker name, questions, and a day that is spent.");
-  const needs = residentNeeds(rs.rows, residentAsks(view.data?.snapshot), { now: view.now, unknown: rs.unknown, operator: view.role === "operator" });
+  const needs = residentNeeds(rs.rows, residentAsks(view.data?.snapshot, { now: view.now }), { now: view.now, unknown: rs.unknown, operator: view.role === "operator" });
   const named = new Set(needs.map((n) => n.r.name));
   const paused = rs.rows.filter((r) => r.paused && !named.has(r.name)).map((r) => ({ r, paused: true, act: "resume", said: html`${residentPauseWords(r.paused, { names: view.role === "operator" })}${Number.isFinite(Date.parse(r.paused.at ?? "")) ? html`, at ${clockHtml(Date.parse(r.paused.at))}` : null}` }));
   const all = [...needs, ...paused];

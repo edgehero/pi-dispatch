@@ -382,7 +382,9 @@ function alwaysOnHtml(view) {
   if (!v.known) return html`${head}<p class="wf-sys__l">${v.text}</p>`;
   const residents = hrefTo(view, "residents", null, "fleet");
   const chips = v.chips.map((c) => {
-    const parts = [c.word, ...(c.asks > 0 ? [plural(c.asks, "question")] : [])];
+    // Issue #1462: a To do is said as one, apart from its questions.
+    const todos = c.todos ?? 0;
+    const parts = [c.word, ...(c.asks - todos > 0 ? [plural(c.asks - todos, "question")] : []), ...(todos > 0 ? [plural(todos, "To do")] : [])];
     // The chip's line as words alone: the chip cuts it with an ellipsis, and an element inside (a time) would stand past
     // the panel's edge on a phone. Its machine once: a line that already names it is not followed by it again.
     const line = c.text ? plainText(c.text) : null;

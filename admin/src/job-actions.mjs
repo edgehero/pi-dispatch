@@ -2880,7 +2880,7 @@ export async function planTodoChange({ url, id, generation, change, steps = null
       const had = new Set((record.ticks ?? []).map((t) => t.step));
       const changes = listed.filter((s) => had.has(s) !== done);
       // Somebody else pressed it meanwhile: it is as it was asked, so nothing is refused, and who asked gets the steps as they now stand.
-      if (changes.length === 0) return { unchanged: `${listed.length === 1 ? "That step is" : "Those steps are"} ${done ? "ticked already" : "not ticked"}; nothing was changed`, todo: questionTodoOf(record), id, generation };
+      if (changes.length === 0) return { unchanged: `${listed.length === 1 ? "That step is" : "Those steps are"} ${done ? "ticked already" : "not ticked"}; nothing was changed`, todo: questionTodoOf(record), id, generation, ...(resident !== null ? { resident } : {}) };
       return { plan: { ...base, steps: changes, done, words: changes.map((s) => oneLine(all[s - 1])), of: all.length } };
     }
     if (change === "release") return record.hold === undefined ? { refusal: "this To do is not held; nothing was changed" } : { plan: { ...base, until: record.hold.until } };

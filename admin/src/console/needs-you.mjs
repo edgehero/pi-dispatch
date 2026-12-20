@@ -346,9 +346,12 @@ export const byAgent = (words) => html`${words} <span class="ny__who">· the age
  */
 function factsHtml(item, { full = false, now = null } = {}) {
   const pis = (words) => (full ? byAgent(words) : words);
+  // Issue #1462: an always-on automation's To do is its own words, credited to it by name.
+  const author = typeof item.todoOf?.resident === "string" ? item.todoOf.resident : null;
+  const its = author === null ? pis : (words) => (full ? html`${words} <span class="ny__who">· ${author}</span>` : words);
   // Issue #1470: a To do has its steps, its day and its cost outside in place of a suggestion.
-  const todo = item.todoOf && item.answered !== true ? todoFacts(item.todoOf.question, item.todoOf.words, { now, act: item.todoOf.act, full, project: item.project, said: pis }) : [];
-  const facts = [...(item.why ? [["Why you", item.why]] : []), ...todo, ...(item.gate ? [["Gate", item.gate]] : []), ...(item.todo ? [["What to do", item.todo]] : item.suggest ? [["pi suggests", pis(item.suggest)]] : []), ...(item.blocks ? [["Blocks", pis(item.blocks)]] : []), ...(item.spent ? [["Spent", item.spent]] : [])];
+  const todo = item.todoOf && item.answered !== true ? todoFacts(item.todoOf.question, item.todoOf.words, { now, act: item.todoOf.act, full, project: item.project, said: its, author }) : [];
+  const facts = [...(item.why ? [["Why you", item.why]] : []), ...todo, ...(item.gate ? [["Gate", item.gate]] : []), ...(item.todo ? [["What to do", item.todo]] : item.suggest ? [["pi suggests", pis(item.suggest)]] : []), ...(item.blocks ? [["Blocks", its(item.blocks)]] : []), ...(item.spent ? [["Spent", item.spent]] : [])];
   return facts.length === 0 ? null : html`<dl class="ny__f">${facts.map(([k, v]) => html`<div><dt>${k}</dt><dd>${v}</dd></div>`)}</dl>`;
 }
 
@@ -363,7 +366,7 @@ const imagesText = (n) => `${n} image${n === 1 ? "" : "s"}`;
 const imagesIn = (d) => (Array.isArray(d?.images) ? d.images.filter((i) => i.href !== undefined || i.gone === true).length : d?.imageCount ?? 0);
 const heldIn = (d) => (Array.isArray(d?.images) ? d.images.filter((i) => i.href === undefined && i.gone !== true).length : d?.heldCount ?? 0);
 /** Who wrote a detail, with its images: "the agent · 1 image, 1 held back", "the agent, 2 held back". */
-const detailSub = (d) => `the agent${imagesIn(d) > 0 ? ` · ${imagesText(imagesIn(d))}` : ""}${heldIn(d) > 0 ? `, ${heldIn(d)} held back` : ""}`;
+const detailSub = (d, by = "the agent") => `${by}${imagesIn(d) > 0 ? ` · ${imagesText(imagesIn(d))}` : ""}${heldIn(d) > 0 ? `, ${heldIn(d)} held back` : ""}`;
 
 /**
  * A detail's images (issue #1405, the card's figures): each in a frame of 320 by 240 at most, opening full size in a new
@@ -383,7 +386,7 @@ function figuresHtml(list, run) {
  * when the request carries none of its own, since a request of an older runner, or one whose words were not read, is
  * its ask and choices with nothing folded (the card's older-runner row).
  */
-function moreParts(more, checked = null, folds = null) {
+function moreParts(more, checked = null, folds = null, by = "the agent") {
   // In full on its task (`folds`), what pi-dispatch checked and what the page adds are drawn for every request, one without
   // a word of pi's own too: there is no row above them to open.
   if (!more && folds === null) return null;
@@ -393,10 +396,10 @@ function moreParts(more, checked = null, folds = null) {
   const links = Array.isArray(more.links) ? more.links : [];
   const effects = Array.isArray(more.effects) ? more.effects : [];
   const acc = [
-    ...details.map((d, i) => foldHtml(d.title, html`<p class="ny__body">${linesOf(d.body)}</p>${figuresHtml(d.images, more.run)}`, { open: i === 0, sub: detailSub(d) })),
-    ...(effects.length > 0 ? [foldHtml("What each choice does", html`<ul class="ny__list">${effects.map((e) => html`<li><b>${e.label}</b>: ${e.effect}</li>`)}</ul>`, { sub: "the agent" })] : []),
-    ...(typeof more.change === "string" ? [foldHtml("What would change pi's mind", html`<p class="ny__body">If ${more.change}</p>`, { sub: "the agent" })] : []),
-    ...(links.length > 0 ? [foldHtml("Links", html`<ul class="ny__list">${links.map((l) => html`<li>${linkOf(l)} ${ui.icon("globe", { size: "sm" })} <span class="ny__host">${hostOf(l.url)}</span></li>`)}</ul><p class="ny__s">${NEED_LINKS_NOTE}</p>`, { sub: `the agent · ${links.length}` })] : []),
+    ...details.map((d, i) => foldHtml(d.title, html`<p class="ny__body">${linesOf(d.body)}</p>${figuresHtml(d.images, more.run)}`, { open: i === 0, sub: detailSub(d, by) })),
+    ...(effects.length > 0 ? [foldHtml("What each choice does", html`<ul class="ny__list">${effects.map((e) => html`<li><b>${e.label}</b>: ${e.effect}</li>`)}</ul>`, { sub: by })] : []),
+    ...(typeof more.change === "string" ? [foldHtml("What would change pi's mind", html`<p class="ny__body">If ${more.change}</p>`, { sub: by })] : []),
+    ...(links.length > 0 ? [foldHtml("Links", html`<ul class="ny__list">${links.map((l) => html`<li>${linkOf(l)} ${ui.icon("globe", { size: "sm" })} <span class="ny__host">${hostOf(l.url)}</span></li>`)}</ul><p class="ny__s">${NEED_LINKS_NOTE}</p>`, { sub: `${by} · ${links.length}` })] : []),
     ...(folds?.council ?? []),
     ...(own === null ? [] : [own]),
     ...(folds?.after ?? []),
@@ -574,7 +577,8 @@ export function needItemHtml(item, { size = "row", now = null, viewer = false, s
     return html`<article class="${cardCls}" data-slot-here>${topHtml(item, now, { kind: false, viewer })}${target}<p class="ny__s">${name}</p>${title}${back ?? leadHtml(item, { compact: true })}${effect}${detail}${beside}${advice}${suggest}${blocks}${more}${ro}${cardActs}${meta}</article>`;
   }
   if (size === "full") {
-    const parts = moreParts(item.more, item.checked, item.folds ?? null);
+    // Issue #1462: an always-on automation's To do is its own words, so its folds are credited to it by name.
+    const parts = moreParts(item.more, item.checked, item.folds ?? null, typeof item.todoOf?.resident === "string" ? item.todoOf.resident : "the agent");
     // `data-slot-here`: beside the board a choice's preview opens right under the item, not under the panel's whole length.
     return html`<div class="ny ny--full" data-slot-here>${head || target ? topHtml(item, now, { viewer }) : null}${target}${title}${back}${leadHtml(item, { whole: true })}${effect}${detail}${beside}${parts?.short ?? null}${factsHtml(item, { full: true, now })}${ro}${acts}${item.ways ?? null}${parts?.acc ?? null}${parts === null || !item.more ? null : sourceHtml(item, parts)}</div>`;
   }

@@ -1190,14 +1190,16 @@ const FILE_FORM_CONFIRM = Object.freeze({
     return openSlotAfter(String(await RESIDENTS_DRAW["resident-new.operator"]()), "p-wre-add", { inner: answerHtml(answer, 200, "adding one from nothing") });
   },
   // Resume from the list's Needs a look, and Restart at its page's head: what each preview says before its Confirm.
+  // Resume from Needs a look: triage, which the list draws stopped by a crash loop its worker on build3 stored two minutes ago,
+  // with $2.04 of its $4.00 day settled (residents-goldens.mjs NEEDS_READ), so the preview is of the one it resumes.
   "residents-resume-preview.operator": async () => {
-    const at = new Date(NOW - 40 * 60_000).toISOString();
+    const at = new Date(NOW - 2 * 60_000).toISOString();
     const residents = {
-      block: () => ({ entries: { labeler: { ...RESIDENTS.labeler, side: "writer" } } }),
+      block: () => ({ entries: { triage: { ...RESIDENTS.triage, side: "model", dayHoldMicros: 4_000_000 } } }),
       stored: async () => ({ row: { kind: "crash-loop", by: "build3", at, raw: JSON.stringify({ kind: "crash-loop", by: "build3", at }) } }),
-      read: async () => ({ residents: [] }),
+      read: async () => ({ residents: [{ name: "triage", spend: { day: new Date(NOW).toISOString().slice(0, 10), settledMicros: 2_040_000, heldMicros: 0, spent: false } }] }),
     };
-    const answer = await actionWorld({ residents, fleet: { snapshot: async () => ({ ...SNAPSHOT, queue: { ...SNAPSHOT.queue, paused: false, queues: [] } }) } }).preview("resident-resume", { name: "labeler" });
+    const answer = await actionWorld({ residents, fleet: { snapshot: async () => ({ ...SNAPSHOT, queue: { ...SNAPSHOT.queue, paused: false, queues: [] } }) } }).preview("resident-resume", { name: "triage" });
     return openSlotAfter(String(await RESIDENTS_DRAW["residents-needs.operator"]()), "p-wre-look", { inner: answerHtml(answer, 200, "Resume from Needs a look") });
   },
   "resident-restart-preview.operator": async () => {

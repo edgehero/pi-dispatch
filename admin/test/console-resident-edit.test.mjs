@@ -4,15 +4,17 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { makeRedisClient } from "@edgehero/pi-dispatch/connection";
-import { makeQuestionStore, residentQuestionId } from "@edgehero/pi-dispatch/question-record";
+import { makeQuestionStore, publicQuestion, residentQuestionId } from "@edgehero/pi-dispatch/question-record";
 import { triggersFileText } from "@edgehero/pi-dispatch/triggers-file";
 import { notOfferedRefs } from "../src/held-models.mjs";
 import { answerResidentQuestion, changeTodo, planQuestionAnswer, planTodoChange, planTodoReport, RESIDENT_TODO_NO_ANSWER } from "../src/job-actions.mjs";
 import { parsePageQuery } from "../src/console/pages.mjs";
-import { RESIDENT_CHANGE_AT, RESIDENT_EDIT_GROUPS } from "../src/console/panels/resident-edit.mjs";
-import { stateSentence } from "../src/console/panels/residents.mjs";
+import { RESIDENT_CHANGE_AT, RESIDENT_EDIT_GROUPS, residentEditForm } from "../src/console/panels/resident-edit.mjs";
+import { overviewResidentOrder, residentNeeds, stateSentence } from "../src/console/panels/residents.mjs";
+import { questionViewOf } from "../src/read-model.mjs";
+import { residentAsks, residentAsksText } from "../src/residents-view.mjs";
 import { CONSOLE_SCRIPT } from "../src/console/script.mjs";
-import { createResidentEntryActions, RESIDENT_ENTRY_FIELDS, RESIDENT_NEW_NAME_REFUSAL, residentChanges } from "../src/resident-plans.mjs";
+import { createResidentEntryActions, RESIDENT_ENTRY_FIELDS, RESIDENT_NEW_NAME_REFUSAL, residentChanges, residentEntryDigestOf } from "../src/resident-plans.mjs";
 import { RESIDENTS_DRAW, RESIDENT_TODO_ID } from "./helpers/residents-goldens.mjs";
 import { Event, parseDocument, runConsoleScript } from "./helpers/script-dom.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
@@ -152,6 +154,69 @@ test("New always-on automation sends every field a person gave, its page asking,
   assert.ok(added.summary.some((line) => /^Its folder .*release-notes is made now, 0700, and stays when it is deleted\.$/.test(line)));
 });
 
+// Fixes 1 and 2 of the review: a switch that keeps no page, and a group with nothing left, are no field (undefined), never
+// null, which the planner refuses ("restart must be an object"), so New and Edit send what the planner takes.
+test("a page switched off on New is left out, and a group emptied whole on its Edit tab is unset, never null: the planner takes both", async () => {
+  const w = runConsoleScript(CONSOLE_SCRIPT, String(await RESIDENTS_DRAW["resident-new.operator"]()), { url: "/automation/residents/new" });
+  const form = w.document.querySelector('form[data-structured="resident-entry"]');
+  const set = (field, value) => { form.querySelector(`[data-entry="${field}"]`).value = value; };
+  set("name", "release-notes");
+  set("purpose", "Keep the release notes up to date");
+  set("models", "openrouter/deepseek/deepseek-v3.2");
+  set("command", "/release-notes");
+  set("dayHoldUsd", "2.00");
+  form.querySelector('[data-entry="pages"]').checked = false;
+  w.submit(form);
+  const body = w.fetch.calls.at(-1).body;
+  assert.ok(!Object.hasOwn(body, "pages"), JSON.stringify(body));
+  assert.ok(!Object.values(body).includes(null), JSON.stringify(body));
+  const dir = tempDir("resident-edit-empty-");
+  const triggersPath = join(dir, "triggers.json");
+  writeFileSync(triggersPath, triggersFileText([], { triggers: [], residents: {} }));
+  const plans = createResidentEntryActions({ paths: { triggersPath }, readHosts: async () => ({ hosts: [{ name: "mini1", imageRepoDigests: [`ghcr.io/edgehero/pi-job@sha256:${"a".repeat(64)}`] }] }), workerName: "mini1" });
+  const ctx = { surface: "console", role: "operator" };
+  const added = await plans.preview("resident-add", body, ctx);
+  assert.equal(added.refusal, undefined, added.refusal);
+  // Edit: Restarts, Reads and hears and Messages each emptied whole, from an entry that holds all three.
+  const whole = { ...body, restart: { maxRestarts: 3, withinMinutes: 10 }, reads: { repos: ["github:acme/web"] }, messages: { people: true }, pages: {} };
+  const added2 = await plans.preview("resident-add", whole, ctx);
+  assert.equal(added2.refusal, undefined, added2.refusal);
+  assert.equal((await plans.apply(added2, ctx)).ok, true);
+  const entry = added2.payload.entry;
+  const html = String(await RESIDENTS_DRAW["resident-edit.operator"]()).replace('data-entry="restart.maxRestarts" data-entry-type="int" data-entry-word="its restarts" placeholder="5" value=""', 'data-entry="restart.maxRestarts" data-entry-type="int" data-entry-word="its restarts" placeholder="5" value="3"');
+  const e = runConsoleScript(CONSOLE_SCRIPT, html, { url: "/automation/residents/triage/edit" });
+  const ef = e.document.querySelector('form[data-structured="resident-entry"]');
+  const move = (field, value) => {
+    const el = ef.querySelector(`[data-entry="${field}"]`);
+    if (el.type === "checkbox") el.checked = value;
+    else el.value = value;
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+  };
+  for (const f of ["restart.maxRestarts", "reads.triggers", "reads.repos", "messages.from", "messages.to"]) move(f, "");
+  move("messages.people", false);
+  e.submit(ef);
+  const sent = e.fetch.calls.at(-1).body;
+  assert.deepEqual([...sent.unset].sort(), ["messages", "reads", "restart"]);
+  assert.ok(!Object.values(sent).includes(null), JSON.stringify(sent));
+  const { unset } = sent;
+  const changed = await plans.preview("resident-edit", { name: "release-notes", expectedDigest: residentEntryDigestOf(entry), unset }, ctx);
+  assert.equal(changed.refusal, undefined, changed.refusal);
+  for (const field of unset) assert.ok(!Object.hasOwn(changed.payload.entry, field), `${field} is taken out`);
+  // What the script sent before: each group as null, which the planner refuses.
+  for (const field of unset) assert.ok((await plans.preview("resident-edit", { name: "release-notes", expectedDigest: residentEntryDigestOf(entry), [field]: null }, ctx)).refusal, `${field}: null is refused`);
+});
+
+// Fix 5 of the review: an entry with no egress reaches no host, so the Edit tab, its box and the preview's line say so.
+test("hosts left empty are said as no host: in the group's line, its box and the change in words", async () => {
+  assert.deepEqual(residentChanges({ egress: ["openrouter.ai"] }, {}), ["Hosts it may reach: openrouter.ai to no host"]);
+  const view = { query: { name: "solo" }, role: "operator", data: { residentLocal: { block: "read", entryForm: { command: "/solo", models: ["openrouter/deepseek/deepseek-v3.2"], dayHoldUsd: "1.00" }, entryDigest: "a".repeat(64) } } };
+  const doc = parseDocument(`<!doctype html><html><body>${residentEditForm(view)}</body></html>`);
+  const box = doc.querySelectorAll("[data-entry]").find((el) => el.getAttribute("data-entry") === "egress");
+  assert.match(box.getAttribute("placeholder"), /^none: it reaches no host/);
+  const reach = doc.querySelectorAll("details.ae-part").find((p) => p.getAttribute("data-entry-part") === "reach");
+  assert.match(textOf(reach.querySelector("summary")), /^May reach no host/);
+});
+
 test("the change in words: one line a changed field, a secret by its names alone, before the widenings", () => {
   assert.deepEqual(residentChanges({ dayHoldUsd: "3.00", egress: ["a.example"], purpose: "x", secrets: { K: "op://v/k" }, memory: "1g" }, { dayHoldUsd: "4.00", egress: ["a.example", "b.example"], purpose: "y", secrets: { K: "op://v/other" } }), [
     "What it does: in new words",
@@ -181,6 +246,28 @@ test("the Always on list: what needs a look first and a pair together, each with
 
 // ---- a model its sign-in does not offer --------------------------------------------------------------------------------------
 
+// Fix 3 of the review: a To do a person ordered until a day asks nobody until then, as Home's Needs you leaves it out; and a
+// To do is called a To do. The parked row is the read model's own of a version 4 record as the store hands it out
+// (`publicQuestion`, then `questionViewOf`).
+test("issue #1462: a To do held until a day asks nobody on the list or on Home, and one that asks is called a To do", () => {
+  const now = Date.UTC(2026, 11, 1, 9);
+  const todo = (over = {}) => ({ id: RESIDENT_TODO_ID, version: 4, state: "open", mode: "page", resident: "triage", key: "web-app-access", cue: "action", options: "todo", text: "Add acme/web to labeler's App?", todo: { steps: ["Open the Apps", "Add acme/web"] }, asked: { at: now - 3_600_000 }, ...over });
+  const rowOf = (record) => ({ target: null, kind: null, jobId: null, resident: "triage", questionId: record.id, project: null, parkedAt: now - 3_600_000, answered: false, question: questionViewOf(publicQuestion(record)) });
+  const held = todo({ hold: { kind: "ordered", until: now + 2 * 86_400_000, at: now - 60_000, by: "ops", note: "" } });
+  const asksNone = residentAsks({ parked: [rowOf(held)] }, { now });
+  assert.equal(asksNone.counts.get("triage") ?? 0, 0, "held until a day that has not come");
+  const rows = [{ name: "triage" }];
+  assert.deepEqual(residentNeeds(rows, asksNone).filter((n) => n.question), []);
+  assert.deepEqual(overviewResidentOrder(rows, asksNone).map((c) => c.asks), [0]);
+  // Its day come, it asks again; and beside a question, each is said as what it is.
+  const come = residentAsks({ parked: [rowOf(held)] }, { now: now + 3 * 86_400_000 });
+  assert.equal(residentAsksText(come, "triage"), "a To do");
+  const both = residentAsks({ parked: [rowOf(todo()), { resident: "triage", answered: false, question: { id: "e".repeat(64), state: "open", options: "approve-decline" } }] }, { now });
+  assert.equal(residentAsksText(both, "triage"), "a question and a To do");
+  assert.match(residentNeeds(rows, both).find((n) => n.question).said, /^asks a question and a To do on its page/);
+  assert.deepEqual(overviewResidentOrder(rows, both).map((c) => [c.asks, c.todos]), [[2, 1]]);
+});
+
 test("a refused start names each of its models no sign-in's catalog offers", () => {
   assert.deepEqual(notOfferedRefs(["openai/gpt-5-nano", "openai/gpt-5.6-luna", "openrouter/openai/gpt-5-nano", "anthropic/claude-haiku-4-5"]), ["openai/gpt-5-nano"], "one its sign-in offers is no refusal's");
   const r = { name: "lint-desk", state: "refused", reason: "auth-model-not-offered", models: [{ ref: "openai/gpt-5-nano" }, { ref: "openrouter/deepseek/deepseek-v3.2" }] };
@@ -200,6 +287,10 @@ test("issue #1462: a To do on its page is drawn as a task's, its steps to tick a
   assert.ok(form, "its report's form is on its page, its home");
   assert.equal(you.querySelectorAll('form[data-action="todo-tick"]').length, 2, "a box a step");
   assert.match(textOf(you), /Your report reaches triage's inbox: it starts no run and spends nothing\./);
+  // Fix 4 of the review: its report is told to triage, by name, and its own words are credited to it, never to "the agent" or pi.
+  assert.match(textOf(you), /Tell triage opens a preview first\./);
+  assert.equal(you.querySelectorAll("[data-way-said]")[0]?.getAttribute("data-tell"), "Tell triage");
+  assert.deepEqual([...new Set(you.querySelectorAll(".ny__who").map((el) => textOf(el).replace(/^.*· /, "")))], ["triage"]);
   assert.match(textOf(you), /Ordered, not in yet/, "it may wait for a day");
   assert.doesNotMatch(textOf(you), /One more run|pi-dispatch chat/, "no run goes on with it");
   // Done pressed on a row: the form with Done picked, the parts it wants back as their own fields.

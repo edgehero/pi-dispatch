@@ -22,6 +22,7 @@ import { splitModelEntry } from "@edgehero/pi-dispatch/model-ref";
 import { FLEET_CHAT_PAUSE_BY, RESIDENT_PAUSE_KINDS, RESIDENT_REFUSAL_REASONS, RESIDENT_SEGMENT_REASONS, RESIDENT_STATES, RESIDENT_STATUS_STALE_MS, RESIDENT_LOG_LINES_SHOWN, askResidentRestart, clearResidentPaused, listResidentLogs, readResidentAuditRows, readResidentFeedCopy, readResidentItemFiles, readResidentLogTail, readResidentPage, readResidentPagesManifest, readResidentPauses, readResidentReadsThisHour, readResidentRestart, readResidents, residentElsewhereOf, residentEntryDigest, residentNameProblem, residentPageItemOf, residentPageQuestions, setResidentPaused } from "@edgehero/pi-dispatch/resident-view";
 import { questionCueWords } from "@edgehero/pi-dispatch/question-contract";
 import { makeQuestionStore, residentQuestionId, residentQuestionWordsOf } from "@edgehero/pi-dispatch/question-record";
+import { isTodo, todoHeld } from "@edgehero/pi-dispatch/question-todo";
 import { artifactSizeText } from "@edgehero/pi-dispatch/artifacts-record";
 import { artifactFileHref, artifactPageHref } from "./artifact-links.mjs";
 import { parseTriggersDocument } from "@edgehero/pi-dispatch/triggers";
@@ -545,14 +546,30 @@ export function residentPageView(read, { role, reads = null, runExists = () => f
 
 /**
  * How many open questions each resident asks now, from the snapshot's parked rows (`readParkedRuns`' resident rows):
- * `{ read, counts }`, `counts` a Map of name to its count, `read` false where the parked list was not read (then no
- * count is known, never 0). For Needs a look.
+ * `{ read, counts, todos }`, `counts` a Map of name to its count, `todos` of how many of those are To dos (issue #1462), `read`
+ * false where the parked list was not read (then no count is known, never 0). A To do a person holds until a day that has not
+ * come at `now` asks nobody, as Home's Needs you leaves it out (`todoHeld`). For Needs a look and Home's Always on.
  */
-export function residentAsks(snapshot) {
+export function residentAsks(snapshot, { now = null } = {}) {
   const read = Array.isArray(snapshot?.parked) && !snapshot.parkedUnreachable;
   const counts = new Map();
-  if (read) for (const p of snapshot.parked) if (typeof p?.resident === "string" && p.answered !== true) counts.set(p.resident, (counts.get(p.resident) ?? 0) + 1);
-  return { read, counts };
+  const todos = new Map();
+  if (read) {
+    for (const p of snapshot.parked) {
+      if (typeof p?.resident !== "string" || p.answered === true || todoHeld(p.question, now) !== null) continue;
+      counts.set(p.resident, (counts.get(p.resident) ?? 0) + 1);
+      if (isTodo(p.question)) todos.set(p.resident, (todos.get(p.resident) ?? 0) + 1);
+    }
+  }
+  return { read, counts, todos };
+}
+
+/** What one resident asks, in words: "a question", "2 questions and a To do" (issue #1462), from `residentAsks`' counts. */
+export function residentAsksText(asks, name) {
+  const n = asks?.counts?.get(name) ?? 0;
+  const todos = asks?.todos?.get(name) ?? 0;
+  const parts = [n - todos > 0 ? (n - todos === 1 ? "a question" : `${n - todos} questions`) : null, todos > 0 ? (todos === 1 ? "a To do" : `${todos} To dos`) : null].filter(Boolean);
+  return parts.join(" and ");
 }
 
 /**

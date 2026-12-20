@@ -2968,9 +2968,10 @@ ${FIT_JS}
     for (var i = 0; i < all.length; i++) if (!all[i].disabled && !(all[i].type === "radio" && !all[i].checked && !all[i].defaultChecked)) out.push(all[i]);
     return out;
   }
-  // A field's value from its controls as they stand: a part each, an empty part left out; a group with none left is no field.
+  // A field's value from its controls as they stand: a part each, an empty part left out; a group with none left, and a switch
+  // that keeps no page, is no field (undefined: unset on Edit, left out on New), never null, which the planner refuses.
   function entryField(field, controls) {
-    var whole = null, parts = {}, any = false, present = null, asks = false;
+    var whole, parts = {}, any = false, present = null, asks = false;
     for (var i = 0; i < controls.length; i++) {
       var el = controls[i], path = el.getAttribute("data-entry"), kind = el.getAttribute("data-entry-type");
       if (el.type === "radio" && !el.checked) continue;
@@ -3137,15 +3138,6 @@ ${FIT_JS}
     if (structured === "trigger") { if (out.once === false) delete out.once; return { trigger: out }; }
     // Issue #1359: an always-on automation's entry as its form (WorkResidentEdit), each moved field whole, an emptied one unset.
     if (structured === "resident-entry") return entryBody(form, out);
-    // Issue #1293 (PR 7): one field of a resident's entry, its value as JSON; empty removes it (resident-edit's unset).
-    if (structured === "entry-field") {
-      var named = out.field;
-      var valued = out.value;
-      delete out.field; delete out.value;
-      if (typeof named !== "string" || named === "") throw new Error("choose a field");
-      if (valued === undefined) out.unset = [named]; else out[named] = valued;
-      return out;
-    }
     return out;
   }
   document.addEventListener("submit", function (ev) {

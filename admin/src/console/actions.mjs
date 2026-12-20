@@ -76,14 +76,14 @@ import { PAUSE_WINDOW_FIELDS, heldPauseWindows, parsePauseWindows, pauseWindowsT
 import { AGENT_REFUSED, AGENT_UNCONFIRMED, auditedWrite } from "../audited-write.mjs";
 import { pauseWindowsNewerRefusal } from "../newer-release.mjs";
 import { QUESTION_TODO_CUE } from "@edgehero/pi-dispatch/question-contract";
-import { todoReportText } from "@edgehero/pi-dispatch/question-todo";
+import { todoRecordHeld, todoReportText } from "@edgehero/pi-dispatch/question-todo";
 import { todoDayText, todoStepsInner } from "./todo-part.mjs";
 import { answeredWords, erroredReadWords, fieldNamed, FORGE_LABELS, queueErrorsLead, queueErrorsOf, shortItem, shortRef, SWITCH_ERRORED_READS, switchAnsweredCodes, switchAnsweredThen, switchErroredQueue, switchShortCause, switchShortNote, switchShortThen, UNNAMED_FIELD } from "../words.mjs";
 import { HOST_SET, hostKey } from "@edgehero/pi-dispatch/host-registry";
 import { PREVIEW_AGAIN } from "./confirm.mjs";
 import { councilStands } from "../council-view.mjs";
 import { hrefOf } from "./addresses.mjs";
-import { bulkResultsHtml, diffHtmlOf, plural, previewBarHtml, REFUSAL_STATES, refusalHtml, textHtml, unchangedBarHtml } from "./confirm-view.mjs";
+import { bulkResultsHtml, diffHtmlOf, displayLines, lineDiff, plural, previewBarHtml, REFUSAL_STATES, refusalHtml, textHtml, unchangedBarHtml } from "./confirm-view.mjs";
 import { bindingFailure } from "./device-trust.mjs";
 import { streamEndOf } from "./session-ends.mjs";
 import { deviceIdOf } from "@edgehero/pi-dispatch/console-devices";
@@ -92,7 +92,7 @@ import { delimitedList } from "@edgehero/pi-dispatch/config";
 import { html } from "./html.mjs";
 import { ASKED_BY_HEADER, CHAT_PERSON_REFUSAL, PAGE_ASK_AGENT_REFUSAL, PAGE_ASK_NOT_THIS, PAGE_ASK_SETUP_REFUSAL, PAGE_ASK_CHAT_NOT_YOURS, askedByOf, askedLine } from "./page-ask.mjs";
 import { triggerWhoMayFire } from "../trigger-policy.mjs";
-import { fallback } from "./kit.mjs";
+import { fallback, icon } from "./kit.mjs";
 import { WATCH_ID_RE, WATCH_RULE_ID_RE, boardBlocksHtml } from "./watch.mjs";
 import { WATCH_BOARD_VERSIONS_KEPT } from "@edgehero/pi-dispatch/watch-store";
 import { PAUSED_UNKNOWN_TEXT, exactTimeHtml, utcText } from "./panels/common.mjs";
@@ -1474,8 +1474,9 @@ function fieldText(v) {
  * back, so the page confirms its own preview, the confirm answers the steps as they now stand (`stepsHtml`), and no banner is kept for
  * the next page (`inPlace`): the box says what was done. A day, and taking one back, move the task to another lane, so they preview.
  */
-const stepsHtmlOf = ({ id, generation }, todo, ctx) => {
-  const steps = (full) => String(todoStepsInner({ id, generation }, todo, { now: typeof ctx.now === "function" ? ctx.now() : Date.now(), act: true, full }) ?? "");
+const stepsHtmlOf = ({ id, generation, resident = null }, todo, ctx) => {
+  // Issue #1462: an always-on automation's steps are credited to it, as its page drew them.
+  const steps = (full) => String(todoStepsInner({ id, generation }, todo, { now: typeof ctx.now === "function" ? ctx.now() : Date.now(), act: true, full, author: typeof resident === "string" ? resident : null }) ?? "");
   return { row: steps(false), full: steps(true) };
 };
 /** Issue #1462: a To do as a preview names it: on its item, or the one an always-on automation asked on its page. */
@@ -3471,14 +3472,14 @@ const WRITE_RULES = {
     // Issue #1359: an add that put a pair back (a delete of a pair's Undo) is taken back by a delete of the pair.
     undo: out => (out.plan.partners?.length > 0 ? `Delete resident ${out.plan.name} again, and take it out of ${out.plan.partners.join(" and ")}` : `Delete resident ${out.plan.name} again`),
     inverse: out => ({ action: "resident-delete", body: { name: out.plan.name, ...(out.plan.partners?.length > 0 ? { unpair: true } : {}) } }),
-    confirmLabel: () => "Add resident",
+    confirmLabel: (out) => `Add ${out.plan.name}`,
     done: out => `Added resident ${out.plan.name}; its worker starts it on its next tick`,
   },
   "resident-edit": {
     fields: RESIDENT_ENTRY_FIELDS, danger: false,
     undo: out => `Restore ${out.plan.name}'s previous entry; refused if it changed since`,
     inverse: out => ({ action: "resident-edit", body: out.plan.inverseBody }),
-    confirmLabel: () => "Change resident",
+    confirmLabel: (out) => `Change ${out.plan.name}`,
     done: out => `Changed resident ${out.plan.name}; its worker restarts it`,
   },
   "resident-delete": {
@@ -3781,16 +3782,38 @@ async function residentQuestionsWaiting(ctx, name) {
   const records = got?.questions?.records;
   if (got?.questions && !(records instanceof Map)) return null;
   const all = records instanceof Map ? [...records.values()] : [];
-  return { open: all.filter((r) => r?.state === "open").length, answered: all.filter((r) => r?.state === "answered").length };
+  // Issue #1462: a To do held until a day that has not come stays until it does (`question-held`), so it is counted apart.
+  const now = typeof ctx.now === "function" ? ctx.now() : Date.now();
+  const held = all.filter((r) => r?.state === "open" && todoRecordHeld(r, now) !== null).length;
+  return { open: all.filter((r) => r?.state === "open").length - held, answered: all.filter((r) => r?.state === "answered").length, held };
 }
+
+/**
+ * Issue #1359 (the owner's decision of 20 Dec): an add and a change are paid confirms, as the WorkResidentEdit card draws them and
+ * as Resume and Restart are: its worker starts it, or restarts it in a new segment, which may spend from its day hold. One whose
+ * entry lists no model spends nothing, and says so (`mayBeFree`, as a message to a writer does). A delete stays destructive.
+ */
+const RESIDENT_PAID_ACTIONS = Object.freeze(["resident-add", "resident-edit"]);
+
+/** Its lines in the file, folded under the change's words, with how many go out and come in (the WorkResidentEdit card's change). */
+function foldedDiffHtml(beforeText, afterText, { file }) {
+  const ops = lineDiff(displayLines(beforeText), displayLines(afterText));
+  const out = ops.filter((o) => o.t === "-").length;
+  const came = ops.filter((o) => o.t === "+").length;
+  return html`<details class="wf-fold"><summary>${icon("chev-r", { size: "sm" })}<b>Its lines in the file</b><span>${out} out, ${came} in</span></summary><div class="wf-fold__b">${diffHtmlOf(beforeText, afterText, { file })}</div></details>`;
+}
+const spendsNothing = (entry) => !(Array.isArray(entry?.models) && entry.models.length > 0);
 
 /** Issue #1193: a resident's entry and the fleet chat's switch, through one service (resident-plans.mjs). */
 const residentEntryActions = RESIDENT_ENTRY_ACTIONS.map((name) => ({
-  name, kind: name, paid: false, bulk: false, needs: ["residentEntries"],
+  name, kind: name, paid: RESIDENT_PAID_ACTIONS.includes(name), ...(RESIDENT_PAID_ACTIONS.includes(name) ? { mayBeFree: true } : {}), bulk: false, needs: ["residentEntries"],
   async preview(body, ctx) {
     const params = Object.fromEntries(RESIDENT_ENTRY_FIELDS.map((key) => [key, body[key]]).filter(([, value]) => value !== undefined));
     const out = await ctx.a.residentEntries.preview(name, params, { surface: "console", role: ctx.session?.role, asked: ctx.asked ?? null, catalogNotes: (refs, resident = null) => catalogNotesOf(refs, ctx, [], [], resident), ...(name === "resident-delete" ? { questionsWaiting: (n) => residentQuestionsWaiting(ctx, n) } : {}) });
-    return out.plan ? { ...out, diff: diffHtmlOf(out.beforeText, out.afterText, { file: "triggers.json (residents)" }) } : out;
+    if (!out.plan) return out;
+    // Its lines in the file, folded under its words (the WorkResidentEdit card's change); free where nothing it runs spends.
+    const free = RESIDENT_PAID_ACTIONS.includes(name) && spendsNothing(out.payload?.entry);
+    return { ...out, diff: foldedDiffHtml(out.beforeText, out.afterText, { file: "triggers.json (residents)" }), ...(free ? { free: true } : {}) };
   },
   apply(entry, ctx) {
     return ctx.a.residentEntries.apply(entry, { surface: "console", role: ctx.session?.role });

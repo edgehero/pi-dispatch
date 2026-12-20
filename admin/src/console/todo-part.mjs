@@ -229,14 +229,14 @@ export const todoForOne = (todo) => (typeof todo?.for === "string" ? html`<span 
  * is a form of its own, drawn off until the script has armed it, and what it posts is the step's number and the state the person
  * gave it. `todoStepsHtml` puts it in the one part the script fills again after a tick (`data-todo-steps`), with this module's markup.
  */
-export function todoStepsInner(question, todo, { now = null, act = false, full = false } = {}) {
+export function todoStepsInner(question, todo, { now = null, act = false, full = false, author = null } = {}) {
   const steps = Array.isArray(todo?.steps) ? todo.steps : [];
   if (steps.length === 0) return null;
   const done = steps.filter((step) => step.done).length;
   const said = `${done} of ${steps.length} done`;
   const box = (step) => html`<label><input type="checkbox"${step.done ? html` checked` : null}${act ? html` data-answerer-control` : null} disabled><span>${step.text}</span>${step.done && step.by ? html`<small class="ny__after"><span class="sr">ticked by </span>${step.by}${Number.isSafeInteger(step.at) ? html`, ${timeHtml(step.at, now, { since: "Ticked" })}` : null}</small>` : null}</label>`;
   const row = (step, i) => html`<li${step.done ? html` class="is-done"` : null}>${act ? html`<form class="act" data-action="todo-tick" data-tick autocomplete="off"><input type="hidden" name="questionId" value="${question.id}"><input type="hidden" name="generation" value="${String(question.generation)}" data-type="int"><input type="hidden" name="steps" value="${String(i + 1)}" data-type="int">${box(step)}</form>` : box(step)}</li>`;
-  return html`<ul class="ny__steps" aria-label="Steps, ${said}">${steps.map(row)}</ul><span class="ny__who" data-todo-said>${said}${full ? ` · ${TODO_WORDS.agent}` : null}</span>${act ? html`<p class="ny__s" data-todo-why hidden></p>` : null}`;
+  return html`<ul class="ny__steps" aria-label="Steps, ${said}">${steps.map(row)}</ul><span class="ny__who" data-todo-said>${said}${full ? ` · ${author ?? TODO_WORDS.agent}` : null}</span>${act ? html`<p class="ny__s" data-todo-why hidden></p>` : null}`;
 }
 export function todoStepsHtml(question, todo, opts = {}) {
   const inner = todoStepsInner(question, todo, opts);
@@ -247,10 +247,10 @@ export function todoStepsHtml(question, todo, opts = {}) {
  * What a To do says in place of pi suggests, `[[term, value]]`: its steps, the day it is needed by, what it costs outside pi-dispatch
  * and, in full, whom it is for and when it becomes High. What pi left out has no line. `said` marks a part the agent wrote.
  */
-export function todoFacts(question, todo, { now = null, act = false, full = false, project = null, said = (words) => words } = {}) {
+export function todoFacts(question, todo, { now = null, act = false, full = false, project = null, said = (words) => words, author = null } = {}) {
   // Its words unread: how far it is and by when, which its record's public shape says to everyone.
   if (todo === null || todo === undefined) return [...(question.todo?.steps > 0 ? [["Steps", `${question.todo.ticked ?? 0} of ${question.todo.steps} done`]] : []), ...(question.todo?.neededBy ? [["Needed by", `${dayOf(question.todo.neededBy)}${duePassed(question.todo.neededBy, now) ? ". That day has passed" : ""}`]] : [])];
-  const steps = todoStepsHtml(question, todo, { now, act, full });
+  const steps = todoStepsHtml(question, todo, { now, act, full, author });
   const at = todo.neededBy ? todoDayMs(todo.neededBy.date) : null;
   return [
     ...(steps === null ? [] : [["Steps", steps]]),
@@ -361,7 +361,8 @@ function reportForm(p, view, todo, { id, at, lands, limits, picked, days: open, 
   const kept = todo?.returned ?? null;
   const cameBack = todoCameBack(q, view.now)?.kind === "ordered";
   const asks = todo?.report ?? {};
-  const pis = (words) => html`${words} <span class="ny__who">· ${TODO_WORDS.agent}</span>. `;
+  // Issue #1462: an always-on automation's own words are credited to it, by its name.
+  const pis = (words) => html`${words} <span class="ny__who">· ${resident ?? TODO_WORDS.agent}</span>. `;
   const effects = todo?.effects ?? {};
   const options = [
     ...(days === null ? [] : [{ value: "_wait", action: "todo-hold", send: "hold", posts: "ordered", picked: picked === "ordered", label: cameBack ? TODO_WORDS.notYet : TODO_WORDS.ordered, effect: resident !== null ? `It ${hold !== null ? "goes on waiting" : `leaves Needs you${cameBack ? " again" : ""}`} until the day you give, ${boundText(days)}, and asks nobody; that day it asks you: Did it arrive?` : `It ${hold !== null ? "goes on waiting in In line" : `leaves Needs you${cameBack ? " again" : " and waits in In line"}`} until the day you give, ${boundText(days)}, and holds no slot; that day it asks you: Did it arrive?` }]),
@@ -383,8 +384,9 @@ function reportForm(p, view, todo, { id, at, lands, limits, picked, days: open, 
   ];
   const never = open === null ? html`<p class="ny__s">It cannot wait for a later day: pi goes on in the conversation it saved, which can be resumed until ${todoDayText(todo?.sessionUntil)}.</p>` : null;
   const remind = days === null || cameBack || hold !== null ? null : ui.btn({ href: at("remind"), kind: ["sm", "ghost"], icon: "clock", label: TODO_WORDS.remind });
-  const after = resident !== null ? `Tell pi opens a preview first. Your report reaches ${resident}'s inbox: it starts no run and spends nothing.` : html`It opens a preview first. Report it here, or with <span class="code">pi-dispatch chat ${p.jobId}</span>: a comment on ${itemText(p)} does not settle it.`;
-  return ui.requestForm({ action: "todo-report", id, anchor: todoAnchor(q.id), hidden: idsOf(q), options, fields, above: never, icon: picked === "ordered" && days !== null ? "clock" : "comment", submit: html`<span data-way-said data-tell="${TODO_WORDS.send}" data-wait="${TODO_WORDS.wait}">${picked === "ordered" && days !== null ? `${TODO_WORDS.wait} that day` : TODO_WORDS.send}</span>`, solid, also: remind, lands, unscripted: resident !== null ? TODO_WORDS.noScriptHere : TODO_WORDS.noScript, after });
+  const tell = resident !== null ? `Tell ${resident}` : TODO_WORDS.send;
+  const after = resident !== null ? `${tell} opens a preview first. Your report reaches ${resident}'s inbox: it starts no run and spends nothing.` : html`It opens a preview first. Report it here, or with <span class="code">pi-dispatch chat ${p.jobId}</span>: a comment on ${itemText(p)} does not settle it.`;
+  return ui.requestForm({ action: "todo-report", id, anchor: todoAnchor(q.id), hidden: idsOf(q), options, fields, above: never, icon: picked === "ordered" && days !== null ? "clock" : "comment", submit: html`<span data-way-said data-tell="${tell}" data-wait="${TODO_WORDS.wait}">${picked === "ordered" && days !== null ? `${TODO_WORDS.wait} that day` : tell}</span>`, solid, also: remind, lands, unscripted: resident !== null ? TODO_WORDS.noScriptHere : TODO_WORDS.noScript, after });
 }
 
 /** A day to be asked again on: a reminder, or another day for one that is ordered. */
