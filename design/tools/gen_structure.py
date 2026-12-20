@@ -4,7 +4,6 @@ projects and automation given homes of their own.
 Cards:
 - ProjectsScreen: the Projects section: every project at a glance, and the fleet's timeline as its second tab.
 - ProjectHome: one project's Overview: goals and the path to a goal date, Now, what waits for you, runs, spend, council.
-- AutomationScreen: the Automation section: everything that starts work on its own, in one list.
 
 The proposed shell draws its own bar (NAV2): pulse's NAV is the built console's, and stays until #1257 is decided."""
 from pulse import *
@@ -86,42 +85,6 @@ def project_page():
                   tabs_html=tabs("Project views", ["Overview", "Roadmap", "Runs", "Council", "Settings"], "Overview"))
 
 
-# ---------------------------------------------------------------- AutomationScreen
-AUTOS = [
-    ("Trigger 4", "trigger", "label pi:fix on acme/web", "web", "09:02", ("ok", "done", "on"), "$4.10"),
-    ("Trigger 7", "trigger", "label pi:triage on acme/api", "api", "08:40", ("ok", "done", "on"), "$1.20"),
-    ("Trigger 3", "trigger", "cron, 02:00 daily", "billing", "02:00", ("ok", "done", "on"), "$0.90"),
-    ("Trigger 8", "merge grant", "review approved on acme/billing", "billing", "yesterday", ("idle", "eye", "shadow"), "$0.00"),
-    ("Trigger 12", "trigger", "cron, nightly docs", "api", "01:00", ("ok", "done", "on"), "$0.30"),
-    ("release-watch", "watch rule", "a release on acme/web", "web", "Mon", ("ok", "done", "on"), "$0.00"),
-    ("infra-dispatch", "dispatcher", "watch rules: alerts", "ops", "07:55", ("idle", "eye", "shadow"), "$0.12"),
-    ("release-workflow", "dispatcher", "workflow, waiting for a deploy", "web", "06:30", ("running", "running", "waiting"), "$0.20"),
-    ("triage", "resident", "always on, its inbox", "api", "now", ("ok", "done", "running"), "$0.41"),
-    ("web roadmap drive", "roadmap", "a free Now slot", "web", "never", ("idle", "eye", "shadow"), "$0.00"),
-    ("api council", "council", "a parked request", "api", "15:13", ("idle", "eye", "shadow"), "$0.05"),
-]
-
-
-def automation_page():
-    rows = [[(f"<b>{n}</b>", ""), (f'<span class="st-kind">{k}</span>', ""), (s, ""), (tag(p), ""), (w, ""), (line(*st), ""), (c, "num")]
-            for n, k, s, p, w, st, c in AUTOS]
-    t = table([("Name", ""), ("Kind", ""), ("Starts on", ""), ("Project", ""), ("Last start", ""), ("State", ""), ("Today", "num")], rows,
-              caption="Everything that starts work", stack=True)
-    filt = ('<div class="seg" role="group" aria-label="Project"><button aria-pressed="true">All projects</button><button aria-pressed="false">api</button>'
-            '<button aria-pressed="false">web</button><button aria-pressed="false">billing</button><button aria-pressed="false">ops</button></div>')
-    all_ = card("Everything that starts work", f'<div class="st-bar">{filt}</div>' + t, flush=True, sub="11", id_="p-auto-all",
-                end=btn("Check an event", "ghost", "search") + btn("Add", "", "plus"))
-    kinds = card("By kind", facts([("Triggers", "5, one a merge grant"), ("Watch rules", "1"), ("Dispatchers", "2"), ("Residents", "1"),
-                                   ("Roadmap drive", "1, in shadow"), ("Councils", "1, in shadow")], 1), id_="p-auto-kinds")
-    held = card("In shadow or paused", f"""<ul class="rq-floor">
-  <li>{sm("eye")}<span><b>5 in shadow</b>: they record what they would start and start nothing.</span></li>
-  <li>{sm("pause")}<span><b>None paused.</b> The kill switch, in Settings, stops them all.</span></li>
-</ul>""", id_="p-auto-held")
-    inner = all_ + f'<div class="st-row2">{kinds}{held}</div>'
-    return shell2("Automation", inner, "Automation", sub="What starts work on its own, and on what",
-                  tabs_html=tabs("Automation views", ["All", "Triggers", "Watch", "Dispatchers", "Residents", "Starters"], "All"))
-
-
 # ---------------------------------------------------------------- style
 CSS = RM_CSS + GT_CSS + """
 .st-two { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
@@ -191,26 +154,11 @@ README = {
 
 **Fixture note.** As ProjectsScreen.
 """,
-"AutomationScreen": f"""The Automation section (#1257): everything that starts work on its own, in one list.
-
-{PROPOSED_NOTE}
-
-**How a person uses it.** **All** lists triggers, merge grants, watch rules, dispatchers, residents, roadmap drive and councils together: what starts each, its project, its last start, its state (on, shadow, waiting, paused) and today's spend. The tabs narrow it to one kind, each with its own page as today. **Check an event** says which of them an event would start.
-
-**Panels.** `p-auto-all`, `p-auto-kinds`, `p-auto-held`.
-
-**The server provides.** The triggers file's rows, watch rules, dispatchers, residents, each project's roadmap drive and council, with their last start, state and the day's spend.
-
-**Why it works this way.** "What could start a run without me?" had five answers in five places. One list answers it, and the kill switch stays the one way to stop them all.
-
-**Fixture note.** Every row is sample data.
-""",
 }
 
 CARDS = [
     ("ProjectsScreen", "Configuration", 1200, 1440, "Projects: every project at a glance, what holds it up, its next goal date", "Projects", projects_page),
     ("ProjectHome", "Configuration", 1700, 1440, "A project's Overview: goals, Now, what waits, runs, spend, council", "Project api", project_page),
-    ("AutomationScreen", "Triggers", 1200, 1440, "Automation: everything that starts work on its own, in one list", "Automation", automation_page),
 ]
 
 if __name__ == "__main__":

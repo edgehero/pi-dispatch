@@ -13,7 +13,6 @@ Six cards:
 - SetupChat: the fleet chat sets up the rest: what it is for, where the work lives, which model does what, and the
   starters, applied with one approval.
 - SetupQuestions: the same questions as forms, for anyone who would rather not chat.
-- StarterGallery: the starters, what each does, what a typical day costs, what it needs from you.
 - StarterApply: Apply Marketing as one preview, a clash refused, and Undo.
 - SetupReady: what is ready after the three questions, the one terminal step left, and the fleet chat beside it."""
 from pulse import *
@@ -454,26 +453,6 @@ README = {
 
 **Fixture note.** build3, the login, the chosen starters and models are sample data for a new deployment, as on SetupScreen.
 """,
-"StarterGallery": f"""The starters: ready-made setups for what a person does, each with what it does, what a typical day costs, what it needs, and the roles it uses.
-
-**How a person uses it.**
-- **Applied here**, first: each starter applied on this computer, its state, when and from where, with Undo.
-- **Nine starters**, each a card: what it does in a sentence, its day cap and a typical day's cost, its roles, and whether it works on a repository, a folder or both. Its name opens StarterApply, with its README.
-- **From a folder or GitHub**: a starter from outside this release, a folder on this computer or a GitHub repository at one full commit. Its preview shows every file.
-- **Elsewhere**: the fleet chat proposes a built-in starter as a card a person confirms.
-
-**Panels.** `p-starters-applied`, `p-starters-gallery`, `p-starters-outside`.
-
-**The server provides.** The starters shipped with this version (`worker/starters/<name>/`: `starter.json`, its flows, its desks and its README), and the ledgers of what is applied here (`starters/<name>/applied.json`).
-
-**Who sees what.** Operators see Undo and the outside form. Viewers see the cards and what is applied.
-
-**Why it works this way.** The pieces a starter needs already exist (model roles, residents with pages and questions, projects and limits). A starter only puts them together, so a person gets useful work without writing a trigger, a flow or a triggers file first.
-
-**Decided** (Rob, 5 Dec): all nine starters ship; a starter comes from this release, a folder or a GitHub repository pinned to a commit, the last two a person's alone; the fleet chat proposes and a person confirms.
-
-**Fixture note.** Which starter is applied is sample data.
-""",
 "StarterApply": f"""One starter's page: its README, what it sets up, its files, and the form whose preview shows every file the Confirm writes.
 
 **How a person uses it.**
@@ -524,8 +503,6 @@ if __name__ == "__main__":
           "Set up pi-dispatch, with the fleet chat", setup_chat(), CSS)
     write("SetupQuestions", card_marker("Overview", 1300, 1440, "Setup without the chat: the same questions as forms, after the model login"),
           "Set up without the chat", setup_questions(), CSS)
-    write("StarterGallery", card_marker("Configuration", 1400, 1440, "Starters for what you do: what each does, a typical day's cost, what it needs, and its two roles"),
-          "Starters", gallery(), CSS)
     write("StarterApply", card_marker("Configuration", 1700, 1440, "Apply a starter: every file and entry as one diff, one Confirm, a clash refused, and Undo"),
           "Apply Marketing", apply_page(), CSS)
     write("SetupReady", card_marker("Overview", 1100, 1440, "After setup: what is ready, the one terminal step left and why, and the fleet chat docked beside it"),
