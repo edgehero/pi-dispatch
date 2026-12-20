@@ -144,6 +144,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { checkTriggersBrowser } from "./console-triggers-browser.mjs";
 import { checkConfigBrowser } from "./console-config-browser.mjs";
 import { checkSpendBrowser } from "./console-spend-browser.mjs";
+import { checkMapBrowser } from "./console-map-browser.mjs";
 import { checkZeroTouchBrowser } from "./console-zero-touch-browser.mjs";
 import { checkRoadmapBrowser } from "./console-roadmap-browser.mjs";
 import { checkTimelineBrowser } from "./console-timeline-browser.mjs";
@@ -1594,9 +1595,9 @@ const WHOAMI_AT_LOAD = "[data-sandbox-gateway-mode]";
  * stream, which waited for nothing). `true`, or `false` at `SETTLE_CAP_MS`, since a hidden tab may skip frames and a
  * stream may never open.
  *   - No `data-live` on `<body>`: the script opens no stream, and its load-time code is listeners, attributes and one
- *     ResizeObserver, whose first report is inside the two frames, so the page is ready at once. One thing does end
- *     later: a Spend flows page that opens with a selection writes its view into the URL fragment 300 ms on, which
- *     moves no box. `checkPageLane` holds the rule: a page with no `data-live` that asks for `/api/events` fails.
+ *     ResizeObserver, whose first report is inside the two frames, so the page is ready at once. The map (Automations >
+ *     Map) fits its labels and arms its buttons as it loads, inside those frames too, and moves no box but a label's
+ *     own text. `checkPageLane` holds the rule: a page with no `data-live` that asks for `/api/events` fails.
  *   - `data-live`: the script opens the page's event stream, and on its `open` writes the live pill (its class, word
  *     and title), which changes the pill's width and, on a phone, its glyph. Ready one frame after that first write,
  *     which `PROBE` records (`__pdLive`) from before any page script ran: not after the pill has "another class than
@@ -2253,7 +2254,9 @@ export async function checkPageLane({ chrome, docs, shellDocs: sweep = [], contr
 			results.push(...await check({ browser, docs, origin, openPage: open, clockMs, shots }));
 			after();
 		};
-		await extra("spend", "insights-flows", checkSpendBrowser);
+		await extra("spend", "insights", checkSpendBrowser);
+		// Issue #1359: Automations > Map, Spend's Flows map until then.
+		await extra("map", "automation-map", checkMapBrowser);
 		await extra("config", "trigger-add", checkConfigBrowser);
 		// Issue #1359: the Automations list, which took the Triggers list, and the event checker beside it.
 		await extra("triggers", "automation", checkTriggersBrowser);

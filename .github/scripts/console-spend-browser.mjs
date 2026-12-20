@@ -1,5 +1,6 @@
 /**
- * Spend's real-browser behavior checks (#749), run by console-width-check in the same browser and CSP.
+ * Spend's real-browser behavior checks (#749), run by console-width-check in the same browser and CSP. The Flows map's
+ * moved with it to Automations > Map (issue #1359, `console-map-browser.mjs`).
  * Unit goldens prove server output; these checks prove the external script wires real SVG and form elements.
  * Allocation HTTP answers are canned here: action planners and writes have their own injected and Valkey tests.
  */
@@ -7,10 +8,6 @@ import { join } from "node:path";
 import { writeFileSync } from "node:fs";
 
 const ensure = (ok, why) => { if (!ok) throw new Error(why); };
-const key = async (t, text, code, number) => {
-	await t.send("Input.dispatchKeyEvent", { type: "keyDown", key: text, code, windowsVirtualKeyCode: number });
-	await t.send("Input.dispatchKeyEvent", { type: "keyUp", key: text, code, windowsVirtualKeyCode: number });
-};
 async function click(t, evaluate, selector) {
 	const at = await evaluate(`(() => { const e = document.querySelector(${JSON.stringify(selector)}); if (!e) return null; e.scrollIntoView({block:"center",inline:"center"}); const r=e.getBoundingClientRect(); return {x:r.x+r.width/2,y:r.y+r.height/2}; })()`);
 	ensure(at, `missing interactive element ${selector}`);
@@ -69,53 +66,9 @@ export async function checkSpendBrowser({ browser, docs, origin, openPage, clock
 			ensure(failures.length === 0, failures.join("; "));
 		}, false, { width, theme });
 	}
-	const map = docFor("insights-flows", (d) => d.html.includes('id="graph"'));
-	await run("map-controls", map, async ({ t, evaluate }) => {
-		const read = () => evaluate(`(() => {const v=document.getElementById("graph").viewBox.baseVal;return {x:v.x,y:v.y,width:v.width,height:v.height};})()`);
-		const base = await read();
-		await click(t, evaluate, '[data-graph-zoom="in"]');
-		ensure((await read()).width < base.width, "Zoom in did not change the SVG viewBox");
-		await click(t, evaluate, '[data-graph-zoom="out"]');
-		ensure(Math.abs((await read()).width - base.width) < 0.01, "Zoom out did not undo one zoom step");
-		await click(t, evaluate, '[data-graph-zoom="fit"]');
-		ensure(Math.abs((await read()).width - base.width) < 0.01, "Fit did not restore the initial view");
-		const at = await evaluate(`(() => {const e=document.getElementById("graph");e.scrollIntoView({block:"center"});const r=e.getBoundingClientRect();return {x:r.x+Math.min(100,r.width/2),y:r.y+Math.min(60,r.height/2)};})()`);
-		await t.send("Input.dispatchMouseEvent", { type: "mouseWheel", deltaX: 0, deltaY: -100, ...at });
-		await evaluate(paused, true);
-		ensure((await read()).width < base.width, "Wheel did not zoom the SVG");
-		const beforePan = await read();
-		await t.send("Input.dispatchMouseEvent", { type: "mousePressed", button: "left", clickCount: 1, ...at });
-		await t.send("Input.dispatchMouseEvent", { type: "mouseMoved", button: "left", buttons: 1, x: at.x + 30, y: at.y + 20 });
-		await t.send("Input.dispatchMouseEvent", { type: "mouseReleased", button: "left", clickCount: 1, x: at.x + 30, y: at.y + 20 });
-		const afterPan = await read();
-		ensure(afterPan.x !== beforePan.x || afterPan.y !== beforePan.y, "Dragging did not pan the SVG");
-		await click(t, evaluate, '[data-graph-zoom="fit"]');
-		await evaluate(`document.querySelector('[data-graph-zoom="fit"]').focus()`);
-		await key(t, "Tab", "Tab", 9);
-		ensure(await evaluate(`document.activeElement.matches('.gnode')`), "Tab does not reach the first SVG chip");
-		// Select a trigger so the details and URL can be checked against its stable source index.
-		await evaluate(`document.querySelector('.gnode[data-trigger-index]').focus()`);
-		await key(t, "Enter", "Enter", 13);
-		ensure(await evaluate(`(() => {const e=document.activeElement;return e.getAttribute("aria-pressed")==="true" && new URL(location.href).searchParams.get("select")===e.getAttribute("data-trigger-index") && !document.querySelector("[data-selected-details]").hidden && document.querySelector("[data-selected-details]").textContent.trim().length>0;})()`), "Enter did not select a trigger, update its side card and keep its source index in the URL");
-		// The side card is cut from a template, whose times the script's walk of the page never met (#1325): said as it opens, not half a minute later.
-		ensure(await evaluate(`(() => {const times=[...document.querySelectorAll("[data-selected-details] time:not([data-time=exact])")];return times.length>0 && times.every((time)=>!time.textContent.includes("UTC"));})()`), "The side card opened with its times as the server wrote them");
-		await key(t, "Escape", "Escape", 27);
-		ensure(await evaluate(`!document.querySelector('.gnode[aria-pressed="true"]') && document.querySelector('[data-selected-details]').hidden && !new URL(location.href).searchParams.has('select')`), "Escape did not clear selection, details and URL together");
-	});
-	const selected = docFor("insights-flows", (d) => d.html.includes('aria-pressed="true"'));
-	await run("server-selection-without-script", selected, async ({ evaluate }) => {
-		ensure(await evaluate(`!!document.querySelector('.gnode[aria-pressed="true"]') && !document.querySelector('[data-selected-details]').hidden`), "The selected chip and side card need JavaScript to appear");
-	}, true);
-	const list = docFor("insights-flows", (d) => !d.html.includes('id="graph"') && d.html.includes("Flows list"));
-	await run("list-without-script", list, async ({ evaluate }) => {
-		ensure(await evaluate(`!!document.querySelector('#p-flows table tbody tr') && !document.getElementById('graph-nodes') && !document.getElementById('graph')`), "The list is empty or still embeds map-only node data");
-	}, true);
-	const spent = docs.find((d) => d.file.endsWith("spend-flows-spent.viewer.html"));
-	await run("spent-one-shot-run-link", spent, async ({ evaluate }) => {
-		ensure(await evaluate(`(() => {const a=document.querySelector('[data-selected-details] a[href^="/run?"]');if(!a)return false;const u=new URL(a.href);return /^[A-Za-z0-9._:-]{1,200}$/.test(u.searchParams.get('id')||'') && a.textContent.includes('one-shot');})()`), "The spent one-shot's selected card has no validated run link");
-	}, true);
+	// The Flows map is Automations > Map since issue #1359: its checks are console-map-browser.mjs's.
 	await run("breakdown-deep-link", docFor("insights-breakdown"), async ({ evaluate }) => {
-		ensure(await evaluate(`(() => {const a=document.querySelector('#p-breakdown a[href*="/spend/flows?"]');if(!a)return false;const u=new URL(a.href);return u.pathname==='/spend/flows' && /^\\d+$/.test(u.searchParams.get('select')||'') && u.searchParams.has('range');})()`), "Breakdown has no stable trigger-selection link to the map");
+		ensure(await evaluate(`(() => {const a=document.querySelector('#p-breakdown a[href*="/automation/map?"]');if(!a)return false;const u=new URL(a.href);return u.pathname==='/automation/map' && /^\\d+$/.test(u.searchParams.get('select')||'') && !u.searchParams.has('range');})()`), "Breakdown has no stable rule-selection link to the map");
 	});
 	await run("allocation-forms", docFor("insights-budget-split"), async ({ t, evaluate }) => {
 		ensure(await evaluate(`(() => {const form=document.querySelector('form[data-structured="priorities"]');const fields=[...form.elements].filter(e=>e.name.startsWith('weight:'));if(fields.length<2)return false;fields.forEach((e,i)=>{e.value=i===0?'3':i===1?'1':'0';});fields[0].dispatchEvent(new Event('input',{bubbles:true}));const outputs=[...form.querySelectorAll('[data-weight-share]')];return outputs.find(e=>e.dataset.weightShare===fields[0].name.slice(7))?.textContent==='about 75%'&&outputs.find(e=>e.dataset.weightShare===fields[1].name.slice(7))?.textContent==='about 25%';})()`), "Editing priority weights leaves the displayed shares stale");

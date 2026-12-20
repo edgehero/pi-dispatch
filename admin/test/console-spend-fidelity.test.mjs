@@ -6,14 +6,14 @@ import { spendTabs, spendControls, capacityHosts, capacityKey, capacityCoverage,
 
 // Read the rendered controls, rather than accepting a panel heading as evidence
 // that the design's navigation and scoping controls exist.
-test("the five Spend views and Models are real links with exactly one current destination", () => {
-  // Issue #1259: the five views, and Models, a tab of Spend since #1257.
-  const paths = ["/spend", "/spend/budget-split", "/spend/capacity", "/spend/breakdown", "/spend/flows", "/spend/models"];
-  const pages = ["insights", "insights-budget-split", "insights-capacity", "insights-breakdown", "insights-flows"];
+test("the four Spend views and Models are real links with exactly one current destination", () => {
+  // Issue #1259: the views, and Models, a tab of Spend since #1257. The Flows map moved to Automations, Map (issue #1359).
+  const paths = ["/spend", "/spend/budget-split", "/spend/capacity", "/spend/breakdown", "/spend/models"];
+  const pages = ["insights", "insights-budget-split", "insights-capacity", "insights-breakdown"];
   for (let i = 0; i < pages.length; i++) {
     const text = String(spendTabs({ page: pages[i], query: { range: "7d", project: "web" } }));
     const links = [...text.matchAll(/<a href="([^"]+)"([^>]*)>([\s\S]*?)<\/a>/g)];
-    assert.equal(links.length, 6);
+    assert.equal(links.length, 5);
     assert.deepEqual(links.map((m) => m[1].split("?")[0]), paths);
     assert.deepEqual(links.filter((m) => m[2].includes('aria-current="page"')).map((m) => m[1].split("?")[0]), [paths[i]]);
   }

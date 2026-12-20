@@ -370,8 +370,11 @@ export function clipColumns(s, max) {
  * output. Node/folder identities are NOT carried through: original ids embed folder paths
  * (`skill:folder:/abs/path:name`), so the layout mints ordinal ids (`n0`, `g0`, `w0`) and the
  * originals stay server-side.
+ *
+ * Exported (issue #1359) for the console's map, Automations > Map, which draws the same normalised model in the design
+ * system's own marks (`console/panels/automation-map.mjs`) and so shares this allowlist rather than keeping a second one.
  */
-function normalizeModel(model) {
+export function normalizeModel(model) {
   const ok = model !== null && typeof model === "object";
   const m = ok ? model : {};
 
@@ -447,6 +450,8 @@ function normalizeModel(model) {
       cronId: typeof n.cronId === "string" ? clip(n.cronId, 176) : null,
       cost: n.cost && typeof n.cost === "object" ? n.cost : null,
       onType: typeof n.onType === "string" ? n.onType : null,
+      // What starts a rule (issue #1359): its labels, phrase, actions and number, clipped and capped like every string here.
+      match: matchOf(n.match),
       pattern: typeof n.pattern === "string" ? n.pattern : null,
       flow: typeof n.flow === "string" ? n.flow : null,
       // A command trigger's slash command (issue #189's node fact, #188's rendering): the tip is the
@@ -523,6 +528,21 @@ function normalizeModel(model) {
   flags.sort((a, b) => cmpStr(a.nodeId, b.nodeId) || cmpStr(a.flag, b.flag) || cmpStr(a.detail ?? "", b.detail ?? ""));
 
   return { ok, folders, nodes, edges, flags, caps, meta };
+}
+
+/** A trigger node's match facts (issue #1359) through the allowlist: lists of at most 8 strings of 64, a phrase, a number, a watch's id. */
+function matchOf(m) {
+  if (m === null || typeof m !== "object" || Array.isArray(m)) return {};
+  const out = {};
+  for (const key of ["any", "all", "none", "action"]) {
+    if (!Array.isArray(m[key])) continue;
+    const list = m[key].filter((x) => typeof x === "string").slice(0, 8).map((x) => clip(x, 64));
+    if (list.length > 0) out[key] = list;
+  }
+  if (typeof m.phrase === "string") out.phrase = clip(m.phrase, 64);
+  if (Number.isSafeInteger(m.number) && m.number > 0) out.number = m.number;
+  if (typeof m.id === "string") out.id = clip(m.id, 64);
+  return out;
 }
 
 function cmpStr(a, b) {

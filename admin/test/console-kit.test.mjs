@@ -5,6 +5,8 @@ import { createHash } from "node:crypto";
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import * as ui from "../src/console/kit.mjs";
+import { buildGraphScene } from "../src/graph-html.mjs";
+import { spendFixture } from "./helpers/spend-goldens.mjs";
 import { html, isSafeHtml } from "../src/console/html.mjs";
 import { PAGES, renderPage } from "../src/console/pages.mjs";
 import { ICON_NAMES, SPRITE } from "../src/console/pulse-icons.mjs";
@@ -1272,8 +1274,9 @@ test("RESERVED_ID_FAMILIES is every ordinal family the spend topology mints, eac
   const minted = [...new Set(Array.from(src.matchAll(/\bid: `([a-z]+)\$\{/g), (m) => m[1]))].sort();
   assert.deepEqual(minted, ["g", "n", "sg", "w"], "the families graph-html.mjs mints");
   assert.deepEqual([...ui.RESERVED_ID_FAMILIES].sort(), minted);
-  // Every topology id the spend golden draws (its chips and wires), by graph-html's own families, is refused.
-  const golden = readFileSync(new URL("./fixtures/console/insights-flows.operator.html", import.meta.url), "utf8");
+  // Every topology id the scene draws (its chips and wires), by graph-html's own families, is refused. No page draws that scene
+  // since the map moved to Automations, Map (issue #1359), so it is built here from the Spend fixture's model.
+  const golden = buildGraphScene(spendFixture().graph, { now: spendFixture().nowMs }).svgBody;
   const family = new RegExp(`^(?:${minted.join("|")})\\d+$`);
   const drawn = Array.from(golden.matchAll(/\sid="([^"]+)"/g), (m) => m[1]).filter((id) => family.test(id));
   assert.ok(drawn.includes("n0") && drawn.includes("w0") && drawn.length >= 10, drawn.join(" "));

@@ -131,9 +131,8 @@ test("a triggers file that could not be read leaves the spend by trigger not com
   // The insights page's own words hold for this shape as for a caller that wired no join.
   const REASON = "not computed (no list of triggers to join its runs to)";
   assert.ok(html.breakdownHtml(html.normFold(failed.fold), new Map(), []).includes(REASON));
-  const flows = await assembleInsightsView(paths, "7d", { view: "flows", role: "operator", nowMs, pricing: PRICING, envFn: () => env, reads: { graph: async () => null } });
-  assert.equal(flows.costByTrigger, null);
-  assert.equal((await assembleInsightsView(deployment().paths, "7d", { view: "flows", role: "operator", nowMs, pricing: PRICING, envFn: () => env, reads: { graph: async () => null } })).costByTrigger === null, false, "the control");
+  // Issue #1359: the map's view folds no Spend window, a file it reads or not: its money is the graph's own, of 30 days.
+  for (const at of [paths, deployment().paths]) assert.equal(Object.hasOwn(await assembleInsightsView(at, "7d", { view: "flows", role: "operator", nowMs, pricing: PRICING, envFn: () => env, reads: { graph: async () => null } }), "costByTrigger"), false);
 });
 
 test("assembleInsights runs in a process without pi, over a small deployment, and its sections render", async () => {

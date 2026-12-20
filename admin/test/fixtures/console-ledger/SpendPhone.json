@@ -16,7 +16,7 @@
     {"el":"p-whatif","kind":"panel","status":"new","source":"admin/src/console/panels/spend.mjs#spendWhatif","golden":["panels/spend-populated.viewer"],"shows":"What if"},
     {"el":"p-plan","kind":"panel","status":"new","source":"admin/src/console/panels/spend.mjs#spendPlans","golden":["panels/spend-populated.viewer"],"shows":"Metered and plan"},
     {"el":"p-split","kind":"panel","status":"new","source":"admin/src/console/panels/spend.mjs#spendSplit","golden":["panels/spend-populated.viewer"],"shows":"Budget split"},
-    {"el":"Shared Spend views, window and project links","kind":"readme","status":"new","source":"admin/src/console/panels/spend.mjs#spendTabs","golden":["panels/spend-populated.viewer"],"shows":["Spend views","Budget split","Capacity","Breakdown","Flows map"]},
+    {"el":"Shared Spend views, window and project links","kind":"readme","status":"new","source":"admin/src/console/panels/spend.mjs#spendTabs","golden":["panels/spend-populated.viewer"],"shows":["Spend views","Budget split","Capacity","Breakdown"],"reason":"the Flows map moved to Automations, Map (#1359), so the row holds the other views and Models"},
     {"el":"Phone controls and charts use the Spend page; widths are checked at 375 and 390 px","kind":"readme","status":"new","source":"admin/src/console/panels/spend.mjs#spendControls","golden":["panels/spend-populated.viewer"],"shows":["Spend window","Projects"],"reason":"The browser width suite verifies the same server-rendered markup at phone widths."},
     {"el":"A shorter one column Today","kind":"readme","status":"illustrative","reason":"the page keeps the desktop's cards, stacked"}
   ]

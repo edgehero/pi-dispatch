@@ -1,4 +1,5 @@
 import { TRIGGER_LIST_PANEL_STATES } from "./helpers/trigger-list-goldens.mjs";
+import { MAP_PANEL_STATES } from "./helpers/automation-map-goldens.mjs";
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
@@ -51,7 +52,7 @@ const IN_SCOPE_CARDS = Object.freeze({
   ZeroTouchScreen: 777, ZeroTouchViewer: 777, ZeroTouchPhone: 777,
   SecretsScreen: 751, ConnectionsScreen: 784, ProjectDetail: 751, UpdatesScreen: 790, DevicesScreen: 849,
   ConfigScreen: 750, TriggerDetail: 750, TriggerEditor: 750,
-  SpendScreen: 749, SpendBudgetSplit: 749, SpendCapacity: 749, SpendBreakdown: 749, TopologyScreen: 749, SpendPhone: 749,
+  SpendScreen: 749, SpendBudgetSplit: 749, SpendCapacity: 749, SpendBreakdown: 749, SpendPhone: 749,
   FleetScreen: 6, FleetPartPaused: 6, HostDetail: 6, VenueDetail: 6,
   ResidentsScreen: 1136, ResidentDetail: 1136, ResidentsViewer: 1136, ResidentsPhone: 1136,
   ResidentsCompact: 1167, ResidentPage: 1167, ResidentPageStates: 1167,
@@ -98,6 +99,8 @@ const IN_SCOPE_CARDS = Object.freeze({
   WorkWatchLearn: 1359,
   // Issue #1359: Check an event, and a whole triggers file.
   WorkEventCheck: 1359,
+  // Issue #1359: Automations > Map, which took Spend's Flows map and its TopologyScreen card.
+  WorkFlowsMap: 1359,
   // Issue #1359: an always-on automation's own page, the WorkResident card, its To do with #1462.
   WorkResident: 1359,
   // Issue #1359: an always-on automation's forms, New always-on automation and the Always on list, the WorkResidentEdit card.
@@ -412,7 +415,7 @@ test("the reverse check: every panel the screens of the ledgered cards draw is n
 // in its own panel, so an unrelated heading elsewhere on the page cannot make a missing element look complete.
 test("Fleet redesign ledger claims carry visible evidence in the panel they describe", () => collect((expect) => {
   const documents = new Map();
-  for (const { card, e } of ELEMENTS.filter(({ card, e }) => ["FleetScreen", "FleetPartPaused", "HostDetail", "VenueDetail", "SpendScreen", "SpendPhone", "SpendBudgetSplit", "SpendCapacity", "SpendBreakdown", "TopologyScreen"].includes(card) && ["new", "real"].includes(e.status))) {
+  for (const { card, e } of ELEMENTS.filter(({ card, e }) => ["FleetScreen", "FleetPartPaused", "HostDetail", "VenueDetail", "SpendScreen", "SpendPhone", "SpendBudgetSplit", "SpendCapacity", "SpendBreakdown"].includes(card) && ["new", "real"].includes(e.status))) {
     const w = where(card, e);
     expect(Array.isArray(e.golden) && e.golden.length > 0, `${w}: cite a rendered state, not only an export`);
     expect("shows" in e, `${w}: name the actual visible output proving this claim`);
@@ -438,7 +441,7 @@ test("every Fleet redesign state is evidenced by its card ledger, beyond merely 
 });
 
 test("every Spend state is evidenced by its card ledger with visible state-specific facts", () => {
-  const cards = ["SpendScreen", "SpendBudgetSplit", "SpendCapacity", "SpendBreakdown", "TopologyScreen", "SpendPhone"];
+  const cards = ["SpendScreen", "SpendBudgetSplit", "SpendCapacity", "SpendBreakdown", "SpendPhone"];
   const represented = new Set(ELEMENTS.filter(({ card, e }) => cards.includes(card) && e.kind === "state" && e.shows).flatMap(({ e }) => e.golden ?? []));
   assert.deepEqual(SPEND_PANEL_STATES.filter((key) => !represented.has(`panels/${key}`)), []);
 });
@@ -456,4 +459,16 @@ test("the Automations card cites visible list/check evidence for every behavior 
   }
   const represented = new Set(entries.flatMap(({ e }) => e.golden ?? []));
   assert.deepEqual(TRIGGER_LIST_PANEL_STATES.filter(key => !represented.has(`panels/${key}`)), [], "every exceptional state proves a concrete ledger claim");
+});
+
+// Issue #1359: every state of the map is a claim of its card's ledger with visible text, scoped to the panel that shows it.
+test("the map's card cites visible evidence for every state its page is drawn in", () => {
+  const entries = ELEMENTS.filter(({ card, e }) => card === "WorkFlowsMap" && ["new", "real"].includes(e.status));
+  for (const { card, e } of entries) {
+    assert.ok(e.golden?.length, `${card}/${e.el}: rendered evidence`);
+    assert.ok(e.shows?.length, `${card}/${e.el}: concrete visible output`);
+    if (e.kind !== "panel" && e.source.includes("/panels/")) assert.ok(e.panel, `${card}/${e.el}: panel-scoped evidence`);
+  }
+  const represented = new Set(entries.flatMap(({ e }) => e.golden ?? []));
+  assert.deepEqual(MAP_PANEL_STATES.filter((key) => !represented.has(`panels/${key}`)), [], "every state of the map proves a concrete ledger claim");
 });

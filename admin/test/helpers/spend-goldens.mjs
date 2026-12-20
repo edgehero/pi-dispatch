@@ -130,12 +130,6 @@ const states = {
   "spend-breakdown-empty.viewer": () => { const p = spendFixture(); p.fold = foldOf([], null); return drawSpend("insights-breakdown", { role: "viewer", payload: p }); },
   "spend-whatif-unknown.viewer": () => drawSpend("insights-breakdown", { role: "viewer", query: "range=7d&whatif=acme/missing&flow=fix", whatIf: { unknown: true, near: ["acme/model-1"] } }),
   "spend-whatif-seeded.viewer": () => drawSpend("insights-breakdown", { role: "viewer", query: "range=7d&whatif=acme/model-1&flow=fix", whatIf: { result: { class: "seeded", low: .5, high: 5, note: "unmeasured (OQ-002)" } } }),
-  "spend-flows-map.viewer": () => drawSpend("insights-flows", { role: "viewer" }),
-  "spend-flows-list.viewer": () => drawSpend("insights-flows", { role: "viewer", query: "range=7d&view=list" }),
-  "spend-flows-selected.viewer": () => drawSpend("insights-flows", { role: "viewer", query: "range=7d&select=0" }),
-  "spend-flows-spent.viewer": () => drawSpend("insights-flows", { role: "viewer", query: "range=7d&select=1" }),
-  "spend-flows-invalid.viewer": () => { const p = spendFixture(); p.graph = buildGraphModel({ triggers: { invalid: "triggers file is invalid" }, nowMs: NOW }); return drawSpend("insights-flows", { role: "viewer", payload: p }); },
-  "spend-flows-missing.viewer": () => { const p = spendFixture(); p.graph = buildGraphModel({ triggers: { missing: true }, nowMs: NOW }); return drawSpend("insights-flows", { role: "viewer", payload: p }); },
 };
 export const SPEND_DRAW = Object.freeze(states);
 export const SPEND_PANEL_STATES = Object.freeze(Object.keys(states));

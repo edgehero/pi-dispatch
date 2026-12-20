@@ -41,7 +41,6 @@ export const PAGE_PATHS = Object.freeze({
   "insights-budget-split": "/spend/budget-split",
   "insights-capacity": "/spend/capacity",
   "insights-breakdown": "/spend/breakdown",
-  "insights-flows": "/spend/flows",
   models: "/spend/models",
   fleet: "/fleet",
   host: "/fleet/host",
@@ -55,6 +54,9 @@ export const PAGE_PATHS = Object.freeze({
   "trigger-history": "/automation/triggers/:index/history",
   "trigger-add": "/automation/triggers/new",
   "trigger-check": "/automation/check",
+  // Issue #1359: Automations > Map, which starts which skill and what calls what (the WorkFlowsMap card). It was Spend's
+  // Flows map until then, and `/spend/flows` answers with this page.
+  "automation-map": "/automation/map",
   watch: "/automation/watch",
   "watch-board": "/automation/watch/board",
   dispatchers: "/automation/dispatchers",
@@ -227,7 +229,9 @@ export const OLD_ADDRESSES = Object.freeze({
   "/insights/budget-split": "insights-budget-split",
   "/insights/capacity": "insights-capacity",
   "/insights/breakdown": "insights-breakdown",
-  "/insights/flows": "insights-flows",
+  // Issue #1359: the Flows map moved from Spend to Automations, Map.
+  "/insights/flows": "automation-map",
+  "/spend/flows": "automation-map",
   "/fleet/residents": "residents",
   "/fleet/resident": "resident",
   // Issue #1359: the Triggers list is the Automations list now, a rule's page still under it.
@@ -257,11 +261,17 @@ export const OLD_ADDRESSES = Object.freeze({
  */
 export function newAddressOf(pathname, searchParams = new URLSearchParams()) {
   if (typeof pathname !== "string" || !Object.hasOwn(OLD_ADDRESSES, pathname)) return null;
-  const params = new URLSearchParams(searchParams);
+  let params = new URLSearchParams(searchParams);
   let name = OLD_ADDRESSES[pathname];
   if (name === "insights" && params.get("whatif") && params.get("flow")) name = "insights-breakdown";
+  // Issue #1359: the map keeps its view, its selected rule and full paths. Its window is the last 30 days now, so Spend's
+  // range and project are not carried: the map page takes neither, and a saved link with them would land on a refusal.
+  if (name === "automation-map") params = new URLSearchParams([...params].filter(([key]) => MAP_KEPT_KEYS.includes(key)));
   return hrefOf(name, params);
 }
+
+/** What an old Flows map address keeps on its way to the map (issue #1359): the map page's own parameters. */
+const MAP_KEPT_KEYS = Object.freeze(["view", "select", "paths"]);
 
 /**
  * Issue #1356: the run timeline's own query, which the overview took until the timeline became a page of its own. The

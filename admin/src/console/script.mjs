@@ -1202,6 +1202,92 @@ export const CONSOLE_SCRIPT = `"use strict";
   function fitInsightsLabels() {
 ${FIT_JS}
   }
+  // ---- Automations > Map (issue #1359): the labels fitted to their chips, zoom, drag and Escape ----
+  // The map is links and needs no script: a chip selects its rule through the address, and the List view says it all in
+  // words. This adds what a link cannot: the zoom buttons (drawn disabled until here), a drag that moves the map, Ctrl or
+  // Cmd with the wheel to zoom, and Escape to let go of the selected rule. The zoom and where the map was scrolled ride the
+  // fragment across a selection, so selecting a chip keeps the view; the fragment never reaches the server.
+  if (page === "automation-map") {
+    try { fitInsightsLabels(); } catch (e) { /* the labels stay as drawn */ }
+    try { mapPage(); } catch (e) { /* the map stays as drawn, its links still select */ }
+  }
+  function mapPage() {
+    var box = document.querySelector("[data-fmap]");
+    var svg = box ? box.querySelector("svg") : null;
+    var w0 = svg ? parseFloat(svg.getAttribute("data-fmap-w")) : NaN;
+    var h0 = svg ? parseFloat(svg.getAttribute("data-fmap-h")) : NaN;
+    var ZOOM_MIN = 0.5;
+    var ZOOM_MAX = 2;
+    var k = 1;
+    function selected() { return new URL(location.href).searchParams.has("select"); }
+    function state() { return "fmap=" + [Math.round(k * 100) / 100, Math.round(box.scrollLeft), Math.round(window.scrollY || 0)].join("_"); }
+    function zoomTo(next) {
+      var z = next < ZOOM_MIN ? ZOOM_MIN : next > ZOOM_MAX ? ZOOM_MAX : next;
+      if (!(z > 0) || z === k) return;
+      var mid = box.scrollLeft + box.clientWidth / 2;
+      svg.setAttribute("width", String(Math.round(w0 * z)));
+      svg.setAttribute("height", String(Math.round(h0 * z)));
+      box.scrollLeft = mid * (z / k) - box.clientWidth / 2;
+      k = z;
+    }
+    document.addEventListener("keydown", function (e) {
+      // An Escape the person menu or a dialog took is not the map's.
+      if (e.key !== "Escape" || e.defaultPrevented || !selected()) return;
+      var url = new URL(location.href);
+      url.searchParams.delete("select");
+      location.assign(url.pathname + url.search + (box && svg ? "#" + state() : ""));
+    });
+    if (!box || !svg || !(w0 > 0) || !(h0 > 0)) return;
+    var buttons = document.querySelectorAll("[data-fmap-zoom]");
+    for (var i = 0; i < buttons.length; i++) {
+      buttons[i].disabled = false;
+      buttons[i].addEventListener("click", function () {
+        var how = this.getAttribute("data-fmap-zoom");
+        zoomTo(how === "in" ? k * 1.25 : how === "out" ? k / 1.25 : 1);
+      });
+    }
+    box.addEventListener("wheel", function (e) {
+      if (!e.ctrlKey && !e.metaKey) return;
+      e.preventDefault();
+      zoomTo(k * Math.exp(-e.deltaY * 0.0015));
+    }, { passive: false });
+    var drag = null;
+    var dragged = false;
+    box.addEventListener("pointerdown", function (e) {
+      if (e.button !== 0) return;
+      drag = { x: e.clientX, y: e.clientY, moved: 0 };
+      dragged = false;
+    });
+    document.addEventListener("pointermove", function (e) {
+      if (!drag) return;
+      var dx = e.clientX - drag.x;
+      var dy = e.clientY - drag.y;
+      drag.moved += Math.abs(dx) + Math.abs(dy);
+      if (drag.moved < 4) return;
+      box.scrollLeft -= dx;
+      window.scrollBy(0, -dy);
+      drag.x = e.clientX;
+      drag.y = e.clientY;
+      dragged = true;
+    });
+    document.addEventListener("pointerup", function () { drag = null; });
+    box.addEventListener("click", function (e) {
+      var a = e.target && e.target.closest ? e.target.closest("a") : null;
+      // A drag that ends on a chip moved the map; it selects nothing.
+      if (dragged) { dragged = false; e.preventDefault(); return; }
+      if (!a) return;
+      var href = a.getAttribute("href");
+      // Only a chip's own address, the map's with a rule selected, which the server drew.
+      if (typeof href === "string" && href.indexOf(${JSON.stringify(`${hrefOf("automation-map")}?`)}) === 0) { e.preventDefault(); location.assign(href.split("#")[0] + "#" + state()); }
+    });
+    // Last, and guarded: the fragment is anyone's to write. Each value is held to what the map can be.
+    var m = /(?:^|&)fmap=([0-9.]+)_([0-9]+)_([0-9]+)/.exec(location.hash.replace(/^#/, ""));
+    if (m) {
+      zoomTo(parseFloat(m[1]));
+      box.scrollLeft = parseFloat(m[2]);
+      window.scrollTo(0, parseFloat(m[3]));
+    }
+  }
   function insightsPage() {
     var tip = document.getElementById("tip");
     var wrap = document.getElementById("wrap");

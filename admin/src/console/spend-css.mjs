@@ -1,4 +1,5 @@
-/** Page-local rules copied from the six Spend design cards, plus responsive adapters for real data. */
+/** Page-local rules copied from the five Spend design cards, plus responsive adapters for real data. The sixth, the Flows
+ * map's TopologyScreen, went with its page to Automations > Map (issue #1359), which is drawn from bundle.css alone. */
 import { PAGE_THEME } from "../graph-html.mjs";
 
 const PD_TOKENS = Object.freeze({
@@ -37,8 +38,6 @@ export const SPEND_CARD_CSS_HASHES = Object.freeze({
   SpendCapacity:
     "ddf361395b51f2868de87ed1200f3bb4681c6339fdf8e06f29e9d4f75bc5392c",
   SpendBreakdown:
-    "ddf361395b51f2868de87ed1200f3bb4681c6339fdf8e06f29e9d4f75bc5392c",
-  TopologyScreen:
     "ddf361395b51f2868de87ed1200f3bb4681c6339fdf8e06f29e9d4f75bc5392c",
   SpendPhone:
     "291325e558c242ea00657f4d86030df75df56b0ebe354b1781ac76e4919f7e7e",

@@ -42,12 +42,6 @@ const expected = {
   "spend-breakdown-empty.viewer": ["No runs in the spend window", "Try 30 days"],
   "spend-whatif-unknown.viewer": ["Unknown model", "acme/model-1"],
   "spend-whatif-seeded.viewer": ["seeded", "Seeded range, no ledgered run yet"],
-  "spend-flows-map.viewer": ["Flows map", "Fit", "What the map cannot see", "possible", "step 2"],
-  "spend-flows-list.viewer": ["Flows list", "Flows nothing reaches", "orphan, ship", "one-shot spent", "notify: possible, read from the text"],
-  "spend-flows-selected.viewer": ["Selected trigger", "Runs in map window", "nightly"],
-  "spend-flows-spent.viewer": ["Run that spent this one-shot", "review"],
-  "spend-flows-invalid.viewer": ["triggers file is invalid", "Nothing is drawn until it loads"],
-  "spend-flows-missing.viewer": ["Nothing is drawn until it loads"],
 };
 
 test("every Spend state has an explicit nonempty visible assertion and a real whole-page render", async () => {
@@ -80,19 +74,8 @@ test("Budget split exposes escaped plan text and structured writes only to opera
   assert.ok(cardDocument(operator).nodes.some((node) => node.tag === "input" && node.attrs.name === "index" && node.attrs["data-type"] === "int" && node.attrs.value === "1"), "Revert row 2 carries machine index1");
 });
 
-test("flows list has no graph node payload and server selections render real details without executing script", async () => {
+test("a plan-covered model row names its plan and draws no zero-dollar charge", async () => {
   const pages = await rendered;
-  const list = pages["spend-flows-list.viewer"];
-  assert.ok(list.includes("<table"));
-  assert.ok(pages["spend-flows-map.viewer"].includes('aria-label="Zoom out"'));
-  assert.ok(!list.includes('id="graph-nodes"') && !list.includes('id="graph"'));
-  for (const [key, trigger] of [["spend-flows-selected.viewer", "0"], ["spend-flows-spent.viewer", "1"]]) {
-    const page = pages[key];
-    assert.ok(page.includes("data-selected-empty hidden"), key);
-    assert.ok(page.includes("data-selected-details>"), key);
-    assert.ok(page.includes(`data-trigger-index="${trigger}"`), key);
-  }
-  assert.ok(pages["spend-flows-spent.viewer"].includes("/run?id=gh-spent-one"));
   const plans = cardDocument(pages["spend-plan-model.viewer"]);
   const planMarkup = plans.within(plans.byId.get("p-plan"));
   assert.ok(planMarkup.includes("plan:work"), "the model row carries its actual plan id");
@@ -109,9 +92,9 @@ test("the fixture supplies nonzero folds, holds and per-host capacity instead of
 });
 
 
-test("all five Spend views enforce the local-path boundary even when a viewer asks for full paths", async () => {
+test("all four Spend views enforce the local-path boundary even when a viewer asks for full paths", async () => {
   const secret = "/srv/private-operator/work/customer-site";
-  for (const page of ["insights", "insights-budget-split", "insights-capacity", "insights-breakdown", "insights-flows"]) {
+  for (const page of ["insights", "insights-budget-split", "insights-capacity", "insights-breakdown"]) {
     const payload = spendFixture();
     payload.budget.dollars.windows.push({ ledger: "scope", name: secret, window: "day", counterMicros: 100, capMicros: 200 });
     payload.budget.scoped.push({ scope: secret, usd: { day: { usedMicros: 100, capMicros: 200 } } });
@@ -123,9 +106,9 @@ test("all five Spend views enforce the local-path boundary even when a viewer as
       const doc = await drawSpend(page, { role: "viewer", query, payload });
       assert.ok(!doc.includes("private-operator"), `${page} ${query}: no parent path in visible or hidden markup`);
       assertClean(`${page}/hostile-path`, doc);
-      if (["insights", "insights-breakdown", "insights-flows"].includes(page)) assert.ok(doc.includes("customer-site"), `${page}: the folder is actually drawn by basename`);
+      if (["insights", "insights-breakdown"].includes(page)) assert.ok(doc.includes("customer-site"), `${page}: the folder is actually drawn by basename`);
     }
-    if (["insights", "insights-breakdown", "insights-flows"].includes(page)) {
+    if (["insights", "insights-breakdown"].includes(page)) {
       const ordinary = await drawSpend(page, { role: "operator", query: "range=7d", payload });
       assert.ok(!ordinary.includes("private-operator"), `${page}: operators also opt in to full paths`);
       const full = await drawSpend(page, { role: "operator", query: "range=7d&paths=full", payload });
@@ -147,12 +130,10 @@ test("Budget split headlines expose floors, permitted writers and remaining plan
 });
 
 
-test("zero allocation refusals are named as zero and scheduled next fires are times", async () => {
+// A schedule's next start as a time element is the map's to say now (`automation-map.test.mjs`).
+test("zero allocation refusals are named as zero", async () => {
   const pages = await rendered;
   for (const reason of ["allocation-cap", "envelope-mismatch", "portfolio-no-envelope", "portfolio-snapshot-oversize"]) assert.ok(cardText(pages["spend-split.viewer"]).includes(reason), reason);
-  const selected = cardDocument(pages["spend-flows-selected.viewer"]);
-  const panel = selected.byId.get("p-flows-selected");
-  assert.ok(selected.descendants(panel).some((node) => node.tag === "time"), "scheduled next fire is a real time element");
 });
 
 

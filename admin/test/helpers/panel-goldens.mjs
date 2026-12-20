@@ -13,6 +13,7 @@ import { ZERO_TOUCH_DRAW } from "./zero-touch-goldens.mjs";
 import { CONFIGURATION_DRAW } from "./configuration-goldens.mjs";
 import { TRIGGER_LIST_DRAW } from "./trigger-list-goldens.mjs";
 import { EVENT_CHECK_DRAW } from "./event-check-goldens.mjs";
+import { MAP_DRAW } from "./automation-map-goldens.mjs";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { SPEND_DRAW } from "./spend-goldens.mjs";
@@ -1615,6 +1616,7 @@ const DRAW = {
   ...CONFIGURATION_DRAW,
   ...TRIGGER_LIST_DRAW,
   ...EVENT_CHECK_DRAW,
+  ...MAP_DRAW,
   ...TRIGGER_DRAW,
   ...SPEND_DRAW,
   ...FLEET_DRAW,

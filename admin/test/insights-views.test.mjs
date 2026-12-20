@@ -481,17 +481,17 @@ test("a counter that could not be read, or no Valkey URL to tag, keeps the end-t
 });
 
 
-test("a real loader-invalid trigger file draws only the Flows error and performs no scheduler read", async () => {
+test("a real loader-invalid trigger file draws only the map's banner and performs no scheduler read", async () => {
   const dir = tempDir("insights-invalid-graph-");
   const triggersPath = join(dir, "triggers.json");
   writeFileSync(triggersPath, JSON.stringify({ triggers: [{ on: { type: "not-a-trigger" }, run: { flow: "fix" } }] }));
   const graph = await assembleGraph({ triggersPath }, { pricing, nowMs: NOW, readSchedulersFn: () => { throw new Error("an invalid graph must not dial the scheduler"); } });
   const { renderPage, parsePageQuery } = await import("../src/console/pages.mjs");
-  const out = await renderPage("insights-flows", { query: parsePageQuery("insights-flows", "").query, session: { role: "viewer", name: "watcher" }, data: { now: NOW, insights: { graph } } });
+  const out = await renderPage("automation-map", { query: parsePageQuery("automation-map", "").query, session: { role: "viewer", name: "watcher" }, data: { now: NOW, insights: { graph } } });
   const text = String(out.html);
   assert.match(text, /on.type must be one of/);
   assert.match(text, /Nothing is drawn until it loads/);
-  assert.doesNotMatch(text, /id="graph"/);
+  assert.doesNotMatch(text, /class="fmap__svg"|id="p-wfm-find" data-panel><div/);
   assert.ok(!text.includes(dir));
 });
 

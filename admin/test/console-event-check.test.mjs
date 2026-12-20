@@ -53,7 +53,7 @@ test("the page draws the card's panels in its order, a viewer's line for a viewe
     assert.equal(page.includes(EVENT_CHECK_WORDS.viewerSays), role === "viewer");
     assert.ok(page.includes("<h1>Automations</h1>") && page.includes('<span aria-current="page">Check an event</span>'), "the section's title, the view in the crumbs");
     // The second view of Automations, after the list it checks.
-    assert.match(page, /<a href="\/automation">All<\/a><a href="\/automation\/check" aria-current="page">Check an event<\/a>/);
+    assert.match(page, /<a href="\/automation">All<\/a><a href="\/automation\/map">Map<\/a><a href="\/automation\/check" aria-current="page">Check an event<\/a>/);
     assert.ok(page.includes(EVENT_CHECK_WORDS.neverNone));
   }
   // Every control is drawn disabled, so without the script nothing can be sent into the address bar.

@@ -1,5 +1,4 @@
 /** Five independently loaded Spend views (#749). Values stay escaped and every amount keeps its provenance. */
-import { automationName } from "@edgehero/pi-dispatch/automation-name";
 import { PLAN_REASON_TEXT } from "@edgehero/pi-dispatch/reason-catalog";
 import { html, trustedRenderer as raw } from "../html.mjs";
 import * as ui from "../kit.mjs";
@@ -8,7 +7,6 @@ import * as capacityPulse from "./capacity-pulse.mjs";
 import { fmtCost, escapeInterpreted } from "../../panel.mjs";
 import { planWindowSummary, providerPlanOrKey } from "../../pool-cost-words.mjs";
 import { subscriptionAuthView } from "../../subscription-auth-view.mjs";
-import { buildGraphScene, bannersHtml } from "../../graph-html.mjs";
 import {
   normFold,
   normAllocation,
@@ -21,9 +19,6 @@ import {
   planCardsHtml,
   capacitySectionHtml,
   sizingSectionHtml,
-  topologySpend,
-  normSpendMap,
-  topologySectionHtml,
   footerHtml,
   insightsWindowLabel,
   INSIGHTS_CAPACITY_JOBS_ONLY,
@@ -31,13 +26,12 @@ import {
   splitHistoryBehindText,
 } from "../../insights-html.mjs";
 import {
-  graphNodesHtml,
   insightsFullPaths,
   WHATIF_FLOW_RE,
 } from "./insights.mjs";
-import { OUTCOME_WORD_OF, capitalised } from "../../words.mjs";
+import { capitalised } from "../../words.mjs";
 import { newerSkippedSentence } from "../../newer-release.mjs";
-import { canAct, changesOffered, noChangeText, exactTimeHtml, timeHtml, RUN_ID_RE, shownPath } from "./common.mjs";
+import { canAct, changesOffered, noChangeText, exactTimeHtml, timeHtml, shownPath } from "./common.mjs";
 import { FILE_WORDS } from "../../file-case.mjs";
 import { hrefOf } from "../addresses.mjs";
 
@@ -46,14 +40,12 @@ export const SPEND_VIEWS = Object.freeze([
   ["insights-budget-split", hrefOf("insights-budget-split"), "Budget split"],
   ["insights-capacity", hrefOf("insights-capacity"), "Capacity"],
   ["insights-breakdown", hrefOf("insights-breakdown"), "Breakdown"],
-  ["insights-flows", hrefOf("insights-flows"), "Flows map"],
 ]);
 const descriptions = [
   "Money, tokens and what the same work might cost.",
   "Weights only: it never changes a cap.",
   "How much room the fleet has, and where jobs waited.",
   "The records behind the money, by trigger, repository and model.",
-  "How triggers reach flows, and what ran.",
 ];
 export const spendDescription = (name) =>
   descriptions[SPEND_VIEWS.findIndex(([n]) => n === name)] ?? descriptions[0];
@@ -181,15 +173,15 @@ function link(v, path, over = {}) {
   return `${path}?${p}`;
 }
 /**
- * Spend's tab row: its five views, each keeping the window and project it can take, and since issue #1259 Models (#1257
+ * Spend's tab row: its four views (the Flows map moved to Automations, Map, in issue #1359), each keeping the window and project it can take, and since issue #1259 Models (#1257
  * moved it here from the More menu), which takes neither.
  */
 export function spendTabsRow(v) {
-  const icons = ["spend", "pie", "slot", "runs", "flows"];
+  const icons = ["spend", "pie", "slot", "runs"];
   return html`<nav class="wf-views sp-tabs spend-tabs" aria-label="Spend views">${SPEND_VIEWS.map(([name, path, label], index) => html`<a href="${link(v, path)}"${v.page === name ? html` aria-current="page"` : null}>${ui.icon(icons[index], { size: "sm" })}${label}</a>`)}<a href="${hrefOf("models")}"${v.page === "models" ? html` aria-current="page"` : null}>${ui.icon("layers", { size: "sm" })}Models</a></nav>`;
 }
 export function spendTabs(v) {
-  return html`${spendTabsRow(v)}${note(`Spend window: ${spendWindowLabel(v.query?.range ?? "30d")}. ${v.page === "insights-flows" ? "Map window: the last 30 days of run records. " : ""}Series are bounded by log retention and the 92-day scan cap.`)}${v.role !== "operator" && v.query?.paths === "full" ? note("Full local paths are shown to operators only; folder labels show folder names.") : null}`;
+  return html`${spendTabsRow(v)}${note(`Spend window: ${spendWindowLabel(v.query?.range ?? "30d")}. Series are bounded by log retention and the 92-day scan cap.`)}${v.role !== "operator" && v.query?.paths === "full" ? note("Full local paths are shown to operators only; folder labels show folder names.") : null}`;
 }
 
 export function spendControls(v) {
@@ -1606,8 +1598,9 @@ export function breakdownRows(v) {
                     ${
                       r.index !== null
                         ? html`<a
-                          href="${link(v, hrefOf("insights-flows"), {
+                          href="${hrefOf("automation-map", {
                             select: r.index,
+                            paths: v.query?.paths,
                           })}"
                           >${r.index + 1}. ${r.type} ${r.label}</a
                         >`
@@ -1707,309 +1700,6 @@ export function breakdownStates(v) {
     }`,
   );
 }
-function scene(v) {
-  return buildGraphScene(payload(v).graph, {
-    now: v.now,
-    fullPaths: insightsFullPaths(v),
-    outcomeWords: OUTCOME_WORD_OF,
-  });
-}
-function selectedNode(v, sc) {
-  const index = v.query?.select;
-  return index !== null && index !== undefined
-    ? sc.norm.nodes.find(
-        (n) => n.kind === "trigger" && String(n.index) === String(index),
-      )
-    : null;
-}
-export function flowsMap(v) {
-  const sc = scene(v);
-  const q = v.query ?? {};
-  const nodes = sc.norm.nodes;
-  const triggers = nodes.filter((n) => n.kind === "trigger");
-  if (sc.norm.meta.triggersMissing || sc.norm.meta.triggersInvalid)
-    return card(
-      "Flows",
-      html`${raw(bannersHtml(sc.norm))}${note(
-        "Settings says where the triggers file should be. Nothing is drawn until it loads.",
-      )}`,
-    );
-  const toggles = ui.seg(
-    [
-      ["map", "Map"],
-      ["list", "List"],
-    ].map(([view, label]) => ({
-      label,
-      href: link(v, hrefOf("insights-flows"), { view, select: q.select }),
-      on: (q.view ?? "map") === view,
-    })),
-    { label: "Flows view" },
-  );
-  if (q.view === "list")
-    return card(
-      "Flows list",
-      html`${toggles}
-        <div class="table-scroll">
-          <table class="table">
-            <thead>
-              <tr>
-                <th>Trigger</th>
-                <th>Flow and state</th>
-                <th>Folder</th>
-                <th>Runs and last outcome</th>
-                <th>Spend</th>
-                <th>Badges and chains</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${triggers.map((n) => {
-                const flows = sc.norm.edges
-                  .filter((e) => e.from === n.id && e.kind === "config")
-                  .map((e) => nodes.find((f) => f.id === e.to))
-                  .filter(Boolean);
-                const folder = sc.norm.folders?.find(
-                  (f) => f.key === n.folderKey,
-                );
-                return html`<tr>
-                  <td>
-                    <a
-                      href="${link(v, hrefOf("insights-flows"), {
-                        view: "list",
-                        select: n.index,
-                      })}"
-                      >${n.index + 1}. ${n.onType} ${n.label}</a
-                    >
-                  </td>
-                  <td>
-                    ${n.flow ?? n.command ?? "No flow"}
-                    ${flows.map((f) => f.kind).join(", ")}
-                  </td>
-                  <td>${folder?.label ?? "unverifiable from this host"}</td>
-                  <td>${n.runs} ${n.runs === 1 ? "run" : "runs"}; ${n.lastOutcome ?? "no outcome"}</td>
-                  <td>${moneyCost(n.cost)}</td>
-                  <td>
-                    ${
-                      [n.off === true ? "switched off" : "", n.once
-                        ? "one-shot armed"
-                        : n.disarmed
-                          ? "one-shot spent"
-                          : ""].filter(Boolean).join(", ")
-                    }
-                    ${sc.norm.flags
-                      .filter((f) => f.nodeId === n.id)
-                      .map((f) => f.flag)
-                      .join(", ")}
-                    ${flows.map((f) => f.label).join(", ")}
-                  </td>
-                </tr>`;
-              })}
-            </tbody>
-          </table>
-        </div>
-        <h3>Flows nothing reaches</h3>
-        ${note(
-          nodes
-            .filter(
-              (n) =>
-                n.kind !== "trigger" &&
-                !sc.norm.edges.some((e) => e.to === n.id),
-            )
-            .map((n) => n.label ?? n.name)
-            .join(", ") || "None",
-        )}`,
-    );
-  const selected = selectedNode(v, sc);
-  const { html: spendHtml } = topologySpend(
-    sc,
-    normSpendMap(payload(v).costByTrigger),
-  );
-  let body = topologySectionHtml(sc, spendHtml);
-  // The scene owns minted ids. Public links use the triggers-file index, which remains meaningful across pages.
-  for (const p of sc.layout.nodes) {
-    const n = p.node;
-    const attr = `id="${p.id}"`;
-    // By a function, since a name may hold `$&`, which a replacement's text would expand to a piece of the page (issue #1359).
-    body = body.replace(
-      attr,
-      () => `${attr} tabindex="0" role="button" aria-label="${String(
-        n.label ?? "Flow",
-      )
-        .replaceAll("&", "&amp;")
-        .replaceAll('"', "&quot;")
-        .replaceAll("<", "&lt;")
-        .replaceAll(
-          ">",
-          "&gt;",
-        )}"${n.kind === "trigger" ? ` data-trigger-index="${n.index}"` : ""}${selected && n.id === selected.id ? ' aria-pressed="true"' : ' aria-pressed="false"'}`,
-    );
-    if (
-      selected &&
-      (n.id === selected.id ||
-        sc.norm.edges.some((e) => e.from === selected.id && e.to === n.id))
-    )
-      body = body.replace(`class="gnode" ${attr}`, `class="gnode hi" ${attr}`);
-  }
-  const spentLinks = sc.layout.nodes
-    .filter(
-      (p) => p.node.disarmed?.jobId && RUN_ID_RE.test(p.node.disarmed.jobId),
-    )
-    .map((p) =>
-      String(
-        html`<a
-          href="/run?${new URLSearchParams({ id: p.node.disarmed.jobId })}"
-          aria-label="Run that spent ${automationName(p.node, p.node.index ?? 0, () => `trigger ${(p.node.index ?? 0) + 1}`)}"
-          ><text
-            x="${p.x + p.w - 22}"
-            y="${p.y - 5}"
-            font-size="10"
-            fill="var(--focus)"
-            >Run</text
-          ></a
-        >`,
-      ),
-    )
-    .join("");
-  body = body.replace('<g id="spend">', () => `${spentLinks}<g id="spend">`);
-  if (selected) body = body.replace('id="root"', 'id="root" class="dim"');
-  return card(
-    "Flows map",
-    html`${toggles}
-      <div class="actions">
-        <button
-          type="button"
-          class="btn btn--sm"
-          data-graph-zoom="out"
-          aria-label="Zoom out"
-        >
-          −</button
-        ><button
-          type="button"
-          class="btn btn--sm"
-          data-graph-zoom="in"
-          aria-label="Zoom in"
-        >
-          +</button
-        ><button type="button" class="btn btn--sm" data-graph-zoom="fit">
-          Fit
-        </button>
-      </div>
-      ${raw(body)}${graphNodesHtml(sc)}`,
-  );
-}
-function selectedDetails(v, sc, n) {
-  const group = sc.norm.folders?.find((f) => f.key === n.folderKey);
-  const flows = sc.norm.edges
-    .filter((e) => e.from === n.id && e.kind === "config")
-    .map((e) => sc.norm.nodes.find((x) => x.id === e.to))
-    .filter(Boolean);
-  return html`<h3>${automationName(n, n.index, () => `Trigger ${n.index + 1}`)}${n.off === true ? ", switched off" : null}</h3>
-    ${factsOne([
-      ["Kind and phrase", `${n.onType}: ${n.label}`],
-      ["Schedule", n.pattern ?? "Event driven"],
-      ["Flow", n.flow ?? n.command ?? "none"],
-      ["Skill state", flows.map((f) => f.kind).join(", ") || "not found"],
-      ["Folder", group?.label ?? "unverifiable from this host"],
-      ["HEAD", group?.head ?? "unknown"],
-      ["Runs in map window", n.runs],
-      ["Last outcome", html`${n.lastOutcome ?? "none"} ${when(n.lastEndedAt)}`],
-      [
-        "Next fire",
-        n.next === null || n.next === undefined
-          ? "not scheduled"
-          : wholeTime(n.next),
-      ],
-      ["Spend", moneyCost(n.cost)],
-      [
-        "Chainable",
-        flows.some((f) => f.aiTrigger)
-          ? "Yes, ai-trigger: allow"
-          : "Not declared",
-      ],
-      [
-        "Calls and chains",
-        sc.norm.edges
-          .filter(
-            (e) => flows.some((f) => f.id === e.from) && e.kind !== "config",
-          )
-          .map(
-            (e) => {
-              const to = sc.norm.nodes.find((x) => x.id === e.to);
-              const name = to?.label ?? to?.name ?? "unknown flow";
-              // Issue #1355: a declared call says its step, and one read from the text that it is a guess.
-              return e.kind === "declared" ? `${name}: ${e.label}, declared` : e.kind === "potential" ? `${name}: possible, read from the text` : `${name}: ${e.count ?? 0} observed`;
-            },
-          )
-          .join(", ") || "none observed",
-      ],
-      [
-        "Loops in the skill",
-        flows
-          .flatMap((f) => f.loops ?? [])
-          .map((l) => l.hint)
-          .join(", ") || "none detected",
-      ],
-    ])}${
-      n.disarmed?.jobId && RUN_ID_RE.test(n.disarmed.jobId)
-        ? html`<a
-          class="btn"
-          href="/run?${new URLSearchParams({ id: n.disarmed.jobId })}"
-          >Run that spent this one-shot</a
-        >`
-        : null
-    }
-    <div class="actions">
-      <a class="btn" href="${hrefOf("config")}">Open trigger</a
-      ><a
-        class="btn"
-        href="/runs?${new URLSearchParams({
-          trigger:
-            n.cronId && n.cronId.length <= 128 ? n.cronId : String(n.index),
-        })}"
-        >Runs from it</a
-      >
-    </div>`;
-}
-export function flowsSelected(v) {
-  const sc = scene(v);
-  const selected = selectedNode(v, sc);
-  return card(
-    "Selected trigger",
-    html`<div data-selected-empty${selected ? html` hidden` : null}>
-        ${note("Choose a chip to see its schedule, flow, runs and chains.")}
-      </div>
-      <div data-selected-details${selected ? null : html` hidden`}>
-        ${selected ? selectedDetails(v, sc, selected) : null}
-      </div>
-      ${sc.norm.nodes
-        .filter((n) => n.kind === "trigger")
-        .map(
-          (n) =>
-            html`<template data-trigger-details="${n.index}"
-              >${selectedDetails(v, sc, n)}</template
-            >`,
-        )}`,
-  );
-}
-export const flowsKey = () =>
-  card(
-    "Key",
-    note(
-      "Solid flow: found at HEAD. Dashed grey: unverified. Dashed amber: not at HEAD. Dashed red: missing. Faded: orphan or spent one-shot. Wires, solid: what a trigger starts, and a step's declared call, with the step. Thick: a chain the run records hold. Dashed blue: a possible call, read from the text of a skill that declares no steps. Dashed grey: a cron re-arm. Dot: unread, injected ai-trigger or PR spend-loop risk. Ring: chainable. Invalid flow names, and a call to a skill this map does not find, are in the tooltips.",
-    ),
-  );
-export function flowsHonesty(v) {
-  const sc = scene(v);
-  return card(
-    "What the map cannot see",
-    html`${
-      sc.norm.meta.triggersMissing || sc.norm.meta.triggersInvalid
-        ? null
-        : raw(bannersHtml(sc.norm))
-    }${note(
-      `Unverifiable skills, unattributed runs, refused chains and scan caps remain incomplete evidence. ${sc.hiddenLabels} wire labels moved into tooltips. Chain caps still apply.`,
-    )}`,
-  );
-}
 /**
  * A Spend view whose payload could not be assembled (`data.insightsError`, issue #962): one card that says so, in the
  * view's first panel, and no other panel. Every card reads the payload, so drawn over none each would state a zero,
@@ -2093,12 +1783,6 @@ export const SPEND_PANELS = Object.freeze({
     ["provenance", breakdownProvenance],
     ["bk-states", breakdownStates],
   ]),
-  "insights-flows": panels([
-    ["flows", flowsMap],
-    ["flows-key", flowsKey],
-    ["flows-selected", flowsSelected],
-    ["flows-honesty", flowsHonesty],
-  ]),
 });
 const layout = (kpis, main, side) => [
   { cls: "cards-4", items: kpis.map((x) => `p-${x}`) },
@@ -2159,13 +1843,4 @@ export const SPEND_LAYOUTS = Object.freeze({
     ["daily", "daily-flow", "breakdown", "whatif-flow"],
     ["plans", "money-legend", "provenance", "bk-states"],
   ),
-  "insights-flows": [
-    {
-      cls: "cols",
-      items: [
-        { cls: "stack", items: ["p-flows", "p-flows-key"] },
-        { cls: "stack", items: ["p-flows-selected", "p-flows-honesty"] },
-      ],
-    },
-  ],
 });
