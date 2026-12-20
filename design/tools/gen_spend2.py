@@ -1,4 +1,5 @@
-"""Spend views on the Pulse kit: Budget split, Capacity, Breakdown and the Flows map.
+"""Spend views on the Pulse kit: Budget split, Capacity and Breakdown. The Flows map moved to Automations, Map (#1359:
+WorkFlowsMap, gen_work11.py), and its old card went with it.
 They share the Spend page's title, range, project chips and tab row (gen_spend.py)."""
 import math, random
 import gen_spend as GS          # adds the Spend icons to ICONS on import
@@ -490,143 +491,6 @@ def bk_page():
                 "Settled spend by day, flow, trigger, repository and model.")
 
 # =====================================================================================
-# 4. FLOWS MAP
-# =====================================================================================
-TRIG_ICON = {"cron": "clock", "label": "tag", "comment": "comment", "pr": "git", "issue": "issue"}
-
-def chip_node(x, y, w, kind, text, sub, cls="", badges="", label=""):
-    i = TRIG_ICON[kind]
-    return f"""<a href="#" class="fm-n fm-trig {cls}" aria-label="{E(label or text)}">
-  <rect class="fm-trig__b" x="{x}" y="{y}" width="{w}" height="34" rx="17"/>
-  <use href="#i-{i}" x="{x + 11}" y="{y + 8}" width="18" height="18" class="fm-ic"/>
-  <text class="fm-t" x="{x + 36}" y="{y + 22}">{text}</text>
-  <text class="fm-s" x="{x + 14}" y="{y + 52}">{sub}</text>{badges}
-</a>"""
-
-def flow_node(x, y, w, text, state="ok", sub="", cls="", badges=""):
-    st = {"ok": "", "unverified": " fm-flow--unv", "missing": " fm-flow--miss", "head": " fm-flow--head", "orphan": " fm-flow--orphan", "spent": " fm-flow--unv fm-flow--orphan"}[state]
-    return f"""<a href="#" class="fm-n fm-flow{st} {cls}" aria-label="flow {E(text)}">
-  <rect class="fm-flow__b" x="{x}" y="{y}" width="{w}" height="34" rx="10"/>
-  <use href="#i-skill" x="{x + 10}" y="{y + 8}" width="18" height="18" class="fm-ic"/>
-  <text class="fm-t" x="{x + 34}" y="{y + 22}">{text}</text>
-  {f'<text class="fm-s" x="{x + 12}" y="{y + 52}">{sub}</text>' if sub else ''}{badges}
-</a>"""
-
-def edge(d, kind="config", cls="", label=None):
-    lab = ""
-    if label:
-        lx, ly, t = label
-        lab = f'<text class="fm-el" x="{lx}" y="{ly}" text-anchor="middle">{t}</text>'
-    return f'<g class="fm-e fm-e--{kind} {cls}"><path d="{d}" marker-end="url(#arrow)"/>{lab}</g>'
-
-def group(x, y, w, h, title, sub, cls=""):
-    return (f'<g class="fm-g {cls}"><rect class="fm-g__b" x="{x}" y="{y}" width="{w}" height="{h}" rx="18"/>'
-            f'<text class="fm-g__t" x="{x + 18}" y="{y + 28}">{title}</text><text class="fm-g__s" x="{x + 18}" y="{y + 46}">{sub}</text></g>')
-
-def dot_badge(cx, cy, kind):
-    if kind == "risk":
-        return f'<circle class="fm-bd fm-bd--risk" cx="{cx}" cy="{cy}" r="5.5"><title>PR spend-loop risk: fires on opened and synchronize; a flow that pushes can loop with another bot</title></circle>'
-    return f'<circle class="fm-bd fm-bd--chain" cx="{cx}" cy="{cy}" r="6"><title>chainable: ai-trigger allow</title></circle>'
-
-def flows_svg():
-    D = "is-dim"
-    TX, FX, TW, FW = 532, 798, 196, 168  # forge groups (right): trigger x, flow x
-    LX, LFX = 34, 300                    # local groups (left), so the selected chip is seen first on a phone
-    s = ['<svg class="fm-svg" viewBox="0 0 1000 560" role="group" aria-label="Flows map: 7 triggers in 4 groups, the flows they run, and the chains between them. nightly-tidy is selected.">',
-         '<defs><marker id="arrow-thick" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="3.2" markerHeight="3.2" orient="auto-start-reverse"><path class="arrowhead" d="M0 0 10 5 0 10z"/></marker></defs>']
-    s.append(group(514, 16, 470, 362, "github · forge", "unverifiable from this host · ran against acme/web, acme/api, acme/billing", D))
-    s.append(group(514, 394, 470, 150, "gitlab · forge", "unverifiable from this host · ran against acme/billing-ui", D))
-    s.append(group(16, 16, 470, 362, "site · HEAD 4c1e9a0", "local folder · 4 skills", ""))
-    s.append(group(16, 394, 470, 150, "pm · HEAD 9d02b7c", "local folder · 1 skill", D))
-    # github triggers and flows
-    rows = [(78, "label", "pi:frontend", "12 runs · $2.89", "frontend-fix", "×2 replicas", "unverified", ""),
-            (154, "comment", '"@pi"', "104 runs · $21.85", "fix", "", "unverified", ""),
-            (230, "label", "pi:triage", "4 runs · $0.65", "triage", "", "unverified", ""),
-            (306, "issue", "closed #40 · once", "spent by gh-40a1", "deploy", "", "spent", "fm-trig--spent")]
-    for y, k, t, sub, f, fs, st, ccls in rows:
-        s.append(edge(f"M{TX + TW} {y + 17} L{FX - 4} {y + 17}", "config", D))
-        s.append(chip_node(TX, y, TW, k, t, sub, f"{D} {ccls}", label=f"{k} trigger {t}"))
-        s.append(flow_node(FX, y, FW, f + (" ×2" if fs else ""), st, "", D))
-    # gitlab
-    s.append(edge(f"M{TX + TW} 473 L{FX - 4} 473", "config", D))
-    s.append(chip_node(TX, 456, TW, "pr", "open, update", "13 runs · $2.26", D, dot_badge(TX + TW - 8, 460, "risk"), label="pull request trigger open, update"))
-    s.append(flow_node(FX, 456, FW, "review", "unverified", "", D))
-    # site (selected: nightly-tidy)
-    s.append(f'<g class="fm-e fm-e--rearm is-sel"><path d="M{LX + 44} 128 C {LX + 22} 76, {LX + 146} 76, {LX + 124} 126" marker-end="url(#arrow)"/>'
-             f'<text class="fm-el" x="{LX + 150}" y="104">re-arms 0 3 * * *</text></g>')
-    s.append(edge(f"M{LX + TW} 145 L{LFX - 4} 145", "config", "is-sel"))
-    s.append(chip_node(LX, 128, TW, "cron", "nightly-tidy", "30 runs · plan:kimi", "is-sel", label="cron trigger nightly-tidy, selected"))
-    s.append(flow_node(LFX, 128, FW - 4, "tidy", "ok", "", "is-near", dot_badge(LFX + FW - 8, 132, "chain")))
-    s.append(edge(f"M{LFX + 80} 164 L{LFX + 80} 222", "observed", D, (LFX + 80 - 50, 198, "6× · 12h ago")).replace("url(#arrow)", "url(#arrow-thick)"))
-    s.append(flow_node(LFX, 226, FW - 4, "tidy-report", "ok", "", D))
-    s.append(edge(f"M{LFX + 80} 262 L{LFX + 80} 312", "potential", D, (LFX + 80 - 40, 291, "mention")))
-    s.append(flow_node(LFX, 316, FW - 4, "deps-bump", "ok", "", D))
-    s.append(flow_node(LX, 316, 170, "old-migrate", "orphan", "orphan: nothing reaches it", D))
-    # pm
-    s.append(edge(f"M{LX + TW} 473 L{LFX - 4} 473", "config", D))
-    s.append(chip_node(LX, 456, TW, "cron", "pm-weekly", "4 runs · $0.06", D, label="cron trigger pm-weekly"))
-    s.append(flow_node(LFX - 4, 456, FW + 14, "portfolio-manager", "ok", "writes the budget split", D))
-    s.append("</svg>")
-    return "".join(s)
-
-def flows_map_card():
-    zoom = (f'<div class="fm-zoom"><button class="roundbtn" type="button" aria-label="Zoom out">{ic("minus")}</button>'
-            f'<button class="roundbtn" type="button" aria-label="Zoom in">{ic("plus")}</button>'
-            f'<button class="roundbtn" type="button" aria-label="Fit the map">{ic("fit")}</button></div>')
-    view = '<div class="seg" role="group" aria-label="View"><button aria-pressed="true">Map</button><button aria-pressed="false">List</button></div>'
-    body = f'<div class="fm-wrap" tabindex="0" aria-label="Flows map, scrolls sideways on a small screen">{flows_svg()}</div>'
-    return card("Flows map", body, sub="what starts what, from the triggers file and run records", end=view + zoom, id_="p-flows")
-
-def sel_card():
-    f = facts([("Trigger", 'cron <span class="code">nightly-tidy</span>, <span class="code">0 3 * * *</span> UTC'),
-               ("Flow", "<b>tidy</b>, found at HEAD"), ("Folder", '<span class="code">site</span> · HEAD 4c1e9a0'),
-               ("Runs", f"30 in 30 days · last {badge('completed')} 12h ago"), ("Next", "Fri 9 Oct, 03:00 UTC, in 11h 21m"),
-               ("Spend", '<span class="code">plan:kimi</span> this window'), ("Chainable", "yes: ai-trigger allow"),
-               ("Chains to", "<b>tidy-report</b>, 6 times in 30 days"), ("Loops in the skill", "none")], cols=1)
-    acts = f'<p class="fm-acts">{btn("Open trigger", "", "config")}{btn("Runs from it", "", "runs")}</p>'
-    return card("nightly-tidy", f + acts, sub="selected", id_="p-flows-selected", cls="fm-selcard",
-                end=f'<span class="tile tile--sm tone-running">{ic("clock")}</span>')
-
-def legend_flows():
-    def sw(svg): return f'<svg class="fm-sw" viewBox="0 0 60 24" width="60" height="24" aria-hidden="true">{svg}</svg>'
-    wires = [
-        (sw('<g class="fm-e fm-e--config"><path d="M2 12 L52 12" marker-end="url(#arrow)"/></g>'), "config", "the trigger names this flow"),
-        (sw('<g class="fm-e fm-e--observed"><path d="M2 12 L52 12" marker-end="url(#arrow-thick)"/></g>'), "observed ×n", "chained in run records"),
-        (sw('<g class="fm-e fm-e--potential"><path d="M2 12 L52 12" marker-end="url(#arrow)"/></g>'), "potential", "a text mention, not a promise"),
-        (sw('<g class="fm-e fm-e--rearm"><path d="M10 20 C 2 0, 50 0, 42 20" marker-end="url(#arrow)"/></g>'), "cron re-arm", "the schedule itself"),
-    ]
-    nodes = [
-        (sw('<g class="fm-flow"><rect class="fm-flow__b" x="2" y="3" width="56" height="18" rx="6"/></g>'), "skill", "found at HEAD"),
-        (sw('<g class="fm-flow fm-flow--unv"><rect class="fm-flow__b" x="2" y="3" width="56" height="18" rx="6"/></g>'), "unverified", "repo not readable from this host"),
-        (sw('<g class="fm-flow fm-flow--head"><rect class="fm-flow__b" x="2" y="3" width="56" height="18" rx="6"/></g>'), "not at HEAD", "not committed, or a tier not checkable"),
-        (sw('<g class="fm-flow fm-flow--miss"><rect class="fm-flow__b" x="2" y="3" width="56" height="18" rx="6"/></g>'), "missing", "absent in every checkable tier"),
-        (sw('<g class="fm-flow fm-flow--orphan"><rect class="fm-flow__b" x="2" y="3" width="56" height="18" rx="6"/></g>'), "orphan or spent", "nothing reaches it, or a one-shot that fired"),
-    ]
-    badges = [
-        (sw('<circle class="fm-bd fm-bd--risk" cx="30" cy="12" r="6"/>'), "dot", "unread, injected ai-trigger, or PR spend-loop risk"),
-        (sw('<circle class="fm-bd fm-bd--chain" cx="30" cy="12" r="6.5"/>'), "ring", "chainable: ai-trigger allow"),
-    ]
-    def grp(h, rows):
-        return f'<div class="fm-lg"><p class="fm-lg__h">{h}</p><ul>' + "".join(f'<li>{a}<span><b>{b}</b> {c}</span></li>' for a, b, c in rows) + "</ul></div>"
-    return card("Key", f'<div class="fm-lgs">{grp("Wires", wires)}{grp("Flows", nodes)}{grp("Badges", badges)}</div>', id_="p-flows-key")
-
-def honesty_card():
-    lines = """<ul class="sx-lines">
-  <li><b>1</b> run unattributed: its record names no trigger.</li>
-  <li><b>2</b> chain requests refused, by the caps or the gate.</li>
-  <li><b>1</b> wire label in its tooltip only: there was no clear spot on the map.</li>
-</ul>"""
-    states = small_banners([("failed", "failed", "No triggers file found", "The map has nothing to draw. Settings says where the file should be."),
-                            ("failed", "failed", "Triggers file invalid", "The loader's words are shown here, and nothing is drawn until it loads.")])
-    return card("Not on the map", lines + '<p class="fm-lg__h fm-lg__h--gap">Instead of the map, when the triggers file will not load</p>' + states, id_="p-flows-honesty")
-
-def flows_page():
-    top = f'<div class="cols">{flows_map_card()}{sel_card()}</div>'
-    low = f'<div class="cols">{legend_flows()}{honesty_card()}</div>'
-    return page("Flows map", winline("Map window: the last 30 days of run records. Spend window: last 7 days.") + top + low,
-                "Which trigger starts which flow, what chains to what, and what nothing reaches.")
-
-# =====================================================================================
 # CSS
 # =====================================================================================
 CSS = GS.SPEND_CSS + """
@@ -936,38 +800,6 @@ READMES = {
 
 **Fixture note.** The day totals for Fri 2 to Thu 8 and the flow names match the Spend view, and Thursday is today's metered $5.23 (held money is not in run records yet). The split by flow, trigger, repository and model, the run counts, the estimated and floor marks, the three plans and their verdicts, and the what-if answers are sample.
 """,
-"TopologyScreen": f"""The Flows map shows which trigger starts which flow, what chains to what, and what nothing reaches, so a person can find a dead flow, a risky trigger or a chain before it costs money.
-
-**How a person uses it.**
-- **Groups.** One box per local folder (its last folder name and HEAD) and one per forge ("unverifiable from this host", with the repositories its runs ran against).
-- **Triggers** are pills with a glyph for their kind (cron, label, comment, pull request, issue), their run count in the 30-day map window and their spend in the spend window (or `plan:<id>`). A spent one-shot is faded and dashed and names the run that spent it.
-- **Flows** are rounded boxes:
-  - solid when the skill was found at HEAD;
-  - dashed grey when it is unverified (a forge repository is not readable from this host);
-  - dashed amber when it is not at HEAD;
-  - dashed red when it is missing;
-  - faded when it is an orphan.
-- **Wires:** config (the trigger names this flow), observed (a thicker line with "6× · 12h ago", chained in run records), potential (dashed "mention"), and the cron re-arm loop with its schedule.
-- **Badges:** a dot for unread, injected ai-trigger or PR spend-loop risk, and a ring for chainable. Each also says so in its tooltip and in the key.
-- **Selecting a chip** fills it, outlines its flow and dims the rest. The side card shows the chip's details: schedule, flow, folder, runs and the last outcome, next fire, spend, whether it can chain, what it chains to, and loops in the skill.
-- **Moving around.** Map or List view, zoom buttons, drag to pan. Tab reaches every chip and Enter selects it; Escape clears.
-- **Not on the map** counts what is missing from it: unattributed runs, refused chain requests and labels moved into tooltips. When the triggers file is missing or invalid, a red banner says so and nothing is drawn.
-- {TABS_NOTE}
-
-**Viewers** see the same map; full local paths are an operator opt-in.
-
-**Panels.** `p-flows`, `p-flows-key`, `p-flows-selected`, `p-flows-honesty`.
-
-**The server provides.** The graph model: groups, nodes with their kind and flags, edges with kind and counts, run counts per trigger, the spend map, next fire and overdue per cron trigger, and the honesty counters. The map is inline SVG in a viewBox; at 390px it keeps its size and scrolls sideways inside its card.
-
-**Why it works this way.**
-- Skills of forge repositories cannot be read from this host, so their flows are drawn dashed as unverified, never as missing.
-- Chains are bounded: depth at most 1, at most 2 requests per job, same folder only. A chain wire counts the last 30 days of run records.
-- Run counts on the chips use the 30-day map window, and spend uses the 7-day spend window, as the line under the tabs says.
-- The map works without a mouse: drag to pan, scroll or the buttons to zoom, Tab to a chip, Enter to select it and Escape to clear. The List view holds the same content as text.
-
-**Fixture note.** The seven triggers, their flows, the folders `site` and `pm`, the forges and their repositories match Settings. These are sample: the HEAD hashes, the skills tidy-report, deps-bump and old-migrate, the chain and mention wires, the run counts, the spend badges and the spent one-shot.
-""",
 }
 
 if __name__ == "__main__":
@@ -977,8 +809,6 @@ if __name__ == "__main__":
           "Capacity", cap_page(), CSS)
     write("SpendBreakdown", card_marker("Spend", 2480, 1440, "Breakdown: daily spend with money classes, by flow, trigger, repository and model, plans and the what-if"),
           "Spend breakdown", bk_page(), CSS)
-    write("TopologyScreen", card_marker("Spend", 1460, 1440, "Flows map: triggers, flows and chains by folder and forge, with a chip selected"),
-          "Flows map", flows_page(), CSS)
     for n, t in READMES.items():
         readme(n, t)
     for h in HOSTDATA:

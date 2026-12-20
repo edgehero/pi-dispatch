@@ -1222,12 +1222,15 @@ def built11(card):
 BUILT11 = {
     "WorkAutomations": ("**Built (#1359)**, at `/automation`, which the Triggers list's old addresses open, `/automation/starters` and "
                         "`/automation/starters/<name>`, with a starter's upgrade, its roll back and its five states (#1324). Not yet in the console: "
-                        "the Map tab, with #1359's map; and a workflow that stopped for a person above the Learning line, which its dispatcher's page says."),
+                        "a workflow that stopped for a person above the Learning line, which its dispatcher's page says."),
     "WorkWatchLearn": ("**Built (#1359)**, at `/automation/watch`, `/automation/watch/board` and `/automation/dispatchers`, light and dark: the "
                        "watch, its findings, issue and board; every dispatcher, one in shadow and one in steps, with Pause, a paid Resume and "
                        "Cancel, and a workflow stopped for a person as a Needs you item. Not yet in the console: what a dispatcher proposes, as pi "
                        "suggests, and waking a workflow by its own event alone (#1268, a tile names it in their place); and New automation with "
                        "Learning chosen (#1359's forms), so Add one says how a dispatcher is declared."),
+    "WorkFlowsMap": ("**Built (#1359)**, at `/automation/map`, which `/spend/flows` and `/insights/flows` open, keeping a selected rule, "
+                     "the List view and full paths. Not yet on the map: the machine a folder is on (`shop, on mini2`), which the graph model does "
+                     "not read, and a starter's own name over its skills, which is drawn by its folder's (`dev-light's own skills`)."),
 }
 
 
@@ -1272,7 +1275,7 @@ WHERE11 = {  # the address, with what it stands for, and its panels in the order
         ("`/automation/check`", ["p-wec-form", "p-wec-result", "p-wec-meet", "p-wec-others", "p-wec-never", "p-wec-file"]),
         ("`/automation/check`, every row, the whole-file answers, as a viewer, and its other answers", ["p-wec-meet-all", "p-wec-file-results", "p-wec-checks", "p-wec-viewer", "p-wec-states"])],
     "WorkFlowsMap": [
-        ("`/spend/flows` today. It moves to Automations, Map, and the old address redirects", ["p-wfm-map", "p-wfm-key", "p-wfm-selected", "p-wfm-find", "p-wfm-not"]),
+        ("`/automation/map`, which `/spend/flows` opens", ["p-wfm-map", "p-wfm-key", "p-wfm-selected", "p-wfm-find", "p-wfm-not"]),
         ("the same, with `view=list`", ["p-wfm-list"]), ("the same, as a viewer and in other states", ["p-wfm-viewer", "p-wfm-states"])],
     "WorkWatchLearn": [
         ("`/automation/watch`", ["p-wwl-sources", "p-wwl-rules", "p-wwl-findings"]),
@@ -1352,7 +1355,7 @@ README11 = {
 **Added for #1325.** What it would meet, in the worker's order.
 
 **Words that changed.** "its pause window covers every hour it could start" said never of a window, which only delays. "acme/api only" said of a GitHub label rule what it cannot say: Triage new api issues does not match because its label is another. Limits came first and quiet hours third; the worker asks when first and money last. "Answer with @pi" is "Answer @pi in comments", its name on the list. When the page was built (#1359): Branch protection read "not known: GitHub did not answer", which the console cannot say, since it asks no forge; it reads what the worker does, when a run starts. "From git, or edited by hand" is "From git or an editor", and "put the file in place yourself" went: a page sends no one to the host.""" ),
-    "WorkFlowsMap": rd11(
+    "WorkFlowsMap": built11("WorkFlowsMap")(
         "Automations > Map: which automation starts which skill, what each skill calls or chains to, and what nothing reaches, as a map and as a list.",
         WHERE11["WorkFlowsMap"],
         """- **The groups**: one box for each forge and for each folder on another machine, whose skills this machine cannot read; one box a folder here, read at its newest commit; and one box for an applied starter's own skills, which only a rule can start. The shared skills and each staged package get a box like it.
@@ -1365,7 +1368,7 @@ README11 = {
 - **What the map finds**, and **Not on the map**: runs with no rule, chains refused, and what runs no skill of a repository.
 - **Show full paths** is an operator's, and holds while the address says so.""",
         panels_of("WorkFlowsMap"),
-        "The graph model (`buildGraphModel`): groups, chips and their state, lines by kind with their counts, warnings, and what it left out (16 folders, 64 skills a folder); each rule's runs and spend, and its next start. The model counts runs over 30 days and money over 7 today; the page needs the money of 30.",
+        "The graph model (`buildGraphModel`): groups, chips and their state, lines by kind with their counts, warnings, and what it left out (16 folders, 64 skills a folder); each rule's runs and spend, and its next start. Runs and money are both counted over the 30 days of run records the lines are read from.",
         "The same for both roles. Whole folder paths are for operators; a viewer reads a folder's last name.",
         """The map says what it knows and how: a line from the file, a line from a step, a line from history and a guess never look the same. It is an SVG whose positions are attributes, keeps its size on a phone and scrolls inside its card.
 

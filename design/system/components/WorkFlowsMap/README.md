@@ -1,12 +1,12 @@
 Automations > Map: which automation starts which skill, what each skill calls or chains to, and what nothing reaches, as a map and as a list.
 
-**Planned (#1359).** Not built. Drawn whole on 15 Dec, so the page can be built from this card: every carry-over item of the old layout's cards that belongs here is in it.
+**Built (#1359)**, at `/automation/map`, which `/spend/flows` and `/insights/flows` open, keeping a selected rule, the List view and full paths. Not yet on the map: the machine a folder is on (`shop, on mini2`), which the graph model does not read, and a starter's own name over its skills, which is drawn by its folder's (`dev-light's own skills`).
 
 **Where each part is.** The page comes first, as a person opens it. Below it, each behind a dashed label with its address, are its other addresses, what its buttons open, and its other states.
 
 | Address | Its panels |
 |---|---|
-| `/spend/flows` today. It moves to Automations, Map, and the old address redirects | `p-wfm-map`, `p-wfm-key`, `p-wfm-selected`, `p-wfm-find`, `p-wfm-not` |
+| `/automation/map`, which `/spend/flows` opens | `p-wfm-map`, `p-wfm-key`, `p-wfm-selected`, `p-wfm-find`, `p-wfm-not` |
 | the same, with `view=list` | `p-wfm-list` |
 | the same, as a viewer and in other states | `p-wfm-viewer`, `p-wfm-states` |
 
@@ -23,7 +23,7 @@ Automations > Map: which automation starts which skill, what each skill calls or
 
 **Panels.** `p-wfm-map`, `p-wfm-key`, `p-wfm-selected`, `p-wfm-find`, `p-wfm-not`, `p-wfm-list`, `p-wfm-viewer`, `p-wfm-states`.
 
-**The server provides.** The graph model (`buildGraphModel`): groups, chips and their state, lines by kind with their counts, warnings, and what it left out (16 folders, 64 skills a folder); each rule's runs and spend, and its next start. The model counts runs over 30 days and money over 7 today; the page needs the money of 30.
+**The server provides.** The graph model (`buildGraphModel`): groups, chips and their state, lines by kind with their counts, warnings, and what it left out (16 folders, 64 skills a folder); each rule's runs and spend, and its next start. Runs and money are both counted over the 30 days of run records the lines are read from.
 
 **Who sees what.** The same for both roles. Whole folder paths are for operators; a viewer reads a folder's last name.
 
