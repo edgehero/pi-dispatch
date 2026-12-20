@@ -739,6 +739,7 @@ a.tk__ref:hover, .tk__t a:hover, .ny--card a.ny__ref:hover, .ny--card .ny__t a:h
   .wf-top { display: none; }
   .wf-head h1 { font-size: 28px; line-height: 34px; }
   .wf-views { gap: 16px; overflow-x: auto; }
+  .wf-views a { flex: none; white-space: nowrap; }
   .wf-tools__f { flex-wrap: nowrap; overflow-x: auto; }
   .wf-tools__f > .projseg, .wf-tools__f > .seg { flex: none; max-width: none; overflow-x: visible; }  /* the row scrolls, one scroller, not one inside another */
   .wf-tools__f > .search { flex: none; width: 240px; }  /* and the search keeps a usable width in it */
