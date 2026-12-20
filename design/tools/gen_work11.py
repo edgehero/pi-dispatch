@@ -1229,7 +1229,7 @@ BUILT11 = {
                        "suggests, and waking a workflow by its own event alone (#1268, a tile names it in their place); and New automation with "
                        "Learning chosen (#1359's forms), so Add one says how a dispatcher is declared."),
     "WorkFlowsMap": ("**Built (#1359)**, at `/automation/map`, which `/spend/flows` and `/insights/flows` open, keeping a selected rule, "
-                     "the List view and full paths. Not yet on the map: the machine a folder is on (`shop, on mini2`), which the graph model does "
+                     "the List view, full paths and the project it was narrowed to. Not yet on the map: the machine a folder is on (`shop, on mini2`), which the graph model does "
                      "not read, and a starter's own name over its skills, which is drawn by its folder's (`dev-light's own skills`)."),
 }
 

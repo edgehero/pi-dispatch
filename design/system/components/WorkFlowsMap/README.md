@@ -1,6 +1,6 @@
 Automations > Map: which automation starts which skill, what each skill calls or chains to, and what nothing reaches, as a map and as a list.
 
-**Built (#1359)**, at `/automation/map`, which `/spend/flows` and `/insights/flows` open, keeping a selected rule, the List view and full paths. Not yet on the map: the machine a folder is on (`shop, on mini2`), which the graph model does not read, and a starter's own name over its skills, which is drawn by its folder's (`dev-light's own skills`).
+**Built (#1359)**, at `/automation/map`, which `/spend/flows` and `/insights/flows` open, keeping a selected rule, the List view, full paths and the project it was narrowed to. Not yet on the map: the machine a folder is on (`shop, on mini2`), which the graph model does not read, and a starter's own name over its skills, which is drawn by its folder's (`dev-light's own skills`).
 
 **Where each part is.** The page comes first, as a person opens it. Below it, each behind a dashed label with its address, are its other addresses, what its buttons open, and its other states.
 

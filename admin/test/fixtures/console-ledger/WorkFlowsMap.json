@@ -1,7 +1,7 @@
 {
   "card": "WorkFlowsMap",
   "pr": 1359,
-  "words": "626121207215a5d343fb4579d2e735b0a1e35e379d20d4bc6d03e929987f150d",
+  "words": "9d021c3eaa033e0b3dd30147e6667c785d58c10b686fb40c8731e939218c9a91",
   "elements": [
     {"el":"p-wfm-map","kind":"panel","status":"new","source":"admin/src/console/panels/automation-map.mjs#mapPanel","golden":["panels/automation-map.operator","panels/automation-map.viewer","panels/automation-map-read-only.operator","automation-map.operator","automation-map.viewer"],"shows":["What starts what","Runs and money of the last 30 days","class=\"fmap__svg\""],"reason":"the card's geometry, from the graph model (`mapSceneOf`): a skill no rule starts is a focusable chip that says its state, not a link, since the side card is a rule's; a group says a folder by its last name and not the machine it is on, which the model does not read; a starter's own skills are named by their folder (dev-light's own skills); a rule's line says its runs, never how many were refused or filed an issue (the card's \"30 refused\", \"12 issues\"), since the model counts a rule's runs and its last outcome alone; a narrow chip says a state in its own short words (\"an invalid name\", \"ai-trigger: no effect\") with the card's sentence in its title; and a rule or a skill whose place the read does not hold, as in an agent token's copy, stands in a group that says so"},
     {"el":"p-wfm-key","kind":"panel","status":"new","source":"admin/src/console/panels/automation-map.mjs#keyPanel","golden":["panels/automation-map.operator","automation-map.operator"],"shows":["Key","holds others","and again","may be chained to","one time"]},
