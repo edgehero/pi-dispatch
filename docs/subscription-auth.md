@@ -512,11 +512,19 @@ the plan's scope (`auth-permission-missing` otherwise). It keeps no account name
 
 ### The weekly sign-in
 
-Google ends the plan's grant 7 days after the sign-in. Within the week the owner host renews the access token whenever a
+Under **Settings > Connections > Subscription authentication**, the Google AI Ultra card shows which client the owner
+host uses (pi's or your own, never its id or secret), whether the connection accepts Google's terms, and the same notice
+and link as sign-in. **Weekly sign-in** gives the expected end in your time zone: 7 days after the person signed in,
+not after the last token refresh. Sign in again then. An older worker or a missing owner report leaves these facts
+unpublished. The console never guesses the date from **Access token expiry**.
+
+The date is a reminder, not a check with Google. Once it has passed, **Weekly sign-in** is marked for attention and
+reads "Expected end reached", while the card stays **Connected**: only Google's refusal of a renewal ends the grant on
+this page. Within the week the owner host renews the access token whenever a
 job needs a fresh one, signing every renewal with a key made at sign-in that never leaves the host's store (DPoP). The
 access token lives an hour, so between jobs the console shows it expired, as expected, and the connection stays signed
-in; the token is renewed when a job next needs it. After the week a renewal
-is told the grant ended: the connection reads `reauth-required`, and someone signs in again. A renewal Google refuses as
+in; the token is renewed when a job next needs it. When Google reports that the grant ended, the connection reads
+`reauth-required`, and someone signs in again. A renewal Google refuses as
 `invalid_client` (a wrong or deleted secret of your own client) is `auth-client-invalid`: the connection keeps its grant,
 and the row's `client` is what to fix. A renewal Google refuses for any other reason, or that gets no answer, keeps the
 connection, and the next renewal asks again: Google does not replace the refresh token on a renewal, so none is lost. **Sign out** clears the host's store but does
@@ -530,9 +538,10 @@ answers, its quota answers, whether pi's client is accepted) is in
 
 ### The plan's monthly allowance
 
-The plan's four models share one monthly allowance, and Google publishes no usage for it, so the connection knows its
-quota only from Google's refusals. The runner reads each refusal from Google's structured answer, never from the
-sentence Google writes:
+The plan models share a [third-party coding allowance](https://ai.dev/connect) separate from the Gemini app's
+usage meters. This adapter learns its quota from Google's refusals. A quota id or the exact monthly
+third-party allowance sentence at the start of Google's measured error identifies that limit. A short retry
+hint by itself cannot reopen the plan. A zero quota value still takes priority.
 
 - **The allowance is used up.** The job ends with `providerFailure.kind` `quota-exhausted` and the code
   `plan_allowance_exhausted`, and the whole connection waits: every job on any of the four models is held as

@@ -53,10 +53,11 @@ Provider support depends on authentication and required configuration as well as
 additional explicitly forwarded settings: Cloudflare, for example, needs its account ID and AI Gateway also
 needs its gateway ID. Saving the API key alone does not supply them. The generic browser editor deliberately
 withholds special authentication routes even where a host-configured credential is supported by the worker.
-Reviewed OpenAI and Claude managed connections have their own policy and host login requirements.
+Managed connections have their own policy and host login requirements. For the [Google AI Ultra plan](subscription-auth.md#google-ai-ultra-plan),
+bind `google-ai-ultra` to a connection and sign in under **Subscription authentication**. A Gemini API key works with
+provider `google`, not `google-ai-ultra`.
 
-The worker currently has no main-provider credential route for Amazon Bedrock, legacy `openai-codex` or
-`google-ai-ultra`, pi's Google AI Ultra plan sign-in (pi 1.9.0); for Gemini, use provider `google` with a Gemini API key.
+The worker currently has no main-provider credential route for Amazon Bedrock or legacy `openai-codex`.
 Vertex's host API-key route is distinct from its application-default-credentials route; ADC-only authentication
 is not supported by the worker's credential gate. Keyed custom main providers are also refused. A custom main provider
 can use the explicitly declared [keyless endpoint contract](global-pi-overlay.md); registering a provider only
@@ -134,7 +135,7 @@ publishes no key, and the form says so in its place.
 
 ## Subscription and special authentication
 
-For supported host-owned OpenAI ChatGPT and reviewed Claude community connections, use
+For host-owned OpenAI ChatGPT, Google AI Ultra and reviewed Claude community connections, use
 [Subscription authentication](subscription-auth.md). A browser API-key form is not an OAuth-token input.
 OpenAI API keys and Sign in with ChatGPT are separate authentication and billing choices.
 

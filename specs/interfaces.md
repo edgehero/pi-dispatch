@@ -784,14 +784,14 @@ Evidence convention as in `constitution.md`.
   other field stay unread; nothing new crosses the exit line (`providerFailure` keeps its closed shape).
 
 - **The Google AI Ultra plan's quota details (#1397)**: the observer wraps pi 1.9.0's `google-interactions` api too
-  (`FETCH_APIS`; it calls `options.fetch ?? globalThis.fetch`), and reads a plan 429 for Google's details alone
-  (`googleInteractionsEvidence`), never Google's message, which is all pi keeps (`429 <message> <hint>`) and which the
-  bare `429` text rule read as a used-up quota with no reset. The body is read from a clone within 64 KiB and 2 s in
+  (`FETCH_APIS`, it calls `options.fetch ?? globalThis.fetch`). AMENDED 2026-12-20 against pi 1.10.0.
+  `googleInteractionsEvidence` reads a plan 429 for Google's details and one specific sentence in the
+  measured error. The terminal text (`429 <message> <hint>`) cannot set a subscription code. The body is read from a clone within 64 KiB and 2 s in
   pi's three shapes (`parseErrorBody`): a JSON object, a JSON array of `google.rpc.Status` objects (the first read), and
   an SSE `event: error` frame (its first `data:` line). The rule throughout: the runner reads no more of the answer than
   pi does, so it never pauses where pi would not say allowance. Of the error object it reads, own fields only, the
   details only beside a `message` that is a string (pi reads none otherwise, and the 429 is then its per-minute limit;
-  the type is asked, never the text), the violations of the FIRST `google.rpc.QuotaFailure` alone, as pi's
+  the nullable field is ignored), the violations of the FIRST `google.rpc.QuotaFailure` alone, as pi's
   `details.find` picks it (none when that one is not a plain object with its type as its own string or lies past the
   first 16 details, and none when a detail or a violation is `null`, on which pi throws), at most 16 of them, the first
   RetryInfo among the first 16 details, and a numeric `Retry-After` header (a date there is not read, as pi reads none).
@@ -799,7 +799,9 @@ Evidence convention as in `constitution.md`.
   `isAllowance`), else the first. Then, in this order:
   - that violation's `quotaValue` is 0 as pi reads it (a number, or a string that is not blank through `Number`, so
     `"0.0"`, `"0x0"` and `"+0"` too): `quota-exhausted` with no reset and no code, a model the plan does not include;
-  - its `quotaId` names one of those periods, with any other `quotaValue` or none: `quota-exhausted` with
+  - its `quotaId` names one of those periods, or the error's own string `message` starts with the exact sentence
+    `You've reached your monthly Google AI Ultra allowance in third-party apps.` followed by a space or end
+    of string. This also applies without a violation. Only the closed fact leaves the observer as `quota-exhausted` with
     `subscriptionCode` `plan_allowance_exhausted` and `subscriptionProvider` `google-ai-ultra`, and a `resetAt` only from
     a `Retry-After` of at least 300 seconds (pi's `MIN_RESET_SECONDS`: a shorter one is Google's default, no reset), cut
     at 32 days;
@@ -811,8 +813,8 @@ Evidence convention as in `constitution.md`.
   pass-through reader as #960's, its `error` object read the same way with no `Retry-After` (so an allowance there has
   no reset); an event pi ignores is not read. The reading ends where pi's loop ends, at `interaction.completed` and at
   data that is `null`, and at an event the reader drops unread (past its 64 KiB frame cap, or named `thread.*`), which
-  may be the one pi stops at; an error event after any of them is never read. Residual, by the rule that the message is
-  never read: pi also calls a 429 a model outside the plan from its message alone (a "limit: 0" in its words, or a
+  may be the one pi stops at; an error event after any of them is never read. Residual, outside the single agreed sentence,
+  pi also calls a 429 a model outside the plan from its message alone (a "limit: 0" in its words, or a
   tier-upgrade text with no retry and no `Retry-After`), whatever its QuotaFailure says, so a body whose first violation
   is a monthly one with a limit above 0 beside such words is read here as the allowance where pi would not. The code
   and provider are signed only for a route with an allowance on
@@ -21796,8 +21798,8 @@ ceiling, and requires the job's normal dollar cap to fit. It is not a vendor cre
 extra usage or, on an `openai-chatgpt` row, ChatGPT purchased credits (issue #1057): the same bounds and the same
 meaning on either. **AMENDED 2026-12-06 (#1252)**: an `openai-chatgpt` row reaches only the chat models of pi's
 `openai-codex` catalog (`subscription-catalog.mjs`); the connection check refuses any other model named for its
-provider as `auth-model-not-offered`, by the binding alone, before the sign-in, quota or credit is read. Other adapters
-are not judged so. A connection WITHOUT it
+provider as `auth-model-not-offered`, by the binding alone, before the sign-in, quota or credit is read. Since #1397 the
+Google AI Ultra adapter has its own catalog check below. A connection WITHOUT a credit ceiling
 is notional since issue #1008: its calls bill nothing, so the worker marks the job's snapshot `notional: true` and
 those calls leave the per-job cost cap and every dollar window (`DES-DOLLAR-RESERVE-AND-SETTLE`); a connection with it
 keeps counting every call, since any of them may be billed. On ChatGPT the credit never passes an exhausted window:
@@ -21820,7 +21822,7 @@ without the field, or with any other value, is refused as `auth-policy-unpaid-te
 `acceptsGoogleUnpaidServicesTerms`; each is `auth-policy-invalid`. The parsed connection is `{ id, provider, adapter,
 ownerHost, client, acceptsGoogleUnpaidServicesTerms }`, so its binding signature moves with its client; a row of any
 other provider parses exactly as before and keeps its binding signature (goldens in `worker/test/auth-policy.test.mjs`).
-Its safe status row has empty `quotaWindows` and never the client. The client's secret is read from the policy file
+Its safe status row has empty `quotaWindows` and never the client id or secret. The client's secret is read from the policy file
 and goes nowhere else: no status, snapshot, record, Valkey key or log line carries it (Google treats a Desktop client's
 secret as non-confidential, and the file's own bounds are unchanged). A row that is
 refused fails the whole file, so every binding on that host fails closed until it is fixed: hosts and the console that
@@ -21875,6 +21877,12 @@ excess or malformed publication is reported partial/unavailable rather than sile
 since a host with a connections file publishes every 15 seconds; null for one whose value could not be read. Each host reads
 its own file, so the merged rows alone cannot say which provider runs on a plan where. The stored payload, its lifetime and
 its bounds are UNCHANGED, checked.
+**AMENDED 2026-12-19 (#1397)**: on a Google AI Ultra connection the host owns, the safe row adds `googleClientKind`
+(`pi` or `own`, from the explicit choice), `acceptsGoogleUnpaidServicesTerms` (only `true`), and `estimatedGrantEndAt`
+(UTC epoch milliseconds, sign-in plus seven days for a connected grant of the configured client, else null). No
+`client` object, client id, key, nonce or `grantStartedAt` field is published. Absent on other providers and non-owner
+rows. Missing or invalid facts in an older or partial observation cannot establish acceptance, client choice or a date.
+The estimate is not a lease deadline, a quota reset or a reason to block a job. Key, bounds and lifetime are unchanged.
 Private binding digests and generations are removed before publication. Browser presentation may bound the
 combined host rows with an explicit partial/truncated indication. A Claude connection the publishing host owns carries
 `reservePercent`, that host's `PI_QUOTA_RESERVE_PERCENT`, when one is set (AMENDED 2026-11-22, #1008); a row without
@@ -21898,7 +21906,8 @@ Refresh grants and access values are absent from queued data, history, telemetry
 **AMENDED 2026-12-10 (#1397)**: a Google AI Ultra credential also holds `dpopKey` (the P-256 JWK, `d` included, that
 Google bound the refresh token to), the last `dpopNonce` Google gave a refresh if any, the `clientId` the grant was
 issued to and `grantStartedAt`, the sign-in instant; the store refuses a row of that provider without a well-formed key,
-client and start. None of them leaves the store: a snapshot carries the access token alone.
+client and start. A snapshot carries the access token alone. The weekly estimate in safe status reveals the sign-in
+instant by subtraction, not a credential (`INT-AUTH-CONNECTIONS-FILE-CONTRACT`, #1397).
 
 A per-connection lock serializes login, renewal and logout. Atomic replacement and file/directory synchronization
 persist a replacement before the transaction completes. A durable uncertain marker precedes token rotation;
@@ -23177,4 +23186,6 @@ is said before a run draws it.
 | 2026-12-19 (queue receipt comparison) | `INT-JOB-LIFECYCLE-FEED` AMENDED. An opt-in worker event mirrors a label receipt only after the terminal transition. `INT-ENV-REGISTRY` AMENDED to include the worker switch. `INT-FORGE-TERMINAL-RECEIPT`, `INT-FORGE-ENDED-RECEIPT`, retention, run history, approval and spend are UNCHANGED, checked. |
 | 2026-12-19 (stall during execution) | `INT-JOB-LIFECYCLE-FEED` AMENDED. Reconcile a same-process stall after settlement before publishing failure. `INT-RUN-HISTORY-FILE-CONTRACT` and both forge receipt formats UNCHANGED, checked. |
 | 2026-12-19 (repository locks) | `INT-TRIGGERS-FILE-CONTRACT` AMENDED at version 23. `INT-NAMED-LOCK-KEYS` UNCHANGED, checked. |
+| 2026-12-19 (#1397, Google AI Ultra card) | `INT-AUTH-CONNECTIONS-FILE-CONTRACT` AMENDED: three safe owner status fields for Connections. `INT-SUBSCRIPTION-CREDENTIAL-STORE` clarifies the derived time; file shapes, binding signatures, `INT-CREDENTIAL-DROP` and `INT-SUBSCRIPTION-QUOTA-KEY` UNCHANGED, checked. |
+| 2026-12-20 (Google plan retest) | `INT-RUNNER-EXIT-CODE-PROTOCOL` AMENDED. The bounded Google plan error reader accepts the exact monthly lead sentence. `INT-SUBSCRIPTION-QUOTA-KEY` UNCHANGED, checked. |
 | 2026-12-20 (#1359, Watch) | `INT-WATCH-BOARD-FILE` AMENDED: the versions kept as one constant, each board change's Undo, the blocks an adoption's preview draws, and the issue a finding keeps read from the publisher's keys. `INT-WATCH-EVENT-CONTRACT`, `INT-WATCH-TRACE-STREAM` and `INT-CONSOLE-AUDIT-LOG` UNCHANGED, checked. |

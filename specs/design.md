@@ -23962,21 +23962,23 @@ A new versioned CAS record, `INT-MODEL-SELECTION-STATE`, binds queue, occurrence
   message and a hint, which the bare `429` text rule read as a used-up quota with no reset, all three alike, the
   residual the pi 1.9.0 bump named (#1390). The api is now in `FETCH_APIS` (pi calls `options.fetch ??
   globalThis.fetch`), and a plan 429, in each of pi's three body shapes, and the error event pi fails a 200 stream on,
-  are read for Google's details alone (`INT-RUNNER-EXIT-CODE-PROTOCOL`, "The Google AI Ultra plan's quota details"),
+  are read for Google's details and, since 2026-12-20, one fixed monthly refusal in the measured error
+  (`INT-RUNNER-EXIT-CODE-PROTOCOL`, "The Google AI Ultra plan's quota details"),
   and never for more than pi reads of them (its first QuotaFailure alone, the details only beside a string message, a
   stream only up to where pi's loop stops), so the runner never pauses where pi would not say allowance. A
   QuotaFailure limit of 0 is a model outside the plan: `quota-exhausted` with no code, so that model alone cools for
   six hours, failover moves on, and the connection stays admitted. A quota id that names a month (or, as pi reads them,
-  30 days, a week or a day) is the plan's allowance: `quota-exhausted` with the closed code `plan_allowance_exhausted`
+  30 days, a week or a day) or the exact monthly lead sentence identifies the plan's allowance: `quota-exhausted` with the closed code `plan_allowance_exhausted`
   and `subscriptionProvider` `google-ai-ultra`, so the worker records an exhausted `monthly` row on the connection
   (`INT-SUBSCRIPTION-QUOTA-KEY`) and every job on it waits, until the reset a `Retry-After` of 300 seconds or more
   gives (cut at 32 days), else until the automatic retest six hours on; the model itself cools for at most six hours.
   The pause is the connection's because the allowance is the plan's, not the model's: every plan model would meet it.
   A `Retry-After` of 300 seconds or more with no such quota id is a rate limit on the model until then, cut at six
   hours, never a pause; a shorter wait is the per-minute path (Google's retry delay, else the `Retry-After`). A 401 or
-  403 keeps its status, so it is no evidence and stays a credential refusal by pi's message. Rejected: pi's own
-  reading, which also takes Google's allowance sentence and a tier-upgrade text from the message (provider prose never
-  creates a persistent pause, so a body with those words and no details pauses nothing); a pause for a long
+  403 keeps its status, so it is no evidence and stays a credential refusal by pi's message. A live monthly refusal carried a short retry hint and the old observer found no allowance id. Waiting
+  for just that hint kept sending fresh jobs to the exhausted plan. The exact lead sentence on the measured
+  refusal now supplies the missing fact. No match on quoted text, pi's own hints or a terminal log can pause the plan.
+  Rejected broader matches, including pi 1.10.0's generic limit and tier-upgrade wording, and a pause for a long
   `Retry-After` alone, which pi reads as the allowance (a header says when, not which quota); a code taken from the
   plan's error body as the other routes take theirs (Google names none, so the code is pi-dispatch's own, signed only
   for a route whose models share an allowance, `quota.allowance`, and only such a route signs it). Residual: the quota
@@ -24199,7 +24201,7 @@ read the row as invalid).
   would answer it, and `publishedAdmission` (`subscription-quota.mjs`) judges a published reading by `quotaAdmission`, the
   decision taken out of the store's `admit`. Tests hold both to the real service and store over every state they publish.
   Admission, the compare-and-swap, the trial and what is published are UNCHANGED, checked.
-- **One route table (2026-12-10, #1397)**: subscription connections exist for two providers, ChatGPT (`openai`, pi's
+- **One route table (2026-12-10, #1397)**: subscription connections originally existed for two providers, ChatGPT (`openai`, pi's
   own openai-responses route) and Claude (`anthropic`, reviewed community adapters). About fifteen places chose between
   them with a two-way test (`provider === "openai" ? x : y`), which gave every provider that was not `openai` Claude's
   values, so a third provider would have run on Claude's variable, endpoint, token shape and adapter checks without a
@@ -24295,7 +24297,18 @@ read the row as invalid).
     dropped, as every channel drops a provider's text. `https://accounts.google.com` joins the sign-in link origins.
     pi's question becomes the fixed "Paste the final callback URL", so the console asks for the address on whatever
     port the loopback took.
-  - **The weekly sign-in, and renewal.** Google ends the grant 7 days after the sign-in, and a person signs in again.
+  - **The connection card (2026-12-19, #1397).** The worker projects the client choice (`pi` or `own`) and acceptance
+    from the owner's validated policy even before sign-in. It publishes only a connected grant's estimated end, from
+    `grantStartedAt` plus seven days. Another host may have a different file, and the old grant of a replaced client
+    is no evidence about the new one. The console reads these closed fields from safe status, never a credential file.
+    It uses the sign-in's `LOGIN_NOTICES` text and link, not strings from a host. No inferred date from the hourly
+    token or last refresh: each moves during the same week. No local expiry gate either: the seven days have not
+    been measured (`OQ-064`). A past estimate prompts a person without turning an estimate into a provider refusal:
+    its value is marked for attention, and the card's state stays Connected.
+    **Code evidence**: `worker/src/auth-connections.mjs`, `worker/src/auth-store.mjs`, `admin/src/subscription-auth-view.mjs`,
+    `admin/src/console/panels/subscription-auth.mjs`, `worker/test/google-ai-ultra-connection.test.mjs`,
+    `admin/test/console-subscription-auth.test.mjs`.
+  - **The weekly sign-in, and renewal.** Google is expected to end the grant 7 days after the sign-in, and a person signs in again.
     A renewal runs only when a job's lease needs a fresh token (`prepareSnapshot`), so between jobs the access token
     reads expired an hour after its last renewal, as expected, the connection stays signed in, and the console says the
     token lives an hour and the host renews it when a job needs it (`expiredWords`), not that the host must refresh it. When a renewal runs it maps pi's outcomes to closed codes: pi's "sign in again"
@@ -24367,7 +24380,7 @@ read the row as invalid).
       notional job. A resident's day hold, its allowance, bounds the plan's calls by the same figure. Setup suggests
       Gemini 4 Hydrogen for `strong` and Gemini 3.5 Flash-Lite for `cheap` to a person who holds the plan.
     - **Its quota (AMENDED 2026-12-10, #1397, the quota evidence).** The plan's four models share one monthly allowance
-      and Google reports no usage, so the connection's only quota row is the one a refusal writes:
+      and this adapter has no usage reader. The connection's only quota row is the one a refusal writes.
       `plan_allowance_exhausted` (`DES-MODEL-FAILOVER`, "The Google AI Ultra plan's quota") records an exhausted
       `monthly` window under the `provider-error` id, so the six-hour retest and a trial's clear apply as to any
       provider refusal with no reset, and admission refuses every job on the connection as `subscription-quota` until
@@ -27885,5 +27898,7 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-19 (Needs you) | **`DES-OPERATOR-CONSOLE` and `DES-WORK-LANES` AMENDED** for question types, linked pull requests, task and request counts, evidence and full previews. **`INT-WORK-RECORD`, `INT-QUESTION-STATE-CONTRACT` and `INT-RESIDENT-RUNTIME-CONTRACT` UNCHANGED, checked**. No new stored state. |
 | 2026-12-19 (stall during execution) | `DES-RECOVERY-ROUTED-TO-CHECKPOINT-HOST` AMENDED. A local processor can outlive a terminal queue stall. Cross-host record validation, storage and scheduler rules UNCHANGED, checked. |
 | 2026-12-19 (repository locks) | `DES-STORE-VERSION-WHEN-NEEDED` AMENDED for a repository lock map with concrete queue names. |
+| 2026-12-20 (Google plan retest) | `DES-MODEL-FAILOVER` AMENDED for a measured Google monthly refusal with a short retry hint. `DES-HOST-OWNED-SUBSCRIPTION-AUTH` UNCHANGED, checked. The adapter still uses refusal evidence. |
 | 2026-12-19 (#1490, To do confirm reads the request again) | **`DES-OPERATOR-CONSOLE` AMENDED** ("The planner refuses a second report, and the worker still does"): at confirm, both `enqueueQuestionAnswer` (`todo-report`) and `changeTodo` (`todo-hold`) read the live question record (`openTodo`) before checking `readPendingQuestionAnswer` / `reportInLine`, so a same-ask re-ask (`same`) between preview and confirm still matches another person's report in line and refuses with their name. `DES-QUESTION-RECORD-IS-THE-TRUTH`, `INT-QUESTION-STATE-CONTRACT` and `INT-CONSOLE-AUDIT-LOG` UNCHANGED, checked: no record shape, key or audit kind changes. |
+| 2026-12-19 (#1397, Google AI Ultra card) | `DES-HOST-OWNED-SUBSCRIPTION-AUTH` AMENDED: publish the owner's client kind, terms acceptance and expected end, not the client or a second credential check. `DES-DOLLAR-RESERVE-AND-SETTLE` and `DES-MODEL-FAILOVER` UNCHANGED, checked. |
 | 2026-12-20 (#1359, the Automations list) | **`DES-OPERATOR-CONSOLE` AMENDED**: the Triggers list's check panel is gone with its page; the event checker is `/automation/check`, a tab of Automations. The Automations list is drawn from the reads the pages it links already made (the Triggers list's reader, the snapshot, the dispatchers' list, Needs you's items) and adds two small ones: each entry's digest for its switch, read for an operator's form alone, and the drive switches of the roadmaps that drive. The visual system: `bundle.css` gains one phone rule (a view's name keeps one line, since the row scrolls), pasted with its sha256; the Triggers list's rules leave `TRIGGERS_CSS` (`design/tools/triggers_controls.py`), which keeps the event check's and the row number's, and the dock's `OWN_COLUMNS` loses `triggers-layout`. UNCHANGED, checked: every store and contract. |

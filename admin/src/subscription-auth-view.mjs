@@ -76,10 +76,19 @@ export function subscriptionAuthView(value, { now = Date.now() } = {}) {
     const quotaWindows = Array.isArray(row.quotaWindows) && row.quotaWindows.length <= 2 && new Set(row.quotaWindows).size === row.quotaWindows.length && row.quotaWindows.every(window => ["five-hour", "seven-day"].includes(window)) ? [...row.quotaWindows] : null;
     const expiresAt = instant(row.expiresAt), expired = expiresAt !== null && expiresAt <= now;
     const state = STATES.has(row.state) ? row.state : "unknown";
+    const ownerHost = id(row.ownerHost);
+    const ownerReported = ownerHost !== null && state !== "other-host" && state !== "unknown";
     return [{
-      id: connectionId, provider, adapter, ownerHost: id(row.ownerHost), active: bool(row.active), state,
+      id: connectionId, provider, adapter, ownerHost, active: bool(row.active), state,
       compatibility: metadata && metadata.provider === provider ? compatibility : "unavailable",
       expiresAt, expired, lastRefreshAt: instant(row.lastRefreshAt),
+      // Only an owner's Google observation speaks for its policy. Older workers published none of these facts;
+      // neither a token's expiry nor the last refresh tells us when the person signed in.
+      ...(ownerReported && provider === "google-ai-ultra" && metadata?.provider === provider ? {
+        googleClientKind: ["pi", "own"].includes(row.googleClientKind) ? row.googleClientKind : null,
+        acceptsGoogleUnpaidServicesTerms: row.acceptsGoogleUnpaidServicesTerms === true ? true : null,
+        estimatedGrantEndAt: state === "connected" ? instant(row.estimatedGrantEndAt) || null : null,
+      } : {}),
       extraUsageCreditMicros: Number.isSafeInteger(row.extraUsageCreditMicros) && row.extraUsageCreditMicros >= 0 ? row.extraUsageCreditMicros : null,
       extraUsage: ["enabled", "disabled"].includes(row.extraUsage) ? row.extraUsage : "unknown",
       quotaWindows, quota: quotaOf(row.quota, now, provider),

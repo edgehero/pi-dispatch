@@ -114,6 +114,15 @@ async function draw(page, { role = "operator", readOnly = false, secrets = null,
 const secret = (options, role = "operator", readOnly = false) => draw("secrets", { secrets: consoleSecretsFixture(NOW, options), role, readOnly });
 const connection = async (options, role = "operator", readOnly = false, query = "") => draw("connections", { connections: await consoleConnectionsFixture(NOW, options), role, readOnly, query });
 const project = (change = () => {}, role = "operator", readOnly = false) => { const value = consoleProjectFixture(NOW); change(value); return draw("project", { project: value, role, readOnly }); };
+// Issue #1397: a Google AI Ultra connection whose owner host published `facts` (none from a worker older than the card).
+const GOOGLE_FACTS = Object.freeze({ googleClientKind: "pi", acceptsGoogleUnpaidServicesTerms: true, estimatedGrantEndAt: NOW + 2 * 86_400_000 });
+const google = (facts, role = "operator") => connection({ change: s => {
+  s.subscriptionAuth = consoleSubscriptionFixture(NOW, v => {
+    v.connections = [{ id: "ultra-main", provider: "google-ai-ultra", adapter: "google-ai-ultra", ownerHost: "host-a",
+      active: true, compatibility: "verified", state: "connected", ...facts,
+      lastRefreshAt: NOW - 7_200_000, expiresAt: NOW - 3_600_000, quotaWindows: [] }];
+  });
+} }, role);
 
 export const CONFIGURATION_DRAW = Object.freeze({
   // Issue #844: /config over a Valkey that does not answer. The file-backed cards and their tab counts come from the
@@ -150,6 +159,12 @@ export const CONFIGURATION_DRAW = Object.freeze({
   "secrets-empty.viewer": () => secret({ change: (s, e) => { s.settings.overlay = {}; s.triggers = { triggers: [], secretBundles: [] }; s.runs = []; e.PI_SECRET_PROFILES = ""; e.PI_SECRET_BUNDLES = ""; } }, "viewer"),
   "connections-subscription.operator": () => connection({ change: s => { s.subscriptionAuth = consoleSubscriptionFixture(NOW); } }),
   "connections-subscription.viewer": () => connection({ change: s => { s.subscriptionAuth = consoleSubscriptionFixture(NOW); } }, "viewer"),
+  "connections-subscription-google.operator": () => google(GOOGLE_FACTS),
+  "connections-subscription-google.viewer": () => google(GOOGLE_FACTS, "viewer"),
+  // The week's estimate has passed: marked for attention, and the card stays Connected (only Google's refusal ends it).
+  "connections-subscription-google-ended.operator": () => google({ ...GOOGLE_FACTS, estimatedGrantEndAt: NOW - 3_600_000 }),
+  // A worker older than the card publishes none of the three facts: each reads not published, and no date is guessed.
+  "connections-subscription-google-unpublished.operator": () => google({}),
   "connections-subscription-reauth.operator": () => connection({ change: s => { s.subscriptionAuth = consoleSubscriptionFixture(NOW, v => { v.connections[0].state = "reauth-required"; v.connections[0].expiresAt = NOW - 1; }); } }),
   "connections-subscription-conflict.operator": () => connection({ change: s => { s.subscriptionAuth = consoleSubscriptionFixture(NOW, v => { v.connections[0].state = "adapter-unavailable"; v.connections[0].compatibility = "conflicting"; }); } }),
   "connections-subscription-long.operator": () => connection({ change: s => { s.subscriptionAuth = consoleSubscriptionFixture(NOW, v => { v.connections[0].id = "a".repeat(64); v.connections[0].ownerHost = "h".repeat(64); v.connections[0].adapter = "@gotgenes/pi-anthropic-auth@3.4.3"; }); } }),

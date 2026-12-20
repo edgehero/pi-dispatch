@@ -2,7 +2,7 @@ import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { SUBSCRIPTION_ADAPTERS, subscriptionAuthView } from "../../subscription-auth-view.mjs";
 import { subscriptionRoute } from "@edgehero/pi-dispatch/subscription-routes";
-import { PROVIDER_AUTH_GUIDES } from "../../provider-help.mjs";
+import { GOOGLE_TERMS, PROVIDER_AUTH_GUIDES } from "../../provider-help.mjs";
 import { clockHtml, deploymentUnread, exactTimeHtml, hostRowOf, timeHtml } from "./common.mjs";
 
 const STATES = Object.freeze({
@@ -128,7 +128,7 @@ function empty(view) {
 }
 
 export function subscriptionGuides(view) {
-  return html`<div class="pk-help">${Object.entries(PROVIDER_AUTH_GUIDES).map(([provider, guide]) => html`<details class="pk-guide" data-subscription-help="${provider}"><summary>${guide.label}</summary><div class="pk-links">${ui.outLink({ href: guide.docsUrl, label: "Host connection guide", btn: "sm" })}${ui.outLink({ href: guide.officialUrl, label: "Official provider guidance" })}</div><ol>${guide.steps.map(step => html`<li>${step}</li>`)}</ol><p class="pk-note pk-notice">${guide.notice}</p>${allowed(view) && guide.command ? html`<p class="pk-note pk-notice">Each connection below has its own Sign in, run by the worker of the host that owns it. On that host, the command takes the connection's name.</p>${ui.fallback([guide.command.split(" ")])}` : null}</details>`)}</div>`;
+  return html`<div class="pk-help">${Object.entries(PROVIDER_AUTH_GUIDES).map(([provider, guide]) => html`<details class="pk-guide" data-subscription-help="${provider}"><summary>${guide.label}</summary><div class="pk-links">${ui.outLink({ href: guide.docsUrl, label: "Host connection guide", btn: "sm" })}${ui.outLink({ href: guide.officialUrl, label: guide.officialLabel ?? "Official provider guidance" })}</div><ol>${guide.steps.map(step => html`<li>${step}</li>`)}</ol><p class="pk-note pk-notice">${guide.notice}</p>${allowed(view) && guide.command ? html`<p class="pk-note pk-notice">Each connection below has its own Sign in, run by the worker of the host that owns it. On that host, the command takes the connection's name.</p>${ui.fallback([guide.command.split(" ")])}` : null}</details>`)}</div>`;
 }
 
 /**
@@ -136,7 +136,36 @@ export function subscriptionGuides(view) {
  * renews it only when a job needs it, so between jobs it reads expired, as expected, and the connection is still signed
  * in; nothing is required of the host.
  */
-const expiredWords = (row) => (row.provider === "google-ai-ultra" ? " (access token expired, as expected: it lives an hour, and the host renews it when a job needs it)" : " (access token expired; host refresh required)");
+function expiredWords(row) {
+  if (!row.expired) return null;
+  if (row.provider !== "google-ai-ultra") return " (access token expired; host refresh required)";
+  return row.state === "connected" ? " (access token expired, as expected: it lives an hour, and the host renews it when a job needs it)" : null;
+}
+
+// The week is an estimate, not a credential check. Only a refusal from Google changes a connected grant's state, so a
+// passed end keeps the card's Connected and marks this one value for attention, as the Compatibility row marks its own.
+// The words are one span: a badge lays out its children as flex items, which would set the time apart as a column.
+function weeklySignIn(row, now) {
+  if (row.state === "disconnected" || row.state === "reauth-required") return "Not signed in";
+  if (row.estimatedGrantEndAt == null) return "End not published";
+  const end = exactTimeHtml(row.estimatedGrantEndAt);
+  return row.estimatedGrantEndAt <= now
+    ? ui.badge("attention", html`<span>Expected end reached at ${end}. Sign in again.</span>`)
+    : html`Expected to end ${end}, 7 days after sign-in. Sign in again then.`;
+}
+
+// The terms' link sits in the value, after Google's notice, as the sign-in shows it: a label is a name, not a way out.
+function googleFacts(row, now) {
+  if (row.provider !== "google-ai-ultra") return [];
+  const { text, label, url } = GOOGLE_TERMS;
+  const client = row.googleClientKind === "pi" ? "pi's client. pi says Google approved it for pi only. Use your own client if possible."
+    : row.googleClientKind === "own" ? "Your own client" : "Not published";
+  return [
+    ["Google client", client],
+    ["Google terms", html`${row.acceptsGoogleUnpaidServicesTerms === true ? "Accepted" : "Acceptance not published"}. ${text} ${ui.outLink({ href: url, label })}`],
+    ["Weekly sign-in", weeklySignIn(row, now)],
+  ];
+}
 
 export function connectionsSubscriptionAuth(view) {
   const data = source(view, "connections");
@@ -146,7 +175,8 @@ export function connectionsSubscriptionAuth(view) {
       ["Provider", `${row.provider ?? "Unknown"}, ${selected(row.active)}`],
       ["Adapter", metadata ? html`${code(row.adapter)}${metadata.community ? " (community)" : " (pi-dispatch built-in)"}` : "Unsupported or unpublished adapter"],
       ["Owner host", owner(row)], ["Compatibility", ui.badge(...COMPATIBILITY[row.compatibility])],
-      ["Access token expiry", html`${exact(row.expiresAt)}${row.expired ? expiredWords(row) : null}`],
+      ...googleFacts(row, data.now),
+      ["Access token expiry", html`${exact(row.expiresAt)}${expiredWords(row)}`],
       ["Last refresh", row.lastRefreshAt === null ? "Not published" : timeHtml(row.lastRefreshAt, data.now)], ["Extra usage", extra(row)], ["Paid overage ceiling", credit(row)],
     ])}<p class="sa-note">Credentials stay on the owning host. Connected describes the credential record, not a successful paid request. ${row.state === "refresh-uncertain" ? "The refresh result could not be durably established. Sign in again on the owning host before retrying." : row.state === "other-host" ? "Only the owning host may refresh or sign in for this connection." : row.state === "adapter-unavailable" ? "Check the selected exact package, staged extension and provider override before signing in." : null}</p>${commands(view, row, false)}</article>`;
   })}${data.connections.length ? null : empty(data)}</div>` });
