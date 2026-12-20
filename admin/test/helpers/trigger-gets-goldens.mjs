@@ -104,7 +104,9 @@ export function asChanged(page, changes) {
     const moved = on ? tag[0].replace('type="checkbox"', 'type="checkbox" checked') : tag[0].replace(" checked", "");
     out = once(out, tag[0], moved, attr);
     // Its part opened, as the person who pressed it has it, and marked Changed.
-    const opens = out.lastIndexOf('<details class="ae-part"', out.indexOf(moved));
+    // The part it stands in, opened already or not.
+    const before = out.slice(0, out.indexOf(moved));
+    const opens = Math.max(before.lastIndexOf('<details class="ae-part"'), before.lastIndexOf('<details open class="ae-part"'));
     const head = out.slice(opens, out.indexOf(">", opens) + 1);
     if (!head.includes(" open")) out = out.slice(0, opens) + head.replace("<details ", "<details open ") + out.slice(opens + head.length);
     const at = out.indexOf("data-gets-changed hidden", opens);
