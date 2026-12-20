@@ -36,6 +36,7 @@ export function watchStoreFixture(now, over = {}) {
       { kind: "stream", source: "prod-alerts", signature: "verified", count: 31, at: at(89) },
       { kind: "rule", ruleId: "shop-5xx", status: "held", checks: { match: "passed", threshold: "at-window-end", cooldown: "passed", cap: "passed" }, at: at(89) },
       { kind: "stream", source: "prod-alerts", signature: "verified", count: 6, at: at(85) },
+      { kind: "rule", ruleId: "shop-5xx", status: "held", checks: { match: "passed", threshold: "at-window-end", cooldown: "passed", cap: "passed" }, at: at(85) },
       { id: "local-7f00:admit", kind: "rule", status: "decision", ruleId: "shop-5xx", at: at(88) },
       { kind: "decide", status: "answered", action: "investigate", model: JEV, modelReviewed: true, costUsd: 0.00002, billed: true, confidence: 0.82, probabilities: { investigate: 0.82, file_issue: 0.15, ignore: 0.03 }, at: at(88), ...(opts?.private ? { state: { service: "checkout", "error.type": "TimeoutError", severity: "error", count: 37, window: "10m" }, responseId: "gen-1791473948-Jev7f21" } : {}) },
       { id: "local-7f21:admit", kind: "rule", status: "investigate", ruleId: "shop-5xx", at: at(88) },

@@ -380,19 +380,23 @@ const usd = (n) => (!(Number.isFinite(n) && n >= 0) ? null : n === 0 || n >= 0.0
 const spanText = (ms) => (!Number.isSafeInteger(ms) ? null : ms % 3600000 === 0 ? plural(ms / 3600000, "hour") : ms % 60000 === 0 ? plural(ms / 60000, "minute") : ageText(ms));
 
 /** One line of a finding's story, from a trace entry as the public projection has it. */
-function storyLine(entry, { finding, rule, first }) {
+/** The run an admit entry names: the worker writes `<run>:admit`, where a finding's own `runId` is the last run's alone. */
+const admittedRun = (entry) => (typeof entry?.id === "string" && entry.id.endsWith(":admit") ? entry.id.slice(0, -":admit".length) : null);
+
+function storyLine(entry, { finding, rule }) {
   const at = instant(entry.at);
   const line = (icon, words) => ({ at, icon, words });
-  if (entry.kind === "stream") return first ? line("shield", entry.signature === "pull" ? html`${entry.source ?? "its source"} was read, as its pull says` : html`${entry.source ?? "its source"} sent it, and its signature holds`) : null;
+  if (entry.kind === "stream") return line("shield", entry.signature === "pull" ? html`${entry.source ?? "its source"} was read, as its pull says` : html`${entry.source ?? "its source"} sent it, and its signature holds`);
   if (entry.kind === "rule" && entry.checks) {
-    if (!first) return null;
     const asks = Number.isSafeInteger(rule?.minCount) ? `, it asks ${num(rule.minCount)}` : "";
     const window = spanText(rule?.windowMs);
     const after = entry.checks.cooldown === "active" ? "In a cooldown, so it is held back" : entry.checks.cap === "refused" ? "Over its cap, so it is held back" : "No cooldown";
     return line("done", `The rule matched: ${plural(count(finding?.count), "event")}${window ? ` in ${window}` : ""}${asks}. ${after}`);
   }
-  if (entry.kind === "rule" && entry.status === "investigate") return line("bolt", html`It started ${rule?.flow ?? "its flow"}, read-only${finding?.runId ? html`, in <span class="code">${finding.runId}</span>` : null}`);
-  if (entry.kind === "rule" && entry.status === "decision") return line("bolt", html`It asked its decision model${finding?.runId ? html`, in <span class="code">${finding.runId}</span>` : null}`);
+  // Each admit names its own run: the decision's job and the investigation's are two, and the finding keeps the last one's id.
+  const run = admittedRun(entry);
+  if (entry.kind === "rule" && entry.status === "investigate") return line("bolt", html`It started ${rule?.flow ?? "its flow"}, read-only${run ? html`, in <span class="code">${run}</span>` : null}`);
+  if (entry.kind === "rule" && entry.status === "decision") return line("bolt", html`It asked its decision model${run ? html`, in <span class="code">${run}</span>` : null}`);
   if (entry.kind === "rule" && entry.status === "trace-trimmed") return line("clock", `${plural(count(entry.count), "older entry", "older entries")} of its story are no longer kept`);
   if (entry.kind === "decide") {
     if (entry.status === "decide-unanswered") return line("attention", "The decision model gave no answer, so it files an issue");
@@ -458,17 +462,27 @@ export function watchFinding(view) {
   if (!f) return cardHtml({ title: "This finding is not kept", body: html`<p class="wf-say"><span>Findings are kept 7 days. <a class="link" href="${watchHref(view.query.rule)}">The rule's findings</a> lists those there are.</span></p>` });
   const at = instant(f.createdAt);
   const trace = rows(data.trace).map(publicWatchTrace);
+  // The receiver writes a stream entry and a rule entry for each delivery of the fingerprint, also for one its cooldown or its cap
+  // held back after the window (receiver/src/watch.mjs): the first pair is the story's, and each later one is counted by what the
+  // rule made of it, so a delivery held back is never told as one that joined the finding.
   let streamed = false; let ruled = false;
   const lines = [];
-  let joined = 0;
+  const later = { held: 0, suppressed: 0, capped: 0 };
   for (const e of trace) {
-    const first = e.kind === "stream" ? !streamed : e.kind === "rule" && e.checks ? !ruled : true;
-    if (e.kind === "stream") { if (streamed) joined += 1; streamed = true; }
+    if (e.kind === "rule" && e.checks && ruled) { if (Object.hasOwn(later, e.status)) later[e.status] += 1; continue; }
+    if (e.kind === "stream" && streamed) continue;
+    const l = storyLine(e, { finding: f, rule });
+    if (e.kind === "stream") streamed = true;
     if (e.kind === "rule" && e.checks) ruled = true;
-    const l = storyLine(e, { finding: f, rule, first });
     if (l) lines.push(l);
   }
-  if (joined > 0) lines.splice(Math.min(2, lines.length), 0, { at: null, icon: "rerun", words: `${plural(joined, "more delivery", "more deliveries")} joined it before its window ended` });
+  const were = (n) => (n === 1 ? "was" : "were");
+  const more = [
+    later.held ? `${plural(later.held, "more delivery", "more deliveries")} joined it before its window ended` : null,
+    later.suppressed ? `${plural(later.suppressed, "later delivery", "later deliveries")} of it ${were(later.suppressed)} held back by its cooldown` : null,
+    later.capped ? `${plural(later.capped, "later delivery", "later deliveries")} of it ${were(later.capped)} held back by its cap` : null,
+  ].filter(Boolean).map((words) => ({ at: null, icon: "rerun", words }));
+  lines.splice(Math.min(2, lines.length), 0, ...more);
   const proposed = rows(data.board?.proposals).some((p) => p?.runId === f.id);
   const ended = endLine(f, proposed);
   if (ended) lines.push(ended);

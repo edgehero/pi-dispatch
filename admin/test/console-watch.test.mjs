@@ -323,3 +323,19 @@ test("a watch rule's or a source's Delete previews in red and names what it dele
     assert.equal(FILE_FORM_WRITE_RULES[name].confirmLabel(added), `Confirm: add watch ${key} shop-5xx`);
   }
 });
+
+test("a finding's story counts each later delivery by what its rule made of it: joined, or held back by the cooldown or the cap (review of #1359)", () => {
+  const pair = (status, cooldown = "passed", cap = "passed") => [{ kind: "stream", source: "alerts", signature: "verified", count: 1 }, { kind: "rule", status, checks: { match: "passed", threshold: "at-window-end", cooldown, cap } }];
+  const trace = [...pair("held"), ...pair("held"), ...pair("suppressed", "active"), ...pair("suppressed", "active"), ...pair("capped", "passed", "refused")];
+  const out = String(watchFinding(view({ board, rules: [rule()], finding: { id: "f1", count: 2 }, findings: [], trace })));
+  assert.ok(out.includes("1 more delivery joined it before its window ended"), "only the delivery inside the window joined it");
+  assert.ok(out.includes("2 later deliveries of it were held back by its cooldown") && out.includes("1 later delivery of it was held back by its cap"));
+  assert.equal(out.match(/sent it, and its signature holds/g).length, 1, "the first delivery is the story's, once");
+});
+
+test("each admit names its own run: the decision's job is not the investigation's the finding keeps (review of #1359)", () => {
+  const trace = [{ id: "local-dec1:admit", kind: "rule", status: "decision" }, { id: "local-inv2:admit", kind: "rule", status: "investigate" }];
+  const out = String(watchFinding(view({ board, rules: [rule()], finding: { id: "f1", runId: "local-inv2", status: "running" }, findings: [], trace })));
+  assert.ok(out.includes('It asked its decision model, in <span class="code">local-dec1</span>'), out);
+  assert.ok(out.includes('It started triage, read-only, in <span class="code">local-inv2</span>'));
+});
