@@ -370,3 +370,16 @@ test("a finding refused because its automation is off says so, and one being dec
   const story = String(watchFinding(view({ board, rules: [rule()], finding: { id: "f1", status: "refused", reason: "automation-off" }, findings: [], trace: [] })));
   assert.ok(story.includes("Nothing started: its automation was switched off"));
 });
+
+test("a row's Change opens the fold it names, on the page it lands on and when the fragment moves (review of #1359)", async () => {
+  const { CONSOLE_SCRIPT } = await import("../src/console/script.mjs");
+  const { runConsoleScript } = await import("./helpers/script-dom.mjs");
+  const markup = '<!doctype html><html><body data-page="watch"><a href="#wf-rule-shop">Change</a><details class="wf-fold" id="wf-rule-shop"><summary>Change rule shop</summary></details><details class="wf-fold" id="wf-source-alerts"><summary>Change source alerts</summary></details></body></html>';
+  const landed = runConsoleScript(CONSOLE_SCRIPT, markup, { url: "/automation/watch?rule=shop#wf-rule-shop" });
+  assert.equal(landed.document.getElementById("wf-rule-shop").open, true, "the page a link lands on opens the fold its fragment names");
+  assert.notEqual(landed.document.getElementById("wf-source-alerts").open, true, "and no other");
+  const here = runConsoleScript(CONSOLE_SCRIPT, markup, { url: "/automation/watch?rule=shop" });
+  assert.notEqual(here.document.getElementById("wf-source-alerts").open, true);
+  here.hash("#wf-source-alerts");
+  assert.equal(here.document.getElementById("wf-source-alerts").open, true, "a Change pressed on the same page opens its fold");
+});
