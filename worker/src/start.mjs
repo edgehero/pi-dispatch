@@ -3002,6 +3002,8 @@ export async function startWorker(
 		redis,
 		store: roadmapStore,
 		planNeeds: planNeedsNow,
+		// Issue #1310: an item's links and each blocker's state read alone before a start, as a roadmap ask reads an item.
+		readLinks: readRoadmapItemNow,
 		projects: () => projects.current,
 		driveTriggers,
 		readItem: async (scope, number) => {

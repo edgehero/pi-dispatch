@@ -230,8 +230,9 @@ export function makePlanTaker({ plans, store, projects = () => [], makeItem, lin
 			log("plan_done", { project, plan: h.id });
 			return put(project, h, endedPlan(h.plan, "done", at));
 		}
-		// One more into Now for each issue of it that closed and has not let one in yet; and one where none of its open issues stands
-		// in Now, so a plan placed whole into Next while Now was full has its first go in once there is room.
+		// One more into Now for each issue of it that closed and has not let one in yet; and, once in the plan's life, one where none
+		// of its open issues stands in Now, so a plan placed whole into Next while Now was full has its first go in once there is
+		// room. Only once: a person who takes its issues out of Now again has said so, and nothing closed lets another in.
 		for (let tries = 0; tries < h.plan.tasks.length; tries += 1) {
 			const [current, pins] = await Promise.all([store.current(project), store.pins(project)]);
 			if (!current || current.corrupt) return h;
@@ -241,7 +242,7 @@ export function makePlanTaker({ plans, store, projects = () => [], makeItem, lin
 			const moved = new Set(h.plan.moved.map((m) => m.ref));
 			const credit = made.filter((t) => t.closedAt).length - h.plan.moved.filter((m) => m.why !== "room").length;
 			const inNow = made.some((t) => !t.closedAt && where.get(t.ref)?.lane === "now");
-			const why = credit > 0 ? "closed" : !inNow ? "room" : null;
+			const why = credit > 0 ? "closed" : !inNow && !h.plan.moved.some((m) => m.why === "room") ? "room" : null;
 			if (why === null) return h;
 			// The first of it that stands in Next where the plan put it: one a person moved (out of Now too), dropped or pinned is
 			// passed over, and an item a person took out of Now is never put back.

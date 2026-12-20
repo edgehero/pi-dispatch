@@ -413,7 +413,7 @@ the project's roadmap, which:
 **Keep the goal moving.** While the plan is open, and for 30 days after its confirm at most, each of its issues that
 closes lets the next one of it still in Next into Now, as the placement of the person who confirmed it, once Now has room.
 Where Now was full at the confirm and none of the plan's issues stands in Now, the first of them goes in once there is
-room. It never goes past the Now limit, only moves an issue it put in Next itself, and one a person moved elsewhere,
+room, once in the plan's life: if you take its issues out of Now again, they stay out until one of them closes. It never goes past the Now limit, only moves an issue it put in Next itself, and one a person moved elsewhere,
 dropped or pinned is passed over. Close plan stops it at once, a move the machine was about to make too. A plan is done when
 every issue it made has closed, closes by itself after its 30 days, and a person may close it at any time with Close plan,
 which moves nothing back, closes no issue and stops no run. Its record, and the mark "from a plan" on each item it placed,

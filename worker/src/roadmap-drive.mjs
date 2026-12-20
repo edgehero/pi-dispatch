@@ -98,28 +98,55 @@ export function jobIssueRefOf(data) {
 /** Whether a plan's need names a task whose issue nobody knows (`planNeedsOf`): never known to be closed, so what needs it waits. */
 const unknownNeed = (ref) => ref.startsWith("unknown:");
 
+/** The most blockers of one item drive judges, or reads one by one before a start: past them it waits for a person. */
+export const DRIVE_BLOCKERS_MAX = 20;
+
+/** `ref`'s repository as a read's row names it, `kind:path`, or null for a reference of no forge. */
+function repositoryOf(ref) {
+	const m = /^([a-z]+):(.+)[#!][1-9][0-9]{0,9}$/.exec(ref);
+	return m === null ? null : `${m[1]}:${m[2]}`;
+}
+
 /**
- * What blocks `ref` that is not known to be closed (issue #1310): the forge's "blocked by" links on its fact, and the issues a goal's
- * plan says it needs (`needs`, a map of reference to the references it needs). One is closed where the last read was whole and does
- * not hold it among the open items, or holds it among what closed in the last 14 days; else it is not known closed, and blocks.
+ * What blocks `ref`, judged on one read (issue #1310): the forge's "blocked by" links on its fact and the issues a goal's plan says
+ * it needs (`needs`, a map of reference to the references it needs), each `open` (the read holds it among the open items, or a
+ * plan's need whose issue nobody knows), `closed` (among what closed in the last 14 days, or its own repository was read whole and
+ * the read no longer holds it) or `unknown` (a repository the read did not read whole, or one the project does not hold, which no
+ * read of it sees). A repository is whole only by its own row: read, and not cut short. More than `DRIVE_BLOCKERS_MAX` of them is
+ * a wait for a person (`many`).
  */
-export function openBlockers(ref, { facts, needs = new Map(), whole = false }) {
+export function blockersOf(ref, { facts, needs = new Map() }) {
 	const items = Array.isArray(facts?.items) ? facts.items : [];
 	const open = new Set(items.map((i) => i?.ref));
 	const done = new Set((Array.isArray(facts?.done) ? facts.done : []).map((d) => d?.ref));
+	const whole = new Set((Array.isArray(facts?.repos) ? facts.repos : []).filter((r) => r?.state === "read" && r.cut !== true).map((r) => r.member));
 	const fact = items.find((i) => i?.ref === ref);
 	const on = [...new Set([...(Array.isArray(fact?.blockedBy) ? fact.blockedBy : []), ...(needs.get(ref) ?? [])])].filter((b) => typeof b === "string" && b !== ref);
-	return on.filter((b) => unknownNeed(b) || !(done.has(b) || (whole && !open.has(b))));
+	const out = { open: [], closed: [], unknown: [], many: on.length > DRIVE_BLOCKERS_MAX };
+	for (const b of on) {
+		if (unknownNeed(b) || open.has(b)) out.open.push(b);
+		else if (done.has(b) || whole.has(repositoryOf(b))) out.closed.push(b);
+		else out.unknown.push(b);
+	}
+	return out;
+}
+
+/** What blocks `ref` that the read does not know to be closed: the open ones and those it could not judge. */
+export function openBlockers(ref, { facts, needs = new Map() }) {
+	const b = blockersOf(ref, { facts, needs });
+	return [...b.open, ...b.unknown];
 }
 
 /**
  * What drive would start: `{ would, reason }`. `roadmap` the roadmap in force, `facts` the last read's (`member`,
  * `kind`, `closes` per item), `busy` the references with a queued or running job, `nowLimit` the project's,
  * `servedMembers` the members a drive trigger serves, `persons` the items of Now someone's say-so put or pinned there
- * (roadmap-store.mjs `personsNow`; null counts every item, as a roadmap kept before edits was), `needs` and `whole` what
- * `openBlockers` reads (issue #1310): an item that waits is passed over, and where every one waits, `waits` names the first.
+ * (roadmap-store.mjs `personsNow`; null counts every item, as a roadmap kept before edits was), `needs` what `blockersOf`
+ * reads (issue #1310): an item with an open blocker waits and is passed over, and where every one waits, `waits` names the first;
+ * one whose blockers the read could not judge is drive's with `check`, which the starter reads one by one before its claim.
+ * `skip` the items the starter just found blocked, passed over as waiting.
  */
-export function driveCandidate({ roadmap, facts, busy = new Set(), nowLimit = null, servedMembers = new Set(), persons = null, needs = new Map(), whole = false }) {
+export function driveCandidate({ roadmap, facts, busy = new Set(), nowLimit = null, servedMembers = new Set(), persons = null, needs = new Map(), skip = new Map() }) {
 	const now = Array.isArray(roadmap?.lanes?.now) ? roadmap.lanes.now : [];
 	if (servedMembers.size === 0) return { would: null, reason: "no-trigger" };
 	if (now.length === 0) return { would: null, reason: "now-empty" };
@@ -138,12 +165,12 @@ export function driveCandidate({ roadmap, facts, busy = new Set(), nowLimit = nu
 			continue;
 		}
 		// It waits until every issue it needs is closed, and the next one in Now that needs nothing open goes first.
-		const blockers = openBlockers(ref, { facts, needs, whole });
-		if (blockers.length > 0) {
-			waits ??= { ref, on: blockers.slice(0, 8) };
+		const blockers = skip.has(ref) ? { open: skip.get(ref), closed: [], unknown: [], many: false } : blockersOf(ref, { facts, needs });
+		if (skip.has(ref) || blockers.open.length > 0 || blockers.many) {
+			waits ??= { ref, on: [...blockers.open, ...blockers.unknown, ...blockers.closed].slice(0, 8) };
 			continue;
 		}
-		return { would: ref, reason: "next-in-now" };
+		return { would: ref, reason: "next-in-now", ...(blockers.unknown.length > 0 && { check: blockers.unknown }) };
 	}
 	if (waits !== null) return { would: null, reason: "waits-for-blockers", waits };
 	return { would: null, reason: notAPersons ? "not-placed-by-a-person" : "nothing-to-start" };

@@ -55,6 +55,7 @@ export const AUTOMATION_WORDS = Object.freeze({
   chainCounts: "A review of its own waits for #1310's next part",
   chainCountsText: "This automation holds no merge grant, so no second agent reads its changes. A review on any automation (run.review), with what it found and what it sent to a person, comes with #1310's next part, and is counted here then. What its runs did and paid is under History.",
   chainUnread: "not known now",
+  chainSchedule: "not counted for a schedule: its runs work on no issue, so no pull request is tied to it",
   folderNeeds: "needs a repository",
   mergeNotHere: "it opens no pull request: it works in a folder",
   appliesTitle: "What applies to its jobs",
@@ -339,6 +340,9 @@ function modelWords(t) {
  */
 function chainUnder(view, t, stage) {
   if (stage === "build") return buildUnder(view, t);
+  // A schedule on a repository: its runs start on no issue, so no work record ties a pull request, its review or its merge to it.
+  // Checks says so; Review and Land stand blank beside it.
+  if (t.type === "cron" && ["checks", "review", "land"].includes(stage)) return stage === "checks" ? AUTOMATION_WORDS.chainSchedule : null;
   const c = view.data?.chain ?? null;
   if (c === null || c === undefined) return null;
   if (c.unread) return AUTOMATION_WORDS.chainUnread;

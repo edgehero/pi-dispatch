@@ -13874,7 +13874,8 @@ handed to a job: a job reads issue text with its own token (`CONST-ISSUE-TEXT-IS
 - **Bounds**: at most `ROADMAP_REPOS_MAX` (10) member repositories and `ROADMAP_ITEMS_MAX` (200) items a project, each
   repository's reader handed what is left; GitLab and Forgejo read the links of at most `ROADMAP_LINK_READS_MAX` (100)
   issues a repository, ten at once and within 60 seconds in all (`readLinks`); one link read that fails, or answers no
-  list leaves that issue's links unread and the read cut, never the repository's items. Each repository is `read` (`count`, `cut` where its reader stopped at a bound), `unread` (its HTTP
+  list leaves that issue's links unread and the read cut, never the repository's items. Each repository is `read` (`count`, `cut` where its reader stopped at a bound, or, since 2026-12-20 (#1310), where the project's
+  item bound cut its items short), `unread` (its HTTP
   `status` where it had one), `no-reader` (this host has no credentials for that forge), `not-a-repository` (a folder
   member) or `skipped` (past a bound); `cut` is whether the read stopped short anywhere. An unread repository is never
   read as empty.
@@ -14112,7 +14113,8 @@ handed to a job: a job reads issue text with its own token (`CONST-ISSUE-TEXT-IS
   **AMENDED 2026-12-07 (#1254, drive's shadow)**: `roadmap:<p>:drive`, the journal of what drive would start (the newest
   200 rows `{ at, jobId, roadmap, would, reason }`, `reason` one of `next-in-now`, `now-empty`, `now-full`,
   `nothing-to-start`, `no-trigger`, `queue-unread`, and since 2026-12-20 (#1310) `waits-for-blockers` with `waits: { ref, on }`,
-  `INT-ROADMAP-DRIVE`), written after each update kept in drive mode; and
+  and `check` beside a `would` whose blockers the read could not judge, `INT-ROADMAP-DRIVE`), written after each update kept in
+  drive mode; and
   `roadmap:<p>:drive:compared`, the newest 50 comparisons `{ at, jobId, started, would, same }`, one for each run a person
   started with the project's drive trigger on an issue, against the journal's last row before the job was queued.
   Neither starts a run.
@@ -14441,14 +14443,22 @@ handed to a job: a job reads issue text with its own token (`CONST-ISSUE-TEXT-IS
   (`readItem`, bounded at 15 s; an Azure work item, whose state the reader leaves unread, is open when the update's whole
   read held it), in Now of the roadmap in force and someone's say-so there (`personsNow`); nothing works on it and Now holds
   fewer items being worked than its limit, both read again just before the claim; no claim is held for it.
-  **AMENDED 2026-12-20 (#1310, drive waits; the owner's decision of 15 Dec)**: and nothing that blocks it is open
-  (`openBlockers`, `worker/src/roadmap-drive.mjs`): an issue the forge's "blocked by" link on its fact names, or one a goal's plan
-  says it needs (`planNeedsOf`, `worker/src/goal-plan.mjs`: its "Needs #N", which on a forge whose link is not written only the plan
-  knows), each closed only where the update's read was whole and does not hold it among the open items, or holds it among what
-  closed in the last 14 days; a need whose issue nobody knows (`unknown:<plan>:<n>`) never closes. `driveCandidate` then takes the
-  next item of Now that waits for nothing, and where every one it could start waits, journals `waits-for-blockers` with `waits: {
-  ref, on }` (the first that waits and what it waits for, at most 8), which the Roadmap tab says; the starter reads the blockers
-  again before its claim and answers `blocked`. Tests: `worker/test/goal-plan.test.mjs`.
+  **AMENDED 2026-12-20 (#1310, drive waits; the owner's decision of 15 Dec; CORRECTED the same day by the second review)**: and
+  nothing that blocks it is open (`blockersOf`, `worker/src/roadmap-drive.mjs`): an issue the forge's "blocked by" link on its fact
+  names, or one a goal's plan says it needs (`planNeedsOf`, `worker/src/goal-plan.mjs`: its "Needs #N", which on a forge whose link
+  is not written only the plan knows; a plan that ended adds none). On the update's read each is open (held among the open items, or
+  a need whose issue nobody knows, `unknown:<plan>:<n>`), closed (held among what closed in the last 14 days, or its own repository's
+  row says it was read whole, `read` and not `cut`, and the read no longer holds it) or not known (a repository read in part, unread,
+  or one the project does not hold). `driveCandidate` passes over an item with an open blocker, or more than `DRIVE_BLOCKERS_MAX`
+  (20), and takes the next item of Now; one whose blockers are only not known is drive's with `check`, which its journal row keeps
+  (at most 8) and the Drive card names. Where every one it could
+  start waits, it journals `waits-for-blockers` with `waits: { ref, on }` (the first that waits and what it waits for, at most 8),
+  which the Roadmap tab says. Before its claim the starter reads the item's own links as they are now (`readLinks`, the roadmap's
+  one-item read, `readRoadmapItem`) and every blocker but one the read holds open alone, a blocker of another repository by that
+  repository: only one the forge answers closed is closed, so one reopened since the read, one this host cannot read and one added
+  since all wait. It answers `blocked` with `on`, and the collector tries the next item of Now, at most 8 times. A repository the
+  project's bound cut short says `cut` on its own row (`readRoadmapItems`). Tests: `worker/test/goal-plan.test.mjs`,
+  `worker/test/roadmap-drive-start.test.mjs`, `worker/test/roadmap-drive.test.mjs`.
 - **The claim and the audit row**: `roadmap:<p>:drive:claims`, a hash of reference to `{ d, q }` (the delivery id, and
   whether its job was queued), set (HSETNX) before the job is queued; `roadmap:<p>:drive:seq` numbers the claims. The
   store's write releases a claim in its compare and set's script as the item leaves Now (the placed hash loses it), and
@@ -23404,3 +23414,4 @@ is said before a run draws it.
 | 2026-12-20 (#1359 row 11, the review of work on other machines) | **`INT-HOST-REQUESTS` AMENDED**, NEW bullet: `cron-fire` held to every gate of a Fire now on the host's own console (run roots, the flow's gate, the hour's start taken before the latch, `count-start`), the kept file named by its digest and written without following a link, the newest four, a copy's plan counting the jobs in line, the NEW `triggers-restore`, a log's answer filled from its newest line, an answer kept apart returned without a log's lines (the events stream), a kept-apart apply withdrawn when not taken; the reasons and the effect they add. **UNCHANGED, checked**: `INT-TRIGGERS-FILE-CONTRACT`, `INT-HOST-REGISTRY-CONTRACT`, `INT-CONSOLE-AUDIT-LOG` (one more kind, `triggers-put-back`, through the same funnel). |
 | 2026-12-20 (#1310, a goal as several tasks, and an automation's chain counted) | **`INT-ROADMAP-STATE` AMENDED**, NEW bullet `roadmap:<p>:plans`: the plan record, its states and its tasks', who writes each, how long it is kept, and that a task's own words go once its issue is made. **`INT-ROADMAP-EDIT` AMENDED**, NEW bullet "A plan's moves": each issue placed as the confirming person's move, the log row's `ask: "plan"`, `plan` and `moving`, the Now limit never passed, and Keep the goal moving. **`INT-WORK-RECORD` AMENDED**: `openedFor` is also written for an issue a plan opened, with no run named. **`INT-CONSOLE-CHAT-API` AMENDED**: `dispatch_plan`, 58 tools, its card bound to its body. **UNCHANGED, checked**: `INT-TRIGGERS-FILE-CONTRACT` (no trigger field moves here: `run.review` is #1310's next part; the drive trigger and the merge grant are read as they are), `INT-NEW-TASK-ASKS` (a goal is no ask of `tasks:new`), `INT-ROADMAP-DRIVE` (drive starts what a person put in Now as before; waiting on what blocks a task is #1310's next part), `INT-ROADMAP-ITEMS` (the reads are unchanged; GitHub's maker answers the issue's `id` beside its number, for its blocked-by link). |
 | 2026-12-20 (#1310, the reviews' fixes: drive waits, GitHub's text, a close that stops a move) | **`INT-ROADMAP-DRIVE` AMENDED**: drive starts an item only once nothing that blocks it is open, the forge's "blocked by" links and a goal's plan's needs, and journals `waits-for-blockers` with which waits for which; the starter answers `blocked`. **`INT-ROADMAP-STATE` CORRECTED**, the plans bullet: a plan's id is its words' for each quarter hour, so the same goal confirmed twice is one plan; its record keeps its `digest`; a move it made says why (`closed` or `room`, one more where none of its open issues stands in Now); it keeps the goal moving until its `until` but never past 30 days after its confirm; and a record is acted on only within a confirm's bounds. **`INT-ROADMAP-EDIT` CORRECTED**, a plan's moves: its own write comes first, so a plan a person closed moves nothing, and only an issue it put in Next itself moves. GitHub's "blocked by" link is off until it is measured on github.com (`GITHUB_BLOCKED_BY_MEASURED`): there what a task needs stands in its text. |
+| 2026-12-20 (#1310, the second review: drive's judgement of a blocker) | **`INT-ROADMAP-DRIVE` CORRECTED**: a blocker is closed only by a read of its own repository that holds every open item of it, or by the last 14 days' done read; one in a repository read in part, unread or not of the project is not known, and the starter reads it alone before its claim, with the item's own links as they are now and every blocker the read judged closed, so a reopened one waits too; more than 20 blockers wait for a person; a blocked item lets the collector try the next of Now; a plan that ended adds no needs. **`INT-ROADMAP-ITEMS` CORRECTED**: a repository whose items the project's bound cut short says `cut` on its own row. |

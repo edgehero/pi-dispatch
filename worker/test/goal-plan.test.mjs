@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { GITHUB_BLOCKED_BY_MEASURED, PLAN_ASK_MS, PLAN_LINK_FORGES, PLAN_MOVING_MS, PLAN_SAME_MS, PLAN_TASKS_MAX, askedPlan, goalOf, issueTextOf, makePlans, needName, planDigest, planIdOf, planLanes, planNeedsOf, planOf, planUntil, tidiedPlan } from "../src/goal-plan.mjs";
-import { driveCandidate, openBlockers } from "../src/roadmap-drive.mjs";
+import { blockersOf, driveCandidate, openBlockers } from "../src/roadmap-drive.mjs";
 import { makePlanTaker } from "../src/goal-plan-taker.mjs";
 import { ITEM_LINKERS } from "../src/new-task-forges.mjs";
 import { makeRoadmapCadence } from "../src/roadmap-cadence.mjs";
@@ -392,20 +392,46 @@ test("drive waits for what blocks an item: task 2 needs task 1, both in Now, dri
 	const roadmap = { lanes: { now: [R(176), R(177)], next: [], later: [], notPlanned: [] } };
 	const fact = (n, more = {}) => ({ ref: R(n), member: "github:acme/api", kind: "issue", closes: [], blockedBy: [], ...more });
 	const served = new Set(["github:acme/api"]);
+	// A read of acme/api that holds every open item of it, and one cut short.
+	const whole = [{ member: "github:acme/api", state: "read", count: 2 }];
+	const cut = [{ member: "github:acme/api", state: "read", count: 2, cut: true }];
 	const needs = planNeedsOf([{ id: "p".repeat(16), state: "open", tasks: [{ n: 1, state: "made", ref: R(176), needs: [] }, { n: 2, state: "made", ref: R(177), needs: [1] }] }]);
 	assert.deepEqual([...needs], [[R(177), [R(176)]]]);
-	const both = { items: [fact(176), fact(177)] };
-	assert.deepEqual(driveCandidate({ roadmap, facts: both, servedMembers: served, needs, whole: true }), { would: R(176), reason: "next-in-now" });
+	const both = { items: [fact(176), fact(177)], repos: whole };
+	assert.deepEqual(driveCandidate({ roadmap, facts: both, servedMembers: served, needs }), { would: R(176), reason: "next-in-now" });
 	// Task 1 is worked: task 2 still waits for it, and the journal says which waits for which.
-	assert.deepEqual(driveCandidate({ roadmap, facts: both, busy: new Set([R(176)]), servedMembers: served, needs, whole: true }), { would: null, reason: "waits-for-blockers", waits: { ref: R(177), on: [R(176)] } });
-	// Task 1 closed in a whole read: task 2 starts. In a read cut short it is not known to be closed, and 2 waits.
-	assert.deepEqual(driveCandidate({ roadmap: { lanes: { now: [R(177)] } }, facts: { items: [fact(177)] }, servedMembers: served, needs, whole: true }), { would: R(177), reason: "next-in-now" });
-	assert.equal(driveCandidate({ roadmap: { lanes: { now: [R(177)] } }, facts: { items: [fact(177)] }, servedMembers: served, needs, whole: false }).reason, "waits-for-blockers");
-	assert.deepEqual(openBlockers(R(177), { facts: { items: [fact(177)], done: [{ ref: R(176) }] }, needs, whole: false }), [], "what closed in the last 14 days is closed, a read cut short or not");
+	assert.deepEqual(driveCandidate({ roadmap, facts: both, busy: new Set([R(176)]), servedMembers: served, needs }), { would: null, reason: "waits-for-blockers", waits: { ref: R(177), on: [R(176)] } });
+	// Task 1 closed, and acme/api read whole: task 2 starts. In a read of acme/api cut short it is not known to be closed: task 2
+	// is drive's to check, and the starter reads task 1 alone before its claim.
+	assert.deepEqual(driveCandidate({ roadmap: { lanes: { now: [R(177)] } }, facts: { items: [fact(177)], repos: whole }, servedMembers: served, needs }), { would: R(177), reason: "next-in-now" });
+	assert.deepEqual(driveCandidate({ roadmap: { lanes: { now: [R(177)] } }, facts: { items: [fact(177)], repos: cut }, servedMembers: served, needs }), { would: R(177), reason: "next-in-now", check: [R(176)] });
+	assert.deepEqual(openBlockers(R(177), { facts: { items: [fact(177)], repos: cut, done: [{ ref: R(176) }] }, needs }), [], "what closed in the last 14 days is closed, a read cut short or not");
 	// The forge's own "blocked by" too, and a need whose issue nobody knows never closes.
-	assert.deepEqual(openBlockers(R(177), { facts: { items: [fact(177, { blockedBy: [R(9)] }), fact(9)] }, whole: true }), [R(9)]);
+	assert.deepEqual(openBlockers(R(177), { facts: { items: [fact(177, { blockedBy: [R(9)] }), fact(9)], repos: whole } }), [R(9)]);
 	const unknown = planNeedsOf([{ id: "q".repeat(16), state: "open", tasks: [{ n: 1, state: "unknown", needs: [] }, { n: 2, state: "made", ref: R(177), needs: [1] }] }]);
-	assert.deepEqual(openBlockers(R(177), { facts: { items: [fact(177)] }, needs: unknown, whole: true }), [`unknown:${"q".repeat(16)}:1`]);
+	assert.deepEqual(openBlockers(R(177), { facts: { items: [fact(177)], repos: whole }, needs: unknown }), [`unknown:${"q".repeat(16)}:1`]);
+	// A plan that ended says nothing of what its issues need: Close plan lets an unknown need go.
+	for (const state of ["closed", "done"]) assert.deepEqual([...planNeedsOf([{ id: "q".repeat(16), state, tasks: [{ n: 1, state: "refused", needs: [] }, { n: 2, state: "made", ref: R(177), needs: [1] }] }])], [], state);
+	assert.deepEqual(driveCandidate({ roadmap: { lanes: { now: [R(177)] } }, facts: { items: [fact(177)], repos: whole }, servedMembers: served, needs: planNeedsOf([{ id: "q".repeat(16), state: "closed", tasks: [{ n: 1, state: "unknown", needs: [] }, { n: 2, state: "made", ref: R(177), needs: [1] }] }]) }), { would: R(177), reason: "next-in-now" });
+});
+
+test("drive judges a blocker by its own repository's read: one the project does not hold is checked, one long closed in a read never whole is too", () => {
+	const fact = (ref, blockedBy = []) => ({ ref, member: "github:acme/api", kind: "issue", closes: [], blockedBy });
+	const served = new Set(["github:acme/api"]);
+	const now = (ref) => ({ lanes: { now: [ref], next: [], later: [], notPlanned: [] } });
+	// acme/api read whole, but its item is blocked by acme/lib#5, a repository the project does not hold: no read of the project
+	// sees it, so it is not closed by that read. Drive names it to check; the starter reads it alone (the next test).
+	const other = { items: [fact("github:acme/api#50", ["github:acme/lib#5"])], done: [], repos: [{ member: "github:acme/api", state: "read" }] };
+	assert.deepEqual(blockersOf("github:acme/api#50", { facts: other }), { open: [], closed: [], unknown: ["github:acme/lib#5"], many: false });
+	assert.deepEqual(driveCandidate({ roadmap: now("github:acme/api#50"), facts: other, servedMembers: served }), { would: "github:acme/api#50", reason: "next-in-now", check: ["github:acme/lib#5"] });
+	// A project whose read is never whole (200 open items): a blocker closed 20 days ago, which the forge keeps in the link and no
+	// done read holds, does not stall the item for good; it too is the starter's to read.
+	const never = { items: [fact("github:acme/api#50", ["github:acme/api#10"])], done: [], repos: [{ member: "github:acme/api", state: "read", cut: true }], cut: true };
+	assert.deepEqual(driveCandidate({ roadmap: now("github:acme/api#50"), facts: never, servedMembers: served }), { would: "github:acme/api#50", reason: "next-in-now", check: ["github:acme/api#10"] });
+	// One the starter found blocked waits, and the next of Now is tried; more than 20 blockers wait for a person.
+	assert.deepEqual(driveCandidate({ roadmap: { lanes: { now: ["github:acme/api#50", "github:acme/api#51"] } }, facts: { ...never, items: [...never.items, fact("github:acme/api#51")] }, servedMembers: served, skip: new Map([["github:acme/api#50", ["github:acme/api#10"]]]) }), { would: "github:acme/api#51", reason: "next-in-now" });
+	const many = Array.from({ length: 21 }, (_, i) => `github:acme/api#${300 + i}`);
+	assert.equal(driveCandidate({ roadmap: now("github:acme/api#50"), facts: { items: [fact("github:acme/api#50", many)], repos: [{ member: "github:acme/api", state: "read" }] }, servedMembers: served }).reason, "waits-for-blockers");
 });
 
 test("Close plan stops a move the host already read: the plan's own write comes first, and a closed plan moves nothing", async () => {
@@ -463,6 +489,28 @@ test("a plan placed whole into Next while Now was full has its first go into Now
 	await w.taker.take("api");
 	assert.deepEqual(w.store.s.current.roadmap.lanes.now, ["github:acme/api#177", "github:acme/api#178"]);
 	assert.deepEqual((await w.read()).moved.map((m) => [m.ref, m.why]), [["github:acme/api#176", "room"], ["github:acme/api#178", "closed"]]);
+});
+
+test("the room rule moves one issue in a plan's life: a person who takes its issues out of Now again has said so, and nothing closed", async () => {
+	const w = world({ nowLimit: 2 });
+	await w.add([task("One"), task("Two"), task("Three"), task("Four")]);
+	await w.taker.take("api");
+	const open = ["github:acme/api#176", "github:acme/api#177", "github:acme/api#178", "github:acme/api#179"];
+	const facts = () => ({ at: new Date(w.at()).toISOString(), cut: false, repos: [{ member: "github:acme/api", state: "read" }], items: open.map((ref) => ({ ref, member: "github:acme/api", kind: "issue" })) });
+	const rounds = [];
+	for (let round = 0; round < 3; round += 1) {
+		// The person takes the plan's issues out of Now, to the end of Next: their own moves, and nothing closes.
+		const lanes = w.store.s.current.roadmap.lanes;
+		const mine = lanes.now.filter((ref) => open.includes(ref));
+		w.store.s.current.roadmap.lanes = { ...lanes, now: lanes.now.filter((ref) => !mine.includes(ref)), next: [...lanes.next.filter((ref) => !mine.includes(ref)), ...mine] };
+		w.store.s.current.id = roadmapId(w.store.s.current.roadmap);
+		w.tick(60_000);
+		w.store.s.facts = facts();
+		await w.taker.take("api");
+		rounds.push((await w.read()).moved.length);
+	}
+	assert.deepEqual(rounds, [1, 1, 1], "one room move, and none after the person took it out again");
+	assert.deepEqual((await w.read()).moved.map((m) => m.why), ["room"]);
 });
 
 test("an issue made while the plan changed under the host is never lost to it; openedFor is written first", async () => {

@@ -19,7 +19,7 @@
  * entry into Now queues one job; it is queued with no semantic window (`enqueueLateForgeJob`), so it neither swallows a
  * person's later label job nor is swallowed by an earlier one. The item gets a note saying drive started it. Anything that fails or cannot be read starts nothing, with a closed reason.
  */
-import { DRIVE_STARTED_BY, DRIVE_STOP_KEY, driveRealKey, openBlockers, servedItem, servedMembersOf } from "./roadmap-drive.mjs";
+import { DRIVE_BLOCKERS_MAX, DRIVE_STARTED_BY, DRIVE_STOP_KEY, blockersOf, driveRealKey, servedItem, servedMembersOf } from "./roadmap-drive.mjs";
 import { labelDeferredStart } from "./deferred-start.mjs";
 import { mergePolicyDigest } from "./merge-policy.mjs";
 import { jobLockFields } from "./triggers.mjs";
@@ -102,9 +102,12 @@ export function driveJobFields({ trigger, index, scope, number, item, project, r
  * parsed projects.json, `driveTriggers(project)` the live file's drive triggers, `readItem(scope, number)` the item as the
  * forge has it now (`{ state, title, body, labels }`), `projectIdOf(path)` GitLab's, `enqueue(kind, fields)` the forge
  * job (`enqueueForgeJob`), `queuePaused()`, `audit` the roadmap audit file, `note(scope, number, text)` the item's note.
- * `start({ project, would, facts })` answers `{ outcome, reason?, jobId?, ref? }`. Never throws.
+ * `planNeeds(project)` what a goal's plan says each item needs (`planNeedsOf`), and `readLinks(member, ref)` one item's facts read
+ * alone (`readRoadmapItem`: `{ item }` with its `blockedBy`, `{ closed }`, `{ missing }` or `{ noReader }`), by which the starter
+ * reads, before its claim, the item's own links as they are now and every blocker the open items of the read do not hold.
+ * `start({ project, would, facts })` answers `{ outcome, reason?, jobId?, ref?, on? }`. Never throws.
  */
-export function makeDriveStarter({ redis, store, projects = () => [], driveTriggers = () => [], readItem, projectIdOf, enqueue, busyRefs = async () => new Set(), queuePaused = async () => false, planNeeds = async () => new Map(), audit, note = async () => {}, now = () => Date.now(), log = () => {}, readTimeoutMs = DRIVE_READ_TIMEOUT_MS }) {
+export function makeDriveStarter({ redis, store, projects = () => [], driveTriggers = () => [], readItem, projectIdOf, enqueue, busyRefs = async () => new Set(), queuePaused = async () => false, planNeeds = async () => new Map(), readLinks = null, audit, note = async () => {}, now = () => Date.now(), log = () => {}, readTimeoutMs = DRIVE_READ_TIMEOUT_MS }) {
 	const parse = (text) => {
 		try {
 			const v = JSON.parse(text);
@@ -114,6 +117,38 @@ export function makeDriveStarter({ redis, store, projects = () => [], driveTrigg
 		}
 	};
 	const says = (outcome, extra = {}) => ({ outcome, ...extra });
+	/**
+	 * Issue #1310, drive waits: what blocks `would` that is not closed now. The read's judgement (`blockersOf`) and the item's own
+	 * links read now are put together; one the read holds open, or a plan's need whose issue nobody knows, waits with no read; every
+	 * other is read alone, so a blocker in a repository the read did not read whole, or one reopened since, is seen as it is now.
+	 * Only one the forge answers closed is closed: unread, missing or no reader is not known, and waits. More than
+	 * `DRIVE_BLOCKERS_MAX` waits for a person. Answers `{ on }`, or `{ closed: true }` where the item itself closed meanwhile.
+	 */
+	const blockersNow = async ({ would, fact, facts, needs }) => {
+		const judged = blockersOf(would, { facts, needs });
+		let own = [];
+		if (typeof readLinks === "function") {
+			const got = await bounded(Promise.resolve(readLinks(fact.member, would)));
+			if (got?.closed === true) return { closed: true };
+			own = Array.isArray(got?.item?.blockedBy) ? got.item.blockedBy : [];
+		}
+		const all = [...new Set([...judged.open, ...judged.unknown, ...judged.closed, ...own])].filter((b) => typeof b === "string" && b !== would);
+		if (all.length > DRIVE_BLOCKERS_MAX) return { on: all.slice(0, 8) };
+		if (judged.open.length > 0) return { on: judged.open.slice(0, 8) };
+		if (typeof readLinks !== "function") return { on: judged.unknown.slice(0, 8) };
+		const repo = (ref) => /^([a-z]+:.+)[#!][1-9][0-9]{0,9}$/.exec(ref)?.[1] ?? null;
+		// A blocker of the item's own repository is read through the item's own member (an Azure project's spelling); any other by its own.
+		const memberOf = (b) => (repo(b) === repo(would) ? fact.member : repo(b));
+		const states = await Promise.all(all.map(async (b) => {
+			try {
+				const got = await bounded(Promise.resolve(readLinks(memberOf(b), b)));
+				return got?.closed === true ? null : b;
+			} catch {
+				return b;
+			}
+		}));
+		return { on: states.filter((b) => b !== null).slice(0, 8) };
+	};
 	const bounded = (promise) => {
 		let timer;
 		return Promise.race([promise, new Promise((_, reject) => { timer = setTimeout(() => reject(Object.assign(new Error("drive read timed out"), { code: "timeout" })), readTimeoutMs); })]).finally(() => clearTimeout(timer));
@@ -160,8 +195,11 @@ export function makeDriveStarter({ redis, store, projects = () => [], driveTrigg
 				const [current, pins] = await Promise.all([store.current(project), store.pins(project)]);
 				if (!current || current.corrupt || !Array.isArray(current.roadmap?.lanes?.now) || !current.roadmap.lanes.now.includes(would)) return says("not-in-now", { ref: would });
 				if (!personsNow(current, pins ?? {}).has(would)) return says("not-a-persons", { ref: would });
-				// Issue #1310: what blocks it, read again now: a "blocked by" link of the read, and what a goal's plan says it needs.
-				if (openBlockers(would, { facts, needs: await planNeeds(project), whole: !readIsIncomplete(facts) }).length > 0) return says("blocked", { ref: would });
+				// Issue #1310: what blocks it, read again now: its "blocked by" links as the read and the forge have them now, and
+				// what a goal's plan says it needs; each blocker read alone unless the read holds it open.
+				const blockers = await blockersNow({ would, fact, facts, needs: await planNeeds(project) });
+				if (blockers.closed === true) return says("not-open", { ref: would });
+				if (blockers.on.length > 0) return says("blocked", { ref: would, on: blockers.on });
 				// What is being worked, read again now: a person's start since the update's read is never doubled, and Now's
 				// limit counts what is worked as it is now.
 				const busy = await busyRefs(project);

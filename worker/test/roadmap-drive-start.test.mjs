@@ -35,7 +35,7 @@ function fakeRedis(init = {}) {
 	};
 }
 
-function starter({ redis = fakeRedis({ [driveRealKey("web")]: JSON.stringify({ on: true, by: "ops", at: "x" }) }), current = { id: "0123456789abcdef", roadmap: roadmapOf([A(2)]), placed: { [A(2)]: "person" } }, pins = {}, item = { state: "open", title: "T", body: "B", labels: ["go"] }, paused = false, auditFails = false, enqueueFails = false, drives = DRIVES, busy = new Set(), readItem = null, readTimeoutMs = 15_000, projects = PROJECTS, planNeeds = undefined } = {}) {
+function starter({ redis = fakeRedis({ [driveRealKey("web")]: JSON.stringify({ on: true, by: "ops", at: "x" }) }), current = { id: "0123456789abcdef", roadmap: roadmapOf([A(2)]), placed: { [A(2)]: "person" } }, pins = {}, item = { state: "open", title: "T", body: "B", labels: ["go"] }, paused = false, auditFails = false, enqueueFails = false, drives = DRIVES, busy = new Set(), readItem = null, readTimeoutMs = 15_000, projects = PROJECTS, planNeeds = undefined, readLinks = undefined } = {}) {
 	const order = [];
 	const queued = [];
 	const notes = [];
@@ -59,6 +59,7 @@ function starter({ redis = fakeRedis({ [driveRealKey("web")]: JSON.stringify({ o
 		note: async (scope, n, text) => notes.push([scope.repo, n, text]),
 		now: () => AT,
 		...(planNeeds && { planNeeds }),
+		...(readLinks && { readLinks: async (member, ref) => (order.push(["links", member, ref]), readLinks(member, ref)) }),
 	});
 	return { s, redis, order, queued, notes };
 }
@@ -207,4 +208,36 @@ test("issue #1310: the starter reads what blocks the item again before its claim
 	const two = starter({ planNeeds: needs });
 	assert.equal((await two.s.start({ project: "web", would: A(2), facts: { ...FACTS, items: [...FACTS.items, { ref: A(1), kind: "issue", member: "github:acme/web", closes: [] }] } })).outcome, "blocked");
 	assert.equal((await two.s.start({ project: "web", would: A(2), facts: { ...FACTS, done: [{ ref: A(1) }] } })).outcome, "started");
+});
+
+test("issue #1310: before its claim the starter reads each blocker alone: one in another repository, one long closed, one reopened, a link added since", async () => {
+	const lib = "github:acme/lib#5";
+	const states = new Map();
+	// The forge now: an open item answers its own links, a closed one says so, one this host cannot read throws.
+	const forgeNow = (links = {}) => async (member, ref) => {
+		if (states.get(ref) === "throws") throw Object.assign(new Error("x"), { status: 404 });
+		if (states.get(ref) === "closed") return { closed: true };
+		return { item: { ref, member, kind: "issue", blockedBy: links[ref] ?? [] } };
+	};
+	const read = (blockedBy, repos = [{ member: "github:acme/web", state: "read" }]) => ({ ...FACTS, items: [{ ...FACTS.items[0], blockedBy }, FACTS.items[1]], repos });
+	// A blocker in a repository the project does not hold: open there, so nothing starts; closed there, the item starts.
+	states.set(lib, "open");
+	const one = starter({ readLinks: forgeNow() });
+	assert.deepEqual(await one.s.start({ project: "web", would: A(2), facts: read([lib]) }), { outcome: "blocked", ref: A(2), on: [lib] });
+	assert.deepEqual([one.queued.length, one.redis.hashes.size], [0, 0]);
+	assert.deepEqual(one.order.filter(([k]) => k === "links"), [["links", "github:acme/web", A(2)], ["links", "github:acme/lib", lib]], "the item through its member, the blocker through its own repository");
+	states.set(lib, "closed");
+	assert.equal((await starter({ readLinks: forgeNow() }).s.start({ project: "web", would: A(2), facts: read([lib]) })).outcome, "started");
+	// One this host cannot read is not known to be closed, and waits.
+	states.set(lib, "throws");
+	assert.equal((await starter({ readLinks: forgeNow() }).s.start({ project: "web", would: A(2), facts: read([lib]) })).outcome, "blocked");
+	// A project whose read is never whole: acme/web#1 closed 20 days ago, kept in the forge's link, read alone as closed.
+	states.set(A(1), "closed");
+	assert.equal((await starter({ readLinks: forgeNow() }).s.start({ project: "web", would: A(2), facts: read([A(1)], [{ member: "github:acme/web", state: "read", cut: true }]) })).outcome, "started");
+	// The reopen race: the read was whole and no longer held acme/web#1, so it judged it closed; it was reopened since.
+	states.set(A(1), "open");
+	assert.equal((await starter({ readLinks: forgeNow() }).s.start({ project: "web", would: A(2), facts: read([A(1)]) })).outcome, "blocked");
+	// A link a person added since the read: the item's own links as they are now count too.
+	states.set(A(7), "open");
+	assert.deepEqual(await starter({ readLinks: forgeNow({ [A(2)]: [A(7)] }) }).s.start({ project: "web", would: A(2), facts: read([]) }), { outcome: "blocked", ref: A(2), on: [A(7)] });
 });

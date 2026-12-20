@@ -209,8 +209,11 @@ confirmed it and when, until when it keeps moving, what stands in Now and what g
 **Close plan**, which moves nothing back. A viewer reads its state, its counts and its references with their lanes.
 
 Drive starts an item of Now only once nothing that blocks it is open: a "blocked by" link the read found, or an issue a plan
-says the item needs, which drive reads from the plan wherever it stands in the text. One not known to be closed (a read cut
-short, a task of the plan whose issue nobody knows) counts as open, and the Drive card says which item waits for which.
+says the item needs, which drive reads from the plan wherever it stands in the text (a plan that ended says nothing more). A
+blocker counts as closed only where its own repository was read whole and no longer holds it, or the forge says so when drive
+reads it alone just before a start: one in a repository the project does not hold, one reopened since, one added since the
+read and one a task of the plan whose issue nobody knows all wait. An item with more than 20 blockers waits for you. The Drive
+card says which item waits for which, and drive tries the next item of Now meanwhile.
 
 GitHub's "blocked by" link is written from GitHub's documented REST API (`POST .../dependencies/blocked_by`, naming the
 blocking issue by its own id) and has not been measured on github.com, so it is off (`GITHUB_BLOCKED_BY_MEASURED`): until a

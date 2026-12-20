@@ -308,9 +308,13 @@ export async function readRoadmapItems({ members, readerFor, doneReaderFor = nul
 			continue;
 		}
 		let count = 0;
+		// Issue #1310: a repository whose items the project's bound cut short is said cut on its own row, since drive judges
+		// a blocker closed only by a read of its own repository that holds every open item.
+		let trimmed = false;
 		for (const raw of Array.isArray(got?.items) ? got.items : []) {
 			if (items.length >= maxItems) {
 				cut = true;
+				trimmed = true;
 				break;
 			}
 			const item = itemOf(m.kind, m.repo, raw);
@@ -320,7 +324,7 @@ export async function readRoadmapItems({ members, readerFor, doneReaderFor = nul
 			count += 1;
 		}
 		if (got?.cut === true) cut = true;
-		const row = { member, state: "read", count, ...(got?.cut === true && { cut: true }) };
+		const row = { member, state: "read", count, ...((got?.cut === true || trimmed) && { cut: true }) };
 		if (withDone) doneOf.push({ m, row });
 		repos.push(row);
 	}

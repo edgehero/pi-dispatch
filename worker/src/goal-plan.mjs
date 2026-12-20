@@ -375,12 +375,13 @@ export function makePlans({ redis, now = Date.now }) {
  * What each issue of `plans` needs, by reference (issue #1310, drive waits): a map of an issue's reference to the references of the
  * issues of its plan it needs, and for a need whose issue nobody knows (not made, refused, not known) `unknown:<plan>:<n>`, which
  * is never closed. Drive reads it beside the forge's own "blocked by" links, since where the plan wrote "Needs #N" in the text
- * only the plan knows it. An expired plan made nothing.
+ * only the plan knows it. A plan that ended (done, closed or expired) adds none: what it said its issues need is then the person's
+ * to judge, so a need whose issue nobody knows never holds an item past a Close plan.
  */
 export function planNeedsOf(plans) {
 	const out = new Map();
 	for (const p of Array.isArray(plans) ? plans : []) {
-		if (p === null || p.state === "expired") continue;
+		if (p === null || PLAN_ENDED.includes(p.state)) continue;
 		for (const t of p.tasks) {
 			if (t.state !== "made" || t.needs.length === 0) continue;
 			const on = t.needs.map((k) => p.tasks.find((x) => x.n === k)).map((need) => (need?.state === "made" ? need.ref : `unknown:${p.id}:${need?.n ?? 0}`));
