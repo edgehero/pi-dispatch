@@ -62,7 +62,8 @@ import { zeroTouchView } from "../src/zero-touch-view.mjs";
 import { makeZeroTouchFixStore } from "@edgehero/pi-dispatch/zero-touch-fixes";
 import { createModelRoleActions, MODEL_ROLE_EDIT_FIELDS } from "../src/model-role-plans.mjs";
 import { RESIDENT_ENTRY_FIELDS, createResidentEntryActions, defaultEgressOf, residentEntryDigestOf, residentProposalRefusal } from "../src/resident-plans.mjs";
-import { STARTER_APPLY_FIELDS, STARTER_UNDO_FIELDS, createStarterActions } from "../src/starter-apply.mjs";
+import { STARTER_APPLY_FIELDS, STARTER_ROLLBACK_FIELDS, STARTER_UNDO_FIELDS, STARTER_UPGRADE_FIELDS, createStarterActions } from "../src/starter-apply.mjs";
+import { builtinStarters, starterFromFiles } from "@edgehero/pi-dispatch/starter-format";
 import { createTriggerEnvironmentActions } from "../src/trigger-environment-plans.mjs";
 import { createMergeGrantModeActions } from "../src/merge-grant-mode.mjs";
 import { createFileFormActions } from "../src/file-forms.mjs";
@@ -384,7 +385,7 @@ test("the action table: unique names, the audit kind charset, two generated rout
     "standing-answer-add": "standing-answer-add", "answer-draft-drop": "answer-draft-drop",
     "model-role-edit": "model-role-edit",
     "resident-add": "resident-add", "resident-edit": "resident-edit", "resident-delete": "resident-delete", "fleet-chat-declare": "fleet-chat-declare",
-    "starter-apply": "starter-apply", "starter-undo": "starter-undo",
+    "starter-apply": "starter-apply", "starter-undo": "starter-undo", "starter-upgrade": "starter-upgrade", "starter-rollback": "starter-rollback",
     "trigger-environment-edit": "trigger-edit",
     "merge-grant-on": "merge-grant-on", "merge-grant-shadow": "merge-grant-shadow",
     "trigger-run-set": "trigger-run-set", "trigger-arm": "trigger-arm", "watch-rule-set": "watch-rule-set", "watch-source-set": "watch-source-set", "answer-rule-set": "answer-rule-set", "envelope-rebase": "envelope-rebase",
@@ -463,7 +464,7 @@ test("the action table: unique names, the audit kind charset, two generated rout
     "board-freeze": "board-freeze", "board-unfreeze": "board-unfreeze", "board-clear": "board-clear", "board-revert": "board-revert", "board-adopt": "board-adopt",
     "package-canary": "package-canary", "package-adopt": "package-adopt", "package-undo": "package-undo",
   });
-  assert.deepEqual(ACTIONS.filter((a) => a.paid).map((a) => a.name).sort(), ["fleet-resume", "fleet-resume-deployment", "folder-task-again", "folder-task-create", "follow-up-again", "follow-up-resume", "host-canary", "model-pool-check", "package-canary", "parked-answer", "project-delete", "project-edit", "project-follow-ups", "question-answer", "queue-resume", "rerun", "resident-add", "resident-edit", "resident-message", "resident-restart", "resident-resume", "retry-all-failed", "retry-failed", "roadmap-update-now", "run-enqueue", "run-fork", "start-now", "steer", "task-create", "task-draft", "todo-report", "trigger-environment-edit", "trigger-fire", "trigger-follow-up", "trigger-run-set", "zero-touch-group"]);
+  assert.deepEqual(ACTIONS.filter((a) => a.paid).map((a) => a.name).sort(), ["fleet-resume", "fleet-resume-deployment", "folder-task-again", "folder-task-create", "follow-up-again", "follow-up-resume", "host-canary", "model-pool-check", "package-canary", "parked-answer", "project-delete", "project-edit", "project-follow-ups", "question-answer", "queue-resume", "rerun", "resident-add", "resident-edit", "resident-message", "resident-restart", "resident-resume", "retry-all-failed", "retry-failed", "roadmap-update-now", "run-enqueue", "run-fork", "start-now", "starter-apply", "starter-upgrade", "steer", "task-create", "task-draft", "todo-report", "trigger-environment-edit", "trigger-fire", "trigger-follow-up", "trigger-run-set", "zero-touch-group"]);
   assert.deepEqual(ACTIONS.filter((a) => a.bulk).map((a) => a.name).sort(), ["cancel-all-held", "remove-all-failed", "retry-all-failed"]);
   assert.equal(BULK_MAX, RM.BULK_MAX, "the console's bulk bound is job-actions' own");
 });
@@ -476,7 +477,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "run-enqueue": ["folder", "flow", "task"], "standing-answer-add": ["title", "text", "projects", "repo", "runId"], "answer-draft-drop": ["runId", "draftRunId", "digest"],
     "model-role-edit": [...MODEL_ROLE_EDIT_FIELDS],
     "resident-add": [...RESIDENT_ENTRY_FIELDS], "resident-edit": [...RESIDENT_ENTRY_FIELDS], "resident-delete": [...RESIDENT_ENTRY_FIELDS], "fleet-chat-declare": [...RESIDENT_ENTRY_FIELDS],
-    "starter-apply": [...STARTER_APPLY_FIELDS], "starter-undo": [...STARTER_UNDO_FIELDS],
+    "starter-apply": [...STARTER_APPLY_FIELDS], "starter-undo": [...STARTER_UNDO_FIELDS], "starter-upgrade": [...STARTER_UPGRADE_FIELDS], "starter-rollback": [...STARTER_ROLLBACK_FIELDS],
     "trigger-environment-edit": ["index", "pageDigest", "flow", "provider", "model", "maxCostUsd", "maxSubscriptionUsd", "models", "fallbackModels", "modelSelection", "mcp", "packages", "excludeTools", "excludeExtensions", "excludeExtensionTools", "keyOrder"],
     "sandbox-prepare": ["repo", "index", "ref", "host", "pin"], "sandbox-pin": ["host", "id"], "sandbox-end": ["host", "id", "nonce", "containerId"], "device-remove": ["id"], "sessions-end-all": [], "sandbox-host-set": ["host", "target", "deployment", "nodePath", "cliPath", "shell"],
     "host-doctor": ["host"], "host-restart": ["host", "mode", "deadlineMin"], "receiver-restart": ["host"], "egress-start": ["host"], "host-leftover-remove": ["host", "name", "all"], "host-import-pi": ["host"], "host-upgrade": ["host", "version", "undo"], "host-pi-update": ["host"], "host-canary": ["host", "role", "model", "flow", "count", "capUsd"], "host-backup": ["host", "jobs", "sessions"], "host-restore": ["host", "backup", "jobs"],
@@ -530,7 +531,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
   // Issue #1309: a trigger's follow-ups and a project's opt-out of them; and one more of them, no more, or again, for one task.
   // Issue #1242: a council's settings, mandate, notes, the fleet chat's narrowing and its Undo.
   // Issue #1470: a To do reported, ticked, held until a day, and released. Issue #1359: an automation switched off, on, and named.
-  assert.equal(ACTIONS.length, 177 + SETUP_ACTION_NAMES.length);
+  assert.equal(ACTIONS.length, 179 + SETUP_ACTION_NAMES.length);
   for (const name of CONFIG_FIX_ACTIONS) FIELDS[name].push("becauseRun");
   assert.deepEqual(Object.keys(FIELDS).sort(), ACTIONS.map((a) => a.name).sort());
   for (const a of ACTIONS) {
@@ -564,6 +565,7 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     retried: "A retried job keeps the attempts it made, so the console does not remove it from its queue; once it runs, Cancel stops it.",
     rerunBefore: "Cancel the new run before it starts: the banner after it is queued offers it.",
     starterUndo: "Apply the starter again from Starters, with the answers you gave it: its own source was not a built-in one, or it was one of several undone together.",
+    starterRecord: "Nothing changes but the ledger, which now says what was written; there is nothing to roll back to.",
     rerunUnnamed: "The console could not name the run it queued, so this banner offers no Undo.",
     cancelled: "A cancelled run stays cancelled; re-run it from its run page (a re-run is paid).",
     held: "The job leaves its queue; a redelivery of the same event queues it again.",
@@ -617,8 +619,11 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["resident-add", { plan: { name: "desk", inverseBody: { name: "desk" } } }, twice("Delete resident desk again"), { action: "resident-delete", body: { name: "desk" } }, "Add desk", "Added resident desk; its worker starts it on its next tick"],
     ["resident-edit", { plan: { name: "desk", inverseBody: { name: "desk", dayHoldUsd: "1", expectedDigest: "a".repeat(64) } } }, twice("Restore desk's previous entry; refused if it changed since"), { action: "resident-edit", body: { name: "desk", dayHoldUsd: "1", expectedDigest: "a".repeat(64) } }, "Change desk", "Changed resident desk; its worker restarts it"],
     ["resident-delete", { plan: { name: "desk", inverseBody: { name: "desk", purpose: "p" } } }, twice("Add resident desk back as it was"), { action: "resident-add", body: { name: "desk", purpose: "p" } }, "Delete resident", "Deleted resident desk; its worker stops it on its next tick"],
-    ["starter-apply", { plan: { names: ["dev-light"], inverseBody: { names: ["dev-light"] } } }, twice("Undo dev-light: removes what it added, keeping anything changed since"), { action: "starter-undo", body: { names: ["dev-light"] } }, "Add the starter", "Added dev-light; the worker loads its triggers and starts its desks on its next tick"],
+    ["starter-apply", { plan: { names: ["dev-light"], labels: ["Light dev help"], inverseBody: { names: ["dev-light"] } } }, twice("Undo Light dev help: removes what it added, and nothing else"), { action: "starter-undo", body: { names: ["dev-light"] } }, "Apply Light dev help", "Added dev-light; the worker loads its triggers and starts its desks on its next tick"],
     ["starter-undo", { plan: { names: ["dev-light"], inverseBody: { starters: [{ name: "dev-light" }], folder: "/srv/web" } } }, twice("Apply dev-light again with the same answers"), { action: "starter-apply", body: { starters: [{ name: "dev-light" }], folder: "/srv/web" } }, "Undo the starter", "Undid dev-light"],
+    ["starter-upgrade", { summary: ["Upgrade Light dev help to 5.8.0"], plan: { name: "dev-light", label: "Light dev help", to: "5.8.0", inverseBody: { name: "dev-light" } } }, twice("Roll back, one step"), { action: "starter-rollback", body: { name: "dev-light" } }, "Upgrade Light dev help", "Upgraded Light dev help; the worker loads its triggers on its next tick"],
+    ["starter-upgrade", { summary: ["Record what Light dev help wrote"], plan: { name: "dev-light", label: "Light dev help", to: "5.7.9", inverseBody: null } }, twice("Nothing changes but the ledger, which now says what was written; there is nothing to roll back to."), null, "Record Light dev help", "Recorded Light dev help; the worker loads its triggers on its next tick"],
+    ["starter-rollback", { plan: { name: "dev-light", label: "Light dev help", to: "5.7.9" } }, twice("Upgrade it again"), { action: "starter-upgrade", body: { name: "dev-light" } }, "Roll back Light dev help", "Rolled back Light dev help to 5.7.9; nothing older is kept"],
     ["fleet-chat-declare", { plan: { name: "fleet-chat", inverseBody: { name: "fleet-chat" } } }, twice("Switch the fleet chat off again (delete its entry)"), { action: "resident-delete", body: { name: "fleet-chat" } }, "Switch on the fleet chat", "Switched on the fleet chat; its worker starts it on its next tick"],
     ["model-role-edit", { plan: { scope: "default", role: "editor", inverseBody: { scope: "default", role: "editor", entry: "openai/old", expectedEntry: "openai/new" } }, payload: { body: { scope: "default", role: "editor" } } }, twice("Restore the previous mapping for default/editor; another role edit is refused if this mapping has changed"), { action: "model-role-edit", body: { scope: "default", role: "editor", entry: "openai/old", expectedEntry: "openai/new" } }, "Save role mapping", "Changed model role default/editor; no run was started"],
     ["trigger-environment-edit", { plan: { row: "trigger row 3", undo: "Put trigger row 3 back as it was", inverse: { action: "trigger-environment-edit", body: { index: 2, pageDigest: "a".repeat(64), mcp: null } } } }, twice("Put trigger row 3 back as it was"), { action: "trigger-environment-edit", body: { index: 2, pageDigest: "a".repeat(64), mcp: null } }, "Confirm: change trigger row 3", "Changed trigger row 3 in this host's triggers file; no run was started"],
@@ -961,7 +966,7 @@ function goldenForms() {
         for (const [, value, key, action] of rows) forms.push({ structured: null, file: `${f} (${value})`, action, names: [...shared, key, ...boxes.filter((b) => b[1] === value).flatMap((b) => [...b[2].matchAll(/\sname="([^"]+)"/g)].map((n) => n[1]))] });
         continue;
       }
-      forms.push({ structured: /data-structured="(priorities|envelope|trigger|resolver|starter)"/.exec(m[0])?.[1] ?? null, file: String(f), action: m[1], // A row of a request's form (issue #1357) is a radio named for its group: `bodyOf` sends its value under its `data-key`,
+      forms.push({ structured: /data-structured="(priorities|envelope|trigger|resolver|starter|starter-upgrade)"/.exec(m[0])?.[1] ?? null, file: String(f), action: m[1], // A row of a request's form (issue #1357) is a radio named for its group: `bodyOf` sends its value under its `data-key`,
       // or nothing for the row whose words are the answer.
       names: [...m[2].matchAll(/<(?:input|select|textarea|button)\b[^>]*\sname="([^"]+)"[^>]*>/g)].flatMap((n) => (/ type="radio"/.test(n[0]) ? (/ data-key="([^"]+)"/.exec(n[0])?.[1] ?? []) : [n[1]])) });
     }
@@ -977,12 +982,20 @@ test("every form a golden draws names a known action and sends only fields that 
   for (const { file, action, names, structured } of forms) {
     const a = ACTIONS.find((x) => x.name === action);
     assert.ok(a, `${file}: form[data-action="${action}"] is an action`);
-    const sent = structured === "starter" ? ["starters", ...names.filter((n) => ["source", "forge", "repo", "folder"].includes(n))] : structured === "trigger" ? ["trigger"] : structured === "priorities" ? ["projects", "validDays"] : structured === "envelope" ? ["envelope"] : structured === "resolver" ? names.filter((n) => n !== "kind" && (action === "secret-bundle-add" || n !== "format")) : names;
+    const sent = structured === "starter" ? ["starters", ...names.filter((n) => ["source", "forge", "repo", "folder"].includes(n))] : structured === "starter-upgrade" ? ["name", ...names.filter((n) => n === "source"), ...(names.some((n) => n === "replaceAll" || n.startsWith("replace:")) ? ["replace"] : []), ...(names.some((n) => n === "includeAll" || n.startsWith("include:")) ? ["include"] : [])] : structured === "trigger" ? ["trigger"] : structured === "priorities" ? ["projects", "validDays"] : structured === "envelope" ? ["envelope"] : structured === "resolver" ? names.filter((n) => n !== "kind" && (action === "secret-bundle-add" || n !== "format")) : names;
     if (structured) {
       // Issue #1193: a starter's form packs its name, its parts left out and added, and its cap into one starter.
       if (structured === "starter") {
         assert.equal(action, "starter-apply");
-        for (const name of names) assert.ok(["name", "source", "forge", "repo", "folder", "capUsd"].includes(name) || /^(?:leave|include):[a-z0-9-]+$/.test(name), `${file}: structured ${name} is packed by bodyOf`);
+        // Issue #1359: the card's Parts, a box per part beside the list of each kind, which bodyOf turns into leaveOut and include.
+        for (const name of names) assert.ok(["name", "source", "forge", "repo", "folder", "capUsd", "parts"].includes(name) || /^(?:leave|include|part):[a-z0-9-]+$/.test(name), `${file}: structured ${name} is packed by bodyOf`);
+        for (const n of sent) assert.ok(a.fields.includes(n), `${file}: ${action} sends ${n}, which it does not take`);
+        continue;
+      }
+      // Issue #1324: an upgrade's form packs the files whose edit to replace and the parts to add.
+      if (structured === "starter-upgrade") {
+        assert.equal(action, "starter-upgrade");
+        for (const name of names) assert.ok(["name", "source", "replaceAll", "includeAll"].includes(name) || /^replace:(?:starter\.json|README\.md|(?:skills|desk)\/[a-z0-9-]+\/[A-Za-z0-9._-]+)$/.test(name) || /^include:[a-z0-9-]+$/.test(name), `${file}: structured ${name} is packed by bodyOf`);
         for (const n of sent) assert.ok(a.fields.includes(n), `${file}: ${action} sends ${n}, which it does not take`);
         continue;
       }
@@ -10526,7 +10539,8 @@ test("a starter through the ticket, audit and CAS pipeline: every file in the pr
   const p = await c.act("starter-apply", body);
   assert.equal(p.status, 200, p.text);
   assert.deepEqual(JSON.parse(read(paths.triggersPath)).triggers, [], "a preview writes nothing");
-  assert.match(p.json().summary.join(" "), /Add the starter Founder weekly.*in project founder-weekly with a day cap of \$1/);
+  assert.match(p.json().summary.join(" "), /Apply Founder weekly Adds 1 rule, the always-on automation founder-weekly-desk and the project founder-weekly, with a day cap of \$1\.00/);
+  assert.equal(p.json().paid, true, "it can spend from its first start");
   assert.match(p.json().html, /starters\/founder-weekly\/skills\/state-of-things\/SKILL\.md/);
   const applied = await c.both("starter-apply", body);
   assert.equal(applied.confirm.status, 200, applied.confirm.text);
@@ -10546,6 +10560,44 @@ test("a starter through the ticket, audit and CAS pipeline: every file in the pr
   assert.equal(back.action, "starter-apply");
   assert.equal((await c.both(back.action, back.body)).confirm.status, 200, "Undo's Undo applies it again");
   assert.equal(JSON.parse(read(paths.triggersPath)).triggers.length, 1);
+});
+
+test("a starter's upgrade and its roll back through the ticket, audit and CAS pipeline: the paid preview with what it may do more of, Roll back as its Undo and the upgrade as Roll back's (issue #1324)", async (t) => {
+  const { dir, paths } = deployment();
+  t.after(() => rmSync(`${dir}.residents`, { recursive: true, force: true }));
+  writeFileSync(paths.triggersPath, `${JSON.stringify({ version: 17, modelRoles: { default: { strong: { model: "anthropic/claude-sonnet-5-5" }, cheap: { model: "anthropic/claude-haiku-5-5" } } }, triggers: [] }, null, 2)}\n`);
+  const work = tempDir("console-starter-work-");
+  mkdirSync(join(work, ".git"));
+  const image = `ghcr.io/edgehero/pi-job@sha256:${"e".repeat(64)}`;
+  let shipped = builtinStarters();
+  const starters = createStarterActions({ paths, now: () => T0, readHosts: async () => ({ hosts: [{ name: "mini1", imageRepoDigests: [image] }] }), workerName: "mini1", builtins: () => shipped, release: "5.7.9" });
+  const c = await start({ paths, a: { starters } });
+  assert.equal((await c.both("starter-apply", { starters: [{ name: "founder-weekly" }], folder: work })).confirm.status, 200);
+  assert.equal((await c.act("starter-upgrade", { name: "founder-weekly" })).status, 200, "an upgrade to the same copy says it is up to date");
+  assert.match((await c.act("starter-upgrade", { name: "founder-weekly" })).text, /up to date with 5\.7\.9/);
+  // The next release's founder-weekly costs more per run.
+  const fw = shipped.find((s) => s.name === "founder-weekly");
+  const doc = JSON.parse(fw.files.find((f) => f.path === "starter.json").text);
+  doc.parts[0].trigger.run.maxCostUsd = String(Number(doc.parts[0].trigger.run.maxCostUsd) + 0.5);
+  const files = fw.files.map((f) => (f.path === "starter.json" ? { path: f.path, text: `${JSON.stringify(doc, null, 2)}\n` } : f));
+  shipped = [...shipped.filter((s) => s.name !== "founder-weekly"), { name: "founder-weekly", ...starterFromFiles(files) }];
+  assert.equal((await c.act("starter-upgrade", { name: "founder-weekly" }, await c.cookieFor(AGENT_TOKEN))).status, 403, "a person's in the console alone");
+  const p = await c.act("starter-upgrade", { name: "founder-weekly" });
+  assert.equal(p.status, 200, p.text);
+  assert.equal(p.json().paid, true, "it can spend from its first start");
+  assert.match(p.json().html, /<h4 class="wf-h4">What it may do more of<\/h4><ul class="confirm__list"><li>A higher cap: weekly may cost up to/);
+  assert.match(p.json().html, /<div class="diff"><div class="diff__h">/, "the diffs are markup, never escaped text");
+  const up = await c.both("starter-upgrade", { name: "founder-weekly" });
+  assert.equal(up.confirm.status, 200, up.confirm.text);
+  assert.equal(lastWrite(c).kind, "starter-upgrade");
+  assert.equal(JSON.parse(read(paths.triggersPath)).triggers[0].run.maxCostUsd, doc.parts[0].trigger.run.maxCostUsd);
+  const inverse = up.confirm.json().change.inverse;
+  assert.deepEqual(inverse, { action: "starter-rollback", body: { name: "founder-weekly" } });
+  const back = await c.both(inverse.action, inverse.body);
+  assert.equal(back.confirm.status, 200, back.confirm.text);
+  assert.equal(lastWrite(c).kind, "starter-rollback");
+  assert.notEqual(JSON.parse(read(paths.triggersPath)).triggers[0].run.maxCostUsd, doc.parts[0].trigger.run.maxCostUsd);
+  assert.deepEqual(back.confirm.json().change.inverse, { action: "starter-upgrade", body: { name: "founder-weekly" } });
 });
 
 test("a fleet chat proposal of a resident's entry sets no person-only field, at any depth or spelling, and gives only a desk's command (issue #1193)", () => {

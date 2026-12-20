@@ -3,6 +3,8 @@
  *
  *   folder:/abs/path                          a folder on this computer, read by `readStarterFolder`
  *   github:owner/repo@<40 hex>[:sub/path]     a GitHub repository at one commit, fetched once from codeload.github.com
+ *   ...#sha256:<64 hex>                       either, held to the digest of the files read (issue #1324): a read of other
+ *                                             files is refused, and nothing is written
  *
  * The repository's archive is fetched at the preview, bounded in time and bytes, unpacked in memory by a reader that
  * refuses every link and every path outside the starter, and its files ride the ticket: the Confirm writes exactly the
@@ -15,19 +17,33 @@ export const GITHUB_STARTER_MAX_BYTES = 5 * 1024 * 1024;
 export const GITHUB_STARTER_UNPACKED_MAX_BYTES = 16 * 1024 * 1024;
 export const GITHUB_STARTER_TIMEOUT_MS = 15_000;
 const SOURCE_RE = /^github:([A-Za-z0-9_.-]{1,100})\/([A-Za-z0-9_.-]{1,100})@([0-9a-f]{40})(?::([A-Za-z0-9_-]{1,64}(?:\/[A-Za-z0-9_-]{1,64}){0,7}))?$/;
+/** A pin of the files' digest at a source's end (issue #1324): `starterFilesDigestOf`'s, which the ledger keeps as `filesDigest`. */
+const PIN_RE = /#sha256:([0-9a-f]{64})$/;
+/** What came after the `@` where it is not a commit: a branch, a tag or a short sha, named in the refusal. */
+const NOT_A_COMMIT_RE = /^github:[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}@([^:#\s]{1,100})/;
 const STARTER_PATH_RE = /^(starter\.json|README\.md|(skills|desk)\/[a-z][a-z0-9-]{0,63}\/[A-Za-z0-9._-]{1,64})$/;
 
-/** `{ kind: "folder", path }`, `{ kind: "github", owner, repo, sha, subpath }`, or `{ refused }`. */
+/**
+ * `{ kind: "folder", path, digest }`, `{ kind: "github", owner, repo, sha, subpath, digest }`, or `{ refused }`. `digest` is the
+ * `sha256:<hex>` the source pins after `#sha256:`, or null.
+ */
 export function parseStarterSource(source) {
   if (typeof source !== "string") return { refused: "A starter's source is folder:<absolute path> or github:<owner>/<repo>@<commit>." };
-  if (source.startsWith("folder:")) {
-    const path = source.slice(7);
+  const pin = PIN_RE.exec(source);
+  const digest = pin ? `sha256:${pin[1]}` : null;
+  const bare = pin ? source.slice(0, pin.index) : source;
+  if (bare.startsWith("folder:")) {
+    const path = bare.slice(7);
     if (!path.startsWith("/") || path.includes("\0") || path.length > 1024 || path.split("/").includes("..")) return { refused: "A starter folder is an absolute path." };
-    return { kind: "folder", path };
+    return { kind: "folder", path, digest };
   }
-  const m = SOURCE_RE.exec(source);
-  if (!m || m[1].startsWith(".") || m[2].startsWith(".")) return { refused: "A repository starter is github:<owner>/<repo>@<the full 40 character commit>, with :<folder> when the starter is in one." };
-  return { kind: "github", owner: m[1], repo: m[2], sha: m[3], subpath: m[4] ?? "" };
+  const m = SOURCE_RE.exec(bare);
+  if (!m || m[1].startsWith(".") || m[2].startsWith(".")) {
+    const named = NOT_A_COMMIT_RE.exec(bare)?.[1] ?? null;
+    if (named !== null && !/^[0-9a-f]{40}$/.test(named)) return { refused: `${named} is not a commit: name all 40 characters of one, so what you read is what runs. A branch or a tag is never taken.` };
+    return { refused: "A repository starter is github:<owner>/<repo>@<the full 40 character commit>, with :<folder> when the starter is in one." };
+  }
+  return { kind: "github", owner: m[1], repo: m[2], sha: m[3], subpath: m[4] ?? "", digest };
 }
 
 /** The body, read to its end or refused past `max` bytes. */

@@ -51,8 +51,10 @@ test("dev-team on a repository and its clone: one preview writes nothing, one Co
   assert.ok(out.payload, out.refusal);
   assert.equal(fs.readFileSync(d.paths.triggersPath, "utf8"), before, "a preview writes nothing");
   assert.equal(fs.existsSync(join(d.deploy, "starters")), false);
-  assert.match(out.summary.join(" "), /Add the starter Dev team.*6 triggers and the desk dev-team-triage, in project dev-team with a day cap of \$30/);
-  assert.deepEqual(out.diffs.map((x) => x.file), ["triggers.json (added entries)", "projects.json", "scoped-limits.json (rows)", "starters/ (new files)"]);
+  assert.deepEqual(out.summary.slice(0, 3), ["Apply Dev team", "Adds 6 rules, the always-on automation dev-team-triage and the project dev-team, with a day cap of $30.00", "It can spend from its first start: tidy, on its schedule, learn-rules, on its schedule and dev-team-triage, all day. Each run holds its own cap first"]);
+  assert.deepEqual(out.summary.slice(-2), ["Its skills go to starters/dev-team on this computer. A worker on another machine that runs them needs the same folder", "Nothing of the same name exists, so nothing is overwritten"]);
+  assert.deepEqual(out.diffs.map((x) => x.file), ["triggers.json: 6 rules and an always-on automation added", "projects.json: 1 project added", "scoped-limits.json: its day cap"]);
+  assert.deepEqual(out.files.map((f) => f.path), builtinStarters().find((x) => x.name === "dev-team").files.map((f) => `starters/dev-team/${f.path}`), "every file it writes, each in full");
   const res = await a.apply(out, PERSON);
   assert.deepEqual(res, { ok: true, applied: ["dev-team"] });
   const doc = d.read(d.paths.triggersPath);
@@ -167,7 +169,7 @@ test("the Confirm re-checks each file it read, and a refused later write takes b
 test("an outside starter is a person's: a folder is read with its guards, a repository at one commit through a bounded fetch, and the fleet chat proposes neither (#1193)", async () => {
   assert.match(starterProposalRefusal({ source: "github:a/b@" + "0".repeat(40) }), /yours to add/);
   assert.equal(starterProposalRefusal({}), null);
-  assert.deepEqual(parseStarterSource(`github:acme/starters@${"a".repeat(40)}:ops/tiny`), { kind: "github", owner: "acme", repo: "starters", sha: "a".repeat(40), subpath: "ops/tiny" });
+  assert.deepEqual(parseStarterSource(`github:acme/starters@${"a".repeat(40)}:ops/tiny`), { kind: "github", owner: "acme", repo: "starters", sha: "a".repeat(40), subpath: "ops/tiny", digest: null });
   for (const bad of ["github:acme/starters@main", "github:acme/starters", `github:../x@${"a".repeat(40)}`, "folder:relative", "folder:/a/../b", "https://example.com"]) assert.ok(parseStarterSource(bad).refused, bad);
   const d = deployment();
   const src = join(d.dir, "tiny");
@@ -179,7 +181,7 @@ test("an outside starter is a person's: a folder is read with its guards, a repo
   assert.equal((await d.actions().preview("starter-apply", body, { ...PERSON, asked: { chat: "c1" } })).status, 403);
   const out = await d.actions().preview("starter-apply", body, PERSON);
   assert.match(out.summary.join(" "), new RegExp(`Not part of this release: folder:${src}. Read every file below`));
-  assert.ok(out.diffs.some((x) => x.file === "starters/ (every file, from outside this release)" && x.after.includes("a night pass over the folder")));
+  assert.ok(out.files.some((x) => x.path === "starters/tiny/skills/night/SKILL.md" && x.text.includes("a night pass over the folder")), "every file in full");
 
   // The same starter in a repository archive, as codeload serves it: a pax global header, a root folder, a subfolder.
   const tar = tarOf([["pax_global_header", "52 comment=" + "a".repeat(40) + "\n", "g"], ["starters-aaa/", "", "5"], ["starters-aaa/LICENSE", "MIT"], ["starters-aaa/ops/tiny/starter.json", JSON.stringify(tiny)], ["starters-aaa/ops/tiny/skills/night/SKILL.md", "---\nname: night\ndescription: a night pass over the folder for the test\n---\n"]]);
@@ -365,4 +367,40 @@ test("a version 1 ledger, as 5.6.0 wrote it, still undoes as before: what is as 
   assert.match(kept.out.summary.join(" "), /Removes 2 triggers.*Kept: trigger 2 \(changed since dev-light added it\); starters\/dev-light\/, which a kept entry still uses/);
   assert.deepEqual(e.read(e.paths.triggersPath).triggers.map((t) => t.run.flow), ["answer"]);
   assert.ok(fs.existsSync(e.at("/srv/pi/deploy/starters/dev-light/skills/answer/SKILL.md")));
+});
+
+test("an outside starter's preview names the digest of what it read, a source that pins another is refused with nothing written, and a branch or a tag never reads (#1324)", async () => {
+  assert.deepEqual(parseStarterSource(`github:acme/starters@${"a".repeat(40)}:ops/tiny#sha256:${"9".repeat(64)}`), { kind: "github", owner: "acme", repo: "starters", sha: "a".repeat(40), subpath: "ops/tiny", digest: `sha256:${"9".repeat(64)}` });
+  assert.deepEqual(parseStarterSource(`folder:/srv/tiny#sha256:${"9".repeat(64)}`), { kind: "folder", path: "/srv/tiny", digest: `sha256:${"9".repeat(64)}` });
+  assert.equal(parseStarterSource("github:acme/starters@main").refused, "main is not a commit: name all 40 characters of one, so what you read is what runs. A branch or a tag is never taken.");
+  assert.match(parseStarterSource("github:acme/starters@v1.2.0:ops").refused, /^v1\.2\.0 is not a commit/);
+  assert.match(parseStarterSource(`github:acme/starters@${"a".repeat(12)}`).refused, /is not a commit: name all 40 characters/, "a short sha is not one either");
+  assert.ok(parseStarterSource(`github:acme/starters@${"a".repeat(40)}#sha256:abc`).refused, "a pin is the whole digest");
+  const d = deployment();
+  const tiny = { version: 1, name: "tiny", label: "Tiny", summary: "One schedule.", typicalDayUsd: "0.1", cap: { dayUsd: "1" }, roles: ["cheap"], where: ["folder"], parts: [{ key: "night", where: "folder", trigger: { on: { type: "cron", pattern: "0 3 * * *" }, run: { kind: "local", folder: "{{folder}}", flow: "night", task: "A night pass.", skillsDir: "{{skillsDir}}", model: "role:cheap", maxCostUsd: "0.1" } } }] };
+  const files = [{ path: "starter.json", text: JSON.stringify(tiny) }, { path: "skills/night/SKILL.md", text: "---\nname: night\ndescription: a night pass over the folder for the test\n---\n" }];
+  const digest = byHand(files);
+  const fetchFn = async () => new Response(gzipSync(tarOf(files.map((f) => [`r/${f.path}`, f.text]))), { status: 200 });
+  const sha = "c".repeat(40);
+  const body = (source) => ({ starters: [{ name: "tiny" }], source, folder: d.work });
+  const out = await d.actions({ fetchFn }).preview("starter-apply", body(`github:acme/starters@${sha}`), PERSON);
+  assert.ok(out.payload, out.refusal);
+  assert.ok(out.summary.includes(`Its digest: ${digest}, over 2 files. Give it to a second reader: the same digest means the same files, and github:acme/starters@${sha}#${digest} holds a later read to it.`));
+  const held = await d.actions({ fetchFn }).preview("starter-apply", body(`github:acme/starters@${sha}#${digest}`), PERSON);
+  assert.ok(held.summary.some((l) => l.endsWith("and this one is the digest the source names.")));
+  const other = `sha256:${"7".repeat(64)}`;
+  const refused = await d.actions({ fetchFn }).preview("starter-apply", body(`github:acme/starters@${sha}#${other}`), PERSON);
+  assert.equal(refused.refusal, `The starter from github:acme/starters@${sha} was refused: the files read are ${digest.slice(0, 19)}…, and the source names sha256:777777777777…. Nothing was written.`);
+  assert.equal(refused.status, 409);
+  assert.equal(fs.existsSync(join(d.deploy, "starters")), false, "nothing was written");
+  // Applied with its pin, the ledger keeps the source as typed; a newer commit of it is typed, and a branch is refused there too.
+  await d.actions({ fetchFn }).apply(held, PERSON);
+  assert.equal(d.read(join(d.deploy, "starters", "tiny", "applied.json")).source, `github:acme/starters@${sha}#${digest}`);
+  assert.match((await d.actions({ fetchFn }).preview("starter-upgrade", { name: "tiny" }, PERSON)).refusal, /Type the new commit of tiny/);
+  assert.match((await d.actions({ fetchFn }).preview("starter-upgrade", { name: "tiny", source: "github:acme/starters@main" }, PERSON)).refusal, /main is not a commit/);
+  assert.match((await d.actions({ fetchFn }).preview("starter-upgrade", { name: "tiny", source: `github:acme/other@${"d".repeat(40)}` }, PERSON)).refusal, /its upgrade is a commit of that repository and folder/);
+  assert.match((await d.actions({ fetchFn }).preview("starter-upgrade", { name: "tiny", source: `github:acme/starters@${"d".repeat(40)}#${other}` }, PERSON)).refusal, /the files read are .*and the source names sha256:777777777777…\. Nothing was written\./);
+  const same = await d.actions({ fetchFn }).preview("starter-upgrade", { name: "tiny", source: `github:acme/starters@${"d".repeat(40)}` }, PERSON);
+  assert.match(same.unchanged, /up to date with dddddd/, "the same files at a newer commit change nothing");
+  assert.equal((await d.actions({ fetchFn }).preview("starter-upgrade", { name: "tiny", source: `github:acme/starters@${"d".repeat(40)}` }, { ...PERSON, asked: { chat: "c1" } })).status, 403, "an outside starter's upgrade is a person's");
 });

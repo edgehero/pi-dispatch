@@ -521,6 +521,18 @@ page names no machine it has not heard from. Doctor also says, as older state, w
 the line goes once an upgrade records the ledger. Rolling a worker back stops its list; the console then reads that machine
 as not known.
 
+## Next release: starters that upgrade and roll back
+
+An applied starter has a state, and Upgrade and Roll back on its own page ([starters](starters.md#upgrading-one)); Apply a
+starter is drawn from the WorkAutomations card. All of it is the console's: no worker, receiver or job image needs its release,
+and nothing changes for a starter until a person confirms an upgrade. An upgrade writes the ledger at version 2 with the state
+`upgrading` while it works, and keeps what it replaced in `starters/<name>/.previous/`, which no worker reads (a dot folder,
+skipped by every read of a starter's files). Rolling the console back leaves both: an earlier console reads the ledger, says
+its state word as it is, and its Undo removes the starter with its `.previous/`. An upgrade's preview and an apply's are paid
+acts now, as a schedule or a page it keeps can spend from its first start, and the audit log names them `starter-upgrade` and
+`starter-rollback` under the rows it already has. Undo now takes back a starter's day cap after another starter's apply
+rewrote the limits file, where it kept it as changed before.
+
 ## 5.7.8: a draft is never ready to merge, and a receipt whose post failed is tried again
 
 5.7.8 ships everything since 5.7.7: issue #1520 (pull request #1521), issue #1522 (pull request #1523) and the first part
@@ -3588,6 +3600,8 @@ refusal reasons are described [above](#533-trigger-merge-permission); no existin
   [Updates](console.md#updates).
 - [zero-touch.md](zero-touch.md#what-the-numbers-can-prove): tracking starts with the release that records it.
 - [notifications.md](notifications.md): what changes with nothing configured.
+- [starters.md](starters.md#upgrading-one): a ledger from 5.6.0 to 5.7.8, which its upgrade records, and
+  [each machine's copy](starters.md#each-machines-copy), which a machine's doctor names once it runs this release.
 - [lifecycle-feed.md](lifecycle-feed.md#upgrading): the worker, the receiver and the console together.
 - [work.md](work.md#upgrading): a mixed fleet lists only the runs that ended on upgraded hosts.
 

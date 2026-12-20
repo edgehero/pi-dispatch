@@ -291,3 +291,42 @@ test("a council run reads as the council it was, and never as a project's settin
   assert.equal(settings.mode, "shadow");
   assert.ok(!JSON.stringify(settings).includes("PRIVATE"));
 });
+
+test("an agent token reads the starters as counts and closed words, never a name, a source, a path or a file (#1324)", async () => {
+  const { agentReadProjection, agentStarters, AGENT_STARTER_STATES } = await import("../src/agent-read.mjs");
+  const { APPLIED_STARTER_STATES } = await import("../src/starter-upgrade.mjs");
+  assert.deepEqual(AGENT_STARTER_STATES, APPLIED_STARTER_STATES, "the agent's copy counts the states the page draws");
+  const view = {
+    builtins: [{ name: "dev-light", label: "Light dev help", readme: "SECRET README", parts: [{ key: "fix", flow: "fix" }] }],
+    applied: [
+      { name: "dev-light", state: "applied", source: "builtin", release: "5.7.9", filesDigest: `sha256:${"a".repeat(64)}`, copy: { states: ["differs", "newer"], differsOn: ["build3"], edited: ["skills/answer/SKILL.md"] } },
+      { name: "oncall", state: "partial", source: "github", commit: "c".repeat(40), copy: { states: ["current"] } },
+    ],
+    appliedView: { name: "dev-light", upgrade: { files: [{ path: "skills/fix/SKILL.md", before: "SECRET FLOW", after: "SECRET FLOW 2" }] } },
+  };
+  const got = agentReadProjection({ starters: view }).starters;
+  assert.deepEqual(got, { agent: true, counts: { builtins: 1, applied: 2, partial: 1, differs: 1, newer: 0, edited: 0, current: 1, unknown: 0 } });
+  assert.doesNotMatch(JSON.stringify(got), /dev-light|oncall|SECRET|build3|sha256|skills\//);
+  assert.equal(agentStarters(null), undefined);
+});
+
+test("dispatch_automation's starters section is counts for an agent token, and the names a person's chat reads (#1324)", async () => {
+  const { automationForChat } = await import("../src/chat-reads.mjs");
+  const galleryView = () => ({ builtins: [{ name: "dev-light", label: "Light dev help", summary: "s", cap: { dayUsd: "10" }, typicalDayUsd: "4", roles: [], where: [], parts: [], residents: [] }], applied: [{ name: "dev-light", state: "applied", copy: { states: ["newer", "edited"], newer: { release: "5.8.0", files: 5, parts: 4 } } }] });
+  const { section, ...agent } = await automationForChat({ section: "starters" }, { starters: { galleryView } }, { role: "agent" });
+  assert.equal(section, "starters");
+  assert.deepEqual(agent, { agent: true, counts: { builtins: 1, applied: 1, partial: 0, differs: 0, newer: 1, edited: 0, current: 0, unknown: 0 } });
+  const person = await automationForChat({ section: "starters" }, { starters: { galleryView } }, { role: "operator" });
+  assert.deepEqual(person.applied, [{ name: "dev-light", state: "applied", copy: ["newer", "edited"], newer: { release: "5.8.0", files: 5, parts: 4 } }], "which to propose upgrading");
+});
+
+test("the starters pages, loaded for an agent token, say how many are applied and in which state, and name none (#1324)", async () => {
+  const { startersPage } = await import("./helpers/starters-goldens.mjs");
+  const page = await startersPage("starters", { role: "agent" });
+  assert.ok(page.includes("An agent token reads counts only: 4 starters applied here of 9 built in; 1 differs on a machine, 2 up to date and 1 not known."));
+  const shown = page.slice(page.indexOf('id="p-wau-applied"'));
+  assert.doesNotMatch(shown, /Light dev help|dev-light|oncall|founder-weekly|build3|sha256:/);
+  const one = await startersPage("starter", { role: "agent", query: "name=dev-light" });
+  assert.match(one, /An agent token reads counts only/);
+  assert.doesNotMatch(one.slice(one.indexOf('id="p-wau-upgrade"')), /Upgrade Light dev help|skills\/fix|Roll back Light/);
+});

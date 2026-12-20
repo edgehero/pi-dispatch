@@ -34,14 +34,17 @@ import { join } from "node:path";
 import { roleEntriesFor } from "@edgehero/pi-dispatch/model-roles";
 import { RESERVED_PROJECT_IDS, parseProjects } from "@edgehero/pi-dispatch/projects";
 import { parseScopedLimits } from "@edgehero/pi-dispatch/scoped-limits";
-import { BUILTIN_STARTERS_RELEASE, STARTER_LEDGER_FILE, STARTER_LEDGER_VERSION, STARTER_NAME_RE, builtinStarters, readStarterFolder, resolveStarter, starterFilesDigestOf, starterFilesOf, starterFromFiles, startersDirOf } from "@edgehero/pi-dispatch/starter-format";
+import { BUILTIN_STARTERS_RELEASE, STARTER_LEDGER_FILE, STARTER_LEDGER_VERSION, STARTER_NAME_RE, builtinStarters, readAppliedStarterFiles, readStarterFolder, resolveStarter, starterFilesDigestOf, starterFilesOf, starterFromFiles, startersDirOf } from "@edgehero/pi-dispatch/starter-format";
 import { parseTriggersDocument } from "@edgehero/pi-dispatch/triggers";
 import { triggersFileText, writeTriggers } from "@edgehero/pi-dispatch/triggers-file";
 import { planProjectsWrite, writeInputs, writeProjects, writeScopedLimits } from "./read-model.mjs";
 import { defaultFolderOf, defaultImageOf, defaultEgressOf } from "./resident-plans.mjs";
 import { fetchGithubStarter, parseStarterSource } from "./starter-sources.mjs";
+import { PREVIOUS_DIR, STARTER_ROLLBACK_FIELDS, STARTER_UPGRADE_FIELDS, appliedStateOf, createStarterChanges, limitRowAsWritten } from "./starter-upgrade.mjs";
 
-export const STARTER_ACTIONS = Object.freeze(["starter-apply", "starter-undo"]);
+export { STARTER_ROLLBACK_FIELDS, STARTER_UPGRADE_FIELDS };
+/** Issue #1324: an applied starter's upgrade and its roll back, one step, beside the apply and the undo. */
+export const STARTER_ACTIONS = Object.freeze(["starter-apply", "starter-undo", "starter-upgrade", "starter-rollback"]);
 /** What a form, the setup questions or a fleet chat card sends for an apply. */
 export const STARTER_APPLY_FIELDS = Object.freeze(["starters", "source", "forge", "repo", "folder"]);
 export const STARTER_UNDO_FIELDS = Object.freeze(["names"]);
@@ -190,10 +193,13 @@ export function createStarterActions({ paths, env = {}, fs = nodeFs, now = Date.
     if (parsed.refused) return refuse(parsed.refused);
     const read = parsed.kind === "folder" ? readStarterFolder(parsed.path, { fs }) : await fetchGithubStarter(parsed, { fetchFn });
     if (read.refused) return refuse(`The starter from ${source} was refused: ${read.refused}.`, 409);
+    // Issue #1324: what was read, by one digest a second reader can hold it to, and a source that pins one refused on any other.
+    const filesDigest = starterFilesDigestOf(read.files);
+    if (parsed.digest !== null && parsed.digest !== filesDigest) return refuse(`The starter from ${source.replace(/#sha256:[0-9a-f]{64}$/, "")} was refused: the files read are ${filesDigest.slice(0, 19)}…, and the source names ${parsed.digest.slice(0, 19)}…. Nothing was written.`, 409);
     const got = starterFromFiles(read.files);
     if (got.refused) return refuse(`The starter from ${source} was refused: ${got.refused}.`, 409);
     if (got.doc.name !== item.name) return refuse(`The starter from ${source} is named ${got.doc.name}, not ${item.name}.`, 409);
-    return { doc: got.doc, files: got.files, source, ...(parsed.kind === "github" ? { commit: parsed.sha } : {}) };
+    return { doc: got.doc, files: got.files, source, filesDigest, ...(parsed.kind === "github" ? { commit: parsed.sha } : {}) };
   }
 
   async function previewApply(body, ctx) {
@@ -353,18 +359,27 @@ export function createStarterActions({ paths, env = {}, fs = nodeFs, now = Date.
       if (judged.invalid) return refuse(`scoped-limits.json would refuse it: ${judged.invalid}`, 409);
     }
     const expect = writeInputs({ paths: [paths.triggersPath, paths.projectsFile, paths.scopedLimitsPath], fs });
+    // Issue #1359: the WorkAutomations card's words for it: what each adds, when it can first spend, where its files go.
+    const one = planned.length === 1;
+    const listed = (items) => (items.length <= 1 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`);
+    const money = (usd) => `$${Number(usd).toFixed(2)}`;
+    const adds = (p) => listed([`${p.triggers.length} rule${p.triggers.length === 1 ? "" : "s"}`, ...(p.residents.length > 0 ? [`the always-on automation${p.residents.length === 1 ? "" : "s"} ${listed(p.residents)}`] : []), ...(p.created ? [`the project ${p.projectId}`] : [])]);
+    const starts = planned.flatMap((p) => [...p.triggers.map((t, i) => (t.on.type === "cron" ? `${p.parts?.[i] ?? t.on.id}, on its schedule` : null)).filter(Boolean), ...p.residents.map((r) => `${r}, all day`)]);
     const summary = [
-      planned.length === 1 ? `Add the starter ${planned[0].label}` : `Add ${planned.length} starters: ${planned.map((p) => p.label).join(", ")}`,
-      ...planned.map((p) => `${p.label}: ${p.triggers.length} trigger${p.triggers.length === 1 ? "" : "s"}${p.residents.length > 0 ? ` and the desk ${p.residents.join(", ")}` : ""}${p.projectId ? `, in project ${p.projectId} with a day cap of $${p.cap}` : ""}.`),
+      one ? `Apply ${planned[0].label}` : `Apply ${planned.length} starters: ${listed(planned.map((p) => p.label))}`,
+      ...planned.map((p) => `${one ? "" : `${p.label}: `}Adds ${adds(p)}${p.created ? `, with a day cap of ${money(p.cap)}` : p.projectId ? `, in project ${p.projectId}` : ""}`),
+      starts.length > 0 ? `It can spend from its first start: ${listed(starts)}. Each run holds its own cap first` : "It spends only when a label, a comment or a pull request starts it. Each run holds its own cap first",
       ...planned.flatMap((p) => p.leftOut.map((l) => `Left out of ${p.label}: ${l.key}, as ${l.why}.`)),
       ...notes,
-      ...(planned.some((p) => p.source !== "builtin") ? [`Not part of this release: ${planned.find((p) => p.source !== "builtin").source}. Read every file below before you confirm.`] : []),
+      ...planned.filter((p) => p.source !== "builtin").flatMap((p) => [
+        `Not part of this release: ${p.source}. Read every file below before you confirm: what you read here is what is written, and nothing is fetched again.`,
+        `Its digest: ${starterFilesDigestOf(p.files)}, over ${p.files.length} file${p.files.length === 1 ? "" : "s"}. Give it to a second reader: the same digest means the same files${/#sha256:/.test(p.source) ? ", and this one is the digest the source names" : `, and ${p.source}#${starterFilesDigestOf(p.files)} holds a later read to it`}.`,
+      ]),
       ...(planned.some((p) => p.egressNeeds.length > 0) ? [`Some parts reach ${[...new Set(planned.flatMap((p) => p.egressNeeds))].join(", ")}: add the hosts to egress, or those runs say they could not.`] : []),
-      `Its flows are written to starters/ on this computer only; a worker on another host that runs them needs the same folder.`,
+      `Its skills go to ${listed(planned.map((p) => `starters/${p.name}`))} on this computer. A worker on another machine that runs them needs the same folder`,
+      "Nothing of the same name exists, so nothing is overwritten",
       ...(typeof ctx.asked?.chat === "string" ? ["Asked by the fleet chat, in your conversation: read it before you confirm."] : []),
     ];
-    const filesText = planned.map((p) => p.files.map((f) => `starters/${p.name}/${f.path} (${Buffer.byteLength(f.text)} bytes)`).join("\n")).join("\n") + "\n";
-    const outsideText = planned.filter((p) => p.source !== "builtin").flatMap((p) => p.files.map((f) => `==> starters/${p.name}/${f.path}\n${f.text}`)).join("\n");
     return {
       target: paths.triggersPath,
       expect,
@@ -373,14 +388,14 @@ export function createStarterActions({ paths, env = {}, fs = nodeFs, now = Date.
       beforeDigest: sha(triggersSnap.text),
       afterDigest: sha(nextText + (projectsText ?? "") + JSON.stringify(newLimits)),
       diffs: [
-        { file: "triggers.json (added entries)", before: pretty({ triggers: [], residents: {} }), after: pretty({ triggers: addedTriggers, residents: addedResidents }) },
-        ...(projectsText !== null ? [{ file: "projects.json", before: projectsSnap.text ?? "", after: projectsText }] : []),
-        ...(newLimits.length > 0 ? [{ file: "scoped-limits.json (rows)", before: pretty({ limits }), after: pretty({ limits: [...limits, ...newLimits] }) }] : []),
-        { file: "starters/ (new files)", before: "", after: filesText },
-        ...(outsideText ? [{ file: "starters/ (every file, from outside this release)", before: "", after: `${outsideText}\n` }] : []),
+        { file: `triggers.json: ${addedTriggers.length} rule${addedTriggers.length === 1 ? "" : "s"}${Object.keys(addedResidents).length > 0 ? ` and ${Object.keys(addedResidents).length === 1 ? "an always-on automation" : `${Object.keys(addedResidents).length} always-on automations`}` : ""} added`, before: pretty({ triggers: [], residents: {} }), after: pretty({ triggers: addedTriggers, residents: addedResidents }) },
+        ...(projectsText !== null ? [{ file: `projects.json: ${newProjects.length} project${newProjects.length === 1 ? "" : "s"} added`, before: projectsSnap.text ?? "", after: projectsText }] : []),
+        ...(newLimits.length > 0 ? [{ file: "scoped-limits.json: its day cap", before: pretty({ limits }), after: pretty({ limits: [...limits, ...newLimits] }) }] : []),
       ],
+      // Every file the Confirm writes, each in full (the card's folds): a starter from outside this release is read before it runs.
+      files: planned.flatMap((p) => p.files.map((f) => ({ path: `starters/${p.name}/${f.path}`, text: f.text, bytes: Buffer.byteLength(f.text) }))),
       summary,
-      plan: { op: "starter-apply", names: planned.map((p) => p.name), inverseBody: { names: planned.map((p) => p.name) } },
+      plan: { op: "starter-apply", names: planned.map((p) => p.name), labels: planned.map((p) => p.label), inverseBody: { names: planned.map((p) => p.name) } },
       payload: {
         op: "starter-apply",
         body: structuredClone(body),
@@ -453,7 +468,8 @@ export function createStarterActions({ paths, env = {}, fs = nodeFs, now = Date.
       const inUse = siblings.length > 0 || residentsUse || optedOut;
       // The row as the file holds it, never as parsed: the parser fills in what the row leaves out.
       if (ledger.limit && inUse) kept.push(siblings.length === 0 && !residentsUse ? `the project ${projectId} and its day cap, since it opted out of follow-ups and without it they would be on again` : `the project ${projectId} and its day cap, which ${siblings.length > 0 ? siblings.join(", ") : "a desk"} still run${siblings.length === 1 ? "s" : ""} under`);
-      else if (ledger.limit && rawLimits.some((l) => l?.scope === ledger.limit.scope && starterEntryDigestOf(l) === ledger.limit.digest)) dropLimits.push(ledger.limit.scope);
+      // Issue #1324: by its amount, not its spelling: the writer spells every row's amount again when another starter adds one.
+      else if (ledger.limit && rawLimits.some((l) => l?.scope === ledger.limit.scope && limitRowAsWritten(l, ledger.limit.digest))) dropLimits.push(ledger.limit.scope);
       else if (ledger.limit) kept.push(`the scoped limit ${ledger.limit.scope} (changed since ${name} added it)`);
       if (ledger.project) {
         const p = projects.find((x) => x.id === ledger.project.id);
@@ -497,10 +513,11 @@ export function createStarterActions({ paths, env = {}, fs = nodeFs, now = Date.
   }
 
   async function preview(op, body, ctx) {
-    if (ctx?.surface !== "console" || ctx?.role !== "operator") return refuse("Only a person in the operator console can add or undo a starter.", 403);
+    if (ctx?.surface !== "console" || ctx?.role !== "operator") return refuse("Only a person in the operator console can add, upgrade, roll back or undo a starter.", 403);
     if (!paths?.triggersPath) return refuse("This console does not name its triggers file.", 409);
     if (op === "starter-apply") return previewApply(body, ctx);
     if (op === "starter-undo") return previewUndo(body, ctx);
+    if (op === "starter-upgrade" || op === "starter-rollback") return changes.previewChange(op, body, ctx);
     return refuse("Not a starter action.");
   }
 
@@ -675,17 +692,56 @@ export function createStarterActions({ paths, env = {}, fs = nodeFs, now = Date.
   }
 
   async function apply(entry, ctx) {
-    if (ctx?.surface !== "console" || ctx?.role !== "operator") return { invalid: "Only a person in the operator console can add or undo a starter." };
+    if (ctx?.surface !== "console" || ctx?.role !== "operator") return { invalid: "Only a person in the operator console can add, upgrade, roll back or undo a starter." };
     const op = entry?.payload?.op;
     if (op === "starter-apply") return applyStarters(entry);
     if (op === "starter-undo") return undoStarters(entry);
+    if (op === "starter-upgrade" || op === "starter-rollback") return changes.applyChange(entry);
     return { invalid: "The starter change is not one this console planned; preview it again." };
   }
 
-  /** The Starters pages' data: the release's starters and what is applied here (`starterGalleryView`). */
-  const galleryView = () => starterGalleryView({ builtins: builtins(), applied: listApplied() });
+  // Issue #1324: the upgrade and the roll back share this console's reads and writers, and the outside reader with its pin.
+  const changes = createStarterChanges({ paths, fs, now, startersDir, readLedger, writeLedger, builtins, release, loadSource: loadStarter, listApplied, readHosts, workerName, versions });
 
-  return { preview, apply, listApplied, galleryView };
+  /**
+   * The Starters pages' data: the release's starters and what is applied here (`starterGalleryView`), each applied one with its
+   * state (issue #1324): its copy here against its ledger and this release's, and `hosts`, the machines' published loads.
+   */
+  const galleryView = ({ hosts = [] } = {}) => {
+    const list = builtins();
+    let raw = null;
+    try {
+      raw = JSON.parse(fs.readFileSync(paths.triggersPath, "utf8"));
+    } catch {
+      raw = null;
+    }
+    const applied = listApplied().map((a) => {
+      if (!a.ledger) return a;
+      let previous = false;
+      try {
+        previous = fs.lstatSync(join(startersDir(), a.name, PREVIOUS_DIR)).isDirectory();
+      } catch {
+        previous = false;
+      }
+      const builtin = a.ledger.source === "builtin" ? list.find((b) => b.name === a.name && !b.refused) ?? null : null;
+      return { ...a, previous, copy: appliedStateOf({ name: a.name, ledger: a.ledger, copy: readAppliedStarterFiles(join(startersDir(), a.name), { fs }), builtin, raw, hosts, release }) };
+    });
+    return starterGalleryView({ builtins: list, applied });
+  };
+
+  /**
+   * One applied starter's own page (issue #1324): its state, the plan of its upgrade and of its roll back, and its copy here as
+   * the page draws a starter (`card`), which is how an outside starter's page has a README and parts at all.
+   */
+  const appliedView = async (name, opts = {}) => {
+    const view = await changes.appliedView(name, opts);
+    if (view === null) return null;
+    const copy = readAppliedStarterFiles(join(startersDir(), name), { fs });
+    const got = Array.isArray(copy.files) ? starterFromFiles(copy.files) : null;
+    return { ...view, card: got?.doc ? starterCardOf({ name, doc: got.doc, files: got.files }) : null };
+  };
+
+  return { preview, apply, listApplied, galleryView, appliedView };
 }
 
 /** When a part runs, in a few words, from its trigger's `on`. */
@@ -704,23 +760,34 @@ export function starterPartWhen(on) {
  * applied on this computer. No ledger's answers (folders, repositories) leave this host's console: the applied list says
  * name, state, when and from where only.
  */
+/** One starter as the pages draw it: its own words, cap, roles, README, files by size, parts and desks. */
+export function starterCardOf({ name, doc, files }) {
+  return {
+    name,
+    label: doc.label,
+    summary: doc.summary,
+    does: [...(doc.does ?? [])],
+    typicalDayUsd: doc.typicalDayUsd,
+    cap: { dayUsd: doc.cap.dayUsd },
+    roles: [...doc.roles],
+    where: [...doc.where],
+    needs: [...(doc.needs ?? [])],
+    readme: files.find((f) => f.path === "README.md")?.text ?? "",
+    files: files.map((f) => ({ path: f.path, bytes: Buffer.byteLength(f.text) })),
+    parts: doc.parts.map((p) => ({ key: p.key, where: p.where, optional: p.optional === true, forges: p.forges ?? null, when: starterPartWhen(p.trigger.on), flow: p.trigger.run.flow, role: p.trigger.run.model.slice(5), maxCostUsd: p.trigger.run.maxCostUsd })),
+    residents: Object.entries(doc.residents ?? {}).map(([key, d]) => ({ key, where: d.where, skill: d.entry.command.split(" ")[1], role: d.entry.models[0].slice(5), dayHoldUsd: d.entry.dayHoldUsd })),
+  };
+}
+
 export function starterGalleryView({ builtins = [], applied = [] } = {}) {
   return {
-    builtins: builtins.filter((s) => s.doc).map(({ name, doc, files }) => ({
-      name,
-      label: doc.label,
-      summary: doc.summary,
-      does: [...(doc.does ?? [])],
-      typicalDayUsd: doc.typicalDayUsd,
-      cap: { dayUsd: doc.cap.dayUsd },
-      roles: [...doc.roles],
-      where: [...doc.where],
-      needs: [...(doc.needs ?? [])],
-      readme: files.find((f) => f.path === "README.md")?.text ?? "",
-      files: files.map((f) => ({ path: f.path, bytes: Buffer.byteLength(f.text) })),
-      parts: doc.parts.map((p) => ({ key: p.key, where: p.where, optional: p.optional === true, forges: p.forges ?? null, when: starterPartWhen(p.trigger.on), flow: p.trigger.run.flow, role: p.trigger.run.model.slice(5), maxCostUsd: p.trigger.run.maxCostUsd })),
-      residents: Object.entries(doc.residents ?? {}).map(([key, d]) => ({ key, where: d.where, skill: d.entry.command.split(" ")[1], role: d.entry.models[0].slice(5), dayHoldUsd: d.entry.dayHoldUsd })),
+    builtins: builtins.filter((s) => s.doc).map(starterCardOf),
+    // Issue #1324: what its copy is (`appliedStateOf`), the release or the commit it came from, its digest, and whether one step
+    // back is kept. A commit and a digest name nothing of this host; the source's place stays the ledger's.
+    applied: applied.map((a) => ({
+      name: a.name, state: a.state, at: a.at ?? null, source: a.source === "builtin" ? "builtin" : typeof a.source === "string" ? a.source.split(":")[0] : null,
+      ...(a.ledger ? { version: Number.isSafeInteger(a.ledger.version) ? a.ledger.version : null, release: typeof a.ledger.release === "string" ? a.ledger.release : null, commit: typeof a.ledger.commit === "string" ? a.ledger.commit : null, filesDigest: typeof a.ledger.filesDigest === "string" ? a.ledger.filesDigest : null } : {}),
+      ...(a.copy ? { copy: { states: a.copy.states, differsOn: a.copy.differsOn, newer: a.copy.newer, edited: a.copy.edited }, previous: a.previous === true } : {}),
     })),
-    applied: applied.map((a) => ({ name: a.name, state: a.state, at: a.at ?? null, source: a.source === "builtin" ? "builtin" : typeof a.source === "string" ? a.source.split(":")[0] : null })),
   };
 }
