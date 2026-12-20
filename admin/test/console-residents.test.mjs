@@ -840,10 +840,10 @@ test("the page card's read: an operator gets the blocks numbers first, an item l
 const askedRow = (name, id, over = {}) => ({ target: null, kind: null, jobId: null, resident: name, project: null, parkedAt: NOW - 600_000, ageMs: 600_000, answered: false, chainCount: null, question: { id: id.repeat(64), state: "open", resident: name, mode: "page", cue: "input", cueWords: "Awaiting input", options: "free-text", askCount: 1, generation: 1, askedRunId: "d".repeat(64), askedAt: NOW - 600_000, expiresAt: NOW + 1, runs: [] }, ...over });
 
 test("issue #1166: Needs a look names a resident that asks questions on its page, counted from the parked rows, after exits 2 and before holds spent, opening its page; one whose parked list was not read is not counted", () => {
-  const asks = residentAsks({ parked: [askedRow("labeler", "e"), askedRow("labeler", "f"), askedRow("triage", "a", { answered: true }), { jobId: "gh-1", answered: false }] });
+  const asks = residentAsks({ parked: [askedRow("labeler", "e"), askedRow("labeler", "f"), askedRow("triage", "a", { answered: true }), { jobId: "gh-1", answered: false }] }, { now: NOW });
   assert.deepEqual([asks.read, [...asks.counts]], [true, [["labeler", 2]]]);
-  assert.deepEqual(residentAsks({ parked: [askedRow("labeler", "e")], parkedUnreachable: "x" }), { read: false, counts: new Map(), todos: new Map() });
-  assert.deepEqual(residentAsks(null).read, false);
+  assert.deepEqual(residentAsks({ parked: [askedRow("labeler", "e")], parkedUnreachable: "x" }, { now: NOW }), { read: false, counts: new Map(), todos: new Map() });
+  assert.deepEqual(residentAsks(null, { now: NOW }).read, false);
   const rows = [{ name: "triage", state: "crash-loop" }, { name: "labeler", state: "running" }];
   const needs = residentNeeds(rows, asks);
   assert.deepEqual(needs.map((n) => [n.r.name, n.icon, n.act]), [["triage", "failed", "resume"], ["labeler", "parked", "open"]]);
