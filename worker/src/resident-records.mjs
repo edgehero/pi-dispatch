@@ -132,6 +132,82 @@ export function currentResidentSegment(logsDir, name, { fs = nodeFs } = {}) {
 	return listResidentSegments(logsDir, name, { fs }).at(-1) ?? null;
 }
 
+/** The segment log's cap in bytes: past it the log keeps its newest part, so a day of output never fills a disk. */
+export const RESIDENT_LOG_CAP_BYTES = 16 * 1024 * 1024;
+/** How much of a segment log's end is read for its last lines: `pi-dispatch resident logs` and the console's page alike. */
+export const RESIDENT_LOG_TAIL_BYTES = 256 * 1024;
+/** How many of those lines are shown: `pi-dispatch resident logs`' default and the console's resident page. */
+export const RESIDENT_LOG_LINES_SHOWN = 100;
+
+/**
+ * Issue #1359: `name`'s segment logs on this host, newest first, each `{ segment, size }`, its size in bytes as it is
+ * now. Only a regular file counts: a link where a log belongs is never followed, and is left out. A folder not there
+ * yet holds none; any other read failure throws.
+ */
+export function listResidentLogs(logsDir, name, { fs = nodeFs } = {}) {
+	if (residentNameProblem(name) !== null) throw new TypeError("not a resident name");
+	let entries;
+	try {
+		entries = fs.readdirSync(residentRecordsDir(logsDir));
+	} catch (error) {
+		if (error?.code === "ENOENT") return [];
+		throw error;
+	}
+	const out = [];
+	for (const entry of entries) {
+		const m = RECORD_RE.exec(entry);
+		if (!m || m[1] !== name || m[3] !== "log") continue;
+		let st;
+		try {
+			st = fs.lstatSync(join(residentRecordsDir(logsDir), entry));
+		} catch (error) {
+			// One the reaper took between the listing and its read is not there.
+			if (error?.code === "ENOENT") continue;
+			throw error;
+		}
+		if (st.isFile()) out.push({ segment: Number(m[2]), size: st.size });
+	}
+	return out.sort((a, b) => b.segment - a.segment);
+}
+
+/**
+ * The last `lines` lines of segment `segment`'s log, from at most its last `RESIDENT_LOG_TAIL_BYTES`, opened without
+ * following a link: `{ lines, size, cut }` (`cut` where the read started past its first byte, its first partial line
+ * dropped: no line at all where the window holds no newline), or null where the log is not there. Anything that is not a regular file throws `ENOTFILE`. The one reader of a
+ * segment log's end, for `pi-dispatch resident logs` and the console's resident page (issue #1359).
+ */
+export function readResidentLogTail(logsDir, name, segment, { lines = 100, fs = nodeFs } = {}) {
+	const path = residentLogPath(logsDir, name, segment);
+	let fd;
+	try {
+		// O_NONBLOCK: a FIFO where a log belongs would hold a blocking open for ever; it opens at once, and is refused below.
+		fd = fs.openSync(path, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0) | (fs.constants.O_NONBLOCK ?? 0));
+	} catch (error) {
+		if (error?.code === "ENOENT") return null;
+		throw error;
+	}
+	try {
+		const st = fs.fstatSync(fd);
+		if (!st.isFile()) throw Object.assign(new Error("not a regular file"), { code: "ENOTFILE" });
+		const size = st.size;
+		const length = Math.min(size, RESIDENT_LOG_TAIL_BYTES);
+		const buffer = Buffer.alloc(length);
+		fs.readSync(fd, buffer, 0, length, size - length);
+		let text = buffer.toString("utf8");
+		// A read that started inside a line drops that partial first line; a window with no newline in it is all one partial
+		// line, dropped too, so no line of the window's whole size is ever handed on (issue #1359).
+		if (length < size) {
+			const at = text.indexOf("\n");
+			text = at < 0 ? "" : text.slice(at + 1);
+		}
+		const all = text.split("\n");
+		if (all.at(-1) === "") all.pop();
+		return { lines: all.slice(-lines), size, cut: length < size };
+	} finally {
+		fs.closeSync(fd);
+	}
+}
+
 /** The hold a record carries, checked, or null. */
 function holdOf(hold) {
 	if (hold === null || hold === undefined) return null;
@@ -363,7 +439,9 @@ export function readResidentAuditRows(logsDir, name, { limit = 50, fs = nodeFs, 
 	for (const m of months) {
 		let fd;
 		try {
-			fd = fs.openSync(join(dir, `${m}.jsonl`), fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0));
+			// Issue #1359: O_NONBLOCK, as a resident's page reads this on every load: a FIFO named as a month's file opens at
+			// once and is refused by the fstat below, where a blocking open would hold the page for ever.
+			fd = fs.openSync(join(dir, `${m}.jsonl`), fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0) | (fs.constants.O_NONBLOCK ?? 0));
 		} catch (error) {
 			if (error?.code === "ENOENT") continue;
 			return { rows: null, unreadable: typeof error?.code === "string" ? error.code : "error" };

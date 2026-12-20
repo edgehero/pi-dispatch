@@ -456,6 +456,21 @@ until doctor runs there again after its upgrade, so upgrade workers in any order
 changes format and nothing migrates. Rolling the console back leaves the ids unread; rolling a worker back makes its row
 read as not in its last doctor run.
 
+## Next release: an always-on automation's own page
+
+An always-on automation's page ([residents](residents.md#in-the-console)) has four views: its Overview at the address it had,
+and Messages, Edit and History beside it (`/automation/residents/<name>/messages`, `/edit`, `/history`). A link to one of its
+messages drawn before (`?message=` on the Overview) answers with a redirect to Messages, and `/fleet/resident?name=` still
+redirects to its Overview. History reads its segment logs on the console's own machine through the worker package of the
+same release (`listResidentLogs`, `readResidentLogTail`), and its Messages tab reads the items its worker read for it
+the same way (`readResidentItemFiles`), so upgrade the console with it. Delete of a pair writes the triggers file once,
+with the fields it already holds, and names the other entries it changed on a second audit row of the same ticket, a row
+every earlier console's audit page reads: nothing is stored that was not stored before, no worker, receiver or job image
+needs the console's release, and rolling the console back leaves a file every earlier release loads. An agent token's
+`/api/state` gains `messages: true` on a resident whose entry declares messages, absent otherwise, as `fleetChat` is.
+Pause applies at once from its button, with its Undo, and `pi-dispatch resident logs` writes out any character in a log
+that would drive a terminal.
+
 ## 5.7.8: a draft is never ready to merge, and a receipt whose post failed is tried again
 
 5.7.8 ships everything since 5.7.7: issue #1520 (pull request #1521), issue #1522 (pull request #1523) and the first part

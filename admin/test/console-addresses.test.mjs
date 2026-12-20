@@ -24,7 +24,19 @@ test("every page takes its path from the address table, and no two pages share o
   const paths = Object.values(PAGE_PATHS);
   assert.equal(new Set(paths).size, paths.length);
   // The pages that carry their subject in the path, and nothing else.
-  assert.deepEqual(Object.keys(PAGES).filter((name) => pathParamOf(name) !== null).sort(), ["council", "project", "project-home", "project-roadmap", "project-runs", "project-skills", "resident", "starter", "task", "trigger", "trigger-edit", "trigger-history", "trigger-merging", "trigger-tasks"]);
+  assert.deepEqual(Object.keys(PAGES).filter((name) => pathParamOf(name) !== null).sort(), ["council", "project", "project-home", "project-roadmap", "project-runs", "project-skills", "resident", "resident-edit", "resident-history", "resident-messages", "starter", "task", "trigger", "trigger-edit", "trigger-history", "trigger-merging", "trigger-tasks"]);
+});
+
+test("issue #1359: an always-on automation's four views, each its own address, its name the one segment, and the old address still its Overview", () => {
+  assert.equal(hrefOf("resident", { name: "triage" }), "/automation/residents/triage");
+  assert.equal(hrefOf("resident-messages", { name: "triage", message: "a".repeat(32) }), `/automation/residents/triage/messages?message=${"a".repeat(32)}`);
+  assert.equal(hrefOf("resident-history", { name: "triage", segment: 41 }), "/automation/residents/triage/history?segment=41");
+  assert.equal(hrefOf("resident-edit", { name: "triage" }), "/automation/residents/triage/edit");
+  for (const [path, name] of [["/automation/residents/triage", "resident"], ["/automation/residents/triage/messages", "resident-messages"], ["/automation/residents/triage/history", "resident-history"], ["/automation/residents/triage/edit", "resident-edit"]]) {
+    assert.deepEqual(matchPagePath(path), { name, key: "name", value: "triage" }, path);
+  }
+  assert.equal(matchPagePath("/automation/residents/triage/other"), null, "no fifth view");
+  assert.equal(newAddressOf("/fleet/resident", new URLSearchParams({ name: "triage" })), "/automation/residents/triage");
 });
 
 test("an automation's tabs (issue #1359) are each under its row, and none is taken for a row of its own", () => {

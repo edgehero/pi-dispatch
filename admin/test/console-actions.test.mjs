@@ -542,7 +542,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     // Issue #737: every one of the 38 says what it did, for the banner after the write.
     for (const fn of ["undo", "inverse", "confirmLabel", "done"]) assert.equal(typeof a[fn], "function", `${a.name}: ${fn}`);
   }
-  assert.deepEqual(ACTIONS.filter((a) => a.danger).map((a) => a.name).sort(), ["board-clear", "board-freeze", "board-revert", "cancel-active", "cancel-all-held", "cancel-held", "cancel-queued", "device-remove", "fleet-pause", "folder-task-drop", "host-auth-logout", "host-leftover-remove", "host-restore", "host-secret-replace", "host-upgrade", "limit-delete", "list-delete", "merge-grant-on", "pause-window-delete", "project-bundle-unset", "queue-pause", "receiver-restart", "remove-all-failed", "remove-failed", "resident-pause", "roadmap-drive-on", "roadmap-drive-resume", "sandbox-end", "secret-bundle-remove", "secret-profile-remove", "sessions-end-all", "setup-provider-key-replace", "setup-receiver-restart", "setup-receiver-stop", "setup-viewer-revoke", "setup-worker-restart", "setup-worker-stop", "starter-undo", "trigger-delete", "workflow-cancel"]);
+  assert.deepEqual(ACTIONS.filter((a) => a.danger).map((a) => a.name).sort(), ["board-clear", "board-freeze", "board-revert", "cancel-active", "cancel-all-held", "cancel-held", "cancel-queued", "device-remove", "fleet-pause", "folder-task-drop", "host-auth-logout", "host-leftover-remove", "host-restore", "host-secret-replace", "host-upgrade", "limit-delete", "list-delete", "merge-grant-on", "pause-window-delete", "project-bundle-unset", "queue-pause", "receiver-restart", "remove-all-failed", "remove-failed", "resident-delete", "roadmap-drive-on", "roadmap-drive-resume", "sandbox-end", "secret-bundle-remove", "secret-profile-remove", "sessions-end-all", "setup-provider-key-replace", "setup-receiver-restart", "setup-receiver-stop", "setup-viewer-revoke", "setup-worker-restart", "setup-worker-stop", "starter-undo", "trigger-delete", "workflow-cancel"]);
   assert.ok(Object.isFrozen(UNDO_SENTENCES));
   for (const [k, v] of Object.entries(UNDO_SENTENCES)) assert.match(v, /^(?:[A-Z]|pi )[^]*\.$/, `${k}: a sentence`);
 });
@@ -4571,7 +4571,9 @@ test("resident-pause over its route: unattended, a person row stored through its
   const c = await start({ paths: w.paths, a: { residents: makeResidentsService({ triggersPath: w.paths.triggersPath, redis: w.redis, now: () => T0 }) } });
   const { preview, confirm } = await c.both("resident-pause", { name: w.name });
   assert.equal(preview.agent.mode, "unattended");
-  assert.equal(preview.danger, true);
+  // Issue #1359: a pause spends nothing, so its press applies at once with its Undo (`atOnce`), never a red preview.
+  assert.equal(preview.danger, false);
+  assert.equal(preview.atOnce, true);
   assert.match(preview.summary[0], new RegExp(`^Pause resident ${w.name}: its worker stops it on its next tick, withdrawing any forge credential first`));
   assert.equal(confirm.status, 200, confirm.text);
   const row = (await readResidentPauses(w.redis)).pauses[w.name];
@@ -10415,6 +10417,39 @@ test("a resident's entry and the fleet chat's switch through the ticket, audit a
   assert.equal(JSON.parse(read(paths.triggersPath)).version, 16);
   assert.match((await c.act("fleet-chat-declare", { models: ["anthropic/claude-sonnet-5-5"] })).text, /declared already/);
   assert.equal((await c.act("fleet-chat-declare", { models: ["x/y"] }, await c.cookieFor(AGENT_TOKEN))).status, 403, "switching the fleet chat on is a person's");
+});
+
+test("a delete of a pair through the ticket, audit and CAS pipeline: unpair in one write with a second audit row naming the entries, and its Undo by names alone (issue #1359)", async (t) => {
+  const { dir, paths } = deployment();
+  t.after(() => rmSync(`${dir}.residents`, { recursive: true, force: true }));
+  const { RESIDENTS_PAIR_FILE } = await import("./helpers/residents-goldens.mjs");
+  const residents = Object.fromEntries(Object.entries(RESIDENTS_PAIR_FILE.residents).map(([n, e]) => [n, { ...e, folder: join(`${dir}.residents`, n) }]));
+  const original = { ...RESIDENTS_PAIR_FILE, residents };
+  writeFileSync(paths.triggersPath, `${JSON.stringify(original, null, 2)}\n`);
+  const residentEntries = createResidentEntryActions({ paths, now: () => T0, workerName: "build3" });
+  const c = await start({ paths, a: { residentEntries } });
+  // A plain delete is refused in the planner's words: the file would not load.
+  assert.equal((await c.act("resident-delete", { name: "triage" })).status, 409);
+  const before = c.audit.rows.length;
+  const gone = await c.both("resident-delete", { name: "triage", unpair: true });
+  assert.equal(gone.confirm.status, 200, gone.confirm.text);
+  assert.equal(gone.preview.danger, true, "it previews in red");
+  const after = JSON.parse(read(paths.triggersPath)).residents;
+  assert.deepEqual(Object.keys(after).sort(), ["archivist", "labeler", "ops-desk"]);
+  assert.equal(after.labeler.exchange, undefined);
+  const rows = c.audit.rows.slice(before).filter((r) => r.kind === "resident-delete");
+  assert.deepEqual(rows.map((r) => [r.action, r.outcome, r.reason ?? null]), [["write", "ok", null], ["write", "ok", "also took triage out of the entries of labeler and ops-desk"], ["write-applied", "ok", null]]);
+  assert.equal(new Set(rows.map((r) => r.ticket)).size, 1, "one ticket");
+  // Its Undo, as the banner carries it: each partner by the names it lost, never its entry.
+  const back = gone.confirm.json().change.inverse;
+  assert.equal(back.action, "resident-add");
+  assert.deepEqual(Object.keys(back.body.partners.labeler).sort(), ["beforeDigest", "exchange", "expectedDigest", "from", "to"]);
+  assert.ok(!JSON.stringify(back.body.partners).includes(dir), "no partner's folder");
+  const undone = await c.both(back.action, back.body);
+  assert.equal(undone.confirm.status, 200, undone.confirm.text);
+  assert.deepEqual(JSON.parse(read(paths.triggersPath)).residents, residents, "all four as they were");
+  // The Assistant asks for neither field.
+  assert.equal((await c.act("resident-delete", { name: "triage", unpair: true }, await c.cookieFor(AGENT_TOKEN))).status, 403);
 });
 
 test("a starter through the ticket, audit and CAS pipeline: every file in the preview, one Confirm, Undo by its inverse and back, and a person's alone (issue #1193)", async (t) => {

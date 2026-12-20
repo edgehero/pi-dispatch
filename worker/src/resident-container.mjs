@@ -32,7 +32,7 @@ import { CPU_SHARES_MAX, PARENTLESS_SHARES_MAX, cpuSharesOf, formatCpus, formatM
 import { modelListProblem } from "./model-ref.mjs";
 import { subscriptionAuthValue } from "./env-allowlist.mjs";
 import { RESIDENT_HEARTBEAT_CONTAINER_PATH, RESIDENT_HEARTBEAT_MOUNT, mountableHostPath, residentPaths } from "./residents.mjs";
-import { residentLogPath } from "./resident-records.mjs";
+import { RESIDENT_LOG_CAP_BYTES, residentLogPath } from "./resident-records.mjs";
 import { authenticExitLines } from "./run-history.mjs";
 import { createChatFrameWriter, createChatRecordReader } from "./fleet-chat-channel.mjs";
 import { keyFrame } from "./steer-framing.mjs";
@@ -86,8 +86,8 @@ export const RESIDENT_NO_MODELS_VALUE = "none";
 
 /** How long the worker's stop waits for the resident to end on its own after SIGTERM, in seconds. */
 export const RESIDENT_STOP_GRACE_S = 30;
-/** The segment log's cap in bytes: past it the log keeps its newest part, so a day of output never fills a disk. */
-export const RESIDENT_LOG_CAP_BYTES = 16 * 1024 * 1024;
+/** The segment log's cap in bytes (`resident-records.mjs`, where its readers read it too): past it the log keeps its newest part. */
+export { RESIDENT_LOG_CAP_BYTES };
 /** What the log keeps of itself when it passes the cap. */
 export const RESIDENT_LOG_KEEP_BYTES = 64 * 1024;
 /** The bounded tail of stdout the exit line is read from, the job sink's (`TAIL_CAP_BYTES`, run-history.mjs). */

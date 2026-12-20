@@ -1,6 +1,7 @@
 /**
  * Residents in the console (issue #1136, `REQ-RESIDENT-SERVICES`, `INT-CONSOLE-STATE-API` "Residents and the lifecycle
- * feed"): the Residents tab of Fleet (`/automation/residents`) and one resident's page (`/automation/residents/<name>`), drawn from
+ * feed"): the Residents tab of Fleet (`/automation/residents`) and the words one resident's page shares with it (since
+ * issue #1359 that page is the WorkResident card's, `resident-page.mjs`; `/automation/residents/<name>`), drawn from
  * the snapshot's `residents` (`residents-view.mjs`), the page's host-local read (`data.residentLocal`), its living page
  * read from Valkey (`data.residentLiving`, issue #1164 and #1166) and its pages (`data.residentPages`, issue #1162).
  *
@@ -25,19 +26,14 @@
  * said, never now.
  */
 import { formatMicros } from "@edgehero/pi-dispatch/money";
-import { RESIDENT_EGRESS_UNREAD_TEXT, RESIDENT_READS_HOUR_MAX, RESIDENT_STATES, residentEgressLostText } from "@edgehero/pi-dispatch/resident-view";
-import { RESIDENT_MESSAGE_TEXT_MAX_BYTES } from "@edgehero/pi-dispatch/resident-messages";
-import { RESIDENT_KEEPING_STATES, RESIDENT_NEED_KINDS, agentResidents, killSwitchOver, residentAsks, residentFilesHost, residentItemLinked, residentLastSaid, residentModelRate, residentNeedKinds, residentPageState, residentPagesView, residentPauseWords, residentsForRole, residentsSwitchNote } from "../../residents-view.mjs";
-import { forgeLinkOf } from "../../read-model.mjs";
+import { RESIDENT_EGRESS_UNREAD_TEXT, RESIDENT_STATES, residentEgressLostText } from "@edgehero/pi-dispatch/resident-view";
+import { RESIDENT_KEEPING_STATES, RESIDENT_NEED_KINDS, agentResidents, killSwitchOver, residentAsks, residentLastSaid, residentNeedKinds, residentPageState, residentPauseWords, residentsForRole, residentsSwitchNote } from "../../residents-view.mjs";
 import { notionalBasisText } from "../../notional-basis.mjs";
-import { html, quotedLinesOf } from "../html.mjs";
-import { pinControl } from "./pins.mjs";
-import { pageRequestHtml } from "../needs-you.mjs";
+import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
-import { NEXT_REFRESH_TEXT, RESIDENT_WORDS_WHOLE, ageText, canAct, changesOffered, residentQuestionHref, residentWordsOf, residentWordsWhole, clockHtml, exactTimeHtml, timeHtml, unreadText } from "./common.mjs";
-import { actForm, area, editor, field } from "./config-ui.mjs";
+import { NEXT_REFRESH_TEXT, ageText, canAct, clockHtml, timeHtml, unreadText } from "./common.mjs";
 import { hrefOf } from "../addresses.mjs";
-import { automationTabs, fleetSectionTabs, sectionTabs } from "./section-tabs.mjs";
+import { automationTabs, fleetSectionTabs } from "./section-tabs.mjs";
 import { chatMoneyText } from "../chat-parts.mjs";
 
 const usd = (micros) => `$${formatMicros(micros)}`;
@@ -47,11 +43,9 @@ const cores = (centi) => `${centi / 100} ${centi === 100 ? "core" : "cores"}`;
 const list = (x) => (Array.isArray(x) ? x : []);
 const msOfIso = (iso) => typeof iso === "string" ? Date.parse(iso) : Number(iso);
 const timeOf = (iso) => timeHtml(msOfIso(iso));
-/** The same after "at" or "since" in a sentence, where an age would not read; and whole, for a log's line and a deadline. */
+/** The same after "at" or "since" in a sentence, where an age would not read. */
 const clockOf = (iso) => clockHtml(msOfIso(iso));
-const exactOf = (iso) => exactTimeHtml(msOfIso(iso));
 export const residentHref = (name) => hrefOf("resident", { name });
-const hostHref = (name) => `/fleet/host?${new URLSearchParams({ name })}`;
 
 /** Each state as a tone, a glyph and a word: the closed states of `DES-RESIDENT-SUPERVISOR`, and the console's three of its own. */
 export const RESIDENT_STATE_WORDS = Object.freeze({
@@ -227,25 +221,21 @@ function spendNow(r) {
 const holdSpent = (r) => r.side === "model" && r.spend?.spent === true;
 
 /**
- * Held money in words: for the running segment where its worker says one runs now, else for a segment its worker has
- * not settled yet (one that ended, or one only a status its worker last said names).
- */
-const heldText = (r, held, live) => `${usd(held)} held for ${r.segment && live ? "the running segment" : "a segment not settled yet"}`;
-
-/**
  * The page's residents and the one fact a page needs beside a row (issue #1136): `unsure`, whether a read Valkey did
  * not answer may have left this row's lease, pause or segments out, so a null there is "not known", never none.
  */
 const unsureOf = (rs, r) => Boolean(rs?.unknown) || r?.state === "unknown";
 
 /** A resident's one action: Resume over a stored pause, Fleet while the kill switch holds it, else Pause; none for a viewer. */
-export function residentAction(r, view, { small = true } = {}) {
+export function residentAction(r, view, { small = true, head = false } = {}) {
   if (!canAct(view) || r.state === "unknown") return null;
   const kind = small ? ["sm"] : [];
   const kill = killSwitchOver(view?.data?.snapshot, r.host);
   if ((kill.held?.length ?? 0) > 0 || (!r.paused && r.state === "paused" && r.reason === "kill-switch")) return ui.btn({ kind: [...kind, "ghost"], label: "Open Fleet", href: "/fleet", icon: "fleet" });
   if (r.paused) return ui.actForm({ action: "resident-resume", hidden: [["name", r.name]], label: "Resume", kind: [...kind, "paid"], icon: "play" });
-  return ui.actForm({ action: "resident-pause", hidden: [["name", r.name]], label: "Pause", kind: [...kind, "ghost"], icon: "pause" });
+  // Issue #1359: at its own page's head Pause is a plain button beside Message it and Restart (the WorkResident card).
+  // Issue #1359: a pause applies at once with its Undo (`atOnce`); the server's preview says so, and the script confirms it.
+  return ui.actForm({ action: "resident-pause", hidden: [["name", r.name]], label: "Pause", kind: head ? kind : [...kind, "ghost"], icon: "pause", atOnce: true });
 }
 
 /** The states a person's restart acts on (issue #1191): one its worker runs, is starting, or waits to start after a crash. */
@@ -261,7 +251,7 @@ export function residentRestart(r, view) {
   // A state that is only what its worker last said (stale, or kept with no lease behind it) has nobody to take the ask.
   if (residentLastSaid(r, { now: view.now })) return null;
   if ((killSwitchOver(view?.data?.snapshot, r.host).held?.length ?? 0) > 0) return null;
-  return ui.actForm({ action: "resident-restart", hidden: [["name", r.name]], label: "Restart", kind: ["ghost", "paid"], icon: "rerun" });
+  return ui.actForm({ action: "resident-restart", hidden: [["name", r.name]], label: "Restart", kind: ["sm", "ghost"], icon: "rerun" });
 }
 
 /**
@@ -274,30 +264,6 @@ const elsewhereText = (r) => (r.elsewhere?.why === "twin" ? TWIN_TEXT(r.elsewher
 /** A viewer's and an agent's words for a grant that does not hold: what the resident reaches meanwhile, not why. */
 export const EGRESS_OFF_TEXT = "its proxy is off its network, so it reaches no host until a check writes its grant again; its container keeps running";
 export const EGRESS_STAYED_TEXT = "its proxy stayed on its network without its grant, so it may reach more than its own hosts until a check writes the grant again; its container keeps running";
-
-/**
- * A running resident whose grant a check found not holding (issue #1152, the row's `egressLost`), in words: since when,
- * and what it reaches meanwhile; an operator's also what failed and its code (`residentEgressLostText`, doctor's and the
- * CLI's sentence). Null for none, and for a status that is only what its worker last said.
- */
-function egressLostWords(r, view, unsure) {
-  const lost = r.egressLost;
-  if (!lost || residentLastSaid(r, { now: view.now, unknown: unsure })) return null;
-  const operator = view.role === "operator" && typeof lost.why === "string";
-  return html`<span class="rs-v"><b>Not held since ${clockOf(lost.at)}</b><small>${operator ? residentEgressLostText(lost) : lost.stayed ? EGRESS_STAYED_TEXT : EGRESS_OFF_TEXT}.${operator ? html` <span class="code">${lost.why}</span>` : null}</small></span>`;
-}
-
-/**
- * A running resident whose egress check could not read the proxy (issue #1158, the row's `egressUnread`), in words:
- * since when, and that no check can confirm or restore its grant meanwhile (`RESIDENT_EGRESS_UNREAD_TEXT`, doctor's and
- * the CLI's sentence), the same for every role: it holds no reason code. Null for none, and for a status that is only
- * what its worker last said.
- */
-function egressUnreadWords(r, view, unsure) {
-  const unread = r.egressUnread;
-  if (!unread || residentLastSaid(r, { now: view.now, unknown: unsure })) return null;
-  return html`<span class="rs-v"><b>Unconfirmed since ${clockOf(unread.since)}</b><small>${RESIDENT_EGRESS_UNREAD_TEXT}.</small></span>`;
-}
 
 /**
  * The crash loop's sentence (issue #1167): after how many failures (one more than its window allows) in how long, then
@@ -323,7 +289,7 @@ export function crashLoopText(r, { unsure = false } = {}) {
  * show and on its own page under the status line. A refusal names what to fix for an operator (`RESIDENT_REFUSAL_FIX`)
  * and that its worker tries again for anyone else. Null for a running resident whose status holds now: its numbers say it.
  */
-function stateSentence(r, view, unsure, { running = true } = {}) {
+export function stateSentence(r, view, unsure, { running = true } = {}) {
   const operator = view.role === "operator";
   if (residentLastSaid(r, { now: view.now, unknown: unsure })) return { tone: "attention", icon: "clock", text: html`Its worker last said ${RESIDENT_STATE_WORDS[r.state][2]} at ${clockOf(r.at)}. ${LAST_SAID_TEXT}` };
   switch (r.state) {
@@ -529,36 +495,8 @@ const TONE_GLYPH = Object.freeze({ ok: "done", attention: "attention", failed: "
 /** What a viewer reads of a page's tone, in place of its summary: the resident's own tone, never its words. */
 export const PAGE_TONE_VIEWER = Object.freeze({ ok: "Its page says all is well.", attention: "Its page asks for a look.", failed: "Its page says something failed.", idle: "Its page says it is idle." });
 
-/** The page says the resident's own words, an operator's to read. */
-export const PAGE_WORDS_OPERATORS_TEXT = "Its page holds the resident's own words, so operators read it. You see its state, its time and its questions' fixed words.";
-
-/**
- * A page's state in one sentence (issue #1164), for every role: when it was written and, for a page not live, why it
- * shows what it shows. `st` is `residentPageState`'s answer; `questions` whether its entry asks questions; `away`
- * whether the resident is drawn Runs elsewhere or Not known, which may run on its lease holder, so its page is shown as
- * last published, never "as of the stop". Its worker writes an answer into `/inbox` only while it runs, at each tick,
- * and right before a start, so a stopped resident's answer waits for it and is there when it starts.
- */
-function pageStateText(st, view, { questions = false, away = false } = {}) {
-  const updated = typeof st.updatedAt === "string" ? html`updated ${timeOf(st.updatedAt)}` : "its time not known";
-  switch (st.state) {
-    case "live": return html`Live, ${updated}.`;
-    case "off": return html`Not switched on: its entry has no <span class="code">pages</span>. A person switches them on from its page, under More, Its entry.`;
-    case "none": return "Switched on, and no page yet: its worker reads page.json from its /pages folder each minute.";
-    case "refused": return html`A newer page was refused (<span class="code">${st.refusal.reason}</span>${typeof st.refusal.at === "string" ? html` at ${clockOf(st.refusal.at)}` : null}). ${typeof st.updatedAt === "string" ? html`Shown: its last good page, ${updated}.` : "It has no good page before it."}`;
-    case "stale": return html`Running, and no new page for ${ageText(view.now - Date.parse(st.readAt))}: shown as of ${clockOf(st.readAt)}.`;
-    case "stopped": {
-      if (away) return html`Shown as last published, ${updated}.${questions ? " Its questions can still be answered: an answer is in its /inbox at its worker's next tick while it runs, or when it starts." : ""}`;
-      return html`Shown as of the stop, ${updated}.${questions ? " Its questions can still be answered: an answer waits for it and is in its /inbox when it starts." : ""}`;
-    }
-    default: return "Not known: Valkey did not answer, so its page could not be read.";
-  }
-}
-
 /** A row's page state at the view's instant (`residentPageState`). */
 const pageStateOf = (r, view) => residentPageState(r, { now: view.now });
-/** Whether its entry asks questions, from the triggers file this console read (`readResidentLocal`'s `entryPages`). */
-const asksQuestions = (view) => localOf(view)?.entryPages?.questions === true;
 
 /**
  * A card's page line (issue #1167): an operator reads the page's summary with its tone (and its state where it is not
@@ -703,712 +641,8 @@ export function overviewResidentsView(view) {
 
 // ---- one resident's page -------------------------------------------------------------------------------------------------
 
-/** The page's resident, as the role reads it, or null. */
-export function residentOf(view) {
-  return residentsOf(view)?.rows?.find((r) => r.name === view.query?.name) ?? null;
-}
-/** Whether a read that did not answer may have left this page's resident's lease, pause or segments out. */
-const pageUnsure = (view, r) => unsureOf(residentsOf(view), r);
-const localOf = (view) => view.data?.residentLocal ?? null;
-const missing = (view) => html`<p class="note">${residentsOf(view) === null ? unreadText(view, { lead: "The deployment's Valkey could not be read", then: "so what this resident's worker last said is not known", retry: NEXT_REFRESH_TEXT }) : "Not known: Valkey did not answer the read of this resident."}</p>`;
-
-export const residentTabs = (view) => sectionTabs(view, "automation", null);
-
-/** The status line's money: today's settled spend against its day hold, what is held, and a spent day said once. */
-function statusMoney(r, view) {
-  if (r.side !== "model") return html`<span>${ui.icon("spend", { size: "sm" })}<b>no model money</b>: it calls no model</span>`;
-  const s = spendNow(r);
-  const spent = holdSpent(r);
-  // "It runs without its model key" is true only of one that runs or is about to (Needs a look's rule).
-  const spentText = RESIDENT_KEEPING_STATES.includes(r.state) ? `: spent, ${HOLD_SPENT_TEXT}` : ": its day hold is spent";
-  if (s === null) return html`<span${spent ? html` class="lp-strip__att"` : null}>${ui.icon("key", { size: "sm" })}today's money <b>not known</b>${Number.isSafeInteger(r.spend?.holdMicros) ? ` of its ${usd(r.spend.holdMicros)} day hold` : ""}${spent ? spentText : ""}</span>`;
-  const live = !residentLastSaid(r, { now: view.now, unknown: pageUnsure(view, r) });
-  return html`<span${spent ? html` class="lp-strip__att"` : null}>${ui.icon("key", { size: "sm" })}<b>${usd(s.settled)} of ${usd(s.hold)}</b> settled today${s.held > 0 ? `, ${heldText(r, s.held, live)}` : ""}${spent ? spentText : ""}</span>`;
-}
-
-/**
- * The resident page's one status line (issue #1167, in place of four number cards): its segment, its beat, its restarts
- * and today's money, then where its state needs one, the sentence that says what holds it (a crash loop, a refusal with
- * what to fix, a pause, a lease held elsewhere).
- */
-export function residentStatus(view) {
-  const r = residentOf(view);
-  if (!r) return missing(view);
-  const unsure = pageUnsure(view, r);
-  const said = residentLastSaid(r, { now: view.now, unknown: unsure });
-  const unknown = r.state === "unknown";
-  const segment = unknown ? html`segment <b>not known</b>` : said ? html`segment <b>not known now</b>` : r.segment ? html`<b>${ageText(view.now - Date.parse(r.segment.startedAt))}</b> in segment ${r.segment.number}, since ${clockOf(r.segment.startedAt)}` : r.state === "no-word" ? html`<b>no segment</b> in the last day` : html`<b>no segment</b> running`;
-  const missed = Number.isSafeInteger(r.heartbeatS) ? `, missed after ${ageText(r.heartbeatS * 1000)}` : "";
-  const running = RESIDENT_KEEPING_STATES.includes(r.state);
-  const beat = unknown || said ? html`beat <b>not known now</b>` : r.heartbeatAgeMs !== null && r.heartbeatAgeMs !== undefined ? html`beat <b>${ageText(r.heartbeatAgeMs)}</b> ago${missed}` : !running ? html`<b>no beat</b>: it is not running` : r.heartbeatS === null ? html`<b>no beat</b> declared: only its container's exit is watched` : html`<b>no beat</b> read${missed}`;
-  const window = Number.isSafeInteger(r.restartsWithinMinutes) ? ` in ${r.restartsWithinMinutes} minutes` : "";
-  const stops = Number.isSafeInteger(r.restartsMax) ? `, stops past ${r.restartsMax}` : "";
-  const stopped = r.state === "paused" || r.state === "crash-loop";
-  const restarts = stopped ? html`<b>${Number.isSafeInteger(r.restartsMax) ? r.restartsMax : "?"}</b> restarts allowed${window}` : unknown || said || !Number.isSafeInteger(r.restarts) ? html`restarts <b>not known</b>${window}${stops}` : html`<b>${r.restarts}</b> ${r.restarts === 1 ? "restart" : "restarts"}${window}${stops}`;
-  const sentence = stateSentence(r, view, unsure, { running: false });
-  return html`<div class="lp-strip"><span>${ui.icon("running", { size: "sm" })}${segment}</span><span>${ui.icon("beat", { size: "sm" })}${beat}</span><span>${ui.icon("rerun", { size: "sm" })}${restarts}</span>${statusMoney(r, view)}${sentence === null ? null : html`<span class="lp-strip__say">${toneLine(sentence.tone, sentence.icon, sentence.text)}</span>`}</div>`;
-}
-
-/** A model's input rate in words: dollars per million input tokens, or that the catalog does not price it. */
-function rateText(m) {
-  const rate = residentModelRate(m.ref, m.decision === true);
-  if (rate === null) return "its rate not in the catalog";
-  return `$${Number(rate.toFixed(4))} per million input tokens`;
-}
-
-/** A model's provider, the part of its reference before the first `/`. */
-const providerOf = (ref) => (typeof ref === "string" && ref.includes("/") ? ref.slice(0, ref.indexOf("/")) : "its provider");
-
-/**
- * The models in one line (issue #1167): per provider, how many decision models and chat models, as "5 decision models
- * and 1 chat model on openrouter"; each model with its input rate, folded where the entry lists more than two.
- */
-export function modelsLine(models) {
-  const listed = list(models).filter((m) => typeof m?.ref === "string");
-  if (listed.length === 0) return { value: "none listed", more: null };
-  const providers = [...new Set(listed.map((m) => providerOf(m.ref)))];
-  const counts = providers.map((p) => {
-    const of = listed.filter((m) => providerOf(m.ref) === p);
-    const d = of.filter((m) => m.decision === true).length;
-    const c = of.length - d;
-    return `${[d > 0 ? plural(d, "decision model") : null, c > 0 ? plural(c, "chat model") : null].filter(Boolean).join(" and ")} on ${p}`;
-  });
-  const each = html`<ul class="lp-models">${listed.map((m) => html`<li><span class="code">${m.ref}</span>${m.decision === true ? html` <small class="lp-tag">decisions</small>` : null} <small>${rateText(m)}</small></li>`)}</ul>`;
-  if (listed.length > 2) return { value: html`<details class="lp-pool"><summary>${counts.join("; ")}</summary>${each}</details>`, more: null };
-  return { value: each, more: counts.join("; ") };
-}
-
-/** One line of What it gets: its glyph, its kind, what it is, and a line under it. */
-const getsRow = (glyph, kind, value, more = null) => html`<li class="ld-row"><span class="ld-k">${ui.icon(glyph, { size: "sm" })}${kind}</span><span class="ld-v">${value}${more === null ? null : html`<small>${more}</small>`}</span></li>`;
-
-/**
- * What it gets (issue #1167, in place of What it holds and Egress, one line per kind as a run's Loaded card): where it
- * runs and what it reserves (its image and command, an operator's), its lease, its models with their input rates and its
- * keys by name, or its forge credential, what it reaches (with a grant found not holding and a proxy no check could read,
- * outside any fold), what it reads, (issue #1263) the items its worker reads for it, its exchange, and its pages.
- */
-export function residentGets(view) {
-  const r = residentOf(view);
-  if (!r) return ui.card({ title: "What it gets", body: missing(view) });
-  const operator = view.role === "operator";
-  const local = localOf(view);
-  const unsure = pageUnsure(view, r);
-  const rows = [];
-  const image = operator && local?.image ? html`<span class="code">${local.image}</span>` : null;
-  const where = html`on <b>${r.host ?? "a host not known"}</b> ${r.venue ? ui.vtag(r.venue) : null} ${r.project ? ui.ptag(r.project) : null}, ${Number.isSafeInteger(r.memMiB) ? gib(r.memMiB) : "memory not known"} and ${Number.isSafeInteger(r.cpuCenti) ? cores(r.cpuCenti) : "CPU not known"}, no job slot`;
-  const lease = r.lease ? `its lease held by ${r.lease.host}, generation ${r.lease.generation}` : unsure ? "its lease not known" : "its lease not held";
-  rows.push(getsRow("box", "Image", image ?? where, html`${image ? html`${where}; ` : null}${operator && local?.command ? html`command <span class="code">${local.command}</span>; ` : null}${lease}${r.elsewhere ? html`. <b>${elsewhereText(r)}</b>` : "."}`));
-  if (r.side === "model") {
-    const m = modelsLine(r.models);
-    // Its keys by name, from its entry; an entry that names none (a local model, a subscription, or a key its worker holds
-    // for itself) says so rather than "keys by name:" with nothing after it.
-    const named = list(r.credentials);
-    const keys = operator ? (named.length > 0 ? html`keys by name: ${named.map((c, i) => html`${i ? ", " : null}<span class="code">${c}</span>`)}` : "no key named in its entry") : null;
-    rows.push(getsRow("bolt", "Models", m.value, m.more === null && keys === null ? null : html`${m.more}${m.more !== null && keys !== null ? "; " : null}${keys}`));
-    // Issue #1218: what its running segment signs in with: a subscription (and whether its calls are billed) or not.
-    if (r.segment) rows.push(getsRow("key", "Model login", r.login ? html`${r.login.providers.map((p, i) => html`${i ? ", " : null}<span class="code">${p}</span>`)} subscription` : "an API key or a local model", r.login ? (r.login.notional ? residentNotionalWords(r.login.providers) : RESIDENT_LOGIN_WORDS.paid) : RESIDENT_LOGIN_WORDS.none));
-  } else if (r.side === "writer") {
-    rows.push(getsRow("key", "Forge", operator && r.forge?.profile ? html`<span class="code">${r.forge.profile}</span> on ${r.forge.host}` : `a write token on ${r.forge?.host ?? "its forge"}`, operator && r.forge?.profile ? "a renewable operator profile, by name" : "no model key"));
-  }
-  const lost = egressLostWords(r, view, unsure);
-  const unread = egressUnreadWords(r, view, unsure);
-  const hosts = list(r.egress);
-  const reach = operator ? (hosts.length ? html`${hosts.map((h, i) => html`${i ? ", " : null}<span class="code">${h}</span>`)}` : "no outside host") : "its entry's hosts, which are for operators";
-  rows.push(getsRow("globe", "Reaches", html`${reach}${lost === null && unread === null ? null : html`<span class="lp-egress">${lost}${unread}</span>`}`, html`port 443 only, through the host's proxy, on <span class="code">pi-resident-${r.name}-net</span>`));
-  if (operator && local?.reads) {
-    const triggers = list(local.reads.triggers);
-    const repos = list(local.reads.repos);
-    const folders = list(local.reads.folders);
-    const parts = [triggers.length ? `${triggers.length === 1 ? "trigger" : "triggers"} ${triggers.join(", ")}` : null, repos.length ? repos.join(", ") : null, folders.length ? `${plural(folders.length, "folder")}` : null].filter(Boolean);
-    rows.push(getsRow("queue", "Reads", parts.length ? parts.join("; ") : "nothing: its feed copy holds no line", "the job lines its feed copy holds, mounted read-only at /feed"));
-  }
-  // Issue #1263: an item's text its worker reads for it, the repositories its feed reads, and how many this hour; a count
-  // that could not be read is not known, never 0.
-  if (local?.forgeRead === true) {
-    const repos = list(local.reads?.repos);
-    const said = view.data?.residentForgeReads;
-    const count = Number.isSafeInteger(said?.count) ? `${said.count} of ${RESIDENT_READS_HOUR_MAX} this hour` : "Not known";
-    // The repositories as its entry spells them, `<forge>:<path>`, as the Reads row says them.
-    const where = operator ? (repos.length ? repos.join(", ") : "its feed's repositories") : "the repositories its feed reads";
-    rows.push(getsRow("issue", "Forge read", `${where}, through its worker, marked as from outside · ${count}`, html`an issue's or pull request's text its feed names, read with its worker's own credential, at most ${RESIDENT_READS_HOUR_MAX} an hour; it holds no forge token`));
-  }
-  if (r.exchange) rows.push(getsRow("chain", "Exchange", html`with <a href="${residentHref(r.exchange.with)}" class="code">${r.exchange.with}</a>`, "one folder each way: it writes its own and reads its partner's"));
-  // An agent reads no triggers file, and its row (`agentResidents`) carries no `pagesOn`: its page head is there
-  // exactly where its entry has `pages` (a head, none yet, or not known), as Its page judges it.
-  const on = typeof r.pagesOn === "boolean" ? r.pagesOn : r.page !== null && r.page !== undefined;
-  const pages = local?.block === "read" && local.known ? local.entryPages : on ? {} : null;
-  rows.push(getsRow("parked", "Pages", pages ? html`page.json and the pages it keeps in /pages${pages.questions === true ? "; an inbox for answers, read-only at /inbox" : ""}` : "none: its entry has no pages", pages ? html`its entry says <span class="code">pages</span>${pages.questions === true ? html`, with <span class="code">questions</span>` : null}` : null));
-  return ui.card({ title: "What it gets", sub: "from its entry, as reviewed, and its worker", body: html`<ul class="ld-list">${rows}</ul>` });
-}
-
-/**
- * How a segment settled, in plain words. With a verified exit line it settles per call: what its answered calls cost,
- * plus the bound of each call left unanswered or in flight, that bound part capped at its reservation
- * (`max(C, min(R, C + U + I))`, so never below what its calls cost). At its reservation (`basis` `reservation`) it
- * settled without a line, or with one that could not say; the cause is named only where the summary carries one (a
- * crashed segment's, whose holder was gone).
- */
-export function settledWords(s) {
-  if (s.reservedMicros === null && s.settledMicros === null) return "No model key: it held no dollars";
-  if (s.basis === "reservation") return `At its reservation${s.reason === "crashed" ? ": its holder was gone, so no verified exit line" : ""}`;
-  if (s.basis === "per-call") return "Per call: its answered calls, plus each unanswered or in-flight call's pre-call bound, that bound part capped at its reservation";
-  return "Not settled yet";
-}
-
-const SEGMENT_REASON_WORDS = Object.freeze({ "segment-end": "The day ended", "hold-spent": "Hold spent", restart: "Restarted", "restart-asked": "Restart asked", "missed-heartbeat": "No beat in time", "crash-loop": "Crash loop", "exit-2": "Exited 2", paused: "Paused", "kill-switch": "The kill switch", "entry-changed": "Its entry changed", "entry-removed": "Its entry was removed", "worker-stop": "Its worker stopped", crashed: "No verified exit line", "credential-expired": "Its forge token ran out" });
-
-/** The segments card's foot: how a segment settles, said once (issue #1167: never per row). */
-export const SEGMENTS_FOOT_TEXT = "With a verified exit line a segment settles at what its answered calls cost, plus the pre-call bound of each call left unanswered or in flight, that bound part capped at its reservation. Without one, or with one that cannot say what its calls cost, it settles at its reservation, as a row marked at its reservation did. From Valkey, so every host shows them.";
-
-/** A segment's settled amount as its cell: the dollars, and a mark where it settled at its reservation or held none. */
-function settledCell(s) {
-  if (s.reservedMicros === null && s.settledMicros === null) return html`<span class="faint">none</span><small class="rd-how">no model key</small>`;
-  if (s.settledMicros === null) return html`<span class="faint">not settled yet</span>`;
-  return html`${usd(s.settledMicros)}${s.basis === "reservation" ? html`<small class="rd-how">at its reservation${s.reason === "crashed" ? ": its holder was gone" : ""}</small>` : null}`;
-}
-
-export function residentSegments(view) {
-  const r = residentOf(view);
-  if (!r) return ui.card({ title: "Segments", body: missing(view) });
-  const operator = view.role === "operator";
-  // Why a segment ended is a reason code, an operator's alone (ResidentsViewer's rule): a viewer's table has no such column.
-  const rows = list(r.segments).map((s) => [String(s.segment), timeOf(s.startedAt), ageText(Date.parse(s.endedAt) - Date.parse(s.startedAt)), ...(operator ? [html`<span class="rd-why">${SEGMENT_REASON_WORDS[s.reason] ?? "Ended"}</span><span class="code rd-code">${s.reason ?? "unknown"}</span>`] : []), { html: settledCell(s), num: true }]);
-  const heads = ["Segment", "Started", "Lasted", ...(operator ? ["Why it ended"] : []), { label: "Settled", num: true }];
-  const none = pageUnsure(view, r) ? "Not known: Valkey did not answer every read, so a closed segment may be missing." : "No segment has closed in the last 35 days.";
-  const table = rows.length === 0 ? html`<p class="note pp-pad">${none}</p>` : ui.tbl({ caption: "Segments, newest first", heads, rows, stack: true });
-  return ui.card({ title: "Segments", sub: "one container each, newest first; each reserves before it starts", flush: true, body: html`${table}<p class="rd-foot">${SEGMENTS_FOOT_TEXT}</p>` });
-}
-
-// ---- its living page (issue #1164, #1166, #1167) -------------------------------------------------------------------------
-
-/** Where the page comes from and where an answer goes, under an operator's page. */
-const pageFoot = (name, host, questions) => html`<p class="lp-foot">${ui.icon("info", { size: "sm" })}<span>Written by ${name} in <span class="code">/pages/page.json</span>, checked by ${host ? `${host}'s worker` : "its worker"} and drawn by the console: no script or styling of its own.${questions ? html` An answer goes to ${name}'s read-only /inbox and is audited as <b>question-answer</b>; it starts no run and spends nothing.` : null}</span></p>`;
-
-/**
- * An item (`<forge>:<owner>/<name>#<n>`) as the page draws it: linked to its forge only where `linked` (a repository the
- * entry reads, `residentItemLinked`, the one rule a table's cell and a question's item share) and the deployment's env
- * can build the link, else as text.
- */
-function itemHtml(item, view, linked) {
-  const [, forge, target] = /^([a-z]+):(.*)$/.exec(item) ?? [];
-  const href = linked === true && forge ? forgeLinkOf({ kind: forge, target }, view.data?.env ?? {}) : null;
-  return href ? ui.outLink({ href, label: target, code: true }) : html`<span class="code">${target ?? item}</span>`;
-}
-
-/** A table cell of the page, drawn by its kind: a number, the resident's text, an item, a run, a time or a status. */
-function pageCell(c, view) {
-  if (typeof c === "number") return { html: html`<span class="lp-num">${String(c)}</span>`, num: true };
-  if (typeof c === "string") return c;
-  if (c && typeof c.item === "string") return itemHtml(c.item, view, c.linked);
-  if (c && typeof c.job === "string") return c.linked === true ? html`<a class="code" href="${`/run?id=${encodeURIComponent(c.job)}`}">${c.job}</a>` : html`<span class="code">${c.job}</span>`;
-  if (c && typeof c.time === "string") return timeOf(c.time);
-  if (c && typeof c.status === "string") return html`<span class="lp-st tone-${c.status}"><span class="dot"></span>${c.text ?? c.status}</span>`;
-  return "";
-}
-
-/** A block of the page as the console draws it (the resident's order), never a question: those are drawn first. */
-function pageBlock(b, view) {
-  if (b.type === "numbers") return html`<div class="lp-nums">${b.items.map((i) => html`<div class="lp-n tone-${i.tone ?? "idle"}"><b>${String(i.value)}</b><span>${i.label}</span></div>`)}</div>`;
-  if (b.type === "table") return html`<h3 class="lp-h">${b.title}</h3>${ui.tbl({ caption: b.title, heads: b.columns.map((c) => ({ label: c })), rows: b.rows.map((row) => row.map((c) => pageCell(c, view))), stack: true })}`;
-  if (b.type === "list") return html`<details class="lp-more"><summary>${b.title}</summary><ul class="lp-list">${b.items.map((i) => html`<li>${i}</li>`)}</ul></details>`;
-  if (b.type === "text") return html`<p class="lp-text">${b.text.split("\n").map((line, i) => (i === 0 ? html`${line}` : html`<br>${line}`))}</p>`;
-  return null;
-}
-
-/** An answer as words: the choice's label, approve, decline with its reason, or the text. */
-function answerWords(q) {
-  const a = q.answer;
-  if (!a) return null;
-  if (typeof a.choice === "string" && a.choice !== "") return list(q.choices).find((c) => c.key === a.choice)?.label ?? a.choice;
-  if (a.decision === "approve") return "Approve";
-  if (a.decision === "decline") return a.text ? `Decline: ${a.text}` : "Decline";
-  return a.text ?? "";
-}
-
-/** Issue #1292: after who answered a resident's question, where they confirmed it on the fleet chat's card. */
-export const RESIDENT_ANSWERED_THROUGH_CHAT = "through the fleet chat";
-
-/**
- * One question of the page (issue #1166): its cue's fixed words, what it is about, the question (an operator's), its
- * state, who answered what and when (an operator's), and the answer forms while it is open on a console that takes
- * changes. A viewer reads the cue's words, the state and the times.
- */
-function pageQuestion(q, view, i, wholeWords = false) {
-  const operator = view.role === "operator";
-  const about = operator && typeof q.item === "string" ? html` <span class="lp-about">about ${itemHtml(q.item, view, residentItemLinked(localOf(view)?.reads ?? null, q.item))}</span>` : null;
-  const head = html`<p class="lp-q__h">${ui.chip(q.cueWords ?? "Awaiting input", { status: "parked", icon: "parked" })}${about}</p>`;
-  // Issue #1166: its words whole while the panel's budget lasts (`wholeWords`) or where the page's query names it
-  // (`?question=<id>`), else cut at `RESIDENT_WORDS_SHOWN` with a link to that.
-  const name = typeof view.query?.name === "string" ? view.query.name : null;
-  const shown = residentWordsOf(q.question, { whole: wholeWords || q.id === view.query?.question });
-  // Issue #1495: a request past the share is not drawn, so its question links to itself whole as cut words do.
-  const named = wholeWords || q.id === view.query?.question;
-  const whole = (shown.cut || (q.request && !named)) && name !== null && /^[a-f0-9]{64}$/.test(q.id ?? "") ? html` <a class="link" href="${residentQuestionHref(name, q.id)}">${RESIDENT_WORDS_WHOLE}</a>` : null;
-  // Issue #1495: its lines kept (`.ny__body`, which keeps a line's indent too, where a `text` block's breaks do not), tidied
-  // (`quotedLinesOf`): a question written as lines read as one paragraph.
-  const text = operator && typeof q.question === "string" ? html`<p class="lp-q__t"><span class="ny__body">${quotedLinesOf(shown.text)}</span>${whole}</p>` : null;
-  // Issue #1495: its request beside its words, as a job's is drawn, an operator's alone, within the panel's share as its words
-  // are (`residentWordsWhole`, which counts it): past it, the question named by the page's query draws it, as it draws its words
-  // whole; and on a console that takes no change, the ask without its choices.
-  const request = operator && named ? pageRequestHtml(q.request, { full: canAct(view), labelOf: (key) => list(q.choices).find((c) => c.key === key)?.label ?? (key === "approve" ? "Approve" : key === "decline" ? "Decline" : key) }) : null;
-  const said = `${q.stateText.charAt(0).toUpperCase()}${q.stateText.slice(1)}`;
-  // Who answered what and when, an operator's; anyone else reads when, beside the state's own words.
-  // Issue #1292: an answer a person confirmed on the fleet chat's card says so (`chat:answered:question:<id>`, by them).
-  const given = view.data?.residentLiving?.answeredThrough;
-  // Only for that answer: by its decision id and the generation it answered, so a question asked again and answered on
-  // Needs you, by anyone, draws no such words (issue #1292, the review).
-  const mine = given !== null && typeof given === "object" && Object.hasOwn(given, q.id ?? "") ? given[q.id] : null;
-  const through = operator && q.answer && mine?.by === q.answer.by && Number.isSafeInteger(mine?.generation) && mine.generation === q.generation && typeof q.answer.decisionId === "string" && Array.isArray(mine.decisions) && mine.decisions.includes(q.answer.decisionId) ? html` ${RESIDENT_ANSWERED_THROUGH_CHAT}` : null;
-  const state = operator && q.answer
-    ? html`<p class="lp-q__s">${said}: <b>${answerWords(q)}</b>, by ${q.answer.by ?? "a person"}${through}${Number.isFinite(q.answer.at) ? html` at ${clockHtml(q.answer.at)}` : null}.</p>`
-    : html`<p class="lp-q__s">${said}${!operator && Number.isFinite(q.answeredAt) ? html`, answered at ${clockHtml(q.answeredAt)}` : null}.</p>`;
-  const forms = canAct(view) && q.state === "open" && Number.isSafeInteger(q.generation) ? ui.questionAnswerForms({ questionId: q.id, generation: q.generation, options: q.options, ...(q.options === "choice" ? { choices: list(q.choices).map((c) => ({ key: c.key, label: c.label })) } : {}), id: `lp-question-${i + 1}`, hint: "Nothing is sent until you confirm. The answer starts no run and spends nothing." }) : null;
-  const cls = `lp-q${q.state === "open" ? "" : " lp-q--done"}`;
-  return /^[a-f0-9]{64}$/.test(q.id ?? "") ? html`<div class="${cls}" id="lp-q-${q.id.slice(0, 12)}">${head}${text}${request}${state}${forms}</div>` : html`<div class="${cls}">${head}${text}${request}${state}${forms}</div>`;
-}
-
-/** Its questions, under "Waiting on you" with the count still open. */
-function pageQuestions(questions, view) {
-  if (questions.length === 0) return null;
-  const open = questions.filter((q) => q.state === "open").length;
-  // Issue #1495: a question's request counts toward the share with its words, since it is drawn beside them.
-  const whole = view.role === "operator" ? residentWordsWhole(questions.map((q) => (typeof q.question === "string" ? `${q.question}${q.request ? JSON.stringify(q.request) : ""}` : null))) : new Set();
-  return html`<div class="lp-qs"><h3 class="lp-h">${open > 0 ? "Waiting on you" : "Its questions"} <span class="lp-count">${String(open > 0 ? open : questions.length)}</span></h3>${questions.map((q, i) => pageQuestion(q, view, i, whole.has(i)))}</div>`;
-}
-
-/** An agent's page reads the head's counts and times (`agentResidents`' page), never the resident's words. */
-function agentPageBody(r, st) {
-  const c = st.counts ?? r.page?.counts ?? null;
-  const parts = c ? [plural(c.blocks ?? 0, "block"), plural(c.numbers ?? 0, "numbers block"), plural(c.tables ?? 0, "table"), plural(c.rows ?? 0, "row"), plural(c.lists ?? 0, "list"), plural(c.texts ?? 0, "text"), plural(c.questions ?? 0, "question")] : [];
-  return html`<p class="lp-sum">${toneLine(PAGE_STATE_WORDS[st.state][0], PAGE_STATE_WORDS[st.state][1], html`${PAGE_STATE_WORDS[st.state][2]}${typeof st.updatedAt === "string" ? html`, updated ${timeOf(st.updatedAt)}` : null}${parts.length ? `: ${parts.join(", ")}` : ""}.`)}</p>`;
-}
-
-/**
- * "Its page" (issue #1164, the ResidentPage card's first card): the living page's state, said whenever it is not live,
- * then for an operator its summary with its tone, its numbers, its questions and the rest of its blocks in its own
- * order, each word escaped, an item linked only for a repository its entry reads and a run only where it exists; for a
- * viewer its tone, its time and its questions' fixed words; for an agent its counts. Never blank.
- */
-export function residentLivingPage(view) {
-  const r = residentOf(view);
-  if (!r) return ui.card({ title: "Its page", body: missing(view) });
-  const name = r.name;
-  const living = view.data?.residentLiving ?? null;
-  const st = pageStateOf(r, view);
-  const [tone, glyph, word] = PAGE_STATE_WORDS[st.state];
-  const note = st.state === "live" ? null : html`<p class="lp-note">${toneLine(tone, glyph, pageStateText(st, view, { questions: asksQuestions(view), away: r.state === "elsewhere" || r.state === "unknown" }))}</p>`;
-  const sub = typeof st.updatedAt === "string" ? html`written by ${name}, updated ${timeOf(st.updatedAt)}` : `written by ${name}`;
-  const badge = ui.badge(tone === "idle" ? "idle" : tone, word, { icon: glyph });
-  if (["off", "none", "unknown"].includes(st.state)) return ui.card({ title: "Its page", sub, end: badge, body: note });
-  if (view.role === "agent") return ui.card({ title: "Its page", sub, end: badge, body: html`${note}${agentPageBody(r, st)}` });
-  const questions = Array.isArray(living?.questions) ? living.questions : [];
-  if (view.role !== "operator") {
-    const open = questions.filter((q) => q.state === "open");
-    const cues = [...new Set(open.map((q) => q.cueWords))];
-    // Once none is open, the count says so in words (each question's state is drawn under it); a record that could not
-    // be read leaves whether one waits not known.
-    const waits = open.length > 0
-      ? html`<b>${plural(open.length, "question")}</b> ${open.length === 1 ? "waits" : "wait"} on an operator${cues.length ? `: ${cues.join(", ")}` : ""}.`
-      : questions.some((q) => q.state === "unknown") ? "Whether one of its questions waits on an operator is not known: their records could not be read." : "None of its questions waits on an operator now; each says its state below.";
-    const items = [
-      ...(questions.length ? [html`<li>${ui.icon("parked")}<span>${waits}</span></li>`] : []),
-      html`<li>${ui.icon("clock")}<span>${typeof st.updatedAt === "string" ? html`Updated ${timeOf(st.updatedAt)}.` : "Its time is not known."}</span></li>`,
-      html`<li>${ui.icon("eye")}<span>${PAGE_WORDS_OPERATORS_TEXT}</span></li>`,
-    ];
-    const qs = questions.length ? html`<div class="lp-qs">${questions.map((q, i) => pageQuestion(q, view, i))}</div>` : null;
-    return ui.card({ title: "Its page", sub, end: badge, body: html`${note}${st.tone ? html`<p class="lp-sum">${toneLine(st.tone, TONE_GLYPH[st.tone], PAGE_TONE_VIEWER[st.tone])}</p>` : null}<ul class="c2-list">${items}</ul>${qs}` });
-  }
-  const page = living?.view ?? null;
-  if (page === null) return ui.card({ title: "Its page", sub, end: badge, body: html`${note}<p class="lp-note">${toneLine("idle", "info", living?.unreadable ? "Its blocks could not be read from Valkey: the next refresh tries again." : "Its blocks are not read on this load.")}</p>` });
-  const summary = typeof page.summary === "string" ? html`<p class="lp-sum">${toneLine(page.tone ?? "idle", TONE_GLYPH[page.tone] ?? "info", page.summary)}</p>` : null;
-  const blocks = list(page.blocks);
-  const numbers = blocks.filter((b) => b.type === "numbers").map((b) => pageBlock(b, view));
-  const rest = blocks.filter((b) => b.type !== "numbers" && b.type !== "question").map((b) => pageBlock(b, view));
-  const unread = living?.questionsUnread ? html`<p class="lp-note">${toneLine("attention", "attention", "Its questions' records could not be read: the next refresh tries again.")}</p>` : null;
-  const unjudged = living?.unknown ? html`<p class="lp-note">${toneLine("attention", "attention", "Its stored page is one this release cannot read: its blocks are left out.")}</p>` : null;
-  return ui.card({ title: "Its page", sub, end: badge, body: html`${note}${unjudged}${summary}${numbers}${unread}${pageQuestions(questions, view)}${rest}${pageFoot(name, r.host, asksQuestions(view) || questions.length > 0)}` });
-}
-
-// ---- its messages (issue #1266) ------------------------------------------------------------------------------------------
-
-/** Under the box, the WorkResident card's words: where a message goes, and that it is data. */
-export const MESSAGES_GOES_TEXT = "Goes to its read-only inbox through its worker, as data, never an instruction.";
-/** Who pays for its answer: a model side from its own day hold, with no new reserve; any other side spends nothing. */
-export const MESSAGES_PAYS_MODEL_TEXT = "Its answer spends from its own day hold; a message takes no new reserve.";
-export const MESSAGES_PAYS_NONE_TEXT = "It calls no model, so its answer spends nothing.";
-/** A viewer reads counts and states (the card's "As a viewer"). */
-export const MESSAGES_VIEWER_TEXT = "You see each message's state and time. Their words, who sent them, the box and Withdraw are for operators.";
-/** A thread Valkey did not answer: not known, never none. */
-export const MESSAGES_UNKNOWN_TEXT = "Not known: Valkey did not answer the read of its messages. The next refresh tries again.";
-export const MESSAGES_NONE_TEXT = "No message yet.";
-/** An entry whose `messages` do not say `people: true`: no box. */
-export const messagesNoPeopleText = (name) => `Takes no messages from people: its entry's messages do not say people, so no person can message ${name}.`;
-/** An entry that declares `messages` whose worker's status says nothing of them: an earlier release, which delivers none. */
-export const messagesOlderWorkerText = (host) => `${host ?? "Its worker"} runs a worker of an earlier release that cannot deliver messages. Message it waits for the upgrade.`;
-/** A resident that does not run now, as a message's wait says it: "<name> is <words>". */
-export const MESSAGE_WAIT_WORDS = Object.freeze({ paused: "paused", "crash-loop": "stopped in a crash loop", stopped: "stopped", refused: "refused at its start", "not-started": "not started yet", "no-word": "not heard from in a day" });
-/** A paused or stopped resident: what waits, and what Withdraw does (the card's "Paused or stopped"). */
-export const messagesWaitText = (name, state) => `${name} is ${MESSAGE_WAIT_WORDS[state] ?? "not running"}: a message waits for its next start, and Withdraw takes it back. After delivery Withdraw removes its file, which it may have read.`;
-/**
- * An entry that could not be read (the triggers file unreadable, or not loading here): whether people may message it is
- * not known, so neither the box nor Withdraw is drawn, as both actions read the entry first.
- */
-export const messagesFileUnreadText = (name, unread) => `Not known: the triggers file ${unread?.why === "invalid" ? `does not load here${unread.newer ? " (a newer pi-dispatch wrote it)" : ""}` : "could not be read"}, so whether ${name} takes messages from people is not known. Nothing can be sent or withdrawn here until it ${unread?.why === "invalid" ? "loads" : "is read"}.`;
-/** The answer each message gets, said once under the thread. */
-export const MESSAGES_ONE_ANSWER_TEXT = "Each message gets one answer.";
-
-/**
- * Why a refused message was refused, by its record's word (`RESIDENT_MESSAGE_RECORD_REASONS`, which a test holds this to,
- * both ways): an operator's words; a viewer reads that it was refused. A person's message refused at delivery and a
- * resident's to a pair no longer named are both `not-declared`, said by who sent it.
- */
-export const MESSAGE_REFUSED_WORDS = Object.freeze({
-  "not-declared": (r) => (r.from?.kind === "person" ? "its entry no longer took messages from people when its worker came to deliver it" : "both entries must name the pair, and they do not"),
-  rate: () => "past the hour's sends: 30 a resident, 10 to one partner",
-  "text-empty": () => "its text was empty",
-  "text-too-long": () => "its text was over 8 KiB",
-  "text-invalid": () => "its text was not valid text",
-  "outbox-invalid": () => "its outbox entry was not one its worker reads",
-  unknown: () => "the message it answers is no longer kept",
-  "not-addressed": () => "the message it answers was not to it",
-  "not-open": () => "the message it answers was no longer open",
-  expired: () => "the message it answers had expired",
-  "already-answered": () => "the message it answers already had its one answer",
-});
-
-/**
- * The glyph each message state is drawn with, null for the card's blank marker (a withdrawn message: nothing waits and
- * nothing went wrong): colour is never the only cue, and each row says its state in words.
- */
-const MESSAGE_GLYPH = Object.freeze({ queued: "clock", delivered: "comment", answered: "done", withdrawn: null, refused: "refused", expired: "hourglass" });
-const messageMark = (state) => {
-  const glyph = Object.hasOwn(MESSAGE_GLYPH, state) ? MESSAGE_GLYPH[state] : "info";
-  return glyph === null ? html`<span aria-hidden="true"></span>` : ui.icon(glyph);
-};
-
-/**
- * What the Messages panel may draw (issue #1266): `null` where the panel is not drawn (an agent's page, or an entry that
- * declares no `messages`), else `{ r, entry, unread, delivers, people, act, box }`: `entry` the entry's `messages`
- * (`readResidentLocal`'s `entryMessages`), null where the entry was not read, and `unread` then why (`unreadable`, or
- * `invalid` with `newer`); `delivers` whether its worker says it delivers them (its status's `messages`); `act` whether
- * Withdraw is drawn (an operator on a console that takes changes, the entry read, as its action reads it); and `box`
- * whether the compose box and Message it are: `act`, a known state, an entry with `people` and a worker that delivers.
- */
-export function residentMessagesState(view) {
-  if (view.role === "agent") return null;
-  const r = residentOf(view);
-  const local = localOf(view);
-  const entry = local?.block === "read" && local.known ? local.entryMessages ?? null : undefined;
-  // The entry was not read (a triggers file that could not be read): drawn only where its worker says it carries them.
-  if (entry === null || (entry === undefined && !r?.messages)) return null;
-  const unread = entry === undefined ? (local?.block === "invalid" ? { why: "invalid", newer: local.newer === true } : { why: "unreadable" }) : null;
-  const delivers = Boolean(r?.messages);
-  const people = entry === undefined ? r?.messages?.people === true : entry.people === true;
-  const act = canAct(view) && unread === null;
-  return { r, entry: entry ?? null, unread, delivers, people, act, box: act && r !== null && r.state !== "unknown" && people && delivers };
-}
-
-/**
- * A person as a row says them: their session name where the panel draws the words (an operator's view of a load that
- * kept them), "A person" anywhere else. A live tick's load keeps the names for every role's panels, so the render says.
- */
-const personName = (p, ctx) => (ctx.words && typeof p?.by === "string" && p.by !== "" ? p.by : "A person");
-
-/** Where a message's words are read whole: its page, with that message drawn in full. */
-export const residentMessageHref = (name, id) => `${hrefOf("resident", { name, message: id })}#lp-m-${id}`;
-
-/**
- * A message's state in words, at the page's clock: queued (where it waits, by its recipient's state), delivered, answered,
- * withdrawn (before or after delivery, which it may have read), refused (with why, an operator's), expired.
- */
-function messageStateText(m, ctx) {
-  const to = typeof m.to === "string" ? m.to : null;
-  if (m.state === "queued") {
-    const row = to === null ? null : to === ctx.name ? ctx.r : ctx.rows.find((x) => x.name === to) ?? null;
-    if (row && RESIDENT_KEEPING_STATES.includes(row.state) && !residentLastSaid(row, { now: ctx.now })) return `Queued: ${to === ctx.name ? "its" : `${to}'s`} worker delivers it within seconds.`;
-    if (row && Object.hasOwn(MESSAGE_WAIT_WORDS, row.state)) return `Queued: ${row.name} is ${MESSAGE_WAIT_WORDS[row.state]}. It waits for its next start.`;
-    return `Queued: ${to ?? "its recipient"}'s worker delivers it while ${to ?? "it"} runs.`;
-  }
-  if (m.state === "delivered") {
-    const at = Number.isSafeInteger(m.deliveredAt) ? html` ${timeHtml(m.deliveredAt)}` : null;
-    if (m.from.kind === "person") return html`Delivered${at}, not answered yet.${ctx.act ? " Withdraw takes the file back out of its inbox; it may have read it." : null}`;
-    if (to === null) return html`Its answer, shown here.`;
-    return html`Delivered${at} to ${to === ctx.name ? "its" : `${to}'s`} read-only inbox, as data.`;
-  }
-  if (m.state === "answered") {
-    const at = Number.isSafeInteger(m.answeredAt) ? html` ${timeHtml(m.answeredAt)}` : null;
-    // Without the words its answer is drawn as no box of its own, so who answered is said here, and that its words are
-    // an operator's (a viewer's page) or not in this read (an operator's page read for the fleet chat).
-    const a = ctx.words ? null : ctx.answerOf(m);
-    return a === null ? html`Answered${at}.` : html`Answered${at} by ${answerWho(a, ctx)}. ${ctx.operator ? "Its words are not in this read." : "Its words are for operators."}`;
-  }
-  if (m.state === "withdrawn") return Number.isSafeInteger(m.deliveredAt) ? html`Withdrawn after it was delivered at ${clockHtml(m.deliveredAt)}: it may have read it.` : "Withdrawn before it was delivered.";
-  if (m.state === "refused") {
-    // Why, an operator's: drawn only where the words are, whatever the load kept.
-    if (!ctx.words || typeof m.reason !== "string") return "Refused: nothing was delivered.";
-    const why = Object.hasOwn(MESSAGE_REFUSED_WORDS, m.reason) ? MESSAGE_REFUSED_WORDS[m.reason](m) : `${m.reason}, no explanation yet`;
-    return html`Refused: ${why}. Nothing was delivered (<span class="code">${m.reason}</span>).`;
-  }
-  if (m.state === "expired") return "Expired: not answered within 7 days, so it no longer waits.";
-  return `${m.state}, no explanation yet`;
-}
-
-/** Who a row is: a person's session name, "To <name>" or "From <name>", an answer to a person whose message is not shown. */
-function messageWho(m, ctx) {
-  if (m.from.kind === "person") return personName(m.from, ctx);
-  if (m.from.name !== ctx.name) return `From ${m.from.name}`;
-  return typeof m.to === "string" ? `To ${m.to}` : `Answer to ${personName(m.to, ctx).replace(/^A person$/, "a person")}`;
-}
-
-/** A message's words: whole while the panel's share lasts, or where `?message=` names it, else cut with a link to that. */
-function messageWords(m, ctx) {
-  if (!ctx.words || typeof m.text !== "string") return null;
-  const shown = residentWordsOf(m.text, { whole: ctx.whole.has(m.id) || m.id === ctx.query });
-  const link = shown.cut ? html` <a class="link" href="${residentMessageHref(ctx.name, m.id)}">${RESIDENT_WORDS_WHOLE}</a>` : null;
-  return html`<p class="lp-q__t">${shown.text}${link}</p>`;
-}
-
-/** Who wrote an answer, as its message's row names them. */
-const answerWho = (a, ctx) => (a.from.kind === "person" ? personName(a.from, ctx) : a.from.name);
-
-/**
- * An answer under its message: who answered and when, its words (an operator's), and where it is while it is not
- * delivered. Without the words it is no box: its message's Answered line says who and when, and only its state is left.
- */
-function messageAnswer(a, ctx) {
-  const state = a.state === "delivered" && a.from.kind === "resident" && typeof a.to !== "string" ? null : html`<p class="lp-q__s">${messageStateText(a, ctx)}</p>`;
-  if (!ctx.words) return state;
-  return html`<div class="lp-q lp-q--done"><p class="lp-q__h"><b>${answerWho(a, ctx)}</b><span>${timeHtml(a.at)}</span></p>${messageWords(a, ctx)}${state}</div>`;
-}
-
-/** One row of the thread: who, when, its words (an operator's), its answers under it, its state, and Withdraw. */
-function messageRow(m, ctx) {
-  const answers = [];
-  for (let a = ctx.answerOf(m); a !== null && !answers.includes(a); a = ctx.answerOf(a)) answers.push(a);
-  const withdraw = ctx.act && m.from.kind === "person" && m.to === ctx.name && (m.state === "queued" || m.state === "delivered") ? ui.actForm({ action: "resident-message-withdraw", hidden: [["name", ctx.name], ["id", m.id]], label: "Withdraw", kind: ["sm", "ghost"] }) : null;
-  const anchor = ctx.words ? html` id="lp-m-${m.id}"` : null;
-  // Its answers' boxes sit above its state; without the words, their states follow its Answered line, which names them.
-  const below = answers.map((a) => messageAnswer(a, ctx));
-  return html`<li${anchor}>${messageMark(m.state)}<div><p><b>${messageWho(m, ctx)}</b> <span class="muted">${timeHtml(m.at)}</span></p>${messageWords(m, ctx)}${ctx.words ? below : null}<p class="lp-q__s">${messageStateText(m, ctx)}</p>${ctx.words ? null : below}${withdraw}</div></li>`;
-}
-
-/**
- * "Messages" (issue #1266, WorkResident's `p-wrs2-messages`, drawn on this page until #1359 moves it into the Work
- * layout): the compose box with its Preview (an operator's, where the entry takes messages from people and its worker
- * delivers them), where a message goes and who pays for its answer, the thread newest first (who, when, the words for an
- * operator, the state in words, each answer under its message, and Withdraw on a person's queued or delivered message),
- * then where each kind is audited, one answer per message and the pair the entry declares. A viewer reads counts and
- * states, never a word, a person's name or the box. Not drawn for an agent's page, nor for an entry without `messages`.
- */
-export function residentMessages(view) {
-  const st = residentMessagesState(view);
-  if (st === null) return html``;
-  const { r } = st;
-  const name = r?.name ?? view.query?.name ?? "";
-  const operator = view.role === "operator";
-  const thread = view.data?.residentThread ?? null;
-  const read = thread?.state === "read";
-  const records = read ? list(thread.records) : [];
-  // Its words, who sent each and why one was refused: an operator's view of a load that kept them. A live tick's load
-  // keeps them for every role's panels, so each is drawn only where `words` says (`ctx.words`).
-  const words = operator && read && thread.words === true;
-  const byId = new Map(records.map((m) => [m.id, m]));
-  const answerOf = (m) => (typeof m.answerId === "string" ? byId.get(m.answerId) ?? null : records.find((x) => x.replyTo === m.id) ?? null);
-  // A record drawn under the message it answers is not a row of its own; one whose message is not shown is.
-  const under = new Set(records.filter((m) => m.replyTo !== null && byId.has(m.replyTo) && answerOf(byId.get(m.replyTo)) === m).map((m) => m.id));
-  const rows = records.filter((m) => !under.has(m.id));
-  const texts = [];
-  for (const m of rows) {
-    texts.push([m.id, m.text]);
-    for (let a = answerOf(m), seen = 0; a !== null && seen < records.length; a = answerOf(a), seen++) texts.push([a.id, a.text]);
-  }
-  const wholeAt = words ? residentWordsWhole(texts.map(([, t]) => (typeof t === "string" ? t : null))) : new Set();
-  const whole = new Set(texts.filter((_, i) => wholeAt.has(i)).map(([id]) => id));
-  const ctx = { name, r, rows: residentsOf(view)?.rows ?? [], now: view.now, act: st.act, words, operator, whole, answerOf, query: view.query?.message ?? null };
-  const waiting = records.filter((m) => m.from.kind === "person" && m.to === name && (m.state === "queued" || m.state === "delivered")).length;
-  const sub = !read ? "not known" : waiting === 0 ? "none waits for an answer" : `${waiting} ${waiting === 1 ? "waits" : "wait"} for an answer`;
-  // What holds the box, said where it is not drawn for that reason; a viewer's own line says what a viewer reads.
-  const notes = [];
-  if (st.unread) notes.push(toneLine("attention", "attention", messagesFileUnreadText(name, st.unread)));
-  else if (!st.delivers && r !== null && r.state !== "unknown") notes.push(toneLine("attention", "attention", r.at === null ? `${r.host ?? "Its worker"} has said nothing of ${name} in the last day, so whether it delivers messages is not known. Message it waits for its worker.` : messagesOlderWorkerText(r.host)));
-  else if (!st.people) notes.push(toneLine("idle", "info", messagesNoPeopleText(name)));
-  else if (st.delivers && r !== null && Object.hasOwn(MESSAGE_WAIT_WORDS, r.state)) notes.push(toneLine("idle", RESIDENT_STATE_WORDS[r.state]?.[1] ?? "info", messagesWaitText(name, r.state)));
-  if (!operator) notes.push(toneLine("idle", "eye", MESSAGES_VIEWER_TEXT));
-  const box = st.box
-    ? html`${ui.actForm({ action: "resident-message", hidden: [["name", name]], fields: html`<label class="sr" for="lp-message-text">Message ${name}</label>${ui.textarea({ id: "lp-message-text", name: "text", rows: 3, maxlength: RESIDENT_MESSAGE_TEXT_MAX_BYTES, placeholder: `Write to ${name}`, required: true, describedBy: "lp-message-hint" })}`, label: "Preview", kind: ["sm", "primary"], icon: "steer" })}`
-    : null;
-  const pays = r?.side === "model" ? MESSAGES_PAYS_MODEL_TEXT : MESSAGES_PAYS_NONE_TEXT;
-  const goes = st.people && st.delivers && st.unread === null ? html`<p class="field__hint" id="lp-message-hint">${MESSAGES_GOES_TEXT} ${pays}</p>` : null;
-  const unreadable = read && thread.unreadable > 0 ? html`<p class="lp-note">${toneLine("attention", "attention", `${plural(thread.unreadable, "message")} on its thread ${thread.unreadable === 1 ? "is" : "are"} one this release cannot read: left out.`)}</p>` : null;
-  const body = !read ? html`<p class="lp-note">${toneLine("attention", "attention", MESSAGES_UNKNOWN_TEXT)}</p>` : rows.length === 0 ? html`<p class="lp-note">${toneLine("idle", "info", MESSAGES_NONE_TEXT)}</p>` : html`<ul class="c2-list">${rows.map((m) => messageRow(m, ctx))}</ul>`;
-  const pair = [...new Set([...(st.entry?.to ?? []), ...(st.entry?.from ?? [])])];
-  const pairText = pair.length === 0 ? null : ` Both entries name each other, so ${name} and ${pair.join(", ")} may message each other.`;
-  const host = r?.host ?? null;
-  const foot = html`<p class="lp-foot">${ui.icon("info", { size: "sm" })}<span>${MESSAGES_ONE_ANSWER_TEXT}${pairText}${st.people ? " A person's message and its withdrawal are in the console's audit log;" : ""} ${st.people ? "sends" : "Sends"}, answers and deliveries are in ${host ? `${host}'s` : "its worker's"} resident audit. The audit keeps a sha256, never the words.</span></p>`;
-  return ui.card({ title: "Messages", sub, body: html`${notes.map((n) => html`<p class="lp-note">${n}</p>`)}${box}${goes}${unreadable}${body}${foot}` });
-}
-
-// ---- its pages (issue #1162) ---------------------------------------------------------------------------------------------
-
-/** Why another host's pages were not read here, in words. */
-const PAGES_ELSEWHERE = Object.freeze({
-  "not-running": (host) => `${host}'s worker is not running, so its pages could not be asked for.`,
-  "no-answer": (host) => `${host} did not answer in time. Reload to ask again.`,
-  busy: (host) => `${host} was busy sending other files. Reload to ask again.`,
-  earlier: (host) => `${host} runs an earlier release, which keeps no resident's pages a console can ask for.`,
-});
-
-/** With `PI_ARTIFACTS_MAX_FILES=0` on the host that keeps them: no file is kept, and its living page still works. */
-export const PAGES_NONE_KEPT_TEXT = "None kept: the host that keeps them keeps no file (its kept files per run is 0, on Settings). Its living page and its questions still work.";
-
-/**
- * Pages (issue #1162, the ResidentPage card's): the files it keeps in `/pages`, `page.json` aside, each with its time and
- * size and opened inside the console (`/runs/kept`, issue #1192: an HTML page in its sealed frame, drawn as a page and its
- * scripts run as the console's host allows), those that left with when they go. "None kept" where its host keeps no file. A viewer sees them as a
- * run's artifacts; an agent's page reads none.
- */
-export function residentPagesCard(view) {
-  const title = "Pages";
-  if (view.role === "agent") return ui.card({ title, body: html`<p class="note">An agent's page reads no file a resident kept.</p>` });
-  const r = residentOf(view);
-  if (!r) return ui.card({ title, body: missing(view) });
-  const local = localOf(view);
-  const pagesOn = local?.block === "read" && local.known ? local.entryPages !== null : r.pagesOn === true;
-  const v = residentPagesView(view.data?.residentPages ?? null, { role: view.role, name: r.name, pagesOn, selfHost: local?.selfHost ?? null });
-  const sub = `the files ${r.name} keeps in /pages`;
-  if (v.state === "off") return ui.card({ title, sub, body: html`<p class="note">Not switched on: its entry has no <span class="code">pages</span>. A person switches them on below, under More, Its entry.</p>` });
-  if (v.state === "files-off") return ui.card({ title, sub, body: html`<p class="note">${PAGES_NONE_KEPT_TEXT}</p>` });
-  if (v.state === "none") return ui.card({ title, sub, body: html`<p class="note">None yet: its worker reads /pages each minute and at each segment end.</p>` });
-  if (v.state === "unreadable") return ui.card({ title, sub, body: html`<p class="note">Its pages' manifest could not be read.</p>` });
-  if (v.state === "unknown") return ui.card({ title, sub, body: html`<p class="note">Not known: its pages were not read on this load.</p>` });
-  if (v.state === "elsewhere") return ui.card({ title, sub, body: html`<p class="note">${(PAGES_ELSEWHERE[v.why] ?? PAGES_ELSEWHERE["no-answer"])(v.host ?? "its host")}${v.host ? html` <a href="${hostHref(v.host)}">${v.host}</a>` : null}</p>` });
-  // Issue #1192: Pin, or Pinned, beside Open, for a page still in its folder (one that left is not followed any more).
-  const rows = v.rows.map((f) => html`<li class="rowpill">${ui.icon("folder", { size: "sm" })}<b class="code">${f.name}</b><span>${f.left ? html`left ${timeOf(f.leftAt)}, kept until ${exactOf(f.keepUntil)}` : timeOf(f.changedAt)}, ${f.sizeText}</span>${f.left || v.host === null ? null : pinControl(view, { kind: "resident", host: v.host, subject: r.name, name: f.name })}<a class="rowpill__act" href="${f.href}">Open</a></li>`);
-  const list_ = rows.length ? html`<ul class="rows">${rows}</ul>` : html`<p class="note">It keeps no page now; page.json is drawn above as Its page.</p>`;
-  return ui.card({ title, sub, body: html`${list_}<p class="lp-foot">${ui.icon("shield", { size: "sm" })}<span>Opened inside the console in a sealed frame: an HTML page as a page where this console's host opens kept HTML pages as pages (a switch on Settings), its own scripts running only where a kept page's scripts are switched on too, never with your session; otherwise as text. page.json is drawn as Its page, never listed here.${v.host ? ` Kept on ${v.host}.` : ""}</span></p>` });
-}
-
-// ---- More: the feed, the entry and the audit, folded (issue #1167) ------------------------------------------------------
-
-/** Where this resident's own files are, when this console is not where they are (`residentFilesHost`). */
-function filesElsewhereText(local, where) {
-  const link = html`<a href="${hostHref(where.host)}">${where.host}</a>`;
-  if (where.host === local.selfHost) return html`Its ${where.why === "lease" ? "lease is held by" : "status was last written by"} this host's worker, ${where.host}, but the triggers file names ${local.host}: it is moving, so this page reads none of its files here until the two agree. ${link}`;
-  if (where.why === "lease") return html`Its lease is held by ${where.host}, not by ${local.host}, the host its entry names: its newest files are on ${where.host}. Open this page on the console there. ${link}`;
-  if (where.why === "status") return html`Its worker on ${where.host} wrote its status, not ${local.host}, the host its entry names: its newest files are on ${where.host}. Open this page on the console there. ${link}`;
-  return html`These are on ${where.host}, the resident's host: open this page on the console there. ${link}`;
-}
-
-/** Why a page shows no file of the resident's (a note), or null where it reads them here. */
-function filesOf(view, what) {
-  if (view.role === "agent") return html`<p class="note">An agent's page reads no file of a resident's: ${what} is on its own host, for a person's page there.</p>`;
-  const local = localOf(view);
-  if (local?.block === "unreadable") return html`<p class="note">Not known: the triggers file could not be read.</p>`;
-  if (local?.block === "invalid") return html`<p class="note">Not known: the triggers file does not load here.</p>`;
-  if (!local || local.block !== "read" || !local.known) return html`<p class="note">Not known: this host's files of the resident could not be read.</p>`;
-  const where = residentFilesHost(residentOf(view), local);
-  if (!where.here) return html`<p class="note">${filesElsewhereText(local, where)}</p>`;
-  return null;
-}
-
-/** A feed line's fields as a person reads them: ids and closed codes only, a folder by its last part. */
-function feedFields(line) {
-  const parts = [];
-  if (line.trigger !== null && line.trigger !== undefined) parts.push(`trigger ${line.trigger}`);
-  const t = line.target;
-  if (t?.repo) parts.push(`target ${t.repo}#${t.number}`);
-  else if (t?.folder) parts.push(`folder ${t.folder.split("/").filter(Boolean).at(-1) ?? "/"}`);
-  for (const key of ["venue", "attempt", "outcome", "reason", "why", "costMicros", "budgetReservedMicros"]) if (line[key] !== null && line[key] !== undefined) parts.push(`${key} ${line[key]}`);
-  return parts.join(", ");
-}
-
-/** The lifecycle feed's fold: its copy's lines, newest first, or why there are none here. */
-export function residentFeed(view) {
-  const none = filesOf(view, "its feed copy");
-  if (none !== null) return { sub: "on its own host", body: none };
-  const feed = localOf(view).feed;
-  if (!feed || feed.lines === null) return { sub: "not read", body: html`<p class="note">Its feed copy on this host could not be read (${feed?.unreadable ?? "unknown"}).</p>` };
-  if (feed.absent) return { sub: "not found here", body: html`<p class="note">Its feed copy was not found on this host: its worker has not made it here.</p>` };
-  const rows = feed.lines.map((line) => [line.ts ? exactOf(line.ts) : "unknown", html`<span class="code">${line.event}</span>`, line.jobId ? { html: html`<a href="${`/run?id=${encodeURIComponent(line.jobId)}`}">${line.jobId}</a>`, id: true } : line.survivingJobId ?? "none", html`<span class="rd-fields">${feedFields(line)}</span>`]);
-  const table = rows.length === 0 ? html`<p class="note">Its copy holds no line yet: it reads nothing, or nothing it reads has happened.</p>` : html`<div class="rd-feed">${ui.tbl({ caption: "Lifecycle lines in its copy, newest first", heads: ["At", "Event", "Job", "Fields"], rows, stack: true })}</div>`;
-  return { sub: `${plural(rows.length, "line")}, newest first`, body: html`${table}<p class="lp-foot">${ui.icon("info", { size: "sm" })}<span>Ids and closed codes only. Mounted read-only at /feed. Each host keeps its own feed, so a job another host admitted is in that host's feed, not in this copy.</span></p>` };
-}
-
-/**
- * Text whose newlines are kept, for the entry's `<pre>`: `html` scrubs a newline inside a value like any control byte, so
- * each line is its own value and the newline between two is the template's own.
- */
-const linesHtml = (text) => text.split("\n").map((line, i) => (i === 0 ? html`${line}` : html`\n${line}`));
-
-/** The entry's fold: as the triggers file holds it, read-only, an operator's alone. */
-export function residentEntry(view) {
-  const local = localOf(view);
-  if (view.role !== "operator") return { sub: "for operators", body: html`<p class="note">The entry as the triggers file holds it is for operators.</p>` };
-  const text = typeof local?.entryText === "string" ? local.entryText : null;
-  return { sub: "changed here, by a person", body: html`${text === null ? html`<p class="note">The entry could not be read from the triggers file.</p>` : html`<pre class="code rd-entry">${linesHtml(text)}</pre>`}<p class="rd-entry-n">${ui.icon("shield", { size: "sm" })}<span><b>${RESIDENT_ENTRY_PERSON_TEXT}</b> ${RESIDENT_ENTRY_HOW_TEXT}</span></p>${residentEntryForms(view, text)}` };
-}
-
-/** Issue #1293 (PR 7): who changes a resident's entry, and where. It said a person changed it in the triggers file. */
-export const RESIDENT_ENTRY_PERSON_TEXT = "Only a person changes this, here.";
-export const RESIDENT_ENTRY_HOW_TEXT = "Each change is previewed, with a line of its own for one that widens what it may reach or run, then confirmed and audited, and its worker restarts it from the new entry. A fleet chat card may propose a change, never one of its image, egress, secrets, forge, folder, worker or venue.";
-/**
- * The fields of its entry a person's form changes (`resident-edit`, issue #1293 PR 7): every field but its name, the fleet
- * chat's own `console` flag (setup's) and the starter's mark.
- */
-export const RESIDENT_FORM_FIELDS = Object.freeze(["purpose", "command", "models", "dayHoldUsd", "image", "egress", "secrets", "secretsProfile", "secretFiles", "forge", "forgeRead", "folder", "worker", "venue", "memory", "cpus", "project", "reads", "pages", "heartbeat", "restart", "privateEndpoints", "exchange", "messages"]);
-/**
- * A person's forms for its entry: one field at a time, its value as JSON, empty to remove it (`data-structured="entry-field"`,
- * which `script.mjs` reads into `resident-edit`'s own keys), and pages switched on or off with one button. Each carries the
- * digest of the entry the page drew. Drawn for an operator on a console that takes changes, where the entry was read.
- */
-function residentEntryForms(view, text) {
-  const r = residentOf(view);
-  const local = localOf(view);
-  if (!r || text === null || !changesOffered(view) || typeof local?.entryDigest !== "string") return null;
-  const hidden = [["name", r.name], ["expectedDigest", local.entryDigest]];
-  const pagesOn = local.entryPages !== null && local.entryPages !== undefined;
-  const pages = pagesOn
-    ? actForm("resident-edit", { hidden: [...hidden, ["unset", JSON.stringify(["pages"]), "json"]], label: "Preview switching its pages off" })
-    : actForm("resident-edit", { hidden: [...hidden, ["pages", "{}", "json"]], label: "Preview switching its pages on" });
-  const fields = html`${field("field", "Field", { id: `rd-entry-field-${r.name}`, options: RESIDENT_FORM_FIELDS })}${area("value", "Its value, as JSON: a string in quotes, a number, true or false, a list or an object. Empty removes the field.", { type: "json", rows: 3 })}`;
-  return html`<div class="stack rd-entry-forms">${pages}${editor("Change a field of its entry", actForm("resident-edit", { hidden, structured: "entry-field", fields, label: "Preview the change" }))}</div>`;
-}
-
-const AUDIT_ICON = Object.freeze({ start: "play", stop: "cancel", pause: "pause", resume: "play", restart: "rerun", "egress-reattached": "globe", "egress-lost": "globe", renewal: "key", withdrawal: "key" });
-
-/** Whose rows the resident audit file holds: its worker's, and the CLI's; never the console's. */
-export const AUDIT_FOOT_TEXT = "its worker's own rows, and the pauses, resumes and restarts asked with pi-dispatch resident on that host. One made in the console is in the console's audit log, not here: a person's pause shows here as its worker's stop, reason paused, and a restart as a stop, reason restart-asked.";
-
-/** The audit's fold: its rows from its host's resident audit file, an operator's alone. */
-export function residentAudit(view) {
-  if (view.role !== "operator") return { sub: "for operators", body: html`<p class="note">A resident's audit rows are for operators.</p>` };
-  const none = filesOf(view, "its audit file");
-  if (none !== null) return { sub: "on its own host", body: none };
-  const local = localOf(view);
-  const audit = local.audit;
-  if (!audit || audit.rows === null) return { sub: "not read", body: html`<p class="note">Its audit file on this host could not be read (${audit?.unreadable ?? "unknown"}).</p>` };
-  if (audit.absent) return { sub: "not found here", body: html`<p class="note">The resident audit folder was not found on this host: no worker here has written one.</p>` };
-  const detail = (a) => [a.segment ? `segment ${a.segment}` : null, a.kind ? `kind ${a.kind}` : null, a.reason ? `reason ${a.reason}` : null, a.by ? `by ${a.by}` : null, a.generation ? `generation ${a.generation}` : null].filter(Boolean).join(", ");
-  const rows = audit.rows.map((a) => [exactOf(a.at), html`<span class="rd-act">${ui.icon(AUDIT_ICON[a.event] ?? "info", { size: "sm" })}${a.event}</span>`, detail(a) || "none"]);
-  const table = rows.length === 0 ? html`<p class="note">No row this month or last.</p>` : html`<div class="rd-audit">${ui.tbl({ caption: "Its audit rows, newest first", heads: ["At", "What", "Detail"], rows, stack: true })}</div>`;
-  return { sub: `${plural(rows.length, "row")}: starts, stops, pauses and resumes, newest first`, body: html`${table}<p class="lp-foot">From ${local.host}'s resident audit file: ${AUDIT_FOOT_TEXT}</p>` };
-}
-
-/** More (issue #1167): the lifecycle feed, its entry and its audit, each folded until a person opens it. */
-export function residentMore(view) {
-  const parts = [["Lifecycle feed", residentFeed(view)], ["Its entry", residentEntry(view)], ["Audit", residentAudit(view)]];
-  return ui.card({ title: "More", sub: "folded until you need it", body: html`${parts.map(([t, p]) => html`<details class="lp-fold"><summary><b>${t}</b><span>${p.sub}</span></summary><div class="lp-fold__b">${p.body}</div></details>`)}` });
-}
-
-/**
- * The resident page's title end: its state and its one action, then (issue #1266) Message it, a link to the Messages
- * panel's box, as the run page's Steer this run links its Chat panel: an operator's, and only where the box is drawn.
- */
-export function residentTitleEnd(view) {
-  const r = residentOf(view);
-  const message = residentMessagesState(view)?.box === true ? ui.btn({ href: "#p-lp-messages", label: "Message it", kind: "ghost", icon: "steer" }) : null;
-  return r ? html`${stateBadge(r.state, { lastSaid: residentLastSaid(r, { now: view.now, unknown: pageUnsure(view, r) }) })}${residentAction(r, view, { small: false })}${residentRestart(r, view)}${message}` : null;
-}
+// Issue #1359: an always-on automation's own page is the WorkResident card's, in `resident-page.mjs`; this module keeps the
+// list and the words both share.
 
 // ---- the Built pages' additions (issue #1136) ------------------------------------------------------------------------
 

@@ -3429,8 +3429,9 @@ const WRITE_RULES = {
   // Issue #1193: a resident's entry, a person's Confirm (resident-plans.mjs). Each Undo is the inverse write.
   "resident-add": {
     fields: RESIDENT_ENTRY_FIELDS, danger: false,
-    undo: out => `Delete resident ${out.plan.name} again`,
-    inverse: out => ({ action: "resident-delete", body: { name: out.plan.name } }),
+    // Issue #1359: an add that put a pair back (a delete of a pair's Undo) is taken back by a delete of the pair.
+    undo: out => (out.plan.partners?.length > 0 ? `Delete resident ${out.plan.name} again, and take it out of ${out.plan.partners.join(" and ")}` : `Delete resident ${out.plan.name} again`),
+    inverse: out => ({ action: "resident-delete", body: { name: out.plan.name, ...(out.plan.partners?.length > 0 ? { unpair: true } : {}) } }),
     confirmLabel: () => "Add resident",
     done: out => `Added resident ${out.plan.name}; its worker starts it on its next tick`,
   },
@@ -3442,10 +3443,12 @@ const WRITE_RULES = {
     done: out => `Changed resident ${out.plan.name}; its worker restarts it`,
   },
   "resident-delete": {
-    fields: RESIDENT_ENTRY_FIELDS, danger: false,
-    undo: out => `Add resident ${out.plan.name} back as it was`,
+    // Issue #1359: a delete previews in red, as every automation's does (the WorkResident card), a pair's and one alone.
+    fields: RESIDENT_ENTRY_FIELDS, danger: true,
+    // Issue #1359: a delete of a pair puts every entry it changed back at once.
+    undo: out => (out.plan.partners?.length > 0 ? `Add ${out.plan.name} back, and put it back in ${out.plan.partners.join(" and ")}; refused where one changed since` : `Add resident ${out.plan.name} back as it was`),
     inverse: out => ({ action: "resident-add", body: out.plan.inverseBody }),
-    confirmLabel: () => "Delete resident",
+    confirmLabel: (out) => (out.plan.partners?.length > 0 ? `Delete ${out.plan.name} and take it out of ${out.plan.partners.length === 1 ? out.plan.partners[0] : out.plan.partners.length === 2 ? "both" : `all ${out.plan.partners.length}`}` : "Delete resident"),
     done: out => `Deleted resident ${out.plan.name}; its worker stops it on its next tick`,
   },
   "fleet-chat-declare": {
@@ -3728,12 +3731,26 @@ const zeroTouchActions = ["group", "name", "instruction", "undo", "settle"].map(
   apply(entry, ctx) { return ctx.a.zeroTouch.apply(this.name, entry); },
 }));
 
+/**
+ * Issue #1359: how many of a resident's questions its delete withdraws, `{ open, answered }` from the records its page's
+ * read gives (`fleet.residentLivingPage`), null where Valkey did not answer, undefined where this console reads none.
+ */
+async function residentQuestionsWaiting(ctx, name) {
+  if (typeof ctx.a.fleet?.residentLivingPage !== "function") return undefined;
+  const got = await ctx.a.fleet.residentLivingPage(name, { boundMs: 2000 });
+  if (got?.read?.unreadable) return null;
+  const records = got?.questions?.records;
+  if (got?.questions && !(records instanceof Map)) return null;
+  const all = records instanceof Map ? [...records.values()] : [];
+  return { open: all.filter((r) => r?.state === "open").length, answered: all.filter((r) => r?.state === "answered").length };
+}
+
 /** Issue #1193: a resident's entry and the fleet chat's switch, through one service (resident-plans.mjs). */
 const residentEntryActions = RESIDENT_ENTRY_ACTIONS.map((name) => ({
   name, kind: name, paid: false, bulk: false, needs: ["residentEntries"],
   async preview(body, ctx) {
     const params = Object.fromEntries(RESIDENT_ENTRY_FIELDS.map((key) => [key, body[key]]).filter(([, value]) => value !== undefined));
-    const out = await ctx.a.residentEntries.preview(name, params, { surface: "console", role: ctx.session?.role, asked: ctx.asked ?? null, catalogNotes: (refs) => catalogNotesOf(refs, ctx) });
+    const out = await ctx.a.residentEntries.preview(name, params, { surface: "console", role: ctx.session?.role, asked: ctx.asked ?? null, catalogNotes: (refs) => catalogNotesOf(refs, ctx), ...(name === "resident-delete" ? { questionsWaiting: (n) => residentQuestionsWaiting(ctx, n) } : {}) });
     return out.plan ? { ...out, diff: diffHtmlOf(out.beforeText, out.afterText, { file: "triggers.json (residents)" }) } : out;
   },
   apply(entry, ctx) {

@@ -60,6 +60,10 @@ export const PAGE_PATHS = Object.freeze({
   dispatchers: "/automation/dispatchers",
   residents: "/automation/residents",
   resident: "/automation/residents/:name",
+  // Issue #1359: an always-on automation's other tabs (the WorkResident card): its messages, its history and its entry.
+  "resident-messages": "/automation/residents/:name/messages",
+  "resident-history": "/automation/residents/:name/history",
+  "resident-edit": "/automation/residents/:name/edit",
   starters: "/automation/starters",
   starter: "/automation/starters/:name",
   projects: "/projects",

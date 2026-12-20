@@ -110,6 +110,10 @@ export const SHOTS = Object.freeze([
   // Issue #1136: the Residents tab of Fleet and a resident's page, over the fixture's two residents.
   ["residents", "residents", ""],
   ["resident", "resident", "name=triage"],
+  // Issue #1359: its other tabs, the WorkResident card's Messages and History, and its Edit.
+  ["resident-messages", "resident-messages", "name=triage"],
+  ["resident-history", "resident-history", "name=triage"],
+  ["resident-edit", "resident-edit", "name=triage"],
   // Issue #1192: a run's kept HTML report inside the console, its scripts on (the fixture keeps no file, so the shot's
   // manifest is canned: `ARTIFACT_SHOT`).
   ["artifact", "artifact", "id=gh-2f6a&name=report.html"],
@@ -716,7 +720,7 @@ async function renderInChild() {
       subscriptions: () => RM.readSubscriptions({ subscriptionsPath: paths.subs }),
       configLocations: () => RM.configLocationsOf({ paths: fleetPaths, deploymentDir: work }),
       // Issue #1136: a resident's page's own reads as serve wires them (`cli.mjs`), this host the residents' own.
-      residentLocal: async (name, { operator, now }) => (await import("../../src/residents-view.mjs")).readResidentLocal({ name, triggersPath: fleetPaths.triggersPath, logsDir: paths.logs, residentsDir: paths.residents, selfHost: LOCAL_HOST, operator, now }),
+      residentLocal: async (name, { operator, now, logs = false, logSegment = null, items = false }) => (await import("../../src/residents-view.mjs")).readResidentLocal({ name, triggersPath: fleetPaths.triggersPath, logsDir: paths.logs, residentsDir: paths.residents, selfHost: LOCAL_HOST, operator, logs, logSegment, items, now }),
       env: { ...env, GITLAB_URL: "https://gitlab.example.com" },
       now: () => NOW,
     };
@@ -770,11 +774,11 @@ async function renderInChild() {
       // Issue #1359: Watch's shots read the file forms of the fixture's watch rules (`WATCH_FILE`), for an operator, as the page reads its own.
       const watchForms = (role, read) => (["watch", "watch-board"].includes(name) && role === "operator" && read?.fileForms ? { ...read, fileForms: readFileFormEntries({ triggersPath: "/fixture/watch-triggers.json", fs: { readFileSync: () => JSON.stringify(WATCH_FILE) } }) } : read);
       for (const role of ROLES) {
-        pages[`${shot}.${role}`] = await draw(name, { query: parsed.query, session: { name: role === "operator" ? "ops" : "watcher", role }, data: watchForms(role, ["watch", "watch-board", "zero-touch", "trigger", "trigger-tasks", "trigger-edit", "trigger-merging", "trigger-history", "resident", "dispatchers", "tasks", "task", "task-new"].includes(name) ? await P.loadPageData(name, parsed.query, deps, { role }) : data), readOnly: false });
+        pages[`${shot}.${role}`] = await draw(name, { query: parsed.query, session: { name: role === "operator" ? "ops" : "watcher", role }, data: watchForms(role, ["watch", "watch-board", "zero-touch", "trigger", "trigger-tasks", "trigger-edit", "trigger-merging", "trigger-history", "resident", "resident-messages", "resident-history", "resident-edit", "dispatchers", "tasks", "task", "task-new"].includes(name) ? await P.loadPageData(name, parsed.query, deps, { role }) : data), readOnly: false });
       }
       // The operator's page on a read-only console (serve's read-only mode, issue #737 review round 2): the frame draws
       // its chip and every write form is withheld, so it is a page of its own, held to the same rules but to no golden.
-      readOnly[shot] = await draw(name, { query: parsed.query, session: { name: "ops", role: "operator" }, data: ["watch", "watch-board", "zero-touch", "trigger", "trigger-tasks", "trigger-edit", "trigger-merging", "trigger-history", "resident", "dispatchers", "tasks", "task", "task-new"].includes(name) ? await P.loadPageData(name, parsed.query, deps, { role: "operator", readOnly: true }) : data, readOnly: true });
+      readOnly[shot] = await draw(name, { query: parsed.query, session: { name: "ops", role: "operator" }, data: ["watch", "watch-board", "zero-touch", "trigger", "trigger-tasks", "trigger-edit", "trigger-merging", "trigger-history", "resident", "resident-messages", "resident-history", "resident-edit", "dispatchers", "tasks", "task", "task-new"].includes(name) ? await P.loadPageData(name, parsed.query, deps, { role: "operator", readOnly: true }) : data, readOnly: true });
     }
     if (hostile) {
       // The hostile run's own detail page: its id is outside the run-id charset, so the query is refused before any read.

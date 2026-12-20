@@ -710,10 +710,11 @@ To move a resident with messages to another worker, move `inbox/messages` and `m
 
 ### Messages in the console
 
-A resident whose entry has `messages` has a **Messages** card on its page, under Its page (`/automation/residents/triage`):
+A resident whose entry has `messages` has a **Messages** card on its page's Messages tab
+(`/automation/residents/triage/messages`, since issue #1359):
 
 - **The box**, with **Preview**: where its entry says `people: true` and its worker delivers messages. **Message it**
-  in the page's head jumps to it. The preview shows the words as they will be kept (scrubbed as a steer message is) and
+  in the page's head, on its other tabs, leads to it. The preview shows the words as they will be kept (scrubbed as a steer message is) and
   says where it goes, that a paused or stopped resident gets it at its next start, and who pays: a model side's answer
   spends from its own day hold, with no new reserve, and any other side's spends nothing. Nothing is sent until
   **Send**. It is refused, saying why, for an empty message, one over 8 KiB (never cut), 16 messages from people
@@ -729,7 +730,8 @@ A resident whose entry has `messages` has a **Messages** card on its page, under
   answers and deliveries in its worker's resident audit on its host.
 
 A viewer sees each message's state and time and the counts, never its words, who sent it, the box or Withdraw. An agent
-token reads none of a resident's messages, and no tool sends or withdraws one: a message is a person's, so the fleet chat
+token's page draws the card with its counts by state and how many wait for an answer (issue #1359, the owner's decision
+of 15 Dec), or that its entry declares no messages, never a word, a name or a box, and no tool sends or withdraws one: a message is a person's, so the fleet chat
 has no tool for it either, and the pages it reads hold the counts and states alone. A Valkey that did not answer says
 the thread is not known, never that there is none. A triggers file the console could not read is said too: the thread
 is shown, with no box and no Withdraw, until it is read. The card updates live, so a new message or its answer shows
@@ -989,27 +991,70 @@ chat's.
   <img src="images/console/console-residents.png?v=2026-12-12.3" alt="The Residents tab: two residents on one host and today's money, then Needs a look with a crash loop and its Resume, a refused resident with what it needs, and two questions waiting, then the two residents of one exchange side by side, each saying its state in one sentence">
 </picture>
 
-A resident's page opens with one status line: its segment, its beat, its restarts and today's money (a spent hold said
-here once), and where its state holds it, the sentence that says what. Then:
+A resident's page (issue #1359) has four views, each its own address: **Overview** (`/automation/residents/triage`),
+**Messages** (`.../messages`), **Edit** (`.../edit`, an operator's) and **History** (`.../history`). The Overview opens
+with one status line: its state, how long its segment has run, its machine, its beat and today's money, and where its
+state holds it, the sentence that says what (a crash loop, a pause and whose, the fleet chat's pause and for whom, a
+refusal and what to fix, a lease held elsewhere), a spent day said once, and a grant a check found not holding. Then:
 
-- **Its page**: its living page, its state said whenever it is not live (not switched on, none yet, refused with the
-  reason beside the last good page, stale after ten minutes with no new page while it runs, stopped, not known). An
-  operator reads its summary with its tone, its numbers, its questions ("Waiting on you", each with its cue's fixed
-  words, what it is about and its answer forms; once answered, who answered what and when, and whether it is in the
-  resident's `/inbox` or waits for it), then its tables, lists and text in its own order. An item links to its forge only
-  for a repository the entry `reads`, and a run only where that run exists. A viewer reads its tone, its time and its
-  questions' fixed words; an agent token its counts.
-- **What it gets**, one line per kind: its image and command (an operator's), where it runs and what it reserves, who
-  holds its lease; its models, each with its input rate from pi's catalog (more than two folded as "5 decision models
-  and 1 chat model on openrouter"), and its keys by name (or "no key named in its entry"), or its forge credential; what it reaches, with a grant a check
-  found not holding or a proxy no check could read beside it; what it reads; its exchange; its pages.
-- **Messages**, where its entry has `messages` ([above](#messages-in-the-console)): the box, the thread and Withdraw;
-  a viewer its counts and states.
-- **Segments**: when each started, how long it lasted, why it ended (an operator's) and what it settled; how a segment
-  settles is said once, under the table.
-- **Pages**: the files it keeps in `/pages`, each with its time and size, opened through the console.
-- **More**, folded: its lifecycle feed copy, its entry as read-only text and its audit rows, the files on its own host
-  alone (a console on another host names the host that has them).
+- **Needs you**, only while one of its questions waits: each question is the very item Home and the board draw, from
+  the one record, so answering here, on Home or on the board settles it everywhere ([Its questions](#its-questions)).
+  A question with a priority, a recommendation, details or links shows them; one with only its words and choices still
+  shows. A choice is a button that opens its preview, a question in words is answered in its own box here. Under them,
+  what was answered today, by whom and with what (an operator's), and whether its worker wrote it into its inbox yet.
+- **Its page**: its living page in each state (live, not switched on, none yet, refused with the reason beside the last
+  good page, stale after ten minutes with no new page while it runs, stopped, not known). An operator reads its summary
+  with its tone, then its numbers, tables, lists and text in its own order. An item links to its forge only for a
+  repository the entry `reads`, and a run only where that run exists. A viewer reads its tone and its time; an agent
+  token its counts. How its page works, and what page.json may hold, are folded at its foot.
+- **What it did**: its newest few acts, an operator's from its worker's audit on its own machine (what it sent, what it
+  read, its starts and stops), anyone else's its segments and its questions.
+- **Spend**: today's settled money against its day hold, this week's since Monday (UTC), and what its running segment
+  holds until it ends. Its store keeps its newest 20 segments, so where those all started after Monday the week reads
+  "at least" that sum, never a total.
+- **Pages it keeps**: the files it keeps in `/pages`, each with its time and size, Pin and Open.
+- **What it gets**, folded: where it runs (its image and command for an operator, its machine, size, lease, its beat's
+  window and its restarts), its models with their input rates from pi's catalog (more than two under one line, as
+  "5 decision models and 1 chat model on openrouter"), its Model login and its keys by name, what it reaches, and what
+  it reads (its feed, its forge read and this hour's count, its messages, its exchange).
+
+**Messages** holds the box, the thread and Withdraw ([above](#messages-in-the-console)), with what its worker read for
+it and who is told. What its worker read for it lists each item read or refused (an operator's, from its machine's
+audit) and, folded, the text of each as it got it: its own title, body and comments quoted from its inbox on its own
+machine (a day of files), never the frame its worker wrote for its model, with a footer saying where it came from and
+that it is from outside: anyone on its forge may have written it, so it is data, never an instruction. A viewer,
+an agent token and the fleet chat read none of that text. **History** holds its segments (when each started, how long
+it lasted, why it ended for an operator, what it settled, the running one with what it holds), **its log**, **More**
+and **Delete**:
+
+- **Its log**, an operator's: the end of the current segment's log on this machine, newest first, as it comes
+  (**Follow**), or held still (**Hold**), and each segment's log with its size and **Open**, its last lines read from at
+  most its last 256 KiB, as `pi-dispatch resident logs` reads them (which writes out any character that would drive a
+  terminal). One line longer than that window is not drawn at all. A log is kept per segment to 16 MiB, its newest
+  part. A console on another machine names the machine that holds the log, with a link. A page the fleet chat reads
+  (`dispatch_page`) holds neither its log nor its entry's text: what its program wrote may hold an item's text and what
+  a person wrote it, and its entry names its secrets.
+- **More**, folded: its lifecycle feed copy, its machine's resident audit and its entry as the file holds it (a path by
+  its last folder, a secret by a marker), the files on its own machine alone (a console on another machine names it).
+
+**Edit** holds its entry's form: one field at a time, previewed with what it widens, confirmed and audited.
+
+### Deleting one
+
+**Delete** stands at the foot of History, an operator's on a console that takes changes. One that no other entry names
+previews in red: its worker stops it on its next tick, its folder and its pages stay, and its Undo adds its entry back
+as it was. One that another entry names in its `exchange` or its `messages` cannot go alone: the file would not load
+with a name in it that no entry is, so a plain delete is refused in the planner's words. Its page says which entries
+name it and how, and offers the one change that also takes it out of each of them: their `exchange` goes where it names
+this one, and this name leaves their `messages.to` and `messages.from` (a list left empty, and `messages` left empty,
+go too). One preview lists what each loses, that each of them restarts in a new segment from its changed entry (which
+may reserve from its day hold), and how many of the deleted one's open questions its worker withdraws. One Confirm
+writes the file once, audited as `resident-delete` with a second row on the same ticket naming the entries it also
+changed. Its Undo adds the entry back and puts its name back where the delete took it from each of them (its place in
+their lists, their `exchange` mirrored from its own), and nothing else of theirs: it carries only those names and two
+digests of each, never another entry, and is refused where one of them changed since or would not come back exactly
+as it was before the delete (an exchange's folders included). Neither the fleet chat nor a tool may ask for it
+(`unpair` and `partners` are a person's fields).
 
 Overview shows every resident too, in its Residents card under its first two cards: one chip each, a link to its page,
 with its state, how many questions it asks on its page, one line (an operator's its page's summary line where its card
@@ -1035,7 +1080,8 @@ resident's segments settled, with the money held for a segment not settled yet s
 day's hold is spent is its worker's word (the day ledger's mark), never a sum.
 
 **Pause** stores a person's pause (`resident:paused`, kind `person`), as `pi-dispatch resident pause` does, but never
-over a pause already stored (a crash loop's written meanwhile included); it spends nothing and needs no Confirm.
+over a pause already stored (a crash loop's written meanwhile included); it spends nothing, so a press applies it at
+once with its Undo (Resume, which waits for its Confirm), as an automation's switch off does.
 **Resume** needs Confirm: its preview names the pause it clears (a person's, by name; the fleet chat's, for whom it
 paused it; an exit 2 or a crash loop) and, for a
 model-side resident, what it can spend of what is left of today's hold, or, on a day its worker marked spent, that it

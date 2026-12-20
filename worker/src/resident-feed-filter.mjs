@@ -117,7 +117,8 @@ export const RESIDENT_FEED_READ_BYTES_MAX = 256 * 1024;
  * two newest day files, at most `limit` lines (1 to `RESIDENT_FEED_READ_LINES_MAX`) from at most
  * `RESIDENT_FEED_READ_BYTES_MAX` of each file's end, every line rebuilt through the feed's own rules (`lifecycleLineOf`),
  * so a file edited by hand returns nothing a writer could not have written; a line that is not one is left out, and a
- * read that starts inside a line drops that part. A day file that is a link is not opened (`O_NOFOLLOW`); the folders
+ * read that starts inside a line drops that part. A day file that is a link is not opened (`O_NOFOLLOW`), and one that is
+ * not a regular file (a FIFO) is opened without waiting (`O_NONBLOCK`) and left out (issue #1359); the folders
  * above it are the resident's own and are read as they are. `{ lines, days }` (`days`, the day files the copy holds), or
  * `{ lines: null, unreadable: code }` when the folder or a file is there and could not be read. A resident with no feed
  * folder on this host holds no lines and says so (`absent: true`), so a reader tells a copy not found from an empty one.
@@ -137,7 +138,9 @@ export function readResidentFeedCopy(residentsDir, name, { limit = 50, fs = node
 	for (const file of days.slice(0, 2)) {
 		let fd;
 		try {
-			fd = fs.openSync(join(feed, file), fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0));
+			// Issue #1359: O_NONBLOCK, as a resident's page reads this on every load: a FIFO named as a day file opens at once
+			// and is left out below, where a blocking open would hold the page for ever.
+			fd = fs.openSync(join(feed, file), fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0) | (fs.constants.O_NONBLOCK ?? 0));
 		} catch (err) {
 			if (err?.code === "ENOENT") continue;
 			return { lines: null, unreadable: codeOf(err) };
@@ -145,7 +148,8 @@ export function readResidentFeedCopy(residentsDir, name, { limit = 50, fs = node
 		let text;
 		try {
 			const st = fs.fstatSync(fd);
-			if (!st.isFile()) return { lines: null, unreadable: "ENOTFILE" };
+			// What is not a regular file (a FIFO, a folder) holds no line of its feed: left out, as a missing day is.
+			if (!st.isFile()) continue;
 			const length = Math.min(st.size, RESIDENT_FEED_READ_BYTES_MAX);
 			const buffer = Buffer.alloc(length);
 			fs.readSync(fd, buffer, 0, length, st.size - length);

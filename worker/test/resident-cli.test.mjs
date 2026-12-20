@@ -351,6 +351,9 @@ test("logs: the tail of the current segment's log on this host, which host runs 
 	assert.equal(tail.out.split("\n").length - 1, 100, "the default, 100 lines");
 	assert.match(tail.out, /^line 51\n[^]*line 150\n$/);
 	assert.equal((await d.run(["logs", d.a, "--lines", "2"])).out, "line 149\nline 150\n");
+	// Issue #1359: what its program wrote never drives the terminal: an escape sequence and a bidi mark are written out.
+	fs.writeFileSync(residentLogPath(d.logsDir, d.a, 2), "plain\n\u001b[31mred\u001b[0m \u202ehidden\n");
+	assert.equal((await d.run(["logs", d.a])).out, "plain\n\\u{001B}[31mred\\u{001B}[0m \\u{202E}hidden\n");
 	const lease = makeResidentLease({ redis, name: d.a, host: "mini3", now: () => T0 });
 	await lease.acquire();
 	const elsewhere = await d.run(["logs", d.a]);

@@ -944,6 +944,11 @@ function pageHandler(name) {
       const moved = timelineAddressOf(searchParams);
       if (moved !== null) return redirect(ctx.res, moved, {}, 308);
     }
+    // Issue #1359: an always-on automation's messages are its Messages tab now; one drawn whole before that opens there.
+    if (name === "resident" && searchParams.getAll("message").length === 1 && searchParams.getAll("name").length === 1) {
+      const moved = hrefOf("resident-messages", { name: searchParams.get("name"), message: searchParams.get("message") });
+      if (moved !== null) return redirect(ctx.res, moved, {}, 308);
+    }
     const parsed = pageQueryOr400(ctx, name, searchParams);
     if (!parsed) return;
     // Saved flow estimates must keep answering after Spend and Breakdown became separate pages.

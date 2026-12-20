@@ -5,9 +5,14 @@ import { test } from "node:test";
 import { tempDir } from "./helpers/temp-dir.mjs";
 import {
 	RESIDENT_AUDIT_EVENTS,
+	RESIDENT_LOG_CAP_BYTES,
+	RESIDENT_LOG_LINES_SHOWN,
+	RESIDENT_LOG_TAIL_BYTES,
 	RESIDENT_SEGMENT_REASONS,
 	currentResidentSegment,
+	listResidentLogs,
 	listResidentSegments,
+	readResidentLogTail,
 	makeResidentAudit,
 	makeResidentAuditReaper,
 	makeResidentRecords,
@@ -238,4 +243,51 @@ test("issue #1266: a message's and an item read's rows, with peer, message, dige
 	fs.appendFileSync(file, `${JSON.stringify({ at: stamp, host: "mini2", event: "message-sent", name: "triage", digest: "not a digest" })}\n`);
 	fs.appendFileSync(file, `${JSON.stringify({ at: stamp, host: "mini2", event: "item-read", name: "triage", item: "github:acme/app#0" })}\n`);
 	assert.equal(readResidentAuditRows(logs, "triage", { now: () => at }).rows.length, rows.length, "none of the three reads back");
+});
+
+test("issue #1359: a resident's segment logs on this host, newest first with their sizes, and the end of one: never past a link, its first partial line dropped where the read starts inside it", () => {
+	const logs = tempDir("resident-logs-");
+	assert.deepEqual(listResidentLogs(logs, "triage"), [], "no folder yet: none");
+	fs.mkdirSync(join(logs, "residents"), { recursive: true });
+	fs.writeFileSync(residentLogPath(logs, "triage", 41), "a\nb\nc\n");
+	fs.writeFileSync(residentLogPath(logs, "triage", 42), "now\n");
+	fs.writeFileSync(residentLogPath(logs, "labeler", 9), "another's\n");
+	fs.writeFileSync(join(logs, "residents", "triage.s42.json"), "{}");
+	// A link where a log belongs is never followed: left out of the list, and refused by the reader.
+	fs.symlinkSync("/etc/hosts", residentLogPath(logs, "triage", 43));
+	assert.deepEqual(listResidentLogs(logs, "triage"), [{ segment: 42, size: 4 }, { segment: 41, size: 6 }]);
+	assert.deepEqual(readResidentLogTail(logs, "triage", 41, { lines: 2 }), { lines: ["b", "c"], size: 6, cut: false });
+	assert.throws(() => readResidentLogTail(logs, "triage", 43), (error) => ["ELOOP", "EMLINK", "ENOTFILE"].includes(error.code));
+	assert.equal(readResidentLogTail(logs, "triage", 44), null, "not there: none");
+	assert.throws(() => listResidentLogs(logs, "pi-x"), TypeError);
+	// Past its last 256 KiB only the tail is read, from a whole line on.
+	const long = `${"x".repeat(RESIDENT_LOG_TAIL_BYTES)}\nlast one\n`;
+	fs.writeFileSync(residentLogPath(logs, "triage", 45), long);
+	const tail = readResidentLogTail(logs, "triage", 45);
+	assert.deepEqual([tail.lines, tail.cut, tail.size], [["last one"], true, Buffer.byteLength(long)]);
+	// One line of 600 KiB: the window holds no newline, so no partial line of its whole size is handed on.
+	fs.writeFileSync(residentLogPath(logs, "triage", 46), "y".repeat(600 * 1024));
+	assert.deepEqual(readResidentLogTail(logs, "triage", 46), { lines: [], size: 600 * 1024, cut: true });
+	fs.writeFileSync(residentLogPath(logs, "triage", 47), `${"z".repeat(600 * 1024)}\n`);
+	assert.deepEqual(readResidentLogTail(logs, "triage", 47).lines, [], "its one newline the last byte: still no line");
+	assert.equal(RESIDENT_LOG_LINES_SHOWN, 100);
+	assert.equal(RESIDENT_LOG_CAP_BYTES, 16 * 1024 * 1024);
+});
+
+test("issue #1359: a FIFO where a segment's log or a month's audit file belongs is refused at once, never waited on", async () => {
+	const { execFileSync, spawnSync } = await import("node:child_process");
+	const logs = tempDir("resident-logs-fifo-");
+	fs.mkdirSync(join(logs, "residents"), { recursive: true });
+	execFileSync("mkfifo", [residentLogPath(logs, "triage", 50)]);
+	const audit = join(logs, "residents", "audit");
+	fs.mkdirSync(audit, { recursive: true });
+	const month = new Date(Date.UTC(2026, 9, 8)).toISOString().slice(0, 7);
+	execFileSync("mkfifo", [join(audit, `${month}.jsonl`)]);
+	// In a child with a deadline: a blocking open would hang this whole file, where the child's timeout says so.
+	const records = new URL("../src/resident-records.mjs", import.meta.url).href;
+	const script = `const m = await import(${JSON.stringify(records)}); let tail; try { m.readResidentLogTail(${JSON.stringify(logs)}, "triage", 50); tail = "read"; } catch (e) { tail = e.code; } const rows = m.readResidentAuditRows(${JSON.stringify(logs)}, "triage", { now: () => Date.UTC(2026, 9, 8, 12) }); console.log(JSON.stringify({ tail, audit: rows.unreadable ?? "read" }));`;
+	const run = spawnSync(process.execPath, ["--input-type=module", "-e", script], { encoding: "utf8", timeout: 10_000 });
+	assert.equal(run.error?.code ?? null, null, "it answered before its deadline");
+	assert.equal(run.status, 0, run.stderr);
+	assert.deepEqual(JSON.parse(run.stdout), { tail: "ENOTFILE", audit: "ENOTFILE" });
 });

@@ -285,6 +285,54 @@ export function residentItemFileOf({ id, target, at, fields = null, reason = nul
 	return `${JSON.stringify({ ...head, state: "read", title: fields.title, itemState: fields.itemState, body: fields.body, comments: fields.comments, commentsLeftOut: left, cut: fields.cut, framed })}\n`;
 }
 
+/** How many of a resident's item files its page reads (issue #1359), newest first. */
+export const RESIDENT_ITEMS_SHOWN = 12;
+
+/**
+ * Issue #1359: the items its worker read for it, as its own machine keeps them (`<residentsDir>/<name>/inbox/items/`), for
+ * an operator's page there: `{ items }`, newest first by `at`, at most `limit`, each `{ id, item, at, cut, title, body,
+ * comments, commentsLeftOut }` (the item's own words as the file holds them, scrubbed and cut by its worker; a page quotes
+ * them, never the frame written for its model), a read file alone (a refusal has no text); `{ absent: true }` where the folder is not
+ * there. A folder that is a link reads as none and a file is opened without following one, as the feed is. Throws on
+ * any other failure of the folder, for the caller's `unreadable`.
+ */
+export function readResidentItemFiles(residentsDir, name, { fs = nodeFs, limit = RESIDENT_ITEMS_SHOWN } = {}) {
+	const dir = residentPaths(residentsDir, name).items;
+	let st;
+	try {
+		st = fs.lstatSync(dir);
+	} catch (error) {
+		if (error?.code === "ENOENT") return { absent: true };
+		throw error;
+	}
+	if (!st.isDirectory()) return { absent: true };
+	const items = [];
+	for (const file of fs.readdirSync(dir)) {
+		if (!ITEM_FILE_RE.test(file)) continue;
+		let fd;
+		try {
+			// O_NONBLOCK: a FIFO named as an item file would hold a blocking open, and the console's page with it, for ever;
+			// it opens at once instead, and the fstat below leaves out what is not a regular file (resident-pages.mjs's rule).
+			fd = fs.openSync(join(dir, file), fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0) | (fs.constants.O_NONBLOCK ?? 0));
+		} catch {
+			continue;
+		}
+		try {
+			const fst = fs.fstatSync(fd);
+			if (!fst.isFile() || fst.size > ITEM_FILE_READ_MAX) continue;
+			const doc = JSON.parse(fs.readFileSync(fd, "utf8"));
+			if (!isPlain(doc) || doc.v !== RESIDENT_ITEM_FILE_VERSION || doc.kind !== "item" || doc.state !== "read" || typeof doc.title !== "string" || typeof doc.body !== "string" || !Array.isArray(doc.comments) || !isPlain(doc.item) || typeof doc.at !== "string" || !Number.isFinite(Date.parse(doc.at))) continue;
+			const comments = doc.comments.filter((c) => isPlain(c) && typeof c.body === "string").map((c) => ({ author: typeof c.author === "string" ? c.author : null, at: typeof c.at === "string" ? c.at : null, body: c.body }));
+			items.push({ id: doc.id, item: { repo: doc.item.repo, type: doc.item.type, number: doc.item.number }, at: doc.at, cut: doc.cut === true, title: doc.title, body: doc.body, comments, commentsLeftOut: Number.isSafeInteger(doc.commentsLeftOut) ? doc.commentsLeftOut : null });
+		} catch {
+			// A file being written, or not one of the worker's: not an item it read.
+		} finally {
+			fs.closeSync(fd);
+		}
+	}
+	return { items: items.sort((a, b) => Date.parse(b.at) - Date.parse(a.at)).slice(0, limit) };
+}
+
 /**
  * The forge seam start.mjs wires (`{ configured, read }`): `configured(kind)` whether this worker has that forge at all
  * (free, bound 6), and `read({ repo, type, number, signal })` the item and its newest comments with this worker's own

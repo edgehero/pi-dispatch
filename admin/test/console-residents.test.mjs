@@ -10,7 +10,8 @@ import { agentReadProjection } from "../src/agent-read.mjs";
 import { actionNamed } from "../src/console/actions.mjs";
 import { stateOf } from "../src/console/live.mjs";
 import { capacityMemory } from "../src/console/panels/capacity-pulse.mjs";
-import { OVERVIEW_RESIDENTS_MAX, OVERVIEW_RESIDENTS_UNASKED_TEXT, OVERVIEW_RESIDENTS_UNKNOWN_TEXT, RESIDENT_REFUSAL_FIX, RESIDENT_STATE_MEANING, crashLoopText, modelsLine, overviewResidentOrder, overviewResidentsView, residentAudit, residentEntry, residentFeed, residentGets, residentGroups, residentLivingPage, residentMore, residentNeeds, residentPagesCard, residentSegments, residentStatus, residentsList, residentsNeeds, residentsStates, residentsSummary, settledWords } from "../src/console/panels/residents.mjs";
+import { OVERVIEW_RESIDENTS_MAX, OVERVIEW_RESIDENTS_UNASKED_TEXT, OVERVIEW_RESIDENTS_UNKNOWN_TEXT, RESIDENT_REFUSAL_FIX, RESIDENT_STATE_MEANING, crashLoopText, overviewResidentOrder, overviewResidentsView, residentGroups, residentNeeds, residentsList, residentsNeeds, residentsStates, residentsSummary } from "../src/console/panels/residents.mjs";
+import { SEGMENTS_HELP_TEXT, modelsLine, residentGetsCard, residentHeadEnd, residentItsPage, residentKeptPages, residentMoreCard, residentNeedsYou, residentSegmentsCard, residentSpend, residentStatusLine } from "../src/console/panels/resident-page.mjs";
 import { assembleInsightsView } from "../src/insights-assembly.mjs";
 import { RESIDENT_RUN_CHECKS_MAX, loadPageData, pagePanels, parsePageQuery, renderPage } from "../src/console/pages.mjs";
 import { executeToolAction } from "../src/tool-actions.mjs";
@@ -115,8 +116,8 @@ test("a resident whose grant a check found not holding: every role reads since w
   // Taken off its network: what it reaches is nothing, for every role.
   const off = await readResidentsView({ triggersPath: deployment().triggersPath, redis: {}, now: NOW, read: async () => ({ ...read, residents: [read.residents[0], { ...read.residents[1], status: { ...read.residents[1].status, egress: { lost: { at: lost.at, why: "connect" } } } }] }) });
   assert.deepEqual(residentsForRole(off, "viewer").rows[1].egressLost, { at: lost.at, stayed: false });
-  // Issue #1167: said once on the tab, in Needs a look, and on its page beside what it reaches.
-  for (const said of [String(residentsNeeds({ role: "viewer", now: NOW, data: { snapshot: { residents: off } } })), String(residentGets(viewOf(off, { role: "viewer", name: "labeler" })))]) {
+  // Issue #1167: said once on the tab, in Needs a look, and (#1359) on its page's status line.
+  for (const said of [String(residentsNeeds({ role: "viewer", now: NOW, data: { snapshot: { residents: off } } })), String(residentStatusLine(viewOf(off, { role: "viewer", name: "labeler" })))]) {
     assert.match(said, /its proxy is off its network, so it reaches no host until a check writes its grant again; its container keeps running/);
     assert.doesNotMatch(said, /connect/, "a viewer is told no cause");
   }
@@ -134,15 +135,16 @@ test("a resident whose egress check could not read the proxy: every role reads s
     const needs = String(residentsNeeds({ role, now: NOW, data: { snapshot: { residents: view } } }));
     assert.match(needs, /runs with its egress grant unconfirmed since <time datetime="2026-10-08T15:37:38.000Z" data-time="clock">/, role);
     assert.doesNotMatch(String(residentsList({ role, now: NOW, data: { snapshot: { residents: view } } })), /Unconfirmed since|unconfirmed since/, `${role}: the card does not say it again`);
-    const page = String(residentGets(viewOf(view, { role, name: "labeler" })));
-    assert.match(page, /<span class="lp-egress"><span class="rs-v"><b>Unconfirmed since <time datetime="2026-10-08T15:37:38.000Z" data-time="clock">/, role);
+    // Issue #1359: on its page's status line, where how it stands is said.
+    const page = String(residentStatusLine(viewOf(view, { role, name: "labeler" })));
+    assert.match(page, /<b>Its grant is unconfirmed since <time datetime="2026-10-08T15:37:38.000Z" data-time="clock">/, role);
     assert.match(page, /its egress check could not inspect the proxy \(removed, or its runtime not answering\), so no check can confirm or restore its grant until one inspects the proxy again; its container keeps running\./, role);
-    assert.doesNotMatch(String(residentGets(viewOf(view, { role, name: "triage" }))), /Unconfirmed since/, `${role}: none for a resident whose proxy was read`);
+    assert.doesNotMatch(String(residentStatusLine(viewOf(view, { role, name: "triage" }))), /unconfirmed since/, `${role}: none for a resident whose proxy was read`);
   }
   // A status past its worker's cadence is what it last said, not now: no such fact is drawn from it, on the tab or its page.
   const quiet = await readResidentsView({ triggersPath: deployment().triggersPath, redis: {}, now: NOW, read: async () => ({ ...read, residents: [read.residents[0], { ...read.residents[1], status: { ...read.residents[1].status, at: new Date(NOW - 120_000).toISOString() } }] }) });
   assert.doesNotMatch(String(residentsNeeds({ role: "operator", now: NOW, data: { snapshot: { residents: quiet } } })), /unconfirmed since/);
-  for (const role of ["operator", "viewer"]) assert.doesNotMatch(String(residentGets(viewOf(quiet, { role, name: "labeler" }))), /Unconfirmed since/, role);
+  for (const role of ["operator", "viewer"]) assert.doesNotMatch(String(residentStatusLine(viewOf(quiet, { role, name: "labeler" }))), /unconfirmed since/, role);
 });
 
 test("where another worker holds the lease, the holder's fresh status is the resident's state, with the fact beside it; Runs elsewhere only where the holder has said nothing fresh (#1153)", async () => {
@@ -160,9 +162,9 @@ test("where another worker holds the lease, the holder's fresh status is the res
   const card = String(residentsList({ role: "viewer", now: NOW, data: { snapshot: { residents: view } } }));
   assert.match(card, /Running for [^<]+ on mini1, beat 18s ago\. Held by mini1, not build3, the worker its entry names: mini1 keeps it while its own triggers file names it there\./);
   assert.match(String(residentsNeeds({ role: "viewer", now: NOW, data: { snapshot: { residents: view } } })), /is held under the worker name build3, which two workers carry/);
-  // Issue #1167: on its page, outside More: beside its status line and its image.
-  assert.match(String(residentStatus(viewOf(view, { role: "viewer", name: "labeler" }))), /lp-strip__say.*Held by mini1, not build3/);
-  assert.match(String(residentGets(viewOf(view, { role: "viewer", name: "triage" }))), /Two workers carry the name build3/);
+  // Issue #1167: on its page, outside More: under its status line (#1359) and beside its lease.
+  assert.match(String(residentStatusLine(viewOf(view, { role: "viewer", name: "labeler" }))), /wf-say.*Held by mini1, not build3/);
+  assert.match(String(residentGetsCard(viewOf(view, { role: "viewer", name: "triage" }))), /Two workers carry the name build3/);
   // The holder has said nothing (no row yet, or one an earlier holder wrote, or one past its cadence): Runs elsewhere.
   for (const status of [null, labeler.status, { ...labeler.status, host: "mini1", at: new Date(NOW - 61_000).toISOString() }]) {
     const quiet = await readResidentsView({ triggersPath: deployment().triggersPath, redis: {}, now: NOW, read: async () => ({ residents: [triage, { ...labeler, status, lease: { generation: 4, host: "mini1" } }], unreadable: null }) });
@@ -216,15 +218,17 @@ test("the entry as text for an operator: the file's own entry, every secret refe
   assert.equal(residentEntryText(JSON.stringify(RESIDENTS_FILE), "nobody"), null);
 });
 
-test("a resident's page draws its entry two spaces deep, line by line, and each feed line's job as one unbroken id (#1136)", () => {
+test("a resident's page draws its entry two spaces deep, line by line, and each feed line's job as one unbroken id (#1136)", async () => {
   const entryText = residentEntryText(JSON.stringify(RESIDENTS_FILE), "triage");
   const line = { v: 1, ts: new Date(NOW).toISOString(), event: "started", jobId: "nightly-tidy:1760000000000", trigger: "nightly-tidy", target: null, venue: "local", attempt: 1 };
-  const view = { role: "operator", now: NOW, data: { residentLocal: { block: "read", known: true, here: true, host: "build3", entryText, feed: { lines: [line] } } } };
+  const residents = await readResidentsView({ triggersPath: deployment().triggersPath, redis: {}, now: NOW, read: async () => RESIDENTS_READ });
+  const view = viewOf(residents, { local: { block: "read", known: true, here: true, host: "build3", selfHost: "build3", entryText, feed: { lines: [line] }, audit: { rows: [] } } });
   // `html` scrubs a newline inside a value like any control byte; the entry is the file's own text, so each line is kept.
-  const entry = String(residentEntry(view).body);
-  assert.match(entry, /<pre class="code rd-entry">\{\n {2}&quot;triage&quot;: \{\n {4}&quot;purpose&quot;/);
+  const more = String(residentMoreCard(view));
+  const entry = more.slice(more.indexOf('<pre class="sk-yaml"'), more.indexOf("</pre>") + 6);
+  assert.match(entry, /<pre class="sk-yaml" aria-label="triage&#39;s entry"><code>\{\n {2}&quot;triage&quot;: \{\n {4}&quot;purpose&quot;/);
   assert.equal(entry.split("\n").length, entryText.split("\n").length, "one line of markup per line of the entry");
-  assert.match(String(residentFeed(view).body), /<td class="id" data-l="Job"><span class="code"><a href="\/run\?id=nightly-tidy%3A1760000000000">nightly-tidy:1760000000000<\/a><\/span><\/td>/);
+  assert.match(more, /<td><a class="link code" href="\/run\?id=nightly-tidy%3A1760000000000">nightly-tidy:1760000000000<\/a><\/td>/);
 });
 
 /** A page's view of one snapshot's residents, as `residentsForRole` reads them, for the panels' own tests. */
@@ -237,16 +241,18 @@ test("today's spend: whether the hold is spent is the worker's word (the ledger'
   // A segment that holds its key: settled plus held is the whole hold, and nothing is spent.
   const keyed = await read({ status: { ...RESIDENTS_READ.residents[0].status, reason: null }, spend: { day: "2026-10-08", settledMicros: 2_040_000, heldMicros: 1_960_000, spent: false } });
   assert.equal(residentsForRole(keyed, "operator").rows[0].spend.spent, false);
-  const keyedPage = textOf(residentStatus(viewOf(keyed)));
-  assert.match(keyedPage, /\$2\.04 of \$4\.00 settled today, \$1\.96 held for the running segment/);
-  assert.doesNotMatch(keyedPage, /spent/);
+  // Issue #1359: the status line says the day's settled money, and Spend what the running segment holds.
+  const keyedPage = textOf(residentStatusLine(viewOf(keyed)));
+  assert.match(keyedPage, /\$2\.04 of its \$4\.00 day/);
+  assert.match(textOf(residentSpend(viewOf(keyed))), /Its running segment holds \$1\.96 until it ends\./);
+  assert.doesNotMatch(keyedPage + textOf(residentSpend(viewOf(keyed))), /spent/);
   assert.doesNotMatch(textOf(residentsList(viewOf(keyed))), /spent|\$/, "a card says no money: the summary line and the page do");
   assert.doesNotMatch(textOf(residentsNeeds(viewOf(keyed))), /day hold/, "a running keyed segment is never drawn spent");
   assert.match(textOf(residentsSummary(viewOf(keyed))), /\$2\.04 of \$4\.00 settled today, \$1\.96 held/);
   // The day marked spent with money left over: spent, and no "left" said.
   const spent = await read({ spend: { day: "2026-10-08", settledMicros: 3_890_000, heldMicros: 0, spent: true } });
-  const spentPage = textOf(residentStatus(viewOf(spent)));
-  assert.match(spentPage, /\$3\.89 of \$4\.00 settled today: spent, it runs without its model key until 00:00 UTC/);
+  const spentPage = textOf(residentStatusLine(viewOf(spent)));
+  assert.match(spentPage, /\$3\.89 of its \$4\.00 day.*Its day is spent\. It runs without its model key until 00:00 UTC\./);
   assert.doesNotMatch(spentPage, /left today/);
   // Issue #1167: said once on the tab, in Needs a look; the card, the summary and the keys say it no more.
   assert.equal((textOf(residentsNeeds(viewOf(spent))).match(/it runs without its model key/g) ?? []).length, 1);
@@ -254,7 +260,7 @@ test("today's spend: whether the hold is spent is the worker's word (the ledger'
   // The ledger unread, its status saying hold-spent on the same day: spent, said, its amounts not known.
   const said = await read({ spend: { day: "2026-10-08", unreadable: "ETIMEDOUT" } });
   assert.equal(residentsForRole(said, "viewer").rows[0].spend.spent, true, "a viewer reads the worker's word too, never its reason");
-  assert.match(textOf(residentStatus(viewOf(said))), /today's money not known of its \$4\.00 day hold: spent, it runs without its model key until 00:00 UTC/);
+  assert.match(textOf(residentStatusLine(viewOf(said))), /today's money not known, of its \$4\.00 day.*Its day is spent\. It runs without its model key until 00:00 UTC\./);
   // An agent reads the mark as a closed yes or no.
   assert.equal(agentResidents(spent).rows[0].spend.spent, true);
 });
@@ -269,9 +275,10 @@ test("a status past its worker's write cadence, or a running one whose lease is 
   assert.equal(residentLastSaid(row(fresh), { now: NOW + 61_000 }), true);
   const later = viewOf(fresh, { now: NOW + 61_000 });
   assert.match(textOf(residentsList(later)), /Last said: Running.*Its worker last said Running at 2026-10-08 15:39 UTC\. No beat or uptime is read from a status this old\./);
-  const status = textOf(residentStatus(later));
-  assert.match(status, /segment not known now.*beat not known now.*Its worker last said Running at 2026-10-08 15:39 UTC\. No beat or uptime is read from a status this old\./);
-  assert.doesNotMatch(status, /in segment 42/, "no uptime that keeps growing from a frozen row");
+  const status = textOf(residentStatusLine(later));
+  assert.match(status, /Last said: Running on build3.*Its worker last said Running at 2026-10-08 15:39 UTC\. No beat or uptime is read from a status this old\./);
+  assert.doesNotMatch(status, /Running for|beat \d/, "no uptime that keeps growing from a frozen row, and no live beat");
+  assert.match(textOf(residentGetsCard(later)), /Restartsnot known in 10 minutes, stops past 5/);
   // A running state whose lease is gone, Valkey having answered every read.
   const gone = await at(NOW - 4_000, null);
   assert.equal(residentLastSaid(row(gone), { now: NOW }), true);
@@ -283,11 +290,12 @@ test("not known is never none: an unread lease, pause, segment, spend or reserva
   const { triggersPath } = deployment();
   const part = await readResidentsView({ triggersPath, redis: {}, now: NOW, read: async () => ({ residents: [{ ...RESIDENTS_READ.residents[0], lease: null, paused: null, segments: [] }], unreadable: "ETIMEDOUT" }) });
   const view = viewOf(part);
-  assert.match(textOf(residentGets(view)), /its lease not known/);
-  assert.match(textOf(residentSegments(view)), /Not known: Valkey did not answer every read, so a closed segment may be missing\./);
+  assert.match(textOf(residentGetsCard(view)), /Its leasenot known/);
+  assert.match(textOf(residentSegmentsCard(view)), /Not known: Valkey did not answer every read, so a closed segment may be missing\./);
   const unreadRow = textOf(residentsList(viewOf(part, { name: "labeler" })));
   assert.match(unreadRow, /labelerNot known.*Not known: Valkey did not answer the read of its status\./, "the row Valkey did not answer");
-  assert.match(textOf(residentStatus(viewOf(part, { name: "labeler" }))), /segment not known.*beat not known now.*restarts not known in 10 minutes/, "restarts not known; the window is its entry's");
+  assert.match(textOf(residentStatusLine(viewOf(part, { name: "labeler" }))), /Not known on build3.*Not known: Valkey did not answer the read of its status\./);
+  assert.match(textOf(residentGetsCard(viewOf(part, { name: "labeler" }))), /Restartsnot known in 10 minutes/, "restarts not known; the window is its entry's");
   // The snapshot itself not read: the summary line says so, never $0.00 or 0 GiB.
   const none = textOf(residentsSummary({ role: "operator", now: NOW, data: {} }));
   assert.match(none, /could not be read/);
@@ -308,34 +316,36 @@ test("restarts: none counted while a stored pause holds it (its state is shown),
   const loop = await read({ state: "crash-loop", reason: "crash-loop", segment: null, restarts: 0 }, { by: "build3", at: new Date(NOW).toISOString(), kind: "crash-loop" });
   // Issue #1167: the crash loop said as when it stopped, after how many failures in how long, and what Resume does.
   const crash = /Stopped at 2026-10-08 15:39 UTC after 6 failures in 10 minutes\. Resume starts it from its entry\./;
-  assert.match(textOf(residentStatus(viewOf(loop))), /5 restarts allowed in 10 minutes/);
-  assert.match(textOf(residentStatus(viewOf(loop))), crash);
+  assert.match(textOf(residentGetsCard(viewOf(loop))), /Restarts5 allowed in 10 minutes/);
+  assert.match(textOf(residentStatusLine(viewOf(loop))), crash);
   assert.match(textOf(residentsList(viewOf(loop))), crash);
-  assert.doesNotMatch(textOf(residentsList(viewOf(loop))) + textOf(residentStatus(viewOf(loop))), /none are counted while it is stopped/);
+  assert.doesNotMatch(textOf(residentsList(viewOf(loop))) + textOf(residentStatusLine(viewOf(loop))), /none are counted while it is stopped/);
   const running = await read({ restarts: 2 });
-  assert.match(textOf(residentStatus(viewOf(running))), /2 restarts in 10 minutes, stops past 5/);
-  assert.match(textOf(residentStatus(viewOf({ state: "read", unreadable: null, rows: [] }))), /Not known/);
+  assert.match(textOf(residentGetsCard(viewOf(running))), /Restarts2 in 10 minutes, stops past 5/);
+  assert.match(textOf(residentStatusLine(viewOf({ state: "read", unreadable: null, rows: [] }))), /Not known/);
 });
 
 test("viewers get no segment's stop reason and no Why it ended column; state words, a crash loop's among them, stay (#1136)", async () => {
   const view = await readResidentsView({ triggersPath: deployment().triggersPath, redis: {}, now: NOW, read: async () => RESIDENTS_READ });
   for (const seg of residentsForRole(view, "viewer").rows[0].segments) assert.equal(seg.reason, undefined);
   assert.equal(residentsForRole(view, "operator").rows[0].segments[0].reason, "hold-spent");
-  const viewer = String(residentSegments(viewOf(view, { role: "viewer" })));
-  assert.doesNotMatch(viewer, /Why it ended|hold-spent|missed-heartbeat|rd-code/);
-  assert.match(String(residentSegments(viewOf(view))), /Why it ended.*hold-spent/);
+  const viewer = String(residentSegmentsCard(viewOf(view, { role: "viewer" })));
+  assert.doesNotMatch(viewer, /Why it ended|hold-spent|missed-heartbeat|<span class="code">/);
+  assert.match(String(residentSegmentsCard(viewOf(view))), /Why it ended.*hold-spent/);
 });
 
-test("settlement in words: a reservation basis names no cause it does not carry; only the bound part is capped (#1136)", async () => {
-  assert.equal(settledWords({ reservedMicros: 4_000_000, settledMicros: 4_000_000, basis: "reservation", reason: "hold-spent" }), "At its reservation");
-  assert.equal(settledWords({ reservedMicros: 2_980_000, settledMicros: 2_980_000, basis: "reservation", reason: "crashed" }), "At its reservation: its holder was gone, so no verified exit line");
-  assert.equal(settledWords({ reservedMicros: 2_980_000, settledMicros: 2_980_000, basis: "reservation" }), "At its reservation", "a viewer's summary carries no reason");
-  assert.match(settledWords({ reservedMicros: 4_000_000, settledMicros: 840_000, basis: "per-call" }), /that bound part capped at its reservation$/);
-  const foot = textOf(residentSegments(viewOf(await readResidentsView({ triggersPath: deployment().triggersPath, redis: {}, now: NOW, read: async () => RESIDENTS_READ }))));
-  assert.match(foot, /that bound part capped at its reservation\. Without one, or with one that cannot say what its calls cost, it settles at its reservation, as a row marked at its reservation did\./);
-  // Issue #1167: the rule is said once, under the table, never on each row.
-  assert.equal(foot.match(/that bound part capped at its reservation/g).length, 1);
-  assert.doesNotMatch(foot, /never above/);
+test("settlement in words: the settle rule said once in its tip, never on each row; a reservation basis names no cause it does not carry (#1136, #1359)", async () => {
+  const view = viewOf(await readResidentsView({ triggersPath: deployment().triggersPath, redis: {}, now: NOW, read: async () => RESIDENTS_READ }));
+  const card = String(residentSegmentsCard(view));
+  assert.equal(card.split(SEGMENTS_HELP_TEXT).length, 2, "the rule once, in the card's ?");
+  assert.match(SEGMENTS_HELP_TEXT, /ends by 00:00 UTC.*verified exit line.*settles at its reservation, and the rest of that day runs without its keys/);
+  // Segment 38 crashed, so it settled at its reservation and says why; a per-call one says nothing beside its dollars.
+  assert.match(card, /\$2\.98<span class="wt__s">at its reservation: its holder was gone<\/span>/);
+  assert.match(card, /\$0\.84<\/td>/);
+  // A reservation basis without a cause names none.
+  const plain = { ...RESIDENTS_READ, residents: [{ ...RESIDENTS_READ.residents[0], segments: [{ ...RESIDENTS_READ.residents[0].segments[3], reason: "hold-spent" }] }, RESIDENTS_READ.residents[1]] };
+  const one = String(residentSegmentsCard(viewOf(await readResidentsView({ triggersPath: deployment().triggersPath, redis: {}, now: NOW, read: async () => plain }))));
+  assert.match(one, /\$2\.98<span class="wt__s">at its reservation<\/span>/);
 });
 
 test("an agent's page keeps the counts it needs: its heartbeat and restart window from the entry, and the registry's reservation integers (#1136)", async () => {
@@ -345,11 +355,12 @@ test("an agent's page keeps the counts it needs: its heartbeat and restart windo
   assert.deepEqual([agent.residents.rows[0].restartsMax, agent.residents.rows[0].restartsWithinMinutes], [RESIDENTS_READ.residents[0].status.restarts === 0 ? residentsForRole(view, "viewer").rows[0].restartsMax : null, residentsForRole(view, "viewer").rows[0].restartsWithinMinutes]);
   assert.deepEqual(agent.hostBudgets[0], { name: "build3", residentMemMiB: "1536", residentCpuCenti: "75", residentCount: "2" });
   const page = { role: "agent", now: NOW, query: { name: "triage" }, data: { snapshot: agent } };
-  assert.match(textOf(residentStatus(page)), /beat 18s ago, missed after 2m/, "never 'only its exit is watched' of a resident with a heartbeat");
-  assert.doesNotMatch(textOf(residentStatus(page)), /only its container's exit is watched/);
+  assert.match(textOf(residentStatusLine(page)), /beat 18s ago/);
+  assert.match(textOf(residentGetsCard(page)), /Its beatmissed after 2m/, "never 'only its exit is watched' of a resident with a heartbeat");
+  assert.doesNotMatch(textOf(residentGetsCard(page)), /only its container's exit is watched/);
   assert.match(textOf(residentsSummary(page)), /1\.5 GiB and 0\.75 cores reserved on build3/);
-  assert.match(textOf(residentFeed(page).body), /An agent's page reads no file of a resident's/);
-  assert.doesNotMatch(textOf(residentFeed(page).body), /triggers file was not read/);
+  assert.match(textOf(residentMoreCard(page)), /An agent token reads no file of an automation's/);
+  assert.doesNotMatch(textOf(residentMoreCard(page)), /triggers file was not read/);
 });
 
 test("a resident's own files are judged by its entry, its lease and its status host together; a folder not on this host reads not found, never empty (#1136)", () => {
@@ -359,15 +370,15 @@ test("a resident's own files are judged by its entry, its lease and its status h
   assert.deepEqual(residentFilesHost({ lease: null, reportedBy: "mini1" }, local()), { here: false, host: "mini1", why: "status" });
   assert.deepEqual(residentFilesHost({ lease: { host: "build3" }, reportedBy: "build3" }, local({ here: false, selfHost: "mini1" })), { here: false, host: "build3", why: "entry" });
   const moved = { state: "read", unreadable: null, rows: [{ name: "triage", entry: { worker: "build3", side: "model" }, status: { state: "running", host: "mini1", at: new Date(NOW).toISOString(), restarts: 0 }, lease: { host: "mini1", generation: 8 }, paused: null, segments: [] }] };
-  const feed = textOf(residentFeed(viewOf(moved, { local: local({ feed: { lines: [], days: 0 } }) })).body);
-  assert.match(feed, /Its lease is held by mini1, not by build3, the host its entry names: its newest files are on mini1\./);
+  const feed = textOf(residentMoreCard(viewOf(moved, { local: local({ feed: { lines: [], days: 0 } }) })));
+  assert.match(feed, /Its lease is held by mini1, not by build3, the machine its entry names: its newest files are on mini1\. Open them there\./);
   assert.doesNotMatch(feed, /holds no line yet/);
   const here = { ...moved, rows: [{ ...moved.rows[0], status: { ...moved.rows[0].status, host: "build3" }, lease: { host: "build3", generation: 8 } }] };
-  assert.match(textOf(residentFeed(viewOf(here, { local: local({ feed: { lines: [], days: 0, absent: true } }) })).body), /Its feed copy was not found on this host/);
-  assert.match(textOf(residentFeed(viewOf(here, { local: local({ feed: { lines: [], days: 0 } }) })).body), /Its copy holds no line yet/);
-  assert.match(textOf(residentAudit(viewOf(here, { local: local({ audit: { rows: [], absent: true } }) })).body), /The resident audit folder was not found on this host/);
-  const audit = textOf(residentAudit(viewOf(here, { local: local({ audit: { rows: [] } }) })).body);
-  assert.match(audit, /One made in the console is in the console's audit log, not here: a person's pause shows here as its worker's stop, reason paused, and a restart as a stop, reason restart-asked\./);
+  assert.match(textOf(residentMoreCard(viewOf(here, { local: local({ feed: { lines: [], days: 0, absent: true }, audit: { rows: [] } }) }))), /Its feed copy was not found on this machine/);
+  assert.match(textOf(residentMoreCard(viewOf(here, { local: local({ feed: { lines: [], days: 0 }, audit: { rows: [] } }) }))), /Its copy holds no line yet/);
+  assert.match(textOf(residentMoreCard(viewOf(here, { local: local({ feed: { lines: [], days: 0 }, audit: { rows: [], absent: true } }) }))), /The resident audit folder was not found on this machine/);
+  const audit = textOf(residentMoreCard(viewOf(here, { local: local({ feed: { lines: [], days: 0 }, audit: { rows: [] } }) })));
+  assert.match(audit, /build3's resident audit\. A pause or restart asked in a console is in the console's audit log\./);
   assert.doesNotMatch(audit, /console's audit log too/);
 });
 
@@ -412,17 +423,16 @@ test("a resident's purpose holding markup and quotes is escaped on its card, und
   const w = deployment(file);
   const residents = await readResidentsView({ triggersPath: w.triggersPath, redis: {}, now: NOW, read: async () => RESIDENTS_READ });
   const deps = { now: () => NOW, fleet: { snapshot: async () => ({ queue: {}, residents }), parkedCount: async () => 0 }, residentLocal: (n, { operator }) => readResidentLocal({ name: n, triggersPath: w.triggersPath, logsDir: w.logsDir, residentsDir: join(w.dir, "residents"), selfHost: "build3", operator, now: NOW }) };
-  for (const [page, query] of [["residents", {}], ["resident", { name: "triage" }]]) {
+  for (const [page, query] of [["residents", {}], ["resident", { name: "triage" }], ["resident-history", { name: "triage" }]]) {
     const data = await loadPageData(page, query, deps, { role: "operator" });
     const out = String((await renderPage(page, { query, session: { name: "ops", role: "operator" }, data })).html);
     assert.ok(!out.includes("<script>alert"), `${page}: no live markup from a purpose`);
     assert.ok(!out.includes(`"quoted"`), `${page}: no bare quote from a purpose`);
     assert.match(out, /&lt;script&gt;alert\(&quot;x&quot;\)&lt;\/script&gt; it&#39;s &quot;quoted&quot;/, page);
     if (page === "residents") assert.match(out, /<p class="rs-purpose">&lt;script&gt;alert/, "the card");
-    if (page === "resident") {
-      assert.match(out, /<p class="wf-sub">&lt;script&gt;alert/, "the description under the page's title");
-      assert.match(out, /<pre class="code rd-entry">[^]*&quot;purpose&quot;: &quot;\\u003cscript|<pre class="code rd-entry">[^]*&quot;purpose&quot;: &quot;&lt;script&gt;/, "the entry");
-    }
+    if (page !== "residents") assert.match(out, /<p class="wf-sub">&lt;script&gt;alert/, "the description under the page's title");
+    // Issue #1359: its entry is History's, under More.
+    if (page === "resident-history") assert.match(out, /<pre class="sk-yaml"[^>]*><code>[^]*&quot;purpose&quot;: &quot;\\u003cscript|<pre class="sk-yaml"[^>]*><code>[^]*&quot;purpose&quot;: &quot;&lt;script&gt;/, "the entry");
   }
 });
 
@@ -538,7 +548,7 @@ test("issue #1157: a resident whose egress grant is lost or unconfirmed while it
       assert.equal(/egress grant unconfirmed since/.test(String(residentsNeeds({ role, now: NOW, data: { snapshot } }))), named, `${ago} ms, ${role}: Needs a look`);
       const page = String((await renderPage("overview", { query: {}, session: { name: role === "operator" ? "ops" : "watcher", role }, data: { page: "overview", now: NOW, snapshot } })).html);
       assert.equal(/<b class="ny__t">triage resident whose egress grant no check can confirm/.test(page), named, `${ago} ms, ${role}: Needs you`);
-      assert.match(String(residentGets({ role, now: NOW, query: { name: "triage" }, data: { snapshot } })), /<b>Unconfirmed since/, `${ago} ms, ${role}: its page at once`);
+      assert.match(String(residentStatusLine({ role, now: NOW, query: { name: "triage" }, data: { snapshot } })), /<b>Its grant is unconfirmed since/, `${ago} ms, ${role}: its page at once`);
     }
   }
   // A spent hold is said only of a resident that runs or is about to, whatever else is named of it: never beside a
@@ -942,180 +952,160 @@ test("issue #1167: each card says what its resident does now: its living page's 
 /** A page as the resident page draws it, with its living page read (`residentLiving`) and its local read. */
 const livingView = (role, { living, local = null, residents, now = NOW, readOnly = false } = {}) => ({ role, now, readOnly, query: { name: "triage" }, session: { name: "ops", role }, data: { env: {}, snapshot: { residents }, residentLocal: local, residentLiving: living } });
 
-test("issue #1167: Its page draws the living page with the console's own components: an operator its words escaped, numbers first, items linked only for a repository it reads and runs only where they exist; a viewer its tone, time and cue words; an agent its counts; never blank", async () => {
+test("issue #1167: Its page draws the living page with the console's own components: an operator its words escaped, numbers first, items linked only for a repository it reads and runs only where they exist, its questions left to Needs you (#1359); a viewer its tone and time; an agent its counts; never blank", async () => {
   const w = deployment({ ...RESIDENTS_FILE, version: 15, residents: { ...RESIDENTS_FILE.residents, triage: { ...RESIDENTS_FILE.residents.triage, pages: { questions: true } } } });
   const hostile = judgeResidentPage(Buffer.from(JSON.stringify({ version: 1, updatedAt: "2026-10-08T15:38:40Z", tone: "failed", summary: "<script>alert(1)</script>", blocks: [{ type: "text", text: "<img src=x onerror=alert(1)>" }, { type: "table", title: "T", columns: ["Issue", "Run"], rows: [[{ item: "github:acme/web#145" }, { job: "gh-03a9" }], [{ item: "github:evil/other#1" }, { job: "gh-ffff" }]] }, { type: "numbers", items: [{ label: "Sorted", value: 18 }] }, ROUTE_BLOCK] })), { questions: true });
   const read = { ...RESIDENTS_READ, residents: RESIDENTS_READ.residents.map((r) => (r.name === "triage" ? { ...r, page: { head: hostile.head, readAt: READ_AT, refusal: null } } : r)) };
   const residents = await readResidentsView({ triggersPath: w.triggersPath, redis: {}, now: NOW, read: async () => read });
   const local = readResidentLocal({ name: "triage", triggersPath: w.triggersPath, logsDir: w.logsDir, residentsDir: "/residents", selfHost: "build3", operator: true, now: NOW, feedRead: () => ({ lines: [] }), auditRead: () => ({ rows: [] }) });
   assert.deepEqual([local.entryPages, local.reads.repos], [{ maxFiles: null, maxFileMb: null, questions: true }, ["github:acme/web"]]);
-  const { residentPageQuestions, residentQuestionId: rid } = { ...(await import("@edgehero/pi-dispatch/resident-view")), ...(await import("@edgehero/pi-dispatch/question-record")) };
-  const [q] = residentPageQuestions(hostile.page);
-  const records = new Map([[q.key, { id: rid("triage", q.key), state: "open", mode: "page", resident: "triage", key: q.key, cue: q.cue, options: q.options, choices: q.choices, generation: 3, askedRunId: q.digest, askedAt: NOW - 60_000, text: q.question, item: q.item, runs: [] }]]);
   const fullRead = { head: hostile.head, readAt: READ_AT, refusal: null, page: hostile.page };
-  const living = (role) => ({ unreadable: false, unknown: false, questionsUnread: false, view: residentPageView(fullRead, { role, reads: local.reads, runExists: (id) => id === "gh-03a9" }), questions: residentPageQuestionsView(hostile.page, records, { role, name: "triage" }) });
-  const op = String(residentLivingPage(livingView("operator", { living: living("operator"), local, residents })));
+  const living = (role) => ({ unreadable: false, unknown: false, questionsUnread: false, view: residentPageView(fullRead, { role, reads: local.reads, runExists: (id) => id === "gh-03a9" }), questions: [] });
+  const op = String(residentItsPage(livingView("operator", { living: living("operator"), local, residents })));
   assert.ok(!op.includes("<script>") && !op.includes("<img"), "no markup of the resident's is live");
   assert.match(op, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
-  assert.ok(op.indexOf("lp-nums") < op.indexOf("Waiting on you") && op.indexOf("Waiting on you") < op.indexOf("lp-text"), "numbers, then its questions, then the rest in its order");
+  assert.ok(op.indexOf("wf-stats") < op.indexOf("&lt;img") && op.indexOf("&lt;img") < op.indexOf('aria-label="T"'), "numbers, then the rest in its order");
   assert.match(op, /href="https:\/\/github\.com\/acme\/web\/issues\/145"/, "an item of a repository it reads links to its forge");
   assert.doesNotMatch(op, /github\.com\/evil/, "an item of one it does not read is text");
-  // A question's item by the same rule: acme/api is not a repository its entry reads, so its about is text.
-  assert.match(op, /<span class="lp-about">about <span class="code">acme\/api#140<\/span><\/span>/);
-  assert.doesNotMatch(op, /github\.com\/acme\/api/, "a question's item of a repository it does not read is text");
-  assert.match(op, /<a class="code" href="\/run\?id=gh-03a9">gh-03a9<\/a>/);
+  assert.match(op, /<a class="link code" href="\/run\?id=gh-03a9">gh-03a9<\/a>/);
   assert.match(op, /<span class="code">gh-ffff<\/span>/, "a run that does not exist is not linked");
-  assert.match(op, /data-action="question-answer"[^]*name="generation" value="3"/, "its answer forms, for the generation drawn");
-  assert.match(op, /Queue a fix/);
-  assert.doesNotMatch(String(residentLivingPage(livingView("operator", { living: living("operator"), local, residents, readOnly: true }))), /data-action="question-answer"/, "no form on a console that takes no changes");
-  const viewer = String(residentLivingPage(livingView("viewer", { living: living("operator"), local, residents })));
+  // Issue #1359: its questions are Needs you's, the item every page draws, never a list of Its page's own.
+  assert.doesNotMatch(op, /data-action="question-answer"|Which queue/);
+  assert.match(op, /How its page works, and what it may hold/);
+  const viewer = String(residentItsPage(livingView("viewer", { living: living("operator"), local, residents })));
   for (const word of ["alert", "Which", "Queue a fix", "acme/api", "acme/web", "gh-03a9"]) assert.ok(!viewer.includes(word), `a viewer never reads ${word}`);
   assert.match(viewer, /Its page says something failed\./);
-  assert.match(viewer, /Awaiting decision/);
   const agentRows = agentReadProjection({ snapshot: { residents } }).snapshot.residents;
-  const agent = textOf(residentLivingPage({ role: "agent", now: NOW, query: { name: "triage" }, data: { snapshot: { residents: agentRows } } }));
-  assert.match(agent, /Live, updated 2026-10-08 15:38 UTC: 4 blocks, 1 numbers block, 1 table, 2 rows, 0 lists, 1 text, 1 question\./);
+  const agent = textOf(residentItsPage({ role: "agent", now: NOW, query: { name: "triage" }, data: { snapshot: { residents: agentRows } } }));
+  assert.match(agent, /It holds 1 numbers block, 1 table, 0 lists, 1 text, 1 question\./);
   assert.doesNotMatch(agent, /alert|acme|Which/);
   // Never blank: each state its own sentence, for every role.
   const stateOf_ = (page, state = "running") => ({ state: "read", unreadable: null, rows: [{ name: "triage", entry: { worker: "build3", side: "none", pages: {}, restart: { maxRestarts: 5, withinMinutes: 10 } }, status: { state, reason: null, at: new Date(NOW).toISOString(), restarts: 0 }, paused: null, lease: { host: "build3", generation: 1 }, segments: [], page }] });
-  const says = (page, state) => textOf(residentLivingPage(livingView("viewer", { residents: stateOf_(page, state), local: { block: "read", known: true, entryPages: { questions: true } } })));
+  const says = (page, state) => textOf(residentItsPage(livingView("viewer", { residents: stateOf_(page, state), local: { block: "read", known: true, entryPages: { questions: true } } })));
   assert.match(says({ absent: true }), /Switched on, and no page yet/);
   assert.match(says({ unreadable: "ETIMEDOUT" }), /Not known: Valkey did not answer, so its page could not be read\./);
   assert.match(says({ head: hostile.head, readAt: READ_AT, refusal: { reason: "page-too-big", at: READ_AT } }), /A newer page was refused \(page-too-big at 2026-10-08 15:38 UTC\)\. Shown: its last good page/);
-  assert.match(says({ head: hostile.head, readAt: new Date(NOW - 12 * MIN).toISOString(), refusal: null }), /Running, and no new page for 12m: shown as of/);
-  // Its worker writes an answer into /inbox only while it runs and right before a start: a stopped resident's waits.
-  assert.match(says({ head: hostile.head, readAt: READ_AT, refusal: null }, "paused"), /Shown as of the stop, updated 2026-10-08 15:38 UTC\. Its questions can still be answered: an answer waits for it and is in its \/inbox when it starts\./);
+  assert.match(says({ head: hostile.head, readAt: new Date(NOW - 12 * MIN).toISOString(), refusal: null }), /It runs, and wrote no page for 12m\. Shown as of/);
+  // Its worker writes an answer into its inbox only while it runs and right before a start: a stopped resident's waits.
+  assert.match(says({ head: hostile.head, readAt: READ_AT, refusal: null }, "paused"), /Shown as of the stop, written 2026-10-08 15:38 UTC\. Its questions can still be answered: an answer waits for it and is in its inbox when it starts\./);
   // Drawn Runs elsewhere, it may run on its lease holder: shown as last published, never as of a stop.
-  const away = textOf(residentLivingPage(livingView("viewer", { residents: { ...stateOf_({ head: hostile.head, readAt: READ_AT, refusal: null }), rows: [{ ...stateOf_({}).rows[0], page: { head: hostile.head, readAt: READ_AT, refusal: null }, status: null, lease: { host: "mini2", generation: 2 }, elsewhere: { host: "mini2", why: "lease" } }] }, local: { block: "read", known: true, entryPages: { questions: true } } })));
-  assert.match(away, /Shown as last published, updated 2026-10-08 15:38 UTC\. Its questions can still be answered: an answer is in its \/inbox at its worker's next tick while it runs, or when it starts\./);
+  const away = textOf(residentItsPage(livingView("viewer", { residents: { ...stateOf_({ head: hostile.head, readAt: READ_AT, refusal: null }), rows: [{ ...stateOf_({}).rows[0], page: { head: hostile.head, readAt: READ_AT, refusal: null }, status: null, lease: { host: "mini2", generation: 2 }, elsewhere: { host: "mini2", why: "lease" } }] }, local: { block: "read", known: true, entryPages: { questions: true } } })));
+  assert.match(away, /Shown as last published, written 2026-10-08 15:38 UTC\. Its questions can still be answered\./);
   assert.doesNotMatch(away, /as of the stop/);
-  assert.match(textOf(residentLivingPage(livingView("viewer", { residents: { state: "read", unreadable: null, rows: [{ name: "triage", entry: { worker: "build3", side: "none", restart: {} }, status: null, paused: null, lease: null, segments: [] }] } }))), /Not switched on: its entry has no pages/);
+  assert.match(textOf(residentItsPage(livingView("viewer", { residents: { state: "read", unreadable: null, rows: [{ name: "triage", entry: { worker: "build3", side: "none", restart: {} }, status: null, paused: null, lease: null, segments: [] }] } }))), /Not switched on: its entry has no pages/);
 });
 
-test("issue #1166: a page that asks 30 questions, far past the three it once held: Its page lists all 30 under Waiting on you, each with its own answer forms at its own generation", async () => {
-  const { residentPageQuestions } = await import("@edgehero/pi-dispatch/resident-view");
-  const { residentQuestionId } = await import("@edgehero/pi-dispatch/question-record");
-  const blocks = Array.from({ length: 30 }, (_, i) => ({ type: "question", key: `q-${i}`, cue: "owner-decision", options: "approve-decline", question: `Item ${i} waits for the owner: ship it?` }));
-  const page = PAGE_Q([{ type: "numbers", items: [{ label: "Waiting", value: 30 }] }, ...blocks]);
-  const asked = residentPageQuestions(page);
-  assert.equal(asked.length, 30);
-  const records = new Map(asked.map((q, i) => [q.key, { id: residentQuestionId("triage", q.key), state: "open", mode: "page", resident: "triage", key: q.key, cue: q.cue, options: q.options, generation: i + 1, askCount: 1, askedRunId: q.digest, askedAt: NOW - 60_000, expiresAt: NOW + 1, text: q.question, runs: [] }]));
-  const questions = residentPageQuestionsView(page, records, { role: "operator", name: "triage" });
-  assert.equal(new Set(questions.map((q) => q.id)).size, 30, "each block its own record");
-  assert.deepEqual([...new Set(questions.map((q) => q.state))], ["open"]);
-  const residents = { state: "read", unreadable: null, rows: [{ name: "triage", entry: { worker: "build3", side: "none", pages: { questions: true }, restart: {} }, status: { state: "running", at: new Date(NOW).toISOString(), restarts: 0 }, paused: null, lease: { host: "build3", generation: 1 }, segments: [], page: { head: { tone: "attention", summary: "s", updatedAt: "2026-10-08T15:38:40Z", counts: {} }, readAt: READ_AT, refusal: null } }] };
-  const op = String(residentLivingPage(livingView("operator", { living: { view: { tone: "attention", summary: "s", blocks: [] }, questions }, residents })));
-  assert.match(op, /Waiting on you <span class="lp-count">30<\/span>/);
+/** Triage's open questions as the snapshot's parked rows carry them, and their words as an operator's load reads them (#1359). */
+function asksOf(questions, { residents }) {
+  const parked = questions.map((q, i) => ({ target: null, kind: null, jobId: null, resident: "triage", project: null, parkedAt: NOW - 60_000, ageMs: 60_000, answered: false, chainCount: null, question: { id: q.id, state: "open", resident: "triage", runs: [], mode: "page", cue: q.cue ?? "owner-decision", cueWords: "Awaiting owner decision", options: q.options ?? "approve-decline", askCount: 1, generation: q.generation ?? i + 1, askedRunId: "d".repeat(64), askedAt: NOW - 60_000, firstAskedAt: NOW - 60_000, expiresAt: NOW + 1 } }));
+  return { snapshot: { residents, parked }, questionChoices: { choices: {}, words: Object.fromEntries(questions.map((q) => [q.id, { text: q.text, item: null }])) } };
+}
+
+test("issue #1359: Needs you is the item Home and the board draw, one per open question, its own buttons at its own generation; a page that asks 30 lists all 30", async () => {
+  const residents = await readResidentsView({ triggersPath: deployment({ ...RESIDENTS_FILE, version: 15, residents: { ...RESIDENTS_FILE.residents, triage: { ...RESIDENTS_FILE.residents.triage, pages: { questions: true } } } }).triggersPath, redis: {}, now: NOW, read: async () => RESIDENTS_READ });
+  const questions = Array.from({ length: 30 }, (_, i) => ({ id: i.toString(16).padStart(64, "a"), text: `Item ${i} waits for the owner: ship it?` }));
+  const view = (role, over = {}) => ({ role, now: NOW, readOnly: false, query: { name: "triage" }, session: { name: "ops", role }, data: { env: {}, residentLocal: { block: "read", known: true, entryPages: { questions: true } }, ...asksOf(questions, { residents }), ...over } });
+  const op = String(residentNeedsYou(view("operator")));
+  assert.match(op, /<h2>Needs you<\/h2>/);
+  assert.match(op, /<span class="wf-card__sub">30<\/span>/);
   for (const [i, q] of questions.entries()) {
-    const own = op.match(new RegExp(`<form[^>]*data-action="question-answer"[^]*?name="questionId" value="${q.id}"[^]*?</form>`, "g")) ?? [];
+    const own = op.match(new RegExp(`<form class="act" data-action="question-answer"[^]*?name="questionId" value="${q.id}"[^]*?</form>`, "g")) ?? [];
     assert.equal(own.length, 2, `question ${i}: approve and decline`);
     for (const f of own) assert.ok(f.includes(`name="generation" value="${i + 1}"`), `question ${i} answers its own generation`);
     assert.ok(op.includes(`Item ${i} waits for the owner: ship it?`), `question ${i}'s words`);
+    assert.ok(op.includes(`id="lp-q-${q.id.slice(0, 12)}"`), `question ${i} at the anchor its links name`);
   }
+  // Its reference is the automation that asked, and leads nowhere here: this is its page.
+  assert.match(op, /<span class="ny__ref"[^>]*>triage<\/span>/);
+  // A viewer reads that a person decides, and no word; a console that takes no change draws no button.
+  const viewer = String(residentNeedsYou(view("viewer", { questionChoices: null })));
+  assert.match(viewer, /A person decides this\. Only an operator sees the rest\./);
+  assert.doesNotMatch(viewer, /Item 0|data-action/);
+  assert.doesNotMatch(String(residentNeedsYou({ ...view("operator"), readOnly: true })), /data-action="question-answer"/);
+  // Nothing waits and nothing was answered today: no card at all.
+  assert.equal(String(residentNeedsYou(view("operator", { snapshot: { residents, parked: [] } }))), "");
 });
 
-test("issue #1166: Its page draws questions' words whole within its budget and cut past it, the question its query names (?question=) whole; at a full page of escaping words, other blocks at their 64 KiB, it stays under a quarter of the live stream's buffer", async () => {
-  const { residentPageQuestions } = await import("@edgehero/pi-dispatch/resident-view");
-  const { residentQuestionId } = await import("@edgehero/pi-dispatch/question-record");
+test("issue #1359: Needs you draws questions' words whole within the panel's share and cut past it, the one its query names whole; at 50 questions of 4,000 escaping characters it stays under a quarter of the live stream's buffer", async () => {
   const { RESIDENT_PAGE_QUESTIONS_MAX } = await import("../../worker/src/resident-page.mjs");
   const { LIVE_DEFAULTS } = await import("../src/console/live.mjs");
-  const { RESIDENT_WORDS_SHOWN, RESIDENT_WORDS_WHOLE } = await import("../src/console/panels/common.mjs");
-  const lists = Array.from({ length: 20 }, () => ({ type: "list", title: '"'.repeat(80), items: ['"'.repeat(700), '"'.repeat(700)] }));
-  const blocks = Array.from({ length: RESIDENT_PAGE_QUESTIONS_MAX }, (_, i) => ({ type: "question", key: `q-${i}`, cue: "owner-decision", options: "approve-decline", question: '"'.repeat(4000) }));
-  const judged = judgeResidentPage(Buffer.from(JSON.stringify({ version: 1, updatedAt: "2026-10-08T15:38:40Z", tone: "attention", summary: '"'.repeat(200), blocks: [...lists, ...blocks] })), { questions: true });
-  assert.ok(judged.page, JSON.stringify(judged));
-  const asked = residentPageQuestions(judged.page);
-  const records = new Map(asked.map((q) => [q.key, { id: residentQuestionId("triage", q.key), state: "open", mode: "page", resident: "triage", key: q.key, cue: q.cue, options: q.options, generation: 1, askCount: 1, askedRunId: q.digest, askedAt: NOW - 60_000, expiresAt: NOW + 1, text: q.question, runs: [] }]));
-  const questions = residentPageQuestionsView(judged.page, records, { role: "operator", name: "triage" });
-  const read = { head: judged.head, readAt: READ_AT, refusal: null, page: judged.page };
-  const residents = { state: "read", unreadable: null, rows: [{ name: "triage", entry: { worker: "build3", side: "none", pages: { questions: true }, restart: {} }, status: { state: "running", at: new Date(NOW).toISOString(), restarts: 0 }, paused: null, lease: { host: "build3", generation: 1 }, segments: [], page: { head: judged.head, readAt: READ_AT, refusal: null } }] };
-  const living = { unreadable: false, unknown: false, questionsUnread: false, view: residentPageView(read, { role: "operator", reads: null, runExists: () => false }), questions };
-  const named = questions[RESIDENT_PAGE_QUESTIONS_MAX - 1].id;
-  const view = (query) => ({ ...livingView("operator", { living, residents }), query });
-  const op = String(residentLivingPage(view({ name: "triage", question: named })));
+  const { RESIDENT_WORDS_WHOLE } = await import("../src/console/panels/common.mjs");
+  const residents = await readResidentsView({ triggersPath: deployment().triggersPath, redis: {}, now: NOW, read: async () => RESIDENTS_READ });
+  const questions = Array.from({ length: RESIDENT_PAGE_QUESTIONS_MAX }, (_, i) => ({ id: i.toString(16).padStart(64, "b"), text: '"'.repeat(4000) }));
+  const named = questions.at(-1).id;
+  const op = String(residentNeedsYou({ role: "operator", now: NOW, readOnly: false, query: { name: "triage", question: named }, session: { name: "ops", role: "operator" }, data: { env: {}, ...asksOf(questions, { residents }) } }));
   const whole = '"'.repeat(4000).replace(/"/g, "&quot;");
-  const shown = [...op.matchAll(/<div class="lp-q" id="lp-q-([0-9a-f]{12})">[^]*?<\/form><\/div>/g)];
-  assert.equal(shown.length, RESIDENT_PAGE_QUESTIONS_MAX);
-  const namedOne = shown.find((m) => m[1] === named.slice(0, 12))[0];
-  assert.ok(namedOne.includes(whole) && !namedOne.includes(RESIDENT_WORDS_WHOLE), "the question the query names, whole");
-  const cut = shown.filter((m) => m[0].includes(RESIDENT_WORDS_WHOLE));
-  assert.ok(cut.length > 0 && cut.every((m) => m[0].includes(`${"&quot;".repeat(RESIDENT_WORDS_SHOWN)}…`)), "past the budget, cut with the link");
-  const event = Buffer.byteLength(`data: ${JSON.stringify({ id: "p-lp-page", html: op })}\n\n`);
+  const items = [...op.matchAll(/<div id="lp-q-([0-9a-f]{12})" tabindex="-1">([^]*?)<\/div><\/div>(?=<div id="lp-q-|$)/g)];
+  assert.equal(items.length, RESIDENT_PAGE_QUESTIONS_MAX);
+  const namedOne = items.find((m) => m[1] === named.slice(0, 12))[2];
+  assert.ok(namedOne.includes(whole), "the question the query names, whole");
+  assert.ok(items.some((m) => !m[2].includes(whole)), "past the share, cut");
+  assert.ok(op.includes(RESIDENT_WORDS_WHOLE), "with the way to read it all");
+  const event = Buffer.byteLength(`data: ${JSON.stringify({ id: "p-wrs2-you", html: op })}\n\n`);
   assert.ok(event < LIVE_DEFAULTS.maxBufferBytes / 4, `one live event of ${event} bytes, under a quarter of ${LIVE_DEFAULTS.maxBufferBytes}`);
   // The query names a question by its record's id alone: anything else is refused before any read.
   assert.deepEqual(parsePageQuery("resident", `name=triage&question=${named}`).query, { name: "triage", question: named });
   assert.match(parsePageQuery("resident", "name=triage&question=route").refusal, /question must be a question's id/);
 });
 
-test("issue #1167: an answered question says who answered what and when for an operator, and its state for anyone: in its /inbox, or waiting for its resident", () => {
-  const q = (over) => ({ id: "a".repeat(64), state: "claimed", generation: 2, cue: "decision", cueWords: "Awaiting decision", options: "choice", stateText: "answered, and in triage's /inbox", askedAt: NOW, answeredAt: NOW - 60_000, deliveredAt: NOW, key: "route", question: "Which <queue>?", item: null, choices: ROUTE_BLOCK.choices, answer: { by: "rob", at: NOW - 60_000, decision: null, choice: "fix", text: "" }, ...over });
-  const residents = { state: "read", unreadable: null, rows: [{ name: "triage", entry: { worker: "build3", side: "none", pages: { questions: true }, restart: {} }, status: { state: "running", at: new Date(NOW).toISOString(), restarts: 0 }, paused: null, lease: { host: "build3", generation: 1 }, segments: [], page: { head: { tone: "ok", summary: "s", updatedAt: "2026-10-08T15:38:40Z", counts: {} }, readAt: READ_AT, refusal: null } }] };
-  const living = { view: { tone: "ok", summary: "s", blocks: [] }, questions: [q(), q({ id: "b".repeat(64), state: "answered", stateText: "answered, waiting for triage", options: "approve-decline", choices: null, answer: { by: "rob", at: NOW - 30_000, decision: "approve", choice: null, text: "" } })] };
-  const op = textOf(residentLivingPage(livingView("operator", { living, residents })));
-  assert.match(op, /Answered, and in triage's \/inbox: Queue a fix, by rob at 2026-10-08 15:38 UTC\./);
-  assert.match(op, /Answered, waiting for triage: Approve, by rob at 2026-10-08 15:38 UTC\./);
-  assert.doesNotMatch(op, /Waiting on you/, "nothing waits on a person once both are answered");
-  const viewer = textOf(residentLivingPage(livingView("viewer", { living, residents })));
-  assert.match(viewer, /Answered, waiting for triage, answered at 2026-10-08 15:38 UTC\./);
-  assert.doesNotMatch(viewer, /rob|Queue a fix|Approve/, "who answered, and what, are an operator's");
-  // Both answered: no "0 questions wait", and a record not read leaves it not known.
-  assert.match(viewer, /None of its questions waits on an operator now; each says its state below\./);
-  assert.doesNotMatch(viewer, /0 questions wait/);
-  const unread = textOf(residentLivingPage(livingView("viewer", { living: { ...living, questions: [q({ state: "unknown", stateText: "not known: the question store could not be read", answer: null, answeredAt: null })] }, residents })));
-  assert.match(unread, /Whether one of its questions waits on an operator is not known: their records could not be read\./);
-  const one = textOf(residentLivingPage(livingView("viewer", { living: { ...living, questions: [q({ state: "open", stateText: "waiting for an answer", answer: null, answeredAt: null })] }, residents })));
-  assert.match(one, /1 question waits on an operator: Awaiting decision\./);
+test("issue #1359: After an answer says what was answered today, by whom and with what for an operator, and when for anyone, and whether it is in its inbox", async () => {
+  const q = (over) => ({ id: "a".repeat(64), state: "claimed", generation: 2, cue: "decision", cueWords: "Awaiting decision", options: "choice", stateText: "answered, and in triage's /inbox", askedAt: NOW - 120_000, answeredAt: NOW - 60_000, deliveredAt: NOW - 58_000, key: "route", question: "Which <queue>?", item: null, choices: ROUTE_BLOCK.choices, answer: { by: "rob", at: NOW - 60_000, decision: null, choice: "fix", text: "" }, ...over });
+  const residents = await readResidentsView({ triggersPath: deployment().triggersPath, redis: {}, now: NOW, read: async () => RESIDENTS_READ });
+  const living = { view: { tone: "ok", summary: "s", blocks: [] }, questions: [q(), q({ id: "b".repeat(64), state: "answered", deliveredAt: null, options: "approve-decline", choices: null, answer: { by: "rob", at: NOW - 30_000, decision: "approve", choice: null, text: "" } })] };
+  const card = (role) => textOf(residentNeedsYou({ role, now: NOW, query: { name: "triage" }, session: { name: "ops", role }, data: { snapshot: { residents, parked: [] }, residentLiving: living } }));
+  const op = card("operator");
+  assert.match(op, /^Answered today/, "nothing waits, so the card is what was answered");
+  assert.match(op, /Which &lt;queue&gt;\?answered: Queue a fix, by rob at 2026-10-08 15:38 UTC · triage took it off its page/);
+  assert.match(op, /answered: approve, by rob at 2026-10-08 15:38 UTC · its worker writes it to its inbox within a few seconds/);
+  const viewer = card("viewer");
+  assert.match(viewer, /Awaiting decisionanswered at 2026-10-08 15:38 UTC/);
+  assert.doesNotMatch(viewer, /rob|Queue a fix|approve|Which/, "who answered, and what, and its words are an operator's");
+  // One answered yesterday is not today's.
+  assert.equal(String(residentNeedsYou({ role: "operator", now: NOW, query: { name: "triage" }, session: { name: "ops", role: "operator" }, data: { snapshot: { residents, parked: [] }, residentLiving: { ...living, questions: [q({ answer: { by: "rob", at: NOW - 24 * 60 * MIN, choice: "fix" } })] } } })), "");
 });
 
-test("issue #1167: What it gets says one line per kind: a model's input rate from the pinned catalog, more than two models folded by provider and kind, keys by name for an operator, and its pages for every role, an agent's from its page head", async () => {
+test("issue #1167: What it gets: a model's input rate from the pinned catalog, more than two models folded under one line by provider and kind, keys by name for an operator, and its lease and restarts where it runs", async () => {
   const pool = ["openrouter/nace-ai/drex-max", "openrouter/nace-ai/drex-v2.0", "openrouter/perplexity/pplx-decider-v1.2", "openrouter/upstage/solar-decide", "openrouter/google/gemini-decision-1", "openrouter/openai/gpt-5-mini"].map((ref, i) => ({ ref, decision: i < 5 }));
-  const folded = modelsLine(pool);
-  assert.equal(folded.more, null);
-  assert.match(String(folded.value), /<details class="lp-pool"><summary>5 decision models and 1 chat model on openrouter<\/summary>/);
-  assert.match(String(folded.value), /pplx-decider-v1\.2<\/span> <small class="lp-tag">decisions<\/small> <small>\$0\.02 per million input tokens<\/small>/);
-  assert.match(String(folded.value), /gpt-5-mini<\/span> <small>\$0\.25 per million input tokens<\/small>/, "a chat model's rate is its chat entry's");
-  const two = modelsLine([{ ref: "openrouter/nace-ai/drex-max", decision: true }, { ref: "openai/gpt-5", decision: false }]);
-  assert.doesNotMatch(String(two.value), /<details/, "two models are listed whole");
-  assert.equal(two.more, "1 decision model on openrouter; 1 chat model on openai");
-  assert.match(String(modelsLine([{ ref: "openai/not-in-the-catalog", decision: false }]).value), /its rate not in the catalog/);
-  // The card itself: its keys by name for an operator alone, and its pages for every role. An agent reads no triggers
-  // file and its row carries no `pagesOn`, so its line is judged from its page head, as Its page judges it.
-  const residentsOf_ = async (pages) => {
-    const w = deployment({ ...RESIDENTS_FILE, version: 15, residents: { ...RESIDENTS_FILE.residents, triage: { ...RESIDENTS_FILE.residents.triage, ...(pages ? { pages: {} } : {}) } } });
-    return readResidentsView({ triggersPath: w.triggersPath, redis: {}, now: NOW, read: async () => ({ ...RESIDENTS_READ, residents: RESIDENTS_READ.residents.map((r) => (r.name === "triage" && pages ? { ...r, page: HEAD_READ } : r)) }) });
+  assert.equal(modelsLine(pool), "5 decision models and 1 chat model on openrouter");
+  assert.equal(modelsLine([{ ref: "openrouter/nace-ai/drex-max", decision: true }, { ref: "openai/gpt-5", decision: false }]), "1 decision model on openrouter; 1 chat model on openai");
+  const residentsOf_ = async (models) => {
+    const w = deployment({ ...RESIDENTS_FILE, version: 15, residents: { ...RESIDENTS_FILE.residents, triage: { ...RESIDENTS_FILE.residents.triage, ...(models ? { models: models.map((m) => m.ref), secrets: { OPENROUTER_API_KEY: "op://vault/openrouter/key" }, egress: ["openrouter.ai"] } : {}) } } });
+    return readResidentsView({ triggersPath: w.triggersPath, redis: {}, now: NOW, read: async () => RESIDENTS_READ });
   };
-  const gets = (residents, role) => textOf(residentGets(viewOf(role === "agent" ? agentReadProjection({ snapshot: { residents } }).snapshot.residents : residents, { role })));
-  const on = await residentsOf_(true);
-  const op = gets(on, "operator");
-  assert.match(op, /keys by name: (OPENROUTER_API_KEY, OPENAI_API_KEY|OPENAI_API_KEY, OPENROUTER_API_KEY)/);
-  for (const role of ["viewer", "agent"]) assert.doesNotMatch(gets(on, role), /keys by name|_API_KEY/, `${role}: no key by name`);
-  // An entry that names no key (the lab's local model): said, never "keys by name:" with nothing after it.
-  const keyless = { ...on, rows: on.rows.map((r) => (r.name === "triage" ? { ...r, entry: { ...r.entry, keys: [], secretsProfile: undefined } } : r)) };
-  const bare = gets(keyless, "operator");
-  assert.match(bare, /no key named in its entry/);
-  assert.doesNotMatch(bare, /keys by name/);
-  for (const role of ["operator", "viewer", "agent"]) {
-    assert.match(gets(on, role), /Pagespage\.json and the pages it keeps in \/pages/, `${role}: an entry with pages`);
-    assert.match(gets(await residentsOf_(false), role), /Pagesnone: its entry has no pages/, `${role}: an entry without`);
-  }
+  const gets = (residents, role) => String(residentGetsCard(viewOf(role === "agent" ? agentReadProjection({ snapshot: { residents } }).snapshot.residents : residents, { role })));
+  const folded = gets(await residentsOf_(pool), "operator");
+  assert.match(folded, /<b>5 decision models and 1 chat model on openrouter<\/b><span>6<\/span>/, "more than two, folded under one line");
+  assert.match(folded, /pplx-decider-v1\.2<\/span> decisions <span class="muted">\$0\.02 a million input tokens<\/span>/);
+  assert.match(folded, /gpt-5-mini<\/span> chat <span class="muted">\$0\.25 a million input tokens<\/span>/, "a chat model's rate is its chat entry's");
+  const two = await residentsOf_(null);
+  assert.doesNotMatch(gets(two, "operator"), /decision models? and/, "two models are listed whole");
+  const op = textOf(gets(two, "operator"));
+  assert.match(op, /Keys, by name(OPENROUTER_API_KEY OPENAI_API_KEY|OPENAI_API_KEY OPENROUTER_API_KEY)/);
+  for (const role of ["viewer", "agent"]) assert.doesNotMatch(gets(two, role), /Keys, by name|_API_KEY/, `${role}: no key by name`);
+  // An entry that names no key (the lab's local model): said, never "Keys, by name" with nothing after it.
+  const keyless = { ...two, rows: two.rows.map((r) => (r.name === "triage" ? { ...r, entry: { ...r.entry, keys: [], secretsProfile: undefined } } : r)) };
+  assert.match(textOf(gets(keyless, "operator")), /Keys, by namenone in its entry: a local model, or a key its worker holds for itself/);
+  assert.match(op, /Its leaseheld by build3, generation 7/);
+  assert.match(op, /Restarts0 in 10 minutes, stops past 5/);
+  assert.match(textOf(gets(two, "viewer")), /Its entry's hosts are an operator's to read/);
 });
 
-test("issue #1167: Pages lists the files a resident keeps, a text file opened inside the console (#1192); none kept where its host keeps no file; a viewer sees them as an operator does, an agent none", () => {
+test("issue #1167: Pages it keeps lists the files a resident keeps, a text file opened inside the console (#1192); none kept where its machine keeps no file; a viewer sees them as an operator does, an agent none", () => {
   const residents = { state: "read", unreadable: null, rows: [{ name: "triage", entry: { worker: "build3", side: "none", pages: {}, restart: {} }, status: null, paused: null, lease: null, segments: [] }] };
   const file = { name: "overview.html", size: 18_432, type: "text/plain", changedAt: "2026-10-08T15:30:00.000Z", leftAt: null, keepUntil: null };
   const kept = { state: "kept", readAt: READ_AT, maxFiles: 10, files: [file], dropped: {}, host: "build3" };
-  const card = (role, pages) => String(residentPagesCard({ role, now: NOW, query: { name: "triage" }, data: { snapshot: { residents }, residentLocal: { block: "read", known: true, here: true, selfHost: "build3", entryPages: {} }, residentPages: pages } }));
+  const card = (role, pages) => String(residentKeptPages({ role, now: NOW, query: { name: "triage" }, data: { snapshot: { residents }, residentLocal: { block: "read", known: true, here: true, selfHost: "build3", entryPages: {} }, residentPages: pages } }));
   for (const role of ["operator", "viewer"]) {
-    assert.match(card(role, kept), /<b class="code">overview\.html<\/b><span><time[^>]*>2026-10-08 15:30 UTC<\/time>, 18 KB<\/span><a class="rowpill__act" href="\/runs\/kept\?resident=triage&amp;name=overview\.html">Open<\/a>/, role);
-    assert.match(card(role, kept), /Opened inside the console in a sealed frame: an HTML page as a page where this console's host opens kept HTML pages as pages \(a switch on Settings\), its own scripts running only where a kept page's scripts are switched on too, never with your session; otherwise as text\./, role);
+    assert.match(card(role, kept), /<td>overview\.html<\/td><td><time[^>]*>2026-10-08 15:30 UTC<\/time>, 18 KB<\/td><td><a class="btn btn--sm btn--ghost" href="\/runs\/kept\?resident=triage&amp;name=overview\.html">/, role);
+    assert.match(card(role, kept), /Each opens in a sealed frame, never with your session\./, role);
   }
-  assert.match(card("operator", { ...kept, maxFiles: 0, files: [] }), /None kept: the host that keeps them keeps no file \(its kept files per run is 0, on Settings\)\. Its living page and its questions still work\./);
-  assert.match(card("agent", kept), /An agent's page reads no file a resident kept\./);
+  assert.match(card("operator", { ...kept, maxFiles: 0, files: [] }), /None kept: the machine that keeps them keeps no file \(its kept files per run is 0, on Settings\)\. Its page and its questions still work\./);
+  assert.match(card("agent", kept), /An agent&#39;s page reads no file an automation kept\./);
   assert.doesNotMatch(card("agent", kept), /overview\.html/);
   assert.match(card("operator", { state: "elsewhere", host: "mini2", why: "earlier" }), /mini2 runs an earlier release/);
 });
 
-test("issue #1167: a resident's page loads its living page beside its files and never for an agent; it links at most a dozen runs, each answer kept a minute and one that could not say ten seconds; another host's pages are not asked on a live tick, and the tick keeps the card", async () => {
+test("issue #1167: a resident's page loads its living page beside its files and never for an agent; it links at most a dozen runs, each answer kept a minute and one that could not say ten seconds; another machine's pages are not asked on a live tick, and the tick keeps the card", async () => {
   const w = deployment({ ...RESIDENTS_FILE, version: 15, residents: { ...RESIDENTS_FILE.residents, triage: { ...RESIDENTS_FILE.residents.triage, pages: {} } } });
   const residents = await readResidentsView({ triggersPath: w.triggersPath, redis: {}, now: NOW, read: async () => RESIDENTS_READ });
   const jobs = Array.from({ length: 20 }, (_, i) => `gh-${String(i).padStart(4, "0")}`);
@@ -1149,14 +1139,18 @@ test("issue #1167: a resident's page loads its living page beside its files and 
   asked.length = 0;
   await loadPageData("resident", { name: "triage" }, deps("build3"), { role: "agent" });
   assert.deepEqual(asked, [], "an agent's load reads no living page");
-  // On another host: its pages are asked of the host its entry names, never on a live tick, whose answer keeps the card.
+  // Issue #1359: its other tabs read neither its page nor its kept pages.
+  pagesAsked.length = 0;
+  for (const tab of ["resident-messages", "resident-history", "resident-edit"]) await loadPageData(tab, { name: "triage" }, deps("mini1"), { role: "operator" });
+  assert.deepEqual([asked, pagesAsked], [[], []]);
+  // On another machine: its pages are asked of the machine its entry names, never on a live tick, whose answer keeps the card.
   await loadPageData("resident", { name: "triage" }, deps("mini1"), { role: "viewer" });
   const tick = await loadPageData("resident", { name: "triage" }, deps("mini1"), { live: true, readOnly: false });
   assert.deepEqual(pagesAsked, [["triage", "build3", true], ["triage", "build3", false]]);
   assert.equal(tick.residentPagesKept, true);
   const panels = await pagePanels("resident", { query: { name: "triage" }, session: { name: "ops", role: "operator" }, data: tick, readOnly: false });
-  assert.ok(!panels.some((p) => p.id === "p-lp-pages"), "the live swap leaves the Pages card as the page drew it");
-  assert.ok(panels.some((p) => p.id === "p-lp-page"));
+  assert.ok(!panels.some((p) => p.id === "p-wrs2-pages"), "the live swap leaves Pages it keeps as the page drew it");
+  assert.ok(panels.some((p) => p.id === "p-wrs2-page"));
 });
 
 test("issue #1167: Resume only over a stored pause: a crash loop says Resume starts it only where its pause is stored, and with none it says its worker stores one and offers Pause, as Needs a look does", async () => {
@@ -1165,12 +1159,12 @@ test("issue #1167: Resume only over a stored pause: a crash loop says Resume sta
   const drawn = (residents) => {
     const view = viewOf(residents);
     const card = String(residentsList(view));
-    return { card: card.slice(card.indexOf('id="rs-triage"'), card.indexOf('id="rs-labeler"')), status: textOf(residentStatus(view)), needs: String(residentsNeeds(view)) };
+    return { card: card.slice(card.indexOf('id="rs-triage"'), card.indexOf('id="rs-labeler"')), status: textOf(residentStatusLine(view)), head: String(residentHeadEnd(view)), needs: String(residentsNeeds(view)) };
   };
   const stored = drawn(await read({ by: "build3", at: new Date(NOW).toISOString(), kind: "crash-loop" }));
   assert.match(textOf(stored.card), /Stopped at 2026-10-08 15:39 UTC after 6 failures in 10 minutes\. Resume starts it from its entry\./);
   assert.match(stored.status, /Resume starts it from its entry\./);
-  for (const html of [stored.card, stored.needs]) assert.match(html, /data-action="resident-resume"/);
+  for (const html of [stored.card, stored.head, stored.needs]) assert.match(html, /data-action="resident-resume"/);
   // No pause stored (its worker's write did not take, or a person's resume is not yet followed by a status): Pause, and
   // no sentence that offers Resume.
   const none = drawn(await read(null));
@@ -1178,7 +1172,7 @@ test("issue #1167: Resume only over a stored pause: a crash loop says Resume sta
     assert.match(said, /Stopped after 6 failures in 10 minutes, and no pause of its own is stored now: its worker keeps it stopped while it stores one, or starts it at its next tick where a person has just resumed it\./);
     assert.doesNotMatch(said, /Resume starts it|Stopped at/);
   }
-  for (const html of [none.card, none.needs]) {
+  for (const html of [none.card, none.head, none.needs]) {
     assert.doesNotMatch(html, /data-action="resident-resume"/, "no Resume without a stored pause");
     assert.match(html, /data-action="resident-pause"/);
   }
@@ -1186,32 +1180,33 @@ test("issue #1167: Resume only over a stored pause: a crash loop says Resume sta
   assert.match(drawn(await read(null, "ETIMEDOUT")).status, /Stopped after 6 failures in 10 minutes; whether a pause of its own is stored is not known\./);
 });
 
-test("issue #1167: a resident's page says how it runs in one status line, a spent hold once and only of one that runs, and keeps the egress and lease facts outside More", async () => {
+test("issue #1359: its status line says its state, how long, its machine, its beat and the day's money in one line, a spent day once and only of one that runs, and its grant and lease outside More", async () => {
   const lost = { at: "2026-10-08T15:37:38.000Z", why: "connect" };
   const read = { ...RESIDENTS_READ, residents: [{ ...RESIDENTS_READ.residents[0], status: { ...RESIDENTS_READ.residents[0].status, egress: { lost } }, lease: { generation: 7, host: "build3", twin: true } }, RESIDENTS_READ.residents[1]] };
   const view = viewOf(await readResidentsView({ triggersPath: deployment().triggersPath, redis: {}, now: NOW, read: async () => read }));
-  const status = String(residentStatus(view));
-  assert.match(textOf(status), /46m in segment 42.*beat 18s ago.*0 restarts in 10 minutes, stops past 5.*\$3\.89 of \$4\.00 settled today: spent, it runs without its model key until 00:00 UTC/);
-  const outside = String(residentGets(view));
-  assert.match(outside, /Not held since/, "a grant found not holding, beside what it reaches");
-  assert.match(outside, /Two workers carry the name build3/, "its lease, beside where it runs");
-  assert.doesNotMatch(String(residentMore(view)), /Not held since|Two workers carry/);
+  const status = String(residentStatusLine(view));
+  assert.match(textOf(status), /^Running for 46m on build3 · beat 18s ago · \$3\.89 of its \$4\.00 day/);
+  assert.equal((textOf(status).match(/runs without its model key/g) ?? []).length, 1, "a spent day once");
+  assert.match(status, /<b>Its grant does not hold since/, "a grant found not holding, on the status line");
+  assert.match(String(residentGetsCard(view)), /Two workers carry the name build3/, "its lease, beside where it runs");
+  assert.doesNotMatch(String(residentMoreCard(view)), /does not hold since|Two workers carry/);
   // Paused by a person on a spent day: spent, and never "it runs without its model key".
   const paused = await readResidentsView({ triggersPath: deployment().triggersPath, redis: {}, now: NOW, read: async () => ({ ...RESIDENTS_READ, residents: [{ ...RESIDENTS_READ.residents[0], status: { ...RESIDENTS_READ.residents[0].status, state: "paused", reason: "paused", segment: null }, paused: { by: "ops", at: new Date(NOW).toISOString(), kind: "person" } }, RESIDENTS_READ.residents[1]] }) });
-  const stopped = textOf(residentStatus(viewOf(paused)));
-  assert.match(stopped, /settled today: its day hold is spent/);
+  const stopped = textOf(residentStatusLine(viewOf(paused)));
+  assert.match(stopped, /Its day is spent until 00:00 UTC\./);
+  assert.equal(stopped.match(/spent/g).length, 1, "said once");
   assert.doesNotMatch(stopped, /runs without its model key/);
   assert.match(stopped, /Paused at 2026-10-08 15:39 UTC: a person's pause, by ops\. Resume starts it from its entry\./);
-  assert.match(textOf(residentStatus(viewOf(paused, { role: "viewer" }))), /Paused at 2026-10-08 15:39 UTC: a person's pause\./, "a viewer reads no one's name");
-  assert.doesNotMatch(textOf(residentStatus(viewOf(paused, { role: "viewer" }))), /ops/);
-  // Issue #1234: a pause the fleet chat made on its own is the fleet chat's, for the person it acted for; a viewer reads
-  // that the fleet chat paused it, and no one's name.
+  assert.match(textOf(residentStatusLine(viewOf(paused, { role: "viewer" }))), /Paused at 2026-10-08 15:39 UTC: a person's pause\./, "a viewer reads no one's name");
+  assert.doesNotMatch(textOf(residentStatusLine(viewOf(paused, { role: "viewer" }))), /ops/);
+  // Issue #1234, the carry-over's "The fleet chat acted": a pause the fleet chat made on its own is the fleet chat's, for the
+  // person it acted for; a viewer reads that the fleet chat paused it, and no one's name.
   const chatRow = { by: "fleet-chat", for: "rob", at: new Date(NOW).toISOString(), kind: "person" };
   const byChat = await readResidentsView({ triggersPath: deployment().triggersPath, redis: {}, now: NOW, read: async () => ({ ...RESIDENTS_READ, residents: [{ ...RESIDENTS_READ.residents[0], status: { ...RESIDENTS_READ.residents[0].status, state: "paused", reason: "paused" }, paused: chatRow }, RESIDENTS_READ.residents[1]] }) });
-  assert.match(textOf(residentStatus(viewOf(byChat))), /Paused at 2026-10-08 15:39 UTC: the fleet chat's pause, for rob\. Resume starts it from its entry\./);
-  const chatViewer = textOf(residentStatus(viewOf(byChat, { role: "viewer" })));
+  assert.match(textOf(residentStatusLine(viewOf(byChat))), /Paused at 2026-10-08 15:39 UTC: the fleet chat's pause, for rob\. Resume starts it from its entry\./);
+  const chatViewer = textOf(residentStatusLine(viewOf(byChat, { role: "viewer" })));
   assert.match(chatViewer, /Paused at 2026-10-08 15:39 UTC: the fleet chat's pause\. Resume/);
-  assert.doesNotMatch(chatViewer, /rob|a person's/);
+  assert.doesNotMatch(chatViewer, /for rob|a person's/);
 });
 
 // ── Issue #1168: Overview's Residents card ─────────────────────────────────────────────────────────────────────────────
@@ -1305,11 +1300,11 @@ test("issue #1168: Home's Always on (#1356) is not drawn without a resident or a
 
 // Issue #1293 (PR 7): a resident's entry changed on its page, one field at a time, by a person's form whose body the
 // browser packs into `resident-edit`'s own keys: the field named, its value as JSON, and empty to remove it (`unset`).
-test("issue #1293: the resident page's entry form sends one field as resident-edit's own key, or unset for an empty value", async () => {
+test("issue #1293: the resident page's entry form, on its Edit tab since #1359, sends one field as resident-edit's own key, or unset for an empty value", async () => {
   const { CONSOLE_SCRIPT } = await import("../src/console/script.mjs");
   const { Event: _Event, runConsoleScript } = await import("./helpers/script-dom.mjs");
   const { RESIDENTS_DRAW } = await import("./helpers/residents-goldens.mjs");
-  const page = String(await RESIDENTS_DRAW["resident.operator"]());
+  const page = String(await RESIDENTS_DRAW["resident-edit.operator"]());
   for (const field of ["image", "egress", "secrets", "forge", "folder", "worker", "venue", "pages"]) assert.match(page, new RegExp(`<option\\s+value="${field}"`), `${field} is offered`);
   const send = (field, value) => {
     const w = runConsoleScript(CONSOLE_SCRIPT, page);

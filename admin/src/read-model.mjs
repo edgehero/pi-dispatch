@@ -8169,7 +8169,7 @@ export function createFleetReader(
       }
       return { read, questions };
     },
-    // A resident's message thread for its page (issue #1266, `p-lp-messages`): its newest RESIDENT_THREAD_SHOWN records
+    // A resident's message thread for its page (issue #1266, `p-wrs2-messages` on its Messages tab since #1359): its newest RESIDENT_THREAD_SHOWN records
     // through the worker's own store (`makeResidentMessages(...).thread`), as read at this reader's clock, so a person's
     // message past its 7 days reads expired. `{ ok, records, unreadable }`, or `{ error }` where Valkey did not answer
     // within `boundMs`; never throws.

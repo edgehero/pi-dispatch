@@ -109,8 +109,9 @@ import { listAbout, listChanges, listLanes, listsIndex, listsState } from "./pan
 import { isListId } from "@edgehero/pi-dispatch/roadmap-lists";
 import { ROADMAP_LOG_ROWS } from "../roadmap-view.mjs";
 import { AUTOMATION_FILTERS, AUTOMATIONS_WORDS, automationsAsk, automationsCount, automationsKinds, automationsList, automationsNever, automationsTemplates, automationsTitleEnd, automationsViewer, automationsWeek } from "./panels/automation.mjs";
-import { fleetTabs, residentGets, residentLivingPage, residentMessages, residentMore, residentPagesCard, residentSegments, residentStatus, residentTabs, residentTitleEnd, residentsList, residentsNeeds, residentsStates, residentsSummary, residentsTabs, residentsViewer } from "./panels/residents.mjs";
-import { RESIDENTS_COMMAND_MS, readResidentLocal, residentNameRefusal, residentPageQuestionsView, residentPageView, residentThreadView } from "../residents-view.mjs";
+import { fleetTabs, residentsList, residentsNeeds, residentsStates, residentsSummary, residentsTabs, residentsViewer } from "./panels/residents.mjs";
+import { RESIDENT_PAGES, residentDelete, residentDid, residentEdit, residentGetsCard, residentHeadEnd, residentItsPage, residentKeptPages, residentLog, residentMessagesCard, residentMoreCard, residentNeedsYou, residentReads, residentSegmentsCard, residentSpend, residentStatusLine, residentTrail, residentViews } from "./panels/resident-page.mjs";
+import { RESIDENTS_COMMAND_MS, readResidentLocal, residentNameRefusal, residentPageQuestionsView, residentPageView, residentThreadCounts, residentThreadView } from "../residents-view.mjs";
 import { errorPage, forbiddenContent, peopleOnlyContent } from "./error-pages.mjs";
 import {
   auditLog,
@@ -253,6 +254,11 @@ export const PAGES = Object.freeze({
   // Issue #1136: residents, a tab of Fleet, and one resident's page.
   residents: Object.freeze({ path: PAGE_PATHS["residents"], auth: "viewer", live: true, title: "Residents", nav: null, icon: "fleet", section: "automation" }),
   resident: Object.freeze({ path: PAGE_PATHS["resident"], auth: "viewer", live: true, title: "Resident", nav: null, icon: "fleet", section: "automation" }),
+  // Issue #1359: an always-on automation's other tabs (the WorkResident card): Messages and History live as its Overview
+  // is, and Edit, its entry's form, an operator's and drawn once.
+  "resident-messages": Object.freeze({ path: PAGE_PATHS["resident-messages"], auth: "viewer", live: true, title: "Messages", nav: null, icon: "fleet", section: "automation" }),
+  "resident-history": Object.freeze({ path: PAGE_PATHS["resident-history"], auth: "viewer", live: true, title: "History", nav: null, icon: "fleet", section: "automation" }),
+  "resident-edit": Object.freeze({ path: PAGE_PATHS["resident-edit"], auth: "operator", live: false, title: "Edit", nav: null, icon: "fleet", section: "automation" }),
   // Issue #1359: one automation's page (the WorkAutomation card), its Overview and its four other tabs, each at its row.
   trigger: Object.freeze({ path: PAGE_PATHS["trigger"], auth: "viewer", live: false, title: "Automation", nav: null, icon: "bolt", section: "automation" }),
   "trigger-tasks": Object.freeze({ path: PAGE_PATHS["trigger-tasks"], auth: "viewer", live: false, title: "Automation", nav: null, icon: "bolt", section: "automation" }),
@@ -327,6 +333,8 @@ function tabRowOf(name, view) {
   if (name === "models") return spendTabsRow(view);
   if (["secrets", "connections", "devices", "audit", "updates"].includes(name)) return settingsTabs(view);
   if (["automation", "trigger-check", "watch", "watch-board", "dispatchers", "starters", "starter"].includes(name)) return automationTabs(view);
+  // Issue #1359: an always-on automation's own views, Overview, Messages, Edit and History (the WorkResident card).
+  if (RESIDENT_PAGES.includes(name)) return residentViews(view, name);
   if (["project", "project-home", "project-runs", "project-roadmap", "project-skills"].includes(name)) return projectTabs(view);
   // Issue #1359: an automation's own tabs, and on its Tasks tab what it shows and how.
   if (name === "trigger-tasks") return html`${automationPageTabs(view)}${automationTasksTools(view)}`;
@@ -395,7 +403,12 @@ const PAGE_PANELS = Object.freeze({
   // page first (issue #1164, #1166), what it gets one line per kind, its pages (issue #1162), and the rest folded.
   residents: [["p-rs-tabs", residentsTabs], ["p-rs-viewer", residentsViewer], ["p-rs-summary", residentsSummary], ["p-rs-needs", residentsNeeds], ["p-rs-list", residentsList], ["p-rs-states", residentsStates]],
   // Issue #1266: Messages under its page, as WorkResident's `p-wrs2-messages` (built here until #1359 moves the page).
-  resident: [["p-rd-tabs", residentTabs], ["p-lp-status", residentStatus], ["p-lp-page", residentLivingPage], ["p-lp-messages", residentMessages], ["p-lp-segments", residentSegments], ["p-lp-gets", residentGets], ["p-lp-pages", residentPagesCard], ["p-lp-more", residentMore]],
+  // Issue #1359: the WorkResident card. Overview: how it stands, what it asks you, its page, and beside them what it did, its
+  // spend, the pages it keeps and what it gets; then its Messages, its entry's form (until WorkResidentEdit) and its History.
+  resident: [["p-wrs2-status", residentStatusLine], ["p-wrs2-you", residentNeedsYou], ["p-wrs2-page", residentItsPage], ["p-wrs2-feed", residentDid], ["p-wrs2-spend", residentSpend], ["p-wrs2-pages", residentKeptPages], ["p-wrs2-gets", residentGetsCard]],
+  "resident-messages": [["p-wrs2-messages", residentMessagesCard], ["p-wrs2-reads", residentReads], ["p-wrs2-trail", residentTrail]],
+  "resident-history": [["p-wrs2-segments", residentSegmentsCard], ["p-wrs2-log", residentLog], ["p-wrs2-more", residentMoreCard], ["p-wrs2-delete", residentDelete]],
+  "resident-edit": [["p-rd-edit", residentEdit]],
   host: [["p-hoststate", hostState], ["p-hostjobs", hostJobs], ["p-hostsandboxes", hostSandboxes], ["p-hostbudget", hostBudget], ["p-hostcap", hostCapacity], ["p-hostrow", hostRow], ["p-hostops", hostOperations], ["p-hostdoctor", hostDoctor]],
   locks: [["p-locks-tabs", locksTabs], ["p-wlk-list", locksList], ["p-wlk-line", locksLine], ["p-wlk-how", locksHow], ["p-wlk-states", locksStates]],
   venue: [["p-venue", venueSummary], ["p-venue-serves", venueServes], ["p-venue-hosts", venueHosts], ["p-venue-props", venueProperties], ["p-venue-fix", venueFix], ["p-venue-compare", venueCompare]],
@@ -520,7 +533,13 @@ const PAGE_LAYOUT = Object.freeze({
   // Issue #1167: Needs a look and the cards are one slot-after stack, so a Resume opened from either previews under the
   // cards, never between Needs a look and the card it resumes.
   residents: [{ cls: "stack", items: ["p-rs-tabs", "p-rs-viewer", "p-rs-summary"] }, { cls: "stack", slotAfter: true, items: ["p-rs-needs", "p-rs-list"] }, { cls: "stack", items: ["p-rs-states"] }],
-  resident: [{ cls: "stack", items: ["p-rd-tabs", "p-lp-status"] }, { cls: "cols", items: [{ cls: "stack", items: ["p-lp-page", "p-lp-messages", "p-lp-segments"] }, { cls: "stack", items: ["p-lp-gets", "p-lp-pages", "p-lp-more"] }] }],
+  // Issue #1359, the WorkResident card: the status line, then Needs you and its page beside what it did, its spend, the pages
+  // it keeps and what it gets; Messages beside what its worker read and who is told; History's segments across the page, then
+  // its log beside More and Delete.
+  resident: ["p-wrs2-status", { cls: "wf-cols", slotAfter: true, items: [{ cls: "wf-stack", items: ["p-wrs2-you", "p-wrs2-page"] }, { cls: "wf-stack", items: ["p-wrs2-feed", "p-wrs2-spend", "p-wrs2-pages", "p-wrs2-gets"] }] }],
+  "resident-messages": [{ cls: "wf-cols", slotAfter: true, items: [{ cls: "wf-stack", items: ["p-wrs2-messages"] }, { cls: "wf-stack", items: ["p-wrs2-reads", "p-wrs2-trail"] }] }],
+  "resident-history": [{ cls: "wf-stack", items: ["p-wrs2-segments", { cls: "wf-cols", slotAfter: true, items: [{ cls: "wf-stack", items: ["p-wrs2-log"] }, { cls: "wf-stack", items: ["p-wrs2-more", "p-wrs2-delete"] }] }] }],
+  "resident-edit": [{ cls: "wf-stack", slotAfter: true, items: ["p-rd-edit"] }],
   host: [{ cls: "stack", items: ["p-hoststate"] }, { cls: "cols cols--wide-side", items: [{ cls: "stack", items: ["p-hostjobs", "p-hostsandboxes", "p-hostbudget", "p-hostcap"] }, { cls: "stack", items: ["p-hostrow", "p-hostops", "p-hostdoctor"] }] }],
   locks: [{ cls: "stack", items: ["p-locks-tabs", "p-wlk-list"] }, { cls: "cols", items: [{ cls: "stack", items: ["p-wlk-line"] }, { cls: "stack", items: ["p-wlk-how"] }] }, { cls: "stack", items: ["p-wlk-states"] }],
   venue: [{ cls: "cols", items: [{ cls: "stack", items: ["p-venue-props"] }, { cls: "stack", items: ["p-venue", "p-venue-serves", "p-venue-hosts", "p-venue-fix"] }] }, { cls: "stack", items: ["p-venue-compare"] }],
@@ -624,7 +643,11 @@ const PAGE_PARAMS = Object.freeze({
   "insights-flows": ["range", "project", "view", "paths", "select"],
   fleet: [],
   residents: [],
-  resident: ["name", "question", "message"],
+  resident: ["name", "question"],
+  // Issue #1359: its message drawn whole on Messages; on History whether its log follows (`log`) and a segment's log (`segment`).
+  "resident-messages": ["name", "message"],
+  "resident-history": ["name", "log", "segment"],
+  "resident-edit": ["name"],
   host: ["name"],
   venue: ["name"],
   locks: [],
@@ -814,7 +837,10 @@ export function parsePageQuery(name, searchParams) {
       if (!/^[a-z][a-z0-9-]{1,23}$/.test(value)) return { refusal: "name must be a starter's name" };
       return { query: Object.freeze({ name: value }) };
     }
-    case "resident": {
+    case "resident":
+    case "resident-messages":
+    case "resident-history":
+    case "resident-edit": {
       // Issue #1136: the worker's name rule, before any read: a name that is no resident's name is refused here, and one
       // the triggers file does not hold is the page's own 404.
       const value = one("name");
@@ -827,7 +853,12 @@ export function parsePageQuery(name, searchParams) {
       // Issue #1266: one of its messages to draw whole (its id), where every other past the panel's share is cut.
       const message = one("message");
       if (message !== null && !/^[0-9a-f]{32}$/.test(message)) return { refusal: "message must be a message's id" };
-      return { query: Object.freeze({ name: value, ...(question !== null ? { question } : {}), ...(message !== null ? { message } : {}) }) };
+      // Issue #1359: History's log follows as it comes, or holds still; and one segment's log, by its number.
+      const log = one("log");
+      if (log !== null && log !== "follow" && log !== "hold") return { refusal: "log must be follow or hold" };
+      const segment = one("segment");
+      if (segment !== null && !/^[1-9][0-9]{0,15}$/.test(segment)) return { refusal: "segment must be a segment's number" };
+      return { query: Object.freeze({ name: value, ...(question !== null ? { question } : {}), ...(message !== null ? { message } : {}), ...(log !== null ? { log } : {}), ...(segment !== null ? { segment: Number(segment) } : {}) }) };
     }
     case "watch":
     case "watch-board": return parseWatchQuery(params, { board: name === "watch-board" });
@@ -1099,7 +1130,12 @@ export function pageQueryString(name, query) {
   } else if (name === "runs") {
     for (const k of [...RUN_FILTER_FIELDS, "touched", "days", "scope"]) if (q.filter?.[k] !== undefined) p.set(k, q.filter[k]);
     if (q.before !== null && q.before !== undefined) p.set("before", String(q.before));
-  } else if ((name === "host" || name === "venue" || name === "resident" || name === "starter") && q.name) p.set("name", q.name);
+  } else if (name === "resident-history" && q.name) {
+    // Issue #1359: History keeps whether its log holds still and the segment it opened, so the live stream asks for the same.
+    p.set("name", q.name);
+    if (q.log) p.set("log", q.log);
+    if (Number.isSafeInteger(q.segment)) p.set("segment", String(q.segment));
+  } else if ((name === "host" || name === "venue" || RESIDENT_PAGES.includes(name) || name === "starter") && q.name) p.set("name", q.name);
   else if (["run", "project", "project-home", "project-runs", "projects-lists"].includes(name) && q.id) p.set("id", q.id);
   else if (name === "chat" && q.conv) p.set("conv", q.conv);
   else if (name === "dispatchers") {
@@ -1249,7 +1285,12 @@ export const PAGE_READS = Object.freeze({
   "insights-flows": ["insights", "parkedCount"],
   fleet: ["snapshot", "waiting"],
   residents: ["snapshot"],
-  resident: ["snapshot", "residentLocal", "residentLiving", "residentThread", "pins"],
+  // Issue #1359: its Overview reads its questions' words for Needs you (`questionChoices`) and the pages it keeps; Messages
+  // its thread; History its segment logs on this host; Edit its entry alone.
+  resident: ["snapshot", "residentLocal", "residentLiving", "residentPages", "pins", "questionChoices"],
+  "resident-messages": ["snapshot", "residentLocal", "residentThread", "residentItems"],
+  "resident-history": ["snapshot", "residentLocal", "residentLogs"],
+  "resident-edit": ["snapshot", "residentLocal"],
   host: ["snapshot", "waiting", "hostCapacity"],
   venue: ["snapshot"],
   // Issue #1394: the named locks, with the hosts and running jobs the snapshot reads and the waiting rows' give-up times.
@@ -2452,7 +2493,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     // Issue #1166: and a resident's question's own words, in the same read; those an operator's read-only console keeps too, as
     // it keeps any request's ask (REQ-CONSOLE-SECURITY (l)), on the pages that draw them, with no choice among them: Needs you,
     // the board, for those that ask on it (issue #1461) a task's own page, and Home's rows (issue #1462).
-    const asksOnly = who?.readOnly === true && formsDrawn({ ...who, readOnly: false }) && (name === "parked" || name === "tasks" || name === "task" || name === "overview");
+    const asksOnly = who?.readOnly === true && formsDrawn({ ...who, readOnly: false }) && (name === "parked" || name === "tasks" || name === "task" || name === "overview" || name === "resident");
     if (!reads.includes("questionChoices") || !data.snapshot || !(formsDrawn(who) || asksOnly) || typeof deps.fleet?.questionChoices !== "function") return;
     // Issue #1356: Home's Needs you draws buttons for the 5 most urgent questions alone, so its load (every tick of a live
     // page) reads those labels and no more; an approval's named choices come with its words (`requestTexts`).
@@ -2470,7 +2511,9 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     const onHome = name === "overview" ? homeResidentIds(data.snapshot, now) : [];
     const residents = name === "overview" ? parkedResidentIds(data.snapshot) : [];
     const labelled = shown === null ? [] : shown.filter((id) => choiceIds.includes(id) && !residents.includes(id));
-    const ids = list !== null ? list.residents : asksOnly ? (name === "task" ? onTask : name === "overview" ? onHome : parkedResidentIds(data.snapshot)) : shown === null ? [...new Set([...choiceIds, ...parkedResidentIds(data.snapshot)])] : [...new Set([...labelled, ...(onBoard ? parkedResidentIds(data.snapshot) : []), ...onTask, ...onHome])];
+    // Issue #1359: an always-on automation's own Overview, its questions alone, in its Needs you (its home, #1462).
+    const onResident = name === "resident" ? (Array.isArray(data.snapshot.parked) ? data.snapshot.parked : []).filter((p) => p?.resident === q.name && /^[a-f0-9]{64}$/.test(p.question?.id ?? "")).map((p) => p.question.id) : [];
+    const ids = name === "resident" ? onResident : list !== null ? list.residents : asksOnly ? (name === "task" ? onTask : name === "overview" ? onHome : parkedResidentIds(data.snapshot)) : shown === null ? [...new Set([...choiceIds, ...parkedResidentIds(data.snapshot)])] : [...new Set([...labelled, ...(onBoard ? parkedResidentIds(data.snapshot) : []), ...onTask, ...onHome])];
     if (ids.length === 0) return;
     const got = await askedOr(() => deps.fleet.questionChoices(ids), { unreachable: true });
     // A read-only console keeps the ask and none of its choices (REQ-CONSOLE-SECURITY (l)): since issue #1495 an automation's request
@@ -2928,10 +2971,17 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
   // only, its feed copy and, for an operator's load, its audit rows and its entry's text (`readResidentLocal`). Files
   // alone, so nothing here asks Valkey, started beside the others; never for an agent, whose page holds none of them.
   const residentOperator = who?.role === "operator" || who?.live === true && who?.role === undefined;
+  // Issue #1359: History's log holds still on a live tick where its page says so (`?log=hold`): not read again, and its panel kept.
+  const logHeld = reads.includes("residentLogs") && who?.live === true && q.log === "hold";
+  if (logHeld) data.residentLogHeld = true;
+  // Issue #1359: a page read for the fleet chat (`who.chat`, `dispatch_page`) reads no log (what its program wrote may hold
+  // an item's text and what a person wrote it) and keeps no entry text (its secrets' names), so neither reaches the model.
+  const forChat = who?.chat === true;
   const residentLocalRead = async () => {
     if (reads.includes("residentLocal") && typeof deps.residentLocal === "function" && who?.role !== "agent") {
-      try { data.residentLocal = await deps.residentLocal(q.name, { operator: residentOperator, now }); }
+      try { data.residentLocal = await deps.residentLocal(q.name, { operator: residentOperator, now, logs: reads.includes("residentLogs") && !logHeld && !forChat, logSegment: Number.isSafeInteger(q.segment) ? q.segment : null, items: reads.includes("residentItems") && !forChat }); }
       catch { data.residentLocal = null; }
+      if (forChat && data.residentLocal?.block === "read") data.residentLocal = { ...data.residentLocal, entryText: null, logs: null, items: null, forChat: true };
     }
   };
   // Issue #1167: its living page (issue #1164) and its questions' records (issue #1166) from Valkey, read beside its
@@ -2948,7 +2998,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
   // that could not say), once its living page is.
   const residentPagesRead = async () => {
     const local = data.residentLocal;
-    if (who?.role === "agent" || local?.block !== "read" || !local.known) return;
+    if (!reads.includes("residentPages") || who?.role === "agent" || local?.block !== "read" || !local.known) return;
     if (local.pages) { data.residentPages = local.pages; return; }
     if (local.entryPages === null || local.entryPages === undefined) { data.residentPages = { state: "off" }; return; }
     if (typeof deps.fleet?.residentPages !== "function") return;
@@ -2970,11 +3020,12 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
   const residentThreadRead = async () => {
     const local = data.residentLocal;
     const entryRead = local?.block === "read";
-    if (!reads.includes("residentThread") || who?.role === "agent" || (entryRead && !(local.known && local.entryMessages)) || typeof deps.fleet?.residentThread !== "function") return;
+    if (!reads.includes("residentThread") || (entryRead && !(local.known && local.entryMessages)) || typeof deps.fleet?.residentThread !== "function") return;
     let read;
     try { read = await drawn(() => deps.fleet.residentThread(q.name, { boundMs: within(RESIDENTS_COMMAND_MS) })); }
     catch { read = { error: "ETIMEDOUT" }; }
-    data.residentThread = residentThreadView(read, { words: residentOperator && who?.chat !== true });
+    // Issue #1359 (the owner's decision 6 of 15 Dec): an agent token's page draws the panel with its counts and states, never a word.
+    data.residentThread = who?.role === "agent" ? residentThreadCounts(read) : residentThreadView(read, { words: residentOperator && who?.chat !== true });
   };
   // Issue #1263: an entry whose worker reads items for it says how many it read this hour (one key), once its files say so.
   const residentForgeReadsRead = async () => {
@@ -3091,7 +3142,7 @@ function panelFragments(name, ctx) {
   const view = viewOf(name, ctx);
   const newer = name === "run" && fromNewerRelease(ctx?.data?.run?.record);
   const hidden = (id) => name === "run" && ((view.role !== "operator" && !RUN_VIEWER_PANELS.includes(id)) || (newer && !RUN_NEWER_PANELS.includes(id)));
-  const kept = (id) => (name === "host" && ctx?.data?.live === true && id === "p-hostcap") || (name === "run" && ctx?.data?.artifactsKept === true && id === "p-artifacts") || (name === "resident" && ctx?.data?.residentPagesKept === true && id === "p-lp-pages");
+  const kept = (id) => (name === "host" && ctx?.data?.live === true && id === "p-hostcap") || (name === "run" && ctx?.data?.artifactsKept === true && id === "p-artifacts") || (name === "resident" && ctx?.data?.residentPagesKept === true && id === "p-wrs2-pages") || (name === "resident-history" && ctx?.data?.residentLogHeld === true && id === "p-wrs2-log");
   return PAGE_PANELS[name].filter(([id]) => !kept(id)).map(([id, render]) => ({ id, fragment: hidden(id) ? html`` : render(view) }));
 }
 
@@ -3285,7 +3336,7 @@ export async function renderPage(name, ctx) {
     return errorPage({ kind: "no-project", status: 404, session: ctx?.session ?? null, readOnly: Boolean(ctx?.readOnly), restart: ctx?.restart ?? null, theme });
   }
   // Issue #1136: a name the triggers file's residents block does not hold, the file read and loaded, is the page's own 404.
-  if (name === "resident" && residentAbsent(ctx?.data, ctx?.query?.name)) {
+  if (RESIDENT_PAGES.includes(name) && residentAbsent(ctx?.data, ctx?.query?.name)) {
     return errorPage({ kind: "no-resident", status: 404, session: ctx?.session ?? null, readOnly: Boolean(ctx?.readOnly), restart: ctx?.restart ?? null, theme });
   }
   // Issue #1240: a council no record names, or another project's: read, and not there. One that could not be read is the page's.
@@ -3317,7 +3368,7 @@ export async function renderPage(name, ctx) {
   const configOptions = name === "parked" ? { title: NEEDS_WORDS_OF_PAGE.title, description: NEEDS_WORDS_OF_PAGE.sub } : name === "connections" ? { description: connectionsDescription() } : name === "updates" ? { description: updatesDescription() } : name === "devices" ? { description: DEVICES_WORDS.description } : name === "project" ? { title: projectTitle(ctx?.data?.projectView), description: projectDescription(ctx?.data?.projectView), end: html`<a class="btn" href="${`/runs?project=${encodeURIComponent(ctx?.query?.id ?? "")}`}">Open in Runs</a>` } : name === "project-home" ? { title: projectTitle(ctx?.data?.projectView), description: projectDescription(ctx?.data?.projectView) } : name === "project-runs" ? { title: ctx?.query?.id ?? "Project", description: "Every run of this project, newest first.", end: html`<a class="btn" href="${hrefOf("runs", { project: ctx?.query?.id ?? "" })}">Filter them in Runs</a>` } : name === "project-skills" ? { title: ctx?.query?.id ?? "Project" } : name === "council" ? { title: councilTitle(viewOf(name, ctx)), crumb: councilCrumb(viewOf(name, ctx)), end: headEnd } : name === "projects" ? { description: "Every project: what waits for a person and what waits in line. A project opens on its own Overview." } : name === "automation" ? { title: AUTOMATIONS_WORDS.title, description: canAct(viewOf(name, ctx)) && !changesOffered(viewOf(name, ctx)) ? `${AUTOMATIONS_WORDS.sub}. ${noChangeText(viewOf(name, ctx))}` : AUTOMATIONS_WORDS.sub, end: automationsTitleEnd(viewOf(name, ctx)) } : null;
   // Issue #1359: Watch and a rule's board under the Automations head, as the WorkWatchLearn card draws them.
   const watchOptions = name === "watch" || name === "watch-board" ? { title: WATCH_WORDS.title, crumb: WATCH_WORDS.crumb, description: WATCH_WORDS.sub } : null;
-  const titleOptions = watchOptions ?? configOptions ?? triggerListOptions ?? (name === "task" ? { title: taskTitle(viewOf(name, ctx)), crumb: shortRef(ctx?.query?.item ?? ""), end: headEnd } : name === "overview" ? { greeting: homeGreeting(ctx?.session, ctx?.data?.now) } : name === "setup" ? { description: SETUP_DESCRIPTION } : name === "models" ? { description: "Which model each role runs, its fallbacks and cooldowns. Every role change is reviewed; this page starts no run." } : name === "sandboxes" ? { description: ctx?.query?.gatewaySelect ? "Choose an already-open shell on the workspace host. No sandbox starts here." : "A kept workspace or a fresh clone, in your own terminal. A job’s isolation, no credentials and no agent.", end: ctx?.query?.gatewaySelect || !ctx?.data?.sandboxes ? null : html`<a class="btn" href="/runs/sandboxes#p-sb-new">New sandbox</a>` } : name === "config" ? { description: configDescription(viewOf(name, ctx)) } : TRIGGER_PAGES.includes(name) ? automationHead(name, ctx) : name === "venue" ? { description: BACKENDS[ctx?.query?.name]?.describe ?? null, end: seg(BACKEND_NAMES.map((venue) => ({ label: venue, href: `/fleet/venue?${new URLSearchParams({ name: venue })}`, on: venue === ctx?.query?.name })), { label: "Venues" }) } : name === "fleet" ? { description: "Queues, hosts and their health. Every pause, cancel and removal previews first." } : name === "residents" ? { description: "Long-running services you reviewed, each supervised by its worker outside the job slots, with one kind of credential." } : name === "resident" ? { description: residentDescription(viewOf(name, ctx)), end: residentTitleEnd(viewOf(name, ctx)) } : name === "dispatchers" ? { description: "What each dispatcher does with the events its watch rules admit. In shadow mode it decides each one and writes its journal, starting nothing; in workflow mode it follows each one in fresh step jobs, waiting on the host between them.", end: dispatcherTitleEnd(viewOf(name, ctx)) } : name === "artifact" ? { title: ctx?.query?.name ?? meta.title, description: artifactDescription(viewOf(name, ctx)), end: artifactTitleEnd(viewOf(name, ctx)) } : {});
+  const titleOptions = watchOptions ?? configOptions ?? triggerListOptions ?? (name === "task" ? { title: taskTitle(viewOf(name, ctx)), crumb: shortRef(ctx?.query?.item ?? ""), end: headEnd } : name === "overview" ? { greeting: homeGreeting(ctx?.session, ctx?.data?.now) } : name === "setup" ? { description: SETUP_DESCRIPTION } : name === "models" ? { description: "Which model each role runs, its fallbacks and cooldowns. Every role change is reviewed; this page starts no run." } : name === "sandboxes" ? { description: ctx?.query?.gatewaySelect ? "Choose an already-open shell on the workspace host. No sandbox starts here." : "A kept workspace or a fresh clone, in your own terminal. A job’s isolation, no credentials and no agent.", end: ctx?.query?.gatewaySelect || !ctx?.data?.sandboxes ? null : html`<a class="btn" href="/runs/sandboxes#p-sb-new">New sandbox</a>` } : name === "config" ? { description: configDescription(viewOf(name, ctx)) } : TRIGGER_PAGES.includes(name) ? automationHead(name, ctx) : name === "venue" ? { description: BACKENDS[ctx?.query?.name]?.describe ?? null, end: seg(BACKEND_NAMES.map((venue) => ({ label: venue, href: `/fleet/venue?${new URLSearchParams({ name: venue })}`, on: venue === ctx?.query?.name })), { label: "Venues" }) } : name === "fleet" ? { description: "Queues, hosts and their health. Every pause, cancel and removal previews first." } : name === "residents" ? { description: "Long-running services you reviewed, each supervised by its worker outside the job slots, with one kind of credential." } : RESIDENT_PAGES.includes(name) ? { title: ctx?.query?.name ?? meta.title, description: residentDescription(viewOf(name, ctx)), end: residentHeadEnd(viewOf(name, ctx), name) } : name === "dispatchers" ? { description: "What each dispatcher does with the events its watch rules admit. In shadow mode it decides each one and writes its journal, starting nothing; in workflow mode it follows each one in fresh step jobs, waiting on the host between them.", end: dispatcherTitleEnd(viewOf(name, ctx)) } : name === "artifact" ? { title: ctx?.query?.name ?? meta.title, description: artifactDescription(viewOf(name, ctx)), end: artifactTitleEnd(viewOf(name, ctx)) } : {});
   // Issue #882: the run's short link beside its id, from its record or, for a running job, its live facts; none for a
   // record a newer release wrote, whose page shows its stable core alone.
   const beside = name === "run" && !fromNewerRelease(ctx?.data?.run?.record) ? runPathLink(ctx?.data?.run?.record ?? ctx?.data?.activeRun ?? null) : null;
@@ -3326,5 +3377,5 @@ export async function renderPage(name, ctx) {
   const body = over !== null ? shellHtml(name, ctx, over.dialog, { under: over.under }) : shellHtml(name, ctx, html`${tabRowOf(name, viewOf(name, ctx))}${ctx?.query?.becauseRun ? html`<p class="note">Settings fix started from <a href="${`/run?id=${encodeURIComponent(ctx.query.becauseRun)}`}">${ctx.query.becauseRun}</a>. Confirmed changes on this page will be linked to that refusal.</p>` : null}${inner}`, { ...titleOptions, ...(name === "tasks" && canAct(viewOf(name, ctx)) ? { end: html`<div class="wf-head__end"><a class="btn btn--primary" href="${PAGES["task-new"].path}">${icon("plus", { size: "sm" })}New task</a></div>` } : {}), ...(name === "zero-touch" ? { description: "How often a run needed a person, per project and repository. The goal is zero.", end: zeroTouchControls(viewOf(name, ctx)) } : {}), ...(name.startsWith("insights") ? { description: spendDescription(name), end: spendControls(viewOf(name, ctx)) } : {}), ...(headline === null ? {} : { headline }), ...(beside === null ? {} : { beside }), ...(aside === null ? {} : { aside }) });
   // A run no place shows while one could not be read is a run page that cannot say whether the run exists: 503.
   const status = (name === "project" || name === "project-home") && ctx?.data?.projectView?.state !== "ready" || places !== null && !places.shown ? 503 : 200;
-  return { status, html: page({ title: `pi-dispatch console: ${["host", "venue", "resident", "artifact"].includes(name) ? ctx?.query?.name ?? meta.title : meta.title}`, name, body, live, query, theme, becauseRun: ctx?.query?.becauseRun ?? null, now: ctx?.data?.now ?? null }) };
+  return { status, html: page({ title: `pi-dispatch console: ${["host", "venue", "artifact", ...RESIDENT_PAGES].includes(name) ? ctx?.query?.name ?? meta.title : meta.title}`, name, body, live, query, theme, becauseRun: ctx?.query?.becauseRun ?? null, now: ctx?.data?.now ?? null }) };
 }
