@@ -674,3 +674,33 @@ test("the page draws in every console it can be opened on: no Tasks page, no roa
   assert.equal(page.status, 200);
   assert.match(text(listOf(String(page.html))), /api's roadmap/);
 });
+
+test("Needs you, Home and navigation leave the same retries to Fleet without hiding requests", async () => {
+  const snapshot = await needsSnapshot();
+  const actual = { ...snapshot.failed.rows[0], hasRecord: false };
+  const labels = ["running", "queued", "off", "follow-up-off", "duplicate"];
+  const aside = labels.map((retryAside) => ({ ...actual, jobId: `gh-set-aside-${retryAside}`, retryAside }));
+  const shown = { ...snapshot, failed: { rows: [...aside, actual], more: 0 } };
+  const badge = (s) => navParkedCount({ snapshot: s, now: NOW });
+  assert.deepEqual(badge(shown), badge(snapshot));
+  assert.deepEqual(kinds(shown), kinds(snapshot), "the other owner requests stay in the same order");
+  const home = String(homeYou(viewOf(shown, { page: "overview" })));
+  const list = listOf(await drawNeeds({ snapshot: shown }));
+  for (const html of [home, list]) {
+    assert.doesNotMatch(html, /gh-set-aside-/);
+    assert.match(html, /href="\/fleet#p-failed"/);
+    assert.match(text(html), /The same work is running/);
+    assert.match(text(html), /The same work is in line/);
+    assert.match(text(html), /automation is switched off/);
+    assert.match(text(html), /Automatic follow-ups are switched off/);
+    assert.match(text(html), /Only the latest failure/);
+    assert.equal(html.match(/data-action="retry-failed"/g)?.length, 1);
+  }
+  const row = needsPageOf(viewOf(shown)).items.find((it) => it.kind === "failed");
+  assert.equal(row.rowHref, "/fleet#p-failed", "a failure with no run record links to the queue's record");
+  assert.match(String(row.acts), /Open Fleet/);
+  const viewer = listOf(await drawNeeds({ snapshot: shown, role: "viewer" }));
+  assert.doesNotMatch(viewer, /retry-failed|gh-set-aside-/);
+  const unknown = { ...shown, failed: { rows: [{ ...actual, retryAside: "unknown" }], more: 3 } };
+  assert.equal(badge(unknown).count, badge(snapshot).count + 3, "an unknown reason and unread rows are still counted");
+});

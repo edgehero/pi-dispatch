@@ -3682,9 +3682,8 @@ writes retain their existing interactive confirmation. This adds no unattended p
       line's words and the chat's `selfClears` say the same of such a job. A wait that clears by itself (a
       model cooling down, a date, a busy slot, a sign-in renewing itself) stays in In line. **Needs you** counts the questions (unanswered parks; a park a queued or running job is answering, the parked
       rows' `answering`, is named in a line of its own and not counted, as since #647) and what to fix (the failed jobs
-      the queue keeps whose work no later run has done since, #897: one that a later run of the same cron trigger, or of
-      the same forge target and flow, completed after it is left out and the card says how many in a line of its own,
-      `supersededText`; and the hosts in the registry whose published doctor result has a failing check, never a host
+      the queue keeps that still need a retry decision, and the hosts in the registry whose published doctor result
+      has a failing check, never a host
       gone from it, `NEEDS_DEFINITION`, and none while the registry was not read this tick, whose rows are then the last
       ones seen); each number is a whole count, a true 0, only where every read behind it was made (the questions the
       parked runs; "to fix" the failed jobs, the doctor results and the host registry), else what was read as a floor
@@ -3692,7 +3691,16 @@ writes retain their existing interactive confirmation. This adds no unattended p
       four reads, a worker online and nothing to answer or fix. A host registry not read is said in its own line, "The
       host registry could not be read, so failing doctors are not counted.", and where BullMQ sees no worker connected
       either, "The host registry could not be read and the queue sees no worker connected, so failing doctors are not
-      counted and whether a worker is online is not known.". It lists at most `NEEDS_ROWS_MAX` (4) of them, each with
+      counted and whether a worker is online is not known.".
+      AMENDED 2026-12-20. A later completed run of the same cron trigger or forge target and flow that started after
+      a failure still settles that failure (#897, `supersededText`). Separately, Needs you asks about only the newest
+      eligible failure of the same work. It sets retry suggestions aside while another job runs or waits for that work,
+      the matching automation is switched off, or this is a follow-up the project or automation has switched off or
+      put in shadow mode. An upcoming scheduled fire alone settles nothing. Unknown work stays visible. Home, the
+      navigation count and the list share this rule. The list and Home give counts and reasons with a link to Fleet.
+      Fleet retains all rows and manual controls, including bulk previews. A failure without a record links to Fleet.
+      The last day's totals, separate questions, approvals and other needs keep their own rules.
+      It lists at most `NEEDS_ROWS_MAX` (4) of them, each with
       its project where a run record read here names one (a row without a project tag is said once,
       `NEEDS_UNKNOWN_PROJECT_TEXT`), its id and one action (on a console that takes changes, `canAct`, a question's
       Answer, a link to its run page, whose Chat panel takes the answer only there, and a failed job's Retry,
@@ -15100,3 +15108,4 @@ since every value in it is the console's and the person's.
 | 2026-12-19 (#1457, mixed model pool costs) | **`REQ-OPERATOR-CONSOLE-SCREENS`, `REQ-OPERATOR-CONSOLE-ACTIONS` and `REQ-COST-ANALYTICS` AMENDED**: a random-pool job not drawn yet names its pool and each billing kind's bound on Confirm and New task rather than a single "up to $X", and a drawn job keeps and names its model and plan or key; Spend and Home never add paid dollars and plan list prices into one figure and show plan windows apart under On plans; drawn runs name their model and plan or key on Run rows, the Run page, Board cards and Needs you items; Models shows each pool candidate's plan or key, share now when one is left out, what stops it now and draws today. `REQ-MODEL-POLICY`, `REQ-SUBSCRIPTION-AUTHENTICATION`, `REQ-CONSOLE-SECURITY`, `CONST-BUDGET-BEFORE-TOKENS` and `CONST-MERGE-NEVER-AUTOMATIC` UNCHANGED, checked. **Code evidence**: `worker/src/reserve-estimate.mjs`, `worker/src/work-record.mjs`, `admin/src/pool-cost-words.mjs`, `admin/src/models-view.mjs`, `admin/src/work-view.mjs`, `admin/src/new-task-view.mjs`, `admin/src/job-actions.mjs`, `admin/src/console/actions.mjs`, `admin/src/console/panels/{spend,home,models,runs,run,tasks,new-task}.mjs`; tests in `worker/test/reserve-estimate.test.mjs` and `admin/test/pool-costs.test.mjs`. |
 | 2026-12-20 (Google plan retest) | `REQ-SUBSCRIPTION-AUTHENTICATION` AMENDED. Recognize an explicit Ultra monthly refusal even without a matching quota id. `REQ-TOKEN-ACCOUNTING-AND-CAPS` UNCHANGED, checked. |
 | 2026-12-20 (#1359, Watch) | **`REQ-WATCH-DECISION-STEP` AMENDED**: the Watch pages as the WorkWatchLearn card draws them: the sources, the rules with their findings today and cooldowns, one rule's findings, a finding's story, the issue a finding keeps read from the publisher's keys, the board and its decision models; a board change undone by going back to the version it replaced; a watch rule's or source's Delete in red. `REQ-WATCH-TRIGGER` and `REQ-OPERATOR-CONSOLE-SCREENS` (the two addresses keep their paths and queries) UNCHANGED, checked. |
+| 2026-12-20 (retry suggestions) | `REQ-OPERATOR-CONSOLE-SCREENS` AMENDED, (a2). Suggest one outstanding retry per known work item and flow or schedule, with reasons and a link to Fleet. `REQ-OPERATOR-CONSOLE-ACTIONS` UNCHANGED, checked. |
