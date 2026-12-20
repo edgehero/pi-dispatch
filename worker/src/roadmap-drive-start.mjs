@@ -19,7 +19,7 @@
  * entry into Now queues one job; it is queued with no semantic window (`enqueueLateForgeJob`), so it neither swallows a
  * person's later label job nor is swallowed by an earlier one. The item gets a note saying drive started it. Anything that fails or cannot be read starts nothing, with a closed reason.
  */
-import { DRIVE_STARTED_BY, DRIVE_STOP_KEY, driveRealKey, servedItem, servedMembersOf } from "./roadmap-drive.mjs";
+import { DRIVE_STARTED_BY, DRIVE_STOP_KEY, driveRealKey, openBlockers, servedItem, servedMembersOf } from "./roadmap-drive.mjs";
 import { labelDeferredStart } from "./deferred-start.mjs";
 import { mergePolicyDigest } from "./merge-policy.mjs";
 import { jobLockFields } from "./triggers.mjs";
@@ -30,7 +30,7 @@ import { readIsIncomplete } from "./roadmap-collect.mjs";
 export { DRIVE_STARTED_BY };
 export const driveClaimsKey = (p) => roadmapKeys(p).claims;
 export const driveSeqKey = (p) => `roadmap:${p}:drive:seq`;
-export const DRIVE_START_OUTCOMES = Object.freeze(["started", "off", "stopped", "paused", "no-trigger", "not-open", "not-in-now", "not-a-persons", "busy", "now-full", "claimed", "unrecorded", "unread", "refused"]);
+export const DRIVE_START_OUTCOMES = Object.freeze(["started", "off", "stopped", "paused", "no-trigger", "not-open", "not-in-now", "not-a-persons", "blocked", "busy", "now-full", "claimed", "unrecorded", "unread", "refused"]);
 /** How long one read of the forge before a start may take: past it nothing starts, and the next update asks again. */
 export const DRIVE_READ_TIMEOUT_MS = 15_000;
 
@@ -104,7 +104,7 @@ export function driveJobFields({ trigger, index, scope, number, item, project, r
  * job (`enqueueForgeJob`), `queuePaused()`, `audit` the roadmap audit file, `note(scope, number, text)` the item's note.
  * `start({ project, would, facts })` answers `{ outcome, reason?, jobId?, ref? }`. Never throws.
  */
-export function makeDriveStarter({ redis, store, projects = () => [], driveTriggers = () => [], readItem, projectIdOf, enqueue, busyRefs = async () => new Set(), queuePaused = async () => false, audit, note = async () => {}, now = () => Date.now(), log = () => {}, readTimeoutMs = DRIVE_READ_TIMEOUT_MS }) {
+export function makeDriveStarter({ redis, store, projects = () => [], driveTriggers = () => [], readItem, projectIdOf, enqueue, busyRefs = async () => new Set(), queuePaused = async () => false, planNeeds = async () => new Map(), audit, note = async () => {}, now = () => Date.now(), log = () => {}, readTimeoutMs = DRIVE_READ_TIMEOUT_MS }) {
 	const parse = (text) => {
 		try {
 			const v = JSON.parse(text);
@@ -160,6 +160,8 @@ export function makeDriveStarter({ redis, store, projects = () => [], driveTrigg
 				const [current, pins] = await Promise.all([store.current(project), store.pins(project)]);
 				if (!current || current.corrupt || !Array.isArray(current.roadmap?.lanes?.now) || !current.roadmap.lanes.now.includes(would)) return says("not-in-now", { ref: would });
 				if (!personsNow(current, pins ?? {}).has(would)) return says("not-a-persons", { ref: would });
+				// Issue #1310: what blocks it, read again now: a "blocked by" link of the read, and what a goal's plan says it needs.
+				if (openBlockers(would, { facts, needs: await planNeeds(project), whole: !readIsIncomplete(facts) }).length > 0) return says("blocked", { ref: would });
 				// What is being worked, read again now: a person's start since the update's read is never doubled, and Now's
 				// limit counts what is worked as it is now.
 				const busy = await busyRefs(project);

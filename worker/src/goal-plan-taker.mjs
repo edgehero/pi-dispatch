@@ -150,11 +150,21 @@ export function makePlanTaker({ plans, store, projects = () => [], makeItem, lin
 		if (ref === null) return end("unknown", { why: "no-answer" });
 		const madeAt = now();
 		audited(project, { outcome: "made", plan: h.id, task: n, ref, member: task.member, writer });
-		// The reference first, the person's words out: they are on the forge now.
-		h = await put(project, h, withTask(h.plan, n, (t) => ({ ...wordlessTask(t), state: "made", ref, madeAt: iso(madeAt), ...(Number.isSafeInteger(got.id) && { id: got.id }), ...(typeof got.actor === "string" && { actor: got.actor }) })));
-		if (h === null) return null;
-		log("plan_task_made", { project, plan: h.id, task: n, item: ref });
+		// Whose it is, on the item's record, before anything else: whatever becomes of the plan's own write, its follow-ups know it.
 		await noteOpened(task.member, number, { by: h.plan.who.by, at: madeAt, actor: got.actor, title: task.title });
+		// The reference next, the person's words out: they are on the forge now.
+		const made = (t) => ({ ...wordlessTask(t), state: "made", ref, madeAt: iso(madeAt), ...(Number.isSafeInteger(got.id) && { id: got.id }), ...(typeof got.actor === "string" && { actor: got.actor }) });
+		const id = h.id;
+		h = await put(project, h, withTask(h.plan, n, made));
+		if (h === null) {
+			// The plan changed under this host (a person's press, another host): read it again, and where the task still waits for
+			// what this host made, say what it made, so an issue that is on the forge is never lost to its plan.
+			const again = await plans.one(project, id);
+			if (again?.plan && again.plan.tasks.find((t) => t.n === n)?.state === "taken") await put(project, again, withTask(again.plan, n, made));
+			log("plan_task_made", { project, plan: id, task: n, item: ref, late: true });
+			return null;
+		}
+		log("plan_task_made", { project, plan: h.id, task: n, item: ref });
 		// What waits on what, where the forge has a link for it; what it could not write is said, and its text names nothing more.
 		const done = [];
 		const failed = [];
@@ -220,26 +230,37 @@ export function makePlanTaker({ plans, store, projects = () => [], makeItem, lin
 			log("plan_done", { project, plan: h.id });
 			return put(project, h, endedPlan(h.plan, "done", at));
 		}
-		// One more into Now for each issue of it that closed and has not let one in yet.
-		let credit = made.filter((t) => t.closedAt).length - h.plan.moved.length;
-		while (credit > 0) {
+		// One more into Now for each issue of it that closed and has not let one in yet; and one where none of its open issues stands
+		// in Now, so a plan placed whole into Next while Now was full has its first go in once there is room.
+		for (let tries = 0; tries < h.plan.tasks.length; tries += 1) {
 			const [current, pins] = await Promise.all([store.current(project), store.pins(project)]);
 			if (!current || current.corrupt) return h;
 			const nowLimit = entry.roadmap?.nowLimit ?? ROADMAP_DEFAULTS.nowLimit;
 			if ((current.roadmap?.lanes?.now ?? []).length >= nowLimit) return h;
 			const where = positionsOf(current.roadmap);
 			const moved = new Set(h.plan.moved.map((m) => m.ref));
-			// The first of it that still stands in Next where it was put: one a person moved, dropped or pinned is passed over.
-			const next = made.find((t) => !t.closedAt && !moved.has(t.ref) && where.get(t.ref)?.lane === "next" && !Object.hasOwn(pins ?? {}, t.ref));
+			const credit = made.filter((t) => t.closedAt).length - h.plan.moved.filter((m) => m.why !== "room").length;
+			const inNow = made.some((t) => !t.closedAt && where.get(t.ref)?.lane === "now");
+			const why = credit > 0 ? "closed" : !inNow ? "room" : null;
+			if (why === null) return h;
+			// The first of it that stands in Next where the plan put it: one a person moved (out of Now too), dropped or pinned is
+			// passed over, and an item a person took out of Now is never put back.
+			const next = made.find((t) => !t.closedAt && !moved.has(t.ref) && t.lane === "next" && where.get(t.ref)?.lane === "next" && !Object.hasOwn(pins ?? {}, t.ref));
 			if (!next) return h;
 			const planned = planPersonMove({ project, current, facts, pins: pins ?? {}, ref: next.ref, lane: "now" });
 			if (planned.refusal || planned.unchanged) return h;
-			const out = await store.write(project, { roadmap: planned.roadmap, expectedId: planned.expectedId, writer: { kind: "person", by: h.plan.who.by }, row: { outcome: "applied", kind: "person-move", ref: next.ref, from: "next", to: "now", ask: "plan", plan: h.id, moving: true }, now: now(), touched: [next.ref] });
-			if (out?.outcome !== "applied") return h;
-			log("plan_moved", { project, plan: h.id, item: next.ref });
-			h = await put(project, h, { ...h.plan, moved: [...h.plan.moved, { ref: next.ref, at: iso(now()) }], tasks: h.plan.tasks.map((t) => (t.n === next.n ? { ...t, lane: "now" } : t)) });
+			// The plan's own write first, over the plan as it was read: a plan a person closed meanwhile is not as read, and nothing moves.
+			const at = iso(now());
+			const before = h;
+			h = await put(project, h, { ...h.plan, moved: [...h.plan.moved, { ref: next.ref, at, why }], tasks: h.plan.tasks.map((t) => (t.n === next.n ? { ...t, lane: "now" } : t)) });
 			if (h === null) return null;
-			credit -= 1;
+			const out = await store.write(project, { roadmap: planned.roadmap, expectedId: planned.expectedId, writer: { kind: "person", by: h.plan.who.by }, row: { outcome: "applied", kind: "person-move", ref: next.ref, from: "next", to: "now", ask: "plan", plan: h.id, moving: true }, now: now(), touched: [next.ref] });
+			if (out?.outcome !== "applied") {
+				// Not moved after all: the plan says so again, so the move is tried at the next look.
+				await put(project, h, before.plan);
+				return null;
+			}
+			log("plan_moved", { project, plan: h.id, item: next.ref, why });
 		}
 		return h;
 	}

@@ -35,7 +35,7 @@ function fakeRedis(init = {}) {
 	};
 }
 
-function starter({ redis = fakeRedis({ [driveRealKey("web")]: JSON.stringify({ on: true, by: "ops", at: "x" }) }), current = { id: "0123456789abcdef", roadmap: roadmapOf([A(2)]), placed: { [A(2)]: "person" } }, pins = {}, item = { state: "open", title: "T", body: "B", labels: ["go"] }, paused = false, auditFails = false, enqueueFails = false, drives = DRIVES, busy = new Set(), readItem = null, readTimeoutMs = 15_000, projects = PROJECTS } = {}) {
+function starter({ redis = fakeRedis({ [driveRealKey("web")]: JSON.stringify({ on: true, by: "ops", at: "x" }) }), current = { id: "0123456789abcdef", roadmap: roadmapOf([A(2)]), placed: { [A(2)]: "person" } }, pins = {}, item = { state: "open", title: "T", body: "B", labels: ["go"] }, paused = false, auditFails = false, enqueueFails = false, drives = DRIVES, busy = new Set(), readItem = null, readTimeoutMs = 15_000, projects = PROJECTS, planNeeds = undefined } = {}) {
 	const order = [];
 	const queued = [];
 	const notes = [];
@@ -58,6 +58,7 @@ function starter({ redis = fakeRedis({ [driveRealKey("web")]: JSON.stringify({ o
 		audit: { append: (row) => { order.push(["audit", row.outcome]); if (auditFails && row.outcome === "drive-start") throw new Error("disk"); } },
 		note: async (scope, n, text) => notes.push([scope.repo, n, text]),
 		now: () => AT,
+		...(planNeeds && { planNeeds }),
 	});
 	return { s, redis, order, queued, notes };
 }
@@ -194,4 +195,16 @@ test("a run drive queued starts only while drive may still start it, asked at pi
 	assert.deepEqual([record.startedBy, record.roadmapDrive], ["roadmap-drive", { project: "web", roadmap: "0123456789abcdef" }]);
 	const plain = buildRecord({ job: { id: "gh-d1", name: "github", data: personJob }, ...at });
 	assert.equal("startedBy" in plain || "roadmapDrive" in plain, false, "every other record is what it was");
+});
+
+test("issue #1310: the starter reads what blocks the item again before its claim, and starts nothing while one is open", async () => {
+	// The forge's own "blocked by", open in the read: nothing is claimed, read or queued.
+	const linked = { ...FACTS, items: [{ ...FACTS.items[0], blockedBy: [A(9)] }, { ref: A(9), kind: "issue", member: "github:acme/web", closes: [] }, FACTS.items[1]] };
+	const one = starter();
+	assert.deepEqual([(await one.s.start({ project: "web", would: A(2), facts: linked })).outcome, one.queued.length, one.redis.hashes.size], ["blocked", 0, 0]);
+	// What a plan says it needs, which the forge's read does not hold: open while it is among the open items, closed once done.
+	const needs = async () => new Map([[A(2), [A(1)]]]);
+	const two = starter({ planNeeds: needs });
+	assert.equal((await two.s.start({ project: "web", would: A(2), facts: { ...FACTS, items: [...FACTS.items, { ref: A(1), kind: "issue", member: "github:acme/web", closes: [] }] } })).outcome, "blocked");
+	assert.equal((await two.s.start({ project: "web", would: A(2), facts: { ...FACTS, done: [{ ref: A(1) }] } })).outcome, "started");
 });

@@ -244,7 +244,7 @@ import { makeDraftFolder, makeFolderLook, makeRefusesFolder } from "./folder-loo
 import { FOLDER_CHANGES_STORE } from "./artifacts-record.mjs";
 import { DISPATCH_RUN_COUNT_SCRIPT } from "./dispatch-run.mjs";
 import { ITEM_LABELERS, ITEM_LINKERS, ITEM_MAKERS } from "./new-task-forges.mjs";
-import { makePlans } from "./goal-plan.mjs";
+import { makePlans, planNeedsOf } from "./goal-plan.mjs";
 import { makePlanTaker } from "./goal-plan-taker.mjs";
 import { ownLabelStart, ownOptionsOf } from "./new-task-job.mjs";
 import { liveUndatedJob } from "./deferred-gate.mjs";
@@ -2969,7 +2969,10 @@ export async function startWorker(
 		if (m === null || !Object.hasOwn(ITEM_LINKERS, m.kind)) throw Object.assign(new Error("no link on this forge"), { notSent: true });
 		return ITEM_LINKERS[m.kind]({ request: await forgeWriteRequest(m.kind, m.repo) })(m.repo, number, blocker);
 	};
-	const planTaker = makePlanTaker({ plans: makePlans({ redis, now }), store: roadmapStore, projects: () => projects.current, makeItem: makeItemNow, linkItem: linkItemNow, work: workStore, host: config.workerName ?? "worker", now, log });
+	const goalPlans = makePlans({ redis, now });
+	// Issue #1310: what each issue of a goal's plan needs, for drive, which waits until it has closed.
+	const planNeedsNow = async (project) => planNeedsOf((await goalPlans.rows(project)).map((r) => r.plan));
+	const planTaker = makePlanTaker({ plans: goalPlans, store: roadmapStore, projects: () => projects.current, makeItem: makeItemNow, linkItem: linkItemNow, work: workStore, host: config.workerName ?? "worker", now, log });
 	const roadmapAskTaker = makeRoadmapAskTaker({ asks: makeRoadmapAsks({ redis, now }), store: roadmapStore, projects: () => projects.current, readItem: readRoadmapItemNow, makeItem: makeItemNow, host: config.workerName ?? "worker", now, log });
 	const roadmapSnapshot = makeRoadmapSnapshot({ projects: () => projects.current, store: roadmapStore, readItems: readRoadmapItemsNow, log });
 	const driveStore = makeDriveStore({ redis });
@@ -2998,6 +3001,7 @@ export async function startWorker(
 	const driveStarter = makeDriveStarter({
 		redis,
 		store: roadmapStore,
+		planNeeds: planNeedsNow,
 		projects: () => projects.current,
 		driveTriggers,
 		readItem: async (scope, number) => {
@@ -3035,7 +3039,7 @@ export async function startWorker(
 		const [on, stopped] = await Promise.all([driveSwitch.state(project), driveSwitch.stopped()]);
 		return on !== null && stopped === null;
 	};
-	const collectRoadmap = makeCollectRoadmap({ store: roadmapStore, projects: () => projects.current, readItems: readRoadmapItemsNow, checkRoadmapFlag, driveStore, driveTriggers, busyRefs, driveStarter, log });
+	const collectRoadmap = makeCollectRoadmap({ store: roadmapStore, projects: () => projects.current, readItems: readRoadmapItemsNow, checkRoadmapFlag, driveStore, driveTriggers, busyRefs, driveStarter, planNeeds: planNeedsNow, log });
 	// Issue #1254, edits by jobs and residents: where a project's roadmap stands, for a job of it (null unless its roadmap
 	// is in keep or drive mode), and the one applier both jobs and residents go through.
 	// A central list's edits by a job or a resident of one of its projects go through their own applier, beside the

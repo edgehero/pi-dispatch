@@ -19,7 +19,7 @@
  * STARTS NOTHING, ADDS NO LABEL (the owner's decisions of 15 Dec). A plan opens issues and places them on the roadmap as the
  * confirming person's own moves; the roadmap's drive or a person starts each, as for any item a person put in Now.
  */
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { TOKEN_NAME_RE } from "./console-tokens.mjs";
 import { isProjectId } from "./project-id.mjs";
 import { holdsTokenShape } from "./redact-secrets.mjs";
@@ -68,8 +68,16 @@ export const PLAN_TASK_WHY = Object.freeze(["member-gone", "no-credential", "for
 export const PLAN_CLOSED_BY_ITSELF = "itself";
 /** Through which surface a person confirmed it: New task, or the fleet chat's card. */
 export const PLAN_VIA = Object.freeze(["new-task", "chat"]);
-/** The forges a task's "blocked by" link is written on; elsewhere, and between two forges, it stands in the text. */
-export const PLAN_LINK_FORGES = Object.freeze(["github", "forgejo"]);
+/**
+ * Whether GitHub's "blocked by" link is written (issue #1310). It is written from GitHub's documented REST API and has not been
+ * measured on github.com, and the owner's decision of 15 Dec is that a link is written where it was measured first, so this is off
+ * until a person measures it there: until then what a task needs stands in its text on GitHub, as on GitLab and Azure DevOps.
+ */
+export const GITHUB_BLOCKED_BY_MEASURED = false;
+/** The forges a task's "blocked by" link is written on (Forgejo, measured on Forgejo 15); elsewhere, and between two forges, it stands in the text. */
+export const PLAN_LINK_FORGES = Object.freeze(GITHUB_BLOCKED_BY_MEASURED ? ["github", "forgejo"] : ["forgejo"]);
+/** How long the same goal confirmed again (a second tab, a form sent again) is the plan the first made: no task is made twice. */
+export const PLAN_SAME_MS = 15 * 60_000;
 
 const PLAN_ID_RE = /^[a-f0-9]{16}$/;
 const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
@@ -123,6 +131,9 @@ export function goalOf({ goal, by = null, tasks }, { members }) {
 		const text = t.text === undefined || t.text === null ? "" : typeof t.text === "string" ? t.text.replace(/\r\n?/g, "\n").trim() : null;
 		if (text === null || chars(text) > PLAN_TEXT_MAX) return { refusal: `${name}'s text must be at most ${PLAN_TEXT_MAX} characters` };
 		if (/\p{Cc}/u.test(text.replace(/[\n\t]/g, ""))) return { refusal: `${name}'s text holds a control character; it may hold line breaks and tabs` };
+		// GitLab reads a line that starts with "/" in an issue's description as a quick action (assign, label, close, ...): the
+		// person's words would act on the forge as pi-dispatch's own account.
+		if (memberRepo(t.member)?.kind === "gitlab" && /^[ \t]*\//m.test(text)) return { refusal: `${name}'s text has a line that starts with "/", which GitLab takes as a quick action: start that line with another character` };
 		const unseen = unseenIn(`${name}'s title`, title) ?? unseenIn(`${name}'s text`, text);
 		if (unseen !== null) return { refusal: unseen };
 		if (holdsTokenShape(title) || holdsTokenShape(text)) return { refusal: `${name}'s ${holdsTokenShape(title) ? "title" : "text"} holds what looks like a key, so nothing was made: take it out` };
@@ -186,13 +197,21 @@ export function issueTextOf(task, tasks) {
 
 // ---- the record --------------------------------------------------------------------------------------------------------------
 
+/** What makes two goals the same plan: the project and the words of the goal and of every task, in order. */
+export const planDigest = ({ project, goal, by = null, tasks }) => createHash("sha256").update(JSON.stringify([project, goal, by ?? null, tasks.map((t) => [t.title, t.member, t.needs, t.text])])).digest("hex");
+/**
+ * A plan's id: its digest's, for each `PLAN_SAME_MS` that begins at `at`, so the same goal confirmed twice in that time (a second
+ * tab, a form sent again) names the plan the first made and makes nothing again (`makePlans.add` finds it there).
+ */
+export const planIdOf = (digest, at) => createHash("sha256").update(`${digest}:${Math.floor(at / PLAN_SAME_MS)}`).digest("hex").slice(0, 16);
+
 /**
  * A new plan's record, as the console's confirm writes it: `asked`, with the person's words for each task. `who` the token that
  * confirmed it (`by`) and through which surface (`via`).
  */
-export function askedPlan({ id, project, goal, by, tasks, who, at }) {
+export function askedPlan({ id, project, goal, by, tasks, who, at, digest = undefined }) {
 	return {
-		v: 1, id, project, goal, by: by ?? null,
+		v: 1, id, project, goal, by: by ?? null, ...(digest !== undefined && { digest }),
 		who: { by: who.by, via: who.via ?? "new-task" },
 		at: iso(at), until: iso(at + PLAN_MOVING_MS), state: "asked",
 		tasks: tasks.map((t) => ({ n: t.n, member: t.member, needs: t.needs, state: "asked", title: t.title, text: t.text })),
@@ -201,6 +220,17 @@ export function askedPlan({ id, project, goal, by, tasks, who, at }) {
 }
 
 const TASK_KEYS = new Set(["n", "member", "needs", "state", "title", "text", "ref", "id", "actor", "lane", "placedAt", "closedAt", "why", "status", "linked", "unlinked", "texted", "madeAt", "again"]);
+
+/**
+ * Whether a stored task's words are ones `goalOf` would have taken (issue #1310): a record written straight into Valkey is acted on
+ * only within the bounds a confirm holds a person's words to, so nothing the console would refuse reaches a forge.
+ */
+function wordsHold(t) {
+	if (t.title !== undefined && (typeof t.title !== "string" || t.title.trim() === "" || chars(t.title) > PLAN_TITLE_MAX || /\p{Cc}/u.test(t.title) || unseenIn("title", t.title) !== null || holdsTokenShape(t.title))) return false;
+	if (t.text !== undefined && (typeof t.text !== "string" || chars(t.text) > PLAN_TEXT_MAX || /\p{Cc}/u.test(t.text.replace(/[\n\t]/g, "")) || unseenIn("text", t.text) !== null || holdsTokenShape(t.text))) return false;
+	if (t.text !== undefined && memberRepo(t.member)?.kind === "gitlab" && /^[ \t]*\//m.test(t.text)) return false;
+	return true;
+}
 
 /** A task of a stored record, rebuilt, or null. */
 function taskOf(t, i, ended) {
@@ -213,6 +243,7 @@ function taskOf(t, i, ended) {
 	if (ended ? t.text !== undefined : ["asked", "taken", "refused"].includes(t.state) && (typeof t.title !== "string" || typeof t.text !== "string")) return null;
 	if (t.title !== undefined && typeof t.title !== "string") return null;
 	if (t.lane !== undefined && t.lane !== null && !["now", "next"].includes(t.lane)) return null;
+	if (!wordsHold(t)) return null;
 	return t;
 }
 
@@ -225,11 +256,12 @@ export function planOf(text) {
 		return null;
 	}
 	if (!plain(p) || p.v !== 1 || !isPlanId(p.id) || !isProjectId(p.project) || !PLAN_STATES.includes(p.state)) return null;
-	if (typeof p.goal !== "string" || chars(p.goal) > PLAN_GOAL_MAX || !isIso(p.at) || !isIso(p.until)) return null;
+	if (typeof p.goal !== "string" || chars(p.goal) > PLAN_GOAL_MAX || /\p{Cc}/u.test(p.goal.replace(/[\n\t]/g, "")) || holdsTokenShape(p.goal) || !isIso(p.at) || !isIso(p.until)) return null;
+	if (p.digest !== undefined && !/^[a-f0-9]{64}$/.test(p.digest)) return null;
 	if (p.by !== null && planDateOf(p.by) === null) return null;
 	if (!plain(p.who) || !TOKEN_NAME_RE.test(p.who.by ?? "") || !PLAN_VIA.includes(p.who.via)) return null;
 	if (!Array.isArray(p.tasks) || p.tasks.length === 0 || p.tasks.length > PLAN_TASKS_MAX || p.tasks.some((t, i) => taskOf(t, i, PLAN_ENDED.includes(p.state)) === null)) return null;
-	if (!Array.isArray(p.moved) || p.moved.length > PLAN_MOVED_MAX || p.moved.some((m) => !plain(m) || !ROADMAP_REF_RE.test(m.ref ?? "") || !isIso(m.at))) return null;
+	if (!Array.isArray(p.moved) || p.moved.length > PLAN_MOVED_MAX || p.moved.some((m) => !plain(m) || !ROADMAP_REF_RE.test(m.ref ?? "") || !isIso(m.at) || (m.why !== undefined && !PLAN_MOVE_WHY.includes(m.why)))) return null;
 	return p;
 }
 
@@ -249,8 +281,18 @@ export const endedPlan = (p, state, at, more = {}) => ({ ...p, state, endedAt: i
 export const planIssues = (plan) => plan.tasks.filter((t) => t.state === "made").map((t) => ({ n: t.n, ref: t.ref, lane: t.lane ?? null, closedAt: t.closedAt ?? null }));
 /** How many of a plan's issues have closed, and of how many tasks. */
 export const planCounts = (plan) => ({ done: plan.tasks.filter((t) => t.state === "made" && t.closedAt).length, made: plan.tasks.filter((t) => t.state === "made").length, tasks: plan.tasks.length });
+/**
+ * Until when a plan keeps the goal moving: its `until`, but never past 30 days after its confirm, whatever a record written straight
+ * into Valkey says.
+ */
+export const planUntil = (plan) => Math.min(Date.parse(plan.until), Date.parse(plan.at) + PLAN_MOVING_MS);
 /** Whether a plan still moves its next issue into Now by itself. */
-export const planMoving = (plan, at) => plan.state === "open" && at <= Date.parse(plan.until);
+export const planMoving = (plan, at) => plan.state === "open" && at <= planUntil(plan);
+/**
+ * Why a plan moved one of its issues into Now by itself: `closed`, one of it closed (one move for each); `room`, none of its open
+ * issues stood in Now, and Now had room (a plan placed whole into Next when Now was full).
+ */
+export const PLAN_MOVE_WHY = Object.freeze(["closed", "room"]);
 
 /**
  * What tidying does to a plan at `at`: one asked past `PLAN_ASK_MS` expires (no host took it; nothing was made, and its words
@@ -313,6 +355,11 @@ export function makePlans({ redis, now = Date.now }) {
 			if (planOf(JSON.stringify(plan)) === null) throw Object.assign(new Error("a plan that does not read back"), { code: "invalid" });
 			await tidy(p);
 			let out = await swap(p, plan.id, "", plan);
+			// The same goal confirmed again within `PLAN_SAME_MS` names the plan the first made (`planIdOf`): nothing is made twice.
+			if (out === "lost") {
+				const there = await this.one(p, plan.id);
+				if (there?.plan && there.plan.digest !== undefined && there.plan.digest === plan.digest) return { outcome: "same", plan: there.plan };
+			}
 			while (out === "full") {
 				const ended = (await rows(p)).filter((r) => r.plan !== null && PLAN_ENDED.includes(r.plan.state)).at(-1);
 				if (!ended) break;
@@ -322,6 +369,25 @@ export function makePlans({ redis, now = Date.now }) {
 			return out === "swapped" ? { outcome: "added", plan } : { outcome: out };
 		},
 	};
+}
+
+/**
+ * What each issue of `plans` needs, by reference (issue #1310, drive waits): a map of an issue's reference to the references of the
+ * issues of its plan it needs, and for a need whose issue nobody knows (not made, refused, not known) `unknown:<plan>:<n>`, which
+ * is never closed. Drive reads it beside the forge's own "blocked by" links, since where the plan wrote "Needs #N" in the text
+ * only the plan knows it. An expired plan made nothing.
+ */
+export function planNeedsOf(plans) {
+	const out = new Map();
+	for (const p of Array.isArray(plans) ? plans : []) {
+		if (p === null || p.state === "expired") continue;
+		for (const t of p.tasks) {
+			if (t.state !== "made" || t.needs.length === 0) continue;
+			const on = t.needs.map((k) => p.tasks.find((x) => x.n === k)).map((need) => (need?.state === "made" ? need.ref : `unknown:${p.id}:${need?.n ?? 0}`));
+			out.set(t.ref, [...new Set([...(out.get(t.ref) ?? []), ...on])]);
+		}
+	}
+	return out;
 }
 
 /** Whether `ref` is one of a plan's issues, and which plan: the open or newest one that holds it, by `rows`. */
