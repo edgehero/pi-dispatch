@@ -17993,6 +17993,18 @@ would persist that text in browser history and intermediaries. The result is pro
 flow, fixed reasons and unverified gate explanations, never the receiver's constructed job or private prompt.
 Native filters and rule disclosures remain available without JavaScript; the checker fails visibly closed.
 
+**AMENDED 2026-12-20 (#1359, the WorkEventCheck card).** `/automation/check` is drawn from its card in the one shell: the event,
+which automation would start, what its task would meet and the others in two columns, what never takes effect, a whole triggers
+file folded at the foot. The answer's three panels are drawn empty and filled by the script from one answer's parts
+(`eventCheckParts`), from the renderers a page handed an answer draws with, so the goldens draw each state as a person sees
+it; the page is not live, since a stream that swapped those panels would take an answer away. The whole-file check reuses
+`judgeDeploymentTriggers`, the judge `pi-dispatch triggers check` and `status` run, with the text in hand: one judgement, by
+the loaders' own code, rather than a console copy of the settings' rules. Its triggers path moved from doctor into a leaf
+(`triggers-path.mjs`, doctor re-exports it), because importing doctor would carry the model providers' SDKs into the console's
+bundle, which a test holds. REJECTED: rephrasing the loaders' reasons in the console's words (each is the command's, and a
+copy would drift); writing the pasted file to a temporary path to run the command (the check must write nothing); and asking
+the forge for branch protection from the console (the console holds no forge token; the worker asks it before any spend).
+
 The list read joins validated trigger identity to retained records, keeping incomplete scans and unknown
 costs explicit. Its UTC calendar-week spend is separate from its rolling seven-day UTC schedule strip.
 Cron recurrence uses the pinned BullMQ dependency's cron parser in the owning worker's published IANA
@@ -27919,3 +27931,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-19 (#1397, Google AI Ultra card) | `DES-HOST-OWNED-SUBSCRIPTION-AUTH` AMENDED: publish the owner's client kind, terms acceptance and expected end, not the client or a second credential check. `DES-DOLLAR-RESERVE-AND-SETTLE` and `DES-MODEL-FAILOVER` UNCHANGED, checked. |
 | 2026-12-20 (retry suggestions) | `DES-OPERATOR-CONSOLE` AMENDED. Recompute retry suggestions from the existing record, automation and queue reads. Keep the evidence of completed work separate. |
 | 2026-12-20 (#1359, the Automations list) | **`DES-OPERATOR-CONSOLE` AMENDED**: the Triggers list's check panel is gone with its page; the event checker is `/automation/check`, a tab of Automations. The Automations list is drawn from the reads the pages it links already made (the Triggers list's reader, the snapshot, the dispatchers' list, Needs you's items) and adds two small ones: each entry's digest for its switch, read for an operator's form alone, and the drive switches of the roadmaps that drive. The visual system: `bundle.css` gains one phone rule (a view's name keeps one line, since the row scrolls), pasted with its sha256; the Triggers list's rules leave `TRIGGERS_CSS` (`design/tools/triggers_controls.py`), which keeps the event check's and the row number's, and the dock's `OWN_COLUMNS` loses `triggers-layout`. UNCHANGED, checked: every store and contract. |
+| 2026-12-20 (#1359, Check an event) | **`DES-OPERATOR-CONSOLE` AMENDED**: Check an event drawn from the WorkEventCheck card, its answer's panels filled from one answer, and the whole-file check by `judgeDeploymentTriggers` with the text in hand; the triggers path in a leaf so the console's bundle carries no doctor. `DES-PICKUP-ORDER-AS-DATA` and `DES-AUTOMATION-OFF-BESIDE-AS-WRITTEN` UNCHANGED, checked: the rows and the switch are read as before. |

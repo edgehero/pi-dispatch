@@ -1,16 +1,8 @@
 /**
- * Check an event (#750): hypothetical matching, what the matched rule would meet and what never takes effect. Its list of rules
- * moved to the Automations list (issue #1359, `panels/automation.mjs`).
+ * The event check's answer as one panel (#750): hypothetical matching, what the matched rule would meet and what never takes
+ * effect, which `/api/trigger-check` returns beside Check an event's three parts. Its list of rules moved to the Automations
+ * list, and its form and page to Check an event (issue #1359, `panels/automation.mjs`, `panels/event-check.mjs`).
  */
-import {
-  CHECK_EVENTS,
-  CHECK_ACTORS,
-  CHECK_PR_AUTHORS,
-  CHECK_REVIEW_BODIES,
-  CHECK_REVIEW_STATES,
-  CHECK_PR_ACTIONS,
-  CHECK_LIMITS,
-} from "../../trigger-check.mjs";
 import { APPLIES_NOTICE, APPLIES_ON_WORDS, appliesBadge } from "../../applies-view.mjs";
 import { listed } from "../../words.mjs";
 import { html as escapedHtml } from "../html.mjs";
@@ -22,139 +14,6 @@ const html = (strings, ...values) =>
     strings.map((s) => s.replace(/[ \t]*\n[ \t]*/g, "\n")),
     ...values,
   );
-const card = (title, body, options = {}) =>
-  ui.card({ title, body, ...options });
-function checkSelect(name, label, values, { forges = false } = {}) {
-  const options = forges
-    ? Object.entries(values).flatMap(([forge, words]) =>
-        words.map(
-          (value) =>
-            html`<option value="${value}" data-check-forge="${forge}">
-              ${value}
-            </option>`,
-        ),
-      )
-    : values.map((value) => html`<option value="${value}">${value}</option>`);
-  return html`<div class="field" data-check-field="${name}">
-    <label
-      >${label}<select class="select" name="${name}">
-        ${options}
-      </select></label
-    >
-  </div>`;
-}
-export function triggerCheckForm() {
-  return html`<form data-trigger-check autocomplete="off">
-    <fieldset data-trigger-check-fields disabled>
-      <legend class="sr">Describe a hypothetical forge event</legend>
-      <div class="tr-form">
-        ${checkSelect("forge", "Forge", Object.keys(CHECK_EVENTS))}
-        <div class="field" data-check-field="repository">
-          <label
-            >Repository<input
-              class="input input--code"
-              name="repository"
-              maxlength="${CHECK_LIMITS.repository}"
-              placeholder="owner/repository"
-              required
-              autocomplete="off"
-              spellcheck="false"
-          /></label>
-        </div>
-        ${checkSelect("event", "What happens", CHECK_EVENTS, {
-          forges: true,
-        })}${checkSelect("actor", "Who acts (assumed authority)", CHECK_ACTORS)}
-        <div class="field" data-check-field="number">
-          <label
-            >Issue or pull request number<input
-              class="input"
-              type="number"
-              name="number"
-              min="1"
-              max="2147483647"
-              placeholder="1"
-              autocomplete="off"
-          /></label>
-        </div>
-        ${checkSelect("action", "Pull request action", CHECK_PR_ACTIONS, {
-          forges: true,
-        })}${checkSelect(
-          "prAuthor",
-          "Pull request author's authority",
-          CHECK_PR_AUTHORS,
-        )}${checkSelect(
-          "reviewState",
-          "Review verdict",
-          CHECK_REVIEW_STATES,
-        )}${checkSelect("reviewBody", "Review body", CHECK_REVIEW_BODIES)}
-        <div class="field" data-check-field="reviewAuthor"><label>Reviewer login (optional)<input class="input" name="reviewAuthor" maxlength="44" autocomplete="off" placeholder="reviewer-app[bot]"></label></div>
-        <div class="field tr-span" data-check-field="labels">
-          <label
-            >Current labels, one per line<textarea
-              class="textarea"
-              name="labels"
-              rows="2"
-              maxlength="${CHECK_LIMITS.labels * (CHECK_LIMITS.label + 1)}"
-              spellcheck="false"
-            ></textarea>
-          </label>
-        </div>
-        <div class="field tr-span" data-check-field="previousLabels">
-          <label
-            >Previous labels, one per line<textarea
-              class="textarea"
-              name="previousLabels"
-              rows="2"
-              maxlength="${CHECK_LIMITS.labels * (CHECK_LIMITS.label + 1)}"
-              spellcheck="false"
-            ></textarea>
-          </label>
-        </div>
-        <div class="field tr-span" data-check-field="comment">
-          <label
-            >Comment<textarea
-              class="textarea"
-              name="comment"
-              rows="3"
-              maxlength="${CHECK_LIMITS.comment}"
-              spellcheck="false"
-            ></textarea>
-          </label>
-        </div>
-      </div>
-      <p class="tr-sub">
-        Authority is a hypothetical assumption. Comment text stays in this
-        request; it is never placed in the address bar or audit log.
-      </p>
-      <button class="btn btn--primary" type="submit">
-        ${ui.icon("search", { size: "sm" })}Check an event
-      </button>
-    </fieldset>
-    <noscript
-      ><p class="tr-problem">
-        Enable JavaScript to check an event. Rules, filters and navigation
-        remain available; no event text can be submitted into the address bar.
-      </p></noscript
-    >
-    <div
-      data-trigger-check-result
-      role="region"
-      aria-label="Event check result"
-      aria-live="polite"
-      tabindex="-1"
-    >
-      <p class="tr-sub">
-        Describe an event to see hypothetical matching. Nothing will be sent to
-        a forge, queued or spent.
-      </p>
-    </div>
-  </form>`;
-}
-export function triggerCheckPage() {
-  return card("Which rule would run?", triggerCheckForm(), {
-    sub: "Read-only and available to viewers",
-  });
-}
 /** Where a row is changed, as the link a role that may read the page follows. */
 const setInLink = ({ label, page, query, anchor }) => (page === null || page === undefined ? label : html`<a class="link" href="${hrefOf(page, query ?? null)}${anchor ? `#${anchor}` : ""}">${label}</a>`);
 

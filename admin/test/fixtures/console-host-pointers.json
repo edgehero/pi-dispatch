@@ -229,7 +229,42 @@
       "pages": [
         "error-421"
       ]
-
+    },
+    {
+      "kind": "env",
+      "snippet": "PI_CONSOLE_READ_ONLY=1",
+      "until": "?",
+      "reason": "?",
+      "pages": [
+        "panels/event-check-readonly"
+      ]
+    },
+    {
+      "kind": "by-hand",
+      "snippet": "From git, or edited by hand: check it before it replaces the one in use.",
+      "until": "?",
+      "reason": "?",
+      "pages": [
+        "panels/dock-closed",
+        "panels/dock-closed-waiting",
+        "panels/dock-open",
+        "panels/dock-overlay",
+        "panels/dock-paused",
+        "panels/dock-read-only",
+        "panels/dock-state-unread",
+        "panels/event-check-comment",
+        "panels/event-check-file-invalid",
+        "panels/event-check-file-refused",
+        "panels/event-check-file-taken",
+        "panels/event-check-match",
+        "panels/event-check-no-file",
+        "panels/event-check-none",
+        "panels/event-check-off",
+        "panels/event-check-readonly",
+        "panels/event-check-refused",
+        "panels/event-check-wait",
+        "trigger-check"
+      ]
     }
   ]
 }

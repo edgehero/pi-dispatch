@@ -2419,9 +2419,9 @@ test("the 2 s the script waits is the stream's own retry and what the sentences 
   assert.ok(SIGN_IN_NOTICES.unreachable.body.includes(said), SIGN_IN_NOTICES.unreachable.body);
 });
 
-test("the script writes markup in exactly five places: the slot's answer or skeleton, the panel swap, a To do's steps after a tick, the checker result, and the transcript append", () => {
+test("the script writes markup in exactly seven places: the slot's answer or skeleton, the panel swap, a To do's steps after a tick, Check an event's parts, the checker result, a whole file's answer, and the transcript append", () => {
   const writes = CONSOLE_SCRIPT.match(/[\w.]+\.(?:innerHTML|outerHTML)\s*=(?!=)|[\w.]*insertAdjacentHTML|document\.write/g) ?? [];
-  assert.deepEqual(writes.map((x) => x.replace(/\s+/g, "")), ["slot.innerHTML=", "el.innerHTML=", "part.innerHTML=", "checkResult.innerHTML=", "tbox.insertAdjacentHTML"]);
+  assert.deepEqual(writes.map((x) => x.replace(/\s+/g, "")), ["slot.innerHTML=", "el.innerHTML=", "part.innerHTML=", "partNode.innerHTML=", "checkResult.innerHTML=", "fileAnswer.innerHTML=", "tbox.insertAdjacentHTML"]);
   assert.match(CONSOLE_SCRIPT, /function fillSlot\(markup\) \{\n\s+slot\.innerHTML = markup;\n\s+try \{ localTimes\(slot\); \} catch \(e\) \{ \/\* the times stay UTC \*\/ \}\n\s+\}/, "the slot's one write, in one function, its times shown as the page's");
   assert.match(CONSOLE_SCRIPT, /var slot = document\.getElementById\(CONFIRM_SLOT_ID\);/);
   assert.deepEqual(CONSOLE_SCRIPT.match(/\bslot\s*=(?!=)/g), ["slot ="], "bound once, to the server's slot");
@@ -2431,6 +2431,15 @@ test("the script writes markup in exactly five places: the slot's answer or skel
   assert.match(CONSOLE_SCRIPT, /function swapPanel\(el, markup\) \{\n[^]*?el\.innerHTML = markup;/, "the panel's one write, in one function");
   assert.match(CONSOLE_SCRIPT, /if \(!el \|\| !el\.hasAttribute\("data-panel"\)\) return;\n[^]*?if \(inUse\(el\)\) hold\(el, msg\.html\);\n\s+else swapPanel\(el, msg\.html\);/, "only an element the server marked data-panel, and not while it is in use");
   assert.match(CONSOLE_SCRIPT, /if \(!el \|\| !el\.hasAttribute\("data-panel"\)\) delete pending\[id\];\n\s+else if \(!inUse\(el\)\) swapPanel\(el, pending\[id\]\);/, "a held update lands only in a panel, once it is free");
+  // Issue #1359: Check an event's parts and the whole-file answer. `partNode` is only ever an element the server marked
+  // `data-event-check-part`, and `fileAnswer` is bound once, to the form's `[data-triggers-file-answer]`; each takes the server's
+  // answer (a string, checked) or, for a part, the markup the page drew in it.
+  assert.equal((CONSOLE_SCRIPT.match(/\bpartNode\.innerHTML/g) ?? []).length, 1);
+  assert.match(CONSOLE_SCRIPT, /var checkPartNodes = checkResult \? \[\] : document\.querySelectorAll\("\[data-event-check-part\]"\);/);
+  assert.deepEqual(CONSOLE_SCRIPT.match(/setPart\([^)]*\)/g), ["setPart(partNode, markup)", "setPart(checkParts[name].node, checkParts[name].first)", "setPart(checkParts[named].node, given[named])"]);
+  assert.deepEqual(CONSOLE_SCRIPT.match(/\bfileAnswer\s*=(?!=)/g), ["fileAnswer ="]);
+  assert.match(CONSOLE_SCRIPT, /var fileAnswer = fileForm\.querySelector\("\[data-triggers-file-answer\]"\);/);
+  assert.match(CONSOLE_SCRIPT, /else if \(\(r\.status === 200 \|\| r\.status === 400\) && r\.body && typeof r\.body\.html === "string"\) \{\n\s+fileAnswer\.innerHTML = r\.body\.html;/);
 });
 
 // ---- the table ------------------------------------------------------------------------------------------------------

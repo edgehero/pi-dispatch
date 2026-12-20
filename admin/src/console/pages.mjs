@@ -57,7 +57,8 @@ import { isTodo } from "@edgehero/pi-dispatch/question-todo";
 import { councilCostOf } from "@edgehero/pi-dispatch/council-cost";
 import { councilOn } from "@edgehero/pi-dispatch/council-settings";
 import { projectTitle, projectDescription, projectSpend, projectRuns, projectSize, projectLoads, projectMembers, projectSizing, projectRecent, projectDefaults, projectAllocation, projectLimits, projectBundle, projectTriggers, projectDelete } from "./panels/project.mjs";
-import { triggerCheckPage } from "./panels/triggers.mjs";
+// Issue #1359: Check an event, the WorkEventCheck card.
+import { eventCheckDelivery, eventCheckFile, eventCheckForm, eventCheckHead, eventCheckMeet, eventCheckNever, eventCheckOthers, eventCheckResult, eventCheckViewer } from "./panels/event-check.mjs";
 import { triggerListOf } from "../trigger-list.mjs";
 import { WATCH_WORDS, loadWatchData, parseWatchQuery, watchBoard, watchFinding, watchFindings, watchHandForms, watchIssue, watchModels, watchRules, watchSources, watchViewer } from "./watch.mjs";
 import { readFileFormEntries } from "../file-form-fields.mjs";
@@ -333,7 +334,9 @@ const PAGE_PANELS = Object.freeze({
   devices: [["p-dev-this", devicesThis], ["p-dev-list", devicesList], ["p-dev-invite", devicesInvite], ["p-dev-all", devicesEndAll]],
   connections: [["p-connection-problems", connectionsProblems], ["p-provider-keys", connectionsProviderKeys], ["p-forges", connectionsForges], ["p-egress", connectionsEgress], ["p-endpoints", connectionsEndpoints], ["p-private-endpoints", connectionsPrivateEndpoints], ["p-subscription-auth", connectionsSubscriptionAuth], ["p-notify", connectionsNotify], ["p-mcp", connectionsMcp], ["p-env", connectionsEnvironment], ["p-packages", connectionsPackages]],
   project: [["p-proj-spend", projectSpend], ["p-proj-runs", projectRuns], ["p-proj-size", projectSize], ["p-proj-council", projectCouncil], ["p-proj-loads", projectLoads], ["p-proj-members", projectMembers], ["p-proj-sizing", projectSizing], ["p-proj-recent", projectRecent], ["p-proj-defaults", projectDefaults], ["p-proj-alloc", projectAllocation], ["p-proj-limits", projectLimits], ["p-proj-bundle", projectBundle], ["p-proj-triggers", projectTriggers], ["p-proj-delete", projectDelete]],
-  "trigger-check": [["p-tr-check", triggerCheckPage]],
+  // Issue #1359 (`panels/event-check.mjs`): the event and its answer's three panels, what never takes effect, a whole file, what a
+  // real delivery must also pass, and what a viewer has.
+  "trigger-check": [["p-wec-form", eventCheckForm], ["p-wec-result", eventCheckResult], ["p-wec-meet", eventCheckMeet], ["p-wec-others", eventCheckOthers], ["p-wec-never", eventCheckNever], ["p-wec-file", eventCheckFile], ["p-wec-checks", eventCheckDelivery], ["p-wec-viewer", eventCheckViewer]],
   // Issue #1259: the Projects section and Automation's All (`panels/projects.mjs`, `panels/automation.mjs`).
   projects: [["p-projects-list", projectsList], ["p-projects-stuck", projectsStuck], ["p-roadmap-now", nowByProject]],
   "projects-timeline": [["p-projects-timeline", projectsTimeline]],
@@ -472,6 +475,9 @@ const PAGE_LAYOUT = Object.freeze({
   task: ["p-wt-states", { cls: "wf-cols wf-cols--task", items: [{ cls: "wf-stack", items: ["p-wt-ask", "p-wt-story"] }, "p-wt-props"] }, "p-wt-parts", "p-wt-journey"],
   "answer-rules": [{ cls: "wf-cols", items: ["p-wt-rule", "p-wt-standing"] }],
   "project-skills": [{ cls: "wf-cols wf-cols--task", items: [{ cls: "wf-stack", items: ["p-wsk-list", "p-wsk-bad", "p-wsk-where"] }, "p-wsk-skill"] }],
+  // Issue #1359, the WorkEventCheck card: the event, which automation and what it meets beside the others and what never takes
+  // effect, the whole file folded at the foot, then what a real delivery must also pass beside what a viewer has.
+  "trigger-check": [{ cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wec-form", "p-wec-result", "p-wec-meet"] }, { cls: "wf-stack", items: ["p-wec-others", "p-wec-never"] }] }, "p-wec-file", { cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wec-checks"] }, { cls: "wf-stack", items: ["p-wec-viewer"] }] }],
   // The WorkCouncil card, what the council does now above it.
   council: [{ cls: "wf-stack", items: ["p-wco-states", { cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wco-request", "p-wco-votes"] }, { cls: "wf-stack", items: ["p-wco-count", "p-wco-knew"] }] }, { cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wco-records"] }, { cls: "wf-stack", items: ["p-wco-run"] }] }, "p-wco-list"] }],
   "project-roadmap": [{ cls: "stack", items: ["p-roadmap-state"] }, { cls: "stack rm-board", items: ["p-roadmap-lanes", "p-roadmap-timeline"] }, { cls: "rm-cards", items: ["p-roadmap-waiting", "p-roadmap-drive", "p-roadmap-goals", "p-roadmap-settings"] }, { cls: "stack", items: ["p-roadmap-changes"] }],
@@ -515,6 +521,14 @@ const PAGE_LAYOUT = Object.freeze({
   // Issue #1356: the run timeline, the WorkRunTimeline card's chart across the page.
   timeline: Object.freeze([Object.freeze({ cls: "stack", items: Object.freeze(["p-wrt-chart"]) })]),
 });
+
+/**
+ * What never takes effect, for Check an event (issue #1359): the console's applies reader over the page's snapshot, in the
+ * words of the reader's role, or null where the console has no such reader or it threw.
+ */
+function neverOfPage(deps, snapshot, who) {
+  try { return typeof deps.applies?.never === "function" ? deps.applies.never(snapshot, who?.role ?? "viewer") : null; } catch { return null; }
+}
 
 /** The panel ids a layout places, in the order it draws them. */
 const layoutIds = (items) => items.flatMap((it) => (typeof it === "string" ? [it] : layoutIds(it.items)));
@@ -1222,7 +1236,7 @@ export const PAGE_READS = Object.freeze({
   // roadmaps that drive; the dispatchers' list and what never takes effect are its own reads below.
   automation: ["snapshot", "waiting", "starters", "driveStates"],
   trigger: ["snapshot", "waiting", "hostLoads"],
-  "trigger-check": ["parkedCount"],
+  "trigger-check": ["snapshot"],
   "trigger-add": ["snapshot"],
   watch: ["parkedCount"],
   "watch-board": ["parkedCount"],
@@ -2635,6 +2649,8 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     // reads its own queue's waiting jobs and the shared queue's, with or without a registry row, so a mark of another
     // host's queue is none of its page's. The query's own name, which `parsePageQuery` holds to a worker's name.
     if (name === "host" && typeof q.name === "string") data.hostName = q.name;
+    // Issue #1359: Check an event's Never takes effect, the deployment's, over the snapshot the page read; it asks Valkey nothing.
+    if (name === "trigger-check") data.never = neverOfPage(deps, data.snapshot ?? null, who);
     await together([activeHoldsRead, setupRead, modelsRead, secretsRead, connectionsRead, async () => { await projectRead(); await projectCouncilRead(); }, triggerListRead, automationReads, triggerDetailRead, parkedChecksRead, questionChoicesRead, approvalChoicesRead, approvalEndsRead, requestTextsRead, councilsSettledRead, roadmapRead, listsRead, projectSkillsRead, triggerSkillsRead, residentItemsRead, workTitlesRead, taskProgressRead, taskRead]);
     await Promise.all([taskRequestsRead(), storyTodoRead(), folderTaskRead()]);
   };
@@ -3188,8 +3204,7 @@ export async function renderPage(name, ctx) {
   const headEnd = Object.hasOwn(HEAD_PANELS, name) ? html`<div class="wf-head__end"><div id="${HEAD_PANELS[name]}" data-panel>${panels.find(({ id }) => id === HEAD_PANELS[name]).fragment}</div></div>` : null;
   const inner = Object.hasOwn(PAGE_LAYOUT, name) ? layoutHtml(name === "run" ? runLayoutOf(ctx?.data) : name === "zero-touch" ? zeroTouchLayout(role, zeroTouchStateOf(viewOf(name, ctx))) : name === "dispatchers" ? dispatchersLayout(viewOf(name, ctx)) : name === "council" && !ctx?.query?.run ? COUNCIL_LIST_LAYOUT : PAGE_LAYOUT[name], sections) : html`${[...sections.values()]}`;
   const headline = headlineOf(name, ctx);
-  // Issue #1359: Check an event is a tab of Automations, beside the list it checks, so it needs no way back.
-  const triggerListOptions = name === "trigger-check" ? { description: "Describe a hypothetical event. Nothing is sent or spent." } : null;
+  const triggerListOptions = name === "trigger-check" ? eventCheckHead() : null;
   const configOptions = name === "parked" ? { title: NEEDS_WORDS_OF_PAGE.title, description: NEEDS_WORDS_OF_PAGE.sub } : name === "connections" ? { description: connectionsDescription() } : name === "updates" ? { description: updatesDescription() } : name === "devices" ? { description: DEVICES_WORDS.description } : name === "project" ? { title: projectTitle(ctx?.data?.projectView), description: projectDescription(ctx?.data?.projectView), end: html`<a class="btn" href="${`/runs?project=${encodeURIComponent(ctx?.query?.id ?? "")}`}">Open in Runs</a>` } : name === "project-home" ? { title: projectTitle(ctx?.data?.projectView), description: projectDescription(ctx?.data?.projectView) } : name === "project-runs" ? { title: ctx?.query?.id ?? "Project", description: "Every run of this project, newest first.", end: html`<a class="btn" href="${hrefOf("runs", { project: ctx?.query?.id ?? "" })}">Filter them in Runs</a>` } : name === "project-skills" ? { title: ctx?.query?.id ?? "Project" } : name === "council" ? { title: councilTitle(viewOf(name, ctx)), crumb: councilCrumb(viewOf(name, ctx)), end: headEnd } : name === "projects" ? { description: "Every project: what waits for a person and what waits in line. A project opens on its own Overview." } : name === "automation" ? { title: AUTOMATIONS_WORDS.title, description: canAct(viewOf(name, ctx)) && !changesOffered(viewOf(name, ctx)) ? `${AUTOMATIONS_WORDS.sub}. ${noChangeText(viewOf(name, ctx))}` : AUTOMATIONS_WORDS.sub, end: automationsTitleEnd(viewOf(name, ctx)) } : null;
   // Issue #1359: Watch and a rule's board under the Automations head, as the WorkWatchLearn card draws them.
   const watchOptions = name === "watch" || name === "watch-board" ? { title: WATCH_WORDS.title, crumb: WATCH_WORDS.crumb, description: WATCH_WORDS.sub } : null;

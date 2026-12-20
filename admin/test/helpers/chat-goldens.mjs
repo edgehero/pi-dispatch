@@ -178,7 +178,8 @@ async function draw(query, { role = "operator", chat = chatService(), readOnly =
  */
 async function dock(mode, { readOnly = false, waiting = null, state = RUNNING } = {}) {
   const parsed = parsePageQuery("trigger-check", new URLSearchParams(""));
-  const data = await loadPageData("trigger-check", parsed.query, { now: () => NOW, env: {}, fleet: { parkedCount: async () => 1 } }, { role: "operator", readOnly });
+  // The page reads the fleet since issue #1359 (Never takes effect): a fleet that answers, so the dock is drawn over a page that read it.
+  const data = await loadPageData("trigger-check", parsed.query, { now: () => NOW, env: {}, fleet: { snapshot: async () => ({ readAt: NOW }), parkedCount: async () => 1 } }, { role: "operator", readOnly });
   return String((await renderPage("trigger-check", { session: OPERATOR, query: parsed.query, data, readOnly, fleetChat: { declared: true, dock: mode, waiting, state } })).html);
 }
 

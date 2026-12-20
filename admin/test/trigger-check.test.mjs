@@ -270,3 +270,51 @@ test("the checks a run meets are said to be asked when it starts, and only live 
   assert.match(sentence, /Quiet hours, the queue pause, the job image, branch protection and every limit are asked later, when its run starts/);
   assert.doesNotMatch(sentence, /enforced when a genuine delivery arrives/);
 });
+
+// Issue #1359: what each other rule says in The others (the WorkEventCheck card's "Why not"): the rule's own label, phrase or
+// forge where that is why, a rule of another kind than the event said with what this is instead, and a comment that names
+// another rule's skill said with that rule.
+test("each rule says why not in a few words of its own, beside the receiver's sentence", () => {
+  const f = setup([
+    { on: { type: "cron", id: "a", pattern: "0 6 * * *" }, run: { kind: "local", folder: "/srv/a", flow: "tidy", task: "t" } },
+    { on: { type: "cron", id: "b", pattern: "0 7 * * *" }, run: { kind: "local", folder: "/srv/b", flow: "tidy", task: "t" } },
+    label("github", "fix", { any: ["pi:frontend"] }),
+    comment("github"),
+    { ...pr("gitlab", ["open"]), off: true, name: "Review merge requests" },
+    label("github", "fix", { any: ["go"] }),
+    label("github", "second", { any: ["go"] }),
+    label("github", "both", { all: ["go", "now"] }),
+    { ...label("github", "fix", { any: ["go"] }), off: true },
+  ]);
+  const why = Object.fromEntries(f.check().rules.map((r) => [r.row, r.why]));
+  assert.deepEqual(why, {
+    1: "a schedule starts it, not an event on a forge",
+    2: "a schedule starts it",
+    3: "its label is pi:frontend",
+    4: "starts on a comment with @pi, and this is a label",
+    5: "listens to GitLab, and is off",
+    6: "it would start",
+    7: "rule 6 takes it first",
+    8: "it needs the labels go and now",
+    9: "it is switched off",
+  });
+  // Each rule keeps its skill beside its name, for a row with none, and the receiver's sentence stays the long answer.
+  const rules = f.check().rules;
+  assert.equal(rules[6].flow, "second");
+  assert.ok(rules.every((r) => typeof r.sentence === "string" && r.sentence.length > 0));
+  // A rule that is off and would take the event is said so.
+  const off = setup([{ ...label("github", "fix", { any: ["go"] }), off: true }]);
+  assert.equal(off.check().rules[0].why, "it would take this event, and is off");
+});
+
+test("a comment that names another rule's skill runs that skill with its own rule's settings, and the answer says whose skill it is", () => {
+  const f = setup([label("github", "triage", { any: ["pi:triage"] }), comment("github")]);
+  const said = (text) => f.check({ forge: "github", event: "issue-comment", repository: "acme/web", actor: "write", comment: text }).matched;
+  assert.deepEqual(said("@pi triage it"), { index: 1, row: 2, route: "start", flow: "triage", borrowed: { row: 1 } });
+  // Its own skill borrows nothing; nor does a label rule.
+  assert.equal(said("@pi please").borrowed, undefined);
+  assert.equal(f.check({ ...base, labels: ["pi:triage"] }).matched.borrowed, undefined);
+  // The rule's skill names no other rule: the skill is one this deployment allows, and no rule is named.
+  const alone = setup([comment("github"), { ...label("github", "audit", { any: ["x"] }), on: { type: "label", any: ["x"] } }]);
+  assert.deepEqual(alone.check({ forge: "github", event: "issue-comment", repository: "acme/web", actor: "write", comment: "@pi audit" }).matched.borrowed, { row: 2 });
+});

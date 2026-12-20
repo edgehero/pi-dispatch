@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { TRIGGERS_CSS } from "../src/console/triggers-css.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { triggerListGolden } from "./helpers/trigger-list-goldens.mjs";
+import { triggerCheckAnswer, triggerListGolden } from "./helpers/trigger-list-goldens.mjs";
 import { cardDocument, cardText } from "./helpers/card-structure.mjs";
 import { cronWords } from "../src/console/panels/automation.mjs";
 
@@ -67,16 +67,17 @@ test("viewer and deployment read-only retain facts/check but cannot add, edit or
   assert.match(text(panel(await triggerListGolden({ readOnly: true }), "p-wau-viewer")), /On a read-only console Every row, the week and the starters, with no switch, no button and no form\. The event check stays\./);
 });
 
-test("checker golden results come from the receiver-backed evaluator, including counterexamples and safe refusals", async () => {
-  const matched = await triggerListGolden({ role: "viewer", check: "match" });
-  const unmatched = await triggerListGolden({ role: "viewer", check: "no-match" });
-  const invalid = await triggerListGolden({ role: "viewer", check: "invalid" });
-  assert.match(text(panel(matched, "p-tr-check")), /Rule 2 would match with flow fix/);
-  assert.match(text(panel(matched, "p-tr-check")), /not a promise.*paid job/);
-  assert.match(text(panel(unmatched, "p-tr-check")), /No rule would match this description/);
+test("the check's answer comes from the receiver-backed evaluator, including counterexamples and safe refusals", async () => {
+  const matched = await triggerCheckAnswer("match");
+  const unmatched = await triggerCheckAnswer("no-match");
+  const invalid = await triggerCheckAnswer("invalid");
+  assert.match(text(matched), /Rule 2 would match with flow fix/);
+  assert.match(text(matched), /not a promise.*paid job/);
+  assert.match(text(unmatched), /No rule would match this description/);
   assert.ok(!unmatched.includes("Rule 2 would match"));
-  assert.match(text(panel(invalid, "p-tr-check")), /The event could not be checked/);
+  assert.match(text(invalid), /The event could not be checked/);
   assert.ok(!invalid.includes("unsupported"), "refusal never quotes the invalid request");
+  assert.match(text(await triggerCheckAnswer("meets")), /would match/);
 });
 
 test("kind filters change actual rule membership while the line under them stays the whole list's", async () => {

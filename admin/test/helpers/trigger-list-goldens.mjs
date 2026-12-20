@@ -67,7 +67,7 @@ function neverReader() {
   writeFileSync(path, JSON.stringify({ triggers: [...entries, { on: { type: "label", any: ["go"] }, run: { kind: "github", flow: "fix" } }] }));
   return makeAppliesReader({ triggersPath: path, readEnv: () => ({ env: {}, unread: [], hazardLine: null }), now: () => NOW });
 }
-export async function triggerListGolden({ role = "operator", state = "history-cut", readOnly = false, check = null, kind = "all", project = null, extraTriggers = [], recordsOverride = undefined, whole = false, coverage = whole ? { whole: true } : { cut: WIDE_RUNS_CUT_TEXT } } = {}) {
+export async function triggerListGolden({ role = "operator", state = "history-cut", readOnly = false, kind = "all", project = null, extraTriggers = [], recordsOverride = undefined, whole = false, coverage = whole ? { whole: true } : { cut: WIDE_RUNS_CUT_TEXT } } = {}) {
   const triggers = entries.map((entry, index) => ({ ...normalizeTriggerForDisplay(entry), index }));
   triggers.push(...extraTriggers);
   if (state === "spent") triggers.push({ index: 4, type: "issue", forge: "github", flow: "close", action: ["closed"], number: 42, once: true, disarmed: { jobId: "gh-spent", at: new Date(NOW - 3600000).toISOString() } });
@@ -92,7 +92,7 @@ export async function triggerListGolden({ role = "operator", state = "history-cu
     waiting: { rows: [] }, settings: { overlay: {} }, residents: { state: "none", rows: [] },
     pauseWindows: { windows: parsePauseWindows(JSON.stringify({ windows: [{ scope: "github:acme/web", from: "22:00", to: "06:00", tz: "Europe/Amsterdam" }] }), "fixture") },
   };
-  const name = check ? "trigger-check" : "automation";
+  const name = "automation";
   if (state === "quiet-unread") snapshot.pauseWindows = { unreadable: "EACCES" };
   if (state === "residents-unread") snapshot.residents = null;
   // A schedule due an hour ago that did not start, slipped once (its stall count), as the schedulers' read says.
@@ -134,15 +134,7 @@ export async function triggerListGolden({ role = "operator", state = "history-cu
   }, { role });
   const rendered = await renderPage(name, { query, session: { name: role === "operator" ? "ops" : "watcher", role }, data, readOnly });
   assert.equal(rendered.status, 200);
-  let page = String(rendered.html);
-  if (check) {
-    const input = check === "invalid" ? { forge: "unsupported" } : { forge: "github", event: "issue-labeled", repository: "acme/web", actor: "write", labels: [check === "match" || check === "meets" ? "go" : "different"] };
-    const result = check === "meets" ? await checkedMeets(input) : checked(input);
-    assert.equal(Boolean(result.matched), check === "match" || check === "meets");
-    const slot = /(<div\s+data-trigger-check-result\b[^>]*>)[^]*?(<\/div>\s*<\/form>)/;
-    assert.match(page, slot);
-    page = page.replace(slot, (_, start, end) => `${start}${renderTriggerCheckResult(result)}${end}`);
-  }
+  const page = String(rendered.html);
   assert.ok(!page.includes("PRIVATE TASK CANARY"));
   return page;
 }
@@ -176,9 +168,17 @@ export const TRIGGER_LIST_DRAW = Object.freeze({
   "automation-no-open-hour.operator": () => triggerListGolden({ state: "no-open-hour", whole: true }),
   "automation-closed-week.operator": () => triggerListGolden({ state: "closed-week", whole: true }),
   "automation-drive.operator": () => triggerListGolden({ state: "drive", whole: true }),
-  "trigger-check-match.viewer": () => triggerListGolden({ role: "viewer", check: "match" }),
-  "trigger-check-meets.operator": () => triggerListGolden({ check: "meets" }),
-  "trigger-check-no-match.viewer": () => triggerListGolden({ role: "viewer", check: "no-match" }),
-  "trigger-check-invalid.viewer": () => triggerListGolden({ role: "viewer", check: "invalid" }),
 });
 export const TRIGGER_LIST_PANEL_STATES = Object.freeze(Object.keys(TRIGGER_LIST_DRAW));
+
+/**
+ * The event check's answer as `/api/trigger-check` returns it beside Check an event's three parts (`renderTriggerCheckResult`),
+ * over the helper's rules: `match` and `meets` take the event, `no-match` takes none, `invalid` is refused. Issue #1359: the page
+ * that drew it in a panel is Check an event's now, which draws the parts (`console-event-check.test.mjs`).
+ */
+export async function triggerCheckAnswer(check) {
+  const input = check === "invalid" ? { forge: "unsupported" } : { forge: "github", event: "issue-labeled", repository: "acme/web", actor: "write", labels: [check === "match" || check === "meets" ? "go" : "different"] };
+  const result = check === "meets" ? await checkedMeets(input) : checked(input);
+  assert.equal(Boolean(result.matched), check === "match" || check === "meets");
+  return String(renderTriggerCheckResult(result));
+}

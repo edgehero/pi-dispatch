@@ -90,6 +90,7 @@ import { refusalHtml } from "./confirm-view.mjs";
 import { codeKindOf, invitationMatches } from "./login-codes.mjs";
 import { DECIDES_NOTHING } from "./panels/request.mjs";
 import { renderTriggerCheckResult } from "./panels/triggers.mjs";
+import { FILE_CHECK_BODY_BYTES, eventCheckParts, fileAnswerHtml, parseFileCheckInput } from "./panels/event-check.mjs";
 import { errorPage as realErrorPage, RUN_PATH_SENTENCES } from "./error-pages.mjs";
 import { LOOPBACK_HOSTS, contentTypeRefusal, hostnameOf, hostRefusal, makeLoginLimiter, originRefusal, readOnlyRefusal, roleRefusal } from "./guards.mjs";
 import { CHAT_ROUTES, chatStateOf, chatWaitingOf } from "./chat-api.mjs";
@@ -1283,14 +1284,36 @@ async function postTriggerCheck(ctx) {
   } catch {
     return sendError(ctx.res, 503, "the trigger check could not read its inputs; reload and try again");
   }
-  return sendJson(ctx.res, result?.refusal ? 400 : 200, { html: String(renderTriggerCheckResult(result)) });
+  // `html` is the Triggers page's own panel; `parts` the three panels of Check an event (issue #1359), from one answer.
+  return sendJson(ctx.res, result?.refusal ? 400 : 200, { html: String(renderTriggerCheckResult(result)), parts: eventCheckParts(result, { role: ctx.session?.role ?? null }) });
+}
+
+/**
+ * Check a whole triggers file (issue #1359): a pasted or chosen file judged as `pi-dispatch triggers check` judges it, by the
+ * loaders' own code against this deployment's settings. A read with the event check's guards, and like it no ticket, no audit
+ * row and no write, so a read-only console keeps it. The text is bounded before it is judged (`parseFileCheckInput`), held in
+ * memory for this request alone and never written, logged or put in an address; the answer escapes every word of it.
+ */
+async function postTriggersFileCheck(ctx) {
+  if ([...ctx.searchParams].length) return sendError(ctx.res, 400, "the file check takes no query parameters");
+  const input = parseFileCheckInput(ctx.body);
+  if (input.refusal) return sendJson(ctx.res, 400, { html: String(fileAnswerHtml({ refusal: input.refusal })) });
+  if (typeof ctx.deps.pageDeps?.triggersFileCheck !== "function") return sendError(ctx.res, 503, "the file check is not available in this console");
+  let answer;
+  try {
+    answer = await ctx.deps.pageDeps.triggersFileCheck(input.text, { role: ctx.session?.role });
+  } catch {
+    return sendError(ctx.res, 503, "the file check could not read this deployment's settings; reload and try again");
+  }
+  return sendJson(ctx.res, 200, { html: String(fileAnswerHtml(answer)) });
 }
 
 /**
  * The route table. `write: true` means: Origin and Sec-Fetch-Site checked, JSON only, body read and bounded, refusals
  * audited. `readOnlyExempt` is for signing in and out only: a read-only console still has to let people in.
  * `readJson: true` is the event check: a viewer read sent as JSON, with the same Origin and body guards but no write,
- * ticket or audit side effect. It remains usable on a read-only console. `anyHost` (issue #737) is for the public
+ * ticket or audit side effect. It remains usable on a read-only console. `bodyLimit` is a route's own bound on its body where
+ * it is not `BODY_LIMIT`: the whole-file check's alone (issue #1359), which carries a triggers file. `anyHost` (issue #737) is for the public
  * files alone, the script, the stylesheet and the favicon: they answer before the Host
  * check (see the header), since they hold nothing a session or a rebound name could use, and the 421 page needs them.
  */
@@ -1349,6 +1372,8 @@ export const ROUTES = Object.freeze([
   { method: "GET", path: "/api/lifecycle-feed", auth: "viewer", write: false, handler: getLifecycleFeed },
   { method: "GET", path: "/api/state", auth: "viewer", write: false, handler: getState },
   { method: "POST", path: "/api/trigger-check", auth: "viewer", write: false, readJson: true, handler: postTriggerCheck },
+  // Issue #1359: a whole triggers file, the one body larger than an action's (`FILE_CHECK_BODY_BYTES`, a file of 1 MiB at most).
+  { method: "POST", path: "/api/triggers-file-check", auth: "viewer", write: false, readJson: true, bodyLimit: FILE_CHECK_BODY_BYTES, handler: postTriggersFileCheck },
   // Issue #647: one run and the chat it can have (`run-api.mjs`); a viewer's, since the answer carries no text at all.
   { method: "GET", path: "/api/fork-points", auth: "operator", write: false, handler: getForkPoints },
   { method: "GET", path: "/api/watch-trace", auth: "operator", write: false, handler: getWatchTrace },
@@ -1518,14 +1543,14 @@ function resolveSession(deps, req, { read: readRoute = true } = {}) {
   return { session: null, presented: true, ended: endedReasonOf(deps.sessions.endedOf?.(id) ?? null) };
 }
 
-/** Read and parse a guarded JSON body: `{body}`, or `{status, sentence}` for 413 or 400. */
-async function readBody(req) {
+/** Read and parse a guarded JSON body of at most `limit` bytes: `{body}`, or `{status, sentence}` for 413 or 400. */
+async function readBody(req, limit = BODY_LIMIT) {
   const declared = Number.parseInt(req.headers["content-length"] ?? "", 10);
-  const tooLarge = { status: 413, sentence: `the request body is larger than ${BODY_LIMIT} bytes` };
-  if (Number.isInteger(declared) && declared > BODY_LIMIT) return tooLarge;
+  const tooLarge = { status: 413, sentence: `the request body is larger than ${limit} bytes` };
+  if (Number.isInteger(declared) && declared > limit) return tooLarge;
   let raw;
   try {
-    raw = await readRawBody(req, BODY_LIMIT);
+    raw = await readRawBody(req, limit);
   } catch (e) {
     if (e?.code === "E_PAYLOAD_TOO_LARGE") return tooLarge;
     throw e;
@@ -1684,7 +1709,7 @@ async function dispatch(req, res, deps) {
   }
 
   if (route.write || route.readJson) {
-    const read = await readBody(req);
+    const read = await readBody(req, route.bodyLimit ?? BODY_LIMIT);
     if (!read.body) {
       // Audited like every other refusal of a write: the signed-in session's own row (a valid session is needed, so no
       // anonymous flood), or a rate-limited anonymous one for a sign-in. The row names the fixed sentence, never a byte

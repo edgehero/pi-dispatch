@@ -512,7 +512,7 @@ test("the route table: every route declares auth and write, writes are POST, and
   assert.deepEqual(ROUTES.filter((r) => r.readOnlyExempt).map((r) => r.path).sort(), ["/api/device/remember", "/login", "/login/approve", "/login/approve/wait", "/login/code", "/login/typed-code", "/logout"]);
   // Issue #1191: and the chat's, none an action: a message, a Stop and a tool call write nothing of the deployment's by
   // themselves (a write the fleet chat asks for goes through the console's own action, under its read-only switch).
-  assert.deepEqual(ROUTES.filter((r) => r.readJson).map((r) => [r.path, r.auth, r.write]), [["/api/chat/tool", "fleet-chat", false], ["/api/chat", "operator", false], ["/api/chat/stop", "operator", false], ["/api/chat/note", "operator", false], ["/api/trigger-check", "viewer", false]], "the event checker and the chat's are the read-only JSON POSTs, never an operator action");
+  assert.deepEqual(ROUTES.filter((r) => r.readJson).map((r) => [r.path, r.auth, r.write]), [["/api/chat/tool", "fleet-chat", false], ["/api/chat", "operator", false], ["/api/chat/stop", "operator", false], ["/api/chat/note", "operator", false], ["/api/trigger-check", "viewer", false], ["/api/triggers-file-check", "viewer", false]], "the event checker, the whole-file check and the chat's are the read-only JSON POSTs, never an operator action");
   assert.deepEqual(ROUTES.filter((r) => r.auth === "fleet-chat").map((r) => r.path), ["/api/chat/setup", "/api/chat/tool"], "the fleet chat's session reaches these and nothing else");
   assert.deepEqual(lookupRoute("PUT", "/login"), { allow: ["GET", "HEAD", "POST"] });
   assert.equal(lookupRoute("HEAD", "/healthz").route.path, "/healthz");
@@ -2506,6 +2506,73 @@ test("a real viewer event check runs the shared receiver rules but returns no jo
   assert.equal(c.writes.length, 0);
   assert.equal(c.tickets.held.size, 0);
   assert.ok(!seen.logs.some((line) => line.includes("private-comment-marker") || line.includes(privatePrompt)));
+});
+
+
+// Issue #1359: Check an event's answer stands in three panels; a whole triggers file is a read with the event check's guards.
+test("the event check answers Check an event's three panels from the same answer as the Triggers page's one", async () => {
+  const c = await start({ pageDeps: { triggerCheck: () => ({ ...emptyTriggerCheck, rules: [{ index: 0, row: 1, name: "Fix billing issues", status: "not-matched", reason: "no-allowlisted-label", sentence: "s", why: "its label is pi:fix-billing" }] }) } });
+  const { cookie } = await c.login(VIEW_TOKEN);
+  const res = await c.post("/api/trigger-check", { forge: "github", event: "issue-labeled", repository: "acme/web", actor: "write" }, { cookie });
+  assert.equal(res.status, 200);
+  const { html, parts } = res.json();
+  assert.equal(typeof html, "string");
+  assert.deepEqual(Object.keys(parts), ["result", "meet", "others", "othersSub", "open"]);
+  assert.match(parts.result, /No automation would start/);
+  assert.match(parts.others, /its label is pi:fix-billing/);
+  assert.equal(parts.othersSub, "1");
+  assert.equal(parts.open, "", "no rule to open where none would start");
+});
+
+test("a whole triggers file is a viewer read on a read-only console: bounded, never logged, audited or written, its answer escaped", async () => {
+  const texts = [];
+  const roles = [];
+  const privateText = '{ "triggers": [ { "run": { "task": "private-file-text-must-not-be-logged <b>" } } ] }';
+  const c = await start({ config: { readOnly: true }, pageDeps: { triggersFileCheck: (text, { role }) => (texts.push(text), roles.push(role), { readers: ["receiver"], refusals: [{ readers: ["receiver"], reason: "its reason <script>" }], counts: null, notes: [], never: null, problem: null }) } });
+  const { cookie } = await c.login(VIEW_TOKEN);
+  const before = c.audit.rows.length;
+  const res = await c.post("/api/triggers-file-check", { text: privateText }, { cookie, [PERSON_HEADER]: "vic.viewer" });
+  assert.equal(res.status, 200);
+  assertSecurityHeaders(res, "the whole-file check");
+  assert.deepEqual(texts, [privateText]);
+  assert.deepEqual(roles, ["viewer"]);
+  assert.match(res.json().html, /Refused by 1 of the 1 service that read it/);
+  assert.match(res.json().html, /Its reason &lt;script&gt;/, "a loader's reason is escaped");
+  assert.ok(!res.text.includes("private-file-text"), "the answer never echoes the file");
+  assert.equal(c.audit.rows.length, before);
+  assert.equal(c.tickets.held.size, 0);
+  assert.equal(c.writes.length, 0);
+  assert.ok(!seen.logs.some((line) => line.includes("private-file-text")));
+  // Larger than an action's body, and within the file's own bound: a triggers file of 70 KiB is checked.
+  const big = JSON.stringify({ triggers: [] }) + " ".repeat(70 * 1024);
+  assert.ok(big.length > BODY_LIMIT);
+  assert.equal((await c.post("/api/triggers-file-check", { text: big }, { cookie })).status, 200);
+  assert.equal(texts.length, 2);
+});
+
+test("the whole-file check refuses what it does not take before anything reads it, and keeps the event check's guards", async () => {
+  let calls = 0;
+  const { FILE_CHECK_BODY_BYTES, FILE_CHECK_TEXT_BYTES } = await import("../src/console/panels/event-check.mjs");
+  const c = await start({ pageDeps: { triggersFileCheck: () => { calls++; throw new Error("private-backend-path"); } } });
+  assert.equal((await c.post("/api/triggers-file-check", { text: "{}" })).status, 401);
+  const { cookie } = await c.login(VIEW_TOKEN);
+  assert.equal((await c.post("/api/triggers-file-check", { text: "{}" }, { cookie, [PERSON_HEADER]: "alice.operator" })).status, 409);
+  assert.equal((await c.post("/api/triggers-file-check", { text: "{}" }, { cookie, "sec-fetch-site": "cross-site" })).status, 403);
+  for (const method of ["GET", "PUT"]) assert.equal((await c.send({ method, path: "/api/triggers-file-check", headers: { cookie } })).status, 405, method);
+  assert.equal((await c.post("/api/triggers-file-check?text=private-query-marker", { text: "{}" }, { cookie })).status, 400);
+  for (const body of [{}, { text: "" }, { text: "   " }, { text: 7 }, { text: "{}", more: 1 }, { text: "é".repeat(FILE_CHECK_TEXT_BYTES / 2 + 1) }]) {
+    const res = await c.post("/api/triggers-file-check", body, { cookie });
+    assert.equal(res.status, 400, JSON.stringify(body).slice(0, 40));
+    assert.match(res.json().html, /It could not be checked/);
+  }
+  assert.equal((await c.send({ method: "POST", path: "/api/triggers-file-check", headers: c.writeHeaders({ cookie }), body: "x".repeat(FILE_CHECK_BODY_BYTES + 1) })).status, 413);
+  assert.equal(calls, 0, "nothing past the guards was asked");
+  const failed = await c.post("/api/triggers-file-check", { text: "{}" }, { cookie });
+  assert.equal(failed.status, 503);
+  assert.ok(!failed.text.includes("private-backend"));
+  assert.equal(calls, 1);
+  // The event check's own bound is as it was: a body over an action's limit is refused there still.
+  assert.equal((await c.send({ method: "POST", path: "/api/trigger-check", headers: c.writeHeaders({ cookie }), body: JSON.stringify({ comment: "x".repeat(BODY_LIMIT) }) })).status, 413);
 });
 
 

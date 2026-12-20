@@ -149,6 +149,65 @@ export const CHECK_REASON_SENTENCES = Object.freeze({
   "deferred-start-label-gone": "The date label this event added is no longer on the item, so nothing starts and any dated request held there is woken.",
 });
 
+/** A forge as a person names it. */
+export const CHECK_FORGE_WORDS = Object.freeze({ github: "GitHub", gitlab: "GitLab", forgejo: "Forgejo", azure: "Azure DevOps" });
+
+/** What an event is, as "this is ..." finishes a rule's why. */
+const EVENT_WORDS = Object.freeze({ "issue-labeled": "a label", "issue-opened": "a new issue", "issue-comment": "a comment", "pull-request": "a pull request", "pull-request-comment": "a comment", "issue-closed": "a close" });
+
+const quotedList = (words, last = "and") => (words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} ${last} ${words.at(-1)}`);
+
+/** The kinds of rule an event can reach at all: a rule of another kind says what starts it and what this is instead. */
+const EVENT_REACHES = Object.freeze({ "issue-labeled": ["label", "pull_request"], "issue-opened": ["label"], "issue-comment": ["comment"], "pull-request": ["pull_request", "label"], "pull-request-comment": ["comment"], "issue-closed": ["issue", "pull_request"] });
+
+/** What starts a forge rule, in a few words: `starts on a comment with @pi`. */
+function startsOn(on) {
+  if (on.type === "comment") return `starts on a comment with ${on.phrase}`;
+  if (on.type === "label") return (on.any ?? on.all ?? []).length > 0 ? `starts on the label ${quotedList([...(on.any ?? on.all)], on.any ? "or" : "and")}` : "starts on a label";
+  if (on.type === "pull_request") return `starts on a pull request that is ${quotedList([...(on.action ?? [])], "or")}`;
+  if (on.type === "issue") return on.number !== undefined ? `starts when #${on.number} closes` : "starts when an issue closes";
+  return "starts on another event";
+}
+
+/**
+ * Issue #1359: why a rule takes no part, in the few words a row of The others has room for (the WorkEventCheck card's "Why
+ * not"): the rule's own label or phrase where that is the reason. The receiver's sentence beside it stays the long answer.
+ * A label, a phrase and an action are the file's own words, which every page already shows a viewer.
+ */
+function whyNotOf(raw, rule, event, { firstSchedule, winner, wouldTake }) {
+  const on = raw.on;
+  if (rule.status === "spent") return "spent: it matches nothing until a person arms it again";
+  if (rule.status === "off") return sourceForgeOf(raw) !== null && sourceForgeOf(raw) !== event.forge ? `listens to ${CHECK_FORGE_WORDS[sourceForgeOf(raw)] ?? sourceForgeOf(raw)}, and is off` : winner === rule.row || wouldTake === rule.row ? "it would take this event, and is off" : "it is switched off";
+  if (rule.reason === "different-source") return on.type === "watch" ? "a watch source starts it" : firstSchedule ? "a schedule starts it, not an event on a forge" : "a schedule starts it";
+  if (rule.reason === "different-forge") return `listens to ${CHECK_FORGE_WORDS[sourceForgeOf(raw)] ?? sourceForgeOf(raw)}`;
+  if (rule.status === "matched") return raw.run?.kind === "local" ? "a command on a machine listens to it too" : "it would start";
+  if (rule.reason === "earlier-match") return `rule ${winner} takes it first`;
+  const labels = [...(on.any ?? []), ...(on.all ?? [])];
+  if (!(EVENT_REACHES[event.event] ?? []).includes(on.type)) return `${startsOn(on)}, and this is ${EVENT_WORDS[event.event] ?? "another event"}`;
+  switch (rule.reason) {
+    case "no-allowlisted-label":
+    case "no-matching-pr-trigger":
+      if (on.type === "label" && labels.length > 0) return (on.all ?? []).length > 0 ? `it needs the labels ${quotedList(on.all)}` : `its label is ${quotedList(on.any, "or")}`;
+      return startsOn(on);
+    case "unhandled-event": return `${startsOn(on)}, and this is ${EVENT_WORDS[event.event] ?? "another event"}`;
+    case "no-trigger-phrase": return startsOn(on);
+    case "no-flow": return "the comment names no skill it may run";
+    case "review-state-not-matched": return `starts on a review that is ${quotedList([...(on.reviewState ?? [])], "or")}`;
+    case "no-review-body": return "a review with no summary starts nothing";
+    case "close-number-not-matched": return startsOn(on);
+    case "no-label-change": return "no label was added";
+    case "self": return "pi-dispatch's own events start nothing";
+    case "author-not-allowed": return "who does it needs write access";
+    case "pr-author-not-allowed": return "its author needs write access";
+    case "review-author-not-allowed": return "the reviewer needs write access";
+    case "closer-not-allowed": return "who closes it needs write access";
+    case "action-not-actionable": return "pi-dispatch leaves this action alone";
+    case "deferred-start-wake": return "a removed label starts nothing";
+    case "context-dependent": return "it matches alone, and not beside the others";
+    default: return rule.sentence.replace(/^This rule /, "it ").replace(/\.$/, "");
+  }
+}
+
 function matchedOf(result) {
   const job = result.enqueue ? result.job : result.heldCandidate;
   const index = job?.trigger?.matched?.index;
@@ -196,13 +255,21 @@ export function matchTriggerEvent({ input, triggersPath, fs = nodeFs } = {}) {
     return { index, row: index + 1, route: "local-event", command: trigger.run.command.split(" ", 1)[0] };
   });
   const won = ordinaryMatched ?? localMatched[0] ?? null;
-  const matched = won === null ? null : { ...won, ...named(won.index) };
+  // Issue #1359: a comment that names another rule's skill runs that skill with everything else its own rule's (the receiver's
+  // `<phrase> <flow>`): said with the first rule that names the skill, where one does.
+  const ownFlow = won === null ? undefined : document.raw[won.index]?.run?.flow;
+  const lender = won === null || typeof won.flow !== "string" || won.flow === ownFlow ? -1 : document.raw.findIndex((raw, index) => index !== won.index && raw.run?.flow === won.flow);
+  const borrowed = won === null || typeof won.flow !== "string" || won.flow === ownFlow || document.raw[won.index]?.on?.type !== "comment" ? null : lender === -1 ? {} : { row: lender + 1, ...named(lender) };
+  const matched = won === null ? null : { ...won, ...named(won.index), ...(borrowed === null ? {} : { borrowed }) };
   // Issue #1325: the one that would take this event were it on, judged by the same filters over the rules as written. Said first,
   // since a person who described the event meant it for that one.
   const asOn = document.switchedOn === null ? null : matchedOf(triggerCheckFilterResult(event, document.switchedOn));
   const off = asOn !== null && document.raw[asOn.index].off === true && asOn.index !== ordinaryMatched?.index ? { index: asOn.index, row: asOn.row, ...named(asOn.index) } : null;
-  const rules = document.raw.map((raw, index) => {
-    const base = { index, row: index + 1, ...named(index) };
+  // Issue #1359: a rule's skill (or the first word of its command), for a row that has no name, and its few words of why not.
+  const skillOf = (raw) => (typeof raw.run?.flow === "string" ? { flow: raw.run.flow } : typeof raw.run?.command === "string" ? { command: raw.run.command.trim().split(/\s+/, 1)[0] } : {});
+  const firstSchedule = document.raw.findIndex((raw) => raw.on?.type === "cron" && raw.on.disarmed === undefined && raw.off !== true);
+  const judged = document.raw.map((raw, index) => {
+    const base = { index, row: index + 1, ...named(index), ...skillOf(raw) };
     if (raw.on.disarmed !== undefined) return { ...base, status: "spent", reason: "spent", sentence: "This one-shot is spent and matches nothing until an operator re-arms it." };
     // Issue #1359: one that is off is said so, with the one thing its comment rule still takes where the receiver took it for this.
     if (raw.off === true) return { ...base, status: "off", reason: "switched-off", sentence: ordinaryMatched?.index === index
@@ -226,6 +293,7 @@ export function matchTriggerEvent({ input, triggersPath, fs = nodeFs } = {}) {
     const reason = Object.hasOwn(CHECK_REASON_SENTENCES, isolated.reason) ? isolated.reason : "receiver-refused";
     return { ...base, status: "not-matched", reason, sentence: CHECK_REASON_SENTENCES[reason] ?? "The receiver does not select this rule for the described event." };
   });
+  const rules = judged.map((rule) => ({ ...rule, why: whyNotOf(document.raw[rule.index], rule, event, { firstSchedule: rule.index === firstSchedule, winner: ordinaryMatched?.row ?? null, wouldTake: off?.row ?? null }) }));
   const result = { matched, ...(off === null ? {} : { off }), ...(decision.localEvents.length ? { localMatched } : {}), rules, gates: [
     { id: "signature", state: "not-checked", sentence: "A genuine forge delivery still needs its signature or configured endpoint authentication verified." },
     { id: "authority", state: "not-checked", sentence: "The sender, service identity, reviewer, author and closer permissions here are described assumptions, not remote permission checks." },

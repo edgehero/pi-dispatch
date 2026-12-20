@@ -1093,6 +1093,9 @@ $EDITOR triggers.json.new
 pi-dispatch triggers check triggers.json.new && mv triggers.json.new triggers.json
 ```
 
+The console's [Check an event](console.md#check-an-event) page checks a pasted or chosen file the same way, by this
+command's own judge, against the deployment's settings, and writes nothing.
+
 - Run it from the deployment folder. With no file named it checks the deployment's own (`PI_TRIGGERS_FILE`, else
   `./triggers.json` there). It reads the settings it judges by from your shell, else from the `.env` there, as
   `run --trigger` does: `PI_TRIGGERS_FILE`, `PI_WORKER_NAME`, `PI_MAX_COST_USD`, `PI_DISPATCH_RUN_ROOTS`,

@@ -928,7 +928,7 @@ opens the page it pointed at.
 | `/fleet/venue?name=podman` | One venue's capabilities, all fourteen isolation declarations and asserters, every published applicable floor, host observations, credential custody and four-venue comparison. Read once, with no runtime probes. |
 | `/fleet/locks` | The named locks ([Locks](#locks)): each lock the triggers file names with the triggers naming it, its state and holder, who waits oldest first and when each gives up, how a lock is set, and every state a lock can be in. Read once, no change made here. |
 | `/automation` | Automations ([below](#the-automations-list)): everything that makes pi start on its own, each as one sentence, grouped by what starts it (on the forge, a group per forge; on a schedule; always on; watching; learning), with how many need a person and the most urgent one's mark, the week's schedules and pause windows, what can never take effect and three starters. `/automation/triggers`, the Triggers list it replaced, opens it. |
-| `/automation/check` | Which rule a hypothetical event would start, read only. |
+| `/automation/check` | [Check an event](#check-an-event): which automation an event would start and why the others would not, what its task would meet now, what never takes effect, and a whole triggers file checked before it replaces the one in use. Read only, for every role and on a read-only console. |
 | `/automation/triggers/<row>` | One trigger: what starts it, [what its jobs get](#what-a-triggers-jobs-get) on each host, what else it runs, its runs and spend, and for an operator its editors, Fire now (with an optional **Run after** date) and Delete. |
 | `/automation/triggers/new` | Operators only: add a trigger, with the forge words and venue capabilities beside the form. |
 | `/automation/watch?rule=<rule>` | Watch: the sources, the rules with their findings today and the cooldowns running, and one rule's findings with each decision, what it led to and its cooldown, read fresh with Reload ([Watch](watch.md)). |
@@ -4534,6 +4534,52 @@ results contain no private trigger prompt text. Invalid configuration refuses th
 refusal and connection/session errors stay beside the form; a newer input cannot acquire an older answer.
 Without JavaScript the checker explains that it is unavailable, and its controls remain disabled; rules,
 kind filters and native disclosures still work.
+
+### Check an event
+
+**Check an event** (`/automation/check`, Automations > Check an event) answers two questions in one place: which automation
+is it, and would it run. Describe an event: the forge, the repository, what happens, who does it (an assumption you make:
+nothing asks the forge), its labels and its number. A field another event asks for (a comment, a pull request's action and
+author, a submitted review's verdict and summary, the labels a GitLab or Azure DevOps item had before) shows when it applies,
+and **What other events ask for** names each. Press **Check**. Nothing is sent, queued, reserved or spent, and what you typed
+goes in the body of one request, never into an address or a log.
+
+The answer stands in three cards, as the WorkEventCheck card draws them:
+
+- **Which automation would start**: its rule number, its name and its skill, with **Open rule N** to its page, and in one line
+  whether it would get far now (what would stop it first, what it would wait for, or that nothing read here would). A comment
+  that names another rule's skill runs that skill with everything else its own rule's, and the answer says so. A comment the
+  receiver routes to a task at work or to a question is said with what happens if one is there: the check asks no queue. One
+  that is switched off and would have taken the event is said first. With no winner, the card says nothing would happen, and
+  an operator gets **New automation for this event**.
+- **What it would meet now**: the seven groups in the order the worker asks (when it may run, slots, models, room on a
+  machine, who must agree, where, money), each closed with what it comes to in a word, the one that would stop the task
+  open and marked, and what comes after it greyed: those are asked again once it is fixed. Each row says where it is set.
+  A row that could not be read says not known and why. Branch protection is asked of the forge when a run starts: this
+  console asks no forge, so the row says that. The live check may differ, since nothing is held for you here.
+- **The others, and why not**: every other automation by its row, its name (or its skill) and why it would not start, in a
+  few words of its own: its label, its phrase, the forge it listens to, that a schedule starts it, that it is off or spent,
+  or that an earlier rule takes the event first.
+
+**Never takes effect** beside them is this deployment's, drawn with the page: the rules the files prove can never start or
+run ([why](triggers.md#rules-that-never-take-effect)), each with a button to the page that changes it. **A real delivery must
+also pass** at the page's foot says what a described event is never checked for: its signature, who did it, its repository,
+and that it is not the same delivery twice.
+
+**Check a whole triggers file**, folded at the foot of the page, checks a file from git or edited by hand before it replaces
+the one in use. Paste it or choose it (at most 1 MiB) and press **Check it**. It is judged exactly as
+[`pi-dispatch triggers check`](triggers.md#check-a-file-before-you-swap-it-in) judges it, by the rules the worker, the
+receiver, the poller and the watch collector load it by, against this deployment's settings as its services read them (the
+console's own settings, else the deployment folder's `.env`; where the two disagree it says it cannot judge the file), as if
+it stood where the deployment's own file stands. The answer names each service that would refuse it and why, which take it,
+its rules by kind, its notes and what in it can never take effect. Nothing is written and no service is told: put the file
+in place yourself, and each service reads it again. A path in a reason is shown by its last name, as everywhere in the
+console.
+
+Everyone who may open the page has the whole of it, a viewer too: both checks only read, so a read-only console keeps them.
+The names of a lock and of a wait check stay an operator's. An agent's session reads which services take a file and its
+counts, never a loader's reason, which can name this deployment's settings and folders. Without JavaScript the form stays
+disabled and says why, so nothing typed can reach the address bar.
 
 ### Fire a cron trigger now
 

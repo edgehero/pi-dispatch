@@ -3938,14 +3938,30 @@ ${FIT_JS}
   // server's rendered answer; descriptions and transport failures stay in controls or text nodes.
   var checkForm = document.querySelector("form[data-trigger-check]");
   var checkResult = document.querySelector("[data-trigger-check-result]");
-  if (checkForm && checkResult) {
+  // Issue #1359: Check an event's answer stands in three panels and two places in their heads (\`data-event-check-part\`),
+  // each filled from one answer's \`parts\`; each keeps what the page drew, for when the description changes under it.
+  var checkParts = {};
+  var checkPartNodes = checkResult ? [] : document.querySelectorAll("[data-event-check-part]");
+  for (var cp = 0; cp < checkPartNodes.length; cp++) checkParts[checkPartNodes[cp].getAttribute("data-event-check-part")] = { node: checkPartNodes[cp], first: checkPartNodes[cp].innerHTML };
+  var checkSlot = checkResult || (checkParts.result ? checkParts.result.node : null);
+  // The one sink of those parts: an element the server marked as one, and markup that is the server's answer or what it drew.
+  function setPart(partNode, markup) { partNode.innerHTML = markup; localTimes(partNode); }
+  if (checkForm && checkSlot) {
     var checkFields = checkForm.querySelector("[data-trigger-check-fields]");
     var checkSeq = 0;
     var checkTimer = null;
     var checkBusy = false;
     function checkControl(name) { return checkForm.querySelector('[name="' + name + '"]'); }
     function checkValue(name) { var el = checkControl(name); return el ? el.value : ""; }
-    function checkStatus(text) { checkResult.textContent = text; }
+    function checkStatus(text) {
+      if (checkResult) { checkResult.textContent = text; return; }
+      // What the panels said of an earlier description no longer holds: each goes back to what the page drew.
+      for (var name in checkParts) if (name !== "result") setPart(checkParts[name].node, checkParts[name].first);
+      var line = document.createElement("p");
+      line.className = "wf-say";
+      line.textContent = text;
+      checkSlot.replaceChildren(line);
+    }
     function checkFinish() {
       checkBusy = false;
       checkForm.removeAttribute("aria-busy");
@@ -4037,7 +4053,13 @@ ${FIT_JS}
           checkStatus("The session changed or ended. Sign in again before checking. Your description has been preserved.");
           return;
         }
-        if ((r.status === 200 || r.status === 400) && r.body && typeof r.body.html === "string") {
+        if (!checkResult) {
+          if ((r.status === 200 || r.status === 400) && r.body && r.body.parts && typeof r.body.parts.result === "string") {
+            var given = { result: r.body.parts.result, meet: r.body.parts.meet, others: r.body.parts.others, "others-sub": r.body.parts.othersSub, open: r.body.parts.open };
+            for (var named in checkParts) if (typeof given[named] === "string") setPart(checkParts[named].node, given[named]);
+            if (typeof checkSlot.focus === "function") checkSlot.focus();
+          } else checkStatus("The check is unavailable. Your description is preserved; try again.");
+        } else if ((r.status === 200 || r.status === 400) && r.body && typeof r.body.html === "string") {
           checkResult.innerHTML = r.body.html;
           // Its times are the server's UTC until they are said here (issue #1325).
           localTimes(checkResult);
@@ -4050,7 +4072,86 @@ ${FIT_JS}
       });
     });
     if (checkFields) checkFields.disabled = false;
+    else {
+      // Check an event draws each control disabled (issue #1359), so without this script nothing is sent into the address bar.
+      var armed = checkForm.querySelectorAll("input, select, textarea, button");
+      for (var ai = 0; ai < armed.length; ai++) armed[ai].disabled = false;
+    }
     checkConditions();
+  }
+  // ---- Check a whole triggers file (issue #1359) ----
+  // A pasted or chosen file goes to the server as text in a POST body, never into an address, and nothing writes it. Its
+  // answer is the server's markup, put in the one place that waits for it; this script's own words are text nodes.
+  var fileForm = document.querySelector("form[data-triggers-file-check]");
+  if (fileForm) {
+    var fileText = fileForm.querySelector('textarea[name="text"]');
+    var filePick = fileForm.querySelector('input[type="file"]');
+    var fileChoose = fileForm.querySelector("[data-file-choose]");
+    var fileAnswer = fileForm.querySelector("[data-triggers-file-answer]");
+    var fileMax = Number(fileForm.getAttribute("data-max-bytes")) || 0;
+    var fileSeq = 0;
+    var fileBusy = false;
+    function fileSay(text) {
+      var line = document.createElement("p");
+      line.className = "wf-say";
+      line.textContent = text;
+      fileAnswer.replaceChildren(line);
+    }
+    // UTF-8's length, as the server bounds it, without a platform encoder.
+    function utf8Length(text) {
+      var n = 0;
+      for (var i = 0; i < text.length; i++) {
+        var c = text.charCodeAt(i);
+        if (c < 0x80) n += 1;
+        else if (c < 0x800) n += 2;
+        else if (c >= 0xd800 && c <= 0xdbff && i + 1 < text.length) { n += 4; i++; }
+        else n += 3;
+      }
+      return n;
+    }
+    function fileSend() {
+      if (fileBusy) return;
+      var text = fileText ? fileText.value : "";
+      if (text.trim() === "") { fileSay("Paste a triggers file, or choose one, first."); return; }
+      if (fileMax > 0 && utf8Length(text) > fileMax) { fileSay("The file is larger than " + (fileMax / 1048576) + " MiB, so it was not sent."); return; }
+      var mine = ++fileSeq;
+      fileBusy = true;
+      fileForm.setAttribute("aria-busy", "true");
+      fileSay("Checking the file. Nothing is written, and no service is told.");
+      post("/api/triggers-file-check", { text: text }, true).then(function (r) {
+        if (mine !== fileSeq) return;
+        if (r.status === 401 || r.status === 409) fileSay("The session changed or ended. Sign in again before checking. The file is still in the box.");
+        else if (r.status === 413) fileSay("The file is too large to send here. The file is still in the box.");
+        else if ((r.status === 200 || r.status === 400) && r.body && typeof r.body.html === "string") {
+          fileAnswer.innerHTML = r.body.html;
+          if (typeof fileAnswer.focus === "function") fileAnswer.focus();
+        } else fileSay("The check is unavailable. The file is still in the box; try again.");
+      }).catch(function () {
+        if (mine === fileSeq) fileSay("The check could not connect. The file is still in the box; try again.");
+      }).then(function () {
+        if (mine !== fileSeq) return;
+        fileBusy = false;
+        fileForm.removeAttribute("aria-busy");
+      });
+    }
+    fileForm.addEventListener("submit", function (ev) { ev.preventDefault(); fileSend(); });
+    if (fileText) fileText.addEventListener("input", function () { if (!fileBusy) return; fileSeq++; fileBusy = false; fileForm.removeAttribute("aria-busy"); fileSay("The file changed. Check it again."); });
+    if (fileChoose && filePick) {
+      fileChoose.addEventListener("click", function () { filePick.click(); });
+      filePick.addEventListener("change", function () {
+        var chosen = filePick.files && filePick.files[0];
+        if (!chosen) return;
+        if (fileMax > 0 && chosen.size > fileMax) { fileSay("The file is larger than " + (fileMax / 1048576) + " MiB, so it was not read."); return; }
+        if (typeof chosen.text !== "function") { fileSay("This browser cannot read a chosen file. Paste it instead."); return; }
+        chosen.text().then(function (text) {
+          if (fileText) fileText.value = text;
+          filePick.value = "";
+          fileSend();
+        }).catch(function () { fileSay("The file could not be read. Paste it instead."); });
+      });
+    }
+    var fileControls = fileForm.querySelectorAll("textarea, button");
+    for (var fc = 0; fc < fileControls.length; fc++) fileControls[fc].disabled = false;
   }
   // ---- the live stream (issue #641) and how a page says what it is showing (issue #737) ----
   var live = document.body ? document.body.getAttribute("data-live") : null;
