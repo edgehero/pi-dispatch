@@ -44,7 +44,8 @@ import { ASK, ASK_TEXT, TASK_DRAW, meanwhileSnapshot } from "./task-page-goldens
 import { NEW_TASK_DRAW } from "./new-task-goldens.mjs";
 import { GOAL_BODY, GOAL_DRAW, GOAL_PLAN_OPEN, GOAL_PROJECTS, GOAL_TRIGGERS, roadmapRead as goalRoadmapRead } from "./goal-goldens.mjs";
 import { FOLDER_TASK_DRAW } from "./folder-task-goldens.mjs";
-import { AUTOMATION_DRAW, ELSEWHERE_HELD_DRAW, ELSEWHERE_HISTORY_DRAW, GRANT, HISTORY_DRAW, HISTORY_RUN, automationTriggersPath, drawAutomation, historySnapshot } from "./automation-page-goldens.mjs";
+import { AUTOMATION_DRAW, ELSEWHERE_HELD_DRAW, ELSEWHERE_HISTORY_DRAW, GRANT, HISTORY_DRAW, HISTORY_RUN, WATCH_FILE, WATCH_ROW, automationTriggersPath, drawAutomation, historySnapshot } from "./automation-page-goldens.mjs";
+import { dispatcherFormValues, watchFormValues } from "../../src/watch-learn-forms.mjs";
 import { triggersFileFacts } from "@edgehero/pi-dispatch/triggers-file";
 import { authoredCron } from "@edgehero/pi-dispatch/schedules";
 import { cronFingerprint } from "@edgehero/pi-dispatch/fingerprint";
@@ -1141,6 +1142,23 @@ const FF_RULE = Object.freeze({ on: { type: "watch", id: "checkout-errors", sour
 const FF_SOURCE = Object.freeze({ verify: "hmac-sha256", secretEnv: "WATCH_PROD_LOGS_SECRET" });
 const FF_ANSWER = Object.freeze({ id: "known-conventions", projects: ["web", "api"], categories: ["convention", "how-to", "decided"], confidence: 0.8, mode: "draft", flow: "draft-answer", model: "example/drafter", decisionModel: "example/decision", maxCostUsd: "0.05" });
 const FF_RESIDENT = Object.freeze({ purpose: "Triage", image: `ghcr.io/acme/r@sha256:${"d".repeat(64)}`, command: "/triage", folder: "/srv/triage", worker: "build3", venue: "local", models: ["anthropic/claude-haiku-4-5"], egress: ["api.anthropic.com"], dayHoldUsd: "4.00" });
+/**
+ * Issue #1359 row 6: the watch and learning forms' previews over the very file their pages draw (`WATCH_FILE`), through the real
+ * planner, and the body the Edit tab of shop-5xx sends: what its page drew, with the digests it carries, and `over` typed.
+ */
+async function watchFormWorld() {
+  const triggersPath = await automationTriggersPath(WATCH_FILE);
+  const doc = JSON.parse(nodeFs.readFileSync(triggersPath, "utf8"));
+  const rule = doc.triggers[WATCH_ROW];
+  const source = doc.watchSources["prod-alerts"];
+  const body = (over = {}) => ({ ...watchFormValues({ sourceId: "prod-alerts", source, rule }), sourceDigest: fileFormValueDigest(source), ruleDigest: fileFormValueDigest(rule), ...over });
+  return { world: actionWorld({ paths: { triggersPath }, fileForms: createFileFormActions({ paths: { triggersPath }, now: () => NOW }) }), body, triggersPath };
+}
+/** New automation's watch form as a person fills it in: a source that is read from a file, and a rule on it that keeps an issue. */
+const NEW_WATCH = Object.freeze({ sourceId: "edge-logs", secretEnv: "WATCH_EDGE_SECRET", maxBodyBytes: "", sourcePerDay: "500", pull: "file", path: "/var/log/edge/errors.log", contains: "ERROR", every: "30", says: "service=edge", ruleId: "edge-5xx", match: "severity error, service edge", fingerprint: "service, error.type", minCount: "5", window: "10m", cooldown: "1h", perDay: "6", mode: "issue", forge: "github", repo: "acme/web", closeAfter: "6h" });
+/** New automation's learning form as a person fills it in: a learning automation in shadow on shop-5xx. */
+const NEW_LEARN = Object.freeze({ id: "checkout-dispatch", purpose: "Say what each checkout event would start; write it down only.", dmode: "shadow", reads: ["shop-5xx"], model: "openrouter/typesafe/jev-1.13", decisionCap: "$0.001", opt1: "investigate", at1: "0.7", means1: "A new failure that a person should look at.", would1: "start triage-incident, read-only", opt2: "ignore", at2: "0.9", means2: "Known noise that needs nothing.", would2: "", decisionsPerDay: "20", paidPerDay: "$0.05" });
+
 function fileFormWorld({ catalogHeld = null } = {}) {
   const dir = tempDir("panel-goldens-forms-");
   const triggersPath = join(dir, "triggers.json");
@@ -1265,9 +1283,45 @@ const FILE_FORM_CONFIRM = Object.freeze({
     const answer = await fileFormWorld().preview("trigger-arm", { index: 1, pageDigest: triggerEntryDigest(FF_SPENT) });
     return openSlotAfter(String(await TRIGGER_DRAW["trigger-spent.operator"]()), "p-wah-other", { inner: answerHtml(answer, 200, "a spent one-shot armed again") });
   },
+  // Issue #1359 row 6: a watch rule changed on its Edit tab's watch form, its higher limits each on a line of their own.
   "watch-rule-preview.operator": async () => {
-    const answer = await fileFormWorld().preview("watch-rule-set", { id: "disk-full", rule: { on: { ...FF_RULE.on, id: "disk-full", fingerprint: ["host"] }, run: { kind: "local", mode: "issue", issue: { kind: "github", repo: "acme/ops" } } } });
-    return openSlotAfter(await watchFormsPage(), "p-watch-forms", { inner: answerHtml(answer, 200, "a watch rule added") });
+    const { world, body } = await watchFormWorld();
+    const answer = await world.preview("watch-set", body({ maxCostUsd: "$0.80", perDay: "20" }));
+    return openSlotIn(String(await AUTOMATION_DRAW["automation-edit-watch.operator"]()), `<div id="${EDIT_CHANGE_AT}"></div>`, answerHtml(answer, 200, "a watch rule's higher limits"));
+  },
+  // A watch rule's Edit tab whose page is out of date: its rule changed since it was drawn.
+  "automation-watch-stale.operator": async () => {
+    const { world, body } = await watchFormWorld();
+    const answer = await world.preview("watch-set", { ...body({ perDay: "20" }), ruleDigest: "a".repeat(64) });
+    return openSlotIn(String(await AUTOMATION_DRAW["automation-edit-watch.operator"]()), `<div id="${EDIT_CHANGE_AT}"></div>`, answerHtml(answer, 409, "a page out of date"));
+  },
+  // New automation's watch form: a source and a rule on it, in one preview, each widening on its own line.
+  "automation-watch-preview.operator": async () => {
+    const { world } = await watchFormWorld();
+    const answer = await world.preview("watch-set", NEW_WATCH);
+    return openSlotIn(String(await AUTOMATION_DRAW["automation-new-watch.operator"]()), '<div id="wae-new-at"></div>', answerHtml(answer, 200, "a new source and a rule on it"));
+  },
+  // A secret's value pasted where its variable's name goes: refused under its box, in words that never repeat it.
+  "automation-watch-refused.operator": async () => {
+    const { world } = await watchFormWorld();
+    const answer = await world.preview("watch-set", { ...NEW_WATCH, secretEnv: "s3cr3t-value-pasted" });
+    assert.equal(answer.body.field, "secretEnv");
+    assert.ok(!answer.body.html.includes("s3cr3t"), "the refusal never repeats what was typed");
+    const page = once(String(await AUTOMATION_DRAW["automation-new-watch.operator"]()), '<p class="field__err" data-field-error="secretEnv" hidden></p>', String(html`<p class="field__err" data-field-error="secretEnv">${answer.body.error}</p>`), "its box's slot");
+    return openSlotIn(page, '<div id="wae-new-at"></div>', answerHtml(answer, 400, "a secret's value"));
+  },
+  // New automation's learning form: a learning automation in shadow, what it may spend said on its own line.
+  "automation-learn-preview.operator": async () => {
+    const { world } = await watchFormWorld();
+    const answer = await world.preview("dispatcher-set", NEW_LEARN);
+    return openSlotIn(String(await AUTOMATION_DRAW["automation-new-learning.operator"]()), '<div id="wae-new-at"></div>', answerHtml(answer, 200, "a new learning automation"));
+  },
+  // infra-dispatch moved from shadow to steps: it starts paid steps, said as the widening it is.
+  "automation-learn-widening.operator": async () => {
+    const { world, triggersPath } = await watchFormWorld();
+    const drawn = JSON.parse(nodeFs.readFileSync(triggersPath, "utf8")).dispatchers["infra-dispatch"];
+    const answer = await world.preview("dispatcher-set", { ...dispatcherFormValues("infra-dispatch", drawn), dmode: "workflow", stepModel: "openrouter/deepseek/deepseek-v3.2", task: "Follow the failure until it settles.", stepCap: "$0.10", maxUsd: "$1.00", wakes: ["shop-5xx"], expectedDigest: fileFormValueDigest(drawn) });
+    return openSlotIn(String(await AUTOMATION_DRAW["automation-new-learning-shadow.operator"]()), '<div id="wae-new-at"></div>', answerHtml(answer, 200, "shadow to steps"));
   },
   // Issue #1359: a rule's Delete, in red, from its row: its findings are kept, and Undo adds it back at its row.
   "watch-delete-preview.operator": async () => {

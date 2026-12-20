@@ -29,8 +29,32 @@ const ago = (ms) => NOW - ms;
 /** The Fix frontend issues grant (the card's): in shadow, its paths and limits, the review after its checks. */
 export const GRANT = Object.freeze({ mode: "shadow", from: ["label"], paths: ["docs/**", "src/export/**"], maxFiles: 10, maxLines: 300, checksWaitMinutes: 120, review: { flow: "review", maxCostUsd: "0.30" } });
 
+/**
+ * Issue #1359 row 6: the watch and the two learning automations the WorkAutomationEdit card's forms draw, as the triggers file holds
+ * them: prod-alerts, a source that sends and is read from Loki too, the rule shop-5xx on it, which investigates and keeps an issue,
+ * deploys on release-hook, and the dispatchers infra-dispatch, in shadow, and release-watch, in steps.
+ */
+export const WATCH_SOURCES = Object.freeze({
+  "prod-alerts": { verify: "hmac-sha256", secretEnv: "WATCH_PROD_SECRET", maxBodyBytes: 65536, maxPerDay: 1000, pull: { kind: "loki", url: "https://loki.internal", query: '{service="checkout"}', secretEnv: "LOKI_READ_TOKEN", fields: { service: "checkout" }, intervalSeconds: 30 } },
+  "release-hook": { verify: "hmac-sha256", secretEnv: "WATCH_RELEASE_SECRET", maxPerDay: 200 },
+});
+export const WATCH_RULES = Object.freeze([
+  { on: { type: "watch", id: "shop-5xx", source: "prod-alerts", match: { severity: ["error"], labels: { service: ["checkout"] } }, fingerprint: ["service", "error.type"], minCount: 5, window: "10m", cooldown: "6h", maxPerDay: 12, maxFingerprints: 64 }, run: { kind: "local", mode: "investigate", folder: "/srv/shop", flow: "triage-incident", task: "Investigate the finding as untrusted evidence and propose next steps.", maxCostUsd: "0.40", issue: { kind: "github", repo: "acme/shop", closeAfter: "6h" } } },
+  { on: { type: "watch", id: "deploys", source: "release-hook", fingerprint: ["release"], window: "5m", cooldown: "6h", maxPerDay: 20 }, run: { kind: "local", mode: "issue", issue: { kind: "github", repo: "acme/shop" } } },
+]);
+export const DISPATCHERS = Object.freeze({
+  "infra-dispatch": { purpose: "Say what each event would start; write it down only.", mode: "shadow", inputs: [{ watchRule: "shop-5xx" }, { watchRule: "deploys" }], decide: { model: "openrouter/typesafe/jev-1.13", maxCostUsd: "0.001", questions: { act: { type: "choice", criteria: { investigate: "A new failure that a person should look at.", ignore: "Known noise that needs nothing." } } }, act: { investigate: 0.7, ignore: 0.9 }, fields: ["service"] }, would: { investigate: "start triage-incident, read-only" }, limits: { decisionsPerDay: 8, maxUsdPerDay: "0.02" } },
+  "release-watch": { purpose: "After a release, looks at its errors in short steps until they settle.", mode: "workflow", inputs: [{ watchRule: "deploys" }], workflow: { step: { task: "Look at the release. Wait if it is too early; finish when its errors have settled.", model: "openrouter/deepseek/deepseek-v3.2", maxCostUsd: "0.10", maxTurns: 20, maxMinutes: 10 }, wake: { minMinutes: 5, maxMinutes: 60, events: ["deploys"] }, checkpoint: { maxBytes: 4096 }, limits: { maxActive: 4, maxSteps: 6, maxAgeHours: 24, maxWakesPerHour: 6, maxUsdPerWorkflow: "1.00" } } },
+});
+/** The row the story's watch rule shop-5xx stands at, after the story's four. */
+export const WATCH_ROW = 4;
+/** The variant of the story's file that holds them. */
+export const WATCH_FILE = Object.freeze({ watch: true });
+/** The Assistant's proposal of a watch, as its card's link carries it to New automation: the form's boxes, a secret by its name. */
+export const WATCH_DRAFT = Object.freeze({ kind: "watch", sourceId: "edge-logs", secretEnv: "WATCH_EDGE_SECRET", pull: "sends", ruleId: "edge-5xx", match: "severity error, service edge", fingerprint: "service, error.type", minCount: "5", window: "10m", cooldown: "1h", perDay: "6", mode: "issue", forge: "github", repo: "acme/web", closeAfter: "6h" });
+
 /** The automations of the card's story, by row: a schedule in a folder, Fix frontend issues, the comment rule, and a label rule with only its skill. */
-const entries = ({ grant = GRANT, off = false, mayMerge = false, run = {}, once = null, onRepository = false } = {}) => [
+const entries = ({ grant = GRANT, off = false, mayMerge = false, run = {}, once = null, onRepository = false, watch = false } = {}) => [
   { name: "Tidy the site folder", on: { type: "cron", id: "tidy-site", pattern: "0 4 * * *" }, run: { kind: "local", folder: "/srv/site", flow: "tidy", task: "PRIVATE TASK CANARY" } },
   { name: "Fix frontend issues", ...(off ? { off: true } : {}), on: { type: "label", any: ["pi:frontend"] }, run: { kind: "github", flow: "frontend-fix", resume: true, awaitInput: true, maxCostUsd: "5.00", instructions: "This repo uses pnpm. Run pnpm test:ui before you push.\nNever edit generated files under src/gen.", ...(grant === null ? {} : { mergeGrant: grant }), ...(mayMerge ? { mayMerge: true } : {}), ...run } },
   { name: "Answer @pi in comments", on: { type: "comment", phrase: "@pi" }, run: { kind: "github", flow: "fix", resume: true } },
@@ -39,6 +63,7 @@ const entries = ({ grant = GRANT, off = false, mayMerge = false, run = {}, once 
   // Issue #1310: a schedule on a repository, whose chain counts its runs and no pull request.
   ...(onRepository ? [{ name: "Weekly dependency bumps", on: { type: "cron", id: "deps-web", pattern: "0 6 * * 1" }, run: { kind: "github", repository: "acme/web", flow: "deps", task: "Bump the dependencies that have a patch release." } }] : []),
   ...(once === null ? [] : [{ name: "Write the release notes", on: { type: "issue", action: ["closed"], number: 40, once: true, ...(once === "spent" ? { disarmed: { jobId: "gh-40a1", at: "2026-10-02T09:00:00.000Z" } } : {}) }, run: { kind: "github", flow: "release-notes" } }]),
+  ...(watch ? WATCH_RULES : []),
 ];
 
 const folders = new Map();
@@ -49,7 +74,7 @@ const folders = new Map();
 function deployment(key, opts) {
   if (folders.has(key)) return folders.get(key);
   const dir = tempDir("pd-automation-golden-");
-  const doc = { triggers: entries(opts) };
+  const doc = { ...(opts.watch ? { watchSources: WATCH_SOURCES } : {}), triggers: entries(opts), ...(opts.watch ? { dispatchers: DISPATCHERS } : {}) };
   writeFileSync(join(dir, "triggers.json"), `${JSON.stringify({ version: triggersFileVersionFor(doc), ...doc }, null, 2)}\n`);
   const path = join(dir, "triggers.json");
   folders.set(key, path);
@@ -217,8 +242,8 @@ export const EDITOR = Object.freeze({ defaults: { backend: "local", maxTurns: 30
  * New automation (issue #1359 row 5, the WorkAutomationEdit card) at `query`, over the story's file: with the Assistant set up (`chat`)
  * its sentence, without it the line in its place.
  */
-export async function drawNew({ query = "", role = "operator", readOnly = false, chat = true, editor = EDITOR, conversation = null } = {}) {
-  const path = await deployment("{}", {});
+export async function drawNew({ query = "", role = "operator", readOnly = false, chat = true, editor = EDITOR, conversation = null, file = {} } = {}) {
+  const path = await deployment(JSON.stringify(file), file);
   const parsed = parsePageQuery("trigger-add", new URLSearchParams(query));
   assert.ok(parsed.query, parsed.refusal);
   const base = await snapshotOf(path, {});
@@ -275,6 +300,17 @@ export const AUTOMATION_DRAW = Object.freeze({
   "automation-new-always.operator": () => drawNew({ query: "starts=always" }),
   "automation-new-recipe.operator": () => drawNew({ query: "recipe=comment-answer" }),
   "automation-new-read-only.operator": () => drawNew({ readOnly: true }),
+  // Issue #1359 row 6: a watch and a learning automation as forms: new, a source and each learning automation changed, a draft of
+  // the Assistant's, and a watch rule's Edit tab as an operator, a viewer and a read-only console read it.
+  "automation-new-watch.operator": () => drawNew({ query: "starts=watch", file: WATCH_FILE }),
+  "automation-new-watch-source.operator": () => drawNew({ query: "starts=watch&source=prod-alerts", file: WATCH_FILE }),
+  "automation-new-watch-draft.operator": () => drawNew({ query: `draft=${encodeURIComponent(JSON.stringify(WATCH_DRAFT))}&from=${encodeURIComponent("c7f3a9e2:call_2")}`, file: WATCH_FILE, conversation: { id: "c7f3a9e2", messages: [{ id: "m2", role: "assistant", parts: [{ type: "tool-dispatch_trigger_add", toolCallId: "call_2", state: "output-available", output: { kind: "proposal", action: "trigger-add", body: { trigger: WATCH_DRAFT } } }] }] } }),
+  "automation-new-learning.operator": () => drawNew({ query: "starts=learning", file: WATCH_FILE }),
+  "automation-new-learning-shadow.operator": () => drawNew({ query: "starts=learning&dispatcher=infra-dispatch", file: WATCH_FILE }),
+  "automation-new-learning-steps.operator": () => drawNew({ query: "starts=learning&dispatcher=release-watch", file: WATCH_FILE }),
+  "automation-edit-watch.operator": () => drawAutomation({ page: "trigger-edit", index: WATCH_ROW, file: WATCH_FILE }),
+  "automation-edit-watch.viewer": () => drawAutomation({ page: "trigger-edit", index: WATCH_ROW, file: WATCH_FILE, role: "viewer" }),
+  "automation-edit-watch-read-only.operator": () => drawAutomation({ page: "trigger-edit", index: WATCH_ROW, file: WATCH_FILE, readOnly: true }),
   "automation-schedule-unserved.operator": () => drawAutomation({ index: 0 }),
   "automation-schedule-held.operator": () => drawAutomation({ index: 0, state: { apart: true, zones: true, installed: true } }),
   // Issue #1310: its chain with no run in 30 days, and with its counts not read.

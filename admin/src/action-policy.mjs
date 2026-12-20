@@ -171,6 +171,9 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   "trigger-arm": rule("person", "Arming a spent one-shot again lets it start another paid run; only a person arms it, on its page."),
   "watch-rule-set": rule("person", "A watch rule starts jobs from outside events; only a person adds, changes or deletes one, on Watch."),
   "watch-source-set": rule("person", "A watch source admits deliveries from outside; only a person adds, changes or deletes one, on Watch."),
+  // Issue #1359: the same file's watch and learning automations as New automation's forms; the Assistant's card only fills them.
+  "watch-set": rule("person", "A watch source and its rule admit outside events and start jobs; only a person adds or changes them, on New automation or the rule's Edit tab."),
+  "dispatcher-set": rule("person", "A learning automation pays for a decision or a step of each event; only a person adds or changes one, on New automation."),
   // Issue #1309: follow-ups are paid jobs nobody asks for one by one, so whether they start is a person's to say.
   "trigger-follow-up": rule("person", "Follow-ups start paid runs by themselves; only a person sets them, on the automation's page."),
   "follow-up-again": rule("person", "One more follow-up past a task's tries is a paid run only a person asks for, on the task or in Needs you."),

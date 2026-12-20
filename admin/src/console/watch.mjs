@@ -23,7 +23,6 @@ import { forgeLinkOf } from "../read-model.mjs";
 import { FORGE_LABELS } from "../words.mjs";
 import { providerPlanOrKey } from "../pool-cost-words.mjs";
 import { ageText, canAct, changesOffered, clockHtml, RUN_ID_RE, timeHtml } from "./panels/common.mjs";
-import { actForm as fileActForm, area, field } from "./panels/config-ui.mjs";
 
 export const WATCH_ID_RE = /^[A-Za-z0-9_-]{1,128}$/;
 const rows = (value) => Array.isArray(value) ? value : [];
@@ -214,7 +213,12 @@ const tiles = (...items) => html`<div class="stts stts--2">${items}</div>`;
 const watchHref = (rule) => hrefOf("watch", rule ? { rule } : null);
 const boardHref = (rule, finding = null) => hrefOf("watch-board", { rule, ...(finding ? { finding } : {}) });
 /** The anchor of a rule's or a source's form on Watch, the forms row 6 of #1359 turns into the automation's own. */
-const formAnchor = (kind, id) => `#wf-${kind}-${id}`;
+/**
+ * Issue #1359 row 6: where a row's Change and the lists' Add open their forms (WorkAutomationEdit's `p-wae-watch`): a rule's own
+ * Edit tab, at its form, and New automation's watch form, a source filled in where one is named.
+ */
+export const watchRuleFormHref = (index) => `${hrefOf("trigger-edit", { index })}#p-wae-watch`;
+export const watchSourceFormHref = (id = null) => hrefOf("trigger-add", { starts: "watch", ...(id === null ? {} : { source: id }) });
 const ruleOf = (data, id) => rows(data.rules).find((r) => r.id === id) ?? null;
 const fileFormsOf = (view) => (changesOffered(view) && view.data?.fileForms && !view.data.fileForms.unread ? view.data.fileForms : null);
 
@@ -243,12 +247,12 @@ export function watchSources(view) {
   const data = view.data?.watch;
   if (unavailable(data)) return cardHtml({ title: WATCH_WORDS.sources, body: tiles(unavailableTile(data)) });
   const forms = fileFormsOf(view);
-  const add = forms ? html`<a class="link" href="${formAnchor("source", "add")}">Add a source</a>` : null;
-  if (noWatch(data)) return cardHtml({ title: WATCH_WORDS.sources, body: tiles(tile(null, WATCH_WORDS.noneTitle, WATCH_WORDS.none, forms ? html`<div class="tk__acts">${ui.btn({ label: "Add a source", href: formAnchor("source", "add"), kind: "sm", icon: "plus" })}</div>` : null)) });
+  const add = forms ? html`<a class="link" href="${watchSourceFormHref()}">Add a source</a>` : null;
+  if (noWatch(data)) return cardHtml({ title: WATCH_WORDS.sources, body: tiles(tile(null, WATCH_WORDS.noneTitle, WATCH_WORDS.none, forms ? html`<div class="tk__acts">${ui.btn({ label: "Add a source", href: watchSourceFormHref(), kind: "sm", icon: "plus" })}</div>` : null)) });
   const list = sourceSummaries(data);
   const body = list.map((s) => {
     const form = forms?.watchSources?.find((x) => x.id === s.id) ?? null;
-    const acts = form ? html`<span class="tk__acts">${ui.btn({ label: "Change", href: formAnchor("source", s.id), kind: "sm" })}${ui.actForm({ action: "watch-source-set", hidden: [["id", s.id], ["expectedDigest", form.digest], ["source", "null", "json"]], label: "Delete", kind: ["sm", "ghost"] })}</span>` : null;
+    const acts = form ? html`<span class="tk__acts">${ui.btn({ label: "Change", href: watchSourceFormHref(s.id), kind: "sm" })}${ui.actForm({ action: "watch-source-set", hidden: [["id", s.id], ["expectedDigest", form.digest], ["source", "null", "json"]], label: "Delete", kind: ["sm", "ghost"] })}</span>` : null;
     const takes = Number.isSafeInteger(s.maxPerDay) ? s.maxPerDay : s.verify ? WATCH_SOURCE_MAX_PER_DAY : null;
     return html`<tr><td>${ui.mark()}</td><td><span class="wt__r"><b>${s.id}</b><small>${sourceHow(s)}</small></span></td><td>${s.lastDeliveryAt ? timeHtml(s.lastDeliveryAt, view.now) : "none yet"}</td><td>${takes === null ? "not known" : `at most ${num(takes)} a day`}</td><td>${heldBack(s.suppressed, s.capped)}</td><td>${acts}</td></tr>`;
   });
@@ -279,10 +283,10 @@ export function watchRules(view) {
     const suppressed = count(r.summary?.suppressed);
     const capped = count(r.summary?.capped);
     const held = suppressed === 0 && capped === 0 ? "none" : [suppressed ? `${num(suppressed)} in a cooldown` : null, capped ? `${num(capped)} over its cap` : null].filter(Boolean).join(", ");
-    const acts = form ? html`<span class="tk__acts">${ui.btn({ label: "Change", href: formAnchor("rule", r.id), kind: "sm" })}${ui.actForm({ action: "watch-rule-set", hidden: [["id", r.id], ["expectedDigest", form.digest], ["rule", "null", "json"]], label: "Delete", kind: ["sm", "ghost"] })}</span>` : null;
+    const acts = form ? html`<span class="tk__acts">${Number.isSafeInteger(form.index) ? ui.btn({ label: "Change", href: watchRuleFormHref(form.index), kind: "sm" }) : null}${ui.actForm({ action: "watch-rule-set", hidden: [["id", r.id], ["expectedDigest", form.digest], ["rule", "null", "json"]], label: "Delete", kind: ["sm", "ghost"] })}</span>` : null;
     return html`<tr><td>${ui.mark()}</td><td><span class="wt__r"><b><a class="sk-name" href="${watchHref(r.id)}"${r.id === data.selectedRule ? html` aria-current="true"` : null}>${r.name ?? r.id}</a></b><small>${where}</small></span></td><td>${startsOf(r)}</td><td>${today}</td><td>${cooling}</td><td>${held}</td><td>${acts}</td></tr>`;
   });
-  const add = forms ? html`<a class="link" href="${formAnchor("rule", "add")}">Add a rule</a>` : null;
+  const add = forms ? html`<a class="link" href="${watchSourceFormHref()}">Add a rule</a>` : null;
   return cardHtml({ title: WATCH_WORDS.rules, help, sub: num(list.length), end: add, body: html`${tableOf("Watch rules", [["", "Its state"], ["Rule"], ["What it starts"], ["Findings"], ["Cooldowns"], ["Held back so far"], ["", "What you can do"]], body)}${note(WATCH_WORDS.never)}` });
 }
 
@@ -350,26 +354,6 @@ export function watchFindings(view) {
   });
   const more = list.length > shown.length ? note(`The newest ${num(shown.length)} of ${plural(list.length, "finding")} kept are here; the decision models below count them all.`) : null;
   return cardHtml({ title: `${name}: findings`, sub, end, body: html`${tableOf(`${name}: findings`, [["", "Its state"], ["When"], ["Finding"], ["Decision"], ["Result"], ["Cooldown"]], body)}${more}${note(WATCH_WORDS.open)}` });
-}
-
-/** Issue #1293 (PR 7): who changes a watch rule or source, and where. It said they were written by hand in triggers.json. */
-export const WATCH_PERSON_TEXT = "Only a person adds, changes or deletes a rule or a source, here: each change is previewed, confirmed and audited, and no tool can make one.";
-const RULE_PLACEHOLDER = '{"on": {"type": "watch", "id": "checkout-errors", "source": "prod-logs", "fingerprint": ["service"], "window": "10m", "cooldown": "1h", "maxPerDay": 5}, "run": {"kind": "local", "mode": "issue", "issue": {"kind": "github", "repo": "acme/shop"}}}';
-const SOURCE_PLACEHOLDER = '{"verify": "hmac-sha256", "secretEnv": "WATCH_PROD_LOGS_SECRET"}';
-
-/**
- * `p-watch-forms`: the person's forms of Watch (issue #1293, PR 7), each rule and each source changed as JSON, a rule and a
- * source added, through `watch-rule-set` and `watch-source-set`, each change carrying the digest of the value the page drew
- * (`expectedDigest`). The rows' Change and Add open these until the automation's own forms replace them (row 6 of #1359,
- * WorkAutomationEdit). For an operator on a console that takes changes, from the file's own read; a viewer sees no form.
- */
-export function watchHandForms(view) {
-  const f = fileFormsOf(view);
-  if (!f) return null;
-  const fold = (id, label, forms) => html`<details class="wf-fold" id="${id}"><summary>${ui.icon("chev-r", { size: "sm" })}<b>${label}</b></summary><div class="wf-fold__b">${forms}</div></details>`;
-  const change = (action, id, digest, key, value, label) => fold(`wf-${key}-${id}`, label, fileActForm(action, { hidden: [["id", id], ["expectedDigest", digest]], fields: area(key, `The ${key === "rule" ? "rule" : "source"}, as JSON`, { type: "json", rows: 8, required: true, value: JSON.stringify(value, null, 2) }), label: "Preview the change" }));
-  const add = (action, key, placeholder, label) => fold(`wf-${key}-add`, label, fileActForm(action, { fields: html`${field("id", "Its id", { required: true, max: 64, id: `${action}-id` })}${area(key, `The ${key === "rule" ? "rule" : "source"}, as JSON`, { type: "json", rows: 6, required: true, placeholder })}`, label: "Preview the add" }));
-  return cardHtml({ title: "Change the rules and sources", sub: "as JSON, until their forms come", body: html`<p class="wf-say"><span>${WATCH_PERSON_TEXT} A change that lets its jobs start, write to a forge or query an endpoint says so on a line of its own.</span></p>${rows(f.watchRules).map((r) => change("watch-rule-set", r.id, r.digest, "rule", r.entry, `Change rule ${r.id}`))}${add("watch-rule-set", "rule", RULE_PLACEHOLDER, "Add a rule")}${rows(f.watchSources).map((x) => change("watch-source-set", x.id, x.digest, "source", x.source, `Change source ${x.id}`))}${add("watch-source-set", "source", SOURCE_PLACEHOLDER, "Add a source")}` });
 }
 
 /** `p-wwl-viewer`: on a viewer's page, what is theirs to read and what is an operator's. */
@@ -601,7 +585,8 @@ export function watchIssue(view) {
   if (unavailable(data)) return null;
   const rule = ruleOf(data, view.query.rule);
   const forms = fileFormsOf(view);
-  const end = forms && rule && forms.watchRules?.some((x) => x.id === rule.id) ? html`<a class="link" href="${`${watchHref(rule.id)}${formAnchor("rule", rule.id)}`}">Change when it closes</a>` : null;
+  const ruleForm = rule ? forms?.watchRules?.find((x) => x.id === rule.id) ?? null : null;
+  const end = ruleForm !== null && Number.isSafeInteger(ruleForm.index) ? html`<a class="link" href="${watchRuleFormHref(ruleForm.index)}">Change when it closes</a>` : null;
   const rules = html`<ul class="wf-next"><li>${ui.icon("rerun", { size: "sm" })}<span><b>One issue a finding, however often it comes back</b><small>its count and severity are updated. It holds no sample and no field of the finding</small></span></li><li>${ui.icon("clock", { size: "sm" })}<span><b>Busy is not quiet</b><small>events held back by the cooldown still count as activity</small></span></li><li>${ui.icon("attention", { size: "sm" })}<span><b>If one arrives while it closes</b><small>it opens again at once, and the page says so</small></span></li><li>${ui.icon("slot-held", { size: "sm" })}<span><b>At most ${num(WATCH_ISSUES_PER_SOURCE_MAX)} issues a source</b><small>a new one past that is refused; those there still update</small></span></li></ul>`;
   if (!rule?.issue) return cardHtml({ title: WATCH_WORDS.issue, body: html`<p class="wf-say"><span>This rule keeps no issue: a finding that is looked into, or ignored, has none.</span></p>` });
   const finding = [data.finding, ...rows(data.findings)].find((f) => f?.id === data.issueFinding) ?? null;

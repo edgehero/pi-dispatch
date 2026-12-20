@@ -135,6 +135,29 @@ export async function checkConfigBrowser({
     ensure(posted?.url === "/api/act/automation-add/preview" && posted.body.trigger?.kind === "cron" && posted.body.trigger.pattern === "0 3 * * *" && posted.body.trigger.task === "Review", "a schedule's fields were not packed as the add contract");
     ensure(!("statusComment" in posted.body.trigger) && !("recover" in posted.body.trigger), "a schedule sent a flag it cannot take");
   }, {docOverride:docs.find(d=>d.file.endsWith("automation-new-schedule.operator.html"))});
+  // Issue #1359 (row 6): the watch form shows a way of reading's boxes while it is picked, and sends them alone, every box it draws
+  // whole (an emptied one as empty), so its planner tells emptied from left as it was.
+  await run("watch-form-preview", "trigger-add", async ({ evaluate }) => {
+    await evaluate(mockPosts);
+    const shown = await evaluate(`(()=>{const f=document.querySelector('form[data-action="watch-set"]');f.querySelector('input[name="pull"][value="loki"]').click();return [...f.querySelectorAll('[data-shown-with]')].filter(e=>!e.hidden).map(e=>e.dataset.shownWith);})()`);
+    ensure(JSON.stringify(shown) === JSON.stringify(["loki", "investigate"]), `Loki and an investigation alone should show: ${JSON.stringify(shown)}`);
+    await evaluate(`(()=>{const f=document.querySelector('form[data-action="watch-set"]'),set=(n,v)=>{const e=[...f.elements].find(x=>x.name===n&&!x.closest('[hidden]'));if(e)e.value=v;};set('sourceId','edge-logs');set('secretEnv','WATCH_EDGE_SECRET');set('url','https://loki.internal');set('query','{service="edge"}');set('says','service=edge');set('ruleId','edge-5xx');set('fingerprint','service');set('window','10m');set('cooldown','1h');set('perDay','6');f.requestSubmit();})()`);
+    await evaluate(`new Promise(r=>setTimeout(r,60))`, true);
+    const posted = await evaluate(`window.__configPosts.at(-1)`);
+    ensure(posted?.url === "/api/act/watch-set/preview" && posted.body.pull === "loki" && posted.body.url === "https://loki.internal" && posted.body.sourceId === "edge-logs", `the watch form's boxes were not sent: ${JSON.stringify(posted)}`);
+    ensure(!("path" in posted.body) && !("unit" in posted.body) && posted.body.maxBodyBytes === "" && posted.body.mode === "investigate" && "flow" in posted.body, `a way not picked was sent, or an empty box left out: ${JSON.stringify(posted.body)}`);
+    const issue = await evaluate(`(()=>{const f=document.querySelector('form[data-action="watch-set"]');f.querySelector('input[name="mode"][value="issue"]').click();return [...f.querySelectorAll('[data-shown-with]')].filter(e=>!e.hidden).map(e=>e.dataset.shownWith);})()`);
+    ensure(JSON.stringify(issue) === JSON.stringify(["loki"]), `an issue rule hides an investigation's boxes: ${JSON.stringify(issue)}`);
+  }, { docOverride: docs.find((d) => d.file.endsWith("automation-new-watch.operator.html")) });
+  // The learning form sends a ticked watch rule in one list, and only the picked mode's boxes.
+  await run("learn-form-preview", "trigger-add", async ({ evaluate }) => {
+    await evaluate(mockPosts);
+    await evaluate(`(()=>{const f=document.querySelector('form[data-action="dispatcher-set"]');f.querySelector('input[name="reads"][value="deploys"]').click();f.querySelector('[name="id"]').value='edge-dispatch';f.requestSubmit();})()`);
+    await evaluate(`new Promise(r=>setTimeout(r,60))`, true);
+    const posted = await evaluate(`window.__configPosts.at(-1)`);
+    ensure(posted?.url === "/api/act/dispatcher-set/preview" && posted.body.dmode === "shadow" && JSON.stringify(posted.body.reads) === JSON.stringify(["deploys"]), `the learning form's list was not sent: ${JSON.stringify(posted)}`);
+    ensure(!("wfReads" in posted.body) && !("stepModel" in posted.body) && !("wakes" in posted.body), `a mode not picked was sent: ${JSON.stringify(posted.body)}`);
+  }, { docOverride: docs.find((d) => d.file.endsWith("automation-new-learning.operator.html")) });
   await run(
     "facts-without-javascript",
     "config",
