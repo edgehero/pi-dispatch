@@ -120,3 +120,42 @@ test("a cap above this deployment's carries the rule and the two amounts, as a p
 	const other = await judged(cwd, "{");
 	assert.ok(other.answer.result.refusals.every((r) => r.cap === undefined));
 });
+
+test("with secrets unjudged, no variable a file names is resolved or asked, so a pasted name tells nothing of this deployment", async () => {
+	const cwd = deployment({ "triggers.json": { triggers: [LABEL] }, ".env": "GITHUB_INGEST=poll\nPOLL_REPOS=o/r\nSET_IN_ENV_FILE=yes\n" });
+	const fileNaming = (name) => JSON.stringify({ watchSources: { prod: { ...PULL, secretEnv: name } }, triggers: [WATCH_RULE] });
+	const judge = (name, secretsJudged, env = {}) => judgeDeploymentTriggers({ text: fileNaming(name), secretsJudged, env: { HOME: cwd, ...env }, cwd, platform: "linux", now, readText: (p) => readFileSync(p, "utf8"), readEnv: (p) => readFileSync(p) });
+	// Judged: a name set in the .env passes, an unset one refuses the receiver, and one set in this process alone cannot be told.
+	assert.deepEqual((await judge("SET_IN_ENV_FILE", true)).result.refusals, []);
+	assert.match((await judge("NOT_SET_1359", true)).result.refusals.map((r) => r.reason).join("\n"), /NOT_SET_1359, which is unset or blank here/);
+	assert.match((await judge("SHELL_ONLY_1359", true, { SHELL_ONLY_1359: "x" })).problem, /SHELL_ONLY_1359 is set in this shell and not in/);
+	// Unjudged: the three answers are one.
+	const answers = [await judge("SET_IN_ENV_FILE", false), await judge("NOT_SET_1359", false), await judge("SHELL_ONLY_1359", false, { SHELL_ONLY_1359: "x" })];
+	for (const answer of answers) {
+		assert.equal(answer.problem, undefined);
+		assert.deepEqual(answer.result.refusals, []);
+		assert.equal(answer.result.secretsUnjudged, true);
+	}
+	// A file with no watch source and no GitHub rule left nothing out.
+	const plain = await judgeDeploymentTriggers({ text: JSON.stringify({ triggers: [LABEL] }), secretsJudged: false, env: { HOME: cwd }, cwd, platform: "linux", now, readText: (p) => readFileSync(p, "utf8"), readEnv: (p) => readFileSync(p) });
+	assert.equal(plain.result.secretsUnjudged, false);
+});
+
+test("with secrets unjudged, whether WEBHOOK_SECRET is set is not asked where serve would serve GitHub", async () => {
+	const cwd = deployment({ "triggers.json": { triggers: [] }, ".env": "POLL_REPOS=o/r\n" });
+	const text = JSON.stringify({ triggers: [LABEL] });
+	const judge = (secretsJudged, env = {}) => judgeDeploymentTriggers({ text, secretsJudged, env: { HOME: cwd, ...env }, cwd, platform: "linux", now, readText: (p) => readFileSync(p, "utf8"), readEnv: (p) => readFileSync(p) });
+	assert.match((await judge(true)).result.refusals.map((r) => r.reason).join("\n"), /needs WEBHOOK_SECRET, unset or blank here/);
+	const unjudged = await judge(false);
+	assert.deepEqual(unjudged.result.refusals, []);
+	assert.equal(unjudged.result.secretsUnjudged, true);
+});
+
+test("a setting that could not be told is not named in what never takes effect, where the caller asks so", async () => {
+	const cwd = deployment({ "triggers.json": { triggers: [LABEL] }, ".env": "GITHUB_INGEST=poll\nPOLL_REPOS=o/r\n" });
+	const files = { env: { HOME: cwd, PI_DAILY_COST_USD: "5" }, cwd, platform: "linux", now, readText: (p) => readFileSync(p, "utf8"), readEnv: (p) => readFileSync(p) };
+	const answer = await judgeDeploymentTriggers({ text: JSON.stringify({ triggers: [LABEL] }), ...files });
+	assert.match(triggersNeverOf(answer, files).untold.join("\n"), /PI_DAILY_COST_USD/);
+	const unnamed = triggersNeverOf(answer, { ...files, settingsNamed: false }).untold;
+	assert.deepEqual(unnamed, ["whether a job cap or a pause window keeps a trigger from ever running was not judged: this deployment's settings could not be told here"]);
+});

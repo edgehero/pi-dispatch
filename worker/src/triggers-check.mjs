@@ -131,8 +131,12 @@ const DEPLOYMENT = "a setting of this deployment, whatever the file says";
  *    the host's layout, which a viewer of the console may not learn. `foldersUnjudged` is then true wherever the worker's part was
  *    judged, so the answer says what was left to an operator (the job paths' containment covers the deployment's own paths too).
  *    The command line judges them always.
+ *  - `secretsJudged` false judges no secret's presence: a watch source's signing secret and `WEBHOOK_SECRET` are not asked of
+ *    `env`, and nothing is refused for one. The file names a watch source's secret itself, so a reader who could paste any name
+ *    would learn whether this deployment sets it. `secretsUnjudged` is then true where a check was left out: the file declares
+ *    a watch source, or `serve` would serve GitHub on it. The command line judges them always.
  */
-export function checkTriggersText(text, path, { env = process.env, existsSync = fsExistsSync, cwd = process.cwd(), now = Date.now, currentCollects = false, folders = true } = {}) {
+export function checkTriggersText(text, path, { env = process.env, existsSync = fsExistsSync, cwd = process.cwd(), now = Date.now, currentCollects = false, folders = true, secretsJudged = true } = {}) {
 	const workerReads = env.PI_TRIGGERS_FILE !== undefined;
 	const notes = [];
 	let document;
@@ -220,9 +224,10 @@ export function checkTriggersText(text, path, { env = process.env, existsSync = 
 	}
 
 	// The receiver's alone (issue #994): the poller and the watch collector load the file without the rule.
-	for (const missing of watchSecretsMissing(sources, env)) refusals.push({ readers: ["receiver"], reason: `watch source "${missing.source}" needs its signing secret ${missing.secretEnv}, which is unset or blank here` });
-	judgeServeSecret({ document, env, collects, refusals });
-	return { ok: refusals.length === 0, counts, readers, refusals, notes, locks, thinking, off, ...(folders ? {} : { foldersUnjudged }) };
+	if (secretsJudged) for (const missing of watchSecretsMissing(sources, env)) refusals.push({ readers: ["receiver"], reason: `watch source "${missing.source}" needs its signing secret ${missing.secretEnv}, which is unset or blank here` });
+	const servesGithub = judgeServeSecret({ document, env, collects, refusals, secretsJudged });
+	const secretsUnjudged = !secretsJudged && (Object.keys(sources).length > 0 || servesGithub);
+	return { ok: refusals.length === 0, counts, readers, refusals, notes, locks, thinking, off, ...(folders ? {} : { foldersUnjudged }), ...(secretsJudged ? {} : { secretsUnjudged }) };
 }
 
 /**
@@ -269,9 +274,10 @@ function judgeJobPaths({ config, path, io, cwd, worker, notes }) {
  * refuses to start without it, since the poller and the collector load as commands that do not listen and never read it
  * (issue #1006: the poller refused a secret of spaces, and the collector any missing one). Whether `serve` serves GitHub
  * is `githubServedByServe`, asked with the receiver's own test of the file (`hasGithubRule`). A `GITHUB_INGEST` none of
- * them takes refuses all three receiver commands (each reads it), and is said as the deployment's.
+ * them takes refuses all three receiver commands (each reads it), and is said as the deployment's. Answers whether `serve` would
+ * serve GitHub on this file; `secretsJudged` false asks nothing of the secret.
  */
-function judgeServeSecret({ document, env, collects, refusals }) {
+function judgeServeSecret({ document, env, collects, refusals, secretsJudged = true }) {
 	const receivers = ["receiver"];
 	let servedByFile;
 	let servedAlone;
@@ -280,14 +286,15 @@ function judgeServeSecret({ document, env, collects, refusals }) {
 		servedAlone = githubServedByServe(env, false);
 	} catch (error) {
 		refusals.push({ readers: ["receiver", "poller", ...(collects ? ["watch collector"] : [])], reason: `${error?.message ?? error} (${DEPLOYMENT})` });
-		return;
+		return false;
 	}
 	const secret = env.WEBHOOK_SECRET;
-	if (!servedByFile || (typeof secret === "string" && secret.trim() !== "")) return;
+	if (!servedByFile || !secretsJudged || (typeof secret === "string" && secret.trim() !== "")) return servedByFile;
 	if (servedAlone) {
 		const why = githubIngestFrom(env) !== null ? `GITHUB_INGEST=${env.GITHUB_INGEST}` : "GITHUB_AUTH_SOURCE is set";
 		refusals.push({ readers: receivers, reason: `serve serves GitHub here (${why}) and WEBHOOK_SECRET is unset or blank, so it refuses to start (${DEPLOYMENT})` });
 	} else {
 		refusals.push({ readers: receivers, reason: "this file holds a GitHub rule, and with GITHUB_INGEST and GITHUB_AUTH_SOURCE unset that makes serve serve GitHub, which needs WEBHOOK_SECRET, unset or blank here: set it, or set GITHUB_INGEST=poll where the poller brings GitHub's events" });
 	}
+	return true;
 }

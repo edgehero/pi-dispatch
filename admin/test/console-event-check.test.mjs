@@ -11,6 +11,7 @@ import {
 } from "../src/console/panels/event-check.mjs";
 import * as triggersCli from "@edgehero/pi-dispatch/triggers-cli";
 import { TRIGGERS_CHECK_ENV_KEYS } from "../../worker/src/triggers-check.mjs";
+import { NEVER_ENV_KEYS } from "../../worker/src/never-files.mjs";
 import { makeTriggersFileCheck } from "../src/console/cli.mjs";
 import * as nodeFs from "node:fs";
 import { join } from "node:path";
@@ -122,7 +123,7 @@ test("a loader's words keep no host path: the deployment's own paths cut whole f
 });
 
 test("a loader's reason in the page's words: a rule by the number a person reads, a setting by what it is, the console's own environment, and a cap in the card's words", () => {
-  assert.deepEqual(Object.keys(SETTING_WORDS).sort(), [...TRIGGERS_CHECK_ENV_KEYS, "WEBHOOK_SECRET"].sort(), "every setting the check reads, worded");
+  assert.deepEqual(Object.keys(SETTING_WORDS).sort(), [...new Set([...TRIGGERS_CHECK_ENV_KEYS, ...NEVER_ENV_KEYS, "WEBHOOK_SECRET"])].sort(), "every setting the check reads, worded");
   const said = inConsoleWords("trigger row 10 (index 9): run.maxCostUsd is above this deployment's PI_MAX_COST_USD. Lower it (.../triggers.json)", { file: ".../triggers.json" });
   assert.equal(said, "rule 10: run.maxCostUsd is above this deployment's cap per job. Lower it");
   assert.doesNotMatch(inConsoleWords("PI_WORKER_NAME is set in this shell and not in .../.env: unset it in this shell, or set GITHUB_INGEST=poll, or SOME_OTHER_KEY"), /[A-Z]+_[A-Z]+|this shell|index/);
@@ -160,7 +161,9 @@ test("what a role reads of a whole-file check: a person each reason in the page'
   const drawn = String(fileAnswerHtml(agent));
   assert.match(drawn, /<b>The worker<\/b> refuses it\./);
   assert.ok(!drawn.includes("private-folder"));
-  assert.match(fileCheckAnswer({ result: null, problem: "PI_MAX_COST_USD is \"8\" in this shell and \"9\" in /srv/pi/.env" }, { role: "viewer", known: ["/srv/pi", "/srv/pi/.env"] }).problem.words, /in the console's own environment and "9" in \.\.\.\/\.env/);
+  assert.match(fileCheckAnswer({ result: null, problem: "PI_MAX_COST_USD is \"8\" in this shell and \"9\" in /srv/pi/.env" }, { role: "operator", known: ["/srv/pi", "/srv/pi/.env"] }).problem.words, /in the console's own environment and "9" in \.\.\.\/\.env/);
+  // Anyone else reads that the file was not judged, never which setting or where it is set.
+  assert.deepEqual(fileCheckAnswer({ result: null, problem: "PI_MAX_COST_USD is set in this shell and not in /srv/pi/.env" }, { role: "viewer" }).problem, { words: EVENT_CHECK_WORDS.settingsOperator, said: null });
   assert.doesNotMatch(fileCheckAnswer({ result: null, problem: "x /srv/pi/.env" }, { role: "agent" }).problem.words, /srv|\.env/);
   // A viewer's answer was judged without the file's folders, and says whose they are.
   assert.ok(String(fileAnswerHtml(fileCheckAnswer({ ...judged, result: { ...judged.result, refusals: [], foldersUnjudged: true } }, { role: "viewer" }))).includes(EVENT_CHECK_WORDS.foldersOperator.replaceAll("'", "&#39;")));
@@ -284,7 +287,7 @@ function deploymentOf(env = "") {
   nodeFs.writeFileSync(join(dir, ".env"), `PI_TRIGGERS_FILE="${join(dir, "triggers.json")}"\nPI_MAX_COST_USD=8.00\nGITHUB_INGEST=poll\n${env}`);
   return dir;
 }
-const check = (dir) => makeTriggersFileCheck({ triggersCli, eventCheck, env: { HOME: dir }, dir, platform: "linux", fs: nodeFs, now: () => NOW });
+const check = (dir, env = {}) => makeTriggersFileCheck({ triggersCli, eventCheck, env: { HOME: dir, ...env }, dir, platform: "linux", fs: nodeFs, now: () => NOW });
 
 test("the console's whole-file check (cli.mjs) judges the text it is handed, by the role it is handed, and names no host path", async () => {
   const dir = deploymentOf();
@@ -312,4 +315,42 @@ test("the console's whole-file check (cli.mjs) judges the text it is handed, by 
   // A cap above this deployment's, in the card's words with its two amounts.
   const capped = await check(dir)(JSON.stringify({ triggers: [{ on: { type: "label", any: ["x"] }, run: { kind: "github", flow: "fix" } }, { on: { type: "label", any: ["y"] }, run: { kind: "github", flow: "fix", maxCostUsd: 9 } }] }), { role: "viewer" });
   assert.equal(capped.refusals[0].words, "Rule 2's cap, $9.00, is above this deployment's $8.00.");
+});
+
+test("the console's whole-file check tells no one but an operator whether a variable is set: a pasted secret's name, WEBHOOK_SECRET, or a setting in its own environment", async () => {
+  const dir = deploymentOf("POLL_REPOS=o/r\nSET_IN_ENV_FILE=yes\n");
+  const watch = { on: { type: "watch", id: "w1", source: "prod", fingerprint: ["service"], window: "10m", cooldown: "1h", maxPerDay: 2 }, run: { kind: "local", mode: "issue", issue: { kind: "github", repo: "acme/shop" } } };
+  const naming = (name) => JSON.stringify({ watchSources: { prod: { verify: "hmac-sha256", secretEnv: name, maxPerDay: 10 } }, triggers: [watch] });
+  const env = { SHELL_ONLY_1359: "x" };
+  const asked = async (role) => Promise.all(["SET_IN_ENV_FILE", "NOT_SET_1359", "SHELL_ONLY_1359"].map((name) => check(dir, env)(naming(name), { role })));
+  // An operator's three answers differ: set, unset, and set where the services do not read it.
+  const [set, unset, shellOnly] = await asked("operator");
+  assert.deepEqual(set.refusals, []);
+  assert.match(unset.refusals[0].words, /needs its signing secret, which is unset or blank here/);
+  assert.match(shellOnly.problem.words, /set in the console's own environment and not in/);
+  // A viewer's and an agent's are one answer whatever the name, and say whose the question is.
+  for (const role of ["viewer", "agent"]) {
+    const answers = await asked(role);
+    for (const answer of answers) assert.deepEqual(answer, answers[0], role);
+    assert.deepEqual(answers[0].refusals, []);
+    assert.equal(answers[0].secretsUnjudged, true);
+    assert.ok(String(fileAnswerHtml(answers[0])).includes(EVENT_CHECK_WORDS.secretsOperator.replaceAll("'", "&#39;")));
+  }
+  // WEBHOOK_SECRET, where serve would serve GitHub on the file: an operator's refusal, nobody else's.
+  const github = deploymentOf("");
+  const label = JSON.stringify({ triggers: [{ on: { type: "label", any: ["x"] }, run: { kind: "github", flow: "fix" } }] });
+  const unpolled = join(github, ".env");
+  nodeFs.writeFileSync(unpolled, nodeFs.readFileSync(unpolled, "utf8").replace("GITHUB_INGEST=poll\n", ""));
+  assert.equal((await check(github)(label, { role: "operator" })).refusals[0].words, CONSOLE_REFUSALS.githubRule);
+  for (const role of ["viewer", "agent"]) assert.deepEqual((await check(github)(label, { role })).refusals, [], role);
+  // A setting this console's environment sets and the .env does not: an operator reads which, anyone else that it could not be told.
+  const worker = { PI_WORKER_NAME: "build3" };
+  assert.match((await check(dir, worker)(label, { role: "operator" })).problem.words, /^This machine's worker name is set in the console's own environment/);
+  for (const role of ["viewer", "agent"]) assert.deepEqual((await check(dir, worker)(label, { role })).problem, { words: EVENT_CHECK_WORDS.settingsOperator, said: null }, role);
+  // One only what never takes effect reads: the line that says it was not judged names it for an operator alone.
+  const daily = { PI_DAILY_COST_USD: "5" };
+  assert.match((await check(dir, daily)(label, { role: "operator" })).never.untold.join("\n"), /not judged: the daily dollar cap is set in the console's own environment/);
+  const viewerNever = (await check(dir, daily)(label, { role: "viewer" })).never.untold;
+  assert.equal(viewerNever.length, 1);
+  assert.doesNotMatch(viewerNever[0], /PI_|setting of this deployment|console's own environment|\.env/);
 });

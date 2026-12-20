@@ -78,14 +78,16 @@ export const EVENT_CHECK_WORDS = Object.freeze({
   notAgainMany: "With this file they would not start again.",
   saidFold: "As pi-dispatch triggers check says it",
   foldersOperator: "Whether this file's folders are on this machine, and whether a job's paths hold a folder this deployment keeps private, is an operator's to see.",
+  secretsOperator: "Whether the secrets it needs are set here, a watch source's signing secret or the webhook secret, is an operator's to see.",
+  settingsOperator: "This deployment's settings could not be told here, so the file was not judged. Why is an operator's to see.",
   unjudged: "It could not be judged here",
   checks: "A real delivery must also pass",
   viewer: "As a viewer",
   viewerSays: "You may check an event too: it reads the files and changes nothing.",
   stays: "the whole page: the form, the rule that would match, the others, what the task would meet, what never takes effect, and the whole-file check",
-  held: "whether the folders a file names are on this machine, which is an operator's; the links to change a limit open pages a viewer reads without their buttons",
+  held: "whether the folders a file names are on this machine and whether its secrets are set, which are an operator's; the links to change a limit open pages a viewer reads without their buttons",
   agentStays: "the form, the rule that would match, the others, what the task would meet, and which services take a whole file, with its counts",
-  agentHeld: "why a service refuses a file, its notes and what never takes effect: a person's to read, as are the folders a file names",
+  agentHeld: "why a service refuses a file, its notes and what never takes effect: a person's to read, as are the folders a file names and whether its secrets are set",
   // What a matched route adds (the card's Other answers): the check asks no queue, so each says what happens where a task is
   // at work or pi waits for an answer, never that one is.
   atWork: "If a task is at work on this item, the comment goes to that attempt as a message instead, or starts one when it ends. It starts no second task.",
@@ -429,6 +431,11 @@ export const SETTING_WORDS = Object.freeze({
   PI_TRIGGERS_FILE: "the triggers file's setting", PI_WORKER_NAME: "this machine's worker name", PI_MAX_COST_USD: "this deployment's cap per job",
   PI_DISPATCH_RUN_ROOTS: "the run roots", PI_GLOBAL_PI_DIR: "the pi setup folder", PI_ENVELOPE_FILE: "the envelope file",
   GITHUB_INGEST: "how GitHub's events come in", GITHUB_AUTH_SOURCE: "GitHub's sign-in", WEBHOOK_SECRET: "the webhook secret",
+  // What never takes effect reads these too (`NEVER_ENV_KEYS`).
+  PI_PAUSE_WINDOWS_FILE: "the pause windows file's setting", PI_SCOPED_LIMITS_FILE: "the scoped limits file's setting", PI_PROJECTS_FILE: "the projects file's setting",
+  PI_SETTINGS_FILE: "the settings file's setting", PI_MODEL_ENDPOINTS_FILE: "the model endpoints file's setting", PI_ALLOWED_MODELS: "the allowed models",
+  PI_PROVIDER: "the default provider", PI_MODEL: "the default model", PI_DAILY_COST_USD: "the daily dollar cap", PI_WEEKLY_COST_USD: "the weekly dollar cap",
+  PI_MONTHLY_COST_USD: "the monthly dollar cap",
 });
 const settingWord = (name) => SETTING_WORDS[name] ?? "a setting of this deployment";
 
@@ -478,7 +485,8 @@ export function fileCheckAnswer(judged, { role = "viewer", known = [] } = {}) {
   if (judged === null || typeof judged !== "object") return { problem: { words: "The check did not answer.", said: null } };
   const file = typeof judged.path === "string" ? withoutPaths(judged.path, known) : null;
   const cut = (text) => withoutPaths(text, known);
-  if (typeof judged.problem === "string" && !judged.result) return { operator, problem: agent ? { words: "This deployment's settings could not be told, so the file was not judged.", said: null } : { words: upper(inConsoleWords(cut(judged.problem), { file })), said: operator ? cut(judged.problem) : null } };
+  // A problem names a setting and where it is set (this console's environment or the .env): an operator's to read.
+  if (typeof judged.problem === "string" && !judged.result) return { operator, problem: operator ? { words: upper(inConsoleWords(cut(judged.problem), { file })), said: cut(judged.problem) } : { words: EVENT_CHECK_WORDS.settingsOperator, said: null } };
   const r = judged.result;
   return {
     operator,
@@ -488,6 +496,7 @@ export function fileCheckAnswer(judged, { role = "viewer", known = [] } = {}) {
     notes: agent ? [] : r.notes.map((note) => ({ words: upper(inConsoleWords(cut(note), { file })), said: operator ? cut(note) : null })),
     never: agent || judged.never === null || judged.never === undefined ? null : { notes: judged.never.notes.map(({ reason, title, sentence }) => ({ reason, title: cut(title), sentence: cut(sentence) })), untold: judged.never.untold.map((line) => upper(inConsoleWords(cut(line), { file }))) },
     foldersUnjudged: r.foldersUnjudged === true,
+    secretsUnjudged: r.secretsUnjudged === true,
     problem: null,
   };
 }
@@ -526,6 +535,7 @@ export function fileAnswerHtml(answer) {
     ...(answer.counts === null ? [] : [li("info", countsWords(answer.counts))]),
     ...answer.notes.map((note) => li("info", note.words)),
     ...(answer.foldersUnjudged ? [li("eye", W.foldersOperator)] : []),
+    ...(answer.secretsUnjudged ? [li("eye", W.secretsOperator)] : []),
     ...(answer.never?.notes ?? []).map((n) => li("attention", html`<b>${W.never}: ${n.title}.</b> ${n.sentence}`)),
     ...(answer.never?.untold ?? []).map((line) => li("info", line)),
     moved,

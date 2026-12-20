@@ -4578,10 +4578,12 @@ written and no service is told. A path in a reason is shown by its last name, as
 
 Whether the folders a file names are on this machine, and whether a job's paths hold a folder this deployment keeps private,
 is judged for an operator alone: for anyone else those checks would tell the host's layout, so a viewer's answer leaves them
-out and says they are an operator's to see.
+out and says they are an operator's to see. So is whether a secret it needs is set (a watch source's signing secret, which
+the file names, or the webhook secret), and which setting could not be told and where it is set: anyone else reads that the
+file was not judged, and that why is an operator's.
 
 Everyone who may open the page has the whole of it, a viewer too: both checks only read, so a read-only console keeps them.
-The names of a lock and of a wait check stay an operator's, and so do the file's folder checks. An agent's session reads
+The names of a lock and of a wait check stay an operator's, and so do the file's folder and secret checks. An agent's session reads
 which services take a file and its counts, never a loader's reason, which can name this deployment's settings and folders,
 nor what never takes effect. Without JavaScript the form stays
 disabled and says why, so nothing typed can reach the address bar.

@@ -152,15 +152,17 @@ export async function loadModules() {
  * Check a whole triggers file (issue #1359): `(text, { role })` judges `text` as `pi-dispatch triggers check` judges a file, the text
  * in hand and never written, against this deployment's settings as its services read them (this process's, else the deployment
  * folder's `.env`, a disagreement not judged), as if it stood where the deployment's own file stands, which it would replace. The
- * folders it names are judged on this machine for an operator alone: for anyone else what is there tells the host's layout. The
- * answer is the role's (`fileCheckAnswer`), every known path of the deployment cut to its last name.
+ * folders it names are judged on this machine for an operator alone: for anyone else what is there tells the host's layout. So
+ * is whether a secret is set, and a setting that could not be told named: a watch source's secret is a name the file chooses,
+ * so anyone else could ask it of any variable. The answer is the role's (`fileCheckAnswer`), every known path of the
+ * deployment cut to its last name.
  */
 export function makeTriggersFileCheck({ triggersCli, eventCheck, env, dir, platform, fs, now }) {
   return async (text, { role } = {}) => {
     const operator = role === "operator";
     const files = { env, cwd: dir, platform, readEnv: (p) => fs.readFileSync(p), readText: (p) => fs.readFileSync(p, "utf8"), existsSync: (p) => fs.existsSync(p), now };
-    const judged = await triggersCli.judgeDeploymentTriggers({ text, folders: operator, ...files });
-    const never = judged.result ? triggersCli.triggersNeverOf(judged, { ...files, ruleOf: eventCheck.neverRuleOf, placeOf: eventCheck.neverPlaceOf }) : null;
+    const judged = await triggersCli.judgeDeploymentTriggers({ text, folders: operator, secretsJudged: operator, ...files });
+    const never = judged.result ? triggersCli.triggersNeverOf(judged, { ...files, ruleOf: eventCheck.neverRuleOf, placeOf: eventCheck.neverPlaceOf, settingsNamed: operator }) : null;
     const known = [dir, join(dir, ".env"), ...(typeof judged.path === "string" ? [judged.path] : [])];
     return eventCheck.fileCheckAnswer({ path: judged.path ?? null, result: judged.result ?? null, problem: judged.problem ?? null, never }, { role, known });
   };

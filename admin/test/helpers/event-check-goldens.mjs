@@ -36,6 +36,7 @@ export const EVENT_CHECK_TRIGGERS = Object.freeze([
 const VERSION = 21;
 /** The deployment's file, its schedules' folders in `dir`; `more` added after its rules. */
 const triggersText = (dir, more = []) => JSON.stringify({ version: VERSION, triggers: [...EVENT_CHECK_TRIGGERS.map((t) => (t.on.type === "cron" ? { ...t, run: { ...t.run, folder: join(dir, t.run.folder.split("/").pop()) } } : t)), ...more] }, null, 2);
+const WATCH = { name: "Shop errors", on: { type: "watch", id: "shop-errors", source: "prod", fingerprint: ["service"], window: "10m", cooldown: "1h", maxPerDay: 2 }, run: { kind: "local", mode: "issue", issue: { kind: "github", repo: "acme/shop" } } };
 const LABEL = (labels, extra = {}) => ({ forge: "github", event: "issue-labeled", repository: "acme/billing", actor: "write", labels, number: 260, ...extra });
 
 let folder = null;
@@ -134,6 +135,8 @@ export const EVENT_CHECK_DRAW = Object.freeze({
   // A viewer's whole file names a folder the console's host does not have: the worker's folder checks are an operator's.
   "event-check-file-folders.viewer": () => eventCheckGolden({ role: "viewer", file: (dir) => triggersText(dir, [{ name: "Docs folder", on: { type: "cron", id: "docs-folder", pattern: "0 5 * * *" }, run: { kind: "local", folder: "/no/such/dir", flow: "docs", task: "PRIVATE TASK CANARY" } }]) }),
   "event-check-file-folders.operator": () => eventCheckGolden({ file: (dir) => triggersText(dir, [{ name: "Docs folder", on: { type: "cron", id: "docs-folder", pattern: "0 5 * * *" }, run: { kind: "local", folder: "/no/such/dir", flow: "docs", task: "PRIVATE TASK CANARY" } }]) }),
+  // A viewer's whole file names a watch source's secret: whether it is set here is an operator's, and asked of nothing.
+  "event-check-file-secrets.viewer": () => eventCheckGolden({ role: "viewer", file: (dir) => JSON.stringify({ ...JSON.parse(triggersText(dir, [WATCH])), watchSources: { prod: { verify: "hmac-sha256", secretEnv: "ANY_NAME_A_VIEWER_TYPED", maxPerDay: 10 } } }, null, 2) }),
   // An agent's session: the page, an event's answer, and a whole file's (its readers and counts, never a reason).
   "event-check-agent.viewer": () => eventCheckGolden({ role: "agent", input: LABEL(["pi:fix-billing"]), file: REFUSED_FILE }),
 });
