@@ -80,7 +80,8 @@ export const HISTORY_WORDS = Object.freeze({
   changeIt: "Change it",
   sandbox: "Prepare a sandbox as this automation",
   backTile: "Bringing one back",
-  backText: "Its lines, pasted on New automation as JSON, make it again, with a new record and its row at the end: that comes with New automation (#1456).",
+  backText: "Its lines, pasted on New automation as JSON, make it again, with a new record and its row at the end.",
+  backLink: "Paste lines on New automation",
 });
 
 /** The three words a job in line is refused with after a change (the card's `p-wah-before`), each with what it means. */
@@ -492,8 +493,8 @@ export function historyDelete(view) {
   // Its own jobs: one its row's number matched that another entry queued (`own: false`, issue #1359 row 4) its Delete keeps.
   const queued = Array.isArray(detail(view)?.queued) ? detail(view).queued.filter((q) => q?.own !== false).length : null;
   const inLine = t.runKind === "local" ? "A generation of its command in line is retired." : queued === null ? "What it has in line is read again by its preview, and cancelled." : queued === 0 ? "Nothing of it is in line." : queued === 1 ? "The one in line is cancelled." : `The ${count(queued)} in line are cancelled.`;
-  // Bringing one back (the card's `p-wah-back`): a tile until New automation takes pasted lines (#1456).
-  return wfCard({ title: HISTORY_WORDS.deleteTitle, body: html`${say(`Tasks that started finish. ${inLine} There is no Undo: its preview holds the lines to copy back.`)}<div class="tk__acts">${ui.actForm({ action: "automation-delete", hidden: [["index", view.query.index, "int"], ["pageDigest", view.data.triggerGets.pageDigest]], label: HISTORY_WORDS.deleteLabel, kind: ["sm", "danger"] })}</div><div class="stts">${tile(HISTORY_WORDS.backTile, HISTORY_WORDS.backText)}</div>` });
+  // Bringing one back (the card's `p-wah-back`): its lines pasted on New automation (#1359 row 5), whose preview says them whole.
+  return wfCard({ title: HISTORY_WORDS.deleteTitle, body: html`${say(`Tasks that started finish. ${inLine} There is no Undo: its preview holds the lines to copy back.`)}<div class="tk__acts">${ui.actForm({ action: "automation-delete", hidden: [["index", view.query.index, "int"], ["pageDigest", view.data.triggerGets.pageDigest]], label: HISTORY_WORDS.deleteLabel, kind: ["sm", "danger"] })}</div><div class="stts">${tile(HISTORY_WORDS.backTile, HISTORY_WORDS.backText, ui.mark(), html`<div class="tk__acts">${ui.btn({ href: `${hrefOf("trigger-add")}#p-wae-paste`, kind: ["sm", "ghost"], icon: "edit", label: HISTORY_WORDS.backLink })}</div>`)}</div>` });
 }
 
 // ---- an agent token's copy -----------------------------------------------------------------------------------------------------
