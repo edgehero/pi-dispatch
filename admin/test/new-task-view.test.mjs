@@ -140,3 +140,18 @@ test("the console asks Valkey for the time: an ask's age is never judged by this
   await makeNewTaskService({ redis }).ask({ ...plan({}).ask, by: "ops" });
   assert.equal(asked[0], "time");
 });
+
+test("issue #1456: where the automation has No limit, Limit says so with what is left to stop the run", async () => {
+  const { limitHtml, limitOf } = await import("../src/console/panels/new-task.mjs");
+  const lifted = placesFor({ project: "web" }, { reserveOf: () => ({ capMicros: 10_000_000, dollarsMicros: 10_000_000, noLimit: true }) });
+  assert.equal(lifted.capLifted, true, "the reserve's word for an automation that lifted its own cap");
+  assert.equal(at.capLifted, undefined);
+  const view = (newTask, automation) => ({ data: { newTask, snapshot: { dollars: { rows: [] } } }, automation });
+  const text = (a, newTask) => String(limitHtml(limitOf(a, view(newTask)))).replace(/<[^>]+>/g, "");
+  const run = { ...at.automation, run: { ...at.automation.run, maxTurns: 40 } };
+  assert.equal(text(run, lifted), "No limit of its own, and what is left: this deployment's cap for one run, $10.00 (PI_MAX_COST_USD), which applies wherever it is set; a plan's window; the idle limit; Stop");
+  assert.equal(text({ ...run, run: { ...run.run, maxTurns: "none" } }, at), "No limit on turns, and what is left: its own $2.00 a run; a plan's window; the idle limit; Stop");
+  assert.equal(text({ ...run, run: { ...run.run, maxTurns: "none" } }, lifted), "No limit of its own and on turns, and what is left: this deployment's cap for one run, $10.00 (PI_MAX_COST_USD), which applies wherever it is set; a plan's window; the idle limit; Stop");
+  assert.equal(text(run, { ...lifted, limitMicros: null }), "No limit of its own, and what is left: no cap for one run, since this deployment sets none (PI_MAX_COST_USD); a plan's window; the idle limit; Stop");
+  assert.equal(text(run, at), "$2.00 a run", "an automation that keeps its limits says its cap");
+});

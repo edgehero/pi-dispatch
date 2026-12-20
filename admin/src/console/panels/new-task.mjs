@@ -26,7 +26,7 @@ import { FORGE_WORDS, TASK_MERGE_WORDS, automationName, taskMergeWords } from ".
 import { poolBoundLine } from "../../pool-cost-words.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
-import { NO_LIMIT_WORDS, turnLimitText } from "../../no-limit-words.mjs";
+import { NO_LIMIT_WORDS, isNoLimit, turnLimitText } from "../../no-limit-words.mjs";
 import { RELOAD_TEXT, beatFresh, canAct, changesOffered, moneyHtml, plural, unreadText } from "./common.mjs";
 import { hrefTo, projectSlot, slotsOf } from "./overview.mjs";
 import { folderBefore, folderForm } from "./folder-task.mjs";
@@ -125,11 +125,18 @@ export function limitOf(automation, view) {
   const left = row !== null && Number.isSafeInteger(row.capMicros) && Number.isSafeInteger(row.counterMicros) ? Math.max(0, row.capMicros - row.counterMicros) : null;
   const of = (v) => (automation !== null && Number.isSafeInteger(v) ? v : null);
   const pool = automation !== null && view.data?.newTask?.pool ? view.data.newTask.pool : null;
-  return { cap: of(view.data?.newTask?.limitMicros), holds: of(view.data?.newTask?.holdMicros), left, pool };
+  // Issue #1456: where the automation has No limit, its own dollar cap (the reserve's word) or its turns, Limit says so with what is left.
+  const lifted = automation === null ? null : { dollars: view.data?.newTask?.capLifted === true, turns: isNoLimit(automation.run?.maxTurns) };
+  return { cap: of(view.data?.newTask?.limitMicros), holds: of(view.data?.newTask?.holdMicros), left, pool, lifted };
 }
-export function limitHtml({ cap, left, pool = null }) {
+export function limitHtml({ cap, left, pool = null, lifted = null }) {
+  const today = left === null ? null : html`; today has ${moneyHtml(left)} left`;
+  if (lifted?.dollars || lifted?.turns) {
+    const held = lifted.dollars ? (cap === null ? html`no cap for one run, since this deployment sets none (PI_MAX_COST_USD)` : html`this deployment's cap for one run, ${moneyHtml(cap)} (PI_MAX_COST_USD), which applies wherever it is set`) : cap === null ? "no cap for one run" : html`its own ${moneyHtml(cap)} a run`;
+    return html`<span>${lifted.dollars ? "No limit of its own" : "No limit on turns"}${lifted.dollars && lifted.turns ? " and on turns" : null}, and what is left: ${held}; a plan's window; the idle limit; Stop${today}</span>`;
+  }
   const run = pool !== null ? poolBoundLine(pool, cap) : cap === null ? "no limit of its own" : html`${moneyHtml(cap)} a run`;
-  return html`<span>${run}${left === null ? null : html`; today has ${moneyHtml(left)} left`}</span>`;
+  return html`<span>${run}${today}</span>`;
 }
 
 /** A list in the form, as the card's box; `go` names what the script takes to the address, so it is no field of the body. */

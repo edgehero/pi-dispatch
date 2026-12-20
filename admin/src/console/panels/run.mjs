@@ -1920,17 +1920,25 @@ export const runAnswerDraft = (view) => (offeredAnswerDraft(view)?.meta.runId ==
  */
 export function runNoLimit(view) {
   const r = recordOf(view) ?? null;
-  if (r === null || !isNoLimit(r.maxTurns)) return null;
-  // The cap it was held to, as its cost card reads it: what it reserved, else the cap its exit line names.
+  if (r === null) return null;
+  // Either limit lifted (issue #1456): its turns (`maxTurns`), or its automation's own dollar cap (`maxCostUsd`, the record's word).
+  const turns = isNoLimit(r.maxTurns);
+  const dollars = isNoLimit(r.maxCostUsd);
+  if (!turns && !dollars) return null;
+  // The cap it was held to, as its cost card reads it: what it reserved, else the cap its exit line names. With its own cap lifted
+  // that is the deployment's; otherwise it is the one it ran under, its automation's or the deployment's, and never named as either.
   const cap = capMicrosOf(r);
   const paid = Number.isFinite(r.tokens?.cost) ? `$${Number(r.tokens.cost).toFixed(2)}` : "not known";
   const limits = r.limits ?? {};
   const minutes = (n) => (n === 1 ? "1 minute" : `${n} minutes`);
+  const capWords = cap === null ? "none, so dollars show with no cap beside them" : dollars ? `$${formatMicros(cap)} a run, the deployment's (PI_MAX_COST_USD): its own is lifted` : `$${formatMicros(cap)} a run`;
   const stops = [
-    ["This deployment's cap for one run", cap === null ? "none was set for it, so dollars show with no cap beside them" : `$${formatMicros(cap)}, PI_MAX_COST_USD: it applies wherever it is set`],
+    ...(turns ? [] : [["Its turn limit", Number.isSafeInteger(r.maxTurns) ? `${r.maxTurns} turns` : "the one it ran under"]]),
+    ["The cap it ran under", capWords],
     ["The idle limit", `${Number.isSafeInteger(limits.idleMinutes) ? minutes(limits.idleMinutes) : "the deployment's"} with nothing done; the stall and time limits too, where they are set${Number.isSafeInteger(limits.stallMinutes) && limits.stallMinutes > 0 ? ` (a stall after ${minutes(limits.stallMinutes)})` : ""}${Number.isSafeInteger(limits.maxMinutes) ? ` (${minutes(limits.maxMinutes)} at most)` : ""}`],
     ["A plan's window", "for a run on a plan"],
     ["Stop", "a person's, at any time"],
   ];
-  return ui.card({ title: "A run with No limit", body: html`<dl class="wf-props"><div><dt>Turns</dt><dd>${cell(r.turns)}, No limit</dd></div><div><dt>Paid</dt><dd>${paid}${cap === null ? "" : `; No limit of its own, this deployment's cap is $${formatMicros(cap)} a run`}</dd></div></dl><h3 class="wf-h4">${NO_LIMIT_WORDS.runTitle}</h3><ul class="ny__list">${stops.map(([b, rest]) => html`<li><b>${b}</b>: ${rest}</li>`)}</ul><p class="wf-sys__l">${NO_LIMIT_WORDS.lifts}</p>` });
+  const turnsWords = `${cell(r.turns)}${turns ? ", No limit" : Number.isSafeInteger(r.maxTurns) ? ` of ${r.maxTurns}` : ""}`;
+  return ui.card({ title: "A run with No limit", body: html`<dl class="wf-props"><div><dt>Turns</dt><dd>${turnsWords}</dd></div><div><dt>Paid</dt><dd>${paid}${dollars ? ", No limit of its own" : ""}</dd></div></dl><h3 class="wf-h4">${NO_LIMIT_WORDS.runTitle}</h3><ul class="ny__list">${stops.map(([b, rest]) => html`<li><b>${b}</b>: ${rest}</li>`)}</ul><p class="wf-sys__l">${NO_LIMIT_WORDS.lifts}</p>` });
 }

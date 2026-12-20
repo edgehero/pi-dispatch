@@ -231,6 +231,8 @@ test("what still stops a run is listed from the deployment's facts, and a fact n
   ]);
   assert.match(noLimitConfirmLines({ dollars: true, facts: { ...facts, capUsd: null } })[0], /a job is refused before it starts, since a window needs a cap to hold/);
   assert.deepEqual(noLimitConfirmLines({ facts }), [], "nothing lifted, nothing said");
+  // The settings overlay over .env, as the worker reads them: the cap for one run, and the day's dollars and jobs.
+  assert.deepEqual([noLimitFacts({ PI_MAX_COST_USD: "10" }, { maxCostUsd: "4" }).capUsd, noLimitFacts({ PI_DAILY_CAP: "200" }, { dailyCap: 50 }).dayJobs, noLimitFacts({ PI_MAX_COST_USD: "10" }, {}).capUsd], ["4.00", 50, "10.00"]);
 });
 
 test("a paid Confirm of a job whose automation lifted its dollar cap says the deployment's still holds it, and what still stops it", async () => {
@@ -250,6 +252,17 @@ test("a run with no turn limit says No limit on its page, its turns taken and ne
   const text = String(runNoLimit({ role: "operator", data: { run: { record } } }) ?? "");
   assert.match(text, /A run with No limit/);
   assert.match(text, /74, No limit/);
-  assert.match(text, /\$10\.00, PI_MAX_COST_USD: it applies wherever it is set/);
+  // The cap it ran under, whose it was not said: with its own cap kept that may be its automation's, never PI_MAX_COST_USD's.
+  assert.match(text, /The cap it ran under<\/b>: \$10\.00 a run</);
+  assert.doesNotMatch(text, /PI_MAX_COST_USD/);
   assert.equal(runNoLimit({ role: "operator", data: { run: { record: { ...record, maxTurns: 40 } } } }), null, "a number draws no card");
+  // A run that lifted only its dollar cap (the record's word): its turns of their number, and the deployment's cap it ran under.
+  const dollars = String(runNoLimit({ role: "operator", data: { run: { record: { ...record, maxTurns: 40, maxCostUsd: "none" } } } }) ?? "");
+  assert.match(dollars, /A run with No limit/);
+  assert.match(dollars, /74 of 40/);
+  assert.match(dollars, /\$3\.12, No limit of its own/);
+  assert.match(dollars, /Its turn limit<\/b>: 40 turns/);
+  assert.match(dollars, /\$10\.00 a run, the deployment&#39;s \(PI_MAX_COST_USD\): its own is lifted/);
+  const uncapped = String(runNoLimit({ role: "operator", data: { run: { record: { ...record, maxCostUsd: "none", tokens: { cost: 1 } } } } }) ?? "");
+  assert.match(uncapped, /none, so dollars show with no cap beside them/);
 });
