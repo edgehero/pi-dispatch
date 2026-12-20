@@ -1,6 +1,6 @@
 An always-on automation's Edit tab: its entry in eight groups, only the changed ones open, beside the change in words. Then adding one from nothing, and the list of all of them with what needs a look.
 
-**Planned (#1359).** Not built. Decided by the owner on 9 Dec: one layout, so this page replaces the old one where it stands. Drawn whole on 15 Dec, so the page can be built from this card alone.
+**Built (#1359)**, at `/automation/residents/<name>/edit`, `/automation/residents/new` and `/automation/residents`, light and dark. The change's Confirm is the console's plain one: nothing is reserved at a change, and its worker's next segment reserves from its day hold, which the preview says. The section's tab keeps the word Residents until the last part of #1359 renames the old ones.
 
 **How a person uses it.**
 The card draws the page first. Under a dashed line come its other tabs, each with its address, and then the card's own explanation: a part opened, a state, another automation, the page as another role reads it. Those are marked *For whoever builds it, not on the page*, and no page draws them together.
@@ -22,7 +22,7 @@ The addresses are `/automation/residents/<name>/edit`, `/automation/residents/ne
 
 **Why it works this way.** A form shows what a person may change; the file shows what they did. Both are here, so nobody edits JSON to add a host. Closed groups keep the first screen to the change at hand.
 
-**Who sees what.** A person sets every field. The Assistant may propose an add, a change or a delete of a desk, as a card a person confirms, never a field with a shield and never its own entry. An agent token changes no entry. A viewer has no Edit tab and reads the list without buttons.
+**Who sees what.** A person sets every field. The Assistant may propose an add, a change or a delete of a desk, as a card a person confirms, never a field with a shield and never its own entry. An agent token changes no entry, and of the list's acts may pause alone: Resume and Restart are a person's. A viewer has no Edit tab and reads the list without buttons.
 
 **Added on 15 Dec**: every entry field, adding one from nothing, the model a sign-in does not offer, who may, what is refused.
 

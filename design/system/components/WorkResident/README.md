@@ -1,6 +1,6 @@
 An always-on automation's own page. Its first screen says how it stands, what it asks you and what its page says; beside them what it did, what it spent, the pages it keeps and what it gets. Its Messages and its History are tabs.
 
-**Planned (#1359).** Not built. Decided by the owner on 9 Dec: one layout, so this page replaces the old one where it stands. Drawn whole on 15 Dec, so the page can be built from this card alone.
+**Built (#1359)**, at `/automation/residents/<name>` with its Messages, Edit and History tabs, light and dark, its To do with #1462: a page of version 2 asks for one, ticked, ordered until a day and reported on this page, the report in its inbox. Its log from another machine waits for the next part of #1359 (work on other machines), and its page names the machine that holds it.
 
 **How a person uses it.**
 The card draws the page first. Under a dashed line come its other tabs, each with its address, and then the card's own explanation: a part opened, a state, another automation, the page as another role reads it. Those are marked *For whoever builds it, not on the page*, and no page draws them together.
