@@ -62,7 +62,9 @@ export async function checkTriggersBrowser({ browser, docs, origin, openPage, cl
   // The event checker on its own page, at a phone's width and a desktop's: its form whole, never wider than the page.
   for(const width of [390,1440])
     await run(`check-layout-${width}`,"trigger-check","viewer",async({evaluate})=>{
-      ensure(await evaluate(`(()=>{const f=document.querySelector('form[data-trigger-check]');return f&&!f.querySelector('[data-trigger-check-fields]').disabled&&document.scrollingElement.scrollWidth<=${width}&&!!document.querySelector('[data-trigger-check-result]');})()`),"the event checker's form, enabled and within the page");
+      // Issue #1359: Check an event's form, each control armed by the script but those of a field this event does not ask for
+      // (hidden and disabled, so it is never sent), and its answer's result part.
+      ensure(await evaluate(`(()=>{const f=document.querySelector('form[data-trigger-check]');const controls=f?[...f.querySelectorAll('input,select,textarea,button')]:[];return f&&controls.length>0&&controls.every(e=>!e.disabled||!!e.closest('[hidden]'))&&controls.some(e=>!e.disabled)&&document.scrollingElement.scrollWidth<=${width}&&!!document.querySelector('[data-event-check-part="result"]');})()`),"the event checker's form, enabled and within the page");
     },{width});
   const readOnlyDoc=docs.find(d=>d.file.endsWith("automation-readonly.operator.html"));
   if(readOnlyDoc) await run("readonly-remains-checkable","automation","operator",async({evaluate})=>{
