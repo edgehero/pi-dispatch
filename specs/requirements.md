@@ -3020,6 +3020,25 @@ writes retain their existing interactive confirmation. This adds no unattended p
   `admin/test/console-residents.test.mjs`,
   `console-resident-messages.test.mjs`, `console-resident-page.test.mjs`, the panel goldens `resident-*` and the
   WorkResident ledger.
+- **AMENDED 2026-12-20 (#1359, #1462), an always-on automation's forms and its To do** (`REQ-RESIDENT-SERVICES`, the
+  WorkResidentEdit card): its Edit tab (`p-wre-form`) shall draw every field of its entry in eight groups (what it is,
+  models and money or a writer's forge, where it runs, size and restarts, what it may reach, what it reads and hears, its
+  exchange, its page), each closed on a line that says what it holds, a shield on a group only a person sets, its secrets by
+  their names alone (written again whole to change them), a bar counting what is changed and not written yet, Preview and
+  Discard; the change (`p-wre-change`) beside it, its preview there: each change in words (`residentChanges`), each widening
+  on its own line, its lines in the file and its Undo, a model its host's sign-in does not offer said with its refusal and
+  Confirm still working; a planner's refusal said under the field it names. Only moved fields are sent, each whole, an
+  emptied one unset, with the digest of the entry the page drew. `/automation/residents/new` (operators, `p-wre-add`) adds one
+  from nothing (six things a person says, six filled in, each changeable), refusing the name `new`, its address. Residents
+  (`/automation/residents`) shall draw the numbers (`p-wre-summary`), each one with what it does now, its machine, its day and
+  its one action, a pair together and what needs a look first (`p-wre-list`), and Needs a look (`p-wre-look`) with Resume and
+  Open; a viewer the same with no button. A refused start names each of its models no sign-in's catalog offers. A resident's
+  To do (#1462, a page of version 2) shall be drawn in its Needs you as a task's (its steps ticked at once, a day held, a report
+  with what it asked to have back), its report free (`todo-report` `mayBeFree`) and written on its record alone, starting no
+  run, reaching its `/inbox`; Home and the board lead to its form on its page. Acceptance:
+  `admin/test/console-resident-edit.test.mjs`, the panel goldens `resident-edit*`, `resident-new*`, `resident-add-*`,
+  `resident-model-not-offered`, `residents-resume-preview`, `resident-restart-preview` and `resident-page-todo*`, and the
+  WorkResidentEdit and WorkResident ledgers.
 - **AMENDED 2026-12-08 (central lists, the console half), Projects > Lists**: Projects shall carry a third tab, Lists
   (`/projects/lists`, viewer, not live), beside All projects and Timeline (`REQ-ROADMAPS` "Acceptance (central lists,
   the console half)"). It shall list every declared central list with its name, its projects and its Now limit, and a
@@ -10361,8 +10380,9 @@ phrase-free reply.
     reader gets how many steps there are and are ticked, the day it is needed by, whether and until when it is held, and whether it
     was reported done. The comment on the item names who reported it and whether it was done, never the reference or the note. A
     cost outside is two strings beside the words that it is an estimate: no sum, cap or budget ever holds it.
-  - **Not yet**: an always-on automation's page takes no To do, refused by its parser and by the store, and a run on a folder
-    still asks nothing.
+  - **An always-on automation's (AMENDED 2026-12-20, issue #1462)**: its page of version 2 asks for one with the same fields,
+    ticked, held and reported by a person on its page; the report reaches its `/inbox` as an answer does and starts no run,
+    and the record is of version 4, which an earlier release reads as newer. A run on a folder still asks nothing.
   - **Where a person does it**: in the console (`REQ-OPERATOR-CONSOLE-SCREENS`), with `pi-dispatch chat`, or by telling the fleet
     chat, whose card writes the report or the day down and which the person confirms in their own session (`REQ-FLEET-CHAT`). All three take
     one report at a time.
@@ -15193,3 +15213,4 @@ since every value in it is the console's and the person's.
 | 2026-12-20 (#1359, Check an event) | **`REQ-OPERATOR-CONSOLE-SCREENS` (g4) AMENDED**: Check an event is the WorkEventCheck card's page, and checks a whole triggers file by `pi-dispatch triggers check`'s own judge with the text in hand. **`REQ-CONSOLE-SECURITY` AMENDED**: that check is a second viewer read by JSON POST, the one route whose body may be larger than an action's (a file of 1 MiB), held for the request alone, its folder and secret checks an operator's. `REQ-WHAT-APPLIES`, `REQ-TRIGGER-AUTHOR-GATE` and the triggers file's contract are UNCHANGED, checked: no filter, bound or loader decides otherwise, and nothing is written. |
 | 2026-12-20 (#1359, one automation's page) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW top bullet "one automation's own page": its five tabs at their addresses, the Overview's sentence and On switch, its Needs you items (#1462), a held or unserved schedule, its chain, What applies in the worker's order (#1325), the Tasks tab kept to its runs' tasks, the Merging tab with doctor's merge identity per machine, and a tile for what other issues bring. |
 | 2026-12-20 (#1359, an always-on automation's own page) | **`REQ-OPERATOR-CONSOLE-SCREENS` and `REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: a resident's page as the WorkResident card draws it, in four views (Overview, Messages, Edit, History, each its own address); its question is Needs you's item, the one Home and the board draw (#1462); an agent token's Messages with counts and states; its log on this machine with Follow and Hold; and `resident-delete` destructive (in red) and able to take it out of the entries that name it (`unpair`), its Undo putting its name back in each of them by the names they lost alone (`partners`); its log newest first; the text of each item its worker read for it, folded for an operator on its own machine; no log, entry text or item text in a page read for the fleet chat; `resident-pause` applied at once with its Undo. `REQ-RESIDENT-SERVICES`, `REQ-RESIDENT-MESSAGES`, `REQ-RESIDENT-FORGE-READ` and `INT-TRIGGERS-FILE-CONTRACT` UNCHANGED, checked: no field of the file or store is added (`INT-CONSOLE-AUDIT-LOG`'s second row and the agent row's `messages` are in the interfaces' own row). |
+| 2026-12-20 (#1359, an always-on automation's forms, and #1462, its To do) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, a NEW bullet: an always-on automation's Edit tab in the WorkResidentEdit card's eight groups with the change beside them, New always-on automation at `/automation/residents/new` refusing the name `new`, the Residents list with its numbers, each one and Needs a look, a refused start naming a model no sign-in's catalog offers, and a resident's To do drawn, ticked, held and reported on its page. **`REQ-QUESTION-LIFECYCLE` AMENDED**, "A To do": an always-on automation's page of version 2 asks for one; its report reaches its inbox and starts no run. `REQ-OPERATOR-CONSOLE-ACTIONS` UNCHANGED but `todo-report`'s preview, free for a resident's (`mayBeFree`); `REQ-RESIDENT-SERVICES`, `REQ-CONSOLE-SECURITY` (an agent token may pause alone, as before) and `REQ-FLEET-CHAT` (no entry form read for it) UNCHANGED, checked. |

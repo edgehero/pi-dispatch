@@ -471,6 +471,30 @@ needs the console's release, and rolling the console back leaves a file every ea
 Pause applies at once from its button, with its Undo, and `pi-dispatch resident logs` writes out any character in a log
 that would drive a terminal.
 
+## Next release: an always-on automation's forms, and its To do
+
+An always-on automation's Edit tab holds its entry as a form in eight groups, `/automation/residents/new` adds one from
+nothing, and the Residents tab lists them with Needs a look ([residents](residents.md#changing-one-in-the-console)). The
+forms write the triggers file through the planner they wrote it through before, with no field it did not hold: no worker,
+receiver or job image needs the console's release for them, and the name `new` is refused only to an entry the console
+adds.
+
+A resident's [To do](residents.md#a-to-do) (issue #1462) changes what is stored, in three places, and the order matters:
+
+| What | Changes | An earlier release |
+|---|---|---|
+| `page.json` | Version 2, which may hold a To do (`cue: "action"`, `options: "todo"`). A version 1 page reads as before. | A worker refuses any version but 1 as `page-invalid`, the whole page, and keeps the last good one. A console reads a stored version 2 page as not known, its head still drawn. |
+| The resident's environment | `PI_RESIDENT_PAGE_VERSION=2` beside `PI_RESIDENT_QUESTIONS=1`. | A worker sets none, which a resident reads as 1. |
+| A question record | A resident's To do is written at version 4 (`QUESTION_RESIDENT_TODO_VERSION`); every other record keeps the version it had. | A console or a worker of 5.7.x reads it as newer: skipped, never changed, never shown. |
+| A resident's `/inbox` | A To do's report is an answer file whose `answer` is `{ report, ticked, ordered? }`. | Never written: its record is not read there. |
+
+So: upgrade every console first, then the worker of each resident whose page may ask. A worker that moves first tells its
+resident it reads version 2, and a To do it then asks is written where no earlier console shows it, so nobody can report
+it until the console moves. A worker of an earlier release tells its resident nothing, and a resident that asks for a To do
+there anyway is refused whole and keeps its last good page. To roll back, take the To do off the page first (the worker
+withdraws it), then roll the worker back, then the console: a version 4 record left open is skipped by the earlier
+release and lapses at its expiry, 30 days after it was asked or its day.
+
 ## 5.7.8: a draft is never ready to merge, and a receipt whose post failed is tried again
 
 5.7.8 ships everything since 5.7.7: issue #1520 (pull request #1521), issue #1522 (pull request #1523) and the first part
