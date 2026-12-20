@@ -49,14 +49,14 @@ export function elsewhereReasonWords(reason, { host = "the machine", version = n
     "flow-not-allowed": `Its flow is not one a Fire now may start on ${host}: its SKILL.md in the folder there needs ai-trigger: allow at the folder's commit, or the folder's objects are not what its commit says. Nothing was queued.`,
     "kept-missing": `${host} no longer has the file this copy kept (it keeps the newest four beside its triggers file), or it is not the one its digest names, so nothing was put back. Its file stays the copy.`,
     "triggers-unset": `${host} schedules no cron (its .env names no triggers file), so it has no file for this to replace. Nothing was written.`,
-    "triggers-unreadable": `${host}'s triggers file could not be read there, so nothing was done.`,
+    "triggers-unreadable": `${host}'s worker could not open its triggers file there, so nothing was done.`,
     "triggers-invalid": `${host}'s worker would not load this file (its own loader refused it: a cap above its PI_MAX_COST_USD, or a field its release does not know), so nothing was written. Run pi-dispatch triggers check on ${host} to see why.`,
     "triggers-newer": `This file is of a version ${host}'s release does not read, so nothing was written. Upgrade ${host} first.`,
     "triggers-locked": `Another write held ${host}'s triggers file just then, so nothing was written. Preview it again.`,
     "triggers-changed": op === "triggers-restore" ? `${host}'s triggers file is no longer the copy, so its own is not put back over what changed it since. Nothing was written.` : `${host}'s triggers file changed since the preview, so nothing was written. Preview it again.`,
     "resident-no-logs": `${host} keeps no log of ${name ?? "it"}: it has not run there, or its logs were taken by the reaper.`,
     "segment-unknown": `${host} has no such segment log of ${name ?? "it"} now: the reaper may have taken it.`,
-    "logs-unreadable": `${name ?? "Its"}'s logs on ${host} could not be read: its folder, or something where a log belongs that is not a plain file, so none of it was read.`,
+    "logs-unreadable": `${host}'s worker could not open ${name ? `${name}'s` : "its"} logs there: its folder, or something where a log belongs that is not a plain file, so none of it was read.`,
   };
   return own[reason] ?? fallback(reason, { host, version, op });
 }

@@ -20,7 +20,12 @@ export const ELSEWHERE_WORDS = Object.freeze({
   copyFrom: (from) => `The copy is ${from}'s file, the one this console edits, written by the other machine's own worker after a preview of the change.`,
   copyViewer: "An operator copies the triggers file to the machine that differs from this page, after a preview of the change.",
   copyNone: "No machine's file differs from this console's: what keeps the schedules apart is a clock, set on the machine.",
-  copyMinority: (self, others) => `This console's machine, ${self}, is the one whose triggers file differs: ${others} ${others.includes(" and ") ? "agree" : "has another"}. A copy from here would spread ${self}'s file over theirs, so none is offered: make the file here agree with theirs (or copy theirs here, on ${self}), then the schedules install again.`,
+  // Three lines, each within a card line's 160 characters.
+  copyMinority: (self, others) => [
+    `This console's machine, ${self}, is the one whose triggers file differs: ${others} ${others.includes(" and ") ? "agree" : "has another"}.`,
+    `A copy from here would spread ${self}'s file over theirs, so none is offered.`,
+    `Make the file on ${self} agree with theirs, then the schedules install again.`,
+  ],
   copyUnknown: "Which machine's file is this console's is not known here, so no copy is offered: this console's own machine publishes no schedules.",
   fireSay: (host) => html`It runs on <b>${host}</b>, so Fire now goes to that machine's worker, and this page says where the request is.`,
   fireLabel: "Preview Fire now",
@@ -122,7 +127,7 @@ export function copyActs(view, copy = copyTargetsOf(view)) {
   if (copy === null) return null;
   if (copy.unknown) return html`<p class="wf-sys__l">${ELSEWHERE_WORDS.copyUnknown}</p>`;
   const clock = copy.clockOnly.length > 0 && copy.clock !== null ? html`<p class="wf-sys__l">${ELSEWHERE_WORDS.copyClock(listed(copy.clockOnly), copy.clock)}</p>` : null;
-  if (copy.minority) return html`<p class="wf-sys__l">${ELSEWHERE_WORDS.copyMinority(copy.from, listed(copy.agree))}</p>${clock}`;
+  if (copy.minority) return html`${ELSEWHERE_WORDS.copyMinority(copy.from, listed(copy.agree)).map((line) => html`<p class="wf-sys__l">${line}</p>`)}${clock}`;
   if (copy.targets.length === 0) return html`${clock}<p class="wf-sys__l">${ELSEWHERE_WORDS.copyNone}</p>`;
   if (view?.role !== "operator") return html`${clock}<p class="wf-sys__l">${ELSEWHERE_WORDS.copyViewer}</p>`;
   if (!changesOffered(view)) return clock;
