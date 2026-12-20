@@ -243,7 +243,9 @@ import { makeFolderApply, serveFolderChanges } from "./folder-apply-operation.mj
 import { makeDraftFolder, makeFolderLook, makeRefusesFolder } from "./folder-look.mjs";
 import { FOLDER_CHANGES_STORE } from "./artifacts-record.mjs";
 import { DISPATCH_RUN_COUNT_SCRIPT } from "./dispatch-run.mjs";
-import { ITEM_LABELERS, ITEM_MAKERS } from "./new-task-forges.mjs";
+import { ITEM_LABELERS, ITEM_LINKERS, ITEM_MAKERS } from "./new-task-forges.mjs";
+import { makePlans } from "./goal-plan.mjs";
+import { makePlanTaker } from "./goal-plan-taker.mjs";
 import { ownLabelStart, ownOptionsOf } from "./new-task-job.mjs";
 import { liveUndatedJob } from "./deferred-gate.mjs";
 import { WORKER_NAME_RE } from "./worker-name.mjs";
@@ -2960,6 +2962,14 @@ export async function startWorker(
 		const m = memberRepo(member);
 		return ITEM_LABELERS[m.kind]({ request: await forgeWriteRequest(m.kind, m.repo) })(m.repo, number, labels);
 	};
+	// Issue #1310: a goal's "blocked by" links, with the same identity that opened its issues (GitHub and Forgejo; GitLab's and
+	// Azure DevOps' stand in the text until their labs).
+	const linkItemNow = async (member, number, blocker) => {
+		const m = memberRepo(member);
+		if (m === null || !Object.hasOwn(ITEM_LINKERS, m.kind)) throw Object.assign(new Error("no link on this forge"), { notSent: true });
+		return ITEM_LINKERS[m.kind]({ request: await forgeWriteRequest(m.kind, m.repo) })(m.repo, number, blocker);
+	};
+	const planTaker = makePlanTaker({ plans: makePlans({ redis, now }), store: roadmapStore, projects: () => projects.current, makeItem: makeItemNow, linkItem: linkItemNow, work: workStore, host: config.workerName ?? "worker", now, log });
 	const roadmapAskTaker = makeRoadmapAskTaker({ asks: makeRoadmapAsks({ redis, now }), store: roadmapStore, projects: () => projects.current, readItem: readRoadmapItemNow, makeItem: makeItemNow, host: config.workerName ?? "worker", now, log });
 	const roadmapSnapshot = makeRoadmapSnapshot({ projects: () => projects.current, store: roadmapStore, readItems: readRoadmapItemsNow, log });
 	const driveStore = makeDriveStore({ redis });
@@ -3067,7 +3077,7 @@ export async function startWorker(
 		const [live, delayed] = await Promise.all([cronQueue.getJobs(["active", "waiting", "prioritized", "paused"], 0, 999), cronQueue.getJobs(["delayed"], 0, 999)]);
 		return (live ?? []).some(ofTrigger) || (delayed ?? []).some((job) => ofTrigger(job) && !job.id.startsWith(`${SCHEDULER_JOB_PREFIX}:`));
 	};
-	roadmapCadence = makeRoadmapCadence({ redis, projects: () => projects.current, served: () => servedSchedules(schedules.current).served, resting: makeRestingRoadmaps(config), store: roadmapStore, readItems: readRoadmapItemsNow, enqueue: (schedule, jobId) => enqueueTriggerRunReporting(cronQueue, schedule, { now: new Date(now()), jobId }), pending: roadmapRunPending, takeAsks: (project) => roadmapAskTaker.take(project), now, log });
+	roadmapCadence = makeRoadmapCadence({ redis, projects: () => projects.current, served: () => servedSchedules(schedules.current).served, resting: makeRestingRoadmaps(config), store: roadmapStore, readItems: readRoadmapItemsNow, enqueue: (schedule, jobId) => enqueueTriggerRunReporting(cronQueue, schedule, { now: new Date(now()), jobId }), pending: roadmapRunPending, takeAsks: (project) => roadmapAskTaker.take(project), takePlans: (project) => planTaker.take(project), now, log });
 	const roadmapTicker = setInterval(() => void roadmapCadence.tick().catch(() => {}), ROADMAP_TICK_MS);
 	roadmapTicker.unref?.();
 

@@ -1,0 +1,519 @@
+{
+	"measured": "Forgejo 15.0.13+gitea-1.22.0 in a local container (row15-forgejo), 2026-12-20: the real maker, linker and one-item reader through makeForgejoRequest, as pibot, an account on a team with write access to the organisation's repositories; each answer trimmed to the fields read",
+	"made": {
+		"one": {
+			"number": 1,
+			"actor": "3"
+		},
+		"two": {
+			"number": 2,
+			"actor": "3"
+		},
+		"three": {
+			"number": 1,
+			"actor": "3"
+		},
+		"off": {
+			"number": 1,
+			"actor": "3"
+		}
+	},
+	"results": {
+		"sameRepo": {},
+		"crossRepo": {},
+		"again": {
+			"error": "forgejo POST returned 500",
+			"status": 500
+		},
+		"missing": {
+			"error": "forgejo POST returned 404",
+			"status": 404
+		},
+		"dependenciesOff": {
+			"error": "forgejo POST returned 404",
+			"status": 404
+		},
+		"readTwo": {
+			"ok": {
+				"item": {
+					"kind": "issue",
+					"number": 2,
+					"updatedAt": "2026-12-20T18:24:50Z",
+					"draft": false,
+					"blockedBy": [
+						{
+							"path": "acme/api",
+							"number": 1
+						}
+					],
+					"blocks": [
+						{
+							"path": "acme/api-docs",
+							"number": 1
+						}
+					]
+				}
+			}
+		},
+		"readThree": {
+			"ok": {
+				"item": {
+					"kind": "issue",
+					"number": 1,
+					"updatedAt": "2026-12-20T18:24:50Z",
+					"draft": false,
+					"blockedBy": [
+						{
+							"path": "acme/api",
+							"number": 2
+						}
+					],
+					"blocks": []
+				}
+			}
+		},
+		"readOne": {
+			"ok": {
+				"item": {
+					"kind": "issue",
+					"number": 1,
+					"updatedAt": "2026-12-20T18:24:50Z",
+					"draft": false,
+					"blockedBy": [],
+					"blocks": [
+						{
+							"path": "acme/api",
+							"number": 2
+						}
+					]
+				}
+			}
+		}
+	},
+	"calls": [
+		{
+			"method": "POST",
+			"path": "/repos/acme/api/issues",
+			"body": {
+				"title": "Keep an export schedule for each account",
+				"body": "Up to 5 schedules an account."
+			},
+			"status": 201,
+			"answer": {
+				"id": 1,
+				"number": 1,
+				"user": {
+					"id": 3,
+					"login": "pibot",
+					"full_name": ""
+				},
+				"title": "Keep an export schedule for each account",
+				"state": "open",
+				"repository": {
+					"id": 1,
+					"name": "api",
+					"owner": "acme",
+					"full_name": "acme/api"
+				}
+			}
+		},
+		{
+			"method": "POST",
+			"path": "/repos/acme/api/issues",
+			"body": {
+				"title": "Mail a link when an export is done",
+				"body": "One mail, a link for 7 days."
+			},
+			"status": 201,
+			"answer": {
+				"id": 2,
+				"number": 2,
+				"user": {
+					"id": 3,
+					"login": "pibot",
+					"full_name": ""
+				},
+				"title": "Mail a link when an export is done",
+				"state": "open",
+				"repository": {
+					"id": 1,
+					"name": "api",
+					"owner": "acme",
+					"full_name": "acme/api"
+				}
+			}
+		},
+		{
+			"method": "POST",
+			"path": "/repos/acme/api-docs/issues",
+			"body": {
+				"title": "Document scheduled exports",
+				"body": "One page."
+			},
+			"status": 201,
+			"answer": {
+				"id": 3,
+				"number": 1,
+				"user": {
+					"id": 3,
+					"login": "pibot",
+					"full_name": ""
+				},
+				"title": "Document scheduled exports",
+				"state": "open",
+				"repository": {
+					"id": 2,
+					"name": "api-docs",
+					"owner": "acme",
+					"full_name": "acme/api-docs"
+				}
+			}
+		},
+		{
+			"method": "POST",
+			"path": "/repos/acme/api/issues/2/dependencies",
+			"body": {
+				"owner": "acme",
+				"repo": "api",
+				"index": 1
+			},
+			"status": 201,
+			"answer": {
+				"id": 2,
+				"number": 2,
+				"user": {
+					"id": 3,
+					"login": "pibot",
+					"full_name": ""
+				},
+				"title": "Mail a link when an export is done",
+				"state": "open",
+				"repository": {
+					"id": 1,
+					"name": "api",
+					"owner": "acme",
+					"full_name": "acme/api"
+				}
+			}
+		},
+		{
+			"method": "POST",
+			"path": "/repos/acme/api-docs/issues/1/dependencies",
+			"body": {
+				"owner": "acme",
+				"repo": "api",
+				"index": 2
+			},
+			"status": 201,
+			"answer": {
+				"id": 3,
+				"number": 1,
+				"user": {
+					"id": 3,
+					"login": "pibot",
+					"full_name": ""
+				},
+				"title": "Document scheduled exports",
+				"state": "open",
+				"repository": {
+					"id": 2,
+					"name": "api-docs",
+					"owner": "acme",
+					"full_name": "acme/api-docs"
+				}
+			}
+		},
+		{
+			"method": "POST",
+			"path": "/repos/acme/api/issues/2/dependencies",
+			"body": {
+				"owner": "acme",
+				"repo": "api",
+				"index": 1
+			},
+			"status": 500,
+			"answer": {
+				"message": ""
+			}
+		},
+		{
+			"method": "POST",
+			"path": "/repos/acme/api/issues/2/dependencies",
+			"body": {
+				"owner": "acme",
+				"repo": "api",
+				"index": 999
+			},
+			"status": 404,
+			"answer": {
+				"message": "IsErrIssueNotExist"
+			}
+		},
+		{
+			"method": "POST",
+			"path": "/repos/acme/nodeps/issues",
+			"body": {
+				"title": "In a repository with dependencies off"
+			},
+			"status": 201,
+			"answer": {
+				"id": 4,
+				"number": 1,
+				"user": {
+					"id": 3,
+					"login": "pibot",
+					"full_name": ""
+				},
+				"title": "In a repository with dependencies off",
+				"state": "open",
+				"repository": {
+					"id": 3,
+					"name": "nodeps",
+					"owner": "acme",
+					"full_name": "acme/nodeps"
+				}
+			}
+		},
+		{
+			"method": "POST",
+			"path": "/repos/acme/nodeps/issues/1/dependencies",
+			"body": {
+				"owner": "acme",
+				"repo": "api",
+				"index": 1
+			},
+			"status": 404,
+			"answer": {
+				"message": "The target couldn't be found."
+			}
+		},
+		{
+			"method": "GET",
+			"path": "/repos/acme/api/issues/2",
+			"status": 200,
+			"answer": {
+				"id": 2,
+				"number": 2,
+				"user": {
+					"id": 3,
+					"login": "pibot",
+					"full_name": ""
+				},
+				"title": "Mail a link when an export is done",
+				"state": "open",
+				"repository": {
+					"id": 1,
+					"name": "api",
+					"owner": "acme",
+					"full_name": "acme/api"
+				}
+			}
+		},
+		{
+			"method": "GET",
+			"path": "/repos/acme/api",
+			"status": 200,
+			"answer": {
+				"id": 1,
+				"owner": {
+					"id": 2,
+					"login": "acme",
+					"full_name": ""
+				},
+				"name": "api",
+				"full_name": "acme/api",
+				"internal_tracker": {
+					"enable_issue_dependencies": true
+				}
+			}
+		},
+		{
+			"method": "GET",
+			"path": "/repos/acme/api/issues/2/dependencies?limit=50",
+			"status": 200,
+			"answer": [
+				{
+					"id": 1,
+					"number": 1,
+					"user": {
+						"id": 3,
+						"login": "pibot",
+						"full_name": ""
+					},
+					"title": "Keep an export schedule for each account",
+					"state": "open",
+					"repository": {
+						"id": 1,
+						"name": "api",
+						"owner": "acme",
+						"full_name": "acme/api"
+					}
+				}
+			]
+		},
+		{
+			"method": "GET",
+			"path": "/repos/acme/api/issues/2/blocks?limit=50",
+			"status": 200,
+			"answer": [
+				{
+					"id": 3,
+					"number": 1,
+					"user": {
+						"id": 3,
+						"login": "pibot",
+						"full_name": ""
+					},
+					"title": "Document scheduled exports",
+					"state": "open",
+					"repository": {
+						"id": 2,
+						"name": "api-docs",
+						"owner": "acme",
+						"full_name": "acme/api-docs"
+					}
+				}
+			]
+		},
+		{
+			"method": "GET",
+			"path": "/repos/acme/api-docs/issues/1",
+			"status": 200,
+			"answer": {
+				"id": 3,
+				"number": 1,
+				"user": {
+					"id": 3,
+					"login": "pibot",
+					"full_name": ""
+				},
+				"title": "Document scheduled exports",
+				"state": "open",
+				"repository": {
+					"id": 2,
+					"name": "api-docs",
+					"owner": "acme",
+					"full_name": "acme/api-docs"
+				}
+			}
+		},
+		{
+			"method": "GET",
+			"path": "/repos/acme/api-docs",
+			"status": 200,
+			"answer": {
+				"id": 2,
+				"owner": {
+					"id": 2,
+					"login": "acme",
+					"full_name": ""
+				},
+				"name": "api-docs",
+				"full_name": "acme/api-docs",
+				"internal_tracker": {
+					"enable_issue_dependencies": true
+				}
+			}
+		},
+		{
+			"method": "GET",
+			"path": "/repos/acme/api-docs/issues/1/blocks?limit=50",
+			"status": 200,
+			"answer": []
+		},
+		{
+			"method": "GET",
+			"path": "/repos/acme/api-docs/issues/1/dependencies?limit=50",
+			"status": 200,
+			"answer": [
+				{
+					"id": 2,
+					"number": 2,
+					"user": {
+						"id": 3,
+						"login": "pibot",
+						"full_name": ""
+					},
+					"title": "Mail a link when an export is done",
+					"state": "open",
+					"repository": {
+						"id": 1,
+						"name": "api",
+						"owner": "acme",
+						"full_name": "acme/api"
+					}
+				}
+			]
+		},
+		{
+			"method": "GET",
+			"path": "/repos/acme/api/issues/1",
+			"status": 200,
+			"answer": {
+				"id": 1,
+				"number": 1,
+				"user": {
+					"id": 3,
+					"login": "pibot",
+					"full_name": ""
+				},
+				"title": "Keep an export schedule for each account",
+				"state": "open",
+				"repository": {
+					"id": 1,
+					"name": "api",
+					"owner": "acme",
+					"full_name": "acme/api"
+				}
+			}
+		},
+		{
+			"method": "GET",
+			"path": "/repos/acme/api",
+			"status": 200,
+			"answer": {
+				"id": 1,
+				"owner": {
+					"id": 2,
+					"login": "acme",
+					"full_name": ""
+				},
+				"name": "api",
+				"full_name": "acme/api",
+				"internal_tracker": {
+					"enable_issue_dependencies": true
+				}
+			}
+		},
+		{
+			"method": "GET",
+			"path": "/repos/acme/api/issues/1/dependencies?limit=50",
+			"status": 200,
+			"answer": []
+		},
+		{
+			"method": "GET",
+			"path": "/repos/acme/api/issues/1/blocks?limit=50",
+			"status": 200,
+			"answer": [
+				{
+					"id": 2,
+					"number": 2,
+					"user": {
+						"id": 3,
+						"login": "pibot",
+						"full_name": ""
+					},
+					"title": "Mail a link when an export is done",
+					"state": "open",
+					"repository": {
+						"id": 1,
+						"name": "api",
+						"owner": "acme",
+						"full_name": "acme/api"
+					}
+				}
+			]
+		}
+	]
+}

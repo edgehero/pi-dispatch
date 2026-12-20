@@ -1,0 +1,287 @@
+/**
+ * The host's side of a goal (issue #1310, `INT-ROADMAP-STATE` "Plans", `CONST-TRIGGER-AUTHOR-GATE` "AN OPERATOR START"): the host
+ * that keeps a project's roadmap (it serves the project's roadmap trigger, roadmap-cadence.mjs) takes each plan a person
+ * confirmed, opens its issues with its own forge identity, links what waits on what, places them as that person's own moves, and
+ * then keeps the goal moving. What may be asked and how it is stored is goal-plan.mjs's, which the console shares.
+ *
+ * EACH ISSUE IS MADE AT MOST ONCE. A task is claimed in the record (`taken`) in one compare and set before its forge is asked,
+ * and the audit row is written before that: an answer that does not say the forge refused it (a timeout, a server error, a body
+ * with no number, a host that stopped) leaves the task `unknown`, and a person looks. Nobody asks a forge again whether it would
+ * make the same issue. One after the other, in order, so a later task's text can name the earlier one's number.
+ *
+ * WHOSE IT IS. Each issue's work record says who confirmed it (`openedFor`, `INT-WORK-RECORD`), written from the forge's own
+ * answer by this host alone, as New task's are: that is what lets its follow-ups stand on the person's confirm where the forge
+ * names pi-dispatch's own account as the author (`saidSoOn`, follow-up-start.mjs). No run is named there: a plan starts none.
+ *
+ * WHERE IT GOES. Each made issue is placed at once, as the confirming person's move (written as theirs, audited as theirs, and
+ * for drive a person's say-so in Now): into Now while Now has room under its limit and every task before it went there too,
+ * else into Next, after what is there. Never past the limit.
+ *
+ * KEEP THE GOAL MOVING (the owner's decision of 9 Dec, question 2). While a plan is open, and for 30 days after its confirm at
+ * most, each issue of it that closed lets one more of it into Now once Now has room: the first that still stands in Next, as the
+ * confirming person's placement, the log row naming the plan. One a person moved elsewhere, dropped or pinned is passed over. A
+ * plan whose every issue closed is `done`; one past its days closes by itself. Closing moves nothing back.
+ */
+import { PLAN_TAKEN_MS, endedPlan, issueTextOf, planMoving, tidiedPlan, wordlessTask } from "./goal-plan.mjs";
+import { makeRefused, newItemRef } from "./roadmap-asks.mjs";
+import { memberRepo } from "./roadmap-items.mjs";
+import { planPersonMove } from "./roadmap-person.mjs";
+import { readIsIncomplete } from "./roadmap-collect.mjs";
+import { positionsOf } from "./roadmap-plan.mjs";
+import { workItemOf } from "./work-record.mjs";
+import { ROADMAP_DEFAULTS } from "./projects.mjs";
+
+const iso = (ms) => new Date(ms).toISOString();
+const goalCodeOf = (error) => (typeof error?.code === "string" ? error.code : "error");
+const numberOf = (ref) => Number(/#([1-9][0-9]*)$/.exec(ref)?.[1]);
+const links = (list) => (Array.isArray(list) ? list.filter((r) => typeof r === "string") : []);
+
+/** The plan with task `n` changed by `change`. */
+const withTask = (plan, n, change) => ({ ...plan, tasks: plan.tasks.map((t) => (t.n === n ? change(t) : t)) });
+
+/**
+ * The taker. `plans` is `makePlans`'s; `store` the roadmap store; `projects()` the live parsed projects.json; `makeItem(member,
+ * { title, body })` `{ number, actor?, id? }` and `linkItem(member, number, blocker)` as new-task-forges.mjs says, each throwing
+ * with the HTTP `status` or `notSent`; `work` the work store. `take(project)` never throws for one plan.
+ */
+export function makePlanTaker({ plans, store, projects = () => [], makeItem, linkItem, work, host = "worker", now = Date.now, log = () => {} }) {
+	/** Write `next` over `held`: the new `{ id, raw, plan }`, or null where the plan was not as read (another host has it). */
+	async function put(project, held, next) {
+		const out = await plans.swap(project, held.id, held.raw, next);
+		if (out !== "swapped") {
+			log("plan_unwritten", { project, plan: held.id, outcome: out });
+			return null;
+		}
+		return { id: held.id, raw: JSON.stringify(next), plan: next };
+	}
+
+	/** The audit row, as every roadmap write's: `true` once appended. */
+	function audited(project, row) {
+		try {
+			store.record({ at: iso(now()), project, ...row });
+			return true;
+		} catch (error) {
+			log("roadmap_audit_unwritten", { project, code: goalCodeOf(error) });
+			return false;
+		}
+	}
+
+	/** Its work record says who it was opened for, before anything starts on it: the follow-ups' say-so (`saidSoOn`). */
+	async function noteOpened(member, number, { by, at, actor, title }) {
+		const m = memberRepo(member);
+		const item = workItemOf(m.kind, m.repo, { type: "issue", number });
+		try {
+			const openedFor = { by, at, actor: actor ?? null };
+			const written = await work.update(item, (current) => (current.openedFor ? current : { ...current, type: current.type ?? "issue", openedFor }), { create: true });
+			if (written !== "ok" && written !== "unchanged") log("plan_opened_for_unwritten", { item, code: typeof written === "string" ? written : written?.error ?? "error" });
+		} catch (error) {
+			log("plan_opened_for_unwritten", { item, code: goalCodeOf(error) });
+		}
+		// Its title for the board and the plan's page, which show a task before any run of it ends. Never what anything waits for.
+		await Promise.resolve(work.noteTitle?.(item, title)).catch(() => {});
+	}
+
+	/**
+	 * Put `ref` on the roadmap as the confirming person's move: into Now where `lane` asks for it and Now has room under its limit,
+	 * else at the end of Next. The lane it went to, or null where it could not be placed (the issue stays on the forge, and the plan
+	 * says so).
+	 */
+	async function place(project, entry, plan, task, ref, lane) {
+		const at = now();
+		const nowLimit = entry.roadmap?.nowLimit ?? ROADMAP_DEFAULTS.nowLimit;
+		// Its facts beside the last read's, so a person's move judges it open: no title, no author and no text.
+		try {
+			const prior = await store.items(project);
+			const base = prior && !prior.corrupt && Array.isArray(prior.items) ? prior : { at: iso(at), cut: true, repos: [], items: [] };
+			const before = base.items.find((i) => i?.ref === ref) ?? null;
+			const fact = { ref, member: task.member, kind: "issue", draft: false, updatedAt: at, blockedBy: links(before?.blockedBy), blocks: links(before?.blocks), parent: before?.parent ?? null, children: links(before?.children), closes: [], entered: Number.isFinite(before?.entered) ? before.entered : at };
+			const facts = { ...base, items: [...base.items.filter((i) => i?.ref !== ref), fact] };
+			await store.setItems(project, facts);
+			for (let attempt = 0; attempt < 3; attempt += 1) {
+				const [current, pins] = await Promise.all([store.current(project), store.pins(project)]);
+				if (current?.corrupt) return null;
+				const inNow = (current?.roadmap?.lanes?.now ?? []).filter((r) => r !== ref).length;
+				const to = lane === "now" && inNow < nowLimit ? "now" : "next";
+				const planned = planPersonMove({ project, current, facts, pins: pins ?? {}, ref, lane: to });
+				if (planned.refusal) {
+					log("plan_unplaced", { project, plan: plan.id, ref });
+					return null;
+				}
+				if (planned.unchanged) return positionsOf(current?.roadmap ?? null).get(ref)?.lane ?? to;
+				const change = planned.changes[0];
+				const out = await store.write(project, { roadmap: planned.roadmap, expectedId: planned.expectedId, writer: { kind: "person", by: plan.who.by }, row: { outcome: "applied", kind: "person-move", ref, from: change.from, to: change.to, ask: "plan", plan: plan.id }, now: now(), touched: [ref] });
+				if (out?.outcome === "applied") return to;
+			}
+		} catch (error) {
+			log("plan_unplaced", { project, plan: plan.id, ref, code: goalCodeOf(error) });
+		}
+		return null;
+	}
+
+	/** Make task `n` of the held plan: the held plan after it, or null once another host has it. */
+	async function makeOne(project, entry, held, n) {
+		let h = held;
+		const task = h.plan.tasks.find((t) => t.n === n);
+		const writer = { kind: "person", by: h.plan.who.by };
+		// Claimed first: from here on nobody asks a forge for this task again.
+		h = await put(project, h, withTask(h.plan, n, (t) => ({ ...t, state: "taken" })));
+		if (h === null) return null;
+		const end = async (state, more) => {
+			log(`plan_task_${state}`, { project, plan: h.id, task: n, ...(more.why && { why: more.why }), ...(Number.isSafeInteger(more.status) && { status: more.status }) });
+			// A refused task keeps its words for Try this one again; one not known keeps its title, which a later task's text names it by.
+			return put(project, h, withTask(h.plan, n, (t) => ({ ...(state === "refused" ? t : { ...wordlessTask(t), title: t.title }), state, ...more })));
+		};
+		if (!(Array.isArray(entry.members) && entry.members.includes(task.member))) return end("refused", { why: "member-gone" });
+		if (!audited(project, { outcome: "make", plan: h.id, task: n, member: task.member, writer })) return end("refused", { why: "unrecorded" });
+		const { text, linked } = issueTextOf(task, h.plan.tasks);
+		let got;
+		try {
+			got = await makeItem(task.member, { title: task.title, body: text === "" ? null : text });
+		} catch (error) {
+			const status = Number.isSafeInteger(error?.status) ? error.status : null;
+			const refused = makeRefused(error);
+			audited(project, { outcome: refused ? "make-refused" : "make-unknown", plan: h.id, task: n, member: task.member, ...(status !== null && { status }), writer });
+			if (error?.notSent === true) return end("refused", { why: "no-credential" });
+			if (refused) return end("refused", { why: "forge-refused", ...(status !== null && { status }) });
+			return end("unknown", { why: "no-answer", ...(status !== null && { status }) });
+		}
+		const number = Number(got?.number);
+		const ref = newItemRef(task.member, number);
+		if (ref === null) return end("unknown", { why: "no-answer" });
+		const madeAt = now();
+		audited(project, { outcome: "made", plan: h.id, task: n, ref, member: task.member, writer });
+		// The reference first, the person's words out: they are on the forge now.
+		h = await put(project, h, withTask(h.plan, n, (t) => ({ ...wordlessTask(t), state: "made", ref, madeAt: iso(madeAt), ...(Number.isSafeInteger(got.id) && { id: got.id }), ...(typeof got.actor === "string" && { actor: got.actor }) })));
+		if (h === null) return null;
+		log("plan_task_made", { project, plan: h.id, task: n, item: ref });
+		await noteOpened(task.member, number, { by: h.plan.who.by, at: madeAt, actor: got.actor, title: task.title });
+		// What waits on what, where the forge has a link for it; what it could not write is said, and its text names nothing more.
+		const done = [];
+		const failed = [];
+		for (const k of linked) {
+			const need = h.plan.tasks.find((t) => t.n === k);
+			try {
+				await linkItem(task.member, number, { repo: memberRepo(need.member).repo, number: numberOf(need.ref), ...(Number.isSafeInteger(need.id) && { id: need.id }) });
+				done.push(k);
+			} catch (error) {
+				failed.push({ n: k, ...(Number.isSafeInteger(error?.status) && { status: error.status }) });
+				log("plan_link_failed", { project, plan: h.id, task: n, need: k, status: Number.isSafeInteger(error?.status) ? error.status : null });
+			}
+		}
+		const texted = task.needs.filter((k) => !linked.includes(k));
+		if (done.length + failed.length + texted.length > 0) {
+			h = await put(project, h, withTask(h.plan, n, (t) => ({ ...t, ...(done.length > 0 && { linked: done }), ...(failed.length > 0 && { unlinked: failed }), ...(texted.length > 0 && { texted }) })));
+			if (h === null) return null;
+		}
+		// Into Now only while every task of it before this one went there too: the order is the person's.
+		const earlier = h.plan.tasks.filter((t) => t.n < n && t.state === "made");
+		const lane = await place(project, entry, h.plan, task, ref, earlier.every((t) => t.lane === "now") ? "now" : "next");
+		return put(project, h, withTask(h.plan, n, (t) => ({ ...t, lane, ...(lane !== null && { placedAt: iso(now()) }) })));
+	}
+
+	/** Every task that waits to be made, in order, then the plan open. */
+	async function make(project, entry, held) {
+		let h = await put(project, held, { ...held.plan, state: "making", host, takenAt: iso(now()) });
+		if (h === null) return null;
+		log("plan_taken", { project, plan: h.id });
+		for (const task of h.plan.tasks.filter((t) => t.state === "asked")) {
+			h = await makeOne(project, entry, h, task.n);
+			if (h === null) return null;
+		}
+		const { host: _host, takenAt: _taken, ...rest } = h.plan;
+		return put(project, h, { ...rest, state: "open" });
+	}
+
+	/**
+	 * Keep an open plan moving: what closed of it, done once all of it has, closed past its days, and one more of it into Now for
+	 * each of its issues that closed while Now has room.
+	 */
+	async function keep(project, entry, held) {
+		const at = now();
+		let h = held;
+		if (!planMoving(h.plan, at)) {
+			log("plan_closed", { project, plan: h.id, by: "itself" });
+			return put(project, h, endedPlan(h.plan, "closed", at, { closedBy: null }));
+		}
+		const facts = await store.items(project);
+		// Only a whole read says that an item is not open: one cut short may have missed it.
+		if (!facts || facts.corrupt || !Array.isArray(facts.items) || readIsIncomplete(facts)) return h;
+		const open = new Set(facts.items.map((i) => i?.ref));
+		// And a read made after the issue was: one that began before it existed would not hold it, and say nothing of it.
+		const readAt = Date.parse(facts.at ?? "");
+		const closing = h.plan.tasks.filter((t) => t.state === "made" && !t.closedAt && !open.has(t.ref) && readAt > Date.parse(t.madeAt ?? t.placedAt ?? h.plan.at));
+		if (closing.length > 0) {
+			h = await put(project, h, { ...h.plan, tasks: h.plan.tasks.map((t) => (closing.includes(t) ? { ...t, closedAt: iso(at) } : t)) });
+			if (h === null) return null;
+		}
+		const made = h.plan.tasks.filter((t) => t.state === "made");
+		const waiting = h.plan.tasks.some((t) => t.state === "asked" || t.state === "taken");
+		if (made.length > 0 && !waiting && made.every((t) => t.closedAt)) {
+			log("plan_done", { project, plan: h.id });
+			return put(project, h, endedPlan(h.plan, "done", at));
+		}
+		// One more into Now for each issue of it that closed and has not let one in yet.
+		let credit = made.filter((t) => t.closedAt).length - h.plan.moved.length;
+		while (credit > 0) {
+			const [current, pins] = await Promise.all([store.current(project), store.pins(project)]);
+			if (!current || current.corrupt) return h;
+			const nowLimit = entry.roadmap?.nowLimit ?? ROADMAP_DEFAULTS.nowLimit;
+			if ((current.roadmap?.lanes?.now ?? []).length >= nowLimit) return h;
+			const where = positionsOf(current.roadmap);
+			const moved = new Set(h.plan.moved.map((m) => m.ref));
+			// The first of it that still stands in Next where it was put: one a person moved, dropped or pinned is passed over.
+			const next = made.find((t) => !t.closedAt && !moved.has(t.ref) && where.get(t.ref)?.lane === "next" && !Object.hasOwn(pins ?? {}, t.ref));
+			if (!next) return h;
+			const planned = planPersonMove({ project, current, facts, pins: pins ?? {}, ref: next.ref, lane: "now" });
+			if (planned.refusal || planned.unchanged) return h;
+			const out = await store.write(project, { roadmap: planned.roadmap, expectedId: planned.expectedId, writer: { kind: "person", by: h.plan.who.by }, row: { outcome: "applied", kind: "person-move", ref: next.ref, from: "next", to: "now", ask: "plan", plan: h.id, moving: true }, now: now(), touched: [next.ref] });
+			if (out?.outcome !== "applied") return h;
+			log("plan_moved", { project, plan: h.id, item: next.ref });
+			h = await put(project, h, { ...h.plan, moved: [...h.plan.moved, { ref: next.ref, at: iso(now()) }], tasks: h.plan.tasks.map((t) => (t.n === next.n ? { ...t, lane: "now" } : t)) });
+			if (h === null) return null;
+			credit -= 1;
+		}
+		return h;
+	}
+
+	/** One plan of `project`, as it stands. */
+	async function one(project, entry, row) {
+		const at = now();
+		const tidy = tidiedPlan(row.plan, at);
+		if (tidy !== row.plan) {
+			if (tidy?.state === "expired") log("plan_expired", { project, plan: row.id });
+			await plans.swap(project, row.id, row.raw, tidy);
+			return;
+		}
+		let held = row;
+		const p = held.plan;
+		if (p.state === "making") {
+			if (at - Date.parse(p.takenAt ?? p.at) <= PLAN_TAKEN_MS) return;
+			// The host that took it went quiet: what it was asking a forge is not known, and is never asked again.
+			log("plan_taken_stale", { project, plan: held.id, host: p.host ?? null });
+			held = await put(project, held, { ...p, state: "open", tasks: p.tasks.map((t) => (t.state === "taken" ? { ...wordlessTask(t), title: t.title, state: "unknown", why: "host-stopped" } : t)) });
+			if (held === null) return;
+		}
+		if (held.plan.state === "asked" || (held.plan.state === "open" && held.plan.tasks.some((t) => t.state === "asked"))) {
+			held = await make(project, entry, held);
+			if (held === null) return;
+		}
+		if (held.plan.state === "open") await keep(project, entry, held);
+	}
+
+	return {
+		/** Take and keep each plan of `project`, a host that keeps its roadmap; never throws for one plan. */
+		async take(project) {
+			const entry = (projects() ?? []).find((p) => p.id === project);
+			if (!entry?.roadmap || entry.roadmap.mode === "off") return;
+			for (const row of await plans.rows(project)) {
+				if (row.plan === null) continue;
+				try {
+					await one(project, entry, row);
+				} catch (error) {
+					log("plan_failed", { project, plan: row.id, code: goalCodeOf(error) });
+				}
+			}
+		},
+	};
+}

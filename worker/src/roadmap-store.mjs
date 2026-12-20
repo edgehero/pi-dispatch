@@ -27,6 +27,10 @@
  *   - `roadmap:<p>:asks`     a person's asks of the host that keeps the roadmap (issue #1294, roadmap-asks.mjs): add an
  *                            item the last read does not hold, or make a new issue and add it; a hash of ask id to the
  *                            ask, the whole key expiring 30 minutes after its last write;
+ *   - `roadmap:<p>:plans`    a person's goals as several tasks (issue #1310, goal-plan.mjs): a hash of plan id to the plan
+ *                            record, its issues, their order and places, who confirmed it and its state, and the goal's words
+ *                            (operators only); a task's own words only until its issue is made. A plan is kept 30 days after
+ *                            it ended, at most 20 a project;
  *   - `roadmap:<p>:answers`  what was chosen for each request that no longer waits (issue #1242), by when: its digest
  *                            (`roadmapRequestId`), `apply` or `keep`, and a role, for 35 days. No name and no text. Its project's
  *                            council reads there what the person chose;
@@ -118,7 +122,7 @@ export const ROADMAP_ANSWERS_MAX = 200;
 /** How long one write may hold the lock. */
 export const ROADMAP_LOCK_MS = 10_000;
 
-export const roadmapKeys = (p) => ({ roadmap: `roadmap:${p}`, id: `roadmap:${p}:id`, proposal: `roadmap:${p}:proposal`, pins: `roadmap:${p}:pins`, last: `roadmap:${p}:last`, log: `roadmap:${p}:log`, items: `roadmap:${p}:items`, answers: `roadmap:${p}:answers`, placed: `roadmap:${p}:placed`, view: `roadmap:${p}:view`, asks: `roadmap:${p}:asks`, claims: `roadmap:${p}:drive:claims`, lock: `roadmap-lock:${p}` });
+export const roadmapKeys = (p) => ({ roadmap: `roadmap:${p}`, id: `roadmap:${p}:id`, proposal: `roadmap:${p}:proposal`, pins: `roadmap:${p}:pins`, last: `roadmap:${p}:last`, log: `roadmap:${p}:log`, items: `roadmap:${p}:items`, answers: `roadmap:${p}:answers`, placed: `roadmap:${p}:placed`, view: `roadmap:${p}:view`, asks: `roadmap:${p}:asks`, plans: `roadmap:${p}:plans`, claims: `roadmap:${p}:drive:claims`, lock: `roadmap-lock:${p}` });
 /** The set of every central list's id. */
 export const ROADMAP_LISTS_KEY = "roadmap-lists";
 /** A central list's keys (`l` a list id): a project's record, pins, log and placed hash under the list's own prefix, and no drive claims. */

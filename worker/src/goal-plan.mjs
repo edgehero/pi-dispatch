@@ -1,0 +1,333 @@
+/**
+ * A goal as several tasks (issue #1310, the WorkGoal card, `REQ-NEW-TASK` "A goal", `INT-ROADMAP-STATE` "Plans"): what a person
+ * may ask for, the plan record as it is stored, where each task goes on the roadmap and the text each issue opens with. A leaf
+ * the console bundles: no forge client here. The host's side, which opens the issues, links and places them and keeps the goal
+ * moving, is goal-plan-taker.mjs.
+ *
+ *   roadmap:<p>:plans   HASH   plan id to the plan record, JSON (`planOf`), every write one compare and set of that field
+ *
+ * A PLAN IS ITS OWN ASK. The console's confirm writes the record `asked`, with the person's words for each task; the host that
+ * keeps the project's roadmap (roadmap-cadence.mjs, "only the serving host") claims it in one compare and set (`making`), opens
+ * the issues one after the other, each claimed before its forge is asked, and leaves it `open`. Then it is `done` once every
+ * issue it made has closed, or `closed` by a person, or by itself `PLAN_MOVING_MS` after its confirm. One no host takes within
+ * `PLAN_ASK_MS` is `expired`: nothing was made.
+ *
+ * THE PERSON'S WORDS ARE TRANSIENT, as a New task's are, but for the goal itself. A task's title and text are kept only until
+ * its issue is made, or said not known (then they are the forge's, or a person looks there); a refused task's are kept for
+ * Try this one again until the plan ends. The goal's words stay with the record, for operators only (`REQ-CONSOLE-SECURITY`).
+ *
+ * STARTS NOTHING, ADDS NO LABEL (the owner's decisions of 15 Dec). A plan opens issues and places them on the roadmap as the
+ * confirming person's own moves; the roadmap's drive or a person starts each, as for any item a person put in Now.
+ */
+import { randomBytes } from "node:crypto";
+import { TOKEN_NAME_RE } from "./console-tokens.mjs";
+import { isProjectId } from "./project-id.mjs";
+import { holdsTokenShape } from "./redact-secrets.mjs";
+import { memberRepo } from "./roadmap-items.mjs";
+import { ROADMAP_REF_RE } from "./roadmap-plan.mjs";
+import { roadmapKeys } from "./roadmap-store.mjs";
+import { unseenIn } from "./roadmap-asks.mjs";
+
+/** The most tasks one goal has (the owner's decision of 15 Dec). */
+export const PLAN_TASKS_MAX = 8;
+/** A goal's words, a task's title and a task's text, in characters (issue #1310's bounds). */
+export const PLAN_GOAL_MAX = 600;
+export const PLAN_TITLE_MAX = 120;
+export const PLAN_TEXT_MAX = 4000;
+/** An issue's whole text, with what it needs under it, in bytes: what a roadmap's new item takes (`ROADMAP_ASK_BODY_MAX_BYTES`). */
+export const PLAN_ISSUE_MAX_BYTES = 8192;
+/** How long a plan keeps the goal moving after its confirm, at most; then it closes by itself. */
+export const PLAN_MOVING_MS = 30 * 86_400_000;
+/** How long a host has to take a plan; and how long one that took it has to say what became of it. */
+export const PLAN_ASK_MS = 15 * 60_000;
+export const PLAN_TAKEN_MS = 15 * 60_000;
+/** How long a plan that ended (done, closed, expired) is kept, for the Roadmap to say how it ended. */
+export const PLAN_KEEP_MS = 30 * 86_400_000;
+/** The most plans one project keeps; one that ended makes room for a new one, oldest first. */
+export const PLANS_MAX = 20;
+/** The most moves one plan records that it made by itself (one a task at most). */
+export const PLAN_MOVED_MAX = PLAN_TASKS_MAX;
+
+/** Where a plan stands. */
+export const PLAN_STATES = Object.freeze(["asked", "making", "open", "done", "closed", "expired"]);
+/** The states a plan has ended in: nothing of it moves by itself any more. */
+export const PLAN_ENDED = Object.freeze(["done", "closed", "expired"]);
+/** Where a task stands: `asked` (to be made), `taken` (its forge is being asked), then made, not known or refused. */
+export const PLAN_TASK_STATES = Object.freeze(["asked", "taken", "made", "unknown", "refused"]);
+/**
+ * Why a task was not made, or its making is not known, a closed word each:
+ *   member-gone     its repository left the project since the confirm
+ *   no-credential   the host could not reach the forge with its own identity, so nothing was sent
+ *   forge-refused   the forge said no (`status`)
+ *   no-answer       the forge gave no answer that says whether it made the issue (`status` where it gave one)
+ *   host-stopped    the host that took it stopped before it said
+ *   unrecorded      the roadmap's audit file could not be written, so nothing was sent
+ */
+export const PLAN_TASK_WHY = Object.freeze(["member-gone", "no-credential", "forge-refused", "no-answer", "host-stopped", "unrecorded"]);
+/** Who closed a plan by no person's press: it ran out of days. */
+export const PLAN_CLOSED_BY_ITSELF = "itself";
+/** Through which surface a person confirmed it: New task, or the fleet chat's card. */
+export const PLAN_VIA = Object.freeze(["new-task", "chat"]);
+/** The forges a task's "blocked by" link is written on; elsewhere, and between two forges, it stands in the text. */
+export const PLAN_LINK_FORGES = Object.freeze(["github", "forgejo"]);
+
+const PLAN_ID_RE = /^[a-f0-9]{16}$/;
+const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
+const plain = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+const iso = (ms) => new Date(ms).toISOString();
+const isIso = (v) => typeof v === "string" && Number.isFinite(Date.parse(v));
+const chars = (s) => [...s].length;
+
+export const plansKey = (project) => roadmapKeys(project).plans;
+export const newPlanId = () => randomBytes(8).toString("hex");
+export const isPlanId = (v) => typeof v === "string" && PLAN_ID_RE.test(v);
+
+// ---- what a person may ask for ------------------------------------------------------------------------------------------------
+
+/** A date as `YYYY-MM-DD` that is one, or null. */
+export function planDateOf(value) {
+	const m = DATE_RE.exec(typeof value === "string" ? value.trim() : "");
+	if (!m) return null;
+	const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+	return d.getUTCFullYear() === Number(m[1]) && d.getUTCMonth() === Number(m[2]) - 1 && d.getUTCDate() === Number(m[3]) ? m[0] : null;
+}
+
+/**
+ * A goal as a person wrote it, held to what a plan takes: `{ goal, by, tasks }` (each task `{ n, title, member, needs, text }`,
+ * `needs` the earlier tasks' numbers, in order) or `{ refusal }`, a sentence that names the task and the field and never echoes
+ * a word. `members` the project's repositories on a forge (a folder takes no issue). Its words hold no character nobody sees
+ * and nothing that looks like a key, since every run on the issues reads them (issue #1242) and the forge keeps them.
+ */
+export function goalOf({ goal, by = null, tasks }, { members }) {
+	const words = typeof goal === "string" ? goal.replace(/\r\n?/g, "\n").trim() : null;
+	if (words === null || words === "") return { refusal: "say the goal in a sentence or a few" };
+	if (chars(words) > PLAN_GOAL_MAX) return { refusal: `the goal holds ${chars(words)} characters; it may hold ${PLAN_GOAL_MAX}` };
+	if (/\p{Cc}/u.test(words.replace(/[\n\t]/g, ""))) return { refusal: "the goal holds a control character" };
+	const unseenGoal = unseenIn("The goal", words);
+	if (unseenGoal !== null) return { refusal: unseenGoal };
+	if (holdsTokenShape(words)) return { refusal: "the goal holds what looks like a key, so nothing was made: take it out" };
+	const date = by === null || by === undefined || by === "" ? null : planDateOf(by);
+	if (by !== null && by !== undefined && by !== "" && date === null) return { refusal: "By must be a date, as 2027-01-15, or nothing" };
+	if (!Array.isArray(tasks) || tasks.length === 0) return { refusal: "a goal has at least one task" };
+	if (tasks.length > PLAN_TASKS_MAX) return { refusal: `a goal has at most ${PLAN_TASKS_MAX} tasks; this one has ${tasks.length}` };
+	const forge = new Set((Array.isArray(members) ? members : []).filter((m) => memberRepo(m) !== null));
+	if (forge.size === 0) return { refusal: "the project has no repository on a forge, so no issue can be opened" };
+	const out = [];
+	for (const [i, t] of tasks.entries()) {
+		const n = i + 1;
+		const name = `Task ${n}`;
+		if (!plain(t)) return { refusal: `${name} is not a task` };
+		const title = typeof t.title === "string" ? t.title.trim() : "";
+		if (title === "" || chars(title) > PLAN_TITLE_MAX || /\p{Cc}/u.test(title)) return { refusal: `${name}'s title must be one line of 1 to ${PLAN_TITLE_MAX} characters` };
+		if (typeof t.member !== "string" || !forge.has(t.member)) return { refusal: `${name}'s repository is not one of the project's on a forge` };
+		const text = t.text === undefined || t.text === null ? "" : typeof t.text === "string" ? t.text.replace(/\r\n?/g, "\n").trim() : null;
+		if (text === null || chars(text) > PLAN_TEXT_MAX) return { refusal: `${name}'s text must be at most ${PLAN_TEXT_MAX} characters` };
+		if (/\p{Cc}/u.test(text.replace(/[\n\t]/g, ""))) return { refusal: `${name}'s text holds a control character; it may hold line breaks and tabs` };
+		const unseen = unseenIn(`${name}'s title`, title) ?? unseenIn(`${name}'s text`, text);
+		if (unseen !== null) return { refusal: unseen };
+		if (holdsTokenShape(title) || holdsTokenShape(text)) return { refusal: `${name}'s ${holdsTokenShape(title) ? "title" : "text"} holds what looks like a key, so nothing was made: take it out` };
+		const needs = t.needs === undefined || t.needs === null ? [] : t.needs;
+		if (!Array.isArray(needs) || needs.some((x) => !Number.isSafeInteger(x) || x < 1 || x >= n) || new Set(needs).size !== needs.length) return { refusal: `${name} may need only tasks before it, each once` };
+		out.push({ n, title, member: t.member, needs: [...needs].sort((a, b) => a - b), text });
+	}
+	return { goal: words, by: date, tasks: out };
+}
+
+// ---- where each task goes, and what its text says ------------------------------------------------------------------------------
+
+/**
+ * Where a goal's tasks go, in order: the first ones into Now while it has room, up to `nowLimit` (counted with what Now holds,
+ * `nowCount`), the rest into Next, after what is there. Never past the limit: a full Now puts every one into Next.
+ */
+export function planLanes(count, { nowCount, nowLimit }) {
+	const room = Math.max(0, (Number.isSafeInteger(nowLimit) ? nowLimit : 0) - (Number.isSafeInteger(nowCount) ? nowCount : 0));
+	return Array.from({ length: count }, (_, i) => (i < room ? "now" : "next"));
+}
+
+/** An issue's short name for another issue's text: `#12` on the same repository, `owner/repo#12` on another, with its forge on another. */
+const FORGE_NAMES = Object.freeze({ github: "GitHub", gitlab: "GitLab", forgejo: "Forgejo", azure: "Azure DevOps" });
+export function needName(from, ref) {
+	const m = /^(github|gitlab|forgejo|azure):(.+)#([1-9][0-9]*)$/.exec(String(ref ?? ""));
+	if (!m) return null;
+	const own = memberRepo(from);
+	const [, kind, path, number] = m;
+	// An Azure DevOps work item belongs to its project, which is the first part of the member.
+	const ownPath = own?.kind === "azure" ? own.repo.split("/")[0] : own?.repo;
+	if (own !== null && own.kind === kind && ownPath.toLowerCase() === path.toLowerCase()) return `#${number}`;
+	return own !== null && own.kind === kind ? `${path}#${number}` : `${path}#${number} on ${FORGE_NAMES[kind]}`;
+}
+
+/** Whether a need of `task` on made task `need` is a forge's "blocked by" link rather than words: both on one forge that has it. */
+export const linkable = (task, need) => {
+	const a = memberRepo(task.member);
+	const b = memberRepo(need.member);
+	return a !== null && b !== null && a.kind === b.kind && PLAN_LINK_FORGES.includes(a.kind) && need.state === "made" && typeof need.ref === "string" && (a.kind !== "github" || Number.isSafeInteger(need.id));
+};
+
+/**
+ * The text task `task` opens with: the person's text, and under it what it needs that no link says (`Needs #12`): on GitLab and
+ * Azure DevOps, between two forges, and of a task whose issue nobody knows, which is named by its number in the goal and its title.
+ * `tasks` the plan's tasks as they stand when it is made. `{ text, linked }`, `linked` the needs left to a link.
+ */
+export function issueTextOf(task, tasks) {
+	const said = [];
+	const linked = [];
+	for (const n of task.needs) {
+		const need = tasks.find((t) => t.n === n);
+		if (need === undefined) continue;
+		if (linkable(task, need)) linked.push(n);
+		else if (need.state === "made") said.push(needName(task.member, need.ref));
+		else said.push(`task ${n} of this goal, "${need.title ?? "not known"}", whose issue is not known`);
+	}
+	const line = said.length === 0 ? null : `Needs ${said.length === 1 ? said[0] : `${said.slice(0, -1).join(", ")} and ${said.at(-1)}`}`;
+	const text = [task.text ?? "", ...(line === null ? [] : [line])].filter((s) => s !== "").join("\n\n");
+	return { text, linked };
+}
+
+// ---- the record --------------------------------------------------------------------------------------------------------------
+
+/**
+ * A new plan's record, as the console's confirm writes it: `asked`, with the person's words for each task. `who` the token that
+ * confirmed it (`by`) and through which surface (`via`).
+ */
+export function askedPlan({ id, project, goal, by, tasks, who, at }) {
+	return {
+		v: 1, id, project, goal, by: by ?? null,
+		who: { by: who.by, via: who.via ?? "new-task" },
+		at: iso(at), until: iso(at + PLAN_MOVING_MS), state: "asked",
+		tasks: tasks.map((t) => ({ n: t.n, member: t.member, needs: t.needs, state: "asked", title: t.title, text: t.text })),
+		moved: [],
+	};
+}
+
+const TASK_KEYS = new Set(["n", "member", "needs", "state", "title", "text", "ref", "id", "actor", "lane", "placedAt", "closedAt", "why", "status", "linked", "unlinked", "texted", "madeAt", "again"]);
+
+/** A task of a stored record, rebuilt, or null. */
+function taskOf(t, i, ended) {
+	if (!plain(t) || Object.keys(t).some((k) => !TASK_KEYS.has(k)) || t.n !== i + 1 || typeof t.member !== "string" || memberRepo(t.member) === null || !PLAN_TASK_STATES.includes(t.state)) return null;
+	if (!Array.isArray(t.needs) || t.needs.some((x) => !Number.isSafeInteger(x) || x < 1 || x > i)) return null;
+	if (t.ref !== undefined && !ROADMAP_REF_RE.test(t.ref)) return null;
+	if ((t.state === "made") !== (typeof t.ref === "string")) return null;
+	if (t.why !== undefined && !PLAN_TASK_WHY.includes(t.why)) return null;
+	// A plan that ended keeps no task's words; before that, a task to be made, being made or refused has them all.
+	if (ended ? t.text !== undefined : ["asked", "taken", "refused"].includes(t.state) && (typeof t.title !== "string" || typeof t.text !== "string")) return null;
+	if (t.title !== undefined && typeof t.title !== "string") return null;
+	if (t.lane !== undefined && t.lane !== null && !["now", "next"].includes(t.lane)) return null;
+	return t;
+}
+
+/** A plan as stored, read back: the record, or null for one this release does not read (left alone, never acted on). */
+export function planOf(text) {
+	let p;
+	try {
+		p = typeof text === "string" ? JSON.parse(text) : null;
+	} catch {
+		return null;
+	}
+	if (!plain(p) || p.v !== 1 || !isPlanId(p.id) || !isProjectId(p.project) || !PLAN_STATES.includes(p.state)) return null;
+	if (typeof p.goal !== "string" || chars(p.goal) > PLAN_GOAL_MAX || !isIso(p.at) || !isIso(p.until)) return null;
+	if (p.by !== null && planDateOf(p.by) === null) return null;
+	if (!plain(p.who) || !TOKEN_NAME_RE.test(p.who.by ?? "") || !PLAN_VIA.includes(p.who.via)) return null;
+	if (!Array.isArray(p.tasks) || p.tasks.length === 0 || p.tasks.length > PLAN_TASKS_MAX || p.tasks.some((t, i) => taskOf(t, i, PLAN_ENDED.includes(p.state)) === null)) return null;
+	if (!Array.isArray(p.moved) || p.moved.length > PLAN_MOVED_MAX || p.moved.some((m) => !plain(m) || !ROADMAP_REF_RE.test(m.ref ?? "") || !isIso(m.at))) return null;
+	return p;
+}
+
+/** A task without the person's words: what is kept once its issue is made or not known. */
+export const wordlessTask = (t) => {
+	const { title, text, ...rest } = t;
+	return rest;
+};
+
+/**
+ * A plan that ends now (`done`, `closed`, `expired`), with what that says (`closedBy` for a close): every task's words go, a
+ * refused one's too, since nothing can try it again from then on. Its issues and their places stay as they are.
+ */
+export const endedPlan = (p, state, at, more = {}) => ({ ...p, state, endedAt: iso(at), ...more, tasks: p.tasks.map(wordlessTask) });
+
+/** The plan's issues, in order: `{ n, ref, lane, closedAt }` of each task that was made. */
+export const planIssues = (plan) => plan.tasks.filter((t) => t.state === "made").map((t) => ({ n: t.n, ref: t.ref, lane: t.lane ?? null, closedAt: t.closedAt ?? null }));
+/** How many of a plan's issues have closed, and of how many tasks. */
+export const planCounts = (plan) => ({ done: plan.tasks.filter((t) => t.state === "made" && t.closedAt).length, made: plan.tasks.filter((t) => t.state === "made").length, tasks: plan.tasks.length });
+/** Whether a plan still moves its next issue into Now by itself. */
+export const planMoving = (plan, at) => plan.state === "open" && at <= Date.parse(plan.until);
+
+/**
+ * What tidying does to a plan at `at`: one asked past `PLAN_ASK_MS` expires (no host took it; nothing was made, and its words
+ * go), one that ended past `PLAN_KEEP_MS` goes (null); else the plan itself.
+ */
+export function tidiedPlan(p, at) {
+	if (p.state === "asked" && at - Date.parse(p.at) > PLAN_ASK_MS) return endedPlan(p, "expired", at);
+	if (PLAN_ENDED.includes(p.state) && at - Date.parse(p.endedAt ?? p.at) > PLAN_KEEP_MS) return null;
+	return p;
+}
+
+/**
+ * KEYS: the plans hash. ARGV: plan id, the value it must hold now ("" for none), the value to set ("" to delete), the most plans
+ * it holds. 1 when swapped, 0 when the plan is not as read, -1 when a new plan finds it full.
+ */
+const SWAP_SCRIPT = `
+local cur = redis.call('HGET', KEYS[1], ARGV[1])
+if (cur or '') ~= ARGV[2] then return 0 end
+if ARGV[3] == '' then
+  redis.call('HDEL', KEYS[1], ARGV[1])
+else
+  if not cur and redis.call('HLEN', KEYS[1]) >= tonumber(ARGV[4]) then return -1 end
+  redis.call('HSET', KEYS[1], ARGV[1], ARGV[3])
+end
+return 1`;
+
+/**
+ * The plans of every project over one Valkey client (`hgetall`, `eval`). `rows(p)` each stored plan as `{ id, raw, plan }`
+ * (`plan` null for one this release does not read), newest first; `swap(p, id, raw, next)` the one write, `"swapped"`, `"lost"`
+ * (not as read) or `"full"`; `add(p, plan)` tidies first (an ended plan past its keep goes, and while the key is full the oldest
+ * ended one makes room) and adds it. Throws only on infrastructure.
+ */
+export function makePlans({ redis, now = Date.now }) {
+	async function rows(p) {
+		const hash = (await redis.hgetall(plansKey(p))) ?? {};
+		return Object.entries(hash).map(([id, raw]) => ({ id, raw, plan: planOf(raw) })).sort((a, b) => Date.parse(b.plan?.at ?? "") - Date.parse(a.plan?.at ?? ""));
+	}
+	async function swap(p, id, raw, next) {
+		const got = Number(await redis.eval(SWAP_SCRIPT, 1, plansKey(p), id, raw ?? "", next === null ? "" : JSON.stringify(next), String(PLANS_MAX)));
+		return got === 1 ? "swapped" : got === -1 ? "full" : "lost";
+	}
+	async function tidy(p) {
+		const at = now();
+		for (const row of await rows(p)) {
+			if (row.plan === null) continue;
+			const next = tidiedPlan(row.plan, at);
+			if (next !== row.plan) await swap(p, row.id, row.raw, next);
+		}
+	}
+	return {
+		rows,
+		swap,
+		tidy,
+		/** One plan, or null: `{ id, raw, plan }`. */
+		async one(p, id) {
+			const raw = await redis.hget(plansKey(p), id);
+			return raw === null || raw === undefined ? null : { id, raw, plan: planOf(raw) };
+		},
+		async add(p, plan) {
+			if (planOf(JSON.stringify(plan)) === null) throw Object.assign(new Error("a plan that does not read back"), { code: "invalid" });
+			await tidy(p);
+			let out = await swap(p, plan.id, "", plan);
+			while (out === "full") {
+				const ended = (await rows(p)).filter((r) => r.plan !== null && PLAN_ENDED.includes(r.plan.state)).at(-1);
+				if (!ended) break;
+				await swap(p, ended.id, ended.raw, null);
+				out = await swap(p, plan.id, "", plan);
+			}
+			return out === "swapped" ? { outcome: "added", plan } : { outcome: out };
+		},
+	};
+}
+
+/** Whether `ref` is one of a plan's issues, and which plan: the open or newest one that holds it, by `rows`. */
+export function planOfRef(plans, ref) {
+	const holding = (Array.isArray(plans) ? plans : []).filter((p) => p !== null && p.tasks.some((t) => t.ref === ref));
+	return holding.find((p) => !PLAN_ENDED.includes(p.state)) ?? holding[0] ?? null;
+}
+
+export { iso as planIso };
