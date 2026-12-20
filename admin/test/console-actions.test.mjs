@@ -8322,6 +8322,23 @@ test("New automation through the real pipeline: a person's add previews in words
   assert.equal(refused.json().field, "maxTurns", "said under the field it names");
 });
 
+test("the Edit tab's change and New automation say a model this host's ChatGPT sign-in does not offer, a line and no refusal (#1359, #1252)", async () => {
+  const { paths } = deployment();
+  writeFileSync(paths.triggersPath, `${JSON.stringify({ triggers: [{ on: { type: "comment", phrase: "@pi" }, run: { kind: "github", flow: "fix" } }] }, null, 2)}\n`);
+  const triggerEnvironment = createTriggerEnvironmentActions({ paths, env: { PI_EGRESS: "0" }, now: () => T0 });
+  const c = await start({ paths, a: { triggerEnvironment, catalogHeld: () => [{ provider: "openai", kind: "subscription" }] } });
+  const line = /openai\/gpt-5\.4-mini is not offered by the ChatGPT sign-in openai is bound to on this console's host/;
+  const pageDigest = triggerEntryDigest(JSON.parse(read(paths.triggersPath)).triggers[0]);
+  const edit = await c.act("trigger-environment-edit", { index: 0, pageDigest, provider: "openai", model: "gpt-5.4-mini" });
+  assert.equal(edit.status, 200, edit.text);
+  assert.match(edit.json().summary.join("\n"), line);
+  const add = await c.act("automation-add", { trigger: { kind: "label", labels: ["x"], flow: "f", provider: "openai", model: "gpt-5.4-mini" } });
+  assert.equal(add.status, 200, add.text);
+  assert.match(add.json().summary.join("\n"), line);
+  const offered = await c.act("trigger-environment-edit", { index: 0, pageDigest, provider: "openai", model: "gpt-5.6-luna" });
+  assert.doesNotMatch(offered.json().summary.join("\n"), /not offered/);
+});
+
 test("a person's change that changes nothing reads as no change through the real pipeline, with nothing to confirm", async () => {
   const { paths } = deployment();
   const original = { triggers: [{ on: { type: "comment", phrase: "@pi" }, run: { kind: "github", flow: "fix", models: ["anthropic/claude-haiku-4-5"] } }] };

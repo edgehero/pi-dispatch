@@ -4102,7 +4102,12 @@ const triggerEnvironmentActions = [{
   async preview(body, ctx) {
     const params = Object.fromEntries(TRIGGER_ENVIRONMENT_EDIT_FIELDS.map((key) => [key, body[key]]).filter(([, value]) => value !== undefined));
     const out = await ctx.a.triggerEnvironment.preview(params, { surface: "console", role: ctx.session?.role, name: ctx.session?.name });
-    return out.plan ? withFollowUpCost({ ...out, diff: diffHtmlOf(out.beforeText, out.afterText, { file: out.target }) }, ctx) : out;
+    if (!out.plan) return out;
+    // Issue #1359 (the WorkAutomationEdit card): a model the change names that this host's ChatGPT sign-in does not offer is said,
+    // a line and never a refusal, since bindings are per host (#1252): its main model, its lists and its pool's candidates.
+    const refs = [...(typeof params.provider === "string" && typeof params.model === "string" ? [`${params.provider}/${params.model}`] : []), ...(Array.isArray(params.models) ? params.models : []), ...(Array.isArray(params.fallbackModels) ? params.fallbackModels : []), ...(Array.isArray(params.modelSelection?.candidates) ? params.modelSelection.candidates : [])];
+    const notes = catalogNotesOf(refs, ctx);
+    return withFollowUpCost({ ...out, ...(notes.length === 0 ? {} : { summary: [...out.summary, ...notes] }), diff: diffHtmlOf(out.beforeText, out.afterText, { file: out.target }) }, ctx);
   },
   apply(entry, ctx) {
     if (!followUpCostHolds(entry?.payload?.cost, ctx)) return { invalid: FOLLOW_UP_COST_MOVED };
