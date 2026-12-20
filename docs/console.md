@@ -4086,7 +4086,7 @@ describes tested exact package compatibility, not vendor endorsement. No read st
 Watch (`/automation/watch`) is the WorkWatchLearn card's first page, under the Automations head: **Sources**, how each is signed
 or read, its last delivery, how many it takes a day and what it held back (in a cooldown, over a cap); whether its secret is set
 is not known there, since doctor checks it on the machine that receives. No count is kept yet of what a source refused (unsigned
-or malformed), and the card says so. **Watch rules**, what each starts, its findings today against its daily cap and the
+or malformed), and the page says so. **Watch rules**, what each starts, its findings today against its daily cap and the
 cooldowns running (the store's own counters, read and never written), and what it held back. A rule's name opens **its
 findings**, the newest 20, each with its decision and how sure it was, what it led to (its issue, its job, or nothing) and its
 cooldown. A finding is named by its fingerprint's fields for an operator; those are an event's words, so a viewer reads its

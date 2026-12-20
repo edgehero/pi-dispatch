@@ -129,9 +129,12 @@ export async function loadWatchData(store, query, { board = false, privateRead =
       out.board = privateRead ? kept : publicBoardSummary(kept);
       if (query.finding) {
         out.finding = finding;
-        if (out.finding?.ruleId && out.finding.ruleId !== query.rule) throw new Error("finding belongs to another rule");
-        out.trace = privateRead ? trace : rows(trace).map(publicWatchTrace);
-        if (privateRead) { const name = findingName(out.finding, rule); if (name !== null) out.names[query.finding] = name; }
+        // A finding of another rule is not drawn under this one's board: the page says whose it is, and nothing of it is read on.
+        if (out.finding?.ruleId && out.finding.ruleId !== query.rule) { out.elsewhere = WATCH_RULE_ID_RE.test(out.finding.ruleId) ? out.finding.ruleId : null; out.finding = null; out.trace = []; }
+        else {
+          out.trace = privateRead ? trace : rows(trace).map(publicWatchTrace);
+          if (privateRead) { const name = findingName(out.finding, rule); if (name !== null) out.names[query.finding] = name; }
+        }
         if (!privateRead && out.finding) out.finding = Object.fromEntries(["id", "ruleId", "source", "fingerprint", "count", "severity", "status", "reason", "runId", "createdAt", "dueAt", "decision"].filter((key) => out.finding[key] !== undefined).map((key) => [key, out.finding[key]]));
       }
       // The issue drawn: the opened finding's where it keeps one, else the newest of the rule's that does.
@@ -462,6 +465,7 @@ export function watchFinding(view) {
   if (unavailable(data) || !view.query?.finding) return null;
   const f = data.finding;
   const rule = ruleOf(data, view.query.rule);
+  if (!f && data.elsewhere !== undefined) return cardHtml({ title: "This finding is another rule's", body: html`<p class="wf-say"><span>It is not one of ${rule?.name ?? view.query.rule}'s findings.${data.elsewhere ? html` <a class="link" href="${boardHref(data.elsewhere, view.query.finding)}">Open it under ${data.elsewhere}'s board</a>.` : null}</span></p>` });
   if (!f) return cardHtml({ title: "This finding is not kept", body: html`<p class="wf-say"><span>Findings are kept 7 days. <a class="link" href="${watchHref(view.query.rule)}">The rule's findings</a> lists those there are.</span></p>` });
   const at = instant(f.createdAt);
   const trace = rows(data.trace).map(publicWatchTrace);
@@ -565,6 +569,18 @@ export function watchBoard(view) {
 /** What the issue says it is now, from the mapping the worker keeps. */
 const ISSUE_NOW = Object.freeze({ pending: "being opened: whether the forge has it is not known yet", mapped: "open", closed: "closed after its quiet time; the next event opens it again" });
 
+/**
+ * When the issue closes by itself: after the quiet time it was opened with, which the worker keeps on its mapping, and only while
+ * the rule's file still asks the same, since the sweep closes it only then (`makeWatchClosePolicy`). Without a mapping read, the
+ * file's own.
+ */
+function closesText(issue, rule) {
+  const kept = issue ? issue.closeAfterMs : rule.issue?.closeAfterMs ?? null;
+  if (!kept) return "never by itself: no quiet time was set when it opened";
+  if (issue && rule.issue?.closeAfterMs !== kept) return `not by itself: it opened with ${spanText(kept)} of quiet, and its rule asks ${rule.issue?.closeAfterMs ? spanText(rule.issue.closeAfterMs) : "none"} now`;
+  return `after ${spanText(kept)} with no new event`;
+}
+
 /** How the rule's last close went, where it did not simply close. */
 function closeOutcome(rule, data) {
   const s = rule?.summary ?? {};
@@ -593,7 +609,7 @@ export function watchIssue(view) {
     ["Issue", link ?? "its number is not kept"],
     ["Says", `${finding.severity ?? "unknown"}, ${plural(count(finding.count), "event")}: the latest count`],
     ["Last event", issue?.lastEventAt ? html`<span>${clockHtml(issue.lastEventAt, view.now)}, held back or admitted</span>` : "not known"],
-    ["Closes", rule.issue.closeAfterMs ? `after ${spanText(rule.issue.closeAfterMs)} with no new event` : "never by itself: its rule sets no quiet time"],
+    ["Closes", closesText(issue, rule)],
     ["Now", issue && ISSUE_NOW[issue.state] ? ISSUE_NOW[issue.state] : "not known"],
   ];
   return cardHtml({ title: WATCH_WORDS.issue, sub: html`${nameOf(data, finding)}${at ? html`, at ${clockHtml(at, view.now)}` : null}`, end, body: html`<dl class="wf-props">${props.map(([k, v]) => html`<div><dt>${k}</dt><dd>${v}</dd></div>`)}</dl>${closeOutcome(rule, data)}${rules}` });

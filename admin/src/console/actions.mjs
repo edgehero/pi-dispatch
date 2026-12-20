@@ -3953,6 +3953,7 @@ const boardActions = ["freeze", "unfreeze", "clear", "revert", "adopt"].map((ope
     if (operation === "revert" && target === null) return { refusal: boardRefusal("board-version-missing"), status: 404 };
     const v = expectedVersion;
     const blocks = (n) => `${n} ${n === 1 ? "block" : "blocks"}`;
+    const these = (n) => (n === 1 ? "this one" : `these ${n}`);
     const now = (board.blocks ?? []).length;
     const moves = `The board goes from version ${v} to ${v + 1}`;
     const kept = (board.versions ?? []).some((x) => x.version === v);
@@ -3960,9 +3961,10 @@ const boardActions = ["freeze", "unfreeze", "clear", "revert", "adopt"].map((ope
     const audited = `Audited as board-${operation}, before it changes`;
     const of = typeof proposal?.runId === "string" ? (proposal.runId.length > 12 ? proposal.runId.slice(0, 8) : proposal.runId) : "a job";
     const summary = {
-      adopt: () => [`Adopt the proposal of ${of} on ${ruleId}'s board`, `Replaces the ${blocks(now)} with these ${(proposal.blocks ?? []).length}. ${moves}`, ...keeps, "Its values are the job's: they are data, and the next look at a finding reads them as data. Adopting runs nothing", audited],
+      adopt: () => [`Adopt the proposal of ${of} on ${ruleId}'s board`, `Replaces the ${blocks(now)} with ${these((proposal.blocks ?? []).length)}. ${moves}`, ...keeps, "Its values are the job's: they are data, and the next look at a finding reads them as data. Adopting runs nothing", audited],
       revert: () => [`Go back to version ${change.version} of ${ruleId}'s board`, `Replaces the ${blocks(now)} with version ${change.version}'s ${(target.blocks ?? []).length}. ${moves}`, ...keeps, audited],
-      clear: () => [`Clear ${ruleId}'s board`, `Takes its ${blocks(now)} and ${(board.proposals ?? []).length} ${(board.proposals ?? []).length === 1 ? "proposal" : "proposals"} away. ${moves}`, "Clear leaves the older versions to go back to", audited],
+      // A version keeps a board's blocks and not its proposals: going back brings the blocks a Clear took away, and no proposal.
+      clear: () => [`Clear ${ruleId}'s board`, `Takes its ${blocks(now)} and ${(board.proposals ?? []).length} ${(board.proposals ?? []).length === 1 ? "proposal" : "proposals"} away. ${moves}`, `Clear leaves the older versions to go back to${(board.proposals ?? []).length > 0 ? ": going back brings the blocks back, never the proposals it takes away" : ""}`, audited],
       freeze: () => [`Freeze ${ruleId}'s board`, `No proposal can be adopted until a person unfreezes it; its blocks stay. ${moves}`, audited],
       unfreeze: () => [`Unfreeze ${ruleId}'s board`, `A proposal can be adopted again, each after its own preview. ${moves}`, audited],
     }[operation]();

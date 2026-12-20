@@ -127,7 +127,7 @@ test("adoption previews the proposal's blocks escaped, refuses frozen or missing
   assert.equal(action.danger, false);
   const plan = await action.preview({ rule: "shop", expectedVersion: 2, proposalId: "p1" }, ctx);
   assert.equal(plan.summary[0], "Adopt the proposal of f1abcdef on shop's board");
-  assert.equal(plan.summary[1], "Replaces the 2 blocks with these 1. The board goes from version 2 to 3");
+  assert.equal(plan.summary[1], "Replaces the 2 blocks with this one. The board goes from version 2 to 3");
   assert.ok(String(plan.diff).includes("PRIVATE-WATCH") && String(plan.diff).includes("&lt;script&gt;") && !String(plan.diff).includes("<script>"), "the operator sees what adoption would keep, escaped");
   assert.equal(plan.plan.confirm, "Adopt this board");
   assert.deepEqual(await action.apply({ payload: plan.payload }, ctx), { ok: true });
@@ -397,4 +397,27 @@ test("a rule's Delete while dispatchers read it, and a source's while rules read
   assert.deepEqual([both.refusal, both.status], ["infra-dispatch and release-watch read the rule deploys. Take it out of both first. Nothing was changed", 409]);
   assert.equal((await del("watch-rule-set", "shop-5xx", "rule", doc.triggers[1])).refusal, "release-watch reads the rule shop-5xx. Take it out of release-watch first. Nothing was changed");
   assert.equal((await del("watch-source-set", "release-hook", "source", doc.watchSources["release-hook"])).refusal, "the rules deploys and shop-5xx take their findings from release-hook. Delete those rules first, or point them at another source. Nothing was changed");
+});
+
+test("a finding opened under another rule's board says whose it is, and its issue closes by the quiet time it opened with (review of #1359)", async () => {
+  const other = { ...store(), readFinding: async (id, opts) => ({ id, ruleId: "deploys", source: "alerts", fingerprint: FP, ...(opts.private ? { samples: [PRIVATE] } : {}) }) };
+  for (const role of ["viewer", "operator"]) {
+    const data = await loadPageData("watch-board", { rule: "shop", finding: "f1" }, { watch: other, now: () => NOW }, { role });
+    assert.ok(!data.watch.unavailable, "another rule's finding is not a store that could not be read");
+    const out = String(watchFinding(view(data.watch, role)));
+    assert.ok(says(out, "This finding is another rule's") && out.includes('href="/automation/watch/board?rule=deploys&amp;finding=f1"') && !out.includes("PRIVATE-WATCH"), out);
+  }
+  const data = { rules: [rule({ issue: { kind: "github", repo: "acme/shop", closeAfter: "1h", closeAfterMs: H } })], findings: [{ id: "f1", fingerprint: FP, severity: "warning", count: 6, status: "issue", createdAt: NOW - H }], issueFinding: "f1" };
+  const closes = (issue) => String(watchIssue(view({ ...data, issues: { [FP]: issue } })));
+  assert.ok(closes({ state: "mapped", issueId: "91", closeAfterMs: H }).includes("after 1 hour with no new event"));
+  assert.ok(closes({ state: "mapped", issueId: "91", closeAfterMs: 6 * H }).includes("not by itself: it opened with 6 hours of quiet, and its rule asks 1 hour now"), "the sweep closes it only while the file still asks what it opened with");
+  assert.ok(closes({ state: "mapped", issueId: "91", closeAfterMs: null }).includes("never by itself: no quiet time was set when it opened"));
+});
+
+test("Clear's preview says that going back brings the blocks back and never the proposals it takes away (review of #1359)", async () => {
+  const ctx = (b) => ({ a: { watch: { readBoard: async () => b } } });
+  const withProposals = await actionNamed("board-clear").preview({ rule: "shop", expectedVersion: 2 }, ctx({ ...board, proposals: [{ id: "p1", blocks: [] }] }));
+  assert.ok(withProposals.summary.includes("Clear leaves the older versions to go back to: going back brings the blocks back, never the proposals it takes away"));
+  const without = await actionNamed("board-clear").preview({ rule: "shop", expectedVersion: 2 }, ctx(board));
+  assert.ok(without.summary.includes("Clear leaves the older versions to go back to"));
 });

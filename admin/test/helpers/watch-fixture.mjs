@@ -25,7 +25,8 @@ export function watchStoreFixture(now, over = {}) {
       { type: "watch", id: "deploys", index: 10, source: "release-hook", mode: "issue", maxPerDay: 20, cooldownMs: 6 * H, window: "5m", windowMs: 5 * MIN, minCount: 1, fingerprint: ["release"], issue: { kind: "github", repo: "acme/shop" }, summary: { held: "1", lastDeliveryAt: String(at(27)) } },
     ],
     listFindings: async (rule) => (rule === "shop-5xx" ? findings : []),
-    ruleCounts: async (source, rule) => (rule === "shop-5xx" ? { today: 9, cooling: 6, coolingUntil: now + 5 * H + 48 * MIN } : { today: 1, cooling: 1, coolingUntil: now + 5 * H + 33 * MIN }),
+    // The longest cooldown of shop-5xx is its newest finding's (finding-4: due 10 minutes after it, then 6 hours), as its row says.
+    ruleCounts: async (source, rule) => (rule === "shop-5xx" ? { today: 9, cooling: 6, coolingUntil: at(12) + 10 * MIN + 6 * H } : { today: 1, cooling: 1, coolingUntil: now + 5 * H + 33 * MIN }),
     readIssue: async ({ fingerprint }) => (fingerprint === hex("a") ? { state: "mapped", issueId: "91", closeAfterMs: 6 * H, lastEventAt: at(12) } : null),
     readFinding: async (id, opts) => {
       const f = findings.find((x) => x.id === id);
