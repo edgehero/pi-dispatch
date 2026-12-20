@@ -19,6 +19,8 @@ CONFIG_CONTROLS_CSS = """
 .config-form fieldset{border:1px solid var(--line);border-radius:var(--radius-md);min-width:0;padding:16px;display:grid;gap:12px}
 .config-form fieldset[hidden]{display:none}
 [data-page="config"] section,[data-page="trigger-edit"] section,[data-page="trigger-add"] section{margin-bottom:20px;min-width:0}
+[data-page="trigger-edit"] .ae-tool{max-width:100%;height:auto;min-height:28px;padding-block:6px;line-height:1.25;white-space:normal;overflow-wrap:anywhere}
+[data-page="trigger-edit"] .setr>span{overflow-wrap:anywhere}[data-page="trigger-edit"] .setr__t>b{min-width:0}
 [data-page="config"] .card,[data-page="trigger-edit"] .card,[data-page="trigger-add"] .card{overflow-wrap:anywhere}
 [data-page="config"] .tbl{min-width:680px;overflow-wrap:normal}
 [data-page="config"] .tbl td{min-width:65px}

@@ -1,6 +1,6 @@
 One automation. Its first screen says what it does, whether it is on and what needs you; then its chain, one line for the limits that apply to its jobs, its follow-ups and its merging. Its Tasks tab and its Merging tab follow.
 
-**Built (#1359)**, at `/automation/triggers/<row>` with its Tasks and Merging tabs, light and dark, Copy the triggers file on a held schedule with it, and its chain's counts over 30 days by #1310. Not yet in the console: a review of its own on an automation with no merge grant (`run.review`, #1310's next part), Delivered (#1308) and What its jobs hold (#1311, #1320), each a tile that names its issue. Its Edit tab holds the trigger page's cards until WorkAutomationEdit is built.
+**Built (#1359)**, at `/automation/triggers/<row>` with its Tasks and Merging tabs, light and dark, Copy the triggers file on a held schedule with it, and its chain's counts over 30 days by #1310. Not yet in the console: a review of its own on an automation with no merge grant (`run.review`, #1310's next part), Delivered (#1308) and What its jobs hold (#1311, #1320), each a tile that names its issue. Its Edit tab is WorkAutomationEdit's.
 
 **How a person uses it.**
 The card draws the page first. Under a dashed line come its other tabs, each with its address, and then the card's own explanation: a part opened, a state, another automation, the page as another role reads it. Those are marked *For whoever builds it, not on the page*, and no page draws them together.
