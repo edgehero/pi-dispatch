@@ -222,6 +222,8 @@ function answerWords(q) {
  */
 function answeredToday(view) {
   const questions = list(view.data?.residentLiving?.questions);
+  // A page drawn with no clock (a width check's sweep, a test) has no today: nothing is "answered today" then.
+  if (questions.length === 0 || !Number.isFinite(view.now)) return null;
   const day = new Date(view.now).toISOString().slice(0, 10);
   const name = view.query?.name;
   const at = (q) => (Number.isFinite(q.answer?.at) ? q.answer.at : Number.isFinite(q.answeredAt) ? q.answeredAt : null);
