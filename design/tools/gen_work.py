@@ -1983,6 +1983,7 @@ MAP_PAGES = [
     ("Watch board", "/automation/watch/board", ["/watch/board"], "Automations &gt; Watch and learning", "WorkWatchLearn"),
     ("Dispatchers", "/automation/dispatchers", ["/dispatchers"], "Automations &gt; Watch and learning", "WorkWatchLearn"),
     ("Residents", "/automation/residents", ["/fleet/residents"], "Automations &gt; All, always on", "WorkAutomations, WorkResidentEdit"),
+    ("New always-on automation", "/automation/residents/new", [], "Automations &gt; always on &gt; New", "WorkResidentEdit"),
     ("Resident", "/automation/residents/:name", ["/fleet/resident"], "Automations &gt; an always-on automation", "WorkResident"),
     ("Messages", "/automation/residents/:name/messages", [], "Automations &gt; an always-on automation &gt; Messages", "WorkResident"),
     ("History", "/automation/residents/:name/history", [], "Automations &gt; an always-on automation &gt; History", "WorkResident"),
