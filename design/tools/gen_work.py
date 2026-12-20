@@ -1978,7 +1978,7 @@ MAP_PAGES = [
     ("Automation", "/automation/triggers/:index/edit", [], "Automations &gt; an automation &gt; Edit", "WorkAutomationEdit"),
     ("Automation", "/automation/triggers/:index/merging", [], "Automations &gt; an automation &gt; Merging", "WorkAutomation"),
     ("Automation", "/automation/triggers/:index/history", [], "Automations &gt; an automation &gt; History", "WorkAutomationHistory"),
-    ("Add a trigger", "/automation/triggers/new", ["/config/trigger-add"], "Automations &gt; New automation", "WorkAutomationEdit"),
+    ("New automation", "/automation/triggers/new", ["/config/trigger-add"], "Automations &gt; New automation", "WorkAutomationEdit"),
     ("Map", "/automation/map", ["/insights/flows", "/spend/flows"], "Automations &gt; Map", "WorkFlowsMap"),
     ("Check an event", "/automation/check", ["/triggers/check"], "Automations &gt; Check an event", "WorkEventCheck"),
     ("Watch", "/automation/watch", ["/watch"], "Automations &gt; Watch and learning", "WorkWatchLearn"),
