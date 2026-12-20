@@ -1118,6 +1118,11 @@ const FILE_FORM_CONFIRM = Object.freeze({
     const answer = await fileFormWorld().preview("watch-rule-set", { id: "checkout-errors", rule: null, expectedDigest: fileFormValueDigest(FF_RULE) });
     return openSlotAfter(await watchFormsPage(), "p-wwl-rules", { inner: answerHtml(answer, 200, "a watch rule deleted") });
   },
+  // Issue #1359: a source's Delete while a rule still reads it, refused in the card's words.
+  "watch-delete-refused.operator": async () => {
+    const answer = await fileFormWorld().preview("watch-source-set", { id: "prod-logs", source: null, expectedDigest: fileFormValueDigest(FF_SOURCE) });
+    return openSlotAfter(await watchFormsPage(), "p-wwl-sources", { inner: answerHtml(answer, 409, "a source a rule reads") });
+  },
   // Issue #1359: Preview adoption opens the proposal's blocks under what adopting does, and a board that moved meanwhile refuses it.
   "watch-adopt-preview.operator": async () => {
     const answer = await actionWorld({ watch: watchStoreFixture(NOW) }).preview("board-adopt", { rule: "shop-5xx", expectedVersion: 2, proposalId: "proposal-1" });

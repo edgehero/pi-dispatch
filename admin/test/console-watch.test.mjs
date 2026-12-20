@@ -383,3 +383,18 @@ test("a row's Change opens the fold it names, on the page it lands on and when t
   here.hash("#wf-source-alerts");
   assert.equal(here.document.getElementById("wf-source-alerts").open, true, "a Change pressed on the same page opens its fold");
 });
+
+test("a rule's Delete while dispatchers read it, and a source's while rules read it, are refused in the card's words (review of #1359)", async () => {
+  const { createFileFormActions } = await import("../src/file-forms.mjs");
+  const { fileFormValueDigest } = await import("../src/file-form-fields.mjs");
+  const rule = (id, source) => ({ on: { type: "watch", id, source, fingerprint: ["service"], window: "10m", cooldown: "1h", maxPerDay: 5 }, run: { kind: "local", mode: "issue", issue: { kind: "github", repo: "acme/shop" } } });
+  const doc = { triggers: [rule("deploys", "release-hook"), rule("shop-5xx", "release-hook")], watchSources: { "release-hook": { verify: "hmac-sha256", secretEnv: "WATCH_RELEASE_SECRET" } }, dispatchers: { "infra-dispatch": { inputs: [{ watchRule: "deploys" }] }, "release-watch": { inputs: [{ watchRule: "deploys" }, { watchRule: "shop-5xx" }] } } };
+  const fs = { readFileSync: () => JSON.stringify(doc), statSync: () => ({ mtimeMs: 0, size: 1 }), existsSync: () => true };
+  const forms = createFileFormActions({ paths: { triggersPath: "/watch-triggers.json" }, now: () => NOW, fs });
+  const who = { surface: "console", role: "operator" };
+  const del = (name, id, key, value) => forms.preview(name, { id, [key]: null, expectedDigest: fileFormValueDigest(value) }, who);
+  const both = await del("watch-rule-set", "deploys", "rule", doc.triggers[0]);
+  assert.deepEqual([both.refusal, both.status], ["infra-dispatch and release-watch read the rule deploys. Take it out of both first. Nothing was changed", 409]);
+  assert.equal((await del("watch-rule-set", "shop-5xx", "rule", doc.triggers[1])).refusal, "release-watch reads the rule shop-5xx. Take it out of release-watch first. Nothing was changed");
+  assert.equal((await del("watch-source-set", "release-hook", "source", doc.watchSources["release-hook"])).refusal, "the rules deploys and shop-5xx take their findings from release-hook. Delete those rules first, or point them at another source. Nothing was changed");
+});

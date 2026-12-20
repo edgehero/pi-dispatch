@@ -10693,8 +10693,8 @@ test("issue #1293: a watch rule added, changed and deleted on Watch, judged by t
 test("issue #1293: a watch source added and deleted on Watch, each with its Undo", async () => {
   await fileFormRound("watch-source-set", { id: "edge-logs", source: { verify: "hmac-sha256", secretEnv: "WATCH_EDGE_SECRET" } }, { bad: { id: "edge-logs", source: { verify: "none", secretEnv: "WATCH_EDGE_SECRET" } }, check: (doc) => assert.equal(doc.watchSources["edge-logs"].secretEnv, "WATCH_EDGE_SECRET") });
   const { fileForms } = fileFormDeployment();
-  // A source a rule still names: the loader's refusal, in its words.
-  assert.match(fileForms.preview("watch-source-set", { id: "prod-logs", source: null, expectedDigest: fileFormValueDigest(FF_SOURCE) }, OPERATOR_WHO).refusal, /^rejected: /);
+  // A source a rule still names: refused before the loader's dry run, in the WorkWatchLearn card's words (issue #1359).
+  assert.equal(fileForms.preview("watch-source-set", { id: "prod-logs", source: null, expectedDigest: fileFormValueDigest(FF_SOURCE) }, OPERATOR_WHO).refusal, "the rule checkout-errors takes its findings from prod-logs. Delete that rule first, or point it at another source. Nothing was changed");
 });
 
 test("issue #1293: an answer rule set by a person on the rules' page, never a tool, its cap raised on its own line, and its Undo", async () => {
