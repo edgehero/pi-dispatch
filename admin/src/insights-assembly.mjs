@@ -156,14 +156,14 @@ export function assembleCosts(paths, window, { flow, repo, project, pricing, now
  * `collectGraphInputs`, and the pure fold. All I/O lives in the read-model; this function only
  * aggregates its outputs into buildGraphModel's input shape. `pricing` is the façade (`needPricing`).
  */
-export async function assembleGraph(paths, { pricing, project, fullPaths = false, nowMs = Date.now(), readSchedulersFn = readSchedulers, timeoutMs, recordsUnreadFn = null } = {}) {
+export async function assembleGraph(paths, { pricing, project, fullPaths = false, nowMs = Date.now(), readSchedulersFn = readSchedulers, timeoutMs, recordsUnreadFn = null, scanFn = scanRunRecords } = {}) {
   needPricing(pricing);
   const triggers = readGraphTriggers({ triggersPath: paths.triggersPath, fullPaths });
   if (triggers.missing || triggers.invalid) return buildGraphModel({ triggers, nowMs });
   const triggerList = Array.isArray(triggers?.triggers) ? triggers.triggers : [];
   // `timeoutMs` (issue #1073): the schedulers' bound where a caller names one (a page's, from its deadline).
   const schedulers = await readSchedulersFn({ url: paths.valkeyUrl, readOnly: true, ...(timeoutMs === undefined ? {} : { timeoutMs }) });
-  const records = scanRunRecords({ logsDir: paths.logsDir, sinceMs: nowMs - GRAPH_LIMITS.windowDays * 24 * 60 * 60 * 1000, nowMs });
+  const records = scanFn({ logsDir: paths.logsDir, sinceMs: nowMs - GRAPH_LIMITS.windowDays * 24 * 60 * 60 * 1000, nowMs });
   // Issue #1359: the map's runs and money are these records alone now, so a scan that did not read them is a part of the
   // view not read (`partsUnread`), as the Spend fold's was for the same records.
   if (!Array.isArray(records)) recordsUnreadFn?.();
@@ -835,7 +835,10 @@ export async function assembleInsightsView(paths, window, { view = "spend", proj
     if (!Array.isArray(got)) unread();
     return got;
   };
-  const graphRead = view === "flows" ? io.graph(paths, { ...opts, readSchedulersFn: schedulersRead, recordsUnreadFn: unread, ...bound(INSIGHTS_READ_MS) }) : null;
+  // The map's runs and money are these records alone (issue #1359): a scan that did not read them is said on the map, whose
+  // chips would otherwise draw no runs as none.
+  const recordsUnread = () => { unread(); out.recordsUnread = true; };
+  const graphRead = view === "flows" ? io.graph(paths, { ...opts, readSchedulersFn: schedulersRead, recordsUnreadFn: recordsUnread, ...bound(INSIGHTS_READ_MS) }) : null;
   // The spend view's three Valkey reads, made at once, before its folds.
   const env = view === "spend" ? envFn() : null;
   const spendReads = view === "spend"

@@ -705,8 +705,9 @@ const PAGE_PARAMS = Object.freeze({
   "trigger-merging": ["index"],
   "trigger-history": ["index"],
   "trigger-check": [],
-  // Issue #1359: the map's view (`map` or `list`), the rule selected by its triggers-file index, and full paths.
-  "automation-map": ["view", "paths", "select"],
+  // Issue #1359: the map's view (`map` or `list`), the rule selected by its triggers-file index, full paths, and the project
+  // whose runs and money it counts, as the Flows map took it.
+  "automation-map": ["view", "paths", "select", "project"],
   "trigger-add": ["recipe"],
   watch: ["rule"],
   "watch-board": ["rule", "finding"],
@@ -1027,7 +1028,9 @@ export function parsePageQuery(name, searchParams) {
       if (mode !== null && !["map", "list"].includes(mode)) return { refusal: "view must be map or list" };
       const select = one("select");
       if (select !== null && !/^(?:0|[1-9]\d{0,5})$/.test(select)) return { refusal: "select must be a triggers-file index" };
-      return { query: Object.freeze({ paths, view: mode, select }) };
+      const project = one("project");
+      if (project !== null && !PROJECT_ID_RE.test(project)) return { refusal: "project must be a project id (lowercase letters, digits and '-', at most 32 characters)" };
+      return { query: Object.freeze({ paths, view: mode, select, project }) };
     }
 
     case "timeline": {

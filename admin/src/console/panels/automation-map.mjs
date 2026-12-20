@@ -35,7 +35,6 @@ export const MAP_WORDS = Object.freeze({
   crumb: "Map",
   sub: "Which rule starts which skill, what each skill calls, and what nothing reaches.",
   map: "What starts what",
-  window: "Runs and money of the last 30 days",
   fullPaths: "Show full paths",
   folderNames: "Show folder names",
   view: "View",
@@ -44,6 +43,7 @@ export const MAP_WORDS = Object.freeze({
   key: "Key",
   nothingSelected: "Nothing selected",
   selectSays: "Select a chip to see its schedule, its skill, its runs and what it chained to. Until then no line is blue.",
+  selectListSays: "Select a rule to see its schedule, its skill, its runs and what it chained to.",
   selected: "selected",
   find: "What the map finds",
   findNone: "Nothing to warn of: every rule's skill was found, and every skill is reached.",
@@ -60,13 +60,15 @@ export const MAP_WORDS = Object.freeze({
   emptySays: "The triggers file holds no rule yet, so nothing starts a skill.",
   partsUnread: "Part of what the map reads could not be read",
   partsUnreadSays: "runs, money or a next start may be missing here. Reload to try again.",
+  recordsUnread: "The run records could not be read",
+  recordsUnreadSays: "so no rule's runs, last outcome or money is known here, never none. Reload to try again.",
   viewer: "As a viewer",
   viewerSays: "The map is the same for you.",
   stays: "the whole map and its list, with run counts, what was paid, and the chip you select",
   held: "full folder paths; the button to the automation opens its page without Edit",
   agentSays: "The map is drawn from what an agent token may read.",
-  agentStays: "each rule's number, its runs and what it paid, the skills with their states, and the lines between them",
-  agentHeld: "each rule's name and what starts it, and the folders and forges, as on Spend's Flows map before",
+  agentStays: "each rule's number, its runs and what it paid, the skills with their states and warnings, the lines between them, and a name of one plain word",
+  agentHeld: "each rule's labels, phrase and actions, a name with a space or another sign in it, and every folder's path, as on Spend's Flows map before",
   open: "Open the automation",
   runs: "Its runs",
   spentRun: "Run that spent this one-shot",
@@ -101,12 +103,23 @@ const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const nowOf = (v) => (Number.isFinite(v?.data?.insights?.nowMs) ? v.data.insights.nowMs : Number.isFinite(v?.now) ? v.now : 0);
 const msOf = (value) => (Number.isFinite(value) ? value : typeof value === "string" && Number.isFinite(Date.parse(value)) ? Date.parse(value) : null);
 const isOperator = (v) => v?.role === "operator";
+/** The days of run records the map's runs, money and chains are read from (`caps.windowDays`), or null. */
+const daysOf = (norm) => (Number.isSafeInteger(norm?.caps?.windowDays) && norm.caps.windowDays > 0 ? norm.caps.windowDays : null);
+/** "in 30 days", from the model's own window. */
+const inWindow = (days) => (days === null ? "in the run records read" : `in ${days} days`);
+/** The window in words, beside the map and the list, with the project the address narrows it to. */
+export function windowWords(days, project = null) {
+  const said = days === null ? "Runs and money of the run records read" : `Runs and money of the last ${days} days`;
+  return project === null ? said : `${said}, of the project ${project}`;
+}
+const projectOf = (v) => (typeof v?.query?.project === "string" && v.query.project !== "" ? v.query.project : null);
+const recordsUnreadOf = (v) => v?.data?.insights?.recordsUnread === true;
 /** Whole folder paths: an operator's, while the address says so. */
 export const mapFullPaths = (v) => isOperator(v) && v?.query?.paths === "full";
 
 /** The map's address with `over` on the page's own query: its view, its selection and full paths, each only where given. */
 function mapHref(v, over = {}) {
-  const q = { view: v?.query?.view === "list" ? "list" : null, select: v?.query?.select ?? null, paths: v?.query?.paths === "full" ? "full" : null, ...over };
+  const q = { view: v?.query?.view === "list" ? "list" : null, select: v?.query?.select ?? null, paths: v?.query?.paths === "full" ? "full" : null, project: projectOf(v), ...over };
   return hrefOf("automation-map", q);
 }
 
@@ -164,11 +177,13 @@ function startsSaid(n) {
   return said === null ? `on the schedule ${n.pattern ?? "not known"}` : `${said.charAt(0).toLowerCase()}${said.slice(1)}`;
 }
 
-/** How many runs one delivery starts, where it is more than one ("twice", "3 times"). */
+/** How many runs one delivery starts, where it is more than one: "twice" on the chip, "2 runs a label" in the list. */
 const timesWord = (n) => (Number.isSafeInteger(n?.replicas) && n.replicas > 1 ? (n.replicas === 2 ? "twice" : `${n.replicas} times`) : null);
+const runsEach = (n) => (Number.isSafeInteger(n?.replicas) && n.replicas > 1 ? `${n.replicas} runs ${n.onType === "label" ? "a label" : n.onType === "comment" ? "a comment" : "each time"}` : null);
 
 /** What a rule paid in the window, as a chip and the list say it. */
-export function paidText(n) {
+export function paidText(n, recordsUnread = false) {
+  if (recordsUnread) return "paid not read";
   const cost = n?.cost;
   if (cost === null || cost === undefined) return n?.runs > 0 ? "paid not known" : "nothing paid";
   if (cost.class === "unknown") return "paid not known";
@@ -259,6 +274,8 @@ function groupWords(g, v) {
   if (g.tier === "overlay") return { title: "The shared skills", sub: "the deployment's own skills folder · only a rule starts these" };
   if (g.tier === "staged") return { title: `${g.what}'s skills`, sub: "a staged package · only a rule starts these" };
   if (g.tier === "injected") {
+    // An agent token reads no folder's path, and this one would come from a node's id, which its copy keeps.
+    if (v?.role === "agent") return { title: "A rule's own skills", sub: "only a rule starts these" };
     const last = String(g.what).split(/[\\/]/).filter(Boolean).pop() ?? g.what;
     return { title: `${last}'s own skills`, sub: `${full ? g.what : shownPath(g.what)} · only a rule starts these` };
   }
@@ -308,7 +325,8 @@ function groupsOf(norm, f) {
     if (Array.isArray(n.calls)) for (const c of n.calls) if (!c.found) calls.push({ id: `call:${n.id}:${c.name}`, kind: "call-unfound", name: c.name, steps: c.steps, from: n.id, folderKey: n.folderKey });
   }
   for (const c of calls) byKey.get(c.folderKey)?.skills.push(c);
-  for (const g of groups) g.triggers.sort((a, b) => a.index - b.index);
+  // In their order, and a spent one-shot after the rest: it starts nothing again, and the card draws it last.
+  for (const g of groups) g.triggers.sort((a, b) => (a.disarmed !== null) - (b.disarmed !== null) || a.index - b.index);
   const first = (g) => (g.triggers.length > 0 ? g.triggers[0].index : Number.MAX_SAFE_INTEGER);
   const order = (a, b) => first(a) - first(b) || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
   // A group with nothing in it draws nothing: a folder of an agent token's copy, whose rules and skills it does not place.
@@ -397,7 +415,7 @@ function placeGroup(g, f) {
 }
 
 /** The kind of chip a node is drawn as (its `fmap__n--` class), and the words under its name. */
-function chipOf(n, f, v, now) {
+function chipOf(n, f, v, now, days) {
   const flags = f.flags(n.id);
   const subs = f.subsOf(n.id).length;
   if (n.kind === "call-unfound") return { kind: "far", sub: "not found here", title: `${f.byId.get(n.from)?.name ?? "a skill"}'s ${n.steps.length === 1 ? "step" : "steps"} ${n.steps.join(", ")} ${n.steps.length === 1 ? "uses" : "use"} ${n.name}, which is not found here`, name: n.name };
@@ -406,12 +424,12 @@ function chipOf(n, f, v, now) {
   const spent = starters.length > 0 && starters.every((t) => t.disarmed !== null || t.off === true);
   if (TIER_KINDS.includes(n.kind)) {
     const dot = flags.includes("injected-ai-trigger");
-    return { kind: "own", sub: dot ? "a setting that does nothing" : "read in its folder", dot, title: `${n.name}${dot ? `. A warning: ${FLAG_WORDS["injected-ai-trigger"]}` : ""}`, name: n.name };
+    return { kind: "own", sub: dot ? "ai-trigger: no effect" : "read in its folder", dot, title: `${n.name}${dot ? `. A warning: ${FLAG_WORDS["injected-ai-trigger"]}` : ""}`, name: n.name };
   }
   const state = n.kind === "skill-unverified" ? ["unv", "not read here"] : n.kind === "skill-not-at-head" ? ["far", "not in that commit"] : n.kind === "skill-missing" ? ["bad", "missing"] : null;
   if (state !== null) {
     const invalid = n.kind === "skill-missing" && starters.some((t) => f.flags(t.id).includes("charset-invalid"));
-    const sub = invalid ? "no skill can have this name" : state[1];
+    const sub = invalid ? "an invalid name" : state[1];
     const title = n.kind === "skill-not-at-head" ? `${n.name} is not in the newest commit${n.tiersUnknown.length > 0 ? `, and ${tiersWords(n.tiersUnknown)} could not be read from here` : ""}` : invalid ? `${n.name}: no skill can have this name, so no commit can make it work` : n.kind === "skill-missing" ? `${n.name} is in no place it can be` : `${n.name}: a forge's, or on another machine, so not read here`;
     return { kind: spent ? "spent" : state[0], sub, title, name: n.name };
   }
@@ -427,7 +445,7 @@ function chipOf(n, f, v, now) {
   const holds = subs > 0 ? `holds ${subs}` : null;
   const sub = dot ? "could not be read" : orphan ? "nothing reaches it" : count > 0 ? `chained ${count}×${last !== null ? `, ${chipDay(last, now)}` : ""}` : steps.length > 0 ? [steps[0], holds].filter(Boolean).join("; ") : holds ?? (n.steps === null ? "declares no steps" : `declares ${plural(n.steps, "step")}`);
   const parts = [n.name];
-  if (count > 0) parts.push(`${chainedFrom(chained, f)} chained to it ${count === 1 ? "once" : `${count} times`} in 30 days${last !== null ? `, last ${agoText(last, now)}` : ""}`);
+  if (count > 0) parts.push(`${chainedFrom(chained, f)} chained to it ${count === 1 ? "once" : `${count} times`} ${inWindow(days)}${last !== null ? `, last ${agoText(last, now)}` : ""}`);
   if (used.length > 0) parts.push(used.map((e) => `${f.byId.get(e.from)?.name ?? "a skill"}'s ${e.label ?? "step"} uses it`).join(", and "));
   if (ring) parts.push("Other runs may start it");
   if (n.steps !== null) parts.push(`It declares ${plural(n.steps, "step")}`);
@@ -444,18 +462,19 @@ const chainedFrom = (edges, f) => [...new Set(edges.map((e) => f.byId.get(e.from
 const tiersWords = (tiers) => (tiers.some((t) => t.startsWith("overlay")) ? "the shared skills" : tiers.some((t) => t.startsWith("staged")) ? "the staged packages" : tiers.some((t) => t.startsWith("injected")) ? "its rule's own skills folder" : "a place");
 
 /** A rule's chip: what starts it, its rule number with its runs and what it paid, and its warnings in its title. */
-function ruleChipOf(t, f) {
+function ruleChipOf(t, f, days, recordsUnread) {
   const flags = f.flags(t.id);
   const dot = flags.includes("pr-spend-loop-risk");
   const number = t.index + 1;
-  const runs = plural(t.runs, "run");
+  // Runs the records could not be read for are not known, never none.
+  const runs = recordsUnread ? "runs not read" : plural(t.runs, "run");
   // What it paid stands on its chip where it paid something; nothing paid, or what is not known, is said in its title and the list.
-  const paid = paidText(t);
-  const sub = t.disarmed !== null ? `once · spent${t.disarmed.jobId ? ` by ${t.disarmed.jobId}` : ""}` : t.once ? `once · rule ${number}, before it ran` : t.flow === null ? `rule ${number} · ${runs}, no skill` : `rule ${number} · ${runs}${paid === "nothing paid" || paid === "paid not known" ? "" : ` · ${paid}`}`;
+  const paid = paidText(t, recordsUnread);
+  const sub = t.disarmed !== null ? `once · spent${t.disarmed.jobId ? ` by ${t.disarmed.jobId}` : ""}` : t.once ? `once · rule ${number}, before it ran` : t.flow === null ? `rule ${number} · ${runs}, no skill` : `rule ${number} · ${runs}${["nothing paid", "paid not known", "paid not read"].includes(paid) ? "" : ` · ${paid}`}`;
   const times = timesWord(t);
   const text = `${startsOn(t)}${times ? `, ${times}` : ""}${t.off === true ? ", off" : ""}`;
   const name = automationName(t, t.index, () => `Rule ${number}`);
-  const title = [`${name}${t.off === true ? ", off" : ""}`, `${runs} in 30 days, ${paid === "nothing paid" || paid === "paid not known" ? paid : `${paid} paid`}`, ...(dot ? [`A warning: ${FLAG_WORDS["pr-spend-loop-risk"]}`] : []), ...(t.disarmed !== null ? ["Spent: a one-shot that has run"] : t.once ? ["Once: it starts one time, and is then spent"] : [])].join(". ");
+  const title = [`${name}${t.off === true ? ", off" : ""}`, `${runs} ${inWindow(days)}, ${["nothing paid", "paid not known", "paid not read"].includes(paid) ? paid : `${paid} paid`}`, ...(dot ? [`A warning: ${FLAG_WORDS["pr-spend-loop-risk"]}`] : []), ...(t.disarmed !== null ? ["Spent: a one-shot that has run"] : t.once ? ["Once: it starts one time, and is then spent"] : [])].join(". ");
   return { kind: t.disarmed !== null || t.off === true ? "t-spent" : "t", text, sub, dot, title };
 }
 
@@ -506,6 +525,8 @@ export function mapSceneOf(norm, v) {
   const groups = groupsOf(norm, f);
   if (groups.every((g) => g.triggers.length === 0 && g.skills.length === 0)) return null;
   const now = nowOf(v);
+  const days = daysOf(norm);
+  const recordsUnread = recordsUnreadOf(v);
   const selected = selectedRule(norm, v);
   const selectedSkill = selected === null ? null : configTarget(selected, f);
   const placed = new Map();
@@ -556,11 +577,11 @@ export function mapSceneOf(norm, v) {
   for (const [id, p] of placed) {
     const n = f.byId.get(id) ?? groups.flatMap((g) => g.skills).find((s) => s.id === id);
     if (n.kind === "trigger") {
-      const c = ruleChipOf(n, f);
+      const c = ruleChipOf(n, f, days, recordsUnread);
       const on = selected !== null && selected.id === n.id;
       chips.push(chipSvg({ ...p, ...c, kind: on ? "t-on" : c.kind, pill: true, current: on, href: mapHref(v, { select: n.index }) }));
     } else {
-      const c = chipOf(n, f, v, now);
+      const c = chipOf(n, f, v, now, days);
       chips.push(chipSvg({ ...p, ...c, text: c.name ?? n.name, kind: selectedSkill === id && c.kind === "s" ? "s-on" : c.kind }));
     }
   }
@@ -583,6 +604,7 @@ function blockedOf(v, norm) {
   if (norm.meta.triggersMissing) return ui.banner({ status: "failed", sm: true, title: MAP_WORDS.missing, body: MAP_WORDS.missingSays });
   if (norm.meta.triggersInvalid !== null) {
     const said = String(norm.meta.triggersInvalid);
+    if (v?.role === "agent") return ui.banner({ status: "failed", sm: true, title: MAP_WORDS.invalid, body: MAP_WORDS.invalidSays });
     return ui.banner({ status: "failed", sm: true, title: MAP_WORDS.invalid, body: `${/^triggers file could not be read/.test(said) ? said.charAt(0).toUpperCase() + said.slice(1) : said}. ${MAP_WORDS.invalidSays}` });
   }
   return null;
@@ -605,7 +627,9 @@ function pathsLink(v) {
 function toolsHtml(v, list) {
   const seg = ui.seg([{ label: "Map", href: mapHref(v, { view: null }), on: !list }, { label: "List", href: mapHref(v, { view: "list" }), on: list }], { label: MAP_WORDS.view });
   const zoom = list ? null : html`<span class="fmap-zoom"><button class="roundbtn" type="button" aria-label="Zoom out" data-fmap-zoom="out" disabled>${ui.icon("minus", { size: "sm" })}</button><button class="roundbtn" type="button" aria-label="Zoom in" data-fmap-zoom="in" disabled>${ui.icon("plus", { size: "sm" })}</button><button class="roundbtn" type="button" aria-label="Fit the map" data-fmap-zoom="fit" disabled>${ui.icon("fit", { size: "sm" })}</button></span>`;
-  return html`<div class="fmap-tools">${seg}${zoom}<span class="muted">${MAP_WORDS.window}</span></div>`;
+  const project = projectOf(v);
+  const every = project === null ? null : html` <a class="link" href="${mapHref(v, { project: null })}">Every project</a>`;
+  return html`<div class="fmap-tools">${seg}${zoom}<span class="muted">${windowWords(daysOf(normOf(v)), project)}${every}</span></div>`;
 }
 
 const listView = (v) => v?.query?.view === "list";
@@ -642,7 +666,7 @@ export function keyPanel(v) {
 }
 
 /** The skill rule `t` starts, in words with its state, and the group it is in. */
-function skillWords(t, f, groups) {
+function skillWords(t, f, groups, side = false) {
   if (t.flow === null) return t.command !== null ? `the command ${t.command}` : "none";
   const target = configTarget(t, f);
   const n = target === null ? null : f.byId.get(target);
@@ -652,7 +676,7 @@ function skillWords(t, f, groups) {
     return `${n.name}, of ${n.kind === "overlay" ? "the shared skills" : n.kind === "staged" ? g?.what ?? "a package" : `${String(g?.what ?? "").split(/[\\/]/).filter(Boolean).pop() ?? "its folder"}'s own skills`}`;
   }
   if (n.kind === "skill-missing") return `${n.name}, ${f.flags(t.id).includes("charset-invalid") ? "a name no skill can have" : "missing"}`;
-  return `${n.name}, ${n.kind === "skill-unverified" ? "not read here" : n.kind === "skill-not-at-head" ? "not in the newest commit" : "read"}`;
+  return `${n.name}, ${n.kind === "skill-unverified" ? "not read here" : n.kind === "skill-not-at-head" ? "not in the newest commit" : side ? "in the newest commit" : "read"}`;
 }
 
 /** What a rule's skill chained to, calls and may call, its warnings and its one-shot, in words for the list. */
@@ -662,8 +686,8 @@ function marksWords(t, f) {
   if (f.flags(t.id).includes("pr-spend-loop-risk")) out.push("can loop");
   if (t.disarmed !== null) out.push(`once, spent${t.disarmed.jobId ? ` by ${t.disarmed.jobId}` : ""}`);
   else if (t.once) out.push("once, not yet run");
-  const times = timesWord(t);
-  if (times) out.push(`${times} a delivery`);
+  const each = runsEach(t);
+  if (each) out.push(each);
   const target = configTarget(t, f);
   if (target !== null) {
     const edges = [...f.out(target), ...f.subsOf(target).flatMap((sub) => f.out(sub))];
@@ -696,7 +720,7 @@ export function listPanel(v) {
     return g ? groupWords(g, v).title : "not known";
   };
   const selected = selectedRule(norm, v);
-  const rows = rules.map((t) => html`<tr${selected !== null && selected.id === t.id ? html` aria-current="true"` : null}><td class="num">${t.index + 1}</td><td><a class="link" href="${mapHref(v, { select: t.index })}">${startsOn(t)}</a></td><td>${skillWords(t, f, groups)}</td><td>${where(t)}</td><td>${t.runs}${outcomeWord(t.lastOutcome) ? `, ${outcomeWord(t.lastOutcome)}` : ""}</td><td class="num">${paidText(t)}</td><td>${marksWords(t, f)}</td></tr>`);
+  const rows = rules.map((t) => html`<tr${selected !== null && selected.id === t.id ? html` aria-current="true"` : null}><td class="num">${t.index + 1}</td><td><a class="link" href="${mapHref(v, { select: t.index })}">${startsOn(t)}</a></td><td>${skillWords(t, f, groups)}</td><td>${where(t)}</td><td>${recordsUnreadOf(v) ? "not read" : `${t.runs}${outcomeWord(t.lastOutcome) ? `, ${outcomeWord(t.lastOutcome)}` : ""}`}</td><td class="num">${paidText(t, recordsUnreadOf(v))}</td><td>${marksWords(t, f)}</td></tr>`);
   const none = norm.nodes.filter((n) => f.flags(n.id).includes("orphan")).map((n) => n.name).sort();
   const table = rules.length === 0 ? ui.empty({ status: "idle", icon: "bolt", title: MAP_WORDS.empty, body: MAP_WORDS.emptySays }) : html`<div class="wt-wrap"><table class="wt"><thead><tr><th scope="col" class="num">Rule</th><th scope="col">Starts on</th><th scope="col">Skill, and its state</th><th scope="col">Where</th><th scope="col">Runs, the last</th><th scope="col" class="num">Paid</th><th scope="col">Chains, calls and marks</th></tr></thead><tbody>${rows}</tbody></table></div>`;
   return card({ title: MAP_WORDS.map, end: pathsLink(v), body: html`${toolsHtml(v, true)}${table}<p class="wf-sys__l">${MAP_WORDS.listNote} ${none.length > 0 ? `What nothing reaches: ${none.join(", ")}.` : "Every skill read here is reached by a rule, a step or a chain."}</p>` });
@@ -707,10 +731,12 @@ export function selectedPanel(v) {
   const norm = normOf(v);
   if (blockedOf(v, norm) !== null) return null;
   const t = selectedRule(norm, v);
-  if (t === null) return card({ title: MAP_WORDS.nothingSelected, body: html`<p class="wf-sys__l">${MAP_WORDS.selectSays}</p>` });
+  if (t === null) return card({ title: MAP_WORDS.nothingSelected, body: html`<p class="wf-sys__l">${listView(v) ? MAP_WORDS.selectListSays : MAP_WORDS.selectSays}</p>` });
   const f = factsOf(norm);
   const groups = groupsOf(norm, f);
   const now = nowOf(v);
+  const days = daysOf(norm);
+  const unread = recordsUnreadOf(v);
   const g = groups.find((x) => x.triggers.includes(t));
   const target = configTarget(t, f);
   const node = target === null ? null : f.byId.get(target) ?? null;
@@ -726,14 +752,14 @@ export function selectedPanel(v) {
   const props = [
     ["Starts", startsSaid(t)],
     ...(t.onType === "cron" ? [["Schedule", html`<span class="code">${t.pattern ?? "not known"}</span>`]] : []),
-    ["Skill", skillWords(t, f, groups)],
+    ["Skill", skillWords(t, f, groups, true)],
     ["Folder", folder !== null && folder.kind !== "forge" && folder.unreachable === null ? `${groupTitle}, at ${String(folder.head ?? "").slice(0, 7) || "a commit not known"}` : groupTitle],
-    ["Runs", `${t.runs} in 30 days`],
-    ["Last", outcomeWord(t.lastOutcome) === null ? "none in 30 days" : html`<span>${outcomeWord(t.lastOutcome)}${msOf(t.lastEndedAt) !== null ? html`, ${timeHtml(msOf(t.lastEndedAt), now)}` : null}</span>`],
+    ["Runs", unread ? "not read" : `${t.runs} ${inWindow(days)}`],
+    ["Last", unread ? "not read" : outcomeWord(t.lastOutcome) === null ? `none ${inWindow(days)}` : html`<span>${outcomeWord(t.lastOutcome)}${msOf(t.lastEndedAt) !== null ? html`, ${timeHtml(msOf(t.lastEndedAt), now)}` : null}</span>`],
     ["Next", msOf(t.next) !== null ? exactTimeHtml(msOf(t.next)) : t.onType === "cron" ? (t.off === true ? "none: it is switched off" : "not known") : "when its event comes"],
-    ["Paid", `${paidText(t)} in 30 days`],
+    ["Paid", unread ? "not read" : `${paidText(t)} ${inWindow(days)}`],
     // One span a value with a time in it: a fact's value is a row of items, and the time would stand on a line of its own.
-    ["Chained to", chained.length > 0 ? html`<span>${chained.map((c, i) => html`${i > 0 ? ", " : ""}${c}`)}</span>` : "nothing in 30 days"],
+    ["Chained to", chained.length > 0 ? html`<span>${chained.map((c, i) => html`${i > 0 ? ", " : ""}${c}`)}</span>` : unread ? "not read" : `nothing ${inWindow(days)}`],
     ...(declared.length > 0 || unfound.length > 0 ? [["Calls", [...declared, ...unfound].join(", ")]] : []),
     ["May call", maybe.length > 0 ? maybe.join(", ") : "nothing its text names"],
     ["May be chained to", node?.aiTrigger === true ? "yes: other runs may start it" : "no"],
@@ -745,33 +771,34 @@ export function selectedPanel(v) {
   return card({ title: automationName(t, t.index, () => `Rule ${t.index + 1}`), sub: `rule ${t.index + 1}, ${MAP_WORDS.selected}`, body: html`<dl class="wf-props">${props.map(([k, val]) => html`<div><dt>${k}</dt><dd>${val}</dd></div>`)}</dl>${acts}` });
 }
 
-/** What the map finds: its warnings first, then what it can only guess, each with what it means. */
+/**
+ * What the map finds, in the card's order: a rule whose skill is not there, a call to a skill not found here, a rule that can
+ * loop, a skill that could not be read, a setting that does nothing; then what nothing reaches and what is only a guess.
+ */
 export function findingsOf(norm, v) {
   const f = factsOf(norm);
-  const warn = [];
-  const info = [];
+  const kinds = { there: [], call: [], loop: [], unread: [], setting: [], none: [], guess: [] };
   const name = (t) => automationName(t, t.index, () => `Rule ${t.index + 1}`);
   for (const t of norm.nodes.filter((n) => n.kind === "trigger").sort((a, b) => a.index - b.index)) {
     const flags = f.flags(t.id);
     const target = configTarget(t, f);
     const node = target === null ? null : f.byId.get(target);
-    if (flags.includes("charset-invalid")) warn.push([`${name(t)} names a skill no skill can be called`, "no commit can ever make it work. Change the name"]);
-    else if (node?.kind === "skill-missing") warn.push([`${name(t)} starts a skill that is missing`, `${node.name} is in no place it can be. Nothing it starts can run: add the skill, or turn the rule off`]);
-    else if (node?.kind === "skill-not-at-head") warn.push([`${name(t)} starts a skill that is not there`, `${node.name} is not in the newest commit of ${norm.folders.find((x) => x.key === node.folderKey)?.label ?? "its folder"}. ${node.tiersUnknown.length > 0 ? `It may be in ${tiersWords(node.tiersUnknown)}, which could not be read from here` : "It may be in a place that could not be read from here"}`]);
-    if (flags.includes("pr-spend-loop-risk")) warn.push([`${name(t)} can loop`, "it starts on opened and updated: a skill that pushes can set off another bot, and back"]);
+    if (flags.includes("charset-invalid")) kinds.there.push([`${name(t)} names a skill no skill can be called`, "no commit can ever make it work. Change the name"]);
+    else if (node?.kind === "skill-missing") kinds.there.push([`${name(t)} starts a skill that is missing`, `${node.name} is in no place it can be. Nothing it starts can run: add the skill, or turn the rule off`]);
+    else if (node?.kind === "skill-not-at-head") kinds.there.push([`${name(t)} starts a skill that is not there`, `${node.name} is not in the newest commit of ${norm.folders.find((x) => x.key === node.folderKey)?.label ?? "its folder"}. ${node.tiersUnknown.length > 0 ? `It may be in ${tiersWords(node.tiersUnknown)}, which could not be read from here` : "It may be in a place that could not be read from here"}`]);
+    if (flags.includes("pr-spend-loop-risk")) kinds.loop.push([`${name(t)} can loop`, "it starts on opened and updated: a skill that pushes can set off another bot, and back"]);
   }
   const skills = norm.nodes.filter((n) => n.kind !== "trigger").sort((a, b) => (a.name ?? "").localeCompare(b.name ?? ""));
   for (const n of skills) {
-    for (const c of n.calls ?? []) if (!c.found) warn.push([`${n.name} calls ${c.name}, which is not found here`, `its ${c.steps.length === 1 ? "step" : "steps"} ${c.steps.join(", ")} ${c.steps.length === 1 ? "names" : "name"} it, and no skill of that name was found here`]);
+    for (const c of n.calls ?? []) if (!c.found) kinds.call.push([`${n.name} calls ${c.name}, which is not found here`, `its ${c.steps.length === 1 ? "step" : "steps"} ${c.steps.join(", ")} ${c.steps.length === 1 ? "names" : "name"} it, and no skill of that name was found here`]);
     const flags = f.flags(n.id);
-    if (flags.includes("unread")) warn.push([`${n.name} could not be read`, "so nothing may chain to it, and nothing it calls is drawn"]);
-    if (flags.includes("injected-ai-trigger")) warn.push([`${n.name} has a setting that does nothing`, "its file lets other runs start it, but a starter's or a shared skill is started only by a rule"]);
-    if (flags.includes("orphan")) info.push([`${n.name} is reached by nothing`, "no rule starts it, no step uses it, and no run may chain to it"]);
-    if (flags.includes("ai-reachable-no-trigger")) info.push([`${n.name} is started only by other runs`, "no rule starts it, and its file lets a run chain to it"]);
+    if (flags.includes("unread")) kinds.unread.push([`${n.name} could not be read`, "so nothing may chain to it, and nothing it calls is drawn"]);
+    if (flags.includes("injected-ai-trigger")) kinds.setting.push([`${n.name} has a setting that does nothing`, "its file lets other runs start it, but a starter's or a shared skill is started only by a rule"]);
+    if (flags.includes("orphan")) kinds.none.push([`${n.name} is reached by nothing`, "no rule starts it, no step uses it, and no run may chain to it"]);
     const guesses = f.out(n.id).filter((e) => e.kind === "potential").map((e) => f.byId.get(e.to)?.name).filter(Boolean);
-    if (guesses.length > 0 && n.steps === null) info.push([`${n.name} declares no steps`, `so ${guesses.join(" and ")} ${guesses.length === 1 ? "is" : "are"} only a possible call`]);
+    if (guesses.length > 0 && n.steps === null) kinds.guess.push([`${n.name} declares no steps`, `so ${guesses.join(" and ")} ${guesses.length === 1 ? "is" : "are"} only a possible call`]);
   }
-  return { warn, info };
+  return { warn: [...kinds.there, ...kinds.call, ...kinds.loop, ...kinds.unread, ...kinds.setting], info: [...kinds.none, ...kinds.guess] };
 }
 
 /** `p-wfm-find`: what the map finds. */
@@ -790,7 +817,8 @@ export function notPanel(v) {
   if (blockedOf(v, norm) !== null) return null;
   const m = norm.meta;
   const rows = [];
-  if (v?.data?.insights?.partsUnread === true) rows.push(["attention", MAP_WORDS.partsUnread, MAP_WORDS.partsUnreadSays]);
+  if (recordsUnreadOf(v)) rows.push(["attention", MAP_WORDS.recordsUnread, MAP_WORDS.recordsUnreadSays]);
+  else if (v?.data?.insights?.partsUnread === true) rows.push(["attention", MAP_WORDS.partsUnread, MAP_WORDS.partsUnreadSays]);
   if (m.unattributedRuns > 0) rows.push(["info", `${plural(m.unattributedRuns, "run")} with no rule`, m.unattributedRuns === 1 ? "its record names one that is no longer there" : "their records name ones that are no longer there"]);
   const refused = m.chainRefusals.reduce((a, r) => a + r.count, 0);
   if (refused > 0) {

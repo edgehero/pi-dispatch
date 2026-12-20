@@ -7,7 +7,9 @@ import { loadPageData, pageQueryString, PAGES, parsePageQuery } from "../src/con
 import { normalizeModel } from "../src/graph-html.mjs";
 import { assembleInsightsView } from "../src/insights-assembly.mjs";
 import { cronShort, listPanel, mapPanel, mapSceneOf, notPanel, paidText, selectedPanel, startsOn, viewerPanel } from "../src/console/panels/automation-map.mjs";
-import { MAP_DRAW, MAP_TRIGGERS, mapModel, riskModel } from "./helpers/automation-map-goldens.mjs";
+import { MAP_DRAW, MAP_TRIGGERS, drawMap, mapModel, riskModel } from "./helpers/automation-map-goldens.mjs";
+import { agentReadProjection } from "../src/agent-read.mjs";
+import { buildGraphModel } from "../src/graph-model.mjs";
 
 // Issue #1359: Automations > Map (the WorkFlowsMap card), which was Spend's Flows map.
 
@@ -27,11 +29,11 @@ test("the map is Automations > Map at /automation/map, after All, and Spend draw
   assert.equal(Object.hasOwn(PAGES, "insights-flows"), false);
 });
 
-test("/spend/flows and /insights/flows answer with the map, keeping its view, its selected rule and full paths, and no Spend range", () => {
+test("/spend/flows and /insights/flows answer with the map, keeping its view, its selected rule, full paths and its project, and no Spend range", () => {
   assert.equal(OLD_ADDRESSES["/spend/flows"], "automation-map");
   assert.equal(OLD_ADDRESSES["/insights/flows"], "automation-map");
   assert.equal(newAddressOf("/spend/flows"), "/automation/map");
-  assert.equal(newAddressOf("/spend/flows", new URLSearchParams("range=7d&project=web&view=list&select=3&paths=full")), "/automation/map?view=list&select=3&paths=full");
+  assert.equal(newAddressOf("/spend/flows", new URLSearchParams("range=7d&project=web&view=list&select=3&paths=full")), "/automation/map?project=web&view=list&select=3&paths=full");
   assert.equal(newAddressOf("/insights/flows", new URLSearchParams("range=mtd&select=0")), "/automation/map?select=0");
   // What it answers with is an address the map takes, whatever the old one carried.
   for (const old of ["range=7d", "project=web&range=30d&select=12", "view=map&paths=full"]) {
@@ -40,13 +42,13 @@ test("/spend/flows and /insights/flows answer with the map, keeping its view, it
   }
 });
 
-test("the map's query: its view, a rule by its index, and full paths, each judged, and nothing of Spend's", () => {
-  for (const search of ["", "view=list", "view=map&select=12&paths=full", "select=0"]) {
+test("the map's query: its view, a rule by its index, full paths and a project, each judged, and no Spend range", () => {
+  for (const search of ["", "view=list", "view=map&select=12&paths=full", "select=0", "project=web&view=list"]) {
     const got = parsePageQuery("automation-map", new URLSearchParams(search));
     assert.ok(got.query, `${search}: ${got.refusal}`);
     assert.deepEqual(parsePageQuery("automation-map", new URLSearchParams(pageQueryString("automation-map", got.query))), got, search);
   }
-  for (const search of ["range=7d", "project=web", "view=board", "select=-1", "select=1e9", "select=0012", "paths=all"]) assert.ok(parsePageQuery("automation-map", new URLSearchParams(search)).refusal, search);
+  for (const search of ["range=7d", "project=../web", "project=Web", "view=board", "select=-1", "select=1e9", "select=0012", "paths=all"]) assert.ok(parsePageQuery("automation-map", new URLSearchParams(search)).refusal, search);
 });
 
 test("runs and money are one window: the page asks the flows view for 30 days, and that view folds no Spend window", async () => {
@@ -62,7 +64,25 @@ test("runs and money are one window: the page asks the flows view for 30 days, a
   // A rule's chip says what it paid in those 30 days, and the window is said in words beside the map.
   const map = String(mapPanel(view()));
   assert.match(map, /Runs and money of the last 30 days/);
+  // The days are the model's own (`caps.windowDays`), never a number the page writes for itself.
+  const fortnight = mapModel({ caps: { chainDepthMax: 1, chainMaxPerJob: 2, windowDays: 14 } });
+  const other = view({ query: { select: "5" }, data: { insights: { nowMs: NOW, graph: fortnight } } });
+  assert.match(String(mapPanel(other)), /Runs and money of the last 14 days/);
+  assert.match(String(selectedPanel(other)), /<dt>Runs<\/dt><dd>4 in 14 days<\/dd>/);
   assert.ok(chipsOf(map).some((c) => c.sub === "rule 2 · 41 runs · $7.10"));
+});
+
+test("a project narrows the map's runs and money, as it narrowed the Flows map, and the page says which, with the way back", async () => {
+  const asked = [];
+  await loadPageData("automation-map", parsePageQuery("automation-map", "project=web").query, { now: () => NOW, insights: async (window, { within, ...opts }) => (asked.push([window, opts]), {}), fleet: { parkedCount: async () => 0 } }, { role: "viewer" });
+  assert.deepEqual(asked, [["30d", { view: "flows", fullPaths: false, project: "web", role: "viewer" }]]);
+  const map = String(mapPanel(view({ query: { project: "web" } })));
+  assert.match(map, /Runs and money of the last 30 days, of the project web <a class="link" href="\/automation\/map">Every project<\/a>/);
+  // Every link the page draws keeps it: a chip, the list, full paths.
+  assert.match(map, /href="\/automation\/map\?select=1&amp;project=web"/);
+  assert.match(map, /href="\/automation\/map\?view=list&amp;project=web"/);
+  assert.match(map, /href="\/automation\/map\?paths=full&amp;project=web"/);
+  assert.doesNotMatch(String(mapPanel(view())), /Every project/);
 });
 
 test("what starts a rule, as its chip says it", () => {
@@ -162,7 +182,7 @@ test("selecting a rule fills its chip and its skill, puts its lines in blue, and
   assert.deepEqual(on, ["arm", "config", "maybe", "seen"], "its start, its loop, and what its skill chained to and may call; week-mail's own call is week-mail's");
   const side = String(selectedPanel(v));
   assert.match(side, /<h2>Weekly report<\/h2><span class="wf-card__sub">rule 6, selected<\/span>/);
-  for (const [k, val] of [["Schedule", '<span class="code">0 6 * * 1</span>'], ["Skill", "weekly-report, read"], ["Folder", "pm, at 9d02b7c"], ["Runs", "4 in 30 days"], ["Paid", "$1.60 in 30 days"], ["Chained to", '<span>week-mail, 4 times; last <time datetime="2026-10-05T15:39:08.000Z" title="2026-10-05 15:39 UTC">Mon 15:39 UTC</time></span>'], ["May call", "week-chart: its text names it"], ["May be chained to", "no"], ["Loops in its text", "one: for each project"]]) assert.ok(side.includes(`<dt>${k}</dt><dd>${val}</dd>`), `${k}: ${side}`);
+  for (const [k, val] of [["Schedule", '<span class="code">0 6 * * 1</span>'], ["Skill", "weekly-report, in the newest commit"], ["Folder", "pm, at 9d02b7c"], ["Runs", "4 in 30 days"], ["Paid", "$1.60 in 30 days"], ["Chained to", '<span>week-mail, 4 times; last <time datetime="2026-10-05T15:39:08.000Z" title="2026-10-05 15:39 UTC">Mon 15:39 UTC</time></span>'], ["May call", "week-chart: its text names it"], ["May be chained to", "no"], ["Loops in its text", "one: for each project"]]) assert.ok(side.includes(`<dt>${k}</dt><dd>${val}</dd>`), `${k}: ${side}`);
   assert.match(side, /<a class="btn btn--sm" href="\/automation\/triggers\/6">Open the automation<\/a>/);
   assert.match(side, /href="\/runs\?trigger=weekly-report"/);
   // With nothing selected, no line is blue.
@@ -207,10 +227,23 @@ test("whole folder paths are an operator's, while the address says so; a viewer 
   assert.match(String(mapPanel(view())), /<a class="link" href="\/automation\/map\?paths=full">Show full paths<\/a>/);
 });
 
-test("an agent token reads the numbers, runs, money, skills and lines its copy keeps, and no rule's name, labels or folder", async () => {
+test("an agent token reads the numbers, runs, money, skills, warnings and lines its copy keeps, and no rule's labels or folder", async () => {
   const page = String(await MAP_DRAW["automation-map-agent.viewer"]());
   for (const kept of ["rule 2 · 41 runs · $7.10", "frontend-fix", "Where is not said", "The map is drawn from what an agent token may read."]) assert.ok(page.includes(kept), kept);
-  for (const held of ["Fix frontend issues", "pi:frontend", "@pi", "/srv/", "Weekly report", "acme/web"]) assert.ok(!page.includes(held), `${held} reaches an agent`);
+  for (const held of ["Fix frontend issues", "pi:frontend", "@pi", "/srv/", "dev-light", "Weekly report", "acme/web"]) assert.ok(!page.includes(held), `${held} reaches an agent`);
+  // The graph's warnings reach it, each by its node and its flag alone, so its map says what is wrong as a person's does.
+  const graph = mapModel();
+  const copy = agentReadProjection({ insights: { graph } }).insights.graph;
+  assert.deepEqual(copy.flags, graph.flags.map(({ nodeId, flag }) => ({ nodeId, flag })));
+  assert.ok(copy.flags.length >= 4 && copy.flags.every((f) => Object.keys(f).join() === "nodeId,flag"));
+  for (const said of ["could not be read", "nothing reaches it", "class=\"fmap__dot\"", "Review merge requests can loop", "lint-fix is reached by nothing", "old-report could not be read"].map((x) => x.replace("Review merge requests", "Rule 4"))) assert.ok(page.includes(said), said);
+  assert.doesNotMatch(page, /Every skill read here is reached/);
+  // A file that does not load is one fixed word, never the loader's sentence, and its banner says the file does not load.
+  const invalid = buildGraphModel({ triggers: { invalid: "Rule 7: run.flw at /srv/secret/triggers.json" }, nowMs: NOW });
+  assert.equal(agentReadProjection({ insights: { graph: invalid } }).insights.graph.meta.triggersInvalid, "invalid");
+  const refused = String(await drawMap({ role: "agent", graph: invalid }));
+  assert.ok(refused.includes('<p class="banner__t">The triggers file does not load</p>'));
+  assert.doesNotMatch(refused, /No rule to draw|run\.flw|\/srv\//);
   assert.match(String(viewerPanel(view({ role: "viewer" }))), /<b>Viewer\.<\/b> The map is the same for you\./);
   assert.equal(viewerPanel(view()), null, "an operator's page has no viewer card");
 });

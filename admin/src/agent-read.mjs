@@ -20,6 +20,7 @@ import { questionCueWords } from "@edgehero/pi-dispatch/question-contract";
 import { QUESTION_STATES } from "@edgehero/pi-dispatch/question-record";
 import { isTodo, TODO_HOLD_KINDS, TODO_OUTCOMES } from "@edgehero/pi-dispatch/question-todo";
 import { automationNameProblem } from "@edgehero/pi-dispatch/automation-name";
+import { GRAPH_FLAGS } from "./graph-model.mjs";
 import { agentCouncil, councilStateOf } from "./council-view.mjs";
 // These are source enums, not a grammar claiming that arbitrary single-word prose is safe.
 // Issue #1136: a job lifecycle feed line's drop reasons, the receiver's closed list and its word for any other.
@@ -292,8 +293,28 @@ export function agentStarters(v) {
   };
 }
 
+/**
+ * Issue #1359: the map's graph model (`buildGraphModel`) as an agent reads it. The rules below keep its nodes, edges and
+ * counters, and dropped both fields of every warning (`flags`, `{ nodeId, flag, detail }`, under keys they do not know) and
+ * the sentence of a triggers file that does not load: an agent's map then drew no warning, a skill that could not be read as
+ * one that declares no steps, every skill as reached, and an invalid file as one with no rule. A warning keeps its node, by
+ * the id rule every node's id is held to, and its flag, one of `GRAPH_FLAGS`; never its detail, which can name a folder or a
+ * skill's text. An invalid file is one fixed word, never the loader's sentence, which can quote the file.
+ */
+export const AGENT_GRAPH_INVALID = "invalid";
+function agentGraph(value, depth) {
+  const { flags, meta, ...rest } = value;
+  const out = agentReadProjection(rest, "graphBody", depth + 1) ?? {};
+  const kept = meta !== null && typeof meta === "object" && !Array.isArray(meta) ? agentReadProjection(meta, "meta", depth + 1) ?? {} : {};
+  if (typeof meta?.triggersInvalid === "string") kept.triggersInvalid = AGENT_GRAPH_INVALID;
+  out.meta = kept;
+  out.flags = (Array.isArray(flags) ? flags : []).slice(0, 5000).filter((f) => typeof f?.nodeId === "string" && ID.test(f.nodeId) && GRAPH_FLAGS.includes(f?.flag)).map((f) => ({ nodeId: f.nodeId, flag: f.flag }));
+  return out;
+}
+
 export function agentReadProjection(value, key = "", depth = 0) {
   if (depth > 16 || value === undefined) return undefined;
+  if (key === "graph" && value !== null && typeof value === "object" && !Array.isArray(value) && Array.isArray(value.nodes)) return agentGraph(value, depth);
   if (key === "starters") return agentStarters(value);
   if (ERROR_MAPS.has(key) && value !== null && typeof value === "object" && !Array.isArray(value)) {
     return Object.fromEntries(Object.entries(value).slice(0, 5000).filter(([name, code]) => ID.test(name) && typeof code === "string" && REPLY_CODE.test(code)));

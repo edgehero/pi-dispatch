@@ -51,7 +51,10 @@ export async function checkMapBrowser({ browser, docs, origin, openPage, clockMs
 		await click(t, evaluate, '[data-fmap-zoom="in"]');
 		await click(t, evaluate, '[data-fmap-zoom="fit"]');
 		ensure(await evaluate(width) === base, "Fit did not put the map back at its size");
-		const at = await evaluate(`(() => {const e=document.querySelector("[data-fmap]");e.scrollIntoView({block:"center"});const r=e.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+Math.min(200,r.height/2)};})()`);
+		// A point on the map inside the window: the map is taller than the window, so its box's top may be above it.
+		const onMap = `(() => {const r=document.querySelector("[data-fmap]").getBoundingClientRect();return {x:r.x+r.width/2,y:Math.max(r.top,0)+60};})()`;
+		await evaluate(`document.querySelector("[data-fmap]").scrollIntoView({block:"center"})`);
+		const at = await evaluate(onMap);
 		await t.send("Input.dispatchMouseEvent", { type: "mouseWheel", deltaX: 0, deltaY: 120, ...at });
 		await evaluate(paused, true);
 		ensure(await evaluate(width) === base, "the wheel alone zoomed the map: it scrolls the page");
@@ -60,7 +63,7 @@ export async function checkMapBrowser({ browser, docs, origin, openPage, clockMs
 		ensure(await evaluate(width) > base, "Ctrl and the wheel did not zoom the map");
 		// Larger than its card, the map scrolls inside it, and a drag moves it there.
 		const before = await evaluate(`document.querySelector("[data-fmap]").scrollLeft`);
-		const from = await evaluate(`(() => {const r=document.querySelector("[data-fmap]").getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+40};})()`);
+		const from = await evaluate(onMap);
 		await t.send("Input.dispatchMouseEvent", { type: "mousePressed", button: "left", clickCount: 1, ...from });
 		await t.send("Input.dispatchMouseEvent", { type: "mouseMoved", button: "left", buttons: 1, x: from.x - 60, y: from.y });
 		await t.send("Input.dispatchMouseEvent", { type: "mouseReleased", button: "left", clickCount: 1, x: from.x - 60, y: from.y });
@@ -79,15 +82,33 @@ export async function checkMapBrowser({ browser, docs, origin, openPage, clockMs
 		const went = await evaluate(`location.pathname + location.search + location.hash`);
 		ensure(went.startsWith(`${href}#fmap=`), `Enter went to ${went}, not to its chip's ${href} with the view in the fragment`);
 		ensure(/^\/automation\/map\?select=\d+#/.test(went), `a chip selects its rule by its index: ${went}`);
+		// That address is no page of the test server, whose answer is not the console's: back to the map before the run reads
+		// what the page reported.
+		await evaluate(`history.back()`);
+		await evaluate(paused, true);
+		ensure(await evaluate(`!!document.querySelector("[data-fmap]")`), "back did not bring the map back");
 	});
-	// Escape lets go of the rule, and keeps the view. The golden is served at its own path, so `select` is the address's.
+	// Escape lets go of the rule, and keeps the view. The golden is served at its own path, so `select` is the address's, and
+	// the page Escape goes to is the same golden: its chip is still the current one, and the focus goes back to it.
 	await run("escape", docOf("panels/automation-map-selected.operator.html"), async ({ t, evaluate }) => {
 		ensure(await evaluate(`!!document.querySelector('a.fmap__n[aria-current="true"]')`), "the selected rule's chip is not marked current");
 		await key(t, "Escape", "Escape", 27);
 		await evaluate(paused, true);
 		const at = await evaluate(`({search: location.search, hash: location.hash})`);
 		ensure(!new URLSearchParams(at.search).has("select") && at.hash.startsWith("#fmap="), `Escape left ${JSON.stringify(at)}: the rule still selected, or the view lost`);
+		ensure(await evaluate(`document.activeElement === document.querySelector('a.fmap__n[aria-current="true"]')`), "after a selection the focus is not on the chip that was pressed");
 	}, { query: "?select=5" });
+	// Fit puts the whole map's width in its card where the card is narrower than the map.
+	for (const w of [1280, 1366]) {
+		await run(`fit-${w}`, map, async ({ t, evaluate }) => {
+			const box = await evaluate(`document.querySelector("[data-fmap]").clientWidth`);
+			ensure(box < 716, `at ${w} the card holds the whole map (${box}), so Fit has nothing to do`);
+			await click(t, evaluate, '[data-fmap-zoom="fit"]');
+			const drawn = await evaluate(width);
+			ensure(drawn <= box && drawn >= box - 2, `Fit drew the map ${drawn} wide in a card ${box} wide`);
+			ensure(await evaluate(`document.querySelector("[data-fmap]").scrollWidth <= document.querySelector("[data-fmap]").clientWidth`), "after Fit the map still scrolls sideways");
+		}, { width: w });
+	}
 	await run("selected-without-script", docOf("panels/automation-map-selected.operator.html"), async ({ evaluate }) => {
 		ensure(await evaluate(`!!document.querySelector('a.fmap__n[aria-current="true"]') && /selected/.test(document.querySelector("#p-wfm-selected .wf-card__sub").textContent) && !!document.querySelector(".fmap__w.is-on")`), "the selected rule, its side card and its blue lines need JavaScript to appear");
 	}, { noScript: true });

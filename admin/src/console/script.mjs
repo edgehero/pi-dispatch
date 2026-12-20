@@ -1243,7 +1243,8 @@ ${FIT_JS}
       buttons[i].disabled = false;
       buttons[i].addEventListener("click", function () {
         var how = this.getAttribute("data-fmap-zoom");
-        zoomTo(how === "in" ? k * 1.25 : how === "out" ? k / 1.25 : 1);
+        // Fit: the whole map's width in its card, never larger than drawn, and no smaller than the zoom goes.
+        zoomTo(how === "in" ? k * 1.25 : how === "out" ? k / 1.25 : Math.min(1, box.clientWidth / w0));
       });
     }
     box.addEventListener("wheel", function (e) {
@@ -1286,6 +1287,9 @@ ${FIT_JS}
       zoomTo(parseFloat(m[1]));
       box.scrollLeft = parseFloat(m[2]);
       window.scrollTo(0, parseFloat(m[3]));
+      // A selection reloads the page: the focus goes back to the chip that was pressed, where the keyboard left it.
+      var chosen = svg.querySelector('a.fmap__n[aria-current="true"]');
+      if (chosen && chosen.focus) chosen.focus({ preventScroll: true });
     }
   }
   function insightsPage() {
@@ -1358,8 +1362,6 @@ ${FIT_JS}
     // A breakdown row selects its trigger's chip: the click is replayed at the chip, so the topology's own handler stays
     // the one owner of the selection.
     document.addEventListener("click", function (e) {
-      var zoom = e.target && e.target.closest ? e.target.closest("[data-graph-zoom]") : null;
-      if (zoom && svg && root) { graphZoom(zoom.getAttribute("data-graph-zoom")); return; }
       var row = e.target && e.target.closest ? e.target.closest("[data-node]") : null;
       if (!row) return;
       var id = row.getAttribute("data-node");
@@ -1483,29 +1485,6 @@ ${FIT_JS}
       vb.height = vb.height / k;
       scheduleHash();
     }, { passive: false });
-    function updateSelected(id) {
-      if (!document.body || document.body.getAttribute("data-page") !== "insights-flows") return;
-      var entry = id ? ownNode(id) : null;
-      var panel = document.querySelector("[data-selected-details]");
-      var empty = document.querySelector("[data-selected-empty]");
-      var templates = document.querySelectorAll("template[data-trigger-details]");
-      if (panel) {
-        while (panel.firstChild) panel.removeChild(panel.firstChild);
-        for (var i = 0; entry && i < templates.length; i++) {
-          if (templates[i].getAttribute("data-trigger-details") === entry.trigger) panel.appendChild(templates[i].content.cloneNode(true));
-        }
-        // A template's own times were never said here: a script's walk of the page does not go into one (issue #1325).
-        localTimes(panel);
-        panel.hidden = !panel.firstChild;
-        if (empty) empty.hidden = !!panel.firstChild;
-      }
-      var chips = svg.querySelectorAll(".gnode");
-      for (var i = 0; i < chips.length; i++) chips[i].setAttribute("aria-pressed", chips[i].id === id ? "true" : "false");
-      var url = new URL(location.href);
-      if (entry && entry.trigger !== null) url.searchParams.set("select", entry.trigger);
-      else url.searchParams.delete("select");
-      history.replaceState(null, "", url.pathname + url.search + url.hash);
-    }
     function mark(id) {
       var el = document.getElementById(id);
       if (el) el.classList.add("hi");
@@ -1522,7 +1501,6 @@ ${FIT_JS}
       var g = ownNode(id);
       if (!g) return;
       selected = id;
-      updateSelected(id);
       root.classList.add("dim");
       mark(id);
       for (var i = 0; i < g.nb.length; i++) mark(g.nb[i]);
@@ -1533,26 +1511,15 @@ ${FIT_JS}
       var el = nodeAt(e) || pressed;
       pressed = null;
       if (suppressClick) { suppressClick = false; return; }
-      if (el) { if (selected === el.id) { clearSel(); updateSelected(null); } else select(el.id); }
-      else { clearSel(); updateSelected(null); }
+      if (el) { if (selected === el.id) clearSel(); else select(el.id); }
+      else clearSel();
     });
     svg.addEventListener("keydown", function (e) {
       var el = nodeAt(e);
       if (el && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); select(el.id); }
     });
-    function graphZoom(mode) {
-      if (mode === "fit") { vb.x = baseX; vb.y = baseY; vb.width = baseW; vb.height = baseH; }
-      else {
-        var factor = mode === "in" ? 1.25 : mode === "out" ? 0.8 : 1;
-        var width = clamp(vb.width / factor, baseW / ZOOM_MAX, baseW / ZOOM_MIN);
-        var ratio = width / vb.width;
-        vb.x += (vb.width - width) / 2; vb.y += vb.height * (1 - ratio) / 2;
-        vb.width = width; vb.height *= ratio;
-      }
-      scheduleHash();
-    }
     // An Escape the person menu took (it runs first, and marks it) is not the map's.
-    document.addEventListener("keydown", function (e) { if (e.key === "Escape" && !e.defaultPrevented) { clearSel(); updateSelected(null); } });
+    document.addEventListener("keydown", function (e) { if (e.key === "Escape" && !e.defaultPrevented) clearSel(); });
     // Last, and guarded: the fragment is anyone's to write, and a throw from it must not escape insightsPage() and take
     // the rest of this script (the action forms, the live stream) down with it. The view stays as drawn.
     var initial = typeof svg.querySelector === "function" ? svg.querySelector('.gnode[aria-pressed="true"]') : null;

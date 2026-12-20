@@ -264,14 +264,14 @@ export function newAddressOf(pathname, searchParams = new URLSearchParams()) {
   let params = new URLSearchParams(searchParams);
   let name = OLD_ADDRESSES[pathname];
   if (name === "insights" && params.get("whatif") && params.get("flow")) name = "insights-breakdown";
-  // Issue #1359: the map keeps its view, its selected rule and full paths. Its window is the last 30 days now, so Spend's
-  // range and project are not carried: the map page takes neither, and a saved link with them would land on a refusal.
+  // Issue #1359: the map keeps its view, its selected rule, full paths and the project it was narrowed to. Its window is the
+  // last 30 days now, so Spend's range is not carried: the map takes none, and a saved link with one would land on a refusal.
   if (name === "automation-map") params = new URLSearchParams([...params].filter(([key]) => MAP_KEPT_KEYS.includes(key)));
   return hrefOf(name, params);
 }
 
 /** What an old Flows map address keeps on its way to the map (issue #1359): the map page's own parameters. */
-const MAP_KEPT_KEYS = Object.freeze(["view", "select", "paths"]);
+const MAP_KEPT_KEYS = Object.freeze(["view", "select", "paths", "project"]);
 
 /**
  * Issue #1356: the run timeline's own query, which the overview took until the timeline became a page of its own. The
