@@ -13989,7 +13989,9 @@ test("issue #1310: an automation's own review set by a person on its Edit tab, s
   assert.match(fileForms.preview("trigger-run-set", { index: 3, pageDigest: triggerEntryDigest(comment), key: "review", value: { flow: "review" } }, OPERATOR_WHO).refusal, /run\.review is accepted only on a label, issue, cron trigger/);
   assert.equal(fileForms.preview("trigger-run-set", body, { surface: "tool", role: "operator" }).status, 403, "never a tool's");
   // A tool call that carries it, under any spelling the loader refuses, is refused before any confirm.
-  for (const params of [{ index: 0, review: { flow: "review" } }, { index: 0, run: { Reviews: { flow: "review" } } }]) assert.match(WP.wideningFieldRefusal(params, "dispatch_trigger_edit"), /run\.review/);
+  for (const params of [{ index: 0, review: { flow: "review" } }, { index: 0, run: { Reviews: { flow: "review" } } }, { index: 0, run: { review: null } }]) {
+    assert.equal(WP.wideningFieldRefusal(params, "dispatch_trigger_edit"), "dispatch_trigger_edit cannot set run.review: a second agent's review of each head is paid with nobody asking, so whether an automation has one and what it may cost is set by a person, on its Edit tab or in the reviewed triggers file, never by a tool");
+  }
 });
 
 test("issue #1310: New automation with a review of its own, said with what each may cost and as the widening it is", async () => {

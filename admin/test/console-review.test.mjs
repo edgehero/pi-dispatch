@@ -72,3 +72,49 @@ test("a review's rejection that goes back waits in line; the same findings twice
   assert.equal(laneOf(facts({ word: "would", why: "forge-not-measured", cause: "review" }), {}, now).lane, "review", "shadow sends none: it stands in review");
   assert.equal(laneOf(facts(null), {}, now).lane, "review");
 });
+
+// -- who reads what a review found (the review round's blockers) ------------------------------------------------------
+
+test("the board's cards read what a review found for an operator's page and the live load an operator watches, never the chat's", async () => {
+  const { REVIEWED_FINDINGS, reviewedSnapshot, tasksData, tasksFleet } = await import("./helpers/task-goldens.mjs");
+  const { pageForChat } = await import("../src/chat-reads.mjs");
+  const pages = await import("../src/console/pages.mjs");
+  const s = await reviewedSnapshot();
+  const asked = [];
+  const findings = { byItem: REVIEWED_FINDINGS.byItem };
+  const read = async (who) => (await tasksData({ snapshot: s, findings, ...who })).data.boardFindings;
+  assert.deepEqual(await read({}), findings, "an operator's page");
+  assert.deepEqual(await read({ live: true }), findings, "the live load of a group an operator watches");
+  for (const role of ["viewer", "agent"]) assert.equal(await read({ role }), undefined, role);
+  // The fleet chat reads a page as its operator, and reads no finding: its text never holds a line, and nothing asks for one.
+  const fleet = { ...tasksFleet(s), work: { ofItem: async () => ({ none: true }), findingsMany: async (items) => (asked.push(items), findings) } };
+  const chat = await pageForChat({ path: "/tasks" }, { pages, pageDeps: { fleet, work: fleet.work, now: () => Date.UTC(2026, 9, 8, 15, 39, 8) } }, { role: "operator", person: "ops" });
+  assert.equal(chat.page, "tasks");
+  for (const word of ["no-test-for-empty", "No test covers an export", "sort-not-stable"]) assert.ok(!chat.text.includes(word), `the chat reads no ${word}`);
+  assert.deepEqual(asked, [], "nothing asked for the findings");
+  assert.equal(pages.findingsLoad({ role: "operator", chat: true }), false);
+  assert.equal(pages.findingsLoad({ live: true, role: "viewer" }), false);
+});
+
+test("the run page reads what its review found for an operator's page and the live load, and no viewer, agent or chat load asks", async () => {
+  const { loadPageData } = await import("../src/console/pages.mjs");
+  const at = Date.UTC(2026, 11, 20, 12);
+  const rec = { jobId: "gh-4c2e", kind: "github", target: "acme/web#521", flow: "fix", outcome: "completed", reason: "ok", triggerIndex: 0, triggerType: "label", startedAt: new Date(at - 60_000).toISOString(), endedAt: new Date(at).toISOString() };
+  const record = { ...RECORD, verdicts: [verdict()] };
+  const asked = [];
+  const deps = {
+    now: () => at,
+    fleet: { runById: async () => ({ record: rec, source: "local" }), runTrigger: async () => ({ index: 0, type: "label", review: { flow: "review" } }), transcriptMeta: async () => ({ exists: false, ended: false, outcome: null, length: 0, firstId: null, lastId: null }), childrenOf: async () => ({ children: [], searched: 50 }), parkedCount: async () => 0, runs: async () => [], snapshot: async () => null, progressOfRun: async () => ({ progress: null, continues: false, continuesAs: null }) },
+    work: { ofRun: async () => ({ record }), findingsOf: async (item) => (asked.push(item), { reviews: [{ runId: "gh-a19e", head: SHA, pr: 529, at: 1, findings: [{ key: "k", line: "a line" }] }] }) },
+  };
+  for (const who of [{ role: "operator" }, { live: true, readOnly: false }]) {
+    const data = await loadPageData("run", { id: "gh-4c2e" }, deps, who);
+    assert.equal(data.workFindings.reviews[0].findings[0].line, "a line", JSON.stringify(who));
+  }
+  assert.equal(asked.length, 2);
+  for (const who of [{ role: "viewer" }, { role: "agent" }, { role: "operator", chat: true }, { live: true, role: "viewer" }]) {
+    const data = await loadPageData("run", { id: "gh-4c2e" }, deps, who);
+    assert.equal(data.workFindings, undefined, JSON.stringify(who));
+  }
+  assert.equal(asked.length, 2, "none of them asked");
+});

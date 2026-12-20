@@ -1842,27 +1842,34 @@ export function runReview(view) {
   const run = (Array.isArray(r.runs) ? r.runs : []).find((x) => x.runId === v.runId) ?? null;
   const cap = typeof set?.maxCostUsd === "string" ? `$${set.maxCostUsd}` : null;
   const checks = r.checks?.state === "passed" && Number.isSafeInteger(r.checks?.passed) ? `the ${count(r.checks.passed)} checks` : "its checks";
+  // Each value one span, as the card's, so no part of it stands apart from the rest.
   const rows = [
-    ["Verdict", html`${verdictMark(v)} ${verdictWord(v)}${head === null ? "" : `, at the head ${head}`}`],
-    ["When", Number.isSafeInteger(v.at) ? html`${when(v.at)}, once ${checks} had passed` : null],
+    ["Verdict", html`${verdictMark(v)} <span>${verdictWord(v)}${head === null ? "" : `, at the head ${head}`}</span>`],
+    ["When", Number.isSafeInteger(v.at) ? html`<span>${when(v.at)}, once ${checks} had passed</span>` : null],
     ["By", v.runId === null ? (set === null ? null : `the skill ${set.flow}`) : html`<span>${set === null ? "its review" : set.flow}, in ${runLink(v.runId)}</span>`],
-    ["Cost", run === null ? null : html`${moneyHtml(run.settledMicros)}${cap === null ? "" : ` of its ${cap}`}`],
+    ["Cost", run === null ? null : html`<span>${moneyHtml(run.settledMicros)}${cap === null ? "" : ` of its ${cap}`}</span>`],
   ].filter(([, value]) => value !== null);
   const went = v.verdict === "reject" ? rejectionWent(r.followUps) : null;
   const n = Number.isSafeInteger(v.count) ? v.count : null;
-  const lines = [];
-  if (v.verdict === null) lines.push(html`<p class="wf-say tone-attention"><span>Not reviewed: ${VERDICT_REASON_WORDS[v.reason] ?? "no verdict came back"}. ${REVIEW_WORDS.notReviewed}</span></p>`);
-  else if (n === null) lines.push(html`<p class="wf-say"><span>${verdictWord(v).charAt(0).toUpperCase()}${verdictWord(v).slice(1)}, and it named no finding: the job image that ran it is from before them.${v.verdict === "reject" ? " Nothing says what to fix, so nothing is sent back and the pull request waits for a person." : ""}</span></p>`);
-  else if (n === 0 && v.verdict === "reject") lines.push(html`<p class="wf-say"><span>${REVIEW_WORDS.none}</span></p>`);
-  if (went?.word === "back") lines.push(html`<p class="wf-say tone-running"><span>${operator ? `Its ${findingsCount(n)} ${REVIEW_WORDS.backToPi}: try ${went.try} of ${went.of}.` : `Rejected, ${findingsCount(n)}, follow-up ${went.try} of ${went.of}.`}</span></p>`);
+  // What stands besides the facts, each as the card draws a state: its mark, a title and a line (`stt`).
+  const states = [];
+  const state = (mark, title, text, acts = null) => states.push(html`<article class="stt">${mark}<div><b>${title}</b><p>${text}</p>${acts}</div></article>`);
+  if (v.verdict === null) state(ui.mark("fix"), REVIEW_WORDS.notReviewedTitle, `${capitalised(VERDICT_REASON_WORDS[v.reason] ?? "no verdict came back")}. ${REVIEW_WORDS.notReviewed}`);
+  else if (n === null) state(ui.mark(), REVIEW_WORDS.olderTitle, `${capitalised(verdictWord(v))}, and it named no finding: the job image that ran it is from before them.${v.verdict === "reject" ? " Nothing says what to fix, so nothing is sent back and the pull request waits for a person." : ""}`);
+  else if (n === 0 && v.verdict === "reject") state(ui.mark(), REVIEW_WORDS.noneTitle, REVIEW_WORDS.none);
+  if (went?.word === "back") state(ui.mark("fix"), REVIEW_WORDS.backTitle, operator ? `Its ${findingsCount(n)} ${REVIEW_WORDS.backToPi}: try ${went.try} of ${went.of}.` : `Rejected, ${findingsCount(n)}, follow-up ${went.try} of ${went.of}.`);
   else if (went?.word === "twice") {
-    lines.push(html`<p class="wf-say tone-attention"><span>${REVIEW_WORDS.twice}</span></p>`);
     // A person's two levers on it, as on its task: one more try past the repeat, or no more follow-ups.
-    if (operator && canAct(view)) lines.push(html`<div class="tk__acts">${ui.actForm({ action: "follow-up-again", hidden: [["item", r.item]], label: "Try once more", kind: ["sm", "paid"] })}${ui.actForm({ action: "follow-up-stop", hidden: [["item", r.item]], label: "Stop following", kind: ["sm", "ghost"], atOnce: true })}</div>`);
+    const acts = operator && canAct(view) ? html`<div class="tk__acts">${ui.actForm({ action: "follow-up-again", hidden: [["item", r.item]], label: "Try once more", kind: ["sm", "paid"] })}${ui.actForm({ action: "follow-up-stop", hidden: [["item", r.item]], label: "Stop following", kind: ["sm", "ghost"], atOnce: true })}</div>` : null;
+    state(ui.mark("fix"), operator ? REVIEW_WORDS.twiceTitle : REVIEW_WORDS.twiceTitleViewer, operator ? REVIEW_WORDS.twice : REVIEW_WORDS.twiceViewer, acts);
   }
+  // Each a state of its own across the card, not the card's grid of other tasks' states.
+  const lines = states.length === 0 ? null : states;
   // A viewer reads the word and how many, never a key or a line (the card's As a viewer).
   const found = n === null || n === 0 ? null : operator ? html`<h3 class="wf-h3">${REVIEW_WORDS.found} · ${count(n)}</h3>${foundBody(view.data?.workFindings, v, operator)}` : went?.word === "back" ? null : html`<p class="wf-say"><span>${verdictWord(v).charAt(0).toUpperCase()}${verdictWord(v).slice(1)}, ${findingsCount(n)}. ${REVIEW_WORDS.viewerFound}</span></p>`;
-  const foot = html`<p class="wf-sys__l">${operator ? REVIEW_WORDS.foot : REVIEW_WORDS.footViewer}${v.by === "grant" ? html` ${REVIEW_WORDS.grant}` : null}</p>`;
+  // Under a grant the review is the grant's too, which its Merging tab draws.
+  const merging = Number.isSafeInteger(t?.index) ? hrefOf("trigger-merging", { index: t.index }) : null;
+  const foot = html`<p class="wf-sys__l">${operator ? REVIEW_WORDS.foot : REVIEW_WORDS.footViewer}${v.by === "grant" ? html` ${REVIEW_WORDS.grant} ${merging === null ? "merge grant" : html`<a class="link" href="${merging}">merge grant</a>`}.` : null}</p>`;
   return card(html`<dl class="wf-props">${rows.map(([k, value]) => html`<div><dt>${k}</dt><dd>${value}</dd></div>`)}</dl>${lines}${found}${foot}`);
 }
 

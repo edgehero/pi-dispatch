@@ -2792,7 +2792,7 @@ marks the page, never as no work.
 ### The review
 
 On an automation with a review ([a review after the checks](triggers.md#a-review-after-the-checks), issue #1310), its own or its
-merge grant's, a run page has **The review** under This work: the second agent's verdict on the head that run pushed, at which
+merge grant's, a run page has **The review** above This work, as the card draws it: the second agent's verdict on the head that run pushed, at which
 head, when, its own run (a link to its page) and what it cost against its cap, and what it found, a key and one line each, at most
 10. The findings are an operator's: the worker scrubbed each line of secrets, and the page escapes it. A rejection says where its
 findings went: back to the job as a follow-up of the cause `review` ("try 1 of 3"), or, the same findings twice, to a person,

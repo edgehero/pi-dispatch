@@ -7578,7 +7578,9 @@ export function createFleetReader(
       const text = (v) => typeof v === "string" ? scrubControls(v).slice(0, 2000) : null;
       return { index, type: row.type, ...(typeof row.name === "string" ? { name: row.name } : {}), phrase: text(row.phrase), label: text(row.label ?? (row.type === "label" ? [...(row.any ?? []), ...(row.all ?? [])].join(", ") : null)), pattern: text(row.pattern),
         mcp: Array.isArray(row.mcp) ? row.mcp.slice(0, 64).filter((n) => typeof n === "string" && MCP_SERVER_NAME_RE.test(n)) : [],
-        resume: row.resume === true, recover: raw?.run?.recover === true };
+        resume: row.resume === true, recover: raw?.run?.recover === true,
+        // Issue #1310: its review, a skill's name and an amount, its grant's or its own, which the run page's The review names.
+        ...(row.mergeGrant?.review ? { mergeGrant: { review: row.mergeGrant.review } } : {}), ...(row.review ? { review: row.review } : {}) };
     },
     // A durable run's active dollar holds, read-only and numbers only; ledger keys and arbitrary hash fields stay here.
     async runHolds(jobId, record = null) {
