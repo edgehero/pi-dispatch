@@ -8,6 +8,7 @@
       "reason": "The read-only switch: a safety switch a browser must not lift, so a read-only console names it as it is (issue #1293, section D).",
       "pages": [
         "panels/answerer-readonly",
+        "panels/automation-readonly",
         "panels/chat-council-read-only",
         "panels/chat-read-only",
         "panels/connections-env-other-host",
@@ -38,7 +39,6 @@
         "panels/task-todo-read-only",
         "panels/tasks-read-only",
         "panels/trigger-gets-read-only",
-        "panels/triggers-readonly",
         "panels/updates-readonly",
         "panels/watch-board-read-only",
         "panels/zero-touch-readonly"
@@ -229,6 +229,7 @@
       "pages": [
         "error-421"
       ]
+
     }
   ]
 }

@@ -85,7 +85,7 @@ test("the finding links use the current trigger chooser and the actual retained 
   f.data.run.record.triggerIndex = 42;
   f.data.forkPoints = { ok: true, entries: [{ id: "safe-point", positions: ["at"] }] };
   const markup = String(runWorkspace(f)), actions = String(runActionsPanel(f));
-  assert.match(markup, /href="\/automation\/triggers"/); assert.doesNotMatch(markup, /trigger\?index=42/);
+  assert.match(markup, /href="\/automation"/); assert.doesNotMatch(markup, /trigger\?index=42/);
   assert.match(markup, /href="#run-fork"/); assert.match(actions, /id="run-fork"/); assert.match(actions, /name="message"/);
   assert.match(text("kept"), /Fork unavailable: no saved session is available for this run/);
 });

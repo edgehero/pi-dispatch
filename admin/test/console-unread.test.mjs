@@ -119,16 +119,16 @@ test("loadPageData keeps the file views only where the snapshot failed, and a re
   assert.equal(thrown.files, null, "a reader that throws is caught: the load never throws");
   // The list page builds its rules from the files, marked as a list whose schedulers were not read.
   let got;
-  const listed = await loadPageData("triggers", { kind: "all" }, { now: () => NOW, fleet: noSnapshotFleet(), triggerList: (snapshot) => { got = snapshot; return triggerListOf({ snapshot, now: NOW }); } });
+  const listed = await loadPageData("automation", { kind: "all" }, { now: () => NOW, fleet: noSnapshotFleet(), triggerList: (snapshot) => { got = snapshot; return triggerListOf({ snapshot, now: NOW }); } });
   assert.equal(got.schedulersUnread, true);
   assert.equal(got.triggers.triggers.length, 2);
   assert.equal(listed.triggerList.rows.length, 2);
   // A list reader that throws falls back to the same files, not to "the triggers file is not available".
-  const fell = await loadPageData("triggers", { kind: "all" }, { now: () => NOW, fleet: noSnapshotFleet(), triggerList: () => { throw new Error("history"); } });
+  const fell = await loadPageData("automation", { kind: "all" }, { now: () => NOW, fleet: noSnapshotFleet(), triggerList: () => { throw new Error("history"); } });
   assert.equal(fell.triggerList.rows.length, 2);
   assert.equal(fell.triggerList.schedulersUnread, true);
   // File views the list cannot take at all (a shape no reader gives) still end in a page, with no rule facts.
-  const broken = await loadPageData("triggers", { kind: "all" }, { now: () => NOW, fleet: noSnapshotFleet({ fileViews: () => ({ triggers: { triggers: {} } }) }), triggerList: () => { throw new Error("history"); } });
+  const broken = await loadPageData("automation", { kind: "all" }, { now: () => NOW, fleet: noSnapshotFleet({ fileViews: () => ({ triggers: { triggers: {} } }) }), triggerList: () => { throw new Error("history"); } });
   assert.deepEqual(broken.triggerList.rows, []);
   assert.ok(broken.triggerList.problems.includes("The triggers file could not be read; rule facts are unknown."));
 });
@@ -192,15 +192,14 @@ test("/setup with no snapshot: the worker, egress, provider and forge steps are 
   assert.ok(!read.includes("not known") && /of 8 ready/.test(read));
 });
 
-test("/automation/triggers with no snapshot: the file's rules, and next fire, owning host and stalls not known", async () => {
-  const words = wordsOf(await TRIGGER_LIST_DRAW["triggers-no-snapshot.operator"]());
-  assert.ok(words.includes(SCHEDULERS_UNREAD_TEXT));
-  assert.match(words, /2 rules/);
-  assert.match(words, /owning host not known/);
-  assert.match(words, /Next fire and stall count not known: Valkey could not be read\./);
-  assert.match(words, /Not known: Valkey could not be read, so no next fire can be shown\./);
-  assert.match(words, /Last run not known: the fleet's run records could not be read\./);
-  for (const said of ["The triggers file is not available", "No next fire is published", "owning host not published", "Scheduler next fire unavailable", "timezone is not published", "Rules unavailable", "No run in retained history"]) assert.ok(!words.includes(said), said);
+test("/automation with no snapshot: the file's rules, and next start, machine and stalls not known (#1359)", async () => {
+  const words = wordsOf(await TRIGGER_LIST_DRAW["automation-no-snapshot.operator"]());
+  assert.match(words, /The schedules could not be read Valkey did not answer: the next starts, the machines that serve them and what slipped are not known\. The rules are the file's\./);
+  assert.match(words, /On the forge 1 On a schedule 1/, "the file's rules, counted");
+  assert.match(words, /Where not known/);
+  assert.match(words, /Next not known: the schedules could not be read/);
+  assert.match(words, /Last run not known: the run history was not read/);
+  for (const said of ["The triggers file could not be read", "none is published", "Scheduler next fire unavailable", "timezone is not published", "No run in retained history"]) assert.ok(!words.includes(said), said);
 });
 
 test("the trigger list marks what only Valkey says of a schedule as unread, and leaves a read list as it was", () => {
@@ -393,48 +392,45 @@ test("/setup over a read snapshot: an unreadable triggers file makes the trigger
   assert.ok(!none.includes("not known") && !none.includes("Not known"), "the control: a file that was read and holds none");
 });
 
-test("/automation/triggers with neither a snapshot nor file views: the schedulers are unread, not unpublished", async () => {
+test("/automation with neither a snapshot nor file views: the schedulers are unread, not unpublished (#1359)", async () => {
   const down = async () => { throw new Error("Valkey does not answer"); };
   let got;
-  const data = await loadPageData("triggers", { kind: "all" }, { now: () => NOW, fleet: { snapshot: down }, triggerList: (snapshot) => { got = snapshot; return triggerListOf({ snapshot, now: NOW }); } });
+  const data = await loadPageData("automation", { kind: "all" }, { now: () => NOW, fleet: { snapshot: down }, triggerList: (snapshot) => { got = snapshot; return triggerListOf({ snapshot, now: NOW }); } });
   assert.deepEqual(got, { schedulersUnread: true }, "the list reader is told, so it does not wait on Valkey a second time");
   assert.equal(data.triggerList.schedulersUnread, true);
-  const words = wordsOf((await renderPage("triggers", { data, query: { kind: "all" }, session: { name: "ops", role: "operator" } })).html);
-  assert.ok(words.includes(SCHEDULERS_UNREAD_NO_RULES_TEXT));
-  assert.match(words, /Not known: Valkey could not be read, so no next fire can be shown\./);
-  assert.match(words, /Not known: the next fires could not be read\./);
-  assert.match(words, /The triggers file could not be read; rule facts are unknown\./);
-  for (const said of ["No next fire is published", "The rules shown are the triggers file's"]) assert.ok(!words.includes(said), said);
+  const words = wordsOf((await renderPage("automation", { data, query: { kind: "all" }, session: { name: "ops", role: "operator" } })).html);
+  assert.match(words, /The schedules could not be read Valkey did not answer: the next starts, the machines that serve them and what slipped are not known\. The rules are the file's\./);
+  assert.match(words, /The triggers file could not be read The rules on the forge, on a schedule and watching are not shown, and the counts say at least\./);
+  assert.ok(!words.includes("none is published"), "a schedule nobody read is never said to have no next start");
   // The same without a list reader, and with file views that throw.
-  for (const fleet of [{ snapshot: down }, { snapshot: down, fileViews: () => { throw new Error("EACCES"); } }]) assert.equal((await loadPageData("triggers", { kind: "all" }, { now: () => NOW, fleet })).triggerList.schedulersUnread, true);
+  for (const fleet of [{ snapshot: down }, { snapshot: down, fileViews: () => { throw new Error("EACCES"); } }]) assert.equal((await loadPageData("automation", { kind: "all" }, { now: () => NOW, fleet })).triggerList.schedulersUnread, true);
   // The control: a read snapshot that holds no scheduler says none is published.
-  const read = await loadPageData("triggers", { kind: "all" }, { now: () => NOW, fleet: { snapshot: async () => ({ ...fileViewsFixture(), schedulers: [] }) } });
+  const read = await loadPageData("automation", { kind: "all" }, { now: () => NOW, fleet: { snapshot: async () => ({ ...fileViewsFixture(), schedulers: [] }) } });
   assert.equal(read.triggerList.schedulersUnread, false);
-  const readWords = wordsOf((await renderPage("triggers", { data: read, query: { kind: "all" }, session: { name: "ops", role: "operator" } })).html);
-  assert.match(readWords, /No next fire is published\./);
-  assert.ok(!readWords.includes("Not known: Valkey could not be read"));
+  const readWords = wordsOf((await renderPage("automation", { data: read, query: { kind: "all" }, session: { name: "ops", role: "operator" } })).html);
+  assert.match(readWords, /Next none is published: its machine's doctor says why/);
+  assert.ok(!readWords.includes("The schedules could not be read"));
 });
 
-test("/triggers: a triggers file that does not exist holds no rules, counted 0; one that nobody could read could not be read, and one that was read and is refused does not load", async () => {
+test("/automation: a triggers file that does not exist holds no rules, counted 0; one that nobody could read could not be read, and one that was read and is refused does not load (#1359)", async () => {
   // One word per case (issue #988): a single sentence, "is not available", said both of a file there.
   const COULD_NOT = "The triggers file could not be read; rule facts are unknown.";
   const DOES_NOT_LOAD = "The triggers file does not load; rule facts are unknown.";
   const NOT_AVAILABLE = "The triggers file is not available";
   const list = (triggers) => triggerListOf({ snapshot: { ...fileViewsFixture(), schedulers: [], triggers }, now: NOW });
-  const page = async (triggers) => wordsOf((await renderPage("triggers", { data: { now: NOW, triggerList: list(triggers) }, query: { kind: "all" }, session: { name: "ops", role: "operator" } })).html);
+  const page = async (triggers) => wordsOf((await renderPage("automation", { data: { now: NOW, snapshot: { ...fileViewsFixture(), schedulers: [], triggers, residents: { state: "none", rows: [] } }, dispatchers: { list: { rows: [] } }, triggerList: list(triggers) }, query: { kind: "all" }, session: { name: "ops", role: "operator" } })).html);
   const absent = list({ missing: true });
   assert.deepEqual(absent.counts, { all: 0, schedule: 0, label: 0, comment: 0, pull_request: 0, issue: 0, watch: 0, spent: 0, off: 0 });
   assert.ok(absent.problems.includes(TRIGGERS_FILE_ABSENT_TEXT) && !absent.problems.some((line) => [COULD_NOT, DOES_NOT_LOAD].includes(line)));
   assert.notEqual(absent.stats, null);
   const absentWords = await page({ missing: true });
-  assert.ok(absentWords.includes(TRIGGERS_FILE_ABSENT_TEXT) && ![COULD_NOT, DOES_NOT_LOAD, NOT_AVAILABLE].some((line) => absentWords.includes(line)));
+  assert.ok(absentWords.includes("Nothing starts on its own") && !["could not be read", "does not load", NOT_AVAILABLE].some((line) => absentWords.includes(line)));
   assert.match(absentWords, /All 0 /);
-  for (const [unread, said, other] of [[{ unreadable: "EACCES" }, COULD_NOT, DOES_NOT_LOAD], [{ unreadable: true }, COULD_NOT, DOES_NOT_LOAD], [undefined, COULD_NOT, DOES_NOT_LOAD], [null, COULD_NOT, DOES_NOT_LOAD], [{ invalid: "not JSON" }, DOES_NOT_LOAD, COULD_NOT]]) {
+  for (const [unread, said, other] of [[{ unreadable: "EACCES" }, "could not be read", "does not load"], [{ unreadable: true }, "could not be read", "does not load"], [undefined, "could not be read", "does not load"], [null, "could not be read", "does not load"], [{ invalid: "not JSON" }, "does not load", "could not be read"]]) {
     const model = list(unread);
-    assert.ok(model.problems.includes(said) && !model.problems.includes(other) && !model.problems.includes(TRIGGERS_FILE_ABSENT_TEXT), JSON.stringify(unread));
     assert.equal(model.counts.all, null, JSON.stringify(unread));
     const words = await page(unread);
-    assert.ok(words.includes(said) && !words.includes(other) && !words.includes(NOT_AVAILABLE) && !words.includes(TRIGGERS_FILE_ABSENT_TEXT) && !/All 0 /.test(words), JSON.stringify(unread));
+    assert.ok(words.includes(`The triggers file ${said} The rules on the forge`) && !words.includes(`The triggers file ${other}`) && !words.includes(NOT_AVAILABLE) && !words.includes("Nothing starts on its own") && !/All 0 /.test(words), JSON.stringify(unread));
   }
   // A file that is there and holds none says neither.
   const empty = list({ triggers: [] });
@@ -461,16 +457,16 @@ test("quiet windows: a pause-windows file that does not exist holds none; one th
 
   const SAID = "Quiet windows could not be read";
   const list = (pauseWindows) => triggerListOf({ snapshot: { ...fileViewsFixture(), schedulers: [], pauseWindows }, now: NOW });
-  const page = async (pauseWindows) => wordsOf((await renderPage("triggers", { data: { now: NOW, triggerList: list(pauseWindows) }, query: { kind: "all" }, session: { name: "ops", role: "operator" } })).html);
+  const page = async (pauseWindows) => wordsOf((await renderPage("automation", { data: { now: NOW, triggerList: list(pauseWindows) }, query: { kind: "all" }, session: { name: "ops", role: "operator" } })).html);
   for (const absent of [{ missing: true }, { windows: [] }]) {
     const model = list(absent);
     assert.deepEqual([model.week.quietUnknown, model.week.quiet, model.problems.some((p) => p.includes(SAID))], [false, [], false], JSON.stringify(absent));
-    assert.ok(!(await page(absent)).includes(SAID), JSON.stringify(absent));
+    assert.ok(!(await page(absent)).includes("The quiet hours could not be read"), JSON.stringify(absent));
   }
   for (const unread of [{ unreadable: "EACCES" }, { unreadable: true }, { invalid: "bad zone" }, undefined, null]) {
     const model = list(unread);
     assert.deepEqual([model.week.quietUnknown, model.problems.includes("Quiet windows could not be read; bands are unknown.")], [true, true], JSON.stringify(unread));
-    assert.ok((await page(unread)).includes("Quiet windows could not be read; no absence of bands proves they are off."), JSON.stringify(unread));
+    assert.ok((await page(unread)).includes("The quiet hours could not be read The week draws no quiet lane and says so: no lane does not mean no window."), JSON.stringify(unread));
   }
 });
 

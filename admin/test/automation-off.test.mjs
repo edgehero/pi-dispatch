@@ -31,7 +31,7 @@ import { planTriggerFire } from "../src/trigger-fire.mjs";
 import { scheduleOffInstalledText, triggerListOf } from "../src/trigger-list.mjs";
 import { createTriggerEnvironmentActions } from "../src/trigger-environment-plans.mjs";
 import { loadPageData, PAGES, pageOfPath, parsePageQuery, renderPage } from "../src/console/pages.mjs";
-import { automationHeld, automationRows } from "../src/console/panels/automation.mjs";
+import { automationsList, automationsOf } from "../src/console/panels/automation.mjs";
 import { COMMENTS_OFF_TEXT, SWITCHED_OFF_TEXT, triggerKinds, triggerOn, triggerTitle } from "../src/console/panels/trigger.mjs";
 import { dispatcherInputs } from "../src/console/panels/dispatchers.mjs";
 import { roadmapState } from "../src/console/panels/roadmap.mjs";
@@ -97,10 +97,18 @@ test("the trigger list counts what is off, gives its schedule no next fire and n
   assert.match(said(["mini2", "b"], ["build3", "a"], ["mini1", "a"]), /A machine whose file has it off refuses its runs, and one whose file has it on still starts them\. The triggers files of build3, mini1 and mini2 do not hold the same schedules.*switch it off in each\.$/);
 });
 
-test("Automation's All says off and spent, never on, of one that starts nothing, by its name", () => {
-  const view = { role: "operator", page: "automation", query: {}, data: { snapshot: { triggers: { triggers: rowsOf([{ name: "Nightly triage", ...off(label()) }, spent(), label()]) }, residents: { rows: [] } }, dispatchers: { list: { rows: [] } } } };
-  assert.deepEqual(automationRows(view).rows.map((r) => [r.name, r.state]), [["Nightly triage", "off"], ["Trigger 2", "spent"], ["Trigger 3", "on"]]);
-  assert.match(text(automationHeld(view)), /None paused\. 1 switched off\./);
+test("the Automations list says off and spent, never on, of one that starts nothing, by its name, and its switch writes off", () => {
+  const snapshot = { triggers: { triggers: rowsOf([{ name: "Nightly triage", ...off(label()) }, spent(), label()]) }, residents: { rows: [] } };
+  const view = { role: "operator", page: "automation", query: {}, data: { snapshot, triggerList: triggerListOf({ snapshot, now: NOW }), dispatchers: { list: { rows: [] } }, triggerDigests: { 0: "a".repeat(64), 1: "b".repeat(64), 2: "c".repeat(64) } } };
+  assert.deepEqual(automationsOf(view).rows.map((r) => [r.name, r.state.word ?? (r.state.on ? "on" : "off")]), [["Nightly triage", "off"], ["fix (Trigger 2)", "Spent"], ["triage (Trigger 3)", "on"]]);
+  const list = String(automationsList(view));
+  // Off at once with its Undo, on through its preview: each the switch of #1484, held to the entry the page drew.
+  assert.match(list, /data-action="trigger-on" data-at-once autocomplete="off"><input type="hidden" name="index" value="0" data-type="int"><input type="hidden" name="pageDigest" value="a{64}"><button class="wf-sw" type="submit" role="switch" aria-checked="false" aria-label="Nightly triage">/);
+  assert.match(list, /data-action="trigger-off" data-at-once autocomplete="off"><input type="hidden" name="index" value="2" data-type="int"><input type="hidden" name="pageDigest" value="c{64}"><button class="wf-sw wf-sw--on" type="submit" role="switch" aria-checked="true"/);
+  assert.match(text(list), /Nightly triage .* Off .* Next nothing: it is off/);
+  // A viewer reads the same state with no form, and a page that could not draw the entry's digest offers none.
+  assert.match(String(automationsList({ ...view, role: "viewer" })), /<span class="wf-sw" role="img" aria-label="Nightly triage: off"><\/span>/);
+  assert.doesNotMatch(String(automationsList({ ...view, data: { ...view.data, triggerDigests: null } })), /data-action="trigger-o/);
   assert.match(text(configTriggers({ ...view, role: "viewer", page: "config" })), /Nightly triage: .*switched off/);
 });
 

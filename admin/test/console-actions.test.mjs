@@ -9093,7 +9093,7 @@ test("Restore over its routes: a danger confirm, restore --check's list in words
   assert.equal(lines[0], "Restore mini1 from 2026-12-01T080000Z");
   assert.ok(lines.includes("mini1's worker starts this deployment's own restore there as a launchd job of its own: the backup of 2026-12-01 08:00 UTC, written by pi-dispatch 5.6.1 on mini1, 400 entries (2.9 MiB), every checksum matching its manifest."), lines.join(" | "));
   assert.ok(lines.includes("It puts back the Valkey volume too: the queue, the spend counters and the wait list return to that time."));
-  assert.ok(lines.includes("One-shots that fire again, spent now and not in the backup: issue trigger on #40 (flow deploy). Each fires on its next event: change or delete its trigger on Triggers after the restore unless a second run is wanted."), lines.join(" | "));
+  assert.ok(lines.includes("One-shots that fire again, spent now and not in the backup: issue trigger on #40 (flow deploy). Each fires on its next event: change or delete its automation on its page after the restore unless a second run is wanted."), lines.join(" | "));
   assert.ok(lines.includes("Spend windows that under-count once its counters are back: the month's by at least $2.50. Until each window ends, its cap lets that much more through."), lines.join(" | "));
   assert.ok(lines.includes("Held jobs that come back, held in the backup and not now: gh-held-1."));
   assert.ok(lines.includes("7 run records newer than the backup stay as they are."));

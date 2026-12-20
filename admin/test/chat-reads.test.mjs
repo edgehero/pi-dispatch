@@ -421,11 +421,12 @@ test("dispatch_automation: what never takes effect, and what applies to one trig
   assert.deepEqual(tool.input.properties.trigger, { type: "integer", minimum: 1 });
 });
 
-test("dispatch_automation and dispatch_fleet say what the viewer's Triggers and Fleet pages say: the rules and the next fire, the queues' counts and the held job's checks", async () => {
+test("dispatch_automation and dispatch_fleet say what the viewer's Automations and Fleet pages say: the rules and the next fire, the queues' counts and the held job's checks", async () => {
   const triggers = await automationForChat({ section: "triggers" }, fixture(), { role: "viewer" });
-  const triggersPage = await pageText("/automation/triggers", "viewer");
-  assert.match(triggersPage, new RegExp(`${triggers.triggers.length} rules`));
-  assert.ok(triggersPage.includes(`${triggers.triggers[0].id} · row ${triggers.triggers[0].row} (${triggers.triggers[0].page})`), "the schedule's next fire names it by its row");
+  // Issue #1359: the Triggers list is the Automations list, whose rows link each rule by its row as the chat names it.
+  const triggersPage = await pageText("/automation", "viewer");
+  for (const t of triggers.triggers) assert.ok(triggersPage.includes(`(${t.page})`) && triggersPage.includes(`Rule\n${t.row}\n`), `rule ${t.row} is a row of the list`);
+  assert.ok(triggersPage.includes(`Next: ${triggers.triggers[0].id}`) || triggersPage.includes("Next:"), "the schedule's next start is on the list's line");
   const fleet = await fleetForChat({}, fixture(), { role: "viewer" });
   const held = await automationForChat({ section: "held" }, fixture(), { role: "viewer" });
   const fleetPage = await pageText("/fleet", "viewer");

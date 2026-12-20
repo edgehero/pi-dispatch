@@ -64,7 +64,7 @@ export const MARKS_DRAW = Object.freeze({
   "venue-host-row-unread.viewer": () => draw("venue", "name=local", "rowErrored", "viewer"),
   // #986: a schedule list read in part.
   "fleet-schedules-short.operator": () => draw("fleet", "", "schedulesPart"),
-  "triggers-schedules-short.operator": () => draw("triggers", "", "schedulesPart"),
+  "automation-schedules-short.operator": () => draw("automation", "", "schedulesPart"),
   "trigger-schedule-short.operator": () => draw("trigger", "index=0", "schedulesPart"),
 });
 export const MARKS_PANEL_STATES = Object.freeze(Object.keys(MARKS_DRAW));

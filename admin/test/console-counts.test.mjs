@@ -2,7 +2,7 @@
 // the fleet reader and the services are the console's own (`helpers/real-console.mjs`), on a mirror that holds what a
 // case says.
 //
-// `/automation/triggers` counted a rule's runs over this host's files and the fleet's NEWEST 50 runs, and said the count bare
+// `/automation/triggers` (the Automations list since issue #1359) counted a rule's runs over this host's files and the fleet's NEWEST 50 runs, and said the count bare
 // while the mirror held more: 41 runs of 65. The fleet's side is now the snapshot's wide window, which says of itself
 // whether it holds every run both sides have, and a count is "at least" wherever it does not. And one rule says which
 // records are a trigger's, so the three pages that count them agree.
@@ -20,17 +20,18 @@ const far = (n) => Array.from({ length: n }, (_, k) => labelRun(`far-${k}`, 600_
 const near = (n) => Array.from({ length: n }, (_, k) => labelRun(`near-${k}`, 60_000 + k * 20_000));
 const usd = (n) => (n * 0.5).toFixed(2);
 
-test("/automation/triggers, a trigger's page and a project's page count every run of a rule the mirror holds: 49, 50, 51, 99, 100 and 101 runs, with and without this host's own", async () => {
+test("/automation, a trigger's page and a project's page count every run of a rule the mirror holds: 49, 50, 51, 99, 100 and 101 runs, with and without this host's own", async () => {
   for (const local of [0, 5]) {
     for (const n of [49, 50, 51, 99, 100, 101]) {
       const deps = consoleOn({ redis: mirroring(far(n)), records: near(local) });
       const where = `${n} in the mirror, ${local} of this host`;
-      const list = await drawn("triggers", "", deps, "operator");
+      const list = await drawn("automation", "", deps, "operator");
       assert.deepEqual([list.data.snapshot.recordsWhole, list.data.snapshot.recordDetails.size, list.data.snapshot.runs.length], [true, n + local, Math.min(50, n + local)], `${where}: the window holds them all, and the newest list 50 at most`);
       assert.deepEqual([list.data.triggerList.rows[0].stats.runs30d, list.data.triggerList.rows[0].stats.incomplete, list.data.triggerList.rows[0].stats.unread], [n + local, false, false], where);
-      assert.ok(list.words.includes(` ${n + local} runs in 30 days · $${usd(n + local)} this UTC week`), `${where}: ${list.words.match(/[^.]{0,30}runs in 30 days[^.]{0,60}/)?.[0]}`);
-      assert.ok(list.words.includes(`$${usd(n + local)} attributed to these rules ${n + local} run records since`), where);
-      assert.ok(!/at least|lower bounds|unknown runs/.test(list.words), `${where}: nothing is a floor`);
+      // Issue #1359: the Automations list says each rule's week and 30 days in its row, and the whole list's week under the filters.
+      assert.ok(list.words.includes(`This week ${n + local} starts, $${usd(n + local)} paid`) && list.words.includes(`30 days ${n + local} runs`), `${where}: ${list.words.match(/This week [^.]{0,60}/)?.[0]}`);
+      assert.ok(list.words.includes(`This week: ${n + local} started, $${usd(n + local)} paid.`), where);
+      assert.ok(!/at least|lower bounds|not known/.test(list.words), `${where}: nothing is a floor`);
       // The trigger's own page counts the same window: every one of them ran inside the last 24 hours.
       const page = await drawn("trigger", "index=0", deps, "operator");
       assert.equal(page.data.triggerDetail.count24h, n + local, where);
@@ -45,31 +46,32 @@ test("/automation/triggers, a trigger's page and a project's page count every ru
 });
 
 test("at the window's bound a count is a floor and says why; one run below it the count is itself", async () => {
-  const below = await drawn("triggers", "", consoleOn({ redis: mirroring(far(WIDE_RUNS - 1)) }), "operator");
+  const below = await drawn("automation", "", consoleOn({ redis: mirroring(far(WIDE_RUNS - 1)) }), "operator");
   assert.deepEqual([below.data.snapshot.recordsWhole, below.data.triggerList.rows[0].stats.runs30d, below.data.triggerList.rows[0].stats.incomplete], [true, WIDE_RUNS - 1, false]);
-  assert.ok(below.words.includes(` ${WIDE_RUNS - 1} runs in 30 days`) && !/at least|lower bounds/.test(below.words));
+  assert.ok(below.words.includes(`30 days ${WIDE_RUNS - 1} runs`) && !/at least|lower bounds/.test(below.words));
   // At the bound a read cannot tell a full answer from a cut one, and past it the list is cut: neither is whole.
   for (const [n, local] of [[WIDE_RUNS, 0], [WIDE_RUNS + 1, 0], [WIDE_RUNS - 1, 5]]) {
-    const cut = await drawn("triggers", "", consoleOn({ redis: mirroring(far(n)), records: near(local) }), "operator");
+    const cut = await drawn("automation", "", consoleOn({ redis: mirroring(far(n)), records: near(local) }), "operator");
     const where = `${n} in the mirror, ${local} of this host`;
     assert.deepEqual([cut.data.snapshot.recordsWhole, cut.data.triggerList.rows[0].stats.incomplete, cut.data.triggerList.rows[0].stats.unread], [false, true, false], where);
-    assert.ok(cut.words.includes(` at least ${WIDE_RUNS} runs in 30 days`), where);
-    assert.ok(cut.words.includes(`Counts and spend are lower bounds: ${WIDE_RUNS_CUT_TEXT}.`), `${where}: the one clause that names the cause`);
+    assert.ok(cut.words.includes(`30 days at least ${WIDE_RUNS} runs`), where);
+    const week = cut.words.match(/This week: [^:]*: ([^.]*)\./);
+    assert.equal(week?.[1], WIDE_RUNS_CUT_TEXT, `${where}: the one clause that names the cause`);
   }
   // A mirror that did not answer is the other way of being short, and says so: a count is a floor, a zero not known.
-  const unread = await drawn("triggers", "", consoleOn({ redis: failing(mirroring(far(60)), ["zrevrangebyscore"]), records: near(5) }), "operator");
+  const unread = await drawn("automation", "", consoleOn({ redis: failing(mirroring(far(60)), ["zrevrangebyscore"]), records: near(5) }), "operator");
   assert.deepEqual([unread.data.triggerList.rows[0].stats.runs30d, unread.data.triggerList.rows[0].stats.unread], [5, true]);
-  assert.ok(unread.words.includes(" at least 5 runs in 30 days") && unread.words.includes("Counts and spend are lower bounds: a side of the fleet's run records could not be read."));
-  const none = await drawn("triggers", "", consoleOn({ redis: failing(mirroring(far(60)), ["zrevrangebyscore"]) }), "operator");
-  assert.ok(none.words.includes("unknown runs in 30 days") && !none.words.includes(" 0 runs in 30 days"));
+  assert.ok(unread.words.includes("30 days at least 5 runs") && /This week: at least 5 started, [^:]*: a side of the fleet's run records could not be read\./.test(unread.words));
+  const none = await drawn("automation", "", consoleOn({ redis: failing(mirroring(far(60)), ["zrevrangebyscore"]) }), "operator");
+  assert.ok(none.words.includes("30 days not known") && !none.words.includes("30 days 0 runs"));
   // Read whole and holding none: 0, on a single host and on a fleet.
   for (const redis of [healthy(HOST), healthy(), mirroring([{ ...RUN, jobId: "other", host: "build7" }])]) {
-    const empty = await drawn("triggers", "", consoleOn({ redis }), "operator");
-    assert.ok(empty.words.includes(" 0 runs in 30 days · $0 this UTC week") && !/at least|lower bounds|unknown runs/.test(empty.words));
+    const empty = await drawn("automation", "", consoleOn({ redis }), "operator");
+    assert.ok(/30 days 0 runs/.test(empty.words) && /This week 0 starts, \$0(?:\.00)? paid/.test(empty.words) && !/at least|lower bounds|30 days not known/.test(empty.words));
   }
 });
 
-test("one history, three pages: /triggers, a trigger's own page and a project's page count the same runs of each trigger", async () => {
+test("one history, three pages: /automation, a trigger's own page and a project's page count the same runs of each trigger", async () => {
   const triggers = { triggers: [
     { on: { type: "label", any: ["go"] }, run: { kind: "github", flow: "fix" } },
     { on: { type: "cron", id: "nightly", pattern: "0 3 * * *" }, run: { kind: "local", folder: "/srv/web", flow: "tidy", task: "Sweep." } },
@@ -83,9 +85,9 @@ test("one history, three pages: /triggers, a trigger's own page and a project's 
     labelRun("repeat:nightly:1", 180_000, { triggerIndex: undefined, triggerType: undefined }),
   ];
   const deps = () => consoleOn({ redis: mirroring(far(4)), records: [...near(3), cronRun(0), cronRun(1), ...decoys], triggers });
-  const list = await drawn("triggers", "", deps(), "operator");
+  const list = await drawn("automation", "", deps(), "operator");
   const rows = Object.fromEntries(list.data.triggerList.rows.map((row) => [row.trigger.index, row.stats.runs30d]));
-  assert.deepEqual(rows, { 0: 7, 1: 2 }, "/automation/triggers");
+  assert.deepEqual(rows, { 0: 7, 1: 2 }, "/automation");
   const counts = [];
   for (const index of [0, 1]) counts.push((await drawn("trigger", `index=${index}`, deps(), "operator")).data.triggerDetail.count24h);
   assert.deepEqual(counts, [7, 2], "each trigger's own page");

@@ -308,14 +308,14 @@ test("a page with no data-live that opens the event stream fails its run: it was
 });
 
 test("a stream opened by a page of the interactive checks, which have no run of their own to fail, refuses the lane", async () => {
-	const pages = [{ ...golden("triggers", ""), file: "triggers.operator.html" }];
+	const pages = [{ ...golden("automation", ""), file: "automation.operator.html" }];
 	const s = servingServer();
 	const b = cleanBrowser({ onNavigate: (path) => {
 		s.get(path);
-		s.get("/api/events?page=triggers");
+		s.get("/api/events?page=automation");
 	} });
 	const lane = laneOf(pages, { log() {} });
-	await assert.rejects(checkPageLane({ ...lane, lanePlan: { ...lane.lanePlan, pages: [], extras: true } }, { makeServer: s.make, openBrowser: async () => b.browser }), (error) => error instanceof Refusal && /^triggers-browser: asked for \/api\/events, but its page \(triggers\.operator\) has no data-live on <body>/.test(error.message));
+	await assert.rejects(checkPageLane({ ...lane, lanePlan: { ...lane.lanePlan, pages: [], extras: true } }, { makeServer: s.make, openBrowser: async () => b.browser }), (error) => error instanceof Refusal && /^triggers-browser: asked for \/api\/events, but its page \(automation\.operator\) has no data-live on <body>/.test(error.message));
 	assert.equal(b.closed(), 1, "and its browser is still closed");
 });
 

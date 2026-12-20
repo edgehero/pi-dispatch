@@ -202,7 +202,7 @@ test("a 400 page sets the refusal's leading parameter name in the code face, and
 });
 
 test("a 400 on a page whose path carries its subject goes back to its list, never to a path with no subject (issue #1259)", () => {
-  for (const [page, back] of [["trigger", "/automation/triggers"], ["resident", "/automation/residents"], ["starter", "/automation/starters"], ["project", "/settings"], ["run", "/runs"]]) {
+  for (const [page, back] of [["trigger", "/automation"], ["resident", "/automation/residents"], ["starter", "/automation/starters"], ["project", "/settings"], ["run", "/runs"]]) {
     const out = String(errorPage({ kind: "bad-query", sentence: "index must be a triggers-file index", page }).html);
     const hrefs = [...out.matchAll(/class="btn btn--primary" href="([^"]*)"/g)].map((m) => m[1]);
     assert.deepEqual(hrefs, [back], page);

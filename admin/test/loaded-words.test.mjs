@@ -1133,14 +1133,14 @@ test("the sample package canary is the shape a real one is: fired by hand from a
 test("a scheduled run names its trigger by its id, and offers the list that trigger is on", () => {
   const cron = (over = {}) => loadedRecord({ jobId: "repeat:nightly-report:1791000000000", kind: "local", target: "local:site", triggerIndex: null, triggerType: null, loaded: loadedField({ flow: { tier: "none", package: null } }), ...over });
   const v = loadedVerdict(cron());
-  assert.deepEqual(v.fixes, [{ kind: "trigger", label: "Find nightly-report in Triggers", icon: "config", href: "/automation/triggers?kind=schedule" }]);
+  assert.deepEqual(v.fixes, [{ kind: "trigger", label: "Find nightly-report in Automations", icon: "config", href: "/automation?kind=schedule" }]);
   assert.deepEqual(outcomeBanner(cron()).fixes, v.fixes);
   assert.equal(lineOf(loadedVerdict(cron({ loaded: loadedField() }))), "Everything cron trigger nightly-report asks for loaded.");
   assert.equal(wordsText(loadedRows(cron()).find((row) => row.label === "MCP").more), "cron trigger nightly-report names no server");
   // A run fired by hand is that trigger's too. A skills folder's failure on one goes to the same place.
-  assert.deepEqual(fixLabels(loadedVerdict(cron({ jobId: "manual:nightly-report:1791000000000" }))), ["Find nightly-report in Triggers"]);
+  assert.deepEqual(fixLabels(loadedVerdict(cron({ jobId: "manual:nightly-report:1791000000000" }))), ["Find nightly-report in Automations"]);
   const folder = cron({ loaded: loadedField({ sources: [source("overlay"), source("repository"), source("trigger", { failed: 1 }), source("other")], problems: { failed: 1, dropped: 0, mcp: 0 } }) });
-  assert.deepEqual(fixLabels(loadedVerdict(folder)), ["Find nightly-report in Triggers"]);
+  assert.deepEqual(fixLabels(loadedVerdict(folder)), ["Find nightly-report in Automations"]);
   // A row beats an id, and a job id that names nothing offers nothing.
   assert.deepEqual(fixLabels(loadedVerdict(cron({ triggerIndex: 4 }))), ["Open trigger 5"]);
   assert.deepEqual(loadedVerdict(cron({ jobId: "gh-1" })).fixes, []);

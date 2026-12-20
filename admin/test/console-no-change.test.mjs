@@ -33,11 +33,11 @@ const TRIGGERS = { triggers: [
 /** A run the first row started, so a project's page has a trigger to count. */
 const STARTED = { ...RUN, triggerIndex: 0, triggerType: "label" };
 /** The pages that offer a change to the files, each with the file its sentence names. */
-const CHANGE_PAGES = [["trigger", "index=0", "triggers file"], ["trigger", "index=1", "triggers file"], ["trigger-add", "", "triggers file"], ["triggers", "", "triggers file"], ["project", "id=web", "projects file"], ["models", "", "triggers file"]];
+const CHANGE_PAGES = [["trigger", "index=0", "triggers file"], ["trigger", "index=1", "triggers file"], ["trigger-add", "", "triggers file"], ["automation", "", "triggers file"], ["project", "id=web", "projects file"], ["models", "", "triggers file"]];
 /** What an operator is offered where every read answers: each page's change forms by their action, and the Add button. */
-const OFFERED = { "trigger?index=0": ["trigger-delete", "trigger-edit", "trigger-environment-edit", "trigger-name", "trigger-off", "trigger-run-set", "trigger-run-set", "trigger-run-set", "trigger-run-set"], "trigger?index=1": ["trigger-delete", "trigger-edit", "trigger-environment-edit", "trigger-name", "trigger-off", "trigger-run-set", "trigger-run-set", "trigger-run-set", "trigger-run-set"], "trigger-add?": ["trigger-add", "trigger-add"], "triggers?": [], "project?id=web": ["council-settings", "limit-add", "project-delete", "project-edit", "project-follow-ups"], "models?": ["model-role-edit"] };
+const OFFERED = { "trigger?index=0": ["trigger-delete", "trigger-edit", "trigger-environment-edit", "trigger-name", "trigger-off", "trigger-run-set", "trigger-run-set", "trigger-run-set", "trigger-run-set"], "trigger?index=1": ["trigger-delete", "trigger-edit", "trigger-environment-edit", "trigger-name", "trigger-off", "trigger-run-set", "trigger-run-set", "trigger-run-set", "trigger-run-set"], "trigger-add?": ["trigger-add", "trigger-add"], "automation?": ["trigger-off", "trigger-off", "trigger-off"], "project?id=web": ["council-settings", "limit-add", "project-delete", "project-edit", "project-follow-ups"], "models?": ["model-role-edit"] };
 /** How often a page says it offers no change: once where each form, or group of forms, would have been. */
-const SAID = { trigger: 2, "trigger-add": 1, triggers: 1, project: 2, models: 1 };
+const SAID = { trigger: 2, "trigger-add": 1, automation: 1, project: 2, models: 1 };
 const between = (words, from, to) => { const at = words.indexOf(from); const end = at < 0 ? -1 : words.indexOf(to, at); return at < 0 ? "" : words.slice(at, end < 0 ? at + 600 : end); };
 const actionsOf = (whole) => [...whole.matchAll(/data-action="([a-z-]+)"/g)].map((m) => m[1]).sort();
 const addButton = (whole) => /<a class="btn btn--primary" href="\/automation\/triggers\/new">/.test(whole);
@@ -85,7 +85,7 @@ test("on a healthy deployment, on a healthy empty one, with the run mirror alone
       const got = await drawn(page, qs, on(state), "operator");
       const where = `${name} | /${page}?${qs}`;
       assert.deepEqual(actionsOf(got.whole), OFFERED[`${page}?${qs}`], where);
-      assert.equal(addButton(got.whole), page === "triggers", where);
+      assert.equal(addButton(got.whole), page === "automation", where);
       assert.ok(!got.words.includes("offers no change") && got.data.readFailed !== true, where);
     }
   }
@@ -130,7 +130,7 @@ test("an operator's trigger page with no snapshot reads the instructions and the
   // No other page takes the texts, and neither does a load the live stream makes.
   const query = parsePageQuery("trigger", "index=0").query;
   assert.ok(!Object.hasOwn(await loadPageData("trigger", query, on(DOWN()), { name: "ada", role: "operator", live: true }), "fileTexts"), "a live load");
-  assert.ok(!Object.hasOwn((await drawn("triggers", "", on(DOWN()), "operator")).data, "fileTexts"), "another page");
+  assert.ok(!Object.hasOwn((await drawn("automation", "", on(DOWN()), "operator")).data, "fileTexts"), "another page");
   // A file nobody may read gives no text and no row: the page says that of the file, in its own word.
   const shut = await drawn("trigger", "index=1", on({ ...DOWN(), files: { triggers: "unreadable" } }), "operator");
   assert.deepEqual(shut.data.fileTexts, { instructions: {}, tasks: {} });
@@ -305,7 +305,7 @@ test("the sentence is true of its cause: a Valkey that did not answer, one that 
   // (The snapshot answers a quarter of a second on, whole; the page's deadline here is 40 ms.)
   const slow = on({ redis: healthy(HOST) });
   const late = (...args) => new Promise((resolve, reject) => { setTimeout(() => slow.fleet.snapshot(...args).then(resolve, reject), 250); });
-  for (const [page, qs, file] of [["trigger", "index=0", "triggers file"], ["triggers", "", "triggers file"], ["project", "id=web", "projects file"], ["models", "", "triggers file"]]) {
+  for (const [page, qs, file] of [["trigger", "index=0", "triggers file"], ["automation", "", "triggers file"], ["project", "id=web", "projects file"], ["models", "", "triggers file"]]) {
     const query = parsePageQuery(page, new URLSearchParams(qs)).query;
     const data = await loadPageData(page, query, { ...slow, fleet: { ...slow.fleet, snapshot: late, fileViews: slow.fleet.fileViews }, deadline: { ms: 40 } }, { role: "operator" });
     assert.deepEqual([data.snapshot, data.readFailed, data.snapshotFailure, deploymentUnreadWhy({ data })], [null, true, { kind: "late" }, "late"], page);
