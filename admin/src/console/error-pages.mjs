@@ -257,7 +257,7 @@ function cardOf(kind, { status, sentence, page, runId, target }) {
     case "no-council":
       return errorCard({ status, said, actions: html`${typeof target === "string" ? ui.btn({ kind: "primary", icon: "fleet", label: "Its latest councils", href: hrefOf("council", { id: target }) }) : null}${goTo("overview", false)}` });
     case "no-resident":
-      return errorCard({ status, said, actions: html`${ui.btn({ kind: "primary", icon: "box", label: "Go to Residents", href: PAGES.residents.path })}${goTo("fleet", false)}` });
+      return errorCard({ status, said, actions: html`${ui.btn({ kind: "primary", icon: "box", label: `Go to ${PAGES.residents.title}`, href: PAGES.residents.path })}${goTo("fleet", false)}` });
     case "no-run":
       return errorCard({ status, said, extra: runSearch(typeof target === "string" ? target : runId), actions: html`${goTo("runs", true)}${goTo("overview", false)}` });
     case "bad-query": {

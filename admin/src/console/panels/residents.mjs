@@ -696,7 +696,7 @@ export function hostResidentsFact(h, view = null) {
   if (r === null) return null;
   const chat = view === null ? null : hostFleetChatNote(view, h?.name);
   if (r.count === 0) return chat === null ? "None: no resident reserves anything from this budget now." : html`None: no resident reserves anything from this budget now. ${chat}`;
-  return html`<b>${plural(r.count, "resident")}</b> ${r.count === 1 ? "reserves" : "reserve"} ${gib(r.memMiB)} and ${cores(r.cpuCenti)}, taken off this budget before any job is admitted; ${r.count === 1 ? "it holds" : "they hold"} no job slot. <a href="${hrefOf("residents")}">Residents</a>${chat === null ? null : html` ${chat}`}`;
+  return html`<b>${plural(r.count, "resident")}</b> ${r.count === 1 ? "reserves" : "reserve"} ${gib(r.memMiB)} and ${cores(r.cpuCenti)}, taken off this budget before any job is admitted; ${r.count === 1 ? "it holds" : "they hold"} no job slot. <a href="${hrefOf("residents")}">Always on</a>${chat === null ? null : html` ${chat}`}`;
 }
 
 /**
@@ -729,6 +729,6 @@ export function fleetResidentsNote(view) {
     ? [`The kill switch covers residents too (${note.unknown.map((n) => (n === chat ? `the fleet chat (${n})` : n)).join(", ")}): which of them run now could not be read.`]
     : [...(note.stops.length > 0 ? [`The kill switch covers residents too: Pause the fleet stops ${names(note.stops)}, a forge credential withdrawn first.`] : []), ...(note.held.length > 0 ? [`The kill switch holds ${names(note.held)}: Resume starts ${note.held.length === 1 ? "it" : "them"} again.`] : [])];
   const named = note.unknown ?? [...note.stops, ...note.held];
-  const link = chat !== null && named.length > 0 && named.every((n) => n === chat) ? html`<a href="${residentHref(chat)}">The fleet chat</a>` : html`<a href="${hrefOf("residents")}">Residents</a>`;
+  const link = chat !== null && named.length > 0 && named.every((n) => n === chat) ? html`<a href="${residentHref(chat)}">The fleet chat</a>` : html`<a href="${hrefOf("residents")}">Always on</a>`;
   return html`<p class="muted">${parts.join(" ")} ${link}</p>`;
 }

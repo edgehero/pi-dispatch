@@ -240,7 +240,7 @@ export const RESIDENT_ACTIONS = [
         return { invalid: `${name} is already paused${stored.row ? `: ${residentPauseWords(stored.row, { names: false })}, stored since the preview` : ", by a pause stored since the preview"}; nothing was changed` };
       }
       // The pause was sent and not answered within its bound: it may or may not be stored.
-      return { invalid: `Valkey did not answer the pause (${codeOf(out?.unreadable)}), so ${name} may or may not be paused: look at Residents before trying again`, partial: true };
+      return { invalid: `Valkey did not answer the pause (${codeOf(out?.unreadable)}), so ${name} may or may not be paused: look at Always on before trying again`, partial: true };
     },
   },
   {
@@ -294,7 +294,7 @@ export const RESIDENT_ACTIONS = [
       const out = await ctx.a.residents.resume({ name, expect });
       if (out?.ok) return { ok: true };
       if (out?.changed) return { invalid: `${name}'s pause changed since the preview (another person or its worker wrote it), so nothing was cleared: preview the resume again to see it` };
-      return { invalid: `Valkey did not answer the resume (${codeOf(out?.unreadable)}), so ${name} may or may not be resumed: look at Residents before trying again`, partial: true };
+      return { invalid: `Valkey did not answer the resume (${codeOf(out?.unreadable)}), so ${name} may or may not be resumed: look at Always on before trying again`, partial: true };
     },
   },
   {
@@ -328,7 +328,7 @@ export const RESIDENT_ACTIONS = [
       const status = row?.status ?? null;
       // Only a worker that is running it, or about to, takes the ask; anything else would leave it to lapse unseen. Judged
       // from what its worker last said, and only while that is recent: a quiet worker's last word is not now.
-      if (status === null) return { refusal: `${name}'s worker (${entry.worker}) has not said it runs it${read?.unreadable ? ` (Valkey did not answer: ${codeOf(read.unreadable)})` : ""}, so a restart would reach nothing: look at Residents; nothing was changed` };
+      if (status === null) return { refusal: `${name}'s worker (${entry.worker}) has not said it runs it${read?.unreadable ? ` (Valkey did not answer: ${codeOf(read.unreadable)})` : ""}, so a restart would reach nothing: look at Always on; nothing was changed` };
       const age = (typeof ctx.now === "function" ? ctx.now() : Date.now()) - Date.parse(status.at);
       if (!(age <= RESIDENT_STATUS_STALE_MS)) return { refusal: `${name}'s worker last said its state at ${utcText(Date.parse(status.at))}, over a minute ago, so nothing is running it now to restart: look at Fleet; nothing was changed` };
       if (!RESTARTABLE.has(status.state)) return { refusal: `${name} is ${status.state}${status.reason ? ` (${status.reason})` : ""}: a restart starts only a resident its worker runs or is starting; nothing was changed` };
@@ -351,7 +351,7 @@ export const RESIDENT_ACTIONS = [
       const out = await ctx.a.residents.restart({ name, by: byOf(ctx) });
       if (out?.ok) return { ok: true };
       if (out?.exists) return { invalid: `a restart of ${name} was asked since the preview: its worker takes that one on its next tick; nothing more was asked` };
-      return { invalid: `Valkey did not answer the restart (${codeOf(out?.unreadable)}), so ${name} may or may not restart: look at Residents before trying again`, partial: true };
+      return { invalid: `Valkey did not answer the restart (${codeOf(out?.unreadable)}), so ${name} may or may not restart: look at Always on before trying again`, partial: true };
     },
   },
   {

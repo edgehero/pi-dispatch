@@ -321,7 +321,7 @@ day and its hold.
 A [resident](residents.md#its-questions) asks on its living page, with a `question` block of the same key, cue, options
 and choices, where its entry says `"pages": {"questions": true}`. Its question is a record of the same store, shown in the
 same places with the same fixed words: in Needs you, on Home and in Tasks, as an item that names the resident (linked to
-its page), where it is answered, under the board's Needs you lane, and in the Residents tab's Needs a look. What differs:
+its page), where it is answered, under the board's Needs you lane, and in the Always on tab's Needs a look. What differs:
 
 - **Answered in the console only**, with the same action, `question-answer`, by an operator, never a tool (the
   [fleet chat](fleet-chat.md#answering-for-you) may draft an answer as a card, which the operator confirms). It starts no
