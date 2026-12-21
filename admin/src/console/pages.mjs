@@ -560,8 +560,6 @@ const PAGE_LAYOUT = Object.freeze({
   // Issue #1363, the WorkLists card: the chosen list's board over every list, beside what changed and who may move its items.
   "projects-lists": [{ cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wl-board", "p-wl-lists"] }, { cls: "wf-stack", items: ["p-wl-changed", "p-wl-who"] }] }],
   "project-home": [{ cls: "cols", items: [{ cls: "stack", items: ["p-project-board", "p-project-now", "p-project-waiting", "p-project-runs"] }, { cls: "stack", items: ["p-project-goals", "p-project-spend", "p-project-settings-sum"] }] }],
-  // Issue #1291: the board (the lanes, or the Timeline) takes the page's whole width, the RoadmapGantt card's layout; the
-  // cards that sat in a side column beside it are a grid under it (one column on a phone), then what changed.
   // The WorkSkills card: the list, what needs a fix and where steps show, and one skill beside them.
   task: ["p-wt-states", { cls: "wf-cols wf-cols--task", items: [{ cls: "wf-stack", items: ["p-wt-ask", "p-wt-story"] }, "p-wt-props"] }, "p-wt-parts", "p-wt-journey"],
   "answer-rules": [{ cls: "wf-cols", items: ["p-wt-rule", "p-wt-standing"] }],
