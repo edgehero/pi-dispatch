@@ -38,6 +38,7 @@
         "panels/resident-history-elsewhere-read-only",
         "panels/roadmap-item-read-only",
         "panels/roadmap-read-only",
+        "panels/roadmap-update-read-only",
         "panels/run-workspace-readonly",
         "panels/sandboxes-browser-readonly",
         "panels/sandboxes-readonly",

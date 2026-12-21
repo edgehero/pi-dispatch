@@ -42,7 +42,6 @@ const OUTSIDE_LEDGERS = Object.freeze({
   WorkSpendViews: "Planned by #1361, part of #1352: Spend's views, kept whole; its ledger arrives when it is built.",
   WorkSandboxes: "Planned by #1360, part of #1352: Sandboxes, kept whole; its ledger arrives when it is built.",
   WorkLists: "Planned by #1363, part of #1352: lists across projects, kept whole; its ledger arrives when it is built.",
-  WorkRoadmapRun: "Planned by #1363, part of #1352: an update of a roadmap, kept whole; its ledger arrives when it is built.",
   WorkTimeline: "Planned by #1363, part of #1352: every project on one timeline, kept whole; its ledger arrives when it is built.",
   WorkJobs: "Planned by #1361, part of #1352: Fleet's jobs, queues and schedules, kept whole; its ledger arrives when it is built.",
   WorkRunActions: "Planned by #1360, part of #1352: a run's steer, inbox, re-run and fork; its ledger arrives when it is built.",

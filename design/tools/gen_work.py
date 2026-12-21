@@ -1970,6 +1970,7 @@ MAP_PAGES = [
     ("Project runs", "/projects/:id/runs", [], "System &gt; Runs, filtered to the project", "WorkRuns"),
     ("Roadmap", "/projects/:id/roadmap", [], "Projects &gt; a project &gt; Roadmap", "WorkRoadmap"),
     ("Roadmap item", "/projects/:id/roadmap/:item", [], "Projects &gt; a project &gt; Roadmap &gt; an item", "WorkRoadmapItem"),
+    ("Roadmap update", "/projects/:id/roadmap/update", [], "Projects &gt; a project &gt; Roadmap &gt; Last update", "WorkRoadmapRun"),
     ("Project", "/projects/:id/settings", ["/config/project"], "Projects &gt; a project &gt; Settings", "WorkProjectSettings"),
     ("Skills", "/projects/:id/skills", [], "Projects &gt; a project &gt; Skills", "WorkSkills"),
     ("Council", "/projects/:id/council", [], "Projects &gt; a project &gt; Council", "WorkCouncil"),

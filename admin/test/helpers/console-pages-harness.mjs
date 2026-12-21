@@ -159,6 +159,8 @@ export const SHOTS = Object.freeze([
   // Issue #1363: one item of billing's roadmap, its own page (the WorkRoadmapItem card): #44, which the flow added to Next,
   // alice moved to Later and a job put into Now, so its history has three rows; no portfolio snapshot has measured billing.
   ["project-roadmap-item", "project-roadmap-item", "id=billing&item=github%3Aacme%2Fbilling%2344"],
+  // Issue #1363: billing's newest update, from the same store: its changes, its requests, its checks and the failed mirror.
+  ["project-roadmap-update", "project-roadmap-update", "id=billing"],
   // Issue #1355: web's skills as the workers keep them (`seedSkills`).
   ["project-skills", "project-skills", "id=web"],
   // Issue #1240: a project's latest councils; one council is drawn over the panel goldens (council-goldens.mjs).

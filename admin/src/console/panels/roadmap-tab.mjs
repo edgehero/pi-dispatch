@@ -79,12 +79,14 @@ const tile = (title, text) => html`<article class="stt">${ui.mark()}<div><b>${ti
 const props = (rows) => html`<dl class="wf-props">${rows.filter(Boolean).map(([k, v]) => html`<div><dt>${k}</dt><dd><span>${v}</span></dd></div>`)}</dl>`;
 const fold = (title, sub, body, { cls = null, attrs = null } = {}) => html`<details class="${cls === null ? "wf-fold" : `wf-fold ${cls}`}"${attrs}><summary>${ui.icon("chev-r", { size: "sm" })}<b>${title}</b>${sub === null ? null : html`<span>${sub}</span>`}</summary><div class="wf-fold__b">${body}</div></details>`;
 const nextRow = (icon, title, small = null, more = null) => html`<li>${ui.icon(icon, { size: "sm" })}<span><b>${title}</b>${small === null ? null : html` <small>${small}</small>`}${more}</span></li>`;
+/** The parts above, for the roadmap's other pages (an update's, `roadmap-update.mjs`), so each draws the card's parts one way. */
+export const ROADMAP_PARTS = Object.freeze({ card, say, note, tile, props, fold, nextRow });
 
 /** Issue #1363: an item's own page, under its project's roadmap (the WorkRoadmapItem card), which each item the tab draws links to. */
 export const roadmapItemHref = (id, ref) => hrefOf("project-roadmap-item", { id, item: ref });
 
 /** A reference as the tab draws it: short where the project's members let it be, whole in its title. */
-function refHtml(m, ref) {
+export function refHtml(m, ref) {
   const shown = m.short(ref);
   return shown === ref ? html`<span class="code">${ref}</span>` : html`<span class="code" title="${ref}">${shown}</span>`;
 }
@@ -824,8 +826,8 @@ export function roadmapKeep(view) {
   const r = m.settings ?? ROADMAP_DEFAULTS;
   const mode = KEEP_MODES_BY[r.mode] ?? KEEP_MODES_BY.off;
   const alone = Array.isArray(r.alone) ? r.alone : [];
-  const run = lastUpdateRun(m);
-  const end = run === null ? null : html`<a class="link" href="${hrefOf("run", { id: run })}">Last update</a>`;
+  // Issue #1363: Last update opens the update's own page (the WorkRoadmapRun card), wherever an update has been recorded.
+  const end = m.last === null && lastUpdateRun(m) === null ? null : html`<a class="link" href="${hrefOf("project-roadmap-update", { id: m.id })}">Last update</a>`;
   const runs = [["Runs", runsWords(m)], ["Flow", flowWords(m)], ["Pinned issue", "one issue the flow writes after each update; pi-dispatch records what the flow says and never reads it back"]];
   const never = fold("Never, in any mode", "what no update does", html`<ul class="wf-next">${ROADMAP_NEVER.map((words) => html`<li>${ui.icon("shield", { size: "sm" })}<span>${words}</span></li>`)}</ul>`);
   const chat = fold("The fleet chat", "what it may do here", html`<ul class="wf-next">${CHAT_MAY.map(([icon, words]) => html`<li>${ui.icon(icon, { size: "sm" })}<span>${words}</span></li>`)}</ul>`);
