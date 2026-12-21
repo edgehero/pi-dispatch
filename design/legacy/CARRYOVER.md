@@ -86,7 +86,7 @@ No report found a gap on WorkNewTask.
 - [x] **Check a whole triggers file.** WorkAutomations: paste or upload a triggers file (from git, or edited by hand) and check it before it replaces the live one; writes nothing. Source: `pi-dispatch triggers check`. Built: Check an event, `/automation/check` (#1359).
 - [x] **Its log.** WorkResident: the end of the current log and each segment's log (up to 16 MiB), operators only. Source: `pi-dispatch resident logs`, docs/residents.md. Built: an always-on automation's History, Its log, from its own machine (#1359).
 - [x] **The fleet chat acted.** WorkResident: a pause made by the fleet chat says so ("the fleet chat's pause, for rob"). Source: PR #1272, PR #1343. Built: an always-on automation's status line (#1359).
-- [ ] **Learning and watch as forms.** WorkAutomationEdit, WorkWatchLearn: New automation gains the learning kind; add or change a dispatcher, a watch source and a pull source. Source: docs/dispatchers.md, docs/watch.md.
+- [x] **Learning and watch as forms.** WorkAutomationEdit, WorkWatchLearn: New automation gains the learning kind; add or change a dispatcher, a watch source and a pull source. Source: docs/dispatchers.md, docs/watch.md. Built: New automation's Watch something and Learning forms (`?starts=watch`, `?starts=learning`), with a source's pull block, a watch rule's Edit tab, and Change and Add on Watch and Learning (#1359).
 - [x] **A finding's issue.** WorkWatchLearn: the issue a finding keeps, its updated count and severity, closing after quiet (closeAfter), and reopening. Source: docs/watch.md. Built: a rule's board, the issue a finding keeps (#1359).
 - [x] **Schedules held by a disagreement.** WorkJobs, WorkAutomation: when machines have different triggers files or time zones every schedule install stops (cron_divergence_refused); name the machine that differs and offer Copy the triggers file. Source: docs/multi-host.md trap 2, worker/src/cron.mjs. Built: an automation's Overview, with Copy the triggers file and Put back, and Fleet's schedules (#1359).
 - [x] **A schedule no machine serves.** WorkJobs, WorkAutomation: a schedule whose folder is on no live machine never fires; say so. Source: docs/multi-host.md, specs/requirements.md. Built: an automation's Overview (#1359).
@@ -304,7 +304,7 @@ No report found a gap on WorkNewTask.
 
 ### #1310: delivery chain
 
-- [ ] **Review findings.** WorkRun, WorkBoard: the reviewer's findings (up to 10, key plus one line) on the attempt and the card, a reject sending a `review` follow-up, and the same keys twice going to a person. Source: #1310.
+- [x] **Review findings.** WorkRun, WorkBoard: the reviewer's findings (up to 10, key plus one line) on the attempt and the card, a reject sending a `review` follow-up, and the same keys twice going to a person. Source: #1310. Built: the run page's attempt and the board's card with what the review found, a rejection's one `review` follow-up, and the same findings twice going to a person (#1310).
 - [x] **Plan details.** WorkGoal, WorkRoadmap: each task's issue body to read before Create, Now and Next placement under the Now limit, the plan record (open, done, closed) with Close plan, Keep the goal moving, and a "from a plan" mark on the roadmap. Source: #1310. Built: New task's goal and its plan's page, with Close plan, and the plan on the Roadmap (#1310).
 - [x] **A stage that is not set.** WorkAutomation: a chain stage that is not set is muted, with the field that would set it. Source: #1310. Built: an automation's Overview, its chain (#1359, #1310).
 

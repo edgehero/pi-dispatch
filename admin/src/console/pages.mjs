@@ -422,7 +422,7 @@ const PAGE_PANELS = Object.freeze({
   // Issue #1359: the Always on part of Automations, opened whole (the WorkResidentEdit card): the numbers, each one, Needs a look.
   residents: [["p-wre-summary", residentsStats], ["p-wre-list", residentsTable], ["p-wre-look", residentsLook]],
   "resident-new": [["p-wre-add", residentAdd]],
-  // Issue #1266: Messages under its page, as WorkResident's `p-wrs2-messages` (built here until #1359 moves the page).
+  // Issue #1266: Messages under its page, as WorkResident's `p-wrs2-messages` (its own tab since #1359).
   // Issue #1359: the WorkResident card. Overview: how it stands, what it asks you, its page, and beside them what it did, its
   // spend, the pages it keeps and what it gets; then its Messages, its entry's form (until WorkResidentEdit) and its History.
   resident: [["p-wrs2-status", residentStatusLine], ["p-wrs2-you", residentNeedsYou], ["p-wrs2-page", residentItsPage], ["p-wrs2-feed", residentDid], ["p-wrs2-spend", residentSpend], ["p-wrs2-pages", residentKeptPages], ["p-wrs2-gets", residentGetsCard]],

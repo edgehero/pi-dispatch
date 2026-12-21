@@ -4198,9 +4198,10 @@ their own with its tabs. Page by page:
 - **New automation** (`/automation/triggers/new`, WorkAutomationEdit): a page for each kind, from a sentence through the
   Assistant or by hand, an operator's ([New automation](#new-automation)).
 - **Watch** (`/automation/watch`, and a rule's board at `/automation/watch/board`, WorkWatchLearn): the sources, the rules,
-  their findings and a rule's board ([Watch and rule boards](#watch-and-rule-boards)).
+  their findings and a rule's board, each source and rule changed on New automation's watch form or its Edit tab
+  ([Watch and rule boards](#watch-and-rule-boards)).
 - **Dispatchers** (`/automation/dispatchers`, WorkWatchLearn): the learning automations, every one, one in shadow and one in
-  steps ([Dispatchers](#dispatchers)).
+  steps, each added and changed on New automation's learning form ([Dispatchers](#dispatchers)).
 - **Always on** (`/automation/residents`, WorkResidentEdit): every always-on automation with what needs a look, and New
   always-on automation (`/automation/residents/new`); each one's own page (`/automation/residents/<name>`, WorkResident) has
   its Overview, Messages, Edit and History ([the screens](#the-screens), [residents](residents.md#in-the-console)).
@@ -4230,9 +4231,10 @@ cooldown. A finding is named by its fingerprint's fields for an operator; those 
 fingerprint instead. Before the first finding, with no watch at all, with a store that could not be read and with a triggers
 file that does not load, the page says which, and none of them is an empty list.
 
-A row's **Change** and the cards' **Add** open the person's forms on the same page (each rule and source as JSON, previewed,
-confirmed and audited); **Delete** previews in red, keeps the rule's findings and renumbers the rows after it. Only a person
-makes these changes, and a read-only console draws no button.
+A source's **Change**, **Add a source** and **Add a rule** open New automation's [Watch something](#new-automation) form
+(`?starts=watch`), and a rule's **Change** its own Edit tab; each is previewed, confirmed and audited there. **Delete**
+previews in red, keeps the rule's findings and renumbers the rows after it. Only a person makes these changes, and a
+read-only console draws no button.
 
 A rule's board (`/automation/watch/board?rule=<id>`) holds **its board**, **the issue a finding keeps** and the **decision
 models**; with `finding=<id>`, **one finding**: its story from the trace (who sent it, what the rule checked, what the decision
@@ -4649,7 +4651,7 @@ shows the change before it is saved.
 
 A viewer and a read-only console have no New automation.
 
-**Watch something** (`?starts=watch`, issue #1359 row 6) is one form of a source, the rule on it and what it starts, with one
+**Watch something** (`?starts=watch`, issue #1359) is one form of a source, the rule on it and what it starts, with one
 preview (`watch-set`, a person's):
 
 - **A source that sends**: its name, the environment variable on the receiver that holds its signing secret (its name, never its
