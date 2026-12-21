@@ -5216,9 +5216,9 @@ of names, hosts, receiver counts/times and key presence, with no credentials, re
 
 ## Roadmaps, the timeline and lists
 
-The roadmap pages of Projects (issue #1363, built from the five cards of its roadmaps) show what each project works on next
-and why, and each is built from its card, light and dark. A project's three are under its Roadmap tab; Timeline and Lists are
-views of the section, beside All projects. Page by page:
+The roadmap pages of Projects (issue #1363) show what each project works on next and why, and each is built from its card,
+light and dark. A project's three are under its Roadmap tab; Timeline and Lists are views of the section, beside All
+projects. Page by page:
 
 - **A project's Roadmap tab** (`/projects/<id>/roadmap`, the WorkRoadmap card): its goals under every state the roadmap is in,
   Now, Next and Later with each item's badge, marks and Move, a plan in short, what waits for you, what changed and why, how
