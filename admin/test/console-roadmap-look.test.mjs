@@ -118,7 +118,7 @@ test("the WorkRoadmap card's layout: the goal, the lanes and a plan beside what 
   const first = await page("project-roadmap", "id=web&view=timeline", data());
   assert.ok(first.indexOf('<section id="p-wrm-timeline"') < first.indexOf('<div class="wf-cols">'), "the timeline first, where the tab opens on it");
   assert.match(PULSE_CSS, /\n\.rms \{ display: grid; grid-template-columns: repeat\(3, minmax\(0, 1fr\)\);/, "Now, Next and Later share the row");
-  assert.match(PULSE_CSS, /\n@media \(max-width: 1180px\) \{ \.rms \{ grid-template-columns: minmax\(0, 1fr\); \} \}/, "one lane under another where the column is narrow");
+  assert.match(PULSE_CSS, /\n@media \(max-width: 1180px\) \{ \.rms, \.gt-row3 \{ grid-template-columns: minmax\(0, 1fr\); \} \}/, "one lane under another at the bundle's narrow width");
 });
 
 test("the repository filter shortens its names as the references do, whole in their titles", async () => {
