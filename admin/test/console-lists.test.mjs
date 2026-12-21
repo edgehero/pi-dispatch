@@ -362,3 +362,33 @@ test("an item's marks stand under it as the lanes' tags, what holds it first: bl
   const tags = row.slice(row.indexOf('<span class="tk__acts">')).replace(/<details[^]*$/, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
   assert.equal(tags, "blocked by web#12 pinned by you draft pull request");
 });
+
+test("What changed: Undo on the newest line of an item that still stands where that change put it, a list-move back (#1363)", async () => {
+  const panel = (doc) => doc.slice(doc.indexOf('<section id="p-wl-changed" data-panel>'), doc.indexOf('<section id="p-wl-who" data-panel>'));
+  const undos = (doc) => [...panel(doc).matchAll(/<form class="act" data-action="list-move" autocomplete="off">((?:<input [^>]+>)+)<button[^>]*>Undo<\/button>/g)].map((m) => Object.fromEntries([...m[1].matchAll(/name="([^"]+)" value="([^"]*)"/g)].map((f) => [f[1], f[2]])));
+  // web#12 went Next to Now and stands in Now; web#21 was added to Later by a job and stands there; api#3 and web#15 were moved
+  // into Next together, and api#3 stands there: each newest line has its Undo, the move back (off the lanes for an add).
+  assert.deepEqual(undos(await drawLists()), [
+    { list: "launch", ref: W(12), lane: "next" },
+    { list: "launch", ref: W(21), lane: "null" },
+    { list: "launch", ref: A(3), lane: "null" },
+  ]);
+  // web#12 moved again since (it stands in Next now): its line keeps no Undo, which would move it from where it is.
+  const moved = listsData({ board: { ...listsContext({ ...LISTS_BOARD_LANES, now: [], next: [W(12), A(3), W(15)] }).data.listBoard.read } });
+  assert.deepEqual(undos(await drawLists({ data: moved })).map((u) => u.ref), [W(21), A(3)]);
+  // A viewer and a read-only console read the lines and no Undo.
+  for (const opts of [{ role: "viewer" }, { readOnly: true }]) {
+    const doc = await drawLists(opts);
+    assert.match(panel(doc), /<b>web#12 Next to Now<\/b>/);
+    assert.deepEqual(undos(doc), [], JSON.stringify(opts));
+  }
+});
+
+test("a move draws again the board, the table of every list and what changed: each a panel of the page (#1363)", async () => {
+  assert.deepEqual(LIST_BOARD_PANELS, ["p-wl-board", "p-wl-lists", "p-wl-changed"]);
+  const page = await drawLists();
+  for (const id of LIST_BOARD_PANELS) assert.ok(page.includes(`<section id="${id}" data-panel><div class="wf-card">`), id);
+  // The table's Now is drawn from the board's lanes for the list drawn whole, so a move into Now is counted at once.
+  const after = (await boardOf({ ...LISTS_BOARD_LANES, now: [W(12), A(3)], next: [W(15)] })).panels.find((p) => p.id === "p-wl-lists").html;
+  assert.match(after, /<td class="num">2 of 2<\/td>/);
+});
