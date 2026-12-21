@@ -83,6 +83,9 @@ export const PAGE_PATHS = Object.freeze({
   "project-home": "/projects/:id",
   "project-runs": "/projects/:id/runs",
   "project-roadmap": "/projects/:id/roadmap",
+  // Issue #1363: the newest update of a project's roadmap, the WorkRoadmapRun card: what the flow read, each change, the checks.
+  // Before the item's pattern below: patterns are tried in this order, and "update" is never an item's reference.
+  "project-roadmap-update": "/projects/:id/roadmap/update",
   // Issue #1363: one item of a project's roadmap (the WorkRoadmapItem card), the item by its reference, as a task's page
   // names it, one segment percent-encoded (`/projects/web/roadmap/github%3Aacme%2Fweb%2312`). Its project is the path's too.
   "project-roadmap-item": "/projects/:id/roadmap/:item",

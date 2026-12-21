@@ -32,7 +32,7 @@ async function keep(d, { role = "operator", readOnly = false, chat = false } = {
 
 test("an operator's settings as controls: the mode, the limits and what the flow may change alone in one form that a narrowing confirms by itself", async () => {
   const { panel, html } = await keep(data());
-  assert.match(panel, /<h2>How this roadmap is kept<\/h2><span class="wf-card__end"><a class="link" href="\/run\?id=manual%3Aroadmap-web%3A1">Last update<\/a><\/span>/, "Last update opens the run of the newest update");
+  assert.match(panel, /<h2>How this roadmap is kept<\/h2><span class="wf-card__end"><a class="link" href="\/projects\/web\/roadmap\/update">Last update<\/a><\/span>/, "Last update opens the newest update's own page (#1363, WorkRoadmapRun)");
   const form = /<form class="act wf-cardform" data-action="roadmap-settings" data-at-once autocomplete="off">[\s\S]*?<\/form>/.exec(panel)?.[0] ?? "";
   assert.ok(form, "one form, marked to apply a narrowing at once");
   assert.match(form, /<input type="hidden" name="project" value="web"><input type="hidden" name="aloneSet" value="1">/);
