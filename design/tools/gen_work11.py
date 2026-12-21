@@ -300,7 +300,8 @@ def week_svg11():
     h, now = rh * len(lanes), week_x(0, 15, 39)
     top = lambda i: i * rh + 20
     g = [f'<rect class="aw-bed" x="0" y="{top(i)}" width="100%" height="{bed}" rx="9"/>' for i in range(len(lanes))]
-    g += [f'<text class="aw-t" x="0" y="{top(i) - 6}">{n}<tspan class="aw-ax" dx="6">{sub}</tspan></text>' for i, (n, sub) in enumerate(lanes)]
+    # A label is HTML in a foreignObject as wide as its lanes, so a long one is cut with an ellipsis where the panel ends (#1359).
+    g += [f'<foreignObject x="0" y="{top(i) - 18}" width="100%" height="16"><div class="aw-lab" title="{n}, {sub}"><b>{n}</b><span>{sub}</span></div></foreignObject>' for i, (n, sub) in enumerate(lanes)]
     g += [f'<line class="aw-day" x1="{d / 7 * 100:.3f}%" x2="{d / 7 * 100:.3f}%" y1="{top(i)}" y2="{top(i) + bed}"/>' for d in range(1, 7) for i in range(len(lanes))]
 
     def start(lane, d, hh, refused=False):
