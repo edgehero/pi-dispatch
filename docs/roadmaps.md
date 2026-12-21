@@ -364,9 +364,21 @@ The tab opens with the lanes first, unless you (or an agent, the fleet chat incl
 timeline the project's default with **Open it on the timeline first** under it. An address that names a view
 (`?view=lanes` or `?view=timeline`) opens that one first.
 
-**Projects, Timeline** (`/projects/timeline`) puts every project's roadmap on one such chart, a row per project, with
-arrows across projects, and one Done (14 days) group at the bottom: every project's most recently closed 50, each
-row naming its project.
+**Projects, Timeline** (`/projects/timeline`) puts every project's roadmap on one such chart, drawn the same way by the
+server: a band a project, each central list's band under them with its items drawn again as their projects' bars, and one
+Done (14 days) band at the foot with every project's most recently closed 50 (the first 12 drawn, all 50 in its table, each
+named by its project). An arrow crosses projects: a roadmap's flow may name another project's item in `dependsOn`, and the
+forge's blocked-by link from another project's open item blocks the item too. An item with no forecast is placed in its own
+project's order, so it may be drawn starting before another project's item it waits on ends. The chart draws at most 12
+items a band and 96 in all, the rest in its table; the project filter (`?project=`) and **Only what is blocked or parked**
+(`?only=stuck`) narrow it, and its range is **2 weeks** or **To the end**.
+
+Under it, **Needs you, and what each holds up** lists every item a person is waited on for (a run's question, approval or To
+do, a resident's question about it, the flow's wait for you), with everything that waits on it, followed down every arrow and
+across projects, the one that holds up most first, and **Decide**, which opens where it is answered: its task's page, or the
+resident's question. **Blocked** lists what the forge says is blocked by an open item, by what, and how long the person up its
+chain has waited. The path to a goal and its slack wait for goals with dates and forecasts from outcomes (#1308), a tile
+until then.
 
 ### What was done
 

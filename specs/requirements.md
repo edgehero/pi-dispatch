@@ -2889,6 +2889,21 @@ writes retain their existing interactive confirmation. This adds no unattended p
 
 ## REQ-OPERATOR-CONSOLE-SCREENS
 
+- **AMENDED 2026-12-21 (#1363 row F), every project on one timeline from its card.** `/projects/timeline` shall be drawn as the
+  WorkTimeline card draws it, in the one shell under the Projects head, its panels in the card's order: every project's
+  roadmap on one timeline (`p-wtl-chart`) drawn by the server in the marks a project's own timeline has, a band a project,
+  each central list's band under them and Done (14 days) at the foot, with arrows across projects, at most 16 weeks, 12
+  items a band and 96 in all, the rest in its folded tables, and over it the project filter (`?project=`), Only what is
+  blocked or parked (`?only=stuck`) and the range (`?range=2w`, else to the end), each a link; then, in a row of three, the
+  path to a goal (`p-wtl-path`, a tile until goals have dates and forecasts come from outcomes, #1308), what needs a person
+  and what each holds up (`p-wtl-parked`, followed down every arrow and across projects, the most first, with Decide for an
+  operator on a console that takes changes, to the task's page or the resident's question) and what is blocked
+  (`p-wtl-blocked`, by what, and how long the person up its chain has waited). The page reads, for an operator's load alone
+  and never the fleet chat's, the titles pi-dispatch keeps of the items on every roadmap; a viewer reads references, bars,
+  arrows and "a person". No page loads the browser's timeline library for a roadmap. The old card it replaced
+  (ProjectsTimeline) stays in `design/legacy` with a ledger that names where each part went, until the issue's last part
+  deletes it.
+
 - **AMENDED 2026-12-21 (#1363 row E), a roadmap update's own page from its card.** `/projects/<id>/roadmap/update` shall draw
   the newest update of the project's roadmap as the WorkRoadmapRun card draws it, in the one shell, the Roadmap tab's Last
   update opening it: each change with its reason and result (`p-wru-changes`: applied, waits for you, or refused past the
@@ -14740,8 +14755,8 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
   you, In review, Ready to merge, Done, else Blocked or Not started) and its marks beside it (from a plan, pinned, who put it
   there, blocked by, its open pull request); the tones of the bullet below hold on the timeline, a project's Overview and
   the fleet's timeline. What the flow may change alone is a switch each for the three keys projects.json knows, and into or
-  out of Now, a drop and the goals are drawn as never alone. Every project's timeline and the central lists keep the
-  browser's chart.
+  out of Now, a drop and the goals are drawn as never alone. Every project's timeline is drawn the same way (the acceptance
+  below, CORRECTED 2026-12-21, #1363 row F: it said that one kept the browser's chart).
 - **Acceptance (an item's own page, AMENDED 2026-12-21, #1363 row D)**: each item has a page under its project's Roadmap
   tab (`REQ-OPERATOR-CONSOLE-SCREENS`), which reads what the tab reads with the roadmap's log whole (its newest
   `ROADMAP_LOG_MAX` rows, where the tab reads ten), the item's work record and the project's measured item cost; it names an
@@ -14753,6 +14768,16 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
   the update's run. The page draws the newest update from what the store keeps (its last outcome, the log row a kept update
   wrote, the proposal it left, the roadmap in force, the last read's facts) and its run record; a reason the store does not
   keep is not drawn, and an older update is its run's page and the tab's What changed.
+- **Acceptance (every project's timeline, AMENDED 2026-12-21, #1363 row F)**: Projects > Timeline is the WorkTimeline card's
+  page (`REQ-OPERATOR-CONSOLE-SCREENS`), drawn by the server from each project's rows (`roadmapTimelineRows`,
+  `roadmapDoneRows`) and the central lists' (`listTimelineRows`), with no seed for a script. An arrow runs from what an item
+  waits on in any project: a roadmap's `dependsOn` (dashed), and the forge's blocked-by link (solid), which blocks the item
+  where the item it names is open in the facts of any project read; one from an item that waits for a person or is blocked is
+  in the attention tone. An item with no forecast keeps its own project's estimate, so it may be drawn starting before another
+  project's item it waits on ends. What an item a person is waited on for holds up is every item that waits on it, followed
+  down every arrow; the one that holds up most comes first. An item is blocked for as long as the earliest wait for a person
+  up its chain. The path to a goal, its slack, a goal's diamond and whether an item is on a goal's path are not drawn: no goal
+  has a date in projects.json, and its slack needs forecasts from outcomes (#1308).
 - **Acceptance (the tab's look, AMENDED 2026-12-08, issues #1289 and #1291)**: each mark is drawn in the tone the
   RoadmapPage and RoadmapGantt cards give it, with its glyph and its words, so the colour is never the only sign, alike
   on the lanes, the Gantt, a project's Overview and the fleet's timeline: blocked in the attention tone with the chain
@@ -15614,3 +15639,4 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-21 (#1363 row C, the Roadmap tab) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW top bullet "a project's Roadmap tab from its card": the WorkRoadmap card's panels in its order, How this roadmap is kept as controls, the timeline drawn by the server with its range, the lanes and the timeline on one page in the order the project's default or the address says, the lanes' cards and an operator's titles read, every action as it was. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: NEW top bullet, `roadmap-settings` applies at once where it only narrows what the flow may do (`atOnce`, its plan's `narrows`); the moves bullet of 2026-12-08 stands as it was, a Gantt row still dragged within its lane. **`REQ-ROADMAPS` AMENDED**: NEW "Acceptance (the tab as one page)", which supersedes the bullets above it where they say a view replaced the other, the project's own timeline drawn by the browser and a Done fold under the lanes; the server's timeline keeps the row drag, and draws the whole roadmap for at most 16 weeks with what lies outside said to be in its table. **UNCHANGED, checked**: `REQ-CONSOLE-SECURITY` (a title is read for an operator's page alone, never a viewer's, an agent's or the fleet chat's; a viewer and a read-only console get no control), `REQ-PROJECT-COUNCIL`, `REQ-FLEET-CHAT`. |
 | 2026-12-21 (#1363 row D, one roadmap item's page) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW top bullet "one roadmap item's page from its card": `/projects/<id>/roadmap/<item>`, the WorkRoadmapItem card's panels in its order, each item on the tab linking to it, the tab's actions previewed in the slot with their Undo, the project's measured item cost and the item's spend so far, what was asked of the host read again while it waits, a proposal applied whole its applier's, and a tile naming #1241 where the council has roadmap in its mandate. **`REQ-ROADMAPS` AMENDED**: NEW "Acceptance (an item's own page)": it reads the log whole, the work record and the item cost, and names parts, links and the flow's refused changes; nothing stored is new. **UNCHANGED, checked**: `REQ-OPERATOR-CONSOLE-ACTIONS` (no action changes; `roadmap-move`, `roadmap-pin`, `roadmap-unpin`, `roadmap-add` and `roadmap-make` are the tab's own), `REQ-CONSOLE-SECURITY` (a title and the flow's reason an operator's; the fleet chat's load reads no title), `REQ-FLEET-CHAT`, `REQ-PROJECT-COUNCIL`. |
 | 2026-12-21 (#1363 row E, a roadmap update's own page) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW top bullet "a roadmap update's own page from its card": the WorkRoadmapRun card's panels at `/projects/<id>/roadmap/update`, each change with its reason and result, what the flow read, the checks in the judge's order with a refusal failing the check its reason names, every state as a tile with its act, Update now at the head, the newest update alone since no snapshot or plan is kept after its job. **`REQ-ROADMAPS` AMENDED**: NEW "Acceptance (an update's own page)", Last update opens the page in place of the run. **UNCHANGED, checked**: `REQ-CONSOLE-SECURITY` (a reason is an operator's alone and never a flagged request's; a viewer and a read-only console get no form), `REQ-OPERATOR-CONSOLE-ACTIONS` (Update now, Apply the proposal and Keep as is are the actions they were), `REQ-PROJECT-COUNCIL`. |
+| 2026-12-21 (#1363 row F, every project on one timeline) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW bullet "every project on one timeline from its card": the WorkTimeline card's panels in its order, the chart drawn by the server with a band a project, each central list's band and Done (14 days), arrows across projects, its bounds (16 weeks, 12 items a band, 96 in all), the project filter, Only what is blocked or parked and the range as links, the path's tile naming #1308, what needs a person with what each holds up and Decide, what is blocked and for how long, an operator's titles read for an operator's load alone, and no roadmap page loading the browser's timeline library. **`REQ-ROADMAPS` AMENDED**: NEW "Acceptance (every project's timeline)": what an arrow is across projects, a forge link from another project's open item blocking, an estimate in its own project's order, what an item holds up, how long a blocked item waits, and what is not drawn without a goal's date; and CORRECTED: row C's acceptance said every project's timeline kept the browser's chart. **UNCHANGED, checked**: `REQ-CONSOLE-SECURITY` (the page draws no form; Decide is a link to the page where a person answers, with its own checks; a viewer, an agent's token and a read-only console get none, and no title or flow's words reach a viewer's page or the fleet chat's load), `REQ-OPERATOR-CONSOLE-ACTIONS` (no action is added or changed), `INT-ROADMAP-STATE` and `INT-ROADMAP-CONTRACT` (nothing stored changes), `DES-OPERATOR-CONSOLE` (bundle.css gains the row of three, pasted with its hash). |

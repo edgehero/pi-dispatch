@@ -1011,6 +1011,7 @@ export function parsePageQuery(name, searchParams) {
       const id = one("id");
       if (id === null || !PROJECT_ID_RE.test(id)) return { refusal: "id must be a project id (lowercase letters, digits and '-', at most 32 characters)" };
       return { query: Object.freeze({ id }) };
+    }
     case "projects-timeline": {
       // Issue #1363: one project's items alone, by its id; only what is blocked or parked; two weeks around today. None, all of it.
       const project = one("project");
