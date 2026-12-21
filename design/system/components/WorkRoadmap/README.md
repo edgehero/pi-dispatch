@@ -1,6 +1,6 @@
 A project's roadmap: the goal and its path, Now, Next and Later, the timeline to the goal, what changed this morning and why, what waits for you, and how it is kept.
 
-**Planned (#1352).** Not built. Decided by the owner on 9 Dec: one layout, so this page replaces the old one where it stands.
+**Built (#1363).** The Roadmap tab at `/projects/<id>/roadmap`, in these panels and this order, with the old cards' controls: the lanes' drag, Move menu, Add box, Not on the roadmap and Make a new item, and RoadmapSettings' as How this roadmap is kept (the mode, what the flow may change alone, the limits, the goals' box and drive's switches, a narrowing at once and a widening on a Confirm). As built it draws otherwise: the goals as a person wrote them, with how many items closed in 14 days against what is open, where this card has a goal's name, date, slack and path (no goal has a date in projects.json; the slack and the path wait for #1308, a tile there); a title only where pi-dispatch worked on the item (the roadmap keeps no issue text); What changed over the log's newest rows, not this morning's alone; the timeline's range The whole roadmap in place of To the goal, with no goal row and no other project's items; into or out of Now and a drop as never alone rather than switches (projects.json holds no such setting); and Last update opening the update's run until WorkRoadmapRun is built.
 
 **How a person uses it.**
 - **Goal**: how much is merged, the slack, what is on its path.
