@@ -34,7 +34,7 @@ import { dayText, residentQuestionHref } from "./common.mjs";
 import { ROADMAP_DONE_DAYS, ROADMAP_DONE_MAX, ROADMAP_ESTIMATE_DAYS } from "../roadmap-status.mjs";
 import { DONE_WORDS, ROADMAP_LANE_LABELS, listTimelineRows, roadmapDoneRows, roadmapModel, roadmapTimelineRows } from "./roadmap.mjs";
 import { FLEET_BAND_ROWS, FLEET_ROWS_MAX, GANTT_RANGES, GANTT_WEEKS_MAX, fleetDoneNote, fleetGanttSvg, fleetNote, ganttLegend } from "./roadmap-gantt.mjs";
-import { ROADMAP_TAB_WORDS } from "./roadmap-tab.mjs";
+import { ROADMAP_PARTS, ROADMAP_TAB_WORDS } from "./roadmap-tab.mjs";
 import { fromPlanTag } from "./goal.mjs";
 
 /** The page's own words, exported for the ledger and the tests. */
@@ -70,11 +70,8 @@ const W = TIMELINE_WORDS;
 const DAY_MS = 86_400_000;
 const laneLabel = (lane) => ROADMAP_LANE_LABELS[lane] ?? (lane === null || lane === undefined ? "no lane" : String(lane));
 const isoDay = (ms) => new Date(ms).toISOString().slice(0, 10);
-const card = ({ title, sub = null, end = null, body }) => html`<div class="wf-card"><div class="wf-card__h"><h2>${title}</h2>${sub === null ? null : html`<span class="wf-card__sub">${sub}</span>`}${end === null ? null : html`<span class="wf-card__end">${end}</span>`}</div>${body}</div>`;
-const note = (text) => html`<p class="wf-sys__l">${text}</p>`;
-const tile = (title, text) => html`<article class="stt">${ui.mark()}<div><b>${title}</b><p>${text}</p></div></article>`;
-const fold = (title, sub, body) => html`<details class="wf-fold"><summary>${ui.icon("chev-r", { size: "sm" })}<b>${title}</b>${sub === null ? null : html`<span>${sub}</span>`}</summary><div class="wf-fold__b">${body}</div></details>`;
-const nextRow = (icon, title, small = null, more = null) => html`<li>${ui.icon(icon, { size: "sm" })}<span><b>${title}</b>${small === null ? null : html` <small>${small}</small>`}${more}</span></li>`;
+// The card's parts as the roadmap's other pages draw them (row C's tab, an item's and an update's pages), one way for all.
+const { card, note, tile, fold, nextRow } = ROADMAP_PARTS;
 const plural = (count, one, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
 /** A list of references in words, the first three and how many more. */
 const refsWords = (refs) => (refs.length <= 3 ? refs.join(", ") : `${refs.slice(0, 3).join(", ")} and ${refs.length - 3} more`);
