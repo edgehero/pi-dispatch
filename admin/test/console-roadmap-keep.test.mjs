@@ -70,7 +70,7 @@ test("a viewer reads the settings as words and never the goals; a console that t
   assert.doesNotMatch(viewer, /Stable exports/, "the goals are an operator's");
   assert.match(viewer, /<dt>Mode<\/dt><dd><span>Keep: pi orders Next and Later/);
   assert.match(viewer, /<dt>Limits<\/dt><dd><span>Now holds at most 2; at most 3 moves an update<\/span>/);
-  assert.match(viewer, /<dt>It may change alone<\/dt><dd><span>reorder next and later; move items between next and later, up to 3 an update<\/span>/);
+  assert.match(viewer, /<dt>It may change alone<\/dt><dd><span>reorder Next and Later; move items between Next and Later, up to 3 an update<\/span>/);
   const readOnly = (await keep(data(), { readOnly: true })).panel;
   assert.doesNotMatch(readOnly, /<form|data-action/);
   assert.match(readOnly, /<dt>Goals<\/dt><dd><span>Stable exports for the billing launch on 15 Jan\.<\/span>/, "an operator reads them");
