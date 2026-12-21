@@ -209,9 +209,12 @@ function toolsHtml(t) {
 /** A row's note on a central list's band: its project and its lane on the list, in the tone of its bar. */
 const listNoteKind = (r) => (r.closed ? "fin" : r.status === "parked" ? "parked" : r.blocked ? "blocked" : r.status === "running" ? "now" : "plan");
 
+/** Whether a row of a project or a list stands under the page's filters: its project, and what is blocked or parked alone. */
+const kept = (t, r) => inFilter(t, r.project) && (!t.only || stuck(r));
+
 /** The bands the chart draws, under the page's filters: a project each, each central list, then Done (14 days). */
 function bandsOf(t) {
-  const keep = (r) => inFilter(t, r.project) && (!t.only || stuck(r));
+  const keep = (r) => kept(t, r);
   // A note names what holds a bar by the short name of the project that holds it (`t.short`), across projects too.
   const projectRow = (r) => ({ ...r, scope: "projects", note: fleetNote({ ...r.m, short: t.short }, r, r.item, fromPlanTag(r.m.read, r.ref) !== null) });
   const bands = [];
@@ -243,10 +246,12 @@ export function timelineChart(view) {
   const bands = bandsOf(t);
   const label = `Every project's roadmap, ${t.range === "2w" ? "two weeks around today" : "to the end of each"}, with what closed in ${ROADMAP_DONE_DAYS} days`;
   const drawn = fleetGanttSvg({ bands, now: t.now, range: t.range, label });
-  const projectRows = t.rows.filter((r) => inFilter(t, r.project));
-  const doneRows = t.done.filter((d) => inFilter(t, d.project));
-  const listed = t.lists.rows.filter((r) => inFilter(t, r.project));
-  const unbarred = t.lists.unbarred;
+  // The notes and the tables say what the drawing draws, under the same filters: Only what is blocked or parked holds no Done,
+  // and no list item without a bar, which is neither.
+  const projectRows = t.rows.filter((r) => kept(t, r));
+  const doneRows = t.only ? [] : t.done.filter((d) => inFilter(t, d.project));
+  const listed = t.lists.rows.filter((r) => kept(t, r));
+  const unbarred = t.only || t.project !== null ? [] : t.lists.unbarred;
   const estimated = projectRows.filter((r) => r.estimated && !r.waiting).length;
   const waiting = projectRows.filter((r) => r.waiting).length;
   const more = Number.isSafeInteger(t.got.more) && t.got.more > 0 ? `${plural(t.got.more, "more project")} with a roadmap ${t.got.more === 1 ? "is" : "are"} not drawn: the timeline reads the first ${t.got.rows.length}.` : null;
@@ -292,15 +297,14 @@ function tablesHtml(t, rows, done, listed, unbarred) {
     ],
   }));
   const listLink = (id, name) => html`<a class="link" href="${hrefOf("projects-lists", { id })}">${name}</a>`;
-  const shownUnbarred = t.project === null ? unbarred : [];
-  const listCount = listed.length + shownUnbarred.length;
+  const listCount = listed.length + unbarred.length;
   const lists = listCount === 0 ? null : fold(W.listsTable, plural(listCount, "item"), ui.tbl({
     label: "Every central list",
     stack: true,
     heads: ["List", "Item", "Project", "Lane on the list", "Now", "From", "Until"],
     rows: [
       ...listed.map((r) => [listLink(r.list, r.listName), html`<span class="code">${r.ref}</span>`, r.project, laneLabel(r.listLane), nowWords(r), fromWords(r), isoDay(r.end)]),
-      ...shownUnbarred.map((u) => [listLink(u.list, u.listName), html`<span class="code">${u.ref}</span>`, "-", laneLabel(u.listLane), "no bar: not on its project's Now, Next or Later", "-", "-"]),
+      ...unbarred.map((u) => [listLink(u.list, u.listName), html`<span class="code">${u.ref}</span>`, "-", laneLabel(u.listLane), "no bar: not on its project's Now, Next or Later", "-", "-"]),
     ],
   }));
   return html`${table}${lists}`;

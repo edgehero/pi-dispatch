@@ -114,6 +114,11 @@ test("the filters narrow the page: one project's band and its own panels' rows; 
   const stuck = svgOf(await page("only=stuck"));
   assert.deepEqual([...stuck.matchAll(/<title>(github:[^<]+)<\/title>/g)].map((m) => m[1]), [A(1), A(2), B(5), B(7)], "the parked and the blocked alone");
   assert.doesNotMatch(stuck, /Done \(14 days\)/);
+  // The notes and the table say what the drawing draws: the same rows, under the same filter.
+  const stuckPage = await page("only=stuck");
+  assert.match(stuckPage, /<b>The same, as a table<\/b><span>4 rows<\/span>/);
+  assert.match(stuckPage, /<p class="wf-sys__l">2 items have no forecast yet:/, "api#2 and web#5 of what is drawn");
+  assert.match(await page(), /<p class="wf-sys__l">4 items have no forecast yet:/, "and api#3 and web#6 too, where every item is drawn");
   const calm = await page("only=stuck", { data: { snapshot: { projects: { projects }, triggers: { triggers: [] }, parked: [] }, roadmaps: { rows: [{ project: "web", read: read("web", { now: [B(6)], next: [], later: [] }, [fact(B(6))]) }] } } });
   assert.match(calm, new RegExp(TIMELINE_WORDS.noneStuck));
   // A project with no roadmap drawn here is said, never drawn as one with nothing on it.
