@@ -264,7 +264,7 @@ test("itemCost.complete is false where the window is cut: the history's reach un
 	assert.ok(ITEM_CLOSES_KNOWN_MS < ITEM_COST_DAYS * DAY);
 	// Through the builder, with every run read whole: retention 0 and 30 are each cut by the closes, and 30 by itself too.
 	for (const [retentionDays, closesKnownMs, complete] of [[0, undefined, false], [30, undefined, false], [30, KNOWN, false], [0, KNOWN, true], [90, KNOWN, true]]) {
-		const made = makePortfolioSnapshot({ checkPortfolioFlag: async () => true, governing: () => ({ envelope: ENVELOPE, digest: DIGEST }), projects: () => PROJECTS, allocation: { reconcile: async () => ({ state: STATE }), lastAttempt: async () => null }, redis: fakeRedis(VALKEY), mirror: true, readMirror: async () => ({ runs: PLATFORM_RUNS, degraded: "ok" }), retentionDays, ...(closesKnownMs === undefined ? {} : { closesKnownMs }), logsDir: tempDir("pi-dispatch-evidence-empty-"), now: () => NOW });
+		const made = makePortfolioSnapshot({ checkPortfolioFlag: async () => true, governing: () => ({ envelope: ENVELOPE, digest: DIGEST }), projects: () => PROJECTS, allocation: { reconcile: async () => ({ state: STATE }), lastAttempt: async () => null }, redis: fakeRedis(VALKEY), mirror: true, readMirror: async () => ({ runs: PLATFORM_RUNS, degraded: "ok" }), mirrorStart: async () => ({ startMs: T - 100 * DAY, horizonMs: null }), retentionDays, ...(closesKnownMs === undefined ? {} : { closesKnownMs }), logsDir: tempDir("pi-dispatch-evidence-empty-"), now: () => NOW });
 		const cost = row(JSON.parse((await made({ trigger: { id: "pm-weekly" } })).body), "platform").itemCost;
 		assert.deepEqual([cost.items, cost.complete], [6, complete], `retention ${retentionDays}, closes known ${closesKnownMs ?? "as kept"}`);
 	}
@@ -426,14 +426,14 @@ test("past 1,000 keys the evidence is read in MGETs of at most 1,000, each value
 });
 
 /** The builder over the fixtures, its mirror answering the 7 days' read (no `untilMs`) and the older one apart. */
-function madeWith({ seven = { runs: PLATFORM_RUNS.filter((r) => Date.parse(r.endedAt) > T - 7 * DAY), degraded: "ok" }, older = { runs: PLATFORM_RUNS.filter((r) => Date.parse(r.endedAt) <= T - 7 * DAY), degraded: "ok" }, logsDir = tempDir("pi-dispatch-evidence-empty-"), asked = [] } = {}) {
+function madeWith({ seven = { runs: PLATFORM_RUNS.filter((r) => Date.parse(r.endedAt) > T - 7 * DAY), degraded: "ok" }, older = { runs: PLATFORM_RUNS.filter((r) => Date.parse(r.endedAt) <= T - 7 * DAY), degraded: "ok" }, start = { startMs: T - 100 * DAY, horizonMs: null }, logsDir = tempDir("pi-dispatch-evidence-empty-"), asked = [] } = {}) {
 	const readMirror = async (_redis, opts) => {
 		asked.push(opts);
 		if (opts.untilMs === undefined || opts.untilMs === null) return seven;
 		if (older instanceof Error) throw older;
 		return older;
 	};
-	return makePortfolioSnapshot({ checkPortfolioFlag: async () => true, governing: () => ({ envelope: ENVELOPE, digest: DIGEST }), projects: () => PROJECTS, allocation: { reconcile: async () => ({ state: STATE }), lastAttempt: async () => null }, redis: fakeRedis(VALKEY), mirror: true, readMirror, closesKnownMs: KNOWN, logsDir, now: () => NOW });
+	return makePortfolioSnapshot({ checkPortfolioFlag: async () => true, governing: () => ({ envelope: ENVELOPE, digest: DIGEST }), projects: () => PROJECTS, allocation: { reconcile: async () => ({ state: STATE }), lastAttempt: async () => null }, redis: fakeRedis(VALKEY), mirror: true, readMirror, mirrorStart: async () => start, closesKnownMs: KNOWN, logsDir, now: () => NOW });
 }
 const snapOf = async (made) => JSON.parse((await made({ trigger: { id: "pm-weekly" } })).body);
 
@@ -475,4 +475,25 @@ test("this host's files past the 7 days are read only when the mirror's read of 
 	writeFileSync(join(dir, "newer.json"), JSON.stringify({ ...old, jobId: "local-newer", v: 2 }));
 	assert.equal((await readLocalItemRuns({ logsDir: dir, sinceMs: T - 90 * DAY, untilMs: T - 7 * DAY })).complete, false);
 	assert.deepEqual(await readLocalItemRuns({ logsDir: join(dir, "nope"), sinceMs: 0, untilMs: T }), { records: [], complete: true });
+});
+
+test("a mirror read of the older days is whole only where the mirror holds every run back to them: armed since, refilled, trimmed or with no start, the files are read (#1318)", async () => {
+	// Five closed items whose runs are only on this host's disk, 20 to 60 days ago; the mirror's read of those days answers
+	// in full and holds none of them.
+	const dir = tempDir("pi-dispatch-evidence-logs-");
+	for (const [n, days] of [[11, 20], [12, 30], [13, 40], [14, 50], [15, 60]]) {
+		const r = { ...run("platform", `acme/infra#${n}`, n * 1000, days), jobId: `disk-${n}` };
+		writeFileSync(join(dir, `disk-${n}.json`), JSON.stringify(r));
+		utimesSync(join(dir, `disk-${n}.json`), new Date(T - days * DAY), new Date(T - days * DAY));
+	}
+	const work = Object.fromEntries([[11, 20], [12, 30], [13, 40], [14, 50], [15, 60]].map(([n, days]) => [workFactsKey(infra(n)), issueFacts(infra(n), days - 1, days)]));
+	const made = (start) =>
+		makePortfolioSnapshot({ checkPortfolioFlag: async () => true, governing: () => ({ envelope: ENVELOPE, digest: DIGEST }), projects: () => PROJECTS, allocation: { reconcile: async () => ({ state: STATE }), lastAttempt: async () => null }, redis: fakeRedis(work), mirror: true, readMirror: async () => ({ runs: [], degraded: "off" }), mirrorStart: async () => start, closesKnownMs: KNOWN, logsDir: dir, now: () => NOW });
+	const cost = async (start) => row(await snapOf(made(start)), "platform");
+	for (const start of [{ startMs: T - 10 * DAY, horizonMs: null }, { startMs: null, horizonMs: null }, { startMs: T - 100 * DAY, horizonMs: T - 30 * DAY }, null]) {
+		const got = await cost(start);
+		assert.deepEqual([got.itemCost?.items, got.itemCost?.complete], [5, false], JSON.stringify(start));
+	}
+	// A mirror that holds every run back past the 90 days: whole, and the files are not read (it holds no such run).
+	assert.deepEqual([(await cost({ startMs: T - 100 * DAY, horizonMs: T - 95 * DAY })).itemCostWhy], ["too-few-items"]);
 });

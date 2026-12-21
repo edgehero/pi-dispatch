@@ -196,6 +196,26 @@ return {size, oldest[2] or false, horizon, at, sinceHeld() and 1 or 0, range}
 export const runRecordKey = (sanitizedJobId) => `runs:rec:${sanitizedJobId}`;
 
 /**
+ * From when the shared index holds every run that ended (issue #1318): `{ startMs, horizonMs }` by `READ_SCRIPT`, the
+ * capacity reader's one read of it, or null for an index that is empty or did not answer. `startMs` is `RUNS_SINCE`'s
+ * `at` while the run that vouches for it is in the index, else null (a start nobody vouches for says nothing); `horizonMs`
+ * the latest cut a trim made, or null. A reader of an older window counts a read of it as whole only from the later of
+ * the two: a mirror armed since, or refilling after a lost Valkey, holds none of the runs before its start, which the
+ * files on disk still hold.
+ */
+export async function readMirrorStart(redis, { nowMs = Date.now(), timeoutMs = OP_TIMEOUT_MS } = {}) {
+	if (!redis) return null;
+	try {
+		const snap = await bounded(redis.eval(READ_SCRIPT, 3, RUNS_INDEX, RUNS_HORIZON, RUNS_SINCE, RUNS_HORIZON_MEMBER, String(nowMs)), timeoutMs);
+		if (!Array.isArray(snap) || !(Number(snap[0]) > 0)) return null;
+		const num = (v) => (typeof v === "string" && /^\d{1,16}$/.test(v) ? Number(v) : typeof v === "number" && Number.isSafeInteger(v) ? v : null);
+		return { startMs: snap[4] === 1 ? num(snap[3]) : null, horizonMs: num(snap[2]) };
+	} catch {
+		return null;
+	}
+}
+
+/**
  * The deepest any reader asks. `SCAN_WINDOW_MAX_DAYS` in the admin is 92, so a longer window would hold
  * bytes nothing can request.
  */

@@ -40,7 +40,7 @@ import { InfraRetry } from "./processor.mjs";
 import { isProjectId } from "./project-id.mjs";
 import { roadmapKeys } from "./roadmap-store.mjs";
 import { recordReadable } from "./run-history.mjs";
-import { RUNS_INDEX_MAX, mergeRuns, readMirroredRuns } from "./run-mirror.mjs";
+import { RUNS_INDEX_MAX, mergeRuns, readMirrorStart, readMirroredRuns } from "./run-mirror.mjs";
 import { scopeDollarKeyPrefix } from "./scoped-limits.mjs";
 import { WORK_FORGE_ITEM_RE, WORK_RECORD_VERSION, runBilledMicros, workFactsKey } from "./work-record.mjs";
 import { WORK_KEPT_MS } from "./retention.mjs";
@@ -555,10 +555,12 @@ export async function readLocalItemRuns({ logsDir, sinceMs, untilMs, fs = nodeFs
 /**
  * The runs of the days past the last 7, back to `sinceMs`, for `itemCost` alone (issue #1318): `{ records, complete }`,
  * each record as `itemRunOf` keeps it. From the mirror, one read of the index between the two instants; this host's files
- * only when that read was not whole (a whole one holds this host's runs too) or there is no mirror. Never throws: a read
- * that fails or is cut short, a newer release's record, and no mirror at all make `complete` false, and nothing else.
+ * only when that read was not whole or there is no mirror. A read is whole when it answered in full AND the index holds
+ * every run back to `sinceMs` (`readMirrorStart`: its trusted start and its last trim at or before it): a mirror armed
+ * since, or refilling after a lost Valkey, holds none of this host's older runs, which its files still do. Never throws:
+ * a read that fails or is cut short, a newer release's record, and no mirror at all make `complete` false, and nothing else.
  */
-async function readOlderItemRuns({ mirror, readMirror, redis, indexMax, logsDir, fsp, sinceMs, untilMs, nowMs }) {
+async function readOlderItemRuns({ mirror, readMirror, mirrorStart, redis, indexMax, logsDir, fsp, sinceMs, untilMs, nowMs }) {
 	const fromMirror = [];
 	let whole = false;
 	let complete = mirror === true;
@@ -571,7 +573,10 @@ async function readOlderItemRuns({ mirror, readMirror, redis, indexMax, logsDir,
 					if (kept !== null) fromMirror.push(kept);
 				} else if (r !== null && typeof r === "object" && !Array.isArray(r)) complete = false;
 			}
-			whole = read?.degraded === "ok" || read?.degraded === "off";
+			if (read?.degraded === "ok" || read?.degraded === "off") {
+				const start = await mirrorStart(redis, { nowMs });
+				whole = Number.isFinite(start?.startMs) && start.startMs <= sinceMs && (start.horizonMs === null || start.horizonMs <= sinceMs);
+			}
 		} catch {
 			whole = false;
 		}
@@ -608,7 +613,7 @@ async function readOlderItemRuns({ mirror, readMirror, redis, indexMax, logsDir,
  * project in `alloc:snapshot` (`PORTFOLIO_EVIDENCE_KEY`), what the console's Budget split draws as "what the last snapshot
  * gave". The copy is a view: a write that fails is logged and costs the job nothing. `queueJobId` names the job there.
  */
-export function makePortfolioSnapshot({ checkPortfolioFlag, governing, projects = () => [], limits = () => null, allocation, redis, logsDir, mirror = false, readMirror = readMirroredRuns, indexMax = RUNS_INDEX_MAX, retentionDays = 0, closesKnownMs = ITEM_CLOSES_KNOWN_MS, fs = nodeFs, now = () => new Date(), log = () => {} }) {
+export function makePortfolioSnapshot({ checkPortfolioFlag, governing, projects = () => [], limits = () => null, allocation, redis, logsDir, mirror = false, readMirror = readMirroredRuns, mirrorStart = readMirrorStart, indexMax = RUNS_INDEX_MAX, retentionDays = 0, closesKnownMs = ITEM_CLOSES_KNOWN_MS, fs = nodeFs, now = () => new Date(), log = () => {} }) {
 	return async function portfolioSnapshot(job, { queueJobId = null } = {}) {
 		const flagged = await Promise.resolve()
 			.then(() => checkPortfolioFlag(job))
@@ -649,7 +654,7 @@ export function makePortfolioSnapshot({ checkPortfolioFlag, governing, projects 
 			if (newerSkipped > 0) complete = false;
 			const records = mergeRuns(local.records, mirrored, { limit: Number.POSITIVE_INFINITY });
 			// Issue #1318: the days past the 7, for itemCost alone, after the 7 days' read and whatever it said.
-			const older = await readOlderItemRuns({ mirror, readMirror, redis, indexMax, logsDir, fsp: fs.promises ?? nodeFs.promises, sinceMs: readSinceMs, untilMs: sinceMs, nowMs });
+			const older = await readOlderItemRuns({ mirror, readMirror, mirrorStart, redis, indexMax, logsDir, fsp: fs.promises ?? nodeFs.promises, sinceMs: readSinceMs, untilMs: sinceMs, nowMs });
 			const itemRecords = mergeRuns(records.map(itemRunOf).filter((r) => r !== null), older.records, { limit: Number.POSITIVE_INFINITY });
 			snapshot = await buildPortfolioSnapshot({ envelope: g.envelope, digest: g.digest, projects: projects(), limits: limits(), allocation: { state, lastAttempt: last }, redis, runs: { records, complete, itemRecords, itemsComplete: complete && older.complete }, reachMs, closesKnownMs, now: at });
 		} catch (error) {
