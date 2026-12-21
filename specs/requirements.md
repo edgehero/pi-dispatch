@@ -2889,6 +2889,20 @@ writes retain their existing interactive confirmation. This adds no unattended p
 
 ## REQ-OPERATOR-CONSOLE-SCREENS
 
+- **AMENDED 2026-12-21 (#1363, its roadmap pages' last part), the roadmap pages done.** A project's Roadmap tab, one item's
+  page, the newest update's page, Projects > Timeline and Projects > Lists shall each be drawn from its Work card
+  (WorkRoadmap, WorkRoadmapItem, WorkRoadmapRun, WorkTimeline and WorkLists), and the old layout's cards they replaced
+  (RoadmapPage, RoadmapGantt, RoadmapSettings, RoadmapStates, RoadmapUpdate, RoadmapContract, RoadmapPhone, RoadmapLists and
+  ProjectsTimeline), with their ledgers and the stylesheet the old pages drew with, are gone (`design/legacy/README.md` names
+  where each went). Every address these pages answered on before #1556 drew the first of them, with the queries its page took
+  then, shall still open that page at that address, and a sign-in's `next` shall return there: a Roadmap tab's `view` and
+  `repo`, alone and together, the roadmap of a project whose id the console keeps for its own pages, Projects > Timeline with
+  no query and Projects > Lists with `?id=`. A link to a panel of the three old pages by its anchor shall land on the panel
+  that took its part (`OLD_PANEL_ANCHORS`): a fragment never reaches the server, so the page's script swaps it in place, the
+  query kept, where the page draws the new panel and nothing of the old id; without the script the page opens at its top.
+  Acceptance: `admin/test/console-addresses.test.mjs` and `console-server.test.mjs` (the table in
+  `helpers/roadmap-addresses.mjs`), the goldens and the ledgers.
+
 - **AMENDED 2026-12-21 (#1363 row G), Projects > Lists from its card.** `/projects/lists` (`?id=<list>`) shall be drawn as the
   WorkLists card draws it, in the one shell, under the head Projects and the card's line, the crumbs ending in the list drawn
   whole: the list's board (`p-wl-board`: its name, its projects and Now limit, Now, Next, Later and Not planned side by side,
@@ -2914,8 +2928,8 @@ writes retain their existing interactive confirmation. This adds no unattended p
   (`p-wtl-blocked`, by what, and how long the person up its chain has waited). The page reads, for an operator's load alone
   and never the fleet chat's, the titles pi-dispatch keeps of the items on every roadmap; a viewer reads references, bars,
   arrows and "a person". No page loads the browser's timeline library for a roadmap. The old card it replaced
-  (ProjectsTimeline) stays in `design/legacy` with a ledger that names where each part went, until the issue's last part
-  deletes it.
+  (ProjectsTimeline) stayed in `design/legacy` with a ledger that named where each part went, until the issue's last part
+  deleted both (the bullet above).
 
 - **AMENDED 2026-12-21 (#1363 row E), a roadmap update's own page from its card.** `/projects/<id>/roadmap/update` shall draw
   the newest update of the project's roadmap as the WorkRoadmapRun card draws it, in the one shell, the Roadmap tab's Last
@@ -2969,8 +2983,9 @@ writes retain their existing interactive confirmation. This adds no unattended p
   (`?view=`) says which comes first. The page reads the lanes' cards (each item's badge and what it cost so far) and, for
   an operator's load alone and never the fleet chat's, the titles pi-dispatch keeps of the items it worked on. Every move,
   pin, apply, keep as is, add, make and drive switch is the action it was, with its preview, Confirm or Undo and audit row.
-  The old cards it replaced (RoadmapPage, RoadmapGantt, RoadmapSettings, RoadmapStates, RoadmapPhone) stay in
-  `design/legacy` with ledgers that name where each part went, until the issue's last part deletes them.
+  The old cards it replaced (RoadmapPage, RoadmapGantt, RoadmapSettings, RoadmapStates, RoadmapPhone) stayed in
+  `design/legacy` with ledgers that named where each part went, until the issue's last part deleted them and their ledgers
+  (the top bullet of this requirement).
 
 - **AMENDED 2026-12-21 (#1359, its last part), the Automations section done.** Every page of the section shall be drawn from
   its Work card (WorkAutomations, WorkEventCheck, WorkAutomation, WorkAutomationHistory, WorkAutomationEdit, WorkResident,
@@ -15655,3 +15670,4 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-21 (#1363 row E, a roadmap update's own page) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW top bullet "a roadmap update's own page from its card": the WorkRoadmapRun card's panels at `/projects/<id>/roadmap/update`, each change with its reason and result, what the flow read, the checks in the judge's order with a refusal failing the check its reason names, every state as a tile with its act, Update now at the head, the newest update alone since no snapshot or plan is kept after its job. **`REQ-ROADMAPS` AMENDED**: NEW "Acceptance (an update's own page)", Last update opens the page in place of the run. **UNCHANGED, checked**: `REQ-CONSOLE-SECURITY` (a reason is an operator's alone and never a flagged request's; a viewer and a read-only console get no form), `REQ-OPERATOR-CONSOLE-ACTIONS` (Update now, Apply the proposal and Keep as is are the actions they were), `REQ-PROJECT-COUNCIL`. |
 | 2026-12-21 (#1363 row F, every project on one timeline) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW bullet "every project on one timeline from its card": the WorkTimeline card's panels in its order, the chart drawn by the server with a band a project, each central list's band and Done (14 days), arrows across projects, its bounds (16 weeks, 12 items a band, 96 in all) and what it leaves out said whenever it does, the project filter, Only what is blocked or parked and the range as links, the path's tile naming #1308, what needs a person with what each holds up and Decide, what is blocked and for how long, an operator's titles read for an operator's load alone, and no roadmap page loading the browser's timeline library. **`REQ-ROADMAPS` AMENDED**: NEW "Acceptance (every project's timeline)": what an arrow is across projects, a forge link from another project's open item blocking, an estimate in its own project's order, what an item holds up, how long a blocked item waits, and what is not drawn without a goal's date; and CORRECTED: row C's acceptance said every project's timeline kept the browser's chart. **UNCHANGED, checked**: `REQ-CONSOLE-SECURITY` (the page draws no form; Decide is a link to the page where a person answers, with its own checks; a viewer, an agent's token and a read-only console get none, and no title or flow's words reach a viewer's page or the fleet chat's load), `REQ-OPERATOR-CONSOLE-ACTIONS` (no action is added or changed), `INT-ROADMAP-STATE` and `INT-ROADMAP-CONTRACT` (nothing stored changes), `DES-OPERATOR-CONSOLE` (bundle.css gains the row of three, pasted with its hash). |
 | 2026-12-21 (#1363 row G, Projects > Lists) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW top bullet "Projects > Lists from its card": the WorkLists card's panels in its order (the board, every list, what changed, who may move its items), the list management of the old Lists tab folded in them, the head and crumbs, every list's lanes read for the table and not for the fleet chat. The bullet of 2026-12-08 stands for what the page holds. **`REQ-ROADMAPS` AMENDED**, "Acceptance (a list kept from its projects' jobs and residents)": the switch is said under Who may move its items, where About this list said it, and its box names always-on automations, as the one layout names residents; "Acceptance (central lists)" stands. **UNCHANGED, checked**: `REQ-OPERATOR-CONSOLE-ACTIONS` (the same list actions, the board's moves at once with an Undo), `REQ-CONSOLE-SECURITY` (the goals an operator's, no name or goals in an agent's copy, no control for a viewer or a read-only console), `REQ-FLEET-CHAT` (its read of the lists is as it was). |
+| 2026-12-21 (#1363, the roadmap pages' last part) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW top bullet "the roadmap pages done": the five roadmap pages each from its Work card, and the nine old cards, their ledgers and the old pages' stylesheet gone; every address the pages had before #1556, with the queries they took then, still opening its page at that address, a sign-in's next returning there; a link to an old panel by its anchor landing on the panel that took its part, swapped in place by the page's script (`OLD_PANEL_ANCHORS`). The row C and row F bullets' notes that their old cards stay in `design/legacy` say they were deleted. Every other entry UNCHANGED, checked, `REQ-ROADMAPS` (its dated bullets of the browser's chart stand as their record, corrected by row F's), `REQ-CONSOLE-SECURITY`, `REQ-OPERATOR-CONSOLE-ACTIONS` and `REQ-FLEET-CHAT` among them. |

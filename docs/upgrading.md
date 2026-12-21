@@ -392,11 +392,22 @@ Then remove the ones older than a few minutes whose command is `cat /p/cpu.max` 
 `sh -c 'echo "<number> 100000" > /p/cpu.max'` with `docker rm <ID> ...`. They never ran, so removing them changes
 nothing.
 
+## Next release: the roadmap pages, done
+
+The five roadmap pages of Projects are drawn from their cards now ([console.md](console.md#roadmaps-the-timeline-and-lists)):
+a project's Roadmap tab, one item's page, the newest update's page, Projects > Timeline and Projects > Lists. Each kept its
+address and the queries it took, so a bookmark opens as it did. A link to one of the old pages' panels by its anchor
+(`#p-roadmap-waiting`, `#p-list-lanes`, `#p-projects-timeline` and the rest) lands on the panel that took its part, the
+page's script swapping the fragment in place. The console's timeline bundle no longer carries the roadmap's old chart or its
+arrows (`timeline-arrows`), which no page drew since every roadmap's timeline became the server's. A console-only change:
+nothing is stored, and no worker, receiver or job image need move with it; a rollback is the console's package alone.
+
 ## Next release: Projects > Lists as one page
 
 Projects > Lists ([central lists](roadmaps.md#central-lists)) is one page at the address it had: the chosen list's board, its
 four lanes side by side with each item's Move behind a round button, over a table of every list, beside what changed and who
-may move its items. A link to one of the old cards by its anchor (`#p-list-lanes`) opens the page at its top. Upgrade the
+may move its items. A link to one of the old cards by its anchor (`#p-list-lanes`) lands on what took its part (the
+roadmap pages, done, above). Upgrade the
 console alone: nothing stored changes shape, the tab now reads every list's lanes for its table (as the Timeline does), and no
 worker, receiver or job image needs this release. Rolling the console back brings the old tab back.
 
@@ -407,7 +418,7 @@ had: every project's roadmap drawn by the server in the marks a project's own ti
 them and Done (14 days) at the foot, then the path to a goal (a tile until #1308), what needs you with what each item holds up
 and Decide, and what is blocked and for how long. The browser's chart no longer draws it, so nothing loads the timeline
 library on a roadmap page; the run timeline still does. It takes `?project=`, `?only=stuck` and `?range=2w`, and the old
-address with no query opens as before; an anchor to its old card (`#p-projects-timeline`) opens the page at its top. An
+address with no query opens as before; an anchor to its old card (`#p-projects-timeline`) lands on the chart. An
 operator's page reads the titles pi-dispatch keeps of the items on every roadmap, as a project's tab reads its own. Upgrade the
 console alone: nothing stored changes shape, and no worker, receiver or job image needs this release. Rolling the console back
 brings the old chart back.
@@ -435,8 +446,8 @@ measured it. Rolling the console back takes the page away, and its address then 
 A project's Roadmap tab ([the Roadmap tab](roadmaps.md#the-roadmap-tab)) is one page of the goals, the lanes, a plan, what waits
 for you, what changed, how the roadmap is kept and its timeline, at the address it had. `?view=timeline` no longer swaps the
 lanes for a chart: it opens the page with the timeline first, and `?range=2w` draws two weeks of it. A link to one of the old
-cards by its anchor (`#p-roadmap-waiting`) opens the page at its top; Needs you and a council's page now link to
-`#p-wrm-waiting`. The project's own timeline is drawn by the server rather than the browser's chart: a row is still dragged
+cards by its anchor (`#p-roadmap-waiting`) lands on what took its part (the roadmap pages, done, above); Needs you and a
+council's page now link to `#p-wrm-waiting`. The project's own timeline is drawn by the server rather than the browser's chart: a row is still dragged
 by its label within its lane, and a long roadmap is drawn for 16 weeks, the rest in its table. A change of the settings that
 only narrows what the flow may do (a lower mode or limit, a box unticked) applies at once with its Undo; one that widens it
 still waits for a Confirm. Upgrade the console
