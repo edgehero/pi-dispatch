@@ -643,7 +643,7 @@ def goal_confirm(id_="p-wg-confirm"):
     # Each preview says which tasks move by themselves and until when: the Confirm is the person's word for those moves too.
     both_ = ["Opens 3 issues in acme/api and 1 in acme/api-docs, in this order, with pi-dispatch&#39;s own account, the GitHub App",
              "Puts tasks 1 and 2 into Now, which then holds 5 of its 5, and tasks 3 and 4 into Next",
-             "Says what waits on what in the issues&#39; own text, &#34;Needs #12&#34;: task 3 is blocked by 1 and 2, task 4 by 3. GitHub&#39;s &#34;blocked by&#34; link waits until it is measured on github.com."]
+             "Links what waits on what: task 3 is blocked by 1 and 2, task 4 by 3"]
     after = ["api&#39;s own goals, on its Roadmap, stay as they are",
              "Audited as plan-create, one row an issue, with your name"]
     undo = ("the issues stay open on GitHub, since nothing is deleted there. Close plan stops what would still move by itself, and each issue can be taken off the roadmap.")
@@ -737,7 +737,7 @@ def goal_states(id_="p-wg-refused"):
         state_tile("fix", "No machine keeps its roadmap", "The machine that runs a project&#39;s roadmap automation opens its issues. On docs that automation is off, so no machine can. Turn it on first. Nothing was made.", btn("Open the automation", "ghost", "chev-r")),
         state_tile("fix", "A text holds a key", "Task 2&#39;s text holds what looks like a key, so nothing was made. Your words are kept: take it out and create them again.", ""),
         state_tile(None, "Now is full", "Every task goes into Next, in order. The first goes into Now once there is room.", ""),
-        state_tile(None, "On GitHub, GitLab and Azure DevOps", "Which task waits on which stands in the issue&#39;s own text, &#34;Needs #12&#34;: on GitHub until its blocked-by link is measured on github.com, on GitLab and Azure DevOps until their labs have (#1250, #1253). Forgejo gets a blocked-by link. Between two forges it is always the text. Drive reads both.", ""),
+        state_tile(None, "On GitLab and Azure DevOps", "Which task waits on which stands in the issue&#39;s own text, &#34;Needs #12&#34;, until their labs have measured their links (#1250, #1253). GitHub and Forgejo get a blocked-by link. Between two forges it is always the text. Drive reads both.", ""),
         state_tile("run", "Where drive starts by itself", "With api&#39;s real starts on, drive starts each task once it is in Now and what it needs has closed, one at each update of the roadmap, the later ones too. A task in Now that still waits says for what. The form&#39;s third step and the line beside its button say so, and its preview is the yellow one.", ""),
         state_tile(None, "No automation for it", "No automation here starts on a label. The issues are made and placed all the same, and each says that no automation takes it yet.", btn("New automation", "ghost", "plus")),
         state_tile(None, "No Assistant here", "Its button is not drawn, and the form is filled in by hand.", ""),
