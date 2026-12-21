@@ -25,6 +25,7 @@ import { ROADMAP_UPDATE_REASONS } from "@edgehero/pi-dispatch/run-history";
 import { ROADMAP_CHANGE_OUTCOMES, ROADMAP_DEPENDS_MAX, ROADMAP_FORECAST_DAYS_MAX, ROADMAP_GOALS_MAX, ROADMAP_MIN_GAP_MS, ROADMAP_MIRROR_OUTCOMES, ROADMAP_PLAN_KEYS, ROADMAP_PLAN_MAX_BYTES, ROADMAP_WHY_MAX } from "@edgehero/pi-dispatch/roadmap-plan";
 import { councilFlagged } from "../../council-view.mjs";
 import { clockHtml, durText, moneyHtml } from "./common.mjs";
+import { projectSlot } from "./overview.mjs";
 import { ROADMAP_LANE_LABELS, roadmapModel } from "./roadmap.mjs";
 import { ROADMAP_PARTS, refHtml, roadmapHeadEnd, roadmapTitle } from "./roadmap-tab.mjs";
 
@@ -173,7 +174,9 @@ function changesOf(m, { row, proposal, flagged }) {
 function changeWords(m, c) {
   if (c.kind === "goals") return "New goals";
   if (c.ref === null) return `${laneLabel(c.from)} reordered`;
-  const ref = refHtml(m, c.ref);
+  // In plain words as the card writes them ("api#163 to Next"), whole in its title: a reference in code type never breaks, and a
+  // 31-character repository's would run out of its block on a phone.
+  const ref = m.short(c.ref) === c.ref ? c.ref : html`<span title="${c.ref}">${m.short(c.ref)}</span>`;
   if (c.kind === "into-now") return html`${ref} into Now`;
   if (c.kind === "out-of-now") return html`${ref} out of Now, to ${laneLabel(c.to)}`;
   if (c.from === null) return html`${ref} added to ${laneLabel(c.to)}`;
@@ -227,7 +230,8 @@ export function roadmapUpdateHeadline(view) {
   const u = roadmapUpdateModel(view);
   const m = u.m;
   if (m.project === null) return null;
-  const tag = html`<span class="wf-ptag">${m.id}</span>`;
+  const slot = projectSlot(m.id, m.s);
+  const tag = html`<span class="wf-ptag${slot === null ? "" : ` wf-ptag--${slot}`}">${m.id}</span>`;
   if (u.last === null) return html`${tag} ${u.running ? "its first update is running" : "no update has run yet"}`;
   const outcome = u.last.outcome === "refused"
     ? `refused: ${typeof u.last.reason === "string" ? u.last.reason : "no reason recorded"}`
@@ -273,13 +277,14 @@ export function roadmapUpdateChanges(view) {
     return card({ title: W.changesTitle, body: lost ? html`${note(W.logCut)}${counts.length > 0 ? note(`Its run record counts ${counts.join(", ")}.`) : null}` : note(W.noChange) });
   }
   const why = m.operator;
-  const heads = html`<th scope="col"><span class="sr">Mark</span></th><th scope="col">Change</th>${why ? html`<th scope="col">Why</th>` : null}<th scope="col">Result</th>`;
+  // The kit's table, stacked on a phone: each change a block of its own, its Why and Result under its words, never off-screen.
   const rows = u.changes.slice(0, UPDATE_ROWS_MAX).map((c) => {
     const [mk, badge] = resultOf(m, c);
-    const reason = c.why === null ? html`<span class="wf-sys__l">-</span>` : c.why;
-    return html`<tr><td>${mk}</td><td><span class="wt__t">${changeWords(m, c)}${c.from !== null && c.kind !== "goals" && c.ref !== null ? html`<small>from ${laneLabel(c.from)}</small>` : null}</span></td>${why ? html`<td><span class="wt__t">${reason}</span></td>` : null}<td>${badge}</td></tr>`;
+    const words = html`<span class="wt__t">${changeWords(m, c)}${c.from !== null && c.kind !== "goals" && c.ref !== null ? html`<small>from ${laneLabel(c.from)}</small>` : null}</span>`;
+    const reason = c.why === null ? html`<span class="wf-sys__l">-</span>` : html`<span class="wt__t">${c.why}</span>`;
+    return [mk, { html: words, wide: true }, ...(why ? [{ html: reason, wide: true }] : []), badge];
   });
-  const table = html`<div class="wt-wrap" role="region" aria-label="${W.changesTitle}" tabindex="0"><table class="wt"><thead><tr>${heads}</tr></thead><tbody>${rows}</tbody></table></div>`;
+  const table = ui.tbl({ label: W.changesTitle, stack: true, heads: [ui.MARK_HEAD, "Change", ...(why ? ["Why"] : []), "Result"], rows });
   const whole = u.proposal?.roadmap ? u.proposal : null;
   const waits = counted(u.changes, ["request"]);
   const acts = whole !== null && m.act
@@ -392,9 +397,12 @@ export function roadmapUpdateJudge(view) {
   const spent = Number.isSafeInteger(u.record?.dollars?.settledMicros) ? u.record.dollars.settledMicros : null;
   const cap = Number.isSafeInteger(u.record?.dollars?.reservedMicros) ? u.record.dollars.reservedMicros : null;
   const money = spent === null ? null : html`; the run spent ${moneyHtml(spent)}${cap === null ? null : html` of the ${moneyHtml(cap)} it held`}`;
+  // The store keeps the flow's LAST report of its pinned issue: an update that reports none keeps the one before it
+  // (roadmap-collect.mjs), so the line says whose it may be, never that this update reported it.
   const mirror = u.last.mirror && typeof u.last.mirror === "object" ? u.last.mirror : null;
   const mirrorRef = typeof mirror?.ref === "string" ? refHtml(m, mirror.ref) : "its pinned issue";
-  const mirrorWords = mirror === null ? "the flow reported nothing of it" : mirror.outcome === "failed" ? html`the flow reported it could not write ${mirrorRef}` : mirror.outcome === "unchanged" ? html`the flow reported ${mirrorRef} needed no change` : html`the flow reported it wrote ${mirrorRef}`;
+  const mirrorSaid = mirror === null ? null : mirror.outcome === "failed" ? html`it could not write ${mirrorRef}` : mirror.outcome === "unchanged" ? html`${mirrorRef} needed no change` : html`it wrote ${mirrorRef}`;
+  const mirrorWords = mirrorSaid === null ? "the flow has reported nothing of it" : html`the flow's last report of it: ${mirrorSaid}, this update's or an earlier one's`;
   const checks = {
     plan: ["A plan in the contract's shape", stop === "plan" ? refusalText(u) : `/outbox/roadmap.json, at most ${ROADMAP_PLAN_MAX_BYTES / 1024} KiB, of the contract's keys alone`],
     items: ["Every item exists and is open", stop === "items" ? refusalText(u) : W.worker],
@@ -470,14 +478,14 @@ export function roadmapUpdateStates(view) {
   const failedText = failed ? html`${Number.isFinite(u.at) ? html`${clockHtml(u.at, m.now)}'s update` : "The last update"} was refused (${reason}). The roadmap stays as it was.` : "An update was refused, so nothing of it applied. The roadmap stays as it was, and its reason says what to do.";
   tiles.push(stateTile(failed ? ui.mark("fix") : blank, "An update failed", failedText, failed ? roadmapHeadEnd(view) : null));
   const mirrorFailed = u.last?.mirror?.outcome === "failed";
-  tiles.push(stateTile(mirrorFailed ? ui.mark("fix") : blank, "The pinned issue was not written", mirrorFailed ? "The flow reported it could not write it. The roadmap here is unchanged: pi-dispatch's store is its truth, and the next update writes the issue again." : "The flow reports it could not write it. The roadmap here is unchanged: pi-dispatch's store is its truth.", mirrorFailed && u.jobId !== null ? html`<a class="link" href="${hrefOf("run", { id: u.jobId })}">Open the update</a>` : null));
+  tiles.push(stateTile(mirrorFailed ? ui.mark("fix") : blank, "The pinned issue was not written", mirrorFailed ? "The flow's last report of it says it could not write it. The roadmap here is unchanged: pi-dispatch's store is its truth." : "The flow reports it could not write it. The roadmap here is unchanged: pi-dispatch's store is its truth.", mirrorFailed && u.jobId !== null ? html`<a class="link" href="${hrefOf("run", { id: u.jobId })}">Open the update</a>` : null));
   tiles.push(stateTile(blank, "Read-only console", view?.readOnly === true ? "This console takes no changes: moves, settings and Update now are made on one that does." : "Moves, settings and Update now need a console that takes changes."));
   // The old RoadmapStates card's, each from what the store and the snapshot hold now.
   const running = u.running;
   const first = running !== null && m.stored === null;
   tiles.push(stateTile(running !== null ? ui.mark("run") : blank, first ? "First update running" : "An update running", running !== null ? html`${jobLink(running.jobId)} has run ${Number.isFinite(running.startedAt) ? durText(m.now - running.startedAt) : "for a time not known"}. ${first ? "The lanes fill when its plan is judged." : "Its changes show here when its plan is judged."}` : "Its changes show here when its plan is judged."));
   const clamped = u.row?.clamped === true || (Number.isSafeInteger(u.row?.clamped) && u.row.clamped > 0);
-  tiles.push(stateTile(blank, "Clamped", clamped ? `This update planned more moves between Next and Later than one update may make: ${m.settings?.movesPerUpdate ?? 3} applied, and the rest stayed where they were. The next update may move them.` : `An update may make ${m.settings?.movesPerUpdate ?? 3} moves between Next and Later; the rest stay where they were until the next one.`));
+  tiles.push(stateTile(clamped ? ui.mark("fix") : blank, "Clamped", clamped ? `This update planned more moves between Next and Later than one update may make: ${m.settings?.movesPerUpdate ?? 3} applied, and the rest stayed where they were. The next update may move them.` : `An update may make ${m.settings?.movesPerUpdate ?? 3} moves between Next and Later; the rest stay where they were until the next one.`));
   tiles.push(stateTile(reason === "plan-stale" ? ui.mark("fix") : blank, "Stale plan", reason === "plan-stale" ? html`The roadmap changed while ${u.jobId === null ? "its update" : jobLink(u.jobId)} ran, so its plan's basis was not the roadmap in force (plan-stale). Nothing applied; the next update reads the change.` : "The roadmap changed while an update ran: nothing of it applies (plan-stale), and the next update reads the change."));
   tiles.push(stateTile(reason === "plan-absent" ? ui.mark("fix") : blank, "No plan", reason === "plan-absent" ? html`${u.jobId === null ? "Its update" : jobLink(u.jobId)} wrote no plan (plan-absent). The roadmap stays as it was.` : "An update that writes no plan changes nothing (plan-absent)."));
   // Drive held by the budget split: its last start was refused for the project's share (allocation-cap), and drive does not

@@ -75,11 +75,15 @@ test("its address is under the project's roadmap, and the Roadmap tab's Last upd
   assert.match(html, /<h1>An update of web&#39;s roadmap<\/h1>/);
   assert.match(html, /<a href="\/projects\/web">web<\/a> <span aria-hidden="true">\/<\/span> <a href="\/projects\/web\/roadmap">Roadmap<\/a> <span aria-hidden="true">\/<\/span> <span aria-current="page"><time[^>]*>06:00 UTC<\/time> update<\/span>/, "the crumbs name the update by when it ran");
   assert.match(html, /<a class="btn btn--sm" href="\/projects\/web\/roadmap"><svg[^]*?<\/svg>Open the roadmap<\/a><form class="act" data-action="roadmap-update-now"/, "Open the roadmap, then Update now with its paid preview");
-  assert.match(html, /06:00 UTC<\/time> · 2 moves applied, 1 waits for you, 3 refused · <span title="\$0\.31">\$0\.31<\/span>/);
+  assert.match(html, /<span class="wf-ptag wf-ptag--1">web<\/span> <time[^>]*>06:00 UTC<\/time> · 2 moves applied, 1 waits for you, 3 refused · <span title="\$0\.31">\$0\.31<\/span>/, "the project's tag in its colour, as every card draws it");
 });
 
 test("each change: its words, its reason for an operator alone, and its result, a clamped move counted past the limit", async () => {
-  const op = rows(await page(data()));
+  const opPage = await page(data());
+  // The kit's table, stacked on a phone: each change a block, its Why and its Result labelled under its words.
+  assert.match(panel(opPage, "p-wru-changes"), /<table class="tbl tbl--stack tbl--mk" aria-label="Each change, its reason and result">/);
+  assert.match(rows(opPage)[0], /<td class="mkc">[^]*<td class="wide" data-l="Change">[^]*<td class="wide" data-l="Why">[^]*<td data-l="Result">/);
+  const op = rows(opPage);
   assert.deepEqual(op.map((r) => /<span class="wt__t">([^]*?)<small>|<span class="wt__t">([^<]*)/.exec(r).slice(1).find(Boolean).replace(/<[^>]+>/g, "")), ["web#2 to Next", "web#4 to Later", "web#3 into Now", "web#5 to Next", "web#6 to Next", "web#7 to Later"]);
   assert.match(op[0], /the launch needs exports[^]*tone-ok[^]*Applied/, "applied, with the reason the roadmap keeps for it");
   assert.match(op[2], /mk--decide[^]*it is on the launch path[^]*tone-parked[^]*#i-shield[^]*Waits for you/, "a request, with its own reason");
@@ -116,6 +120,8 @@ test("the checks are the judge's ladder: a refusal fails the check its reason na
   const judge = panel(await page(data()), "p-wru-judge");
   assert.match(judge, /2 moves between Next and Later, of at most 2; 2 more stayed where they were; the run spent <span title="\$0\.31">\$0\.31<\/span> of the <span title="\$0\.40">\$0\.40<\/span> it held/);
   assert.match(judge, /1 pinned item kept its lane and place/);
+  // The store keeps the flow's last report of its pinned issue, which an update that reports none carries over: never "this update's".
+  assert.match(judge, /the flow's last report of it: it wrote <span class="code"[^>]*>web#100<\/span>, this update's or an earlier one's; pi-dispatch does not read it back/);
   assert.match(judge, /it named <span class="code">1111111111111111<\/span>, the roadmap in force; <span class="code">2222222222222222<\/span> replaced it/);
   const refused = (reason, record = {}) => page(data({ r: read({ last: { at: AT, outcome: "refused", reason, jobId: JOB }, log: [before], proposal: null }), run: { record: { jobId: JOB, roadmapUpdate: { project: "web", outcome: "refused", reason, ...record } } } }));
   const icons = async (...args) => checks(await refused(...args)).map(([i]) => i);
@@ -170,6 +176,9 @@ test("the roadmap in its other states: each one this roadmap is in carries its m
   assert.match(tile(stale, "Stale plan"), /mk--fix/);
   assert.doesNotMatch(tile(stale, "An update failed"), /mk--fix/, "a stale plan is its own state, not a failure");
   assert.match(tile(await page(data(), { role: "viewer" }), "As a viewer"), /You read references/);
+  // Clamped carries its mark where this update was clamped, as its clamped rows do, and none where it was not.
+  assert.match(tile(await page(data()), "Clamped"), /mk--fix[^]*This update planned more moves/);
+  assert.doesNotMatch(tile(await page(data({ r: read({ log: [{ ...row, clamped: 0, changes: changes.filter((c) => c.outcome !== "clamped") }, before] }) })), "Clamped"), /mk--fix/);
   assert.match(tile(await page(data(), { readOnly: true }), "Read-only console"), /This console takes no changes/);
 });
 
@@ -204,6 +213,15 @@ test("its load reads the newest update's run record, and drive's last started ru
   assert.deepEqual(asked, [JOB, "gh-drive-1"]);
   assert.deepEqual(got.roadmapUpdateRun, { record: { jobId: JOB } });
   assert.deepEqual(got.roadmapDriveRun, { record: { jobId: "gh-drive-1" } });
+  // A refused newest update writes no log row: its record is :last's job's, never the kept update's before it.
+  asked.length = 0;
+  const refused = await load(read({ last: { at: AT, outcome: "refused", reason: "plan-stale", jobId: "repeat:roadmap-web:9" } }));
+  assert.deepEqual(asked, ["repeat:roadmap-web:9"], "the newest update's own run, though the log's newest row is another's");
+  assert.deepEqual(refused.roadmapUpdateRun, { record: { jobId: "repeat:roadmap-web:9" } });
+  // With no :last kept (a store from before it), the newest log row of the flow names the update.
+  asked.length = 0;
+  await load(read({ last: null }));
+  assert.deepEqual(asked, [JOB]);
   asked.length = 0;
   const none = await load(read({ last: null, log: [] }), { role: "operator" });
   assert.deepEqual(asked, [], "no update, no run to read");
