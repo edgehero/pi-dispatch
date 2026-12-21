@@ -32,7 +32,7 @@ async function keep(d, { role = "operator", readOnly = false, chat = false } = {
 test("an operator's settings as controls: the mode, the limits and what the flow may change alone in one form that a narrowing confirms by itself", async () => {
   const { panel, html } = await keep(data());
   assert.match(panel, /<h2>How this roadmap is kept<\/h2><span class="wf-card__end"><a class="link" href="\/run\?id=manual%3Aroadmap-web%3A1">Last update<\/a><\/span>/, "Last update opens the run of the newest update");
-  const form = /<form class="act" data-action="roadmap-settings" data-at-once autocomplete="off">[\s\S]*?<\/form>/.exec(panel)?.[0] ?? "";
+  const form = /<form class="act wf-cardform" data-action="roadmap-settings" data-at-once autocomplete="off">[\s\S]*?<\/form>/.exec(panel)?.[0] ?? "";
   assert.ok(form, "one form, marked to apply a narrowing at once");
   assert.match(form, /<input type="hidden" name="project" value="web"><input type="hidden" name="aloneSet" value="1">/);
   // The mode: the card's four, the roadmap's own picked.
@@ -52,7 +52,7 @@ test("an operator's settings as controls: the mode, the limits and what the flow
   assert.match(panel, /<dt>Pinned issue<\/dt>/);
   // The goals: a form of their own, which Edit goals leads to; saved with a Confirm, never at once, or cleared.
   assert.match(html, new RegExp(`<a class="link" href="#${GOALS_FIELD_ID}">Edit goals</a>`));
-  const goals = /<form class="act" data-action="roadmap-settings" autocomplete="off"><input type="hidden" name="project" value="web"><div class="field"><label for="wrm-goals">Your goals<\/label>[\s\S]*?<\/form>/.exec(panel)?.[0] ?? "";
+  const goals = /<form class="act wf-cardform" data-action="roadmap-settings" autocomplete="off"><input type="hidden" name="project" value="web"><div class="field"><label for="wrm-goals">Your goals<\/label>[\s\S]*?<\/form>/.exec(panel)?.[0] ?? "";
   assert.ok(goals.includes("Stable exports for the billing launch on 15 Jan.") && goals.includes("Save goals"), "the goals in their box, saved with a Confirm");
   assert.doesNotMatch(goals, /data-at-once/);
   assert.match(panel, /data-action="roadmap-settings" autocomplete="off"><input type="hidden" name="project" value="web"><input type="hidden" name="clearGoals" value="true" data-type="json"><button class="btn btn--sm btn--ghost" type="submit">Clear the goals<\/button>/);
