@@ -161,15 +161,20 @@ kept on the right, and the timeline across the page under them.
   where the item stands. The newest line of an item that still stands where that change put it has **Undo**, which moves
   it back, as a move does.
 - **How this roadmap is kept**: the mode (Off, Advise, Keep, Drive), the limits (how many Now holds, how many moves an
-  update makes) and what the flow may change alone (a switch each for reordering Next and Later, moving between them
-  and adding to Later; moving into or out of Now, dropping and the goals are never the flow's alone), with **Preview
-  changes**. A change that only narrows what the flow may do (a lower mode or limit, a box unticked, nothing else
-  changed) applies at once, with its Undo; one that widens it, or turns drive on, shows its preview and waits for your
-  Confirm. Under them: when it runs (its automation, its schedule, the daily hour, and 15 minutes after an event), its
-  flow, folder and model, its pinned issue, and **Last update**, the newest update's run. Then your goals in a box of
-  their own, with **Save goals** (always a preview and a Confirm), **Clear the goals**, and **Draft them with the fleet
-  chat** where one is declared; in drive mode [drive's shadow record](#drives-shadow) and its switches; what the fleet
-  chat may do here; and what never happens, in any mode.
+  update makes, a row each with its box) and, folded, what the flow may change alone (a switch each for reordering Next
+  and Later, moving between them and adding to Later; moving into or out of Now, dropping and the goals are never the
+  flow's alone), with **Preview changes**. A project with no roadmap yet starts from projects.json's defaults: off, Now
+  of 2, 3 moves an update, all three switches on. A change that only narrows what the flow may do (a lower mode or
+  limit, a box unticked, nothing else changed) applies at once, with its Undo; one that widens it, or turns drive on,
+  shows its preview and waits for your Confirm. Then, each folded: when and how it runs (its automation, its schedule,
+  the daily hour, and 15 minutes after an event; its flow, folder and model; its pinned issue), and your goals in a box
+  of their own, with **Save goals** (always a preview and a Confirm), **Clear the goals**, and **Draft them with the
+  fleet chat** where one is declared (**Edit goals** on the goals opens it). **Last update** at its head opens the newest
+  update's run. In drive mode, [drive's shadow record](#drives-shadow) as a bar with what it would start and its
+  switches, and its record folded; what the fleet chat may do here (read and say what is next; move, add or pin an item;
+  apply a request, one into Now included, or a proposal, or keep the roadmap as it is; switch drive's real starts on at
+  the bar, or off, or stop every project's drive; propose a new issue, which you confirm; draft the goals); and what
+  never happens, in any mode.
 - **Timeline**: the roadmap as a timeline, under the rest ([The Timeline](#the-timeline), below).
 - **Update now**, at the head of the page, runs the flow at once where a trigger keeps the roadmap (a paid run, with a
   preview; a person's).
@@ -292,8 +297,10 @@ days after today, and what depends on it starts after that. One note beside each
 held until a day, its open pull request, after an item that waits for you, from a plan, pinned). What an item waits on
 is an arrow from the end of that item to its start: solid for the forge's links, dashed where only the flow named it,
 in the attention tone from an item that is stuck. Today is a dashed red line, and the weeks start on Mondays (UTC). The
-range is **The whole roadmap** or **2 weeks** (from the week before today to two weeks after it, `?range=2w`). A legend
-under it names each mark; the notes say what an estimate is and what the forge's lists left out; and **The same, as a
+range is **The whole roadmap** or **2 weeks** (from the week before today to two weeks after it, `?range=2w`). The whole
+roadmap is drawn from at most four weeks before today and for at most 16 weeks, so a long roadmap keeps bars you can
+read and a week's day is written only where it does not run into the next; a line under it says how many items lie
+after those weeks, and the table holds every one. A legend under it names each mark; the notes say what an estimate is and what the forge's lists left out; and **The same, as a
 table**, folded, says every row in words with whole references, for a screen reader and a phone.
 
 The server draws it, in the page itself: it needs no script, and the same roadmap on the same day draws the same
@@ -305,6 +312,10 @@ Under Later, **Done (14 days)**: every item of the project closed in the last 14
 ending the day it closed. An item a lane still holds that was closed on the forge is drawn green too. It
 starts where the roadmap first held the item on Now, Next or Later, else when it was opened, and never more than 28
 days back (the table says the real day).
+
+On a project's own timeline an operator drags a row by its label up or down within its lane, which moves the item there
+as a drag on the lanes does, with its Undo; its bar's dates stay the flow's forecast. A line shows where it will land,
+and Escape puts it back. A move to another lane is made on the lanes or from the item's Move.
 
 The tab opens with the lanes first, unless you (or an agent, the fleet chat included: `dispatch_roadmap_view`) made the
 timeline the project's default with **Open it on the timeline first** under it. An address that names a view
@@ -405,8 +416,8 @@ Drive will start the runs of the items in Now. Before it may, it keeps a record 
 
 The Roadmap tab shows the last choice and the record under How this roadmap is kept, in drive mode: the record as a bar
 of ten, what drive would start now or why nothing (Now is empty or full, nothing in it to start, nothing a person put
-there, it waits for what blocks it, no trigger opts in, the queues could not be read), its last start and the label
-automation it starts runs with. Real starts open at nine matching starts of the last ten, and only once someone switches
+there, it waits for what blocks it, no trigger opts in, the queues could not be read), and, in the fold Drive's record,
+its last start, the label automation it starts runs with and each start compared. Real starts open at nine matching starts of the last ten, and only once someone switches
 them on (below); below the bar the switch is drawn shut, with how far there is to go. A start is compared with the last update's choice: when you move an item
 into Now yourself, drive's choice follows at the next update. Replicas, a question's or an approval's follow-up run,
 and a recovery are not new starts and are not compared.

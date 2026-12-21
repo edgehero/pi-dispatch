@@ -398,9 +398,10 @@ A project's Roadmap tab ([the Roadmap tab](roadmaps.md#the-roadmap-tab)) is one 
 for you, what changed, how the roadmap is kept and its timeline, at the address it had. `?view=timeline` no longer swaps the
 lanes for a chart: it opens the page with the timeline first, and `?range=2w` draws two weeks of it. A link to one of the old
 cards by its anchor (`#p-roadmap-waiting`) opens the page at its top; Needs you and a council's page now link to
-`#p-wrm-waiting`. The project's own timeline is drawn by the server rather than the browser's chart, so a row is no longer
-dragged on it: move the item on the lanes. A change of the settings that only narrows what the flow may do (a lower mode or
-limit, a box unticked) applies at once with its Undo; one that widens it still waits for a Confirm. Upgrade the console
+`#p-wrm-waiting`. The project's own timeline is drawn by the server rather than the browser's chart: a row is still dragged
+by its label within its lane, and a long roadmap is drawn for 16 weeks, the rest in its table. A change of the settings that
+only narrows what the flow may do (a lower mode or limit, a box unticked) applies at once with its Undo; one that widens it
+still waits for a Confirm. Upgrade the console
 alone: nothing stored changes shape, the snapshot's label trigger rows only gain the project their `run.roadmapDrive` names,
 and no worker, receiver or job image needs this release. Rolling the console back brings the old tab back.
 
