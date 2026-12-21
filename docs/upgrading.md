@@ -656,6 +656,29 @@ the key has no expiry of its own, so delete `roadmap:*:plans` by hand if you rol
 on their forge and on the lanes. No migration, no older-state detector (nothing of an older shape is left behind) and no
 job image change.
 
+## Next release: a review after the checks, on any automation
+
+An automation may name a review of its own, `run.review` ([a review after the checks](triggers.md#a-review-after-the-checks),
+issue #1310), and a merge grant's review now comes **after** the head's checks passed, where it came before them: a red build no
+longer buys a review. No file version: an older loader drops `run.review` and reviews nothing.
+
+**Upgrade the workers and the console together.** A worker of this release queues an automation's own review, its looks and a
+follow-up of the cause `review` stamped with job data version **27**; a worker of an earlier release holds them, with their
+reason shown, until it is upgraded, and never records a grant's decision for a run no grant covers. A console of an earlier
+release draws neither the verdicts nor the findings, and says a follow-up of the cause `review` as one for failed checks.
+
+**The job image.** Findings need an image that declares `reviewFindings` (this release's). An image from before it still runs
+every review: the worker hands it the input it reads, and its verdict is kept with no findings, which is never a rejection with
+findings, so nothing is sent back for it and the pull request waits for a person. Rebuild a derived image from this release to
+get findings. Nothing is refused for an older image.
+
+**Stored state.** The work record gains `verdicts` (the word, how many findings and their signature, never a key or a line), its
+lane facts `verdict`, and a key family beside it, `work:fd:<item>` ([backup](backup.md)), which holds what the newest three
+reviews of an item found, for operators, 35 days after its last write. A record an older worker writes keeps both. No
+migration and no older-state detector: nothing of an older shape is left behind. Rolling back: an older worker leaves the
+fields alone and the key expires by itself; a queued review or follow-up of this release waits for a worker of it, so finish
+or cancel them before rolling back for good.
+
 ## 5.7.8: a draft is never ready to merge, and a receipt whose post failed is tried again
 
 5.7.8 ships everything since 5.7.7: issue #1520 (pull request #1521), issue #1522 (pull request #1523) and the first part

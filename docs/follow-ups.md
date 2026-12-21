@@ -11,8 +11,8 @@ says how to stop that for a trigger or a project, and [where they act](#where-th
 ## What it does
 
 1. A job's run ends. The worker notes which commit it left on its branch.
-2. The [pull request look](work.md#the-pull-request-look) reads the pull request every 5 to 30 minutes. Its checks failed, or
-   it no longer merges.
+2. The [pull request look](work.md#the-pull-request-look) reads the pull request every 5 to 30 minutes. Its checks failed,
+   it no longer merges, or a second agent's [review](triggers.md#a-review-after-the-checks) rejected its head with findings.
 3. The worker reads everything a follow-up stands on again, [below](#before-each-one), writes on the item's
    [work record](work.md) that it sends one, and queues the job.
 4. The job waits its turn like any other. When a worker picks it up, all of it is read once more, before anything is spent.
@@ -22,6 +22,15 @@ The job is told the pull request's number and each failed check's name, its conc
 note where it has one (a GitHub Actions job has none), at most 20 checks and 2 KiB a note, all of it marked as data:
 whoever wrote the workflow chose those words. It never gets CI logs. For a
 conflict it is told the two commits. It is told never to make a check pass by weakening, skipping or removing it.
+
+**A review's findings** (issue #1310). On an automation with a review, its own `run.review` or its merge grant's, a rejection
+that names at least one finding goes back as a follow-up of the cause `review` whenever the mode is `on`, counting toward the same
+tries as checks and conflicts. `on` lists only `checks` and `conflict`: a review's rejection follows the mode, so `"on":
+["conflict"]` still sends a review's findings back. To keep a review and send none of its findings back, set the mode to
+`off` (which sends nothing back for checks or conflicts either) or `shadow`. The job is told how
+many findings and at which commit, and each finding's key and line below that, marked as data: a second agent wrote them. Its
+signature is the sha256 of the sorted keys, so the same keys at the next head stop with `follow-up-repeat` and the task comes to a
+person. A rejection with no finding, or one from a job image from before findings, says nothing to fix and sends nothing back.
 
 ## Writing one
 
@@ -61,7 +70,9 @@ says whether the next job starts: none of them ends one that runs. That is left 
 Where it says `"maxTurns": "none"`, a follow-up takes the deployment's turns, or 30 where `PI_MAX_TURNS` is `none` too.
 
 `maxItemUsd` is judged with the trigger's cap and, once a job waits in line, with the cap that job was queued with where
-that is the larger: lowering a trigger's cap lets no queued job past the limit. It bounds what follow-ups add and not what
+that is the larger: lowering a trigger's cap lets no queued job past the limit. On an automation with a review, the review of
+the head the follow-up pushes is added at the review's cap, the deployment's per-job cap where neither the review nor the
+automation names one, and with no cap anywhere no follow-up starts. It bounds what follow-ups add and not what
 people ask for. **A person's own job that is picked up at the same moment as a follow-up can run beside it**, since the
 question whether another job of the item runs was asked just before, and the item can pass its limit by what that run
 costs.

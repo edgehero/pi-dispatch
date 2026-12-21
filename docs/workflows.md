@@ -379,7 +379,7 @@ plan -> build -> checks -> review -> repair (at most 3 tries, back to checks) ->
 | plan | a goal of up to 8 tasks for one project, in New task or the fleet chat's card, which a person confirms | the person's confirm |
 | build | the automation's own job, one container: its label, or drive starting an item in Now | `triggers.json` |
 | checks | the repository's own CI on the pull request's head | the repository |
-| review | a second agent, read only, with no token | `run.mergeGrant`'s review today; `run.review` on any automation is #1310's next part |
+| review | a second agent, read only, with no token, once a head after its checks passed | `run.review`, or under a grant `run.mergeGrant.review`, the same review ([a review after the checks](triggers.md#a-review-after-the-checks)) |
 | repair | a follow-up that goes on in the job's session, on its branch | `run.followUp` with `run.resume` ([follow-ups](follow-ups.md)) |
 | land | the merge grant, the job itself, or a person | `run.mergeGrant`, `run.mayMerge`, or nothing |
 
@@ -419,11 +419,20 @@ every issue it made has closed, closes by itself after its 30 days, and a person
 which moves nothing back, closes no issue and stops no run. Its record, and the mark "from a plan" on each item it placed,
 are on the project's Roadmap.
 
+**The review stage.** A second agent reads each head of the pull request once its checks passed (on a repository with no
+checks, once the head stayed the same for two looks), so a red build buys no review. Its verdict, with at most 10 findings on a
+job image that declares `reviewFindings`, goes on the task's work record, where operators read it on the run page and the board;
+nothing is posted on the forge. A rejection with findings is the repair stage's too: one follow-up of the cause `review`,
+counting toward the same 3 tries, and the same findings twice go to a person. Under a merge grant the grant's review is this
+one, and its approval is one of the grant's conditions; an approval merges nothing by itself.
+
 **On an automation's page.** Its chain draws the six stages as this automation's fields set them, a stage that is not
 set dashed with the field that would set it, and under each, over the last 30 days, how many passed it, how many went to a
 person there and what was paid. Plan counts the plans of the project whose goals the automation works on, and the issues
-they opened; Build its own runs, a schedule's included; the rest the work records of the items its runs worked on, a merge
-review by its item. A count that could not be read says so, never 0.
+they opened; Build its own runs, a schedule's included; the rest the work records of the items its runs worked on, a review
+by its item: how many heads were reviewed and rejected, the same findings twice that came to a person, and what the reviews
+paid. A count that could not be read says so, never 0. Its Edit tab switches its own review, with its skill and what one
+may cost.
 
 ## What is not supported
 

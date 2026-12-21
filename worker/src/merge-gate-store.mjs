@@ -17,11 +17,16 @@ export const runKey = (runId, prefix = MERGE_GATE_PREFIX) => `${prefix}:run:${ru
 export const triggerKey = (key, prefix = MERGE_GATE_PREFIX) => `${prefix}:trigger:${key}`;
 /**
  * The stop that reaches every worker (issue #1228): `{ v: 1, by, at }`, no expiry. Set, the gate merges nothing and asks
- * for no review on any worker, at its next look and right before a merge. Any value at all is a stop, so a value an older
- * or newer build wrote in another shape still stops: the safe reading.
+ * for no grant's review on any worker, at its next look and right before a merge. Any value at all is a stop, so a value an
+ * older or newer build wrote in another shape still stops: the safe reading. It does not stop an automation's own review
+ * (`run.review`, issue #1310), which merges nothing: switching that automation off, or taking its review away, does.
  */
 export const stopKey = (prefix = MERGE_GATE_PREFIX) => `${prefix}:stop`;
-/** A run's review verdict (issue #834, the review): `{ v: 1, head, verdict, reason, at }`, `verdict` approve, reject or null. */
+/**
+ * A run's review verdict (issue #834, the review): `{ v: 1, head, verdict, reason, at }`, `verdict` approve, reject or null.
+ * Issue #1310: the same key holds a head's, under its `stageReviewKey`, which names the review too, so a head is reviewed once by
+ * the same review whichever run asks; and, under `<that>:missed`, the mark of a head whose review never ran (`markReviewMissed`).
+ */
 export const reviewKey = (runId, prefix = MERGE_GATE_PREFIX) => `${prefix}:review:${runId}`;
 
 // A merged decision is final (issue #834): no later write replaces it, so a step replayed after the merge, or a second
@@ -47,6 +52,22 @@ d.agreement = { person = ARGV[1], at = tonumber(ARGV[2]) }
 redis.call('SET', KEYS[1], cjson.encode(d), 'KEEPTTL')
 return 1`;
 
+// Issue #1310: a head's review missed, marked beside the head's key only where the head has no verdict and the mark is still the one
+// the missed job was asked under (`after`, 0 for the head's own job): an older miss moves nothing, so two runs that ask after one
+// miss share its job, and a miss of that job moves the mark on. The miss is written as given, with its count added. Returns the
+// new count, or 0.
+const MISSED = `-- merge-gate-review-missed
+if redis.call('EXISTS', KEYS[1]) == 1 then return 0 end
+local n = 0
+local raw = redis.call('GET', KEYS[2])
+if raw then
+  local ok, mark = pcall(cjson.decode, raw)
+  if ok and type(mark) == 'table' and type(mark.n) == 'number' then n = mark.n end
+end
+if n ~= tonumber(ARGV[2]) then return 0 end
+redis.call('SET', KEYS[2], string.sub(ARGV[1], 1, -2) .. ',"n":' .. (n + 1) .. '}', 'PX', ARGV[3])
+return n + 1`;
+
 export function makeMergeGateStore({ redis, prefix = MERGE_GATE_PREFIX }) {
 	return {
 		async record({ key, runId, decision }) {
@@ -58,6 +79,12 @@ export function makeMergeGateStore({ redis, prefix = MERGE_GATE_PREFIX }) {
 			// First write wins: a run has one pinned head and one review, and a later settle of the same review (the pickup's
 			// refused hook after the processor's collect) must never change a verdict the gate may already have read.
 			return (await redis.set(reviewKey(runId, prefix), JSON.stringify(review), "PX", MERGE_GATE_KEPT_MS, "NX")) === "OK";
+		},
+		/** A head's review missed (`MISSED`): the new count of its misses, or 0 where the head has a verdict or the mark moved on. */
+		async markReviewMissed({ key, after, review }) {
+			if (!RUN_ID_RE.test(`${key}:missed`) || !Number.isSafeInteger(after) || after < 0 || !/^[0-9a-f]{40}$/.test(review?.head ?? "") || review.verdict !== null) throw new TypeError("merge gate review miss out of range");
+			const miss = JSON.stringify({ v: 1, head: review.head, verdict: null, reason: typeof review.reason === "string" ? review.reason : null, at: review.at });
+			return Number(await redis.eval(MISSED, 2, reviewKey(key, prefix), reviewKey(`${key}:missed`, prefix), miss, after, MERGE_GATE_KEPT_MS));
 		},
 		/** The stored review, or null when there is none or it is not one. A Valkey error throws, so the gate's step retries. */
 		async reviewOf(runId) {

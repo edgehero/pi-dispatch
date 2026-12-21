@@ -35,3 +35,8 @@ test("none: what starts them now as well, a row that moved, what the backup has 
 	assert.deepEqual(again({ triggers: triggers() }, { triggers: "{" }), []);
 	assert.deepEqual(again({ triggers: "{" }, { triggers: on }), [0], "a file here that does not load starts nothing now");
 });
+
+test("issue #1310: an automation whose review has no cap is listed, since the deployment's cap it runs under is not read here", () => {
+	const open = label({ maxCostUsd: undefined, review: { flow: "review" }, followUp: { maxCostUsd: "1.00", maxItemUsd: "3.00" } });
+	assert.deepEqual(again({ triggers: triggers() }, { triggers: triggers(open) }), [0]);
+});

@@ -3280,6 +3280,8 @@ ${FIT_JS}
     if (structured === "trigger") { if (out.once === false) delete out.once; return { trigger: out }; }
     // Issue #1359: an always-on automation's entry as its form (WorkResidentEdit), each moved field whole, an emptied one unset.
     if (structured === "resident-entry") return entryBody(form, out);
+    // Issue #1310: an automation's own review, its switch and its two boxes as the one value of run.review, or none.
+    if (structured === "review") return { index: out.index, pageDigest: out.pageDigest, key: "review", value: out.on === true ? Object.assign({ flow: out.flow }, typeof out.maxCostUsd === "string" && out.maxCostUsd.trim() !== "" ? { maxCostUsd: out.maxCostUsd.trim().replace(/^\\$/, "") } : {}) : null };
     return out;
   }
   document.addEventListener("submit", function (ev) {

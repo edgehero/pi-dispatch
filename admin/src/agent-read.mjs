@@ -331,6 +331,11 @@ export function agentReadProjection(value, key = "", depth = 0) {
   // Issue #1309: a run page's work read, rebuilt field by field from closed words and numbers (`agentWork`), never by the
   // rules below, which would drop its closed words as strings they do not know and leave an agent's page saying less.
   if (key === "work") return agentWork(value);
+  // Issue #1310: what a review found is a second agent's own words, an operator's alone: an agent reads the counts on `work`.
+  if (key === "workFindings" || key === "boardFindings") return undefined;
+  // Issue #1310: an automation's own review (a trigger row's `review`), a skill's name and an amount, rebuilt; the same name on a
+  // work record is the forge's review word, a string the rules below keep or drop.
+  if (key === "review" && value !== null && typeof value === "object" && !Array.isArray(value) && "flow" in value) return typeof value.flow === "string" && /^[a-z0-9_-]{1,64}$/.test(value.flow) ? { flow: value.flow, ...(typeof value.maxCostUsd === "string" && /^[0-9]{1,6}(\.[0-9]{1,6})?$/.test(value.maxCostUsd) && { maxCostUsd: value.maxCostUsd }) } : undefined;
   // Issue #1254: a Roadmap tab's read (`current`, `proposal`, `pins`, ...) and a project's roadmap settings (`mode`).
   if (key === "roadmap" && value !== null && typeof value === "object" && !Array.isArray(value)) return "mode" in value ? agentRoadmapSettings(value) : agentRoadmap(value);
   // Issue #1240: three things go by this name. A council's record, which a parked row carries (`outcomes`), as its outcome's

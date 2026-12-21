@@ -9221,6 +9221,30 @@ decision model is still refused under a cap as `unboundable`.
 - **Decision** (#834, owner decisions of 2026-12-05): merging under a grant is the WORKER's, never the job's. `run.mayMerge`
   (#908) stays the agent's permission and is never on the same trigger. The first build is shadow mode: the gate runs
   in full and merges nothing, so how often it agrees with a person is measured before anything merges.
+- **The review after the checks, and on any automation (AMENDED 2026-12-21, #1310).** The grant's review moved after the checks
+  (the owner's decision of 9 Dec, said again on 15 Dec): before them, every red build bought a review that the checks then threw
+  away. An automation with no grant names its own review (`run.review`), and its runs ride the gate's own looks as a `stage`
+  subject that records no decision (`checkStage`). REJECTED: the work look (`pr-look.mjs`) as its driver, which follows only items
+  that have a record, so a schedule's run on a repository would never be reviewed, and which pins no head. REJECTED: both fields on
+  one automation, which could disagree; under a grant the grant's review is the review. REJECTED: findings in the record or its
+  lane facts, which would put an agent's words in every copy a viewer and an agent read; they stand in a key of their own
+  (`work:fd:<item>`), as a title does. REJECTED: refusing an older job image, which would buy nothing back: its verdict stands
+  with no findings, and a rejection that names none sends nothing back. **Once per head under a grant too** (the review round): the
+  grant's verdict is stored under the head as well, and the review job is the head's, so a follow-up that pushed nothing, a label
+  added again or a force-push back to an old head buys no second review. REJECTED: a look that polls the head's key every 5
+  minutes for a run whose ask was another's job, which would cost forge reads for minutes on every review; that run takes the
+  head's verdict at its deadline look instead. A grant's review is asked on every check, required or not, in shadow too: one
+  asked on the required checks alone reviewed a build whose other checks failed. **The same review alone** (the attack's recheck):
+  the head's key names the review, its skill, the model it runs on and its turns, so two automations on one branch, one with a
+  lenient review and one whose grant names a strict one, never take each other's approval; REJECTED: the forge and repository
+  alone, under which a grant merged on a review skill it never named. Not in it, a known limit: the job image and the backend,
+  which are each host's, as the per-job cap an uncapped review runs under is. A review that never ran, never settled or was killed
+  before it completed marks the head beside its key, and the next run asks under the job of that miss: the head's job id is kept,
+  and asking under it again added nothing, so such a head was never reviewed and its pull request read `review-missing` for good.
+  One job a miss, not one a run (the last recheck): two runs that asked after one miss each bought a review of the head.
+  REJECTED: a mark set only if absent, under which a second miss left the head unreviewed for good; the mark moves on each miss of
+  the job asked under it, by one script that also leaves it alone once the head has a verdict, and an older miss moves nothing. A
+  killed review is a miss, not a review: as a review, it left the head unreviewed for the 35 days its key is kept.
 - **A step, not a run.** A completed run of a granted trigger queues a `merge-gate` job on the shared queue
   (`enqueueMergeGateJob`, its id the run's and the step's, so a replay queues nothing). The worker answers it before
   every gate that holds a job (`index.mjs`): it starts no container, holds no slot and spends nothing. A step reads,
@@ -9401,6 +9425,12 @@ decision model is still refused under a cap as `unboundable`.
 
 ## DES-WORK-LANES
 
+- **AMENDED 2026-12-21 (#1310): a review's rejection.** An open pull request whose follow-ups go back for a review's findings is in
+  line, as a red one is while its follow-up goes, and one whose follow-ups stopped for them (the same findings twice) is a person's,
+  in Needs you. Any other rejection (an older job image's, which names no finding, or one in shadow) stands in review, where its
+  card says it. REJECTED: Needs you for every rejection, which would hand a person what a follow-up is about to fix. A merge-mode
+  grant that left the pull request `review-rejected` keeps it in line while its review's findings go back, as one it left
+  `checks-failed` does while its checks go back.
 - **AMENDED 2026-12-18 (#1520): a draft is never ready to merge.** An open pull request that is a draft is never in Ready
   to merge, whatever its checks, its review or the merge gate's word, and nothing else holding it, it is In review: no forge merges a draft, and a job may keep its pull request a
   draft until its work is done, so a person who approved an earlier head saw it drawn as ready while its own card said it
@@ -9498,6 +9528,11 @@ decision model is still refused under a cap as `unboundable`.
   judges it (`worker/src/follow-up.mjs`, pure), and where one is due reads everything again, writes the claim on the
   item's record and queues the job (`worker/src/follow-up-start.mjs`). REJECTED: routes for check, status and pipeline events.
   The receiver drops what our own identity sends, the poller has no such events, and the look works the same on every forge.
+- **A review's rejection (AMENDED 2026-12-21, #1310).** Its findings are a problem of their own cause, `review`, looked for last
+  (a review comes only after the checks passed), with the verdict's signature, the sha256 of the sorted keys: the same keys twice
+  stop as `follow-up-repeat`. REJECTED: `review` as a word of `run.followUp.on`, which an older loader of #1309 refuses as a broken
+  file; it follows the mode where the automation has a review. The findings reach the job read again from the findings key at its
+  start, fenced as data below the worker's own words.
 - **A follow-up beside a lifted cap names its own (AMENDED 2026-12-15, #1456).** Its cap falls to the trigger's where it has none
   of its own, so a trigger moved from an amount to `"none"` would have lifted its follow-ups' too, with no word about them. The
   loader refuses such an entry until `run.followUp.maxCostUsd` says an amount, or the mode is `off` or `shadow`. Its turns are the
@@ -27960,3 +27995,7 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-20 (#1359, an always-on automation's own page) | **`DES-OPERATOR-CONSOLE` AMENDED** (the section's tab row): a resident's page draws its own views from `tabRowOf` (`residentViews`), Overview, Messages, Edit and History, and the `p-rd-tabs` panel is gone. Its log is read by the worker's own readers (`listResidentLogs`, `readResidentLogTail` in `resident-records.mjs`, which `pi-dispatch resident logs` now uses too), so the console and the CLI read a segment's end one way. `DES-RESIDENT-SUPERVISOR` UNCHANGED, checked: the log's cap moves into `resident-records.mjs` as the same number, the container runner reading it from there. |
 | 2026-12-20 (#1359, the dispatchers' pages) | **`DES-OPERATOR-CONSOLE` AMENDED**, a dated bullet "Learning": the dispatchers' three layouts from the WorkWatchLearn card, the overview's read (`overview`, its day cap and `meetingsOf`), a step's run from its attempt, an agent token's own copy (`agentDispatchers`), #1268's tiles (a workflow dispatcher's page too), a stopped workflow as one Needs you item, a workflow act's previewed `gen`, and a preview's way out that says Keep it; the old `p-de-*` panels and their stylesheet gone. `DES-DISPATCHER-ADMISSION`, `DES-DISPATCHER-DECISION-ENGINE` and `DES-DISPATCHER-WORKFLOWS` UNCHANGED, checked: what a worker admits, decides, holds and runs is as it was; it only keeps the event's watch id and a step's start and attempt. |
 | 2026-12-20 (#1359, the map) | **`DES-OPERATOR-CONSOLE` AMENDED** (the sections): Spend's Flows map is Automations > Map, `/automation/map`, the WorkFlowsMap card, drawn from the same graph model in the design system's `.fmap` marks (`automation-map.mjs`, a layout of its own: four columns and rows of 48, every size an attribute) where the Flows map drew the topology scene of `graph-html.mjs`, which the console no longer draws on a page; its selection is a link, so no hidden list of chips rides the page. The flows view of the Insights assembly returns the graph alone: its money is the graph's 30 days (`triggerCosts`), and a scan of those records that did not answer is a part not read. `DES-GRAPH-EDGE-DERIVATION` UNCHANGED, checked: `normalizeModel` is exported to the map and carries a rule's match fields through its allowlist. |
+| 2026-12-21 (#1310, a review after the checks on any automation) | **`DES-DELEGATED-MERGE` AMENDED**: the review after the checks, an automation's own review riding the gate's looks as a stage, and what was rejected (the work look as its driver, both fields at once, findings in the record, refusing an older image). **`DES-FOLLOW-UPS` AMENDED**: the cause `review` and why it is no word of `run.followUp.on`. **`DES-WORK-LANES` AMENDED**: a review's rejection waits in line while its follow-up goes back and is a person's once its follow-ups stopped; any other stands in review, where its card says it. |
+| 2026-12-21 (#1310, the review round) | **`DES-DELEGATED-MERGE` AMENDED**: once per head under a grant, the head's job and the deadline that takes its verdict, what was rejected (polling the head's key), and a grant's review on every check in shadow. **`DES-WORK-LANES` AMENDED**: a merge-mode grant's `review-rejected` while the review's follow-up goes back. **`DES-FOLLOW-UPS`** UNCHANGED, checked, but for the item's limit, which counts the review of the head a follow-up pushes (`REQ-FOLLOW-UPS`). |
+| 2026-12-21 (#1310, the attack's recheck) | **`DES-DELEGATED-MERGE` AMENDED**: the head's verdict is taken only for the same review (its skill and model in the head's key and the job id), what was rejected (the forge and repository alone), and a head whose review never ran or never settled asked again under the next run's own job. `DES-FOLLOW-UPS` UNCHANGED, checked. |
+| 2026-12-21 (#1310, the attack's last recheck) | **`DES-DELEGATED-MERGE` AMENDED**: one job a miss rather than one a run, the mark that moves on each miss by one script, what was rejected (a mark set only if absent), a killed review as a miss, the review's turns in its identity, and the job image, the backend and the per-job cap as each host's own, a known limit. |

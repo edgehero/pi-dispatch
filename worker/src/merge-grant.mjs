@@ -80,7 +80,7 @@ export function validateMergeGrant(run, onType) {
 	const maxLines = grant.maxLines;
 	if (!Number.isSafeInteger(maxLines) || maxLines < 1 || maxLines > GRANT_LIMITS.maxLines) throw new Error(`run.mergeGrant.maxLines must be an integer from 1 to ${GRANT_LIMITS.maxLines}`);
 	if (grant.allowManifests !== undefined && typeof grant.allowManifests !== "boolean") throw new Error("run.mergeGrant.allowManifests must be true or false");
-	const review = reviewOf(grant.review);
+	const review = reviewFieldOf(grant.review);
 	// Issue #1456: nobody presses for a review, so it keeps a cap of its own where the trigger lifted its own. Without this a
 	// trigger that went from a number to "none" would take its review's only cap away with it.
 	if (review !== undefined && review.maxCostUsd === undefined && isNoLimit(run.maxCostUsd)) throw new Error('run.mergeGrant.review.maxCostUsd is required beside run.maxCostUsd "none": a review starts with nobody asking, so it keeps a dollar cap of its own');
@@ -99,20 +99,22 @@ export function validateMergeGrant(run, onType) {
 }
 
 /**
- * The grant's review by a second agent (issue #834), or undefined when it names none: `flow`, a skill of the repository's
- * default branch (the skill charset), and an optional `maxCostUsd`, the review run's cap, a dollar amount above 0.
+ * A review by a second agent (issue #834), or undefined when it names none: `flow`, a skill of the repository's default
+ * branch (the skill charset), and an optional `maxCostUsd`, the review run's cap, a dollar amount above 0. `label` is the
+ * field as the file spells it: the grant's `run.mergeGrant.review`, or an automation's own `run.review` (issue #1310), one
+ * shape and one rule for both, since under a grant the two are the same review.
  */
-function reviewOf(review) {
+export function reviewFieldOf(review, label = "run.mergeGrant.review") {
 	if (review === undefined) return undefined;
-	if (review === null || typeof review !== "object" || Array.isArray(review)) throw new Error("run.mergeGrant.review must be an object");
-	for (const key of Object.keys(review)) if (!["flow", "maxCostUsd"].includes(key)) throw new Error(`run.mergeGrant.review.${key} is not a field (known: flow, maxCostUsd)`);
-	if (typeof review.flow !== "string" || !SKILL_NAME_RE.test(review.flow)) throw new Error("run.mergeGrant.review.flow must name a skill (lowercase letters, digits, dash and underscore, 1 to 64 characters)");
-	const lifted = noLimitRefusal(review.maxCostUsd, "run.mergeGrant.review.maxCostUsd", "a review starts with nobody asking, so it keeps a dollar cap");
+	if (review === null || typeof review !== "object" || Array.isArray(review)) throw new Error(`${label} must be an object`);
+	for (const key of Object.keys(review)) if (!["flow", "maxCostUsd"].includes(key)) throw new Error(`${label}.${key} is not a field (known: flow, maxCostUsd)`);
+	if (typeof review.flow !== "string" || !SKILL_NAME_RE.test(review.flow)) throw new Error(`${label}.flow must name a skill (lowercase letters, digits, dash and underscore, 1 to 64 characters)`);
+	const lifted = noLimitRefusal(review.maxCostUsd, `${label}.maxCostUsd`, "a review starts with nobody asking, so it keeps a dollar cap");
 	if (lifted !== null) throw new Error(lifted);
 	if (review.maxCostUsd !== undefined) {
 		let micros;
-		try { micros = parseUsdMicros(review.maxCostUsd, "run.mergeGrant.review.maxCostUsd"); } catch (error) { throw new Error(error.message); }
-		if (!(micros > 0)) throw new Error("run.mergeGrant.review.maxCostUsd must be above 0");
+		try { micros = parseUsdMicros(review.maxCostUsd, `${label}.maxCostUsd`); } catch (error) { throw new Error(error.message); }
+		if (!(micros > 0)) throw new Error(`${label}.maxCostUsd must be above 0`);
 	}
 	return { flow: review.flow, ...(review.maxCostUsd !== undefined && { maxCostUsd: String(review.maxCostUsd) }) };
 }

@@ -8742,6 +8742,15 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
   "would merge" or why it leaves the pull request for a person; in `merge` mode, when every condition held, the worker
   approves that head and merges it at that head with the merge identity, and records "merged". No model decides, the
   job is told never to merge as without a grant, and in shadow mode nothing is merged, approved or written to the forge.
+- **A review after the checks, on any automation (AMENDED 2026-12-21, #1310; the owner's decisions of 9 and 15 Dec)**: the
+  second agent's review is no longer a grant's alone. An automation with no grant may name its own, `run.review` (label, issue and
+  cron-on-a-repository automations of the four forges; under a grant the grant's review is this one). Either kind runs once per
+  head and only after that head's checks passed, under a grant too, so a red build buys no review; on a repository with no checks,
+  once the head stayed the same for two looks. Its verdict carries at most 10 findings, a key and one line each, where the job
+  image declares `reviewFindings`; an older image's names none and nothing breaks. The verdict and the findings go on the item's
+  work record, which operators read on the run page and the board card, scrubbed and escaped; a viewer and an agent token read
+  the word and how many; nothing is posted to the forge. A rejection with findings goes back as one follow-up of the cause `review`
+  where the automation's follow-ups are on (`REQ-FOLLOW-UPS`). Its cap is at most the automation's, reserved before its first token.
 - **A review's own number (AMENDED 2026-12-15, #1456)**: a review starts with nobody asking, so it never takes its trigger's
   `"none"`: beside `run.maxCostUsd: "none"` the grant's `review` must name `maxCostUsd`, which takes no such word, and its turns are
   the deployment's number or 30 where the trigger or the deployment lifted theirs.
@@ -8881,7 +8890,12 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
   project's Settings set them (below). **LANDED on the console 2026-12-14**: a task says where its follow-ups stand, and a person
   asks for one more or stops them there ("On a task" below). PARTIAL still for GitLab and Azure DevOps alone.
 - **Statement**: When a job's own pull request goes red or stops merging cleanly, pi-dispatch sends the work back to the job
-  that made the change, a few times at most, and then hands it to a person.
+  that made the change, a few times at most, and then hands it to a person. **AMENDED 2026-12-21 (#1310)**: so does a review's
+  rejection with findings, on an automation that has a review: its findings go back as one follow-up of the cause `review`, counting
+  toward the same tries, and its signature is the sha256 of the sorted keys, so the same findings twice go to a person. Where
+  `maxItemUsd` is set, the next follow-up's cap and the review of the head it pushes, at the review's cap, are what is added to the
+  item's spend; a review with no cap of its own or the automation's is added at the deployment's per-job cap it runs under, and
+  with none there it has no bound and no follow-up starts.
 - **Scope**: Runs of a label trigger with `run.resume: true` on GitHub, Forgejo, GitLab or Azure DevOps, whose jobs push to
   `pi/issue-<n>`. **Not an issue trigger's, a departure from #1309**, which names both: an issue trigger fires when an issue
   closes and a closed issue gets no follow-up, so one there could never go out, and the field on one is refused at load
@@ -15441,3 +15455,6 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-20 (#1359 row 11, the review of work on other machines) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, its bullet of the same day: Fire now on another machine held to every gate of a Fire now on that machine's own console (its run roots, its flow's gate, one of this hour's starts, which a refusal after it says was used), where the first build counted no start; Copy's kept file named by its digest, its jobs in line counted, no copy where this console's machine is the one that differs; the NEW `triggers-put-back`; a copy or a log's read never taken withdrawn and said not sent, and a late answer said not known. **`REQ-CONSOLE-SECURITY` AMENDED**, NEW bullet "work on other machines", CORRECTING the row of the same day that called it UNCHANGED: the four person-only requests, a log's lines out of the events stream and loaded for an operator's page alone, and what a writer of Valkey can ask (`OQ-063`). |
 | 2026-12-20 (#1310, a goal as several tasks) | **`REQ-NEW-TASK` AMENDED**, NEW bullet "A goal": one project, up to 8 tasks by hand or with the fleet chat, its preview and refusals, Confirm that opens, records, links and places and starts nothing, the plan's page and record with Close plan, Keep the goal moving, the Roadmap's mark, who reads what, and its acceptance; its status names it. **`REQ-FLEET-CHAT` AMENDED**, NEW extension "A goal's card": `dispatch_plan`, bound to its body, confirmed in the person's session. **UNCHANGED, checked**: `REQ-ROADMAPS` (a plan's moves are a person's, judged as theirs; drive starts what it started), `REQ-FOLLOW-UPS` (a plan's issue is followed as New task's "Only open the issue" is), `REQ-TASK-DRAFT` (no paid draft of a goal). |
 | 2026-12-20 (#1310, the reviews' fixes) | **`REQ-NEW-TASK` CORRECTED**, "A goal": GitHub's "blocked by" link is off until it is measured live, so what a task needs stands in its text there as on GitLab and Azure DevOps, and drive waits for it; a GitLab text with a line that starts with "/" is refused (a quick action); the same goal confirmed twice within 15 minutes is one plan; Close plan and Try this one again wait while a machine makes the issues. **`REQ-FLEET-CHAT` CORRECTED**: `dispatch_plan` with more than 8 tasks or a need on a later task is refused, never cut. |
+| 2026-12-21 (#1310, a review after the checks on any automation) | **`REQ-DELEGATED-MERGE` AMENDED**: NEW "A review after the checks, on any automation": `run.review`, once per head after the head's checks (under a grant too), its findings on the work record for operators, nothing on the forge, a rejection sent back as a follow-up. **`REQ-FOLLOW-UPS` AMENDED**: the cause `review`, its signature over the sorted keys. `REQ-WORK-ITEMS` UNCHANGED, checked: the six lanes stand, and where a review's rejection waits is `DES-WORK-LANES`'. |
+| 2026-12-21 (#1310, the review round) | **`REQ-FOLLOW-UPS` AMENDED**: the item's limit counts the review of the head a follow-up pushes. **`REQ-DELEGATED-MERGE`** UNCHANGED, checked: once per head now holds under a grant too, as it said. |
+| 2026-12-21 (#1310, the attack's recheck) | **`REQ-FOLLOW-UPS` AMENDED**: the item's limit counts a review with no cap of its own or the automation's at the deployment's per-job cap, and one with no cap anywhere as unbounded. **`REQ-DELEGATED-MERGE`** UNCHANGED, checked: a head's verdict now stands only for the same review, which narrows what an approval covers. |

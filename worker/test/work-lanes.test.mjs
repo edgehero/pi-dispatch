@@ -79,8 +79,12 @@ test("issue #1309: an item's lane facts are a few closed words and numbers, neve
   const facts = workFactsOf(record);
   assert.equal(JSON.stringify(facts).includes("evil"), false);
   assert.equal(JSON.stringify(facts).includes("W/"), false);
-  assert.deepEqual(facts, { v: 1, item: "github:acme/web#12", type: "issue", project: "web", pr: { number: 40, state: "open", draft: true, ours: true, closedAt: null, movedAt: NOW - 9 }, checks: { state: "failed", unit: "check", passed: 1, failed: 1, pending: 0 }, review: "approved", mergeable: "conflict", measured: true, gate: { outcome: "left", reason: "checks-failed", mode: "merge", at: NOW - 4 }, itemState: null, closedAt: null, look: null, runs: 2, lastRunAt: NOW - 2, last: { runId: "b", flow: "fix", triggerIndex: 2, cause: "comment", outcome: "completed", reason: "ok", final: true, ran: null }, followUp: null, spentMicros: 7, since: NOW - 10, lookedAt: NOW - 1 });
+  assert.deepEqual(facts, { v: 1, item: "github:acme/web#12", type: "issue", project: "web", pr: { number: 40, state: "open", draft: true, ours: true, closedAt: null, movedAt: NOW - 9 }, checks: { state: "failed", unit: "check", passed: 1, failed: 1, pending: 0 }, review: "approved", mergeable: "conflict", measured: true, gate: { outcome: "left", reason: "checks-failed", mode: "merge", at: NOW - 4 }, itemState: null, closedAt: null, look: null, runs: 2, lastRunAt: NOW - 2, last: { runId: "b", flow: "fix", triggerIndex: 2, cause: "comment", outcome: "completed", reason: "ok", final: true, ran: null }, verdict: null, followUp: null, spentMicros: 7, since: NOW - 10, lookedAt: NOW - 1 });
   assert.ok(JSON.stringify(facts).length < 750, "small enough to read hundreds in one MGET");
+  // Issue #1310: the newest review's word and how many it found; never a signature, a key or a line.
+  const reviewed = workFactsOf({ ...record, verdicts: [{ head: "a".repeat(40), pr: 40, of: "a", runId: "r", verdict: "reject", reason: null, count: 3, sig: "SIG", at: NOW - 1, by: "automation" }] });
+  assert.deepEqual(reviewed.verdict, { head: "a".repeat(40), pr: 40, verdict: "reject", reason: null, count: 3, by: "automation", at: NOW - 1 });
+  assert.ok(JSON.stringify(reviewed).length < 900 && !JSON.stringify(reviewed).includes("SIG"));
   // Issue #1357: what goes back, and which try of how many, for the board; the failure's signature stays in the record.
   const state = { word: "held", why: "in-flight", cause: "checks", sig: "checks:SECRET", try: 1, of: 3, at: NOW - 3 };
   assert.deepEqual(workFactsOf({ ...record, followUps: { sent: [], state } }).followUp, { word: "held", why: "in-flight", cause: "checks", try: 1, of: 3, ran: 0 });
@@ -110,6 +114,7 @@ test("issue #1309 part 3, the lanes: what goes back to its job is in line, and w
   assert.equal(lane({ followUp: { word: "held", why: "asked" } }, { asks: true }), "you", "a question comes first");
   const left = { outcome: "left", mode: "merge", at: now - 5 };
   assert.equal(lane({ followUp: { word: "held" }, gate: { ...left, reason: "checks-failed" } }), "line", "the gate left it for the very checks that go back");
+  assert.equal(lane({ followUp: { word: "held", cause: "review" }, gate: { ...left, reason: "review-rejected" } }), "line", "issue #1310: as the review's rejection does, whose findings go back");
   assert.equal(lane({ followUp: { word: "held" }, gate: { ...left, reason: "floor" } }), "you", "anything else the gate left is a person's");
   assert.equal(lane({ followUp: null, gate: { ...left, reason: "checks-failed" } }), "you");
   assert.equal(lane({ followUp: { word: "held", why: "in-flight" }, checks: { state: "passed" } }), "review", "a state left over says nothing once nothing is wrong");

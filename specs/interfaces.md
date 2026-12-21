@@ -2012,6 +2012,12 @@ refactor apart.
   call writes `{"v":1,"verdict":...,"head":...}` to `/outbox/merge-verdict.json` with an exclusive create, and whose
   name is held against any other extension. Its workspace is mounted read only; a review carrying `mayMerge` is
   refused. The worker accepts the file only with exactly those keys and that head.
+  **AMENDED 2026-12-21 (#1310):** an automation's own review (`run.review`) is the same job. To an image that declares
+  `reviewFindings` the worker writes `{"version":2,"head":...}` instead, and `merge_verdict` then takes `findings` too: at most 10,
+  each `{ key, line }`, a key of `[a-z0-9-]` up to 40 characters, distinct, and one line of at most 300 characters; its first valid
+  call writes `{"v":2,"verdict":...,"head":...,"findings":[...]}`. An image without it is handed version 1, which it reads as before,
+  and records the word alone. The worker reads version 2 only where it asked for it, the list whole or not at all
+  (`reviewFindingsOf`: a list off its bounds is no verdict), each line made one line and scrubbed of the host's secrets.
 
 - **Reviewed draft flow (#772)**: Staged answer input additionally holds `flow: {name, revision, text}` from `.pi/skills/<rule.flow>/SKILL.md` in the freshly prepared default-branch workspace. Its revision must equal baseSha; text is at most 16 KiB, valid UTF-8, with no symlink parents/file or forbidden controls. The full reviewed text enters the fixed prompt, but no script, extension, context file or package can execute. Staged input is bounded at 300000 bytes including the scoped standing corpus; the private captured reference record is separately bounded at 16 KiB.
 
@@ -2086,7 +2092,7 @@ refactor apart.
   /job/event.json         structured trigger context — written for EVERY job, github and local alike
                           (both shapes below)
   /job/merge-policy.json  fixed merge-policy selector, 0444, only for an authorized run.mayMerge job
-  /job/merge-review.json  {"version":1,"head":"<40 hex>"}, 0444, only for a merge grant's review (#834)
+  /job/merge-review.json  {"version":1|2,"head":"<40 hex>"}, 0444, only for a review (#834; version 2 asks for findings, #1310)
   /job/progress-steps.json  the steps the job's skill declares, 0444, only for a run.progress job on an image with progressSteps (#1355)
   /job/pi/APPEND_SYSTEM.md         project persona  ─┐ materialised by the worker from the
   /job/pi/skills/<name>/SKILL.md   project skills,   │  project's .pi/ at the DEFAULT-BRANCH SHA,
@@ -3795,7 +3801,10 @@ a sandbox not confirmed gone marks the run's result `lingering`, its exit code u
     without it the worker writes no such file, the run reports phases and its record says `why: "image"`, and nothing is
     refused. Its evidence runs three whole jobs of the baked runner offline: with the file a listed id is recorded,
     another is an error result and the prompt lists the steps, and without it the tool takes a phase and the prompt is
-    the job's own) and `recover` (`REQ-RUN-RECOVERY`, issue #645: the
+    the job's own); `reviewFindings` (issue #1310), NOT a gate: the baked runner reads `/job/merge-review.json` version 2 and its
+    `merge_verdict` takes `findings`. On an image without it the worker writes version 1 and the verdict names none, which is never
+    read as a rejection with findings, and nothing is refused. Its evidence records one verdict with a finding offline and refuses a
+    key off its shape and an eleventh finding) and `recover` (`REQ-RUN-RECOVERY`, issue #645: the
     baked runner reads `PI_RECOVER` and `PI_RECOVERING`, runs an armed job's tools one at a time and carries the
     recovery module; its evidence is a grep of `image/runner/src/config.mjs` for `PI_RECOVERING`, of
     `image/runner/run-job.mjs` for the sequential setting and of `image/runner/src/recover.mjs` for `recoverSession`,
@@ -6527,11 +6536,21 @@ alone in its segment, no `.` or `..` segment), `maxFiles` (1 to 200), `maxLines`
 #1456), and any other key is refused by name. It is refused on a comment or pull_request entry, beside `run.mayMerge`,
 `run.command` or `run.replicas`, and on any other forge. No version row: an older loader drops the key, and a dropped
 grant gates nothing, which is the direction that merges nothing. The console's tools may not write it.
+**A review of its own (AMENDED 2026-12-21, #1310).** A GitHub, Forgejo, GitLab or Azure DevOps label, issue or cron-on-a-repository
+entry may hold `run.review` (`validateReview`, worker/src/review-stage.mjs): `{ flow, maxCostUsd? }`, the grant's review's own
+shape and rule (`reviewFieldOf`, worker/src/merge-grant.mjs): a skill name, and a cap above 0, never `"none"`, never above
+`run.maxCostUsd`, and required where that is `"none"`. Any other key is refused by name, and so is a near miss (`run.reviews`,
+`run.Review`): absent, nothing is reviewed. It is refused beside `run.mergeGrant` (under a grant its review is
+`run.mergeGrant.review`, the same review once a head), beside `run.command` and `run.replicas`, on a comment, pull_request, watch or
+local entry, and on a cron entry in a folder. It reviews each head of the pull request its run opened once its checks passed
+(`INT-MERGE-GATE-STATE`, "A review stage"). No version row: an older loader drops it and reviews nothing, the direction that spends
+nothing. A person sets it, on the Edit tab or New automation (`trigger-run-set`, the add); no tool may carry it, nor a near miss.
 **Follow-ups (AMENDED 2026-12-13, #1309 part 3, LANDED).** A label entry on a forge may hold `run.followUp`
 (`validateFollowUp`, worker/src/follow-up.mjs): `mode` (`off`, `shadow` or `on`, the default), `on` (`checks`, `conflict`
 or both, both when absent), `maxTries` (1 to 3, 3 when absent), `maxCostUsd` (a dollar amount, at most `run.maxCostUsd`) and
 `maxItemUsd` (a dollar amount, which needs `run.followUp.maxCostUsd` or `run.maxCostUsd`, since the next job's cap is what it
-is judged with), and any other key is refused by name. It needs `run.resume: true` and is refused beside `run.command` and
+is judged with), and any other key is refused by name. `on` never names a review (#1310): where the entry has a review, its grant's
+or its own, a rejection with findings goes back too whenever the mode is `on`, so the field and the file's version stay as they were. It needs `run.resume: true` and is refused beside `run.command` and
 `run.replicas`, and on every other entry type by name: issue (which fires on a close, after which no follow-up can go),
 comment, pull_request, cron, watch and a local command. ABSENT MEANS
 ON for an entry that could hold it, so a near miss of the key (`followup`, `follow_ups`, any case and separators) refuses
@@ -8903,6 +8922,39 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   switched off (storing a null verdict, `stopped`), and `merge-review-grant-changed` when the trigger no longer grants
   a review (storing a null verdict). A throw that is no deferral, and a pickup refusal, store a null verdict
   (`refused`). It queues no outbox child, and nothing else it leaves in its outbox is applied.
+- **After the checks (AMENDED 2026-12-21, #1310):** a grant's review is asked once every condition before the checks held AND the
+  head's checks passed, so a red build buys none; `MERGE_GATE_REASONS` lists `review-rejected` and `review-missing` after the
+  checks' words. A head with no checks at all is reviewed once it stayed the same for two looks (`facts.review` `waiting` at the
+  first, the subject's `noneSeen`), and is still left `checks-none`. The deadline's subject carries `reviewPr`. A grant with a
+  review reads every check of the head, required or not, in shadow too, as merge mode does, so its review is never asked of a
+  build with a failed or running check. **Once per head, by the same review**: a grant's review that ran is stored under its run
+  AND under the head's `stageReviewKey`, a look reads its run's verdict and else the head's before it asks, and the review job's id
+  is the head's for either kind (`reviewJobIdOf`), so two runs asking at once make one job; a run whose ask was the other's job
+  takes the head's verdict at its deadline look, which reads the key its look asked under (the deadline's `reviewKey`). The key
+  names the review (`reviewIdentityOf`: its skill and the run's `provider`, `model`, `models`, `fallbackModels`, `modelSelection`,
+  `thinkingLevel` and `maxTurns`), so another automation's review of the same branch, by another skill, model or turns, is never
+  this one's; the review job refuses as `grant-changed` a review whose identity changed since its look asked. The job image and the
+  backend a host runs it on are NOT in it (a known limit). One that never ran (refused, stopped, its grant changed), never settled
+  (its deadline) or never completed (`not-completed`, a run killed for memory or idle) reviewed nothing: it stays its run's, and
+  is marked beside the head, never in it, as `<key>:missed` (`reviewMissedKey`), `{ ...the miss, n }`, BEFORE the run's result,
+  so a look that reads the result reads the mark. The mark is written by `markReviewMissed`, one Lua script: nothing where the head
+  has a verdict, nothing where the mark is no longer the one the missed job was asked under (`after`, the subject's
+  `reviewMissed`, 0 for the head's own job), else the miss with `n + 1`, replacing the last. A look that finds a mark asks under
+  the job of that miss (`reviewMissed: n`, the job id `mergeReviewJobId(<key>:missed:<n>, head)`): every run that asks after one
+  miss shares one job, a miss of that job moves the mark on, and an older miss (a deadline of a run that shared an earlier job)
+  moves nothing. A review job whose head the same review reviewed since it was asked resolves `merge-review-not-needed`, and its
+  run takes the head's verdict and looks again.
+- **A review stage (NEW 2026-12-21, #1310):** a run of an automation with `run.review` and no grant is queued as a subject marked
+  `stage: true` on the same steps (`check-N`, `check-deadline`), whose looks (`checkStage`) record NO decision: they find the run's
+  own pull request at its pinned head, wait for its checks (passed at two looks with the same names, or none at two looks with the
+  same head; up to `REVIEW_CHECKS_WAIT_MINUTES`, 120, from the run's end) and ask the review once per head under the key
+  `stage-<16 hex of sha256 of JSON [forge:repository, reviewIdentityOf]>-<head>` (`stageReviewKey`) in `merge-gate:review:<key>`,
+  the job's id `mergeReviewJobId(key, head)`; one that never ran, never settled or never completed is marked `<key>:missed` and
+  asked again by the next run under the job of that miss, as a grant's is. Stop all merging does not stop it: it merges nothing. Every other end is a log line
+  (`review_stage_ended` with its word). Its verdict queues no look. Either kind's settled verdict is handed to `onReview`, which
+  notes it on the item's work record (`INT-WORK-RECORD`, "A review's verdicts"), a deadline's `timed-out` too. Its jobs are stamped
+  27 (`JOB_DATA_VALUE_VERSIONS.mergeGate` and `.mergeReview` on a `stage` subject), so an older worker waits for an upgrade
+  instead of recording a grant's decision for a run no grant covers.
 - **Writes** are Lua scripts: record (the decision, the set, its trim and expiry) and agreement (added to a decision
   that still exists, keeping its expiry). The console reads both and writes neither.
 
@@ -9169,6 +9221,27 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   `status --target <item>` adds `work`, the item's record on each forge that has one (`gen` left out), or
   `workUnavailable` with a code (`deadline` when the command's deadline was spent before the read, `timeout`, `newer`,
   a Valkey error code, or `valkey` when the error had none).
+- **A review's verdicts (NEW 2026-12-21, #1310)**: `verdicts`, the newest `WORK_VERDICTS_KEPT` (6), each
+  `{ head, pr, of, runId, verdict, reason, count, sig, at, by }`: the head reviewed, its pull request (null where a deadline did not
+  know it), the run whose head it was, the review job's own run id, `approve`, `reject` or null (none came back: `reason` says why),
+  how many findings (null for an image that names none), their signature (the sha256 of the sorted keys, null for none), when, and
+  `by` `grant` or `automation`. A verdict for a head the run already has replaces it. A verdict makes a record where none is: the
+  review's own run writes one beside it. The lane facts carry the newest as `verdict` (`{ head, pr, verdict, reason, count, by,
+  at }`), never its signature. A shown copy (`workShown`) and an agent's (`agentWorkRecord`) keep the same fields but the signature.
+  - **What it found** stands beside the record, `work:fd:<item>` (`workFindingsKey`): `{ v: 1, reviews: [{ runId, head, pr, at,
+    findings }] }`, the newest `WORK_FINDINGS_REVIEWS_KEPT` (3) reviews that found something, each finding a key and one line as
+    `reviewFindingsOf` keeps them, `WORK_KEPT_MS`. The record's one residual of an agent's text lives here, so the record keeps
+    holding none: an operator's run page and board read it (`findingsOf`, `findingsMany`), and the live load of a group an operator
+    watches, whose viewers' views draw none of it; so does a follow-up of the cause `review` before it starts, which reads the
+    record again for the verdict it carries (`INT-CONTAINER-JOB-INPUTS`). A viewer's page, the fleet chat (which reads a page as its
+    operator), `/api/state`, `dispatch_work` and a log line never do.
+    A read judges every review again, and drops one off its shape.
+  - **A rejection goes back (AMENDED `followUps`)**: where the automation has a review and its follow-ups are on, the newest
+    verdict at the pull request's head that rejected it with at least one finding is a problem of the cause `review`
+    (`FOLLOW_UP_JOB_CAUSES`), its signature the verdict's `sig`, looked for after a conflict and failed checks: one follow-up,
+    counting toward the same tries, and the same keys at the next head stop with `follow-up-repeat`. The job's `followUp` carries
+    `findings` (`followUpFindingsOf`) and no checks, stamped 27 (`JOB_DATA_VALUE_VERSIONS.followUp`). Its lane: in line while one
+    goes back, a person's once they stopped, in review otherwise.
 - **Many records in one read (AMENDED 2026-12-13, #1309 part 3)**: `readMany(items)`, one MGET of at most `WORK_RECORDS_READ`
   (200) records, the first asked for; `{ records, unread }`, `unread` how many a newer release wrote. Its one reader is
   `admin/src/follow-up-view.mjs`, which sums `followUps.sent`, `shadow` and `stopped` over the items a trigger's runs worked on and
@@ -23440,3 +23513,7 @@ is said before a run draws it.
 | 2026-12-20 (#1310, the second review: drive's judgement of a blocker) | **`INT-ROADMAP-DRIVE` CORRECTED**: a blocker is closed only by a read of its own repository that holds every open item of it, or by the last 14 days' done read; one in a repository read in part, unread or not of the project is not known, and the starter reads it alone before its claim, with the item's own links as they are now and every blocker the read judged closed, so a reopened one waits too; more than 20 blockers wait for a person; a blocked item lets the collector try the next of Now; a plan that ended adds no needs. **`INT-ROADMAP-ITEMS` CORRECTED**: a repository whose items the project's bound cut short says `cut` on its own row. |
 | 2026-12-20 (#1310, the final recheck: links not read whole) | **`INT-ROADMAP-ITEMS` CORRECTED**: GitHub's item queries ask for the blockers' `totalCount`, and an item whose "blocked by" links were not read whole (more than listed, or a Forgejo or GitLab links read that failed) says `linksUnread` instead of no links. **`INT-ROADMAP-DRIVE` CORRECTED**: the starter waits on such an item (`its links unread`). |
 | 2026-12-20 (#1359 row 5, New automation and an automation's Edit tab; #1456 on a run's page) | **`INT-CONSOLE-CHAT-API` AMENDED** in "A proposal's card": a new automation's card fills New automation's form (`?draft=`) and confirms nothing, its note, and a card's ask of `trigger-add` refused (`CHAT_FILL_REFUSAL`). **`INT-CONSOLE-AUDIT-LOG` AMENDED**: a name changed on the Edit tab is a `trigger-edit` row, beside `trigger-name`, the name's own action's kind; New automation writes `trigger-add`. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: `maxCostUsd`, the word, for a run whose automation lifted its own dollar cap; `v` stays 1. UNCHANGED, checked: `INT-TRIGGERS-FILE-CONTRACT` (no field added: pasted lines are written with `secretBundle: false`, as the add tool's entry is, and `name` as before), the job data (its `maxCostUsd` as before), `INT-HOST-REGISTRY-CONTRACT` (New automation reads each host's versions as the Edit tab does). |
+| 2026-12-21 (#1310, a review after the checks on any automation) | **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: NEW `run.review`, `{ flow, maxCostUsd? }`, on a label, issue or cron-on-a-repository entry of the four forges, refused beside `run.mergeGrant`, `run.command` and `run.replicas` and by a near miss; no version row; a person's field. `run.followUp.on` never names a review. **`INT-CONTAINER-JOB-INPUTS` AMENDED**: `/job/merge-review.json` version 2 and `merge_verdict`'s `findings`, `{"v":2,...}` in its outbox. **`INT-CONTAINER-RUNTIME-CONTRACT` AMENDED**: the `reviewFindings` capability, not a gate. **`INT-MERGE-GATE-STATE` AMENDED**: a grant's review after the checks, a head with no checks reviewed after two looks, and NEW "A review stage", its subject, key, job id and stamp, with no decision recorded. **`INT-WORK-RECORD` AMENDED**: NEW `verdicts` with the lane facts' `verdict`, NEW `work:fd:<item>`, and the follow-up cause `review`. Job data version 27. `INT-RUN-HISTORY-FILE-CONTRACT` UNCHANGED, checked: a review's run is recorded as a merge review's (`purpose: merge-review`), and a follow-up's record keeps its cause word, now `review` too, and no finding. `INT-CONSOLE-STATE-API` UNCHANGED, checked: `work` keeps its shape, and a card's `verdict` is closed words and numbers. |
+| 2026-12-21 (#1310, the review round) | **`INT-MERGE-GATE-STATE` AMENDED**, "After the checks": a grant with a review reads every check of the head in shadow too, and a head is reviewed once whichever run asks (its run's verdict, else the head's `stageReviewKey`, one job a head, the deadline taking the head's verdict). **`INT-WORK-RECORD` AMENDED**, "What it found": the live load an operator watches reads it, the fleet chat never does, and a review follow-up reads the record again. `INT-CONSOLE-STATE-API` UNCHANGED, checked. |
+| 2026-12-21 (#1310, the attack's recheck) | **`INT-MERGE-GATE-STATE` AMENDED**, "After the checks" and "A review stage": `stageReviewKey` hashes the review's identity (`reviewIdentityOf`: its skill, `provider`, `model`, `models`, `fallbackModels`, `modelSelection`, `thinkingLevel`) with the forge and repository, a grant's asked subject and its deadline carry `reviewKey`, the review job refuses as `grant-changed` a review changed since its look, and a review that never ran or never settled is marked `<key>:missed` and asked again under the next run's own job (`ownJob`). `INT-WORK-RECORD` UNCHANGED, checked. |
+| 2026-12-21 (#1310, the attack's last recheck) | **`INT-MERGE-GATE-STATE` AMENDED**, "After the checks": a review's identity holds `maxTurns` too, and names the job image and the backend as a known limit; a review killed before it completed is a miss, not a review; the miss mark is written by one script (`markReviewMissed`) before the run's result, counts its misses, and moves only from the miss its job was asked under; a look after a miss asks under that miss's job (`reviewMissed`, `<key>:missed:<n>`), one job a miss; and a review job whose head was reviewed since it was asked buys nothing. |

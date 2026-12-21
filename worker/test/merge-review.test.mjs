@@ -7,8 +7,10 @@ import { effectiveJobOf } from "../src/effective-job.mjs";
 import { defaultHostGit } from "../src/host-clone.mjs";
 import { gateSubjectOf } from "../src/merge-gate.mjs";
 import { isMergeReview, makeMergeReview, mergeReviewJobId, reviewPrompt, reviewReferenceOf } from "../src/merge-review.mjs";
+import { reviewIdentityOf, reviewMissedKey, stageReviewKey } from "../src/review-stage.mjs";
 import { jobDataVersionFor } from "../src/job-data-version.mjs";
 import { buildRecord, targetFor } from "../src/run-history.mjs";
+import { markReviewMissedOn } from "./helpers/review-store.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
 // Issue #834, the review: a merge grant's second agent, resolved at pickup into a local job with the pull request's head
@@ -39,14 +41,19 @@ function harness({ entries = [CRON], remote = null, settled = null, stopped = fa
 	const triggersPath = join(dir, "triggers.json");
 	writeFileSync(triggersPath, JSON.stringify({ version, triggers: entries }));
 	const reviews = [];
+	const written = new Map();
 	const steps = [];
 	const minted = [];
 	const materialized = [];
 	const remotes = [];
 	const runtime = makeMergeReview({
 		triggersPath, now: () => 7,
-		// The first write wins, as the store's SET NX does.
-		store: { setReview: async (r) => (reviews.push(r), reviews.length === 1 && settled === null), reviewOf: async () => settled },
+		// The first write of a key wins, as the store's SET NX does; `settled` is a verdict every key already holds.
+		store: {
+			setReview: async (r) => (reviews.push(r), settled === null && !written.has(r.runId) && (written.set(r.runId, r.review), true)),
+			reviewOf: async (key) => settled ?? written.get(key) ?? null,
+			markReviewMissed: async (m) => (reviews.push({ runId: `${m.key}:missed`, review: m.review }), settled === null ? markReviewMissedOn(written)(m) : 0),
+		},
 		stopped: typeof stopped === "function" ? stopped : () => stopped,
 		enqueueStep: async (step, subject) => steps.push({ step, subject }),
 		mint: async (repo, kind) => (minted.push(kind === "github" ? repo : `${kind}:${repo}`), "tok"),
@@ -221,8 +228,18 @@ test("a review already settled, or asked of a switched-off gate, is not run; onl
 	assert.equal(off.reviews[0].review.reason, "stopped");
 	assert.deepEqual(off.steps.map((x) => x.step), ["check-review"], "the gate's look leaves the run stop-switch");
 	const twice = harness();
-	await twice.runtime.collect({ job: { kind: "local", purpose: "merge-review", mergeReview: ref }, prepared: { outboxDir: tempDir("pi-merge-review-out-") }, completed: true });
-	await twice.runtime.refused({ kind: "local", purpose: "merge-review", mergeReview: ref });
-	assert.equal(twice.reviews.length, 2);
+	// Issue #1310: the head's key the gate's look asked under, which names the review.
+	const key = stageReviewKey("github", "acme/web", ref.head, reviewIdentityOf(GRANT.review, CRON.run));
+	const asked = { ...ref, subject: { ...ref.subject, reviewKey: key } };
+	await twice.runtime.collect({ job: { kind: "local", purpose: "merge-review", mergeReview: asked }, prepared: { outboxDir: tempDir("pi-merge-review-out-") }, completed: true });
+	await twice.runtime.refused({ kind: "local", purpose: "merge-review", mergeReview: asked });
+	// A review that ran (here with no verdict) is stored under its head, then its run; the refused hook after it asks to mark a miss,
+	// which the store refuses for a head with a verdict, and stores nothing for its run.
+	const whose = (h) => h.reviews.map((r) => (r.runId === key ? "head" : r.runId === reviewMissedKey(key) ? "missed" : "run"));
+	assert.deepEqual(whose(twice), ["head", "run", "missed", "run"]);
+	const first = harness();
+	await first.runtime.refused({ kind: "local", purpose: "merge-review", mergeReview: asked });
+	assert.deepEqual(whose(first), ["missed", "run"], "refused first: a mark beside the head, then its run's");
+	assert.deepEqual(first.steps.map((x) => x.step), ["check-review"]);
 	assert.equal(twice.steps.length, 1, "the refused hook after collect stored nothing, so it queues nothing");
 });

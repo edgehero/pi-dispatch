@@ -927,8 +927,9 @@ CSS12 = """
 """
 
 # Issue #1359: the page this card draws, in the console.
-B12A = ("**Built (#1359)**, at `/automation/triggers/<row>` with its Tasks and Merging tabs, light and dark, Copy the triggers file on a held schedule with it, and its chain's counts over 30 days by #1310. Not yet in the console: "
-        "a review of its own on an automation with no merge grant (`run.review`, #1310's next part), Delivered (#1308) and What its jobs hold (#1311, #1320), each a tile that names its issue. "
+B12A = ("**Built (#1359)**, at `/automation/triggers/<row>` with its Tasks and Merging tabs, light and dark, Copy the triggers file on a held schedule with it, and its chain's counts over 30 days by #1310, "
+        "Review among them from a review of its own (`run.review`) or its grant's, reviewed, rejected and the same findings twice. Not yet in the console: "
+        "Delivered (#1308) and What its jobs hold (#1311, #1320), each a tile that names its issue. "
         "Its Edit tab is WorkAutomationEdit's.")
 # Issue #1359 row 4: the History tab, in the console.
 B12H = ("**Built (#1359)**, at `/automation/triggers/<row>/history`, light and dark, Fire now on another machine's schedule with it, "
@@ -936,8 +937,9 @@ B12H = ("**Built (#1359)**, at `/automation/triggers/<row>/history`, light and d
         "The form that changes what its jobs get is the Edit tab's Its jobs get, WorkAutomationEdit's.")
 # Issue #1359 row 5: New automation and the Edit tab, in the console.
 B12E = ("**Built (#1359)**, at `/automation/triggers/new`, each kind at its `?starts=`, and `/automation/triggers/<row>/edit`, light and dark. "
-        "Not yet in the console: the watch and learning forms (#1359's next part), its chain's review (#1310), May reach (#1416) and machine labels (#1321), each a tile or a link that names it. "
-        "Drawn otherwise than here: Follow-ups, When it asks and the image, skills folder and locks are parts after the bar, each its own preview, and a Confirm of one reloads the tab, which says so; "
+        "Its chain's review of its own (`run.review`) by #1310. Not yet in the console: the watch and learning forms (#1359's next part), May reach (#1416) and machine labels (#1321), each a tile or a link that names it. "
+        "Drawn otherwise than here: Its chain, Follow-ups, When it asks and the image, skills folder and locks are parts after the bar, each its own preview, and a Confirm of one reloads the tab, which says so; "
+        "in Its chain, Repair is changed under Follow-ups and has no switch of its own, and under a merge grant the review reads only, set on the Merging tab; "
         "Starts when reads on the Edit tab, since another start is a new automation; the model's way is a list; on New, an empty list-price box is no limit, so it has no No limit of its own; "
         "At a plan's reserve reads only, set in the file as before; the pool has no On column, since the editor's read does not say which sign-in each candidate is on; "
         "and a draft fills a fresh form: what was typed before is not kept, and the sentence is not written again from the fields.")

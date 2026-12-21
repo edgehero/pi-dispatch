@@ -1585,7 +1585,7 @@ export function createTriggerEnvironmentActions({ paths, env = {}, fs = nodeFs, 
       const fields = plain(rawBody.trigger) ? { ...rawBody.trigger } : null;
       if (fields === null) return refuse("The new automation's fields are missing; fill the form again.");
       const person = {};
-      for (const key of ["name", "maxCostUsd", "maxSubscriptionUsd", "maxCostUsdNone", "maxTurnsNone"]) {
+      for (const key of ["name", "maxCostUsd", "maxSubscriptionUsd", "maxCostUsdNone", "maxTurnsNone", "reviewOn", "reviewFlow", "reviewMaxCostUsd"]) {
         if (fields[key] !== undefined) person[key] = fields[key];
         delete fields[key];
       }
@@ -1599,7 +1599,10 @@ export function createTriggerEnvironmentActions({ paths, env = {}, fs = nodeFs, 
       const amount = (value) => (typeof value === "string" ? value.trim().replace(/^\$/, "") : value);
       const cap = person.maxCostUsdNone === true ? "none" : amount(person.maxCostUsd);
       const plan = amount(person.maxSubscriptionUsd);
-      entry = { ...(name === null ? {} : { name }), on, run: { ...run, ...(cap === undefined || cap === "" ? {} : { maxCostUsd: cap }), ...(plan === undefined || plan === "" ? {} : { maxSubscriptionUsd: plan }) } };
+      // Issue #1310: its own review, a person's, switched on Its chain with its skill and what one may cost; the loader judges it.
+      const reviewCap = amount(person.reviewMaxCostUsd);
+      const review = person.reviewOn === true ? { flow: typeof person.reviewFlow === "string" ? person.reviewFlow.trim() : person.reviewFlow, ...(reviewCap === undefined || reviewCap === "" ? {} : { maxCostUsd: reviewCap }) } : undefined;
+      entry = { ...(name === null ? {} : { name }), on, run: { ...run, ...(cap === undefined || cap === "" ? {} : { maxCostUsd: cap }), ...(plan === undefined || plan === "" ? {} : { maxSubscriptionUsd: plan }), ...(review === undefined ? {} : { review }) } };
     }
     // The box a refusal stands under: the one the lines came from, else the field it names.
     const under = (field) => (pasted ? "entry" : field);
@@ -1672,6 +1675,8 @@ export function createTriggerEnvironmentActions({ paths, env = {}, fs = nodeFs, 
       `Each run may cost ${capWords}; on a plan, no dollars${run.maxSubscriptionUsd === undefined ? "" : `, up to ${dollars(run.maxSubscriptionUsd)} at list price`}.`,
       ...(turns?.widening ? [turns.widening] : []),
       ...(lifts.dollars ? ["This widens what a run may spend: no dollar cap of its own."] : []),
+      // Issue #1310: its own review, said with what each may cost, and as the widening it is: a paid run on each head nobody asks for.
+      ...(run.review !== null && typeof run.review === "object" && !pasted ? [`After its checks pass, a second agent reviews each head of its pull requests: the skill ${run.review.flow}, up to ${run.review.maxCostUsd !== undefined ? dollars(run.review.maxCostUsd) : run.maxCostUsd !== undefined && !isNoLimit(run.maxCostUsd) ? dollars(run.maxCostUsd) : "the deployment's cap"} each, held before it starts. It posts nothing on the forge.`, "This widens what it may spend: a review of each head, with nobody asking."] : []),
       ...noLimitConfirmLines({ turns: lifts.turns, dollars: lifts.dollars, facts: limits, own: run }),
       ...(lifts.turns || lifts.dollars ? [NO_LIMIT_AGENT_LINE] : []),
       ...(run.recover === true ? [RECOVER_WIDENS] : []),

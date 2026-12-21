@@ -3111,6 +3111,11 @@ test("run context reads only the matching trigger's attribution and bounded safe
     assert.deepEqual(await reader.runTrigger(0, "comment"), { index: 0, type: "comment", phrase: "/fix", label: null, pattern: null, mcp: ["forge"], resume: true, recover: true });
     assert.equal(await reader.runTrigger(0, "cron"), null, "a changed row's kind cannot be attributed to an older run");
     assert.equal(await reader.runTrigger(-1, "comment"), null);
+    // Issue #1310: its review, its own or its grant's, for the run page's The review: a skill's name and an amount, nothing else.
+    writeFileSync(triggersPath, JSON.stringify({ triggers: [{ on: { type: "label", any: ["pi"] }, run: { kind: "github", flow: "fix", review: { flow: "review", maxCostUsd: "0.30" } } }, { on: { type: "label", any: ["pi:docs"] }, run: { kind: "github", flow: "docs", mergeGrant: { from: ["label"], paths: ["docs/**"], maxFiles: 5, maxLines: 50, review: { flow: "check" } } } }] }));
+    assert.deepEqual((await reader.runTrigger(0, "label")).review, { flow: "review", maxCostUsd: "0.30" });
+    assert.deepEqual((await reader.runTrigger(1, "label")).mergeGrant, { review: { flow: "check" } });
+    writeFileSync(triggersPath, JSON.stringify({ triggers: [{ on: { type: "comment", phrase: "/fix" }, run: { flow: "fix", resume: true, recover: true, mcp: ["forge", "bad name"], instructions: "PRIVATE INSTRUCTIONS", secrets: { TOKEN: "PRIVATE REFERENCE" } } }] }));
     assert.deepEqual(reader.runTriggerNames(), [], "none has a name");
     // Issue #1359: what a person calls each, for a run's page and the Runs filter, and nothing else of the entry.
     writeFileSync(triggersPath, JSON.stringify({ triggers: [{ name: "Fix on ask", on: { type: "comment", phrase: "/fix" }, run: { kind: "github", flow: "fix" } }, { on: { type: "label", any: ["pi"] }, run: { kind: "github", flow: "fix" } }, { name: "Nightly docs", on: { type: "cron", id: "nightly", pattern: "0 3 * * *" }, run: { kind: "local", folder: "/srv/docs", flow: "docs", task: "t" } }] }));

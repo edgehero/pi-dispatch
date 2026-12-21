@@ -187,6 +187,8 @@ export const HAND_FIELDS = Object.freeze([
   "locks",
   // Issue #1409: the thinking level its jobs ask pi for; each model runs at the nearest level it has.
   "thinkingLevel",
+  // Issue #1310: a second agent's review of each head after its checks, which spends on its own: a person's, on the Edit tab.
+  "review",
 ]);
 /** The keys of Set by a person here that the page's own two forms do not hold: the third form's choices. */
 export const OTHER_PERSON_KEYS = Object.freeze(TRIGGER_RUN_PERSON_KEYS.filter((k) => k !== "image" && k !== "skillsDir"));

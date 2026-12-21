@@ -21,7 +21,7 @@ const WHYS = { held: FOLLOW_UP_HELD, unable: FOLLOW_UP_UNABLE, stopped: [...FOLL
 let commits = 0;
 export const sha = () => (++commits).toString(16).padStart(40, "0");
 
-export function followUpWorld({ run = {}, kind = "forgejo", acts = undefined, projects = null, triggers = null } = {}) {
+export function followUpWorld({ run = {}, kind = "forgejo", acts = undefined, projects = null, triggers = null, deploymentCap = undefined } = {}) {
 	const item = `${kind}:acme/web#12`;
 	const w = {
 		at: START, item, kind,
@@ -70,7 +70,7 @@ export function followUpWorld({ run = {}, kind = "forgejo", acts = undefined, pr
 	};
 	const queue = { async add(name, data, opts) { if (w.enqueueFails) throw w.enqueueFails; if (!w.queue.has(opts.jobId)) { w.queue.set(opts.jobId, { data, state: "waiting", finishedOn: null }); w.queued.push({ id: opts.jobId, data }); } return { id: opts.jobId }; } };
 	w.makeEngine = (over = {}) => makeFollowUps({
-		store: w.store, now: () => w.at, log: (event, fields) => w.logs.push({ event, ...fields }), ...(acts !== undefined && { acts }),
+		store: w.store, now: () => w.at, log: (event, fields) => w.logs.push({ event, ...fields }), ...(acts !== undefined && { acts }), ...(deploymentCap !== undefined && { deploymentCap }),
 		entries: () => parseTriggers(w.fileText ?? JSON.stringify({ version: triggersFileVersionFor({ triggers: w.file }), triggers: w.file }), "/t.json"),
 		optedOut: () => w.optedOut,
 		forges: { [kind]: forge },

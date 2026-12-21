@@ -4290,6 +4290,12 @@ function mergeGrantShown(grant) {
   };
 }
 
+/** An automation's own review (issue #1310, `run.review`), a skill's name and an amount, or null for none or a shape the loader refuses. */
+function reviewShown(review) {
+  if (review === null || typeof review !== "object" || Array.isArray(review) || typeof review.flow !== "string" || !/^[a-z0-9_-]{1,64}$/.test(review.flow)) return null;
+  return { flow: review.flow, ...((typeof review.maxCostUsd === "string" || typeof review.maxCostUsd === "number") && { maxCostUsd: String(review.maxCostUsd) }) };
+}
+
 /** A trigger's own follow-up settings (issue #1309 part 3), every field a closed word, a number or an amount; null for none, and `{ invalid: true }` for one the loader refuses, which is never the default. */
 function followUpShown(run, type) {
   if (run.followUp === undefined) return null;
@@ -4448,6 +4454,8 @@ function displayByKind(entry) {
     ...(run.mayMerge === true && { mayMerge: true }),
     // Issue #834: a merge grant, as written, every field a word or a number the operator chose and no repository text.
     ...(mergeGrantShown(run.mergeGrant) && { mergeGrant: mergeGrantShown(run.mergeGrant) }),
+    // Issue #1310: its own review, a skill's name and the amount one may cost, a person's on its Edit tab.
+    ...(reviewShown(run.review) && { review: reviewShown(run.review) }),
     // Issue #1309 part 3: what it says of its follow-ups, as the loader reads it, only where the file says something: absent they
     // are on wherever the trigger can have them, which `followUpSettingsOf` says and this row must not.
     ...(followUpShown(run, on.type) && { followUp: followUpShown(run, on.type) }),
@@ -7570,7 +7578,9 @@ export function createFleetReader(
       const text = (v) => typeof v === "string" ? scrubControls(v).slice(0, 2000) : null;
       return { index, type: row.type, ...(typeof row.name === "string" ? { name: row.name } : {}), phrase: text(row.phrase), label: text(row.label ?? (row.type === "label" ? [...(row.any ?? []), ...(row.all ?? [])].join(", ") : null)), pattern: text(row.pattern),
         mcp: Array.isArray(row.mcp) ? row.mcp.slice(0, 64).filter((n) => typeof n === "string" && MCP_SERVER_NAME_RE.test(n)) : [],
-        resume: row.resume === true, recover: raw?.run?.recover === true };
+        resume: row.resume === true, recover: raw?.run?.recover === true,
+        // Issue #1310: its review, a skill's name and an amount, its grant's or its own, which the run page's The review names.
+        ...(row.mergeGrant?.review ? { mergeGrant: { review: row.mergeGrant.review } } : {}), ...(row.review ? { review: row.review } : {}) };
     },
     // A durable run's active dollar holds, read-only and numbers only; ledger keys and arbitrary hash fields stay here.
     async runHolds(jobId, record = null) {

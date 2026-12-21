@@ -136,7 +136,7 @@ export async function enqueueCouncilJob(queue, { id }, jobId) {
 
 /**
  * A merge grant's review (issue #834, merge-review.mjs): a reference the worker resolves at pickup against the triggers
- * file into a local job of its own. Its id is the run's and the head's (`mergeReviewJobId`), so a head is reviewed once.
+ * file into a local job of its own. Its id is the head's review's (`reviewJobIdOf`), or a miss's of it, so a head is reviewed once.
  * One attempt: a review that fails stores no verdict, and the gate leaves the pull request for a person.
  */
 export async function enqueueMergeReviewJob(queue, reference, { jobId }) {

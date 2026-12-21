@@ -181,13 +181,13 @@ export function tasksFleet(snapshot, { titles = TITLES, openers = {}, texts = TE
 const SESSIONS = Object.freeze({ operator: Object.freeze({ name: "ops", role: "operator" }), viewer: Object.freeze({ name: "watcher", role: "viewer" }), agent: Object.freeze({ name: "agent-1", role: "agent" }) });
 
 /** The page's data, as a load for `role` reads it. */
-export async function tasksData({ snapshot = null, role = "operator", readOnly = false, query = "", fleet = null, record = RECORD, live = undefined, answerer = null, roadmap = { placeOf: async (_project, item) => ({ lane: item === gh("web", 520) ? "now" : null }) } } = {}) {
+export async function tasksData({ snapshot = null, role = "operator", readOnly = false, query = "", fleet = null, record = RECORD, live = undefined, answerer = null, findings = null, roadmap = { placeOf: async (_project, item) => ({ lane: item === gh("web", 520) ? "now" : null }) } } = {}) {
   const parsed = parsePageQuery("tasks", new URLSearchParams(query));
   assert.ok(parsed.query, parsed.refusal);
   const s = snapshot ?? (await tasksSnapshot());
   const deps = {
     fleet: fleet ?? tasksFleet(s), now: () => TASKS_NOW, deployment: { folder: "pi-dispatch" },
-    work: { ofItem: async (item) => (record === "unread" ? { unread: true } : record !== null && record.item === item ? { record } : { none: true, item }) },
+    work: { ofItem: async (item) => (record === "unread" ? { unread: true } : record !== null && record.item === item ? { record } : { none: true, item }), ...(findings !== null && { findingsMany: async () => findings }) },
     roadmap, ...(answerer === null ? {} : { answerer }),
   };
   return { query: parsed.query, data: await loadPageData("tasks", parsed.query, deps, live === true ? { live: true, readOnly } : { role, readOnly }) };
@@ -251,6 +251,26 @@ const pendingOf = (rows) => async () => ({ byKey: new Map(rows), complete: true 
 /** The board of them; a follow-up's waiting job names no item, so the scan of the queues finds it by its data. */
 export const followedSnapshot = () => tasksSnapshot({ list: FOLLOWED, running: [], waiting: FOLLOWED_WAITING, parked: [], pending: pendingOf([["github\u0000acme/web#702", SENT(702)], ["github\u0000acme/web#703", SENT(703)]]) });
 const followedTitles = Object.freeze(Object.fromEntries(FOLLOWED.map((f, i) => [f.item, `Red change ${i + 1}`])));
+
+/**
+ * Issue #1310: a second agent's review on the cards (the WorkBoard card's p-wb-review), by the label automation's own review: its review
+ * next once its checks passed, its findings sent back as follow-up 1 of 3, the same findings twice to a person, an approval with
+ * findings, and an older job image's word alone. What it found is the board's read, an operator's alone.
+ */
+const verdictFact = (n, verdict, count, over = {}) => ({ head: "c".repeat(40), pr: n + 100, verdict, reason: null, count, by: "automation", at: ago(30 * MIN), ...over });
+export const REVIEWED = Object.freeze([
+  facts(gh("web", 721), "web", { pr: pr(821, { movedAt: ago(26 * MIN) }), checks: checks("passed", 9, 0, 0), review: "none", mergeable: "clean", spentMicros: 640_000 }),
+  facts(gh("web", 722), "web", { pr: pr(822, { movedAt: ago(40 * MIN) }), checks: checks("passed", 9, 0, 0), review: "none", mergeable: "clean", spentMicros: 760_000, verdict: verdictFact(722, "reject", 3), followUp: { word: "held", why: "in-flight", cause: "review", try: 1, of: 3, ran: 1 } }),
+  facts(gh("web", 723), "web", { pr: pr(823, { movedAt: ago(40 * MIN) }), checks: checks("passed", 9, 0, 0), review: "none", mergeable: "clean", spentMicros: 1_020_000, verdict: verdictFact(723, "reject", 3, { at: ago(3 * MIN) }), followUp: { word: "stopped", why: "follow-up-repeat", cause: "review", try: 2, of: 3, limit: 6_000_000, ran: 1 } }),
+  facts(gh("web", 724), "web", { pr: pr(824, { movedAt: ago(52 * MIN) }), checks: checks("passed", 9, 0, 0), review: "approved", mergeable: "clean", spentMicros: 710_000, verdict: verdictFact(724, "approve", 2) }),
+  facts(gh("web", 725), "web", { pr: pr(825, { movedAt: ago(31 * MIN) }), checks: checks("passed", 9, 0, 0), review: "none", mergeable: "clean", spentMicros: 520_000, verdict: verdictFact(725, "reject", null) }),
+]);
+const REVIEWED_TITLES = Object.freeze({ [gh("web", 721)]: "Empty state when an export is empty", [gh("web", 722)]: "Empty state when an export is empty", [gh("web", 723)]: "Empty state when an export is empty", [gh("web", 724)]: "Sort exports by date", [gh("web", 725)]: "Empty state when an export is empty" });
+const REJECTED_FOUND = Object.freeze([{ key: "no-test-for-empty", line: "No test covers an export with no rows: the tests pass with the new text taken out." }, { key: "wrong-text-with-filter", line: "With a filter set it says You have no exports, though there are some." }, { key: "button-stays-on", line: "Download stays on for an empty export and gives a <b>file</b> of 0 bytes." }]);
+const APPROVED_FOUND = Object.freeze([{ key: "sort-not-stable", line: "Two exports of the same second can swap places between two pages. Sort by id after the date." }, { key: "no-aria-sort", line: "The sorted column has no aria-sort, so a screen reader does not say it is sorted." }]);
+export const REVIEWED_FINDINGS = Object.freeze({ byItem: { [gh("web", 722)]: [{ runId: "gh-a722", head: "c".repeat(40), pr: 822, at: ago(30 * MIN), findings: REJECTED_FOUND }], [gh("web", 723)]: [{ runId: "gh-a723", head: "c".repeat(40), pr: 823, at: ago(3 * MIN), findings: REJECTED_FOUND }], [gh("web", 724)]: [{ runId: "gh-a724", head: "c".repeat(40), pr: 824, at: ago(30 * MIN), findings: APPROVED_FOUND }] } });
+const REVIEW_TRIGGERS = Object.freeze({ triggers: [{ type: "cron", id: "nightly-tidy", folder: "/srv/site", index: 0 }, { type: "label", any: ["pi:frontend"], forge: "github", index: 1, review: { flow: "review", maxCostUsd: "0.30" } }, { type: "comment", phrase: "@pi", forge: "github", index: 2 }] });
+export const reviewedSnapshot = () => tasksSnapshot({ list: REVIEWED, running: [active("gh-b2c7", "acme/web#722", "web", ago(4 * MIN), { followUp: { cause: "review", try: 1, of: 3, checks: 0, findings: 3 } })], waiting: [], parked: [], over: { triggers: REVIEW_TRIGGERS } });
 
 const open520 = `open=${encodeURIComponent(gh("web", 520))}`;
 const needy = () => tasksSnapshot({ list: NEEDY, running: [], waiting: [], parked: [] });
@@ -325,6 +345,9 @@ export const TASKS_DRAW = Object.freeze({
   "tasks-empty.operator": async () => { const s = await tasksSnapshot({ list: [], running: [], waiting: [], parked: [] }); return drawTasks({ snapshot: s }); },
   "tasks-filtered.operator": () => drawTasks({ query: "project=docs&who=people" }),
   "tasks-partial.operator": async () => { const s = await tasksSnapshot({ partial: true }); return drawTasks({ snapshot: s, fleet: tasksFleet(s, { titles: null }), record: "unread", query: open520 }); },
+  // Issue #1310: what a second agent found, on the cards, as an operator reads it and as a viewer does.
+  "tasks-review-found.operator": async () => { const s = await reviewedSnapshot(); return drawTasks({ snapshot: s, fleet: tasksFleet(s, { titles: REVIEWED_TITLES }), findings: REVIEWED_FINDINGS }); },
+  "tasks-review-found.viewer": async () => { const s = await reviewedSnapshot(); return drawTasks({ snapshot: s, role: "viewer", findings: REVIEWED_FINDINGS }); },
   "tasks-unread.viewer": async () => { const s = await tasksSnapshot({ over: { work: { read: "unreadable", lanes: null, items: [] } } }); return drawTasks({ snapshot: s, role: "viewer" }); },
 });
 export const TASKS_PANEL_STATES = Object.freeze(Object.keys(TASKS_DRAW));

@@ -344,6 +344,9 @@ export function wideningFieldRefusal(params, tool) {
       // Issue #1309 part 3: follow-ups are paid jobs nobody asks for one by one, and on where the field is absent: whether a
       // trigger sends them, how many and how much is a person's to say, so no tool call may carry it, to turn them off either.
       if (["followup", "followups"].includes(folded)) return "run.followUp";
+      // Issue #1310: an automation's own review buys a second agent's run on every head, with nobody asking, so whether it has
+      // one and what it may cost is a person's to say, on its Edit tab: no tool call may carry it, to take one away either.
+      if (["review", "reviews", "reviewer"].includes(folded)) return "run.review";
       if (["answerrule", "answerrules", "standinganswer", "standinganswers"].includes(folded)) return folded.startsWith("standing") ? "standingAnswers" : "answerRules";
       const nested = operatorAnswerField(entry);
       if (nested) return nested;
@@ -403,6 +406,8 @@ export function wideningFieldRefusal(params, tool) {
   if (answerField === "run.mayMerge") return `${tool} cannot set run.mayMerge or its policy reference: merge permission is set by hand in the reviewed triggers file, never by a tool`;
   if (answerField === "run.mergeGrant") return `${tool} cannot set run.mergeGrant: a merge grant is written by hand in the reviewed triggers file, never by a tool`;
   if (answerField === "run.followUp") return `${tool} cannot set run.followUp: the paid follow-ups a trigger's pull requests get are set by a person in the reviewed triggers file, never by a tool`;
+  // Issue #1310: words of its own, never the answer rules' below.
+  if (answerField === "run.review") return `${tool} cannot set run.review: a second agent's review of each head is paid with nobody asking, so whether an automation has one and what it may cost is set by a person, on its Edit tab or in the reviewed triggers file, never by a tool`;
   if (answerField) return `${tool} cannot set ${answerField}: answer rules are hand-written and standing answers are adopted only by a person in the console`;
   const seen = new Set();
   const hasRoles = (value) => {

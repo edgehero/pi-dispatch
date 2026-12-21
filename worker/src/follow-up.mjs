@@ -16,10 +16,17 @@
 import { createHash } from "node:crypto";
 import { parseUsdMicros } from "./money.mjs";
 import { isNoLimit, noLimitRefusal } from "./no-limit.mjs";
+import { REVIEW_FINDINGS_MAX, REVIEW_FINDING_KEY_RE, REVIEW_FINDING_LINE_MAX, reviewCapOf, reviewOfEntry } from "./review-stage.mjs";
 
 export const FOLLOW_UP_MODES = Object.freeze(["off", "shadow", "on"]);
 /** What a follow-up may be about, in the order they are looked for: checks seldom run on a branch that does not merge. */
 export const FOLLOW_UP_CAUSES = Object.freeze(["conflict", "checks"]);
+/**
+ * What a follow-up job may be about (issue #1310): the two a trigger lists, and a review's rejection, looked for last, since a
+ * review comes only after the checks passed. `run.followUp.on` never names `review`: a rejection with findings goes back
+ * wherever follow-ups are on and the automation has a review, so the file's field and its version stay as they are.
+ */
+export const FOLLOW_UP_JOB_CAUSES = Object.freeze([...FOLLOW_UP_CAUSES, "review"]);
 export const FOLLOW_UP_TRIES_MAX = 3;
 /**
  * The trigger type whose runs get follow-ups. #1309 names issue triggers too, whose runs push to `pi/issue-<n>` as a
@@ -36,7 +43,7 @@ export const FOLLOW_UP_STOPS = Object.freeze(["follow-up-cap", "follow-up-repeat
  */
 export const FOLLOW_UP_STOP_WORDS = Object.freeze({
 	"follow-up-cap": Object.freeze({ lead: (tries) => `After ${tries} ${tries === 1 ? "try" : "tries"}`, rest: " on one pull request, checks and conflicts together.", came: "after its last try" }),
-	"follow-up-repeat": Object.freeze({ lead: () => "The same checks fail again.", rest: " The same failures are never sent twice.", came: "after the same checks failed again", conflict: Object.freeze({ lead: () => "The same conflict again.", rest: " It still does not merge into the same commit, and one conflict is never sent twice." }) }),
+	"follow-up-repeat": Object.freeze({ lead: () => "The same checks fail again.", rest: " The same failures are never sent twice.", came: "after the same checks failed again", conflict: Object.freeze({ lead: () => "The same conflict again.", rest: " It still does not merge into the same commit, and one conflict is never sent twice." }), review: Object.freeze({ lead: () => "The same findings again.", rest: " The reviewer found the same things at the next head, and the same findings are never sent twice." }) }),
 	"follow-up-item-spend": Object.freeze({ lead: () => "The task's limit.", rest: " The next try would pass what one task may cost.", came: "at the task's limit" }),
 	"follow-up-head-taken": Object.freeze({ lead: () => "Someone else pushed", rest: " to its branch: a person took over.", came: "after someone else pushed" }),
 });
@@ -134,13 +141,18 @@ const mayFollowUp = (onType, run) => FOLLOW_UP_RUN_TYPES.includes(onType) && run
  * where the mode is not the trigger's own word: `project`, or `forge-not-measured` for a forge that records and never
  * sends. `cap` is the follow-up job's own cap as written, absent where neither field names one.
  */
-export function followUpPolicyOf(entry, { optedOut = false, acts = FOLLOW_UP_ACTS } = {}) {
+export function followUpPolicyOf(entry, { optedOut = false, acts = FOLLOW_UP_ACTS, deploymentCapMicros = null } = {}) {
 	const run = entry?.run;
 	if (!mayFollowUp(entry?.on?.type, run)) return null;
 	const said = run.followUp ?? { mode: "on", on: FOLLOW_UP_CAUSES, maxTries: FOLLOW_UP_TRIES_MAX };
 	// "none" is the trigger's own cap lifted, never a follow-up's (issue #1456): with no number of its own it names none.
 	const cap = said.maxCostUsd ?? (isNoLimit(run.maxCostUsd) ? undefined : run.maxCostUsd);
-	const policy = { mode: said.mode, why: null, on: said.on, maxTries: said.maxTries, ...(cap !== undefined && { cap: String(cap) }), capMicros: cap === undefined ? null : parseUsdMicros(cap, "maxCostUsd"), maxItemMicros: said.maxItemUsd === undefined ? null : parseUsdMicros(said.maxItemUsd, "maxItemUsd") };
+	// Issue #1310: whether a review's rejection goes back too: the automation's review, its grant's or its own, and what one review
+	// of the head a follow-up pushes may cost, which the item's limit counts beside the follow-up's own cap. A review with no cap of
+	// its own or the automation's runs under the deployment's per-job cap (`deploymentCapMicros`), and with none there, has no bound.
+	const reviewed = reviewOfEntry(entry);
+	const reviewCap = reviewed === undefined ? undefined : reviewCapOf(reviewed, run);
+	const policy = { mode: said.mode, why: null, on: said.on, ...(reviewed !== undefined && { review: true, reviewCapMicros: reviewCap === undefined ? (Number.isSafeInteger(deploymentCapMicros) ? deploymentCapMicros : null) : parseUsdMicros(reviewCap, "maxCostUsd") }), maxTries: said.maxTries, ...(cap !== undefined && { cap: String(cap) }), capMicros: cap === undefined ? null : parseUsdMicros(cap, "maxCostUsd"), maxItemMicros: said.maxItemUsd === undefined ? null : parseUsdMicros(said.maxItemUsd, "maxItemUsd") };
 	if (optedOut) return { ...policy, mode: "off", why: "project" };
 	if (policy.mode === "on" && acts[run.kind] !== true) return { ...policy, mode: "shadow", why: "forge-not-measured" };
 	return policy;
@@ -222,6 +234,12 @@ export function followUpProblemOf(record, causes, at) {
 	if (causes.includes("conflict") && record.mergeable === "conflict" && typeof record.baseTip === "string") return { cause: "conflict", sig: conflictSignature(record.baseTip) };
 	const checks = record.checks;
 	if (causes.includes("checks") && checks?.tooMany === true) return { cause: "checks", tooMany: true };
+	// Issue #1310: a review's rejection at the head, with what it found. One with none, or from an image that names none, says
+	// nothing to fix, and stays a person's. Only once the checks are not failing: a review comes after them.
+	if (causes.includes("review") && checks?.state !== "failed") {
+		const v = verdictAt(record);
+		if (v !== null && v.verdict === "reject" && Number.isSafeInteger(v.count) && v.count > 0 && typeof v.sig === "string") return { cause: "review", sig: v.sig };
+	}
 	if (!causes.includes("checks") || checks?.state !== "failed") return null;
 	if (typeof checks.signature !== "string") return record.measured === false && typeof record.pr?.head === "string" ? { cause: "checks", sig: unnamedSignature(record.pr.head) } : null;
 	if (checks.fixable !== true) return null;
@@ -229,6 +247,24 @@ export function followUpProblemOf(record, causes, at) {
 	if ((checks.pending ?? 0) > 0 && at - moved < FOLLOW_UP_CHECKS_WAIT_MS) return { cause: "checks", pending: true };
 	return { cause: "checks", sig: checks.signature };
 }
+
+/**
+ * The newest review verdict on the record for its pull request's head as the last look read it (issue #1310), or null. A
+ * verdict of another head is of a change that is not there any more.
+ */
+export function verdictAt(record) {
+	const pr = record?.pr;
+	if (pr === null || typeof pr !== "object" || typeof pr.head !== "string") return null;
+	const list = Array.isArray(record.verdicts) ? record.verdicts : [];
+	for (let i = list.length - 1; i >= 0; i--) {
+		const v = list[i];
+		if (v?.head === pr.head && (v.pr === pr.number || v.pr === null)) return v;
+	}
+	return null;
+}
+
+/** The causes a policy goes back for, a review's rejection among them where the automation has a review (issue #1310). */
+export const causesOf = (policy) => (policy?.review === true ? [...policy.on, "review"] : policy?.on ?? []);
 
 /**
  * What the last look could not tell of what `causes` go back for: `pull-request` where it could not read that at all, `owner` where
@@ -270,7 +306,7 @@ export function judgeFollowUp(record, policy, { at, except = null, inFlight = fa
 	const f = followUpsOf(record);
 	// No run of a trigger that follows up made this change: there is no job to send it back to.
 	if (f.made === null) return null;
-	const problem = followUpProblemOf(record, policy.on, at);
+	const problem = followUpProblemOf(record, causesOf(policy), at);
 	if (problem === null) return null;
 	const shadow = policy.mode === "shadow";
 	const tries = followUpTries(record, { except, shadow });
@@ -316,7 +352,10 @@ export function judgeFollowUp(record, policy, { at, except = null, inFlight = fa
 export function pastItemLimit(record, policy, jobCapMicros = undefined) {
 	if (policy.maxItemMicros === null) return false;
 	const bound = (cap) => cap ?? Number.POSITIVE_INFINITY;
-	return (record.spentMicros ?? 0) + Math.max(bound(policy.capMicros), jobCapMicros === undefined ? 0 : bound(jobCapMicros)) > policy.maxItemMicros;
+	// Issue #1310: where the automation has a review, the head the follow-up pushes is reviewed too, at up to its cap, the
+	// deployment's where it has none of its own (`followUpPolicyOf`). One with no bound at all can pass any limit, as a follow-up can.
+	const review = policy.review === true ? bound(policy.reviewCapMicros) : 0;
+	return (record.spentMicros ?? 0) + Math.max(bound(policy.capMicros), jobCapMicros === undefined ? 0 : bound(jobCapMicros)) + review > policy.maxItemMicros;
 }
 
 /**
@@ -503,9 +542,33 @@ const SHA = /^[0-9a-f]{40,64}$/;
  */
 export function followUpOfJob(value) {
 	if (value === null || typeof value !== "object" || Array.isArray(value)) return null;
-	const { cause, head, base, checks } = value;
+	const { cause, head, base, checks, findings } = value;
 	const n = (v) => Number.isSafeInteger(v) && v >= 1 && v <= 99;
-	if (!FOLLOW_UP_CAUSES.includes(cause) || !n(value.try) || !n(value.of) || value.of > FOLLOW_UP_TRIES_MAX || !Number.isSafeInteger(value.pullRequest) || value.pullRequest < 1 || typeof head !== "string" || !SHA.test(head) || !Array.isArray(checks)) return null;
+	if (!FOLLOW_UP_JOB_CAUSES.includes(cause) || !n(value.try) || !n(value.of) || value.of > FOLLOW_UP_TRIES_MAX || !Number.isSafeInteger(value.pullRequest) || value.pullRequest < 1 || typeof head !== "string" || !SHA.test(head) || !Array.isArray(checks)) return null;
+	// Issue #1310: a review's findings, the only cause that carries them, and never beside a check or a base.
+	if (cause === "review") {
+		const kept = followUpFindingsOf(findings);
+		if (kept === null || kept.length === 0 || checks.length > 0 || base !== undefined) return null;
+		return { cause, try: value.try, of: value.of, pullRequest: value.pullRequest, head, checks: [], findings: kept };
+	}
+	if (findings !== undefined) return null;
 	if (cause === "conflict" ? typeof base !== "string" || !SHA.test(base) || checks.length > 0 : base !== undefined || checks.length === 0) return null;
 	return { cause, try: value.try, of: value.of, pullRequest: value.pullRequest, head, ...(cause === "conflict" && { base }), checks: followUpChecksOf(checks) };
+}
+
+/**
+ * A review's findings as a follow-up job carries them, rebuilt from their closed shape, or null: at most 10, a key of
+ * `[a-z0-9-]` and one line of 300 characters each, as the worker kept them (review-stage.mjs `reviewFindingsOf`). The agent's
+ * words, which the job's prompt fences as data.
+ */
+export function followUpFindingsOf(value) {
+	if (!Array.isArray(value) || value.length > REVIEW_FINDINGS_MAX) return null;
+	const keys = new Set();
+	const out = [];
+	for (const f of value) {
+		if (f === null || typeof f !== "object" || typeof f.key !== "string" || !REVIEW_FINDING_KEY_RE.test(f.key) || keys.has(f.key) || typeof f.line !== "string" || f.line === "" || /[\p{Cc}\p{Zl}\p{Zp}]/u.test(f.line) || [...f.line].length > REVIEW_FINDING_LINE_MAX) return null;
+		keys.add(f.key);
+		out.push({ key: f.key, line: f.line });
+	}
+	return out;
 }

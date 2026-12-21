@@ -13,7 +13,9 @@ import { entriesAsWritten, parseTriggers } from "./triggers.mjs";
  */
 export function followUpsStartingAgain(now, then) {
 	const read = (parse, text, name) => { try { return text === null || text === undefined ? [] : parse(text, name); } catch { return []; } };
-	const starts = (entry) => { const policy = followUpPolicyOf(entry); return policy !== null && policy.mode === "on" && followUpFits(policy); };
+	// Issue #1310: the deployment's cap, which a review with no cap of its own runs under, is not read here: such a review is counted
+	// as nothing, so an automation that may start follow-ups is listed rather than left out.
+	const starts = (entry) => { const policy = followUpPolicyOf(entry, { deploymentCapMicros: 0 }); return policy !== null && policy.mode === "on" && followUpFits(policy); };
 	const sameOf = (entry) => JSON.stringify([entry.on, entry.run.kind, entry.run.flow]);
 	const before = new Set(entriesAsWritten(read(parseTriggers, now.triggers, "triggers.json")).filter(starts).map(sameOf));
 	const optOutsGone = new Set(followUpsBackOn(read(parseProjects, now.projects, "projects.json"), read(parseProjects, then.projects, "projects.json")).map((member) => String(member).split(":")[0]));
