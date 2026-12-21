@@ -216,7 +216,7 @@ def timeline_page():
     blocked = wcard("Blocked", nexts([("attention", "api#140", "by api#131, waiting 9 days"), ("attention", "web#433", "by web#415, waiting 8 days")]), id_="p-wtl-blocked")
     path = wcard("The path to the billing launch", say("<b>7 days of slack.</b> api#131 (needs you), api#140, billing#270, then the launch on 15 Jan.", "", None), id_="p-wtl-path")
     inner = (head("Projects", "Every project on one timeline: what waits on what, across projects.") + views(["Projects", "Lists", "Timeline"], "Timeline", "Projects views") +
-             chart + f'<div class="tl-row3">{path}{parked}{blocked}</div>')
+             chart + f'<div class="gt-row3">{path}{parked}{blocked}</div>')
     return wshell("Projects", ["Projects", "Timeline"], inner)
 
 
