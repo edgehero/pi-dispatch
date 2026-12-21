@@ -221,8 +221,6 @@ def timeline_page():
 
 
 CSS4 = """
-.tl-row3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; align-items: start; }
-@media (max-width: 1180px) { .tl-row3 { grid-template-columns: minmax(0, 1fr); } }
 .kp { gap: 10px; }
 .kp__strip { display: flex; gap: 8px; align-items: flex-start; margin: 0; color: var(--ink-muted); font-size: 13px; line-height: 18px; }
 .kp__frame { display: grid; gap: 12px; padding: 16px; border-radius: 12px; box-shadow: inset 0 0 0 2px var(--line-strong); background: var(--canvas); }
