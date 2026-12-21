@@ -2889,6 +2889,24 @@ writes retain their existing interactive confirmation. This adds no unattended p
 
 ## REQ-OPERATOR-CONSOLE-SCREENS
 
+- **AMENDED 2026-12-21 (#1363 row C), a project's Roadmap tab from its card.** `/projects/<id>/roadmap` shall be drawn as the
+  WorkRoadmap card draws it, in the one shell, its panels in the card's order: the goals (`p-wrm-goal`, an operator's to
+  read, with how many items closed in 14 days against what is open, a tile until forecasts from outcomes, #1308, give the
+  slack and the path, and above them every state the roadmap is in), Now, Next and Later (`p-wrm-lanes`, each item's lane
+  badge its task's lane, its marks, the flow's reason and an item's title an operator's, pi-dispatch's facts every role's,
+  Not planned folded, the board's drag, Move menu, Add box, Not on the roadmap and Make a new item as before), a plan
+  (`p-wrm-plan`, #1310), what waits for you (`p-wrm-waiting`), what changed (`p-wrm-changed`, a line a change, Undo on the
+  newest line of an item still where it put it), how the roadmap is kept as controls (`p-wrm-keep`: the mode, the limits,
+  what the flow may change alone, the goals' box, drive's shadow record and switches) and the timeline (`p-wrm-timeline`),
+  drawn by the server in the card's marks with no seed for a script, its range two weeks or the whole roadmap
+  (`?range=2w`), and the same facts in a folded table. Update now stands at the head's end and the crumbs name the
+  project. The lanes and the timeline are both on the page: the project's default (`roadmap-view`) or the address
+  (`?view=`) says which comes first. The page reads the lanes' cards (each item's badge and what it cost so far) and, for
+  an operator's load alone and never the fleet chat's, the titles pi-dispatch keeps of the items it worked on. Every move,
+  pin, apply, keep as is, add, make and drive switch is the action it was, with its preview, Confirm or Undo and audit row.
+  The old cards it replaced (RoadmapPage, RoadmapGantt, RoadmapSettings, RoadmapStates, RoadmapPhone) stay in
+  `design/legacy` with ledgers that name where each part went, until the issue's last part deletes them.
+
 - **AMENDED 2026-12-21 (#1359, its last part), the Automations section done.** Every page of the section shall be drawn from
   its Work card (WorkAutomations, WorkEventCheck, WorkAutomation, WorkAutomationHistory, WorkAutomationEdit, WorkResident,
   WorkResidentEdit, WorkWatchLearn and WorkFlowsMap), and the old layout's cards they replaced, with their ledgers and the
@@ -5692,6 +5710,14 @@ writes retain their existing interactive confirmation. This adds no unattended p
 
 ## REQ-OPERATOR-CONSOLE-ACTIONS
 
+- **AMENDED 2026-12-21 (#1363 row C), a roadmap's settings narrow at once.** `roadmap-settings`' preview shall say that it
+  applies at once (`atOnce`) where its plan only narrows what the flow may do (`narrows`): a mode no higher (off, advise,
+  keep, drive), a Now limit and a number of moves an update no higher, nothing more it may change alone, and its goals and
+  its hour as they were, the roadmap holding a block before. The Roadmap tab's settings form (`data-at-once`) then confirms
+  it itself, as a council's narrowing is (`DES-COUNCIL-NARROWS-ALONE`), with its Undo and its audit row. A change that
+  widens what the flow may do, turns drive on, or changes the goals previews and waits for a person's Confirm, as before;
+  the action stays a person's alone (`action-policy.mjs`).
+
 - **AMENDED 2026-12-20 (#1359 row 11), work on other machines is a request to the machine that holds it.** Three person-only
   actions (no agent token, tool, fleet chat card or kept page asks one: `action-policy.mjs`), each previewed with that machine's
   own plan, confirmed with its digest, audited under its own name, and said on the page that asks it from Sent to its answer:
@@ -6162,8 +6188,8 @@ writes retain their existing interactive confirmation. This adds no unattended p
   the person confirms. The worker's own forge identity opens the issue, recorded as the person's.
 
 - **AMENDED 2026-12-08 (#1294, the owner's decision of 2026-12-07), a person's roadmap moves on the board apply at
-  once.** A person's `roadmap-move` made on the Roadmap tab's board (a drop of a dragged item, a drag of a Gantt row
-  within its lane, or a button of an item's Move menu) is previewed and confirmed by the page's own script in one go,
+  once.** A person's `roadmap-move` made on the Roadmap tab's board (a drop of a dragged item, or a button of an item's
+  Move menu; a drag of a Gantt row within its lane until #1363 drew the tab's timeline on the server) is previewed and confirmed by the page's own script in one go,
   never shown in the slot: the preview and its single-use ticket, the confirm's re-check against the roadmap as it is,
   the audit row and the refusals are all as for any action, and nothing scrolls or takes the focus. The board is then
   drawn again in place (`GET /api/roadmap/board`, the page's own panels for the session's role) and one line above it
@@ -14666,6 +14692,17 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
   short label, AMENDED 2026-12-08), lanes and dates, and for a viewer neither whom an item waits for nor who pinned it in a person's words (`parkedWho`, `pinnedWho`, the reasons); the same facts are a table
   that is always drawn, the view on a phone and when the script does not load; an item with no forecast is listed in
   the table.
+- **Acceptance (the tab as one page, AMENDED 2026-12-21, #1363 row C)**: the Roadmap tab is the WorkRoadmap card's page
+  (`REQ-OPERATOR-CONSOLE-SCREENS`): the lanes and the timeline stand on it together, the project's default (`roadmap-view`)
+  and `?view=` saying which comes first, where the bullets above say a view replaced the other. A project's own timeline
+  is drawn by the server (`roadmap-gantt.mjs`), from the same rows the browser's chart drew (`roadmapTimelineRows`,
+  `roadmapDoneRows`), in the card's marks, with Done (14 days) its own band and no Done fold under the lanes; no row of it
+  is dragged (a move is made on the lanes). Each item's mark is in the card's words: its lane badge (In line, Working, Needs
+  you, In review, Ready to merge, Done, else Blocked or Not started) and its marks beside it (from a plan, pinned, who put it
+  there, blocked by, its open pull request); the tones of the bullet below hold on the timeline, a project's Overview and
+  the fleet's timeline. What the flow may change alone is a switch each for the three keys projects.json knows, and into or
+  out of Now, a drop and the goals are drawn as never alone. Every project's timeline and the central lists keep the
+  browser's chart.
 - **Acceptance (the tab's look, AMENDED 2026-12-08, issues #1289 and #1291)**: each mark is drawn in the tone the
   RoadmapPage and RoadmapGantt cards give it, with its glyph and its words, so the colour is never the only sign, alike
   on the lanes, the Gantt, a project's Overview and the fleet's timeline: blocked in the attention tone with the chain
@@ -15524,3 +15561,4 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-21 (#1310, row A's review) | **`REQ-NEW-TASK` CORRECTED**, "A goal": "blocked by" is written within one GitHub repository; a need of another GitHub repository stands in the text until the GitHub App's token is measured across two, and a link not written because the plan changed while its issue was made is said on the plan's page. The form says where a need stands in its text whenever one may (a forge with no link here, two forges, two GitHub repositories). **UNCHANGED, checked**: `REQ-FLEET-CHAT` (its card's Links row is the preview's line, which says the same). |
 | 2026-12-21 (#1318, a project's roadmap and item cost in the portfolio snapshot) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, (e) Spend's Budget split: each project row says its Now and Next and an item's median cost and days as the last portfolio snapshot gave them (`alloc:snapshot`), "not known" and why in words where it had none, a note saying when and for which trigger, the three states with no copy, a newer worker's and an unreadable one, and #1308 named for merged pull requests; drawn in the old layout's own style. **`REQ-ROADMAPS` AMENDED**, the roadmap elsewhere: the portfolio snapshot reads a roadmap's counts and never writes one. **`REQ-DELEGATED-ALLOCATION` UNCHANGED, checked**: envelope, floors, step, interval, basis and validity bound every plan as before, and the plan stays weights only. |
 | 2026-12-21 (#1318, the review's fixes) | **`REQ-OPERATOR-CONSOLE-SCREENS` CORRECTED**, (e) Budget split of the same day: an item cost that is not complete says "in part", which the note explains, where it said "some runs not read" (it is also not complete wherever the 90 days are cut, `INT-CONTAINER-JOB-INPUTS`); the note names the snapshot's trigger with "for", in the console's view alone and never a shared export; with no copy kept it says none is kept and when one is, where it said they appear after the manager's next run, which an earlier worker or no portfolio trigger made untrue. |
+| 2026-12-21 (#1363 row C, the Roadmap tab) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW top bullet "a project's Roadmap tab from its card": the WorkRoadmap card's panels in its order, How this roadmap is kept as controls, the timeline drawn by the server with its range, the lanes and the timeline on one page in the order the project's default or the address says, the lanes' cards and an operator's titles read, every action as it was. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: NEW top bullet, `roadmap-settings` applies at once where it only narrows what the flow may do (`atOnce`, its plan's `narrows`), and the moves bullet of 2026-12-08 no longer names a Gantt row's drag. **`REQ-ROADMAPS` AMENDED**: NEW "Acceptance (the tab as one page)", which supersedes the bullets above it where they say a view replaced the other, the project's own timeline drawn by the browser, a Gantt row dragged and a Done fold under the lanes. **UNCHANGED, checked**: `REQ-CONSOLE-SECURITY` (a title is read for an operator's page alone, never a viewer's, an agent's or the fleet chat's; a viewer and a read-only console get no control), `REQ-PROJECT-COUNCIL`, `REQ-FLEET-CHAT`. |

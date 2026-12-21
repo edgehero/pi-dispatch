@@ -392,6 +392,18 @@ Then remove the ones older than a few minutes whose command is `cat /p/cpu.max` 
 `sh -c 'echo "<number> 100000" > /p/cpu.max'` with `docker rm <ID> ...`. They never ran, so removing them changes
 nothing.
 
+## Next release: a project's Roadmap tab as one page
+
+A project's Roadmap tab ([the Roadmap tab](roadmaps.md#the-roadmap-tab)) is one page of the goals, the lanes, a plan, what waits
+for you, what changed, how the roadmap is kept and its timeline, at the address it had. `?view=timeline` no longer swaps the
+lanes for a chart: it opens the page with the timeline first, and `?range=2w` draws two weeks of it. A link to one of the old
+cards by its anchor (`#p-roadmap-waiting`) opens the page at its top; Needs you and a council's page now link to
+`#p-wrm-waiting`. The project's own timeline is drawn by the server rather than the browser's chart, so a row is no longer
+dragged on it: move the item on the lanes. A change of the settings that only narrows what the flow may do (a lower mode or
+limit, a box unticked) applies at once with its Undo; one that widens it still waits for a Confirm. Upgrade the console
+alone: nothing stored changes shape, the snapshot's label trigger rows only gain the project their `run.roadmapDrive` names,
+and no worker, receiver or job image needs this release. Rolling the console back brings the old tab back.
+
 ## Next release: a watch and a learning automation as forms
 
 New automation's Watch something and Learning are forms ([new automation](console.md#new-automation)): a watch source and the
