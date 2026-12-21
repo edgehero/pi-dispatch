@@ -149,7 +149,8 @@ A workflow stops for a person when a step fails, asks for review, leaves a wait 
 waits, or would pass its steps, wakes or dollars. A step that was running when its worker stopped stops it too, with its
 hold kept: it is never run twice. Every five minutes the worker also looks for a workflow whose step has no job in line:
 one whose job failed before its container stops for a person, and one whose job is missing is queued again. A change to the step, the waits or the inputs refuses the next step and the workflow
-ends; raising a limit does not, so you can raise one and resume.
+ends; raising a limit does not, so you can raise one and resume. The console's learning form
+says which of its changes do, and how many workflows are open, before you confirm it.
 
 On the dispatcher's page an operator can **Pause** a workflow (no wake starts a step), **Resume** it (it wakes at once,
 if its step, waits and inputs are unchanged) or **Cancel** it (its checkpoint is deleted; a cancel cannot be taken

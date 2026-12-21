@@ -4624,7 +4624,9 @@ preview (`watch-set`, a person's):
   investigation, with its skill, its folder, its task (the job's whole prompt) and its dollar limit, which No limit never lifts.
 
 `&source=<id>` draws one source filled in, to change it, and a rule on it is the form's to add; a watch rule's own Edit tab is
-the same form filled in with its source, the rule's name and its source fixed there. Watch's Change and Add open these.
+the same form filled in with its source, the rule's name and its source fixed there. Watch's Change and Add open these. A page
+that changes one is titled **Change** and its name, with no sentence, and a source's and a rule's form has its **Delete** (the
+row's own action, a red preview whose diff holds the lines to put back; its findings are kept, and Undo puts it back).
 
 **Learning** (`?starts=learning`) is one form of a learning automation, a dispatcher ([dispatchers](dispatchers.md)), with one
 preview (`dispatcher-set`, a person's): **It decides, in shadow** (the watch rules it reads, the decision model it asks, what a
@@ -4632,7 +4634,10 @@ decision may cost, its answers, each with when it is the answer, from what certa
 fold **Change** opens, and its decisions and dollars a day) or **Or it follows something, step by step** (each step's model,
 task, dollars, turns and minutes, the watch rules it reads and those that wake it, its waits, what a step hands on, and one run's
 steps, hours, wakes an hour, dollars and how many at once), then its name and what it is for. `&dispatcher=<id>` draws one filled
-in; Add one and Change on Learning open these.
+in; Add one and Change on Learning open these. A change of one in steps that moves its step, waits, checkpoint or the watch rules it
+reads, a move out of steps, and a delete each say on a line of their own that its open workflows (how many, where the read
+answers) stop for a person at their next step (`dispatcher-config-changed`): they were started under the old ones. Raising a
+limit stops none.
 
 Each form carries the digest of each part its page drew, so a page out of date is refused, and lays the boxes over what it drew:
 a box left as it was keeps the file's value, even one its words cannot say. Each refusal stands under its box and ends "Nothing
