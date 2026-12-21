@@ -7900,6 +7900,8 @@ test("issue #1254: a person, or an operator's agent, moves, pins, applies and ke
   assert.equal(await atOnce({ aloneSet: "1", "alone-reorder": true, "alone-add-later": true }), false, "a box ticked widens");
   assert.equal(await atOnce({ mode: "drive" }), false, "drive, though it starts nothing yet");
   assert.equal(await atOnce({ nowLimit: "3" }), false, "a higher Now limit");
+  assert.equal(await atOnce({ movesPerUpdate: "5" }), false, "more moves an update");
+  assert.equal(await atOnce({ hour: 7 }), false, "another hour is no narrowing");
   assert.equal(await atOnce({ goals: "Ship the export first" }), false, "new goals are the person's to confirm");
   assert.equal(await atOnce({ mode: "advise", goals: "Ship the export first" }), false, "a narrowing beside new goals waits for the goals");
   // Settled by what it is, never by its number: a dismiss previewed on #2 removes that request after another person
