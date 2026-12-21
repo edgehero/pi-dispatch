@@ -110,7 +110,7 @@ import { parseRunFilter } from "../run-filter.mjs";
 import { getForkPoints } from "./fork-api.mjs";
 import { getArtifact, getArtifactFrame } from "./artifact-api.mjs";
 import * as realPages from "./pages.mjs";
-import { OLD_ADDRESSES, PAGE_PATTERNS, TIMELINE_QUERY_KEYS, hrefOf, newAddressOf, pathParamOf, timelineAddressOf } from "./addresses.mjs";
+import { OLD_ADDRESSES, PAGE_PATTERNS, TIMELINE_QUERY_KEYS, hrefOf, newAddressOf, pathParamOf, residentMessagesAddressOf, timelineAddressOf } from "./addresses.mjs";
 import { endedReasonOf, PERSON_HEADER, PERSON_PARAM } from "./session-ends.mjs";
 import { loginCodePage, loginPage } from "./shell.mjs";
 import { themeOf } from "./theme.mjs";
@@ -945,8 +945,8 @@ function pageHandler(name) {
       if (moved !== null) return redirect(ctx.res, moved, {}, 308);
     }
     // Issue #1359: an always-on automation's messages are its Messages tab now; one drawn whole before that opens there.
-    if (name === "resident" && searchParams.getAll("message").length === 1 && searchParams.getAll("name").length === 1) {
-      const moved = hrefOf("resident-messages", { name: searchParams.get("name"), message: searchParams.get("message") });
+    if (name === "resident") {
+      const moved = residentMessagesAddressOf(searchParams);
       if (moved !== null) return redirect(ctx.res, moved, {}, 308);
     }
     const parsed = pageQueryOr400(ctx, name, searchParams);

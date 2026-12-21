@@ -215,7 +215,7 @@ import { TASK_VIEWS, TASK_WHO, boardAsks, boardRequestIds, cardOf, cardQuestions
 import { WORK_LANES } from "@edgehero/pi-dispatch/work-lanes";
 import { WORK_ITEM_RE } from "@edgehero/pi-dispatch/work-record";
 import { mirrorStateOf } from "../mirror-words.mjs";
-import { BECAUSE_RUN_PAGES, PAGE_PATHS, TIMELINE_QUERY_KEYS, hrefOf, matchPagePath, newAddressOf, OLD_ADDRESSES, timelineAddressOf } from "./addresses.mjs";
+import { BECAUSE_RUN_PAGES, PAGE_PATHS, TIMELINE_QUERY_KEYS, hrefOf, matchPagePath, newAddressOf, OLD_ADDRESSES, residentMessagesAddressOf, timelineAddressOf } from "./addresses.mjs";
 import { needsYouImageRuns, needsYouRequestIds, recordAnswered } from "./needs-you.mjs";
 
 /**
@@ -1316,6 +1316,11 @@ export function returnPathOf(raw) {
   const page = pageOfPath(url.pathname, url.searchParams);
   if (page === null) return url.pathname.startsWith(RUN_PATH_PREFIX) && url.search === "" && !parseRunPath(url.pathname).refusal ? url.pathname : null;
   if (page.refusal) return null;
+  // Issue #1359: a resident's message drawn whole returns to its Messages tab, as the page's 308 would take it.
+  if (page.name === "resident") {
+    const moved = residentMessagesAddressOf(page.searchParams);
+    if (moved !== null) return moved.length > RETURN_PATH_MAX ? null : returnPathOf(moved);
+  }
   const parsed = parsePageQuery(page.name, page.searchParams);
   if (!parsed || parsed.refusal || !("query" in parsed)) return null;
   return `${url.pathname}${url.search}`;

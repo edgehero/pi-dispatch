@@ -264,6 +264,11 @@ export function newAddressOf(pathname, searchParams = new URLSearchParams()) {
   let params = new URLSearchParams(searchParams);
   let name = OLD_ADDRESSES[pathname];
   if (name === "insights" && params.get("whatif") && params.get("flow")) name = "insights-breakdown";
+  // Issue #1359: a resident's message drawn whole goes straight to its Messages tab, one redirect and not two.
+  if (name === "resident") {
+    const messages = residentMessagesAddressOf(params);
+    if (messages !== null) return messages;
+  }
   // Issue #1359: the map keeps its view, its selected rule, full paths and the project it was narrowed to. Its window is the
   // last 30 days now, so Spend's range is not carried: the map takes none, and a saved link with one would land on a refusal.
   if (name === "automation-map") params = new URLSearchParams([...params].filter(([key]) => MAP_KEPT_KEYS.includes(key)));
@@ -272,6 +277,18 @@ export function newAddressOf(pathname, searchParams = new URLSearchParams()) {
 
 /** What an old Flows map address keeps on its way to the map (issue #1359): the map page's own parameters. */
 const MAP_KEPT_KEYS = Object.freeze(["view", "select", "paths", "project"]);
+
+/**
+ * Issue #1359: a resident's message drawn whole was `?message=<id>` on its page until its Messages tab took the thread. The
+ * page with that query, and the old address with it, answer 308 there, its name and its message kept (a `question` beside
+ * them is the Overview's, which Messages does not take); a sign-in's `next` returns there too. Null where the query names no
+ * one message of one resident, which the page then judges as it judges any query.
+ */
+export function residentMessagesAddressOf(searchParams = new URLSearchParams()) {
+  const params = new URLSearchParams(searchParams);
+  if (params.getAll("message").length !== 1 || params.getAll("name").length !== 1) return null;
+  return hrefOf("resident-messages", { name: params.get("name"), message: params.get("message") });
+}
 
 /**
  * Issue #1356: the run timeline's own query, which the overview took until the timeline became a page of its own. The
