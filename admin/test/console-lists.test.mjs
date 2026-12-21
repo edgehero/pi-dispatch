@@ -62,14 +62,16 @@ test("an operator's page is the WorkLists card's: the chosen list's board over e
   assert.match(page, /<th scope="col">List<\/th><th scope="col">Projects<\/th><th scope="col" class="num">Now<\/th><th scope="col" aria-label="Notes"><\/th>/);
   assert.match(page, /<td><a class="link" href="\/projects\/lists\?id=launch" aria-current="page"><b>Launch week<\/b><\/a> <span class="code">launch<\/span><\/td><td><span class="wf-ptag wf-ptag--1">web<\/span> <span class="wf-ptag wf-ptag--2">api<\/span><\/td><td class="num">1 of 2<\/td>/);
   assert.match(page, /<b>Security fixes<\/b><\/a> <span class="code">security<\/span><\/td><td><span class="wf-ptag wf-ptag--2">api<\/span><\/td><td class="num">0<\/td>/, "a list of no limit says its count alone");
-  assert.match(page, new RegExp(`<a class="btn btn--sm" href="#${LIST_ADD_ID}">[^]*?Add a list</a>`));
-  assert.match(page, new RegExp(`<details class="wf-fold" id="${LIST_ADD_ID}"><summary>[^]*?<b>Add a list</b>[^]*?<form class="act wf-cardform" data-action="list-add"`));
+  // Add a list is the card's button in the head, one control: the summary of the fold that holds its form.
+  assert.match(page, new RegExp(`<h2>Lists</h2><span class="wf-card__end"><details class="wl-open" id="${LIST_ADD_ID}"><summary class="btn btn--sm"><svg[^>]*><use href="#i-plus"></use></svg>Add a list</summary><form class="act wf-cardform" data-action="list-add"`));
+  assert.equal((page.match(/Add a list</g) ?? []).length, 1, "and no second control says it");
   // What changed, from the list's log: a person's move, a job's and an agent's, each by who and when.
   assert.match(page, /<b>web#12 Next to Now<\/b> <small>by ops, <time/);
   assert.match(page, /by a job, run <a class="link code" href="\/run\?id=gh-5d1a2b">gh-5d1a2b<\/a>/);
   // Who may move its items, and Change, which opens Change the list under it.
   assert.ok(page.includes(esc(LISTS_WORDS.whoOn)));
-  assert.match(page, new RegExp(`<a class="btn btn--sm" href="#${LIST_CHANGE_ID}">Change</a></div><details class="wf-fold" id="${LIST_CHANGE_ID}"><summary>[^]*?<b>Change the list</b></summary><div class="wf-fold__b"><form class="act wf-cardform" data-action="list-edit"`));
+  assert.match(page, new RegExp(`always can\\.</p><details class="wl-open" id="${LIST_CHANGE_ID}"><summary class="btn btn--sm">Change<span class="sr"> the list</span></summary><form class="act wf-cardform" data-action="list-edit"`));
+  assert.equal((page.match(/>Change</g) ?? []).length, 1, "one Change, the card's button");
   // Its stored text, which holds the name and the goals, is never drawn as such; and nothing of the old tab's markup is left.
   assert.ok(!page.includes(esc(JSON.stringify(LAUNCH))));
   assert.doesNotMatch(page, /class="[^"]*\b(?:ls-[a-z]+|rm-lane__t|rm-lane--fold|rm-acts)\b/, "none of the old Lists tab's own classes");
@@ -366,16 +368,18 @@ test("an item's marks stand under it as the lanes' tags, what holds it first: bl
 test("What changed: Undo on the newest line of an item that still stands where that change put it, a list-move back (#1363)", async () => {
   const panel = (doc) => doc.slice(doc.indexOf('<section id="p-wl-changed" data-panel>'), doc.indexOf('<section id="p-wl-who" data-panel>'));
   const undos = (doc) => [...panel(doc).matchAll(/<form class="act" data-action="list-move" autocomplete="off">((?:<input [^>]+>)+)<button[^>]*>Undo<\/button>/g)].map((m) => Object.fromEntries([...m[1].matchAll(/name="([^"]+)" value="([^"]*)"/g)].map((f) => [f[1], f[2]])));
-  // web#12 went Next to Now and stands in Now; web#21 was added to Later by a job and stands there; api#3 and web#15 were moved
-  // into Next together, and api#3 stands there: each newest line has its Undo, the move back (off the lanes for an add).
-  assert.deepEqual(undos(await drawLists()), [
+  // web#12 went Next to Now and stands in Now; web#21 was added to Later by a job and stands there: each newest line has its Undo,
+  // the move back (off the lanes for an add). api#3 and web#15 were moved into Next together, one line whose row names api#3
+  // alone: an Undo there would put api#3 back and leave web#15, so that line has none.
+  const doc = await drawLists();
+  assert.deepEqual(undos(doc), [
     { list: "launch", ref: W(12), lane: "next" },
     { list: "launch", ref: W(21), lane: "null" },
-    { list: "launch", ref: A(3), lane: "null" },
   ]);
+  assert.match(panel(doc), /<b>2 items moved: api#3 no lane to Next, web#15 no lane to Next<\/b> <small>by agent ops, <time[^]*?<\/time><\/small><\/span><\/li><\/ul>/, "the line of several items, and no Undo after it");
   // web#12 moved again since (it stands in Next now): its line keeps no Undo, which would move it from where it is.
   const moved = listsData({ board: { ...listsContext({ ...LISTS_BOARD_LANES, now: [], next: [W(12), A(3), W(15)] }).data.listBoard.read } });
-  assert.deepEqual(undos(await drawLists({ data: moved })).map((u) => u.ref), [W(21), A(3)]);
+  assert.deepEqual(undos(await drawLists({ data: moved })).map((u) => u.ref), [W(21)]);
   // A viewer and a read-only console read the lines and no Undo.
   for (const opts of [{ role: "viewer" }, { readOnly: true }]) {
     const doc = await drawLists(opts);
@@ -400,3 +404,21 @@ test("a list of many long project ids names the first in its board's line and co
   for (let n = 1; n <= 10; n += 1) assert.ok(page.includes(`>northwind-checkout-platform-service-${n}</span>`), String(n));
   assert.match(ruleOf(await drawLists()), /<span class="wf-card__sub">web, api · Now limit 2<\/span>/, "a short list is named whole");
 });
+
+test("Pin and Unpin open their preview in the slot and wait for its Confirm: neither applies at once, as a move does (#1363)", () => trapGlobalFetch(async () => {
+  const doc = await drawLists();
+  for (const action of ["list-pin", "list-unpin"]) assert.doesNotMatch(doc, new RegExp(`data-action="${action}" data-at-once`), `${action} is no press that applies at once`);
+  const w = runConsoleScript(CONSOLE_SCRIPT, doc, { url: "/projects/lists" });
+  const slot = w.document.getElementById(CONFIRM_SLOT_ID);
+  for (const [ref, label, action] of [[W(12), "Pin", "list-pin"], [A(3), "Unpin", "list-unpin"]]) {
+    const pin = menuButton(w.document, ref, label);
+    w.submit(pin.closest("form"), pin);
+    const preview = w.fetch.open(`/api/act/${action}/preview`);
+    assert.deepEqual(preview.body, { list: "launch", ref });
+    await preview.answer(200, { ticket: `t-${label}`, summary: [`${label} ${ref}`], html: `<div class="confirm"><p class="confirm__h">${label} ${ref}</p><button type="button" data-confirm>${label}</button></div>` });
+    assert.equal(slot.hidden, false, `${label}: the slot's preview opens`);
+    assert.ok(slot.innerHTML.includes(`${label} ${ref}`));
+    assert.equal(w.fetch.calls.filter((c) => c.url.endsWith("/confirm")).length, 0, `${label}: nothing is confirmed until a person presses Confirm`);
+    assert.equal(w.fetch.calls.filter((c) => c.url.includes("/api/roadmap/list-board")).length, 0, `${label}: and the board is not drawn again, as after a move`);
+  }
+}));

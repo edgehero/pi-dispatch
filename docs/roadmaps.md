@@ -551,7 +551,7 @@ its own, and jobs and residents edit it as below. The fleet chat's list tools ar
   limit and goals (an operator's to read), with Delete the list. Under the board every declared list stands in a table
   with its projects and how full its Now is, and Add a list. Beside them, What changed is the list's own log, each line
   with who made it and when, and Who may move its items says whether its projects' jobs and always-on automations may,
-  with Change, which opens Change the list. Opening the tab writes nothing: a project that left `projects.json` is left
+  with Change, which opens the list's form under it. Opening the tab writes nothing: a project that left `projects.json` is left
   out and noted, and the note is stored by the next confirm on that list.
 - **Moving on a list's board.** As on a project's board: drag an item to another lane or to a place in its own (several,
   picked with Cmd or Ctrl), or use its Move menu behind the item's round button (the way on a phone, where there is no
@@ -584,7 +584,7 @@ its own, and jobs and residents edit it as below. The fleet chat's list tools ar
   `/pages/roadmap.json`, and its `/inbox/roadmap.json` lists its lists. Being of a listed project is enough, whatever
   that project's own roadmap mode, unless the list keeps its items from its projects' jobs and residents (below).
 - **Keeping a list from its projects' jobs and residents.** Untick "Its projects' jobs and always-on automations may move
-  and pin its items" on the Add a list or Change the list form (`projectEdits: false`), and the list is theirs no more: it is
+  and pin its items" on the Add a list or Change form (`projectEdits: false`), and the list is theirs no more: it is
   not in a job's `/job/roadmap-lanes.json` or a resident's `/inbox/roadmap.json`, `roadmap_move` and `roadmap_pin`
   offer no `list` for it, and a move or a pin that names it anyway, a resident's `"list"` among them, is refused
   (`no-project-edits`). A project whose own roadmap is off or in advise mode, and that no other list lets its jobs

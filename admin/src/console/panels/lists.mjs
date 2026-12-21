@@ -6,8 +6,9 @@
  * WHAT IT DRAWS, in the card's panels and order. The list the address names (`?id=`, else the first) as its board
  * (`p-wl-board`): its name, its projects and its Now limit, then Now, Next, Later and Not planned side by side, each item by its
  * project and its short reference with its marks, and under the lanes Not on the list (an operator's) and About this list,
- * folded. Under it every list (`p-wl-lists`), with its projects and how full its Now is, and Add a list. Beside them what changed
- * (`p-wl-changed`), from the list's own log, and who may move its items (`p-wl-who`), with Change. No item's title: the roadmap
+ * folded. Under it every list (`p-wl-lists`), with its projects and how full its Now is, and Add a list in its head. Beside them
+ * what changed (`p-wl-changed`), from the list's own log, and who may move its items (`p-wl-who`), with Change. Add a list and
+ * Change are the card's buttons, each the summary of the fold that holds its form, so each is one control. No item's title: the roadmap
  * store keeps no issue text, and a list's items are its projects' facts (`roadmap:<p>:items`), which hold none.
  *
  * WHO SEES WHAT (REQ-CONSOLE-SECURITY). As on a project's roadmap, the goals are a person's own words, an operator's to read; a
@@ -64,7 +65,6 @@ export const LISTS_WORDS = Object.freeze({
   whoOn: "Its projects' jobs and always-on automations may move and pin its items. An item a person pinned stays where it is until its pin comes off.",
   whoOff: "Its projects' jobs and always-on automations may not move or pin its items.",
   change: "Change",
-  changeTitle: "Change the list",
   noSuchList: "No such list",
 });
 const W = LISTS_WORDS;
@@ -83,7 +83,7 @@ export const LIST_NO_DRIVE = "A list's lanes are its own: no project's roadmap c
 export const LIST_PROJECT_EDITS_LABEL = "Its projects' jobs and always-on automations may move and pin its items";
 export const LIST_PROJECT_EDITS_HINT = "People, operators' agents and the fleet chat always can.";
 export const LIST_PROJECT_EDITS_OFF_NOTE = "its projects' jobs and always-on automations may not move its items";
-/** The folds a link opens by their id (script.mjs, `openNamedFold`): Add a list's and Change the list's. */
+/** The ids of Add a list's and Change's folds, which a link opens too (script.mjs, `openNamedFold`). */
 export const LIST_ADD_ID = "wl-add";
 export const LIST_CHANGE_ID = "wl-change";
 
@@ -102,6 +102,8 @@ const card = ({ title, sub = null, end = null, body }) => html`<div class="wf-ca
 const say = (text) => html`<p class="wf-say"><span>${text}</span></p>`;
 const note = (text) => html`<p class="wf-sys__l">${text}</p>`;
 const props = (rows) => html`<dl class="wf-props">${rows.filter(Boolean).map(([k, v]) => html`<div><dt>${k}</dt><dd><span>${v}</span></dd></div>`)}</dl>`;
+/** The card's button that opens its own form under it, one control (bundle.css `.wl-open`): a fold whose summary is the button. */
+const opens = (id, label, body) => html`<details class="wl-open" id="${id}"><summary class="btn btn--sm">${label}</summary>${body}</details>`;
 const fold = (title, sub, body, { id = null, attrs = null } = {}) => html`<details class="wf-fold"${id === null ? null : html` id="${id}"`}${attrs}><summary>${ui.icon("chev-r", { size: "sm" })}<b>${title}</b>${sub === null ? null : html`<span>${sub}</span>`}</summary><div class="wf-fold__b">${body}</div></details>`;
 const tag = (icon, words, title = null) => html`<span class="wf-tag"${title === null ? null : html` title="${title}"`}>${icon === null ? null : ui.icon(icon, { size: "sm" })}${words}</span>`;
 
@@ -329,15 +331,16 @@ function projectEditsBox(on) {
 }
 
 /**
- * Add a list, folded under the table (the head's Add a list opens it, by its id): an id, a name, its projects (ids, separated by
- * commas or spaces; the ones projects.json names are listed), its goals and Now limit if wanted, and whether its projects' jobs
- * and always-on automations may move and pin its items (ticked), previewed and confirmed as every action is (`list-add`).
+ * Add a list, the card's button in the Lists card's head, which opens its form under it (a link to its id opens it too): an id, a
+ * name, its projects (ids, separated by commas or spaces; the ones projects.json names are listed), its goals and Now limit if
+ * wanted, and whether its projects' jobs and always-on automations may move and pin its items (ticked), previewed and confirmed
+ * as every action is (`list-add`).
  */
 function addHtml(m) {
   const named = (m.projects ?? []).map((p) => p?.id).filter((id) => typeof id === "string");
   const hint = named.length === 0 ? `1 to ${ROADMAP_LIST_PROJECTS_MAX} project ids, separated by commas.` : `1 to ${ROADMAP_LIST_PROJECTS_MAX} of ${named.slice(0, 20).join(", ")}${named.length > 20 ? ` and ${named.length - 20} more` : ""}, separated by commas.`;
   const form = html`<form class="act wf-cardform" data-action="list-add" autocomplete="off"><div class="field-row">${ui.field({ label: "Id", id: "wl-add-id", control: ui.input({ id: "wl-add-id", name: "id", code: true, placeholder: "launch", autocomplete: "off", spellcheck: false }), hint: "Lowercase letters, digits and dashes, as a project id; it names the list in its address." })}${ui.field({ label: "Name", id: "wl-add-name", control: ui.input({ id: "wl-add-name", name: "name", placeholder: "Launch" }), hint: `One line, up to ${ROADMAP_LIST_NAME_MAX} characters.` })}</div>${ui.field({ label: "Projects", id: "wl-add-projects", control: ui.input({ id: "wl-add-projects", name: "projects", code: true, placeholder: "web, api, billing", autocomplete: "off", spellcheck: false }), hint })}${ui.field({ label: "Goals", id: "wl-add-goals", control: ui.textarea({ id: "wl-add-goals", name: "goals", value: "", rows: 3, maxlength: ROADMAP_GOALS_MAX }), hint: `Optional, up to ${ROADMAP_GOALS_MAX} characters, shown to operators.` })}${ui.field({ label: "Now limit", id: "wl-add-now", control: ui.input({ id: "wl-add-now", name: "nowLimit", type: "number", placeholder: "none" }), hint: `Optional, 1 to ${ROADMAP_LIST_NOW_LIMIT_MAX}.` })}${projectEditsBox(true)}${note("Its items are the open items of these projects as their last reads hold them, and it starts with empty lanes. It is kept in Valkey, never in projects.json.")}<div class="tk__acts">${ui.btn({ type: "submit", kind: ["sm"], label: "Preview", icon: "eye" })}</div></form>`;
-  return fold(W.addList, "an id, a name and its projects", form, { id: LIST_ADD_ID });
+  return opens(LIST_ADD_ID, html`${ui.icon("plus", { size: "sm" })}${W.addList}`, form);
 }
 
 /**
@@ -347,13 +350,12 @@ function addHtml(m) {
  */
 export function listsIndex(view) {
   const m = listsModel(view);
-  const end = m.act && m.s !== null && !m.unreadable ? html`<a class="btn btn--sm" href="${`#${LIST_ADD_ID}`}">${ui.icon("plus", { size: "sm" })}${W.addList}</a>` : null;
-  const add = m.act ? addHtml(m) : null;
+  const end = m.act && m.s !== null && !m.unreadable ? addHtml(m) : null;
   // What holds the page stands here where no board is drawn above.
   const states = m.board === null || m.unreadable ? statesHtml(view, m) : null;
   if (m.s === null) return card({ title: W.listsTitle, body: say(snapshotMissingText(view)) });
   if (m.unreadable) return card({ title: W.listsTitle, body: html`${states}${say("The deployment's Valkey did not answer the read of the lists; nothing is drawn rather than no list. Reload in a moment.")}` });
-  if (m.lists.length === 0) return card({ title: W.listsTitle, end, body: html`${states}${ui.empty({ status: "idle", icon: "folder", title: "No list yet", body: LISTS_EMPTY_WORDS[m.act ? "act" : m.operator ? "readOnly" : "viewer"] })}${add}` });
+  if (m.lists.length === 0) return card({ title: W.listsTitle, end, body: html`${states}${ui.empty({ status: "idle", icon: "folder", title: "No list yet", body: LISTS_EMPTY_WORDS[m.act ? "act" : m.operator ? "readOnly" : "viewer"] })}` });
   const rows = m.lists.map((row) => {
     const here = row.id === m.id;
     const href = hrefOf("projects-lists", { id: row.id });
@@ -366,7 +368,7 @@ export function listsIndex(view) {
     return html`<tr><td><a class="link" href="${href}"${current}><b>${name}</b></a>${name === row.id ? null : html` <span class="code">${row.id}</span>`}</td><td>${projects.length === 0 ? "none left" : projects.map((p, i) => html`${i > 0 ? " " : null}${ptag(m, p)}`)}</td><td class="num">${nowOf(row, board)}</td><td>${rowNotes(m, l)}</td></tr>`;
   });
   const table = html`<div class="wt-wrap"><table class="wt"><thead><tr><th scope="col">List</th><th scope="col">Projects</th><th scope="col" class="num">Now</th><th scope="col" aria-label="Notes"></th></tr></thead><tbody>${rows}</tbody></table></div>`;
-  return card({ title: W.listsTitle, end, body: html`${states}${table}${add}` });
+  return card({ title: W.listsTitle, end, body: html`${states}${table}` });
 }
 
 // ---- what changed, and who may move its items -----------------------------------------------------------------------------
@@ -374,7 +376,7 @@ export function listsIndex(view) {
 /**
  * `p-wl-changed`: what changed and who changed it, newest first, from the list's own log, a line a change as a project's roadmap
  * says its own (`changeLines`). The newest line of an item that still stands where that change put it has its Undo, which moves
- * it back (`list-move`, a person's move, previewed in the slot).
+ * it back (`list-move`, a person's move, previewed in the slot); a line of several items moved together has none.
  */
 export function listsChanged(view) {
   const m = listsModel(view);
@@ -386,7 +388,10 @@ export function listsChanged(view) {
   const rows = lines.slice(0, CHANGED_ROWS_MAX).map((l) => {
     const from = l.change ? l.change.from : l.row?.from;
     const to = l.change ? l.change.to : l.row?.to;
-    const moved = l.ref !== null && (l.change ? l.change.outcome === "applied" : l.row?.kind === "person-move") && from !== to && to !== undefined;
+    // A person's move of several items is one line whose row names its first item alone (`ref`), so its Undo would put that one
+    // back and leave the rest: such a line has none, as on a project's roadmap.
+    const several = !l.change && Array.isArray(l.row?.changes) && l.row.changes.length > 1;
+    const moved = l.ref !== null && !several && (l.change ? l.change.outcome === "applied" : l.row?.kind === "person-move") && from !== to && to !== undefined;
     // An item's newest line alone may be undone, and only while the item stands where that change put it.
     const undo = m.act && moved && !seen.has(l.ref) && laneNow.get(l.ref) === to ? ui.actForm({ action: "list-move", hidden: [["list", m.id], ["ref", l.ref], ...(from === null || from === undefined ? [["lane", "null", "json"]] : [["lane", from]])], label: "Undo", kind: ["sm", "ghost"] }) : null;
     if (l.ref !== null) seen.add(l.ref);
@@ -398,7 +403,8 @@ export function listsChanged(view) {
 }
 
 /**
- * Change the list, folded (Change opens it, by its id): a form whose fields hold what the list says now, so what it previews is
+ * Change the list, the card's Change, which opens its form under it (a link to its id opens it too): a form whose fields hold what
+ * the list says now, so what it previews is
  * what the list will say: a goals or a Now limit emptied takes it off (an empty field sends `""` through the hidden field before
  * it, which `list-edit` reads as "none"), and a name or projects left empty keep theirs.
  */
@@ -406,17 +412,17 @@ function changeHtml(m) {
   const l = m.list;
   const value = (v) => (v === null || v === undefined ? "" : String(v));
   const form = html`<form class="act wf-cardform" data-action="list-edit" autocomplete="off"><input type="hidden" name="id" value="${m.id}">${ui.field({ label: "Name", id: "wl-edit-name", control: ui.input({ id: "wl-edit-name", name: "name", value: l.name ?? "" }), hint: `One line, up to ${ROADMAP_LIST_NAME_MAX} characters.` })}${ui.field({ label: "Projects", id: "wl-edit-projects", control: ui.input({ id: "wl-edit-projects", name: "projects", value: l.projects.join(", "), code: true, autocomplete: "off", spellcheck: false }), hint: `1 to ${ROADMAP_LIST_PROJECTS_MAX} project ids, separated by commas.` })}<input type="hidden" name="goals" value="&quot;&quot;" data-type="json">${ui.field({ label: "Goals", id: "wl-edit-goals", control: ui.textarea({ id: "wl-edit-goals", name: "goals", value: l.goals ?? "", rows: 3, maxlength: ROADMAP_GOALS_MAX }), hint: "Empty takes them off." })}<input type="hidden" name="nowLimit" value="&quot;&quot;" data-type="json">${ui.field({ label: "Now limit", id: "wl-edit-now", control: ui.input({ id: "wl-edit-now", name: "nowLimit", type: "number", value: value(l.nowLimit) }), hint: `1 to ${ROADMAP_LIST_NOW_LIMIT_MAX}; empty takes it off.` })}${projectEditsBox(l.projectEdits !== false)}<div class="tk__acts">${ui.btn({ type: "submit", kind: ["sm"], label: "Preview", icon: "eye" })}</div></form>`;
-  return fold(W.changeTitle, null, form, { id: LIST_CHANGE_ID });
+  return opens(LIST_CHANGE_ID, html`${W.change}<span class="sr"> the list</span>`, form);
 }
 
 /**
  * `p-wl-who`: who may move its items (issue #1346): its projects' jobs and always-on automations, or not, and people, operators'
- * agents and the fleet chat always; for an operator Change, which opens Change the list under it.
+ * agents and the fleet chat always; for an operator Change, which opens the list's form under it.
  */
 export function listsWho(view) {
   const m = listsModel(view);
   if (m.list === null) return null;
   const words = m.list.projectEdits === false ? W.whoOff : W.whoOn;
-  const acts = m.act ? html`<div class="tk__acts"><a class="btn btn--sm" href="${`#${LIST_CHANGE_ID}`}">${W.change}</a></div>${changeHtml(m)}` : null;
+  const acts = m.act ? changeHtml(m) : null;
   return card({ title: W.whoTitle, body: html`${say(words)}${note(LIST_PROJECT_EDITS_HINT)}${acts}` });
 }

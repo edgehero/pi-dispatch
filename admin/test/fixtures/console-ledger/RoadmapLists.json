@@ -205,11 +205,11 @@
         "panels/lists-board.operator"
       ],
       "shows": [
-        "Change the list",
+        "Change<span class=\"sr\"> the list</span>",
         "data-action=\"list-edit\"",
         "Its projects&#39; jobs and always-on automations may move and pin its items"
       ],
-      "reason": "since #1363 Change the list folds under WorkLists' Who may move its items, with the switch it sets; About this list, with Delete the list, folds under the lanes (p-wl-board)"
+      "reason": "since #1363 the list's form opens under WorkLists' Change, in Who may move its items, with the switch it sets; About this list, with Delete the list, folds under the lanes (p-wl-board)"
     },
     {
       "el": "What changed: the list's own log",

@@ -11,7 +11,7 @@
  */
 
 /** The sha256 of `PULSE_CSS` as UTF-8, which is the sha256 of `components/bundle.css` itself. */
-export const PULSE_CSS_SHA256 = "e9332ee4606b60501691773075ac93e387f7f0604566f8601d401e737c084f1a";
+export const PULSE_CSS_SHA256 = "7fec505c90ff4983eb7110039c68fd0f8098d1c8557378799cca755a9cbf59c8";
 
 /** `components/bundle.css`, every byte. */
 export const PULSE_CSS = `/* pi-dispatch console, Pulse. One stylesheet for every page.
@@ -1630,9 +1630,19 @@ input.cst-n { width: 76px; }
 .rm li > .wl-move { margin-left: auto; }
 .wl-move > summary { list-style: none; width: 26px; height: 26px; }
 .wl-move > summary::-webkit-details-marker { display: none; }
-.wl-move:not([open]) > :not(summary) { display: none; }  /* folded, its menu is not laid out at all: a closed details only hides what it holds, which still lays out at the button's width, past the lane */
+.wl-move:not([open]) > :not(summary), .wl-open:not([open]) > :not(summary) { display: none; }  /* folded, its menu is not laid out at all: a closed details only hides what it holds, which still lays out at the button's width, past the lane */
 .wl-move[open] { display: grid; flex-basis: 100%; gap: 6px; justify-items: end; }
 .wl-move[open] > summary { background: var(--surface-2); color: var(--ink); }
 .wl-move[open] > .tk__acts { justify-self: stretch; }
+/* A button that opens its own form (WorkLists' Add a list in its card's head, and Change): the button is the fold's summary, so one
+   control opens the form under it with no script, and the same press shuts it. In a card's head, opened, it takes the head's width
+   under the title, the button at its right. */
+.wl-open > summary { list-style: none; }
+.wl-open > summary::-webkit-details-marker { display: none; }
+.wl-open[open] { display: grid; gap: 12px; justify-items: start; }
+.wl-open[open] > :not(summary) { justify-self: stretch; }
+.wf-card__h:has(> .wf-card__end > .wl-open[open]) { flex-wrap: wrap; }
+.wf-card__h > .wf-card__end:has(> .wl-open[open]) { flex-basis: 100%; }
+.wf-card__end > .wl-open[open] { flex-basis: 100%; justify-items: end; }
 @media (max-width: 760px) { .rms--4 { grid-template-columns: minmax(0, 1fr); } .wl-move > summary { width: 44px; height: 44px; } }  /* a phone's press, as the bundle's round buttons there */
 `;
