@@ -114,6 +114,7 @@ test("issue #1309 part 3, the lanes: what goes back to its job is in line, and w
   assert.equal(lane({ followUp: { word: "held", why: "asked" } }, { asks: true }), "you", "a question comes first");
   const left = { outcome: "left", mode: "merge", at: now - 5 };
   assert.equal(lane({ followUp: { word: "held" }, gate: { ...left, reason: "checks-failed" } }), "line", "the gate left it for the very checks that go back");
+  assert.equal(lane({ followUp: { word: "held", cause: "review" }, gate: { ...left, reason: "review-rejected" } }), "line", "issue #1310: as the review's rejection does, whose findings go back");
   assert.equal(lane({ followUp: { word: "held" }, gate: { ...left, reason: "floor" } }), "you", "anything else the gate left is a person's");
   assert.equal(lane({ followUp: null, gate: { ...left, reason: "checks-failed" } }), "you");
   assert.equal(lane({ followUp: { word: "held", why: "in-flight" }, checks: { state: "passed" } }), "review", "a state left over says nothing once nothing is wrong");

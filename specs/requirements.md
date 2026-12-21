@@ -8894,7 +8894,8 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
   rejection with findings, on an automation that has a review: its findings go back as one follow-up of the cause `review`, counting
   toward the same tries, and its signature is the sha256 of the sorted keys, so the same findings twice go to a person. Where
   `maxItemUsd` is set, the next follow-up's cap and the review of the head it pushes, at the review's cap, are what is added to the
-  item's spend.
+  item's spend; a review with no cap of its own or the automation's is added at the deployment's per-job cap it runs under, and
+  with none there it has no bound and no follow-up starts.
 - **Scope**: Runs of a label trigger with `run.resume: true` on GitHub, Forgejo, GitLab or Azure DevOps, whose jobs push to
   `pi/issue-<n>`. **Not an issue trigger's, a departure from #1309**, which names both: an issue trigger fires when an issue
   closes and a closed issue gets no follow-up, so one there could never go out, and the field on one is refused at load
@@ -15456,3 +15457,4 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-20 (#1310, the reviews' fixes) | **`REQ-NEW-TASK` CORRECTED**, "A goal": GitHub's "blocked by" link is off until it is measured live, so what a task needs stands in its text there as on GitLab and Azure DevOps, and drive waits for it; a GitLab text with a line that starts with "/" is refused (a quick action); the same goal confirmed twice within 15 minutes is one plan; Close plan and Try this one again wait while a machine makes the issues. **`REQ-FLEET-CHAT` CORRECTED**: `dispatch_plan` with more than 8 tasks or a need on a later task is refused, never cut. |
 | 2026-12-21 (#1310, a review after the checks on any automation) | **`REQ-DELEGATED-MERGE` AMENDED**: NEW "A review after the checks, on any automation": `run.review`, once per head after the head's checks (under a grant too), its findings on the work record for operators, nothing on the forge, a rejection sent back as a follow-up. **`REQ-FOLLOW-UPS` AMENDED**: the cause `review`, its signature over the sorted keys. `REQ-WORK-ITEMS` UNCHANGED, checked: the six lanes stand, and where a review's rejection waits is `DES-WORK-LANES`'. |
 | 2026-12-21 (#1310, the review round) | **`REQ-FOLLOW-UPS` AMENDED**: the item's limit counts the review of the head a follow-up pushes. **`REQ-DELEGATED-MERGE`** UNCHANGED, checked: once per head now holds under a grant too, as it said. |
+| 2026-12-21 (#1310, the attack's recheck) | **`REQ-FOLLOW-UPS` AMENDED**: the item's limit counts a review with no cap of its own or the automation's at the deployment's per-job cap, and one with no cap anywhere as unbounded. **`REQ-DELEGATED-MERGE`** UNCHANGED, checked: a head's verdict now stands only for the same review, which narrows what an approval covers. |

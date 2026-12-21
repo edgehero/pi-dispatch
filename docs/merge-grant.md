@@ -101,9 +101,11 @@ A grant may ask a second agent to read the change before the gate decides:
   the checks. A grant with a review asks it on every check of the head, those the branch does not require among them, in shadow
   as in merge mode. Two looks that find no check cannot tell a repository with no CI from CI that registers late: where a check
   shows up only after the second look, the review has run already.
-- **Once per head.** A head is reviewed once, whichever run asks: a later run on the same head (a follow-up that pushed nothing,
-  a label added again, a branch pushed back to a commit it had) takes that review's verdict and buys none. A review that never
-  ran (refused, stopped, its grant changed) is its run's alone.
+- **Once per head, by the same review.** A head is reviewed once, whichever run asks: a later run on the same head (a follow-up
+  that pushed nothing, a label added again, a branch pushed back to a commit it had) takes that review's verdict and buys none.
+  Only the same review counts: the same skill on the same model. Another automation's review of the same branch, by another
+  skill or model, is never this grant's, and a grant whose review changed since its run asked refuses the old one. A review that
+  never ran (refused, stopped, its grant changed) or never settled is its run's alone, and the next run on that head asks again.
 - **One review, under a grant or not.** An automation with no grant can have the same review of its own, `run.review`
   ([triggers](triggers.md#a-review-after-the-checks)). Under a grant, the grant's `review` is that review, once per head, and
   `run.review` beside a grant is refused: name it in the grant.

@@ -787,3 +787,13 @@ test("a project's Overview draws the five lanes and Done, an empty one at 0, its
   assert.match(quiet, /What waits for you No question or approval of api waits\./);
   assert.doesNotMatch(quiet, /Nothing of api waits|0 parked/);
 });
+
+test("issue #1310: a page's fit counts the automation's review as the worker does, an uncapped one at the deployment's cap", () => {
+  const t = { type: "label", forge: "github", flow: "fix", resume: true, followUp: { maxCostUsd: "1.00", maxItemUsd: "3.00" } };
+  assert.equal(followUpSettingsOf(t, { deployment: 1_500_000 }).fits, true, "no review: $1.00 under $3.00");
+  assert.equal(followUpSettingsOf({ ...t, review: { flow: "review", maxCostUsd: "2.50" } }).fits, false, "$1.00 and a $2.50 review");
+  assert.equal(followUpSettingsOf({ ...t, mergeGrant: { review: { flow: "review", maxCostUsd: "2.50" } } }).fits, false, "a grant's review too");
+  const open = { ...t, review: { flow: "review" } };
+  assert.deepEqual([1_500_000, 2_500_000, null, undefined].map((deployment) => followUpSettingsOf(open, { deployment }).fits), [true, false, false, true], "the deployment's cap; none at all; not read");
+  assert.equal(followUpSettingsOf(open).fits, true, "not given: never said to stop");
+});

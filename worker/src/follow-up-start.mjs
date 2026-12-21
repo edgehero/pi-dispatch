@@ -89,7 +89,7 @@ export function conflictComment({ tip, verdict, waits = null, sent = false }) {
  * `queuePaused()`; `jobState(jobId)` the queue's word for a job, with when it ended, or null for one it does not hold;
  * `enqueue(kind, fields)`; `comment(target, text)`. Every one of them may throw, which starts nothing.
  */
-export function makeFollowUps({ store, entries, optedOut = () => false, forges, authorCanWrite, readItem, asked, busy, queuePaused = async () => false, jobState, enqueue, comment = async () => {}, acts = undefined, now = Date.now, log = () => {}, readTimeoutMs = FOLLOW_UP_READ_TIMEOUT_MS }) {
+export function makeFollowUps({ store, entries, optedOut = () => false, deploymentCap = () => null, forges, authorCanWrite, readItem, asked, busy, queuePaused = async () => false, jobState, enqueue, comment = async () => {}, acts = undefined, now = Date.now, log = () => {}, readTimeoutMs = FOLLOW_UP_READ_TIMEOUT_MS }) {
 	const bounded = (promise) => {
 		let timer;
 		return Promise.race([promise, new Promise((_, reject) => { timer = setTimeout(() => reject(Object.assign(new Error("follow-up reads timed out"), { code: "timeout" })), readTimeoutMs); })]).finally(() => clearTimeout(timer));
@@ -100,7 +100,10 @@ export function makeFollowUps({ store, entries, optedOut = () => false, forges, 
 		const entry = list[made?.matched?.index];
 		const job = { kind, flow: made?.flow, target: { type: "issue" }, trigger: { matched: made?.matched } };
 		if (entry === undefined || !isForgeTriggerOf(list, entry, job)) return null;
-		const policy = followUpPolicyOf(entry, { optedOut: optedOut(kind, made.repo) === true, ...(acts !== undefined && { acts }) });
+		// Issue #1310: the deployment's per-job cap, read now, for a review whose own cap is that one (the item's limit counts it).
+		let capMicros = null;
+		try { const cap = deploymentCap(); capMicros = typeof cap === "string" || typeof cap === "number" ? parseUsdMicros(cap, "PI_MAX_COST_USD") : null; } catch { capMicros = null; }
+		const policy = followUpPolicyOf(entry, { optedOut: optedOut(kind, made.repo) === true, deploymentCapMicros: capMicros, ...(acts !== undefined && { acts }) });
 		return policy === null ? null : { policy, found: { entry, index: made.matched.index } };
 	}
 

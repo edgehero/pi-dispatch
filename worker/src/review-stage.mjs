@@ -76,10 +76,31 @@ export const reviewOfEntry = (entry) => entry?.run?.mergeGrant?.review ?? entry?
  */
 export const reviewCapOf = (review, run) => review?.maxCostUsd ?? (isNoLimit(run?.maxCostUsd) ? undefined : run?.maxCostUsd);
 
-/** The once-per-head key of a review of an automation's own (`run.review`): the forge, the repository and the head. */
-export function stageReviewKey(kind, repo, head) {
-	return `stage-${createHash("sha256").update(`${kind}:${String(repo).toLowerCase()}`).digest("hex").slice(0, 16)}-${head}`;
+/**
+ * What makes two reviews one review (the review round): its skill, and the model it runs on as the automation's run carries it
+ * (`REVIEW_CARRIED`'s model fields). Two automations on one branch whose reviews differ in either are two reviews: one's
+ * approval is never the other's.
+ */
+export function reviewIdentityOf(review, run) {
+	const of = (key) => (run?.[key] === undefined ? null : run[key]);
+	return { flow: review?.flow ?? null, provider: of("provider"), model: of("model"), models: of("models"), fallbackModels: of("fallbackModels"), modelSelection: of("modelSelection"), thinkingLevel: of("thinkingLevel") };
 }
+
+/**
+ * The once-per-head key of a review, either kind's: the forge, the repository, the review's identity (`reviewIdentityOf`) and the
+ * head. A head is reviewed once by the same review, whichever run asks.
+ */
+export function stageReviewKey(kind, repo, head, identity = null) {
+	return `stage-${createHash("sha256").update(JSON.stringify([`${kind}:${String(repo).toLowerCase()}`, identity])).digest("hex").slice(0, 16)}-${head}`;
+}
+
+/**
+ * Where a head's review that never ran is marked (refused, stopped, its review changed, or never settled): beside the head's key,
+ * never in it, so a later run asks again under a job of its own and is not taken for a review of the head.
+ */
+export const reviewMissedKey = (key) => `${key}:missed`;
+/** The ends of a review that ran: a verdict, none called, or a run that stopped short. Any other is one that never ran. */
+export const reviewRan = (verdict, reason) => verdict !== null || reason === "no-verdict" || reason === "not-completed";
 
 /** A finding's line as one line: no control, format or separator character, its runs of space one space, trimmed. */
 const LINE_CONTROLS = /[\p{Cc}\p{Zl}\p{Zp}]/gu;

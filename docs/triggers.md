@@ -1061,14 +1061,17 @@ checks passed (issue #1310):
   as one [follow-up](follow-ups.md) of the cause `review`, counting toward the same 3 tries. The same findings twice (the same
   keys) are never sent again: the task comes to a person. A rejection that names no finding sends nothing back.
 - **What it costs.** `maxCostUsd`, at most the automation's own cap, else the automation's; where that is `"none"` the review
-  must name one. It is reserved against the day, week and month windows before its first token, as every job is.
+  must name one. With neither, it runs under the deployment's per-job cap (`PI_MAX_COST_USD`). It is reserved against the day,
+  week and month windows before its first token, as every job is.
 - **Who sets it.** A person, by hand or on the Edit tab's Its chain or New automation. No tool and no agent token can, also not
   to take one away. An older release drops the field and reviews nothing.
 - **Stopping them at once.** Stop all merging stops a merge grant's reviews, and not these: they merge nothing. To stop an
   automation's own reviews, switch the automation off, or take its review away on its Edit tab. A review already running ends
   as any run does.
-- **Once per head.** A head is reviewed once, whichever of the automation's runs asks: a later run on the same head takes its
-  verdict and buys none.
+- **Once per head.** A head is reviewed once by the same review, whichever of the automation's runs asks: a later run on the
+  same head takes its verdict and buys none. The same review is the same skill on the same model: another automation's review
+  of the same branch, by another skill or model, is not this one's. A review that never ran or never settled leaves the head
+  unreviewed, and the next run on it asks again.
 
 ## Firing a cron trigger by hand
 

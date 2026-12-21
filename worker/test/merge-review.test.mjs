@@ -7,6 +7,7 @@ import { effectiveJobOf } from "../src/effective-job.mjs";
 import { defaultHostGit } from "../src/host-clone.mjs";
 import { gateSubjectOf } from "../src/merge-gate.mjs";
 import { isMergeReview, makeMergeReview, mergeReviewJobId, reviewPrompt, reviewReferenceOf } from "../src/merge-review.mjs";
+import { reviewIdentityOf, reviewMissedKey, stageReviewKey } from "../src/review-stage.mjs";
 import { jobDataVersionFor } from "../src/job-data-version.mjs";
 import { buildRecord, targetFor } from "../src/run-history.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
@@ -221,9 +222,16 @@ test("a review already settled, or asked of a switched-off gate, is not run; onl
 	assert.equal(off.reviews[0].review.reason, "stopped");
 	assert.deepEqual(off.steps.map((x) => x.step), ["check-review"], "the gate's look leaves the run stop-switch");
 	const twice = harness();
-	await twice.runtime.collect({ job: { kind: "local", purpose: "merge-review", mergeReview: ref }, prepared: { outboxDir: tempDir("pi-merge-review-out-") }, completed: true });
-	await twice.runtime.refused({ kind: "local", purpose: "merge-review", mergeReview: ref });
-	// Issue #1310: a review that ran (here with no verdict) is stored under its run and its head; the refused hook under its run alone.
-	assert.deepEqual(twice.reviews.map((r) => r.runId.startsWith("stage-") ? "head" : "run"), ["run", "head", "run"]);
+	// Issue #1310: the head's key the gate's look asked under, which names the review.
+	const key = stageReviewKey("github", "acme/web", ref.head, reviewIdentityOf(GRANT.review, CRON.run));
+	const asked = { ...ref, subject: { ...ref.subject, reviewKey: key } };
+	await twice.runtime.collect({ job: { kind: "local", purpose: "merge-review", mergeReview: asked }, prepared: { outboxDir: tempDir("pi-merge-review-out-") }, completed: true });
+	await twice.runtime.refused({ kind: "local", purpose: "merge-review", mergeReview: asked });
+	// A review that ran (here with no verdict) is stored under its run and its head; the refused hook, which stored nothing for its
+	// run, marks nothing beside the head either.
+	assert.deepEqual(twice.reviews.map((r) => (r.runId === key ? "head" : r.runId === reviewMissedKey(key) ? "missed" : "run")), ["run", "head", "run"]);
+	const first = harness();
+	await first.runtime.refused({ kind: "local", purpose: "merge-review", mergeReview: asked });
+	assert.deepEqual(first.reviews.map((r) => (r.runId === key ? "head" : r.runId === reviewMissedKey(key) ? "missed" : "run")), ["run", "missed"], "refused first: its run's, and a mark beside the head");
 	assert.equal(twice.steps.length, 1, "the refused hook after collect stored nothing, so it queues nothing");
 });

@@ -24,7 +24,8 @@ export const triggerKey = (key, prefix = MERGE_GATE_PREFIX) => `${prefix}:trigge
 export const stopKey = (prefix = MERGE_GATE_PREFIX) => `${prefix}:stop`;
 /**
  * A run's review verdict (issue #834, the review): `{ v: 1, head, verdict, reason, at }`, `verdict` approve, reject or null.
- * Issue #1310: the same key holds a head's, under its `stageReviewKey`, so a head is reviewed once whichever run asks.
+ * Issue #1310: the same key holds a head's, under its `stageReviewKey`, which names the review too, so a head is reviewed once by
+ * the same review whichever run asks; and, under `<that>:missed`, the mark of a head whose review never ran or never settled.
  */
 export const reviewKey = (runId, prefix = MERGE_GATE_PREFIX) => `${prefix}:review:${runId}`;
 

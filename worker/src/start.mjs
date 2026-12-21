@@ -2825,6 +2825,8 @@ export async function startWorker(
 		// As the file has them, on or off (issue #1359): a follow-up goes on with a run its automation started before.
 		entries: () => entriesAsWritten(parseTriggersDocument(readFileSync(onceTriggersFile, "utf8"), onceTriggersFile).triggers),
 		optedOut: (kind, repo) => followUpsOptedOut({ kind, repo }, projects.current),
+		// Issue #1310: the per-job cap an uncapped review runs under, which the item's limit counts.
+		deploymentCap: deploymentMaxCostUsd,
 		forges: workForges,
 		// The merge gate's own check. On Forgejo only an admin of the repository reads another's permission: the merge identity
 		// where one is set, else the jobs' own account, which answers 403 (not known, so nothing starts) unless it is one.

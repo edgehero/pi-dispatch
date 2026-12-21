@@ -17,7 +17,9 @@ export const FOLLOW_UP_SUM_DAYS = 30;
 export const FOLLOW_UP_SHADOW_DAYS = 7;
 
 /** The loaded entry's parts `followUpPolicyOf` judges, from the row a page shows (`normalizeTriggerForDisplay`). */
-const entryOf = (t) => ({ on: { type: t.type }, run: { kind: t.forge, ...(typeof t.flow === "string" && { flow: t.flow }), ...(typeof t.command === "string" && { command: t.command }), ...(t.resume === true && { resume: true }), ...(Number.isSafeInteger(t.replicas) && { replicas: t.replicas }), ...(t.maxCostUsd !== undefined && { maxCostUsd: t.maxCostUsd }), ...(t.followUp !== undefined && { followUp: t.followUp }) } });
+const entryOf = (t) => ({ on: { type: t.type }, run: { kind: t.forge, ...(typeof t.flow === "string" && { flow: t.flow }), ...(typeof t.command === "string" && { command: t.command }), ...(t.resume === true && { resume: true }), ...(Number.isSafeInteger(t.replicas) && { replicas: t.replicas }), ...(t.maxCostUsd !== undefined && { maxCostUsd: t.maxCostUsd }), ...(t.followUp !== undefined && { followUp: t.followUp }), ...reviewOfRow(t) } });
+// Issue #1310: the automation's review, its grant's or its own, whose run on a follow-up's head the item's limit counts too.
+const reviewOfRow = (t) => (t.mergeGrant?.review !== undefined ? { mergeGrant: { review: t.mergeGrant.review } } : t.review !== undefined ? { review: t.review } : {});
 
 /**
  * This deployment's per-job limit in micros, null where it sets none, or undefined where the settings could not be read or
@@ -46,7 +48,9 @@ export function eachUnder(each, deployment) {
  * to, that an issue's close starts, or whose own field does not load (`invalid`: then the file does not, and the worker goes on with
  * the last one that did, so a mode it says is never read as the default, on).
  * `fits` is false where a task's limit is under the limit of one try, which the worker judges by `counted`, the trigger's own cap
- * and never this deployment's: none of them starts (`followUpFits`).
+ * and never this deployment's: none of them starts (`followUpFits`). A review with no cap of its own or the trigger's is counted at
+ * the deployment's (issue #1310), as the worker counts it: none at all where the deployment has none, and nothing where it was not
+ * read or not given, so that a page never says none starts for a cap it does not know.
  * `mode` is what happens (`shadow` with `why` `forge-not-measured` on a forge that records only), `said` what its own field
  * says. `each` is the smallest of the follow-up's cap, the trigger's and the deployment's, and `from` whose it is.
  * `deployment` is this deployment's cap in micros, null for none, undefined where it could not be read.
@@ -58,7 +62,8 @@ export function followUpSettingsOf(t, limits = {}) {
   if (!FOLLOW_UP_RUN_TYPES.includes(t?.type) || t.runKind === "local") return null;
   if (t.followUp?.invalid === true) return { none: "invalid" };
   let policy;
-  try { policy = followUpPolicyOf(entryOf(t)); } catch { return null; }
+  const deploymentCapMicros = Number.isSafeInteger(deployment) ? deployment : deployment === null && Object.hasOwn(limits, "deployment") ? null : 0;
+  try { policy = followUpPolicyOf(entryOf(t), { deploymentCapMicros }); } catch { return null; }
   if (policy === null) return { none: typeof t.command === "string" ? "command" : typeof t.flow !== "string" ? "flow" : t.resume !== true ? "session" : "replicas" };
   const own = policy.capMicros;
   const each = eachUnder({ micros: own, from: own === null ? null : t.followUp?.maxCostUsd !== undefined ? "own" : "automation" }, deployment);

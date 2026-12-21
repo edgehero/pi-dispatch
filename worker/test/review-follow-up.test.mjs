@@ -189,6 +189,40 @@ test("the item's limit counts the review of the head a follow-up pushes, at its 
 	assert.equal(pastItemLimit({ spentMicros: 4_800_000 }, followUpPolicyOf({ ...LABEL_ENTRY, run: { ...LABEL_ENTRY.run, review: undefined, followUp: { maxCostUsd: "1.00", maxItemUsd: "6.00" } } })), false, "no review, no review's cap");
 });
 
+test("the item's limit counts a review with no cap of its own or the automation's at the deployment's per-job cap", () => {
+	// No run.maxCostUsd, a $1.00 follow-up, a $3.00 limit, and a review with no cap: it runs under the deployment's.
+	const entry = { ...LABEL_ENTRY, run: { ...LABEL_ENTRY.run, maxCostUsd: undefined, review: { flow: "review" }, followUp: { maxCostUsd: "1.00", maxItemUsd: "3.00" } } };
+	assert.equal(followUpPolicyOf(entry, { deploymentCapMicros: 1_500_000 }).reviewCapMicros, 1_500_000);
+	// $1.90 spent + the follow-up's $1.00 fits under $3.00 alone; with the review the deployment caps at $1.50, it does not.
+	assert.equal(pastItemLimit({ spentMicros: 1_900_000 }, followUpPolicyOf(entry, { deploymentCapMicros: 1_500_000 })), true);
+	assert.equal(pastItemLimit({ spentMicros: 400_000 }, followUpPolicyOf(entry, { deploymentCapMicros: 1_500_000 })), false);
+	// No cap anywhere: the review has no bound, and no limit holds it, so the follow-up is not sent.
+	assert.equal(followUpPolicyOf(entry).reviewCapMicros, null);
+	assert.equal(pastItemLimit({ spentMicros: 0 }, followUpPolicyOf(entry)), true);
+	// A cap of the review's own or the automation's is the one counted, never the deployment's.
+	assert.equal(followUpPolicyOf({ ...entry, run: { ...entry.run, review: { flow: "review", maxCostUsd: "0.30" } } }, { deploymentCapMicros: 1_500_000 }).reviewCapMicros, 300_000);
+	assert.equal(followUpPolicyOf({ ...entry, run: { ...entry.run, maxCostUsd: "2.00" } }, { deploymentCapMicros: 1_500_000 }).reviewCapMicros, 2_000_000);
+});
+
+test("the worker reads the deployment's per-job cap now for the item's limit, from the settings the jobs run under", async () => {
+	const start = (await import("node:fs")).readFileSync(new URL("../src/start.mjs", import.meta.url), "utf8");
+	assert.match(start.slice(start.indexOf("makeFollowUpsFn({")), /^[^]*?\n\t\tdeploymentCap: deploymentMaxCostUsd,\n/);
+	// A follow-up for a conflict, nothing spent yet: $1.00, and the review of the head it pushes at what the deployment caps it.
+	const world = async (deploymentCap) => {
+		const w = followUpWorld({ run: { maxCostUsd: undefined, review: { flow: "review" }, followUp: { maxCostUsd: "1.00", maxItemUsd: "3.00" } }, ...(deploymentCap !== undefined && { deploymentCap }) });
+		await w.endRun();
+		w.openPr({ mergeable: "conflict" });
+		w.wait(5 * MIN);
+		await w.look();
+		return w;
+	};
+	assert.equal((await world(() => "1.50")).queued.length, 1, "$1.00 + $1.50 fits under $3.00");
+	for (const [cap, why] of [[() => "2.50", "$1.00 + $2.50 does not"], [() => null, "no cap anywhere: no bound"], [undefined, "none passed"], [() => { throw new Error("settings unread"); }, "unread"]]) {
+		const w = await world(cap);
+		assert.deepEqual([w.queued.length, w.state()], [0, "stopped follow-up-item-spend"], why);
+	}
+});
+
 test("a review follow-up is asked again at its pickup: a verdict at the head that is not the one it was sent for refuses it", async () => {
 	const w = followUpWorld({ run: { review: { flow: "review", maxCostUsd: "0.30" } } });
 	await w.endRun();

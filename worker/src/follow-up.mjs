@@ -141,17 +141,18 @@ const mayFollowUp = (onType, run) => FOLLOW_UP_RUN_TYPES.includes(onType) && run
  * where the mode is not the trigger's own word: `project`, or `forge-not-measured` for a forge that records and never
  * sends. `cap` is the follow-up job's own cap as written, absent where neither field names one.
  */
-export function followUpPolicyOf(entry, { optedOut = false, acts = FOLLOW_UP_ACTS } = {}) {
+export function followUpPolicyOf(entry, { optedOut = false, acts = FOLLOW_UP_ACTS, deploymentCapMicros = null } = {}) {
 	const run = entry?.run;
 	if (!mayFollowUp(entry?.on?.type, run)) return null;
 	const said = run.followUp ?? { mode: "on", on: FOLLOW_UP_CAUSES, maxTries: FOLLOW_UP_TRIES_MAX };
 	// "none" is the trigger's own cap lifted, never a follow-up's (issue #1456): with no number of its own it names none.
 	const cap = said.maxCostUsd ?? (isNoLimit(run.maxCostUsd) ? undefined : run.maxCostUsd);
 	// Issue #1310: whether a review's rejection goes back too: the automation's review, its grant's or its own, and what one review
-	// of the head a follow-up pushes may cost, which the item's limit counts beside the follow-up's own cap.
+	// of the head a follow-up pushes may cost, which the item's limit counts beside the follow-up's own cap. A review with no cap of
+	// its own or the automation's runs under the deployment's per-job cap (`deploymentCapMicros`), and with none there, has no bound.
 	const reviewed = reviewOfEntry(entry);
 	const reviewCap = reviewed === undefined ? undefined : reviewCapOf(reviewed, run);
-	const policy = { mode: said.mode, why: null, on: said.on, ...(reviewed !== undefined && { review: true, reviewCapMicros: reviewCap === undefined ? null : parseUsdMicros(reviewCap, "maxCostUsd") }), maxTries: said.maxTries, ...(cap !== undefined && { cap: String(cap) }), capMicros: cap === undefined ? null : parseUsdMicros(cap, "maxCostUsd"), maxItemMicros: said.maxItemUsd === undefined ? null : parseUsdMicros(said.maxItemUsd, "maxItemUsd") };
+	const policy = { mode: said.mode, why: null, on: said.on, ...(reviewed !== undefined && { review: true, reviewCapMicros: reviewCap === undefined ? (Number.isSafeInteger(deploymentCapMicros) ? deploymentCapMicros : null) : parseUsdMicros(reviewCap, "maxCostUsd") }), maxTries: said.maxTries, ...(cap !== undefined && { cap: String(cap) }), capMicros: cap === undefined ? null : parseUsdMicros(cap, "maxCostUsd"), maxItemMicros: said.maxItemUsd === undefined ? null : parseUsdMicros(said.maxItemUsd, "maxItemUsd") };
 	if (optedOut) return { ...policy, mode: "off", why: "project" };
 	if (policy.mode === "on" && acts[run.kind] !== true) return { ...policy, mode: "shadow", why: "forge-not-measured" };
 	return policy;
@@ -351,9 +352,9 @@ export function judgeFollowUp(record, policy, { at, except = null, inFlight = fa
 export function pastItemLimit(record, policy, jobCapMicros = undefined) {
 	if (policy.maxItemMicros === null) return false;
 	const bound = (cap) => cap ?? Number.POSITIVE_INFINITY;
-	// Issue #1310: where the automation has a review, the head the follow-up pushes is reviewed too, at up to its cap. A review
-	// with no cap of its own or the automation's runs under the deployment's, which this rule does not read: it counts as none.
-	const review = policy.review === true && Number.isSafeInteger(policy.reviewCapMicros) ? policy.reviewCapMicros : 0;
+	// Issue #1310: where the automation has a review, the head the follow-up pushes is reviewed too, at up to its cap, the
+	// deployment's where it has none of its own (`followUpPolicyOf`). One with no bound at all can pass any limit, as a follow-up can.
+	const review = policy.review === true ? bound(policy.reviewCapMicros) : 0;
 	return (record.spentMicros ?? 0) + Math.max(bound(policy.capMicros), jobCapMicros === undefined ? 0 : bound(jobCapMicros)) + review > policy.maxItemMicros;
 }
 

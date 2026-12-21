@@ -32,7 +32,7 @@ import { createAskpassHelper, defaultHostGit, hardenedCloneArgs, hostCloneEnviro
 import { materializePiDir } from "./materialize.mjs";
 import { grantEntryOf, stageEntryOf } from "./merge-gate.mjs";
 import { isNoLimit } from "./no-limit.mjs";
-import { REVIEW_FINDINGS_CAPABILITY, reviewFindingsOf, stageReviewKey } from "./review-stage.mjs";
+import { REVIEW_FINDINGS_CAPABILITY, reviewFindingsOf, reviewIdentityOf, reviewMissedKey, reviewRan, stageReviewKey } from "./review-stage.mjs";
 import { entriesAsWritten, parseTriggersDocument } from "./triggers.mjs";
 import { readWatchOutput } from "./watch-runtime.mjs";
 
@@ -58,13 +58,19 @@ export function reviewReferenceOf(value) {
 	const r = value?.mergeReview;
 	if (r === null || typeof r !== "object" || !SHA.test(r.head ?? "") || !SHA.test(r.base ?? "") || !Number.isSafeInteger(r.pullRequest) || r.subject === null || typeof r.subject !== "object" || typeof r.subject.runId !== "string" || typeof r.subject.repo !== "string") return null;
 	// Issue #1310: an automation's own review names the head's once-per-head key, which must be that head's.
-	if (r.subject.stage === true && (typeof r.subject.reviewKey !== "string" || !STAGE_KEY.test(r.subject.reviewKey) || r.subject.reviewKey !== stageReviewKey(r.subject.kind ?? "github", r.subject.repo, r.head))) return null;
+	// Issue #1310: the head's key the look asked under, which names the review (`reviewIdentityOf`): an automation's own review always
+	// carries one, a grant's since the review round. It must be of this head; whether it is still the review's is asked at pickup.
+	const key = r.subject.reviewKey;
+	if ((r.subject.stage === true || key !== undefined) && (typeof key !== "string" || !STAGE_KEY.test(key) || !key.endsWith(`-${r.head}`))) return null;
 	return { subject: r.subject, head: r.head, base: r.base, pullRequest: r.pullRequest };
 }
 
 const STAGE_KEY = /^stage-[0-9a-f]{16}-[0-9a-f]{40}$/;
-/** The head's once-per-head key, whichever kind of review it is (issue #1310): the forge, the repository and the head. */
-export const headKeyOf = (ref) => stageReviewKey(ref.subject.kind ?? "github", ref.subject.repo, ref.head);
+/**
+ * The head's once-per-head key, whichever kind of review it is (issue #1310): the forge, the repository, the review and the head, as
+ * the look that asked named it; null for a grant's reference from before it, which is its run's alone.
+ */
+export const headKeyOf = (ref) => (typeof ref.subject.reviewKey === "string" ? ref.subject.reviewKey : null);
 /** What a review's verdict is stored under first: the grant's run, or the head of an automation's own review (issue #1310). */
 export const reviewStoreKeyOf = (ref) => (ref.subject.stage === true ? ref.subject.reviewKey : ref.subject.runId);
 /**
@@ -72,7 +78,11 @@ export const reviewStoreKeyOf = (ref) => (ref.subject.stage === true ? ref.subje
  * either kind (issue #1310), so two runs that ask for the same head make one job. A grant's run whose job was the other's
  * decides at its deadline look, which takes the head's verdict.
  */
-export const reviewJobIdOf = (ref) => mergeReviewJobId(headKeyOf(ref), ref.head);
+export const reviewJobIdOf = (ref) => {
+	const key = headKeyOf(ref);
+	// A head whose review never ran is asked again under a job of the asking run's own, since the head's job is kept and adds nothing.
+	return mergeReviewJobId(key === null || ref.subject.ownJob === true ? `${key ?? "run"}:${ref.subject.runId}` : key, ref.head);
+};
 
 /**
  * The review's prompt: the skill to use (as every local job's prompt names its flow), what to read, how to answer, and
@@ -130,7 +140,11 @@ export function makeMergeReview({ triggersPath, fs = nodeFs, store, enqueueStep,
 		}
 		const found = stage ? stageEntryOf(entries, ref.subject) : grantEntryOf(entries, ref.subject);
 		const review = stage ? found?.review : found?.grant.review;
-		if (found === null || review === undefined) {
+		// The review the look asked for, by its skill and model, is still the automation's (issue #1310): one changed since is another
+		// review, whose verdict would be stored under a key that names this one.
+		const asked = headKeyOf(ref);
+		const changed = found !== null && review !== undefined && asked !== null && asked !== stageReviewKey(ref.subject.kind ?? "github", ref.subject.repo, ref.head, reviewIdentityOf(review, found.entry.run));
+		if (found === null || review === undefined || changed) {
 			await missing(ref, "grant-changed");
 			return { result: policy("merge-review-grant-changed") };
 		}
@@ -227,10 +241,14 @@ export function makeMergeReview({ triggersPath, fs = nodeFs, store, enqueueStep,
 	async function settle(ref, verdict, reason, findings = undefined) {
 		const at = now();
 		const review = { v: 1, head: ref.head, verdict, reason, at };
-		const stored = await store.setReview({ runId: reviewStoreKeyOf(ref), review });
-		// A grant's review that ran is this head's too (issue #1310), so no later run of the head buys another. One that was refused,
-		// stopped or whose grant changed reviewed nothing, and stays its run's alone.
-		if (ref.subject.stage !== true && (verdict !== null || ["no-verdict", "not-completed"].includes(reason))) await store.setReview({ runId: headKeyOf(ref), review });
+		const ran = reviewRan(verdict, reason);
+		const key = headKeyOf(ref);
+		// A review that ran is its head's (issue #1310), so no later run of the head buys the same review again. One that never ran
+		// (refused, stopped, its review changed) reviewed nothing: it is its run's, and beside the head it marks one the next run asks
+		// again, under a job of its own. An automation's own review has no run's key: the head's, or the mark, is all it stores.
+		const stage = ref.subject.stage === true;
+		const stored = await store.setReview({ runId: stage ? (ran ? key : reviewMissedKey(key)) : ref.subject.runId, review });
+		if (!stage && key !== null && (ran || stored)) await store.setReview({ runId: ran ? key : reviewMissedKey(key), review });
 		if (stored) {
 			try {
 				await onReview({ subject: ref.subject, head: ref.head, pullRequest: ref.pullRequest, verdict, reason, findings, runId: reviewJobIdOf(ref), at });

@@ -70,7 +70,9 @@ says whether the next job starts: none of them ends one that runs. That is left 
 Where it says `"maxTurns": "none"`, a follow-up takes the deployment's turns, or 30 where `PI_MAX_TURNS` is `none` too.
 
 `maxItemUsd` is judged with the trigger's cap and, once a job waits in line, with the cap that job was queued with where
-that is the larger: lowering a trigger's cap lets no queued job past the limit. It bounds what follow-ups add and not what
+that is the larger: lowering a trigger's cap lets no queued job past the limit. On an automation with a review, the review of
+the head the follow-up pushes is added at the review's cap, the deployment's per-job cap where neither the review nor the
+automation names one, and with no cap anywhere no follow-up starts. It bounds what follow-ups add and not what
 people ask for. **A person's own job that is picked up at the same moment as a follow-up can run beside it**, since the
 question whether another job of the item runs was asked just before, and the item can pass its limit by what that run
 costs.

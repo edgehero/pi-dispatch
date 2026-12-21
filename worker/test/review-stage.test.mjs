@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { gateSubjectOf, makeMergeGate, MERGE_GATE_RECHECK_MS, MERGE_REVIEW_DEADLINE_MS, stageEntryOf } from "../src/merge-gate.mjs";
 import { makeMergeReview, mergeReviewJobId, reviewJobIdOf, reviewReferenceOf, reviewStoreKeyOf } from "../src/merge-review.mjs";
-import { REVIEW_CHECKS_WAIT_MINUTES, REVIEW_FINDINGS_CAPABILITY, reviewCapOf, reviewFindingsOf, reviewOfEntry, reviewSignature, stageReviewKey, validateReview } from "../src/review-stage.mjs";
+import { REVIEW_CHECKS_WAIT_MINUTES, REVIEW_FINDINGS_CAPABILITY, reviewCapOf, reviewFindingsOf, reviewIdentityOf, reviewMissedKey, reviewOfEntry, reviewSignature, stageReviewKey, validateReview } from "../src/review-stage.mjs";
 import { entriesAsWritten, parseTriggers, parseTriggersDocument } from "../src/triggers.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
@@ -19,6 +19,11 @@ const fileOf = (entries) => JSON.stringify({ version: 23, triggers: entries });
 const isConfigError = (e) => e?.piDispatchConfig === true;
 const SHA = "c".repeat(40);
 const BASE = "d".repeat(40);
+/** The head's key of an entry's review as the gate and the review job name it: the forge, the repository, the review, the head. */
+const keyFor = (entry, head = SHA) => {
+	const e = entriesAsWritten(parseTriggersDocument(fileOf([entry]), "t").triggers)[0];
+	return stageReviewKey("github", "acme/web", head, reviewIdentityOf(e.run.mergeGrant?.review ?? e.run.review, e.run));
+};
 
 // -- the field --------------------------------------------------------------------------------------------------------
 
@@ -154,7 +159,7 @@ test("the review waits for its head's checks: passed at two looks with the same 
 	assert.deepEqual(second, { outcome: "waiting", step: 1, review: "requested" });
 	assert.equal(h.reviews.length, 1);
 	const asked = h.reviews[0];
-	assert.deepEqual([asked.head, asked.base, asked.pullRequest, asked.subject.stage, asked.subject.reviewKey, asked.subject.reviewPr], [SHA, BASE, 5, true, stageReviewKey("github", "acme/web", SHA), 5]);
+	assert.deepEqual([asked.head, asked.base, asked.pullRequest, asked.subject.stage, asked.subject.reviewKey, asked.subject.reviewPr], [SHA, BASE, 5, true, keyFor(LABEL), 5]);
 	const deadline = h.queued.find((q) => q.step === "check-deadline");
 	assert.equal(deadline.delayMs, MERGE_REVIEW_DEADLINE_MS);
 	// Another name showing up between the looks is another set: it waits once more.
@@ -200,12 +205,12 @@ test("the review stage ends, buying nothing, for a moved head, a draft, another'
 	assert.equal(stopped.reviews.length, 1);
 });
 
-test("a stage's deadline stores no verdict once, notes it on the item, and never asks again", async () => {
-	const key = stageReviewKey("github", "acme/web", SHA);
+test("a stage's deadline stores no verdict once beside the head, notes it on the item, and leaves the head unreviewed", async () => {
+	const key = keyFor(LABEL);
 	const subject = { ...gateSubjectOf(labelJob, record()), stage: true, head: SHA, reviewKey: key, reviewPr: 5, reviewStep: 1 };
 	const h = harness();
 	assert.deepEqual(await h.gate.reviewDeadline(subject), { outcome: null });
-	assert.deepEqual([h.stored.review.key, h.stored.review.verdict, h.stored.review.reason], [key, null, "timed-out"]);
+	assert.deepEqual([h.stored.review.key, h.stored.review.verdict, h.stored.review.reason], [reviewMissedKey(key), null, "timed-out"]);
 	assert.deepEqual([h.noted.length, h.noted[0].reason, h.noted[0].pullRequest, h.noted[0].verdict], [1, "timed-out", 5, null]);
 	const settled = harness({ review: { v: 1, head: SHA, verdict: "reject", reason: null, at: 1 } });
 	await settled.gate.reviewDeadline(subject);
@@ -268,7 +273,7 @@ function reviewHarness({ entries = [LABEL], review = null, keyed = null, ownOpti
 }
 
 const stageRef = () => {
-	const subject = { ...gateSubjectOf(labelJob, record()), stage: true, head: SHA, reviewKey: stageReviewKey("github", "acme/web", SHA), reviewStep: 1 };
+	const subject = { ...gateSubjectOf(labelJob, record()), stage: true, head: SHA, reviewKey: keyFor(LABEL), reviewStep: 1 };
 	return { kind: "merge-review", mergeReview: { subject, head: SHA, base: BASE, pullRequest: 5 } };
 };
 
@@ -286,10 +291,10 @@ test("an automation's own review resolves against its run.review, with its cap, 
 	assert.equal((await settled.runtime.resolve(stageRef())).result.reason, "merge-review-not-needed", "once per head");
 	// The key a stage's reference names must be its head's, so no reference can claim another head's review.
 	const forged = stageRef();
-	forged.mergeReview.subject.reviewKey = stageReviewKey("github", "acme/web", "e".repeat(40));
+	forged.mergeReview.subject.reviewKey = keyFor(LABEL, "e".repeat(40));
 	assert.equal(reviewReferenceOf(forged), null);
-	assert.equal(reviewStoreKeyOf(reviewReferenceOf(stageRef())), stageReviewKey("github", "acme/web", SHA));
-	assert.equal(reviewJobIdOf(reviewReferenceOf(stageRef())), mergeReviewJobId(stageReviewKey("github", "acme/web", SHA), SHA));
+	assert.equal(reviewStoreKeyOf(reviewReferenceOf(stageRef())), keyFor(LABEL));
+	assert.equal(reviewJobIdOf(reviewReferenceOf(stageRef())), mergeReviewJobId(keyFor(LABEL), SHA));
 });
 
 test("an image that declares reviewFindings is asked for findings; an older one gets the input it reads", async () => {
@@ -319,10 +324,10 @@ test("the verdict is read with what it found, scrubbed, noted on the item and st
 	assert.deepEqual(rejected.got, { verdict: "reject", findings: 1 });
 	assert.equal(rejected.noted.length, 1);
 	const note = rejected.noted[0];
-	assert.deepEqual([note.verdict, note.head, note.pullRequest, note.runId, note.subject.stage], ["reject", SHA, 5, mergeReviewJobId(stageReviewKey("github", "acme/web", SHA), SHA), true]);
+	assert.deepEqual([note.verdict, note.head, note.pullRequest, note.runId, note.subject.stage], ["reject", SHA, 5, mergeReviewJobId(keyFor(LABEL), SHA), true]);
 	assert.deepEqual(note.findings, [{ key: "no-test", line: "No test covers it; the key [redacted] leaked." }]);
 	assert.equal(rejected.steps.length, 0, "an automation's own review queues no gate look");
-	assert.equal(rejected.stored.review.key, stageReviewKey("github", "acme/web", SHA));
+	assert.equal(rejected.stored.review.key, keyFor(LABEL));
 	// An older image's word: no findings, which is never a rejection with findings.
 	const older = await collect({ verdict: { v: 1, verdict: "reject", head: SHA }, findings: false });
 	assert.deepEqual([older.got.verdict, older.noted[0].findings], ["reject", undefined]);
@@ -336,7 +341,7 @@ test("the verdict is read with what it found, scrubbed, noted on the item and st
 test("a grant's review still queues its gate's look, and notes its verdict on the item too", async () => {
 	const GRANTED = { ...LABEL, run: { ...LABEL.run, review: undefined, mergeGrant: { ...GRANT, from: ["label"], review: REVIEW } } };
 	const h = reviewHarness({ entries: [GRANTED] });
-	const subject = { ...gateSubjectOf(labelJob, record()), head: SHA, reviewStep: 0 };
+	const subject = { ...gateSubjectOf(labelJob, record()), head: SHA, reviewStep: 0, reviewKey: keyFor(GRANTED) };
 	const ref = { kind: "merge-review", mergeReview: { subject, head: SHA, base: BASE, pullRequest: 5 } };
 	const data = (await h.runtime.resolve(ref)).data;
 	const outboxDir = join(h.dir, "outbox-grant");
@@ -344,7 +349,7 @@ test("a grant's review still queues its gate's look, and notes its verdict on th
 	writeFileSync(join(outboxDir, "merge-verdict.json"), JSON.stringify({ v: 2, verdict: "approve", head: SHA, findings: [] }));
 	await h.runtime.collect({ job: data, prepared: { outboxDir, findings: true }, completed: true });
 	assert.deepEqual(h.steps.map((s) => s.step), ["check-review"]);
-	assert.deepEqual([h.noted[0].verdict, h.noted[0].findings, h.noted[0].runId], ["approve", [], mergeReviewJobId(stageReviewKey("github", "acme/web", SHA), SHA)], "its job is the head's, whichever kind");
+	assert.deepEqual([h.noted[0].verdict, h.noted[0].findings, h.noted[0].runId], ["approve", [], mergeReviewJobId(keyFor(GRANTED), SHA)], "its job is the head's, whichever kind");
 	assert.equal(h.stored.review.key, "gh-7");
 });
 
@@ -352,7 +357,7 @@ test("a grant's review still queues its gate's look, and notes its verdict on th
 
 const GRANTED_LABEL = { ...LABEL, run: { ...LABEL.run, review: undefined, mergeGrant: { ...GRANT, from: ["label"], review: REVIEW } } };
 const runOf = (jobId) => ({ ...labelJob, id: jobId });
-const headKey = stageReviewKey("github", "acme/web", SHA);
+const headKey = keyFor(GRANTED_LABEL);
 
 test("under a grant a head is reviewed once whichever run asks: a later run of the same head takes its verdict and buys none", async () => {
 	const keyed = new Map();
@@ -376,21 +381,85 @@ test("under a grant a head is reviewed once whichever run asks: a later run of t
 	assert.equal(later.recorded.at(-1).decision.facts.review, "approve");
 	// A run whose ask was the other's job decides at its deadline, with the head's verdict and no timed-out note.
 	const waited = harness({ entries: [GRANTED_LABEL], keyed });
-	assert.deepEqual(await waited.gate.reviewDeadline({ ...gateSubjectOf(runOf("gh-9"), record({ jobId: "gh-9" })), head: SHA, reviewStep: 0, reviewPr: 5 }), { outcome: "would-merge", reason: null });
+	assert.equal(first.queued.find((q) => q.step === "check-deadline").subject.reviewKey, headKey, "the deadline knows the review it waits for");
+	assert.deepEqual(await waited.gate.reviewDeadline({ ...gateSubjectOf(runOf("gh-9"), record({ jobId: "gh-9" })), head: SHA, reviewStep: 0, reviewPr: 5, reviewKey: headKey }), { outcome: "would-merge", reason: null });
 	assert.deepEqual([keyed.get("gh-9")?.verdict, waited.noted.length], ["approve", 0]);
 });
 
-test("a grant's review that never ran stays its run's, and one that never settled says so for its head too", async () => {
+test("a head whose grant review never ran is asked again by the next run, under a job of that run's own", async () => {
+	const a = { ...gateSubjectOf(runOf("gh-7"), record({ jobId: "gh-7" })), head: SHA, pin: "push" };
+	const b = { ...gateSubjectOf(runOf("gh-8"), record({ jobId: "gh-8" })), head: SHA, pin: "push" };
+	const UNGRANTED = { ...GRANTED_LABEL, run: { ...GRANTED_LABEL.run, mergeGrant: { ...GRANT, from: ["label"] } } };
+	// Refused at pickup for each reason a review never runs: its run decides with no review, the head is marked, not reviewed.
+	for (const [reason, job] of [["grant-changed", (keyed) => reviewHarness({ entries: [UNGRANTED], keyed })], ["refused", (keyed) => reviewHarness({ entries: [GRANTED_LABEL], keyed, ownOptions: async () => true })], ["timed-out", null]]) {
+		const keyed = new Map();
+		const first = harness({ entries: [GRANTED_LABEL], keyed });
+		await first.gate.check(a, 0);
+		const asked = first.reviews[0];
+		if (job !== null) await job(keyed).runtime.resolve({ kind: "merge-review", mergeReview: asked });
+		else await first.gate.reviewDeadline(first.queued.find((q) => q.step === "check-deadline").subject);
+		assert.equal(keyed.get("gh-7")?.reason, reason);
+		assert.equal(keyed.has(headKey), false, `${reason}: a review that never ran reviews no head`);
+		assert.equal(keyed.get(reviewMissedKey(headKey))?.reason, reason);
+		// The head's job is kept, so a later run asks under a job of its own, and that one runs.
+		const later = harness({ entries: [GRANTED_LABEL], keyed });
+		assert.deepEqual(await later.gate.check(b, 0), { outcome: "waiting", step: 0, review: "requested" }, reason);
+		const again = reviewJobIdOf(reviewReferenceOf({ mergeReview: later.reviews[0] }));
+		assert.notEqual(again, reviewJobIdOf(reviewReferenceOf({ mergeReview: asked })), `${reason}: not the head's kept job`);
+		assert.equal(again, mergeReviewJobId(`${headKey}:gh-8`, SHA));
+		const ran = reviewHarness({ entries: [GRANTED_LABEL], keyed });
+		const data = (await ran.runtime.resolve({ kind: "merge-review", mergeReview: later.reviews[0] })).data;
+		const outboxDir = join(ran.dir, `outbox-${reason}`);
+		mkdirSync(outboxDir, { recursive: true });
+		writeFileSync(join(outboxDir, "merge-verdict.json"), JSON.stringify({ v: 2, verdict: "approve", head: SHA, findings: [] }));
+		await ran.runtime.collect({ job: data, prepared: { outboxDir, findings: true }, completed: true });
+		assert.deepEqual([keyed.get("gh-8")?.verdict, keyed.get(headKey)?.verdict], ["approve", "approve"], `${reason}: the head is reviewed at last`);
+	}
+	// An automation's own review: the same, and its first run's deadline leaves the head unreviewed.
 	const keyed = new Map();
-	const job = reviewHarness({ entries: [{ ...GRANTED_LABEL, run: { ...GRANTED_LABEL.run, mergeGrant: { ...GRANT, from: ["label"] } } }], keyed });
-	const ref = { kind: "merge-review", mergeReview: { subject: { ...gateSubjectOf(labelJob, record()), head: SHA, reviewStep: 0 }, head: SHA, base: BASE, pullRequest: 5 } };
-	await job.runtime.resolve(ref);
-	assert.equal(keyed.get("gh-7")?.reason, "grant-changed");
-	assert.equal(keyed.has(headKey), false, "a review that did not run reviews no head");
-	const lost = new Map();
-	const h = harness({ entries: [GRANTED_LABEL], keyed: lost });
-	await h.gate.reviewDeadline({ ...gateSubjectOf(labelJob, record()), head: SHA, reviewStep: 0, reviewPr: 5 });
-	assert.deepEqual([lost.get("gh-7")?.reason, lost.get(headKey)?.reason], ["timed-out", "timed-out"]);
+	const first = harness({ keyed });
+	const stage = (id) => ({ ...gateSubjectOf(runOf(id), record({ jobId: id })), stage: true, head: SHA, checksSeen: "test" });
+	await first.gate.check(stage("gh-7"), 1);
+	await first.gate.reviewDeadline(first.queued.find((q) => q.step === "check-deadline").subject);
+	assert.equal(keyed.has(keyFor(LABEL)), false);
+	const later = harness({ keyed });
+	await later.gate.check(stage("gh-8"), 1);
+	assert.equal(reviewJobIdOf(reviewReferenceOf({ mergeReview: later.reviews[0] })), mergeReviewJobId(`${keyFor(LABEL)}:gh-8`, SHA));
+});
+
+test("a head's verdict is taken only for the same review: another automation's lenient approval of the branch is no strict review's", async () => {
+	// Two automations on one issue share its branch pi/issue-12: X has its own lenient review, Y a grant with a strict one.
+	const X = { ...LABEL, run: { ...LABEL.run, review: { flow: "lenient-review", maxCostUsd: "0.05" } } };
+	const Y = { on: { type: "label", any: ["pi:docs"] }, run: { ...LABEL.run, review: undefined, mergeGrant: { ...GRANT, from: ["label"], review: { flow: "strict-review", maxCostUsd: "1.00" } } } };
+	const keyed = new Map();
+	// X's run left the head; its own review ran there and approved, through the real settle.
+	const xRun = harness({ entries: [X, Y], keyed });
+	await xRun.gate.check({ ...gateSubjectOf(labelJob, record()), stage: true, head: SHA, checksSeen: "test" }, 1);
+	const xJob = reviewHarness({ entries: [X, Y], keyed });
+	const data = (await xJob.runtime.resolve({ kind: "merge-review", mergeReview: xRun.reviews[0] })).data;
+	assert.equal(data.flow, "lenient-review");
+	const outboxDir = join(xJob.dir, "outbox-x");
+	mkdirSync(outboxDir, { recursive: true });
+	writeFileSync(join(outboxDir, "merge-verdict.json"), JSON.stringify({ v: 2, verdict: "approve", head: SHA, findings: [] }));
+	await xJob.runtime.collect({ job: data, prepared: { outboxDir, findings: true }, completed: true });
+	assert.equal(keyed.get(keyFor(X))?.verdict, "approve");
+	// Y's run on the same issue pushed nothing: its grant's look at the same head asks for its own strict review.
+	const yJob = { ...labelJob, id: "gh-9", data: { ...labelJob.data, trigger: { ...labelJob.data.trigger, matched: { index: 1, type: "label", label: "pi:docs" } } } };
+	const yRun = harness({ entries: [X, Y], keyed });
+	assert.deepEqual(await yRun.gate.check({ ...gateSubjectOf(yJob, record({ jobId: "gh-9" })), head: SHA, pin: "push" }, 0), { outcome: "waiting", step: 0, review: "requested" });
+	assert.equal(yRun.reviews.length, 1, "the grant's own review is asked");
+	assert.notEqual(keyFor(Y), keyFor(X));
+	assert.equal(yRun.reviews[0].subject.reviewKey, keyFor(Y));
+	assert.notEqual(reviewJobIdOf(reviewReferenceOf({ mergeReview: yRun.reviews[0] })), reviewJobIdOf(reviewReferenceOf({ mergeReview: xRun.reviews[0] })), "and its job is not X's");
+	// The same skill on another model is another review; the same skill and model on another automation is the same one.
+	assert.notEqual(keyFor({ ...X, run: { ...X.run, model: "other-model" } }), keyFor(X));
+	assert.notEqual(keyFor({ ...X, run: { ...X.run, thinkingLevel: "high" } }), keyFor(X));
+	assert.equal(keyFor({ ...X, on: { type: "label", any: ["pi:other"] }, run: { ...X.run, flow: "tidy" } }), keyFor(X));
+	// A review changed between the ask and the pickup is not bought under the key that names the old one.
+	const changed = reviewHarness({ entries: [X, { ...Y, run: { ...Y.run, mergeGrant: { ...Y.run.mergeGrant, review: { flow: "lenient-review", maxCostUsd: "1.00" } } } }], keyed });
+	assert.equal((await changed.runtime.resolve({ kind: "merge-review", mergeReview: yRun.reviews[0] })).result.reason, "merge-review-grant-changed");
+	assert.equal(keyed.get("gh-9")?.reason, "grant-changed");
+	assert.equal(keyed.has(keyFor(Y)), false);
 });
 
 test("a shadow grant with a review asks it on every check of the head, so a failed check the branch does not require buys none", async () => {
