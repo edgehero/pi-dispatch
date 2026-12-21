@@ -3500,7 +3500,7 @@ ${FIT_JS}
   var BOARD_LIST_RE = /^[a-z0-9][a-z0-9-]{0,31}$/;
   // The panel that holds the page's board: a project's lanes, else a central list's.
   function boardPanel() {
-    return document.getElementById("p-wrm-lanes") || document.getElementById("p-list-lanes");
+    return document.getElementById("p-wrm-lanes") || document.getElementById("p-wl-board");
   }
   function boardElement() {
     return document.querySelector("[data-roadmap-board]") || document.querySelector("[data-list-board]");
@@ -3657,7 +3657,7 @@ ${FIT_JS}
   // A move past the Now limit: the slot's own preview, from the answer already in hand, over a hidden form of the move
   // so Preview again and the confirm go as any form's do (a confirm reloads the page).
   function boardPreview(body, b, action) {
-    var host = document.getElementById(action === "list-move" ? "p-list-lanes" : "p-wrm-lanes");
+    var host = document.getElementById(action === "list-move" ? "p-wl-board" : "p-wrm-lanes");
     if (action !== "list-move" && (!host || !host.querySelector("[data-roadmap-board]"))) host = document.getElementById("p-wrm-timeline");
     if (!host || typeof document.createElement !== "function") return;
     var form = document.createElement("form");

@@ -5,7 +5,7 @@ import { pagePanels, parsePageQuery, renderPage } from "../src/console/pages.mjs
 import { CONFIRM_SLOT_ID } from "../src/console/confirm-view.mjs";
 import { LIST_BOARD_PANELS, lookupRoute } from "../src/console/server.mjs";
 import { agentListBoard, agentLists, agentReadProjection } from "../src/agent-read.mjs";
-import { LISTS_EMPTY_WORDS, LIST_GOALS_HIDDEN, LIST_PROJECT_EDITS_HINT, LIST_PROJECT_EDITS_LABEL, LIST_PROJECT_EDITS_OFF_NOTE } from "../src/console/panels/lists.mjs";
+import { LISTS_EMPTY_WORDS, LISTS_WORDS, LIST_ADD_ID, LIST_CHANGE_ID, LIST_GOALS_HIDDEN, LIST_PROJECT_EDITS_HINT, LIST_PROJECT_EDITS_LABEL, LIST_PROJECT_EDITS_OFF_NOTE } from "../src/console/panels/lists.mjs";
 import { html } from "../src/console/html.mjs";
 import { LAUNCH, LAUNCH_OFF, LISTS_BOARD_LANES, LISTS_NOW, drawLists, listsContext, listsData } from "./helpers/list-goldens.mjs";
 import { Event, runConsoleScript, shown, trapGlobalFetch } from "./helpers/script-dom.mjs";
@@ -26,33 +26,53 @@ test("the Lists tab answers at /projects/lists, a tab of Projects, its query a l
   assert.match(parsePageQuery("projects-lists", new URLSearchParams("project=web")).refusal, /takes only id/);
 });
 
-test("an operator's page: every list, the chosen one's board with its Move menus and drag, its forms, and its goals", async () => {
+test("an operator's page is the WorkLists card's: the chosen list's board over every list, beside what changed and who may move its items (#1363)", async () => {
   const page = ruleOf(await drawLists());
+  // The card's head and crumbs: Projects, its line, and the list drawn whole under Lists.
+  assert.match(page, /<h1>Projects<\/h1><p class="wf-sub">Lists that span projects: a roadmap that is no one project&#39;s\.<\/p>/);
+  assert.match(page, /<nav class="wf-crumbs" aria-label="Where you are"><a href="\/projects">Projects<\/a> <span aria-hidden="true">\/<\/span> <a href="\/projects\/lists">Lists<\/a> <span aria-hidden="true">\/<\/span> <span aria-current="page">Launch week<\/span><\/nav>/);
   assert.match(page, /<a href="\/projects\/lists" aria-current="page">Lists<\/a>/, "Lists is the current tab of Projects");
-  assert.match(page, /aria-current="page">Launch week<\/a>/, "the list drawn whole is marked in the index");
-  assert.match(page, /<h2>Launch week<\/h2>/);
-  assert.match(page, /data-list-board="launch"/, "the board names its list, for the drag");
-  assert.match(page, /data-action="list-add"/);
-  assert.match(page, /data-action="list-edit"/);
-  assert.match(page, /<form class="act" data-action="list-delete" autocomplete="off"><input type="hidden" name="id" value="launch"><button class="btn btn--sm btn--danger"/);
-  assert.match(page, /data-action="list-move"/);
-  assert.match(page, /data-action="list-unpin"[^]*?value="github:acme\/api#3"/, "a pinned item's fold offers Unpin");
-  assert.ok(page.includes(esc(LAUNCH.goals.split("\n")[0])), "an operator reads the goals");
-  // Each item by its project and its short reference, whole in its title; no title of the issue.
-  assert.match(page, /<span class="ptag">api<\/span><span class="code" title="github:acme\/api#3">api#3<\/span>/);
-  assert.match(page, /blocked by web#12/);
+  // The card's panels, in its order and its two columns.
+  assert.match(page, /<div class="wf-cols"><div class="wf-stack"><section id="p-wl-board" data-panel>[^]*<section id="p-wl-lists" data-panel>[^]*<\/div><div class="wf-stack"><section id="p-wl-changed" data-panel>[^]*<section id="p-wl-who" data-panel>/);
+  for (const old of ["p-lists-state", "p-lists\"", "p-list-lanes", "p-list-about", "p-list-changes"]) assert.ok(!page.includes(`id="${old}`), old);
+  // The board: its name, its projects and its Now limit, the four lanes side by side, named for the drag.
+  assert.match(page, /<h2>Launch week<\/h2><span class="wf-card__sub">web, api · Now limit 2<\/span>/);
+  assert.match(page, /<div class="rms rms--4 rm-lanes" data-list-board="launch">/, "the board names its list, for the drag");
+  assert.deepEqual([...page.matchAll(/<section class="rm rm-lane" data-lane="([a-zA-Z]+)"><h3 class="wf-h3">([^<]+)<\/h3>/g)].map((m) => [m[1], m[2]]), [["now", "Now"], ["next", "Next"], ["later", "Later"], ["notPlanned", "Not planned"]]);
+  // Each item by its project (in its colour) and its short reference, whole in its title; no title of the issue.
+  assert.match(page, /<li class="rm-item" data-ref="github:acme\/api#3"><span class="wf-ptag wf-ptag--2">api<\/span><span class="tk__ref" title="github:acme\/api#3">api#3<\/span>/);
+  // A run of web#12 waits on a question: the card's mark, in an operator's words.
+  assert.match(page, /<span class="tk__ref" title="github:acme\/web#12">web#12<\/span><span class="mk mk--ask" role="img" aria-label="Asks you" title="Asks you">\?<\/span>/);
+  // The marks under an item: blocked on the forge, pinned, its open pull request, a pull request.
+  assert.match(page, /blocked by web#12<\/span><span class="wf-tag">[^]*?pinned by you<\/span><\/span>/);
+  assert.match(page, /pull request web#15 open<\/span>/, "web#21's open pull request, from web#15's closing link");
+  // Move: the round button, its menu behind it, each button the list-move a drop sends.
+  assert.match(page, /<details class="rm-move wl-move"><summary class="roundbtn" title="Move"><svg[^>]*><use href="#i-more"><\/use><\/svg><span class="sr">Move github:acme\/api#3<\/span><\/summary><div class="tk__acts" data-board-menu>/);
+  assert.match(page, /data-action="list-unpin"[^]*?value="github:acme\/api#3"/, "a pinned item's menu offers Unpin");
   // An item no longer open is drawn fixed, with no Move: a move of it is refused.
-  assert.match(page, /<li class="rm-item" data-ref="github:acme\/api#99" data-fixed>/);
-  assert.doesNotMatch(page, /data-action="list-move"[^>]*><input type="hidden" name="list" value="launch"><input type="hidden" name="ref" value="github:acme\/api#99">/);
+  assert.match(page, /<li class="rm-item" data-ref="github:acme\/api#99" data-fixed><span class="wf-ptag wf-ptag--2">api<\/span><span class="tk__ref" title="github:acme\/api#99">api#99<\/span><span class="tk__acts"><span class="wf-tag">not an open item of this list<\/span><\/span><\/li>/);
   // Not on the list: an open item no lane holds, with a button per lane, applied at once (data-board-menu).
-  assert.match(page, /Not on the list <span class="muted">2<\/span>/);
-  assert.match(page, /<div class="rm-add" data-board-menu>/);
+  assert.match(page, /<div data-board-menu><details class="wf-fold" data-list-noton><summary><svg[^>]*><use href="#i-chev-r"><\/use><\/svg><b>Not on the list<\/b><span>2<\/span><\/summary>/);
   assert.match(page, /value="github:acme\/web#30"><input type="hidden" name="lane" value="now">/);
-  // What changed, from the list's log: a person's move, a job's and an agent's.
-  assert.match(page, /ops: <span class="code" title="github:acme\/web#12">web#12<\/span> Next to Now/);
-  assert.match(page, /a job, run <a class="link code" href="\/run\?id=gh-5d1a2b">gh-5d1a2b<\/a>/);
-  // Its stored text, which holds the name and the goals, is never drawn as such.
+  // About this list: its id and goals (an operator's), and Delete the list.
+  assert.match(page, /<b>About this list<\/b>/);
+  assert.ok(page.includes(`<p class="gps__goal">${esc(LAUNCH.goals.split("\n")[0])}</p>`), "an operator reads the goals, a line each");
+  assert.match(page, /<form class="act" data-action="list-delete" autocomplete="off"><input type="hidden" name="id" value="launch"><button class="btn btn--sm btn--danger"/);
+  // Every list: the card's table, the one drawn whole marked, how full each Now is, and Add a list, which opens its fold.
+  assert.match(page, /<th scope="col">List<\/th><th scope="col">Projects<\/th><th scope="col" class="num">Now<\/th><th scope="col" aria-label="Notes"><\/th>/);
+  assert.match(page, /<td><a class="link" href="\/projects\/lists\?id=launch" aria-current="page"><b>Launch week<\/b><\/a> <span class="code">launch<\/span><\/td><td><span class="wf-ptag wf-ptag--1">web<\/span> <span class="wf-ptag wf-ptag--2">api<\/span><\/td><td class="num">1 of 2<\/td>/);
+  assert.match(page, /<b>Security fixes<\/b><\/a> <span class="code">security<\/span><\/td><td><span class="wf-ptag wf-ptag--2">api<\/span><\/td><td class="num">0<\/td>/, "a list of no limit says its count alone");
+  assert.match(page, new RegExp(`<a class="btn btn--sm" href="#${LIST_ADD_ID}">[^]*?Add a list</a>`));
+  assert.match(page, new RegExp(`<details class="wf-fold" id="${LIST_ADD_ID}"><summary>[^]*?<b>Add a list</b>[^]*?<form class="act wf-cardform" data-action="list-add"`));
+  // What changed, from the list's log: a person's move, a job's and an agent's, each by who and when.
+  assert.match(page, /<b>web#12 Next to Now<\/b> <small>by ops, <time/);
+  assert.match(page, /by a job, run <a class="link code" href="\/run\?id=gh-5d1a2b">gh-5d1a2b<\/a>/);
+  // Who may move its items, and Change, which opens Change the list under it.
+  assert.ok(page.includes(esc(LISTS_WORDS.whoOn)));
+  assert.match(page, new RegExp(`<a class="btn btn--sm" href="#${LIST_CHANGE_ID}">Change</a></div><details class="wf-fold" id="${LIST_CHANGE_ID}"><summary>[^]*?<b>Change the list</b></summary><div class="wf-fold__b"><form class="act wf-cardform" data-action="list-edit"`));
+  // Its stored text, which holds the name and the goals, is never drawn as such; and nothing of the old tab's markup is left.
   assert.ok(!page.includes(esc(JSON.stringify(LAUNCH))));
+  assert.doesNotMatch(page, /class="[^"]*\b(?:ls-[a-z]+|rm-lane__t|rm-lane--fold|rm-acts)\b/, "none of the old Lists tab's own classes");
 });
 
 test("a viewer's page: the same lists and lanes, no control, the goals shown to operators", async () => {
@@ -63,6 +83,11 @@ test("a viewer's page: the same lists and lanes, no control, the goals shown to 
   assert.ok(page.includes(esc(LIST_GOALS_HIDDEN)));
   assert.ok(!page.includes(esc(LAUNCH.goals.split("\n")[0])), "never the goals");
   assert.match(page, /pinned by a person/);
+  // The mark of an item a run waits on, in the words of one who cannot answer it; no Move, no Not on the list, no Change.
+  assert.match(page, /<span class="mk mk--ask" role="img" aria-label="Asks a person" title="Asks a person">\?<\/span>/);
+  assert.ok(page.includes(esc(LISTS_WORDS.boardNoteRead)) && !page.includes(esc(LISTS_WORDS.boardNote)), "the note under the lanes says no Drag or Move");
+  for (const part of ["wl-move", "data-list-noton", `id="${LIST_ADD_ID}"`, `href="#${LIST_ADD_ID}"`, `id="${LIST_CHANGE_ID}"`, `href="#${LIST_CHANGE_ID}"`, ">Delete the list<"]) assert.ok(!page.includes(part), part);
+  assert.ok(page.includes(esc(LISTS_WORDS.whoOn)), "who may move its items is said to a viewer too");
 });
 
 test("an agent token's page: ids for names, no goals, no control, from its own copy of the data", async () => {
@@ -100,7 +125,8 @@ test("no list yet: what a list is and how to declare one, in words for who reads
   assert.match(operator, /No list yet/);
   assert.ok(operator.includes(esc(LISTS_EMPTY_WORDS.act)));
   assert.match(operator, /data-action="list-add"/, "and the form to declare one");
-  assert.doesNotMatch(operator, /id="p-list-lanes" data-panel><div/, "no board is drawn");
+  assert.match(operator, /<section id="p-wl-board" data-panel><\/section>/, "no board is drawn");
+  assert.match(operator, /<section id="p-wl-changed" data-panel><\/section><section id="p-wl-who" data-panel><\/section>/, "nor what changed or who may move items of no list");
   assert.ok(ruleOf(await drawLists({ data: none, readOnly: true })).includes(esc(LISTS_EMPTY_WORDS.readOnly)));
   const viewer = ruleOf(await drawLists({ data: none, role: "viewer" }));
   assert.ok(viewer.includes(esc(LISTS_EMPTY_WORDS.viewer)));
@@ -109,14 +135,14 @@ test("no list yet: what a list is and how to declare one, in words for who reads
 
 test("a project that left a list: noted on its row and over its lanes, with the day it went", async () => {
   const page = ruleOf(await drawLists());
-  assert.match(page, /<span class="chip tone-attention">docs left<\/span>/);
+  assert.match(page, /<td class="num">1 of 2<\/td><td>docs left it on 7 Oct<\/td>/);
   assert.match(page, /<p class="banner__t">docs left on <time datetime="2026-10-07T[^"]+" data-time="exact">2026-10-07 \d\d:\d\d UTC<\/time><\/p><p class="banner__s">projects\.json no longer names docs/);
   const kept = ruleOf(await drawLists({ data: listsData({ lists: [{ id: "launch", list: { ...LAUNCH, dropped: undefined } }], board: { ...listsContext().data.listBoard.read, list: { ...LAUNCH, dropped: undefined } } }) }));
-  assert.doesNotMatch(kept, /left on|docs left/, "no note where no project went");
+  assert.doesNotMatch(kept, /left on|docs left|left it/, "no note where no project went");
 });
 
 test("an address naming no list, a list that does not decode, and a Valkey that did not answer are said, never drawn empty", async () => {
-  assert.match(ruleOf(await drawLists({ data: listsData({ board: { list: null }, id: "gone" }), query: "id=gone" })), /No list gone is declared/);
+  assert.match(ruleOf(await drawLists({ data: listsData({ board: { list: null }, id: "gone" }), query: "id=gone" })), /<h2>No such list<\/h2><\/div><p class="wf-say"><span>No list <span class="code">gone<\/span> is declared\. <a class="link" href="\/projects\/lists">See every list<\/a>\./);
   const corrupt = ruleOf(await drawLists({ data: listsData({ lists: [{ id: "launch", list: { corrupt: true } }], board: { corrupt: "list" } }) }));
   assert.match(corrupt, /its stored declaration does not decode/);
   assert.match(corrupt, /data-action="list-delete"/, "an operator can delete it");
@@ -164,11 +190,11 @@ test("issue #1346: the Add and Change forms send the switch as a ticked or untic
   assert.equal(w2.fetch.open("/api/act/list-edit/preview").body.projectEdits, false, "unchanged, it stays off");
   const page = ruleOf(off);
   assert.ok(page.includes(esc(LIST_PROJECT_EDITS_LABEL)) && page.includes(esc(LIST_PROJECT_EDITS_HINT)));
-  assert.ok(page.includes(`<span class="muted ls-note">${esc(LIST_PROJECT_EDITS_OFF_NOTE)}</span>`), "noted on its row");
-  assert.match(page, /<dt>Its projects&#39;? jobs and residents<\/dt><dd><span class="muted">may not move or pin its items/);
+  assert.ok(page.includes(`<td>docs left it on 7 Oct; ${esc(LIST_PROJECT_EDITS_OFF_NOTE)}</td>`), "noted on its row, after the project that left");
+  assert.ok(page.includes(`<section id="p-wl-who" data-panel><div class="wf-card"><div class="wf-card__h"><h2>Who may move its items</h2></div><p class="wf-say"><span>${esc(LISTS_WORDS.whoOff)}</span></p>`), "Who may move its items says it");
   const on = ruleOf(await drawLists());
-  assert.ok(!on.includes(esc(LIST_PROJECT_EDITS_OFF_NOTE)), "no note on a list whose switch is on");
-  assert.match(on, /<dt>Its projects&#39;? jobs and residents<\/dt><dd>may move and pin its items<\/dd>/);
+  assert.ok(!on.includes(esc(LIST_PROJECT_EDITS_OFF_NOTE)) && !on.includes(esc(LISTS_WORDS.whoOff)), "no note on a list whose switch is on");
+  assert.ok(on.includes(`<p class="wf-say"><span>${esc(LISTS_WORDS.whoOn)}</span></p>`));
   // A viewer and an agent's token read it too (a closed boolean, the agent's copy carries it), and get no box.
   const viewer = ruleOf(await drawLists({ role: "viewer", data: listsData({ lists: [{ id: "launch", list: LAUNCH_OFF }], board: { ...listsContext().data.listBoard.read, list: LAUNCH_OFF } }) }));
   assert.ok(viewer.includes(esc(LIST_PROJECT_EDITS_OFF_NOTE)));
@@ -219,7 +245,7 @@ test("a list's board moves at once, as a project's: list-move previewed and conf
 test("Not on the list's buttons apply at once; a move past the list's Now limit opens the slot's preview first", () => trapGlobalFetch(async () => {
   const w = runConsoleScript(CONSOLE_SCRIPT, await drawLists(), { url: "/projects/lists" });
   const slot = w.document.getElementById(CONFIRM_SLOT_ID);
-  const add = w.document.querySelectorAll(".rm-notin form[data-action=list-move]").find((f) => f.querySelector("input[name=ref]").getAttribute("value") === W(30) && f.querySelector("input[name=lane]").getAttribute("value") === "now");
+  const add = w.document.querySelectorAll("[data-list-noton] form[data-action=list-move]").find((f) => f.querySelector("input[name=ref]").getAttribute("value") === W(30) && f.querySelector("input[name=lane]").getAttribute("value") === "now");
   w.submit(add, add.querySelector("button"));
   const preview = w.fetch.open("/api/act/list-move/preview");
   assert.deepEqual(preview.body, { list: "launch", ref: W(30), lane: "now" });
@@ -325,13 +351,14 @@ test("a list's board drawn again asks for its list alone, whatever query the pag
   assert.equal(board.method, "GET", "the list's own id, never the page's query added to it");
 }));
 
-test("an item shows two chips, what holds it first, and the rest after them in words (#1325)", async () => {
+test("an item's marks stand under it as the lanes' tags, what holds it first: blocked, not open, pinned, its open pull request, a pull request (#1363)", async () => {
   const data = listsData();
   const read = data.listBoard.read;
   const ref = "github:acme/api#3";
   const items = read.facts.items.map((item) => (item.ref === ref ? { ...item, kind: "pr", draft: true } : item));
   const page = await drawLists({ data: { ...data, listBoard: { ...data.listBoard, read: { ...read, facts: { ...read.facts, items } } } } });
   const row = new RegExp(`<li class="rm-item"[^>]* data-ref="${ref}"[^]*?</li>`).exec(page)[0];
-  assert.equal((row.match(/class="chip\b/g) ?? []).length, 2);
-  assert.match(row.replace(/<[^>]+>/g, " ").replace(/\s+/g, " "), /blocked by #?\S*12 pinned by you pull request · draft/);
+  assert.equal((row.match(/class="chip\b/g) ?? []).length, 0, "no chip: the card's lanes mark an item with tags");
+  const tags = row.slice(row.indexOf('<span class="tk__acts">')).replace(/<details[^]*$/, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+  assert.equal(tags, "blocked by web#12 pinned by you draft pull request");
 });

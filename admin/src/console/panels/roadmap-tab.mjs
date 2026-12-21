@@ -620,8 +620,9 @@ export const CHANGED_ROWS_MAX = 20;
  * The log as the card's list: one line a change, newest first. A person's or an agent's move, an add or a make, a request
  * applied and a proposal applied are one line each; an update's row is a line for each change it made or asked for (its own
  * outcome beside it), or one line of its counts where it changed nothing by name. `{ icon, title, small, ref, row }`.
+ * A central list's What changed (`lists.mjs`) says its own log's rows by the same lines.
  */
-function changeLines(m, row) {
+export function changeLines(m, row) {
   const ref = (r) => m.short(r);
   const one = (icon, title, extra = null) => ({ icon, title, extra, row, ref: typeof row?.ref === "string" ? row.ref : null });
   if (row?.kind === "person-move" && Array.isArray(row.changes) && row.changes.length > 1) return [one("flag", `${row.changes.length} items moved: ${row.changes.slice(0, 4).map((c) => `${ref(c.ref)} ${movedWords(c.from, c.to)}`).join(", ")}${row.changes.length > 4 ? ` and ${row.changes.length - 4} more` : ""}`)];

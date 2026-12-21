@@ -11,7 +11,7 @@
  */
 
 /** The sha256 of `PULSE_CSS` as UTF-8, which is the sha256 of `components/bundle.css` itself. */
-export const PULSE_CSS_SHA256 = "dc4fed237940106c4e64bcc13a664922afa144e4f0083b2ff3c021d2c6f390cb";
+export const PULSE_CSS_SHA256 = "e9332ee4606b60501691773075ac93e387f7f0604566f8601d401e737c084f1a";
 
 /** `components/bundle.css`, every byte. */
 export const PULSE_CSS = `/* pi-dispatch console, Pulse. One stylesheet for every page.
@@ -1616,4 +1616,23 @@ input.cst-n { width: 76px; }
 .gt-row--drag { opacity: .85; }
 .gt-drop { stroke: var(--focus); stroke-width: 2; }
 @media (max-width: 1180px) { .rms, .gt-row3 { grid-template-columns: minmax(0, 1fr); } }  /* the bundle's narrow width, where the card's page style said 1100 px for the timeline's row of three */
+
+/* ============ lists that span projects (WorkLists, #1363): a list's four lanes ============ */
+/* Moved from the Work cards' page style. Now, Next, Later and Not planned side by side where each has 160 px (as a field
+   row's fields), else as many as fit a row: a list's board stands in a column beside its side cards, so its width is not the
+   page's. One under another on a phone. An item is one row: its project, its reference, its mark and its Move at the row's end;
+   its marks stand on a line of their own under it. Move is a fold whose summary is the round button: opened, its menu takes a
+   line of its own under the item, the dots at its right. */
+.rms--4 { grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr)); }
+.rms--4 .rm li { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-items: initial; }
+.rms--4 .rm li > .wf-ptag { flex: 0 1 auto; max-width: 100%; height: auto; min-height: 20px; white-space: normal; overflow-wrap: anywhere; }  /* a project's id of 64 characters wraps in its lane */
+.rms--4 .rm li > .tk__acts { order: 1; flex-basis: 100%; }
+.rm li > .wl-move { margin-left: auto; }
+.wl-move > summary { list-style: none; width: 26px; height: 26px; }
+.wl-move > summary::-webkit-details-marker { display: none; }
+.wl-move:not([open]) > :not(summary) { display: none; }  /* folded, its menu is not laid out at all: a closed details only hides what it holds, which still lays out at the button's width, past the lane */
+.wl-move[open] { display: grid; flex-basis: 100%; gap: 6px; justify-items: end; }
+.wl-move[open] > summary { background: var(--surface-2); color: var(--ink); }
+.wl-move[open] > .tk__acts { justify-self: stretch; }
+@media (max-width: 760px) { .rms--4 { grid-template-columns: minmax(0, 1fr); } .wl-move > summary { width: 44px; height: 44px; } }  /* a phone's press, as the bundle's round buttons there */
 `;

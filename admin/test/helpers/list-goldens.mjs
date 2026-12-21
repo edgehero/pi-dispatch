@@ -19,10 +19,13 @@ export const LISTS_BOARD_LANES = Object.freeze({ now: [W(12)], next: [A(3), W(15
 const SNAPSHOT = Object.freeze({
   projects: { projects: [{ id: "web", members: ["github:acme/web"] }, { id: "api", members: ["github:acme/api"] }, { id: "billing", members: ["github:acme/billing"] }] },
   triggers: { triggers: [] },
-  parked: [],
+  // Issue #1363: a run of web#12 waits on a question, which the WorkLists card marks on its lane.
+  parked: [{ kind: "github", target: "acme/web#12", jobId: "gh-7a1c2e", answered: false, question: { state: "open" } }],
 });
 export const LAUNCH = Object.freeze({ id: "launch", name: "Launch week", projects: ["web", "api"], goals: "Ship exports before the launch on 15 Jan.\nSecurity fixes first.", nowLimit: 2, dropped: [{ project: "docs", at: "2026-10-07T09:00:00.000Z" }] });
 const SECURITY = Object.freeze({ id: "security", name: "Security fixes", projects: ["api"] });
+/** Security's record as the Lists tab's read of every list holds it (issue #1363): none written yet, so its lanes are empty. */
+const SECURITY_CURRENT = Object.freeze({ id: null, roadmap: { version: 1, list: "security", lanes: { now: [], next: [], later: [], notPlanned: [] }, why: {}, forecast: {}, dependsOn: {} }, placed: null });
 /** Issue #1346: Launch with its switch off, so its projects' jobs and residents may not move or pin its items. */
 export const LAUNCH_OFF = Object.freeze({ ...LAUNCH, projectEdits: false });
 
@@ -33,7 +36,7 @@ function boardRead(lanes = LISTS_BOARD_LANES, list = LAUNCH) {
     text: JSON.stringify(list),
     current: { id: ID, at: "2026-10-08T14:00:00.000Z", roadmap: { version: 1, list: "launch", lanes, why: {}, forecast: {}, dependsOn: {} }, placed: null },
     pins: { [A(3)]: "next" },
-    facts: { cut: false, repos: [], items: [item(W(12), "web"), item(A(3), "api", { blockedBy: [W(12)] }), item(W(15), "web", { kind: "pr", closes: [W(9)] }), item(W(21), "web"), item(A(4), "api"), item(W(30), "web", { draft: true }), item(A(31), "api")] },
+    facts: { cut: false, repos: [], items: [item(W(12), "web"), item(A(3), "api", { blockedBy: [W(12)] }), item(W(15), "web", { kind: "pr", closes: [W(21)] }), item(W(21), "web"), item(A(4), "api"), item(W(30), "web", { draft: true }), item(A(31), "api")] },
     log: [
       { at: "2026-10-08T14:00:00.000Z", outcome: "applied", kind: "person-move", ref: W(12), from: "next", to: "now", writer: { kind: "person", by: "ops" } },
       { at: "2026-10-08T11:00:00.000Z", outcome: "applied", edit: true, applied: 1, clamped: false, requests: 0, changes: [{ ref: W(21), from: null, to: "later", kind: "add-later", outcome: "applied" }], writer: { kind: "job", jobId: "gh-5d1a2b" } },
@@ -43,7 +46,7 @@ function boardRead(lanes = LISTS_BOARD_LANES, list = LAUNCH) {
 }
 
 /** The page's data as the load hands it: every list, and the one drawn whole. */
-export function listsData({ lists = [{ id: "launch", list: LAUNCH }, { id: "security", list: SECURITY }], board = boardRead(), id = "launch" } = {}) {
+export function listsData({ lists = [{ id: "launch", list: LAUNCH }, { id: "security", list: SECURITY, current: SECURITY_CURRENT }], board = boardRead(), id = "launch" } = {}) {
   return { snapshot: SNAPSHOT, now: LISTS_NOW, centralLists: { lists }, ...(board === null ? {} : { listBoard: { id, read: board } }) };
 }
 
@@ -73,9 +76,29 @@ export const LISTS_DRAW = Object.freeze({
   // Issue #1346: a list whose projects' jobs and residents may not move or pin its items: noted on its row, said in About
   // this list, and the Change form's box unticked.
   "lists-project-edits-off.operator": () => draw({ data: listsData({ lists: [{ id: "launch", list: LAUNCH_OFF }, { id: "security", list: SECURITY }], board: boardRead(LISTS_BOARD_LANES, LAUNCH_OFF) }) }),
+  // Issue #1363: long names and many rows, every mark on them, as an operator reads them.
+  "lists-long.operator": () => draw({ data: listsLongData() }),
 });
 
 export const LISTS_PANEL_STATES = Object.freeze(Object.keys(LISTS_DRAW));
+
+/**
+ * Issue #1363, long names and many rows: twelve lists, the one drawn whole of an 80-character name and a 32-character id across ten
+ * projects of long ids, its Now of fourteen items on repositories of long names, each with a mark, and a log of many lines.
+ */
+export function listsLongData() {
+  const ids = Array.from({ length: 10 }, (_, n) => `northwind-checkout-platform-service-${n + 1}`);
+  const repo = (n) => `github:northwind-platform/checkout-platform-service-${n}`;
+  const ref = (n, k) => `${repo(n)}#${1580 + k}`;
+  const projects = ids.map((id, n) => ({ id, members: [repo(n + 1)] }));
+  const long = { id: "northwind-checkout-launch-2027-q1", name: "The northwind checkout launch across every service, before the first quarter closes", projects: ids, goals: "Every service takes the new checkout before the quarter closes.", nowLimit: 20, dropped: [{ project: "northwind-legacy-billing-exports", at: "2026-10-07T09:00:00.000Z" }] };
+  const lists = [{ id: long.id, list: long, current: { id: "abcdefabcdef0123", roadmap: { lanes: { now: Array.from({ length: 14 }, (_, k) => ref((k % 10) + 1, k)) } } } }, ...Array.from({ length: 11 }, (_, n) => ({ id: `list-${n + 1}`, list: { id: `list-${n + 1}`, name: `Release train ${n + 1}`, projects: ids.slice(0, (n % 4) + 1), nowLimit: 5, ...(n % 3 === 0 && { projectEdits: false }) }, current: { id: "0011223344556677", roadmap: { lanes: { now: [ref(1, 40 + n)] } } } }))];
+  const now = Array.from({ length: 14 }, (_, k) => ref((k % 10) + 1, k));
+  const facts = [...now.map((r, k) => item(r, ids[k % 10], { ...(k % 3 === 1 && { blockedBy: [now[0]] }), ...(k % 4 === 2 && { kind: "pr", draft: k % 8 === 2 }) })), item(ref(2, 30), ids[1], { kind: "pr", closes: [now[3]] }), item(ref(3, 31), ids[2])];
+  const log = Array.from({ length: 10 }, (_, k) => ({ at: new Date(LISTS_NOW - (k + 1) * 3_600_000).toISOString(), outcome: "applied", kind: "person-move", ref: now[k], from: "next", to: "now", writer: { kind: "person", by: "ops" } }));
+  const board = { list: long, text: JSON.stringify(long), current: { id: "abcdefabcdef0123", at: "2026-10-08T14:00:00.000Z", roadmap: { version: 1, list: long.id, lanes: { now, next: [ref(3, 31)], later: [], notPlanned: [] }, why: {}, forecast: {}, dependsOn: {} }, placed: null }, pins: { [now[0]]: "now", [now[5]]: "now" }, facts: { cut: false, repos: [], items: facts }, log };
+  return { snapshot: { projects: { projects }, triggers: { triggers: [] }, parked: [{ kind: "github", target: "northwind-platform/checkout-platform-service-2#1581", jobId: "gh-1b2c3d", answered: false, reason: "awaiting-approval", approval: { action: "deploy:prod" } }] }, now: LISTS_NOW, centralLists: { lists }, listBoard: { id: long.id, read: board } };
+}
 
 /**
  * `renderPage`'s and `pagePanels`' context for `lists-board.operator`, its lanes as `lanes` says, so the board's browser

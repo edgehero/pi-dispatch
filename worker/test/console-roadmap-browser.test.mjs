@@ -87,3 +87,14 @@ test("nothing drawn is never a pass: a hidden chart, a chart that never came, an
 	assert.deepEqual(roadmapProblems({ ...measured(), lanes: measured().lanes.slice(1), lanesInPage: true }, at), ["the lanes view draws 2 of Now, Next and Later"]);
 	assert.deepEqual(roadmapProblems({ ...measured(), lanes: [], lanesInPage: false, lanesRow: null }, at), [], "a Timeline view holds no lanes");
 });
+
+test("issue #1363: a central list's board stands in a column beside its side cards, so it is held to be drawn, not to the page's width", () => {
+	const at = { width: 1280 };
+	const narrow = (m) => ({ ...m, board: { ...m.board, width: 730, right: 762 }, cards: null });
+	assert.deepEqual(roadmapProblems({ ...narrow(measured()), boardInColumn: true }, at), [], "the WorkLists card's column");
+	assert.deepEqual(roadmapProblems(narrow(measured()), at), ["the board is 730 px wide, not the page's 1216: a column beside it takes its width"], "any other board is the page's width");
+	assert.deepEqual(roadmapProblems({ ...measured(), board: null, boardInColumn: true }, at), ["no board (the lanes, or the Timeline) is drawn"]);
+	assert.ok(ROADMAP_DOCS.includes("panels.lists-long.operator"), "the list's long names are measured too");
+	const source = readFileSync(new URL("../../.github/scripts/console-roadmap-browser.mjs", import.meta.url), "utf8");
+	assert.match(source, /const listBoard = document\.querySelector\("#p-wl-board"\);/, "the list's board is its own panel");
+});

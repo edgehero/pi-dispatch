@@ -17,7 +17,8 @@
  *   - where the page draws a chart, it is drawn (vis-timeline's labels are made in the browser), one row label per row
  *     of its seed, and no row label's reference is cut by its label or by the chart's left panel; the legend shows;
  *   - the board (the lanes, or the Timeline) is as wide as the page's content, and the cards under it start no further
- *     right than it ends;
+ *     right than it ends; since #1363 a central list's board is the WorkLists card's, in a column beside its side cards,
+ *     so it is held to be drawn and not to the page's width;
  *   - the page does not scroll sideways, and no CSP violation or script error.
  * The page reports boxes alone (`roadmapMetrics`); every rule is `roadmapProblems`', which the worker test drives on
  * constructed input (`worker/test/console-roadmap-browser.test.mjs`).
@@ -37,9 +38,9 @@ export const ROADMAP_DOCS = Object.freeze([
 	"panels.projects-timeline-working.operator", "panels.projects-timeline-working.viewer",
 	"panels.roadmap-working.operator", "panels.roadmap-working.viewer",
 	"panels.roadmap-gantt.operator", "panels.roadmap-gantt.viewer",
-	// Central lists: the Lists tab's board, laid out as the Roadmap tab's lanes.
+	// Central lists: the Lists tab's board, its four lanes as the WorkLists card draws them (#1363), and its long names.
 	"projects-lists.operator", "projects-lists.viewer",
-	"panels.lists-board.operator", "panels.lists-board.viewer",
+	"panels.lists-board.operator", "panels.lists-board.viewer", "panels.lists-long.operator",
 ]);
 /** Sub-pixel slack on "ends past": layout rounding, not overflow. */
 const SLACK = 0.5;
@@ -97,12 +98,14 @@ export function roadmapMetrics() {
 	const mainStyle = getComputedStyle(main);
 	const content = { left: box(main).left + parseFloat(mainStyle.paddingLeft), right: box(main).right - parseFloat(mainStyle.paddingRight) };
 	// Issue #1363: a project's Roadmap tab is the WorkRoadmap card's columns, with its timeline across the page under them; every
-	// project's timeline is the WorkTimeline card's chart across the page, with its row of three cards under it.
-	const boardEl = document.querySelector(".rm-board") ?? document.querySelector("#p-wrm-timeline") ?? document.querySelector("#p-wtl-chart");
+	// project's timeline is the WorkTimeline card's chart across the page, with its row of three cards under it; a central list's
+	// board is the WorkLists card's, the first card of a column beside its side cards.
+	const listBoard = document.querySelector("#p-wl-board");
+	const boardEl = (listBoard && listBoard.childElementCount > 0 ? listBoard : null) ?? document.querySelector(".rm-board") ?? document.querySelector("#p-wrm-timeline") ?? document.querySelector("#p-wtl-chart");
 	const cards = document.querySelector(".rm-cards") ?? document.querySelector(".gt-row3");
 	return {
 		width: innerWidth, scrollWidth: document.scrollingElement.scrollWidth, content, lanes, lanesRow: row && shown(row) ? box(row) : null, lanesInPage: Boolean(row), chart,
-		board: boardEl && shown(boardEl) ? box(boardEl) : null, cards: cards && shown(cards) ? box(cards) : null,
+		board: boardEl && shown(boardEl) ? box(boardEl) : null, boardInColumn: Boolean(boardEl && boardEl === listBoard), cards: cards && shown(cards) ? box(cards) : null,
 		errors: { csp: window.__pdCsp || [], errors: window.__pdErrors || [] },
 	};
 }
@@ -140,7 +143,7 @@ export function roadmapProblems(m, { width }) {
 		}
 	}
 	if (!m.board) out.push("no board (the lanes, or the Timeline) is drawn");
-	else if (m.board.width < m.content.right - m.content.left - 1) out.push(`the board is ${m.board.width.toFixed(0)} px wide, not the page's ${(m.content.right - m.content.left).toFixed(0)}: a column beside it takes its width`);
+	else if (m.boardInColumn !== true && m.board.width < m.content.right - m.content.left - 1) out.push(`the board is ${m.board.width.toFixed(0)} px wide, not the page's ${(m.content.right - m.content.left).toFixed(0)}: a column beside it takes its width`);
 	if (m.cards && m.board && m.cards.top < m.board.bottom - SLACK) out.push("the cards sit beside the board, not under it");
 	return out;
 }

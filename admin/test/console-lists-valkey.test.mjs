@@ -61,6 +61,11 @@ test("opening the Lists tab and the fleet's Timeline writes nothing: a project t
   assert.deepEqual(read.current.roadmap.lanes.now, [W(1)]);
   const page = String((await renderPage("projects-lists", { query, session: { name: "ops", role: "operator" }, data, readOnly: false, theme: null, maxStreams: 4 })).html);
   assert.match(page, /gone left on <time datetime="2026-12-08T[^"]+" data-time="exact">2026-12-08 \d\d:\d\d UTC<\/time>/, "the page says so");
+  // Issue #1363: the tab reads every list's lanes for its table's Now; the fleet chat's read of the same page does not.
+  assert.deepEqual(data.centralLists.lists.find((l) => l.id === id).current.roadmap.lanes.now, [W(1)]);
+  assert.match(page, /<td class="num">1<\/td>/, "the table says how full its Now is");
+  const chat = await loadPageData("projects-lists", query, deps, { role: "operator", chat: true });
+  assert.equal("current" in chat.centralLists.lists.find((l) => l.id === id), false, "the chat's copy holds no lanes of every list");
   // The fleet's Timeline reads every list with its lanes, the same way.
   const timeline = await loadPageData("projects-timeline", parsePageQuery("projects-timeline", new URLSearchParams("")).query, deps, { role: "operator" });
   assert.deepEqual(timeline.centralLists.lists.find((l) => l.id === id).list.projects, ["web"]);
